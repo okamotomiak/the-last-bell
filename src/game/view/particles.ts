@@ -1,6 +1,7 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import { SWIM } from '../../sim/zombear.ts';
-import { HOLD, STUMPS, fateAt, parted, partHeight, tossed, type Fate } from './gore.ts';
+import { STUMPS, fateAt, closed, parted, partHeight, tossed, type Fate } from './gore.ts';
+import { jerked, teeth } from './bites.ts';
 import { grounded } from './deaths.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
@@ -19,7 +20,7 @@ import { HZ, QP, STRIDE, type SimEvent } from './types.ts';
 /** Seconds since a rock, a log or a deck came down on whoever is under it, less than none while they are still up: see press in gore.ts. */
 const squeezed = (f: Fate, tick: number) => f.pressed === undefined ? -1 : (tick - f.pressed) / HZ;
 /** A neck that only snapped hardly bleeds. */
-const dry = (f: Fate | undefined, w: Wound) => f?.neck !== undefined && w.part === 'head' && !parted(f) && !f.flat;
+const dry = (f: Fate | undefined, w: Wound) => w.part === 'head' && closed(f);
 const BQ = new THREE.Quaternion(), BV = new THREE.Vector3();
 export const air = { uLight: { value: new THREE.Color('#fff') }, uPx: { value: 1 } };
 const VERT = /* glsl */ `
@@ -387,6 +388,8 @@ export class Particles {
         size = radius;
         y = stainHeight(r, tick, fi, x, base, z, size);
       }
+      // at the edge of the moat a pool stays as small as the ground it has, it does not vanish as it grows
+      for (let i = 0; large && y === null && i < 4; i++) y = stainHeight(r, tick, fi, x, base, z, size *= .75);
       if (y !== null) this.put(kind, x, y + .012, z, size, this.tone, alpha, 0, seed * 6.283, seed);
     };
     for (const w of r.wounds ?? []) {
@@ -414,14 +417,16 @@ export class Particles {
       } else if (age > 14) {
         const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
-          const base = sole(p, b.dims), fate = fateAt(r, w.id, tick), u = Math.min(1, (age - 14) / (fate?.maul && fate.off ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && parted(fate) ? 1.35 : dry(fate, w) ? .4 : 1;
+          const base = sole(p, b.dims), fate = fateAt(r, w.id, tick), u = Math.min(1, (age - 14) / (fate?.maul && fate.off || fate?.flung ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : dry(fate, w) ? .4 : 1;
           mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
           // A heavy blow throws most of it the way it was going.
           const face = splashed(fate, w, p), far = w.how !== 'arrow';
           // whatever was opened empties itself where it lies: under the stump, under the other half, under the part
           if (fate && parted(fate)) { const grow = 1 - (1 - u) ** 3, off = fate.burst ? 'head' : fate.off;
             if (fate.half) { const way = (fate.at?.[3] ?? 0) + fate.yaw, d = fate.driven ? 2.1 : 1.15; mark((fate.at?.[0] ?? p[0]) + Math.sin(way) * d, base, (fate.at?.[2] ?? p[2]) + Math.cos(way) * d, (.5 + .25 * hash(k, 4)) * grow, .92 * fade, hash(k, 5), true); }
-            else if (off) { const arm = off.startsWith('arm'), side = off.endsWith('L') ? 1 : off.endsWith('R') ? -1 : 0; BQ.set(p[3], p[4], p[5], p[6]); BV.set(side * (arm ? .26 : .11), off === 'head' ? .72 : arm ? .42 : -.5, 0).applyQuaternion(BQ); mark(p[0] + BV.x, base, p[2] + BV.z, (.42 + .25 * hash(k, 4)) * grow, .92 * fade, hash(k, 5), true);
+            else if (off) { const arm = off.startsWith('arm'), side = off.endsWith('L') ? 1 : off.endsWith('R') ? -1 : 0; BQ.set(p[3], p[4], p[5], p[6]); BV.set(side * (arm ? .26 : .11), off === 'head' ? .72 : arm ? .42 : -.5, 0).applyQuaternion(BQ);
+              // under the raw end as it is drawn: that is up to a metre from where the battle has it while the body is still being dropped
+              const raw = STUMPS.get(w.id), seen = raw && Math.abs(raw.tick - tick) < 2; mark(seen ? raw.x : p[0] + BV.x, base, seen ? raw.z : p[2] + BV.z, (.42 + .25 * hash(k, 4)) * grow, .92 * fade, hash(k, 5), true);
               const end = tossed(fate, w.tick + 3000, partHeight(fate)), wait = Math.min(1, Math.max(0, age - end.T * HZ) / 120); if (!fate.maul && !end.wet && wait) mark(end.x, base, end.z, .3 * (1 - (1 - wait) ** 3), .92 * fade, hash(k, 6), true); } }
           for (let i = 0; i < (far ? flat > 1 ? 17 : 11 : 5); i++) {
             const a = far && i > 2 ? Math.PI / 2 - face + (hash(k, i + 10) - .5) * 1.1 : hash(k, i + 10) * 6.283, q = .5 + hash(k, i + 20) * (far && i > 2 ? 1.7 : .6);
@@ -446,19 +451,26 @@ export class Particles {
       const s = (tick - f.tick) / HZ, k = f.tick * 37 + slot, open = parted(f), m = f.maul, off = f.burst ? 'head' : f.off, side = off === 'armL' || off === 'legL' ? 1 : off === 'armR' || off === 'legR' ? -1 : 0, arm = off === 'armL' || off === 'armR';
       const [sx, sy] = off === 'head' ? [0, 0.62] : arm ? [side * 0.26, 0.42] : side ? [side * 0.11, -0.42] : [0, 0.05], way = m ? m.toward : (f.at?.[3] ?? 0) + f.yaw, dx = Math.sin(way), dz = Math.cos(way);
       // squeezed out from between the teeth at every jerk
-      if (m) for (let j = 0; j < (m.dog ? 4 : 2); j++) { const t = m.dog ? m.from + j * 7 : m.from + HOLD + 2 + j * 10; if (!m.dog && f.off && t >= f.tick) break; if (tick < t || tick > t + 80) continue; const p = at(t, sx, m.part === 'body' ? 0.35 : sy); if (p) this.chips(p, (tick - t) / HZ, k + 60 + j, j ? 7 : m.dog ? 12 : 5, cBLOOD, 0.9, 0.026, dx * 0.9 + dz * (j % 2 ? 1.1 : -1.1), 0.5, dz * 0.9 - dx * (j % 2 ? 1.1 : -1.1)); }
+      if (m) for (let j = 0; j < (m.dog ? 4 : 8); j++) {
+        const t = m.dog ? m.from + j * 7 : jerked(f, j); if (!m.dog && f.off && t >= f.tick) break; if (tick < t || tick > t + 80) continue;
+        const p = m.dog ? at(t, sx, m.part === 'body' ? 0.35 : sy) : teeth(r, f, t), out = j % 2 ? 1 : -1, far = m.dog ? 1.1 : 2.1, on = m.dog ? .9 : .4;
+        if (p) this.chips(p, (tick - t) / HZ, k + 60 + j, m.dog ? j ? 7 : 12 : 5 + j, cBLOOD, 0.9, m.dog ? 0.026 : 0.034, dx * on + dz * out * far, m.dog ? 0.5 : 1, dz * on - dx * out * far);
+      }
       // what comes off leaves a trail, and so does what the beast runs off with
-      if (f.off && !m) { const up = partHeight(f), end = tossed(f, tick, up); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } const wash = (tick - f.tick) / HZ - end.T; if (end.wet && wash > 0) this.splash([end.x, 0, end.z], wash, k, 0.55); }
+      if (f.off && !m) { const up = partHeight(f), end = tossed(f, tick, up); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } }
+      for (const [x, z, at, size] of f.wash ?? []) if (tick > at) this.splash([x, 0, z], (tick - at) / HZ, k + at, size);
       if (m?.torn) { const b = ix.slot.get(m.by); if (b !== undefined) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { if (tick > t + 60 || !pose(r, b, t, frameAt(r, t), this.buf)) continue; const q = this.buf, h = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])); this.chips([q[0] + Math.sin(h) * 0.95, q[1] + 0.12, q[2] + Math.cos(h) * 0.95], (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); } }
       // a deck strikes the head first. What runs out along the ground comes once the body has folded up under it
       const under = f.flat ? squeezed(f, tick) : -1;
       if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); this.dust(p, under, k + 9, 5, cDUST, 1.5, 0.5, 0.5, 0.25, 1.1); } }
-      if (!(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { if (f.half) { p[0] += dx * .2; p[2] += dz * .2; } this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 5, cMIST, 0.5, 0.34, 0.5, -0.35, 0.7); } }
+      const burst = m && !m.dog && open && s >= 0 && s < 2 ? teeth(r, f, f.tick) : undefined;
+      if (burst) { this.chips(burst, s, k, 70, cBLOOD, 2.3, 0.046, dx * 0.8, 1.9, dz * 0.8); this.dust(burst, s, k + 3, 12, cMIST, 0.5, 0.4, 0.4, 0.1, 0.7); }
+      if (!burst && !(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { if (f.half) { p[0] += dx * .2; p[2] += dz * .2; } this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 5, cMIST, 0.5, 0.34, 0.5, -0.35, 0.7); } }
       // the body is not drawn exactly where the battle has it, least of all while it flies: the blood comes from the end that is seen
       const raw = open && !f.half ? STUMPS.get(e.id) : undefined, from = raw && Math.abs(raw.tick - tick) < 2 ? at(tick, sx, sy) : null, ox = from ? raw!.x - from[0] : 0, oy = from ? raw!.y - from[1] : 0, oz = from ? raw!.z - from[2] : 0;
       // Whoever is thrown takes their blood along. Whoever sinks down where they stand does so sooner than the battle has them fall: what left the stump was never higher over it than it has dropped since.
       const thrown = f.flung || f.half;
-      if (open) for (let j = 1; j < 20; j++) { const t = f.tick + j * 14; if (tick < t || tick > t + 80) continue; const p = at(t, sx, sy, 0.05 + oy); if (!p) continue; const was = at(t - 4, sx, sy, 0.05 + oy) ?? p, on = thrown ? 15 : 0, mx = (p[0] - was[0]) * on, my = (p[1] - was[1]) * on, mz = (p[2] - was[2]) * on; at(t, sx, sy); /* it goes on with the body it leaves */ const near = thrown ? 1 : Math.max(0, 1 - (tick - t) / 12); p[0] += ox * near; p[2] += oz * near; if (raw && from) p[1] = Math.min(p[1], raw.y + 0.05 + 4.9 * ((tick - t) / HZ) ** 2); const w = 1 - j / 21; BV.set(arm ? side : 0, arm ? 0 : side ? -1 : 1, 0).applyQuaternion(BQ).multiplyScalar(1.7 * w); for (let q = 0; q < 3; q++) this.chips(p, (tick - t) / HZ - q * 0.035, k + j * 11 + q, tick - t < q * 2.1 ? 0 : 4 + 5 * w, cBLOOD, 0.45 + 0.4 * hash(k, j), 0.026 + 0.014 * hash(k, j + 20), mx + BV.x * (1 - q * 0.16), my + (Math.max(0, BV.y) + (1.1 - q * 0.2) * w) * (thrown ? 1 : .6), mz + BV.z * (1 - q * 0.16)); }
+      if (open) for (let j = 1; j < 20; j++) { const t = f.tick + j * 14; if (tick < t || tick > t + 80) continue; const p = at(t, sx, sy, 0.05 + oy); if (!p) continue; const was = at(t - 4, sx, sy, 0.05 + oy) ?? p, on = thrown ? 15 : 0, mx = (p[0] - was[0]) * on, my = (p[1] - was[1]) * on, mz = (p[2] - was[2]) * on; at(t, sx, sy); /* it goes on with the body it leaves */ const near = thrown ? 1 : Math.max(0, 1 - (tick - t) / 12); p[0] += ox * near; p[2] += oz * near; if (raw && from) p[1] = Math.min(p[1], raw.y + 0.05 + 4.9 * ((tick - t) / HZ) ** 2); const w = 1 - j / 21; BV.set(arm ? side : 0, arm ? 0 : side ? -1 : 1, 0).applyQuaternion(BQ).multiplyScalar(1.7 * w); /* out of a neck that lies on the ground it still jumps, lower every time */ if (off === 'head' && !thrown) BV.y = Math.max(BV.y, 1.6 * w * w); for (let q = 0; q < 3; q++) this.chips(p, (tick - t) / HZ - q * 0.035, k + j * 11 + q, tick - t < q * 2.1 ? 0 : 4 + 5 * w, cBLOOD, 0.45 + 0.4 * hash(k, j), 0.026 + 0.014 * hash(k, j + 20), mx + BV.x * (1 - q * 0.16), my + (Math.max(0, BV.y) + (1.1 - q * 0.2) * w) * (thrown ? 1 : .6), mz + BV.z * (1 - q * 0.16)); }
       const hit = f.landed; if (hit !== undefined && tick >= hit && tick < hit + 120) { const p = at(hit, 0, 0); if (p) { p[1] = 0.12 + p[1] - r.bodies[slot].dims[0]; this.chips(p, (tick - hit) / HZ, k + 5, 34, cBLOOD, 3, 0.03, 0, -0.4); this.dust(p, (tick - hit) / HZ, k + 6, 9, cDUST, 1.2, 0.5, 0.55, 0.3, 1.2); } }
     }
   }
@@ -533,7 +545,7 @@ export class Particles {
       }
       if (stuck && target?.kind === 'unit') continue;
       if (stuck) this.d.x += Math.sin((tick - end) * 1.3) * 0.12 * Math.exp((end - tick) / 9); this.q.setFromUnitVectors(this.up, this.d); pen.ghost = Math.max(ghost, stuck ? Math.max(0, (tick - end - 180) / 60) : 0); pen.seed = hash(s.id, 1); P.put(this.m.compose(this.v.set(x, y, z), this.q, this.one));
-      if (!stuck) for (let j = 1; j < 4; j++) this.put(SPARK, x - this.d.x * j * 0.45, y - this.d.y * j * 0.45, z - this.d.z * j * 0.45, 0.02, s.side === 'home' ? cWATER[1] : cGLOW[1], 0.28 * (1 - j / 4), 0.6, 0, 0, this.d.x, this.d.y, this.d.z, 0.3);
+      if (!stuck) for (let j = 1; j < 4; j++) this.put(SPARK, x - this.d.x * j * 0.45, y - this.d.y * j * 0.45, z - this.d.z * j * 0.45, 0.028, s.side === 'home' ? cWATER[1] : cGLOW[1], 0.62 * (1 - j / 4), 0.6, 0, 0, this.d.x, this.d.y, this.d.z, 0.3);
       if (s.fire && !stuck) {
         this.put(HALO, x,y,z, .23, cGLOW[1], .6, 1);
         for (let j = 1; j <= 10; j++) {

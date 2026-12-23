@@ -40,7 +40,7 @@ import { weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting } from './bites.ts';
 import { lifted, bumped, crash, grounded, shoved, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
-import { cleft, fateAt } from './gore.ts';
+import { WRING, cleft, fateAt } from './gore.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
 import { PeopleArt, buildOf, newWalk, shoulderSword, type Walk } from './people.ts';
 import { activeWounds } from '../condition.ts';
@@ -313,7 +313,18 @@ export class Painter {
   private stations = new Stations();
   private list = this.batches;
 
+  /** The tick painted last. */ private shown = -1;
+  /** Where a body lies in the moments after a warg let go of it hangs on how the two were drawn just before: the body trails the jaws. After a jump into those moments the last few ticks are drawn first, unseen. */
+  private torn(s: PaintState, column?: import('./column.ts').Column) {
+    const r = s.rec, ws = r?.wounds, last = s.rec === this.recId ? this.shown : -1; if (!r || !ws || !this.people.gore) return;
+    for (let i = since(ws, s.tick - WRING - 30); i < ws.length && ws[i].tick < s.tick; i++) {
+      const w = ws[i], f = w.last && w.how === 'cut' ? fateAt(r, w.id, s.tick) : undefined; if (!f?.maul || f.maul.dog) continue;
+      const end = f.off ? f.tick : f.maul.from + WRING; if (s.tick < end || s.tick >= end + 30 || last >= end - 2 && last <= s.tick) continue;
+      const heard = this.people.noises.length; for (let t = end - 5; t < end; t++) this.paint({ ...s, tick: t, time: s.time - (s.tick - t) / HZ }, column); this.people.noises.length = heard; return;
+    }
+  }
   paint(s: PaintState, column?: import('./column.ts').Column) {
+    this.torn(s, column); this.shown = s.tick;
     this.wildlife.begin(); this.people.dogJaws.clear();
     this.golems.begin(); this.dornaks.begin(); this.nGlows = 0;
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();

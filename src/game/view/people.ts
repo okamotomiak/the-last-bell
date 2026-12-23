@@ -28,10 +28,10 @@ import * as aim from './shooting.ts';
 import type { Hold } from './ladder-grips.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { pushOut, stepOver, type Trunks } from './overlog.ts';
-import { STUMPS, TUG, WRING, parted, type Fate, tossed } from './gore.ts';
-import { bitten, dying, lastBreath, settle, snapped, type Last } from './deaths.ts';
+import { STUMPS, TUG, WRING, closed, fateAt, parted, type Fate, tossed } from './gore.ts';
+import { bearing, bitten, dying, lastBreath, settle, snapped, spent, type Last } from './deaths.ts';
 import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
-import { SHIN, WRIST, gripHeight, haul, haulIn, limbInto, muzzle, wring, type Hunt } from './bites.ts';
+import { SHIN, WRIST, backed, gripHeight, haul, haulIn, limbInto, muzzle, wring, type Hunt } from './bites.ts';
 
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI, HIP = 0.84;
 const lathe = (pts: [number, number][], n = 9, z = 1) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).scale(1, 1, z);
@@ -203,7 +203,7 @@ const shapes = {
     // torn, not sawn: flaps of every length stand up round the edge and hang over it
     for (let i = 0; i < 13; i++) { const a = i * 0.483 + 0.3 * hash(i, 1), long = 0.05 + 0.1 * hash(i, 2) ** 1.6, out = 0.15 + 0.5 * hash(i, 3); k.geo(new THREE.CylinderGeometry(0.012 + 0.016 * hash(i, 5), 0.045 + 0.02 * hash(i, 4), long, 4), { c: ['#6d1412', '#560d0c', '#7d2a22'][i % 3], s: 'skin', at: [Math.sin(a) * 0.125, 0.015 + 0.3 * long, Math.cos(a) * 0.125], r: [Math.cos(a) * out, 0, -Math.sin(a) * out] }); }
     for (let i = 0; i < 5; i++) k.ball(0.042 + (i % 2) * 0.014, { c: i % 2 ? '#8d3029' : '#741d1a', s: 'skin', at: [Math.sin(i * 1.3) * 0.065, 0.04, 0.02 + Math.cos(i * 1.3) * 0.05] }); }),
-  shard: () => kit(k => k.geo(new THREE.ConeGeometry(0.036, 0.2, 5), { c: '#e9dfc8', s: 'skin', at: [0, -0.08, 0], r: [PI, 0, 0] }).pole(0.06, 0.075, 0.06, 6, { c: '#560d0c', s: 'skin' })),
+  shard: () => kit(k => k.geo(new THREE.ConeGeometry(0.026, 0.23, 3), { c: '#e9dfc8', s: 'skin', at: [0, -0.1, 0], r: [PI, 0, 0] }).geo(new THREE.ConeGeometry(0.018, 0.13, 3), { c: '#d8c8a8', s: 'skin', at: [0.024, -0.06, 0.012], r: [PI, 0.7, 0.3] }).pole(0.04, 0.062, 0.05, 5, { c: '#560d0c', s: 'skin' })),
   gob: () => kit(k => k.geo(new THREE.TetrahedronGeometry(0.075, 1).scale(1.7, 0.3, 0.8), { c: '#4a0a0c', s: 'skin' }).geo(new THREE.TetrahedronGeometry(0.05, 0).scale(1.2, 0.5, 1), { c: '#6d1614', s: 'skin', at: [0.07, 0.012, 0.03], r: [0.4, 0.9, 0] })),
   chunk: () => kit(k => k.geo(new THREE.IcosahedronGeometry(0.06, 0).scale(1.3, 0.75, 1), { c: '#5e0f10', s: 'skin' }).geo(new THREE.IcosahedronGeometry(0.035, 0), { c: '#7d1f1b', s: 'skin', at: [0.05, 0.02, 0.02] }).geo(new THREE.TetrahedronGeometry(0.045, 0), { c: '#3f0809', s: 'skin', at: [-0.055, 0.01, -0.02], r: [0.5, 0, 0.7] })),
   wrap: () => kit(k => k.geo(lathe([[0.135, 0.15], [0.146, 0.16], [0.146, 0.205], [0.135, 0.215]], 8), { c: COL.chalk })),
@@ -578,9 +578,12 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
 const PARTED = .14;
 /** The upper half is off the legs in four ticks, and from then on nothing holds it up: it falls as fast as anything does, whatever the battle still has of the body standing. */
 function dropped(f: Fate, y: number, tick: number, K: number) {
-  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease(t / 4) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 5) return up;
-  return Math.min(up, Math.max(g + .2 * K, g + 1.05 * K - 4.9 * ((t - 5) / 60) ** 2));
+  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease(t / 4) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 3) return up;
+  return Math.min(up, Math.max(g + .2 * K, g + .92 * K - 5.6 * ((t - 3) / 60) ** 2));
 }
+/** Legs with nothing on them stand for so long, in seconds, before the knees give. The half above them does not wait. */
+const BALANCED = .13, buckled = (t: number) => ease((t - BALANCED) * 3);
+function halfStands(P: Float32Array, was: Float32Array, t: number) { for (const i of [HY, RH, LH, RK, LK]) P[i] = mix(was[i], J[i], buckled(t)); }
 /** Whoever a warg lets go of is on their knees already: this many seconds into the way down. */
 const KNELT = .4;
 /** How high a body lies that nothing weighs on. */
@@ -1193,7 +1196,7 @@ export class PeopleArt {
     const all = this.killers.get(id); if (!all) return;
     // logs lie along any of their sides, and decks have one thin one
     const long = d.indexOf(Math.max(...d)), thin = d.indexOf(Math.min(...d)), s = (long + 1) % 3, u = (long + 2) % 3, flat = d[thin] * 2.5 < d[0] + d[1] + d[2] - d[long] - d[thin];
-    for (const w of all) { if (w.tick > tick) break; const hit = this.touched(r, w), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = rock ? Math.atan2(hit.z, hit.x) : Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED);
+    for (const w of all) { if (w.tick > tick) break; if (w.part === 'head' && rock && closed(fateAt(r, w.id, w.tick))) continue; /* a neck broken without a wound leaves nothing on the stone */ const hit = this.touched(r, w), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = rock ? Math.atan2(hit.z, hit.x) : Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED);
       for (let i = 0; i < (this.reduced ? 6 : rock ? 30 : 24); i++) {
         // one cluster of drops for each of them, thick in the middle
         const c0 = w.tick * 13 + Math.round(w.yaw * 50) + w.id.length, c = rock ? c0 + (i % 3) * 61 : c0, k = c0 + i * 7 + 1, far = hash(k, 3), a = (rock && i % 3 ? hash(c, 1) * 6.283 : turned) + (hash(k, 1) - .5) * (rock ? 1.5 * far : 4.6), y = rock ? clamp(hash(c, 2) - .5 + (hash(k, 2) - .5) * .9 * far, -.5, .5) : clamp(part + (hash(k, 2) - .5) * .45 * far / d[long], -.46, .46), size = (.014 + .05 * (1 - far) * hash(k, 7)) * (rock ? 1.4 : 1.1);
@@ -1221,7 +1224,7 @@ export class PeopleArt {
   private jaws = new Map<string, THREE.Matrix4 & { ghost?: number }>();
   /** The muzzle of the bear that has the next person drawn on the ground. */ nose?: THREE.Vector3;
   /** What the warg about to be drawn has hold of. */
-  hunt?: Hunt; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** 1 while a dying body drops through the air. */ air = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, from: 0 };
+  hunt?: Hunt; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** 1 while a dying body drops through the air. */ air = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, back: 0 };
   /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still. `up` is the height it left from; `lay` turns its long side to the ground. */
   private thrown(out: THREE.Matrix4, w: Fate, up: number, K = 1, i = 0, lay = PI / 2, push = 1, roll = 0, spin = 1 + Math.floor(hash(w.tick * 17 + Math.round(w.yaw * 50) + i * 101, 4) * 2)) {
     const { x, y, z, a, u, key: k } = tossed(w, this.tick, up, K, i, push);
@@ -1248,7 +1251,8 @@ export class PeopleArt {
     // whoever drops from a height keeps hold of it until they hit the ground
     const falls = f.landed !== undefined && !f.maul && !f.flung && !f.flat && !parted(f); if (falls && this.tick < f.landed!) return;
     LET.tick = falls ? f.landed! : f.maul ? f.maul.from : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : f.at; LET.moats = f.moats; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung;
-    const u = ease((this.tick - LET.tick) / 6); this.thrown(M3, LET, (falls ? .25 : .85) * K, K, i, lay, falls ? .3 : .85, roll, falls ? 0 : spin);
+    // a warg's head comes in under the shield and knocks it up and out of its way
+    const butted = i === 33 && f.maul && !f.maul.dog, u = ease((this.tick - LET.tick) / (butted ? 4 : 6)); this.thrown(M3, LET, (falls ? .25 : butted ? 1.05 : .85) * K, K, i, lay, falls ? .8 : butted ? 1.7 : .85, roll, falls ? 0 : spin);
     at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV);
   }
   /** Bits of whoever it was, thrown wide and left lying. */
@@ -1260,7 +1264,7 @@ export class PeopleArt {
   }
   /** Knocked over the way the weight was going, sooner than the battle tips them: a log sweeps the legs along with it, a deck comes straight down. It ends where the battle leaves them. */
   private laid(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
-    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? ease((on - 6) / 44) : 0)); // nothing but the deck itself lays them down under it;
+    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? log ? ease((on - 2) / 32) : ease((on - 6) / 44) : ease((on - spent(f)) / 34))); // only the deck itself lays them down under it, unless they are past standing
     return this.tipped(feet, floor, K, Math.atan2(e[8], e[10]) + f.yaw + (log ? PI : 0), by);
   }
   /** A warg that has a leg pulls it out from under them: on their back in half a second, however long the battle takes to tip them, and the rest of the way with it once the leg is off.
@@ -1268,7 +1272,7 @@ export class PeopleArt {
   private felled(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
     const m = f.maul; if (!m || m.dog || m.part === 'body' || m.part === 'head') return feet; const end = f.off ? f.tick : m.from + WRING, e = feet.elements, arm = m.part[0] === 'a', up = e[5] / Math.hypot(e[4], e[5], e[6]);
     const held = Math.sin((f.at?.[3] ?? 0) + (m.part[3] === 'L' ? PI / 2 : -PI / 2) - m.toward) < 0 ? -1 : 1;
-    return this.tipped(feet, floor, K, m.toward + (arm ? held * 1.8 : PI), seg(this.tick, m.from + (arm ? 3 : 5), m.from + (arm ? 44 : 33)) * Math.max(1 - seg(this.tick, end, end + 45), seg(up, .1, .5) * (1 - seg(this.tick, end + 60, end + 150))), arm);
+    return this.tipped(feet, floor, K, m.toward + (arm ? held * 1.8 : PI), seg(this.tick, m.from + (arm ? 3 : 5), m.from + (arm ? 44 : 33)) * Math.max(1 - seg(this.tick, end + 15, end + 70), seg(up, 0, .2) * (1 - seg(this.tick, end + 60, end + 150))), arm);
   }
   /** Laid down by this much, the head towards `a`. */
   private tipped(feet: THREE.Matrix4, floor: number, K: number, a: number, by: number, /** straight that way, whatever the battle does with them */ held = false) {
@@ -1428,8 +1432,8 @@ export class PeopleArt {
         const from = f.maul!.from, end = f.off ? f.tick : from + WRING, e = feet.elements, dx = h.x - e[12], dz = h.z - e[14], aim = Math.atan2(dx, dz), by = aim - Math.atan2(e[8], e[10]);
         const turn = Math.atan2(Math.sin(by), Math.cos(by)) * (1 - ease((tick - end) / 22)) * ease((tick - from + 4) / 6);
         if (Math.abs(turn) > 0.01) feet = TUGGED.copy(feet).multiply(M3.makeRotationY(turn));
-        bite = this.bite; bite.haul = haul(f, tick) * (1 - ease((tick - end) / 6)); bite.shake = wring(f, tick); bite.from = from; bite.yank = f.off ? ease((tick - end + 1) / 4) * (1 - ease((tick - end - 5) / 20)) : 0;
-        const far = muzzle(Math.hypot(dx, dz), f, tick), side = (f.maul!.part === 'body' || f.maul!.part === 'head' ? .18 : f.maul!.part[0] === 'l' ? .22 : .1) * bite.shake;
+        bite = this.bite; bite.haul = haul(f, tick) * (1 - ease((tick - end) / 6)); bite.shake = wring(f, tick); bite.back = backed(f, Math.min(tick, end)); bite.yank = f.off ? ease((tick - end + 1) / 4) * (1 - ease((tick - end - 5) / 20)) : 0;
+        const far = muzzle(Math.hypot(dx, dz), f, tick), side = (f.maul!.part === 'body' || f.maul!.part === 'head' ? .18 : f.maul!.part[0] === 'l' ? .27 : .1) * bite.shake;
         bite.at.set(e[12] + Math.sin(aim) * far + Math.cos(aim) * side, e[13] + gripHeight(f, tick), e[14] + Math.cos(aim) * far - Math.sin(aim) * side);
         bite.reach = Math.min(1, (tick - from + 2) / 4) * (1 - ease((tick - end) / 14)); bite.carry = f.off ? ease((tick - end) / 10) : 0;
         if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; }
@@ -1450,6 +1454,7 @@ export class PeopleArt {
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
     if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off) ? 'under' : skull); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m, root.elements[9] / scale);
+    if (down && fate) bearing(root.elements, fate, tick, this.over / scale, seed);
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     if (!down) setPose(type, job || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
@@ -1548,7 +1553,7 @@ export class PeopleArt {
     const k = code===ANIM.vault ? 1 : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
       : down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
     const right = P[GR], left = P[GL];
-    if (down && w.stance.seen && tick) { const by = ease(prog * 60 / LIMP), was = w.stance.pose; for (let i = 0; i < N; i++) P[i] = mix(was[i], J[i], by); }
+    if (down && w.stance.seen && tick) { const by = ease(prog * 60 / LIMP), was = w.stance.pose; for (let i = 0; i < N; i++) P[i] = mix(was[i], J[i], by); if (halved) halfStands(P, was, prog); }
     else for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     if (duel) keepBehind(P, type, duel, K);
     if (P[OX] || P[OZ] || P[OW]) joint(R0, R0, P[OX], 0, P[OZ], 0, P[OW]);
@@ -1570,7 +1575,7 @@ export class PeopleArt {
           actor?.support(-1, P[RH], P[RK], P[RA]) ?? bootReach(P[RH], P[RK]),
           actor?.support(1, P[LH], P[LK], P[LA]) ?? bootReach(P[LH], P[LK]),
         ) - .01;
-    if (down && tick && w.stance.seen) pelvis += w.stance.hips * (1 - ease(prog * 60 / LIMP));
+    if (down && tick && w.stance.seen) pelvis += w.stance.hips * (1 - (halved ? buckled(prog) : ease(prog * 60 / LIMP)));
     if (down && floor !== undefined && !halved && squash < 1 && !(m?.dog && !apart)) pelvis += (1 - squash) * settle(R0, P, pelvis, floor, K, seg(Math.abs(R0.elements[5]) / K, .03, .71) * seg(prog, 0, .15) * (1 - seg(root.elements[13] - floor, .2, .6)), m && !m.dog ? fate : undefined, tick);
     // The other parts are dyed brighter than the scanned bodies they stand in for.
     const j = 0.88 + seed * 0.24;

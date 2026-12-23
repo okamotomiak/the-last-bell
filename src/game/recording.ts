@@ -458,6 +458,7 @@ export class Index {
     for (let s = 0; s < a.n; s++) {
       const m = r.bodies[s],
         o = s * STRIDE;
+      if (m?.kind === 'unit') this.sunk(m, s, a, b);
       if (!m || m.kind === 'unit' || m.kind === 'bell' || m.died <= c.tick) continue;
       const vy = (b.xf[o + 1] - a.xf[o + 1]) / QP / d1,
         vx = (b.xf[o] - a.xf[o]) / QP / d1,
@@ -491,6 +492,13 @@ export class Index {
       if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent');
       if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });
     }
+  }
+  private drowned = new Set<string>();
+  /** Someone already dead who rolls or slides into the moat. Whoever falls in alive has a splash of the battle's own. */
+  private sunk(m: BodyMeta, s: number, a: Frame, b: Frame) {
+    const down = this.down.get(m.id), o = s * STRIDE, low = ({ xf }: Frame) => xf[o + 1] / QP - m.dims[0] - m.dims[1] * Math.abs(1 - 2 * ((xf[o + 3] / QQ) ** 2 + (xf[o + 5] / QQ) ** 2)); if (down === undefined || down > a.tick - 6 || low(b) > MOAT.water || this.drowned.has(m.id)) return;
+    const x = b.xf[o] / QP, z = b.xf[o + 2] / QP; if (!this.r.scenario.moats?.some(rect => inRect(rect, x, z))) return; this.drowned.add(m.id);
+    if (!this.r.events.some(e => e.type === 'splash' && e.id === m.id)) this.thumps.push({ tick: b.tick, p: [x, MOAT.water, z], v: [0, -1, 0], power: 1.1, slot: s, stone: false, water: true });
   }
   golemsAt(tick: number) { return this.golems.map(g => g.b).filter(b => tick >= b.born && tick < b.died + 2 * HZ); }
   /** How far an engine standing at x, z and facing yaw has turned toward its target, in radians. */
