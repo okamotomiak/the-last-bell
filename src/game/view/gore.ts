@@ -157,7 +157,7 @@ const PRESSED = .7;
 /** Nothing under a rock, a log or a deck breaks before the weight has come down that far, and only what is under it then. If it never does they are dead of the blow, not crushed. */
 function press(r: Recording, f: Fate, slot: number, by: string, rock: boolean, tick: number) {
   const on = (t: number) => weightOver(r, slot, by, f.tick, t) < PRESSED; if (!on(tick)) return;
-  let t = f.tick; while (!on(t)) t++; f.pressed = t; if (rock) f.cues.push(...crushing(t, hash(f.tick, 8)));
+  let t = f.tick; while (!on(t)) t++; f.pressed = t; if (rock) f.cues.push(...crushing(t, hash(f.tick, 8))); else if (!f.slow) f.cues.push([t, 'slam', 0.75, 0.66], [t + 2, 'crush', 0.6, 0.7]); // a deck that hung comes down after all
   const under = (l: Limb) => weighs(r, slot, by, t, l[0] === 'a' ? 1 : -1, l[3] === 'L' ? 1 : -1), n = LIMBS.filter(l => f.broken[l] === Infinity && (under(l) || void delete f.broken[l]));
   // a stone never lies on somebody without a mark: if chance spared all that is under it, one of them goes anyway
   if (rock && !n.length) n.push(...LIMBS.filter(l => l !== f.off && under(l)).slice(-1)); for (const l of n) f.broken[l] = t;

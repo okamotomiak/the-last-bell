@@ -276,10 +276,11 @@ const hung = (T: number) => scene([
   { meta: { kind: 'board', dims: [3.15, .14, 1.8] }, at: t => [0, t < T ? 2 + (T - t) * .06 : t < T + 60 ? 2 : Math.max(.45, 2 - ((t - T - 60) / 24) ** 2), 0, new Quaternion(), 0] },
 ], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Deck 01');
 
-test('under a deck that hangs, whoever has a head stays under it and one without goes down at once', () => {
+test('under a deck that hangs nobody holds it up: they are on their knees at once, bent under it, and it is heard and seen to come down', () => {
   const chest = (r: Recording, t: number) => { const s = studio(r); let m: Matrix4 | undefined; for (let i = t - 60; i <= t; i++) m = s.at(i).get('a torso'); return spot(m!, 0, .3).y; };
   const whole = when(hung, f => f.flat && !f.burst && !f.off && f.neck === undefined), none = when(hung, f => f.flat && f.burst);
-  assert.ok(chest(whole.r, whole.t + 40) > .85, `lies there before the deck comes: ${chest(whole.r, whole.t + 40)}`);
+  const down = [0, 12, 24, 36, 48].map(t => chest(whole.r, whole.t + t)); assert.ok(down[2] < down[0] - .3 && down[4] < .75, `the chest is at ${down}`); for (let i = 1; i < 5; i++) assert.ok(down[i] < down[i - 1] + .03, `gets up again: ${down}`);
+  assert.ok(whole.f.pressed! > whole.t + 60 && whole.f.cues.some(c => c[1] === 'slam' && c[0] === whole.f.pressed), 'nothing heard as the deck comes down');
   assert.ok(chest(whole.r, whole.t + 110) < .5, 'and is down once it has');
   assert.ok(chest(none.r, none.t + 45) < .5, `stands without a head: ${chest(none.r, none.t + 45)}`);
 });
