@@ -22,7 +22,7 @@ const smooth = T.MathUtils.smoothstep;
 
 export interface Pose { clip: Clip; time: number; weight: number }
 /** What the recording says about one golem at one moment. `before` is the pose code and progress just ahead of the current act. */
-export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number; /** how fast it walked just ahead of it */ pace?: number; /** limbs it has lost */ off?: readonly Loss[]; past?: Past; prey?: Prey }
+export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number; /** how fast it walked just ahead of it */ pace?: number; /** and how fast it walks on after it */ next?: number; /** limbs it has lost */ off?: readonly Loss[]; past?: Past; prey?: Prey }
 
 /** Which clips to show, where in them, and how much of each. Weights add up to one. */
 export function poses(o: Told): Pose[] {
@@ -38,7 +38,8 @@ export function poses(o: Told): Pose[] {
   // an act cut short carries straight on into the next one from where it stood
   const cut = o.before === undefined ? undefined : act(o.before), under: Pose[] = cut ? [{ clip: of(cut), time: when(cut, part(o.before!)), weight: 1 }] : gait(o.pace ?? o.speed); // stopped in mid stride, its legs are still where that stride had them
   const age = down ? o.fell! : part(o.aux) * ACT[kind!] / HZ, left = down ? 9 : (1 - part(o.aux)) * ACT[kind!] / HZ;
-  const w = smooth(age, 0, kind === 'awaken' ? .01 : .28) * smooth(left, 0, .3), from = left < .3 ? rest : under;
+  // one that has lost an arm is back in its stride early, so that its feet come down where that stride wants them
+  const torn = kind === 'torn' && !down, w = smooth(age, 0, kind === 'awaken' ? .01 : .28) * (torn ? smooth(left, .36, .72) : smooth(left, 0, .3)), from = torn && left < .72 ? gait(o.next ?? o.speed) : left < .3 ? rest : under;
   return [{ clip: down ? 'Fall' : of(kind!), time: down ? Math.min(LENGTH.Fall, age * .8 * LENGTH.Fall * HZ / FALLS) : when(kind!, part(o.aux)), weight: w },
     ...from.map(p => ({ ...p, weight: p.weight * (1 - w) }))].filter(p => p.weight > 0);
 }

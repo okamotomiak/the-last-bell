@@ -298,3 +298,11 @@ test('it falls on its hands: its fists stay where they come down, and its face s
   }
   if (process.env.SHOW) console.log('lowest', low.toFixed(2), 'slid', slid.toFixed(2)); assert.ok(low > -.2, `its face or fists go ${(-low).toFixed(2)} m into the ground`); assert.ok(slid < .06, `a fist slides ${slid.toFixed(2)} m after it has come down`);
 });
+test('back from the blow that took its arm it steps into the stride it walks on with, and slides no foot into it', () => {
+  const z = (t: number) => 4 + Math.max(0, t - ACT.torn) / 60 * 1.15, sum: Record<string, number> = { LSole: 0, RSole: 0 }, was: Record<string, T.Vector3> = {};
+  for (let t = 70; t < ACT.torn + 6; t++) {
+    show(500 + t, z(t), { off: off(['armL'], t / 60), aux: t < ACT.torn ? GOLEM_POSE.torn + t / ACT.torn : 0, walked: z(t) + .45, speed: 1.15 * Math.min(1, Math.max(0, (t - ACT.torn + 12) / 12)), pace: 1.15, next: 1.15 });
+    for (const k of ['LSole', 'RSole']) { const p = bone(k); if (was[k] && p.y < .33) sum[k] += Math.hypot(p.x - was[k].x, p.z - was[k].z); was[k] = p; }
+  }
+  if (process.env.SHOW) console.log('slid', sum); assert.ok(Math.max(sum.LSole, sum.RSole) < .15, `a foot slides ${Math.max(sum.LSole, sum.RSole).toFixed(2)} m along the ground`);
+});
