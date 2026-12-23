@@ -117,6 +117,42 @@ export function stoneFinish(map: T.Texture, snow = false) {
   return mat;
 }
 
+/** Lays the painted turf over a yard: blades and worn patches in the grass, or a grass cap on top of scanned rock. */
+export function turfed(material: T.MeshStandardMaterial, turf: T.Texture, cap = false) {
+  const previous = material.onBeforeCompile,
+    key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => key + (cap ? '-turf-cap' : '-turf');
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    shader.uniforms.turf = { value: turf };
+    shader.vertexShader =
+      'varying vec2 turfXZ;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+        vec4 turfPoint=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+          turfPoint=instanceMatrix*turfPoint;
+        #endif
+        turfXZ=(modelMatrix*turfPoint).xz;
+        #include <project_vertex>`,
+      );
+    const sample = `
+        float blade=texture2D(turf,turfXZ/1.9).r, cover=texture2D(turf,turfXZ.yx/6.7).r, worn=texture2D(turf,turfXZ/23.).r;
+        float lush=.34+1.9*blade+.8*cover;`;
+    shader.fragmentShader = 'varying vec2 turfXZ; uniform sampler2D turf;\n' + (cap
+      ? shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${sample}
+        float level=inverseTransformDirection(normal,viewMatrix).y;
+        diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.86,.80,.70),
+          mix(vec3(.075,.105,.034),vec3(.165,.175,.060),clamp(worn*1.5,0.,1.))*lush,smoothstep(.52,.80,level+(cover-.4)*.5));`)
+      : shader.fragmentShader.replace('#include <opaque_fragment>', `${sample}
+        float green=smoothstep(-.03,.03,diffuseColor.g-diffuseColor.r);
+        outgoingLight*=mix(.86+.55*cover,(.66+.55*worn)*lush,green);
+        #include <opaque_fragment>`));
+  };
+  material.needsUpdate = true;
+}
+
 // Build an occlusion field once in ground space. Sampling the receiver's own
 // shader keeps the contact on steep hills and avoids coplanar overlay flicker.
 export class GroundContacts {

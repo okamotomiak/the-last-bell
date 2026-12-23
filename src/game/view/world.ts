@@ -10,10 +10,10 @@ import { fx, fxCloth, uniforms } from './material.ts';
 import { air } from './particles.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
 import { woodland } from '../campaign/woodland.ts';
-import { canopyMap, foliageMap, plantBeds } from '../campaign/foliage.ts';
+import { canopyMap, foliageMap, plantBeds, turfMap } from '../campaign/foliage.ts';
 import { meadow } from '../campaign/meadow.ts';
-import { roadsides, wolfTrees, yardGrass } from './roadsides.ts';
-import { GroundContacts, outcropMap, reliefMesh, stoneFinish } from '../campaign/outcrops.ts';
+import { ledgeIvy, roadsides, wolfTrees, yardEdges, yardGrass } from './roadsides.ts';
+import { GroundContacts, outcropMap, reliefMesh, stoneFinish, turfed } from '../campaign/outcrops.ts';
 import { chapter } from '../../sim/campaign.ts';
 import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
@@ -199,17 +199,19 @@ export class World {
     this.raiderCloth.install(kit.get('land_raider')!);
     for (const b of this.fallback) b.mesh.visible = false;
     this.sceneryReady = true;
-    if (this.column && typeof Image !== 'undefined') {
+    if (typeof Image !== 'undefined') {
       let active = true;
       this.junk.push({ dispose: () => { active = false; this.border?.dispose(); } });
       const ledge = kit.get('land_crag')?.geometry;
-      const stone = outcropMap().then((atlas) => {
+      // The rock scan is over a megabyte, so phones only fetch it for the campaign.
+      const stone = (this.column || this.fullFoliage ? outcropMap() : Promise.resolve(null)).then((atlas) => {
         if (!active || !atlas) return ledge;
         return this.dressRocks(atlas) ?? ledge;
       });
       void Promise.all([foliageMap(),stone]).then(([map,face]) => {
         if (!active || !map) return;
-        const beds = roadsides(this.s, this.fullFoliage, face);
+        const beds = [...roadsides(this.s, this.fullFoliage, face), ...(chapter(this.s.id) || !face ? [] : ledgeIvy(this.s, face)), ...yardEdges(this.s, this.fullFoliage)];
+        if (!beds.length) return;
         this.border = plantBeds(this.group, beds, map, this.fullFoliage);
       });
     }
@@ -245,7 +247,7 @@ export class World {
     const platforms = this.s.terrain.filter(t => !t.as);
     if (!platforms.length) return;
     const face = reliefMesh('slab',false,true);
-    const top = new GroundContacts(28, this.fullFoliage ? 512 : 256);
+    const { yard } = this.s, top = new GroundContacts(Math.max(28, yard.x1 - yard.x0, yard.z1 - yard.z0), this.fullFoliage ? 512 : 256);
     for (const matrix of this.stones) {
       const p = new THREE.Vector3().setFromMatrixPosition(matrix);
       const size = new THREE.Vector3().setFromMatrixScale(matrix);
@@ -267,6 +269,7 @@ export class World {
       for(const m of wolfTrees(this.s)) top.stamp(m.elements[12],m.elements[14],.89,.89,0,.45);
     }
     const ledge = stoneFinish(atlas);
+    if (!chapter(this.s.id)) void turfMap().then((turf) => { if (turf) turfed(ledge, turf, true); });
     this.junk.push(ledge,top.bind(ledge));
     stamp(face, platforms.map(({c,h},i) =>
       new THREE.Matrix4().makeRotationY(i%2 ? Math.PI : 0).scale(new THREE.Vector3(2*h[0],2*h[1],2*h[2])).setPosition(...c)),ledge);
@@ -305,7 +308,7 @@ export class World {
         }
       }
     this.scatter(add, high, l.ground);
-    if (this.column && chapter(s.id)) {
+    {
       const field = new GroundContacts(Math.max(58, y.x1 - y.x0 + 20, y.z1 - y.z0 + 20), high ? 1024 : 512, cx, cz);
       for (const { c, h } of stone) if (c[1] - h[1] < 0.1) field.stamp(c[0], c[2], 2 * h[0], 2 * h[2], 0, 0.58, true);
       const size = new THREE.Vector3();
@@ -319,6 +322,7 @@ export class World {
       soil.customProgramCacheKey = fx.customProgramCacheKey;
       this.junk.push(soil, field.bind(soil));
       terrain.mesh.material = soil;
+      if (typeof Image !== 'undefined') void turfMap().then((turf) => { if (turf) turfed(soil, turf); });
     }
     this.peaks();
     if (s.moats?.length || s.land === 'sea') {
@@ -350,13 +354,28 @@ export class World {
 
     // Sample the triangulated hillside once at placement. Its jittered vertices
     // can be well below the continuous height function on a steep slope.
-    const hill = new THREE.Mesh(ground, new THREE.MeshBasicMaterial()), ray = new THREE.Raycaster();
-    ray.ray.direction.set(0, -1, 0);
+    // A Raycaster would test every triangle in full for each tree and stone.
+    const shape = ground.index ? ground.toNonIndexed() : ground, P = shape.attributes.position.array;
+    const hillAt = (x: number, z: number) => {
+      let y = -Infinity, up = 0;
+      for (let i = 0; i < P.length; i += 9) {
+        const ax = P[i] - x, bx = P[i + 3] - x, cx = P[i + 6] - x;
+        if ((ax > 0 && bx > 0 && cx > 0) || (ax < 0 && bx < 0 && cx < 0)) continue;
+        const az = P[i + 2] - z, bz = P[i + 5] - z, cz = P[i + 8] - z;
+        if ((az > 0 && bz > 0 && cz > 0) || (az < 0 && bz < 0 && cz < 0)) continue;
+        const u = bz * cx - bx * cz, v = cz * ax - cx * az, w = az * bx - ax * bz, area = u + v + w;
+        if (area <= 0 || u < 0 || v < 0 || w < 0) continue; // facing down, or beside the point
+        const h = (u * P[i + 1] + v * P[i + 4] + w * P[i + 7]) / area;
+        if (h <= y) continue;
+        const ey = P[i + 4] - P[i + 1], fy = P[i + 7] - P[i + 1];
+        y = h; up = area / Math.hypot(area, ey * (cz - az) - (bz - az) * fy, (bx - ax) * fy - ey * (cx - ax));
+      }
+      return y === -Infinity ? null : { y, up };
+    };
     const R: THREE.Matrix4[] = [], put = (x: number, z: number, r: number, i: number, sink = 0.35) => {
-      ray.ray.origin.set(x, 100, z);
-      const hit = ray.intersectObject(hill, false)[0];
-      if (!hit || (hit.face?.normal.y ?? 0) < .62) return;
-      R.push(new THREE.Matrix4().compose(v.set(x, hit.point.y + r * (0.5 - sink), z),
+      const hit = hillAt(x, z);
+      if (!hit || hit.up < .62) return;
+      R.push(new THREE.Matrix4().compose(v.set(x, hit.y + r * (0.5 - sink), z),
         q.setFromEuler(e.set(hash(i, 1) * 6, hash(i, 2) * 6, hash(i, 3) * 6)),
         k.set(r, r * (0.7 + hash(i, 4) * 0.5), r * (0.8 + hash(i, 5) * 0.4))));
     };
@@ -378,7 +397,7 @@ export class World {
         if (!inRect(s.build, x, z, .23)) put(x,z,.08 + .21 * hash(id, 41),id,.47);
       }
     }
-    if (this.column) {
+    {
       this.meadow = meadow(this.group, yardGrass(s, high, (z) => pathX(s, z)), high, high ? 37 : 30);
       this.junk.push(this.meadow);
     }
@@ -399,11 +418,11 @@ export class World {
       }
     }
     for (let i = 0; i < 150; i++) { const x = y.x0 - 9 + hash(i, 61) * (y.x1 - y.x0 + 18), z = y.z0 - 7 + hash(i, 62) * (y.z1 - y.z0 + 26); if (inRect(y, x, z, 0.9) || Math.abs(landHeight(s, x + 0.5, z) - landHeight(s, x - 0.5, z)) + Math.abs(landHeight(s, x, z + 0.5) - landHeight(s, x, z - 0.5)) > 1.1 || (Math.abs(x - s.bell[0]) < 6 && z > y.z1)) continue; put(x, z, 0.16 + hash(i, 63) ** 3 * 1.5, i); } for (let i = 0; i < 46; i++) { const x = y.x0 + hash(i, 71) * (y.x1 - y.x0), z = y.z0 + hash(i, 72) * (y.z1 - y.z0); if (this.clear(x, z, 0.2) && !inRect(s.build, x, z)) put(x, z, 0.05 + hash(i, 73) * 0.09, i, 0.3); }
-    if (this.column) {
+    {
       this.stones = R.slice();
       // Dress the margins below the lip, never the deployment grid or
       // approach lane. Retain the sampled terrain height beneath each chip.
-      if (!this.column.millTowers)
+      if (!this.column?.millTowers)
         for (const { c, h, as } of s.terrain) {
           if (as) continue;
           for (let i = 0; i < (high ? 28 : 14); i++) {
@@ -419,11 +438,10 @@ export class World {
               s.moats?.some((m) => inRect(m, x, z, size * 0.55))
             )
               continue;
-            ray.ray.origin.set(x, 100, z);
-            const hit = ray.intersectObject(hill, false)[0];
-            if (!hit || (hit.face?.normal.y ?? 0) < 0.83) continue;
+            const hit = hillAt(x, z);
+            if (!hit || hit.up < 0.83) continue;
             this.stones.push(
-              new THREE.Matrix4().makeScale(size, 0.78 * size, size * 1.09).setPosition(x, hit.point.y + 0.14 * size, z),
+              new THREE.Matrix4().makeScale(size, 0.78 * size, size * 1.09).setPosition(x, hit.y + 0.14 * size, z),
             );
           }
         }
@@ -439,24 +457,20 @@ export class World {
       if (s.land === 'sea') continue;
       let h = landHeight(s, x, z);
       if (Math.abs(landHeight(s, x + 1, z) - h) + Math.abs(landHeight(s, x, z + 1) - h) > 1.5) continue;
-      if (this.column) {
-        // Seat the roots on the visible campaign hillside, just like the rocks above.
-        ray.ray.origin.set(x, 100, z);
-        h = ray.intersectObject(hill, false)[0]?.point.y ?? h;
-      }
+      // Seat the roots on the visible hillside, just like the rocks above.
+      h = hillAt(x, z)?.y ?? h;
       const sc = 0.7 + hash(i, 83) * 0.9;
       trees.push(new THREE.Matrix4().compose(
         v.set(x, h - 0.15, z), q.setFromEuler(e.set(0, a * 9, 0)), k.set(sc, sc * (0.9 + hash(i, 84) * 0.5), sc),
       ));
     }
-    hill.material.dispose();
     trees.push(...wolfTrees(s));
     if (!trees.length) return;
     const near = trees.filter((_, i) => i % 4 === 0), far = trees.filter((_, i) => i % 4 !== 0);
     const distant = far.length ? add(Batch.still(fir(high), { cast: high, mat: fxCloth }, far)) : null;
     const close = add(Batch.still(fir(high), { cast: high, mat: fxCloth }, near));
     this.groundCover.set('pine', close);
-    if (this.column && typeof Image !== 'undefined') {
+    if (typeof Image !== 'undefined') {
       let active = true;
       this.junk.push({ dispose: () => { active = false; this.forest?.dispose(); } });
       void canopyMap().then((map) => {

@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { BoxGeometry, Group, Mesh, Raycaster, Texture } from 'three';
 import { CAMPAIGN, roadZ, routes } from '../src/sim/campaign.ts';
 import { inRect } from '../src/sim/model.ts';
-import { roadsides, wolfTrees } from '../src/game/view/roadsides.ts';
+import { roadsides, wolfTrees, yardEdges, yardGrass } from '../src/game/view/roadsides.ts';
+import { CHALLENGES, SCENARIOS } from '../src/sim/scenarios.ts';
+import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { heights, road } from '../src/game/campaign/land.js';
 import { stonework, vergeBeds } from '../src/game/campaign/verges.js';
 import { plantBeds, type Planting } from '../src/game/campaign/foliage.ts';
@@ -110,5 +112,25 @@ test('Wolf Road pines sit on the stone shelves and leave the braziers clear', ()
       Math.abs(x - c[0]) < h[0] - 0.35 && Math.abs(z - c[2]) < h[2] - 0.35 &&
       Math.abs(y - c[1] - h[1]) < 0.1));
     assert.ok(Math.hypot(Math.abs(x) - 6.21, z - 1.68) > 1.35);
+  }
+});
+
+test('every other yard is planted too, clear of the building ground, moats, bell, raiders and engines', () => {
+  const yards = [...CHALLENGES.map((c) => (typeof c === 'string' ? SCENARIOS[c] : c)), SCENARIOS.sandbox, survivalScenario(newSurvival('normal', 7))];
+  assert.ok(yards.length > 10);
+  for (const s of yards) {
+    const full = yardEdges(s, true), light = yardEdges(s, false), grass = yardGrass(s, true, () => 0);
+    if (s.land === 'sea') { assert.equal(full.length + grass.length, 0); continue; }
+    if (s.convoy) continue;
+    assert.ok(light.length > 0 && light.length < full.length, s.id);
+    assert.ok(grass.length > 0 && grass.length < 6000, s.id + ' ' + grass.length);
+    for (const { x, z, pad, y } of [...full.map((b) => ({ ...b, pad: b.w / 2 })), ...grass.map((b) => ({ ...b, pad: 0.35 }))]) {
+      assert.ok(!inRect(s.build, x, z, pad), s.id);
+      if (y > 1) continue; // turf on a ledge
+      assert.ok(![s.entry, ...(s.moats ?? [])].some((m) => inRect(m, x, z, pad)), s.id);
+      assert.ok(Math.hypot(x - s.bell[0], z - s.bell[2]) > s.ring + 0.7, s.id);
+      assert.ok(!s.engines?.some((e) => Math.hypot(e.x - x, e.z - z) < 2.08 + pad), s.id);
+      assert.ok(!s.terrain.some((b) => Math.abs(x - b.c[0]) < b.h[0] + Math.min(0.3, pad) && Math.abs(z - b.c[2]) < b.h[2] + Math.min(0.3, pad)), s.id);
+    }
   }
 });
