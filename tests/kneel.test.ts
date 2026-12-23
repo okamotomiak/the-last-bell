@@ -27,3 +27,10 @@ for (const yard of ['duel-yard', 'horde-yard'] as const) test(`${yard}: the dyin
   }
   assert.ok(kneeling > 2 * squats && kneeling > 30, `${kneeling} ticks on the knees, ${squats} crouched on nothing`);
 });
+test('a leg folded up under the falling is not thrown up in one tick as he comes to lie', async () => {
+  const { id, bp, scenario } = JSON.parse(readFileSync(new URL('./orc-yard.json', import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
+  for (let i = 0; i < 560; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free();
+  const w = await watch(r, 'orc-1'), down = indexOf(r).down.get('orc-1')!; w.painter.people.gore = true; let was: number[] | undefined; assert.ok(down < 520);
+  for (let t = down - 20; t < down + 40; t++) { const now = w.see(t)!.knees.map(k => k.y); if (was) for (const i of [0, 1]) assert.ok(Math.abs(now[i] - was[i]) < .12, `knee ${i} goes ${(now[i] - was[i]).toFixed(2)} m up at ${t - down}`); was = now; }
+  w.painter.dispose();
+});

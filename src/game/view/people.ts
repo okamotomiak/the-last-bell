@@ -681,6 +681,7 @@ function fallen(upper: THREE.Matrix4, s: number, knee: number, by: number) {
 }
 // Rotate the entire leg at the hip so a lifted boot comes to rest as
 // the body rolls onto its side. Keep the knee bend and both segment lengths.
+const turned = new THREE.Quaternion();
 function landBoot(upper: THREE.Matrix4, knee: number, floor: number, scale: number, weight: number, solid = 1, /** how far the sole is turned on the shin */ ankle = 0) {
   joint(M2, upper, 0, -.41, 0, knee);
   const e = M2.elements;
@@ -692,8 +693,9 @@ function landBoot(upper: THREE.Matrix4, knee: number, floor: number, scale: numb
   if (lateral < .001 || Math.abs(y) >= len) return;
   const k = Math.sqrt(len * len - y * y) / lateral;
   V1.set(T.x * k, y, T.z * k);
-  QW.setFromUnitVectors(T.normalize(), V1.normalize());
-  upper.premultiply(M3.makeRotationFromQuaternion(QW)).setPosition(O);
+  // A leg folded so short that it cannot reach that height is not thrown round for it, and one that hardly can only a little.
+  QW.setFromUnitVectors(T.normalize(), V1.normalize()); turned.identity().slerp(QW, seg(1 - Math.abs(y) / len, 0, .3));
+  upper.premultiply(M3.makeRotationFromQuaternion(turned)).setPosition(O);
 }
 
 // Opposite feet take alternate rungs. During the support part of each
