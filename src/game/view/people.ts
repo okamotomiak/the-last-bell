@@ -20,7 +20,7 @@ import type { Crossing } from './ladder-grips.ts';
 import { Kit, COL, LADDER_RUNGS, arrowGeo, cordGeo } from './shapes.ts';
 import { joint, span } from './engines.ts';
 import type { Duel } from './duels.ts';
-import { clear, combat, hunger, LOW } from './combat.ts';
+import { behind, clear, combat, hunger, LOW } from './combat.ts';
 import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
 import { fxCloth } from './material.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
@@ -884,14 +884,18 @@ const HATS = new Set<Shape>(['helm', 'kettle', 'greatHelm', 'plume', 'cap', 'str
 const RED = new THREE.Color('#6d0f0d'), DRY = new THREE.Color('#5a0f0d'), CHAR = new THREE.Color('#2b211c');
 const DV = new THREE.Vector3(), PW = new THREE.Vector3(), SV = new THREE.Vector3(), QW = new THREE.Quaternion(), YUP = new THREE.Vector3(0, 1, 0), ZF = new THREE.Vector3(0, 0, 1), EW = new THREE.Euler(), NONE: readonly Wound[] = [];
 const R0 = new THREE.Matrix4(), PV = new THREE.Matrix4(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), HR = new THREE.Matrix4(), HL = new THREE.Matrix4(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), O = new THREE.Vector3();
-const SH = new THREE.Matrix4(), GM = new THREE.Matrix4(), INV = new THREE.Matrix4(), BA = new THREE.Matrix4(), BB = new THREE.Matrix4(), T = new THREE.Vector3(), H = new THREE.Vector3(), B1 = new THREE.Vector3(), B2 = new THREE.Vector3(), B3 = new THREE.Vector3(), XA = new THREE.Vector3(1, 0, 0), UA = 0.27, FA = 0.255;
+const SH = new THREE.Matrix4(), GM = new THREE.Matrix4(), INV = new THREE.Matrix4(), BA = new THREE.Matrix4(), BB = new THREE.Matrix4(), T = new THREE.Vector3(), H = new THREE.Vector3(), B1 = new THREE.Vector3(), B2 = new THREE.Vector3(), B3 = new THREE.Vector3(), XA = new THREE.Vector3(1, 0, 0), UA = 0.27, FA = 0.255, H1 = new THREE.Vector3(), BASE = new THREE.Vector3();
 /** Bends an arm so the hand gets to t, in the frame of the chest. s is the side. Writes the upper arm into out and returns the bend of the elbow. */
 function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vector3, shoulder: number, grounded = 0, high = 0, fights = 0) {
   t.x -= s * shoulder; t.y -= 0.48; const L = clamp(t.length(), 0.14, UA + FA - 0.004), e = Math.acos(clamp((L * L - UA * UA - FA * FA) / (2 * UA * FA), -1, 1)); B2.copy(t).normalize(); H.set(0, -UA - FA * Math.cos(e), FA * Math.sin(e)).normalize();
   B3.set(s * 0.55, -0.8 + 0.8 * high, -0.35 + 0.7 * high);
   if (fights) {
-    // With the hand right behind or above the elbow there is no telling which way it bends, and it would flip over. Lead it out to the back, or to the front.
-    const along = B2.dot(B3); if (along > 0) { B3.x += s * .2 * along * fights; B3.y += .7 * along * fights; B3.z -= 1.1 * along * fights; } else { B3.x -= s * .9 * along * fights; B3.z -= .5 * along * fights; }
+    // Down and out with the hand in front, and carried round with the hand from there by the shortest turn. The one place where that
+    // would flip the elbow over is straight behind the shoulder blade, where no hand gets.
+    const out = mix(.6, 1.4, high), y = -.95 * Math.cos(out), z = -.31 * Math.cos(out), along = B2.z * .95 - B2.y * .31;
+    B1.set(s * Math.sin(out), y, z); H1.set(0, -.31, .95).cross(B2);
+    const turn = H1.dot(B1) / Math.max(.1, 1 + along); BASE.copy(B1).multiplyScalar(along).add(B1.crossVectors(H1, B1)).addScaledVector(H1, turn);
+    B3.addScaledVector(B2, -B3.dot(B2)).normalize().lerp(BASE, Math.min(1, fights * 2));
   }
   if (grounded) {
     // Reject the downward component of the elbow bend as the arm lands.
@@ -913,14 +917,14 @@ function crossbowGrip(out: THREE.Vector3, side: number, code: number, pose: Floa
 
 // Pull a long handle into the common reach of both arms before solving
 // the elbows. Otherwise the far hand can let go at the top of a swing.
-function fitShaft(right: number, left: number, scale: number, shoulder: number, stock?: Float32Array, code = 0) {
+function fitShaft(right: number, left: number | undefined, scale: number, shoulder: number, stock?: Float32Array, code = 0) {
   const max = (UA + FA - .006) * scale;
   for (let pass = 0; pass < 9; pass++) {
     let moved = false;
-    for (let s = -1; s <= 1; s += 2) {
+    for (let s = -1; s <= (left === undefined ? -1 : 1); s += 2) {
       V1.set(s * shoulder, .48, 0).applyMatrix4(PV);
       if (stock) crossbowGrip(V2, s, code, stock);
-      else V2.set(0, 0, s < 0 ? right : left);
+      else V2.set(0, 0, s < 0 ? right : left!);
       V2.applyMatrix4(GM).sub(V1);
       const length = V2.length();
       if (length > max) {
@@ -930,6 +934,17 @@ function fitShaft(right: number, left: number, scale: number, shoulder: number, 
     }
     if (!moved) break;
   }
+}
+
+/** The own shield short of theirs. The feet were moved from where the recording has them to make room. */
+function keepBehind(P: Float32Array, type: string, d: Duel, k: number) {
+  const e = R0.elements, s = Math.sin(d.facing), c = Math.cos(d.facing);
+  behind(P, type, d, k, Math.atan2(e[8], e[10]), c * d.aside - s * d.back, -s * d.aside - c * d.back);
+}
+/** The last word on where a weapon is, once chest, parry and arms are known: off the own body and in both hands. */
+function inHand(type: string, scale: number, shoulder: number, left: number, slid: number) {
+  const axe = usesShaft(type), right = axe ? -.12 : 0, other = !left ? 0 : axe ? .13 : -.14;
+  for (let i = 0; i < 6; i++) { clear(GM.elements, PV.elements, type, scale, other, slid); if (type !== 'guard') fitShaft(right, other || undefined, scale, shoulder); }
 }
 
 // Whoever came to fight is posed in combat.ts. Anyone else only puts their weight behind what they do.
@@ -978,7 +993,7 @@ const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axem
 
 const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
 /** How closely the drawn pose keeps up: exact while something lands, looser between blows, so that nothing jumps when a blow is broken off. */
-const keen = (code: number, p: number, d: Duel) => 15 + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' ? 0 : 1) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0);
+const keen = (code: number, p: number, d: Duel) => 15 + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' ? 0 : 1) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0);
 function cover(pose: Float32Array) {
   joint(boardTarget, R0, pose[BX], pose[BY], pose[BZ], pose[BP], pose[BW]);
   SH.decompose(O, boardQ, SV);
@@ -1256,7 +1271,7 @@ export class PeopleArt {
     const k = code===ANIM.vault ? 1 : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
       : down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
     for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
-    if (P[GR] > .3 && (duel || code === ANIM.sweep)) clear(P, type);
+    if (duel) keepBehind(P, type, duel, K);
     if (P[OX] || P[OZ] || P[OW]) joint(R0, R0, P[OX], 0, P[OZ], 0, P[OW]);
     // A replay stepping backwards also arrives fresh, but the person has hardly moved: keep easing.
     // Someone drawn without a clock has always been doing this.
@@ -1509,9 +1524,9 @@ export class PeopleArt {
         boardTurn.setFromUnitVectors(V1, T).multiply(boardQ);
         // Never a wild swing of the blade to get there.
         GM.compose(O, boardQ.slerp(boardTurn, Math.min(1, .8 / Math.max(.01, boardQ.angleTo(boardTurn))) * near * (tick < cross.tick ? seg(tick - cross.tick, -9, 0) : 1 - seg(tick - cross.tick, 1, 9))), SV);
-        if (P[GL] > .4) { if (usesShaft(type)) fitShaft(-.12, .13, K, shoulder); else if (type === 'knight') fitShaft(0, -.14, K, shoulder); }
       }
     }
+    if (led && P[GR] > .3 && (duel || code === ANIM.sweep)) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS]);
     for (const s of [-1, 1]) {
       const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; if (solved) M1.copy(LEG[r ? 0 : 1].thigh); else { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); gait?.ease(M1, r ? 'thR' : 'thL'); }
       const grip = !!m && !apart && m.part === (r ? 'legR' : 'legL'); if (grip) joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip - 0.75 * ease((tick - m.from) / 8), 0, s * 0.05);
@@ -1550,7 +1565,7 @@ export class PeopleArt {
       }
       if (!r && holding) {
         T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV);
-        bend = reach(M1, PV, s, T, shoulder, landed);
+        bend = reach(M1, PV, s, T, shoulder, landed, 0, duel?.ready);
       }
 
       // A free arm swings as recorded. One with something in it keeps its own bend and swings less, and one on a grip or a load

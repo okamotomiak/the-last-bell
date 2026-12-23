@@ -87,10 +87,11 @@ function stance(type: string, w: Arms, t: number, half: number) {
     wield(-.36, 1.05 + .012 * breath, z - slide * Math.cos(pitch), pitch, .1, 0); F[GY] += slide * Math.sin(pitch); F[GS] = slide;
   } else if (w.two) {
     if (type === 'troll') wield(LOW[0] + .02 * drift, LOW[1] + .02 * breath, LOW[2], LOW[3] + .05 * sway, LOW[4], 0);
-    else if (type === 'knight') wield(mix(-.12, -.2, close), mix(1.04, 1.27, close) + .015 * breath, mix(.3, .2, close), mix(-.72, -1.72, close) + .05 * sway, mix(.1, .22, close) + .05 * drift, .2);
-    else wield(-.12 + .02 * drift, (type === 'orc' ? 1.02 : 1.12) + .015 * breath, .29, mix(-1, -1.38, close) + .06 * sway, .5 + .05 * drift, .3);
+    // In close the hands go back beside the hip. The point stays at the other's face.
+    else if (type === 'knight') wield(mix(-.12, -.27, close), mix(1.04, 1.0, close) + .015 * breath, mix(.3, .06, close), mix(-.72, -.9, close) + .05 * sway, mix(.1, .22, close) + .05 * drift, .2);
+    else wield(-.14 + .02 * drift, (type === 'orc' ? 1.02 : 1.1) + .015 * breath, mix(.29, .2, close), mix(-.9, -1.02, close) + .06 * sway, .42 + .05 * drift, .3);
   } else {
-    const pitch = mix(-.62, -1.12, close) + .05 * sway;
+    const pitch = mix(-.62, w.board ? -1.1 : -.8, close) + .05 * sway;
     wield(-.35 + .02 * drift, (type === 'shield' ? 1.2 : 1.13) + .012 * breath, clamp(half - .09 - .71 * Math.cos(pitch), -.02, .27), pitch, .2 + .06 * drift, .3);
   }
   F[GR] = 1; F[GL] = w.two && type !== 'troll' ? 1 : 0;
@@ -100,7 +101,8 @@ function stance(type: string, w: Arms, t: number, half: number) {
   F[BO] = w.board ? 1 : 0;
 }
 
-const bent = (w: Arms, blow: Blow, at: Float32Array) => w.lean * .55 + clamp(at[2] * .55, -.2, .42) + .16 * (blow.clip === 'two' ? 1 : .5);
+/** How far they bend into it. Whoever has a shield stays behind it. */
+const bent = (w: Arms, blow: Blow, at: Float32Array) => w.board ? w.lean * .7 + clamp(at[2] * .3, -.12, .16) : w.lean * .55 + clamp(at[2] * .55, -.2, .42) + .16 * (blow.clip === 'two' ? 1 : .5);
 /** The blow itself. Where it lands is worked out from the two who fight, so the step and the bend of the arm carry the weapon
     exactly there at 55% of the swing. */
 function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: number) {
@@ -121,13 +123,14 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   F[TR] = mix(F[TR], body[3] * .3 * coil, shows);
   F[HY] = low; F[HW] = -clamp((F[OW] + F[TY]) * .85, -1.15, 1.15); F[HP] = -F[TP] * .45;
   // Where it meets: the other's body, the face of the shield, or a blade half way.
-  const high = d.cleave ? d.cleave / k : (parried ? 1.36 : open ? d.foe === 'shield' ? 1.54 : SHIELDED.has(d.foe) ? Math.max(1.44, blow.high) : blow.high : shove ? 1.12 : 1.24) + d.height / k;
-  const goal = parried ? half : open ? 2 * half - .13 : half + (shove ? 0 : .03);
+  const high = d.cleave ? d.cleave / k : (parried ? 1.36 : open ? d.foe === 'troll' ? 1.3 : spear ? 1.12 : 1.18 : shove ? 1.12 : 1.24) + d.height / k;
+  const goal = parried ? half : open ? 2 * half - (known?.result === 'evade' ? .34 : .06) : half + (shove ? 0 : .03);
   shoulder(met[1] * coil, bent(w, blow, met), w.low + .05);
   let [pitch, yaw] = blow.lands;
   if (parried) { pitch = -.62; yaw = Math.sign(blow.lands[1] || 1) * .62; }
   const far = goal - .02, aim = spear ? 1.44 : clamp((far - arm[2] - .37) / (Math.cos(yaw) * Math.cos(pitch)), w.good * .75, w.tip * .94);
-  if (spear) { hand[0] = -.24; hand[1] = high - .13; hand[2] = 0; }
+  // Under the arm, past the hip: the hand never comes near the shoulder.
+  if (spear) { hand[0] = -.33; hand[1] = Math.min(high - .12, arm[1] - .2); hand[2] = 0; }
   else {
     // The bit of an axe lands, not its handle.
     const roll = blow.lands[2], s = Math.sin(yaw), c = Math.cos(yaw);
@@ -136,9 +139,12 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   }
   // Step in as far as the arm falls short, and give ground when there is no room to swing.
   const dx = hand[0] - arm[0], dy = hand[1] - arm[1], out = Math.sqrt(Math.max(.04, REACH * REACH - dx * dx - dy * dy));
-  let step = spear ? clamp(far - .92, -.05, .26) : clamp(hand[2] - (arm[2] + out * .92), -.06, .3);
+  let step = spear ? clamp(far - 1.02, -.05, .16) : clamp(hand[2] - (arm[2] + out * .92), -.06, .3);
+  // A long handle needs its hands well in front of the chest, or the arms fold up behind it.
+  if (w.two) step = Math.min(step, Math.max(-.24, hand[2] - arm[2] - .2));
   if (shove) step = clamp(half - .5, -.05, .2) + .1;
-  if (spear) hand[2] = Math.min(arm[2] + out * .93, far - step - .5); else hand[2] = Math.min(hand[2] - step, arm[2] + out);
+  if (spear) hand[2] = Math.min(arm[2] + out * .93, far - step - .46); else hand[2] = Math.min(hand[2] - step, arm[2] + out);
+  if (w.board) step = Math.min(step, .16);
   const lunge = seg(p, .27, .55) * (1 - seg(p, .74, 1));
   F[OZ] = F[OZ] * (1 - shows) + (step + (open ? .05 * on : 0)) * lunge - .07 * back * (1 - seg(p, .3, .5));
   F[OX] *= 1 - shows;
@@ -155,8 +161,8 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (spear) {
     // The shaft runs through one line all the way: drawn back, driven in, drawn back out.
     const slide = clamp(1.44 - Math.hypot(hand[0], high - hand[1], far - step - hand[2]), .12, 1), drawn = back * (1 - go), driven = go * (1 - seg(p, .62, .82));
-    const hx = mix(mix(F[GX], -.4, drawn), hand[0], driven), hy = mix(mix(1.05, 1.13, drawn), hand[1], driven), hz = mix(mix(.02, -.2, drawn), hand[2] + .1 * through, driven);
-    const eye = back * (1 - rest), pitchTo = clamp(-Math.atan2(high - hy, Math.max(.3, far - step - hz)), -.5, .4), yawTo = Math.atan2(-hx, Math.max(.2, far - step - hz + .3)) * .8;
+    const hx = mix(mix(F[GX], -.42, drawn), hand[0], driven), hy = mix(mix(1.03, .95, drawn), hand[1], driven), hz = mix(mix(.02, -.14, drawn), hand[2] + .08 * through, driven);
+    const eye = back * (1 - rest), pitchTo = clamp(-Math.atan2(high - hy, Math.max(.3, far - step - hz)), -.5, .4), yawTo = Math.atan2(-hx, Math.max(.2, far - step - hz + .3 * (1 - driven)));
     const pt = mix(F[GP], pitchTo, eye), yw = mix(F[GW], yawTo, eye), sl = mix(F[GS], slide, eye);
     wield(hx - Math.sin(yw) * Math.cos(pt) * sl, hy + Math.sin(pt) * sl, hz - Math.cos(yw) * Math.cos(pt) * sl, pt, yw, 0); F[GS] = sl;
     if (w.board) shield(shows * .7, .24, 1.1, .36, -.05, .42);
@@ -184,9 +190,10 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
 function heave(p: number, d: Duel | undefined, k: number) {
   const back = seg(p, .02, .36), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .2, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .78, 1), shows = seg(p, 0, .15) * (1 - rest);
   recorded(body, 'two', p);
-  F[OW] = mix(F[OW], body[0] * .8, shows); F[TY] = mix(F[TY], body[1] * .95 - body[0] * .8, shows);
+  // The arms take the club round behind. The trunk goes only so far that the eyes stay on the victim.
+  F[OW] = mix(F[OW], body[0] * .5, shows); F[TY] = mix(F[TY], body[1] * .6 - body[0] * .5, shows);
   F[TP] = mix(F[TP], .3 + .16 * back * (1 - u) + .2 * go * (1 - on * .5), shows); F[TR] = mix(F[TR], body[3] * .35, shows);
-  F[HY] = .12 + .06 * back * (1 - rest) + .03 * go * (1 - rest); F[HW] = -clamp((F[OW] + F[TY]) * .8, -1.15, 1.15); F[HP] = -.2;
+  F[HY] = .12 + .06 * back * (1 - rest) + .03 * go * (1 - rest); F[HW] = -clamp(F[OW] + F[TY], -1.15, 1.15); F[HP] = -.34;
   // The victim is only as tall as his hip.
   const far = d?.swing ? clamp(d.gap / k, .7, 1.7) : 1.15, high = .8 + (d?.height ?? 0) / k;
   F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + clamp(far - .95, 0, .3) * go + .2 * on, shows); F[OX] *= 1 - shows;
@@ -228,25 +235,67 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
 function short(w: Arms, half: number, t: number) {
   const long = Math.abs(Math.cos(F[GW])) * w.tip, ahead = Math.cos(F[GP]) * Math.cos(F[GW]) * w.tip, over = (F[OZ] + F[GZ] + ahead - half + .04) * t;
   if (over <= 0 || ahead < .05) return;
-  const pull = Math.min(over, .16); F[GZ] -= pull;
+  const pull = Math.min(over, w.two ? .04 : .16); F[GZ] -= pull;
   if (over > pull) { const less = Math.acos(clamp((ahead - over + pull) / long, 0, 1)); if (less > Math.abs(F[GP])) F[GP] = F[GP] > .2 ? less : -less; }
 }
-/** Holds a weapon off its owner's own trunk and head, whatever two poses it is on the way between. */
-export function clear(P: Float32Array, type: string) {
-  const w = ARMS[type]; if (!w || type === 'guard') return;
-  const fat = type === 'troll' ? .1 : .035, sp = Math.sin(P[GP]), cp = Math.cos(P[GP]), ux = Math.sin(P[GW]) * cp, uz = Math.cos(P[GW]) * cp, butt = w.edge ? -.2 : -.05;
-  const sy = Math.cos(P[TP]), sz = Math.sin(P[TP]), sx = -Math.sin(P[TR]), hip = HIP - P[HY];
-  for (let part = 0; part < 2; part++) {
+const off = new Float32Array(3);
+/** The way out for a point too near to something at the origin: rather to the side of b than straight, so it never flips from one side to the other. */
+function away(x: number, y: number, z: number, bx: number, by: number, bz: number, want: number) {
+  let nx = x + bx, ny = y + by, nz = z + bz; const n = Math.max(.02, Math.hypot(nx, ny, nz)); nx /= n; ny /= n; nz /= n;
+  const along = x * nx + y * ny + z * nz, t = Math.sqrt(Math.max(0, along * along - x * x - y * y - z * z + want * want)) - along;
+  off[0] = nx * t; off[1] = ny * t; off[2] = nz * t;
+}
+/** Holds a weapon off its owner's own trunk and head as they are drawn, and the hands clear of the shoulders, where an elbow would not
+    know which way to bend. G and C: the weapon and the chest in the world, both of scale k. left: where on the handle the other hand is. */
+export function clear(G: number[], C: number[], type: string, k: number, left: number, slid: number) {
+  const w = ARMS[type]; if (!w) return;
+  const fat = type === 'troll' ? .1 : .035, butt = w.edge ? -.33 : -.05;
+  // Along the handle, seen from the chest.
+  const see = (a: number, b: number) => (G[b] * C[a] + G[b + 1] * C[a + 1] + G[b + 2] * C[a + 2]) / k / k;
+  const ux = see(0, 8), uy = see(4, 8), uz = see(8, 8), X = G[12] - C[12], Y = G[13] - C[13], Z = G[14] - C[14];
+  let gx = (X * C[0] + Y * C[1] + Z * C[2]) / k / k, gy = (X * C[4] + Y * C[5] + Z * C[6]) / k / k, gz = (X * C[8] + Y * C[9] + Z * C[10]) / k / k;
+  const x0 = gx, y0 = gy, z0 = gz;
+  if (type !== 'guard') for (let part = 0; part < 2; part++) {
     // The trunk from hip to neck, then the head on top of it.
     const lo = part ? .56 : 0, hi = part ? .64 : .5, want = (part ? .12 : .16) + fat;
     let best = want, nx = 0, ny = 0, nz = 0;
-    for (let i = 0; i <= 8; i++) {
-      const l = butt + (w.tip - butt) * i / 8, x = P[GX] + ux * l, y = P[GY] - sp * l - hip, z = P[GZ] + uz * l;
-      const at = clamp(x * sx + y * sy + z * sz, lo, hi), dx = x - sx * at, dy = y - sy * at, dz = z - sz * at, far = Math.hypot(dx, dy, dz);
-      if (far < best) { best = far; nx = dx; ny = dy; nz = dz; }
+    for (let i = 0; i <= 10; i++) {
+      const l = butt + (w.tip - butt) * i / 10, x = gx + ux * l, y = gy + uy * l, z = gz + uz * l, dy = y - clamp(y, lo, hi), far = Math.hypot(x, dy, z);
+      if (far < best) { best = far; nx = x; ny = dy; nz = z; }
     }
-    if (best < want) { const push = (want - best) / Math.max(.02, best) * P[GR]; P[GX] += nx * push; P[GY] += ny * push; P[GZ] += nz * push; }
+    if (best < want) { away(nx, ny, nz, -.1, 0, .22, want); gx += off[0]; gy += off[1]; gz += off[2]; }
   }
+  for (let s = -1; s < 2; s += 2) {
+    if (s > 0 && !left) break;
+    const l = s < 0 ? w.edge ? -.12 : slid : left, x = gx + ux * l - s * .25, y = gy + uy * l - .48, z = gz + uz * l, far = Math.hypot(x, y, z);
+    if (far < .24) { away(x, y, z, 0, -.1, .25, .24); gx += off[0]; gy += off[1]; gz += off[2]; }
+  }
+  const x = gx - x0, y = gy - y0, z = gz - z0;
+  if (!x && !y && !z) return;
+  G[12] += C[0] * x + C[4] * y + C[8] * z; G[13] += C[1] * x + C[5] * y + C[9] * z; G[14] += C[2] * x + C[6] * y + C[10] * z;
+}
+
+/** Half of how wide and how high each shield is. */
+const BOARD: Record<string, number[]> = { footman: [.3, .3], guard: [.24, .36], shield: [.34, .62] };
+/** The last word on the shield, in the pose as it is drawn: short of every enemy's shield, and with the own face behind it.
+    yaw, x and z: how they stand in the world. sx and sz: how far that is from where the walls were measured. */
+export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: number, sx: number, sz: number) {
+  const size = BOARD[type]; if (!size || !d.walls || P[BO] < .3) return;
+  const c = Math.cos(yaw), s = Math.sin(yaw), co = Math.cos(P[OW]), so = Math.sin(P[OW]);
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 18; i += 3) {
+    const wx = d.walls[i], wz = d.walls[i + 1], far = d.walls[i + 2]; if (far > 8) continue;
+    // Which way it is for them, before and after the turn of the hips.
+    const lx = wx * c - wz * s, lz = wx * s + wz * c, x = lx * co - lz * so, z = lx * so + lz * co;
+    const room = (far - wx * sx - wz * sz) / k - P[OX] * lx - P[OZ] * lz - .035;
+    const cw = Math.cos(P[BW]), sw = Math.sin(P[BW]), face = sw * x + cw * z;
+    const over = P[BX] * x + P[BZ] * z + size[0] * Math.abs(cw * x - sw * z) + size[1] * Math.abs(Math.sin(P[BP]) * face) + .05 * Math.max(0, face) - room;
+    if (over > 0) { P[BX] -= x * over; P[BZ] -= z * over; }
+  }
+  // Never into the own chest: from there the arm gives no further.
+  P[BZ] = Math.max(P[BZ], .21);
+  // The board covers the face, it does not cut into it: lean less rather than put the head through.
+  const cw = Math.cos(P[BW]), sw = Math.sin(P[BW]), top = P[BY] + size[1] * Math.cos(P[BP]) - 1.36;
+  if (top > 0) { const lack = .66 * Math.sin(P[TP]) * cw + .3 - (P[BX] * sw + P[BZ] * cw + .3 * P[BP]); if (lack > 0) P[TP] -= Math.min(.6, lack / .66) * Math.min(1, top * 8); }
 }
 
 const take = (i: number, t: number) => { J[i] = mix(J[i], F[i], t); };
@@ -278,6 +327,8 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
   if (d.incoming && !d.bite) ward(type, w, d, half, k, swing ? seg(p, .3, .5) * (1 - seg(p, .57, .7)) : 0, tick);
   // Only an open blow goes past the other's shield, and only while it lands.
   if (type !== 'guard' && !sweep && SHIELDED.has(d.foe)) short(w, half, d.swing && d.lands && (d.lands.result === 'hit' || d.lands.result === 'evade') ? 1 - seg(p, .36, .5) * (1 - seg(p, .7, .86)) : 1);
+  // Two hands on one handle stay ahead of the chest, however far they lean, or the arms would have to fold up behind it.
+  if (w.two && type !== 'troll' && !d.cleave) F[GZ] = mix(F[GZ], Math.max(F[GZ], .5 * Math.sin(F[TP]) + (type === 'knight' ? 0 : .1)), d.swing ? seg(p, .4, .53) : 1);
   const wide = .19 + .05 * (F[HY] - w.low) * 4;
   leg(true, -wide - F[OZ] * .3, F[HY], .3); leg(false, wide + .02 - F[OZ] * .2, F[HY], 0);
   settle(sweep ? 1 : ready, (sweep ? 1 : ready) * (1 - walk), true);

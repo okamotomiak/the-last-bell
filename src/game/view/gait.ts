@@ -270,10 +270,12 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     f.ox = f.x - x; f.oz = f.z - z; f.oyaw = wrap(f.yaw - yaw);
     const far = Math.hypot(f.ox, f.oz), most = (.27 + .03 * (1 - striding)) * k;
     if (far > most) { f.ox *= most / far; f.oz *= most / far; }
+    // A boot at the end of its reach is picked up, not dragged along: a walk that breaks off into a fight leaves one far behind.
+    const left = far > most || Math.abs(f.oyaw) > .7;
     f.oyaw = T.MathUtils.clamp(f.oyaw, -.9, .9);
     // Nobody stands crooked for long. Shifting back also brings every showing of the same moment to the same stance.
     f.idle = striding < .01 && (far > .025 * k || Math.abs(f.oyaw) > .1) ? f.idle + ticks : 0;
-    if ((striding < .5 || prop > .5) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most)) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
+    if ((striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most)) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
   } else { const q = Math.exp(-ticks * .16); f.ox *= q; f.oz *= q; f.oyaw *= q; }
   f.x = x + f.ox; f.z = z + f.oz; f.yaw = yaw + f.oyaw;
   const up = (under < 0 ? under * down : under) + (f.step ? .075 * k * Math.sin(Math.PI * f.step) : 0);

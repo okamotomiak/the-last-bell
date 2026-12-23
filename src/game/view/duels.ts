@@ -20,9 +20,10 @@ export interface Duel {
   weight: number;
   focus: number;
   /** how far they stand on guard because an enemy is near, and how far they turn to that enemy */ ready: number; turn: number;
-  /** steps back and to the left, to leave room between two fighters and between two of a crowd */ back: number; aside: number;
+  /** steps back and to the left, to leave room between two fighters and between two of a crowd */ back: number; aside: number; away?: number;
   /** a number that stays the same through one blow, the own one and the one that comes, so each can be another kind of blow */ blow: number; theirs: number;
   /** what the one in front has in hand */ foe: string;
+  /** where the own shield has to stop, because an enemy's begins there: which way that is on the ground, and how far off. Up to six */ walls?: Float32Array;
   /** sums while it is worked out */ own: number; sin: number; cos: number; sum: number;
 }
 
@@ -32,6 +33,7 @@ const smooth = THREE.MathUtils.smoothstep;
 const LEAD = 75;
 /** Those who came to fight at arm's length. The rest only fight back when they are hit. */
 const FIGHTERS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie']);
+const BOARDS = new Set(['footman', 'shield', 'guard']), ONGUARD = new Set<number>([ANIM.move, ANIM.strike, ANIM.shield, ANIM.sweep]), WALL = new Float32Array(18);
 /** Someone about to be looked at: slot, home or not, where, and how much an enemy still minds them. */
 interface Near { slot: number; home: boolean; type: string; x: number; y: number; z: number; code: number; live: number }
 const kindOf = (e: Exchange) => ((e.tick * 7 + e.from * 5) >>> 0);
@@ -53,12 +55,12 @@ export class Duels {
     if (d) return d;
     d = this.pool.get(slot);
     if (!d) {
-      d = { guard: 0, reaction: 0, facing: 0, gap: 0, height: 0, weight: 0, focus: 0, ready: 0, turn: 0, back: 0, aside: 0, blow: 0, theirs: 0, foe: '', own: 0, sin: 0, cos: 0, sum: 0 };
+      d = { guard: 0, reaction: 0, facing: 0, gap: 0, height: 0, weight: 0, focus: 0, ready: 0, turn: 0, back: 0, aside: 0, blow: 0, theirs: 0, foe: '', own: 0, sin: 0, cos: 0, sum: 0, walls: new Float32Array(18) };
       this.pool.set(slot, d);
     }
-    d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
+    d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
     d.incoming = d.swing = d.lands = d.comes = undefined;
-    d.bite = undefined;
+    d.bite = undefined; d.walls!.fill(9);
     this.active.set(slot, d);
     return d;
   }
@@ -92,7 +94,7 @@ export class Duels {
     for (const d of this.active.values()) {
       d.turn = Math.max(d.weight, d.turn);
       // Room to swing in: both give way by the same amount, so what they share stays half way between them.
-      d.back = Math.min(.17, Math.max(0, (1.24 - d.gap) * .5)) * d.turn;
+      d.back = Math.min(.17, Math.max(d.away ?? 0, (1.24 - d.gap) * .5)) * d.turn;
       d.gap += 2 * d.back;
     }
   }
@@ -157,12 +159,12 @@ export class Duels {
     for (let i = 0; i < n; i++) {
       const p = all[i];
       if (only >= 0 && p.slot !== only || !FIGHTERS.has(p.type)) continue;
-      if (p.code !== ANIM.move && p.code !== ANIM.strike && p.code !== ANIM.shield && p.code !== ANIM.sweep) continue;
+      if (!ONGUARD.has(p.code)) continue;
       const had = this.active.get(p.slot);
       // Hewing at a wall or a gate, they mind that.
       const mine = this.latest.get(p.slot);
       if (p.code === ANIM.strike && !had?.swing && !(mine && tick - mine.tick < 60)) continue;
-      let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, best = 0, foe = '', ax = 0, az = 0;
+      let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, best = 0, foe = '', ax = 0, az = 0, walls = 0;
       for (let j = 0; j < n; j++) {
         const q = all[j]; if (q === p || !q.live) continue;
         const dx = q.x - p.x, dz = q.z - p.z, gap = Math.hypot(dx, dz);
@@ -173,6 +175,9 @@ export class Duels {
           continue;
         }
         const near = (1 - smooth(gap, 2.7, 4.2)) * q.live;
+        // Each keeps to the own half of what lies between. Whoever cannot see to that, crouched or on the way up, is given the room.
+        if (walls < 6 && gap < 1.6 && BOARDS.has(p.type) && BOARDS.has(q.type) && q.code !== ANIM.down) { WALL[walls * 3] = dx / gap; WALL[walls * 3 + 1] = dz / gap; WALL[walls++ * 3 + 2] = ONGUARD.has(q.code) ? gap / 2 : gap - .75; }
+        if (gap < 1.3 && !ONGUARD.has(q.code) && q.code !== ANIM.down && BOARDS.has(q.type)) { const w = (1.3 - gap) / gap; ax -= dx * w; az -= dz * w; }
         const theirs = this.latest.get(q.slot);
         // The one they are trading blows with counts for more than one who only stands closer.
         let w = Math.exp(-2.6 * gap) * near;
@@ -188,6 +193,7 @@ export class Duels {
       const back = Math.max(0, tick - 14), moved = pose(r, p.slot, back, frameAt(r, back), past) ? Math.hypot(p.x - past[0], p.z - past[2]) / Math.max(1, tick - back) * 60 : 0;
       const ahead = moved > .3 ? ((p.x - past[0]) * Math.sin(yaw) + (p.z - past[2]) * Math.cos(yaw)) / (moved * (tick - back) / 60) : 1;
       const calm = Math.max(1 - smooth(moved, .8, 1.7), smooth(ahead, .2, .8));
+      for (let j = 0; j < walls * 3; j++) d.walls![j] = WALL[j];
       d.ready = Math.max(ready, d.weight);
       if (p.code !== ANIM.sweep) d.turn = ready * calm;
       const k = d.focus;
@@ -195,6 +201,7 @@ export class Duels {
       else { d.facing = yaw; d.gap = far / sum; d.height = high / sum * .5; d.foe = foe; }
       const l = Math.hypot(ax, az), most = Math.min(1, .13 / (l || 1)) * ready;
       d.aside = (ax * Math.cos(d.facing) - az * Math.sin(d.facing)) * most;
+      d.away = Math.max(0, -(ax * Math.sin(d.facing) + az * Math.cos(d.facing))) * most;
     }
     for (const d of this.active.values()) if (!d.ready) d.ready = d.weight;
   }
