@@ -577,9 +577,11 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
 const PARTED = .14;
 /** The upper half is off the legs in four ticks, and from then on nothing holds it up: it falls as fast as anything does, whatever the battle still has of the body standing. */
 function dropped(f: Fate, y: number, tick: number, K: number) {
-  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease(t / 4) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 5) return up;
-  return Math.min(up, Math.max(g + .2 * K, g + 1.05 * K - 4.9 * ((t - 5) / 60) ** 2));
+  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease(t / 4) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 3) return up;
+  return Math.min(up, Math.max(g + .2 * K, g + .92 * K - 5.6 * ((t - 3) / 60) ** 2));
 }
+/** Legs with nothing on them stand for so long, in seconds, before the knees give. */
+const BALANCED = .13;
 /** Whoever a warg lets go of is on their knees already: this many seconds into the way down. */
 const KNELT = .4;
 /** How high a body lies that nothing weighs on. */
@@ -1445,6 +1447,7 @@ export class PeopleArt {
     if (code === ANIM.throw && type !== 'villager' && !lift) code = ANIM.move;
     const down = code === ANIM.down;
     // Someone thrown down alive lies on the ground too, hands and weapon with him.
+    if (halved) prog = Math.max(0, prog - BALANCED);
     const landed = down ? collapse(type, prog, root, seed) : lie(w, seg(flop, .3, 1), ticks, feet.elements), shoves = grip ? 1 - grip.fade : 1;
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
     if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off) ? 'under' : skull); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }

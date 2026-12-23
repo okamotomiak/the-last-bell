@@ -185,7 +185,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? 1 : big ? .55 : type === 'archer' ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
     const at = f?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
-    if (at > a && at <= b) { const mute = f && (f.burst || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it */ out.push({ e, name: big || mute ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
+    if (at > a && at <= b) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it */ out.push({ e, name: big || mute ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }
   return out;

@@ -5,7 +5,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
 import * as gore from '../src/game/view/gore.ts';
 import { fateAt, goreCues, type Fate } from '../src/game/view/gore.ts';
-import { bitten as inJaws } from '../src/game/view/deaths.ts';
+import { bitten as inJaws, deathSounds } from '../src/game/view/deaths.ts';
 import { J, TP, TR } from '../src/game/view/people.ts';
 import { topple } from '../src/game/view/wallFall.ts';
 import { SHIN, WRIST, elbowRoom, hunting } from '../src/game/view/bites.ts';
@@ -292,4 +292,12 @@ test('a dead man who rolls into the moat splashes once, and so does what flies i
   const r = make(T), wet = indexOf(r).thumps.filter(t => t.water && t.slot === 0); assert.equal(wet.length, 1); assert.ok(Math.abs(wet[0].tick - T - 97) < 8, `at ${wet[0].tick - T}`);
   const cues = goreCues(r, T, T + 90); assert.ok(cues.some(c => c.name === 'splash'), 'nothing heard of the sword'); assert.ok(!cues.some(c => c.name === 'clash' && c.vol < .4), 'and no ring of steel on stone');
   assert.equal(fateAt(r, 'a', T + 90)!.wash?.length, cues.filter(c => c.name === 'splash').length);
+});
+
+test('cut in half, the legs stand a moment and the chest is down first, and the board was not laid flat for the blade', () => {
+  const { r, t: T } = when(cutDown('footman', 'body'), f => f.half), s = studio(r), hips = new Map<number, number>(); let chest = 9, flat = 0;
+  for (let t = T - 30; t < T + 30; t++) { const seen = s.at(t), board = [...seen].find(([k]) => /^a (round|shield|kite)/.test(k))?.[1]; if (t < T && board) flat = Math.max(flat, Math.abs(new Vector3().setFromMatrixColumn(board, 2).normalize().y));
+    const thigh = seen.get('a thigh') ?? seen.get('a hip'); if (thigh) hips.set(t - T, spot(thigh).y); if (t === T + 24) chest = spot(seen.get('a torso')!).y; }
+  assert.ok(hips.size, [...s.at(T + 5).keys()].join()); assert.ok(hips.get(3)! - hips.get(10)! < .07, `the hips sink ${hips.get(3)! - hips.get(10)!} m at once`); assert.ok(chest < .3, `the chest is still ${chest} m up`); assert.ok(flat < .7, `the board lies flat: ${flat}`);
+  assert.ok(!deathSounds(r, T, T + 90, true).some(c => c.name === 'fall'), 'and he does not gasp any more');
 });
