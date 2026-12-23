@@ -45,7 +45,7 @@ test('whoever is knocked over alive sits down on giving knees, he does not fall 
     for (let t = 1; t < Math.min(down, 960) - 1; t++) {
       if (!pose(r, b.slot, t, frameAt(r, t), out)) continue; const up = 1 - 2 * (out[3] ** 2 + out[5] ** 2), fell = was > .55 && up <= .55; was = up; if (!fell) continue;
       const w = await watch(r, b.id); let d; for (let s = t - 20; s <= t; s++) d = w.see(s); w.painter.dispose(); if (!d) continue;
-      falls++; const c = d.chest.elements, back = c[5] / Math.hypot(c[4], c[5], c[6]); assert.ok(back > up + .2, `${b.id} at ${t}: back ${back.toFixed(2)} upright in a fall of ${up.toFixed(2)}, hips ${d.hips.y.toFixed(2)}`);
+      falls++; const c = d.chest.elements, back = c[5] / Math.hypot(c[4], c[5], c[6]); assert.ok(d.hips.y < .42 && back > up + .14, `${b.id} at ${t}: back ${back.toFixed(2)} upright in a fall of ${up.toFixed(2)}, hips ${d.hips.y.toFixed(2)}`);
     }
   }
   assert.ok(falls > 0, 'nobody was knocked over');
