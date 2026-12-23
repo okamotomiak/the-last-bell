@@ -423,9 +423,11 @@ test('one paw sweeps in from the side and the other comes down from above, they 
   const top = hits.map(h => { let y = 0; for (let t = h.tick - 16; t < h.tick; t++) { v.draw(t); y = Math.max(y, v.joint('pawL').y, v.joint('pawR').y); } return y; }), apart = Math.abs(top[0] - top[1]);
   if (process.env.SHOW) console.log('paws up', top.map(y => y.toFixed(2)).join()); assert.ok(apart > .25, `both paws are raised alike, ${apart.toFixed(2)} m apart`);
 });
-test('dead, it lies with both hind paws on the ground', async () => {
-  const v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), 200), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, p = new T.Vector3(); v.draw(400);
-  for (const n of ['padL', 'padR']) { const bone = v.mesh.skeleton.bones.findIndex(b => b.name === n); let low = 9;
-    for (let i = 0; i < position.count; i++) { let k = 0; for (let q = 1; q < 4; q++) if (skinWeight.getComponent(i, q) > skinWeight.getComponent(i, k)) k = q; if (skinIndex.getComponent(i, k) === bone) low = Math.min(low, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y); }
-    assert.ok(Math.abs(low) < .06, `${n} lies ${low.toFixed(2)} m up`); }
+test('dead, it lies with both hind paws on the ground, whichever side it fell on, and they do not prop its trunk up', async () => {
+  for (const seed of [.32, .6]) {
+    const v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), 200), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, p = new T.Vector3(); v.draw(400, false, seed);
+    const low = (n: RegExp) => { let y = 9; for (let i = 0; i < position.count; i++) { let k = 0; for (let q = 1; q < 4; q++) if (skinWeight.getComponent(i, q) > skinWeight.getComponent(i, k)) k = q; if (n.test(v.mesh.skeleton.bones[skinIndex.getComponent(i, k)].name)) y = Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y); } return y; };
+    for (const n of [/^padL$/, /^padR$/]) assert.ok(Math.abs(low(n)) < .06, `${n} lies ${low(n).toFixed(2)} m up`);
+    const trunk = low(/^(blade|spine|chest|pelvis)/); assert.ok(trunk < -.025, `seed ${seed}: its trunk hangs ${trunk.toFixed(3)} m up`);
+  }
 });
