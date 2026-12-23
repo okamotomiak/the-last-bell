@@ -13,6 +13,7 @@ export interface Duel {
   /** the blow this wind-up ends in, once the recording has got that far */ lands?: Exchange;
   /** the same for the blow that is coming at them */ comes?: Exchange;
   /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number;
+  /** how far that swing would have got by now. It is drawn to its end, or the blade would stop dead in the man it felled */ after?: number;
   guard: number;
   reaction: number;
   facing: number;
@@ -30,7 +31,7 @@ export interface Duel {
 }
 
 const a = new Float32Array(POSE), b = new Float32Array(POSE), past = new Float32Array(POSE);
-const smooth = THREE.MathUtils.smoothstep;
+const smooth = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp;
 /** How far ahead the end of a wind-up is looked for: the longest one there is, in ticks. */
 const LEAD = 75;
 /** Those who came to fight at arm's length. The rest only fight back when they are hit. */
@@ -64,7 +65,7 @@ export class Duels {
       this.pool.set(slot, d);
     }
     d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
-    d.incoming = d.swing = d.lands = d.comes = undefined; d.floored = false;
+    d.incoming = d.swing = d.lands = d.comes = d.after = undefined; d.floored = false;
     d.bite = undefined; d.walls!.fill(9); d.twist = d.flank = 0;
     this.active.set(slot, d);
     return d;
@@ -116,7 +117,7 @@ export class Duels {
     const src = r.bodies[e.from], dst = r.bodies[to];
     if (!src || !dst || !alive(src, tick) || !alive(dst, tick)) return;
     if (!pose(r, e.from, tick, fi, a) || !pose(r, to, tick, fi, b)) return;
-    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, p = a[8] - (giant ? ANIM.sweep : ANIM.strike);
+    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, ended = !pass && e.result === 'hit' && a[8] < 1, p = ended ? .55 + age * .55 / clamp(e.tick - (this.began.get(e.from)?.tick ?? 0), 20, 40) : a[8] - (giant ? ANIM.sweep : ANIM.strike);
     if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) return;
     // Whoever the club sent flying is out of it: it was swung at where they stood.
     if (giant && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
@@ -130,7 +131,7 @@ export class Duels {
     if (!pass) {
       if (!(p >= 0 && p < 1 && (ready || p > .45))) return;
       const attacker = this.member(e.from);
-      attacker.swing = e; attacker.blow = kind;
+      attacker.swing = e; attacker.blow = kind; if (ended) attacker.after = p;
       attacker.lands = ready ? this.next.get(e.from) : e;
       const land = attacker.lands; attacker.floored = land?.result === 'hit' && pose(r, land.to, land.tick, frameAt(r, land.tick), past) && 1 - 2 * (past[3] * past[3] + past[5] * past[5]) < .6;
       const weight = ready ? .2 + smooth(p, 0, .3) * .8 : giant ? 1 - smooth(p, .85, 1) : 1 - smooth(age, 8, 26);

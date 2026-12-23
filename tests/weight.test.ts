@@ -247,3 +247,13 @@ test('a troll steps far out into the swing before the club gets there', () => {
   const boot = (p: number) => { J.fill(0); combat('troll', true, p, d, 2, .4, 0, 0); return J[OZ] - Math.sin(J[LH]) * .41 - Math.sin(J[LH] + J[LK]) * .333; };
   assert.ok(boot(.5) - boot(.2) > .2, `${boot(.2)} ahead as he winds up, ${boot(.5)} as it comes round`);
 });
+
+test('a blade that fells someone goes on through him, also when the recording ends the swing there', async () => {
+  const r = fight('knight', 'footman', .55, 900), slot = r.bodies.findIndex(b => b.id === 'knight-1'), s = await stage(r), sword = new Matrix4(), at = new Vector3();
+  const last = indexOf(r).exchanges.filter(e => e.from === slot && e.result === 'hit').at(-1)!;
+  const tip = (t: number) => { s.draw(t); s.p.people['b'].longsword.mesh.getMatrixAt(0, sword); return new Vector3(0, 0, .9).applyMatrix4(sword); };
+  const met = tip(last.tick); let far = 0;
+  for (let t = last.tick + 1; t < last.tick + 16; t++) far = Math.max(far, tip(t).distanceTo(met));
+  assert.ok(far > 1, `the point goes on for ${far.toFixed(2)} m`);
+  s.p.dispose();
+});
