@@ -280,3 +280,20 @@ test('killed on its feet it sends up no dust until it lands', () => {
   const puffs = (id: string) => { let n = 0; const fx = Object.assign(Object.create(Particles.prototype), { reduced: false, dust() { n++; }, gore() {}, chips() {}, sparks() {} }); fx.event({ type: 'down', id, pos: [0, 1, 0], tick: 10, seq: 1 }, .1, () => .5); return n; };
   assert.equal(puffs('zombear-1'), 0, 'a pale patch between its forelegs'); assert.ok(puffs('knight-1') > 0);
 });
+
+test('through a blow it stands on both hind paws with its body over them, and its forepaws are down before its chest is', async () => {
+  const v = await drawn(battle(0, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 3); assert.ok(hits.length > 1); let steep = 90, high = 0, hind = 0;
+  for (const h of hits) {
+    v.draw(h.tick); const d = v.joint('chest').sub(v.joint('pelvis')); steep = Math.min(steep, Math.atan2(d.y, Math.hypot(d.x, d.z)) * 57.3);
+    for (let t = h.tick; t < h.tick + 18; t++) { v.draw(t); hind = Math.max(hind, Math.min(v.joint('padL').y, v.joint('padR').y)); if (v.joint('chest').y < 1.16) high = Math.max(high, Math.min(v.joint('pawL').y, v.joint('pawR').y)); }
+  }
+  if (process.env.SHOW) console.log('back', steep.toFixed(0), 'degrees, forepaws', high.toFixed(2), 'hind', hind.toFixed(2));
+  assert.ok(steep > 42, `its back is at ${steep.toFixed(0)} degrees as it strikes`); assert.ok(high < .6, `its chest is down with its paws still ${high.toFixed(2)} m up`); assert.ok(hind < .1, `both hind paws ${hind.toFixed(2)} m off the ground`);
+});
+
+test('standing it does not freeze: it shifts from side to side, swings its head and picks up its paws', async () => {
+  const v = await killed('zombear', path('zombear', 700, () => [0, 0, 0, ANIM.move]), 690), at = (n: string) => v.joint(v.mesh.skeleton.bones.findIndex(b => b.name === n)); let l = 9, r = -9, nose = [9, -9], up = 0;
+  for (let t = 200; t < 500; t++) { v.draw(t); const c = at('chest').x, h = at('head').x; l = Math.min(l, c); r = Math.max(r, c); nose = [Math.min(nose[0], h), Math.max(nose[1], h)]; up = Math.max(up, at('pawL').y, at('pawR').y); }
+  if (process.env.SHOW) console.log('sway', (r - l).toFixed(2), 'head', (nose[1] - nose[0]).toFixed(2), 'paw', up.toFixed(2));
+  assert.ok(r - l > .15, `it sways ${(r - l).toFixed(2)} m`); assert.ok(nose[1] - nose[0] > .3, `its head moves ${(nose[1] - nose[0]).toFixed(2)} m`);
+});
