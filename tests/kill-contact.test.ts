@@ -92,3 +92,13 @@ test('two wargs keep apart while one of them has hold of someone, and after', ()
   }
   assert.ok(near > .4, `chest and haunches come within ${near} m of each other`);
 });
+test('nobody is pressed flatter than the rock over them has come down', () => {
+  const high = (s: number) => s < 0 ? 1.95 : Math.max(s < 90 ? 1 : .42, 1.95 - s * .1 - Math.max(0, s - 90) * .02), rock = (T: number) => scene([
+    { meta: { type: 'footman', side: 'home' }, at: t => { const u = Math.min(1, Math.max(0, t - T) / 40), a = -1.5 * u * u; return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+    { meta: { kind: 'boulder', type: undefined, side: 'raid', dims: [.36, .36, .36] }, at: t => [0, high(t - T), -.3, new Quaternion(), 0] },
+  ], { tick: T, part: 'body', how: 'blow' }, 'Struck by a rock');
+  const { r, t: T, f } = when(rock, f => f.flat && !f.burst), s = studio(r), thick = new Map<number, number>();
+  for (let t = T - 30; t < T + 200; t++) { const e = s.at(t).get('a torso')!.elements; thick.set(t - T, Math.hypot(e[1], e[5], e[9])); }
+  const full = thick.get(-10)!; for (let t = 0; t < 88; t++) assert.ok(thick.get(t)! > .95 * full, `pressed to ${thick.get(t)! / full} at ${t} with the rock still ${high(t) - .36} up`);
+  assert.ok(thick.get(180)! < (1.1 - f.flat) * full, 'and flat once it lies on him');
+});
