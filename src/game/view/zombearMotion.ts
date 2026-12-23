@@ -21,11 +21,11 @@ const BITE: Blow[] = [ // lopsided: one paw comes over the top and hooks down ac
   /* follow */ { y: .16, z: -.06, pitch: -.72, yaw: -.2, flex: .1, bend: -.2, twist: -.12, neck: .16, head: .14, headYaw: .2, headRoll: -.3, ears: 1, near: [-.2, 1.15, .74, .3, .2], off: [-.02, 1.05, .66, .3, .2] },
 ];
 const SWIPE: Blow[] = [
-  /* wind */ { y: .28, z: -.08, pitch: -1.06, yaw: .4, bend: .42, twist: .52, roll: -.16, neck: .3, head: .1, headYaw: -.3, headRoll: .3, near: [.62, 1.7, -.1, .7, .5], off: [.1, 1.05, .42, .7, .5] },
-  /* reach */ { y: .28, pitch: -1.02, yaw: .2, bend: .2, twist: .3, roll: -.08, neck: .26, head: .08, headYaw: -.14, headRoll: .2, near: [.66, 1.6, .5, .1, 0], off: [.12, .95, .6, .3, .2] },
-  /* strike */ { y: .24, pitch: -.92, yaw: -.3, bend: -.36, twist: -.5, roll: .1, neck: .26, head: .06, headYaw: .3, headRoll: -.16, near: [-.28, 1.4, .8, .15, .1], off: [.12, 1.1, .5, .4, .3] },
-  /* across */ { y: .2, z: -.04, pitch: -.8, yaw: -.52, bend: -.56, twist: -.6, roll: .16, neck: .2, head: .06, headYaw: .42, headRoll: -.24, near: [-.92, 1.2, .6, .35, .3], off: [.14, 1, .46, .3, .2] },
-  /* follow */ { y: .1, z: -.08, pitch: -.6, yaw: -.5, bend: -.54, twist: -.5, roll: .2, neck: .02, head: .06, headYaw: .4, headRoll: -.26, near: [-.6, .85, .6, .5, .4], off: [.03, .8, .5, .3, .2] },
+  /* wind */ { y: .28, z: -.08, pitch: -1.06, yaw: .55, bend: .3, twist: .52, roll: -.16, neck: .3, head: .1, headYaw: -.45, headRoll: .3, near: [.62, 1.7, -.1, .7, .5], off: [.1, 1.05, .42, .7, .5] },
+  /* reach */ { y: .28, pitch: -1.02, yaw: .3, bend: .16, twist: .3, roll: -.08, neck: .22, head: .02, headYaw: -.24, headRoll: .2, near: [.66, 1.6, .5, .1, 0], off: [.12, .95, .6, .3, .2] },
+  /* strike */ { y: .24, pitch: -.92, yaw: -.46, bend: -.24, twist: -.5, roll: .1, neck: .16, head: -.04, headYaw: .46, headRoll: -.16, near: [-.28, 1.4, .8, .15, .1], off: [.12, 1.1, .5, .4, .3] },
+  /* across */ { y: .2, z: -.04, pitch: -.8, yaw: -.75, bend: -.36, twist: -.6, roll: .16, neck: .12, head: -.02, headYaw: .65, headRoll: -.24, near: [-.92, 1.2, .6, .35, .3], off: [.14, 1, .46, .3, .2] },
+  /* follow */ { y: .1, z: -.08, pitch: -.6, yaw: -.65, bend: -.38, twist: -.5, roll: .2, neck: .02, head: .06, headYaw: .55, headRoll: -.26, near: [-.6, .85, .6, .5, .4], off: [.03, .8, .5, .3, .2] },
 ];
 const PAWS = ['near', 'off'] as const, blend: Blow = { near: [0, 0, 0, 0, 0], off: [0, 0, 0, 0, 0] };
 /** The pose `v` of the way along a row of them. A paw goes straight from one place to the next instead of dipping to the ground between them. */
@@ -35,7 +35,9 @@ function between(row: Blow[], v: number) {
   for (const k of PAWS) for (let j = 0; j < 5; j++) blend[k][j] = lerp(a[k][j], b[k][j], w);
   return blend;
 }
-/** The jaws one time in five, else a forepaw, and which: 1 the left, -1 the right. */
+/** The nth blow of its life: one forepaw, then the other, and every fifth time the jaws. */
+export const picks = (n: number) => n % 5 === 4 ? n & 1 ? .85 : .95 : n & 1 ? .2 : .6;
+/** The jaws, or a forepaw, and which: 1 the left, -1 the right. */
 const jaws = (pick: number) => pick > .8, which = (pick: number) => pick > .9 || pick > .4 && pick <= .8 ? -1 : 1;
 /** Down on its haunches before it goes up. */
 const COIL: Shape = { y: -.16, z: -.16, pitch: -.08, flex: .3, neck: .1, head: -.14 };

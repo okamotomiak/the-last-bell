@@ -6,7 +6,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
-import { Climbs, flail, lacks, LATE, linger, paddle, THUD, rot, savage, SLAM, twin, stand, thrown, type Room } from './zombearMotion.ts';
+import { Climbs, flail, lacks, LATE, linger, paddle, picks, THUD, rot, savage, SLAM, twin, stand, thrown, type Room } from './zombearMotion.ts';
 import { inRect } from '../../sim/model.ts';
 import { sole } from './contact.ts';
 import { BEAR_HEAVES, BEAR_LANDS } from './deaths.ts';
@@ -127,7 +127,7 @@ export class AnimalMotion {
     let stamp = -Infinity, action: Exchange | undefined, pounce: DogPose | undefined, spacing = 0, fresh = true, skin = .3, result: Exchange['result'] | undefined, circle = 0, leaving = false, since0 = 0;
     // Which blow this is hangs on when it was begun.
     let pick = 0;
-    if (undead && live) { const l = idx.exchanges; for (let i = since(l, tick + .001) - 1; i >= 0 && l[i].tick > tick - 90; i--) if (l[i].from === b.slot && !lands(l[i])) { pick = pickable(gone, hash(l[i].tick, 23)); break; } }
+    if (undead && live) { const l = idx.exchanges; let n = 0, begun = -90; for (let i = 0, end = since(l, tick + .001); i < end; i++) if (l[i].from === b.slot && !lands(l[i])) { n++; begun = l[i].tick; } if (begun > tick - 90) pick = pickable(gone, picks(n - 1)); }
     if (live && !dead) {
       const exchanges = idx.exchanges;
       // The recorded code can end up to a frame before the blow it belongs to.
@@ -338,6 +338,11 @@ export class AnimalMotion {
     else if (mauls) { at(x, z); rig.solve(p); ahead = thrown(rig, gap, skin, phase, pick) * engaged; }
     x += sin * ahead + cos * across; z += cos * ahead - sin * across;
     at(x, z);
+    // The blow has gone home. A hind leg that does not reach its paw any more would drag it along: the body stays back over it instead.
+    if (mauls && phase > .5) {
+      rig.solve(p); const i = rig.short[2] > rig.short[3] ? 2 : 3, ids = rig.limbs[i].ids, hip = rig.at[ids[0]], dx = p.paw[i][0] - hip.x, dz = p.paw[i][2] - hip.z, by = Math.min(.25, 1.4 * rig.short[i]) * s(phase, .5, .56) / Math.max(.1, Math.hypot(dx, dz));
+      if (by) { x += (cos * dx + sin * dz) * by; z += (cos * dz - sin * dx) * by; at(x, z); }
+    }
     pack(out, x, z, face);
     return stamp;
   }

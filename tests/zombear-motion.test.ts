@@ -321,3 +321,16 @@ test('dying it sinks onto its hind legs and goes over them: its rump is never le
   let high = 0; for (let t = at + 15; t < at + 44; t += 2) { v.draw(t); let y = 9; for (const i of rump) y = Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y); high = Math.max(high, y); }
   if (process.env.SHOW) console.log('off the ground', high.toFixed(2)); assert.ok(high < .28, `its rump is ${high.toFixed(2)} m up`);
 });
+
+test('it cuts with one forepaw and then with the other, blow after blow, its shoulders swing right round, and its hind paws do not slide meanwhile', async () => {
+  const v = await drawn(battle(5, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 3), paws: number[] = []; assert.equal(hits.length, 3);
+  // from its own right, how far round its shoulders are, and which paw is the higher as it winds up
+  const round = () => { const a = v.joint('upperL').sub(v.joint('upperR')), b = v.joint('thighL').sub(v.joint('thighR')); return Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z) * 57.3; }; let least = 999, slid = 0;
+  for (const h of hits) {
+    v.draw(h.tick - 14); paws.push(Math.sign(v.joint('pawL').y - v.joint('pawR').y)); let lo = 999, hi = -999; for (let t = h.tick - 16; t < h.tick + 14; t++) { v.draw(t); const q = round(); lo = Math.min(lo, q); hi = Math.max(hi, q); } least = Math.min(least, hi - lo);
+    if (h === hits[0]) continue; // it has hardly come down off the wall
+    v.draw(h.tick + 2); const at = ['padL', 'padR'].map(n => v.joint(n)); for (let t = h.tick + 2; t < h.tick + 14; t++) { v.draw(t); at.forEach((q, i) => { slid = Math.max(slid, Math.hypot(v.joint(['padL', 'padR'][i]).x - q.x, v.joint(['padL', 'padR'][i]).z - q.z)); }); }
+  }
+  if (process.env.SHOW) console.log('paws', paws.join(), 'round', least.toFixed(0), 'slid', slid.toFixed(2));
+  paws.slice(1).forEach((q, i) => assert.equal(q, -paws[i], `its blows come from ${paws}`)); assert.ok(least > 60, `its shoulders turn ${least.toFixed(0)} degrees`); assert.ok(slid < .12, `a hind paw slides ${slid.toFixed(2)} m`);
+});
