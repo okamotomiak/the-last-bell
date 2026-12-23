@@ -39,3 +39,15 @@ test('a bear knocks a man down with its paw on his chest, not with its nose', as
   const d = seen.see(e.tick)!, chest = new Vector3(0, .3, 0).applyMatrix4(d.chest), paw = Math.min(...beast.paws.slice(0, 2).map(p => p.distanceTo(chest)));
   assert.ok(paw < .3, `the paw is ${paw} m from his chest`); assert.ok(beast.nose.distanceTo(chest) > .4);
 });
+
+test('a dog lets go with all four paws off the ground, and the man it bites bends down with his hands low', async () => {
+  const r = loose('dog', 760), hits = r.frames.flatMap(f => f.exchanges ?? []).filter(e => r.bodies[e.from]?.animal === 'dog' && e.result === 'hit');
+  const e = hits[0], seen = await watch(r, r.bodies[e.to]!.id), beast = await paws(seen.painter, e.from);
+  for (let t = e.tick - 60; t < e.tick; t++) seen.see(t);
+  let off = 0;
+  for (let t = e.tick; t < e.tick + 30; t++) {
+    const d = seen.see(t)!, age = t - e.tick; off = Math.max(off, Math.min(...beast.paws.map(p => p.y)));
+    if (age < 12) assert.ok(Math.max(...d.hands.map(h => h.y)) < d.head.y - .1, `his hands are at ${d.hands.map(h => h.y.toFixed(2))}, his head at ${d.head.y.toFixed(2)}, ${age} ticks into the bite`);
+  }
+  assert.ok(off > .12, `all four paws are never more than ${off.toFixed(2)} m up`);
+});

@@ -516,7 +516,7 @@ export class AnimalMotion {
       add(p, rig, { ...DOG.spring, arms: undefined, legs: undefined }, q.spring * (1 - q.reach * .6) * drive);
       add(p, rig, DOG.bite, q.reach * drive);
       add(p, rig, DOG.brace, q.settle * drive);
-      p.y += q.lift * drive; p.yaw += q.twist * drive * .7; p.bend += q.twist * drive * .8;
+      p.y += (q.lift + .09 * q.hop) * drive; p.yaw += q.twist * drive * .7; p.bend += q.twist * drive * .8;
       // Holding on: the shake starts at the skull, runs down the neck and rocks the shoulders after it.
       const beat = (late: number) => Math.sin((q.t - 1 - late) * .8) * -q.side * q.hold * s(q.t, 2, 6) * drive * thrash;
       p.headYaw += .7 * beat(0); p.headRoll += .5 * beat(.6); p.neckYaw += .36 * beat(1); p.bend += .28 * beat(1.8); p.roll += .15 * beat(2.4);
@@ -527,6 +527,7 @@ export class AnimalMotion {
       for (let i = 0; i < 4; i++) {
         const h = Math.min(1, p.paw[i][1] / .15) * q.spring * drive;
         p.paw[i][3] += (i < 2 ? .5 : .55) * h; p.paw[i][4] += .5 * h; p.paw[i][2] += (i < 2 ? .09 : -.07) * h;
+        p.paw[i][1] += (i < 2 ? .15 : .12) * q.hop * drive; p.paw[i][3] += .4 * q.hop * drive;
         const far = q.trail * drive;
         p.paw[i][2] += (i < 2 ? .1 : -.24) * far; if (i > 1) { p.paw[i][3] += .5 * far; p.paw[i][1] += .05 * far; }
       }

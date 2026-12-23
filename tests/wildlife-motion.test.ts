@@ -8,7 +8,7 @@ import {starterPlans} from '../src/game/starterPlans.ts';
 import {frameAt,newRecording,pose,POSE} from '../src/game/recording.ts';
 import {mouth} from '../src/game/view/animalMotion.ts';
 import {strideAt} from '../src/game/view/beastGait.ts';
-import {dogPose} from '../src/game/view/dogPose.ts';
+import {REST,dogPose} from '../src/game/view/dogPose.ts';
 import {Duels} from '../src/game/view/duels.ts';
 import {killed,path,stage} from './beasts.ts';
 import {struggle} from '../src/game/view/bearPose.ts';
@@ -340,8 +340,9 @@ test('a dog that already has its opponent in reach bites again from where it sta
   const again=s.idx.exchanges.filter(e=>e.from===s.b.slot&&e.result==='windup'&&gap(e,e.tick)<.72&&e.tick<(s.idx.down.get(s.b.id)??Infinity)-60).slice(0,6);
   assert.ok(again.length);
   for(const e of again){
-    let high=0;
-    for(let t=e.tick;t<e.tick+42;t++){s.draw(t);high=Math.max(high,Math.min(...s.balls.map(i=>s.joint(i).y))-s.mesh.matrix.elements[13])}
+    // The hop with which it lets go of its last bite may run on into this one.
+    let high=0;const held=s.idx.exchanges.findLast(x=>x.from===e.from&&x.result==='hit'&&x.tick<e.tick);
+    for(let t=Math.max(e.tick,(held?.tick??0)+REST);t<e.tick+42;t++){s.draw(t);high=Math.max(high,Math.min(...s.balls.map(i=>s.joint(i).y))-s.mesh.matrix.elements[13])}
     assert.ok(high<.1,'all four paws '+high+' m up after '+e.tick);
   }
 });

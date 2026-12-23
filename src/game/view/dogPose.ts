@@ -32,12 +32,14 @@ export function dogPose(e: Exchange, tick: number, phase: number, gap: number, d
   const catchFeet = s(t,-2,3) * reach;
   const settle = hit ? near * pulse(0,8,19) : 0;
   const recoil = hit ? pulse(10,15,19) : pulse(0,6,14);
+  // It lets go with a hop: off all four at once while it springs back, and down again.
+  const hop = hit ? near * Math.sin(Math.PI * MathUtils.clamp((t - 11) / 8, 0, 1)) : 0;
   const jaw = pulse(-16,-5,1) + (hit ? pulse(11,15,19) : pulse(0,4,9));
   const weight = s(t,-24,-12) * (1-s(t,hit ? 13 : 3,hit ? 19 : 14));
   const twist = side * (.24 * settle - .1 * pull - .13 * recoil);
   const air = MathUtils.clamp((t+11)/14,0,1);
   const lift = 4 * air * (1-air) * (.012 + .083 * leap);
-  return { t, side, near, load, spring, trail, leap, reach, hold, pull, step, catchFeet, settle, recoil, jaw, weight, twist, lift };
+  return { t, side, near, load, spring, trail, leap, reach, hold, pull, step, catchFeet, settle, recoil, jaw, weight, twist, lift, hop };
 }
 
 export type DogPose = NonNullable<ReturnType<typeof dogPose>>;

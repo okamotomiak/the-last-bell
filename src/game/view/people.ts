@@ -1127,9 +1127,10 @@ function fight(type: string, code: number, p: number, d: Duel, scale: number, se
     J[knee] = mix(J[knee], .18 + .69 * pull, caught);
     J[other] = mix(J[other], -.14 + .28 * step, settle);
     J[support] = mix(J[support], .3 + .53 * step, settle);
-    J[GY] += .1 * settle;
-    // Sweep the shield out of the way instead of clipping the dog's ears.
-    const clear = Math.max(d.bite.spring, reach); J[BX] += .17 * clear; J[BY] += .22 * clear; J[BW] += .32 * clear;
+    // He bends down to what has him by the leg, and turns the shield edge on beside him, out of the way of its ears. The sword stays
+    // low until it comes down.
+    const clear = Math.max(d.bite.spring, reach), stoop = attack ? 1 - seg(p, .36, .5) : 1; J[BX] += .1 * clear; J[BY] -= .08 * clear; J[BZ] -= .2 * clear; J[BW] += .75 * clear;
+    J[TP] += .34 * clear * stoop + .24 * settle; J[GY] -= .26 * clear * stoop;
   } else if (incoming) {
     const hard = incoming.bash ? 1.42 : 1;
     J[TP] -= recoil * hard * (impact ? .37 : .17);
