@@ -64,7 +64,7 @@ export const pickTool = (tool: ReturnType<typeof G>['tool']) => {
   if (tool === 'logroll') g.set({ news: null });
   else if (isPlacing(tool)) g.meet(tool);
 };
-export const reset = () => { const g = G(), m = modeOf(g.sid), to = SCENARIOS[m === 'simulator' ? 'sandbox' : g.sid]?.starter; if (to) { g.edit(() => to); g.set({ sel: null }); } };
+export const reset = () => { const g = G(), m = modeOf(g.sid), to = m === 'sandbox' || m === 'simulator' ? g.scenario().starter : SCENARIOS[g.sid]?.starter; if (to) { g.edit(() => to); g.set({ sel: null }); } };
 export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: b.pieces.filter(p => p.fixed), units: [], fastenings: b.pieces.some(p => p.fixed) ? b.fastenings : [] })); g.set({ sel: null }); };
 
 export const seek = (tick: number, focus?: V3) => { const r = G().rec; if (!r) return; clearSpeech(); player.cursor = Math.max(r.frames[0]?.tick ?? 0, Math.min(tick, headTick(r))); player.jumped++; player.focus = focus ?? null; window.dispatchEvent(new Event('lb-tick')); };

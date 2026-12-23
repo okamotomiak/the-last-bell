@@ -6,7 +6,7 @@ import { painted, portrait } from '../portraits.ts';
 import { pickTool } from '../actions.ts';
 import { isUnitTool } from '../editing.ts';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
-import { CREW, ENEMY, LIMIT, SIEGE0, TROOPS, headcount, heads, type Siege } from '../siege.ts';
+import { LOCATIONS, locationName, CREW, ENEMY, LIMIT, SIEGE0, TROOPS, headcount, heads, type Siege } from '../siege.ts';
 import { keep, useGame, type Slot } from '../store.ts';
 import { ENEMIES, RAIDERS, dialWords, runSummary, sameDials } from '../story.ts';
 import { B, Check, Count, Seg, Slide, usePick } from './bits.tsx';
@@ -26,13 +26,18 @@ export function Dials() {
 }
 const FAR: Record<string, readonly (readonly [-1 | 0 | 1, string])[]> = { all: [[-1, 'Left'], [0, 'Middle'], [1, 'Right']] };
 export function SiegeEditor({ sky = true }: { sky?: boolean }) {
-  const { siege: x, setSiege: put, editGround } = usePick('siege', 'setSiege', 'editGround'), n = headcount(x), room = LIMIT.people - n, w = x.weather, st = x.stones, stone = (p: Partial<NonNullable<Siege['stones']>>) => put({ stones: { ...st!, ...p } });
+  const { siege: x, setSiege: put, editGround, setLocation } = usePick('siege', 'setSiege', 'editGround', 'setLocation'), n = headcount(x), room = LIMIT.people - n, w = x.weather, st = x.stones, stone = (p: Partial<NonNullable<Siege['stones']>>) => put({ stones: { ...st!, ...p } });
   const { bp, tool } = usePick('bp','tool');
   const [team,setTeam] = useState(0), [groups,setGroups] = useState([1,0]);
   const defending = team===1, company = groups[team];
   const count = (t:Fighter) => defending ? bp.units.filter(u=>u.kind===t).length : x.people[t];
   return (
     <>
+      <label className="siege-location">Location
+        <select value={x.location ?? 'yard'} onChange={e => void setLocation(LOCATIONS[e.target.selectedIndex])}>
+          {LOCATIONS.map(id => <option key={id} value={id}>{locationName(id)}</option>)}
+        </select>
+      </label>
       <div className="sandbox-roster">
         <Seg label="Team" value={team} of={[[0,<><span className="team-diamond" aria-hidden="true"/> Attackers</>],[1,<><span className="team-circle" aria-hidden="true"/> Defenders</>]]} go={next => {
           setTeam(next);
@@ -68,9 +73,10 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
       <details className="fold" open><summary>Engines</summary>{x.engines.map((e, i) => <div key={i} className="engine"><Icon n={e.type} size={22} /><span>{ENEMIES[e.type].name}</span><Seg label={`Place of ${ENEMIES[e.type].name}`} value={e.at} of={FAR.all} go={at => put({ engines: x.engines.map((o, j) => (j === i ? { ...o, at } : o)) })} /><B n="close" label={`Remove ${ENEMIES[e.type].name}`} go={() => put({ engines: x.engines.filter((_, j) => j !== i) })} /></div>)}
         <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < CREW[t]} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
       <button type="button" className="btn" onClick={() => put(SIEGE0)}>Restore siege defaults</button></>}
-      <details className="fold"><summary>Ground{sky ? ' and weather' : ''}</summary>
+      <details className="fold"><summary>{x.location ? 'Castle' : 'Ground'}{sky ? ' and weather' : ''}</summary>
+        {x.location ? <p className="dim">The walls can fall in battle. Edit the gates, traps and garrison here. Choose Your yard to shape the ground.</p> : <>
         <div className="row wrap"><span>Rock</span><Seg label="Rock" value={x.shape} of={[['open', 'None'], ['mouth', 'A gap'], ['stair', 'A stair'], ['custom', 'Custom']]} go={shape => (shape === 'custom' ? editGround() : put({ shape }))} /></div>
-        {x.shape === 'custom' && <div className="row"><span className="dim">{x.rocks.length} {x.rocks.length === 1 ? 'rock' : 'rocks'}</span><button type="button" className="btn" onClick={editGround}>Edit ground</button></div>}<Check on={x.moat} go={moat => put({ moat })}>A moat in front</Check><Check on={x.large} go={large => put({ large })}>Larger courtyard</Check>
+        {x.shape === 'custom' && <div className="row"><span className="dim">{x.rocks.length} {x.rocks.length === 1 ? 'rock' : 'rocks'}</span><button type="button" className="btn" onClick={editGround}>Edit ground</button></div>}<Check on={x.moat} go={moat => put({ moat })}>A moat in front</Check><Check on={x.large} go={large => put({ large })}>Larger courtyard</Check></>}
         {sky && <><Slide label="Rain" value={w.rain} min={0} max={1} step={0.1} go={rain => put({ weather: { ...w, rain } })} /><Slide label="Wind to the right" value={w.wind[0]} min={-15} max={15} step={1} unit="m/s" go={v => put({ weather: { ...w, wind: [v, w.wind[1]] } })} /><Slide label="Wind from the bell" value={w.wind[1]} min={-15} max={15} step={1} unit="m/s" go={v => put({ weather: { ...w, wind: [w.wind[0], v] } })} /></>}
         <div className="chips" role="group" aria-label="Light">{([['dawn', 'Dawn'], ['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night'], ['storm', 'Storm']] as const).map(([k, name]) => <button type="button" key={k} className="btn" aria-pressed={w.sky === k} onClick={() => put({ weather: { ...w, sky: k } })}>{name}</button>)}</div></details>
       <details className="fold"><summary>Ending</summary><Check on={x.bell} go={bell => put({ bell })}>The bell can be lost</Check><Slide label="Length" value={x.duration} min={10} max={120} step={5} unit="s" go={duration => put({ duration })} /></details>

@@ -195,7 +195,7 @@
 /* The Rock choices sit on their own line under their label: four do not fit beside it. */
 .row.wrap { flex-wrap: wrap; } .row.wrap > .seg { flex: 1 1 100%; } .row.wrap > .seg .btn { padding-inline: 4px; }
 
-.trap-save input, .trap-picker select { min-width: 0; max-width: 100%; padding: 4px 7px; color: var(--color-cream); background: var(--color-pitch); border: 1px solid var(--color-line); }
+.trap-save input, .trap-picker select, .siege-location select { min-width: 0; max-width: 100%; padding: 4px 7px; color: var(--color-cream); background: var(--color-pitch); border: 1px solid var(--color-line); }
 .trap-save input { width: 100%; }
 .trap-picker { max-width: min(310px, 70vw); }
 .trap-picker label, .trap-picker .tools, .trap-save .tools { display: flex; align-items: center; gap: 7px; }
@@ -204,6 +204,19 @@
 .trap-picker .btn { padding: 4px 8px; }
 
 /* Sandbox team selection */
+.siege-location { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px; }
+.siege-location select { flex:1; min-height: var(--tap); border-color: #896b43; }
+.top .siege-costs { column-gap: 1rem; }
+.top .siege-costs > span + span { margin-left: .35em; }
+.siege-costs > span { white-space: nowrap; }
+.siege-costs .num { color: #ffda92; }
+.siege-costs i { vertical-align: .05em; margin-right:.42em; }
+@media (max-width: 970px) {
+  .top .siege-costs { display:grid; gap:1px; line-height:1.1; }
+  .top .siege-costs b { font-size:1.1rem; }
+  .top .siege-costs > span + span { margin-left: 0; }
+  .top .siege-costs .dim { display:none; }
+}
 .sandbox-roster { display: grid; gap: 4px; min-width: 0; }
 .sandbox-roster .companies { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-bottom: 4px; }
 .sandbox-roster .companies .btn, .sandbox-roster .seg .btn, .sandbox-roster .row .btn { padding-inline: 5px; }
@@ -213,8 +226,8 @@
 .sandbox-roster img { object-fit: contain; flex: none; }
 .sandbox-roster .count { gap: 4px; }
 .sandbox-roster .count span { line-height: 1.08; }
-.sandbox-roster .team-diamond, .sandbox-roster .team-circle { display: inline-block; width: .62em; height: .62em; margin-inline: 2px 4px; border: 2px solid #48e7cb; border-radius: 50%; box-shadow: 0 0 0 1px #152323; }
-.sandbox-roster .team-diamond { border-radius: 0; border-color: #ff7954; rotate: 45deg; }
+:is(.sandbox-roster,.siege-costs) .team-diamond, :is(.sandbox-roster,.siege-costs) .team-circle { display: inline-block; width: .62em; height: .62em; margin-inline: 2px 4px; border: 2px solid #48e7cb; border-radius: 50%; box-shadow: 0 0 0 1px #152323; }
+:is(.sandbox-roster,.siege-costs) .team-diamond { border-radius: 0; border-color: #ff7954; rotate: 45deg; }
 .sandbox-roster img[src^="/ui/raiders/"], .tile img[src^="/ui/raiders/"], .picked img[src^="/ui/raiders/"] {
   border-radius: 50%; background: #d6b787; border: 1px solid #b88e53;
 }

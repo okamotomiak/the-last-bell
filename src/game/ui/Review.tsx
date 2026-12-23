@@ -10,6 +10,7 @@ import { timeOf } from '../../sim/tune.ts';
 import { humanName, namesIn } from '../names.ts';
 import { moodletsAt, signs, type MoodIcon } from '../moodlets.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { attackCost, defenseCost } from '../siege.ts';
 import { cost, isBow, isTrap, isKind, label, pieceLabel, type EngineType, type UnitKind } from '../../sim/model.ts';
 import { fellShort } from '../../sim/goals.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
@@ -35,11 +36,22 @@ import { EV, eventIcon, toneOf, SquadControls } from './Run.tsx';
 const when = (tick: number) => { const t = clockAt(tick); return t < 0 ? 'start' : t >= 180 ? clock(t) : t.toFixed(1); };
 const StepRow = ({ s, lead, r }: { r: Recording; s: Step; lead?: string }) => <button type="button" className="step" onClick={() => jump(s)}><Icon n={EV[s.icon] ?? 'dot'} size={20} className={toneOf({ type: s.icon })} /><span>{lead && <small>{lead}</small>}{namesIn(s.text, r)}{s.why && <small>Likely cause: {namesIn(s.why, r)}</small>}</span><i className="num">{when(s.tick)}</i></button>;
 const nextOf = (sid: string) => (CHALLENGES.includes(sid) ? CHALLENGES[CHALLENGES.indexOf(sid) + 1] : undefined);
+function SandboxCredits({ r }: { r: Recording }) {
+  const a = attackCost(r.scenario), d = defenseCost(r.blueprint);
+  return <section className="tally">
+    <h3>Credits at the start</h3>
+    <dl>
+      <div><dt>Attackers</dt><dd>{a.total}</dd><dd className="dim">Troops {a.troops} · Engines &amp; crew {a.engines}</dd></div>
+      <div><dt>Defenders</dt><dd>{d.total}</dd><dd className="dim">Troops {d.troops} · Construction {d.construction}</dd></div>
+    </dl>
+  </section>;
+}
 function Why({ r }: { r: Recording }) {
   const { sid, set, cinema, sv, filming } = usePick('sid', 'set', 'cinema', 'sv', 'filming'), m = modeOf(sid), won = !!r.result?.won, chain = useMemo(() => whyFell(r), [r]), first = useMemo(() => firsts(r), [r]), next = nextOf(sid), h = m === 'survival' ? sv?.history.at(-1) : null;
   const stars = m === 'challenge' && !r.scenario.convoy ? <ul className="wants">{starsOf(r).map((x, i) => <li key={i} data-got={x.got}><Star on={x.got} size={18} /> {x.text}</li>)}</ul> : null;
   return (
     <>
+      {m === 'sandbox' && <SandboxCredits r={r} />}
       {m === 'challenge' && <Budget s={r.scenario} bp={r.blueprint} />}
       {r.scenario.convoy && r.result && <p className={won?'good':'dim'}>{carts(r.scenario,timeOf(r.result.tick)).cleared} of {r.scenario.convoy} carts made it through. {won?(sid===ABBEY?'The monks have joined you.':chapter(sid)===4?'The Thornwild lies ahead.':'The next stretch of road is open.'):'Rebuild to try this crossing again.'}</p>}
       {won && stars}

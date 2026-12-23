@@ -156,7 +156,7 @@ export interface Scenario {
   roadOrders?: boolean;
   /** the Long Siege: stores, houses, ideas and the wave it has reached */
   village?: Village;
-  /** prebuilt castle, locked in the editor but destructible in battle */
+  /** Full-size destructible castle terrain. Challenge layouts also lock the starter pieces. */
   fixed?: true;
   /** structures outside the build grid, including arches over the gates */
   scenery?: Box[];
@@ -714,6 +714,8 @@ function hingeError(pieces: Piece[], f: Fastening, s: Scenario) {
   return s.moats?.some(m => inRect(m, x, z)) || Math.abs(surfaceAt(x,z,[],s.terrain) - y) >= TOUCH
     ? 'Place the hinge end on solid ground' : null;
 }
+export const lockedCastle = (s: Scenario) => !!s.fixed && s.id !== 'sandbox';
+
 export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>): Blueprint {
   const fail = (m: string): never => { throw new Error(m); };
   const b = raw as Blueprint, num = (...n: unknown[]) => n.every(Number.isFinite);
@@ -748,7 +750,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (p.mounted === true) q.mounted = true;
     if (p.postHeight !== undefined) q.postHeight = p.postHeight;
     if (p.tree === true) {
-      if (s.fixed || !s.allowed.includes('logroll') || p.kind !== 'post') fail('Tree anchors are unavailable here');
+      if (lockedCastle(s) || !s.allowed.includes('logroll') || p.kind !== 'post') fail('Tree anchors are unavailable here');
       q.tree = true;
     }
     if (p.cargo !== undefined) {
@@ -756,7 +758,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       q.cargo = p.cargo;
     }
     if (p.sling) {
-      if (s.fixed || !s.allowed.includes('logroll') || !['beam','stone','plank'].includes(p.kind) ||
+      if (lockedCastle(s) || !s.allowed.includes('logroll') || !['beam','stone','plank'].includes(p.kind) ||
           typeof p.sling.left !== 'string' || typeof p.sling.right !== 'string') fail('Invalid suspended load');
       q.sling = { left: p.sling.left, right: p.sling.right };
       if (p.sling.deadfall !== undefined) {
@@ -793,7 +795,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (tieIds.has(f.id)) repeated.add(f.id);
     tieIds.add(f.id);
   }
-  if (s.fixed) fastenings.push(...s.starter.fastenings); else for (const f of b.fastenings) {
+  if (lockedCastle(s)) fastenings.push(...s.starter.fastenings); else for (const f of b.fastenings) {
     if (!f || typeof f.id !== 'string' || typeof f.a !== 'string' || typeof f.b !== 'string' || typeof f.kind !== 'string' || !Object.hasOwn(FASTEN_COST, f.kind)) fail('Bad fastening');
     const rig = f.kind === 'rope' && cleanRig(f.rig);
     if (f.hinge !== undefined && (f.hinge !== true || f.kind !== 'iron' || f.pivot || f.cable || f.rig)) fail('Invalid hinge');

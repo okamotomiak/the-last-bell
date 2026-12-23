@@ -7,7 +7,7 @@ import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensi
 import { add as plus, axisQ, dist, qmul, rot, v } from './math.ts';
 import { rebuildBatches } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
-import { raidBodies, HANDS, cleanRig, knotAt } from './model.ts';
+import { lockedCastle, raidBodies, HANDS, cleanRig, knotAt } from './model.ts';
 import { cableFor } from './cablePhysics.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, type Person } from './units.ts';
@@ -145,7 +145,7 @@ export class Realm {
     if (S.result || S.tick !== at) return this.no('Pause and wait for the yard to settle');
     const old = S.bp.fastenings.find(f => f.id === id);
     if([old,after].some(f=>f&&fasteningMembers(f).some(k=>this.ownsTrapPart(k))))return this.no('Wait for the raid to end before changing this trap');
-    if (!id || S.s.fixed || ropeKey(old) !== ropeKey(before) || ropeKey(old) === ropeKey(after) ||
+    if (!id || lockedCastle(S.s) || ropeKey(old) !== ropeKey(before) || ropeKey(old) === ropeKey(after) ||
         (old && old.kind !== 'rope') || (after && (after.id !== id || after.kind !== 'rope')) ||
         (!old && S.links.some(l => l.id === id))) return this.no('Check the rope again before editing it');
     if (old && !S.rigging.canEdit(id)) return this.no('This rope is gone, reinforced or in use');

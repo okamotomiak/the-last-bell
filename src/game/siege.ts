@@ -7,8 +7,10 @@ import {
 } from '../sim/model.ts';
 import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
+import { MACHINE_COST } from '../sim/armies.ts';
+import { CASTLES } from '../sim/challenges/castles.ts';
 import { FIGHTERS } from '../sim/roster.ts';
-import { raidBodies, type Fighter } from '../sim/model.ts';
+import { cost, lockedCastle, UNIT_SPEC, raidBodies, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
@@ -24,7 +26,11 @@ export type Troop = (typeof TROOPS)[number];
 export type Enemy = (typeof ENEMY)[number];
 /** Stones that come from nowhere, as old sandbox saves had them. New sieges use engines. */
 export interface Stones { count: number; mass: number; first: number; gap: number; aim: number; height: number; speed: number }
+export const LOCATIONS = ['yard', 'narrows', 'lantern'] as const;
+export type Location = typeof LOCATIONS[number];
+export const locationName = (id: Location) => id === 'yard' ? 'Your yard' : CASTLES[id].name;
 export interface Siege {
+  location?: Location;
   people: Record<Troop, number>; waves: number; gap: number;
   engines: { type: Enemy; at: -1 | 0 | 1 }[];
   shape: (typeof SHAPES)[number]; moat: boolean; large: boolean;
@@ -44,6 +50,21 @@ export const SIEGE0: Siege = {
 export const heads = (t: Troop) => raidBodies(t);
 export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + (x.people[t] ?? 0) * heads(t), 0) + x.engines.reduce((n, e) => n + CREW[e.type], 0);
 
+// Waves split one roster. The three riders are in the Dornak's price already.
+// Use the actual lineup so a replay never borrows the current editor's costs.
+export function attackCost(s: Scenario) {
+  const troops = s.groups.reduce((n, g) => n + g.count * UNIT_SPEC[g.type ?? 'footman'].cost, 0);
+  const engines = (s.engines ?? []).reduce((n, e) =>
+    n + MACHINE_COST[e.type] + (e.crew ?? CREW[e.type]) * UNIT_SPEC.crew.cost, 0);
+  return { troops, engines, total: troops + engines };
+}
+
+export function defenseCost(bp: Blueprint) {
+  const total = cost(bp);
+  const troops = bp.units.reduce((n, u) => n + UNIT_SPEC[u.kind].cost, 0);
+  return { troops, construction: total - troops, total };
+}
+
 const stair: Box[] = [0, 1, 2].map(i => ({ c: [0, 0.15 * (i + 1), -4.25 - i * 0.9], h: [2.7, 0.15 * (i + 1), 4.45] }));
 /** Rams and towers, throwers beside them, trebuchets behind. */
 const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, catapult: 1, ballista: 1, trebuchet: 2 };
@@ -57,20 +78,33 @@ const BIG = {
 export const roomOf = (large: boolean): Room => (large ? BIG : SCENARIOS.sandbox);
 /** taken: piece ids, so an enemy ballista never shares a name with one of ours. */
 export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario {
+  const castle = x.location && x.location !== 'yard' ? CASTLES[x.location] : undefined;
   const custom = x.shape === 'custom', room = roomOf(x.large);
   const terrain: Box[] = custom ? readRocks(x.rocks, room) : x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, room.yard.z0, 2.4, room.yard.x1), ...(x.shape === 'stair' ? stair : [])];
   const base = SCENARIOS.sandbox, big = x.large, ids = new Set(taken), used = new Set<string>();
   const yard = big ? BIG.yard : base.yard, build = big ? BIG.build : base.build;
-  const rows = big ? [12, 13.4, 23] : [8.8, 9.6, 14.5], step = big ? 5.5 : 4.6;
+  const rows = castle ? [27, 30, 34] : big ? [12, 13.4, 23] : [8.8, 9.6, 14.5], step = castle ? 12 : big ? 5.5 : 4.6;
   const engines = x.engines.map((e, i): EngineSpec => {
     const row = ROW[e.type], at = [e.at, 0, -1, 1].find(k => !used.has(`${row}|${k}`)) ?? e.at; used.add(`${row}|${at}`);
     let n = 1; while (ids.has(`${e.type}-${n}`)) n++; ids.add(`${e.type}-${n}`);
-    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (row === 1 ? step / 2 : 0), z: rows[row], t: i * 1.5, crew: CREW[e.type], aim: e.type === 'ram' ? 'gate' : e.type === 'ballista' ? 'unit' : e.type === 'trebuchet' ? 'high' : 'wall' };
+    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row], t: i * 1.5, crew: CREW[e.type], aim: e.type === 'ram' ? 'gate' : e.type === 'ballista' ? 'unit' : e.type === 'trebuchet' ? 'high' : 'wall' };
   });
   const active = TROOPS.filter(t => x.people[t] > 0);
   const order = active.some(t => !original.includes(t)) ? active : original;
   const groups = Array.from({ length: x.waves }, (_, w) => order.map((type, i) => ({ type, t: w * x.gap + i * (order === original ? .6 : Math.min(.6, x.gap / order.length)), count: Math.floor(x.people[type] / x.waves) + (w < x.people[type] % x.waves ? 1 : 0) }))).flat().filter(g => g.count).sort((a, b) => a.t - b.t);
   const s = x.stones, impacts = s ? Array.from({ length: s.count }, (_, i) => ({ t: s.first + i * s.gap, from: [s.aim * 0.5, 3.5, 17] as [number, number, number], target: [s.aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.5, s.height, 0] as [number, number, number], mass: s.mass, flight: Math.max(0.4, 17 / s.speed) })) : [];
+  if (castle) {
+    // The terrain stays destructible. The timber patch, gates and garrison
+    // are ordinary editable purchases, priced exactly like a player's build.
+    const starter = { ...castle.starter, scenario: base.id, scenarioVersion: base.version,
+      pieces: castle.starter.pieces.map(({ fixed, ...p }) => p) };
+    return {
+      ...base, starter, seed: castle.seed, fixed: true, land: castle.land, view: castle.view,
+      terrain: castle.terrain, scenery: castle.scenery, bell: castle.bell, ring: castle.ring, markY: castle.markY,
+      yard: castle.yard, build: castle.build, entry: castle.entry,
+      groups, engines, impacts, weather: x.weather, duration: x.duration, objective: x.bell,
+    };
+  }
   return {
     ...base, yard, build, entry: big ? BIG.entry : base.entry, duration: x.duration, objective: x.bell, groups, impacts, engines, weather: x.weather,
     lesson: x.bell ? 'Your yard, your siege' : 'No budget, no bell to lose', bell: custom ? bellOn(base.bell, terrain) : x.shape === 'stair' ? [0, 0.9, -6.6] : base.bell,
@@ -97,6 +131,7 @@ export function readSiege(raw: unknown): Siege {
   const engines = (Array.isArray(x.engines) ? x.engines : x.engines === undefined ? SIEGE0.engines : []).filter(e => e && ENEMY.includes(e.type)).slice(0, LIMIT.engines).map(e => ({ type: e.type, at: one(e.at, [-1, 0, 1] as const, 0) }));
   for (const e of engines) room -= CREW[e.type]; for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, Math.floor(Math.max(0, room) / heads(t)), x.people ? 0 : SIEGE0.people[t])); room -= people[t] * heads(t); }
   return {
+    ...(x.location && x.location !== 'yard' && LOCATIONS.includes(x.location) ? { location: x.location } : {}),
     people, engines, waves: Math.round(num(x.waves, 1, 3, 1)), gap: num(x.gap, 4, 30, 12), shape: one(x.shape, SHAPES, 'open'), rocks: readRocks(x.rocks, roomOf(x.large === true)), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, 120, 60),
     weather: { rain: num(w?.rain, 0, 1, 0), wind: [num(w?.wind?.[0], -15, 15, 0), num(w?.wind?.[1], -15, 15, 0)], sky: one(w?.sky, SKIES, 'day') }, stones: readStones(x.stones),
   };
@@ -129,7 +164,7 @@ export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blue
     const a = kind.get(f.a), b = f.b === 'ground' ? undefined : kind.get(f.b), k = pairKey(f.a, f.b); if (seen.has(k) || (b && isWood(a) !== isWood(b)) || !fastenKinds(a, b).includes(f.kind)) return false; seen.add(k); return true;
   }).map(f => ({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.hinge && {hinge:true as const}), ...(f.pivot && {pivot:true as const}), ...(f.cable && {cable:f.cable}), ...(f.rig && f.kind === 'rope' && {rig: f.rig}) }));
   const bp = { ...head, pieces, units, rubble: [], fastenings: pruneFastenings(pieces, ties, s.terrain) };
-  try { return parseBlueprint(bp, map); } catch { return { ...bp, fastenings: s.fixed ? s.starter.fastenings : [] }; }
+  try { return parseBlueprint(bp, map); } catch { return { ...bp, fastenings: lockedCastle(s) ? s.starter.fastenings : [] }; }
 }
 /** Challenges that are gone. Their castles open in the sandbox. */
 export const RETIRED: Record<string, string> = { bell: 'The Bell Yard' };
