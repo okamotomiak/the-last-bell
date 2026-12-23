@@ -1,5 +1,5 @@
 'use client';
-import { weightOfGear, triggers, type Gear } from '../../sim/fittings.ts';
+import { animal, weightOfGear, triggers, type Gear } from '../../sim/fittings.ts';
 import { dropTitle, dropHint } from '../deadfalls.ts';
 import { TrapPicker, TrapTile, SaveTrap, DesignerTile } from './TrapPlans.tsx';
 import { openRopes, exitRopes, useDrawing } from './RopeWorkshop.tsx';
@@ -175,6 +175,7 @@ function hardwareHint(g: Gear) {
     case 'bow': return g.fireBolt ? 'One fire bolt. Can light wood or spilled oil on impact.' : 'Fires one bolt when the cord pulls. Reloads free between raids.';
     case 'pitch': return 'Tips or breaks to spill oil. A flame can light the slick.';
     case 'water': return 'Tips or breaks to put out nearby fires.';
+    case 'dog': case 'bear': return 'Keep it behind a closed gate. Once loose, it attacks the nearest person on either side.';
   }
 }
 export function Inspector() {
@@ -196,11 +197,11 @@ export function Inspector() {
       <p className="dim">{fitting ? hardwareHint(fitting) : p?.kind === 'beam' && p.cut ? (p.sawn ? 'Rectangular beam. Rests on a flat face.' : 'Round log. Rolls on a slope.') : p?.round ? 'Dressed to a ball. Rolls on a slope, and mortar will not hold it.' : p?.tree ? linked ? 'Two ropes carry the load. Removing this tree also removes the load.' : 'A rooted anchor. Choose Fasten, then Draw ropes to tie a line or add a pulley.' : p?.cargo ? 'Loose boulder. Select the deck to adjust the release.' : p?.sling?.deadfall ? dropHint(p.sling.deadfall) : p?.sling ? 'The release frees the load to swing. Both supporting ropes stay attached.' : p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : p?.kind === 'post' ? sizeOf(p)[1] + ' m post. ' + a.line : a.line}</p>
       {p && !p.tree && !isTrap(p.kind) && <p className="figures">Weight <b>{Math.round(fitting ? weightOfGear(p) : p.cargo ? 4/3*Math.PI*.27**3*2100 : p.sling && p.kind==='beam' ? Math.PI*.31**2*3.2*600 : weight(p.kind)*riseShare(p))} kg</b></p>}
       {p?.cut && !fitting && <p className="figures">Size <b>{sizeOf(p).map(v => +v.toFixed(3)).join(' × ')} m</b></p>}
-      {fitting && <p className="joints">{connections?.length ? (triggers(fitting.kind) ? 'Pulls ' : fitting.drop ? 'Held by ' : 'Linked to ') + connections.join(', ') : fitting.kind === 'slide' ? (fitting.follow ? 'Responds to gate orders' : 'Individual control') : fitting.drop ? 'Rolls downhill automatically' : 'No trigger cord'}</p>}
+      {fitting && !animal(fitting.kind) && <p className="joints">{connections?.length ? (triggers(fitting.kind) ? 'Pulls ' : fitting.drop ? 'Held by ' : 'Linked to ') + connections.join(', ') : fitting.kind === 'slide' ? (fitting.follow ? 'Responds to gate orders' : 'Individual control') : fitting.drop ? 'Rolls downhill automatically' : 'No trigger cord'}</p>}
       {!fitting && !p?.tree && !p?.sling && !p?.cargo && !(p?.kind === 'beam' && p.cut) && <About id={kind} />}
       {p && (!fitting || joints.length > 0) && !p.sling && !p.tree && !p.cargo && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${f.cable?.material==='chain'?'Chain':FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
       {p && !p.fixed && <SaveTrap key={'save-' + p.id} id={p.id} bp={bp} />}
-      {p && <Ropes key={'ropes-' + p.id} id={p.id} />}
+      {p && !animal(fitting?.kind) && <Ropes key={'ropes-' + p.id} id={p.id} />}
       {ties.length > 0 && !p?.fixed && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
       {touches > 0 && p && !p.fixed && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
       {p && SPEC[p.kind].shape === 'engine'

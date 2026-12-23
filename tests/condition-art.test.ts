@@ -11,7 +11,7 @@ import { PARTS } from '../src/sim/wounds.ts';
 
 const units = Object.keys({ ...UNIT_SPEC, ...FOLK }) as (UnitKind | RaiderType)[];
 const engines = Object.keys(ENGINE) as EngineType[];
-const actors = [...units.filter((u) => u !== 'orcbow'), 'goodwife']; // the orc archer wears the orc's body
+const actors = [...units.filter((u) => u !== 'orcbow'), 'goodwife', 'bear', 'dog']; // the orc archer wears the orc's body
 
 test('each fitted actor and engine has a condition plate, including the two villager bodies', async () => {
   const files = async (folder: string, ext: string) =>
@@ -55,7 +55,7 @@ test('six injury masks stay inside the correct figure and preserve anatomical si
   for (const name of actors) {
     const [head, chest, left, right, leftLeg, rightLeg] = await regions(name, PARTS.length);
     assert.ok(left.x > right.x && leftLeg.x > rightLeg.x, name);
-    if (name === 'warg') {
+    if (name === 'warg' || name === 'dog' || name === 'bear') {
       assert.ok(head.x < chest.x && left.x < rightLeg.x && right.x < leftLeg.x, name);
       assert.ok(
         [left, right, leftLeg, rightLeg].every((leg) => leg.y > chest.y),
