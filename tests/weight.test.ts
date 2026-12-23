@@ -45,9 +45,10 @@ async function stage(r: Recording) {
 test('after a blow that goes home the weight comes back over a quarter of a second or more', async () => {
   const r = fight('knight'), s = await stage(r);
   const hit = indexOf(r).exchanges.filter(e => r.bodies[e.from].id === 'knight-1' && e.result === 'hit').at(-1)!, lean: number[] = [];
-  for (let t = hit.tick - 40; t <= hit.tick + 45; t++) { s.draw(t); lean[t - hit.tick] = s.of('knight-1').pose[TP]; }
-  const left = (t: number) => (lean[t] - lean[45]) / (lean[0] - lean[45]);
-  assert.ok(lean[0] - lean[45] > .1 && left(5) > .72 && left(28) < .25, `of the lean ${left(5)} is left after 5 ticks and ${left(28)} after 28`);
+  for (let t = hit.tick - 40; t <= hit.tick + 75; t++) { s.draw(t); lean[t - hit.tick] = s.of('knight-1').pose[TP]; }
+  // measured from where it settles: around tick 45 he still holds the sword up, off whoever lies where its point would go
+  const left = (t: number) => (lean[t] - lean[75]) / (lean[0] - lean[75]);
+  assert.ok(lean[0] - lean[75] > .1 && left(5) > .72 && left(28) < .25, `of the lean ${left(5)} is left after 5 ticks and ${left(28)} after 28`);
   s.p.dispose();
 });
 
