@@ -80,6 +80,33 @@ export function bake(species,body,verts,base,pose,target){
       v.y-=.14*body*chest;
     });
   }else{
+    // The rear feet stay planted as the shoulders drive through contact.
+    sculpt('gather',(v,{chest,body,head})=>{
+      v.y-=.20*chest*body;v.z-=.17*body;
+      turn(v,0,1.1,.48,X,.15*head);
+    });
+    sculpt('drive',(v,{chest,body,left,right,head})=>{
+      const k=left+right;
+      turn(v,0,1.13,.49,X,-.74*k);
+      v.y+=.14*chest*body;v.z+=.16*body;
+      turn(v,0,1.1,.5,X,.31*head);
+    });
+    sculpt('pin',(v,{z,y,side,left,right,body,head})=>{
+      const k=(left+right)*(1-body);
+      v.x+=.14*k*side;
+      v.z+=.36*k+.12*body;
+      v.y-=s(z,-.6,.98)*s(y,0,1.1)*.62;
+      turn(v,0,.58,.68,X,.34*head);
+    });
+    sculpt('tug',(v,{head,chest,body})=>{
+      v.y+=.135*head+.04*chest*body;
+      v.z-=.135*chest*body;
+      turn(v,0,.5,.54,Y,.19*head);
+    });
+    sculpt('withdraw',(v,{head,chest,body,left,right})=>{
+      v.y+=.15*body*chest;v.z-=.21*body;
+      turn(v,0,1.14,.42,X,-.32*left+.16*right-.2*head);
+    });
     for(const side of [-1,1]){
       // A bent elbow during the backswing straightens before the paw
       // sweeps across the chest. The other three feet stay planted.

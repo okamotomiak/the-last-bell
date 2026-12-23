@@ -1,5 +1,6 @@
 // Everyone on foot, both sides: bodies, walking, climbing, falling, getting up, wounds, nerve and holding the bell.
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
+import { BearCombat } from './bearCombat.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
 import { UNIT_SPEC, type Piece, isBlade, isBow, label, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, clamp, dist, hash, len, mul, qa, qo, sub, v, wrap, yawQ } from './math.ts';
@@ -67,6 +68,7 @@ const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
 export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
+  private bears=new BearCombat();
   horde?: Horde;
   private captains: Person[] = [];
   list: Person[] = []; /** zombie bodies that have come to rest, oldest first */ corpses: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
@@ -214,7 +216,8 @@ export class Units {
     const S = this.sim, k = u.b.animal!, bear = k === 'bear';
     u.pose = ANIM.move; u.poseT = 0;
     if (S.tick <= SETTLE) return;
-    const eligible = (o: Person) => o.type !== 'warg' && !o.b.gone && o.state !== 'down' && !o.mem.hidden;
+    if(bear && this.bears.handle(this,u))return;
+    const eligible = (o: Person) => !(bear && Number(o.mem.safeFromPin)>S.tick && (o.state==='fallen'||o.state==='recovering')) && !this.bears.held(o) && o.type !== 'warg' && !o.b.gone && o.state !== 'down' && !o.mem.hidden;
     const distance = (o: Person) => Math.hypot(u.x-o.x, u.z-o.z, (u.y-u.hh-u.r)-(o.y-o.hh-o.r));
     const canStrike = (o: Person) => distance(o) <= (bear ? 1.53 : 1.06) && S.shots.sees(this.at(u), this.at(o));
     let prey = this.find(String(u.mem.prey));
@@ -241,15 +244,16 @@ export class Units {
     }
     const target = prey;
     if (!canStrike(target)) {
+      if(bear && distance(target)>1.72 && Math.hypot(u.vx,u.vz)>1.05)u.mem.runAt=S.tick;
       u.face = null;
       this.note(u,'seek','Chasing ' + label(target.id));
       return;
     }
     this.go(u,null); this.root(u); u.face = this.at(target);
-    this.note(u,'fight',(bear ? 'Swiping at ' : 'Biting ') + label(target.id));
-    this.swing(u,bear ? 72 : 43,ANIM.strike,() => {
-      if (eligible(target) && canStrike(target))
-        this.hurt(target,bear ? 3 : 1,u.id,(bear ? 'Mauled by ' : 'Bitten by ') + this.name(u),'cut');
+    if(bear)return this.bears.strike(this,u,target,()=>eligible(target)&&canStrike(target));
+    this.note(u,'fight','Biting '+label(target.id));
+    this.swing(u,43,ANIM.strike,()=>{
+      if(eligible(target)&&canStrike(target))this.hurt(target,1,u.id,'Bitten by '+this.name(u),'cut');
     },target);
   }
 
@@ -288,7 +292,7 @@ export class Units {
     if (bank) { const x = Math.max(y.x0 + u.r, Math.min(y.x1 - u.r, p.x)); if (x !== p.x) { if (q.x * (x - p.x) < 0) { q.x = 0; u.b.rb.setLinvel(q, true); } p.x = x; u.b.rb.setTranslation(p, true); } }
     u.x = p.x; u.y = p.y; u.z = p.z; u.vx = q.x; u.vz = q.z; } }
   after() {
-    const S = this.sim; this.feel();
+    const S = this.sim; this.feel();this.bears.check(this);
     for (const u of this.list) {
       if (u.b.gone) continue;
       if (u.state === 'down') { if (u.type === 'zombie') this.settle(u); else if (S.tick - u.since > 300) S.later(() => S.remove(u.b)); this.show(u); continue; }
@@ -296,11 +300,12 @@ export class Units {
         if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z, u.y - 0.3) + .06) {
           u.b.rb.setLinearDamping(3); u.b.rb.setAngularDamping(3);
         }
-        this.tryRise(u); this.show(u); continue; }
+        if(!this.bears.held(u))this.tryRise(u); this.show(u); continue; }
       if (u.state === 'recovering' || u.state === 'climb' || u.leap || u.vault) { this.show(u); continue; }
       if (u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
       if (u.b.animal) { this.hunt(u); this.show(u); continue; }
       if (!u.resolve?.reaction || !react(this, u)) {
+        if(this.bears.help(this,u)){this.show(u);continue}
         if (u.side === 'raid' && !u.sweep) this.grab(u);
         if (u.side === 'home' && u.type === 'warg') this.ally(u);
         else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
@@ -482,7 +487,7 @@ export class Units {
     let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
-    const hs = Math.hypot(lv.x, lv.z), look = u.sweep ? [Math.sin(u.sweep.yaw), 0, Math.cos(u.sweep.yaw)] : u.face && (hs < 0.6 || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > 0.5 ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * 0.15;
+    const hs = Math.hypot(lv.x, lv.z), look = u.sweep ? [Math.sin(u.sweep.yaw), 0, Math.cos(u.sweep.yaw)] : u.face && (hs < 0.6 || (u.b.animal==='bear' && (u.state==='fight' || S.tick<Number(u.mem.rest))) || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > 0.5 ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * 0.15;
     rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < 0.15) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
@@ -570,7 +575,7 @@ export class Units {
   }
 
   /** One swing after another. `hit` runs once per swing, at the moment it lands. */
-  swing(u: Person, every: number, pose: number, hit: () => void, foe?: Person) {
+  swing(u: Person, every: number, pose: number, hit: () => void, foe?: Person,bear?:'rush') {
     const t = this.sim.tick, effect = pose === ANIM.repair ? COMBAT.steady : this.combat(u);
     const rally = !u.b.animal && u.side === 'home' && t < this.rallyUntil;
     every = Math.round(every * u.grip * effect.time * (rally ? .76 : 1));
@@ -601,7 +606,7 @@ export class Units {
     if (contact) hit();
     const result = !contact ? 'windup' : hp > foe.hp ? 'hit' : !facing ? 'evade' :
       block ? 'block' : parry ? 'parry' : 'evade';
-    this.sim.exchange({ tick: t, from: u.b.slot, to: foe.b.slot, bash, result,
+    this.sim.exchange({ tick: t, from: u.b.slot, to: foe.b.slot, bash, result,...(bear?{bear}:{}),...(bear && contact && this.bears.held(foe) && hp>foe.hp?{start:t}:{}),
       pos: [(u.x + foe.x) / 2, (u.y + foe.y) / 2 + (bash ? .24 : .4), (u.z + foe.z) / 2] });
   }
   /** The nearest standing enemy within range, on about the same level. */
@@ -639,6 +644,7 @@ export class Units {
   /** dir is the way the blow travels. Without it, it comes from whoever dealt it. 99 takes anyone down at once and leaves no wound. */
   hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3) {
     if (u.state === 'down' || u.b.gone || amount <= 0) return; const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; let says = '';
+    if(u.b.animal==='bear')this.bears.interrupted(this,u,by);
     const attacker = S.body(by)?.animal;
     const action = attacker ? fittings[attacker].label + (attacker === 'dog' ? ' bit ' : ' mauled ') + name : undefined;
     if (amount < 99) {

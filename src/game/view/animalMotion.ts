@@ -1,3 +1,5 @@
+import { struggle } from './bearPose.ts';
+import type { Exchange } from '../../sim/tune.ts';
 import * as T from 'three';
 import { ANIM,HZ,type BodyMeta } from '../../sim/tune.ts';
 import type {Animal} from '../../sim/fittings.ts';
@@ -50,7 +52,7 @@ export class AnimalMotion {
     const beat=stride*2*Math.PI;
     let face=yaw(a), gap=dog?.92:1.45, pull=0,shake=0,carry=0;
     let phase=code===ANIM.strike?a[8]-code:0, side=seed<.5?'L':'R';
-    let stamp=-Infinity;
+    let stamp=-Infinity, action:Exchange|undefined;
     if(live && !dead){
       const exchanges=idx.exchanges;
       for(let i=since(exchanges,tick+.001)-1;i>=0 && exchanges[i].tick>=tick-TUG-KEEP;i--){
@@ -58,10 +60,11 @@ export class AnimalMotion {
         if(e.from!==b.slot)continue;
         const elapsed=tick-e.tick, target=r.bodies[e.to];
         if(!target)break;
+        if(e.bear)action=e;
         if(e.result!=='windup'){
           // Keep the follow-through after the AI acquires its next target.
           stamp=e.tick;
-          if(elapsed<(dog?16:29))phase=.55+elapsed/(dog?43:72);
+          if(!action && elapsed<(dog?16:29))phase=.55+elapsed/(dog?43:72);
           if(dog && gore && e.result==='hit' && idx.down.get(target.id)===e.tick){
             const f=fateAt(r,target.id,tick),m=f?.maul;
             if(f && m?.dog && tick<m.drop){
@@ -72,7 +75,7 @@ export class AnimalMotion {
             }
           }
         }
-        const strength=Math.max(pull,s(phase,.06,.43)*(1-s(phase,.56,.88)));
+        const strength=Math.max(action?struggle(action,tick)?.fade??0:0,!dog?s(phase,0,.17)*(1-s(phase,.69,.98)):0,pull,s(phase,.06,.43)*(1-s(phase,.56,.88)));
         if(strength && pose(r,e.to,tick,frameAt(r,tick),other)){
           const dx=other[0]-a[0],dz=other[2]-a[2];
           gap=Math.hypot(dx,dz);
@@ -82,7 +85,9 @@ export class AnimalMotion {
       }
     }
     if(live && dead && pose(r,b.slot,down,frameAt(r,down),start))face=yaw(start);
-    const active=1-fold,attack=s(phase,.02,.25)*(1-s(phase,.78,.99))*active;
+    const grip=action && struggle(action,tick);
+    const active=1-fold,attack=Math.max(grip?.fade??0,s(phase,.02,.25)*(1-s(phase,.78,.99)))*active;
+    let approach=0;
     const gait=live?s(speed,.07,dog?1.15:.76)*(1-attack*.93)*active:0;
     const f=stride*12,index=Math.floor(f);
     set(keys[index],gait*(1-f+index));set(keys[(index+1)%12],gait*(f-index));
@@ -97,6 +102,24 @@ export class AnimalMotion {
       set('gape',active*Math.max(.14*gait,.4*pull,.26*carry,s(phase,.15,.41)*(1-s(phase,.45,.56))));
       set('dip',pull*.75+carry*.24);
       set('look',active*(look+shake*.95));
+    }else if(action){
+      const elapsed=tick-action.tick;
+      const leaving=action.result==='grapple';
+      const age=grip?.age??0, fade=grip?.fade??1;
+      const load=s(phase,0,.31), lunge=s(phase,.31,.55);
+      const drive=grip?1-s(age,0,24):action.result==='windup'?lunge:1-s(elapsed,0,18);
+      const pin=grip?1-drive:0;
+      const kick=leaving?s(elapsed,0,14)-s(elapsed,14,39):0;
+      const tug=(grip?.pull??0)+.75*(grip?.snap??0);
+      set('gather',grip?0:(load-lunge)*active);
+      set('drive',drive*fade*active);
+      set('pin',pin*fade*active);
+      set('tug',tug*fade*active);
+      set('withdraw',kick*active);
+      set('gape',active*(fade*(.7*drive+.55*(grip?.snap??0))+.58*kick));
+      set('look',active*(look+.78*kick*Math.sin(elapsed*.14)));
+      const closing=grip || action.result!=='windup'?drive:s(phase,0,.21);
+      approach=active*fade*(closing*clamp(gap-1.46,-.66,.08)+pin*clamp(gap-1.23,-.34,.42));
     }else{
       // The forepaw starts outside the shoulder, crosses at 55%, then drops.
       if(last?.part==='armL'||last?.part==='armR')side=last.part==='armL'?'R':'L';
@@ -125,7 +148,9 @@ export class AnimalMotion {
       mesh.position.z-=Math.sin(face)*Math.sin(turn)*(dog?-.23:-.4);
     }
     // Stay within reach without burying the head in a close opponent.
-    mesh.translateZ(clamp(gap-(dog?.98:1.56),dog?-.24:-.42,.06)*reach);
+    const space=dog?clamp(gap-.98,-.24,.06)*reach:
+      clamp(gap-1.42,-.56,.06)*active*s(phase,0,.19)*(1-s(phase,.67,.97));
+    mesh.translateZ(action?approach:space);
     mesh.scale.setScalar(1);
     if(dead && gore && r){
       const flat=fateAt(r,b.id,tick)?.flat??0;

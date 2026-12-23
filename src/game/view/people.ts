@@ -1136,7 +1136,7 @@ export class PeopleArt {
     T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-.216, .127, .014); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string, cutting = false, rail?: RailPose, fate?: Fate) {
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string, cutting = false, rail?: RailPose, fate?: Fate, grip?: ReturnType<typeof import('./bearPose.ts').struggle>) {
     this.tick = tick; const m = fate?.maul, apart = !!fate && tick >= fate.tick;
     if (m && fate) { const pull = 0.24 * ease((tick - m.from) / TUG), side = apart ? 0 : 0.11 * worry(fate, tick); feet = TUGGED.makeTranslation(Math.sin(m.toward) * pull + Math.cos(m.toward) * side, 0, Math.cos(m.toward) * pull - Math.sin(m.toward) * side).multiply(feet); }
     const root = feet; if (fate?.flat && floor !== undefined) feet = this.pressed(feet, floor, fate.flat * (ease((tick - fate.tick) / 9) + .16 * Math.sin(PI * clamp((tick - fate.tick - 4) / 16, 0, 1))));
@@ -1202,6 +1202,17 @@ export class PeopleArt {
     if (lean) {
       J[TP] += lean[0]; J[TR] += lean[1]; J[HP] -= lean[0]*0.5; J[HY] -= lean[2];
       J[RK] += lean[2]*3; J[LK] += lean[2]*3;
+    }
+    if (grip && grip.fade) {
+      // Guard the face, then alternate the legs as the bear pulls back.
+      const {age,pull,snap,fade}=grip, beat=Math.sin(age*.23), turn=Math.sin(age*.16);
+      const mix=(i:number,n:number)=>{J[i]+=(n-J[i])*fade*flop};
+      mix(RX,-1.17+.34*beat);mix(LX,-1.04-.31*beat);
+      mix(RE,-1.08-.34*turn);mix(LE,-1.12+.26*turn);
+      mix(RZ,-.25);mix(LZ,.23);mix(TP,.16+.2*pull+.16*snap);
+      mix(HP,.31+.15*beat);mix(TR,.21*turn);
+      mix(RH,-.52-.4*beat);mix(LH,-.53+.4*beat);
+      mix(RK,.81+.59*beat);mix(LK,.82-.59*beat);
     }
     if (!down && !job && L.skirt && flop < 0.3 && !(code === ANIM.move || code === ANIM.carry || code === ANIM.water)) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
     if (code===ANIM.vault) vaultPose(prog);

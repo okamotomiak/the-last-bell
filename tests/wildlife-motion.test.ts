@@ -40,7 +40,7 @@ for(const k of ['dog','bear'] as const){
     const weight=(name:string)=>mesh.morphTargetInfluences![mesh.morphTargetDictionary![name]];
     const contact=sample(hit.tick);
     assert.equal(contact.stamp,hit.tick);
-    assert.ok(weight(k==='dog'?'bite':'strikeL')>.99);
+    assert.ok(weight(k==='dog'?'bite':hit.bear==='rush'?'drive':'strikeL')>.99);
     if(k==='dog'){
       const pos=new T.Vector3().setFromMatrixPosition(mouth(mesh,new T.Matrix4(),hit.tick,contact.stamp));
       const jaw=mesh.getVertexPosition(mesh.userData.muzzle,new T.Vector3()).applyMatrix4(mesh.matrix);

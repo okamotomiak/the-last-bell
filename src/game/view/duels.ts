@@ -50,6 +50,7 @@ export class Duels {
     // closest contact in time priority over the next attacker's wind-up.
     for (let i = since(events, tick - 105); i < events.length; i++) {
       const e = events[i];
+      if (e.bear) continue;
       if (e.tick > tick + LEAD) break;
       if (e.tick > tick) { if (e.result === 'hit' && !this.next.has(e.from) && this.latest.get(e.from)?.to === e.to) this.next.set(e.from, e); continue; }
       if (e.result !== 'chop') this.latest.set(e.from, e);
