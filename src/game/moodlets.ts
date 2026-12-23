@@ -1,8 +1,8 @@
 import { isBow } from '../sim/model.ts';
-import { CAPTAIN_RADIUS, closeToFire, combatMood } from '../sim/morale.ts';
+import { CAPTAIN_RADIUS, closeToFire, combatMood, type Fear } from '../sim/morale.ts';
 import { HZ, QQ, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
 import { partName, type Wound } from '../sim/wounds.ts';
-import { alive, fireLevel, frameAt, indexOf, moodAt, noteAt, placeAt, type Recording } from './recording.ts';
+import { alive, fearAt, fireLevel, frameAt, indexOf, moodAt, noteAt, placeAt, type Recording } from './recording.ts';
 import { injuriesAt } from './condition.ts';
 import { humanName } from './names.ts';
 
@@ -97,6 +97,11 @@ function aches(wounds: Wound[], who: string, type: BodyMeta['type']) {
   return thought(hit.part === 'head' ? 'head' : 'chest', who + ' has ' + cause(hit) + '.');
 }
 
+const shaken: Record<Fear, string> = {
+  hurt: 'getting hurt', fall: 'being knocked down', others: 'seeing others go down', captain: 'losing the captain',
+  arrows: 'arrows flying close by', stones: 'stones flying close by', fire: 'burning oil', breaking: 'things breaking apart nearby', engine: 'a siege engine being wrecked nearby',
+};
+
 /** Read the same morale thresholds as combat, using only the selected replay tick. */
 export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = injuriesAt(r, b.id, tick)): Moodlet[] {
   if (b.kind !== 'unit' || !alive(b, tick) || (indexOf(r).down.get(b.id) ?? Infinity) <= tick) return [];
@@ -105,17 +110,17 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   if (b.type === 'zombie') return [thought('zombie', 'This zombie is only thinking about dinner.')];
   const name = humanName(b), who = name?.split(' ')[0] ?? 'This ' + (b.type || 'fighter');
   const nerve = moodAt(r, b.id, tick), raid = b.side === 'raid', { fire, captain } = surroundings(r, b, tick);
-  const list: Moodlet[] = [];
+  const list: Moodlet[] = [], fear = fearAt(r, b.id, tick), why = fear ? 'Shaken by ' + shaken[fear] + '. ' : '';
   const bucket = fire && note?.reason.startsWith('Throwing water');
   // Fire explains ordinary fear. Keep an impending or actual retreat visible alongside it.
   const afraidOfFire = fire && !bucket;
   const mood = combatMood(nerve, raid, afraidOfFire, captain);
-  if (raid && state === 'retreat') list.push(thought('fleeing', who + ' has had enough and is heading for the exit.'));
-  else if (state === 'hesitate') list.push(thought('scared', who + ' ducks and takes a moment to recover.', 'Hesitating'));
-  else if (state === 'regroup') list.push(thought('worried', who + ' is trying to get back alongside an ally.', 'Regrouping'));
-  else if (mood === 'terrified') list.push(thought('terrified', who + ' hesitates and looks for a way out.'));
-  else if (!afraidOfFire && mood === 'scared') list.push(thought('scared', who + (raid ? ' hesitates and misses more often.' : ' hesitates but will stand fast.')));
-  else if (mood === 'worried') list.push(thought('worried', who + ' is a little slower to attack.'));
+  if (raid && state === 'retreat') list.push(thought('fleeing', why + who + ' has had enough and is heading for the exit.'));
+  else if (state === 'hesitate') list.push(thought('scared', why + who + ' ducks and takes a moment to recover.', 'Hesitating'));
+  else if (state === 'regroup') list.push(thought('worried', why + who + ' is trying to get back alongside an ally.', 'Regrouping'));
+  else if (mood === 'terrified') list.push(thought('terrified', why + who + ' hesitates and looks for a way out.'));
+  else if (!afraidOfFire && mood === 'scared') list.push(thought('scared', why + who + (raid ? ' hesitates and misses more often.' : ' hesitates but will stand fast.')));
+  else if (mood === 'worried') list.push(thought('worried', why + who + ' is a little slower to attack.'));
   else if (mood === 'inspired' && state !== 'fallen' && state !== 'recovering') {
     list.push(thought('inspired', who + ' attacks faster and more accurately near the captain.'));
   }

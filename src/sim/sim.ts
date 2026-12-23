@@ -1044,7 +1044,7 @@ export class Simulation {
       spawn(bow?i+1:i,[Math.sin(a)*r,bow?-0.11:0,Math.cos(a)*r],
         bow?[0.78,0.115,0.115]:[0.94,0.065,0.27],qmul(axisQ([0,1,0],a-Math.PI/2),axisQ([0,0,1],bow?1.96:Math.PI/2)));
     }
-    this.units.scare(p,3,0.5);
+    this.units.scare(p,3,0.5,'breaking');
     return true;
   }
   /** Retire the body, spawn two matching halves, carry motion across and move surviving joints to the correct half. */
@@ -1119,7 +1119,7 @@ export class Simulation {
     if (b.frame) this.damaged = true;
     const chip = !wood && Math.min(lo.dims[0], hi.dims[0]) / L < 0.35;
     this.emit(wood ? 'split' : 'fracture', b.id, `${label(b.id)} ${wood ? 'split' : chip ? 'chipped' : 'cracked in two'}`, add(p, rot(q, ax === 1 ? [0, cut, 0] : [cut, 0, 0])), { other: by, contacts: near, power, inferred: why });
-    this.units.scare(p, 3, 0.5); return true;
+    this.units.scare(p, 3, 0.5, 'breaking'); return true;
   }
   private watchShifts() {
     for (const b of this.bodies) {

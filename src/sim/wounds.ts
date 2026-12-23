@@ -1,4 +1,5 @@
 // Where people get hurt, what it does to them, and how it reads.
+import type { Fear } from './morale.ts';
 export const PARTS = ['head', 'body', 'armL', 'armR', 'legL', 'legR'] as const;
 export const HARMS = ['arrow', 'bolt', 'cut', 'blow', 'burn', 'spike'] as const;
 export type Part = (typeof PARTS)[number];
@@ -7,7 +8,8 @@ export interface Scar { part: Part; how: Harm }
 /** One wound, or one arrow caught on a shield. yaw and pitch are the way it came, seen from the body it hit. */
 export interface Wound { tick: number; id: string; part: Part | 'shield'; how: Harm; by: string; yaw: number; pitch: number; /** bandaged before this run */ old?: true; /** put them out of the fight */ last?: true }
 /** How firm someone stands, 0 to 1. One entry each time it changes. */
-export interface Mood { tick: number; id: string; v: number }
+/** why is what has frightened them most. Older recordings don't have it. */
+export interface Mood { tick: number; id: string; v: number; why?: Fear }
 
 /** How often a harm lands on the head, the body, an arm or a leg. */
 const ODDS: Record<Harm, [number, number, number, number]> = { arrow: [0.06, 0.32, 0.28, 0.34], bolt: [0.05, 0.75, 0.1, 0.1], cut: [0.08, 0.22, 0.45, 0.25], blow: [0.12, 0.28, 0.3, 0.3], burn: [0, 0.2, 0.4, 0.4], spike: [0, 0, 0, 1] };

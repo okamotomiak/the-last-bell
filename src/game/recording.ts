@@ -646,6 +646,8 @@ const upTo = <T extends { tick: number }>(l: T[] | undefined, tick: number) => l
 export const woundsAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).wounds.get(id), tick);
 /** 1 is calm, 0 is about to run. */
 export const moodAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).moods.get(id), tick).at(-1)?.v ?? 1;
+/** What has frightened them most, if the recording knows. */
+export const fearAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).moods.get(id), tick).at(-1)?.why;
 /** Share of health left. */
 /** A long siege can start a fresh recording with an already empty rack. */
 export function logsSpent(r: Recording, slot: number, tick: number) {

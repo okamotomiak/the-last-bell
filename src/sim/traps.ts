@@ -335,7 +335,7 @@ export class Traps {
       return;
     }
     if ((t.until - S.tick) % 6) return;
-    if ((t.until - S.tick) % (HZ / 2) === 0) S.units.scare(b.home, 3.5, 0.18);
+    if ((t.until - S.tick) % (HZ / 2) === 0) S.units.scare(b.home, 3.5, 0.18, 'fire');
     S.w.intersectionsWithShape(b.col.translation(), b.col.rotation(), b.col.shape, c => {
       const wood = S.bodyOf(c);
       if (wood && isWooden(wood)) S.fire.ignite(wood, b.id);
@@ -362,7 +362,7 @@ export class Traps {
       if (b.fire) return true;
       b.fire = 1; t.seen = true; t.until = S.tick + Math.round(14 * HZ * (1 - 0.65 * S.weather.rain));
       S.emit('trap', b.id, `${label(by)} set ${label(b.id)} alight`, b.home, { other: by });
-      S.units.scare(b.home, 3.5, 0.5);
+      S.units.scare(b.home, 3.5, 0.5, 'fire');
       return true;
     }
     return false;

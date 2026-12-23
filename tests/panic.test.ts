@@ -83,3 +83,12 @@ test('a moving ally can rally a soldier, but a second shock can still drive him 
   for (let i = 0; i < HZ; i++) sim.step();
   assert.equal(u.state, 'retreat');
 });
+
+test('the largest fright is the one told, and one that has worn off gives way to a new one', t => {
+  const sim = new Simulation(RAPIER, D('timber', []), yard([])); t.after(() => sim.free());
+  const u = sim.units.recruit('footman', 0, 4), scare = (n: number, why: 'fire' | 'arrows' | 'engine') => sim.units.scare(sim.units.at(u), .1, n, why);
+  scare(.6, 'fire'); scare(.2, 'arrows'); assert.equal(u.dread, 'fire'); assert.ok(Math.abs(u.stress - .8) < 1e-9);
+  scare(.5, 'arrows'); assert.equal(u.dread, 'arrows');
+  sim.drain(); sim.step(); assert.equal(sim.drain().moods.find(m => m.id === u.id)?.why, 'arrows');
+  u.stress = .1; scare(.2, 'engine'); assert.equal(u.dread, 'engine');
+});

@@ -220,7 +220,7 @@ export class Engines {
   }
   wreck(e: Engine, by: string | null, how: string) {
     if (!e.alive) return; const S = this.sim; e.alive = false; e.hp = 0; e.b.hp = 0; e.pick = null; this.dismiss(e); this.rolling.unlink(e);
-    S.emit('wrecked', e.id, `${label(e.id)} was wrecked`, S.pos(e.b), { other: by ?? undefined, inferred: how }); S.units.scare(S.pos(e.b), 5, 0.4);
+    S.emit('wrecked', e.id, `${label(e.id)} was wrecked`, S.pos(e.b), { other: by ?? undefined, inferred: how }); S.units.scare(S.pos(e.b), 5, 0.4, 'engine');
     S.later(() => this.scatter(e));
   }
   private rubble(e: Engine) { return this.sim.realm && e.side === 'raid' ? e.id.replace(/^[a-z]+/, 'wreck') : e.id; }

@@ -6,6 +6,9 @@ export function nerveLeft(stress: number, limit: number) {
   return Math.round(clamp(1 - stress / limit, 0, 1) * 20) / 20;
 }
 
+/** What can shake a fighter. */
+export type Fear = 'hurt' | 'fall' | 'others' | 'captain' | 'arrows' | 'stones' | 'fire' | 'breaking' | 'engine';
+
 export const CAPTAIN_RADIUS = 6;
 
 // Distance to the nearest face, including the far end of a fallen beam.

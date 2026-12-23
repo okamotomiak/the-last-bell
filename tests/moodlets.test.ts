@@ -182,3 +182,11 @@ test('a replay shows hesitation and regrouping only while the raider is doing it
   assert.equal(at(12)[0].title, 'Hesitating');
   assert.equal(at(2)[0].title, 'About to run');
 });
+
+test('a scared raider says what frightened them most, and an older recording just leaves it out', () => {
+  const { r, b, at } = scene(); b.side = 'raid';
+  r.moods!.push({ tick: 1, id: b.id, v: .4 }, { tick: 2, id: b.id, v: .4, why: 'arrows' }, { tick: 3, id: b.id, v: 1, why: 'arrows' });
+  assert.match(at(1)[0].text, /^Johnny hesitates/);
+  assert.match(at(2)[0].text, /^Shaken by arrows flying close by\. Johnny hesitates/);
+  assert.equal(at(3)[0].title, 'Calm');
+});
