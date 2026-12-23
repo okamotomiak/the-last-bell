@@ -78,3 +78,11 @@ test('as it goes down on its knees the riders lean against the slope of the boar
   for (let t = 120; t < 120 + DEED.kneel; t += 2) { const [dip, f, k] = at(t); if (dip > steep) { steep = dip; lean = f0 - f; knee = k - k0; } }
   if (process.env.SHOW) console.log('slope', steep.toFixed(2), 'lean', lean.toFixed(2), 'knee', knee.toFixed(2)); assert.ok(steep > .1 && lean > steep * .5 && knee > steep * .5, `on a slope of ${steep.toFixed(2)} he leans ${lean.toFixed(2)} against it and bends his knees ${knee.toFixed(2)}`);
 });
+
+test('the wall jams its neck into its shoulders, and within a tenth of a second each rider is thrown at the rail in his own way', async () => {
+  const s = await dornakStage(300, t => [0, 1.5, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), feet = new T.Matrix4(), hit = Math.round(120 + LANDS * DEED.ram);
+  const long = (t: number) => { s.draw(t); return s.joint('head').distanceTo(s.joint('chest')); }, short = long(hit) - Math.min(...[4, 5, 6, 7].map(k => long(hit + k))); assert.ok(short > .25, `its neck is ${short.toFixed(2)} m shorter`);
+  const at = (t: number) => { s.draw(t); return POSTS.map(([x, z], n) => { s.view.ride('r' + n, s.a[0] + x, DECK, s.a[2] + z); feet.makeTranslation(s.a[0] + x + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + z + s.view.moved.z); const c = s.view.brace(feet); return [c.lean, c.twist, c.knee]; }); };
+  const was = at(hit - 2), now = at(hit + 7), by = now.map((p, i) => p.map((n, k) => n - was[i][k]));
+  by.forEach((p, i) => assert.ok(p[0] > .75, `rider ${i} pitches only ${p[0].toFixed(2)}`)); assert.ok(by[0][2] < by[2][2] - .4 && by[1][1] < by[2][1] - .5, `all of them the same way: ${by.map(p => p.map(n => n.toFixed(2)))}`);
+});

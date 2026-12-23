@@ -39,7 +39,7 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   if (b.dead >= 0) { w = s(b.dead, late * .7, late * .7 + .2); q = b.dead - .1; }
   else if (span && b.deed) { const T1 = DEED[b.deed] / HZ, t = (b.u - span[0]) * T1; w = s(t, late, late + .24) * s((span[1] - b.u) * T1, way.early, way.early + .22); q = b.deed === 'bellow' ? -1 : (b.u - LANDS) * T1; }
   // the blow goes through the boards into each of them a little later than the last
-  q -= .03 + .035 * post; const back = b.deed === 'ram' && b.dead < 0 ? s(b.u, .41, .5) * (1 - s(q, -.06, .02)) : 0, thrown = b.deed === 'ram' && b.dead < 0 ? s(q, 0, .1) * (1 - s(q, .16, .6)) : 0, jolt = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0, shiver = .02 * Math.sin(b.u * 60 + post * 2) * w;
+  q -= .025 * post; const back = b.deed === 'ram' && b.dead < 0 ? s(b.u, .41, .5) * (1 - s(q, -.06, .02)) : 0, thrown = b.deed === 'ram' && b.dead < 0 ? s(q, 0, .09) * (1 - s(q, .2 + .1 * post, .65 + .15 * post)) : 0, jolt = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0, shiver = .02 * Math.sin(b.u * 60 + post * 2) * w;
   inv.copy(feet).invert();
   for (const left of [1, -1]) {
     const to = left > 0 ? c.left : c.right, turn = left > 0 ? way.left : way.right; rest.set(left * .3, .95, .16);
@@ -49,7 +49,8 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   }
   c.lean = .08 + way.lean * w + .3 * jolt * w; c.twist = way.twist * w + .12 * jolt * (post - 1); c.look = way.look * w - .35 * jolt; c.knee = .32 + way.knee * w + .4 * Math.max(0, jolt) + shiver;
   // as it surges off they hang back from the rail, and when it stops dead they are flung against it
-  c.lean += (.5 * thrown - .55 * back) * w; c.look += (.3 * back - .3 * thrown) * w; c.knee += .3 * thrown * w;
+  // one doubles up over it, one is swung round by the hand that holds, and the last is pulled off his heels and falls forward on his knees
+  c.lean += ([.62, .85, 1.15][post] * thrown - [.8, .55, .7][post] * back) * w; c.look += (.3 * back - [.2, .5, .35][post] * thrown) * w; c.twist += [.15, -.7, .5][post] * thrown * w; c.knee += [-.5, .1, .75][post] * thrown * w;
   if (b.dead >= 0) c.knee += .55 * s(board.elements[5], .95, .7); // the boards tip from under him
   c.step[0] = way.step[0] * w; c.step[1] = way.step[1] * w;
   return c;

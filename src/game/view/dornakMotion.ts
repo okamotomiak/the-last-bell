@@ -27,7 +27,7 @@ const NAME = new Map(Object.entries(DORNAK_POSE).map(([k, v]) => [v, k as keyof 
 type Shape = NonNullable<Parameters<typeof add>[2]>;
 /** Named poses. The snout is `jaw`: above 0 it curls in under the head, below 0 it is raised. */
 const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinch', Shape> = {
-  back: { y: -.3, z: -.82, pitch: -.22, flex: .3, neck: .3, head: .36, jaw: 1.5, ears: .8, tail: -.56 },
+  back: { y: -.34, z: -1.02, pitch: -.31, flex: .3, neck: .42, head: .46, jaw: 1.5, ears: .8, tail: -.78 },
   drive: { y: -.12, z: .46, pitch: .075, flex: -.16, neck: .13, head: .2, jaw: 1.7, ears: 1, tail: .5 },
   low: { y: -.08, pitch: .02, neck: .26, head: .3, jaw: 1.1, ears: .8 },
   high: { y: .03, z: .1, pitch: -.05, neck: -.2, head: -.36, jaw: .5, ears: .8 },
@@ -51,6 +51,9 @@ const deedOf = (aux: number): Deed | undefined => { const k = NAME.get(Math.floo
 /** How far it has knelt by its pose code, exactly as the rules have it. */
 const bent = (aux: number) => { const k = deedOf(aux), u = clamp(aux - Math.floor(aux + 1e-3), 0, 1), e = u * u * (3 - 2 * u); return k === 'kneel' ? e : k === 'rise' ? 1 - e : 0; };
 
+/** How far its neck is driven back into its shoulders by a blow of its head. */
+let jammed = 0;
+function jam(rig: BeastRig) { if (jammed > .001) (['neck1', 'neck2', 'head', 'jaw', 'earL', 'earR'] as const).forEach((n, i) => { rig.at[rig.id[n]].addScaledVector(ahead, -jammed * [.13, .28, .4, .4, .4, .4][i]); }); }
 /** One deed, `u` of the way through, showing as `w`. */
 function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
   const t = u * DEED[k] / HZ;
@@ -65,7 +68,7 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     if (q > 0) {
       const ring = (late: number, fast: number, dies: number) => q < late ? 0 : Math.exp(-(q - late) * dies) * Math.sin((q - late) * fast);
       // First the skull stops and all that is behind it comes on: the neck buckles to one side, the shoulders sink over the forelegs and the hump rides up.
-      const crush = w * s(q, 0, .06) * (1 - s(q, .1, .38)); p.z += .05 * crush; p.y -= .14 * crush; p.flex += .16 * crush; p.neck -= .3 * crush; p.head -= .3 * crush; p.neckYaw += side * .3 * crush; p.headYaw -= side * .34 * crush; p.headRoll += side * .26 * crush; p.tail -= .25 * crush;
+      const crush = w * s(q, 0, .06) * (1 - s(q, .1, .38)); jammed = crush; p.z += .24 * crush; p.y -= .2 * crush; p.flex += .24 * crush; p.neck -= .3 * crush; p.head -= .3 * crush; p.neckYaw += side * .3 * crush; p.headYaw -= side * .34 * crush; p.headRoll += side * .26 * crush; p.tail -= .25 * crush;
       p.z -= w * (.17 * ring(.08, 13, 5) + .16 * swell(q, .1, .3, .5, 1)); p.breath += w * .045 * (swell(q, .3, .5, .55, .8) - swell(q, .6, .8, .85, 1)); p.neck += w * .16 * ring(0, 17, 6); p.head -= w * .2 * ring(.02, 17, 6);
       p.flex += w * .15 * ring(.05, 16, 5); p.pitch -= w * .05 * ring(.07, 15, 4.5); p.y += w * .05 * ring(.05, 19, 5);
       // then it shakes the blow out of its skull, slower and slower
@@ -243,11 +246,11 @@ export class Dornaks {
     if (lame && !dead) { const i = ['armL', 'armR', 'legL', 'legR'].indexOf(lame.part), w = steps.paw[i], load = w.air < 0 ? Math.sin(Math.PI * Math.min(1, w.stand * 1.3)) * on : 0; p.y -= .035 * load; p.x -= rig.limbs[i].side * .05 * (load + calm); if (i < 2) { p.neck -= .1 * load; p.head -= .05 * load; } }
     const hit = live && !dead ? idx.hurts.get(b.id)?.findLast(t => t <= tick) : undefined;
     if (hit !== undefined) add(p, rig, POSE.flinch, swell(tick - hit, 0, 7, 9, 34) * (1 - .7 * busy), hash(hit, 3) < .5 ? 1 : -1);
-    rig.tip = 0;
+    rig.tip = jammed = 0;
     if (cut && cutW) act(rig, cut, cutAt, cutW, side);
     if (kind) act(rig, kind, u, 1, side);
     if (dead) fall(rig, age, u > .5 ? 1 : -1, seed);
-    rig.solve(p); wreck(rig, dead ? age : 0, u > .5 ? 1 : -1, seed, 0);
+    rig.solve(p); jam(rig); wreck(rig, dead ? age : 0, u > .5 ? 1 : -1, seed, 0);
     // The snout also turns from side to side, which no jaw does.
     const feel = (1 - busy) * (.3 * Math.sin(time * .83 + seed * 31) + .2 * down * Math.sin(time * 5)); if (feel) rig.turn[rig.id.jaw].multiply(turnQ.setFromEuler(euler.set(0, feel, 0)));
     if (live && !dead) {
