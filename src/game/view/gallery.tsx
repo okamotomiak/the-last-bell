@@ -19,6 +19,7 @@ import { HANG, HEAVE, pull, type Climb } from '../../sim/zombear.ts';
 import { ACT, CRAWL, GOLEM_POSE, HANGS, HAUL, PLANT, type Act } from '../../sim/golem.ts';
 import type { Limb } from '../../sim/wounds.ts';
 import { dornakScene } from './dornakScene.ts';
+import { topple } from './wallFall.ts';
 
 type Anim = (t: number, a: number[]) => void; // a is px py pz qx qy qz qw load aux hp
 const LENGTH = 14, RAID = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew'] as const;
@@ -206,11 +207,6 @@ function wounds(o: Partial<Scenario>) {
   types.forEach((t, i) => { const z = -0.4 + i * 1.5, side = i < 4 ? 'raid' as const : 'home' as const; set.forEach((l, c) => { const id = g.man(t, side, -8 + c * 1.5, z, 0, c === 1 || c === 2 || c === 3 ? walk(0, 1, 1, i * 0.1) : undefined); l.forEach(([p, h]) => g.wound(-1, id, p, h)); });
     ends.forEach(([p, h], c) => { const id = g.man(t, side, 3 + c * 1.7, z, 0, (time, a) => { const u = Math.min(1, Math.max(0, (time - 1) * 1.8)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; if (u > 0) { a[8] = 9; a[9] = 0; } }); g.wound(0.2, id, 'body', 'arrow'); g.wound(1, id, p, h, { last: true }); }); }); return g;
 }
-/** Off the front of a wall 3.5 m high, seconds after he was hit: he tips over the edge on his feet, turns head down in the air, lands on his neck and falls over from there. How far he has tipped, how high his middle is and how far in front of the edge. */
-function topple(s: number): [number, number, number] {
-  const f = Math.min(Math.max(0, s - 0.4), 0.63), th = s < 0.4 ? 0.8 * (s / 0.4) ** 2 : 0.8 + 1.6 * (1 - Math.exp(-f / 0.4)), d = Math.min(1, Math.max(0, s - 1.03) / 0.28), lie = th + (1.5 - th) * d * d;
-  return [lie, s < 0.4 ? 3.5 + 0.87 * Math.cos(th) : f < 0.63 ? 4.106 - 2.5 * f - 4.9 * f * f : 0.19 + 0.6 * Math.abs(Math.cos(lie)) + 0.1 * (1 - d), -1.4 + 0.87 * Math.sin(Math.min(0.8, th)) + 0.95 * f];
-}
 /** One way to die per spot, two rows of five from x = -6, a second and a half in. Needs &gore. &only=0..9 stages one alone. */
 function gore(o: Partial<Scenario>, only: string | null) {
   const g = new Show(o), at = 1.5; for (let i = 0; i < 5; i++) g.put('block', 6, -1.6); const first = g.make().bodies.length; // a wall to be shot off
@@ -244,7 +240,7 @@ function gore(o: Partial<Scenario>, only: string | null) {
   doom(1, 'footman', 'rock', 'head', 'blow', f => f.burst);
   doom(2, 'axeman', 'rock', 'head', 'blow', f => f.neck && !f.burst && Object.keys(f.broken).length < 2);
   doom(3, 'bowman', 'log', 'legR', 'blow', f => !f.burst && !f.off && f.flat < 0.66 && f.broken.legL && f.broken.legR);
-  doom(4, 'footman', 'fall', 'body', 'spike', (f, slot) => hash(f.tick, slot) < 0.55); // the neck goes as well: see fateAt
+  doom(4, 'footman', 'fall', 'body', 'spike', (f, slot) => hash(f.tick, slot) < 0.55 && !(f.tick % SAMPLE)); // the neck goes as well, see fateAt, and he lands on a recorded tick, or it is heard late
   doom(5, 'footman', 'knight', 'body', 'cut', f => f.half);
   doom(6, 'axeman', 'knight', 'head', 'cut', f => f.off);
   doom(7, 'axeman', 'troll', 'armR', 'blow', f => f.off && f.neck && Object.keys(f.broken).length > 1);
