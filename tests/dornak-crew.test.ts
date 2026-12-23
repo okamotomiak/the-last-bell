@@ -92,3 +92,11 @@ test('climbing off, his boots stay inside the rail until the first one is lifted
   const { bowOnBack } = await import('../src/game/view/people.ts'), tip = (lean: number) => { const back = new T.Matrix4().makeRotationX(lean), m = bowOnBack(back), at = new T.Vector3().setFromMatrixPosition(m).applyMatrix4(back.clone().invert()), low = Math.min(...[1, -1].map(k => new T.Vector3(0, 0, .6 * k).applyMatrix4(m).applyMatrix4(back.clone().invert()).y)); return { off: -at.z, low }; };
   for (const lean of [0, .6, 1.2]) assert.ok(tip(lean).off < .22, `the bow hangs ${tip(lean).off.toFixed(2)} m behind his back`); assert.ok(tip(1.2).low > tip(0).low + .2, 'bent over he has it sticking out behind him');
 });
+
+test('the rail catches them at the ram: nobody lies flat over it, and each pushes himself up again slowly and in his own time', async () => {
+  const s = await dornakStage(300, t => [0, 1.5, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), feet = new T.Matrix4(), out = new Float32Array(3), hit = Math.round(120 + LANDS * DEED.ram), end = Math.floor(120 + .85 * DEED.ram), way: number[][] = [[], [], []];
+  for (let t = hit; t < end; t++) { s.draw(t); POSTS.forEach(([x, z], n) => { s.view.ride('r' + n, s.a[0] + x, DECK, s.a[2] + z); feet.makeTranslation(s.a[0] + x + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + z + s.view.moved.z); const c = s.view.brace(feet); s.view.sway(out); way[n].push(c.lean + out[0]); }); }
+  const up = way.map(w => { const most = Math.max(...w), top = w.indexOf(most), last = w[w.length - 1], at = (k: number) => w.findIndex((v, i) => i > top && v < last + k * (most - last)); assert.ok(most < .92, `he leans ${(most * 57.3).toFixed(0)} degrees`); return [at(.95), at(.05), at(.5)]; });
+  if (process.env.SHOW) console.log(up, way.map(w => Math.max(...w).toFixed(2)));
+  up.forEach(([a, b], i) => assert.ok(b - a >= 24, `rider ${i} is up in ${b - a} ticks`)); const half = up.map(u => u[2]).sort((a, b) => a - b); assert.ok(half[2] - half[0] >= 3, `they come up together: ${half}`);
+});

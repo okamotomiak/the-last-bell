@@ -35,22 +35,23 @@ function rail(x: number, z: number, yaw: number, turn: number, side: number) {
 /** Holding on at (x, z) of the platform `board`, with his feet here. */
 export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, x: number, z: number): WorkPose {
   const post = postAt(x, z), way = WAYS[post], own = hash(b.id.length * 31 + b.id.charCodeAt(b.id.length - 1), post), span = b.deed && HOLD[b.deed], late = way.late + .07 * own;
-  c.slung = 0; let w = 1, q = -1;
+  c.slung = 0; let w = 1, q = -1, h = -1;
   if (b.dead >= 0) { w = s(b.dead, late * .7, late * .7 + .2); q = b.dead - .1; }
-  else if (span && b.deed) { const T1 = DEED[b.deed] / HZ, t = (b.u - span[0]) * T1; w = s(t, late, late + .24) * s((span[1] - b.u) * T1, way.early, way.early + .22); q = b.deed === 'bellow' ? -1 : (b.u - LANDS) * T1; }
+  else if (span && b.deed) { const T1 = DEED[b.deed] / HZ, t = (b.u - span[0]) * T1; const on = s(t, late, late + .24), left = (span[1] - b.u) * T1; h = on * s(left, way.early, way.early + .22); w = b.deed === 'ram' ? on * s(left, way.early * .2, way.early * .2 + .5) : h; q = b.deed === 'bellow' ? -1 : (b.u - LANDS) * T1; }
+  if (h < 0) h = w; // after a ram he pushes himself up slowly, and his hands stay on the wood till he is nearly up
   // the blow goes through the boards into each of them a little later than the last
   q -= .025 * post; const back = b.deed === 'ram' && b.dead < 0 ? s(b.u, .41, .5) * (1 - s(q, -.06, .02)) : 0, thrown = b.deed === 'ram' && b.dead < 0 ? s(q, 0, .09) * (1 - s(q, .2 + .1 * post, .65 + .15 * post)) : 0, jolt = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0, shiver = .02 * Math.sin(b.u * 60 + post * 2) * w;
   inv.copy(feet).invert();
   for (const left of [1, -1]) {
     const to = left > 0 ? c.left : c.right, turn = left > 0 ? way.left : way.right; rest.set(left * .3, .95, .16);
-    if (turn !== turn) { to.copy(rest).lerp(at.set(.08, .82, .34), w); continue; } // his own knee and the bow against it
+    if (turn !== turn) { to.copy(rest).lerp(at.set(.08, .82, .34), h); continue; } // his own knee and the bow against it
     dir.setFromMatrixColumn(feet, 2).transformDirection(inv.copy(board).invert()); const yaw = Math.atan2(dir.x, dir.z); inv.copy(feet).invert();
-    to.copy(rail(x, z, yaw, turn, left)).applyMatrix4(board).applyMatrix4(inv); to.lerp(rest, 1 - w); to.y += .1 * Math.sin(Math.PI * w);
+    to.copy(rail(x, z, yaw, turn, left)).applyMatrix4(board).applyMatrix4(inv); to.lerp(rest, 1 - h); to.y += .1 * Math.sin(Math.PI * h);
   }
   c.lean = .08 + way.lean * w + .3 * jolt * w; c.twist = way.twist * w + .12 * jolt * (post - 1); c.look = way.look * w - .35 * jolt; c.knee = .32 + way.knee * w + .4 * Math.max(0, jolt) + shiver;
   // as it surges off they hang back from the rail, and when it stops dead they are flung against it
-  // one doubles up over it, one is swung round by the hand that holds, and the last is pulled off his heels and falls forward on his knees
-  c.lean += ([.62, .85, 1.15][post] * thrown - [.8, .55, .7][post] * back) * w; c.look += (.3 * back - [.2, .5, .35][post] * thrown) * w; c.twist += [.15, -.7, .5][post] * thrown * w; c.knee += [-.5, .1, .75][post] * thrown * w;
+  // the wood catches them at the belly and the forearms, so it is their knees that give and not their backs: one sags on to it, one is swung round by the hand that holds, and the last is pulled off his heels on to his knees
+  c.lean += ([-.14, .06, .28][post] * thrown - [1.05, .85, .75][post] * back) * w; c.look += (.3 * back - [.2, .5, .35][post] * thrown) * w; c.twist += [.15, -.7, .5][post] * thrown * w; c.knee += [.2, .15, .75][post] * thrown * w;
   if (b.dead >= 0) c.knee += .55 * s(board.elements[5], .95, .7); // the boards tip from under him
   c.step[0] = way.step[0] * w; c.step[1] = way.step[1] * w;
   return c;
