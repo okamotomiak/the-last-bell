@@ -122,6 +122,10 @@ export class Bent {
       feet[i].add(V.set(s * .2 * back, .4 * air, -.86 * back).multiplyScalar(S * w).applyQuaternion(this.root.quaternion)); this.plant(feet, w);
       this.add('Ribcage', -.2 * hit + .34 * sag, -s * .85 * hit, -s * (.3 * hit + .16 * sag)); this.add('Brow', .1 * sag, s * .4 * hit, 0);
       const flung = w * smooth(u, .06, .32) * (1 - smooth(u, .5, .92)); if (to) { this.add(to > 0 ? 'RUpper' : 'LUpper', -.1 * flung, 0, -to * .15 * flung); this.add(to > 0 ? 'RElbow' : 'LElbow', -1.2 * flung, 0, -to * .2 * flung); } // the arm it has left flies out to the height of the shoulder against the fall, bent at the elbow
+      if (to) { // and then drops of its own weight and swings out, whichever way the body still leans
+        const k = to > 0 ? 'R' : 'L', t = u - .5, swing = t > 0 ? Math.exp(-t * 6) * Math.sin(t * 20) : 0, down = w * T.MathUtils.clamp((u - .26) / .24, 0, 1) ** 2 * (1 - smooth(u, .72, 1)); this.root.updateMatrixWorld(true);
+        this.reach(`${k}Upper`, `${k}Elbow`, `${k}Fist`, P.set(-to * (.56 - .14 * swing), -.9, .1 + .22 * swing).multiplyScalar(S).applyQuaternion(this.root.quaternion).add(V.setFromMatrixPosition(this.b[`${k}Upper`].matrixWorld)), W0.set(-to * .7, 0, -.7).applyQuaternion(this.root.quaternion), down);
+      }
     }
     if (kind !== 'stamp' && kind !== 'barge') return;
     const at = CONTACT[kind], up = smooth(u, .05, at - .16), down = T.MathUtils.clamp((u - at + .16) / .16, 0, 1) ** 2.4, back = 1 - smooth(u, at + .16, .98), P0 = this.b.Pelvis, feet = this.feet();
