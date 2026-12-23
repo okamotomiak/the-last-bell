@@ -23,7 +23,7 @@ export interface Duel {
   /** how far they stand on guard because an enemy is near, and how far they turn to that enemy */ ready: number; turn: number;
   /** steps back and to the left, to leave room between two fighters and between two of a crowd */ back: number; aside: number; away?: number;
   /** a number that stays the same through one blow, the own one and the one that comes, so each can be another kind of blow */ blow: number; theirs: number;
-  /** what the one in front has in hand */ foe: string;
+  /** what the one in front has in hand */ foe: string; /** the one the own blow lands on lies on the ground by then */ floored?: boolean;
   /** with two enemies in reach the feet stand between them: how far trunk and weapon turn back to the one they fight, and the shield to the other */ twist?: number; flank?: number;
   /** where the own shield has to stop, because an enemy's begins there: which way that is on the ground, and how far off. Up to six */ walls?: Float32Array;
   /** sums while it is worked out */ own: number; sin: number; cos: number; sum: number;
@@ -64,7 +64,7 @@ export class Duels {
       this.pool.set(slot, d);
     }
     d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
-    d.incoming = d.swing = d.lands = d.comes = undefined;
+    d.incoming = d.swing = d.lands = d.comes = undefined; d.floored = false;
     d.bite = undefined; d.walls!.fill(9); d.twist = d.flank = 0;
     this.active.set(slot, d);
     return d;
@@ -132,6 +132,7 @@ export class Duels {
       const attacker = this.member(e.from);
       attacker.swing = e; attacker.blow = kind;
       attacker.lands = ready ? this.next.get(e.from) : e;
+      const land = attacker.lands; attacker.floored = land?.result === 'hit' && pose(r, land.to, land.tick, frameAt(r, land.tick), past) && 1 - 2 * (past[3] * past[3] + past[5] * past[5]) < .6;
       const weight = ready ? .2 + smooth(p, 0, .3) * .8 : giant ? 1 - smooth(p, .85, 1) : 1 - smooth(age, 8, 26);
       look(attacker, yaw, weight * weight, gap, (b[1] - a[1]) * .5, weight);
       attacker.own = weight; attacker.foe = foeOf(dst);

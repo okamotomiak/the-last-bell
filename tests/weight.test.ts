@@ -217,3 +217,26 @@ test('between thrusts the point of a spear is drawn back out of the other shield
   }
   assert.ok(seen > 100 && through / seen < .01, `through it for ${through} of ${seen} ticks`);
 });
+
+test('a spear goes down to a man who lies on the ground when it lands', async () => {
+  const r = fight('guard'), me = r.bodies.findIndex(b => b.id === 'guard-1'), hit = indexOf(r).exchanges.find(e => e.from === me && e.result === 'hit' && !e.bash)!, o = hit.to * STRIDE;
+  for (const f of r.frames) if (f.tick > hit.tick - 40 && f.tick < hit.tick + 6) { f.xf[o + 1] = .25 * QP; [-Math.SQRT1_2 * QQ, 0, 0, Math.SQRT1_2 * QQ].forEach((v, i) => { f.xf[o + 3 + i] = Math.round(v); }); }
+  const s = await stage(r), spear = new Matrix4(); s.draw(hit.tick); s.p.people['b'].spear.mesh.getMatrixAt(0, spear);
+  const tip = new Vector3(0, 0, 1.44).applyMatrix4(spear);
+  assert.ok(tip.y < .75, `the point is ${tip.y} above the ground`);
+  s.p.dispose();
+});
+
+test('whoever holds the big shield strikes round it, not through it', async () => {
+  const r = fight('guard', 'shield', .55, 900), s = await stage(r), slot = r.bodies.findIndex(b => b.type === 'shield'), b = s.p.people['b'], sword = new Matrix4(), board = new Matrix4(), hilt = new Vector3(), tip = new Vector3();
+  let seen = 0, through = 0;
+  for (let t = 110; t < 899; t++) {
+    s.draw(t); if (!((s.p['duels'].get(slot)?.ready ?? 0) > .9)) continue;
+    b.sword.mesh.getMatrixAt(0, sword); b.tower.mesh.getMatrixAt(0, board); board.invert();
+    hilt.set(0, 0, .1).applyMatrix4(sword).applyMatrix4(board); tip.set(0, 0, .71).applyMatrix4(sword).applyMatrix4(board); seen++;
+    if (hilt.z < 0 === tip.z < 0) continue;
+    hilt.lerp(tip, hilt.z / (hilt.z - tip.z)); if (Math.abs(hilt.x) < .32 && Math.abs(hilt.y) < .6) through++;
+  }
+  assert.ok(seen > 200 && through / seen < .07, `through it for ${through} of ${seen} ticks`);
+  s.p.dispose();
+});

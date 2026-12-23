@@ -117,7 +117,7 @@ const bent = (w: Arms, blow: Blow, at: Float32Array) => w.board ? w.lean * .7 + 
     exactly there at 55% of the swing. */
 function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: number) {
   const known = d.lands, open = known ? known.result === 'hit' || known.result === 'evade' : !SHIELDED.has(d.foe) && d.foe !== 'knight';
-  const parried = known ? known.result === 'parry' : !open && !SHIELDED.has(d.foe), spear = type === 'guard', n = d.blow, dog = d.foe === 'dog' ? 1 : 0;
+  const parried = known ? known.result === 'parry' : !open && !SHIELDED.has(d.foe), spear = type === 'guard', n = d.blow, dog = d.foe === 'dog' || d.floored && !d.cleave ? 1 : 0; // whoever lies on the ground is no higher
   const shove = d.swing!.bash || type === 'shield' && n % 3 === 1 && !parried && !dog;
   const cuts = CUTS[w.two ? type === 'knight' ? 'long' : 'axe' : 'sword'];
   // Behind a big shield there is no room for the wide cut from the left.
@@ -140,7 +140,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   const high = d.cleave ? d.cleave / k : (dog ? .56 : parried ? 1.36 : open ? d.foe === 'troll' ? 1.3 : spear ? 1.12 : 1.18 : shove ? 1.12 : 1.24) + d.height / k;
   const goal = parried ? half : open ? 2 * half - (dog ? .3 : known?.result === 'evade' ? .34 : .06) : half + (shove ? 0 : .03);
   shoulder(met[1] * coil, bent(w, blow, met) + (spear ? 0 : .42 * dog), w.low + .05 + .09 * dog);
-  let [pitch, yaw] = blow.lands;
+  let [pitch, yaw] = blow.lands; const past = w.board === 'tower' && blow.clip === 'thrust';
   if (dog) { pitch = .75; yaw *= .5; }
   if (parried) { pitch = -.62; yaw = Math.sign(blow.lands[1] || 1) * .62; }
   const far = goal - .02, aim = spear ? 1.44 : clamp((far - arm[2] - .37) / (Math.cos(yaw) * Math.cos(pitch)), w.good * (type === 'knight' ? .55 : .75), w.tip * .94);
@@ -151,6 +151,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     const roll = blow.lands[2], s = Math.sin(yaw), c = Math.cos(yaw);
     hand[0] = -s * Math.cos(pitch) * aim - Math.sin(roll) * w.edge * c; hand[1] = high + Math.sin(pitch) * aim + Math.cos(roll) * w.edge; hand[2] = far - c * Math.cos(pitch) * aim + Math.sin(roll) * w.edge * s;
     hand[0] = clamp(hand[0], -.42, .22);
+    if (past) { hand[0] = -.4; yaw = .36; } // round the rim of the big shield, not through it
   }
   // Step in as far as the arm falls short, and give ground when there is no room to swing.
   const dx = hand[0] - arm[0], dy = hand[1] - arm[1], out = Math.sqrt(Math.max(.04, REACH * REACH - dx * dx - dy * dy));
@@ -192,7 +193,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   const b = d.cleave ? SIDEWAYS : blow.back, e = blow.through, whip = go * u; // the blade comes last
   toward(back, b[0], b[1], b[2], b[3], b[4], b[5]);
   wield(mix(F[GX], hand[0], go), mix(F[GY], hand[1], go), mix(F[GZ], hand[2], go), mix(F[GP], pitch, whip), mix(F[GW], yaw, whip), mix(F[GO], blow.lands[2], go));
-  toward(through, e[0], e[1], e[2], e[3], e[4], e[5]);
+  toward(through, past ? -.34 : e[0], e[1], e[2], e[3], e[4], e[5]);
   if (jolt) { const spring = w.edge ? 1.6 : 1; F[GP] -= .5 * spring * jolt; F[GY] += .06 * spring * jolt; F[GZ] -= .1 * spring * jolt; } // a heavy head springs back further
   toward(rest, F0[GX], F0[GY], F0[GZ], F0[GP], F0[GW], F0[GO]);
   F[GE] = blow.lands[2] > 1 ? (d.cleave ? 1 : .8) * back * (1 - rest) : .25 * back * (1 - rest);
@@ -321,6 +322,14 @@ export function clear(G: number[], C: number[], type: string, k: number, left: n
 
 /** Half of how wide and how high each shield is. */
 const BOARD: Record<string, number[]> = { footman: [.3, .3], guard: [.24, .36], shield: [.34, .62] };
+/** Holds the own shield aside for a weapon that would come through it: past the rim on the sword side, and only as far as the point is through. */
+function rim(F: Float32Array, w: Arms, [wide, high]: number[]) {
+  wide += .01; const top = F[BY] + high, c = Math.cos(F[BW]), s = Math.sin(F[BW]), long = Math.cos(F[GP]);
+  const x = F[GX] - F[BX], z = F[GZ] - F[BZ], dx = Math.sin(F[GW]) * long, dz = Math.cos(F[GW]) * long, at = x * s + z * c - .13, on = dx * s + dz * c;
+  if (at > 0 || on < .05) return;
+  const l = -at / on, over = (x + dx * l) * c - (z + dz * l) * s + wide + .04, y = F[GY] - Math.sin(F[GP]) * l;
+  if (over > 0 && over < wide * 1.6) F[BX] += Math.min(over, .3) / c * seg(w.tip - l, -.15, .06) * seg(top + .3 - y, 0, .3) * (1 - seg(over, wide, wide * 1.6));
+}
 /** The last word on the shield, in the pose as it is drawn: short of every enemy's shield, and with the own face behind it.
     yaw, x and z: how they stand in the world. sx and sz: how far that is from where the walls were measured. */
 export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: number, sx: number, sz: number) {
@@ -337,6 +346,7 @@ export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: n
   }
   // Never into the own chest: from there the arm gives no further.
   P[BZ] = Math.max(P[BZ], .21 + .2 * Math.abs(Math.sin(P[BW])));
+  rim(P, ARMS[type], size);
   // The board covers the face, it does not cut into it: lean less rather than put the head through.
   const cw = Math.cos(P[BW]), sw = Math.sin(P[BW]), top = P[BY] + size[1] * Math.cos(P[BP]) - 1.36;
   if (top > 0) { const lack = .66 * Math.sin(P[TP]) * cw + .3 - (P[BX] * sw + P[BZ] * cw + .3 * P[BP]); if (lack > 0) P[TP] -= Math.min(.6, lack / .66) * Math.min(1, top * 8); }
