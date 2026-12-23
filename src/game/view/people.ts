@@ -33,6 +33,8 @@ import { bared, pushOut, rideOver, shunned, stepOver, type Trunks } from './over
 import { KEEP, STUMPS, TUG, WRING, closed, fateAt, parted, partHeight, type Fate, tossed } from './gore.ts';
 import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
+import type { Roof } from './crush.ts';
+import { boardOver, braces, down as crushedDown } from './underDeck.ts';
 import { ROCK, bearing, bitten, buckles, dying, lastBreath, settle, planted, halfTurned, strewn, rises, snapped, spent, type Last } from './deaths.ts';
 import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
 import { SHIN, WRIST, backed, gripHeight, haul, haulIn, limbInto, muzzle, wring, type Hunt } from './bites.ts';
@@ -623,7 +625,7 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
   // a rock pins the chest: the knees stay bent and fall outwards, one further than the other (see fallen)
   if (limp && f.slow === ROCK) { const r = seed < .5; J[RH] = mix(J[RH], -.15, limp); J[LH] = mix(J[LH], -.15, limp); J[RK] = mix(J[RK], r ? 1.5 : .55, limp); J[LK] = mix(J[LK], r ? .55 : 1.5, limp); }
 }
-function fells(e: number[], f: Fate, tick: number, over: number, seed: number, lies: Parameters<typeof buckles>[4]) { bearing(e, f, tick, over, seed); buckles(f, tick, over, seed, lies); planted(e, f); halfTurned(e, f, tick, seed); strewn(e, f, tick); }
+function fells(e: number[], f: Fate, tick: number, over: number, seed: number, lies: Parameters<typeof buckles>[4], roof?: Roof, K = 1, board = false) { if (roof) braces(roof, tick, K, seed, lies, board); else bearing(e, f, tick, over, seed); buckles(f, tick, over, seed, lies); planted(e, f); halfTurned(e, f, tick, seed); strewn(e, f, tick); }
 /** Nothing holds the limbs any more: they trail after the body. */
 function sprawl(by: number, seed: number) { for (let i = 0; i < SPRAWL.length; i++) J[SPRAWL[i][0]] = mix(J[SPRAWL[i][0]], SPRAWL[i][1] * (.8 + .4 * hash(seed, i)), by); }
 /** How far the upper half jumps off the lower as the blade goes through, so that the cut is seen at once. */
@@ -1371,7 +1373,7 @@ export class PeopleArt {
     const all = this.killers.get(id); if (!all) return;
     // logs lie along any of their sides, and decks have one thin one
     const long = d.indexOf(Math.max(...d)), thin = d.indexOf(Math.min(...d)), s = (long + 1) % 3, u = (long + 2) % 3, flat = d[thin] * 2.5 < d[0] + d[1] + d[2] - d[long] - d[thin];
-    for (const w of all) { if (w.tick > tick) break; const f = fateAt(r, w.id, tick), from = !f?.flat ? w.tick : rock ? f.pressed ?? Infinity : f.slow ? w.tick + 6 : w.tick; if (tick < from /* not before it is on them */ || w.part === 'head' && rock && closed(f)) continue; /* a neck broken without a wound leaves nothing on the stone */ const hit = this.touched(r, w, from), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED);
+    for (const w of all) { if (w.tick > tick) break; const f = fateAt(r, w.id, tick), from = !f?.flat ? w.tick : rock || f.falls ? f.pressed ?? Infinity : f.slow ? w.tick + 6 : w.tick; if (tick < from /* not before it is on them */ || w.part === 'head' && rock && closed(f)) continue; /* a neck broken without a wound leaves nothing on the stone */ const hit = this.touched(r, w, from), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED);
       for (let i = 0; i < (this.reduced ? 6 : rock ? 30 : 34); i++) {
         // one cluster of drops for each of them, thick in the middle
         const c0 = w.tick * 13 + Math.round(w.yaw * 50) + w.id.length, c = rock ? c0 + (i % 3) * 61 : c0, k = c0 + i * 7 + 1, far = hash(k, 3), a = turned + (hash(k, 1) - .5) * 6.28, y = clamp(part + (hash(k, 2) - .5) * .8 * far / d[long], -.46, .46), size = (.014 + .05 * (1 - far) * hash(k, 7)) * (rock ? 1.4 : 1.1);
@@ -1400,7 +1402,7 @@ export class PeopleArt {
   private jaws = new Map<string, THREE.Matrix4 & { ghost?: number }>();
   /** The muzzle of the bear that has the next person drawn on the ground. */ nose?: THREE.Vector3;
   /** What the warg about to be drawn has hold of. */
-  hunt?: Hunt; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** 1 while a dying body drops through the air. */ air = 0; /** The same while it hangs limp over a rail and slides off it. */ slump = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, back: 0, thick: false };
+  hunt?: Hunt; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** 1 while a dying body drops through the air. */ air = 0; /** The same while it hangs limp over a rail and slides off it. */ slump = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The deck they hold up. */ roof?: Roof; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, back: 0, thick: false };
   /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still. `up` is the height it left from; `lay` turns its long side to the ground. */
   private thrown(out: THREE.Matrix4, w: Fate, up: number, K = 1, i = 0, lay = PI / 2, push = 1, roll = 0, spin = 1 + Math.floor(hash(w.tick * 17 + Math.round(w.yaw * 50) + i * 101, 4) * 2)) {
     const { x, y, z, a, u, key: k } = tossed(w, this.tick, up, K, i, push);
@@ -1426,11 +1428,13 @@ export class PeopleArt {
   }
   /** Nobody keeps hold of anything through this: it leaves from wherever the hand was and comes to lie flat. */
   private letGo(at: THREE.Matrix4, f: Fate, K: number, i: number, lay: number, roll: number, spin: number) {
+    f = f.whole ?? f; // it left the hands at the blow, whatever came off later
     // whoever drops from a height keeps hold of it until they hit the ground
     const falls = f.landed !== undefined && !f.maul && !f.flung && !f.flat && !parted(f); if (falls && this.tick < f.landed!) return;
     LET.tick = falls ? f.landed! : f.maul ? f.maul.from : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : f.at; LET.moats = f.moats; LET.walls = f.walls; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung; LET.half = f.half; LET.hung = f.hung; LET.burst = f.burst; LET.slow = f.slow;
     // a warg's head comes in under the shield and knocks it up and out of its way
     const butted = i === 33 && f.maul && !f.maul.dog, u = ease((this.tick - LET.tick) / (butted ? 4 : i === 33 && f.driven ? 2 : 6)); this.thrown(M3, LET, (falls ? .25 : butted ? 1.05 : .85) * K, K, i, lay, falls ? .8 : butted ? 1.7 : i === 71 && f.off === 'head' && !f.flung ? .3 /* nothing struck it: it drops beside him, not after the head */ : .85, roll, falls ? 0 : spin);
+    if (i === 33 && this.roof && boardOver(at, M3, this.roof, this.tick, f.at![1] - this.sink, f.at![3], K)) return;
     at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV);
   }
   /** Bits of whoever it was, thrown wide and left lying. */
@@ -1442,7 +1446,7 @@ export class PeopleArt {
   }
   /** Knocked over the way the weight was going, sooner than the battle tips them: a log sweeps the legs along with it, a deck comes straight down. It ends where the battle leaves them. */
   private laid(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
-    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, a = Math.atan2(e[8], e[10]) + f.yaw + (log ? PI : 0);
+    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, a = Math.atan2(e[8], e[10]) + f.yaw + (log ? PI : 0); if (this.roof) return this.driven(feet, floor, f, K, a, this.lies = crushedDown(this.roof, this.tick));
     if (f.slow === ROCK && !f.burst && f.off !== 'head' && f.at) return this.driven(feet, floor, f, K, a, this.lies = Math.max(clamp((1.35 - this.over / K) / .95, 0, 1), ease((on - 6) / 44)));
     const by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? log ? ease((on - 2) / 32) : ease((on - 6) / 44) : ease((on - spent(f)) / 34))); // only the deck itself lays them down under it, unless they are past standing
     return this.tipped(feet, floor, K, a, by);
@@ -1450,9 +1454,11 @@ export class PeopleArt {
   /** How far whoever a rock came down on lies down already. */ private lies = 0;
   /** Under a rock nobody tips over like a plank: they stay over their feet, folding, until it has them down (see buckles), and then come to lie where the battle has them. */
   private driven(feet: THREE.Matrix4, floor: number, f: Fate, K: number, a: number, by: number) {
-    const e = feet.elements, x = e[12] + e[4] * .87, z = e[14] + e[6] * .87;
+    const e = feet.elements, x = this.roof?.x ?? e[12] + e[4] * .87, z = this.roof?.z ?? e[14] + e[6] * .87;
     STOOP.makeRotationY(f.at![3]).scale(SV.setScalar(Math.hypot(e[4], e[5], e[6]))).setPosition(x, floor, z); if (by <= 0) return STOOP;
     this.tipped(feet, floor, K, a, 1).decompose(O, boardQ, SV); STOOP.decompose(V1, boardTurn, V2);
+    // out from under a deck he goes over about his middle, which stays where it is: about his boots, folded up as he is, he would be thrown forwards and pulled back
+    if (this.roof) { const half = .87 * K; O.add(V3.set(0, half, 0).applyQuaternion(boardQ)); V1.y += half; V1.lerp(O, by); boardTurn.slerp(boardQ, by); return STOOP.compose(V1.sub(V3.set(0, half, 0).applyQuaternion(boardTurn)), boardTurn, SV); }
     return STOOP.compose(V1.lerp(O, by), boardTurn.slerp(boardQ, Math.min(by * 1.5, .66 + .34 * by)), SV); // the back leans away as fast as the rock comes down and no faster, or there would be air between them
   }
   /** A warg that has a leg pulls it out from under them: on their back in half a second, however long the battle takes to tip them, and the rest of the way with it once the leg is off.
@@ -1666,10 +1672,10 @@ export class PeopleArt {
     // Someone thrown down alive lies on the ground too, hands and weapon with him.
     const landed = down ? collapse(type, prog, root, seed) : lie(w, seg(flop, .3, 1), ticks, feet.elements), shoves = grip ? 1 - grip.fade : 1;
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
-    if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off) ? 'under' : skull, fate?.flat || m); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
+    if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off || fate.falls) ? 'under' : skull, fate?.flat || m); lastBreath(root.elements, prog, seed, fate && (fate.falls || fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
     if (this.slump) sprawl(this.slump, seed * 997);
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m, root.elements[9] / scale);
-    if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies);
+    if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies, this.roof, scale, !!L.shield);
     if (down && this.low) this.low.apply(J);
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
@@ -1947,7 +1953,7 @@ export class PeopleArt {
     this.grasp?.tilt(M1);
     if (lost === 'head') {
       joint(M2, PV, 0, 0.6, 0.01); if (actor) { actor.bone(1, SHUT.copy(M2).scale(SV.setScalar(1e-3))); M2.scale(SV.setScalar(1.25)); } this.raw(M2);
-      this.severed(M1, fate!, 1.5 * K, K); if (fate!.burst) { this.chunks(fate!, 9, 1.55 * K); if (actor && HATS.has(L.head)) this.put(L.head === 'helm' ? 'skullcap' : L.head, M1, L.H, j); } // the scanned head has its helmet grown on: an empty one is a shape of its own
+      this.severed(M1, fate!, partHeight(fate!) * K, K); if (fate!.burst) { this.chunks(fate!, 9, (partHeight(fate!) + .05) * K); if (actor && HATS.has(L.head)) this.put(L.head === 'helm' ? 'skullcap' : L.head, M1, L.H, j); } // the scanned head has its helmet grown on: an empty one is a shape of its own
     } else if (actor) actor.bone(1, M1);
     if (!actor) {
       if (lost === 'head' && fate?.burst) { if (HATS.has(L.head)) this.put(L.head, M1, L.H, j); }

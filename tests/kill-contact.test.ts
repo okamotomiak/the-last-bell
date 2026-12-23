@@ -252,8 +252,8 @@ test('whoever loses his head under a falling deck goes down with it, and does no
   const { r, t: T } = when(T => scene([
     { meta: { type: 'footman', side: 'raid' }, at: t => { const u = Math.min(1, Math.max(0, t - T) / 60), a = -1.5 * u ** 3; return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
     { meta: { kind: 'board', type: undefined, side: 'home', dims: [2, .1, 2] }, at: t => [0, Math.max(.6, 2 - Math.max(0, t - T - 20) * .04), 0, new Quaternion(), 0] },
-  ], { tick: T, part: 'body', how: 'blow' }, 'Struck by a board'), f => f.flat && f.burst), s = studio(r); let tall = 0;
-  for (let t = T - 30; t <= T + 16; t++) { const up = spot(s.at(t).get('a torso')!, 0, .45).y; if (t === T) tall = up; if (t === T + 16) assert.ok(up < tall - .4, `the shoulders are only ${tall - up} m down`); }
+  ], { tick: T, part: 'body', how: 'blow' }, 'Struck by a board'), f => f.flat && f.burst), s = studio(r), hit = fateAt(r, 'a', T + 90)!.pressed!; let tall = 0; assert.ok(hit > T + 30 && !fateAt(r, 'a', hit - 1)!.burst, 'and has it for as long as the deck is up');
+  for (let t = T - 30; t <= hit + 14; t++) { const up = spot(s.at(t).get('a torso')!, 0, .45).y; if (t === T) tall = up; if (t === hit) assert.ok(up < tall - .3, `the shoulders are only ${tall - up} m down`); if (t === hit + 14) assert.ok(up < .55, `the shoulders are still ${up} m up`); }
 });
 test('the blood goes the way of what the blade took off', () => {
   const { r, f, t: T } = when(cutDown('footman', 'armR'), f => f.swung && f.off), p = new Float32Array(10); p[6] = 1;
@@ -403,13 +403,14 @@ const hung = (T: number) => scene([
   { meta: { kind: 'board', dims: [3.15, .14, 1.8] }, at: t => [0, t < T ? 2 + (T - t) * .06 : t < T + 60 ? 2 : Math.max(.45, 2 - ((t - T - 60) / 24) ** 2), 0, new Quaternion(), 0] },
 ], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Deck 01');
 
-test('under a deck that hangs nobody holds it up: they are on their knees at once, bent under it, and it is heard and seen to come down', () => {
-  const chest = (r: Recording, t: number) => { const s = studio(r); let m: Matrix4 | undefined; for (let i = t - 60; i <= t; i++) m = s.at(i).get('a torso'); return spot(m!, 0, .3).y; };
-  const whole = when(hung, f => f.flat && !f.burst && !f.off && f.neck === undefined), none = when(hung, f => f.flat && f.burst);
-  const down = [0, 12, 24, 36, 48].map(t => chest(whole.r, whole.t + t)); assert.ok(down[2] < down[0] - .3 && down[4] < .75, `the chest is at ${down}`); for (let i = 1; i < 5; i++) assert.ok(down[i] < down[i - 1] + .03, `gets up again: ${down}`);
-  assert.ok(whole.f.pressed! > whole.t + 60 && whole.f.cues.some(c => c[1] === 'slam' && c[0] === whole.f.pressed), 'nothing heard as the deck comes down');
-  assert.ok(chest(whole.r, whole.t + 110) < .5, 'and is down once it has');
-  assert.ok(chest(none.r, none.t + 45) < .5, `stands without a head: ${chest(none.r, none.t + 45)}`);
+test('whoever a deck comes down on holds it up on bent legs as long as it hangs, goes down exactly as it does, and is flat once it has him', () => {
+  const { r, t: T, f } = when(hung, f => f.flat && !f.burst && !f.off && f.neck === undefined), s = studio(r), at: Record<number, { chest: number; head: number; hand: number; hips: number }> = {};
+  for (let t = T - 30; t < T + 110; t++) { const seen = s.at(t), m = seen.get('a torso')!; at[t - T] = { chest: spot(m, 0, .3).y, head: spot(seen.get('a head')!, 0, .25).y, hand: Math.max(...[...seen].filter(([k]) => /^a (hand|fore|cuff)/.test(k)).map(([, m]) => spot(m, 0, -.2).y)), hips: spot(m).y }; }
+  const wood = (t: number) => t < 60 ? 1.93 : Math.max(.38, 1.93 - ((t - 60) / 24) ** 2);
+  for (const t of [20, 30, 45, 60]) assert.ok(at[t].hips < at[-2].hips - .08 && at[t].chest > .85 && at[t].hand > 1.55, `${t} ticks on: hips ${at[t].hips}, chest ${at[t].chest}, hands ${at[t].hand}`);
+  for (let t = 6; t < 80; t++) assert.ok(at[t].head < wood(t) + .02, `the head is at ${at[t].head} on tick ${t}, the wood at ${wood(t)}`);
+  assert.ok(f.pressed! > T + 60 && f.cues.some(c => c[1] === 'slam' && c[2] > 1 && c[0] === f.pressed) && !f.cues.some(c => c[1] === 'slam' && c[2] > .6 && c[0] < f.pressed!), 'the great blow is heard as it comes all the way down');
+  assert.ok(at[f.pressed! - T + 16].chest < .5, 'and is down once it has');
 });
 
 test('a dead man who rolls into the moat splashes once, and so does what flies in from his hands', () => {

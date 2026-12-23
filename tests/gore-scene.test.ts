@@ -4,6 +4,7 @@ import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../src/game/recording.ts';
 import { snapped } from '../src/game/view/deaths.ts';
+import { roofOver } from '../src/game/view/crush.ts';
 import { fateAt, tossed } from '../src/game/view/gore.ts';
 import { pushOut, type Trunks } from '../src/game/view/overlog.ts';
 import { battle, depthIn, staged, studio } from './gore.lab.ts';
@@ -81,10 +82,24 @@ test('nobody whom a thick log runs down has a shin left standing in it', async (
   assert.ok(worst < 9, `a shin is in the log for ${worst} ticks`); s.painter.dispose();
 });
 test('a falling deck bursts only the heads that are under it', async () => {
-  const r = battle('deck-road', 360), s = await studio(r), P = new Float32Array(POSE), hit = [...indexOf(r).down].filter(([id]) => id.startsWith('shield')), T = hit[0][1], slot = indexOf(r).slot.get('plank-1')!, { dims } = r.bodies[slot]; let burst = 0;
+  const r = battle('deck-road', 480), s = await studio(r), P = new Float32Array(POSE), hit = [...indexOf(r).down].filter(([id]) => id.startsWith('shield')), T = hit[0][1], slot = indexOf(r).slot.get('plank-1')!, { dims } = r.bodies[slot]; let burst = 0;
   pose(r, slot, T - 1, frameAt(r, T - 1), P); const deck = new Matrix4().compose(new Vector3(P[0], P[1], P[2]), new Quaternion(P[3], P[4], P[5], P[6]), new Vector3(1, 1, 1)).invert(), seen = s.at(T - 1);
-  for (const [id] of hit) { const head = new Vector3(0, .12, 0).applyMatrix4(seen.get(`${id} #1`)!).applyMatrix4(deck); if (!fateAt(r, id, T)!.burst) continue; burst++; assert.ok(Math.abs(head.x) < dims[0] / 2 + .1 && Math.abs(head.z) < dims[2] / 2 + .1, `${id} bursts ${(Math.abs(head.z) - dims[2] / 2).toFixed(2)} m in front of the deck`); }
-  assert.ok(burst > 1, `${burst} heads burst`); s.painter.dispose();
+  for (const [id] of hit) { const head = new Vector3(0, .12, 0).applyMatrix4(seen.get(`${id} #1`)!).applyMatrix4(deck); assert.ok(!fateAt(r, id, T + 50)!.burst, `${id} bursts while the deck hangs`); if (!fateAt(r, id, T + 140)!.burst) continue; burst++; assert.ok(Math.abs(head.x) < dims[0] / 2 + .1 && Math.abs(head.z) < dims[2] / 2 + .1, `${id} bursts ${(Math.abs(head.z) - dims[2] / 2).toFixed(2)} m in front of the deck`); }
+  assert.ok(burst > 0, `${burst} heads burst`); s.painter.dispose();
+});
+
+test('those under a hanging deck hold it up: nobody lies flat under wood that is high over him, and it goes through nobody', async () => {
+  const r = battle('deck-road', 500), s = await studio(r), ix = indexOf(r), hit = [...ix.down].filter(([id]) => id.startsWith('shield')), T = hit[0][1], boards = r.bodies.filter(b => b?.kind === 'board'), last = new Map<string, number>();
+  for (let t = T - 20; t < T + 160; t++) {
+    const seen = s.at(t), inside = boards.map(b => depthIn(r, b, t)); if (t <= T) continue;
+    for (const [id] of hit) {
+      const chest = seen.get(`${id} #0`)!, at = (j: number, y: number) => new Vector3(0, y, 0).applyMatrix4(seen.get(`${id} #${j}`)!), o = roofOver(r, ix.slot.get(id)!, 'plank-1', T, t), whole = !fateAt(r, id, t)!.burst;
+      for (const [j, y] of [[0, 0], [0, .42], [5, 0], [5, -.42], [9, 0], [9, -.42], ...(whole ? [[1, .24]] : [])]) for (const d of inside) { const p = at(j, y); if (p.y > .3) assert.ok(d(p) < .06, `bone ${j} of ${id} is ${d(p).toFixed(2)} m in the wood ${t - T} ticks on`); }
+      const high = Math.max(chest.elements[13], at(0, .42).y); if (o && !o.gone && o.over > high + .5 + .35) assert.ok(high > .55, `${id} lies ${high.toFixed(2)} m high under wood at ${o.over.toFixed(2)}, ${t - T} ticks on`);
+      const x = Math.hypot(chest.elements[12], chest.elements[14]); if (last.has(id)) assert.ok(Math.abs(x - last.get(id)!) < .16, `${id} jumps ${Math.abs(x - last.get(id)!).toFixed(2)} m at ${t - T}`); last.set(id, x);
+    }
+  }
+  s.painter.dispose();
 });
 test('a neck breaks within two ticks of the crack', () => {
   const r = staged(2), [id, d] = [...indexOf(r).down][0], f = fateAt(r, id, d + 60)!; assert.ok(snapped(new Matrix4(), f.neck! + 2, f, .2).by > .45 && snapped(new Matrix4(), f.neck!, f, .2).by > .05, `${snapped(new Matrix4(), f.neck! + 2, f, .2).by}`);
