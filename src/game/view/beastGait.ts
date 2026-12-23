@@ -15,6 +15,8 @@ const BEATS: Record<Beast, number[][]> = {
   // Gallop: round the body, hind, hind, fore, fore, then all four in the air.
   dog: [[.23, .73, 0, .5], [.5, .985, 0, .5], [.56, .43, 0, .12]],
   bear: [[.24, .74, 0, .5], [.24, .74, 0, .5], [.62, .46, 0, .15]],
+  // The same bounding gallop, broken: the bare foreleg comes down late and short.
+  zombear: [[.3, .74, 0, .47], [.3, .74, 0, .47], [.7, .47, 0, .11]],
 };
 /** 0 walk, 1 trot, 2 gallop, and anything between. A bear goes from the walk straight to a bounding gallop. */
 export const gaitAt = (kind: Beast, v: number) => kind === 'dog' ? ss(v, 1.35, 1.95) + ss(v, 3.05, 3.9) : 2 * ss(v, 1.55, 2.25);
@@ -37,7 +39,7 @@ const EVERY = 64;
 /** The fastest an animal turns, in radians a second. A body knocked about in the recording can spin faster. */
 const TURN = 7.3;
 /** Share of what is left of a turn that is made from one recorded frame to the next. A heavy body comes round slowly and ignores a wobble. */
-const COME: Record<Beast, number> = { dog: .55, bear: .24 };
+const COME: Record<Beast, number> = { dog: .55, bear: .24, zombear: .3 };
 export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number; /** seconds since it last came down */ since: number }[] }
 
 export class PawTrack {

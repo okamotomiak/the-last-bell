@@ -295,6 +295,7 @@ export class Painter {
     this.wildlife.begin(); this.people.dogJaws.clear();
     this.golems.begin(); this.nGlows = 0;
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
+    if (s.rec?.scenario.groups.some(g => g.type === 'zombear')) this.wildlife.preload('zombear');
     this.timber.begin();
     this.cartTracks.length = 0;
     if (s.rec) for (const b of s.rec.bodies) {
@@ -422,15 +423,15 @@ export class Painter {
       pen.scorch = Math.max(lit * this.stage * .42, Math.min(1, burnTime * 2.65));
     } else if ((b.kind === 'stone' || b.kind === 'wedge') && this.idx?.fires.size) pen.scorch = this.idx.soot(root, s.tick) * .7;
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
-    const species=b.animal ?? b.fitting?.gear?.kind;
-    if(animal(species)){
-      const floor=b.animal ? sole(a,d) : P.y-d[1]/2;
-      const wounds=this.idx && b.animal ? activeWounds(this.idx,b.id,s.tick,this.injuries) : [];
+    const species=b.type==='zombear' ? b.type : b.animal ?? b.fitting?.gear?.kind, alone=!!b.animal || species==='zombear';
+    if(species==='zombear' || animal(species)){
+      const floor=alone ? sole(a,d) : P.y-d[1]/2;
+      const wounds=this.idx && alone ? activeWounds(this.idx,b.id,s.tick,this.injuries) : [];
       if(this.wildlife.draw(species,b,a,floor,s.tick,seed,pen.ghost,pen.heat,!!pen.sel,s.rec,this.idx,
         wounds,this.people.blood,this.people.gore,this.people.dogJaws))return;
       if(!b.animal){
-        const r=species==='bear'?.34:.25;
-        this.person({...b,kind:'unit',type:'warg',dims:[r,d[1]/2-r,r]},a,0,seed);
+        const r=species==='dog'?.25:.34; // a warg stands in until the model is here
+        this.person({...b,kind:'unit',type:'warg',dims:alone ? d : [r,d[1]/2-r,r]},a,alone ? speed : 0,seed);
         return;
       }
     }

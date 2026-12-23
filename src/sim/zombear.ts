@@ -184,13 +184,17 @@ function alarm(us: Units, u: Person) {
   for (const o of us.list) if (human(o) && dist([o.x, o.y, o.z], [u.x, u.y, u.z]) < 6 && !o.mem[`saw ${u.id}`]) { o.mem[`saw ${u.id}`] = 1; us.fright(o, 1.3, 'beast'); }
 }
 
+/** Metres per second, d along one leg of a climb with `left` still to go. Down the last stretch it lets go. */
+export function pull(leg: Leg, d: number, left: number, gravity: number) {
+  const heave = .5 + Math.sin(Math.PI * d / HEAVE) ** 2, fall = leg === 'down' && left < CLAWS.drop ? Math.sqrt(CLAWS.down ** 2 + 2 * gravity * (CLAWS.drop - left)) : 0;
+  return leg === 'up' ? CLAWS.up * heave : leg === 'down' ? fall || CLAWS.down * heave : leg === 'to' || leg === 'away' ? 2.4 : CLAWS.over * (leg === 'top' ? 1.6 : 1);
+}
 /** One tick on the wall. Its middle follows the climb, and only the wall that is still there holds it. */
 export function claw(us: Units, u: Person) {
   const S = us.sim, c = u.climb!, L = c.link as ClawLink, { via, legs } = L; let d = c.d, k = 0; while (k < legs.length - 1 && d >= dist(via[k], via[k + 1])) { d -= dist(via[k], via[k + 1]); k++; }
   const leg = legs[k], long = dist(via[k], via[k + 1]), left = long - d, n = S.nav;
   if (k > 0 && k < legs.length - 1 && L.tops.some(([m, h], i) => Math.abs(n.height[m] - h) > .9 && (leg === 'up' ? !i : leg === 'down' || leg === 'off' ? i === L.tops.length - 1 : true))) return us.topple(u, 'The wall gave way under its claws', null);
-  const heave = .5 + Math.sin(Math.PI * d / HEAVE) ** 2, fall = leg === 'down' && left < CLAWS.drop ? Math.sqrt(CLAWS.down ** 2 + 2 * S.T.gravity * (CLAWS.drop - left)) : 0;
-  c.d += (leg === 'up' ? CLAWS.up * heave : leg === 'down' ? fall || CLAWS.down * heave : leg === 'to' || leg === 'away' ? 2.4 : CLAWS.over * (leg === 'top' ? 1.6 : 1)) * (leg === 'down' ? 1 : u.limp) / HZ;
+  c.d += pull(leg, d, left, S.T.gravity) * (leg === 'down' ? 1 : u.limp) / HZ;
   const a = via[k], e = via[k + 1], q = add(a, mul(sub(e, a), clamp(d / Math.max(.01, long), 0, 1))), on = Math.max(0, 1 - c.d / .4), rb = u.b.rb;
   rb.setTranslation({ x: q[0] + (c.x - via[0][0]) * on, y: q[1] + u.hh + u.r + .02, z: q[2] + (c.z - via[0][2]) * on }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
   u.yaw += wrap(L.yaw - u.yaw) * .2; rb.setRotation(qo(yawQ(u.yaw)), true); u.pose = ANIM.climb; u.poseT = .5; u.air = 0;

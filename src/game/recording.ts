@@ -320,7 +320,7 @@ export class Index {
       if (prior !== undefined && prior !== b.slot) this.priorSlot.set(b.slot, prior);
       this.slot.set(b.id, b.slot);
       if (b.kind === 'ladder') this.ladders.push(b);
-      if (b.kind === 'unit' && b.side === 'raid' && b.type !== 'zombie' && b.type !== 'warg') this.raiders.push(b);
+      if (b.kind === 'unit' && b.side === 'raid' && b.type !== 'zombie' && b.type !== 'warg' && b.type !== 'zombear') this.raiders.push(b);
       if (b.kind === 'engine' && (b.type === 'catapult' || b.type === 'trebuchet')) this.throwers.push(b);
       if (b.kind === 'engine' && (b.type === 'ram' || b.type === 'tower')) this.carts.push(b);
       if (b.kind === 'engine' && b.type === 'rocks') this.rockPiles.push(b);

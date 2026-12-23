@@ -1,0 +1,271 @@
+// What the zombie bear does that no living animal does: the broken gait, the blows, and the climb.
+// A wall is ground stood on end. The way over it is one folded line, from the grass up the face, across the top and
+// down again, and every paw holds one spot of that line while the body rises past it. All of it follows from the
+// recorded path and how far along it the body is, so any tick can be drawn from cold.
+import * as T from 'three';
+import { hash } from '../../sim/math.ts';
+import { CLAWS, HANG, HEAVE, type Climb } from '../../sim/zombear.ts';
+import { ANIM, HZ, QP, QS, STRIDE } from '../../sim/tune.ts';
+import type { Recording } from '../recording.ts';
+import { CH, newPose, type BeastRig, type Pose } from './beastRig.ts';
+import type { Steps } from './beastGait.ts';
+import { add, lift } from './beastPose.ts';
+
+const { clamp, lerp, smoothstep: s } = T.MathUtils, TAU = Math.PI * 2;
+type Shape = Parameters<typeof add>[2];
+
+// ---- on the ground ----
+const BITE: Record<'wind' | 'strike' | 'follow', Shape> = {
+  wind: { y: .03, z: -.17, pitch: -.12, flex: .16, neck: -.24, head: -.34, headRoll: .2, ears: 1 },
+  strike: { y: -.05, z: .2, pitch: .12, flex: -.12, neck: .3, head: .1, headRoll: -.24, ears: 1 },
+  follow: { y: -.08, z: .02, pitch: .14, neck: .42, head: .42, headYaw: .3, ears: .8 },
+};
+const SWIPE: Record<'wind' | 'reach' | 'strike' | 'follow', Shape> = {
+  wind: { y: .16, z: -.1, pitch: -.42, yaw: .24, bend: .34, twist: .2, roll: -.12, neck: .3, head: .12, headYaw: -.2, headRoll: .3, near: [.36, 1.0, -.04, .7, .5], off: [-.02, .1, .06, .4, .3] },
+  reach: { y: .16, z: .06, pitch: -.36, yaw: .1, bend: .12, twist: .1, neck: .26, head: .1, headYaw: -.1, headRoll: .2, near: [.26, 1.06, .66, .1, 0], off: [-.02, .08, .04, .3, .2] },
+  strike: { y: .04, z: .16, pitch: -.18, yaw: -.2, bend: -.28, twist: -.16, neck: .2, head: .16, headYaw: .2, headRoll: -.1, near: [-.2, .86, .98, .3, .1], off: [0, .0, 0, 0, 0] },
+  follow: { y: -.12, z: .12, pitch: .14, yaw: -.3, bend: -.4, twist: -.22, roll: .14, neck: .3, head: .3, headYaw: .34, headRoll: -.2, near: [-.62, .14, .42, .7, .5], off: [.03, 0, .04, 0, 0] },
+};
+/** One blow, `u` from 0 to 1. It lands at .55 whichever it is: a paw from the left, a paw from the right, or the jaws. */
+export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: number) {
+  if (!u) return;
+  const load = s(u, .03, .3), high = s(u, .32, .46), hit = s(u, .45, .55), through = s(u, .55, .69), home = s(u, .72, .98);
+  if (pick > .62) {
+    const side = pick > .81 ? 1 : -1, shake = Math.sin((u - .55) * 40) * s(u, .56, .62) * (1 - s(u, .74, .9));
+    add(p, rig, BITE.wind, (load - hit) * active, side);
+    add(p, rig, BITE.strike, (hit - through * .5 - home * .5) * active, side);
+    add(p, rig, BITE.follow, (through - home) * active * .6, side);
+    p.headYaw += .34 * shake * active; p.neckYaw += .2 * shake * active; p.roll += .05 * shake * active;
+    p.jaw += ((1.05 * load * (1 - s(u, .51, .56)) + .1) - p.jaw) * active * (load - home);
+  } else {
+    const side = pick > .31 ? 1 : -1;
+    add(p, rig, SWIPE.wind, (load - high) * active, side);
+    add(p, rig, SWIPE.reach, (high - hit) * active, side);
+    add(p, rig, SWIPE.strike, (hit - through) * active, side);
+    add(p, rig, SWIPE.follow, (through - home) * active, side);
+    p.jaw += active * load * (1 - home) * (.95 - p.jaw);
+  }
+}
+
+/** Lays the dead way of moving over the steps of a bear: the bare foreleg gives under it, the head hangs and swings late, the jaw never rests. */
+export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number, busy: number) {
+  const t = tick / HZ + seed * 40, go = s(q.speed, .15, 1.2), run = s(q.gait, 1, 2), free = 1 - busy, H = rig.hip;
+  // The left foreleg, bared to the bone, folds a moment after it takes the weight. The shoulder drops into it and is thrown up again.
+  const bad = q.paw[0], sag = bad.air < 0 ? Math.sin(Math.PI * clamp(bad.stand * 1.25, 0, 1)) ** 2 : 0, kick = bad.air < 0 ? s(bad.stand, .72, 1) : 1 - s(bad.air, 0, .35);
+  p.y -= H * (.05 + .07 * sag * go) * free; p.pitch += (.05 + .1 * sag - .05 * kick) * go * free;
+  p.roll += (.11 * sag - .05 * kick) * go * free; p.twist += .12 * sag * go * free; p.yaw += .05 * Math.sin(TAU * q.phase) * go * free;
+  if (bad.air >= 0) { const w = Math.sin(Math.PI * bad.air) * go * free; p.paw[0][0] += .1 * w; p.paw[0][1] *= 1 - .45 * w; p.paw[0][3] += .35 * w; p.paw[0][4] += .4 * w; }
+  // It never finds an even beat: some strides lurch, some hang.
+  const n = Math.floor(q.phase + t * .8), u = t * .8 - Math.floor(t * .8), odd = lerp(hash(n, 71), hash(n + 1, 71), s(u, 0, 1)) - .5;
+  p.x += .06 * odd * go * free; p.roll += .1 * odd * go * free; p.bend += .14 * odd * free;
+  // Head low and lolling, a beat behind the shoulders.
+  const loll = Math.sin(TAU * (q.phase - .22)) * go + (1 - go) * (Math.sin(t * .8) * .7 + Math.sin(t * 1.9) * .3), hang = .7 + .3 * Math.sin(t * .47);
+  p.neck += (.24 + .12 * sag * go - .1 * run) * free; p.head += (.2 * hang + .06 * loll - .12 * run) * free;
+  p.headRoll += (.2 + .17 * loll) * free; p.headYaw = p.headYaw * .6 + .13 * loll * free; p.neckYaw += .08 * loll * free;
+  // Standing, it sways from paw to paw and now and then twitches all over.
+  const beat = t / 2.3, i = Math.floor(beat), jolt = Math.exp(-(((beat - i - .5) / .03) ** 2)) * (hash(i, 5) > .45 ? 1 : .2) * (1 - go) * free;
+  p.x += (1 - go) * .05 * Math.sin(t * 1.1) * free; p.headYaw += .3 * jolt * (hash(i, 6) - .5) * 2; p.roll += .05 * jolt;
+  // The jaw chews on nothing, in fits.
+  const fit = s(Math.sin(t * .9), -.4, .5), chew = .5 + .5 * Math.sin(t * 7.3 + 2 * Math.sin(t * 2.1));
+  p.jaw += ((.32 + .3 * run + .5 * fit * chew) - p.jaw) * free; p.ears = .6; p.tail -= .2; p.breath = 0;
+}
+/** The first half second after the blow that ends it: it does not notice, and goes on. */
+export const LATE = .5;
+export function linger(p: Pose, rig: BeastRig, age: number) {
+  const w = s(age, 0, .2) * (1 - s(age, LATE, LATE + .3)), u = clamp(age / LATE, 0, 1);
+  p.y -= rig.hip * (.05 + .1 * u) * w; p.pitch += .12 * u * w; p.roll += .08 * Math.sin(u * 7) * w; p.neck += .3 * u * w; p.head += .34 * u * w; p.jaw += (.9 - p.jaw) * w;
+  lift(p, rig, 0, [.03, .16 * Math.sin(Math.PI * u), .1 + .16 * u, .5, .5], w * .8 * Math.sin(Math.PI * u));
+}
+/** Nothing under it: the legs keep running on air. */
+export function flail(p: Pose, rig: BeastRig, tick: number, w: number) {
+  if (!w) return;
+  for (let i = 0; i < 4; i++) { const a = tick * .27 + [0, 2.4, 3.6, 1.1][i]; lift(p, rig, i, [.12, .24 + .1 * Math.cos(a), (i < 2 ? .16 : -.08) + .22 * Math.sin(a), .5 + .4 * Math.cos(a), .5], w); }
+  p.pitch += .1 * Math.sin(tick * .11) * w; p.neck -= .3 * w; p.jaw += (1 - p.jaw) * w;
+}
+
+// ---- on the wall ----
+/** Reach of the body ahead of and behind its middle, where it is laid onto the line. */
+const SPAN = .62;
+/** How low it presses itself to the wall. */
+const PRESS = -.25;
+/** Where each paw takes hold, measured from the middle, and how far out to the side: left fore, right fore, left hind, right hind. */
+const HOLD = [[.8, .3], [.74, .32], [-.56, .36], [-.6, .34]];
+/** Across the top it takes shorter steps. */
+const SHORT = .4;
+interface Fold { x: number[]; y: number[]; z: number[]; at: number[]; tilt: number[]; corner: number[]; edge: number[] }
+export interface Way {
+  tick: number; c: Climb; end: number; fell: boolean; cold: boolean; fold: Fold; sin: number; cos: number;
+  /** distance travelled at each point of the path, where that lies on the line, and how many strokes were made by then */ d: number[]; s: number[]; n: number[];
+  up?: [low: number, high: number, rise: number]; down?: [high: number, low: number, fall: number]; /** the stroke at which it lets itself drop */ let: number;
+}
+const gap = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const read = (xs: readonly number[], ys: readonly number[], x: number) => {
+  let i = 0; while (i < xs.length - 2 && x > xs[i + 1]) i++;
+  const w = xs[i + 1] - xs[i]; return w ? ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / w : ys[i];
+};
+function way(tick: number, c: Climb): Way {
+  const { via, legs } = c, sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), fold: Fold = { x: [], y: [], z: [], at: [], tilt: [], corner: [], edge: [] };
+  const put = (x: number, y: number, z: number, tilt: number) => { const f = fold, k = f.x.length; f.at.push(k ? f.at[k - 1] + gap([x, y, z], [f.x[k - 1], f.y[k - 1], f.z[k - 1]]) : 0); f.x.push(x); f.y.push(y); f.z.push(z); if (k) f.tilt.push(tilt); return f.at[k]; };
+  const d = [0]; for (let i = 0; i < legs.length; i++) d.push(d[i] + gap(via[i], via[i + 1]));
+  const at: number[] = [], n: number[] = [], iu = legs.indexOf('up'), id = legs.indexOf('down'), W: Way = { tick, c, end: Infinity, fell: false, cold: false, fold, sin, cos, d, s: at, n, let: Infinity };
+  if (iu > 0) {
+    const [x, y, z] = via[iu], [, h] = via[iu + 1]; put(x - sin * 3, y, z - cos * 3, 0);
+    const foot = put(x + sin * HANG, y, z + cos * HANG, 0); fold.corner.push(foot);
+    const edge = put(x + sin * HANG, h, z + cos * HANG, 1); fold.edge.push(edge);
+    for (let i = 0; i < iu; i++) at.push(foot - HANG - (d[iu] - d[i])); at.push(foot - HANG, edge - HANG); W.up = [d[iu], d[iu + 1], h - y];
+  } else { const [x, y, z] = via[0]; at.push(put(x - sin * 3, y, z - cos * 3, 0) + 3); }
+  for (let i = at.length; i < (id > 0 ? id : via.length); i++) at.push(put(via[i][0], via[i][1], via[i][2], 0));
+  if (id > 0) {
+    const [x, h, z] = via[id], [x1, y, z1] = via[id + 1];
+    const edge = put(x - sin * HANG, h, z - cos * HANG, 0); fold.edge.push(edge);
+    const foot = put(x1 - sin * HANG, y, z1 - cos * HANG, -1); fold.corner.push(foot); put(x1 + sin * 3, y, z1 + cos * 3, 0);
+    at.push(edge + HANG, foot + HANG); while (at.length < via.length) at.push(foot + HANG + d[at.length] - d[id + 1]); W.down = [d[id], d[id + 1], h - y];
+  } else { const [x, y, z] = via[via.length - 1]; put(x + sin * 3, y, z + cos * 3, 0); }
+  // Strokes run on through the whole way, whole ones at the start of the wall and at the far edge, in step with the heaves of the recorded body.
+  for (let i = 0; i < via.length; i++) n.push(!i ? iu > 0 ? -d[iu] / HEAVE : 0 : i === id ? Math.ceil(n[i - 1] + (d[i] - d[i - 1]) / SHORT - .3) : n[i - 1] + (d[i] - d[i - 1]) / (i > 1 && i > iu + 1 && (id < 0 || i < id) ? SHORT : HEAVE));
+  if (id > 0) W.let = n[id + 1] - Math.min(CLAWS.drop, d[id + 1] - d[id]) / HEAVE;
+  return W;
+}
+/** How far along its path the recorded body is. */
+function progress(W: Way, x: number, y: number, z: number) {
+  let best = Infinity, d = 0; const { via } = W.c;
+  for (let i = 0; i < via.length - 1; i++) {
+    const a = via[i], b = via[i + 1], L = W.d[i + 1] - W.d[i], u = L ? clamp(((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1]) + (z - a[2]) * (b[2] - a[2])) / (L * L), 0, 1) : 0;
+    const o = Math.hypot(a[0] + (b[0] - a[0]) * u - x, a[1] + (b[1] - a[1]) * u - y, a[2] + (b[2] - a[2]) * u - z); if (o < best - 1e-4) { best = o; d = W.d[i] + L * u; }
+  }
+  return d;
+}
+/** The middle of the drawn body on the line. It is longer than the recorded one is wide, so it reaches up early, and lets itself down late. */
+function middle(W: Way, d: number) {
+  let v = read(W.d, W.s, d); const { up, down } = W;
+  if (up) v += Math.min(.8, up[2] * .4) * s(d, up[0] - .8, up[0] + .5) * (1 - s(d, Math.max(up[0] + .3, up[1] - .7), up[1] + .4));
+  if (down) v -= Math.min(.55, down[2] * .28) * s(d, down[0] - .3, down[0] + 1) * (1 - s(d, down[1] - .8, down[1] + .1));
+  return v;
+}
+const spot = new T.Vector3(), fore = new T.Vector3(), hind = new T.Vector3(), rel = new T.Vector3();
+/** A place on the line, and in `tilt` which way the surface runs there: 0 level, 1 straight up, -1 straight down. */
+let tilt = 0;
+function on(W: Way, v: number, out: T.Vector3) {
+  const f = W.fold; let i = 0; while (i < f.at.length - 2 && v > f.at[i + 1]) i++;
+  const w = (v - f.at[i]) / Math.max(1e-6, f.at[i + 1] - f.at[i]); tilt = f.tilt[i];
+  // close to a fold a paw is turned half way
+  const R = .1, a = v - f.at[i], b = f.at[i + 1] - v; if (b < R && i < f.tilt.length - 1) tilt += (f.tilt[i + 1] - tilt) * .5 * (1 - b / R); else if (a < R && i) tilt += (f.tilt[i - 1] - tilt) * .5 * (1 - a / R);
+  return out.set(lerp(f.x[i], f.x[i + 1], w), lerp(f.y[i], f.y[i + 1], w), lerp(f.z[i], f.z[i + 1], w));
+}
+/** The hold paw `i` keeps through stroke `k`: never on the very edge, and never in the fold at the foot. */
+function hold(W: Way, i: number, k: number) {
+  let v = middle(W, read(W.n, W.d, k)) + HOLD[i][0];
+  // a forepaw hooks over the edge and hauls
+  for (const e of W.fold.edge) if (v > e - .16 && v < e + (i < 2 && W.fold.edge[0] === e && W.up ? .75 : .12)) v = e + .13;
+  for (const c of W.fold.corner) if (v > c - .26 && v < c + .24) v = v < c ? c - .26 : c + .24;
+  return v;
+}
+export interface Planted { /** where on the line */ v: number; /** off it */ up: number; held: boolean; stroke: number }
+const planted: Planted[] = [0, 1, 2, 3].map(() => ({ v: 0, up: 0, held: false, stroke: 0 }));
+/** Which paws hold, and where the others are on their way to. Left fore goes with right hind, right fore with left hind. */
+export function paws(W: Way, d: number) {
+  const n = read(W.d, W.n, d), last = W.n[W.n.length - 1];
+  for (let i = 0; i < 4; i++) {
+    const q = planted[i], odd = i === 0 || i === 3 ? 0 : 1, late = i < 2 ? -.06 : .1, half = .33;
+    // strokes are counted from one reach of this paw to the next
+    const t = Math.min(n, W.let), m = 2 * Math.round((t - odd - late) / 2) + odd, u = (t - late - m + half) / (2 * half);
+    if (u <= 0) { q.v = hold(W, i, m - 1); q.up = 0; q.held = true; q.stroke = m - 1; }
+    else if (u >= 1) { q.v = hold(W, i, m + 1); q.up = 0; q.held = true; q.stroke = m + 1; }
+    else { q.v = lerp(hold(W, i, m - 1), hold(W, i, m + 1), s(u, 0, 1)); q.up = (i < 2 ? .17 : .13) * Math.sin(Math.PI * u); q.held = false; q.stroke = m; }
+    if (n > W.let) { // it has let go and falls on its forepaws
+      const c = W.fold.corner[W.fold.corner.length - 1], f = clamp((n - W.let) / Math.max(.1, last - .15 - W.let), 0, 1), end = Math.max(c + (i < 2 ? .5 + .1 * i : .05 * i), middle(W, W.d[W.d.length - 1]) + HOLD[i][0]);
+      q.v = lerp(lerp(q.v, middle(W, d) + HOLD[i][0], s(f, 0, .4)), end, s(f, .35, i < 2 ? .85 : 1)); q.up += (.24 * Math.sin(Math.PI * s(f, 0, i < 2 ? .85 : 1)) - q.up) * s(f, 0, .3); q.held = false; q.stroke = -1;
+    }
+  }
+  return planted;
+}
+const wall = newPose(), place = new T.Vector3(), turn = new T.Quaternion(), X = new T.Vector3(), Y = new T.Vector3(), Z = new T.Vector3(), basis = new T.Matrix4(), feet = [0, 1, 2, 3].map(() => new T.Vector3()), pads = [[0, 0], [0, 0], [0, 0], [0, 0]], q = new T.Quaternion();
+/** Lays the body on the wall at distance d along the way: `place`, `turn`, the pose, and where each paw is in the yard. */
+function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number) {
+  const p = wall, v = middle(W, d), n = read(W.d, W.n, d), f = W.fold; on(W, v + SPAN, fore); on(W, v - SPAN, hind);
+  const run = (fore.x - hind.x) * W.sin + (fore.z - hind.z) * W.cos, rise = fore.y - hind.y, a = Math.atan2(rise, run), sa = Math.sin(a), ca = Math.cos(a);
+  Z.set(W.sin * ca, sa, W.cos * ca); Y.set(-W.sin * sa, ca, -W.cos * sa); X.set(W.cos, 0, -W.sin);
+  place.addVectors(fore, hind).multiplyScalar(.5);
+  // Over an edge the back bridges it, belly just clear of the stone. In the fold at the foot it keeps its head out of the wall.
+  let clear = 0; for (const e of f.edge) if (Math.abs(e - v) < SPAN) clear = Math.max(clear, rel.copy(on(W, e, spot)).sub(place).dot(Y));
+  let nook = 0; for (const c of f.corner) nook = Math.max(nook, 1 - Math.abs(c - v) / (SPAN + .5));
+  place.addScaledVector(Y, clear + .2 * s(nook, 0, 1));
+  // Reared up at the foot of the wall it stands on its hind legs, rump off the grass. Coming down, its nose stays out of it.
+  const low = Math.min(...f.y), dip = low + (a > 0 ? .12 + 1.1 * sa - .6 * ca : .2 - 1.25 * sa - .75 * ca) - place.y; place.y += .5 * (dip + Math.sqrt(dip * dip + .01)) * Math.abs(sa);
+  for (const k of CH) p[k] = 0;
+  const steep = Math.abs(sa), beat = Math.sin(Math.PI * n), slip = Math.exp(-((((n / 5 + seed) % 1 - .5) / .04) ** 2)), t = tick / HZ + seed * 40;
+  p.y = PRESS * (.45 + .55 * steep) + .1 * clear; p.slide = rig.hip * .07;
+  // The shoulder of the reaching paw goes up with it, the hips swing the other way.
+  p.x = -.05 * beat; p.yaw = .07 * beat; p.bend = -.2 * beat; p.roll = .07 * beat; p.twist = .12 * beat; p.flex = .1 * Math.cos(TAU * n) + .45 * clear - .1 * s(nook, 0, 1);
+  p.neck = -.2 - .34 * s(nook, .2, 1) + .25 * clear * Math.sign(a); p.head = -.14 - .3 * s(nook, .2, 1) + .5 * Math.max(0, -sa) * -1; p.headRoll = .2 + .14 * Math.sin(t * 1.7); p.headYaw = .16 * beat; p.neckYaw = .08 * beat;
+  p.jaw = .45 + .4 * Math.max(0, Math.sin(t * 6.1)) + .15 * slip; p.ears = .8; p.tail = -.2; p.tailYaw = .2 * beat;
+  const down = W.down; if (down && n > W.let) { const u = s(n, W.let, W.n[W.n.length - 1]), hit = s(d, down[1] - .12, down[1]); p.neck -= .3 * u; p.flex -= .2 * Math.sin(Math.PI * u); p.y -= .16 * hit; p.pitch += .1 * hit; }
+  paws(W, d);
+  for (let i = 0; i < 4; i++) {
+    const h = planted[i]; on(W, h.v, spot); const b = tilt * Math.PI / 2, out = HOLD[i][1] + .05 * (h.held ? hash(h.stroke + 40, i + 3) - .5 : 0);
+    spot.x += X.x * out * rig.limbs[i].side - W.sin * Math.sin(b) * h.up; spot.y += Math.cos(b) * h.up; spot.z += X.z * out * rig.limbs[i].side - W.cos * Math.sin(b) * h.up;
+    feet[i].copy(spot);
+    // Pads flat on the stone, toes bent in so that the claws bite. A paw on its way hangs from the wrist.
+    const hang = h.up / .17, front = i < 2; pads[i][0] = a - b + (front ? .08 : .32) + .5 * hang; pads[i][1] = a - b + .24 * (1 - hang) * Math.abs(tilt) + .5 * hang;
+  }
+  basis.makeBasis(X, Y, Z); turn.setFromRotationMatrix(basis);
+}
+/** The rig lifts paws less when the body is low. A paw on a wall must be exactly where it is. */
+const squat = (rig: BeastRig, y: number) => clamp(1 + y / (rig.hip * .45), .4, 1);
+
+/** Ticks from the run to the wall, and from the wall back to the ground. */
+const IN = 14, OUT = 24, was = new T.Vector3(), foot = [0, 1, 2, 3].map(() => new T.Vector3()), inv = new T.Quaternion();
+/** The climbs of one recording. */
+export class Climbs {
+  private of?: Recording; private read = 0; private by = new Map<string, Way[]>();
+  /** The climb a bear is on, or has just left, at a tick. */
+  find(r: Recording, id: string, slot: number, tick: number) {
+    if (this.of !== r || this.read > r.events.length) { this.of = r; this.read = 0; this.by.clear(); }
+    for (; this.read < r.events.length; this.read++) { const e = r.events[this.read]; if (e.claws) { const l = this.by.get(e.id); if (l) l.push(way(e.tick, e.claws)); else this.by.set(e.id, [way(e.tick, e.claws)]); } }
+    const W = this.by.get(id)?.findLast(w => w.tick - IN <= tick); if (!W) return;
+    if (W.end === Infinity) { // it ends with the first frame in which it no longer climbs
+      const fs = r.frames, o = slot * STRIDE; let i = fs.length - 1, lo = 0; while (lo < i) { const m = (lo + i) >> 1; if (fs[m].tick < W.tick) lo = m + 1; else i = m; }
+      for (let seen = false; i < fs.length; i++) {
+        if (slot >= fs[i].n) continue; const code = Math.floor(fs[i].xf[o + 8] * 2 / QS + .001);
+        if (code === ANIM.climb) { if (!seen) { seen = true; W.cold = this.far(W, fs[i].xf, o, r.bodies[slot].dims) > .7; } }
+        else if (seen || fs[i].tick > W.tick + 8) { const f = fs[Math.max(0, i - 1)]; W.end = f.tick; W.fell = this.far(W, f.xf, o, r.bodies[slot].dims) < W.d[W.d.length - 1] - .25; break; }
+      }
+    }
+    return tick < W.end + OUT ? W : undefined;
+  }
+  private far(W: Way, xf: ArrayLike<number>, o: number, dims: readonly number[]) { return progress(W, xf[o] / QP, xf[o + 1] / QP - dims[0] - dims[1] - .02, xf[o + 2] / QP); }
+  /** Which paws hold, one bit each. */
+  grip() { return planted.reduce((m, q, i) => m | (q.held ? 1 << i : 0), 0); }
+  /** Whether the climb is all there is to see. */
+  whole(W: Way, tick: number) { return tick <= W.end && (W.cold || tick >= W.tick + 3); }
+  /** Puts the climb over the pose that is there, wholly or in part. `a` is the recorded body, `last` where it was as the climb ended. */
+  apply(W: Way, rig: BeastRig, p: Pose, mesh: T.Object3D, a: Float32Array, last: Float32Array, dims: readonly number[], tick: number, seed: number) {
+    const over = tick > W.end, at = over ? last : a, d = progress(W, at[0], at[1] - dims[0] - dims[1] - .02, at[2]), w = over ? 1 - s(tick, W.end, W.end + 16) : W.cold ? 1 : s(tick, W.tick - IN, W.tick + 3);
+    cling(W, rig, d, tick, seed);
+    // Shaken off, it comes away paws and all. Otherwise only the body moves on.
+    if (over) { was.set(a[0] - last[0], a[1] - last[1], a[2] - last[2]); place.add(was); if (W.fell) for (const f of feet) f.add(was); }
+    if (w < 1) {
+      const k = squat(rig, p.y);
+      for (let i = 0; i < 4; i++) { const g = p.paw[i]; foot[i].set(g[0], g[1] * k, g[2]).applyQuaternion(mesh.quaternion).add(mesh.position); }
+      q.copy(turn); inv.copy(mesh.quaternion); turn.copy(inv).slerp(q, w);
+      for (const c of CH) p[c] += (wall[c] - p[c]) * w;
+      place.lerpVectors(mesh.position, place, w);
+      for (let i = 0; i < 4; i++) { const g = p.paw[i], far = foot[i].distanceTo(feet[i]), u = clamp((w * 1.3 - [0, .3, .15, .3][i]), 0, 1), v = s(u, 0, 1); feet[i].lerpVectors(foot[i], feet[i], v); g[3] += (pads[i][0] - g[3]) * v; g[4] += (pads[i][1] - g[4]) * v; g[5] = .5; g[1] = Math.min(.2, far * .35) * Math.sin(Math.PI * v); }
+    } else for (const c of CH) p[c] = wall[c];
+    // It is far longer than its body in the battle: nose and rump are kept out of the wall it comes to or leaves.
+    const near = over && !W.fell ? 1 - s(tick, W.end + 10, W.end + OUT) : s(tick, W.tick - IN, W.tick - 4), aft = over || W.down && d > W.down[0]; let push = 0;
+    if ((aft ? W.down : W.up) && !W.fell) {
+      const c = W.fold.corner[aft ? W.fold.corner.length - 1 : 0]; on(W, c, spot); Z.set(0, 0, 1).applyQuaternion(turn); Y.set(0, 1, 0).applyQuaternion(turn);
+      const [z, y] = aft ? [-1.3, .8] : [1.36, .95], x = place.x + Z.x * z + Y.x * y - spot.x, zz = place.z + Z.z * z + Y.z * y - spot.z, h = place.y + Z.y * z + Y.y * y, along = x * W.sin + zz * W.cos, e = (aft ? -along : along) + .06, tall = (aft ? W.down![2] : W.up![2]) + spot.y;
+      push = .5 * (e + Math.sqrt(e * e + .004)) * near * (1 - s(h, tall - .1, tall + .3)) * (aft ? 1 : 1 - s(d, W.up![1] - .3, W.up![1])) * (aft ? 1 : -1);
+      place.x += W.sin * push; place.z += W.cos * push; for (const f of feet) { f.x += W.sin * push * (1 - w) * .8; f.z += W.cos * push * (1 - w) * .8; }
+    }
+    const k = squat(rig, p.y); inv.copy(turn).invert();
+    for (let i = 0; i < 4; i++) {
+      const g = p.paw[i], hop = w < 1 ? g[1] : 0; rel.subVectors(feet[i], place).applyQuaternion(inv);
+      g[0] = rel.x; g[1] = (rel.y + hop) / k; g[2] = rel.z; if (w >= 1) { g[3] = pads[i][0]; g[4] = pads[i][1]; g[5] = planted[i].held ? .8 : .2; }
+    }
+    mesh.position.copy(place); mesh.quaternion.copy(turn);
+    return d;
+  }
+}
