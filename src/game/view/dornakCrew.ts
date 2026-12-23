@@ -56,7 +56,7 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
 /** Riding on while it walks: he gives at the knees at every footfall and leans against the roll, each in his own time. */
 export function sway(b: Under, x: number, z: number, out: Float32Array) {
   const post = postAt(x, z), a = TAU * b.phase - [.35, .75, 1.3][post], k = clamp(b.going, 0, 1), big = [1, .8, 1.25][post];
-  // one easy, one low over bent knees, one upright with his back to the rail
-  out[0] = [-.03, .13, -.07][post] + .08 * k * big * Math.sin(2 * a + .6); out[1] = .13 * k * big * Math.sin(a); out[2] = [.08, .27, .02][post] + k * (.05 + .05 * Math.sin(2 * a)) * big;
+  // one easy with his knees loose, one low over bent knees, one leaning back into the rail behind him with his legs well under him
+  out[0] = [.02, .15, -.09][post] + .09 * k * big * Math.sin(2 * a + .6); out[1] = .17 * k * big * Math.sin(a); out[2] = [.07, .34, .24][post] + k * (.06 + .08 * Math.sin(2 * a)) * big;
   return out;
 }
