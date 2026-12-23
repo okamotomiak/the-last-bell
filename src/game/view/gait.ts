@@ -80,7 +80,7 @@ type Joint = keyof typeof Qs | 'shR' | 'shL';
 const JOINTS = [...Object.keys(Qs), 'shR', 'shL'] as Joint[], ARMLESS = JOINTS.filter(s => !/^(clav|ua|fa|ha)/.test(s));
 
 type Take = 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt';
-interface Clip { stride: number; speed: number; /** how far its steps may be drawn out */ most: number; data: Float32Array; /** how firmly each boot stands at each step, right then left */ down: Float32Array }
+interface Clip { /** how high the hips ride on average */ hips: number; stride: number; speed: number; /** how far its steps may be drawn out */ most: number; data: Float32Array; /** how firmly each boot stands at each step, right then left */ down: Float32Array }
 function clip(name: Take, most: number): Clip {
   const { stride, speed } = TAKES[name.toUpperCase() as Uppercase<Take>], data = read(TAKES[name.toUpperCase() as Uppercase<Take>]), down = new Float32Array(STEPS * 2), soft = name === 'jog' ? 1 : 2;
   for (let s = 0; s < 2; s++) {
@@ -93,7 +93,9 @@ function clip(name: Take, most: number): Clip {
     // The weight goes over from one boot to the other little by little, or the head would jerk.
     for (let i = 0; i < STEPS; i++) for (let j = -soft; j <= soft; j++) down[i * 2 + s] += stands[(i + j + STEPS) % STEPS] / (2 * soft + 1);
   }
-  return { stride, speed, most, data, down };
+  let hips = 0;
+  for (let i = 0; i < STEPS; i++) hips += data[i * ROW + 1] / STEPS;
+  return { hips, stride, speed, most, data, down };
 }
 /** The same stride seen in a mirror, half a stride on so that the right boot still leads: the other leg is the bad one. */
 function mirror(c: Clip): Clip {
@@ -118,7 +120,7 @@ const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
 const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
 const brute = manner({ heavy: 1 }, { jog: .4, heavy: .6 }, 1.61, { heavy: 1 }, .4);
 const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, walk: .5 }, .3);
-const dead = manner({ shamble: 1 }, { jog: .75, limp: .25 }, 1.57, { shamble: 1 }, .8);
+const dead = manner({ shamble: 1 }, { jog: .75, limp: .25 }, 1.57, { shamble: .5, limp: .5 }, .8);
 const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, troll: brute, zombie: dead };
 
 /** People lengthen their stride and quicken it together as they speed up. */
@@ -176,6 +178,15 @@ export function tread(w: Stride, far: number, speed: number, seconds: number, ty
   if (anew) w.phase = seed * 11;
   w.phase += far / (strideOf(w.shares, w.pace) * stepOf(seed, type) * K);
 }
+
+/** What one person adds to the recorded stride, filled by carriage.ts. pitch: how far the back bends forward, more towards the top, and nod how much
+    of that the head takes back. roll: to one side for good. wind: how far the shoulders turn against the hips for each metre between the boots, and
+    rock how far they dip. wide: how far apart the boots go. dip: deeper knees. loll: the head to one side. swing: how freely a laden arm goes along.
+    brake: how hard they pull up. bad: the leg that is in trouble, 0 right, which drags, stays stiff, lets the hip drop and is hurried off the ground (warp).
+    flat: how much of the bounce is gone. */
+export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0 };
+/** How much of that each part of the trunk takes. */
+const BENDS: Partial<Record<string, number>> = { spine1: .35, spine2: .7, neck: .8 };
 
 const row = new Float32Array(ROW);
 const ARMS = 33, LEGS = 65; // columns from the first to the second are collar bones and arms, those from here on are legs and boots, and those before 13 the hips
@@ -251,13 +262,14 @@ export const newLeg = (): Leg => ({ thigh: new T.Matrix4(), shin: new T.Matrix4(
     carried to a new spot. idle: ticks it has stood a little out of place. */
 /** Something heard where it happens: a boot or paw coming down, a bow drawn, a crossbow spanned. */
 export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span'; type: string; speed: number }
-export interface Foot { /** Ticks since it last stood. */ air: number; x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; step: number; idle: number; fx: number; fz: number; fyaw: number }
-export const newFoot = (): Foot => ({ air: 0, x: NaN, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, step: 0, idle: 0, fx: 0, fz: 0, fyaw: 0 });
+export interface Foot { /** Ticks since it last stood. */ air: number; /** How far it is kept off the ground because it still travels. */ up: number; x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; step: number; idle: number; fx: number; fz: number; fyaw: number }
+export const newFoot = (): Foot => ({ air: 0, up: 0, x: NaN, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, step: 0, idle: 0, fx: 0, fz: 0, fyaw: 0 });
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** A standing boot keeps its spot on the ground while the body turns or shifts above it, and is picked up and put down again once it is
     left too far behind. under: how far it is below the ground. down: how firmly it stands, and prop the other one. ticks: since the last picture. vx, vz: where the body is going, per tick. */
 export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, down: number, prop: number, striding: number, ticks: number, vx: number, vz: number, anew: boolean) {
   O2.set(0, TOE_Y - SHIN, TOE_Z).applyMatrix4(leg.heel);
+  const wasX = f.x, wasZ = f.z;
   const e = leg.heel.elements, yaw = Math.atan2(e[8], e[10]), x = O2.x, z = O2.z;
   if (anew || !(Math.hypot(f.x - x, f.z - z) < .8 * k)) { f.ox = f.oz = f.oyaw = f.step = 0; }
   else if (f.step) {
@@ -277,9 +289,16 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     // Nobody stands crooked for long. Shifting back also brings every showing of the same moment to the same stance.
     f.idle = striding < .01 && (far > .025 * k || Math.abs(f.oyaw) > .1) ? f.idle + ticks : 0;
     if ((striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most)) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
-  } else { const q = Math.exp(-ticks * .16); f.ox *= q; f.oz *= q; f.oyaw *= q; }
+  } else {
+    // Whoever pulls up throws the boot that is in the air out ahead, to stop against it.
+    const q = Math.exp(-ticks * .16), v = Math.hypot(vx, vz) + 1e-6, ahead = .16 * k * own.brake * striding * Math.min(1, v / .008);
+    f.ox = vx / v * ahead + (f.ox - vx / v * ahead) * q; f.oz = vz / v * ahead + (f.oz - vz / v * ahead) * q; f.oyaw *= q;
+  }
   f.x = x + f.ox; f.z = z + f.oz; f.yaw = yaw + f.oyaw;
-  const up = (under < 0 ? under * down : under) + (f.step ? .075 * k * Math.sin(Math.PI * f.step) : 0);
+  // A boot that still travels stays clear of the ground, or it would skate.
+  const pace = anew || !ticks || wasX !== wasX ? 0 : Math.hypot(f.x - wasX, f.z - wasZ) / ticks * 60 / k, clear = f.step ? 0 : (other.step ? .012 : .026) * k * T.MathUtils.smoothstep(pace, .05, .6) * T.MathUtils.smoothstep(prop, .45, .85);
+  if (anew) f.up = 0; else if (ticks) f.up += (Math.max(0, clear + Math.min(0, under) * (1 - down)) - f.up) * (1 - Math.exp(-ticks * (.35 + .6 * down)));
+  const up = f.up + (under < 0 ? under * down : under) + (f.step ? .075 * k * Math.sin(Math.PI * f.step) : 0);
   if (Math.abs(f.ox) + Math.abs(f.oz) + Math.abs(f.oyaw) + Math.abs(up) < 1e-5) return;
   // Turn the boot about its ball and bring it to its spot, then bend the leg to wherever that puts the ankle.
   M2.makeRotationY(f.oyaw).setPosition(f.x, O2.y + up, f.z);
@@ -310,12 +329,24 @@ export class Gait {
     const run = shares[JOGS];
     const w = this.w;
     const arms = high > 0; // busy with a blow, they take nothing from the stride
-    sample(phase, speed, shares, step, this.stand, arms);
+    sample(phase + own.warp * Math.sin(2 * Math.PI * phase) / (2 * Math.PI), speed, shares, step, this.stand, arms);
+    const reach = row[5] - row[8], wind = -own.wind * reach, rock = own.rock * reach;
+    row[3] -= own.wide; row[6] += own.wide;
+    if (own.bad >= 0) {
+      let hips = 0;
+      for (let c = 0; c < N; c++) hips += shares[c] * CLIPS[c].hips;
+      row[1] += (hips - row[1]) * own.flat;
+      const a = own.bad ? 6 : 3, off = 1 - this.stand[own.bad];
+      // Kept low, the boot scrapes along and the knee stays straight, so that it has to come round the outside.
+      if (row[a + 1] > .11) row[a + 1] = .11 + (row[a + 1] - .11) * (1 - .75 * own.drag);
+      row[a] += (own.bad ? 1 : -1) * own.stiff * off;
+      row[1] -= own.drop * (1 - off); roll += (own.bad ? -1 : 1) * own.drop * 1.6 * (1 - off);
+    }
     if (slip) {
       const c = Math.cos(slip), s = Math.sin(slip);
       for (let a = 3; a < 9; a += 3) { const z = row[a + 2] - row[2]; row[a] += z * s; row[a + 2] = row[2] + z * c; }
     }
-    row[1] -= dip;
+    row[1] -= dip + own.dip;
     LEAN.setFromEuler(euler.set(pitch, 0, roll));
     // The hips point one way and the chest another. The spine shares the difference out.
     if (turned) for (let a = 0; a < 9; a += 3) {
@@ -324,6 +355,8 @@ export class Gait {
     }
     const turn = (s: keyof typeof Qs) => {
       Q.fromArray(row, Qs[s]);
+      const bend = !arms || s === 'pelvis' || Qs[s] >= LEGS ? 0 : BENDS[s] ?? 1;
+      if (bend) Q.premultiply(Q4.setFromEuler(euler.set(own.pitch * bend - (s === 'head' ? own.nod : 0), wind * (s === 'head' ? .15 : bend), (own.roll + rock) * bend + (s === 'head' ? own.loll : 0))));
       const share = !turned ? 0 : s === 'pelvis' || Qs[s] >= LEGS ? 1 : s === 'spine1' ? .7 : s === 'spine2' ? .35 : 0;
       return share ? Q.premultiply(Q4.setFromAxisAngle(UP, turned * share)) : Q;
     };
@@ -369,7 +402,7 @@ export class Gait {
       child(ft, sh, 0, -SHIN, 0, false);
       child(to, ft, 0, TOE_Y, TOE_Z, false);
     }
-    this.swing = arms ? T.MathUtils.clamp((this.ahead(w.uaR) - this.ahead(w.uaL)) / 2, -.7, .7) : 0;
+    this.swing = arms ? T.MathUtils.clamp((this.ahead(w.uaR) - this.ahead(w.uaL)) / 2 * own.swing, -.8, .8) : 0;
     for (const s of arms ? JOINTS : ARMLESS) w[s].premultiply(feet);
   }
   /** Radians an arm points ahead of straight down, seen from the chest. */
