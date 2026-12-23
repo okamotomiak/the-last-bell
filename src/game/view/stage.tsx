@@ -98,6 +98,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
       air: { flames: painter.flames, n: painter.nFlames, still: calm() || painter.reduced, hits: rec && !building ? landings(rec, player.cursor) : [] } });
   }, 1);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; gl.toneMappingExposure = world.sky.exp * 1.04; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
+  useEffect(() => { if (s.groups.some(g => g.type === 'golem')) painter.golems.warm(gl, scene as THREE.Scene, camera); }, [s, painter, gl, scene, camera, world]);
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);
   // Retain the complete build while the worker prepares its first frame.
   const waiting = building || !rec?.frames.length;

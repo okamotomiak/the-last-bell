@@ -156,7 +156,7 @@ const LIE = 720;
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group);
-  private golems = new Golems(this.group);
+  golems = new Golems(this.group);
   /** cold light from a golem's runes, for the yard's lamps */ glows: Flame[] = []; nGlows = 0;
   private detailed = false;
   private crowns = new Set<string>();

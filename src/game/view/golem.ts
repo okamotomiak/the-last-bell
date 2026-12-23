@@ -164,6 +164,16 @@ export class Golems {
   private kit?: Kit; private asked = false; private pool: Golem[] = []; private used = 0; redraw?: () => void; private group: T.Group;
   constructor(group: T.Group) { this.group = group; }
   request() { if (this.asked) return; this.asked = true; loadGolem().then(k => { this.kit = k; this.redraw?.(); }).catch(e => console.warn('Using a troll for the golem', e)); }
+  /** Gets the first one ready while the castle is still being built, so nothing halts the moment it rises. */
+  warm(gl: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
+    this.request(); loadGolem().then(k => {
+      if (this.pool.length || !this.group.parent) return;
+      const g = new Golem(k); g.root.visible = false; this.pool.push(g); this.group.add(g.root);
+      for (const m of k.mats) for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) if (t) gl.initTexture(t);
+      // the yard is drawn into a picture first, and shaders made for the screen itself would not fit
+      const was = gl.getRenderTarget(), aim = new T.WebGLRenderTarget(1, 1); gl.setRenderTarget(aim); void gl.compileAsync(g.root, camera, scene); gl.setRenderTarget(was); aim.dispose();
+    }).catch(() => {});
+  }
   begin() { for (let i = 0; i < this.used; i++) this.pool[i].root.visible = false; this.used = 0; }
   /** Draws one and says how bright its runes are, or undefined while the model is still on its way. */
   draw(x: number, floor: number, z: number, yaw: number, o: Told, hp: number, ghost: number, heat: number, sel: boolean, reduced: boolean): number | undefined {
