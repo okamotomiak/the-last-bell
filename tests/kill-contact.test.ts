@@ -500,3 +500,10 @@ test('whoever a club throws turns over in the air in one piece: neither shin nor
   const twist = (up: number) => { J[TY] = 0; halfTurned([0, .99, 0, 0, 0, 0, 1, 0, 0, up, 1, 0], { tick: 0, yaw: 0, flat: 0, broken: {}, cues: [], flung: true, neck: 1 } as never, 60, .2); return J[TY]; };
   assert.ok(Math.abs(twist(.1) - twist(-.1)) < .3, `the back twists by ${twist(.1) - twist(-.1)}`);
 });
+
+test('a deck that comes down on bodies drives dust out from under all four of its edges, and a shield lies on the ground and not in it', () => {
+  const { r, f, t: T } = when(hung, f => f.flat && !f.burst && !f.off && f.neck === undefined), out = [0, 0, 0, 0], land = indexOf(r).thumps.findLast(t => t.slot === 1)!; assert.ok(land && land.tick > T + 60, 'it is never felt to land');
+  const draw = (tick: number) => { out.fill(0); const fx = new Proxy(Object.assign(Object.create(Particles.prototype), { density: 1, buf: new Float32Array(16) }), {}); fx.dust = (p: number[], _s: number, _k: number, n: number) => { if (p[1] < .3) { if (p[0] > 1.6) out[0] += n; if (p[0] < -1.6) out[1] += n; if (p[2] > .9) out[2] += n; if (p[2] < -.9) out[3] += n; } }; fx.rim(r, land, tick); };
+  draw(land.tick + 6); assert.ok(out.every(n => n >= 3), `dust at the edges: ${out}`);
+  const board = studio(r).at(f.tick + 60).get('a tower')!; for (const x of [-.34, .34]) for (const y of [-.6, .6]) assert.ok(spot(board, x, y, -.09).y > -.02, `a corner of the shield is ${spot(board, x, y, -.09).y} m up`);
+});
