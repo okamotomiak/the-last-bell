@@ -10,7 +10,7 @@ import { AnimalMotion } from '../src/game/view/animalMotion.ts';
 import { BEAR_HEAVES, BEAR_LANDS, deathSounds } from '../src/game/view/deaths.ts';
 import { sole } from '../src/game/view/contact.ts';
 import { Particles } from '../src/game/view/particles.ts';
-import { ANIM, QP } from '../src/sim/tune.ts';
+import { ANIM, QP, STRIDE } from '../src/sim/tune.ts';
 
 /** One bear after one person, with a wall of stones between them when there are courses, or with the person up on it. */
 function battle(courses: number, who: 'mason' | 'guard' = 'mason', up = false, /** killed this many ticks into its climb */ shot = 0) {
@@ -301,4 +301,17 @@ test('standing it does not freeze: it shifts from side to side, swings its head 
 test('once it is down it stays down: neither rump nor shoulders come up again under its last breath', async () => {
   const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at);
   for (const n of ['pelvis', 'chest'] as const) { let low = 9, up = 0; for (let t = at + 40; t < at + 130; t += 2) { v.draw(t); const y = v.joint(v.mesh.skeleton.bones.findIndex(b => b.name === n)).y; low = Math.min(low, y); up = Math.max(up, y - low); } assert.ok(up < .1, `${n} comes up ${up.toFixed(2)} m`); }
+});
+
+test('standing with its back to the wall it came down, its rump is not in the stone, and the same from cold', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, face = c.via[c.legs.indexOf('down')][2] + .4, o = v.b.slot * STRIDE; let from = e.tick + 20; const f = new Float32Array(POSE);
+  while (pose(r, v.b.slot, from, frameAt(r, from), f) && Math.floor(f[8] + .001) === ANIM.climb) from++;
+  const k = r.frames.findIndex(q => q.tick >= from + 2), keep = r.frames[k].xf.slice(o, o + STRIDE); for (const q of r.frames.slice(k)) q.xf.set(keep, o); // it stops where it came down
+  const at = v.mesh.geometry.attributes.position, p = new T.Vector3(); let deep = 0; for (let t = from + 40; t < from + 120; t += 20) { v.draw(t); for (let i = 0; i < at.count; i += 5) { v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix); if (p.y < 2 && p.z < face + .5) deep = Math.max(deep, p.z - face); } }
+  assert.ok(deep < .12, `${deep.toFixed(2)} m into the wall`); const was = v.joint('pawL'), w = await drawn(r); v.draw(from + 60); w.draw(from + 60); assert.ok(v.joint('pawL').distanceTo(w.joint('pawL')) < 1e-3); assert.ok(was);
+});
+
+test('it heaves and hangs: between two pulls its chest drops back to the length of its arms, and two side by side make room', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!; let high = 0, drop = 0; for (let t = e.tick + 20; t < e.tick + 85; t++) { v.draw(t); const y = v.joint('chest').y; high = Math.max(high, y); drop = Math.max(drop, high - y); } assert.ok(drop > .2, `it sinks back ${drop.toFixed(2)} m`);
+  const x = (n: number) => { v.draw(e.tick + 45, new AnimalMotion()); return v.joint('chest').x * n; }, alone = x(1); r.events.push({ ...e, id: 'zombear-9', claws: { ...e.claws!, via: e.claws!.via.map(([a, b, c]) => [a + 1.5, b, c] as [number, number, number]) } }); assert.ok(alone - x(1) > .2, 'it does not make room');
 });

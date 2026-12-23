@@ -323,11 +323,12 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /**
   for (const k of CH) p[k] = 0;
   const steep = Math.abs(sa), beat = Math.sin(Math.PI * n) * (W.lead ? -1 : 1), slip = Math.exp(-((((n / 5 + seed) % 1 - .5) / .04) ** 2)), now = tick / HZ + seed * 40;
   // Each heave comes up out of the bent hind legs: the rump sinks away from the stone between two of them and is driven up and in with the next.
-  const low1 = .5 + .5 * Math.cos(TAU * n), haul = a > 0 ? s(steep, .3, .8) : 0; p.z = -.1 * haul * low1; p.pitch = -.1 * haul * (low1 - .5);
-  p.y = PRESS * (.45 + .55 * steep) + .1 * clear - .05 * haul * (1 - low1); p.slide = rig.hip * .07;
+  const low1 = .5 + .5 * Math.cos(TAU * n), haul = a > 0 ? s(steep, .3, .8) : 0, hang = haul * low1 * s(place.y - low, .95, 1.35); p.z = -.1 * haul * low1 - .2 * hang; p.pitch = .2 * hang - .1 * haul * (1 - low1);
+  // Hanging, it is out at arm's length with its hips away from the stone. The heave slams it in against the wall.
+  p.y = PRESS * (.45 + .55 * steep) + .1 * clear - .05 * haul * (1 - low1) + .16 * hang; p.slide = rig.hip * .07;
   // The shoulder of the reaching paw goes up with it, the hips swing the other way.
   p.x = -.05 * beat; p.yaw = .07 * beat; p.bend = -.2 * beat; p.roll = .07 * beat; p.twist = .12 * beat; p.flex = .17 * Math.cos(TAU * n) + haul * (.16 * low1 - .12 * (1 - low1)) + .45 * clear - .1 * s(nook, 0, 1);
-  p.neck = -.2 - .34 * s(nook, .2, 1) + .25 * clear * Math.sign(a); p.head = -.14 - .3 * s(nook, .2, 1) + .5 * Math.max(0, -sa) * -1;
+  p.neck = -.2 - .3 * hang + .16 * haul * (1 - low1) - .34 * s(nook, .2, 1) + .25 * clear * Math.sign(a); p.head = -.14 - .3 * s(nook, .2, 1) + .5 * Math.max(0, -sa) * -1;
   // On the way up its eyes are on the edge it grips: above it at first, and level with it as the chest comes over.
   const eyes = f.edge.length && a > 0 ? s(steep, .2, .6) * (1 - s(nook, .1, .5)) : 0;
   if (eyes) { on(W, f.edge[0], spot); const far = Math.max(.4, (spot.x - fore.x) * W.sin + (spot.z - fore.z) * W.cos), aim = clamp(a - Math.atan2(spot.y - fore.y - Y.y * .5 - Z.y * .3, far), 0, 1.3); p.neck += .5 * aim * eyes; p.head += .5 * aim * eyes; } p.headRoll = .2 + .14 * Math.sin(now * 1.7); p.headYaw = .16 * beat; p.neckYaw = .08 * beat;
@@ -348,13 +349,17 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /**
 const squat = (rig: BeastRig, y: number) => clamp(1 + y / (rig.hip * .45), .4, 1);
 
 /** Ticks from the run to the wall, and from the wall back to the ground. */
-const LOOK = 30, IN = 16, UP = 16, OUT = 30, was = new T.Vector3(), foot = [0, 1, 2, 3].map(() => new T.Vector3()), inv = new T.Quaternion();
+const ASIDE = .26, LOOK = 30, IN = 16, UP = 16, OUT = 30, was = new T.Vector3(), foot = [0, 1, 2, 3].map(() => new T.Vector3()), inv = new T.Quaternion();
 const died = new Float32Array(POSE), HUNG = { W: undefined as unknown as Way, side: 0, low: 0, long: 0, d: 0, yaw: 0 };
 /** Which of two it is: neighbours are never the same, so they neither run nor climb in step. */
 export const twin = (id: string) => own(id) & 1 ? 1 : -1;
 const own = (id: string) => { let n = 7; for (let i = 0; i < id.length; i++) n = n * 31 + id.charCodeAt(i) | 0; return n; };
 /** The last stride before the wall: the forepaws are set down ahead of it and stay there, and the weight runs up against them. The rump stays up on its legs. */
 const BRAKE: Shape = { y: -.13, z: -.26, pitch: .04, flex: .3, neck: -.34, head: -.16, jaw: .3 };
+/** How far it is moved out from a wall at its back, and that wall. */
+export interface Room { x: number; z: number; W?: Way; i: number }
+/** Metres that spot `x`, `z` still lacks to the line behind which no heel goes into the stone. */
+export const lacks = ({ W, i }: Room, x: number, z: number) => W ? Math.max(0, .4 - (x - W.fold.x[i]) * W.sin - (z - W.fold.z[i]) * W.cos) : 0;
 /** The climbs of one recording. */
 export class Climbs {
   private of?: Recording; private read = 0; private by = new Map<string, Way[]>();
@@ -392,6 +397,19 @@ export class Climbs {
       const fs = r.frames, o = slot * STRIDE; let i = Math.min(frameAt(r, tick) + 1, fs.length - 1); while (i > 0 && fs[i - 1].tick > W.tick && this.far(W, fs[i - 1].xf, o, dims) >= L.foot) i--; L.down = fs[i].tick;
     }
     return back > .01 && pose(r, slot, tick - back, frameAt(r, tick - back), past) ? Math.min(d, progress(W, past[0], past[1] - dims[0] - dims[1] - .02, past[2])) : d;
+  }
+  /** How far along the wall it keeps out of the way of another that climbs close beside it, to its left. */
+  aside(W: Way, id: string, tick: number) {
+    let by = 0; for (const [other, l] of this.by) if (other !== id) for (const o of l) {
+      const dx = o.c.via[0][0] - W.c.via[0][0], dz = o.c.via[0][2] - W.c.via[0][2], side = dx * W.cos - dz * W.sin, far = Math.abs(side); if (Math.abs(o.tick - W.tick) > 120 || Math.cos(o.c.yaw - W.c.yaw) < .9 || Math.abs(dx * W.sin + dz * W.cos) > 1 || far > 2.1 || far < .05) continue;
+      const from = Math.max(o.tick, W.tick) - 10; by -= Math.sign(side) * Math.min(ASIDE, (2.1 - far) / 2) * s(tick, from, from + 30) * (1 - s(tick, W.end - 40, W.end - 5));
+    } return by;
+  }
+  /** How far it is drawn out from the wall it has climbed down, while its small body in the battle stands with its back to the stone. */
+  clear(r: Recording, id: string, slot: number, tick: number, out: Room) {
+    out.x = out.z = 0; out.W = undefined; const W = this.by.get(id)?.findLast(w => w.tick <= tick && this.ended(w, r, slot).end <= tick); if (!W?.down || !pose(r, slot, tick, frameAt(r, tick), past)) return;
+    const k = W.fold.corner.length - 1, i = W.fold.at.indexOf(W.fold.corner[k]), dx = past[0] - W.fold.x[i], dz = past[2] - W.fold.z[i], off = dx * W.sin + dz * W.cos; if (off < 0 || off > 1.6 || Math.abs(dx * W.cos - dz * W.sin) > 5 || past[1] > W.fold.y[i] + W.down[2]) return;
+    const y = Math.atan2(2 * (past[3] * past[5] + past[4] * past[6]), 1 - 2 * (past[3] * past[3] + past[4] * past[4])) - W.c.yaw, c = Math.cos(y), rump = 1.24 * Math.max(0, c) + .42 * Math.abs(Math.sin(y)) + .3 * Math.max(0, -c), by = Math.max(0, rump - off); out.x = W.sin * by; out.z = W.cos * by; out.W = W; out.i = i;
   }
   /** The climb it was killed on, if it was hanging on a face then. */
   hung(r: Recording, b: { id: string; slot: number; dims: readonly number[] }, down: number) {
@@ -441,6 +459,7 @@ export class Climbs {
     if (W.brakes) add(p, rig, BRAKE, s(tick, W.tick - LOOK, W.tick - 14) * (1 - s(tick, W.tick - 14, W.tick - 2)));
     cling(W, rig, d, tick, seed, over ? (tick - W.end) / HZ : 0);
     // Shaken off, it comes away paws and all. Otherwise only the body moves on.
+    const by = this.aside(W, r.bodies[slot].id, Math.min(tick, W.end)); if (by) { was.copy(X).multiplyScalar(by); place.add(was); for (const f of feet) f.add(was); }
     if (over) { was.set(a[0] - last[0], a[1] - last[1], a[2] - last[2]); place.add(was); if (W.fell) for (const f of feet) f.add(was); }
     if (w < 1) {
       const k = squat(rig, p.y);

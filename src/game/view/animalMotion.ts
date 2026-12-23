@@ -6,12 +6,12 @@ import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
-import { Climbs, flail, LATE, linger, paddle, THUD, rot, savage, SLAM, twin, stand, thrown } from './zombearMotion.ts';
+import { Climbs, flail, lacks, LATE, linger, paddle, THUD, rot, savage, SLAM, twin, stand, thrown, type Room } from './zombearMotion.ts';
 import { inRect } from '../../sim/model.ts';
 import { sole } from './contact.ts';
 import { BEAR_HEAVES, BEAR_LANDS } from './deaths.ts';
 import { Ground } from './zombearGround.ts';
-import { PawTrack } from './beastGait.ts';
+import { PawTrack, type Steps } from './beastGait.ts';
 import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
 import { fateAt, KEEP, TUG } from './gore.ts';
@@ -48,7 +48,7 @@ const aim = (list: readonly Exchange[], i: number) => {
 const wild = (b: BodyMeta) => !!b.animal || b.type === 'zombear';
 /** Where in its strike the zombie bear's hind paws are set for the blow. */
 const SET = .36;
-const round = [0, 0], spots = new Float64Array(8);
+const off1: Room = { x: 0, z: 0, i: 0 }, off2: Room = { x: 0, z: 0, i: 0 }, round = [0, 0], spots = new Float64Array(8);
 const p = newPose(), shift = LEGS.map(() => new Float64Array(4));
 
 // A stance as plain numbers: x, z, heading, the channels, then each paw. Paws are kept by their place
@@ -241,6 +241,7 @@ export class AnimalMotion {
       if (leaving) { w = s(since0, home, home + 5) * (1 - s(since0, 19.5 + i * 1.1, 24.5 + i * 1.1)); }
       swing(circle * w, shift[i], travel.paw[i].x, travel.paw[i].z);
     }
+    if (undead && live) this.unwall(r!, b, tick, travel, (dx, dz) => { x += dx; z += dz; });
     if (dog && result) {
       // Off the hind legs, down on the forepaws, hind paws under the body. Then back out of reach, to leap again.
       const t = result === 'windup' ? fly : (tick - stamp) / (result === 'hit' ? LINGER : 1), reach = clamp(shin(gap0) - .66, -.3, .24), room = clamp(gapB - .89, -.38, 0);
@@ -341,6 +342,12 @@ export class AnimalMotion {
     return stamp;
   }
 
+  /** Down off a wall it stands clear of the stone, though its small body in the battle has it at its back. A paw that stands was put down where the body was then. */
+  private unwall(r: Recording, b: BodyMeta, tick: number, travel: Steps, move: (dx: number, dz: number) => void) {
+    const { climbs } = this; climbs.clear(r, b.id, b.slot, tick, off1); climbs.clear(r, b.id, b.slot, tick - 9, off2); move((off1.x + off2.x) / 2, (off1.z + off2.z) / 2);
+    for (let i = 0; i < 4; i++) { const q = travel.paw[i], w = q.air < 0 ? 0 : s(q.air, 0, 1); climbs.clear(r, b.id, b.slot, tick - q.since * HZ, off2); shift[i][0] += off2.x + (off1.x - off2.x) * w; shift[i][2] += off2.z + (off1.z - off2.z) * w;
+      if (off1.W) { const by = lacks(off1, q.x + shift[i][0], q.z + shift[i][2]); shift[i][0] += off1.W.sin * by; shift[i][2] += off1.W.cos * by; } }
+  }
   /** How far the bear's body is held back from its own path as it closes in, at any tick up to the blow. */
   private held(r: Recording, slot: number, e: Exchange, at: number) {
     let t = e.result === 'windup' ? at : Math.min(at, e.tick);
