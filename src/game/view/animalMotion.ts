@@ -61,6 +61,8 @@ const unpack = (v: Float64Array) => {
 type Break = { at: number; gore: boolean; dead: boolean; off: Float64Array };
 const LONGEST = 26, moments: number[] = [];
 
+/** How far round its opponent a dog comes in again, in radians, and how far it hops back as it lets go, in metres. */
+const CIRCLE = .2, HOP = .2;
 // The state below contains footfall checkpoints and what each break changed only. The same tick has the
 // same contacts after seeking backwards.
 export class AnimalMotion {
@@ -167,7 +169,7 @@ export class AnimalMotion {
             spacing = (1 - s(gap, .98, 1.38)) * (last === e && e.result === 'windup' ? s(elapsed, 0, 11) : 1) * (e.result === 'windup' ? 1 : 1 - s(elapsed, 19, 29));
             // It lets go to one side and comes in again from there.
             if (last.result !== 'windup' && !((idx.down.get(target.id) ?? Infinity) <= last.tick) && pose(r, to, last.tick, frameAt(r, last.tick), other)) {
-              circle = (last.tick % 2 ? .34 : -.34) * (e === last ? 1 : 1 - s(e.tick - last.tick, 19, 29));
+              circle = (last.tick % 2 ? CIRCLE : -CIRCLE) * (e === last ? 1 : 1 - s(e.tick - last.tick, 19, 29));
               round[0] = other[0]; round[1] = other[2]; since0 = tick - last.tick; leaving = e === last;
             }
             // It lets go before it looks away, and turns no faster than its legs can follow.
@@ -181,11 +183,11 @@ export class AnimalMotion {
         break;
       }
     }
-    // Swings the body, or one paw, round the opponent.
+    // Swings the body, or one paw, round the opponent, and a hop back from him.
     let x = a[0], z = a[2];
     const free = leaving && result === 'hit' ? 11 : 4, fly = pounce?.t ?? -43;
     const swing = (c: number, v: Float64Array | null, px: number, pz: number) => {
-      const wx = px - round[0], wz = pz - round[1], cs = Math.cos(c), sn = Math.sin(c), nx = wx * cs + wz * sn - wx, nz = wz * cs - wx * sn - wz;
+      const wx = px - round[0], wz = pz - round[1], out = 1 + HOP * Math.abs(c) / CIRCLE / Math.max(.4, Math.hypot(wx, wz)), cs = Math.cos(c) * out, sn = Math.sin(c) * out, nx = wx * cs + wz * sn - wx, nz = wz * cs - wx * sn - wz;
       if (v) { v[0] += nx; v[2] += nz; } else { x += nx; z += nz; }
     };
     if (circle) {
@@ -261,7 +263,7 @@ export class AnimalMotion {
     }
 
     const busy = Math.min(1, attack + pull + held * .5);
-    const at = (mx: number, mz: number) => {
+    const at = (mx: number, mz: number, thrash = 1) => {
       carry(p, rig, travel, mx, mz, face, tick, seed, busy, shift);
       if (undead) { rot(p, rig, travel, tick, seed, Math.max(busy, fold)); if (age < since1 && !this.climbs.hung(r!, b, down!)) linger(p, rig, since1); if (live && !rest) flail(p, rig, tick, this.falling(r!, b.slot, tick)); }
       if (last && active > .5) {
@@ -272,8 +274,8 @@ export class AnimalMotion {
         p.neck += (front ? -.2 : .16) * load * on; p.head += (front ? -.1 : .06) * load * on; p.y += (front ? .02 : .012) * load * on;
         p.x -= rig.limbs[i].side * (dog ? .02 : .05) * active; p.roll += rig.limbs[i].side * .05 * active;
       }
-      add(p, rig, (dog ? DOG : BEAR).flinch, recoil * (1 - .68 * attack), side);
-      if (dog) this.bite(rig, pounce, phase, drive, active, pull, held, shake);
+      add(p, rig, (dog ? DOG : BEAR).flinch, recoil * (1 - (dog ? .4 : .68) * attack), side);
+      if (dog) this.bite(rig, pounce, phase, drive, active, pull, held, shake, thrash);
       else if (action) this.maul(rig, action, grip, phase, tick, active);
       else if (undead) savage(p, rig, phase, active, pick);
       else this.swipe(rig, phase, active, last?.part === 'armL' ? -1 : last?.part === 'armR' ? 1 : side);
@@ -282,11 +284,11 @@ export class AnimalMotion {
       if (fold) this.fall(rig, dog, fold, rest, dead, age, roll, side);
     };
     if (dog && pounce) {
-      // Bring the muzzle to the leg it bites, with the paws already where they are.
+      // Bring the muzzle to the leg it bites, with the paws already where they are. The body is not moved to make up for the shaking of the head.
       const anchor = pounce.reach * pounce.near * drive, wind = -(.105 * pounce.load + .06 * pounce.spring + .075 * pounce.recoil) * drive;
       const back = clamp(gap - .89, -.38, 0) * spacing * drive;
       for (let n = 0; n < 2; n++) {
-        at(x + sin * ahead + cos * across, z + cos * ahead - sin * across);
+        at(x + sin * ahead + cos * across, z + cos * ahead - sin * across, 0);
         rig.solve(p);
         rig.nose(point);
         const along = clamp(shin(gap) - .115 * pounce.pull - point.z, -.56, .3), over = clamp(.12 * pounce.side - point.x, -.32, .32);
@@ -449,9 +451,12 @@ export class AnimalMotion {
     }
     for (let i = 0; i < 4; i++) { const o = TRUNK + i * PAW + 1; now[o] = Math.max(now[o], Math.min(rig.hip * .2, Math.hypot(hop[i * 2], hop[i * 2 + 1]) * (down === undefined ? .4 : .26))); }
   }
-  private bite(rig: BeastRig, q: DogPose | undefined, phase: number, drive: number, active: number, pull: number, held: number, shake: number) {
+  private bite(rig: BeastRig, q: DogPose | undefined, phase: number, drive: number, active: number, pull: number, held: number, shake: number, thrash: number) {
     if (q) {
       add(p, rig, DOG.crouch, q.load * drive);
+      // Loaded, it snarls, and its haunches and tail shift from side to side before it goes.
+      const wag = Math.sin(q.t * .85) * q.load * drive * thrash;
+      p.bend += .16 * wag; p.roll += .06 * wag; p.headYaw -= .2 * wag; p.tailYaw += .5 * wag; p.jaw += .3 * q.load * drive * (1 - p.jaw);
       // It shoves itself off the leg it lets go.
       add(p, rig, DOG.shove, q.recoil * drive);
       add(p, rig, { ...DOG.spring, arms: undefined, legs: undefined }, q.spring * (1 - q.reach * .6) * drive);
@@ -459,8 +464,10 @@ export class AnimalMotion {
       add(p, rig, DOG.brace, q.settle * drive);
       p.y += q.lift * drive; p.yaw += q.twist * drive * .7; p.bend += q.twist * drive * .8;
       // Holding on: the shake starts at the skull, runs down the neck and rocks the shoulders after it.
-      const beat = (late: number) => Math.sin((q.t - 1 - late) * .74) * q.hold * s(q.t, 1, 4) * drive;
-      p.headYaw += .3 * beat(0); p.headRoll += .2 * beat(.6); p.neckYaw += .2 * beat(1); p.bend += .16 * beat(1.8); p.roll += .05 * beat(2.4);
+      const beat = (late: number) => Math.sin((q.t - 1 - late) * .62) * -q.side * q.hold * s(q.t, 2, 6) * drive * thrash;
+      p.headYaw += .46 * beat(0); p.headRoll += .34 * beat(.6); p.neckYaw += .22 * beat(1); p.bend += .2 * beat(1.8); p.roll += .1 * beat(2.4);
+      // It drags with its haunches, down and back over planted hind paws.
+      add(p, rig, DOG.brace, .7 * q.pull * drive);
       p.jaw += (.95 * q.jaw * drive) * (1 - p.jaw) - p.jaw * .55 * q.hold * (1 - q.jaw);
       // In the air the paws tuck, then reach for the ground.
       for (let i = 0; i < 4; i++) {
@@ -496,11 +503,14 @@ export class AnimalMotion {
     add(p, rig, BEAR.gather, grip ? 0 : (load - lunge) * active);
     add(p, rig, BEAR.drive, push * fade * active);
     add(p, rig, BEAR.pin, pin * fade * active);
-    add(p, rig, BEAR.tug, ((grip?.pull ?? 0) + .75 * snap) * fade * active);
+    // It takes hold low, then hauls back with the shoulders, over and over.
+    const heave = pin * (.5 - .5 * Math.cos(Math.max(0, age - 24) * .13)) * (1 - snap);
+    add(p, rig, BEAR.tug, ((grip?.pull ?? 0) + .75 * snap + 1.2 * heave) * fade * active);
     add(p, rig, BEAR.withdraw, kick * active);
     // With its weight on the paws it tears from side to side with the neck.
     const worry = pin * fade * active * (.25 + .75 * snap);
     p.headYaw += worry * .3 * Math.sin(age * .33); p.headRoll += worry * .2 * Math.sin(age * .33 - .7); p.neckYaw += worry * .14 * Math.sin(age * .33 - .5);
+    p.yaw += worry * .07 * Math.sin(age * .165); p.roll += (worry * .1 + heave * fade * active * .05) * Math.sin(age * .165 - .6); p.twist += worry * .12 * Math.sin(age * .165 - .4);
     p.headYaw += .5 * kick * Math.sin(elapsed * .14) * active;
     p.jaw += active * Math.min(1, fade * (.75 * push + .65 * snap + .2 * pin) + .6 * kick) * (1 - p.jaw);
   }
