@@ -185,8 +185,8 @@ export function tread(w: Stride, far: number, speed: number, seconds: number, ty
     of that the head takes back. roll: to one side for good. wind: how far the shoulders turn against the hips for each metre between the boots, and
     rock how far they dip. wide: how far apart the boots go. dip: deeper knees. loll: the head to one side. swing: how freely a laden arm goes along.
     brake: how hard they pull up. bad: the leg that is in trouble, 0 right, which drags, stays stiff, lets the hip drop and is hurried off the ground (warp).
-    flat: how much of the bounce is gone. */
-export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0 };
+    flat: how much of the bounce is gone. limp: how far a neck that holds nothing lets the head drop after each step. */
+export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0 };
 /** How much of that each part of the trunk takes. */
 const BENDS: Partial<Record<string, number>> = { spine1: .35, spine2: .7, neck: .8 };
 
@@ -369,7 +369,7 @@ export class Gait {
     const turn = (s: keyof typeof Qs) => {
       Q.fromArray(row, Qs[s]);
       const bend = !arms || s === 'pelvis' || Qs[s] >= LEGS ? 0 : BENDS[s] ?? 1;
-      if (bend) Q.premultiply(Q4.setFromEuler(euler.set(own.pitch * bend - (s === 'head' ? own.nod : 0), wind * (s === 'head' ? .15 : bend), (own.roll + rock) * bend + (s === 'head' ? own.loll : 0))));
+      if (bend) Q.premultiply(Q4.setFromEuler(euler.set(own.pitch * bend - (s === 'head' ? own.nod - own.limp * Math.sin(4 * Math.PI * phase - 1.2) : 0), wind * (s === 'head' ? .15 : bend), (own.roll + rock) * bend + (s === 'head' ? own.loll + 1.1 * own.limp * Math.sin(2 * Math.PI * phase - 1.2) : 0))));
       const share = !turned ? 0 : s === 'pelvis' || Qs[s] >= LEGS ? 1 : s === 'spine1' ? .7 : s === 'spine2' ? .35 : 0;
       return share ? Q.premultiply(Q4.setFromAxisAngle(UP, turned * share)) : Q;
     };

@@ -12,7 +12,7 @@ const TRAINED = new Set(['footman', 'captain', 'guard', 'shield', 'axeman', 'kni
 
 /** Fills own for gait.ts. pace: the eased speed, for a person of ordinary size. brake: how hard they pull up. */
 export function carriage(type: string, seed: number, pace: number, brake: number, loaded: boolean) {
-  own.pitch = own.roll = own.wind = own.rock = own.wide = own.dip = own.nod = own.loll = own.warp = own.drag = own.stiff = own.drop = own.flat = 0; own.bad = -1; own.swing = 1;
+  own.pitch = own.roll = own.wind = own.rock = own.wide = own.dip = own.nod = own.loll = own.warp = own.drag = own.stiff = own.drop = own.flat = own.limp = 0; own.bad = -1; own.swing = 1;
   const go = seg(pace, .3, 1.4), run = seg(pace, 1.3, 2.3), a = trait(seed, 1), b = trait(seed, 2), c = trait(seed, 3), d = trait(seed, 4);
   // Whoever comes heavily needs more to stop.
   const heavy = type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake * Math.max(1, heavy - .2); own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
@@ -28,7 +28,7 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.drag = (.5 + .4 * b) * go; own.stiff = (.03 + (1 - b) * .07) * go; own.warp = (.24 + .16 * c) * go * (own.bad ? 1 : -1);
     own.drop = (.1 + .05 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = 1 * go;
     own.pitch += mix(.04, .52, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.09 + .16 * trait(seed, 7)) * go; own.rock = .1 * go;
-    own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.18 + .32 * trait(seed, 9)); own.nod = mix(-.3, .3, trait(seed, 10));
+    own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.24 + .4 * trait(seed, 9)); own.limp = .3 + .18 * trait(seed, 12); own.nod = mix(-.3, .3, trait(seed, 10));
   } else if (TRAINED.has(type)) {
     own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run; own.dip -= .025 * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
     own.wind = (.14 + .12 * d) * go + .1 * run; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go + 1.1 * run; own.loll = (trait(seed, 5) - .5) * .14 * go;
