@@ -5,7 +5,7 @@ import { dornakStage } from './dornakStage.ts';
 import { BROW, BUCKLES, descent, DEED, DECK, DORNAK_POSE, FALLS, KNEELS, LANDS, POSTS, type Deed } from '../src/sim/dornak.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { BOARD, PARTS } from '../src/game/view/dornakDeck.ts';
-import { RAIL } from '../src/game/view/dornakCrew.ts';
+import { RAIL, sway } from '../src/game/view/dornakCrew.ts';
 
 const ease = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); }, v = new T.Vector3();
 /** Walks up, then does one thing from tick 120 on. */
@@ -203,4 +203,12 @@ test('when the wall stops it its tail comes on after it, and whips up and round'
   const s = await doing('ram'), lands = 120 + LANDS * DEED.ram, x: number[] = [], y: number[] = []; for (let t = lands + 2; t < lands + 40; t++) { s.draw(Math.round(t)); const p = s.joint('tail4').sub(s.joint('pelvis')); x.push(p.x); y.push(p.y); }
   const wide = Math.max(...x) - Math.min(...x), high = Math.max(...y) - y[0]; if (process.env.SHOW) console.log('whips', wide.toFixed(2), 'round', high.toFixed(2), 'up');
   assert.ok(wide > .55, `it whips ${wide.toFixed(2)} m round`); assert.ok(high > .45, `and ${high.toFixed(2)} m up`);
+});
+
+test('with every stride its head nods down and its tail comes up against it, and each rider is jolted on to his knees in his own time', async () => {
+  const s = await dornakStage(420, t => [0, t / 60, 0]), head: number[] = [], tail: number[] = []; for (let t = 200; t < 400; t += 2) { s.draw(t); head.push(s.joint('head').y); tail.push(s.joint('tail4').y); }
+  const span = (a: number[]) => Math.max(...a) - Math.min(...a), mid = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length, mh = mid(head), mt = mid(tail), against = head.reduce((x, y, i) => x + (y - mh) * (tail[i] - mt), 0) / Math.sqrt(head.reduce((x, y) => x + (y - mh) ** 2, 0) * tail.reduce((x, y) => x + (y - mt) ** 2, 0));
+  assert.ok(span(head) > .32, `its head nods ${span(head).toFixed(2)} m`); assert.ok(span(tail) > .35, `its tail moves ${span(tail).toFixed(2)} m`); assert.ok(against < -.6, `head and tail go together: ${against.toFixed(2)}`);
+  const low = POSTS.map(([x, z]) => { let best = 0, at = 0, least = 9; for (let k = 0; k < 50; k++) { const d = sway({ id: 'd', u: 0, dead: -1, phase: k / 100, going: 1 }, x, z, new Float32Array(3))[2]; if (d > best) { best = d; at = k; } least = Math.min(least, d); } return [at, best - least]; });
+  for (const [, deep] of low) assert.ok(deep > .22, `a rider gives ${deep.toFixed(2)}`); for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.abs(low[a][0] - low[b][0]) > 3, `${a} and ${b} dip together`);
 });

@@ -59,7 +59,7 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
 export function sway(b: Under, x: number, z: number, out: Float32Array, shot = 0) {
   const post = postAt(x, z), a = TAU * b.phase - [.35, .75, 1.3][post], k = clamp(b.going, 0, 1), big = [1, .8, 1.25][post];
   // one easy with his knees loose, one low over bent knees, one leaning back into the rail behind him with his legs well under him
-  out[0] = [.02, .15, -.09][post] + .09 * k * big * Math.sin(2 * a + .6); out[1] = .17 * k * big * Math.sin(a); out[2] = [.07, .34, .24][post] + k * (.06 + .08 * Math.sin(2 * a)) * big;
+  out[0] = [.02, .15, -.09][post] + .09 * k * big * Math.sin(2 * a + .6); out[1] = .17 * k * big * Math.sin(a); out[2] = [.07, .34, .24][post] + k * (.02 + .3 * (.5 + .5 * Math.sin(2 * a)) ** 3) * big; // each footfall jolts him down on to bent knees, and he comes up again slowly
   // between two shots: up on his toes over the rail to see where it went, hunkered down behind the boards, or leaning back on one leg to rest
   // and all of that is over as soon as they have to hold on
   const held = b.dead >= 0 ? s(b.dead, 0, .2) : b.deed && HOLD[b.deed] ? s(b.u, 0, .15) * (1 - s(b.u, .9, 1)) : 0, idle = (s(shot, .6, .8) + 1 - s(shot, .02, .16)) * (1 - held); out[0] += [.24, .16, -.16][post] * idle; out[1] += [-.05, .04, .16][post] * idle; out[2] += [-.05, .16, 0][post] * idle;

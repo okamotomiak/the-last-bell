@@ -233,7 +233,8 @@ export class Dornaks {
       const low = rig.limbs[i].side * .11 * sink; p.roll -= low / 2; p.twist -= i < 2 ? low : -low;
     }
     const wave = (n: number, at: number) => Math.cos(TAU * n * (steps.phase - at)), calm = (1 - on) * (1 - busy), wary = clamp(charge, 0, 1);
-    p.head += on * .08 * wave(2, .74); p.neck += on * .045 * wave(2, .66); p.tailYaw -= on * .72 * wave(1, .16); p.tail += on * .07 * wave(2, .3); p.curl += on * .09 * wave(2, .4);
+    const beat = on * (1 - busy); // the whole head and neck go down with each forefoot and the tail comes up against them
+    p.head += beat * .22 * wave(2, .74); p.neck += beat * .2 * wave(2, .66); p.tailYaw -= on * .72 * wave(1, .16); p.tail -= beat * .2 * wave(2, .7); p.curl += on * .09 * wave(2, .4);
     // The snout feels about as it goes. Left in peace it plucks a mouthful of grass now and then.
     p.jaw += (1 - wary) * (1 - busy) * (.18 * Math.sin(time * 1.3 + seed * 20) + .12 * Math.sin(time * 2.9 + seed * 7)) + on * .12 * wave(2, .9);
     const bite = time / 7.5 + seed * 5, m = Math.floor(bite), v = bite - m, eat = hash(m + Math.floor(seed * 997), 4) < .6 ? calm : 0, down = eat * swell(v, .12, .34, .66, .84);
