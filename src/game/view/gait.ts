@@ -166,14 +166,15 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
   }
 }
 /** How long this person's steps are beside the recorded ones. */
-export const stepOf = (seed: number) => .95 + .1 * (seed * 61 % 1);
+/** How long a person's steps are beside the recorded ones. Under a ladder they are short and quick. */
+export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'ladder' ? .82 : 1);
 /** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. */
 export function tread(w: Stride, far: number, speed: number, seconds: number, type: string, loaded: boolean, seed: number, K: number, anew: boolean) {
   w.pace = anew ? speed / K : w.pace + (speed / K - w.pace) * (1 - Math.exp(-seconds * 9));
   choose(w.shares, anew ? 1 : 1 - Math.exp(-seconds * 4.5), type, w.pace, loaded, type === 'zombie' ? seed * 997 % 1 : 0, ail.sore, ail.leg, ail.hurt);
   // Neighbours who set off together should not march in step.
   if (anew) w.phase = seed * 11;
-  w.phase += far / (strideOf(w.shares, w.pace) * stepOf(seed) * K);
+  w.phase += far / (strideOf(w.shares, w.pace) * stepOf(seed, type) * K);
 }
 
 const row = new Float32Array(ROW);

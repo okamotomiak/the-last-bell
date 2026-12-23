@@ -127,13 +127,13 @@ test('both hands follow the handle through the swing, clear of the head', () => 
   }
 });
 
-test('arrows stay nocked until the simulated release and clear the face', () => {
+test('an arrow is in the hand from the quiver on, stays there until the simulated release and clears the face', () => {
   for (const type of ['archer', 'bowman'] as const) for (const hurt of [[], ['armL'], ['armR']] as const) {
     for (let i = 0; i < 100; i++) {
       draw(type, [...hurt], ANIM.shoot, i / 100);
-      assert.equal(art['b'].arrow.n, i < 55 ? 1 : 0);
+      assert.equal(art['b'].arrow.n, i >= 9 && i < 55 ? 1 : 0, `${type} ${i}`);
       assert.ok(point('fore', 1, 0, -.255, 0).distanceTo(point('bow', 0, 0, -.07, 0)) < .02);
-      if (i >= 55) continue;
+      if (i < 9 || i >= 55) continue;
       const nock = point('arrow', 0, 0, -.8, 0);
       assert.ok(nock.distanceTo(point('fore', 0, 0, -.255, 0)) < .001);
       assert.ok(nock.distanceTo(point('head', 0, 0, .14, 0)) > .18);

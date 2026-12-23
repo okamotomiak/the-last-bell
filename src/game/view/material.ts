@@ -1,5 +1,6 @@
 // One patched standard material draws almost everything. Geometry says what a surface is made of, instances say how worn, burnt, selected or faded it is.
 import * as THREE from 'three';
+import { BEND } from './shooting.ts';
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
@@ -68,7 +69,7 @@ const VERT = /* glsl */ `
 #include <begin_vertex>
 vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
 transformed += aOff / iSc;
-vLocal = position * iSc + aOff;${RISE}${HEM}
+vLocal = position * iSc + aOff;${RISE}${HEM}${BEND}
 ${WIND}
 vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS; vA = iA; vB = iB; vLN = normal;
 vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
@@ -272,6 +273,6 @@ depth.onBeforeCompile = (s) => {
   Object.assign(s.uniforms, { uTime: uniforms.uTime, uWind: uniforms.uWind });
   s.vertexShader = s.vertexShader.replace('#include <common>', 'attribute vec4 aS; attribute vec4 iA; attribute vec4 iB; uniform float uTime; uniform vec3 uWind; varying float vBuild; varying float vG;\n#include <common>').replace('#include <begin_vertex>', `#include <begin_vertex>\nvG = iB.x;
     vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-    ${RISE}${HEM}${WIND}`);
+    ${RISE}${HEM}${BEND}${WIND}`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', 'varying float vBuild; varying float vG;\n#include <common>').replace('#include <clipping_planes_fragment>', 'if (vG > 0.3 || vBuild < 0.) discard;\n#include <clipping_planes_fragment>');
 };
