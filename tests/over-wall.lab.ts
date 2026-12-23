@@ -21,8 +21,9 @@ export async function watch(r: Recording, id: string) {
   for (const b of r.bodies) if (b?.kind === 'unit' && b.type) for (const s of [.1, .3, .5, .7, .9]) { const n = actorName(b.type as never, s); if (n && actors[n] && !loaded.has(n)) { loaded.add(n); await actors[n].load(n); } }
   let last: Drawn | undefined; const draw = people.draw;
   people.draw = function (this: typeof people, ...a: Parameters<typeof draw>) {
-    draw.apply(this, a); if (a[25] !== id || people.rehearsing) return;
-    const kind = actorName(a[0] as never, a[8])!, actor = actors[kind], i = actor.n - 1, { data, width } = actor.poses.value.image;
+    // A severed part is drawn after him as one more of his kind.
+    const kind = actorName(a[0] as never, a[8])!, actor = actors[kind], i = actor?.n; draw.apply(this, a); if (a[25] !== id || people.rehearsing) return;
+    const { data, width } = actor.poses.value.image;
     const bone = (k: number) => new Matrix4().fromArray(data, (i * width + k * 4) * 4).multiply(BIND.copy(actor.binds[k]).invert());
     const at = (k: number) => new Vector3().setFromMatrixPosition(bone(k)), chest = bone(0);
     last = { chest, hips: new Vector3().setFromMatrixPosition(chest), head: at(1), arms: [at(2), at(6)], hands: [at(10), at(11)], knees: [at(5), at(9)], boots: [5, 9].map(k => new Vector3(0, -.333, 0).applyMatrix4(bone(k))), code: a[2], kind, at: i };

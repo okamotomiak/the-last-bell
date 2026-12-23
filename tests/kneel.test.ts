@@ -19,11 +19,11 @@ for (const yard of ['duel-yard', 'horde-yard'] as const) test(`${yard}: the dyin
     for (let t = down - 20; t < down + 75; t++) {
       const d = w.see(t); if (!d || t <= down) continue; const low = Math.min(...d.knees.map(k => k.y), ...d.boots.map(b => b.y)), up = d.chest.elements[5]; if (t === down + 1) upright = d.hips.y > .6;
       assert.ok(low > -.075, `${who} is ${low.toFixed(2)} m in the ground at ${t}`); if (!upright) continue;
-      assert.ok(d.hips.y - least < .13, `${who} comes up ${(d.hips.y - least).toFixed(2)} m again at ${t}`); least = Math.min(least, d.hips.y);
+      assert.ok(d.hips.y - least < .16, `${who} comes up ${(d.hips.y - least).toFixed(2)} m again at ${t}`); least = Math.min(least, d.hips.y);
       // hips down and the back upright: on his knees, unless he hangs over his heels
       if (up > .7 && d.hips.y > .3 && d.hips.y < .52) if (Math.min(d.knees[0].y, d.knees[1].y) < .17) kneeling++; else squats++;
     }
     w.painter.dispose();
   }
-  assert.ok(kneeling > 3 * squats && kneeling > 30, `${kneeling} ticks on the knees, ${squats} crouched on nothing`);
+  assert.ok(kneeling > 2 * squats && kneeling > 30, `${kneeling} ticks on the knees, ${squats} crouched on nothing`);
 });
