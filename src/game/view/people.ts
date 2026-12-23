@@ -242,11 +242,11 @@ export const HY = 0, TP = 1, TR = 2, TY = 3, HP = 4, RX = 5, RZ = 6, RE = 7, RY 
   GX = 24, GY = 25, GZ = 26, GP = 27, GW = 28, GO = 29, GR = 30, GL = 31, GS = 32, GB = 33, RA = 34, LA = 35, /** how far the elbows are held up and out in front, clear of the chest */ GE = 36,
   /** the shield of someone fighting: where it is above the soles, how it is turned and how far that counts, then how far the whole body has stepped and turned from where they stand */ BX = 37, BY = 38, BZ = 39, BP = 40, BW = 41, BO = 42, OX = 43, OZ = 44, OW = 45, /** how far the hips and boots stand round from the way they face */ ST = 46, N = 47;
 export const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, seg = (p: number, a: number, b: number) => ease((p - a) / (b - a));
-export interface Walk { /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
+export interface Walk { /** How far the shield is held out of the way of the own weapon. */ aside: number; /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
       shows in the legs and how much above them. told: the painter reads the first of these from the recording, so they are not to be counted here. */ told?: boolean; phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
   /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; short: number; yaw: number; lies: number; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; free: boolean; /** how they stood when last seen alive */ stance: Stance }
-export const newWalk = (): Walk => ({ task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0],
+export const newWalk = (): Walk => ({ aside: 0, task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0],
   feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, along: 0, behind: 0, spin: 0, free: false, stance: newStance(N), clear: new Float32Array(12) });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [.02, -.55, -.18], captain: [.02, -.55, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
@@ -1043,10 +1043,11 @@ function fitShaft(right: number, left: number | undefined, scale: number, should
   }
 }
 
-/** The own shield short of theirs. The feet were moved from where the recording has them to make room. */
-function keepBehind(P: Float32Array, type: string, d: Duel, k: number) {
+/** The own shield short of theirs. The feet were moved from where the recording has them to make room. left: how much of the last pose is still in this one. */
+function keepBehind(P: Float32Array, type: string, d: Duel, k: number, w: Walk, left: number, ticks: number) {
+  P[BX] -= w.aside * left;
   const e = R0.elements, s = Math.sin(d.facing), c = Math.cos(d.facing);
-  behind(P, type, d, k, Math.atan2(e[8], e[10]), c * d.aside - s * d.back, -s * d.aside - c * d.back);
+  w.aside = behind(P, type, d, k, Math.atan2(e[8], e[10]), c * d.aside - s * d.back, -s * d.aside - c * d.back, w.aside, w.fresh ? Infinity : ticks);
 }
 /** The last word on where a weapon is, once chest, parry and arms are known: off the own body and in both hands. */
 function inHand(type: string, scale: number, shoulder: number, left: number, slid: number) {
@@ -1056,7 +1057,7 @@ function inHand(type: string, scale: number, shoulder: number, left: number, sli
 
 // Whoever came to fight is posed in combat.ts. Anyone else only puts their weight behind what they do.
 function fight(type: string, code: number, p: number, d: Duel, scale: number, seed: number, tick: number, amp: number) {
-  const attack = d.swing, incoming = d.incoming, recoil = d.reaction, impact = incoming?.result === 'hit';
+  p = d.after ?? p; const attack = d.swing, incoming = d.incoming, recoil = d.reaction, impact = incoming?.result === 'hit';
   if (type === 'zombie') { hunger(attack ? p : -1, seed, tick, amp, 0, d, scale); if (!d.bite) return; }
   else if (d.ready || code === ANIM.sweep) { combat(type, code === ANIM.sweep, p, d, scale, seed, tick, seg(amp, .3, .8)); if (!d.bite && d.ready && FIGHTS.has(type)) return; }
   if (attack && !FIGHTS.has(type)) {
@@ -1117,7 +1118,7 @@ function turnRound(w: Walk, ticks: number, most: number) {
 }
 /** How closely the drawn pose keeps up: exact while something lands, looser between blows, so that nothing jumps when a blow is broken off.
     After a blow that went home the weight comes back over about a third of a second. */
-const keen = (code: number, p: number, d: Duel) => 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' ? 0 : 1) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0);
+const keen = (code: number, p: number, d: Duel) => (p = d.after ?? p, 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' ? 0 : 1) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0));
 function cover(pose: Float32Array) {
   joint(boardTarget, R0, pose[BX], pose[BY], pose[BZ], pose[BP], pose[BW]);
   SH.decompose(O, boardQ, SV);
@@ -1597,7 +1598,7 @@ export class PeopleArt {
     const right = P[GR], left = P[GL], struck = under(fate), limps = LIMP / struck;
     if (down && w.stance.seen && tick) { const by = ease(prog * 60 / limps), was = w.stance.pose; for (let i = 0; i < N; i++) P[i] = mix(was[i], J[i], by); if (halved) halfStands(P, was, prog); }
     else for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
-    if (duel) keepBehind(P, type, duel, K);
+    if (duel) keepBehind(P, type, duel, K, w, 1 - k, dt * 60); else w.aside = 0;
     if (P[OX] || P[OZ] || P[OW]) joint(R0, R0, P[OX], 0, P[OZ], 0, P[OW]);
     // Hands go to a bow and leave it at an even pace instead of snatching at it.
     if (L.bow && !w.fresh) { P[GR] = clamp(J[GR], right - dt * 4.2, right + dt * 4.2); P[GL] = clamp(J[GL], left - dt * 5, left + dt * 5); }
@@ -1883,7 +1884,7 @@ export class PeopleArt {
       else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
       if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
       joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE], nod = 0; const there = grasp ? grasp.grasp(r ? 0 : 1, HELD) : 1, held = job ? 1 : grasp ? Math.min(1, there * 5) : bar ? (code === ANIM.pull ? seg(prog, .02, .34) : 1) : r ? P[GR] : P[GL];
-      const taking = (!!L.bow || !!grasp) && !job && led && held > .01 && held < .99; let solvedBend = bend;
+      const taking = (!!L.bow || !!grasp || !down) && !job && led && held > .01 && held < .99; let solvedBend = bend;
       if (job) {
         T.copy(r ? job.right : job.left).applyMatrix4(R0); if (over && bar && ascent) fromRung(over, ascent, r, K);
         T.applyMatrix4(INV.copy(PV).invert());
@@ -1901,7 +1902,7 @@ export class PeopleArt {
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
         else this.held(type, r, code, P, slide);
         bend = reach(M1, PV, s, T.sub(V1).multiplyScalar(taking ? 1 : Math.min(1, held)).add(V1), shoulder, 0, L.bow && !r ? 0 : P[GE], grasp ? 1 : duel?.ready);
-        // A hand goes to a bow, and from it, by turning the arm there. Moving only the target would throw the elbow over.
+        // A hand goes to a weapon, and from it, by turning the arm there. Moving only the target would throw the elbow over.
         if (taking) { const t = seg(held, 0, 1); solvedBend = bend; ARM.extractRotation(M1); joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); turnArm(M1, t); bend = mix(r ? P[RE] : P[LE], bend, t); } }
       const caught = !!m && !apart && m.part === (r ? 'armR' : 'armL');
       if (caught && into) { joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], 0, r ? P[RZ] : P[LZ]); bend = mix(bend, limbInto(M1, UA, WRIST, TEETH, V1.setFromMatrixColumn(feet, 2), -1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }

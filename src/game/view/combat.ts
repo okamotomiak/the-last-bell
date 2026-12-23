@@ -117,7 +117,7 @@ const bent = (w: Arms, blow: Blow, at: Float32Array) => w.board ? w.lean * .7 + 
     exactly there at 55% of the swing. */
 function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: number) {
   const known = d.lands, open = known ? known.result === 'hit' || known.result === 'evade' : !SHIELDED.has(d.foe) && d.foe !== 'knight';
-  const parried = known ? known.result === 'parry' : !open && !SHIELDED.has(d.foe), spear = type === 'guard', n = d.blow, dog = d.foe === 'dog' ? 1 : 0;
+  const parried = known ? known.result === 'parry' : !open && !SHIELDED.has(d.foe), spear = type === 'guard', n = d.blow, dog = d.foe === 'dog' || d.floored && !d.cleave ? 1 : 0; // whoever lies on the ground is no higher
   const shove = d.swing!.bash || type === 'shield' && n % 3 === 1 && !parried && !dog;
   const cuts = CUTS[w.two ? type === 'knight' ? 'long' : 'axe' : 'sword'];
   // Behind a big shield there is no room for the wide cut from the left.
@@ -140,7 +140,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   const high = d.cleave ? d.cleave / k : (dog ? .56 : parried ? 1.36 : open ? d.foe === 'troll' ? 1.3 : spear ? 1.12 : 1.18 : shove ? 1.12 : 1.24) + d.height / k;
   const goal = parried ? half : open ? 2 * half - (dog ? .3 : known?.result === 'evade' ? .34 : .06) : half + (shove ? 0 : .03);
   shoulder(met[1] * coil, bent(w, blow, met) + (spear ? 0 : .42 * dog), w.low + .05 + .09 * dog);
-  let [pitch, yaw] = blow.lands;
+  let [pitch, yaw] = blow.lands; const past = w.board === 'tower' && blow.clip === 'thrust';
   if (dog) { pitch = .75; yaw *= .5; }
   if (parried) { pitch = -.62; yaw = Math.sign(blow.lands[1] || 1) * .62; }
   const far = goal - .02, aim = spear ? 1.44 : clamp((far - arm[2] - .37) / (Math.cos(yaw) * Math.cos(pitch)), w.good * (type === 'knight' ? .55 : .75), w.tip * .94);
@@ -151,6 +151,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     const roll = blow.lands[2], s = Math.sin(yaw), c = Math.cos(yaw);
     hand[0] = -s * Math.cos(pitch) * aim - Math.sin(roll) * w.edge * c; hand[1] = high + Math.sin(pitch) * aim + Math.cos(roll) * w.edge; hand[2] = far - c * Math.cos(pitch) * aim + Math.sin(roll) * w.edge * s;
     hand[0] = clamp(hand[0], -.42, .22);
+    if (past) { hand[0] = -.4; yaw = .36; } // round the rim of the big shield, not through it
   }
   // Step in as far as the arm falls short, and give ground when there is no room to swing.
   const dx = hand[0] - arm[0], dy = hand[1] - arm[1], out = Math.sqrt(Math.max(.04, REACH * REACH - dx * dx - dy * dy));
@@ -159,7 +160,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   // A long handle needs its hands well in front of the chest, or the arms fold up behind it.
   if (w.two) step = Math.min(step, Math.max(-.24, hand[2] - arm[2] - .2));
   if (shove) step = clamp(half - .5, -.05, .2) + .1;
-  if (spear) hand[2] = Math.min(arm[2] + out * .93, far - step - .46); else hand[2] = Math.min(hand[2] - step, arm[2] + out);
+  if (spear) hand[2] = Math.min(arm[2] + out * .93, far - step - .7); else hand[2] = Math.min(hand[2] - step, arm[2] + out);
   // Behind the big shield it is the step that carries the blow, not the arm alone.
   if (w.board) step = Math.min(step, .22); if (w.board === 'tower') step = Math.max(step, .1);
   const lunge = seg(p, .25, .51) * (1 - seg(p, .74, 1));
@@ -192,7 +193,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   const b = d.cleave ? SIDEWAYS : blow.back, e = blow.through, whip = go * u; // the blade comes last
   toward(back, b[0], b[1], b[2], b[3], b[4], b[5]);
   wield(mix(F[GX], hand[0], go), mix(F[GY], hand[1], go), mix(F[GZ], hand[2], go), mix(F[GP], pitch, whip), mix(F[GW], yaw, whip), mix(F[GO], blow.lands[2], go));
-  toward(through, e[0], e[1], e[2], e[3], e[4], e[5]);
+  toward(through, past ? -.34 : e[0], e[1], e[2], e[3], e[4], e[5]);
   if (jolt) { const spring = w.edge ? 1.6 : 1; F[GP] -= .5 * spring * jolt; F[GY] += .06 * spring * jolt; F[GZ] -= .1 * spring * jolt; } // a heavy head springs back further
   toward(rest, F0[GX], F0[GY], F0[GZ], F0[GP], F0[GW], F0[GO]);
   F[GE] = blow.lands[2] > 1 ? (d.cleave ? 1 : .8) * back * (1 - rest) : .25 * back * (1 - rest);
@@ -221,10 +222,10 @@ function heave(p: number, d: Duel | undefined, k: number) {
   F[HY] = .12 + .06 * back * (1 - rest) + .03 * go * (1 - rest); F[HW] = -clamp(F[OW] + F[TY], -1.15, 1.15); F[HP] = -.3 - .25 * back * (1 - go);
   // The victim is only as tall as his hip. For a head he lifts hands and club to where it is, so that the whole length of it comes round there.
   const far = d?.swing ? clamp(d.gap / k, .7, 1.7) : 1.15, head = (d?.cleave ?? 0) > 1.4, high = head ? d!.cleave! / k + .04 : .8 + (d?.height ?? 0) / k, hold = head ? high + .06 : .96;
-  F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + clamp(far - .95, 0, .3) * go + .34 * on, shows); F[OX] *= 1 - shows;
+  F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + (.15 * seg(far, .7, .85) + clamp(far - .95, 0, .2)) * go + .33 * on, shows); F[OX] *= 1 - shows;
   toward(back, -.43, .88, -.14, .3, -2.75, 1.1);
   const reach = Math.max(.3, clamp(far - F[OZ] - .62, .3, .52));
-  wield(mix(F[GX], -.1, go), mix(F[GY], hold, go), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((hold - high) / .6, -.3, .5)), go), mix(F[GW], 0, u * go), mix(F[GO], 1.5, go));
+  wield(mix(F[GX], -.1, go), mix(F[GY], hold, go), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((hold - high) / .6, -.3, .5)), go), mix(F[GW], .22, u * go), mix(F[GO], 1.5, go)); // turned a little past him: the drawn club trails the pose by a tick or two
   // Nothing stops that much wood: it drags arms, shoulders and hips on round with it, and he has to catch himself with a step.
   toward(on, .32, head ? 1.1 : .92, .2, head ? -.2 : .2, 2.35, 1.6); // level where it takes a head, else it sinks low
   const drag = on * shows; F[TY] += .3 * drag; F[OW] += .22 * drag; F[TP] += .1 * Math.sin(PI * v) * shows; F[HY] += .05 * Math.sin(PI * v);
@@ -234,7 +235,8 @@ function heave(p: number, d: Duel | undefined, k: number) {
   const fling = seg(p, .4, .6), free = seg(p, .02, .2) * (1 - seg(p, .84, 1));
   J[LX] = mix(J[LX], mix(-1.15 * back, .8, fling), free); J[LZ] = mix(J[LZ], mix(.2, .5, fling), free); J[LE] = mix(J[LE], mix(-.75, -.35, fling), free); J[LY] *= 1 - free;
   F[GL] = 0; F[GE] = .55 * shows;
-  catches = .36 * seg(p, .53, .64) * (1 - seg(p, .84, 1));
+  // The front boot goes far out ahead as the hips turn in, and is down before the club gets there.
+  catches = .36 * seg(p, .3, .42) * (1 - seg(p, .84, 1));
 }
 
 /** What comes at them: the shield or the blade goes to meet it, the knees and elbows give, and a hit throws back what it struck. */
@@ -324,10 +326,21 @@ export function clear(G: number[], C: number[], type: string, k: number, left: n
 
 /** Half of how wide and how high each shield is. */
 const BOARD: Record<string, number[]> = { footman: [.3, .3], guard: [.24, .36], shield: [.34, .62] };
+/** How far aside the own shield has to go for a weapon that would come through it: past the rim on the sword side, and only as far as the point is through. */
+function rim(F: Float32Array, w: Arms, [wide, high]: number[]) {
+  wide += .01; const top = F[BY] + high, c = Math.cos(F[BW]), s = Math.sin(F[BW]), long = Math.cos(F[GP]);
+  const x = F[GX] - F[BX], z = F[GZ] - F[BZ], dx = Math.sin(F[GW]) * long, dz = Math.cos(F[GW]) * long, at = x * s + z * c - .13, on = dx * s + dz * c;
+  if (at > 0 || on < .05) return 0;
+  const l = -at / on, over = (x + dx * l) * c - (z + dz * l) * s + wide + .04, y = F[GY] - Math.sin(F[GP]) * l;
+  return over <= 0 || over >= wide * 1.6 ? 0 : Math.min(over, .3) / c * seg(w.tip - l, -.15, .06) * seg(top + .3 - y, 0, .3) * (1 - seg(over, wide, wide * 1.6));
+}
+/** How far a shield goes aside in one tick, in metres: an arm takes it there, it does not jump. */
+const SLIDE = .04;
 /** The last word on the shield, in the pose as it is drawn: short of every enemy's shield, and with the own face behind it.
-    yaw, x and z: how they stand in the world. sx and sz: how far that is from where the walls were measured. */
-export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: number, sx: number, sz: number) {
-  const size = BOARD[type]; if (!size || !d.walls || P[BO] < .3) return;
+    yaw, x and z: how they stand in the world. sx and sz: how far that is from where the walls were measured.
+    aside: how far it is held out of the way of the own weapon already, not yet in P, and ticks: since then. Returns how far it is now. */
+export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: number, sx: number, sz: number, aside = 0, ticks = Infinity) {
+  const size = BOARD[type]; if (!size || !d.walls || P[BO] < .3) return 0;
   const c = Math.cos(yaw), s = Math.sin(yaw), co = Math.cos(P[OW]), so = Math.sin(P[OW]);
   for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 18; i += 3) {
     const wx = d.walls[i], wz = d.walls[i + 1], far = d.walls[i + 2]; if (far > 8) continue;
@@ -340,9 +353,11 @@ export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: n
   }
   // Never into the own chest: from there the arm gives no further.
   P[BZ] = Math.max(P[BZ], .21 + .2 * Math.abs(Math.sin(P[BW])));
+  const most = SLIDE * ticks; aside += clamp(rim(P, ARMS[type], size) - aside, -most, most); P[BX] += aside;
   // The board covers the face, it does not cut into it: lean less rather than put the head through.
   const cw = Math.cos(P[BW]), sw = Math.sin(P[BW]), top = P[BY] + size[1] * Math.cos(P[BP]) - 1.36;
   if (top > 0) { const lack = .66 * Math.sin(P[TP]) * cw + .3 - (P[BX] * sw + P[BZ] * cw + .3 * P[BP]); if (lack > 0) P[TP] -= Math.min(.6, lack / .66) * Math.min(1, top * 8); }
+  return aside;
 }
 
 const take = (i: number, t: number) => { J[i] = mix(J[i], F[i], t); };
@@ -376,7 +391,7 @@ function footwork(w: Arms, p: number, half: number, struck: number, tall: number
   // No further from the hips than a leg gets without being thrown out stiff, and low enough for the front knee to bend over its boot.
   // To strike he sets the back boot further back, pushes off from it, and brings it up after him.
   const set = .13 * seg(p, .02, .1) * (1 - seg(p, .66, .76)) * (1 - tall), follow = .19 * seg(p, .6, .66) * (1 - tall), out = PACE * calm;
-  const behind = follow + Math.max(mix(-.37, -.34, tall), -wide - F[OZ] - .2 * struck + gives - set - out * (1 - pace(t, 1))), ahead = Math.min(mix(.35, .28, tall) + .5 * catches, catches + wide + .02 - F[OZ] + step - out * (1 - pace(t, 0)) - .08 * seg(p, .02, .1) * (1 - seg(p, .2, .3)));
+  const behind = follow + Math.max(mix(-.37, -.34, tall), -wide - F[OZ] - .2 * struck + gives - set - out * (1 - pace(t, 1))), ahead = Math.min(mix(.35, .28, tall) + .5 * catches, catches + wide + .02 - F[OZ] + step - out * (1 - pace(t, 0)) - .14 * seg(p, .02, .1) * (1 - seg(p, .2, .3)));
   const low = Math.max(F[HY], ANKLE - Math.sqrt(mix(.715, .735, tall) ** 2 - ahead * ahead), ANKLE - Math.sqrt(.735 * .735 - behind * behind));
   leg(true, behind, low, .3 + .5 * push); leg(false, ahead, low, -.3 * seg(p, .16, .28) * (1 - seg(p, .42, .54)));
 }
@@ -408,9 +423,9 @@ const grope = (t: number, own: number) => Math.max(0, Math.sin(t * (1.1 + .6 * o
 /** One arm of the dead. rest: how high it hangs, gr: how far it reaches of itself, lead: whether this one goes first. */
 function claw(s: boolean, lead: boolean, grab: boolean, p: number, over: number, held: number, rest: number, gr: number) {
   const late = lead ? 0 : .1, up = p < 0 ? 0 : seg(p, .02 + late, .32 + late) * (1 - seg(p, .36 + late, .53 + late)), q = p < 0 ? 0 : clamp((p - .35 - late) / .2, 0, 1), out = q * q * (3 - 2 * q) * (1 - seg(p, .72, 1));
-  // The claws come down on the shoulders and hook there.
-  J[s ? RX : LX] = mix(-rest - .8 * gr - (grab ? lead ? .95 : .55 : lead ? 1.55 : .25) * up, (grab ? lead ? -1.02 : -.86 : lead ? -1.18 : -.72) + .25 * J[TP] + .9 * over, out);
-  J[s ? RE : LE] = mix(-.34 - .5 * rest - .25 * gr - (lead ? .85 : .5) * up, (lead || grab ? -.22 : -.7) - .55 * held, out);
+  // The claws are drawn up before the chest, with the elbow bent, and are thrown out from there. They hook where they land.
+  J[s ? RX : LX] = mix(-rest - .8 * gr - (grab ? lead ? .5 : .35 : lead ? .55 : .15) * up, (grab ? lead ? -1.02 : -.86 : lead ? -1.18 : -.72) + .25 * J[TP] + .9 * over, out);
+  J[s ? RE : LE] = mix(-.34 - .5 * rest - .25 * gr - (lead ? 1.25 : .8) * up, (lead || grab ? -.22 : -.7) - .55 * held, out);
   J[s ? RZ : LZ] = (s ? -1 : 1) * (.12 + .1 * rest + (grab ? .42 : .16) * up - .2 * out); J[s ? RY : LY] = 0; J[s ? WR : WL] = .45 - .35 * gr - .3 * out;
 }
 /** Puts a claw on the board it comes down on, at the height of the chest and no further, and lets it bounce off. far: from the shoulder to
@@ -427,20 +442,20 @@ export function hunger(p: number, seed: number, tick: number, amp: number, strid
   const gr = grope(t, (seed * 311 % 1)) * (.35 + .5 * close), gl = grope(t, (seed * 173 % 1)) * (.35 + .5 * close);
   const back = p < 0 ? 0 : seg(p, .04, .34) * (1 - seg(p, .36, .5)), u = p < 0 ? 0 : clamp((p - .33) / .22, 0, 1), fall = u * u * (3 - 2 * u) * (1 - seg(p, .74, 1));
   const missed = d?.lands?.result === 'evade', over = missed ? seg(p, .54, .68) * (1 - seg(p, .78, 1)) : 0, held = p > .55 && !missed ? 1 - seg(p, .7, .92) : 0;
-  const worry = held * Math.sin((p - .55) * 46) * .16, way = right ? 1 : -1, after = both ? seg(p, .54, .64) * (1 - seg(p, .74, 1)) : 0; // the other shoulder follows with the other hand
-  J[TP] = .24 + .1 * amp + .1 * close + .05 * sway - .2 * back + .5 * fall + .3 * over;
-  J[TY] = .1 * drift + way * (both ? -.3 * back + .34 * fall - .5 * after : -.55 * back + .5 * fall); J[TR] = .14 * stride * amp + .09 * drift + way * (.12 * fall + .22 * over);
-  J[HP] = -J[TP] * .62 - .1 * close - .16 * fall + .1 * sway; J[HW] = -J[TY] * .8 + worry;
+  const snap = p < 0 ? 0 : seg(p, .47, .56) * (1 - seg(p, .6, .8)), worry = held * Math.sin((p - .55) * 46) * .16, way = right ? 1 : -1, after = both ? seg(p, .54, .64) * (1 - seg(p, .74, 1)) : 0; // the other shoulder follows with the other hand
+  J[TP] = .24 + .1 * amp + .2 * close + .05 * sway + .06 * back + .42 * fall + .3 * over;
+  J[TY] = .1 * drift + way * (both ? -.3 * back + .34 * fall - .5 * after : -.6 * back + .62 * fall); J[TR] = .14 * stride * amp + .09 * drift + way * (.12 * fall + .22 * over);
+  J[HP] = -J[TP] * .62 - .1 * close - .16 * fall + .1 * sway + .2 * back - .3 * snap; J[HW] = -J[TY] * .8 + worry;
   // Either one claw comes down over the shoulder and the other hangs back, or both arms open wide and close on him, one after the other.
-  claw(true, right, both, p, over, held, .12 + .62 * (seed * 71 % 1) * (1 + .3 * close), gr);
-  claw(false, !right, both, p, over, held, .12 + .62 * (seed * 43 % 1) * (1 + .3 * close), gl);
+  claw(true, right, both, p, over, held, .12 + .62 * (seed * 71 % 1) + .3 * close, gr);
+  claw(false, !right, both, p, over, held, .12 + .62 * (seed * 43 % 1) + .3 * close, gl);
   if (!d) return;
   const give = d.reaction, side = SIDE[d.theirs % 3], half = d.gap * .5 / k, still = close * (1 - seg(amp, .15, .6));
   F[HY] = .05 + .03 * Math.abs(sway) + .05 * back + .08 * fall + .05 * over;
   F[OZ] = .05 * sway - .06 * back + clamp(2 * half - .72, .06, .34) * fall + .12 * over; F[OX] = .05 * drift + way * .16 * over; F[OW] = way * (-.16 * back + .14 * fall);
   // They run up against the shield or the body, and do not come out behind it.
   const past = F[OZ] + .64 * Math.sin(J[TP]) - 2 * half + (SHIELDED.has(d.foe) ? .56 : .3);
-  if (past > 0) { const give = Math.min(past, F[OZ] + .22); F[OZ] -= give; J[TP] -= Math.min(.7, (past - give) * 1.8); }
+  if (past > 0) { const give = Math.min(past, F[OZ] + .34); F[OZ] -= give; J[TP] -= Math.min(.7, (past - give) * 1.8); }
   if (d.swing && SHIELDED.has(d.foe) && d.lands?.result !== 'hit' && d.lands?.result !== 'evade') for (const s of [true, false]) {
     const lead = s === right, late = lead ? 0 : .1; if (!lead && !both) continue;
     const bounce = seg(p, .55 + late, .6 + late) * (1 - seg(p, .62 + late, .78 + late));
@@ -454,7 +469,8 @@ export function hunger(p: number, seed: number, tick: number, amp: number, strid
   J[OX] = F[OX] * close; J[OZ] = F[OZ] * close; J[OW] = F[OW] * close;
   const lame = (seed * 13 % 1) < .5 ? .07 : -.07, step = p < 0 ? 0 : seg(p, .16, .28) * (1 - seg(p, .7, .88)), push = .15 + .45 * fall;
   // It falls into a long step and pulls the other foot up after it.
-  const ahead = .13 + .3 * step + lame - F[OZ], behind = -.15 + lame - F[OZ];
+  // Between bites it treads on the spot and shoves, first off one foot, then off the other.
+  const tread = .1 * way * Math.sin(t * 2.4 + seed * 31) * still * (1 - step), ahead = .13 + .3 * step + lame - F[OZ] + tread, behind = -.15 + lame - F[OZ] - tread;
   leg(true, right ? behind : ahead, F[HY], right ? push : 0); leg(false, right ? ahead : behind, F[HY], right ? 0 : push);
   stand(still);
 }

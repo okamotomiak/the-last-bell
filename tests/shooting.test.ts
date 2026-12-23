@@ -170,6 +170,24 @@ test('the hand that let the string go sinks to the thigh, a crossbow kicks, and 
   assert.ok(Math.abs(tempo(.25, .37) - tempo(.25, .1)) > .02);
 });
 
+test('an archer looks down at the nock, an orc lets his elbow sink after the shot, and a crossbow throws its man back', () => {
+  for (const kind of ['archer', 'orcbow'] as Kind[]) {
+    let down = 0, high = 0;
+    shots(kind, 190, (p, t) => {
+      if (p === undefined || t < 250) return;
+      if (p > .2 && p < .23) down = Math.max(down, -Math.asin(new Vector3().setFromMatrixColumn(bone(kind, 1), 2).normalize().y));
+      if (p > .69 && p < .7) high = palm(kind, true).y;
+    });
+    if (process.env.SHOW) console.log(kind, down, high);
+    assert.ok(down > .55, `${kind} bows his head by ${down}`);
+    if (kind === 'orcbow') assert.ok(high < .95, `his hand is still up at ${high}`);
+  }
+  let before = 0, after = 0, long = 0;
+  shots('crossbow', 252, p => { if (p === undefined) return; const z = new Vector3().setFromMatrixPosition(bone('crossbow', 1)).z; if (p > .53 && p < .55) before = z; else if (p > .55 && p < .61) { after = Math.max(after, before - z); if (before - z > .04) long++; } });
+  if (process.env.SHOW) console.log(after, long);
+  assert.ok(after > .06 && long > 5, `his head goes back by ${after}, for ${long} ticks`);
+});
+
 test('the elbow of the hand that let go comes down without a whip', () => {
   for (const kind of ['archer', 'orcbow'] as Kind[]) {
     const { far, see } = leaps();

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { actorName } from '../src/game/view/cast.ts';
-import { PeopleArt, newWalk, GY, SYY, SZ } from '../src/game/view/people.ts';
+import { PeopleArt, newWalk, GW, GY, LE, RE, SR, SYY, SZ } from '../src/game/view/people.ts';
 import { stepOf } from '../src/game/view/gait.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
@@ -85,6 +85,23 @@ test('runners stand tall over the pushing leg, the sword arm swings, and the axe
   assert.ok(wide(high) > .06, `the axe goes up and down ${wide(high)}`);
   // With a ladder on the shoulder they once took steps so short that their legs seemed to spin.
   assert.ok(stepOf(.5, 'ladder') >= stepOf(.5));
+});
+
+test('an axeman’s axe sways with his steps, a dead forearm dangles after its elbow, and a shield turns with the shoulder', () => {
+  const moves = (kind: Kind, slot: number, pace: number, seed: number) => {
+    const walk = newWalk(), v: number[] = [];
+    for (let t = 1; t < 160; t++) {
+      walk.d = t * pace / 60; for (const x of art.all) x.begin(); pen.reset();
+      art.draw(kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.move, 0, pace, walk, t / 60, 1 / 60, seed, 1, 0, 0, 1, [], t);
+      if (t > 90) v.push(walk.pose[slot]);
+    }
+    return wide(v);
+  };
+  for (const seed of SEEDS) {
+    const axe = [GY, GW].map(k => moves('axeman' as Kind, k, 2.1, seed)), arm = moves('zombie' as Kind, seed * 997 % 1 > .5 ? LE : RE, 2.5, seed), board = moves('footman' as Kind, SR, 2.2, seed);
+    if (process.env.SHOW) console.log(axe, arm, board);
+    assert.ok(axe[0] > .05 && axe[1] > .2, `${seed}: the axe moves by ${axe}`); assert.ok(arm > .3, `${seed}: the forearm by ${arm}`); assert.ok(board > .25, `${seed}: the shield by ${board}`);
+  }
 });
 
 test('an orc charges bent low on wide feet', () => {

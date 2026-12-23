@@ -9,6 +9,7 @@ import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { D } from './designs.ts';
 import { RAPIER } from './lab.ts';
+import { Matrix4, Vector3 } from 'three';
 
 // Load the shipped models the way the game does, with a blank picture for the texture.
 const web = globalThis.fetch;
@@ -61,6 +62,24 @@ test('a blow is stepped into: the front boot goes ahead, the hips after it, and 
   }
   const said = `front boot ${(all[0] / sorts).toFixed(3)}, hips ${(all[1] / sorts).toFixed(3)} m ahead on average`;
   assert.ok(all[0] / sorts > .2 && all[1] / sorts > .12, said);
+});
+
+test('a boot that is set somewhere else in a fight is lifted off the ground, not pushed over it', async () => {
+  let slid = 0, n = 0;
+  for (const [kind, foe] of [['guard', 'footman'], ['knight', 'footman'], ['guard', 'shield']] as const) {
+    const r = fight(kind, foe, 700), s = await stage(r), boots = [new Matrix4(), new Matrix4()], was = [new Vector3(NaN), new Vector3(NaN)], v = new Vector3();
+    for (const a of [kind, foe]) { const actor = s.p.people['actors'][a], set = actor.set.bind(actor); actor.set = (i: number, m: Matrix4, b: number) => { if (i === 14 || i === 15) boots[i - 14].copy(m); set(i, m, b); }; }
+    const draw = s.p.people.draw.bind(s.p.people), who = kind;
+    s.p.people.draw = ((...a: Parameters<typeof draw>) => {
+      draw(...a); if (a[0] !== who || s.p.people.rehearsing) return;
+      // the ball of each boot, while it is within a finger's breadth of where it stands
+      boots.forEach((m, i) => { v.set(0, -.418, .125).applyMatrix4(m); const by = Math.hypot(v.x - was[i].x, v.z - was[i].z); if (a[14]! > 200 && v.y - a[1].elements[13] < .045 && by < .3) { slid += by; n++; } was[i].copy(v); });
+    }) as typeof draw;
+    for (let t = 150; t < 699; t++) s.at(t);
+    s.p.dispose();
+  }
+  if (process.env.SHOW) console.log('slip', slid / n * 6000);
+  assert.ok(n > 500 && slid / n * 60 < .042, `boots slide ${(slid / n * 6000).toFixed(1)} cm a second over the ground`);
 });
 
 test('a bowman riding a Dornak rides low, over his own boots and not out ahead of them', async () => {
