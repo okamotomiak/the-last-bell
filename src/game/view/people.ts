@@ -163,7 +163,7 @@ const shapes = {
   /** right hand at the trigger, bow towards +z, groove on top */
   crossbow: () => kit(k => { k.box(0.05, 0.06, 0.5, { c: '#8a5a34', s: 'wood', ax: 2, at: [0, 0, 0.23] }, 0.012).box(0.048, 0.095, 0.26, { c: '#8a5a34', s: 'wood', ax: 2, at: [0, -0.028, -0.12], r: [-0.1, 0, 0] }, 0.018).box(0.02, 0.012, 0.36, { c: COL.cutWood, s: 'wood', ax: 2, at: [0, 0.033, 0.26] }, 0.003).pole(0.026, 0.026, 0.054, 8, { c: '#e6dcc4', at: [0, 0.028, 0.07], r: [0, 0, PI / 2] }).box(0.012, 0.015, 0.2, { c: COL.ironL, s: 'iron', at: [0, -0.06, -0.03], r: [0.16, 0, 0] }, 0.003);
     const p = (i: number): [number, number, number] => { const a = i / 4; return [a * 0.37, 0.02, 0.46 - a * a * 0.12]; }; for (let i = -4; i < 4; i++) k.bar(p(i), p(i + 1), 0.021 - Math.abs(i + 0.5) * 0.0024, { c: '#93a2aa', s: 'iron' }, 5); k.geo(new THREE.TorusGeometry(0.04, 0.017, 4, 8), { c: COL.rope, s: 'rope', at: [0, 0.0, 0.445], r: [0, PI / 2, 0] }).geo(new THREE.TorusGeometry(0.074, 0.01, 4, 10), { c: COL.ironL, s: 'iron', at: [0, 0, 0.545], r: [PI / 2, 0, 0] }); }),
-  quarrel: () => kit(k => { k.box(0.018, 0.018, 0.34, { c: COL.cutWood, s: 'wood', ax: 2, at: [0, 0, 0.17] }, 0.003).geo(new THREE.ConeGeometry(0.026, 0.1, 4), { c: COL.ironL, s: 'iron', at: [0, 0, 0.38], r: [PI / 2, 0, 0] }); for (const s of [-1, 1]) k.box(0.05, 0.006, 0.11, { c: COL.ochre, at: [s * 0.022, 0.006, 0.06], r: [0, 0, s * 0.4] }, 0.001); }),
+  quarrel: () => kit(k => { k.box(0.026, 0.026, 0.34, { c: COL.cutWood, s: 'wood', ax: 2, at: [0, 0, 0.17] }, 0.003).geo(new THREE.ConeGeometry(0.026, 0.1, 4), { c: COL.ironL, s: 'iron', at: [0, 0, 0.38], r: [PI / 2, 0, 0] }); for (const s of [-1, 1]) k.box(0.05, 0.006, 0.11, { c: COL.ochre, at: [s * 0.022, 0.006, 0.06], r: [0, 0, s * 0.4] }, 0.001); }),
   /** chalk on one side, ochre on the other, the bell of the keep on the chest and steel showing at the neck */
   surcoat: () => kit(k => { const p: [number, number][] = [[0.335, -0.5], [0.3, -0.26], [0.232, -0.02], [0.212, 0.06], [0.24, 0.3], [0.255, 0.45], [0.19, 0.535]], half = (a: number, c: string) => k.geo(new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), 5, a, PI).scale(1, 1, 0.76), { c }).geo(new THREE.LatheGeometry([new THREE.Vector2(0.34, -0.51), new THREE.Vector2(0.333, -0.45)], 5, a, PI).scale(1, 1, 0.76), { c: COL.verdD }); half(0, COL.chalk); half(PI, '#dd9a3f');
     k.geo(lathe([[0.2, 0.52], [0.125, 0.57], [0.115, 0.66]], 10, 0.82), { c: COL.ironL, s: 'iron' }).geo(lathe([[0.122, 0.635], [0.126, 0.665], [0.11, 0.67]], 10, 0.82), { c: COL.bronze, s: 'bronze' }).geo(lathe([[0.228, 0.0], [0.232, 0.075]], 10, 0.79), { c: COL.dark, s: 'skin' }).box(0.09, 0.085, 0.03, { c: COL.bronze, s: 'bronze', at: [0, 0.038, 0.185] }, 0.01);
@@ -1277,7 +1277,7 @@ export class PeopleArt {
       const u = seg(prog, aim.BOLT[0] + .01, aim.BOLT[1]);
       joint(M3, B, 0, .048, .085).decompose(PW, boardQ, SV); joint(M3, PV, 0, 0, 0, PI / 2 + .1).decompose(O, boardTurn, SV);
       V3.setFromMatrixPosition(HR); QW.slerpQuaternions(boardTurn, boardQ, u);
-      O.set(0, -.02, -.12).multiplyScalar(K).applyQuaternion(QW).add(V3).lerp(PW, seg(u, .8, 1));
+      O.set(0, -.02, -.05).multiplyScalar(K).applyQuaternion(QW).add(V3).lerp(PW, seg(u, .8, 1));
       this.put('quarrel', M3.compose(O, QW, SV), null);
     }
   }

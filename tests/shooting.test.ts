@@ -8,6 +8,7 @@ import { actorName } from '../src/game/view/cast.ts';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { WorkPose } from '../src/game/view/work.ts';
 import { ANIM } from '../src/sim/tune.ts';
+import { LOOSE, tempo } from '../src/game/view/shooting.ts';
 
 // Load the shipped models the way the game does, with a blank picture for the texture.
 const web = globalThis.fetch;
@@ -145,4 +146,17 @@ test('draw stays small enough to be sped up', () => {
   const sizes = [...out.matchAll(/^Bytecode length: (\d+)/gm)].map(m => +m[1]);
   assert.ok(sizes.length && Math.max(...sizes) > 20000, 'draw was compiled');
   assert.ok(Math.max(...sizes) < 60 * 1024, `draw is ${Math.max(...sizes)} bytes`);
+});
+
+test('the hand that let the string go sinks to the thigh, a crossbow kicks, and neighbours do not keep time', () => {
+  for (const kind of ['archer', 'orcbow'] as Kind[]) shots(kind, 190, (p, t) => {
+    if (p === undefined || t < 250 || p < .82 || p > .88) return;
+    const hand = palm(kind, true), elbow = new Vector3().setFromMatrixPosition(bone(kind, 3));
+    assert.ok(elbow.y - hand.y > .15, `${kind} holds the forearm level at ${p}`);
+  });
+  let still = 0, kick = 0;
+  shots('crossbow', 252, p => { if (p === undefined) return; const m = item('crossbow')!, up = on(m, 0, 0, 1).y - on(m, 0, 0, 0).y; if (p > .5 && p < .55) still = up; else if (p > .55 && p < .59) kick = Math.max(kick, up - still); });
+  assert.ok(kick > .28, `the nose goes up by ${kick}`);
+  for (const seed of [.1, .37, .82]) { let last = 0; for (let p = 0; p <= 1; p += .005) { const now = tempo(p, seed); assert.ok(now >= last); last = now; } for (const p of [0, LOOSE, 1]) assert.ok(Math.abs(tempo(p, seed) - p) < 1e-6); }
+  assert.ok(Math.abs(tempo(.25, .37) - tempo(.25, .1)) > .02);
 });
