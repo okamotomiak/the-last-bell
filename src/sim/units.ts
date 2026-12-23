@@ -16,6 +16,7 @@ import { ARROW } from './shots.ts';
 import { CAPTAIN_RADIUS, COMBAT, combatMood, nerveLeft, type Fear } from './morale.ts';
 import { react, shaken, type Resolve } from './panic.ts';
 import { Horde } from './horde.ts';
+import { Testudos } from './testudo.ts';
 import { Ladders } from './ladders.ts';
 import { bodyKind, gripOf, isLimb, limpOf, lost, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
 import { readCareer, bonus, gain, level, type Career } from './veterans.ts';
@@ -81,7 +82,7 @@ export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
   private bears=new BearCombat();
-  horde?: Horde;
+  horde?: Horde; testudos = new Testudos(this);
   private captains: Person[] = [];
   list: Person[] = []; /** zombie bodies that have come to rest, oldest first */ corpses: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
   private largeWave: boolean;
@@ -412,7 +413,7 @@ export class Units {
   roomy(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); return c < 0 || (!n.blocked[1][c] && this.war.risk(x, z) <= 1); }
 
   // ---- the two halves of a tick ----
-  before() { this.arrive(); if (this.sim.s.convoy) this.onRoad(); this.feel(); this.ladders.before(); this.war.before(); this.horde?.before(); defendersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
+  before() { this.arrive(); if (this.sim.s.convoy) this.onRoad(); this.feel(); this.ladders.before(); this.war.before(); this.testudos.before(); this.horde?.before(); defendersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
   // A zombie body stays for the rest of the wave and freezes once it stops
   // rolling, so the dead heap up at the wall without jittering.
   private settle(u: Person) {
@@ -698,6 +699,7 @@ export class Units {
     const mass = o.rb.mass();
     S.later(() => {
       this.fling(u, velocity, mass); u.mem.swept = by;
+      if (mass > u.mass * 0.4) this.testudos.bowl(u, velocity, by);
       const struck = hard > (f.incoming ? 3 : 5.5) ? Math.ceil((hard - 3) / 2.5) : 0;
       if (crushed > struck) this.hurt(u, crushed, by, `Crushed by ${label(by)}`, 'blow', undefined, velocity);
       else if (struck) this.hurt(u, struck, by, `Struck by ${label(by)}`, 'blow', undefined, velocity);

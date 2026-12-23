@@ -26,7 +26,7 @@ export const RAIDERS: Record<Fighter, Who> = {
   dornak: { name: 'Dornak', many: 'dornaks', line: 'A huge, gentle grazer under a platform of bowmen. It breaks a way in and kneels to let them down. Without riders it goes home.' },
   footman: { name: 'Footman', many: 'footmen', line: 'Quick on their feet. They look for any gap and run for the bell.' },
   axeman: { name: 'Axeman', many: 'axemen', line: 'Cuts through posts, beams and gates. Stone stops them.' },
-  shield: { name: 'Shield bearer', many: 'shield bearers', line: 'Stops arrows from the front. Shoot down on them from above.' },
+  shield: { name: 'Shield bearer', many: 'shield bearers', line: 'Six or more lock shields into a roofed block that arrows hardly get into. Break it with stones, bolts and pits.' },
   ladder: { name: 'Ladder carrier', many: 'ladder carriers', line: 'Climbs your walls. A guard can shove the ladder off.' },
   bowman: { name: 'Bowman', many: 'bowmen', line: 'Shoots your people from behind cover.' },
   captain: { name: 'Captain', many: 'captains', line: 'Keeps the others brave and picks where to break in.' },

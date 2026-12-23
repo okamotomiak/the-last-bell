@@ -104,7 +104,7 @@ test('in a battle strings and forearms stay out of the body, and no hand of a bo
 });
 
 test('ladder teams keep hold of their ladder through whole battles, played or jumped into', async () => {
-  for (const [name, bp, sc] of [['ladders', build('ladders', DESIGNS.ladders.best), SCENARIOS.ladders], ['narrows', CASTLE_PLANS.narrows.best.bp, SCENARIOS.narrows]] as [string, Blueprint, Scenario][]) {
+  for (const [name, bp, sc] of [['ladders', build('ladders', DESIGNS.ladders.best), SCENARIOS.ladders], ['narrows', { ...CASTLE_PLANS.narrows.best.bp, seed: SCENARIOS.narrows.seed }, SCENARIOS.narrows]] as [string, Blueprint, Scenario][]) {
     const end = name === 'narrows' ? 1800 : 900, r = fight(bp, sc, end), painter = new Painter(), seen = await watch(painter.people), kept = new Map<number, Map<string | number, Seen>>(), gaps: number[] = [];
     let old = new Map<string | number, Seen>(), starts = 0;
     for (let t = 1; t < end; t++) {
