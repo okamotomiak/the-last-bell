@@ -9,7 +9,8 @@ import type { Grip } from './partHandles.ts';
 import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
 import { buildLock, constructionIssue, priceOf, priceText, tieLock } from '../../sim/village.ts';
-import { useGame } from '../store.ts';
+import { modeOf, useGame } from '../store.ts';
+import { purse } from '../preview.ts';
 import { Cost } from './Long.tsx';
 import { ropeReleased, ropeVersions, indexOf, firstFailure } from '../recording.ts';
 import { bench, blank, canOpen, designPlan, openDesign, scoutError, parts, timberParts, mechanismParts, type Stock } from '../designer.ts';
@@ -166,6 +167,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const yard=useMemo(()=>showYard ? {sc:yardSc!,bp:yardBP!,centre:centre!,floor,conflict:fitHere?.conflict} : undefined,
     [showYard, yardSc,yardBP,centre,floor,fitHere?.conflict]);
   const price = supplies && priceOf(bp);
+  const wallet = useGame((g) => (modeOf(g.sid) === 'survival' ? g.sv : null));
+  const have = yardSc && !lesson ? purse(yardBP!, yardSc, wallet) : undefined;
   function switchYard() {
     if (!yardSc) return;
     chooseArea(false);
@@ -661,8 +664,13 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             <Cost p={price} have={supplies.stock} size={17} />
           </div>
         ) : (
-          <b className="bench-price" title="Cost to place in a credit yard">
-            <span>{cost(bp)}</span> credits
+          <b
+            className="bench-price"
+            data-over={have != null && cost(bp) > have}
+            title={have == null ? 'Cost to place in a credit yard' : `This trap costs ${cost(bp)} credits. You have ${have} to spend.`}
+          >
+            <span>{cost(bp)}</span>
+            {have != null && ' of ' + have} credits{have === null && ', no limit'}
           </b>
         )}
         <div className="bench-row">

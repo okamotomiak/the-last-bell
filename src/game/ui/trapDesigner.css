@@ -337,6 +337,10 @@
   color: #fff1cd;
   font-size: 1.1em;
 }
+.bench-price[data-over='true'],
+.bench-price[data-over='true'] > span {
+  color: #ff9d86;
+}
 .bench-tabs {
   display: none;
 }

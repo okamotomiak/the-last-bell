@@ -4,7 +4,8 @@ import { cost, type Blueprint, type FastenKind } from '../src/sim/model.ts';
 import { plan, row } from '../src/sim/layout.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { place, type Ghost } from '../src/game/editing.ts';
-import { preview } from '../src/game/preview.ts';
+import { preview, purse } from '../src/game/preview.ts';
+import { newSurvival } from '../src/sim/survival.ts';
 import { priceOf, priceText } from '../src/sim/village.ts';
 
 const yard = SCENARIOS.timber;
@@ -46,4 +47,14 @@ test('one beam on three posts quotes all three new joints without billing the po
 test('invalid and cancelled previews never offer a purchase', () => {
   assert.equal(preview([], empty, yard, 'rope', false), null);
   assert.deepEqual(preview([{ error: 'Blocked' }], empty, yard, 'rope', false), { n: 0, error: 'Blocked', price: '', detail: '' });
+});
+
+test('the designer knows what is left to spend in each kind of yard', () => {
+  const built = place([post(0)], yard, 'rope')(empty);
+  assert.equal(purse(empty, yard), yard.budget);
+  assert.equal(purse(built, yard), yard.budget! - cost(built));
+  assert.equal(purse(built, { ...yard, budget: 1 }), 0, 'never below nothing');
+  assert.equal(purse(built, { ...yard, budget: null }), null);
+  const sv = newSurvival('normal', 1);
+  assert.equal(purse(built, yard, sv), Math.floor(sv.credits));
 });

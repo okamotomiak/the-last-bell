@@ -8,6 +8,10 @@ import { applyGhost, place, type Ghost } from './editing.ts';
 /** What a short walk is worth, while there is still time to pick another spot. */
 const haul = (p: { kind: string; x: number; z: number }, bp: Blueprint) => !isBuilding(p.kind) || !SITE[p.kind].makes ? '' : `${Math.round(wayTo(bp.pieces, p.x, p.z))} m to ${bp.pieces.some(q => holds(q.kind)) ? 'your stockpile' : 'the bell'}`;
 
+/** Credits still free to spend in this yard. Null where nothing limits them. */
+export const purse = (bp: Blueprint, s: Scenario, sv?: SurvivalState | null) =>
+  sv ? Math.floor(sv.credits) : s.budget === null ? null : Math.max(0, s.budget - cost(bp));
+
 export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenKind, moving: boolean, sv?: SurvivalState | null) {
   if (!list.length) return null;
   const valid = list.filter(x => !x.error), n = valid.length, error = list.find(x => x.error)?.error ?? null;
