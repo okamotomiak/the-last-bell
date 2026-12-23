@@ -338,7 +338,7 @@ function melee(us: Units, W: War, u: Person): boolean {
   const f = prey(us, u); if (!f) return false;
   if (u.type === 'troll' && Math.hypot(f.x - u.x, f.z - u.z) <= 2.14) {
     u.mem.foe = f.id;
-    W.job(u, 'fight', 'fight', 'Winding up a club sweep');
+    W.job(u, 'fight', 'fight', fist(u) ? 'Winding up a sweep with its fist' : 'Winding up a club sweep');
     us.go(u, { x: u.x, z: u.z, r: .5, why: 'Planting feet' });
     return true;
   }
