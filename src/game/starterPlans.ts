@@ -1,4 +1,4 @@
-import { fitGear } from '../sim/fittings.ts';
+import { fitGear, withGear, type Animal } from '../sim/fittings.ts';
 import { knotAt, type Piece, type Fastening, type V3 } from '../sim/model.ts';
 import { counterweightBridge } from './hoist.ts';
 import { drawWire } from './ropeEditor.ts';
@@ -94,6 +94,32 @@ function gate(house = false) {
   return plan(house ? 'Timber gatehouse' : 'Gate',pieces,ties);
 }
 
+// The trigger operates the gate. The occupant can also escape via a breach.
+function pen(k:Animal) {
+  const {pieces,fastenings} = gate();
+  // Open rails leave sight lines to the occupant. Each can break independently.
+  const rear: Piece[] = [-1,1].map((sign,i)=>({
+    id:'post-'+(i+3),kind:'post',x:sign*1.5,y:.96,z:-3.75,yaw:0,cut:[.36,1.92,.36]
+  }));
+  pieces.push(...rear);
+  fastenings.push(...rear.map(foot));
+  let serial=2;
+  for(const y of [.3,.98,1.66]) for(const x of [-1.5,1.5,0]) {
+    const bar:Piece={id:'beam-'+serial++,kind:'beam',sawn:true,x,y,z:x?-1.92:-3.75,
+      yaw:x?90:0,cut:[x?3.3:2.64,.22,.18]};
+    const ends=x ? [pieces[x<0?1:2],rear[x<0?0:1]] : rear;
+    pieces.push(bar);
+    for(const end of ends) fastenings.push({id:bar.id+'-'+end.id,a:end.id,b:bar.id,kind:'iron'});
+  }
+  const occupant = withGear({id:'plank-1',kind:'plank',x:0,y:0,z:-2,yaw:0},k);
+  occupant.y=occupant.cut![1]/2;
+  const line = withGear({id:'plank-2',kind:'plank',x:0,y:.035,z:2.5,yaw:0},'trip');
+  line.cut![0]=5;
+  line.gear!.cords=[{to:pieces[0].id}];
+  pieces.push(occupant,line);
+  return plan(k==='dog'?'War dog pen':'Bear pen',pieces,fastenings);
+}
+
 export function starterPlans() {
   return [
     { icon: 'gate', plan: gate(), hint: 'Open or shut one gate or all together. Leave room above it.' },
@@ -103,6 +129,8 @@ export function starterPlans() {
     { icon: 'grate', plan: suspended('drop'), hint: 'One tripwire lowers both ends of the loaded deck at once.' },
     { icon: 'plank', plan: logRamp(), hint: 'Stand it beside the path, with the tripwire where raiders come from.' },
     { icon: 'gate', plan: gate(true), hint: 'A chain over two pulleys lowers a stone as the panel rises. Leave room behind it.' },
+    { icon: 'shop-dog', plan: pen('dog'), hint: 'A raider trips the gate. The dog bites the nearest person on either side.' },
+    { icon: 'shop-bear', plan: pen('bear'), hint: 'Face the gate toward the enemy. Keep your own troops away from the bear.' },
     { icon: 'bridge', plan: counterweightBridge(), hint: 'Place the hinge at the bank. A guard or mason can lower it once and raise it once.' },
   ];
 }

@@ -19,3 +19,11 @@ https://sketchfab.com/3d-models/antique-luggage-carts-type-c-813a160ac0ba41eeb30
 Selected one timber cart, simplified and separated the wheel meshes, made an open chassis and kept the upright panel for legacy moving cover.
 
 All textures resampled and compressed for this edition.
+
+Wild animals
+Police Dog by Chenchanchong, CC BY 4.0
+https://sketchfab.com/3d-models/police-dog-414a3970c7674bc0bedbab32350f56b6
+Bear by Nyilonelycompany, CC BY 4.0
+https://sketchfab.com/3d-models/bear-ce0d5eb86cf5459bb6bd20244cb44b27
+https://creativecommons.org/licenses/by/4.0/
+Adapted for gameplay and icons. Simplified meshes, reduced textures, omitted modern equipment, baked poses and additional movement and attack animations.

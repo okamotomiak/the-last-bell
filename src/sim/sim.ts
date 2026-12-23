@@ -1,3 +1,4 @@
+import { animal } from './fittings.ts';
 import {restoreBend,retained,footLoad,bendTimber,bridgeSplit,loadLine,flexAnchor,bowAt,type Fibre,type Timber} from './timber.ts';
 import { hingeSeat } from './hinge.ts';
 import { goalOf, shortOf, TELLING, type Goal } from './goals.ts';
@@ -65,6 +66,7 @@ interface Retainer {
 export interface Link { hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
+  animal?: BodyMeta['animal'];
   nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; round?: true; rim?: BodyMeta['rim'];
   cut?: [boolean, boolean]; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
@@ -120,7 +122,7 @@ export class Simulation {
     this.nav.setFixed(s.terrain.filter(t => !s.fixed || permanent(t)).map(t => { fixed(t.c, t.h, this.ground); return crag(t.c, t.h); }).concat(banks));
 
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
-    for (const p of bp.pieces) if (!p.inactive && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
+    for (const p of bp.pieces) if (!p.inactive && !animal(p.gear?.kind) && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) {
       const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, rim:r.rim, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:undefined });
       b.shifted=true; b.origin=r.recovered??r.fragmentOf; b.salvaged=!!r.recovered;
@@ -397,7 +399,7 @@ export class Simulation {
       cord: opt.cord,
       type: opt.type,
       side: opt.side,
-      nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round, rim:opt.rim,
+      animal:opt.animal, nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round, rim:opt.rim,
       mass: opt.mass,
       rb,
       col,
@@ -439,7 +441,7 @@ export class Simulation {
       cord: b.cord,
       type: b.type,
       side: b.side,
-      nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round, rim:b.rim,
+      animal:b.animal, nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round, rim:b.rim,
       mass: b.mass,
     };
   }
@@ -466,7 +468,7 @@ export class Simulation {
 
   // ---- building while it runs ----
   /** Puts a piece up in the middle of everything. Only call between physics steps. */
-  raise(p: Piece) { this.bp.pieces = this.bp.pieces.filter(q => q.id !== p.id); this.bp.pieces.push(p); if (isTrap(p.kind)) this.traps.lay(p); else { const b = this.place(p); if (p.sling) suspend(this,p); if (b.kind === 'engine') this.engines.mount(b); } this.forceFrame = true; }
+  raise(p: Piece) { this.bp.pieces = this.bp.pieces.filter(q => q.id !== p.id); this.bp.pieces.push(p); if (animal(p.gear?.kind)) this.units.release(p); else if (isTrap(p.kind)) this.traps.lay(p); else { const b = this.place(p); if (p.sling) suspend(this,p); if (b.kind === 'engine') this.engines.mount(b); } this.forceFrame = true; }
   tie(f: Fastening) {
     if (f.cable && this.links.some(l => l.id === f.id)) return;
     const l = this.connect(f);
@@ -1242,6 +1244,12 @@ export class Simulation {
     for (const b of this.bodies) {
       if (b.gone || b.frame) continue; const o = orig.get(b.id), p = this.pos(b), q = this.rotation(b), up = rot(q, [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
       const held = o?.cargo ? armed.has(o.cargo) && dist(p,b.home) < .4 : !o?.sling || armed.has(b.id);
+      if (b.animal && o) {
+        if (b.hp > 0 || mode === 'pattern') {
+          pieces.push(o); ok.add(b.id);
+        }
+        continue;
+      }
       if(o?.gear){
         const motion=mode==='pattern'?undefined:this.machines.state(b.id);
         if (resume && motion && liquid(o.gear.kind)) {

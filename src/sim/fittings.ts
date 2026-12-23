@@ -13,9 +13,13 @@ export const fittings = {
   alarm: { label: 'Alarm', kind: 'merlon', size: [0.68, 1.48, 0.48], extra: 4 },
   water: { label: 'Water cask', kind: 'plank', size: [0.82, 1, 0.82], extra: 3 },
   pitch: { label: 'Oil cask', kind: 'plank', size: [0.82, 1, 0.82], extra: 6 },
+  dog: { label: 'War dog', kind: 'plank', size: [.52, 1, 1.35], extra: 13 },
+  bear: { label: 'Bear', kind: 'plank', size: [.9, 1.5, 2.4], extra: 32 },
   bow: { label: 'Crossbow', kind: 'merlon', size: [1.18, 1.06, 0.98], extra: 8 },
 } as const;
 export type Fitting = keyof typeof fittings;
+export type Animal = 'dog' | 'bear';
+export const animal = (k?: Fitting): k is Animal => k === 'dog' || k === 'bear';
 export type Cord = { to: string; line?: true; via?: V3 };
 export interface Gear {
   kind: Fitting;
@@ -74,6 +78,7 @@ export const contents = (k: Fitting) => (k === 'pitch' ? { wood: 2, food: 2 } : 
 export const weightOfGear = (p: Piece) => {
   const g = p.gear!,
     d = p.cut!;
+  if (animal(g.kind)) return g.kind === 'dog' ? 42 : 245;
   if (liquid(g.kind)) return 24 + (p.motion?.used ? 0 : g.kind === 'water' ? 155 : 124);
   if (movingGear(g.kind)) return Math.round(210 * d[0] * d[1] * d[2] + (g.armor ? 230 : 0));
   return { alarm: 44, bow: 53, plate: 18, lever: 11, contact: 4, trip: 2 }[g.kind as 'alarm'] ?? 24;
@@ -132,6 +137,8 @@ export function gearIssue(p: Piece) {
     p.roll
   )
     return 'Invalid workshop fitting';
+  if (animal(g.kind) && (p.cut.some((v,i)=>v!==fittings[g.kind].size[i]) || p.motion || Object.keys(g).some(k=>k!=='kind')))
+    return 'Animals need their own space and cannot be fitted with hardware';
   if (g.lowAim !== undefined && (g.kind !== 'bow' || typeof g.lowAim !== 'boolean')) return 'Invalid crossbow aim';
   if (g.fireBolt !== undefined && (g.kind !== 'bow' || typeof g.fireBolt !== 'boolean')) return 'Invalid crossbow load';
   if (g.framed !== undefined && (typeof g.framed !== 'boolean' || g.kind !== 'slide' || (g.framed && g.rail !== 'up')))
@@ -213,7 +220,7 @@ export function cordIssue(pieces: Piece[], ties: Fastening[]) {
     if (bad) return bad;
     for (const c of p.gear?.cords ?? []) {
       const other = pieces.find((q) => q.id === c.to)?.gear;
-      if (c.line ? !ties.some((f) => f.id === c.to && f.cable) : !other || triggers(other.kind))
+      if (c.line ? !ties.some((f) => f.id === c.to && f.cable) : !other || animal(other.kind) || triggers(other.kind))
         return 'Reconnect the loose trigger cord';
     }
   }

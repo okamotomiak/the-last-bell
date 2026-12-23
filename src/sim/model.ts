@@ -1,5 +1,5 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
-import { buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, type Gear, type GearState } from './fittings.ts';
+import { animal, buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
 import { add, dot, mul, pieceQ, rot, sub } from './math.ts';
@@ -292,7 +292,7 @@ export function volumeShare(p: Sizing) {
 /** What a cut part costs beside a standard one. Weight and stone follow the whole volume, but the
  * price of anything over the standard size climbs a quarter slower, so big parts are worth cutting. */
 export const priceShare = (p: Sizing) => { const s = riseShare(p); return p.cut && s > 1 ? 1 + .75 * (s - 1) : s; };
-export const pieceCost = (p: Sizing & Pick<Piece,'gear'>) => hardwareCost(p.gear)+Math.max(1, Math.ceil(SPEC[p.kind].cost * priceShare(p) - 1e-9));
+export const pieceCost = (p: Sizing & Pick<Piece,'gear'>) => animal(p.gear?.kind) ? hardwareCost(p.gear) : hardwareCost(p.gear)+Math.max(1, Math.ceil(SPEC[p.kind].cost * priceShare(p) - 1e-9));
 export const canRound = (p: Pick<Piece, 'kind' | 'cargo' | 'sling'>) => (p.kind === 'stone' || p.kind === 'block') && !p.cargo && !p.sling;
 /** The same stone dressed to a ball, no heavier than the squared one, or squared again. */
 export function roundStone(p: Piece, round = true): Piece {
@@ -410,7 +410,7 @@ export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
   let y = groundUnder(o, terrain);
   if (p.kind !== 'brace' && p.kind !== 'wedge' && !isTrap(p.kind))
     for (const q of pieces) {
-      if (q.id === p.id || isTrap(q.kind)) continue;
+      if (q.id === p.id || animal(q.gear?.kind) || isTrap(q.kind)) continue;
       const b = obb(q);
       if ((p.cut || q.cut || (Math.abs(b.c[0] - o.c[0]) < 4 && Math.abs(b.c[2] - o.c[2]) < 4)) && overlaps(flat(o), flat(b))) y = Math.max(y, q.y + aabbHalf(b)[1]);
     }
@@ -485,7 +485,7 @@ export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[])
   const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };
   let y = groundUnder(o, terrain);
   for (const q of pieces) {
-    if (q.inactive || q.tree || isTrap(q.kind) || (!q.cut && (Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2))) continue;
+    if (q.inactive || q.tree || animal(q.gear?.kind) || isTrap(q.kind) || (!q.cut && (Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2))) continue;
     for (const b of solids(q)) if (overlaps(o, flat(b))) y = Math.max(y, b.c[1] + aabbHalf(b)[1]);
   }
   return y;
@@ -495,7 +495,7 @@ export interface ContactSpot { a: string; b: string; p: V3 }
 export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
   const out: ContactSpot[] = [], bs = pieces.map(obb), hs = bs.map(aabbHalf);
   for (let i = 0; i < pieces.length; i++) {
-    if (isTrap(pieces[i].kind) || pieces[i].tree || pieces[i].cargo || pieces[i].round) continue;
+    if (animal(pieces[i].gear?.kind) || isTrap(pieces[i].kind) || pieces[i].tree || pieces[i].cargo || pieces[i].round) continue;
     // The trigger is a removable hold-back, independent of both load-bearing lines.
     if (pieces[i].sling) {
       out.push({ a: pieces[i].id, b: 'ground', p: [...bs[i].c] });
@@ -504,7 +504,7 @@ export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
     const base = bs[i].c[1] - hs[i][1];
     if (Math.abs(base - groundUnder(bs[i], terrain)) < TOUCH) out.push({ a: pieces[i].id, b: 'ground', p: usesEdgeFoot(pieces[i]) ? groundSeat(bs[i]) : [bs[i].c[0], base, bs[i].c[2]] });
     for (let j = i + 1; j < pieces.length; j++) {
-      if (pieces[j].tree || pieces[j].cargo || pieces[j].round || pieces[j].sling || isTrap(pieces[j].kind) || [0, 1, 2].some(k => Math.abs(bs[i].c[k] - bs[j].c[k]) > hs[i][k] + hs[j][k] + TOUCH)) continue;
+      if (animal(pieces[j].gear?.kind) || pieces[j].tree || pieces[j].cargo || pieces[j].round || pieces[j].sling || isTrap(pieces[j].kind) || [0, 1, 2].some(k => Math.abs(bs[i].c[k] - bs[j].c[k]) > hs[i][k] + hs[j][k] + TOUCH)) continue;
       const p = touch(bs[i], bs[j]);
       if (p) out.push({ a: pieces[i].id, b: pieces[j].id, p });
     }
@@ -613,7 +613,7 @@ function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
 /** Validates untrusted JSON. Throws with a readable reason. Version 1 designs load with no defenders. */
 export const fasteningKey = (f: Fastening) => f.cable ? 'cable:' + f.id : pairKey(f.a,f.b);
 export const fasteningMembers = (f: Fastening) => Array.from(new Set([f.a, f.b, ...wheels(f.cable).map(w=>w.id)])).filter(id=>id!=='ground');
-export const cableHost = (p: Piece) => !p.fixed && !p.sling && !p.cargo &&
+export const cableHost = (p: Piece) => !animal(p.gear?.kind) && !p.fixed && !p.sling && !p.cargo &&
   ['post','beam','plank','brace','stone','block','merlon'].includes(p.kind);
 export const canTilt = (p: Piece) => cableHost(p) && !p.tree && !p.gear && !p.mounted;
 // Stock wall braces have always used a centred ground joint. Moving it to
