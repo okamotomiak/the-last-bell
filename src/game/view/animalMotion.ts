@@ -668,7 +668,7 @@ export class AnimalMotion {
     // The dead bear has no breath to lose, but its chest heaves once more under its groan. It drops with its legs flung out, so that the deep chest comes to lie on the ground.
     if (bare) { p.breath = 0; return; }
     // It fills in a moment and sinks for as long as the groan goes on.
-    if (this.undead) { const o = age + LATE - (BEAR_LANDS + BEAR_HEAVES) / HZ, air = Math.exp(-((o / (o < 0 ? .17 : .5)) ** 2)); p.breath = .15 * air; p.flex -= .1 * air; p.neck -= .12 * air; p.jaw = Math.max(p.jaw, .7 * air); for (let i = 0; i < 4; i++) { const q = p.paw[i]; q[2] += size * (i < 2 ? .42 : rig.limbs[i].side === side ? -.5 : .02) * rest; q[0] -= size * .16 * rig.limbs[i].side * rest; } return; }
+    if (this.undead) { const o = age + LATE - (BEAR_LANDS + BEAR_HEAVES) / HZ, air = Math.exp(-((o / (o < 0 ? .17 : .5)) ** 2)); p.breath = .15 * air; p.flex -= .1 * air; p.neck -= .12 * air; p.jaw = Math.max(p.jaw, .7 * air); for (let i = 0; i < 4; i++) { const q = p.paw[i]; q[2] += size * (i < 2 ? .42 : rig.limbs[i].side === side ? -.5 : .02) * rest; q[0] -= size * .16 * rig.limbs[i].side * rest; if (i > 1) q[0] += side * .12 * rest; /* both hind paws sink all the way down */ } return; }
     p.breath = dog ? breath(1.5, .05) + breath(2.75, .028) : breath(1.9, .045) + breath(3.6, .025);
   }
 }
