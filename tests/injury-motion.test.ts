@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
-import { PeopleArt, newWalk } from '../src/game/view/people.ts';
+import { HAFT, PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
 
@@ -112,7 +112,7 @@ function point(name: Tool, instance: number, x: number, y: number, z: number) {
 
 test('both hands follow the handle through the swing, clear of the head', () => {
   for (const [type, tool, right, left] of [
-    ['axeman', 'axe', -.12, .13], ['villager', 'mattock', .12, -.28], ['knight', 'longsword', 0, -.14],
+    ['axeman', 'axe', ...HAFT], ['villager', 'mattock', .12, -.28], ['knight', 'longsword', 0, -.14],
   ] as const) {
     const knight = type === 'knight', arm = knight ? 'gauntlet' : 'fore';
     for (const hurt of [[], ['armR'], ['armL']] as const) for (let i = 0; i < 60; i++) {

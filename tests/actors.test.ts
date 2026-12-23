@@ -3,7 +3,7 @@ import test from 'node:test';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
-import { PeopleArt, newWalk } from '../src/game/view/people.ts';
+import { HAFT, PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { pen } from '../src/game/view/batch.ts';
 import type { Duel } from '../src/game/view/duels.ts';
@@ -150,11 +150,11 @@ test('textured hands follow the centre of the bow, stock and two-handed weapons 
         const right = palm(3), left = palm(7);
         if (item === 'bow') assert.ok(left.distanceTo(new Vector3(0, -.07, 0)) < .015, where);
         else if (item === 'crossbow') {
-          if (code === ANIM.move || i < 64) assert.ok(left.distanceTo(new Vector3(0, -.045, .25)) < .015, where);
-          if (code === ANIM.move || (i > 26 && i < 64)) assert.ok(right.distanceTo(new Vector3(0, -.045, -.02)) < .015, where);
+          if (code === ANIM.move || i < 62) assert.ok(left.distanceTo(new Vector3(0, -.045, .25)) < .015, where);
+          if (code === ANIM.move || (i > 26 && i < 62)) assert.ok(right.distanceTo(new Vector3(0, -.045, -.02)) < .015, where);
         } else if (item === 'axe' || item === 'club' || item === 'longsword') {
-          assert.ok(right.distanceTo(new Vector3(0, 0, item === 'longsword' ? 0 : -.12)) < .012, where);
-          assert.ok(left.distanceTo(new Vector3(0, 0, item === 'longsword' ? -.14 : .13)) < .012, where);
+          assert.ok(right.distanceTo(new Vector3(0, 0, item === 'longsword' ? 0 : HAFT[0])) < .012, where);
+          assert.ok(left.distanceTo(new Vector3(0, 0, item === 'longsword' ? -.14 : HAFT[1])) < .012, where);
         } else if (item === 'mattock') {
           for (const hand of [left, right]) assert.ok(Math.hypot(hand.x, hand.y) < .02, where);
           const butt = new Vector3(0, 0, -.42).applyMatrix4(tool.invert()).applyMatrix4(bone(0).invert());
