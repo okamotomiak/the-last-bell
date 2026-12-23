@@ -270,3 +270,9 @@ test('rolling over dead its rump stays on the ground, and its chest fills quickl
   const still = reach(ribs, at + 220)[1], rises = (t: number) => reach(ribs, at + BEAR_LANDS + BEAR_HEAVES + t)[1] - still; if (process.env.SHOW) console.log('gap', gap.toFixed(2), 'heave', [-20, -12, -6, 0, 12, 20, 30, 45, 60].map(t => rises(t).toFixed(3)).join(' '));
   assert.ok(gap < .1, `there is ${gap.toFixed(2)} m of air under its rump`); assert.ok(rises(0) > .05 && rises(20) > .02, `its ribs rise ${rises(0).toFixed(3)} m`);
 });
+
+test('earth goes up from under its paws as it brakes in front of a wall, and not before', async () => {
+  const r = battle(5), e = r.events.find(q => q.claws)!; let n = 0;
+  const fx = Object.assign(Object.create(Particles.prototype), { reduced: false, buf: new Float32Array(POSE), chips() {}, dust(p: number[], s: number) { assert.ok(s >= 0 && Math.hypot(p[0] - e.pos[0], p[2] - e.pos[2]) < 1.5); n++; } }), dust = (t: number) => { n = 0; fx.brakes(r, t); return n; };
+  assert.equal(dust(e.tick - 30), 0); assert.ok(dust(e.tick - 6) >= 2, 'it stops dead without a trace');
+});
