@@ -1479,7 +1479,7 @@ export class PeopleArt {
     if (type === 'warg') {
       const h = this.gore ? this.hunt : undefined; let bite: Bite | undefined;
       if (h?.fate) { feet = this.bites(h, h.fate, feet, tick); bite = this.bite; if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; } }
-      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type), bite, duel?.swing ? Math.max(0, 1.2 - duel.gap) : 0, this.spill);
+      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type), bite, duel?.swing ? clamp(1.5 - duel.gap, 0, .75) : 0, this.spill);
       if (owner) { let j = this.jaws.get(owner); if (!j) this.jaws.set(owner, j = new THREE.Matrix4()); j.copy(maw); j.ghost = pen.ghost; }
       if (fate?.flat) this.chunks(fate, 5, 0.5);
       w.fresh = false; if (tick) w.seen = tick;

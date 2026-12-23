@@ -339,6 +339,16 @@ test('every shake of a warg goes through the hips and the trunk of whoever it ha
     assert.ok(roll > .8, `the trunk turns only ${roll}`); const early = kick(34), late = kick(60); assert.ok(early > .3 && late < early * .6, `the free leg goes ${early} and then ${late}`);
   }
 });
+test('a warg that bites from close by snaps at whoever stands there and not through them', () => {
+  for (const gap of [.8, .95, 1.2]) {
+    const T = 150, r = scene([
+      { meta: { type: 'archer', side: 'home' }, at: () => [0, .87, 0, AX(0, 1, 0, 0), 0] },
+      { meta: { type: 'warg', side: 'raid', dims: [.25, .32, .25] }, at: t => { const p = .55 + (t - T) / 49; return [0, .57, gap, AX(0, 1, 0, Math.PI), p > 0 && p < 1 ? ANIM.strike + p * .999 : 0]; } },
+    ], { tick: T + 200, part: 'legL', how: 'cut' }, 'Struck by Warg 01', [{ tick: T - 26, from: 1, to: 0, bash: false, result: 'windup', pos: [0, .9, .4] }, { tick: T, from: 1, to: 0, bash: false, result: 'hit', pos: [0, .9, .4] }]), s = studio(r); let past = 9;
+    for (let t = T - 24; t < T + 14; t++) { const m = s.at(t); past = Math.min(past, spot((s.p.people as never as { jaws: Map<string, Matrix4> }).jaws.get('b')!).z - spot(m.get('a torso')!).z); }
+    assert.ok(past > .02 && past < .4, `from ${gap} m its teeth come to ${past} m from the middle of them`);
+  }
+});
 test('what a warg tears open bleeds from between its teeth and after it, not off behind the back of whoever it was', () => {
   for (const part of ['legL', 'legR', 'armL', 'armR'] as const) {
     const { r, t: T, f } = when(bitten(part), f => f.off === part), s = studio(r), jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws; let far = 0;

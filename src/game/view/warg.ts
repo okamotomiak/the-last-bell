@@ -118,7 +118,7 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   if (bite) k *= smooth(goal.z / (Math.hypot(goal.x, goal.z) || 1), .25, .7); // it cannot bite behind itself
   // it sits back against the weight, more with every jerk, and is thrown back when it comes away
   const pull = bite ? k * bite.haul * clamp((.75 - goal.y) / .2, 0, 1) * (.09 + .07 * Math.abs(shake)) + .34 * bite.yank : 0, grip = bite ? k * bite.haul : 0;
-  const stoop = k * clamp(.85 - goal.y, 0, .8), ahead = THREE.MathUtils.lerp(.4 * lunge - .17 * wind - (strike ? near * smooth(p, 0, .2) * (1 - smooth(p, .72, .97)) : 0), clamp(goal.z - .98, -.75, .6), k) - pull, rear = k * clamp(goal.y - .92, 0, .55);
+  const stoop = k * clamp(.85 - goal.y, 0, .8), ahead = THREE.MathUtils.lerp(.4 * lunge - .17 * wind - (strike ? near * (.55 * smooth(p, 0, .2) * (1 - smooth(p, .72, .97)) + .45 * lunge) : 0), clamp(goal.z - .98, -.75, .6), k) - pull, rear = k * clamp(goal.y - .92, 0, .55);
   const breath = fallen ? 0 : Math.sin(time * 3.6 + seed * 9);
   const h = fallen ? centre : .727 + run * .052 * Math.cos(beat) + .012 * breath - .08 * wind - .2 * stoop - .11 * crawl * (1 - roll) - sag + .4 * rear - .13 * grip;
   const pitch = fallen ? .22 * Math.sin(fold * Math.PI) : leap ? -.41 * Math.cos(p * Math.PI) : .05 * crawl * Math.sin(creep * tau) + .108 * run * Math.sin(beat) + .13 * wind - .07 * lunge + .3 * stoop - 1.15 * rear - .1 * grip - .22 * (bite?.yank ?? 0);
