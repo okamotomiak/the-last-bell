@@ -511,3 +511,7 @@ test('a deck that comes down on bodies drives dust out from under all four of it
   draw(land.tick + 6); assert.ok(out.every(n => n >= 3), `dust at the edges: ${out}`);
   const board = studio(r).at(f.tick + 60).get('a tower')!; for (const x of [-.34, .34]) for (const y of [-.6, .6]) assert.ok(spot(board, x, y, -.09).y > -.02, `a corner of the shield is ${spot(board, x, y, -.09).y} m up`);
 });
+test('a blade that is about to cut somebody in half is not whipped across his shield on its way back', () => {
+  const { r, t: T } = when(cutDown('footman', 'body'), f => f.half), s = studio(r);
+  for (let t = T - 30; t < T - 12; t++) { const tip = spot(s.at(t).get('b longsword')!, 0, 0, 1.17); assert.ok(tip.z > .42, `the point is ${tip.z} m from the middle of him ${T - t} ticks before`); }
+});

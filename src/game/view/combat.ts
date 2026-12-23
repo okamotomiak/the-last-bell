@@ -192,6 +192,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   // for a killing cut the blade is first drawn back level, out to the side
   const b = d.cleave ? SIDEWAYS : blow.back, e = blow.through, whip = go * u; // the blade comes last
   toward(back, b[0], b[1], b[2], b[3], b[4], b[5]);
+  if (d.cleave) F[GP] -= 1.1 * Math.sin(PI * back) * (1 - go); // up on end while it turns, or it would be whipped across whoever stands there on its way back
   wield(mix(F[GX], hand[0], go), mix(F[GY], hand[1], go), mix(F[GZ], hand[2], go), mix(F[GP], pitch, whip), mix(F[GW], yaw, whip), mix(F[GO], blow.lands[2], go));
   toward(through, past ? -.34 : e[0], e[1], e[2], e[3], e[4], e[5]);
   if (jolt) { const spring = w.edge ? 1.6 : 1; F[GP] -= .5 * spring * jolt; F[GY] += .06 * spring * jolt; F[GZ] -= .1 * spring * jolt; } // a heavy head springs back further
