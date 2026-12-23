@@ -6,7 +6,7 @@ import { Painter } from '../src/game/view/painter.ts';
 import * as gore from '../src/game/view/gore.ts';
 import { fateAt, type Fate } from '../src/game/view/gore.ts';
 import { SHIN, WRIST, elbowRoom, hunting } from '../src/game/view/bites.ts';
-import { splashed } from '../src/game/view/particles.ts';
+import { Particles, splashed } from '../src/game/view/particles.ts';
 import { frameAt, newRecording, type Recording } from '../src/game/recording.ts';
 import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta, type Exchange } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
@@ -48,7 +48,7 @@ test('someone cut in half falls from the stance they were struck in, and the che
   for (let t = T - 90; t < T + 60; t++) {
     const seen = s.at(t), chest = seen.get('a torso')!; assert.ok(chest, [...seen.keys()].join());
     if (old && t > T - 3 && t < T + 12) { far = Math.max(far, spot(chest, 0, .3).distanceTo(spot(old, 0, .3))); turn = Math.max(turn, Math.abs(Math.atan2(Math.sin(heading(chest) - heading(old)), Math.cos(heading(chest) - heading(old))))); }
-    if (t === T) start = spot(chest); if (t === T + 5) five.push(chest); end = spot(chest); old = chest;
+    if (t === T) start = spot(chest); if (t === T + 5) five.push(chest); if (t === T + 8) assert.ok(spot(chest).y - start.y > .09, `nothing shows of the cut: ${spot(chest).y - start.y} m apart`); end = spot(chest); old = chest;
   }
   assert.ok(far < .09, `the chest jumps ${far} m in a tick`); assert.ok(turn < .16, `it turns ${turn} rad in a tick`);
   // the blade comes round from the knight's right, which is +x here
@@ -103,11 +103,16 @@ test('nobody is pressed flatter than the rock over them has come down', () => {
   for (let t = T - 30; t < T + 200; t++) { const e = s.at(t).get('a torso')!.elements; thick.set(t - T, Math.hypot(e[1], e[5], e[9])); }
   const full = thick.get(-10)!; for (let t = 0; t < 88; t++) assert.ok(thick.get(t)! > .95 * full, `pressed to ${thick.get(t)! / full} at ${t} with the rock still ${high(t) - .36} up`);
   assert.ok(thick.get(180)! < (1.1 - f.flat) * full, 'and flat once it lies on him');
+  const bones = Object.values(f.broken); assert.ok(bones.length); for (const b of bones) assert.ok(high(b - T) - .36 < .7, `a bone comes through with the rock still ${high(b - T) - .36} up`);
+  // and what runs out along the ground does so then, not at his feet while he stands
+  let out = 0; for (let t = T; t < T + 200 && !out; t++) { s.at(t); const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, dust() { }, chips(_p: number[], sec: number) { if (sec >= 0) out ||= t; } }) as { spurts(r: Recording, t: number): void }; fx.spurts(r, t); }
+  assert.ok(out && high(out - T) - .36 < .7, `blood runs out with the rock still ${high(out - T) - .36} up`);
 });
 test('what a club tears off goes on along its swing, and the blood comes from the shoulder that is seen', () => {
-  let sum = 0, n = 0;
-  for (let t = 100; t < 400; t++) { const f = gore.fateOf({ tick: t, part: 'armR', how: 'blow', yaw: 0 }, { kind: 'unit', type: 'troll' } as never, 'Struck', 'axeman', t * 31); if (f.off !== 'armR') continue; const e = gore.tossed({ ...f, at: [0, 0, 0, 0] }, t + 200, 1.35); sum += Math.atan2(e.x, e.z); n++; }
-  assert.ok(sum / n > 1.1 && sum / n < 1.5, `${sum / n} rad round from the blow`); // the head of the club moves at 1.3 to 1.6 when it touches
+  // it sends the body itself off at 4 to 6 m/s along the blow: what comes loose must not be left behind beside the troll
+  let on = 0, aside = 0, n = 0;
+  for (let t = 100; t < 400; t++) { const f = gore.fateOf({ tick: t, part: 'armR', how: 'blow', yaw: 0 }, { kind: 'unit', type: 'troll' } as never, 'Struck', 'axeman', t * 31); if (f.off !== 'armR') continue; const e = gore.tossed({ ...f, at: [0, 0, 0, 0] }, f.tick + 15, 1.35); on += e.z * 4; aside += e.x * 4; n++; }
+  assert.ok(on / n > 3.8 && aside / n > 2, `${on / n} m/s along the blow, ${aside / n} with the swing`);
   const { r, t: T } = when(T => scene([
     { meta: { type: 'axeman', side: 'home' }, at: t => { const s = Math.min(1, Math.max(0, (t - T) / 60)), a = -1.5 * s; return [0, .27 + .6 * Math.cos(a) + 3 * s * (1 - s), -3 * s, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
     { meta: { type: 'troll', side: 'raid', dims: [.34, 1.4, .34] }, at: () => [0, 1.74, 1.75, AX(0, 1, 0, Math.PI), 0] },
@@ -135,6 +140,30 @@ test('the jaws have the limb a tenth of a second after they snap and keep it, an
       const boot = Math.min(...['', ' 2'].filter(n => arm || n !== two).map(n => spot(seen.get('a shin' + n)!, 0, -.42).y)); assert.ok(boot > -.05, `the free boot is at ${boot} at ${t - T}, held by the ${part}`);
     }
   }
+});
+test('a warg that has a leg has them on their back in just over half a second, and jerks its head away as the leg comes off', () => {
+  const { r, t: T, f } = when(bitten('legL'), f => f.off === 'legL'), s = studio(r), chest = spot(s.at(T + 38).get('a torso')!, 0, .3).y;
+  assert.ok(chest < .6, `the chest is still ${chest} m up`);
+  const jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws, at = (t: number) => { s.at(t); return spot(jaws.get('b')!); };
+  const a = at(f.tick - 1), b = at(f.tick + 7); assert.ok(a.distanceTo(b) > .2, `the head goes only ${a.distanceTo(b)} m`);
+});
+test('the blood of a headless man follows the neck down, and never hangs where he stood', () => {
+  const { r, f } = when(cutDown('footman', 'head'), f => f.off === 'head'), s = studio(r), key = f.tick * 37 + 11; let high = 0, wide = 0, n = 0, old: Vector3 | undefined;
+  for (let t = f.tick - 60; t < f.tick + 50; t++) {
+    s.at(t); if (t < f.tick + 14) continue; const at = gore.STUMPS.get('a')!;
+    const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, dust() { }, chips(p: number[], sec: number, k: number, _n: number, _c: unknown, _v: number, _s: number, dx: number, dy: number, dz: number) {
+      if (k !== key) return; const c = new Vector3(p[0] + dx * sec, p[1] + dy * sec - 6.5 * sec * sec, p[2] + dz * sec); n++; if (c.y > .1) { high = Math.max(high, c.y - at.y); if (old) wide = Math.max(wide, Math.hypot(c.x - old.x, c.z - old.z)); } old = c;
+    } }) as { spurts(r: Recording, t: number): void }; fx.spurts(r, t);
+  }
+  assert.ok(n > 30); assert.ok(high < .8, `a spurt is ${high} m over the neck`); assert.ok(wide < .1, `it slides ${wide} m in a tick`);
+});
+test('whoever is clubbed through the air curls up', () => {
+  const upright = new Quaternion(), { r, t: T } = when(T => scene([
+    { meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, u = Math.min(s, .97); return [0, .87 + 4.5 * u - 4.9 * u * u, -4.2 * u, upright, t > T ? ANIM.down : 0]; } },
+    { meta: { type: 'troll', side: 'home', dims: [.34, 1.4, .34] }, at: () => [0, 1.74, 1.75, AX(0, 1, 0, Math.PI), 0] },
+  ], { tick: T, part: 'body', how: 'blow', yaw: Math.PI }, 'Struck'), f => f.flung && !f.half && !f.burst && !f.off), s = studio(r); let sum = 0;
+  for (let t = T + 26; t < T + 50; t++) { const seen = s.at(t), hip = spot(seen.get('a torso')!); for (const n of ['', ' 2']) sum += spot(seen.get('a shin' + n)!, 0, -.42).distanceTo(hip) / 48; }
+  assert.ok(sum < .52, `the boots are ${sum} m from the hips`);
 });
 test('whoever loses his head under a falling deck goes down with it, and does not stand there without', () => {
   const { r, t: T } = when(T => scene([

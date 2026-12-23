@@ -47,8 +47,8 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   const arm = (right: boolean, fore: number, out: number, bend: number, turn: number, by: number) => { const o = right ? 5 : 8, q = right ? -1 : 1; ROW[o] = mix(ROW[o], fore, by); ROW[o + 1] = mix(ROW[o + 1], q * out, by); ROW[o + 2] = mix(ROW[o + 2], bend, by); J[right ? RY : LY] = -q * turn * by * upright; };
   if (hung) { const loose = seg(t, 0, .2) * (1 - seg(s, .8, 1)); arm(true, .12 - .3 * r(4), .16 + .3 * r(5), -.18 - .5 * r(6), 0, loose); arm(false, .1 - .3 * r(7), .16 + .3 * r(8), -.2 - .5 * r(9), 0, loose); ROW[4] = mix(ROW[4], .75, loose); ROW[1] *= limp ? .55 : .8; ROW[3] += (r(10) - .5) * (dead ? 1.1 : .5) * loose;
     // no two alike: one knee goes before the other, and which is up to them
-    const early = r(12) < .5 ? 12 : 14, stiff = skull === 'gone' ? loose : 0; if (limp) ROW[26 - early] *= 1 - .45 * seg(t, 0, .1) * (1 - seg(s, .5, .9));
-    // without a head the legs lock, and the body goes over like a post with one knee giving
+    const early = r(12) < .5 ? 12 : 14, stiff = skull === 'gone' ? loose * (1 - .8 * seg(t, .1, .28)) : 0; if (limp) ROW[26 - early] *= 1 - .45 * seg(t, 0, .1) * (1 - seg(s, .5, .9));
+    // without a head the legs lock for a moment, then one knee gives and the rest follows
     if (stiff) { ROW[0] = mix(ROW[0], -.04, stiff); ROW[1] = mix(ROW[1], .06, stiff); ROW[11] = mix(ROW[11], -.06, stiff); ROW[13] = mix(ROW[13], .05, stiff); ROW[12] = mix(ROW[12], .1, stiff); ROW[14] = mix(ROW[14], .1, stiff); const by = seg(t, .1 + .14 * r(13), .42) * (.6 + .6 * r(13)) * stiff; ROW[early] += .85 * by; ROW[early - 1] -= .45 * by; }
     // a broken neck drops them sideways over the knee that went first, the head loose on the shoulder
     else if (skull === 'neck') { const way = Math.abs(e[1]) > .06 ? Math.sign(e[1]) : seed < .5 ? -1 : 1, over = seg(t, .04, .3) * (1 - seg(s, .75, 1)); ROW[2] += way * .35 * over; ROW[3] += way * .55 * over; ROW[4] = mix(ROW[4], .1, over); }
@@ -76,9 +76,9 @@ export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number
   const set = (i: number, v: number, k = by) => { J[i] = mix(J[i], v, k); }, near = Math.atan2(e[4] * Math.sin(m.toward) + e[6] * Math.cos(m.toward), Math.abs(e[5])), lean = leg ? -.34 : arm ? Math.min(1.3, Math.max(-.3, .3 - near)) : .12; // whoever hangs by the arm is kept upright by it
   // away from it when it has a leg, bent down over it when it has an arm
   set(TP, Math.cos(to) * lean * (.5 + .5 * low) * (arm ? 1 : up)); set(TR, -Math.sin(to) * lean * (arm ? 1 : up) + .2 * jerk); set(TY, .26 * jerk + (arm ? (right ? -.3 : .3) : 0)); set(HP, leg ? .3 : -.1); set(HW, -.4 * jerk);
-  set(HY, (leg ? -.3 : arm ? -.28 : -.27) * low);
+  set(HY, (leg ? -.3 : arm ? -.4 : -.27) * low);
   // one knee on the ground, or both when it is dragged forwards
-  const knee = (thigh: number, shin: number, on: boolean) => { set(thigh, (on ? .06 : -.95) * low); set(shin, .12 + (on ? 1.42 : 1.2) * low); };
+  const knee = (thigh: number, shin: number, on: boolean) => { set(thigh, (on ? .06 : arm ? -1.45 : -.95) * low); set(shin, .12 + (on ? 1.42 : arm ? 1.33 : 1.2) * low); }; // a foot flat in front of them, not under the ground, or it would hold them up
   if (leg) knee(right ? LH : RH, right ? LK : RK, true); else { knee(RH, RK, right || !arm); knee(LH, LK, !right && arm); }
   // the free hands beat at it, or feel for the ground
   const beat = (x: number, z: number, elbow: number, s: number, prop: boolean) => { const k = by * up; set(x, prop ? .55 : -1.15 + .5 * Math.sin(wild), k); set(z, s * (prop ? .5 : .12) + .15 * Math.cos(wild), k); set(elbow, prop ? -.25 : -.7 + .35 * Math.sin(wild + 1), k); };
@@ -161,10 +161,11 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
   for (let i = since(r.events, a - 5 * HZ); i < r.events.length && r.events[i].tick <= b; i++) {
     const e = r.events[i], slot = ix.slot.get(e.id), who = slot === undefined ? undefined : r.bodies[slot]; if (!dies(e, who)) continue;
     const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), bear = type === 'zombear', big = type === 'troll' || bear, beast = type === 'dornak', part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
-    // nobody cries out who is hit on the head
-    if (e.tick > a && part !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'groan' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: big ? .55 : type === 'archer' ? rate * 1.3 : rate });
+    // nobody cries out who is hit on the head, or has none left. A club is seen to touch a little after its blow counts
+    const f = gore ? fateAt(r, e.id, b) : undefined, cry = f?.flung ? f.tick : e.tick;
+    if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'groan' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: big ? .55 : type === 'archer' ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
-    const at = gore && fateAt(r, e.id, b)?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
+    const at = f?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
     if (at > a && at <= b) out.push({ e, name: big ? 'thud' : 'fall', vol: big ? 1.1 : .55, rate: big ? .7 : 1 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }

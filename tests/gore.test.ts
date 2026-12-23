@@ -63,7 +63,7 @@ test('a body falling off a wall breaks its legs where it lands, live or on a rew
 });
 test('a blade goes through what it takes off, and jaws and rocks do not', () => {
   const cut = many({ kind: 'unit', type: 'knight' }, 'head', 'cut').find(f => f.off)!;
-  assert.equal(cleft(cut, cut.tick), 1.54); assert.equal(cleft(cut, cut.tick + 9), undefined);
+  assert.equal(cleft(cut, cut.tick), 1.44); assert.equal(cleft(cut, cut.tick + 9), undefined);
   const bit = many({ kind: 'unit', type: 'warg' }, 'head', 'cut').find(f => f.off)!; assert.equal(cleft(bit, bit.tick), undefined);
 });
 
@@ -82,6 +82,9 @@ test('a bitten limb is held, shaken for a second and only then torn off, or soon
   assert.equal(at(off).tick, 78); assert.deepEqual(at(off), fateAt(off, 'a', 229), 'live and rewound agree');
   assert.ok(at(bite(Infinity, 100)).maul!.spot, 'it lets go when it is killed');
   assert.equal(goreCues(off, 0, 230).filter(c => c.name === 'sever' && c.vol > 0.5).length, 1); // the quiet ones after it are the stump
+  // the tear is what is heard, not the chewing before it
+  const held = bite(); at(held); const before = goreCues(held, 0, 59 + WRING).map(c => c.vol), tear = goreCues(held, 59 + WRING, 60 + WRING).map(c => c.vol);
+  assert.ok(Math.max(...tear) >= 1 && tear.reduce((a, b) => a + b) > 3 * Math.max(...before), `${tear} against ${before}`);
 });
 
 test('jaws hold still, then jerk both ways for a second, and the beast stays by what it holds', () => {
@@ -117,7 +120,7 @@ test('blood lands on the log where it hit them, never past its ends', () => {
 
 test('a killing cut crosses on the tick they come apart, and stays out of the body that swings it', () => {
   const people = new PeopleArt(), m = new Matrix4(), chest = new Matrix4(), v = new Vector3();
-  for (const [id, item] of [['knight', 'longsword'], ['orc', 'axe'], ['axeman', 'axe']] as const) for (const cleave of [1.54, 1, 0.62]) for (const gap of [0.9, 1.08, 1.3]) {
+  for (const [id, item] of [['knight', 'longsword'], ['orc', 'axe'], ['axeman', 'axe']] as const) for (const cleave of [1.44, 1, 0.62]) for (const gap of [0.9, 1.08, 1.3]) {
     const actor = people['actors'][id], walk = newWalk(), tip: Record<number, Vector3> = {}, edge = new Vector3(); actor['binds'] = Array.from({ length: 14 }, () => new Matrix4());
     for (let i = 47; i <= 86; i++) {
       for (const b of people.all) b.begin(); pen.reset(); const p = i / 100;

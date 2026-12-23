@@ -8,11 +8,11 @@ import { HOLD, KEEP, WRING, fateAt, type Fate } from './gore.ts';
 const smooth = THREE.MathUtils.smoothstep;
 /** How far below the knee and the elbow the teeth close. */
 export const SHIN = .25, WRIST = .17;
-/** Side to side, -1 to 1: nothing while the jaws only hold, then to and fro, harder and harder until it tears, and once more long after. */
+/** Side to side, -1 to 1: nothing while the jaws only hold, then to and fro, harder and harder until it tears, and twice more long after, to kill what it carries. */
 export function wring(f: Fate, tick: number) {
   const a = tick - f.maul!.from, whole = f.off ? Math.min(f.tick - f.maul!.from, WRING) : WRING; if (a < whole) return shaken(a);
   // a bite that slips off early lets the head swing out
-  return shaken(whole) * Math.exp((whole - a) / 4) + .55 * Math.sin((a - whole) * .5) * Math.exp((whole - a) / 7) + .6 * Math.sin((a - whole) * .55) * Math.exp(-(((a - whole - 36) / 9) ** 2));
+  return shaken(whole) * Math.exp((whole - a) / 4) + .55 * Math.sin((a - whole) * .5) * Math.exp((whole - a) / 7) + [36, 66].reduce((s, at) => s + .6 * Math.sin((a - whole) * .55) * Math.exp(-(((a - whole - at) / 9) ** 2)), 0);
 }
 const shaken = (a: number) => a < HOLD ? 0 : Math.sin((a - HOLD) / (WRING - HOLD) * 8 * Math.PI) * smooth(a, HOLD, HOLD + 3) * (.72 + .28 * smooth(a, HOLD, HOLD + 30));
 /** How hard it pulls, 0 to 1. */
@@ -61,15 +61,15 @@ export function elbowRoom(r: Recording, slot: number, tick: number, fi: number, 
     // whoever has hold of someone faces them, whatever the battle says
     if (h) { const to = Math.atan2(h.x - bx, h.z - bz); S += (Math.sin(to) - S) * h.firm; C += (Math.cos(to) - C) * h.firm; }
     for (const mine of ENDS) for (const theirs of ENDS) {
-      const dx = x + s * mine - bx - S * theirs, dz = z + c * mine - bz - C * theirs, d = Math.hypot(dx, dz); if (d > ROOM) continue;
+      const ROOM = mine > .8 || theirs > .8 ? .42 : SIDES, dx = x + s * mine - bx - S * theirs, dz = z + c * mine - bz - C * theirs, d = Math.hypot(dx, dz); if (d > ROOM) continue;
       // two on one spot still part, always the same way, and never swap sides in a moment
       const ox = dx + .2 * way, oz = dz + .06 * way, by = share * there * (ROOM - d) / (Math.hypot(ox, oz) || 1); px += ox * by; pz += oz * by;
     }
   }
   const far = Math.hypot(px, pz), k = far > .7 ? .7 / far : 1; push.x = px * k; push.z = pz * k; return push;
 }
-/** Chest and haunches, from the middle of a warg, and how far apart those of two keep. */
-const ENDS = [.4, -.45], ROOM = .66;
+/** Head, chest and haunches, from the middle of a warg, and how far apart those of two keep: a head needs less. */
+const ENDS = [.9, .4, -.45], SIDES = .66;
 const R = new THREE.Vector3(), G = new THREE.Vector3(), Y = new THREE.Vector3(), X = new THREE.Vector3(), Z = new THREE.Vector3();
 /** Turns a limb about its root so that the point `b` along its lower part comes to the jaws, by the bend of the knee (1) or the elbow (-1). `fore` is the way the body faces. Returns the bend. */
 export function limbInto(upper: THREE.Matrix4, a: number, b: number, target: THREE.Vector3, fore: THREE.Vector3, bend: 1 | -1, weight: number, K: number) {
@@ -94,8 +94,8 @@ export function haulIn(root: THREE.Matrix4, chest: THREE.Matrix4, pelvis: number
     if (limb) { const far = Math.hypot(R.x, R.z), flat = Math.sqrt(Math.max(0, free * free - R.y * R.y)); R.y = Math.min(up, Math.max(0, R.y - free)); const by = Math.max(0, far - flat) / (far || 1); R.x *= by; R.z *= by; }
     else { R.y = up; const far = R.length(); R.multiplyScalar(Math.max(0, far - free) / (far || 1)); }
     R.multiplyScalar(smooth(tick, m.from, m.from + 6));
-    // the body is heavy: it comes after the head that shakes it
-    const since = Math.abs(tick - last.tick); last.by.lerp(R, limb && since < 9 ? 1 - .72 ** since : 1); R.copy(last.by); last.tick = tick;
+    // the body is heavy: it comes after the head that shakes it, but never so late that the teeth lose the limb
+    const since = Math.abs(tick - last.tick); last.by.lerp(R, limb && since < 9 ? Math.max(1 - .72 ** since, m.part[0] === 'a' ? 0 : 1 - .1 / (last.by.distanceTo(R) || 1)) : 1); R.copy(last.by); last.tick = tick;
     if (m.part[0] === 'a') {
       // and an arm keeps the teeth out of the ribs
       X.setFromMatrixPosition(jaws).sub(R); G.setFromMatrixPosition(chest); Y.set(0, .45, 0).applyMatrix4(chest).sub(G); Z.subVectors(X, G);
