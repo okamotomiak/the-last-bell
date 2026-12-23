@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { loader } from './gltf.ts';
 import { Batch, pen } from './batch.ts';
-import { GAIT_JOINTS, refine, RIDERS, TOE_Z } from './gait.ts';
+import { GAIT_JOINTS, refine, RIDERS, TOES, TOE_Z, type Leg } from './gait.ts';
 import { depth, modelMaterial } from './material.ts';
 
 const identity = new T.Matrix4(), scratch = new T.Matrix4();
@@ -83,12 +83,16 @@ export class ActorBatch extends Batch {
   }
 
   private foot = new T.Matrix4();
-  shin(right: boolean, shin: T.Matrix4, roll: number) {
+  shin(right: boolean, shin: T.Matrix4, roll: number, leg?: Leg) {
     const bone = right ? 5 : 9;
     this.bone(bone, shin);
     if (!this.soles.length) return;
+    if (leg) {
+      this.set(right ? 14 : 15, leg.heel, bone);
+      this.set(TOES[right ? 0 : 1], leg.toe, bone);
+      return;
+    }
     this.bone(right ? 14 : 15, this.boot(shin, roll), bone);
-    return this.foot;
   }
   boot(shin: T.Matrix4, roll: number) {
     const ca = Math.cos(roll), sa = Math.sin(roll);
@@ -97,8 +101,13 @@ export class ActorBatch extends Batch {
   /** Lowest point under a boot that bends at the toes, along the upright of the ground it stands on. */
   lowest(right: boolean, heel: T.Matrix4, toe: T.Matrix4, ground: T.Matrix4) {
     let low = Infinity;
-    scratch.copy(ground).invert();
-    for (const p of this.soles[right ? 0 : 1] ?? []) low = Math.min(low, origin.copy(p).applyMatrix4(p.z > TOE_Z ? toe : heel).applyMatrix4(scratch).y);
+    const g = scratch.copy(ground).invert().elements;
+    for (const p of this.soles[right ? 0 : 1] ?? []) {
+      const e = (p.z > TOE_Z ? toe : heel).elements;
+      let y = g[13];
+      for (let i = 0; i < 3; i++) y += g[1 + i * 4] * (e[i] * p.x + e[i + 4] * p.y + e[i + 8] * p.z + e[i + 12]);
+      low = Math.min(low, y);
+    }
     return low;
   }
 
@@ -261,8 +270,8 @@ export class ActorBatch extends Batch {
           }
         }
       }
-      if (name === 'villager' || name === 'goodwife') {
-        refine(g, this.binds);
+      if (name !== 'warg') {
+        refine(g, this.binds, plate);
         this.joints = GAIT_JOINTS;
         this.poses.value.dispose();
         this.poses.value = palette(16, GAIT_JOINTS);

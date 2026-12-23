@@ -1,7 +1,7 @@
-// Villagers walk and jog with motion recorded from people. The fitted meshes get a
-// finer skeleton at load, and one blended stride is played at the walker's own speed.
+// People walk, jog and limp with motion recorded from people. The fitted meshes get a finer skeleton at load,
+// and one blended stride is played at the walker's own speed, in the manner of whoever it is.
 import * as T from 'three';
-import { JOG, WALK } from './gait-data.ts';
+import * as TAKES from './gait-data.ts';
 
 const STEPS = 32, ROW = 89;
 const THIGH = .41, SHIN = .333;
@@ -17,8 +17,9 @@ const home = (slot: number) => slot < 18 ? slot : +Object.keys(RIDERS).find(k =>
 
 type Skin = Pick<T.BufferGeometry, 'attributes'>;
 const ss = T.MathUtils.smoothstep;
-/** Share the rigid trunk, forearm and boot weights out over the finer skeleton. The rest pose does not change. */
-export function refine(g: Skin, binds: T.Matrix4[]) {
+/** Share the rigid trunk, forearm and boot weights out over the finer skeleton. The rest pose does not change.
+    plate: a breastplate. It turns as one piece above the belt, where a tunic bends all the way up. */
+export function refine(g: Skin, binds: T.Matrix4[], plate = false) {
   const { position, _bones: ids, _blend: weights } = g.attributes, p = new T.Vector3(), w = new Map<number, number>();
   const at = (i: number, bind: number) => p.fromBufferAttribute(position as T.BufferAttribute, i).applyMatrix4(binds[bind]);
   const split = (from: number, to: number, share: number) => {
@@ -36,7 +37,7 @@ export function refine(g: Skin, binds: T.Matrix4[]) {
     const trunk = w.get(0);
     if (trunk) {
       const { x, y } = at(i, 0), out = Math.abs(x);
-      const a = ss(y, .04, .17), b = a * ss(y, .17, .31), c = b * ss(y, .3, .43);
+      const a = ss(y, .04, .17), b = a * (plate ? ss(y, .08, .2) : ss(y, .17, .31)), c = b * (plate ? ss(y, .12, .24) : ss(y, .3, .43));
       const neck = c * ss(y, .485, .56) * (1 - ss(out, .09, .15));
       const clav = (c - neck) * ss(out, .055, .17) * ss(y, .33, .45);
       w.delete(0);
@@ -71,62 +72,218 @@ const read = (clip: { data: string }) => {
   const bytes = Uint8Array.from(atob(clip.data), c => c.charCodeAt(0));
   return Float32Array.from(new Int16Array(bytes.buffer), (v, i) => v / (i % ROW < 9 ? 8192 : 32767));
 };
-const walk = read(WALK), jog = read(JOG);
 /** Column of each joint's turn within a row, after root and ankles. */
 const Qs = { pelvis: 9, spine1: 13, spine2: 17, chest: 21, neck: 25, head: 29, clavR: 33, clavL: 37, uaR: 41, uaL: 45, faR: 49, faL: 53,
   haR: 57, haL: 61, thR: 65, thL: 69, ftR: 73, ftL: 77, toR: 81, toL: 85 };
 type Joint = keyof typeof Qs | 'shR' | 'shL';
 
+type Take = 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt';
+interface Clip { stride: number; speed: number; /** how far its steps may be drawn out */ most: number; data: Float32Array; /** how firmly each boot stands at each step, right then left */ down: Float32Array }
+function clip(name: Take, most: number): Clip {
+  const { stride, speed } = TAKES[name.toUpperCase() as Uppercase<Take>], data = read(TAKES[name.toUpperCase() as Uppercase<Take>]), down = new Float32Array(STEPS * 2), soft = name === 'jog' ? 1 : 2;
+  for (let s = 0; s < 2; s++) {
+    // The ball of the foot: it stays put from the moment the boot is flat until the toes leave.
+    const ball = Array.from({ length: STEPS }, (_, i) => new T.Vector3(0, TOE_Y, TOE_Z).applyQuaternion(new T.Quaternion().fromArray(data, i * ROW + (s ? Qs.ftL : Qs.ftR))).add(new T.Vector3().fromArray(data, i * ROW + 3 + s * 3)));
+    const y = (i: number) => ball[(i + STEPS) % STEPS].y, z = (i: number) => ball[(i + STEPS) % STEPS].z;
+    const floor = Math.min(...Array.from({ length: STEPS }, (_, i) => y(i)));
+    // What stands goes back under the body exactly as fast as the body goes on.
+    const stands = Array.from({ length: STEPS }, (_, i) => +(Math.abs((z(i + 1) - z(i - 1)) * STEPS / 2 / stride + 1) < .3 && y(i) < floor + .03));
+    // The weight goes over from one boot to the other little by little, or the head would jerk.
+    for (let i = 0; i < STEPS; i++) for (let j = -soft; j <= soft; j++) down[i * 2 + s] += stands[(i + j + STEPS) % STEPS] / (2 * soft + 1);
+  }
+  return { stride, speed, most, data, down };
+}
+/** The same stride seen in a mirror, half a stride on so that the right boot still leads: the other leg is the bad one. */
+function mirror(c: Clip): Clip {
+  const data = new Float32Array(c.data.length), down = new Float32Array(c.down.length);
+  for (let i = 0; i < STEPS; i++) {
+    const o = i * ROW, h = (i + STEPS / 2) % STEPS, to = (k: number, from: number, n: number) => { for (let j = 0; j < n; j++) data[o + k + j] = c.data[h * ROW + from + j] * (n === 3 ? (j ? 1 : -1) : j === 1 || j === 2 ? -1 : 1); };
+    to(0, 0, 3); to(3, 6, 3); to(6, 3, 3);
+    for (const k in Qs) to(Qs[k as keyof typeof Qs], Qs[(k.endsWith('R') ? k.slice(0, -1) + 'L' : k.endsWith('L') ? k.slice(0, -1) + 'R' : k) as keyof typeof Qs], 4);
+    down[i * 2] = c.down[h * 2 + 1]; down[i * 2 + 1] = c.down[h * 2];
+  }
+  return { ...c, data, down };
+}
+const shamble = clip('shamble', 1.5), limp = clip('limp', 1.6);
+const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp)];
+const HURT = 4, SHAMBLE = 5, LIMP = 7;
+type Shares = Partial<Record<Take, number>>;
+/** How a kind of person moves: at a walk, at a jog, where one turns into the other, and what the trunk and arms keep of another walk. */
+interface Manner { walk: Float32Array; jog: Float32Array; run: number; upper?: Float32Array; keep: number }
+const shares = (o: Shares) => Float32Array.from(CLIPS, (_, i) => o[(['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble'] as Take[])[i]] ?? 0);
+const manner = (walk: Shares, jog: Shares, run: number, upper?: Shares, keep = 0): Manner => ({ walk: shares(walk), jog: shares(jog), run, upper: upper && shares(upper), keep });
+const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
+const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
+const brute = manner({ heavy: 1 }, { jog: 1 }, 1.61, { heavy: 1 }, .4);
+const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, walk: .5 }, .3);
+const dead = manner({ shamble: 1 }, { jog: 1 }, 1.57, { shamble: 1 }, .8);
+const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, troll: brute, zombie: dead };
+
 /** People lengthen their stride and quicken it together as they speed up. */
-const reachAt = (clip: { speed: number }, speed: number, most: number) => T.MathUtils.clamp(Math.sqrt(speed / clip.speed), .45, most);
-export const jogging = (speed: number) => ss(speed, 1.55, 1.9);
-/** Metres one full stride covers at this speed, for a person of ordinary size. run: 0 walking, 1 jogging. */
-export function strideAt(speed: number, run = jogging(speed)) {
-  return T.MathUtils.lerp(WALK.stride * reachAt(WALK, speed, 1.1), JOG.stride * reachAt(JOG, speed, 1.03), run);
+const reachAt = (clip: Clip, speed: number) => T.MathUtils.clamp(Math.sqrt(speed / clip.speed), .45, clip.most);
+
+/** How much of each recording a walker plays: first for the legs, then for everything above the hips. */
+export const newShares = () => new Float32Array(CLIPS.length * 2);
+const goal = newShares(), N = CLIPS.length, JOGS = 1;
+/** Bring the shares toward what this walker should do now. Nobody stays half way between a walk and a jog, where no boot can stand still,
+    and at the turning point they keep to what they are doing. ease: 1 at once, 0 not at all. sore: how badly the right (0) or left (1)
+    leg drags. hurt: how much a blow to the body tells. */
+export function choose(w: Float32Array, ease: number, type: string, speed: number, loaded = false, seed = 0, sore = 0, leg = 0, hurt = 0) {
+  const m = manners[type] ?? (loaded ? burdened : plain), run = +(speed > m.run + (ease === 1 ? 0 : w[JOGS] > .5 ? -.07 : .07));
+  for (let i = 0; i < N; i++) {
+    const v = m.walk[i] * (1 - run) + m.jog[i] * run;
+    goal[i] = v;
+    goal[N + i] = m.upper ? v + (m.upper[i] - v) * m.keep : v;
+  }
+  for (let o = 0; o < 2 * N; o += N) {
+    if (seed > .5) { goal[o + SHAMBLE + 1] = goal[o + SHAMBLE]; goal[o + SHAMBLE] = 0; }
+    if (hurt) { for (let i = o; i < o + N; i++) goal[i] *= 1 - hurt; goal[o + HURT] += hurt; }
+    if (sore) { for (let i = o; i < o + N; i++) goal[i] *= 1 - sore; goal[o + LIMP + leg] += sore; }
+  }
+  for (let i = 0; i < 2 * N; i++) w[i] = ease < 1 && Math.abs(goal[i] - w[i]) > .004 ? w[i] + (goal[i] - w[i]) * ease : goal[i];
+}
+export const jogShare = (w: Float32Array) => w[JOGS];
+/** Metres one full stride covers, for a person of ordinary size. */
+export function strideOf(w: Float32Array, speed: number) {
+  let stride = 0;
+  for (let i = 0; i < N; i++) if (w[i]) stride += w[i] * CLIPS[i].stride * reachAt(CLIPS[i], speed);
+  return stride;
 }
 
-const row = new Float32Array(ROW), other = new Float32Array(ROW);
-function sample(clip: Float32Array, phase: number, out: Float32Array) {
-  const x = (phase - Math.floor(phase)) * STEPS, i = Math.floor(x) % STEPS, f = x - Math.floor(x);
-  mixRows(clip, i * ROW, clip, (i + 1) % STEPS * ROW, f, out);
-}
-function mixRows(a: Float32Array, i: number, b: Float32Array, j: number, f: number, out: Float32Array) {
-  for (let k = 0; k < 9; k++) out[k] = a[i + k] + (b[j + k] - a[i + k]) * f;
-  for (let k = 9; k < ROW; k += 4) {
-    let dot = 0, len = 0;
-    for (let n = 0; n < 4; n++) dot += a[i + k + n] * b[j + k + n];
-    const g = dot < 0 ? -f : f;
-    for (let n = 0; n < 4; n++) len += (out[k + n] = a[i + k + n] * (1 - f) + b[j + k + n] * g) ** 2;
-    len = 1 / Math.sqrt(len);
-    for (let n = 0; n < 4; n++) out[k + n] *= len;
+const row = new Float32Array(ROW);
+const LEGS = 65; // columns from here on are legs and boots, and those before 13 the hips
+/** The next stride at one moment of it: every recording that has a share, added up. */
+function sample(phase: number, speed: number, shares: Float32Array, step: number, stand: Float32Array) {
+  const x = (phase - Math.floor(phase)) * STEPS, i = Math.floor(x) % STEPS, f = x - Math.floor(x), n = (i + 1) % STEPS;
+  row.fill(0); stand[0] = stand[1] = 0;
+  for (let c = 0; c < N; c++) {
+    const a = shares[c], b = shares[N + c];
+    if (a < .001 && b < .001) continue;
+    const { data, down } = CLIPS[c], o = i * ROW, p = n * ROW, k = reachAt(CLIPS[c], speed) * step;
+    for (let j = 0; j < 9; j++) row[j] += a * (data[o + j] + (data[p + j] - data[o + j]) * f) * (j === 5 || j === 8 ? k : 1);
+    for (let s = 0; s < 2; s++) stand[s] += a * (down[i * 2 + s] + (down[n * 2 + s] - down[i * 2 + s]) * f);
+    for (let j = 9; j < ROW; j += 4) {
+      const w = j < 13 || j >= LEGS ? a : b;
+      if (!w) continue;
+      let dot = 0, far = 0;
+      for (let q = 0; q < 4; q++) { dot += data[o + j + q] * data[p + j + q]; far += data[o + j + q] * row[j + q]; }
+      const u = far < 0 ? -w : w, v = dot < 0 ? -u : u;
+      for (let q = 0; q < 4; q++) row[j + q] += data[o + j + q] * u * (1 - f) + data[p + j + q] * v * f;
+    }
+  }
+  for (let j = 9; j < ROW; j += 4) {
+    const len = 1 / Math.hypot(row[j], row[j + 1], row[j + 2], row[j + 3]);
+    for (let q = 0; q < 4; q++) row[j + q] *= len;
   }
 }
 
 const Q = new T.Quaternion(), Q2 = new T.Quaternion(), Q3 = new T.Quaternion(), LEAN = new T.Quaternion(), O = new T.Vector3(), S = new T.Vector3(), O2 = new T.Vector3(), S2 = new T.Vector3();
 const X = new T.Vector3(), Y = new T.Vector3(), Z = new T.Vector3(), D = new T.Vector3(), M = new T.Matrix4(), M2 = new T.Matrix4(), ANKLE = new T.Matrix4(), INV = new T.Matrix4();
-const euler = new T.Euler();
+const XA = new T.Vector3(1, 0, 0), euler = new T.Euler(), Q4 = new T.Quaternion(), UP = new T.Vector3(0, 1, 0);
 type Bones = { set(slot: number, pose: T.Matrix4, bind: number): void };
 
+/** m times a move of x, y, z, without the sixty-four products. */
+function shift(m: T.Matrix4, x: number, y: number, z: number) {
+  const e = m.elements;
+  e[12] += e[0] * x + e[4] * y + e[8] * z; e[13] += e[1] * x + e[5] * y + e[9] * z; e[14] += e[2] * x + e[6] * y + e[10] * z;
+  return m;
+}
+/** The same joint a little further on in the world. */
+export function nudge(m: T.Matrix4, by: T.Vector3) { const e = m.elements; e[12] += by.x; e[13] += by.y; e[14] += by.z; }
+/** Bends a leg from the hip to the ankle, in the plane square to X. An ankle out of reach is brought to where the leg ends. */
+function twoBone(thigh: T.Matrix4, shin: T.Matrix4, hip: T.Vector3, ankle: T.Vector3, k: number) {
+  const a = THIGH * k, b = SHIN * k;
+  Y.copy(ankle).sub(hip);
+  // Near its full reach the knee would snap straight, so let the leg run out softly.
+  let len = Math.max(Y.length(), a * .3);
+  const soft = (a + b) * .02, from = (a + b) - soft;
+  if (len > from) len = from + soft * .99 * (1 - Math.exp((from - len) / soft));
+  const lift = Math.acos((a * a + len * len - b * b) / (2 * a * len));
+  const knee = Math.PI - Math.acos((a * a + b * b - len * len) / (2 * a * b));
+  Y.normalize(); ankle.copy(hip).addScaledVector(Y, len); Y.negate();
+  X.addScaledVector(Y, -X.dot(Y)).normalize();
+  Z.crossVectors(X, Y);
+  Q.setFromRotationMatrix(M.makeBasis(X, Y, Z)).multiply(Q2.setFromAxisAngle(XA, -lift));
+  thigh.compose(hip, Q, S.setScalar(k));
+  shin.compose(O.set(0, -THIGH, 0).applyMatrix4(thigh), Q.multiply(Q2.setFromAxisAngle(XA, knee)), S);
+}
+
+/** One leg as it will be drawn. */
+export interface Leg { thigh: T.Matrix4; shin: T.Matrix4; heel: T.Matrix4; toe: T.Matrix4 }
+export const newLeg = (): Leg => ({ thigh: new T.Matrix4(), shin: new T.Matrix4(), heel: new T.Matrix4(), toe: new T.Matrix4() });
+/** Where a boot stands in the world, and how far that is from where the pose alone would put it. step: 0 standing, up to 1 while it is
+    carried to a new spot. */
+export interface Foot { x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; step: number; fx: number; fz: number; fyaw: number }
+export const newFoot = (): Foot => ({ x: NaN, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, step: 0, fx: 0, fz: 0, fyaw: 0 });
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** A standing boot keeps its spot on the ground while the body turns or shifts above it, and is picked up and put down again once it is
+    left too far behind. under: how far it is below the ground. down: how firmly it stands. ticks: since the last picture. vx, vz: where the body is going, per tick. */
+export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, down: number, striding: number, ticks: number, vx: number, vz: number, anew: boolean) {
+  O2.set(0, TOE_Y - SHIN, TOE_Z).applyMatrix4(leg.heel);
+  const e = leg.heel.elements, yaw = Math.atan2(e[8], e[10]), x = O2.x, z = O2.z;
+  if (anew || !(Math.hypot(f.x - x, f.z - z) < .8 * k)) { f.ox = f.oz = f.oyaw = f.step = 0; }
+  else if (f.step) {
+    f.step = Math.min(1, f.step + ticks / (15 - 6 * striding));
+    const u = f.step * f.step * (3 - 2 * f.step);
+    // From where it stood on the ground, not from the moving pose, so the boot sets off from rest. It lands a little ahead of a body on the move.
+    const lead = 8 * (1 - striding) * u;
+    f.ox = (f.fx - x) * (1 - u) + vx * lead; f.oz = (f.fz - z) * (1 - u) + vz * lead; f.oyaw = wrap(f.fyaw - yaw) * (1 - u);
+    if (f.step === 1) f.step = 0;
+  } else if (down > .5) {
+    f.ox = f.x - x; f.oz = f.z - z; f.oyaw = wrap(f.yaw - yaw);
+    const far = Math.hypot(f.ox, f.oz), most = (.12 + .16 * (1 - striding)) * k;
+    if (far > most) { f.ox *= most / far; f.oz *= most / far; }
+    f.oyaw = T.MathUtils.clamp(f.oyaw, -.9, .9);
+    if (striding < .5 && (far > .13 * k || Math.abs(f.oyaw) > .4) && (!other.step || far > most)) { f.step = 1e-3; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
+  } else { const q = Math.exp(-ticks * .16); f.ox *= q; f.oz *= q; f.oyaw *= q; }
+  f.x = x + f.ox; f.z = z + f.oz; f.yaw = yaw + f.oyaw;
+  const up = (under < 0 ? under * down : under) + (f.step ? .075 * k * Math.sin(Math.PI * f.step) : 0);
+  if (Math.abs(f.ox) + Math.abs(f.oz) + Math.abs(f.oyaw) + Math.abs(up) < 1e-5) return;
+  // Turn the boot about its ball and bring it to its spot, then bend the leg to wherever that puts the ankle.
+  M2.makeRotationY(f.oyaw).setPosition(f.x, O2.y + up, f.z);
+  shift(M2, -x, -O2.y, -z);
+  O2.set(0, -SHIN, 0).applyMatrix4(leg.heel).applyMatrix4(M2);
+  D.copy(O2);
+  X.setFromMatrixColumn(leg.thigh, 0).applyAxisAngle(UP, f.oyaw * .6);
+  twoBone(leg.thigh, leg.shin, S2.setFromMatrixPosition(leg.thigh), O2, k);
+  M2.elements[12] += O2.x - D.x; M2.elements[13] += O2.y - D.y; M2.elements[14] += O2.z - D.z;
+  leg.heel.premultiply(M2); leg.toe.premultiply(M2);
+}
+
+export const TOES = [TOE_R, TOE_L];
 export class Gait {
   private w = Object.fromEntries([...Object.keys(Qs), 'shR', 'shL'].map(k => [k, new T.Matrix4()])) as Record<Joint, T.Matrix4>;
+  /** How much of the recording shows, in the legs and above them. */
   private weight = 0;
+  private high = 0;
 
-  /** Solve every joint in world space. feet: matrix at the soles, scaled to the person. */
-  pose(feet: T.Matrix4, phase: number, speed: number, run: number, shoulder: number, pitch: number, roll: number, dip: number, weight: number) {
-    this.weight = weight;
+  /** How firmly each boot stands, right then left. */
+  readonly stand = new Float32Array(2);
+  /** Radians the right arm is ahead of the left, for whatever is held to be carried along with. */
+  swing = 0;
+  /** Solve every joint in world space. feet: matrix at the soles, scaled to the person. step: how long this person's steps are.
+      turned: where the hips and boots point, away from where the chest does, and slip: where they go, away from that. */
+  pose(feet: T.Matrix4, phase: number, speed: number, shares: Float32Array, step: number, shoulder: number, pitch: number, roll: number, dip: number, weight: number, high = weight, turned = 0, slip = 0) {
+    this.weight = weight; this.high = high;
+    const run = shares[JOGS];
     const w = this.w;
-    const kw = reachAt(WALK, speed, 1.1), kj = reachAt(JOG, speed, 1.03);
-    const stretch = (r: Float32Array, k: number) => { r[5] *= k; r[8] *= k; };
-    sample(run < 1 ? walk : jog, phase, row);
-    stretch(row, run < 1 ? kw : kj);
-    if (run > 0 && run < 1) {
-      sample(jog, phase, other);
-      stretch(other, kj);
-      mixRows(row, 0, other, 0, run, row);
+    sample(phase, speed, shares, step, this.stand);
+    if (slip) {
+      const c = Math.cos(slip), s = Math.sin(slip);
+      for (const a of [3, 6]) { const z = row[a + 2] - row[2]; row[a] += z * s; row[a + 2] = row[2] + z * c; }
     }
     row[1] -= dip;
     LEAN.setFromEuler(euler.set(pitch, 0, roll));
-    const turn = (s: keyof typeof Qs) => Q.fromArray(row, Qs[s]);
+    // The hips point one way and the chest another. The spine shares the difference out.
+    if (turned) for (const a of [0, 3, 6]) {
+      const x = row[a], z = row[a + 2], c = Math.cos(turned), s = Math.sin(turned);
+      row[a] = x * c + z * s; row[a + 2] = z * c - x * s;
+    }
+    const turn = (s: keyof typeof Qs) => {
+      Q.fromArray(row, Qs[s]);
+      const share = !turned ? 0 : s === 'pelvis' || Qs[s] >= LEGS ? 1 : s === 'spine1' ? .7 : s === 'spine2' ? .35 : 0;
+      return share ? Q.premultiply(Q4.setFromAxisAngle(UP, turned * share)) : Q;
+    };
     const joint = (s: Joint, x: number, y: number, z: number) => w[s].compose(O.set(x, y, z), Q, S.setScalar(1));
     // Local to the feet first. Lower the hips when a long stride would overreach the leg.
     let drop = 0;
@@ -162,39 +319,32 @@ export class Gait {
       const th = r ? 'thR' : 'thL', sh = r ? 'shR' : 'shL', ft = r ? 'ftR' : 'ftL', to = r ? 'toR' : 'toL', a = r ? 3 : 6;
       // Two-bone solve to the held ankle, in the bend plane of the recorded thigh.
       O2.set(side * .105, .01, 0).applyMatrix4(w.pelvis);
-      D.fromArray(row, a).sub(O2);
-      const len = Math.min(D.length(), (THIGH + SHIN) * .9999), hip = Math.acos((THIGH * THIGH + len * len - SHIN * SHIN) / (2 * THIGH * len));
-      const knee = Math.PI - Math.acos((THIGH * THIGH + SHIN * SHIN - len * len) / (2 * THIGH * SHIN));
-      Y.copy(D).normalize().negate();
       X.set(1, 0, 0).applyQuaternion(turn(th));
-      X.addScaledVector(Y, -X.dot(Y)).normalize();
-      Z.crossVectors(X, Y);
-      Q.setFromRotationMatrix(M.makeBasis(X, Y, Z)).multiply(Q2.setFromAxisAngle(D.set(1, 0, 0), -hip));
-      w[th].compose(O2, Q, S.setScalar(1));
-      Q.multiply(Q2.setFromAxisAngle(D.set(1, 0, 0), knee));
-      O.set(0, -THIGH, 0).applyMatrix4(w[th]);
-      w[sh].compose(O, Q, S);
+      twoBone(w[th], w[sh], O2, D.fromArray(row, a), 1);
       child(ft, sh, 0, -SHIN, 0, false);
       child(to, ft, 0, TOE_Y, TOE_Z, false);
     }
+    const ahead = (s: Joint) => { D.set(0, -1, 0).transformDirection(w[s]).transformDirection(INV.copy(w.chest).invert()); return Math.atan2(D.z, -D.y); };
+    this.swing = T.MathUtils.clamp((ahead('uaR') - ahead('uaL')) / 2, -.7, .7);
     for (const s in w) w[s as Joint].premultiply(feet);
   }
   /** Ease a joint the ordinary pose has just placed toward the stride. */
-  ease(m: T.Matrix4, s: Joint) {
-    if (this.weight > .999) { m.copy(this.w[s]); return; }
+  ease(m: T.Matrix4, s: Joint, weight = this.weight) {
+    if (weight > .999) { m.copy(this.w[s]); return; }
     m.decompose(O, Q, S);
     this.w[s].decompose(O2, Q2, S2);
-    m.compose(O.lerp(O2, this.weight), Q.slerp(Q2, this.weight), S);
+    m.compose(O.lerp(O2, weight), Q.slerp(Q2, weight), S);
   }
   /** Ease a joint relative to the one it hangs from, which has eased already. From the world it would move twice,
-      and two arms can face opposite ways. from: the parent as drawn. */
-  hang(m: T.Matrix4, s: Joint, from: T.Matrix4, parent: Joint) {
-    if (this.weight > .999) { m.copy(this.w[s]); return; }
+      and two arms can face opposite ways. from: the parent as drawn. share: less for an arm that is busy with something else. */
+  hang(m: T.Matrix4, s: Joint, from: T.Matrix4, parent: Joint, share = 1) {
+    const weight = share * (Qs[s as 'thR'] >= LEGS || s === 'shR' || s === 'shL' ? this.weight : this.high);
+    if (weight > .999) { m.copy(this.w[s]); return; }
     m.premultiply(INV.copy(from).invert()).decompose(O, Q, S);
     INV.copy(this.w[parent]);
     if (parent === 'chest') INV.multiply(M.makeTranslation(0, -.37, 0)); // the drawn trunk is measured from the hips
     INV.invert().multiply(this.w[s]).decompose(O2, Q2, S2);
-    m.compose(O.lerp(O2, this.weight), Q.slerp(Q2, this.weight), S).premultiply(from);
+    m.compose(O.lerp(O2, weight), Q.slerp(Q2, weight), S).premultiply(from);
   }
   private readonly torso = new T.Matrix4();
   /** The trunk of the ordinary pose is one piece measured from the hips, so every part eases from that same matrix. */
@@ -202,8 +352,8 @@ export class Gait {
     this.torso.copy(pv);
     const part = (slot: number, s: Joint, x: number, y: number, z: number, out: T.Matrix4) => {
       M2.copy(this.w[s]);
-      this.w[s].multiply(M.makeTranslation(-x, -y, -z));
-      this.ease(out.copy(this.torso), s);
+      shift(this.w[s], -x, -y, -z);
+      this.ease(out.copy(this.torso), s, slot === PELVIS ? this.weight : this.high);
       this.w[s].copy(M2);
       actor.set(slot, out, 0);
     };
@@ -219,24 +369,17 @@ export class Gait {
   readonly heel = new T.Matrix4();
   readonly toe = new T.Matrix4();
   sole(right: boolean, foot: T.Matrix4, shin: T.Matrix4) {
-    ANKLE.copy(foot).multiply(M.makeTranslation(0, -SHIN, 0));
+    shift(ANKLE.copy(foot), 0, -SHIN, 0);
     // The ordinary boot is one piece, so its toes start straight.
     this.hang(ANKLE, right ? 'ftR' : 'ftL', shin, right ? 'shR' : 'shL');
-    this.toe.copy(ANKLE).multiply(M.makeTranslation(0, TOE_Y, TOE_Z));
+    shift(this.toe.copy(ANKLE), 0, TOE_Y, TOE_Z);
     this.hang(this.toe, right ? 'toR' : 'toL', ANKLE, right ? 'ftR' : 'ftL');
-    this.toe.multiply(M.makeTranslation(0, SHIN - TOE_Y, -TOE_Z));
-    this.heel.copy(ANKLE).multiply(M.makeTranslation(0, SHIN, 0));
+    shift(this.toe, 0, SHIN - TOE_Y, -TOE_Z);
+    shift(this.heel.copy(ANKLE), 0, SHIN, 0);
   }
   /** Move the whole stride along the body's own upright. */
-  lift(feet: T.Matrix4, height: number) {
-    O.setFromMatrixColumn(feet, 1).multiplyScalar(height);
-    M.makeTranslation(O.x, O.y, O.z);
-    for (const s in this.w) this.w[s as Joint].premultiply(M);
-  }
-  boot(actor: Bones, right: boolean, foot: T.Matrix4, shin: T.Matrix4) {
-    this.sole(right, foot, shin);
-    actor.set(right ? 14 : 15, this.heel, right ? 5 : 9);
-    actor.set(right ? TOE_R : TOE_L, this.toe, right ? 5 : 9);
+  lift(up: T.Vector3) {
+    for (const s in this.w) nudge(this.w[s as Joint], up);
   }
   /** The lower half of the forearm turns with the wrist. */
   wrist(actor: Bones, right: boolean, fore: T.Matrix4, hand: T.Matrix4) {

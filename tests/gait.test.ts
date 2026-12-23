@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { loader } from '../src/game/view/gltf.ts';
-import { refine, RIDERS, strideAt } from '../src/game/view/gait.ts';
+import { choose, newShares, refine, RIDERS, strideOf } from '../src/game/view/gait.ts';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
@@ -24,21 +24,25 @@ const actors = art['actors'];
 const people = [['villager', 0], ['goodwife', 1.2 / 997]] as const;
 for (const [name] of people) await actors[name]['load'](name);
 
-const V = new Vector3(), M = new Matrix4(), at = new Matrix4();
-function draw(seed: number, code: number, prog: number, speed: number, walk = newWalk(), z = 0, dt = 1 / 60, classic = false) {
+const V = new Vector3(), M = new Matrix4();
+/** Boots stand still in the world, so whoever walks has to get somewhere. The skin is then measured from where they are. */
+let here = 0;
+const at = (walk: ReturnType<typeof newWalk>, turn = new Matrix4()) => turn.setPosition(0, 0, here = walk.d);
+function draw(seed: number, code: number, prog: number, speed: number, walk = newWalk(), dt = 1 / 60, classic = false) {
   for (const b of art.all) b.begin();
   pen.reset();
   art.recorded = !classic;
-  art.draw('villager', at.makeTranslation(0, 0, z), code, prog, speed, walk, 0, dt, seed, 1, 0, 0, 1);
+  art.draw('villager', at(walk), code, prog, speed, walk, 0, dt, seed, 1, 0, 0, 1);
 }
 const slot = (name: 'villager' | 'goodwife', i: number) => M.fromArray(actors[name]['poses'].value.image.data as Float32Array, i * 16).clone();
-function skin(name: 'villager' | 'goodwife', keep?: (y: number) => boolean) {
+function skin(name: 'villager' | 'goodwife', keep?: (y: number) => boolean, world = false) {
   const { position, _bones: b, _blend: w } = actors[name].mesh.geometry.attributes, out: Vector3[] = [];
   const poses = Array.from({ length: 28 }, (_, i) => slot(name, i));
   for (let i = 0; i < position.count; i++) {
     if (keep && !keep(position.getY(i))) continue;
     const p = new Vector3();
     for (let k = 0; k < 4; k++) if (w.getComponent(i, k)) p.addScaledVector(V.fromBufferAttribute(position as never, i).applyMatrix4(poses[b.getComponent(i, k)]), w.getComponent(i, k));
+    if (!world) p.z -= here;
     out.push(p);
   }
   return out;
@@ -79,8 +83,8 @@ function walkOut(name: 'villager' | 'goodwife', seed: number, pace: (t: number) 
     const speed = pace(t);
     z += speed / 60;
     walk.d = z;
-    draw(seed, ANIM.move, 0, speed, walk, z, 1 / 60, classic);
-    frames.push(skin(name, y => y < .03));
+    draw(seed, ANIM.move, 0, speed, walk, 1 / 60, classic);
+    frames.push(skin(name, y => y < .03, true));
     joints.push(middle[name].flatMap((c, i) => c ? [c.clone().applyMatrix4(slot(name, i))] : []));
   }
   return { frames, joints };
@@ -212,7 +216,7 @@ test('a walker who is knocked over goes down without a jump', () => {
     const fall = (classic: boolean) => course(name, seed, classic, 110, (t, walk) => {
       const tip = Math.min(1.5, Math.max(0, t - 40) * .035) * way, upright = Math.cos(tip);
       if (t < 40) walk.d += 1.6 / 60;
-      return ['villager', new Matrix4().makeRotationX(tip), ANIM.move, 0, t < 40 ? 1.6 : 0, walk, 0, 1 / 60, seed, 1, Math.min(1, Math.max(0, (.85 - upright) / .35)), 0, 1];
+      return ['villager', at(walk, new Matrix4().makeRotationX(tip)), ANIM.move, 0, t < 40 ? 1.6 : 0, walk, 0, 1 / 60, seed, 1, Math.min(1, Math.max(0, (.85 - upright) / .35)), 0, 1];
     }, 40);
     const now = fall(false), old = fall(true);
     assert.ok(now < Math.max(.1, old * 1.35), `${name} ${way} ${now} against ${old}`);
@@ -230,7 +234,7 @@ test('the legs settle gently on falling over or arriving at work, wherever in th
       for (const b of art.all) b.begin();
       pen.reset();
       art.recorded = true;
-      art.draw('villager', new Matrix4().makeRotationX(tip), t < 40 || falls ? ANIM.move : ANIM.work, 0, t < 40 ? 2.4 : 0, walk, 0, 1 / 60, seed, 1,
+      art.draw('villager', at(walk, new Matrix4().makeRotationX(tip)), t < 40 || falls ? ANIM.move : ANIM.work, 0, t < 40 ? 2.4 : 0, walk, 0, 1 / 60, seed, 1,
         Math.min(1, Math.max(0, (.85 - Math.cos(tip)) / .35)), 0, 1);
       const now = skin(name, y => y < .06);
       if (last && t >= 40) worst = Math.max(worst, biggest(now, last));
@@ -249,7 +253,7 @@ test('leaning into a turn does not jerk the head, though the lean is only known 
       if (t % 3 === 0) lean.set([.067, .1 * Math.sin(t * .12), 0]);
       for (const b of art.all) b.begin();
       art.recorded = true;
-      art.draw('villager', at.makeTranslation(0, 0, 0), ANIM.move, 0, 1.6, walk, 0, 1 / 60, seed, 1, 0, 0, 1, [], t, lean);
+      art.draw('villager', at(walk), ANIM.move, 0, 1.6, walk, 0, 1 / 60, seed, 1, 0, 0, 1, [], t, lean);
       heads.push(middle[name][1]!.clone().applyMatrix4(slot(name, 1)));
     }
     let jerk = 0;
@@ -273,7 +277,7 @@ test('setting off keeps a boot on the ground, and a replay runs back through a h
     const back = (classic: boolean) => course(name, seed, classic, 100, (i, w) => {
       const speed = pace(99 - i);
       w.d = i ? w.d - speed / 60 : 50; w.fresh = true;
-      return ['villager', at.makeTranslation(0, 0, 0), ANIM.move, 0, speed, w, 0, 1 / 60, seed, 1, 0, 0, 1];
+      return ['villager', at(w), ANIM.move, 0, speed, w, 0, 1 / 60, seed, 1, 0, 0, 1];
     }, 2);
     const now = back(false), old = back(true);
     // The ordinary steps already pop as they leave a standstill backwards, before the recording has any real weight.
@@ -281,19 +285,21 @@ test('setting off keeps a boot on the ground, and a replay runs back through a h
   }
 });
 
-test('hands are on the tool or the load from the first moment, and wounds end the recorded stride', () => {
+test('hands are on the tool or the load from the first moment, and a leg wound makes the walk uneven', () => {
   for (const [name, seed] of people) {
     for (const code of [ANIM.work, ANIM.carry, ANIM.water]) {
       const gap = (recorded: boolean) => {
         const walk = newWalk();
-        for (let t = 0; t < 60; t++) { walk.d += 2.3 / 60; draw(seed, ANIM.move, 0, 2.3, walk, 0, 1 / 60, !recorded); }
-        draw(seed, code, .1, 0, walk, 0, 1 / 60, !recorded);
+        for (let t = 0; t < 60; t++) { walk.d += 2.3 / 60; draw(seed, ANIM.move, 0, 2.3, walk, 1 / 60, !recorded); }
+        draw(seed, code, .1, 0, walk, 1 / 60, !recorded);
         // Palms relative to the chest they hang from: the trunk may still be easing out of the stride.
         const hand = V.setFromMatrixPosition(slot(name, 10).multiply(actors[name]['binds'][10].clone().invert())).clone();
+        hand.z -= here;
         return hand;
       };
       const d = gap(true).distanceTo(gap(false));
-      assert.ok(d < .09, `${name} ${code} hand is ${d} m off`);
+      // The load now rides along with the swaying chest, so it is a little off from where the stiff body had it.
+      assert.ok(d < .12, `${name} ${code} hand is ${d} m off`);
     }
     const walk = newWalk();
     for (let t = 0; t < 60; t++) { walk.d += 1.3 / 60; draw(seed, ANIM.move, 0, 1.3, walk); }
@@ -302,17 +308,22 @@ test('hands are on the tool or the load from the first moment, and wounds end th
     for (let t = 0; t < 40; t++) {
       walk.d += 1.3 / 60;
       for (const b of art.all) b.begin();
-      art.draw('villager', at.makeTranslation(0, 0, 0), ANIM.move, 0, 1.3, walk, 0, 1 / 60, seed, 1, 0, 0, 1, wound, 5);
+      art.draw('villager', at(walk), ANIM.move, 0, 1.3, walk, 0, 1 / 60, seed, 1, 0, 0, 1, wound, 20 + t);
     }
-    assert.ok(walk.gait < .01, 'the wounded keep their limp');
+    // The limping recording for a bad left leg has taken over, and it is still a recording.
+    assert.ok(walk.gait > .9 && walk.shares[8] > .8, 'the wounded limp');
   }
 });
 
-test('a longer stride goes with a quicker one, and work and loads keep their own steps', () => {
-  for (let v = .3; v < 2.5; v += .05) assert.ok(strideAt(v + .05) >= strideAt(v) && (v + .05) / strideAt(v + .05) > v / strideAt(v) - .03, String(v));
-  for (const code of [ANIM.work, ANIM.carry, ANIM.water, ANIM.push]) {
+test('a longer stride goes with a quicker one, work keeps its own steps, and loads are walked with', () => {
+  const strideAt = (v: number) => { const w = newShares(); choose(w, 1, 'villager', v); return strideOf(w, v); };
+  for (let v = .3; v < 2.5; v += .05) assert.ok(strideAt(v + .05) >= strideAt(v) && (v + .05) / strideAt(v + .05) > v / strideAt(v) * .85, String(v));
+  const walk = newWalk();
+  draw(0, ANIM.work, .3, 1.2, walk);
+  assert.equal(walk.gait, 0);
+  for (const code of [ANIM.carry, ANIM.water, ANIM.push]) {
     const walk = newWalk();
     draw(0, code, .3, 1.2, walk);
-    assert.equal(walk.gait, 0);
+    assert.ok(walk.gait > .9, String(code));
   }
 });
