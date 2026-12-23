@@ -538,3 +538,11 @@ test('those who live shout lower just after somebody died badly, and as loud as 
   const { r, f } = when(cutDown('footman', 'head'), f => f.off === 'head');
   assert.equal(gore.hush(r, f.tick - 2), 1); assert.ok(gore.hush(r, f.tick + 60) < .5); assert.equal(gore.hush(r, f.tick + 200), 1);
 });
+test('a bolt kicks the shield aside on the tick it goes in', () => {
+  const { r, f } = when(T => scene([
+    { meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, s * s * 3.4 + s * .9); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+    { meta: { kind: 'engine', type: 'ballista', side: 'home' }, at: () => [0, .5, 8, AX(0, 1, 0, Math.PI), 0] },
+  ], { tick: T, part: 'body', how: 'bolt' }, 'Hit by a bolt from Ballista 01'), f => f.half), s = studio(r);
+  const face = (t: number) => { const m = s.at(t).get('a round')!; return new Quaternion().setFromRotationMatrix(m.clone().extractRotation(m)); };
+  const turned = face(f.tick - 1).angleTo(face(f.tick + 1)); assert.ok(turned > .8, `the shield has turned by ${turned} a tick after the bolt went in`);
+});
