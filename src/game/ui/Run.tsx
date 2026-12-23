@@ -8,12 +8,12 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import * as THREE from 'three';
 import { treatment } from '../trials.ts';
 import { chooseAll, MANY, squadOf } from '../squad.ts';
-import { label, pieceLabel, type UnitKind } from '../../sim/model.ts';
+import { label, pieceLabel, type Fighter, type UnitKind } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
 import { canOrder, command, jump, leap, orderLimits, rush, seek, SPEEDS, step, toggle } from '../actions.ts';
 import { alive, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
 import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
-import { clock, coming, isDown, isFoe, marksOf, nextWave, raidRanks, runsOf, threatAt } from '../story.ts';
+import { RAIDERS, clock, coming, isDown, isFoe, marksOf, nextWave, raidRanks, runsOf, threatAt } from '../story.ts';
 import { B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
 import { live } from '../view/live.ts';
@@ -63,7 +63,7 @@ export function SquadControls({ kinds }: { kinds: string[] }) {
       <button type="button" className="btn" onClick={send}><Icon n="target" size={18} /> Move to…</button>
       <button type="button" className="btn" onClick={() => chooseAll()}>Everyone</button>
       <button type="button" className="btn" onClick={() => useGame.getState().set({ sel: null, squad: [] })}>Deselect</button>
-      <div>{kinds.map(k => <button type="button" key={k} className="btn" onClick={() => chooseAll(k)}>All {MANY[k as UnitKind] ?? k}</button>)}</div>
+      <div>{kinds.map(k => <button type="button" key={k} className="btn" onClick={() => chooseAll(k)}>All {MANY[k as UnitKind] ?? RAIDERS[k as Fighter]?.many ?? k}</button>)}</div>
       {treatment(2) && <i aria-hidden><Icon n={kinds.length === 1 ? kinds[0] : 'people'} size={34} /></i>}
     </div>);
 }
@@ -89,7 +89,7 @@ export function Orders() {
       <div className="cmds" aria-label="Whole army">
         {can.target && <Cmd i={1} n="target" text={aiming ? 'Cancel' : o.target && !gone ? `On ${targetName(o.target)}` : mine ? `Focus ${targetName(mine)}` : 'Focus'} on={aiming || (!!o.target && !gone)} title="Everyone who can shoots at one target" />}
         {can.stance && <Cmd i={2} reason={limits[2]} state={o.stance === 'hold' ? 'Holding' : 'Falling back'} n={o.stance === 'hold' ? 'fall' : 'hold'} text={o.stance === 'hold' ? 'Fall back' : 'Hold'} on={o.stance === 'back'} title={o.stance === 'hold' ? 'Bring everyone in around the bell' : 'Send everyone back to their posts'} />}
-        {can.sally && <Cmd i={3} reason={limits[3]} n={o.sally ? 'hold' : 'sally'} text={o.sally ? 'Return' : 'Sally out'} on={o.sally} title={o.sally ? 'Call the guards back' : 'Guards run out to wreck engines'} />}
+        {can.sally && <Cmd i={3} reason={limits[3]} n={o.sally ? 'hold' : 'sally'} text={o.sally ? 'Return' : 'Sally out'} on={o.sally} title={o.sally ? 'Call melee troops back' : 'Send melee troops out to fight attackers and wreck engines'} />}
         {can.fire && <Cmd i={4} reason={limits[4]} n="fire" text={o.fire ? 'Fire on' : 'Fire arrows'} on={o.fire} title="Archers light their arrows" />}
         {can.gates.length > 0 && <Cmd i={5} n="gate" text={all ? 'Shut gates' : 'Open gates'} on={can.gates.some(id=>o.open.includes(id))} title={all ? 'Shut every gate and raise every bridge' : 'Open every gate and lower every bridge'} />}
       </div>

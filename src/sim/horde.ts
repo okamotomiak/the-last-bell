@@ -11,7 +11,7 @@ interface Pile {
   wall: number; height: number; approach: V3; toe: V3; levels: V3[];
   link: NavLink; base: Person[]; last: number; confined?: boolean;
 }
-const live = (u: Person) => u.type === 'zombie' && !u.b.gone && u.hp > 0 &&
+const live = (u: Person) => u.side === 'raid' && u.type === 'zombie' && !u.b.gone && u.hp > 0 &&
   u.state !== 'fallen' && u.state !== 'recovering' && u.state !== 'retreat' && u.state !== 'capture';
 const near = (u: Person, p: V3) => Math.hypot(u.x - p[0], u.z - p[2]);
 const rise = 1.03, step = .72, WALK_IN = .45;

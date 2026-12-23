@@ -1,4 +1,10 @@
 'use client';
+import { useState } from 'react';
+import { UNIT_SPEC, type Fighter } from '../../sim/model.ts';
+import { COMPANIES } from '../../sim/roster.ts';
+import { painted, portrait } from '../portraits.ts';
+import { pickTool } from '../actions.ts';
+import { isUnitTool } from '../editing.ts';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
 import { CREW, ENEMY, LIMIT, SIEGE0, TROOPS, headcount, heads, type Siege } from '../siege.ts';
 import { keep, useGame, type Slot } from '../store.ts';
@@ -21,13 +27,47 @@ export function Dials() {
 const FAR: Record<string, readonly (readonly [-1 | 0 | 1, string])[]> = { all: [[-1, 'Left'], [0, 'Middle'], [1, 'Right']] };
 export function SiegeEditor({ sky = true }: { sky?: boolean }) {
   const { siege: x, setSiege: put, editGround } = usePick('siege', 'setSiege', 'editGround'), n = headcount(x), room = LIMIT.people - n, w = x.weather, st = x.stones, stone = (p: Partial<NonNullable<Siege['stones']>>) => put({ stones: { ...st!, ...p } });
+  const { bp, tool } = usePick('bp','tool');
+  const [team,setTeam] = useState(0), [groups,setGroups] = useState([1,0]);
+  const defending = team===1, company = groups[team];
+  const count = (t:Fighter) => defending ? bp.units.filter(u=>u.kind===t).length : x.people[t];
   return (
     <>
-      <div className="row"><span className="dim">{n} of {LIMIT.people} people</span><button type="button" className="btn" onClick={() => put(SIEGE0)}>Defaults</button></div>
-      <details className="fold" open><summary>Raiders</summary>{TROOPS.map(t => <Count key={t} icon={t} label={`${RAIDERS[t].many[0].toUpperCase()}${RAIDERS[t].many.slice(1)}`} value={x.people[t]} max={x.people[t] + Math.floor(Math.max(0, room) / heads(t))} go={v => put({ people: { ...x.people, [t]: v } })} />)}
+      <div className="sandbox-roster">
+        <Seg label="Team" value={team} of={[[0,<><span className="team-diamond" aria-hidden="true"/> Attackers</>],[1,<><span className="team-circle" aria-hidden="true"/> Defenders</>]]} go={next => {
+          setTeam(next);
+          if (!next && isUnitTool(tool)) pickTool('select');
+        }} />
+        <div className="row">
+          {defending ? <span>Pick a defender, then click in the yard.</span> :
+            <><span className="num">{n} / {LIMIT.people} with crew</span><button type="button" className="btn" disabled={!n}
+              onClick={() => put({ people: Object.fromEntries(TROOPS.map(t=>[t,0])) as Siege['people'], engines:[] })} title="Remove all attacking troops and siege engines">Clear army</button></>}
+        </div>
+        <div className="companies" role="group" aria-label="Troop group">
+          {COMPANIES.map(({name,kinds},i)=>{
+            const total = kinds.reduce((sum:number,t)=>sum+count(t),0);
+            return <button type="button" key={name} className="btn" aria-pressed={company===i}
+              onClick={()=>setGroups(prev=>prev.map((c,j)=>team===j?i:c))}>
+              {name}{total>0 && <b className="num">{total}</b>}
+            </button>;
+          })}
+        </div>
+        {COMPANIES[company].kinds.map(t=>{
+          const pic=portrait(t) ?? painted(t), a=RAIDERS[t], spec=UNIT_SPEC[t];
+          const badge=pic ? <img src={pic} alt="" width="26" height="26" /> : <Icon n={t} size={22} />;
+          return defending ? <button type="button" className="btn place-defender" key={t} aria-label={'Place '+spec.name}
+            title={spec.blurb} aria-pressed={tool===t} onClick={()=>pickTool(tool===t?'select':t)}>
+            {badge}<span>{spec.name}</span><b className="num">{count(t)||'+'}</b>
+          </button> :
+            <Count key={t} icon={t} badge={badge} label={a.many[0].toUpperCase()+a.many.slice(1)} value={x.people[t]}
+              max={x.people[t]+Math.floor(Math.max(0,room)/heads(t))} go={v=>put({people:{...x.people,[t]:v}})} />;
+        })}
+      </div>
+      {!defending && <><details className="fold" open><summary>Attack timing</summary>
         <div className="row"><span>Waves</span><Seg label="Waves" value={x.waves} of={[[1, '1'], [2, '2'], [3, '3']]} go={waves => put({ waves })} /></div>{x.waves > 1 && <Slide label="Time between waves" value={x.gap} min={4} max={30} step={1} unit="s" go={gap => put({ gap })} />}</details>
       <details className="fold" open><summary>Engines</summary>{x.engines.map((e, i) => <div key={i} className="engine"><Icon n={e.type} size={22} /><span>{ENEMIES[e.type].name}</span><Seg label={`Place of ${ENEMIES[e.type].name}`} value={e.at} of={FAR.all} go={at => put({ engines: x.engines.map((o, j) => (j === i ? { ...o, at } : o)) })} /><B n="close" label={`Remove ${ENEMIES[e.type].name}`} go={() => put({ engines: x.engines.filter((_, j) => j !== i) })} /></div>)}
         <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < CREW[t]} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
+      <button type="button" className="btn" onClick={() => put(SIEGE0)}>Restore siege defaults</button></>}
       <details className="fold"><summary>Ground{sky ? ' and weather' : ''}</summary>
         <div className="row wrap"><span>Rock</span><Seg label="Rock" value={x.shape} of={[['open', 'None'], ['mouth', 'A gap'], ['stair', 'A stair'], ['custom', 'Custom']]} go={shape => (shape === 'custom' ? editGround() : put({ shape }))} /></div>
         {x.shape === 'custom' && <div className="row"><span className="dim">{x.rocks.length} {x.rocks.length === 1 ? 'rock' : 'rocks'}</span><button type="button" className="btn" onClick={editGround}>Edit ground</button></div>}<Check on={x.moat} go={moat => put({ moat })}>A moat in front</Check><Check on={x.large} go={large => put({ large })}>Larger courtyard</Check>

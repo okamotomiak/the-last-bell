@@ -165,7 +165,7 @@ export function lodging(s: SurvivalState): { room: number; more: number | null }
   return room >= most ? { room: most, more: null } : { room, more: Math.ceil(24 - (worth % 24)) };
 }
 export const shelter = (s: SurvivalState) => lodging(s).room;
-export function survivalScenario(s: SurvivalState): Scenario {
+export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & { groups: Group[] } {
   const w = waves[s.wave - 1] ?? endless(s.seed, s.wave);
   const army = s.army ?? 'classic';
   const raid = army === 'classic' ? classic(s, w) : null;

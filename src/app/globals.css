@@ -202,3 +202,21 @@
 .trap-picker label { white-space: nowrap; }
 .trap-picker .tools small { margin-right: auto; }
 .trap-picker .btn { padding: 4px 8px; }
+
+/* Sandbox team selection */
+.sandbox-roster { display: grid; gap: 4px; min-width: 0; }
+.sandbox-roster .companies { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-bottom: 4px; }
+.sandbox-roster .companies .btn, .sandbox-roster .seg .btn, .sandbox-roster .row .btn { padding-inline: 5px; }
+.sandbox-roster .companies b { margin-left: 5px; }
+.sandbox-roster .place-defender { display: flex; align-items: center; gap: 7px; justify-content: flex-start; }
+.sandbox-roster .place-defender b { margin-left: auto; }
+.sandbox-roster img { object-fit: contain; flex: none; }
+.sandbox-roster .count { gap: 4px; }
+.sandbox-roster .count span { line-height: 1.08; }
+.sandbox-roster .team-diamond, .sandbox-roster .team-circle { display: inline-block; width: .62em; height: .62em; margin-inline: 2px 4px; border: 2px solid #48e7cb; border-radius: 50%; box-shadow: 0 0 0 1px #152323; }
+.sandbox-roster .team-diamond { border-radius: 0; border-color: #ff7954; rotate: 45deg; }
+.sandbox-roster img[src^="/ui/raiders/"], .tile img[src^="/ui/raiders/"], .picked img[src^="/ui/raiders/"] {
+  border-radius: 50%; background: #d6b787; border: 1px solid #b88e53;
+}
+.sandbox-roster .place-defender { padding-inline: 13px; }
+.sandbox-roster .row .btn { padding-inline: 12px; }

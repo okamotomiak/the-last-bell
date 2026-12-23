@@ -34,5 +34,5 @@ export function combatMood(nerve: number, raid: boolean, fire: boolean, captain:
   if (raid && nerve <= .25) return 'terrified';
   if (fire || nerve <= .5) return 'scared';
   if (nerve <= .75) return 'worried';
-  return raid && captain ? 'inspired' : 'steady';
+  return captain ? 'inspired' : 'steady';
 }

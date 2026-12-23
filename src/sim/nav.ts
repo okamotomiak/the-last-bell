@@ -6,7 +6,8 @@ export const CELL = 0.25,
   HEADROOM = 1.95;
 /** No second level here. */
 const NONE = -99;
-export const RADII = [0.25, 0.34, 0.34, 0.72]; // two body sizes, trolls, and golems
+import { RADII } from './roster.ts';
+export { RADII };
 const GIANT = 3.55, COLOSSUS = 4.8; // what a troll and a golem need overhead
 /** c centre, ax three unit axes, h half extents */
 export interface Solid {

@@ -4,7 +4,8 @@ import { LATE } from './challenges/late.ts';
 import { CASTLES } from './challenges/castles.ts';
 import { TRIALS } from './challenges/trials.ts';
 import { plan, row } from './layout.ts';
-import { KINDS, UNIT_KINDS, type Rect, type Scenario } from './model.ts';
+import { FIGHTERS } from './roster.ts';
+import { KINDS, type Rect, type Scenario } from './model.ts';
 export { layout } from './layout.ts';
 
 /** Yards won by a trap of the player's own design. */
@@ -33,7 +34,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     thrift: Infinity,
     stoneSupply: Infinity,
     allowed: KINDS,
-    units: UNIT_KINDS,
+    units: FIGHTERS,
     duration: 45,
     objective: false,
     terrain: [],

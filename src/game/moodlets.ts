@@ -50,7 +50,7 @@ function surroundings(r: Recording, b: BodyMeta, tick: number) {
     const other = r.bodies[s];
     if (!other || s === b.slot || !alive(other, tick)) continue;
     if (other.kind === 'unit') {
-      if (b.side !== 'raid' || other.side !== 'raid' || other.type !== 'captain' || captain || (indexOf(r).down.get(other.id) ?? Infinity) <= tick) continue;
+      if (!b.side || other.side !== b.side || other.type !== 'captain' || captain || (indexOf(r).down.get(other.id) ?? Infinity) <= tick) continue;
       const q = placeAt(r, s, fi)!;
       const state = noteAt(r, other.id, tick)?.state;
       captain = !['fallen', 'recovering', 'climb', 'retreat', 'hesitate', 'regroup', 'down'].includes(state ?? '') && Math.hypot(p[0] - q[0], p[2] - q[2]) < CAPTAIN_RADIUS;

@@ -159,6 +159,7 @@ export function Picked({ children }: { children?: ReactNode }) {
   return (
     <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected">
       <header>{b?.animal ? <img src={'/ui/icons/shop-'+b.animal+'.webp'} width={36} height={36} alt="" /> : g ? <img src={'/ui/icons/shop-' + g.kind + '.webp'} width={28} height={28} alt="" /> : <Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} />}<b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,fitting??r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
+      {person && b.side && r.scenario.id==='sandbox' && <strong>{b.side==='home'?'Defender':'Attacker'}</strong>}
       {person && stats && b.born <= c && <div className="combat-count">
         <span className="dim">{name ? label(sel) : 'Battle record'}</span>
         <strong>Kills <span className="num">{stats.downed.length}</span></strong>
@@ -179,7 +180,7 @@ export function Picked({ children }: { children?: ReactNode }) {
       {why && <p className="dim">{namesIn(why, r)}</p>}
       {person && b.born <= c && <Shape key={b.id} r={r} b={b} />}
       {squad.length === 1 && <Squad kinds={[b!.type!]} />}
-      {!g && !b?.animal && b?.type && <About id={b.side === 'raid' ? ({ ladder: 'ladderman', ballista: 'bolt' }[b.type as string] ?? b.type) : b.type} />}{stats && b && <Tally r={r} d={person && phase === 'review' ? deeds(r, b.id, Infinity) : stats} review={phase === 'review'} folk={person} />}{children}
+      {!g && !b?.animal && b?.type && <About id={b.side === 'raid' || b.type==='ladder' ? ({ ladder: 'ladderman', ballista: 'bolt' }[b.type as string] ?? b.type) : b.type} />}{stats && b && <Tally r={r} d={person && phase === 'review' ? deeds(r, b.id, Infinity) : stats} review={phase === 'review'} folk={person} />}{children}
       {phase === 'review' && <><ol className="events">{mine.filter(e => e.observed).slice(0, 40).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} onClick={() => { const keepSel = sel; jump(e); set({ sel: keepSel }); }}><span>{namesIn(e.observed, r)}</span><i className="num">{when(e.tick)}</i></button></li>)}</ol><div className="tools"><B n="eye" label="Look closer" k="focus" go={focusSelected} /><button type="button" className="btn" aria-pressed={isolate} onClick={() => set({ isolate: !isolate })}>Only what it touched</button></div></>}
     </aside>
   );
@@ -209,7 +210,7 @@ function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
   const list = injuriesAt(r, b.id, c), attributed = attributedInjuries(r, list);
   if (b.animal) return <>
     <PersonCondition type={b.type} animal={b.animal} id={b.id} hp={hp} out={out} list={attributed} bow={false} />
-    <p className="dim">Wild animal · Attacks the nearest person on either side.</p>
+    <p className="dim">Wild animal · Attacks either side. Runs away if nobody is in reach.</p>
   </>;
   const thoughts = moodletsAt(r, b, c, list);
   const soldier = r.blueprint.units.find(u=>u.id===b.id);

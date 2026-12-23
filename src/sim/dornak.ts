@@ -1,5 +1,6 @@
 // The Dornak: a slow, scaled grazer that carries three bowmen on its back, breaks the way open with its brow and tusks, and lets them down inside.
 // It is no fighter by nature. With nobody left on its back it calms and walks home. What it is doing travels in the ordinary pose channel.
+import { guardApproach } from './duty.ts';
 import { label, type V3 } from './model.ts';
 import type { Harm, Part } from './wounds.ts';
 import type { Body } from './sim.ts';
@@ -70,10 +71,12 @@ export const aboard = (us: Units, u: Person) => us.list.filter(o => o.mem.ride =
 export function harness(us: Units, u: Person, crew = POSTS.length) {
   u.nerve = Infinity; shape(us, u);
   for (let i = 0; i < Math.min(crew, POSTS.length); i++) {
-    const o = us.recruit('bowman', u.x, u.z); o.mem.ride = u.id; o.mem.post = i; o.yaw = u.yaw;
+    const o = us.rider(u); o.mem.ride = u.id; o.mem.post = i; o.yaw = u.yaw;
     o.b.col.setCollisionGroups(0); o.b.rb.setGravityScale(0, true);
   }
-  carry(us, u); us.note(u, 'seek', 'Carrying bowmen to the wall');
+  carry(us, u);
+  if (u.side === 'home') us.note(u, 'guard', 'Watching the approach with three bowmen');
+  else us.note(u, 'seek', 'Carrying bowmen to the wall');
 }
 const ease = (k: number) => { const c = clamp(k, 0, 1); return c * c * (3 - 2 * c); };
 /** How far down it has knelt, from 0 to 1. */
@@ -125,13 +128,13 @@ export function ride(us: Units, o: Person) {
   if (!f) { if (o.state !== 'retreat') us.note(o, 'seek', 'Riding on the Dornak'); return; }
   us.note(o, 'shoot', `Shooting at ${us.name(f)} from the Dornak`);
   const d = Math.hypot(f.x - o.x, f.z - o.z);
-  us.swing(o, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(o, [f.x, f.y + .15, f.z], [f.vx, 0, f.vz], .021 + d * .001));
+  us.swing(o, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(o, [f.x, f.y + .15, f.z], [f.vx, 0, f.vz], .021 + d * .001, o.side==='home' && S.orders.fire));
 }
 /** Stones and engine bolts that pass where a rider stands. They weigh nothing up there, so nothing would run into them by itself. */
 export function sweep(us: Units, u: Person) {
   const S = us.sim, crew = aboard(us, u); if (!crew.length) return;
   for (const b of S.bodies) {
-    if (b.gone || (b.kind !== 'boulder' && b.kind !== 'bolt') || b.side === 'raid') continue;
+    if (b.gone || (b.kind !== 'boulder' && b.kind !== 'bolt') || b.side === u.side) continue;
     const w = arr(b.rb.linvel()), pace = len(w); if (pace < 3) continue;
     const p = S.pos(b), d = mul(w, 1 / HZ), q = sub(p, d), L2 = d[0] * d[0] + d[2] * d[2] || 1, r = b.kind === 'bolt' ? .08 : b.dims[0];
     for (const o of crew) {
@@ -177,7 +180,7 @@ export function flinch(us: Units, u: Person, why: string) {
   const t = us.sim.tick; if (u.deed || t < Number(u.mem.steady ?? 0)) return; u.mem.steady = t + 8 * HZ;
   begin(us, u, 'bellow'); if (u.state !== 'retreat') us.note(u, 'hesitate', why); us.sim.emit('bellow', u.id, `${label(u.id)} bellowed`, us.at(u));
   // the sound of it goes through everyone who stands in front of it
-  for (const o of us.list) if (o.side === 'home' && standing(o) && Math.hypot(o.x - u.x, o.z - u.z) < 7) us.daunt(o, 1.4);
+  for (const o of us.list) if (o.side !== u.side && standing(o) && Math.hypot(o.x - u.x, o.z - u.z) < 7) us.daunt(o, 1.4);
 }
 /** Nobody left on its back: no reason to be here. From now on it holds nothing up and wants nothing. */
 function calm(us: Units, u: Person, why: string) {
@@ -280,6 +283,10 @@ export function dornakBrain(us: Units, u: Person) {
   }
   if (out) return leave(us, u);
   u.pose = 0; u.poseT = 0; if ((t + u.i) % 6) return;
+  if (u.side === 'home') {
+    if (!gore(us, u)) guardApproach(us, u, 2.05);
+    return;
+  }
   if (!aboard(us, u).length) return calm(us, u, ALONE);
   if (gore(us, u)) return;
   const B = us.objective(u), far = Math.hypot(u.x - B[0], u.z - B[2]);
@@ -333,7 +340,7 @@ export function perish(us: Units, u: Person) {
   if (t === FALLS) {
     for (const o of [...us.list]) {
       if (o === u || !standing(o)) continue; const [a, f] = local(u, o.x, o.z); if (f < -2 || f > 2.2 || a * side < -.4 || a * side > 2.3) continue;
-      knock(us, u, o, c * side, -s * side, 3, 2, o.side === 'home' ? 2 : 0, 'Crushed under the falling Dornak', 'Knocked down by the falling Dornak');
+      knock(us, u, o, c * side, -s * side, 3, 2, o.side !== u.side ? 2 : 0, 'Crushed under the falling Dornak', 'Knocked down by the falling Dornak');
     }
     S.emit('slam', u.id, 'The Dornak came down', [u.x + c * side, us.feet(u), u.z - s * side], { power: .8 });
   }

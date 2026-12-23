@@ -1,7 +1,8 @@
 'use client';
+import { canSally, isRaiderKind } from '../sim/roster.ts';
 // What buttons and keys do. Both call these, so touch, mouse and keyboard always behave the same.
 import { SAMPLE, type Command } from '../sim/tune.ts';
-import { isTrap, type UnitKind, type V3 } from '../sim/model.ts';
+import { isBow, isTrap, type UnitKind, type V3 } from '../sim/model.ts';
 import { isBuild } from '../sim/fortifications.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { attached, applyGhost, isPieceTool, isPlacing, removePiece, type Tool } from './editing.ts';
@@ -47,7 +48,7 @@ export const regroup = () => {
 useGame.subscribe((s, p) => { if (!s.sel && p.sel && (s.squad.length || s.adding)) s.set({ squad: [], adding: false }); });
 /** Takes another of this one in hand. */
 export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.sling ? 'logroll' : p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null,
-    wall: { ...g.wall, plan:undefined, round:p.round, tree:p.tree, postHeight:p.postHeight, deadfall:p.sling?.deadfall, stones:p.sling?.deadfall?g.bp.pieces.filter(q=>q.cargo===p.id).length:g.wall.stones, swing:p.sling && !p.sling.deadfall ? p.kind as 'beam'|'stone'|'plank' : undefined, wide: 1, high: 1, steps: p.kind === 'stairs' ? (p.rise ?? 6) : g.wall.steps } }); else if (u && g.ledger) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
+    wall: { ...g.wall, plan:undefined, round:p.round, tree:p.tree, postHeight:p.postHeight, deadfall:p.sling?.deadfall, stones:p.sling?.deadfall?g.bp.pieces.filter(q=>q.cargo===p.id).length:g.wall.stones, swing:p.sling && !p.sling.deadfall ? p.kind as 'beam'|'stone'|'plank' : undefined, wide: 1, high: 1, steps: p.kind === 'stairs' ? (p.rise ?? 6) : g.wall.steps } }); else if (u && g.ledger && !isRaiderKind(u.kind)) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
 export const duplicate = () => copy(G().sel);
 let last: Tool | null = null;
 useGame.subscribe(g => {
@@ -100,8 +101,8 @@ export function orderLimits() {
   const able = rec.bodies.filter(b => b?.kind === 'unit' && !b.animal && b.side !== 'raid' && b.type !== 'villager' && alive(b, c) && !isDown(rec, b.id, c));
   return {
     2: !able.length ? 'No soldiers' : '',
-    3: !orders.sally && !able.some(b => b.type === 'guard' || b.type === 'knight') ? 'No guards' : '',
-    4: !orders.fire && !able.some(b => b.type === 'archer' || b.type === 'crossbow') ? 'No bows' : '',
+    3: !orders.sally && !able.some(b => canSally(b.type)) ? 'No melee troops' : '',
+    4: !orders.fire && !able.some(b => isBow(b.type)) ? 'No bows' : '',
   };
 }
 /** Order buttons by number, as shown on them. */

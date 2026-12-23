@@ -1,7 +1,8 @@
 // Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
 import { BUILDS, isBuild } from '../sim/fortifications.ts';
 import { fellShort, goalOf, goalText, taskText } from '../sim/goals.ts';
-import { raidBodies, DORNAK_RIDERS, HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
+import { canSally } from '../sim/roster.ts';
+import { isBow, raidBodies, DORNAK_RIDERS, HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
 import type { SurvivalState } from '../sim/survival.ts';
@@ -9,7 +10,12 @@ import { humanName } from './names.ts';
 import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
 
 export interface Who { name: string; many: string; line: string }
-export const RAIDERS: Record<RaiderType, Who> = {
+export const RAIDERS: Record<Fighter, Who> = {
+  knight: { name: 'Knight', many: 'knights', line: 'Closes in under plate armour and strikes hard with a longsword.' },
+  archer: { name: 'Archer', many: 'archers', line: 'Finds a clear shot at your defenders and advances when the way is clear.' },
+  guard: { name: 'Guard', many: 'guards', line: 'Advances behind a raised shield and fights for the bell.' },
+  mason: { name: 'Mason', many: 'masons', line: 'Attacks the supports that block the way to the bell.' },
+  crossbow: { name: 'Crossbow', many: 'crossbowmen', line: 'Fires a heavy bolt through shields, then needs time to reload.' },
   zombie: { name: 'Zombie', many: 'zombies', line: 'Never retreats. A crowd can form a living ramp over your wall. Break the base to drop climbers.' },
   zombear: { name: 'Zombie bear', many: 'zombie bears', line: 'Fast and dead. Its claws take it over any wall, up to towers and down inside. It swims a moat too, but slowly. It hunts the nearest person, not the bell.' },
   orcbow: { name: 'Orc archer', many: 'orc archers', line: 'Hangs back and shoots your people who have no cover.' },
@@ -73,7 +79,9 @@ export function weatherWords(s: Scenario): string | null {
 /** Which orders make sense for what the player has. */
 export function ordersFor(bp: Pick<Blueprint, 'pieces' | 'units'>) {
   const has = (k: string) => bp.pieces.some(p => p.kind === k) || (bp.units ?? []).some(u => u.kind === k);
-  return { target: has('archer') || has('crossbow') || has('guard') || has('knight') || has('ballista') || has('mangonel'), stance: (bp.units ?? []).length > 0, sally: has('guard') || has('knight'), fire: has('archer') || has('crossbow'), gates: bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind==='slide'&&p.gear.follow)).map(p => p.id) };
+  const troops = bp.units ?? [], sally = troops.some(u=>canSally(u.kind));
+  const fire = troops.some(u=>isBow(u.kind) || u.kind==='dornak');
+  return { target: fire || sally || has('ballista') || has('mangonel'), stance: troops.length>0, sally, fire, gates: bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind==='slide'&&p.gear.follow)).map(p => p.id) };
 }
 
 // ---- during ----
