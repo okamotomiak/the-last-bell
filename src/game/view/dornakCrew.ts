@@ -60,7 +60,7 @@ export function sway(b: Under, x: number, z: number, out: Float32Array, shot = 0
   out[0] = [.02, .15, -.09][post] + .09 * k * big * Math.sin(2 * a + .6); out[1] = .17 * k * big * Math.sin(a); out[2] = [.07, .34, .24][post] + k * (.06 + .08 * Math.sin(2 * a)) * big;
   // between two shots: up on his toes over the rail to see where it went, hunkered down behind the boards, or leaning back on one leg to rest
   // and all of that is over as soon as they have to hold on
-  const held = b.dead >= 0 ? s(b.dead, 0, .2) : b.deed && HOLD[b.deed] ? s(b.u, 0, .15) * (1 - s(b.u, .9, 1)) : 0, idle = (s(shot, .6, .8) + 1 - s(shot, .02, .16)) * (1 - held); out[0] += [.24, .16, -.16][post] * idle; out[1] += [-.05, .04, .16][post] * idle; out[2] += [-.05, .16, -.2][post] * idle;
+  const held = b.dead >= 0 ? s(b.dead, 0, .2) : b.deed && HOLD[b.deed] ? s(b.u, 0, .15) * (1 - s(b.u, .9, 1)) : 0, idle = (s(shot, .6, .8) + 1 - s(shot, .02, .16)) * (1 - held); out[0] += [.24, .16, -.16][post] * idle; out[1] += [-.05, .04, .16][post] * idle; out[2] += [-.05, .16, 0][post] * idle;
   return out;
 }
 const ease = (k: number) => { const c = clamp(k, 0, 1); return c * c * (3 - 2 * c); };
