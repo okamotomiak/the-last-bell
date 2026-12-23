@@ -5,7 +5,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
 import * as gore from '../src/game/view/gore.ts';
 import { fateAt, goreCues, type Fate } from '../src/game/view/gore.ts';
-import { bitten as inJaws, deathSounds, halfTurned, strewn } from '../src/game/view/deaths.ts';
+import { bitten as inJaws, deathSounds, halfTurned, strewn, spun } from '../src/game/view/deaths.ts';
 import { J, TP, TR, TY, clearOf, reach } from '../src/game/view/people.ts';
 import { topple } from '../src/game/view/wallFall.ts';
 import { SHIN, WRIST, elbowRoom, hunting, teeth } from '../src/game/view/bites.ts';
@@ -127,8 +127,9 @@ test('whoever a rock comes down on folds up under it, and it never goes through 
 });
 test('what a club tears off goes on along its swing, and the blood comes from the shoulder that is seen', () => {
   // it sends the body itself off at 4 to 6 m/s along the blow: what comes loose must not be left behind beside the troll
-  let on = 0, aside = 0, n = 0;
-  for (let t = 100; t < 400; t++) { const f = gore.fateOf({ tick: t, part: 'armR', how: 'blow', yaw: 0 }, { kind: 'unit', type: 'troll' } as never, 'Struck', 'axeman', t * 31); if (f.off !== 'armR') continue; const e = gore.tossed({ ...f, at: [0, 0, 0, 0] }, f.tick + 15, 1.35); on += e.z * 4; aside += e.x * 4; n++; }
+  let on = 0, aside = 0, n = 0, top = 0;
+  for (let t = 100; t < 400; t++) { const f = gore.fateOf({ tick: t, part: 'armR', how: 'blow', yaw: 0 }, { kind: 'unit', type: 'troll' } as never, 'Struck', 'axeman', t * 31); if (f.off !== 'armR') continue; const e = gore.tossed({ ...f, at: [0, 0, 0, 0] }, f.tick + 15, 1.35); on += e.z * 4; aside += e.x * 4; n++; for (let k = 0; k < 60; k++) top = Math.max(top, gore.tossed({ ...f, at: [0, 0, 0, 0] }, f.tick + k, 1.35).y - 1.35); }
+  assert.ok(top < .7, `it pops ${top} m up instead of going with the club`);
   assert.ok(on / n > 3.8 && aside / n > 2, `${on / n} m/s along the blow, ${aside / n} with the swing`);
   const { r, t: T } = when(T => scene([
     { meta: { type: 'axeman', side: 'home' }, at: t => { const s = Math.min(1, Math.max(0, (t - T) / 60)), a = -1.5 * s; return [0, .27 + .6 * Math.cos(a) + 3 * s * (1 - s), -3 * s, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
@@ -218,13 +219,16 @@ test('a club that takes a head off comes round at the height of the head, in one
       { meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, u = Math.min(s, .97); return [0, .87 + 4.5 * u - 4.9 * u * u, -4.2 * u, AX(1, 0, 0, -1.5 * Math.min(1, s)), t > T ? ANIM.down : 0]; } },
       { meta: { type: 'troll', side: 'home', dims: [.34, 1.4, .34] }, at: t => { const p = .55 + (t - T) / 103; return [0, 1.74, gap, AX(0, 1, 0, Math.PI), p > 0 && p < 1 ? ANIM.sweep + p * .999 : 0]; } },
     ], { tick: T, part: 'head', how: 'blow' }, 'Struck', [{ tick: T - 56, from: 1, to: 0, bash: false, result: 'windup', pos: [0, .9, .4] }, { tick: T, from: 1, to: 0, bash: true, result: 'hit', pos: [0, .9, .4] }]), f => f.off === 'head'), s = studio(r);
-    let old: Vector3 | undefined, apart = 9, over = 9, at = 0; const from = spot(s.at(f.tick).get('a head')!);
+    let old: Vector3 | undefined, apart = 9, over = 9, at = 0, under = 9; const from = spot(s.at(f.tick).get('a head')!);
     for (let t = f.tick - 60; t < f.tick + 4; t++) {
       const seen = s.at(t), club = seen.get('b club')!, hand = spot(club), head = spot(seen.get('a head')!, 0, .13);
+      if (t > f.tick - 8 && t <= f.tick) under = Math.min(under, spot(club, 0, 0, .59).y - spot(seen.get('a head')!).y); // the thick of it, on its way to him
       if (old && t > f.tick - 9) assert.ok(hand.distanceTo(old) < .22, `the fist jumps ${hand.distanceTo(old)} m at ${t - f.tick}`); old = hand;
       if (t > f.tick - 8 && t <= f.tick + 1) for (let z = 0; z < .8; z += .03) { const p = spot(club, 0, 0, z), d = Math.hypot(p.x - head.x, p.z - head.z); if (d < apart) { apart = d; over = p.y - head.y; at = t - f.tick; } }
     }
     assert.ok(apart < .2 && Math.abs(over) < .25, `${gap}: the club passes ${over} m over the head, ${apart} beside it, at ${at}`);
+    assert.ok(under > .05, `${gap}: it comes in only ${under} m over his neck`);
+    const way = (k: number) => heading(s.at(f.tick + k).get('a torso')!), turned = Math.atan2(Math.sin(way(12) - way(1)), Math.cos(way(12) - way(1))); assert.ok(turned < -.5, `he turns ${turned} with the swing`); assert.ok(Math.abs(spun(f, f.tick + 60) % (2 * Math.PI)) < 1e-6);
     const to = spot(s.at(f.tick + 12).get('a head')!); assert.ok(Math.abs(to.x - from.x) > .8, `the head went ${to.x - from.x} m along the swing`);
   }
 });

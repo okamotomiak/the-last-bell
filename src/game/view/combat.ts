@@ -221,11 +221,11 @@ function heave(p: number, d: Duel | undefined, k: number) {
   F[TP] = mix(F[TP], .24 - .06 * back * (1 - u) + .24 * go * (1 - on * .5), shows); F[TR] = mix(F[TR], body[3] * .35, shows);
   F[HY] = .12 + .06 * back * (1 - rest) + .03 * go * (1 - rest); F[HW] = -clamp(F[OW] + F[TY], -1.15, 1.15); F[HP] = -.3 - .25 * back * (1 - go);
   // The victim is only as tall as his hip. For a head he lifts hands and club to where it is, so that the whole length of it comes round there.
-  const far = d?.swing ? clamp(d.gap / k, .7, 1.7) : 1.15, head = (d?.cleave ?? 0) > 1.4, high = head ? d!.cleave! / k + .04 : .8 + (d?.height ?? 0) / k, hold = head ? high + .06 : .96;
+  const far = d?.swing ? clamp(d.gap / k, .7, 1.7) : 1.15, head = (d?.cleave ?? 0) > 1.4, high = head ? d!.cleave! / k + .14 : .8 + (d?.height ?? 0) / k, hold = head ? high + .02 : .96, rise = head ? seg(p, .28, .46) : go; // for a head it is up there before it comes round, not on the way
   F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + (.15 * seg(far, .7, .85) + clamp(far - .95, 0, .2)) * go + .33 * on, shows); F[OX] *= 1 - shows;
   toward(back, -.43, .88, -.14, .3, -2.75, 1.1);
   const reach = Math.max(.3, clamp(far - F[OZ] - .62, .3, .52));
-  wield(mix(F[GX], -.1, go), mix(F[GY], hold, go), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((hold - high) / .6, -.3, .5)), go), mix(F[GW], .22, u * go), mix(F[GO], 1.5, go)); // turned a little past him: the drawn club trails the pose by a tick or two
+  wield(mix(F[GX], -.1, go), mix(F[GY], hold, rise), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((hold - high) / .6, -.3, .5)), rise), mix(F[GW], .22, u * go), mix(F[GO], 1.5, go)); // turned a little past him: the drawn club trails the pose by a tick or two
   // Nothing stops that much wood: it drags arms, shoulders and hips on round with it, and he has to catch himself with a step.
   toward(on, .32, head ? 1.1 : .92, .2, head ? -.2 : .2, 2.35, 1.6); // level where it takes a head, else it sinks low
   const drag = on * shows; F[TY] += .3 * drag; F[OW] += .22 * drag; F[TP] += .1 * Math.sin(PI * v) * shows; F[HY] += .05 * Math.sin(PI * v);

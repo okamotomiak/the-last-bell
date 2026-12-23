@@ -242,8 +242,10 @@ export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: 
 export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * (f.hung ? seg(t, -1, 5) : seg(t, 1, 6) /* it shows him going down a tick or two late, and he must not start with a jump */) * (1 - seg(t, 8, 44)) : 0; }
 /** What a hanging log hits goes over at once, chest first and the boots behind, until the battle has them that far over itself. Radians. */
 export const bowled = (f: Fate, tick: number) => f.hung ? .85 * seg(tick - f.tick, -1, 8) * (1 - seg(tick - f.tick, 12, 30)) : 0;
+/** A club takes him round with it the way it swings: once about his own length while he is in the air, so that he comes down just as the battle has him. Radians. */
+const TWIRL = 52, whirled = (t: number) => -2 * Math.PI * (1 - (1 - clamp(t / TWIRL, 0, 1)) ** 1.6);
 /** One goes over on his face, the next rolls over his left shoulder and the one after that over his right. Radians round his own length. */
-export const spun = (f: Fate, tick: number) => f.hung ? [.3, 1.9, -1.5][(f.nth ?? 0) % 3] * (.8 + .4 * hash(f.tick, 33)) * seg(tick - f.tick, 0, 16) * (1 - seg(tick, (f.landed ?? f.tick + HURLED) - 2, (f.landed ?? f.tick + HURLED) + 16)) : 0;
+export const spun = (f: Fate, tick: number) => f.hung ? [.3, 1.9, -1.5][(f.nth ?? 0) % 3] * (.8 + .4 * hash(f.tick, 33)) * seg(tick - f.tick, 0, 16) * (1 - seg(tick, (f.landed ?? f.tick + HURLED) - 2, (f.landed ?? f.tick + HURLED) + 16)) : f.flung ? whirled(tick - f.tick) : 0;
 /** What the limbs do meanwhile: reach ahead with the legs trailing, curl round what hurts, or be thrown open with one leg in front of the other. Whoever is down again has both legs down. */
 const STREWN = () => [
   [[TP, -.1], [HP, .35], [RX, -2.7], [LX, -2.2], [RZ, -.25], [LZ, .5], [RE, -.2], [LE, -.5], [RH, .15], [LH, -.2], [RK, .3], [LK, .75]],
