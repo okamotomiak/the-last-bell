@@ -104,7 +104,7 @@ export class AnimalMotion {
   private stance(out: Float64Array, rig: BeastRig, k: Beast, b: BodyMeta, a: Float32Array,
     tick: number, seed: number, r: Recording | null | undefined, idx: Index | null, ws: readonly Wound[], gore: boolean) {
     const dog = k === 'dog', undead = k === 'zombear', live = wild(b) && b.slot >= 0 && !!r?.frames.length && !!idx;
-    const gone = live && !dog ? missing(tornOff(r, b.id, tick)) : 0, beat = (undead ? 62 : 72) * slower(gone);
+    const gone = live && !dog ? missing(tornOff(r, b.id, tick)) : 0, beat = (undead ? 62 : 72) * slower(gone), low = !(gone & gone - 1) ? 1 : .32; // on two legs it cannot get up: it throws itself in from where it lies
     const code = live ? Math.floor(a[8] + .001) : ANIM.move;
     const down = live ? idx.down.get(b.id) : undefined;
     const dead = down !== undefined && tick >= down;
@@ -301,12 +301,12 @@ export class AnimalMotion {
         p.neck += (front ? -.2 : .16) * load * on; p.head += (front ? -.1 : .06) * load * on; p.y += (front ? .02 : .012) * load * on;
         p.x -= rig.limbs[i].side * (dog ? .02 : .05) * active; p.roll += rig.limbs[i].side * .05 * active;
       }
-      hobble(p, rig, travel, gone, tick, seed, (1 - attack) * active * (1 - wet), active);
+      hobble(p, rig, travel, gone, tick, seed, (1 - attack * low) * active * (1 - wet), active);
       add(p, rig, (dog ? DOG : BEAR).flinch, recoil * (1 - (dog ? .2 : .68) * attack), side);
       if (dog) this.bite(rig, pounce, phase, drive, active, pull, held, shake, thrash);
       else if (action) this.maul(rig, action, grip, phase, tick, active, side);
-      else if (undead) { savage(p, rig, phase, active, pick); if (mauls) for (let i = 2; i < 4; i++) p.paw[i][1] *= 1 - s(phase, .46, .54) * (1 - s(phase, .58, .68)); } // both hind paws carry the blow
-      else if ((gone & 3) === 3) savage(p, rig, phase, active, .85); // nothing left but its teeth
+      else if (undead) { savage(p, rig, phase, active * low, pick); if (mauls) for (let i = 2; i < 4; i++) p.paw[i][1] *= 1 - s(phase, .46, .54) * (1 - s(phase, .58, .68)); } // both hind paws carry the blow
+      else if (low < 1 || (gone & 3) === 3) savage(p, rig, phase, active * low, .85); // nothing left but its teeth
       else this.swipe(rig, phase, active, striker(gone, last?.part === 'armL' ? -1 : last?.part === 'armR' ? 1 : side));
       const loose = Math.max(flop, s(travel.speed, 5.5, 10));
       if (loose && !dead) for (let i = 0; i < 4; i++) lift(p, rig, i, i < 2 ? [.02, .05, .02, .7, .6] : [.02, .05, -.04, .5, .5], loose);

@@ -12,7 +12,7 @@ export const missing = (ls: readonly Loss[]) => ls.reduce((a, l) => a | 1 << LEG
 /** The paw it can still strike with: its own choice, the other one, or 0 when both are gone. */
 export const striker = (gone: number, side: number) => (gone & 3) === 3 ? 0 : gone & 1 ? -1 : gone & 2 ? 1 : side;
 /** The dead one's blow, with what it has: see which and jaws in zombearMotion.ts. */
-export const pickable = (gone: number, pick: number) => { if (!(gone & 3) || pick > .8 && (gone & 3) === 3) return pick; const jaws = pick > .8; return (gone & 3) === 3 ? .85 : gone & 1 ? jaws ? .85 : .2 : jaws ? .95 : .6; };
+export const pickable = (gone: number, pick: number) => { if (!(gone & 3) && !(gone & gone - 1) || pick > .8 && gone & gone - 1) return pick; const jaws = pick > .8; return gone & gone - 1 ? .85 : gone & 1 ? jaws ? .85 : .2 : jaws ? .95 : .6; };
 /** How much longer its blow takes: see gripOf in sim/wounds.ts. */
 export const slower = (gone: number) => (gone & 3) === 3 ? 2 : gone & 2 ? 1.7 : gone & 1 ? 1.2 : 1;
 /** `free` is 1 while it is up and does nothing else, and 0 in the middle of a blow or once it is dead. */
