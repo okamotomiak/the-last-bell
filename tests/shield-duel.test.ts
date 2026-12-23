@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
-import { newRecording, type Recording } from '../src/game/recording.ts';
+import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { RAPIER } from './lab.ts';
 import { GP, GW, GX, GY, GZ } from '../src/game/view/people.ts';
+import { ANIM } from '../src/sim/tune.ts';
 import { watch } from './over-wall.lab.ts';
 
 let kept: Recording | undefined;
@@ -54,4 +55,47 @@ test('a long sword stopped by a shield glances off across the body and is not he
 test('one killing cut goes over into the next without a jerk of the hands', async () => {
   const r = yard(), w = await watch(r, 'knight-05'), slot = r.bodies.findIndex(b => b?.id === 'knight-05'); w.painter.people.gore = true; let was: number[] | undefined;
   for (let t = 380; t < 430; t++) { w.see(t); const P = w.painter['walks'].get(slot)!.pose, now = [P[GX], P[GY], P[GZ]]; if (was && t > 406) { const n = Math.hypot(...now.map((v, i) => v - was![i])); assert.ok(n < .22, `the hands jump ${n.toFixed(2)} m at ${t}`); } was = now; }
+});
+test('a killing swing keeps its speed as it lands: the blade does not stand still for a tick and jump on the next', async () => {
+  const r = yard(), kills = indexOf(r).exchanges.filter(e => e.result === 'hit' && r.events.some(d => d.type === 'down' && d.tick === e.tick && d.id === r.bodies[e.to]?.id) && ['knight', 'footman', 'captain', 'shield', 'axeman'].includes(r.bodies[e.from]!.type!));
+  assert.ok(kills.length >= 3);
+  for (const e of kills) {
+    const id = r.bodies[e.from]!.id, w = await watch(r, id); let was: number[] | undefined; const by: number[] = [];
+    for (let t = e.tick - 20; t < e.tick + 3; t++) { w.see(t); const P = w.painter['walks'].get(e.from)!.pose, now = [Math.cos(P[GP]) * Math.sin(P[GW]) + P[GX], -Math.sin(P[GP]) + P[GY], Math.cos(P[GP]) * Math.cos(P[GW]) + P[GZ]]; if (was && t > e.tick - 5) by.push(Math.hypot(...now.map((v, i) => v - was![i]))); was = now; }
+    for (let i = 1; i < by.length; i++) assert.ok(by[i] > .12 * by[i - 1] || by[i - 1] < .05, `${id} at ${e.tick}: ${by.map(v => v.toFixed(2))}`);
+    for (let i = 1; i < by.length; i++) assert.ok(by[i] < .2 || by[i] < 3.5 * by[i - 1], `${id} at ${e.tick}: ${by.map(v => v.toFixed(2))}`);
+  }
+});
+test('a spear that gets home goes past the rim of the shield, which is knocked aside, and not through the middle of the board', async () => {
+  const r = yard(), hits = indexOf(r).exchanges.filter(e => e.result === 'hit' && !e.bash && r.bodies[e.from]?.type === 'guard' && r.bodies[e.to]?.type === 'footman').slice(0, 2);
+  assert.equal(hits.length, 2);
+  for (const e of hits) {
+    const w = await watch(r, 'none'), people = w.painter['people'], draw = people.draw, put = people['put'], got = new Map<string, Matrix4>(); let who: unknown = '';
+    people.draw = function (...x) { who = x[25]; return draw.apply(this, x); }; people['put'] = function (...x) { if (!this.rehearsing) got.set(`${who} ${x[0]}`, x[1].clone()); return put.apply(this, x); };
+    for (let t = e.tick - 60; t < e.tick + 4; t++) {
+      w.see(t); if (t < e.tick - 2) continue;
+      const back = got.get(`${r.bodies[e.to]!.id} round`)!.clone().invert(), spear = got.get(`${r.bodies[e.from]!.id} spear`)!, a = new Vector3(0, 0, 1.44).applyMatrix4(spear).applyMatrix4(back), b = new Vector3(0, 0, 0).applyMatrix4(spear).applyMatrix4(back);
+      if (a.z > 0 === b.z > 0) continue;
+      const at = b.clone().lerp(a, b.z / (b.z - a.z)); assert.ok(Math.hypot(at.x, at.y) > .3, `at ${t} the spear of ${r.bodies[e.from]!.id} is through the board ${Math.hypot(at.x, at.y).toFixed(2)} m from its middle`);
+    }
+  }
+});
+test('the weapon of someone thrown down alive tips over with him, and does not stand upright in his fist until he lies and then drop flat at once', async () => {
+  const w = await watch(yard(), 'none'), people = w.painter['people'], draw = people.draw, put = people['put'], was = new Map<unknown, Vector3>(), had = new Map<unknown, number>(); let who: unknown = '', flop = 0, t = 0, most = 0, at = '', seen = 0;
+  people.draw = function (...x) { who = x[25]; flop = x[2] === ANIM.down || x[10] < (had.get(who) ?? 0) ? 0 : x[10]; if (!this.rehearsing) { had.set(who, x[10]); if (!flop) was.delete(who); } return draw.apply(this, x); };
+  people['put'] = function (...x) {
+    if (!this.rehearsing && flop && ['axe', 'sword', 'spear'].includes(x[0])) {
+      const now = new Vector3().setFromMatrixColumn(x[1], 2).normalize(), old = was.get(who); was.set(who, now); seen++;
+      if (old && old.angleTo(now) > most) { most = old.angleTo(now); at = `${who} at ${t}`; }
+    }
+    return put.apply(this, x);
+  };
+  for (t = 270; t < 950; t++) w.see(t);
+  assert.ok(seen > 60, `${seen}`); assert.ok(most < .48, `${at}: ${most.toFixed(2)}`);
+});
+test('whoever is on his feet turns the sword to guard the short way round, without a leap as he begins', async () => {
+  const w = await watch(yard(), 'none'), people = w.painter['people'], draw = people.draw, put = people['put'], seen: Vector3[] = []; let who: unknown = '';
+  people.draw = function (...x) { who = x[25]; return draw.apply(this, x); }; people['put'] = function (...x) { if (!this.rehearsing && who === 'captain-1' && x[0] === 'sword') seen.push(new Vector3().setFromMatrixColumn(x[1], 2).normalize()); return put.apply(this, x); };
+  for (let t = 590; t < 625; t++) w.see(t);
+  const most = Math.max(...seen.slice(1).map((v, i) => v.angleTo(seen[i]))); assert.ok(seen.length > 30 && most < .3, `turns ${most.toFixed(2)} in one tick`);
 });

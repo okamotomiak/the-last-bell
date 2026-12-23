@@ -371,7 +371,7 @@ test('a leg keeps the angle in the jaws at which it was torn off, and the tearin
     const { r, f } = when(bitten(part), f => f.off === part), s = studio(r), jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws, limb = `a shin${part === 'legL' ? ' 2' : ''}`;
     const lies = (t: number) => { const m = s.at(t).get(limb)!; return new Vector3(0, 1, 0).transformDirection(new Matrix4().copy(jaws.get('b')!).invert().multiply(m)); }, held = lies(f.tick - 6);
     for (const k of [1, 2, 3]) assert.ok(lies(f.tick + k).dot(held) > .8, `the ${part} has turned ${Math.acos(lies(f.tick + k).dot(held))} ${k} ticks after it came off`);
-    const from = f.maul!.from, loud = (a: number, b: number) => f.cues.filter(c => c[0] >= from + a && c[0] < from + b && c[1] !== 'snarl').reduce((n, c) => n + c[2], 0), shakes = [loud(14, 30), loud(30, 46), loud(46, 62), loud(62, 78)]; assert.ok(shakes[0] > .4 && shakes.every((v, j) => !j || v > shakes[j - 1] + .1), `${shakes}`); assert.ok(f.cues.some(c => c[1] === 'snarl' && c[0] > from + 40), 'it growls as it pulls');
+    const from = f.maul!.from, loud = (a: number, b: number) => f.cues.filter(c => c[0] >= from + a && c[0] < from + b && c[1] !== 'strain').reduce((n, c) => n + c[2], 0), shakes = [loud(14, 30), loud(30, 46), loud(46, 62), loud(62, 78)]; assert.ok(shakes[0] > .4 && shakes.every((v, j) => !j || v > shakes[j - 1] + .1), `${shakes}`); assert.ok(f.cues.some(c => c[1] === 'strain' && c[0] > from && c[0] < from + 20), 'it growls as it pulls');
   }
 });
 test('what a warg tears open bleeds from between its teeth and after it, not off behind the back of whoever it was', () => {

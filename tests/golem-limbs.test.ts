@@ -263,3 +263,13 @@ test('the bolt that takes an arm throws the shoulder round at once', () => {
   const at = (t: number) => { show(500, 0, { off: off(['armL'], t / 60), aux: GOLEM_POSE.torn + t / ACT.torn * .999 }); return bone('RUpper'); }, first = at(0), far = at(20).distanceTo(first), soon = at(5).distanceTo(first);
   if (process.env.SHOW) console.log('soon', soon.toFixed(2), 'far', far.toFixed(2)); assert.ok(soon > .3 * far, `after 5 ticks it has gone ${soon.toFixed(2)} of ${far.toFixed(2)} m`);
 });
+test('its chest and head turn right through the throw, and it sinks once as the arm drops', () => {
+  const at = (u: number) => { show(500, 0, { off: off(['legL'], 20), aux: GOLEM_POSE.grab + u * .999 }); const l = bone('LUpper'), r = bone('RUpper'), b = new T.Vector3(0, 0, 1).transformDirection(stage.group.children[0].getObjectByName('Brow')!.matrixWorld); return [Math.atan2(l.z - r.z, l.x - r.x) * 57.3, Math.atan2(b.x, b.z) * 57.3, bone('Ribcage').y]; };
+  const [back, , ] = at(.34), [round, eyes] = at(.82), low = at(.98)[2], before = at(.02)[2]; if (process.env.SHOW) console.log('turn', back.toFixed(0), round.toFixed(0), 'head', eyes.toFixed(0), 'sinks', (before - low).toFixed(3));
+  assert.ok(back - round > 45, `its shoulders turn ${(back - round).toFixed(0)} degrees`); assert.ok(eyes > 28, `its head follows him ${eyes.toFixed(0)} degrees`); assert.ok(before - low > .02, "it does not give as the arm lands");
+});
+test('the arm it has left flies up against the fall and then drops of its own weight, instead of being held out', () => {
+  const up = (u: number) => { show(50, 0, { off: off(['armL'], u * ACT.torn / 60), aux: GOLEM_POSE.torn + u * .999 }); return bone('RFist').y - bone('RUpper').y; };
+  let held = 0, most = -9; for (let t = 0; t < ACT.torn; t++) { const h = up(t / ACT.torn); most = Math.max(most, h); if (h > -.3) held++; }
+  if (process.env.SHOW) console.log('held', held, 'ticks, highest', most.toFixed(2)); assert.ok(most > 0, 'it flies up to the shoulder'); assert.ok(held < 45, `it is held out for ${held} ticks`); assert.ok(up(.5) < -1.2, 'then it hangs');
+});

@@ -1078,5 +1078,89 @@
   "generation_id": "Ts3FirpItboqv9rVowdY",
   "prompt": "Very heavy body dragged one pull over dry earth and grass, deep rough scrape with small stones, close, dry, no voice, no music",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "flex-1.mp3",
+  "generation_id": "mhIuvmC0bxIYFph69JXO",
+  "prompt": "Long wooden ladder carried on two shoulders, one short soft creak of the wood flexing with a step, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "flex-2.mp3",
+  "generation_id": "nTjpPAdirdsjzZzJX1gU",
+  "prompt": "Long wooden ladder carried on two shoulders, one short soft creak of the wood flexing with a step, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "flex-3.mp3",
+  "generation_id": "RGIXwAJcljDJjrV05SLk",
+  "prompt": "Long wooden ladder carried on two shoulders, one short soft creak of the wood flexing with a step, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "plod-1.mp3",
+  "generation_id": "M7UEcFKtZDmb9ue999XT",
+  "prompt": "Single heavy dull footfall of a large bear on packed earth, one soft padded paw with weight behind it, faint claws, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "plod-2.mp3",
+  "generation_id": "cGRVx244CLC5zh43hGOT",
+  "prompt": "Single heavy dull footfall of a large bear on packed earth, one soft padded paw with weight behind it, faint claws, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "plod-3.mp3",
+  "generation_id": "GiauBe0Hta364bgN8GxY",
+  "prompt": "Single heavy dull footfall of a large bear on packed earth, one soft padded paw with weight behind it, faint claws, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "strain-1.mp3",
+  "generation_id": "0VGiX8W8DqCvReM2UoWi",
+  "prompt": "Huge wolf growling low through clenched teeth while tugging hard, continuous strained growl rising in effort for three seconds, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "strain-2.mp3",
+  "generation_id": "a7oTYcDfmkBV8hp1kqYG",
+  "prompt": "Huge wolf growling low through clenched teeth while tugging hard, continuous strained growl rising in effort for three seconds, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "strain-3.mp3",
+  "generation_id": "xJ20QKIFDnrkHIoH0cIE",
+  "prompt": "Huge wolf growling low through clenched teeth while tugging hard, continuous strained growl rising in effort for three seconds, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "strain-4.mp3",
+  "generation_id": "vf6lXnkTJSEN9PJiL4Qi",
+  "prompt": "Huge wolf growling low through clenched teeth while tugging hard, continuous strained growl rising in effort for three seconds, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "tear-1.mp3",
+  "generation_id": "Z8shHb0b6jxFny5p4n2u",
+  "prompt": "One short wet tearing pull, thick cloth and leather ripping partly and giving way a little, half a second, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "tear-2.mp3",
+  "generation_id": "dVgHCbTzDHLoHAq7eoY1",
+  "prompt": "One short wet tearing pull, thick cloth and leather ripping partly and giving way a little, half a second, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "tear-3.mp3",
+  "generation_id": "2Ge40DPQsoLtZ3jYOop8",
+  "prompt": "One short wet tearing pull, thick cloth and leather ripping partly and giving way a little, half a second, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "tear-4.mp3",
+  "generation_id": "u3XkkVoBiNN7l5Z2py2S",
+  "prompt": "One short wet tearing pull, thick cloth and leather ripping partly and giving way a little, half a second, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
  }
 ]

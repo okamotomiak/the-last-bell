@@ -7,8 +7,8 @@ type Say = (n: SoundName, vol: number, pan?: number, rate?: number) => void;
 const V = new THREE.Vector3(), ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman']);
 /** What a foot of each kind sounds like: which sound, how loud, how deep. Anyone else walks in boots. */
 const FEET: Record<string, readonly [SoundName, number, number]> = {
-  orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
-  bear: ['pad', 1, .85], zombear: ['pad', 1, .74], dog: ['paw', .6, 1],
+  orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], /* a ladder on the shoulder */ bar: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
+  bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1],
 };
 const BOOT = ['tread', .5, 1] as const;
 /** What was just heard covers anything fainter for a while: how loud that was and when, by the clock of the battle. */
@@ -45,12 +45,14 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     else if (!near) continue;
     else if (type === 'troll') say('golem-step', hard, pan, 1.05);
     else if (type === 'claws') say('rake', (.5 + .3 * Math.random()) * near, pan, .85 + .25 * Math.random()); // claws bite the wall and drag before they hold
+    else if (type === 'scales') say('scuff', .3 * soft, pan, 1 + .2 * Math.random()); // a boot finding its foothold on the way down a flank
     else if (type === 'zombear' && speed > 2.5) { if (carries(bounds, near, tick)) { say('bound', .8 * near, pan, .8); say('pound', .9 * near, pan); } }
     else {
       const [name, vol, rate] = FEET[type] ?? BOOT, v = vol * soft;
       if (v < .02 || !carries(feet, v, tick)) continue;
       say(name, v, pan, rate);
       if (ARMOURED.has(type)) say('mail', .13 * soft, pan, .95);
+      if (type === 'bar') say('flex', .5 * soft, pan); // the long poles give with every step
       if (type === 'zombie' && Math.random() < .45) say('scuff', .5 * soft, pan, .9); // the bad leg drags
       if (type === 'zombie' && Math.random() < .12) say('groan', .3 * near, pan);
       if (type === 'zombear' && Math.random() < .07) say('groan', .4 * near, pan, .62);

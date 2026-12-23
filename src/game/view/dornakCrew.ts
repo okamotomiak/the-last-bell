@@ -50,6 +50,7 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   c.lean = .08 + way.lean * w + .3 * jolt * w; c.twist = way.twist * w + .12 * jolt * (post - 1); c.look = way.look * w - .35 * jolt; c.knee = .32 + way.knee * w + .4 * Math.max(0, jolt) + shiver;
   // as it surges off they hang back from the rail, and when it stops dead they are flung against it
   c.lean += (.5 * thrown - .55 * back) * w; c.look += (.3 * back - .3 * thrown) * w; c.knee += .3 * thrown * w;
+  if (b.dead >= 0) c.knee += .55 * s(board.elements[5], .95, .7); // the boards tip from under him
   c.step[0] = way.step[0] * w; c.step[1] = way.step[1] * w;
   return c;
 }

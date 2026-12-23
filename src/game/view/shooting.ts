@@ -39,7 +39,7 @@ export function shoot(pose: Float32Array, slots: readonly number[], p: number, a
 /** The hand closes on an arrow in the quiver, the arrow is on the string, it leaves. */
 export const GRAB = .085, NOCK = .235, LOOSE = .55;
 // Reach back over the shoulder, bring the arrow round and nock it with the bow held low. Raise and draw in one, chest
-// opening, elbow level behind the hand. The hand flies on past the ear, sinks to the thigh and hangs
+// opening, elbow level behind the hand. The hand flies on behind the ear, the elbow still bent, stays a moment, sinks past the chest to the thigh and hangs
 // there, and the bow drops forward in loose fingers.
 const archer: Keys<typeof BOW[number]> = {
   stance: -.78, turn: [0, -.62, .09, -.72, .235, -.66, .29, -.72, .42, -1.3, .54, -1.35, .575, -1.47, .68, -1.4, .84, -.72],
@@ -51,10 +51,10 @@ const archer: Keys<typeof BOW[number]> = {
   x: [0, -.02, .1, .02, .235, -.07, .3, -.09, .42, -.14, .55, -.14, .7, -.13, .86, -.03], y: [0, 1, .1, .97, .235, 1.06, .28, 1.08, .42, 1.385, .55, 1.385, .59, 1.335, .635, 1.36, .7, 1.33, .87, 1.02],
   z: [0, .49, .1, .5, .235, .45, .29, .47, .42, .61, .54, .622, .565, .645, .65, .66, .73, .62, .87, .5], nose: [0, .42, .1, .5, .235, .3, .3, .2, .4, 0, .55, 0, .565, .03, .635, .62, .74, .5, .87, .42],
   // Leaning well over to the right, the bow keeps its string off the chest and the front leg.
-  cant: [0, .62, .1, .68, .235, .85, .29, .76, .42, .2, .55, .18, .575, .22, .65, .5, .87, .62], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .29, .5, .41, 1.65, .555, 1.65, .61, .95, .7, .4, .8, .12],
+  cant: [0, .62, .1, .68, .235, .85, .29, .76, .42, .2, .55, .18, .575, .22, .65, .5, .87, .62], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .29, .5, .41, 1.65, .555, 1.65, .61, 1.5, .66, 1.3, .74, .35, .82, .12],
   pull: [0, 0, .275, 0, .42, .43, .54, .442, .62, .442, .7, 0], nock: [0, 0, .16, 0, .222, 1, .55, 1, .59, 0],
-  hx: [0, -.37, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .4, -.17, .552, -.175, .605, -.35, .67, -.38, .78, -.31, .9, -.31],
-  hy: [0, .5, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .4, .5, .61, .56, .67, .42, .79, -.01, .9, -.03], hz: [0, .1, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .4, .2, .61, .13, .68, .2, .79, .16, .9, .16],
+  hx: [0, -.37, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .4, -.17, .552, -.175, .6, -.29, .66, -.3, .73, -.25, .81, -.3, .9, -.31],
+  hy: [0, .5, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .4, .5, .55, .54, .6, .63, .66, .61, .73, .3, .82, -.01, .9, -.03], hz: [0, .1, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .4, .2, .55, .15, .6, .07, .66, .08, .73, .25, .82, .17, .9, .16],
 };
 // Crooked and in a hurry: the weight sinks onto the back leg as the whole back hauls the string to the jaw, head thrust out, and a jerk as it goes.
 const orc: Keys<typeof BOW[number]> = {
@@ -65,10 +65,10 @@ const orc: Keys<typeof BOW[number]> = {
   hipR: [0, .2, .33, .22, .43, .08, .55, .07, .59, .24, .7, .2], kneeR: [0, .2, .33, .2, .43, .42, .55, .46, .59, .16, .7, .2], hipL: [0, -.28, .33, -.36, .43, -.24, .55, -.22, .59, -.38, .7, -.28], kneeL: [0, .26, .33, .44, .43, .16, .55, .12, .59, .48, .7, .26],
   x: [0, 0, .1, .06, .235, -.08, .33, -.1, .43, -.16, .55, -.16, .7, -.1, .86, -.02], y: [0, .92, .1, .88, .235, .98, .32, 1, .43, 1.34, .55, 1.34, .59, 1.29, .68, 1.24, .87, .92],
   z: [0, .51, .1, .51, .235, .47, .32, .5, .43, .61, .55, .615, .57, .66, .68, .61, .87, .51], nose: [0, .45, .1, .6, .235, .35, .32, .28, .42, .02, .55, .02, .6, .5, .74, .5, .87, .45],
-  cant: [0, .78, .1, .82, .235, .92, .32, .82, .43, .4, .55, .38, .6, .56, .87, .78], elbow: [0, .3, .08, 1.4, .15, .9, .23, .3, .32, .5, .43, 1.5, .555, 1.5, .61, .7, .67, .2, .8, .1],
+  cant: [0, .78, .1, .82, .235, .92, .32, .82, .43, .4, .55, .38, .6, .56, .87, .78], elbow: [0, .3, .08, 1.4, .15, .9, .23, .3, .32, .5, .43, 1.5, .555, 1.5, .6, 1.4, .625, 1.2, .7, .3, .8, .1],
   pull: [0, 0, .31, 0, .4, .36, .43, .4, .55, .42, .63, .42, .7, 0], nock: [0, 0, .16, 0, .222, 1, .55, 1, .6, 0],
-  hx: [0, -.38, .07, -.2, .095, -.2, .15, -.36, .19, -.36, .24, -.2, .4, -.17, .555, -.175, .605, -.34, .66, -.39, .78, -.36, .9, -.35],
-  hy: [0, .46, .07, .665, .095, .67, .15, .9, .19, .68, .24, .36, .4, .4, .555, .4, .61, .54, .69, .12, .76, .01, .9, -.02], hz: [0, .12, .07, -.19, .095, -.19, .15, -.02, .19, .24, .24, .33, .4, .2, .555, .19, .61, .14, .68, .16, .79, .18, .9, .18],
+  hx: [0, -.38, .07, -.2, .095, -.2, .15, -.36, .19, -.36, .24, -.2, .4, -.17, .555, -.175, .6, -.31, .625, -.32, .685, -.29, .77, -.35, .9, -.35],
+  hy: [0, .46, .07, .665, .095, .67, .15, .9, .19, .68, .24, .36, .4, .4, .555, .4, .6, .58, .625, .55, .685, .18, .77, .01, .9, -.02], hz: [0, .12, .07, -.19, .095, -.19, .15, -.02, .19, .24, .24, .33, .4, .2, .555, .19, .6, .08, .625, .1, .685, .25, .77, .18, .9, .18],
 };
 // Cheek to the stock, breathe in and half out, settle into it, squeeze. The kick goes straight back into the shoulder. Then nose down, boot in the stirrup, both
 // hands to the string, the head beside the stock, and up with it until it clicks, a bolt from the hip and into the groove. Someone who marches is loaded already.
@@ -92,7 +92,7 @@ const HEARD = { bow: [[.29, 'draw']], crossbow: [[.676, 'span'], [.81, 'latch']]
 export const heard = (crossbow: boolean, was: number, now: number) => HEARD[crossbow ? 'crossbow' : 'bow'].find(([at]) => was < at && now >= at && now < at + .1)?.[1];
 
 /** Neighbours do not keep time with each other: each reaches, draws and lowers a little sooner or later. Begins, leaves and ends when it did. */
-export const tempo = (p: number, seed: number) => p < LOOSE ? p + (seed * 53 % 1 - .5) * .15 * Math.sin(Math.PI * p / LOOSE) : p + (seed * 71 % 1 - .5) * .1 * Math.sin(Math.PI * (p - LOOSE) / (1 - LOOSE));
+export const tempo = (p: number, seed: number) => p < LOOSE ? p + (seed * 53 % 1 - .5) * .26 * Math.sin(Math.PI * p / LOOSE) : p + (seed * 71 % 1 - .5) * .22 * Math.sin(Math.PI * (p - LOOSE) / (1 - LOOSE));
 
 /** Of the way the string is pulled back, how much the ends of the bow give. The rest of it they come together, so the string keeps its length. */
 export const GIVE = .42;

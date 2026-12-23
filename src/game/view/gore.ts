@@ -83,7 +83,7 @@ export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math
 // quieter than the tear they lead up to
 const shaken = (t: number): Cue[] => [[t + 6, 'thrash', 0.55], ...[0, 1, 2, 3].map((j): Cue => [t + HOLD + 3 + j * 16, 'maul', 0.46 + 0.1 * j, 1.02 + 0.05 * j]),
   // it growls through its teeth as it pulls, and what it pulls at gives a little more every time
-  ...[0, 1, 2].map((j): Cue => [t + 9 + j * 21, 'snarl', 0.36 + 0.09 * j, 0.6 + 0.03 * j]), ...[1, 2, 3].map((j): Cue => [t + HOLD + 7 + j * 16, 'rend', 0.26 + 0.12 * j, 1.1 + 0.05 * j])];
+  [t + 9, 'strain', 0.8] /* its own rise peaks as the limb gives */, ...[1, 2, 3].map((j): Cue => [t + HOLD + 7 + j * 16, 'tear', 0.4 + 0.15 * j])];
 /** When a stump pumps, in ticks after it came to be one, and how hard: three quick ones, and then slower and slower, but far enough apart to be counted. */
 export const BEATS = [[8, 1], [20, 1], [33, 1], [48, .85], [70, .64], [96, .45]] as const;
 const pumps = (from: number) => BEATS.map(([at, w], j): Cue => [from + at, 'sever', (j ? 0.34 : 0.2) * w, (j ? 1.45 : 1.75) + 0.1 * (j % 2)]);

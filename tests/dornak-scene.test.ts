@@ -39,3 +39,11 @@ test('thrown off and stunned, a rider lies with his head on the grass and one kn
     assert.ok(head < .24, `his head is held ${head.toFixed(2)} m up`); assert.ok(bent > .04, 'both legs are as straight as each other');
   }
 });
+test('thrown down on his face, neither knee nor boot of a rider stands up off the grass', async () => {
+  for (const tip of [1.5, -1.5]) {
+    const s = await dornakStage(240, () => [9, 0, 9]); join(s.r, t => [0, t < 60 ? .87 : .3, 0, t < 60 ? 0 : tip, ANIM.move]); indexOf(s.r); const p = new Painter(); p['dornaks'].install(await beast('dornak') as never); p['dornaks'].request = () => {};
+    const people = p['people'], put = people['put'], v = new T.Vector3(), up: number[] = []; let back = 0; people['put'] = function (this: unknown, slot: string, m: T.Matrix4, ...x: unknown[]) { if (!people['rehearsing'] && slot === 'shin') { up.push(v.set(0, 0, 0).applyMatrix4(m).y, v.set(0, -.39, 0).applyMatrix4(m).y); back = m.elements[9]; } return (put as (...a: unknown[]) => unknown).call(this, slot, m, ...x); } as never;
+    for (let t = 30; t < 200; t += 2) { up.length = 0; p.paint({ tick: t, time: t / 60, dt: 1 / 30, rec: s.r, still: [], ghosts: [], blueprint: s.r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as never); }
+    if (process.env.SHOW) console.log('tip', tip, 'faces', back.toFixed(2), 'knee and boot', up.map(k => k.toFixed(2)).join()); if (back < 0) assert.ok(Math.max(...up) < .2, `a leg is ${Math.max(...up).toFixed(2)} m up`);
+  }
+});
