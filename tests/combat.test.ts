@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { behind, combat, hunger } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, J, LX, OW, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LX, OW, OZ, RX, TP, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -198,6 +198,13 @@ test('one of the dead throws his shoulders into a blow, and the other hand comes
   const chest = wide(swing(.41, () => J[TY])), right = top(swing(.13, () => J[RX])), left = top(swing(.13, () => J[LX])); // .13 comes with both hands
   assert.ok(chest > .95, `the chest turns ${chest}`);
   assert.ok(Math.abs(right - left) >= 8, `the hands are highest at ${right} and ${left} hundredths`);
+});
+
+test('the dead go for him in three ways: with one arm flung out and the other back, with the teeth, and with both hands', () => {
+  const at = (seed: number) => { hunger(.55, seed, 0, 0, 0); return { near: Math.min(J[RX], J[LX]), far: Math.max(J[RX], J[LX]), head: J[HP] + J[TP] }; }, all = Array.from({ length: 40 }, (_, i) => at(i / 40 + .003));
+  const lone = all.filter(a => a.near < -1 && a.far > .4), both = all.filter(a => a.far < -.6), heads = all.map(a => a.head), wide = Math.max(...heads) - Math.min(...heads);
+  assert.ok(lone.length > 7 && both.length > 7, `${lone.length} with one arm and ${both.length} with both of ${all.length}`);
+  assert.ok(wide > .4, `the heads are only ${wide} apart`);
 });
 
 test('a troll winds up far behind himself, and the club comes up slowly after the blow', () => {
