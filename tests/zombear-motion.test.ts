@@ -102,3 +102,13 @@ test('killed on a wall it comes away from it with slack legs, and lies outside t
     const out = (n: string) => Math.abs(v.joint(n).z + 2.4); v.draw(down + 150); assert.ok(out('head') > out('pelvis') + .8, 'its head lies at the wall'); assert.ok(v.joint('chest').y < .8, 'it does not lie');
   }
 });
+
+test('bears that climb side by side do not climb in step, and each hauls and hangs', async () => {
+  const r = battle(5), b = r.bodies.find(v => v?.type === 'zombear')!, start = r.events.find(q => q.claws)!.tick, high: number[][] = [];
+  for (const id of ['zombear-1', 'zombear-2', 'zombear-3']) {
+    const v = await drawn({ ...r, bodies: r.bodies.map(q => q === b ? { ...b, id } : q), events: r.events.map(e => e.id === b.id ? { ...e, id } : e) }), list: number[] = [];
+    for (let t = start + 16; t < start + 100; t++) { v.draw(t); list.push(v.joint('chest').y, v.joint('pawL').y - v.joint('pawR').y); } high.push(list);
+  }
+  for (const [i, k] of [[0, 1], [0, 2], [1, 2]]) { const apart = high[i].reduce((m, y, n) => Math.max(m, Math.abs(y - high[k][n])), 0); assert.ok(apart > .12, `${i} and ${k} never more than ${apart.toFixed(2)} m apart`); }
+  const chest = high[0].filter((_, n) => n % 2 === 0), pace = chest.slice(6, 60).map((y, n) => (y - chest[n]) * 10); assert.ok(Math.max(...pace) > 5 * Math.max(.05, Math.min(...pace)), `it slides up evenly: ${Math.min(...pace).toFixed(2)} to ${Math.max(...pace).toFixed(2)} m/s`);
+});

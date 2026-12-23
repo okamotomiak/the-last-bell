@@ -54,8 +54,8 @@ export class PawTrack {
   stood = 15;
   private origin?: Frame;
   readonly out: Steps = { yaw: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0, left: 0, since: 0, yaw: 0 })) };
-  private kind: Beast; private home: readonly { x: number; z: number }[]; private hip: number; private seed: number;
-  constructor(kind: Beast, home: readonly { x: number; z: number }[], hip: number, seed: number) { this.kind = kind; this.home = home; this.hip = hip; this.seed = seed; }
+  private kind: Beast; private home: readonly { x: number; z: number }[]; private hip: number; private seed: number; /** how long its stride is beside another of its kind, so that two that run together fall out of step */ private reach = 1;
+  constructor(kind: Beast, home: readonly { x: number; z: number }[], hip: number, seed: number) { this.kind = kind; this.home = home; this.hip = hip; this.seed = seed; if (kind === 'zombear') this.reach = .92 + .16 * seed; }
 
   private spot(s: Float64Array, leg: number, x: number, z: number, yaw: number, ahead: number, to: number) {
     const h = this.home[leg], sin = Math.sin(yaw), cos = Math.cos(yaw), v = Math.hypot(s[VX], s[VZ]), g = s[GAIT];
@@ -79,7 +79,7 @@ export class PawTrack {
     const x0 = s[PX], z0 = s[PZ], dx = x - x0, dz = z - z0, step = Math.hypot(dx, dz), turn = clamp(turnBy(yaw - s[YAW]) * COME[this.kind], -TURN * dt, TURN * dt);
     if (step > 1.2 || dt > .5) { this.settle(s, x, z, yaw); return; }
     const v = Math.hypot(s[VX], s[VZ]), g = s[GAIT], duty = dutyAt(this.kind, g), size = this.hip, slow = 1 - ss(v, .12, .4);
-    const stride = strideAt(this.kind, v, g), rate = v > .06 ? v / stride : 0;
+    const stride = this.reach * strideAt(this.kind, v, g), rate = v > .06 ? v / stride : 0;
     const yaw0 = s[YAW], vx = s[VX], vz = s[VZ], spin = s[SPIN], tx = dt ? dx / dt : 0, tz = dt ? dz / dt : 0, ts = dt ? turn / dt : 0;
     // Speed and gait ease towards what the body does. `now` sets them for a moment within the step,
     // so the spot a paw is aimed at moves smoothly and it lands exactly there.
@@ -87,7 +87,7 @@ export class PawTrack {
     const now = (t: number) => {
       const e = Math.exp(-t / .11);
       s[VX] = tx + (vx - tx) * e; s[VZ] = tz + (vz - tz) * e; s[SPIN] = ts + (spin - ts) * e;
-      const w = Math.hypot(s[VX], s[VZ]), h = gaitAt(this.kind, w), length = strideAt(this.kind, w, s[GAIT] = h + (g - h) * Math.exp(-t / .16));
+      const w = Math.hypot(s[VX], s[VZ]), h = gaitAt(this.kind, w), length = this.reach * strideAt(this.kind, w, s[GAIT] = h + (g - h) * Math.exp(-t / .16));
       pace = w / length;
       half = dutyAt(this.kind, s[GAIT]) * length * .5 * ss(w, .1, .78);
     };

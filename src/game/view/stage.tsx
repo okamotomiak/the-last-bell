@@ -163,7 +163,7 @@ function murmur(noises: readonly Noise[], cam: THREE.Camera) {
     else if (huge) { play('golem-step', .6 * hard, pan, 1.15); play('creak', .1 * near, pan, .8); live.shake = Math.max(live.shake, .1 * near * Math.min(2, speed)); }
     else if (type === 'troll') play('golem-step', .6 * hard, pan, 1.3);
     else if (type === 'bear') play('step', .95 * hard, pan, .62);
-    else if (type === 'claws') { play('stick', .5 * near, pan, .7); if (Math.random() < .3) play('crack', .1 * near, pan, 1.7); } // claws going into the wall
+    else if (type === 'claws') play('scrape', (.45 + .3 * Math.random()) * near, pan, .8 + .3 * Math.random()); // claws bite the wall and drag before they hold
     else if (type === 'zombear') { play('step', 1 * hard, pan, .56); if (Math.random() < .07) play('groan', .4 * near, pan, .62); }
     else if (type === 'dog') play('step', .34 * hard, pan, 1.7);
     else {
