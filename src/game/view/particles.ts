@@ -447,7 +447,7 @@ export class Particles {
       }
       if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
         const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off ? teeth(r, fate, opens) : undefined, y = held ? held[1] : under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
-        if (held) { q[0] = held[0]; q[2] = held[2]; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 9 : big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big ? 5 : 2, cMIST, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
+        if (held) { q[0] = held[0]; q[2] = held[2]; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 9 : big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
       }
     }
   }
@@ -475,7 +475,7 @@ export class Particles {
       if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); this.dust(p, under, k + 9, f.slow ? 5 : 14, cDUST, f.slow ? 1.5 : 2.3, f.slow ? 0.5 : 0.62, 0.5, 0.25, f.slow ? 1.1 : 1.4); } }
       const burst = m && !m.dog && open && s >= 0 && s < 2 ? teeth(r, f, f.tick) : undefined;
       if (burst) { this.chips(burst, s, k, 80, cBLOOD, 2, 0.05, dx * 2.3, 1.5, dz * 2.3); this.dust([burst[0] + dx * .2, burst[1], burst[2] + dz * .2], s, k + 3, 9, cMIST, 0.4, 0.3, 0.45, 0, 0.45); }
-      if (!burst && !(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { if (f.half) { p[0] += dx * .2; p[2] += dz * .2; } this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 5, cMIST, 0.5, 0.34, 0.5, -0.35, 0.7); } }
+      if (!burst && !(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { if (f.half) { p[0] += dx * .2; p[2] += dz * .2; } this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 4, cMIST, 0.3, 0.2, 0.45, -0.5, 0.35); } }
       // the body is not drawn exactly where the battle has it, least of all while it flies: the blood comes from the end that is seen
       const raw = open && !f.half ? STUMPS.get(e.id) : undefined, from = raw && Math.abs(raw.tick - tick) < 2 ? at(tick, sx, sy) : null, ox = from ? raw!.x - from[0] : 0, oy = from ? raw!.y - from[1] : 0, oz = from ? raw!.z - from[2] : 0;
       // Whoever is thrown takes their blood along. Whoever sinks down where they stand does so sooner than the battle has them fall: what left the stump was never higher over it than it has dropped since.

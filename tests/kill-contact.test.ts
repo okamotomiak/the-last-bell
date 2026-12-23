@@ -51,7 +51,7 @@ test('someone cut in half falls from the stance they were struck in, and the che
   for (let t = T - 90; t < T + 60; t++) {
     const seen = s.at(t), chest = seen.get('a torso')!; assert.ok(chest, [...seen.keys()].join());
     if (old && t > T - 3 && t < T + 12) { far = Math.max(far, spot(chest, 0, .3).distanceTo(spot(old, 0, .3))); turn = Math.max(turn, Math.abs(Math.atan2(Math.sin(heading(chest) - heading(old)), Math.cos(heading(chest) - heading(old))))); }
-    if (t === T) start = spot(chest); if (t === T + 5) five.push(chest); if (t === T + 8) assert.ok(spot(chest).y - start.y > .09, `nothing shows of the cut: ${spot(chest).y - start.y} m apart`); end = spot(chest); old = chest;
+    if (t === T) start = spot(chest); if (t === T + 5) five.push(chest); if (t === T + 8) assert.ok(spot(chest).y - start.y > .09, `nothing shows of the cut: ${spot(chest).y - start.y} m apart`); if (t === T + 10) assert.ok(new Vector3().setFromMatrixColumn(chest, 1).normalize().y < .87, 'the chest hangs upright in the air'); end = spot(chest); old = chest;
   }
   assert.ok(far < .09, `the chest jumps ${far} m in a tick`); assert.ok(turn < .16, `it turns ${turn} rad in a tick`);
   // the blade comes round from the knight's right, which is +x here

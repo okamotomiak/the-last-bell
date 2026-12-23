@@ -188,7 +188,8 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     if (w.board) shield(shows * .7, .24, 1.1, .36, -.05, .42);
     return;
   }
-  const b = blow.back, e = blow.through, whip = go * u; // the blade comes last
+  // for a killing cut the blade is first drawn back level, out to the side
+  const b = d.cleave ? SIDEWAYS : blow.back, e = blow.through, whip = go * u; // the blade comes last
   toward(back, b[0], b[1], b[2], b[3], b[4], b[5]);
   wield(mix(F[GX], hand[0], go), mix(F[GY], hand[1], go), mix(F[GZ], hand[2], go), mix(F[GP], pitch, whip), mix(F[GW], yaw, whip), mix(F[GO], blow.lands[2], go));
   toward(through, e[0], e[1], e[2], e[3], e[4], e[5]);
@@ -365,6 +366,7 @@ function settle(t: number, legs: number, armed: boolean) {
     pushes off, and afterwards the front one comes back. Whoever is struck catches himself on the back boot. p: how far the own blow has got. */
 let gives = 0, catches = 0; // how far both boots stand back, to leave room for the blow, and how far the front one is set ahead to stop a fall
 /** While a killing cut goes through they stand tall over a shorter step: from bent knees the arms would fold into the chest and the blade come in low. */
+const SIDEWAYS = [-.4, 1.2, .1, -.18, -1.75, 1.3] as const;
 const upright = (p: number) => seg(p, .34, .47) * (1 - seg(p, .8, .99));
 function footwork(w: Arms, p: number, half: number, struck: number, tall: number, t: number, calm: number) {
   const wide = .14 + .6 * w.low, step = clamp(half - .33, .17, .32) * seg(p, .2, .32) * (1 - seg(p, .64, .82)), push = seg(p, .34, .54) * (1 - seg(p, .72, .95));
