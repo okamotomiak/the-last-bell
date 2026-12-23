@@ -1471,8 +1471,8 @@ export class PeopleArt {
       J[WR] = J[WL] = -.22;
     }
     if (code === ANIM.shoot && !fate) {
-      const at = type === 'crossbow' ? .69 : .29;
-      if (w.shot < at && prog >= at && prog < at + .1) this.noise(type === 'crossbow' ? 'span' : 'draw', type, feet.elements[12], feet.elements[13] + 1, feet.elements[14], 0);
+      const what = aim.heard(type === 'crossbow', w.shot, prog);
+      if (what) this.noise(what, type, feet.elements[12], feet.elements[13] + 1, feet.elements[14], 0);
       w.shot = prog;
     } else w.shot = 0;
     if (lift) heave(prog, lift, feet, K);

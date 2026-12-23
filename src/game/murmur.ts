@@ -31,7 +31,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
   for (const { what, type, speed, pan, seen, far, near, soft } of all) {
     const hard = near * Math.min(1, .55 + speed * .2);
     if (what === 'draw') { const v = .42 * far(14, 1.5) * seen ** 1.5; if (v > .02 && carries(bows, v, tick)) say('bend', v, pan); }
-    else if (what === 'span') { if (near) say('span', .9 * far(20, 1.3) * seen, pan); }
+    else if (what === 'span' || what === 'latch') { if (near) say(what, .9 * far(20, 1.3) * seen, pan); }
     else if (type === 'dornak') { const big = far(45, 1.3), h = big * Math.min(1, .55 + speed * .2); if (big) { say('golem-step', .6 * h, pan, 1.15); say('creak', .1 * big, pan, .8); shake(.1 * big * Math.min(2, speed)); } }
     else if (!near) continue;
     else if (type === 'troll') say('golem-step', .6 * hard, pan, 1.3);

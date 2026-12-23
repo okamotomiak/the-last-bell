@@ -15,7 +15,8 @@ import { Hold } from '../src/game/view/ladder-grips.ts';
 import { GX, GY, GZ, PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { WorkPose } from '../src/game/view/work.ts';
 import { ANIM } from '../src/sim/tune.ts';
-import { LOOSE, tempo } from '../src/game/view/shooting.ts';
+import * as aim from '../src/game/view/shooting.ts';
+const { ARCHER, LOOSE, ORC, SPAN, shoot, tempo } = aim;
 
 // Load the shipped models the way the game does, with a blank picture for the texture.
 const web = globalThis.fetch;
@@ -207,4 +208,14 @@ test('after a jump in the replay an archer is as far with the shot as when it is
   played.p.dispose(); jumped.p.dispose();
   if (process.env.SHOW) console.log(n, off);
   assert.ok(n > 20 && off < .03, `${off} m off in ${n} pictures`);
+});
+
+test('knees give in the draw, the orc draws to the jaw, and a crossbow is hauled up slowly until it clicks', () => {
+  const at = (keys: Float32Array, slots: number, p: number) => { const out = new Float32Array(slots); shoot(out, Array.from({ length: slots }, (_, i) => i), p, keys); return out; }, n = ARCHER.length / 201, KNEE = 7, Y = 11;
+  for (const [who, keys] of [['archer', ARCHER], ['orc', ORC]] as const) assert.ok(Math.abs(at(keys, n, .5)[KNEE] - at(keys, n, .28)[KNEE]) > .15, `${who} stands on a stiff leg`);
+  assert.ok(at(ORC, n, .5)[Y] > 1.22, `the orc draws at ${at(ORC, n, .5)[Y]}`);
+  const m = SPAN.length / 201, string = 17; let hauled = 0; for (let i = 110; i < 200; i++) { const s = SPAN[i * m + string]; if (s > .02 && s < .98) hauled++; }
+  assert.ok(hauled / 200 * 4.2 > .5, `spanned in ${hauled / 200 * 4.2} s`);
+  const click = Array.from({ length: 200 }, (_, i) => aim.heard(true, i / 200, (i + 1) / 200)).findIndex(x => x === 'latch');
+  assert.ok(click > 0 && SPAN[(click + 1) * m + string] > .98, 'it clicks when the string is home');
 });

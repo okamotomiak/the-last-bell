@@ -790,5 +790,9 @@
  {
   "file": "bend-1.mp3",
   "made_from": "an earlier take reshaped with ffmpeg, softer"
+ },
+ {
+  "file": "latch-1.mp3",
+  "made_from": "the wooden click at the start of trap-2, cut short and thinned with ffmpeg"
  }
 ]
