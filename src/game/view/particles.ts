@@ -290,7 +290,7 @@ export class Particles {
     for (const b of ix.golemsAt(tick)) for (const w of ix.wounds.get(b.id) ?? []) {
       const s = (tick - w.tick) / HZ; if (s < 0 || s > 2 || !pose(r, b.slot, w.tick, frameAt(r, w.tick), this.buf)) continue;
       const q = this.buf, k = w.tick * 31 + b.slot, yaw = 2 * Math.atan2(q[4], q[6]) + w.yaw, side = w.part.endsWith('L') ? 1 : w.part.endsWith('R') ? -1 : 0, up = w.part === 'head' ? 1.7 : w.part === 'body' ? .7 : w.part.startsWith('arm') ? 1.2 : -1.1;
-      const face = 2 * Math.atan2(q[4], q[6]), p = [q[0] + Math.cos(face) * side * 1.1 + Math.sin(yaw) * -.6, q[1] + up, q[2] - Math.sin(face) * side * 1.1 + Math.cos(yaw) * -.6];
+      const face = 2 * Math.atan2(q[4], q[6]), arm = w.part.startsWith('arm'), out = side * (arm ? 1.5 : 1.1), near = arm ? -.25 : -.6, p = [q[0] + Math.cos(face) * out + Math.sin(yaw) * near, q[1] + up, q[2] - Math.sin(face) * out + Math.cos(yaw) * near]; // an arm breaks at its shoulder joint, not in front of the chest
       if (w.off) { // the limb goes: a burst of stone, dust and torn moss, then the stump spits sparks and grit until it cools
         const few = this.reduced ? .3 : 1; this.chips(p, s, k, 46 * few, cSTONE, 5.2, .12); this.chips(p, s, k + 5, 14 * few, cSTONE, 3.4, .27); this.chips(p, s, k + 7, 24 * few, cLEAF, 3, .05, 0, 1.4); this.dust(p, s, k + 1, 9 * few, cSTONE, 2.1, .6, .4, .1, 1.8); this.sparks(p, s, k + 2, 30 * few, cRUNE, 4.8, .8, 6);
         if (!this.reduced && s < .3) this.put(HALO, p[0], p[1], p[2], 1.3, cRUNE[0], .5 * (1 - s / .3), .9);

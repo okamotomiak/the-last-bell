@@ -97,7 +97,7 @@ test('the platform is one with the back while it lives, and lies broken on the g
 
 test('its legs give one after another, its head comes down after its shoulder, and the platform leaves clear ground where its riders lie', async () => {
   const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), knees = (t: number) => { s.draw(t); return [s.joint('foreL').y, s.joint('foreR').y]; };
-  const gone = [0, 1].map(i => { const from = knees(89)[i]; let t = 90; while (knees(t)[i] > from - .3) t++; return t; }); assert.ok(Math.abs(gone[0] - gone[1]) >= 10, `its forelegs give at ${gone.map(t => t - 90)}`);
+  const gone = [0, 1].map(i => { const from = knees(89)[i]; let t = 90; while (t < 300 && knees(t)[i] > from - .15) t++; assert.ok(t < 300, `foreleg ${i} never gives`); return t; }); assert.ok(Math.abs(gone[0] - gone[1]) >= 10, `its forelegs give at ${gone.map(t => t - 90)}`);
   // The shoulder is down at FALLS. The head is still on its way then, and fast.
   let whip = 0; for (let t = 90 + FALLS + 2; t < 90 + FALLS + 18; t++) { s.draw(t); const h = s.joint('head').clone(); s.draw(t + 1); whip = Math.max(whip, h.distanceTo(s.joint('head')) * 60); } assert.ok(whip > 2, `its head sinks at ${whip.toFixed(1)} m/s`);
   s.draw(400); for (const n of ['board0', 'board1', 'board2', 'board3']) { const f = s.joint(n).z - s.a[2]; assert.ok(Math.abs(f + .4) > .7, `${n} lies across the middle, ${f.toFixed(2)} m ahead`); }
@@ -110,4 +110,29 @@ test('it kneels in front first, sits back before the ram, shakes its head after 
   const r = await doing('ram'), sat = y(r, 'pelvis', 118) - y(r, 'pelvis', 120 + .34 * DEED.ram); if (process.env.SHOW) console.log('sits', sat.toFixed(2)); assert.ok(sat > .22, `its rump sinks ${sat.toFixed(2)} m`);
   let turns = 0, was = 0; for (let t = 120 + .74 * DEED.ram; t < 120 + DEED.ram; t++) { r.draw(Math.round(t)); const q = r.rig().turn[r.rig().id.head], roll = Math.sign(v.set(1, 0, 0).applyQuaternion(q).y); if (was && roll !== was) turns++; was = roll; } if (process.env.SHOW) console.log('turns', turns); assert.ok(turns >= 2, `its head goes over ${turns} times`);
   const w = await dornakStage(420, t => [0, t / 60, 0]); let left = -9, right = 9; for (let t = 200; t < 400; t += 2) { w.draw(t); const x = w.joint('tail4').x; left = Math.max(left, x); right = Math.min(right, x); } if (process.env.SHOW) console.log('tail', (left - right).toFixed(2)); assert.ok(left - right > .5, `tail swings ${(left - right).toFixed(2)} m`);
+});
+
+test('the broken platform is boards, not splinters: no quarter keeps a corner of a neighbour', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), { index, attributes: { position, skinIndex } } = s.draw(400).geometry, { joints, deck } = s.draw(400).userData, p = [0, 1, 2].map(() => new T.Vector3());
+  let long = 0;
+  for (let t = 0; t < index!.count; t += 3) {
+    const part = /board(\d)/.exec(joints[skinIndex.getX(index!.getX(t))])?.[1]; if (part === undefined) continue;
+    p.forEach((q, k) => { q.fromBufferAttribute(position, index!.getX(t + k)); assert.ok(q.x * (+part < 2 ? 1 : -1) > -.002 && (q.z - deck[2]) * (+part % 2 ? -1 : 1) > -.002, `board ${part} reaches over to ${q.toArray().map(n => n.toFixed(2))}`); });
+    long = Math.max(long, p[0].distanceTo(p[1]), p[1].distanceTo(p[2]), p[2].distanceTo(p[0]));
+  }
+  assert.ok(long < 1.4, `a face ${long.toFixed(2)} m long`);
+});
+
+test('a dying Dornak rolls over in one go, the platform tips before its riders are gone, and the head is on the ground right after', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), up = new T.Vector3(), tilt = (t: number) => { s.draw(t); return Math.acos(up.set(0, 1, 0).applyQuaternion(s.rig().turn[s.rig().id.spine2]).y); };
+  assert.ok(tilt(90 + 29) > .3, `at the second rider's leave it tips ${tilt(119).toFixed(2)}`);
+  let least = 9; for (let t = 100; t < 90 + FALLS - 8; t += 8) least = Math.min(least, tilt(t + 8) - tilt(t)); if (process.env.SHOW) console.log('least roll in 8 ticks', least.toFixed(3)); assert.ok(least > .01, `the roll stops or turns back: ${least.toFixed(3)}`);
+  s.draw(90 + FALLS + 20); const soon = s.joint('head').y; s.draw(400); assert.ok(soon - s.joint('head').y < .04, `the head still sinks ${(soon - s.joint('head').y).toFixed(2)} m after the blow`);
+});
+
+test('for the ram it sets a hind foot back to push from, and no foot that stands slides', async () => {
+  const s = await dornakStage(300, t => [0, 1.5, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), names = ['padL', 'padR', 'toesL', 'toesR'], at = (t: number) => { s.draw(t); return names.map(n => s.joint(n)); };
+  const rest = at(118), set = at(Math.round(120 + .35 * DEED.ram)), hit = Math.round(120 + LANDS * DEED.ram); assert.ok(Math.max(rest[0].z - set[0].z, rest[1].z - set[1].z) > .25, 'both hind feet stay where they were');
+  let slide = 0, was = at(119); for (let t = 120; t < 262; t++) { const now = at(t); now.forEach((p, i) => { if (p.y < rest[i].y + .004 && was[i].y < rest[i].y + .004) slide = Math.max(slide, Math.hypot(p.x - was[i].x, p.z - was[i].z)); }); was = now; } assert.ok(slide < .006, `a standing foot slides ${(slide * 1000).toFixed(0)} mm in a tick`);
+  s.draw(hit); const high = s.joint('chest').y; s.draw(hit + 5); assert.ok(high - s.joint('chest').y > .08, 'its shoulders do not give');
 });

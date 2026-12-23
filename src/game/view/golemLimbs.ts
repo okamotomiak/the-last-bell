@@ -104,8 +104,8 @@ export class Bent {
       const last = o.off.reduce((a, b) => b.age < a.age ? b : a), s = last.part.endsWith('L') ? 1 : -1, hit = smooth(u, 0, .16) * (1 - smooth(u, .42, .95)), sag = smooth(u, .16, .4) * (1 - smooth(u, .55, 1));
       // and it takes half a step back on that side to catch itself, and brings the foot up again as it rights itself
       const P1 = this.b.Pelvis, feet = this.feet(), i = s > 0 ? 0 : 1, back = smooth(u, .05, .2) * (1 - smooth(u, .66, .84)), air = Math.sin(Math.PI * T.MathUtils.clamp((u - .05) / .15, 0, 1)) + Math.sin(Math.PI * T.MathUtils.clamp((u - .66) / .18, 0, 1));
-      P1.position.z -= w * (.2 * hit + .12 * back); P1.position.x -= w * s * .1 * hit; P1.position.y -= w * (.05 * hit + .13 * sag);
-      feet[i].add(V.set(s * .1 * back, .16 * air, -.52 * back).multiplyScalar(S * w).applyQuaternion(this.root.quaternion)); this.plant(feet, w);
+      P1.position.z -= w * (.2 * hit + .2 * back); P1.position.x -= w * s * .1 * hit; P1.position.y -= w * (.05 * hit + .13 * sag);
+      feet[i].add(V.set(s * .1 * back, .28 * air, -.72 * back).multiplyScalar(S * w).applyQuaternion(this.root.quaternion)); this.plant(feet, w);
       this.add('Ribcage', -.2 * hit + .34 * sag, -s * .85 * hit, -s * (.3 * hit + .16 * sag)); this.add('Brow', .1 * sag, s * .4 * hit, 0);
     }
     if (kind !== 'stamp' && kind !== 'barge') return;
@@ -129,7 +129,7 @@ export class Bent {
   /** The leg has just gone: the hips drop to that side at once, over the knee that is left, and both hands go out to meet the ground. */
   private drop(o: Broken, gone: (l: Limb) => boolean) {
     const t = legless(o.off, o.fell) * HZ, k = smooth(t, 0, 24), hands = smooth(t, 12, 46), L = gone('legL'), R = gone('legR'), s = L === R ? 0 : L ? 1 : -1, feet = this.feet(), P0 = this.b.Pelvis;
-    P0.position.x += s * .2 * k; P0.position.y -= .5 * k * (1 - lying(o.off, o.fell)); this.add('Pelvis', .22 * k, 0, -s * .36 * k); this.add('Ribcage', .08 * k, -s * .25 * k, s * .12 * k);
+    P0.position.x += s * .3 * k; P0.position.y -= .5 * k * (1 - lying(o.off, o.fell)); this.add('Pelvis', .16 * k, 0, -s * .5 * k); this.add('Ribcage', .08 * k, -s * .3 * k, s * .04 * k);
     this.root.updateMatrixWorld(true); this.plant(feet, k, (['L', 'R'] as const).filter(k => !gone(`leg${k}`)));
     this.root.updateMatrixWorld(true); for (const [k, s] of [['L', 1], ['R', -1]] as const) if (!gone(`arm${k}`)) { // exactly where the crawl will want its fists
       this.reach(`${k}Upper`, `${k}Elbow`, `${k}Fist`, P.set(s * OUT, FIST, REST).multiplyScalar(S).applyQuaternion(this.root.quaternion).add(this.root.position), W0.set(s * .75, .8, -.6).applyQuaternion(this.root.quaternion), hands); this.level(`${k}Fist`, hands, .25);
@@ -159,7 +159,7 @@ export class Bent {
       }
       if (grab && one && k === arms[0]) { x = s * lerp(lerp(OUT, 1.42, wind), -.18, hit); y += .75 * wind; z = lerp(lerp(REST, .5, wind), 1.5, hit); }
       // both arms open wide and clap shut on whoever is there, one a little behind the other, and squeeze
-      else if (grab) { const lag = mine ? 0 : .03, open = smooth(u, .02 + lag, at - .27) * (1 - smooth(u, at - .26, at)), shut = smooth(u, at - .26 + lag * .5, at + lag) * (1 - smooth(u, .8, 1)); x = s * (lerp(lerp(OUT, 1.45, open), .42, shut) - .05 * shut * Math.sin(u * 60)); y += (mine ? .5 : .3) * open + .3 * shut; z = lerp(lerp(REST, .9, open), 1.46, shut); }
+      else if (grab) { const lag = mine ? 0 : .03, open = smooth(u, .02 + lag, at - .27) * (1 - smooth(u, at - .26, at)), shut = smooth(u, at - .26 + lag * .5, at + lag) * (1 - smooth(u, .8, 1)); x = s * (lerp(lerp(OUT, 1.45, open), .42, shut) - .05 * shut * Math.sin(u * 60)); y += (mine ? .5 : .3) * open + .3 * shut; z = lerp(lerp(REST, .9, open), 1.46, shut) - .24 * smooth(u, at, at + .13) * shut; } // and drag it in
       put(now, lerp(x, s * 1.78, dead), lerp(y, .2, dead), lerp(z, .95, dead));
     }
   }
@@ -244,7 +244,7 @@ export class Severed {
       this.end0?.dispose(); this.end.material = this.end0 = hotStone();
       this.rest.makeRotationZ(-s * h[3]).scale(V.set(S, S, S)).multiply(M.makeTranslation(-s * h[0] / S, -h[1] / S, -h[2] / S));
     }
-    const w = from ? smooth(seconds, 0, .24) : 1; FL.copy(at); Q.copy(q);
+    const w = from ? smooth(seconds, 0, .13) : 1; FL.copy(at); Q.copy(q);
     // it leaves the shoulder from exactly where the arm was
     if (w < 1) { M.copy(this.rest).invert().premultiply(from!).decompose(FL, Q, V); FL.lerp(at, w); Q.slerp(q, w); }
     this.root.matrix.compose(FL, Q, V.set(1, 1, 1)).multiply(this.rest);

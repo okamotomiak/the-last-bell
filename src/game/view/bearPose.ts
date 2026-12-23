@@ -14,7 +14,9 @@ export function struggle(e:Exchange,tick:number) {
   const bite=(at:number)=>s(age,at-14,at-6)-s(age,at-6,at+1);
   const pull=s(age,BEAR.drag,BEAR.drag+14)-s(age,BEAR.drag+14,BEAR.plant);
   const snap=bite(BEAR.first)+bite(BEAR.last);
-  return {age,fade,pull,snap,bear:e.from};
+  // What each bite does to him, and the two heaves between them: he jerks as it lands, and it wears off.
+  const jolt=[[48,.6],[BEAR.first,1],[96,.6],[BEAR.last,1]].reduce((n,[at,k])=>n+k*(s(age,at-3,at+3)-s(age,at+3,at+18)),0);
+  return {age,fade,pull,snap,jolt,bear:e.from};
 }
 
 export function pinned(ix:Index,slot:number,tick:number){

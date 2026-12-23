@@ -14,3 +14,10 @@ test('at the ram each rider holds on in his own way and his own time, with a han
   for (const c of hit) assert.ok(c.off < .03, `nearest hand ${c.off.toFixed(2)} m off the rail`);
   const early = crew(.38).map(c => c.pose[2]); assert.ok(early[0] - early[1] > .5, `they drop together: ${early.map(n => n.toFixed(2))}`);
 });
+
+test('as it surges the riders hang back, and when it stops against the wall they are flung forward', async () => {
+  const s = await dornakStage(300, t => [0, 1.5, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), feet = new T.Matrix4(), hit = Math.round(120 + LANDS * DEED.ram);
+  const lean = (t: number) => { s.draw(t); return POSTS.map(([x, z], n) => { s.view.ride('r' + n, s.a[0] + x, DECK, s.a[2] + z); feet.makeTranslation(s.a[0] + x + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + z + s.view.moved.z); return s.view.brace(feet).lean; }); };
+  const before = lean(hit - 3), most = [-9, -9, -9]; for (let t = hit; t < hit + 24; t++) lean(t).forEach((v, i) => most[i] = Math.max(most[i], v));
+  most.forEach((v, i) => assert.ok(v - before[i] > .5, `rider ${i} pitches ${(v - before[i]).toFixed(2)}`));
+});

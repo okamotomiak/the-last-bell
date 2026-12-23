@@ -10,12 +10,12 @@ const TAKES = {
   bone: 3, neck: 2, crush: 3, sever: 3, burst: 2, snarl: 3, maul: 3, slam: 2,
   tread: 4, stomp: 4, paw: 3, pad: 2, scuff: 3, bend: 1, mail: 2, span: 2, groan: 2, grunt: 2, effort: 2, roar: 1, gnash: 2, rip: 2, 'golem-break': 2, 'golem-drag': 2,
   'golem-step': 2, 'golem-slam': 1, 'golem-wake': 1, 'golem-wind': 1,
-  shove: 2, boulder: 2, thrash: 2, cry: 2, rumble: 2, claw: 2, swing: 2, scrape: 2,
+  shove: 2, boulder: 2, thrash: 2, cry: 2, rumble: 2, claw: 2, gasp: 2, swing: 2, scrape: 2,
 } as const;
 export type SoundName = keyof typeof TAKES;
 export type LoopName = 'fire' | 'rain' | 'wind';
 /** Takes thrown out for noise leave gaps in the numbering. */
-const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] };
+const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3], scrape: [3, 4] };
 /** Only heard, and only fetched, with blood on. */
 const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'snarl', 'maul', 'slam', 'rip', 'thrash']);
 /** Shortest gap between two plays of the same sound, seconds. */

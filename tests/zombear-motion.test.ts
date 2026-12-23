@@ -132,3 +132,34 @@ test('the run to one wall never cuts short the climb of the last, and no knee sn
   const w = await drawn({ ...r, events: [...r.events, { ...e, tick: on + 20 }] }); for (let t = on - 12; t < on + 3; t++) { v.draw(t); w.draw(t); for (const n of PAWS) assert.ok(v.joint(n).distanceTo(w.joint(n)) < .001, `${n} jumps at ${t - on}`); }
   let fast = 0, was: T.Vector3 | undefined; for (let t = e.tick - 30; t < e.tick; t++) { v.draw(t); const q = v.joint('shinL'); if (was) fast = Math.max(fast, q.distanceTo(was)); was = q; } assert.ok(fast < .36, `its knee moves ${fast.toFixed(2)} m in a tick`);
 });
+
+test('it leaps off the far side of a wall, and does not slide down it head first', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, down = c.legs.indexOf('down'), top = c.via[down][1]; let steep = 0, air = 0;
+  for (let t = e.tick + 60; t < e.tick + 260; t++) {
+    v.draw(t); const hip = v.joint('pelvis'), head = v.joint('head'), pitch = Math.atan2(head.y - hip.y, Math.hypot(head.x - hip.x, head.z - hip.z)) * 57.3; steep = Math.min(steep, pitch);
+    const y = v.joint('chest').y; if (PAWS.every(n => v.joint(n).y > .5) && y < top + .3) air++;
+  }
+  assert.ok(steep > -50, `its nose points ${steep.toFixed(0)} degrees down`); assert.ok(air > 8, `in the air for ${air} ticks`);
+});
+
+test('it hauls itself up all the way, not at the last moment, and of two bears the next one leads with the other paw', async () => {
+  const r = battle(5), b = r.bodies.find(q => q?.type === 'zombear')!, start = r.events.find(q => q.claws)!.tick, as = (id: string) => drawn({ ...r, bodies: r.bodies.map(q => q === b ? { ...b, id } : q), events: r.events.map(e => e.id === b.id ? { ...e, id } : e) });
+  const one = await as('zombear-1'), two = await as('zombear-2'), y = (v: typeof one, t: number, n = 'chest') => { v.draw(start + t); return v.joint(n).y; };
+  assert.ok(y(one, 60) > y(one, 16) + .3, `up ${(y(one, 60) - y(one, 16)).toFixed(2)} m in three quarters of a second`);
+  let other = 0; for (let t = 4; t < 30; t++) if ((y(one, t, 'pawL') - one.joint('pawR').y) * (y(two, t, 'pawL') - two.joint('pawR').y) < -.02) other++; assert.ok(other > 12, `with the other paw for ${other} ticks`);
+});
+
+test('the killing blow throws its head and chest back, it is down in three quarters of a second and leaves the ground once more, and its last groan is over soon after', async () => {
+  const at = 200, still = path('zombear', 700, () => [0, 0, 0, ANIM.move]), v = await killed('zombear', still, at), z = (n: string, t: number) => { v.draw(t); return v.joint(v.mesh.skeleton.bones.findIndex(b => b.name === n)); };
+  const before = z('head', at - 1), jolt = z('head', at + 5); assert.ok(jolt.distanceTo(before) > .22 && jolt.y > before.y, `its head moves ${jolt.distanceTo(before).toFixed(2)} m`);
+  assert.ok(z('chest', at + 44).y < .66, `its chest is still ${z('chest', at + 44).y.toFixed(2)} m up`);
+  let low = 9, hop = 0; for (let t = at + 34; t < at + 60; t++) { const y = z('pelvis', t).y; hop = Math.max(hop, y - low); low = Math.min(low, y); } assert.ok(hop > .015, 'it does not bounce');
+});
+
+test('a blow with the jaws comes with one paw over the top, and the back works in the run', async () => {
+  const r = battle(0, 'guard'), v = await drawn(r), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit'); let apart = 9;
+  for (const e of hits.slice(0, 5)) { let most = 0; for (let t = e.tick - 16; t < e.tick - 3; t++) { v.draw(t); most = Math.max(most, Math.abs(v.joint('pawL').y - v.joint('pawR').y)); } apart = Math.min(apart, most); } assert.ok(apart > .45, `its paws are never more than ${apart.toFixed(2)} m apart in height`);
+
+  const run = await killed('zombear', path('zombear', 700, t => [0, t * 5 / 60, 0, ANIM.move]), 690), at = (n: string) => run.joint(run.mesh.skeleton.bones.findIndex(b => b.name === n)); let near = 9, far = 0; for (let t = 300; t < 420; t++) { run.draw(t); const d = at('chest').distanceTo(at('thighL').lerp(at('thighR'), .5)); near = Math.min(near, d); far = Math.max(far, d); }
+  assert.ok(far - near > .06, `its back works by ${((far - near) * 100).toFixed(1)} cm`);
+});

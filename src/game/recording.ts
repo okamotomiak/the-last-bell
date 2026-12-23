@@ -4,7 +4,7 @@ import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, typ
 import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
-import { CRAWL, PLANT } from '../sim/golem.ts';
+import { CRAWL, GOLEM_POSE, PLANT } from '../sim/golem.ts';
 import { MOAT, cost, inRect, isBlade, isStone, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
@@ -438,6 +438,11 @@ export class Index {
         const c = (code - CRAWL) * 2, p = c % 1, before = (prior - CRAWL) * 2; if (Math.floor(prior + 1e-3) !== CRAWL || p < PLANT || (Math.floor(before) === Math.floor(c) && before % 1 >= PLANT)) continue;
         const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), off = (this.wounds.get(g.b.id) ?? []).filter(w => w.off && w.tick <= b.tick).map(w => w.part), right = off.includes('armR') ? false : off.includes('armL') || c < 1, side = right ? -1.85 : 1.85, x = b.xf[o] / QP + Math.sin(yaw) * 2.15 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * 2.15 - Math.sin(yaw) * side;
         this.treads.push({ tick: b.tick, p: [x, b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 1, slot: s, stone: true }); this.dirty(b.tick, [x, 0, z], 'rut'); continue;
+      }
+      // reeling from a lost arm it catches itself on the foot of that side, see golemLimbs.ts
+      if (Math.floor(code + 1e-3) === GOLEM_POSE.torn && code % 1 >= .2 && code % 1 < .9 && (Math.floor(prior + 1e-3) !== GOLEM_POSE.torn || prior % 1 < .2)) {
+        const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), side = (this.wounds.get(g.b.id) ?? []).findLast(w => w.off && w.tick <= b.tick)?.part.endsWith('R') ? -1.2 : 1.2;
+        this.treads.push({ tick: b.tick, p: [b.xf[o] / QP + Math.cos(yaw) * side - Math.sin(yaw), b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], b.xf[o + 2] / QP - Math.sin(yaw) * side - Math.cos(yaw)], v: [0, -1, 0], power: 1, slot: s, stone: false }); continue;
       }
       g.walked += d; if (Math.floor(g.walked / PACE) === half || was === 0 || Math.floor(b.xf[o + 8] / QS + 1e-3) % 5) continue;
       const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), side = half % 2 ? -1.05 : 1.05, x = b.xf[o] / QP + Math.sin(yaw) * .85 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * .85 - Math.sin(yaw) * side;

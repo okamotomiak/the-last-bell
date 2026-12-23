@@ -22,21 +22,21 @@ const smooth = T.MathUtils.smoothstep;
 
 export interface Pose { clip: Clip; time: number; weight: number }
 /** What the recording says about one golem at one moment. `before` is the pose code and progress just ahead of the current act. */
-export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number; /** limbs it has lost */ off?: readonly Loss[]; past?: Past }
+export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number; /** how fast it walked just ahead of it */ pace?: number; /** limbs it has lost */ off?: readonly Loss[]; past?: Past }
 
 /** Which clips to show, where in them, and how much of each. Weights add up to one. */
 export function poses(o: Told): Pose[] {
   // killed after it lost a leg, it goes on falling just as it was, or is already flat
   const leg = legless(o.off ?? [], o.fell); if (o.fell !== undefined && leg) o = { ...o, fell: undefined, speed: 0, aux: leg * HZ < ACT.crash ? GOLEM_POSE.crash + leg * HZ / ACT.crash : 0 };
-  const stride = smooth(o.speed, .08, .55), rest: Pose[] = [
+  const gait = (speed: number): Pose[] => { const stride = smooth(speed, .08, .55); return [
     { clip: 'Walk', time: (o.walked / STRIDE_M % 1) * LENGTH.Walk, weight: stride },
-    { clip: 'Idle', time: o.seconds % LENGTH.Idle, weight: 1 - stride }];
+    { clip: 'Idle', time: o.seconds % LENGTH.Idle, weight: 1 - stride }]; }, rest = gait(o.speed);
   const kind = act(o.aux), down = o.fell !== undefined;
   // the clip swings the right arm, so without that one it is played in a mirror
   const of = (a: Act): Clip => a === 'strike' && o.off?.some(l => l.part === 'armR') ? 'StrikeL' : OF[a], when = (a: Act, u: number) => a === 'crash' ? Math.min(1, u / CONTACT.crash * .7) * LENGTH.Fall : u * LENGTH[OF[a]];
   if (!kind && !down) return rest.filter(p => p.weight > 0);
   // an act cut short carries straight on into the next one from where it stood
-  const cut = o.before === undefined ? undefined : act(o.before), under: Pose[] = cut ? [{ clip: of(cut), time: when(cut, part(o.before!)), weight: 1 }] : rest;
+  const cut = o.before === undefined ? undefined : act(o.before), under: Pose[] = cut ? [{ clip: of(cut), time: when(cut, part(o.before!)), weight: 1 }] : gait(o.pace ?? o.speed); // stopped in mid stride, its legs are still where that stride had them
   const age = down ? o.fell! : part(o.aux) * ACT[kind!] / HZ, left = down ? 9 : (1 - part(o.aux)) * ACT[kind!] / HZ;
   const w = smooth(age, 0, kind === 'awaken' ? .01 : .28) * smooth(left, 0, .3), from = left < .3 ? rest : under;
   return [{ clip: down ? 'Fall' : of(kind!), time: down ? Math.min(LENGTH.Fall, age * .8 * LENGTH.Fall * HZ / FALLS) : when(kind!, part(o.aux)), weight: w },

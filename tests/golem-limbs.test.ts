@@ -124,6 +124,8 @@ test('nothing pops when a limb goes, when it falls or when it dies on the ground
   const act = (k: keyof typeof ACT, t: number) => t < ACT[k] ? GOLEM_POSE[k] + t / ACT[k] * .999 : 0;
   assert.ok(run(260, t => ({ off: t < 10 ? [] : off(['legR'], (t - 10) / 60), aux: t < 10 ? 0 : act('crash', t - 10) })) < 14);
   assert.ok(run(220, t => ({ off: t < 10 ? [] : off(['armR'], (t - 10) / 60), aux: t < 10 ? 0 : act('torn', t - 10) }), names.filter(n => n !== 'RFist')) < 14);
+  // stopped dead in the middle of a stride, its feet do not jump under it
+  for (const [k, limb] of [['crash', 'legL'], ['torn', 'armL']] as const) assert.ok(run(60, t => ({ off: t < 10 ? [] : off([limb], (t - 10) / 60), aux: t < 10 ? 0 : act(k, t - 10), walked: 4, speed: t < 10 ? 1.15 : 0, before: 0, pace: 1.15 }), ['Pelvis', 'Brow', 'RSole']) < 14, k);
   for (const k of ['stamp', 'barge'] as const) assert.ok(run(ACT[k] + 40, t => ({ off: off(['armL', 'armR'], 9), aux: act(k, t) }), ['Pelvis', 'Ribcage', 'Brow', 'LSole', 'RSole']) < 16, k);
   assert.ok(run(ACT.grab + 40, t => ({ off: off(['legL'], 9), aux: act('grab', t) }), names.slice(0, 5)) < 16);
   assert.ok(run(200, t => ({ off: off(['legL'], 9 + t / 60), ...(t > 20 && { fell: (t - 20) / 60 }) }), names.slice(0, 5)) < 8);
@@ -179,11 +181,24 @@ test('it grabs with both hands, and the leg it has left draws up and pushes', ()
   const knee = (p: number) => { show(500, 0, { off: off(['legL'], 9), aux: CRAWL + p / 2 }); return bone('RSole').z - bone('Pelvis').z; }, drawn = knee(PLANT) - knee(.96); if (process.env.SHOW) console.log('foot moves', drawn.toFixed(2), 'at', [0, .2, PLANT, .7, .96].map(p => { knee(p); return bone('RSole').y.toFixed(2) + '/' + bone('RKnee').y.toFixed(2) }).join(' ')); assert.ok(drawn > .4, `the foot pushes ${drawn.toFixed(2)} m`);
 });
 test('losing an arm it steps back to catch itself, and then it limps', () => {
-  const torn = (u: number) => { show(50, 0, { off: off(['armL'], u * ACT.torn / 60), aux: GOLEM_POSE.torn + u * .999 }); return bone('LSole').z; }, step = torn(.01) - torn(.4); if (process.env.SHOW) console.log('step', step.toFixed(2)); assert.ok(step > .4, `its foot goes back ${step.toFixed(2)} m`);
+  const torn = (u: number) => { show(50, 0, { off: off(['armL'], u * ACT.torn / 60), aux: GOLEM_POSE.torn + u * .999 }); return bone('LSole').z; }, step = torn(.01) - torn(.4); if (process.env.SHOW) console.log('step', step.toFixed(2)); assert.ok(step > .95, `its foot goes back ${step.toFixed(2)} m`);
+  let high = 0; for (let u = 0; u < .25; u += .02) { torn(u); high = Math.max(high, bone('LSole').y); } assert.ok(high - bone('RSole').y > .38, `it is lifted ${(high - bone('RSole').y).toFixed(2)} m`);
   const tilt = [0, 1].map(k => { show(900, 0, { off: off(['armL'], 9), speed: 1.15, walked: 7.392 + 3.696 * (k ? .75 : .25) }); return bone('RUpper').y - bone('LUpper').y; }); if (process.env.SHOW) console.log('tilt', tilt.map(t => t.toFixed(2)).join()); assert.ok(Math.abs(tilt[0] - tilt[1]) > .28, `its shoulders tilt ${tilt.map(t => t.toFixed(2)).join(' and ')} m`);
 });
 test('a leg missing in the picture before never moves the feet of a golem that has both', () => {
   const sole = () => { show(0, 0, { off: off(['armL'], 0), aux: GOLEM_POSE.torn }); return bone('RSole'); };
   show(400, 0, {}); const cold = sole(); show(400, 0, { off: off(['legR'], 9), aux: CRAWL + .3 }); const after = sole();
   assert.ok(after.distanceTo(cold) < 1e-4, `the foot is ${after.distanceTo(cold).toFixed(2)} m off after a jump back`);
+});
+test('it goes down over the leg that is gone, and drags in what it has grabbed', () => {
+  for (const [limb, s] of [['legL', 1], ['legR', -1]] as const) { const x = (t: number) => { show(t, 0, { off: off([limb], t / 60), aux: GOLEM_POSE.crash + t / ACT.crash * .999 }); return bone('Brow').x * s; }; const from = x(1); assert.ok(x(26) - from > .95, `${limb}: its head goes ${(x(26) - from).toFixed(2)} m that way`); }
+  const fists = (u: number) => { show(0, 0, { off: off(['legL'], 20), aux: GOLEM_POSE.grab + u }); return (bone('LFist').z + bone('RFist').z) / 2; }, hit = fists(CONTACT.grab + .03);
+  assert.ok(hit - fists(.74) > .25, `pulled ${(hit - fists(.74)).toFixed(2)} m`);
+});
+test('the step it takes as an arm goes is heard once, on the side of the arm, as the foot comes down', () => {
+  const s = new Simulation(RAPIER, D('timber', posts()), yard([])), r: Recording = newRecording(1, D('timber', []), yard([]));
+  try {
+    settle(s); const g = bring(s, 0, 9), from = s.tick; cut(s, g, 'armL'); settle(s, 90); const d = s.drain(); r.frames.push(...d.frames); r.bodies.push(...d.bodies); r.events.push(...d.events); (r.wounds ??= []).push(...d.wounds);
+    const t = indexOf(r).treads.filter(x => x.tick > from + 5 && x.tick < from + ACT.torn * .5); assert.equal(t.length, 1); assert.ok(Math.abs(t[0].tick - from - ACT.torn * .2) < 5, `${t[0].tick - from} ticks`); assert.ok((t[0].p[0] - g.x) * Math.cos(g.yaw) > .5);
+  } finally { s.free(); }
 });

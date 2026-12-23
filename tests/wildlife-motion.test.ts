@@ -11,6 +11,8 @@ import {strideAt} from '../src/game/view/beastGait.ts';
 import {dogPose} from '../src/game/view/dogPose.ts';
 import {Duels} from '../src/game/view/duels.ts';
 import {killed,path,stage} from './beasts.ts';
+import {struggle} from '../src/game/view/bearPose.ts';
+import {BEAR} from '../src/sim/bearCombat.ts';
 
 await R.init();
 const HZ=60;
@@ -366,4 +368,40 @@ test('a bear closes in with its rump no higher than its shoulders, then hauls ba
   for(let t=start+30;t<start+70;t+=2){s.draw(t);const e=matrix.elements;chest.push(s.joint(id.chest,at0).x*e[8]+at0.z*e[10])}
   const haul=Math.max(...chest)-Math.min(...chest);
   assert.ok(haul>.23,'it hauls '+haul.toFixed(2)+' m');
+});
+
+test('in a sharp turn a dog bends its back and throws a forepaw across the other',async()=>{
+  const at:[number,number,number][]=[[0,0,0]];
+  for(let t=1;t<=260;t++){const [x,z,y]=at[t-1],yaw=y+(t>200&&t<=230?5/HZ:0),v=2.4/HZ;at.push([x+Math.sin(yaw)*v,z+Math.cos(yaw)*v,yaw])}
+  const s=await stage('dog',path('dog',260,t=>at[t])),{at:bone,id}=s.motion.rig('dog',s.mesh);let cross=9,bend=0;
+  for(let t=205;t<232;t++){
+    s.draw(t);const e=s.mesh.matrix.elements,yaw=Math.atan2(e[8],e[10]),[l,r]=[0,1].map(i=>{const q=s.joint(s.balls[i]);return q.x*Math.cos(yaw)-q.z*Math.sin(yaw)});
+    cross=Math.min(cross,l-r);bend=Math.max(bend,Math.abs(bone[id.head].x-bone[id.pelvis].x));
+  }
+  if(process.env.SHOW)console.log('cross',cross,'bend',bend);
+  assert.ok(cross<-.15,'its forepaws are never less than '+cross.toFixed(3)+' m apart');
+  assert.ok(bend>.12,'its head is '+bend.toFixed(2)+' m to the side of its hips');
+});
+
+test('a dog that has hold of a leg backs up on one hind paw after the other',async()=>{
+  const s=await stage('dog',fight('dog','scout')),hit=s.idx.exchanges.find(e=>e.from===s.b.slot&&e.result==='hit')!,up=[0,0];
+  for(let t=hit.tick+4;t<=hit.tick+11;t++){s.draw(t);const h=[2,3].map(i=>s.joint(s.balls[i]).y-s.mesh.matrix.elements[13]);h.forEach((y,i)=>{up[i]=Math.max(up[i],y)});assert.ok(Math.min(...h)<.04,'one of them stands')}
+  if(process.env.SHOW)console.log('hind',up);
+  assert.ok(up.every(y=>y>.045),'hind paws lifted '+up.map(y=>y.toFixed(3)));
+});
+
+test('a bear comes at a man with one paw over the other and its muzzle in front of him, not in him',async()=>{
+  const r=fight('bear','scout'),s=await stage('bear',r),rig=s.motion.rig('bear',s.mesh),hit=s.idx.exchanges.find(e=>e.from===s.b.slot&&e.bear==='rush'&&e.result==='hit')!,foe=new Float32Array(POSE),nose=new T.Vector3();let near=9;
+  for(let t=hit.tick-16;t<=hit.tick;t++){s.draw(t);rig.nose(nose);nose.applyMatrix4(s.mesh.matrix);pose(r,hit.to,t,frameAt(r,t),foe);near=Math.min(near,Math.hypot(foe[0]-nose.x,foe[2]-nose.z))}
+  const [l,q]=[0,1].map(i=>s.joint(s.balls[i]).y);if(process.env.SHOW)console.log('near',near,'paws',l,q);
+  assert.ok(near>.25,'its nose is '+near.toFixed(2)+' m from the middle of him');
+  assert.ok(Math.abs(l-q)>.2,'paws '+l.toFixed(2)+' and '+q.toFixed(2)+' m up');
+});
+
+test('a dog that is cut throws its head aside, and a man under a bear starts as each bite lands',async()=>{
+  const s=await stage('dog',path('dog',400,()=>[0,0,0])),{at,id}=s.motion.rig('dog',s.mesh);
+  const side=(t:number)=>{s.draw(t);return at[id.head].x-at[id.pelvis].x},still=side(306);s.idx.hurts.set(s.b.id,[300]);const cut=Math.abs(side(306)-still);if(process.env.SHOW)console.log('cut',cut);
+  assert.ok(cut>.08,'its head goes '+cut.toFixed(2)+' m aside');
+  const jolt=(age:number)=>struggle({tick:800,from:0,to:1,start:100,result:'hit',bear:'maul'} as never,100+age)!.jolt;
+  assert.ok(jolt(60)<.4 && jolt(BEAR.first+3)>.9 && jolt(90)<.2 && jolt(BEAR.last+3)>.9);
 });

@@ -6,7 +6,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
-import { Climbs, flail, LATE, linger, rot, savage, stand, thrown } from './zombearMotion.ts';
+import { Climbs, flail, LATE, linger, THUD, rot, savage, stand, thrown } from './zombearMotion.ts';
 import { Ground } from './zombearGround.ts';
 import { PawTrack } from './beastGait.ts';
 import type { Noise } from './gait.ts';
@@ -26,6 +26,8 @@ const shin = (gap: number) => gap + Math.min(.15, Math.max(0, .54 - gap * .5)) -
 let air = 0;
 const step = (t: number, a: number, b: number) => { const u = clamp((t - a) / (b - a), 0, 1); air += Math.sin(Math.PI * u); return s(t, a, b); };
 
+/** Dead weight leaves the ground once more as it lands. Metres, by seconds since it began to fall. */
+const jounce = (age: number) => { const u = clamp((age - THUD) / .17, 0, 1); return .07 * Math.sin(Math.PI * u); };
 const limb = (w: Wound) => w.part.startsWith('leg') || w.part.startsWith('arm');
 /** True for a blow that arrives, whatever comes of it. */
 const lands = (e: Exchange) => e.result !== 'windup' && e.result !== 'grapple';
@@ -103,7 +105,7 @@ export class AnimalMotion {
     const flop = live ? clamp((.85 - (1 - 2 * (a[3] ** 2 + a[5] ** 2))) / .35, 0, 1) : 0;
     const fold = dead ? collapse : .63 * flop, active = 1 - fold;
     const hit = live ? idx.hurts.get(b.id)?.findLast(t => t <= tick) : undefined;
-    const recoil = hit === undefined ? 0 : s(tick, hit, hit + 6) * (1 - s(tick, hit + 6, hit + (dog ? 21 : 27))) * (1 - fold);
+    const recoil = hit === undefined ? 0 : s(tick, hit, hit + (dog ? 4 : 6)) * (1 - s(tick, hit + 6, hit + (dog ? 21 : 27))) * (1 - fold);
     const last = ws.findLast(v => v.tick <= tick && limb(v));
     const travel = live ? this.track(k, rig, b.slot, seed, r).at(r.frames, b.slot, frameAt(r, tick), tick) : this.track(k, rig, -1, seed).still(a[0], a[2], yaw(a));
     let face = travel.yaw, gap = dog ? .92 : 1.45, gap0 = gap, gapB = gap, pull = 0, shake = 0, held = 0;
@@ -231,6 +233,8 @@ export class AnimalMotion {
         const out = step(t, from, to); air *= 1.12;
         const inn = step(t, home, home + 5), rest = result === 'windup' ? spacing : (1 - s(gapB, .98, 1.38)) * (1 - step(t, 19.5 + i * 1.1, 24.5 + i * 1.1)), land = out * (1 - inn);
         move(i, reach * land + room * rest * (1 - land), (t < to + .01 ? .05 + .09 * (pounce?.leap ?? 1) : .06) * drive, (front ? .19 : .02) * (pounce?.side ?? 0) * land);
+        // Tugging, it backs up on its hind paws, one after the other.
+        if (!front && result === 'hit') { const b = i === 2 ? 2.6 : 6.6; move(i, -.1 * step(t, b, b + 4.5) * (1 - inn) * (pounce?.near ?? 0), .05 * drive); }
       }
     }
     // The dead one keeps its head out of whoever it mauls, from its first blow until it turns away.
@@ -248,7 +252,7 @@ export class AnimalMotion {
       const elapsed = tick - action.tick, fade = grip?.fade ?? 1, lunge = s(phase, .31, .55);
       const push = grip ? 1 - s(grip.age, 0, 24) : action.result === 'windup' ? lunge : 1 - s(elapsed, 0, 18), pin = grip ? 1 - push : 0;
       const closing = grip || action.result !== 'windup' ? push : s(phase, 0, .21);
-      ahead = active * fade * (closing * clamp(gap - 1.46, -.66, .08) + pin * clamp(gap - 1.23, -.34, .42));
+      ahead = active * fade * (closing * clamp(gap - 1.54, -.72, .08) + pin * clamp(gap - 1.23, -.34, .42));
       const t = grip ? grip.age : action.result === 'windup' ? -99 : elapsed;
       // It pulls up short of its opponent. A paw comes down where the body is held back to, not where the run would have put it.
       const back = this.held(r!, b.slot, action, tick);
@@ -274,9 +278,9 @@ export class AnimalMotion {
         p.neck += (front ? -.2 : .16) * load * on; p.head += (front ? -.1 : .06) * load * on; p.y += (front ? .02 : .012) * load * on;
         p.x -= rig.limbs[i].side * (dog ? .02 : .05) * active; p.roll += rig.limbs[i].side * .05 * active;
       }
-      add(p, rig, (dog ? DOG : BEAR).flinch, recoil * (1 - (dog ? .4 : .68) * attack), side);
+      add(p, rig, (dog ? DOG : BEAR).flinch, recoil * (1 - (dog ? .2 : .68) * attack), side);
       if (dog) this.bite(rig, pounce, phase, drive, active, pull, held, shake, thrash);
-      else if (action) this.maul(rig, action, grip, phase, tick, active);
+      else if (action) this.maul(rig, action, grip, phase, tick, active, side);
       else if (undead) savage(p, rig, phase, active, pick);
       else this.swipe(rig, phase, active, last?.part === 'armL' ? -1 : last?.part === 'armR' ? 1 : side);
       const loose = Math.max(flop, s(travel.speed, 5.5, 10));
@@ -309,7 +313,7 @@ export class AnimalMotion {
     for (let i = 0; i < 4 && t > 0; i++, t--) {
       const fi = frameAt(r, t);
       if (!pose(r, slot, t, fi, self) || !pose(r, e.to, t, fi, other)) return 0;
-      if (Math.floor(self[8] + .001) === ANIM.strike) return s(self[8] - ANIM.strike, 0, .21) * clamp(Math.hypot(other[0] - self[0], other[2] - self[2]) - 1.46, -.66, .08);
+      if (Math.floor(self[8] + .001) === ANIM.strike) return s(self[8] - ANIM.strike, 0, .21) * clamp(Math.hypot(other[0] - self[0], other[2] - self[2]) - 1.54, -.72, .08);
       if (at < e.tick - 4 && e.result !== 'windup') return 0;
     }
     return 0;
@@ -319,7 +323,7 @@ export class AnimalMotion {
     const dog = k === 'dog', live = wild(b) && b.slot >= 0 && !!r?.frames.length && !!idx, rig = this.rig(k, mesh), side = seed < .5 ? 1 : -1;
     const down = live ? idx.down.get(b.id) : undefined, dead = down !== undefined && tick >= down, age = dead ? k === 'zombear' ? this.late(r!, b, down!, (tick - down) / HZ) : (tick - down) / HZ : 0;
     const hung = dead && live && k === 'zombear' ? this.climbs.hung(r!, b, down!) : undefined;
-    const quick = k === 'zombear' ? .72 : 1; // nothing in it tries to stay up
+    const quick = k === 'zombear' ? .6 : 1; // nothing in it tries to stay up
     const roll = dead ? ease(.17 * quick, (dog ? .72 : 1.02) * quick, age) : 0, rest = dead ? ease(.34 * quick, (dog ? .88 : 1.22) * quick, age) : 0;
     const fold = dead ? 1 : live ? .63 * clamp((.85 - (1 - 2 * (a[3] ** 2 + a[5] ** 2))) / .35, 0, 1) : 0;
     const way = k === 'zombear' && live ? this.climbs.find(r!, b.id, b.slot, tick) : undefined;
@@ -382,6 +386,7 @@ export class AnimalMotion {
       mesh.position.y -= dead ? low * (low > 0 ? s(roll, .02, .4) : ease(0, .2, age)) + (dog ? .014 : this.undead ? .06 : 0) * rest : low * fold;
       const off = dog ? .27 : .46;
       mesh.position.x += cos * sn * off; mesh.position.z -= sin * sn * off;
+      if (dead && this.undead) mesh.position.y += jounce(age);
       if (dead && gore && r) {
         const flat = fateAt(r, b.id, tick)?.flat ?? 0;
         if (flat) mesh.scale.set(1 - flat * roll * .82, 1 + flat * .12, 1);
@@ -495,13 +500,13 @@ export class AnimalMotion {
     add(p, rig, BEAR.follow, (through - s(phase, .7, .96)) * active, side);
     p.jaw += active * .8 * load * (1 - s(phase, .56, .86)) * (1 - p.jaw);
   }
-  private maul(rig: BeastRig, e: Exchange, grip: ReturnType<typeof struggle>, phase: number, tick: number, active: number) {
+  private maul(rig: BeastRig, e: Exchange, grip: ReturnType<typeof struggle>, phase: number, tick: number, active: number, side: number) {
     const elapsed = tick - e.tick, age = grip?.age ?? 0, fade = grip?.fade ?? 1, snap = grip?.snap ?? 0;
     const load = s(phase, 0, .31), lunge = s(phase, .31, .55);
     const push = grip ? 1 - s(age, 0, 24) : e.result === 'windup' ? lunge : 1 - s(elapsed, 0, 18), pin = grip ? 1 - push : 0;
     const kick = e.result === 'grapple' ? s(elapsed, 0, 14) - s(elapsed, 14, 39) : 0;
     add(p, rig, BEAR.gather, grip ? 0 : (load - lunge) * active);
-    add(p, rig, BEAR.drive, push * fade * active);
+    add(p, rig, BEAR.drive, push * fade * active, side);
     add(p, rig, BEAR.pin, pin * fade * active);
     // It takes hold low, then hauls back with the shoulders, over and over.
     const heave = pin * (.5 - .5 * Math.cos(Math.max(0, age - 24) * .13)) * (1 - snap);
