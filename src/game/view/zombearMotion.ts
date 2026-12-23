@@ -98,8 +98,8 @@ export const THUD = .58;
 export function linger(p: Pose, rig: BeastRig, age: number) {
   const w = s(age, 0, .1) * (1 - .6 * s(age, LATE + .2, LATE + .7)), h = s(age, 0, .1) * (1 - s(age, LATE + .02, LATE + .36)), u = clamp(age / LATE, 0, 1), on = 1 - s(age, LATE * .8, LATE + .1);
   const jolt = s(age, 0, .05) * (1 - s(age, .09, .34)); p.z -= .2 * jolt; p.pitch -= .26 * jolt; p.neck -= .62 * jolt; p.head -= .6 * jolt; p.headYaw += .4 * jolt; p.headRoll += .4 * jolt; p.twist += .24 * jolt; p.jaw += jolt * (1 - p.jaw);
-  // One forepaw gropes ahead, the other knee gives, the weight pitches over it and the head swings after.
-  p.y -= rig.hip * (.05 + .2 * u * u) * h; p.pitch += .22 * u * h; p.x += .1 * Math.sin(Math.PI * u) * w; p.roll += .2 * Math.sin(u * 4.4) * w; p.bend += .24 * Math.sin(u * 4.4 + .5) * w; p.yaw += .12 * u * w;
+  // One forepaw gropes ahead, the hind legs give under it and the head swings after.
+  p.y -= rig.hip * (.05 + .2 * u * u) * h; p.pitch -= .16 * u * h; p.x += .1 * Math.sin(Math.PI * u) * w; p.roll += .2 * Math.sin(u * 4.4) * w; p.bend += .24 * Math.sin(u * 4.4 + .5) * w; p.yaw += .12 * u * w;
   p.neck -= (.16 * h + .12 * w) * u; p.head -= .1 * u * w; p.headYaw += .5 * Math.sin(u * 5.2) * w; p.headRoll += .3 * Math.sin(u * 4 - .6) * w; p.jaw += (.9 - p.jaw) * w;
   lift(p, rig, 0, [.06, .2 * Math.sin(Math.PI * u), .06 + .3 * u, .5, .5], s(age, 0, .1) * on); lift(p, rig, 3, [.08, .1 * Math.sin(Math.PI * s(u, .3, 1)), .2 * s(u, .3, 1), .4, .4], s(u, .2, .4) * on);
 }

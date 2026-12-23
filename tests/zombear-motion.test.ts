@@ -7,7 +7,7 @@ import { beast, path, killed } from './beasts.ts';
 import { applyTest } from '../src/game/designerTest.ts';
 import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
 import { AnimalMotion } from '../src/game/view/animalMotion.ts';
-import { BEAR_LANDS } from '../src/game/view/deaths.ts';
+import { BEAR_LANDS, deathSounds } from '../src/game/view/deaths.ts';
 import { sole } from '../src/game/view/contact.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { ANIM, QP } from '../src/sim/tune.ts';
@@ -122,10 +122,11 @@ test('it rears well up before a blow and comes down on its forepaws, not on its 
   assert.ok(up > 1.45, `its chest is only ${up.toFixed(2)} m up`); assert.ok(belly > .85, `its chest drops to ${belly.toFixed(2)} m`);
 });
 
-test('dying, its forehand goes down first, and its head strikes the ground after the body', async () => {
+test('dying, its hind legs give first, then its trunk goes over, and its head strikes the ground after the body', async () => {
   const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), i = (n: string) => v.mesh.skeleton.bones.findIndex(b => b.name === n), y = (n: string, t: number) => { v.draw(t); return v.joint(i(n)).y; };
   const lands = (n: string) => { const end = y(n, at + 220); let t = at + 160; while (y(n, t) < end + .15) t--; return t - at; }; if (process.env.SHOW) console.log('chest', lands('chest'), 'pelvis', lands('pelvis'), 'head', lands('head'));
-  assert.ok(Math.abs(lands('chest') - BEAR_LANDS) < 6, 'its thud is not heard as it lands'); assert.ok(lands('head') > lands('chest') + 16, 'its head is down with its chest'); assert.ok(lands('pelvis') > lands('chest'), 'its rump is down first');
+  assert.ok(Math.abs(lands('chest') - BEAR_LANDS) < 6, 'its thud is not heard as it lands'); assert.ok(lands('head') > lands('chest') + 16, 'its head is down with its chest'); assert.ok(lands('pelvis') > lands('chest'), 'its rump lies still before its chest is down');
+  const sunk = (n: string) => y(n, at - 1) - y(n, at + 22); assert.ok(sunk('pelvis') > sunk('chest') + .2, `22 ticks on its rump has sunk ${sunk('pelvis').toFixed(2)} m and its chest ${sunk('chest').toFixed(2)}`);
 });
 
 test('the run to one wall never cuts short the climb of the last, and no knee snaps as it brakes', async () => {
@@ -155,6 +156,14 @@ test('the killing blow throws its head and chest back, it is down in three quart
   const before = z('head', at - 1), jolt = z('head', at + 5); assert.ok(jolt.distanceTo(before) > .22 && jolt.y > before.y, `its head moves ${jolt.distanceTo(before).toFixed(2)} m`);
   assert.ok(z('chest', at + 44).y < .66, `its chest is still ${z('chest', at + 44).y.toFixed(2)} m up`);
   let low = 9, hop = 0; for (let t = at + 34; t < at + 60; t++) { const y = z('pelvis', t).y; hop = Math.max(hop, y - low); low = Math.min(low, y); } assert.ok(hop > .015, 'it does not bounce');
+});
+
+test('its chest heaves once more when it is down, and that is where its last groan is heard', async () => {
+  const r = battle(0, 'guard'), b = r.bodies.find(q => q?.type === 'zombear')!, down = Math.max(...r.events.map(e => e.tick)) - 200, dead = { ...r, bodies: r.bodies.map(q => q === b ? { ...b, died: 1e9 } : q), events: [...r.events, { ...r.events[0], id: b.id, type: 'down', tick: down, inferred: 'Test' }].sort((p, q) => p.tick - q.tick) } as typeof r;
+  const cues = deathSounds(dead, down - 1, down + 160).filter(c => c.e.id === b.id), groan = [...Array(160).keys()].find(t => deathSounds(dead, down + t, down + t + 1).some(c => c.name === 'groan' && c.e.id === b.id)); assert.equal(cues.filter(c => c.name === 'groan').length, 1);
+  const v = await killed('zombear', path('zombear', 700, () => [0, 0, 0, ANIM.move]), 200), at = v.mesh.geometry.attributes.position, p = new T.Vector3();
+  const girth = (t: number) => { v.draw(t); let lo = Infinity, hi = -Infinity; const c = v.joint(v.mesh.skeleton.bones.findIndex(b => b.name === 'chest')); for (let i = 0; i < at.count; i += 7) { v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix); if (Math.hypot(p.x - c.x, p.z - c.z) < .3) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); } } return hi - lo; };
+  let best = 0, when = 0; for (let t = 262; t < 300; t += 2) { const g = girth(t); if (g > best) { best = g; when = t - 200; } } assert.ok(best > girth(330) + .015, 'its chest does not heave'); assert.ok(Math.abs(when - groan! - 8) < 6, `it heaves at ${when} and groans at ${groan}`);
 });
 
 test('a blow with the jaws comes with one paw over the top, and the back works in the run', async () => {

@@ -148,6 +148,8 @@ interface Rest { down: number; read: number; at?: number }
 const rests = new WeakMap<Recording, Map<string, Rest>>();
 /** Ticks from its death until the drawn zombie bear lies on the ground. */
 export const BEAR_LANDS = 40;
+/** And from there until its chest heaves for the last time. */
+export const BEAR_HEAVES = 28;
 /** The tick a dead body meets the ground, once the recording has got that far. */
 export function grounded(r: Recording, id: string): number | undefined {
   const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined) return;
@@ -195,6 +197,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (beast) continue; // its fall is an event of its own
     const at = f?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
     if (at > a && at <= b) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it */ out.push({ e, name: big || mute ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
+    if (bear && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }
   return out;

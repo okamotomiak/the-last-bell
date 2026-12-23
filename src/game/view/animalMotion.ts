@@ -9,6 +9,7 @@ import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Bo
 import { Climbs, flail, LATE, linger, paddle, THUD, rot, savage, twin, stand, thrown } from './zombearMotion.ts';
 import { inRect } from '../../sim/model.ts';
 import { sole } from './contact.ts';
+import { BEAR_HEAVES, BEAR_LANDS } from './deaths.ts';
 import { Ground } from './zombearGround.ts';
 import { PawTrack } from './beastGait.ts';
 import type { Noise } from './gait.ts';
@@ -29,7 +30,7 @@ let air = 0;
 const step = (t: number, a: number, b: number) => { const u = clamp((t - a) / (b - a), 0, 1); air += Math.sin(Math.PI * u); return s(t, a, b); };
 
 /** Dead weight leaves the ground once more as it lands. Metres, by seconds since it began to fall. */
-const jounce = (age: number) => { const u = clamp((age - THUD) / .17, 0, 1); return .07 * Math.sin(Math.PI * u); };
+const jounce = (age: number) => { const u = clamp((age - THUD) / .17, 0, 1); return .045 * Math.sin(Math.PI * u); };
 const limb = (w: Wound) => w.part.startsWith('leg') || w.part.startsWith('arm');
 /** True for a blow that arrives, whatever comes of it. */
 const lands = (e: Exchange) => e.result !== 'windup' && e.result !== 'grapple';
@@ -570,9 +571,9 @@ export class AnimalMotion {
       lift(p, rig, i, (i < 2 ? shape.rest!.arms : shape.rest!.legs)!, s(roll, near, near + .5));
     }
     p.y -= size * (dog ? .2 : .26) * rest * (1 - s(roll, .75, 1));
-    if (this.undead) { // its forehand is on the ground while the rump still stands, and the head swings down last of all
-      const rump = sit * (1 - s(age, .34, .62)), drag = s(roll, .1, .7) * (1 - s(age, .76, .94)), slap = age > .94 ? Math.exp(-(age - .94) * 7) * Math.sin((age - .94) * 20) : 0;
-      p.pitch += .3 * rump; p.y += size * .1 * rump; p.neck -= .34 * drag + .1 * slap; p.head -= .3 * drag + .14 * slap; p.headYaw -= side * .3 * drag;
+    if (this.undead) { // the hind legs give first and it sits down on them; then the forehand goes over the shoulder, and the head swings down last of all
+      const sunk = ease(0, .2, age) * (1 - s(age, .24, .46)), drag = s(roll, .1, .7) * (1 - s(age, .76, .94)), slap = age > .94 ? Math.exp(-(age - .94) * 7) * Math.sin((age - .94) * 20) : 0;
+      p.pitch -= .52 * sunk; p.y -= size * .12 * sunk; p.flex += .2 * sunk; p.neck -= .34 * drag + .1 * slap; p.head -= .3 * drag + .14 * slap; p.headYaw -= side * .3 * drag;
     }
     // Low side is `side`. The legs above sag towards the ground, the head goes down last.
     const slump = ease(dog ? .5 : .75, dog ? 1.05 : 1.5, age), kick = Math.exp(-(((age - (dog ? 1.25 : 1.75)) / .16) ** 2)) * Math.sin(age * 38) * (this.undead ? 0 : 1);
@@ -584,8 +585,8 @@ export class AnimalMotion {
     p.headYaw += side * (dog ? .07 : .3) * slump; p.neckYaw += side * (dog ? .06 : .14) * slump; p.tailYaw += side * .15 * slump;
     // Two last breaths, the second shallower. Then nothing.
     const breath = (at: number, deep: number) => deep * Math.exp(-(((age - at) / .3) ** 2));
-    // The dead bear has no breath to lose. It drops with its legs flung out, so that the deep chest comes to lie on the ground.
-    if (this.undead) { p.breath = 0; for (let i = 0; i < 4; i++) { const q = p.paw[i]; q[2] += size * (i < 2 ? .42 : -.3) * rest; q[0] -= size * .16 * rig.limbs[i].side * rest; } return; }
+    // The dead bear has no breath to lose, but its chest heaves once more under its groan. It drops with its legs flung out, so that the deep chest comes to lie on the ground.
+    if (this.undead) { p.breath = .1 * Math.exp(-(((age + LATE - (BEAR_LANDS + BEAR_HEAVES) / HZ) / .16) ** 2)); for (let i = 0; i < 4; i++) { const q = p.paw[i]; q[2] += size * (i < 2 ? .42 : -.3) * rest; q[0] -= size * .16 * rig.limbs[i].side * rest; } return; }
     p.breath = dog ? breath(1.5, .05) + breath(2.75, .028) : breath(1.9, .045) + breath(3.6, .025);
   }
 }
