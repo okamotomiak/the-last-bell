@@ -200,6 +200,8 @@ export const placeAt = (r: Recording, slot: number, fi: number): V3 | null => {
 
 /** A hard landing read from the motion itself, for dust and shake. */
 export interface Thump { water?: boolean; tick: number; p: V3; v: V3; power: number; slot: number; stone: boolean }
+/** Whether what came down is a whole deck, near enough the ground to be seen and heard as one. */
+export const flops = (r: Recording, t: Thump) => { const b = r.bodies[t.slot]; return !t.water && b?.kind === 'board' && b.dims[0] * b.dims[2] > 2 && t.p[1] < 1.2; };
 /** Lookups over a growing recording. Each call only reads what arrived since the last one. */
 export class Index {
   /** id → slot, and slot → slots of the parts it broke into, low end first. */

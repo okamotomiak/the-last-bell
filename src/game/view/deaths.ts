@@ -78,15 +78,17 @@ function clenched(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
   // away from it when it has a leg, bent down over it when it has an arm
   // flat on the face or the back there is no way they face, and it must not swap ends in one tick
   const faces = seg(Math.hypot(e[8], e[10]) / Math.hypot(e[8], e[9], e[10]), 0, .12) * lean * (arm ? 1 : up);
-  set(TP, Math.cos(to) * faces * (.5 + .5 * low)); set(TR, -Math.sin(to) * faces + .2 * jerk); set(TY, .26 * jerk + (arm ? (right ? -.3 : .3) : 0)); set(HP, leg ? .3 : -.1); set(HW, -.4 * jerk);
+  set(TP, Math.cos(to) * faces * (.5 + .5 * low)); set(TR, -Math.sin(to) * faces + (leg ? .45 : .2) * jerk); set(TY, (leg ? .6 : .26) * jerk + (arm ? (right ? -.3 : .3) : 0)); set(HP, leg ? .3 : -.1); set(HW, -.4 * jerk);
   set(HY, (leg ? -.3 : arm ? -.4 : -.27) * low);
   // one knee on the ground, or both when it is dragged forwards
   const knee = (thigh: number, shin: number, on: boolean) => { set(thigh, (on ? .06 : arm ? -1.45 : -.95) * low); set(shin, .12 + (on ? 1.42 : arm ? 1.33 : 1.2) * low); }; // a foot flat in front of them, not under the ground, or it would hold them up
   if (leg) knee(right ? LH : RH, right ? LK : RK, true); else { knee(RH, RK, right || !arm); knee(LH, LK, !right && arm); }
   // the free hands beat at it, or feel for the ground
   const beat = (x: number, z: number, elbow: number, s: number, prop: boolean) => { const k = by * up; set(x, prop ? .55 : -1.15 + .5 * Math.sin(wild), k); set(z, s * (prop ? .5 : .12) + .15 * Math.cos(wild), k); set(elbow, prop ? -.25 : -.7 + .35 * Math.sin(wild + 1), k); };
+  // the fight goes out of them before the limb does
+  const fight = 1 - .85 * seg(a, WRING - 26, WRING - 4);
   // on the ground they kick at it with whatever it does not hold, and claw at the dirt
-  const lies = by * seg(1 - up, .35, .9) * seg(a, 26, 44), kick = (thigh: number, shin: number, o: number) => { const u = (leg ? .42 : .65) + (leg ? .34 : .36) * Math.sin(wild + o); set(thigh, -u, lies); set(shin, 1.25 * u, lies); } /* the heel stays off the ground, or it would push them up */, claw = (x: number, z: number, elbow: number, s: number) => { set(x, -.7 + .6 * Math.sin(wild * .8 + s), lies); set(z, s * (.55 + .25 * Math.cos(wild * .8)), lies); set(elbow, -.7 + .4 * Math.sin(wild + s), lies); };
+  const lies = by * seg(1 - up, .35, .9) * seg(a, 26, 44), kick = (thigh: number, shin: number, o: number) => { const u = mix(.16, (leg ? .42 : .65) + (leg ? .4 : .36) * Math.sin(wild + o), fight); set(thigh, -u, lies); set(shin, 1.25 * u, lies); } /* the heel stays off the ground, or it would push them up */, claw = (x: number, z: number, elbow: number, s: number) => { set(x, -.7 + .6 * Math.sin(wild * .8 + s), lies); set(z, s * (.55 + .25 * Math.cos(wild * .8)), lies); set(elbow, -.7 + .4 * Math.sin(wild + s), lies); };
   if (part !== 'legR') kick(RH, RK, 0); if (part !== 'legL') kick(LH, LK, 2.4); if (part !== 'armR') claw(RX, RZ, RE, -1); if (part !== 'armL') claw(LX, LZ, LE, 1);
   if (part !== 'armR') beat(RX, RZ, RE, -1, leg && !right); if (part !== 'armL') beat(LX, LZ, LE, 1, leg && right);
 }
@@ -242,8 +244,10 @@ export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: 
 export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * (f.hung ? seg(t, -1, 5) : seg(t, 1, 6) /* it shows him going down a tick or two late, and he must not start with a jump */) * (1 - seg(t, 8, 44)) : 0; }
 /** What a hanging log hits goes over at once, chest first and the boots behind, until the battle has them that far over itself. Radians. */
 export const bowled = (f: Fate, tick: number) => f.hung ? .85 * seg(tick - f.tick, -1, 8) * (1 - seg(tick - f.tick, 12, 30)) : 0;
+/** A club takes him round with it the way it swings: once about his own length while he is in the air, so that he comes down just as the battle has him. Radians. */
+const TWIRL = 52, whirled = (t: number) => -2 * Math.PI * (1 - (1 - clamp(t / TWIRL, 0, 1)) ** 1.6);
 /** One goes over on his face, the next rolls over his left shoulder and the one after that over his right. Radians round his own length. */
-export const spun = (f: Fate, tick: number) => f.hung ? [.3, 1.9, -1.5][(f.nth ?? 0) % 3] * (.8 + .4 * hash(f.tick, 33)) * seg(tick - f.tick, 0, 16) * (1 - seg(tick, (f.landed ?? f.tick + HURLED) - 2, (f.landed ?? f.tick + HURLED) + 16)) : 0;
+export const spun = (f: Fate, tick: number) => f.hung ? [.3, 1.9, -1.5][(f.nth ?? 0) % 3] * (.8 + .4 * hash(f.tick, 33)) * seg(tick - f.tick, 0, 16) * (1 - seg(tick, (f.landed ?? f.tick + HURLED) - 2, (f.landed ?? f.tick + HURLED) + 16)) : f.flung ? whirled(tick - f.tick) : 0;
 /** What the limbs do meanwhile: reach ahead with the legs trailing, curl round what hurts, or be thrown open with one leg in front of the other. Whoever is down again has both legs down. */
 const STREWN = () => [
   [[TP, -.1], [HP, .35], [RX, -2.7], [LX, -2.2], [RZ, -.25], [LZ, .5], [RE, -.2], [LE, -.5], [RH, .15], [LH, -.2], [RK, .3], [LK, .75]],

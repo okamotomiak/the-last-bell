@@ -1,6 +1,6 @@
 'use client';
 import { deathSounds, dies } from './deaths.ts';
-import { goreCues } from './gore.ts';
+import { hush, goreCues } from './gore.ts';
 import { murmur } from '../murmur.ts';
 import { humanName } from '../names.ts';
 // The one frame loop: playback, then painter, particles, marks, labels and weather.
@@ -13,7 +13,7 @@ import { ballistic, hash } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
-import { clubAt, placeAt, POSE, alive, capLeader, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, type Recording } from '../recording.ts';
+import { clubAt, placeAt, POSE, alive, capLeader, flops, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, type Recording } from '../recording.ts';
 import { onward, ambience, play, preload, soundOf, strainSound } from '../sound.ts';
 import { heard } from '../voice.ts';
 import { advance, open4work, player, turnOver, useGame } from '../store.ts';
@@ -173,8 +173,9 @@ function groaning(e: Recording['events'][number], near: number, pan: number) {
 }
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   strainSound(r,a,b);
+  const quiet = () => useGame.getState().gore ? hush(r, b) : 1;
   if (indexOf(r).falls.some(t => t - LEAD > a && t - LEAD <= b)) play('creak', .95);
-  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = dies(e, body) ? undefined : soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (e.type === 'part' && body?.type === 'golem') { play('golem-break', near, V.x * .7); play('crack', .7 * near, V.x * .7, .5); live.shake = Math.max(live.shake, .4 * near); } if (body?.type === 'dornak') groaning(e, near, V.x * .7); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); if (e.type === 'slam') live.shake = Math.max(live.shake, 0.65 * (e.power ?? 0) * near); }
+  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = dies(e, body) ? undefined : soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0], k[1] * near * (k[0] === 'charge' ? quiet() : 1), V.x * 0.7, k[2]); if (e.type === 'part' && body?.type === 'golem') { play('golem-break', near, V.x * .7); play('crack', .7 * near, V.x * .7, .5); live.shake = Math.max(live.shake, .4 * near); } if (body?.type === 'dornak') groaning(e, near, V.x * .7); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); if (e.type === 'slam') live.shake = Math.max(live.shake, 0.65 * (e.power ?? 0) * near); }
   for (const c of deathSounds(r, a, b, useGame.getState().gore)) { V.set(...c.e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.vol > 1) live.shake = Math.max(live.shake, 0.6 * near); }
   if (useGame.getState().gore) for (const c of goreCues(r, a, b)) { V.set(...c.e.pos); const near = Math.max(0.12, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.name === 'slam') live.shake = Math.max(live.shake, 0.5 * c.vol * near); /* a blade that goes through is felt a little */ else if (c.name === 'sever' && c.vol > 0.8) live.shake = Math.max(live.shake, 0.32 * near); }
   const blows = indexOf(r).exchanges;
@@ -192,7 +193,7 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
     // stone fists on a man; the one that lies on its front has him between both, and the air goes with them as it throws him down again
     if (e.bash && type === 'golem') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 50); V.project(cam); if (e.tick > a) { play('thud', .8 * near, V.x * .7, .62); play('boulder', .5 * near, V.x * .7, 1.3); if (ARMOURED.has(r.bodies[e.to]?.type!)) play('mail', .8 * near, V.x * .7, .75); } if (e.tick + 47 > a && e.tick + 47 <= b && r.wounds?.some(w => w.off && w.id === r.bodies[e.from].id && w.part.startsWith('leg') && w.tick <= e.tick)) play('swing', .9 * near, V.x * .7, .8); }
     // breath goes out with the blow
-    if (e.result === 'windup' && e.tick + 20 > a && e.tick + 20 <= b && (type === 'orc' || type === 'troll' || ARMOURED.has(type!) || type === 'axeman')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 26); V.project(cam); play(type === 'orc' || type === 'troll' ? 'grunt' : 'effort', (type === 'troll' ? .8 : .34) * near, V.x * .7, type === 'troll' ? .62 : 1); }
+    if (e.result === 'windup' && e.tick + 20 > a && e.tick + 20 <= b && (type === 'orc' || type === 'troll' || ARMOURED.has(type!) || type === 'axeman')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 26); V.project(cam); play(type === 'orc' || type === 'troll' ? 'grunt' : 'effort', (type === 'troll' ? .8 : .34 * quiet()) * near, V.x * .7, type === 'troll' ? .62 : 1); }
     // the blade is heard coming, and the club, loudest just before it lands
     if (e.result === 'windup' && useGame.getState().gore) { const by = r.bodies[e.from]?.type, at = e.tick + 24; if (at > a && at <= b && (by === 'knight' || by === 'orc' || by === 'axeman' || by === 'captain')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('whoosh', .5 * near, V.x * .7, 1.05); } }
     if (e.result === 'windup' && type === 'troll') { const at = clubAt(r, i); if (at > a && at <= b) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 42); V.project(cam); play('club', near, V.x * .7, .95); } }
@@ -210,7 +211,7 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   // arrows are many and are not events: one launch entry each, then one for the landing
   for (let i = r.shots.length - 1, n = 0; i >= 0 && n < 120; i--, n++) { const x = r.shots[i], land = x.hit !== null && x.end > a && x.end <= b; if (!land && !(x.born > a && x.born <= b)) continue; const t = land ? (x.end - x.born) / HZ : 0; V.set(x.from[0] + x.vel[0] * t + x.acc[0] * t * t / 2, x.from[1], x.from[2] + x.vel[2] * t + x.acc[2] * t * t / 2); const near = Math.max(0.1, 1 - cam.position.distanceTo(V) / 45) ** 2; V.project(cam); play(land ? 'stick' : 'arrow', (land ? 0.22 : 0.45) * near, V.x * 0.7); }
   const steps = indexOf(r).treads; for (let i = since(steps, a); i < steps.length && steps[i].tick <= b; i++) { const t = steps[i]; if (t.tick <= a) continue; V.set(...t.p); const d = cam.position.distanceTo(V), near = Math.max(0.1, 1 - d / 50); V.project(cam); play(t.water ? 'splash' : 'golem-step', 0.7 * near, V.x * 0.7, t.stone ? .8 : 1); if (t.stone) play('golem-drag', (.6 + .3 * hash(t.tick, 3)) * near, V.x * .7, .7 + .5 * hash(t.tick, t.slot)); /* its bulk scrapes after the fist */ live.shake = Math.max(live.shake, 0.2 * near); }
-  const th = indexOf(r).thumps; for (let i = since(th, a); i < th.length && th[i].tick <= b; i++) { const t = th[i]; if (t.tick <= a) continue; V.set(...t.p); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); if (t.power > 0.5) play(t.water ? 'splash' : r.bodies[t.slot]?.kind === 'boulder' ? 'boulder' : t.power > 1.5 ? 'collapse' : 'thud', Math.min(0.9, t.power * (t.water ? 0.75 : 0.4)) * near, V.x * 0.7); if (r.bodies[t.slot]?.id.startsWith('limb-')) play('golem-slam', .8 * near, V.x * .7, 1.2); if (t.power > 1.3) live.shake = Math.max(live.shake, 0.3); }
+  const th = indexOf(r).thumps; for (let i = since(th, a); i < th.length && th[i].tick <= b; i++) { const t = th[i]; if (t.tick <= a) continue; V.set(...t.p); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); if (t.power > 0.5) play(t.water ? 'splash' : r.bodies[t.slot]?.kind === 'boulder' ? 'boulder' : t.power > 1.5 ? 'collapse' : 'thud', Math.min(0.9, t.power * (t.water ? 0.75 : 0.4)) * near, V.x * 0.7); if (flops(r, t)) { play('thud', .9 * near, V.x * .7, .58); live.shake = Math.max(live.shake, .3 * near); } if (r.bodies[t.slot]?.id.startsWith('limb-')) play('golem-slam', .8 * near, V.x * .7, 1.2); if (t.power > 1.3) live.shake = Math.max(live.shake, 0.3); }
 }
 const put = { c: [0, 0, 0] as V3, h: [0, 0, 0] as V3, ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } as OBB;
 function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t: number, picked: ReadonlySet<string>) {
