@@ -62,7 +62,7 @@ function Film({ t0 }: { t0: number | null }) {
 export default function Feast() {
   const rec = useMemo(stage, []), [t0, setT0] = useState<number | null>(null), [now, setNow] = useState(0), voice = useRef<HTMLAudioElement>(null);
   useEffect(() => { Object.assign(window, { lbFeast: (s: number) => { HOLD = s; player.cursor = START + Math.round(s * 60); player.jumped++; } }); }, []);
-  useEffect(() => { player.cursor = START; player.jumped++; useGame.setState({ phase: 'review', rec, bp: rec.blueprint, playing: false, quality: 'high', cinema: false }); }, [rec]);
+  useEffect(() => { player.cursor = START; player.jumped++; useGame.setState({ screen: 'play', phase: 'review', rec, bp: rec.blueprint, playing: false, quality: 'high', cinema: false }); }, [rec]);
   useEffect(() => { if (t0 === null) return; const id = setInterval(() => setNow((performance.now() - t0) / 1000), 100); return () => clearInterval(id); }, [t0]);
   const play = () => { player.cursor = START; player.jumped++; useGame.setState({ playing: true }); setTimeout(() => voice.current?.play().catch(() => {}), 1000); setT0(performance.now()); };
   const line = [...LINES].reverse().find(l => t0 !== null && now >= l.at && now < l.to);
