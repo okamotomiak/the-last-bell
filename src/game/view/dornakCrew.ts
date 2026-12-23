@@ -35,7 +35,7 @@ function rail(x: number, z: number, yaw: number, turn: number, side: number) {
 /** Holding on at (x, z) of the platform `board`, with his feet here. */
 export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, x: number, z: number): WorkPose {
   const post = postAt(x, z), way = WAYS[post], own = hash(b.id.length * 31 + b.id.charCodeAt(b.id.length - 1), post), span = b.deed && HOLD[b.deed], late = way.late + .07 * own;
-  let w = 1, q = -1;
+  c.slung = 0; let w = 1, q = -1;
   if (b.dead >= 0) { w = s(b.dead, late * .7, late * .7 + .2); q = b.dead - .1; }
   else if (span && b.deed) { const T1 = DEED[b.deed] / HZ, t = (b.u - span[0]) * T1; w = s(t, late, late + .24) * s((span[1] - b.u) * T1, way.early, way.early + .22); q = b.deed === 'bellow' ? -1 : (b.u - LANDS) * T1; }
   // the blow goes through the boards into each of them a little later than the last
@@ -64,10 +64,21 @@ export function sway(b: Under, x: number, z: number, out: Float32Array, shot = 0
   return out;
 }
 const ease = (k: number) => { const c = clamp(k, 0, 1); return c * c * (3 - 2 * c); };
+/** The scales he climbs down by: how many footholds, and how far down them he is, one short drop after the other. */
+export const RUNGS = 4;
+export function rungs(u: number) { const x = clamp((u - .46) / .32, 0, 1) * RUNGS, i = Math.min(RUNGS - 1, Math.floor(x)); return i + (x - i + ease(x - i)) / 2; }
 /** The way down as it is drawn, beside the one in the rules: how much further out to his side, how much higher, and how far round he has turned.
  *  He stays inside until a leg is over the rail, sits astride it looking ahead, and turns to the scales only once the other leg has followed. He lets go a little sooner, to have the time to land in a crouch. */
 export function over(u: number, high: number): [out: number, up: number, round: number] {
   const hang = Math.min(.4, high), rise = .07 * (s(u, .13, .2) - s(u, .27, .32) + s(u, .32, .38) - s(u, .45, .5));
-  const out = .5 * ease((u - .19) / .1) + .5 * ease((u - .35) / .12) - ease((u - .16) / .3), low = ease((u - .49) / .29), fall = clamp((u - .77) / .11, 0, 1) ** 2;
+  const out = .5 * ease((u - .19) / .1) + .5 * ease((u - .35) / .12) - ease((u - .16) / .3), low = rungs(u) / RUNGS, fall = clamp((u - .77) / .11, 0, 1) ** 2;
   return [.38 * out, rise + high + (hang - high) * low - hang * fall, ease((u - .4) / .16)];
+}
+const FLAT = 1.62, axis = new T.Vector3(), over90 = new T.Quaternion();
+/** Someone shot on its back tips over as the recording has him, but only until he lies in the air. What the recording turns him further, on to his head, becomes a roll about his own length.
+ *  Returns how much less he stands on end for that, as a part of his height: so much lower he has to be to come as near to the ground. */
+export function offItsBack(q: T.Quaternion) {
+  axis.set(0, 1, 0).applyQuaternion(q); const up = axis.y, more = Math.acos(clamp(up, -1, 1)) - FLAT; if (more <= 0) return 0;
+  axis.set(-axis.z, 0, axis.x).normalize(); q.premultiply(over90.setFromAxisAngle(axis, more)).multiply(over90.setFromAxisAngle(axis.set(0, 1, 0), 1.6 * more));
+  return Math.max(0, Math.abs(up) - Math.abs(Math.cos(FLAT)));
 }

@@ -2,6 +2,7 @@ import {pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
 import { Dornaks } from './dornakMotion.ts';
+import { offItsBack } from './dornakCrew.ts';
 import { legless, limbOf, lodged, lying, type Loss } from './golemLimbs.ts';
 import { animal } from '../../sim/fittings.ts';
 import type { Bow } from '../../sim/timber.ts';
@@ -944,7 +945,8 @@ export class Painter {
       // A capsule that tips over may dip into the ground on its way. The body lies on what it stood on, unless that has gone from under it.
       const o = b.slot * STRIDE, fi = this.fi, one = s.rec.frames[fi - 1], two = s.rec.frames[fi], start = this.fallStart;
       if (pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start)) { const dip = sole(start, b.dims) - floor; if (dip > 0) floor += dip * (1 - THREE.MathUtils.smoothstep(dip, .15, .32)) * (1 - THREE.MathUtils.smoothstep(elapsed, .6, 1.1));
-        if (b.type === 'bowman' && elapsed < 1.2 && this.dornaks.fell(s.rec, start, onset)) { this.people.slump = THREE.MathUtils.smoothstep(elapsed, .04, .22) * (1 - THREE.MathUtils.smoothstep(elapsed, .5, .85)); floor -= .8 * this.people.slump; } }
+        const off = b.type === 'bowman' && this.dornaks.fell(s.rec, start, onset); if (off) P.y -= b.dims[1] * offItsBack(Q);
+        if (off && elapsed < 1.2) { this.people.slump = THREE.MathUtils.smoothstep(elapsed, .04, .22) * (1 - THREE.MathUtils.smoothstep(elapsed, .5, .85)); floor -= .8 * this.people.slump; } }
       if (one && two && one.n > b.slot && one.tick >= onset) this.people.air = THREE.MathUtils.clamp(((one.xf[o + 1] - two.xf[o + 1]) / QP * HZ / Math.max(1, two.tick - one.tick) - 3) / 1.5, 0, 1);
     }
     this.people.low = undefined; this.people.whirl[1] = !down && b.type !== 'warg' && b.slot >= 0 && s.rec ? this.whirl(s.rec, b.slot, flop) : 0;
@@ -1024,7 +1026,7 @@ export class Painter {
     if (b.type === 'knight') this.overBody(down, s.tick);
     const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear);
     const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code) : code === ANIM.cower && riding > .5 ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
-    this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined;
+    this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? 0;
     this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) this.people.slack = lame.into;
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, down || flop || w.lies ? floor : undefined, job ?? climb ?? lame ?? over, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),

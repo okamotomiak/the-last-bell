@@ -6,7 +6,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
-import { Climbs, flail, LATE, linger, paddle, THUD, rot, savage, twin, stand, thrown } from './zombearMotion.ts';
+import { Climbs, flail, LATE, linger, paddle, THUD, rot, savage, SLAM, twin, stand, thrown } from './zombearMotion.ts';
 import { inRect } from '../../sim/model.ts';
 import { sole } from './contact.ts';
 import { BEAR_HEAVES, BEAR_LANDS } from './deaths.ts';
@@ -258,14 +258,14 @@ export class AnimalMotion {
     const mauls = undead && (phase > 0 || code === ANIM.strike) && !action, inn = fresh ? s(phase, 0, .16) : 1, out0 = code === ANIM.strike ? 1 : 1 - s(phase, .72, .98), engaged = mauls ? inn * out0 * active : 0;
     if (mauls) {
       const by = stand(gap0, skin);
-      for (let i = 0; i < 4; i++) { const at = [.06, 0, .04, .1][i], w = (fresh ? step(phase, at, at + .13) : 1) * (code === ANIM.strike ? 1 : 1 - step(phase, .7 + at, .7 + at + .15)); move(i, by * w * active, .09); if (i > 1) shift[i][3] = .85 * s(phase, .42, .5) * (1 - s(phase, .62, .75)); } // it throws itself in off both hind paws
+      for (let i = 0; i < 4; i++) { const at = [.06, 0, .04, .1][i], w = (fresh ? step(phase, at, at + .13) : 1) * (code === ANIM.strike ? 1 : 1 - (i < 2 ? step(phase, .62, SLAM) : step(phase, SLAM + (i - 2) * .06, SLAM + .13 + (i - 2) * .06))); move(i, (by + (i < 2 ? 0 : .16)) * w * active, .09); if (i > 1) shift[i][3] = .85 * s(phase, .42, .5) * (1 - s(phase, SLAM, .9)); } // it throws itself in off both hind paws
       // Its weight is on both hind paws from the top of its rise until the blow is spent: they stand where they stood then, and only step round after it.
-      if (live && active && phase > SET - .1 && phase < SET + .42) {
+      if (live && active && phase > SET - .1 && phase < SET + .66) {
         const track = this.track(k, rig, b.slot, seed, r!), at = Math.max(r!.frames[0].tick, tick - (phase - SET) * beat);
         track.at(r!.frames, b.slot, frameAt(r!, at), at).paw.forEach((q, i) => { spots[i * 2] = q.x; spots[i * 2 + 1] = q.z; });
         track.at(r!.frames, b.slot, frameAt(r!, tick), tick);
         for (let i = 2; i < 4; i++) {
-          const q = travel.paw[i], dx = spots[i * 2] - q.x, dz = spots[i * 2 + 1] - q.z, w = s(phase, SET - .1, SET) * (1 - s(phase, SET + .24 + (i - 2) * .04, SET + .38 + (i - 2) * .04)) * active;
+          const q = travel.paw[i], dx = spots[i * 2] - q.x, dz = spots[i * 2 + 1] - q.z, w = s(phase, SET - .1, SET) * (1 - s(phase, SLAM + (i - 2) * .06, SLAM + .13 + (i - 2) * .06)) * active;
           q.x += dx * w; q.z += dz * w; shift[i][1] += Math.min(.1, Math.hypot(dx, dz) * 1.4) * 4 * w * (1 - w);
         }
       }
@@ -315,7 +315,7 @@ export class AnimalMotion {
       add(p, rig, (dog ? DOG : BEAR).flinch, recoil * (1 - (dog ? .2 : .68) * attack), side);
       if (dog) this.bite(rig, pounce, phase, drive, active, pull, held, shake, thrash);
       else if (action) this.maul(rig, action, grip, phase, tick, active, side);
-      else if (undead) { savage(p, rig, phase, active * low, pick); if (mauls) for (let i = 2; i < 4; i++) p.paw[i][1] *= 1 - s(phase, .46, .54) * (1 - s(phase, .58, .68)); } // both hind paws carry the blow
+      else if (undead) { savage(p, rig, phase, active * low, pick); if (mauls) for (let i = 2; i < 4; i++) p.paw[i][1] *= 1 - s(phase, .46, .54) * (1 - s(phase, SLAM, .9)); } // both hind paws carry the blow
       else if (low < 1 || (gone & 3) === 3) savage(p, rig, phase, active * low, .85); // nothing left but its teeth
       else this.swipe(rig, phase, active, striker(gone, last?.part === 'armL' ? -1 : last?.part === 'armR' ? 1 : side));
       const loose = Math.max(flop, s(travel.speed, 5.5, 10));
@@ -604,7 +604,7 @@ export class AnimalMotion {
       const sunk = (low < 1 ? 0 : 1) * ease(0, .2, age) * (1 - s(age, .24, .46)), drag = s(roll, .1, .7) * (1 - s(age, .76, .94)), slap = age > .94 ? Math.exp(-(age - .94) * 7) * Math.sin((age - .94) * 20) : 0;
       p.pitch -= .52 * sunk; p.y -= size * .12 * sunk; p.flex += .2 * sunk; p.neck -= .34 * drag + .1 * slap; p.head -= .3 * drag + .14 * slap; p.headYaw -= side * .3 * drag;
       // the hind leg under it folds away and the rump stays on the ground all the way round, instead of being levered up over that leg
-      const under = side > 0 ? 2 : 3, tuck = s(roll, 0, .2) * (1 - s(roll, .8, 1)), nose = (low < 1 ? 0 : .34) * s(roll, 0, .2) * (1 - s(age, .5, .9));
+      const under = side > 0 ? 2 : 3, tuck = s(roll, 0, .2) * (1 - s(roll, .8, 1)), nose = (low < 1 ? 0 : .34) * s(roll, 0, .2) * (1 - s(age, .26, THUD + .04)); // its forehand is down as the thud is heard
       p.paw[under][1] += size * .45 * tuck; p.paw[under][0] *= 1 - .8 * tuck; p.pitch -= nose * Math.cos(roll * 1.52); p.yaw -= side * nose * Math.sin(roll * 1.52);
     }
     // Low side is `side`. The legs above sag towards the ground, the head goes down last.
@@ -620,7 +620,7 @@ export class AnimalMotion {
     // The dead bear has no breath to lose, but its chest heaves once more under its groan. It drops with its legs flung out, so that the deep chest comes to lie on the ground.
     if (bare) { p.breath = 0; return; }
     // It fills in a moment and sinks for as long as the groan goes on.
-    if (this.undead) { const o = age + LATE - (BEAR_LANDS + BEAR_HEAVES) / HZ, air = Math.exp(-((o / (o < 0 ? .17 : .5)) ** 2)); p.breath = .3 * air; p.flex -= .1 * air; p.neck -= .12 * air; p.jaw = Math.max(p.jaw, .7 * air); for (let i = 0; i < 4; i++) { const q = p.paw[i]; q[2] += size * (i < 2 ? .42 : -.3) * rest; q[0] -= size * .16 * rig.limbs[i].side * rest; } return; }
+    if (this.undead) { const o = age + LATE - (BEAR_LANDS + BEAR_HEAVES) / HZ, air = Math.exp(-((o / (o < 0 ? .17 : .5)) ** 2)); p.breath = .15 * air; p.flex -= .1 * air; p.neck -= .12 * air; p.jaw = Math.max(p.jaw, .7 * air); for (let i = 0; i < 4; i++) { const q = p.paw[i]; q[2] += size * (i < 2 ? .42 : -.3) * rest; q[0] -= size * .16 * rig.limbs[i].side * rest; } return; }
     p.breath = dog ? breath(1.5, .05) + breath(2.75, .028) : breath(1.9, .045) + breath(3.6, .025);
   }
 }

@@ -5,6 +5,8 @@ import { ANIM } from '../../sim/tune.ts';
 import type { Limb } from '../../sim/wounds.ts';
 import { ACT, CONTACT, CRAWL, GOLEM_POSE, HANGS, HAUL, PLANT, type Act } from '../../sim/golem.ts';
 import { LENGTH, cyc, tip, type Show } from './show.ts';
+import { FLUNG, grasp } from './golemLimbs.ts';
+import { Vector3 } from 'three';
 
 export function golemScene(g: Show, only: string) {
   const r = .62, h = 1.73, feet = r + h;
@@ -39,13 +41,13 @@ export function golemScene(g: Show, only: string) {
   if (only === 'mangonel' || only === 'death') for (const [t, part] of lose) { const arm = part.startsWith('arm'), x = (arm ? 1.75 : 1.05) * (part.endsWith('L') ? 1 : -1), y = arm ? 2.8 : 1.2, z1 = at(t)[0] + (arm ? .15 : .5), T = 1.6, z0 = 14; g.body('boulder', undefined, 'home', [.2, 0, 0], [0, 0, 0], 0, (now, a) => { const u = Math.min(T, now - t + T), late = Math.max(0, now - t); a[0] = x * .4 + (x * .6) * (u / T); a[1] = Math.max(.2, 1.4 + (y - 1.4 + 4.9 * T * T) * (u / T) - 4.9 * u * u - 4.9 * late * late); a[2] = z0 + (z1 - z0) * (u / T) + Math.min(late, .7) * 2.2; }, { born: tickOf(t - T) }); }
   if (only === 'mangonel' || only === 'death') g.engine('mangonel', 'home', 0, 14, 180, cyc(5, .3));
   if (only === 'trap') { // a hanging log, let go from ahead and to its left. Two ropes from two arms keep it level, it hits the knee just past its lowest point, drives on through it for a hand's breadth or two, and swings back until it hangs still
-    const u = [.77, .64], v = [.64, -.77], top = 5.4, L = 4.5, hit = .35, C = [1.16, at(2)[0] - .14], P = C.map((c, i) => c + (2.4 + L * Math.sin(hit)) * u[i]), w = Math.sqrt(9.81 / L), THROUGH = .1, DRIVE = .08, PARTS = 6;
-    const swung = (t: number) => { const s = t - 2; return s > THROUGH ? Math.exp(-.75 * (s - THROUGH)) * (.95 * Math.sin(w * (s - THROUGH)) - (hit + DRIVE) * Math.cos(w * (s - THROUGH))) : s > 0 ? -hit - DRIVE * Math.sin(Math.PI / 2 * s / THROUGH) : Math.cos(Math.max(0, w * s + Math.acos(-hit))); }, lay = (a: number[], q: number[], ang: number) => tip(a, [q[1], 0, -q[0]], ang);
+    const u = [.77, .64], v = [.64, -.77], top = 5.15, L = 4.5, hit = .5, C = [1.16, at(2)[0] - .14], P = C.map((c, i) => c + (2.4 + L * Math.sin(hit)) * u[i]), w = Math.sqrt(9.81 / L), THROUGH = .1, DRIVE = .08, PARTS = 6;
+    const swung = (t: number) => { const s = t - 2; return s > THROUGH ? Math.exp(-1.15 * (s - THROUGH)) * (1.05 * Math.sin(w * (s - THROUGH)) - (hit + DRIVE) * Math.cos(w * (s - THROUGH))) : s > 0 ? -hit - DRIVE * Math.sin(Math.PI / 2 * s / THROUGH) : Math.cos(Math.max(0, w * s + Math.acos(-hit))); }, lay = (a: number[], q: number[], ang: number) => tip(a, [q[1], 0, -q[0]], ang);
     const slack = (t: number, k: number) => k < 0 ? hop(t - 2.07, .4, .5) + hop(t - 2.57, .12, .28) : hop(t - 2.13, .17, .36) + hop(t - 2.49, .05, .2); // the blow kicks up the end that struck, the other follows late and little, and each rope goes slack until its end drops back into it
     g.body('log', 'post', 'home', [.24, 4.8, .24], [0, 0, 0], 0, (t, a) => { const an = swung(t); a[0] = P[0] + L * Math.sin(an) * u[0]; a[1] = top - L * Math.cos(an) + (slack(t, -1) + slack(t, 1)) / 2; a[2] = P[1] + L * Math.sin(an) * u[1]; lay(a, u, Math.PI / 2 + Math.atan2(slack(t, -1) - slack(t, 1), 3.2)); });
     for (const k of [-1.6, 1.6]) {
       const x = P[0] + k * u[0], z = P[1] + k * u[1];
-      g.body('log', 'post', 'home', [.17, 5.7, .17], [x + 1.5 * v[0], 2.85, z + 1.5 * v[1]], 0); g.body('log', 'post', 'home', [.13, 1.8, .13], [x + .8 * v[0], top + .1, z + .8 * v[1]], 0, (_, a) => lay(a, v, Math.PI / 2));
+      g.body('log', 'post', 'home', [.17, 5.45, .17], [x + 1.5 * v[0], 2.725, z + 1.5 * v[1]], 0); g.body('log', 'post', 'home', [.13, 1.8, .13], [x + .8 * v[0], top + .1, z + .8 * v[1]], 0, (_, a) => lay(a, v, Math.PI / 2));
       for (let i = 0; i < PARTS; i++) g.body('log', 'post', 'home', [.035, L / PARTS + .02, .035], [0, 0, 0], 0, (t, a) => { // each rope in short lengths that hang in one bow while it is slack
         const an = swung(t), y = L * Math.cos(an) - slack(t, k), far = L * Math.sin(an), d = Math.hypot(y, far), line = Math.atan2(far, y), bow = 2 * Math.sqrt(Math.max(0, 1 - d / L)), lean = (j: number) => line + bow * Math.cos(Math.PI * (j + .5) / PARTS);
         let m = 0, down = 0; for (let j = 0; j <= i; j++) { const l = L / PARTS * (j < i ? 1 : .5); m += l * Math.sin(lean(j)); down += l * Math.cos(lean(j)); }
@@ -53,16 +55,18 @@ export function golemScene(g: Show, only: string) {
       });
     }
   }
-  if (only === 'trap' || only === 'crawl') { // caught between both fists he is dragged in and lifted off his feet, and one heave of the arms throws him
-    const t0 = plan.find(p => p[1] === 'grab')![0], hit = t0 + ACT.grab * CONTACT.grab / HZ, e = (x: number, a: number, b: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
-    const foe = g.man('guard', 'home', 0, at(t0)[0] + 2.5, 180, (t, a) => {
-      const s = t - hit, tug = .6 * e(s, .05, .34) + .4 * e(s, .31, .49), held = e(s, 0, .12), heave = e(Math.min(s, .6), .44, .86), flung = Math.max(0, s - .6), fly = Math.min(flung, .65), air = fly / .65; // he leaves the fists as fast as they are going
+  if (only === 'trap' || only === 'crawl') { // caught in the bend of one arm he is dragged in and lifted off his feet, swept across the front of it and let go
+    const t0 = plan.find(p => p[1] === 'grab')![0], T0 = ACT.grab / HZ, hit = t0 + T0 * CONTACT.grab, off = t0 + T0 * FLUNG, z0 = at(t0)[0], e = (x: number, a: number, b: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, F = new Vector3();
+    const held = (t: number) => { grasp((t - t0) / T0, F); return [.42 - F.x, .87 + .85 * Math.max(0, F.y - .95), z0 + F.z - .3]; }, up = 2.4, FLY = (up + Math.sqrt(up * up + 19.6 * (held(off)[1] - .3))) / 9.8;
+    const foe = g.man('guard', 'home', 0, z0 + 2.5, 180, (t, a) => {
+      const s = t - hit, caught = e(s, -.04, .1), fly = Math.min(FLY, Math.max(0, t - off)), air = fly / FLY;
       if (only === 'trap') a[0] -= 2.3 * Math.min(1, Math.max(0, (5.6 - t) / 1.9)); // clear of the log until it has swung
       if (only === 'trap') { a[2] += .55 * e(t, 2.1, 2.5) * (1 - e(t, 3.8, 4.6)); if (t > 2.1 && t < 3.6) a[8] = ANIM.shield + .5; } // the crash makes him start back behind his shield
       if (s > -2.3 && s < .1) a[8] = ANIM.shield + .5; if (only === 'crawl') a[2] -= .55 * (1 - e(s, -2.25, -1.75)); // the fist comes down at his toes: he gives ground and gets his shield up
-      a[2] += .4 * e(s, -.7, -.3) - .28 * e(s, -.06, .1) - .5 * tug + .9 * heave + 3.2 * fly + .15 * e(s, 1.25, 1.6); a[1] += .32 * tug + .48 * heave + 1.7 * fly - 4.8 * fly * fly;
-      tip(a, [1, 0, 0], -.22 * e(s, -.6, -.2) * (1 - e(s, 0, .15)) - held * (.16 + .5 * tug) * (1 - heave) + 1.5 * air ** .8); if (held) tip(a, [0, 0, 1], .13 * held * (1 - air) * Math.sin(s * 19)); // he backs away behind his shield, is dragged in with his heels kicking, and comes down on his back
-      if (heave) a[8] = ANIM.cower + .5; if (flung) a[9] = .3; // nobody is on guard in the air: he curls up
+      a[2] += .4 * e(s, -.7, -.3); const h = held(Math.min(t, off)), late = Math.max(0, t - off - FLY), slide = .25 * (1 - Math.exp(-5 * late)); for (let i = 0; i < 3; i++) a[i] += (h[i] - a[i]) * caught;
+      a[0] += 2.1 * (fly + slide); a[2] += 1.9 * (fly + slide); a[1] += up * fly - 4.9 * fly * fly;
+      tip(a, [0, 1, 0], -1.2 * e(t, off - .16, off + .2)); tip(a, [1, 0, 0], -.22 * e(s, -.6, -.2) * (1 - e(s, 0, .15))); tip(a, [0, 0, 1], .3 * caught * (1 - e(t, off - .14, off)) - 1.5 * air ** .8 + (caught && !air ? .1 * Math.sin(s * 19) : 0)); // he backs away behind his shield, hangs in the arm with his heels kicking, and comes down on his back
+      if (t > off - .1) a[8] = ANIM.cower + .5; if (fly) a[9] = .3; // nobody is on guard in the air: he curls up
     });
 
     const slot = (who: string) => g.make().bodies.findIndex(b => b.id === who); g.blows.push({ tick: tickOf(hit), from: slot(id), to: slot(foe), bash: true, result: 'hit', pos: [0, 1, at(t0)[0] + 2.4] });
