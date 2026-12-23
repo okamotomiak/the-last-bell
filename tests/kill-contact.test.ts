@@ -113,3 +113,14 @@ test('what a club tears off goes on along its swing, and the blood comes from th
   ], { tick: T, part: 'armR', how: 'blow' }, 'Struck by Troll 01'), f => f.off === 'armR'), s = studio(r);
   for (let t = T - 30; t < T + 90; t++) { const seen = s.at(t); if (t < T + 3) continue; const at = gore.STUMPS.get('a')!, far = spot(seen.get('a torso')!, -.2, .45).distanceTo(new Vector3(at.x, at.y, at.z)); assert.ok(at.tick === t && far < .35, `${far} m from the shoulder`); }
 });
+test('a broken neck lies over sideways on the ground where it can be seen, and jerks once more after the crack', () => {
+  const axis = (m: Matrix4, x: number, y: number, z: number) => new Vector3(x, y, z).transformDirection(m);
+  for (const face of [1, -1]) {
+    const { r, t: T, f } = when(T => scene([{ meta: { type: 'axeman', side: 'home' }, at: t => { const s = Math.min(1, Math.max(0, (t - T) / 40)), a = face * 1.5 * s; return [0, .27 + .6 * Math.cos(a), .6 * Math.sin(a), AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+      { meta: { kind: 'boulder', type: undefined, side: 'raid', dims: [.36, .36, .36] }, at: () => [3, .36, 0, new Quaternion(), 0] }], { tick: T, part: 'head', how: 'blow' }, 'Struck by a rock'), f => f.neck !== undefined && !f.burst && !f.off), s = studio(r);
+    const bends: number[] = [];
+    for (let t = T - 30; t < T + 120; t++) { const seen = s.at(t); if (t < T) continue; const head = seen.get('a head')!, torso = seen.get('a torso')!; bends.push(axis(head, 0, 1, 0).angleTo(axis(torso, 0, 1, 0))); if (t === T + 119) assert.ok(axis(head, 0, 1, 0).y > -.3, `the head points ${axis(head, 0, 1, 0).y} into the ground`); }
+    const n = f.neck! - T, rest = bends.at(-1)!, kick = Math.max(...bends.slice(n + 22, n + 45).map(b => Math.abs(b - rest)));
+    assert.ok(rest > 1, `bent by ${rest}`); assert.ok(kick > .15, `the late jerk is ${kick} rad`); assert.ok(bends.every((b, i) => !i || Math.abs(b - bends[i - 1]) < .4), 'no jump');
+  }
+});
