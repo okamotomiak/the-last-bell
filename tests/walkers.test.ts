@@ -67,6 +67,23 @@ test('everybody walks on boots that stay where they are put', () => {
   }
 });
 
+test('the dead stay up on their legs, and limp on into a blow without a jump of the hips', () => {
+  const hips = new Vector3(), last = new Vector3();
+  for (const speed of [1.1, 2.2]) for (let late = 0; late < 60; late += 6) {
+    const walk = newWalk(), go = 100 + late;
+    for (let t = 0; t < go + 20; t++) {
+      walk.d = Math.min(t, go) * speed / 60;
+      for (const b of art.all) b.begin();
+      pen.reset();
+      art.draw('zombie', at.makeTranslation(0, 0, walk.d), t < go ? ANIM.move : ANIM.strike, t < go ? 0 : (t - go) / 60, t < go ? speed : 0, walk, t / 60, 1 / 60, .13, 1, 0, 0, 1, [], t);
+      hips.setFromMatrixPosition(slot('zombie', 0).multiply(actors[actorName('zombie', .13)!]['binds'][0].clone().invert())); hips.z -= walk.d;
+      if (t > 60) assert.ok(hips.y > .6, `the hips sink to ${hips.y} at ${speed} m/s`);
+      if (t >= go) assert.ok(hips.distanceTo(last) < .06, `the hips jump ${hips.distanceTo(last)} at ${speed} m/s, ${t - go} ticks into a blow`);
+      last.copy(hips);
+    }
+  }
+});
+
 test('somebody turning on the spot picks up the feet', () => {
   for (const kind of kinds) {
     const { far } = slid(kind, 180, t => { at.makeRotationY(Math.max(0, t - 60) * .02); return 0; });

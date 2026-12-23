@@ -16,7 +16,8 @@ export function carriage(type: string, seed: number, pace: number, brake: number
   const go = seg(pace, .3, 1.4), run = seg(pace, 1.3, 2.3), a = trait(seed, 1), b = trait(seed, 2), c = trait(seed, 3), d = trait(seed, 4);
   // Whoever comes heavily needs more to stop.
   const heavy = type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake; own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
-  if (loaded) return;
+  // The dead limp on into whatever they do next, for as long as the stride takes to fade. Dropped at once, the hips would jump back from the lurch.
+  if (loaded && type !== 'zombie') return;
   if (type === 'orc' || type === 'orcbow') {
     // Low behind the axe, on wide feet, thrown from shoulder to shoulder.
     own.pitch += (.36 + .12 * a) * go + .2 * run; own.nod = .62 * own.pitch; own.dip += (.035 + .025 * b) * go + .015 * run; own.wide = (.03 + .02 * c) * go + .02 * run;

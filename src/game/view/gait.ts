@@ -108,7 +108,8 @@ function mirror(c: Clip): Clip {
   }
   return { ...c, data, down };
 }
-const shamble = clip('shamble', 1.5), limp = clip('limp', 1.6);
+// A shamble goes no further than this, or with the long steps of the dead the hips would sink to the knees at every one.
+const shamble = clip('shamble', 1.1), limp = clip('limp', 1.6);
 const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp)];
 const HURT = 4, SHAMBLE = 5, LIMP = 7;
 type Shares = Partial<Record<Take, number>>;
