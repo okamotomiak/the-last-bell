@@ -6,7 +6,7 @@ import { clamp, hash } from '../../sim/math.ts';
 import { HZ, QP, QQ, STRIDE, type SimEvent } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
-import { frameAt, indexOf, since, type Recording } from '../recording.ts';
+import { POSE, frameAt, indexOf, pose, since, type Recording } from '../recording.ts';
 import { BACK, FACE } from './fall-data.ts';
 import { fateAt, type Fate } from './gore.ts';
 import { joint } from './engines.ts';
@@ -112,6 +112,16 @@ export function bumped(r: Recording, id: string, tick: number) {
   let up = 0; const ws = r.wounds; if (!ws) return 0;
   for (let i = since(ws, tick - 24); i < ws.length && ws[i].tick <= tick; i++) if (ws[i].by === id && ws[i].last) up = Math.max(up, Math.sin(Math.PI * seg(tick - ws[i].tick, 2, 24)));
   return .13 * up;
+}
+const LAIN = new Float32Array(POSE);
+/** How much someone lies in the way of a point put down at x, z: 0 to 1, from when they have come to rest. */
+export function underfoot(r: Recording, tick: number, x: number, y: number, z: number) {
+  let most = 0; const ix = indexOf(r);
+  for (const [id, down] of ix.down) {
+    const slot = ix.slot.get(id); if (down > tick || slot === undefined || r.bodies[slot].died <= tick || !pose(r, slot, tick, frameAt(r, tick), LAIN) || Math.abs(LAIN[1] - y) > 1) continue;
+    most = Math.max(most, (1 - seg(Math.hypot(LAIN[0] - x, LAIN[2] - z), .9, 1.35)) * seg(tick - down, 4, 34));
+  }
+  return most;
 }
 const WET = /moat|water/;
 export interface Heard { e: SimEvent; name: SoundName; vol: number; rate?: number }

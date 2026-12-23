@@ -35,9 +35,10 @@ import { Duels, faceOpponent } from './duels.ts';
 import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
 import { dragged, elbowRoom, hunting } from './bites.ts';
-import { bumped, crash, grounded, shoved } from './deaths.ts';
+import { bumped, crash, grounded, shoved, underfoot } from './deaths.ts';
 import { cleft, fateAt } from './gore.ts';
-import { PeopleArt, buildOf, newWalk, type Walk } from './people.ts';
+import { ROUND, keepStance, leaveStance } from './stance.ts';
+import { PeopleArt, buildOf, newWalk, shoulderSword, type Walk } from './people.ts';
 import { activeWounds } from '../condition.ts';
 import { isLimb, type Wound } from '../../sim/wounds.ts';
 import * as G from './shapes.ts';
@@ -219,7 +220,8 @@ export class Painter {
     // Knocked off their feet, they are back on guard as they get up.
     if (flop) { const up = 1 - THREE.MathUtils.smoothstep(flop, .02, .45); d.ready *= up; d.turn *= up; d.weight *= up; d.guard *= up; if (flop > .05) d.swing = d.bite = undefined; }
     faceOpponent(d, Q, V);
-    const hit = d.lands; d.cleave = this.people.gore && hit ? cleft(fateAt(r, r.bodies[hit.to].id, Math.max(tick, hit.tick)), hit.tick) : undefined;
+    const hit = d.lands, comes = d.comes, cut = (e?: typeof hit) => this.people.gore && e ? cleft(fateAt(r, r.bodies[e.to].id, Math.max(tick, e.tick)), e.tick) : undefined;
+    d.cleave = cut(hit); d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
     return d;
   }
   /** After a jump in the recording nobody knows where the boots were put down. Walk the last moments again, unseen. */
@@ -235,12 +237,15 @@ export class Painter {
       if (!pose(r, b.slot, t, fi, at)) continue;
       const code = Math.floor(at[8] + 1e-3), upy = 1 - 2 * (at[3] * at[3] + at[5] * at[5]);
       if (code !== last) { last = code; since = t; }
+      // The stance they fell from still shows in the first moments of the fall.
+      if (code === ANIM.down && until - t < ROUND) return void (this.people.rehearsing = false);
       if (code === ANIM.down || code === ANIM.hide) { w.fresh = true; continue; }
       this.follow(b, w, t, fi, seed);
       Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
       const flop = THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
       if (until - t < 90) this.before.prepare(r, this.idx!, t, fi, b.slot); else this.before.clear();
       const duel = this.onGuard(this.before, b.slot, code, flop, t);
+      keepStance(w.stance, at, tall, V, Q);
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, duel);
     }
@@ -929,6 +934,8 @@ export class Painter {
     } else if (own?.maul && !own.maul.dog && s.rec) { const p = dragged(s.rec, own, b.slot, s.tick); V.x += p.x; V.z += p.z; }
     else if (own?.flung && own.at) { const by = shoved(own, s.tick), a = own.at[3] + own.yaw; V.x += Math.sin(a) * by; V.z += Math.cos(a) * by; }
     if (down && b.type === 'troll' && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
+    if (s.rec && b.type !== 'warg') { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
+    if (b.type === 'knight') { U.set(0, 0, .45).applyQuaternion(Q); shoulderSword(s.rec && !down ? underfoot(s.rec, s.tick, V.x + U.x, V.y, V.z + U.z) : 0); }
     this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined;
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down || flop || w.lies ? floor : undefined, job, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),

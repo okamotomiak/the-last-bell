@@ -229,6 +229,8 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
     shield(up, .05, tower ? .97 : 1.18 + d.height / k, z, tower ? -.08 : -.14 - .1 * give, .04 + .12 * give * side);
     const late = hit ? up * seg(tick - known!.tick, -8, 1) : 0;
     if (late) shield(late, e.bash ? .06 : .36, tower ? .84 : .96, z - .1, .04, e.bash ? .42 : .95);
+    // A blade that takes them apart beats the board down first and goes over the top of it.
+    if (d.cloven) shield(up * seg(tick - known!.tick, -18, -8), .36, Math.min(tower ? .84 : .96, d.cloven / k - .3), z - .06, 1.2, .5);
   } else if (parry && up > 0) {
     const meet = up * (1 - attacking);
     const slant = .72 * side, pitch = -.8 + .16 * give, long = Math.min(w.good, .62), z = clamp(half - Math.cos(slant) * Math.cos(pitch) * long, .2, .46) - .05 * give;

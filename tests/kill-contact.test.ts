@@ -1,0 +1,67 @@
+// What touches what at the moment someone is killed, in recordings made by hand and drawn by the real painter.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Painter } from '../src/game/view/painter.ts';
+import { fateAt, type Fate } from '../src/game/view/gore.ts';
+import { newRecording, type Recording } from '../src/game/recording.ts';
+import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta, type Exchange } from '../src/sim/tune.ts';
+import type { Wound } from '../src/sim/wounds.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
+
+interface Actor { meta: Partial<BodyMeta>; /** where the middle of it is at a tick, how it is turned, and what it does */ at: (t: number) => [number, number, number, Quaternion, number] }
+const MAN = { kind: 'unit' as const, dims: [.27, .6, .27] as [number, number, number] }, AX = (x: number, y: number, z: number, a: number) => new Quaternion().setFromAxisAngle(new Vector3(x, y, z), a);
+function scene(cast: Actor[], w: Partial<Wound>, why: string, exchanges: Partial<Exchange>[] = []): Recording {
+  const r = newRecording(1, { pieces: [], fastenings: [], units: [] } as never, { ...SCENARIOS.sandbox, terrain: [], moats: [], groups: [], impacts: [] });
+  r.bodies = cast.map((c, slot) => ({ slot, id: 'abcdef'[slot], parent: null, born: 0, died: Infinity, frame: false, cut: [false, false], ...MAN, ...c.meta }) as BodyMeta);
+  r.events = [{ tick: w.tick!, type: 'down', id: 'a', other: 'b', contacts: [], observed: '', pos: [0, 1, 0], inferred: why }];
+  r.wounds = [{ id: 'a', by: 'b', yaw: Math.PI, pitch: 0, last: true, ...w } as Wound];
+  for (let tick = 0; tick <= w.tick! + 240; tick += 3) {
+    const xf = new Int16Array(STRIDE * cast.length); cast.forEach((c, i) => { const [x, y, z, q, code] = c.at(tick); [x * QP, y * QP, z * QP, q.x * QQ, q.y * QQ, q.z * QQ, q.w * QQ, 0, code * QS / 2, 0].forEach((v, k) => { xf[i * STRIDE + k] = Math.round(v); }); });
+    r.frames.push({ tick, n: cast.length, xf, exchanges: exchanges.filter(e => e.tick! > tick - 3 && e.tick! <= tick) } as never);
+  }
+  r.ended = true; return r;
+}
+/** Draws a recording tick by tick and keeps where every loose shape of each person went. */
+function studio(r: Recording) {
+  const p = new Painter(), people = p.people as never as { gore: boolean; rehearsing: boolean; put(s: string, m: Matrix4, ...x: unknown[]): void; draw(...a: unknown[]): unknown }, seen = new Map<string, Matrix4>(); let who = '';
+  people.gore = true; const put = people.put, draw = people.draw;
+  people.draw = function (...a) { who = String(a[25]); return draw.apply(this, a); };
+  people.put = function (s, m, ...x) { if (!people.rehearsing && !seen.has(`${who} ${s}`)) seen.set(`${who} ${s}`, m.clone()); return put.call(this, s, m, ...x); };
+  return { p, at(tick: number) { seen.clear(); p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as never); return seen; } };
+}
+const spot = (m: Matrix4, x = 0, y = 0, z = 0) => new Vector3(x, y, z).applyMatrix4(m), heading = (m: Matrix4) => Math.atan2(m.elements[8], m.elements[10]);
+/** The first tick at which this blow ends the way that is wanted. */
+function when(make: (t: number) => Recording, want: (f: Fate) => unknown) { for (let t = 120; t < 400; t++) { const r = make(t), f = fateAt(r, 'a', t + 200); if (f && want(f)) return { r, f, t }; } throw new Error('never'); }
+
+/** A knight cuts down whoever stands in front of him. They stand half turned away from him in the recording. */
+const cutDown = (type: BodyMeta['type'], part: Wound['part']) => (T: number) => scene([
+  { meta: { type, side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, s * s * 2.4 + s * .5); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a).multiply(AX(0, 1, 0, .5)), t > T ? ANIM.down : 0]; } },
+  { meta: { type: 'knight', side: 'home' }, at: t => { const p = .55 + (t - T) / 72; return [0, .87, 1.08, AX(0, 1, 0, Math.PI), p > 0 && p < 1 ? ANIM.strike + p * .999 : 0]; } },
+], { tick: T, part, how: 'cut' }, 'Struck', [{ tick: T - 40, from: 1, to: 0, bash: false, result: 'windup', pos: [0, .9, .4] }, { tick: T, from: 1, to: 0, bash: false, result: 'hit', pos: [0, .9, .4] }]);
+
+test('someone cut in half falls from the stance they were struck in, and the chest goes on with the blade', () => {
+  const { r, t: T, f } = when(cutDown('footman', 'body'), f => f.half), s = studio(r); let old: Matrix4 | undefined, far = 0, turn = 0, start = new Vector3(), end = start; const five: Matrix4[] = [];
+  for (let t = T - 90; t < T + 60; t++) {
+    const seen = s.at(t), chest = seen.get('a torso')!; assert.ok(chest, [...seen.keys()].join());
+    if (old && t > T - 3 && t < T + 12) { far = Math.max(far, spot(chest, 0, .3).distanceTo(spot(old, 0, .3))); turn = Math.max(turn, Math.abs(Math.atan2(Math.sin(heading(chest) - heading(old)), Math.cos(heading(chest) - heading(old))))); }
+    if (t === T) start = spot(chest); if (t === T + 5) five.push(chest); end = spot(chest); old = chest;
+  }
+  assert.ok(far < .09, `the chest jumps ${far} m in a tick`); assert.ok(turn < .16, `it turns ${turn} rad in a tick`);
+  // the blade comes round from the knight's right, which is +x here
+  assert.ok(end.x - start.x < -.5, `the chest went ${end.x - start.x} m along the swing`); assert.ok(f.swung);
+  assert.ok(spot(studio(r).at(T + 5).get('a torso')!, 0, .3).distanceTo(spot(five[0], 0, .3)) < .03, 'the same after a jump to that moment');
+});
+
+test('a board in the way of a killing cut is beaten down before the blade gets there', () => {
+  const { r, t: T } = when(cutDown('footman', 'body'), f => f.half), s = studio(r), v = new Vector3();
+  for (let t = T - 60; t <= T; t++) { const seen = s.at(t); if (t < T - 2) continue;
+    const board = [...seen].find(([k]) => /^a (round|shield|kite|buckler)/.test(k))?.[1]; assert.ok(board, [...seen.keys()].join()); const inv = board.clone().invert(), blade = seen.get('b longsword')!, a = spot(blade, 0, 0, .1).applyMatrix4(inv), b = spot(blade, 0, 0, 1.2).applyMatrix4(inv);
+    if (a.z * b.z < 0) assert.ok(v.lerpVectors(a, b, a.z / (a.z - b.z)).setZ(0).length() > .34, `the blade goes through the board at ${t - T}`); }
+});
+
+test('a knight does not lean on his sword in the one he killed', () => {
+  const { r, t: T } = when(cutDown('footman', 'body'), f => f.half), s = studio(r); let low = 9;
+  for (let t = T - 30; t < T + 200; t++) { const seen = s.at(t); if (t > T + 60) low = Math.min(low, spot(seen.get('b longsword')!, 0, 0, 1.2).y); }
+  assert.ok(low > .6, `the point comes down to ${low}`);
+});
