@@ -5,7 +5,11 @@ import { animalModel,type AnimalModel,type Beast,type Body } from './beastRig.ts
 import { bloodMaps,type BloodHistory } from './blood.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
-import type { Recording,Index } from '../recording.ts';
+import { frameAt,pose,POSE,type Recording,type Index } from '../recording.ts';
+import { sole } from './contact.ts';
+import { bit,PARTS,tornOff } from './creatureLimbs.ts';
+import { bake,capMesh,Cuts,endOf,fly,raw,Shed,type Loose } from './beastLimbs.ts';
+import { fateAt,STUMPS,type Fate } from './gore.ts';
 
 // Sample the same masks and drying clocks as armour, in undeformed model
 // coordinates so stains stay on the muzzle, shoulder or paw throughout a swing.
@@ -47,8 +51,11 @@ export function coat(mat:T.MeshStandardMaterial,k:Beast,stamp:T.Vector4,own?:str
   };
 }
 
-type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4};
-type Pack={base?:Body; pool:Instance[];used:number};
+type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4;cap?:ReturnType<typeof capMesh>};
+/** A limb or a head lying about: the hide with its raw end. */
+type Part={skin:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;end:T.Mesh};
+type Pack={base?:Body; pool:Instance[];used:number;cuts?:Cuts;/** stands in for one that is needed as it was at another moment */ still?:AnimalModel;parts:Part[];shown:number};
+const was=new Float32Array(POSE),seen=new T.Vector3();
 export class Wildlife {
   private packs=new Map<Beast,Pack>();
   readonly motion=new AnimalMotion();
@@ -56,17 +63,19 @@ export class Wildlife {
   readonly noses=new Map<number,T.Vector3>();
   redraw?:()=>void;
   private group:T.Group;
+  private shed=new Shed();
   constructor(group:T.Group){this.group=group}
   begin(){
     for(const pack of this.packs.values()){
       for(let i=0;i<pack.used;i++)pack.pool[i].mesh.visible=false;
-      pack.used=0;
+      for(let i=0;i<pack.shown;i++)pack.parts[i].skin.visible=false;
+      pack.used=pack.shown=0;
     }
   }
   /** Fetches a model before the first one of its kind is in sight. */
   preload(k:Beast){if(!this.packs.has(k))this.request(k)}
   private request(k:Beast){
-    const pack:Pack={pool:[],used:0};
+    const pack:Pack={pool:[],used:0,parts:[],shown:0};
     this.packs.set(k,pack);
     loader.loadAsync('/actors/'+k+'.glb').then(({scene})=>{
       const base=scene.children[0] as Body;
@@ -92,6 +101,10 @@ export class Wildlife {
     }
     const {mesh,stamp,jaw}=item;
     mesh.visible=true;
+    const own=gore&&r&&b.slot>=0&&(idx?.down.get(b.id)??Infinity)<=tick?fateAt(r,b.id,tick):undefined;
+    const lost=r&&idx&&b.slot>=0&&(k==='bear'||k==='zombear')?tornOff(r,b.id,tick):[],off=own?.off&&own.tick<=tick?own:undefined;
+    const mask=lost.reduce((a,l)=>a|bit(l.off),off?bit(off.off!):0),cut=mask?(pack.cuts??=new Cuts(pack.base)).without(mask):undefined;
+    mesh.geometry=cut?.body??pack.base.geometry; mesh.userData=cut?.userData??pack.base.userData;
     const contact=this.motion.apply(mesh,k,b,a,floor,tick,seed,r,idx,ws,gore);
     if(k==='bear' && b.animal && !ghost){
       let at=this.noses.get(b.slot);
@@ -109,14 +122,48 @@ export class Wildlife {
     mat.opacity=1-ghost;
     if(mat.transparent!==!!ghost){mat.transparent=!!ghost; mat.needsUpdate=true}
     mesh.castShadow=!ghost;
+    if(cut){
+      const cap=item.cap??=capMesh(mesh);
+      cap.geometry=cut.cap; cap.material=gore?k==='zombear'?raw.foul:raw.live:raw.plain;
+      if(!ghost){
+        // The blood comes from where the raw end is drawn.
+        for(const f of off?[...lost,off]:lost){const end=cut.ends[PARTS.indexOf(f.off as typeof PARTS[number])]; if(end)this.stump(f===off?b.id:b.id+f.off,endOf(mesh,end,seen),tick)}
+        if(gore)for(const f of off?[...lost,off]:lost)if(!('old' in f&&f.old)&&f.at)this.loose(pack,k,b,f,tick,seed,r!,idx!,ws);
+      }
+    }
+    if(item.cap)item.cap.visible=!!cut&&!ghost;
     return true;
+  }
+  private stump(id:string,p:T.Vector3,tick:number){
+    let at=STUMPS.get(id);
+    if(!at)STUMPS.set(id,at={x:0,y:0,z:0,tick:0});
+    at.x=p.x; at.y=p.y; at.z=p.z; at.tick=tick;
+  }
+  /** What came off, from the place and the shape it had on the body to where it lies. */
+  private loose(pack:Pack,k:Beast,b:BodyMeta,f:Fate,tick:number,seed:number,r:Recording,idx:Index,ws:readonly Wound[]){
+    const q:Loose=this.shed.get(r,f,()=>{
+      const mesh=pack.still??=animalModel(pack.base!),t=f.tick-.01;
+      pose(r,b.slot,t,frameAt(r,t),was);
+      this.motion.apart(()=>this.motion.apply(mesh,k,b,was,sole(was,b.dims),t,seed,r,idx,ws,true),b.slot);
+      return bake(pack.cuts!,PARTS.indexOf(f.off as typeof PARTS[number]),mesh);
+    });
+    let part=pack.parts[pack.shown++];
+    if(!part){
+      const skin=new T.Mesh(q.skin,pack.base!.material),end=new T.Mesh(q.cap,raw.live);
+      skin.castShadow=skin.receiveShadow=end.receiveShadow=true;
+      skin.add(end); this.group.add(skin); pack.parts.push(part={skin,end});
+    }
+    part.skin.visible=true; part.skin.geometry=q.skin; part.end.geometry=q.cap; part.end.material=k==='zombear'?raw.foul:raw.live;
+    fly(f,tick,q,part.skin.position,part.skin.quaternion);
   }
   private free(m:Body){m.geometry.dispose();m.material.map?.dispose();m.material.dispose()}
   dispose(){
     for(const pack of this.packs.values()){
       if(pack.base)this.free(pack.base);
+      pack.cuts?.dispose(); pack.still?.skeleton.dispose(); pack.still?.material.dispose();
+      for(const {skin} of pack.parts)this.group.remove(skin);
       for(const {mesh} of pack.pool){this.group.remove(mesh);mesh.skeleton.dispose();mesh.material.dispose()}
     }
-    this.packs.clear();
+    this.packs.clear(); this.shed.clear();
   }
 }
