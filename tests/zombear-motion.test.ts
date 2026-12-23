@@ -7,7 +7,7 @@ import { beast, path, killed } from './beasts.ts';
 import { applyTest } from '../src/game/designerTest.ts';
 import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
 import { AnimalMotion } from '../src/game/view/animalMotion.ts';
-import { BEAR_LANDS, deathSounds } from '../src/game/view/deaths.ts';
+import { BEAR_HEAVES, BEAR_LANDS, deathSounds } from '../src/game/view/deaths.ts';
 import { sole } from '../src/game/view/contact.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { ANIM, QP } from '../src/sim/tune.ts';
@@ -126,7 +126,7 @@ test('it rears well up before a blow and comes down on its forepaws, not on its 
 test('dying, its hind legs give first, then its trunk goes over, and its head strikes the ground after the body', async () => {
   const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), i = (n: string) => v.mesh.skeleton.bones.findIndex(b => b.name === n), y = (n: string, t: number) => { v.draw(t); return v.joint(i(n)).y; };
   const lands = (n: string) => { const end = y(n, at + 220); let t = at + 160; while (y(n, t) < end + .15) t--; return t - at; }; if (process.env.SHOW) console.log('chest', lands('chest'), 'pelvis', lands('pelvis'), 'head', lands('head'));
-  assert.ok(Math.abs(lands('chest') - BEAR_LANDS) < 6, 'its thud is not heard as it lands'); assert.ok(lands('head') > lands('chest') + 16, 'its head is down with its chest'); assert.ok(lands('pelvis') > lands('chest'), 'its rump lies still before its chest is down');
+  assert.ok(Math.abs(lands('chest') - BEAR_LANDS) < 6, 'its thud is not heard as it lands'); assert.ok(lands('head') > lands('chest') + 16, 'its head is down with its chest');
   const sunk = (n: string) => y(n, at - 1) - y(n, at + 22); assert.ok(sunk('pelvis') > sunk('chest') + .2, `22 ticks on its rump has sunk ${sunk('pelvis').toFixed(2)} m and its chest ${sunk('chest').toFixed(2)}`);
 });
 
@@ -261,4 +261,12 @@ test('at a wall it brakes on its forepaws and does not sit down, and does not po
   const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!; let low = Infinity, loud = 0;
   for (let t = e.tick - 60; t < e.tick - 2; t++) { v.motion.noises.length = 0; v.draw(t); if (t > e.tick - 18) { for (const n of v.motion.noises) if ('type' in n && n.type === 'zombear' && n.speed > 2.5) loud++; } else if (t > e.tick - 27) low = Math.min(low, v.joint('pelvis').y - v.joint('chest').y); }
   assert.equal(loud, 0, 'it pounds as it pulls up'); assert.ok(low > -.12, `its rump sits ${(-low).toFixed(2)} m below its chest`);
+});
+
+test('rolling over dead its rump stays on the ground, and its chest fills quickly and sinks slowly with the last groan', async () => {
+  const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, p = new T.Vector3(), of = (re: RegExp) => [...Array(position.count).keys()].filter(i => { let k = 0; for (let q = 1; q < 4; q++) if (skinWeight.getComponent(i, q) > skinWeight.getComponent(i, k)) k = q; return re.test(v.mesh.skeleton.bones[skinIndex.getComponent(i, k)].name); });
+  const rump = of(/pelvis|thigh/), ribs = of(/^chest$/), reach = (all: number[], t: number) => { v.draw(t); let lo = 9, hi = -9; for (const i of all) { const y = v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y; lo = Math.min(lo, y); hi = Math.max(hi, y); } return [lo, hi]; };
+  let gap = 0; for (let t = at + 20; t < at + 90; t += 2) gap = Math.max(gap, reach(rump, t)[0]);
+  const still = reach(ribs, at + 220)[1], rises = (t: number) => reach(ribs, at + BEAR_LANDS + BEAR_HEAVES + t)[1] - still; if (process.env.SHOW) console.log('gap', gap.toFixed(2), 'heave', [-20, -12, -6, 0, 12, 20, 30, 45, 60].map(t => rises(t).toFixed(3)).join(' '));
+  assert.ok(gap < .1, `there is ${gap.toFixed(2)} m of air under its rump`); assert.ok(rises(0) > .05 && rises(20) > .02, `its ribs rise ${rises(0).toFixed(3)} m`);
 });

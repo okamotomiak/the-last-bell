@@ -194,9 +194,11 @@ export class BeastRig {
   nose(out: T.Vector3) { const { head } = this.id; return out.subVectors(this.muzzle, this.rest[head]).applyQuaternion(this.turn[head]).add(this.at[head]); }
   /** Hands the pose to the model's bones. */
   write(mesh: AnimalModel, breath: number) {
-    const { bones } = mesh.skeleton, { chest, spine2 } = this.id;
+    const { bones } = mesh.skeleton, { chest, spine2, spine1 } = this.id, deep = Math.max(0, breath - .05);
+    // deeper than anything alive and calm breathes, the ribs carry the shoulder blades and the forelegs out with them
+    if (deep) for (const L of this.limbs) if (L.front) { a.set(L.side * deep * this.hip * .34, 0, 0).applyQuaternion(this.turn[chest]); for (const i of L.ids) this.at[i].add(a); }
     for (let i = 0; i < bones.length; i++) {
-      const k = i === chest ? breath : i === spine2 ? breath * .7 : 0;
+      const k = i === chest ? breath : i === spine2 ? breath * .7 : i === spine1 ? deep : 0;
       bones[i].matrixWorld.compose(this.at[i], this.turn[i], k ? size.set(1 + k, 1 + k * .8, 1) : UNIT);
     }
   }

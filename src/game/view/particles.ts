@@ -281,7 +281,9 @@ export class Particles {
   /** Half a tonne of dead bear meets the ground. */
   private drop(r: Recording, id: string, tick: number) {
     const at = grounded(r, id), slot = indexOf(r).slot.get(id); if (at === undefined || tick < at || !pose(r, slot!, at, frameAt(r, at), this.buf)) return;
-    this.dust([this.buf[0], Math.max(.1, this.buf[1] - .6), this.buf[2]], (tick - at) / HZ, at * 7, 14, cDUST, 1.9, .8, .5, .4, 1.4);
+    // It is driven out from under it all round. A cloud that begins inside the body would be cut off along its hide.
+    const [x, y, z, , sin, , cos] = this.buf, f = 2 * Math.atan2(sin, cos), s = (tick - at) / HZ, out = .8 * (1 - Math.exp(-3 * s));
+    for (let i = 0; i < 16; i++) { const a = f + (i + hash(at, i)) * Math.PI / 8, far = 1 + .5 * hash(at, i + 40) + out; this.dust([x + Math.sin(a) * far, Math.max(.05, y - .7), z + Math.cos(a) * far], s, at * 7 + i, 1, cDUST, .3, .3 + .4 * hash(at, i + 80), .36, .3, 1.4); }
   }
   /** Water runs out of its coat after it has climbed out, wherever it goes by then. */
   private runoff(r: Recording, id: string, out: number, tick: number) {
