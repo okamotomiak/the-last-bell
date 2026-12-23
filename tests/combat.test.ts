@@ -128,7 +128,7 @@ test('the troll drags its club back, swings it clear of its own body and carries
 
 test('two shield bearers keep their faces behind their boards, the boards apart and the elbow from flipping', () => {
   const r = fight('guard', 'shield', 700), s = stage(r), boards = [['guard', 'heater', .27, .36], ['shield', 'tower', .33, .6]] as const, last = new Vector3(), first = blows(r)[0].tick;
-  let face = -9, cross = 0, leap = 0, seen = 0, code = -1;
+  let face = -9, cross = 0, leap = 0, high = -9, seen = 0, code = -1;
   for (let t = 92; t < 700; t++) {
     s.at(t);
     const up = boards.every(([who]) => s.folk.get(who) && s.folk.get(who)!.code !== ANIM.down && s.folk.get(who)!.feet.elements[5] > .8); // knocked flat, the board lies on the ground
@@ -144,12 +144,14 @@ test('two shield bearers keep their faces behind their boards, the boards apart 
     const g = s.folk.get('guard')!, elbow = on(s, 'guard', 3, 0).applyMatrix4(g.feet.clone().invert());
     if (code === ANIM.strike && g.code === ANIM.strike) leap = Math.max(leap, elbow.distanceTo(last));
     last.copy(elbow); code = g.code;
+    high = Math.max(high, on(s, 'shield', 3, 0).applyMatrix4(new Matrix4().fromArray(s.folk.get('shield')!.bones, 16).invert()).y);
   }
   const said = `${seen} ticks, face ${face.toFixed(3)}, boards ${cross.toFixed(3)}, elbow ${leap.toFixed(3)}`;
   assert.ok(seen > 150, said);
   assert.ok(face < -.05, 'a face is at its own board: ' + said);
   assert.ok(cross < .1, 'the boards are in each other: ' + said);
   assert.ok(leap < .2, 'the elbow flips: ' + said);
+  assert.ok(high < .02, `his sword elbow comes ${high.toFixed(2)} m up before his own face`);
   s.p.dispose();
 });
 

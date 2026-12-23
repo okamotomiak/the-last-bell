@@ -168,8 +168,8 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     shield(push, .03, w.board === 'tower' ? .98 : 1.12 + d.height / k, clamp(half - step + (d.swing!.bash ? .03 : -.03), .36, .68), -.02, .02);
     shield(back * (1 - go) * .8, .1, w.board === 'tower' ? .95 : 1.14, .32, -.12, .3);
     F[TY] += .5 * push; F[TP] += .16 * push; F[HY] += .02 * push;
-    // A spear held high goes along with the shove. Pulled back, the hand would pass the shoulder and flip the elbow.
-    F[GZ] -= (spear ? -.1 : .1) * push; F[GX] -= .04 * push;
+    // The weapon goes along with the shove. Pulled back, the hand would pass the turned shoulder and flip the elbow up over the face.
+    F[GZ] += (spear ? .1 : .16) * push; F[GX] -= .04 * push;
     return;
   }
   if (spear) {
