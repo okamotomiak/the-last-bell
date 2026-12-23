@@ -29,7 +29,7 @@ import type { Hold } from './ladder-grips.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { pushOut, stepOver, type Trunks } from './overlog.ts';
 import { STUMPS, TUG, WRING, parted, type Fate, tossed } from './gore.ts';
-import { bitten, dying, lastBreath, settle, snapped, type Last } from './deaths.ts';
+import { bearing, bitten, dying, lastBreath, settle, snapped, spent, type Last } from './deaths.ts';
 import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
 import { SHIN, WRIST, gripHeight, haul, haulIn, limbInto, muzzle, wring, type Hunt } from './bites.ts';
 
@@ -1259,7 +1259,7 @@ export class PeopleArt {
   }
   /** Knocked over the way the weight was going, sooner than the battle tips them: a log sweeps the legs along with it, a deck comes straight down. It ends where the battle leaves them. */
   private laid(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
-    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? ease((on - 6) / 44) : 0)); // nothing but the deck itself lays them down under it;
+    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? ease((on - 6) / 44) : ease((on - spent(f)) / 34))); // only the deck itself lays them down under it, unless they are past standing
     return this.tipped(feet, floor, K, Math.atan2(e[8], e[10]) + f.yaw + (log ? PI : 0), by);
   }
   /** A warg that has a leg pulls it out from under them: on their back in half a second, however long the battle takes to tip them, and the rest of the way with it once the leg is off.
@@ -1449,6 +1449,7 @@ export class PeopleArt {
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
     if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off) ? 'under' : skull); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m, root.elements[9] / scale);
+    if (down && fate) bearing(root.elements, fate, tick, this.over / scale, seed);
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     if (!down) setPose(type, job || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);

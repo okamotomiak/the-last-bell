@@ -94,8 +94,8 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     if (!big && w.part !== 'head' && !(by?.kind === 'boulder' && (f.off || f.burst))) f.flat = (deck ? 0.7 : 0.56) + (deck ? 0.12 : 0.2) * r(2);
     if (f.flat) f.slow = deck ? 0 : by?.kind === 'log' ? 6 : 2;
     if (!f.burst && r(3) < 0.4) f.neck = t;
-    // a rock on the head snaps it there and then. Under a weight it goes once the body is down, where it can be seen
-    if (f.neck !== undefined) f.neck = t + (w.part === 'head' ? 3 : 24);
+    // a rock on the head snaps it there and then. Under a weight it goes once the body is down, where it can be seen, and under a deck when they have held it up long enough
+    if (f.neck !== undefined) f.neck = t + (w.part === 'head' ? 3 : deck ? 46 : 24);
     if (w.part !== 'head') snap(0.5);
   } else if (w.how === 'blow' && club) {
     // the club is seen to meet the body a little after the tick the battle counts it on

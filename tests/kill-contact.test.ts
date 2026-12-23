@@ -269,3 +269,17 @@ test('whoever is shot off the wall in the gallery is heard to land as the head t
   for (let t = T - 30; t < T + 100; t++) { const y = spot(s.at(t).get('a head')!, 0, .25).y; if (t <= T) continue; low = Math.min(low, y); if (!touch && y < .05) touch = t; }
   assert.ok(low > -.08, `the head goes ${low} m into the ground`); assert.ok(Math.abs(f.landed! - touch) <= 3, `it touches at ${touch - T} and lands at ${f.landed! - T}`);
 });
+
+/** A deck strikes whoever stands under it, hangs a second on its ropes and only then comes down. The battle keeps them on their feet as long. */
+const hung = (T: number) => scene([
+  { meta: { type: 'shield', side: 'raid' }, at: t => { const a = 1.5 * Math.min(1, Math.max(0, t - T - 66) / 24); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+  { meta: { kind: 'board', dims: [3.15, .14, 1.8] }, at: t => [0, t < T ? 2 + (T - t) * .06 : t < T + 60 ? 2 : Math.max(.45, 2 - ((t - T - 60) / 24) ** 2), 0, new Quaternion(), 0] },
+], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Deck 01');
+
+test('under a deck that hangs, whoever has a head stays under it and one without goes down at once', () => {
+  const chest = (r: Recording, t: number) => { const s = studio(r); let m: Matrix4 | undefined; for (let i = t - 60; i <= t; i++) m = s.at(i).get('a torso'); return spot(m!, 0, .3).y; };
+  const whole = when(hung, f => f.flat && !f.burst && !f.off && f.neck === undefined), none = when(hung, f => f.flat && f.burst);
+  assert.ok(chest(whole.r, whole.t + 40) > .85, `lies there before the deck comes: ${chest(whole.r, whole.t + 40)}`);
+  assert.ok(chest(whole.r, whole.t + 110) < .5, 'and is down once it has');
+  assert.ok(chest(none.r, none.t + 45) < .5, `stands without a head: ${chest(none.r, none.t + 45)}`);
+});
