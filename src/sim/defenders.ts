@@ -100,7 +100,9 @@ const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame 
 function mark(us: Units, u: Person) {
   const S = us.sim, eye = us.eye(u), range = (REACH + Math.min(4, Math.max(0, u.y - 0.9))) * (1 - 0.35 * S.weather.rain), list: { id: string; s: number; p: V3; why: string }[] = [];
   for (const o of us.list) {
-    if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue; const d = dist([o.x, o.y, o.z], eye); if (d > range) continue; let s = d, why = '';
+    if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
+    if (o.type === 'captain' && u.type === 'archer') continue;
+    const d = dist([o.x, o.y, o.z], eye); if (d > range) continue; let s = d, why = '';
     if (o.state === 'climb') { s -= 14; why = 'climbing'; } else if (o.mem.job === 'chop' && o.hold) { s -= 10; why = 'at the timber'; } else if (o.mem.job === 'ladder') { s -= 8; why = 'carrying a ladder'; } else if (o.engine) { s -= 5; why = 'working an engine'; } else if (o.type === 'captain') { s -= 7; why = 'giving the orders'; }
     if (o.state === 'capture') { s -= 20; why = 'at the bell'; } if (o.state === 'retreat') s += 25; if (o.state === 'fallen') s += 6; if (o.type === 'shield') s += 5; if (u.mem.mark === o.id) s -= 2; if (S.orders.target === o.id || (o.engine && S.orders.target === o.engine)) { s -= 40; why = 'as ordered'; }
     list.push({ id: o.id, s, p: [o.x, o.y + 0.25, o.z], why });

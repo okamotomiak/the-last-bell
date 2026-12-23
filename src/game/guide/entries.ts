@@ -376,7 +376,7 @@ piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
 // ---- your people ----
 unit('archer', [['Range', `${m(REACH)}, more from high up`]], {
   what: 'Your long arm. Archers pick their own targets and lead the ones that move.',
-  how: ['They need to see what they shoot at. They go for the biggest danger first: climbers, axemen at your wood, ladder carriers, engine crews and captains.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.', 'They shoot about once every three seconds. A row of archers alone will not stop a crowd, so slow it down for them.'],
+  how: ['They need to see what they shoot at. They target climbers, axemen, ladder carriers and engine crews. They skip captains because arrows bounce off their plate.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.', 'They shoot about once every three seconds. A row of archers alone will not stop a crowd, so slow it down for them.'],
   steps: ['Pick Archer and point at the ground, a deck or the top of a wall.', 'Give them something solid in front. They have little health.', 'In the siege, use Focus [({order1})|] to choose a target and Fire arrows [({order4})|] against oil and wooden engines.'],
   good: ['Anyone slowed down by a trap', 'Engine crews, who have no cover', 'Climbers on a ladder'],
   bad: ['Shield bearers coming straight at them', 'Bowmen', 'Anyone who reaches them'], also: ['plank', 'caltrops', 'shield'],
@@ -510,12 +510,12 @@ raider('bowman', [], {
   bad: ['Your own archers, from higher up', 'Posts or stone in front of your people', 'Guards, whose shields stop his arrows'], also: ['archer', 'guard', 'shield'],
   know: { text: 'Richard the Lionheart was killed by one shot. In 1199 he was walking outside the small castle of Châlus without his mail when a crossbow bolt hit his shoulder. The wound went bad and he died days later.', source: 'History Hit', url: 'https://www.historyhit.com/how-did-richard-the-lionheart-die/' },
 });
-raider('captain', [['Steadies', 'other raiders within ' + CAPTAIN_RADIUS + ' m']], {
+raider('captain', [['Plate armour', 'Stops arrows and fire arrows'], ['Steadies', 'other raiders within ' + CAPTAIN_RADIUS + ' m']], {
   what: 'The leader. He keeps the others brave and decides where they break in.',
   how: ['Raiders close to him are only half as easily frightened, and they calm down faster. Once steady, they feel Inspired and attack a little faster and more accurately.', 'When he falls, everyone around him takes a fright at once. That is often enough to send them running.'],
   steps: ['He stays behind the front line.', 'He picks the spot where the wall should be opened.', 'The others gather there and go in as soon as it opens.'],
   good: ['A raid that does not run when it should', 'Many raiders who all go to one place'],
-  bad: ['Focus on him with every archer', 'A ballista bolt', 'A pit or a snare on his way'], also: ['morale', 'archer', 'snare'],
+  bad: ['Focus crossbowmen on him', 'Ballista bolts or a guard in close combat', 'A pit or a snare on his way'], also: ['morale', 'crossbow', 'snare'],
   know: { text: 'At Orléans in 1429, Joan of Arc was hit by an arrow in the fighting. She had the wound dressed and went back to her soldiers. The siege was over within days.', source: 'History.com', url: 'https://www.history.com/this-day-in-history/joan-of-arc-relieves-orleans' },
 });
 raider('crew', [], {

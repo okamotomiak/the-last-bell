@@ -17,8 +17,8 @@ function checkWave(s: Scenario) {
   assert.ok(s.objective && s.repel && s.budget === null && s.duration >= 75 && s.duration <= 150);
   assert.ok(s.groups.length && s.groups.every(g => g.type && g.count > 0 && Number.isInteger(g.count) && g.t >= 0 && g.t < s.duration));
   const engines = s.engines!;
-  assert.ok(engines.length <= 5 && new Set(engines.map(e => e.id)).size === engines.length);
-  assert.ok(count(s) + engines.reduce((sum, e) => sum + e.crew!, 0) <= 45);
+  assert.ok(engines.length <= 8 && new Set(engines.map(e => e.id)).size === engines.length);
+  assert.ok(count(s) + engines.reduce((sum, e) => sum + e.crew!, 0) <= 300);
   for (const [i, e] of engines.entries()) {
     assert.ok(Math.abs(e.x) <= 9 && e.hp! > 0 && e.crew! > 0);
     assert.ok(e.z - ENGINE[e.type].dims[2] / 2 > s.build.z1);
@@ -85,7 +85,7 @@ test('the first ten waves introduce the promised threats and the endless mix dep
   assert.deepEqual(types(10), ['ram', 'tower', 'tower', 'trebuchet', 'trebuchet']);
   assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'bowman', 'captain', 'footman', 'ladder', 'shield']);
   const hard = survivalScenario({ ...start, difficulty: 'hard', wave: 2 });
-  assert.equal(hard.engines![0].hp, wave(2).engines![0].hp! * 1.25);
+  assert.equal(hard.engines![0].hp, wave(2).engines![0].hp!);
   assert.equal(count(hard), Math.round(count(wave(2)) * 1.3));
   assert.equal(count(survivalScenario({ ...start, difficulty: 'easy' })), Math.round(count(wave(1)) * 0.7));
   assert.notDeepEqual(wave(11).groups, survivalScenario({ ...newSurvival('normal', 2), wave: 11 }).groups);
@@ -309,4 +309,18 @@ test('Survival saves a whole horde of kills without changing wave pay or accepti
   assert.equal(next.credits,clear(s).credits);
   next.history[39].down++;
   assert.throws(()=>parseSurvival(next));
+});
+
+test('late Classic and Fantasy records survive a save beyond the old troop and machinery limits', () => {
+  for (const army of ['classic','fantasy'] as const) {
+    let s = newSurvival('hard',17,army);
+    while (s.wave < 60) s = clear(s);
+    const sc=survivalScenario(s);
+    const events: SimEvent[]=[];
+    for(const g of sc.groups) for(let i=0;i<g.count;i++) events.push({type:'down',id:g.type+'-'+(i+1),tick:500} as SimEvent);
+    for(const e of sc.engines!) events.push({type:'wrecked',id:e.id,tick:500} as SimEvent);
+    const saved = parseSurvival(clear(s,events));
+    assert.equal(saved.history[59].down,count(sc));
+    assert.equal(saved.history[59].wrecked,sc.engines!.length);
+  }
 });

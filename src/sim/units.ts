@@ -1,4 +1,4 @@
-import { ZOMBIE_LIMIT } from './armies.ts';
+import { RAID_LIMIT } from './armies.ts';
 // Everyone on foot, both sides: bodies, walking, climbing, falling, getting up, wounds, nerve and holding the bell.
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
 import { BearCombat } from './bearCombat.ts';
@@ -81,7 +81,9 @@ export class Units {
   horde?: Horde;
   private captains: Person[] = [];
   list: Person[] = []; /** zombie bodies that have come to rest, oldest first */ corpses: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
+  private largeWave: boolean;
   constructor(sim: Simulation) {
+    this.largeWave = sim.s.groups.reduce((sum,g) => sum + g.count, 0) > 45;
     this.sim = sim; this.ladders = new Ladders(sim, this); this.war = new War(sim, this); this.lastWave = Math.max(0, ...sim.s.groups.map(g => tickOf(g.t) + Math.ceil(g.count / 3) * 24));
     for (const u of sim.bp.units ?? []) this.join(u);
     for (const p of sim.bp.pieces) if (!p.inactive && animal(p.gear?.kind)) this.release(p);
@@ -135,24 +137,44 @@ export class Units {
     for (const u of this.list) if (u.side === 'raid' && !u.b.gone && u.state !== 'down' && u.state !== 'retreat') count++;
     return count;
   }
-  // Zombie Survival has one group and no engine crews. Its spawn cursor only
-  // advances for actual arrivals, so full ranks never discard a scheduled trio.
-  private get survivalHorde() {
-    const s = this.sim.s;
-    return s.id === 'survival' && s.groups.length === 1 && s.groups[0].type === 'zombie' ? s.groups[0].count : 0;
+  /** Reserve seats for incoming crews before the next troop admission. */
+  raidRoom() {
+    let room = RAID_LIMIT - this.activeRaiders();
+    for (const e of this.sim.engines.list) {
+      if (e.side === 'raid' && e.alive && !e.came) room -= e.spec?.crew ?? e.need;
+    }
+    return Math.max(0, room);
   }
+  clearEntry(type: RaiderType, x: number, z: number) {
+    const radius = type === 'golem' ? RADII[3] : RADII[1];
+    return this.roomy(x,z) && !this.list.some(u => !u.b.gone && u.state !== 'down' &&
+      Math.hypot(u.x-x, u.z-z) < Math.max(.9, radius + u.r + .06));
+  }
+  // Track each group independently. A full yard must delay that group's
+  // next arrival, and a crew member must never consume an infantry slot.
+  private admittedByGroup: number[] = [];
   private arrive() {
-    const S = this.sim, e = S.s.entry;
-    for (const g of S.s.groups) {
+    const S = this.sim, e = S.s.entry, survival = S.s.id === 'survival';
+    for (const [index,g] of S.s.groups.entries()) {
       const elapsed = S.tick - tickOf(g.t);
       if (elapsed < 0 || elapsed % 24) continue;
-      const horde = this.survivalHorde;
-      const first = horde ? this.spawned : elapsed / 24 * 3;
+      const first = survival ? (this.admittedByGroup[index] ?? 0) : elapsed / 24 * 3;
       if (first >= g.count) continue;
-      const count = Math.min(3, g.count - first, horde ? ZOMBIE_LIMIT - this.activeRaiders() : 3);
+      const mixed = survival && S.s.groups.length > 1 && this.largeWave;
+      const count = Math.min(mixed ? 1 : 3, g.count - first, survival ? this.raidRoom() : 3);
+      // Use the full frontage for late mixed armies. A waking golem spans
+      // multiple infantry rows and must not trap the next one behind it.
+      const lanes = mixed ? 12 : 6, cols = g.from ? lanes / 2 : lanes;
+      const w = (e.x1 - e.x0) / lanes, x0 = e.x0 + (g.from === 'right' ? cols * w : 0);
+      const rows = Math.max(1, Math.floor((e.z1 - e.z0) / 0.9));
+      const at = (n: number): [number, number] => [x0 + w * ((n % cols) + 0.5), e.z0 + 0.5 + (Math.floor(n / cols) % rows) * 0.9];
+      const type = g.type ?? 'footman';
       for (let k = first; k < first + count; k++) {
-        const cols = g.from ? 3 : 6, w = (e.x1 - e.x0) / 6, x0 = e.x0 + (g.from === 'right' ? 3 * w : 0), rows = Math.max(1, Math.floor((e.z1 - e.z0) / 0.9)), at = (n: number): [number, number] => [x0 + w * ((n % cols) + 0.5), e.z0 + 0.5 + (Math.floor(n / cols) % rows) * 0.9];
-        let n = this.spawned, p = at(n); for (let i = 1; i < cols * rows && !this.roomy(...p); i++) p = at(n + i); this.recruit(g.type ?? 'footman', ...p, k ? undefined : g.nameId);
+        let i = 0, p = at(this.spawned);
+        while (i < cols * rows && !(mixed ? this.clearEntry(type,...p) : this.roomy(...p))) p = at(this.spawned + ++i);
+        if (mixed && i === cols * rows) break;
+        this.recruit(type, ...p, k ? undefined : g.nameId);
+        if (survival) this.admittedByGroup[index] = k + 1;
       }
     }
   }
@@ -679,7 +701,9 @@ export class Units {
   private caught(u: Person, by: string, dir: V3) { this.sim.wound({ tick: this.sim.tick, id: u.id, part: 'shield', how: 'arrow', by, ...this.way(u, dir) }); }
   /** dir is the way the blow travels. Without it, it comes from whoever dealt it. 99 takes anyone down at once and leaves no wound. */
   hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3) {
-    if (u.state === 'down' || u.b.gone || amount <= 0) return; if (u.type === 'golem') amount = soak(amount, kind);
+    if (u.state === 'down' || u.b.gone || amount <= 0) return;
+    if (u.type === 'captain' && kind === 'arrow') return; // Plate deflects arrows. Bolts and ground fire are separate damage types.
+    if (u.type === 'golem') amount = soak(amount, kind);
     const chip = u.type === 'golem' && amount < 1 && u.hp > amount; if (chip) { u.hp -= amount; return rattle(this, u, amount); } // a scratch on the stone
     const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; let says = '';
     if (u.b.animal === 'bear') this.bears.interrupted(this, u, by);
@@ -794,6 +818,6 @@ export class Units {
   }
   capturedBy(): Body | null { return this.list.find(u => u.cap >= this.sim.T.capture - 1e-6)?.b ?? null; }
   /** Every raider has come, and none is left who could still win. */
-  done() { return this.sim.tick > this.lastWave && this.spawned >= this.survivalHorde && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
+  done() { return this.sim.tick > this.lastWave && (this.sim.s.id !== 'survival' || this.sim.s.groups.every((g,i) => this.admittedByGroup[i] === g.count)) && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
   survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down').map(u => ({ ...orig.get(u.id)!, ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2] } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }
 }

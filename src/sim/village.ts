@@ -1,6 +1,6 @@
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost,contents } from './fittings.ts';
-import { ZOMBIE_LIMIT, horde, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, creatures, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
 import { ENGINE, HZ } from './tune.ts';
@@ -119,26 +119,45 @@ export const yieldOf = (k: BuildingKind, far: number, hands = SITE[k].hands, bet
 export const wayTo = (pieces: { kind: string; x: number; z: number }[], x: number, z: number, bell = LONG.bell) => { const d = pieces.filter(p => holds(p.kind)).map(p => Math.hypot(p.x - x, p.z - z)); return Math.max(0, (d.length ? Math.min(...d) : Math.hypot(bell[0] - x, bell[2] - z)) - 2.2); };
 
 // ---- who comes ----
-export interface Wave { n: number; people: Partial<Record<RaiderType, number>>; engines: EngineSpec['type'][]; big: boolean; /** hits more than usual each of them takes, as a share */ tough: number }
+export interface Wave { n: number; people: Partial<Record<RaiderType, number>>; engines: EngineSpec['type'][]; big: boolean; /** Legacy wave reports. New waves always use base health. */ tough: 0 }
 type Pick = { k: RaiderType | EngineSpec['type']; from: number; pts: number; w: number; max: (n: number) => number };
 const POOL: Pick[] = [
-  { k: 'footman', from: 1, pts: 2, w: 5, max: () => 99 }, { k: 'axeman', from: 2, pts: 3, w: 2.5, max: n => 1 + n / 3 }, { k: 'shield', from: 4, pts: 4, w: 2, max: n => n / 2.5 }, { k: 'torch', from: 3, pts: 3, w: 1.6, max: n => 1 + n / 5 },
-  { k: 'bowman', from: 5, pts: 3, w: 2, max: n => n / 2.5 }, { k: 'ladder', from: 6, pts: 3, w: 1.6, max: n => n / 3 }, { k: 'captain', from: 8, pts: 6, w: 1, max: n => 1 + n / 14 },
+  { k: 'footman', from: 1, pts: 2, w: 5, max: () => MIXED_WAVE_LIMIT }, { k: 'axeman', from: 2, pts: 3, w: 2.5, max: n => 1 + n / 3 + Math.max(0, n - 20) * .65 }, { k: 'shield', from: 4, pts: 4, w: 2, max: n => n / 2.5 + Math.max(0, n - 20) * .8 }, { k: 'torch', from: 3, pts: 3, w: 1.6, max: n => 1 + n / 5 },
+  { k: 'bowman', from: 5, pts: 3, w: 2, max: n => n / 2.5 }, { k: 'ladder', from: 6, pts: 3, w: 1.6, max: n => n / 3 }, { k: 'captain', from: 8, pts: 6, w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 },
 ];
 const ENGINES: Pick[] = [{ k: 'catapult', from: 7, pts: 14, w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: 9, pts: 14, w: 2, max: () => 1 }, { k: 'ballista', from: 11, pts: 10, w: 2, max: n => n / 9 }, { k: 'trebuchet', from: 13, pts: 22, w: 2, max: n => n / 12 }, { k: 'tower', from: 14, pts: 20, w: 2, max: n => n / 12 }];
 /** Every fifth wave is a large one. */
 export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic'): Wave {
   let i = 0; const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0, k = { easy: 0.72, normal: 1, hard: 1.28 }[level];
-  if (army !== 'classic') { const h = horde(army, n, level, true); return { n, people: h.people, big, engines: [], tough: army === 'zombies' ? 0 : Math.min(2, h.left / 15) }; }
-  let pts = (2.2 + 2 * n + 0.22 * n * n) * k * (big ? 1.45 : 1) * (n > 20 ? 1.06 ** (n - 20) : 1); const people: Wave['people'] = {}, engines: Wave['engines'] = [];
+  if (army !== 'classic') return { n, people: creatures(army, n, level, true), big, engines: [], tough: 0 };
+  // Keep the opening curve. Linear growth after wave 15 prevents runaway
+  // queues when a village survives for hundreds of waves.
+  let pts = (n <= 15 ? 2.2 + 2 * n + 0.22 * n * n : 82 + 7 * (n - 15)) * k * (big ? 1.45 : 1);
+  const people: Wave['people'] = {}, engines: Wave['engines'] = [];
   const draw = (pool: Pick[], left: number, have: (k: string) => number) => { const can = pool.filter(p => p.from <= n && p.pts <= left && have(p.k) + 1 <= Math.max(1, p.max(n))), sum = can.reduce((s, p) => s + p.w, 0); let x = rand() * sum; return can.find(p => (x -= p.w) <= 0) ?? can.at(-1); };
-  for (let budget = pts * 0.4; engines.length < 3; ) { const p = n >= 7 && (big || rand() < 0.65) ? draw(ENGINES, budget, k => engines.filter(e => e === k).length) : undefined; if (!p) break; engines.push(p.k as EngineSpec['type']); budget -= p.pts; pts -= p.pts; }
-  let heads = 0; while (heads < 30) { const p = draw(POOL, pts, k => people[k as RaiderType] ?? 0); if (!p) break; people[p.k as RaiderType] = (people[p.k as RaiderType] ?? 0) + 1; pts -= p.pts; heads++; }
-  // thirty at a time is what the yard can hold. What is left over trades footmen for better troops, then brings a fourth engine, and only then makes them harder to bring down
-  const UP = POOL.filter(p => ['axeman', 'bowman', 'shield', 'captain'].includes(p.k)), most = (k: string) => (k === 'captain' ? 3 : 9);
-  while (heads >= 30 && (people.footman ?? 0) > 3) { const can = UP.filter(p => (people[p.k as RaiderType] ?? 0) < most(p.k) && p.pts - 2 <= pts), sum = can.reduce((s, p) => s + p.w, 0); if (!can.length) break; let x = rand() * sum; const p = can.find(q => (x -= q.w) <= 0) ?? can.at(-1)!; people.footman!--; people[p.k as RaiderType] = (people[p.k as RaiderType] ?? 0) + 1; pts -= p.pts - 2; }
-  if (n >= 20 && pts >= 14) { engines.push('catapult'); pts -= 14; }
-  return { n, people, engines, big, tough: Math.min(2, Math.max(0, pts - 60) / 300) }; // the first 60 points over are forgiven, so the better mix lands before anyone gets tougher
+  const engineSlots = Math.min(ENGINE_LIMIT, 3 + Math.floor(Math.max(0, n - 15) / 5));
+  for (let budget = pts * .4; engines.length < engineSlots; ) {
+    if (n < 7 || (!big && n < 20 && rand() >= .65)) break;
+    // A late surge should bring heavy artillery even if the first rolls
+    // picked all light machines. It still pays the full cost from the wave.
+    const heavy = big && n >= 20 && engines.length === engineSlots - 1 && !engines.includes('trebuchet');
+    const p = heavy ? ENGINES.find(e => e.k === 'trebuchet' && e.pts <= pts)
+      : draw(ENGINES, budget, k => engines.filter(e => e === k).length);
+    if (!p) break;
+    engines.push(p.k as EngineSpec['type']);
+    budget -= p.pts;
+    pts -= p.pts;
+  }
+  // Grow the vanguard first, then send more specialists and fresh ranks.
+  const specialists = POOL.filter(p => p.k !== 'footman');
+  const have = (k: string) => people[k as RaiderType] ?? 0;
+  for (let i = 0; i < MIXED_WAVE_LIMIT; i++) {
+    const p = (i >= 20 && i % 3 !== 0 ? draw(specialists, pts, have) : undefined) ?? draw(POOL, pts, have);
+    if (!p) break;
+    people[p.k as RaiderType] = have(p.k) + 1;
+    pts -= p.pts;
+  }
+  return { n, people, engines, big, tough: 0 };
 }
 /** Seconds from one wave to the next. A large one is followed by a longer rest. */
 export const gapAfter = (n: number, level: Level) => Math.max(46, 78 - n * 1.2) * (n % 5 === 0 ? 1.45 : 1) * { easy: 1.15, normal: 1, hard: 0.92 }[level];
@@ -189,6 +208,7 @@ export interface Village {
 }
 /** What the screen shows, sent twice a second. */
 export interface Ledger extends Village {
+  reserves?: number;
   fighting?:boolean;
   cap: number; room: number; people: number; villagers: number; idle: number; hiding: boolean;
   /** per second, with everyone at work who is at work now */
@@ -266,6 +286,7 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   }
   if (v.zombieReserve !== undefined && (v.army !== 'zombies' || !Number.isSafeInteger(v.zombieReserve) || v.zombieReserve < 0 || v.zombieReserve > 1e9))
     throw new Error('Invalid zombie reserve.');
-  const waiting=Array.isArray(v.waiting)?v.waiting.filter(w=>w&&Object.hasOwn(RAID,w.type)&&num(w.tough)).slice(0,1200):undefined;
-  return { village: { ...v, ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, v.army === 'zombies' ? ZOMBIE_LIMIT : 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
+  const waiting = Array.isArray(v.waiting) ? v.waiting.filter(w => w && Object.hasOwn(RAID, w.type) && num(w.tough))
+    .slice(0, Math.max(1200, MIXED_WAVE_LIMIT * v.wave)) : undefined;
+  return { village: { ...v, ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, RAID_LIMIT), machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
 }

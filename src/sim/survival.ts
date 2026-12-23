@@ -1,5 +1,5 @@
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
-import { creatures, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
 import { cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
@@ -45,7 +45,7 @@ function answered(people: Wave['people'], r: Rival, wave: number): Wave['people'
   if (!out.captain) swap('captain'); for (let i = 0; i < 2 + Math.ceil(wave / 4); i++) swap(want);
   return out;
 }
-const RAIDER = /^(footman|axeman|shield|ladder|ladderman|bowman|captain|crew)-/;
+const RAIDER = /^(footman|axeman|shield|ladder|ladderman|bowman|captain|crew|golem|troll|warg|orc|orcbow)-/;
 
 /** Pay for holding a wave. Parsing a save checks against the same sum. */
 /** Sieges begun before prices rose were paid at rate 1, and still open. */
@@ -83,18 +83,22 @@ const equipment: Record<Engine, { crew: number; hp: number; points: number }> = 
 const troopPoints: Record<Troop, number> = { footman: 2, shield: 4, bowman: 3, axeman: 3, captain: 6, ladder: 3 };
 
 function endless(seed: number, wave: number): Wave {
-  let i = 0, points = Math.round(140 * 1.12 ** Math.min(10, wave - 11));
+  let i = 0, points = Math.round(140 + 9 * (wave - 11));
   const rand = () => hash(seed ^ Math.imul(wave, 7919), ++i);
   const pick = <T>(a: T[]) => a[Math.floor(rand() * a.length)];
   const engines: Engine[] = [], people: Wave['people'] = {};
-  const target = Math.min(5, Math.floor(points / 45 + rand() * 2));
-  let slots = 45;
+  const target = Math.min(ENGINE_LIMIT, 4 + Math.floor((wave - 11) / 6), Math.floor(points / 45 + rand() * 2));
+  let slots = MIXED_WAVE_LIMIT;
   for (let j = 0; j < target; j++) {
-    const type = pick(Object.keys(equipment) as Engine[]);
+    // Six machines fit ahead of the camp. Trebuchets have their own back row.
+    const back = engines.filter(k => k === 'trebuchet').length;
+    const type = pick((Object.keys(equipment) as Engine[]).filter(k => k === 'trebuchet' ? back < 5 : j - back < 6));
     points -= equipment[type].points; slots -= equipment[type].crew; engines.push(type);
   }
+  const captains = Math.min(8, 2 + Math.floor((wave - 11) / 8));
   for (let j = 0; j < slots && points >= 2; j++) {
-    const type = pick((Object.keys(troopPoints) as Troop[]).filter(k => troopPoints[k] <= points && (k !== 'captain' || (people[k] ?? 0) < 2)));
+    const options = (Object.keys(troopPoints) as Troop[]).filter(k => troopPoints[k] <= points && (k !== 'captain' || (people[k] ?? 0) < captains));
+    const type = wave >= 20 && j % 6 === 0 && points >= 4 ? 'shield' : pick(options);
     people[type] = (people[type] ?? 0) + 1; points -= troopPoints[type];
   }
   const rain = pick([0, 0, 0.4, 0.9]), sky = rain > 0.5 ? 'storm' : pick<Weather['sky']>(['day', 'night', 'dawn', 'dusk']);
@@ -114,19 +118,19 @@ function deployment(types: Engine[], s: SurvivalState): EngineSpec[] {
   let a = 0, b = 0;
   return types.map((type, i) => {
     const far = type === 'trebuchet', rolling = type === 'tower' || type === 'ram';
-    const x = 3.7 * (far ? b++ - (back - 1) / 2 : a++ - (front - 1) / 2);
+    const x = (front === 6 && !far ? 3.6 : 3.7) * (far ? b++ - (back - 1) / 2 : a++ - (front - 1) / 2);
     let n = 1;
     while (ids.has(type + '-' + n)) n++;
     const id = type + '-' + n; ids.add(id);
     return { type, id, x, z: far ? camp + 6 : buildFront + (rolling ? 3 : 4.2), t: i * 1.5,
-      crew: equipment[type].crew, hp: equipment[type].hp * (s.difficulty === 'hard' ? 1.25 : 1),
+      crew: equipment[type].crew, hp: equipment[type].hp,
       aim: type === 'ram' ? 'gate' : type === 'ballista' ? 'unit' : far ? 'high' : 'wall' };
   });
 }
 
 function groupsFor(people: Wave['people'], difficulty: Difficulty, crew: number): Group[] {
   const entries = (Object.entries(people) as [Troop, number][]).sort(([a], [b]) => Number(b === 'shield') - Number(a === 'shield')), total = entries.reduce((sum, [, n]) => sum + n, 0);
-  const target = Math.min(45 - crew, Math.round(total * { easy: 0.7, normal: 1, hard: 1.3 }[difficulty]));
+  const target = Math.min(MIXED_WAVE_LIMIT - crew, Math.round(total * { easy: 0.7, normal: 1, hard: 1.3 }[difficulty]));
   // Give every specialty a place, then distribute the remaining slots proportionally.
   // they come on together, shields first: in ones and twos they are only targets
   const groups = entries.map(([type], i) => ({ type, t: i, count: 1 }));
@@ -173,7 +177,7 @@ export function survivalScenario(s: SurvivalState): Scenario {
     if (s.rival.by && s.rival.side && g.type === ANSWER[s.rival.by]) g.from = s.rival.side === 'left' ? 'right' : 'left';
   }
   return { id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: army === 'zombies' ? 'The dead climb over each other. Break the crowd at the foot of your wall.' :
-      army === 'fantasy' ? horde?.golem ? 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : w.warning, seed: s.seed,
+      army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `${horde.golem} forest golems and ${horde.troll} trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : w.warning, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: terrain(),
     yard: { x0: -14, x1: 14, z0: -11, z1: camp }, build: { x0: -11, x1: 11, z0: -6, z1: buildFront },
@@ -188,7 +192,7 @@ export function preview(s: SurvivalState) {
     counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
     counts.set('crew member', (counts.get('crew member') ?? 0) + e.crew!);
   }
-  const names: Record<string, string> = { ladder: 'ladder carrier', tower: 'siege tower', shield: 'shield bearer' };
+  const names: Record<string, string> = { golem: 'forest golem', ladder: 'ladder carrier', tower: 'siege tower', shield: 'shield bearer' };
   const list = Array.from(counts, ([type, n]) => {
     const name = names[type] ?? type;
     return n + ' ' + (n === 1 ? name : name.endsWith('man') ? name.slice(0, -3) + 'men' : name + 's');
@@ -474,9 +478,9 @@ export function parseSurvival(raw: unknown): SurvivalState {
     throw new Error('Invalid credits, stone supply or score.');
   if (!Array.isArray(s.history) || s.history.length !== s.wave - 1 + Number(s.over)) throw new Error('Incomplete wave history.');
   const history = Array.from(s.history, (h, i) => {
-    const maxDown = s.army === 'zombies' ? creatures('zombies', i + 1, s.difficulty, false).zombie! : 45;
+    const maxDown = s.army === 'zombies' ? creatures('zombies', i + 1, s.difficulty, false).zombie! : MIXED_WAVE_LIMIT;
     if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
-        !finite(h.t, 150) || !whole(h.earned, 440 + 12 * h.wave) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, 5) || (h.fell !== undefined && !whole(h.fell, 1200)))
+        !finite(h.t, 150) || !whole(h.earned, pay(s.difficulty, h.wave, MIXED_WAVE_LIMIT, ENGINE_LIMIT) + 20) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, ENGINE_LIMIT) || (h.fell !== undefined && !whole(h.fell, 1200)))
       throw new Error('Invalid result for wave ' + (i + 1) + '.');
     const paid = (rate?: number) => { const base = pay(s.difficulty, h.wave, s.army === 'zombies' ? 0 : h.down, h.wrecked, rate); return h.earned === base || h.earned === base + 20; };
     if (h.won ? !paid() && !paid(1) : h.earned !== 0) throw new Error('Invalid wave earnings.');

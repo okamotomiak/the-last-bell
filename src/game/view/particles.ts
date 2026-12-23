@@ -483,7 +483,7 @@ export class Particles {
       if (target && tick >= end && tick < end + 22) {
         const u = (tick - end) / HZ;
         const shield = target.kind === 'unit' && ix.wounds.get(target.id)?.some(w => w.part === 'shield' && w.tick === end);
-        if (s.fire || shield) this.sparks([x,y,z], u, s.id, 7, cGLOW, 2.45, .24, 10);
+        if (s.fire || shield || target.type === 'captain') this.sparks([x,y,z], u, s.id, 7, cGLOW, 2.45, .24, 10);
         if (shield || ['board','log','engine','gate','bridge'].includes(target.kind)) this.chips([x,y,z], u, s.id, 5, cWOOD, 1.4, .016);
       }
       if (stuck && target?.kind === 'unit') continue;

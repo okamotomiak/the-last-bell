@@ -4,6 +4,7 @@ import { RAPIER, D, row, yard, posts, stones, man, Simulation } from './people.l
 import { newSurvival, parseSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
 import { plan } from '../src/sim/layout.ts';
+import { FOLK } from '../src/sim/units.ts';
 import { SPEC } from '../src/sim/model.ts';
 import { sweep } from '../src/sim/fantasy.ts';
 import { scoreKey } from '../src/sim/armies.ts';
@@ -33,7 +34,7 @@ test('zombies stay exclusive and mixed fantasy ranks scale through endless waves
       const sc = survivalScenario(sv), village = waveOf(20, wave, d, army);
       const heads: typeof village.people = {};
       for (const g of sc.groups) heads[g.type!] = g.count;
-      for (const [people, cap] of [[heads, 45], [village.people, 30]] as const) {
+      for (const people of [heads, village.people]) {
         assert.ok(Object.values(people).every(v => v > 0 && Number.isInteger(v)));
 
         if (army === 'zombies') {
@@ -42,7 +43,8 @@ test('zombies stay exclusive and mixed fantasy ranks scale through endless waves
           if (wave === 80) assert.ok(people.zombie! > 150);
           assert.equal(sc.engines!.length + village.engines.length, 0);
         } else {
-          assert.ok(Object.values(people).reduce((a, b) => a + b, 0) <= cap);
+          assert.equal(village.tough, 0);
+          if (wave === 80) assert.ok(Object.values(people).reduce((a, b) => a + b, 0) > 60);
           assert.ok(people.warg && people.orc && people.footman && !people.zombie);
           if (wave >= 3) assert.ok(people.troll && people.shield && people.bowman);
         }
@@ -507,4 +509,91 @@ test('Survival admits replacements after the original spawn schedule runs out', 
     assert.equal(s.units.raiders.length,152);
     assert.ok(s.units.raiders.every(u=>u.maxHp===2));
   } finally { s.free(); }
+});
+
+test('captain plate deflects regular and fire arrows, but bolts and melee still wound', () => {
+  const b = D('timber', []);
+  man(b, 'crossbow', 0, -4);
+  const s = new Simulation(RAPIER, b, yard([]));
+  try {
+    const c = s.units.recruit('captain',0,8);
+    const f = s.units.recruit('footman',2,8);
+    for (const target of [c,f]) {
+      s.units.arrow(target.b,[0,0,1],'archer-1','Hit by an arrow');
+      s.units.arrow(target.b,[0,0,1],'archer-1','Hit by a fire arrow');
+    }
+    assert.equal(c.hp,c.maxHp);
+    assert.equal(c.wounds.length,0);
+    assert.equal(f.hp,f.maxHp-2);
+    s.units.arrow(c.b,[0,0,1],'crossbow-1','Hit by a bolt');
+    assert.equal(c.hp,c.maxHp-2);
+    s.units.hurt(c,1,'guard-1','Struck','cut');
+    assert.equal(c.hp,c.maxHp-3);
+  } finally { s.free(); }
+});
+
+test('archers choose an exposed escort even when an armoured captain is marked', () => {
+  const b = D('timber', []);
+  man(b, 'archer', 0, -4);
+  const s = new Simulation(RAPIER,b,yard([{type:'captain',count:1,t:0},{type:'footman',count:1,t:0}]));
+  try {
+    s.command({type:'target',id:'captain-1'});
+    for(let i=0;i<165;i++) s.step();
+    assert.equal(s.units.home[0].mem.mark,'footman-1');
+  } finally { s.free(); }
+});
+
+test('Classic fields more engines and troops with base HP across modes', () => {
+  for(const d of ['easy','normal','hard'] as const) {
+    const sc = survivalScenario({...newSurvival(d,17),wave:60});
+    const w = waveOf(17,60,d);
+    assert.equal(w.tough,0);
+    assert.equal(w.engines.length,8);
+    assert.ok(w.people.shield! > 10 && w.people.captain! > 2);
+    assert.equal(sc.engines!.length,d==='easy'?7:8);
+    assert.ok(sc.groups.reduce((n,g)=>n+g.count,0)>60);
+  }
+});
+
+test('Long Siege keeps mixed reserves and eight machines through a save with no traps', () => {
+  const {village,blueprint} = newVillage('hard',17,'classic');
+  village.wave=59;
+  village.next=.1;
+  const s = new Simulation(RAPIER,blueprint,longScenario(village));
+  try {
+    for(let i=0;i<150;i++)s.step();
+    const saved=readLong(JSON.parse(JSON.stringify({village:s.realm!.save(),blueprint})));
+    const v=saved.village;
+    assert.equal(v.machines.length,8);
+    assert.ok(v.waiting!.length>100);
+    assert.equal(v.raid.length+v.waiting!.length,Object.values(waveOf(17,60,'hard').people).reduce((a,b)=>a+b,0));
+    assert.ok(v.raid.every(r=>r.hp===FOLK[r.type].hp));
+    v.waiting![0].tough=2;
+    v.raid[0].hp=99;
+    const resumed=new Simulation(RAPIER,saved.blueprint,longScenario(v));
+    try {
+      for(let i=0;i<120;i++)resumed.step();
+      assert.ok(resumed.units.raiders.every(u=>u.maxHp===FOLK[u.type as keyof typeof FOLK].hp));
+      assert.ok(resumed.realm!.save().waiting!.length<v.waiting!.length);
+    } finally { resumed.free(); }
+  } finally {s.free();}
+});
+
+test('wave 60 giants get through both entrances at base health', () => {
+  for (const long of [true,false]) {
+    const sv = newSurvival('hard',17,'fantasy');
+    sv.wave = 60;
+    const {village, blueprint} = newVillage('hard',17,'fantasy');
+    village.wave = 59;
+    village.next = .1;
+    const s = new Simulation(RAPIER, long ? blueprint : sv.blueprint, long ? longScenario(village) : survivalScenario(sv));
+    try {
+      for (let tick=0; tick<1020; tick++) s.step();
+      for (const [kind,n] of [['golem',20],['troll',10]] as const) {
+        const giants = s.units.raiders.filter(u=>u.type===kind);
+        assert.equal(giants.length,n);
+        assert.ok(giants.every(u=>u.maxHp===FOLK[kind].hp));
+      }
+    } finally { s.free(); }
+  }
 });
