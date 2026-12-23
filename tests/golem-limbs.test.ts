@@ -8,10 +8,11 @@ import { armsLeft, effects, legsLeft, lost, readScars, woundText, type Limb, typ
 import type { V3 } from '../src/sim/model.ts';
 import type { Person } from '../src/sim/units.ts';
 import { bodyChart } from '../src/game/condition.ts';
-import { frameAt, indexOf, newRecording, pose, type Recording } from '../src/game/recording.ts';
+import { frameAt, indexOf, newRecording, pose, POSE, type Recording } from '../src/game/recording.ts';
 import { loader } from '../src/game/view/gltf.ts';
 import { Golems, type Told } from '../src/game/view/golem.ts';
 import { golemScene } from '../src/game/view/golemScene.ts';
+import { Painter } from '../src/game/view/painter.ts';
 import { Show } from '../src/game/view/show.ts';
 import { tickOf } from '../src/game/view/types.ts';
 
@@ -272,4 +273,55 @@ test('the arm it has left flies up against the fall and then drops of its own we
   const up = (u: number) => { show(50, 0, { off: off(['armL'], u * ACT.torn / 60), aux: GOLEM_POSE.torn + u * .999 }); return bone('RFist').y - bone('RUpper').y; };
   let held = 0, most = -9; for (let t = 0; t < ACT.torn; t++) { const h = up(t / ACT.torn); most = Math.max(most, h); if (h > -.3) held++; }
   if (process.env.SHOW) console.log('held', held, 'ticks, highest', most.toFixed(2)); assert.ok(most > 0, 'it flies up to the shoulder'); assert.ok(held < 45, `it is held out for ${held} ticks`); assert.ok(up(.5) < -1.2, 'then it hangs');
+});
+/** Triangles of the stone that hangs from these bones, as it is drawn now. */
+const stones = (re: RegExp) => {
+  const m = stage.group.children[0].getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh, { position: p, skinIndex: ix, skinWeight: w } = m.geometry.attributes, out: T.Triangle[] = [], at = (i: number) => m.applyBoneTransform(i, new T.Vector3().fromBufferAttribute(p, i)).applyMatrix4(m.matrixWorld); m.skeleton.update();
+  const mine = (i: number) => [0, 1, 2, 3].reduce((n, k) => n + (re.test(m.skeleton.bones[ix.getComponent(i, k)].name) ? w.getComponent(i, k) : 0), 0);
+  for (let i = 0; i < m.geometry.groups[0].count; i += 3) if (mine(i) + mine(i + 1) + mine(i + 2) > 1.5) out.push(new T.Triangle(at(i), at(i + 1), at(i + 2))); return out;
+};
+test('from the touch to the throw its palm or forearm lies against the trunk of the man it has caught, and lifts him off the ground', () => {
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'crawl').make(), golem = r.bodies.find(b => b!.type === 'golem')!, man = r.bodies.find(b => b!.type === 'guard')!, a = new Float32Array(12), q = new T.Quaternion(), hit = r.frames.flatMap(f => f.exchanges ?? [])[0].tick;
+  const at = (slot: number, t: number) => { pose(r, slot, t, frameAt(r, t), a); return a; }, trunk = (t: number, up: number, out: T.Vector3) => { at(man.slot, t); return out.set(0, up, 0).applyQuaternion(q.set(a[3], a[4], a[5], a[6])).add(new T.Vector3(a[0], a[1], a[2])); };
+  let most = 0, when = 0, up = 0; const v = new T.Vector3(), w = new T.Vector3();
+  for (let t = hit; t < hit + ACT.grab * .2; t += 2) {
+    const { 2: z, 8: aux } = at(golem.slot, t); show(t, z, { off: off(['legR'], 9), aux, prey: (ago, _, out) => !!trunk(t - ago, .28, out) }); const arm = stones(/RElbow|RFist/); let near = 9;
+    for (const h of [.12, .22, .31, .4, .5]) { trunk(t, h, v); for (const s of arm) near = Math.min(near, s.closestPointToPoint(v, w).distanceTo(v)); }
+    if (near > most) { most = near; when = t - hit; } up = Math.max(up, at(man.slot, t)[1] - .87);
+  }
+  if (process.env.SHOW) console.log('trunk to stone', most.toFixed(3), 'at', when, 'lifted', up.toFixed(2)); assert.ok(most < .18 + .05, `${((most - .18) * 100).toFixed(0)} cm of air between the stone and his coat, ${when} ticks after the touch`); assert.ok(up > .5, `it lifts him ${up.toFixed(2)} m`);
+});
+test('it falls on its hands: its fists stay where they come down, and its face stops over the ground', () => {
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'trap').make(), hit = r.events.find(e => e.type === 'part')!.tick, golem = r.bodies.find(b => b!.type === 'golem')!, a = new Float32Array(12); let low = 9, slid = 0; const down: Record<string, T.Vector3 | undefined> = {};
+  for (let t = hit; t < hit + 100; t += 2) {
+    pose(r, golem.slot, t, frameAt(r, t), a); show(t, a[2], { off: off(['legL'], (t - hit) / 60), aux: a[8] }); const v = new T.Vector3(); for (const s of stones(/Brow|Fist/)) for (const p of [s.a, s.b, s.c]) low = Math.min(low, p.y);
+    for (const k of ['LFist', 'RFist']) { const p = bone(k); if (t - hit > (k === 'LFist' ? 42 : 56)) { down[k] ??= p.clone(); slid = Math.max(slid, v.subVectors(p, down[k]!).length()); } }
+  }
+  if (process.env.SHOW) console.log('lowest', low.toFixed(2), 'slid', slid.toFixed(2)); assert.ok(low > -.2, `its face or fists go ${(-low).toFixed(2)} m into the ground`); assert.ok(slid < .06, `a fist slides ${slid.toFixed(2)} m after it has come down`);
+});
+test('back from the blow that took its arm it steps into the stride it walks on with, and slides no foot into it', () => {
+  const z = (t: number) => 4 + Math.max(0, t - ACT.torn) / 60 * 1.15, sum: Record<string, number> = { LSole: 0, RSole: 0 }, was: Record<string, T.Vector3> = {};
+  for (let t = 70; t < ACT.torn + 6; t++) {
+    show(500 + t, z(t), { off: off(['armL'], t / 60), aux: t < ACT.torn ? GOLEM_POSE.torn + t / ACT.torn : 0, walked: z(t) + .45, speed: 1.15 * Math.min(1, Math.max(0, (t - ACT.torn + 12) / 12)), pace: 1.15, next: 1.15 });
+    for (const k of ['LSole', 'RSole']) { const p = bone(k); if (was[k] && p.y < .33) sum[k] += Math.hypot(p.x - was[k].x, p.z - was[k].z); was[k] = p; }
+  }
+  if (process.env.SHOW) console.log('slid', sum); assert.ok(Math.max(sum.LSole, sum.RSole) < .15, `a foot slides ${Math.max(sum.LSole, sum.RSole).toFixed(2)} m along the ground`);
+});
+
+test('both feet that step back into its stride are on the ground at the last recorded moment of the act, and each is heard as it lands', () => {
+  // The recording keeps every third tick, so the last it knows of the act is a little short of its end.
+  const z = (t: number) => 4 + Math.max(0, t - ACT.torn) / 60 * 1.15, was: Record<string, number> = {}; let drop = 0, at = 0;
+  for (const arm of ['armL', 'armR'] as Limb[]) for (let t = 90; t < ACT.torn + 4; t++) {
+    show(500 + t, z(t), { off: off([arm], t / 60), aux: t < ACT.torn ? GOLEM_POSE.torn + Math.min(t, ACT.torn - 4) / ACT.torn : 0, walked: 3.39 + z(t) - 4, speed: t < ACT.torn ? 0 : 1.15, pace: 1.15, next: 1.15 });
+    for (const k of ['LSole', 'RSole']) { const y = bone(k).y; if (t > 90 && was[k] - y > drop) { drop = was[k] - y; at = t; } was[k] = y; }
+  }
+  assert.ok(drop < .2, `a foot drops ${drop.toFixed(2)} m in one tick, ${ACT.torn - at} ticks before the end`);
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'armshot').make(), from = r.wounds!.find(w => w.off)!.tick, t = indexOf(r).treads.filter(x => x.tick > from && x.tick <= from + ACT.torn);
+  assert.equal(t.length, 3); [.2, .79, .95].forEach((u, i) => assert.ok(Math.abs(t[i].tick - from - u * ACT.torn) < 5, `step ${i} heard ${t[i].tick - from} ticks after the blow`)); assert.ok(t[1].p[0] * t[2].p[0] < 0, 'one foot, then the other');
+});
+
+test('watched live, before the end of the act is recorded, it is taken to walk on as it came, just as it is seen to in the replay', () => {
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'armshot').make(), b = r.bodies.find(v => v?.type === 'golem')!, tick = r.wounds!.find(w => w.off)!.tick + 110, a = new Float32Array(POSE);
+  const next = (rec: Recording) => { let o: Told | undefined; const p = new Painter() as unknown as { s: unknown; idx: unknown; golems: unknown; golem(...v: unknown[]): boolean }; p.golems = { draw: (...v: unknown[]) => { o = v[4] as Told; } }; p.s = { rec, tick, time: 0 }; p.idx = indexOf(rec); pose(rec, b.slot, tick, frameAt(rec, tick), a); p.golem(b, a, 0, 0, 0); return o!.next!; };
+  const replay = next(r), live = next({ ...r, frames: r.frames.filter(f => f.tick <= tick + 6) }); assert.ok(replay > .8 && Math.abs(live - replay) < .2, `${live.toFixed(2)} m/s live, ${replay.toFixed(2)} in the replay`);
 });

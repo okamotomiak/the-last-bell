@@ -39,7 +39,7 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   if (b.dead >= 0) { w = s(b.dead, late * .7, late * .7 + .2); q = b.dead - .1; }
   else if (span && b.deed) { const T1 = DEED[b.deed] / HZ, t = (b.u - span[0]) * T1; w = s(t, late, late + .24) * s((span[1] - b.u) * T1, way.early, way.early + .22); q = b.deed === 'bellow' ? -1 : (b.u - LANDS) * T1; }
   // the blow goes through the boards into each of them a little later than the last
-  q -= .03 + .035 * post; const back = b.deed === 'ram' && b.dead < 0 ? s(b.u, .41, .5) * (1 - s(q, -.06, .02)) : 0, thrown = b.deed === 'ram' && b.dead < 0 ? s(q, 0, .1) * (1 - s(q, .16, .6)) : 0, jolt = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0, shiver = .02 * Math.sin(b.u * 60 + post * 2) * w;
+  q -= .025 * post; const back = b.deed === 'ram' && b.dead < 0 ? s(b.u, .41, .5) * (1 - s(q, -.06, .02)) : 0, thrown = b.deed === 'ram' && b.dead < 0 ? s(q, 0, .09) * (1 - s(q, .2 + .1 * post, .65 + .15 * post)) : 0, jolt = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0, shiver = .02 * Math.sin(b.u * 60 + post * 2) * w;
   inv.copy(feet).invert();
   for (const left of [1, -1]) {
     const to = left > 0 ? c.left : c.right, turn = left > 0 ? way.left : way.right; rest.set(left * .3, .95, .16);
@@ -49,7 +49,8 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   }
   c.lean = .08 + way.lean * w + .3 * jolt * w; c.twist = way.twist * w + .12 * jolt * (post - 1); c.look = way.look * w - .35 * jolt; c.knee = .32 + way.knee * w + .4 * Math.max(0, jolt) + shiver;
   // as it surges off they hang back from the rail, and when it stops dead they are flung against it
-  c.lean += (.5 * thrown - .55 * back) * w; c.look += (.3 * back - .3 * thrown) * w; c.knee += .3 * thrown * w;
+  // one doubles up over it, one is swung round by the hand that holds, and the last is pulled off his heels and falls forward on his knees
+  c.lean += ([.62, .85, 1.15][post] * thrown - [.8, .55, .7][post] * back) * w; c.look += (.3 * back - [.2, .5, .35][post] * thrown) * w; c.twist += [.15, -.7, .5][post] * thrown * w; c.knee += [-.5, .1, .75][post] * thrown * w;
   if (b.dead >= 0) c.knee += .55 * s(board.elements[5], .95, .7); // the boards tip from under him
   c.step[0] = way.step[0] * w; c.step[1] = way.step[1] * w;
   return c;
@@ -58,7 +59,7 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
 export function sway(b: Under, x: number, z: number, out: Float32Array, shot = 0) {
   const post = postAt(x, z), a = TAU * b.phase - [.35, .75, 1.3][post], k = clamp(b.going, 0, 1), big = [1, .8, 1.25][post];
   // one easy with his knees loose, one low over bent knees, one leaning back into the rail behind him with his legs well under him
-  out[0] = [.02, .15, -.09][post] + .09 * k * big * Math.sin(2 * a + .6); out[1] = .17 * k * big * Math.sin(a); out[2] = [.07, .34, .24][post] + k * (.06 + .08 * Math.sin(2 * a)) * big;
+  out[0] = [.02, .15, -.09][post] + .09 * k * big * Math.sin(2 * a + .6); out[1] = .17 * k * big * Math.sin(a); out[2] = [.07, .34, .24][post] + k * (.02 + .3 * (.5 + .5 * Math.sin(2 * a)) ** 3) * big; // each footfall jolts him down on to bent knees, and he comes up again slowly
   // between two shots: up on his toes over the rail to see where it went, hunkered down behind the boards, or leaning back on one leg to rest
   // and all of that is over as soon as they have to hold on
   const held = b.dead >= 0 ? s(b.dead, 0, .2) : b.deed && HOLD[b.deed] ? s(b.u, 0, .15) * (1 - s(b.u, .9, 1)) : 0, idle = (s(shot, .6, .8) + 1 - s(shot, .02, .16)) * (1 - held); out[0] += [.24, .16, -.16][post] * idle; out[1] += [-.05, .04, .16][post] * idle; out[2] += [-.05, .16, 0][post] * idle;
@@ -73,7 +74,9 @@ export function rungs(u: number) { const x = clamp((u - .46) / .32, 0, 1) * RUNG
 export function over(u: number, high: number): [out: number, up: number, round: number] {
   const hang = Math.min(.4, high), rise = .07 * (s(u, .13, .2) - s(u, .27, .32) + s(u, .32, .38) - s(u, .45, .5));
   const out = .5 * ease((u - .19) / .1) + .5 * ease((u - .35) / .12) - ease((u - .16) / .3), low = rungs(u) / RUNGS, fall = clamp((u - .77) / .11, 0, 1) ** 2;
-  return [.38 * out, rise + high + (hang - high) * low - hang * fall, ease((u - .4) / .16)];
+  // standing at the rail with a leg still down he keeps back from it, or his boot goes out through the boards
+  const back = .24 * ease(u / .09) * (1 - ease((u - .17) / .08));
+  return [.38 * out - back, rise + high + (hang - high) * low - hang * fall, ease((u - .4) / .16)];
 }
 const FLAT = 1.62, axis = new T.Vector3(), over90 = new T.Quaternion();
 /** Someone shot on its back tips over as the recording has him, but only until he lies in the air. What the recording turns him further, on to his head, becomes a roll about his own length.

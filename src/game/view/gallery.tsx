@@ -106,8 +106,9 @@ function zombears(o: Partial<Scenario>, only: string) {
   const fall = (from: () => number, z0: number, dir: number): Anim => (t, a) => { const s = Math.max(0, t - from()), u = Math.min(1, s * s * 5 + s * .8); a[2] = z0 + dir * .9 * (1 - Math.exp(-3 * s)); if (s > 0) { tip(a, [1, 0, 0], 1.5 * u * dir); a[1] -= .6 * u; a[8] = 9; a[9] = 0; } };
   if (only === 'attack') {
     let end = 0; const b = bear(0, 6, Math.PI), at: number[] = [], drop = fall(() => end, 0, -1);
-    // every blow throws the guard back a step and bends them over, and they come back for more
-    const foe = g.man('guard', 'home', 0, 0, 0, (t, a) => { for (const q of at) { const s = t - q, u = s > 0 && s < .75 ? Math.sin(Math.PI * Math.sqrt(s / .75)) : 0; if (u && t < end) { tip(a, [1, 0, 0], -.3 * u); a[2] -= .3 * u; } } drop(t, a); }); b.run(0, 2.2).run(0, 1.7, 1.5); for (let i = 0; i < 4; i++) { b.blow(foe, i === 3); at.push(b.now() - 28 / HZ); } end = b.now() - 28 / HZ; b.wait(300);
+    // every blow drives the guard back a pace and bends him over, and it comes after him
+    const BACK = .55, foe = g.man('guard', 'home', 0, 0, 0, (t, a) => { drop(t, a); at.forEach((q, i) => { const s = t - q, u = s > 0 && s < .75 ? Math.sin(Math.PI * Math.sqrt(s / .75)) : 0; if (i < at.length - 1 && s > 0) a[2] -= BACK * (1 - Math.exp(-6 * s)); if (u && t < end) { tip(a, [1, 0, 0], -.42 * u); a[2] -= .12 * u; } }); });
+    b.run(0, 2.2).run(0, 1.7, 1.5); for (let i = 0; i < 4; i++) { b.blow(foe, i === 3); at.push(b.now() - 28 / HZ); if (i < 3) b.run(0, 1.7 - BACK * (i + 1), 1.6); } end = b.now() - 28 / HZ; b.wait(300);
   } else if (only === 'climb') {
     wall(-2.7, 7); const b = bear(0, 6, Math.PI); b.run(0, 1.1).climb(over(0, 1.1)).run(0, -7).wait(200);
   } else if (only === 'hunt') {

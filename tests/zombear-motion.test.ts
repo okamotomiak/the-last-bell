@@ -221,6 +221,26 @@ function leapt(v: Awaited<ReturnType<typeof drawn>>, from: number, to: number) {
   for (let t = from; t < to; t++) { v.draw(t); const c = v.joint('chest'), d = was ? c.distanceTo(was) - Math.hypot(v.a[0] - x, v.a[1] - y, v.a[2] - z) : 0; if (d > far) { far = d; at = t; } was = c; [x, y, z] = v.a; }
   return { far, at };
 }
+test('it pushes itself up the wall off its hind paws: one of them is always on the stone, and both come over the edge', async () => {
+  for (const n of [5, 6]) {
+    const r = battle(n), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, up = c.legs.indexOf('up'), face = c.via[up][2] - .4, top = c.via[up + 1][1];
+    let off = 0, at = 0, over = 0;
+    for (let t = e.tick + 24; t < e.tick + 180; t++) {
+      v.draw(t); const [l, q] = ['padL', 'padR'].map(v.joint), gap = (p: T.Vector3) => Math.max(p.z - face, 0);
+      if (v.joint('head').z < face - 1.3) { over = Math.min(l.y, q.y) - top; break; }
+      const near = Math.min(gap(l), gap(q)); if (near > off) { off = near; at = t - e.tick; }
+    }
+    assert.ok(off < .22, `${n} courses: both hind paws hang ${off.toFixed(2)} m clear of the stone at tick ${at}`);
+    assert.ok(over > -.05, `${n} courses: a hind paw still hangs ${(-over).toFixed(2)} m below the edge as it gathers itself on the top`);
+  }
+});
+
+test('once both hind paws stand on the top of the wall neither of them hops for a single tick', async () => {
+  const r = battle(6), v = await drawn(r), e = r.events.find(q => q.claws)!, top = e.claws!.via[e.claws!.legs.indexOf('up') + 1][1], y = (t: number) => { v.draw(t); return ['padL', 'padR'].map(n => v.joint(n).y); };
+  let t = e.tick + 60; while (Math.min(...y(t)) < top + .04) t++; let was = y(t += 2), hop = 0, at = 0; for (const end = t + 25; t < end; t++) { const now = y(t); now.forEach((q, i) => { if (q - was[i] > hop) { hop = q - was[i]; at = t; } }); was = now; }
+  assert.ok(hop < .05, `a paw jumps ${hop.toFixed(2)} m up at tick ${at}`);
+});
+
 test('whichever of two it is, it comes down off the wall without a jump from one tick to the next', async () => {
   for (const n of [3, 6]) for (const id of ['zombear-1', 'zombear-2']) {
     const r = battle(n), b = r.bodies.find(q => q?.type === 'zombear')!, e = r.events.find(q => q.claws)!; for (const q of r.events) if (q.id === b.id) q.id = id; b.id = id;
@@ -368,4 +388,21 @@ test('thrown off a wall it lands on forepaws that stand before its chest, clear 
   const v = await drawn({ ...r, frames: r.frames.map(q => { if (q.tick < end || q.tick > end + 60) return q; const xf = q.xf.slice(); xf.set(r.frames[frameAt(r, end)].xf.subarray(o, o + 8), o); return { ...q, xf }; }) });
   let least = 9; for (let t = end + 34; t < end + 56; t++) { v.draw(t); const out = Math.sign(v.mesh.position.z - e.claws!.via[2][2]) || 1; for (const n of ['toesL', 'toesR']) least = Math.min(least, (v.joint(n).z - v.joint('pelvis').z) * out); }
   if (process.env.SHOW) console.log('before its rump', least.toFixed(2)); assert.ok(least > .9, `a forepaw is ${least.toFixed(2)} m before its rump`);
+});
+
+test('killed, its shoulders go over before its hips, no paw is carried round in the air, and its hind legs do not lie side by side', async () => {
+  const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), bone = (n: string) => v.mesh.skeleton.bones.findIndex(b => b.name === n), m = new T.Matrix4(), up = (n: string) => v.mesh.quaternion.clone().multiply(new T.Quaternion().setFromRotationMatrix(m.extractRotation(v.mesh.skeleton.bones[bone(n)].matrixWorld)));
+  v.draw(at - 1); const rest = ['chest', 'pelvis'].map(n => up(n).invert()), lean = (n: string, i: number) => new T.Vector3(0, 1, 0).applyQuaternion(up(n).multiply(rest[i])).y; let first = 0, high = 0;
+  for (let t = at + 30; t < at + 60; t++) { v.draw(t); first = Math.max(first, lean('pelvis', 1) - lean('chest', 0)); if (t > at + 36) for (const n of PAWS) high = Math.max(high, v.joint(bone(n)).y); }
+  v.draw(at + 150); const apart = Math.abs(v.joint(bone('hockL')).z - v.joint(bone('hockR')).z);
+  if (process.env.SHOW) console.log('ahead', first.toFixed(2), 'paw', high.toFixed(2), 'hind legs apart', apart.toFixed(2)); assert.ok(first > .25, 'it goes over like a barrel'); assert.ok(high < .56, `a paw is ${high.toFixed(2)} m up as it falls`); assert.ok(apart > .2, 'both hind legs lie alike');
+});
+
+test('beheaded its hips give way right after its shoulders, and the rump does not stand in the air on the stump', async () => {
+  const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, p = new T.Vector3(); (v.motion as unknown as { bare(): boolean }).bare = () => true;
+  const share = (i: number, what: RegExp) => [0, 1, 2, 3].reduce((w, j) => w + (what.test(v.mesh.skeleton.bones[skinIndex.getComponent(i, j)].name) ? skinWeight.getComponent(i, j) : 0), 0);
+  v.mesh.userData = { ...v.mesh.userData, support: v.mesh.userData.support.filter((i: number) => share(i, /head|jaw|ear/) < .5) }; // as the drawn body without a head has it
+  const rump = Array.from({ length: position.count }, (_, i) => i).filter(i => share(i, /pelvis|thigh/) > .5); let high = 0;
+  for (let t = at + 6; t < at + 60; t++) { v.draw(t); high = Math.max(high, rump.reduce((y, i) => Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y), 9)); }
+  if (process.env.SHOW) console.log('rump', high.toFixed(2)); assert.ok(high < .42, `its rump hangs ${high.toFixed(2)} m up`);
 });

@@ -45,11 +45,13 @@ export function dornakScene(g: Show, only: string) {
         put([out + side * far * 1.1 * turn, up, pz + far * .5 * turn], s.yaw - side * Math.PI / 2 * round + side * 2.7 * ease(turn)); a[8] = u < 1 ? ANIM.climb + u * .999 : 0;
       } else if (late) { // each his own way, and none of them up into the air: one headlong over the low rail, one after him downhill over the low front corner and flat on his chest, one off his feet and out sideways into the gap the platform leaves
         const [out, along, up, turn, rest] = [[2.7, 1.5, .4, .5, 60], [2.8, 3.3, .2, .2, 60], [3.9, .3, .4, -1.5, 60]][i];
-        const h = DECK - s.sunk, T1 = (up + Math.sqrt(up * up + 19.6 * (h + .63))) / 9.8, w = Math.min(late, T1), far = w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1))), y = s.yaw + turn * ease(w / T1);
+        const h = DECK - s.sunk, T1 = (up + Math.sqrt(up * up + 19.6 * (h + .63))) / 9.8, w = Math.min(late, T1), on = 1 - Math.exp(-4 * Math.max(0, late - T1)), far = w + [.5, .3, .42][i] * on, y = s.yaw + turn * ease(w / T1);
         put([px + side * out * far, Math.max(late < T1 + rest + .6 ? -.63 : 0, h + up * w - 4.9 * w * w), pz + along * far], y); a[8] = late < .24 ? ANIM.cower + .5 : 0; // he still has hold of the rail as he goes over it
         // his feet stay behind at the rail, so he goes over it head first, toward where he flies. Then he lies stunned
-        const lie = 1.5 * Math.min(1, w / T1) ** .8 * (1 - ease((late - T1 - rest) / .7)), L = Math.hypot(out, along), dx = (side * out * cos + along * sin) / L, dz = (along * cos - side * out * sin) / L, h2 = Math.sin(lie / 2), c2 = Math.cos(lie / 2), sy = a[4], cy = a[6];
-        a[3] = h2 * (dz * cy + dx * sy); a[4] = c2 * sy; a[5] = h2 * (dz * sy - dx * cy); a[6] = c2 * cy; if (lie > .01) a[1] = Math.max(a[1], .26 + .63 * Math.cos(lie)); }
+        const lie = 1.5 * Math.min(1, w / T1) ** .8 * (1 - ease((late - T1 - rest) / .7)), across = [-1.1, .35, 1.2][i] * ease(w / T1), way = Math.atan2(side * out * cos + along * sin, along * cos - side * out * sin) + across, dx = Math.sin(way), dz = Math.cos(way), h2 = Math.sin(lie / 2), c2 = Math.cos(lie / 2), sy = a[4], cy = a[6];
+        a[3] = h2 * (dz * cy + dx * sy); a[4] = c2 * sy; a[5] = h2 * (dz * sy - dx * cy); a[6] = c2 * cy;
+        // two of them come down across the way they fly and roll over once before they lie, the third ploughs on along his chest
+        const over = [-1, 0, 1][i] * Math.PI * on, sr = Math.sin(over), cr = Math.cos(over), [qx, qy, qz, qw] = [a[3], a[4], a[5], a[6]]; a[3] = qx * cr - qz * sr; a[4] = qy * cr + qw * sr; a[5] = qz * cr + qx * sr; a[6] = qw * cr - qy * sr; if (lie > .01) a[1] = Math.max(a[1], .26 + .63 * Math.cos(lie)); }
     });
   });
   if (only === 'attack') { // a wall three courses high. The first blow cracks it, the second goes through
