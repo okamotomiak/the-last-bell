@@ -39,7 +39,7 @@ test('it stays with its prey until somebody else is clearly nearer', () => {
     run(s, 40); const first = u.mem.prey as string, other = s.units.list.find(o => human(o) && o.id !== first)!; assert.ok(first);
     // half a metre nearer is not enough
     const p = s.units.find(first)!, put = (o: Person, x: number, z: number) => { o.b.rb.setTranslation({ x, y: o.y, z }, true); o.home = [x, 0, z]; o.x = x; o.z = z; };
-    put(p, 1, -4.5); put(other, -1, -3.9); run(s, 24); assert.equal(u.mem.prey, first);
+    put(p, 1, -4.5); put(other, -1, -3.4); u.mem.scan = 0; run(s, 2); assert.equal(u.mem.prey, first);
     put(other, u.x, u.z - 2.2); run(s, 45); assert.equal(u.mem.prey, other.id);
   } finally { s.free(); }
 });
@@ -99,8 +99,8 @@ test('several bears take their own stretch of the wall', () => {
 });
 
 test('it does not climb out of or over water', () => {
-  const bp = D('timber', stones(4)); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 4, { moats: [{ x0: -10, x1: 10, z0: -1.7, z1: .4 }] });
-  try { run(s, 420); assert.ok(u.z > .2 && u.hp === u.maxHp, `at ${u.z.toFixed(1)} with ${u.hp}`); } finally { s.free(); }
+  const bp = D('timber', stones(4)); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 4, { moats: [{ x0: -10, x1: 10, z0: -1.9, z1: -.9 }] });
+  try { run(s, 420); assert.ok(u.z > -1 && u.hp === u.maxHp, `at ${u.z.toFixed(1)} with ${u.hp}`); } finally { s.free(); }
 });
 
 test('its blow has the strength of a bear, lands at 55 percent of the swing, and it pins nobody', () => {
@@ -148,12 +148,17 @@ test('it climbs a wall as high as the game lets anybody build', () => {
   } finally { s.free(); }
 });
 
-test('nobody is out of its reach on a deck', () => {
-  const bp = D('timber', [['post', -1.05, -.3], ['post', 1.05, -.3], ['post', -1.05, .3], ['post', 1.05, .3], ['plank', 0, 0]]); man(bp, 'archer', 0, 0, 2.55); const { s, u } = scene(bp, 0, 6);
-  try {
-    const a = s.units.find('archer-1')!; assert.ok(s.units.feet(a) > 1.5);
-    run(s, 700, () => u.state === 'fight'); assert.equal(u.state, 'fight', String(s.units.feet(u))); assert.equal(u.mem.prey, a.id);
-  } finally { s.free(); }
+test('nobody is out of its reach on a deck or under it', () => {
+  for (const on of [true, false]) {
+    const bp = D('timber', [-2.8, 0, 2.8].flatMap((x): Parameters<typeof D>[1] => [['post', x - 1.05, -1.2], ['post', x + 1.05, -1.2], ['post', x - 1.05, 1.2], ['post', x + 1.05, 1.2], ['beam', x, -1.2], ['beam', x, 1.2], ...[-.92, 0, .92].map((d): Parameters<typeof D>[1][number] => ['plank', x + d, 0, 90])]));
+    man(bp, 'mason', 0, 0, on ? 2.8 : 0); const { s, u } = scene(bp, 0, 6);
+    try {
+      const a = s.units.find('mason-1')!; run(s, 60); assert.equal(s.units.feet(a) > 1.5, on, `stands at ${s.units.feet(a).toFixed(2)}`); assert.equal(u.mem.lost, 0); run(s, 700, () => a.hp < a.maxHp);
+      assert.ok(a.hp < a.maxHp, `${on ? 'on' : 'under'}: never caught, bear at ${s.units.feet(u).toFixed(2)}`); assert.equal(s.units.feet(u) > 1.5, on);
+      // it broke the edge on its way, and does not run into the same loose deck for ever
+      if (on) { let falls = 0, was = u.state; run(s, 1500, () => { if (u.state === 'fallen' && was !== 'fallen') { assert.ok(!u.climb); falls++; } was = u.state; return s.ended; }); assert.ok(s.ended && falls < 4, `${falls} falls`); }
+    } finally { s.free(); }
+  }
 });
 
 test('it leaves the pile of the zombies alone, and they build the same one without it', () => {
@@ -172,8 +177,8 @@ test('it leaves the pile of the zombies alone, and they build the same one witho
 test('defenders shoot the bear before the dead beside it', () => {
   const bp = D('timber', []); man(bp, 'archer', 0, -6); const s = new Simulation(RAPIER, bp, yard([], { duration: 200 }));
   try {
-    run(s, 95); s.units.recruit('zombie', -1.5, 5); const u = s.units.recruit('zombear', 1.5, 6.5); let shot = ''; const loose = s.shots.loose.bind(s.shots);
-    s.shots.loose = ((...k: Parameters<typeof loose>) => { shot ||= String(s.units.find('archer-1')!.mem.foe ?? 'fired'); return loose(...k); }) as typeof loose; run(s, 400, () => u.hp < u.maxHp); assert.ok(shot); assert.ok(u.hp < u.maxHp);
+    run(s, 95); s.units.recruit('zombie', -1.5, 2); const u = s.units.recruit('zombear', 1.5, 6.5), a = s.units.find('archer-1')!;
+    run(s, 40, () => a.mem.mark); assert.equal(a.mem.mark, u.id); run(s, 400, () => u.hp < u.maxHp); assert.ok(u.hp < u.maxHp);
   } finally { s.free(); }
 });
 

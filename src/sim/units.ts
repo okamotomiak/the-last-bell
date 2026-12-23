@@ -737,7 +737,8 @@ export class Units {
     }
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation());
     if (u.resolve) u.resolve.reaction = undefined;
-    if (u.climb && u.type === 'zombear') { const y = (u.climb.link as ClawLink).yaw; rb.setLinvel({ x: -Math.sin(y) * .9, y: 0, z: -Math.cos(y) * .9 }, true); } // clear of the wall
+    if (u.type === 'zombear') rb.setAngularDamping(3); // short and round, it would roll away and never get up
+    if (u.climb && u.type === 'zombear') { const y = (u.climb.link as ClawLink).yaw; if (by && S.body(by) && !this.find(by)) { u.mem.badX = u.x; u.mem.badZ = u.z; } /* something loose hangs there: it tries another place first */ rb.setLinvel({ x: -Math.sin(y) * .9, y: 0, z: -Math.cos(y) * .9 }, true); } // clear of the wall
     u.climb = null; u.leap = undefined; u.sweep = undefined; u.mem.job = ''; u.face = null;
     if (u.cap > 0.25) S.emit('capture-lost', u.id, `${label(u.id)} lost the bell after ${u.cap.toFixed(1)} s`, p, { other: by ?? undefined, inferred: why });
     u.cap = 0; u.since = S.tick; this.fright(u, this.calm(u), 'fall'); u.seat = null; u.path = []; u.ok = false; u.pose = 0; u.hold = 0; rb.lockRotations(false, true); u.b.col.setFriction(0.8); u.b.col.setCollisionGroups(THIN); u.mem.thin = 0; const lv = rb.linvel();

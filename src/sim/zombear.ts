@@ -130,7 +130,7 @@ function search(us: Units, u: Person) {
     if (l >= 0 && b >= 0) { const m = step(-1, 1); if (m >= 0) relax(c, m, 1.4142); } if (r >= 0 && b >= 0) { const m = step(1, 1); if (m >= 0) relax(c, m, 1.4142); }
     for (const f of faces.get(c) ?? []) {
       const foot = H[f.c] > H[f.a] + STEP ? f.a : f.b, x = n.x(foot), z = n.z(foot);
-      relax(c, f.b, 8 + (H[f.c] - H[f.a]) * 9 + (H[f.c] - H[f.b]) * 5 + (taken.some(p => Math.hypot(p[0] - x, p[2] - z) < 1.3) ? 30 : 0) + (us.horde?.near(x, z) ? 60 : 0));
+      relax(c, f.b, 8 + (H[f.c] - H[f.a]) * 9 + (H[f.c] - H[f.b]) * 5 + (taken.some(p => Math.hypot(p[0] - x, p[2] - z) < 1.3) ? 30 : 0) + (Math.hypot(Number(u.mem.badX ?? 1e6) - x, Number(u.mem.badZ ?? 0) - z) < 1.5 ? 60 : 0) + (us.horde?.near(x, z) ? 60 : 0));
     }
   }
   const ok = first >= 0 || cd < 1.2; if (first < 0 && ok) first = closest;
