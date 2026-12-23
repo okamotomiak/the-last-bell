@@ -7,17 +7,18 @@ import { beast, path, killed } from './beasts.ts';
 import { applyTest } from '../src/game/designerTest.ts';
 import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
 import { AnimalMotion } from '../src/game/view/animalMotion.ts';
+import { sole } from '../src/game/view/contact.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
 /** One bear after one person, with a wall of stones between them when there are courses, or with the person up on it. */
-function battle(courses: number, who: 'mason' | 'guard' = 'mason', up = false) {
+function battle(courses: number, who: 'mason' | 'guard' = 'mason', up = false, /** killed this many ticks into its climb */ shot = 0) {
   const bp = D('timber', stones(courses), up ? 'mortar' : undefined); if (!up) man(bp, who, 0, -6); const s = new Simulation(RAPIER, bp, yard([], { duration: 200 })), r = newRecording(1, bp, s.s);
   const feed = () => applyTest(r, { data: s.drain() } as Parameters<typeof applyTest>[1], true);
-  for (let i = 0; i < 95; i++) s.step(); if (up) { const n = s.nav, c = n.cell(-2.6, -2.4); s.units.enlist({ id: 'mason-9', kind: 'mason', x: n.x(c), y: n.height[c], z: n.z(c), yaw: 0 }); } s.units.recruit('zombear', up ? 2.4 : .4, up ? 3 : 5); for (let i = 1; i <= 780; i++) { s.step(); if (i % 60 === 0) feed(); } s.free(); return r;
+  for (let i = 0; i < 95; i++) s.step(); if (up) { const n = s.nav, c = n.cell(-2.6, -2.4); s.units.enlist({ id: 'mason-9', kind: 'mason', x: n.x(c), y: n.height[c], z: n.z(c), yaw: 0 }); } s.units.recruit('zombear', up ? 2.4 : .4, up ? 3 : 5); let on = 0; for (let i = 1; i <= 780; i++) { s.step(); const u = shot ? s.units.list.find(o => o.type === 'zombear')! : undefined; if (u?.climb && ++on === shot) for (let k = 0; k < 9; k++) s.units.hurt(u, 1, 'x', 'Test', 'bolt', 'body', [0, 0, -1]); if (i % 60 === 0) feed(); } s.free(); return r;
 }
 async function drawn(r: ReturnType<typeof battle>) {
   const mesh = await beast('zombear'), motion = new AnimalMotion(), idx = indexOf(r), b = r.bodies.find(v => v?.type === 'zombear')!, a = new Float32Array(POSE);
-  const draw = (tick: number, m = motion) => { pose(r, b.slot, tick, frameAt(r, tick), a); m.apply(mesh, 'zombear', b, a, a[1] - b.dims[0] - b.dims[1], tick, .32, r, idx, [], true); mesh.updateMatrix(); };
+  const draw = (tick: number, m = motion) => { pose(r, b.slot, tick, frameAt(r, tick), a); m.apply(mesh, 'zombear', b, a, sole(a, b.dims), tick, .32, r, idx, [], true); mesh.updateMatrix(); };
   const joint = (name: string) => new T.Vector3().setFromMatrixPosition(mesh.skeleton.bones.find(v => v.name === name)!.matrixWorld).applyMatrix4(mesh.matrix);
   return { mesh, motion, idx, b, a, draw, joint };
 }
@@ -51,11 +52,13 @@ test('the paw or the jaws are at their mark when the blow lands', async () => {
   }
 });
 
-test('it goes on for half a second after its death, then drops, lies on the ground and never moves again', async () => {
+test('it staggers on for a third of a second after its death, then drops, lies on the ground and never moves again', async () => {
   const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), p = new T.Vector3(), pos = v.mesh.geometry.attributes.position;
   const low = (t: number) => { v.draw(t); let y = 9; for (let i = 0; i < pos.count; i += 3) y = Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y); return y; };
   const chest = v.mesh.skeleton.bones.findIndex(b => b.name === 'chest'), y = (t: number) => { v.draw(t); return v.joint(chest).y; };
-  assert.ok(y(at + 24) > y(at - 1) - .2, 'it fell at once'); assert.ok(y(at + 110) < .7, `still up at ${y(at + 110).toFixed(2)}`); const l = low(at + 200); assert.ok(l > -.12 && l < .02, `lowest point at ${l.toFixed(2)}`);
+  assert.ok(y(at + 14) > y(at - 1) - .3, 'it fell at once');
+  // It is never held in one pose: head, chest or hips move at every moment until it is down.
+  const sees = ['head', 'chest', 'pelvis'], spots = (t: number) => { v.draw(t); return sees.map(n => v.joint(v.mesh.skeleton.bones.findIndex(b => b.name === n))); }; for (let t = at; t < at + 56; t += 8) { const a = spots(t), b = spots(t + 8), far = Math.max(...a.map((q, i) => q.distanceTo(b[i]))); assert.ok(far > .1, `it stands frozen ${t - at} ticks after its death, ${far.toFixed(2)} m in 8 ticks`); } assert.ok(y(at + 110) < .7, `still up at ${y(at + 110).toFixed(2)}`); const l = low(at + 200); assert.ok(l > -.12 && l < .02, `lowest point at ${l.toFixed(2)}`);
   const rest = PAWS.map(n => v.mesh.skeleton.bones.findIndex(b => b.name === n)), still = (t: number) => { v.draw(t); return rest.map(i => v.joint(i)); }, a = still(at + 220), b = still(at + 400); a.forEach((q, i) => assert.ok(q.distanceTo(b[i]) < .02));
 });
 
@@ -85,4 +88,17 @@ test('up on a wall its paws come down on the stone', async () => {
     v.draw(t); for (const k of ['toesL', 'toesR', 'padL', 'padR']) { const q = v.joint(k), p = was.get(k); if (p && q.y > 2.5 && p.distanceTo(q) < .012) { n++; out = Math.max(out, Math.abs(q.z + 2.4) - .26); } was.set(k, q); }
   }
   assert.ok(n > 4, 'never up there'); assert.ok(out < .2, `a paw stands ${out.toFixed(2)} m outside the wall`);
+});
+
+test('killed on a wall it comes away from it with slack legs, and lies outside the stone with its head away', async () => {
+  for (const shot of [70, 170]) {
+    const r = battle(5, 'mason', false, shot), v = await drawn(r), down = v.idx.down.get(v.b.id)!, z = [-2.4 - .26, -2.4 + .26], at = v.mesh.geometry.attributes.position, p = new T.Vector3(); assert.ok(down, 'it lives'); let deep = 0, under = 0, bent = 0; const legs = () => { const m = v.mesh.matrix.clone().invert(); return PAWS.map(n => v.joint(n).applyMatrix4(m)); };
+    v.draw(down); const first = legs(), start = v.joint('chest').y;
+    for (let t = down; t < down + 150; t += 3) {
+      v.draw(t); if (t < down + 30) legs().forEach((q, i) => { bent = Math.max(bent, q.distanceTo(first[i])); });
+      for (let i = 0; i < at.count; i += 5) { v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix); under = Math.max(under, -p.y); if (p.y < 2.5 && p.z > z[0] && p.z < z[1]) deep = Math.max(deep, Math.min(p.z - z[0], z[1] - p.z)); }
+    }
+    assert.ok(start > 1.1, `it was only ${start.toFixed(2)} m up`); assert.ok(deep < .12, `${deep.toFixed(2)} m into the wall`); assert.ok(under < .16, `${under.toFixed(2)} m into the ground`); assert.ok(bent > .3, `its legs moved ${bent.toFixed(2)} m`);
+    const out = (n: string) => Math.abs(v.joint(n).z + 2.4); v.draw(down + 150); assert.ok(out('head') > out('pelvis') + .8, 'its head lies at the wall'); assert.ok(v.joint('chest').y < .8, 'it does not lie');
+  }
 });

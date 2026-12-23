@@ -138,7 +138,7 @@ function zombears(o: Partial<Scenario>, only: string) {
     b.climb({ via: [[1.6, top, .1], [1.6, top, -face - HANG], [1.6, 0, -face - HANG], [1.6, 0, -1.2]], legs: ['off', 'down', 'away'], yaw: Math.PI }).run(2.8, -3.1).blow(foe, true); end = b.now() - 28 / HZ; b.wait(300);
   } else if (only === 'death') {
     bear(-3, 9, Math.PI).run(-3, .6).die(); wall(1, 5); bear(2.8, 8, Math.PI).run(2.8, 1.1).climb(over(2.8, 1.1), HEAVE * 3.6).die(true);
-  } else bear(0, -14, 0).run(0, 1).wait(300);
+  } else bear(-4, 11, Math.PI).run(-4, 5).run(1.5, 1).wait(300);
   const first = g.make().bodies.length - g.extra.length; for (const e of g.blows) { e.from += first; e.to += first; }
   return g;
 }

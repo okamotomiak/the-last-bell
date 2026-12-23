@@ -7,7 +7,7 @@ import { hash } from '../../sim/math.ts';
 import { CLAWS, HANG, HEAVE, type Climb } from '../../sim/zombear.ts';
 import { ANIM, HZ, QP, QS, STRIDE } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, type Recording } from '../recording.ts';
-import { CH, newPose, type BeastRig, type Pose } from './beastRig.ts';
+import { CH, newPose, type AnimalModel, type BeastRig, type Pose } from './beastRig.ts';
 import type { Steps } from './beastGait.ts';
 import { add, lift } from './beastPose.ts';
 
@@ -85,12 +85,14 @@ export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number
   const fit = s(Math.sin(t * .9), -.4, .5), chew = .5 + .5 * Math.sin(t * 7.3 + 2 * Math.sin(t * 2.1));
   p.jaw += ((.32 + .3 * run + .5 * fit * chew) - p.jaw) * free; p.ears = .6; p.tail -= .2; p.breath = 0;
 }
-/** The first half second after the blow that ends it: it does not notice, and goes on. */
-export const LATE = .5;
+/** Just after the blow that ends it, in seconds: it does not notice, and staggers on. */
+export const LATE = .35;
 export function linger(p: Pose, rig: BeastRig, age: number) {
-  const w = s(age, 0, .2) * (1 - s(age, LATE, LATE + .3)), u = clamp(age / LATE, 0, 1);
-  p.y -= rig.hip * (.05 + .1 * u) * w; p.pitch += .12 * u * w; p.roll += .08 * Math.sin(u * 7) * w; p.neck += .3 * u * w; p.head += .34 * u * w; p.jaw += (.9 - p.jaw) * w;
-  lift(p, rig, 0, [.03, .16 * Math.sin(Math.PI * u), .1 + .16 * u, .5, .5], w * .8 * Math.sin(Math.PI * u));
+  const w = s(age, 0, .1) * (1 - .6 * s(age, LATE + .2, LATE + .7)), h = s(age, 0, .1) * (1 - s(age, LATE + .02, LATE + .36)), u = clamp(age / LATE, 0, 1), on = 1 - s(age, LATE * .8, LATE + .1);
+  // One forepaw gropes ahead, the other knee gives, the weight pitches over it and the head swings after.
+  p.y -= rig.hip * (.05 + .2 * u * u) * h; p.pitch += .22 * u * h; p.x += .1 * Math.sin(Math.PI * u) * w; p.roll += .2 * Math.sin(u * 4.4) * w; p.bend += .24 * Math.sin(u * 4.4 + .5) * w; p.yaw += .12 * u * w;
+  p.neck -= (.16 * h + .12 * w) * u; p.head -= .1 * u * w; p.headYaw += .5 * Math.sin(u * 5.2) * w; p.headRoll += .3 * Math.sin(u * 4 - .6) * w; p.jaw += (.9 - p.jaw) * w;
+  lift(p, rig, 0, [.06, .2 * Math.sin(Math.PI * u), .06 + .3 * u, .5, .5], s(age, 0, .1) * on); lift(p, rig, 3, [.08, .1 * Math.sin(Math.PI * s(u, .3, 1)), .2 * s(u, .3, 1), .4, .4], s(u, .2, .4) * on);
 }
 /** Nothing under it: the legs keep running on air. */
 export function flail(p: Pose, rig: BeastRig, tick: number, w: number) {
@@ -110,7 +112,7 @@ const HOLD = [[.8, .3], [.74, .32], [-.56, .36], [-.6, .34]];
 const SHORT = .4;
 interface Fold { x: number[]; y: number[]; z: number[]; at: number[]; tilt: number[]; corner: number[]; edge: number[] }
 export interface Way {
-  tick: number; c: Climb; end: number; fell: boolean; cold: boolean; /** how far behind its foothold it began, a gap the battle closes as it climbs */ off: number; fold: Fold; sin: number; cos: number;
+  tick: number; c: Climb; end: number; fell: boolean; cold: boolean; /** seconds from its death on the wall to the ground */ land?: number; /** how far behind its foothold it began, a gap the battle closes as it climbs */ off: number; fold: Fold; sin: number; cos: number;
   /** distance travelled at each point of the path, where that lies on the line, and how many strokes were made by then */ d: number[]; s: number[]; n: number[];
   up?: [low: number, high: number, rise: number]; down?: [high: number, low: number, fall: number]; /** the stroke at which it lets itself drop */ let: number;
 }
@@ -239,6 +241,7 @@ const squat = (rig: BeastRig, y: number) => clamp(1 + y / (rig.hip * .45), .4, 1
 
 /** Ticks from the run to the wall, and from the wall back to the ground. */
 const IN = 16, UP = 16, OUT = 24, was = new T.Vector3(), foot = [0, 1, 2, 3].map(() => new T.Vector3()), inv = new T.Quaternion();
+const died = new Float32Array(POSE), HUNG = { W: undefined as unknown as Way, side: 0, low: 0, long: 0, d: 0, yaw: 0 };
 /** The climbs of one recording. */
 export class Climbs {
   private of?: Recording; private read = 0; private by = new Map<string, Way[]>();
@@ -261,6 +264,42 @@ export class Climbs {
     return tick < W.end + OUT ? W : undefined;
   }
   private far(W: Way, xf: ArrayLike<number>, o: number, dims: readonly number[]) { return progress(W, xf[o] / QP, xf[o + 1] / QP - dims[0] - dims[1] - .02, xf[o + 2] / QP); }
+  /** The climb it was killed on, if it was hanging on a face then. */
+  hung(r: Recording, b: { id: string; slot: number; dims: readonly number[] }, down: number) {
+    const W = this.find(r, b.id, b.slot, down); if (!W || W.end === Infinity || down - W.end > 4 || !pose(r, b.slot, W.end, frameAt(r, W.end), died)) return;
+    const y = died[1] - b.dims[0] - b.dims[1] - .02, d = progress(W, died[0], y, died[2]), side = W.up && d <= W.up[1] + .05 ? 1 : W.down && d >= W.down[0] - .3 ? -1 : 0; if (!side) return;
+    const low = side > 0 ? W.fold.y[0] : W.fold.y[W.fold.y.length - 1], h = y - low; if (h < .3) return;
+    HUNG.W = W; HUNG.side = side; HUNG.low = low; HUNG.long = this.fell(W, r, b, low, h); HUNG.d = d; HUNG.yaw = W.c.yaw + (side > 0 ? Math.PI : 0); return HUNG;
+  }
+  /** Seconds until it reaches the ground. It may catch on the edge for a moment on the way. */
+  private fell(W: Way, r: Recording, b: { slot: number; dims: readonly number[] }, low: number, h: number) {
+    if (W.land) return W.land; const fs = r.frames, o = b.slot * STRIDE; let i = frameAt(r, W.end);
+    for (; i < fs.length && fs[i].tick < W.end + 240; i++) if (b.slot < fs[i].n && fs[i].xf[o + 1] / QP - low < b.dims[0] + b.dims[1] + .12) return W.land = Math.max(.12, (fs[i].tick - W.end) / HZ);
+    return Math.max(Math.sqrt(2 * h / 9.81), (fs[Math.min(i, fs.length - 1)].tick - W.end) / HZ + .1);
+  }
+  /** Killed on the wall it lets go at once: it tips back off the stone with slack legs, strikes the ground and goes over, head away from the wall.
+   *  `mesh` and `p` are how it lies in the end, `a` the recorded body, `age` seconds since. */
+  drop(H: typeof HUNG, rig: BeastRig, p: Pose, mesh: AnimalModel, a: Float32Array, age: number, tick: number, seed: number) {
+    const { W, side, long, d } = H, slack = s(age, .02, .3), lie = s(age, long - .06, long + .5);
+    if (lie < 1) {
+      cling(W, rig, d, W.end, seed); inv.copy(turn).invert(); const k = squat(rig, wall.y);
+      for (let i = 0; i < 4; i++) {
+        const g = p.paw[i], o = rig.limbs[i].side, home = rig.home[i], sway = .05 * Math.sin(tick * .21 + i * 1.7) * slack; rel.subVectors(feet[i], place).applyQuaternion(inv);
+        const x = lerp(rel.x, home.x + o * .12, slack), y = lerp(rel.y / k, i < 2 ? .34 : .3, slack), z = lerp(rel.z, home.z + side * (i < 2 ? .3 : .22) + sway, slack);
+        g[0] = lerp(x, g[0], lie); g[1] = lerp(y, g[1], lie); g[2] = lerp(z, g[2], lie); g[3] = lerp(lerp(pads[i][0], .8, slack), g[3], lie); g[4] = lerp(lerp(pads[i][1], .6, slack), g[4], lie); g[5] = lerp(.2, g[5], lie);
+      }
+      for (const c of CH) wall[c] *= 1 - slack * .8; wall.neck += (side > 0 ? -.3 : .2) * slack; wall.head += (side > 0 ? -.3 : .1) * slack; wall.headYaw += .3 * Math.sin(age * 5) * slack; wall.flex -= .16 * slack; wall.bend += .16 * slack; wall.jaw += .5 * slack;
+      for (const c of CH) p[c] = lerp(wall[c], p[c], lie);
+      place.x += a[0] - died[0]; place.y += a[1] - died[1]; place.z += a[2] - died[2];
+      turn.multiply(q.setFromAxisAngle(X.set(1, 0, 0), -.75 * s(age, 0, long + .15)));
+      mesh.position.lerpVectors(place, mesh.position, lie); mesh.quaternion.copy(turn.slerp(inv.copy(mesh.quaternion), lie));
+    }
+    rig.solve(p); rig.write(mesh, 0);
+    // Whatever the battle's small body did, the big one stays above the ground and outside the stone.
+    const c = W.fold.corner[side > 0 ? 0 : W.fold.corner.length - 1]; on(W, c, spot); let low = Infinity, out = Infinity;
+    for (let i = 0, n = mesh.geometry.attributes.position.count; i < n; i += 37) { mesh.getVertexPosition(i, rel).applyQuaternion(mesh.quaternion).add(mesh.position); low = Math.min(low, rel.y); out = Math.min(out, ((spot.x - rel.x) * W.sin + (spot.z - rel.z) * W.cos) * side); }
+    mesh.position.y += Math.max(0, H.low - .06 - low); const push = Math.max(0, .03 - out) * side; mesh.position.x -= W.sin * push; mesh.position.z -= W.cos * push;
+  }
   /** Which paws hold, one bit each. */
   grip() { return planted.reduce((m, q, i) => m | (q.held ? 1 << i : 0), 0); }
   /** Whether the climb is all there is to see. */

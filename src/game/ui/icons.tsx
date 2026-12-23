@@ -19,7 +19,7 @@ cuts.forEach((row, y) => row.forEach((name, x) => {
   positions.set(name, `${100 * x / (row.length - 1)}% ${100 * y / (cuts.length - 1)}%`);
 }));
 
-for (const [key, source] of [['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['orcbow', 'bowman'], ['zombie', 'people'], ['troll', 'hammer'], ['golem', 'stone'], ['zombear', 'sally']]) {
+for (const [key, source] of [['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['orcbow', 'bowman'], ['zombie', 'people'], ['troll', 'hammer'], ['golem', 'stone']]) {
   positions.set(key, positions.get(source) ?? positions.get('footman')!);
 }
 
@@ -34,6 +34,7 @@ function cut(name: string, size: number): CSSProperties {
 export type IconName = string;
 /** Newer things, drawn here until the woodcut sheet has them. */
 const DRAWN: Record<string, string> = {
+  zombear: 'M6 22c-3-1-3-4-1-6 2-3 4-4.5 7-4.5s5 1.5 7 4.5c2 2 2 5-1 6-2 .6-4-1-6-1s-4 1.6-6 1zM1.2 12.4a2 2.6 0 1 0 4 0 2 2.6 0 1 0-4 0zM6.2 8.2a2 2.8 0 1 0 4 0 2 2.8 0 1 0-4 0zM13.8 8.2a2 2.8 0 1 0 4 0 2 2.8 0 1 0-4 0zM18.8 12.4a2 2.6 0 1 0 4 0 2 2.6 0 1 0-4 0zM1.8 9.2L1.5 5l3 3.8zM6.9 4.8L7.5.5l2.2 4zM14.3 4.5L16.5.5l.6 4.3zM19.5 8.8l3-3.8-.3 4.2z',
   steps: 'M2 21v-5h6v-5h6V6h8v15h-4v-9h-2v9H6v-3H4v3z',
   stairs: 'M1 22v-4h4v-4h4v-4h4V6h4V2h6v20h-3V9h-2v13h-3v-9h-2v9h-2v-5H8v5H6v-2H4v2z',
   pile: 'M2 22v-3h20v3zM4 18v-6h7v6zm9 0v-6h7v6zM8 11V5h8v6z',
