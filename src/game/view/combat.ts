@@ -191,7 +191,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   }
   // for a killing cut the blade is first drawn back level, out to the side
   const b = d.cleave ? SIDEWAYS : blow.back, e = blow.through, whip = go * u; // the blade comes last
-  const over = d.cleave ? waist(d.cleave / k) : 0; // one for the waist goes back over the shoulder and stays up there till it comes down and across, in one sweep
+  const over = d.cleave ? clamp((1.3 - d.cleave / k) * 4, 0, 1) : 0; // one for the waist goes back over the shoulder and stays up there till it comes down and across, in one sweep
   toward(back, b[0], b[1], b[2], b[3] - .7 * over, b[4], b[5]);
   if (d.cleave) F[GP] -= (1.1 - .45 * over) * Math.sin(PI * back) * (1 - go); // up on end while it turns, or it would be whipped across whoever stands there on its way back
   wield(mix(F[GX], hand[0], go), mix(F[GY], hand[1], go), mix(F[GZ], hand[2], go), mix(F[GP], pitch, whip), mix(F[GW], yaw, whip), mix(F[GO], blow.lands[2], go));
@@ -204,13 +204,11 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (w.board) shield(shows * .65, (blow.clip === 'back' ? .3 : .2), w.board === 'tower' ? .94 : 1.1, .37, -.05, .4);
 }
 
-/** 1 for a cut through the waist, 0 for one through the neck. */
-const waist = (high: number) => clamp((1.54 - high) * 2, 0, 1);
 /** The level part of a killing cut, in the hands and the trunk. high: at what height, by: how much of it shows. */
 function level(p: number, high: number, by: number) {
   // A killing cut swoops in from the side, is level and through them as it lands, and is held a moment beyond.
   // One through the waist waits longer, with the blade up beside the shoulder, and comes round faster: it must not lie across whoever still stands there whole.
-  const down = clamp(1.54 - high, 0, 1), low = waist(high), cut = 2 * seg(p, .42 + .04 * low, .68 - .04 * low) - 1, dip = cut < 0 ? cut * cut : 0;
+  const down = clamp(1.54 - high, 0, 1), low = clamp(down * 2, 0, 1), cut = 2 * seg(p, .42 + .04 * low, .68 - .04 * low) - 1, dip = cut < 0 ? cut * cut : 0;
   // Until it lands the trunk turns less than after, or the elbow goes into the ribs.
   F[OW] = mix(F[OW], (cut < 0 ? .14 : .4) * cut, by); F[TY] = mix(F[TY], (cut < 0 ? .11 : .4) * cut, by); F[HW] = mix(F[HW], (cut < 0 ? -.2 : -.38) * cut, by); F[TP] = mix(F[TP], .2 + .7 * down, by); F[TR] *= 1 - by; F[HY] = mix(F[HY], .02, by); F[GE] = mix(F[GE], 1, by);
   // It starts from behind the hip, and past them it runs on round to the other side until the arms stop it.
