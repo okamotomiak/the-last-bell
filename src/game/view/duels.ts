@@ -2,7 +2,7 @@
 // optional so older recordings still play their original combat animations.
 import * as THREE from 'three';
 import { ANIM, type Exchange } from '../../sim/tune.ts';
-import { dogPose, type DogPose } from './dogPose.ts';
+import { clings, dogPose, type DogPose } from './dogPose.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 export interface Duel {
@@ -12,7 +12,9 @@ export interface Duel {
   /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number; /** the same for the one it goes through */ cloven?: number;
   /** the blow this wind-up ends in, once the recording has got that far */ lands?: Exchange;
   /** the same for the blow that is coming at them */ comes?: Exchange;
-  /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number;
+  /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number; /** that blow, and how high it cut something off, if it did and that is only just over */ last?: Exchange; cut?: number;
+  /** how far that swing would have got by now. It is drawn to its end, or the blade would stop dead in the man it felled */ after?: number;
+  /** what comes is the paw of a great beast, with its whole weight behind it */ paw?: boolean;
   guard: number;
   reaction: number;
   facing: number;
@@ -23,14 +25,14 @@ export interface Duel {
   /** how far they stand on guard because an enemy is near, and how far they turn to that enemy */ ready: number; turn: number;
   /** steps back and to the left, to leave room between two fighters and between two of a crowd */ back: number; aside: number; away?: number;
   /** a number that stays the same through one blow, the own one and the one that comes, so each can be another kind of blow */ blow: number; theirs: number;
-  /** what the one in front has in hand */ foe: string;
+  /** what the one in front has in hand */ foe: string; /** the one the own blow lands on lies on the ground by then */ floored?: boolean;
   /** with two enemies in reach the feet stand between them: how far trunk and weapon turn back to the one they fight, and the shield to the other */ twist?: number; flank?: number;
   /** where the own shield has to stop, because an enemy's begins there: which way that is on the ground, and how far off. Up to six */ walls?: Float32Array;
   /** sums while it is worked out */ own: number; sin: number; cos: number; sum: number;
 }
 
 const a = new Float32Array(POSE), b = new Float32Array(POSE), past = new Float32Array(POSE);
-const smooth = THREE.MathUtils.smoothstep;
+const smooth = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp;
 /** How far ahead the end of a wind-up is looked for: the longest one there is, in ticks. */
 const LEAD = 75;
 /** Those who came to fight at arm's length. The rest only fight back when they are hit. */
@@ -50,7 +52,7 @@ export class Duels {
   private latest = new Map<number, Exchange>();
   private next = new Map<number, Exchange>();
   private began = new Map<number, Exchange>();
-  private home = new Map<number, number>();
+  private home = new Map<number, Exchange>();
   private active = new Map<number, Duel>();
   private people: Near[] = [];
   clear() { this.active.clear(); }
@@ -64,8 +66,8 @@ export class Duels {
       this.pool.set(slot, d);
     }
     d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
-    d.incoming = d.swing = d.lands = d.comes = undefined;
-    d.bite = undefined; d.walls!.fill(9); d.twist = d.flank = 0;
+    d.incoming = d.swing = d.lands = d.comes = d.after = undefined; d.floored = false;
+    d.bite = undefined; d.paw = false; d.walls!.fill(9); d.twist = d.flank = 0;
     this.active.set(slot, d);
     return d;
   }
@@ -86,8 +88,8 @@ export class Duels {
       if (e.tick > tick + LEAD) break;
       if (e.tick > tick) { if (e.result !== 'chop' && !this.next.has(e.from) && this.latest.get(e.from)?.result === 'windup') this.next.set(e.from, e); continue; }
       if (e.result === 'windup') this.began.set(e.from, e);
-      if (e.result !== 'chop') this.latest.set(e.from, e);
-      if (e.result === 'hit') this.home.set(e.from, tick - e.tick);
+      if (e.result !== 'chop' && !(r.bodies[e.from]?.animal === 'dog' && clings(events, i, tick))) this.latest.set(e.from, e);
+      if (e.result === 'hit') this.home.set(e.from, e);
     }
     // A blow that was broken off lands on nobody.
     for (const e of this.next.values()) if (e.result === 'windup') this.next.delete(e.from);
@@ -99,7 +101,7 @@ export class Duels {
     for (const d of this.active.values()) { d.facing = Math.atan2(d.sin, d.cos); d.gap /= d.sum || 1; d.height /= d.sum || 1; }
     this.stand(r, ix, tick, fi, only);
     for (const [slot, d] of this.active) {
-      d.since = this.home.get(slot);
+      d.last = this.home.get(slot); d.since = d.last && tick - d.last.tick;
       d.turn = Math.max(d.weight, d.turn);
       // Room to swing in: both give way by the same amount, so what they share stays half way between them.
       d.back = Math.min(.17, Math.max(d.away ?? 0, (1.24 - d.gap) * .5)) * d.turn;
@@ -116,22 +118,26 @@ export class Duels {
     const src = r.bodies[e.from], dst = r.bodies[to];
     if (!src || !dst || !alive(src, tick) || !alive(dst, tick)) return;
     if (!pose(r, e.from, tick, fi, a) || !pose(r, to, tick, fi, b)) return;
-    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, p = a[8] - (giant ? ANIM.sweep : ANIM.strike);
+    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, ended = !pass && e.result === 'hit' && (a[8] < 1 || age < 3) && pose(r, e.from, e.tick + 2, frameAt(r, e.tick + 2), past) && past[8] < 1.4, p = ended ? .55 + age * .55 / clamp(e.tick - (this.began.get(e.from)?.tick ?? 0), 20, 40) : a[8] - (giant ? ANIM.sweep : ANIM.strike);
     if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) return;
     // Whoever the club sent flying is out of it: it was swung at where they stood.
     if (giant && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
     const dx = b[0] - a[0], dz = b[2] - a[2], gap = Math.hypot(dx, dz);
-    if (gap < .15 || gap > (giant ? 3 : 1.85) || Math.abs(b[1] - a[1]) > 1.1) return;
+    const bear = src.type === 'zombear'; // it reaches as far as it is long
+    if (gap < .15 || gap > (giant ? 3 : bear ? 2.4 : 1.85) || Math.abs(b[1] - a[1]) > 1.1) return;
     const yaw = Math.atan2(dx, dz);
     const bite = src.animal === 'dog' && (ready || e.result === 'hit') && (ix.down.get(src.id) ?? Infinity) > tick
       ? dogPose(e, tick, p, gap) : undefined;
-    const strength = ready ? smooth(p, .18, .52) : Math.max(bite?.hold ?? 0, 1 - smooth(age, 1, 19));
+    const strength = ready ? smooth(p, .18, bear ? .44 : .52) : Math.max(bite?.hold ?? 0, 1 - (bear ? smooth(age, 12, 34) : smooth(age, 1, 19)));
     const kind = kindOf(this.began.get(e.from) ?? e);
     if (!pass) {
       if (!(p >= 0 && p < 1 && (ready || p > .45))) return;
       const attacker = this.member(e.from);
-      attacker.swing = e; attacker.blow = kind;
+      attacker.swing = e; attacker.blow = kind; if (ended) attacker.after = p;
       attacker.lands = ready ? this.next.get(e.from) : e;
+      // Between the last frame of a swing and the one after it the recording holds it still, just before it lands. It is drawn on, so the blade comes in at full speed.
+      const left = ready && attacker.lands?.result === 'hit' ? attacker.lands.tick - tick : 9; if (left < 3 && pose(r, e.from, tick + left + 2, frameAt(r, tick + left + 2), past) && past[8] < 1.4) attacker.after = Math.max(p, .55 - left * .55 / clamp(tick + left - e.tick, 20, 40));
+      const land = attacker.lands; attacker.floored = land?.result === 'hit' && pose(r, land.to, land.tick, frameAt(r, land.tick), past) && 1 - 2 * (past[3] * past[3] + past[5] * past[5]) < .6;
       const weight = ready ? .2 + smooth(p, 0, .3) * .8 : giant ? 1 - smooth(p, .85, 1) : 1 - smooth(age, 8, 26);
       look(attacker, yaw, weight * weight, gap, (b[1] - a[1]) * .5, weight);
       attacker.own = weight; attacker.foe = foeOf(dst);
@@ -143,9 +149,9 @@ export class Duels {
     if (strength >= target.guard) {
       target.incoming = e; target.theirs = kind;
       target.comes = !ready ? e : this.next.get(e.from)?.to === to ? this.next.get(e.from) : undefined;
-      target.bite = bite;
+      target.bite = bite; target.paw = bear;
       target.guard = strength;
-      target.reaction = ready ? 0 : smooth(age, 0, 6) * strength;
+      target.reaction = ready ? 0 : bear ? smooth(age, -1, 4) * (1 - smooth(age, 9, 30)) : smooth(age, 0, 6) * strength;
     }
     if (!target.swing && strength > target.focus) target.foe = foeOf(src);
     // In the middle of a blow nobody spins round to one behind them.

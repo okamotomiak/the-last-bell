@@ -256,7 +256,7 @@ export class Throw {
       if (o?.kind === 'unit') {
         const u = S.units.of(o); if (!u || (!bolt && b.mass! > 30)) { f.hit = S.tick; b.rb.setLinearDamping(0.02); this.shatter(f); continue; }
         if (bolt) { this.pierce(f, u, from); b.col.setCollisionGroups(0xfffffffc); continue; } // from here on people are found by hand, below
-        S.units.hurt(u, 2, f.by, `Hit by ${from}`, 'blow', undefined, f.vel); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by); f.hit = S.tick; continue;
+        S.units.hurt(u, 2, f.by, `Hit by ${from}`, 'blow', undefined, f.vel, false, len(f.vel) * b.rb.mass()); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by); f.hit = S.tick; continue;
       }
       f.hit = S.tick; b.rb.setLinearDamping(0.02); if (!bolt) this.shatter(f); if (!bolt || !o || o.kind === 'engine') continue;
       const d = mul(f.vel, 1 / (len(f.vel) || 1)), why = `Split by ${from}`;
@@ -275,7 +275,7 @@ export class Throw {
   /** A bolt kills whoever it goes through, loses a little speed, and flies on. */
   private pierce(f: Flying, u: Person, from: string, t?: { part: Part; at: V3 }) {
     const S = this.S; (f.through ??= new Set()).add(u.id); f.people++; if (vast(u)) S.units.batter(u, 5, f.by, `Hit by ${from}`, 'bolt', t?.at ?? f.b.fresh?.at ?? S.pos(f.b), f.vel, len(f.vel) * f.b.rb.mass() * BITE, f.b.id, t?.part);
-    else S.units.hurt(u, Math.max(3, Math.min(u.hp, 5)), f.by, `Hit by ${from}`, 'bolt', undefined, f.vel); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by);
+    else S.units.hurt(u, Math.max(3, Math.min(u.hp, 5)), f.by, `Hit by ${from}`, 'bolt', undefined, f.vel, false, len(f.vel) * f.b.rb.mass() * BITE); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by);
     f.vel = mul(f.vel, 0.85); f.b.rb.setLinvel(v(f.vel), true); if (len(f.vel) < 12) { f.hit = S.tick; f.b.rb.setLinearDamping(0.02); }
   }
   /** People the bolt passed this tick, found by hand once it no longer collides with them. */

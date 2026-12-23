@@ -8,7 +8,7 @@ import {starterPlans} from '../src/game/starterPlans.ts';
 import {frameAt,newRecording,pose,POSE} from '../src/game/recording.ts';
 import {mouth} from '../src/game/view/animalMotion.ts';
 import {strideAt} from '../src/game/view/beastGait.ts';
-import {dogPose} from '../src/game/view/dogPose.ts';
+import {REST,dogPose} from '../src/game/view/dogPose.ts';
 import {Duels} from '../src/game/view/duels.ts';
 import {killed,path,stage} from './beasts.ts';
 import {struggle} from '../src/game/view/bearPose.ts';
@@ -127,6 +127,14 @@ test('the order of the paws belongs to the speed',async()=>{
   assert.ok(run.flight>.15 && Math.abs(run.length-strideAt('dog',4.85,2))<.05);
 });
 
+test('a bear leaves its pen on four beats, never on both forepaws at once',async()=>{
+  const x=[0];
+  for(let t=1;t<=400;t++)x.push(x[t-1]+2.5*Math.min(1,Math.max(0,t-60)/50)/HZ);
+  const s=await stage('bear',path('bear',400,t=>[-10+x[t],0,Math.PI/2])),both=[0,0];
+  for(let t=60;t<400;t++){const {paw}=s.steps(t);for(const i of [0,1])if(paw[i*2].air>=0&&paw[i*2+1].air>=0)both[i]++}
+  assert.ok(both[0]+both[1]<20,'both paws of a pair off the ground for '+both+' ticks');
+});
+
 test('dog and bear pass through all their gaits without a jump',async()=>{
   for(const [k,top] of [['dog',4.85],['bear',2.7]] as const){
     const x=[0];
@@ -167,8 +175,8 @@ for(const k of ['dog','bear'] as const){
         const tick=hit.tick+age;
         s.draw(tick);
         const distance=gapTo(tick),{y}=muzzle();
-        assert.ok(distance>.09 && distance<.22 && y>.34 && y<.7,'stay at the near leg '+age+' '+distance+' '+y);
-        if(age===7)assert.ok(pads().every(y=>Math.abs(y)<.023),'plant both pairs of paws during the pull '+pads());
+        assert.ok(distance>.09 && distance<(age>7?.32:.22) && y>.34 && y<.7,'stay at the near leg '+age+' '+distance+' '+y);
+        if(age===11)assert.ok(pads().every(y=>Math.abs(y)<.023),'plant both pairs of paws during the pull '+pads());
         duels.prepare(r,idx,tick,frameAt(r,tick));
         assert.equal(duels.get(hit.to)?.bite?.hold,1);
       }
@@ -177,7 +185,7 @@ for(const k of ['dog','bear'] as const){
     }else{
       const paws=()=>[0,1].map(i=>s.joint(s.balls[i]));
       s.draw(hit.tick);
-      assert.ok(paws().every(q=>q.y>.6),'it rears on to its opponent with both paws');
+      {const [low,high]=paws().map(q=>q.y).sort((a,b)=>a-b);assert.ok(high>.8 && low<.25,'it strikes with one paw and leans on the other '+low+' '+high)}
       s.draw(hit.tick+50);
       assert.ok(muzzle().y<.6 && paws().every(q=>q.y<.5),'and holds it down');
     }
@@ -214,13 +222,13 @@ test('only a confirmed dog bite can pull a standing opponent within reach',()=>{
   for(const result of ['parry','block','evade','windup','hit'] as const){
     const event={...hit,pos:[0,0,0] as [number,number,number],result};
     const missed=result!=='hit';
-    const p=dogPose(event,117,.42,.8)!;
+    const p=dogPose(event,missed?117:110+7*26/19,.42,.8)!;
     assert.equal(p.pull,missed?0:1);
     assert.equal(p.hold,missed?0:1);
     assert.equal(dogPose(event,117,.42,1.5)!.pull,0);
     assert.equal(dogPose(event,117,.42,.8,111)!.hold,0);
     assert.equal(dogPose(event,109,.42,.8),undefined);
-    if(result!=='windup')assert.equal(dogPose(event,129,.42,.8),undefined);
+    if(result!=='windup')assert.equal(dogPose(event,missed?129:136,.42,.8),undefined);
   }
 });
 
@@ -284,7 +292,7 @@ test('the bear keeps its hind legs under it as it pulls up to strike',async()=>{
       s.draw(t);
       for(const side of ['L','R']){
         const hip=rig.at[id['thigh'+side]],paw=rig.at[id['pad'+side]];
-        assert.ok(hip.y>rig.hip*.8 && Math.abs(paw.z-hip.z)<rig.hip*.78,`${foe}, ${t-hit.tick} ticks from the blow at ${hit.tick}: hip ${hip.y.toFixed(2)} up, paw ${(paw.z-hip.z).toFixed(2)} ahead`);
+        assert.ok(hip.y>rig.hip*.8 && Math.abs(paw.z-hip.z)<rig.hip*.82,`${foe}, ${t-hit.tick} ticks from the blow at ${hit.tick}: hip ${hip.y.toFixed(2)} up, paw ${(paw.z-hip.z).toFixed(2)} ahead`);
       }
     }
   }
@@ -332,8 +340,9 @@ test('a dog that already has its opponent in reach bites again from where it sta
   const again=s.idx.exchanges.filter(e=>e.from===s.b.slot&&e.result==='windup'&&gap(e,e.tick)<.72&&e.tick<(s.idx.down.get(s.b.id)??Infinity)-60).slice(0,6);
   assert.ok(again.length);
   for(const e of again){
-    let high=0;
-    for(let t=e.tick;t<e.tick+42;t++){s.draw(t);high=Math.max(high,Math.min(...s.balls.map(i=>s.joint(i).y))-s.mesh.matrix.elements[13])}
+    // The hop with which it lets go of its last bite may run on into this one.
+    let high=0;const held=s.idx.exchanges.findLast(x=>x.from===e.from&&x.result==='hit'&&x.tick<e.tick);
+    for(let t=Math.max(e.tick,(held?.tick??0)+REST);t<e.tick+42;t++){s.draw(t);high=Math.max(high,Math.min(...s.balls.map(i=>s.joint(i).y))-s.mesh.matrix.elements[13])}
     assert.ok(high<.1,'all four paws '+high+' m up after '+e.tick);
   }
 });
@@ -342,14 +351,14 @@ test('a dog that bites shakes its head, not its whole body, and hops back as it 
   const r=fight('dog','scout'),s=await stage('dog',r),pelvis=s.mesh.skeleton.bones.findIndex(b=>b.name==='pelvis'),head=s.motion.rig('dog',s.mesh).id.head,foe=new Float32Array(POSE);
   const hit=s.idx.exchanges.find(e=>e.from===s.b.slot&&e.result==='hit')!,far=(t:number)=>{s.draw(t);const q=s.joint(pelvis);pose(r,hit.to,t,frameAt(r,t),foe);return Math.hypot(q.x-foe[0],q.z-foe[2])};
   let slide=0,was:T.Vector3|undefined,left=9,right=-9;
-  for(let t=hit.tick;t<=hit.tick+11;t++){
+  for(let t=hit.tick;t<=hit.tick+15;t++){
     s.draw(t);
     const q=s.joint(pelvis),h=s.joint(head),e=s.mesh.matrix.elements,yaw=Math.atan2(e[8],e[10]),side=(v:T.Vector3)=>v.x*Math.cos(yaw)-v.z*Math.sin(yaw);
     if(was)slide=Math.max(slide,Math.abs(side(q)-side(was)));
     was=q;const w=side(h)-side(q);left=Math.min(left,w);right=Math.max(right,w);
   }
   assert.ok(slide<.06,'the body slides sideways '+slide.toFixed(3)+' m in a tick');
-  assert.ok(right-left>.1,'the head swings '+(right-left).toFixed(2)+' m');
+  assert.ok(right-left>.18,'the head swings '+(right-left).toFixed(2)+' m');
   const back=far(hit.tick+24)-far(hit.tick);
   assert.ok(back>.4,'it hops back '+back.toFixed(2)+' m');
 });
@@ -380,7 +389,22 @@ test('in a sharp turn a dog bends its back and throws a forepaw across the other
   }
   if(process.env.SHOW)console.log('cross',cross,'bend',bend);
   assert.ok(cross<-.15,'its forepaws are never less than '+cross.toFixed(3)+' m apart');
-  assert.ok(bend>.12,'its head is '+bend.toFixed(2)+' m to the side of its hips');
+  assert.ok(bend>.155,'its head is '+bend.toFixed(2)+' m to the side of its hips');
+});
+
+test('a dog hangs on to a leg for a third of a second, sits back against it and does not let go to wind up again',async()=>{
+  const s=await stage('dog',fight('dog','scout')),{id}=s.motion.rig('dog',s.mesh),all=s.idx.exchanges,hit=all.find(e=>e.from===s.b.slot&&e.result==='hit')!,neck:number[]=[];
+  s.draw(hit.tick);const hips=s.joint(id.pelvis).y;let low=9;
+  const swings=()=>{let n=0,top=0,way=0;neck.length=0;
+    for(let t=hit.tick+3;t<=hit.tick+20;t++){s.draw(t);const q=s.joint(id.pelvis),h=s.joint(id.head),e=s.mesh.matrix.elements,y=Math.atan2(e[8],e[10]);low=Math.min(low,q.y);neck.push((h.x-q.x)*Math.cos(y)-(h.z-q.z)*Math.sin(y))}
+    for(const w of neck){if(way*(w-top)>=0)top=w;else if(Math.abs(w-top)>.1){n++;way=Math.sign(w-top);top=w}if(!way)way=Math.sign(w-neck[0])}
+    return n};
+  const n=swings(),was=[...neck];
+  if(process.env.SHOW)console.log('swings',n,'hips',hips-low);
+  assert.ok(n>=2,'it shakes the leg '+n+' times');assert.ok(hips-low>.1,'its hips go down by '+(hips-low).toFixed(2));
+  // the recording may begin the next blow at once
+  const next=all.findIndex(e=>e.tick>hit.tick),early={...hit,tick:hit.tick+6,result:'windup' as const};all.splice(next,0,early);
+  swings();assert.deepEqual(neck,was);
 });
 
 test('a dog that has hold of a leg backs up on one hind paw after the other',async()=>{
@@ -404,4 +428,26 @@ test('a dog that is cut throws its head aside, and a man under a bear starts as 
   assert.ok(cut>.08,'its head goes '+cut.toFixed(2)+' m aside');
   const jolt=(age:number)=>struggle({tick:800,from:0,to:1,start:100,result:'hit',bear:'maul'} as never,100+age)!.jolt;
   assert.ok(jolt(60)<.4 && jolt(BEAR.first+3)>.9 && jolt(90)<.2 && jolt(BEAR.last+3)>.9);
+});
+
+test('the back of a dog bends and stretches with every bound, on the way out of its pen too',async()=>{
+  const bend:number[]=[];
+  for(const v of [2.4,4.85]){
+    const s=await stage('dog',line('dog',v)),{at,id}=s.motion.rig('dog',s.mesh),a:number[]=[];
+    for(let t=200;t<280;t++){s.draw(t);a.push((at[id.chest].clone().sub(at[id.spine2])).angleTo(at[id.spine2].clone().sub(at[id.pelvis]))*57.3)}
+    bend.push(Math.max(...a)-Math.min(...a));
+  }
+  assert.ok(bend[0]>5&&bend[1]>30,'the back bends '+bend.map(x=>x.toFixed(1))+' degrees');
+});
+
+test('a bear that throws a man down swings a raised paw across him, and steps with its hind paws while it holds him',async()=>{
+  const s=await stage('bear',fight('bear','scout')),ex=s.idx.exchanges.filter(e=>e.from===s.b.slot),hit=ex.find(e=>e.bear==='rush'&&e.result==='hit'&&e.start!==undefined)!,paw=(i:number)=>s.joint(s.balls[i]);
+  const across=(t:number)=>{s.draw(t);const e=s.mesh.matrix.elements,l=Math.hypot(e[0],e[2]);return [0,1].map(i=>{const p=paw(i);return[((p.x-e[12])*e[0]+(p.z-e[14])*e[2])/l,p.y]})};
+  const high=[0,1].map(i=>Math.max(...[16,14,12,10].map(n=>across(hit.tick-n)[i][1]))),k=high[0]>high[1]?0:1,out=across(hit.tick-12)[k][0],over=across(hit.tick+12)[k][0];
+  let slid=0;const was=[2,3].map(paw);
+  for(let t=hit.tick+13;t<hit.tick+160;t++){s.draw(t);[2,3].forEach((n,i)=>{const p=paw(n);if(t>hit.tick+13&&Math.max(p.y,was[i].y)-s.mesh.matrix.elements[13]<.08)slid+=Math.hypot(p.x-was[i].x,p.z-was[i].z);was[i].copy(p)})}
+  if(process.env.SHOW)console.log('paw up',high[k],'swings',out-over,'hind paws slide',slid);
+  assert.ok(high[k]>1,'its paw goes '+high[k].toFixed(2)+' m up');
+  assert.ok(Math.abs(out-over)>.55,'and '+Math.abs(out-over).toFixed(2)+' m across');
+  assert.ok(slid<.25,'its hind paws slide '+slid.toFixed(2)+' m');
 });

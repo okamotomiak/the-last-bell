@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
-import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
-import { behind } from '../src/game/view/combat.ts';
+import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { behind, hunger } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GW, J, LX, OW, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -78,7 +78,7 @@ test('claws stop at a shield that stops them, and the shield jumps', () => {
   s.p.dispose();
 });
 
-test('the dead rear back and bring an arm down on whoever they bite', () => {
+test('the dead draw a claw up before the chest and throw it at whoever they bite', () => {
   const r = fight('guard', 'zombie', 900, 4), s = stage(r), bite = blows(r).find(e => r.bodies[e.from].type === 'zombie')!;
   assert.ok(bite, 'a bite is on record');
   const top = new Vector3(0, 0, 9), far = new Vector3(0, 9, 0);
@@ -86,10 +86,11 @@ test('the dead rear back and bring an arm down on whoever they bite', () => {
     s.at(t);
     if (s.folk.get('zombie')?.code !== ANIM.strike) continue;
     const a = s.hand('zombie', 3), b = s.hand('zombie', 7), high = a.y > b.y ? a : b, out = a.z > b.z ? a : b;
-    if (t < bite.tick - 4 && high.y > top.y) top.copy(high);
+    if (t < bite.tick - 4 && high.y > .95 && high.z < top.z) top.copy(high); // where it is drawn back the furthest
     if (t >= bite.tick && out.z > far.z) far.copy(out);
   }
-  assert.ok(top.y - far.y > .5 && far.z - top.z > .5, `the claw went from ${top.toArray().map(v => v.toFixed(2))} to ${far.toArray().map(v => v.toFixed(2))}`);
+  if (process.env.SHOW) console.log('claw', top.toArray(), far.toArray());
+  assert.ok(top.y > .95 && top.y < 1.45 && far.z - top.z > .3, `the claw went from ${top.toArray().map(v => v.toFixed(2))} to ${far.toArray().map(v => v.toFixed(2))}`);
   s.p.dispose();
 });
 
@@ -189,4 +190,48 @@ test('a knight on guard holds the sword low and forward, point at the enemy, and
 test('a shield knocked aside does not pull its hand into the chest', () => {
   const at = (yaw: number) => { const P = new Float32Array(newWalk().pose.length); P[BO] = 1; P[BZ] = .1; P[BW] = yaw; behind(P, 'guard', { walls: new Float32Array(18).fill(9) } as never, 1, 0, 0, 0); return P[BZ]; };
   assert.ok(Math.abs(at(0) - .21) < 1e-6 && at(1.06) > .35 && at(-1.06) > .35, `the board is ${at(1.06)} m ahead`);
+});
+
+test('one of the dead throws his shoulders into a blow, and the other hand comes down after the first', () => {
+  const swing = (seed: number, take: () => number) => Array.from({ length: 101 }, (_, i) => { hunger(i / 100, seed, 0, 0, 0); return take(); }), wide = (v: number[]) => Math.max(...v) - Math.min(...v);
+  const top = (v: number[]) => v.indexOf(Math.min(...v));
+  const chest = wide(swing(.41, () => J[TY])), right = top(swing(.13, () => J[RX])), left = top(swing(.13, () => J[LX])); // .13 comes with both hands
+  assert.ok(chest > .95, `the chest turns ${chest}`);
+  assert.ok(Math.abs(right - left) >= 8, `the hands are highest at ${right} and ${left} hundredths`);
+});
+
+test('a troll winds up far behind himself, and the club comes up slowly after the blow', () => {
+  const r = fight('knight', 'troll', 700), s = stage(r); let back = 9, rise = 0, last: number | undefined;
+  for (let t = 92; t < 700; t++) {
+    s.at(t); const troll = s.folk.get('troll'); if (troll?.code !== ANIM.sweep) { last = undefined; continue; }
+    const top = s.held('troll', 'club', new Vector3(0, 0, .75));
+    if (troll.t < .5) back = Math.min(back, top.z); else if (troll.t > .66 && last !== undefined) rise = Math.max(rise, top.y - last);
+    last = top.y;
+  }
+  assert.ok(back < -1.7, `the club went back to ${back}`);
+  assert.ok(rise < .045, `the club came up ${rise} m in a tick`);
+  s.p.dispose();
+});
+
+test('a guard sinks on to his back boot when something strikes his shield', () => {
+  const r = fight('guard', 'footman', 900), s = stage(r), stops = blows(r).filter(e => r.bodies[e.to].type === 'guard' && e.result === 'block'); assert.ok(stops.length);
+  const gives = stops.map(e => { const at = (t: number) => { s.at(t); const w = s.p['walks'].get(e.to)!.pose; return w[OZ]; }; const was = at(e.tick - 1); let far = 0; for (let t = e.tick; t < e.tick + 10; t++) far = Math.max(far, was - at(t)); return far; });
+  assert.ok(Math.min(...gives) > .125, `his hips give ${gives}`);
+  s.p.dispose();
+});
+
+test('the club of a troll is heard just before every blow, and not from one that fell', () => {
+  const r = fight('knight', 'troll', 900), x = indexOf(r), troll = r.bodies.findIndex(b => b.type === 'troll'), mine = x.exchanges.map((e, i) => ({ e, i })).filter(({ e }) => e.from === troll);
+  let n = 0; for (let k = 0; k + 1 < mine.length; k++) if (mine[k].e.result === 'windup' && mine[k + 1].e.result !== 'windup') { n++; assert.equal(mine[k + 1].e.tick - clubAt(r, mine[k].i), 14); }
+  assert.ok(n > 2, `${n} blows`);
+  x.down.set(r.bodies[troll].id, mine[0].e.tick + 5); assert.equal(clubAt(r, mine[0].i), -1);
+});
+test("the troll's club is not stopped before his shin: its weight takes it and him on round past his hip", () => {
+  const r = fight('guard', 'troll', 900, 4), s = stage(r), blow = blows(r).find(e => r.bodies[e.from].type === 'troll' && (e.result === 'hit' || e.result === 'evade'))!;
+  assert.ok(blow, 'a swing is on record');
+  let round = -9, chest = -9;
+  for (let t = 92; t < blow.tick + 34; t++) { s.at(t); if (t < blow.tick) continue; const P = s.p['walks'].get(blow.from)!.pose; round = Math.max(round, P[GW] + P[OW]); chest = Math.max(chest, P[TY] + P[OW]); }
+  if (process.env.SHOW) console.log('troll', round, chest);
+  assert.ok(round > 2.3 && chest > .8, `the club gets round to ${round.toFixed(2)}, the chest to ${chest.toFixed(2)}`);
+  s.p.dispose();
 });

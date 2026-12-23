@@ -124,16 +124,17 @@ test('a killing cut crosses on the tick they come apart, and stays out of the bo
   const people = new PeopleArt(), m = new Matrix4(), chest = new Matrix4(), v = new Vector3();
   for (const [id, item] of [['knight', 'longsword'], ['orc', 'axe'], ['axeman', 'axe']] as const) for (const cleave of [1.44, 1, 0.62]) for (const gap of [0.9, 1.08, 1.3]) {
     const actor = people['actors'][id], walk = newWalk(), tip: Record<number, Vector3> = {}, edge = new Vector3(); actor['binds'] = Array.from({ length: 14 }, () => new Matrix4());
-    for (let i = 47; i <= 86; i++) {
+    for (let i = 28; i <= 86; i++) {
       for (const b of people.all) b.begin(); pen.reset(); const p = i / 100;
       people.draw(id, new Matrix4(), ANIM.strike, p, 0, walk, p, 1, 0, 1, 0, 0, 1, undefined, 0, undefined, undefined, undefined, { swing: { tick: 0, from: 0, to: 1, bash: false, pos: [0, 0, 0], result: p < 0.55 ? 'windup' : 'hit' }, cleave, guard: 0, reaction: 0, facing: 0, gap, height: 0, weight: 1, focus: 1, ready: 1, turn: 0, back: 0, aside: 0, blow: 0, theirs: 0, foe: '', own: 1, sin: 0, cos: 1, sum: 1 });
       const bones = actor['poses'].value.image.data as Float32Array, where = `${id} ${cleave} ${gap} at ${i}`; chest.fromArray(bones, 0).invert();
       // the trunk is an oval in the chest's own frame, and the head a ball on top of it
-      const clear = (what: string) => { v.applyMatrix4(chest); assert.ok(v.y < -0.1 || (v.y > 0.6 ? Math.hypot(v.x / 0.13, (v.y - 0.74) / 0.17, (v.z - 0.02) / 0.14) : Math.hypot(v.x / 0.19, v.z / 0.15)) > 1, `${what} is inside ${where}`); };
+      const clear = (what: string) => { if (i < 47) return; v.applyMatrix4(chest); assert.ok(v.y < -0.1 || (v.y > 0.6 ? Math.hypot(v.x / 0.13, (v.y - 0.74) / 0.17, (v.z - 0.02) / 0.14) : Math.hypot(v.x / 0.19, v.z / 0.15)) > 1, `${what} is inside ${where}`); };
       for (const arm of [3, 7]) for (const y of [0, -0.13, -0.255]) { v.set(0, y, 0).applyMatrix4(m.fromArray(bones, arm * 16)); clear(arm === 3 ? 'right arm' : 'left arm'); }
       people['b'][item].mesh.getMatrixAt(0, m); for (let k = 0; k < 8; k++) { v.set(0, 0, k * 0.14).applyMatrix4(m); clear('blade'); }
       tip[i] = new Vector3(0, 0, 1).applyMatrix4(m); if (i === 55) edge.set(0, 0, item === 'axe' ? 0.4 : 0.65).applyMatrix4(m);
     }
+    assert.ok(tip[28].x < (item === 'axe' ? -.9 : -1.3) && tip[28].y < 1.8, `${id} does not draw back level to the side: ${tip[28].x} ${tip[28].y}`);
     if (id === 'knight') assert.ok(tip[50].x < -0.6 && Math.abs(tip[55].x) < 0.25 && tip[60].x > 0.6, `${cleave} ${gap}: ${tip[50].x} ${tip[55].x} ${tip[60].x}`);
     assert.ok(Math.abs(edge.y - cleave) < 0.11, `${id} ${gap} cuts at ${edge.y}, not ${cleave}`);
   }

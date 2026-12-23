@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { dornakStage } from './dornakStage.ts';
-import { DECK, DEED, DORNAK_POSE, LANDS, POSTS } from '../src/sim/dornak.ts';
+import { offItsBack, over, RAIL, sway } from '../src/game/view/dornakCrew.ts';
+import { DECK, DEED, descent, DORNAK_POSE, DOWN, KNEELS, LANDS, POSTS } from '../src/sim/dornak.ts';
 
 test('at the ram each rider holds on in his own way and his own time, with a hand on the rail', async () => {
   const s = await dornakStage(300, t => [0, Math.min(t, 90) / 60, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), feet = new T.Matrix4(), v = new T.Vector3();
   const crew = (u: number) => { const m = s.draw(Math.round(120 + u * DEED.ram)), i = s.rig().id.spine2, back = m.matrix.clone().multiply(m.skeleton.bones[i].matrixWorld).invert(), rest = s.rig().rest[i];
     return POSTS.map(([x, z], n) => { s.view.ride('r' + n, s.a[0] + x, DECK, s.a[2] + z); feet.makeTranslation(s.a[0] + x + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + z + s.view.moved.z); const c = s.view.brace(feet);
-      return { pose: [c.lean, c.twist, c.knee, c.step[0], c.step[1], c.look], off: Math.min(...[c.left, c.right].map(h => { v.copy(h).applyMatrix4(feet).applyMatrix4(back).add(rest); return Math.hypot(Math.max(Math.abs(v.x) - .75, 0), v.y - 2.84); })) }; }); };
+      return { pose: [c.lean, c.twist, c.knee, c.step[0], c.step[1], c.look], off: Math.min(...[c.left, c.right].map(h => { v.copy(h).applyMatrix4(feet).applyMatrix4(back).add(rest); return Math.hypot(Math.max(Math.abs(v.x) - .75, 0), v.y - RAIL[1]); })) }; }); };
   const hit = crew(LANDS), apart = (a: number[], b: number[]) => Math.hypot(...a.map((n, i) => n - b[i]));
   for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(apart(hit[a].pose, hit[b].pose) > .4, `${a} and ${b} stand alike`);
   for (const c of hit) assert.ok(c.off < .03, `nearest hand ${c.off.toFixed(2)} m off the rail`);
@@ -20,4 +21,60 @@ test('as it surges the riders hang back, and when it stops against the wall they
   const lean = (t: number) => { s.draw(t); return POSTS.map(([x, z], n) => { s.view.ride('r' + n, s.a[0] + x, DECK, s.a[2] + z); feet.makeTranslation(s.a[0] + x + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + z + s.view.moved.z); return s.view.brace(feet).lean; }); };
   const before = lean(hit - 3), most = [-9, -9, -9]; for (let t = hit; t < hit + 24; t++) lean(t).forEach((v, i) => most[i] = Math.max(most[i], v));
   most.forEach((v, i) => assert.ok(v - before[i] > .5, `rider ${i} pitches ${(v - before[i]).toFixed(2)}`));
+});
+
+test('riding, no two of the three stand alike, and the rail comes above their knees', () => {
+  const at = POSTS.map(([x, z]) => [...sway({ id: 'd', u: 0, dead: -1, phase: .3, going: 1 }, x, z, new Float32Array(3))]);
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.hypot(...at[a].map((n, i) => n - at[b][i])) > .08, `${a} and ${b} stand alike`);
+  assert.ok(Math.min(...at.map(p => p[2])) < .15, 'all three squat'); assert.ok(RAIL[1] - DECK > .5);
+});
+
+test('climbing down they step over the rail instead of floating across it, and come out where the rules have them', async () => {
+  const kneel = 120 + DEED.kneel, s = await dornakStage(kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), high = DECK - KNEELS; s.draw(kneel - 1); let most = 0, looks = 9;
+  for (let u = 0; u <= .5; u += .02) { const [out, up] = descent(u, .4, 1, high), k = s.view.ride('one', s.a[0] + out, up, s.a[2] + .02, undefined, u); if (k > .9) most = Math.max(most, s.view.moved.y); if (Math.abs(u - .32) < .001) looks = Math.PI / 2 * descent(u, .4, 1, high)[2] - s.view.turn; }
+  assert.ok(most < .25, `he floats ${most.toFixed(2)} m up`); assert.ok(Math.abs(looks) < .2, `astride the rail he looks ${looks.toFixed(2)} away from ahead`);
+  for (const u of [0, 1]) { const a = descent(u, .4, 1, high), b = over(u, high); assert.ok(Math.abs(b[0]) + Math.abs(b[1] - a[1]) + Math.abs(b[2] - a[2]) < .01, `off by ${b} at ${u}`); }
+});
+
+test('its shoulders and its hips drop over each foot that comes down, and the three do not draw as one', async () => {
+  const s = await dornakStage(420, t => [0, t / 60, 0]), x = new T.Vector3(), rolls = (n: string) => { let a = 9, b = -9; for (let t = 200; t < 400; t += 2) { s.draw(t); const r = x.set(1, 0, 0).applyQuaternion(s.rig().turn[s.rig().id[n]]).y; a = Math.min(a, r); b = Math.max(b, r); } return b - a; };
+  for (const n of ['chest', 'pelvis']) assert.ok(rolls(n) > .18, `its ${n} rolls ${rolls(n).toFixed(3)}`);
+  const at = POSTS.map(([px, pz], i) => { s.view.ride('r' + i, s.a[0] + px, DECK, s.a[2] + pz); return s.view.tempo(.3); }); for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.abs(at[a] - at[b]) > .1, `${a} and ${b} draw together`);
+});
+test('climbing off, no leg is folded through itself: the crouch he rides in is over by the time he lifts it', async () => {
+  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), feet = new T.Matrix4(), out = new Float32Array(3); s.draw(119 + DEED.kneel); let knee = 0, hip = 0, seen = 0;
+  for (const [x, z] of POSTS) for (const side of [1, -1]) for (let u = .13; u < .5; u += .01) {
+    const [ox, up, round] = descent(u, x, side, DECK - KNEELS); if (!s.view.ride('r', s.a[0] + ox, up, s.a[2] + z, undefined, u)) continue; feet.makeRotationY(-side * Math.PI / 2 * round).setPosition(s.a[0] + ox, up, s.a[2] + z);
+    const c = s.view.cling(feet, u); if (!c) continue; s.view.sway(out); seen++; for (const n of c.step) { knee = Math.max(knee, c.knee + 1.5 * n + 3 * out[2]); hip = Math.max(hip, .56 * c.knee + 1.35 * n + 1.35 * out[2]); }
+  }
+  if (process.env.SHOW) console.log('knee', knee.toFixed(2), 'hip', hip.toFixed(2), seen); assert.ok(seen > 60, `${seen} poses`); assert.ok(knee < 2.7, `a knee bends ${knee.toFixed(2)}`); assert.ok(hip < 2.15, `a thigh comes up ${hip.toFixed(2)}`);
+});
+
+test('between two shots each of the three has a stance of his own, and lowers his bow in his own time', async () => {
+  const under = { id: 'd', u: 0, dead: -1, phase: .3, going: 1 }, at = POSTS.map(([x, z]) => [...sway(under, x, z, new Float32Array(3), .85)]);
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.hypot(...at[a].map((q, k) => q - at[b][k])) > .4, `${a} and ${b} stand alike`);
+  const s = await dornakStage(60, () => [0, 0, 0]); s.draw(30); const after = POSTS.map(([px, pz], i) => { s.view.ride('r' + i, s.a[0] + px, DECK, s.a[2] + pz); assert.equal(s.view.tempo(.55), .55); return s.view.tempo(.75); });
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.abs(after[a] - after[b]) > .08, `${a} and ${b} lower their bows together`);
+});
+
+test('he slings his bow before he climbs, and goes down the scales one boot after the other', async () => {
+  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), feet = new T.Matrix4(); s.draw(119 + DEED.kneel);
+  let turns = 0, was = 0; for (let u = .1; u < .92; u += .01) {
+    const [x, y, round] = descent(u, .4, 1, DECK - KNEELS), c = s.view.cling(feet.makeRotationY(-Math.PI / 2 * round).setPosition(s.a[0] + x, y, s.a[2]), u)!; assert.ok(c.slung > .99, `the bow is in his hand at ${u.toFixed(2)}`);
+    const up = Math.sign(c.step[0] - c.step[1]); if (u > .52 && u < .78 && up && was && up !== was) turns++; was = up; }
+  s.view.noises.length = 0; for (let t = 0; t < DOWN; t += 2) { const u = t / DOWN, [x, y, round] = descent(u, .4, 1, DECK - KNEELS); s.view.cling(feet.makeRotationY(-Math.PI / 2 * round).setPosition(s.a[0] + x, y, s.a[2]), u, 2); } const heard = s.view.noises.filter(n => n.type === 'scales').length; assert.equal(heard, 4, `${heard} footholds are heard`);
+  assert.ok(turns >= 3, `his boots change ${turns} times on the way down`);
+});
+
+test('a rider shot off its back falls flat and rolls, he does not stand on his head', () => {
+  const q = new T.Quaternion(), was = new T.Quaternion(), way = new T.Vector3(.7, 0, .7).normalize(), up = new T.Vector3(); let last = 0, jump = 0;
+  for (let a = 0; a < 2.7; a += .05) { q.setFromAxisAngle(way, a); const low = offItsBack(q); up.set(0, 1, 0).applyQuaternion(q); assert.ok(up.y > -.06, `head down by ${up.y.toFixed(2)}`); jump = Math.max(jump, a ? q.angleTo(was) : 0, Math.abs(low - last)); if (a < 1.6) assert.equal(low, 0); was.copy(q); last = low; }
+  assert.ok(last > .8 && jump < .1, `${last.toFixed(2)} ${jump.toFixed(2)}`);
+});
+
+test('as it goes down on its knees the riders lean against the slope of the boards, over bent knees', async () => {
+  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]); let steep = 0, lean = 0, knee = 0;
+  const at = (t: number) => { s.draw(t); s.view.ride('r', s.a[0], DECK, s.a[2] - .92); const [f, , k] = s.view.sway(new Float32Array(3)), dip = -s.view['under']!.at.elements[9]; return [dip, f, k]; }, [, f0, k0] = at(119);
+  for (let t = 120; t < 120 + DEED.kneel; t += 2) { const [dip, f, k] = at(t); if (dip > steep) { steep = dip; lean = f0 - f; knee = k - k0; } }
+  if (process.env.SHOW) console.log('slope', steep.toFixed(2), 'lean', lean.toFixed(2), 'knee', knee.toFixed(2)); assert.ok(steep > .1 && lean > steep * .5 && knee > steep * .5, `on a slope of ${steep.toFixed(2)} he leans ${lean.toFixed(2)} against it and bends his knees ${knee.toFixed(2)}`);
 });

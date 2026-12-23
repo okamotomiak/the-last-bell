@@ -16,7 +16,7 @@ export type Pose = Record<Channel, number> & { paw: Float64Array[] };
 export const PAW = 7;
 export const newPose = (): Pose => ({ ...Object.fromEntries(CH.map(k => [k, 0])) as Record<Channel, number>, paw: LEGS.map(() => new Float64Array(PAW)) });
 
-const { clamp } = T.MathUtils;
+const { clamp, smoothstep: s } = T.MathUtils;
 const V = () => new T.Vector3(), Q = () => new T.Quaternion();
 const euler = new T.Euler(0, 0, 0, 'YXZ'), a = V(), b = V(), n = V(), pole = V(), mid = V(), end = V(), m = new T.Matrix4();
 const e1 = V(), e2 = V(), e3 = V(), qa = Q(), X = new T.Vector3(1, 0, 0), UNIT = new T.Vector3(1, 1, 1), size = V();
@@ -166,6 +166,9 @@ export class BeastRig {
     // Square to the leg, in the plane the joint bends in. A fixed heading would flip the elbow when the leg trails far behind.
     n.set(1, 0, 0).applyQuaternion(turn[L.root]);
     pole.crossVectors(a, n).multiplyScalar(L.front ? -1 : 1).addScaledVector(n, L.side * L.out);
+    // Sunk down beside or below its own hock, that plane would throw a hind knee over from before the hip to behind the rump.
+    const over = L.front ? 0 : 1 - s(-a.dot(n.set(0, 1, 0).applyQuaternion(turn[L.root])), 0, .5);
+    if (over) pole.addScaledVector(n.set(0, 0, 1).applyQuaternion(turn[L.root]), over);
     pole.addScaledVector(a, -pole.dot(a)).normalize();
     const along = (L.l1 * L.l1 + reach * reach - L.l2 * L.l2) / (2 * reach), out = Math.sqrt(Math.max(0, L.l1 * L.l1 - along * along));
     mid.copy(at[top]).addScaledVector(a, along).addScaledVector(pole, out);
@@ -194,9 +197,11 @@ export class BeastRig {
   nose(out: T.Vector3) { const { head } = this.id; return out.subVectors(this.muzzle, this.rest[head]).applyQuaternion(this.turn[head]).add(this.at[head]); }
   /** Hands the pose to the model's bones. */
   write(mesh: AnimalModel, breath: number) {
-    const { bones } = mesh.skeleton, { chest, spine2 } = this.id;
+    const { bones } = mesh.skeleton, { chest, spine2, spine1 } = this.id, deep = Math.max(0, breath - .05);
+    // deeper than anything alive and calm breathes, the ribs carry the shoulder blades and the forelegs out with them
+    if (deep) for (const L of this.limbs) if (L.front) { a.set(L.side * deep * this.hip * .34, 0, 0).applyQuaternion(this.turn[chest]); for (const i of L.ids) this.at[i].add(a); }
     for (let i = 0; i < bones.length; i++) {
-      const k = i === chest ? breath : i === spine2 ? breath * .7 : 0;
+      const k = i === chest ? breath : i === spine2 ? breath * .7 : i === spine1 ? deep : 0;
       bones[i].matrixWorld.compose(this.at[i], this.turn[i], k ? size.set(1 + k, 1 + k * .8, 1) : UNIT);
     }
   }

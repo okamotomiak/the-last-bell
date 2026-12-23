@@ -4,7 +4,9 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { actorName } from '../src/game/view/cast.ts';
-import { PeopleArt, newWalk, SYY, SZ } from '../src/game/view/people.ts';
+import { PeopleArt, newWalk, GW, GY, LE, RE, SR, SYY, SZ } from '../src/game/view/people.ts';
+import { stepOf } from '../src/game/view/gait.ts';
+import { LOCK, LOCKED } from '../src/sim/shields.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
 // Load the shipped models the way the game does, with a blank picture for the texture.
@@ -67,6 +69,39 @@ test('the shield of a running footman sinks and swings with every step', () => {
       if (t > 90) { high.push(walk.pose[SYY]); out.push(walk.pose[SZ]); }
     }
     assert.ok(wide(high) > .04 && wide(out) > .07, `${seed}: ${wide(high)} up and down, ${wide(out)} to and fro`);
+  }
+});
+
+test('runners stand tall over the pushing leg, the sword arm swings, and the axe rises and sinks with every step', () => {
+  const men = SEEDS.map(s => go('footman' as Kind, s, 200, () => 2.2).slice(90)), hips = mean(men.map(m => mean(m.map(x => x.hips)))), arms = mean(men.map(m => wide(m.map(x => x.arms[0]))));
+  const orcs = SEEDS.map(s => go('orc' as Kind, s, 200, () => 2.4).slice(90)), low = mean(orcs.map(m => mean(m.map(x => x.hips))));
+  const walk = newWalk(), high: number[] = [];
+  for (let t = 1; t < 160; t++) {
+    walk.d = t * 2.4 / 60; for (const x of art.all) x.begin(); pen.reset();
+    art.draw('orc' as Kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.move, 0, 2.4, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t);
+    if (t > 90) high.push(walk.pose[GY]);
+  }
+  assert.ok(hips > .815 && low > .78, `hips of footmen at ${hips}, of orcs at ${low}`);
+  assert.ok(arms > 26, `the sword arm swings ${arms}`);
+  assert.ok(wide(high) > .06, `the axe goes up and down ${wide(high)}`);
+  // With a ladder on the shoulder they once took steps so short that their legs seemed to spin.
+  assert.ok(stepOf(.5, 'ladder') >= stepOf(.5));
+});
+
+test('an axeman’s axe sways with his steps, a dead forearm dangles after its elbow, and a shield turns with the shoulder', () => {
+  const moves = (kind: Kind, slot: number, pace: number, seed: number) => {
+    const walk = newWalk(), v: number[] = [];
+    for (let t = 1; t < 160; t++) {
+      walk.d = t * pace / 60; for (const x of art.all) x.begin(); pen.reset();
+      art.draw(kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.move, 0, pace, walk, t / 60, 1 / 60, seed, 1, 0, 0, 1, [], t);
+      if (t > 90) v.push(walk.pose[slot]);
+    }
+    return wide(v);
+  };
+  for (const seed of SEEDS) {
+    const axe = [GY, GW].map(k => moves('axeman' as Kind, k, 2.1, seed)), arm = moves('zombie' as Kind, seed * 997 % 1 > .5 ? LE : RE, 2.5, seed), board = moves('footman' as Kind, SR, 2.2, seed);
+    if (process.env.SHOW) console.log(axe, arm, board);
+    assert.ok(axe[0] > .05 && axe[1] > .2, `${seed}: the axe moves by ${axe}`); assert.ok(arm > .3, `${seed}: the forearm by ${arm}`); assert.ok(board > .25, `${seed}: the shield by ${board}`);
   }
 });
 
@@ -149,4 +184,32 @@ test('an arm comes to rest with the legs when someone stops, without a snap', ()
     const jerk = Math.max(...arms.slice(2).map((a, i) => Math.abs(a - 2 * arms[i + 1] + arms[i])));
     assert.ok(jerk < 6, `the arm jerks by ${jerk} degrees`);
   }
+});
+
+test('one of the dead goes almost upright, another bent double, and they limp more than they bounce', () => {
+  const dead = [.05, .13, .29, .41, .57, .68, .83, .95].map(x => go('zombie' as Kind, x, 260, () => 2.04).slice(90)), leans = dead.map(m => mean(m.map(x => x.lean)));
+  // What both steps of a stride have in common is a bounce, where they differ is a limp.
+  const parts = dead.map(m => {
+    const h = m.map(x => x.hips), off = (T: number) => mean(h.slice(0, 80).map((x, i) => Math.abs(x - h[i + T]))); let T = 30; for (let n = 30; n < 88; n++) if (off(n) < off(T)) T = n;
+    const half = T >> 1, pair = h.slice(0, T).map((x, i) => [x + h[i + half], x - h[i + half]]); return [wide(pair.map(x => x[0])) / 2, wide(pair.map(x => x[1])) / 2];
+  }), bounce = mean(parts.map(x => x[0])), limp = mean(parts.map(x => x[1]));
+  assert.ok(wide(leans) > 15, `leans ${leans}`); assert.ok(limp > .12 && bounce < .04, `limps ${limp} and bounces ${bounce}`);
+});
+test('shields locked together stay edge to edge while the bearers walk: the board does not turn with the chest', () => {
+  for (const lock of ['front', 'left', 'right'] as const) {
+    const walk = newWalk(), put = art['put'], yaws: number[] = []; let board: Matrix4 | undefined; art['put'] = function (this: PeopleArt, ...x: Parameters<typeof put>) { if (x[0] === 'tower') board = x[1].clone(); put.apply(this, x); };
+    for (let t = 0; t < 240; t++) { walk.d += 1.2 / 60; for (const x of art.all) x.begin(); art.draw('shield' as Kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.wall, LOCK[lock], 1.2, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t); if (t > 120) yaws.push(Math.atan2(board!.elements[8], board!.elements[10])); }
+    art['put'] = put;
+    assert.ok(Math.max(...yaws) - Math.min(...yaws) < .03 && Math.abs(yaws[0] - LOCKED[lock][3]) < .03, `${lock}: turned from ${Math.min(...yaws).toFixed(2)} to ${Math.max(...yaws).toFixed(2)}, its place is ${LOCKED[lock][3].toFixed(2)}`);
+  }
+});
+test('after a jump in the film the board is where the new moment has it, and not still on its way out of the block', async () => {
+  const name = actorName('shield', .41)! as keyof typeof actors; await actors[name]['load'](name as string);
+  const put = art['put'], at = (jump: boolean) => {
+    const walk = newWalk(); let board = new Matrix4(); art['put'] = function (this: PeopleArt, ...x: Parameters<typeof put>) { if (x[0] === 'tower') board = x[1].clone(); put.apply(this, x); };
+    const draw = (t: number, code: number, prog: number) => { for (const x of art.all) x.begin(); art.draw('shield' as Kind, new Matrix4(), code, prog, 0, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t); };
+    if (jump) { for (let t = 0; t < 60; t++) draw(t, ANIM.wall, LOCK.left); walk.fresh = true; art.rehearsing = true; for (let t = 880; t < 900; t++) draw(t, ANIM.move, 0); art.rehearsing = false; }
+    draw(900, ANIM.move, 0); art['put'] = put; return new Vector3().setFromMatrixPosition(board);
+  };
+  assert.ok(at(true).distanceTo(at(false)) < .02, `${at(true).distanceTo(at(false)).toFixed(2)} m off`);
 });

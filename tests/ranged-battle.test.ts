@@ -117,6 +117,8 @@ test('ladder teams keep hold of their ladder through whole battles, played or ju
       }
       for (const [id, u] of seen) {
         const was = old.get(id); if (t < 5 || !was || u.type !== 'ladder' && u.code !== ANIM.carry) continue;
+        // Letting go of a rail that goes on behind him must not throw the elbow over.
+        if (name === 'ladders' && u.type === 'ladder') for (const b of [3, 7]) { const d = at(u.bone(b), 0).applyMatrix4(u.man.clone().invert()).distanceTo(at(was.bone(b), 0).applyMatrix4(was.man.clone().invert())); assert.ok(d < .3, `${id} elbow ${b} jumps ${d} at tick ${t}`); }
         if (u.code === ANIM.carry && was.code !== ANIM.carry && ++starts) kept.set(t + 5, new Map());
         for (const i of [0, 1]) { const d = u.hands[i].clone().applyMatrix4(u.man.clone().invert()).distanceTo(was.hands[i].clone().applyMatrix4(was.man.clone().invert())); assert.ok(d < .3, `${name} ${id} hand ${i} jumps ${d} at tick ${t}`); }
       }
@@ -135,4 +137,17 @@ test('ladder teams keep hold of their ladder through whole battles, played or ju
     assert.ok(n > 5 && most < .25, `${name}: a hand is ${most} away after a jump`);
     for (const b of painter.batches) b.dispose();
   }
+});
+
+test('the last man of a ladder keeps his hand on it while it swings round, and faces along it', async () => {
+  const r = fight(build('ladders', DESIGNS.ladders.best), SCENARIOS.ladders, 300), painter = new Painter(), seen = await watch(painter.people);
+  for (let t = 1; t < 300; t++) {
+    seen.clear(); paint(painter, r, t); if (t < 130) continue;
+    const u = seen.get('ladderman-2')!, x = [...painter['rails']['active'].values()].find(x => x.carried && Math.hypot(x.shown.elements[12] - u.man.elements[12], x.shown.elements[14] - u.man.elements[14]) < x.length / 2)!;
+    const to = x.shown.clone().invert(), near = Math.min(...u.hands.map(h => { const v = h.clone().applyMatrix4(to); return Math.hypot(Math.abs(v.x) - .24, v.z); }));
+    assert.ok(near < .1, `the ladder is ${near} from his hand at tick ${t}`);
+    const m = u.man.elements, l = x.shown.elements, along = Math.abs(m[8] * l[4] + m[10] * l[6]) / Math.hypot(m[8], m[10]) / Math.hypot(l[4], l[6]);
+    if (t > 150) assert.ok(along > .8, `he stands across it at tick ${t}: ${along}`);
+  }
+  for (const b of painter.batches) b.dispose();
 });

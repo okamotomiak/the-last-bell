@@ -2,13 +2,14 @@
 // All from the beast's own deed and stride, so any moment can be drawn from cold.
 import * as T from 'three';
 import { hash } from '../../sim/math.ts';
-import { DEED, LANDS, POSTS, type Deed } from '../../sim/dornak.ts';
+import { DECK, DEED, LANDS, POSTS, type Deed } from '../../sim/dornak.ts';
 import { HZ } from '../../sim/tune.ts';
 import type { WorkPose } from './work.ts';
+import { HIGH } from './dornakDeck.ts';
 
 const { smoothstep: s, clamp } = T.MathUtils, TAU = Math.PI * 2;
 /** The rail round the platform, measured from the recorded body: how far to the side, behind, ahead, and how high. */
-export const RAIL = [.75, 2.84, -1.25, .45] as const;
+export const RAIL = [.75, DECK + HIGH - .03, -1.25, .45] as const;
 /** While its rules have them hold on: from and to which part of a deed. */
 const HOLD: Partial<Record<Deed, [number, number]>> = { ram: [.3, .85], toss: [.3, .8], bellow: [0, .6] };
 /** What a beast is doing under them. */
@@ -34,7 +35,7 @@ function rail(x: number, z: number, yaw: number, turn: number, side: number) {
 /** Holding on at (x, z) of the platform `board`, with his feet here. */
 export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, x: number, z: number): WorkPose {
   const post = postAt(x, z), way = WAYS[post], own = hash(b.id.length * 31 + b.id.charCodeAt(b.id.length - 1), post), span = b.deed && HOLD[b.deed], late = way.late + .07 * own;
-  let w = 1, q = -1;
+  c.slung = 0; let w = 1, q = -1;
   if (b.dead >= 0) { w = s(b.dead, late * .7, late * .7 + .2); q = b.dead - .1; }
   else if (span && b.deed) { const T1 = DEED[b.deed] / HZ, t = (b.u - span[0]) * T1; w = s(t, late, late + .24) * s((span[1] - b.u) * T1, way.early, way.early + .22); q = b.deed === 'bellow' ? -1 : (b.u - LANDS) * T1; }
   // the blow goes through the boards into each of them a little later than the last
@@ -49,13 +50,36 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   c.lean = .08 + way.lean * w + .3 * jolt * w; c.twist = way.twist * w + .12 * jolt * (post - 1); c.look = way.look * w - .35 * jolt; c.knee = .32 + way.knee * w + .4 * Math.max(0, jolt) + shiver;
   // as it surges off they hang back from the rail, and when it stops dead they are flung against it
   c.lean += (.5 * thrown - .55 * back) * w; c.look += (.3 * back - .3 * thrown) * w; c.knee += .3 * thrown * w;
+  if (b.dead >= 0) c.knee += .55 * s(board.elements[5], .95, .7); // the boards tip from under him
   c.step[0] = way.step[0] * w; c.step[1] = way.step[1] * w;
   return c;
 }
-/** Riding on while it walks: he gives at the knees at every footfall and leans against the roll, each in his own time. */
-export function sway(b: Under, x: number, z: number, out: Float32Array) {
+/** Riding on while it walks: he gives at the knees at every footfall and leans against the roll, each in his own time. `shot` is how far he is with his shot. */
+export function sway(b: Under, x: number, z: number, out: Float32Array, shot = 0) {
   const post = postAt(x, z), a = TAU * b.phase - [.35, .75, 1.3][post], k = clamp(b.going, 0, 1), big = [1, .8, 1.25][post];
-  // low over bent knees, the body held up against the way the platform goes
-  out[0] = [-.05, .07, -.02][post] + .08 * k * big * Math.sin(2 * a + .6); out[1] = .13 * k * big * Math.sin(a); out[2] = [.26, .36, .3][post] + k * (.03 + .05 * Math.sin(2 * a)) * big;
+  // one easy with his knees loose, one low over bent knees, one leaning back into the rail behind him with his legs well under him
+  out[0] = [.02, .15, -.09][post] + .09 * k * big * Math.sin(2 * a + .6); out[1] = .17 * k * big * Math.sin(a); out[2] = [.07, .34, .24][post] + k * (.06 + .08 * Math.sin(2 * a)) * big;
+  // between two shots: up on his toes over the rail to see where it went, hunkered down behind the boards, or leaning back on one leg to rest
+  // and all of that is over as soon as they have to hold on
+  const held = b.dead >= 0 ? s(b.dead, 0, .2) : b.deed && HOLD[b.deed] ? s(b.u, 0, .15) * (1 - s(b.u, .9, 1)) : 0, idle = (s(shot, .6, .8) + 1 - s(shot, .02, .16)) * (1 - held); out[0] += [.24, .16, -.16][post] * idle; out[1] += [-.05, .04, .16][post] * idle; out[2] += [-.05, .16, 0][post] * idle;
   return out;
+}
+const ease = (k: number) => { const c = clamp(k, 0, 1); return c * c * (3 - 2 * c); };
+/** The scales he climbs down by: how many footholds, and how far down them he is, one short drop after the other. */
+export const RUNGS = 4;
+export function rungs(u: number) { const x = clamp((u - .46) / .32, 0, 1) * RUNGS, i = Math.min(RUNGS - 1, Math.floor(x)); return i + (x - i + ease(x - i)) / 2; }
+/** The way down as it is drawn, beside the one in the rules: how much further out to his side, how much higher, and how far round he has turned.
+ *  He stays inside until a leg is over the rail, sits astride it looking ahead, and turns to the scales only once the other leg has followed. He lets go a little sooner, to have the time to land in a crouch. */
+export function over(u: number, high: number): [out: number, up: number, round: number] {
+  const hang = Math.min(.4, high), rise = .07 * (s(u, .13, .2) - s(u, .27, .32) + s(u, .32, .38) - s(u, .45, .5));
+  const out = .5 * ease((u - .19) / .1) + .5 * ease((u - .35) / .12) - ease((u - .16) / .3), low = rungs(u) / RUNGS, fall = clamp((u - .77) / .11, 0, 1) ** 2;
+  return [.38 * out, rise + high + (hang - high) * low - hang * fall, ease((u - .4) / .16)];
+}
+const FLAT = 1.62, axis = new T.Vector3(), over90 = new T.Quaternion();
+/** Someone shot on its back tips over as the recording has him, but only until he lies in the air. What the recording turns him further, on to his head, becomes a roll about his own length.
+ *  Returns how much less he stands on end for that, as a part of his height: so much lower he has to be to come as near to the ground. */
+export function offItsBack(q: T.Quaternion) {
+  axis.set(0, 1, 0).applyQuaternion(q); const up = axis.y, more = Math.acos(clamp(up, -1, 1)) - FLAT; if (more <= 0) return 0;
+  axis.set(-axis.z, 0, axis.x).normalize(); q.premultiply(over90.setFromAxisAngle(axis, more)).multiply(over90.setFromAxisAngle(axis.set(0, 1, 0), 1.6 * more));
+  return Math.max(0, Math.abs(up) - Math.abs(Math.cos(FLAT)));
 }

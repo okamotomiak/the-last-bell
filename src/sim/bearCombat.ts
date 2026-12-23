@@ -1,5 +1,6 @@
 import type {Person, Units} from './units.ts';
 import {ANIM, HZ} from './tune.ts';
+import {clawless} from './limbs.ts';
 
 // One clock drives both sides of a hold. Damage is split across contact and
 // two delayed bites, giving a nearby ally time to take the bear off its prey.
@@ -131,7 +132,7 @@ export class BearCombat {
         p.size<2 && p.type!=='zombear' && t>=Number(p.mem.safeFromPin??0) && standing(p) && !this.held(p)?1:0;
       b.mem.runAt=0;
     }
-    const charge=!!b.mem.rush;
+    const weak=clawless(b),charge=!!b.mem.rush && !weak;
     us.note(b,'fight',(charge?'Charging ':'Swiping at ')+us.name(p));
     us.swing(b,charge?BEAR.rush:72,ANIM.strike,()=>{
       if(!valid()||this.held(p))return;
@@ -149,9 +150,9 @@ export class BearCombat {
         us.note(b,'fight','Holding down '+us.name(p));
       }else{
         const force=brace?1.5:heavy?2.45:3.45;
-        if(p.type!=='golem'&&p.type!=='dornak')impulse(p,x*force,z*force);
-        us.hurt(p,brace?2:3,b.id,(charge?'Charged by ':'Struck by ')+us.name(b),'cut');
-        if(p.hp>0 && !brace && p.size<2)us.topple(p,'Knocked over by '+us.name(b),b.id);
+        if(p.type!=='golem'&&p.type!=='dornak')impulse(p,x*force*(weak?.6:1),z*force*(weak?.6:1));
+        us.hurt(p,(brace?2:3)-+weak,b.id,(charge?'Charged by ':'Struck by ')+us.name(b),'cut');
+        if(p.hp>0 && !brace && !weak && p.size<2)us.topple(p,'Knocked over by '+us.name(b),b.id);
       }
     },p,charge?'rush':undefined);
   }

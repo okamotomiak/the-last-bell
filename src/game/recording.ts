@@ -200,6 +200,8 @@ export const placeAt = (r: Recording, slot: number, fi: number): V3 | null => {
 
 /** A hard landing read from the motion itself, for dust and shake. */
 export interface Thump { water?: boolean; tick: number; p: V3; v: V3; power: number; slot: number; stone: boolean }
+/** Whether what came down is a whole deck, near enough the ground to be seen and heard as one. */
+export const flops = (r: Recording, t: Thump) => { const b = r.bodies[t.slot]; return !t.water && b?.kind === 'board' && b.dims[0] * b.dims[2] > 2 && t.p[1] < 1.2; };
 /** Lookups over a growing recording. Each call only reads what arrived since the last one. */
 export class Index {
   /** id → slot, and slot → slots of the parts it broke into, low end first. */
@@ -360,7 +362,7 @@ export class Index {
       }
       if (e.type === 'chop') { const hit = this.slot.get(e.other ?? ''); this.chops.set(hit !== undefined && r.bodies[hit].kind !== 'unit' ? e.other! : e.id, e.pos); };
       if (e.type === 'down') { this.down.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'mud'); }
-      if (e.type === 'climb' && e.other && r.scenario.moats?.length) {
+      if (e.type === 'climb' && e.other) {
         const trips = this.climbs.get(e.id);
         if (trips) trips.push(e);
         else this.climbs.set(e.id, [e]);
@@ -439,6 +441,11 @@ export class Index {
         const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), off = (this.wounds.get(g.b.id) ?? []).filter(w => w.off && w.tick <= b.tick).map(w => w.part), right = off.includes('armR') ? false : off.includes('armL') || c < 1, side = right ? -1.85 : 1.85, x = b.xf[o] / QP + Math.sin(yaw) * 2.15 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * 2.15 - Math.sin(yaw) * side;
         this.treads.push({ tick: b.tick, p: [x, b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 1, slot: s, stone: true }); this.dirty(b.tick, [x, 0, z], 'rut'); continue;
       }
+      // the arm that grabbed and threw comes down again with all its weight, see grasp() in golemLimbs.ts
+      if (Math.floor(code + 1e-3) === GOLEM_POSE.grab && code % 1 >= .955 && prior % 1 < .955 && Math.floor(prior + 1e-3) === GOLEM_POSE.grab) {
+        const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), side = (this.wounds.get(g.b.id) ?? []).some(w => w.off && w.tick <= b.tick && w.part === 'armR') ? 1.85 : -1.85, x = b.xf[o] / QP + Math.sin(yaw) * 1.78 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * 1.78 - Math.sin(yaw) * side;
+        this.treads.push({ tick: b.tick, p: [x, b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 2, slot: s, stone: true }); this.dirty(b.tick, [x, 0, z], 'rut'); continue;
+      }
       // reeling from a lost arm it catches itself on the foot of that side, see golemLimbs.ts
       if (Math.floor(code + 1e-3) === GOLEM_POSE.torn && code % 1 >= .2 && code % 1 < .9 && (Math.floor(prior + 1e-3) !== GOLEM_POSE.torn || prior % 1 < .2)) {
         const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), side = (this.wounds.get(g.b.id) ?? []).findLast(w => w.off && w.tick <= b.tick)?.part.endsWith('R') ? -1.2 : 1.2;
@@ -458,6 +465,7 @@ export class Index {
     for (let s = 0; s < a.n; s++) {
       const m = r.bodies[s],
         o = s * STRIDE;
+      if (m?.kind === 'unit') this.sunk(m, s, a, b);
       if (!m || m.kind === 'unit' || m.kind === 'bell' || m.died <= c.tick) continue;
       const vy = (b.xf[o + 1] - a.xf[o + 1]) / QP / d1,
         vx = (b.xf[o] - a.xf[o]) / QP / d1,
@@ -470,6 +478,11 @@ export class Index {
           this.rolls.push({ tick: b.tick, p, v: [vx, vy, vz], power: Math.min(1, sp / 6) * m.dims[0], slot: s, stone: true });
           this.dirty(b.tick, p, 'rut');
         }
+      }
+      // a log that comes rolling raises the dust along its whole length
+      if (m.kind === 'log' && m.dims[1] > 2 && sp > .9 && Math.abs(vy) < .7 && b.xf[o + 1] / QP < m.dims[0] / 2 + .3) {
+        const x = b.xf[o] / QP, z = b.xf[o + 2] / QP, old = this.rolled.get(s), [i, j, k, w] = [3, 4, 5, 6].map(n => b.xf[o + n] / QQ), ax = 2 * (i * j - w * k), az = 2 * (j * k + w * i);
+        if (ax * ax + az * az > .9 && (!old || Math.hypot(x - old[0], z - old[2]) > .5)) { this.rolled.set(s, [x, 0, z]); for (const n of [-.4, -.13, .13, .4]) this.rolls.push({ tick: b.tick, p: [x + ax * n * m.dims[1], .05, z + az * n * m.dims[1]], v: [vx, vy, vz], power: .08, slot: s, stone: false }); }
       }
       if (sp < 2.2) continue;
       // First fast crossing of the surface, even when water slows the
@@ -491,6 +504,13 @@ export class Index {
       if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent');
       if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });
     }
+  }
+  private drowned = new Set<string>();
+  /** Someone already dead who rolls or slides into the moat. Whoever falls in alive has a splash of the battle's own. */
+  private sunk(m: BodyMeta, s: number, a: Frame, b: Frame) {
+    const down = this.down.get(m.id), o = s * STRIDE, low = ({ xf }: Frame) => xf[o + 1] / QP - m.dims[0] - m.dims[1] * Math.abs(1 - 2 * ((xf[o + 3] / QQ) ** 2 + (xf[o + 5] / QQ) ** 2)); if (down === undefined || down > a.tick - 6 || low(b) > MOAT.water || this.drowned.has(m.id)) return;
+    const x = b.xf[o] / QP, z = b.xf[o + 2] / QP; if (!this.r.scenario.moats?.some(rect => inRect(rect, x, z))) return; this.drowned.add(m.id);
+    if (!this.r.events.some(e => e.type === 'splash' && e.id === m.id)) this.thumps.push({ tick: b.tick, p: [x, MOAT.water, z], v: [0, -1, 0], power: 1.1, slot: s, stone: false, water: true });
   }
   golemsAt(tick: number) { return this.golems.map(g => g.b).filter(b => tick >= b.born && tick < b.died + 2 * HZ); }
   /** How far an engine standing at x, z and facing yaw has turned toward its target, in radians. */
@@ -699,4 +719,10 @@ export function momentum(r: Recording, slot: number, fi: number, out: Float32Arr
   out[0] = Math.max(-0.18,Math.min(0.24,(vx*sin+vz*cos)*0.042 + (x*sin+z*cos)*0.076));
   out[1] = Math.max(-0.2,Math.min(0.2,(z*sin-x*cos)*0.11));
   out[2] = Math.min(0.095, Math.max(0, (a.xf[o+1]-b.xf[o+1])*v0 + (c.xf[o+1]-b.xf[o+1])*v1)*0.032);
+}
+/** When a club starts to be heard, given its wind-up in exchanges: 14 ticks before it lands. Not at all if whoever swings it goes down first. */
+export function clubAt(r: Recording, i: number) {
+  const x = indexOf(r), w = x.exchanges[i]; let at = w.tick + 43;
+  for (let j = i + 1; j < x.exchanges.length && x.exchanges[j].tick < w.tick + 90; j++) if (x.exchanges[j].from === w.from) { if (x.exchanges[j].result !== 'windup') at = x.exchanges[j].tick - 14; break; }
+  return x.down.get(r.bodies[w.from]?.id)! <= at ? -1 : at;
 }

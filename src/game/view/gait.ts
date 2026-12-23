@@ -168,8 +168,8 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
     else if (w.part === 'body') ail.hurt = Math.max(ail.hurt, since * .85);
   }
 }
-/** How long a person's steps are beside the recorded ones. With a ladder on the shoulder they are short and quick, and the dead are in no hurry. */
-export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'ladder' ? .92 : type === 'zombie' ? 1.36 : 1);
+/** How long a person's steps are beside the recorded ones. The dead are in no hurry. */
+export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : 1);
 /** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
 export const sidestep = (way: number) => 1 - .55 * ss(Math.abs(Math.sin(way)), .2, .8);
 /** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. */
@@ -263,7 +263,7 @@ export const newLeg = (): Leg => ({ thigh: new T.Matrix4(), shin: new T.Matrix4(
 /** Where a boot stands in the world, and how far that is from where the pose alone would put it. step: 0 standing, up to 1 while it is
     carried to a new spot. idle: ticks it has stood a little out of place. */
 /** Something heard where it happens: a boot or paw coming down, a bow drawn, a crossbow spanned. */
-export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span' | 'latch'; type: string; speed: number }
+export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span' | 'latch' | 'edge' | 'land' | 'haul'; type: string; speed: number }
 export interface Foot { /** Ticks since it last stood. */ air: number; /** How far it is kept off the ground because it still travels. */ up: number; x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; step: number; idle: number; fx: number; fz: number; fyaw: number }
 export const newFoot = (): Foot => ({ air: 0, up: 0, x: NaN, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, step: 0, idle: 0, fx: 0, fz: 0, fyaw: 0 });
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -276,7 +276,8 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
   if (anew || !(Math.hypot(f.x - x, f.z - z) < .8 * k)) { f.ox = f.oz = f.oyaw = f.step = 0; }
   else if (f.step) {
     f.step = Math.min(1, f.step + ticks / (15 - 6 * striding));
-    const u = f.step * f.step * (3 - 2 * f.step);
+    // It is lifted before it goes and is over its spot before it comes down, or it would skim the ground at both ends.
+    const u = ss(f.step, .06, .94);
     // From where it stood on the ground, not from the moving pose, so the boot sets off from rest. It lands a little ahead of a body on the move.
     const lead = 8 * (1 - striding) * u;
     f.ox = (f.fx - x) * (1 - u) + vx * lead; f.oz = (f.fz - z) * (1 - u) + vz * lead; f.oyaw = wrap(f.fyaw - yaw) * (1 - u);
@@ -301,7 +302,7 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
   const pace = anew || !ticks || wasX !== wasX ? 0 : Math.hypot(f.x - wasX, f.z - wasZ) / ticks * 60 / k, clear = f.step ? 0 : k * ((other.step ? .012 : .026) * T.MathUtils.smoothstep(pace, .05, .6) * T.MathUtils.smoothstep(prop, .45, .85)
     + .035 * T.MathUtils.smoothstep(pace, 1.2, 3.5) * (1 - striding)); // stepping into a blow, whatever the other boot does
   if (anew) f.up = 0; else if (ticks) f.up += (Math.max(0, clear + Math.min(0, under) * (1 - down)) - f.up) * (1 - Math.exp(-ticks * (.35 + .6 * down)));
-  const up = f.up + (under < 0 ? under * down : under) + (f.step ? .075 * k * Math.sin(Math.PI * f.step) : 0);
+  const up = f.up + (under < 0 ? under * down : under) + (f.step ? .08 * k * Math.sin(Math.PI * f.step) ** (.7 + .3 * striding) : 0);
   if (Math.abs(f.ox) + Math.abs(f.oz) + Math.abs(f.oyaw) + Math.abs(up) < 1e-5) return;
   // Turn the boot about its ball and bring it to its spot, then bend the leg to wherever that puts the ankle.
   M2.makeRotationY(f.oyaw).setPosition(f.x, O2.y + up, f.z);

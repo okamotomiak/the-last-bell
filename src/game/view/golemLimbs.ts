@@ -3,7 +3,9 @@
 // Everything comes from the recording clock and where the golem was, so rewinding works.
 import * as T from 'three';
 import { ACT, CONTACT, CRAWL, GOLEM_POSE, HANGS, HAUL, PLANT, type Act } from '../../sim/golem.ts';
-import { LIMBS, type Limb } from '../../sim/wounds.ts';
+import { LIMBS, type Limb, type Wound } from '../../sim/wounds.ts';
+import type { BodyMeta } from '../../sim/tune.ts';
+import type { Recording } from '../recording.ts';
 import { hash } from '../../sim/math.ts';
 import { HZ } from '../../sim/tune.ts';
 
@@ -30,6 +32,16 @@ export const lying = (off: readonly Loss[], fell?: number) => smooth(legless(off
 const OUT = 1.12, FIST = .3, REST = 1.08, AHEAD = 1.32;
 
 const V = new T.Vector3(), W = new T.Vector3(), U = new T.Vector3(), D = new T.Vector3(), P = new T.Vector3(), E = new T.Euler(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), past = new Float32Array(5), now = new Float32Array(5);
+/** One arm grabs and throws while the other stands planted. Where its fist is, in metres: how far along the act, how far out to its own side, how high, how far ahead. It is drawn back wide, comes round behind him, drags him in, sweeps him across the front and lets go, swings on, and comes down where it started. */
+const GRASP = [[0, 1.85, .5, 1.78], [.12, 2.1, 1.1, 1.7], [.34, 2.15, 2.6, 1.3], [.46, 1.75, 1.6, 2.15], [CONTACT.grab, .5, .95, 2.72], [.62, .4, 1, 2.45], [.68, .55, 1.05, 2.25], [.76, -.7, 1.4, 2.5], [.81, -1, 1.65, 2.2], [.88, .5, 1.95, 2.05], [.96, 1.85, .5, 1.78], [1, 1.85, .5, 1.78]] as const;
+/** The act has let go of him by here. */
+export const FLUNG = .76;
+/** Where that fist is at one moment of the act, in one curve through all of it. */
+export function grasp(u: number, out: T.Vector3) {
+  let i = 1; while (i < GRASP.length - 1 && u > GRASP[i][0]) i++; const a = GRASP[i - 1], b = GRASP[i], c = GRASP[Math.max(0, i - 2)], d = GRASP[Math.min(GRASP.length - 1, i + 1)], w = b[0] - a[0], s = T.MathUtils.clamp((u - a[0]) / w, 0, 1), s2 = s * s, s3 = s2 * s;
+  const at = (k: 1 | 2 | 3) => { const m = b[0] === .96 ? k === 2 ? -30 : 0 : (d[k] - a[k]) / (d[0] - a[0]), n = a[0] === .96 || !a[0] ? 0 : (b[k] - c[k]) / (b[0] - c[0]); return (2 * s3 - 3 * s2 + 1) * a[k] + (s3 - 2 * s2 + s) * w * n + (3 * s2 - 2 * s3) * b[k] + (s3 - s2) * w * m; }; // it falls the last stretch and stops dead
+  return out.set(at(1), at(2), at(3));
+}
 /** Ticks in which whatever a new act changes at once is eased in. */
 const EASE = 20;
 /** What the crawl sets: pitch, swing and roll of the body, how far the hips are moved, the head's own pitch and roll, the drag on the legs, the tilt of each fist, where the right and the left fist are in the world, and how far the leg it has left is drawn up. */
@@ -97,16 +109,23 @@ export class Bent {
     // Without the weight on that side the body goes over it at every other step, and it is slow to come back.
     const lurch = Math.sin(step + (to > 0 ? 0 : Math.PI)), go = (kind || o.fell !== undefined ? 0 : 1) * Math.min(1, o.walked / S);
     // It limps: it drops onto one side, and the arm it has left swings wide to make up for the other.
-    if (to) { this.b.Pelvis.position.y -= on * go * .07 * Math.max(0, lurch); this.add('Pelvis', 0, 0, on * go * -to * .06 * lurch); this.add(to > 0 ? 'RUpper' : 'LUpper', on * go * .3 * Math.sin(step), 0, on * -to * .16); }
-    this.add('Ribcage', on * (to ? .07 : .15 + .03 * go * Math.sin(step * 2)), on * -to * .13, on * (to ? -to * (.19 + go * .11 * lurch) : go * .07 * Math.sin(step)));
+    if (to) { this.b.Pelvis.position.y -= on * go * .12 * Math.max(0, lurch); this.add('Pelvis', 0, 0, on * go * -to * .1 * lurch); this.add(to > 0 ? 'RUpper' : 'LUpper', on * go * .3 * Math.sin(step), 0, on * -to * .16); }
+    this.add('Ribcage', on * (to ? .07 : .15 + .03 * go * Math.sin(step * 2)), on * -to * .13, on * (to ? -to * (.27 + go * .17 * lurch) : go * .07 * Math.sin(step)));
     this.add('Brow', on * -.05, on * to * .1, on * to * .1);
     if (kind === 'torn') { // the blow spins it round after the arm, and it hangs there before it finds its feet
-      const last = o.off.reduce((a, b) => b.age < a.age ? b : a), s = last.part.endsWith('L') ? 1 : -1, hit = smooth(u, 0, .16) * (1 - smooth(u, .42, .95)), sag = smooth(u, .16, .4) * (1 - smooth(u, .55, 1));
+      const last = o.off.reduce((a, b) => b.age < a.age ? b : a), s = last.part.endsWith('L') ? 1 : -1, hit = Math.sin(Math.min(1, u / .15) * Math.PI / 2) * (1 - smooth(u, .42, .95)), sag = smooth(u, .16, .4) * (1 - smooth(u, .55, 1)), give = smooth(u, .2, .28) * (1 - smooth(u, .31, .53)); // the knee takes all of it as the foot lands
       // and it takes half a step back on that side to catch itself, and brings the foot up again as it rights itself
-      const P1 = this.b.Pelvis, feet = this.feet(), i = s > 0 ? 0 : 1, back = smooth(u, .05, .2) * (1 - smooth(u, .66, .84)), air = Math.sin(Math.PI * T.MathUtils.clamp((u - .05) / .15, 0, 1)) + Math.sin(Math.PI * T.MathUtils.clamp((u - .66) / .18, 0, 1));
-      P1.position.z -= w * (.2 * hit + .2 * back); P1.position.x -= w * s * .1 * hit; P1.position.y -= w * (.05 * hit + .13 * sag);
-      feet[i].add(V.set(s * .1 * back, .28 * air, -.72 * back).multiplyScalar(S * w).applyQuaternion(this.root.quaternion)); this.plant(feet, w);
+      const P1 = this.b.Pelvis, feet = this.feet(), i = s > 0 ? 0 : 1, back = smooth(u, .08, .23) * (1 - smooth(u, .66, .84)), air = Math.sin(Math.PI * T.MathUtils.clamp((u - .08) / .15, 0, 1)) + Math.sin(Math.PI * T.MathUtils.clamp((u - .66) / .18, 0, 1));
+      P1.position.z -= w * (.2 * hit + .2 * back); P1.position.x -= w * s * .1 * hit; P1.position.y -= w * (.05 * hit + .13 * sag + .2 * give);
+      // hit in mid stride it snatches the other foot in under itself first, clear of the ground
+      const far = Math.abs(W.copy(feet[1 - i]).applyMatrix4(M.copy(this.root.matrixWorld).invert()).z); feet[1 - i].y += w * .34 * S * smooth(u, 0, .035) * smooth(far, .13, .3);
+      feet[i].add(V.set(s * .2 * back, .4 * air, -.86 * back).multiplyScalar(S * w).applyQuaternion(this.root.quaternion)); this.plant(feet, w);
       this.add('Ribcage', -.2 * hit + .34 * sag, -s * .85 * hit, -s * (.3 * hit + .16 * sag)); this.add('Brow', .1 * sag, s * .4 * hit, 0);
+      const flung = w * smooth(u, .06, .32) * (1 - smooth(u, .5, .92)); if (to) { this.add(to > 0 ? 'RUpper' : 'LUpper', -.1 * flung, 0, -to * .15 * flung); this.add(to > 0 ? 'RElbow' : 'LElbow', -1.2 * flung, 0, -to * .2 * flung); } // the arm it has left flies out to the height of the shoulder against the fall, bent at the elbow
+      if (to) { // and then drops of its own weight and swings out, whichever way the body still leans
+        const k = to > 0 ? 'R' : 'L', t = u - .5, swing = t > 0 ? Math.exp(-t * 6) * Math.sin(t * 20) : 0, down = w * T.MathUtils.clamp((u - .26) / .24, 0, 1) ** 2 * (1 - smooth(u, .72, 1)); this.root.updateMatrixWorld(true);
+        this.reach(`${k}Upper`, `${k}Elbow`, `${k}Fist`, P.set(-to * (.56 - .14 * swing), -.9, .1 + .22 * swing).multiplyScalar(S).applyQuaternion(this.root.quaternion).add(V.setFromMatrixPosition(this.b[`${k}Upper`].matrixWorld)), W0.set(-to * .7, 0, -.7).applyQuaternion(this.root.quaternion), down);
+      }
     }
     if (kind !== 'stamp' && kind !== 'barge') return;
     const at = CONTACT[kind], up = smooth(u, .05, at - .16), down = T.MathUtils.clamp((u - at + .16) / .16, 0, 1) ** 2.4, back = 1 - smooth(u, at + .16, .98), P0 = this.b.Pelvis, feet = this.feet();
@@ -130,6 +149,7 @@ export class Bent {
   private drop(o: Broken, gone: (l: Limb) => boolean) {
     const t = legless(o.off, o.fell) * HZ, k = smooth(t, 0, 24), hands = smooth(t, 12, 46), L = gone('legL'), R = gone('legR'), s = L === R ? 0 : L ? 1 : -1, feet = this.feet(), P0 = this.b.Pelvis;
     P0.position.x += s * .3 * k; P0.position.y -= .5 * k * (1 - lying(o.off, o.fell)); this.add('Pelvis', .16 * k, 0, -s * .5 * k); this.add('Ribcage', .08 * k, -s * .3 * k, s * .04 * k);
+    const flung = smooth(t, 0, 9) * (1 - smooth(t, 22, 46)); if (s) { this.add(s > 0 ? 'LUpper' : 'RUpper', .9 * flung, 0, s * .2 * flung); this.add(s > 0 ? 'LElbow' : 'RElbow', -.3 * flung); } // the arm on that side is thrown back, out of the way of what struck
     this.root.updateMatrixWorld(true); this.plant(feet, k, (['L', 'R'] as const).filter(k => !gone(`leg${k}`)));
     this.root.updateMatrixWorld(true); for (const [k, s] of [['L', 1], ['R', -1]] as const) if (!gone(`arm${k}`)) { // exactly where the crawl will want its fists
       this.reach(`${k}Upper`, `${k}Elbow`, `${k}Fist`, P.set(s * OUT, FIST, REST).multiplyScalar(S).applyQuaternion(this.root.quaternion).add(this.root.position), W0.set(s * .75, .8, -.6).applyQuaternion(this.root.quaternion), hands); this.level(`${k}Fist`, hands, .25);
@@ -140,13 +160,17 @@ export class Bent {
     const then = (ago: number, to: Float32Array) => { if (o.past?.(ago, to)) return; const p = this.root.position; to[0] = p.x; to[1] = p.y; to[2] = p.z; to[3] = 2 * Math.atan2(this.root.quaternion.y, this.root.quaternion.w); to[4] = o.aux; };
     then(ago, now); const aux = now[4], kind = act(aux), hauling = isHaul(aux), u = part(aux), fell = o.fell === undefined ? -1 : o.fell - ago / HZ, dead = fell < 0 ? 0 : smooth(fell, 0, .7) ** 2;
     const arms = (['R', 'L'] as const).filter(k => !o.off.some(l => l.part === `arm${k}` && l.age * HZ >= ago - .01)), one = arms.length === 1;
-    const c = u * 2, n = Math.floor(c), p = c - n, lead = arms.length ? arms[one ? 0 : n % 2] : 'R', side = lead === 'R' ? -1 : 1;
+    const grab = kind === 'grab', c = u * 2, n = Math.floor(c), p = c - n, lead = arms.length ? arms[one || grab ? 0 : n % 2] : 'R', side = lead === 'R' ? -1 : 1;
     // it rears up on the planted fist to throw the other, then drops its chest and drags
     const up = hauling ? Math.sin(Math.min(1, p / PLANT) * Math.PI) ** 1.4 : 0, pull = hauling && p > PLANT ? Math.sin((p - PLANT) / (1 - PLANT) * Math.PI) : 0;
-    const at = CONTACT.grab, grab = kind === 'grab', wind = grab ? smooth(u, .02, at - .22) * (1 - smooth(u, at - .2, at)) : 0, hit = grab ? smooth(u, at - .2, at) * (1 - smooth(u, .74, 1)) : 0, shake = kind === 'stagger' ? Math.sin(u * 26) * (1 - u) * .12 : 0;
-    out[0] = (one ? 1.27 : 1.17) - .17 * up * (one ? .3 : 1) + .07 * pull - .24 * wind + .16 * hit + .05 * dead; out[1] = side * (.2 * up - .13 * pull - (one ? .3 : .1) * wind + (one ? .34 : .08) * hit); out[2] = side * (.13 * up - .05 * pull + .14 * wind) + shake;
-    out[3] = side * -.05 * up + shake * .3; out[4] = .27 + .035 * pull; out[5] = -.62 - .05 * up + .06 * pull; out[6] = -.12 * wind; out[7] = .42 * dead; out[8] = pull;
-    out[17] = hauling ? smooth(p, .04, PLANT) * (1 - smooth(p, PLANT + .04, .92)) : 0; // the knee comes up while the fist reaches, and pushes while it pulls
+    // the shoulder of the arm that grabs goes back and up with it, comes round, and the whole back turns after the throw. All that while the chest hangs low over the other fist
+    const bell = (a: number, b: number, c: number, d: number) => grab ? smooth(u, a, b) * (1 - smooth(u, c, d)) : 0, wind = bell(.02, .32, .36, .52), hit = bell(.4, .58, .6, .7), cast = bell(.68, .82, .84, .97), busy = bell(.02, .2, .82, .96), thud = grab ? smooth(u, .93, .98) * (1 - dead) : 0,
+      groan = kind === 'crash' ? smooth(u, .48, .64) * (1 - smooth(u, .78, .94)) * (1 - dead) : 0, shake = kind === 'stagger' ? Math.sin(u * 26) * (1 - u) * .12 : 0;
+    // propped on its fists, chest and face clear of the ground: it heaves itself up after the crash, and dying it sinks from wherever it had got to
+    if (fell >= 0) then(o.fell! * HZ + 1, past); const last = fell >= 0 && act(past[4]) ? past[4] : aux, prop = .2 * (1 - dead) * (act(last) === 'crash' ? smooth(part(last), .5, .8) : 1);
+    out[0] = (one ? 1.27 : 1.17) - prop - .17 * up * (one ? .3 : 1) + .07 * pull - .03 * busy + .05 * hit + .14 * cast + .1 * thud - .22 * groan + .05 * dead; out[1] = side * (.2 * up - .13 * pull + .62 * wind - .16 * hit - .26 * cast); out[2] = side * (.13 * up - .05 * pull - .42 * wind + .32 * hit + .8 * cast) + shake;
+    out[3] = side * (-.05 * up - .16 * busy - .14 * cast) + shake * .3; out[4] = .27 + .035 * pull; out[5] = -.62 + .5 * prop - .05 * up + .06 * pull + .04 * wind + .3 * hit + .24 * cast - .16 * groan; out[6] = -.5 * prop - .2 * busy - .12 * cast + .12 * thud + .1 * groan * Math.sin(u * 34); out[7] = .42 * dead - side * (.45 * cast + .2 * hit - .15 * wind); out[8] = pull;
+    out[17] = hauling ? smooth(p, .04, PLANT) * (1 - smooth(p, PLANT + .04, .92)) : grab ? .55 * wind : .6 * groan; // the knee comes up while the fist reaches, and pushes while it pulls
     for (let i = 0; i < 2; i++) {
       const k = i ? 'L' : 'R', s = i ? 1 : -1, mine = k === lead, to = 11 + i * 3; let x = s * OUT, y = FIST, z = REST; out[9 + i] = mine ? -.5 * up : 0;
       const put = (from: Float32Array, x: number, y: number, z: number, m = 1) => { const sn = Math.sin(from[3]), cs = Math.cos(from[3]), X = from[0] + (x * cs + z * sn) * S, Y = from[1] + y * S, Z = from[2] + (z * cs - x * sn) * S; out[to] = lerp(out[to], X, m); out[to + 1] = lerp(out[to + 1], Y, m); out[to + 2] = lerp(out[to + 2], Z, m); };
@@ -157,9 +181,9 @@ export class Bent {
         else { const e = p / PLANT; plant(one ? 1 : 2); plant(0, smooth(e, .06, .96)); out[to + 1] += S * .5 * Math.sin(Math.PI * Math.min(1, e / .97) ** 1.25); }
         continue;
       }
-      if (grab && one && k === arms[0]) { x = s * lerp(lerp(OUT, 1.42, wind), -.18, hit); y += .75 * wind; z = lerp(lerp(REST, .5, wind), 1.5, hit); }
-      // both arms open wide and clap shut on whoever is there, one a little behind the other, and squeeze
-      else if (grab) { const lag = mine ? 0 : .03, open = smooth(u, .02 + lag, at - .27) * (1 - smooth(u, at - .26, at)), shut = smooth(u, at - .26 + lag * .5, at + lag) * (1 - smooth(u, .8, 1)); x = s * (lerp(lerp(OUT, 1.45, open), .42, shut) - .05 * shut * Math.sin(u * 60)); y += (mine ? .5 : .3) * open + .3 * shut; z = lerp(lerp(REST, .9, open), 1.46, shut) - .24 * smooth(u, at, at + .13) * shut; } // and drag it in
+      if (grab && mine) { grasp(u, G0); x = s * G0.x / S; y = G0.y / S; z = G0.z / S; out[9 + i] = -.5 * busy; }
+      // down on its front it gropes for a hold before it hauls: one hand comes up and slaps back where it lay
+      if (groan && (mine || one)) y += .4 * Math.sin(Math.PI * T.MathUtils.clamp((u - .6) / .2, 0, 1)) * (1 - dead);
       put(now, lerp(x, s * 1.78, dead), lerp(y, .2, dead), lerp(z, .95, dead));
     }
   }
@@ -179,7 +203,7 @@ export class Bent {
     this.b.Pelvis.position.lerp(V.set(px, py, pz), w);
     this.turn('Pelvis', w, tilt * .8, swing * -.35, roll * -.4); this.turn('Ribcage', w, tilt * .22, swing, roll); this.turn('Brow', w, -tilt * .78 + nod, swing * -.7 + loll, -roll * .6 + loll * .6);
     // what is left of the legs trails after it, scraping
-    for (const [k, s] of [['L', 1], ['R', -1]] as const) if (!gone(`leg${k}`)) { this.turn(`${k}Hip`, w, 1.42 - tilt * .8 + .05 * pull - .75 * drawn, s * (.1 + .3 * drawn), s * (.08 + .5 * drawn)); this.turn(`${k}Knee`, w, .12 - .2 * pull + .7 * drawn); this.turn(`${k}Sole`, w, .85); }
+    for (const [k, s] of [['L', 1], ['R', -1]] as const) if (!gone(`leg${k}`)) { this.turn(`${k}Hip`, w, 1.42 - tilt * .8 + .05 * pull - 1.15 * drawn, s * (.1 + .3 * drawn), s * (.08 + .5 * drawn)); this.turn(`${k}Knee`, w, .12 - .2 * pull + .85 * drawn); this.turn(`${k}Sole`, w, .85); }
     this.root.updateMatrixWorld(true);
     for (let i = 0; i < 2; i++) {
       const k = i ? 'L' : 'R', s = i ? 1 : -1; if (gone(`arm${k}`)) continue;
@@ -189,7 +213,7 @@ export class Bent {
   }
   dispose() { this.glow?.dispose(); }
 }
-const FL = new T.Vector3(), FR = new T.Vector3(), U0 = new T.Vector3(), W0 = new T.Vector3(), P2 = new T.Quaternion(), X = new T.Vector3(1, 0, 0);
+const G0 = new T.Vector3(), FL = new T.Vector3(), FR = new T.Vector3(), U0 = new T.Vector3(), W0 = new T.Vector3(), P2 = new T.Quaternion(), X = new T.Vector3(1, 0, 0), UP = new T.Vector3(0, 1, 0);
 
 // ---- broken stone ----
 /** Dark split stone with light only along its cracks: `edge` is 0 where a crack runs. */
@@ -228,6 +252,13 @@ function cut(body: T.BufferGeometry, bones: T.Bone[], bind: T.Matrix4, l: Limb) 
   for (const name of names) { const a = body.attributes[name], b = new Float32Array(keep.length * a.itemSize); keep.forEach((i, j) => { for (let k = 0; k < a.itemSize; k++) b[j * a.itemSize + k] = a.getComponent(i, k); }); out.setAttribute(name, new T.BufferAttribute(b, a.itemSize)); }
   return out.applyMatrix4(bind);
 }
+/** The bolt that broke an arm off stays in it: which body that is, and how it lies in the limb, or nothing. */
+const found = new WeakMap<Wound, BodyMeta | null>(), KEEN = [.05, 1.3, .05] as const;
+export function lodged(r: Recording, wounds: readonly Wound[] | undefined, l: Limb, tick: number): { bolt: BodyMeta; yaw: number } | undefined {
+  const w = wounds?.find(w => w.off && w.part === l); if (!w || w.how !== 'bolt' || w.tick > tick) return;
+  let b = found.get(w); if (b === undefined) found.set(w, b = r.bodies.findLast(b => b?.kind === 'bolt' && b.parent === w.by && b.born <= w.tick) ?? null); // the last one that engine had loosed
+  return b ? { bolt: b, yaw: w.yaw } : undefined;
+}
 /** One limb lying in the yard. The middle of its body is the middle of the limb as it hung. */
 export class Severed {
   readonly root = new T.Group(); private mats: T.MeshStandardMaterial[]; private glow: T.MeshStandardMaterial; private rest = new T.Matrix4(); private part?: Limb; private mesh = new T.Mesh(); private end?: T.Mesh; private end0?: T.MeshStandardMaterial;
@@ -252,6 +283,11 @@ export class Severed {
     const dim = (1 - smooth(seconds, .3, 3.4)) * (.55 + .45 * Math.sin(seconds * 37) * Math.sin(seconds * 15.7)); // the light goes out of it by fits and starts
     this.power.value = dim; this.glow.emissiveIntensity = 1.35 * Math.max(0, dim); this.end0!.emissiveIntensity = 1.6 * Math.max(0, dim);
     for (const [i, k] of this.mats.entries()) { if (i !== 1) k.emissive.setHex(mark); k.opacity = 1 - ghost; if (k.transparent !== ghost > 0) { k.transparent = ghost > 0; k.needsUpdate = true; } }
+  }
+  /** Where a bolt sticks in it that came flying at `yaw` from the way the golem faced: through the thick of the upper arm, its point out of the far side. */
+  stuck(yaw: number, out: T.Matrix4) {
+    const s = this.part!.endsWith('L') ? 1 : -1, way = D.set(Math.sin(yaw), -.12, Math.cos(yaw)).normalize(); V.copy(this.kit.joints.get(this.part!)!).add(W.set(s * .2, -.08, 0)).addScaledVector(way, -.12);
+    return out.multiplyMatrices(this.root.matrix, M.compose(V, Q.setFromUnitVectors(UP, way), W.set(KEEN[0] / S, KEEN[1] / S, KEEN[2] / S)));
   }
   dispose() { for (const m of this.mats) m.dispose(); this.end0?.dispose(); }
 }

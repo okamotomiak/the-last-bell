@@ -13,7 +13,7 @@ import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, type Person } from './units.ts';
 import { aboard } from './dornak.ts';
 import { march, standing } from './defenders.ts';
-import { limpOf, gripOf } from './wounds.ts';
+import { bodyKind, limpOf, gripOf } from './wounds.ts';
 import { learn, observe } from './scouting.ts';
 import { promote } from './veterans.ts';
 import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
@@ -535,7 +535,7 @@ export class Realm {
   private tend() {
     const S = this.sim, healers = [...this.places.values()].filter(p => p.kind === 'healer' && this.busy(p)); for (const u of S.units.home) {
       if (u.b.gone || u.state === 'down' || u.hp >= u.maxHp || S.units.list.some(o => o.side === 'raid' && able(o) && o.state !== 'retreat' && Math.hypot(o.x - u.x, o.z - u.z) < 9)) continue;
-      u.hp = Math.min(u.maxHp, u.hp + (healers.some(p => Math.hypot(p.b.home[0] - u.x, p.b.home[2] - u.z) < 14) ? 0.09 : 0.018)); if (u.wounds.length > Math.ceil(u.maxHp - u.hp)) { u.wounds.shift(); u.limp = limpOf(u.wounds); u.grip = gripOf(u.wounds, isBow(u.type)); S.emit('repair', u.id, `${label(u.id)} is on the mend`, [u.x, u.y, u.z]); }
+      u.hp = Math.min(u.maxHp, u.hp + (healers.some(p => Math.hypot(p.b.home[0] - u.x, p.b.home[2] - u.z) < 14) ? 0.09 : 0.018)); if (u.wounds.length > Math.ceil(u.maxHp - u.hp)) { const i = u.wounds.findIndex(w => !w.off); if (i < 0) continue; /* what is gone does not grow back */ u.wounds.splice(i, 1); u.limp = limpOf(u.wounds, bodyKind(u.type)); u.grip = gripOf(u.wounds, isBow(u.type)); S.emit('repair', u.id, `${label(u.id)} is on the mend`, [u.x, u.y, u.z]); }
     }
   }
   /** What has fallen and lies still is carried off for what it is worth. */

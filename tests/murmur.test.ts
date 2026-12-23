@@ -25,10 +25,30 @@ test('steps fade with distance and out of sight, and orcs stomp where men tread'
   const bow = (z: number): Noise => ({ ...step('archer', z), what: 'draw', speed: 0 });
   assert.ok(vol(bow(-6), 7e4)[1] < .25 * vol(bow(3), 8e4)[1], 'a bow drawn behind the camera does not drown the one in front');
 });
+test('over a wall a man is heard at the edge and as he lands, a crowd only now and then', () => {
+  const over = (what: 'edge' | 'land', type = 'footman', z = 5): Noise => ({ ...step(type, z), what, speed: 1 });
+  const one: [string, number, number][] = [], hear = listen(9e4, one); hear([over('edge')], 0); hear([over('land')], 130);
+  assert.deepEqual(one.map(x => x[0]), ['drag', 'effort', 'land', 'mail']);
+  const many: [string, number, number][] = [], crowd = listen(10e4, many); for (let t = 0; t < 120; t += 6) crowd([over('land', 'footman', 5 + t % 5)], t);
+  const n = many.filter(x => x[0] === 'land').length; assert.ok(n >= 2 && n <= 7, `${n} heard for 20 landings in two seconds`);
+});
 test('a dog that dies later in the recording is still heard running', async () => {
   const s = await killed('dog', path('dog', 600, t => [-10 + 4.85 * t / 60, 0, Math.PI / 2]), 300), heard: Noise[] = s.motion.noises = [];
   for (let t = 100; t < 220; t++) s.draw(t);
   assert.ok(heard.length > 8, `${heard.length} paws`);
   heard.length = 0; for (let t = 330; t < 400; t++) s.draw(t);
   assert.equal(heard.length, 0);
+});
+test('Dornak is heard on every other foot, a running dead bear once for each pair of paws, and its claws on stone', () => {
+  const count = (at: number, type: string, speed: number, ticks: number[]) => { const h: [string, number, number][] = [], hear = listen(at, h); for (const t of ticks) hear([{ ...step(type, 5), speed }], t); return h.map(x => x[0]); };
+  assert.equal(count(1e5, 'dornak', 1.1, [0, 24, 49, 73, 98, 122, 147, 171]).filter(n => n === 'beast').length, 4);
+  assert.deepEqual(count(2e5, 'zombear', 4.8, [166, 170, 181, 188, 198, 202, 213, 220]), ['bound', 'pound', 'bound', 'pound', 'bound', 'pound', 'bound', 'pound']); // the paws, and the weight on them
+  const troll: [string, number, number][] = [], man: [string, number, number][] = []; listen(4e5, troll)([step('troll', 6)], 0); listen(5e5, man)([step('knight', 6)], 0);
+  assert.ok(troll[0][1] > 2 * man[0][1] && troll[0][2] < 1.2, `a troll treads ${troll[0]} beside ${man[0]}`);
+  assert.deepEqual(count(3e5, 'claws', 1, [0, 6]), ['rake', 'rake']);
+  assert.deepEqual(count(6e5, 'scales', 1, [0, 8]), ['scuff', 'scuff']); // boots feeling for a hold on its flank
+});
+test('a ladder creaks on the shoulder and not once it is put down, and a bear treads heavier than a dog', () => {
+  const names = (type: string, at: number) => { const h: [string, number, number][] = []; listen(at, h)([step(type, 4)], 0); return h.map(x => x[0]); };
+  assert.ok(names('bar', 11e6).includes('flex')); assert.ok(!names('ladder', 12e6).includes('flex')); assert.ok(names('bear', 13e6).includes('plod')); assert.ok(!names('dog', 14e6).includes('plod'));
 });

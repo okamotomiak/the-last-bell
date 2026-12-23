@@ -1,64 +1,53 @@
-// The platform on a Dornak's back, made to break: its boards are cut where the four quarters part, and each quarter gets a bone of its own.
+// The platform on a Dornak's back. Alive it is one piece on a bone of its own. When it bursts that piece gives way to the loose
+// boards and posts it was made of, each with a bone of its own, hidden until then.
 import * as T from 'three';
+import { hash } from '../../sim/math.ts';
+import { DECK } from '../../sim/dornak.ts';
 import type { Body } from './beastRig.ts';
 
-export const BOARD = ['board0', 'board1', 'board2', 'board3'];
-/** Left and right, front and rear. Middle and half extents of each quarter, at rest. */
-export const PARTS: { at: T.Vector3; half: T.Vector3; left: number; front: number }[] = [];
+/** How high the rail stands over the floor. It was modelled at the height of a shin, and whoever stood behind it seemed to stand on top of it. */
+export const HIGH = .6;
+/** Loose pieces: the middle and half extents of each at rest, over the middle of the floor. */
+export const PARTS: { at: T.Vector3; half: T.Vector3 }[] = [];
+const part = (x: number, y: number, z: number, w: number, h: number, l: number) => { PARTS.push({ at: new T.Vector3(x, y, z), half: new T.Vector3(w / 2, h / 2, l / 2) }); };
+for (let i = 0; i < 6; i++) { const x = (i - 2.5) * .25, cut = [0, .3, 0, -.25, .1, 0][i]; if (cut) { part(x, 0, .49 + cut / 2, .22, .045, .94 - cut); part(x, 0, -.49 + cut / 2, .22, .045, .94 + cut); } else part(x, 0, 0, .22, .045, 1.86); }
+for (const s of [1, -1]) { part(s * .74, .2, .44, .045, .19, .98); part(s * .74, .42, -.3, .045, .17, 1.24); part(0, .24, s * .95, 1.42, .2, .045); for (const z of [.9, 0, -.9]) part(s * .74, .3, z, .1, .62, .1); }
+export const BOARD = PARTS.map((_, i) => 'board' + i);
 
-/** Shows the end grain where a board was cut: closes the outline that the cut edges make in the plane. */
-function ends(edges: number[][], u: number, v: number): number[][] {
-  const name = (q: number[]) => `${Math.round(q[u] * 1e3)},${Math.round(q[v] * 1e3)}`, next = new Map<string, number[][]>(), out: number[][] = [];
-  for (let i = 0; i < edges.length; i += 2) if (name(edges[i]) !== name(edges[i + 1])) { const k = name(edges[i]); next.set(k, [...next.get(k) ?? [], edges[i + 1]]); }
-  for (let [k] of next) for (;;) {
-    const loop: number[][] = [], first = k; let q = next.get(k)?.pop(); if (!q) break;
-    while (q && loop.length < 400) { loop.push(q); const to = name(q); if (to === first) break; q = next.get(to)?.pop(); }
-    if (loop.length < 3 || !q || name(q) !== first) break;
-    for (const f of T.ShapeUtils.triangulateShape(loop.map(p => new T.Vector2(p[u], p[v])), [])) out.push(loop[f[0]], loop[f[1]], loop[f[2]]);
-  }
-  return out;
-}
-
-/** Gives every quarter of the platform a bone of its own. Alive they all go with the back, so it is one platform. */
+/** Finds the platform among the pieces of the model, raises its rail, and adds the boards it comes apart into. */
 export function breakable({ geometry: g, userData: d }: Body) {
-  if (d.joints.includes(BOARD[0]) || !d.deck) return;
+  if (d.joints.includes('deck') || !d.deck) return;
   const pos = g.attributes.position, idx = Array.from(g.index!.array), n = pos.count, key = new Map<string, number>(), up: number[] = [], of = new Int32Array(n), root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
   for (let i = 0; i < n; i++) { const k = `${Math.round(pos.getX(i) * 2e3)},${Math.round(pos.getY(i) * 2e3)},${Math.round(pos.getZ(i) * 2e3)}`; let j = key.get(k); if (j === undefined) { j = up.length; up.push(j); key.set(k, j); } of[i] = j; }
   for (let t = 0; t < idx.length; t += 3) { up[root(of[idx[t]])] = root(of[idx[t + 1]]); up[root(of[idx[t + 1]])] = root(of[idx[t + 2]]); }
   // what stands free of the body and wholly under or above the floor is platform. The straps stay on the beast
   const low = new Map<number, number>(); for (let i = 0; i < n; i++) { const r = root(of[i]); low.set(r, Math.min(low.get(r) ?? 9, pos.getY(i))); }
-  // A corner is place, normal and picture. The planks are single long faces: given whole to one quarter each would stick out of it as a splinter as long as the platform.
-  const { normal, uv } = g.attributes, first = d.joints.length, kept: number[] = [], made: number[][] = [], twin = new Map<string, number>(), size = [0, 1, 2, 3].map(() => new T.Box3()), p = new T.Vector3();
-  const read = (i: number) => [pos.getX(i), pos.getY(i), pos.getZ(i), normal.getX(i), normal.getY(i), normal.getZ(i), uv.getX(i), uv.getY(i)];
-  const put = (q: number[], part: number) => { const k = q.map(v => Math.round(v * 1e4)).join() + ',' + part; let j = twin.get(k); if (j === undefined) { twin.set(k, j = n + made.length); made.push([...q, part]); size[part].expandByPoint(p.fromArray(q)); } kept.push(j); };
-  const cuts = new Map<string, number[][]>(), split = (poly: number[][], k: number, at: number, way: number, group: string) => {
-    const out: number[][] = [], edge: number[][] = []; let on = 0;
-    poly.forEach((q, i) => {
-      const r = poly[(i + 1) % poly.length], a = (q[k] - at) * way, b = (r[k] - at) * way; if (a >= 0) out.push(q);
-      if (a * b >= 0) return; const c = q.map((v, j) => v + (r[j] - v) * a / (a - b)); out.push(c); edge[a > 0 ? 0 : 1] = c; on++;
-    });
-    if (on === 2) { const list = cuts.get(group) ?? []; cuts.set(group, list); list.push(edge[1], edge[0]); }
-    return out.length > 2 ? out : [];
-  };
-  const fan = (poly: number[][], part: number) => { for (let i = 1; i < poly.length - 1; i++) { put(poly[0], part); put(poly[i], part); put(poly[i + 1], part); } };
-  for (let t = 0; t < idx.length; t += 3) {
-    const r = root(of[idx[t]]), tri = [idx[t], idx[t + 1], idx[t + 2]]; if (low.get(r)! < 2) { kept.push(...tri); continue; }
-    for (let part = 0; part < 4; part++) { const half = split(tri.map(read), 0, 0, part < 2 ? 1 : -1, `${r},0,${part}`); if (half.length) fan(split(half, 2, d.deck[2], part % 2 ? -1 : 1, `${r},2,${part}`), part); }
-  }
-  for (const [group, edges] of cuts) {
-    const [, k, part] = group.split(',').map(Number), way = k ? part % 2 ? 1 : -1 : part < 2 ? -1 : 1;
-    // a cut across is met by the other cut too: keep to this quarter's side of it
-    const cap = ends(edges, k ? 0 : 2, 1); for (let i = 0; i < cap.length; i += 3) {
-      const f = cap.slice(i, i + 3).map(q => { const c = q.slice(); c[3] = k ? 0 : way; c[4] = 0; c[5] = k ? way : 0; return c; }), [a, b, c] = f, o = k ? 0 : 2, turn = ((b[o] - a[o]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[o] - a[o])) * way * (k ? 1 : -1);
-      if (turn < 0) f.reverse(); fan(k ? f : split(f, 2, d.deck[2], part % 2 ? -1 : 1, 'x'), part);
+  const deck = d.joints.length, floor = DECK + .05, tall = DECK + HIGH, wood: number[] = []; let top = 0;
+  for (let i = 0; i < n; i++) if (low.get(root(of[i]))! >= 2) { wood.push(i); top = Math.max(top, pos.getY(i)); }
+  // each board is a box with its long side along the grain of the floor's planks in the picture
+  const made: number[][] = [], add: number[] = [], P = new T.Vector3();
+  PARTS.forEach((o, b) => {
+    const h = o.half.toArray(), long = h.indexOf(Math.max(...h)), from = (hash(b, 5) - .5) * .6, mid = [o.at.x, DECK + o.at.y, d.deck![2] + o.at.z];
+    for (let k = 0; k < 3; k++) for (const s of [1, -1]) {
+      const u = (k + 1) % 3, v = (k + 2) % 3, base = n + made.length;
+      for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const q = [0, 0, 0]; q[k] = s * h[k]; q[u] = a * h[u]; q[v] = c * h[v]; const x = .05 + q[long] / h[long] * .38, z = .45 + from + (long === u ? q[v] : long === v ? q[u] : a * h[u]);
+        P.fromArray([0, 0, 0]).setComponent(k, s); made.push([...q.map((w, i) => w + mid[i]), P.x, P.y, P.z, .76 - .0755 * z - .025 * x, .634 - .0235 * z + .0745 * x, deck + 1 + b]);
+      }
+      add.push(...(s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map(i => base + i));
     }
-  }
-  const from: Record<string, number> = { position: 0, normal: 3, uv: 6 };
+  });
+  const at: Record<string, number> = { position: 0, normal: 3, uv: 6 };
   for (const [name, a] of Object.entries(g.attributes)) {
-    const w = a.itemSize, old = a.array, all = new T.BufferAttribute(new (old.constructor as Float32ArrayConstructor)((n + made.length) * w), w, a.normalized); all.array.set(old);
-    made.forEach((q, j) => { for (let k = 0; k < w; k++) all.setComponent(n + j, k, name === 'skinIndex' ? k ? 0 : first + q[8] : name === 'skinWeight' ? k ? 0 : 1 : q[from[name] + k]); });
+    const w = a.itemSize, all = new T.BufferAttribute(new (a.array.constructor as Float32ArrayConstructor)((n + made.length) * w), w, a.normalized); all.array.set(a.array);
+    made.forEach((q, j) => { for (let k = 0; k < w; k++) all.setComponent(n + j, k, name === 'skinIndex' ? k ? 0 : q[8] : name === 'skinWeight' ? k ? 0 : 1 : q[at[name] + k]); });
+    for (const i of wood) {
+      if (name === 'skinIndex' || name === 'skinWeight') for (let k = 0; k < w; k++) all.setComponent(i, k, k ? 0 : name === 'skinIndex' ? deck : 1);
+      if (name === 'position' && a.getY(i) > floor) all.setY(i, floor + (a.getY(i) - floor) * (tall - floor) / (top - floor));
+    }
     g.setAttribute(name, all);
   }
-  g.setIndex(kept);
-  size.forEach((b, i) => { const at = b.getCenter(new T.Vector3()); PARTS[i] = { at, half: b.getSize(new T.Vector3()).multiplyScalar(.5), left: i < 2 ? 1 : -1, front: i % 2 ? -1 : 1 }; d.joints.push(BOARD[i]); d.parents.push(d.joints.indexOf('spine2')); d.rest.push(at.x, at.y, at.z); });
+  g.setIndex([...idx, ...add]);
+  const spine = d.joints.indexOf('spine2'), bone = (name: string, x: number, y: number, z: number) => { d.joints.push(name); d.parents.push(spine); d.rest.push(x, y, z); };
+  bone('deck', 0, DECK, d.deck[2]); PARTS.forEach((o, i) => bone(BOARD[i], o.at.x, DECK + o.at.y, d.deck![2] + o.at.z));
 }

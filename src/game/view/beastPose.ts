@@ -11,13 +11,13 @@ const { clamp } = MathUtils, ss = MathUtils.smoothstep, TAU = Math.PI * 2;
 /** x (outward), y, z from where the paw stands at rest, heel, toes */
 type Reach = [number, number, number, number, number];
 type Shape = Partial<Record<Channel, number>> & { arms?: Reach; legs?: Reach; near?: Reach; off?: Reach };
-type Names = 'buckle' | 'crouch' | 'spring' | 'bite' | 'brace' | 'dip' | 'flinch' | 'fold' | 'rest' | 'gather' | 'drive' | 'pin' | 'tug' | 'withdraw' | 'shove' | 'wind' | 'reach' | 'strike' | 'follow';
+type Names = 'buckle' | 'crouch' | 'spring' | 'bite' | 'brace' | 'dip' | 'flinch' | 'fold' | 'rest' | 'rear' | 'over' | 'drive' | 'across' | 'pin' | 'tug' | 'withdraw' | 'shove' | 'wind' | 'reach' | 'strike' | 'follow';
 export const DOG: Partial<Record<Names, Shape>> = {
   crouch: { y: -.085, z: -.07, pitch: .12, flex: .2, neck: .16, head: -.06, tail: .1, ears: .8 },
   spring: { pitch: -.24, flex: -.34, neck: -.12, head: -.02, tail: .5, ears: 1, arms: [.0, .17, .2, .75, .5], legs: [.01, .11, -.1, .85, .9] },
   bite: { y: -.03, pitch: .03, flex: -.16, neck: .12, head: .1, ears: .9, tail: .25 },
   brace: { y: -.05, z: -.05, pitch: -.13, flex: .22, neck: .1, tail: .2 },
-  shove: { y: .02, z: -.1, pitch: -.2, flex: .16, neck: -.06, head: .06, ears: .9 },
+  shove: { y: .03, z: -.17, pitch: -.26, flex: .16, neck: -.14, head: .02, ears: .9, jaw: .25 },
   dip: { y: -.05, pitch: .09, neck: .34, head: .3, ears: .7 },
   flinch: { y: -.075, z: -.07, x: .05, pitch: .07, flex: .26, bend: -.32, neck: -.12, neckYaw: -.3, head: -.12, headYaw: -.5, headRoll: .3, ears: 1, tail: -.5, jaw: .3 },
   buckle: { y: -.07, pitch: .22, flex: .2, neck: .2, head: .3, tail: -.3, ears: .4, jaw: -.1 },
@@ -25,8 +25,11 @@ export const DOG: Partial<Record<Names, Shape>> = {
   rest: { pitch: 0, flex: .12, neck: .1, head: .1, tail: -.2, jaw: -.05, ears: .3, arms: [.02, .06, .12, .6, .7], legs: [.01, .05, -.02, .5, .7] },
 };
 export const BEAR: Partial<Record<Names, Shape>> = {
-  gather: { y: -.05, z: -.12, pitch: -.13, flex: .2, neck: .04, head: .06, ears: .8 },
-  drive: { y: .13, z: .1, pitch: -.42, yaw: -.12, bend: -.16, twist: -.2, roll: .05, flex: -.2, neck: -.02, head: .14, headYaw: .16, ears: 1, near: [-.12, .96, .74, .3, .1], off: [.04, .66, .5, .5, .4] },
+  // The rush ends in one blow: up off that paw with the shoulder drawn back, down across him from outside, and on past the other foreleg.
+  rear: { y: .15, z: -.1, pitch: -.36, yaw: .24, bend: .3, twist: .3, roll: -.12, neck: .16, head: .06, headYaw: -.26, ears: 1, near: [.36, 1.02, .1, .7, .5] },
+  over: { y: .15, pitch: -.38, yaw: .12, bend: .16, twist: .2, roll: -.06, neck: .14, head: .06, headYaw: -.14, ears: 1, near: [.46, 1.36, .72, .1, 0] },
+  drive: { y: .04, z: -.03, pitch: -.32, yaw: -.24, bend: -.28, twist: -.34, roll: .1, flex: -.2, neck: -.1, head: .1, headYaw: .4, ears: 1, near: [-.16, 1.1, .92, .2, .1] },
+  across: { y: -.06, z: .1, pitch: -.02, yaw: -.42, bend: -.5, twist: -.46, roll: .2, neck: .06, head: .16, headYaw: .3, ears: 1, near: [-.56, .3, .56, .5, .4] },
   pin: { y: -.19, z: .06, pitch: .2, flex: .1, neck: .3, head: .4, ears: 1, arms: [.02, .2, .56, .12, .1] },
   tug: { y: .05, z: -.19, pitch: -.13, neck: -.12, head: -.1, headYaw: .2, headRoll: .12 },
   withdraw: { y: .07, z: -.13, pitch: -.24, neck: .02, head: -.1, ears: .7, arms: [.02, .3, .14, .7, .5] },
@@ -77,18 +80,18 @@ export function carry(p: Pose, rig: BeastRig, s: Steps, x: number, z: number, ya
   // A bear swings its low head from side to side against the forepaw it stands on.
   if (!dog) { p.headYaw += w * .1 * wave(1, lf + .1); p.neckYaw += w * .06 * wave(1, lf); p.headRoll += w * .05 * wave(1, lf); }
   // Trot. Level back, a spring from each pair to the next.
-  p.y += on * trot * H * -.026 * wave(2, .2); p.yaw += on * trot * -.02 * wave(1, 0); p.bend += on * trot * .035 * wave(1, .0);
+  p.y += on * trot * H * -.026 * wave(2, .2); p.yaw += on * trot * -.02 * wave(1, 0); p.bend += on * trot * .035 * wave(1, .0); if (dog) { p.flex += on * trot * (.05 + .13 * wave(2, .14)); p.tail += on * trot * .1 * wave(2, .3); }
   p.neck += on * trot * -.07; p.head += on * trot * .02 * wave(2, .3);
   // Gallop. The back closes while all four paws are gathered under it and opens as the hind legs drive.
   const tuck = wave(1, dog ? .93 : .95), nod = wave(1, dog ? .64 : .7), reach = on * run;
-  p.flex += reach * ((dog ? .56 : .3) * tuck + (dog ? .04 : .05)); p.pitch += reach * (dog ? .1 * nod : .13 * nod - .07); // a bear carries its rump level with its shoulders
+  p.flex += reach * ((dog ? .64 : .3) * tuck + (dog ? .04 : .05)); p.pitch += reach * (dog ? .1 * nod : .13 * nod - .07); // a bear carries its rump level with its shoulders
   p.y += reach * H * ((dog ? .055 : .07) * wave(1, dog ? .97 : .02) - .03);
   p.roll += reach * .04 * wave(1, .3); p.neck += reach * ((dog ? .2 : .16) - (dog ? .11 : .1) * nod); p.head += reach * (.06 + .05 * nod); p.ears += reach * .75;
   p.tail += on * (.12 * trot + .42 * run + run * .26 * wave(1, .2)); p.curl += on * run * .2 * wave(1, .4);
   p.tailYaw += on * (.14 * walk * wave(1, .1) + .07 * trot * wave(1, .1));
   p.slide = H * (dog ? .05 : .085) * (1 - run * .4);
   // Lean into a bend, sit back to stop, drive forward to start.
-  p.roll -= clamp(s.speed * s.spin / 9.8 * .7, -.24, .24); const curl = clamp(s.spin * (dog ? .16 : .11), dog ? -.6 : -.3, dog ? .6 : .3) * (on * .8 + .2); p.bend += curl; if (dog) p.neckYaw += curl * .5; p.headYaw += clamp(s.spin * .13, -.45, .45);
+  p.roll -= clamp(s.speed * s.spin / 9.8 * .7, -.24, .24); const most = dog ? .85 : .45, curl = clamp(s.spin * (dog ? .2 : .17), -most, most) * (on * .8 + .2); p.bend += curl; p.tailYaw += curl * .9; p.neckYaw += curl * (dog ? .5 : .3); p.headYaw += clamp(s.spin * .14, -.55, .55); // head and shoulders are round first, the tail swings out against them
   p.pitch += clamp(-s.pull * .012, -.07, .07) * on; p.z += clamp(s.pull * .006, -.05, .05) * on;
 
   // Standing: weight goes from paw to paw, the head turns to something and stays on it a while.

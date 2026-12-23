@@ -6,7 +6,7 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { combat } from '../src/game/view/combat.ts';
-import { GP, GW, GY, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
+import { BX, GP, GW, GY, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
@@ -183,4 +183,103 @@ test('stood up again in a moment, a man brings his spear up after him instead of
     assert.ok(leap < .5, `the point moves ${leap} in a tick`);
     s.p.dispose();
   }
+});
+
+test('a blow is stepped into: the back boot is set for it, follows it up and goes back', async () => {
+  let steps = 0, ticks = 0;
+  for (const [kind, foe] of [['guard', 'shield'], ['guard', 'footman'], ['knight', 'orc']] as const) {
+    const r = fight(kind, foe, .55, 700), s = await stage(r), was = new Map<number, number>();
+    for (let t = 100; t < 699; t++) {
+      s.draw(t);
+      for (const [slot, b] of r.bodies.entries()) {
+        const d = s.p['duels'].get(slot), w = s.p['walks'].get(slot); if (!b?.type || !w || !d || d.gap > 1.4 || d.ready < .95) continue;
+        if (w.feet[0].step && !was.get(slot)) steps++;
+        ticks++; was.set(slot, w.feet[0].step);
+      }
+    }
+    s.p.dispose();
+  }
+  assert.ok(steps / ticks * 60 > 1.5, `the back boot is lifted ${steps / ticks * 60} times a second`);
+});
+
+test('between thrusts the point of a spear is drawn back out of the other shield', async () => {
+  let seen = 0, through = 0;
+  for (const foe of ['footman', 'shield'] as const) {
+    const r = fight('guard', foe, .55, 700), s = await stage(r), slot = r.bodies.findIndex(b => b.id === 'guard-1'), b = s.p.people['b'], spear = new Matrix4(), board = new Matrix4(), tip = new Vector3(), hits = indexOf(r).exchanges.filter(e => e.from === slot && (e.result === 'hit' || e.result === 'evade'));
+    for (let t = 100; t < 699; t++) {
+      s.draw(t);
+      const d = s.p['duels'].get(slot); if (t < 150 || !d || d.gap > 1.4 || d.ready < .95 || hits.some(e => Math.abs(t - e.tick) < 20)) continue;
+      b.spear.mesh.getMatrixAt(0, spear); b[foe === 'shield' ? 'tower' : 'round'].mesh.getMatrixAt(0, board);
+      tip.set(0, 0, 1.44).applyMatrix4(spear).applyMatrix4(board.invert());
+      seen++; if (tip.z < -.03 && Math.hypot(tip.x, tip.y) < .5) through++;
+    }
+    s.p.dispose();
+  }
+  assert.ok(seen > 100 && through / seen < .01, `through it for ${through} of ${seen} ticks`);
+});
+
+test('a spear goes down to a man who lies on the ground when it lands', async () => {
+  const r = fight('guard'), me = r.bodies.findIndex(b => b.id === 'guard-1'), hit = indexOf(r).exchanges.find(e => e.from === me && e.result === 'hit' && !e.bash)!, o = hit.to * STRIDE;
+  for (const f of r.frames) if (f.tick > hit.tick - 40 && f.tick < hit.tick + 6) { f.xf[o + 1] = .25 * QP; [-Math.SQRT1_2 * QQ, 0, 0, Math.SQRT1_2 * QQ].forEach((v, i) => { f.xf[o + 3 + i] = Math.round(v); }); }
+  const s = await stage(r), spear = new Matrix4(); s.draw(hit.tick); s.p.people['b'].spear.mesh.getMatrixAt(0, spear);
+  const tip = new Vector3(0, 0, 1.44).applyMatrix4(spear);
+  assert.ok(tip.y < .75, `the point is ${tip.y} above the ground`);
+  s.p.dispose();
+});
+
+test('whoever holds the big shield strikes round it, not through it', async () => {
+  const r = fight('guard', 'shield', .55, 900), s = await stage(r), slot = r.bodies.findIndex(b => b.type === 'shield'), b = s.p.people['b'], sword = new Matrix4(), board = new Matrix4(), hilt = new Vector3(), tip = new Vector3();
+  let seen = 0, through = 0;
+  for (let t = 110; t < 899; t++) {
+    s.draw(t); if (!((s.p['duels'].get(slot)?.ready ?? 0) > .9)) continue;
+    b.sword.mesh.getMatrixAt(0, sword); b.tower.mesh.getMatrixAt(0, board); board.invert();
+    hilt.set(0, 0, .1).applyMatrix4(sword).applyMatrix4(board); tip.set(0, 0, .71).applyMatrix4(sword).applyMatrix4(board); seen++;
+    if (hilt.z < 0 === tip.z < 0) continue;
+    hilt.lerp(tip, hilt.z / (hilt.z - tip.z)); if (Math.abs(hilt.x) < .32 && Math.abs(hilt.y) < .6) through++;
+  }
+  assert.ok(seen > 200 && through / seen < .07, `through it for ${through} of ${seen} ticks`);
+  s.p.dispose();
+});
+
+test('a troll steps far out into the swing before the club gets there', () => {
+  const d = { guard: 0, reaction: 0, facing: 0, gap: 1.8, height: 0, weight: 1, focus: 1, ready: 1, turn: 1, back: 0, aside: 0, blow: 0, theirs: 0, foe: 'guard', own: 1, sin: 0, cos: 0, sum: 0, swing: { tick: 0, from: 0, to: 1, result: 'windup', pos: [0, 0, 0] } } as unknown as Parameters<typeof combat>[3];
+  // where the front sole is ahead of where he stands
+  const boot = (p: number) => { J.fill(0); combat('troll', true, p, d, 2, .4, 0, 0); return J[OZ] - Math.sin(J[LH]) * .41 - Math.sin(J[LH] + J[LK]) * .333; };
+  assert.ok(boot(.5) - boot(.2) > .2, `${boot(.2)} ahead as he winds up, ${boot(.5)} as it comes round`);
+});
+
+test('a blade that fells someone goes on through him, also when the recording ends the swing there', async () => {
+  const r = fight('knight', 'footman', .55, 900), slot = r.bodies.findIndex(b => b.id === 'knight-1'), s = await stage(r), sword = new Matrix4(), at = new Vector3();
+  const last = indexOf(r).exchanges.filter(e => e.from === slot && e.result === 'hit').at(-1)!;
+  const tip = (t: number) => { s.draw(t); s.p.people['b'].longsword.mesh.getMatrixAt(0, sword); return new Vector3(0, 0, .9).applyMatrix4(sword); };
+  const met = tip(last.tick); let far = 0;
+  for (let t = last.tick + 1; t < last.tick + 16; t++) far = Math.max(far, tip(t).distanceTo(met));
+  assert.ok(far > 1, `the point goes on for ${far.toFixed(2)} m`);
+  s.p.dispose();
+});
+
+test('a shield is carried out of the way of the own sword, and does not jump there', async () => {
+  const r = fight('guard'), s = await stage(r); let was = NaN, most = 0;
+  for (let t = 110; t < 300; t++) { s.draw(t); const x = s.of('footman-1').pose[BX]; if (t > 110) most = Math.max(most, Math.abs(x - was)); was = x; }
+  assert.ok(most < .15, `${most.toFixed(2)} m aside in one tick`);
+  s.p.dispose();
+});
+
+test('after a fight the hand goes to its place on the spear without the elbow flying round', async () => {
+  const r = fight('guard', 'footman', .55, 620), s = await stage(r), art = s.p.people, guard = art['actors'].guard, set = guard.set.bind(guard), draw = art.draw.bind(art), hand = new Vector3(), was = new Vector3(); let on = false, most = 0;
+  guard.set = (i, m, b) => { if (on && i === 10) hand.set(0, -.255, 0).applyMatrix4(m); return set(i, m, b); };
+  art.draw = (...a) => { on = !art.rehearsing && a[25] === 'guard-1'; draw(...a); on = false; };
+  for (let t = 440; t < 619; t++) { s.draw(t); if (t > 440) most = Math.max(most, hand.distanceTo(was)); was.copy(hand); }
+  assert.ok(most < .4, `the hand jumps ${most.toFixed(2)} m in one tick`);
+  s.p.dispose();
+});
+
+test('a strike that is broken off well after it landed is let go, not taken up again', async () => {
+  const r = fight('knight', 'footman', .55, 900), slot = r.bodies.findIndex(b => b.id === 'footman-1'), hit = indexOf(r).exchanges.find(e => e.from === slot && e.result !== 'windup')!;
+  // it lands and swings on for some ticks, and only then does something else come between
+  hit.result = 'hit';
+  for (const f of r.frames) if (f.tick > hit.tick + 7) f.xf[slot * STRIDE + 8] = 0;
+  const s = await stage(r); s.draw(hit.tick + 5); assert.ok(s.p['duels'].get(slot)?.swing, 'the swing goes on');
+  s.draw(hit.tick + 12); assert.equal(s.p['duels'].get(slot)?.after, undefined);
+  s.p.dispose();
 });

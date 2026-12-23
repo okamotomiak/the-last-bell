@@ -1,17 +1,18 @@
 // How a body goes down before it lies there. The battle owns where it is and which way it tips; this is what it does on the way.
 // Everything comes from the recording and the tick, so a rewind shows the same death.
 import type * as THREE from 'three';
-import { Matrix4 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, hash } from '../../sim/math.ts';
 import { ANIM, HZ, QP, QQ, QS, STRIDE, type SimEvent } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
 import { POSE, frameAt, indexOf, pose, since, type Recording } from '../recording.ts';
 import { BACK, FACE } from './fall-data.ts';
-import { HURLED, WRING, fateAt, type Fate } from './gore.ts';
+import { BITE, HURLED, WRING, fateAt, type Fate } from './gore.ts';
 import { wring } from './bites.ts';
+import { kneels, SUNK, tornOff } from './creatureLimbs.ts';
 import { joint } from './engines.ts';
-import { HP, HW, HY, J, LE, LH, LK, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
+import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -22,7 +23,7 @@ const SLOTS = [0, 1, 3, 2, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16];
 const ROW = new Float32Array(SLOTS.length);
 
 /** Sinks to the knees, folds, sits down or drops like a sack, and gives way to the body lying down as it tips. `e` is the root of the body, t the seconds since the blow, `weight` less while they hang in the air. */
-export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1, /** the head is off, or the neck broken, or gone under a weight that drops them there and then */ skull?: 'gone' | 'neck' | 'under') {
+export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1, /** the head is off, or the neck broken, or gone under a weight that drops them there and then */ skull?: 'gone' | 'neck' | 'under', /** something lies on them or has them in its jaws */ held?: unknown) {
   const upright = weight * seg(Math.abs(e[5]), .03, .71); if (upright <= 0) return;
   const r = (i: number) => hash(Math.round(seed * 9973), i), part = w?.part ?? 'body', how = w?.how ?? 'cut', behind = skull !== 'under' && Math.cos(w?.yaw ?? Math.PI) > .35, arrow = how === 'arrow' || how === 'bolt';
   // how far it has tipped forwards already, and sideways
@@ -53,7 +54,7 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
     // a broken neck drops them sideways over the knee that went first, the head loose on the shoulder
     else if (skull === 'neck') { const way = Math.abs(e[1]) > .06 ? Math.sign(e[1]) : seed < .5 ? -1 : 1, over = seg(t, .04, .3) * (1 - seg(s, .75, 1)); ROW[2] += way * .35 * over; ROW[3] += way * .55 * over; ROW[4] = mix(ROW[4], .1, over); }
   }
-  else if (behind) { const thrown = seg(t, .02, .22) * (1 - seg(t, .34, .66)), up = r(3); ROW[1] = mix(ROW[1], -.34, thrown); ROW[4] = mix(ROW[4], -.55, thrown); arm(true, -1.5 - .7 * up, .75, -.4, 0, thrown); arm(false, -2.1 + .7 * up, .75, -.5, 0, thrown); }
+  else if (behind) { const thrown = seg(t, .02, .22) * (1 - seg(t, .34, .66)), up = r(3); ROW[1] = mix(ROW[1], -.34, thrown); ROW[4] = mix(ROW[4], -.55, thrown); const fling = e[13] > UP ? .3 : 1; /* up on a wall that would make a leap of it */ arm(true, (-1.5 - .7 * up) * fling, .75 * fling, -.4, 0, thrown); arm(false, (-2.1 + .7 * up) * fling, .75 * fling, -.5, 0, thrown); }
   else if (part === 'armL' || part === 'armR') { const hurt = part === 'armR'; arm(!hurt, -.72, -.32, -1.45, 1, hold); arm(hurt, -.12, .1, -.75, .3, hold); }
   else if (part === 'legL' || part === 'legR') {
     const right = part === 'legR', give = seg(t, .03, .3) * (1 - seg(s, .55, 1)); arm(right, -.62, .02, -.35, .2, hold); arm(!right, -1.1, .95, -.5, 0, hold);
@@ -63,32 +64,80 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   else if (arrow) { arm(true, -.68, -.12, -2.02, .75, hold); arm(false, r(4) < .5 ? -.5 : -.95, r(4) < .5 ? -.05 : .8, r(4) < .5 ? -1.9 : -.6, r(4) < .5 ? .7 : 0, hold); }
   else { arm(true, -.3 - .2 * r(4), -.06, -1.42, .95, hold); arm(false, -.22 - .2 * r(5), -.04, -1.55, .95, hold); ROW[1] += .2 * hold; }
   if (dead) { ROW[11] += .3 * Math.sin(t * 9 + seed * 6) * (1 - seg(t, .3, .9)); ROW[13] -= .4 * r(11); }
+  if (skull !== 'under' && !held) kneel(e, t, r, limp, skull === 'gone' ? .08 : 0, part === 'legR' ? 11 : part === 'legL' ? 13 : r(12) < .5 ? 11 : 13, upright);
   // the recording knows only the world, the joints hang from a body that tips
   ROW[1] -= pitch; ROW[3] -= .7 * side; ROW[11] -= pitch; ROW[13] -= pitch;
   const k = upright * seg(t, 0, .2); for (let n = 0; n < SLOTS.length; n++) J[SLOTS[n]] = mix(J[SLOTS[n]], ROW[n], k);
   J[HW] *= 1 - k;
 }
 
+/** The battle keeps some standing for a second after their death. Nobody waits for the fall crouched over his heels: the knees give, first the one and then the other, come down on the
+    ground with the shins behind them, and there he sinks together until he tips. `first` is the thigh in ROW that goes first, `late` how long the legs still lock. */
+function kneel(e: ArrayLike<number>, t: number, r: (i: number) => number, limp: boolean, late: number, first: number, upright: number) {
+  const up = e[5] / Math.hypot(e[4], e[5], e[6]), low = 1 - seg(e[13], .3, UP) /* up on a wall he goes over the edge */, k = low * (1 - seg(Math.hypot(e[1], e[9]), .4, .95)), folded = low * seg(up, .05, .5); t -= late; if (folded <= 0 || t <= 0) return;
+  const down = seg(t, 0, .24) * k, sunk = seg(t, .3, 1.1) * (.35 + .4 * r(14)), way = first === 11 ? -1 : 1, slack = seg(t, .3, .7) * k, set = (i: number, v: number, by = down) => { ROW[i] = mix(ROW[i], v, by); };
+  set(0, -.36 - .16 * sunk); set(1, .16 + .5 * sunk + .12 * r(15)); set(2, way * .12 + .4 * ROW[2]); set(3, way * .14 + .5 * ROW[3]); set(4, limp ? .7 : .3 + .3 * sunk);
+  for (const thigh of [11, 13]) { const lead = thigh === first, by = lead ? seg(t, 0, .24) : seg(t, .06, .32); set(thigh, -.08 - .8 * sunk - (lead ? 0 : .1), by * k);
+    // the shins stay along the ground until he is nearly down, whichever way he goes
+    set(thigh + 1, clamp(1.57 - ROW[thigh], .1, 2.35), by * folded); J[thigh === 11 ? RA : LA] = 1.15 * seg(by, .6, 1) * folded * upright; }
+  // hands that were pressed to the wound slide off it
+  for (const s of [-1, 1]) { const o = s < 0 ? 5 : 8; set(o, -.1 - .5 * sunk - .15 * r(16 + s), slack); set(o + 1, s * (.14 + .12 * r(18 + s)), slack); set(o + 2, -.3 - .3 * r(20 + s), slack); }
+}
 /** In the jaws of a warg: down on one knee or dragged over by the arm, thrown about by every jerk, and let go of again when it tears. */
-export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
+export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number) { clenched(e, f, tick, seed); ripped(f, tick); }
+function clenched(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
   const m = f.maul!, end = f.off ? f.tick : m.from + WRING, a = tick - m.from, by = seg(a, 0, 9) * (1 - seg(tick, end, end + 18)); if (by <= 0) return;
-  const up = seg(Math.abs(e[5]), .1, .75), part = m.part, right = part.endsWith('R'), low = seg(a, 5, 28) * up, jerk = wring(f, tick - 2), to = m.toward - Math.atan2(e[8], e[10]), leg = part[0] === 'l', arm = part[0] === 'a', wild = tick * .33 + seed * 9;
+  const up = seg(Math.abs(e[5]), .1, .75), part = m.part, right = part.endsWith('R'), low = seg(a, 0, 24) * up, jerk = wring(f, tick - 2), to = m.toward - Math.atan2(e[8], e[10]), leg = part[0] === 'l', arm = part[0] === 'a', wild = tick * .33 + seed * 9;
   const set = (i: number, v: number, k = by) => { J[i] = mix(J[i], v, k); }, near = Math.atan2(e[4] * Math.sin(m.toward) + e[6] * Math.cos(m.toward), Math.abs(e[5])), lean = leg ? -.34 : arm ? Math.min(1.3, Math.max(-.3, .3 - near)) : .12; // whoever hangs by the arm is kept upright by it
   // away from it when it has a leg, bent down over it when it has an arm
   // flat on the face or the back there is no way they face, and it must not swap ends in one tick
   const faces = seg(Math.hypot(e[8], e[10]) / Math.hypot(e[8], e[9], e[10]), 0, .12) * lean * (arm ? 1 : up);
-  set(TP, Math.cos(to) * faces * (.5 + .5 * low)); set(TR, -Math.sin(to) * faces + .2 * jerk); set(TY, .26 * jerk + (arm ? (right ? -.3 : .3) : 0)); set(HP, leg ? .3 : -.1); set(HW, -.4 * jerk);
+  set(TP, Math.cos(to) * faces * (.5 + .5 * low)); set(TR, -Math.sin(to) * faces + (leg ? .45 : .2) * jerk); set(TY, (leg ? .6 : .26) * jerk + (arm ? (right ? -.3 : .3) : 0)); set(HP, leg ? .3 : -.1); set(HW, -.4 * jerk);
   set(HY, (leg ? -.3 : arm ? -.4 : -.27) * low);
   // one knee on the ground, or both when it is dragged forwards
   const knee = (thigh: number, shin: number, on: boolean) => { set(thigh, (on ? .06 : arm ? -1.45 : -.95) * low); set(shin, .12 + (on ? 1.42 : arm ? 1.33 : 1.2) * low); }; // a foot flat in front of them, not under the ground, or it would hold them up
   if (leg) knee(right ? LH : RH, right ? LK : RK, true); else { knee(RH, RK, right || !arm); knee(LH, LK, !right && arm); }
   // the free hands beat at it, or feel for the ground
   const beat = (x: number, z: number, elbow: number, s: number, prop: boolean) => { const k = by * up; set(x, prop ? .55 : -1.15 + .5 * Math.sin(wild), k); set(z, s * (prop ? .5 : .12) + .15 * Math.cos(wild), k); set(elbow, prop ? -.25 : -.7 + .35 * Math.sin(wild + 1), k); };
+  // the fight goes out of them before the limb does
+  const fight = 1 - .85 * seg(a, WRING - 26, WRING - 4);
   // on the ground they kick at it with whatever it does not hold, and claw at the dirt
-  const lies = by * seg(1 - up, .35, .9) * seg(a, 26, 44), kick = (thigh: number, shin: number, o: number) => { const u = .65 + .36 * Math.sin(wild + o); set(thigh, -u, lies); set(shin, 1.25 * u, lies); } /* the heel stays off the ground, or it would push them up */, claw = (x: number, z: number, elbow: number, s: number) => { set(x, -.7 + .6 * Math.sin(wild * .8 + s), lies); set(z, s * (.55 + .25 * Math.cos(wild * .8)), lies); set(elbow, -.7 + .4 * Math.sin(wild + s), lies); };
+  const lies = by * seg(1 - up, .35, .9) * seg(a, 26, 44), kick = (thigh: number, shin: number, o: number) => { const u = mix(.16, (leg ? .42 : .65) + (leg ? .4 : .36) * Math.sin(wild + o), fight); set(thigh, -u, lies); set(shin, 1.25 * u, lies); } /* the heel stays off the ground, or it would push them up */, claw = (x: number, z: number, elbow: number, s: number) => { set(x, -.7 + .6 * Math.sin(wild * .8 + s), lies); set(z, s * (.55 + .25 * Math.cos(wild * .8)), lies); set(elbow, -.7 + .4 * Math.sin(wild + s), lies); };
   if (part !== 'legR') kick(RH, RK, 0); if (part !== 'legL') kick(LH, LK, 2.4); if (part !== 'armR') claw(RX, RZ, RE, -1); if (part !== 'armL') claw(LX, LZ, LE, 1);
   if (part !== 'armR') beat(RX, RZ, RE, -1, leg && !right); if (part !== 'armL') beat(LX, LZ, LE, 1, leg && right);
 }
+/** The last jerk that goes through a body as the warg gets away with the limb. */
+function ripped(f: Fate, tick: number) {
+  const u = tick - f.tick; if (!f.off || u < 0 || u > 45) return; const late = Math.max(0, u - 5), a = seg(u, -1, 5) * Math.exp(-late / 11), w = Math.cos(late * .34), b = seg(u, 0, 7) * Math.exp(-u / 14);
+  J[TP] += .4 * a * w; J[HP] -= .35 * a * w; J[TY] += .3 * a * Math.sin(u * .3);
+  if (f.off !== 'armR') { J[RX] -= .6 * a * w; J[RZ] -= .1 * a; J[RE] -= .5 * a; } if (f.off !== 'armL') { J[LX] -= .5 * a * w; J[LZ] += .1 * a; J[LE] -= .5 * a; }
+  if (f.off !== 'legR') { J[RH] -= .35 * b; J[RK] += .6 * b; } if (f.off !== 'legL') { J[LH] -= .3 * b; J[LK] += .5 * b; }
+}
+/** Ticks from a deck's blow until nothing holds a body up under it any longer: no time at all without a head, a moment with a broken neck, and the rest are spent a second later. */
+export const spent = (f: Fate) => f.burst || f.off === 'head' ? 2 : f.neck !== undefined ? f.neck - f.tick : 60;
+/** A deck can hang for a second on its ropes and against its posts. Whoever it struck does not hold it up: the blow drives them to their knees at once, the neck and the back fold under it, and they go down in a heap long before the battle tips them. `over` is how high it still is. */
+export function bearing(e: ArrayLike<number>, f: Fate, tick: number, over: number, seed: number) {
+  if (!f.flat || f.slow || f.burst || f.off === 'head') return; const on = tick - f.tick, k = seg(over, .8, 1.5) * seg(Math.abs(e[5]) / Math.hypot(e[4], e[5], e[6]), .5, .9) * (1 - seg(on, spent(f), spent(f) + 24)) * seg(on, 0, 4); if (k <= 0) return;
+  const knees = seg(on, -2, 13), fold = seg(on, 5, 44 + 14 * seed), shake = .05 * Math.sin(on * .9 + seed * 9) * (1 - fold), way = seed < .5 ? -1 : 1, set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
+  set(HY, -.42 * knees - .3 * fold); set(TP, .3 * knees + .95 * fold + shake); set(TR, way * (.16 * knees + .1 * fold)); set(TY, way * .25 * knees); set(HP, .75 * knees); set(HW, way * .4 * knees);
+  // one knee is down before the other, and the arms come up over the head on the way
+  for (const s of [-1, 1]) { const right = s < 0, late = s === way ? knees : seg(on, 2, 20); set(right ? RH : LH, -.35 * late - 1.15 * fold); set(right ? RK : LK, 1.75 * late + .65 * fold); set(right ? RX : LX, -2.3 * knees + .5 * fold + shake * s); set(right ? RZ : LZ, s * .35); set(right ? RE : LE, -1.5 * knees); }
+}
+/** How much of the way down a rock has driven whoever is under it, 0 to 1: `over` is how high its underside still is. From there on they lie down under it. */
+export const stooped = (over: number) => clamp((1.75 - over) / 1, 0, 1);
+/** A rock comes down on somebody on their feet. The head goes under its lower face and stays there: the back rounds, the knees fold as far as that takes, and only then does it lay them down. `lies` is how far they are down already. */
+export function buckles(f: Fate, tick: number, over: number, seed: number, lies: number) {
+  if (f.slow !== ROCK || f.burst || f.off === 'head') return; const s = stooped(over), k = seg(s, 0, .06) * (1 - seg(lies, .6, 1)) * (1 - seg(tick - f.tick, 40, 60)); if (k <= 0) return;
+  // whoever it throws on his back sits down under it, chin on the chest. Whoever goes down on his face bows
+  const way = seed < .5 ? -1 : 1, bow = (Math.cos(f.yaw) < 0 ? .6 : 1.25) * s, nod = 1.35 * s, set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
+  set(TP, bow); set(HP, nod - .5 * bow); set(TR, way * .16 * s); set(TY, way * .3 * s); set(HW, way * .35 * s);
+  // as deep as it takes to get the back of the neck under it, and no deeper than a crouch
+  const hips = clamp(over - .1 - .55 * Math.cos(bow) - .26 * Math.max(0, Math.cos(nod)), .27, STAND), bend = Math.acos(clamp((hips - .06) / (STAND - .06), 0, 1)); set(HY, hips - STAND);
+  // one foot is further forward than the other, both on the ground, and the arms are thrown out to the sides
+  for (const side of [-1, 1]) { const right = side < 0, fore = side === way ? 1.2 : .8; set(right ? RH : LH, -bend * fore); set(right ? RK : LK, 2 * bend); set(right ? RA : LA, bend * (fore - 2)); set(right ? RX : LX, -.5 * s); set(right ? RZ : LZ, side * (.2 + .9 * s)); set(right ? RE : LE, -.5 - .5 * s); }
+}
+/** What `slow` is under a rock, and under nothing else. And how high the hips are of someone who stands. */
+export const ROCK = 2, STAND = .84;
 /** Not everyone is dead when they lie there. A few lift the head and reach for something, or draw a knee up, then it leaves them. */
 export function lastBreath(e: ArrayLike<number>, t: number, seed: number, w: Last) {
   const r = hash(Math.round(seed * 9973), 21); if (r > .3 || w?.part === 'head') return;
@@ -106,7 +155,7 @@ export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number
   for (const s of [-1, 1]) {
     const right = s < 0; if (loose < 1 && m!.part === (right ? 'legR' : 'legL')) continue; // that one is where the jaws are
     joint(THIGH, root, s * .105, pelvis + .01, 0, P[right ? RH : LH], 0, s * .05); joint(SHIN, THIGH, 0, -.41, 0, P[right ? RK : LK]);
-    legs = Math.min(legs, low(SHIN, 0, 0, 0, .065), low(SHIN, 0, -.42, -.05, 0), low(SHIN, 0, -.42, .15, 0)); trunk = Math.min(trunk, low(HIPS, s * .16, .42, 0, .1));
+    legs = Math.min(legs, low(SHIN, 0, 0, 0, .065), low(joint(SHIN, SHIN, 0, -.42, 0, P[right ? RA : LA]), 0, 0, -.05, 0), low(SHIN, 0, 0, .15, 0)); trunk = Math.min(trunk, low(HIPS, s * .16, .42, 0, .1));
   }
   trunk = Math.min(trunk, low(HIPS, 0, .3, 0, .13), low(HIPS, 0, 0, 0, .12), low(HIPS, 0, .74, .02, .13));
   const up = Math.max(.35, root.elements[5] / K), by = (floor - legs) * weight, to = Math.max(by, floor - trunk > by ? Math.min(.25 * K, floor - trunk) : by);
@@ -114,27 +163,49 @@ export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number
   if (loose < 1) root.elements[13] += Math.max(0, floor - legs, to) * seg(tick, m!.from, m!.from + 8) * (1 - loose);
   return to * loose / up / K;
 }
+/** From this high up somebody who dies has an edge to go over. */
+const UP = .6;
+/** Up there the soles stay flat on the stone until he goes over: on the tips of his toes he seems to jump off. */
+export function planted(e: ArrayLike<number>, f: Fate) {
+  if (e[13] < UP || f.flung) return; const lean = Math.asin(clamp(-e[9], -1, 1)), k = 1 - seg(Math.abs(lean), .6, 1.2);
+  J[RA] = mix(J[RA], clamp(-J[RH] - J[RK] - lean, -.9, .6), k); J[LA] = mix(J[LA], clamp(-J[LH] - J[LK] - lean, -.9, .6), k);
+}
+/** How far somebody who dies up on a wall has come clear of its top: legs that fold while he is still up there must bring him down, or he hops. */
+export function rises(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, top: number, K: number) {
+  let low = 9; for (const right of [true, false]) { joint(THIGH, root, right ? -.105 : .105, pelvis + .01, 0, P[right ? RH : LH], 0, right ? -.05 : .05); joint(SHIN, THIGH, 0, -.41, 0, P[right ? RK : LK]); low = Math.min(low, SHIN.elements[13] - .065 * K); const e = joint(SHIN, SHIN, 0, -.42, 0, P[right ? RA : LA]).elements; low = Math.min(low, e[13] - .05 * e[9], e[13] + .15 * e[9]); }
+  joint(HIPS, root, 0, pelvis, 0, P[TP], P[TY], P[TR]); const e = HIPS.elements; for (const y of [0, .42, .74]) low = Math.min(low, e[13] + y * e[5] - .12 * K);
+  return Math.max(0, low - top);
+}
 const HIPS = new Matrix4(), THIGH = new Matrix4(), SHIN = new Matrix4();
 
+/** With a broken neck they come to rest half turned. Whoever goes over on one side rolls on towards the back or the face, or an arm would be left up in the air with nothing under it. */
+export function halfTurned(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
+  if (f.neck === undefined || f.neck === f.landed /* he comes to lie as he fell, and an arrow in his back stays where it is */) return; const k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
+  J[TY] += ((seed < .5 ? -1 : 1) * .35 * clamp(up * 1.5, -1, 1) * (1 - Math.abs(side)) + (f.flung ? 0 /* he turns over and over, and would flop from side to side */ : ROLL) * side * clamp(up * 6, -1, 1)) * seg(tick - f.neck, 10, 40);
+}
+const ROLL = 1.1;
 const NECK = { by: 0, yaw: 0, roll: 0, turn: 0 };
-/** How a broken neck hangs: over on one shoulder, along the ground and not into it once the body lies, with one more jerk well after the crack. `chest` is where the trunk is, `n` counts ticks from the crack. */
-export function snapped(chest: THREE.Matrix4, n: number, seed: number) {
-  const e = chest.elements, k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, way = seed < .5 ? -1 : 1, by = seg(n, 0, 6), late = Math.max(0, n - 24);
+/** How a broken neck hangs: over on one shoulder, along the ground and not into it once the body lies, and where it is heard to crack again only half way until then. `chest` is where the trunk is. */
+export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: number) {
+  const n = tick - f.neck!, twice = f.cues.some(c => c[1] === 'neck' && c[0] === f.neck! + 26), e = chest.elements, k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, way = seed < .5 ? -1 : 1, by = seg(n, 0, 5) * (twice ? .55 + .45 * seg(n, 25, 29) : 1), late = Math.max(0, n - (twice ? 27 : 24));
   // the way round that lets it down to just above the ground, whichever side the body lies on
   const side = -way * e[1] / k, top = Math.atan2(up, side), over = Math.max(-.9, Math.min(.9, top - 1.25 * Math.sign(top))) * Math.min(1, Math.abs(up) * 1.8) * Math.min(1, Math.hypot(up, side) * 1.4);
   const low = Math.max(0, -side - .15) * (1 - Math.abs(over)), jerk = .42 * Math.sin(late * .45) * Math.exp(-late / 8); // on its side, the head can only sink to the ground
-  NECK.by = by; NECK.yaw = by * way * over; NECK.roll = by * way * (1.35 * (1 - .55 * low) - jerk); NECK.turn = by * way * (.75 - .55 * up + .8 * jerk); return NECK;
+  NECK.by = by; NECK.yaw = by * way * over; NECK.roll = by * way * ((1.35 + (twice ? .5 * seg(n, 25, 29) : 0) /* past square, so that it is seen at once */) * (1 - .55 * low) - jerk); NECK.turn = by * way * (.75 - .55 * up + .8 * jerk); return NECK;
 }
 
 interface Rest { down: number; read: number; at?: number }
 const rests = new WeakMap<Recording, Map<string, Rest>>();
 /** Ticks from its death until the drawn zombie bear lies on the ground. */
 export const BEAR_LANDS = 40;
+/** And from there until its chest heaves for the last time. */
+export const BEAR_HEAVES = 28;
 /** The tick a dead body meets the ground, once the recording has got that far. */
 export function grounded(r: Recording, id: string): number | undefined {
   const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined) return;
   let all = rests.get(r); if (!all) rests.set(r, all = new Map());
   let k = all.get(id); if (!k || k.down !== down) all.set(id, k = { down, read: Math.max(1, frameAt(r, down) + 1) });
+  if (r.bodies[slot].type === 'troll' && kneels(r, id, down)) return k.at = down + SUNK;
   if (k.at !== undefined) return k.at; const o = slot * STRIDE, start = r.frames[frameAt(r, down)];
   // A dead bear is drawn falling by its own clock, not by its short round body in the battle. Off a wall the two come down together.
   if (r.bodies[slot].type === 'zombear' && start.xf[o + 1] < 0) return; // it dies swimming and sinks: nothing hits the ground
@@ -145,6 +216,8 @@ export function grounded(r: Recording, id: string): number | undefined {
     if (Math.abs(up) < .57 && v > -.8 && b.xf[o + 1] < start.xf[o + 1] - .2 * QP) return k.at = b.tick;
   }
 }
+/** The same, as it is drawn: without its head a bear does not hang on for a moment, see LATE in zombearMotion.ts. */
+export const lands = (r: Recording, id: string, gore: boolean) => { const at = grounded(r, id); return at !== undefined && gore && r.bodies[indexOf(r).slot.get(id)!].type === 'zombear' && fateAt(r, id, at)?.off === 'head' ? at - 12 : at; };
 /** A troll comes down like a tree and leaves the ground once more. Metres. */
 export function crash(at: number | undefined, tick: number) { const t = at === undefined ? -1 : tick - at; return t <= 0 || t >= 16 ? 0 : .16 * Math.sin(Math.PI * t / 16); }
 /** A log rides up over each body it runs down. Metres. */
@@ -169,14 +242,18 @@ export interface Heard { e: SimEvent; name: SoundName; vol: number; rate?: numbe
 export function deathSounds(r: Recording, a: number, b: number, gore = false) {
   const out: Heard[] = [], ix = indexOf(r);
   for (let i = since(r.events, a - 5 * HZ); i < r.events.length && r.events[i].tick <= b; i++) {
-    const e = r.events[i], slot = ix.slot.get(e.id), who = slot === undefined ? undefined : r.bodies[slot]; if (!dies(e, who)) continue;
+    const e = r.events[i], slot = ix.slot.get(e.id), who = slot === undefined ? undefined : r.bodies[slot];
+    // one that loses a limb and lives cries out
+    if (e.type === 'hurt' && who && e.tick > a && tornOff(r, e.id, e.tick).some(l => l.tick === e.tick)) out.push({ e, name: who.type === 'troll' ? 'grunt' : 'roar', vol: 1, rate: who.type === 'troll' ? .5 : who.type === 'zombear' ? .66 : 1.1 });
+    if (!dies(e, who)) continue;
     const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), bear = type === 'zombear', big = type === 'troll' || bear, beast = type === 'dornak', part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
     // nobody cries out who is hit on the head, or has none left. A club is seen to touch a little after its blow counts
-    const f = gore ? fateAt(r, e.id, b) : undefined, cry = f?.flung ? f.tick : e.tick;
-    if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? 1 : big ? .55 : type === 'archer' ? rate * 1.3 : rate });
+    const f = gore ? fateAt(r, e.id, b) : undefined, cry = f?.flung ? f.tick : f?.maul && !f.maul.dog ? e.tick + BITE : e.tick;
+    if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : type === 'archer' ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
-    const at = f?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
-    if (at > a && at <= b) { const mute = f && (f.burst || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it */ out.push({ e, name: big || mute ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
+    const bare = bear && f?.off === 'head', at = f?.flat ? undefined : lands(r, e.id, gore); if (at === undefined) continue;
+    if (at > a && at <= b) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it */ out.push({ e, name: big || mute ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
+    if (bear && !bare && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }
   return out;
@@ -184,6 +261,41 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
 /** Someone with a voice, on dry land. */
 export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: string }) => e.type === 'down' && who?.kind === 'unit' && !who.animal && who.type !== 'golem' && who.type !== 'warg' && !WET.test(e.inferred ?? '');
 /** A club is faster than what it hits: the body goes with it for a moment, instead of the club passing through. Metres along the blow. */
-export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * seg(t, -1, 5) * (1 - seg(t, 8, 44)) : 0; }
+export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * (f.hung ? seg(t, -1, 5) : seg(t, 0, 4)) * (1 - seg(t, 8, 44)) : 0; }
+/** And sideways, the way the club goes round, for as long as it is at him. One that takes the head goes over the rest of him, which stays behind. Metres. */
+export const swept = (f: Fate, tick: number) => f.flung && !f.hung && f.off !== 'head' ? .5 * seg(tick - f.tick, 0, 5) * (1 - seg(tick - f.tick, 8, 50)) : 0;
+/** What a hanging log hits goes over at once, chest first and the boots behind, until the battle has them that far over itself. Radians. */
+export const bowled = (f: Fate, tick: number) => f.hung ? .85 * seg(tick - f.tick, -1, 8) * (1 - seg(tick - f.tick, 12, 30)) : 0;
+/** A club takes him round with it the way it swings: once about his own length while he is in the air, so that he comes down just as the battle has him. Radians. */
+const TWIRL = 52, whirled = (t: number) => -2 * Math.PI * (1 - (1 - clamp(t / TWIRL, 0, 1)) ** 1.6);
+/** One goes over on his face, the next rolls over his left shoulder and the one after that over his right. Radians round his own length. */
+export const spun = (f: Fate, tick: number) => f.hung ? [.3, 1.9, -1.5][(f.nth ?? 0) % 3] * (.8 + .4 * hash(f.tick, 33)) * seg(tick - f.tick, 0, 16) * (1 - seg(tick, (f.landed ?? f.tick + HURLED) - 2, (f.landed ?? f.tick + HURLED) + 16)) : f.flung ? whirled(tick - f.tick) : 0;
+/** What the limbs do meanwhile: reach ahead with the legs trailing, curl round what hurts, or be thrown open with one leg in front of the other. Whoever is down again has both legs down. */
+const STREWN = () => [
+  [[TP, -.1], [HP, .35], [RX, -2.7], [LX, -2.2], [RZ, -.25], [LZ, .5], [RE, -.2], [LE, -.5], [RH, .15], [LH, -.2], [RK, .3], [LK, .75]],
+  [[TP, .75], [HP, .75], [RX, -.7], [LX, -.95], [RZ, .25], [LZ, -.15], [RE, -1.7], [LE, -1.4], [RH, -1.5], [LH, -1.05], [RK, 1.7], [LK, 1.35]],
+  [[TP, -.3], [HP, .1], [RX, -.5], [LX, .7], [RZ, -1.5], [LZ, .9], [RE, -.5], [LE, -.15], [RH, -1.1], [LH, .1], [RK, .5], [LK, .6]],
+] as const;
+/** And three ways to lie for those the same log has rolled over: an arm past the head and a knee drawn up, spread out, or turned the other way with the other arm up. */
+const ROLLED = () => [
+  [[RX, -2.6], [RZ, -.45], [RE, -.3], [LZ, .35], [LE, -.9], [LH, -.65], [LK, 1.1], [TY, .3]],
+  [[RZ, -1.4], [LZ, 1.1], [TR, .16]],
+  [[LX, -2.4], [LZ, .5], [LE, -.5], [RZ, -.3], [RE, -.2], [RH, -.45], [RK, .8], [TY, -.35], [TR, -.12]],
+] as const;
+export function strewn(e: ArrayLike<number>, f: Fate, tick: number) {
+  // an arm a rock has broken is folded in under it: one that lies clear of it has nothing to break on
+  if (f.slow === ROCK && f.pressed !== undefined) for (const right of [true, false]) if (f.broken[right ? 'armR' : 'armL'] === f.pressed) { const k = seg(tick, f.pressed - 1, f.pressed + 11), s = right ? -1 : 1; for (const [i, v] of [[right ? RX : LX, -.3], [right ? RZ : LZ, -s * .2], [right ? RE : LE, -1.5], [right ? RY : LY, -s]]) J[i] = mix(J[i], v, k); }
+  if (f.slow === 6) { const k = seg(tick - f.tick, 6, 28); for (const [i, v] of ROLLED()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v, k); return; }
+  if (!f.hung) return; const land = f.landed ?? f.tick + HURLED, k = seg(tick - f.tick, 1, 11) * (1 - seg(tick, land, land + 26)), lies = seg(tick, land - 6, land + 6) * (1 - seg(tick, land + 50, land + 90)), prone = -.3 * clamp(-e[9], 0, 1);
+  for (const [i, v] of STREWN()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v + .12 * Math.sin(tick * .3 + i), .85 * k);
+  for (const [thigh, shin] of [[RH, RK], [LH, LK]]) { J[thigh] = mix(J[thigh], prone + clamp(J[thigh], -.1, 0), lies); J[shin] = mix(J[shin], Math.min(J[shin], .12), lies); }
+}
 /** And whoever a hanging log sweeps off their feet leaves the ground, some higher than others. Metres. */
 export const lifted = (f: Fate, tick: number) => f.hung ? (.18 + .4 * hash(f.tick, 32)) * Math.sin(Math.PI * clamp((tick - f.tick) / HURLED, 0, 1)) : 0;
+const HEAD = new Vector3(), OVER = new Quaternion();
+/** Someone without a head who is struck away by a club: over he goes in the time it takes to fall, and slides on to where the battle has him. at is under his boots, half is half of him, way the direction he is sent. */
+export function flungLow(f: Fate, tick: number, at: THREE.Vector3, turned: THREE.Quaternion, half: number, way: number) {
+  if (tick < f.tick) return; const t = tick - f.tick, s = t / 60, up = HEAD.set(0, 1, 0).applyQuaternion(turned), flat = Math.hypot(up.x, up.z), own = seg(flat, .02, .15), by = Math.max(Math.acos(clamp(up.y, -1, 1)), 1.52 * seg(t, 0, HURLED));
+  const x = mix(Math.sin(way), up.x / (flat || 1), own), z = mix(Math.cos(way), up.z / (flat || 1), own); at.addScaledVector(up, half); const over = by - Math.acos(clamp(up.y, -1, 1));
+  turned.premultiply(OVER.setFromAxisAngle(HEAD.set(z, 0, -x).normalize(), over)); at.y = Math.min(at.y, f.at![1] + Math.max(.2 + (half - .2) * Math.max(0, Math.cos(by)), half + .3 * s - 4.9 * s * s)); at.addScaledVector(HEAD.set(0, 1, 0).applyQuaternion(turned), -half);
+}
