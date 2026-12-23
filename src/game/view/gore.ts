@@ -12,6 +12,7 @@ const LIMBS: Limb[] = ['armL', 'armR', 'legL', 'legR'];
 type Cue = [tick: number, name: SoundName, vol: number, rate?: number];
 /** Held in a beast's jaws first. */
 export interface Maul {
+  dog?: boolean;
   /** whose jaws */ by: string; /** when they closed */ from: number; part: Part; /** heading from the victim to the beast */ toward: number;
   /** the moment it comes away is settled */ torn?: true;
   /** when the jaws let go of what they tore off, and where: x, z and heading */ drop: number; spot?: [number, number, number];
@@ -76,9 +77,18 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     else if (limb && r(1) < 0.45) f.off = limb;
     if (w.part === 'body' || r(3) < 0.35) f.neck = t;
     snap(0.6);
-  } else if (by?.animal && w.how === 'cut') {
-    // Neutral animals share the warg simulation type but have no carry pose or jaw socket.
-    f.cues.push([t, 'maul', 0.8, by.animal === 'bear' ? 0.92 : 1.12]);
+  } else if (by?.animal === 'bear' && w.how === 'cut') {
+    // The paw follows through. It does not hold the victim like a warg.
+    if (limb && !big && r(1) < .56) f.off = limb;
+    else if (w.part === 'head') f.neck = t + 7;
+    snap(.26);
+    f.cues.push([t, 'slam', .95, .81], [t + 3, 'maul', .72, .82]);
+  } else if (by?.animal === 'dog' && w.how === 'cut') {
+    // A dog takes hold low. Only a limb can travel with the muzzle.
+    f.maul = { by: '', dog: true, from: t, part: limb ?? 'body', toward: 0, drop: Infinity };
+    if (limb && !big && r(1) < .8) { f.off = limb; f.tick = t + TUG; }
+    else if (limb) f.broken[limb] = t + 7;
+    f.cues.push([t, 'maul', .88, 1.14], [t + 10, 'maul', .55, 1.22]);
   } else if (by?.type === 'warg' && w.how === 'cut') {
     const part = w.part === 'shield' ? 'body' : w.part; f.maul = { by: '', from: t, part, toward: 0, drop: Infinity };
     if (part === 'body') f.neck = t + 17; else if (!big && r(1) < 0.85) { f.off = part; f.tick = t + TUG; } else if (limb) f.broken[limb] = t + 6;
@@ -144,6 +154,18 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
     if (tick >= down + TUG) m.torn = true;
     if (m.torn) { m.drop = f.tick + KEEP; f.cues.push([f.tick, 'sever', 0.9], ...pumps(f.tick)); }
   }
+  // Release before the next committed bite, also on a direct seek into a replay.
+  if (m?.dog && f.off && m.torn && !m.spot) {
+    const slot = ix.slot.get(m.by);
+    for (let i = since(ix.exchanges, down + 1); i < ix.exchanges.length; i++) {
+      const next = ix.exchanges[i];
+      if (next.tick > Math.min(tick, m.drop)) break;
+      if (next.from === slot && next.result === 'windup') {
+        m.drop = Math.max(f.tick, next.tick);
+        break;
+      }
+    }
+  }
   if (!f.at && tick >= (m ? m.from : f.tick) && pose(r, slot, down, frameAt(r, down), P)) {
     const face = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])), low = P[1] - r.bodies[slot].dims[0] - r.bodies[slot].dims[1];
     const t = m ? m.from : f.tick; if (pose(r, slot, t, frameAt(r, t), P)) f.at = [P[0], low, P[2], face];
@@ -155,13 +177,13 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
     const b = ix.slot.get(m.by || (m.by = wound?.by ?? ''));
     if (!m.toward && b !== undefined && pose(r, slot, down, frameAt(r, down), P)) { const x = P[0], z = P[2]; if (pose(r, b, down, frameAt(r, down), P)) m.toward = Math.atan2(P[0] - x, P[2] - z) || 1e-6; }
     // it lets go when it is killed, too
-    if (!m.spot && b !== undefined && f.off) { const end = Math.min(m.drop, Math.max(f.tick, Math.min(ix.down.get(m.by) ?? Infinity, r.bodies[b].died))); if (tick >= end && pose(r, b, end, frameAt(r, end), P)) { const a = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])); m.drop = end; m.spot = [P[0] + Math.sin(a) * 0.85, P[2] + Math.cos(a) * 0.85, a]; } }
+    if (!m.spot && b !== undefined && f.off) { const end = Math.min(m.drop, Math.max(f.tick, Math.min(ix.down.get(m.by) ?? Infinity, r.bodies[b].died))); if (tick >= end && pose(r, b, end, frameAt(r, end), P)) { const a = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])); m.drop = end; const reach = m.dog ? .68 : .85; m.spot = [P[0] + Math.sin(a) * reach, P[2] + Math.cos(a) * reach, a]; } }
   }
   if (!k.wet && f.landed === undefined && k.read !== r.frames.length && (k.read === 0 || r.frames[k.read - 1].tick < down + 5 * HZ)) {
     k.read = r.frames.length; const t = landing(r, slot, down, f.flung ? -2.5 : -6);
     if (t !== undefined) { f.landed = t; f.cues.push([t, 'slam', 0.7, 1.15]); if (!f.flung) for (const l of ['legL', 'legR'] as const) if (l !== f.off) f.broken[l] ??= t; if (!f.burst && f.off !== 'head' && hash(down, slot) < 0.55) f.neck ??= t; f.cues.push([t, 'crush', 0.6, 1.15], [t + 4, 'bone', 0.9]); }
   }
-  return f.flat || m || parted(f) || f.neck !== undefined || Object.keys(f.broken).length ? f : undefined;
+  return f.flat || m || f.cues.some(c=>c[1]==='maul') || parted(f) || f.neck !== undefined || Object.keys(f.broken).length ? f : undefined;
 }
 
 /** Bone and flesh to be heard after tick a, up to b. Those who live through a hard fall or a heavy blow are heard too. */

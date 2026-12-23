@@ -23,7 +23,11 @@ All textures resampled and compressed for this edition.
 Wild animals
 Police Dog by Chenchanchong, CC BY 4.0
 https://sketchfab.com/3d-models/police-dog-414a3970c7674bc0bedbab32350f56b6
-Bear by Nyilonelycompany, CC BY 4.0
+Original bear by Nyilonelycompany, CC BY 4.0
 https://sketchfab.com/3d-models/bear-ce0d5eb86cf5459bb6bd20244cb44b27
 https://creativecommons.org/licenses/by/4.0/
 Adapted for gameplay and icons. Simplified meshes, reduced textures, omitted modern equipment, baked poses and additional movement and attack animations.
+
+Current brown bear
+Brown bear 3d model_Clone1, supplied by the project owner.
+Rebuilt armature, skin weights and poses, packed material maps and game portraits.

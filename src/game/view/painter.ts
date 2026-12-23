@@ -1,3 +1,4 @@
+import {pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
 import { animal } from '../../sim/fittings.ts';
@@ -236,7 +237,7 @@ export class Painter {
   private list = this.batches;
 
   paint(s: PaintState, column?: import('./column.ts').Column) {
-    this.wildlife.begin();
+    this.wildlife.begin(); this.people.dogJaws.clear();
     this.golems.begin(); this.nGlows = 0;
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
     this.timber.begin();
@@ -269,7 +270,10 @@ export class Painter {
       this.rocks.prepare(r, this.idx!, s.tick, fi);
       this.stations.prepare(r, this.idx!, s.tick, fi);
       this.duels.prepare(r, this.idx!, s.tick, fi);
-      for (const b of r.bodies) if (b && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
+      // Calculate the jaw socket before any victim, regardless of spawn order.
+      for (const b of r.bodies) if (b?.animal && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf))
+        this.body(b,this.buf,this.speed(r,b.slot,fi),undefined,0);
+      for (const b of r.bodies) if (b && !b.animal && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
         this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
         if (b.parent && s.tick - b.born < 13 && b.id === b.parent + 'a' && (b.kind === 'log' || b.kind === 'board'))
           this.tornFibres(b, r, fi, s.tick);
@@ -364,8 +368,9 @@ export class Painter {
     const species=b.animal ?? b.fitting?.gear?.kind;
     if(animal(species)){
       const floor=b.animal ? sole(a,d) : P.y-d[1]/2;
-      const onset=this.idx?.down.get(b.id);
-      if(this.wildlife.draw(species,P,Q,floor,aux,speed,s.tick,seed,onset===undefined?1:(s.tick-onset)/HZ,pen.ghost,pen.heat,!!pen.sel))return;
+      const wounds=this.idx && b.animal ? activeWounds(this.idx,b.id,s.tick,this.injuries) : [];
+      if(this.wildlife.draw(species,b,a,floor,speed,s.tick,seed,pen.ghost,pen.heat,!!pen.sel,s.rec,this.idx,
+        wounds,this.people.blood,this.people.gore,this.people.dogJaws))return;
       if(!b.animal){
         const r=species==='bear'?.34:.25;
         this.person({...b,kind:'unit',type:'warg',dims:[r,d[1]/2-r,r]},a,0,seed);
@@ -820,7 +825,8 @@ export class Painter {
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
-      code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, down && this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined);
+      code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, down && this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined,
+      !down && flop && this.idx ? pinned(this.idx,b.slot,s.tick) : undefined);
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, code === ANIM.shoot ? .045 : .14, 0, seed);
   }
