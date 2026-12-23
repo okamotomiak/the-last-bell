@@ -1,0 +1,1 @@
+{"id":"lantern","bp":{"version":2,"scenario":"lantern","scenarioVersion":1,"seed":223,"pieces":[{"id":"gate-1","kind":"gate","x":-1.22,"y":1.1,"z":-0.2,"yaw":0,"fixed":true},{"id":"gate-2","kind":"gate","x":1.22,"y":1.1,"z":-0.2,"yaw":0,"fixed":true}],"fastenings":[],"units":[],"rubble":[]},"rows":[]}
