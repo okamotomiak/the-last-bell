@@ -23,7 +23,7 @@ import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType, type SimEvent }
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
-import { ANIM, QQ } from '../../sim/tune.ts';
+import { ANIM, QQ, SAMPLE } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
@@ -912,7 +912,7 @@ export class Painter {
     if (r && b.slot >= 0 && (fell !== undefined || isAct(a[8]))) {
       const t = s.tick - (fell === undefined ? actAge(a[8]) : (leg || fell) * HZ) - 5;
       if (t > b.born && pose(r, b.slot, t, frameAt(r, t), this.prior)) { before = this.prior[8]; pace = this.speed(r, b.slot, frameAt(r, t)); }
-      if (act(a[8]) === 'torn') next = this.speed(r, b.slot, frameAt(r, s.tick - actAge(a[8]) + ACT.torn) + 1);
+      if (act(a[8]) === 'torn') { const end = s.tick - actAge(a[8]) + ACT.torn; next = end + SAMPLE > r.frames.at(-1)!.tick ? pace : this.speed(r, b.slot, frameAt(r, end) + 1); } // watched live nobody knows yet: it most likely walks on as it came
     }
     this.whose = b;
     const yaw = 2 * Math.atan2(a[4], a[6]), floor = a[1] - b.dims[0] - b.dims[1], hp = fell === undefined ? a[9] : 0;

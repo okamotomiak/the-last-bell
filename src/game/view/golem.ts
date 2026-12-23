@@ -39,7 +39,7 @@ export function poses(o: Told): Pose[] {
   const cut = o.before === undefined ? undefined : act(o.before), under: Pose[] = cut ? [{ clip: of(cut), time: when(cut, part(o.before!)), weight: 1 }] : gait(o.pace ?? o.speed); // stopped in mid stride, its legs are still where that stride had them
   const age = down ? o.fell! : part(o.aux) * ACT[kind!] / HZ, left = down ? 9 : (1 - part(o.aux)) * ACT[kind!] / HZ;
   // one that has lost an arm is back in its stride early, so that its feet come down where that stride wants them
-  const torn = kind === 'torn' && !down, w = smooth(age, 0, kind === 'awaken' ? .01 : .28) * (torn ? smooth(left, .36, .72) : smooth(left, 0, .3)), from = torn && left < .72 ? gait(o.next ?? o.speed) : left < .3 ? rest : under;
+  const torn = kind === 'torn' && !down, w = smooth(age, 0, kind === 'awaken' ? .01 : .28) * (torn ? smooth(left, .44, .8) : smooth(left, 0, .3)), from = torn && left < .8 ? gait(o.next ?? o.speed) : left < .3 ? rest : under;
   return [{ clip: down ? 'Fall' : of(kind!), time: down ? Math.min(LENGTH.Fall, age * .8 * LENGTH.Fall * HZ / FALLS) : when(kind!, part(o.aux)), weight: w },
     ...from.map(p => ({ ...p, weight: p.weight * (1 - w) }))].filter(p => p.weight > 0);
 }

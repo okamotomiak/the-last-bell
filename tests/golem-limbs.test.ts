@@ -8,10 +8,11 @@ import { armsLeft, effects, legsLeft, lost, readScars, woundText, type Limb, typ
 import type { V3 } from '../src/sim/model.ts';
 import type { Person } from '../src/sim/units.ts';
 import { bodyChart } from '../src/game/condition.ts';
-import { frameAt, indexOf, newRecording, pose, type Recording } from '../src/game/recording.ts';
+import { frameAt, indexOf, newRecording, pose, POSE, type Recording } from '../src/game/recording.ts';
 import { loader } from '../src/game/view/gltf.ts';
 import { Golems, type Told } from '../src/game/view/golem.ts';
 import { golemScene } from '../src/game/view/golemScene.ts';
+import { Painter } from '../src/game/view/painter.ts';
 import { Show } from '../src/game/view/show.ts';
 import { tickOf } from '../src/game/view/types.ts';
 
@@ -305,4 +306,22 @@ test('back from the blow that took its arm it steps into the stride it walks on 
     for (const k of ['LSole', 'RSole']) { const p = bone(k); if (was[k] && p.y < .33) sum[k] += Math.hypot(p.x - was[k].x, p.z - was[k].z); was[k] = p; }
   }
   if (process.env.SHOW) console.log('slid', sum); assert.ok(Math.max(sum.LSole, sum.RSole) < .15, `a foot slides ${Math.max(sum.LSole, sum.RSole).toFixed(2)} m along the ground`);
+});
+
+test('both feet that step back into its stride are on the ground at the last recorded moment of the act, and each is heard as it lands', () => {
+  // The recording keeps every third tick, so the last it knows of the act is a little short of its end.
+  const z = (t: number) => 4 + Math.max(0, t - ACT.torn) / 60 * 1.15, was: Record<string, number> = {}; let drop = 0, at = 0;
+  for (const arm of ['armL', 'armR'] as Limb[]) for (let t = 90; t < ACT.torn + 4; t++) {
+    show(500 + t, z(t), { off: off([arm], t / 60), aux: t < ACT.torn ? GOLEM_POSE.torn + Math.min(t, ACT.torn - 4) / ACT.torn : 0, walked: 3.39 + z(t) - 4, speed: t < ACT.torn ? 0 : 1.15, pace: 1.15, next: 1.15 });
+    for (const k of ['LSole', 'RSole']) { const y = bone(k).y; if (t > 90 && was[k] - y > drop) { drop = was[k] - y; at = t; } was[k] = y; }
+  }
+  assert.ok(drop < .2, `a foot drops ${drop.toFixed(2)} m in one tick, ${ACT.torn - at} ticks before the end`);
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'armshot').make(), from = r.wounds!.find(w => w.off)!.tick, t = indexOf(r).treads.filter(x => x.tick > from && x.tick <= from + ACT.torn);
+  assert.equal(t.length, 3); [.2, .79, .95].forEach((u, i) => assert.ok(Math.abs(t[i].tick - from - u * ACT.torn) < 5, `step ${i} heard ${t[i].tick - from} ticks after the blow`)); assert.ok(t[1].p[0] * t[2].p[0] < 0, 'one foot, then the other');
+});
+
+test('watched live, before the end of the act is recorded, it is taken to walk on as it came, just as it is seen to in the replay', () => {
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'armshot').make(), b = r.bodies.find(v => v?.type === 'golem')!, tick = r.wounds!.find(w => w.off)!.tick + 110, a = new Float32Array(POSE);
+  const next = (rec: Recording) => { let o: Told | undefined; const p = new Painter() as unknown as { s: unknown; idx: unknown; golems: unknown; golem(...v: unknown[]): boolean }; p.golems = { draw: (...v: unknown[]) => { o = v[4] as Told; } }; p.s = { rec, tick, time: 0 }; p.idx = indexOf(rec); pose(rec, b.slot, tick, frameAt(rec, tick), a); p.golem(b, a, 0, 0, 0); return o!.next!; };
+  const replay = next(r), live = next({ ...r, frames: r.frames.filter(f => f.tick <= tick + 6) }); assert.ok(replay > .8 && Math.abs(live - replay) < .2, `${live.toFixed(2)} m/s live, ${replay.toFixed(2)} in the replay`);
 });
