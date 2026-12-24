@@ -214,3 +214,8 @@ test('as a warg tears a leg off, the blood starts at the stump and in the jaws, 
     s.painter.dispose();
   }
 });
+test('the sword of someone cut in half goes out to the side, never through the trunk, and lies flat on the grass beside it', async () => {
+  const r = staged(5), [[id, d]] = [...indexOf(r).down], s = await studio(r), spine = new Line3(), on = new Vector3(), at = (m: Matrix4, y: number, z = 0) => new Vector3(0, y, z).applyMatrix4(m); let near = 9, seen = s.at(d - 1);
+  for (let t = d; t < d + 100; t++) { seen = s.at(t); const trunk = seen.get(`${id} #0`)!, sword = seen.get(`${id} sword`)!; spine.set(at(trunk, 0), at(trunk, .65)); for (let z = -.07; z < .72; z += .03) { const p = at(sword, 0, z); spine.closestPointToPoint(p, true, on); near = Math.min(near, on.distanceTo(p)); } }
+  assert.ok(near > .27, `the blade is ${near.toFixed(2)} m from the spine`); const sword = seen.get(`${id} sword`)!; for (const z of [0, .7]) assert.ok(Math.abs(at(sword, 0, z).y - .05) < .03, `it lies ${at(sword, 0, z).y.toFixed(2)} m up`); s.painter.dispose();
+});
