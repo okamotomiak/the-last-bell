@@ -115,3 +115,8 @@ test('the broken lance leaves his hand from where and how he held it, and the ot
     const seats = (painter.mounts as unknown as { seats: Map<number, { at: Matrix4 }> }).seats; for (let t = hit.tick + STUB + 1; t < hit.tick + 30; t++) { const d = see(t)!; high = Math.max(high, d.hands[1].clone().applyMatrix4([...seats.values()][0].at.clone().invert()).y); } assert.ok(high < 1.35, `the rein hand goes up to ${high.toFixed(2)}`);
   }
 });
+test('a knight who charges keeps his forward seat through the whole stride', async () => {
+  const { r, id } = shot('reliefCavalry', 420), { see, painter } = await watch(r, id); horses(painter); const a = new Float32Array(16), slot = r.bodies.find(b => b?.id === id)!.slot; const tip: number[] = [];
+  for (let t = 130; t < 330; t++) { const d = see(t)!; pose(r, slot, t, frameAt(r, t), a); if (Math.floor(a[8] + .001) !== ANIM.wall && tip.length) break; if (Math.floor(a[8] + .001) !== ANIM.wall) continue; const v = d.head.clone().sub(d.hips); tip.push(Math.atan2(Math.hypot(v.x, v.z), v.y) * 57.3); }
+  let best = 0, back = 0; for (const x of tip) { best = Math.max(best, x); back = Math.max(back, best - x); } assert.ok(tip.length > 40, `${tip.length}`); assert.ok(back < 7, `he comes back up ${back.toFixed(0)} degrees in the middle of it`);
+});
