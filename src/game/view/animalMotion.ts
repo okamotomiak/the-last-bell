@@ -631,6 +631,8 @@ export class AnimalMotion {
     // The forepaws work at him in turn: one is picked up and rakes back while the shoulder over the other bears down.
     const rake = pin * fade * active * s(age, 26, 44), turn = Math.sin(age * .165);
     for (let i = 0; i < 2; i++) { const u = Math.max(0, i ? -turn : turn), q = p.paw[i]; q[1] += .17 * u * rake; q[2] += (.1 - .3 * u * u) * rake; q[4] += .5 * u * rake; }
+    // It stands over his legs, a forepaw on either side of them.
+    for (let i = 0; i < 2; i++) p.paw[i][0] += Math.sign(rig.home[i].x) * .24 * s(age, 14, 34) * pin * fade * active;
     p.roll -= .11 * turn * rake; p.pitch += .06 * Math.abs(turn) * rake; p.y -= rig.hip * .05 * Math.abs(turn) * rake;
     p.headYaw += .5 * kick * Math.sin(elapsed * .14) * active;
     p.jaw += active * Math.min(1, fade * (.75 * push + .65 * snap + .2 * pin) + .6 * kick) * (1 - p.jaw);

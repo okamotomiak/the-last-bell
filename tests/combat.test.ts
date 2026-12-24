@@ -263,3 +263,10 @@ test('struck while he draws back, a knight keeps his point off the ground, and a
   Object.assign(d, { guard: 0, reaction: 0, incoming: undefined, comes: undefined, blow: 0, cleave: undefined }); const z = (p: number) => { J.fill(0); combat('knight', false, p, d, 1, .5, 104, 0); return J[GZ] + J[OZ]; }, back = z(.3), all = z(.55) - back;
   assert.ok((z(.43) - back) / all > .34, `at .43 the hands are ${((z(.43) - back) / all).toFixed(2)} of the way`);
 });
+
+test('whoever strikes at a dog bends right down to it', () => {
+  const swing = { result: 'hit', tick: 116 } as never, d = (foe: string) => ({ ready: 1, gap: .9, swing: {}, lands: swing, last: swing, foe, guard: 0, reaction: 0, theirs: 0, height: 0, blow: 0 }) as never as Parameters<typeof combat>[3];
+  const bend = (foe: string) => { J.fill(0); combat('footman', false, .55, d(foe), 1, .5, 116, 0); return J[TP]; }, dog = bend('dog'), man = bend('orc');
+  if (process.env.SHOW) console.log('bend', dog, man);
+  assert.ok(dog - man > .5, `only ${(dog - man).toFixed(2)} further than to a man`);
+});

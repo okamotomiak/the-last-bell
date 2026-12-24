@@ -460,6 +460,9 @@ test('a bear that throws a man down swings a raised paw across him, and steps wi
   let slid=0;const was=[2,3].map(paw);
   for(let t=hit.tick+13;t<hit.tick+160;t++){s.draw(t);[2,3].forEach((n,i)=>{const p=paw(n);if(t>hit.tick+13&&Math.max(p.y,was[i].y)-s.mesh.matrix.elements[13]<.08)slid+=Math.hypot(p.x-was[i].x,p.z-was[i].z);was[i].copy(p)})}
   if(process.env.SHOW)console.log('paw up',high[k],'swings',out-over,'hind paws slide',slid);
+  // While it holds him its forepaws stand to either side of his legs.
+  let apart=9;for(let t=hit.tick+45;t<hit.tick+90;t+=3){const [l,r]=across(t);apart=Math.min(apart,Math.abs(l[0]-r[0]));}
+  if(process.env.SHOW)console.log('apart',apart);assert.ok(apart>.7,'its forepaws are '+apart.toFixed(2)+' m apart over him');
   assert.ok(high[k]>1,'its paw goes '+high[k].toFixed(2)+' m up');
   assert.ok(Math.abs(out-over)>.55,'and '+Math.abs(out-over).toFixed(2)+' m across');
   assert.ok(slid<.25,'its hind paws slide '+slid.toFixed(2)+' m');

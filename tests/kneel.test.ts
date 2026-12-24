@@ -80,3 +80,11 @@ test('nobody kneels on upright: half a second after the knees touch the head is 
   }
   assert.ok(seen > 5, `only ${seen}`);
 });
+test('the empty sheath of a man on his knees does not go into the ground', async () => {
+  const { id, bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
+  for (let i = 0; i < 700; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free();
+  const { Matrix4, Vector3 } = await import('three'), w = await watch(r, '-'), sheaths = (w.painter.people as unknown as { b: Record<string, { n: number; mesh: { getMatrixAt(i: number, m: unknown): void } }> }).b.scabbard, m = new Matrix4(), tip = new Vector3(); let low = 9, seen = 0;
+  // The yard is level, and nobody in it stands lower than 0.
+  for (let t = 100; t < 690; t += 5) { w.see(t); for (let i = 0; i < sheaths.n; i++) { sheaths.mesh.getMatrixAt(i, m); low = Math.min(low, tip.set(0, 0, .72).applyMatrix4(m).y); seen++; } }
+  w.painter.dispose(); assert.ok(seen > 200 && low > -.12, `a sheath goes ${low.toFixed(2)} m down, ${seen} seen`);
+});
