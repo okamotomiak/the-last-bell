@@ -9,6 +9,8 @@ import { frameAt, newRecording, pose, type Recording } from '../src/game/recordi
 import type { Rider } from '../src/sim/saddle.ts';
 import { ANIM, HZ } from '../src/sim/tune.ts';
 import { lanceOf, STUB } from '../src/game/view/lance.ts';
+import { J, TR } from '../src/game/view/people.ts';
+import { sit } from '../src/game/view/reinforcePoses.ts';
 import { deathSounds } from '../src/game/view/deaths.ts';
 
 const { watch } = await import('./over-wall.lab.ts');
@@ -133,4 +135,8 @@ test('the bow he lets go of turns over in the air, and claps down and skids roun
 });
 test('a rider is told how his horse turns, so that he looks and leans into it', async () => {
   const { r, id } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); let most = 0; for (let t = 60; t < 420; t++) { see(t); most = Math.max(most, Math.abs(painter.people.astride?.veer ?? 0)); } assert.ok(most > .5, `${most.toFixed(2)} radians a second at most`);
+});
+test('in a tight turn the rider drops the inside shoulder', () => {
+  const lean = (veer: number) => { sit('mountedArcher', ANIM.move, 0, { turn: 0, gait: 0, run: .5, rise: 0, veer }, 0, 0); return J[TR]; };
+  assert.ok(lean(2) < -.18 && lean(-2) > .18, `${lean(2).toFixed(2)} and ${lean(-2).toFixed(2)}`);
 });
