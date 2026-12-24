@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { behind, combat, hunger } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LX, OW, OZ, RX, TP, TY, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LE, LX, OW, OZ, RE, RX, TP, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -76,6 +76,16 @@ test('claws stop at a shield that stops them, and the shield jumps', () => {
   assert.ok(seen > 5 && deep / seen < .1, `a claw is through the board for ${deep} of ${seen} ticks`);
   assert.ok(shakes === stops.length, `the board jumps at ${shakes} of ${stops.length}`);
   s.p.dispose();
+});
+
+test('no two arms of the dead go up together: one claw is cocked, the other gropes ahead of him lower down', () => {
+  // How high a hand is over its shoulder, in arms' lengths, from the angles of the shoulder and the elbow.
+  const over = (x: number, e: number) => { const up = -(J[x] + J[TP]); return -(Math.cos(up) + Math.cos(up - J[e])) / 2; }, cocked: number[] = [];
+  for (let i = 0; i < 60; i++) { const p = .32;
+    hunger(p, i / 60 + .003, 400, 0, 0); const [low, high] = [over(RX, RE), over(LX, LE)].sort((a, b) => a - b);
+    assert.ok(high > .1 && low < .15 && high - low > .25, `the ${i}th at ${p}: ${low.toFixed(2)} and ${high.toFixed(2)}`); cocked.push(high);
+  }
+  assert.ok(Math.max(...cocked) - Math.min(...cocked) > .2, 'all of them the same');
 });
 
 test('the dead rear up with a claw beside the head and throw it and themselves at whoever they bite', () => {
