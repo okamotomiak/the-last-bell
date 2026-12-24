@@ -17,12 +17,14 @@ interface Haul {
 }
 export interface Ladder {
   b: Body; id: string; state: 'held' | 'raising' | 'up' | 'tipping' | 'loose' | 'over'; men: string[]; spot: Spot | null; /** 0..1 while going up, then the angle while being tipped over */ k: number; /** 0..1 while being pushed off */ shoved: number; pushedAt: number;
-  link: NavLink | null; looked: number; since: number; trail: V3[]; haul?: Haul;
+  link: NavLink | null; looked: number; since: number; trail: V3[]; haul?: Haul; /** since when a standing ladder has led nowhere */ cut?: number;
 }
 /** The highest wall a ladder reaches. Against a castle that was built before the level they bring longer ones. */
 export const TOP = 4.2, GREAT = 5.4, MOAT_MAX = 3.2, NOTHING = 0x00040000, WORLD = 0x0004fffe, RATE = 1.1;
 /** How far beside a standing ladder another one is taken over the wall. */
 const BESIDE = 0.65;
+/** How long a standing ladder may be shut off before others stop waiting for it. Rubble and bodies often block one for a few seconds. */
+const SHUT = 15 * HZ;
 
 export class Ladders {
   sim: Simulation; us: Units; list: Ladder[] = []; private n = 0;
@@ -63,7 +65,7 @@ export class Ladders {
   }
   // ---- over one wall and on to the next ----
   /** Where a ladder that is already up leads out of this ground, but not yet to the bell. */
-  private halfway(comp: number, me?: Ladder) { const W = this.us.war; return this.list.filter(o => o !== me && o.spot && !o.spot.flat && (o.state !== 'up' || o.link) && W.comp[o.spot.a] === comp && !W.open[1][o.spot.b]); }
+  private halfway(comp: number, me?: Ladder) { const W = this.us.war; return this.list.filter(o => o !== me && o.spot && !o.spot.flat && (o.state !== 'up' || o.link || this.sim.tick - o.cut! < SHUT) && W.comp[o.spot.a] === comp && !W.open[1][o.spot.b]); }
   /** Begins to take l over the wall next to o. */
   private start(l: Ladder, o: Ladder) {
     const S = this.sim, n = S.nav, s = o.spot!, L = l.b.dims[1], g = s.via[3], span = Math.hypot(g[0] - s.foot[0], g[2] - s.foot[2]); let best: Haul | null = null, bc = 1e9;
@@ -129,7 +131,7 @@ export class Ladders {
     for (const b of S.bodies) if (b.kind === 'boulder' && !b.gone) { const p = S.pos(b), q = b.rb.linvel(); if (Math.hypot(q.x, q.y, q.z) < 3) continue; const a = S.pos(l.b), ax = rot(S.rotation(l.b), [0, 1, 0]), k = Math.max(-l.b.dims[1] / 2, Math.min(l.b.dims[1] / 2, (p[0] - a[0]) * ax[0] + (p[1] - a[1]) * ax[1] + (p[2] - a[2]) * ax[2])); if (dist(p, add(a, mul(ax, k))) < b.dims[0] + 0.25) return this.smash(l, `Struck by ${label(b.id)}`, b.id); }
     if (t % 12) return;
     if (!s.flat) { const hx = s.foot[0] + s.dx * (s.D + 0.12), hz = s.foot[2] + s.dz * (s.D + 0.12); let h = -9; for (let i = -1; i <= 1; i++) for (let k = 0; k < 2; k++) { const c = n.cell(hx + s.dz * i * CELL + s.dx * k * 0.2, hz - s.dx * i * CELL + s.dz * k * 0.2); if (c >= 0) h = Math.max(h, n.height[c]); } if (h < top[1] - 0.4) return this.fall(l, 'The wall under it went', null, 1); }
-    const ok = !n.blocked[1][s.b] && Math.abs(n.height[s.b] - s.via[s.via.length - 1][1]) < STEP && !n.blocked[1][s.a]; if (!ok) this.unlink(l); else if (!l.link) this.join(l);
+    const ok = !n.blocked[1][s.b] && Math.abs(n.height[s.b] - s.via[s.via.length - 1][1]) < STEP && !n.blocked[1][s.a]; if (!ok) { this.unlink(l); l.cut ||= t; } else { l.cut = 0; if (!l.link) this.join(l); }
   }
   /** Dropped or thrown down a while ago, and nobody has it. */
   loose(b: Body, ticks: number) { const l = this.list.find(l => l.b === b); return !l || (l.state === 'loose' && this.sim.tick - l.since > ticks) || (l.state === 'up' && this.sim.tick - l.since > ticks * 3 && !this.us.list.some(u => u.side === 'raid' && able(u) && u.state !== 'retreat')); }
