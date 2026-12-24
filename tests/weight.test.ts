@@ -6,7 +6,7 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { combat } from '../src/game/view/combat.ts';
-import { BX, GP, GW, GY, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
+import { BX, GP, GW, GY, HW, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
@@ -282,4 +282,20 @@ test('a strike that is broken off well after it landed is let go, not taken up a
   const s = await stage(r); s.draw(hit.tick + 5); assert.ok(s.p['duels'].get(slot)?.swing, 'the swing goes on');
   s.draw(hit.tick + 12); assert.equal(s.p['duels'].get(slot)?.after, undefined);
   s.p.dispose();
+});
+
+test('a man who is hit rocks back from it and turns his face away for a quarter of a second', async () => {
+  const back: number[] = [], aside: number[] = [];
+  for (const kind of ['guard', 'knight'] as const) {
+    const r = fight(kind), s = await stage(r);
+    for (const hit of indexOf(r).exchanges.filter(e => e.result === 'hit' && r.bodies[e.to]?.kind === 'unit' && r.bodies[e.to]!.died > e.tick + 40).slice(0, 3)) {
+      const id = r.bodies[hit.to]!.id, lean: number[] = [], face: number[] = [];
+      for (let t = hit.tick - 30; t <= hit.tick + 20; t++) { s.draw(t); if (t >= hit.tick) { const { pose } = s.of(id); lean.push(pose[TP]); face.push(pose[HW]); } }
+      back.push(lean[0] - lean[15]); aside.push(Math.max(...face.map(v => Math.abs(v - face[0]))));
+    }
+    s.p.dispose();
+  }
+  const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1];
+  if (process.env.SHOW) console.log(back, aside);
+  assert.ok(back.length > 2 && mid(back) > .2 && mid(aside) > .25, `after a quarter of a second he is ${mid(back)} further back, his face ${mid(aside)} aside`);
 });

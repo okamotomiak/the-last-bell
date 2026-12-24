@@ -284,7 +284,7 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
   } else if (evade) { F[TR] -= .3 * give * side; F[TP] -= .16 * give; F[OX] += .1 * give * side; F[OZ] -= .08 * give; }
   else if (hit) {
     const hard = e.bash ? 1.35 : 1;
-    F[OZ] -= .15 * give * hard; F[TP] -= .42 * give * hard; F[TY] -= .4 * give * side; F[TR] += .16 * give * side; F[HP] += .34 * give * (1 - give) * 4 * .5 - .2 * give; F[HW] += .3 * give * side;
+    F[OZ] -= .15 * give * hard; F[TP] -= .5 * give * hard; F[TY] -= .5 * give * side; F[TR] += .16 * give * side; F[HP] += .34 * give * (1 - give) * 4 * .5 - .1 * give; F[HW] -= .55 * give * side; // the struck shoulder goes back and the face turns away from the blow
     F[GY] -= .08 * give; F[GP] += (w.two ? -.34 : .14) * give; /* two hands keep the point off the ground */ F[GX] -= .06 * give;
   } else { const sink = w.board ? give : 0; F[OZ] -= .12 * give + .06 * sink; F[HY] += .015 * sink; F[TP] -= .15 * give - .07 * sink; // behind a board he sits down on to the back boot and pushes
     F[TY] -= .13 * give * side; F[HP] += .08 * give; }
