@@ -14,7 +14,7 @@ test('a dying wyvern stands a moment, goes over on its side with nothing under t
     d.draw(240); let top = 0; d.skin((v, j) => { if (/^(hips|spine|chest)/.test(j)) top = Math.max(top, v.y); }, 3); assert.ok(top > .35, `flat: ${top}`); const still = d.joint('head'); d.draw(280); assert.ok(still.distanceTo(d.joint('head')) < .01);
     if (y) continue; d.draw(60 + 18); assert.ok(d.joint('hips').y > .55 && d.joint('head').y > 1.4, `down at once: ${d.joint('hips').y} ${d.joint('head').y}`); d.draw(60 + 54); assert.ok(d.joint('hips').y < .4 && d.joint('head').y > .3, 'the chest is down, the head on its way'); d.draw(130); assert.ok(d.joint('head').y < .25);
   }
-  const r = killed('wyvern'); r.events.push({ tick: 60, type: 'down', id: 'wyvern-1', pos: [0, 1, 0], observed: '' } as never); const heard = deathSounds(r, 59, 200).map(s => s.name); assert.deepEqual(heard, ['screech', 'topple']);
+  const r = killed('wyvern'); r.events.push({ tick: 60, type: 'down', id: 'wyvern-1', pos: [0, 1, 0], observed: '' } as never); const heard = deathSounds(r, 59, 200).map(s => s.name); assert.deepEqual(heard, ['screech', 'topple', 'thud', 'thud']);
 });
 test('a landing wyvern keeps tail and wings above the ground, holds its claws out, and its legs give under it', async () => {
   const r = flown('wyvern', 240, t => ({ y: Math.max(0, 2.8 - t * 2.4 / 60), code: t < 70 ? 14.3 : 0 })), d = await drawn(r, 'wyvern-1'); let hips = 9;

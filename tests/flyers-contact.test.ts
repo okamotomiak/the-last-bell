@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { indexOf } from '../src/game/recording.ts';
-import { drawn, flown, together } from './wings.lab.ts';
+import { drawn, flown, killed, together } from './wings.lab.ts';
 
 /** A wyvern that bites and then strikes with its wings at a guard, with a ballista standing at its right shoulder between them. */
 const crew = () => {
@@ -61,4 +61,9 @@ test('a wyvern that lands before a wall lays its tail over it, stands on feet th
   assert.ok(moved < .02, `slides ${moved} in a tick`); const heard = d.mounts.noises.filter(n => n.what === 'step').length; assert.ok(steps >= 4 && Math.abs(heard - steps) <= 1, `${heard} heard, ${steps} taken`);
   const cold = await drawn(make(), 'wyvern-1'); d.draw(240); cold.draw(240); assert.ok(d.joint('footL').distanceTo(cold.joint('footL')) < 1e-6);
   d.draw(75); const he = { side: 'home', type: 'guard', id: 'guard-1' } as never, on = d.mounts.beset(he, new Vector3(1.2, .82, 3), new Quaternion(), 1.64, 75); assert.ok(on && on.by > .6, 'he does not start'); d.draw(200); assert.ok(!d.mounts.beset(he, new Vector3(1.2, .82, 3), new Quaternion(), 1.64, 200));
+});
+test('a dead wyvern lies flat: the upper wing over its back, both legs out beside the belly, and its tail lashes once and is still', async () => {
+  const d = await drawn(killed('wyvern'), 'wyvern-1'); d.draw(200); let top = 0; d.skin((v, j) => { if (/^(arm|fore|f\d|thumb)/.test(j)) top = Math.max(top, v.y); }, 2); assert.ok(top < .8, `a wing stands ${top} high`);
+  const hips = d.joint('hips'), belly = Math.sign(d.joint('footL').x + d.joint('footR').x - 2 * hips.x); for (const s of ['L', 'R']) assert.ok((d.joint('foot' + s).x - hips.x) * belly > .22, `${s} is under it`);
+  let high = 0; for (let t = 105; t < 160; t += 3) { d.draw(t); high = Math.max(high, d.joint('tail13').y); } assert.ok(high > .8, `${high}`); d.draw(210); const was = d.joint('tail13'); assert.ok(was.y < .3); d.draw(260); assert.ok(was.distanceTo(d.joint('tail13')) < .01);
 });
