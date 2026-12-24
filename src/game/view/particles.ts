@@ -2,6 +2,7 @@
 import { SETTLES, under } from './shooting.ts';
 import { WICK } from './footPoses.ts';
 import { heels } from './pikework.ts';
+import { clods } from './clods.ts';
 import { SWIM } from '../../sim/zombear.ts';
 import { CHEST } from './dornakMotion.ts';
 import { Climbs } from './zombearMotion.ts';
@@ -120,7 +121,7 @@ function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.
 const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 export const cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')];
-const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
+const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cEARTH = ['#4d3a26', '#66503a', '#3b2d1e', '#4a3b28'].map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
 /** Blood hanging in the air is darker than drops of it. */
 /** What is left in a dead bear: nearly black, and too thick to spurt. */
@@ -676,6 +677,7 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
+    if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 15 * by, cEARTH, 2.1 * by, .062, vx, 1, vz); this.dust(p, s, k + 3, 6 * by, cDUST, .55, .5, .5 * by, .5, .9); });
     this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with

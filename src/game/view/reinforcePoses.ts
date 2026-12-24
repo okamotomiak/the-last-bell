@@ -179,13 +179,13 @@ export interface Astride { turn: number; gait: number; run: number; rise: number
 export function sit(type: string, code: number, p: number, a: Astride, time: number, seed: number) {
   const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike, bow = type === 'mountedArcher', mark = a.aim?.turn ?? a.turn, round = mark < -2.4 ? mark + 2 * Math.PI : mark, on = shoot ? seg(p, .27, .43) * (1 - seg(p, .62, .82)) : 0, turn = bow ? shoot ? clamp(round, -1.35, 2.7) * on : clamp(a.turn, -.6, .6) : clamp(a.turn, -1.75, 1.75), was = J[ST];
   // at a run they are out of the saddle, over the withers. The back that comes up under them is taken up in the hips and the knees, so that the head goes along level; when it pulls up they sit down and brace
-  const nose = a.nose ?? 0, half = a.run * a.run * (1 - .55 * on), pull = clamp(-(a.rush ?? 0), 0, 1) * a.run, up = Math.max(a.rise * .1, .07 * half * (1 - pull) + .03 * on);
-  if (!shoot && !strike) { J.fill(0); J[TP] = .05 + .28 * half - .42 * pull; J[HP] = -.75 * J[TP] - .04 * post; } else J[TP] += .1 * half;
+  const nose = a.nose ?? 0, half = a.run * a.run * (1 - .55 * on), pull = clamp(-(a.rush ?? 0), 0, 1) * a.run, up = Math.max(a.rise * .1, .1 * half * (1 - pull) + .03 * on);
+  if (!shoot && !strike) { J.fill(0); J[TP] = .05 + .46 * half + .09 * a.run * Math.cos(beat - .2) - .55 * pull; J[HP] = -.8 * J[TP] - .04 * post; } else J[TP] += .1 * half;
   J[HY] = up; stirrups(up - (a.heave ?? 0)); J[TP] -= .85 * nose; J[HP] += .3 * nose; J[ST] = 0; J[TY] = clamp(J[TY] + was + turn, -1.9, 1.9); J[OX] = J[OZ] = J[OW] = 0; J[TR] = 0;
   if (strike && type === 'reliefCavalry') { const k = (i: number) => keys(SLASH, p, i); arm(true, k(1), k(2), k(3)); J[TP] = k(4); J[TR] = k(5); arm(false, .62, .95, .06); return; }
   // the bow goes round with the chest, or it would point the way the horse runs
   if (shoot) { const s = Math.sin(turn), c = Math.cos(turn), x = J[GX]; J[GX] = x * c + J[GZ] * s; J[GZ] = J[GZ] * c - x * s; J[GW] += turn;
-    if (a.aim) { const high = clamp(a.aim.up, -.5, .7) * on; J[GP] -= high; J[GY] += .3 * Math.sin(high); J[TP] -= .45 * high * c; J[TR] += .45 * high * s; J[HP] -= .4 * high; } }
+    if (a.aim) { const high = clamp(a.aim.up, -.5 * seg(Math.abs(turn), .35, 1.15) /* its own neck is in the way */, .7) * on; J[GP] -= high; J[GY] += .3 * Math.sin(high); J[TP] -= .45 * high * c; J[TR] += .45 * high * s; J[HP] -= .4 * high; } }
   if (shoot || strike) return;
   if (a.lance?.held) { const u = code === ANIM.wall ? clamp(p / .8, 0, 1) * FAST : 0, i = Math.min(Math.floor(u), FAST - 1), low = seg(u / FAST, 0, .85); J[TP] += .24 * low; grip(-.34 - .03 * low, 1.1 - .05 * low + .012 * post, .22 + .08 * low, -(1.42 - .2 * a.run) * mix(LOWER[i], LOWER[i + 1], u - i) - .06 * post * (1 - .6 * low), .02 - .12 * low, 0, 1, 0); levels(a.lance, low); arm(false, .72, .8, .05); return; }
   // the reins in the left hand, low over the withers

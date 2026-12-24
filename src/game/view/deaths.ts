@@ -1,6 +1,6 @@
 // How a body goes down before it lies there. The battle owns where it is and which way it tips; this is what it does on the way.
 // Everything comes from the recording and the tick, so a rewind shows the same death.
-import { DOWN, fallOf } from './unhorsed.ts';
+import { bowDown, DOWN, fallOf } from './unhorsed.ts';
 import type * as THREE from 'three';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, hash, wrap } from '../../sim/math.ts';
@@ -299,7 +299,8 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (type === 'necromancer' && !f?.flat && !f?.flung && !f?.half && !f?.maul) { for (const [s, name, vol, rate] of BELLMAN) { const at = e.tick + Math.round(s * HZ); if (at > a && at <= b) out.push({ e, name, vol, rate }); } continue; }
     const bare = bear && f?.off === 'head', at = f?.flat ? undefined : fallOf(r, who!, e.tick) ? e.tick + DOWN : lands(r, e.id, gore); if (at === undefined) continue;
     if (type === 'wyvern') { const down = wyvernDown(e.tick, at); if (down > a && down <= b) out.push({ e, name: 'topple', vol: 1.2, rate: .85 }, { e, name: 'thud', vol: .95, rate: .5 }); if (down + 34 > a && down + 34 <= b) out.push({ e, name: 'thud', vol: .3, rate: 1.15 }); /* the tail comes down last */ continue; }
-    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ out.push(type === 'siegeGiant' ? { e, name: 'topple', vol: 1.1 } : { e, name: big || mute || she || wild ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : type === 'batSwarm' ? .12 : .55, rate: big ? .7 : 1 }); }
+    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ out.push(type === 'siegeGiant' ? { e, name: 'topple', vol: 1.1 } : { e, name: fallOf(r, who!, e.tick) ? 'bodyfall' : big || mute || she || wild ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : type === 'batSwarm' ? .12 : .55, rate: big ? .7 : 1 }); }
+    const off = !f?.flat && fallOf(r, who!, e.tick); if (off) for (const [t, name, vol, rate] of [[bowDown(off), 'bowdrop', type === 'mountedArcher' ? .4 : 0, 1], [100, 'snort', .42, 1]] as const) if (vol && e.tick + t > a && e.tick + t <= b) out.push({ e, name, vol, rate });
     if (bear && !bare && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }

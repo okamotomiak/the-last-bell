@@ -7,7 +7,8 @@ import { RAPIER } from './lab.ts';
 import { D, yard, Simulation } from './people.lab.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 import type { Rider } from '../src/sim/saddle.ts';
-import { HZ } from '../src/sim/tune.ts';
+import { ANIM, HZ } from '../src/sim/tune.ts';
+import { deathSounds } from '../src/game/view/deaths.ts';
 
 const { watch } = await import('./over-wall.lab.ts');
 /** The horses as they are in the game, but for their skin. */
@@ -85,4 +86,20 @@ test('the string stands in a sharp angle at the fingers at full draw', async () 
   const s = r.shots.find(s => s.by === id)!; let hand = new Vector3(); for (let t = s.born - 50; t < s.born; t++) { halves = []; hand = see(t)!.hands[0]; }
   const near = halves.slice(0).sort((x, y) => new Vector3().setFromMatrixPosition(x).distanceTo(hand) - new Vector3().setFromMatrixPosition(y).distanceTo(hand)).slice(0, 2).map(m => new Vector3().setFromMatrixColumn(m, 1).normalize()), bend = near[0].angleTo(near[1]) * 180 / Math.PI;
   assert.ok(bend > 55, `it bends by ${bend.toFixed(0)} degrees`);
+});
+test('he folds in hip and knee as he goes over the flank, and does not topple like a plank', async () => {
+  for (const at of [200, 330]) {
+    const { r, id } = shot('mountedArcher', at), { see } = await watch(r, id); for (let t = at - 40; t < at + 28; t++) see(t); const d = see(at + 28)!, up = new Vector3().setFromMatrixColumn(d.chest, 1);
+    for (const i of [0, 1]) { const thigh = d.hips.clone().sub(d.knees[i]), hip = up.angleTo(thigh), knee = thigh.angleTo(d.knees[i].clone().sub(d.boots[i])); assert.ok(hip > 1.1 && knee > .8, `hip ${hip.toFixed(2)}, knee ${knee.toFixed(2)}`); }
+  }
+});
+test('he strikes the ground with a thud, his bow rattles after him, and the horse blows', () => {
+  const { r, slot } = shot('mountedArcher', 330), heard: { n: string; t: number }[] = []; for (let t = 330; t < 460; t++) for (const s of deathSounds(r, t - 1, t) as { name: string }[]) heard.push({ n: s.name, t }); const when = (n: string) => heard.find(h => h.n === n)?.t ?? 0;
+  assert.ok(slot >= 0 && when('bodyfall') > 340 && when('bowdrop') > 340 && when('snort') > when('bodyfall'), JSON.stringify(heard));
+});
+test('at a gallop he keeps his seat whatever the horse does under him, and nocks over its mane and not into its neck', async () => {
+  const { r, id, horse } = shot('mountedArcher', 330), { see, painter } = await watch(r, id); horses(painter); const seats = (painter.mounts as unknown as { seats: Map<number, { at: Matrix4 }> }).seats, people = painter.people as unknown as Put & { draw(...a: unknown[]): void }, { put, draw } = people; let mine = false, arrow = new Matrix4(), p = 0, least = 9, low = 0;
+  people.draw = function (...a) { mine = a[25] === id; if (mine) p = a[2] === ANIM.shoot ? a[3] as number : 0; draw.apply(this, a); mine = false; }; people.put = function (n, m, ...rest) { if (n === 'arrow' && mine) arrow = m.clone(); put.call(this, n, m, ...rest); };
+  for (let t = 120; t < 330; t++) { const d = see(t)!, hips = d.hips.clone().applyMatrix4(seats.get(horse)!.at.clone().invert()); least = Math.min(least, hips.y); if (p > .235 && p < .27) low = Math.max(low, -Math.asin(new Vector3().setFromMatrixColumn(arrow, 1).normalize().y)); }
+  assert.ok(least > .74, `his hips come down to ${least.toFixed(2)} m in the saddle`); assert.ok(low < .25, `the arrow points ${low.toFixed(2)} down into the neck`);
 });
