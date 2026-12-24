@@ -2,10 +2,13 @@
 // and one blended stride is played at the walker's own speed, in the manner of whoever it is.
 import * as T from 'three';
 import * as TAKES from './gait-data.ts';
+import { ANIM } from '../../sim/tune.ts';
 import { STRIDE } from './giant-data.ts';
 import { MARCHING } from './pike-data.ts';
 import { LEVELLING, LOPING } from './crossbow-data.ts';
 import { DASHING, STALKING } from './grappler-data.ts';
+import { STRIDES } from './folk-data.ts';
+import { actorName } from './cast.ts';
 
 const STEPS = 32, ROW = 89;
 const THIGH = .41, SHIN = .333;
@@ -83,12 +86,14 @@ type Joint = keyof typeof Qs | 'shR' | 'shL';
 
 const JOINTS = [...Object.keys(Qs), 'shR', 'shL'] as Joint[], ARMLESS = JOINTS.filter(s => !/^(clav|ua|fa|ha)/.test(s));
 
-type Take = 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant' | 'pike' | 'stalk' | 'level' | 'dash' | 'lope';
+type Folk = keyof typeof STRIDES;
+type Take = Folk | 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant' | 'pike' | 'stalk' | 'level' | 'dash' | 'lope';
 interface Clip { /** how high the hips ride on average */ hips: number; stride: number; speed: number; /** how far its steps may be drawn out */ most: number; data: Float32Array; /** how firmly each boot stands at each step, right then left */ down: Float32Array }
 /** Strides out of the animated models of those who have one of their own. */
-const OWN: Partial<Record<Take, typeof STRIDE>> = { giant: STRIDE, pike: MARCHING, stalk: STALKING, dash: DASHING, level: LEVELLING, lope: LOPING };
+const OWN: Partial<Record<Take, typeof STRIDE>> = { giant: STRIDE, pike: MARCHING, stalk: STALKING, dash: DASHING, level: LEVELLING, lope: LOPING, ...STRIDES };
+const runs = (name: string) => /^(jog|dash|lope)$|Run$/.test(name);
 function clip(name: Take, most: number): Clip {
-  const take = OWN[name] ?? TAKES[name.toUpperCase() as keyof typeof TAKES], { stride, speed } = take, data = read(take), down = new Float32Array(STEPS * 2), soft = name === 'jog' || name === 'dash' || name === 'lope' ? 1 : 2;
+  const take = OWN[name] ?? TAKES[name.toUpperCase() as keyof typeof TAKES], { stride, speed } = take, data = read(take), down = new Float32Array(STEPS * 2), soft = runs(name) ? 1 : 2;
   for (let s = 0; s < 2; s++) {
     // The ball of the foot: it stays put from the moment the boot is flat until the toes leave.
     const ball = Array.from({ length: STEPS }, (_, i) => new T.Vector3(0, TOE_Y, TOE_Z).applyQuaternion(new T.Quaternion().fromArray(data, i * ROW + (s ? Qs.ftL : Qs.ftR))).add(new T.Vector3().fromArray(data, i * ROW + 3 + s * 3)));
@@ -116,13 +121,15 @@ function mirror(c: Clip): Clip {
 }
 // A shamble goes no further than this, or with the long steps of the dead the hips would sink to the knees at every one.
 const shamble = clip('shamble', 1.1), limp = clip('limp', 1.6);
-const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp), clip('giant', 1.5), clip('pike', 1.2), clip('stalk', 1.2), clip('level', 1.35), clip('dash', 1), clip('lope', 1)];
+const FOLK = Object.keys(STRIDES) as Folk[], MOST: Partial<Record<Folk, number>> = { 'shield.Shield_Walk': 1.9, 'ladder.Pair_Carry_Front': 1.6, 'ladder.Pair_Carry_Rear': 1.6 };
+const NAMES = ['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble', , 'limp', , 'giant', 'pike', 'stalk', 'level', 'dash', 'lope', ...FOLK] as (Take | undefined)[];
+const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp), clip('giant', 1.5), clip('pike', 1.2), clip('stalk', 1.2), clip('level', 1.35), clip('dash', 1), clip('lope', 1), ...FOLK.map(n => clip(n, runs(n) ? 1.06 : MOST[n] ?? 1.35))];
 const HURT = 4, SHAMBLE = 5, LIMP = 7;
 type Shares = Partial<Record<Take, number>>;
 /** How a kind of person moves: at a walk, at a jog, where one turns into the other, and what the trunk and arms keep of another walk. */
-interface Manner { walk: Float32Array; jog: Float32Array; run: number; upper?: Float32Array; keep: number }
-const shares = (o: Shares) => Float32Array.from(CLIPS, (_, i) => o[(['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble', , 'limp', , 'giant', 'pike', 'stalk', 'level', 'dash', 'lope'] as (Take | undefined)[])[i]!] ?? 0);
-const manner = (walk: Shares, jog: Shares, run: number, upper?: Shares, keep = 0): Manner => ({ walk: shares(walk), jog: shares(jog), run, upper: upper && shares(upper), keep });
+interface Manner { walk: Float32Array; jog: Float32Array; run: number; upper?: Float32Array; keep: number; /** about this pace they come from another walk into this one */ slow?: Float32Array; under: number }
+const shares = (o: Shares) => Float32Array.from(CLIPS, (_, i) => o[NAMES[i]!] ?? 0);
+const manner = (walk: Shares, jog: Shares, run: number, upper?: Shares, keep = 0, slow?: Shares, under = 0): Manner => ({ slow: slow && shares(slow), under, walk: shares(walk), jog: shares(jog), run, upper: upper && shares(upper), keep });
 const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
 const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
 const brute = manner({ heavy: 1 }, { jog: .4, heavy: .6 }, 1.61, { heavy: 1 }, .4);
@@ -131,24 +138,36 @@ const pike = manner({ pike: 1 }, { jog: 1 }, 1.66); // his own march, with the p
 const sly = manner({ stalk: 1 }, { dash: 1 }, 1.66); // her own walk and run
 const bolts = manner({ level: 1 }, { lope: 1 }, 1.66); // his own, with the crossbow level before him
 const giant = manner({ giant: 1 }, { giant: 1 }, 9); // his own walk, and he never runs
-/** Under a ladder nobody floats along: heavy steps, close to the ground. */
-const hauler = manner({ heavy: .6, walk: .4 }, { jog: .55, heavy: .45 }, 1.81);
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
-const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: bolts, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, necromancer: burdened, troll: brute, zombie: dead };
+/** Those with strides of their own out of the animated sets: how they walk, how they run and where one turns into the other, and how they go when slow. */
+const own1 = (walk: Folk, run: Folk, at: number, slow?: Folk, under = 0) => manner({ [walk]: 1 }, { [run]: 1 }, at, undefined, 0, slow && { [slow]: 1 }, under);
+const orc = own1('orc.Walk', 'orc.Run', 1.72), crew = own1('crew.Walk', 'crew.Run', 1.75), house = (stroll: Folk) => own1(stroll, 'villager.Run', 1.75, 'villager.Walk', .66);
+const lugs = (walk: Folk, run: Folk = 'villager.Run') => own1(walk, run, 1.95);
+/** By kind, and after it what they are about. A plus is for every other one, who has another way of going about it. */
+const manners: Record<string, Manner | undefined> = {
+  'orc:strike': own1('orc.Advance', 'orc.Run', 1.72), 'shield:wall': own1('shield.Shield_Walk', 'shield.Run', 1.9), 'crew:loot': lugs('crew.Shoulder_Carry', 'crew.Run'), 'crew+:loot': lugs('crew.Shoulder_Carry_2', 'crew.Run'),
+  'ladder:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Front', 1.05), 'ladder+:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Rear', 1.05), mason: own1('mason.Walk', 'mason.Run', 1.75), crew, villager: house('villager.Walk_Brisk'),
+  goodwife: house('villager.Walk_Brisk'), 'goodwife+': house('villager.Strut'), man: house('farmer.Walk_Axe'), 'man+': house('farmer.Strut'), 'goodwife:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3), 'man:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3),
+  'goodwife:carry': lugs('villager.Carry_Sheaf'), 'goodwife:water': lugs('villager.Carry_Bucket'), 'man:carry': lugs('farmer.Carry_Sack'), 'man:water': lugs('villager.Carry_Bucket'),
+  guard: soldier, footman: soldier, captain: own1('captain.March', 'captain.Run', 1.66), knight: soldier, crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: burdened, orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, necromancer: burdened, troll: brute, zombie: dead };
+
+const found = new Map<string, Manner | undefined>();
+/** The nearest thing on the list: their own way at this act, anybody's of their kind, or just how their kind walks. */
+const mannerOf = (key: string) => { if (!found.has(key)) found.set(key, manners[key] ?? manners[key.replace('+', '')] ?? manners[key.replace(/:.*/, '')] ?? manners[key.replace(/\+?(:.*)?$/, '')]); return found.get(key); };
 
 /** People lengthen their stride and quicken it together as they speed up. */
 const reachAt = (clip: Clip, speed: number) => T.MathUtils.clamp(Math.sqrt(speed / clip.speed), .45, clip.most);
 
 /** How much of each recording a walker plays: first for the legs, then for everything above the hips. */
 export const newShares = () => new Float32Array(CLIPS.length * 2);
-const goal = newShares(), N = CLIPS.length, JOGS = 1, DASHES = N - 2;
+const goal = newShares(), N = CLIPS.length, RUNS = NAMES.flatMap((n, i) => n && runs(n) ? [i] : []);
 /** Bring the shares toward what this walker should do now. Nobody stays half way between a walk and a jog, where no boot can stand still,
     and at the turning point they keep to what they are doing. ease: 1 at once, 0 not at all. sore: how badly the right (0) or left (1)
     leg drags. hurt: how much a blow to the body tells. */
 export function choose(w: Float32Array, ease: number, type: string, speed: number, loaded = false, seed = 0, sore = 0, leg = 0, hurt = 0) {
-  const m = manners[type] ?? (!loaded ? plain : type === 'ladder' ? hauler : burdened), run = +(speed > m.run + (ease === 1 ? 0 : jogShare(w) > .2 ? -.07 : .07));
+  const m = mannerOf(type) ?? (loaded ? burdened : plain), run = +(speed > m.run + (ease === 1 ? 0 : jogShare(w) > .2 ? -.07 : .07)), slow = m.slow ? 1 - ss(speed, m.under * .6, m.under * 1.4) : 0;
   for (let i = 0; i < N; i++) {
-    const v = m.walk[i] * (1 - run) + m.jog[i] * run;
+    const v = (slow ? m.walk[i] + (m.slow![i] - m.walk[i]) * slow : m.walk[i]) * (1 - run) + m.jog[i] * run;
     goal[i] = v;
     goal[N + i] = m.upper ? v + (m.upper[i] - v) * m.keep : v;
   }
@@ -159,7 +178,7 @@ export function choose(w: Float32Array, ease: number, type: string, speed: numbe
   }
   for (let i = 0; i < 2 * N; i++) w[i] = ease < 1 && Math.abs(goal[i] - w[i]) > .004 ? w[i] + (goal[i] - w[i]) * ease : goal[i];
 }
-export const jogShare = (w: Float32Array) => w[JOGS] + w[DASHES] + w[N - 1];
+export function jogShare(w: Float32Array) { let by = 0; for (const i of RUNS) by += w[i]; return by; }
 /** Metres one full stride covers, for a person of ordinary size. */
 export function strideOf(w: Float32Array, speed: number) {
   let stride = 0;
@@ -171,7 +190,10 @@ export function strideOf(w: Float32Array, speed: number) {
 export interface Stride { phase: number; pace: number; shares: Float32Array }
 export const PACED = 2 + 2 * CLIPS.length;
 /** What a wound does to the walk: how badly a leg drags, which one (0 right), and how much a blow to the body tells. */
-export const ail = { sore: 0, leg: 0, hurt: 0 };
+export const ail = { sore: 0, leg: 0, hurt: 0, /** what they are about, where the recorded act does not tell: 'loot' or 'duck' */ about: '' };
+/** The key of manners for one person at one act. */
+export const goes = (type: string, seed: number, code: number, about = '') => { const kind = type === 'villager' ? actorName(type, seed) === 'goodwife' ? 'goodwife' : 'man' : type, act = about || DOES[code] || ''; return kind + (seed * 83 % 1 > .5 ? '+' : '') + (act && ':' + act); };
+const DOES: Record<number, string | undefined> = { [ANIM.strike]: 'strike', [ANIM.carry]: 'carry', [ANIM.water]: 'water', [ANIM.wall]: 'wall', [ANIM.roof]: 'wall' };
 export function ailing(ws: readonly { part: string; tick: number; old?: boolean }[], hurt: boolean, tick: number) {
   ail.sore = ail.leg = 0; ail.hurt = hurt ? .5 : 0;
   for (const w of ws) if (w.tick <= tick) {
@@ -185,9 +207,9 @@ export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 
 /** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
 export const sidestep = (way: number) => 1 - .55 * ss(Math.abs(Math.sin(way)), .2, .8);
 /** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. */
-export function tread(w: Stride, far: number, speed: number, seconds: number, type: string, loaded: boolean, seed: number, K: number, anew: boolean) {
+export function tread(w: Stride, far: number, speed: number, seconds: number, type: string, code: number, seed: number, K: number, anew: boolean) {
   w.pace = anew ? speed / K : w.pace + (speed / K - w.pace) * (1 - Math.exp(-seconds * 9));
-  choose(w.shares, anew ? 1 : 1 - Math.exp(-seconds * 4.5), type, w.pace, loaded, type === 'zombie' ? seed * 997 % 1 : 0, ail.sore, ail.leg, ail.hurt);
+  choose(w.shares, anew ? 1 : 1 - Math.exp(-seconds * 4.5), goes(type, seed, code, ail.about), w.pace, code === ANIM.push || code === ANIM.carry || code === ANIM.water, type === 'zombie' ? seed * 997 % 1 : 0, ail.sore, ail.leg, ail.hurt);
   // Neighbours who set off together should not march in step.
   if (anew) w.phase = seed * 11;
   w.phase += far / (strideOf(w.shares, w.pace) * stepOf(seed, type) * K);

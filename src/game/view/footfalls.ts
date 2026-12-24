@@ -72,7 +72,7 @@ export class Strides {
     // The newest frame of a battle still going on had nothing after it when it was first drawn.
     if (this.last) this.ahead(frames, slot, type, seed, K, ills);
     const { now, next } = this;
-    if (next[1] < 0) { ills(tick, 1); tread(out, 0, 0, 0, type, false, seed, K, true); return; }
+    if (next[1] < 0) { ills(tick, 1); tread(out, 0, 0, 0, type, 0, seed, K, true); return; }
     const a = frames[i], b = frames[i + 1], u = now[1] < 0 ? 1 : b && b.tick > a.tick ? Math.min(1, Math.max(0, (tick - a.tick) / (b.tick - a.tick))) : 0;
     out.phase = now[0] + (next[0] - now[0]) * u;
     out.pace = now[1] + (next[1] - now[1]) * u;
@@ -90,7 +90,7 @@ export class Strides {
     s.phase = now[0]; s.pace = now[1];
     for (let j = 2; j < PACED; j++) s.shares[j - 2] = now[j];
     ills(b.tick, b.xf[o + 9] % LOST / QS);
-    tread(s, far, far / seconds, seconds, type, code === ANIM.push || code === ANIM.carry || code === ANIM.water, seed, K, now[1] < 0);
+    tread(s, far, far / seconds, seconds, type, code, seed, K, now[1] < 0);
     next[0] = s.phase; next[1] = s.pace;
     for (let j = 2; j < PACED; j++) next[j] = s.shares[j - 2];
   }
