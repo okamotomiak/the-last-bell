@@ -8,7 +8,7 @@ import { REST } from './grappler-data.ts';
 import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, staffWalk, waits } from './footPoses.ts';
 import type { Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
-import { between, driven, lowered } from './pikework.ts';
+import { gives, between, driven, lowered } from './pikework.ts';
 import { pointAt } from './sapwork.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
@@ -26,7 +26,7 @@ const set = [44, -62, -8, -34, 52, -8, 131, -97, -52, -39, -160, 115, -68, 74, 1
 /** Upright beside him while he stands, across the body, point high, on the move. The first rank sets the butt on the
  *  ground, the second levels the pike at the shoulder over the man in front. */
 function pike(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
-  const rear = code === ANIM.roof; J[PR] = -.36; J[PL] = .24;
+  const rear = code === ANIM.roof; gives(0); J[PR] = -.36; J[PL] = .24;
   if (code !== ANIM.wall && !rear) {
     if (code === ANIM.strike) { // somebody is past the point: he shoves them off with the shaft held low across him, from the hips
       const wind = seg(p, .05, .36) * (1 - seg(p, .4, .53)), hit = seg(p, .4, .53) * (1 - seg(p, .66, .98));
@@ -36,7 +36,7 @@ function pike(code: number, p: number, gait: number, amp: number, time: number, 
     const go = code === ANIM.move ? seg(amp, .1, .4) : 0, run = seg(amp, .94, 1), u = (time / 6 + seed) % 1; J[GR] = J[GL] = 1; J[GO] = 0;
     drill(STAND, u, 1, code === ANIM.cower ? 0 : 1 - go); drill(MARCH, 0, go, 0); drill(PORT, 0, go * run, 0);
     // every man has his own way of carrying it, higher or lower and more or less across; it dips as each boot comes down and swings with the shoulders, which go against the hips
-    if (go) { const own = seed * 53 % 1 - .5, cross = seed * 29 % 1 - .5, step = Math.sin(gait), dip = Math.cos(gait * 2 + .9); J[GP] += go * (.34 * own + (.045 + .03 * run) * dip); J[GW] += go * (.4 * cross + .035 * step); J[GY] += go * (.07 * own - .022 * dip); J[GX] += go * .05 * cross; J[TY] += go * (.14 * step + .1 * cross); J[TR] += go * .035 * step; J[HW] -= go * .12 * step; }
+    if (go) { const own = seed * 53 % 1 - .5, cross = seed * 29 % 1 - .5, step = Math.sin(gait), dip = Math.cos(gait * 2 + .9); J[GP] += go * (.34 * own + .15 * dip); J[GW] += go * (.4 * cross + .035 * step); J[GY] += go * (.07 * own - .022 * dip); J[GX] += go * .05 * cross; J[TY] += go * (.24 * step + .1 * cross); J[TR] += go * .06 * step; J[HW] -= go * .2 * step; J[TP] += go * .07 * run; gives(go * .04 * Math.cos(gait * 2 - .3)); }
     return;
   }
   const u = p > .5 ? (p - .5) * 2 : 0, down = lowered() ? 1 : clamp(p / .48, 0, 1); J[HY] = 0; J[GR] = J[GL] = 1; J[GO] = 0;

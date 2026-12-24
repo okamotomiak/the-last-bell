@@ -54,8 +54,10 @@ export function driven(set = false) {
   J[TP] -= .42 * k; J[TY] -= .3 * k + .1 * shake; J[TR] += .1 * k; J[HP] += .4 * k; J[HY] -= .05 * k; sway(-.3 * k); rearFoot(.26 * step, up);
   if (set) { J[GP] -= .05 * k + .03 * shake; J[GZ] -= .06 * k; } else { J[GZ] -= .16 * k; J[GY] += .03 * k; J[GP] -= .06 * k + .04 * shake; }
 }
+/** On the march the shaft gives under its own weight at every step. */
+let give = 0; export const gives = (by: number) => { give = by; };
 /** How far the middle of the shaft is bent up, metres: ash bends once, a little and stiffly, and is straight again. */
-export const bentPike = () => { const n = now?.age ?? LONG; return n >= LONG || !now!.jolt || !now!.mine ? 0 : .14 * seg(n, 0, 4) * (1 - seg(n, 7, 20)); };
+export const bentPike = () => { const n = now?.age ?? LONG; return n >= LONG || !now!.jolt || !now!.mine ? give : .14 * seg(n, 0, 4) * (1 - seg(n, 7, 20)); };
 /** For the shader, through bite like the bows. */
 export const biteOf = (bend: number) => -190 + bend;
 /** Where the heel digs in, and what is thrown up there. */

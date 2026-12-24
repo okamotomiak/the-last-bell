@@ -25,6 +25,10 @@ test('steps fade with distance and out of sight, and orcs stomp where men tread'
   const bow = (z: number): Noise => ({ ...step('archer', z), what: 'draw', speed: 0 });
   assert.ok(vol(bow(-6), 7e4)[1] < .25 * vol(bow(3), 8e4)[1], 'a bow drawn behind the camera does not drown the one in front');
 });
+test('pikemen are heard in ranks, each in his own boots, and other crowds are not', () => {
+  const count = (type: string, at: number) => { const all: [string, number, number][] = [], hear = listen(at, all); for (let t = 0; t < 120; t += 10) hear([step(type, t % 20 ? 4 : 2)], t); return all.filter(x => x[0] === 'tread').length; };
+  assert.ok(count('pikeman', 11e4) >= 11 && count('villager', 12e4) < 9, `${count('pikeman', 13e4)} ${count('villager', 14e4)}`);
+});
 test('over a wall a man is heard at the edge and as he lands, a crowd only now and then', () => {
   const over = (what: 'edge' | 'land', type = 'footman', z = 5): Noise => ({ ...step(type, z), what, speed: 1 });
   const one: [string, number, number][] = [], hear = listen(9e4, one); hear([over('edge')], 0); hear([over('land')], 130);

@@ -33,6 +33,7 @@ test('on the march every man carries his pike his own way, and it moves with his
   const all: number[][] = [[], [], []]; for (let t = 130; t < 320; t++) { up = []; see(t); if (t > 200) up.forEach((y, i) => all[i].push(y)); }
 const mean = all.map(x => x.reduce((a, b) => a + b, 0) / x.length), apart = Math.max(...mean) - Math.min(...mean); assert.ok(apart > .12, `the pikes are within ${apart.toFixed(3)} of each other`);
   for (const x of all) assert.ok(Math.max(...x) - Math.min(...x) > .08, 'the shaft bobs');
+  let air = 0; for (let t = 200; t < 320; t++) if (Math.min(...see(t)!.boots.map(b => b.y)) > .13) air++; assert.ok(air < 36, `off the ground for ${air} of 120 ticks: he trots with it`);
 });
 test('the first rank waits in a low lunge with a straight back, and the shafts of the second go past its helmets', async () => {
   const r = fight([['footman', -.5, 7], ['footman', .5, 7.5], ['footman', 0, 8]], 700), first = await watch(r, 'pikeman-1'); let set = 0;
