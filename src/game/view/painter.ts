@@ -6,7 +6,7 @@ import { Mounts } from './mounts.ts';
 import { pikeOf, takesPike } from './pikework.ts';
 import { standsBack, takesPost } from './sapwork.ts';
 import { lays } from './aslide.ts';
-import { footingOf, takesFooting } from './footing.ts';
+import { footingOf, takesFooting, type Footing } from './footing.ts';
 import { aimOf } from './horseArcher.ts';
 import { lanceOf, splinters } from './lance.ts';
 import { tumble, unhorsed } from './unhorsed.ts';
@@ -269,6 +269,11 @@ export class Painter {
     d.cleave = cut(hit); d.cut = d.since! < 21 && code !== ANIM.sweep && !THRUSTS.has(r.bodies[slot].type) ? cut(d.last) : undefined; d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
     return d;
   }
+  /** Puts whoever stands at V, facing Q, down on a deck that has gone from under him. Whether it did. */
+  private lain(foot: Footing | undefined, flop: number, tall: number, w: Walk) {
+    if (!foot?.lie) return false;
+    foot.lie *= 1 - flop; lays(foot, V, Q, tall); this.people.slack = Math.max(this.people.slack, foot.lie); w.free = false; return true;
+  }
   /** Whether a knight standing at V, facing Q, has a body at his feet: then the sword lies on his shoulder. */
   private overBody(down: boolean, tick: number) {
     U.set(0, 0, .45).applyQuaternion(Q); shoulderSword(this.s.rec && !down ? underfoot(this.s.rec, tick, V.x + U.x, V.y, V.z + U.z) : 0);
@@ -325,7 +330,7 @@ export class Painter {
       const gets = this.getsUp(r, b, t, code); this.people.low = undefined; if (gets) { this.getting(b, at, t); this.people.slack = this.rises.slack; }
       if (b.type === 'knight') this.overBody(false, t);
       if (b.type === 'stealthGrappler') this.knives(b.id, t);
-      takesFooting(b.animal || hulk(b.type) ? undefined : footingOf(r, b, t, code)); if (b.type === 'pikeman') takesPike(pikeOf(r, b, t, code)); else if (b.type === 'sapper' && code === ANIM.strike) takesPost(r, b, t);
+      const foot = b.animal || hulk(b.type) || job ? undefined : footingOf(r, b, t, code); takesFooting(foot); this.lain(foot, flop, tall, w); if (b.type === 'pikeman') takesPike(pikeOf(r, b, t, code)); else if (b.type === 'sapper' && code === ANIM.strike) takesPost(r, b, t);
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         gets ? 0 : flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, lame ? undefined : duel, undefined, job ?? lame);
     }
@@ -1131,7 +1136,7 @@ export class Painter {
     const seat = s.rec && !down && b.slot >= 0 ? this.mounts.ride(b, a, s.rec) : undefined, hung = down ? undefined : this.mounts.carried(a, tall), at = seat ? seat.at : hung ?? M.compose(V, Q, S.set(1, 1, 1)); if (seat || hung) speed = 0;
     takesPike(b.type === 'pikeman' && s.rec && !down && b.slot >= 0 ? pikeOf(s.rec, b, s.tick, code) : undefined);
     const foot = b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code); takesFooting(foot);
-    if (foot?.lie) { foot.lie *= 1 - flop; lays(foot, V, Q, tall); this.people.slack = Math.max(this.people.slack, foot.lie); w.free = false; at.compose(V, Q, S.set(1, 1, 1)); }
+    if (this.lain(foot, flop, tall, w)) at.compose(V, Q, S.set(1, 1, 1));
     if (b.type === 'sapper' && code === ANIM.strike) takesPost(s.rec, b, s.tick);
     this.people.aloft = !!hung; this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush };
     if (b.type === 'stealthGrappler') this.people.knives = this.knives(b.id, s.tick); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);

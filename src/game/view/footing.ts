@@ -12,18 +12,16 @@ const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, se
 const WATCH = 10 * HZ;
 const A = new Float32Array(POSE), B = new Float32Array(POSE), D = new Float32Array(POSE), Q = new Quaternion(), N = new Vector3(), P = new Vector3();
 /** slip: how far the balance is gone, 0 to 1. ahead, side: which way is down the slope, seen from him, side to his left. air: how free he falls. duck: how low he is under what comes down.
- *  lie: how far he is off his feet, and how (see aslide.ts). slope: of the deck, radians. gap: how high it is over his soles. */
-export interface Footing { slip: number; ahead: number; side: number; air: number; duck: number; lie: number; how: number; slope: number; gap: number }
+ *  lie: how far he is off his feet, and how (see aslide.ts). slope: of the deck, radians. gap: how high it is over his soles. floor: how high the ground is right under him. */
+export interface Footing { slip: number; ahead: number; side: number; air: number; duck: number; lie: number; how: number; slope: number; gap: number; floor: number }
 /** The decks that have moved of late, and since when. The same list for everybody at one tick. */
 let of: Recording | undefined, at = -1, loose: { b: BodyMeta; from: number }[] = [];
-function moving(r: Recording, tick: number) {
+export function moving(r: Recording, tick: number) {
   if (r === of && tick === at) return loose; of = r; at = tick; loose = []; let first: Map<string, number> | undefined;
   for (let i = since(r.events, tick - WATCH); i < r.events.length && r.events[i].tick <= tick; i++) { const e = r.events[i]; if (e.type !== 'shift') continue; const id = rootId(e.id); if (!(first ??= new Map()).has(id)) first.set(id, e.tick); }
   if (first) for (const b of r.bodies) { if (b?.kind !== 'board' || tick < b.born || tick >= b.died) continue; const from = first.get(rootId(b.id)); if (from !== undefined) loose.push({ b, from }); }
   return loose;
 }
-/** Whether this board is of a deck that has given way of late. */
-export const gaveWay = (r: Recording, slot: number, tick: number) => moving(r, tick).some(d => d.b.slot === slot);
 /** Ticks for which a slide still tells: nobody stands straight up again the moment he has slid off. */
 const TELLS = 30, KEEP = 64, ROW = 7, DOWN = 14; // it takes him that many ticks to go down
 /** What was read of late, by slot: the tick, slip, ahead, side, duck, slope and gap. Once the frame after a tick is there, that tick never reads differently. */
@@ -47,12 +45,13 @@ function read(r: Recording, b: BodyMeta, t: number) {
 }
 export function footingOf(r: Recording | null | undefined, b: BodyMeta, tick: number, code: number): Footing | undefined {
   if (!r || b.slot < 0 || code === ANIM.down || code === ANIM.climb || code === ANIM.vault || !moving(r, tick).length) return;
-  const f: Footing = { slip: 0, ahead: 0, side: 0, air: 0, duck: 0, lie: 0, how: manner(b.slot), slope: 0, gap: 0 }; let sum = 0, off = 0;
+  const f: Footing = { slip: 0, ahead: 0, side: 0, air: 0, duck: 0, lie: 0, how: manner(b.slot), slope: 0, gap: 0, floor: 0 }; let sum = 0, off = 0;
   // Every tick counts, and the older it is the less: he never changes over from one plank to the next, or from ducking to walking, at once.
-  for (let k = TELLS; k >= 0; k--) { if (tick < k) continue; const o = read(r, b, tick - k), w = o[1]; f.slip = Math.max(w, f.slip - 1 / TELLS); f.ahead = f.ahead * .85 + o[2] * w; f.side = f.side * .85 + o[3] * w; f.slope = f.slope * .85 + o[5] * w; f.gap = f.gap * .85 + o[6] * w; off = Math.max(b.animal ? 0 : seg(o[5], GIVES[f.how], GIVES[f.how] + .16), off - 1 / TELLS); if (k < DOWN) f.lie += off / DOWN; sum = sum * .85 + w; if (k < 12) f.duck += o[4] / 12; }
+  for (let k = TELLS + DOWN; k >= 0; k--) { if (tick < k) continue; const o = read(r, b, tick - k), w = o[1]; f.slip = Math.max(w, f.slip - 1 / TELLS); f.ahead = f.ahead * .85 + o[2] * w; f.side = f.side * .85 + o[3] * w; f.slope = f.slope * .85 + o[5] * w; f.gap = f.gap * .85 + o[6] * w; off = Math.max(b.animal ? 0 : seg(o[5], GIVES[f.how], GIVES[f.how] + .16), off - 1 / TELLS); if (k < DOWN) f.lie += off / DOWN; sum = sum * .85 + w; if (k < 12) f.duck += o[4] / 12; }
   if (sum) { f.ahead /= sum; f.side /= sum; f.slope /= sum; f.gap /= sum; }
   if (f.slip && pose(r, b.slot, tick, frameAt(r, tick), A) && pose(r, b.slot, tick - 5, frameAt(r, tick - 5), D)) f.air = Math.min(1, 2 * f.slip) * seg((D[1] - A[1]) * HZ / 5, 1.6, 3.4);
-  return f.slip > .01 || f.duck > .01 ? f : undefined;
+  if (f.lie > 0 && pose(r, b.slot, tick, frameAt(r, tick), A)) for (const t of r.scenario.terrain) if (Math.abs(A[0] - t.c[0]) < t.h[0] && Math.abs(A[2] - t.c[2]) < t.h[2] && t.c[1] + t.h[1] <= A[1]) f.floor = Math.max(f.floor, t.c[1] + t.h[1]);
+  return f.slip > .01 || f.duck > .01 || f.lie > .005 ? f : undefined;
 }
 /** Of whoever is drawn next. */
 let now: Footing | undefined; export const takesFooting = (f?: Footing) => { now = f; };

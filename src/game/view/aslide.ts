@@ -1,8 +1,9 @@
 // Off their feet on a deck that has tipped too far to stand on: one sits down hard and slides on hip and back, one goes down on his belly and
 // claws at the planks, one pitches over forward. Read off the recording through footing.ts, so that it is the same whenever one looks.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import type { Recording } from '../recording.ts';
-import { footingOf, type Footing } from './footing.ts';
+import { frameAt, pose, POSE, type Recording } from '../recording.ts';
+import { HZ } from '../../sim/tune.ts';
+import { footingOf, moving, type Footing } from './footing.ts';
 import { GL, GR, HP, HW, HY, J, LE, LH, LK, LX, LZ, OX, OZ, RE, RH, RK, RX, RZ, TP, TR, TY } from './people.ts';
 
 const N = new Vector3(), D = new Vector3(), X = new Vector3(), Y = new Vector3(), Z = new Vector3(), H = new Vector3(), W = new Vector3(), M = new Matrix4(), Q1 = new Quaternion(), HIPS = .84;
@@ -21,7 +22,9 @@ export function lays(f: Footing, at: Vector3, to: Quaternion, tall: number) {
   else { const a = 2 * k; Y.copy(N).multiplyScalar(Math.cos(a)).addScaledVector(D, Math.sin(a)); Z.copy(D).multiplyScalar(Math.cos(a)).addScaledVector(N, -Math.sin(a)); high = .34; }
   // the hips sink from where they were on to the wood right under his boots
   const hip = HIPS * tall / 1.74; H.copy(at); H.y += f.gap; H.addScaledVector(N, high * tall / 1.74); at.addScaledVector(W.set(0, 1, 0).applyQuaternion(to), hip).lerp(H, k);
-  Q1.setFromRotationMatrix(M.makeBasis(X.crossVectors(Y, Z), Y, Z)); to.slerp(Q1, k); at.addScaledVector(W.set(0, 1, 0).applyQuaternion(to), -hip);
+  Q1.setFromRotationMatrix(M.makeBasis(X.crossVectors(Y, Z), Y, Z)); to.slerp(Q1, k); W.set(0, 1, 0).applyQuaternion(to);
+  // he comes down on to the ground and not into it, whatever hangs lower than his hips
+  at.y += Math.max(0, f.floor + (.13 + .71 * Math.abs(W.y)) * tall / 1.74 - at.y); at.addScaledVector(W, -hip);
 }
 /** And the limbs that go with it. */
 export function sprawls(f: Footing, time: number, seed: number) {
@@ -44,4 +47,16 @@ export function slideSounds(r: Recording, a: number, b: number, at: (slot: numbe
     if (was < .1) out.push({ name: 'startle', vol: .5, rate: .92 + .08 * (m.slot % 3), x: p[0], y: p[1], z: p[2] }); if (was < .55 && f.lie >= .55) out.push({ name: 'scrape', vol: .55, rate: .9 + .1 * (m.slot % 3), x: p[0], y: p[1], z: p[2] });
   }
   return out;
+}
+const P = new Float32Array(POSE), highOf = (r: Recording, slot: number, t: number) => pose(r, slot, t, frameAt(r, t), P) ? P[1] : NaN;
+/** Whether a board that was coming down is stopped by something at this tick. */
+const stops = (r: Recording, slot: number, t: number) => { const y = highOf(r, slot, t), before = (highOf(r, slot, t - 3) - y) * HZ / 3; return before > 1.2 && (y - highOf(r, slot, t + 3)) * HZ / 3 < .3 * before; };
+/** Where and when the boards of a deck that has given way strike, one crash for those that come down together. Most are let down too slowly to count as a thump. */
+export function crashes(r: Recording, a: number, b: number) {
+  const out: { tick: number; at: [number, number, number] }[] = []; if (b <= a || b - a > 60 || !moving(r, b).length) return out;
+  for (let i = frameAt(r, b); i > 0 && r.frames[i].tick > a - 20; i--) {
+    const t = r.frames[i].tick; if (t > b || t + 3 > r.frames[r.frames.length - 1].tick) continue;
+    for (const { b: d, from } of moving(r, t)) if (t > from + 3 && t + 3 < d.died && stops(r, d.slot, t)) { highOf(r, d.slot, t); out.unshift({ tick: t, at: [P[0], P[1], P[2]] }); break; }
+  }
+  return out.filter((c, i) => c.tick > a && (!i || c.tick - out[i - 1].tick > 20));
 }
