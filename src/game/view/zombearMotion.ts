@@ -29,10 +29,10 @@ const SWIPE: Blow[] = [
 ];
 /** The other paw comes over the top: it rears higher, the hips stay behind while the shoulders wind up over them, and it hacks down across him to the ground. */
 const HACK: Blow[] = [
-  /* wind */ { y: .34, z: -.1, pitch: -1.12, yaw: -.06, bend: -.12, twist: .7, roll: -.3, neck: .5, head: .2, headYaw: -.2, headRoll: .1, near: [.34, 2.15, .1, 1.1, .8], off: [.2, 1.2, .7, .5, .3] },
+  /* wind */ { y: .34, z: -.1, pitch: -1.12, yaw: -.06, bend: -.12, twist: .82, roll: -.3, neck: .5, head: .2, headYaw: -.2, headRoll: .1, near: [.34, 2.15, .1, 1.1, .8], off: [.2, 1.2, .7, .5, .3] },
   /* reach */ { y: .36, z: -.06, pitch: -1.14, yaw: .1, bend: 0, twist: .34, roll: -.22, neck: .4, head: .1, headYaw: -.12, headRoll: .06, near: [.26, 2.1, .46, .5, .2], off: [.22, 1.05, .64, .3, .2] },
   /* strike */ { y: .22, pitch: -.88, yaw: -.2, bend: -.1, twist: -.46, roll: .24, neck: .1, head: 0, headYaw: .26, headRoll: -.2, near: [-.22, 1.4, .8, .2, .1], off: [.24, .8, .48, .5, .4] },
-  /* across */ { y: .1, z: -.02, pitch: -.62, yaw: -.4, bend: -.3, twist: -.66, roll: .34, neck: .02, head: .04, headYaw: .4, headRoll: -.3, near: [-.5, .8, .72, .3, .2], off: [.2, .6, .46, .5, .4] },
+  /* across */ { y: .1, z: -.02, pitch: -.62, yaw: -.4, bend: -.3, twist: -.76, roll: .34, neck: .02, head: .04, headYaw: .4, headRoll: -.3, near: [-.5, .8, .72, .3, .2], off: [.2, .6, .46, .5, .4] },
   /* follow */ { y: 0, z: -.06, pitch: -.36, yaw: -.36, bend: -.34, twist: -.5, roll: .3, neck: 0, head: .1, headYaw: .36, headRoll: -.26, near: [-.46, .4, .5, .5, .4], off: [.1, .5, .5, .3, .2] },
 ];
 const PAWS = ['near', 'off'] as const, blend: Blow = { near: [0, 0, 0, 0, 0], off: [0, 0, 0, 0, 0] };
@@ -55,7 +55,7 @@ const from: number[] = [];
 /** One blow, `u` from 0 to 1. It lands at .55 whichever it is: a paw from the left, a paw from the right, or the jaws. */
 export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: number) {
   if (!u) return;
-  const give = s(u, SLAM - .03, SLAM + .04) * (1 - s(u, SLAM + .05, .99)) * active; p.y -= .06 * give; p.pitch += .05 * give; p.head -= .16 * give; p.neck -= .26 * give; // its weight comes down through the elbows
+  const give = s(u, SLAM - .03, SLAM + .04) * (1 - s(u, SLAM + .05, .99)) * active; p.y -= .07 * give; p.pitch += .05 * give; p.head -= .17 * give; p.neck -= .26 * give; // its weight comes down through the elbows
   add(p, rig, COIL, s(u, 0, .11) * (1 - s(u, .15, .36)) * active);
   const load = s(u, .1, .45), high = s(u, .4, .49), hit = s(u, .46, .55), through = s(u, .6, .72), home = clamp((u - .59) / (SLAM - .59), 0, 1) ** 2, side = which(pick);
   const last = side > 0 ? 1 : 0; from.splice(0, 7, ...p.paw[last]);

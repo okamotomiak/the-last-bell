@@ -324,6 +324,14 @@ export class Particles {
   private thumps(r: Recording, b: BodyMeta, tick: number) {
     (this.climbs ??= new Climbs()).thumps(r, b, tick, (x, y, z, at, front) => { const s = (tick - at) / HZ, k = b.slot * 26 + +front; if (s < 1.2) { this.dust([x, y + .05, z], s, k, front ? 16 : 11, cDUST, front ? 2.4 : 1.8, .75, .62, .6, 1.5); this.chips([x, y + .05, z], s, k, this.reduced ? 3 : front ? 16 : 9, cDUST, 3, .045); } });
   }
+  /** The forepaws of a zombie bear come down after a blow, see SLAM in zombearMotion.ts. */
+  private paws(r: Recording, tick: number) {
+    const all = indexOf(r).exchanges; for (let i = since(all, tick - 90); i < all.length && all[i].tick + 15 <= tick; i++) {
+      const e = all[i], at = e.tick + 15, b = r.bodies[e.from], q = this.buf; if (e.result === 'windup' || b?.type !== 'zombear' || indexOf(r).down.get(b.id)! <= at || !pose(r, e.from, at, frameAt(r, at), q)) continue;
+      const f = 2 * Math.atan2(q[4], q[6]), s = (tick - at) / HZ, k = at * 13 + e.from, p = [q[0] + Math.sin(f) * .45, Math.max(0, q[1] - .77) + .05, q[2] + Math.cos(f) * .45];
+      this.dust(p, s, k, 14, cDUST, 1.7, .62, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 10, cDUST, 2.4, .04);
+    }
+  }
   /** Water runs out of its coat after it has climbed out, wherever it goes by then. */
   private runoff(r: Recording, id: string, out: number, tick: number) {
     const slot = indexOf(r).slot.get(id)!, few = this.reduced ? 3 : 1;
@@ -604,7 +612,7 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
-    this.tracks(r, tick); this.brakes(r, tick); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick);
+    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick);
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
     if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);

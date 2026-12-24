@@ -468,3 +468,10 @@ test('its hips drop and its back folds as it gathers itself in a run, and it ope
   for (let t = 150; t < 250; t++) { v.draw(t); const d = v.joint('pelvis').y - v.joint('chest').y; low = Math.min(low, d); high = Math.max(high, d); }
   if (process.env.SHOW) console.log('bound', (high - low).toFixed(3)); assert.ok(high - low > .3, `hips against chest swing ${(high - low).toFixed(2)} m`);
 });
+
+test('from the top of its rise until its forepaws come down again both hind paws stand on the ground', async () => {
+  const r = battle(0, 'guard'), v = await drawn(r), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 4), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, p = new T.Vector3(); let one = 0, both = 0; assert.ok(hits.length > 2);
+  const own = ['padL', 'padR'].map(n => { const j = v.mesh.skeleton.bones.findIndex(b => b.name === n); return Array.from({ length: position.count }, (_, i) => i).filter(i => [0, 1, 2, 3].some(k => skinIndex.getComponent(i, k) === j && skinWeight.getComponent(i, k) > .6)); });
+  for (const h of hits) for (let t = h.tick - 9; t < h.tick + 15; t++) { v.draw(t); const low = own.map(l => l.reduce((y, i) => Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y), 9)); one = Math.max(one, Math.min(...low)); both = Math.max(both, ...low); }
+  if (process.env.SHOW) console.log('hind paws', one.toFixed(3), both.toFixed(3)); assert.ok(one < .03, `it hangs ${one.toFixed(2)} m in the air`); assert.ok(both < .05, `a hind paw is ${both.toFixed(2)} m up while it bears its weight`);
+});

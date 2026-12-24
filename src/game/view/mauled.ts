@@ -56,14 +56,20 @@ export function driven(r: Recording, ix: Index, d: Duel, slot: number, tick: num
   struck.set(d, age); if (age < 0) return;
   feet.x -= Math.sin(d.facing) * by; feet.z -= Math.cos(d.facing) * by;
 }
-/** What his legs do about it: his knees give as he skids back on his rear leg, the front boot drags after it, and later he steps up again. The rear leg carries him, so a bend in it alone would push the front boot into the ground. */
+/** What his legs do about it: his knees give as his rear boot goes back under him and the front boot drags after it. Later he steps up again, front boot first, and each boot stands still until it is lifted. The rear leg carries him, so a bend in it alone would push the front boot into the ground. */
 function steps(d: Duel) {
-  const t = struck.get(d) ?? -1; if (t < 0) return; const lifts = (a: number, b: number) => Math.sin(Math.PI * seg(t, a, b)), drag = SHOVE * (seg(t, 0, 6) - seg(t, 5, 14)), give = lifts(0, 8) + .7 * lifts(32, 43), front = .7 * lifts(23, 34);
-  J[LH] -= drag / .75 + .3 * front + .22 * give; J[LK] += .55 * front + .5 * give; J[RH] -= .22 * give; J[RK] += .5 * give;
+  const t = struck.get(d) ?? -1; if (t < 0) return; const lifts = (a: number, b: number) => Math.sin(Math.PI * seg(t, a, b)), body = seg(t, 0, 6) - seg(t, 24, 43), give = lifts(0, 8) + .3 * lifts(24, 43);
+  const front = SHOVE * (body - seg(t, 5, 14) + seg(t, 21, 31)) / .75, rear = SHOVE * (body - seg(t, 1, 8) + seg(t, 33, 44)) / .75, up = lifts(21, 31), after = lifts(33, 44);
+  J[LH] -= front + .3 * up + .22 * give + .24 * after; J[LK] += .62 * up + .5 * give + .5 * after; J[RH] -= rear + .28 * after + .22 * give; J[RK] += .62 * after + .3 * lifts(1, 8) + .5 * give;
 }
 /** A bear is inside the reach of a spear before it strikes, and the shaft would stand in its chest. He holds it upright beside him, clear of it, and brings it down only to thrust: `p` is how far his own blow is, less than none without one. */
 export function spareSpear(d: Duel, p: number) {
   steps(d);
   const k = d.ready * (1 - seg(d.gap, 2.5, 3.2)) * (p < 0 ? 1 : 1 - seg(p, .12, .42) * (1 - seg(p, .66, .95))), set = (i: number, v: number) => { J[i] += (v - J[i]) * k; };
-  set(GP, -1.3); set(GW, -.5); set(GX, J[GX] - .12); set(GY, J[GY] - .06); set(GZ, J[GZ] - .06);
+  set(GP, -1.3); set(GW, -.5); set(GX, J[GX] - .12); set(GY, J[GY] - .06); set(GZ, J[GZ] - .06); flung(struck.get(d) ?? -1);
+}
+/** The paw throws his spear arm back and out. The shaft tips over behind him, swings past upright again and comes to rest. */
+function flung(t: number) {
+  if (t < 0) return; const back = seg(t, 0, 7) * (1 - seg(t, 13, 32)), fro = Math.sin(Math.PI * seg(t, 20, 44));
+  J[GP] -= .8 * back - .34 * fro; J[GW] -= .5 * back; J[GX] -= .2 * back; J[GY] += .1 * back; J[GZ] -= .26 * back - .08 * fro;
 }

@@ -72,3 +72,9 @@ test('shoved back he keeps both boots out of the ground, and a second paw soon a
   const two = mauling(false); two.frames.find(f => f.tick >= KILL + 20)!.exchanges = [{ tick: KILL + 20, from: 1, to: 0, bash: false, result: 'hit', pos: [0, .8, 1] }] as Exchange[];
   let was = 0, jump = 0; for (let t = KILL; t < KILL + 70; t++) { const feet = new Vector3(); driven(two, indexOf(two), { facing: 0 } as Duel, 0, t, feet); jump = Math.max(jump, Math.abs(feet.z - was)); was = feet.z; } assert.ok(jump < .08, `he jumps ${jump.toFixed(2)} m`); assert.equal(was, 0);
 });
+
+test('the paw throws his spear back with his arm, and it stands upright beside him again before the next one', () => {
+  const draw = studio(mauling(false), true), way = (t: number) => { const m = draw(t).get('spear')!; return at(m, 1).sub(at(m)).normalize(); }; for (let t = KILL - 40; t < KILL - 1; t++) draw(t);
+  const held = way(KILL - 1); let most = 0; for (let t = KILL; t < KILL + 30; t++) most = Math.max(most, held.angleTo(way(t)) * 57.3); for (let t = KILL + 30; t < KILL + 50; t++) draw(t); const rest = held.angleTo(way(KILL + 50)) * 57.3;
+  if (process.env.SHOW) console.log('spear', most.toFixed(0), rest.toFixed(0)); assert.ok(most > 30, `it only tips ${most.toFixed(0)} degrees`); assert.ok(rest < 12, `it is still ${rest.toFixed(0)} degrees off`);
+});
