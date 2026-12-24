@@ -51,15 +51,15 @@ const SHOVE = .27, struck = new WeakMap<Duel, number>();
 /** He is driven back half a step by a paw that does not kill him, and is back on his guard before the next one comes. Only on the ground: up on a wall there may be nothing behind him.
  *  ponytail: a wall right behind him is not looked for, he leans a hand's breadth into it at most for half a second. */
 export function driven(r: Recording, ix: Index, d: Duel, slot: number, tick: number, feet: THREE.Vector3) {
-  const all = ix.exchanges; let age = -1;
-  if (feet.y < .3) for (let i = since(all, tick - 44); i < all.length && all[i].tick <= tick; i++) { const e = all[i]; if (e.to === slot && e.result !== 'windup' && e.result !== 'evade' && r.bodies[e.from]?.type === 'zombear') age = tick - e.tick; }
+  const all = ix.exchanges; let age = -1, by = 0;
+  if (feet.y < .3) for (let i = since(all, tick - 44); i < all.length && all[i].tick <= tick; i++) { const e = all[i]; if (e.to === slot && e.result !== 'windup' && e.result !== 'evade' && r.bodies[e.from]?.type === 'zombear') { age = tick - e.tick; by = Math.max(by, SHOVE * seg(age, 0, 6) * (1 - seg(age, 24, 43))); } } // two bears at him at once do not snatch him to and fro
   struck.set(d, age); if (age < 0) return;
-  const by = SHOVE * seg(age, 0, 6) * (1 - seg(age, 24, 43)); feet.x -= Math.sin(d.facing) * by; feet.z -= Math.cos(d.facing) * by;
+  feet.x -= Math.sin(d.facing) * by; feet.z -= Math.cos(d.facing) * by;
 }
-/** What his legs do about it: the rear boot is snatched back under him, the front one drags after it, and later he steps up again. */
+/** What his legs do about it: his knees give as he skids back on his rear leg, the front boot drags after it, and later he steps up again. The rear leg carries him, so a bend in it alone would push the front boot into the ground. */
 function steps(d: Duel) {
-  const t = struck.get(d) ?? -1; if (t < 0) return; const lifts = (a: number, b: number) => Math.sin(Math.PI * seg(t, a, b)), drag = SHOVE * (seg(t, 0, 6) - seg(t, 5, 14)), rear = lifts(0, 8) + .7 * lifts(32, 43), front = .7 * lifts(23, 34);
-  J[LH] -= drag / .75 + .3 * front; J[LK] += .55 * front; J[RH] -= .3 * rear; J[RK] += .7 * rear;
+  const t = struck.get(d) ?? -1; if (t < 0) return; const lifts = (a: number, b: number) => Math.sin(Math.PI * seg(t, a, b)), drag = SHOVE * (seg(t, 0, 6) - seg(t, 5, 14)), give = lifts(0, 8) + .7 * lifts(32, 43), front = .7 * lifts(23, 34);
+  J[LH] -= drag / .75 + .3 * front + .22 * give; J[LK] += .55 * front + .5 * give; J[RH] -= .22 * give; J[RK] += .5 * give;
 }
 /** A bear is inside the reach of a spear before it strikes, and the shaft would stand in its chest. He holds it upright beside him, clear of it, and brings it down only to thrust: `p` is how far his own blow is, less than none without one. */
 export function spareSpear(d: Duel, p: number) {

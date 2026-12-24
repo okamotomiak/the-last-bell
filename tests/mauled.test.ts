@@ -3,7 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
-import { newRecording, type Recording } from '../src/game/recording.ts';
+import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { driven } from '../src/game/view/mauled.ts';
+import type { Duel } from '../src/game/view/duels.ts';
 import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta, type Exchange } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
@@ -62,4 +64,11 @@ test('a paw he stands up to drives him back half a step, and he is on his mark a
   for (let t = KILL - 40; t < KILL - 1; t++) draw(t); const was = z(KILL - 1); let back = 0, boot = 0; for (let t = KILL; t < KILL + 24; t++) { const q = z(t); back = Math.max(back, was[0] - q[0]); boot = Math.max(boot, Math.min(was[1] - q[1], was[2] - q[2])); }
   assert.ok(back > .4, `his chest goes back ${back.toFixed(2)} m`); assert.ok(boot > .15, `one boot stays within ${boot.toFixed(2)} m of where it was`); for (let t = KILL + 24; t < KILL + 60; t++) draw(t); assert.ok(Math.abs(z(KILL + 60)[0] - was[0]) < .15, 'he does not come back');
   const m = draw(KILL + 12).get('torso')!.clone(), cold = studio(r, true)(KILL + 12).get('torso')!; assert.ok(at(m).distanceTo(at(cold)) < .04, `from cold he is ${at(m).distanceTo(at(cold)).toFixed(2)} m off`);
+});
+
+test('shoved back he keeps both boots out of the ground, and a second paw soon after the first does not snatch him forward', () => {
+  const r = mauling(false), draw = studio(r, true); for (let t = KILL - 40; t < KILL; t++) draw(t); let low = 9; for (let t = KILL; t < KILL + 60; t++) for (const [k, m] of draw(t)) if (/^shin/.test(k)) low = Math.min(low, new Vector3(0, -.42, 0).applyMatrix4(m).y);
+  assert.ok(low > .06, `an ankle is ${low.toFixed(2)} m above the ground`);
+  const two = mauling(false); two.frames.find(f => f.tick >= KILL + 20)!.exchanges = [{ tick: KILL + 20, from: 1, to: 0, bash: false, result: 'hit', pos: [0, .8, 1] }] as Exchange[];
+  let was = 0, jump = 0; for (let t = KILL; t < KILL + 70; t++) { const feet = new Vector3(); driven(two, indexOf(two), { facing: 0 } as Duel, 0, t, feet); jump = Math.max(jump, Math.abs(feet.z - was)); was = feet.z; } assert.ok(jump < .08, `he jumps ${jump.toFixed(2)} m`); assert.equal(was, 0);
 });
