@@ -60,11 +60,10 @@ export class Mounts {
   ride(b: BodyMeta, a: Float32Array, r: Recording): { at: T.Matrix4; turn: number; gait: number; run: number; rise: number; heave: number; nose: number; rush: number } | undefined {
     const s = this.seats.get(mountOf(r, b)); return s && Math.hypot(s.x - a[0], s.z - a[2]) < .7 ? { at: H.copy(s.at).multiply(give.makeTranslation(0, -s.heave, 0)), turn: wrap(Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])) - s.yaw), gait: s.gait, run: s.run, rise: s.rise, heave: s.heave, nose: s.nose, rush: s.rush } : undefined;
   }
-  /** The bats in the face of whoever stands here. They sway to and fro under them: moves `at`. */
+  /** The bats in the face of whoever stands here. Their feet stay where they are: they sway from the hips (ducks). */
   beset(b: BodyMeta, at: T.Vector3, q: T.Quaternion, tall: number, tick: number): Beset | undefined {
     if (this.birds.length && !b.animal) { const on = stooped(this.birds.filter(k => k.side !== b.side).map(k => k.at), at.x, at.y - tall / 2, at.z, 2 * Math.atan2(q.y, q.w)); if (on) return on; }
-    if (!this.bats.length || b.animal) return; const yaw = 2 * Math.atan2(q.y, q.w), on = beset(this.bats.filter(k => k.side !== b.side).map(k => k.at), at.x, at.y - tall / 2, at.z, yaw, tall); if (!on) return;
-    const by = .15 * on.by * Math.sin(tick * .045 + b.slot * 1.9), back = -.07 * on.by; at.x += Math.cos(yaw) * by + Math.sin(yaw) * back; at.z += Math.cos(yaw) * back - Math.sin(yaw) * by; return on;
+    if (!this.bats.length || b.animal) return; const yaw = 2 * Math.atan2(q.y, q.w), on = beset(this.bats.filter(k => k.side !== b.side).map(k => k.at), at.x, at.y - tall / 2, at.z, yaw, tall); return on;
   }
   /** Where the soles of somebody in the claws of a flyer are: they hang by the shoulders. */
   carried(a: Float32Array, tall: number): T.Matrix4 | undefined { return this.claws.length && Math.floor(a[8] + 1e-3) === ANIM.cower && a[8] - ANIM.cower > .8 ? hangs(this.claws, a, tall, H) : undefined; }

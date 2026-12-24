@@ -11,7 +11,7 @@ const FEET: Record<string, readonly [SoundName, number, number]> = {
   bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['hoof', .5, .94], bayHorse: ['hoof', .36, 1.12], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], powderGoblin: ['paw', .5, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88],
 };
 /** Wings beating down: how loud, how deep. The big ones are heard from further off. */
-const WINGS: Record<string, readonly [SoundName, number, number, number]> = { wyvern: ['wingbeat', .6, .5, 45], griffin: ['wingbeat', .5, .66, 40], giantEagle: ['wingbeat', .34, .95, 34], harpy: ['wingbeat', .28, 1.2, 28], batSwarm: ['bats', .5, 1, 24] };
+const WINGS: Record<string, readonly [SoundName, number, number, number]> = { wyvern: ['wingbeat', .6, .5, 45], griffin: ['wingbeat', .5, .66, 40], giantEagle: ['wingbeat', .34, .95, 34], harpy: ['wingbeat', .28, 1.2, 28], batSwarm: ['bats', 1, 1, 34] };
 const BOOT = ['tread', .5, 1] as const;
 /** What was just heard covers anything fainter for a while: how loud that was and when, by the clock of the battle. */
 interface Cover { vol: number; tick: number; /** ticks until it covers nothing a third as loud */ fades: number }

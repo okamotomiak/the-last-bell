@@ -87,14 +87,25 @@ function crowd(r: Recording, tick: number) {
   for (const b of r.bodies) if (b?.kind === 'unit' && !b.animal && !(b.type! in CREATURES) && alive(b, tick) && pose(r, b.slot, tick, fi, it) && Math.floor(it[8] + 1e-3) !== ANIM.down) { const tall = b.dims[0] + b.dims[1]; all.push(it[0], it[1] - tall, it[2], tall * 2); }
   seen = { r, tick, all }; return all;
 }
-/** Where a bat is drawn: it never flies straight, goes round a head instead of through it, and where it cannot go round, over it. */
+/** A number from 0 to 1 that belongs to the nth dart of one bat. */
+const luck = (slot: number, n: number, c: number) => { const h = Math.sin(slot * 127.1 + n * 311.7 + c * 74.7) * 43758.5453; return h - Math.floor(h); };
+/** A bat off its line: it hangs in one spot, beating, and darts to the next in a sixth of a second, never twice the same way. */
+function darts(slot: number, tick: number, out: T.Vector3) {
+  const every = 18 + slot * 3 % 8, t = tick / every + slot * .37, n = Math.floor(t), go = seg((t - n) * every, 0, 14), c = (k: number, far: number) => { const a = luck(slot, n, k) - .5, b = luck(slot, n + 1, k) - .5; return far * (a + (b - a) * go); };
+  return out.set(c(0, .78), c(1, .58) + .03 * Math.sin(tick * .5 + slot), c(2, .78));
+}
+const far = new T.Vector3(), near = new T.Vector3(), mine = new T.Vector3(), other = new Float32Array(POSE);
+/** Where a bat is drawn: it darts about, keeps out of the way of the others, goes round a head instead of through it, and where it cannot go round, over it. */
 function flits(r: Recording, slot: number, tick: number, all: number[], out: T.Vector3) {
-  tick = Math.max(tick, r.bodies[slot].born); pose(r, slot, tick, frameAt(r, tick), it); const n = slot * 2.4, t = tick, way = slot % 2 ? 1 : -1, x = it[0], z = it[2]; out.set(x + .2 * Math.sin(t * .083 + n) + .09 * Math.sin(t * .19 + n * 3), it[1] + .17 * Math.sin(t * .105 + n * 2) + .08 * Math.sin(t * .24 + n), z + .2 * Math.cos(t * .071 + n * 1.7) + .09 * Math.cos(t * .21 + n));
+  tick = Math.max(tick, r.bodies[slot].born); const fi = frameAt(r, tick); pose(r, slot, tick, fi, it); const n = slot * 2.4, t = tick, way = slot % 2 ? 1 : -1, x = it[0], z = it[2], y = it[1]; out.set(x, y, z).add(darts(slot, tick, far)); mine.copy(out);
+  for (const b of r.bodies) if (b && b.slot !== slot && b.type === 'batSwarm' && alive(b, tick) && pose(r, b.slot, tick, fi, other) && Math.hypot(other[0] - x, other[1] - y, other[2] - z) < 1.9) {
+    near.set(other[0], other[1], other[2]).add(darts(b.slot, tick, far)); const d = mine.distanceTo(near); if (d > .95) continue; const by = .52 * (1 - seg(d, .1, .95)), a = (slot - b.slot) * 2.1; near.sub(mine).negate(); near.x += .12 * Math.sin(a); near.z += .12 * Math.cos(a); near.y += .1 * Math.sign(slot - b.slot); out.addScaledVector(near, by / (near.length() + .3));
+  }
   for (let i = 0; i < all.length; i += 4) {
     const dx = x - all[i], dz = z - all[i + 2], d2 = dx * dx + dz * dz, h = out.y - all[i + 1]; if (d2 > 1.4 || h < -.6 || h > all[i + 3] + .9) continue;
-    const by = .78 * Math.exp(-d2 / .2) * seg(h, -.6, .1) * (1 - seg(h, all[i + 3] + .2, all[i + 3] + .9)), a = n + way * t * .085; out.x += Math.sin(a) * by; out.z += Math.cos(a) * by;
+    const by = .95 * Math.exp(-d2 / .25) * seg(h, -.6, .1) * (1 - seg(h, all[i + 3] + .2, all[i + 3] + .9)), a = n + way * t * .06; out.x += Math.sin(a) * by; out.z += Math.cos(a) * by;
   }
-  for (let i = 0; i < all.length; i += 4) { const d = Math.hypot(out.x - all[i], out.z - all[i + 2]), top = all[i + 1] + all[i + 3] + .3; if (d < .62 && out.y < top) out.y += (top - out.y) * (1 - seg(d, .3, .62)) * seg(out.y - all[i + 1], -.6, .4); }
+  for (let i = 0; i < all.length; i += 4) { const d = Math.hypot(out.x - all[i], out.z - all[i + 2]), top = all[i + 1] + all[i + 3] + .42; if (d < .85 && out.y < top) out.y += (top - out.y) * (1 - seg(d, .45, .85)) * seg(out.y - all[i + 1], -.6, .4); }
   return out;
 }
 const p0 = new T.Vector3(), p1 = new T.Vector3(), p2 = new T.Vector3();
@@ -102,7 +113,7 @@ const p0 = new T.Vector3(), p1 = new T.Vector3(), p2 = new T.Vector3();
 export function flutter(r: Recording, slot: number, tick: number, s: State, yaw: number, at: T.Vector3): number {
   const by = s.dead > 0 ? 1 - seg(s.dead, 0, .35) : 1; if (by <= 0) return yaw; const all = crowd(r, tick); flits(r, slot, tick, all, p0); pose(r, slot, tick, frameAt(r, tick), it); at.x += (p0.x - it[0]) * by; at.y += (p0.y - it[1]) * by; at.z += (p0.z - it[2]) * by;
   if (s.dead > 0) return yaw; flits(r, slot, tick - 6, all, p1); flits(r, slot, tick - 12, all, p2); const ax = p1.x - p2.x, az = p1.z - p2.z, bx = p0.x - p1.x, bz = p0.z - p1.z;
-  s.bank = 1.1 * (ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + .02); return Math.atan2(ax + bx + .2 * Math.sin(yaw), az + bz + .2 * Math.cos(yaw)); /* by the way it goes, not by angles: those jump where it doubles back */
+  s.bank = 1.5 * (ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + .02); s.bank = Math.max(-.72, Math.min(.72, s.bank)); return Math.atan2(ax + bx + .2 * Math.sin(yaw), az + bz + .2 * Math.cos(yaw)); /* by the way it goes, not by angles: those jump where it doubles back */
 }
 /** Bats in somebody's face: how close, from which side (left is above 0) and from how far in front. Undefined when there are none. */
 export type Beset = { by: number; side: number; front: number; /** it is a bigger thing that comes down on them from above */ over?: boolean };

@@ -38,3 +38,9 @@ test('a griffin lands: a tenth of a second after its hind feet the front claws a
   assert.ok(hind && fore > hind && fore - hind <= 8, `hind ${hind} fore ${fore}`); assert.ok(Math.abs(heard - fore) <= 3, `heard at ${heard}`); assert.ok(bent < stood - .15, 'stiff');
   const m = d.draw(330), e = m.skeleton.bones[d.joints.indexOf('wingCL')].matrixWorld; assert.ok(Math.abs(e.determinant()) < .6, 'the feathers stay spread'); assert.ok(Math.abs(d.joint('wingCL').x) < hip + .45, 'the wing stands off');
 });
+test('bats dart: they hang and then go fast, keep out of each other, and whoever they beset stands where he stood', async () => {
+  const one = (n: number) => flown('batSwarm', 500, t => ({ x: n * .25 + .1 * Math.sin(t * .05), y: 1.3, z: 5, code: 19.5 })), r = together(one(0), one(1), one(2)), ds = []; for (let n = 1; n < 4; n++) ds.push(await drawn(r, r.bodies[n - 1].id));
+  const was = ds.map(() => new Vector3()), pace: number[] = []; let close = 0, all = 0; for (let t = 60; t < 480; t++) { const p = ds.map((d, i) => { d.draw(t); const c = d.joint('chest').clone(); if (t > 60) pace.push(c.distanceTo(was[i])); was[i].copy(c); return c; }); all++; if (p[0].distanceTo(p[1]) < .4 || p[1].distanceTo(p[2]) < .4 || p[0].distanceTo(p[2]) < .4) close++; }
+  pace.sort((a, b) => a - b); const at = (u: number) => pace[Math.floor(u * pace.length)]; assert.ok(at(.95) > 4 * at(.2) && at(.95) > .045, `no darts: ${at(.2)} to ${at(.95)}`); assert.ok(close < all * .1, `${close} of ${all} one in another`);
+  const d = ds[0], man = { ...r.bodies[0], side: 'home', type: 'archer', slot: 9 } as never; let met = 0; for (let t = 60; t < 480; t += 3) { d.draw(t); const c = d.joint('chest'), p = new Vector3(c.x, .82, c.z + .3), q = p.clone(); if (d.mounts.beset(man, p, new Quaternion(), 1.64, t)) met++; assert.ok(p.distanceTo(q) < 1e-9, 'his feet slide'); } assert.ok(met > 5);
+});
