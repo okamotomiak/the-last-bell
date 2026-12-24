@@ -1,4 +1,4 @@
-// node scripts/pack-flyers.mjs <folder of source GLBs> [bayHorse griffin batSwarm harpy]
+// node scripts/pack-flyers.mjs <folder of source GLBs> [griffin batSwarm harpy]
 // Fits a skeleton to each still sculpt and writes public/actors/<name>.glb: one skinned mesh in metres, facing +z, with
 // its joints in the mesh's extras. No clips ship: src/game/view/mountRig.ts moves them. The giant eagle, the warhorse and the wyvern have their own: pack-clips.mjs, which also gives the bay horse the warhorse's. The sculpts stand turned, curled or
 // in mid step. That does not matter: the solver turns every bone from where it lies here to where it is wanted.
@@ -18,12 +18,6 @@ const flip = a => a.map(([x, ...r]) => [-x, ...r]);
 const leg = ['upper', 'fore', 'shank', 'foot'], hind = ['thigh', 'shin', 'hock', 'pad'], wing = ['wingA', 'wingB', 'wingC'], claw = ['thigh', 'shin', 'pad'];
 const names = (list, s) => list.map(n => n + s);
 const KINDS = {
-  bayHorse: { source: 'raider-horse', yaw: 0, scale: 2.95, tris: 11000, px: 1024, chains: [
-    [['pelvis', 'spine', 'chest'], '', [[0, .46, -.18], [0, .45, -.03], [0, .45, .12], [0, .45, .23]], .08],
-    [['neck1', 'neck2'], 'chest', [[0, .49, .2], [0, .575, .3], [0, .635, .385]], .05], [['head'], 'neck2', [[0, .635, .385], [0, .49, .475]], .035],
-    [['tail1', 'tail2'], 'pelvis', [[0, .53, -.28], [0, .4, -.385], [0, .13, -.45]], .02],
-    [names(leg, 'L'), 'chest', [[.055, .4, .21], [.062, .3, .2], [.068, .185, .205], [.075, .07, .19], [.08, .01, .225]], .018], [names(leg, 'R'), 'chest', [[-.055, .4, .23], [-.062, .3, .25], [-.068, .185, .26], [-.075, .07, .255], [-.085, .01, .29]], .018],
-    [names(hind, 'L'), 'pelvis', [[.055, .42, -.21], [.07, .3, -.2], [.08, .21, -.315], [.085, .075, -.325], [.09, .01, -.28]], .022], [names(hind, 'R'), 'pelvis', [[-.055, .42, -.18], [-.07, .3, -.14], [-.075, .21, -.22], [-.08, .075, -.215], [-.085, .01, -.165]], .022]] },
   griffin: { source: 'griffin', yaw: 49, scale: 4.5, tris: 14000, px: 1024, hang: [0, -1, -.1], chains: [
     [['pelvis', 'spine', 'chest'], '', [[.03, .26, -.17], [.04, .27, -.06], [.055, .26, .04], [.075, .25, .13]], .06],
     [['neck1', 'neck2'], 'chest', [[.07, .29, .11], [.08, .36, .145], [.09, .42, .165]], .05], [['head'], 'neck2', [[.09, .42, .165], [.115, .43, .27]], .035],

@@ -11,11 +11,11 @@ function posed(k: string, rig: HorseRig | WyvernRig, s: Partial<State>, code = 0
   const now = rig.at.map(v => v.clone()); return (j: string) => now[bone[k].joints.indexOf(j)];
 }
 const bone: Record<string, Clipped> = { warhorse: bones('warhorse'), bayHorse: bones('bayHorse'), wyvern: bones('wyvern') };
-for (const [k, hooves] of [['warhorse', ['hoof_FL', 'hoof_FR', 'hoof_HL', 'hoof_HR']], ['bayHorse', ['footL', 'footR', 'padL', 'padR']]] as const) test(`${k}: a hoof on the ground stays where it was put, at every gait`, () => {
+for (const [k, hooves] of [['warhorse', ['hoof_FL', 'hoof_FR', 'hoof_HL', 'hoof_HR']], ['bayHorse', ['hoof_FL', 'hoof_FR', 'hoof_HL', 'hoof_HR']]] as const) test(`${k}: a hoof on the ground stays where it was put, at every gait`, () => {
   const rig = new HorseRig(bone[k]);
   for (const v of [.7, 1.6, 3.2, 5.5]) for (const h of hooves) {
-    const L = horseStride(v), n = 60, path = Array.from({ length: n + 1 }, (_, i) => { const q = posed(k, rig, { v, gait: i / n })(h); return { y: q.y, z: q.z + L * i / n }; }), low = Math.min(...path.map(q => q.y)); assert.ok(low > -.03, `${v} ${h} ${low}`);
-    const slip = path.slice(1).map((q, i) => ({ y: Math.max(q.y, path[i].y), by: Math.abs(q.z - path[i].z) / (L / n) })).filter(q => q.y < low + .012).map(q => q.by).sort((a, b) => a - b); assert.ok(slip.length && slip[slip.length >> 1] < .45, `${v} ${h} slides at ${slip[slip.length >> 1]} of its speed`);
+    const L = horseStride(v, k === 'bayHorse'), n = 60, path = Array.from({ length: n + 1 }, (_, i) => { const q = posed(k, rig, { v, gait: i / n })(h); return { y: q.y, z: q.z + L * i / n }; }), low = Math.min(...path.map(q => q.y)); assert.ok(low > -.03, `${v} ${h} ${low}`);
+    const slip = path.slice(1).map((q, i) => ({ y: Math.max(q.y, path[i].y), by: Math.abs(q.z - path[i].z) / (L / n) })).filter(q => q.y < low + .02).map(q => q.by).sort((a, b) => a - b); assert.ok(slip.length && slip[slip.length >> 1] < .2, `${v} ${h} slides at ${slip[slip.length >> 1]} of its speed`);
   }
   const dead = posed(k, rig, { dead: 4, laid: 3 }); assert.ok(dead('head').y < .8, `${dead('head').y}`);
 });

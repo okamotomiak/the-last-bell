@@ -116,12 +116,14 @@ function onFoot(code: number, p: number) {
 /** Someone on the back of a horse or a griffin. turn: how far they look round from the way it goes. gait and run: its stride. rise: how far they stand up in the stirrups. */
 export interface Astride { turn: number; gait: number; run: number; rise: number; lance: boolean }
 export function sit(type: string, code: number, p: number, a: Astride, time: number, seed: number) {
-  const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike, turn = clamp(a.turn, -1.75, 1.75), was = J[ST], up = Math.max(a.rise, shoot ? seg(p, .1, .3) * (1 - seg(p, .56, .7)) * .5 : 0);
+  const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike, bow = type === 'mountedArcher', round = a.turn < -2.4 ? a.turn + 2 * Math.PI : a.turn, turn = bow ? shoot ? clamp(round, -1.35, 2.7) * seg(p, .27, .43) * (1 - seg(p, .62, .82)) : clamp(a.turn, -.6, .6) : clamp(a.turn, -1.75, 1.75), was = J[ST], up = Math.max(a.rise, shoot ? seg(p, .1, .3) * (1 - seg(p, .56, .7)) * .5 : 0);
   if (!shoot && !strike) { const tp = .05 + .16 * a.run + .035 * post; J.fill(0); J[TP] = tp; J[HP] = -tp * .8 - .04 * post; }
   J[HY] = .02 * post + .1 * up; J[RH] = J[LH] = -1.02 + .3 * up - .03 * post; J[RK] = J[LK] = 1.12 - .42 * up + .04 * post; J[TP] += .16 * up; J[ST] = 0; J[TY] = clamp(J[TY] + was + turn, -1.9, 1.9); J[OX] = J[OZ] = J[OW] = 0; J[TR] = 0;
   if (strike && type === 'reliefCavalry') { const k = (i: number) => keys(SLASH, p, i); arm(true, k(1), k(2), k(3)); J[TP] = k(4); J[TR] = k(5); arm(false, .62, .95, .06); return; }
+  // the bow goes round with the chest, or it would point the way the horse runs
+  if (shoot) { const s = Math.sin(turn), c = Math.cos(turn), x = J[GX]; J[GX] = x * c + J[GZ] * s; J[GZ] = J[GZ] * c - x * s; J[GW] += turn; }
   if (shoot || strike) return;
   if (a.lance) { const u = code === ANIM.wall ? clamp(p / .8, 0, 1) * FAST : 0, i = Math.min(Math.floor(u), FAST - 1), low = seg(u / FAST, 0, .85); J[TP] += .1 * a.run + .24 * low; grip(-.34 + .05 * low, 1.1 + .02 * low + .012 * post, .22 - .04 * low, -(1.42 - .2 * a.run) * mix(LOWER[i], LOWER[i + 1], u - i) - .06 * post * (1 - .6 * low), .02 - .12 * low, 0, 1, 0); arm(false, .72, .8, .05); return; }
   // the reins in the left hand, low over the withers
-  arm(false, .62 + .05 * post, .95, .06); if (type === 'mountedArcher') arm(true, .5 + .05 * post, .95, .1); else arm(true, .15 + .06 * post, .75, .28);
+  arm(false, .62 + .05 * post, .95, .06); if (bow) arm(true, .04 + .05 * post, .22, .3); else arm(true, .15 + .06 * post, .75, .28);
 }

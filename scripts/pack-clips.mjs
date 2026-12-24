@@ -1,10 +1,11 @@
 // node scripts/pack-clips.mjs giantEagle <eagle-animated.glb>
 // node scripts/pack-clips.mjs warhorse <warhorse-animated.glb> <mounted-knight-animated.glb>
+// node scripts/pack-clips.mjs bayHorse <raider-horse-animated.glb> <mounted-knight-animated.glb>
 // node scripts/pack-clips.mjs wyvern <wyvern-animated.glb>
 // Writes public/actors/<name>.glb from a rigged, animated animal: one lighter skinned mesh in metres, facing +z, with its joints
 // and its clips in the mesh's extras. A clip holds, frame by frame, how far every joint has turned from the bind pose (four 16-bit
 // parts, base64), and how the middle of the body and the four shoulders and hips move; for the eagle also where the neck and head sit on their parents, which stretch
-// a little. src/game/view/clipRig.ts plays them. The raiders' bay horse is another model with fewer bones: it gets the warhorse's clips too.
+// a little. src/game/view/clipRig.ts plays them. The raiders' bay horse has no fall of its own: it borrows the warhorse's, each bone measured from where it stands in its own file.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
@@ -15,6 +16,7 @@ const turned = a => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 
   /* clips: how many frames of each are kept. The game loops, stops and mixes them itself. */
   giantEagle: { SCALE: 3.3, TURN: turned(-Math.PI / 2), once: ['Snatch', 'Land'], hub: 'hips', long: ['neck2', 'head'], CLIPS: { Flap: 24, Carry: 24, Soar: 12, Dive: 4, Snatch: 30, Land: 42 } },
   warhorse: { SCALE: 1.05, TURN: turned(0), once: ['Horse_Falls'], hub: 'body', long: [], slide: ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'], CLIPS: { Idle: 30, Walk: 24, Trot: 20, Canter: 20, Gallop: 20, Horse_Falls: 34 } },
+  bayHorse: { SCALE: 1, TURN: turned(0), once: ['Horse_Falls'], hub: 'body', long: [], slide: ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'], CLIPS: { Idle: 30, Walk: 24, Trot: 20, Canter: 20, Gallop: 20, Horse_Falls: 34 } },
   wyvern: { SCALE: 4.8, TURN: turned(-Math.PI / 2), once: ['Land', 'TakeOff', 'Threat', 'Strike'], hub: 'hips', long: [], TRIS: 14000, CLIPS: { Flap: 24, Glide: 16, Hover: 24, Dive: 8, Strike: 18, Land: 40, Stand: 32, Threat: 40, TakeOff: 32 } } };
 const NAME = process.argv[2], { SCALE, TURN, CLIPS, once, hub, long, slide = [], TRIS = 12000 } = KIND[NAME], PX = 1024;
 await MeshoptSimplifier.ready;
@@ -33,16 +35,18 @@ const rest = bind.map(m => pos(m).applyQuaternion(TURN).multiplyScalar(SCALE)), 
 
 // ---- the clips ----
 const sample = (get, s, t, quat) => { const x = get(s.input), y = get(s.output), w = quat ? 4 : 3; let i = 0; while (i < x.length - 2 && x[i + 1] < t) i++; const u = T.MathUtils.clamp((t - x[i]) / (x[i + 1] - x[i]), 0, 1), a = y.subarray(i * w, i * w + w), b = y.subarray(i * w + w, i * w + 2 * w); return quat ? new T.Quaternion(...a).slerp(new T.Quaternion(...b), u) : new T.Vector3(...a).lerp(new T.Vector3(...b), u); };
+// Where the bones of another file stand, for a clip that was made on a horse of another build.
+const restOf = f => { const s = f.j.skins[0], m = f.get(s.inverseBindMatrices), at = new Map(s.joints.map((n, i) => [f.j.nodes[n].name, pos(new T.Matrix4().fromArray(m, i * 16).invert()).applyQuaternion(TURN).multiplyScalar(SCALE)])); return joints.map((x, k) => at.get(x) ?? rest[k]); };
 const clips = {}; let worst = 0, worstAt = '';
 for (const [name, frames] of Object.entries(CLIPS)) {
-  const { j, get, up } = files.find(f => f.j.animations.some(a => a.name === name)), a = j.animations.find(a => a.name === name), node = joints.map(x => j.nodes.findIndex(n => n.name === x)), len = Math.max(...a.samplers.map(s => j.accessors[s.input].max[0])), loop = !once.includes(name), q = new Int16Array(frames * joints.length * 4), rise = [], move = [], neck = long.map(() => new T.Vector3());
+  const file = files.find(f => f.j.animations.some(a => a.name === name)), { j, get, up } = file, stood = restOf(file), a = j.animations.find(a => a.name === name), node = joints.map(x => j.nodes.findIndex(n => n.name === x)), len = Math.max(...a.samplers.map(s => j.accessors[s.input].max[0])), loop = !once.includes(name), q = new Int16Array(frames * joints.length * 4), rise = [], move = [], neck = long.map(() => new T.Vector3());
   for (let f = 0; f < frames; f++) {
     const t = len * f / (loop ? frames : frames - 1), local = j.nodes.map(n => ({ t: new T.Vector3(...n.translation ?? [0, 0, 0]), r: new T.Quaternion(...n.rotation ?? [0, 0, 0, 1]), s: new T.Vector3(...n.scale ?? [1, 1, 1]) }));
     for (const c of a.channels) { const s = a.samplers[c.sampler], p = c.target.path; if (p === 'rotation') local[c.target.node].r = sample(get, s, t, true); else local[c.target.node][p[0]] = sample(get, s, t, false); }
     const world = new Map(), W = i => { if (!world.has(i)) { const m = new T.Matrix4().compose(local[i].t, local[i].r, local[i].s); if (up.has(i)) m.premultiply(W(up.get(i))); world.set(i, m); } return world.get(i); };
-    const d = order.map((_, k) => TURN.clone().multiply(rot(W(node[k])).multiply(B[k].clone().invert())).multiply(TURN.clone().invert())), hips = joints.indexOf(hub), at = [], shift = []; if (!long.length && parents[hips] >= 0) d[parents[hips]] = d[hips]; // an empty root goes along
-    d.forEach((x, k) => { x.toArray().forEach((v, i) => { q[(f * joints.length + k) * 4 + i] = Math.round(v * 32767); }); const real = pos(W(node[k])).applyQuaternion(TURN).multiplyScalar(SCALE), p = parents[k]; at[k] = p < 0 || k === hips ? real : rest[k].clone().sub(rest[p]).applyQuaternion(d[p]).add(at[p]); const s = long.indexOf(joints[k]); if (s >= 0) neck[s].add(real.clone().sub(pos(W(node[p])).applyQuaternion(TURN).multiplyScalar(SCALE)).applyQuaternion(d[p].clone().invert()).multiplyScalar(1 / frames)); else { const own = real.clone().sub(p < 0 ? rest[k] : at[p]); if (slide.includes(joints[k])) { own.applyQuaternion(d[p].clone().invert()).sub(rest[k].clone().sub(rest[p])); shift[slide.indexOf(joints[k])] = own; at[k] = real; } if (at[k].distanceTo(real) > worst) { worst = at[k].distanceTo(real); worstAt = `${name} ${joints[k]}`; } } });
-    rise.push(+at[hips].y.toFixed(4)); [at[hips].clone().sub(rest[hips]), ...shift].forEach(v => v.toArray().forEach(x => move.push(+x.toFixed(4))));
+    const d = []; order.forEach((_, k) => { d[k] = node[k] < 0 ? d[parents[k]].clone() : TURN.clone().multiply(rot(W(node[k])).multiply(B[k].clone().invert())).multiply(TURN.clone().invert()); }); const hips = joints.indexOf(hub), at = [], shift = []; if (!long.length && parents[hips] >= 0) d[parents[hips]] = d[hips]; // an empty root goes along
+    d.forEach((x, k) => { x.toArray().forEach((v, i) => { q[(f * joints.length + k) * 4 + i] = Math.round(v * 32767); }); const p = parents[k]; if (node[k] < 0) { at[k] = rest[k].clone().sub(rest[p]).applyQuaternion(d[p]).add(at[p]); return; } const real = pos(W(node[k])).applyQuaternion(TURN).multiplyScalar(SCALE); at[k] = p < 0 || k === hips ? real : stood[k].clone().sub(stood[p]).applyQuaternion(d[p]).add(at[p]); const s = long.indexOf(joints[k]); if (s >= 0) neck[s].add(real.clone().sub(pos(W(node[p])).applyQuaternion(TURN).multiplyScalar(SCALE)).applyQuaternion(d[p].clone().invert()).multiplyScalar(1 / frames)); else { const own = real.clone().sub(p < 0 ? rest[k] : at[p]); if (slide.includes(joints[k])) { own.applyQuaternion(d[p].clone().invert()).sub(stood[k].clone().sub(stood[p])); shift[slide.indexOf(joints[k])] = own; at[k] = real; } if (at[k].distanceTo(real) > worst) { worst = at[k].distanceTo(real); worstAt = `${name} ${joints[k]}`; } } });
+    rise.push(+at[hips].y.toFixed(4)); [at[hips].clone().sub(stood[hips]), ...shift].forEach(v => v.toArray().forEach(x => move.push(+x.toFixed(4))));
   }
   clips[name] = { frames, seconds: +len.toFixed(3), loop, ...(long.length ? { rise } : { move }), neck: neck.flatMap(v => v.toArray().map(x => +x.toFixed(4))), turn: Buffer.from(q.buffer).toString('base64') };
 }
@@ -65,12 +69,3 @@ const json = Buffer.from(JSON.stringify(out)), pad = Buffer.alloc(-json.length &
 head.write('glTF'); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + json.length + pad.length + size, 8); head.writeUInt32LE(json.length + pad.length, 12); head.write('JSON', 16); tail.writeUInt32LE(size); tail.write('BIN\0', 4);
 writeFileSync(dest, Buffer.concat([head, json, pad, tail, ...chunks])); execFileSync(process.execPath, ['scripts/pack-models.mjs', dest], { stdio: 'inherit' });
 console.log(n, 'corners', ids.length / 3, 'triangles', joints.length, 'joints; worst joint', (worst * 1000).toFixed(1), 'mm off:', worstAt); console.log(joints.map((x, i) => x + ':' + rest[i].toArray().map(y => y.toFixed(2))).join(' ')); console.log(box.min, box.max);
-
-if (NAME === 'warhorse') {
-  const LEG = { upper: 'shoulder_F', fore: 'elbow_F', shank: 'knee_F', foot: 'fetlock_F', thigh: 'hip_H', shin: 'stifle_H', hock: 'hock_H', pad: 'fetlock_H' }, like = x => ({ pelvis: 'hips', spine: 'body', tail2: 'tail4' })[x] ?? (LEG[x.slice(0, -1)] ? LEG[x.slice(0, -1)] + x.slice(-1) : x);
-  const bay = 'public/actors/bayHorse.glb', b = readFileSync(bay), len = b.readUInt32LE(12), g = JSON.parse(b.toString('utf8', 20, 20 + len)), own = g.meshes[0].extras, stands = joints.map((_, i) => rest[i]), from = own.joints.map(x => { const i = joints.indexOf(like(x)); if (i < 0) throw Error('no bone like ' + x); return i; });
-  // It was modelled in mid step: each leg bone is first turned the way the warhorse's stands.
-  const V = (l, i) => new T.Vector3(...l.slice(i * 3, i * 3 + 3)), at = own.joints.map((_, i) => V(own.rest, i)), align = own.joints.map((x, m) => { const kid = own.parents.indexOf(m), i = from[m]; return /^(upper|fore|shank|thigh|shin|hock)/.test(x) ? new T.Quaternion().setFromUnitVectors(at[kid].clone().sub(at[m]).normalize(), stands[from[kid]].clone().sub(stands[i]).normalize()) : new T.Quaternion(); }), one = new T.Quaternion();
-  own.clips = Object.fromEntries(Object.entries(clips).map(([k, c]) => { const t = Buffer.from(c.turn, 'base64'), all = new Int16Array(t.buffer.slice(t.byteOffset, t.byteOffset + t.length)), q = new Int16Array(c.frames * from.length * 4); for (let f = 0; f < c.frames; f++) from.forEach((i, m) => q.set(one.fromArray(all, (f * joints.length + i) * 4).normalize().multiply(align[m]).toArray().map(x => Math.round(x * 32767)), (f * from.length + m) * 4)); return [k, { ...c, turn: Buffer.from(q.buffer).toString('base64') }]; }));
-  const json = Buffer.from(JSON.stringify(g)), pad = Buffer.alloc(-json.length & 3, 32), head = Buffer.from(b.subarray(0, 20)), body = b.subarray(20 + len); head.writeUInt32LE(20 + json.length + pad.length + body.length, 8); head.writeUInt32LE(json.length + pad.length, 12); writeFileSync(bay, Buffer.concat([head, json, pad, body]));
-}

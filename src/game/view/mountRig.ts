@@ -19,7 +19,7 @@ const FLIGHT: Record<string, { beat: number; busy: number; rise: number; wide: n
   harpy: { beat: 2.3, busy: .65, rise: .5, wide: .78, lift: .1 }, batSwarm: { beat: 7.5, busy: .8, rise: .55, wide: .95, lift: .1 } };
 const winged = (t: string) => t in FLIGHT, perched = (t: string) => t === 'griffin' || t === 'wyvern', horse = (t: string) => t === 'warhorse' || t === 'bayHorse';
 /** Metres to a full stride. */
-const strideOf = (t: string, v: number) => t === 'wyvern' ? wyvernStride(v) : t === 'griffin' ? 1.3 + .36 * v : horseStride(v);
+const strideOf = (t: string, v: number) => t === 'wyvern' ? wyvernStride(v) : t === 'griffin' ? 1.3 + .36 * v : horseStride(v, t === 'bayHorse');
 
 // ---- what the recording says, frame by frame ----
 /** gait: strides walked. beat: wing beats. air: off the ground. flap: how hard it beats. grab: claws out. laid: seconds on the ground since it died. up, foot: seconds since it last left the ground, and since it last came down. */

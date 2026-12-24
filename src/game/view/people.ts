@@ -347,7 +347,7 @@ function setGrip(type: string, code: number, p: number, gait: number, amp: numbe
     }
   } else if (LOOK[type as UnitKind]?.bow) {
     if (code === ANIM.shoot) {
-      aim.shoot(J, SHOTS, p, aim.ARCHER, aim.ORC, type === 'orcbow' ? 1 : type === 'bowman' ? .45 : 0); stand(p, time, seed); J[GR] = J[GL] = 1;
+      aim.shoot(J, SHOTS, p, seated ? aim.RIDER : aim.ARCHER, aim.ORC, type === 'orcbow' ? 1 : type === 'bowman' ? .45 : 0); stand(p, time, seed); J[GR] = J[GL] = 1;
       J[GP] -= PI / 2;
     }
   } else if (type === 'villager') {
@@ -460,6 +460,8 @@ function actionPose(type: string, code: number, p: number) {
   J[LK] = mix(J[LK], take[12], weight*.48);
 }
 
+/** Whoever is posed next sits on a horse. */
+let seated = false;
 function setPose(type: string, code: number, p: number, gait: number, stride: number, amp: number, time: number, seed: number, hurt: boolean, flop: number) {
   J.fill(0); const s = Math.sin(gait), c = Math.cos(gait), br = Math.sin(time * 1.7 + seed * 20), big = type === 'shield', two = usesShaft(type);
   J[RH] = -s * 0.62 * amp; J[LH] = s * 0.62 * amp; J[RK] = Math.max(0, c) * 0.95 * amp + 0.04; J[LK] = Math.max(0, -c) * 0.95 * amp + 0.04; J[HY] = -Math.abs(s) * 0.035 * amp; J[TP] = 0.04 + 0.13 * amp; J[TY] = s * 0.1 * amp; J[TR] = hurt ? 0.08 + s * 0.07 * amp : 0; J[HP] = -0.04 - 0.08 * amp; J[HW] = Math.sin(time * 0.6 + seed * 30) * 0.35 * (1 - amp);
@@ -1704,7 +1706,7 @@ export class PeopleArt {
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : hulk(type) ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     const over = job && 'apply' in job ? job as OverPose : undefined;
-    if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    seated = !!this.astride; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     const ride = down ? undefined : this.astride; if (ride) sit(type, code, prog, ride, time, seed);
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
     if (this.whirl[1]) flail(this.whirl[0], this.whirl[1], seed);

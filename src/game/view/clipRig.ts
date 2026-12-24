@@ -54,14 +54,15 @@ export class ClipRig extends Clips {
   }
 }
 /** Metres to a stride in each gait, measured from the hooves on the ground, and the share of the stride at which the left forehoof lands. */
-const GAITS = [['Walk', 1.59, .2], ['Trot', 2.2, .46], ['Canter', 3.12, .45], ['Gallop', 4.95, .5]] as const;
+const GAITS = [['Walk', 1.82, .2, 1.5], ['Trot', 2.62, .46, 2.12], ['Canter', 3.65, .45, 3.2], ['Gallop', 5.4, .5, 4.4]] as const;
 /** How much of each gait there is at a speed. A horse changes gait quickly: the mixtures between are short. */
 const shares = (v: number) => { const t = seg(v, .95, 1.25), c = seg(v, 2, 2.35), g = seg(v, 4.2, 4.8); return [1 - t, t * (1 - c), c * (1 - g), g]; };
-export const horseStride = (v: number) => shares(v).reduce((a, w, i) => a + w * GAITS[i][1], 0);
-/** The warhorse, and the bay horse on the same clips. */
+/** The raiders' bay is smaller, and takes shorter steps. */
+export const horseStride = (v: number, bay = false) => shares(v).reduce((a, w, i) => a + w * GAITS[i][bay ? 3 : 1], 0);
+/** The warhorse and the bay horse, each on its own clips. */
 export class HorseRig extends Clips {
-  private hub: number; private slide: number[]; private hoof: number[]; private low: number;
-  constructor(b: Clipped) { super(b); const own = 'body' in this.id; this.hub = this.id[own ? 'body' : 'spine']; this.slide = (own ? ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'] : ['upperL', 'upperR', 'thighL', 'thighR']).map(j => this.id[j]); this.hoof = (own ? ['fetlock_FL', 'fetlock_FR', 'fetlock_HL', 'fetlock_HR'] : ['footL', 'footR', 'padL', 'padR']).map(j => this.id[j]); this.low = min(...this.hoof.map(i => this.rest[i].y)); }
+  private hub: number; private slide: number[]; private hoof: number[]; private low: number; /** how far behind or before the middle the saddle lies */ private own: number;
+  constructor(b: Clipped) { super(b); this.hub = this.id.body; this.slide = ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'].map(j => this.id[j]); this.hoof = ['fetlock_FL', 'fetlock_FR', 'fetlock_HL', 'fetlock_HR'].map(j => this.id[j]); this.low = min(...this.hoof.map(i => this.rest[i].y)); this.own = this.rest[this.hub].y > 1.25 ? .06 : -.07; }
   pose(s: State, _code: number, _p: number, time: number, seed: number) {
     this.clear(); const v = Math.abs(s.v), dead = seg(s.dead, 0, .18), live = 1 - dead, go = seg(v, .08, .5) * live;
     this.add('Idle', time / this.clips.Idle.seconds + seed, live - go); shares(v).forEach((w, i) => this.add(GAITS[i][0], s.gait + GAITS[i][2], w * go)); this.add('Horse_Falls', s.dead / this.clips.Horse_Falls.seconds + .06, dead);
@@ -72,7 +73,7 @@ export class HorseRig extends Clips {
     let sunk = 0; if (live > .5) for (const i of this.hoof) sunk = max(sunk, this.low - .02 - this.at[i].y); for (let i = 0; i < this.at.length; i++) { this.at[i].y += sunk; this.at[i].applyQuaternion(lean); this.q[i].premultiply(tip); }
   }
   /** Where the rider's soles belong, `y` above the ground when it stands. */
-  seat(out: T.Matrix4, y: number) { const i = this.hub, r = this.rest[i]; return out.compose(this.at[i], this.q[i], size).multiply(back.makeTranslation(-r.x, y - r.y, .06)); }
+  seat(out: T.Matrix4, y: number) { const i = this.hub, r = this.rest[i]; return out.compose(this.at[i], this.q[i], size).multiply(back.makeTranslation(-r.x, y - r.y, this.own)); }
 }
 /** The wyvern: in the air on its own beats, and on the ground from its own landing, stance and threat. */
 export class WyvernRig extends Clips {

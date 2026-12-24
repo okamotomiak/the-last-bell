@@ -68,13 +68,13 @@ function skirmish(us: Units, u: Person, m: Person) {
   if ((t + u.i) % 45 === 0 || w.cx === undefined) { const o = all.sort((a, b) => far(a, u) - far(b, u))[0], home = u.side === 'home' ? u.home : null; if (o && (!home || Math.hypot(o.x - home[0], o.z - home[2]) < 16)) { w.cx = o.x; w.cz = o.z; } else if (home) { w.cx = home[0]; w.cz = home[2]; } else { const B = us.objective(u); w.cx = B[0]; w.cz = B[2]; } }
   // round and round on open ground. Where fewer than half the ring is open the horse has no room, and they pull back towards where they came in
   if ((t + u.i) % 20 === 0 || !m.goal) {
-    let way: V3 | undefined; for (const r of [8, 6.5]) { const spots = ring(us, m, +w.cx!, +w.cz!, r), open = spots.filter(Boolean).length; if (open < 7) continue; const at = Math.round(Math.atan2(u.x - +w.cx!, u.z - +w.cz!) / (Math.PI / 8)); w.turn ??= u.seed % 2 ? 1 : -1; const next = (d: number) => [2, 3, 1].map(k => spots[(((at + d * k) % 16) + 16) % 16]).find(Boolean); way = next(+w.turn!) ?? undefined; if (!way) { w.turn = -w.turn!; way = next(+w.turn!) ?? undefined; } if (way) break; }
+    let way: V3 | undefined; for (const r of [8, 6.5]) { const spots = ring(us, m, +w.cx!, +w.cz!, r), open = spots.filter(Boolean).length; if (open < 7) continue; const at = Math.round(Math.atan2(u.x - +w.cx!, u.z - +w.cz!) / (Math.PI / 8)); w.turn ??= 1; /* the bow hand is on the left: they keep the enemy on that side */ const next = (d: number) => [2, 3, 1].map(k => spots[(((at + d * k) % 16) + 16) % 16]).find(Boolean); way = next(+w.turn!) ?? undefined; if (!way) { w.turn = -w.turn!; way = next(+w.turn!) ?? undefined; } if (way) break; }
     w.tight = +!way; const e = S.s.entry; if (way) send(us, m, way[0], way[2], .5, 'Circling'); else { const x = (e.x0 + e.x1) / 2 + Math.sin(t * .011 + u.i) * Math.min(4, (e.x1 - e.x0) / 2 - 1), z = (e.z0 + e.z1) / 2; send(us, m, x, z, .6, 'Falling back to open ground'); }
   }
   if (!f) { u.yaw += wrap(m.yaw - u.yaw) * .1; u.pose = SEATED.ride; us.note(u, 'seek', w.tight ? 'No room to turn, falling back' : 'Riding round'); return; }
   // the horse keeps its line, only the archer turns. An arrow flies where `loose` sends it, whatever the horse is doing
   u.yaw += wrap(Math.atan2(f.x - u.x, f.z - u.z) - u.yaw) * .14; us.note(u, 'shoot', `Shooting at ${us.name(f)} from the saddle`); const d = far(f, u);
-  us.swing(u, 176 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + .15, f.z], [f.vx, 0, f.vz], .03 + d * .0012, u.side === 'home' && S.orders.fire)); if (u.pose !== ANIM.shoot) u.pose = SEATED.ride;
+  us.swing(u, 224 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + .15, f.z], [f.vx, 0, f.vz], .03 + d * .0012, u.side === 'home' && S.orders.fire)); if (u.pose !== ANIM.shoot) u.pose = SEATED.ride;
 }
 
 // ---- the relief knights ----
