@@ -9,10 +9,11 @@ import { isDown } from './story.ts';
 
 type Game = ReturnType<typeof useGame.getState>;
 const G = () => useGame.getState();
-/** Soldiers can be sent about in the sieges that go on, not in the short challenges. */
-export const canMove = (g: Pick<Game, 'phase' | 'sid' | 'rec'>) => g.phase === 'run' && !!g.rec && !g.rec.result && ['long', 'survival'].includes(modeOf(g.sid));
+/** Soldiers can be sent about in the sieges that go on. In the short challenges only griffin knights can: they fly. */
+const roams = (sid: Game['sid']) => ['long', 'survival'].includes(modeOf(sid));
+export const canMove = (g: Pick<Game, 'phase' | 'sid' | 'rec'>) => g.phase === 'run' && !!g.rec && !g.rec.result && (roams(g.sid) || soldiers(g.rec).length > 0);
 /** Everyone who takes orders right now. */
-export const soldiers = (r: Recording) => r.bodies.filter(b => b?.kind === 'unit' && !b.animal && b.side !== 'raid' && b.type !== 'villager' && alive(b, player.cursor) && !isDown(r, b.id, player.cursor));
+export const soldiers = (r: Recording) => r.bodies.filter(b => b?.kind === 'unit' && !b.animal && b.side !== 'raid' && b.type !== 'villager' && (b.type === 'griffinKnight' || roams(G().sid)) && alive(b, player.cursor) && !isDown(r, b.id, player.cursor));
 /** Who is selected. Selecting anything else lets them go, so nothing has to be cleared. */
 export const squadOf = (g: Pick<Game, 'phase' | 'sid' | 'rec' | 'sel' | 'squad'>): string[] => {
   if (!g.sel || !canMove(g)) return []; const ok = new Set(soldiers(g.rec!).map(b => b.id)); return g.squad.includes(g.sel) ? g.squad.filter(i => ok.has(i)) : ok.has(g.sel) ? [g.sel] : [];

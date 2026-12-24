@@ -1,10 +1,10 @@
 // Riders and what they ride: horse archers, relief knights and griffin knights. The mount is a body of its own that walks, flies and gets hurt by itself;
 // the rider is the one who thinks and gives it somewhere to go. Either can be lost without the other. Also the two calls for help, the horn and the eagle.
-import { label, type V3 } from './model.ts';
+import { isBow, label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { clamp, qo, wrap, yawQ } from './math.ts';
 import { isMount } from './roster.ts';
-import { down, far, footing, soar } from './air.ts';
+import { beside, down, far, footing, hunting, soar } from './air.ts';
 import { land } from './irregulars.ts';
 import { sight } from './raiders.ts';
 import { called } from './duty.ts';
@@ -19,7 +19,9 @@ export const SEAT = { bayHorse: .56, warhorse: .68, griffin: .72 } as const;
 export const saved = (u: Person) => !isMount(u.type) && !u.mem.flock && !(u.mem.ride && u.mem.post !== undefined && u.mem.post !== null);
 /** Codes on a rider that mean something else on foot. */
 export const SEATED = { ride: ANIM.leap, lance: ANIM.wall } as const;
-export const RELIEF = { knights: 6, apart: 26, waits: 12 * HZ, stays: 8 * HZ } as const;
+export const RELIEF = { knights: 6, apart: 26, waits: 12 * HZ, stays: 8 * HZ, /** metres beyond the open end of the yard they set off from, and between two abreast */ out: 22, wide: 2.6 } as const;
+/** How much faster than its trot a warhorse goes with the lance down. */
+const GALLOP = 2.1;
 const TURN: Record<string, number> = { bayHorse: .055, warhorse: .045, griffin: .06 };
 
 export function mountUp(us: Units, u: Person) {
@@ -78,21 +80,30 @@ function skirmish(us: Units, u: Person, m: Person) {
 }
 
 // ---- the relief knights ----
+/** Ridden down: thrown the way the horse goes, and out of its path. What is heavier than the horse only gives a step. */
+function bowl(us: Units, u: Person, m: Person, o: Person, harm: number, why: string) {
+  const hs = Math.hypot(m.vx, m.vz) || 1, fx = m.vx / hs, fz = m.vz / hs, out = (o.x - m.x) * fz - (o.z - m.z) * fx, k = clamp(out, -.8, .8) * hs, v: V3 = [m.vx + fz * k, 0, m.vz - fx * k];
+  us.hurt(o, harm, u.id, why, harm > 1 ? 'cut' : 'blow', undefined, v, false, 50 * hs); if (o.mass >= m.mass) { us.push(o, v, 3.6, u.id); return; } if (o.hp > 0) us.topple(o, why, u.id); us.fling(o, v, m.mass);
+}
 function charge(us: Units, u: Person, m: Person) {
-  const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; const all = enemies(us, u), rest = us.list.filter(o => o !== m && isMount(o.type) && o.side === m.side && able(o)), taken = (o: Person) => far(o, u) + 2 * us.list.filter(k => k !== u && k.type === u.type && able(k) && k.mem.foe === o.id).length, near = all.filter(o => !o.mem.ride).sort((a, b) => taken(a) - taken(b))[0]; w.foe = near?.id ?? null;
-  if (!near) { w.quiet ??= t; if (w.called && t - Number(w.quiet) > RELIEF.stays && t > us.lastArrival) { send(us, m, +w.sx!, +w.sz!, .8, 'Riding off'); us.note(u, 'return', 'Riding off'); if (Math.hypot(m.x - +w.sx!, m.z - +w.sz!) < 1.6 || t - Number(w.quiet) > RELIEF.stays * 4) S.later(() => { S.remove(u.b); S.remove(m.b); }); } else { halt(us, m); us.note(u, 'guard', 'Waiting for more'); } u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .1; return; }
-  w.quiet = null; const d = far(near, m), hs = Math.hypot(m.vx, m.vz);
+  const S = us.sim, t = S.tick, w = u.mem, Y = S.s.yard; w.born ??= t; m.mem.out = 0; const all = enemies(us, u), rest = us.list.filter(o => o !== m && isMount(o.type) && o.side === m.side && able(o)), taken = (o: Person) => far(o, u) + 2 * us.list.filter(k => k !== u && k.type === u.type && able(k) && k.mem.foe === o.id).length, near = all.filter(o => !o.mem.ride).sort((a, b) => taken(a) - taken(b))[0]; w.foe = near?.id ?? null;
+  if (!near) { w.quiet ??= t; if (+w.sz! > Y.z1 && !w.in) { const z = Math.min(S.s.entry.z0 - 3, Y.z1 - 4); if (m.z < z + 1 || t - Number(w.born) > 14 * HZ) w.in = 1; send(us, m, m.x, z, .8, 'Riding in'); us.note(u, 'sally', 'Riding in'); m.slow = GALLOP * .7; }
+    else if (w.called && t - Number(w.quiet) > RELIEF.stays && t > us.lastArrival) { send(us, m, +w.sx!, Math.min(+w.sz!, Y.z1 - .9), .8, 'Riding off'); m.mem.out = +(+w.sz! > Y.z1 && m.z > Y.z1 - 2.4); us.note(u, 'return', 'Riding off'); if (Math.hypot(m.x - +w.sx!, m.z - +w.sz!) < 1.6 || t - Number(w.quiet) > RELIEF.stays * 4) S.later(() => { S.remove(u.b); S.remove(m.b); }); } else { halt(us, m); us.note(u, 'guard', 'Waiting for more'); } u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .1; return; }
+  w.quiet = null; w.in = 1; const d = far(near, m), hs = Math.hypot(m.vx, m.vz);
   if (!w.spent) {
     // one run with the lance, along the line they came in on. Anything that takes the speed out of it breaks it
-    u.pose = SEATED.lance; u.poseT = clamp(1 - (d - 2) / 7, 0, .99); u.yaw += wrap(m.yaw - u.yaw) * .2; us.note(u, 'sally', 'Charging'); send(us, m, near.x + (near.x - m.x) / Math.max(d, .1) * 1.5, near.z + (near.z - m.z) / Math.max(d, .1) * 1.5, .3, 'Charging'); m.slow = shy(us, near) ? .6 : 1;
+    u.pose = SEATED.lance; u.poseT = clamp(1 - (d - 2) / 7, 0, .99); u.yaw += wrap(m.yaw - u.yaw) * .2; us.note(u, 'sally', 'Charging'); send(us, m, near.x + (near.x - m.x) / Math.max(d, .1) * 1.5, near.z + (near.z - m.z) / Math.max(d, .1) * 1.5, .3, 'Charging'); m.slow = shy(us, near) ? 1 : GALLOP;
     if (hs > 2.6) w.fast = 1; const hit = all.find(o => !o.mem.ride && far(o, m) < 1.75 && Math.abs(us.feet(o) - us.feet(m)) < .8 && Math.abs(wrap(Math.atan2(o.x - m.x, o.z - m.z) - m.yaw)) < .8);
-    if (hit && hs > 2.4) { w.spent = 1; w.wheel = t + 50; const by: V3 = [m.vx, 0, m.vz]; us.hurt(hit, 3, u.id, 'Run down by a lance', 'cut', undefined, by, false, 500); if (hit.hp > 0) us.push(hit, by, 3.6, u.id); S.emit('slam', u.id, `${label(u.id)} drove a lance home`, us.at(hit), { power: .3, other: hit.id }); }
+    if (hit && hs > 2.4) { w.spent = 1; w.wheel = t + 50; const fast = clamp((hs - 2.4) / 6, 0, 1), near = all.filter(o => o !== hit && !o.mem.ride && far(o, hit) < 1 + .8 * fast && Math.abs(us.feet(o) - us.feet(m)) < .8).sort((a, b) => far(a, hit) - far(b, hit)).slice(0, 2);
+      S.emit('slam', u.id, `${label(u.id)} drove a lance home`, us.at(hit), { power: .3 + .4 * fast, other: hit.id }); bowl(us, u, m, hit, 3, 'Run down by a lance'); if (hs > 4) for (const o of near) bowl(us, u, m, o, 1, 'Bowled over by the charge');
+      // and on through them, as far as there is ground to ride on
+      const n = S.nav, fx = m.vx / hs, fz = m.vz / hs, B = S.s.bell; for (const r of [7, 5, 3]) { const x = m.x + fx * r, z = m.z + fz * r, c = n.cell(x, z); if (c >= 0 && !n.blocked[m.size][c] && Math.hypot(x - B[0], z - B[2]) > 3) { send(us, m, x, z, .6, 'Riding through'); break; } } }
     else if ((w.fast && hs < 1) || t - Number(w.born) > 14 * HZ || (hit && hs <= 2.4)) { w.spent = 2; us.note(u, 'fight', 'The charge is broken'); }
     return;
   }
   // two horses do not fit in one place: whoever is behind goes round
   const jam = rest.some(o => far(o, m) < 1.9 && far(o, near) < d), k = jam ? (u.i % 2 ? 2.4 : -2.4) / Math.max(d, .1) : 0, gx = near.x + (near.z - m.z) * k, gz = near.z - (near.x - m.x) * k;
-  if (t < Number(w.wheel ?? 0)) { u.pose = SEATED.ride; return; } if (hack(us, u, m)) { if (d < 1.75) halt(us, m); else send(us, m, gx, gz, 1, 'Closing in'); m.slow = .5; return; }
+  if (t < Number(w.wheel ?? 0)) { u.pose = SEATED.ride; m.slow = GALLOP * .8; if (hs > 4) for (const o of all) if (!o.mem.ride && far(o, m) < 1.1 && Math.abs(us.feet(o) - us.feet(m)) < .8 && (o.x - m.x) * m.vx + (o.z - m.z) * m.vz > 0) bowl(us, u, m, o, 1, 'Trampled by a warhorse'); return; } if (hack(us, u, m)) { if (d < 1.75) halt(us, m); else send(us, m, gx, gz, 1, 'Closing in'); m.slow = .5; return; }
   u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .12; us.note(u, 'sally', `Riding at ${us.name(near)}`); send(us, m, gx, gz, 1, 'Closing in'); m.slow = shy(us, near) ? .4 : d < 4 ? .55 : .8;
 }
 
@@ -105,16 +116,26 @@ function lost(us: Units, g: Person): V3 | null {
   return out;
 }
 function griffin(us: Units, u: Person, g: Person) {
-  const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; u.pose = SEATED.ride;
+  const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; w.sated ??= t; u.pose = SEATED.ride;
+  if (w.order) { // sent somewhere, from the ground or in the middle of a flight: the nearest place to it with room to land that no other rider is making for
+    w.order = 0; const x = +w.ox!, z = +w.oz!; let at: V3 | undefined;
+    for (const r of [0, .8, 1.6, 2.4]) for (let k = 0; k < (r ? 12 : 1) && !at; k++) { const px = x + Math.sin(k * Math.PI / 6) * r, pz = z + Math.cos(k * Math.PI / 6) * r, y = footing(us, g, px, pz, +w.oy! + 1); if (y !== null && Math.abs(y - +w.oy!) < 1 && S.nav.cell(px, pz) >= 0 && !us.list.some(o => o !== u && o.type === u.type && able(o) && o.mem.fx != null && Math.hypot(+o.mem.fx - px, +o.mem.fz! - pz) < 2)) at = [px, y, pz]; }
+    if (at) { [w.fx, w.fy, w.fz] = at; w.back = 0; w.sent = w.ordered = 1; us.quit(u); } else S.emit('noway', u.id, 'No room for the griffin to land there', [x, +w.oy!, z]);
+  }
   if (w.fx !== undefined && w.fx !== null) {
-    u.yaw += wrap(g.yaw - u.yaw) * .2; us.note(u, 'return', w.back ? 'Turning back, no room to land' : 'Flying to the tower'); const at: V3 = [+w.fx, +w.fy!, +w.fz!], r = down(us, g, at);
+    u.yaw += wrap(g.yaw - u.yaw) * .2; us.note(u, 'return', w.back ? 'Turning back, no room to land' : w.ordered ? 'Flying to a new post' : 'Flying to the tower'); const at: V3 = [+w.fx, +w.fy!, +w.fz!], r = down(us, g, at);
     if (r === null) { if (w.back) { w.fx = +w.fx + 1; w.fy = S.floor(+w.fx, +w.fz!); } else { w.back = 1; S.emit('noway', u.id, `${label(u.id)} found no room to land`, at); const [x, y, z] = u.home; [w.fx, w.fy, w.fz] = [x, y, z]; } }
-    else if (r) { if (!w.back) { u.home = at; w.moved = 1; S.emit('moved', u.id, `${label(u.id)} landed on the tower`, at); } w.fx = null; w.back = 0; w.retry = t + 6 * HZ; if (u.side === 'raid') dismount(us, u, g); }
+    else if (r) { if (!w.back) { u.home = at; w.moved = 1; S.emit('moved', u.id, `${label(u.id)} landed ${w.ordered ? 'at a new post' : 'on the tower'}`, at); } w.fx = null; w.back = 0; w.retry = t + 6 * HZ; if (u.side === 'raid' && !hunting(us, u)) dismount(us, u, g); }
     return;
   }
+  if (u.side === 'raid' && hunting(us, u)) { // people first, bows before blades: it flies from one to the next
+    if (hack(us, u, g)) { halt(us, g); w.sated = t; return; } const them = enemies(us, u), walk = them.filter(o => !o.mem.ride), /* riders only when nobody is on foot */ all = walk.length ? walk : them, low = (o: Person) => us.feet((o.mem.ride && us.find(o.mem.ride as string)) || o), s = (o: Person) => far(o, g) - (isBow(o.type) ? 8 : 0); all.sort((a, b) => s(a) - s(b));
+    const f = all.find(o => far(o, g) < 5 && Math.abs(low(o) - us.feet(g)) < 1); if (f && t < Number(w.retry ?? 0)) { send(us, g, f.x, f.z, 1.2, 'Closing in'); us.note(u, 'fight', `Riding at ${us.name(f)}`); return; }
+    if (t - Number(w.born) > 60 && t >= Number(w.retry ?? 0)) { w.retry = t + 60; for (const o of all.slice(0, 5)) { const at = beside(us, g, o.x, o.z, low(o), 1.9); if (at) { [w.fx, w.fy, w.fz] = at; w.sated = t; return; } } } halt(us, g); return;
+  }
   if (u.side === 'raid') { const B = us.objective(u); if (t - Number(w.born) > 60 && t >= Number(w.retry ?? 0)) { w.retry = t + 90; for (const r of [3.4, 4.6, 6]) for (let k = 0; k < 10; k++) { const x = B[0] + Math.sin(k * .628) * r, z = B[2] + Math.cos(k * .628) * r, y = footing(us, g, x, z, 3); if (y !== null && y < .5 && S.nav.cell(x, z) >= 0) { [w.fx, w.fy, w.fz] = [x, y, z]; return; } } } halt(us, g); hack(us, u, g); return; }
-  const high = us.feet(g) > 1.2 && (!S.nav.tall || us.war.at(g) !== us.war.home); if (w.order) { w.order = 0; const y = footing(us, g, +w.ox!, +w.oz!, +w.oy! + 1); if (y !== null) { [w.fx, w.fy, w.fz] = [+w.ox!, y, +w.oz!]; return; } S.emit('noway', u.id, 'No room for the griffin to land there', [+w.ox!, +w.oy!, +w.oz!]); }
-  if (!high && !called(us, u) && t >= Number(w.retry ?? 0) && t > 100) { w.retry = t + 45; const at = lost(us, g); if (at) { [w.fx, w.fy, w.fz] = at; return; } }
+  const high = us.feet(g) > 1.2 && (!S.nav.tall || us.war.at(g) !== us.war.home);
+  if (!high && !w.ordered && !called(us, u) && t >= Number(w.retry ?? 0) && t > 100) { w.retry = t + 45; const at = lost(us, g); if (at) { [w.fx, w.fy, w.fz] = at; return; } }
   if (hack(us, u, g)) { halt(us, g); return; } u.yaw += wrap(g.yaw - u.yaw) * .12; if (high) { halt(us, g); us.note(u, 'guard', 'Holding the tower'); return; }
   const back = called(us, u), B = us.objective(u), [hx, , hz] = back ? [B[0] + 1.5, 0, B[2] + 1.5] : u.home, f = enemies(us, u).filter(o => !o.mem.ride && Math.abs(us.feet(o) - us.feet(g)) < 1 && Math.hypot(o.x - hx, o.z - hz) < (S.orders.sally && !back ? 30 : 6)).sort((a, b) => far(a, u) - far(b, u))[0];
   if (f) { send(us, g, f.x, f.z, 1.2, 'Closing in'); us.note(u, 'fight', `Riding at ${us.name(f)}`); } else if (Math.hypot(hx - g.x, hz - g.z) > .8) { send(us, g, hx, hz, .5, 'Back to the post'); us.note(u, 'return', 'Going back to their post'); } else { halt(us, g); us.note(u, 'guard', 'Watching the towers'); }
@@ -133,14 +154,19 @@ export function call(us: Units, who: Call, paid = false): boolean {
   const S = us.sim, left = paid ? 1 : (S.s.calls?.[who] ?? 0) - us.calls[who], at = S.pos(S.bell); if (left <= 0) return false;
   if (who === 'eagle') { if (us.list.some(o => o.type === 'giantEagle' && able(o))) return false; us.calls.eagle++; const y = S.s.yard, B = S.s.bell, u = us.summon('giantEagle', clamp(B[0] + 2, y.x0 + 1, y.x1 - 1), 7, y.z0 + .6); u.nerve = Infinity; soar(us, u, [B[0], 7, B[2]]); S.emit('order', 'bell', 'A giant eagle answers the call', at, { other: 'eagle' }); return true; }
   if (us.relief) return false; const n = S.nav, Y = S.s.yard, raid = us.list.filter(o => o.side === 'raid' && able(o) && !o.mem.ride), e = S.s.entry, to = raid.length ? raid.reduce((a, o) => [a[0] + o.x / raid.length, a[1] + o.z / raid.length], [0, 0]) : [(e.x0 + e.x1) / 2, e.z0]; let best = 1e9, pick: [number, number] | undefined;
-  // with room for a run at them if there is any
+  // from behind the raiders if the way in is open: that end of every yard runs on into flat country, so they are at full gallop when they get here
+  const lane = [0, 1.5, -1.5, 3, -3].map(k => S.s.bell[0] + k).filter(x => [-1, 0, 1].every(k => { const c = n.cell(x + k * RELIEF.wide, Y.z1 - .7); return c >= 0 && !n.blocked[1][c]; }) && n.path(x, Y.z1 - .7, to[0], to[1], 1.6, 1, 1, { links: false }).ok).sort((a, b) => Math.abs(a - to[0]) - Math.abs(b - to[0]))[0];
+  if (lane !== undefined) { us.calls.horn++; us.relief = { x: lane, z: Y.z1 + RELIEF.out, left: RELIEF.knights, next: S.tick, until: S.tick + RELIEF.waits }; S.emit('order', 'bell', 'The horn sounds. Relief knights are riding in from behind them', at, { other: 'horn' }); return true; }
+  // otherwise on a flank, with room for a run at them if there is any
   for (const near of [7, 3]) if (!pick) for (const x of [Y.x0 + .7, Y.x1 - .7]) for (let z = Math.min(e.z0, Y.z1 - 1); z > S.s.bell[2]; z -= 1.5) { const c = n.cell(x, z); if (c < 0 || n.blocked[1][c] || raid.some(o => Math.hypot(o.x - x, o.z - z) < near)) continue; const r = n.path(x, z, to[0], to[1], 1.6, 1, 1, { links: false }); if (r.ok && r.cost < best) { best = r.cost; pick = [x, z]; } }
-  if (!pick) { S.emit('noway', 'bell', 'Both flanks are blocked. The relief knights cannot ride in', at); return false; }
+  if (!pick) { S.emit('noway', 'bell', 'Every way in is blocked. The relief knights cannot ride in', at); return false; }
   us.calls.horn++; us.relief = { x: pick[0], z: pick[1], left: RELIEF.knights, next: S.tick, until: S.tick + RELIEF.waits }; S.emit('order', 'bell', `The horn sounds. Relief knights on the ${pick[0] < (Y.x0 + Y.x1) / 2 ? 'left' : 'right'} flank`, at, { other: 'horn' }); return true;
 }
-/** One after another, each only when the last has cleared the way in. */
+/** Two ranks of three from beyond the yard. On a flank one after another, each only when the last has cleared the way in. */
 export function ridingIn(us: Units) {
   const r = us.relief, S = us.sim; if (!r) return; if (!r.left || S.tick > r.until) { if (r.left) S.emit('noway', 'bell', `${r.left} relief knights could not get in`, [r.x, 0, r.z]); us.relief = undefined; return; }
-  if (S.tick < r.next || us.list.filter(o => o.side === 'home' && !o.b.gone && o.state !== 'down').length > 150) return; const c = S.nav.cell(r.x, r.z); if (c < 0 || S.nav.blocked[1][c] || us.list.some(o => !o.b.gone && o.state !== 'down' && Math.hypot(o.x - r.x, o.z - r.z) < 1.5)) return;
+  if (S.tick < r.next || us.list.filter(o => o.side === 'home' && !o.b.gone && o.state !== 'down').length > 150) return;
+  if (r.z > S.s.yard.z1) { while (r.left) { const k = RELIEF.knights - r.left--, x = r.x + (k % 3 - 1) * RELIEF.wide, z = r.z + (k % 3 === 1 ? 0 : 1.6) + (k > 2 ? 5.5 : 0), u = us.summon('reliefCavalry', x, 0, z, 180); u.mem.called = 1; u.mem.sx = r.x; u.mem.sz = r.z; u.nerve = Infinity; } us.relief = undefined; return; }
+  const c = S.nav.cell(r.x, r.z); if (c < 0 || S.nav.blocked[1][c] || us.list.some(o => !o.b.gone && o.state !== 'down' && Math.hypot(o.x - r.x, o.z - r.z) < 1.5)) return;
   const u = us.summon('reliefCavalry', r.x, 0, r.z, r.x < (S.s.yard.x0 + S.s.yard.x1) / 2 ? 90 : -90); u.mem.called = 1; u.mem.sx = r.x; u.mem.sz = r.z; u.nerve = Infinity; r.left--; r.next = S.tick + RELIEF.apart; r.until = S.tick + RELIEF.waits;
 }

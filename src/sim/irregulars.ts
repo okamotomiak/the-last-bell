@@ -14,6 +14,8 @@ import { able, type Person, type Units } from './units.ts';
 export const DOES = { crawl: ANIM.wall, cast: ANIM.roof, rope: ANIM.work, knife: ANIM.crank, flip: ANIM.leap, ring: ANIM.wall, fuse: ANIM.wall, lift: ANIM.wall, hold: ANIM.work, hurl: ANIM.roof } as const;
 /** Ticks each takes. A blow, a throw or a release falls at 55% of its own. */
 export const TAKES = { cast: 84, knife: 66, alight: 48, fuse: 60, lift: 130, hurl: 76, ring: 170, cut: 50 } as const;
+/** The goblin throws itself at them for the last half second of its fuse. */
+export const LEAPS = 30;
 const HIT = .55, KNIVES = 3, BLAST = 2.7, SPOT = 1.05, CLIMB = 1.05;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -170,7 +172,11 @@ export function sawRope(us: Units, u: Person): boolean {
 export function rush(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem; if (m.blown || u.state === 'retreat') return false;
   if (m.step === 'fuse') {
-    const k = deed(us, u, DOES.fuse, TAKES.fuse); busy(u); us.root(u); us.note(u, 'breach', 'The fuse is burning'); if (k < TAKES.fuse) return true;
+    const k = deed(us, u, DOES.fuse, TAKES.fuse); busy(u); us.root(u); us.note(u, 'breach', k < LEAPS ? 'The fuse is burning' : 'Diving at the crowd');
+    const g = m.mark ? us.find(m.mark as string) : undefined; if (g && k < LEAPS) u.face = [g.x, 0, g.z];
+    if (k === LEAPS) { const d = g ? far(g, u) : 0, a = g && d > .01 ? Math.atan2(g.x - u.x, g.z - u.z) : u.yaw, s = clamp(d - .5, .3, 1.2) * HZ / (TAKES.fuse - LEAPS); m.ax = Math.sin(a) * s; m.az = Math.cos(a) * s; }
+    if (k >= LEAPS && k < TAKES.fuse) { u.face = null; u.b.rb.setLinvel({ x: +m.ax!, y: u.b.rb.linvel().y, z: +m.az! }, true); } // walls and people still stop it
+    if (k < TAKES.fuse) return true;
     m.blown = 1; m.step = null; const p: V3 = [u.x, us.feet(u) + .6, u.z]; S.emit('blast', u.id, `${label(u.id)} blew up`, p, { power: 1 });
     for (const o of [...us.list]) { if (o === u || o.b.gone || o.state === 'down' || o.mem.hidden) continue; const d = Math.hypot(o.x - p[0], (o.y - p[1]) * .7, o.z - p[2]); if (d > BLAST || !S.shots.sees(p, [o.x, o.y, o.z])) continue; const n = 1 - d / BLAST; us.hurt(o, n > .45 ? 2 : 1, u.id, 'Caught in the blast', 'blow', undefined, [o.x - p[0], 0, o.z - p[2]]); if (o.hp > 0) { us.push(o, [o.x - p[0], 0, o.z - p[2]], 2 + 2.6 * n, u.id); if (n > .3) us.topple(o, 'Blown off their feet', u.id); } }
     for (const b of [...S.bodies]) { if (b.gone || b.frame || b.kind === 'unit' || b.kind === 'trap' || b.kind === 'bell') continue; const q = nearest(S, b, p), d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d < 1.5) { if (b.shifted) b.rb.applyImpulse(v([(q[0] - p[0]) * b.rb.mass() * 1.5, b.rb.mass() * 1.2, (q[2] - p[2]) * b.rb.mass() * 1.5]), true); S.damage(b, (b.kind === 'stone' ? .22 : .55) * (1 - d / 2.2), u.id, 'Blown up', q); } }

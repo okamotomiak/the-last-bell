@@ -5,10 +5,15 @@ import { PACED, tread, type Stride } from './gait.ts';
 
 const interval = 64;
 export class Footfalls {
+  /** stride: metres to a stride at a speed, for whoever wants strides instead of metres. */
+  private readonly stride?: (v: number) => number;
+  constructor(stride?: (v: number) => number) { this.stride = stride; }
   private frame = 0;
   private walked = 0;
   private marks = [0];
   private origin?: Frame;
+
+  private gone(a: Frame, b: Frame, slot: number, o: number) { const d = step(a, b, slot, o); return this.stride && d ? d / this.stride(d * HZ / (b.tick - a.tick)) : d; }
 
   at(frames: Frame[], slot: number, i: number, tick: number) {
     if (this.origin !== frames[0]) {
@@ -24,7 +29,7 @@ export class Footfalls {
     }
     const offset = slot * STRIDE;
     for (; this.frame < i;) {
-      this.walked += step(frames[this.frame], frames[this.frame + 1], slot, offset);
+      this.walked += this.gone(frames[this.frame], frames[this.frame + 1], slot, offset);
       if (++this.frame % interval === 0) this.marks[this.frame / interval] = this.walked;
     }
     const a = frames[i],
@@ -32,7 +37,7 @@ export class Footfalls {
     return (
       this.walked +
       (b && b.tick > a.tick
-        ? step(a, b, slot, offset) * Math.min(1, Math.max(0, (tick - a.tick) / (b.tick - a.tick)))
+        ? this.gone(a, b, slot, offset) * Math.min(1, Math.max(0, (tick - a.tick) / (b.tick - a.tick)))
         : 0)
     );
   }

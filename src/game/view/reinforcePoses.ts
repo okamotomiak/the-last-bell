@@ -5,7 +5,7 @@ import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, 
 import { hung, type Beset } from './wings.ts';
 import { IDLE } from './giant-data.ts';
 import { REST } from './grappler-data.ts';
-import { alights, flips, giantLoads, giantSwats, lights, rings, shelters, laden, staffWalk, thrower } from './footPoses.ts';
+import { alights, flips, giantLoads, giantSwats, lights, rings, shelters, staffWalk, thrower } from './footPoses.ts';
 import { hauls } from './ropework.ts';
 import { casts, springs, waits } from './knifework.ts';
 import { roundTo, type Aim } from './horseArcher.ts';
@@ -121,10 +121,9 @@ function grappler(code: number, p: number, gait: number, amp: number, time: numb
   if (code === ANIM.crank) return casts(p);
 }
 function goblin(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
-  if (code === ANIM.wall) { // it hops on the spot, looks round at the sparks and holds its ears
-    J.fill(0); return lights(p, time);
+  if (code === ANIM.wall) { // lights the fuse; the dive after it is in folkPoses.ts
+    J.fill(0); return lights(p);
   }
-  if (code === ANIM.move && amp > .3) laden(gait, amp);
 }
 // TP, TY, TR, HP, HW, RX, RY, RZ, RE, LX, LY, LZ, LE, RH, RK, LH, LK, OX, OZ of people.ts. Written out: that file loads this one first.
 const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];

@@ -1,7 +1,7 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import { stirs } from './rises.ts';
 import { SETTLES, under } from './shooting.ts';
-import { FLINT, WICK } from './footPoses.ts';
+import { WICK } from './footPoses.ts';
 import { heels } from './pikework.ts';
 import { strikes } from './unhorsed.ts';
 import { clods } from './clods.ts';
@@ -260,10 +260,10 @@ export class Particles {
     this.dust([p[0], .1, p[2]], late, k + 5, 14, cDUST, 3.4, .8, .35, .3, 1.4);
   }
   /** The end of a fuse as it burns: a white point in a glow, sparks that fly off it and a thread of smoke. */
-  private spits(f: { x: number; y: number; z: number }, time: number, struck = false) {
-    const on = .8 + .2 * Math.sin(time * 47), n = struck ? 5 : 8; this.put(HALO, f.x, f.y, f.z, (struck ? .05 : .075) * on, cGLOW[0], .55, 1); this.put(HALO, f.x, f.y, f.z, .026, WHITE, 1, 1);
+  private spits(f: { x: number; y: number; z: number }, time: number) {
+    const on = .8 + .2 * Math.sin(time * 47), n = 8; this.put(HALO, f.x, f.y, f.z, .075 * on, cGLOW[0], .55, 1); this.put(HALO, f.x, f.y, f.z, .026, WHITE, 1, 1);
     for (let j = 0; j < (this.reduced ? 3 : n); j++) { const c = time / .24 + j / n, id = Math.floor(c), t = (c - id) * .24, a = hash(id, j) * 6.283, v = .5 + .8 * hash(id, j + 31), up = 1.5 * hash(id, j + 57); this.put(SPARK, f.x + Math.cos(a) * v * t, f.y + (up - 4.9 * t) * t, f.z + Math.sin(a) * v * t, .017, cMORTAR[j % 2], 1 - t / .24, 1, 0, 0, v * Math.cos(a), up - 9.8 * t, v * Math.sin(a), .022); }
-    if (!struck) for (let j = 0; j < (this.reduced ? 1 : 4); j++) { const u = (time * 1.3 + j / 4) % 1; this.put(PUFF, f.x + .08 * Math.sin(j * 2 + time), f.y + .05 + .55 * u, f.z, .03 + .08 * u, cPOWDER[j % 3], .3 * (1 - u), 0, u * 2, j / 4); }
+    for (let j = 0; j < (this.reduced ? 1 : 4); j++) { const u = (time * 1.3 + j / 4) % 1; this.put(PUFF, f.x + .08 * Math.sin(j * 2 + time), f.y + .05 + .55 * u, f.z, .03 + .08 * u, cPOWDER[j % 3], .3 * (1 - u), 0, u * 2, j / 4); }
   }
   /** What held the join that is breaking now. Lines and catches have none. */
   private kind?: string;
@@ -315,7 +315,7 @@ export class Particles {
         } else this.chips(p, s, k, 7, cWOOD, 2.1, 0.042, 0, 0.5, 1.1);
         break;
       case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
-      case 'slam': if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
+      case 'slam': if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } if (e.id.startsWith('reliefCavalry')) { const low = [p[0], .15, p[2]]; this.dust(low, s, k, 7, cDUST, 2.2, .5, .3, .3, 1); this.chips(low, s, k, this.reduced ? 3 : 16, cDUST, 4.2, .06); break; } /* turf and a little dust, so the men who are thrown can be seen */ this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
       case 'blast': this.blast(p, s, k); break;
       case 'shatter': this.dust(p, s, k, 12, cSTONE, 1.3, 0.6, 0.45); this.chips(p, s, k, 28, cSTONE, 5, 0.08); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
@@ -494,7 +494,7 @@ export class Particles {
         if (stage < .04) continue;
       }
       if (!f.r && f.k < .08) {
-        if (Math.abs(f.k - WICK) < 1e-4 || Math.abs(f.k - FLINT) < 1e-4) { this.spits(f, time, f.k < .03); continue; }
+        if (Math.abs(f.k - WICK) < 1e-4) { this.spits(f, time); continue; }
         const w = f.k < .04 ? .5 : 1; // a wick on a helmet
         this.put(HALO, f.x, f.y, f.z, .21 * w, cGLOW[0], .56 * w, 1);
         this.put(FLAME, f.x, f.y + .025 * w, f.z, .069 * w, cFIRE[0], .95, 1, 0, time * .33);

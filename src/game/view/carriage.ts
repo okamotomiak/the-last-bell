@@ -34,8 +34,8 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     // All that weight goes over on to each foot in turn, the knee gives under it, and the head comes after.
     own.pitch += .1 * go; own.nod = .3 * own.pitch; own.dip += .07 * go; own.wide = .07 * go; own.wind = .42 * go; own.rock = .66 * go; own.limp = .14 * go; own.loose = .75 * seg(pace, .1, .4);
   } else if (type === 'powderGoblin') {
-    // Bent double under the keg, on short wide steps.
-    own.pitch += 1 * go; own.nod = .7 * own.pitch; own.dip += .12 * go; own.wide = .13 * go; own.wind = .38 * go; own.rock = .62 * go; own.limp = .16 * go; own.quick = .5 * run;
+    // The keg pulls him back and he pushes his nose out ahead of it.
+    own.pitch += .08 * go; own.nod = .7 * own.pitch; own.wide = .04 * go; own.rock = .2 * go; own.quick = .5 * run;
   } else if (type === 'stealthGrappler') {
     own.pitch += .1 * go + .16 * run; own.nod = .8 * own.pitch; own.wind = .2 * go + .25 * run; own.rock = .05 * go; own.push = .3 * run;
   } else if (TRAINED.has(type)) {

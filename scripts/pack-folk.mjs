@@ -1,4 +1,4 @@
-// The motion of the seven animated character sets, for the game's own people: node scripts/pack-folk.mjs <folder of the sets>. Writes src/game/view/folk-data.ts.
+// The motion of the seven animated character sets, for the game's own people: node scripts/pack-folk.mjs <folder of the sets> <goblin-animated.glb>. Writes src/game/view/folk-data.ts.
 import { writeFileSync } from 'node:fs';
 import * as T from 'three';
 import { open } from './person-clips.mjs';
@@ -12,7 +12,7 @@ const basis = (X, Y) => { const y = Y.clone().normalize(), x = X.clone().addScal
 /** What is in hand: where on it (up its shaft) the game takes hold, which way its shaft and its edge point, and how near a hand must be to have hold of it. */
 const TOOL = {
   Axe: [.38, UP, new T.Vector3(0, 0, -1), .16], Flagstaff: [0, UP, new T.Vector3(0, 0, -1), .16], Hammer: [.12, UP, AHEAD, .16], Mattock: [.42, UP, new T.Vector3(0, 0, -1), .2],
-  Stone: [0, AHEAD, UP, .36], Siege_Stone: [0, AHEAD, UP, .36], Sack: [0, AHEAD, UP, .4], Bucket: [0, AHEAD, UP, .36], Tower_Shield: [0, AHEAD, UP, .5],
+  Torch: [0, UP, new T.Vector3(0, 0, -1), .16], Stone: [0, AHEAD, UP, .36], Siege_Stone: [0, AHEAD, UP, .36], Sack: [0, AHEAD, UP, .4], Bucket: [0, AHEAD, UP, .36], Tower_Shield: [0, AHEAD, UP, .5],
 };
 const secsOf = (o, clip) => Math.max(...o.j.animations.find(a => a.name === clip).samplers.map(s => o.j.accessors[s.input].max[0]));
 /** Hips turned, and the rest seen from them: TP TY TR HP HW, right arm, left arm, legs, OX OZ, ST as people.ts has them. Then the thing in hand: x y z beside,
@@ -45,10 +45,11 @@ const POSES = {
   crew: { Idle: [], Winch_Crank: [], Winch_Strain: [], Ram_Swing: [], Ram_Push: [], Load_Stone: ['Siege_Stone'], Lap_Lift: ['Sack', 1.96], Lap_Hold: ['Sack'], Shoulder_Lift: ['Sack', .55] },
   mason: { Stand: [], Reset: [], Hammer_Strike: [], Hammer_High: [], Hammer_High_Pause: [], Mallet_Tap: [], Overhead_Swing: ['Mattock', .73], Overhead_Split: ['Mattock'], Kneel_Down: [], Kneel_Idle: [], Kneel_Hammer: [], Stand_Up: [], Pull_Cord: [], Mattock_Dig: ['Mattock'], Stone_Lift: ['Stone', .5], Stone_Hold: ['Stone'], Stone_Set: ['Stone'] },
   farmer: { Stand: [], Wave: [], Log_Step: ['Axe'], Chop_1: ['Axe'], Chop_2: ['Axe'], Chop_Loop: ['Axe'], Lift_Sack: ['Sack', .9] },
+  goblin: { Stand: ['Torch'], Cower: ['Torch'], Torch_Run: ['Torch', 0, 0, 'steps'], Sneak: ['Torch', 0, 0, 'steps'], Shove_Through: ['Torch', 0, 0, 'steps'], Arrow_Stagger: ['Torch'], Torch_Swing: ['Torch'], Final_Dive: ['Torch', .2, 1.3] },
   villager: { Stand: [], Lift_Bucket: ['Bucket', .87], Set_Down_Bucket: ['Bucket', .65], Duck: [] },
 };
 // Walks and runs. A farmer and a villager walk and run alike to half a degree, so they share those.
-const STRIDES = { orc: 'Walk Advance Run', captain: 'March Run', shield: 'Walk Shield_Walk Run', ladder: 'Shoulder_Carry Carry_Run Pair_Carry_Front Pair_Carry_Rear', crew: 'Walk Run Shoulder_Carry Shoulder_Carry_2', mason: 'Walk Run', farmer: 'Strut Walk_Axe Carry_Sack', villager: 'Walk Strut Walk_Brisk Run Carry_Bucket Carry_Sheaf Duck_Walk' };
+const STRIDES = { goblin: 'Sneak Torch_Run', orc: 'Walk Advance Run', captain: 'March Run', shield: 'Walk Shield_Walk Run', ladder: 'Shoulder_Carry Carry_Run Pair_Carry_Front Pair_Carry_Rear', crew: 'Walk Run Shoulder_Carry Shoulder_Carry_2', mason: 'Walk Run', farmer: 'Strut Walk_Axe Carry_Sack', villager: 'Walk Strut Walk_Brisk Run Carry_Bucket Carry_Sheaf Duck_Walk' };
 /** The trunk through a blow that lands at .55, for blows-data.ts's way of reading them: hips, shoulders, lean ahead, lean to the right, in degrees. */
 const BLOWS = { diagonal: ['orc', 'Diagonal_Strike', 0, .93, 1.63], overhead: ['orc', 'Overhead_Chop', 1.17, 1.98, 2.8], counter: ['orc', 'Axe_Counter', 1.93, 2.78, 3.6], push: ['shield', 'Shield_Push', 1.71, 2.2, 2.9], rush: ['shield', 'Shield_Rush', .1, 1.3, 2], stab: ['shield', 'Thrust', 1.6, 2.07, 2.7], advance: ['shield', 'Advance', 0, .8, 1.6] };
 
@@ -62,7 +63,7 @@ function ours(d) {
   for (let k = 0; k < 12; k++) { const was = y.map((v, i) => Math.min(v, most[i])); was.forEach((v, i) => y[i] = (was[(i + 31) % 32] + 2 * v + was[(i + 1) % 32]) / 4); }
   y.forEach((v, i) => d[i * 89 + 1] = Math.round(v * 8192));
 }
-const sets = Object.fromEntries(Object.entries(SETS).map(([n, f]) => { const o = open(`${process.argv[2]}/${f}-animated.glb`, 'index1_'), rest = o.at(); o.q = (m, b) => m.q(b).multiply(rest.q(b).invert()); return [n, o]; }));
+const sets = Object.fromEntries([...Object.entries(SETS).map(([n, f]) => [n, `${process.argv[2]}/${f}-animated.glb`]), ['goblin', process.argv[3]]].map(([n, f]) => { const o = open(f, 'index1_'), rest = o.at(); o.q = (m, b) => m.q(b).multiply(rest.q(b).invert()); return [n, o]; }));
 const b64 = a => Buffer.from(Int16Array.from(a, v => Math.max(-32767, Math.min(32767, v))).buffer).toString('base64'), poses = [], strides = [], blows = [], note = [];
 for (const [who, clips] of Object.entries(POSES)) for (const [clip, [prop, from = 0, to, way]] of Object.entries(clips)) {
   const o = sets[who], secs = secsOf(o, clip), end = to || secs, n = Math.min(41, Math.max(9, Math.round((end - from) * 10) + 1)), r = rows(o, clip, from, end, n, prop, way);
@@ -74,7 +75,7 @@ for (const [name, [who, clip, a, hit, z]] of Object.entries(BLOWS)) {
   for (let i = 0; i <= 20; i++) { const p = i / 20, m = o.at(clip, p < .55 ? a + (hit - a) * p / .55 : hit + (z - hit) * (p - .55) / .45), side = b => { const v = new T.Vector3(1, 0, 0).applyQuaternion(o.q(m, b)); return Math.atan2(-v.z, v.x); }, up = m.p('neck').sub(o.hips(m)); out.push(side('pelvis'), side('chest'), Math.atan2(up.z, up.y), Math.atan2(-up.x, up.y)); }
   blows.push(`  ${name}: [${out.map(v => Math.round(v * 57.2958)).join(', ')}],`);
 }
-writeFileSync('src/game/view/folk-data.ts', `// Generated by scripts/pack-folk.mjs from the seven animated character sets. Do not edit by hand.
+writeFileSync('src/game/view/folk-data.ts', `// Generated by scripts/pack-folk.mjs from the seven animated character sets and the animated goblin. Do not edit by hand.
 /** Seconds, columns, and rows in hundredths: the joints as listed in folkPoses.ts, and after them what is in hand. */
 export const POSES: Record<string, readonly [number, number, string]> = {\n  ${poses.join(',\n  ')},\n};
 /** Strides as in gait-data.ts. */
