@@ -3,6 +3,8 @@
 import { hash } from './math.ts';
 import { ANIM, HZ } from './tune.ts';
 import { label } from './model.ts';
+import { flyer } from './air.ts';
+import { isMount } from './roster.ts';
 import { able, type Person, type Units } from './units.ts';
 
 type Reaction =
@@ -19,7 +21,7 @@ export interface Resolve {
 // Prefer a captain or someone still advancing to following a second frightened man.
 function canRally(o: Person) {
   return able(o) && o.state !== 'retreat' && !o.resolve?.reaction && !o.resolve?.routed &&
-    o.type !== 'zombie' && o.type !== 'warg' && o.type !== 'golem' && o.type !== 'dornak' && o.type !== 'zombear' && !o.mem.ride && !o.engine && !o.mem.load;
+    o.type !== 'zombie' && o.type !== 'warg' && o.type !== 'golem' && o.type !== 'dornak' && o.type !== 'zombear' && !isMount(o.type) && !flyer(o) && !o.mem.ride && !o.engine && !o.mem.load;
 }
 
 function rallyPoint(us: Units, u: Person) {

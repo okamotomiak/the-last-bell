@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { stage } from './reinforce.lab.ts';
+import { BATS_STAY, FLOCK, dazed, lonely } from '../src/sim/air.ts';
+import { HZ } from '../src/sim/tune.ts';
+
+test('a flock spoils the aim of archers for a while, hardly hurts them, and then goes', () => {
+  const g = stage(null, [['archer', 0, 0], ['archer', 1, 0]]); try {
+    g.us.recruit('batSwarm', 0, 9); assert.equal(g.of('batSwarm').length, FLOCK); for (const o of g.us.home) o.hp = o.maxHp = 30; for (const b of g.of('batSwarm')) b.hp = b.maxHp = 90;
+    let blind = 0; g.step(BATS_STAY, () => { blind += +g.us.home.some(o => dazed(g.us, o)); return false; }); assert.ok(blind > 300, `${blind}`); assert.ok(g.us.home.every(o => o.hp > 22), g.told());
+    g.step(8 * HZ); assert.ok(g.us.home.every(o => !dazed(g.us, o))); assert.equal(g.of('batSwarm').length, 0, g.told());
+  } finally { g.free(); }
+});
+test('killing one bat leaves the others flying', () => { const g = stage(null, [['guard', 0, -4]]); try { const u = g.us.recruit('batSwarm', 0, 9); g.step(60); g.us.hurt(u, 1, 'x', 'Test', 'arrow'); g.step(60); const up = g.of('batSwarm').filter(o => o.state !== 'down'); assert.equal(up.length, FLOCK - 1); assert.ok(up.every(o => g.us.feet(o) > .5)); } finally { g.free(); } });
+
+test('the harpy takes somebody alone and leaves a pair together', () => {
+  const g = stage(null, [['archer', 0, 0]]), h = stage(null, [['guard', 0, 0], ['guard', 1, 0]]); try {
+    const u = g.us.recruit('harpy', 0, 9), a = g.us.home[0]; a.hp = a.maxHp = 9; assert.ok(g.step(700, () => a.mem.caught), g.told()); let both = 0; assert.ok(g.step(900, () => { both += +(g.us.list.filter(o => o.mem.prey === a.id).length !== 1 && !!a.mem.caught); return !a.mem.caught; }), g.told()); assert.equal(both, 0); g.step(200); assert.ok(a.hp < 9 && a.hp >= 6, `fell once: ${a.hp}`); assert.ok(!a.mem.ride && able(a.state), g.told()); assert.ok(u.hp > 0);
+    h.us.recruit('harpy', 0, 9); assert.ok(!lonely(h.us, h.us.home[0])); assert.ok(!h.step(900, () => h.us.home.some(o => o.mem.caught)), h.told());
+  } finally { g.free(); h.free(); }
+});
+const able = (s: string) => s !== 'climb';
+test('a harpy that is killed lets go at once, and whoever it held can stand up again', () => {
+  const g = stage(null, [['guard', 0, 0]]); try { const u = g.us.recruit('harpy', 0, 9), a = g.us.home[0]; assert.ok(g.step(700, () => a.mem.caught && g.us.feet(a) > .9), g.told()); g.us.hurt(u, 99, 'x', 'Test', 'arrow'); g.step(2); assert.ok(!a.mem.caught); g.step(400); assert.ok(a.hp > 0 && !a.mem.ride && a.state !== 'fallen', g.told()); assert.ok(g.us.feet(a) < .2); } finally { g.free(); }
+});
+test('the eagle takes a captive back, sets them down unhurt and flies home; it comes once', () => {
+  const g = stage(null, [['guard', 0, 0]], { calls: { eagle: 1 } }); try {
+    const a = g.us.home[0], u = g.us.recruit('harpy', 0, 9); u.hp = u.maxHp = 50; g.step(120); assert.ok(g.step(700, () => a.mem.caught === u.id), g.told()); u.mem.from = g.s.tick + 600; const hp = a.hp; g.s.command({ type: 'summon', who: 'eagle' }); g.s.command({ type: 'summon', who: 'eagle' }); assert.equal(g.of('giantEagle').length, 1);
+    if (!g.step(600, () => String(a.mem.caught).startsWith('giantEagle'))) assert.fail(g.told()); assert.equal(g.us.list.filter(o => o.mem.prey === a.id).length, 1); assert.ok(g.step(400, () => !a.mem.caught && !a.mem.ride), g.told()); g.step(5); assert.equal(a.hp, hp); assert.ok(g.us.feet(a) < .3); assert.ok(g.step(600, () => !g.of('giantEagle').length), g.told());
+  } finally { g.free(); }
+});
+test('an eagle shot down with someone in its claws drops them alive', () => { const g = stage(null, [['guard', 0, 0]], { calls: { eagle: 1 } }); try { const a = g.us.home[0], u = g.us.recruit('harpy', 0, 9); u.hp = 50; g.step(700, () => a.mem.caught); g.s.command({ type: 'summon', who: 'eagle' }); u.mem.from = g.s.tick + 600; assert.ok(g.step(600, () => String(a.mem.caught).startsWith('giantEagle')), g.told()); g.us.hurt(g.of('giantEagle')[0], 99, 'x', 'Test', 'arrow'); g.step(300); assert.ok(!a.mem.caught && !a.mem.ride && a.hp > 0, g.told()); } finally { g.free(); } });
+
+test('the wyvern hurts nobody until it stands on the ground, and not on ground somebody holds', () => {
+  const g = stage(null, [['guard', 0, 0], ['archer', 1.2, 0]]); try {
+    const u = g.us.recruit('wyvern', 0, 9); u.hp = u.maxHp = 90; for (const o of g.us.home) o.hp = o.maxHp = 60; let early = 0, shot = 0; g.step(1500, () => { const hurt = g.log.filter(e => e.type === 'hurt' && e.other === u.id).length; if (hurt > shot) { shot = hurt; early += +!!u.mem.ride; } return false; }); assert.ok(shot > 0, g.told()); assert.equal(early, 0, 'hurt from the air');
+    const land = g.log.find(e => e.type === 'slam' && e.id === u.id)!; assert.ok(land); assert.ok(g.us.home.every(o => Math.hypot(o.home[0] - land.pos[0], o.home[2] - land.pos[2]) > 1.4));
+  } finally { g.free(); }
+});

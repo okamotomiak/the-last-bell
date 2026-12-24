@@ -11,6 +11,10 @@ import { strike, raiderStrike } from './melee.ts';
 import { isRaiderKind } from './roster.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { dornakBrain, ride } from './dornak.ts';
+import { airborne } from './air.ts';
+import { mounted, mountOf } from './saddle.ts';
+import { irregular, sawRope, unseen } from './irregulars.ts';
+import { pikeBrain } from './pikes.ts';
 import { zombearBrain } from './zombear.ts';
 import { awaken, golemBrain, heart, vast } from './golem.ts';
 import { ROCKS } from './engines.ts';
@@ -32,6 +36,8 @@ export function defendersBefore(us: Units) {
 }
 
 export function defenderBrain(us: Units, u: Person) {
+  if (mounted(us, u) || airborne(us, u)) return;
+  if (u.mem.ride === 'air') { irregular(us, u); return; }
   if (u.mem.ride) return ride(us, u);
   if (u.type === 'dornak') return dornakBrain(us, u);
   if (u.type === 'golem') return golemBrain(us, u);
@@ -40,6 +46,8 @@ export function defenderBrain(us: Units, u: Person) {
   if (u.type === 'villager') return us.sim.realm?.think(u); const S = us.sim; u.pose = 0; u.poseT = 0; const due = (S.tick + u.i) % 6 === 0;
   if (S.traps.operate(u) || S.rigging.operate(u) || S.machines.operate(u)) return;
   if (ledge(us, u, due)) return;
+  if (irregular(us, u)) return; if (u.mem.job === 'own') u.mem.job = '';
+  if (!isBow(u.type) && sawRope(us, u)) return;
   if (due) { if (!us.high(u) && !(u.mem.job === 'mend' && works.get(u)?.kind === 'douse') && us.war.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'guard'; u.reason = ''; } } if (u.state === 'dodge') return;
   if (u.type === 'troll' || u.type === 'warg') {
     const troll = u.type === 'troll';
@@ -56,6 +64,7 @@ export function defenderBrain(us: Units, u: Person) {
   }
   if (isBow(u.type)) archer(us, u, due);
   else if (u.type === 'mason') mason(us, u, due);
+  else if (u.type === 'pikeman') pikeBrain(us, u);
   else guard(us, u, due);
 }
 /** Up on a deck there are no routes. When it burns they feel their way along it to boards that do not, or else jump down on the bell's side. */
@@ -80,6 +89,8 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
   const S = us.sim, n = S.nav, W = us.war, at = standing(us, x, y, z);
   const who = us.home.filter(u => ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down' && !u.b.gone), here: V3 = [x, y, z], no = (m: string) => S.emit('noway', 'bell', m, here); if (!who.length) return;
   if (at < 0) return no('Nobody can stand there');
+  // a griffin needs no stairs: it goes wherever there is room to land
+  for (const u of who) { const g = u.type === 'griffinKnight' && mountOf(us, u); if (g && W.at(g) !== W.comp[at]) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = n.height[at]; u.mem.oz = z; if (who.length === 1) return; } }
   const go = who.filter(u => W.at(u) === W.comp[at]), taken = us.home.filter(u => !ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down').map(u => u.home); if (!go.length) return no(n.height[at] > us.feet(who[0]) + 0.6 ? 'No way up. Build stairs' : us.high(who[0]) ? 'No way down. Build stairs' : 'No way there');
   const free: number[] = []; for (let dj = -16; dj <= 16; dj++) for (let di = -16; di <= 16; di++) { const i = (at % n.w) + di, j = (((at % n.n) / n.w) | 0) + dj; if (i < 0 || j < 0 || i >= n.w || j >= n.d) continue; const c = n.node(n.x(j * n.w + i), n.z(j * n.w + i), n.height[at]); if (W.comp[c] === W.comp[at] && Math.abs(n.height[c] - n.height[at]) < 0.6) free.push(c); }
   const far = (c: number) => Math.hypot(n.x(c) - x, n.z(c) - z); free.sort((a, b) => far(a) - far(b) || a - b);
@@ -111,9 +122,10 @@ function mark(us: Units, u: Person) {
   const S = us.sim, eye = us.eye(u), range = (REACH + (u.type === 'archer' ? bonus(u.career,2) : 0) + Math.min(4, Math.max(0, u.y - 0.9))) * (1 - 0.35 * S.weather.rain), list: { id: string; s: number; p: V3; why: string }[] = [];
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
-    if (o.type === 'captain' && u.type !== 'crossbow') continue;
+    if ((o.type === 'captain' && u.type !== 'crossbow') || unseen(o, u)) continue;
     const d = dist([o.x, o.y, o.z], eye); if (d > range) continue; let s = d, why = '';
     if (o.state === 'climb') { s -= 14; why = 'climbing'; } else if (o.mem.job === 'chop' && o.hold) { s -= 10; why = 'at the timber'; } else if (o.mem.job === 'ladder') { s -= 8; why = 'carrying a ladder'; } else if (o.engine) { s -= 5; why = 'working an engine'; } else if (o.type === 'captain') { s -= 7; why = 'giving the orders'; }
+    if (o.mem.step === 'rope') { s -= 14; why = 'on a rope'; } else if (o.type === 'powderGoblin') { s -= 9; why = 'carrying powder'; } else if (o.mem.step === 'ring') { s -= 14; why = 'calling up the dead'; }
     if (o.type === 'zombear') { s -= 9; why ||= 'a zombie bear'; }
     if (o.state === 'capture') { s -= 20; why = 'at the bell'; } if (o.state === 'retreat') s += 25; if (o.state === 'fallen') s += 6; if (o.type === 'shield') s += 5; if (u.mem.mark === o.id) s -= 2; if (S.orders.target === o.id || (o.engine && S.orders.target === o.engine)) { s -= 40; why = 'as ordered'; }
     list.push({ id: o.id, s, p: [o.x, heart(o) + 0.25, o.z], why });

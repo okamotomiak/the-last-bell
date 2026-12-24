@@ -29,6 +29,7 @@ export { TROOP_COST };
 // Formation prices include the three riders. Each body earns only its own
 // share of XP and scouting value, even after the bowmen dismount.
 export function bodyCost(type: RaiderType) {
+  if (type === 'batSwarm') return 1; // the flock's price, by the head
   return type === 'dornak' ? TROOP_COST.dornak - DORNAK_RIDERS * TROOP_COST.bowman : TROOP_COST[type];
 }
 export const dornaksIn = (n: number) => n < 9 || n % 3 ? 0 : n < 24 ? 1 : 2;
@@ -57,6 +58,22 @@ export function waveBudget(n: number, level: Level, village: boolean) {
     : opening[n - 1] ?? 378 + 13 * (n - 10) + 39 * Math.floor((n - 10) / 5);
   // Even the first Easy raid needs room for a mixed vanguard.
   return Math.max(n >= 3 ? 35 : 15, Math.round(base * scale));
+}
+
+/** Who else comes, one lesson at a time: from which wave, how often after that, and at most how many. They are paid for like anybody else, so a raid with them has fewer footmen. */
+type Guest = [type: RaiderType, from: number, every: number, most: number];
+const GUESTS: Record<'classic' | 'fantasy', Guest[]> = {
+  classic: [['batSwarm', 5, 4, 3], ['sapper', 6, 2, 4], ['stealthGrappler', 7, 3, 4], ['mountedArcher', 8, 4, 4]],
+  fantasy: [['powderGoblin', 4, 2, 5], ['harpy', 5, 3, 3], ['necromancer', 7, 4, 2], ['siegeGiant', 9, 3, 3], ['wyvern', 11, 4, 2]],
+};
+/** Never more than a third of what a raid can spend, so that the ranks everybody knows still make up most of it. */
+export function guests(raid: RaidBudget, army: 'classic' | 'fantasy', n: number, village: boolean) {
+  let share = raid.left / 3;
+  for (const [type, from, every, most] of GUESTS[army]) {
+    const since = n - from - (village ? 1 : 0); if (since < 0 || since % every) continue;
+    const count = Math.min(most, 1 + Math.floor(since / 8), Math.floor(share / TROOP_COST[type]));
+    if (count > 0) { raid.recruit(type, count); share -= count * TROOP_COST[type]; }
+  }
 }
 
 /** No free escorts, difficulty multipliers or substitutions after purchase. */
@@ -129,6 +146,7 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Leve
   if (n >= 2) raid.recruit('bowman');
   if (n >= 3) raid.recruit('shield');
   if (trolls > 1) raid.recruit('troll', trolls - 1);
+  guests(raid, 'fantasy', n, village);
   const elite = Math.min(5, Math.floor(n / 12));
   raid.fill(adapt({ footman: 10 - elite, warg: 6, orc: 5 + elite,
     ...(n >= 2 && { bowman: 5 }), ...(n >= 3 && { shield: 4 }) },intel,army,seed,n));

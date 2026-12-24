@@ -277,3 +277,23 @@ test('whoever walks up to a log on the ground lifts hip and knee over it, withou
   } finally { Object.assign(art, { logs: undefined }); }
   assert.ok(deep < .05, `a boot goes ${deep} m into the log`); assert.ok(high > .33, `the boots only rise ${high} m`); assert.ok(jerk < .09, `${jerk} m from one tick to the next`);
 });
+
+test('the look survives recorded gait, detached parts and growing a full pose texture', () => {
+  const actor = actors.guard, at = new Matrix4();
+  actor.begin();
+  try {
+    for (let i = 0; i < 35; i++) {
+      assert.ok(actor.start('guard', undefined, i % 12));
+      actor.shut(at.makeTranslation(i, 0, 0));
+      actor.set(27, at, 0);
+      actor.bone(0, at);
+    }
+    const { data, width } = actor['poses'].value.image;
+    assert.ok(width > 28 * 4);
+    for (let i = 0; i < 35; i++) {
+      assert.equal(data![(width * (i + 1) - 4) * 4], i % 12);
+      const last = new Matrix4().fromArray(data as Float32Array, i * width * 4 + 27 * 16);
+      assert.deepEqual(last.elements, at.makeTranslation(i, 0, 0).multiply(actor['binds'][0]).elements.map(Math.fround));
+    }
+  } finally { actor.begin(); }
+});

@@ -101,6 +101,8 @@ export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Bat
   }
 }
 
+/** What only the reinforcements carry. Fetched when the first of them is drawn, see scripts/pack-props.mjs. */
+export const loadGear = () => gear ??= loader.loadAsync('/reinforce-kit.glb').then(gltf => prepareKit(gltf.scene)); let gear: Promise<Retinue> | undefined;
 let pending: Promise<Retinue> | undefined;
 export function loadKit() {
   return (pending ??= loader

@@ -1,5 +1,5 @@
 // A catch releases one existing joint. Everything above it is left to the normal solver.
-import { wirePoints, wireError, controlAt, cleanRig, inRect, label, payoutError, type Rig, type V3 } from './model.ts';
+import { lockedCastle, wirePoints, wireError, controlAt, cleanRig, inRect, label, payoutError, type Rig, type V3 } from './model.ts';
 import { add, rot } from './math.ts';
 import { forget } from './defenders.ts';
 import type { Link, Simulation, Body } from './sim.ts';
@@ -22,7 +22,7 @@ export class Rigging {
   private member(id: string) {
     const s = this.S,
       f = s.bp.fastenings.find((x) => x.id === id && x.kind === 'rope');
-    if (!f || s.s.fixed) return;
+    if (!f || lockedCastle(s.s)) return;
     const p = s.bp.pieces.find((x) => x.id === f.a);
     const l = s.links.find((x) => x.id === id && x.kind === 'rope' && x.b.id === f.a && (x.retainer ? 'ground' : x.a?.id ?? 'ground') === f.b);
     if (!p || p.fixed || !l || s.bp.pieces.some((x) => x.id === f.b && x.fixed)) return;

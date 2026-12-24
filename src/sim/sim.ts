@@ -22,6 +22,7 @@ import { Nav, type Solid } from './nav.ts';
 import { lineRating, lineStress } from './cablePhysics.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
 import { LEAST, vast as colossal } from './golem.ts';
+import { call } from './saddle.ts';
 import { Units } from './units.ts';
 import { Engines } from './engines.ts';
 import {Mechanisms} from './mechanisms.ts';
@@ -238,6 +239,7 @@ export class Simulation {
       }
       this.forceFrame=true;
     }
+    else if (cmd.type === 'summon') { if (this.realm) this.realm.summon(cmd.who); else call(this.units, cmd.who); this.forceFrame = true; }
     else if(cmd.type==='lever')this.machines.summon(cmd.id,cmd.cancel);
     else if (cmd.type === 'rope') this.rigging.order(cmd.id, cmd.action);
     else if (cmd.type === 'rig') this.rigging.configure(cmd.id, cmd.rig);

@@ -15,7 +15,8 @@ import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
 import { FOLK } from '../../sim/units.ts';
-import { HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
+import { CALLS } from '../../sim/survival.ts';
+import { HELP, HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
 import { TROOP_COST, bodyCost, engineCost } from '../../sim/armies.ts';
 import { unlockAfter } from '../../sim/unlocks.ts';
 import { gripOf, limpOf, type Scar } from '../../sim/wounds.ts';
@@ -427,6 +428,20 @@ unit('knight', [], {
   good: ['The last gap before the bell', 'Meeting axemen at the foot of the wall'], bad: ['Boulders, which do not care about armour', 'Being surrounded far from help'], also: ['guard', 'healer', 'captain'],
   know: { text: 'William Marshal made his name in tournaments, where a beaten knight had to buy himself free. As an old man he reckoned he had beaten about 500 knights. He went on to govern England for a boy king.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/Sir_William_Marshal/' },
 });
+unit('pikeman', [['Reach', '3 m, only straight ahead']], {
+  what: 'A soldier with a pike almost four metres long. Two ranks of them can stop a charge.',
+  how: ['Pikemen plant their feet and turn to whatever comes straight at them. Horses, wargs and anything that runs at the points gets hurt the most.', 'A pike is slow to turn. From the side, or right up close, it is only a long stick.'],
+  steps: ['In Survival, hold wave 6. In The Long Siege, research Pike drill.', 'Set two or three side by side across a gate or a gap, and a second rank just behind them.', 'Put a guard on each flank.'],
+  good: ['A straight lane with walls on both sides', 'Horses, wargs, trolls and the Dornak'], bad: ['Bowmen, who never come within reach', 'Anyone who gets round the side', 'Boulders'], also: ['guard', 'warg', 'mountedArcher'],
+  know: { text: 'In 1391 the lord of Milan ordered that a pike must be at least ten feet long. Pikes went on growing after that.', source: 'Wikipedia, Pike (weapon)', url: 'https://en.wikipedia.org/wiki/Pike_(weapon)' },
+});
+unit('griffinKnight', [['Flies to', 'A tower with nobody left on it']], {
+  what: 'An elf knight on a griffin. When a tower is lost, they fly over the wall and hold it.',
+  how: ['They wait on the ground until a tower or a high deck stands empty or has only raiders on it. Then they take off, land and stay there.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
+  steps: ['In Survival, hold wave 9. In The Long Siege, research High eyrie.', 'Place them in the open, where the wings have room.', 'Leave clear deck on top of your towers. They cannot land in a crowd.'],
+  good: ['Towers that are cut off', 'Taking back a deck from a few raiders'], bad: ['Bowmen, while they are coming in to land', 'A deck full of raiders, with nowhere to put four feet down'], also: ['watchtower', 'knight', 'griffin'],
+  know: { text: 'Greek and Roman writers believed that griffins lived in Central Asia, where they guarded gold. One-eyed people on horses were said to come and steal it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },
+});
 unit('villager', [], {
   what: 'The people you are doing this for. They farm, saw, cut stone, think and heal.',
   how: ['A villager without work walks to the first building with a free place. Every soldier you hire was a villager a moment before.', 'When raiders get inside, villagers run and hide. Nothing comes in until it is quiet again.'],
@@ -563,6 +578,119 @@ raider('torch', [['Found in', 'The Long Siege']], {
   steps: ['They come from the third wave on, a few at a time.', 'They go for whatever burns and can be reached.', 'Once something is alight they move on.'],
   good: ['Buildings outside the wall', 'Houses packed tightly together'], bad: ['Archers with a clear view of the road', 'A stone wall, and gaps of a metre or more between buildings', 'Masons, who put fires out'], also: ['farm', 'mason', 'archer'],
   know: { text: 'Burning the countryside was a plan, not an accident. In the autumn of 1355 the Black Prince rode from Bordeaux to Narbonne and back. His men burned some 500 castles, towns and villages in two months.', source: 'Warfare History Network', url: 'https://warfarehistorynetwork.com/?p=12641' },
+});
+
+// ---- reinforcements ----
+raider('sapper', [['Army', 'Classic'], ['Looks for', 'The post that carries the most']], {
+  what: 'A miner with a pick. He finds the one post that holds everything else up.',
+  how: ['Sappers leave your people alone if they can. They walk to the post with the most weight on it and swing at its foot.', 'If two posts share the weight, there is no single one worth all that work.'],
+  steps: ['Look for the little flame on his helmet.', 'He sets his feet and swings the pick.', 'When the post goes, so does whatever stood on it.'],
+  good: ['A deck on four thin posts', 'The post that holds up a trap'],
+  bad: ['Put a second post beside the first', 'Hit him in the middle of a swing. The blow never lands', 'Archers with a view of the foot of the wall'], also: ['post', 'brace', 'plank'],
+  know: { text: 'In 1215 King John had a tunnel dug under a tower of Rochester Castle. He sent for forty of the fattest pigs, whose fat fed the fire that brought it down.', source: 'Wikipedia, Rochester Castle', url: 'https://en.wikipedia.org/wiki/Rochester_Castle' },
+});
+raider('stealthGrappler', [['Army', 'Classic'], ['Carries', 'One hook, three knives'], ['Climbs', 'Where nobody stands watch']], {
+  what: 'A masked climber who crawls through the grass and comes over the wall on a rope.',
+  how: ['Nobody shoots at a grappler who lies low, unless they come close.', 'They pick a stretch of wall that nobody is guarding, throw a hook and climb hand over hand. On top they throw three knives, and then they fight with a short blade.'],
+  steps: ['Watch for something dark in the grass.', 'The hook swings twice and flies.', 'On the wall the knives come out, one after another.'],
+  good: ['A long wall with one guard on it', 'Archers with their backs turned'],
+  bad: ['Stand a guard on every stretch of wall. They cut the rope', 'Hit them on the rope. The fall does the rest'], also: ['ladderman', 'guard', 'archer'],
+  know: { text: 'The grappling hook is about as old as the Roman navy. It was invented around 260 BC, to catch hold of enemy ships.', source: 'Wikipedia, Grappling hook', url: 'https://en.wikipedia.org/wiki/Grappling_hook' },
+});
+raider('mountedArcher', [['Army', 'Classic'], ['Needs', 'Open ground to turn in']], {
+  what: 'An archer on a fast bay horse. She never stops, and she never comes close.',
+  how: ['She rides wide circles in front of your walls and shoots from the saddle.', 'The horse and the rider are two bodies. Without its rider the horse runs home. Without her horse she fights on foot, like any bowman.'],
+  steps: ['The horse canters out to one side.', 'She turns in the saddle, draws and shoots.', 'Then she comes round again.'],
+  good: ['Archers in the open', 'A flat field with nothing on it'],
+  bad: ['Pits, stakes and walls on the field. Narrow ground stops the horse', 'Aim at the horse. It is the bigger target', 'Merlons and shields for your archers'], also: ['bowman', 'pit', 'pikeman'],
+  know: { text: 'Riders from Parthia would pretend to flee at full gallop, then turn round in the saddle and shoot whoever came after them. People still call it a Parthian shot.', source: 'Wikipedia, Parthian shot', url: 'https://en.wikipedia.org/wiki/Parthian_shot' },
+});
+raider('batSwarm', [['Army', 'Classic'], ['In a swarm', '5 bats'], ['Harm', 'Next to none']], {
+  what: 'Five bats that fly in the faces of your archers. They hardly bite, but nobody can aim.',
+  how: ['Bats go for archers and crossbows who stand close together. While they flutter about, every shot goes wide and takes longer.', 'After a while they have had enough and fly away. Each bat falls to one hit.'],
+  steps: ['They come in high, over the wall.', 'They circle the heads of your archers.', 'The next group of raiders uses the time to cross the field.'],
+  good: ['Six archers on one deck', 'The moment before a charge'],
+  bad: ['Spread your archers over two or three places', 'Keep a guard beside them. Swords work well on bats'], also: ['archer', 'crossbow', 'harpy'],
+  know: { text: 'Vampire bats can run. They bound along on their folded wings, which are much stronger than their legs.', source: 'Wikipedia, Common vampire bat', url: 'https://en.wikipedia.org/wiki/Common_vampire_bat' },
+});
+raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', 'Reaches both sides']], {
+  what: 'A goblin with a keg of powder on its back and no plan for afterwards.',
+  how: ['It runs at the thickest crowd it can find, stops, lights the fuse and blows up.', 'Any hit while the fuse burns puts it out. If the goblin falls on the way, the keg stays quiet.'],
+  steps: ['Small, fast and leaning forward.', 'It stops and a spark appears.', 'One second later everyone near it is on the ground.'],
+  good: ['Guards packed into a gate', 'A row of pikes, shoulder to shoulder'],
+  bad: ['Shoot it early. It has little health', 'Hit it once while the fuse burns', 'Leave a step of space between your people'], also: ['archer', 'pikeman', 'caltrops'],
+  know: { text: 'A petard was a small bomb for blowing in gates. To be hoist with your own petard means to be lifted into the air by your own bomb. Shakespeare used it in Hamlet.', source: 'Wikipedia, Petard', url: 'https://en.wikipedia.org/wiki/Petard' },
+});
+raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying about']], {
+  what: 'A mountain of a man who tidies up your rubble by throwing it at you.',
+  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'With no stones to pick up it walks to the wall and uses its fists.'],
+  steps: ['It walks to a fallen stone.', 'It lifts in stages: knees, lap, chest, and up.', 'The stone flies like one from a catapult.'],
+  good: ['A field full of broken wall', 'Tall walls with no braces'],
+  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble between waves', 'Ballista bolts and mangonel stones'], also: ['catapult', 'brace', 'troll'],
+  know: { text: 'The basalt columns of the Giant’s Causeway in Northern Ireland fit together so neatly that people said a giant, Finn McCool, had built them.', source: 'Wikipedia, Giant', url: 'https://en.wikipedia.org/wiki/Giant' },
+});
+raider('necromancer', [['Army', 'Fantasy'], ['Raises', 'Each of the fallen once']], {
+  what: 'An old man with a cracked bell on his staff. When he rings it, the fallen get up again.',
+  how: ['He walks behind the others and stops where people have fallen. He rings for three seconds, and those nearby rise as zombies, whichever side they were on.', 'Nobody rises twice. Any hit while he rings breaks it off.'],
+  steps: ['He stays out of the fight.', 'He plants the staff and the bell swings.', 'The dead get up and walk for him.'],
+  good: ['Long fights in one spot', 'Your own fallen guards, close to the gate'],
+  bad: ['Focus on him. He has little health', 'Hit him while he rings', 'Fight in more than one place, so the fallen lie far apart'], also: ['zombie', 'archer', 'captain'],
+  know: { text: 'The oldest story of someone calling up the dead is in Homer’s Odyssey. Odysseus digs a pit, pours in blood and waits for the ghosts to come and drink.', source: 'Wikipedia, Necromancy', url: 'https://en.wikipedia.org/wiki/Necromancy' },
+});
+raider('harpy', [['Army', 'Fantasy'], ['Takes', 'Somebody who stands alone']], {
+  what: 'Half woman, half bird of prey. She picks up whoever stands alone and flies off with them.',
+  how: ['She circles, looking for an archer or a guard with nobody next to them. She dives, takes hold with both feet and carries them out of the castle.', 'If she is hit hard enough or killed, she lets go. A giant eagle can take her captive back.'],
+  steps: ['She circles high over the wall.', 'She folds her wings and drops.', 'She climbs away slowly, because people are heavy.'],
+  good: ['One archer on one tower', 'A sentry at the far end of a wall'],
+  bad: ['Post people in pairs. She leaves pairs alone', 'Shoot while she is carrying someone and slow'], also: ['archer', 'giantEagle', 'batSwarm'],
+  know: { text: 'The name means snatcher. In ancient Greece, when somebody vanished without a trace, people said that the harpies had carried them off.', source: 'Wikipedia, Harpy', url: 'https://en.wikipedia.org/wiki/Harpy' },
+});
+raider('wyvern', [['Army', 'Fantasy'], ['Lands beside', 'Your engines']], {
+  what: 'A two-legged dragon that goes for the people who work your engines.',
+  how: ['It flies in over the wall and looks for clear ground next to a ballista or a mangonel. It cannot hurt anyone until it stands on its own feet.', 'On the ground it bites, and it sweeps the crew away with its shoulders.'],
+  steps: ['A long shadow crosses the yard.', 'It lands beside an engine and folds its wings.', 'The crew runs, or wishes it had.'],
+  good: ['A lone ballista with space around it', 'A crew without guards'],
+  bad: ['Fill the ground beside your engines with people or walls. It needs room to land', 'Guards and pikes once it is down', 'Ballista bolts while it flies in'], also: ['ballista', 'mangonel', 'pikeman'],
+  know: { text: 'Count the legs. In heraldry a dragon has four, and a wyvern has only two, along with its wings and a pointed tail.', source: 'Wikipedia, Wyvern', url: 'https://en.wikipedia.org/wiki/Wyvern' },
+});
+
+// ---- help from outside, and mounts ----
+const helper = (k: RaiderType, more: Fact[], t: Text) => add('people', k, RAIDERS[k].name, k, [['Health', `${FOLK[k].hp} hits`], ['Wave cost', `${TROOP_COST[k]} points, it comes with its rider or a call`], ['Kill XP', String(bodyCost(k))], ...more], t);
+const calling = (who: 'horn' | 'eagle'): Fact[] => [['In Survival', `${price(CALLS[who].price)}, for one battle`], ['In the Long Siege', `${priceText(HELP[who].price)}, again after ${HELP[who].rest} s`]];
+helper('reliefCavalry', calling('horn'), {
+  what: 'Blow the horn, and six knights ride in along one side of the field.',
+  how: ['Each knight makes one charge with the lance. After that they draw swords and stay to fight.', 'They need a clear way in. If both sides are walled off, nobody comes and the horn is not used up.'],
+  steps: ['Buy a relief horn before a wave in Survival. In The Long Siege, research Knights.', 'Leave one side of the field open.', 'Wait until the raiders are bunched up in front of your wall, then press Blow the horn.'],
+  good: ['A crowd in the open', 'Engines with their crews'], bad: ['Pits and walls in their path', 'Pikes, and a narrow lane'], also: ['knight', 'warhorse', 'captain'],
+  know: { text: 'Vienna was saved by riders in 1683. About 18,000 horsemen came down the hills at once, the largest cavalry charge in history.', source: 'Wikipedia, Battle of Vienna', url: 'https://en.wikipedia.org/wiki/Battle_of_Vienna' },
+});
+helper('giantEagle', calling('eagle'), {
+  what: 'One eagle, one favour. It comes when called, does one job and flies home.',
+  how: ['If a harpy has carried somebody off, the eagle takes them back and sets them down on their feet.', 'Otherwise it circles over the raiders and strikes at engine crews who have no cover.'],
+  steps: ['Buy an eagle call before a wave in Survival. In The Long Siege, research High eyrie.', 'Save it for a harpy, or for a catapult you cannot reach.', 'Press Call the eagle.'],
+  good: ['Bringing back a captive', 'Catapult crews in the open'], bad: ['Bowmen', 'Crews under a roof, like the ones in a ram'], also: ['harpy', 'crew', 'griffinKnight'],
+  know: { text: 'A golden eagle in a dive can reach 240 to 320 kilometres an hour. That is as fast as a racing car.', source: 'Wikipedia, Golden eagle', url: 'https://en.wikipedia.org/wiki/Golden_eagle' },
+});
+helper('warhorse', [['Carries', 'A relief knight']], {
+  what: 'The grey horse under a relief knight. It is trained to run at people.',
+  how: ['It gathers speed over open ground and hits hardest at a gallop.', 'If its knight falls it carries on for a bit and then leaves. If the horse falls, the knight gets up and fights on foot.'],
+  steps: ['It comes in along the edge of the field.', 'It charges once.', 'It stands and turns on the spot while the knight fights.'],
+  good: ['Open ground'], bad: ['Pikes', 'Pits, snares and spikes'], also: ['reliefCavalry', 'pikeman', 'pit'],
+  know: { text: 'Knights did not ride giants. The Museum of London looked at bones, pictures and old texts, and most warhorses turned out to be 14 to 15 hands high, the size of a large pony.', source: 'Wikipedia, Destrier', url: 'https://en.wikipedia.org/wiki/Destrier' },
+});
+helper('bayHorse', [['Carries', 'A mounted archer']], {
+  what: 'The brown horse under a mounted archer. It holds its line while she shoots.',
+  how: ['It canters in wide circles and needs open ground to do it.', 'If she falls it goes home. If the horse falls, she lands beside it and fights on foot.'],
+  steps: ['It keeps its distance from your walls.', 'It holds a steady line while she shoots.', 'It turns wide and comes back.'],
+  good: ['A flat, empty field'], bad: ['Anything built on that field', 'Archers who aim at the horse'], also: ['mountedArcher', 'pit', 'snare'],
+  know: { text: 'A Mongol warrior took three to five horses to war and changed between them. His horse came when he whistled and followed him about like a dog.', source: 'Wikipedia, Mongol horse', url: 'https://en.wikipedia.org/wiki/Mongol_horse' },
+});
+helper('griffin', [['Carries', 'A griffin knight']], {
+  what: 'Eagle in front, lion behind. It takes a griffin knight wherever the stairs do not go.',
+  how: ['It jumps off with its hind legs, beats up over the wall and comes down with its claws out.', 'It needs clear space to land. If somebody takes the tower first, it turns back.'],
+  steps: ['It crouches and leaps.', 'It tucks in its claws and flies.', 'It flares its wings and lands on all four feet.'],
+  good: ['Reaching a tower with no way up'], bad: ['Arrows while it lands', 'A crowded deck'], also: ['griffinKnight', 'watchtower', 'bowman'],
+  know: { text: 'A golden breastplate from a Scythian king’s grave shows griffins attacking a horse. Greek goldsmiths probably made it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },
 });
 
 // ---- raider engines ----

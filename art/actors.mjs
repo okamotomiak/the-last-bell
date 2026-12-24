@@ -11,6 +11,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { MeshoptSimplifier as simplify } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { read } from './tripo-source.mjs';
+import { elf } from './elf.mjs';
 import fs from 'fs';
 import * as T from 'three';
 const folder = process.argv[2];
@@ -40,7 +41,11 @@ function raw(name) {
   }
   let [{ p, idx, uv, tex }] = read(path.join(folder, name === 'zombie' ? 'LastBell-Zombie.glb' : name + '.glb'));
   let points = [];
-  for (let i = 0; i < p.length; i += 3) points.push([-p[i + 2], p[i + 1] + 0.5, p[i]]);
+  // The reinforcements stand on their own ground plane. The first cast was centred on the hips.
+  const lift = Math.min(...p.filter((_, i) => i % 3 === 1)) > -0.1 ? 0 : 0.5;
+  for (let i = 0; i < p.length; i += 3) points.push([-p[i + 2], p[i + 1] + lift, p[i]]);
+  // This one faces +z already.
+  if (name === 'griffinKnight') points = points.map(([x, y, z]) => [z, y, -x]);
   return { points, idx, uv, tex };
 }
 
@@ -212,12 +217,16 @@ async function wolf() {
 // Fit the shoulders, elbows, knees and grips to each body's own arm span.
 // Inverse binds scale the chains to meet the existing weapon and foot sockets.
 function man(name) {
+  if (name === 'griffinKnight') return elf(raw(name), rest, simplify);
   let { points, idx, uv, tex } = raw(name);
   const troll = name === 'troll',
     dead = name === 'zombie',
     apron = name === 'goodwife',
     worker = apron && points.some(([x]) => Math.abs(x) > .38),
-    broad = troll || name === 'orc';
+    broad = troll || name === 'orc' || name === 'siegeGiant',
+    steep = name === 'stealthGrappler';
+  // Set by eye over a plot of the points: arms that hang almost straight down beside a cloak, a shield on the shoulder, or long goblin arms.
+  const set = { stealthGrappler: [[.105, .775, .005], [.14, .635, .005], [.158, .485, .03]], siegeGiant: [[.17, .785, 0], [.265, .63, -.01], [.335, .47, .025]], powderGoblin: [[.118, .725, -.028], [.185, .595, -.006], [.262, .468, .072]] }[name]?.map(a => V(...a));
   const sample = (f, which) => {
     let a = points.filter(f);
     if (!a.length) throw Error(name + ' missing landmark ' + which);
@@ -239,7 +248,7 @@ function man(name) {
   const arm = (x, low = 0.46) => sample((p) => Math.abs(Math.abs(p[0]) - x) < 0.015 && p[1] > low, x);
   // The troll's arms hang nearly vertically. The farthest point on X
   // is its forearm, and its fingers extend below the knees.
-  const shoulder = troll ? V(.185,.745,-.024) : apron && !worker ? V(.101,.775,.001) : worker
+  const shoulder = set ? set[0] : troll ? V(.185,.745,-.024) : apron && !worker ? V(.101,.775,.001) : worker
     ? V(0.103, 0.794, -0.021)
     : dead
       ? V(0.114, 0.779, -0.027)
@@ -247,12 +256,12 @@ function man(name) {
   // The socket belongs in the palm. A dropped arm projects a shorter
   // finger length on X than a T-pose does.
   const reach = arm(tip - 0.038).sub(shoulder).normalize();
-  const hand = troll ? V(.282,.322,.135) : worker
+  const hand = set ? set[2] : troll ? V(.282,.322,.135) : worker
     ? V(0.407, 0.789, -0.004)
     : dead
       ? V(0.276, 0.531, 0.052)
       : arm(tip - reach.x * (broad ? 0.069 : 0.061));
-  let elbow = troll ? V(.26,.523,.025) : apron && !worker ? V(.186,.647,.014) : worker
+  let elbow = set ? set[1] : troll ? V(.26,.523,.025) : apron && !worker ? V(.186,.647,.014) : worker
     ? V(0.258, 0.798, -0.025)
     : dead
       ? V(0.201, 0.647, -0.004)
@@ -299,7 +308,7 @@ function man(name) {
   // Keep the open fingers proportional after retargeting short forearms.
   if (!dead) {
     // On steep A-poses the boots also project past the elbow plane.
-    const extent = (p) => (troll ? Math.abs(p[0]) > .204 && p[1] > .18 : Math.abs(p[0]) > elbow.x && p[1] > 0.36)
+    const extent = (p) => (troll ? Math.abs(p[0]) > .204 && p[1] > .18 : Math.abs(p[0]) > elbow.x && p[1] > (steep ? .435 : 0.36))
       ? V(Math.abs(p[0]), p[1], p[2]).sub(hand).dot(b) : 0;
     const length = Math.max(...points.map(extent));
     const shrink = Math.min(1, (broad ? 0.106 : 0.091) / (length * foreScale));
@@ -331,6 +340,10 @@ function man(name) {
     if (troll) {
       const inside = .191 - .055 * s(y,.56,.76);
       sleeve = s(x,inside-.022,inside+.022) * s(y,.175,.22) * (1-s(y,.72,.823)) * s(z,-.16,-.075);
+    }
+    if (steep) { // the gap between the arm and the body, measured down the sleeve; the cloth below the hand stays with the hips
+      const inside = y > .7 ? .085 : y > .6 ? lerp(.118, .085, (y - .6) / .1) : lerp(.129, .118, Math.max(0, y - .5) / .1);
+      sleeve = s(x, inside - .012, inside + .012) * s(y, .425, .45) * (1 - s(y, .79, .845));
     }
     if(apron && !worker) {
       // Follow the sloped sleeve rather than raising the bodice with the arm.
@@ -450,6 +463,6 @@ async function save(name) {
 }
 
 for (let name of names) {
-  if (!/^[a-z]+$/.test(name)) throw Error('Unexpected unit name');
+  if (!/^[a-zA-Z]+$/.test(name)) throw Error('Unexpected unit name');
   await save(name);
 }

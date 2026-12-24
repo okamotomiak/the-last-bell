@@ -12,8 +12,11 @@ export type Kind =
 /** Buildings of the Long Siege. Villagers work in them. */
 export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer' | 'pile' | 'barracks';
 export type FastenKind = 'rope' | 'iron' | 'mortar';
-export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'villager';
-export type RaiderType = 'warg' | 'zombie' | 'zombear' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'dornak' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew' | 'torch';
+export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'griffinKnight' | 'villager';
+export type RaiderType = 'warg' | 'zombie' | 'zombear' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'dornak' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew' | 'torch'
+  | 'sapper' | 'stealthGrappler' | 'mountedArcher' | 'batSwarm' | 'powderGoblin' | 'siegeGiant' | 'necromancer' | 'harpy' | 'wyvern' | Helper;
+/** They come with somebody else or answer a call, and are never placed or hired by themselves. */
+export type Helper = 'reliefCavalry' | 'giantEagle' | 'warhorse' | 'bayHorse' | 'griffin';
 /** Sandbox allegiance belongs to the instance, not the species or profession. */
 export type Fighter = RaiderType | Exclude<UnitKind, 'villager'>;
 export type FieldKind = Fighter | 'villager';
@@ -116,7 +119,7 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Group<T extends Fighter = RaiderType> { t: number; count: number; type?: T; /** the side of the yard they come in on */ from?: 'left' | 'right'; /** whose name the first of them carries */ nameId?: string }
 // A mounted group enters together. Saved mounts can have fewer riders.
 export const DORNAK_RIDERS = 3;
-export const raidBodies = (type?: Fighter) => type === 'dornak' ? 1 + DORNAK_RIDERS : 1;
+export const raidBodies = (type?: FieldKind) => type === 'dornak' ? 1 + DORNAK_RIDERS : type === 'batSwarm' ? 5 : type === 'mountedArcher' || type === 'griffinKnight' || type === 'reliefCavalry' ? 2 : 1;
 /** Default raider crews, shared by the simulation, briefing and headcount. */
 export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, rocks: 0, ram: 4, tower: 4 };
 export interface EngineSpec {
@@ -145,6 +148,8 @@ export interface Scenario {
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
   bell: V3; ring: number; markY: number; // bell = ground point under the bell
   groups: Group<Fighter>[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
+  /** Help that can be sent for, and how many times: six relief knights, or the giant eagle. */
+  calls?: { horn?: number; eagle?: number };
   /** set to false when driving every raider off should not end the run early */
   repel?: boolean;
   /** Holding the bell is not enough here, this has to be done as well. */
@@ -156,7 +161,7 @@ export interface Scenario {
   roadOrders?: boolean;
   /** the Long Siege: stores, houses, ideas and the wave it has reached */
   village?: Village;
-  /** prebuilt castle, locked in the editor but destructible in battle */
+  /** Full-size destructible castle terrain. Challenge layouts also lock the starter pieces. */
   fixed?: true;
   /** structures outside the build grid, including arches over the gates */
   scenery?: Box[];
@@ -211,6 +216,8 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   mason: { cost: 12, name: 'Mason', hp: 3, blurb: 'Repairs joints and puts out fires during the siege.' },
   crossbow: { cost: 18, name: 'Crossbow', hp: 3, blurb: 'Slow to load. The bolt goes through shields and hits twice as hard.' },
   knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
+  pikeman: { cost: 16, name: 'Pikeman', hp: 4, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
+  griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies over the wall to hold a tower that has been cut off. Needs a clear place to land.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Works in the nearest building with a free place, and hides when raiders get in.' },
 };
 /** Pieces for every mode. Buildings belong to the Long Siege alone. */
@@ -220,7 +227,7 @@ export const isBuilding = (k: string | undefined): k is BuildingKind => !!k && S
 /** People any yard can have. The rest come with the Long Siege. */
 export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
 /** Shoots from a distance. */
-export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman' || k === 'orcbow';
+export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman' || k === 'orcbow' || k === 'mountedArcher';
 /** Holds a gap and fights hand to hand. */
 export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight';
 export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn(SPEC, k);
@@ -243,7 +250,7 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + fasteningCost(f,b.pieces), 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+const SPOKEN: Record<string, string> = { stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', griffinKnight: 'Griffin knight', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function pieceLabel(id: string, piece?: Piece) {
@@ -261,7 +268,7 @@ export function woundOrigin(by: string, body: Pick<import('./tune.ts').BodyMeta,
   if (body?.animal) return fittings[body.animal].label + ' ' + by.split('-').at(-1)!.padStart(2, '0');
   if (body?.kind === 'unit') return body.nameId ?? by;
   const piece = body?.fitting ?? bp.pieces.find(p => p.id === by);
-  if (!body && !piece && !/^[a-z]+-\d+$/.test(by)) return undefined;
+  if (!body && !piece && !/^[a-zA-Z]+-\d+$/.test(by)) return undefined;
   return pieceLabel(by, piece);
 }
 
@@ -272,7 +279,7 @@ export function label(id: string) {
   if (id.startsWith('limb-')) return `The golem’s broken ${id[5] === 'a' ? 'arm' : 'leg'}`;
   if (id === 'bell') return 'Bell';
   if (id === 'east-bell') return 'East bell';
-  const m = /^(frame-)?([a-z]+)-(\d+)([a-z]*)$/.exec(id);
+  const m = /^(frame-)?([a-zA-Z]+)-(\d+)([a-z]*)$/.exec(id);
   if (!m) return id;
   return `${m[1] ? 'Frame ' : ''}${m[1] ? m[2] : SPOKEN[m[2]] ?? m[2][0].toUpperCase() + m[2].slice(1)} ${m[3].padStart(2, '0')}${m[4]}`;
 }
@@ -612,9 +619,16 @@ export const rubbleObb = (r: Rubble): OBB => ({
   h: r.kind === 'log' ? [r.dims[0], r.dims[1] / 2, r.dims[0]] : [r.dims[0] / 2, r.dims[1] / 2, r.dims[2] / 2],
   ax: [rot(r.q, WORLD[0]), rot(r.q, WORLD[1]), rot(r.q, WORLD[2])],
 });
+// Budget for bodies on screen, including the riders spawned with each Dornak.
+export const SANDBOX_TEAM_LIMIT = 240;
+export const defenderCount = (units: readonly Unit[], except?: string) =>
+  units.reduce((n, v) => n + (v.id === except ? 0 : raidBodies(v.kind)), 0);
+export const blueprintUnitLimit = (s: Scenario) => s.id === 'sandbox' ? SANDBOX_TEAM_LIMIT : 60;
+
 /** Why a defender cannot stand here, or null. */
 export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario): string | null {
-  if (s.id === 'sandbox' && units.filter(v=>v.id!==u.id).length >= 60) return 'The yard has room for 60 defenders';
+  if (s.id === 'sandbox' && defenderCount(units, u.id) + raidBodies(u.kind) > SANDBOX_TEAM_LIMIT)
+    return `The yard has room for ${SANDBOX_TEAM_LIMIT} defenders including riders`;
   if (s.convoy && u.z < -7.45) return 'Keep the cart road clear';
   if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return s.id === 'survival' ? `Your walls shelter ${s.crew}. Build more castle to make room` : `Only ${s.crew} defenders here`;
   if (u.x < s.yard.x0 || u.x > s.yard.x1) return 'Outside the yard';
@@ -643,6 +657,7 @@ function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
   const nearBox = (t: Box, m: number) => Math.hypot(Math.max(0, Math.abs(u.x - t.c[0]) - t.h[0]), Math.max(0, Math.abs(u.z - t.c[2]) - t.h[2])) <= m;
   if (u.kind === 'archer' || u.kind === 'crossbow') return onTop ? null : 'Archers shoot from the castle. Put them on a deck, wall or tower.';
   if (u.kind === 'guard' || u.kind === 'knight') return onTop || (up < 0.05 && built.some(q => canLift(q) && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
+  if (u.kind === 'pikeman') return onTop || (up < .05 && built.some(q => near(q, 3.5))) ? null : 'Pikemen hold the ways into the castle. Put them within a few steps of a wall or a gate.';
   return built.some(q => near(q, 2)) || made.some(t => nearBox(t, 2)) ? null : 'Masons work beside the castle. Put them next to something you built.';
 }
 
@@ -714,6 +729,8 @@ function hingeError(pieces: Piece[], f: Fastening, s: Scenario) {
   return s.moats?.some(m => inRect(m, x, z)) || Math.abs(surfaceAt(x,z,[],s.terrain) - y) >= TOUCH
     ? 'Place the hinge end on solid ground' : null;
 }
+export const lockedCastle = (s: Scenario) => !!s.fixed && s.id !== 'sandbox';
+
 export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>): Blueprint {
   const fail = (m: string): never => { throw new Error(m); };
   const b = raw as Blueprint, num = (...n: unknown[]) => n.every(Number.isFinite);
@@ -748,7 +765,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (p.mounted === true) q.mounted = true;
     if (p.postHeight !== undefined) q.postHeight = p.postHeight;
     if (p.tree === true) {
-      if (s.fixed || !s.allowed.includes('logroll') || p.kind !== 'post') fail('Tree anchors are unavailable here');
+      if (lockedCastle(s) || !s.allowed.includes('logroll') || p.kind !== 'post') fail('Tree anchors are unavailable here');
       q.tree = true;
     }
     if (p.cargo !== undefined) {
@@ -756,7 +773,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       q.cargo = p.cargo;
     }
     if (p.sling) {
-      if (s.fixed || !s.allowed.includes('logroll') || !['beam','stone','plank'].includes(p.kind) ||
+      if (lockedCastle(s) || !s.allowed.includes('logroll') || !['beam','stone','plank'].includes(p.kind) ||
           typeof p.sling.left !== 'string' || typeof p.sling.right !== 'string') fail('Invalid suspended load');
       q.sling = { left: p.sling.left, right: p.sling.right };
       if (p.sling.deadfall !== undefined) {
@@ -793,7 +810,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (tieIds.has(f.id)) repeated.add(f.id);
     tieIds.add(f.id);
   }
-  if (s.fixed) fastenings.push(...s.starter.fastenings); else for (const f of b.fastenings) {
+  if (lockedCastle(s)) fastenings.push(...s.starter.fastenings); else for (const f of b.fastenings) {
     if (!f || typeof f.id !== 'string' || typeof f.a !== 'string' || typeof f.b !== 'string' || typeof f.kind !== 'string' || !Object.hasOwn(FASTEN_COST, f.kind)) fail('Bad fastening');
     const rig = f.kind === 'rope' && cleanRig(f.rig);
     if (f.hinge !== undefined && (f.hinge !== true || f.kind !== 'iron' || f.pivot || f.cable || f.rig)) fail('Invalid hinge');
@@ -820,7 +837,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.pivot && {pivot:true}), ...(f.hinge && {hinge:true}), ...(rig && { rig }) });
   }
   const units: Unit[] = [];
-  if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > 60)) fail('Bad defender list');
+  if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > blueprintUnitLimit(s))) fail('Bad defender list');
   for (const u of b.units ?? []) {
     if (!u || typeof u.id !== 'string' || typeof u.kind !== 'string' || !Object.hasOwn(UNIT_SPEC, u.kind) || !new RegExp(`^${u.kind === 'ladder' ? 'ladderman' : u.kind}-\\d{1,3}$`).test(u.id) || units.some(v => v.id === u.id)) fail('Bad defender');
     if (!(s.units ?? []).includes(u.kind)) fail(`${UNIT_SPEC[u.kind].name}s are not available in this challenge`);

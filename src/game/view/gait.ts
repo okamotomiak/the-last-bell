@@ -124,7 +124,7 @@ const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, 
 /** Under a ladder nobody floats along: heavy steps, close to the ground. */
 const hauler = manner({ heavy: .6, walk: .4 }, { jog: .55, heavy: .45 }, 1.81);
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
-const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, troll: brute, zombie: dead };
+const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, pikeman: soldier, sapper: burdened, siegeGiant: brute, necromancer: burdened, troll: brute, zombie: dead };
 
 /** People lengthen their stride and quicken it together as they speed up. */
 const reachAt = (clip: Clip, speed: number) => T.MathUtils.clamp(Math.sqrt(speed / clip.speed), .45, clip.most);

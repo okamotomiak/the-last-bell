@@ -13,7 +13,7 @@ import './promotions.css';
 
 const marks = {
   archer:['target','timer','eye'], crossbow:['target','gear','store'],
-  guard:['shield','timer','guard'], knight:['shield','knight','captain'], mason:['hammer','fire','shield']
+  guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], mason:['hammer','fire','shield']
 };
 const tactic = {shield:'shield bearers',bowman:'bowmen',ladder:'ladder carriers',axeman:'axemen',warg:'wargs',orc:'orcs',zombie:'zombies'};
 const losses = {arrows:'Missile fire',blades:'Close combat',walls:'Your fortifications',traps:'Traps'};

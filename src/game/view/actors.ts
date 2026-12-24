@@ -5,13 +5,16 @@ import { loader } from './gltf.ts';
 import { Batch, pen } from './batch.ts';
 import { GAIT_JOINTS, refine, RIDERS, TOES, TOE_Z, type Leg } from './gait.ts';
 import { depth, modelMaterial } from './material.ts';
+import { LOOKS, ROLES, vary, type Role } from './variety.ts';
 
 const identity = new T.Matrix4(), scratch = new T.Matrix4();
 const origin = new T.Vector3(), size = new T.Vector3(), turnA = new T.Quaternion(), turnB = new T.Quaternion();
 const ankle = .333;
-const plain = 18;
+// Each row ends in a reserved appearance slot after the last joint.
+const plain = 18 + 1;
 function palette(rows: number, joints: number) {
-  return new T.DataTexture(new Float32Array(rows * joints * 16), joints * 4, rows, T.RGBAFormat, T.FloatType);
+  const width = joints * 4;
+  return new T.DataTexture(new Float32Array(rows * width * 4), width, rows, T.RGBAFormat, T.FloatType);
 }
 
 const skin = /* glsl */ `
@@ -181,11 +184,13 @@ export class ActorBatch extends Batch {
       scratch.compose(origin, turnA.slerp(turnB, .5), size);
     } else scratch.makeRotationX(-bend * .5).premultiply(forearm);
     scratch.multiply(this.hinges[i])
-      .toArray(this.poses.value.image.data as Float32Array, ((this.n-1)*this.joints + 16+i)*16);
+      .toArray(this.poses.value.image.data as Float32Array, this.row + (16 + i) * 16);
   }
 
   private binds: T.Matrix4[] = [];
   private joints = plain;
+  private get row() { return (this.n - 1) * this.joints * 16; }
+  private get appearance() { return this.row + (this.joints - 1) * 16; }
   /** The mesh carries the finer skeleton that recorded strides need. */
   get fine() { return this.joints > plain; }
   private poses = { value: palette(16, plain) };
@@ -251,6 +256,7 @@ export class ActorBatch extends Batch {
       animate(modelMaterial(this.surface), this.poses, false);
       this.shadow.onBeforeCompile = depth.onBeforeCompile;
       animate(this.shadow, this.poses, true);
+      if (ROLES.includes(name as Role)) { vary(this.surface, name as Role, false); vary(this.shadow, name as Role, true); }
       this.mesh.customDepthMaterial = this.shadow;
       this.binds = inverse.map(m => new T.Matrix4().fromArray(m));
       if (name !== 'warg') this.soles = [5, 9].map(i => sole(g, i, this.binds[i]));
@@ -275,9 +281,9 @@ export class ActorBatch extends Batch {
       }
       if (name !== 'warg') {
         refine(g, this.binds, plate);
-        this.joints = GAIT_JOINTS;
+        this.joints = GAIT_JOINTS + 1;
         this.poses.value.dispose();
-        this.poses.value = palette(16, GAIT_JOINTS);
+        this.poses.value = palette(16, this.joints);
       }
       this.install({ geometry:g, materials:[this.surface] });
       g.dispose();
@@ -286,7 +292,8 @@ export class ActorBatch extends Batch {
     }
   }
 
-  start(name: string, dye?: T.Color) {
+  /** look 0 is the model as made; 1..11 are the approved variations. */
+  start(name: string, dye?: T.Color, look = 0) {
     if (!this.started && typeof window !== 'undefined') void this.load(name);
     if (!this.binds.length) return;
     const old = this.poses.value;
@@ -299,15 +306,16 @@ export class ActorBatch extends Batch {
     if (dye) pen.tint(dye, 1.68);
     else pen.r = pen.g = pen.b = 1;
     this.put(identity);
+    (this.poses.value.image.data as Float32Array)[this.appearance] = look % LOOKS;
     return this;
   }
 
   /** Folds every bone away to one point, so that a single limb can then be drawn by itself. */
   shut(at: T.Matrix4) {
-    const data = this.poses.value.image.data as Float32Array, row = (this.n - 1) * this.joints * 16, e = at.elements;
-    data.fill(0, row, row + this.joints * 16);
+    const data = this.poses.value.image.data as Float32Array, row = this.row, e = at.elements;
+    data.fill(0, row, this.appearance);
     // never quite nothing: a normal of no length at all lights up as a white hole
-    for (let i = row; i < row + this.joints * 16; i += 16) { data[i] = data[i + 5] = data[i + 10] = 1e-3; data[i + 12] = e[12]; data[i + 13] = e[13]; data[i + 14] = e[14]; data[i + 15] = 1; }
+    for (let i = row; i < this.appearance; i += 16) { data[i] = data[i + 5] = data[i + 10] = 1e-3; data[i + 12] = e[12]; data[i + 13] = e[13]; data[i + 14] = e[14]; data[i + 15] = 1; }
   }
   bone(index: number, pose: T.Matrix4, bind = index) {
     this.set(index, pose, bind);
@@ -315,8 +323,10 @@ export class ActorBatch extends Batch {
   }
   set(slot: number, pose: T.Matrix4, bind: number) {
     scratch.multiplyMatrices(pose, this.binds[bind])
-      .toArray(this.poses.value.image.data as Float32Array, ((this.n - 1) * this.joints + slot) * 16);
+      .toArray(this.poses.value.image.data as Float32Array, this.row + slot * 16);
   }
+  /** The skinning matrix last written for a joint of the current instance. */
+  joint(index: number, out: T.Matrix4) { return out.fromArray(this.poses.value.image.data as Float32Array, this.row + index * 16); }
   override end() {
     super.end();
     if (this.n) this.poses.value.needsUpdate = true;

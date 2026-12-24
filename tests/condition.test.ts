@@ -79,6 +79,7 @@ test('each fantasy creature has a dedicated six-region chart matching the combat
     const expected = kind === 'warg' || kind === 'dornak'
       ? ['Head', 'Torso', 'Left foreleg', 'Right foreleg', 'Left hind leg', 'Right hind leg']
       : kind === 'golem' ? ['Brow', 'Rune core', 'Left shoulder joint', 'Right shoulder joint', 'Left knee joint', 'Right knee joint']
+      : kind === 'winged' ? ['Head', 'Body', 'Left wing', 'Right wing', 'Left leg', 'Right leg']
       : ['Head', 'Chest', 'Left arm', 'Right arm', 'Left leg', 'Right leg'];
     assert.deepEqual(chart.rows.map(r => r.name), expected);
     for (const [i, w] of injuries.entries()) assert.ok(woundText(w, kind).endsWith(expected[i].toLowerCase()));
