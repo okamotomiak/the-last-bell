@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { TrapPlan } from './trapPlans.ts';
 import { useGame } from './store.ts';
 
-export type DesignRequest = { files?: boolean; lesson?: boolean; plan?: TrapPlan };
+export type DesignRequest = { lesson?: boolean; plan?: TrapPlan };
 export const useDesign = create<{ request?: DesignRequest }>(() => ({}));
 export function openDesigner(request: DesignRequest = {}) {
   const g = useGame.getState();

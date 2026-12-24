@@ -6,7 +6,7 @@ import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } fro
 import { meaning, typing, onControl } from '../keys.ts';
 import { brushPart, shiftParts, tiltPart, turnPart, mirror, type Change } from '../workshopEdits.ts';
 import type { Grip } from './partHandles.ts';
-import { lockedCastle, canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
+import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
 import { buildLock, constructionIssue, priceOf, priceText, tieLock } from '../../sim/village.ts';
 import { modeOf, useGame } from '../store.ts';
@@ -20,7 +20,7 @@ import { exitDesigner, type DesignRequest } from '../designMode.ts';
 import { removePiece } from '../editing.ts';
 import { lengthOf } from '../ropeEditor.ts';
 import { alike } from '../groups.ts';
-import { deleteTrapPlan, validTrapPlan, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
+import { deleteTrapPlan, planIssue, validTrapPlan, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
 
 import { armPlan } from './TrapPlans.tsx';
 import { exitRopes } from './RopeWorkshop.tsx';
@@ -31,7 +31,7 @@ import { viewpoint, type Viewpoint } from './designerSpace.ts';
 import { useDesignTest } from './useDesignTest.ts';
 import './trapDesigner.css';
 
-import { buildKind, cartBrake, cordId, pruneCords } from '../../sim/fittings.ts';
+import { cartBrake, cordId, pruneCords } from '../../sim/fittings.ts';
 const views: Viewpoint[] = ['Front', 'Side', 'Top', 'Angle'];
 const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire', 'signal'];
 const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 2.4, roll: 45, foot: true };
@@ -82,17 +82,13 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     [replace, overwrite] = useState(false),
     [autoPlace, placeNext] = useState(false);
   const [lesson, guide] = useState<Lesson>();
-  const [panel, show] = useState<Panel | undefined>(request.lesson ? 'lessons' : request.files ? 'files' : undefined);
+  const [panel, show] = useState<Panel | undefined>(request.lesson ? 'lessons' : undefined);
   const starters = useMemo(starterPlans, []);
   const [tracing,trace] = useState<TrapPlan>();
   const [target,aim] = useState(-1);
   const list = useMemo(() => tracing ? cuttingList(tracing) : [], [tracing]);
   const step = list[progress];
   const [personal, showPersonal] = useState(false);
-  const [fromBar, setFromBar] = useState(!!request.files);
-  useEffect(() => {
-    if (request.files) void loadTrapPlans().then(catalog);
-  }, [request.files]);
   const [details, inspect] = useState(false);
   const rack = useRef<HTMLElement>(null);
   const [deleting, askDelete] = useState('');
@@ -364,7 +360,6 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       warn(next);
       return;
     }
-    setFromBar(false);
     test.stop();
     guide(lesson);
     trace(undefined);
@@ -411,10 +406,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     show('files');
   }
   function blocked(plan: TrapPlan) {
-    if (yardSc && (plan.pieces.some(p => !yardSc.allowed.includes(buildKind(p))) ||
-        (lockedCastle(yardSc) && plan.fastenings.length))) return 'Unavailable in this yard';
-    const lock = supplies && buildLock(plan, supplies.known);
-    if (lock) return 'Needs ' + lock.name + ' in Ideas';
+    return yardSc && planIssue(plan, yardSc, supplies);
   }
   async function place(plan: TrapPlan) {
     const reason = blocked(plan);
@@ -636,8 +628,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         : 'Click to place. Change depth to build in front or behind.'));
   const close = () => {
     if (busy) return;
-    if (fromBar && panel === 'files') exitDesigner();
-    else show(undefined);
+    show(undefined);
   };
   const toolButton = (t: Tool) => <ToolChoice key={t} t={t} mark={coach?.focus === t} tool={tool} choose={() => activate(t)} />;
   return (
