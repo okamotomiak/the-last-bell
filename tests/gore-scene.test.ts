@@ -248,3 +248,16 @@ test('crushed under a rock: he looks up at it before it comes, and his sheath do
   for (const z of [.5, .6, .7]) { const p = new Vector3(0, 0, z).applyMatrix4(seen.get(`${id} scabbard`)!); for (const l of leg) { l.closestPointToPoint(p, true, on); assert.ok(on.distanceTo(p) > .13, `the sheath is ${on.distanceTo(p).toFixed(2)} m from the middle of his leg`); } }
   s.painter.dispose();
 });
+test('thrown by a club: once he is down nothing cracks after him', () => {
+  const r = staged(7), [id, d] = fallen(r)[0], f = fateAt(r, id, d + 200)!, late = f.cues.filter(c => c[0] > f.landed! && c[0] <= f.landed! + 20);
+  assert.deepEqual(late, []); assert.ok(f.cues.some(c => c[1] === 'bone' && c[0] === f.landed)); assert.ok(f.cues.some(c => c[1] === 'sever' && c[0] > f.landed! + 20), 'the stump goes on pumping');
+});
+test('the sword of someone a bolt goes through lies across its way, not end on to it', async () => {
+  const r = staged(9), s = await studio(r), [id, d] = fallen(r)[0], from = new Vector3().setFromMatrixPosition(s.at(d).get(`${id} sword`)!), m = s.at(d + 140).get(`${id} sword`)!, way = new Vector3().setFromMatrixPosition(m).sub(from).setY(0).normalize(), on = new Vector3().setFromMatrixColumn(m, 2).normalize();
+  assert.ok(Math.abs(on.y) < .05 && Math.abs(on.dot(way)) < .5, `${on.dot(way).toFixed(2)} along the way it flew`); s.painter.dispose();
+});
+test('the arm the log does not break never folds up as it is thrown out ahead', async () => {
+  const r = staged(3), s = await studio(r), [id, d] = fallen(r)[0], whole = fateAt(r, id, d + 60)!.broken.armL === undefined ? ['#6', '#7'] : ['#2', '#3'], up = (m: Matrix4) => new Vector3().setFromMatrixColumn(m, 1).normalize(); let most = 0;
+  for (let t = d; t < d + 60; t++) { const seen = s.at(t); most = Math.max(most, up(seen.get(`${id} ${whole[0]}`)!).angleTo(up(seen.get(`${id} ${whole[1]}`)!)) * 57.3); }
+  assert.ok(most < 100, `the elbow folds by ${most.toFixed(0)} degrees`); s.painter.dispose();
+});
