@@ -21,6 +21,7 @@ export class BearCombat {
   private holds=new Map<Person,Hold>();
   private pinned=new Set<Person>();
   held(p:Person){return this.pinned.has(p)}
+  busy(b:Person){return this.holds.has(b)}
 
   // Never immobilize through a closing gate or after a collapse or death.
   private release(us:Units,h:Hold,helper?:Person){

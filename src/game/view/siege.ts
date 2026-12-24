@@ -9,6 +9,7 @@ import { depth, modelMaterial } from './material.ts';
 import { Breakaway, loadPhysics, type Segment, type Fragment } from './wreck.ts';
 import { frameAt, pose, POSE, type Recording, type Index } from '../recording.ts';
 import { HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
+import { PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { hash } from '../../sim/math.ts';
 
 export type SiegeKind = 'catapult' | 'trebuchet' | 'tower' | 'ram';
@@ -54,6 +55,7 @@ export function articulate(
   travel?: Motion,
   stop = 0.28,
   landing?: number,
+  sw: Swing | undefined = type === 'trebuchet' ? swing(w) : undefined,
 ) {
   for (const [name, m] of rig) {
     if (name.startsWith('wheel')) {
@@ -68,15 +70,14 @@ export function articulate(
     } else if (name === 'arm') mount(m, root, 0, 0.56, -0.02, 0.14 - 1.52 * w);
     else if (name === 'drum') {
       if (type === 'catapult') mount(m, root, 0, 0.591, -1.223, -5.1 * w);
-      else mount(m, root, 0, 0.64, -1.36, -7.35 * w);
+      else mount(m, root, 0, 0.64, -1.36, sw!.drum);
     } else if (name === 'bridge') mount(m, root, 0, 3.62, 1.2, bridgePitch(w, landing));
     else if (name === 'log') {
       const [y, z] = ramArc(w, stop);
       mount(m, root, 0, y, z);
-    } else if (name === 'tip' || name === 'spar') mount(m, root, 0, 3.02, 0, 0.16 - 2.62 * w);
+    } else if (name === 'tip' || name === 'spar') mount(m, root, 0, PIVOT, 0, sw!.arm);
     else if (name.startsWith('box') || name.startsWith('stone')) {
-      const a = 0.16 - 2.62 * w;
-      mount(m, root, 0, 3.02 - 1.02 * Math.cos(a), -1.02 * Math.sin(a), 0.21 * Math.sin(a * 2.3));
+      mount(m, root, 0, PIVOT - SHORT * Math.cos(sw!.arm), -SHORT * Math.sin(sw!.arm), sw!.box);
     } else m.copy(root);
   }
 }
@@ -225,7 +226,8 @@ export class SiegeBatch extends Batch {
     // wheel angle and support pose at the event, never the last screen frame.
     if (previous & 4) base.multiply(suspension(this.type === 'tower', r, b.slot, t));
     const roll = this.type === 'trebuchet' ? undefined : new WheelTrack().at(r, b.slot, t);
-    articulate(this.type, initial, base, track[8] % 2, roll, b.dims[2] / 2 + 0.35 - 2.18, landing);
+    articulate(this.type, initial, base, track[8] % 2, roll, b.dims[2] / 2 + 0.35 - 2.18, landing,
+      this.type === 'trebuchet' ? swingAt(r, head.idx, b.id, t, track[8] % 2) : undefined);
     const falling: Fragment[] = [];
     for (const [i, part] of this.segments.entries()) {
       if (gone ? !!(part.bit & previous) : !(part.bit & bit)) continue;
@@ -260,7 +262,8 @@ export class SiegeBatch extends Batch {
     dead = false,
   ) {
     const rig = this.matrices;
-    articulate(this.type, rig, root, w, travel, stop, landing);
+    articulate(this.type, rig, root, w, travel, stop, landing,
+      this.type === 'trebuchet' && head ? swingAt(head.r, head.idx, head.body.id, head.tick, w) : undefined);
     for (const s of this.segments) if (dead || s.bit & lost) rig.get(s.label)!.copy(none);
     if (head) {
       const { r, idx, body, tick } = head;

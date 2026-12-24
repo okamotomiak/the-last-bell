@@ -14,6 +14,8 @@ import { Ground } from './zombearGround.ts';
 import { PawTrack, type Steps } from './beastGait.ts';
 import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
+import { bends, lay, leap, swipe, tug } from './beastClips.ts';
+import { boutAt, type Bout } from './duel.ts';
 import { fateAt, KEEP, TUG } from './gore.ts';
 import { tornOff } from './creatureLimbs.ts';
 import { headless, hobble, missing, pickable, slower, striker } from './beastLame.ts';
@@ -35,7 +37,9 @@ const step = (t: number, a: number, b: number) => { const u = clamp((t - a) / (b
 const jounce = (age: number) => { const u = clamp((age - THUD) / .17, 0, 1); return .045 * Math.sin(Math.PI * u); };
 const limb = (w: Wound) => w.part.startsWith('leg') || w.part.startsWith('arm');
 /** True for a blow that arrives, whatever comes of it. */
-const lands = (e: Exchange) => e.result !== 'windup' && e.result !== 'grapple';
+const lands = (e: Exchange) => e.result !== 'windup' && e.result !== 'grapple' && !paired(e);
+/** Part of a fight between two bears, which duel.ts draws. */
+const paired = (e: Exchange) => e.bear === 'duel' || e.bear === 'blow' || e.bear === 'throw' || e.bear === 'part';
 const striking = (f: Frame, slot: number) => slot < f.n && Math.floor(f.xf[slot * STRIDE + 8] * 2 / QS + .001) === ANIM.strike;
 /** Whom blow `i` ends up on. */
 const aim = (list: readonly Exchange[], i: number) => {
@@ -62,7 +66,7 @@ const p = newPose(), shift = LEGS.map(() => new Float64Array(4));
 // A stance as plain numbers: x, z, heading, the channels, then each paw. Paws are kept by their place
 // in the yard, so one that stands stays there while the body above it is still turning.
 const TRUNK = 3 + CH.length, SIZE = TRUNK + 4 * PAW;
-const now = new Float64Array(SIZE), before = new Float64Array(SIZE), hop = new Float64Array(8);
+const now = new Float64Array(SIZE), before = new Float64Array(SIZE), bouts = new Float64Array(SIZE), told = new Float64Array(28), told0 = new Float64Array(28), hop = new Float64Array(8);
 const pack = (v: Float64Array, x: number, z: number, face: number) => {
   const sin = Math.sin(face), cos = Math.cos(face);
   v[0] = x; v[1] = z; v[2] = face;
@@ -76,7 +80,7 @@ const unpack = (v: Float64Array) => {
 };
 /** A moment at which the fight changes at once: another opponent, a blow broken off, a wound, death. */
 type Break = { at: number; gore: boolean; dead: boolean; off: Float64Array };
-const LONGEST = 26, moments: number[] = [];
+const LONGEST = 40, moments: number[] = [];
 
 /** How far round its opponent a dog comes in again, in radians, and how far it hops back as it lets go, in metres. */
 const CIRCLE = .2, HOP = .2;
@@ -96,6 +100,8 @@ export class AnimalMotion {
   private breaks = new Map<number, Break[]>();
   private climbs = new Climbs();
   private ground = new Ground();
+  /** seconds, for what goes round and round */
+  private clock = 0;
   private undead = false;
   private hips = new Map<number, { down: number; gore: boolean; y: number }>();
   rig(k: Beast, body: { userData: Body['userData'] | T.SkinnedMesh['userData']; geometry: T.BufferGeometry }) {
@@ -137,15 +143,15 @@ export class AnimalMotion {
     let stamp = -Infinity, action: Exchange | undefined, pounce: DogPose | undefined, spacing = 0, fresh = true, skin = .3, result: Exchange['result'] | undefined, circle = 0, leaving = false, since0 = 0, wound = 0, /** how far the last bite was over as this one began */ over = 99;
     // Which blow this is hangs on when it was begun.
     let pick = 0;
-    if (undead && live) { const l = idx.exchanges; let n = 0, begun = -90; for (let i = 0, end = since(l, tick + .001); i < end; i++) if (l[i].from === b.slot && !lands(l[i])) { n++; begun = l[i].tick; } if (begun > tick - 90) pick = pickable(gone, picks(n - 1)); }
+    if (undead && live) { const l = idx.exchanges; let n = 0, begun = -90; for (let i = 0, end = since(l, tick + .001); i < end; i++) if (l[i].from === b.slot && !lands(l[i]) && !paired(l[i])) { n++; begun = l[i].tick; } if (begun > tick - 90) pick = pickable(gone, picks(n - 1)); }
     if (live && !dead) {
       const exchanges = idx.exchanges;
       // The recorded code can end up to a frame before the blow it belongs to.
-      if (code !== ANIM.strike) for (let i = since(exchanges, tick + .001); i < exchanges.length && exchanges[i].tick < tick + 3; i++)
-        if (exchanges[i].from === b.slot && lands(exchanges[i])) { phase = .55 - (exchanges[i].tick - tick) / (dog ? 43 : beat); break; }
+      if (code !== ANIM.strike || k === 'bear') for (let i = since(exchanges, tick + .001); i < exchanges.length && exchanges[i].tick < tick + 3; i++)
+        if (exchanges[i].from === b.slot && lands(exchanges[i]) && (code !== ANIM.strike || !exchanges[i].bear)) { phase = .55 - (exchanges[i].tick - tick) / (dog ? 43 : beat); break; }
       for (let i = since(exchanges, tick + .001) - 1; i >= 0 && exchanges[i].tick >= tick - TUG - KEEP; i--) {
         const e = exchanges[i];
-        if (e.from !== b.slot || dog && clings(exchanges, i, tick)) continue;
+        if (e.from !== b.slot || paired(e) || dog && clings(exchanges, i, tick)) continue;
         // A blow may land on someone who stepped in front. The animal goes for that one from the start.
         const to = aim(exchanges, i), elapsed = tick - e.tick, target = r.bodies[to];
         if (!target) break;
@@ -280,7 +286,9 @@ export class AnimalMotion {
       const want = clamp(gap - 1.42, -.56, .06);
       ahead = want * active * s(phase, 0, .24) * (1 - s(phase, .67, .97));
       const by = clamp(gap0 - 1.42, -.56, .06);
-      for (let i = 0; i < 4; i++) { const at = [.1, .02, .06, .14][i]; const w = step(phase, at, at + .13) * (1 - step(phase, .66 + at, .66 + at + .15)); move(i, by * w, Math.min(.1, Math.abs(by) * .5)); }
+      for (let i = 0; i < 4; i++) { const at = [.1, .02, .06, .14][i]; const w = step(phase, at, at + .13) * (1 - step(phase, .66 + at, .66 + at + .15)); if (i < 2) { move(i, by * w, Math.min(.1, Math.abs(by) * .5)); continue; }
+        // It rears up over its hind paws: they step in under it first, from wherever its walk left them.
+        const h = rig.home[i], q = travel.paw[i], v = shift[i], ex = x + sin * (by + h.z) + cos * h.x - q.x, ez = z + cos * (by + h.z) - sin * h.x - q.z; v[0] += ex * w * active; v[2] += ez * w * active; v[1] += 4 * w * (1 - w) * Math.min(.1, Math.hypot(ex, ez) * .5) * active; v[3] = Math.max(v[3], w * active); air = 0; }
     }
     if (action) {
       const elapsed = tick - action.tick, fade = grip?.fade ?? 1, lunge = s(phase, .31, .55);
@@ -308,7 +316,7 @@ export class AnimalMotion {
 
     const busy = Math.min(1, attack + pull + held * .5), wet = undead && live ? this.wet(r!, b, a) * (1 - fold) : 0;
     const at = (mx: number, mz: number, thrash = 1) => {
-      carry(p, rig, travel, mx, mz, face, tick, seed, busy, shift);
+      this.clock = tick / HZ + seed * 3; carry(p, rig, travel, mx, mz, face, tick, seed, busy, shift);
       if (undead) { rot(p, rig, travel, tick, seed, Math.max(busy, fold)); if (age < since1 && low === 1 && !this.climbs.hung(r!, b, down!)) linger(p, rig, since1); if (live && !rest) flail(p, rig, tick, this.falling(r!, b.slot, tick) * (1 - wet)); paddle(p, rig, tick, seed, wet, wet && this.sinking(r!, b, a, tick)); }
       if (last && active > .5) {
         // The hurt leg is held up at rest. On the move it is snatched off the ground and the head jerks as it lands.
@@ -353,7 +361,19 @@ export class AnimalMotion {
       if (by) { x += (cos * dx + sin * dz) * by; z += (cos * dz - sin * dx) * by; at(x, z); }
     }
     pack(out, x, z, face);
+    const bout = live && !dead ? boutAt(r!, idx!, b.slot, tick) : undefined; if (bout) this.fought(out, rig, bout);
     return stamp;
+  }
+  /** Lays the fight with another bear over a stance. */
+  private fought(out: Float64Array, rig: BeastRig, bout: Bout, limp = 0) {
+    lay(p, rig, bout.rows, bout.u, 1, 15); const sin = Math.sin(bout.face), cos = Math.cos(bout.face), x = p.x, z = p.z; p.x = p.z = 0;
+    // The rows count from where the model's own paws are, which is not quite where the game has it stand.
+    p.paw.forEach((q, i) => { const o = rig.rest[rig.limbs[i].ids[rig.limbs[i].front ? 4 : 3]], h = rig.home[i]; q[0] += o.x - h.x - x; q[2] += o.z - h.z - z; q[5] = .5; q[6] = 0; if (limp) { q[0] += rig.limbs[i].side * .3 * limp; q[1] += ((i < 2 ? .5 : .45) - q[1]) * limp; } });
+    // The brown bear's back is flatter than the one the fall was made for.
+    if (!this.undead) p.y -= .055 * s(-Math.cos(p.pitch) * Math.cos(p.roll), .5, .95);
+    if (limp) { p.breath = 0; p.jaw += (.5 - p.jaw) * limp; p.headRoll *= 1 - limp; }
+    pack(bouts, bout.x + cos * x + sin * z, bout.z - sin * x + cos * z, bout.face);
+    if (bout.w < 1) bouts[2] = out[2] + delta(out[2], bout.face); for (let i = 0; i < SIZE; i++) out[i] += (bouts[i] - out[i]) * bout.w;
   }
 
   /** Its weight is on both hind paws from the top of its rise until the blow is spent. While it crouches they step up side by side under where its hips will be then, one after the other, and only step round again after it. */
@@ -407,6 +427,12 @@ export class AnimalMotion {
       return -Infinity;
     }
     this.undead = k === 'zombear';
+    // Killed on its back under another bear, it stays as it lies and goes slack.
+    rig.bends = undefined; const last = dead && live && !dog ? boutAt(r!, idx!, b.slot, down! - .01) : undefined;
+    if (last?.under) {
+      this.stance(now, rig, k, b, a, down! - .01, seed, r, idx, ws, gore); this.fought(now, rig, last, s(tick, down!, down! + 45)); unpack(now); rig.bends = { w: 1, to: bends(last.rows, last.u, told) }; rig.solve(p); rig.write(mesh, p.breath);
+      mesh.position.set(now[0], floor, now[1]); mesh.quaternion.setFromAxisAngle(up, now[2]); mesh.scale.setScalar(1); return -Infinity;
+    }
     let hip = Infinity;
     if (dead && live) {
       // How high its hips were drawn when it died. They only go down from there.
@@ -431,6 +457,9 @@ export class AnimalMotion {
     if (live) this.bridge(rig, k, b, tick, seed, r, idx, ws, gore, dead ? down : undefined);
     if (this.undead && live && !dead && !fold) this.ground.settle(r!, b.slot, tick, a[0], a[2], floor, now, TRUNK, PAW);
     unpack(now);
+    const bout = live && !dog && !dead ? boutAt(r!, idx!, b.slot, tick) : undefined; if (bout) {
+      rig.bends = { w: bout.w, to: bends(bout.rows, bout.u, told) }; const { was } = bout; if (was) { bends(was.rows, was.u, told0); told.forEach((v, i) => { told[i] = v + (told0[i] - v) * was.w; }); }
+    } else if (last && tick < down! + 30) rig.bends = { w: last.w * (1 - s(tick, down!, down! + 30)), to: bends(last.rows, last.u, told) };
     if (hung) now[2] = hung.yaw;
     const turn = side * -(roll * 1.52 + .07 * Math.sin(Math.PI * rest));
     if (dead && roll < .9) {
@@ -513,7 +542,7 @@ export class AnimalMotion {
     note(down);
     for (let i = since(exchanges, from - REST); i < exchanges.length && exchanges[i].tick <= tick; i++) {
       const e = exchanges[i];
-      if (e.from !== b.slot || lands(e)) continue;
+      if (e.from !== b.slot && !(paired(e) && e.to === b.slot) || lands(e) || e.bear === 'blow') continue;
       const held = k === 'dog' ? clings(exchanges, i, e.tick) : undefined; note(held ? held.tick + REST : e.tick);
     }
     // The code of a blow changes halfway between two frames.
@@ -541,12 +570,12 @@ export class AnimalMotion {
         kept.push(q = { at, gore, dead: at === down, off });
         if (kept.length > 12) kept.shift();
       }
-      const { off } = q, wide = clamp(Math.abs(off[2]) * 8.6, at === down ? 22 : 16, LONGEST), long = Math.min(room, wide), t = tick - at, w = 1 - s(t, 0, long);
+      const { off } = q, wide = clamp(Math.max(Math.abs(off[2]) * 8.6, k === 'bear' ? Math.abs(off[6]) * 40 : 0) /* turned, or up on its hind legs */, at === down ? 22 : 16, k === 'bear' ? LONGEST : 26), long = Math.min(room, wide), t = tick - at, w = 1 - s(t, 0, long);
       if (!w) continue;
       for (let i = 0; i < TRUNK; i++) now[i] += off[i] * w;
       for (let i = 0; i < 4; i++) {
         const o = TRUNK + i * PAW, first = long * [0, .3, .4, .1][i], u = clamp((t - first) / (long * .6), 0, 1), v = 1 - s(u, 0, 1), sway = Math.sin(Math.PI * u);
-        for (let j = 1; j < PAW; j++) if (j !== 2) now[o + j] += off[o + j] * w;
+        for (let j = 1; j < PAW; j++) if (j !== 2) now[o + j] += off[o + j] * (j === 1 && i < 2 && down !== undefined ? 1 - s(t, 0, long * .62) : w); // the forepaws are down before the shoulders, not in their way
         now[o] += off[o] * v; now[o + 2] += off[o + 2] * v;
         hop[i * 2] += off[o] * sway; hop[i * 2 + 1] += off[o + 2] * sway;
       }
@@ -556,6 +585,7 @@ export class AnimalMotion {
   private bite(rig: BeastRig, q: DogPose | undefined, phase: number, drive: number, active: number, pull: number, held: number, shake: number, thrash: number) {
     if (q) {
       add(p, rig, DOG.crouch, q.load * drive);
+      leap(p, rig, (q.t + 23) / 23, .8 * s(q.t, -20, -13) * (1 - s(q.t, -7, 0)) * drive);
       // Loaded, it snarls, and its haunches and tail shift from side to side before it goes.
       // It cannot stand still: it treads from one forepaw to the other and pants, and its eyes never leave him.
       const wait = q.load * drive * thrash, wag = Math.sin(q.t * .62) * wait;
@@ -589,7 +619,8 @@ export class AnimalMotion {
     } else add(p, rig, DOG.crouch, s(phase, 0, .29) * (1 - s(phase, .29, .51)) * active);
     const w = Math.max(pull, held * .4);
     if (w) {
-      add(p, rig, DOG.dip, (pull * .8 + held * .25) * active);
+      tug(p, rig, this.clock, .7 * w * active);
+      add(p, rig, DOG.dip, (pull * .8 + held * .25) * .4 * active);
       add(p, rig, DOG.brace, pull * active);
       p.headYaw += .62 * shake * active; p.neckYaw += .3 * shake * active; p.headRoll += .35 * shake * active; p.bend += .24 * shake * active; p.roll -= .07 * shake * active;
       p.jaw += (.3 - p.jaw) * w * active;
@@ -597,7 +628,8 @@ export class AnimalMotion {
   }
   private swipe(rig: BeastRig, phase: number, active: number, side: number) {
     if (!phase) return;
-    // The forepaw starts outside the shoulder, crosses at 55%, then drops.
+    // Up on its hind legs for it, and down again. The forepaw starts outside the shoulder, crosses at 55%, then drops.
+    if (!this.undead) { swipe(p, rig, phase, s(phase, .02, .38) * (1 - s(phase, .66, .98)) * active, side); return; }
     const load = s(phase, .035, .31), high = s(phase, .31, .45), strike = s(phase, .44, .55), through = s(phase, .55, .68);
     add(p, rig, BEAR.wind, (load - high) * active, side);
     add(p, rig, BEAR.reach, (high - strike) * active, side);

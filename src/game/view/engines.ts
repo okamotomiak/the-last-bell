@@ -1,6 +1,6 @@
 import { suspension, WheelTrack } from './axles.ts';
 export { WheelTrack } from './axles.ts';
-import { slingAngle } from './launch.ts';
+import { LONG, PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { SiegeBatch, type Playhead, type SiegeKind } from './siege.ts';
 import { fitKit } from './field-kit.ts';
 // Siege engines: a still frame plus moving parts posed from how far the arm is wound (0 at rest, 1 fully drawn).
@@ -233,31 +233,22 @@ export class EngineArt {
   private near(m:THREE.Matrix4) {
     return !this.view || this.view.distanceToSquared(this.bend.setFromMatrixPosition(m))<28*28;
   }
-  private sling(tip:THREE.Matrix4,base:THREE.Matrix4,w:number,loaded:boolean,fall?:number){
-    const s=slingAngle(w), length=1.5, {p,m,n}=this;
-    at(A,tip,0,3.46,0);
-    const loose=fall!==undefined, drop=loose?Math.min(1,fall/42):0;
+  private sling(tip:THREE.Matrix4,base:THREE.Matrix4,sw:Swing,fall?:number){
+    const {p,m,n}=this, loose=fall!==undefined, drop=loose?Math.min(1,fall/42):0, floor=loose?0:base.elements[13];
     joint(n,base,0,0,0);
-    // Pass slightly outside the spar during the backswing, then return
-    // to the plane of travel well before release.
-    const side = .4*(1-THREE.MathUtils.smoothstep(Math.abs(w-.418),.02,.21));
-    B.set(side,-Math.cos(s),Math.sin(s)).transformDirection(n).multiplyScalar(length).add(A);
-    B.y=Math.max(loose?.08:base.elements[13]+.42,B.y);
-    if(loose){
-      B.y=Math.max(.08,B.y-drop*drop*2);
-      B.x+=drop*.43; B.z+=drop*.63;
-    }
-    const bx=B.x,by=B.y,bz=B.z;
-    n.setPosition(bx,by+.10,bz);
+    /** A point of the sling: ahead of the tip and up from it, and never in the ground. */
+    const spot=(v:THREE.Vector3,o:[number,number],low:number)=>{
+      const far=Math.hypot(...o)||1; at(A,tip,0,LONG,0); v.set(0,o[1],o[0]).transformDirection(n).multiplyScalar(far).add(A);
+      if(loose){v.y-=drop*drop*2;v.x+=drop*.43;v.z+=drop*.63;}
+      v.y=Math.max(floor+low,v.y); return v;
+    };
+    spot(D,sw.pouch,sw.loaded?.42:.08);
+    n.setPosition(D.x,D.y+.10,D.z);
     pen.tint(white);p.pouch.put(n);
-    if(loaded){pen.tint(stone);p.rock.put(joint(m,n,0,-.1,0,0,0,0,.33));}
-    for(const x of [-.1,.1]){
-      at(A,tip,0,3.46,0);
-      B.set(x,0,0).transformDirection(n).multiplyScalar(.1);
-      B.x+=bx;B.y+=by;B.z+=bz;
-      const slack=Math.sqrt(Math.max(0,length**2-A.distanceToSquared(B)));
-      this.curved(A,B,Math.min(Math.max(0,Math.min(A.y,B.y)-.04),slack*.45+(loaded?.012:.066)));
-    }
+    if(sw.loaded){pen.tint(stone);p.rock.put(joint(m,n,0,-.1,0,0,0,0,.33));}
+    // One rope is fast to the tip. The other slips off it at the throw and whips round behind the pouch.
+    const whole=2.66, slack=(a:THREE.Vector3,b:THREE.Vector3)=>Math.min(Math.max(0,Math.min(a.y,b.y)-floor-.04),Math.sqrt(Math.max(0,whole**2-a.distanceToSquared(b)))*(sw.loaded?.08:.3));
+    this.curved(A,D,slack(A,D)); spot(B,sw.end,.05); this.curved(D,B,slack(D,B));
   }
   // Read back the same rigid palette for flexible details. Rig coordinates
   // are metres above the chassis, in the recorded direction of travel.
@@ -268,7 +259,7 @@ export class EngineArt {
     if(type==='trebuchet'&&(dead||lost&1)&&head){
       const e=head.idx.engineDamage.get(head.body.id)?.findLast(e=>e.tick<=head.tick&&e.type==='part')
         ??head.idx.engineDamage.get(head.body.id)?.find(e=>e.type==='wrecked');
-      if(e)this.sling(rig.get('tip')!,identity,0,false,head.tick-e.tick);
+      if(e)this.sling(rig.get('tip')!,identity,swing(0),head.tick-e.tick);
     }
     if(dead)return;
     const timber=(x:number,y:number,z:number,X:number,Y:number,Z:number,r=.052)=>{
@@ -295,8 +286,9 @@ export class EngineArt {
       for(const side of [-.29,.29]){
         this.line(at(A,arm,0,-1.02,0),at(B,chest,side,-.63,0),.037);
       }
-      this.sling(arm,base,w,loaded??w>.35);
-      if(w>.14)this.curved(at(A,arm,0,2.55,0),at(B,base,0,.64,-1.36),.09*(1-w));
+      const sw=head?swingAt(head.r,head.idx,head.body.id,head.tick,w):swing(w);
+      this.sling(arm,base,sw);
+      if(sw.held)this.curved(at(A,arm,0,2.55,0),at(B,base,0,.64,-1.36),.09*(1-w));
     } else if(ram){
       for(const x of [-1,1])for(const z of RAM_BARS){
         timber(x*.58,.49,z,x*.58,BAR_HEIGHT,z);
@@ -391,16 +383,11 @@ export class EngineArt {
       if (loaded ?? (w > 0.45)) { pen.tint(stone); p.rock.put(joint(n, m, 0, 1.84, 0.16, 0, 0, 0, 0.24)); } if (w > 0.03) this.line(at(A, m, 0, 1.45, -0.05), at(B, base, 0, big ? 0.62 : 0.2, big ? -1.02 : -0.7), 0.018);
       if (big) flag(0.6, 1.95, 0.3); else flag(-0.46, 1.55, 0.22, 0.8); this.line(at(A, base, big ? 0.6 : -0.46, big ? 1.5 : 1.0, big ? 0.3 : 0.22), at(B, base, big ? 0.6 : -0.46, big ? 2.14 : 1.72, big ? 0.3 : 0.22), 0.016);
     } else if (type === 'trebuchet') {
-      const a = 0.16 - 2.62 * w; pen.tint(white); p.tArm.put(joint(m, base, 0, 3.02, 0, a, 0, 0)); at(A, m, 0, -1.02, 0); joint(n, base, 0, 0, 0); n.setPosition(A); p.weight.put(n);
+      const sw = head ? swingAt(head.r, head.idx, head.body.id, head.tick, w) : swing(w); pen.tint(white); p.tArm.put(joint(m, base, 0, PIVOT, 0, sw.arm, 0, 0)); at(A, m, 0, -SHORT, 0); joint(n, base, 0, 0, 0); n.setPosition(A); p.weight.put(n);
       if (this.fittedWeight) for (const side of [-.27, .27]) {
         this.line(at(A,n,side,0,0),at(B,n,side,-.57,0),.037);
       }
-      at(A, m, 0, 3.46, 0); const s = slingAngle(w), lx = Math.sin(s) * 1.5, ly = -Math.cos(s) * 1.5; joint(n, base, 0, 0, 0); B.set(0, ly, lx).transformDirection(n).multiplyScalar(1.5).add(A); B.y = Math.max(B.y, base.elements[13] + 0.42); const bx = B.x, by = B.y, bz = B.z;
-      n.setPosition(B.x, B.y + 0.1, B.z); pen.tint(white); p.pouch.put(n); if (loaded ?? (w > 0.35)) { pen.tint(stone); joint(n, n, 0, -0.1, 0, 0, 0, 0, 0.33); p.rock.put(n); } for (const o of [-0.1, 0.1]) {
-        B.set(o, 0, 0).applyMatrix4(base).sub(D.setFromMatrixPosition(base));
-        B.x += bx; B.y += by; B.z += bz;
-        this.line(A, B, 0.016);
-      }
+      this.sling(m, base, sw);
       flag(0.7, 4.0, 0, 1.3); this.line(at(A, base, 0.7, 3.1, 0), at(B, base, 0.7, 4.24, 0), 0.02);
     } else if (type === 'ballista') {
       const a = 0.12 + 0.95 * w; pen.tint(white); for (const s of [-1, 1]) { joint(m, base, s * 0.31, 0.95, 0.45, 0, s > 0 ? a : PI - a, 0); p.limb.put(m); at(s > 0 ? A : B, m, 0.58, 0, 0); } at(C, base, 0, 0.98, 0.22 - 0.72 * w); this.line(A, C, 0.011); this.line(B, C, 0.011);

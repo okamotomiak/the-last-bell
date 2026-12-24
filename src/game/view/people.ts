@@ -1056,8 +1056,7 @@ function strain(type: string, code: number, p: number, right: boolean, left: boo
     J[TR] += side * 0.13 * sag;
     J[TP] += 0.14 * sag;
     if (type === 'crossbow') {
-      // Both hands follow the stock. Leave the reload and string attached.
-      J[GY] -= 0.18 * struggle;
+      // The muzzle sags in both hands, but the stock stays at his cheek: lower, his arm would go through his chest. Leave the reload and string attached.
       J[GP] += 0.34 * struggle;
     } else {
       J[GY] -= (left ? .24 : .13) * sag;

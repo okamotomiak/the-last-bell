@@ -22,7 +22,7 @@ export function hobble(p: Pose, rig: BeastRig, q: Steps, gone: number, tick: num
     if (!(gone >> i & 1)) continue; const L = rig.limbs[i], front = i < 2, mate = q.paw[i ^ 1], alone = !(gone >> (i ^ 1) & 1);
     // What is left of the leg still tries to walk.
     const reach = Math.sin(TAU * q.phase + i) * on + .25 * Math.sin(tick * .045 + seed * 20 + i) * (1 - on);
-    lift(p, rig, i, front ? [-.02, .34 + .05 * reach, .02 + .12 * reach, .8, .5] : [-.02, .3 + .05 * reach, .06 + .12 * reach, .7, .5], live);
+    lift(p, rig, i, front ? [-.02, .34 + .05 * reach, .02 + .12 * reach, .8, .5] : [-.02, .34 + .05 * reach, .06 + .12 * reach, .7, .5], live);
     if (!alone) continue;
     const swing = mate.air < 0 ? 0 : Math.sin(Math.PI * mate.air), load = mate.air < 0 ? Math.exp(-mate.stand * 3.4) * s(mate.stand, 0, .12) * on : 0, k = free * (n > 1 ? .35 : 1), way = front ? 1 : -1;
     // Up on the hop and heavily down again. The head is thrown up to help it over.

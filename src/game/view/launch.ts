@@ -2,14 +2,11 @@
 // Give the intervening stroke a duration without changing the shot or its hits.
 import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 import type { BodyMeta } from '../../sim/tune.ts';
+import { LONG, PIVOT, swing } from './trebuchet.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
-const release = (type: BodyMeta['type']) => type === 'ballista' ? 0 : type === 'trebuchet' ? .064 : .15;
-const duration = (type: BodyMeta['type']) => type === 'ballista' ? 5 : type === 'trebuchet' ? 15 : 12;
-
-// At release the pouch has passed the beam, leaving room for the stone.
-// Both the last attached frame and the first projectile use this socket.
-export function slingAngle(w: number) { return .61 + .78 * w; }
+const release = (type: BodyMeta['type']) => type === 'ballista' ? 0 : .15;
+const duration = (type: BodyMeta['type']) => type === 'ballista' ? 5 : 12;
 
 export class Launch {
   private sample = new Float32Array(POSE);
@@ -20,9 +17,10 @@ export class Launch {
   progress = 0;
   loaded = false;
 
+  /** The trebuchet has clips of its own: trebuchet.ts. */
   at(engine: BodyMeta, r: Recording, idx: Index, tick: number, winding: number) {
     const list = idx.impacts.get(engine.id);
-    if (!list) return;
+    if (!list || engine.type === 'trebuchet') return;
     const span = duration(engine.type);
     for (let i = since(list, tick - 6); i < list.length; i++) {
       const e = list[i], left = e.tick - tick;
@@ -42,11 +40,13 @@ export class Launch {
   // Fade out only the visual offset; after the handoff the original position
   // and orientation are exact, including any deflection or impact.
   handoff(r: Recording, idx: Index, b: BodyMeta, tick: number, p: Vector3) {
-    const age = tick - b.born, span = b.kind === 'bolt' ? 4 : 7;
-    if (age < 0 || age >= span || !b.parent) return;
+    const age = tick - b.born, bolt = b.kind === 'bolt';
+    if (age < 0 || age >= 60 || !b.parent) return;
     const slot = idx.slot.get(b.parent);
     if (slot === undefined) return;
-    const host = r.bodies[slot], type = host.type;
+    // The sling lets go two metres above where the flight begins, so its stone takes a second to come down to it.
+    const host = r.bodies[slot], type = host.type, high = type === 'trebuchet', span = bolt ? 4 : high ? 60 : 7;
+    if (age >= span) return;
     if (host.kind !== 'engine' || type === 'rocks' || idx.impact(host.id, b.born)?.other !== b.id) return;
     const a = this.sample;
     if (!pose(r, slot, b.born, frameAt(r, b.born), a)) return;
@@ -57,8 +57,7 @@ export class Launch {
     pivot.makeRotationFromQuaternion(q).setPosition(axis.fromArray(a)).multiply(this.turn.makeRotationY(turn));
     const w = release(type);
     if (type === 'trebuchet') {
-      const angle = .16 - 2.62 * w, sling = slingAngle(w);
-      socket.set(0, 3.02 + 3.46 * Math.cos(angle) - 1.5 * Math.cos(sling), 3.46 * Math.sin(angle) + 1.5 * Math.sin(sling));
+      const { arm, pouch } = swing(1, Infinity, 0); socket.set(0, PIVOT + LONG * Math.cos(arm) + pouch[1], LONG * Math.sin(arm) + pouch[0]);
     } else if (type === 'ballista') {
       socket.set(0, 1, .87);
     } else {
@@ -69,7 +68,7 @@ export class Launch {
     }
     socket.y -= host.dims[1] / 2;
     socket.applyMatrix4(pivot);
-    p.lerp(socket, (1 - age / span) ** 2);
+    if (high) { if (pose(r, b.slot, b.born, frameAt(r, b.born), a)) p.add(socket.sub(axis.fromArray(a)).multiplyScalar(1 - MathUtils.smoothstep(age, 0, span))); } else p.lerp(socket, (1 - age / span) ** 2);
   }
 
   private turn = new Matrix4();

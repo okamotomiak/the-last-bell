@@ -49,7 +49,7 @@ export async function killed(k: Beast, r: ReturnType<typeof path>, at: number) {
   return s;
 }
 export async function stage(k: Beast, r: ReturnType<typeof path>) {
-  const mesh = await beast(k), motion = new AnimalMotion(), idx = indexOf(r), b = r.bodies.find(v => v.animal === k)!, a = new Float32Array(POSE);
+  const mesh = await beast(k), motion = new AnimalMotion(), idx = indexOf(r), b = r.bodies.find(v => v.animal === k || v.type === k)!, a = new Float32Array(POSE);
   const balls = LEGS.map(l => mesh.skeleton.bones.findIndex(v => v.name === (l[0] === 'a' ? 'toes' : 'pad') + l[3]));
   return {
     mesh, motion, idx, b, a, balls,

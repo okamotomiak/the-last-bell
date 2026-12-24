@@ -60,7 +60,7 @@ export class BeastRig {
   readonly home: T.Vector3[];
   /** Height of the hip over the ground. Everything about the stride scales with it. */
   readonly hip: number;
-  readonly dog: boolean;
+  readonly dog: boolean; readonly kind: Beast;
   /** The zombie bear was modelled with its jaw hanging open. Everyone else's is shut. */
   private readonly gape: number;
   /** How far each paw was out of reach of its leg in the last pose, in metres. */
@@ -72,7 +72,7 @@ export class BeastRig {
   private readonly muzzle: T.Vector3;
   constructor(body: { userData: Body['userData']; geometry: T.BufferGeometry }, kind: Beast) {
     const { joints, rest, muzzle } = body.userData;
-    this.dog = kind === 'dog'; this.gape = kind === 'zombear' ? 1 : 0;
+    this.kind = kind; this.dog = kind === 'dog'; this.gape = kind === 'zombear' ? 1 : 0;
     joints.forEach((name, i) => { this.id[name] = i; });
     this.rest = joints.map((_, i) => new T.Vector3().fromArray(rest, i * 3));
     this.at = this.rest.map(p => p.clone());
@@ -132,6 +132,8 @@ export class BeastRig {
     for (let k = 1; k < 5; k++) {
       const i = id['tail' + k];
       this.hang(i, from, hipPitch * (1 - k * .2) - p.tail * (.45 + k * .14) - p.curl * (k - 1) * .33, hipYaw * (1 - k * .18) + p.tailYaw * (.2 + k * .27) + this.lash * (k - 1.6), (p.roll - p.twist / 2) * (1 - k * .2));
+      // On its back a tail that lags behind the hips would swing right through them.
+      if (this.bends) turn[i].slerp(turn[pelvis], this.bends.w);
       from = i;
     }
   }
@@ -139,16 +141,17 @@ export class BeastRig {
   private leg(i: number, p: Pose, solve: boolean) {
     const L = this.limbs[i], { at, turn, rest } = this, w = p.paw[i], [r0, r1, r2, r3, r4] = L.ids;
     const heel = w[3], paw = L.front ? r3 : r2, ball = L.front ? r4 : r3;
-    turn[paw].setFromEuler(euler.set(heel, w[6], this.tip));
+    const told = this.bends?.w ?? 0; turn[paw].setFromEuler(euler.set(heel, w[6], this.tip));
     turn[ball].setFromEuler(euler.set(w[4], w[6], this.tip));
+    if (told) { const { to } = this.bends!, o = 12 + i * 4; turn[ball].premultiply(qa.copy(turn[paw]).invert()); turn[paw].slerp(qa.set(to[o], to[o + 1], to[o + 2], to[o + 3]).normalize(), told); turn[ball].premultiply(turn[paw]); }
     // A crouched animal has no room to lift a paw as high as a standing one.
-    at[ball].set(w[0], w[1] * clamp(1 + p.y / (this.hip * .45), .4, 1) + rest[ball].y, w[2]);
+    at[ball].set(w[0], w[1] * T.MathUtils.lerp(clamp(1 + p.y / (this.hip * .45), .4, 1), 1, told) + rest[ball].y, w[2]);
     at[paw].subVectors(rest[paw], rest[ball]).applyQuaternion(turn[paw]).add(at[ball]);
     end.copy(at[paw]);
     let top: number;
     if (L.front) {
       // The shoulder blade swings with the leg and rides up over the ribs when it carries weight.
-      const reach = (w[2] - this.home[i].z) / this.hip, swing = -clamp(reach * .62 + w[1] / this.hip * .55, -.3, .5);
+      const reach = (w[2] - this.home[i].z) / this.hip, swing = -clamp(reach * .62 + w[1] / this.hip * .55, -.3, .5) * (1 - told);
       at[r0].subVectors(rest[r0], rest[L.root]).applyQuaternion(turn[L.root]).add(at[L.root]);
       at[r0].y += (w[5] - .5) * p.slide;
       turn[r0].copy(turn[L.root]).multiply(qa.setFromAxisAngle(X, swing));
@@ -158,6 +161,9 @@ export class BeastRig {
       top = r0;
       at[top].subVectors(rest[top], rest[L.root]).applyQuaternion(turn[L.root]).add(at[L.root]);
     }
+    const own = L.front && (this.dog || this.kind === 'bear') ? (L.l1 + L.l2) * (this.dog ? .24 : .32) * (1 - told) : 0, close = own && Math.max(0, own - a.subVectors(end, at[top]).length());
+    // A paw that would pass through its own shoulder goes round it, outside and below.
+    if (close) end.addScaledVector(n.set(L.side * .7, this.dog ? 0 : -.7, 0).applyQuaternion(turn[L.root]), close);
     const d = a.subVectors(end, at[top]).length(), most = (L.l1 + L.l2) * .994, least = Math.abs(L.l1 - L.l2) + .12 * most;
     // How much lower the body must be for the paw to be in reach.
     const flat = Math.hypot(a.x, a.z), need = d <= most ? 0 : -a.y - Math.sqrt(Math.max(0, most * most - flat * flat));
@@ -171,7 +177,10 @@ export class BeastRig {
     // Sunk down beside or below its own hock, that plane would throw a hind knee over from before the hip to behind the rump.
     const over = L.front ? 0 : 1 - s(-a.dot(n.set(0, 1, 0).applyQuaternion(turn[L.root])), 0, .5);
     if (over) pole.addScaledVector(n.set(0, 0, 1).applyQuaternion(turn[L.root]), over);
+    // A bear flings its forelegs every way when it rears, and that plane would flip. Its elbow stays behind the arm and a little outside it, as in its clips.
+    if (L.front && this.kind === 'bear') pole.set(L.side * .32, -.05, -.95).applyQuaternion(turn[L.root]);
     pole.addScaledVector(a, -pole.dot(a)).normalize();
+    if (told) { const { to } = this.bends!; pole.multiplyScalar(1 - .75 * told).addScaledVector(n.set(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]), told); pole.addScaledVector(a, -pole.dot(a)).normalize(); }
     const along = (L.l1 * L.l1 + reach * reach - L.l2 * L.l2) / (2 * reach), out = Math.sqrt(Math.max(0, L.l1 * L.l1 - along * along));
     mid.copy(at[top]).addScaledVector(a, along).addScaledVector(pole, out);
     end.copy(at[top]).addScaledVector(a, reach);
@@ -185,6 +194,8 @@ export class BeastRig {
     if (d > most || d < least) { b.subVectors(end, at[paw]); at[paw].add(b); at[ball].add(b); }
     return 0;
   }
+  /** A clip that says for itself which way every elbow and knee points and how every paw is turned, and how much that counts: for a bear on its back none of the rules for standing ones hold. */
+  bends?: { w: number; to: Float64Array };
   solve(p: Pose) {
     this.trunk(p, 0, 0);
     const front = Math.max(this.leg(0, p, false), this.leg(1, p, false)), back = Math.max(this.leg(2, p, false), this.leg(3, p, false));

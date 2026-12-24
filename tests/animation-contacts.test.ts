@@ -59,8 +59,10 @@ for (const type of ['catapult', 'trebuchet', 'ballista'] as const) {
       assert.ok(cocked.distanceTo(end) > .1);
       assert.ok(end.distanceTo(released) < .04, String(end.distanceTo(released)));
       const a = new Float32Array(POSE);
-      assert.ok(pose(r, shot.slot, t + 8, frameAt(r, t + 8), a));
-      assert.ok(at(t + 8).distanceTo(new Vector3().fromArray(a)) < .001);
+      // The trebuchet's sling lets go high up, so its stone needs a second to reach the recorded flight.
+      const own = t + (type === 'trebuchet' ? 61 : 8);
+      assert.ok(pose(r, shot.slot, own, frameAt(r, own), a));
+      assert.ok(at(own).distanceTo(new Vector3().fromArray(a)) < .001);
       assert.ok(at(t - .01).equals(end));
       assert.ok(at(t).equals(released));
     } finally { p.dispose(); }

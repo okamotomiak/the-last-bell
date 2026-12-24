@@ -121,12 +121,12 @@ test('the bell is only for a yard without people', () => {
   finally { s.free(); }
 });
 
-test('the home bear fights it without holding it down', () => {
+test('the home bear wrestles it and never mauls it as it does a man', () => {
   const bp = blank(), part = stock(bp, 'bear'); part.y = .75; bp.pieces.push(part); const s = new Simulation(RAPIER, bp, bench);
   try {
     run(s, 91); const b = s.units.find(part.id)!, u = s.units.recruit('zombear', 0, 5.5); const told = cues(s);
     run(s, 900, () => u.state === 'down' || b.state === 'down');
-    assert.ok(told.length > 2); assert.ok(told.every(e => !e.bear)); assert.ok(u.hp < u.maxHp, 'the home bear did nothing'); assert.ok(b.hp < b.maxHp, 'it did not bite back');
+    assert.ok(told.length > 2); assert.ok(told.some(e => e.bear === 'duel')); assert.ok(told.every(e => !e.bear || ['duel', 'blow', 'throw', 'part'].includes(e.bear))); assert.ok(u.hp < u.maxHp, 'the home bear did nothing'); assert.ok(b.hp < b.maxHp, 'it did not bite back');
   } finally { s.free(); }
 });
 
