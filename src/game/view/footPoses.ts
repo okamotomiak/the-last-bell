@@ -119,30 +119,9 @@ const ALIGHTS: Rows = [[0, .7, 0, .5, 0, 0, -.3, .06, 0, .06, 0], [.09, .46, -.0
 export function alights(p: number) {
   const h = stance(ALIGHTS, p)[0], down = seg(p, .06, .2) * (1 - seg(p, .46, .64)), out = seg(p, 0, .18) * (1 - seg(p, .5, .8)); arm(true, .9 * (1 - seg(p, 0, .2)) + .3, .6, .4); arm(false, .5 - .4 * out, .35, .35 + .2 * out); handTo(J, true, H.set(-.24, .04, .42), down, h); handTo(J, false, H.set(.2, .04, .5), down, h);
 }
-/** left: how many knives she still has. face: how far the wall she climbs is before her. Set by the painter. */
-export const thrower: { left: number; face?: number } = { left: 3 };
-/** Hips up, hips ahead, trunk forward, turned, leaning, head: hand to the belt, elbow cocked behind the ear, then hips, shoulder, elbow and hand one after the other, and all of her goes after it. It lets go at .55. */
-const CAST: Rows = [[0, .64, 0, .3, -.25, 0, -.2], [.13, .62, .02, .42, -.1, .04, .02], [.26, .66, -.04, .1, -.65, .1, 0], [.38, .69, -.08, -.14, -1, .15, .05], [.45, .69, -.02, -.1, -.9, .1, .05], [.5, .68, .04, .1, -.35, 0, 0], [.55, .65, .07, .38, .15, -.1, -.1], [.65, .57, .09, .74, .35, -.16, -.4], [.78, .56, .08, .72, .28, -.12, -.42], [.9, .61, .03, .45, 0, 0, -.28], [1, .64, 0, .3, -.25, 0, -.2]];
-/** The right hand (out, up, ahead) and the left, which points at the man and is drawn in as the other comes over. */
-const CASTS: Rows = [[0, -.17, .9, .3], [.13, -.13, .84, .17], [.26, -.42, 1.12, .02], [.38, -.4, 1.5, -.24], [.46, -.42, 1.54, -.2], [.505, -.32, 1.56, .14], [.55, -.12, 1.3, .64], [.63, .2, .72, .6], [.76, .22, .56, .42], [.9, -.06, .82, .34], [1, -.17, .9, .3]];
-const POINTS: Rows = [[0, .2, .92, .32], [.13, .22, .96, .3], [.36, .14, 1.28, .58], [.46, .2, 1.22, .54], [.57, .32, .78, .16], [.78, .28, .68, .2], [1, .2, .92, .32]];
-/** Hips half turned along the wall and the boots side by side on it: it is half a metre thick, and a stride across it ends in the air. They stay there, whatever the hips do. */
-const ALONG = -.95, ASTRIDE = .105 * Math.tan(-ALONG);
-function onWall(h: number, ahead: number, pitch: number, turn: number, lean: number, head: number) {
-  stand(h, ahead, pitch, turn, lean, head, ASTRIDE, 0, -ASTRIDE, 0); J[RA] = -J[RH] - J[RK]; J[LA] = -J[LH] - J[LK]; J[OX] = ahead * Math.sin(ALONG); J[OZ] = ahead * Math.cos(ALONG) - .035; J[OW] = ALONG;
-}
-export function casts(p: number) {
-  const nth = 2 - Math.min(2, Math.max(0, thrower.left - (p < .55 ? 1 : 0))), b = rowAt(CAST, p), h = b[0] + .03 * (nth ? nth - 2 : 1) * seg(p, 0, .2), turned = (nth === 1 ? -.18 : .1 * nth) * seg(p, .1, .3) * (1 - seg(p, .8, 1)); // each a little lower than the last one, and at another man
-  onWall(h, b[1], b[2], b[3] + turned, b[4], b[5]); let q = rowAt(CASTS, p); handTo(J, true, H.set(q[0], q[1], q[2]), 1, h); q = rowAt(POINTS, p); handTo(J, false, H.set(q[0], q[1], q[2]), 1, h); J[TY] -= ALONG;
-}
-/** With a knife still to throw she stays down between two throws, `by` of the way, as the next one begins: never still, her weight goes from foot to foot, she looks for the next man and feels for the next knife. The boots stay where they are. */
-export function waits(by: number, time: number) {
-  if (by <= 0 || thrower.left > 2 || thrower.left < 1) return; const was = J.slice(), s = Math.sin(time * 5.4), c = Math.cos(time * 5.4), feel = seg(s, -.2, .8), h = .64 - .045 * (.5 - .5 * Math.cos(time * 10.8)); J.fill(0);
-  onWall(h, .1 * s, .3 + .19 * c, -.25 + .3 * c, -.13 * s, -.2); J[HW] += .5 * Math.sin(time * 2.1) - .15 * c;
-  handTo(J, true, H.set(-.17 + .03 * feel, .9 - .05 * feel, .32 - .16 * feel), 1, h); handTo(J, false, H.set(.2, .92 + .06 * c, .34 + .05 * s), 1, h); J[TY] -= ALONG;
-  for (let i = 0; i < J.length; i++) J[i] = mix(was[i], J[i], by);
-}
-
+/** left: how many knives she still has. face: how far the wall she climbs is before her. up: she stands on it. since: ticks since the last knife left her hand. held: how far a throw had come
+ *  that was broken off. Set by takesKnife in knifework.ts. armed: there is a knife in her hand, as posed. */
+export const thrower: { left: number; face?: number; up?: boolean; since?: number; held?: number; armed?: boolean } = { left: 3 };
 /** How big the flame is that is the end of a burning fuse. Particles know it by that. */
 export const WICK = .037;
 // The goblin. A second between the spark and the bang: reaches back over its shoulder with the light, jumps at what it has done, and holds its ears.
@@ -156,7 +135,7 @@ export function lights(p: number, time: number) {
   for (const right of [true, false]) byChest(right, right ? -.13 : .13, .64, .05, ears, h);
 }
 /** A hand to a spot that goes with the chest. */
-function byChest(right: boolean, x: number, y: number, z: number, by: number, h: number) { joint(CHEST, NONE.identity(), J[OX], h, J[OZ], J[TP], J[TY], J[TR]); handTo(J, right, H.set(x, y, z).applyMatrix4(CHEST), by, h); }
+export function byChest(right: boolean, x: number, y: number, z: number, by: number, h: number) { joint(CHEST, NONE.identity(), J[OX], h, J[OZ], J[TP], J[TY], J[TR]); handTo(J, right, H.set(x, y, z).applyMatrix4(CHEST), by, h); }
 /** Under the keg: bent, from side to side, a fist round each strap where it comes over the shoulder. */
 export function laden(gait: number, amp: number) {
   const s = Math.sin(gait); J[TP] += .5 * amp; J[HP] -= .45 * amp; J[TR] += .27 * s * amp; J[TY] *= 1 - .5 * amp; for (const right of [true, false]) byChest(right, right ? -.15 : .15, .44, .14, seg(amp, .3, .6), .7);
