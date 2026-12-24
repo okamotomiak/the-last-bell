@@ -27,7 +27,7 @@ const NAME = new Map(Object.entries(DORNAK_POSE).map(([k, v]) => [v, k as keyof 
 type Shape = NonNullable<Parameters<typeof add>[2]>;
 /** Named poses. The snout is `jaw`: above 0 it curls in under the head, below 0 it is raised. */
 const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinch', Shape> = {
-  back: { y: -.36, z: -1.2, pitch: -.36, flex: .3, neck: .42, head: .46, jaw: 1.5, ears: .8, tail: -.68 },
+  back: { y: -.36, z: -1.2, pitch: -.36, flex: .3, neck: .42, head: .46, jaw: 1.5, ears: .8, tail: -.84 },
   drive: { y: -.12, z: .56, pitch: .075, flex: -.16, neck: .13, head: .2, jaw: 1.7, ears: 1, tail: .5 },
   low: { y: -.08, pitch: .02, neck: .26, head: .3, jaw: 1.1, ears: .8 },
   high: { y: .03, z: .1, pitch: -.05, neck: -.2, head: -.36, jaw: .5, ears: .8 },
@@ -65,7 +65,7 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     const surge = clamp((u - .37) / (LANDS - .37), 0, 1) ** 2.3;
     add(p, rig, POSE.back, w * (.8 * s(u, .03, .28) + .2 * s(u, .2, .4)) * (1 - surge)); add(p, rig, POSE.drive, w * surge * (1 - s(u, .68, .92)));
     // It goes through the body from behind: the haunches heave up first, then the back opens, and the neck stays down until the last moment and whips out into the blow.
-    const heave = w * swell(u, .35, .45, .46, LANDS), whip = w * swell(u, .42, .505, .51, LANDS); p.pitch += .22 * heave; p.flex += .16 * heave - .18 * whip; p.neck += .1 * whip; p.head -= .1 * whip; p.tail += .1 * heave;
+    const heave = w * swell(u, .35, .45, .46, LANDS), whip = w * swell(u, .42, .505, .51, LANDS); p.pitch += .22 * heave; p.flex += .16 * heave - .18 * whip; p.neck += .08 * whip; p.head -= .14 * whip; p.tail += .1 * heave;
     const q = t - LANDS * DEED.ram / HZ;
     if (q > 0) {
       const ring = (late: number, fast: number, dies: number) => q < late ? 0 : Math.exp(-(q - late) * dies) * Math.sin((q - late) * fast);
