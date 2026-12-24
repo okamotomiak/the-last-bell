@@ -8,7 +8,7 @@ import { REST } from './grappler-data.ts';
 import { alights, flips, giantLoads, giantSwats, lights, rings, shelters, laden, staffWalk, thrower } from './footPoses.ts';
 import { hauls } from './ropework.ts';
 import { casts, waits } from './knifework.ts';
-import type { Aim } from './horseArcher.ts';
+import { roundTo, type Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
 import { crouched, gives, between, driven, jolted, keepsLow, lowered, shoulders, stabs } from './pikework.ts';
 import { biteAt, pointAt } from './sapwork.ts';
@@ -186,7 +186,7 @@ function stirrups(up: number) {
 /** Someone on the back of a horse or a griffin. turn: how far they look round from the way it goes. gait and run: its stride. rise: how far they stand up in the stirrups. heave, nose, rush: how much of the rise of its back the rider has let go by under them, how far it tips forward, and how it gathers speed or pulls up. */
 export interface Astride { turn: number; gait: number; run: number; rise: number; heave?: number; nose?: number; rush?: number; /** how fast it turns */ veer?: number; /** a relief knight's lance, if he came with one */ lance?: Lance; /** where the arrow of a horse archer goes */ aim?: Aim }
 export function sit(type: string, code: number, p: number, a: Astride, time: number, seed: number) {
-  const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike, bow = type === 'mountedArcher', mark = a.aim?.turn ?? a.turn, round = mark < -2.4 ? mark + 2 * Math.PI : mark, on = shoot ? seg(p, .28, .47) * (1 - seg(p, .6, .82)) : 0, turn = bow ? shoot ? clamp(round, -1.35, 2.7) * on : clamp(a.turn, -.6, .6) : clamp(a.turn, -1.75, 1.75), was = J[ST];
+  const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike, bow = type === 'mountedArcher', round = a.aim?.turn ?? roundTo(a.turn), on = shoot ? seg(p, .28, .47) * (1 - seg(p, .6, .82)) : 0, turn = bow ? shoot ? clamp(round, -1.35, 2.7) * on : clamp(a.turn, -.6, .6) : clamp(a.turn, -1.75, 1.75), was = J[ST];
   // to shoot a horse archer stands up in the stirrups, a hand's breadth off the saddle, and the knees swallow the horse
   // at a run they are out of the saddle, over the withers. The back that comes up under them is taken up in the hips and the knees, so that the head goes along level; when it pulls up they sit down and brace
   const nose = a.nose ?? 0, half = a.run * a.run * (1 - .55 * on), pull = clamp(-(a.rush ?? 0), 0, 1) * a.run, up = Math.max(a.rise * .1, .1 * half * (1 - pull) + .125 * on);

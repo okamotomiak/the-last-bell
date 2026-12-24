@@ -140,3 +140,8 @@ test('in a tight turn the rider drops the inside shoulder', () => {
   const lean = (veer: number) => { sit('mountedArcher', ANIM.move, 0, { turn: 0, gait: 0, run: .5, rise: 0, veer }, 0, 0); return J[TR]; };
   assert.ok(lean(2) < -.18 && lean(-2) > .18, `${lean(2).toFixed(2)} and ${lean(-2).toFixed(2)}`);
 });
+test('having shot past its tail he comes round again the way he went, however the horse wheels under him', async () => {
+  const { r, id } = shot('mountedArcher', 1100), { see, painter } = await watch(r, id); horses(painter); let was: Vector3[] | undefined, most = 0, at = 0, back = 0;
+  for (let t = 60; t < 1100; t++) { const d = see(t); if (!d || d.code !== ANIM.shoot) { was = undefined; continue; } const now = d.hands.map(h => h.clone().sub(d.hips)); back = Math.max(back, Math.abs(painter.people.astride?.aim?.turn ?? 0)); if (was) now.forEach((h, i) => { const x = h.distanceTo(was![i]); if (x > most) { most = x; at = t; } }); was = now; }
+  assert.ok(back > 3.2, `${back.toFixed(2)}: never`); assert.ok(most < .25, `a hand goes ${most.toFixed(2)} m in the tick ${at}`);
+});
