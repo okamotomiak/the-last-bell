@@ -229,8 +229,8 @@ export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: numbe
 
 interface Rest { down: number; read: number; at?: number }
 const rests = new WeakMap<Recording, Map<string, Rest>>();
-/** The necromancer, in seconds after the blow: his knees strike, he goes over, he lies, and his staff lies with the bell. staffFall.ts draws it. */
-export const KNEELS = .56, TIPS = .82, LIES = 1.42, CLANKS = 1.62;
+/** The necromancer, in seconds after the blow: a knee strikes, he goes over (from before that), he lies, and his staff lies with the bell. staffFall.ts draws it. */
+export const KNEELS = .48, TIPS = .3, LIES = 1.04, CLANKS = 1.12;
 /** Ticks from his death until the siege giant's knee strikes the ground, see giantFall.ts. */
 export const STRIKES = 60;
 /** Ticks from its death until the drawn zombie bear lies on the ground. */

@@ -78,14 +78,15 @@ test('the necromancer is thrown back, comes down his staff on to his knees, and 
     const root = new Matrix4().compose(place, turn, new Vector3(1, 1, 1)), pole = new Vector3(0, 0, 1).transformDirection(f.staff); return { hands: [hand(true), hand(false)].map(h => h.applyMatrix4(root)), hips: new Vector3(J[OX], HIP + J[HY], J[OZ]).applyMatrix4(root), pole, foot: new Vector3(0, 0, -1).applyMatrix4(f.staff), head: head().applyMatrix4(root) };
   };
   assert.ok(at(.12).head.z < at(.01).head.z - .12, 'the blow takes his head back');
-  for (const t of [.3, .4, .5]) { at(t); const [h, k] = [J[LH], J[LK]], y = hips() - .41 * Math.cos(h), z = J[OZ] - .41 * Math.sin(h), foot = z - .333 * Math.sin(h + k); assert.ok(foot < J[OZ] + .02 && y > .03, `he sits on nothing at ${t}: foot ${(foot - J[OZ]).toFixed(2)} before his hips`); }
+  for (const t of [.3, .4, .5]) { at(t); const [near, far] = [[J[LH], J[LK]], [J[RH], J[RK]]].map(([h, k]) => { assert.ok(hips() - .41 * Math.cos(h) > .03); return -.41 * Math.sin(h) - .333 * Math.sin(h + k); }).sort((a, b) => a - b); assert.ok(near < .02 && far > .05, `he sits on nothing at ${t}: feet ${near.toFixed(2)} and ${far.toFixed(2)} before his hips`); }
   const off = (h: Vector3, s: ReturnType<typeof at>) => h.clone().sub(s.foot).cross(s.pole).length();
-  for (const t of [.4, .6, .8]) { const s = at(t); for (const h of s.hands) assert.ok(off(h, s) < .12, `a hand is ${off(h, s).toFixed(2)} from the staff at ${t}`); }
-  assert.ok(at(.8).hips.y < .5 && at(.8).pole.y > .95, 'on his knees, and the staff upright'); assert.ok(at(.4).hands[0].y - at(.8).hands[0].y > .15, 'his hand slides down it');
+  for (const t of [.4, .5, .6]) { const s = at(t); for (const h of s.hands) assert.ok(off(h, s) < .12, `a hand is ${off(h, s).toFixed(2)} from the staff at ${t}`); }
+  assert.ok(at(.5).hips.y < .5 && at(.5).pole.y > .95, 'on a knee, and the staff still holds him'); assert.ok(at(.75).pole.y < .93, 'it leans under his weight'); assert.ok(at(.4).hands[0].y - at(.7).hands[0].y > .15, 'his hand slides down it');
+  for (let t = .1; t < 1; t += .1) { const a = at(t).head, b = at(t + .1).head; assert.ok(a.distanceTo(b) > .03, `he holds still at ${t.toFixed(1)}`); } assert.ok(at(1.1).head.y < .4, 'and he lies a second after the arrow');
   for (const t of [1, 1.2, 1.4, 1.6, 2.4]) { const s = at(t); assert.ok(off(s.hands[0], s) < .12, `the staff is by itself at ${t}`); }
-  const lies = at(2.4); assert.ok(lies.head.y < .4 && Math.abs(lies.pole.y) < .1, 'both lie'); assert.ok(lies.foot.distanceTo(at(.3).foot) < .06, 'the foot of the staff has not moved');
+  const lies = at(2.4); assert.ok(lies.head.y < .4 && Math.abs(lies.pole.y) < .1, 'both lie'); assert.ok(at(.6).foot.distanceTo(at(.3).foot) < .02 && lies.foot.distanceTo(at(.3).foot) > .2, 'its foot stands until it leans too far, and slides away');
   let was = at(.02); for (let t = 1 / 30; t < 2.4; t += 1 / 60) { const now = at(t); assert.ok(now.head.distanceTo(was.head) < .13 && now.hips.distanceTo(was.hips) < .08, `jumps at ${t.toFixed(2)}`); was = now; }
-  const r = record('necromancer', 60, 330); assert.ok(deathSounds(r, 150, 165).some(s => s.name === 'knell')); assert.equal(deathSounds(r, 100, 330).filter(s => s.name === 'fall').length, 1);
+  const r = record('necromancer', 60, 330); assert.ok(deathSounds(r, 120, 135).some(s => s.name === 'knell')); assert.equal(deathSounds(r, 100, 330).filter(s => s.name === 'fall').length, 1);
 });
 test('the dead get up by their hands and a knee, on their feet by the time they turn, whichever way they lay', async () => {
   const { Rises, RISE } = await import('../src/game/view/rises.ts');
