@@ -133,7 +133,7 @@ export function casts(p: number) {
 /** With a knife still to throw she stays down between two throws, `by` of the way, as the next one begins: never still, her weight goes from foot to foot, she looks for the next man and feels for the next knife. The boots stay where they are. */
 export function waits(by: number, time: number) {
   if (by <= 0 || thrower.left > 2 || thrower.left < 1) return; const was = J.slice(), s = Math.sin(time * 5.4), c = Math.cos(time * 5.4), feel = seg(s, -.2, .8), h = .64 - .045 * (.5 - .5 * Math.cos(time * 10.8)); J.fill(0);
-  onWall(h, .1 * s, .3 + .15 * c, -.25 + .3 * c, -.1 * s, -.2); J[HW] += .5 * Math.sin(time * 2.1) - .15 * c;
+  onWall(h, .1 * s, .3 + .19 * c, -.25 + .3 * c, -.13 * s, -.2); J[HW] += .5 * Math.sin(time * 2.1) - .15 * c;
   handTo(J, true, H.set(-.17 + .03 * feel, .9 - .05 * feel, .32 - .16 * feel), 1, h); handTo(J, false, H.set(.2, .92 + .06 * c, .34 + .05 * s), 1, h); J[TY] -= ALONG;
   for (let i = 0; i < J.length; i++) J[i] = mix(was[i], J[i], by);
 }
