@@ -7,7 +7,7 @@ import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
-import { FLINT, astraddle, thrower } from '../src/game/view/footPoses.ts';
+import { FLINT, STRIKES, astraddle, thrower } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { soundOf } from '../src/game/sound.ts';
@@ -244,4 +244,10 @@ test('the grappler lands in one movement though the battle has her standing in b
   let was = 0, most = 0, p = 0; for (let t = 24; t < 110; t++) { pose(r, 0, t, frameAt(r, t), a); poised(r, b, t, a); const yaw = 2 * Math.atan2(a[4], a[6]); most = Math.max(most, Math.abs(yaw - was)); was = yaw; if (t < 77) { assert.equal(Math.floor(a[8] + 1e-3), ANIM.leap, `she stands at ${t}`); assert.ok(a[8] >= p - 1e-3, `back at ${t}`); p = a[8]; } }
   assert.ok(most < .25, `she turns ${most.toFixed(2)} in a tick`); assert.ok(Math.abs(was - 2.4) < .01, 'and gets there');
   J.fill(0); act('stealthGrappler', ANIM.leap, .97); assert.ok(J[LK] > 1 && Math.abs(J[LA] + J[LH] + J[LK]) < .02, 'she comes out of it low, on a flat boot');
+});
+test('the goblin holds its straps by the collarbones, strikes flint and steel together, and is thrown down with every limb its own way', async () => {
+  const at = (right: boolean) => hand(right).applyMatrix4(chest().invert());
+  for (let g = 0; g < 6; g += .7) { J.fill(0); special('powderGoblin', ANIM.move, 0, g, 1, 0, .4); for (const right of [true, false]) { const h = at(right); assert.ok(h.z < .12 && h.y > .34 && h.y < .46, `a fist ${h.toArray().map(x => x.toFixed(2))}`); } }
+  for (const p of STRIKES) { act('powderGoblin', ANIM.wall, p + .012); const gap = hand(true).distanceTo(hand(false)), up = at(false); assert.ok(gap < .27, `${gap.toFixed(2)} between the hands`); assert.ok(up.x < 0 && up.y > .5, 'the left one is up at the right shoulder'); }
+  let out = 0; await drawn('powderGoblin', 90, t => [0, t < 20 ? ANIM.wall : ANIM.down, t < 20 ? .9 : (t - 20) / 60], (t, w, art) => { art.keg = t < 19; if (t === 89) out = Math.abs(w.pose[RZ]) + Math.abs(w.pose[LZ]); }); assert.ok(out > 2, `the arms lie ${out.toFixed(2)} out`);
 });

@@ -8,7 +8,7 @@ const V = new THREE.Vector3(), ARMOURED = new Set(['guard', 'knight', 'captain',
 /** What a foot of each kind sounds like: which sound, how loud, how deep. Anyone else walks in boots. */
 const FEET: Record<string, readonly [SoundName, number, number]> = {
   orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], pikeman: ['tread', .66, .82], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], /* a ladder on the shoulder */ bar: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
-  bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['hoof', .62, .8], bayHorse: ['hoof', .36, 1.12], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], powderGoblin: ['paw', .5, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88],
+  bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['hoof', .62, .8], bayHorse: ['hoof', .36, 1.12], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], powderGoblin: ['paw', .8, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88],
 };
 /** Wings beating down: how loud, how deep. The big ones are heard from further off. */
 const WINGS: Record<string, readonly [SoundName, number, number, number]> = { wyvern: ['wingbeat', .66, .44, 45], griffin: ['wingbeat', .62, .52, 40], giantEagle: ['wingbeat', .34, .95, 34], harpy: ['wingbeat', .28, 1.2, 28], batSwarm: ['bats', 1, 1, 34] };
@@ -72,6 +72,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
       say(name, v, pan, rate);
       if (ARMOURED.has(type)) say('mail', (type === 'pikeman' ? .22 : .13) * soft, pan, .95);
       if (type === 'warhorse') say('plod', .7 * v, pan, .8); // the weight of him under the ring of the shoe
+      if (type === 'powderGoblin') say('flex', .22 * soft, pan, 1.5); // the staves of the keg on its back
       if (type === 'bar') say('flex', .5 * soft, pan); // the long poles give with every step
       if (type === 'zombie' && Math.random() < .45) say('scuff', .5 * soft, pan, .9); // the bad leg drags
       if (type === 'zombie' && Math.random() < .12) say('groan', .3 * near, pan);
