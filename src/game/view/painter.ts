@@ -4,7 +4,7 @@ import { Golems, actAge, isAct } from './golem.ts';
 import { ACT } from '../../sim/golem.ts';
 import { Mounts } from './mounts.ts';
 import { pikeOf, takesPike } from './pikework.ts';
-import { takesPost } from './sapwork.ts';
+import { standsBack, takesPost } from './sapwork.ts';
 import { lays } from './aslide.ts';
 import { footingOf, takesFooting } from './footing.ts';
 import { aimOf } from './horseArcher.ts';
@@ -320,6 +320,7 @@ export class Painter {
       const lame = this.hobble(r, b, t, seed, flop, code, at[8] - code);
       const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = lame && !job ? lame.into : this.overWall.slack; if (job?.landed) climbed = t;
       const turned = b.side !== 'home' && !job && (code === ANIM.move || code === ANIM.carry) && this.rails.hold(b.slot)?.turns[t & 255]; if (turned) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), turned));
+      if (b.type === 'sapper') { const p = standsBack(r, b, t); V.x += p.x; V.z += p.z; }
       keepStance(w.stance, at, tall, V, Q);
       const gets = this.getsUp(r, b, t, code); this.people.low = undefined; if (gets) { this.getting(b, at, t); this.people.slack = this.rises.slack; }
       if (b.type === 'knight') this.overBody(false, t);
@@ -1117,6 +1118,7 @@ export class Painter {
     else if (own?.flung && own.at) { const by = shoved(own, s.tick), a = own.at[3] + own.yaw - (own.swung ?? 0); V.x += Math.sin(a) * by; V.y += lifted(own, s.tick); V.z += Math.cos(a) * by; const round = swept(own, s.tick); V.x += Math.cos(a) * round; V.z -= Math.sin(a) * round;
       const over = bowled(own, s.tick); if (over) { V.x -= Math.sin(a) * Math.sin(over) * .5; V.z -= Math.cos(a) * Math.sin(over) * .5; V.y += tall / 2 * (1 - Math.cos(over)); Q.premultiply(q2.setFromAxisAngle(U.set(Math.cos(a), 0, -Math.sin(a)), over)); }
       if (slumps(own)) { floor = Math.min(floor, own.at[1]); flungLow(own, s.tick, V, Q, tall / 2, a); } const spin = slumps(own) ? 0 : spun(own, s.tick); if (spin) Q.multiply(q2.setFromAxisAngle(U.set(0, 1, 0), spin)); }
+    else if (b.type === 'sapper' && s.rec && b.slot >= 0) { const p = standsBack(s.rec, b, s.tick, down ? elapsed * HZ : 0); V.x += p.x; V.z += p.z; }
     if (down && !low && hulk(b.type) && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
     this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;

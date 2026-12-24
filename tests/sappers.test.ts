@@ -23,6 +23,15 @@ test('the point of the pick goes into the face of the post and stays there', asy
   }
   assert.ok(seen > 4, `${seen} seen`);
 });
+test('he stands clear of the post he picks at, and steps up to it and away without a jump', async () => {
+  const chop = first('chop', /sapper/), { see, skin } = await watch(r, u.id); let least = 9, was: Vector3 | undefined;
+  for (let t = chop - 90; t < Math.min(chop + 260, 890); t++) {
+    const d = see(t)!; if (was) assert.ok(d.hips.distanceTo(was) < .11, `${d.hips.distanceTo(was).toFixed(2)} m in the tick before ${t}`); was = d.hips.clone();
+    pose(r, u.b.slot, t, frameAt(r, t), A); if (t % 6 || Math.floor(A[8]) !== 1 || !pose(r, slotOf('post-2'), t, frameAt(r, t), A)) continue; const radius = r.bodies.find(b => b?.id === 'post-2')!.dims[0], [x, , z] = A;
+    if (t > chop) skin(d, (v, bone) => { if (bone < 2) least = Math.min(least, Math.hypot(v.x - x, v.z - z) - radius); });
+  }
+  assert.ok(least > .12 && least < 2, `his head comes within ${least.toFixed(2)} m of the wood`);
+});
 test('he stands on the whole of his lead boot while the pick is in the wood', async () => {
   const chop = first('chop', /sapper/), { see, skin } = await watch(r, u.id); let seen = 0; for (let t = chop - 50; t < chop + 120; t++) {
     const d = see(t)!; pose(r, u.b.slot, t, frameAt(r, t), A); if (Math.floor(A[8]) !== 1 || A[8] % 1 < .6 || A[8] % 1 > .8) continue; const f = 2 * Math.atan2(A[4], A[6]), boot: { y: number; z: number }[] = [];
