@@ -162,10 +162,17 @@ function villager(code: number, p: number, go: number, time: number, seed: numbe
   else if (code === ANIM.water && p > .5 && p < .7) lay('villager.Lift_Bucket', (p - .5) / .19, 1);
   else if (code === ANIM.water && p >= .7 && p < .89) lay('villager.Set_Down_Bucket', (p - .7) / .18, 1);
 }
+/** How high the hips are through the dive, above the soles, since the packed rows do not say. */
+const DIVE = [.793, .786, .754, .74, .755, .789, .792, .701, .473, .226, .122, .099];
+/** Once the fuse has caught it throws itself at them, flat out, and the keg goes up before it lands. The way it covers is in the recording, see rush in irregulars.ts. */
+function dives(p: number) {
+  const by = seg(p, .37, .47); if (!by) return; const u = .28 + .5 * clamp((p - .42) / .58, 0, 1), x = u * (DIVE.length - 1), i = Math.floor(x);
+  lay('goblin.Final_Dive', u, by); J[HY] = mix(J[HY], mix(DIVE[i], DIVE[i + 1], x - i) - .84 + .3 * seg(p, .62, .82), by);
+}
 /** The torch is in his right hand whatever he does. Lighting the fuse is in footPoses.ts. */
 const AHEAD_BY = .5; // the clip with the shoving is two strides of the run long
 function goblin(code: number, p: number, gait: number, go: number, time: number, seed: number) {
-  const { hit, since } = act; if (code === ANIM.wall) return;
+  const { hit, since } = act; if (code === ANIM.wall) return dives(p);
   lay('goblin.Stand', loop('goblin.Stand', time, seed), 1, 1 - go);
   if (code === ANIM.move) {
     lay('goblin.Torch_Run', round(gait / TAU), go, 0);

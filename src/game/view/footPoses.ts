@@ -101,21 +101,19 @@ export function alights(p: number) {
 export const thrower: { left: number; face?: number; rise?: number; up?: boolean; since?: number; held?: number; armed?: boolean; low?: number } = { left: 3 };
 /** How big the flame is that is the end of a burning fuse. Particles know it by that. */
 export const WICK = .037;
-// The goblin. A second between the spark and the bang: reaches back over its shoulder with the light, jumps at what it has done, and holds its ears.
+// The goblin. A second between the spark and the bang: reaches back over its shoulder with the light, and throws itself at them.
 /** When the torch is at the fuse over his shoulder, and when that has caught. */
 export const TOUCHES = .2, CAUGHT = .36;
 /** Where the end of the fuse is from the middle of his chest, and how far the head of the torch is from his hand. */
 const FUSE_END = [-.13, .64, -.2] as const, HEAD = .44;
-/** Reaches back over a shoulder with the torch, starts up in fright, goes down with his fists on his ears, and cannot stay on the ground: two hops, higher each time. */
-const FUSE: Rows = [[0, .7, 0, .3, 0, 0, 0, -.1, 0, .12, 0], [.1, .68, .02, .02, -.5, -.14, -.05, -.12, 0, .16, 0], [.33, .64, .03, -.02, -.62, -.18, -.05, -.12, 0, .16, 0], [.4, .52, 0, .42, .1, 0, -.2, -.1, 0, .12, 0], [.46, .98, .02, .02, .3, 0, .1, -.02, .2, .12, .24], [.55, .5, 0, .62, 0, 0, .15, -.04, 0, .1, 0], [.62, .4, -.03, .85, 0, 0, .35, -.04, 0, .1, 0],
-  [.7, .84, .02, .6, .12, .1, .3, -.04, .26, .08, .3], [.79, .44, -.03, .85, 0, 0, .35, -.04, 0, .1, 0], [.83, .38, -.04, .92, 0, 0, .4, -.04, 0, .1, 0], [.92, .92, .02, .55, -.14, -.1, .3, -.04, .36, .08, .32], [1, .5, -.03, .85, 0, 0, .4, -.04, .02, .1, .02]];
-export function lights(p: number, time: number) {
-  const h = stance(FUSE, p)[0], back = seg(p, 0, .1) * (1 - seg(p, .36, .42)), up = seg(p, .38, .45) * (1 - seg(p, .5, .58)), ears = seg(p, .5, .6), shake = .05 * ears * Math.sin(time * 55);
-  J[HY] = h - HIP; J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[TR] += shake; J[OX] = shake * .5; J[HW] = -1.1 * back * (1 - ears); arm(true, .5 + 2.1 * up, .7, .3 + .4 * up); arm(false, .5 + 2.1 * up, .7, .3 + .4 * up);
-  // The torch goes back over the right shoulder until its head is at the fuse. Then up beside his ear, out of the way of the sparks.
-  J[TP] += .1 * back; byChest(false, .12, .3, .2, back * (1 - ears), h); byChest(false, .13, .64, .05, ears, h);
+/** Reaches back over a shoulder with the torch, and starts up as it catches. The dive takes over from there, see dives in folkPoses.ts. */
+const FUSE: Rows = [[0, .7, 0, .3, 0, 0, 0, -.1, 0, .12, 0], [.1, .68, .02, .02, -.5, -.14, -.05, -.12, 0, .16, 0], [.33, .64, .03, -.02, -.62, -.18, -.05, -.12, 0, .16, 0], [.42, .52, 0, .42, .1, 0, -.2, -.1, 0, .12, 0], [1, .52, 0, .42, .1, 0, -.2, -.1, 0, .12, 0]];
+export function lights(p: number) {
+  const h = stance(FUSE, p)[0], back = seg(p, 0, .1) * (1 - seg(p, .36, .42));
+  J[HY] = h - HIP; J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[HW] = -1.1 * back; arm(true, .5, .7, .3); arm(false, .5, .7, .3);
+  J[TP] += .1 * back; byChest(false, .12, .3, .2, back, h);
   const at = seg(p, .04, TOUCHES) * (1 - seg(p, .38, .5)), x = mix(-.27, -.24, at), y = mix(.62, .66, at), z = mix(.1, .2, at), d = T2.set(FUSE_END[0] - x, FUSE_END[1] - y, FUSE_END[2] - z).multiplyScalar(at).add(H.set(-.25, .9, .1).multiplyScalar(1 - at)).normalize();
-  H.set(mix(x, -.15, ears), mix(y, .62, ears), mix(z, .06, ears)); if (at > .5) H.lerp(E3.set(...FUSE_END).addScaledVector(d, -HEAD), 2 * at - 1);
+  H.set(x, y, z); if (at > .5) H.lerp(E3.set(...FUSE_END).addScaledVector(d, -HEAD), 2 * at - 1);
   joint(CHEST, NONE.identity(), J[OX], h, J[OZ], J[TP], J[TY], J[TR]); H.applyMatrix4(CHEST); d.transformDirection(CHEST);
   J[GX] = H.x; J[GY] = H.y; J[GZ] = H.z; J[GP] = -Math.asin(clamp(d.y, -1, 1)); J[GW] = Math.atan2(d.x, d.z); J[GO] = 0; J[GR] = 1; J[GL] = 0;
 }

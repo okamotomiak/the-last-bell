@@ -9,6 +9,7 @@ import { GL, GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, 
 import { Particles } from '../src/game/view/particles.ts';
 import { TOUCHES, astraddle, thrower, underStone } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
+import { folk } from '../src/game/view/folkPoses.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { soundOf } from '../src/game/sound.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -42,10 +43,10 @@ test('the necromancer throws the staff itself from side to side, off the ground,
   const pole = () => new Vector3(0, 0, 1).transformDirection(joint(new Matrix4(), new Matrix4(), J[GX], J[GY], J[GZ], J[GP], J[GW])), tilt: number[] = []; for (let p = .24; p < .72; p += .01) { act('necromancer', ANIM.wall, p); const d = pole(), at = new Vector3(J[GX], J[GY], J[GZ]); tilt.push(d.x); assert.ok(at.y - d.y > .2, `its foot is ${(at.y - d.y).toFixed(2)} up at ${p.toFixed(2)}`); const off = hand(false).sub(at).cross(d).length(); assert.ok(off < .13, `the left hand is ${off.toFixed(2)} off it at ${p.toFixed(2)}`); assert.ok(J[GL] > .95, `the fingers of his left hand are open at ${p.toFixed(2)}`); assert.ok(hand(false).distanceTo(hand(true)) > .22, 'his hands are apart'); const crown = new Vector3(0, .72, .04).applyMatrix4(chest()), by = crown.sub(at).cross(d).length(); assert.ok(by > .17, `the staff passes ${by.toFixed(2)} from the middle of his head at ${p.toFixed(2)}`); }
   assert.ok(Math.max(...tilt) > .3 && Math.min(...tilt) < -.5, `it leans from ${Math.min(...tilt).toFixed(2)} to ${Math.max(...tilt).toFixed(2)}`); act('necromancer', ANIM.wall, .999); assert.ok(Math.abs(J[GY] - pole().y) < .02, 'and stands on the ground at the end');
 });
-test('the torch comes to the end of the fuse, then the fuse on the keg burns down, and he hops clear of the ground beside it', async () => {
+test('the torch comes to the end of the fuse, then the fuse on the keg burns down, and he leaves the ground with it', async () => {
   let lit = 0, first = 0, last = 0, gap = 9; await drawn('powderGoblin', 130, t => [0, t < 20 ? ANIM.move : ANIM.wall, t < 20 ? 0 : (t - 20) / 110], (t, _, art) => { const p = (t - 20) / 110; if (t > 20) assert.ok(art.brand, 'the torch burns all along'); if (art.torch) { if (!lit) gap = art.brand!.distanceTo(art.torch); lit ||= p; first ||= art.torch.y; last = art.torch.y; } else assert.ok(!lit, `out at ${p.toFixed(2)}`); });
   assert.ok(gap < .1, `the torch is ${gap.toFixed(2)} m from the fuse as that catches`); assert.ok(lit > .33 && lit < .42, `it catches at ${lit.toFixed(2)}`); assert.ok(first > last + .1, 'and is shorter at the end');
-  let hops = 0, off = false; for (let p = .6; p <= 1; p += .01) { act('powderGoblin', ANIM.wall, p); const low = Math.min(...[[J[RH], J[RK]], [J[LH], J[LK]]].map(([h, k]) => HIP + J[HY] - .107 - .41 * Math.cos(h) - .333 * Math.cos(h + k))); if (low > .1 && !off) hops++; off = low > .1; } assert.equal(hops, 2, 'both feet leave the ground twice');
+  let off = 0; for (let p = .6; p <= 1; p += .01) { act('powderGoblin', ANIM.wall, p); folk('powderGoblin', ANIM.wall, p, 0, 0, 0, .4); if (Math.min(...[[J[RH], J[RK]], [J[LH], J[LK]]].map(([h, k]) => HIP + J[HY] - .107 - .41 * Math.cos(h) - .333 * Math.cos(h + k))) > .1) off++; } assert.ok(off > 15, `both feet are off the ground for ${off} hundredths`);
 });
 test('powder goes off with a flash, then fire, and only then smoke', () => {
   const seen = (s: number) => { const got = new Set<string>(), art = Object.assign(Object.create(Particles.prototype), { reduced: false, density: 1, dust: () => got.add('smoke'), chips: () => {}, sparks: () => {}, put: (type: number, ..._: number[]) => got.add(type === 8 ? 'flash' : 'fire') }); art.event({ type: 'blast', id: 'powderGoblin-1', pos: [0, .6, 0] }, s, 3); return got; };
@@ -143,10 +144,12 @@ test('the giant walks with his arms hanging and swinging, and gives at the knees
   assert.ok(hand > .45, `the hand swings ${hand.toFixed(2)}`); assert.ok(bent > -.7, `the elbow is bent ${bent.toFixed(2)}`); const elbow = span(seen.map(s => s.pose[RE])); assert.ok(elbow > .4, `the forearm swings ${elbow.toFixed(2)}`); assert.ok(hips > .26, `he sinks ${hips.toFixed(3)} m`);
 });
 test('the grappler drives with her arms as she runs, bent, the hand up in front of her, in short steps', async () => { const { stepOf } = await import('../src/game/view/gait.ts'); assert.ok(stepOf(0, 'stealthGrappler') < 1.05, 'she bounds'); const seen = await onTheMove('stealthGrappler', 2.6, .96, [10]), far = Math.max(...seen.map(s => s.fore[0])), high = seen.find(s => s.fore[0] === far)!.up[0]; assert.ok(high > .64, `the hand is ${high.toFixed(2)} up`); assert.ok(span(seen.map(s => s.fore[0])) > .7, `and swings ${span(seen.map(s => s.fore[0])).toFixed(2)}`); });
-test('the goblin and its keg go up and down as it runs', async () => { const hips = span((await onTheMove('powderGoblin', 3.6, .65, [2])).map(s => s.up[0])); assert.ok(hips > .075, `it goes ${hips.toFixed(3)}`);
-  const hand = await onTheMove('powderGoblin', 3.6, .65, [10, 2]), out = hand.map(s => s.fore[0] - s.fore[1]); assert.ok(span(out) < .3 && Math.min(...out) > .03 && Math.min(...hand.map(s => s.up[0] - s.up[1])) > -.15, `the torch is held up ahead: it swings ${span(out).toFixed(2)}, ${Math.min(...out).toFixed(2)} ahead and ${Math.min(...hand.map(s => s.up[0] - s.up[1])).toFixed(2)} up`); });
-test('the goblin waits for the bang on flat feet, hopping from one to the other', () => {
-  const up: number[] = []; let feet = 0; for (let p = .66; p < .98; p += .01) { act('powderGoblin', ANIM.wall, p); up.push(hips()); feet = Math.max(feet, Math.abs(J[RH] + J[RK] + J[RA]), Math.abs(J[LH] + J[LK] + J[LA])); } assert.ok(feet < .02, `a sole is ${feet.toFixed(2)} off level`); assert.ok(up.slice(1).reduce((a, y, i) => a + Math.abs(y - up[i]), 0) > .25, 'it cannot keep still');
+test('the goblin and its keg go up and down as it runs', async () => { const hips = span((await onTheMove('powderGoblin', 3.6, .52, [2])).map(s => s.up[0])); assert.ok(hips > .075, `it goes ${hips.toFixed(3)}`);
+  const hand = await onTheMove('powderGoblin', 3.6, .52, [10, 2]), out = hand.map(s => s.fore[0] - s.fore[1]); assert.ok(span(out) < .3 && Math.min(...out) > .03 && Math.min(...hand.map(s => s.up[0] - s.up[1])) > -.15, `the torch is held up ahead: it swings ${span(out).toFixed(2)}, ${Math.min(...out).toFixed(2)} ahead and ${Math.min(...hand.map(s => s.up[0] - s.up[1])).toFixed(2)} up`); });
+test('the goblin dives at them flat out, and the keg goes up before it lands', () => {
+  const pose = (p: number) => { act('powderGoblin', ANIM.wall, p); folk('powderGoblin', ANIM.wall, p, 0, 0, 0, .4); }; pose(.42);
+  let was = hips(), jump = 0; for (let p = .42; p < 1; p += 1 / 60) { pose(p); if (p > .44) jump = Math.max(jump, Math.abs(hips() - was)); was = hips(); }
+  pose(.99); const lean = J[TP]; assert.ok(lean > 1.1, `it leans ${lean.toFixed(2)}`); assert.ok(hips() > .5, `the hips are ${hips().toFixed(2)} up at the bang`); assert.ok(J[GZ] > .5, `the torch is ${J[GZ].toFixed(2)} ahead`); assert.ok(jump < .12, `the hips jump ${jump.toFixed(2)} in one tick`);
 });
 test('the giant\'s hands go on after the stone and come down by his sides, no faster than arms that long can', async () => {
   let most = 0, was: Vector3 | undefined; type Doll = { start(...x: unknown[]): Doll; bone(i: number, m: Matrix4, bind?: number): void }; const now = new Vector3();

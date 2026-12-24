@@ -13,7 +13,7 @@ const ACTS: Record<string, Record<number, readonly Cue[]>> = {
   siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.4, 'swing', .9, .85], [.56, 'thud', .7, .7, .25], [.56, 'boulder', .6, .8]] },
   stealthGrappler: { [ANIM.work]: [[.927, 'scuff', .3, 1]] /* the second boot on the top of the wall */, [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.53, 'land', .5, .95], [.56, 'scuff', .2, 1.1]], [ANIM.crank]: [[.46, 'effort', .16, 1.35], [.5, 'whoosh', .28, 1.7]] },
   sapper: { [ANIM.strike]: [[.4, 'effort', .2, .9], [.86, 'wrench', .32, 1]] },
-  powderGoblin: { [ANIM.wall]: [[.06, 'whoosh', .2, 1.5], [CAUGHT, 'fuse', .8, 1], [.62, 'paw', .3, 1.4], [.8, 'paw', .4, 1.3]] },
+  powderGoblin: { [ANIM.wall]: [[.06, 'whoosh', .2, 1.5], [CAUGHT, 'fuse', .8, 1], [.62, 'whoosh', .4, 1.2]] },
   necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5].map(swings) },
 };
 /** Ticks after one of the dead is called: the earth stirs under its fingers, it growls low, and scrapes a leg in under it. */

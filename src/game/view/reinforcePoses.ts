@@ -121,8 +121,8 @@ function grappler(code: number, p: number, gait: number, amp: number, time: numb
   if (code === ANIM.crank) return casts(p);
 }
 function goblin(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
-  if (code === ANIM.wall) { // it hops on the spot, looks round at the sparks and holds its ears
-    J.fill(0); return lights(p, time);
+  if (code === ANIM.wall) { // lights the fuse; the dive after it is in folkPoses.ts
+    J.fill(0); return lights(p);
   }
 }
 // TP, TY, TR, HP, HW, RX, RY, RZ, RE, LX, LY, LZ, LE, RH, RK, LH, LK, OX, OZ of people.ts. Written out: that file loads this one first.

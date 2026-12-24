@@ -45,7 +45,7 @@ const POSES = {
   crew: { Idle: [], Winch_Crank: [], Winch_Strain: [], Ram_Swing: [], Ram_Push: [], Load_Stone: ['Siege_Stone'], Lap_Lift: ['Sack', 1.96], Lap_Hold: ['Sack'], Shoulder_Lift: ['Sack', .55] },
   mason: { Stand: [], Reset: [], Hammer_Strike: [], Hammer_High: [], Hammer_High_Pause: [], Mallet_Tap: [], Overhead_Swing: ['Mattock', .73], Overhead_Split: ['Mattock'], Kneel_Down: [], Kneel_Idle: [], Kneel_Hammer: [], Stand_Up: [], Pull_Cord: [], Mattock_Dig: ['Mattock'], Stone_Lift: ['Stone', .5], Stone_Hold: ['Stone'], Stone_Set: ['Stone'] },
   farmer: { Stand: [], Wave: [], Log_Step: ['Axe'], Chop_1: ['Axe'], Chop_2: ['Axe'], Chop_Loop: ['Axe'], Lift_Sack: ['Sack', .9] },
-  goblin: { Stand: ['Torch'], Cower: ['Torch'], Torch_Run: ['Torch', 0, 0, 'steps'], Sneak: ['Torch', 0, 0, 'steps'], Shove_Through: ['Torch', 0, 0, 'steps'], Arrow_Stagger: ['Torch'], Torch_Swing: ['Torch'] },
+  goblin: { Stand: ['Torch'], Cower: ['Torch'], Torch_Run: ['Torch', 0, 0, 'steps'], Sneak: ['Torch', 0, 0, 'steps'], Shove_Through: ['Torch', 0, 0, 'steps'], Arrow_Stagger: ['Torch'], Torch_Swing: ['Torch'], Final_Dive: ['Torch', .2, 1.3] },
   villager: { Stand: [], Lift_Bucket: ['Bucket', .87], Set_Down_Bucket: ['Bucket', .65], Duck: [] },
 };
 // Walks and runs. A farmer and a villager walk and run alike to half a degree, so they share those.

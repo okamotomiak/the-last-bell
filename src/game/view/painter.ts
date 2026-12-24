@@ -1185,7 +1185,7 @@ export class Painter {
     if (this.people.stone) { pen.tint(C.boulder); this.b.boulder.put(this.people.stone); } forget();
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, b.type && OWN_GLOW.has(b.type) ? this.people.glow : code === ANIM.shoot ? .045 : .14, 0, seed);
-    const t = this.people.brand; if (t && pen.ghost < .3 && flop < .8) this.flame(t.x, t.y, t.z, .035, 0, seed);
+    const t = this.people.brand; if (t && pen.ghost < .3 && flop < .8) this.flame(t.x, t.y, t.z, .044, 0, seed);
   }
   private upright(q: THREE.Quaternion) { return 1 - 2 * (q.x * q.x + q.z * q.z); }
   /** Hooks with their ropes, and knives, from the hand to wherever they stick. */

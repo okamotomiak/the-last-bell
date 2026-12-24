@@ -615,7 +615,7 @@ raider('batSwarm', [['Army', 'Classic'], ['In a swarm', '5 bats'], ['Harm', 'Nex
 });
 raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', 'Reaches both sides']], {
   what: 'A goblin with a keg of powder on its back and no plan for afterwards.',
-  how: ['It runs at the thickest crowd it can find, stops, lights the fuse and blows up.', 'Any hit while the fuse burns puts it out. If the goblin falls on the way, the keg stays quiet.'],
+  how: ['It runs at the thickest crowd it can find, stops to light the fuse, then dives at them as the keg blows up.', 'Any hit while the fuse burns puts it out. If the goblin falls on the way, the keg stays quiet.'],
   steps: ['Small, fast and leaning forward.', 'It stops and a spark appears.', 'One second later everyone near it is on the ground.'],
   good: ['Guards packed into a gate', 'A row of pikes, shoulder to shoulder'],
   bad: ['Shoot it early. It has little health', 'Hit it once while the fuse burns', 'Leave a step of space between your people'], also: ['archer', 'pikeman', 'caltrops'],
