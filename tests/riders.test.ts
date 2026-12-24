@@ -41,6 +41,16 @@ test('the lance is on the chest of the man it hits, goes, and only then is the s
   for (let t = hit.tick; t < hit.tick + 6; t++) look(t); let d = look(hit.tick + 6); assert.ok(!at.lance && at.lanceButt, 'it broke'); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hips) < .4, 'the sword is still at his hip');
   for (let t = hit.tick + 7; t < hit.tick + 48; t++) d = look(t); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hands[0]) < .15, 'and then in his hand');
 });
+test('the couched lance lies outside his shoulder, whichever side the man stands on', async () => {
+  for (const x of [-1, 1]) {
+    const plan = D('timber', []); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
+    for (let i = 0; i < 100; i++) s.step(); const foe = us.recruit('footman', x, 4); foe.hp = foe.maxHp = 50; const u = us.summon('reliefCavalry', 0, 0, -3, 0) as { id: string }; for (let i = 0; i < 260; i++) s.step();
+    const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording, hit = r.events.find(e => e.type === 'slam' && e.id === u.id)!, { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let shaft = new Matrix4(), least = 9; horses(painter);
+    people.put = function (n, m, ...rest) { if (n === 'lance') shaft = m.clone(); put.call(this, n, m, ...rest); };
+    for (let t = hit.tick - 60; t < hit.tick; t++) { const d = see(t); if (!d) continue; const way = new Vector3().setFromMatrixColumn(shaft, 2).normalize(), off = d.arms[0].clone().sub(new Vector3().setFromMatrixPosition(shaft)); if (t > hit.tick - 40) least = Math.min(least, off.addScaledVector(way, -off.dot(way)).length()); }
+    assert.ok(least > .13, `the shaft goes ${least.toFixed(2)} m from the joint of his shoulder`);
+  }
+});
 test('the hooves of a horse that turns stay where they came down, it leans into the turn, and every hoof is heard', async () => {
   const { r, horse } = shot('mountedArcher', 330), { see, painter } = await watch(r, '-'), b = r.bodies[horse], a = new Float32Array(16); horses(painter); const pack = () => (painter.mounts as unknown as { packs: Map<string, { rig: { hoof: number[]; low: number; at: Vector3[]; id: Record<string, number> }; pool: { mesh: Mesh }[] }> }).packs.get('bayHorse')!;
   const slips: number[] = []; let was: Vector3[] | undefined, heard = 0, best = 0; for (let t = 130; t < 328; t++) {
