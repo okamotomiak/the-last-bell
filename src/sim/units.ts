@@ -32,6 +32,7 @@ import { expire, flinch, harness, hide, LIES, perish, pricked, sore, steer, unse
 
 /** HP a moving load takes: `joules` of it (TUNE.crush) is enough to down a footman. */
 export const crushing = (kg: number, speed: number, joules: number) => Math.floor(1.5 * kg * speed * speed / joules);
+import { fearless, large } from './morale.ts';
 import { airBefore, dazed, flock, flyer, hunting } from './air.ts';
 import { mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { awaited, irregularsBefore, jarred, unseen } from './irregulars.ts';
@@ -143,8 +144,8 @@ export class Units {
     u.nerve = 9; u.mem.held = d.held;
     if (folk) {
       u.pace = folk.pace;
-      if (u.type === 'zombie' || u.type === 'zombear' || u.type === 'golem') u.nerve = Infinity;
-      if (u.type === 'troll') u.nerve *= 2.5;
+      if (fearless(u.type)) u.nerve = Infinity;
+      if (u.type === 'troll' || u.type === 'siegeGiant') u.nerve *= 2.5;
     } else if (d.kind !== 'villager' && (this.sim.s.village || this.sim.s.id === 'survival')) u.career = readCareer(d.career,d.held);
     for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); }
     defenderInit(this, u);
@@ -186,9 +187,9 @@ export class Units {
     const hp = UNIT_SPEC[type].hp;
     const u = this.person(this.freshId(type), 'raid', type, x, 0, z, hp, hp, big, Math.PI, nameId);
     u.pace = folk?.pace ?? 1;
-    if (type === 'golem' || type === 'zombear') u.nerve = Infinity;
-    if (type === 'zombie') { u.nerve = Infinity; this.horde ??= new Horde(this); }
-    if (type === 'troll') u.nerve *= 2.5;
+    if (fearless(type)) u.nerve = Infinity;
+    if (type === 'zombie') this.horde ??= new Horde(this);
+    if (type === 'troll' || type === 'siegeGiant') u.nerve *= 2.5;
     if (this.sim.study && isRaiderKind(type)) {
       const arrivals = this.sim.study.entered;
       arrivals[type] = (arrivals[type] ?? 0)+1;
@@ -928,9 +929,10 @@ export class Units {
     if (u.hp > 0) { S.emit('hurt', u.id, action ?? `${name} was hurt${says ? `: ${says}` : ''}`, p, { other: by, inferred: how }); if (u.type === 'zombear') stung(this, u, by, kind); this.waver(u); return; }
     if (S.realm && u.side === 'raid' && !u.mem.beaten) S.realm.s.downed++; if (u.state !== 'fallen') this.topple(u, how, by, true); u.state = 'down'; this.quit(u); if (u.type === 'zombie') u.b.rb.setAngularDamping(3); if (u.mem.load) S.realm?.dropped(u); u.reason = how; u.since = S.tick; u.pose = ANIM.down; u.b.col.setCollisionGroups(THIN); S.note({ tick: S.tick, id: u.id, state: 'down', reason: how, route: null });
     S.emit('down', u.id, action ? action + ' · out of the fight' : `${name} is out of the fight`, p, { other: by, inferred: how }); this.scare(p, 4, 0.5, 'others', u); if (u.type === 'captain') this.scare(p, 7, 0.8, 'captain', u);
+    if (large(u)) this.scare(p, 8, 1.2, 'others', u); else if (u.side === 'home' && u.type !== 'villager' && !u.b.animal) this.hearten(p, 6, 0.8);
   }
   /** How hard a fright hits. A captain close by halves it. */
-  private calm(u: Person) { return this.sim.tick - ((u.mem.led as number) ?? -999) < 60 ? 0.5 : 1; }
+  private calm(u: Person) { const t = this.sim.tick; return (t - ((u.mem.led as number) ?? -999) < 60 ? 0.5 : 1) * (t - ((u.mem.big as number) ?? -999) < 60 ? 0.6 : 1); }
   drown(b: Body) { const u = this.byBody.get(b); if (!u || u.state === 'down' || u.type === 'zombear') return; this.sim.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u)); const by = u.mem.flung ? u.mem.swept as string | undefined : undefined; this.hurt(u, 99, by ?? 'water', by ? `Swept into the water by ${label(by)}` : 'Fell into the moat'); }
   /** Adds to someone's fright and keeps count of what caused it. What has worn off since counts for less. */
   fright(u: Person, amount: number, why: Fear) {
@@ -946,7 +948,7 @@ export class Units {
     f[why] = (f[why] ?? 0) + amount; u.stress += amount; if (!u.dread || f[why]! >= (f[u.dread] ?? 0)) u.dread = why;
   }
   /** Frightens raiders near p. */
-  scare(p: V3, radius: number, amount: number, why: Fear = 'others', except?: Person) { if (except?.type === 'batSwarm') return; /* only bats: nobody mourns one */ for (const o of this.list) if (o !== except && o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) { this.fright(o, amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1) * (o.pose === ANIM.wall || o.pose === ANIM.roof || o.pose === ANIM.shield ? 0.5 : 1), why); this.waver(o); } }
+  scare(p: V3, radius: number, amount: number, why: Fear = 'others', except?: Person) { if (except && (except.side !== 'raid' || except.type === 'batSwarm')) return; /* raiders mourn their own, and nobody mourns a bat */ for (const o of this.list) if (o !== except && o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) { this.fright(o, amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1) * (o.pose === ANIM.wall || o.pose === ANIM.roof || o.pose === ANIM.shield ? 0.5 : 1), why); this.waver(o); } }
   /** Something flew past close enough to feel. Counts once per stone or arrow. */
   whizz(p: V3, radius: number, amount: number, id: string, hit?: string) { for (const o of this.list) if (o.side === 'raid' && o.id !== hit && !o.engine && o.mem.whizz !== id && able(o) && Math.abs(o.y - p[1]) < radius + 0.6 && Math.hypot(o.x - p[0], o.z - p[2]) < radius) { o.mem.whizz = id; this.fright(o, amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1) * (o.pose === ANIM.wall || o.pose === ANIM.roof || o.pose === ANIM.shield ? 0.5 : 1), id.startsWith('arrow-') ? 'arrows' : 'stones'); this.waver(o); } }
   /** A noise that goes through someone. */
@@ -956,6 +958,8 @@ export class Units {
     if (u.cap > 0) this.sim.emit('capture-lost', u.id, label(u.id) + ' let go of the bell', this.at(u), { inferred: 'Lost their nerve' });
     u.cap = 0;
   }
+  /** A defender cut down puts heart into the raiders who see it. */
+  private hearten(p: V3, radius: number, amount: number) { for (const o of this.list) if (o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) o.stress = Math.max(0, o.stress - amount); }
   retreat(u: Person) {
     const r = u.resolve ??= { retry: 0 };
     const returning = r.routed;
@@ -968,6 +972,7 @@ export class Units {
     this.quit(u); u.sweep = undefined; u.goal = null; u.pathOpt = {}; u.plannedAt = -1; u.pose = 0; u.mem.job = '';
     u.b.col.setCollisionGroups(THIN); // squeezes past the others, or two streams lock up in a narrow gap
     this.note(u, 'retreat', 'Lost their nerve');
+    if (!returning) this.scare(this.at(u), 4, 0.3, 'others', u); // whoever sees one run thinks of it too
     if (!returning && u.type !== 'dornak' && !u.mem.ride) this.sim.emit('retreat', u.id, `${label(u.id)} is retreating`, this.at(u), { inferred: 'Too many falls, losses and near misses' });
   }
   topple(u: Person, why: string, by: string | null, dead = false) {

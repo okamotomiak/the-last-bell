@@ -51,3 +51,13 @@ test('nothing that flies takes the bell while somebody is left to fight', () => 
 });
 
 test('a raiding bat that is hit or falls frightens nobody', () => { const g = stage(null, [['guard', -8, -8]]); try { const u = g.us.recruit('batSwarm', 0, 9), man = g.us.recruit('footman', 0, 9.8); g.step(2); const b = g.of('batSwarm')[1], before = man.stress; man.x = b.x; man.y = b.y; man.z = b.z; g.us.hurt(b, 99, 'x', 'Test', 'arrow'); assert.equal(man.stress, before); } finally { g.free(); } });
+
+test('a defender who is hurt or falls does not frighten the raiders beside them', () => { const g = stage(null, [['guard', 0, 9]]); try { const man = g.us.recruit('footman', 0, 9.8); g.step(2); const d = g.us.home[0], before = man.stress; man.x = d.x; man.y = d.y; man.z = d.z; g.us.hurt(d, 99, 'x', 'Test', 'arrow'); assert.equal(man.stress, before); } finally { g.free(); } });
+
+test('raiders take heart from big friends and kills, and lose it when friends run or a big one dies', () => { const g = stage(null, [['guard', 0, 7], ['guard', 8, -8]]); try {
+  const man = g.us.recruit('footman', 0, 9), runner = g.us.recruit('footman', 1, 9), troll = g.us.recruit('troll', 0, 11), giant = g.us.recruit('siegeGiant', 8, 9); g.step(25);
+  assert.ok(giant.nerve >= 6.5); assert.equal(g.us.recruit('necromancer', -8, 9).nerve, Infinity); assert.equal(g.us.recruit('wyvern', -9, 9).nerve, Infinity); assert.ok((man.mem.big as number) > 0, 'steadied');
+  man.stress = 0; g.us.retreat(runner); assert.ok(man.stress > 0, 'saw one run');
+  const d = g.us.home[0]; man.stress = 2; g.us.hurt(d, 99, 'x', 'Test', 'arrow'); assert.ok(man.stress < 1.5, 'heartened');
+  man.stress = 0; man.mem.big = -999; g.us.hurt(troll, 999, 'x', 'Test', 'arrow'); assert.ok(man.stress > 1.5, `big one down ${man.stress}`);
+} finally { g.free(); } });
