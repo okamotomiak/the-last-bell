@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { frameAt, indexOf, pose, POSE } from '../src/game/recording.ts';
-import { QQ } from '../src/sim/tune.ts';
+import { ANIM, QQ } from '../src/sim/tune.ts';
+import { HP, J, LE, LX, RX, TP } from '../src/game/view/people.ts';
+import { ducks } from '../src/game/view/reinforcePoses.ts';
 import { drawn, flown, killed, model, together } from './wings.lab.ts';
 
 /** A wyvern that bites and then strikes with its wings at a guard, with a ballista standing at its right shoulder between them. */
@@ -100,4 +102,9 @@ test('an eagle and the harpy it robs keep out of each other, she turns right ove
   for (let t = 195; t < 290; t += 3) { const m = h.draw(t), n = e.draw(t); gap = Math.min(gap, h.joint('chest').distanceTo(e.joint('chest'))); over = Math.min(over, m.skeleton.bones[h.joints.indexOf('chest')].matrixWorld.elements[5]); const w = h.joint('wingBL').sub(h.joint('wingAL')).normalize(), u = h.joint('wingCL').sub(h.joint('wingBL')).normalize(); if (t > 206 && t < 240) bend.push(w.angleTo(u));
     const a = e.joint('hand_L').sub(e.joint('hand_R')).normalize(); if (t > 215 && t < 270) lean = Math.max(lean, Math.abs(a.y)); assert.ok(n); }
   assert.ok(gap > 1, `${gap} m apart`); assert.ok(over < -.5, `does not turn over: ${over}`); assert.ok(Math.max(...bend) - Math.min(...bend) > .5, 'her wings are stiff'); assert.ok(lean > .55, `turns flat: ${lean}`);
+});
+test('bats keep their wings, too, out of the arms of whoever they beset, and he beats at them upright, a forearm before his face', async () => {
+  const man = flown('harpy', 500, () => ({ y: 0, z: 5 })), one = (n: number) => flown('batSwarm', 500, t => ({ x: n * .3 + .5 * Math.sin(t * .03 + n), y: .9 + n * .35, z: 5 + .5 * Math.cos(t * .04), code: 19.5 })), r = together(one(0), one(1), one(2), man); Object.assign(r.bodies[3], { type: 'archer', side: 'home', dims: [.25, .57, .25] }); let into = 0, all = 0;
+  for (let n = 0; n < 3; n++) { const d = await drawn(r, r.bodies[n].id); for (let t = 60; t < 480; t += 5) { d.draw(t); let on = 0; d.skin(v => { if (v.y > .1 && v.y < 1.64 && Math.hypot(v.x, v.z - 5) < .34) on++; }, 3); all++; if (on) into++; } } assert.ok(into < all * .15, `${into} of ${all}`);
+  J.fill(0); J[TP] = .9; J[HP] = .3; ducks({ by: 1, side: .3, front: .9 }, ANIM.strike, 1, .3); assert.ok(J[TP] < .4 && J[HP] < .1, `stares at the floor: ${J[TP]} ${J[HP]}`); assert.ok(J[LX] < -1.2 && J[LE] < -1.5 && J[RX] < -1.2, 'his arms hang'); J.fill(0);
 });

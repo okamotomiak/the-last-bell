@@ -131,10 +131,10 @@ function flits(r: Recording, slot: number, tick: number, all: number[], out: T.V
   }
   // Round a head its darts go to and fro along a ring, never across.
   darts(slot, tick, far); for (let i = 0; i < all.length; i += 4) {
-    const h = y - all[i + 1], by = (1 - seg(Math.hypot(x - all[i], z - all[i + 2]), .35, 1.15)) * seg(h, -.6, .1) * (1 - seg(h, all[i + 3] + .3, all[i + 3] + 1)); if (by <= 0) continue;
-    const a = n + way * t * .012 + 1.9 * far.x, wide = .84 + .5 * far.z; out.x += (all[i] + Math.sin(a) * wide - out.x) * by; out.z += (all[i + 2] + Math.cos(a) * wide - out.z) * by;
+    const h = y - all[i + 1], by = (1 - seg(Math.hypot(x - all[i], z - all[i + 2]), .5, 1.45)) * seg(h, -.6, .1) * (1 - seg(h, all[i + 3] + .3, all[i + 3] + 1)); if (by <= 0) continue;
+    const a = n + way * t * .012 + 1.9 * far.x, wide = .94 + .4 * far.z; out.x += (all[i] + Math.sin(a) * wide - out.x) * by; out.z += (all[i + 2] + Math.cos(a) * wide - out.z) * by;
   }
-  for (let i = 0; i < all.length; i += 4) { const d = Math.hypot(out.x - all[i], out.z - all[i + 2]), top = all[i + 1] + all[i + 3] + .38; if (d < .75 && out.y < top) out.y += (top - out.y) * (1 - seg(d, .25, .75)) * seg(out.y - all[i + 1], -.6, .4); }
+  for (let i = 0; i < all.length; i += 4) { const d = Math.hypot(out.x - all[i], out.z - all[i + 2]), h = out.y - all[i + 1], top = all[i + 1] + all[i + 3] + .52; if (d < .74 && d > .05) { /* and clear of the shoulders and arms of whoever stands beside them */ const by = (.74 - d) * .8 * seg(d, .05, .35) * seg(h, -.5, 0) * (1 - seg(h, all[i + 3], all[i + 3] + .5)) / d; out.x += (out.x - all[i]) * by; out.z += (out.z - all[i + 2]) * by; } if (d < .9 && out.y < top) out.y += (top - out.y) * (1 - seg(d, .4, .9)) * seg(out.y - all[i + 1], -.6, .4); }
   return out;
 }
 const p0 = new T.Vector3(), p1 = new T.Vector3(), p2 = new T.Vector3();
@@ -165,11 +165,11 @@ export function beset(bats: readonly T.Vector3[], x: number, y: number, z: numbe
 /** Whether what it stands on here is wood. */
 function boards(r: Recording, tick: number, at: T.Vector3) { const fi = frameAt(r, tick); return r.bodies.some(b => b && (b.kind === 'board' || b.kind === 'bridge') && alive(b, tick) && pose(r, b.slot, tick, fi, it) && Math.abs(it[1] + b.dims[1] / 2 - at.y) < .3 && Math.hypot(it[0] - at.x, it[2] - at.z) < 1.4); }
 /** What was last seen of a flyer: the wing beat it was in, the quarter of its stride, whether it stood. */
-export type Told = { tick: number; beat: number; paw: number; up: boolean; /** how far along its bite was */ bite: number };
+export type Told = { tick: number; beat: number; paw: number; up: boolean; /** how far along its bite was */ bite: number; /** nothing of it on the ground */ clear: boolean };
 /** Notes the wings as they beat down, the paws and claws as they come down, and the landing. A flock is heard as one now and then, not wing by wing. */
 export function tells(k: Told | undefined, type: string, slot: number, tick: number, s: State, at: T.Vector3, out: Noise[], r?: Recording): Told {
-  const bat = type === 'batSwarm', walks = type === 'griffin' || type === 'wyvern', now = { tick, beat: Math.floor(bat ? tick / 75 + slot * .37 : s.beat - .15), paw: Math.floor(s.gait * (type === 'griffin' ? 4 : 2)), up: s.air > (type === 'griffin' ? .24 : .5) /* a griffin is heard as its front claws come down */, bite: s.blow ? s.swung : 0 };
+  const bat = type === 'batSwarm', walks = type === 'griffin' || type === 'wyvern', now = { tick, beat: Math.floor(bat ? tick / 75 + slot * .37 : s.beat - .15), paw: Math.floor(s.gait * (type === 'griffin' ? 4 : 2)), up: s.air > (type === 'griffin' ? .24 : .5) /* a griffin is heard as its front claws come down */, bite: s.blow ? s.swung : 0, clear: s.air > .97 };
   if (!k || tick <= k.tick || tick - k.tick > 12 || s.dead || out.length > 60) return now; const say = (what: Noise['what'], speed: number) => out.push({ what, type, x: at.x, y: at.y, z: at.z, speed });
-  if (k.bite && k.bite < .55 && now.bite >= .55) { say('jaws', 1); say('step', 2); /* its whole weight comes down on the foot it lunges on to */ } if (now.up && now.beat !== k.beat && (bat || s.flap > .3)) say('wing', s.flap); if (walks && k.up && !now.up) say('settle', r && boards(r, tick, at) ? 2 : 1); else if (type === 'griffin' && !now.up && s.air < .1 && now.paw !== k.paw && Math.abs(s.v) > .3) say('step', Math.abs(s.v));
+  if (k.bite && k.bite < .55 && now.bite >= .55) { say('jaws', 1); say('step', 2); /* its whole weight comes down on the foot it lunges on to */ } if (now.up && now.beat !== k.beat && (bat || s.flap > .3)) say('wing', s.flap); if (type === 'griffin' && k.clear && !now.clear && now.up) say('step', 5); if (walks && k.up && !now.up) say('settle', r && boards(r, tick, at) ? 2 : 1); else if (type === 'griffin' && !now.up && s.air < .1 && now.paw !== k.paw && Math.abs(s.v) > .3) say('step', Math.abs(s.v));
   return now;
 }

@@ -147,13 +147,13 @@ function cringes(b: Beset, rides: boolean) {
   const by = b.by, k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : .2 * by; J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; k(TP, -.12 * b.front); k(TR, -.2 * b.side); k(HP, -.55); k(HW, clamp(b.side, -1, 1) * .9);
   J[GR] *= 1 - by; J[GL] *= 1 - by; k(RX, -2.35); k(RE, -1.15); k(RZ, -.1); k(LX, -.5); k(LE, -1.1); k(LZ, .35);
 }
-/** Bats in his face: he sinks and rounds his back, turns the face away from them, holds a forearm over his eyes and beats about him with the other hand. Whoever is aiming or striking keeps the hands at it. */
+/** Bats in his face: he sinks, turns the face away from them, holds a forearm over his eyes and beats at them over his head with the other hand. Whoever is aiming keeps the hands at it. */
 export function ducks(b: Beset, code: number, time: number, seed: number, rides = false) {
   if (b.lands) return recoils(b, code, rides); if (b.over) return cringes(b, rides);
   const aims = code === ANIM.shoot, by = b.by * (aims ? .45 : 1), a = time * 7.5 + seed * 20, s = Math.sin(a), k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : by * (.12 + .05 * Math.sin(a * .31)); /* the horse carries him: he keeps his seat, and his bow on the mark */ if (rides && aims) { k(HP, .3); return; }
-  J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; J[TP] += (.2 + .12 * b.front) * by; J[TR] += (.13 * b.side + .17 * Math.sin(time * 2.7 + seed * 12)) * by; k(HP, .42); k(HW, (b.side < 0 ? .75 : -.75) + .15 * s); if (aims) return;
-  J[GL] *= 1 - by; k(LX, -1.5 - .12 * s); k(LE, -1.95); k(LZ, -.3); k(LY, -.5); if (code === ANIM.strike) return;
-  J[GR] *= 1 - by; k(RX, -1.5 - .5 * s); k(RE, -1.45 - .4 * Math.cos(a)); k(RZ, -.35 - .4 * Math.sin(a * .53));
+  J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; if (!aims) J[TP] *= 1 - .8 * by; /* he fights what is over him, not the floor */ J[TP] += (.08 + .1 * b.front) * by; J[TR] += (.13 * b.side + .17 * Math.sin(time * 2.7 + seed * 12)) * by; k(HP, aims ? .3 : -.08); k(HW, (b.side < 0 ? .75 : -.75) + .15 * s); if (aims) return;
+  J[GL] *= 1 - by; k(LX, -1.5 - .12 * s); k(LE, -1.95); k(LZ, -.3); k(LY, -.5);
+  J[GR] *= 1 - by; k(RX, -2 - .6 * s); k(RE, -.95 - .55 * Math.cos(a)); k(RZ, -.3 - .4 * Math.sin(a * .53));
 }
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);
