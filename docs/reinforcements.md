@@ -22,7 +22,7 @@ Griffin knight, sapper, bat swarm, powder goblin, necromancer and harpy still mo
 
 - Pikeman: Walk_Shoulder, Walk_Trail, Plant, Brace_Track, Brace_Command, Recover, Grab_And_Brace, Drill, and the legs of Run.
 - Grappler: Throw_Shuriken, Throw_Diagonal, Run_Up, and the first half of Beam_Flip.
-- Siege giant: Carry_Logs, Rest_On_Post, Gate_Pound, Shoulder_Rope, Haul_Rope, Bow_Shot, Rise, Charge, Roar.
+- Siege giant: Carry_Logs, Rest_On_Post, Shoulder_Rope, Haul_Rope, Bow_Shot, Rise, Charge, Roar.
 - Giant eagle: BankTurn, Land, Perch, TakeOff.
 
 To turn a new model's clips into motion for the game's own people, start from `scripts/person-clips.mjs`; `scripts/pack-pike.mjs` and `scripts/pack-grappler.mjs` show how. Creatures with a skeleton of their own go through `scripts/pack-clips.mjs`.

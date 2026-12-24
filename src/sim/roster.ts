@@ -78,7 +78,7 @@ const duties: Record<RaiderType, string> = {
   mountedArcher: 'Circles on open ground and shoots from the saddle. Needs room to turn.',
   batSwarm: 'Five bats that spoil the aim of archers standing close together.',
   powderGoblin: 'Its keg breaks gates, walls and crowds. Stop it early.',
-  siegeGiant: 'Picks up fallen stones and throws them.',
+  siegeGiant: 'Throws fallen stones, swings fallen posts, and beats on walls with its fists.',
   necromancer: 'Rings a cracked bell and raises the fallen as zombies.',
   harpy: 'Hunts archers, and carries off somebody who stands alone.',
   wyvern: 'Lands beside an engine, scatters its crew and wrecks it.',

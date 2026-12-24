@@ -63,6 +63,7 @@ import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { poised, takesKnife } from './knifework.ts';
 import { gripOf, riseOf, ropeOver } from './rope.ts';
+import { club, clubPose, inHands, takesClub } from './clubwork.ts';
 import { holdsAt } from './ropework.ts';
 import { StaffFall } from './staffFall.ts';
 import { LIMPS, PALES, Rises, stirred, TURNED, WAKES } from './rises.ts';
@@ -551,7 +552,8 @@ export class Painter {
   private flame = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.flames, this.nFlames++, x, y, z, k, r, seed);
   private puff = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.puffs, this.nPuffs++, x, y, z, k, r, seed);
 
-  private body(b: Thing['meta'], a: Float32Array, speed: number, wear: number | undefined, tone: number) {
+  private body(b: Thing['meta'], a: Float32Array, speed: number, wear: number | undefined, tone: number, carried = false) {
+    if (b.kind === 'log' && !carried && !tone && this.s.rec && this.idx && inHands(this.s.rec, this.idx, b.id, this.s.tick)) return; // drawn with whoever has it
     const piece = this.map.get(b.id);
     if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);
@@ -1178,6 +1180,7 @@ export class Painter {
     takesPike(b.type === 'pikeman' && s.rec && !down && b.slot >= 0 ? pikeOf(s.rec, b, s.tick, code) : undefined);
     const foot = b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code); takesFooting(foot);
     if (this.lain(foot, flop, tall, w)) at.compose(V, Q, S.set(1, 1, 1));
+    takesClub(b.type === 'siegeGiant' && !down ? s.rec : null, this.idx, b, s.tick);
     if (b.type === 'sapper' && code === ANIM.strike) takesPost(s.rec, b, s.tick);
     this.people.aloft = !!hung; if (hung) this.people.slack = dangling.free; /* or his boots would look for ground in the air, and hold on to it */ this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush, veer: seat.veer };
     if (b.type === 'stealthGrappler') this.people.knives = takesKnife(s.rec, this.idx, b.id, b.slot, s.tick, a); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);
@@ -1187,6 +1190,7 @@ export class Painter {
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
       code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, own, held); this.people.maimed = WHOLE; if (bed && mine?.fine && mine.n > nth) mine.wakes(nth, bed, stirred(s.tick - b.born));
+    if (club.on && !down) { const log = clubPose(s.rec!, this.idx!, this.people.shaft, tall / 1.74, s.tick); if (log) { this.body(log.meta, log.pose, 0, undefined, 0, true); } }
     if (this.people.stone) { pen.tint(C.boulder); this.b.boulder.put(this.people.stone); } forget();
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, b.type && OWN_GLOW.has(b.type) ? this.people.glow : code === ANIM.shoot ? .045 : .14, 0, seed);
