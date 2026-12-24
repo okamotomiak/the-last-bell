@@ -89,7 +89,7 @@ const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
 export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
-  private bears=new BearCombat(); private duels=new BearDuels(); private skies=new SkyDuels();
+  readonly bears=new BearCombat(); readonly duels=new BearDuels(); private skies=new SkyDuels();
   /** calls already used, and knights still on their way in */ calls = { horn: 0, eagle: 0 }; relief?: { x: number; z: number; left: number; next: number; until: number }; get lastArrival() { return this.lastWave; }
   horde?: Horde; saps = new Saps(this); testudos = new Testudos(this);
   private captains: Person[] = [];
@@ -1002,6 +1002,7 @@ export class Units {
     const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `Shoved by ${label(by)}`, by); }
   private tryRise(u: Person) {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (u.type === 'zombear' && u.mem.wet) { if (S.tick - u.since > 40) { u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Finding its legs in the water'); } return; }
+    if (S.tick < Number(u.mem.stunned ?? 0)) return this.note(u, 'fallen', 'Stunned');
     if (S.tick - u.since <= 80 || (S.tick + u.i) % 12 || Math.hypot(lv.x, lv.y, lv.z) >= 0.5) return;
     const c = S.nav.node(p[0], p[2], p[1] - 0.3), g = c < 0 ? 0 : S.nav.height[c]; if ((c >= 0 && S.nav.blocked[u.size][c] && !S.nav.aloft(c)) || Math.abs(p[1] - g) > 1.2) return; const y = g + u.hh + u.r + 0.04; // beyond the grid is plain ground
     if (S.w.intersectionWithShape({ x: p[0], y, z: p[2] }, { x: 0, y: 0, z: 0, w: 1 }, new S.R.Capsule(u.hh, u.r * 0.9), undefined, undefined, u.b.col, undefined,

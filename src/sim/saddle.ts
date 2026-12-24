@@ -6,6 +6,7 @@ import { clamp, qo, wrap, yawQ } from './math.ts';
 import { isMount } from './roster.ts';
 import { beside, down, far, footing, hunting, soar } from './air.ts';
 import { land } from './irregulars.ts';
+import { knock } from './golem.ts';
 import { sight } from './raiders.ts';
 import { called } from './duty.ts';
 import { able, type Person, type Units } from './units.ts';
@@ -115,6 +116,16 @@ function lost(us: Units, g: Person): V3 | null {
     if (n.tall && us.war.ground(p[0], p[2], y) === us.war.home) continue; if (us.list.some(o => o.side === g.side && o !== g && o.mem.ride !== g.id && able(o) && Math.hypot(o.x - p[0], o.z - p[2]) < 2 && Math.abs(us.feet(o) - y) < .8)) continue; const h = footing(us, g, p[0], p[2], y + 1); if (h === null || Math.abs(h - y) > .3) continue; best = s; out = [p[0], h, p[2]]; }
   return out;
 }
+/** How far the landing is felt, how close it comes down on somebody, how long they lie stunned, and how long until it can do that again: sooner, it only shoves. */
+const SLAM = { r: 2.8, under: 1.1, stun: 3 * HZ, rest: 8 * HZ };
+const beneath = (us: Units, g: Person, at: V3) => us.list.filter(o => o.side !== g.side && able(o) && o.mass < g.mass && !o.mem.hidden && o.mem.ride !== 'air' && Math.abs(us.feet(o) - at[1]) < 1.4 && Math.hypot(o.x - at[0], o.z - at[2]) < SLAM.r && !us.bears.busy(o) && !us.duels.busy(o));
+/** It comes down among them with its whole weight: they are thrown back off their feet and lie there stunned. */
+function slam(us: Units, u: Person, g: Person, at: V3) {
+  const t = us.sim.tick, hit = beneath(us, g, at), fresh = t >= Number(g.mem.rested ?? 0); if (!hit.length) return; if (fresh) g.mem.rested = t + SLAM.rest;
+  for (const o of hit) { const dx = o.x - at[0], dz = o.z - at[2], d = Math.hypot(dx, dz), n = 1 - d / SLAM.r, near = d < .05, x = near ? Math.sin(g.yaw) : dx / d, z = near ? Math.cos(g.yaw) : dz / d;
+    if (fresh) o.mem.stunned = t + SLAM.stun; knock(us, u, o, x, z, (4 + 3 * n) * Math.min(1, 160 / o.mass), .8, fresh && d < SLAM.under ? 2 : 0, `Crushed under ${us.name(u)}'s griffin`, `Knocked flat when ${us.name(u)} landed`); }
+  us.sim.emit('slam', g.id, `${us.name(u)} landed on ${hit.length === 1 ? us.name(hit[0]) : `${hit.length} of them`}`, at, { power: .6 });
+}
 function griffin(us: Units, u: Person, g: Person) {
   const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; w.sated ??= t; u.pose = SEATED.ride;
   if (w.order) { // sent somewhere, from the ground or in the middle of a flight: the nearest place to it with room to land that no other rider is making for
@@ -123,7 +134,7 @@ function griffin(us: Units, u: Person, g: Person) {
     if (at) { [w.fx, w.fy, w.fz] = at; w.back = 0; w.sent = w.ordered = 1; us.quit(u); } else S.emit('noway', u.id, 'No room for the griffin to land there', [x, +w.oy!, z]);
   }
   if (w.fx !== undefined && w.fx !== null) {
-    u.yaw += wrap(g.yaw - u.yaw) * .2; us.note(u, 'return', w.back ? 'Turning back, no room to land' : w.ordered ? 'Flying to a new post' : 'Flying to the tower'); const at: V3 = [+w.fx, +w.fy!, +w.fz!], r = down(us, g, at);
+    u.yaw += wrap(g.yaw - u.yaw) * .2; us.note(u, 'return', w.back ? 'Turning back, no room to land' : w.ordered ? 'Flying to a new post' : 'Flying to the tower'); const at: V3 = [+w.fx, +w.fy!, +w.fz!]; if ((t + u.i) % 6 === 0) g.mem.stoop = far(g, { x: at[0], z: at[2] }) < 1.2 && beneath(us, g, at).length ? 1 : 0; const r = down(us, g, at); if (r !== false) g.mem.stoop = 0; if (r) slam(us, u, g, at);
     if (r === null) { if (w.back) { w.fx = +w.fx + 1; w.fy = S.floor(+w.fx, +w.fz!); } else { w.back = 1; S.emit('noway', u.id, `${label(u.id)} found no room to land`, at); const [x, y, z] = u.home; [w.fx, w.fy, w.fz] = [x, y, z]; } }
     else if (r) { if (!w.back) { u.home = at; w.moved = 1; S.emit('moved', u.id, `${label(u.id)} landed ${w.ordered ? 'at a new post' : 'on the tower'}`, at); } w.fx = null; w.back = 0; w.retry = t + 6 * HZ; if (u.side === 'raid' && !hunting(us, u)) dismount(us, u, g); }
     return;
