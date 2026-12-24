@@ -1396,7 +1396,7 @@ const keen = (code: number, p: number, d: Duel) => (d.enters ?? 1) < 1 ? 13 : (p
 /** How much of the recorded swing somebody's arm has: the dead each their own share, and the giant's and the grappler's go as reinforcePoses.ts has them. */
 const recorded = (type: string, seed: number, r: boolean) => type === 'zombie' ? .1 + .5 * (seed * (r ? 311 : 173) % 1) : type === 'siegeGiant' || type === 'stealthGrappler' ? .1 : type === 'powderGoblin' ? .01 : 1;
 /** The siege giant gives at the knees under his own weight as each foot takes it, a hand or so and up again, and the goblin under its keg. */
-const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .085 : .125) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
+const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .085 : .15) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
 /** The same for everybody who does not fence. The giant's hand is where its blow lands, and all that weight takes its time to come back. */
 /** Acts in which the boots stay where they stand and are lifted to go anywhere else. */
 const ROOTED = new Set<number>([ANIM.shoot, ANIM.repair, ANIM.sweep, ANIM.cower, ANIM.capture, ANIM.move]), rooted = (type: string, code: number) => ROOTED.has(code) || type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof) || type === 'stealthGrappler' && (code === ANIM.crank || code === ANIM.wall && !!thrower.up);

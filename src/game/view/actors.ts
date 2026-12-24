@@ -4,6 +4,7 @@ import * as T from 'three';
 import { loader } from './gltf.ts';
 import { Batch, pen } from './batch.ts';
 import { GAIT_JOINTS, refine, RIDERS, TOES, TOE_Z, type Leg } from './gait.ts';
+import { hangKilt } from './kilt.ts';
 import { depth, modelMaterial } from './material.ts';
 import { LOOKS, ROLES, vary, type Role } from './variety.ts';
 
@@ -280,6 +281,7 @@ export class ActorBatch extends Batch {
         }
       }
       if (name !== 'warg') {
+        if (name === 'siegeGiant') hangKilt(g);
         refine(g, this.binds, plate);
         this.joints = GAIT_JOINTS + 1;
         this.poses.value.dispose();

@@ -239,3 +239,10 @@ test('the giant keeps his left hand on his own side of a stone that he lifts alo
   act('siegeGiant', ANIM.wall, .99); const knee = J[OZ] - .41 * Math.sin(J[LH]); assert.ok(knee < .25, `the knee at the wall is ${knee.toFixed(2)} ahead`);
   for (const p of [.76, .8, .86]) { act('siegeGiant', ANIM.roof, p); assert.ok(J[RE] < -.9 && J[LE] < -.9, `his elbows are ${J[RE].toFixed(2)} at ${p}`); }
 });
+test('the front of the giant\'s kilt hangs back from a knee brought forward, and his weights still add up', async () => {
+  const art = new PeopleArt(), actor = (art['actors'] as never as Record<string, { load(n: string): Promise<void>; binds: Matrix4[]; mesh: { geometry: { attributes: Record<string, { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number; getComponent(i: number, k: number): number }> } } }>).siegeGiant; await actor.load('siegeGiant');
+  const { position: p, _bones: ids, _blend: w } = actor.mesh.geometry.attributes, legs = [4, 5, 8, 9], swung = [4, 8].map(j => { const at = actor.binds[j].clone().invert(); return at.clone().multiply(new Matrix4().makeRotationX(-.7)).multiply(actor.binds[j]); }); let ahead = 0, n = 0;
+  for (let i = 0; i < p.count; i++) { let sum = 0; for (let k = 0; k < 4; k++) sum += w.getComponent(i, k); assert.ok(Math.abs(sum - 1) < 1e-6, `corner ${i} weighs ${sum}`); if (p.getY(i) < .28 || p.getY(i) > .4 || p.getZ(i) < .08 || Math.abs(p.getX(i)) > .15) continue;
+    const from = new Vector3(p.getX(i), p.getY(i), p.getZ(i)); let z = 0; for (let k = 0; k < 4; k++) { const id = ids.getComponent(i, k), v = w.getComponent(i, k); z += v * (legs.includes(id) ? from.clone().applyMatrix4(swung[id > 5 ? 1 : 0]).z : from.z); } ahead += (z - from.z) * 2.36; n++; }
+  assert.ok(n > 50 && ahead / n < .17, `the cloth goes ${(ahead / n).toFixed(3)} m ahead with the knee`);
+});
