@@ -274,7 +274,7 @@ export class Painter {
   /** Puts whoever stands at V, facing Q, down on a deck that has gone from under him. Whether it did. */
   private lain(foot: Footing | undefined, flop: number, tall: number, w: Walk) {
     if (!foot?.lie) return false;
-    if (flop) foot.lie *= THREE.MathUtils.smoothstep(this.upright(Q), .05, .6); if (foot.tuck) foot.tuck *= 4 * foot.lie * (1 - foot.lie); lays(foot, V, Q, tall); this.people.slack = Math.max(this.people.slack, foot.lie); w.free = false; return true;
+    if (flop) foot.lie *= THREE.MathUtils.smoothstep(this.upright(Q), .05, .6); if (foot.tuck && foot.lie < .5) foot.tuck *= 4 * foot.lie * (1 - foot.lie); lays(foot, V, Q, tall); this.people.slack = Math.max(this.people.slack, foot.lie); w.free = false; return true;
   }
   /** Whether a knight standing at V, facing Q, has a body at his feet: then the sword lies on his shoulder. */
   private overBody(down: boolean, tick: number) {

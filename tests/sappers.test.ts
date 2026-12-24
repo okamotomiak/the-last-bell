@@ -6,7 +6,9 @@ import { RAPIER } from './lab.ts';
 import { D, yard, Simulation } from './people.lab.ts';
 import { crashes, lays } from '../src/game/view/aslide.ts';
 import { Particles } from '../src/game/view/particles.ts';
-import { footingOf, type Footing } from '../src/game/view/footing.ts';
+import { footingOf, scrambles, takesFooting, type Footing } from '../src/game/view/footing.ts';
+import { HY, J, LK, RK, RX, TP } from '../src/game/view/people.ts';
+import { ANIM } from '../src/sim/tune.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 
 const { watch } = await import('./over-wall.lab.ts');
@@ -107,4 +109,14 @@ test('whoever comes off the deck has let go of his bow, and does not land on his
 test('whoever slid down with his head up the slope has turned round by the time he strikes, and does not go over through standing', () => {
   const b = r.bodies.find(b => b?.id === 'archer-1')!, falls = r.events.find(e => e.type === 'fall' && e.id === b.id)!.tick, way = (t: number) => { const f = footingOf(r, b, t, 0)!; assert.ok(f.how !== 2, 'he slides head up'); return Math.atan2(f.side, f.ahead); };
   const by = Math.cos(way(falls + 26) - way(falls)); assert.ok(by < -.7, `he has turned by ${(Math.acos(by) * 57.3).toFixed(0)} degrees`);
+});
+test('whoever is under a deck that comes down stays low whatever else he was about, and whoever slides down it works with arms and legs', () => {
+  const f = (o: Partial<Footing>): Footing => ({ slip: 0, ahead: 0, side: 0, air: 0, duck: 0, lie: 0, how: 0, slope: 0, gap: 0, floor: 0, ...o });
+  try {
+    takesFooting(f({ duck: 1 })); for (const code of [ANIM.move, ANIM.strike, ANIM.shield, ANIM.work]) { J.fill(0); scrambles(code, .3, 0, 1, .3); assert.ok(J[TP] > .8 && J[HY] < -.25, `act ${code}: he bends ${J[TP].toFixed(2)} and sinks ${J[HY].toFixed(2)}`); }
+    for (const how of [0, 1, 2]) {
+      takesFooting(f({ slip: 1, lie: 1, how, slope: .8 })); let least = 9, folds = 0; const arm = [9, -9]; for (let i = 0; i < 60; i++) { J.fill(0); scrambles(ANIM.move, 0, 0, i / 60, .3); folds += (J[RK] + J[LK]) / 120; least = Math.min(least, J[RK] + J[LK]); arm[0] = Math.min(arm[0], J[RX]); arm[1] = Math.max(arm[1], J[RX]); }
+      assert.ok(least > 1.5 && folds > 1.2, `manner ${how}: his knees are bent ${folds.toFixed(2)}`); assert.ok(arm[1] - arm[0] > .9, `manner ${how}: his arm moves through ${(arm[1] - arm[0]).toFixed(2)}`);
+    }
+  } finally { takesFooting(); }
 });

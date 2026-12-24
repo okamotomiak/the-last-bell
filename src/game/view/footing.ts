@@ -7,9 +7,9 @@ import { GIVES, manner, OVER, sprawls } from './aslide.ts';
 import { sole } from './contact.ts';
 import type { Lost } from './bearPose.ts';
 import type { Fate } from './gore.ts';
-import { flail, GL, GR, HP, HW, J, LE, LH, LK, LX, LZ, RE, RH, RK, RX, RZ, TP, TR, TY } from './people.ts';
+import { flail, GL, GR, HP, HW, J, LE, LH, LK, LX, LZ, RE, RH, RK, RX, RZ, TP, TR, TY, HY } from './people.ts';
 
-const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }, mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** Ticks for which a deck that has moved is watched. */
 const WATCH = 10 * HZ;
 const A = new Float32Array(POSE), B = new Float32Array(POSE), D = new Float32Array(POSE), Q = new Quaternion(), N = new Vector3(), P = new Vector3();
@@ -70,6 +70,8 @@ export function footingOf(r: Recording | null | undefined, b: BodyMeta, tick: nu
   const f: Footing = { slip: 0, ahead: 0, side: 0, air: 0, duck: 0, lie: 0, how: manner(b.slot), slope: 0, gap: 0, floor: 0 }, fell = fellAt(r, b.id, tick), gone = fell && fell.to > tick ? fell.from : Infinity; let sum = 0, off = 0;
   // Every tick counts, and the older it is the less: he never changes over from one plank to the next, or from ducking to walking, at once.
   for (let k = TELLS + DOWN + Math.min(FALLS, Math.max(0, tick - gone)); k >= 0; k--) { if (tick < k) continue; const o = read(r, b, tick - k), w = o[1]; f.slip = Math.max(w, f.slip - 1 / TELLS); f.ahead = f.ahead * .85 + o[2] * w; f.side = f.side * .85 + o[3] * w; f.slope = f.slope * .85 + o[5] * w; f.gap = f.gap * .85 + o[6] * w; off = Math.max(b.animal ? 0 : seg(o[5], GIVES[f.how], GIVES[f.how] + .16), off - (o[7] || tick - k > gone && tick - k < gone + FALLS ? 0 : 1 / TELLS)); if (k < DOWN) f.lie += off / DOWN; sum = sum * .85 + w; if (k < 12) f.duck += o[4] / 12; }
+  // whoever is struck down while he crouches there stays down until he has got to his feet again
+  if (fell && f.duck < 1 && tick < fell.to + 24) { let low = 0; for (let k = 0; k < 12; k++) low += read(r, b, Math.max(b.born, fell.from - k))[4] / 12; f.duck = Math.max(f.duck, low * (1 - seg(tick - fell.to, 0, 24))); }
   if (sum) { f.ahead /= sum; f.side /= sum; f.slope /= sum; f.gap /= sum; }
   // off the deck there is no slope any more that would hold him: he goes over on to the flat of his back or his belly as he comes down
   if (tick > gone) { const flat = seg(tick, gone, gone + 26), by = f.how === OVER ? 0 : Math.PI * flat, { ahead, side } = f; f.ahead = ahead * Math.cos(by) - side * Math.sin(by); f.side = ahead * Math.sin(by) + side * Math.cos(by); f.slope *= 1 - flat; f.gap *= 1 - flat; f.tuck = flat; }
@@ -83,14 +85,17 @@ let now: Footing | undefined; export const takesFooting = (f?: Footing) => { now
 export const strolls = () => now ? 1 - Math.max(now.slip, now.duck) : 1;
 /** And how much of his footing he has left. */
 export const treads = () => now ? 1 - now.slip : 1;
-/** Whoever slides down a deck is laid on it by aslide.ts and does not fold up as on the ground. */
-export const keeps = () => now ? 1 - now.lie : 1;
+/** Whoever slides down a deck is laid on it by aslide.ts, and whoever is low under one is low already: neither folds up as on the ground. */
+export const keeps = () => now ? (1 - now.lie) * (1 - now.duck) : 1;
+/** Whoever slides has his legs apart, most of all the one on his belly, whose knees go up the planks to either side of him. */
+export const legsApart = () => now ? now.lie * [.32, .6, .25][now.how] : 0;
 export function scrambles(code: number, p: number, flop: number, time: number, seed: number) {
   if (!now) return; const on = 1 - flop, k = now.slip * on, set = (i: number, v: number, by: number) => { J[i] += (v - J[i]) * by; };
-  const duck = code === ANIM.move || code === ANIM.strike ? now.duck * on * (1 - now.slip) : 0;
-  if (duck) { // bent double, one arm over the head, and on with him: the legs go on walking
-    J[TP] += .5 * duck; J[HP] += .3 * duck; for (const [h, n] of [[RH, RK], [LH, LK]]) { J[h] -= .5 * duck; J[n] += .75 * duck; }
-    set(GL, 0, duck); set(LX, -2.55, duck); set(LE, -1.75, duck); set(LZ, -.35, duck);
+  const duck = code === ANIM.move || code === ANIM.strike || code === ANIM.shield || code === ANIM.work ? now.duck * on * (1 - now.slip) : 0;
+  if (duck) { // down on his haunches with his head drawn in, and off on two feet and a hand: the legs go on walking
+    const paw = Math.sin(time * (9 + 2 * seed) + seed * 40);
+    set(TP, 1.02 + .07 * paw, duck); set(TR, .1 * paw, duck); set(TY, .16 * paw, duck); set(HP, -.12, duck); set(HY, -.33, duck); for (const [h, n] of [[RH, RK], [LH, LK]]) { J[h] -= .85 * duck; J[n] += 1.3 * duck; }
+    set(GL, 0, duck); set(LX, -1.4 - .4 * paw, duck); set(LE, -.35 - .3 * Math.max(0, paw), duck); set(LZ, .3, duck);
   }
   if (k) reels(code, p, k, on, time, seed);
   if (now.lie) sprawls(now, time, seed);
@@ -99,13 +104,15 @@ export function scrambles(code: number, p: number, flop: number, time: number, s
 function reels(code: number, p: number, k: number, on: number, time: number, seed: number) {
   const { ahead, side, air } = now!, set = (i: number, v: number, by: number) => { J[i] += (v - J[i]) * by; };
   // an archer who has drawn holds on a moment longer, and then his shot goes wherever it goes
-  const arms = code === ANIM.shoot && p < .62 ? k * seg(now!.slip, .2, .75) : k, w = time * (8 + 3 * seed) + seed * 40, s = Math.sin(w), c = Math.cos(w), claw = seg(now!.slip, .45, 1), down = Math.max(0, ahead), up = Math.max(0, -ahead), low = .35 + .65 * claw;
-  // against the slope with the body, the leg on the high side drawn up under him, the other long and braced
-  set(TP, .22 - .6 * down * low + .75 * up * low + .06 * s, k); set(TR, .5 * side * low + .1 * c * (1 - claw), k); set(TY, .25 * side + .12 * s * (1 - claw), arms); set(HP, .1 + .35 * down - .3 * up, k); set(HW, .3 * side, k);
-  set(RH, -.75 * low - .3 * down - .35 * side * low, k); set(RK, 1.3 * low + .55 * side * low - .45 * down * low, k); set(LH, -.75 * low - .3 * down + .35 * side * low + .3 * up, k); set(LK, 1.3 * low - .55 * side * low + .3 * up * low, k);
-  // first both arms beat the air, then the hand on the high side goes for the wood
-  const wild = 1 - .75 * claw; set(GR, 0, arms); set(GL, 0, arms);
-  set(RX, -.3 + 1.1 * wild * s + claw * (1.15 * down - 1.35 * up), arms); set(LX, -.3 - 1.1 * wild * s + claw * (1.15 * down - 1.35 * up), arms);
-  set(RZ, -1.25 + .3 * wild * c + claw * .55 * Math.max(0, side), arms); set(LZ, 1.25 + .3 * wild * c + claw * .55 * Math.min(0, side), arms); set(RE, -.3 - .3 * wild * Math.max(0, c), arms); set(LE, -.3 - .3 * wild * Math.max(0, -c), arms);
+  const arms = code === ANIM.shoot && p < .62 ? k * seg(now!.slip, .2, .75) : k, w = time * (10 + 4 * seed) + seed * 40, s = Math.sin(w), c = Math.cos(w), claw = seg(now!.slip, .45, 1), down = Math.max(0, ahead), up = Math.max(0, -ahead), low = .35 + .65 * claw;
+  // low against the slope with the body, the leg on the high side drawn up under him, the other long and braced
+  set(HY, -.24 * claw, k); set(TP, .22 - .5 * down * low + 1.05 * up * low + .08 * s, k); set(TR, .5 * side * low + .14 * c * (1 - .4 * claw), k); set(TY, .25 * side + .2 * s, arms); set(HP, .1 + .35 * down - .5 * up, k); set(HW, .3 * side, k);
+  set(RH, -.95 * low - .3 * down - .35 * side * low - .2 * s, k); set(RK, 1.6 * low + .5 * side * low - .4 * down * low + .2 * s, k); set(LH, -.95 * low - .3 * down + .35 * side * low + .3 * up + .2 * s, k); set(LK, 1.6 * low - .5 * side * low + .3 * up * low - .2 * s, k);
+  // both arms beat the air, elbows bent, until the hand on the high side is down on the wood and paws at it
+  const right = claw * seg(side + .5 * (seed - .5), -.15, .15), left = claw - right; set(GR, 0, arms); set(GL, 0, arms);
+  const swing = (x: number, z: number, e: number, mine: number, a: number, b: number, out: number) => { // the one that has the wood under it, and the one that has not
+    set(x, mix(-.55 + 1.15 * a, -1.25 - .55 * up + .5 * down + .4 * a, mine), arms); set(z, out * mix(1 + .45 * b, .75 + .2 * b, mine), arms); set(e, mix(-1 - .6 * a, -.5 - .35 * b, mine), arms);
+  };
+  swing(RX, RZ, RE, right, s, c, -1); swing(LX, LZ, LE, left, -s, c, 1);
   if (air) flail(time, air * on * Math.min(1, arms * 2) * (1 - .6 * now!.lie), seed, .45);
 }
