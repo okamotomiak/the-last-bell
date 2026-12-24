@@ -110,3 +110,9 @@ test('bats keep their wings, too, out of the arms of whoever they beset, and he 
   for (let n = 0; n < 3; n++) { const d = await drawn(r, r.bodies[n].id); for (let t = 60; t < 480; t += 5) { d.draw(t); let on = 0; d.skin(v => { if (v.y > .1 && v.y < 1.64 && Math.hypot(v.x, v.z - 5) < .34) on++; }, 3); all++; if (on) into++; } } assert.ok(into < all * .15, `${into} of ${all}`);
   J.fill(0); J[TP] = .9; J[HP] = .3; ducks({ by: 1, side: .3, front: .9 }, ANIM.strike, 1, .3); assert.ok(J[TP] < .4 && J[HP] < .1, `stares at the floor: ${J[TP]} ${J[HP]}`); assert.ok(J[LX] < -1.2 && J[LE] < -1.5 && J[RX] < -1.2, 'his arms hang'); J.fill(0);
 });
+test('a wyvern lands with its wings held up off the ground, folds them only when it stands, and lets the end of its tail hang', async () => {
+  const r = together(flown('wyvern', 300, t => ({ y: Math.max(0, 2.8 - t * 2.4 / 60), code: t < 70 ? 14.3 : 0 })), flown('wyvern', 300, () => ({ z: -1.7 }))); Object.assign(r.bodies[1], { id: 'stone-1', type: 'stone', kind: 'stone', side: 'home', dims: [8, .7, .5] }); for (const f of r.frames) f.xf[11] = .5 * 500;
+  const d = await drawn(r, 'wyvern-1'), span = (t: number) => { d.draw(t); return d.joint('f1dL').distanceTo(d.joint('f1dR')); }; let low = 9, land = 0; for (let t = 60; t < 105; t++) { d.draw(t); if (!land && d.mounts.noises.some(n => n.what === 'settle')) land = t; if (land && t > land + 4) low = Math.min(low, d.joint('f1dL').y - d.joint('hips').y); }
+  assert.ok(land && low > .6, `its wings beat on into the ground: ${low}`); assert.ok(span(land + 35) > 2.8, `folded while it still crouches: ${span(land + 35)}`); assert.ok(span(land + 95) < 1.8, `${span(land + 95)}`);
+  d.draw(land + 30); const [a, b, c] = [6, 9, 13].map(i => d.joint('tail' + i)); assert.ok((c.y - b.y) / b.distanceTo(c) < (b.y - a.y) / a.distanceTo(b) + .12, 'the tail stands up like wire');
+});
