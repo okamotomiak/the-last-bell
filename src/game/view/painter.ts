@@ -276,7 +276,7 @@ export class Painter {
   /** After a jump in the recording nobody knows where the boots were put down. Walk the last moments again, unseen. */
   private rehearse(b: BodyMeta, w: Walk, seed: number, at: Float32Array) {
     const r = this.s.rec!, until = this.s.tick, tall = (b.dims[0] + b.dims[1]) * 2;
-    this.people.rehearsing = true; const { whirl } = this.people, { nPrints } = this.overWall; this.people.whirl = [0, 0];
+    this.people.rehearsing = true; const { whirl } = this.people, { nPrints } = this.overWall; this.people.whirl = [0, 0, 0];
     w.fresh = true;
     let last = -1, since = 0, climbed = -99;
     // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it.
@@ -938,6 +938,8 @@ export class Painter {
     const i = this.fi, o = slot * STRIDE + 1, legs = r.bodies[slot].dims[1]; let most = 0; this.people.whirl[0] = this.s.tick / HZ;
     // a little way back too, so that he does not stiffen at the top of the arc
     for (let k = Math.max(1, i - 5); k <= Math.min(r.frames.length - 1, i + 1); k++) { const p = r.frames[k - 1], q = r.frames[k]; if (p.n > slot && q.n > slot) most = Math.max(most, Math.min(Math.abs(q.xf[o] - p.xf[o]), Math.abs(footEnd(q.xf, o, legs) - footEnd(p.xf, o, legs))) / QP * HZ / Math.max(1, q.tick - p.tick)); }
+    // whoever was thrown has first gone up by most of a metre, whoever only topples over his heels by half of one at most
+    let low = Infinity, up = 0; if (most > 1) for (let k = Math.max(0, i - 24); k <= i; k++) { const f = r.frames[k]; if (f.n > slot) { const y = f.xf[o] / QP; low = Math.min(low, y); up = Math.max(up, y - low); } } this.people.whirl[2] = THREE.MathUtils.smoothstep(up, .65, .9);
     return Math.min(1, flop * 4) * THREE.MathUtils.smoothstep(most, 1, 2.4);
   }
   /** Until its model arrives, a plain back with a head and a platform. */
@@ -1002,6 +1004,7 @@ export class Painter {
     this.people.low = undefined; this.people.whirl[1] = !down && b.type !== 'warg' && b.slot >= 0 && s.rec ? this.whirl(s.rec, b.slot, flop) : 0;
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P);
     if (riding) { V.add(this.dornaks.moved); this.dornaks.hang(Q); }
+    if (b.type === 'bowman' && b.slot >= 0) V.y += this.dornaks.clears(V, Q, tall);
     if (b.type === 'warg') { // knocked over but alive, it goes down on its side and scrambles on
       // The collider tips along its vertical axis, a little on every slope and
       // bump and wholly in a fall. A four-legged animal's

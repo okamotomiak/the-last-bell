@@ -4,6 +4,7 @@ import test from 'node:test';
 import * as T from 'three';
 import { D, RAPIER, Simulation, man, yard } from './people.lab.ts';
 import { beast } from './beasts.ts';
+import { studio as figures } from './gore.lab.ts';
 import { applyTest } from '../src/game/designerTest.ts';
 import { frameAt, indexOf, newRecording, pose, POSE, type Recording } from '../src/game/recording.ts';
 import { AnimalMotion } from '../src/game/view/animalMotion.ts';
@@ -23,15 +24,17 @@ test('the paw of the zombie bear meets the shield at the height of the chest, go
   for (let i = 1; i <= 875; i++) { if (i === 96) s.units.recruit('zombear', .4, 5); s.step(); if (i % 60 === 0) applyTest(r, { data: s.drain() } as Parameters<typeof applyTest>[1], true); } s.free();
   const ix = indexOf(r), bear = r.bodies.find(b => b?.type === 'zombear')!, mesh = await beast('zombear'), motion = new AnimalMotion(), a = new Float32Array(POSE), v = new T.Vector3(), at = mesh.geometry.attributes.position;
   const toes = (t: number) => { pose(r, bear.slot, t, frameAt(r, t), a); motion.apply(mesh, 'zombear', bear, a, sole(a, bear.dims), t, .32, r, ix, [], true); mesh.updateMatrix(); return ['toesL', 'toesR'].map(n => v.clone().setFromMatrixPosition(mesh.skeleton.bones.find(b => b.name === n)!.matrixWorld).applyMatrix4(mesh.matrix)); };
-  let blows = 0;
+  let blows = 0; const real = await figures(r);
   for (const e of ix.exchanges.filter(e => e.from === bear.slot && e.result === 'hit')) {
     const id = r.bodies[e.to]!.id, see = studio(r, id); for (let t = e.tick - 60; t < e.tick - 2; t++) see(t); if ((ix.down.get(id) ?? Infinity) < e.tick + 9) continue;
-    const before = new Map(see(e.tick - 2)), board = see(e.tick).get('heater'); if (!board) continue; blows++;
+    see(e.tick - 2); const board = see(e.tick).get('heater'); if (!board) continue; blows++;
     const inv = board.clone().invert(), paws = toes(e.tick); let near = 9, high = 0;
     for (let i = 0; i < at.count; i++) { mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrix); const y = v.y; if (paws.every(p => p.distanceTo(v) > .28)) continue; v.applyMatrix4(inv); const d = Math.hypot(Math.max(0, Math.abs(v.x) - .24), Math.max(0, Math.abs(v.y) - .36), Math.max(0, Math.abs(v.z) - .04)); if (d < near) { near = d; high = y; } }
     assert.ok(near < .1, `the claws are ${near.toFixed(2)} m from the shield at tick ${e.tick}`); assert.ok(high > .85, `they meet it ${high.toFixed(2)} m up`);
     const past = Math.max(...toes(e.tick + 4).map(p => p.y)); assert.ok(past > .8, `4 ticks on they are only ${past.toFixed(2)} m up`);
-    const after = see(e.tick + 7), hip = (m: Map<string, T.Matrix4>) => m.get('torso')!.elements[13]; assert.ok(hip(before) - hip(after) > .05, `his knees give ${(hip(before) - hip(after)).toFixed(3)} m`);
+    // The legs only follow their ankles in the shipped model, so that is the one whose chest has to come down.
+    for (let t = e.tick - 60; t < e.tick - 2; t++) real.at(t); const chest = (t: number) => real.at(t).get(`${id} #1`)!.elements[13], stood = chest(e.tick - 2); let sunk = stood; for (let t = e.tick; t <= e.tick + 14; t++) sunk = Math.min(sunk, chest(t));
+    assert.ok(stood - sunk > .15, `his knees give ${(stood - sunk).toFixed(3)} m`);
   }
   assert.ok(blows > 1, `${blows} blows on a shield`);
 });

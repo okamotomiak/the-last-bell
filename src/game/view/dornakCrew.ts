@@ -53,7 +53,7 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   c.lean = .08 + way.lean * w + .3 * jolt * w; c.twist = way.twist * w + .12 * jolt * (post - 1); c.look = way.look * w - .35 * jolt; c.knee = .32 + way.knee * w + .4 * Math.max(0, jolt) + shiver;
   // as it surges off they hang back from the rail, and when it stops dead they are flung against it
   // the wood catches them at the belly and the forearms, so it is their knees that give and not their backs: one sags on to it, one is swung round by the hand that holds, and the last is pulled off his heels on to his knees
-  c.lean += ([-.14, .06, .28][post] * thrown - [1.05, .85, .75][post] * back) * w; c.look += (.3 * back - [.2, .5, .35][post] * thrown) * w; c.twist += [.15, -.7, .5][post] * thrown * w; c.knee += [.2, .15, .75][post] * thrown * w;
+  c.lean += ([-.14, .06, .36][post] * thrown - [1.05, .85, .75][post] * back) * w; c.look += (.3 * back - [.2, .5, .35][post] * thrown) * w; c.twist += [.15, -.7, .5][post] * thrown * w; c.knee += [.2, .15, .75][post] * thrown * w;
   if (b.dead >= 0) { const flung = s(b.dead, .14 + .04 * post, .36 + .04 * post) * (1 - s(b.dead, .62, 1.05)); c.lean += [.45, .7, .85][post] * flung; c.look -= .4 * flung; c.knee -= [.5, .5, .2][post] * flung; } // its chest drops away and throws them forward at the rail
   if (b.dead >= 0) c.knee += .55 * (1 - s(board.elements[5], .7, .95)); // the boards tip from under him
   c.step[0] = way.step[0] * w; c.step[1] = way.step[1] * w;
