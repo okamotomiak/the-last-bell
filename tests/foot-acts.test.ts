@@ -227,3 +227,9 @@ test('the necromancer\'s boots lie on the ground as he goes over: they neither s
     if (e > 20) boots.forEach((b, i) => { assert.ok(b.y > .03, `a boot is at ${b.y.toFixed(2)} m, ${e} ticks after the arrow`); assert.ok(b.distanceTo(was[i]) < .1, `a boot jumps ${b.distanceTo(was[i]).toFixed(2)} m at ${e}`); });
   }
 });
+test('the giant turns into the blow over half a second, his weight before his shoulders and his shoulders before his fist', () => {
+  const at = (p: number) => { act('siegeGiant', ANIM.strike, p); return [J[OZ], J[TY], hand(true).x]; }; let most = 0;
+  for (let p = .3; p < .75; p += .01) most = Math.max(most, Math.abs(at(p + .01)[1] - at(p)[1])); assert.ok(most < .1, `his shoulders turn ${most.toFixed(3)} in a hundredth of it`);
+  const halfway = (i: number) => { const a = at(.36)[i], b = at(.6)[i]; let p = .36; while (Math.abs(at(p)[i] - a) < Math.abs(b - a) / 2) p += .002; return p; };
+  const [weight, shoulders, fist] = [0, 1, 2].map(halfway); assert.ok(weight < shoulders - .01 && shoulders < fist, `halfway at ${[weight, shoulders, fist].map(x => x.toFixed(2))}`);
+});
