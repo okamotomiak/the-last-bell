@@ -13,7 +13,9 @@ import { BITE, HURLED, WRING, fateAt, type Fate } from './gore.ts';
 import { wring } from './bites.ts';
 import { kneels, SUNK, tornOff } from './creatureLimbs.ts';
 import { joint } from './engines.ts';
+import { REEL } from './giant-data.ts';
 import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
+import { giantAct } from './reinforcePoses.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -29,6 +31,10 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   const r = (i: number) => hash(Math.round(seed * 9973), i), part = w?.part ?? 'body', how = w?.how ?? 'cut', behind = skull !== 'under' && Math.cos(w?.yaw ?? Math.PI) > .35, arrow = how === 'arrow' || how === 'bolt';
   // how far it has tipped forwards already, and sideways
   const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), limp = (part === 'head' || skull === 'gone') && !hulk(type), dead = type === 'zombie';
+  if (type === 'siegeGiant') { // reels, throws his arms up and sinks to his knees while the battle still has him standing, then goes over
+    giantAct(REEL, t / 2.4, upright * seg(t, 0, .25)); const low = (h: number, k: number) => .41 * Math.cos(h) + Math.max(.07, .333 * Math.cos(h + k) + .107);
+    J[HY] = mix(J[HY], Math.max(low(J[RH], J[RK]), low(J[LH], J[LK])) - .85, upright); return;
+  }
   if (hulk(type)) {
     // It stands a moment too long, beats the air for its balance and goes over in one piece.
     const k = upright * seg(t, .05, .5), beat = t * 5.2 + seed * 6;

@@ -1,7 +1,8 @@
 // How the reinforcements hold themselves: poses that nobody else in the game has. Each is worked out from the recorded act and the
 // moment in it, so a jump in the replay shows the same. setPose calls this once the ordinary pose is laid out.
 import { ANIM } from '../../sim/tune.ts';
-import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RE, RZ, LX, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, GE, ST } from './people.ts';
+import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, GE, ST } from './people.ts';
+import { HURL, IDLE, LIFT, SWAT } from './giant-data.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -71,14 +72,21 @@ function goblin(code: number, p: number, gait: number, amp: number, time: number
   }
   if (code === ANIM.move && amp > .3) { J[TP] += .3 * amp; J[HP] -= .28 * amp; }
 }
-/** Where the hands of the giant are while a stone is in them: what irregulars.ts does with the stone, in his own measure. */
-function giant(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
-  const K = 2.36, br = Math.sin(time * 1.1 + seed * 9); if (code !== ANIM.wall && code !== ANIM.work && code !== ANIM.pull && code !== ANIM.roof) return;
-  J.fill(0); const lifting = code === ANIM.wall, hurl = code === ANIM.roof ? p : 0, at = lifting ? p : 1, squat = lifting ? seg(p, 0, .24) : 1, lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(hurl, 0, .42), out = seg(hurl, .42, .55), done = seg(hurl, .56, .95);
-  const h = mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out, f = 1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out, low = squat * (1 - lap), sit = squat * lap * (1 - chest), drive = seg(at, .6, .74) * (1 - seg(at, .78, .95));
-  if (lifting || amp < .15) legs(-1.3 * low - 1.15 * sit - .1 + .1 * up - .25 * drive + .3 * out * (1 - done), 1.5 * low + 1.45 * sit + .14 + .3 * drive + .1 * out, -1.3 * low - 1.15 * sit - .16 - .55 * out * (1 - done * .6), 1.5 * low + 1.45 * sit + .2 + .3 * drive + .5 * out * (1 - done * .6)); else pace(gait, amp, .3, .28);
-  J[TP] = .95 * low + .3 * sit - .14 * chest * (1 - out) - .16 * up * (1 - out) + .5 * out * (1 - done * .7) + .012 * br; J[HP] = -.45 * low - .1 * sit + .15 * chest * (1 - up) - .2 * up + .1 * out; J[TR] = code === ANIM.work ? .06 * Math.sin(gait) * amp : 0;
-  const hold1 = lifting ? seg(p, .1, .26) : 1 - seg(hurl, .56, .7); grip(0, h / K, f / K, 0, 0, 0, hold1, hold1); if (hold1 < 1) { arm(true, 1.1 * low + 1.5 * done * (1 - done), .5, .2); arm(false, 1.1 * low + 1.5 * done * (1 - done), .5, .2); }
+// TP, TY, TR, HP, HW, RX, RY, RZ, RE, LX, LY, LZ, LE, RH, RK, LH, LK, OX, OZ of people.ts. Written out: that file loads this one first.
+const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];
+/** Lays a recorded act of the giant over the pose, at u from 0 to 1. */
+export function giantAct(rows: readonly (readonly number[])[], u: number, by = 1) {
+  const x = clamp(u, 0, 1) * (rows.length - 1.001), i = Math.floor(x), f = x - i; for (let n = 0; n < ROW.length; n++) J[ROW[n]] = mix(J[ROW[n]], mix(rows[i][n], rows[i + 1][n], f) / 100, by);
+}
+/** While a stone is in his hands they are where irregulars.ts has the stone, in his own measure. The rest of him is recorded. */
+function giant(code: number, p: number, amp: number, time: number, seed: number) {
+  const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike; if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
+  J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) return;
+  if (blow) { const hit = seg(p, .4, .51) * (1 - seg(p, .64, .92)); // the clip strikes a post as high as his chest, and here they stand no higher than his belt
+    giantAct(SWAT, p, seg(p, 0, .1) * (1 - seg(p, .88, 1))); J[TP] += .34 * hit; J[RE] *= 1 - .6 * hit; J[RX] += .25 * hit; return; }
+  const u = hurling ? p : 0, at = lifting ? p : 1; if (hurling) giantAct(HURL, u, 1 - seg(u, .8, 1)); else giantAct(LIFT, at, lifting ? seg(p, 0, .12) : 1);
+  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), hold = lifting ? seg(p, .1, .26) : 1 - seg(u, .56, .7); const after = out * (1 - seg(u, .62, .95)); J[TP] += .3 * after; J[RE] *= 1 - .6 * after; J[LE] *= 1 - .6 * after;
+  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out) / K, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out) / K - J[OZ], 0, 0, 0, hold, hold);
 }
 function necromancer(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.3 + seed * 20), c = Math.cos(gait), s = Math.sin(gait);
@@ -98,7 +106,7 @@ function dangle(time: number, seed: number) {
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);
   if (type === 'pikeman') pike(code, p, gait, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
-  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
+  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
 }
 /** Reads a row of [moment, values…] at `p`, easing from one to the next. */
 const keys = (rows: readonly (readonly number[])[], p: number, i: number) => { let k = 0; while (k < rows.length - 2 && p > rows[k + 1][0]) k++; return mix(rows[k][i], rows[k + 1][i], seg(p, rows[k][0], rows[k + 1][0])); };
