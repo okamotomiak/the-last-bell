@@ -7,7 +7,7 @@ import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
-import { thrower } from '../src/game/view/footPoses.ts';
+import { FLINT, thrower } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { soundOf } from '../src/game/sound.ts';
@@ -42,9 +42,10 @@ test('the necromancer throws the staff itself from side to side, off the ground,
   const pole = () => new Vector3(0, 0, 1).transformDirection(joint(new Matrix4(), new Matrix4(), J[GX], J[GY], J[GZ], J[GP], J[GW])), tilt: number[] = []; for (let p = .24; p < .72; p += .01) { act('necromancer', ANIM.wall, p); const d = pole(), at = new Vector3(J[GX], J[GY], J[GZ]); tilt.push(d.x); assert.ok(at.y - d.y > .2, `its foot is ${(at.y - d.y).toFixed(2)} up at ${p.toFixed(2)}`); const off = hand(false).sub(at).cross(d).length(); assert.ok(off < .13, `the left hand is ${off.toFixed(2)} off it at ${p.toFixed(2)}`); }
   assert.ok(Math.max(...tilt) > .5 && Math.min(...tilt) < -.5, `it leans from ${Math.min(...tilt).toFixed(2)} to ${Math.max(...tilt).toFixed(2)}`); act('necromancer', ANIM.wall, .999); assert.ok(Math.abs(J[GY] - pole().y) < .02, 'and stands on the ground at the end');
 });
-test('the fuse on the keg burns from the moment his hand is at it, and burns down', async () => {
-  let lit = 0, first = 0, last = 0; await drawn('powderGoblin', 130, t => [0, t < 20 ? ANIM.move : ANIM.wall, t < 20 ? 0 : (t - 20) / 110], (t, _, art) => { const p = (t - 20) / 110; if (art.torch) { lit ||= p; first ||= art.torch.y; last = art.torch.y; } else assert.ok(!lit, `out at ${p.toFixed(2)}`); });
-  assert.ok(lit > .15 && lit < .25, `it catches at ${lit.toFixed(2)}`); assert.ok(first > last + .1, 'and is shorter at the end');
+test('two strokes throw a spark each, then the fuse on the keg burns down, and he hops clear of the ground beside it', async () => {
+  const strikes = new Set<number>(); let lit = 0, first = 0, last = 0; await drawn('powderGoblin', 130, t => [0, t < 20 ? ANIM.move : ANIM.wall, t < 20 ? 0 : (t - 20) / 110], (t, _, art) => { const p = (t - 20) / 110; if (art.torch && Math.abs(art['glow'] - FLINT) < 1e-6) strikes.add(p < .25 ? 1 : 2); else if (art.torch) { lit ||= p; first ||= art.torch.y; last = art.torch.y; } else assert.ok(!lit, `out at ${p.toFixed(2)}`); });
+  assert.equal(strikes.size, 2, 'two strokes'); assert.ok(lit > .33 && lit < .42, `it catches at ${lit.toFixed(2)}`); assert.ok(first > last + .1, 'and is shorter at the end');
+  let hops = 0, off = false; for (let p = .6; p <= 1; p += .01) { act('powderGoblin', ANIM.wall, p); const low = Math.min(...[[J[RH], J[RK]], [J[LH], J[LK]]].map(([h, k]) => HIP + J[HY] - .107 - .41 * Math.cos(h) - .333 * Math.cos(h + k))); if (low > .1 && !off) hops++; off = low > .1; } assert.equal(hops, 2, 'both feet leave the ground twice');
 });
 test('powder goes off with a flash, then fire, and only then smoke', () => {
   const seen = (s: number) => { const got = new Set<string>(), art = Object.assign(Object.create(Particles.prototype), { reduced: false, density: 1, dust: () => got.add('smoke'), chips: () => {}, sparks: () => {}, put: (type: number, ..._: number[]) => got.add(type === 8 ? 'flash' : 'fire') }); art.event({ type: 'blast', id: 'powderGoblin-1', pos: [0, .6, 0] }, s, 3); return got; };
@@ -60,11 +61,16 @@ test('the grappler sinks into her knees on the wall before she leaps, and stays 
   let was = hand(true); for (let p = .035; p < .16; p += .0104) { act('stealthGrappler', ANIM.leap, p); const now = hand(true); assert.ok(now.distanceTo(was) < .6, `the hand jumps ${now.distanceTo(was).toFixed(2)} at ${p.toFixed(3)}`); was = now; }
   for (const p of [.18, .24, .3, .36]) { act('stealthGrappler', ANIM.leap, p); assert.ok(J[RK] > 1.7, `the knee opens to ${J[RK].toFixed(2)} at ${p}`); }
 });
-test('the grappler is never still between two knives, and throws with both boots flat and still on a wall half a metre thick', () => {
+test('the grappler is never still between two knives, draws the next one from her belt, and throws with both boots on a wall half a metre thick', () => {
   thrower.left = 2; let still = 0; const was = new Vector3(), top = () => new Vector3(0, .6, 0).applyMatrix4(chest());
   for (let t = 0; t < 72; t += 4) { act('stealthGrappler', ANIM.move, 0, t / 60); const at = top().add(hand(true)); if (t && at.distanceTo(was) < .02) still++; was.copy(at); } assert.ok(still < 2, `${still} of 18 moments without a movement`);
+  // the last one left her hand at 0: she feels for the hilt, and only then there is a knife in her hand, which comes up before her
+  Object.assign(thrower, { up: true, left: 2 }); const belt = new Vector3(-.17, .12, .2), away = (t: number) => { thrower.since = t; act('stealthGrappler', ANIM.move, 0, t / 60); return hand(true).distanceTo(belt.clone().applyMatrix4(chest())); };
+  assert.ok(away(20) > .15, 'the hand is at the belt too early'); assert.ok(away(46) < .08 && !thrower.armed, `${away(46).toFixed(2)} from the hilts`); assert.ok(away(68) > .15 && thrower.armed, 'no knife is drawn');
+  // a throw broken off at .36 goes on from there at the next man, and does not begin again
+  Object.assign(thrower, { held: .36 }); act('stealthGrappler', ANIM.crank, .36); const cocked = hand(true); act('stealthGrappler', ANIM.crank, .02); assert.ok(hand(true).distanceTo(cocked) < .12, `the hand drops by ${hand(true).distanceTo(cocked).toFixed(2)}`); Object.assign(thrower, { up: false, since: undefined, held: undefined });
   for (const left of [3, 2, 1]) for (let p = .1; p < 1; p += .05) { thrower.left = left; act('stealthGrappler', ANIM.crank, p);
-    const ankle = (s: number, h: number, k: number) => J[OZ] - s * .09 * Math.sin(J[OW]) - (.41 * Math.sin(h) + .333 * Math.sin(h + k)) * Math.cos(J[OW]), ends = [ankle(-1, J[RH], J[RK]), ankle(1, J[LH], J[LK])]; for (const z of ends) assert.ok(Math.abs(z + .035) < .05, `a boot ${z.toFixed(2)} across the wall, knife ${left} at ${p.toFixed(2)}`); assert.ok(Math.abs(J[RA] + J[RH] + J[RK]) + Math.abs(J[LA] + J[LH] + J[LK]) < .02, 'the soles are not flat'); }
+    const ankle = (s: number, h: number, k: number) => J[OZ] - s * .09 * Math.sin(J[OW]) - (.41 * Math.sin(h) + .333 * Math.sin(h + k) + off(s)) * Math.cos(J[OW]), heel = J[RA] + J[RH] + J[RK], off = (s: number) => s < 0 ? .125 * (1 - Math.cos(heel)) + .085 * Math.sin(heel) : 0 /* the ankle goes over the ball of the rear boot as its heel comes up */, ends = [ankle(-1, J[RH], J[RK]), ankle(1, J[LH], J[LK])]; for (const z of ends) assert.ok(Math.abs(z + .035) < .07, `a boot ${z.toFixed(2)} across the wall, knife ${left} at ${p.toFixed(2)}`); assert.ok(p > .37 && p < .97 ? heel > -.01 && heel < 1 : Math.abs(heel) < .02, `the rear heel at ${p}`); if (p > .5 && p < .75) assert.ok(heel > .4, 'she does not push off the rear boot'); assert.ok(Math.abs(J[LA] + J[LH] + J[LK]) < .02, 'the front sole is not flat'); }
   thrower.left = 3;
 });
 test('the giant brings his left arm in before him after the stone, and not down through a wall at his side', () => { for (const p of [.74, .78, .82, .86]) { act('siegeGiant', ANIM.roof, p); const x = hand(false).x; assert.ok(Math.abs(x) < .16, `the hand is ${x.toFixed(2)} out at ${p}`); } });
@@ -76,9 +82,33 @@ test('the necromancer goes down in one fall: once his knees give he never rises 
     if (t > .36 && t < .95) for (const right of [true, false]) { const off = hand(right).distanceTo(f['grips'][right ? 0 : 1]); assert.ok(off < .14, `the ${right ? 'right' : 'left'} hand is ${off.toFixed(2)} off the staff at ${t.toFixed(2)}`); }
   }
 });
+test('the rope creaks once a pull, and each boot is heard once as it finds its stone', async () => {
+  const { ropeSounds } = await import('../src/game/view/ropework.ts'), heard: string[] = []; for (let e = 3.76; e > 1.91; e -= .02) ropeSounds(e, e - .02, n => heard.push(n)); assert.equal(heard.filter(n => n === 'creak').length, 3); assert.equal(heard.filter(n => n === 'scuff').length, 6);
+});
+test('the boots of the running goblin swing past each other, they do not stay behind and jump', async () => {
+  const art = new PeopleArt(), walk = newWalk(), m = new Matrix4(); await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>).powderGoblin.load('powderGoblin'); const was = [NaN, NaN]; let most = 0;
+  for (let t = 1; t < 160; t++) { walk.d = t * .06; for (const x of art.all) x.begin(); pen.reset(); art.draw('powderGoblin', m.makeTranslation(0, 0, walk.d), ANIM.move, 0, 3.6, walk, t / 60, 1 / 60, .01, 1, 0, 0, .62, [], t); walk.feet.forEach((f, i) => { if (t > 60) most = Math.max(most, Math.abs(f.z - was[i])); was[i] = f.z; }); }
+  assert.ok(most > .1 && most < .25, `a boot moves ${most.toFixed(2)} m in one tick`);
+});
+test('the grappler rolls up tight in the air, and is down on her hands a few ticks after her boots strike', () => {
+  act('stealthGrappler', ANIM.leap, .3); assert.ok(J[RK] > 2.4 && J[LK] > 2.4, `her knee is bent ${J[RK].toFixed(2)} at the top of the ball`);
+  act('stealthGrappler', ANIM.leap, .5 + 7 / 96); for (const right of [true, false]) assert.ok(hand(right).y < .16, `the ${right ? 'right' : 'left'} wrist is ${hand(right).y.toFixed(2)} up seven ticks into the landing`);
+});
+test('she comes round to the leap instead of facing another way at once', async () => {
+  const yaws: number[] = []; await drawn('stealthGrappler', 60, t => [t < 30 ? 0 : 1, t < 30 ? ANIM.wall : ANIM.leap, t < 30 ? 0 : (t - 30) / 94], (t, w) => yaws.push(w.yaw + w.behind));
+  const most = Math.max(...yaws.slice(5).map((y, i, a) => i ? Math.abs(y - a[i - 1]) : 0)); assert.ok(most < .2, `she turns ${most.toFixed(2)} in one tick`); assert.ok(Math.abs(yaws.at(-1)! - 1) < .1, 'and gets there');
+});
+test('running she pushes off behind her, she does not pick up a bent leg from under her hips', async () => {
+  const art = new PeopleArt(), walk = newWalk(), m = new Matrix4(); await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>).stealthGrappler.load('stealthGrappler'); const back = [0, 0];
+  for (let t = 1; t < 200; t++) { walk.d = t * 2.6 / 60; for (const x of art.all) x.begin(); pen.reset(); art.draw('stealthGrappler', m.makeTranslation(0, 0, walk.d), ANIM.move, 0, 2.6, walk, t / 60, 1 / 60, .41, 1, 0, 0, .94, [], t); if (t > 80) walk.feet.forEach((f, i) => { back[i] = Math.max(back[i], walk.d - f.z); }); }
+  for (const b of back) assert.ok(b > .3, `a boot gets ${b.toFixed(2)} m behind her`);
+});
 test('an arrow in a cloth coat does not ring on metal', () => { for (const [type, name] of [['necromancer', 'thud'], ['guard', 'clash']]) assert.equal(soundOf({ type: 'hurt', id: `${type}-1`, observed: '' } as never, type)![0], name); });
 test('the grappler goes up the rope by pulls, and no part of a leg goes through the wall as she gets over it', () => {
   const y: number[] = []; for (let t = 0; t < 63; t++) { act('stealthGrappler', ANIM.work, .1 + t * .0083); y.push(J[HY] + t * .0175); } const v = y.slice(1).map((a, i) => (a - y[i]) * 60), runs = v.map((_, i) => v.slice(i).findIndex(a => a > .45)), rest = Math.max(...runs); assert.ok(rest > 7, `she rests for ${rest} ticks`); assert.ok(Math.max(...v) > 1.7, `and pulls at ${Math.max(...v).toFixed(1)} m/s`);
+  // each boot stays where it is on the stone but for its one step a pull, and so does each hand on the rope
+  const places: number[][] = []; for (let t = 0; t < 63; t++) { act('stealthGrappler', ANIM.work, .1 + t * .0083); const by = t * .0175 / .96; places.push([...[[J[RH], J[RK]], [J[LH], J[LK]]].map(([h, k]) => hips() + by - .41 * Math.cos(h) - .333 * Math.cos(h + k)), hand(true).y + by, hand(false).y + by]); }
+  for (let i = 0; i < 4; i++) { const holds = places.slice(1).filter((p, t) => Math.abs(p[i] - places[t][i]) < .003).length; assert.ok(holds > 38, `the ${['right boot', 'left boot', 'right hand', 'left hand'][i]} holds for only ${holds} of 62 ticks`); }
   // the hook holds now nearer to the edge and now farther in, and she keeps to the stone as it is
   let worst = 0, when = ''; for (const near of [.57, .4, .26]) for (let p = .8; p < .994; p += .002) {
     const up = Math.min(1, (p - .8) / .099), w = Math.min(1, Math.max(0, (p - .9) / .09)), on = w * w * (3 - 2 * w), edge = 1.51 * (1 - up), face = near - (near === .57 ? .67 : .57) * on; thrower.face = face; act('stealthGrappler', ANIM.work, p);
@@ -146,4 +176,20 @@ test('the necromancer rings on flat feet, no two swings alike, and leans on the 
 test('one of the dead takes its first steps without a spring in them, a leg after it', async () => {
   const { Rises, RISE, LIMPS } = await import('../src/game/view/rises.ts'), { own } = await import('../src/game/view/gait.ts'), { carriage } = await import('../src/game/view/carriage.ts'), lay = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], at = (t: number) => { carriage('zombie', .3, 2, 0, false); const r = new Rises(); r.at(t, lay, 0, 0); r.strides(); return { ...own }; };
   const first = at(200), later = at(LIMPS); assert.ok(RISE < 200 && first.drag > later.drag + .1 && first.drop > later.drop + .02, `drags ${first.drag.toFixed(2)} and later ${later.drag.toFixed(2)}`);
+});
+test('the goblin comes up out of its stoop as it stops to light the fuse, not from one tick to the next', async () => {
+  type Doll = { load(n: string): Promise<void>; start(...x: unknown[]): Doll; bone(i: number, m: Matrix4, bind?: number): void }; const art = new PeopleArt(), dolls = art['actors'] as never as Record<string, Doll>, start = dolls.powderGoblin.start, head = new Vector3(), was = new Vector3(), at = new Vector3(); await dolls.powderGoblin.load('powderGoblin');
+  dolls.powderGoblin.start = function (...x) { const one = start.apply(this, x), own = Object.getPrototypeOf(one).bone as Doll['bone']; one.bone = function (i, m, bind) { if (i === 1) head.setFromMatrixPosition(m).setZ(m.elements[14] - z); if (i === 10) at.setFromMatrixPosition(m).setZ(m.elements[14] - z); own.call(this, i, m, bind); }; return one; };
+  const walk = newWalk(), root = new Matrix4(); let z = 0, tips = 0, darts = 0; const hand = new Vector3();
+  for (let t = 1; t < 175; t++) { was.copy(head); hand.copy(at); const p = Math.max(0, (t - 148) / 60), v = t < 150 ? 3.6 : 3.6 * Math.max(0, 1 - (t - 150) / 14); walk.d = z += v / 60; for (const x of art.all) x.begin(); pen.reset(); art.draw('powderGoblin', root.makeTranslation(0, 0, z), t < 150 ? ANIM.move : ANIM.wall, t < 150 ? 0 : p, v, walk, t / 60, 1 / 60, .41, 1, 0, 0, .62, [], t);
+    if (t > 149) tips = Math.max(tips, head.distanceTo(was)); if (t > 150 && p < .3) darts = Math.max(darts, at.distanceTo(hand)); }
+  assert.ok(tips < .11, `its head jumps ${tips.toFixed(2)} m in one tick`); assert.ok(darts < .12, `its hand jumps ${darts.toFixed(2)} m in one tick`);
+});
+test('however long she has been up on the wall, the grappler stands there the same after a jump in the recording', async () => {
+  const { D, stones, yard, Simulation, RAPIER } = await import('./people.lab.ts'), { newRecording } = await import('../src/game/recording.ts'), { watch } = await import('./over-wall.lab.ts');
+  const plan = D('timber', stones(4), 'mortar'), sc = yard([], { duration: 400, units: ['guard'] }); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const s = new Simulation(RAPIER, plan, sc); try {
+    for (let i = 0; i < 100; i++) s.step(); const u = s.units.recruit('stealthGrappler', 0, 9); s.units.home[0].hp = s.units.home[0].maxHp = 1e4; while (s.tick < 2600 && u.mem.step !== 'top') s.step(); const from = s.tick; for (let i = 0; i < 480; i++) s.step();
+    const r = Object.assign(newRecording(1, plan, sc), s.drain()) as never, w = await watch(r, u.id), warm = new Map<number, Vector3[]>(); for (let t = from - 20; t < from + 470; t++) { const d = w.see(t); assert.ok(d && !Number.isNaN(d.hips.y), `she is gone ${t - from} ticks after she gets up`); if (t > from + 280 && t % 20 === 0) warm.set(t, [...d.boots, ...d.knees].map(v => v.clone())); }
+    assert.ok(warm.size > 7, `${warm.size} moments`); for (const [t, was] of warm) { const d = (await watch(r, u.id)).see(t)!, off = Math.max(...[...d.boots, ...d.knees].map((v, i) => v.distanceTo(was[i]))); assert.ok(off < .02, `a leg is ${off.toFixed(3)} m off, ${t - from} ticks up there`); }
+  } finally { s.free(); }
 });

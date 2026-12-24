@@ -1,7 +1,7 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import { stirs } from './rises.ts';
 import { SETTLES, under } from './shooting.ts';
-import { WICK } from './footPoses.ts';
+import { FLINT, WICK } from './footPoses.ts';
 import { heels } from './pikework.ts';
 import { clods } from './clods.ts';
 import { SWIM } from '../../sim/zombear.ts';
@@ -255,10 +255,10 @@ export class Particles {
     this.dust([p[0], .1, p[2]], late, k + 5, 14, cDUST, 3.4, .8, .35, .3, 1.4);
   }
   /** The end of a fuse as it burns: a white point in a glow, sparks that fly off it and a thread of smoke. */
-  private spits(f: { x: number; y: number; z: number }, time: number) {
-    const on = .8 + .2 * Math.sin(time * 47); this.put(HALO, f.x, f.y, f.z, .2 * on, cGLOW[0], .6, 1); this.put(HALO, f.x, f.y, f.z, .06, WHITE, 1, 1);
-    for (let j = 0; j < (this.reduced ? 4 : 14); j++) { const c = time / .3 + j / 14, id = Math.floor(c), t = (c - id) * .3, a = hash(id, j) * 6.283, v = .7 + 1.1 * hash(id, j + 31), up = 1.6 * hash(id, j + 57); this.put(SPARK, f.x + Math.cos(a) * v * t, f.y + (up - 4.9 * t) * t, f.z + Math.sin(a) * v * t, .03, cMORTAR[j % 2], 1 - t / .3, 1, 0, 0, v * Math.cos(a), up - 9.8 * t, v * Math.sin(a), .03); }
-    for (let j = 0; j < (this.reduced ? 1 : 4); j++) { const u = (time * 1.3 + j / 4) % 1; this.put(PUFF, f.x + .08 * Math.sin(j * 2 + time), f.y + .05 + .55 * u, f.z, .04 + .1 * u, cPOWDER[j % 3], .4 * (1 - u), 0, u * 2, j / 4); }
+  private spits(f: { x: number; y: number; z: number }, time: number, struck = false) {
+    const on = .8 + .2 * Math.sin(time * 47), n = struck ? 5 : 8; this.put(HALO, f.x, f.y, f.z, (struck ? .05 : .075) * on, cGLOW[0], .55, 1); this.put(HALO, f.x, f.y, f.z, .026, WHITE, 1, 1);
+    for (let j = 0; j < (this.reduced ? 3 : n); j++) { const c = time / .24 + j / n, id = Math.floor(c), t = (c - id) * .24, a = hash(id, j) * 6.283, v = .5 + .8 * hash(id, j + 31), up = 1.5 * hash(id, j + 57); this.put(SPARK, f.x + Math.cos(a) * v * t, f.y + (up - 4.9 * t) * t, f.z + Math.sin(a) * v * t, .017, cMORTAR[j % 2], 1 - t / .24, 1, 0, 0, v * Math.cos(a), up - 9.8 * t, v * Math.sin(a), .022); }
+    if (!struck) for (let j = 0; j < (this.reduced ? 1 : 4); j++) { const u = (time * 1.3 + j / 4) % 1; this.put(PUFF, f.x + .08 * Math.sin(j * 2 + time), f.y + .05 + .55 * u, f.z, .03 + .08 * u, cPOWDER[j % 3], .3 * (1 - u), 0, u * 2, j / 4); }
   }
   /** What held the join that is breaking now. Lines and catches have none. */
   private kind?: string;
@@ -353,6 +353,11 @@ export class Particles {
     const s = (p - (swat ? .5 : .57)) * (swat ? 104 : 76) / HZ; if (s < 0 || s > 1.2) return; const at = Math.round(tick - s * HZ), yaw = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), n = this.reduced ? 4 : 14, y = Math.max(.06, q[1] - 2);
     for (let i = 0; i < n; i++) { const late = s - .012 * i; if (late < 0) continue; const w = yaw + (swat ? .9 - 1.9 * i / n : (hash(at, i) - .5) * 5), d = (swat ? 1.9 : .8) + .5 * hash(at, i + 20) + .9 * (1 - Math.exp(-3 * late)); this.dust([q[0] + Math.sin(w) * d, y, q[2] + Math.cos(w) * d], late, at + i, 1, cDUST, .5, .7, .55, .5, 1.1); }
     if (swat) this.chips([q[0] + Math.sin(yaw) * 2, y + .1, q[2] + Math.cos(yaw) * 2], s, at, this.reduced ? 3 : 14, cDUST, 3.5, .05);
+  }
+  /** The grappler comes down off the wall: a puff from under her boots as they strike. */
+  private alights(r: Recording, b: BodyMeta, tick: number) {
+    const q = this.buf; if (tick < b.born || tick >= b.died || !pose(r, b.slot, tick, frameAt(r, tick), q)) return; const p = q[8] - ANIM.leap; if (p < .53 || p >= 1) return;
+    const s = (p - .53) * 96 / HZ, at = [q[0], Math.max(.06, q[1] - .78), q[2]], k = Math.round(tick - s * HZ); this.dust(at, s, k, 14, cDUST, .8, .34, .6, .3, .85); this.chips(at, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03);
   }
   /** The siege giant goes down: earth from under the knee, and then all along the length of him. */
   private topple(r: Recording, b: BodyMeta, tick: number) {
@@ -484,7 +489,7 @@ export class Particles {
         if (stage < .04) continue;
       }
       if (!f.r && f.k < .08) {
-        if (Math.abs(f.k - WICK) < 1e-4) { this.spits(f, time); continue; }
+        if (Math.abs(f.k - WICK) < 1e-4 || Math.abs(f.k - FLINT) < 1e-4) { this.spits(f, time, f.k < .03); continue; }
         const w = f.k < .04 ? .5 : 1; // a wick on a helmet
         this.put(HALO, f.x, f.y, f.z, .21 * w, cGLOW[0], .56 * w, 1);
         this.put(FLAME, f.x, f.y + .025 * w, f.z, .069 * w, cFIRE[0], .95, 1, 0, time * .33);
@@ -685,7 +690,7 @@ export class Particles {
   }
   play(r: Recording, tick: number, ghost = 0) {
     if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 20 * by, cEARTH, 2.1 * by, .032, vx, 1, vz); this.dust(p, s, k + 3, 7 * by, cDUST, .6, .55, .62 * by, .55, .9); });
-    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
+    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
     if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);

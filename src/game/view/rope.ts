@@ -23,8 +23,14 @@ export function ropeOver(hook: number, deep: number, low: number, feet?: number)
   const over = deep + .03, y = hook + .16; /* the hook is drawn sunk by .14 */ if (feet === undefined) return [[0, y], [over, y], [over, low]];
   const top = Math.min(feet + .85, y - .1), out = over + Math.min(.14, .6 * (y - top)); return [[0, y], [over, y], [out, top], [out, Math.min(top, Math.max(low, feet + .3))], [over + .05, low]];
 }
+/** The hook she threw last, once it holds. */
+export function hookOf(ix: Index, id: string, tick: number) {
+  let s: Shot | undefined; for (const i of ix.tossed) { const o = ix.shots.get(i)!; if (o.what === 'hook' && o.by === id && o.end !== null && o.end <= tick && (!s || o.born > s.born)) s = o; } return s;
+}
+/** How much of the climb is left with her middle this high: the battle lets go of the rope .88 over the hook. */
+export const riseOf = (hook: Shot, y: number) => { const t = (hook.end! - hook.born) / 60; return hook.from[1] + hook.vel[1] * t + hook.acc[1] * t * t / 2 + .88 - y; };
 /** How far the face of the wall she climbs is before her, less than nothing once she is in over it. */
 export function faceAhead(r: Recording, ix: Index, id: string, tick: number, p: ArrayLike<number>): number | undefined {
-  let s: Shot | undefined; for (const i of ix.tossed) { const o = ix.shots.get(i)!; if (o.what === 'hook' && o.by === id && o.end !== null && o.end <= tick && (!s || o.born > s.born)) s = o; }
+  const s = hookOf(ix, id, tick);
   if (!s) return; const g = gripOf(r, s), t = (s.end! - s.born) / 60; return (p[0] - s.from[0] - s.vel[0] * t) * g.x + (p[2] - s.from[2] - s.vel[2] * t) * g.z - g.deep;
 }
