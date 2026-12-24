@@ -250,15 +250,7 @@ export class ActorBatch extends Batch {
       g.setAttribute('aS', flags);
       g.setAttribute('aOff', new T.BufferAttribute(new Float32Array(3 * n), 3));
       g.addGroup(0, g.index!.count, 0);
-      this.surface.map = map;
-      if (name === 'warg') this.surface.side = T.DoubleSide;
-      this.surface.roughness = .82;
-      this.surface.color.setScalar(1.25);
-      animate(modelMaterial(this.surface), this.poses, false);
-      this.shadow.onBeforeCompile = depth.onBeforeCompile;
-      animate(this.shadow, this.poses, true);
-      if (ROLES.includes(name as Role)) { vary(this.surface, name as Role, false); vary(this.shadow, name as Role, true); }
-      this.mesh.customDepthMaterial = this.shadow;
+      this.dress(name, map);
       this.binds = inverse.map(m => new T.Matrix4().fromArray(m));
       if (name !== 'warg') this.soles = [5, 9].map(i => sole(g, i, this.binds[i]));
       if (!['warg', 'goodwife', 'captain', 'zombie'].includes(name)) {
@@ -293,6 +285,27 @@ export class ActorBatch extends Batch {
       console.warn('Using modular rig for ' + name, error);
     }
   }
+
+  private dress(name: string, map: T.Texture) {
+    this.surface.map = map;
+    if (name === 'warg') this.surface.side = T.DoubleSide;
+    this.surface.roughness = .82;
+    this.surface.color.setScalar(1.25);
+    animate(modelMaterial(this.surface), this.poses, false);
+    this.shadow.onBeforeCompile = depth.onBeforeCompile;
+    animate(this.shadow, this.poses, true);
+    if (ROLES.includes(name as Role)) { vary(this.surface, name as Role, false); vary(this.shadow, name as Role, true); }
+    this.mesh.customDepthMaterial = this.shadow;
+  }
+  /** The picture on it, once it is there. */
+  get hide() { return this.surface.map; }
+  /** The same model with the same look on other bones, all of it or only the triangles of `index`. It shares what the other has loaded. */
+  static onto(from: ActorBatch, name: string, binds: T.Matrix4[], bones: T.BufferAttribute | T.InterleavedBufferAttribute, blend: T.BufferAttribute | T.InterleavedBufferAttribute, index: T.BufferAttribute, joints: number) {
+    const b = new ActorBatch(), g = new T.BufferGeometry(); b.started = true; b.lent = true; b.binds = binds; b.joints = joints + 1; b.poses.value.dispose(); b.poses.value = palette(16, b.joints);
+    for (const k of ['position', 'normal', 'uv', 'aCol', 'aS', 'aOff']) if (from.mesh.geometry.attributes[k]) g.setAttribute(k, from.mesh.geometry.attributes[k]);
+    g.setAttribute('_bones', bones); g.setAttribute('_blend', blend); g.setIndex(index); g.addGroup(0, index.count, 0); b.dress(name, from.surface.map!); b.install({ geometry: g, materials: [b.surface] }, true); return b;
+  }
+  private lent = false;
 
   /** look 0 is the model as made; 1..11 are the approved variations. */
   start(name: string, dye?: T.Color, look = 0) {
@@ -347,7 +360,7 @@ export class ActorBatch extends Batch {
     this.binds = [];
     this.soles = [];
     this.hinges = [];
-    this.surface.map?.dispose();
+    if (!this.lent) this.surface.map?.dispose();
     this.surface.dispose();
     this.shadow.dispose();
     this.poses.value.dispose();

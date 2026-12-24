@@ -370,7 +370,7 @@ export class Units {
     if (S.tick <= SETTLE) return;
     if (bear && this.bears.handle(this,u)) return;
     if (u.mem.fleeing) return this.escape(u);
-    const eligible = (o: Person) => !(bear && Number(o.mem.safeFromPin)>S.tick && (o.state==='fallen'||o.state==='recovering')) && !this.bears.held(o) && o.type !== 'warg' && !o.b.gone && o.state !== 'down' && !o.mem.hidden;
+    const eligible = (o: Person) => !(bear && Number(o.mem.safeFromPin)>S.tick && (o.state==='fallen'||o.state==='recovering')) && !this.bears.held(o) && (o.type !== 'warg' || bear && o.side !== u.side && !o.b.animal) && !o.b.gone && o.state !== 'down' && !o.mem.hidden;
     const distance = (o: Person) => Math.hypot(u.x-o.x, u.z-o.z, (u.y-u.hh-u.r)-(o.y-o.hh-o.r));
     const canStrike = (o: Person) => distance(o) <= (bear ? 1.53 : 1.06) && S.shots.sees(this.at(u), this.at(o));
     let prey = this.find(String(u.mem.prey));

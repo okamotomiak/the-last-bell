@@ -36,7 +36,7 @@ const dry = (f: Fate | undefined, w: Wound) => w.part === 'head' && closed(f);
 /** How a part that came off falls: not known while somebody still has hold of it. */
 const falling = (f: Loss | Fate): Fate | undefined => 'held' in f ? f.drop : f;
 /** The great beasts: they tear at each other, and that is bloodier than a blade. */
-const FLYERS = new Set(['giantEagle', 'wyvern', 'harpy']), great = (b?: BodyMeta) => !!b && (b.animal === 'bear' || b.type === 'zombear' || FLYERS.has(b.type ?? ''));
+const FLYERS = new Set(['giantEagle', 'wyvern', 'harpy']), great = (b?: BodyMeta) => !!b && (b.animal === 'bear' || b.type === 'zombear' || b.type === 'warg' && !b.animal || FLYERS.has(b.type ?? ''));
 const BQ = new THREE.Quaternion(), BV = new THREE.Vector3();
 export const air = { uLight: { value: new THREE.Color('#fff') }, uPx: { value: 1 } };
 const VERT = /* glsl */ `
@@ -580,7 +580,7 @@ export class Particles {
         const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
         // it runs off whoever is up there and rains down
         if (torn && !w.last && !this.reduced) for (let j = 1; j < 9; j++) { const t = w.tick + j * 11; if (tick >= t && tick < t + 70 && t < (ix.down.get(b.id) ?? Infinity) && pose(r, slot, t, frameAt(r, t), afloat)) this.chips([afloat[0], afloat[1] - .15, afloat[2]], (tick - t) / HZ, k + 300 + j, 3, red, .5, .036); }
-        if (held) continue; /* see parts */ if (fate?.hung) { this.struck(r, fate, slot, tick, k, yaw, dry(fate, w)); continue; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big && fate?.falls && !under ? 8 : big ? 44 : w.last ? 22 : torn ? this.reduced ? 14 : 38 : 14, red, big ? 2.5 : torn ? 2.3 : 1.8, big ? 0.03 : w.last ? 0.034 : torn ? .042 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
+        if (held || torn && !FLYERS.has(b.type ?? '') && ix.wounds.get(w.id)?.some(o => o.off && !o.last && o.tick === w.tick) /* see gush */) continue; /* see parts */ if (fate?.hung) { this.struck(r, fate, slot, tick, k, yaw, dry(fate, w)); continue; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big && fate?.falls && !under ? 8 : big ? 44 : w.last ? 22 : torn ? this.reduced ? 14 : 38 : 14, red, big ? 2.5 : torn ? 2.3 : 1.8, big ? 0.03 : w.last ? 0.034 : torn ? .042 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
       }
     }
   }

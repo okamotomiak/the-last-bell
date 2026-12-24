@@ -9,7 +9,7 @@ import { frameAt,pose,POSE,type Recording,type Index } from '../recording.ts';
 import { sole } from './contact.ts';
 import { bit,PARTS,tornOff } from './creatureLimbs.ts';
 import { bake,capMesh,Cuts,endOf,fly,raw,Shed,type Loose } from './beastLimbs.ts';
-import { loadFight } from './duel.ts';
+import { flung,loadFight } from './duel.ts';
 import { fateAt,STUMPS,type Fate } from './gore.ts';
 
 // Sample the same masks and drying clocks as armour, in undeformed model
@@ -56,7 +56,7 @@ type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4;cap?:ReturnType<ty
 /** A limb or a head lying about: the hide with its raw end. */
 type Part={skin:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;end:T.Mesh};
 type Pack={base?:Body; pool:Instance[];used:number;cuts?:Cuts;/** stands in for one that is needed as it was at another moment */ still?:AnimalModel;parts:Part[];shown:number};
-const was=new Float32Array(POSE),seen=new T.Vector3();
+const was=new Float32Array(POSE),seen=new T.Vector3(),trunk=new T.Vector3();
 export class Wildlife {
   private packs=new Map<Beast,Pack>();
   readonly motion=new AnimalMotion();
@@ -147,7 +147,8 @@ export class Wildlife {
       const mesh=pack.still??=animalModel(pack.base!),t=f.tick-.01;
       pose(r,b.slot,t,frameAt(r,t),was);
       this.motion.apart(()=>this.motion.apply(mesh,k,b,was,sole(was,b.dims),t,seed,r,idx,ws,true),b.slot);
-      return bake(pack.cuts!,PARTS.indexOf(f.off as typeof PARTS[number]),mesh);
+      const part=PARTS.indexOf(f.off as typeof PARTS[number]); flung(idx,b.slot,f,endOf(mesh,pack.cuts!.piece(part).end,seen),mesh.localToWorld(trunk.setFromMatrixPosition(mesh.skeleton.bones[pack.base!.userData.joints.indexOf('spine2')].matrixWorld)));
+      return bake(pack.cuts!,part,mesh);
     });
     let part=pack.parts[pack.shown++];
     if(!part){

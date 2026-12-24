@@ -1,4 +1,4 @@
-// What a dog and a bear do, out of their animated models: node scripts/pack-beast-clips.mjs dog <hunting-dog-animated.glb> | bear <brown-bear-animated.glb> | fight <brown-bear.glb> <zombear.glb>
+// What a dog and a bear do, out of their animated models: node scripts/pack-beast-clips.mjs dog <hunting-dog-animated.glb> | bear <brown-bear-animated.glb> | fight <brown-bear.glb> <zombear.glb> | wargfight <bear.glb> <warg.glb>
 // Writes src/game/view/<kind>-data.ts: every clip as rows of the channels of beastRig.ts, so that the game can plant the paws, bring the teeth to their mark and
 // blend it with everything else a beast does. Prints how far the joints of the game's rig then are from the clip's own.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -19,11 +19,12 @@ function open(file) {
     const M = new Map(), W = i => { if (!M.has(i)) { const m = new T.Matrix4().compose(...L[i], new V(1, 1, 1)); if (up.has(i)) m.premultiply(W(up.get(i))); M.set(i, m); } return M.get(i); };
     return { p: n => new V().setFromMatrixPosition(W(id[name(n)])), q: n => new T.Quaternion().setFromRotationMatrix(W(id[name(n)])) };
   };
-  return { at, clips: () => j.animations.map(a => a.name), secs: c => Math.max(...j.animations.find(a => a.name === c).samplers.map(s => read(s.input).at(-1))) };
+  const mesh = k => { const { attributes: g } = j.meshes[k].primitives[0], of = (i, n, K) => { const v = j.bufferViews[j.accessors[i].bufferView], o = bin.byteOffset + (v.byteOffset ?? 0) + (j.accessors[i].byteOffset ?? 0); return new K(bin.buffer.slice(o, o + j.accessors[i].count * n * K.BYTES_PER_ELEMENT)); }; return { p: of(g.POSITION, 3, Float32Array), j: of(g.JOINTS_0, 4, Uint8Array), w: of(g.WEIGHTS_0, 4, Uint8Array) }; };
+  return { at, id, mesh, names: j.nodes.map(n => n.name), up: Object.fromEntries([...up].map(([c, p]) => [j.nodes[c].name, j.nodes[p].name])), skin: j.skins?.[0].joints.map(i => j.nodes[i].name), clips: () => j.animations.map(a => a.name), secs: c => Math.max(...j.animations.find(a => a.name === c).samplers.map(s => read(s.input).at(-1))) };
 }
 let model, rig;
 const use = kind => { const b = readFileSync(`public/actors/${kind}.glb`), j = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12))); model = j.meshes[0].extras; rig = new BeastRig({ userData: model, geometry: { attributes: { position: new T.BufferAttribute(new Float32Array((model.muzzle + 1) * 3), 3) } } }, kind); };
-if (kind !== 'fight') use(kind);
+if (!kind.endsWith('fight')) use(kind);
 const e = new T.Euler(0, 0, 0, 'YXZ'), LEGS = [['upper', 'paw', 'toes', 'L'], ['upper', 'paw', 'toes', 'R'], ['thigh', 'hock', 'pad', 'L'], ['thigh', 'hock', 'pad', 'R']], CH = ['x', 'y', 'z', 'pitch', 'yaw', 'roll', 'flex', 'bend', 'twist', 'neck', 'neckYaw', 'head', 'headYaw', 'headRoll', 'jaw', 'tail', 'tailYaw'];
 const near = (x, was) => x - 2 * Math.PI * Math.round((x - was) / 2 / Math.PI), mix = (a, b, k) => a + (b - a) * k;
 /** One clip of one file as rows. turn: a file in which the animal faces another way than +z. from: what its middle stands on when the clip begins. */
@@ -49,10 +50,10 @@ const f = open(files[0]), whole = (clip, n, more) => rows(f, clip, n, u => u * f
 /** All of a fight, joint by joint, for a rig that has the very bones of the clip: where the loins are, how hips, chest, neck and head are turned (quaternions), the jaw, for each paw how far it is from where it rests,
  * heel and toes, which way each elbow and knee points, how each paw is turned, and the two shoulder blades. The scale of each column is SCALE. */
 const TURNS = ['pelvis', 'chest', 'neck2', 'head'], SCALE = [...Array(3).fill(200), ...Array(16).fill(400), 100, ...Array(4).fill([200, 200, 200, 100, 100]).flat(), ...Array(12).fill(100), ...Array(16).fill(200), ...Array(8).fill(200)];
-function whole15(f, n, turn) {
+function whole15(f, n, turn, look = i => f.at('Fight', i / 15)) {
   const rest = f.at(), spin = new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), turn), off = [], bent = new Float64Array(52); let was;
   const out = Array.from({ length: n }, (_, i) => {
-    const m = f.at('Fight', i / 15), P = k => m.p(k).applyQuaternion(spin), Q = k => spin.clone().multiply(m.q(k)).multiply(rest.q(k).invert()), r = P('spine2').sub(rest.p('spine2')).toArray();
+    const m = look(i), P = k => m.p(k).applyQuaternion(spin), Q = k => spin.clone().multiply(m.q(k)).multiply(rest.q(k).invert()), r = P('spine2').sub(rest.p('spine2')).toArray();
     /** The same turn has two signs: the one nearer the row before. */
     const turned = k => { const q = Q(k).toArray(), o = r.length; r.push(...(was && q.reduce((s, v, c) => s + v * was[o + c], 0) < 0 ? q.map(v => -v) : q)); }; TURNS.forEach(turned);
     const q = Q('head').invert().multiply(Q('jaw')); r.push(near(2 * Math.atan2(q.x, q.w), 0) / .5);
@@ -65,13 +66,9 @@ function whole15(f, n, turn) {
   });
   off.sort((a, b) => b[0] - a[0]); console.log('off by', (off.reduce((a, x) => a + x[0], 0) / off.length).toFixed(3), 'm, at most', off.slice(0, 5).map(x => x[0].toFixed(2) + ' ' + x[1] + ' ' + x[2]).join(', ')); return out;
 }
-/** The long fight of two bears, whole: rows of both from one origin, where each of its beats begins and ends, and which moments of it look so much alike that the fight can go from one to the other.
- * The beats are the clips Fight_01 to Fight_33 the long one was cut from. Rows go to the view, everything else to the simulation. */
-function fight() {
-  const A = open(files[0]), B = open(files[1]), n = Math.round(A.secs('Fight') * 15) + 1, both = [[A, 'bear', -Math.PI / 2], [B, 'zombear', Math.PI / 2]].map(([f, kind, turn]) => { use(kind); return whole15(f, n, turn); });
-  const names = A.clips().filter(c => /^Fight_/.test(c)), cuts = [0]; for (const c of names) cuts.push(cuts.at(-1) + A.secs(c));
-  const SEEN = ['pelvis', 'chest', 'head', 'foreL', 'foreR', 'toesL', 'toesR', 'shinL', 'shinR', 'padL', 'padR'], K = 2 * SEEN.length, at = Array.from({ length: n }, (_, i) => [A, B].flatMap(f => { const m = f.at('Fight', i / 15); return SEEN.map(j => m.p(j)); }));
-  const trunk = Array.from({ length: n }, (_, i) => [A, B].flatMap(f => { const v = f.at('Fight', i / 15).p('spine2'); return [v.x * 100, v.z * 100]; }));
+const SEEN = ['pelvis', 'chest', 'head', 'foreL', 'foreR', 'toesL', 'toesR', 'shinL', 'shinR', 'padL', 'padR'], K = 2 * SEEN.length;
+/** Which moments of a fight look so much alike that it can go from one to the other. at: where the joints of both are, row by row. two: they are of a kind, may change places, and the beats follow on from each other in the clip. */
+function joined(names, cuts, n, at, two) {
   /** Lays moment b over moment a, turned and shifted as well as it goes: how far off the joints then are and how unlike they move, in metres. */
   const match = (a, b, swap) => {
     const P = at[a], Q = k => at[b][swap ? (k + SEEN.length) % K : k], v = (i, k) => at[Math.min(n - 1, i + 1)][k].clone().sub(at[Math.max(0, i - 1)][k]).multiplyScalar(7.5), c = new V(), d = new V(); P.forEach((p, k) => { c.addScaledVector(p, 1 / K); d.addScaledVector(Q(k), 1 / K); });
@@ -79,14 +76,23 @@ function fight() {
     P.forEach((p, k) => { const e = Q(k).clone().applyAxisAngle(up, yaw).sub(D).add(c); e.y = Q(k).y; const l = e.distanceTo(p); sum += l / K; worst = Math.max(worst, l); pace += v(b, swap ? (k + SEEN.length) % K : k).applyAxisAngle(up, yaw).distanceTo(v(a, k)) / K; });
     return { off: sum, worst, cost: sum + .05 * pace, x: c.x - D.x, z: c.z - D.z, yaw };
   };
-  const joins = [];
-  names.forEach((_, i) => names.forEach((_, j) => { for (const swap of [0, 1]) {
-    if (j === i + 1 && !swap) { const t = Math.round(cuts[j] * 15); joins.push([i, j, 0, t, t, 0, 0, 0, 0]); continue; } if (j === i && !swap) continue; let best;
+  const joins = [], ends = two ? 0 : 1; // where every beat has a ground of its own, its first and last rows have no neighbours
+  names.forEach((_, i) => names.forEach((_, j) => { for (const swap of two ? [0, 1] : [0]) {
+    if (two && j === i + 1 && !swap) { const t = Math.round(cuts[j] * 15); joins.push([i, j, 0, t, t, 0, 0, 0, 0]); continue; } if (j === i && !swap) continue; let best;
     // Any moment of the second half of one, any of the first third of the other: every third row first, then those around the best.
     const [i0, i1, j0, j1] = [cuts[i], cuts[i + 1], cuts[j], cuts[j + 1]].map(c => Math.round(c * 15)), look = (as, bs) => { for (const a of as) for (const b of bs) { if (a < 1 || b < 1 || a > n - 3 || b > n - 3) continue; const m = match(a, b, swap); if (!best || m.cost < best.cost) best = { ...m, a, b }; } }, span = (x, y, k) => Array.from({ length: Math.floor((y - x) / k) + 1 }, (_, o) => x + o * k);
-    look(span(Math.round(i0 + (i1 - i0) * .5), i1 - 1, 3), span(j0, Math.round(j0 + (j1 - j0) * .33), 3)); look(span(best.a - 2, Math.min(i1 - 1, best.a + 2), 1), span(Math.max(j0, best.b - 2), best.b + 2, 1));
+    look(span(Math.round(i0 + (i1 - i0) * .5), i1 - 1 - ends, 3), span(j0 + ends, Math.round(j0 + (j1 - j0) * .33), 3)); look(span(best.a - 2, Math.min(i1 - 1 - ends, best.a + 2), 1), span(Math.max(j0 + ends, best.b - 2), best.b + 2, 1));
     if (best.off < .27 && best.worst < .65) joins.push([i, j, swap, best.a, best.b, ...[best.x, best.z, best.yaw, best.cost].map(x => +x.toFixed(3))]);
   } }));
+  return joins;
+}
+/** The long fight of two bears, whole: rows of both from one origin, where each of its beats begins and ends, and which moments of it look so much alike that the fight can go from one to the other.
+ * The beats are the clips Fight_01 to Fight_33 the long one was cut from. Rows go to the view, everything else to the simulation. */
+function fight() {
+  const A = open(files[0]), B = open(files[1]), n = Math.round(A.secs('Fight') * 15) + 1, both = [[A, 'bear', -Math.PI / 2], [B, 'zombear', Math.PI / 2]].map(([f, kind, turn]) => { use(kind); return whole15(f, n, turn); });
+  const names = A.clips().filter(c => /^Fight_/.test(c)), cuts = [0]; for (const c of names) cuts.push(cuts.at(-1) + A.secs(c));
+  const joins = joined(names, cuts, n, Array.from({ length: n }, (_, i) => [A, B].flatMap(f => { const m = f.at('Fight', i / 15); return SEEN.map(j => m.p(j)); })), true);
+  const trunk = Array.from({ length: n }, (_, i) => [A, B].flatMap(f => { const v = f.at('Fight', i / 15).p('spine2'); return [v.x * 100, v.z * 100]; }));
   names.forEach((c, i) => console.log(String(i).padStart(2), c, cuts[i].toFixed(1), '->', joins.filter(x => x[0] === i).map(x => `${x[2] ? 's' : ''}${x[1]}(${x[8]})`).join(' ')));
   // Column by column as steps from the row before, which packs small.
   const raw = new Int16Array(both.length * n * both[0][0].length); let o = 0; for (const r of both) for (let c = 0; c < r[0].length; c++) for (let i = 0, was = 0; i < n; i++) { raw[o++] = r[i][c] - was; was = r[i][c]; }
@@ -103,7 +109,61 @@ export const LYING = ${JSON.stringify(lying)};
 /** Where the backs of the two are, every fifth row, in centimetres: x and z of the first, x and z of the second. */
 export const TRACK = [\n${Array.from({ length: Math.ceil(n / 5) }, (_, i) => trunk[Math.min(n - 1, i * 5)].map(x => Math.round(x)).join(', ')).join(',\n')}\n];\n`);
 }
+/** The bear and the warg. Every beat of theirs is a clip with a ground of its own. The bear is written like those above; the warg has other bones, so it gets how each of them is turned on its parent, and the game's own light model
+ * gets the skin of the animated one, corner by corner: the two are the same animal. Its joints get the names the bears' have, so that whatever cuts a bear apart cuts a warg. */
+const WARG = { hips: 'pelvis', loin: 'spine1', ribs: 'spine2', scapula: 'blade', shoulder: 'upper', elbow: 'fore', wrist: 'paw', paw: 'toes', hip: 'thigh', stifle: 'shin', hock: 'hock', hindpaw: 'pad', ear: 'ear' }, called = n => { const [, a, b] = /^(.*?)(?:_([LR]))?$/.exec(n); return (WARG[a] ?? a) + (b ?? ''); };
+const DROPPED = { root: 'body', muzzle: 'head', bite: 'head', tongue1: 'jaw', tongue2: 'jaw', tongue3: 'jaw', eartip_L: 'ear_L', eartip_R: 'ear_R', tuft_L: 'shoulder_L', tuft_R: 'shoulder_R' };
+async function wargfight() {
+  const A = open(files[0]), B = open(files[1]), names = A.clips().filter(c => /^Fight_/.test(c)), cuts = [0]; for (const c of names) cuts.push(cuts.at(-1) + Math.round(A.secs(c) * 15)); const n = cuts.at(-1);
+  const look = f => { const kept = new Map(); return i => { if (!kept.has(i)) { let k = 0; while (cuts[k + 1] <= i) k++; kept.set(i, f.at(names[k], (i - cuts[k]) / 15)); } return kept.get(i); }; }, a = look(A), b = look(B), back = Object.fromEntries(Object.keys(B.id).map(k => [called(k), k])), idle = B.at();
+  use('bear'); const bear = whole15(A, n, -Math.PI / 2, a);
+  const from = B.names.filter(k => !(k in DROPPED) && k in B.up), parent = k => { let p = B.up[k]; while (p in DROPPED && p !== 'root') p = B.up[p]; return from.indexOf(p); }, parents = from.map(parent), rest = from.map(k => idle.p(k)), turned = from.map(k => idle.q(k).invert()), spin = new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), Math.PI / 2), off = []; let was;
+  // In the clips a paw or the tail now and then goes into the trunk of the bear. The whole leg turns at its root until it is out, and eases in and out of that. core: the middle of the trunk below each point of the spine, and how thick it is there.
+  const spine = ['pelvis', 'spine2', 'chest'], limb = [...LEGS, ['tail', '', 'tail', 1, 5]].map(([u, , t, s, e = s]) => { const on = [from.findIndex(k => called(k) === u + s)]; for (let k; (k = parents.indexOf(on.at(-1))) >= 0; on.push(k)); return { on, tip: from.findIndex(k => called(k) === t + e) }; }), quiet = A.at(), hide = A.mesh(0), core = spine.map(k => { const z = quiet.p(k).z, l = []; for (let i = 0; i < hide.p.length; i += 3) if (Math.abs(hide.p[i + 2] - z) < .06 && hide.p[i + 1] > .6) l.push([hide.p[i], hide.p[i + 1]]); const y = (Math.max(...l.map(v => v[1])) + .6) / 2; return [new V(0, y, z).sub(quiet.p(k)).applyQuaternion(quiet.q(k).invert()), l.map(v => Math.hypot(v[0], v[1] - y)).sort((x, y) => x - y)[l.length >> 1] - .04]; }), girth = core.map(c => c[1]); console.log('girth', girth.map(x => x.toFixed(2)).join(' '));
+  const inside = (i, k, more = new T.Quaternion()) => { const m = b(i), tip = m.p(from[limb[k].tip]), root = m.p(from[limb[k].on[0]]), arm = tip.clone().sub(root).applyQuaternion(more); tip.copy(root).add(arm); let deep = 0, c, R; const line = spine.map((x, j) => core[j][0].clone().applyQuaternion(a(i).q(x)).add(a(i).p(x))); for (let l = 0; l < 2; l++) for (let u = 0; u <= 1; u += .125) { const x = line[l].clone().lerp(line[l + 1], u), r = mix(girth[l], girth[l + 1], u), d = r - x.distanceTo(tip); if (d > deep) { deep = d; c = x; R = r; } } return { deep, c, R, root, arm, tip }; };
+  // A paw that stands creeps in the clips. It stays where it stood on average, and what that shifts it by goes away again within a few rows after.
+  const held = limb.map(({ on, tip }, leg) => { const out = Array.from({ length: n }, () => new T.Quaternion()), p = Array.from({ length: n }, (_, i) => b(i).p(from[tip])), high = rest[tip].y + .025; let range = 0;
+    cuts.slice(0, -1).forEach((c, e) => { const end = cuts[e + 1], by = Array.from({ length: end - c }, () => new V()), stands = i => leg < 4 && p[i].y < high && [i - 1, i + 1].every(x => x < c || x >= end || Math.hypot(p[x].x - p[i].x, p[x].z - p[i].z) * 15 < .5);
+      for (let i = c; i < end; i++) { if (!stands(i)) continue; let j = i; while (j + 1 < end && stands(j + 1) && Math.hypot(p[j + 1].x - p[i].x, p[j + 1].z - p[i].z) < .16) j++; if (j - i > 2) { const m = p.slice(i, j + 1).reduce((x, y) => x.add(y), new V()).divideScalar(j - i + 1); for (let x = Math.max(c, i - 4); x <= Math.min(end - 1, j + 4); x++) { const w = x < i ? 1 - (i - x) / 5 : x > j ? 1 - (x - j) / 5 : 1, o = m.clone().sub(p[x < i ? i : x > j ? j : x]).setY(0).multiplyScalar(w); if (x >= i && x <= j) { by[x - c].copy(o); range = Math.max(range, o.length()); } else if (o.lengthSq() > by[x - c].lengthSq()) by[x - c].copy(o); } } i = j; }
+      by.forEach((o, x) => { const root = b(c + x).p(from[on[0]]), arm = p[c + x].clone().sub(root); out[c + x].setFromUnitVectors(arm.clone().normalize(), arm.add(o).normalize()); }); });
+    console.log('a standing', called(from[tip]), 'is shifted by', range.toFixed(2), 'm at most'); return out; });
+  const push = limb.map((_, k) => { const all = Array.from({ length: n }, (_, i) => { const t = held[k][i].clone(); for (let o = 0; o < 8; o++) { const { deep, c, R, root, arm, tip } = inside(i, k, t); if (deep < .01) break; const out = tip.sub(c).normalize().addScaledVector(root.clone().sub(c).normalize(), .5).normalize(); t.premultiply(new T.Quaternion().setFromUnitVectors(arm.clone().normalize(), out.multiplyScalar(R + .02).add(c).sub(root).normalize())); } t.multiply(held[k][i].clone().invert()); const w = 2 * Math.acos(Math.min(1, Math.abs(t.w))), v = new V(t.x, t.y, t.z).multiplyScalar(Math.sign(t.w) || 1); return v.setLength(w > 1e-4 ? Math.min(w, 1.1) : 0); });
+    const near = (l, i, f) => { const e = cuts.findLastIndex(c => c <= i), o = []; for (let x = Math.max(cuts[e], i - 2); x <= Math.min(cuts[e + 1] - 1, i + 2); x++) o.push(l[x]); return f(o); }, wide = all.map((_, i) => near(all, i, o => o.reduce((x, y) => y.lengthSq() > x.lengthSq() ? y : x))); return wide.map((_, i) => near(wide, i, o => o.reduce((x, y) => x.add(y), new V()).divideScalar(o.length))).map((v, i) => new T.Quaternion().setFromAxisAngle(v.clone().normalize(), v.length()).multiply(held[k][i])); });
+  console.log('paws in the bear, rows and deepest, as made and now:', limb.map((_, k) => { const l = [undefined, push[k]].map(t => { const d = Array.from({ length: n }, (_, i) => inside(i, k, t?.[i]).deep); return `${d.filter(x => x > .05).length} ${Math.max(...d).toFixed(2)}`; }); return l.join(' -> '); }).join(', '));
+  const warg = Array.from({ length: n }, (_, i) => {
+    const m = b(i), q = from.map((k, j) => { const l = limb.findIndex(l => l.on.includes(j)), t = spin.clone(); if (l >= 0) t.multiply(push[l][i]); return t.multiply(m.q(k)).multiply(turned[j]); }), at = m.p('body').applyQuaternion(spin), r = [at.x, at.y, at.z], p = []; from.forEach((k, j) => { const u = parents[j]; p[j] = u < 0 ? at.clone() : rest[j].clone().sub(rest[u]).applyQuaternion(q[u]).add(p[u]); off.push([p[j].distanceTo(m.p(k).applyQuaternion(spin)), k, i]); });
+    q.forEach((x, j) => { const l = parents[j] < 0 ? x.clone() : q[parents[j]].clone().invert().multiply(x), o = r.length, w = was ? l.x * was[o] + l.y * was[o + 1] + l.z * was[o + 2] + l.w * was[o + 3] : l.w; r.push(...(w < 0 ? [-l.x, -l.y, -l.z, -l.w] : [l.x, l.y, l.z, l.w])); }); return was = r;
+  });
+  off.sort((x, y) => y[0] - x[0]); console.log('the warg off by', (off.reduce((s, x) => s + x[0], 0) / off.length).toFixed(3), 'm, at most', off.slice(0, 3).map(x => x[0].toFixed(3) + ' ' + x[1] + ' ' + x[2]).join(', '));
+  const at = Array.from({ length: n }, (_, i) => [...SEEN.map(j => a(i).p(j)), ...SEEN.map(j => b(i).p(back[j]))]), joins = joined(names, cuts.map(c => c / 15), n, at, false);
+  names.forEach((c, i) => console.log(String(i).padStart(2), c, cuts[i], '->', joins.filter(x => x[0] === i).map(x => `${x[1]}(${x[8]})`).join(' ')));
+  // The skin: every corner of the light model gets the bones of the nearest one of the animated.
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), { MeshoptDecoder } = await import('meshoptimizer'), file = readFileSync('public/actors/warg.glb'), end = 20 + file.readUInt32LE(12), doc = JSON.parse(file.toString('utf8', 20, end)), plain = Buffer.from(file); plain.write(JSON.stringify({ ...doc, materials: [{}] }).padEnd(end - 20), 20, end - 20);
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(plain).buffer, ''), light = scene.children[0].geometry.attributes.position, P = B.mesh(0), size = 2.6, cell = .04, grid = new Map(), key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+  for (let i = 0; i < P.p.length / 3; i++) { const k = key(P.p[i * 3], P.p[i * 3 + 1], P.p[i * 3 + 2]); (grid.get(k) ?? grid.set(k, []).get(k)).push(i); }
+  const to = B.skin.map(k => { while (k in DROPPED) k = DROPPED[k]; return from.indexOf(k); }), N = light.count, skin = Buffer.alloc(N * 8); let far = 0, sum = 0;
+  for (let i = 0; i < N; i++) {
+    const [x, y, z] = [light.getX(i) * size, light.getY(i) * size, light.getZ(i) * size]; let best = -1, d = Infinity; for (const X of [-1, 0, 1]) for (const Y of [-1, 0, 1]) for (const Z of [-1, 0, 1]) for (const j of grid.get(key(x + X * cell, y + Y * cell, z + Z * cell)) ?? []) { const e = (P.p[j * 3] - x) ** 2 + (P.p[j * 3 + 1] - y) ** 2 + (P.p[j * 3 + 2] - z) ** 2; if (e < d) { d = e; best = j; } }
+    // The animated one has lost a few tufts that are here still.
+    if (best < 0) for (let j = 0; j < P.p.length / 3; j++) { const e = (P.p[j * 3] - x) ** 2 + (P.p[j * 3 + 1] - y) ** 2 + (P.p[j * 3 + 2] - z) ** 2; if (e < d) { d = e; best = j; } }
+    if (d > .1) throw Error('another warg'); far = Math.max(far, Math.sqrt(d)); sum += Math.sqrt(d); const w = new Map(); for (let k = 0; k < 4; k++) { const v = P.w[best * 4 + k]; if (v) w.set(to[P.j[best * 4 + k]], (w.get(to[P.j[best * 4 + k]]) ?? 0) + v); }
+    // One joint after the other for all corners, then the weights: that packs small.
+    let left = 255; const l = [...w].sort((x, y) => y[1] - x[1]), all = l.reduce((s, x) => s + x[1], 0); l.forEach(([j, v], k) => { const by = k === l.length - 1 ? left : Math.min(left, Math.round(v / all * 255)); left -= by; skin[k * N + i] = j; skin[(4 + k) * N + i] = by; });
+  }
+  console.log('skin', N, 'corners, off by', (sum / N * 1000).toFixed(1), 'mm, at most', (far * 1000).toFixed(1));
+  const pack = (R, unit) => { const cols = [], still = []; for (let c = 0; c < R[0].length; c++) { const v = R.map(r => r[c]), lo = Math.min(...v), hi = Math.max(...v); if (hi - lo < .012) still.push([c, +((lo + hi) / 2).toFixed(4)]); else cols.push(c); } const raw = new Int16Array(cols.length * R.length); let o = 0; for (const c of cols) for (let i = 0, was = 0; i < R.length; i++) { const v = Math.round(R[i][c] * unit); raw[o++] = v - was; was = v; } return { cols, still, data: Buffer.from(raw.buffer).toString('base64') }; };
+  const raw = new Int16Array(n * bear[0].length); let o = 0; for (let c = 0; c < bear[0].length; c++) for (let i = 0, was = 0; i < n; i++) { raw[o++] = bear[i][c] - was; was = bear[i][c]; }
+  writeFileSync('src/game/view/warg-fight-data.ts', `// Generated by scripts/pack-beast-clips.mjs wargfight: the bear's rows as in fight-data.ts, 15 to a second; the warg's as x, y, z of its middle and then how every joint is turned on its parent, in 1/1500, column by column in steps;
+// its joints; and which of them move each corner of public/actors/warg.glb. Read by duel.ts and wargDuel.ts.\nexport const ROWS = ${n}, SCALE = [${SCALE.join(', ')}], FIGHT = '${Buffer.from(raw.buffer).toString('base64')}',\n  UNIT = 1500, WARG: { cols: number[]; still: number[][]; data: string } = ${JSON.stringify(pack(warg, 1500))},\n  JOINTS = ${JSON.stringify(from.map(called))}, PARENTS = ${JSON.stringify(parents)}, REST = ${JSON.stringify(rest.flatMap(v => v.toArray().map(x => +x.toFixed(4))))}, SIZE = ${size},\n  SKIN = '${skin.toString('base64')}';\n`);
+  const lying = [[A, a, 'pelvis', .75], [B, b, 'hips', .6]].map(([f, look, hip, high]) => { const l = [], r = f.at().q(hip).invert(); for (let i = 0, on = -1; i <= n; i++) { const m = i < n && look(i), low = m && new V(0, 1, 0).applyQuaternion(m.q(hip).multiply(r)).y < .1 && m.p(hip).y < high; if (low && on < 0) on = i; if (!low && on >= 0) { l.push([on, i]); on = -1; } } return l; });
+  writeFileSync('src/sim/warg-beats.ts', `// Generated by scripts/pack-beast-clips.mjs wargfight, from the fight of a bear and a warg. As bear-beats.ts, but every beat has a ground of its own, with its last row in TRACK too, and the bear is always the first.
+export const CUTS = [${cuts.join(', ')}];
+export const JOINS: number[][] = [\n${joins.map(j => `  [${j.join(', ')}],`).join('\n')}\n];
+export const LYING = ${JSON.stringify(lying)};
+export const TRACK = [\n${names.flatMap((_, b) => { const l = []; for (let k = cuts[b]; k < cuts[b + 1] + 4; k += 5) l.push(Math.min(k, cuts[b + 1] - 1)); return l; }).map(k => { const p = a(k).p('spine2'), q = b(k).p('ribs'); return [p.x, p.z, q.x, q.z].map(x => Math.round(x * 100)).join(', '); }).join(',\n')}\n];\n`);
+}
 if (kind === 'fight') { fight(); process.exit(); }
+if (kind === 'wargfight') { await wargfight(); process.exit(); }
 const out = dog
   ? { STAND: whole('Stand', 25), SIT: whole('Sit_Pant', 25), WALK: stride('Walk_Sniff', 2, 20), TROT: stride('Trot', 4, 16), GALLOP: stride('Gallop', 4, 16), LEAP: whole('Leap_Bite', 49), TUG: whole('Tug', 37) }
   : { IDLE: whole('Idle', 33), WALK: stride('Walk', 1, 24), CHARGE: stride('Charge', 1, 18), SWIPE: whole('Swipe', 103), HIT: whole('Hit', 19) };

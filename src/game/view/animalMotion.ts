@@ -15,7 +15,7 @@ import { PawTrack, type Steps } from './beastGait.ts';
 import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
 import { leap, swipe, tug } from './beastClips.ts';
-import { bendsOf, boutAt, dies, type Bout } from './duel.ts';
+import { bendsOf, boutAt, dies, LAST, type Bout } from './duel.ts';
 import { fateAt, KEEP, TUG } from './gore.ts';
 import { tornOff } from './creatureLimbs.ts';
 import { headless, hobble, missing, pickable, slower, striker } from './beastLame.ts';
@@ -429,7 +429,7 @@ export class AnimalMotion {
     rig.bends = undefined; const last = dead && live && !dog ? boutAt(idx!, rig, b.slot, down! - .01, acts2) : undefined;
     if (last?.under) {
       // One that dies in the last hold goes slack as the clip has it. Any other stays as it was that moment.
-      const own = dies(last.row), lies = own ? boutAt(idx!, rig, b.slot, tick, acts, 2687)! : last;
+      const own = dies(last), lies = own ? boutAt(idx!, rig, b.slot, tick, acts, LAST)! : last;
       this.stance(now, rig, k, b, a, down! - .01, seed, r, idx, ws, gore); this.fought(now, rig, { ...lies, w: 1 }, own ? 0 : s(tick, down!, down! + 45)); unpack(now); rig.bends = { w: 1, to: bendsOf(lies.shape, now[2], told) }; rig.solve(p); rig.write(mesh, p.breath);
       mesh.position.set(now[0], floor, now[1]); mesh.quaternion.setFromAxisAngle(up, now[2]); mesh.scale.setScalar(1); return -Infinity;
     }

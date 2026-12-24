@@ -60,7 +60,7 @@ export function pounce(us: Units, u: Person) {
   if (u.hold || u.slow < .8 || S.tick < Number(u.mem.jumpReady ?? 0) || Math.abs(u.b.rb.linvel().y) > .35) return false;
   const foe = us.foe(u, 5.4, o => o.state !== 'fallen' && !us.perched(o));
   const dx = (foe?.x ?? B[0]) - u.x, dz = (foe?.z ?? B[2]) - u.z, d = Math.hypot(dx, dz);
-  if (d < 3.25 || S.T.gravity <= 0) return false;
+  if (d < 3.25 || S.T.gravity <= 0 || foe?.b.animal === 'bear' && S.tick >= Number(foe.mem.parted ?? 0)) return false; // a bear it goes for on foot, see bearDuel.ts
   const x = dx / d, z = dz / d, ground = us.feet(u);
   const distance = Math.min(4.3, d - (foe ? 1.05 : .35));
   const cell = (m: number) => n.node(u.x + x * m, u.z + z * m, ground);
