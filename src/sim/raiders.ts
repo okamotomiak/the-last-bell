@@ -24,7 +24,7 @@ import { GOODS } from './village.ts';
 
 /** A walking cell is worth about this many seconds. Turns times into path costs and back. */
 export const PACE = CELL / 2.2;
-const WALL_GAP = 3.3, TILE = 1, RANGE = 25, KEEP = 2.5, SHY = 3.5;
+const WALL_GAP = 3.3, TILE = 1, RANGE = 25, /** square metres a raider wants between two walls */ EACH = 0.8, KEEP = 2.5, SHY = 3.5;
 export type PlanKind = 'open' | 'chop' | 'ladder' | 'engine' | 'none';
 /** The breach everyone works towards. x, z is the raiders' side of it. */
 export interface Plan { kind: PlanKind; x: number; z: number; id: string | null; eta: number; why: string }
@@ -44,6 +44,7 @@ export class War {
   /** One bit per home archer for every tile of the yard. */
   sight: Uint32Array; eyes: Person[] = []; stones: Stone[] = []; /** Flames, looked up a few times a second. */ private flames: { p: V3; r: number; heat: number }[] = []; /** Where stones came down lately. More may follow. */ private hits = new Map<string, { x: number; z: number; at: number }>();
   private tile: Int32Array; private tw: number; private td: number; private cursor = 0; private lanes = new Map<string, Seen>(); private seenNav = -1; private seenLinks = ''; private planAt = -999; private places = new Map<number, { at: number; list: Place[] }>();
+  /** Cells in each piece of connected ground, and the raiders on it this tick. */ private size: number[] = []; private held = new Map<number, number>(); private tick = -1;
   home = 1; private said = -9999; private saidKind = ''; private probed = 0; private crowd = 0; private hot: Float32Array;
   constructor(sim: Simulation, us: Units) {
     const n = sim.nav; this.sim = sim; this.us = us; this.open = [0, 1, 2, 3].map(() => new Uint8Array(n.n * 2)); this.comp = new Int32Array(n.n * 2); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
@@ -53,7 +54,7 @@ export class War {
   before() {
     const S = this.sim, t = S.tick, links = S.nav.links.map(l => l.id).join();
     if (S.navChangedAt !== this.seenNav || links !== this.seenLinks) { const fresh = this.seenNav < 0; this.seenNav = S.navChangedAt; this.seenLinks = links; this.survey(); if (!fresh) this.planAt = Math.min(this.planAt, t - (this.captain() ? 160 : 130)); }
-    if (t % 6 === 0) for (const l of S.nav.links) l.queue = this.us.list.filter(u => u.side === 'raid' && able(u) && !u.climb && (u.mem.turn === l.id || (u.mem.job === 'go' && u.via === l.id))).length;
+    if (t % 6 === 0) for (const l of S.nav.links) l.queue = this.us.list.filter(u => u.side === 'raid' && able(u) && !u.climb && (u.mem.turn === l.id || ((u.mem.job === 'go' || u.mem.job === 'step') && u.via === l.id))).length;
     if (t % 4 === 0) this.watchStones(); this.look(40); if (t % 15 === 1) this.fear(); if (t % 20 === 7) this.steady();
     const crowd = this.us.list.length; if (crowd !== this.crowd) { this.crowd = crowd; this.planAt = Math.min(this.planAt, t - 170); }
     if (t - this.planAt > 180) { this.planAt = t; this.replan(); }
@@ -66,11 +67,16 @@ export class War {
   private survey() {
     const n = this.sim.nav, B = this.sim.s.bell; n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [0, 1, 2, 3].map(() => new Uint16Array(n.n * 2)); n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); if (n.giants) n.flood(this.open[2], B[0], B[2], 1.05, 2, false, n.steps?.[2]); if (n.colossi) n.flood(this.open[3], B[0], B[2], 1.6, 3, false, n.steps?.[3]); n.wallDistance(this.wall);
     // connected ground for the larger body size
-    n.regions(this.comp, 1);
+    n.regions(this.comp, 1); this.size.length = 0; for (const c of this.comp) this.size[c] = (this.size[c] ?? 0) + 1;
     this.home = this.ground(B[0], B[2] + 0.9); this.places.clear();
   }
   /** The number of the connected ground at a point. */
   ground(x: number, z: number, y?: number) { const n = this.sim.nav, c = y === undefined ? n.cell(x, z) : n.node(x, z, y); if (c < 0) return 0; return this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
+  /** How many more raiders fit on a piece of connected ground. */
+  room(comp: number) {
+    if (this.tick !== this.sim.tick) { this.tick = this.sim.tick; this.held.clear(); for (const u of this.us.list) if (u.side === 'raid' && !u.b.gone && u.state !== 'down') { const c = u.climb ? this.comp[u.climb.link.b] : this.at(u); this.held.set(c, (this.held.get(c) ?? 0) + 1); } }
+    return (this.size[comp] ?? 0) * CELL * CELL / EACH - (this.held.get(comp) ?? 0);
+  }
   /** The connected ground somebody is on. */
   at(u: Person) { return this.ground(u.x, u.z, u.y - u.hh - u.r); }
   reach(u: Person) { const n = this.sim.nav, c = this.us.cell(u), o = this.open[u.size]; return c >= 0 && (!!o[c] || (!!n.blocked[u.size][c] && !!o[n.nearestFree(c, u.size)])); }
@@ -308,25 +314,46 @@ function think(us: Units, W: War, u: Person) {
   if (isBow(u.type) && shootFrom(us, W, u, open)) return;
   if (open) return advance(us, W, u);
   if ((u.type === 'mason' || u.type === 'axeman' || u.type === 'sapper' || u.type === 'orc' || u.type === 'troll' || (u.type === 'siegeGiant' && S.tick - u.since > 600) || u.type === 'torch') && chop(us, W, u)) return;
+  if (stepIn(us, W, u)) return;
   if (u.type === 'shield' && screen(us, W, u)) return;
   if (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') { if ((S.tick + u.i) % 30 === 0 || u.mem.job === '') { const e = S.engines.vacancy('raid', [u.x, u.y, u.z], 14); if (e && e.b.fire < 0.5) return W.join(u, e); } }
   if (u.type !== 'shield' && !isBow(u.type) && u.type !== 'captain' && (us.ladders.claim(u) || (u.type !== 'ladder' && W.probe(u)))) return;
   u.face = S.tick % 120 < 60 || !W.eyes.length ? [W.plan.x, 0, W.plan.z] : us.eye(W.eyes[u.i % W.eyes.length]); W.muster(u);
 }
 
-/** The way is open: go, but not under a friendly stone and not ten to a ladder. */
-function advance(us: Units, W: War, u: Person) {
-  const S = us.sim, t = S.tick; u.face = null; if (sack(us, W, u)) return;
-  if (u.via && u.mem.job === 'go') { // one after another
-    const l = S.nav.links.find(k => k.id === u.via); if (l) { const x = S.nav.x(l.a), z = S.nav.z(l.a), d = Math.hypot(u.x - x, u.z - z), ahead = us.list.filter(o => o !== u && o.side === 'raid' && able(o) && (o.mem.turn === l.id || o.via === l.id) && Math.hypot(o.x - x, o.z - z) < d).length; if (ahead > 3 && d < 7) { u.mem.turn = l.id; return W.muster(u, `Waiting for a turn on ${label(l.id)}`); } }
+/** One after another at a ladder. True while they wait for their turn. */
+function turn(us: Units, W: War, u: Person): boolean {
+  const S = us.sim, t = S.tick;
+  if (u.via && (u.mem.job === 'go' || u.mem.job === 'step')) {
+    const l = S.nav.links.find(k => k.id === u.via); if (l) { const x = S.nav.x(l.a), z = S.nav.z(l.a), d = Math.hypot(u.x - x, u.z - z), ahead = us.list.filter(o => o !== u && o.side === 'raid' && able(o) && (o.mem.turn === l.id || o.via === l.id) && Math.hypot(o.x - x, o.z - z) < d).length; if (ahead > 3 && d < 7) { u.mem.turn = l.id; W.muster(u, `Waiting for a turn on ${label(l.id)}`); return true; } }
   }
   if (u.mem.turn) {
     let l = S.nav.links.find(k => k.id === u.mem.turn);
     // now and then they look round for a shorter queue, not all at once
-    if (l && (t + u.i * 7) % 60 < 6) { const far = (k: NavLink) => Math.hypot(u.x - S.nav.x(k.a), u.z - S.nav.z(k.a)), q = l.queue ?? 0, d = far(l), mine = W.at(u); if (S.nav.links.some(k => k !== l && (k.queue ?? 0) + 3 <= q && far(k) < d + 10 && W.comp[k.a] === mine && W.open[u.size][k.b])) l = undefined; }
-    if (l) { const x = S.nav.x(l.a), z = S.nav.z(l.a), d = Math.hypot(u.x - x, u.z - z); if (us.list.filter(o => o !== u && o.side === 'raid' && able(o) && (o.mem.turn === l.id || o.via === l.id) && Math.hypot(o.x - x, o.z - z) < d).length > 2) return W.muster(u, `Waiting for a turn on ${label(l.id)}`); }
+    if (l && (t + u.i * 7) % 60 < 6) { const far = (k: NavLink) => Math.hypot(u.x - S.nav.x(k.a), u.z - S.nav.z(k.a)), q = l.queue ?? 0, d = far(l), mine = W.at(u); if (S.nav.links.some(k => k !== l && (k.queue ?? 0) + 3 <= q && far(k) < d + 10 && W.comp[k.a] === mine && (W.open[u.size][k.b] || (!W.reach(u) && nearer(us, W, u, k))))) l = undefined; }
+    if (l) { const x = S.nav.x(l.a), z = S.nav.z(l.a), d = Math.hypot(u.x - x, u.z - z); if (us.list.filter(o => o !== u && o.side === 'raid' && able(o) && (o.mem.turn === l.id || o.via === l.id) && Math.hypot(o.x - x, o.z - z) < d).length > 2) { W.muster(u, `Waiting for a turn on ${label(l.id)}`); return true; } }
     u.mem.turn = null;
   }
+  return false;
+}
+/** A ladder out of this ground that ends nearer the bell, with room for one more at the far end. */
+function nearer(us: Units, W: War, u: Person, l: NavLink): boolean {
+  const n = us.sim.nav, B = us.objective(u), mine = W.at(u), there = W.comp[l.b], d = (c: number) => Math.hypot(n.x(c) - B[0], n.z(c) - B[2]);
+  return l.id.startsWith('ladder') && W.comp[l.a] === mine && there !== mine && !n.blocked[u.size][l.b] && d(l.b) < d(l.a) - 1 && W.room(there) > 0;
+}
+/** No whole way in yet, but a ladder leads over this wall: better to work on the next one from in there than to wait out here. */
+function stepIn(us: Units, W: War, u: Person): boolean {
+  const n = us.sim.nav; if (us.ladders.of(u) || !n.links.length) return false;
+  let best: NavLink | null = null, bs = 1e9;
+  for (const l of n.links) { if (!nearer(us, W, u, l)) continue; const s = Math.hypot(n.x(l.a) - u.x, n.z(l.a) - u.z) + (l.queue ?? 0) * 2 - (u.mem.step === l.id ? 3 : 0); if (s < bs) { bs = s; best = l; } }
+  if (!best) { if (u.mem.job === 'step') u.mem.job = ''; return false; }
+  if (turn(us, W, u)) return true;
+  u.mem.step = best.id; u.face = null; us.go(u, { x: n.x(best.b), z: n.z(best.b), r: 0.5, why: 'Over the first wall' }, {}); W.job(u, 'step', 'seek', `Going over the wall on ${label(best.id)}, to the next one`); return true;
+}
+
+/** The way is open: go, but not under a friendly stone and not ten to a ladder. */
+function advance(us: Units, W: War, u: Person) {
+  const S = us.sim, t = S.tick; u.face = null; if (sack(us, W, u) || turn(us, W, u)) return;
   if (u.mem.job !== 'go') { const fresh = u.mem.job === undefined; u.mem.job = 'go'; us.go(u, null, {}); if (!fresh) { u.path = []; u.ok = false; u.plannedAt = Math.max(0, t - 60); u.next = t; u.state = 'wait'; u.reason = ''; } return; }
   const lane = W.laneAhead(u); if (lane) { us.root(u, 7); u.mem.paused = 1; return us.note(u, 'wait', `Waiting for ${label(lane)}'s shot to land`); } if (u.mem.paused) { u.mem.paused = 0; us.note(u, 'seek', 'The line is clear, going on'); }
 }
