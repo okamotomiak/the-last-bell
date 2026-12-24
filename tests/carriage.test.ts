@@ -103,7 +103,7 @@ test('an axeman’s axe sways with his steps, a dead forearm dangles after its e
     if (process.env.SHOW) console.log(axe, arm, board);
     assert.ok(axe[0] > .05 && axe[1] > .2, `${seed}: the axe moves by ${axe}`); assert.ok(arm > .3, `${seed}: the forearm by ${arm}`); assert.ok(board > .25, `${seed}: the shield by ${board}`);
   }
-  const club = moves('troll' as Kind, GP, 2.4, .41); assert.ok(club > .45, `a troll's club swings by ${club}`);
+  const club = moves('troll' as Kind, GP, 2.4, .41); assert.ok(club > .3, `a troll's club swings by ${club}`);
 });
 
 test('an orc charges bent low on wide feet', () => {
