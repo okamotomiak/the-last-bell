@@ -1210,5 +1210,13 @@
   "generation_id": "sPvihFQPkNL4DBFsZqKj",
   "prompt": "One short sharp cry of pain from an adult woman soldier hurt in battle, raw and startled, under one second, close, dry, no words, no music",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "growl-1.mp3",
+  "made_from": "snarl-1.mp3 played slower and deeper with its top cut off, with ffmpeg"
+ },
+ {
+  "file": "growl-2.mp3",
+  "made_from": "snarl-2.mp3 played slower and deeper with its top cut off, with ffmpeg"
  }
 ]

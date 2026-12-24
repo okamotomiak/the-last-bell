@@ -420,6 +420,16 @@ test('a dog hangs on to a leg for a third of a second, sits back against it and 
   swings();assert.deepEqual(neck,was);
 });
 
+test('a dog leaps with its forepaws up on his thigh and its hind paws on the ground, and treads as it waits to bite again',async()=>{
+  const s=await stage('dog',fight('dog','squad')),all=s.idx.exchanges.filter(e=>e.from===s.b.slot),hit=all.find(e=>e.result==='hit')!,floor=()=>s.mesh.matrix.elements[13],up=()=>s.balls.map(i=>s.joint(i).y-floor());
+  s.draw(hit.tick+1);const at=up();
+  assert.ok(Math.min(at[0],at[1])>.3 && Math.min(at[2],at[3])<.12,'paws '+at.map(y=>y.toFixed(2)));
+  const next=all.find(e=>e.tick>hit.tick+40&&e.result!=='windup')!,trod=[0,0];
+  for(let t=next.tick-22;t<next.tick-8;t++){s.draw(t);up().slice(0,2).forEach((y,i)=>{trod[i]=Math.max(trod[i],y)})}
+  if(process.env.SHOW)console.log('trod',trod,at);
+  assert.ok(Math.min(...trod)>.09,'it lifts its forepaws '+trod.map(y=>y.toFixed(2)));
+});
+
 test('a dog that has hold of a leg backs up on one hind paw after the other',async()=>{
   const s=await stage('dog',fight('dog','scout')),hit=s.idx.exchanges.find(e=>e.from===s.b.slot&&e.result==='hit')!,up=[0,0];
   for(let t=hit.tick+4;t<=hit.tick+11;t++){s.draw(t);const h=[2,3].map(i=>s.joint(s.balls[i]).y-s.mesh.matrix.elements[13]);h.forEach((y,i)=>{up[i]=Math.max(up[i],y)});assert.ok(Math.min(...h)<.04,'one of them stands')}

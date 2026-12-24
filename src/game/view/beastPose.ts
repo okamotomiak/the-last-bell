@@ -84,7 +84,7 @@ export function carry(p: Pose, rig: BeastRig, s: Steps, x: number, z: number, ya
   p.neck += on * trot * -.07; p.head += on * trot * .02 * wave(2, .3);
   // Gallop. The back closes while all four paws are gathered under it and opens as the hind legs drive.
   const tuck = wave(1, dog ? .93 : .95), nod = wave(1, dog ? .64 : .7), reach = on * run;
-  p.flex += reach * ((dog ? .64 : .3) * tuck + (dog ? .04 : .05)); p.pitch += reach * (dog ? .1 * nod : .13 * nod - .07); // a bear carries its rump level with its shoulders
+  p.flex += reach * ((dog ? .84 : .3) * tuck + (dog ? .04 : .05)); p.pitch += reach * (dog ? .1 * nod : .13 * nod - .07); // a bear carries its rump level with its shoulders
   p.y += reach * H * ((dog ? .055 : .07) * wave(1, dog ? .97 : .02) - .03);
   p.roll += reach * .04 * wave(1, .3); p.neck += reach * ((dog ? .2 : .16) - (dog ? .11 : .1) * nod); p.head += reach * (.06 + .05 * nod); p.ears += reach * .75;
   p.tail += on * (.12 * trot + .42 * run + run * .26 * wave(1, .2)); p.curl += on * run * .2 * wave(1, .4);
