@@ -80,11 +80,15 @@ export class HorseRig extends Clips {
   /** Each leg reaches from the shoulder or the hip for the place its hoof is on. */
   private hold() {
     this.planted = 0; let any = false; this.hoof.forEach((i, n) => { this.bare[n].copy(this.at[i]); if (this.at[i].y < this.low + .035) this.planted |= 1 << n; const dx = this.reach[n * 2], dz = this.reach[n * 2 + 1]; if (!dx && !dz) return; any = true;
-      const from = mid.copy(this.at[i]).sub(this.at[this.slide[n]]), to = from.clone(); to.x += dx; to.z += dz; this.sway(LEGS[n], q.setFromUnitVectors(from.normalize(), to.normalize())); });
+      const from = mid.copy(this.at[i]).sub(this.at[this.slide[n]]), to = from.clone(); to.x += dx; to.z += dz; const far = to.length(), long = from.length(); to.divideScalar(far); this.sway(LEGS[n], q.setFromUnitVectors(from.divideScalar(long), to));
+      // the shoulder gives the little that the leg is too long or too short for it, or the whole horse would be lifted by that hoof
+      const at = 3 + n * 3; to.multiplyScalar(clamp(far - long, -.12, .12)).applyQuaternion(q.copy(this.q[this.parents[this.slide[n]]]).invert()); this.move[at] += to.x; this.move[at + 1] += to.y; this.move[at + 2] += to.z; });
     return any;
   }
   /** How far it has stepped to its own left away from the rider who came off, metres. */
   aside = 0;
+  /** How far the back tips forward. */
+  nose = 0;
   pose(s: State, _code: number, _p: number, time: number, seed: number) {
     this.clear(); const v = Math.abs(s.v), dead = seg(s.dead, 0, .18), live = 1 - dead, run = max(seg(v, .08, .5), .7 * seg(Math.abs(s.turn), .25, .9)) * live, w = shares(v);
     // It loses its rider: the head flies up, the forehand comes off the ground a little, and it steps away from him. The steps are its own walk, on the spot.
@@ -97,6 +101,7 @@ export class HorseRig extends Clips {
     // Pulling up it sits down on its haunches with its head up, gathering speed it stretches out.
     if (pull + push > .01) { this.q[hub].premultiply(q.setFromAxisAngle(X, .05 * push - .1 * pull)); this.swing('neck1', X, .14 * push - .3 * pull); this.turn('head', X, .16 * pull); }
     this.place(live); if (this.hold()) this.place(live);
+    this.nose = 2 * Math.atan2(this.q[hub].x, this.q[hub].w);
     // No hoof under the ground, whatever the length of the leg.
     let sunk = 0; if (live > .5) for (const i of this.hoof) sunk = max(sunk, this.low - .02 - this.at[i].y); for (let i = 0; i < this.at.length; i++) { this.at[i].y += sunk; this.at[i].applyQuaternion(lean); this.q[i].premultiply(tip); }
   }

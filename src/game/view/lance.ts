@@ -21,25 +21,27 @@ export function chargeOf(r: Recording, b: BodyMeta): Charge | undefined {
   let k = runs.get(r); if (!k || k.events > r.events.length) runs.set(r, k = { events: 0, slams: new Map(), seen: new Map() });
   for (; k.events < r.events.length; k.events++) { const e = r.events[k.events]; if (e.type === 'slam' && e.other && !k.slams.has(e.id)) k.slams.set(e.id, { tick: e.tick, foe: indexOf(r).slot.get(e.other) ?? -1 }); }
   let s = k.seen.get(b.id); if (!s || s.n > r.frames.length) k.seen.set(b.id, s = { n: frameAt(r, b.born), ridden: false }); if (s.run) return s.run;
-  const hit = k.slams.get(b.id); if (hit) { const to = chest(r, b, hit.foe, hit.tick); return s.run = { ...hit, slide: to ? clamp(REACH - to.sub(V.fromArray(HAND)).length() + .1, 0, 1.25) : 0 }; }
+  const hit = k.slams.get(b.id); if (hit) { const to = chest(r, b, hit.foe, hit.tick); return s.run = { ...hit, slide: to ? clamp(REACH - reachFor(to).length() + .1, 0, 1.25) : 0 }; }
   // no blow: it is gone when he lifts it again, takes to the sword, or is killed
   for (; s.n < r.frames.length; s.n++) { const f = r.frames[s.n]; if (f.n <= b.slot || f.tick < b.born) continue; const c = Math.floor(f.xf[b.slot * STRIDE + 8] * 2 / QS + 1e-3); if (c === ANIM.wall) s.ridden = true; else if (c === ANIM.strike || c === ANIM.down || c === ANIM.move) return s.run = { tick: f.tick, foe: -1, slide: 0 }; }
 }
+/** From the hand to there. Across the neck of the horse the hand comes up, so that the shaft goes over the mane. */
+let lift = 0; const reachFor = (to: Vector3) => { lift = .26 * seg(Math.atan2(to.x - HAND[0], to.z), .15, .6); to.x -= HAND[0] + .3 * lift; to.y -= HAND[1] + lift; to.z -= HAND[2]; return to; };
 /** The chest of the one it will hit, in the rider's own measure. */
 function chest(r: Recording, b: BodyMeta, foe: number, tick: number) {
   if (!at(r, b.slot, tick, A) || !at(r, foe, tick, B) || !at(r, mountOf(r, b), tick, C)) return; const yaw = heading(C), c = Math.cos(yaw), s = Math.sin(yaw), x = B[0] - A[0], z = B[2] - A[2];
   return W.set(x * c - z * s, B[1] + .25 - A[1] + b.dims[0] + b.dims[1], x * s + z * c).divideScalar(SIZE);
 }
 /** What the pose has to know of it: whether he has it yet, ticks since it went, and which way the point goes. */
-export interface Lance { held: boolean; /** ticks since it broke, or since he let it go */ gone: number; broke: boolean; by: number; pitch: number; yaw: number; slide: number }
+export interface Lance { held: boolean; /** ticks since it broke, or since he let it go */ gone: number; broke: boolean; by: number; pitch: number; yaw: number; slide: number; /** how far the hand comes up for it */ lift: number }
 export function lanceOf(r: Recording | null | undefined, b: BodyMeta, tick: number): Lance {
-  const run = r ? chargeOf(r, b) : undefined, l: Lance = { held: !run || tick < run.tick, gone: run ? tick - run.tick : -1, broke: !!run && run.foe >= 0, by: 0, pitch: 0, yaw: 0, slide: 0 };
+  const run = r ? chargeOf(r, b) : undefined, l: Lance = { held: !run || tick < run.tick, gone: run ? tick - run.tick : -1, broke: !!run && run.foe >= 0, by: 0, pitch: 0, yaw: 0, slide: 0, lift: 0 };
   if (r && run && l.held && run.foe >= 0) { // the arm follows the pose by a few ticks, so it is told a little early
-    const to = chest(r, b, run.foe, Math.min(run.tick, tick + 3)); if (to) { to.sub(V.fromArray(HAND)); l.by = seg(l.gone, -46, -14); l.yaw = clamp(Math.atan2(to.x, to.z), -.95, .95); l.pitch = -Math.atan2(to.y, Math.hypot(to.x, to.z)); l.slide = run.slide * seg(l.gone, -50, -18); } }
+    const to = chest(r, b, run.foe, Math.min(run.tick, tick + 3)); if (to) { reachFor(to); l.lift = lift; l.by = seg(l.gone, -46, -14); l.yaw = clamp(Math.atan2(to.x, to.z), -.95, .95); l.pitch = -Math.atan2(to.y, Math.hypot(to.x, to.z)); l.slide = run.slide * seg(l.gone, -50, -18); } }
   return l;
 }
 /** The point on its way to him, once sit() has laid the lance along the horse. */
-export function levels(l: Lance, low: number) { const by = l.by * Math.min(1, low * 1.5); J[GP] = mix(J[GP], l.pitch, by); J[GW] = mix(J[GW], l.yaw, by); J[TP] += .12 * by; J[TY] += .3 * l.yaw * by; }
+export function levels(l: Lance, low: number) { const by = l.by * Math.min(1, low * 1.5); J[GP] = mix(J[GP], l.pitch, by); J[GW] = mix(J[GW], l.yaw, by); J[GX] += .3 * l.lift * by; J[GY] += l.lift * by; J[TP] += .12 * by; J[TY] += .3 * l.yaw * by; }
 /** The blow throws his shoulder and his back against the high saddle; the stump goes, and the hand goes to the hilt. */
 export function rocked(l: Lance) {
   const n = l.gone; if (n < 0 || n > 60) return; const back = (l.broke ? 1 : .2) * seg(n, -1, 5) * (1 - seg(n, 9, 30));

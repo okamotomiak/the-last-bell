@@ -7,6 +7,7 @@ import { RAPIER } from './lab.ts';
 import { D, yard, Simulation } from './people.lab.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 import type { Rider } from '../src/sim/saddle.ts';
+import { HZ } from '../src/sim/tune.ts';
 
 const { watch } = await import('./over-wall.lab.ts');
 /** The horses as they are in the game, but for their skin. */
@@ -48,4 +49,12 @@ test('the hooves of a horse that turns stay where they came down, it leans into 
   }
   slips.sort((x, y) => x - y); assert.ok(slips.length > 80 && slips[slips.length >> 1] < .9, `half of them slide at ${slips[slips.length >> 1].toFixed(2)} m/s or more`); assert.ok(best > .17, `it leans ${best.toFixed(2)}`); assert.ok(heard > 12, `${heard} hooves heard`);
   const cold = await watch(r, '-'); horses(cold.painter); cold.see(300); const c = (cold.painter.mounts as unknown as { packs: Map<string, { rig: { hoof: number[]; at: Vector3[] } }> }).packs.get('bayHorse')!.rig; see(300); pack().rig.hoof.forEach((i, n) => assert.ok(c.at[c.hoof[n]].distanceTo(pack().rig.at[i]) < .03, 'the same from cold'));
+});
+test('a horse archer sits out the stride and holds the bow the way the arrow then flies', async () => {
+  const { r, id, slot } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); const people = painter.people as unknown as Put, put = people.put; let at: Matrix4[] = []; people.put = function (n, m, ...rest) { if (n === 'arrow') at.push(m.clone()); put.call(this, n, m, ...rest); };
+  const all = [...new Map(r.shots.filter(s => s.by === id).map(s => [s.id, s])).values()]; assert.ok(all.length); const off: number[] = [];
+  for (const s of all) { for (let t = s.born - 60; t < s.born - 1; t++) see(t); at = []; see(s.born - 1); const v = new Vector3(...s.vel).normalize(), from = new Vector3(...s.from), m = at.sort((x, y) => new Vector3().setFromMatrixPosition(x).distanceTo(from) - new Vector3().setFromMatrixPosition(y).distanceTo(from))[0]; off.push(new Vector3().setFromMatrixColumn(m, 1).angleTo(v) * 57.3); }
+  assert.ok(Math.max(...off) < 9, `the bow points ${off.map(x => x.toFixed(0))} degrees beside the shot`);
+  const heads: number[] = []; for (let t = 130; t < 330; t++) heads.push(see(t)!.head.y); const jolt = Math.sqrt(heads.slice(2).reduce((n, y, i) => n + (y - 2 * heads[i + 1] + heads[i]) ** 2, 0) / 198) * HZ * HZ;
+  assert.ok(jolt < 25, `the stride throws his head about at ${jolt.toFixed(0)} m/s2`);
 });
