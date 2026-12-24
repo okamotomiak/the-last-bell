@@ -23,6 +23,9 @@ test('a guard sits back and lunges with chest and boots, and never puts the shaf
   if (process.env.SHOW) console.log(back, by, apart);
   assert.ok(back > -.05, `he leans ${(-back).toFixed(2)} back as he draws the spear`);
   assert.ok(by > .3 && apart > .4, `as it lands he leans ${by.toFixed(2)} into it over boots ${apart.toFixed(2)} m apart`);
+  // however hard he drives it in, he never shows the other his back
+  let round = 0; for (let t = 332; t < 364; t++) { const l = lean(t), e = l.d.chest.elements; round = Math.max(round, Math.sin(Math.atan2(e[8], e[10]) - l.a)); }
+  assert.ok(round < .7, `in the thrust his chest turns to ${(Math.asin(round) * 57.3).toFixed(0)} degrees past square`);
   // the shove with the shield that lands at tick 766
   let through = 0; const inv = new Matrix4(), p = new Vector3(), q = new Vector3();
   for (let t = 700; t < 792; t++) {
