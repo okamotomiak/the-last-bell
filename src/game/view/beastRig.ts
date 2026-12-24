@@ -19,7 +19,7 @@ export const newPose = (): Pose => ({ ...Object.fromEntries(CH.map(k => [k, 0]))
 const { clamp, smoothstep: s } = T.MathUtils;
 const V = () => new T.Vector3(), Q = () => new T.Quaternion();
 const euler = new T.Euler(0, 0, 0, 'YXZ'), a = V(), b = V(), n = V(), pole = V(), mid = V(), end = V(), m = new T.Matrix4();
-const e1 = V(), e2 = V(), e3 = V(), qa = Q(), X = new T.Vector3(1, 0, 0), UNIT = new T.Vector3(1, 1, 1), size = V();
+const e1 = V(), e2 = V(), e3 = V(), qa = Q(), qb = Q(), X = new T.Vector3(1, 0, 0), UNIT = new T.Vector3(1, 1, 1), size = V();
 
 export type Body = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> & { userData: { joints: string[]; parents: number[]; rest: number[]; tips: number[]; support: number[]; muzzle: number; /** floor of the platform on its back: middle x y z, half width, half length */ deck?: number[] } };
 export type AnimalModel = T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial>;
@@ -99,18 +99,23 @@ export class BeastRig {
   }
   /** Turns joint `i` to a heading given in the animal's own frame and hangs it from `from`. */
   private hang(i: number, from: number, pitch: number, yaw: number, roll: number) {
-    this.turn[i].setFromEuler(euler.set(pitch, yaw, roll, 'YXZ'));
+    this.turn[i].setFromEuler(euler.set(pitch, yaw, roll, 'YXZ')); this.told(i);
     this.at[i].subVectors(this.rest[i], this.rest[from]).applyQuaternion(this.turn[from]).add(this.at[from]);
+  }
+  /** Turns a joint of the back as the clip has it. Those the clip does not tell lie between two that it does. */
+  private told(i: number) {
+    const { bends: B, id } = this, k = B && [id.pelvis, id.chest, id.neck2, id.head, id.spine1, id.spine2, id.neck1].indexOf(i); if (!B || k! < 0) return;
+    const [f, g, u] = ([[0, 0, 0], [1, 1, 0], [2, 2, 0], [3, 3, 0], [0, 1, .3], [0, 1, .7], [1, 2, .5]] as const)[k!]; qa.fromArray(B.to, 28 + f * 4).normalize(); if (u) qa.slerp(qb.fromArray(B.to, 28 + g * 4).normalize(), u); this.turn[i].slerp(qa, B.w);
   }
   private trunk(p: Pose, drop: number, tip: number) {
     const { id, at, rest, turn } = this;
     const { pelvis, spine1, spine2, chest, neck1, neck2, head, jaw } = id;
     const pitch = p.pitch + tip, half = p.flex / 2, hipPitch = pitch - half, chestPitch = pitch + half, hipYaw = p.yaw - p.bend / 2, chestYaw = p.yaw + p.bend / 2;
-    turn[spine2].setFromEuler(euler.set(pitch + half * .4, p.yaw + p.bend * .2, p.roll + p.twist * .2, 'YXZ'));
-    turn[spine1].setFromEuler(euler.set(pitch - half * .4, p.yaw - p.bend * .2, p.roll - p.twist * .2, 'YXZ'));
-    turn[pelvis].setFromEuler(euler.set(hipPitch, hipYaw, p.roll - p.twist / 2, 'YXZ'));
+    turn[spine2].setFromEuler(euler.set(pitch + half * .4, p.yaw + p.bend * .2, p.roll + p.twist * .2, 'YXZ')); this.told(spine2);
+    turn[spine1].setFromEuler(euler.set(pitch - half * .4, p.yaw - p.bend * .2, p.roll - p.twist * .2, 'YXZ')); this.told(spine1);
+    turn[pelvis].setFromEuler(euler.set(hipPitch, hipYaw, p.roll - p.twist / 2, 'YXZ')); this.told(pelvis);
     // An arched back also rises in the middle.
-    at[spine2].copy(rest[spine2]).add(a.set(p.x, p.y - drop + this.hip * .12 * p.flex, p.z));
+    at[spine2].copy(rest[spine2]).add(a.set(p.x, p.y - drop + this.hip * .12 * p.flex * (1 - (this.bends?.w ?? 0)), p.z));
     at[spine1].copy(rest[spine1]).sub(rest[spine2]).applyQuaternion(turn[spine1]).add(at[spine2]);
     at[pelvis].copy(rest[pelvis]).sub(rest[spine1]).applyQuaternion(turn[pelvis]).add(at[spine1]);
     this.hang(chest, spine2, chestPitch, chestYaw, p.roll + p.twist / 2);
@@ -155,6 +160,7 @@ export class BeastRig {
       at[r0].subVectors(rest[r0], rest[L.root]).applyQuaternion(turn[L.root]).add(at[L.root]);
       at[r0].y += (w[5] - .5) * p.slide;
       turn[r0].copy(turn[L.root]).multiply(qa.setFromAxisAngle(X, swing));
+      if (told) { const { to } = this.bends!, o = 44 + i * 4; turn[r0].slerp(qa.set(to[o], to[o + 1], to[o + 2], to[o + 3]).normalize(), told); }
       top = r1;
       at[top].subVectors(rest[top], rest[r0]).applyQuaternion(turn[r0]).add(at[r0]);
     } else {
@@ -180,10 +186,13 @@ export class BeastRig {
     // A bear flings its forelegs every way when it rears, and that plane would flip. Its elbow stays behind the arm and a little outside it, as in its clips.
     if (L.front && this.kind === 'bear') pole.set(L.side * .32, -.05, -.95).applyQuaternion(turn[L.root]);
     pole.addScaledVector(a, -pole.dot(a)).normalize();
-    if (told) { const { to } = this.bends!; pole.multiplyScalar(1 - .75 * told).addScaledVector(n.set(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]), told); pole.addScaledVector(a, -pole.dot(a)).normalize(); }
+    if (told) { const { to } = this.bends!; pole.multiplyScalar(1.02 - told).addScaledVector(n.set(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]), told); pole.addScaledVector(a, -pole.dot(a)).normalize(); }
     const along = (L.l1 * L.l1 + reach * reach - L.l2 * L.l2) / (2 * reach), out = Math.sqrt(Math.max(0, L.l1 * L.l1 - along * along));
     mid.copy(at[top]).addScaledVector(a, along).addScaledVector(pole, out);
-    end.copy(at[top]).addScaledVector(a, reach);
+    // A leg folded right up has its paw at its own shoulder, and the line between the two says nothing any more: there the clip's own upper bone holds, and the paw comes along.
+    const tight = told * (1 - s(d, .45 * most, .8 * most));
+    if (tight) { const { to } = this.bends!; b.set(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]).normalize(); mid.sub(at[top]).divideScalar(L.l1).lerp(b, tight).normalize().multiplyScalar(L.l1).add(at[top]); end.sub(mid).setLength(L.l2).add(mid); }
+    else end.copy(at[top]).addScaledVector(a, reach);
     b.subVectors(mid, at[top]);
     n.crossVectors(b, a.subVectors(end, mid));
     if (n.lengthSq() < 1e-12) n.crossVectors(pole, b);
@@ -191,7 +200,7 @@ export class BeastRig {
     basis(turn[mid1], a.subVectors(end, mid), n).multiply(L.lower);
     at[mid1].copy(mid);
     // A leg that is still too short takes its paw along, rather than coming off at the wrist.
-    if (d > most || d < least) { b.subVectors(end, at[paw]); at[paw].add(b); at[ball].add(b); }
+    if (d > most || d < least || tight) { b.subVectors(end, at[paw]); at[paw].add(b); at[ball].add(b); }
     return 0;
   }
   /** A clip that says for itself which way every elbow and knee points and how every paw is turned, and how much that counts: for a bear on its back none of the rules for standing ones hold. */

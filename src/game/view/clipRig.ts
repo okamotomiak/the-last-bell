@@ -16,6 +16,8 @@ const size = new T.Vector3(1, 1, 1), X = new T.Vector3(1, 0, 0), Y = new T.Vecto
 abstract class Clips extends Mixed {
   /** How thick it is, and where the ground is in its own height: a flyer lays along it what would go through. */
   flesh: Flesh; floor = 0;
+  /** Its bones as they are in the bind pose, and what each hangs on. */
+  get skeleton() { return { rest: this.rest, parents: this.parents }; }
   constructor(b: Clipped) { super(b); this.flesh = slim(b.joints); }
   abstract pose(s: State, code: number, p: number, time: number, seed: number, middle: number): void;
   protected settle() { drape(this.at, this.q, this.parents, this.flesh, this.floor); }
