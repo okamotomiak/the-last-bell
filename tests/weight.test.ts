@@ -329,3 +329,12 @@ test('struck by one man while another already winds up, he does not jump from on
   if (process.env.SHOW) console.log(most, where);
   assert.ok(most < .13, `his hips jump ${most} m: ${where}`);
 });
+
+test('after the blow the free arm of a troll sinks back slowly instead of whipping round', async () => {
+  const r = fight('guard', 'troll', 1.2), s = await stage(r), id = r.bodies.find(b => b.type === 'troll')!.id, slot = r.bodies.findIndex(b => b.id === id);
+  const hit = indexOf(r).exchanges.find(e => e.from === slot && e.result === 'hit')!; let was: number | undefined, fast = 0;
+  for (let t = hit.tick - 30; t < hit.tick + 60; t++) { s.draw(t); const lx = s.of(id).pose[LX]; if (t > hit.tick + 16) fast = Math.max(fast, Math.abs(lx - was!)); was = lx; }
+  if (process.env.SHOW) console.log(fast);
+  assert.ok(fast < .08, `the arm swings by ${fast} in a tick`);
+  s.p.dispose();
+});

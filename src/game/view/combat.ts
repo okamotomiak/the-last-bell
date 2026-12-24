@@ -233,7 +233,7 @@ function onward(d: Duel, p: number, k: number) {
     clear of the legs, through whoever stands there at 55%. Its weight takes the giant a step along. */
 function heave(p: number, d: Duel | undefined, k: number) {
   p += .02 * seg(p, .34, .46) * (1 - seg(p, .6, .76)); // what is drawn trails what is asked for by two ticks at this pace, and the club has to be at them when it counts
-  const back = seg(p, 0, .37), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .25, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .7, 1), shows = seg(p, 0, .15) * (1 - rest);
+  const back = seg(p, 0, .37), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .25, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .68, 1), shows = seg(p, 0, .15) * (1 - seg(p, .69, .92)); // the trunk comes back first, then the club, the free arm last
   recorded(body, 'two', p);
   // The arms take the club round behind. The trunk goes only so far that the eyes stay on the victim.
   F[OW] = mix(F[OW], body[0] * .25, shows); F[TY] = mix(F[TY], body[1] * .36 - body[0] * .25 - .22 * back * (1 - u), shows);
@@ -253,8 +253,8 @@ function heave(p: number, d: Duel | undefined, k: number) {
   toward(rest, F0[GX], F0[GY], F0[GZ], F0[GP], F0[GW], F0[GO]);
   // One hand is enough for him. The free arm goes ahead of the chest as the club goes back, is flung down and behind as it comes round,
   // under its path, and swings back last of all.
-  const fling = seg(p, .4, .6), free = seg(p, .02, .2) * (1 - seg(p, .84, 1));
-  J[LX] = mix(J[LX], mix(-1.15 * back, .8, fling), free); J[LZ] = mix(J[LZ], mix(.2, .5, fling), free); J[LE] = mix(J[LE], mix(-.75, -.35, fling), free); J[LY] *= 1 - free;
+  const fling = seg(p, .4, .6), free = seg(p, .02, .2), home = seg(p, .72, 1);
+  J[LX] = mix(J[LX], mix(mix(-1.15 * back, .8, fling), -.3, home), free); J[LZ] = mix(J[LZ], mix(mix(.2, .5, fling), .25, home), free); J[LE] = mix(J[LE], mix(mix(-.75, -.35, fling), -.6, home), free); J[LY] *= 1 - free;
   F[GL] = 0; F[GE] = .55 * shows;
   // The front boot goes far out ahead as the hips turn in, and is down before the club gets there.
   catches = .36 * seg(p, .3, .42) * (1 - seg(p, .84, 1));
