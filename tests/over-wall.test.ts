@@ -5,7 +5,8 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { Matrix4, Vector3 } from 'three';
 import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import { ANIM } from '../src/sim/tune.ts';
-import { D, man, posts, RAPIER, Simulation, stones, yard } from './people.lab.ts';
+import { D, man, posts, RAPIER, row, Simulation, stones, yard } from './people.lab.ts';
+import { layout, SCENARIOS } from '../src/sim/scenarios.ts';
 import { watch, type Drawn } from './over-wall.lab.ts';
 
 function record(bp: Blueprint, sc: Scenario, ticks: number): Recording {
@@ -214,5 +215,18 @@ test('from a wall higher than himself he turns round, hangs by both hands facing
     assert.ok(hangs.length > 8, `${id} hangs by his hands for ${hangs.length} ticks`); const front = new Vector3();
     for (const { d, tick } of hangs) assert.ok(front.setFromMatrixColumn(d.chest, 2).normalize().z > .7, `${id} hangs with his back to the wall at ${tick}`);
     for (const { d, tick } of seen) if (d.hips.z < Z - .3 && d.hips.y > 1.1 && d.hips.y < 2.2) { const back = d.chest.clone().invert(); for (const h of d.hands) { const z = h.clone().applyMatrix4(back).z; assert.ok(z > -.12, `${id} has a hand ${(-z).toFixed(2)} m behind his back at ${tick}`); } }
+  }
+});
+test('he turns on the wall with his shins tucked under him, one leg after the other, and hangs where there is stone for both hands', async () => {
+  // Rock ends at x -2.8, and the ladder comes up beside that end.
+  const r = record(layout('ladders', 1, 11, row('post', 7, -2.325, .775, -.6), SCENARIOS.ladders.terrain), SCENARIOS.ladders, 1400), side = new Vector3();
+  for (const id of ['ladderman-1', 'footman-3']) {
+    const { seen } = await crossing(r, id); let turns = 0, hangs = 0;
+    for (const { d, tick } of seen) {
+      side.setFromMatrixColumn(d.chest, 0).normalize(); const far = (b: Vector3) => Math.hypot(b.x - d.hips.x, b.z - d.hips.z);
+      if (d.hips.y > 2.6 && Math.abs(side.z) > .55) { turns++; assert.ok(Math.min(...d.boots.map(far)) < .5 && d.boots.every(b => far(b) < .62), `${id} turns with both legs out, ${d.boots.map(b => far(b).toFixed(2))} m from his hips at ${tick}`); }
+      if (d.hips.y < 2.2 && d.hips.z < -1.9 && d.hands.every(h => Math.abs(h.y - 2.4) < .15)) { hangs++; assert.ok(d.hands.every(h => h.x < -2.95), `${id} holds on to the air at ${tick}: ${d.hands.map(h => h.x.toFixed(2))}`); }
+    }
+    assert.ok(turns > 12 && hangs > 8, `${id}: ${turns} ticks turning, ${hangs} hanging`);
   }
 });
