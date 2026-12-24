@@ -4,7 +4,7 @@ import { Climbs } from './zombearMotion.ts';
 import { ARMED, BEATS, STUMPS, fateAt, closed, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
 import { tornOff } from './creatureLimbs.ts';
 import { jerked, maw, teeth } from './bites.ts';
-import { grounded } from './deaths.ts';
+import { bowled, grounded, lifted, shoved } from './deaths.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
@@ -506,7 +506,7 @@ export class Particles {
       }
       if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
         const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
-        if (held) continue; /* see parts */ if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big && fate?.falls && !under ? 8 : big ? 44 : w.last ? 22 : 14, red, big ? 2.5 : 1.8, big ? 0.03 : w.last ? 0.034 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
+        if (held) continue; /* see parts */ if (fate?.hung) { this.struck(r, fate, slot, tick, k, yaw, dry(fate, w)); continue; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big && fate?.falls && !under ? 8 : big ? 44 : w.last ? 22 : 14, red, big ? 2.5 : 1.8, big ? 0.03 : w.last ? 0.034 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
       }
     }
   }
@@ -571,6 +571,15 @@ export class Particles {
       const thrown = f.flung || f.half;
       if (open) for (let j = BEATS.length - 1; j >= 0; j--) { /* the newest first: there is only so much blood to draw, and what lies there already is missed least */ const [beat, w] = BEATS[j], t = f.tick + beat, lies = j > 0; if (tick < t || tick > t + 80) continue; const p = at(t, sx, sy, 0.05 + oy); if (!p) continue; const was = at(t - 4, sx, sy, 0.05 + oy) ?? p, on = thrown ? 15 : 0, mx = (p[0] - was[0]) * on, my = (p[1] - was[1]) * on, mz = (p[2] - was[2]) * on; at(t, sx, sy); /* it goes on with the body it leaves */ const near = thrown ? 1 : Math.max(0, 1 - (tick - t) / 12); p[0] += ox * near; p[2] += oz * near; if (raw && from) p[1] = Math.min(p[1], raw.y + 0.05 + 4.9 * ((tick - t) / HZ) ** 2); BV.set(arm ? side : 0, arm ? 0 : side ? -1 : 1, 0).applyQuaternion(BQ).multiplyScalar((lies ? 2.3 : 1.7) * w); /* out of a neck that lies on the ground it still jumps, lower every time */ if (off === 'head' && !thrown) BV.y = Math.max(BV.y, (j === 1 || j === 2 ? 3.3 : lies ? 2.6 : 1.6) * w * w); for (let q = 0; q < (lies ? 5 : 3); q++) this.chips(p, (tick - t) / HZ - q * 0.035, k + (j + 1) * 11 + q, tick - t < q * 2.1 ? 0 : (lies ? 4 : 3) + 5 * w, cBLOOD, 0.45 + 0.4 * hash(k, j), (lies ? 0.034 : 0.026) + 0.014 * hash(k, j + 20), mx + BV.x * (1 - q * 0.16), my + (Math.max(0, BV.y) + (1.1 - q * 0.2) * w) * (thrown ? 1 : .6), mz + BV.z * (1 - q * 0.16)); }
       const hit = f.landed; if (hit !== undefined && tick >= hit && tick < hit + 120) { const p = at(hit, 0, 0); if (p) { p[1] = 0.12 + (slumps(f) ? f.at![1] : sole(this.buf, r.bodies[slot].dims)); /* whoever lands on his head has his middle far up */ this.chips(p, (tick - hit) / HZ, k + 5, 44, cBLOOD, 3, 0.045, 0, 0.5); const steel = f.flung && !f.hung && ARMED.has(r.bodies[slot].type!); /* armour hurled that far comes down hard. Around anybody else so much dust would hide what became of him */ this.dust(p, (tick - hit) / HZ, k + 6, steel ? 20 : 9, cDUST, steel ? 1.7 : 1.2, steel ? 0.62 : 0.5, steel ? 0.85 : 0.55, 0.3, steel ? 1.1 : .9); } }
+    }
+  }
+  /** Whom a hanging log hits is off with it in the same tick: the blood comes out of the back the log is at, wherever that is by then, and not where he stood. */
+  private struck(r: Recording, f: Fate, slot: number, tick: number, k: number, way: number, dry: boolean) {
+    const sx = Math.sin(way), sz = Math.cos(way);
+    for (let j = 0; j < 8 && f.tick + j <= tick; j++) {
+      const t = f.tick + j, s = (tick - t) / HZ, over = bowled(f, t), by = shoved(f, t) + .67 * Math.sin(over) - .14; if (s > 2.1 || !pose(r, slot, t, frameAt(r, t), this.buf)) continue;
+      const p = [this.buf[0] + sx * by, this.buf[1] + .25 + lifted(f, t) - .3 * (1 - Math.cos(over)), this.buf[2] + sz * by];
+      if (!dry) this.chips(p, s, k + j, 6, cBLOOD, 1.1, .034, sx * 1.7, .4, sz * 1.7); if (j === 3) this.dust(p, s, k + 1, dry ? 0 : 3, cMIST, .2, .2, .4, 0, .3);
     }
   }
   /** A limb comes away between two who go apart: each end bleeds for a moment from where it is by then, and what falls goes on with whoever has that end. */

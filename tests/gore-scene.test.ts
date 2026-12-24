@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { DoubleSide, Line3, Matrix4, Quaternion, Raycaster, Vector3, type Material, type Mesh } from 'three';
+import { Color, DoubleSide, Line3, Matrix4, Quaternion, Raycaster, Vector3, type Material, type Mesh } from 'three';
 import { loader } from '../src/game/view/gltf.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../src/game/recording.ts';
 import { snapped } from '../src/game/view/deaths.ts';
@@ -224,4 +224,13 @@ test('the sword of someone cut in half goes out to the side, never through the t
   const r = staged(5), [[id, d]] = [...indexOf(r).down], s = await studio(r), spine = new Line3(), on = new Vector3(), at = (m: Matrix4, y: number, z = 0) => new Vector3(0, y, z).applyMatrix4(m); let near = 9, seen = s.at(d - 1);
   for (let t = d; t < d + 100; t++) { seen = s.at(t); const trunk = seen.get(`${id} #0`)!, sword = seen.get(`${id} sword`)!; spine.set(at(trunk, 0), at(trunk, .65)); for (let z = -.07; z < .72; z += .03) { const p = at(sword, 0, z); spine.closestPointToPoint(p, true, on); near = Math.min(near, on.distanceTo(p)); } }
   assert.ok(near > .27, `the blade is ${near.toFixed(2)} m from the spine`); const sword = seen.get(`${id} sword`)!; for (const z of [0, .7]) assert.ok(Math.abs(at(sword, 0, z).y - .05) < .03, `it lies ${at(sword, 0, z).y.toFixed(2)} m up`); s.painter.dispose();
+});
+test('whom a hanging log hits bleeds from the back it is at, not from where he stood', async () => {
+  const r = battle('swing-road', 700), hung = fallen(r).filter(([id, d]) => fateAt(r, id, d + 60)?.hung), s = await studio(r), spine = new Line3(), on = new Vector3(); assert.ok(hung.length > 1);
+  for (const [id, d] of hung) for (let t = d; t < d + 9; t++) {
+    const m = s.at(t).get(`${id} #0`)!; spine.set(new Vector3(0, -.3, 0).applyMatrix4(m), new Vector3(0, .6, 0).applyMatrix4(m)); let born = 0;
+    const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(POSE), trails: new WeakMap(), tone: new Color(), put() { }, dust() { }, chips(p: number[], sec: number, _k: number, n: number) { if (!n || sec < 0 || sec > .001) return; born++; const v = new Vector3(...p); spine.closestPointToPoint(v, true, on); assert.ok(on.distanceTo(v) < .4, `${id} bleeds ${on.distanceTo(v).toFixed(2)} m away from himself at +${t - d}`); } });
+    fx.blood({ ...r, wounds: r.wounds!.filter(w => w.id === id) }, t); if (t < d + 8) assert.ok(born, `${id} does not bleed at +${t - d}`);
+  }
+  s.painter.dispose();
 });
