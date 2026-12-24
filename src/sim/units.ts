@@ -493,6 +493,7 @@ export class Units {
   private cover(u: Person) {
     const S = this.sim, t = u.mem.st as number | undefined; if (!SHIELDS[u.type] || u.type === 'footman' || u.pose !== ANIM.move || t === undefined || S.tick - t > 6 * HZ || !able(u) || u.climb || u.seat || u.engine) return;
     const sx = u.mem.sx as number, sz = u.mem.sz as number, dx = sx - u.x, dz = sz - u.z, d = Math.hypot(dx, dz) || 1;
+    if (u.type === 'crossbow') { if (Math.hypot(u.vx, u.vz) < 0.6) { u.pose = ANIM.shield; u.poseT = 0.5; u.face = [sx, u.mem.sy as number, sz]; } return; } // his stands on the ground: he goes down behind it, or carries it on his back
     const roof = u.side === 'raid' && (u.mem.sy as number) - this.feet(u) > 1.5 && this.list.some(o => o !== u && o.side === u.side && SHIELDS[o.type] && o.type !== 'footman' && able(o) && Math.hypot(o.x - u.x, o.z - u.z) < 1.5 && ((o.x - u.x) * dx + (o.z - u.z) * dz) / d > 0.4);
     u.pose = roof ? ANIM.roof : Math.hypot(u.vx, u.vz) < 0.6 ? ANIM.shield : ANIM.wall; u.poseT = 0.5; u.face = [sx, u.mem.sy as number, sz];
     if (u.side !== 'raid' || u.mem.job === 'screen') return; let k: Person | null = null, kd = 5; for (const o of this.list) { const e = o !== u && o.side === 'raid' && SHIELDS[o.type] && o.type !== 'footman' && able(o) && (o.x - u.x) * u.vx + (o.z - u.z) * u.vz >= 0 ? Math.hypot(o.x - u.x, o.z - u.z) : 9; if (e < kd) { kd = e; k = o; } }
@@ -785,6 +786,8 @@ export class Units {
     return t - Number(u.mem.flinch) < ticks;
   }
 
+  /** How much longer than somebody steady and unhurt they take over what their hands do. */
+  haste(u: Person) { return u.grip * this.combat(u).time * (!u.b.animal && u.side === 'home' && this.sim.tick < this.rallyUntil ? .76 : 1); }
   /** One swing after another. `hit` runs once per swing, at the moment it lands. */
   swing(u: Person, every: number, pose: number, hit: () => void, foe?: Person,bear?:'rush') {
     const t = this.sim.tick, effect = pose === ANIM.repair ? COMBAT.steady : this.combat(u);

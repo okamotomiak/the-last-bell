@@ -1,7 +1,7 @@
 // How the reinforcements hold themselves: poses that nobody else in the game has. Each is worked out from the recorded act and the
 // moment in it, so a jump in the replay shows the same. setPose calls this once the ordinary pose is laid out.
 import { ANIM } from '../../sim/tune.ts';
-import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GE, GX, GY, GZ, GP, GW, GO, GR, GL, WL, ST, PR, PL, RA, LA, sway } from './people.ts';
+import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GE, GX, GY, GZ, GP, GW, GO, GR, GL, GS, GB, SX, SZ, WL, ST, PR, PL, RA, LA, sway } from './people.ts';
 import { hung, type Beset } from './wings.ts';
 import { IDLE } from './giant-data.ts';
 import { club, clubs, shoulders as bearsClub } from './clubwork.ts';
@@ -13,7 +13,8 @@ import { roundTo, type Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
 import { crouched, gives, between, driven, jolted, keepsLow, lowered, shoulders, stabs } from './pikework.ts';
 import { biteAt, pointAt } from './sapwork.ts';
-import { AIM, FETCH, KICK, LAY, LEVELLED, LOPE, RAISE, READY } from './crossbow-data.ts';
+import { AIM, FETCH, KICK, LADE, LAY, LEVELLED, LOPE, RAISE, READY, WIND } from './crossbow-data.ts';
+import { atCranks, cranked, laying, WINDING, wound } from './shooting.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -62,8 +63,23 @@ function bow(rows: Rows, u: number, by: number, body = by) {
 }
 /** He stands side on, the left boot ahead. */
 const sideOn = (by: number) => { for (const [i, v] of [[ST, -.95], [RH, .12], [RK, .12], [LH, -.2], [LK, .2]]) J[i] = mix(J[i], v, by); };
-/** His own stand (stock and elbows a little further from his chest, so that they clear it when he breaks off loading), walk and run, aim, kick and loading. Only the spanning is not: his windlass takes twenty seconds, and here he has less than one. */
+/** The cranks of his windlass: how far they are round, and how firmly his hands are on them. */
+export const cranks = { turn: 0, held: 0 };
+/** On one knee behind the standing shield, as he winds the string back with the bow's nose on the ground, and then lays the bolt across his thigh. */
+function kneels(p: number, time: number, seed: number) {
+  const lay = seg(p, WINDING[1] + .01, WINDING[2] + .03), breath = Math.sin(time * 1.9 + seed * 20); cranks.turn = cranked(p); cranks.held = atCranks(p);
+  legsOf(); bow(WIND, (cranks.turn / (2 * Math.PI)) % 1, 1); bow(LADE, (p - WINDING[2]) / (1 - WINDING[2]), lay); const sinks = 1 - seg(p, .025, .075); J[GZ] += .15 * lay + .4 * sinks; J[GX] -= .06 * lay + .17 * sinks; // clear of his chest on the way down
+  J[HP] += .5 * J[TP];
+  J[GR] = J[GL] = 1; J[GS] = wound(p); J[SZ] = 1 - lay; J[OZ] = -.24; J[TP] += .015 * breath; J[GY] += .004 * breath * lay;
+  J[GE] = .7 * Math.max(1 - seg(p, .02, .07), lay);
+  // The hand goes to the case and with the bolt to the groove, as it does when he stands.
+  const at = laying(p); J[GB] = seg(at, .834, .876) * (1 - seg(at, .89, .945)); J[SX] = seg(at, .909, .948) * (1 - seg(at, .958, .987));
+}
+/** The right knee on the ground and the left boot ahead. */
+function legsOf() { J[RH] = -.785; J[RK] = 2.635; J[LH] = -1.75; J[LK] = 1.65; J[LA] = .1; J[RA] = .6; }
+/** His own stand (stock and elbows a little further from his chest, so that they clear it when he breaks off loading), walk and run, aim, kick and loading. The spanning is in kneels(). */
 function crossbow(code: number, p: number, amp: number, time: number, seed: number) {
+  cranks.held = cranks.turn = 0; if (code === ANIM.wall || code === ANIM.shield) return kneels(code === ANIM.wall ? p : 1, time, seed);
   if (code === ANIM.move) {
     const go = seg(amp, .1, .4), run = seg(amp, .94, 1); J[GR] = J[GL] = 1; bow(READY, (time / 5.2 + seed) % 1, 1, 1 - go); J[GX] -= .03 * (1 - go); J[GE] = .5 * (1 - go); sideOn(1 - go); bow(LEVELLED, 0, go, 0); bow(LOPE, 0, go * run, 0); return;
   }

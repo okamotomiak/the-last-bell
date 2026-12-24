@@ -112,6 +112,17 @@ export const ARCHER = track(BOW, archer), BOWMAN = crouched(ARCHER, .5), RIDER =
 for (let i = 146; i < 164; i++) { const by = Math.sin((i - 145) / 19 * Math.PI) * Math.sin(i * 1.3); for (const [name, far] of [['side', .012], ['nod', .07], ['kneeR', .05], ['kneeL', .05]] as const) SPAN[i * CROSSBOW.length + CROSSBOW.indexOf(name)] += far * by; }
 /** Between these the bolt is in the hand. */
 export const BOLT = [.88, .956];
+/** On one knee behind his shield he winds the string back and then lays the bolt. Between the first two he winds, and from the third on he has a hand at the bolts. */
+export const WINDING = [.09, .72, .77] as const; const TURNS = 4;
+/** How far the cranks have come round by then, in radians from where the hands take them, how firmly the hands are on them, and how far the string is back. */
+export const cranked = (p: number) => TURNS * 2 * Math.PI * clamp((p - WINDING[0]) / (WINDING[1] - WINDING[0]));
+export const atCranks = (p: number) => ease((p - .045) / .04) * (1 - ease((p - WINDING[1] - .005) / .035));
+export const wound = (p: number) => Math.min(1, 1.02 * cranked(p) / (TURNS * 2 * Math.PI));
+/** Laying the bolt goes as at the end of a shot: which moment of that it is. */
+export const laying = (p: number) => .834 + .166 * clamp((p - WINDING[2]) / (1 - WINDING[2]));
+const clamp = (x: number) => Math.min(1, Math.max(0, x)), ease = (x: number) => { const u = clamp(x); return u * u * (3 - 2 * u); };
+/** The pawl at every half turn, and the nut at the last. */
+export const wheel = (was: number, now: number) => now < .05 || now < was ? undefined : was < WINDING[1] - .01 && now >= WINDING[1] - .01 ? 'latch' : Math.floor(cranked(was) / Math.PI) < Math.floor(cranked(now) / Math.PI) ? 'span' : undefined;
 /** What is heard of them at work, and when: the bow bends, the steel is hauled back, the string drops behind the nut. */
 const HEARD = { bow: [[.29, 'draw']], crossbow: [[.676, 'span'], [.812, 'latch']] } as const;
 export const heard = (crossbow: boolean, was: number, now: number) => HEARD[crossbow ? 'crossbow' : 'bow'].find(([at]) => was < at && now >= at && now < at + .1)?.[1];

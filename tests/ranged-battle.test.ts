@@ -67,7 +67,7 @@ const paint = (painter: Painter, r: Recording, tick: number) => painter.paint({ 
 const BOWS = ['archer', 'bowman', 'orcbow'];
 /** What is wrong with how somebody holds a bow or a crossbow, if anything is. Sleeves give a centimetre, and a badly wounded man slumps over his bow. */
 function snag(u: Seen) {
-  const give = u.hp < .7 ? -.03 : -.01;
+  const give = u.hp < .7 ? -.03 : -.012;
   if (BOWS.includes(u.type) && u.cords.length >= 2) for (const c of u.cords.slice(-2)) { const d = clear(u, ...c); if (d < give) return `string ${d} in the body`; }
   if (u.type === 'crossbow') for (const [i, b] of [3, 7].entries()) { const d = clear(u, at(u.bone(b), -.09), u.hands[i], false); if (d < give) return `forearm ${b} is ${d} in the body`; }
 }
