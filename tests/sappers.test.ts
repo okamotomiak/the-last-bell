@@ -89,3 +89,11 @@ test('he swings from the right, and the point goes into the notch, by the time t
   }
   assert.ok(seen > 4 && right < -.4, `${seen} seen, ${right.toFixed(2)} m to his side`);
 });
+test('whoever comes off the deck has let go of his bow, and does not land on his feet first', async () => {
+  const tips = first('shift', /plank-1/), id = 'archer-1', falls = r.events.find(e => e.type === 'fall' && e.id === id && e.tick > tips)!.tick, slot = slotOf(id), { see, painter } = await watch(r, id), people = painter.people as unknown as Put, put = people.put; let bow: Matrix4 | undefined, high = 0; people.put = function (n, m, ...a) { if (n === 'bow') bow = m.clone(); put.call(this, n, m, ...a); };
+  for (let t = falls - 60; t < falls + 60; t++) {
+    const d = see(t)!, far = new Vector3().setFromMatrixPosition(bow!).distanceTo(d.hands[1]); if (t === falls - 60) assert.ok(far < .3, `the bow is ${far.toFixed(2)} m from his hand while he stands`); if (t === falls + 12) assert.ok(far > .5, `the bow is still ${far.toFixed(2)} m from his hand`);
+    pose(r, slot, t, frameAt(r, t), A); if (t > falls + 18 && 1 - 2 * (A[3] ** 2 + A[5] ** 2) > .5) high = Math.max(high, d.hips.y - Math.max(0, A[1] - .87));
+  }
+  assert.ok(high < .65, `his hips are ${high.toFixed(2)} m up when he has come down`);
+});

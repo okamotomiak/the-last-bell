@@ -6,7 +6,7 @@ import { Mounts } from './mounts.ts';
 import { leaves, pikeOf, takesPike } from './pikework.ts';
 import { standsBack, takesPost } from './sapwork.ts';
 import { lays } from './aslide.ts';
-import { footingOf, takesFooting, type Footing } from './footing.ts';
+import { flingsAway, footingOf, takesFooting, type Footing } from './footing.ts';
 import { aimOf } from './horseArcher.ts';
 import { lanceOf, splinters } from './lance.ts';
 import { tumble, unhorsed } from './unhorsed.ts';
@@ -272,7 +272,7 @@ export class Painter {
   /** Puts whoever stands at V, facing Q, down on a deck that has gone from under him. Whether it did. */
   private lain(foot: Footing | undefined, flop: number, tall: number, w: Walk) {
     if (!foot?.lie) return false;
-    foot.lie *= 1 - flop; lays(foot, V, Q, tall); this.people.slack = Math.max(this.people.slack, foot.lie); w.free = false; return true;
+    if (flop) foot.lie *= THREE.MathUtils.smoothstep(this.upright(Q), .05, .6); if (foot.tuck) foot.tuck *= 4 * foot.lie * (1 - foot.lie); lays(foot, V, Q, tall); this.people.slack = Math.max(this.people.slack, foot.lie); w.free = false; return true;
   }
   /** Whether a knight standing at V, facing Q, has a body at his feet: then the sword lies on his shoulder. */
   private overBody(down: boolean, tick: number) {
@@ -1129,7 +1129,7 @@ export class Painter {
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
     this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;
     if (b.type === 'knight') this.overBody(down, s.tick);
-    const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear); this.people.lost = this.idx && s.rec && b.kind === 'unit' && (down || this.idx.hurts.has(b.id)) ? dropped(s.rec, this.idx, b.slot, s.tick, this.idx.down.get(b.id) ?? Infinity) : undefined;
+    const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear); this.people.lost = this.idx && s.rec && b.kind === 'unit' && (down || this.idx.hurts.has(b.id)) ? dropped(s.rec, this.idx, b.slot, s.tick, this.idx.down.get(b.id) ?? Infinity) : undefined; if (!this.people.lost && s.rec && b.kind === 'unit' && b.slot >= 0) this.people.lost = flingsAway(s.rec, b, s.tick);
     const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code, s.tick - w.seen) : riding > .5 && this.dornaks.holds(code) ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
     this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? (b.type === 'bowman' && s.rec && !down ? this.dornaks.fetch(s.rec, b.slot, s.tick, code) : 0); this.people.fetching = climb || b.type !== 'bowman' || down ? 0 : this.dornaks.fetching;
     this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) { this.people.slack = lame.into; if (pen.ghost < .3) this.hauls(b, lame.pulls, s.tick, V); }
