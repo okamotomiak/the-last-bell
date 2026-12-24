@@ -141,5 +141,5 @@ export function sit(type: string, code: number, p: number, a: Astride, time: num
   if (shoot || strike) return;
   if (a.lance) { const u = code === ANIM.wall ? clamp(p / .8, 0, 1) * FAST : 0, i = Math.min(Math.floor(u), FAST - 1), low = seg(u / FAST, 0, .85); J[TP] += .1 * a.run + .24 * low; grip(-.34 + .05 * low, 1.1 + .02 * low + .012 * post, .22 - .04 * low, -(1.42 - .2 * a.run) * mix(LOWER[i], LOWER[i + 1], u - i) - .06 * post * (1 - .6 * low), .02 - .12 * low, 0, 1, 0); arm(false, .72, .8, .05); return; }
   // the reins in the left hand, low over the withers
-  arm(false, .62 + .05 * post, .95, .06); if (bow) arm(true, .04 + .05 * post, .22, .3); else arm(true, .15 + .06 * post, .75, .28);
+  arm(false, .62 + .05 * post, .95, .06); if (bow) arm(true, .04 + .05 * post, .22, .3); else arm(true, .15 + .06 * post + .5 * a.rise, .75 + .2 * a.rise, .28 - .2 * a.rise);
 }

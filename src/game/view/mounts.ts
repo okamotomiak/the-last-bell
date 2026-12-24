@@ -13,7 +13,7 @@ import { ClipRig, HorseRig, WyvernRig, type Clipped } from './clipRig.ts';
 import { sole } from './contact.ts';
 import { floorUnder } from './creatureLimbs.ts';
 import { apart, flesh, hangs, stance, type Claws } from './wings.ts';
-import { CREATURES, lastYaw, MountRig, stateAt, still, type Bones, type Creature, type State } from './mountRig.ts';
+import { CREATURES, lags, lastYaw, MountRig, stateAt, still, type Bones, type Creature, type State } from './mountRig.ts';
 
 type Item = { mesh: AnimalModel; stamp: T.Vector4 };
 type Pack = { base?: Body; rig?: MountRig | ClipRig | HorseRig | WyvernRig; pool: Item[]; used: number };
@@ -40,6 +40,7 @@ export class Mounts {
     const foot = a[1] - tall, y = code !== ANIM.down ? foot : rig instanceof WyvernRig ? sole(a, b.dims) : foot * (1 - lies) + sole(a, b.dims) * lies;
     if (rig instanceof WyvernRig) rig.floor = live && (code === ANIM.down || s.air > .01 && (s.flare > .05 || s.up < 2)) ? floorUnder(r, tick, a[0], a[2], y + .3) - y : s.air > .5 ? -9 : 0;
     mesh.position.set(a[0], y, a[2]); if (rig instanceof WyvernRig) yaw += live && code !== ANIM.down && s.air < 1 ? stance(rig, r, b.slot, tick, does, along, yaw, 1 - s.air, mesh.position) : 0;
+    if (k === 'griffin' && rig instanceof MountRig) { if (live && code !== ANIM.down) mesh.position.y -= lags(s); rig.floor = live && s.air > .01 && code !== ANIM.down ? Math.min(0, floorUnder(r, tick, a[0], a[2], y + .3) - mesh.position.y) : 0; }
     const over = live && code !== ANIM.down ? apart(r, b.slot, k, tick, s, mesh.position) : 0;
     rig.pose(s, does, along, tick / 60, seed, tall); rig.write(mesh.skeleton.bones); mesh.visible = true; mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
     if (rig instanceof HorseRig || k === 'griffin' && rig instanceof MountRig) { const seat = this.seats.get(b.slot) ?? { type: k, at: new T.Matrix4(), x: 0, z: 0, yaw: 0, gait: 0, run: 0, rise: 0 }; rig.seat(seat.at, SEAT[k as keyof typeof SEAT]).premultiply(mesh.matrix); seat.x = a[0]; seat.z = a[2]; seat.yaw = yaw; seat.gait = s.gait; seat.run = Math.min(1, Math.abs(s.v) / 3.4) * (1 - s.air); seat.rise = Math.max(s.flare, s.rise) * .8; if (code !== ANIM.down) this.seats.set(b.slot, seat); }
