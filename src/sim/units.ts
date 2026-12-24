@@ -377,6 +377,8 @@ export class Units {
     const eligible = (o: Person) => !(bear && Number(o.mem.safeFromPin)>S.tick && (o.state==='fallen'||o.state==='recovering')) && !this.bears.held(o) && (pack ? o.side !== u.side || o.b.animal === 'bear' && !(S.tick < Number(o.mem.split)) : o.type !== 'warg' || o.side !== u.side && !o.b.animal) && !o.b.gone && o.state !== 'down' && !o.mem.hidden;
     const distance = (o: Person) => Math.hypot(u.x-o.x, u.z-o.z, (u.y-u.hh-u.r)-(o.y-o.hh-o.r));
     const canStrike = (o: Person) => distance(o) <= (bear ? 1.53 : 1.06) && S.shots.sees(this.at(u), this.at(o));
+    // Whoever has fallen behind keeps up with the rest of the pack.
+    const mates = (o: Person) => !!pack?.some(d => d.mem.prey === o.id && Math.hypot(d.x-o.x, d.z-o.z) <= 11);
     let prey = this.find(String(u.mem.prey));
     // Check the current walkable region again as gates move or walls fall.
     // A closed pen shouldn't cause one failed path search for every raider.
@@ -384,7 +386,7 @@ export class Units {
       u.mem.scan = S.tick + 12;
       const region = this.war.at(u);
       const candidates = this.list.filter(o => eligible(o) && o.state !== 'retreat' &&
-        !o.mem.ride && distance(o) <= (o === prey || pack ? 11 : 9)).sort((a,b)=>brute(a)-brute(b)||Math.hypot(a.x-lead.x,a.z-lead.z)-Math.hypot(b.x-lead.x,b.z-lead.z));
+        !o.mem.ride && (distance(o) <= (o === prey || pack ? 11 : 9) || mates(o))).sort((a,b)=>brute(a)-brute(b)||Math.hypot(a.x-lead.x,a.z-lead.z)-Math.hypot(b.x-lead.x,b.z-lead.z));
       prey = undefined;
       for (const o of candidates) {
         if (canStrike(o) && (!pack || !brute(o))) { prey = o; break; }

@@ -477,7 +477,7 @@ raider('orc', [['Army', 'Fantasy']], {
 });
 raider('warg', [['Army', 'Fantasy'], ['Leap', 'Half a post']], {
   what: 'A long-legged pack hunter. Look for the dark mane bounding ahead of the orcs.',
-  how: ['Wargs get to your wall before the footmen. They can leap a metre of stone or spring at a defender.', 'A full wooden post stops them. Watch for a gap when a troll reaches the wall.', 'A war dog beats a warg about one time in four, a bear three times in four. The more life one has left, the better its chances.'],
+  how: ['Wargs get to your wall before the footmen. They can leap a metre of stone or spring at a defender.', 'A full wooden post stops them. Watch for a gap when a troll reaches the wall.', 'A war dog beats a warg about one time in four, a bear three times in four. The more life one has left, the better its chances.', 'Dogs do better together. Loose near each other they form a pack that hunts beasts first and spares your people. Two beat a warg about half the time, three about seven times in ten.'],
   steps: ['The warg runs up to the stones.', 'It tucks its paws under its belly.', 'It lands on the far side and keeps running.'],
   good: ['A low wall with room to land', 'Archers left alone in the open'],
   bad: ['Build higher than half a post', 'Keep a guard between the pack and the bell'], also: ['post', 'orc', 'troll'],
