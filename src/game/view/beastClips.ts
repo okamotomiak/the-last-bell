@@ -1,5 +1,6 @@
 // Plays what scripts/pack-beast-clips.mjs read out of the animated dog and bear onto a pose of beastRig.ts.
 // The trunk, the head and the tail come from the clip. Paws that stand stay with beastGait.ts, unless a clip is laid with its own.
+import { MathUtils } from 'three';
 import * as BEAR from './bear-data.ts';
 import * as DOG from './dog-data.ts';
 import type { BeastRig, Pose } from './beastRig.ts';
@@ -26,14 +27,19 @@ const sum: Record<string, number> = {};
 export function gaits(p: Pose, dog: boolean, phase: number, time: number, seed: number, stand: number, walk: number, trot: number, run: number, sit = 0) {
   const T = dog ? DOG : BEAR, all: [Rows, number, number][] = [[dog ? DOG.STAND : BEAR.IDLE, time / (dog ? 5 : 8) + seed, stand - sit], [T.WALK, phase, dog ? walk : walk + trot], [dog ? DOG.GALLOP : BEAR.CHARGE, phase, run]];
   if (dog) all.push([DOG.TROT, phase + .5, trot], [DOG.SIT, time / 5 + seed, sit]);
-  const left = 1 - stand - walk - trot - run, nose = Math.sin(time * .6 + seed * 25) > .2 ? 1 : 0; for (const k of KEYS) sum[k] = p[k] * left;
+  const left = 1 - stand - walk - trot - run, nose = Math.min(1, Math.max(0, Math.sin(time * .6 + seed * 25) * 1.5 + .5)); for (const k of KEYS) sum[k] = p[k] * left;
   for (const [rows, u, w] of all) if (w > .001) { read(rows, u, true); for (let k = 0; k < N; k++) sum[KEYS[k]] += row[k] * w * (rows === DOG.WALK && (k === 9 || k === 11) ? .25 + .5 * nose : 1); }
   for (const k of KEYS) p[k] = sum[k];
 }
 /** When its blow lands, in the clip of a bear that swipes standing up. */
 const at = (phase: number) => phase < .3 ? .2 : phase < .55 ? .2 + .36 * (phase - .3) / .25 : .56 + .3 * (phase - .55) / .2;
 /** Up on its hind legs, across him with one paw, and down again. The clip's right paw strikes. */
-export const swipe = (p: Pose, rig: BeastRig, phase: number, w: number, side: number) => lay(p, rig, BEAR.SWIPE, at(phase) / 1.7, w, 3, -side);
+export function swipe(p: Pose, rig: BeastRig, phase: number, w: number, side: number) {
+  lay(p, rig, BEAR.SWIPE, at(phase) / 1.7, w, 3, -side);
+  // In the clip it stands closer. Here its whole weight goes into the blow, forward over the hind paws, and the paw reaches out as far as the leg is long.
+  const on = MathUtils.smoothstep(phase, .36, .53) * (1 - MathUtils.smoothstep(phase, .64, .86)) * w, hit = MathUtils.smoothstep(phase, .46, .55) * (1 - MathUtils.smoothstep(phase, .55, .66)) * w, q = p.paw[side > 0 ? 0 : 1];
+  p.z += .3 * on; p.y += .04 * on; q[2] += (1.2 - q[2]) * hit; q[1] += (1.15 - q[1]) * hit;
+}
 export const tug = (p: Pose, rig: BeastRig, secs: number, w: number) => lay(p, rig, DOG.TUG, secs / 3, w, 0, 1, true);
 /** From the crouch until its teeth meet, u from 0 to 1. */
 export const leap = (p: Pose, rig: BeastRig, u: number, w: number) => { const { x, z } = p; lay(p, rig, DOG.LEAP, (.75 + .38 * u) / 3, w); p.x = x; p.z = z; };

@@ -540,7 +540,7 @@ export class AnimalMotion {
         kept.push(q = { at, gore, dead: at === down, off });
         if (kept.length > 12) kept.shift();
       }
-      const { off } = q, wide = clamp(Math.abs(off[2]) * 8.6, at === down ? 22 : 16, LONGEST), long = Math.min(room, wide), t = tick - at, w = 1 - s(t, 0, long);
+      const { off } = q, wide = clamp(Math.max(Math.abs(off[2]) * 8.6, Math.abs(off[6]) * 34) /* turned, or up on its hind legs */, at === down ? 22 : 16, LONGEST), long = Math.min(room, wide), t = tick - at, w = 1 - s(t, 0, long);
       if (!w) continue;
       for (let i = 0; i < TRUNK; i++) now[i] += off[i] * w;
       for (let i = 0; i < 4; i++) {
