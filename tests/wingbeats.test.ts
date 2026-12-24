@@ -11,3 +11,9 @@ test('a wyvern folds and opens its wings over many ticks, lands with them spread
   d.draw(66); assert.ok(from(d, 'f1dL').y > .6 && from(d, 'f1dR').y > .6, 'spread to brake');
   for (let t = 262; t < 300; t += 2) { d.draw(t); assert.ok(from(d, 'f1dL').y > .25, `folded between two bites at ${t}: ${from(d, 'f1dL').y}`); }
 });
+test('a griffin sinks on its legs before the recording lifts it, springs with its nose up, and its back gives with every stroke', async () => {
+  const up = (t: number) => t < 60 ? 0 : t < 90 ? 1.6 * ((t - 60) / 60) ** 2 + (t - 60) * .02 : 1 + (t - 90) * .065, r = flown('griffin', 240, t => ({ y: up(t), z: Math.max(0, t - 80) * .06, code: t < 60 ? 0 : 19.9 })), d = await drawn(r, 'griffin-1');
+  d.draw(36); const stood = d.joint('pelvis').y; d.draw(60); assert.ok(d.joint('pelvis').y < stood - .2, `stands stiff: ${d.joint('pelvis').y} of ${stood}`);
+  const rise = (a: string, b: string) => { const p = d.joint(b).sub(d.joint(a)); return Math.atan2(p.y, Math.hypot(p.x, p.z)); }; let least = 9, most = -9; for (let t = 100; t < 200; t += 2) { d.draw(t); const bow = rise('pelvis', 'spine') - rise('chest', 'neck1'); least = Math.min(least, bow); most = Math.max(most, bow); if (t < 140) assert.ok(rise('pelvis', 'chest') > .25, `level at ${t}: ${rise('pelvis', 'chest')}`); }
+  assert.ok(most - least > .3, `its back is a plank: ${most - least}`);
+});
