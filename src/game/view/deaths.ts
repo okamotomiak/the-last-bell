@@ -88,13 +88,16 @@ function kneel(e: ArrayLike<number>, t: number, r: (i: number) => number, limp: 
   for (const s of [-1, 1]) { const o = s < 0 ? 5 : 8, props = s === way || limp, slack = (props ? seg(t, .18, .42) : seg(t, .5, .85)) * low;
     set(o, props && !limp ? -fore - .25 + .55 * back : clamp(-fore, -1.1, .35) - .1, slack); set(o + 1, s * (.12 + .1 * r(18 + s) + (props ? .3 : .12) * seg(tilt, .15, .7)), slack); set(o + 2, props ? -.2 : -.35 - .3 * r(20 + s), slack); }
 }
-const REST = new Float32Array(POSE), AT = new Vector3(), LEANS = new Vector3(), TIP = new Quaternion();
+const REST = new Float32Array(POSE), AT = new Vector3(), LEANS = new Vector3(), WAY = new Vector3(), TIP = new Quaternion();
 /** The battle tips the dead over like a slow post: more than a second long they would kneel there upright. Once the knees are down the body goes over ahead of it, about its feet, the way it is tipping,
     and as far as it is going to lie: whoever comes to rest against a wall is not laid through it. `q` is how the battle has them, `t` the seconds since the blow. */
 export function topples(r: Recording, slot: number, onset: number, q: Quaternion, t: number, seed: number, /** where his middle was as the blow fell */ high: number) {
   const up = LEANS.set(0, 1, 0).applyQuaternion(q), tilt = Math.acos(clamp(up.y, -1, 1)), u = (t - .24) / (.46 + .16 * hash(Math.round(seed * 9973), 23)); if (u <= 0 || up.y < .05) return;
   const end = onset + 110, known = r.frames.length && r.frames[r.frames.length - 1].tick >= end && pose(r, slot, end, frameAt(r, end), REST); AT.copy(up).setY(0);
-  if (known) { const lies = AT.set(0, 1, 0).applyQuaternion(TIP.fromArray(REST, 3)); if (lies.y >= up.y || REST[1] > high - .4 /* something holds him up */) return; AT.setY(0).normalize().multiplyScalar(Math.sqrt(1 - Math.max(0, lies.y) ** 2)).setY(Math.max(0, lies.y)); }
+  if (known) { const lies = AT.set(0, 1, 0).applyQuaternion(TIP.fromArray(REST, 3)); if (lies.y >= up.y || REST[1] > high - .4 /* something holds him up */) return; const y = Math.max(0, lies.y);
+    // Which way is told by the moment he is half over: whoever rolls on from there may end with his head where his feet were. Nearly down he goes the way the battle has him.
+    for (let t = onset; t < end; t += 6) if (pose(r, slot, t, frameAt(r, t), REST) && WAY.set(0, 1, 0).applyQuaternion(TIP.fromArray(REST, 3)).y < .7) { AT.copy(WAY); break; }
+    AT.setY(0).normalize().lerp(WAY.copy(up).setY(0).normalize(), seg(tilt, .1, .6)).normalize().multiplyScalar(Math.sqrt(1 - y * y)).setY(y); }
   else if (tilt < .04) return; else AT.normalize();
   // he falls, he is not let down: slow at first and then faster and faster
   q.premultiply(TIP.setFromUnitVectors(up, AT).slerp(STILL, 1 - Math.min(1, u * u) * (known ? 1 : seg(tilt, .04, .1))));
