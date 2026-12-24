@@ -299,6 +299,8 @@ const wall = newPose(), place = new T.Vector3(), turn = new T.Quaternion(), X = 
 const past = new Float32Array(POSE), goal = new T.Vector3();
 /** Its shoulders over its soles: about there it turns over in the air. */
 const TALL = .65;
+/** How low its shoulders come over the paws that catch it, before it gathers itself. */
+const DEEP = .44;
 /** Down the far side it drops. Seconds after its body in the battle lands: when its forepaws strike the ground, and when its hind paws do. */
 const TOUCH = -.08, LAND = .1;
 /** A smooth line through `ys` at `xs`. */
@@ -325,18 +327,18 @@ function clamber(W: Way, L: Leap, rig: BeastRig, t: number, a: number) {
   // it is already going down at `v` as the paws leave the edge, and free fall takes it on from there
   const v = Math.min(1.4, .8 * H), w = v / 2, T = Math.min(A - .25, (Math.sqrt(w * w + 2 * g * Math.max(.02, H - v * (A + TOUCH) / 2)) - w) / g), off = TOUCH - T, P = off + A, sinks = H - v * T - g * T * T / 2;
   const c = W.fold.edge.length - 1, e = W.fold.at.indexOf(W.fold.edge[c]), x = W.fold.x[e], z = W.fold.z[e], edge = L.low + L.high;
-  const on = s(t, -A, -A + .14), out = clamp((t + A) / P, 0, 1), fall = clamp(t - off, 0, T), air = s(t, off - .12, off + .06) * (1 - s(t, TOUCH - .02, TOUCH + .05)), sit = s(t, -A, -A + .4 * P) * (1 - s(t, off - .5 * P, off)), hit = s(t, TOUCH, TOUCH + .1) * (1 - s(t, LAND + .08, LAND + .42));
+  const on = s(t, -A, -A + .14), out = clamp((t + A) / P, 0, 1), fall = clamp(t - off, 0, T), air = s(t, off - .12, off + .06) * (1 - s(t, TOUCH - .02, TOUCH + .05)), sit = s(t, -A, -A + .4 * P) * (1 - s(t, off - .5 * P, off)), hit = s(t, TOUCH, TOUCH + .1) * (1 - s(t, LAND + .16, LAND + .6));
   // when: it gathers, goes out, pushes off, is half way down, strikes, stands on all four
   times[0] = -A; times[1] = -A + .4 * P; times[2] = off; times[3] = off + .5 * T; times[4] = TOUCH; times[5] = LAND; times[6] = LAND + .3;
   const put = (...v: number[]) => { for (let i = 0; i < 7; i++) SWING[i] = v[i]; return bow(times, SWING, t); };
   const far = put(L.from, .12, .52, .9, 1.22, 1.38, 1.45), u = clamp((t - TOUCH) / .15, 0, 1), sunk = -(v + g * T) * .15;
-  const high = t < TOUCH ? crest - sinks * out * out - v * fall - g * fall * fall / 2 : t < TOUCH + .15 ? low + sunk * u * (1 - u) ** 2 + (.5 - low) * u * u * (3 - 2 * u) : lerp(.5, TALL, s(t, TOUCH + .15, LAND + .45));
+  const high = t < TOUCH ? crest - sinks * out * out - v * fall - g * fall * fall / 2 : t < TOUCH + .15 ? low + sunk * u * (1 - u) ** 2 + (DEEP - low) * u * u * (3 - 2 * u) : lerp(DEEP, TALL, s(t, TOUCH + .26, LAND + .62));
   const tip = lerp(a, -put(0, .5, .95, .98, .6, .08, 0) * lerp(.45, 1, big), on), sa = Math.sin(tip), ca = Math.cos(tip);
   place.addScaledVector(Y, TALL).lerp(goal.set(x + W.sin * far, L.low + high, z + W.cos * far), on);
   Z.set(W.sin * ca, sa, W.cos * ca); Y.set(-W.sin * sa, ca, -W.cos * sa); place.addScaledVector(Y, -TALL);
   for (const n of CH) wall[n] *= 1 - .8 * on;
   // Crouched on its haunches, stretched out in the air with its eyes on the ground, and folded up over the paws that catch it.
-  p.y -= .2 * sit + .1 * hit; p.flex += .42 * sit + .42 * hit + (-.34 + .5 * s(t, off + .45 * T, TOUCH)) * air; p.neck -= .55 * air + .08 * hit; p.head -= .4 * air + .1 * hit; p.jaw = lerp(p.jaw, .45 + .5 * air, on); p.ears = .8;
+  p.y -= .2 * sit + .2 * hit; p.flex += .42 * sit + .42 * hit + (-.34 + .5 * s(t, off + .45 * T, TOUCH)) * air; p.neck -= .55 * air + .08 * hit; p.head -= .4 * air + .1 * hit; p.jaw = lerp(p.jaw, .45 + .5 * air, on); p.ears = .8;
   p.roll += (W.lead ? -1 : 1) * (.1 * air + .06 * hit); p.twist += (W.lead ? -1 : 1) * .12 * air;
   for (let i = 0; i < 4; i++) {
     const front = i < 2, k = W.lead ? i ^ 1 : i, late = k & 1, h = rig.home[i], q = planted[i], side = h.x * (front ? 1.2 : 1.12);

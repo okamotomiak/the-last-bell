@@ -503,3 +503,9 @@ test('its third blow is a shove with both forepaws, side by side, after one from
   const apart = hits.map(h => { let most = 0; for (let t = h.tick - 12; t <= h.tick; t++) { v.draw(t); most = Math.max(most, Math.abs(v.joint('pawL').y - v.joint('pawR').y)); } return most; }); if (process.env.SHOW) console.log('apart', apart.map(q => q.toFixed(2)).join());
   assert.ok(apart[0] > .45 && apart[1] > .45, `one paw is ${apart.map(q => q.toFixed(2))} m over the other`); assert.ok(apart[2] < .2, `in the shove they are ${apart[2].toFixed(2)} m apart`); v.draw(hits[2].tick); assert.ok(Math.min(v.joint('pawL').y, v.joint('pawR').y) > .8, 'and both of them at his shield');
 });
+
+test('down the far side its chest comes right down over the paws that catch it, and it stays low for a moment before it walks on', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!, y: number[] = []; for (let t = e.tick + 170; t < e.tick + 290; t++) { v.draw(t); y.push(v.joint('chest').y); }
+  const least = Math.min(...y), at = y.indexOf(least), low = y.filter((h, i) => i >= at && h < .7).length, up = Math.max(...y.slice(at + 40)); if (process.env.SHOW) console.log('chest', least.toFixed(2), 'low for', low, 'then', up.toFixed(2));
+  assert.ok(least < .62, `its chest gets no lower than ${least.toFixed(2)} m`); assert.ok(low >= 16, `it is up again after ${low} ticks`); assert.ok(up > .8);
+});
