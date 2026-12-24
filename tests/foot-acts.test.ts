@@ -256,3 +256,9 @@ test('running her shoulders go round with her arms and her face stays ahead', as
   for (let t = 1; t < 140; t++) { w.d = t * .06; for (const x of art.all) x.begin(); pen.reset(); art.draw('stealthGrappler', m.makeTranslation(0, 0, w.d), ANIM.move, 0, 3.6, w, t / 60, 1 / 60, .41, 1, 0, 0, .96, [], t); if (t > 60) { const y = w.pose[TY]; if (Math.abs(y) > Math.abs(turn)) turn = y; face = Math.max(face, Math.abs(y + w.pose[s.HW])); if (Math.abs(y) > .15 && y * (w.pose[LX] - w.pose[RX]) < 0) against = false; } }
   assert.ok(Math.abs(turn) > .17, `they turn ${turn.toFixed(2)}`); assert.ok(face < .16, `her face turns ${face.toFixed(2)}`); assert.ok(against, 'the shoulder goes with its arm');
 });
+test('the leap begins in the crouch she waited in, and not with a jerk into another one', () => {
+  Object.assign(thrower, { up: true, left: 0, since: 500 }); act('stealthGrappler', ANIM.wall, 0, 1); const was = Float32Array.from(J); act('stealthGrappler', ANIM.leap, .012, 1); let most = 0;
+  for (const i of [LH, LK, RH, RK, RX, LX, RE, LE, TP, OW]) most = Math.max(most, Math.abs(J[i] - was[i])); assert.ok(most < .12, `a joint jumps by ${most.toFixed(2)}`);
+  const foot = (h: number, k: number) => hips() - .41 * Math.cos(h) - .333 * Math.cos(h + k) - .107; for (let p = .005; p < .07; p += .01) { act('stealthGrappler', ANIM.leap, p, 1); const low = Math.min(foot(J[RH], J[RK]), foot(J[LH], J[LK])); assert.ok(Math.abs(low) < .02, `her lower boot is ${low.toFixed(2)} off the wall at ${p.toFixed(3)}`); }
+  Object.assign(thrower, { up: false, left: 3, since: undefined });
+});

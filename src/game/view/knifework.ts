@@ -3,8 +3,8 @@ import { ANIM, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import * as THREE from 'three';
 import { joint } from './engines.ts';
-import { byChest, legAt, mix, rowAt, seg, SOLE, stand, thrower } from './footPoses.ts';
-import { HP, HW, J, LA, OW, OX, OZ, RA, RH, RK, LH, LK, TP, TR, TY } from './people.ts';
+import { byChest, legAt, HIP, mix, rowAt, seg, SHIN, SOLE, stand, THIGH, thrower } from './footPoses.ts';
+import { HP, HW, HY, J, LA, OW, OX, OZ, RA, RH, RK, LH, LK, TP, TR, TY } from './people.ts';
 import { faceAhead, hookOf, riseOf } from './rope.ts';
 
 const act = (r: Recording, i: number, slot: number) => slot < r.frames[i].n ? r.frames[i].xf[slot * STRIDE + 8] * 2 / QS : 0;
@@ -76,4 +76,9 @@ export function waits(by: number, time: number, low = 0) {
     thrower.armed = more && thrower.left < 3 && s > DRAWN; hands(0, belt, height, easy); eyes(looks);
   }
   for (let i = 0; i < J.length; i++) J[i] = mix(was[i], J[i], by);
+}
+/** The leap begins in the crouch she waited in on the wall, and `by` of it is still there. Leaping, how high her hips are is hers to say: the longer leg stands on the stone. */
+export function springs(by: number, time: number) {
+  if (by <= 0 || !thrower.up) return; waits(by, time, 1); const reach = (hip: number, knee: number) => THIGH * Math.cos(hip) + SHIN * Math.cos(hip + knee);
+  J[HY] = Math.max(reach(J[RH], J[RK]), reach(J[LH], J[LK])) + SOLE - HIP;
 }

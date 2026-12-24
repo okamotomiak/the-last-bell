@@ -7,7 +7,7 @@ import { IDLE } from './giant-data.ts';
 import { REST } from './grappler-data.ts';
 import { alights, flips, giantLoads, giantSwats, lights, rings, shelters, laden, staffWalk, thrower } from './footPoses.ts';
 import { hauls } from './ropework.ts';
-import { casts, waits } from './knifework.ts';
+import { casts, springs, waits } from './knifework.ts';
 import type { Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
 import { crouched, gives, between, driven, lowered, shoulders, stabs } from './pikework.ts';
@@ -83,7 +83,7 @@ function drives(by: number) { for (const [x, e, z] of [[RX, RE, -.12], [LX, LE, 
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.5 + seed * 20);
   if (code === ANIM.move) { drives(seg(amp, .5, .9)); giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); const low = thrower.low ?? 0; if (low) { J[TP] += .45 * low; J[HP] -= .3 * low; J[HY] -= .11 * low; J[RH] -= .3 * low; J[LH] -= .55 * low; J[RK] += .85 * low; J[LK] += .85 * low; J[RA] -= .4 * low; J[LA] -= .4 * low; } return p > .9 ? waits(1, time, 1) /* only just up over the edge, and still low */ : waits(1 - seg(amp, .1, .4), time); }
-  if (code === ANIM.leap) { J.fill(0); if (p >= .5) alights(p * 2 - 1); else flips(p * 2); return; } // lets go of the wall, over backwards, and down into a crouch
+  if (code === ANIM.leap) { J.fill(0); if (p >= .5) alights(p * 2 - 1); else { flips(p * 2); springs(1 - seg(p, .01, .07), time); } return; } // lets go of the wall, over backwards, and down into a crouch
   if (code === ANIM.wall) { J.fill(0); pace(gait, amp, .42, 1.15); J[TP] = .82 + .012 * br; J[HP] = -.62; J[TY] = .12 * Math.sin(gait) * amp; J[TR] = .05 * Math.cos(gait) * amp; const s = .3 * Math.sin(gait) * amp; arm(true, .95 + s, .85, .16); arm(false, .95 - s, .85, .16); return waits(1 - seg(amp, .1, .4), time, 1); }
   if (code === ANIM.roof) { // down on one knee, the hook swung round beside her and let go upwards
     J.fill(0); const down = seg(p, 0, .14) * (1 - seg(p, .9, 1)), w = p * 26, swing = seg(p, .1, .2) * (1 - seg(p, .46, .5)), let1 = seg(p, .47, .56), out = seg(p, .56, .72); legs(.16 * down, 1.62 * down, -1.38 * down, 1.42 * down);
