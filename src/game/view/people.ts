@@ -1281,7 +1281,7 @@ function ringing(tick: number, seed: number, feet: THREE.Matrix4, K: number) {
   return joint(tugGrip, feet, 0, K * (1.58 - .48 * pull), K * (.54 - .24 * pull));
 }
 /** The same turn written so that no joint has more than half a turn to go to the next pose: she has been head over heels. */
-function unwind(P: Float32Array) { for (const i of [TP, RX, RY, RZ, LX, LY, LZ, RH, LH]) P[i] -= 2 * PI * Math.round((P[i] - J[i]) / 2 / PI); }
+function unwind(P: Float32Array) { P[HP] -= PI * Math.round((P[TP] - J[TP]) / 2 / PI); for (const i of [TP, RX, RY, RZ, LX, LY, LZ, RH, LH]) P[i] -= 2 * PI * Math.round((P[i] - J[i]) / 2 / PI); }
 /** A pike is nearly four metres of ash: it comes round no faster than this, whatever the arms are up to. The hands slide along it. was: how it pointed. */
 function heft(P: Float32Array, was: number, turned: number, secs: number) {
   P[GP] = clamp(P[GP], was - secs * 3.4, was + secs * 3.4); P[GW] = clamp(P[GW], turned - secs * 3.4, turned + secs * 3.4); PIKE_HAFT[0] = P[PR] || -.36; PIKE_HAFT[1] = P[PL] || .24;
@@ -2387,7 +2387,7 @@ export class PeopleArt {
       O.setFromMatrixPosition(HR).sub(T.set(0, 0, L.right === 'spear' ? P[GS] : 0).applyMatrix4(GM));
       GM.setPosition(O.add(T.setFromMatrixPosition(GM)));
     }
-    const arms = w.slung && code !== ANIM.repair ? onBack(M3, type, L, w.slung, inGrip ? GM : HR) : this.low?.drawn?.(HR) ?? (inGrip ? GM : HR);
+    const arms = w.slung && code !== ANIM.repair ? onBack(M3, type, L, w.slung, inGrip ? GM : HR) : this.low?.drawn?.(inGrip ? GM : HR) ?? (inGrip ? GM : HR);
     if (this.lost) this.letGo(L.bow ? HL : arms, this.lost.fate, K, 71, 0, long(L), 0, this.lost.gone);
     if (cutting) {
       // A short descending stroke. Orient from the body, not the bent wrist,

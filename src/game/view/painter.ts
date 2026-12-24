@@ -268,7 +268,6 @@ export class Painter {
   }
   private lame = new LamePose(); private readonly fall = new GiantFall(); private readonly stood = new THREE.Vector3();
   private pulled = new Map<number, [number, number]>();
-  /** Whoever drags a heavy body along is heard at every pull. `pulls` counts them, or is how far it is through the one it is at. */
   /** See giantFall.ts. `at` and `turn` are his soles as the battle has them, and then as he is drawn. */
   private readonly slides = new StaffFall();
   /** Whether nothing crushes, throws or parts them as they die. */
@@ -280,6 +279,7 @@ export class Painter {
     const fall = this.fall.at((tick - onset) / HZ, at, turn, this.stood, yaw, tall / 1.74, floor, after);
     at.y += crash(on, tick) * 1.3; leaveStance(w, ANIM.down, tick - onset, at, turn); return fall;
   }
+  /** Whoever drags a heavy body along is heard at every pull. `pulls` counts them, or is how far it is through the one it is at. */
   private hauls(b: BodyMeta, pulls: number, tick: number, p: THREE.Vector3) {
     const was = this.pulled.get(b.slot); this.pulled.set(b.slot, [pulls, tick]); if (was && tick > was[1] && tick - was[1] < 8 && (Math.floor(pulls) > Math.floor(was[0]) || pulls < was[0] - .5)) this.people.noise('haul', b.type!, p.x, p.y, p.z, 0);
   }
@@ -316,6 +316,7 @@ export class Painter {
       keepStance(w.stance, at, tall, V, Q);
       const gets = this.getsUp(r, b, t, code); this.people.low = undefined; if (gets) { this.getting(b, at, t); this.people.slack = this.rises.slack; }
       if (b.type === 'knight') this.overBody(false, t);
+      if (b.type === 'stealthGrappler') this.knives(b.id, t);
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         gets ? 0 : flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, lame ? undefined : duel, undefined, job ?? lame);
     }
@@ -967,6 +968,8 @@ export class Painter {
     pen.tint(C.golem, .8); part(0, 1.55, -.8, 1.7, 1.5, 3.4); part(0, 1.45, 1.6, .9, .9, 1.3); part(0, 2.4, -.41, 1.5, .16, 1.9);
     for (const x of [.7, -.7]) for (const z of [.7, -1.5]) part(x, .6, z, .45, 1.3, .45);
   }
+  /** How many knives she still has at a tick. Her pose goes by it, unseen steps before a jump included. */
+  private knives(id: string, tick: number) { return thrower.left = 3 - (this.idx?.tossed.reduce((n, i) => { const t = this.idx!.shots.get(i)!; return n + +(t.what === 'knife' && t.by === id && t.born <= tick); }, 0) ?? 0); }
   private readonly rises = new Rises(); private readonly lay = new Float32Array(POSE);
   /** Whether it lay on the ground when it came into the battle: called up by a necromancer's bell. */
   private getsUp(r: Recording | null | undefined, b: BodyMeta, tick: number, code: number) { const l = this.lay, t = tick - b.born; return r && b.type === 'zombie' && code === ANIM.move && b.slot >= 0 && t >= 0 && t < TURNED && b.born > 0 && pose(r, b.slot, b.born + 2, frameAt(r, b.born + 2), l) && 1 - 2 * (l[3] * l[3] + l[5] * l[5]) < .5; }
@@ -1115,7 +1118,7 @@ export class Painter {
     this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) { this.people.slack = lame.into; if (pen.ghost < .3) this.hauls(b, lame.pulls, s.tick, V); }
     const seat = s.rec && !down && b.slot >= 0 ? this.mounts.ride(b, a, s.rec) : undefined, at = seat ? seat.at : M.compose(V, Q, S.set(1, 1, 1)); if (seat) speed = 0;
     this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' && (code === ANIM.wall || code === ANIM.leap && this.lances(b, s.tick)) };
-    if (b.type === 'stealthGrappler') this.people.knives = 3 - (this.idx?.tossed.reduce((n, i) => { const t = this.idx!.shots.get(i)!; return n + +(t.what === 'knife' && t.by === b.id && t.born <= s.tick); }, 0) ?? 0); thrower.left = this.people.knives; this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);
+    if (b.type === 'stealthGrappler') this.people.knives = this.knives(b.id, s.tick); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);
     this.people.look = lookOf(b.nameId ?? rootId(b.id), b.type ?? 'footman', this.s.blueprint.seed);
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', at, code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, down || flop || w.lies ? floor : undefined, job ?? climb ?? lame ?? over, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),

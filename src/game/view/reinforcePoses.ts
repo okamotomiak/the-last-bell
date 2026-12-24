@@ -3,7 +3,7 @@
 import { ANIM } from '../../sim/tune.ts';
 import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, ST, PR, PL } from './people.ts';
 import { IDLE } from './giant-data.ts';
-import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, staffWalk } from './footPoses.ts';
+import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, staffWalk, waits } from './footPoses.ts';
 import { REST } from './grappler-data.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
@@ -52,7 +52,7 @@ function sapper(code: number, p: number, gait: number, amp: number) {
 }
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.5 + seed * 20);
-  if (code === ANIM.move) return giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4));
+  if (code === ANIM.move) { giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); return waits(1 - seg(amp, .1, .4)); }
   if (code === ANIM.leap) { J.fill(0); if (p >= .5) alights(p * 2 - 1); else flips(p * 2); return; } // lets go of the wall, over backwards, and down into a crouch
   if (code === ANIM.wall) { J.fill(0); pace(gait, amp, .42, 1.15); J[TP] = .82 + .012 * br; J[HP] = -.62; J[TY] = .12 * Math.sin(gait) * amp; J[TR] = .05 * Math.cos(gait) * amp; const s = .3 * Math.sin(gait) * amp; arm(true, .95 + s, .85, .16); arm(false, .95 - s, .85, .16); return; }
   if (code === ANIM.roof) { // down on one knee, the hook swung round beside her and let go upwards

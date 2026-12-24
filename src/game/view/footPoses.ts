@@ -92,7 +92,7 @@ export function mounts(up: number, on: number) {
 /** Out from the wall: legs drive, arms go up, a tight ball once round backwards, and open again with the boots reaching for the ground. */
 export function flips(u: number) {
   const go = seg(u, .1, .82), a = -2 * Math.PI * go, ball = seg(u, .14, .32) * (1 - seg(u, .62, .86)), low = 1 - seg(u, 0, .12), reachUp = seg(u, 0, .13) * (1 - seg(u, .16, .3)), open = seg(u, .66, .95);
-  J[TP] = a + .6 * low + .55 * ball + .22 * open; J[HP] = .55 * ball - .2 * open; J[HY] = -.3 * low - .1 * ball;
+  J[TP] = a + .6 * low + .55 * ball + .22 * open; J[HP] = .55 * ball - .2 * open + a / 2 /* the neck takes back half of what the trunk leans, and this is no lean */; J[HY] = -.3 * low - .1 * ball;
   const thigh = a - 1.15 * low + .35 * seg(u, .04, .14) * (1 - ball) * (1 - open) - 1.95 * ball - .45 * open, shin = 1.9 * low + 2.25 * ball + .5 * open; J[RH] = thigh + .08; J[LH] = thigh - .08; J[RK] = shin; J[LK] = shin; J[RA] = J[LA] = .5 * (1 - open);
   for (const right of [true, false]) arm(right, .3 * low + 2.9 * reachUp + 1.0 * ball + .9 * open, .4 + 1.3 * ball, .15 + .75 * open);
 }
@@ -117,6 +117,8 @@ const THROWS: readonly { body: Rows; right: Rows; left: Rows }[] = [
 export function casts(p: number) {
   const t = THROWS[2 - Math.min(2, Math.max(0, thrower.left - (p < .55 ? 1 : 0)))], h = stance(t.body, p)[0]; let q = rowAt(t.right, p); handTo(J, true, H.set(q[0], q[1], q[2]), 1, h); q = rowAt(t.left, p); handTo(J, false, H.set(q[0], q[1], q[2]), 1, h);
 }
+/** With a knife still to throw she stays down between two throws, `by` of the way, as the next one begins. */
+export function waits(by: number) { if (by <= 0 || thrower.left > 2 || thrower.left < 1) return; const was = J.slice(); J.fill(0); casts(0); for (let i = 0; i < J.length; i++) J[i] = mix(was[i], J[i], by); }
 
 // The goblin. A second between the spark and the bang: reaches back over its shoulder with the light, jumps at what it has done, and holds its ears.
 const FUSE: Rows = [[0, .7, 0, .3, 0, 0, 0, -.1, 0, .12, 0], [.1, .7, .02, .06, -.45, -.12, 0, -.1, 0, .14, 0], [.3, .66, .02, .02, -.6, -.14, 0, -.1, 0, .14, 0], [.37, .5, 0, .5, .2, 0, -.2, -.1, 0, .12, 0], [.44, .84, .02, .05, .3, 0, 0, .02, .14, .05, .16], [.52, .5, 0, .6, 0, 0, .1, -.02, 0, .1, 0], [.62, .4, -.04, .85, 0, 0, .35, -.02, 0, .1, 0], [1, .34, -.05, 1.0, 0, 0, .45, -.02, 0, .1, 0]];
