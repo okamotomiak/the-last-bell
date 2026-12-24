@@ -14,8 +14,8 @@ const turnBy = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
 const BEATS: Record<Beast, number[][]> = {
   // Walk: one paw at a time, hind before fore on the same side. Trot: diagonal pairs.
   // Gallop: round the body, hind, hind, fore, fore, then all four in the air.
-  dog: [[.23, .73, 0, .5], [.5, .985, 0, .5], [.56, .43, 0, .12]],
-  bear: [[.24, .74, 0, .5], [.24, .74, 0, .5], [.62, .46, 0, .15]],
+  dog: [[.25, .75, 0, .5], [.5, .985, 0, .5], [.52, .37, 0, .12]],
+  bear: [[.18, .68, 0, .5], [.18, .68, 0, .5], [.44, .56, 0, .11]],
   // However fast it goes, it walks. It is far too heavy to leave the ground.
   dornak: [[.25, .75, 0, .5], [.25, .75, 0, .5], [.25, .75, 0, .5]],
   // The same bounding gallop, broken: the bare foreleg comes down late and short.

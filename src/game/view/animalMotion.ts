@@ -14,6 +14,7 @@ import { Ground } from './zombearGround.ts';
 import { PawTrack, type Steps } from './beastGait.ts';
 import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
+import { leap, swipe, tug } from './beastClips.ts';
 import { fateAt, KEEP, TUG } from './gore.ts';
 import { tornOff } from './creatureLimbs.ts';
 import { headless, hobble, missing, pickable, slower, striker } from './beastLame.ts';
@@ -96,6 +97,8 @@ export class AnimalMotion {
   private breaks = new Map<number, Break[]>();
   private climbs = new Climbs();
   private ground = new Ground();
+  /** seconds, for what goes round and round */
+  private clock = 0;
   private undead = false;
   private hips = new Map<number, { down: number; gore: boolean; y: number }>();
   rig(k: Beast, body: { userData: Body['userData'] | T.SkinnedMesh['userData']; geometry: T.BufferGeometry }) {
@@ -280,7 +283,9 @@ export class AnimalMotion {
       const want = clamp(gap - 1.42, -.56, .06);
       ahead = want * active * s(phase, 0, .24) * (1 - s(phase, .67, .97));
       const by = clamp(gap0 - 1.42, -.56, .06);
-      for (let i = 0; i < 4; i++) { const at = [.1, .02, .06, .14][i]; const w = step(phase, at, at + .13) * (1 - step(phase, .66 + at, .66 + at + .15)); move(i, by * w, Math.min(.1, Math.abs(by) * .5)); }
+      for (let i = 0; i < 4; i++) { const at = [.1, .02, .06, .14][i]; const w = step(phase, at, at + .13) * (1 - step(phase, .66 + at, .66 + at + .15)); if (i < 2) { move(i, by * w, Math.min(.1, Math.abs(by) * .5)); continue; }
+        // It rears up over its hind paws: they step in under it first, from wherever its walk left them.
+        const h = rig.home[i], q = travel.paw[i], v = shift[i], ex = x + sin * (by + h.z) + cos * h.x - q.x, ez = z + cos * (by + h.z) - sin * h.x - q.z; v[0] += ex * w * active; v[2] += ez * w * active; v[1] += 4 * w * (1 - w) * Math.min(.1, Math.hypot(ex, ez) * .5) * active; v[3] = Math.max(v[3], w * active); air = 0; }
     }
     if (action) {
       const elapsed = tick - action.tick, fade = grip?.fade ?? 1, lunge = s(phase, .31, .55);
@@ -308,7 +313,7 @@ export class AnimalMotion {
 
     const busy = Math.min(1, attack + pull + held * .5), wet = undead && live ? this.wet(r!, b, a) * (1 - fold) : 0;
     const at = (mx: number, mz: number, thrash = 1) => {
-      carry(p, rig, travel, mx, mz, face, tick, seed, busy, shift);
+      this.clock = tick / HZ + seed * 3; carry(p, rig, travel, mx, mz, face, tick, seed, busy, shift);
       if (undead) { rot(p, rig, travel, tick, seed, Math.max(busy, fold)); if (age < since1 && low === 1 && !this.climbs.hung(r!, b, down!)) linger(p, rig, since1); if (live && !rest) flail(p, rig, tick, this.falling(r!, b.slot, tick) * (1 - wet)); paddle(p, rig, tick, seed, wet, wet && this.sinking(r!, b, a, tick)); }
       if (last && active > .5) {
         // The hurt leg is held up at rest. On the move it is snatched off the ground and the head jerks as it lands.
@@ -550,6 +555,7 @@ export class AnimalMotion {
   private bite(rig: BeastRig, q: DogPose | undefined, phase: number, drive: number, active: number, pull: number, held: number, shake: number, thrash: number) {
     if (q) {
       add(p, rig, DOG.crouch, q.load * drive);
+      leap(p, rig, (q.t + 23) / 23, .8 * s(q.t, -20, -13) * (1 - s(q.t, -7, 0)) * drive);
       // Loaded, it snarls, and its haunches and tail shift from side to side before it goes.
       const wag = Math.sin(q.t * .85) * q.load * drive * thrash;
       p.bend += .16 * wag; p.roll += .06 * wag; p.headYaw -= .2 * wag; p.tailYaw += .5 * wag; p.jaw += .3 * q.load * drive * (1 - p.jaw);
@@ -579,7 +585,8 @@ export class AnimalMotion {
     } else add(p, rig, DOG.crouch, s(phase, 0, .29) * (1 - s(phase, .29, .51)) * active);
     const w = Math.max(pull, held * .4);
     if (w) {
-      add(p, rig, DOG.dip, (pull * .8 + held * .25) * active);
+      tug(p, rig, this.clock, .7 * w * active);
+      add(p, rig, DOG.dip, (pull * .8 + held * .25) * .4 * active);
       add(p, rig, DOG.brace, pull * active);
       p.headYaw += .62 * shake * active; p.neckYaw += .3 * shake * active; p.headRoll += .35 * shake * active; p.bend += .24 * shake * active; p.roll -= .07 * shake * active;
       p.jaw += (.3 - p.jaw) * w * active;
@@ -587,7 +594,8 @@ export class AnimalMotion {
   }
   private swipe(rig: BeastRig, phase: number, active: number, side: number) {
     if (!phase) return;
-    // The forepaw starts outside the shoulder, crosses at 55%, then drops.
+    // Up on its hind legs for it, and down again. The forepaw starts outside the shoulder, crosses at 55%, then drops.
+    if (!this.undead) { swipe(p, rig, phase, s(phase, .08, .3) * (1 - s(phase, .7, .94)) * active, side); return; }
     const load = s(phase, .035, .31), high = s(phase, .31, .45), strike = s(phase, .44, .55), through = s(phase, .55, .68);
     add(p, rig, BEAR.wind, (load - high) * active, side);
     add(p, rig, BEAR.reach, (high - strike) * active, side);

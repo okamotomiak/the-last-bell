@@ -60,7 +60,7 @@ export class BeastRig {
   readonly home: T.Vector3[];
   /** Height of the hip over the ground. Everything about the stride scales with it. */
   readonly hip: number;
-  readonly dog: boolean;
+  readonly dog: boolean; readonly kind: Beast;
   /** The zombie bear was modelled with its jaw hanging open. Everyone else's is shut. */
   private readonly gape: number;
   /** How far each paw was out of reach of its leg in the last pose, in metres. */
@@ -72,7 +72,7 @@ export class BeastRig {
   private readonly muzzle: T.Vector3;
   constructor(body: { userData: Body['userData']; geometry: T.BufferGeometry }, kind: Beast) {
     const { joints, rest, muzzle } = body.userData;
-    this.dog = kind === 'dog'; this.gape = kind === 'zombear' ? 1 : 0;
+    this.kind = kind; this.dog = kind === 'dog'; this.gape = kind === 'zombear' ? 1 : 0;
     joints.forEach((name, i) => { this.id[name] = i; });
     this.rest = joints.map((_, i) => new T.Vector3().fromArray(rest, i * 3));
     this.at = this.rest.map(p => p.clone());

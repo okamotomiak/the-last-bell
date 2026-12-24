@@ -6,6 +6,7 @@ import { hash } from '../../sim/math.ts';
 import { HZ } from '../../sim/tune.ts';
 import { CH, type BeastRig, type Channel, type Pose } from './beastRig.ts';
 import type { Steps } from './beastGait.ts';
+import { gaits } from './beastClips.ts';
 
 const { clamp } = MathUtils, ss = MathUtils.smoothstep, TAU = Math.PI * 2;
 /** x (outward), y, z from where the paw stands at rest, heel, toes */
@@ -90,6 +91,8 @@ export function carry(p: Pose, rig: BeastRig, s: Steps, x: number, z: number, ya
   p.tail += on * (.12 * trot + .42 * run + run * .26 * wave(1, .2)); p.curl += on * run * .2 * wave(1, .4);
   p.tailYaw += on * (.14 * walk * wave(1, .1) + .07 * trot * wave(1, .1));
   p.slide = H * (dog ? .05 : .085) * (1 - run * .4);
+  // These two have clips of their own for all of that.
+  const own = dog || rig.kind === 'bear', still = (1 - ss(s.speed, .06, .5)) * (1 - busy); if (own) gaits(p, dog, s.phase, tick / HZ, seed, still, w, on * trot, reach);
   // Lean into a bend, sit back to stop, drive forward to start.
   p.roll -= clamp(s.speed * s.spin / 9.8 * .7, -.24, .24); const most = dog ? .85 : .45, curl = clamp(s.spin * (dog ? .2 : .17), -most, most) * (on * .8 + .2); p.bend += curl; p.tailYaw += curl * .9; p.neckYaw += curl * (dog ? .5 : .3); p.headYaw += clamp(s.spin * .14, -.55, .55); // head and shoulders are round first, the tail swings out against them
   p.pitch += clamp(-s.pull * .012, -.07, .07) * on; p.z += clamp(s.pull * .006, -.05, .05) * on;
@@ -98,7 +101,7 @@ export function carry(p: Pose, rig: BeastRig, s: Steps, x: number, z: number, ya
   const calm = (1 - ss(s.speed, .05, .4)) * (1 - busy), time = tick / HZ, n = Math.floor(seed * 9973);
   const slow = Math.sin(time * .9 + seed * 17) * .6 + Math.sin(time * .53 + seed * 31) * .4, every = dog ? 1.7 : 2.9;
   const u = time / every + seed * 7, i = Math.floor(u), to = ss(u - i, 0, dog ? .2 : .42), look = (k: number, m: number) => { const a = hash(k + n, m) * 2 - 1; return a * Math.abs(a) ** .5; };
-  const at = (m: number) => look(i - 1, m) + (look(i, m) - look(i - 1, m)) * to;
+  const at = (m: number) => (look(i - 1, m) + (look(i, m) - look(i - 1, m)) * to) * (own ? .4 : 1);
   p.x += calm * H * .022 * slow; p.roll += calm * .016 * slow; p.bend += calm * .05 * at(3);
   p.headYaw += calm * (dog ? .55 : .42) * at(3); p.neckYaw += calm * .2 * at(3);
   p.head += calm * ((dog ? .1 : .16) * at(5) + (dog ? 0 : .1)); p.neck += calm * ((dog ? .1 : .16) * at(5) + (dog ? 0 : .14)); p.headRoll += calm * (dog ? .12 : .05) * at(8);
