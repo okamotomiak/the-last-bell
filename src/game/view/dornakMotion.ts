@@ -76,7 +76,7 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
       // then it shakes the blow out of its skull, slower and slower
       const shake = w * swell(q, .38, .55, .62, 1.02) * Math.sin((q - .38) * 19); p.headRoll += .3 * shake; p.headYaw += .16 * shake; p.neckYaw += .09 * shake; p.jaw += .3 * shake;
       // The tail comes on after everything else and whips, up and round, the tip last.
-      p.tail -= w * .7 * ring(.05, 11, 4); p.curl -= w * .4 * ring(.13, 11, 4); p.tailYaw += w * side * .85 * ring(.08, 9, 2.4); rig.lash += w * side * .55 * ring(.24, 9, 2.2);
+      p.tail -= w * .7 * ring(.05, 11, 4); p.curl -= w * .4 * ring(.13, 11, 4); { const whip = w * side * (1 - s(u, .8, 1)); p.tailYaw += whip * .85 * ring(.08, 9, 2.4); rig.lash += whip * .55 * ring(.24, 9, 2.2); }
     }
   } else if (k === 'toss') {
     // Down to one side, up and across with the whole neck behind it.
@@ -105,8 +105,8 @@ function rest(w: number, time: number) {
   const air = Math.sin(time * TAU / 3.4), n = Math.floor(time / 2.7), lay = (k: number) => hash(n - 1, k) + (hash(n, k) - hash(n - 1, k)) * s(time / 2.7 - n, .1, .5) - .5;
   p.breath += w * .1 * air; p.y += w * (.05 + .05 * air); p.pitch -= w * .025 * air; p.roll += w * .03 * (lay(6) + .3 * air); p.neck -= w * .11 * air; p.head += w * (.14 * Math.sin(time * TAU / 3.4 - .7) + .16 * lay(1)); p.headYaw += w * .3 * lay(2); p.headRoll += w * .2 * lay(3); p.tailYaw += w * .6 * lay(4); p.curl += w * .3 * lay(5);
 }
-/** Seconds in which its chest falls to the ground. */
-const DROPS = .34;
+/** Seconds until its chest has fallen to the ground, and how long the fall takes. */
+export const CHEST = .37; const DROPS = .34;
 /** Its death, `t` seconds in. Its legs give way one after another, fore before hind and the low side first, it goes over on its `side`, and head and tail come down last. */
 function fall(rig: BeastRig, t: number, side: number, seed: number) {
   const b = BUCKLES / HZ, f = FALLS / HZ, front = clamp((t - .03) / DROPS, 0, 1) ** 1.8, hind = s(t, b * .8, f * .72), flat = s(t, f * .8, f), rest = s(t, f, f + 1.1);
@@ -114,9 +114,9 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   const over = .33 * s(t, .04, .85) + .67 * clamp((t - .5) / (f - .5), 0, 1) ** 2.9;
   for (const k of ['x', 'z', 'yaw', 'roll', 'flex', 'bend', 'twist', 'neck', 'neckYaw', 'head', 'headYaw', 'headRoll', 'jaw', 'tail', 'tailYaw', 'curl', 'breath'] as const) p[k] *= 1 - front;
   p.y *= 1 - front; p.pitch *= 1 - front;
-  // The forelegs fold with the blow: the chest falls, hits the ground and gives, while the hind legs still hold the rump up. The head is flung up as the neck falls away under it, and slams down after.
+  // The forelegs fold with the blow: the chest falls, hits the ground and gives, while the hind legs still hold the rump up. No deeper than the ground: draw() would lift it by as much, feet and all. The head is flung up as the neck falls away under it, and slams down after.
   const dive = front * (1 - hind), hit = t - .03 - DROPS, thud = hit > 0 ? Math.exp(-hit * 7) * Math.sin(hit * 17) : 0, flung = swell(t, .03, DROPS * .8, DROPS + .02, DROPS + .2);
-  p.y -= .25 * dive - .06 * thud; p.pitch += .2 * dive - .04 * thud; p.flex += .12 * thud; p.neck -= .3 * flung - .16 * thud; p.head -= .25 * flung; p.breath -= .05 * thud; p.tail += .5 * flung;
+  p.y += .06 * thud; p.pitch += .12 * dive - .04 * thud; p.flex += .12 * thud; p.neck -= .3 * flung + .4 * dive; p.head -= .25 * flung; p.breath -= .05 * thud; p.tail += .5 * flung;
   // A groan of effort half way: it tries to come up again and cannot.
   const try1 = swell(t, b * .9, b * 1.5, b * 1.6, f * .72);
   p.y -= .5 * front + .42 * hind - .1 * try1; p.pitch += .2 * front - .2 * hind - .05 * try1; p.neck += .04 * front - .18 * try1; p.head += .02 * front - .3 * try1;
@@ -216,7 +216,8 @@ export class Dornaks {
     const yaw0 = Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), fi = live ? frameAt(r, tick) : 0;
     const steps = live ? track.at(r.frames, b.slot, fi, tick) : track.still(a[0], a[2], yaw0), yaw = steps.yaw, sin = Math.sin(yaw), cos = Math.cos(yaw), x = a[0] - sin * BEHIND, z = a[2] - cos * BEHIND;
     const onset = live ? idx.down.get(b.id) : undefined, dead = onset !== undefined && tick >= onset, age = dead ? (tick - onset) / HZ : 0, hp = clamp(a[9], 0, 1);
-    const kind = dead ? undefined : deedOf(a[8]), u = clamp(a[8] - Math.floor(a[8] + 1e-3), 0, 1), side = seed < .5 ? 1 : -1;
+    const told = live && !dead && Math.floor(a[8] + 1e-3) === ANIM.down ? codeAt(r, fi, b.slot) : a[8]; // a code goes over to the next frame half way there: that is a tick before it is dead
+    const kind = dead ? undefined : deedOf(told), u = clamp(told - Math.floor(told + 1e-3), 0, 1), side = seed < .5 ? 1 : -1;
     // Death or anger can cut a deed short. What was left of it fades from there.
     let cut: Deed | undefined, cutAt = 0, cutW = 0, stroll = 0, charge = 0;
     if (live) {
@@ -229,7 +230,7 @@ export class Dornaks {
       if (kind === 'rise' || (kind && kind === cut)) cutW = 0;
     }
     const still = (t: number) => s(t, 0, .25); // whatever its walk had its head and tail do dies away, and is not gone from one tick to the next
-    const busy = Math.max(cutW, kind ? kind === 'kneel' ? still(u * DEED.kneel / HZ) : kind === 'rise' ? 1 : swell(u, 0, .15, .85, 1) : 0, dead ? still(age) : 0), pace = steps.speed, on = s(pace, .06, .5), time = tick / HZ;
+    const busy = Math.max(cutW, kind ? kind === 'kneel' ? still(u * DEED.kneel / HZ) : kind === 'rise' ? 1 - s(u, .8, 1) : swell(u, 0, .15, .85, 1) : 0, dead ? still(age) : 0), pace = steps.speed, on = s(pace, .06, .5), time = tick / HZ;
     // Going into a ram a hind foot is set back to push from and then the forefoot across from it stamps forward to take the weight. Both are taken back after it.
     for (const v of shift) v.fill(0);
     if (kind === 'ram' && !dead) { const i = side > 0 ? 0 : 1, step = (n: number, far: number, out: number, home: number) => { const by = far * (out - home), v = shift[n]; v[0] = sin * by; v[2] = cos * by; v[1] = .2 * (Math.sin(Math.PI * out) + .7 * Math.sin(Math.PI * home)); };
@@ -264,7 +265,7 @@ export class Dornaks {
     rig.tip = jammed = 0; rig.lash = on * .5 * wave(1, .42);
     if (cut && cutW) act(rig, cut, cutAt, cutW, side);
     if (kind) act(rig, kind, u, 1, side);
-    if (kind === 'kneel') rest(s(u, .75, 1), time + seed * 40);
+    { const w = kind === 'kneel' ? s(u, .75, 1) : kind === 'rise' ? 1 - s(u, 0, .25) : cut === 'kneel' ? cutW * s(cutAt, .75, 1) : 0; if (w) rest(w, time + seed * 40); }
     if (dead) fall(rig, age, u > .5 ? 1 : -1, seed);
     rig.solve(p); jam(rig); wreck(rig, dead ? age : 0, u > .5 ? 1 : -1, seed, 0);
     // The snout also turns from side to side, which no jaw does.
@@ -273,8 +274,8 @@ export class Dornaks {
       let bits = 0; steps.paw.forEach((q, i) => { if (q.air >= 0) return; bits |= 1 << i;
         if (q.since < 1.2 && pace > .25) { const f = this.prints[this.nPrints++] ??= [0, 0, 0, 0, 0]; f[0] = q.x; f[1] = floor; f[2] = q.z; f[3] = q.since; f[4] = b.slot * 13 + i * 7 + Math.round(q.x * 40) + Math.round(q.z * 90); }
         if (i < 2 && !(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: 'dornak', x: q.x, y: floor, z: q.z, speed: pace }); }); track.stood = bits;
-    }
-    return { rig, x, z, yaw, breath: p.breath, sunk: dead ? .9 * s(tick - onset, 0, BUCKLES) : KNEELS * bent(a[8]), dead: dead ? age : -1, yaw0, deed: kind, u, phase: steps.phase, going: on };
+    } else if (live) { const lies = age >= CHEST ? 16 : 0; if (lies > track.stood && age < CHEST + .15 && this.noises.length < 64) this.noises.push({ what: 'step', type: 'dornak', x: a[0], y: floor, z: a[2], speed: 3 }); track.stood = lies; } // its chest on the ground
+    return { rig, x, z, yaw, breath: p.breath, sunk: dead ? .9 * s(tick - onset, 0, BUCKLES) : KNEELS * bent(told), dead: dead ? age : -1, yaw0, deed: kind, u, phase: steps.phase, going: on };
   }
 
   draw(b: BodyMeta, a: Float32Array, floor: number, tick: number, seed: number, ghost: number, heat: number, selected: boolean, r: Recording | null | undefined, idx: Index | null, ws: readonly Wound[], blood: BloodHistory, gore: boolean) {

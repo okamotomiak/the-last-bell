@@ -5,6 +5,7 @@ import { dornakScene } from '../src/game/view/dornakScene.ts';
 import { dornakStage } from './dornakStage.ts';
 import { BROW, BUCKLES, descent, DEED, DECK, DORNAK_POSE, FALLS, KNEELS, LANDS, POSTS, type Deed } from '../src/sim/dornak.ts';
 import { ANIM } from '../src/sim/tune.ts';
+import { CHEST } from '../src/game/view/dornakMotion.ts';
 import { BOARD, PARTS } from '../src/game/view/dornakDeck.ts';
 import { RAIL, sway } from '../src/game/view/dornakCrew.ts';
 
@@ -260,4 +261,20 @@ test('the blow that kills it folds its forelegs: the chest falls hard while the 
 test('thrown back by the wall it steps back with both forefeet, and its tail bends like a rope and not like a rod', async () => {
   const s = await doing('ram'), hit = 120 + LANDS * DEED.ram, z = (t: number) => { s.draw(Math.round(t)); return ['toesL', 'toesR'].map(n => s.joint(n).z); }, a = z(hit), b = z(hit + .25 * DEED.ram); assert.ok(a.every((v, i) => v - b[i] > .2), `its forefeet go back by ${a.map((v, i) => (v - b[i]).toFixed(2))} m`);
   const w = await dornakStage(420, t => [0, t / 60, 0]); let rope = 0; for (let t = 200; t < 400; t += 4) { w.draw(t); const [p, q, r, e] = ['tail1', 'tail2', 'tail3', 'tail4'].map(n => w.joint(n)), way = (m: T.Vector3, n: T.Vector3) => Math.atan2(n.x - m.x, m.z - n.z); rope = Math.max(rope, Math.abs(way(r, e) - way(p, q))); } if (process.env.SHOW) console.log('rope', rope.toFixed(2)); assert.ok(rope > .75, `it bends ${rope.toFixed(2)} rad from root to tip`);
+});
+
+test('struck dead, its chest stops on the ground and not in it: no foot of it is lifted off the grass, and the ground is heard', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90); let lift = 0; const heard: number[] = [];
+  for (let t = 80; t < 135; t++) { s.view.noises.length = 0; lift = Math.max(lift, s.draw(t).position.y); if (t > 91 && s.view.noises.length) heard.push(t - 90); }
+  assert.ok(lift < .03, `it hangs ${lift.toFixed(2)} m in the air`); assert.deepEqual(heard, [Math.ceil(CHEST * 60)]);
+});
+
+test('nothing of it jumps as it gets up again, at the end of a ram or when it is killed on its knees', async () => {
+  const k = 120, up = k + DEED.kneel + 301, jump = async (from: number, to: number, code: (t: number) => number, down?: number) => {
+    const s = await dornakStage(to + 60, t => [0, 1.5, 0, code(t)], down), seen = ['head', 'chest', 'pelvis', 'tail4']; let was: T.Vector3[] = [], way: T.Vector3[] = [], most = 0;
+    for (let t = from; t < to; t++) { s.draw(t); const now = seen.map(n => s.joint(n)); if (was.length) { const by = now.map((q, i) => q.clone().sub(was[i])); if (way.length) by.forEach((v, i) => { most = Math.max(most, v.distanceTo(way[i])); }); way = by; } was = now; } return most;
+  };
+  const kneeling = (t: number) => t >= k ? DORNAK_POSE.kneel + Math.min(.99, (t - k) / DEED.kneel) : 0;
+  const rise = await jump(up - 9, up + DEED.rise + 9, t => t < up ? kneeling(t) : t < up + DEED.rise ? DORNAK_POSE.rise + (t - up) / DEED.rise : 0), ram = await jump(k + DEED.ram - 30, k + DEED.ram + 9, t => t >= k && t < k + DEED.ram ? DORNAK_POSE.ram + (t - k) / DEED.ram : 0), killed = await jump(290, 310, t => t >= 300 ? ANIM.down + .75 : kneeling(t), 300);
+  if (process.env.SHOW) console.log('jumps', rise.toFixed(3), ram.toFixed(3), killed.toFixed(3)); assert.ok(rise < .05 && ram < .05 && killed < .05, `it jumps ${rise.toFixed(2)}, ${ram.toFixed(2)}, ${killed.toFixed(2)} m between two ticks`);
 });

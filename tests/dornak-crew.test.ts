@@ -126,3 +126,8 @@ test('let down, they hold on while the boards tip, go over the rail with the che
   s.draw(k + DEED.kneel); let bent = 0; for (let u = .12; u < .4; u += .02) { const [x, y, round] = descent(u, .4, 1, DECK - KNEELS); bent = Math.max(bent, s.view.cling(feet.makeRotationY(-Math.PI / 2 * round).setPosition(s.a[0] + x, y, s.a[2]), u)!.lean); } assert.ok(bent < .85, `he goes over it bent ${bent.toFixed(2)}`);
   let low = 9, high = 0; for (let t = k + DEED.kneel + 20; t < k + DEED.kneel + 240; t += 4) { s.draw(t); const y = s.joint('spine2').y; low = Math.min(low, y); high = Math.max(high, y); } assert.ok(high - low > .06, `its back goes up and down by ${(high - low).toFixed(3)} m`);
 });
+
+test('told to hold on a tick before the beast is dead, nobody throws himself flat for that one tick', async () => {
+  const s = await dornakStage(300, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), feet = new T.Matrix4(), lean = (t: number, i: number) => { s.draw(t); s.view.ride('r', s.a[0] + POSTS[i][0], DECK, s.a[2] + POSTS[i][1]); const c = s.view.brace(feet.makeTranslation(s.a[0] + POSTS[i][0] + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + POSTS[i][1] + s.view.moved.z)); return [c.lean, c.knee]; };
+  for (let i = 0; i < 3; i++) { const a = lean(89, i), b = lean(90, i); a.forEach((v, k) => assert.ok(Math.abs(v - b[k]) < .1, `rider ${i}: ${v.toFixed(2)} and then ${b[k].toFixed(2)}`)); }
+});

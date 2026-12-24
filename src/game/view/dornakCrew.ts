@@ -38,6 +38,7 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   c.slung = 0; let w = 1, q = -1, h = -1;
   if (b.dead >= 0) { w = s(b.dead, late * .7, late * .7 + .2); q = b.dead - .1; }
   else if (span && b.deed) { const T1 = DEED[b.deed] / HZ, t = (b.u - span[0]) * T1; const on = s(t, late, late + .24), left = (span[1] - b.u) * T1; h = on * s(left, way.early, way.early + .22); w = b.deed === 'ram' ? on * s(left, way.early * .2, way.early * .2 + .5) : h; q = b.deed === 'bellow' || b.deed === 'kneel' ? -1 : (b.u - LANDS) * T1; }
+  else w = 0; // told to hold on a tick before it happens, see `told` in dornakMotion.ts
   if (b.deed === 'kneel') { h = Math.max(0, w); w *= .55; } // it goes down slowly: they lean into the slope with their hands on the rail, but do not crouch as before a blow
   if (h < 0) h = w; // after a ram he pushes himself up slowly, and his hands stay on the wood till he is nearly up
   // the blow goes through the boards into each of them a little later than the last
@@ -54,7 +55,7 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   // the wood catches them at the belly and the forearms, so it is their knees that give and not their backs: one sags on to it, one is swung round by the hand that holds, and the last is pulled off his heels on to his knees
   c.lean += ([-.14, .06, .28][post] * thrown - [1.05, .85, .75][post] * back) * w; c.look += (.3 * back - [.2, .5, .35][post] * thrown) * w; c.twist += [.15, -.7, .5][post] * thrown * w; c.knee += [.2, .15, .75][post] * thrown * w;
   if (b.dead >= 0) { const flung = s(b.dead, .14 + .04 * post, .36 + .04 * post) * (1 - s(b.dead, .62, 1.05)); c.lean += [.45, .7, .85][post] * flung; c.look -= .4 * flung; c.knee -= [.5, .5, .2][post] * flung; } // its chest drops away and throws them forward at the rail
-  if (b.dead >= 0) c.knee += .55 * s(board.elements[5], .95, .7); // the boards tip from under him
+  if (b.dead >= 0) c.knee += .55 * (1 - s(board.elements[5], .7, .95)); // the boards tip from under him
   c.step[0] = way.step[0] * w; c.step[1] = way.step[1] * w;
   return c;
 }
