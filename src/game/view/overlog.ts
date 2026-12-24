@@ -124,6 +124,18 @@ export function shunned(m: Matrix4, logs: Trunks) {
     G.set(-e[4], -e[5], -e[6]).normalize(); H.copy(G); const in2 = G.dot(B.normalize()); if (in2 < .35) turn(m, H, G.addScaledVector(B, (.35 - in2) * near));
   }
 }
+/** What drops onto a log lies on it, not in it: `long` metres each way along its z it is lifted clear. */
+export function liftOff(m: Matrix4, logs: Trunks, long: number) {
+  let up = 0;
+  for (let n = 0; n < logs.n; n++) {
+    const o = logs.list[n], R = o.r + .06; if (!reach(o, m)) continue;
+    for (let i = -8; i <= 8; i++) {
+      B.set(0, 0, i / 8 * long).applyMatrix4(m); B.x -= o.x; B.y -= o.y; B.z -= o.z; if (Math.abs(B.x * o.ax + B.y * o.ay + B.z * o.az) > o.half + .06) continue;
+      const u = B.x * o.nx + B.z * o.nz, h = Math.sqrt(Math.max(0, R * R - u * u)); if (h && B.y > -h /* one that hangs or leans over it leaves it where it is */) up = Math.max(up, h - B.y);
+    }
+  }
+  m.elements[13] += up;
+}
 /** Whoever comes down on top of what he held does not keep it inside him: it slides out from under his chest and head, on the side it ends up on. `by`: how far that has gone, 0 to 1. */
 export function slideOff(at: Matrix4, trunk: Matrix4, to: Vector3, K: number, by: number) {
   const R = .24 * K; let far = 0; CHEST.set(0, .4, 0).applyMatrix4(trunk); G.set(to.x - CHEST.x, 0, to.z - CHEST.z).normalize(); HIP.setFromMatrixPosition(trunk); MID.set(0, .75, 0).applyMatrix4(trunk).sub(HIP);

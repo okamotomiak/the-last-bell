@@ -57,7 +57,7 @@ test('each goes on slower without a leg, slower still without two, and is not st
 test('without its club arm a troll still strikes, softer', () => {
   const harm = (limb?: Limb) => { let done = 0; const bp = D('timber', []); man(bp, 'guard', 0, 1); field('troll', (s, u) => { const g = s.units.home[0]; g.hp = g.maxHp = 1000; if (limb) blow(s, u, limb, 5000); run(s, 900, () => g.hp < 1000); done = 1000 - g.hp; }, { hp: 1000, bp, at: [0, 4] }); return done; };
   assert.equal(harm(), 2); assert.equal(harm('armR'), 1); assert.equal(harm('armL'), 2);
-  const says = (limb?: Limb) => { let said = ''; const bp = D('timber', []); man(bp, 'guard', 0, 1); field('troll', (s, u) => { if (limb) blow(s, u, limb, 5000); const note = s.note.bind(s); s.note = m => { if (/^Winding up/.test(m.reason)) said = m.reason; note(m); }; run(s, 900, () => said); }, { hp: 1000, bp, at: [0, 2.7] }); return said; };
+  const says = (limb?: Limb) => { let said = ''; const bp = D('timber', []); man(bp, 'guard', 0, 1); field('troll', (s, u) => { const g = s.units.home[0]; g.hp = g.maxHp = 1000; if (limb) blow(s, u, limb, 5000); const note = s.note.bind(s); s.note = m => { if (/^Winding up/.test(m.reason)) said = m.reason; note(m); }; run(s, 900, () => said); }, { hp: 1000, bp, at: [0, 2.7] }); return said; };
   assert.equal(says(), 'Winding up a club sweep'); assert.equal(says('armR'), 'Winding up a sweep with its fist');
 });
 test('without a forepaw a zombie bear bites softer and stays below a wall it used to climb', () => {

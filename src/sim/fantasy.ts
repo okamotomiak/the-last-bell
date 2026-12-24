@@ -14,6 +14,7 @@ export function sweep(us: Units, u: Person, target?: Person) {
   if (!u.sweep && target) {
     const effect = us.combat(u);
     if (us.hesitates(u, effect.hesitate)) return;
+    us.note(u, 'fight', fist(u) ? 'Winding up a sweep with its fist' : 'Winding up a club sweep');
     const yaw = Math.atan2(target.x - u.x, target.z - u.z);
     u.sweep = { start: S.tick, duration: Math.round(103 * u.grip * effect.time), yaw, hit: false };
     S.exchange({ tick: S.tick, from: u.b.slot, to: target.b.slot, result: 'windup', bash: false, pos: us.at(target) });

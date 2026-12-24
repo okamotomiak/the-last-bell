@@ -430,7 +430,7 @@ export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: n
   const most = SLIDE * ticks; aside += clamp(rim(P, ARMS[type], size) - aside, -most, most); P[BX] += aside;
   // The board covers the face, it does not cut into it: lean less rather than put the head through.
   const cw = Math.cos(P[BW]), sw = Math.sin(P[BW]), top = P[BY] + size[1] * Math.cos(P[BP]) - 1.36;
-  if (top > 0) { const lack = .66 * Math.sin(P[TP]) * cw + .3 - (P[BX] * sw + P[BZ] * cw + .3 * P[BP]); if (lack > 0) P[TP] -= Math.min(.6, lack / .66) * Math.min(1, top * 8) * seg(P[BO], .3, .75); } // and let go of bit by bit as the guard drops
+  if (top > 0) { const lack = .66 * Math.sin(P[TP]) * cw + .3 - (P[BX] * sw + P[BZ] * cw + .3 * P[BP]); if (lack > 0) P[TP] -= Math.min(.6, lack / .66, Math.max(0, P[TP] + .45) /* no further back than a back goes: side on it gains nothing by it */) * Math.min(1, top * 8) * seg(P[BO], .3, .75); } // and let go of bit by bit as the guard drops
   return aside;
 }
 
