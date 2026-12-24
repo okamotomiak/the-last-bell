@@ -19,11 +19,17 @@ function yard(): Recording {
 }
 test('a shield bearer turns his hips and shoulders away behind the board and brings them round with the cut', async () => {
   const w = await watch(yard(), 'shield-2'), yaw = (m: Matrix4) => Math.atan2(m.elements[8], m.elements[10]) * 180 / Math.PI;
-  for (const lands of [561, 701]) {
+  // The one at 561 is a cut, right shoulder in. The one at 701 is a shove with the board, which goes in with the left one.
+  for (const [lands, way] of [[561, 1], [701, -1]]) {
     let least = 180, there = 0;
-    for (let t = lands - 60; t <= lands; t++) { const d = w.see(t)!; there = yaw(d.chest); if (t > lands - 40) least = Math.min(least, there); }
-    assert.ok(there - least > 50 && (lands === 561 || there - least > 62), `the cut at ${lands} turns him ${(there - least).toFixed(0)} degrees`);
+    for (let t = lands - 60; t <= lands; t++) { const d = w.see(t)!; there = yaw(d.chest) * way; if (t > lands - 40) least = Math.min(least, there); }
+    assert.ok(there - least > 50, `the blow at ${lands} turns him ${(there - least).toFixed(0)} degrees`);
   }
+});
+test('against a shield he brings the sword down from over his shoulder', async () => {
+  const w = await watch(yard(), 'shield-2'), slot = yard().bodies.findIndex(b => b.id === 'shield-2'); let up = 0;
+  for (let t = 525; t <= 561; t++) { w.see(t); up = Math.min(up, w.painter['walks'].get(slot)!.pose[GP]); }
+  assert.ok(up < -1.7, `the blade is drawn back by no more than ${(-up).toFixed(2)}`);
 });
 test('knocked over by a shield he folds at the knees and lies down, and does not beat the air with his legs as if he flew', async () => {
   const w = await watch(yard(), 'shield-2');
