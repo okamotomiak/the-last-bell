@@ -57,7 +57,7 @@ import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { thrower } from './footPoses.ts';
 import { StaffFall } from './staffFall.ts';
-import { Rises, TURNED } from './rises.ts';
+import { LIMPS, Rises } from './rises.ts';
 import { GiantFall } from './giantFall.ts';
 import { kneels, tornOff, WHOLE } from './creatureLimbs.ts';
 import { missing } from './beastLame.ts';
@@ -979,7 +979,7 @@ export class Painter {
   private knives(id: string, tick: number) { return thrower.left = 3 - (this.idx?.tossed.reduce((n, i) => { const t = this.idx!.shots.get(i)!; return n + +(t.what === 'knife' && t.by === id && t.born <= tick); }, 0) ?? 0); }
   private readonly rises = new Rises(); private readonly lay = new Float32Array(POSE);
   /** Whether it lay on the ground when it came into the battle: called up by a necromancer's bell. */
-  private getsUp(r: Recording | null | undefined, b: BodyMeta, tick: number, code: number) { const l = this.lay, t = tick - b.born; return r && b.type === 'zombie' && code === ANIM.move && b.slot >= 0 && t >= 0 && t < TURNED && b.born > 0 && pose(r, b.slot, b.born + 2, frameAt(r, b.born + 2), l) && 1 - 2 * (l[3] * l[3] + l[5] * l[5]) < .5; }
+  private getsUp(r: Recording | null | undefined, b: BodyMeta, tick: number, code: number) { const l = this.lay, t = tick - b.born; return r && b.type === 'zombie' && code === ANIM.move && b.slot >= 0 && t >= 0 && t < LIMPS && b.born > 0 && pose(r, b.slot, b.born + 2, frameAt(r, b.born + 2), l) && 1 - 2 * (l[3] * l[3] + l[5] * l[5]) < .5; }
   /** Its feet and the way it faces go to V and Q, and the pose to `people`. */
   private getting(b: BodyMeta, a: Float32Array, tick: number) {
     V.set(a[0], sole(a, b.dims), a[2]); Q.setFromAxisAngle(Z.set(0, 1, 0), this.rises.at(tick - b.born, this.lay, 3, Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])))); this.people.low = this.rises;

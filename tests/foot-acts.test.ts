@@ -8,6 +8,7 @@ import { joint } from '../src/game/view/engines.ts';
 import { GP, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { thrower } from '../src/game/view/footPoses.ts';
+import { actSounds } from '../src/game/view/acts.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { soundOf } from '../src/game/sound.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -75,4 +76,12 @@ test('the grappler goes up the rope by pulls, and no part of a leg goes through 
     act('stealthGrappler', ANIM.work, p); const up = Math.min(1, (p - .8) / .099), w = Math.min(1, Math.max(0, (p - .9) / .09)), on = w * w * (3 - 2 * w), edge = 1.51 * (1 - up), face = .57 - .67 * on;
     for (const [side, hip, knee, foot] of [['right', J[RH], J[RK], J[RA]], ['left', J[LH], J[LK], J[LA]]] as const) { let y = hips(), z = J[OZ]; for (const [a, l] of [[hip, .41], [hip + knee, .333], [hip + knee + foot - Math.PI / 2, .13]]) for (let i = 0; i < 10; i++) { y -= l / 10 * Math.cos(a); z -= l / 10 * Math.sin(a); const deep = Math.min(z - face, edge - y); if (deep > worst) { worst = deep; when = `${side} at ${p.toFixed(3)}, up ${up.toFixed(2)}, in ${on.toFixed(2)}, y ${(y - edge).toFixed(2)}`; } } }
   } assert.ok(worst < .06, `${worst.toFixed(2)} deep: ${when}`);
+});
+test('one of the dead comes round on its hands, which stay where they took hold, stands facing its way, and drags a leg at first', async () => {
+  const { Rises, RISE } = await import('../src/game/view/rises.ts'), lay = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], at = (t: number) => { const r = new Rises(), yaw = r.at(t, lay, 0, 2.4); r.apply(J); return yaw; };
+  const steady = [0, 0]; let was: Vector3[] = []; for (let t = 40; t < 60; t++) { J.fill(0); const yaw = at(t), now = [true, false].map(r => hand(r).applyAxisAngle(new Vector3(0, 1, 0), yaw)); now.forEach((h, i) => { if (was[i] && Math.hypot(h.x - was[i].x, h.z - was[i].z) < .016) steady[i]++; }); was = now; } assert.ok(Math.min(...steady) >= 7, `the hands hold still for ${steady} of 19 ticks`);
+  J.fill(0); assert.ok(Math.abs(Math.atan2(Math.sin(at(RISE) - 2.4), Math.cos(at(RISE) - 2.4))) < .3, 'it has turned by the time it stands'); J.fill(0); J[RK] = 1; J[LK] = 1; at(130); assert.ok(J[RK] < .3 && J[LK] > .9, `knees ${J[RK].toFixed(2)} and ${J[LK].toFixed(2)}`);
+});
+test('the earth stirs as one of the dead is called up', () => {
+  const r = { bodies: [], frames: [{ tick: 0 }, { tick: 500 }], events: [{ tick: 100, type: 'spawn', id: 'zombie-1', observed: 'Zombie 01 rose from the dead', pos: [0, 0, 0], contacts: [] }] } as never, all: string[] = []; for (let t = 90; t < 200; t += 2) all.push(...actSounds(r, t, t + 2).map(s => s.name)); assert.deepEqual(all, ['stir', 'growl', 'stir', 'groan']);
 });
