@@ -946,7 +946,7 @@ export class Units {
     f[why] = (f[why] ?? 0) + amount; u.stress += amount; if (!u.dread || f[why]! >= (f[u.dread] ?? 0)) u.dread = why;
   }
   /** Frightens raiders near p. */
-  scare(p: V3, radius: number, amount: number, why: Fear = 'others', except?: Person) { for (const o of this.list) if (o !== except && o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) { this.fright(o, amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1) * (o.pose === ANIM.wall || o.pose === ANIM.roof || o.pose === ANIM.shield ? 0.5 : 1), why); this.waver(o); } }
+  scare(p: V3, radius: number, amount: number, why: Fear = 'others', except?: Person) { if (except?.type === 'batSwarm') return; /* only bats: nobody mourns one */ for (const o of this.list) if (o !== except && o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) { this.fright(o, amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1) * (o.pose === ANIM.wall || o.pose === ANIM.roof || o.pose === ANIM.shield ? 0.5 : 1), why); this.waver(o); } }
   /** Something flew past close enough to feel. Counts once per stone or arrow. */
   whizz(p: V3, radius: number, amount: number, id: string, hit?: string) { for (const o of this.list) if (o.side === 'raid' && o.id !== hit && !o.engine && o.mem.whizz !== id && able(o) && Math.abs(o.y - p[1]) < radius + 0.6 && Math.hypot(o.x - p[0], o.z - p[2]) < radius) { o.mem.whizz = id; this.fright(o, amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1) * (o.pose === ANIM.wall || o.pose === ANIM.roof || o.pose === ANIM.shield ? 0.5 : 1), id.startsWith('arrow-') ? 'arrows' : 'stones'); this.waver(o); } }
   /** A noise that goes through someone. */
