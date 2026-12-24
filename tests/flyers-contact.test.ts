@@ -122,7 +122,15 @@ test('a griffin sweeps both wings forward and down as it lands, heaves with ever
   for (const k of [0, 18, 36]) {
     const e = await drawn(flown('griffin', 520, t => t < 150 + k ? { y: 4, z: t * .08, code: 19.8 } : t < 260 + k ? { y: Math.max(.09, 4 - (t - 150 - k) * .038), z: 12, code: 14.3 } : { z: 12 }), 'griffin-1'), wing = (t: number) => { e.draw(t); return e.joint('wingCL').add(e.joint('wingCR')).multiplyScalar(.5).sub(e.joint('chest')); };
     e.draw(156 + k); const leg = e.joint('pelvis').y - e.joint('padL').y; assert.ok(leg < .7, `its legs hang down already, high up: ${leg}`);
-    const up = wing(240 + k); assert.ok(up.y > .6 && up.z < -.6, `wings not drawn back before it lands: ${up.y}, ${up.z}`); const on = wing(253 + k); assert.ok(on.z > .42 && on.y < up.y - .3, `no sweep forward: ${on.y}, ${on.z}`);
+    const up = wing(232 + k); assert.ok(up.y > .6 && up.z < -.6, `wings not drawn back before it lands: ${up.y}, ${up.z}`); const on = wing(250 + k); assert.ok(on.z > .42 && on.y < up.y - .3, `no sweep forward: ${on.y}, ${on.z}`);
   }
   let most = 0, least = 9, left = 9, right = -9; for (let t = 380; t < 510; t++) { d.draw(t); const c = d.joint('chest'); most = Math.max(most, c.y); least = Math.min(least, c.y); left = Math.min(left, c.x); right = Math.max(right, c.x); } assert.ok(most - least > .05 && right - left > .08, `it stands like a statue: ${most - least}, ${right - left}`);
+});
+test('a harpy that swings out over the edge of a rock with somebody rises over it, and neither jumps up on to it nor drops off it', async () => {
+  const r = together(flown('harpy', 400, t => ({ y: t < 200 ? 2.2 : 2.2 + Math.max(0, t - 225) * .02, z: Math.min(0, (t - 200) * .02), code: t < 200 ? 20.6 : 11.8 })), flown('harpy', 400, t => ({ y: t < 200 ? 0 : .8, code: t < 200 ? 2.4 : 12.9 }))); Object.assign(r.bodies[1], { type: 'archer', side: 'home', dims: [.25, .57, .25] }); (r.scenario as { terrain: unknown }).terrain = [{ c: [0, .6, 2.35], h: [2, .6, 2] }];
+  const d = await drawn(r, 'harpy-1'), ys: number[] = []; for (let t = 190; t < 300; t++) ys.push(d.draw(t).position.y); const steps = ys.slice(1).map((y, i) => y - ys[i]); assert.ok(Math.max(...steps.map(Math.abs)) < .3, `jumps ${Math.max(...steps.map(Math.abs))}`); assert.ok(Math.max(...ys.slice(15, 40)) > 1.9, 'goes through the rock');
+});
+test('a griffin takes its time over the last stroke before the ground, and its wings do not flicker as it shakes itself', async () => {
+  const d = await drawn(flown('griffin', 520, t => t < 150 ? { y: 4, z: t * .08, code: 19.8 } : t < 260 ? { y: Math.max(.09, 4 - (t - 150) * .038), z: 12, code: 14.3 } : { z: 12 }), 'griffin-1'); let far = 0; const wing = (t: number) => { d.draw(t); return d.joint('wingCL').sub(d.joint('chest')); };
+  for (let t = 225; t < 262; t++) far = Math.max(far, wing(t + 2).distanceTo(wing(t))); assert.ok(far < .75, `its wing leaps ${far} in one picture`); const shook = jerk(300, 380, wing); assert.ok(shook < .2, `flickers ${shook}`);
 });
