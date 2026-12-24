@@ -31,7 +31,9 @@ test('learned raids pay for every mount, rider, bear and crew member in both mod
             assert.equal(type === 'zombie' || type === 'zombear',army === 'zombies');
             if (type === 'dornak') assert.equal(army,'classic');
             bodies += n * raidBodies(type);
-            spent += n * (bodyCost(type) + (raidBodies(type)-1)*bodyCost('bowman'));
+            // A swarm is so many bats, a mounted archer pays for the horse, and everybody else riding along is a bowman.
+            const own = bodyCost(type), price = type === 'batSwarm' ? raidBodies(type)*own : type === 'mountedArcher' ? own : own + (raidBodies(type)-1)*bodyCost('bowman');
+            assert.equal(price,TROOP_COST[type]); spent += n * price;
           }
           for (const e of engines) { spent += engineCost(e,long); bodies += crewFor(e,long); }
           const left = waveBudget(wave,difficulty,long) - spent;

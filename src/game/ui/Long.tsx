@@ -70,7 +70,7 @@ export function LongStatus() {
 }
 
 // ---- dock ----
-const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'crossbow', 'knight'];
+const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight'];
 type Cat = 'Village' | (typeof GROUPS)[number]['name'] | 'Units';
 const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
   { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] },

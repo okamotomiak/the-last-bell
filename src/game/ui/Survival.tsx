@@ -2,9 +2,10 @@
 import { trapCapacity, trapDepletion } from '../../sim/model.ts';
 import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
 import { scoreKey } from '../../sim/armies.ts';
-import { brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
+import type { Call } from '../../sim/saddle.ts';
+import { CALLS, brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
 import { Company, Scouts } from './Promotions.tsx';
-import { rivalSays } from '../story.ts';
+import { RAIDERS, rivalSays } from '../story.ts';
 import { useGame } from '../store.ts';
 import { usePick, useScenario } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
@@ -14,7 +15,7 @@ import { Coming } from './Build.tsx';
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Between two waves: what happened, what it paid, what is broken, what comes next. */
 export function Between() {
-  const { sv, mend, heal, clear, restore, locked } = usePick('sv', 'mend', 'heal', 'clear', 'restore', 'locked'), s = useScenario(); if (!sv) return null;
+  const { sv, mend, heal, clear, restore, locked, bespeak } = usePick('sv', 'bespeak', 'mend', 'heal', 'clear', 'restore', 'locked'), s = useScenario(); if (!sv) return null;
   const h = sv.history.at(-1), next = preview(sv), fix = repairCost(sv), rubble = sv.blueprint.rubble, back = rubble.reduce((n, r) => n + salvageValue(r), 0), worn = sv.blueprint.pieces.filter(p => p.wear).length, care = healCost(sv), ill = sv.blueprint.units.filter(u => healCost(sv, u.id)).length;
   const used = sv.blueprint.pieces.filter(p => !p.inactive && p.wear && trapCapacity(p.kind));
   const spent = used.filter(p => trapDepletion(p) === 1).length;
@@ -53,6 +54,8 @@ export function Between() {
       <p className="room"><Icon n="people" size={18} /> {here} of {Math.max(room, here)} defenders. {more === null ? 'That is all the yard can feed this wave.' : `Your walls shelter ${room}. Add ${more} credits of wood or stone to make room for one more.`}</p>
       <p className="warning"><Icon n="warn" size={18} /> {next.warning}</p>
       {learned && <p className="warning rival"><Icon n="captain" size={18} /> <span>{learned}</span></p>}
+      <div className="chores">{(Object.keys(CALLS) as Call[]).filter(k => sv.wave >= CALLS[k].from || sv.calls?.[k]).map(k => { const had = !!sv.calls?.[k], { name, price } = CALLS[k];
+        return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><Icon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>
       <Coming s={s} />
       <p className="dim">Score {Math.round(sv.score)}. {sv.wave <= 10 ? `${10 - sv.wave + 1} to go.` : 'Past the tenth wave, every wave counts for your best.'}</p>
     </>

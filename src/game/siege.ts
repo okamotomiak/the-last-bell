@@ -72,7 +72,7 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
   const groups = Array.from({ length: x.waves }, (_, w) => order.map((type, i) => ({ type, t: w * x.gap + i * (order === original ? .6 : Math.min(.6, x.gap / order.length)), count: Math.floor(x.people[type] / x.waves) + (w < x.people[type] % x.waves ? 1 : 0) }))).flat().filter(g => g.count).sort((a, b) => a.t - b.t);
   const s = x.stones, impacts = s ? Array.from({ length: s.count }, (_, i) => ({ t: s.first + i * s.gap, from: [s.aim * 0.5, 3.5, 17] as [number, number, number], target: [s.aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.5, s.height, 0] as [number, number, number], mass: s.mass, flight: Math.max(0.4, 17 / s.speed) })) : [];
   return {
-    ...base, yard, build, entry: big ? BIG.entry : base.entry, duration: x.duration, objective: x.bell, groups, impacts, engines, weather: x.weather,
+    ...base, yard, build, entry: big ? BIG.entry : base.entry, duration: x.duration, objective: x.bell, groups, impacts, engines, weather: x.weather, calls: { horn: 2, eagle: 2 },
     lesson: x.bell ? 'Your yard, your siege' : 'No budget, no bell to lose', bell: custom ? bellOn(base.bell, terrain) : x.shape === 'stair' ? [0, 0.9, -6.6] : base.bell,
     terrain,
     moats: x.moat ? [{ x0: yard.x0, x1: yard.x1, z0: build.z1 - 2.9, z1: build.z1 - 0.5 }] : [],

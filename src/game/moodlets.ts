@@ -102,6 +102,12 @@ const shaken: Record<Fear, string> = {
   arrows: 'arrows flying close by', stones: 'stones flying close by', fire: 'burning oil', breaking: 'things breaking apart nearby', engine: 'a siege engine being wrecked nearby', beast: 'a zombie bear close by',
 };
 
+/** What goes through the mind of a creature. It is the rider who worries. */
+const BEASTS: Record<string, [MoodIcon, string, string?]> = {
+  warhorse: ['calm', 'It has done this before. It listens to the knees of its rider.'], bayHorse: ['calm', 'It keeps its stride and lets the archer do the work.'],
+  griffin: ['calm', 'It watches the towers and waits to be asked.'], giantEagle: ['calm', 'It owes the castle one favour, and it will go home after that.'],
+  batSwarm: ['zombie', 'All it wants is to be somewhere darker.'], harpy: ['zombie', 'It is looking for somebody who stands alone.'], wyvern: ['zombie', 'It is hungry, and people who work engines cannot run.'],
+};
 /** Read the same morale thresholds as combat, using only the selected replay tick. */
 export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = injuriesAt(r, b.id, tick)): Moodlet[] {
   if (b.kind !== 'unit' || !alive(b, tick) || (indexOf(r).down.get(b.id) ?? Infinity) <= tick) return [];
@@ -109,6 +115,7 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   if (state === 'down') return [];
   if (b.type === 'zombie') return [thought('zombie', 'This zombie is only thinking about dinner.')];
   if (b.type === 'zombear') return [thought('zombie', 'It smells somebody alive. Nothing else matters to it.')];
+  const beast = BEASTS[b.type ?? '']; if (beast) return [thought(...beast)];
   if (b.type === 'golem') return [thought('zombie', 'Stone does not feel fear. It walks until its core goes dark.')];
   if (b.type === 'dornak') return [state === 'retreat'
     ? note!.reason.startsWith('Charging') ? thought('worried', 'That hurt. The Dornak turns on whoever did it.', 'Angry') : thought('fleeing', 'Nobody drives the Dornak any more. It wants grass and quiet.', 'Going home')

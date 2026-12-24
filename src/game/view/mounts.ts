@@ -23,7 +23,7 @@ export class Mounts {
   begin() { for (const p of this.packs.values()) { for (let i = 0; i < p.used; i++) p.pool[i].mesh.visible = false; p.used = 0; } this.seats.clear(); }
   request(k: Creature) {
     let p = this.packs.get(k); if (p) return p; this.packs.set(k, p = { pool: [], used: 0 });
-    loader.loadAsync(`/actors/${CREATURES[k]}.glb`).then(({ scene }) => { this.install(k, scene.children[0] as Body); this.redraw?.(); }).catch(e => console.warn('No model for', k, e)); return p;
+    loader.loadAsync(`/actors/${k}.glb`).then(({ scene }) => { this.install(k, scene.children[0] as Body); this.redraw?.(); }).catch(e => console.warn('No model for', k, e)); return p;
   }
   install(k: Creature, base: Body) { const p = this.packs.get(k) ?? { pool: [], used: 0 } as Pack; p.base = base; p.rig = new MountRig(base.userData as unknown as Bones, k); this.packs.set(k, p); }
   /** True once it is drawn. Until the model is there the painter puts something plain in its place. */

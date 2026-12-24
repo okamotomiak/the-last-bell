@@ -1,5 +1,6 @@
 'use client';
 import { BattleCalls, RoadOrders } from '../campaign/BattleCalls.tsx';
+import { isMount } from '../../sim/roster.ts';
 import { carts } from '../../sim/campaign.ts';
 import { humanName, namesIn, rosterLabel } from '../names.ts';
 import { fellShort, goalOf, taskText } from '../../sim/goals.ts';
@@ -10,7 +11,7 @@ import { treatment } from '../trials.ts';
 import { chooseAll, MANY, squadOf } from '../squad.ts';
 import { label, pieceLabel, type Fighter, type UnitKind } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
-import { canOrder, command, jump, leap, orderLimits, rush, seek, SPEEDS, step, toggle } from '../actions.ts';
+import { canOrder, command, helpers, jump, leap, orderLimits, rush, seek, SPEEDS, step, toggle } from '../actions.ts';
 import { alive, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
 import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
 import { RAIDERS, clock, coming, isDown, isFoe, marksOf, nextWave, raidRanks, runsOf, threatAt } from '../story.ts';
@@ -92,6 +93,7 @@ export function Orders() {
         {can.sally && <Cmd i={3} reason={limits[3]} n={o.sally ? 'hold' : 'sally'} text={o.sally ? 'Return' : 'Sally out'} on={o.sally} title={o.sally ? 'Call melee troops back' : 'Send melee troops out to fight attackers and wreck engines'} />}
         {can.fire && <Cmd i={4} reason={limits[4]} n="fire" text={o.fire ? 'Fire on' : 'Fire arrows'} on={o.fire} title="Archers light their arrows" />}
         {can.gates.length > 0 && <Cmd i={5} n="gate" text={all ? 'Shut gates' : 'Open gates'} on={can.gates.some(id=>o.open.includes(id))} title={all ? 'Shut every gate and raise every bridge' : 'Open every gate and lower every bridge'} />}
+        {helpers().map(h => <Cmd key={h.who} i={h.i} n={h.who === 'horn' ? 'reliefCavalry' : 'giantEagle'} text={h.who === 'horn' ? 'Blow the horn' : 'Call the eagle'} reason={h.reason} state={h.state} title={RAIDERS[h.who === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} />)}
       </div>
     </div>
   );
@@ -154,7 +156,7 @@ export function Run() {
   useTick(); const { rec: r, review, meet, coach, news, skipping, patient, set, tool } = usePick('rec', 'review', 'meet', 'coach', 'news', 'skipping', 'patient', 'set', 'tool'), c = player.cursor, over = r?.result && c >= r.result.tick ? r.result : null;
   useEffect(() => { let lock: { release(): Promise<void> } | undefined, off = false; void (navigator as { wakeLock?: { request(t: 'screen'): Promise<typeof lock & object> } }).wakeLock?.request('screen').then(l => { if (off) void l.release(); else lock = l; }).catch(() => {}); return () => { off = true; void lock?.release().catch(() => {}); }; }, []);
   // each new kind of raider or engine is introduced once, after the tutorial
-  const fresh = r && coach < 0 && (!news || news.startsWith('raid:')) && c > SETTLE ? r.bodies.find(b => b?.side === 'raid' && b.type && ['unit', 'engine'].includes(b.kind) && b.type !== 'crew' && alive(b, c) && !useGame.getState().seen.includes(`raid:${b.type}`)) : null; useEffect(() => { if (fresh) meet(`raid:${fresh.type}`); }, [fresh, meet]);
+  const fresh = r && coach < 0 && (!news || news.startsWith('raid:')) && c > SETTLE ? r.bodies.find(b => b?.side === 'raid' && b.type && ['unit', 'engine'].includes(b.kind) && b.type !== 'crew' && !isMount(b.type) && alive(b, c) && !useGame.getState().seen.includes(`raid:${b.type}`)) : null; useEffect(() => { if (fresh) meet(`raid:${fresh.type}`); }, [fresh, meet]);
   return <><Hint />{r?.scenario.convoy&&!over&&!skipping&&<BattleCalls r={r} cursor={c}/>}{skipping && !over ? <div className="panel catching skip" role="status"><Icon n="next" size={18} /><span>{patient ? 'No way in' : 'No way in, skipping ahead'}</span><button type="button" className="btn" onClick={() => set({ patient: !patient })}>{patient ? 'Skip ahead' : 'Watch it'}</button></div> : <Catching />}<div className="above run">{over ? <div className="panel verdict rise" role="status">{r!.scenario.objective && <ResultBell won={over.won} />}<p className={over.won ? 'good' : 'bad'}>{over.won ? (r!.scenario.convoy ? over.reason : r!.scenario.objective ? 'The bell still stands' : 'Run complete') : r!.scenario.id==='edrun-ash' ? over.reason : 'The bell is lost'}</p><button type="button" className="go" onClick={review}>{over.won ? 'See how it went' : 'See why'}</button></div> : tool !== 'select' ? <><Tip /><Adjust /></> : <Orders />}</div></>;
 }
 export const breaks = (r: Recording, tick: number) => r.events.filter(e => e.tick <= tick && isFailure(e) && e.type !== 'shift').length;

@@ -72,9 +72,9 @@ function skirmish(us: Units, u: Person, m: Person) {
     w.tight = +!way; const e = S.s.entry; if (way) send(us, m, way[0], way[2], .5, 'Circling'); else { const x = (e.x0 + e.x1) / 2 + Math.sin(t * .011 + u.i) * Math.min(4, (e.x1 - e.x0) / 2 - 1), z = (e.z0 + e.z1) / 2; send(us, m, x, z, .6, 'Falling back to open ground'); }
   }
   if (!f) { u.yaw += wrap(m.yaw - u.yaw) * .1; u.pose = SEATED.ride; us.note(u, 'seek', w.tight ? 'No room to turn, falling back' : 'Riding round'); return; }
-  // the horse keeps its line, only the archer turns
+  // the horse keeps its line, only the archer turns. An arrow flies where `loose` sends it, whatever the horse is doing
   u.yaw += wrap(Math.atan2(f.x - u.x, f.z - u.z) - u.yaw) * .14; us.note(u, 'shoot', `Shooting at ${us.name(f)} from the saddle`); const d = far(f, u);
-  us.swing(u, 176 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + .15, f.z], [f.vx - m.vx * .9, 0, f.vz - m.vz * .9], .03 + d * .0012, u.side === 'home' && S.orders.fire)); if (u.pose !== ANIM.shoot) u.pose = SEATED.ride;
+  us.swing(u, 176 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + .15, f.z], [f.vx, 0, f.vz], .03 + d * .0012, u.side === 'home' && S.orders.fire)); if (u.pose !== ANIM.shoot) u.pose = SEATED.ride;
 }
 
 // ---- the relief knights ----
@@ -127,13 +127,13 @@ export function mounted(us: Units, u: Person): boolean {
 // ---- calls for help ----
 export type Call = 'horn' | 'eagle';
 /** Blows the horn or whistles for the eagle, once for each one there is. A horn that nobody could ride in on is not used up. */
-export function call(us: Units, who: Call): boolean {
-  const S = us.sim, left = (S.s.calls?.[who] ?? 0) - us.calls[who], at = S.pos(S.bell); if (left <= 0) return false;
-  if (who === 'eagle') { if (us.list.some(o => o.type === 'giantEagle' && able(o))) return false; us.calls.eagle++; const y = S.s.yard, B = S.s.bell, u = us.summon('giantEagle', clamp(B[0] + 2, y.x0 + 1, y.x1 - 1), 7, y.z0 + .6); u.nerve = Infinity; soar(us, u, [B[0], 7, B[2]]); S.emit('order', 'bell', 'A giant eagle answers the call', at); return true; }
+export function call(us: Units, who: Call, paid = false): boolean {
+  const S = us.sim, left = paid ? 1 : (S.s.calls?.[who] ?? 0) - us.calls[who], at = S.pos(S.bell); if (left <= 0) return false;
+  if (who === 'eagle') { if (us.list.some(o => o.type === 'giantEagle' && able(o))) return false; us.calls.eagle++; const y = S.s.yard, B = S.s.bell, u = us.summon('giantEagle', clamp(B[0] + 2, y.x0 + 1, y.x1 - 1), 7, y.z0 + .6); u.nerve = Infinity; soar(us, u, [B[0], 7, B[2]]); S.emit('order', 'bell', 'A giant eagle answers the call', at, { other: 'eagle' }); return true; }
   if (us.relief) return false; const n = S.nav, Y = S.s.yard, raid = us.list.filter(o => o.side === 'raid' && able(o) && !o.mem.ride), e = S.s.entry, to = raid.length ? raid.reduce((a, o) => [a[0] + o.x / raid.length, a[1] + o.z / raid.length], [0, 0]) : [(e.x0 + e.x1) / 2, e.z0]; let best = 1e9, pick: [number, number] | undefined;
   for (const x of [Y.x0 + .7, Y.x1 - .7]) for (let z = Math.min(e.z0, Y.z1 - 1); z > S.s.bell[2]; z -= 1.5) { const c = n.cell(x, z); if (c < 0 || n.blocked[1][c] || raid.some(o => Math.hypot(o.x - x, o.z - z) < 3)) continue; const r = n.path(x, z, to[0], to[1], 1.6, 1, 1, { links: false }); if (r.ok && r.cost < best) { best = r.cost; pick = [x, z]; } }
   if (!pick) { S.emit('noway', 'bell', 'Both flanks are blocked. The relief knights cannot ride in', at); return false; }
-  us.calls.horn++; us.relief = { x: pick[0], z: pick[1], left: RELIEF.knights, next: S.tick, until: S.tick + RELIEF.waits }; S.emit('order', 'bell', `The horn sounds. Relief knights on the ${pick[0] < (Y.x0 + Y.x1) / 2 ? 'left' : 'right'} flank`, at); return true;
+  us.calls.horn++; us.relief = { x: pick[0], z: pick[1], left: RELIEF.knights, next: S.tick, until: S.tick + RELIEF.waits }; S.emit('order', 'bell', `The horn sounds. Relief knights on the ${pick[0] < (Y.x0 + Y.x1) / 2 ? 'left' : 'right'} flank`, at, { other: 'horn' }); return true;
 }
 /** One after another, each only when the last has cleared the way in. */
 export function ridingIn(us: Units) {

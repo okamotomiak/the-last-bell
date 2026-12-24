@@ -216,7 +216,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   mason: { cost: 12, name: 'Mason', hp: 3, blurb: 'Repairs joints and puts out fires during the siege.' },
   crossbow: { cost: 18, name: 'Crossbow', hp: 3, blurb: 'Slow to load. The bolt goes through shields and hits twice as hard.' },
   knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
-  pikeman: { cost: 16, name: 'Pikeman', hp: 3, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
+  pikeman: { cost: 16, name: 'Pikeman', hp: 4, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
   griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies over the wall to hold a tower that has been cut off. Needs a clear place to land.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Works in the nearest building with a free place, and hides when raiders get in.' },
 };
@@ -268,7 +268,7 @@ export function woundOrigin(by: string, body: Pick<import('./tune.ts').BodyMeta,
   if (body?.animal) return fittings[body.animal].label + ' ' + by.split('-').at(-1)!.padStart(2, '0');
   if (body?.kind === 'unit') return body.nameId ?? by;
   const piece = body?.fitting ?? bp.pieces.find(p => p.id === by);
-  if (!body && !piece && !/^[a-z]+-\d+$/.test(by)) return undefined;
+  if (!body && !piece && !/^[a-zA-Z]+-\d+$/.test(by)) return undefined;
   return pieceLabel(by, piece);
 }
 

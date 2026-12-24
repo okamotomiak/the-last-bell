@@ -29,9 +29,11 @@ export const limpOf = (w: readonly Scar[], kind: BodyKind = 'golem') => { const 
 /** Time one blow or one shot takes. A bow needs both arms, a sword mostly the right one. */
 export const gripOf = (w: readonly Scar[], bow: boolean) => { const l = has(w, 'armL'), r = has(w, 'armR'); return l && r ? 2 : bow ? (l || r ? 1.5 : 1) : r ? 1.7 : l ? 1.2 : 1; };
 
-export const BODY_KINDS = ['person', 'zombie', 'orc', 'troll', 'golem', 'warg', 'dornak'] as const;
+export const BODY_KINDS = ['person', 'zombie', 'orc', 'troll', 'golem', 'warg', 'dornak', 'winged'] as const;
 export type BodyKind = typeof BODY_KINDS[number];
-export const bodyKind = (type?: string): BodyKind => BODY_KINDS.find(k => k === (type === 'orcbow' ? 'orc' : type === 'zombear' ? 'warg' : type)) ?? 'person';
+/** Whose body somebody has, when it is not their own kind. */
+const SAME: Record<string, BodyKind> = { orcbow: 'orc', zombear: 'warg', siegeGiant: 'troll', griffin: 'warg', warhorse: 'warg', bayHorse: 'warg', batSwarm: 'winged', giantEagle: 'winged', harpy: 'winged', wyvern: 'winged' };
+export const bodyKind = (type?: string): BodyKind => SAME[type!] ?? BODY_KINDS.find(k => k === type) ?? 'person';
 export const wearsHelmet = (kind: BodyKind) => kind === 'person' || kind === 'orc';
 
 const upright: Record<Part, string> = { head: 'Head', body: 'Chest', armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' };
@@ -44,8 +46,9 @@ const quadruped: Record<Part, string> = {
 const stonework: Record<Part, string> = {
   head: 'Brow', body: 'Rune core', armL: 'Left shoulder joint', armR: 'Right shoulder joint', legL: 'Left knee joint', legR: 'Right knee joint',
 };
+const winged: Record<Part, string> = { ...upright, body: 'Body', armL: 'Left wing', armR: 'Right wing' };
 export const fourLegs = (kind: BodyKind) => kind === 'warg' || kind === 'dornak';
-export const partName = (part: Part, kind: BodyKind) => (fourLegs(kind) ? quadruped : kind === 'golem' ? stonework : upright)[part];
+export const partName = (part: Part, kind: BodyKind) => (fourLegs(kind) ? quadruped : kind === 'golem' ? stonework : kind === 'winged' ? winged : upright)[part];
 export function woundText(w: { part: Part | 'shield'; how: Harm; old?: boolean; off?: boolean }, kind: BodyKind = 'person'): string {
   if (w.part === 'shield') return 'Arrow in the shield';
   if (w.off) return kind === 'golem' ? `${upright[w.part]} broken off` : `${partName(w.part, kind)} torn off`;
@@ -68,7 +71,7 @@ export function effects(w: readonly Scar[], bow: boolean, kind: BodyKind = 'pers
   if (arms + legs < 4) return fourLegs(kind) ? [arms + legs > 2 ? 'limping on three legs' : 'dragging itself along', arms < 2 ? 'weaker swipes, cannot climb or pin anybody' : grip > 1 ? 'slower to bite' : legs ? '' : 'cannot climb'].filter(Boolean)
     : [legs < 2 ? 'dragging itself along' : pace < 1 ? 'limping' : '', lost(w, 'armR') ? 'one weak fist to strike with' : grip > 1 ? 'slower to strike' : ''].filter(Boolean);
   const movement = pace < .6 ? 'can barely walk' : pace < 1 ? 'limping' : '';
-  const attack = kind === 'dornak' ? 'slower to ram' : kind === 'warg' ? 'slower to bite' : grip >= 1.5 ? (bow ? 'slow to draw the bow' : 'hardly able to swing') : 'a weak left arm';
+  const attack = kind === 'dornak' ? 'slower to ram' : kind === 'warg' ? 'slower to bite' : kind === 'winged' ? 'slower to strike' : grip >= 1.5 ? (bow ? 'slow to draw the bow' : 'hardly able to swing') : 'a weak left arm';
   return [movement, grip > 1 ? attack : ''].filter(Boolean);
 }
 /** Reads a saved list. Anything odd throws. */

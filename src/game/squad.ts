@@ -22,7 +22,7 @@ export const choose = (ids: string[]) => { if (ids.length) G().set({ squad: ids,
 export const toggleOne = (id: string) => { const was = squadOf(G()), now = was.includes(id) ? was.filter(i => i !== id) : [...was, id]; if (now.length) choose(now); else G().set({ sel: null, squad: [] }); };
 /** Everyone of a kind, or every soldier there is. */
 export const chooseAll = (kind?: string) => { const r = G().rec; if (r) choose(soldiers(r).filter(b => !kind || b.type === kind).map(b => b.id)); };
-export const MANY: Partial<Record<UnitKind, string>> = { archer: 'archers', guard: 'guards', mason: 'masons', crossbow: 'crossbows', knight: 'knights', pikeman: 'pikemen' };
+export const MANY: Partial<Record<UnitKind, string>> = { archer: 'archers', guard: 'guards', mason: 'masons', crossbow: 'crossbows', knight: 'knights', pikeman: 'pikemen', griffinKnight: 'griffin knights' };
 /** The barracks that is selected, if one is. Its flag goes wherever the next press lands. */
 export const hallOf = (g: Pick<Game, 'sel' | 'ledger' | 'phase'>) => (g.phase === 'run' && g.sel?.startsWith('barracks-') && g.ledger?.sites[g.sel] ? g.sel : null);
 /** Every barracks there is, the one with the shortest line first. */

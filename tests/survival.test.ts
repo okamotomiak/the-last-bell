@@ -85,7 +85,7 @@ test('the first ten waves introduce the promised threats and the endless mix dep
   assert.equal(wave(9).groups.find(g => g.type === 'dornak')?.count, 1);
   assert.ok(!wave(9).weather!.rain && Math.hypot(...wave(9).weather!.wind) > 4);
   assert.deepEqual(types(10), ['ram', 'tower', 'tower', 'trebuchet', 'trebuchet']);
-  assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'bowman', 'captain', 'footman', 'ladder', 'shield']);
+  assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'bowman', 'captain', 'footman', 'ladder', 'sapper', 'shield', 'stealthGrappler']);
   const hard = survivalScenario({ ...start, difficulty: 'hard', wave: 2 });
   assert.equal(hard.engines![0].hp, wave(2).engines![0].hp!);
   assert.equal(count(hard), 14); // 102 points, including the crewed catapult

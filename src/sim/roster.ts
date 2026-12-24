@@ -25,7 +25,7 @@ export const TROOP_COST = {
   crew: 2, zombie: 3, footman: 4, torch: 5, warg: 5, ladder: 6, axeman: 6,
   orc: 6, bowman: 6, orcbow: 7, shield: 8, captain: 14, troll: 20, golem: 40,
   zombear: 15, dornak: 50,
-  sapper: 8, stealthGrappler: 10, mountedArcher: 14, batSwarm: 9, powderGoblin: 8, siegeGiant: 32, necromancer: 18, harpy: 14, wyvern: 34,
+  sapper: 7, stealthGrappler: 7, mountedArcher: 14, batSwarm: 5, powderGoblin: 6, siegeGiant: 24, necromancer: 18, harpy: 18, wyvern: 32,
   // paid for with their rider, or by the call that brings them
   reliefCavalry: 0, giantEagle: 0, warhorse: 0, bayHorse: 0, griffin: 0,
 } as const satisfies Record<RaiderType, number>;

@@ -13,7 +13,7 @@ export const PIKE = 3.8, POINT = 2.75, INSIDE = 1.25;
 /** The point covers this much to either side, and swings round this far in a tick. */
 const ARC = .34, TURN = .02;
 /** Ticks of standing still before the butt is set against the ground, and ticks from one thrust to the next. */
-const SET = 40, THRUST = 78;
+const SET = 40, THRUST = 66;
 
 /** Set, with the point where he looks. */
 export const braced = (us: Units, u: Person) => u.type === 'pikeman' && able(u) && !u.climb && !u.vault && !u.mem.hidden && us.sim.tick - Number(u.mem.set ?? Infinity) >= SET;
@@ -32,18 +32,19 @@ export function points(us: Units) {
   const S = us.sim, t = S.tick, men = us.list.filter(u => braced(us, u)); if (!men.length) return;
   for (const o of us.list) {
     if (o.b.gone || o.hp <= 0 || o.state === 'down' || o.mem.ride || t < Number(o.mem.spitted ?? 0)) continue;
-    const heavy = o.type === 'dornak', pace = Math.hypot(o.vx, o.vz); if (!o.leap && !(heavy && pace > .3) && pace < 2.6) continue;
+    const heavy = o.type === 'dornak', pace = Math.hypot(o.vx, o.vz); const quick = !!o.leap || heavy || pace >= 2.6; if (heavy ? pace <= .3 : pace < 1) continue;
     // a Dornak's middle is well behind its brow, and the brow is what arrives
     const nose = heavy ? { ...o, x: o.x + Math.sin(o.yaw) * 1.6, z: o.z + Math.cos(o.yaw) * 1.6 } as Person : o;
-    const on = men.filter(u => { if (u.side === o.side) return false; const d = Math.hypot(nose.x - u.x, nose.z - u.z) || 1, closing = (o.vx * (u.x - nose.x) + o.vz * (u.z - nose.z)) / d; return closing > (heavy ? .15 : 1) && covers(us, u, nose); });
+    const on = men.filter(u => { if (u.side === o.side) return false; const d = Math.hypot(nose.x - u.x, nose.z - u.z) || 1, closing = (o.vx * (u.x - nose.x) + o.vz * (u.z - nose.z)) / d; return closing > (heavy ? .15 : quick ? 1 : .6) && covers(us, u, nose); });
     if (!on.length) continue;
-    const u = on[0], held = on.length > 1 && on.some(k => ranked(us, k)); o.mem.spitted = t + (heavy ? 60 : 45);
+    const u = on[0], held = on.length > 1 && on.some(k => ranked(us, k)); if (!quick && !held) continue; // one man can be walked round
+    o.mem.spitted = t + (heavy ? 60 : 45);
     const say = held ? 'Ran onto a wall of pikes' : 'Ran onto a pike', dir: [number, number, number] = [Math.sin(u.yaw), 0, Math.cos(u.yaw)];
     S.exchange({ tick: t, from: u.b.slot, to: o.b.slot, bash: false, result: 'hit', pos: [(u.x + nose.x) / 2, o.y + .1, (u.z + nose.z) / 2] });
     u.mem.jolt = t;
     if (heavy) { us.hurt(o, held ? 4 : 1.5, u.id, say, 'cut', 'body', dir); if (held && o.hp > 0) { us.root(o, 45); flinch(us, o, 'Stopped by a wall of pikes'); } continue; }
     if (held) { const v = o.b.rb.linvel(); o.b.rb.setLinvel({ x: v.x * .1 + dir[0] * .8, y: Math.min(v.y, 0), z: v.z * .1 + dir[2] * .8 }, true); o.leap = undefined; }
-    us.hurt(o, held ? 3 : 1, u.id, say, 'cut', 'body', dir); if (held && o.hp > 0) us.topple(o, say, u.id);
+    us.hurt(o, held && quick ? 3 : 1, u.id, say, 'cut', 'body', dir); if (held && quick && o.hp > 0) us.topple(o, say, u.id);
   }
 }
 
@@ -68,8 +69,8 @@ export function pikeBrain(us: Units, u: Person) {
   us.root(u); us.note(u, 'fight', `Holding off ${us.name(f)}`);
   us.swing(u, THRUST, ANIM.strike, () => {
     if (f.b.gone || f.state === 'down' || !covers(us, u, f, POINT + .15)) return;
-    const n = ranked(us, u), hit = S.rand(t, u.i + 50) < (n ? .62 : .42) * us.combat(u).hit;
-    if (hit) us.hurt(f, 1, u.id, `Struck by ${us.name(u)}’s pike`, 'cut', undefined, [f.x - u.x, 0, f.z - u.z]);
+    const n = ranked(us, u), hit = S.rand(t, u.i + 50) < (n ? .72 : .48) * us.combat(u).hit;
+    if (hit) us.hurt(f, n ? 2 : 1, u.id, `Struck by ${us.name(u)}’s pike`, 'cut', undefined, [f.x - u.x, 0, f.z - u.z]);
     if (f.hp > 0) us.push(f, [f.x - u.x, 0, f.z - u.z], n ? 2 : 1.1, u.id);
   }, f);
   if (Number(u.pose) === ANIM.strike) { u.pose = hold; u.poseT = Math.min(.999, .5 + u.poseT / 2); }

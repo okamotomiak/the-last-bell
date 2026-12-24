@@ -239,7 +239,7 @@ export class Simulation {
       }
       this.forceFrame=true;
     }
-    else if (cmd.type === 'summon') { call(this.units, cmd.who); this.forceFrame = true; }
+    else if (cmd.type === 'summon') { if (this.realm) this.realm.summon(cmd.who); else call(this.units, cmd.who); this.forceFrame = true; }
     else if(cmd.type==='lever')this.machines.summon(cmd.id,cmd.cancel);
     else if (cmd.type === 'rope') this.rigging.order(cmd.id, cmd.action);
     else if (cmd.type === 'rig') this.rigging.configure(cmd.id, cmd.rig);

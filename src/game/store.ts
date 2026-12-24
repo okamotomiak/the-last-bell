@@ -7,7 +7,8 @@ import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
 import { SPEC, cost, stoneUnits, isStone, label, pairKey, fasteningKey, runError, used, type Blueprint, type Box, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
 import { SETTLE, HZ, timeOf, ropeKey, type Command, type RopeEdit } from '../sim/tune.ts';
 import { dialsToOptions } from '../sim/simulator.ts';
-import { applyResult, fundTrap, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
+import type { Call } from '../sim/saddle.ts';
+import { applyResult, bespeak, fundTrap, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
 import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
@@ -184,6 +185,7 @@ interface State {
   begin: (d: Difficulty, army?: Army) => void;
   beginLong: (d: Level, army?: Army) => void;
   promote: (id:string,path:number,at:number) => void;
+  bespeak: (who: Call) => void;
   mend: (id?: string) => void;
   heal: (id?: string) => void;
   clear: (id?: string) => void;
@@ -419,6 +421,7 @@ export const useGame = create<State>((set, get) => {
       const bp = {...s.bp,units:s.bp.units.map(x=>x===u?{...x,career}:x)};
       remember({sv:{...s.sv,blueprint:bp},bp});
     },
+    bespeak: who => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = bespeak(s.sv, who); if (typeof sv === 'string') return s.say(sv); remember({ sv }); },
     mend: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = repair(s.sv, id); if (sv === s.sv) return s.say('Not enough credits for that repair'); remember({ sv, bp: sv.blueprint }); },
     resetTrap: id=>{
       const s=get(); if(!s.sv||s.phase!=='build'||s.sid!=='survival')return;

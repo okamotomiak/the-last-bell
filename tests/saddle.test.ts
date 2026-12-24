@@ -13,6 +13,9 @@ test('a horse archer circles in the open and shoots while the horse keeps its li
     assert.ok(round > 4, `went round ${round.toFixed(1)}`); assert.ok(side > 60, `${side} ticks of sideways aim`); assert.ok(off < 1.1, `the horse slid ${off.toFixed(2)}`); assert.ok(stray < .25, `${stray}`);
   } finally { g.free(); }
 });
+test('her arrows go where she looks, however fast the horse runs', () => {
+  const g = stage(null, [['guard', 0, -5]]); try { for (const o of g.us.home) o.hp = o.maxHp = 50; g.us.recruit('mountedArcher', 0, 11); g.step(28 * 60); const off = ([...g.shots.values()] as unknown as { from: number[]; vel: number[] }[]).map(k => Math.abs(k.from[0] + k.vel[0] * (k.from[2] + 5) / -k.vel[2])), mean = off.reduce((a, b) => a + b, 0) / off.length; assert.ok(off.length >= 6 && mean < .8, `${mean} m beside him, ${off.length} arrows`); } finally { g.free(); }
+});
 test('losing the rider sends the horse away, and losing the horse puts the rider on foot', () => {
   const g = stage(null, [['guard', 0, -5]]), k = stage(null, [['guard', 0, -5]]); try {
     const u = g.us.recruit('mountedArcher', 0, 7); g.step(60); g.us.hurt(u, 9, 'x', 'Test', 'arrow'); g.step(5); const h = g.of('bayHorse')[0]; assert.equal(h.state, 'retreat'); assert.ok(g.step(900, () => h.b.gone), g.told());

@@ -7,7 +7,7 @@ import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensi
 import { add as plus, axisQ, dist, qmul, rot, v } from './math.ts';
 import { rebuildBatches } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
-import { saved } from './saddle.ts';
+import { call, saved, type Call } from './saddle.ts';
 import { raidBodies, HANDS, cleanRig, knotAt } from './model.ts';
 import { cableFor } from './cablePhysics.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
@@ -17,7 +17,7 @@ import { march, standing } from './defenders.ts';
 import { bodyKind, limpOf, gripOf } from './wounds.ts';
 import { learn, observe } from './scouting.ts';
 import { promote } from './veterans.ts';
-import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
+import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, HELP, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
 const REFUND = 0.5, GRACE = 10 * HZ, ALARM = 4 * HZ;
@@ -614,6 +614,12 @@ export class Realm {
     S.emit('repair',p.id,bill.name+' is ready',[p.x,p.y,p.z]);
   }
 
+  /** Sends for help. Goods are only taken when somebody comes. */
+  summon(who: Call) {
+    const { name, price, needs, rest } = HELP[who], s = this.s, lock = IDEAS.find(i => i.id === needs)!, wait = Math.ceil((s.called?.[who] ?? 0) - s.time), g = short(s.stock, price);
+    if (this.sim.result) return; if (!s.known.includes(needs)) return this.no(`${lock.name} has to be worked out first`); if (wait > 0) return this.no(`${name} can be used again in ${wait} s`); if (g) return this.no(`Not enough ${g}`);
+    if (call(this.sim.units, who, true) && this.pay(price)) { s.called = { ...s.called, [who]: s.time + rest }; this.dirty = true; }
+  }
   // ---- waves ----
   private assessRaid() {
     const S = this.sim, s = this.s;

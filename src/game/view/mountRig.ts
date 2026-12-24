@@ -6,7 +6,7 @@ import { WING } from '../../sim/air.ts';
 import { SEAT } from '../../sim/saddle.ts';
 import { frameAt, type Recording } from '../recording.ts';
 
-export const CREATURES = { warhorse: 'warhorse', bayHorse: 'bayHorse', griffin: 'griffin', wyvern: 'wyvern', giantEagle: 'eagle', harpy: 'harpy', batSwarm: 'bat' } as const;
+export const CREATURES = { warhorse: 1, bayHorse: 1, griffin: 1, wyvern: 1, giantEagle: 1, harpy: 1, batSwarm: 1 } as const;
 export type Creature = keyof typeof CREATURES;
 export const creature = (type?: string): type is Creature => !!type && type in CREATURES;
 export type Bones = { joints: string[]; parents: number[]; rest: number[]; tips: number[]; hang?: number[] };
