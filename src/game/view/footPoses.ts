@@ -65,7 +65,7 @@ export function giantLoads(p: number, hurling: boolean, sway: number, holds: num
   const r = stance(hurling ? HURL : LIFT, p); if (holds) { // the weight goes from foot to foot, and that is how he turns with it
     const s = Math.sin(sway * 5.5); stand(r[0] - .02 * Math.abs(s), r[1], r[2] + .04 * s, .06 * s, .07 * s, r[5], r[6], .05 * Math.max(0, s), r[8], .05 * Math.max(0, -s)); }
   // both arms go out after it, long, then down past his knees, and hang there
-  const [fwd, bend] = hurling ? rowAt(AFTER, p) : [.3, .45]; arm(true, fwd, bend, .25); arm(false, fwd + .06, bend + .05, hurling ? .12 : .25);
+  const [fwd, bend] = hurling ? rowAt(AFTER, p) : [.3, .45]; arm(true, fwd, bend, .25); arm(false, fwd + .06, bend + .05, hurling ? .12 - .5 * seg(p, .6, .72) * (1 - seg(p, .9, 1)) /* in before him, clear of the wall at his side */ : .25);
 }
 /** One arm, like a man who sweeps a table clear. His weight goes back over the right foot and comes through with the hand. */
 export function giantSwats(p: number) {
@@ -106,13 +106,13 @@ export function mounts(up: number, on: number) {
 /** Out from the wall. The battle has her in the air at once, so for the first fifth she is held back on its edge: deep into the knees with the arms swung
     behind, and up through the legs with the arms ahead. Then a tight ball once round backwards, well clear of the stone, that opens only just above the ground. */
 export function flips(u: number) {
-  const sink = seg(u, 0, .09) * (1 - seg(u, .1, .19)), push = seg(u, .1, .19), air = seg(u, .18, .25), a = -2 * Math.PI * seg(u, .19, .9), ball = seg(u, .22, .34) * (1 - seg(u, .73, .93)), open = seg(u, .78, .97);
+  const dips = seg(u, .05, .14), sink = dips * (1 - seg(u, .15, .25)), push = seg(u, .15, .25), swing = seg(u, .13, .29), air = seg(u, .24, .32), a = -2 * Math.PI * seg(u, .24, .9), ball = seg(u, .27, .39) * (1 - seg(u, .73, .93)), open = seg(u, .78, .97);
   const h = .72 + .12 * push - .3 * sink, back = -.05 - .1 * sink, [hip, knee] = legAt(-back, h - SOLE), [th, sh] = legAt(.06, .7 - SOLE);
   J[TP] = mix(.55 + .4 * sink - .75 * push, a - .2 * (1 - ball) * (1 - open) + .6 * ball + .55 * open, air); J[HP] = mix(-.2 - .25 * sink, .55 * ball - .3 * open + a / 2 /* the neck takes back half of what the trunk leans, and this is no lean */, air);
-  J[OZ] = mix(back + 2 * u, -.55 * seg(u, .2, .42) * (1 - seg(u, .55, 1)) + .4 * (1 - seg(u, .18, .3)), air);
-  J[HY] = mix(h - HIP - .07 * seg(u, 0, .18), .2 * seg(u, .2, .36) * (1 - seg(u, .42, .75)) - .12 * (1 - seg(u, .18, .3)) - .14 * open, air);
+  J[OZ] = mix(back + 2 * u, -.55 * seg(u, .25, .45) * (1 - seg(u, .55, 1)) + .4 * (1 - seg(u, .24, .36)), air);
+  J[HY] = mix(h - HIP - .07 * seg(u, 0, .18), .2 * seg(u, .26, .4) * (1 - seg(u, .42, .75)) - .12 * (1 - seg(u, .24, .36)) - .14 * open, air);
   const thigh = a + .3 * (1 - ball) * (1 - open) - 1.95 * ball + th * open, shin = .12 * (1 - ball) * (1 - open) + 2.3 * ball + sh * open; for (const r of [true, false]) { J[r ? RH : LH] = mix(hip, thigh + (r ? .08 : -.08), air); J[r ? RK : LK] = mix(knee, shin, air); J[r ? RA : LA] = mix(-(hip + knee) + .5 * push, .6 * (1 - open) - (th + sh) * open, air); }
-  for (const right of [true, false]) arm(right, mix(-1.1 * sink + 2.7 * push, 2.7 * (1 - seg(u, .2, .32)) + 1.0 * ball + 1.0 * open, air), .3 + .3 * sink + 1.3 * ball * air, .2 + .15 * sink + .25 * open);
+  for (const right of [true, false]) arm(right, mix(.9 * (1 - dips) - 1.1 * dips * (1 - swing) + 2.7 * swing, 2.7 * (1 - seg(u, .26, .38)) + 1.0 * ball + 1.0 * open, air), .3 + .3 * sink + 1.3 * ball * air, .2 + .15 * sink + .25 * open);
 }
 /** Down on both boots, deep, both hands on the ground, a beat, and up into the first stride. */
 const ALIGHTS: Rows = [[0, .7, 0, .5, 0, 0, -.3, .06, 0, .06, 0], [.09, .46, -.05, .85, -.1, 0, -.2, .02, 0, .2, 0], [.2, .36, -.08, 1.12, -.3, .1, -.55, -.12, 0, .24, 0], [.42, .38, -.06, 1.08, -.3, .1, -.75, -.14, 0, .24, 0], [.66, .55, .06, .8, .1, 0, -.6, -.14, 0, .24, 0], [.85, .72, .1, .42, .2, 0, -.25, -.14, 0, .24, 0], [1, .78, .06, .2, 0, 0, -.1, -.1, 0, .16, 0]];

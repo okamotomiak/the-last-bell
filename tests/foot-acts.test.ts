@@ -55,7 +55,9 @@ test('the grappler springs out from the wall before she turns over, and lands wi
   for (const right of [true, false]) { act('stealthGrappler', ANIM.leap, .64); const y = hand(right).y; assert.ok(y < .14, `the ${right ? 'right' : 'left'} wrist is ${y.toFixed(2)} up`); }
 });
 test('the grappler sinks into her knees on the wall before she leaps, and stays rolled up until just above the ground', () => {
-  act('stealthGrappler', ANIM.leap, .045); assert.ok(J[RK] > 1.2 && J[LK] > 1.2, `knees ${J[RK].toFixed(2)}`); assert.ok(hand(true).z < J[OZ] && hand(false).z < J[OZ], 'both arms behind her');
+  act('stealthGrappler', ANIM.leap, .07); assert.ok(J[RK] > 1.2 && J[LK] > 1.2, `knees ${J[RK].toFixed(2)}`); assert.ok(hand(true).z < J[OZ] && hand(false).z < J[OZ], 'both arms behind her');
+  act('stealthGrappler', ANIM.leap, .025); assert.ok(J[RX] < -.5 && J[RK] < 1.3, `she is thrown into it: arm ${J[RX].toFixed(2)}, knee ${J[RK].toFixed(2)}`);
+  let was = hand(true); for (let p = .035; p < .16; p += .0104) { act('stealthGrappler', ANIM.leap, p); const now = hand(true); assert.ok(now.distanceTo(was) < .6, `the hand jumps ${now.distanceTo(was).toFixed(2)} at ${p.toFixed(3)}`); was = now; }
   for (const p of [.18, .24, .3, .36]) { act('stealthGrappler', ANIM.leap, p); assert.ok(J[RK] > 1.7, `the knee opens to ${J[RK].toFixed(2)} at ${p}`); }
 });
 test('the grappler is never still between two knives, and throws with both boots flat and still on a wall half a metre thick', () => {
@@ -65,6 +67,7 @@ test('the grappler is never still between two knives, and throws with both boots
     const ankle = (s: number, h: number, k: number) => J[OZ] - s * .09 * Math.sin(J[OW]) - (.41 * Math.sin(h) + .333 * Math.sin(h + k)) * Math.cos(J[OW]), ends = [ankle(-1, J[RH], J[RK]), ankle(1, J[LH], J[LK])]; for (const z of ends) assert.ok(Math.abs(z + .035) < .05, `a boot ${z.toFixed(2)} across the wall, knife ${left} at ${p.toFixed(2)}`); assert.ok(Math.abs(J[RA] + J[RH] + J[RK]) + Math.abs(J[LA] + J[LH] + J[LK]) < .02, 'the soles are not flat'); }
   thrower.left = 3;
 });
+test('the giant brings his left arm in before him after the stone, and not down through a wall at his side', () => { for (const p of [.74, .78, .82, .86]) { act('siegeGiant', ANIM.roof, p); const x = hand(false).x; assert.ok(Math.abs(x) < .16, `the hand is ${x.toFixed(2)} out at ${p}`); } });
 test('the necromancer goes down in one fall: once his knees give he never rises again, and both hands are on the staff until it goes over', async () => {
   const { StaffFall } = await import('../src/game/view/staffFall.ts'); let low = 9, upright = -9;
   for (let t = .1; t < 1; t += .03) {
