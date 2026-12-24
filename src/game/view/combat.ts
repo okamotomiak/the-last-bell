@@ -178,6 +178,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (w.board === 'tower') { const down = seg(p, .36, .56) * (1 - seg(p, .72, .96)), load = back * (1 - seg(p, .3, .46)); F[OZ] += .08 * down - .09 * load; F[HY] -= .02 * down + .035 * load; F[TR] += .2 * down - .12 * load; F[OW] -= .16 * load; if (!open) { const o = .5 * F[OW]; F[OW] -= o; F[TY] += o; } } // before another shield the hips turn less and the chest more, so that the edge of the board does not swing into it
   // Behind a spear he sits back over the rear boot, chest still over the front knee, and that leg drives the hip in ahead of the shoulder and the shoulder ahead of the hand.
   if (spear && !shove) { const load = back * (1 - seg(p, .3, .46)); F[OZ] -= .1 * load; F[HY] += .02 * load; F[OW] -= .14 * load; F[OW] += .08 * seg(p, .36, .5) * (1 - seg(p, .7, .95)); }
+  if (open && !shove && !d.cleave && (type === 'knight' || type === 'footman')) whole(type, p, back);
   F[OX] *= 1 - shows;
   const through = open ? on : 0, jolt = open ? 0 : Math.sin(PI * clamp((p - .55) / .2, 0, 1)) * .5;
   if (shove) {
@@ -221,6 +222,16 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (w.board) shield(shows * .65, (blow.clip === 'back' ? .3 : .2), (w.board === 'tower' ? .94 : 1.1) - .2 * dog, .37, -.05, .4);
 }
 
+/** The whole man goes into the blow. A knight draws his weight back and lets it fall over the front knee with the blade. A footman, who has no room to swing in close,
+    pulls that shoulder back and turns the hip away first, and throws both in ahead of the hand.
+    Only a blow that goes home: one that a shield or a blade stops keeps him upright behind his own sword. */
+function whole(type: string, p: number, back: number) {
+  const load = back * (1 - seg(p, .3, .47)), down = seg(p, .36, .56) * (1 - seg(p, .74, .98));
+  if (type === 'knight') { F[OZ] += .1 * down - .09 * load; F[HY] += .02 * down - .02 * load; F[TP] += .16 * down - .1 * load; }
+  else { F[OW] += .08 * down - .22 * load; F[TY] += .06 * down - .2 * load; F[OZ] -= .05 * load; F[HY] += .02 * load; }
+  F[HP] = -F[TP] * .45; F[HW] = -clamp((F[OW] + F[TY]) * .85, -1.15, 1.15);
+}
+
 /** The level part of a killing cut, in the hands and the trunk. high: at what height, by: how much of it shows. */
 function level(p: number, high: number, by: number) {
   // A killing cut swoops in from the side, is level and through them as it lands, and is held a moment beyond.
@@ -232,9 +243,11 @@ function level(p: number, high: number, by: number) {
   const past = seg(p, .57, .78), yet = 1 - seg(p, .36 + .06 * low, .5 + .03 * low);
   toward(by, .32 * cut + .13 + .05 * past - .1 * yet, high + .02 + .14 * dip, .55 - .22 * down - .2 * past + .2 * yet, -.02 - (.5 + .4 * low) * dip + .19 * down, 1.5 * cut + .8 * past - .85 * yet, 0);
 }
+/** For so many ticks after it went home a killing cut still shows. */
+export const RUNS_ON = 28;
 /** What a killing cut has left in it. The next blow may begin two ticks after it lands: the blade still runs on through them first, and only then is drawn back for that one. */
 function onward(d: Duel, p: number, k: number) {
-  const s = d.since!, by = (1 - seg(s, 10, 21)) * (d.swing ? 1 - seg(p, .24, .36) : 1);
+  const s = d.since!, by = (1 - seg(s, 8, RUNS_ON)) * (d.swing ? 1 - seg(p, .3, .43) : 1); // that much steel stops slowly and is as slow to come back
   if (by > 0) { level(.55 + s * .02, d.cut! / k, by); F[OZ] = mix(F[OZ], .08, by); } // the hips stay over the front boot as long
   return by;
 }
@@ -422,15 +435,15 @@ function settle(t: number, legs: number, armed: boolean) {
 let gives = 0, catches = 0; // how far both boots stand back, to leave room for the blow, and how far the front one is set ahead to stop a fall
 /** While a killing cut goes through they stand tall over a shorter step: from bent knees the arms would fold into the chest and the blade come in low. */
 const SIDEWAYS = [-.43, 1.14, -.02, -.12, -2.35, 1.3] as const;
-const upright = (p: number) => seg(p, .34, .47) * (1 - seg(p, .8, .99));
+const upright = (p: number) => seg(p, .34, .47) * (1 - seg(p, .73, 1));
 function footwork(w: Arms, p: number, half: number, struck: number, tall: number, t: number, calm: number) {
-  const wide = .14 + .6 * w.low, step = clamp(half - .33, .17, .32) * seg(p, .2, .32) * (1 - seg(p, .64, .82)), push = seg(p, .34, .54) * (1 - seg(p, .72, .95));
+  const wide = .14 + .6 * w.low, step = clamp(half - .33, .17, .32) * seg(p, .2, .32) * (1 - seg(p, .64, .82)), push = seg(p, .34, .54) * (1 - (w === ARMS.guard ? seg(p, .6, .76) : seg(p, .72, .95))); // behind a spear the heel is down again as soon as the point is out
   // No further from the hips than a leg gets without being thrown out stiff, and low enough for the front knee to bend over its boot.
   // To strike he sets the back boot further back, pushes off from it, and brings it up after him.
   const set = .13 * seg(p, .02, .1) * (1 - seg(p, .66, .76)) * (1 - tall), follow = .19 * seg(p, .6, .66) * (1 - tall), out = PACE * calm;
   const behind = follow + Math.max(mix(-.37, -.34, tall), -wide - F[OZ] - .2 * struck + gives - set - out * (1 - pace(t, 1))), ahead = Math.min(mix(.35, .28, tall) + .5 * catches, catches + wide + .02 - F[OZ] + step - out * (1 - pace(t, 0)) - .14 * seg(p, .02, .1) * (1 - seg(p, .2, .3)));
   const low = Math.max(F[HY], ANKLE - Math.sqrt(mix(.715, .735, tall) ** 2 - ahead * ahead), ANKLE - Math.sqrt(.735 * .735 - behind * behind));
-  leg(true, behind, low, .3 + .5 * push); leg(false, ahead, low, -.3 * seg(p, .16, .28) * (1 - seg(p, .42, .54)));
+  leg(true, behind, low, .3 + .5 * push - (w === ARMS.guard ? .24 * seg(p, .6, .76) * (1 - seg(p, .88, 1)) : 0)); leg(false, ahead, low, -.3 * seg(p, .16, .28) * (1 - seg(p, .42, .54)));
 }
 
 /** Puts someone with an enemy in reach on guard, with whatever blow is in the air. p: how far their own swing has got. walk: 0 standing, 1 walking. */
@@ -465,14 +478,14 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
 
 /** Now and then an arm that hangs reaches out, each in its own time. */
 const grope = (t: number, own: number) => Math.max(0, Math.sin(t * (1.1 + .6 * own) + own * 40)) ** 2;
-/** One arm of the dead. rest: how high it hangs, gr: how far it reaches of itself, lead: whether this one goes first. */
-function claw(s: boolean, lead: boolean, grab: boolean, p: number, over: number, held: number, rest: number, gr: number) {
-  const late = lead ? 0 : .1, up = p < 0 ? 0 : seg(p, .02 + late, .32 + late) * (1 - seg(p, .36 + late, .53 + late)), q = p < 0 ? 0 : clamp((p - .35 - late) / .2, 0, 1), out = q * q * (3 - 2 * q) * (1 - seg(p, .72, 1));
+/** One arm of the dead. rest: how high it hangs, gr: how far it reaches of itself, lead: whether this one goes first, own: 0 to 1, how this one of them does it. */
+function claw(s: boolean, lead: boolean, grab: boolean, p: number, over: number, held: number, rest: number, gr: number, own: number) {
+  const late = lead ? 0 : .1, up = p < 0 ? 0 : seg(p, .02 + late + .08 * own, .32 + late) * (1 - seg(p, .36 + late, .53 + late)), q = p < 0 ? 0 : clamp((p - .35 - late) / .2, 0, 1), out = q * q * (3 - 2 * q) * (1 - seg(p, .72, 1));
   // The claws are drawn up before the chest, with the elbow bent, and are thrown out from there. They hook where they land.
-  // The one that strikes goes up beside the head as he rears, the other out ahead of him.
-  J[s ? RX : LX] = mix(mix(-rest - .8 * gr, lead ? -1.95 : grab ? -1.75 : -1.05, up), (grab ? lead ? -1.02 : -.86 : lead ? -1.18 : -.72) - .9 * J[TP] + 1.6 * over /* measured from the ground: bowed over, it still reaches ahead and not down */, out);
-  J[s ? RE : LE] = mix(-.34 - .5 * rest - .25 * gr - (lead ? 1.05 : grab ? 1 : .3) * up, (lead || grab ? -.22 : -.7) - .55 * held, out);
-  J[s ? RZ : LZ] = (s ? -1 : 1) * (.12 + .1 * rest + (grab ? .45 : .3) * up - .2 * out); J[s ? RY : LY] = 0; J[s ? WR : WL] = .45 - .35 * gr - .3 * out;
+  // Only the one that strikes is cocked, crooked, with the elbow out behind the shoulder. The other gropes ahead of him, low down.
+  J[s ? RX : LX] = mix(mix(-rest - .8 * gr, lead ? -1.15 - .55 * own : -.5 - .4 * own, up), (grab ? lead ? -1.02 : -.86 : lead ? -1.18 : -.72) - .9 * J[TP] + 1.6 * over /* measured from the ground: bowed over, it still reaches ahead and not down */, out);
+  J[s ? RE : LE] = mix(-.34 - .5 * rest - .25 * gr - (lead ? 1.75 - .45 * own : .25 + .5 * own) * up, (lead || grab ? -.22 : -.7) - .55 * held, out);
+  J[s ? RZ : LZ] = (s ? -1 : 1) * (.12 + .1 * rest + (lead ? .75 - .35 * own : .05) * up - .2 * out); J[s ? RY : LY] = 0; J[s ? WR : WL] = .45 - .35 * gr + .4 * up - .3 * out;
 }
 /** Puts a claw on the board it comes down on, at the height of the chest and no further, and lets it bounce off. far: from the shoulder to
     the wood. out: how far down it has come, near: how far the elbow is bent for it by now. */
@@ -498,14 +511,14 @@ export function hunger(p: number, seed: number, tick: number, amp: number, strid
   const gr = grope(t, (seed * 311 % 1)) * (.35 + .5 * close), gl = grope(t, (seed * 173 % 1)) * (.35 + .5 * close);
   const back = p < 0 ? 0 : seg(p, .04, .34) * (1 - seg(p, .36, .5)), u = p < 0 ? 0 : clamp((p - .33) / .22, 0, 1), fall = u * u * (3 - 2 * u) * (1 - seg(p, .74, 1));
   const missed = d?.lands?.result === 'evade', over = missed ? seg(p, .54, .68) * (1 - seg(p, .78, 1)) : 0, held = p > .55 && !missed ? 1 - seg(p, .7, .92) : 0;
-  const snap = p < 0 ? 0 : seg(p, .47, .56) * (1 - seg(p, .6, .8)), neck = bites * back, jaws = bites * snap, worry = held * Math.sin((p - .55) * 30), way = right ? 1 : -1, after = both ? seg(p, .54, .64) * (1 - seg(p, .74, 1)) : 0; // the other shoulder follows with the other hand
+  const snap = p < 0 ? 0 : seg(p, .47, .56) * (1 - seg(p, .6, .8)), neck = bites * back, jaws = bites * snap, worry = held * Math.sin((p - .55) * 30), way = right ? 1 : -1, own = seed * 607 % 1, after = both ? seg(p, .54, .64) * (1 - seg(p, .74, 1)) : 0; // the other shoulder follows with the other hand
   const board = !!d && SHIELDED.has(d.foe) && !(d.swing && (d.lands?.result === 'hit' || missed)); // against a board it stays more upright, or there would be no room for the arms
-  J[TP] = .24 + .1 * amp + .2 * close + .05 * sway - .4 * back + (board ? .04 : .34) * fall + .3 * over; // it rears up first, and then the whole of it comes down
-  J[TY] = .1 * drift + way * (both ? -.3 * back + .34 * fall - .5 * after : -.75 * back + .72 * fall); J[TR] = .14 * stride * amp + .09 * drift + way * (.12 * fall + .22 * over);
+  J[TP] = .24 + .1 * amp + .2 * close + .05 * sway - (.17 + .12 * own) * back + (board ? .04 : .34) * fall + .3 * over; // it rears up first, and then the whole of it comes down
+  J[TY] = .1 * drift + way * (both ? -.6 * back + .34 * fall - .5 * after : -.75 * back + .72 * fall); J[TR] = .14 * stride * amp + .09 * drift + way * (.12 * fall + .22 * over - (.16 + .14 * own) * back);
   J[HP] = -J[TP] * .62 - .1 * close - .16 * fall + .1 * sway + .06 * back - .3 * snap - .3 * neck + .5 * jaws; J[HW] = -J[TY] * .8 + worry * (.2 + .2 * bites); J[TY] += .17 * worry; J[TR] += .13 * worry; // it has hold of him and tears, to the one side and the other
-  // Either one claw comes down over the shoulder and the other hangs back, or both arms open wide and close on him, one after the other.
-  claw(true, right, both, p, over, held, .12 + .62 * (seed * 71 % 1) + .3 * close, gr);
-  claw(false, !right, both, p, over, held, .12 + .62 * (seed * 43 % 1) + .3 * close, gl);
+  // Either one claw comes down over the shoulder and the other hangs back, or the second follows the first.
+  claw(true, right, both, p, over, held, .12 + .62 * (seed * 71 % 1) + .3 * close, gr, own);
+  claw(false, !right, both, p, over, held, .12 + .62 * (seed * 43 % 1) + .3 * close, gl, own);
   // The arm that has no part in it takes hold of him too, a little later and lower down.
   const idle = both || p < 0 ? 0 : seg(p, .3, .5) * (1 - seg(p, .74, 1)), X = right ? LX : RX, E = right ? LE : RE; J[X] = mix(J[X], -.7 - .2 * bites - .8 * J[TP], idle * (1 - over)); J[E] = mix(J[E], -.75, idle);
   if (!d) return trails();

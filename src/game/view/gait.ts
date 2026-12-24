@@ -180,15 +180,17 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
   }
 }
 /** How long a person's steps are beside the recorded ones. The dead are in no hurry. */
-export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : type === 'stealthGrappler' ? 1.22 : type === 'powderGoblin' ? .95 : 1);
+export const stepOf = (seed: number, type?: string) => (type === 'ladder' ? 1 /* those under one ladder keep apart by as much all the way */ : .95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : type === 'stealthGrappler' ? 1.22 : type === 'powderGoblin' ? .95 : 1);
+/** Those who come side by side or under one ladder start this much of a stride after the one before them. */
+const CREW: Partial<Record<string, number>> = { ladder: .7, orc: .38 };
 /** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
 export const sidestep = (way: number) => 1 - .55 * ss(Math.abs(Math.sin(way)), .2, .8);
-/** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. */
-export function tread(w: Stride, far: number, speed: number, seconds: number, type: string, loaded: boolean, seed: number, K: number, anew: boolean) {
+/** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. slot: his place in the recording, next to that of whoever came with him. */
+export function tread(w: Stride, far: number, speed: number, seconds: number, type: string, loaded: boolean, seed: number, K: number, anew: boolean, slot = -1) {
   w.pace = anew ? speed / K : w.pace + (speed / K - w.pace) * (1 - Math.exp(-seconds * 9));
   choose(w.shares, anew ? 1 : 1 - Math.exp(-seconds * 4.5), type, w.pace, loaded, type === 'zombie' ? seed * 997 % 1 : 0, ail.sore, ail.leg, ail.hurt);
   // Neighbours who set off together should not march in step.
-  if (anew) w.phase = seed * 11;
+  if (anew) w.phase = slot >= 0 && CREW[type] ? slot * CREW[type]! : seed * 11;
   w.phase += far / (strideOf(w.shares, w.pace) * stepOf(seed, type) * K);
 }
 
@@ -196,8 +198,10 @@ export function tread(w: Stride, far: number, speed: number, seconds: number, ty
     of that the head takes back. roll: to one side for good. wind: how far the shoulders turn against the hips for each metre between the boots, and
     rock how far they dip. wide: how far apart the boots go. dip: deeper knees. loll: the head to one side. swing: how freely a laden arm goes along.
     brake: how hard they pull up. bad: the leg that is in trouble, 0 right, which drags, stays stiff, lets the hip drop and is hurried off the ground (warp).
-    flat: how much of the bounce is gone. limp: how far a neck that holds nothing lets the head drop after each step. */
-export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0 };
+    flat: how much of the bounce is gone. limp: how far a neck that holds nothing lets the head drop after each step.
+    pump: how much further an arm with nothing in it goes to and fro, in radians for each metre between the boots. */
+export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0, pump: 0 };
+const ASIDE = new T.Vector3(1, 0, 0);
 /** How much of that each part of the trunk takes. */
 const BENDS: Partial<Record<string, number>> = { spine1: .35, spine2: .7, neck: .8 };
 
@@ -381,6 +385,7 @@ export class Gait {
       Q.fromArray(row, Qs[s]);
       const bend = !arms || s === 'pelvis' || Qs[s] >= LEGS ? 0 : BENDS[s] ?? 1;
       if (bend) Q.premultiply(Q4.setFromEuler(euler.set(own.pitch * bend - (s === 'head' ? own.nod - own.limp * Math.sin(4 * Math.PI * phase - 1.2) : 0), wind * (s === 'head' ? .15 : bend), (own.roll + rock) * bend + (s === 'head' ? own.loll + 1.1 * own.limp * Math.sin(2 * Math.PI * phase - 1.2) : 0))));
+      if (own.pump && Qs[s] >= Qs.uaR && Qs[s] < LEGS) Q.premultiply(Q4.setFromAxisAngle(ASIDE, (s.endsWith('L') ? -1 : 1) * own.pump * reach));
       const share = !turned ? 0 : s === 'pelvis' || Qs[s] >= LEGS ? 1 : s === 'spine1' ? .7 : s === 'spine2' ? .35 : 0;
       return share ? Q.premultiply(Q4.setFromAxisAngle(UP, turned * share)) : Q;
     };

@@ -3,21 +3,22 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { behind, combat, hunger } from '../src/game/view/combat.ts';
+import { cleft, fateAt } from '../src/game/view/gore.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LX, OW, OZ, RX, TP, TY, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LE, LX, OW, OZ, RA, RE, RH, RK, RX, TP, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { D } from './designs.ts';
 import { RAPIER } from './lab.ts';
 
-function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'troll' | 'shield' | 'orc', ticks = 420, z = .55) {
+function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'troll' | 'shield' | 'orc', ticks = 420, z = .55, second = false) {
   const bp = D('sandbox', []);
   bp.seed = 2;
   bp.units = [{ id: kind + '-1', kind, x: 0, y: 0, z: -.6, yaw: 0 }];
   const sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 }, sim = new Simulation(RAPIER, bp, sc, {});
   try {
-    for (let i = 0; i < ticks; i++) { if (i === 92) sim.units.recruit(foe, 0, z); sim.step(); }
+    for (let i = 0; i < ticks; i++) { if (i === 92) { sim.units.recruit(foe, 0, z); if (second) sim.units.recruit(foe, .8, z + .5); } sim.step(); }
     return Object.assign(newRecording(1, bp, sc), sim.drain()) as Recording;
   } finally { sim.free(); }
 }
@@ -76,6 +77,16 @@ test('claws stop at a shield that stops them, and the shield jumps', () => {
   assert.ok(seen > 5 && deep / seen < .1, `a claw is through the board for ${deep} of ${seen} ticks`);
   assert.ok(shakes === stops.length, `the board jumps at ${shakes} of ${stops.length}`);
   s.p.dispose();
+});
+
+test('no two arms of the dead go up together: one claw is cocked, the other gropes ahead of him lower down', () => {
+  // How high a hand is over its shoulder, in arms' lengths, from the angles of the shoulder and the elbow.
+  const over = (x: number, e: number) => { const up = -(J[x] + J[TP]); return -(Math.cos(up) + Math.cos(up - J[e])) / 2; }, cocked: number[] = [];
+  for (let i = 0; i < 60; i++) { const p = .32;
+    hunger(p, i / 60 + .003, 400, 0, 0); const [low, high] = [over(RX, RE), over(LX, LE)].sort((a, b) => a - b);
+    assert.ok(high > .1 && low < .15 && high - low > .25, `the ${i}th at ${p}: ${low.toFixed(2)} and ${high.toFixed(2)}`); cocked.push(high);
+  }
+  assert.ok(Math.max(...cocked) - Math.min(...cocked) > .2, 'all of them the same');
 });
 
 test('the dead rear up with a claw beside the head and throw it and themselves at whoever they bite', () => {
@@ -277,4 +288,30 @@ test('the step that carries a cut in is not added to the reach of the arm, nor l
   const parry = at('knight', 'parry', .9), axe = at('axeman', 'hit', .7), far = at('footman', 'hit', 1.1);
   assert.ok(parry > 0, `a knight parries with his hands ${parry.toFixed(2)} m ahead of where he stood`);
   assert.ok(axe > .13, `an axe lands with the hands ${axe.toFixed(2)} m ahead`); assert.ok(far < .46, `a sword at arm's length has its hand ${far.toFixed(2)} m ahead`);
+});
+
+test('after a killing cut the blade stays out to the far side and takes a third of a second to come back, also when the next blow is already on its way', () => {
+  const d = { guard: 0, reaction: 0, facing: 0, gap: 1.3, height: 0, weight: 0, focus: 0, ready: 1, turn: 0, back: 0, aside: 0, blow: 1, theirs: 0, foe: 'orc', own: 0, sin: 0, cos: 0, sum: 0, cut: 1.5, last: { tick: 100 }, swing: { tick: 105, bash: false } } as never as Parameters<typeof combat>[3];
+  // Which way the blade points as seen from the feet, s ticks after it went home. The next blow began five after.
+  const way = (s: number) => { J.fill(0); combat('knight', false, (s - 5) / 60, Object.assign(d, { since: s }), 1, .5, 100 + s, 0); return J[GW] + J[OW]; };
+  const ways = Array.from({ length: 24 }, (_, i) => way(i + 6)), steps = ways.slice(1).map((v, i) => ways[i] - v); if (process.env.SHOW) console.log('blade', ways.map(v => v.toFixed(2)).join(' '));
+  assert.ok(Math.max(...ways) > 2.1 && Math.max(...steps) < .13, `it is thrown back by ${Math.max(...steps).toFixed(2)} in a tick`);
+});
+
+test('a knight falls over his front knee with the blade, a footman pulls his shoulder back first, and the heel of a guard is down soon after the thrust', () => {
+  const d = { guard: 0, reaction: 0, facing: 0, gap: .9, height: 0, weight: 0, focus: 0, ready: 1, turn: 0, back: 0, aside: 0, blow: 0, theirs: 0, foe: 'orc', own: 0, sin: 0, cos: 0, sum: 0, lands: { result: 'hit' }, swing: { tick: 100, bash: false } } as never as Parameters<typeof combat>[3];
+  const at = (who: string, p: number) => { J.fill(0); combat(who, false, p, d, 1, .5, 100 + p * 60, 0); return { hips: J[OZ], bent: J[TP], turned: J[OW] + J[TY], heel: J[RA] + J[RH] + J[RK] }; };
+  const back = at('knight', .27), over = at('knight', .58), coil = at('footman', .28), out = at('footman', .56), show = [over.hips - back.hips, over.bent - back.bent, out.turned - coil.turned, at('guard', .8).heel];
+  if (process.env.SHOW) console.log(show.map(v => v.toFixed(2)).join(' '));
+  assert.ok(show[0] > .3 && show[1] > .3, `the knight goes ${show[0].toFixed(2)} m in and bends by ${show[1].toFixed(2)}`); assert.ok(show[2] > 1, `the footman turns by ${show[2].toFixed(2)}`); assert.ok(show[3] < .15, `the heel is up by ${show[3].toFixed(2)}`);
+});
+
+test('painted from a battle too the blade of a killing cut comes back without a jerk', () => {
+  const r = fight('knight', 'footman', 400, 1, true), slot = r.bodies.findIndex(b => b?.id === 'knight-1'), k = blows(r).find(e => e.from === slot && e.result === 'hit' && cleft(fateAt(r, r.bodies[e.to].id, e.tick), e.tick))!;
+  assert.ok(k, 'one takes something off');
+  // The next blow is on its way already. The last of the cut fades out under it and is not dropped at once.
+  const s = stage(r), ways: number[] = []; s.p.people.gore = true;
+  for (let t = k.tick - 40; t < k.tick + 25; t++) { s.at(t); const P = (s.p as unknown as { walks: Map<number, { pose: Float32Array }> }).walks.get(slot)!.pose; if (t > k.tick + 12) ways.push(P[GW] + P[OW]); }
+  const steps = ways.slice(1).map((v, i) => ways[i] - v); if (process.env.SHOW) console.log('back', steps.map(v => v.toFixed(2)).join(' '));
+  assert.ok(ways[0] - ways.at(-1)! > .5 && Math.max(...steps) < .56, `it is thrown back by ${Math.max(...steps).toFixed(2)} in a tick`); s.p.dispose();
 });
