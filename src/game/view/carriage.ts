@@ -12,10 +12,11 @@ const TRAINED = new Set(['footman', 'captain', 'guard', 'shield', 'axeman', 'kni
 
 /** Fills own for gait.ts. pace: the eased speed, for a person of ordinary size. brake: how hard they pull up. */
 export function carriage(type: string, seed: number, pace: number, brake: number, loaded: boolean) {
-  own.pitch = own.roll = own.wind = own.rock = own.wide = own.dip = own.nod = own.loll = own.warp = own.drag = own.stiff = own.drop = own.flat = own.limp = 0; own.bad = -1; own.swing = 1;
+  own.pitch = own.roll = own.wind = own.rock = own.wide = own.dip = own.nod = own.loll = own.warp = own.drag = own.stiff = own.drop = own.flat = own.limp = own.pump = 0; own.bad = -1; own.swing = 1;
   const go = seg(pace, .3, 1.4), run = seg(pace, 1.3, 2.3), a = trait(seed, 1), b = trait(seed, 2), c = trait(seed, 3), d = trait(seed, 4);
   // Whoever comes heavily needs more to stop.
   const heavy = type === 'siegeGiant' ? 2 : type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake * Math.max(1, heavy - .2); own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
+  if (type === 'ladder') own.pump = .45 * go;
   // The dead limp on into whatever they do next, for as long as the stride takes to fade. Dropped at once, the hips would jump back from the lurch.
   if (loaded && type !== 'zombie') return;
   if (type === 'orc' || type === 'orcbow') {

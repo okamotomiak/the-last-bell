@@ -230,3 +230,14 @@ test('he turns on the wall with his shins tucked under him, one leg after the ot
     assert.ok(turns > 12 && hangs > 8, `${id}: ${turns} ticks turning, ${hangs} hanging`);
   }
 });
+
+test('the two under a ladder walk out of step, and the free arm swings', async () => {
+  const r = ladders(4), w = await watch(r, 'ladderman-1'), walks = (w.painter as unknown as { walks: Map<number, { phase: number }> }).walks, slot = (id: string) => r.bodies.findIndex(b => b?.id === id);
+  let apart = 1, back = 0, ahead = 0;
+  for (let t = 100; t < 230; t++) {
+    const d = w.see(t)!, u = Math.abs(walks.get(slot('ladderman-1'))!.phase - walks.get(slot('ladderman-2'))!.phase) % 1, [x, , z] = new Vector3().setFromMatrixColumn(d.chest, 2).normalize(), free = d.hands[0].y < d.hands[1].y ? 0 : 1;
+    const by = (d.hands[free].x - d.arms[free].x) * x + (d.hands[free].z - d.arms[free].z) * z; apart = Math.min(apart, u, 1 - u); back = Math.min(back, by); ahead = Math.max(ahead, by);
+  }
+  assert.ok(apart > .25, `only ${apart.toFixed(2)} of a stride apart`);
+  assert.ok(ahead - back > .5, `the free hand swings ${(ahead - back).toFixed(2)} m`);
+});
