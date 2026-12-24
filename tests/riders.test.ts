@@ -40,3 +40,12 @@ test('the lance is on the chest of the man it hits, goes, and only then is the s
   for (let t = hit.tick; t < hit.tick + 6; t++) look(t); let d = look(hit.tick + 6); assert.ok(!at.lance && at.lanceButt, 'it broke'); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hips) < .4, 'the sword is still at his hip');
   for (let t = hit.tick + 7; t < hit.tick + 48; t++) d = look(t); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hands[0]) < .15, 'and then in his hand');
 });
+test('the hooves of a horse that turns stay where they came down, it leans into the turn, and every hoof is heard', async () => {
+  const { r, horse } = shot('mountedArcher', 330), { see, painter } = await watch(r, '-'), b = r.bodies[horse], a = new Float32Array(16); horses(painter); const pack = () => (painter.mounts as unknown as { packs: Map<string, { rig: { hoof: number[]; low: number; at: Vector3[]; id: Record<string, number> }; pool: { mesh: Mesh }[] }> }).packs.get('bayHorse')!;
+  const slips: number[] = []; let was: Vector3[] | undefined, heard = 0, best = 0; for (let t = 130; t < 328; t++) {
+    see(t); heard += painter.people.noises.splice(0).filter(n => n.type === 'bayHorse').length; pose(r, horse, t, frameAt(r, t), a); const { rig, pool } = pack(), m = pool[0].mesh.matrix, floor = a[1] - b.dims[0] - b.dims[1], h = rig.hoof.map(i => rig.at[i].clone().applyMatrix4(m));
+    if (was) h.forEach((p, i) => { if (Math.max(p.y, was![i].y) < floor + rig.low + .03) slips.push(Math.hypot(p.x - was![i].x, p.z - was![i].z) * 60); }); was = h; const up = new Vector3().subVectors(rig.at[rig.id.body], new Vector3(0, 0, rig.at[rig.id.body].z)); best = Math.max(best, Math.abs(Math.atan2(up.x, up.y)));
+  }
+  slips.sort((x, y) => x - y); assert.ok(slips.length > 80 && slips[slips.length >> 1] < .9, `half of them slide at ${slips[slips.length >> 1].toFixed(2)} m/s or more`); assert.ok(best > .17, `it leans ${best.toFixed(2)}`); assert.ok(heard > 12, `${heard} hooves heard`);
+  const cold = await watch(r, '-'); horses(cold.painter); cold.see(300); const c = (cold.painter.mounts as unknown as { packs: Map<string, { rig: { hoof: number[]; at: Vector3[] } }> }).packs.get('bayHorse')!.rig; see(300); pack().rig.hoof.forEach((i, n) => assert.ok(c.at[c.hoof[n]].distanceTo(pack().rig.at[i]) < .03, 'the same from cold'));
+});

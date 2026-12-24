@@ -10,6 +10,7 @@ import { SEAT } from '../../sim/saddle.ts';
 import type { Recording } from '../recording.ts';
 import { ClipRig, HorseRig, WyvernRig, type Clipped } from './clipRig.ts';
 import { sole } from './contact.ts';
+import { Hooves } from './hooves.ts';
 import { bereft, loses, mountOf } from './unhorsed.ts';
 import { CREATURES, lastYaw, MountRig, stateAt, still, type Bones, type Creature, type State } from './mountRig.ts';
 
@@ -20,7 +21,7 @@ const ZONES: Partial<Record<Creature, string>> = { warhorse: 'float head=smooths
 ZONES.bayHorse = ZONES.warhorse; const BIRD = 'float head=smoothstep(1.35,1.5,q.y); float fore=smoothstep(.9,1.1,q.y); float leg=1.-smoothstep(.4,.7,q.y);';
 const up = new T.Vector3(0, 1, 0), now: State = still('harpy'), H = new T.Matrix4(), mid = new T.Vector3(), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Mounts {
-  private packs = new Map<Creature, Pack>(); private seats = new Map<number, { type: Creature; at: T.Matrix4; x: number; z: number; yaw: number; gait: number; run: number; rise: number }>(); private group: T.Group; redraw?: () => void;
+  private packs = new Map<Creature, Pack>(); private seats = new Map<number, { type: Creature; at: T.Matrix4; x: number; z: number; yaw: number; gait: number; run: number; rise: number }>(); private group: T.Group; readonly hooves = new Hooves(); redraw?: () => void;
   constructor(group: T.Group) { this.group = group; }
   begin() { for (const p of this.packs.values()) { for (let i = 0; i < p.used; i++) p.pool[i].mesh.visible = false; p.used = 0; } this.seats.clear(); }
   request(k: Creature) {
@@ -34,7 +35,7 @@ export class Mounts {
     let it = pack.pool[pack.used++]; if (!it) { const mesh = animalModel(pack.base); mesh.castShadow = mesh.receiveShadow = true; mesh.boundingSphere = new T.Sphere(new T.Vector3(0, .8, 0), 5); it = { mesh, stamp: new T.Vector4() }; coat(mesh.material, k as unknown as Beast, it.stamp, ZONES[k] ?? BIRD); pack.pool.push(it); this.group.add(mesh); }
     const { mesh, stamp } = it, { rig } = pack, live = !!r?.frames.length && b.slot >= 0, code = Math.floor(a[8] + 1e-3), tall = b.dims[0] + b.dims[1];
     const s = live ? stateAt(r, b.slot, k, tick, seed, now) : Object.assign(now, still(k, tick / 60)), lies = Math.min(1, s.laid * 5), yaw0 = Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), yaw = live && code === ANIM.down ? lastYaw(r, b.slot) : yaw0;
-    if (rig instanceof HorseRig) { if (live) loses(r, b.slot, tick); else bereft.t = -1; }
+    if (rig instanceof HorseRig) { if (live) { this.hooves.hold(rig, r, b, tick, seed); loses(r, b.slot, tick); } else { rig.reach.fill(0); bereft.t = -1; } }
     rig.pose(s, code, a[8] - code, tick / 60, seed, tall); rig.write(mesh.skeleton.bones); mesh.visible = true;
     mesh.position.set(a[0], code === ANIM.down ? (a[1] - tall) * (1 - lies) + sole(a, b.dims) * lies : a[1] - tall, a[2]); if (rig instanceof HorseRig && rig.aside) mesh.position.add(mid.set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(rig.aside)); mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
     if (rig instanceof HorseRig || k === 'griffin' && rig instanceof MountRig) { const seat = this.seats.get(b.slot) ?? { type: k, at: new T.Matrix4(), x: 0, z: 0, yaw: 0, gait: 0, run: 0, rise: 0 }; rig.seat(seat.at, SEAT[k as keyof typeof SEAT]).premultiply(mesh.matrix); seat.x = a[0]; seat.z = a[2]; seat.yaw = yaw; seat.gait = s.gait; seat.run = Math.min(1, Math.abs(s.v) / 3.4) * (1 - s.air); seat.rise = Math.max(s.flare, s.rise) * .8; if (code !== ANIM.down) this.seats.set(b.slot, seat); }
