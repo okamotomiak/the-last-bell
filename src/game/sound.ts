@@ -14,6 +14,7 @@ const TAKES = {
   shove: 2, boulder: 2, thrash: 2, cry: 2, rumble: 2, claw: 2, gasp: 2, swing: 2, rake: 4, beast: 2, bound: 4, pound: 6, club: 4, skid: 4, land: 4, drag: 4, rend: 4, bawl: 4, bellow: 4, haul: 4, flex: 3, plod: 3, strain: 4, tear: 4, 'troll-step': 4, shriek: 4,
   hoof: 2, wingbeat: 2, bats: 2, whinny: 2, screech: 2, eagle: 2, fuse: 2, knell: 2, heft: 2, topple: 2,
   jaws: 2, planks: 2, stir: 2, wrench: 1, scrape: 2, startle: 2, bang: 1,
+  bodyfall: 2, bowdrop: 1, snort: 2, beastfall: 1, wingdrag: 1,
 } as const;
 export type SoundName = keyof typeof TAKES;
 export type LoopName = 'fire' | 'rain' | 'wind';
