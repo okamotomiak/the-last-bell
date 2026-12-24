@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
-import { GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { GL, GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { FLINT, astraddle, thrower } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
@@ -39,8 +39,8 @@ test('the giant turns no faster than he can step', async () => {
   assert.ok(most < .04, `${most.toFixed(3)} in a tick`); assert.ok(Math.abs(end - 1.5) < .03, 'and gets there');
 });
 test('the necromancer throws the staff itself from side to side, off the ground, both hands on it, and sets it down again', () => {
-  const pole = () => new Vector3(0, 0, 1).transformDirection(joint(new Matrix4(), new Matrix4(), J[GX], J[GY], J[GZ], J[GP], J[GW])), tilt: number[] = []; for (let p = .24; p < .72; p += .01) { act('necromancer', ANIM.wall, p); const d = pole(), at = new Vector3(J[GX], J[GY], J[GZ]); tilt.push(d.x); assert.ok(at.y - d.y > .2, `its foot is ${(at.y - d.y).toFixed(2)} up at ${p.toFixed(2)}`); const off = hand(false).sub(at).cross(d).length(); assert.ok(off < .13, `the left hand is ${off.toFixed(2)} off it at ${p.toFixed(2)}`); }
-  assert.ok(Math.max(...tilt) > .5 && Math.min(...tilt) < -.5, `it leans from ${Math.min(...tilt).toFixed(2)} to ${Math.max(...tilt).toFixed(2)}`); act('necromancer', ANIM.wall, .999); assert.ok(Math.abs(J[GY] - pole().y) < .02, 'and stands on the ground at the end');
+  const pole = () => new Vector3(0, 0, 1).transformDirection(joint(new Matrix4(), new Matrix4(), J[GX], J[GY], J[GZ], J[GP], J[GW])), tilt: number[] = []; for (let p = .24; p < .72; p += .01) { act('necromancer', ANIM.wall, p); const d = pole(), at = new Vector3(J[GX], J[GY], J[GZ]); tilt.push(d.x); assert.ok(at.y - d.y > .2, `its foot is ${(at.y - d.y).toFixed(2)} up at ${p.toFixed(2)}`); const off = hand(false).sub(at).cross(d).length(); assert.ok(off < .13, `the left hand is ${off.toFixed(2)} off it at ${p.toFixed(2)}`); assert.ok(J[GL] > .95, `the fingers of his left hand are open at ${p.toFixed(2)}`); assert.ok(hand(false).distanceTo(hand(true)) > .22, 'his hands are apart'); const crown = new Vector3(0, .72, .04).applyMatrix4(chest()), by = crown.sub(at).cross(d).length(); assert.ok(by > .17, `the staff passes ${by.toFixed(2)} from the middle of his head at ${p.toFixed(2)}`); }
+  assert.ok(Math.max(...tilt) > .3 && Math.min(...tilt) < -.5, `it leans from ${Math.min(...tilt).toFixed(2)} to ${Math.max(...tilt).toFixed(2)}`); act('necromancer', ANIM.wall, .999); assert.ok(Math.abs(J[GY] - pole().y) < .02, 'and stands on the ground at the end');
 });
 test('two strokes throw a spark each, then the fuse on the keg burns down, and he hops clear of the ground beside it', async () => {
   const strikes = new Set<number>(); let lit = 0, first = 0, last = 0; await drawn('powderGoblin', 130, t => [0, t < 20 ? ANIM.move : ANIM.wall, t < 20 ? 0 : (t - 20) / 110], (t, _, art) => { const p = (t - 20) / 110; if (art.torch && Math.abs(art['glow'] - FLINT) < 1e-6) strikes.add(p < .25 ? 1 : 2); else if (art.torch) { lit ||= p; first ||= art.torch.y; last = art.torch.y; } else assert.ok(!lit, `out at ${p.toFixed(2)}`); });

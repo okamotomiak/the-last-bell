@@ -137,14 +137,16 @@ const RING: Rows = [[0, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0], [.12, .68, -.02, 
 const HEAVE: Rows = [[0, 1], [.2, .85], [.33, 1.12], [.46, .92], [.59, 1.1], [.72, .7], [1, .6]];
 /** How far each leg is out to its side while he rings, and while the giant has a stone over his head. */
 export const astraddle = (type: string, code: number, p: number) => type === 'siegeGiant' && code === ANIM.roof ? .15 * seg(p, .05, .15) * (1 - seg(p, .88, 1)) : type === 'necromancer' && code === ANIM.wall ? .16 * seg(p, .05, .14) * (1 - seg(p, .9, 1)) : 0;
+/** How far below his right hand the left one has the staff. */
+export const SPREAD = -.27;
 const TILT = new THREE.Matrix4(), TURN = new THREE.Matrix4();
 /** He takes the staff off the ground in both hands and throws the head of it from side to side, sets it down, hangs on it with both hands for a breath, and stands up. */
 export function rings(p: number) {
   const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), far = by * rowAt(HEAVE, p)[0], hip = whips(p * SWINGS + .4) * far, s = whips(p * SWINGS - .1) * far, staff = whips(p * SWINGS - .3) * far /* the hips go first, the shoulders after them and the staff last */, up = seg(p, .06, .18) * (1 - seg(p, .74, .84)), r = stance(RING, p), dip = by * s * s;
-  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .5 * s, r[4] - .32 * s, r[5], r[6], .07 * Math.max(0, hip), r[8], .07 * Math.max(0, -hip)); J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[OX] = .08 * hip; J[HW] = -.4 * s;
-  const back = .03 + .3 * by, g = { x: -.3 + .21 * by + .24 * staff, y: LONG + .24 * up, z: .32 + .12 * up - .06 * by - .14 * Math.max(0, staff) };
+  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .52 * s, r[4] - .16 * s, r[5], r[6], .07 * Math.max(0, hip), r[8], .07 * Math.max(0, -hip)); J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[OX] = .08 * hip; J[HW] = -.4 * s;
+  const back = .03 + .08 * by, g = { x: -.3 + .315 * by + .12 * staff, y: LONG + .2 * up, z: .32 + .12 * up - .03 * by + .02 * Math.max(0, staff), left: seg(p, .02, .14) * (1 - seg(p, .9, .98)) };
   // the euler angles of a pole that stands nearly upright flip over there: take the ones that go on from how he carries it
-  E.setFromRotationMatrix(TILT.makeRotationZ(-.62 * staff).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
-  arm(false, .5 * up, .3 + .6 * up, .12 + .55 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it a span below the right
-  handTo(J, false, H.multiplyScalar(-.24).add(T.set(g.x, g.y, g.z)), seg(p, .02, .16) * (1 - seg(p, .88, .97)), r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
+  E.setFromRotationMatrix(TILT.makeRotationZ(.2 * by - .5 * staff).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
+  arm(false, .5 * up, .3 + .6 * up, .12 + .55 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it well below the right
+  handTo(J, false, H.multiplyScalar(SPREAD).add(T.set(g.x, g.y, g.z)), g.left, r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
 }
