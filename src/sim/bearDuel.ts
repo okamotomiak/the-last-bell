@@ -110,7 +110,9 @@ export class BearDuels {
   /** A blow that lands. Until the end has begun it never takes the last of anybody's life. */
   private strike(us: Units, D: Duel, who: 0 | 1, harm: number, beat: number) {
     const from = D.parts[who], to = D.parts[1 - who]; if (!well(from) || !well(to)) return; const last = harm > 9;
-    const n = last ? to.hp : Math.min(harm + +(us.sim.rand(us.sim.tick, from.i + 93) < .5), to.hp - 1); if (n > 0) us.hurt(to, n, from.id, `${last || beat === 14 || beat === 15 ? 'Pinned by' : harm > 1 || beat === 30 ? 'Thrown down by' : 'Struck by'} ${us.name(from)}`, 'cut', 'body');
+    // It is down and cannot get away: a foreleg goes, and at the very end sometimes the head (fateOf in view/gore.ts).
+    if (beat === HOLD && !last && us.sim.rand(D.start, from.i + 101) < .85) us.hurt(to, .01, from.id, `Torn apart by ${us.name(from)}`, 'cut', us.sim.rand(D.start, from.i + 102) < .5 ? 'armL' : 'armR', undefined, true);
+    const n = last ? to.hp : Math.min(harm + +(us.sim.rand(us.sim.tick, from.i + 93) < .5), to.hp - 1); if (n > 0) us.hurt(to, n, from.id, `${last || beat === 14 || beat === 15 ? 'Pinned by' : harm > 1 || beat === 30 ? 'Thrown down by' : 'Struck by'} ${us.name(from)}`, 'cut', last ? 'head' : 'body');
     this.tell(us, D, from, to, { bear: 'blow', result: 'hit' }); if (last) D.dead = us.sim.tick;
   }
   /** Whoever has next to no life left has lost; after a long fight, whoever has less of it. */

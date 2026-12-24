@@ -139,7 +139,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   } else if ((by?.animal === 'bear' || by?.type === 'zombear') && w.how === 'cut') {
     // The paw follows through. It does not hold the victim like a warg.
     if (limb && r(1) < (big ? .4 : .56)) f.off = limb;
-    else if (w.part === 'head') f.neck = t + 7;
+    else if (w.part === 'head') { if (beast && r(1) < .5) f.off = 'head'; else f.neck = t + 7; }
     snap(.26);
     f.cues.push([t, 'slam', .95, .81], [t + 3, 'maul', .72, .82]);
   } else if (by?.animal === 'dog' && w.how === 'cut') {

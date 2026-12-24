@@ -38,6 +38,7 @@ test('the beats: the same roll gives the same one, none soon again, the end only
 test('real fights differ, end with the one that wins on top, and nothing jumps', async () => {
   const all = Array.from({ length: 24 }, (_, i) => duel({ seed: i + 1 })), stories = all.map(x => x.beats.map(b => (b.first === 'bear' ? '' : 'z') + b.beat).join(' ')); let wins = 0;
   all.forEach((x, i) => { const won = x.a.hp > 0 ? 'bear' : 'zombear', end = x.beats.find(b => b.beat === HOLD); wins += +(won === 'bear'); console.log(`# seed ${i + 1}: ${won} ${Math.max(x.a.hp, x.b.hp)} left, ${((x.over - x.from) / 60).toFixed(0)} s: ${stories[i]}`); assert.ok(x.a.hp > 0 !== x.b.hp > 0); if (end) assert.equal(end.first, won); });
+  const lost = all.map(x => (x.r.wounds ?? []).filter(w => w.off)); assert.ok(lost.some(l => l.length), 'some lose a foreleg under the winner'); all.forEach((x, i) => { for (const w of lost[i]) assert.ok((w.id === 'zombear-1' ? x.b : x.a).hp <= 0 && w.part.startsWith('arm'), `seed ${i + 1}: ${w.id} ${w.part}`); });
   console.log(`# the bear wins ${wins} of ${all.length}`); assert.ok(new Set(all.map(x => x.beats[0].beat)).size > 2, 'they open it in different ways'); assert.ok(wins > all.length * .55 && wins < all.length, 'the bear is the favourite, not more'); assert.ok(new Set(stories).size >= all.length - 4); for (const i of [0, 1, 2, 3]) await smooth(all[i], `seed ${i + 1}`);
 });
 test('when one of them is killed by somebody else the other lets go, also on its back', async () => {

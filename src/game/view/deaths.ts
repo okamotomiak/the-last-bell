@@ -287,7 +287,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
   for (let i = since(r.events, a - 5 * HZ); i < r.events.length && r.events[i].tick <= b; i++) {
     const e = r.events[i], slot = ix.slot.get(e.id), who = slot === undefined ? undefined : r.bodies[slot];
     // one that loses a limb and lives cries out
-    if (e.type === 'hurt' && who && e.tick > a && tornOff(r, e.id, e.tick).some(l => l.tick === e.tick)) out.push({ e, name: who.type === 'troll' ? 'grunt' : 'roar', vol: 1, rate: who.type === 'troll' ? .5 : who.type === 'zombear' ? .66 : 1.1 });
+    if (e.type === 'hurt' && who && e.tick > a && tornOff(r, e.id, e.tick).some(l => l.tick === e.tick)) out.push({ e, ...(BEASTS[who.type ?? ''] ? { name: BEASTS[who.type!]![0], vol: 1, rate: 1.15 * BEASTS[who.type!]![2] } : { name: who.type === 'troll' ? 'grunt' : 'roar', vol: 1, rate: who.type === 'troll' ? .5 : who.type === 'zombear' ? .66 : 1.1 }) });
     if (!dies(e, who)) continue;
     const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), bear = type === 'zombear', big = hulk(type) || bear, beast = type === 'dornak', wild = BEASTS[type ?? ''], she = woman(who!), part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
     // nobody cries out who is hit on the head, or has none left. A club is seen to touch a little after its blow counts

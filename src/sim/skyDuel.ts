@@ -6,6 +6,7 @@ import { HZ, type Exchange } from './tune.ts';
 import { clamp, qo, wrap, yawQ } from './math.ts';
 import { land, lift, under } from './irregulars.ts';
 import { able } from './units.ts';
+import type { Limb } from './wounds.ts';
 import { soar, WING } from './air.ts';
 import { shoo, spot } from './bearDuel.ts';
 import { CLIPS, TRACK, type Hold } from './sky-beats.ts';
@@ -19,6 +20,12 @@ export const STRIKES: Record<string, [at: number, who: 0 | 1, harm: number][]> =
 };
 /** The clips that can end it, by who wins, and the second at which the other one is done for. */
 export const ENDS: Record<string, number>[] = [{ Air_TalonStrike: 1.1, Clinch_BreakAway: .5, Ground_OverTheEdge: 3.4 }, { Finish_EagleFalls: 2.75, Chase_TailSnap: .85, Clinch_Crash: 5.7 }];
+/** What the winner tears off in the clip that ends it: the second, which part (arms are wings), whether beak or jaws have it or the claws of that side, and the second at which it is let fall. Each where the two really have hold of each other. */
+export interface Rip { at: number; part: Limb; by: 'mouth' | 'L' | 'R'; go: number }
+export const RIPS: Record<string, Rip[]> = {
+  Air_TalonStrike: [{ at: 1.05, part: 'armL', by: 'R', go: 1.95 }], Clinch_BreakAway: [{ at: .45, part: 'armL', by: 'mouth', go: 1.5 }], Ground_OverTheEdge: [{ at: 3.3, part: 'armR', by: 'L', go: 4.3 }],
+  Finish_EagleFalls: [{ at: .8, part: 'armR', by: 'mouth', go: 1.9 }, { at: 2.2, part: 'legR', by: 'L', go: 3.2 }], Chase_TailSnap: [{ at: .8, part: 'legL', by: 'mouth', go: 1.8 }], Clinch_Crash: [{ at: .2, part: 'armR', by: 'mouth', go: 1.5 }, { at: 1.3, part: 'legR', by: 'L', go: 2.4 }],
+};
 /** When something heavy meets the ground, or one of them cries out: 'slam' is seen and heard, cries are for the picture. */
 const SLAMS: Record<string, [number, number][]> = { Clinch_Crash: [[2.65, .8], [5.65, .9]], Air_ToGround: [[2.1, .5]] };
 const ONLY_END = 'Finish_EagleFalls', IDLE: Record<Hold, string> = { AIR: 'Air_Idle', CHASE: 'Chase_Idle', CLINCH: 'Clinch_Idle', GROUND: 'Ground_Idle' };
@@ -54,7 +61,7 @@ function lay(p: Place, [x, y, z]: readonly number[], who: 0 | 1): [number, numbe
   let a = 0; if (Math.abs(p.bend) > 1e-4) { const R = 1 / p.bend; a = x * p.bend; [x, z] = [(R - z) * Math.sin(a), R - (R - z) * Math.cos(a)]; }
   const s = Math.sin(p.yaw), c = Math.cos(p.yaw); return [p.x + x * c + z * s, p.y + y, p.z - x * s + z * c, wrap(p.yaw - a + (who ? -1 : 1) * Math.PI / 2)];
 }
-interface Bout { two: [Person, Person]; /** against a harpy */ slight: boolean; start: number; /** still flying at each other */ nears: boolean; clip: string; at: number; tick: number; place: Place; /** where they come back to */ site: [number, number]; side: 1 | -1; played: string[]; won?: 0 | 1; end?: string; dead?: boolean; roared?: boolean; off: number[][]; pace: number }
+interface Bout { two: [Person, Person]; /** against a harpy */ slight: boolean; start: number; /** still flying at each other */ nears: boolean; clip: string; at: number; tick: number; place: Place; /** where they come back to */ site: [number, number]; side: 1 | -1; played: string[]; won?: 0 | 1; end?: string; dead?: boolean; /** the loser has lost a wing or a leg already */ torn?: boolean; roared?: boolean; off: number[][]; pace: number }
 const free = (p: Person) => able(p) && p.hp > 0 && !p.b.gone && p.state !== 'retreat' && !p.mem.caught && !p.mem.prey;
 /** The highest thing under a place. Past the sides of the yard stand banks and trees that the battle knows nothing of. */
 const BANK = 5, top = (us: Units, x: number, z: number) => { const y = us.sim.s.yard; return x < y.x0 || x > y.x1 || z < y.z0 || z > y.z1 ? BANK : under(us, x, 24, z)?.y ?? 0; };
@@ -105,7 +112,8 @@ export class SkyDuels {
       if (row >= b) { const k = this.next(us, D); if (!k) { this.part(us, D); continue; } this.play(us, D, k, row - b); row = D.at; }
       else if (t > D.tick) {
         const now = (sec: number) => { const at = a + sec * 15; return at > row - SKY.rate && at <= row; };
-        if (!D.dead) { for (const [sec, who, harm] of STRIKES[D.clip] ?? []) if (now(sec)) this.strike(us, D, who, harm); if (D.end === D.clip && now(ENDS[D.won!][D.clip])) this.kill(us, D, row); }
+        if (!D.dead) { for (const [sec, who, harm] of STRIKES[D.clip] ?? []) if (now(sec)) this.strike(us, D, who, harm); if (D.end === D.clip) for (const [i, c] of (RIPS[D.clip] ?? []).entries()) if (now(c.at) && S.rand(D.start, e.i + 101 + i) < (i ? .6 : .95)) this.rip(us, D, c.part);
+          if (D.end === D.clip && now(ENDS[D.won!][D.clip])) this.kill(us, D, row); }
         for (const [sec, power] of SLAMS[D.clip] ?? []) if (now(sec) && (!D.dead || D.won)) S.emit('slam', w.id, D.clip === 'Air_ToGround' ? `${us.name(w)} landed` : `${us.name(w)} and ${us.name(e)} hit the ground`, spot(us, sec === 2.65 ? e : w), { power });
       }
       this.move(us, D, row); for (const who of [0, 1] as const) if (!D.dead || who === D.won) this.hold(us, D, who, row);
@@ -139,12 +147,14 @@ export class SkyDuels {
   private strike(us: Units, D: Bout, who: 0 | 1, harm: number) {
     const from = D.two[who], to = D.two[1 - who], n = Math.min(D.slight ? who ? harm + 1 : 1 : harm, to.hp - 1); /* against her fewer clips strike the eagle, and she has little to lose */ if (n > 0) us.hurt(to, n, from.id, `${from.type === 'wyvern' ? 'Bitten by' : 'Torn by'} ${us.name(from)}`, 'cut', 'body'); this.tell(us, D, { bear: 'blow', result: 'hit' }, who);
   }
+  /** Only ever off one that is about to die, and dies too if the other is killed first (part): nobody flies on with one wing. */
+  private rip(us: Units, D: Bout, part: Limb) { D.torn = true; const from = D.two[D.won!], to = D.two[1 - D.won!]; us.hurt(to, .01, from.id, `Torn apart by ${us.name(from)}`, 'cut', part, undefined, true); }
   private kill(us: Units, D: Bout, row: number) {
     const who = D.won!, from = D.two[who], to = D.two[1 - who], a = lay(D.place, hips(row - 1, who ? 0 : 1, D.slight), who ? 0 : 1), b = lay(D.place, hips(row, who ? 0 : 1, D.slight), who ? 0 : 1), v = [0, 1, 2].map(i => clamp((b[i] - a[i]) * SKY.rate * HZ, -7, 7));
     this.on.delete(to); D.dead = true; to.b.rb.setGravityScale(1, true); us.hurt(to, to.hp, from.id, `${who ? 'Thrown down by' : 'Struck down by'} ${us.name(from)}`, 'cut', 'body'); to.b.rb.setLinvel({ x: v[0], y: v[1], z: v[2] }, true); this.tell(us, D, { bear: 'blow', result: 'hit' }, who);
   }
   private part(us: Units, D: Bout) {
-    if (!D.nears) this.tell(us, D, { bear: 'part' }, D.won ?? 0); const t = us.sim.tick, ground = hips(D.at + (t - D.tick) * SKY.rate, 1)[1] < 1.2 && CLIPS[D.clip][3] === 'GROUND';
+    if (!D.nears) this.tell(us, D, { bear: 'part' }, D.won ?? 0); const lame = D.two[1 - (D.won ?? 0)]; if (D.torn && !D.dead && able(lame) && lame.hp > 0) { lame.b.rb.setGravityScale(1, true); us.hurt(lame, lame.hp, D.two[D.won!].id, `Torn apart by ${us.name(D.two[D.won!])}`, 'cut', 'body'); } const t = us.sim.tick, ground = hips(D.at + (t - D.tick) * SKY.rate, 1)[1] < 1.2 && CLIPS[D.clip][3] === 'GROUND';
     for (const p of D.two) { this.on.delete(p); p.mem.parted = t + SKY.again; p.mem.over = undefined; p.mem.mark = null; p.mem.tx = null; if (!p.b.gone && able(p) && p.type === 'wyvern' && !D.nears && ground) { land(us, p); p.mem.idle = t; p.mem.retry = t + 3 * HZ; us.root(p, SKY.leave); } }
   }
   /** Keeps a body where its clip has the hips. */

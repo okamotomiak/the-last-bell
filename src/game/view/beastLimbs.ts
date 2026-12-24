@@ -10,8 +10,9 @@ import { PARTS } from './creatureLimbs.ts';
 import { partHeight, tossed, type Fate } from './gore.ts';
 
 const { smoothstep: s } = T.MathUtils;
-/** The joints that go with each part. */
-const GOES: Record<string, string[]> = { armL: ['foreL', 'pawL', 'toesL'], armR: ['foreR', 'pawR', 'toesR'], legL: ['shinL', 'hockL', 'padL'], legR: ['shinR', 'hockR', 'padR'], head: ['head', 'jaw', 'earL', 'earR'] };
+/** The joints that go with each part, of a bear, an eagle (they end in _L and _R), a wyvern and a harpy. The arms of a flyer are its wings. */
+const side = (s: string) => [new RegExp(`^(fore|paw|toes|arm|f\\d[a-d]|thumb|wing[ABC])${s}$|^(humerus|forearm|tertial|hand|sec\\d|prim\\d(_tip)?)_${s}$`), new RegExp(`^(shin|hock|pad|foot|toe\\d)${s}$|^(shin|foot|toes|hallux)_${s}$`)], [LA, LL] = side('L'), [RA, RL] = side('R');
+const GOES: Record<string, RegExp> = { armL: LA, armR: RA, legL: LL, legR: RL, head: /^(head|jaw|ear[LR])$/ };
 const RIM = new T.Color('#2a0a08'), FLESH = new T.Color('#6d1613'), RAW = new T.Color('#8f2a22'), BONE = new T.Color('#d9cba6');
 export const raw = { live: new T.MeshStandardMaterial({ vertexColors: true, roughness: .55, side: T.DoubleSide, flatShading: true }), foul: new T.MeshStandardMaterial({ vertexColors: true, color: '#5d5148', roughness: .5, side: T.DoubleSide, flatShading: true }), /** with the gore turned off: closed, nothing raw to see */ plain: new T.MeshStandardMaterial({ color: '#2b211b', roughness: 1, side: T.DoubleSide, flatShading: true }) };
 
@@ -24,7 +25,7 @@ const V = () => new T.Vector3(), a = V(), b = V(), n = V();
 const owners = new WeakMap<T.BufferGeometry, { corner: Uint8Array; weld: Int32Array }>();
 function owned(base: Body) {
   let o = owners.get(base.geometry); if (o) return o;
-  const { position, skinIndex, skinWeight } = base.geometry.attributes, of = base.userData.joints.map(j => PARTS.findIndex(p => GOES[p].includes(j)) + 1), corner = new Uint8Array(position.count), weld = new Int32Array(position.count), seen = new Map<string, number>();
+  const { position, skinIndex, skinWeight } = base.geometry.attributes, of = base.userData.joints.map(j => PARTS.findIndex(p => GOES[p].test(j)) + 1), corner = new Uint8Array(position.count), weld = new Int32Array(position.count), seen = new Map<string, number>();
   for (let i = 0; i < position.count; i++) {
     const sum = [0, 0, 0, 0, 0, 0]; for (let k = 0; k < 4; k++) sum[of[skinIndex.getComponent(i, k)]] += skinWeight.getComponent(i, k);
     corner[i] = sum.findIndex((v, j) => j > 0 && v > .5) + 1 ? sum.findIndex((v, j) => j > 0 && v > .5) : 0;
@@ -46,7 +47,7 @@ function capped(base: Body, part: number, loose: boolean, to: { p: number[]; c: 
   const g = base.geometry, { corner, weld } = owned(base), { position, skinIndex, skinWeight } = g.attributes, mine = new Set<string>(), edges: [number, number][] = [], key = (x: number, y: number) => { const p = weld[x], q = weld[y]; return p < q ? `${p},${q}` : `${q},${p}`; };
   const each = (own: boolean, f: (x: number, y: number) => void) => { for (let t = 0; t < triangles(g); t++) if ((goes(g, corner, t) === part) === own) for (let k = 0; k < 3; k++) f(g.index!.getX(t * 3 + k), g.index!.getX(t * 3 + (k + 1) % 3)); };
   each(true, (x, y) => mine.add(key(x, y))); const done = new Set<string>(); each(false, (x, y) => { const k = key(x, y); if (mine.has(k) && !done.has(k)) { done.add(k); edges.push([x, y]); } });
-  const { joints, rest } = base.userData, name = GOES[PARTS[part - 1]][0], id = joints.indexOf(name), from = joints.indexOf(name.replace('fore', 'upper').replace('shin', 'thigh').replace('head', 'neck2')), tip = part === 5 ? base.userData.muzzle : -1;
+  const { joints, rest } = base.userData, id = joints.findIndex(j => GOES[PARTS[part - 1]].test(j)), from = base.userData.parents[id], tip = part === 5 ? base.userData.muzzle : -1;
   const at = V(), used = new Set(edges.flat()); for (const i of used) at.add(a.fromBufferAttribute(position as T.BufferAttribute, i)); at.divideScalar(used.size || 1);
   // Out of the wound, along the bone.
   n.fromArray(rest, id * 3); if (tip >= 0) n.fromBufferAttribute(position as T.BufferAttribute, tip); n.sub(b.fromArray(rest, from * 3)).normalize(); if (loose) n.negate();
@@ -79,7 +80,7 @@ export class Cuts {
   without(mask: number): Cut {
     let c = this.bodies.get(mask); if (c) return c;
     const { corner } = owned(this.base), to = sheet(), gone = (part: number) => part > 0 && !!(mask >> part - 1 & 1), { userData } = this.base;
-    c = { ends: PARTS.map((_, i) => mask >> i & 1 ? capped(this.base, i + 1, false, to) : undefined), body: some(this.base.geometry, p => !gone(p), corner), cap: solid(to), userData: { ...userData, support: userData.support.filter(i => !gone(corner[i])) } };
+    c = { ends: PARTS.map((_, i) => mask >> i & 1 ? capped(this.base, i + 1, false, to) : undefined), body: some(this.base.geometry, p => !gone(p), corner), cap: solid(to), userData: { ...userData, support: userData.support?.filter(i => !gone(corner[i])) } };
     this.bodies.set(mask, c); return c;
   }
   /** What comes off on its own, still in the shape of the model at rest. */
@@ -95,8 +96,8 @@ export function capMesh(mesh: AnimalModel) { const m = new T.SkinnedMesh(new T.B
 export function endOf(mesh: AnimalModel, end: End, out: T.Vector3) { const j = end.joint; mesh.updateMatrix(); return out.copy(end.at).applyMatrix4(mesh.skeleton.boneInverses[j]).applyMatrix4(mesh.skeleton.bones[j].matrixWorld).applyMatrix4(mesh.matrix); }
 
 /** The loose part as it was when it came away, round its own middle. */
-export interface Loose { skin: T.BufferGeometry; cap: T.BufferGeometry; middle: T.Vector3; /** the way it is long */ long: T.Vector3; /** its outermost corners */ hull: T.Vector3[] }
-const spun = new T.Quaternion(), lies = new T.Quaternion(), ONE = new T.Quaternion(), way = V();
+export interface Loose { skin: T.BufferGeometry; cap: T.BufferGeometry; middle: T.Vector3; /** the way it is long */ long: T.Vector3; /** its outermost corners */ hull: T.Vector3[]; /** a wing: the way it is thin, square to that. It comes to lie flat */ thin?: T.Vector3 }
+const spun = new T.Quaternion(), lies = new T.Quaternion(), ONE = new T.Quaternion(), way = V(), flat = V(), down = V();
 export function bake(cuts: Cuts, part: number, posed: AnimalModel): Loose {
   const { geometry, cap, end } = cuts.piece(part), was = posed.geometry; posed.updateMatrix(); const all: T.Vector3[] = [];
   const frozen = (g: T.BufferGeometry) => {
@@ -118,6 +119,7 @@ export function fly(f: Fate, tick: number, q: Loose, at: T.Vector3, turn: T.Quat
   const K = f.size ?? 1, up = partHeight(f) * K, now = tossed(f, tick, up, K), x = now.x, y = now.y, z = now.z, { u, T: long, a: to, key, wet } = now, first = tossed(f, f.tick, up, K), t = Math.max(0, tick - f.tick) / HZ;
   const back = 1 - s(t, 0, Math.min(long, .45)); at.set(x + (q.middle.x - first.x) * back, y + (q.middle.y - first.y) * back, z + (q.middle.z - first.z) * back);
   const lay = to + 1 + 1.4 * (hash(key, 8) - .5); way.set(Math.sin(lay), 0, Math.cos(lay)); lies.setFromUnitVectors(q.long, way);
+  if (q.thin) { flat.copy(q.thin).applyQuaternion(lies); lies.premultiply(spun.setFromUnitVectors(flat, down.set(0, flat.y < 0 ? -1 : 1, 0))); }
   turn.copy(ONE).slerp(lies, s(u, 0, 1)).premultiply(spun.setFromAxisAngle(way.set(Math.cos(to), 0, -Math.sin(to)), Math.PI * 2 * u));
   let low = Infinity; for (const v of q.hull) low = Math.min(low, way.copy(v).applyQuaternion(turn).y);
   if (wet) return; const g = f.at?.[1] ?? 0, rest = .085 * K; at.y = Math.max(at.y - (rest + low) * u * u, g - low - .012);
