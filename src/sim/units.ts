@@ -994,6 +994,7 @@ export class Units {
   push(u: Person, dir: V3, speed: number, by: string) { if (!able(u)) return;
     // A guard's shove carries the same momentum into a heavier opponent.
     if (tall(u) || u.type === 'zombear') speed *= 112 / u.mass;
+    if (this.duels.busy(u)) return; // two bears locked together do not feel a shove
     const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `Shoved by ${label(by)}`, by); }
   private tryRise(u: Person) {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (u.type === 'zombear' && u.mem.wet) { if (S.tick - u.since > 40) { u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Finding its legs in the water'); } return; }

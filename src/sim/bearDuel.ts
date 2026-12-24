@@ -59,9 +59,15 @@ export const placeOf = (e: Exchange): Place => ({ x: e.pos[0], z: e.pos[2], yaw:
 interface Duel { a: Person; b: Person; start: number; /** who plays the first and the second of the beat */ parts: [Person, Person]; at: number; tick: number; place: Place; feet: number; next?: Join; played: number[]; won?: Person; dead?: number; /** gets up alone */ rises?: boolean }
 const well = (p: Person) => !(p.b.gone || p.hp <= 0 || p.state === 'fallen' || p.state === 'down');
 const fit = (us: Units, p: Person) => p.hp > 0 && !p.b.gone && !p.climb && !p.mem.hidden && !['climb', 'recovering', 'fallen', 'down', 'retreat'].includes(p.state) && !us.high(p) && !clawless(p) && !LIMBS.some(l => lost(p.wounds, l)) && !swims(us, p);
-/** Level ground, and nothing in the way, under both from one row to another. */
+/** Level ground, and nothing in the way, under both from one row to another, and behind them as far as a bear is long. */
 function room(us: Units, p: Place, from: number, to: number, feet: number) {
-  const n = us.sim.nav; for (let r = from; r < to + 5; r += 5) for (const who of [0, 1] as const) { const [x, z] = backAt(p, Math.min(r, to), who), c = n.node(x, z, feet); if (c < 0 || n.blocked[1][c] || Math.abs(n.height[c] - feet) > .3) return false; } return true;
+  const n = us.sim.nav, clear = (x: number, z: number) => { const c = n.node(x, z, feet); return c >= 0 && !n.blocked[1][c] && Math.abs(n.height[c] - feet) <= .3; };
+  for (let r = from; r < to + 5; r += 5) { const at = Math.min(r, to), a = backAt(p, at, 0), b = backAt(p, at, 1), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (b[0] - a[0]) / d * .8, z = (b[1] - a[1]) / d * .8; if (!clear(...a) || !clear(...b) || !clear(a[0] - x, a[1] - z) || !clear(b[0] + x, b[1] + z)) return false; } return true;
+}
+
+/** The same place, or one a step from it, where there is room from one row to another. They get there while they go from one beat to the next. */
+function seat(us: Units, p: Place, from: number, to: number, feet: number): Place | undefined {
+  for (let i = 0; i < 9; i++) { const q = i ? { ...p, x: p.x + Math.sin(i * Math.PI / 4) * .65, z: p.z + Math.cos(i * Math.PI / 4) * .65 } : p; if (room(us, q, from, to, feet)) return q; }
 }
 
 export class BearDuels {
@@ -81,7 +87,7 @@ export class BearDuels {
         // It comes in where the two are as far apart as they are now.
         const near = (r: number) => Math.abs(wide(r) - d); let at = CUTS[beat] + 1; for (let r = at; r < CUTS[beat] + (CUTS[beat + 1] - CUTS[beat]) * .45; r++) if (near(r) < near(at) - .02) at = r; if (near(at) > .35) continue;
         const p = backAt(zero, at, 0), q = backAt(zero, at, 1), yaw = Math.atan2(q[0] - p[0], q[1] - p[1]), way = Math.atan2(parts[1].x - parts[0].x, parts[1].z - parts[0].z) - yaw, turned = spin({ x: 0, z: 0, yaw: way }, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2), place = { x: (a.x + b.x) / 2 - turned[0], z: (a.z + b.z) / 2 - turned[1], yaw: way };
-        if (room(us, place, at, CUTS[beat + 1], feet)) found = { a, b, start: t, parts, at, tick: t, place, feet, played: [beat] };
+        const free = seat(us, place, at, CUTS[beat + 1], feet); if (free) found = { a, b, start: t, parts, at, tick: t, place: free, feet, played: [beat] };
       }
       if (!found) continue; this.on.set(a, found); this.on.set(b, found);
       for (const p of [a, b]) { if (p.cap > 0) us.letGo(p); p.route = undefined; p.path = []; }
@@ -102,7 +108,7 @@ export class BearDuels {
     const S = us.sim, t = S.tick, part = (p: Person): 0 | 1 => p === D.parts[0] ? 0 : 1; this.settle(us, D);
     // Luck counts for as much as what life they have left.
     const ahead = clamp(.5 + (D.a.hp - D.b.hp) * .09, .2, .8), favour = part(S.rand(t, D.a.i + 91) < ahead ? D.a : D.b);
-    return choose(beat, row, { won: D.won && part(D.won), favour, played: D.played.slice(-6), roll: S.rand(t, D.a.i + 92), fits: j => { const p = after(D.place, j); return room(us, p, j.at, CUTS[j.to + 1], D.feet); } });
+    return choose(beat, row, { won: D.won && part(D.won), favour, played: D.played.slice(-6), roll: S.rand(t, D.a.i + 92), fits: j => !!seat(us, after(D.place, j), j.at, CUTS[j.to + 1], D.feet) });
   }
 
   /** One tick for all of them. */
@@ -123,15 +129,26 @@ export class BearDuels {
       if (beat < HOLD && !D.rises) {
         const half = (CUTS[beat] + CUTS[beat + 1]) / 2; if (!D.next && row >= half - 1) { D.next = this.pick(us, D, beat, row); if (!D.next) { this.part(us, D); continue; } }
         const j = D.next; if (j && row >= j.out) {
-          D.place = after(D.place, j); if (j.swap) D.parts.reverse(); D.at = j.at; D.tick = t; D.next = undefined; D.played.push(j.to); row = D.at; beat = j.to; this.beat(us, D);
+          const p = after(D.place, j); D.place = seat(us, p, j.at, CUTS[j.to + 1], D.feet) ?? p; if (j.swap) D.parts.reverse(); D.at = j.at; D.tick = t; D.next = undefined; D.played.push(j.to); row = D.at; beat = j.to; this.beat(us, D);
         }
       }
       for (const p of [a, b]) if (well(p)) this.hold(us, D, p, row, beat);
+      this.clear(us, a, b);
+    }
+  }
+  /** Nobody stands where two bears roll about: whoever comes too close is shoved out of the way. */
+  private clear(us: Units, a: Person, b: Person) {
+    const n = us.sim.nav, dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz || 1;
+    for (const p of us.list) {
+      if (p === a || p === b || !well(p) || p.seat || p.climb || p.b.rb.mass() > 200 || Math.abs(p.x - a.x) > 5 || Math.abs(p.z - a.z) > 5 || Math.abs(us.feet(p) - us.feet(a)) > .5) continue;
+      const u = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / l, -.3, 1.3), x = p.x - a.x - dx * u, z = p.z - a.z - dz * u, d = Math.hypot(x, z); if (d > 1.15) continue;
+      // Straight away from them, or along the wall it stands at.
+      const step = .035, way = Math.atan2(x || .01, z), at = p.b.rb.translation(); for (const turn of [0, .8, -.8, 1.5, -1.5]) { const nx = at.x + Math.sin(way + turn) * step, nz = at.z + Math.cos(way + turn) * step, c = n.node(nx + Math.sin(way + turn) * .3, nz + Math.cos(way + turn) * .3, us.feet(p)); if (c < 0 || n.blocked[1][c]) continue; p.b.rb.setTranslation({ x: nx, y: at.y, z: nz }, true); break; }
     }
   }
   private part(us: Units, D: Duel) {
     const [p, q] = D.parts; this.tell(us, D, D.won ?? p, D.won ? D.won === D.a ? D.b : D.a : q, { bear: 'part' });
-    for (const p of [D.a, D.b]) { this.on.delete(p); us.root(p, DUEL.leave); p.mem.scan = 0; p.mem.prey = null; p.mem.parted = us.sim.tick + DUEL.again; if (p.b.animal) p.mem.rest = us.sim.tick + DUEL.leave; }
+    for (const p of [D.a, D.b]) { this.on.delete(p); us.root(p, DUEL.leave); p.mem.scan = 0; p.mem.prey = null; p.mem.parted = us.sim.tick + DUEL.again; /* only out of room: again as soon as there is some */ if (!D.won && !D.rises && well(D.a) && well(D.b)) p.mem.parted = us.sim.tick + 2 * HZ; if (p.b.animal) p.mem.rest = us.sim.tick + DUEL.leave; }
   }
   /** Keeps a body where its bear is drawn. */
   private hold(us: Units, D: Duel, p: Person, row: number, beat: number) {

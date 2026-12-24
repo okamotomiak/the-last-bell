@@ -2,7 +2,7 @@
 // and backs stay together as they were made. From one beat to the next both go on moving in the old one while they slide into the new one, and a paw that has to come down elsewhere is lifted there.
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { DUEL, placeOf } from '../../sim/bearDuel.ts';
-import { CUTS } from '../../sim/bear-beats.ts';
+import { CUTS, LYING } from '../../sim/bear-beats.ts';
 import type { Exchange } from '../../sim/tune.ts';
 import type { Index } from '../recording.ts';
 import type { BeastRig } from './beastRig.ts';
@@ -52,7 +52,7 @@ export function boutAt(idx: Index, rig: BeastRig, slot: number, tick: number, ou
   if (!e || part && tick >= part.tick + DUEL.leave && freeze === Infinity) return; if (!rows) { void loadFight(); return; }
   const at = (d: Exchange) => Math.min(d.beat!.at + (tick - d.tick) * DUEL.rate, freeze), now = at(e); shape(rig, e.to === slot, now, placeOf(e), out);
   if (was) { shape(rig, was.to === slot, at(was), placeOf(was), old); blend(old, out, (tick - e.tick) / DUEL.join); out.set(old); }
-  return { shape: out, w: clamp((tick - e.start!) / DUEL.enter, 0, 1) * (part && freeze === Infinity ? 1 - (tick - part.tick) / DUEL.leave : 1), under: belly(out) < -.3, row: now };
+  return { shape: out, w: clamp((tick - e.start!) / DUEL.enter, 0, 1) * (part && freeze === Infinity ? 1 - (tick - part.tick) / DUEL.leave : 1), under: belly(out) < -.3 && LYING[e.to === slot ? 1 : 0].some(([a, b]) => now > a && now < b), row: now };
 }
 /** The turns of a shape as a bear that looks this way has them, for BeastRig.bends. */
 export function bendsOf(from: Shape, heading: number, out: Float64Array) { old.set(from); face(old, -heading); out.set(old.subarray(40, 68)); out.set(old.subarray(3, 19), 28); out.set(old.subarray(68), 44); return out; }
