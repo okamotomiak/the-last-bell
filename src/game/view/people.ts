@@ -6,7 +6,7 @@ import type { OverPose } from './overWall.ts';
 import { clips } from './stride-data.ts';
 import { ducks, PICK_HAFT, sit, special, type Astride } from './reinforcePoses.ts';
 import type { Beset } from './wings.ts';
-import { flung } from './unhorsed.ts';
+import { flung, lets } from './unhorsed.ts';
 import { streams, swordOut, STUB, type Part } from './lance.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { SWINGS } from './footPoses.ts';
@@ -2433,7 +2433,7 @@ export class PeopleArt {
       else this.put(L.shield, SH, L.D, j);
       if (this.ws.length) this.caught(SH, tower ? 0.5 : 0.32, tower ? 1 : 0.36);
     }
-    if (L.bow) {
+    if (L.bow) { lets(HL);
       this.drawBow(L.T, P, free, code === ANIM.shoot && led, led, prog, K, fireArrow);
     }
     if (L.cape) {

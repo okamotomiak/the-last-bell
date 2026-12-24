@@ -30,6 +30,14 @@ test('a rider shot in the saddle goes over a flank and lies beside the horse, ne
     const jump = (await watch(r, id)).see(at + 30)!, went = see(at + 30)!; assert.ok(new Vector3().subVectors(jump.head, went.head).length() < .12, 'the same from cold');
   }
 });
+test('he sinks out of the saddle and strikes with shoulder and hip, his bow falls by itself, and the horse comes to stand square', async () => {
+  for (const at of [200, 330]) {
+    const { r, id, horse } = shot('mountedArcher', at), { see, painter } = await watch(r, id); horses(painter); for (let t = at - 40; t < at; t++) see(t); const seat = see(at)!.hips.y;
+    for (let t = at + 1; t < at + 60; t++) { const d = see(t)!, legs = Math.max(d.boots[0].y, d.boots[1].y); assert.ok(d.hips.y < seat + .1, `thrown up to ${d.hips.y.toFixed(2)} at ${t - at}`); assert.ok(legs < d.hips.y + .2, `his boots are ${(legs - d.hips.y).toFixed(2)} m over his hips at ${t - at}`); if (t === at + 38) assert.ok(d.hips.y < .3 && Math.min(d.arms[0].y, d.arms[1].y) < .3, 'shoulder and hip strike together'); }
+    const cord = (painter.people as unknown as { cord: { put(m: Matrix4): void } }).cord, put = cord.put; let bow = new Vector3(); cord.put = function (m) { bow.setFromMatrixPosition(m); put.call(this, m); }; const d = see(at + 90)!; assert.ok(Math.min(bow.distanceTo(d.hands[0]), bow.distanceTo(d.hands[1])) > .35 && bow.y < .2, 'the bow lies apart from his hands');
+    if (at !== 330) continue; for (let t = at + 90; t < at + 138; t++) see(t); const rig = (painter.mounts as unknown as { packs: Map<string, { rig: { reach: Float32Array } }> }).packs.get('bayHorse')!.rig, off = Math.max(...Array.from(rig.reach, Math.abs)); assert.ok(off < .1, `a hoof stands ${off.toFixed(2)} m off, ${horse}`);
+  }
+});
 /** Where everything of one shape was put when this tick was painted. */
 type Put = { put(s: string, m: Matrix4, ...rest: unknown[]): void };
 test('the lance is on the chest of the man it hits, goes, and only then is the sword drawn from the hip', async () => {
