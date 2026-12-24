@@ -3,6 +3,7 @@
 import * as T from 'three';
 import * as TAKES from './gait-data.ts';
 import { STRIDE } from './giant-data.ts';
+import { MARCHING } from './pike-data.ts';
 
 const STEPS = 32, ROW = 89;
 const THIGH = .41, SHIN = .333;
@@ -80,10 +81,10 @@ type Joint = keyof typeof Qs | 'shR' | 'shL';
 
 const JOINTS = [...Object.keys(Qs), 'shR', 'shL'] as Joint[], ARMLESS = JOINTS.filter(s => !/^(clav|ua|fa|ha)/.test(s));
 
-type Take = 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant';
+type Take = 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant' | 'pike';
 interface Clip { /** how high the hips ride on average */ hips: number; stride: number; speed: number; /** how far its steps may be drawn out */ most: number; data: Float32Array; /** how firmly each boot stands at each step, right then left */ down: Float32Array }
 function clip(name: Take, most: number): Clip {
-  const take = name === 'giant' ? STRIDE : TAKES[name.toUpperCase() as Exclude<Uppercase<Take>, 'GIANT'>], { stride, speed } = take, data = read(take), down = new Float32Array(STEPS * 2), soft = name === 'jog' ? 1 : 2;
+  const take = name === 'giant' ? STRIDE : name === 'pike' ? MARCHING : TAKES[name.toUpperCase() as Exclude<Uppercase<Take>, 'GIANT' | 'PIKE'>], { stride, speed } = take, data = read(take), down = new Float32Array(STEPS * 2), soft = name === 'jog' ? 1 : 2;
   for (let s = 0; s < 2; s++) {
     // The ball of the foot: it stays put from the moment the boot is flat until the toes leave.
     const ball = Array.from({ length: STEPS }, (_, i) => new T.Vector3(0, TOE_Y, TOE_Z).applyQuaternion(new T.Quaternion().fromArray(data, i * ROW + (s ? Qs.ftL : Qs.ftR))).add(new T.Vector3().fromArray(data, i * ROW + 3 + s * 3)));
@@ -111,20 +112,21 @@ function mirror(c: Clip): Clip {
 }
 // A shamble goes no further than this, or with the long steps of the dead the hips would sink to the knees at every one.
 const shamble = clip('shamble', 1.1), limp = clip('limp', 1.6);
-const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp), clip('giant', 1.5)];
+const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp), clip('giant', 1.5), clip('pike', 1.2)];
 const HURT = 4, SHAMBLE = 5, LIMP = 7;
 type Shares = Partial<Record<Take, number>>;
 /** How a kind of person moves: at a walk, at a jog, where one turns into the other, and what the trunk and arms keep of another walk. */
 interface Manner { walk: Float32Array; jog: Float32Array; run: number; upper?: Float32Array; keep: number }
-const shares = (o: Shares) => Float32Array.from(CLIPS, (_, i) => o[(['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble', , 'limp', , 'giant'] as (Take | undefined)[])[i]!] ?? 0);
+const shares = (o: Shares) => Float32Array.from(CLIPS, (_, i) => o[(['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble', , 'limp', , 'giant', 'pike'] as (Take | undefined)[])[i]!] ?? 0);
 const manner = (walk: Shares, jog: Shares, run: number, upper?: Shares, keep = 0): Manner => ({ walk: shares(walk), jog: shares(jog), run, upper: upper && shares(upper), keep });
 const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
 const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
 const brute = manner({ heavy: 1 }, { jog: .4, heavy: .6 }, 1.61, { heavy: 1 }, .4);
 const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, walk: .5 }, .3);
+const pike = manner({ pike: 1 }, { jog: 1 }, 1.66); // his own march, with the pike across his body
 const giant = manner({ giant: 1 }, { giant: 1 }, 9); // his own walk, and he never runs
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
-const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, pikeman: soldier, sapper: burdened, siegeGiant: giant, necromancer: burdened, troll: brute, zombie: dead };
+const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, pikeman: pike, sapper: burdened, siegeGiant: giant, necromancer: burdened, troll: brute, zombie: dead };
 
 /** People lengthen their stride and quicken it together as they speed up. */
 const reachAt = (clip: Clip, speed: number) => T.MathUtils.clamp(Math.sqrt(speed / clip.speed), .45, clip.most);

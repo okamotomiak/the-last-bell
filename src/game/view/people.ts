@@ -279,7 +279,7 @@ const CORD = new THREE.Color('#e9e2cf'), EMB = new THREE.Color(COL.ember), CASTL
 export const HY = 0, TP = 1, TR = 2, TY = 3, HP = 4, RX = 5, RZ = 6, RE = 7, RY = 8, LX = 9, LZ = 10, LE = 11, LY = 12, RH = 13, RK = 14, LH = 15, LK = 16, WR = 17, WL = 18, SX = 19, SYY = 20, SZ = 21, SR = 22, HW = 23,
   /** what both hands hold: where it is above the soles, how it is turned, how firmly each hand has it, and two more for the crossbow */
   GX = 24, GY = 25, GZ = 26, GP = 27, GW = 28, GO = 29, GR = 30, GL = 31, GS = 32, GB = 33, RA = 34, LA = 35, /** how far the elbows are held up and out in front, clear of the chest */ GE = 36,
-  /** the shield of someone fighting: where it is above the soles, how it is turned and how far that counts, then how far the whole body has stepped and turned from where they stand */ BX = 37, BY = 38, BZ = 39, BP = 40, BW = 41, BO = 42, OX = 43, OZ = 44, OW = 45, /** how far the hips and boots stand round from the way they face */ ST = 46, N = 47;
+  /** the shield of someone fighting: where it is above the soles, how it is turned and how far that counts, then how far the whole body has stepped and turned from where they stand */ BX = 37, BY = 38, BZ = 39, BP = 40, BW = 41, BO = 42, OX = 43, OZ = 44, OW = 45, /** how far the hips and boots stand round from the way they face */ ST = 46, /** where on his pike a pikeman's right and left hand are */ PR = 47, PL = 48, N = 49;
 export const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, seg = (p: number, a: number, b: number) => ease((p - a) / (b - a));
 export interface Walk { /** 1 with shield and weapon slung on the back, 0 with both in hand, and between on the way */ slung: number; /** How far the shield is held out of the way of the own weapon. */ aside: number; /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
@@ -316,7 +316,7 @@ function stand(p: number, time: number, seed: number) {
 }
 /** The people who lead with what is in their hands. The arms follow, see reach. */
 /** Where along an axe or a club the right and the left hand are, from the point it is posed by. Near the butt, so that the head swings. */
-export const HAFT = [-.16, .1] as const, PIKE_HAFT = [-.36, .24] as const, haft = (type: string) => type === 'pikeman' ? PIKE_HAFT : type === 'sapper' ? PICK_HAFT : HAFT;
+export const HAFT = [-.16, .1] as const, PIKE_HAFT = [-.36, .24], haft = (type: string) => type === 'pikeman' ? PIKE_HAFT : type === 'sapper' ? PICK_HAFT : HAFT;
 const usesShaft = (type: string) => type === 'pikeman' || type === 'sapper' || type === 'axeman' || type === 'orc' || type === 'troll';
 /** 1 where the point of a long sword would come to stand in someone who lies there. */
 let shouldered = 0;
@@ -1175,6 +1175,10 @@ function fitShaft(right: number, left: number | undefined, scale: number, should
   }
 }
 
+/** A pike is nearly four metres of ash: it comes round no faster than this, whatever the arms are up to. The hands slide along it. was: how it pointed. */
+function heft(P: Float32Array, was: number, turned: number, secs: number) {
+  P[GP] = clamp(P[GP], was - secs * 3.4, was + secs * 3.4); P[GW] = clamp(P[GW], turned - secs * 3.4, turned + secs * 3.4); PIKE_HAFT[0] = P[PR] || -.36; PIKE_HAFT[1] = P[PL] || .24;
+}
 /** The own shield short of theirs. The feet were moved from where the recording has them to make room. left: how much of the last pose is still in this one. */
 function keepBehind(P: Float32Array, type: string, d: Duel, k: number, w: Walk, left: number, ticks: number) {
   P[BX] -= w.aside * left;
@@ -1805,9 +1809,10 @@ export class PeopleArt {
     // distance drives the pose directly so faster playback cannot slide a boot.
     const k = code===ANIM.vault ? 1 : over ? mix(follow, 1, over.into) : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
       : down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
-    const right = P[GR], left = P[GL], struck = under(fate), limps = LIMP / struck;
+    const right = P[GR], left = P[GL], pitch = P[GP], yaw = P[GW], struck = under(fate), limps = LIMP / struck;
     if (down && w.stance.seen && tick) { const by = ease(prog * 60 / limps), was = w.stance.pose; for (let i = 0; i < N; i++) P[i] = mix(was[i], J[i], by); if (halved) halfStands(P, was, prog); }
     else for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
+    if (type === 'pikeman') heft(P, w.fresh ? J[GP] : pitch, w.fresh ? J[GW] : yaw, ticks / 60);
     if (duel) keepBehind(P, type, duel, K, w, 1 - k, dt * 60); else w.aside = 0;
     if (P[OX] || P[OZ] || P[OW]) joint(R0, R0, P[OX], 0, P[OZ], 0, P[OW]);
     // Hands go to a bow and leave it at an even pace instead of snatching at it.

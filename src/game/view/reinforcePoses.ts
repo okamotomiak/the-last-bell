@@ -1,33 +1,38 @@
 // How the reinforcements hold themselves: poses that nobody else in the game has. Each is worked out from the recorded act and the
 // moment in it, so a jump in the replay shows the same. setPose calls this once the ordinary pose is laid out.
 import { ANIM } from '../../sim/tune.ts';
-import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, GE, ST } from './people.ts';
+import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, ST, PR, PL } from './people.ts';
 import { HURL, IDLE, LIFT, SWAT } from './giant-data.ts';
+import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const grip = (x: number, y: number, z: number, pitch: number, yaw = 0, roll = 0, r = 1, l = 1) => { J[GX] = x; J[GY] = y; J[GZ] = z; J[GP] = pitch; J[GW] = yaw; J[GO] = roll; J[GR] = r; J[GL] = l; };
 
-/** Upright on the march; levelled low in the first rank and over the shoulder of the man in front in the second; the thrust comes from the hips. */
-function pike(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
-  const st = Math.sin(gait) * amp, br = Math.sin(time * 1.6 + seed * 20), rear = code === ANIM.roof;
+/** Rows of the pike drill: the joints, and then the pike itself and where on it the hands are. */
+type Rows = readonly (readonly number[])[]; const HELD = [24, 25, 26, 27, 28, 47, 48]; // GX, GY, GZ, GP, GW, PR, PL of people.ts
+function drill(rows: Rows, u: number, by = 1, body = by) {
+  if (body) giantAct(rows, u, body); const x = clamp(u, 0, 1) * (rows.length - 1), i = Math.min(Math.floor(x), Math.max(0, rows.length - 2)), a = rows[i], b = rows[Math.min(i + 1, rows.length - 1)]; for (let n = 0; n < 7; n++) J[HELD[n]] = mix(J[HELD[n]], mix(a[19 + n], b[19 + n], x - i) / 100, by);
+}
+/** Upright beside him while he stands, across the body, point high, on the move. The first rank sets the butt on the
+ *  ground, the second levels the pike at the shoulder over the man in front. */
+function pike(code: number, p: number, amp: number, time: number, seed: number) {
+  const rear = code === ANIM.roof; J[PR] = -.36; J[PL] = .24;
   if (code !== ANIM.wall && !rear) {
     if (code === ANIM.strike) { // somebody is past the point: he shoves them off with the shaft held across
       const wind = seg(p, 0, .4) * (1 - seg(p, .44, .56)), hit = seg(p, .44, .56) * (1 - seg(p, .68, .98));
       J[TP] = .06 - .12 * wind + .3 * hit; J[TY] = -.3 * wind + .35 * hit; J[LH] = -.3 - .35 * hit; J[LK] = .3 + .35 * hit; J[RH] = .15 + .2 * hit; J[RK] = .15; J[HP] = -.05;
       return grip(-.05, 1.12 + .08 * wind - .04 * hit, .3 - .06 * wind + .22 * hit, -1.12 + .25 * hit, .5 - .3 * hit);
     }
-    if (code === ANIM.move || code === ANIM.shield || code === ANIM.cower) grip(-.17, 1.13 + J[HY] * .6 + .006 * br, .26 + .02 * st, -1.5 + .035 * st + .012 * br, .1);
-    return;
+    if (code !== ANIM.move && code !== ANIM.shield && code !== ANIM.cower) return;
+    const go = code === ANIM.move ? seg(amp, .1, .4) : 0, run = seg(amp, .94, 1), u = (time / 6 + seed) % 1; J[GR] = J[GL] = 1; J[GO] = 0;
+    drill(STAND, u, 1, code === ANIM.cower ? 0 : 1 - go); drill(MARCH, 0, go, 0); drill(PORT, 0, go * run, 0); return;
   }
-  const down = seg(p, 0, .36), u = p > .5 ? (p - .5) * 2 : 0, back = seg(u, .04, .42) * (1 - seg(u, .46, .57)), out = seg(u, .46, .56) * (1 - seg(u, .66, .98));
-  const low = rear ? .35 : 1, lunge = out * (rear ? .6 : 1), own = (seed * 37 % 1 - .5) * down;
-  J[TP] = mix(.05, rear ? .1 : .3, down) - .08 * back + .13 * lunge; J[TY] = mix(0, -.42, down) - .12 * back + .3 * lunge; J[TR] = 0; J[ST] = 0;
-  J[HW] = .36 * down + .1 * back - .24 * lunge; J[HP] = -.03 - (rear ? .02 : .16) * down;
-  // the rear boot is planted and turned out, the weight sinks between the feet
-  J[LH] = mix(-.05, -.42 - .32 * low, down) - .16 * lunge; J[LK] = mix(.1, .42 + .5 * low, down) + .12 * lunge; J[RH] = mix(.03, .34 + .1 * low, down) + .12 * lunge; J[RK] = mix(.08, .16 + .34 * low, down) - .18 * lunge; J[HY] = -.03 * down - .05 * low * down;
-  const y = rear ? 1.47 : 1.0, z = rear ? .16 : .2;
-  grip(mix(-.17, rear ? -.27 : -.2, down), mix(1.13, y, down) + .007 * br * down + .02 * own, mix(.26, z, down) - .17 * back + .33 * lunge, mix(-1.5, (rear ? .035 : -.075) + .03 * own, down) + .02 * back, mix(.1, .035, down)); J[GE] = rear ? .3 * down : 0;
+  const u = p > .5 ? (p - .5) * 2 : 0; J[HY] = 0; J[GR] = J[GL] = 1; J[GO] = 0; drill(rear ? LEVEL : BRACE, p / .48);
+  if (rear) { drill(HOLD, (time / 4 + seed) % 1, seg(p, .47, .49)); if (u) drill(THRUST, u); return; }
+  // Set on the ground he cannot stab: he takes it up and shoves from the hips, with as much of the other rank's thrust as there is room for down there.
+  J[GP] += .008 * Math.sin(time * 1.6 + seed * 20); if (!u) return; const out = seg(u, .3, .55) * (1 - seg(u, .62, .98)); J[OZ] += .17 * out; J[LK] += .16 * out; J[LH] -= .1 * out; J[RH] += .16 * out; J[RK] -= .3 * out; J[TP] -= .1 * out;
+  J[GZ] += .3 * out * Math.cos(J[GP]); J[GY] += .12 * out; J[GP] += .2 * out;
 }
 /** The left hand of the man with the pick slides up to the head to lift it and back to the right one as it comes down. */
 export const PICK_HAFT: [number, number] = [-.24, .16];
@@ -105,7 +110,7 @@ function dangle(time: number, seed: number) {
 }
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);
-  if (type === 'pikeman') pike(code, p, gait, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
+  if (type === 'pikeman') pike(code, p, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
   else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
 }
 /** Reads a row of [moment, values…] at `p`, easing from one to the next. */
