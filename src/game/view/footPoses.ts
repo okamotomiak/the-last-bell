@@ -74,35 +74,7 @@ export function giantSwats(p: number) {
   arm(false, .3 + .15 * coil - .95 * past, .5 + .3 * coil, .18 + .4 * past); const [x, y, z] = rowAt(SWEEP, p); handTo(J, true, H.set(x, y, z), seg(p, 0, .1) * (1 - seg(p, .96, 1)), h);
 }
 
-// The grappler. She goes up a rope that hangs before the wall: one reach of each hand to CYCLE of climbing.
-const CYCLE = 1 / (.62 * 3) / .96;
-/** The ball of a boot on the stone, the heel out and lower. */
-const onStone = (hip: number, knee: number) => clamp(-.85 - hip - knee, -.75, .6);
-/** On the rope: she hangs on bent legs while one hand and then the other goes up, and hauls herself past them in one pull with a push of
- *  both boots. The battle has her rise evenly, so the body falls back by a hand or two and catches up. `c` counts the pulls. */
-export function climbs(c: number) {
-  const n = (c % 1 + 1) % 1, haul = seg(n, .42, .94), drop = CYCLE * (haul - n) + .1, h = HIP + drop, pull = seg(n, .42, .6) * (1 - seg(n, .86, 1)), side = Math.sin(n * 5 * Math.PI) * (1 - seg(n, .38, .44)), wall = thrower.face ?? .57; J[HY] = drop; J[OX] = .05 * side; J[OZ] = wall - .67 + .07 * pull;
-  J[TP] = -.04 + .3 * pull; J[TR] = .16 * side; J[TY] = .34 * side; J[HP] = -.5 + .1 * pull; J[HW] = -.2 * side;
-  for (const right of [true, false]) {
-    // since it took hold: it goes down past her as fast as she goes up, then it is thrown up to the next hold
-    const at = (last: number) => { const u = ((n - last) % 1 + 1) % 1, v = u < .8 ? 0 : (u - .8) / .2, e = v * v * (3 - 2 * v); return [u < .8 ? -CYCLE * u : mix(-CYCLE * .8, 0, e), Math.sin(v * Math.PI)]; }, s = right ? -1 : 1, [y, off] = at(right ? .2 : .42), [f, free] = at(right ? .4 : .18);
-    handTo(J, right, H.set(s * .035, 1.86 + y, wall - .17 - .1 * off), 1, h);
-    const [hip, knee] = legAt(wall - .17 - J[OZ] - .1 * free, h - f - .6); if (right) { J[RH] = hip; J[RK] = knee; J[RA] = onStone(hip, knee); } else { J[LH] = hip; J[LK] = knee; J[LA] = onStone(hip, knee); }
-  }
-}
-/** Over the edge: `up` as the sim lifts her to it, `on` as it takes her in over it. Hands on the stone she presses herself up along it until her
- *  arms are nearly straight, chest over the edge, then a knee goes on to it, she turns in over that knee, the other foot steps in, and she comes up into a crouch. */
-export function mounts(up: number, on: number) {
-  // z: the face of the wall before her middle. d: how far her hips still are from it
-  const edge = 1.51 * (1 - up), z = thrower.face ?? mix(.57, -.1, on), d = mix(mix(.6, .3, seg(up, .5, 1)), Math.min(-.1, z), seg(on, .1, .75)), over = .06 + Math.sqrt(THIGH * THIGH - (Math.min(.33, d + .08)) ** 2), rise = seg(on, .5, 1), h = up < 1 ? .84 - (.84 - over) * up : mix(over, .66, rise), heave = seg(up, .3, .75) * (1 - .55 * seg(on, .4, 1));
-  J[HY] = h - HIP; J[OZ] = z - d; J[OX] = 0; J[TP] = .08 + .7 * heave; J[TY] = .2 * heave * (1 - rise); J[TR] = -.16 * seg(up, .7, 1) * (1 - rise); J[HP] = -.35 - .1 * heave + .2 * rise; J[HW] = 0;
-  const off = 1 - seg(on, .5, .8); arm(true, .7, .8, .2); arm(false, .7, .8, .2); handTo(J, true, H.set(-.24, edge + .05, z + .1), off, h); handTo(J, false, H.set(.24, edge + .05, z + .1), off, h);
-  // each boot stays on its stone while she goes up past it, and gets a last step out of it
-  const treads = (y: number, step: number) => legAt(d - .17, h - Math.max(-.2, y - 1.51 * up + step)), [lh, lk] = treads(.42, .3 * seg(up, .05, .2) + .3 * seg(up, .4, .55)), [rh, rk] = treads(.6, .55 * seg(up, .22, .4)), knee = seg(up, .76, 1), kneels = -Math.acos(clamp((h - edge - .06) / THIGH, .1, 1)), fold = seg(on, 0, .26), steps = seg(on, .26, .5);
-  const lands = (ahead: number) => legAt(d + ahead, h - edge - SOLE), [sh, sk] = lands(-z - .06), [th, tk] = lands(.2), hang = seg(up, .8, 1), tucks = seg(on, .5, .75);
-  J[LH] = mix(mix(lh, kneels, knee), sh, tucks); J[LK] = mix(mix(lk, Math.PI / 2 - kneels, knee) + 1.2 * knee * (1 - knee), sk, tucks); J[LA] = mix(mix(onStone(lh, lk), .7, knee), -sh - sk, tucks);
-  J[RH] = mix(mix(mix(rh, .1, hang), -1.2, fold), th, steps) - .35 * seg(on, .18, .34) * (1 - seg(on, .38, .52)); J[RK] = mix(mix(mix(rk, .3, hang), 2.1, fold), tk, steps); J[RA] = mix(mix(onStone(rh, rk), .6, hang), -th - tk, steps);
-}
+// The grappler. How she climbs is in ropework.ts, what she does with her knives in knifework.ts.
 /** Out from the wall. The battle has her in the air at once, so for the first fifth she is held back on its edge: deep into the knees with the arms swung
     behind, and up through the legs with the arms ahead. Then a tight ball once round backwards, well clear of the stone, that opens only just above the ground. */
 export function flips(u: number) {
@@ -119,9 +91,9 @@ const ALIGHTS: Rows = [[0, .7, 0, .5, 0, 0, -.3, .06, 0, .06, 0], [.09, .46, -.0
 export function alights(p: number) {
   const h = stance(ALIGHTS, p)[0], down = seg(p, .06, .2) * (1 - seg(p, .46, .64)), out = seg(p, 0, .18) * (1 - seg(p, .5, .8)); arm(true, .9 * (1 - seg(p, 0, .2)) + .3, .6, .4); arm(false, .5 - .4 * out, .35, .35 + .2 * out); handTo(J, true, H.set(-.24, .04, .42), down, h); handTo(J, false, H.set(.2, .04, .5), down, h);
 }
-/** left: how many knives she still has. face: how far the wall she climbs is before her. up: she stands on it. since: ticks since the last knife left her hand. held: how far a throw had come
+/** left: how many knives she still has. face: how far the wall she climbs is before her. rise: how far she has still to climb. up: she stands on it. since: ticks since the last knife left her hand. held: how far a throw had come
  *  that was broken off. Set by takesKnife in knifework.ts. armed: there is a knife in her hand, as posed. */
-export const thrower: { left: number; face?: number; up?: boolean; since?: number; held?: number; armed?: boolean } = { left: 3 };
+export const thrower: { left: number; face?: number; rise?: number; up?: boolean; since?: number; held?: number; armed?: boolean } = { left: 3 };
 /** How big the flame is that is the end of a burning fuse. Particles know it by that. */
 export const WICK = .037;
 // The goblin. A second between the spark and the bang: reaches back over its shoulder with the light, jumps at what it has done, and holds its ears.

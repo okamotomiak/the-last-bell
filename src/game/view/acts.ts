@@ -3,13 +3,15 @@ import { ANIM } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, since, type Recording } from '../recording.ts';
 import type { SoundName } from '../sound.ts';
 import { SWINGS } from './footPoses.ts';
+import { riseOf } from './rope.ts';
+import { ropeSounds } from './ropework.ts';
 
 /** How far the act is when it is heard, what, how loud, how high, and how hard the ground shakes. */
 type Cue = readonly [number, SoundName, number, number, number?];
 const swings = (n: number): Cue => [((n + .5) * Math.PI + .9) / SWINGS, 'knell', n % 2 ? .5 : .75, n % 2 ? .66 : .72];
 const ACTS: Record<string, Record<number, readonly Cue[]>> = {
   siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.44, 'whoosh', .9, .5], [.56, 'thud', .7, .7, .25]] },
-  stealthGrappler: { [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.51, 'land', .4, 1.1]], [ANIM.crank]: [[.5, 'whoosh', .28, 1.7]] },
+  stealthGrappler: { [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.51, 'land', .4, 1.1]], [ANIM.crank]: [[.46, 'effort', .16, 1.35], [.5, 'whoosh', .28, 1.7]] },
   sapper: { [ANIM.strike]: [[.4, 'effort', .2, .9], [.86, 'wrench', .32, 1]] },
   powderGoblin: { [ANIM.wall]: [[.16, 'fuse', .9, 1]] },
   necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5].map(swings) },
@@ -23,7 +25,10 @@ export function actSounds(r: Recording, a: number, b: number): Heard[] {
   const out: Heard[] = []; if (b <= a || b - a > 60) return out; const fa = frameAt(r, a), fb = frameAt(r, b);
   for (const m of r.bodies) {
     const acts = m && ACTS[m.type ?? '']; if (!acts || m.born > b || m.died <= b || !pose(r, m.slot, b, fb, B)) continue;
-    const code = Math.floor(B[8] + 1e-3), cues = acts[code]; if (!cues) continue;
+    const code = Math.floor(B[8] + 1e-3), cues = acts[code];
+    if (code === ANIM.work && m.type === 'stealthGrappler' && B[8] % 1 < .99 && m.born <= a && pose(r, m.slot, a, fa, A)) {
+      const hook = r.shots.filter(s => s.what === 'hook' && s.by === m.id && s.end !== null && s.end <= b).at(-1); if (hook) ropeSounds(riseOf(hook, A[1]) / .96, riseOf(hook, B[1]) / .96, (name, vol, rate) => out.push({ name, vol, rate, shake: 0, x: B[0], y: B[1], z: B[2] }));
+    } if (!cues) continue;
     // an act that was not on yet, or has begun over again, is heard from its beginning
     const p = B[8] - code, q = m.born <= a && pose(r, m.slot, a, fa, A) && Math.floor(A[8] + 1e-3) === code && A[8] - code <= p ? A[8] - code : -1;
     for (const [at, name, vol, rate, shake = 0] of cues) if (at > q && at <= p) out.push({ name, vol, rate, shake, x: B[0], y: B[1], z: B[2] });

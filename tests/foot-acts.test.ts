@@ -81,9 +81,15 @@ test('the necromancer goes down in one fall: once his knees give he never rises 
     if (t > .36 && t < .95) for (const right of [true, false]) { const off = hand(right).distanceTo(f['grips'][right ? 0 : 1]); assert.ok(off < .14, `the ${right ? 'right' : 'left'} hand is ${off.toFixed(2)} off the staff at ${t.toFixed(2)}`); }
   }
 });
+test('the rope creaks once a pull, and each boot is heard once as it finds its stone', async () => {
+  const { ropeSounds } = await import('../src/game/view/ropework.ts'), heard: string[] = []; for (let e = 3.76; e > 1.91; e -= .02) ropeSounds(e, e - .02, n => heard.push(n)); assert.equal(heard.filter(n => n === 'creak').length, 3); assert.equal(heard.filter(n => n === 'scuff').length, 6);
+});
 test('an arrow in a cloth coat does not ring on metal', () => { for (const [type, name] of [['necromancer', 'thud'], ['guard', 'clash']]) assert.equal(soundOf({ type: 'hurt', id: `${type}-1`, observed: '' } as never, type)![0], name); });
 test('the grappler goes up the rope by pulls, and no part of a leg goes through the wall as she gets over it', () => {
   const y: number[] = []; for (let t = 0; t < 63; t++) { act('stealthGrappler', ANIM.work, .1 + t * .0083); y.push(J[HY] + t * .0175); } const v = y.slice(1).map((a, i) => (a - y[i]) * 60), runs = v.map((_, i) => v.slice(i).findIndex(a => a > .45)), rest = Math.max(...runs); assert.ok(rest > 7, `she rests for ${rest} ticks`); assert.ok(Math.max(...v) > 1.7, `and pulls at ${Math.max(...v).toFixed(1)} m/s`);
+  // each boot stays where it is on the stone but for its one step a pull, and so does each hand on the rope
+  const places: number[][] = []; for (let t = 0; t < 63; t++) { act('stealthGrappler', ANIM.work, .1 + t * .0083); const by = t * .0175 / .96; places.push([...[[J[RH], J[RK]], [J[LH], J[LK]]].map(([h, k]) => hips() + by - .41 * Math.cos(h) - .333 * Math.cos(h + k)), hand(true).y + by, hand(false).y + by]); }
+  for (let i = 0; i < 4; i++) { const holds = places.slice(1).filter((p, t) => Math.abs(p[i] - places[t][i]) < .003).length; assert.ok(holds > 38, `the ${['right boot', 'left boot', 'right hand', 'left hand'][i]} holds for only ${holds} of 62 ticks`); }
   // the hook holds now nearer to the edge and now farther in, and she keeps to the stone as it is
   let worst = 0, when = ''; for (const near of [.57, .4, .26]) for (let p = .8; p < .994; p += .002) {
     const up = Math.min(1, (p - .8) / .099), w = Math.min(1, Math.max(0, (p - .9) / .09)), on = w * w * (3 - 2 * w), edge = 1.51 * (1 - up), face = near - (near === .57 ? .67 : .57) * on; thrower.face = face; act('stealthGrappler', ANIM.work, p);

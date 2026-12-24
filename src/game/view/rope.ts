@@ -27,6 +27,8 @@ export function ropeOver(hook: number, deep: number, low: number, feet?: number)
 export function hookOf(ix: Index, id: string, tick: number) {
   let s: Shot | undefined; for (const i of ix.tossed) { const o = ix.shots.get(i)!; if (o.what === 'hook' && o.by === id && o.end !== null && o.end <= tick && (!s || o.born > s.born)) s = o; } return s;
 }
+/** How much of the climb is left with her middle this high: the battle lets go of the rope .88 over the hook. */
+export const riseOf = (hook: Shot, y: number) => { const t = (hook.end! - hook.born) / 60; return hook.from[1] + hook.vel[1] * t + hook.acc[1] * t * t / 2 + .88 - y; };
 /** How far the face of the wall she climbs is before her, less than nothing once she is in over it. */
 export function faceAhead(r: Recording, ix: Index, id: string, tick: number, p: ArrayLike<number>): number | undefined {
   const s = hookOf(ix, id, tick);

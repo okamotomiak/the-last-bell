@@ -3,14 +3,14 @@ import { ANIM, QS, STRIDE } from '../../sim/tune.ts';
 import { frameAt, type Index, type Recording } from '../recording.ts';
 import { byChest, legAt, mix, rowAt, seg, SOLE, stand, thrower } from './footPoses.ts';
 import { HW, J, RE, LA, OW, OX, OZ, RA, RH, RK, LH, LK, TY } from './people.ts';
-import { faceAhead, hookOf } from './rope.ts';
+import { faceAhead, hookOf, riseOf } from './rope.ts';
 
 const act = (r: Recording, i: number, slot: number) => slot < r.frames[i].n ? r.frames[i].xf[slot * STRIDE + 8] * 2 / QS : 0;
 /** Reads off the recording what her hands need to know of the past, and gives how many knives she has left. */
 export function takesKnife(r: Recording | null | undefined, ix: Index | null | undefined, id: string, slot: number, tick: number, at: ArrayLike<number>) {
-  thrower.left = 3; thrower.face = thrower.since = thrower.held = undefined; thrower.armed = thrower.up = false; if (!r || !ix) return 3; thrower.face = faceAhead(r, ix, id, tick, at);
+  thrower.left = 3; thrower.rise = thrower.face = thrower.since = thrower.held = undefined; thrower.armed = thrower.up = false; if (!r || !ix) return 3; thrower.face = faceAhead(r, ix, id, tick, at);
   for (const i of ix.tossed) { const t = ix.shots.get(i)!; if (t.what === 'knife' && t.by === id && t.born <= tick) { thrower.left--; thrower.since = tick - t.born; } }
-  const hook = hookOf(ix, id, tick); thrower.up = !!hook && Math.abs(at[1] - .84 - (hook.from[1] + hook.vel[1] * (hook.end! - hook.born) / 60 + hook.acc[1] * ((hook.end! - hook.born) / 60) ** 2 / 2)) < .4;
+  const hook = hookOf(ix, id, tick); if (hook) thrower.rise = riseOf(hook, at[1]); thrower.up = Math.abs(thrower.rise ?? 9) < .4;
   // a throw that was broken off, because its man went down, goes on at the next one from as far as it had come
   let i = frameAt(r, tick), p = act(r, i, slot); const from = i; if (Math.floor(p) === ANIM.crank) while (i > 0 && Math.floor(act(r, i - 1, slot)) === ANIM.crank && act(r, i - 1, slot) <= p) p = act(r, --i, slot); else i++;
   for (let k = 1; k < 5 && i - k >= 0; k++) { const q = act(r, i - k, slot); if (Math.floor(q) !== ANIM.crank) continue; if (q % 1 > .05 && q % 1 < .54 && (i <= from || tick - r.frames[i - k].tick < 14)) thrower.held = q % 1; break; }

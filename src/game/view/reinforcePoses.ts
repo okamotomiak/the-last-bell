@@ -5,7 +5,8 @@ import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, 
 import { hung, type Beset } from './wings.ts';
 import { IDLE } from './giant-data.ts';
 import { REST } from './grappler-data.ts';
-import { alights, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, shelters, laden, staffWalk } from './footPoses.ts';
+import { alights, flips, giantLoads, giantSwats, lights, rings, shelters, laden, staffWalk, thrower } from './footPoses.ts';
+import { hauls } from './ropework.ts';
 import { casts, waits } from './knifework.ts';
 import type { Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
@@ -90,8 +91,7 @@ function grappler(code: number, p: number, gait: number, amp: number, time: numb
   if (code === ANIM.work) {
     J.fill(0);
     if (p > .994) { legs(-.75, 1.05, -.45, .95); J[TP] = .3; J[HP] = .15; arm(true, 1.1, .7, .75); arm(false, 1.3, .6, .85); return; } // off the wall: knees up for the landing, arms out
-    if (p >= .8) return mounts(Math.min(1, (p - .8) / .099), seg(p, .9, .99));
-    climbs(p / .78 * 3); return; // three reaches of each hand to a turn of p
+    return hauls(thrower.rise !== undefined ? thrower.rise / .96 : 1.51 * (p >= .8 ? 1 - Math.min(1, (p - .8) / .099) : 1) + (p < .8 ? 1.68 * (1 - p / .78) : 0), p < .8 ? 0 : seg(p, .9, .99));
   }
   if (code === ANIM.crank) return casts(p);
 }
