@@ -7,6 +7,7 @@ import { Mounts } from './mounts.ts';
 import { hung as dangling } from './wings.ts';
 import { leaves, pikeOf, takesPike } from './pikework.ts';
 import { standsBack, takesPost } from './sapwork.ts';
+import { HoleArt, standsIn } from './holes.ts';
 import { lays } from './aslide.ts';
 import { flingsAway, footingOf, takesFooting, type Footing } from './footing.ts';
 import { aimOf } from './horseArcher.ts';
@@ -218,7 +219,7 @@ const LIE = 720;
 const REHEARSAL = 240;
 const LATELY = new Float32Array(POSE);
 export class Painter {
-  group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
+  group = new THREE.Group(); engines = new EngineArt(); holes = new HoleArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group); private wargs: WargDuels;
   golems = new Golems(this.group);
   dornaks = new Dornaks(this.group);
@@ -348,7 +349,7 @@ export class Painter {
       const lame = this.hobble(r, b, t, seed, flop, code, at[8] - code);
       const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = lame && !job ? lame.into : this.overWall.slack; if (job?.landed) climbed = t;
       const turned = b.side !== 'home' && !job && (code === ANIM.move || code === ANIM.carry) && this.rails.hold(b.slot)?.turns[t & 255]; if (turned) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), turned));
-      if (b.type === 'sapper') { const p = standsBack(r, b, t); V.x += p.x; V.z += p.z; }
+      if (b.type === 'sapper') { const p = standsBack(r, b, t); V.x += p.x; V.z += p.z; V.y -= standsIn(r, at[0], at[1], at[2], t, code === ANIM.down ? .3 : b.dims[0] + b.dims[1]); }
       keepStance(w.stance, at, tall, V, Q);
       const gets = this.getsUp(r, b, t, code); this.people.low = undefined; if (gets) { this.getting(b, at, t); this.people.slack = this.rises.slack; }
       /* whoever hangs in claws has no ground under the boots here either */ this.people.aloft = code === ANIM.cower && at[8] - code > .8; if (this.people.aloft) this.people.slack = 1;
@@ -369,7 +370,7 @@ export class Painter {
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   private crossing = new TowerCrossing(); readonly overWall = new OverWall();
-  constructor() { this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  constructor() { this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.holes.group, ...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'body', this.b);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
@@ -437,6 +438,7 @@ export class Painter {
       if (b?.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined && alive(b,s.tick))
         this.cartTracks.push(trackFor(b.fitting,b.dims,indexOf(s.rec).mechanismAt(b,s.tick)?.mechanism?.brokenRails));
     }
+    this.holes.draw(s.rec ?? null, s.tick);
     this.s = s; this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
@@ -1166,7 +1168,7 @@ export class Painter {
     else if (own?.flung && own.at) { const by = shoved(own, s.tick), a = own.at[3] + own.yaw - (own.swung ?? 0); V.x += Math.sin(a) * by; V.y += lifted(own, s.tick); V.z += Math.cos(a) * by; const round = swept(own, s.tick); V.x += Math.cos(a) * round; V.z -= Math.sin(a) * round;
       const over = bowled(own, s.tick); if (over) { V.x -= Math.sin(a) * Math.sin(over) * .5; V.z -= Math.cos(a) * Math.sin(over) * .5; V.y += tall / 2 * (1 - Math.cos(over)); Q.premultiply(q2.setFromAxisAngle(U.set(Math.cos(a), 0, -Math.sin(a)), over)); }
       if (slumps(own)) { floor = Math.min(floor, own.at[1]); flungLow(own, s.tick, V, Q, tall / 2, a); } const spin = slumps(own) ? 0 : spun(own, s.tick); if (spin) Q.multiply(q2.setFromAxisAngle(U.set(0, 1, 0), spin)); }
-    else if (b.type === 'sapper' && s.rec && b.slot >= 0) { const p = standsBack(s.rec, b, s.tick, down ? elapsed * HZ : 0); V.x += p.x; V.z += p.z; }
+    else if (b.type === 'sapper' && s.rec && b.slot >= 0) { const p = standsBack(s.rec, b, s.tick, down ? elapsed * HZ : 0); V.x += p.x; V.z += p.z; const in_ = standsIn(s.rec, a[0], a[1], a[2], s.tick, down ? .3 : b.dims[0] + b.dims[1]); V.y -= in_; if (down) floor -= in_; }
     if (down && !low && hulk(b.type) && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
     this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;
@@ -1355,6 +1357,7 @@ export class Painter {
   at = new Map<string, Float32Array>();
   setStill(t: Thing[]) { this.at = new Map(t.map(x => [x.meta.id, x.pose])); }
   dispose() {
+    this.holes.dispose();
     for (const mark of [this.b.allyMark,this.b.raidMark]) (mark.mesh.material as THREE.Material).dispose();
     this.wildlife.dispose(); this.wargs.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
 }

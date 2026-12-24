@@ -166,12 +166,12 @@ function guard(us: Units, u: Person, due: boolean) {
       const s = l.spot!, g = s.via[s.via.length - 1], d = Math.hypot(g[0] - u.x, g[2] - u.z); if (!perched && !back && !crew && d < 5.5 && up[1] < 2.4 && us.war.at(u) === us.war.ground(g[0], g[2])) { us.quit(u); job(us, u, 'run', 'fight', `Running to ${label(l.id)}`); const c = under(us, u, up); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Getting to the ladder', 0.3); else { if (d < 1.3) us.note(u, 'fight', `Waiting where ${label(l.id)} comes down`); walk(us, u, g[0], g[2], 1, 'Getting to the ladder', 0.3); } return; }
     }
     if (!f && !perched && !crew) { const p = back ? { x: us.objective(u)[0], z: us.objective(u)[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, 5); if (o && (gap(o, p as Person) < (back ? 3.2 : 5.5) || (sally && gap(o, u) < 2.5))) f = o; }
-    const mark = sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && able(mark) && mark.state !== 'retreat' && !us.perched(mark) && us.war.at(mark) === us.war.at(u)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${us.name(f)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
+    const mark = sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && !mark.mem.hidden && able(mark) && mark.state !== 'retreat' && !us.perched(mark) && us.war.at(mark) === us.war.at(u)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${us.name(f)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
     if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${us.name(f)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (gap(f, u) > 1.1) { us.quit(u); walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); } else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
     u.face = null;
     const pile = S.engines.list.find(e => e.type === 'rocks' && e.side === 'home' && e.alive && e.used < ROCKS.n && dist(S.pos(e.b), [u.x, u.y - 0.6, u.z]) < 1.6);
     // somebody on the move may be within reach by the time the rock is up
-    if (pile && !(u.mem.dry && t < (u.mem.dry as number))) { const p = S.pos(pile.b), o = us.list.find(o => o.side === 'raid' && !o.b.gone && o.state !== 'down' && o.state !== 'retreat' && p[1] - o.y > 1 && Math.hypot(o.x - p[0], o.z - p[2]) < (Math.hypot(o.vx, o.vz) > 0.5 ? 2.8 : ROCKS.reach)); if (o) { job(us, u, 'tip', 'fight', `Tipping rocks on ${label(o.id)}`); u.mem.piece = pile.id; u.mem.foe = o.id; return; } }
+    if (pile && !(u.mem.dry && t < (u.mem.dry as number))) { const p = S.pos(pile.b), o = us.list.find(o => o.side === 'raid' && !o.b.gone && !o.mem.hidden && o.state !== 'down' && o.state !== 'retreat' && p[1] - o.y > 1 && Math.hypot(o.x - p[0], o.z - p[2]) < (Math.hypot(o.vx, o.vz) > 0.5 ? 2.8 : ROCKS.reach)); if (o) { job(us, u, 'tip', 'fight', `Tipping rocks on ${label(o.id)}`); u.mem.piece = pile.id; u.mem.foe = o.id; return; } }
     if (sally) {
       const want = S.engines.find(S.orders.target), e = want?.alive && want.side === 'raid' ? want : S.engines.list.filter(e => e.alive && e.side === 'raid').sort((a, b) => gap({ x: S.pos(a.b)[0], z: S.pos(a.b)[2] }, u) - gap({ x: S.pos(b.b)[0], z: S.pos(b.b)[2] }, u))[0];
       if (e) {
@@ -198,13 +198,19 @@ function man(us: Units, u: Person): boolean {
 // ---- masons ----
 interface Work { id: string; b: Body; p: V3; kind: 'tie' | 'mend' | 'douse'; tie?: Tie; s: number; c: number }
 function mason(us: Units, u: Person, due: boolean) {
-  const S = us.sim, t = S.tick, foe = facing(us, u, 1.3, o => o.state !== 'retreat');
+  const S = us.sim, n = S.nav, t = S.tick, foe = facing(us, u, 1.3, o => o.state !== 'retreat');
   if (foe) { job(us, u, 'fight', 'fight', `Fighting off ${us.name(foe)}`); u.mem.prog = 0; return strike(us, u, foe); }
   if (due) {
     const scared = close(us, u, 3.5) ?? us.foe(u, 6, o => o.type === 'zombear'), B = S.s.bell;
     if (scared && !us.perched(u)) { u.mem.work = null; us.quit(u); job(us, u, 'flee', 'return', `Keeping away from ${label(scared.id)}`); walk(us, u, B[0] + (u.x > B[0] ? 1.2 : -1.2), B[2] + 0.8, 0.4, 'Getting clear'); return; }
     if (called(us, u) || u.mem.march) { u.mem.work = null; us.quit(u); if (post(us, u, 'On watch') || !u.mem.sent) return; }
-    if (u.mem.job !== 'mend' || (t + u.i) % 60 < 6) { const w = us.perched(u) ? null : pick(us, u); if (w) { us.quit(u); if (u.mem.work !== w.id) { u.mem.work = w.id; u.mem.prog = 0; } works.set(u, w); u.mem.job = 'mend'; walk(us, u, S.nav.x(w.c), S.nav.z(w.c), 0.15, 'Going to work', 2); us.note(u, 'repair', `${w.kind === 'douse' ? 'Going to put out' : 'Going to repair'} ${label(w.b.id)}`); } else { u.mem.work = null; u.mem.job = u.mem.job === 'mend' ? '' : u.mem.job; if (!man(us, u)) post(us, u, 'Nothing to mend, keeping watch'); } }
+    const hole = S.units.saps.live().length && !us.perched(u) ? S.units.saps.reach(u) : null; if (hole) { if (u.mem.fills !== hole.h.id) { u.mem.fills = hole.h.id; u.mem.work = null; us.quit(u); } u.mem.job = 'fill'; walk(us, u, n.x(hole.c), n.z(hole.c), .15, 'Going to fill in the hole', 1); if (Math.hypot(n.x(hole.c) - u.x, n.z(hole.c) - u.z) > .4) return us.note(u, 'repair', 'Going to fill in the hole'); }
+    else { u.mem.fills = null; if (u.mem.job === 'fill') u.mem.job = ''; }
+    if (!hole && (u.mem.job !== 'mend' || (t + u.i) % 60 < 6)) { const w = us.perched(u) ? null : pick(us, u); if (w) { us.quit(u); if (u.mem.work !== w.id) { u.mem.work = w.id; u.mem.prog = 0; } works.set(u, w); u.mem.job = 'mend'; walk(us, u, S.nav.x(w.c), S.nav.z(w.c), 0.15, 'Going to work', 2); us.note(u, 'repair', `${w.kind === 'douse' ? 'Going to put out' : 'Going to repair'} ${label(w.b.id)}`); } else { u.mem.work = null; u.mem.job = u.mem.job === 'mend' ? '' : u.mem.job; if (!man(us, u)) post(us, u, 'Nothing to mend, keeping watch'); } }
+  }
+  if (u.mem.job === 'fill') {
+    const h = S.units.saps.live().find(k => k.id === u.mem.fills); if (!h) { u.mem.job = ''; u.mem.fills = null; us.go(u, null); return; } if (!u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > .4) return;
+    us.root(u); u.face = Math.hypot(h.at[0] - u.x, h.at[2] - u.z) < 1.6 ? h.at : h.to; u.pose = ANIM.repair; u.poseT = (t % 60) / 60; us.note(u, 'repair', 'Filling in the hole'); if (S.units.saps.fill(h, u, 1 + .2 * bonus(u.career, 0))) { us.service(u); u.mem.job = ''; u.mem.fills = null; } return;
   }
   const w = u.mem.job === 'mend' ? works.get(u) : undefined; if (!w || w.b.gone || !u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.5) return;
   us.root(u); u.face = w.p; u.pose = ANIM.repair; u.mem.mends = w.b.id;

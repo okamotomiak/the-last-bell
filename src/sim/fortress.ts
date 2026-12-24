@@ -207,6 +207,18 @@ export class Fortress {
       }
   }
 
+  /** The wall or tower that stands on this spot, if any. */
+  footing(x: number, z: number): string | undefined {
+    return this.sections.find((b) => b.stones && b.height > b.base && b.base < 1 && b.solids.some((s) => Math.abs(s.c[0] - x) < s.h[0] + 0.1 && Math.abs(s.c[2] - z) < s.h[2] + 0.1))?.id;
+  }
+  /** The ground gives way: the lowest stones over it come out, and what lay on them follows. */
+  undermine(p: V3, wide: number, by: string) {
+    for (const b of this.sections) {
+      const beds = b.stones?.blocks.filter((o) => !o.loose && o.c[1] - o.dims[1] / 2 < p[1] + 0.5 && Math.hypot(o.c[0] - p[0], o.c[2] - p[2]) < wide + Math.max(o.dims[0], o.dims[2]) / 2) ?? [];
+      for (const o of beds) if (!o.loose) this.strike(b, o.c, 1700, by, o.col.handle);
+    }
+  }
+
   targets(from: V3, deep: boolean) {
     return this.sections
       .filter(

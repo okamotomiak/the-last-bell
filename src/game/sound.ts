@@ -6,7 +6,7 @@ import { swingTurns } from './hungLoad.ts';
 
 /** name: number of takes in public/sfx. Repeats pick a different take and a slightly different pitch. The clean bell is reserved for a win. */
 const TAKES = {
-  parting: 2, fibre: 1, snap: 3, creak: 3, crack: 3, collapse: 2, thud: 3, knock: 1, catapult: 3, trebuchet: 2, ballista: 2, whoosh: 2, arrow: 3, stick: 1, chop: 2, ram: 2, clash: 2,
+  parting: 2, fibre: 1, snap: 3, creak: 3, crack: 3, collapse: 2, thud: 3, knock: 1, catapult: 3, trebuchet: 2, ballista: 2, whoosh: 2, arrow: 3, stick: 1, chop: 2, dig: 2, ram: 2, clash: 2,
   fall: 2, charge: 2, horn: 2, bell: 2, toll: 2, splash: 2, gate: 2, hammer: 2, place: 3, trap: 2, ignite: 2,
   bone: 3, neck: 2, crush: 3, sever: 3, burst: 2, snarl: 3, growl: 2, maul: 3, slam: 2,
   tread: 4, stomp: 4, paw: 3, pad: 2, scuff: 3, bend: 1, mail: 2, span: 2, latch: 1, groan: 2, grunt: 2, effort: 2, roar: 1, gnash: 2, rip: 2, 'golem-break': 2, 'golem-drag': 2,
@@ -179,6 +179,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'split': return ['snap', 0.8];
     case 'spawn': return type === 'golem' ? ['golem-wake', .95] : null;
     case 'blast': return ['bang', 1];
+    case 'mine': switch (e.hole!.step) { case 'stroke': return ['dig', .55]; case 'fill': return ['dig', .4, .8]; case 'under': return ['scuff', .5, .8]; case 'lit': return ['ignite', .4, .8]; case 'fall': return ['collapse', 1, .8]; case 'crushed': return ['collapse', .8, 1.1]; case 'filled': return ['thud', .5, .7]; default: return null; }
     case 'bellow': return ['roar', 1, .5];
     case 'kneel': return ['creak', .5, .7];
     case 'slam': if (type === 'reliefCavalry') return ['snap', .9, .75]; if (type === 'wyvern') return ['topple', .75, 1.25];

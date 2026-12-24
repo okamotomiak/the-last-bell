@@ -541,7 +541,7 @@ export class Simulation {
   restart() {
     Object.assign(this.bp, this.survey('record')); this.frame(); this.past.push(this.out); this.out = this.blank(); this.out.fresh = structuredClone(this.bp);
     this.bodies = this.bodies.filter(b => !b.gone); this.bodies.forEach((b, i) => { if(b.fitting)b.fitting={...b.fitting,motion:this.machines.state(b.id)}; b.slot = i; b.rest.clear(); this.out.bodies.push(this.meta(b)); }); this.last = null;
-    this.units.again(); this.traps.resume(); this.rigging.resume(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); this.realm?.repeatScars(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
+    this.units.again(); this.units.saps.again(); this.traps.resume(); this.rigging.resume(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); this.realm?.repeatScars(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
   }
 
   // ---- fastenings ----
@@ -924,6 +924,7 @@ export class Simulation {
       // The load above and the bearing below are one squeeze, not two. A part's own weight is no load.
       b.crush = Math.max(0, b.press[0] + b.hung[0] - b.rb.mass() * this.T.gravity, b.press[1] + b.hung[1]); const hung = b.hung[1] > b.press[1]; b.hung = [0, 0];
       if (this.realm && f && f.by === 'ground' && f.J > 230 && (b.kind === 'boulder' || (b.shifted && b.kind === 'stone'))) this.realm.mark(f.at, 'dent');
+      if (f && f.by === 'ground' && f.J > 230 && this.units.saps.list.length && (b.kind === 'boulder' || (b.shifted && b.kind === 'stone'))) this.units.saps.struck(f.at, b);
       if (b.kind === 'unit') {
         const hit = this.pieceHits.get(b), other = f && this.body(f.by);
         // A floor, a stationary support or another person may push back
