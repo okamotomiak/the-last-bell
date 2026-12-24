@@ -13,7 +13,7 @@ export interface Who { name: string; many: string; line: string }
 export const RAIDERS: Record<Fighter, Who> = {
   knight: { name: 'Knight', many: 'knights', line: 'Closes in under plate armour and strikes hard with a longsword.' },
   pikeman: { name: 'Pikeman', many: 'pikemen', line: 'Levels a long pike at whatever comes head on. Two ranks stop a charge. Get beside them or shoot them.' },
-  griffinKnight: { name: 'Griffin knight', many: 'griffin knights', line: 'Flies to a tower with nobody left on it and holds it. Shoot as it lands, or keep the tower full.' },
+  griffinKnight: { name: 'Griffin knight', many: 'griffin knights', line: 'Flies to a tower with nobody left on it and holds it. It lands hard: anyone near is thrown back and stunned. Shoot it on the way in.' },
   reliefCavalry: { name: 'Relief knight', many: 'relief knights', line: 'Rides in when the horn is blown, gallops into the raiders from behind, then stays and fights.' },
   giantEagle: { name: 'Giant eagle', many: 'giant eagles', line: 'Fights a harpy or a wyvern in the air, snatches a captive back, or strikes exposed engine crews. Then it flies home.' },
   warhorse: { name: 'Warhorse', many: 'warhorses', line: 'Carries a relief knight.' },

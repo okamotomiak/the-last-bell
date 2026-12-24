@@ -20,15 +20,16 @@ export function soar(us: Units, u: Person, to: V3, touch = false, k = 1): number
   const S = us.sim, rb = u.b.rb, p = rb.translation(), lv = rb.linvel(), dx = to[0] - p.x, dz = to[2] - p.z, d = Math.hypot(dx, dz), sp = SPEED[u.type] * k; if (!u.mem.ride) lift(u);
   if ((S.tick + u.i) % 3 === 0 || u.mem.over === undefined) { let top = 0; for (const a of [0, .7, 1.5, 2.4]) { const e = Math.min(a, d) / (d || 1), h = under(us, p.x + dx * e, 18, p.z + dz * e); if (h) top = Math.max(top, h.y); } u.mem.over = top; }
   const near = touch && d < .9, clear = Number(u.mem.over) + ROOM[u.type] * (touch ? clamp(d / 3, .2, 1) : 1) + middle(u), y = near ? to[1] : Math.max(clear, to[1] + (touch ? Math.min(2.5, d * .4) : 0)), low = clear - p.y;
-  const go = Math.min(sp, d * 2.4 + (touch ? .15 : .5)) * clamp(1.5 - low * 1.2, .06, 1), want: V3 = [d > .02 ? dx / d * go : 0, clamp((y - p.y) * 2.6, touch ? -2.6 : -5, 4.2), d > .02 ? dz / d * go : 0], q = u.type === 'batSwarm' ? .16 : .075;
+  const go = Math.min(sp, d * 2.4 + (touch ? .15 : .5)) * clamp(1.5 - low * 1.2, .06, 1), want: V3 = [d > .02 ? dx / d * go : 0, clamp((y - p.y) * (u.mem.stoop ? 6 : 2.6), u.mem.stoop ? -8 : touch ? -2.6 : -5, 4.2), d > .02 ? dz / d * go : 0], q = u.type === 'batSwarm' ? .16 : .075;
   const nx = lv.x + (want[0] - lv.x) * q, ny = lv.y + (want[1] - lv.y) * q * 1.4, nz = lv.z + (want[2] - lv.z) * q, hs = Math.hypot(nx, nz); rb.setLinvel({ x: nx, y: ny, z: nz }, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
   if (hs > .7) u.yaw = wrap(u.yaw + clamp(wrap(Math.atan2(nx, nz) - u.yaw), -.075, .075)); rb.setRotation(qo(yawQ(u.yaw)), true);
   u.pose = near || (touch && d < 2) ? WING.land : WING.fly; u.poseT = clamp(.4 + ny * .16 + (hs < 1.5 ? .2 : 0), 0, .99); return Math.hypot(d, to[1] - p.y);
 }
-/** Footing that somebody of this size can come down on: level, solid, and with nobody standing there. The height of it, or null. */
+/** Footing that somebody of this size can come down on: level, solid, and with nobody standing there. The height of it, or null. A griffin comes down on top of
+ *  its enemies all the same (slam in saddle.ts), unless they weigh more than it does. */
 export function footing(us: Units, u: Person, x: number, z: number, from: number, r = .55, alone = r + .7): number | null {
   const h = under(us, x, from, z); if (!h || h.y < -.05) return null; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const k = under(us, x + a, h.y + 1, z + b, 1.6); if (!k || Math.abs(k.y - h.y) > .28) return null; }
-  return us.list.some(o => o !== u && o.mem.ride !== u.id && !o.b.gone && o.state !== 'down' && Math.abs(us.feet(o) - h.y) < 1.4 && Math.hypot(o.x - x, o.z - z) < alone) ? null : h.y;
+  return us.list.some(o => o !== u && o.mem.ride !== u.id && !o.b.gone && o.state !== 'down' && !(u.type === 'griffin' && o.side !== u.side && o.mass < u.mass) && Math.abs(us.feet(o) - h.y) < 1.4 && Math.hypot(o.x - x, o.z - z) < alone) ? null : h.y;
 }
 /** Comes down at a spot. True once it stands there; the spot is looked at again on the way, and `null` says it is no longer any good. */
 export function down(us: Units, u: Person, at: V3, r = .55): boolean | null {

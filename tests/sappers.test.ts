@@ -133,3 +133,10 @@ test('whoever rolls up on the ground face down does it on his knees, with his he
   for (let t = falls - 40; t < falls + 90; t++) { const d = see(t)!, by = was ? d.hips.distanceTo(was) : 0; low = Math.min(low, d.head.y); if (was) jump = Math.max(jump, by - before); was = d.hips.clone(); before = by; }
   assert.ok(low > -.05, `his head goes ${(-low).toFixed(2)} m into the ground`); assert.ok(jump < .12, `his hips jump ${jump.toFixed(2)} m`);
 });
+test('looked at between two ticks, his footing reads the same as on them, and is always a number', () => {
+  const b = r.bodies.find(b => b?.id === 'archer-1')!, down = first('fall', /archer/), clean = { ...r } as Recording, played = { ...r } as Recording;
+  for (let t = down - 120; t < down + 160; t++) {
+    const want = footingOf(clean, b, t, 0); for (const by of [.42, .58, .83]) { const f = footingOf(played, b, t - 1 + by, 0); for (const [k, v] of Object.entries(f ?? {})) assert.ok(Number.isFinite(v) && Math.abs(v as number) < 10, `${k} is ${v} at ${t - 1 + by}`); }
+    assert.deepEqual(footingOf(played, b, t, 0), want, `at ${t}`);
+  }
+});

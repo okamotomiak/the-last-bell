@@ -1,3 +1,4 @@
+import { able } from '../src/sim/units.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stage, TOWER } from './reinforce.lab.ts';
@@ -66,4 +67,12 @@ test('a griffin knight flies wherever they are sent, over ground they could walk
     send([u.id, v.id, guard.id], -6, 0, 5); assert.ok(lands(2), g.told()); assert.ok(top > 1.5, 'they flew'); for (const k of [u, v]) assert.ok(Math.hypot(k.x + 6, k.z - 5) < 3.2, g.told()); assert.ok(Math.hypot(u.x - v.x, u.z - v.z) > 1.4, 'side by side'); assert.ok(Math.hypot(guard.x + 4, guard.z + 6) < 1.5, 'the guard holds his post in a short battle');
     send([u.id], 7, 0, -7); g.step(40); send([u.id], 0, 3, 3); assert.ok(lands(3), g.told()); assert.ok(g.us.feet(u) > 2.5, `on the deck: ${g.told()}`); send([u.id], 30, 0, 30); g.step(5); assert.ok(g.said(/No room for the griffin/)); g.step(600); assert.ok(g.us.feet(u) > 2.5, 'and stays there');
   } finally { g.free(); }
+});
+test('a griffin lands on a crowd, throws it back and stuns it; not on its own people, nor on a giant', () => {
+  const run = (who: [string, number, number][], own = false) => { const g = stage(null, [['griffinKnight', 0, -6], ...(own ? [['guard', 0, 5]] as [UnitKind, number, number][] : [])]), S = g.s, foes = who.map(([t, x, z]) => g.us.recruit(t as never, x, z)); for (const o of foes) o.hold = 1e9; S.command({ type: 'move', ids: [g.us.home[0].id], x: 0, y: 0, z: 5 }); return { g, foes }; };
+  const { g, foes } = run([['orc', 0, 5], ['orc', .9, 5.4], ['orc', -.9, 5.4], ['orc', 0, 6.6]]); try {
+    assert.ok(g.step(600, () => g.said(/landed on 4 of them/)), g.told()); assert.ok(Math.hypot(g.us.home[0].x, g.us.home[0].z - 5) < .6, 'where it was sent'); assert.ok(foes[0].hp < foes[0].maxHp, 'hurt underneath'); assert.equal(foes[3].hp, foes[3].maxHp, 'only thrown at the edge');
+    const till = g.s.tick + 175; g.step(400, () => { if (g.s.tick < till) for (const o of foes) assert.ok(o.state === 'fallen' || o.state === 'down', `${o.id} ${o.state}`); return g.s.tick >= till; }); assert.ok(foes[3].z > 7.4, `thrown back: ${foes[3].z}`); assert.ok(g.step(600, () => able(foes[3])), 'and gets up again');
+  } finally { g.free(); }
+  for (const [who, own] of [[[['footman', 8, 9]], true], [[['siegeGiant', 0, 5]], false]] as [[string, number, number][], boolean][]) { const k = run(who, own); try { k.g.step(600, () => k.g.said(/landed/)); const u = k.g.us.home[0]; assert.ok(!k.g.said(/landed on /), k.g.told()); assert.ok(Math.hypot(u.x, u.z - 5) > .7, 'beside them'); } finally { k.g.free(); } }
 });
