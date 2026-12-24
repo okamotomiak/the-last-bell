@@ -6,6 +6,7 @@ import { weigh, type State } from './mountRig.ts';
 import { drape, slim, type Flesh } from './wings.ts';
 import { bereft } from './unhorsed.ts';
 import { AHEAD, jaw } from './jaws.ts';
+import { Steady, type Then } from './steadies.ts';
 
 type Packed = { frames: number; seconds: number; loop: boolean; /** height of the hips */ rise?: number[]; /** a horse: how far the middle of the body has moved, and the two shoulders and two hips on it */ move?: number[]; /** where neck2 and head sit on their parents */ neck: number[]; /** four 16-bit parts for each joint of each frame */ turn: string };
 type Name = 'Flap' | 'FlapSlow' | 'Carry' | 'Soar' | 'Dive' | 'Grab' | 'Land' | 'Idle' | 'Walk' | 'Trot' | 'Canter' | 'Gallop' | 'Horse_Falls' | 'Glide' | 'Hover' | 'Strike' | 'Stand' | 'Threat' | 'TakeOff';
@@ -134,6 +135,7 @@ export class HorseRig extends Clips {
   /** Where the rider's soles belong, `y` above the ground when it stands. */
   seat(out: T.Matrix4, y: number) { const i = this.hub, r = this.rest[i]; return out.compose(this.at[i], this.q[i], size).multiply(back.makeTranslation(-r.x, y - r.y, this.own)); }
 }
+const WING = /^(arm|fore|f\d.|thumb)[LR]$/;
 /** The wyvern: in the air on its own beats, and on the ground from its own landing, stance and threat. */
 export class WyvernRig extends Clips {
   /** Who it strikes at, in its own frame: across, up to the throat, ahead. */
@@ -171,9 +173,9 @@ export class WyvernRig extends Clips {
   /** The bite: one foot goes in while it still rears, then it throws itself forward on to the other, as far as its jaws have to go, holds with its weight over that foot, and walks back out of it. */
   private lunge(p: number, foot: number, lead: string) {
     const at = this.prey ?? v.set(0, 1.1, 1.15), n = this.at[this.id.neck1], back = seg(p, .74, .97), far = clamp(at.z - .86 - n.z, .1, 1.4), near = Math.min(.45, far * .4) * seg(p, .1, .34), shot = clamp((p - .4) / .138, 0, 1) ** 2, w = shot * (1 - back) * foot, go = (near + (far - Math.min(.45, far * .4)) * shot) * (1 - back) * foot, up = clamp(at.y - .02 - n.y, -.34, .04) * w;
-    goal.copy(at); goal.z -= .08; mid.z += go; mid.y += up; const by = -.27 * this.tight * w; mid.x += by; this.place();
-    const steps = seg(far, .25, .55), first = seg(p, .1, .32), then = seg(p, .4, .535), out1 = seg(p, .74, .86), out2 = seg(p, .85, .98), arc = (a: number, b: number) => Math.sin(Math.PI * a) + Math.sin(Math.PI * b);
-    for (const side of ['L', 'R']) { const l = side === lead, z = (l ? then * (1 - out1) * (far + .12) : first * (1 - out2) * far * .5) * steps, y = l ? arc(then, out1) : arc(first, out2); this.foot(side, -up + .15 * y * steps * foot, z * foot - go, l ? by : -by); }
+    goal.copy(at); goal.z -= .08; /* it sets its weight against what it holds, twice, and tears it loose */ const tug = w * Math.sin(Math.PI * clamp((p - .57) / .2, 0, 1) * 2) ** 2 * clamp((p - .5) / .2, 0, 1); mid.z += go - .17 * tug; mid.y += up - .07 * tug; const by = -.27 * this.tight * w; mid.x += by; this.place();
+    const steps = seg(far, .25, .55), first = seg(p, .1, .32), then = seg(p, .4, .535), out1 = seg(p, .7, .87), out2 = seg(p, .8, .99), arc = (a: number, b: number) => Math.sin(Math.PI * a) + Math.sin(Math.PI * b);
+    for (const side of ['L', 'R']) { const l = side === lead, z = (l ? then * (1 - out1) * (far + .12) : first * (1 - out2) * far * .5) * steps, y = l ? arc(then, out1) : arc(first, out2); this.foot(side, -up + .07 * tug + .15 * y * steps * foot, z * foot - go + .17 * tug, l ? by : -by); }
     this.place(); if (w > .01) this.snap(w, p, 1);
   }
   /** Turns one bone, and all that hangs on it, `w` of the way to where it points along a line. */
@@ -210,30 +212,45 @@ export class WyvernRig extends Clips {
     tip.setFromAxisAngle(Z, away * (knee * .3 + chest * .75 - jolt * 1.5) + away * limp * min(.9, s.dead * 1.5)).multiply(q.setFromAxisAngle(X, chest * .5 - rear * .1 + limp * .45)); for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip).add(mid); this.q[i].premultiply(tip); }
     this.lash(away, c, shake); this.place(); this.slump(top, low, away, c - (shake ? shake * 2 : 0)); this.settle();
   }
-  pose(s: State, code: number, p: number, time: number, seed: number, middle: number) {
-    this.clear(); if (s.dead > 0) return this.fall(s, time, seed, middle); if (code === ANIM.sweep && this.tight) code = ANIM.strike; const away = seed < .5 ? 1 : -1, air = s.air, foot = 1 - s.air, flare = seg(s.flare, 0, 1), { Stand, Glide, Dive, Land, TakeOff } = this.clips;
+  /** What it does a little before and after now, if anybody knows. */
+  when?: Then;
+  private steady?: Steady;
+  /** The whole of it as its clips and its blows have it at one moment, before its feet and its jaws are put where they belong. Leaves where its hips are in `mid`. */
+  private shape(s: State, code: number, p: number, time: number, seed: number, middle: number, lands: number) {
+    this.clear(); if (code === ANIM.sweep && this.tight) code = ANIM.strike; const away = seed < .5 ? 1 : -1, air = s.air, foot = 1 - s.air, flare = seg(s.flare, 0, 1), { Stand, Glide, Dive, Land, TakeOff } = this.clips;
     // In the air. A steep way down is a dive; it leaves the ground with its own first beats, claws forward again as it comes to land.
     const off = air * (1 - flare) * (1 - seg(s.up, 1.7, 2.4)), rest = air - off, brake = rest * flare, dive = rest * (1 - flare) * .8 * seg(-s.climb, 1.4, 3), fly = rest - brake - dive, work = seg(s.flap, .15, .7);
     this.add('TakeOff', .22 + s.up / TakeOff.seconds, off); this.add('Flap', s.beat, fly * work); this.add('Glide', time / Glide.seconds + seed, fly * (1 - work)); this.add('Dive', time / Dive.seconds, dive); this.add('Hover', s.beat, brake);
-    // On the ground. It rears and comes down on them: its threat, played back from its height. The wing blow is the same threat, thrown open.
-    const bite = code === ANIM.strike ? seg(p, 0, .3) * (1 - seg(p, .8, 1)) : 0, blow = code === ANIM.sweep ? seg(p, 0, .25) * (1 - seg(p, .85, 1)) : 0, act = max(bite, blow) * foot, down = (foot - act) * (1 - seg(s.foot, .95, 1.3));
-    this.add('Threat', bite ? p < .36 ? .3 + .12 * seg(p, 0, .3) : mix(.42, .27, seg(p, .36, .55)) : .14 + .28 * seg(p, .06, .4) + .3 * seg(p, .66, 1), act); this.add('Land', .47 + s.foot * .42, down); this.add('Stand', time / Stand.seconds + seed, foot - act - down);
-    for (const r of this.q) r.normalize(); /* its wings do not beat on into the ground: as its feet take the weight they are held up and half open, wait there until it stands, and only then fold */ if (down) this.bend(/^(arm|fore|f\d.|thumb)[LR]$/, 'Land', .63 + .07 * seg(s.foot, .1, .5) + .19 * seg(s.foot, .62, 1.15), seg(foot, 0, .85) * (1 - seg(s.foot, .95, 1.3)));
-    const go = seg(Math.abs(s.v), .06, .5) * foot, hit = (bite + blow) * (clamp((p - .4) / .138, 0, 1) ** 2) * (1 - (bite ? seg(p, .77, .97) : seg(p, .6, .86))) * foot, look = clamp(s.turn * .15, -.5, .5); this.swing('neck1', Y, look * .4); this.swing('neck2', Y, look * .6);
-    this.gape = max(yawns(p, bite * foot, blow * foot), brake * .45, .05 + .05 * Math.sin(time * 1.7 + seed * 9));
+    // On the ground. It rears and comes down on them: its threat, played back from its height. The wing blow is the same threat, thrown open. From one blow to the next it stays half drawn up.
+    const bite = code === ANIM.strike ? seg(p, 0, .3) * (1 - seg(p, .8, 1)) : 0, blow = code === ANIM.sweep ? seg(p, 0, .25) * (1 - seg(p, .85, 1)) : 0, act = max(bite, blow) * foot, wary = seg(s.wary, .15, .85) * foot, guard = max(0, .6 * wary - act), down = (foot - act - guard) * (1 - seg(s.foot, .95, 1.3));
+    this.add('Threat', bite ? p < .36 ? .3 + .12 * seg(p, 0, .3) : mix(.42, .27, seg(p, .36, .55)) : .14 + .28 * seg(p, .06, .4) + .3 * seg(p, .66, 1), act); this.add('Threat', .86, guard); this.add('Land', .47 + s.foot * .42, down); this.add('Stand', time / Stand.seconds + seed, foot - act - guard - down);
+    for (const r of this.q) r.normalize(); /* its wings do not beat on into the ground: they are held wide until its legs have taken the weight, half open while it straightens up, and only then fold */ if (down) { this.bend(WING, 'Land', .6 + .1 * seg(s.foot, .4, .8) + .19 * seg(s.foot, .75, 1.3), seg(foot, 0, .85) * (1 - seg(s.foot, 1, 1.4))); this.bend(WING, 'Land', .19, foot * (1 - seg(s.foot, .12, .55))); } if (lands) { this.bend(WING, 'Land', .19, lands * air); this.bend(/^(thigh|shin|foot|toe\d)[LR]$/, 'Land', .3, lands * air); }
+    if (wary) this.bend(WING, 'Threat', .8, wary);
+    const go = seg(Math.abs(s.v), .06, .5) * foot, hit = (bite + blow) * (clamp((p - .4) / .138, 0, 1) ** 2) * (1 - (bite ? seg(p, .77, .97) : seg(p, .6, .86))) * foot, look = clamp(s.turn * .15, -.5, .5); this.swing('neck1', Y, look * .4); this.swing('neck2', Y, look * .6); /* it weighs up whom it is about to go for */ if (bite) { const eye = bite * foot * seg(p, .08, .2) * (1 - seg(p, .36, .45)) * Math.sin(time * 5.5 + seed * 9); this.swing('neck1', Y, eye * .16); this.swing('head', Z, eye * .22); }
     // Drawn up, it goes on drawing back and sinking on its legs until it lets fly.
     const coil = act * seg(p, .12, .44) * (1 - clamp((p - .44) / .08, 0, 1)); if (coil) { this.swing('neck1', X, -.3 * coil); this.swing('neck2', X, -.15 * coil); this.swing('head', X, .55 * coil); this.swing('armL', Z, .28 * coil); this.swing('armR', Z, -.28 * coil); }
-    if (bite) { /* its wings stay up and back over it the whole time, clear of what it reaches across, and are thrown farther back as it shoots forward */ const w = bite * foot, snap = seg(p, .42, .55) * (1 - .6 * seg(p, .6, .8)); this.bend(/^(arm|fore|f\d.|thumb)[LR]$/, 'Threat', .42, w); for (const [side, k] of [['L', 1], ['R', -1]] as const) { this.swing('arm' + side, X, -.34 * snap * w); this.swing('arm' + side, Z, k * (.22 + .12 * snap) * w); } }
+    if (bite) { /* its wings stay up and back over it the whole time, clear of what it reaches across, and are thrown farther back as it shoots forward */ const w = bite * foot, snap = seg(p, .42, .55) * (1 - .6 * seg(p, .6, .8)); this.bend(WING, 'Threat', .42, w); for (const [side, k] of [['L', 1], ['R', -1]] as const) { this.swing('arm' + side, X, -.34 * snap * w); this.swing('arm' + side, Z, k * (.22 + .12 * snap) * w); } }
     if (hit > .01) { // its tail goes the other way, and swings on when the jaws have stopped; the wing blow is a beat of both wings forward, over what stands beside it
-      const whip = (bite + blow) * seg(p, .4, .66) * (1 - seg(p, .66, bite ? .9 : .84)) * foot; for (let i = 3; i < 14; i++) this.swing('tail' + i, Y, -away * whip * .11); if (blow) this.bend(/^(arm|fore|f\d.|thumb)[LR]$/, 'TakeOff', .47, hit); if (blow) { this.swing('armL', Z, .3 * hit); this.swing('armR', Z, -.3 * hit); }
+      const whip = (bite + blow) * seg(p, .4, .66) * (1 - seg(p, .66, bite ? .9 : .84)) * foot; for (let i = 3; i < 14; i++) this.swing('tail' + i, Y, -away * whip * .11); if (blow) this.bend(WING, 'TakeOff', .47, hit); if (blow) { this.swing('armL', Z, .3 * hit); this.swing('armR', Z, -.3 * hit); }
     }
     for (let i = 4; i < 14; i++) this.swing('tail' + i, Y, away * foot * .17 - clamp(s.turn, -2, 2) * .02); // it lies round behind the feet, out of the way of walls
     // Braking, it holds its claws out in front and its tail streams up behind it, the end last; then its legs give deep under the weight and push it up again.
-    const claws = flare * s.air, give = foot * seg(s.foot, 0, .16) * (1 - seg(s.foot, .3, .95)) * .4; if (claws > .01) { for (const side of ['L', 'R']) { this.swing('thigh' + side, X, -claws * .75); this.swing('shin' + side, X, claws * .2); this.swing('foot' + side, X, -claws * .35); } for (let i = 2; i < 14; i++) this.swing('tail' + i, X, claws * clamp(-s.climb, 0, 2.5) * .045); }
+    const claws = flare * s.air * (1 - lands), give = foot * seg(s.foot, 0, .16) * (1 - seg(s.foot, .3, .95)) * .4; if (claws > .01) { for (const side of ['L', 'R']) { this.swing('thigh' + side, X, -claws * .75); this.swing('shin' + side, X, claws * .2); this.swing('foot' + side, X, -claws * .35); } for (let i = 2; i < 14; i++) this.swing('tail' + i, X, claws * clamp(-s.climb, 0, 2.5) * .045); }
     if (give > .01) { this.swing('neck1', X, give * 1.1); this.swing('head', X, -give * .6); }
-    mid.copy(this.rest[this.id.hips]); mid.x = 0; mid.y += this.move[1]; mid.z += this.move[2]; mid.y = mix(mid.y - go * .07, middle + clamp(mid.y, -.15, .25), s.air); this.place();
+    mid.copy(this.rest[this.id.hips]); mid.x = 0; mid.y += this.move[1]; mid.z += this.move[2]; mid.y = mix(mid.y - go * .07, middle + clamp(mid.y, -.15, .25), s.air);
+    return { away, foot, lands, bite, blow, hit, coil, give, go, brake };
+  }
+  pose(s: State, code: number, p: number, time: number, seed: number, middle: number) {
+    if (s.dead > 0) { this.clear(); return this.fall(s, time, seed, middle); }
+    /* how near the ground is, by the time it still takes */ const { when } = this; let near = 99; if (when && s.air > .02 && s.flare > .2) for (let by = -15, was = 1; by <= 45; by += 3) { const { air } = when(by).s; if (air < .7) { near = by - 3 * clamp((.7 - air) / (was - air || 1), 0, 1); break; } was = air; }
+    const lands = (by: number) => seg(25 - near + by, 0, 22); if (when) {
+      this.steady ??= new Steady(Object.keys(this.id).map(j => /^arm/.test(j) ? { wide: 10, first: 3 } : /^fore/.test(j) ? { wide: 10, first: 1 } : WING.test(j) ? { wide: 10, first: -2 } : /^tail([3-9]|1\d)$|^fork/.test(j) ? { wide: 8, first: 0 } : undefined));
+      const open = (s: State) => max(s.air, .8 * s.wary), opens = clamp((open(when(6).s) - open(when(-6).s)) * 2, -1, 1); this.steady.over(opens, this.q, by => { const k = when(by); const { foot } = this.shape(k.s, k.code, k.p, time + by / 60, seed, middle, lands(by)); return v.set(foot, mid.y, mid.z); });
+    }
+    const { away, foot, bite, blow, hit, coil, give, go, brake } = this.shape(s, code, p, time, seed, middle, lands(0)); let set = foot; if (when) { this.steady!.lay(this.q); mid.setY(this.steady!.mid.y).setZ(this.steady!.mid.z); set = this.steady!.mid.x; } if (code === ANIM.sweep && this.tight) code = ANIM.strike;
+    this.gape = max(yawns(p, bite * foot, blow * foot), brake * .45, .05 + .05 * Math.sin(time * 1.7 + seed * 9)); this.place();
     if (give > .01) { mid.y -= give; this.place(); for (const side of ['L', 'R']) this.foot(side, give, 0); this.place(); }
-    this.steps?.forEach((to, i) => { const side = i ? 'R' : 'L', C = this.at[this.id['foot' + side]]; this.foot(side, (.31 + to.y - C.y) * foot, (to.z - C.z) * foot, (to.x - C.x) * foot); }); if (this.steps) this.place();
+    this.steps?.forEach((to, i) => { const side = i ? 'R' : 'L', C = this.at[this.id['foot' + side]]; this.foot(side, (.31 + to.y - C.y) * set, (to.z - C.z) * set, (to.x - C.x) * set); }); if (this.steps) this.place();
     if (bite) this.lunge(p, foot, (this.tight || -away) > 0 ? 'R' : 'L');
     else if (hit > .01) { // it stretches as its wings come forward: the neck goes up and over whatever stands between, and comes down on them
       const w = hit, at = this.prey ?? v.set(0, 1.1, 1.15), n = this.at[this.id.neck1], far = clamp(at.z - .72 - n.z, .1, .95), up = clamp(at.y + .05 - n.y, -.3, .06), step = far * seg(far, .25, .55), lead = away > 0 ? 'L' : 'R', u = seg(p, .4, .54) * (1 - seg(p, .58, .84)) /* the foot is back before the blow is over */; goal.copy(at);
@@ -241,7 +258,7 @@ export class WyvernRig extends Clips {
     }
     if (coil) { mid.y -= .13 * coil; mid.z -= .1 * coil; this.place(); for (const side of ['L', 'R']) this.foot(side, .13 * coil, .1 * coil); this.place(); }
     if (go > .01 && !this.steps) { const half = wyvernStride(Math.abs(s.v)) * .31 * go; for (const [side, off] of [['L', 0], ['R', .5]] as const) { const u = ((s.gait + off) % 1 + 1) % 1, a = seg(u, .62, 1); this.foot(side, go * .07 + go * .17 * Math.sin(Math.PI * clamp((u - .62) / .38, 0, 1)), u < .62 ? mix(half, -half, u / .62) : mix(-half, half, a)); } this.place(); }
-    tip.setFromAxisAngle(Z, s.bank).multiply(q.setFromAxisAngle(X, -clamp(s.climb * .06, -.25, .25) * air * (1 - flare)));
+    tip.setFromAxisAngle(Z, s.bank).multiply(q.setFromAxisAngle(X, -clamp(s.climb * .06, -.25, .25) * s.air * (1 - seg(s.flare, 0, 1))));
     for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip).add(mid); this.q[i].premultiply(tip); }
     this.clears(); this.settle();
   }
