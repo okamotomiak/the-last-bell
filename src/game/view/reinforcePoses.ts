@@ -35,8 +35,9 @@ function pike(code: number, p: number, gait: number, amp: number, time: number, 
     if (code !== ANIM.move && code !== ANIM.shield && code !== ANIM.cower) return;
     const go = code === ANIM.move ? seg(amp, .1, .4) : 0, run = seg(amp, .94, 1), u = (time / 6 + seed) % 1; J[GR] = J[GL] = 1; J[GO] = 0;
     drill(STAND, u, 1, code === ANIM.cower ? 0 : 1 - go); drill(MARCH, 0, go, 0); drill(PORT, 0, go * run, 0);
+    // he walks upright, see carriage(), with the shaft drawn in against his chest and his hip
     // every man has his own way of carrying it, higher or lower and more or less across; it dips as each boot comes down and swings with the shoulders, which go against the hips
-    if (go) { const own = seed * 53 % 1 - .5, cross = seed * 29 % 1 - .5, step = Math.sin(gait), dip = Math.cos(gait * 2 + .9); J[GP] += go * (.34 * own + .15 * dip); J[GW] += go * (.4 * cross + .035 * step); J[GY] += go * (.07 * own - .022 * dip); J[GX] += go * .05 * cross; J[TY] += go * (.24 * step + .1 * cross); J[TR] += go * .06 * step; J[HW] -= go * .2 * step; J[TP] += go * .07 * run; gives(go * .04 * Math.cos(gait * 2 - .3)); }
+    if (go) { const own = seed * 53 % 1 - .5, cross = seed * 29 % 1 - .5, step = Math.sin(gait), dip = Math.cos(gait * 2 + .9); J[GP] += go * (.34 * own + .15 * dip); J[GW] += go * (.4 * cross + .035 * step); J[GY] += go * (.07 * own - .022 * dip); J[GX] += go * .05 * cross; J[TY] += go * (.24 * step + .1 * cross); J[TR] += go * .06 * step; J[HW] -= go * .2 * step; J[TP] += go * .07 * run; J[GZ] -= go * .08; J[GP] += go * .05; J[GY] += go * .06; gives(go * .04 * Math.cos(gait * 2 - .3)); }
     return;
   }
   const u = p > .5 ? (p - .5) * 2 : 0, down = lowered() ? 1 : clamp(p / .48, 0, 1); J[HY] = 0; J[GR] = J[GL] = 1; J[GO] = 0;
@@ -65,14 +66,14 @@ function sapper(code: number, p: number, gait: number, amp: number) {
   PICK_HAFT[1] = .16; if (code === ANIM.move) return grip(-.05, 1.1 + .02 * Math.abs(Math.sin(gait)) * amp, .3, -.72 + .05 * Math.sin(gait) * amp, .7);
   if (code !== ANIM.strike) return;
   // Feet wide, he takes the pick back past his right shoulder with a turn of the hips, and it comes round and down across him in one slanting arc: hips, then shoulders, then hands.
-  // The point bites into the notch at his belt, springs back a little and sits; he rocks it and wrenches it free with his back.
-  const up = seg(p, .02, .34) * (1 - seg(p, .42, .54)), hips = seg(p, .37, .5), in1 = seg(p, .42, .54), stuck = in1 * (1 - seg(p, .82, .94)), n = Math.max(0, p - .56), spring = Math.exp(-n * 26) * Math.sin(n * 75) * (n > 0 ? 1 : 0), rock = stuck * seg(p, .66, .7) * Math.sin((p - .66) * 60), tug = seg(p, .76, .85) * (1 - seg(p, .88, .99)), back = seg(p, .86, 1);
-  PICK_HAFT[1] = .16 + .3 * up - .3 * in1 * (1 - back) + .1 * tug; const drive = hips * (1 - seg(p, .8, .94));
-  J[TP] = .14 - .16 * up + .3 * stuck - .3 * tug; J[TY] = -.95 * up + .5 * stuck - .25 * tug + .05 * spring; J[TR] = .2 * up - .2 * stuck + .05 * rock; J[HP] = .06 * up - .1 * stuck + .1 * tug; J[HW] = .75 * up - .35 * stuck;
+  // The point bites into the notch at his belt, springs back a little and sits; he works the haft up and down and wrenches it free with his back.
+  const up = seg(p, .02, .34) * (1 - seg(p, .42, .54)), hips = seg(p, .37, .5), in1 = seg(p, .42, .54), stuck = in1 * (1 - seg(p, .82, .94)), n = Math.max(0, p - .56), spring = Math.exp(-n * 26) * Math.sin(n * 75) * (n > 0 ? 1 : 0), rock = stuck * seg(p, .6, .65) * (1 - seg(p, .75, .79)) * Math.sin((p - .6) * 66), tug = seg(p, .77, .83) * (1 - seg(p, .88, .99)), back = seg(p, .86, 1);
+  PICK_HAFT[1] = .16 + .3 * up - .19 * in1 * (1 - back) + .1 * tug; const drive = hips * (1 - seg(p, .8, .94));
+  J[TP] = .14 - .2 * up + .3 * stuck - .34 * tug - .07 * rock; J[TY] = -.95 * up + .5 * stuck - .25 * tug + .05 * spring; J[TR] = .2 * up - .2 * stuck + .08 * rock; J[HP] = .06 * up - .1 * stuck + .1 * tug; J[HW] = .75 * up - .35 * stuck;
   J[RH] = .3 + .12 * drive; J[RK] = .35 + .3 * up + .3 * drive; J[LH] = -.6 - .22 * drive; J[LK] = .55 + .4 * drive;
-  const lean = .16 * drive - .14 * up - .16 * tug, turn = 1.6 * up + .35 * (1 - stuck) * (1 - up) + .13 * spring + .1 * rock + .2 * tug, far = pointAt();
-  arcs(turn); const w = Math.max(stuck, 0); J[GX] = mix(-.02 - .2 * up, .05, w); J[GY] = mix(1.02 + .22 * up, biteAt() - .14, w) + .05 * tug; J[GZ] = mix(.32 - .22 * up, far - .86, w) - .1 * tug; J[GR] = J[GL] = 1;
-  J[LA] = -J[LH] - J[LK]; J[RA] = -.6 * (J[RH] + J[RK]); // the lead boot flat, the rear one up on its ball
+  const lean = .19 * drive - .17 * up - .16 * tug - .035 * rock, turn = 1.6 * up + .35 * (1 - stuck) * (1 - up) + .13 * spring + .07 * rock + .2 * tug, far = pointAt();
+  arcs(turn); const w = Math.max(stuck, 0); J[GX] = mix(-.02 - .2 * up, .05, w); J[GY] = mix(1.02 + .22 * up, biteAt() - .14, w) + .05 * tug - .05 * rock; J[GZ] = mix(.32 - .22 * up, far - .925, w) - .1 * tug + .045 * rock; J[GR] = J[GL] = 1;
+  J[LA] = -J[LH] - J[LK]; J[RA] = -mix(.6, 1, up) * (J[RH] + J[RK]); // the lead boot flat; the rear heel goes down as he loads it, and he drives off the ball of that foot
   sway(lean);
 }
 /** Running she drives with her arms, bent at the elbow, each against the leg of its side: what everybody's arms do, only much more of it. */

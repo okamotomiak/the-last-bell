@@ -34,6 +34,8 @@ test('on the march every man carries his pike his own way, and it moves with his
   const all: number[][] = [[], [], []]; for (let t = 130; t < 320; t++) { up = []; see(t); if (t > 200) up.forEach((y, i) => all[i].push(y)); }
 const mean = all.map(x => x.reduce((a, b) => a + b, 0) / x.length), apart = Math.max(...mean) - Math.min(...mean); assert.ok(apart > .12, `the pikes are within ${apart.toFixed(3)} of each other`);
   for (const x of all) assert.ok(Math.max(...x) - Math.min(...x) > .08, 'the shaft bobs');
+  let lean = 0, butt = 9; for (let t = 200; t < 320; t++) { up = []; const was = people.put; people.put = function (n, m, ...a) { if (n === 'pike') butt = Math.min(butt, new Vector3(0, 0, -.95).applyMatrix4(m).y); was.call(this, n, m, ...a); }; const d = see(t)!; people.put = was; lean = Math.max(lean, Math.atan2(Math.hypot(d.head.x - d.hips.x, d.head.z - d.hips.z), d.head.y - d.hips.y) * 57.3); }
+  assert.ok(lean < 13, `he leans ${lean.toFixed(0)} degrees under it`); assert.ok(butt > -.02, `a butt is ${(-butt).toFixed(2)} m in the ground`);
   let air = 0; for (let t = 200; t < 320; t++) if (Math.min(...see(t)!.boots.map(b => b.y)) > .13) air++; assert.ok(air < 36, `off the ground for ${air} of 120 ticks: he trots with it`);
 });
 test('the first rank waits in a low lunge with a straight back, and the shafts of the second go past its helmets', async () => {

@@ -88,9 +88,14 @@ test('he swings from the right, and the point goes into the notch, by the time t
   const notch = r.events.find(e => e.type === 'chop' && /sapper/.test(e.id))!, { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let pick: Matrix4 | undefined, seen = 0, right = 0; people.put = function (n, m, ...a) { if (n === 'pick') pick = m.clone(); put.call(this, n, m, ...a); };
   for (let t = notch.tick; t < notch.tick + 120; t++) {
     see(t); pose(r, u.b.slot, t, frameAt(r, t), A); if (Math.floor(A[8]) !== 1) continue; const p = A[8] % 1, f = 2 * Math.atan2(A[4], A[6]), side = (v: Vector3) => (v.x - A[0]) * Math.cos(f) - (v.z - A[2]) * Math.sin(f);
-    if (p > .44 && p < .52) right = Math.min(right, side(new Vector3(0, 0, .67).applyMatrix4(pick!))); if (p < .57 || p > .74) continue; const y = Math.min(...[-.25, .25].map(k => new Vector3(0, k, .67).applyMatrix4(pick!).y)); seen++; assert.ok(Math.abs(y - notch.pos[1]) < .13, `the point is ${(y - notch.pos[1]).toFixed(2)} m over the notch at ${p.toFixed(2)}`);
+    if (p > .44 && p < .52) right = Math.min(right, side(new Vector3(0, 0, .67).applyMatrix4(pick!))); if (p < .57 || p > .74) continue; const y = Math.min(...[-.25, .25].map(k => new Vector3(0, k, .67).applyMatrix4(pick!).y)); seen++; assert.ok(Math.abs(y - notch.pos[1]) < .1, `the point is ${(y - notch.pos[1]).toFixed(2)} m over the notch at ${p.toFixed(2)}`);
   }
   assert.ok(seen > 4 && right < -.4, `${seen} seen, ${right.toFixed(2)} m to his side`);
+});
+test('he sits back on to his rear heel for the blow, and works the haft while the point is in the wood', async () => {
+  const chop = first('chop', /sapper/), { see } = await watch(r, u.id); let flat = 9, ball = 0, low = 9, high = 0; for (let t = chop - 60; t < chop; t++) see(t);
+  for (let t = chop; t < chop + 160; t++) { const d = see(t)!; pose(r, u.b.slot, t, frameAt(r, t), A); if (Math.floor(A[8]) !== 1) continue; const p = A[8] % 1, heel = d.boots[0].y - d.boots[1].y; if (p > .3 && p < .42) flat = Math.min(flat, heel); if (p > .57 && p < .75) { ball = Math.max(ball, heel); low = Math.min(low, d.hips.y); high = Math.max(high, d.hips.y); } }
+  assert.ok(flat < .01 && ball > .04, `the rear ankle is ${flat.toFixed(2)} m higher as he loads it and ${ball.toFixed(2)} as he drives`); assert.ok(high - low > .012, `his hips stay within ${((high - low) * 100).toFixed(1)} cm while the pick is stuck`);
 });
 test('the chips fly from the face of the post that he strikes, and not from inside it', () => {
   const e = r.frames.flatMap(f => f.exchanges ?? []).find(x => x.result === 'chop' && x.from === u.b.slot)!, from: number[][] = []; for (const id of ['post-2', u.id]) { pose(r, slotOf(id), e.tick, frameAt(r, e.tick), A); from.push([A[0], A[2]]); }
