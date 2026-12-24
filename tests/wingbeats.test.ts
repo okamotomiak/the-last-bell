@@ -70,3 +70,8 @@ test('a bat draws elbow and hand in on the way up, spreads them on the way down,
 test('an archer among bats keeps his bow upright at his own side', () => {
   const at = (by: number) => { special('archer', ANIM.move, 0, 0, 0, 0, .3); ducks({ by, side: .3, front: .5, bow: true }, ANIM.strike, 1, .3); return J[LX]; }; J.fill(0); J[LX] = -1; assert.ok(Math.abs(at(.3)) < .15 && J[LE] < -1.6, `held out at the next man: ${J[LX]} ${J[LE]}`); J.fill(0);
 });
+test('a griffin brakes with its wings clear of its legs, throws its rider forward as it comes down, and has its tail stream behind it on the wing', async () => {
+  const d = await drawn(flown('griffin', 260, t => ({ y: Math.max(0, 2 - t * .03), code: t < 66 ? 14.3 : 0 })), 'griffin-1'), nose = () => (d.mounts as unknown as { seats: Map<number, { nose: number }> }).seats.get(0)!.nose; let low = 9;
+  for (let t = 53; t < 67; t++) { d.draw(t); d.skin((v, j) => { if (j.startsWith('wing')) low = Math.min(low, v.y); }, 3); } assert.ok(low > .7, `a wing before its legs: ${low}`); d.draw(70); assert.ok(nose() < -.4, `sits like a post: ${nose()}`); d.draw(98); assert.ok(nose() > -.05, 'stays bent');
+  const up = await drawn(flown('griffin', 240, t => ({ y: t < 30 ? 0 : (t - 30) * .04, z: Math.max(0, t - 30) * .06, code: t < 30 ? 0 : 19.9 })), 'griffin-1'); let most = -9; for (let t = 60; t < 230; t += 2) { up.draw(t); const v = up.joint('tail3').sub(up.joint('tail2')); most = Math.max(most, Math.atan2(v.y, -v.z)); } assert.ok(most < .15, `its tail stands in an S: ${most}`);
+});

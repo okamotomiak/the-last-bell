@@ -125,7 +125,7 @@ export class MountRig {
   /** How much longer the legs of a harpy are while somebody hangs from them. */
   private drawn = 0;
   /** How hard the landing throws the rider forward. */
-  private thrown = 0;
+  thrown = 0;
   /** Where a joint is, before the body is laid over: legs are solved from there. */
   private from(j: string): V { const i = this.id[j], p = this.b.parents[i]; e1.copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); return [e1.x, e1.y, e1.z]; }
   private trunk() { const { parents } = this.b; for (const j of ['pelvis', 'spine', 'chest']) { const i = this.id[j]; if (i === undefined) continue; const p = parents[i]; if (p < 0) this.at[i].copy(this.root); else this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); basis(this.q[i], this.d[i], this.u[i]).multiply(this.home[i]); } }
@@ -142,7 +142,7 @@ export class MountRig {
     const phi = [F.lift + g * wave(BEAT.up[0], ph) + .1 * tuck, F.lift * .6 + g * wave(BEAT.up[1], ph) + .12 * tuck - .15 * cup, -.02 + g * wave(BEAT.up[2], ph) - .22 * cup + .1 * (1 - s.flap)], back = [.02 + g * wave(BEAT.back[0], ph) + .32 * tuck - .22 * cup, .1 + g * wave(BEAT.back[1], ph) + .25 * tuck - .3 * cup, .26 + g * wave(BEAT.back[2], ph) + .85 * tuck - .3 * cup], twist = .34 * A * sin(ph) - .22 * cup;
     // On the way up the elbow draws in and the hand folds back at the wrist. The first strokes are thrown forward, clear of what stands behind.
     if (this.type === 'griffin' || this.type === 'harpy') { const lift = max(0, -sin(ph)) * s.flap * (1 - .5 * s.flare), first = this.type === 'griffin' ? seg(s.up, .1, .3) * (1 - seg(s.up, .7, 1.2)) : 0; back[0] += .3 * lift - .3 * first; back[1] -= .35 * lift; back[2] += .75 * lift - .1 * first; phi[0] += .12 * lift; phi[2] -= .4 * lift; }
-    if (this.brakes) { /* the last moment before it stands: both wings go up and back and then sweep forward and down together, against the air */ const w = this.brakes, u = this.sweep; [[.75, -.3, .3, -.62], [.7, -.42, .1, -.72], [.35, -.5, .15, -.5]].forEach(([y0, y1, z0, z1], i) => { phi[i] = mix(phi[i], mix(y0, y1, u), w); back[i] = mix(back[i], mix(z0, z1, u), w); }); }
+    if (this.brakes) { /* the last moment before it stands: both wings go up and back and then sweep forward and down together, against the air */ const w = this.brakes, u = this.sweep; [[.9, .04, .3, -.54], [.9, -.06, .1, -.62], [.6, -.16, .15, -.45]].forEach(([y0, y1, z0, z1], i) => { phi[i] = mix(phi[i], mix(y0, y1, u), w); back[i] = mix(back[i], mix(z0, z1, u), w); }); }
     if (this.type === 'batSwarm') { /* down with the whole skin spread, elbow and wrist straight; up with the elbow drawn in to the body and the hand folded back and hanging from the wrist */
       const L = max(0, -sin(ph - .25)) ** .7 * min(1, s.flap * 1.6), h = .6 + .5 * s.flap; [[.26 + h * .85 * cos(ph) + .1 * L, .1 * L + .02], [.24 + h * .8 * cos(ph - .3) - .1 * L, .1 - .62 * L], [.12 + h * .8 * cos(ph - .75) - .7 * L, .08 + 1.35 * L]].forEach(([y, z], i) => { phi[i] = y; back[i] = z + (i ? 0 : .75 * L) - .2 * cup; }); this.shut = .62 * L * w;
     }
@@ -171,7 +171,7 @@ export class MountRig {
       const w = .12 * sin(time * 1.3 + seed * 7) + .1 * sin(ph * 2 * PI), l = mix(-.55, -.02, run * go); this.aim('tail1', [w * .5, l + .1 * run * sin(ph * 2 * PI), -1], [0, 1, 0]); this.aim('tail2', [w, mix(-3.2, -.75, run * go) + .2 * run * sin(ph * 2 * PI - 1), -1], [0, 1, .3]);
     } else {
       const f = air * (1 - .55 * s.flare), a1 = mix(mix(1.15, .85, run) - nod - .05 * breath - .12 * abs(shake), .32, f), a2 = mix(1.05 - .2 * run - nod, .22, f), h = mix(.02 + .04 * sway, -.12 - .25 * s.flare, air); this.aim('neck1', line(mix(a1, .1, over), look * .4), topline(a1)); this.aim('neck2', line(mix(a2, 0, over), look * .8), topline(a2)); this.aim('head', line(mix(h, -.15, over), look), topline(h));
-      const w = .28 * sin(time * 1.5 + seed * 7), st = .16 * sin(time * 2.6 + seed); [[-.55, -.12], [-.95, -.06], [.35, .1]].forEach(([g, fly], i) => { const late = beat - .9 - i * .95, y = mix(g + .4 * run, fly + .34 * (i + 1) * .7 * s.flap * sin(late) /* it swings after the body, the end last */, air); this.aim('tail' + (i + 1), [mix(w * (i + 1) * .5, st * (i + 1) * .8 - s.bank * .3, air), y, -1], [0, 1, 0]); });
+      const w = .28 * sin(time * 1.5 + seed * 7), st = .16 * sin(time * 2.6 + seed); /* on the wing it streams out behind, down when it climbs, and swings after the body in one slow wave, the end last; its tuft is modelled curled up */ const wind = -clamp(s.climb / max(abs(v), 2.5), -.5, .75) * .42; [[-.55, 0], [-.95, -.04], [.35, -.24]].forEach(([g, fly], i) => { const late = beat - 1.1 - i * 1.2, y = mix(g + .4 * run, fly + wind + .15 * (i + 1) * s.flap * sin(late), air); this.aim('tail' + (i + 1), [mix(w * (i + 1) * .5, st * (i + 1) * .8 - s.bank * .3, air), y, -1], [0, 1, 0]); });
     }
     // Feet: planted while the body passes over them, then lifted through.
     const L = strideOf(t, v), duty = mix(.64, .36, run), kick = (1 - go) * seg(sin(time * .23 + seed * 31), .93, .99);
