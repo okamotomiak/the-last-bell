@@ -22,7 +22,7 @@ Griffin knight, sapper, bat swarm, powder goblin, necromancer and harpy still mo
 
 - Pikeman: Walk_Shoulder, Walk_Trail, Plant, Brace_Track, Brace_Command, Recover, Grab_And_Brace, Drill, and the legs of Run.
 - Grappler: Throw_Shuriken, Throw_Diagonal, Run_Up, and the first half of Beam_Flip.
-- Siege giant: Carry_Logs, Rest_On_Post, Gate_Pound, Shoulder_Rope, Haul_Rope, Bow_Shot, Rise, Charge, Roar.
+- Siege giant: Carry_Logs, Rest_On_Post, Shoulder_Rope, Haul_Rope, Bow_Shot, Rise, Charge, Roar.
 - Giant eagle: BankTurn, Land, Perch, TakeOff.
 - Axeman: Axe_Counter, Advance, Retreat and the guards.
 - Troll: Heavy_Chop_Finish, Overhead_Swing, Reset, the guards and the clips he shares with the axeman. Against people he still sweeps with poses written by hand, as none of his clips swings level.

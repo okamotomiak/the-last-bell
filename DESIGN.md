@@ -31,12 +31,16 @@ Traps must be on open ground. Engines and rocks may sit on decks or stone.
 | Unit | Cost | Job |
 |---|---|---|
 | archer | 7 | 24 m range, better from height. Prefers the focus target, then threats: climbers, axemen, engine crews, captains. Needs line of sight and leads moving targets. Fire arrows when ordered or when the target is a wooden engine and the risk to own timber is low. One shot every 2.9 s |
+| crossbow | 18 | 24 m range. The bolt goes through shields and hits twice as hard. Behind a shield as tall as his chest that stands by itself (`sim/shields.ts` `PAVISE`), he stands up to shoot and kneels to wind the string back: 8.4 s from bolt to bolt (`sim/spanning.ts`), and called away he goes on where he stopped. The shield stops nearly every arrow from straight ahead, few from the side and no blades, and is on his back while he walks |
 | guard | 9 | Holds a spot near where they were placed. Intercepts anyone inside, shoves ladders off walls, tips rocks from a `rocks` pile onto enemies below, sallies out on order |
 | mason | 8 | Re-ties released fastenings, props worn wood, puts out fires, never walks into obvious danger |
 Home engines need one unit within 2.5 m to work (guards and masons will crew them, archers do not). Engines have recoil that loads what they stand on.
 
 ## Commands (recorded with the run)
-`target` (enemy engine or unit id, or null) · `stance` hold | back (fall back to the bell) · `sally` on/off (guards run out and wreck the focus target or nearest engine, then return) · `fire` on/off (fire arrows) · `gate` open/close one or all · `move` sends soldiers to a spot, which becomes their new post (Long Siege and Survival only) · `train`, `untrain` and `flag` run a barracks.
+`target` (enemy engine or unit id, or null) · `stance` hold | back (fall back to the bell) · `sally` on/off (guards run out and wreck the focus target or nearest engine, then return) · `fire` on/off (fire arrows) · `gate` open/close one or all · `move` sends soldiers to a spot, which becomes their new post (Long Siege and Survival only), and with `form` they take up a formation there · `train`, `untrain` and `flag` run a barracks.
+
+**Formations** (`src/sim/formations.ts`). Wall (two ranks shoulder to shoulder), line, column, wedge, square and loose. `form` holds the shape, the way it faces and how many stand side by side; the point sent is the middle of the front. Pikes and shields take the front, bows and masons the back. Everyone gets a place of their own that can be walked to straight from the middle, so on narrow ground the ranks get shorter and deeper. Whoever is ahead walks slower, and a gap closes 1.5 s after somebody falls. In a wall or a square nobody runs out after the enemy, and pikes keep to the front. A `move` without `form` ends it.
+**Groups** (`src/game/bands.ts`) are numbered 1 to 9, kept in the browser for each siege, and are not part of the run: only the orders are.
 
 ## Raiders
 | Type | hp | Notes |
@@ -60,7 +64,7 @@ A raider with no way in must do something sensible, never idle at the foot of a 
 7. Nobody walks through walls, teleports or gets permanently stuck.
 8. A ladder costs more the longer its queue. Those waiting look round once a second and change to a clearly shorter one. A ladder nearly at the wall still goes up when another way is open.
 9. One raider holds the bell. While someone does, the others fight whoever is near and take over if the holder falls.
-10. A troll is 3.5 m tall and knows it (`nav.giants`, the third body size): a low doorway is shut to him until he has smashed it.
+10. A troll is 3.5 m tall and knows it (`nav.giants`, the third body size): a low doorway is shut to him until he has smashed it. The same goes for a siege giant. It throws stone, takes up any loose timber of 1.3 to 5 m as a club (`clubs.ts`), and beats on walls with its fists when there is neither.
 11. Walls behind walls: with no whole way in, a ladder that ends nearer the bell is still climbed, as long as there is room inside (`war.room`). At most two ladders, and never more than half, go up at a wall with another one behind it. The other bearers take theirs over beside a standing ladder (`Ladder.haul`): it is leaned on the wall, drawn up and let down inside, then carried on.
 `nav.danger` is a per-cell cost (Float32Array) rebuilt a few times a second by `units.ts`; modules add to it through `sim.hazards`.
 

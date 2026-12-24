@@ -3,7 +3,9 @@ import type { Show, Anim } from './show.ts';
 import { tip } from './show.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { bodyShape } from '../../sim/roster.ts';
+import { CLUBS, GRAB, GRIPS, POUND, SMASH } from '../../sim/clubs.ts';
 import { DOES, TAKES } from '../../sim/irregulars.ts';
+import { RELOAD, SPAN, WINDS } from '../../sim/spanning.ts';
 import { MOUNTS, SEAT, SEATED, type Rider } from '../../sim/saddle.ts';
 import { HZ, tickOf, type Shot } from '../../sim/tune.ts';
 
@@ -38,6 +40,17 @@ export function reinforceScene(g: Show, only: string) {
     });
     if (act === 'die') { g.wound(1, id, 'body', 'cut', { last: true }); g.at(1, 'down', id, [0, y, 0]); }
   }
+  // The siege giant at a wall: giant-club picks up a pole, walks and breaks stones with it, giant-pound uses his fists, on a wall as high as he is or, with giant-low, on what is left of one. giant-smash is the club on people.
+  if (who === 'giant' && (act === 'club' || act === 'smash' || act === 'pound' || act === 'low')) {
+    const { r, hh } = bodyShape('siegeGiant'), y = r + hh, armed = act === 'club' || act === 'smash', near = armed ? 2 : 1.25, wall = 6, k = g.pieces.length, begins = armed ? 5.6 : 1, T = armed ? SMASH : POUND, rows = act === 'smash' ? 0 : act === 'low' ? 2 : 6;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < 5; i++) g.put('stone', (i - 2) * .91, wall + .25, 0, { y: .25 + j * .502 }); if (rows) g.tie('mortar', g.pieces.slice(k).map(p => p.id));
+    const id = g.body('unit', 'siegeGiant', 'raid', [r, hh, r], [0, y, wall - near], 0, (t, a) => {
+      const u = (t - .6) * HZ; if (armed && t < begins) { a[2] -= Math.max(0, Math.min(3.2, (begins - .4 - t) * 1.1)); a[8] = u < 0 ? ANIM.move : u < GRAB ? CLUBS.grab + clamp(u / GRAB) : ANIM.move + CLUBS.bears; return; }
+      const n = (t - begins) * HZ / T; if (n >= 0) a[8] = (armed ? act === 'smash' ? CLUBS.smash : CLUBS.breach : CLUBS.pound) + clamp(n % 1);
+    });
+    if (armed) { const log = g.body('log', 'post', 'home', [.2, 2.4, .2], [.1, .2, wall - near - 2.2], 0, (_, a) => tip(a, [0, 0, 1], 1.45)), e = g.events.length; g.at(.6 + GRAB * GRIPS / HZ, 'grab', id, [0, .2, 1.8], 1500, log); g.events[e].club = 'takes'; }
+    if (rows) for (let i = 0; i < 6; i++) g.at(begins + (i + .55) * T / HZ, 'chop', id, [0, rows > 2 ? 2 : .9, wall], 1500, g.pieces[k].id); return g;
+  }
   // People: <name>-go walks, <name>-<act> does that one thing over and over, <name>-die falls. Riders: -go, -shoot, -charge, -strike.
   const folk = ({ sapper: 'sapper', grappler: 'stealthGrappler', goblin: 'powderGoblin', giant: 'siegeGiant', necro: 'necromancer' } as const)[who];
   if (folk) {
@@ -56,6 +69,15 @@ export function reinforceScene(g: Show, only: string) {
     if (act === 'cast') for (let i = 0; i < 5; i++) toss('hook', (k[1] * i + TAKES.cast * .55) / HZ, [0, 3, 1.4], .7); if (act === 'knife') for (let i = 0; i < 3; i++) toss('knife', (k[1] * i + TAKES.knife * .55) / HZ, [0, 1, 6], .4);
     if (act === 'climb') toss('hook', -1, [0, 6, .35], .7);
     if (act === 'lift') g.body('boulder', undefined, 'raid', [.42, .42, .42], [0, .42, 1.15], 0, (t, a) => { const u = Math.max(0, t * HZ) % k[1], p = Math.min(1, u / TAKES.lift), q = Math.max(0, u - TAKES.lift - 25) / TAKES.hurl, e = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); }, lap = e((p - .3) / .3), chest = e((p - .62) / .3), up = e(q / .42), out = e((q - .42) / .13), s = Math.max(0, q - .55) * TAKES.hurl / HZ; a[1] = .47 + .68 * lap + 1.2 * chest + 2.15 * up - .3 * out - 4.9 * s * s; a[2] = 1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out + 9 * s; if (a[1] < .42) a[1] = .42; });
+  }
+  // The crossbowman: crossbow-drill shoots, winds and shoots again; -go carries his shield there and sets it down; -die falls behind it.
+  if (who === 'crossbow') {
+    const shot = SPAN.aim * SPAN.kick, id = g.man('crossbow', 'home', 0, 0, act === 'go' ? 90 : 0, (t, a) => {
+      if (act === 'go') { a[0] += Math.min(6, Math.max(0, t) * 1.3) - 5; return; } if (t < 0) return; if (act === 'die' && t > 4) return fall(4, -1.5, .6)(t, a);
+      const u = t % RELOAD; a[8] = u < shot ? ANIM.shoot + clamp(u / SPAN.aim) : WINDS + clamp((u - shot) / SPAN.wind);
+    });
+    if (act === 'die') { g.wound(4, id, 'body', 'arrow', { last: true }); g.at(4, 'down', id, [0, .87, 0]); }
+    for (const t of [2, 5]) if (act === 'drill') g.wound(t, id, 'shield', 'arrow');
   }
   const rider = ({ elf: 'griffinKnight', relief: 'reliefCavalry', archer: 'mountedArcher' } as const)[who] as Rider | undefined;
   if (rider && act === 'foot') { const R = bodyShape(rider); g.body('unit', rider, 'home', [R.r, R.hh, R.r], [0, R.r + R.hh, 0], 0, (t, a) => { a[8] = ANIM.strike + clamp(Math.max(0, t) / 1.2 % 1); }); }

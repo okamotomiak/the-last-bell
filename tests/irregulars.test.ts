@@ -3,6 +3,7 @@ import test from 'node:test';
 import { D, posts, stones } from './people.lab.ts';
 import { stage as open, type Man } from './reinforce.lab.ts';
 import { burden, burst, LEAPS, TAKES } from '../src/sim/irregulars.ts';
+import { armed as armedWith, CLUBS } from '../src/sim/clubs.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import type { Blueprint } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
@@ -111,4 +112,28 @@ test('a keg throws loose stones, only cracks a mortared wall at first, and nothi
     const left = g.s.bodies.filter(b => !b.gone && b.kind === 'stone'); for (const b of home) assert.ok(left.some(o => o === b || o.origin === b.id), `${b.id} vanished`);
     return { far: left.map(b => { const a = was.get(b.id) ?? was.get(b.origin!)!, c = g.s.pos(b); return Math.hypot(c[0] - a[0], c[2] - a[2]); }).filter(d => d > 1.5).length, cracked: ties - g.s.links.length }; } finally { g.free(); } };
   const loose = blow(null), mortar = blow('mortar'); assert.ok(loose.far >= 4 && loose.far > mortar.far * 1.5, `loose ${loose.far}, mortared ${mortar.far}`); assert.ok(mortar.cracked > 5, `${mortar.cracked} joints cracked`);
+});
+/** A post on the ground in front of it, with nothing tied to it. */
+const fallen = (g: ReturnType<typeof stage>, x: number, z: number) => { const b = g.s.bodies.filter(b => b.kind === 'log' && !b.frame).at(-1)!; for (const l of [...g.s.links]) if (l.a === b || l.b === b) g.s.release(l, 'x', 0, 'Test'); b.rb.setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }, true); b.rb.setTranslation({ x, y: .3, z }, true); b.shifted = true; g.step(90); return b; };
+test('with nothing to pick up a siege giant beats on the wall with its fists until some of it gives', () => {
+  const g = stage(D('timber', stones(3), 'mortar') as Blueprint); try {
+    const u = g.us.recruit('siegeGiant', 0, 2); let fists = 0; assert.ok(g.step(1500, () => { if (u.pose === CLUBS.pound) fists++; return g.s.bodies.some(b => b.kind === 'stone' && b.wear > 0); }), g.told()); assert.ok(fists > 20 && !u.mem.armed); assert.ok(g.log.some(e => e.type === 'chop' && e.id === u.id));
+  } finally { g.free(); }
+});
+test('a siege giant takes up a fallen post, breaks the wall faster with it, and lets it lie where it dies', () => {
+  const worn = (armed: boolean) => {
+    const g = stage(D('timber', [...stones(3), ['post', 2.5, 7]] as Put[], 'mortar') as Blueprint); try {
+      const b = armed ? fallen(g, .6, 4.5) : undefined, u = g.us.recruit('siegeGiant', 0, armed ? 6.5 : 2); if (!armed) g.s.remove(g.s.bodies.filter(b => b.kind === 'log' && !b.frame).at(-1)!);
+      if (b) { assert.ok(g.step(900, () => armedWith(u)), g.told()); assert.ok(b.held && g.s.pos(b)[1] < 4); }
+      const blow = armed ? CLUBS.breach : CLUBS.pound; assert.ok(g.step(1500, () => u.pose === blow), g.told()); const t = g.s.tick; assert.ok(g.step(2400, () => g.log.some(e => /^stone/.test(e.id) && (e.type === 'fracture' || e.type === 'split'))), g.told()); const took = g.s.tick - t;
+      if (b) { assert.ok(g.s.pos(b)[1] > 1, 'off the ground'); g.us.hurt(u, 99, 'x', 'Test', 'arrow'); g.step(120); assert.ok(!b.held && !b.gone && g.s.pos(b)[1] < 1.2, 'on the ground again'); assert.deepEqual(g.log.filter(e => e.club).map(e => e.club), ['takes', 'drops']); }
+      return took;
+    } finally { g.free(); }
+  };
+  const club = worn(true), fists = worn(false); assert.ok(club < fists * .75, `${club} ticks with it, ${fists} without`);
+});
+test('a club that burns is dropped, and two giants never want the same pole', () => {
+  const g = stage(D('timber', [['post', 2.5, 7]] as Put[], 'mortar') as Blueprint, [['guard', 0, -4]]); try {
+    const b = fallen(g, .6, 5.5), u = g.us.recruit('siegeGiant', 0, 8), o = g.us.recruit('siegeGiant', 1.6, 9); let twice = 0; assert.ok(g.step(900, () => { if (u.mem.club && u.mem.club === o.mem.club) twice++; return armedWith(u) || armedWith(o); }), g.told()); assert.equal(twice, 0); const who = armedWith(u) ? u : o; b.fire = .5; g.step(2); assert.ok(!armedWith(who) && !b.held);
+  } finally { g.free(); }
 });

@@ -53,14 +53,17 @@ export function pikeBrain(us: Units, u: Person) {
   const S = us.sim, t = S.tick, home = u.side === 'home', due = (t + u.i) % 6 === 0; u.pose = 0; u.poseT = 0;
   const near = us.foe(u, INSIDE, o => o.state !== 'retreat');
   if (near) { u.mem.set = undefined; us.go(u, null); us.root(u); us.note(u, 'fight', `Too close for the pike: fighting off ${us.name(near)}`); u.mem.aim = Math.atan2(near.x - u.x, near.z - u.z); return strike(us, u, near); }
-  const still = Math.hypot(u.vx, u.vz) < .35, mark = us.foe(u, 7, o => o.state !== 'retreat' && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < 1.9);
+  const still = Math.hypot(u.vx, u.vz) < .35, firm = u.mem.firm === 1 && !called(us, u);
+  // in a wall of pikes everyone keeps to the front: one who turned aside would open it
+  const mark = us.foe(u, 7, o => { if (o.state === 'retreat') return false; const to = Math.atan2(o.x - u.x, o.z - u.z); return firm ? Math.abs(wrap(to - Number(u.mem.form))) < 1 : Math.abs(wrap(to - u.yaw)) < 1.9; });
   if (home && !mark) { if (due) { if (S.orders.sally && !called(us, u)) guardApproach(us, u, POINT - .4); else if (post(us, u, 'Holding the lane')) u.mem.set = undefined; } }
   else if (home && u.goal && !u.mem.march && !called(us, u)) us.go(u, null);
-  if (u.goal && !still) { u.mem.set = undefined; u.face = null; u.mem.aim = u.yaw; return; }
+  // somebody who was standing has to be let go before he can walk
+  if (u.goal && (home || !still)) { u.mem.set = undefined; u.face = null; u.mem.aim = u.yaw; return; }
   if (!still) { u.mem.set = undefined; return; }
   u.mem.set ??= t; if (home) us.root(u);
   // the pike comes round slowly, so that somebody at his side has time
-  const lane = Number(u.mem.lane ??= u.yaw), to = mark ? Math.atan2(mark.x - u.x, mark.z - u.z) : lane, aim = Number(u.mem.aim ?? u.yaw) + clamp(wrap(to - Number(u.mem.aim ?? u.yaw)), -TURN, TURN);
+  const lane = Number(u.mem.lane ??= u.yaw), at = mark ? Math.atan2(mark.x - u.x, mark.z - u.z) : lane, to = firm ? lane + clamp(wrap(at - lane), -.19, .19) : at, aim = Number(u.mem.aim ?? u.yaw) + clamp(wrap(to - Number(u.mem.aim ?? u.yaw)), -TURN, TURN);
   if (Math.abs(wrap(to - aim)) > .5) u.mem.set = t; // swinging it round is not holding it
   u.mem.aim = wrap(aim); u.face = [u.x + Math.sin(aim) * 3, u.y, u.z + Math.cos(aim) * 3]; if ((t + u.i) % 10 === 0 || u.mem.over === undefined) u.mem.over = +behind(us, u);
   // the first half of the pose is lowering and holding the pike, the second half is a thrust

@@ -5,7 +5,7 @@ import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
 import { ArmyPicker, NoMercy } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DORNAK_RIDERS, postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type Piece, type UnitKind } from '../../sim/model.ts';
+import { DORNAK_RIDERS, postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type Blueprint, type BuildingKind, type Kind, type Piece, type UnitKind } from '../../sim/model.ts';
 import { exitRopes, useDrawing } from './RopeWorkshop.tsx';
 import { materialPrice, priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
@@ -20,7 +20,7 @@ import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
 import { halls, train } from '../squad.ts';
 import { calm } from '../view/live.ts';
 import { GROUPS } from '../siege.ts';
-import { FastenMore, choose, useInSight } from './Build.tsx';
+import { FastenMore, choose, useFar, useInSight } from './Build.tsx';
 import { B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
 import { Picked } from './Review.tsx';
@@ -79,18 +79,18 @@ const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
 /** Everything that can be built by now, in the order of the dock. */
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
 const priceOfTool = (t: Tool): Price => (isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
-function Tile({ t, L }: { t: Tool; L: Ledger }) {
+function Tile({ t, L, call }: { t: Tool; L: Ledger; /** the first steps ask for it */ call?: boolean }) {
   const {postHeight, tree} = useGame(g => g.wall);
   const on = useGame(g => g.tool === t), a = about(t)!;
   const lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known);
   const p = t === 'post' ? times(PRICE.post, riseShare({kind:t,tree:tree || undefined,postHeight})) : priceOfTool(t);
-  if (lock) return <button type="button" className="tile shut" title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}><Icon n={t} size={24} /><span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
+  if (lock) return <button type="button" className="tile shut" data-call={call} title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}><Icon n={t} size={24} /><span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
   if (ARMY.includes(t as UnitKind)) { // ordered at a barracks, not set down in the yard
-    const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className="tile shut" title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}><Icon n={t} size={24} /><span>{a.name}</span><i>Barracks first</i></button>;
-    return <button type="button" className="tile" title={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${a.line}`} aria-label={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${n} ordered.`} data-dear={!!short(L.stock, p)} onClick={() => train(t as UnitKind)}><Icon n={t} size={24} /><span>{a.name}{n > 0 && <b className="num warm"> {n}</b>}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
+    const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className="tile shut" data-call={call} title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}><Icon n={t} size={24} /><span>{a.name}</span><i>Barracks first</i></button>;
+    return <button type="button" className="tile" data-call={call} title={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${a.line}`} aria-label={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${n} ordered.`} data-dear={!!short(L.stock, p)} onClick={() => train(t as UnitKind)}><Icon n={t} size={24} /><span>{a.name}{n > 0 && <b className="num warm"> {n}</b>}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
   }
   const label=a.name+', '+priceText(p)+'. '+a.line;
-  return <button type="button" className="tile" aria-pressed={on} title={label} aria-label={label} data-dear={!!short(L.stock, p)} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={24} /><span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
+  return <button type="button" className="tile" data-call={call} aria-pressed={on} title={label} aria-label={label} data-dear={!!short(L.stock, p)} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={24} /><span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
 }
 /** What it costs to mend everything that is worn, read off the recording. */
 function mending(r: Recording, L: Ledger, only?: string): Price {
@@ -98,7 +98,12 @@ function mending(r: Recording, L: Ledger, only?: string): Price {
 }
 export function LongDock() {
   const drawing = useDrawing();
-  useTick(); const { tool, ledger: L, rec: r, ideas, set } = usePick('tool', 'ledger', 'rec', 'ideas', 'set'), [cat, setCat] = useState<Cat>('Village'), rail = useRef<HTMLDivElement>(null); useEffect(() => { const k = CATS.find(x => x.kinds.includes(tool)); if (k) setCat(k.name); }, [tool]); useInSight(rail, tool); if (!L || !r) return <section className="dock long" />;
+  useTick(); const { tool, ledger: L, rec: r, ideas, set } = usePick('tool', 'ledger', 'rec', 'ideas', 'set'), [cat, setCat] = useState<Cat>('Village'), rail = useRef<HTMLDivElement>(null); useEffect(() => { const k = CATS.find(x => x.kinds.includes(tool)); if (k) setCat(k.name); }, [tool]); useInSight(rail, tool);
+  const { bp, seen } = usePick('bp', 'seen'), wanted = L && !seen.includes('long-steps') ? nextStep(L, bp)?.[2] : undefined, more = useFar(rail, `${cat} ${!!L} ${L?.known.length}`);
+  // the first steps open the shelf they talk about, once for each step
+  useEffect(() => { const k = CATS.find(x => wanted && x.kinds.includes(wanted)); if (k) setCat(k.name); }, [wanted]);
+  useEffect(() => { rail.current?.querySelector('[data-call="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [wanted, cat]);
+  if (!L || !r) return <section className="dock long" />;
   const jam = L.jams?.find(j => !j.clearing) ?? L.jams?.[0];
   const fix = mending(r, L), worn = !!GOODS.find(g => (fix[g] ?? 0) >= 0.5), next = IDEAS.some(i => openTo(i, L.known)) && !L.study && Object.entries(L.sites).some(([id, s]) => id.startsWith('study') && s.done >= 1), all = small();
   return (
@@ -113,8 +118,9 @@ export function LongDock() {
         <button type="button" className="tile ideas" aria-pressed={ideas} data-call={next} title="Ideas" onClick={() => set({ ideas: !ideas })}><Icon n="research" size={24} /><span>Ideas</span><Kbd k="ideas" />{L.study ? <Meter v={1 - L.study.left / IDEAS.find(i => i.id === L.study!.id)!.secs} tone="good" label="Being worked out" /> : next ? <i className="warm">choose</i> : null}</button>
       </div>
       <div className="shelves">
-        <div className="tabs" role="toolbar" aria-label="Kinds of things to build">{CATS.map(k => <button type="button" key={k.name} className="tab-of" aria-pressed={cat === k.name} onClick={() => { setCat(k.name); rail.current?.querySelector(`[aria-label="${k.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}><Icon n={k.icon} size={16} />{k.name}</button>)}</div>
-        <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}>{all && <h3>{k.name}</h3>}<div>{k.kinds.map(t => t === 'gate' || t === 'logroll' ? (all && t === 'logroll' ? null : <TrapTile key={t}/>) : <Tile key={t} t={t} L={L} />)}</div></div>)}</div>
+        <div className="tabs" role="toolbar" aria-label="Kinds of things to build">{CATS.map(k => <button type="button" key={k.name} className="tab-of" aria-pressed={cat === k.name} data-call={!!wanted && k.kinds.includes(wanted)} onClick={() => { setCat(k.name); rail.current?.querySelector(`[aria-label="${k.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}><Icon n={k.icon} size={16} />{k.name}</button>)}</div>
+        <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}>{all && <h3>{k.name}</h3>}<div>{k.kinds.map(t => t === 'gate' || t === 'logroll' ? (all && t === 'logroll' ? null : <TrapTile key={t}/>) : <Tile key={t} t={t} L={L} call={t === wanted} />)}</div></div>)}</div>
+        {more}
       </div>
     </section>
   );
@@ -184,15 +190,19 @@ function Crier({ r }: { r: Recording }) {
   for (let i = since(r.events, c - 6 * HZ); i < r.events.length && r.events[i].tick <= c; i++) { const e = r.events[i], s = TOLD[e.type]; if (!s || c - e.tick > s * HZ || (e.type === 'wrecked' && !isBuilding(e.id.split('-')[0]))) continue; said = e.type === 'learnt' ? <><b>{e.observed}. </b>{e.inferred}</> : e.observed; tone = ['wave', 'wrecked', 'hide', 'lost', 'looted'].includes(e.type) ? 'l1' : 'l0'; }
   if (!th.spatial && (th.level === 2 || (!said && th.level))) { said = th.text; tone = `l${th.level}`; } return said ? <p className={`panel crier threat ${tone}`} role="status">{typeof said === 'string' ? namesIn(said, r, true) : said}</p> : null;
 }
-const STEPS: [text: string, done: (L: Ledger, has: (k: string) => number) => boolean][] = [
-  ['Build a farm, so you can feed more people', (_, has) => has('farm') > 0], ['Build a stone yard', (_, has) => has('quarry') > 0], ['Build a barracks under Units', (_, has) => has('barracks') > 0], ['Order an archer there', (_, has) => has('archer') > 0],
-  ['Close a gap between the rocks with posts', (_, has) => has('post') + has('stone') >= 4], ['Build a workshop and choose an idea', L => !!L.study || L.known.length > 0],
+type Has = (k: string) => number;
+const STEPS: [text: string, done: (L: Ledger, has: Has) => boolean, tool: Tool][] = [
+  ['Build a farm, so you can feed more people', (_, has) => has('farm') > 0, 'farm'], ['Build a stone yard', (_, has) => has('quarry') > 0, 'quarry'], ['Build a barracks under Units', (_, has) => has('barracks') > 0, 'barracks'], ['Order an archer there', (_, has) => has('archer') > 0, 'archer'],
+  ['Close a gap between the rocks with posts', (_, has) => has('post') + has('stone') >= 4, 'post'], ['Build a workshop and choose an idea', L => !!L.study || L.known.length > 0, 'study'],
 ];
+const hasIn = (bp: Blueprint): Has => k => bp.pieces.filter(p => p.kind === k).length + bp.units.filter(u => u.kind === k).length;
+/** The first of the first steps that is not done yet. */
+const nextStep = (L: Ledger, bp: Blueprint) => STEPS.find(([, done]) => !done(L, hasIn(bp)));
 /** The first ten minutes in five lines. Goes away when they are done or not wanted. */
 function FirstSteps({ L }: { L: Ledger }) {
-  const { bp, seen, sel, tool } = usePick('bp', 'seen', 'sel', 'tool'), has = (k: string) => bp.pieces.filter(p => p.kind === k).length + bp.units.filter(u => u.kind === k).length, left = STEPS.filter(s => !s[1](L, has)).length, over = seen.includes('long-steps'), stop = () => { if (!useGame.getState().seen.includes('long-steps')) { useGame.getState().meet('long-steps'); useGame.setState({ news: null }); } };
+  const { bp, seen, sel, tool } = usePick('bp', 'seen', 'sel', 'tool'), has = hasIn(bp), left = STEPS.filter(s => !s[1](L, has)).length, over = seen.includes('long-steps'), stop = () => { if (!useGame.getState().seen.includes('long-steps')) { useGame.getState().meet('long-steps'); useGame.setState({ news: null }); } };
   useEffect(() => { if (!left && !over) stop(); }, [left, over]); if (over || !left || sel || (small() && tool !== 'select')) return null;
-  const next = STEPS.find(([, done]) => !done(L, has))!;
+  const next = nextStep(L, bp)!;
   return <aside className="panel steps" aria-label="First steps">
     <B n="close" label="Hide" go={stop} />
     <details><summary>First steps · {STEPS.length - left} of {STEPS.length}</summary><ol>{STEPS.map(([text, done]) => <li key={text} data-done={done(L, has)}><Icon n={done(L, has) ? 'check' : 'dot'} size={16} />{text}</li>)}</ol></details>
