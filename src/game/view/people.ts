@@ -1379,7 +1379,7 @@ function turnRound(w: Walk, ticks: number, most: number) {
 }
 /** How closely the drawn pose keeps up: exact while something lands, looser between blows, so that nothing jumps when a blow is broken off.
     After a blow that went home the weight comes back over about a third of a second. */
-const keen = (code: number, p: number, d: Duel) => (p = d.after ?? p, 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + (d.cut ? 60 * (1 - seg(d.since!, 9, 21)) : 0) + 60 * stumbles(d) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' && !d.paw ? 0 : 1 - (d.hurt ?? 0)) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0));
+const keen = (code: number, p: number, d: Duel) => (d.enters ?? 1) < 1 ? 13 : (p = d.after ?? p, 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + (d.cut ? 60 * (1 - seg(d.since!, 9, 21)) : 0) + 60 * stumbles(d) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' && !d.paw ? 0 : 1 - (d.hurt ?? 0)) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0));
 function cover(pose: Float32Array) {
   joint(boardTarget, R0, pose[BX], pose[BY], pose[BZ], pose[BP], pose[BW]);
   SH.decompose(O, boardQ, SV);
@@ -1396,6 +1396,8 @@ function drape(out: THREE.Matrix4, swing: number, turn: number, tilt: number) {
 const wornGear = new Set<Shape>(['quiver', 'boltCase', 'bannerPole', 'oilGear']);
 /** What people do with their own weapon in hand. */
 const ARMED = new Set<number>([ANIM.move, ANIM.strike, ANIM.shoot, ANIM.throw, ANIM.shield, ANIM.sweep]);
+/** Four metres of ash are never put down: from the wall of points to a thrust and back it is the same pike in the same hands. */
+const sameArm = (type: string, was: number, code: number) => ARMED.has(was) && ARMED.has(code) || type === 'pikeman' && [was, code].every(c => ARMED.has(c) || c === ANIM.wall || c === ANIM.roof || c === ANIM.cower);
 const TEETH = new THREE.Vector3();
 const LEG = [newLeg(), newLeg()], SOLE = [0, 0], DOWN = [0, 0], STOOD = new THREE.Matrix4(), SWAY = new THREE.Matrix4();
 /** What a load does to somebody walking: how far it makes them lean forward and to the left, and how much it bends the knees. */
@@ -1971,7 +1973,7 @@ export class PeopleArt {
     // position from an unrelated tool would pull the hands through the body.
     const P = w.pose;
     if (down && w.code !== code) { w.stance.pose.set(P); if (w.fresh) w.stance.seen = 0; }
-    if (!w.fresh && w.code !== code && ARMED.has(w.code) && ARMED.has(code)) {
+    if (!w.fresh && w.code !== code && sameArm(type, w.code, code)) {
       // The same weapon before and after a blow: carry it over, or both hands would jump. Hands that were not
       // on it yet reach for it.
       if (!P[GR] && !P[GL]) { for (let i = GX; i < GR; i++) P[i] = J[i]; P[GS] = J[GS]; }

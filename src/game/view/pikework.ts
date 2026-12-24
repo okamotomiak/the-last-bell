@@ -30,6 +30,11 @@ export function pikeOf(r: Recording, b: BodyMeta, tick: number, code: number): P
   if (code === ANIM.wall || code === ANIM.roof) mates(r, b, tick, p.mates);
   return p;
 }
+/** 0 to 1: how far he has gone over from the wall of points to a fight of his own. He takes a few ticks to step up to his man. */
+export function leaves(r: Recording, slot: number, tick: number) {
+  for (let i = frameAt(r, tick); i >= 0 && r.frames[i].tick > tick - 10; i--) { const q = Math.floor(codeAt(r, slot, i) + 1e-3); if (q === ANIM.wall || q === ANIM.roof) return seg(tick - r.frames[i].tick, 0, 10); }
+  return 1;
+}
 function mates(r: Recording, b: BodyMeta, tick: number, out: number[]) {
   const fi = frameAt(r, tick); if (!pose(r, b.slot, tick, fi, A)) return; const f = Math.atan2(2 * (A[3] * A[5] + A[4] * A[6]), 1 - 2 * (A[3] * A[3] + A[4] * A[4])), s = Math.sin(f), c = Math.cos(f);
   for (const o of r.bodies) { if (!o || o === b || o.type !== 'pikeman' || o.side !== b.side || o.died <= tick || !pose(r, o.slot, tick, fi, B)) continue; const x = B[0] - A[0], z = B[2] - A[2], ahead = x * s + z * c, left = x * c - z * s; if (ahead > .35 && ahead < 2.4 && Math.abs(left) < .9) out.push(left, ahead + .22); }

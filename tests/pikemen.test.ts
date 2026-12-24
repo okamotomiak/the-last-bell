@@ -47,3 +47,13 @@ test('the first rank waits in a low lunge with a straight back, and the shafts o
   }
   assert.ok(set > 10 && seen > 100, `${set} ${seen}`); assert.ok(near > .12, `a shaft passes ${near.toFixed(2)} m from the middle of a head`);
 });
+test('from the wall of points to a blow of his own and back the pike does not jump in his hands', async () => {
+  const r = fight([['footman', -.5, 7], ['footman', .5, 7.5], ['footman', 0, 8]], 700), a = new Float32Array(16); let changes = 0;
+  for (const b of r.bodies.filter(b => b?.type === 'pikeman')) {
+    const { see } = await watch(r, b!.id); let was: Vector3[] | undefined, before = 0, code = -1; for (let t = 200; t < 620; t++) {
+      if (!pose(r, b!.slot, t, frameAt(r, t), a) || Math.floor(a[8] + .001) === 9) break; const now = see(t)!.hands.map(h => h.clone()), c = Math.floor(a[8] + .001), by = was ? Math.max(...now.map((h, i) => h.distanceTo(was![i]))) : 0;
+      if (code >= 0 && c !== code) { changes++; assert.ok(by - before < .25, `${b!.id}: his hand jumps ${by.toFixed(2)} m at ${t}, ${code} to ${c}`); } was = now; before = by; code = c;
+    }
+  }
+  assert.ok(changes > 3, `${changes} changes`);
+});
