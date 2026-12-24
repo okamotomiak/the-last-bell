@@ -77,7 +77,7 @@ export interface Shot { id: number; by: string; side: Side; born: number; end: n
 // Optional replay cues only. No new combat events in the player's log.
 export interface Exchange {
   bear?: 'rush'|'maul'|'rescue'|'release' | /** two beasts against each other, see bearDuel.ts and skyDuel.ts */ 'duel'|'blow'|'part'; start?:number;
-  /** One beat of such a fight: the row of the long one it comes in at, and how the ground of that lies. pos is where its origin is, `from` plays the first of the two. */ beat?: { at: number; yaw: number; /** of the fight of a bear and a warg */ warg?: true };
+  /** One beat of such a fight: the row of the long one it comes in at, and how the ground of that lies. pos is where its origin is, `from` plays the first of the two. */ beat?: { at: number; yaw: number; /** of a fight with a warg */ warg?: true; /** and it is a dog that fights it, no bear */ dog?: true };
   tick: number; from: number; to: number;
   bash: boolean;
   result: 'windup' | 'hit' | 'block' | 'parry' | 'evade' | 'chop' | 'grapple';

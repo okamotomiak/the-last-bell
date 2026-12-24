@@ -1,7 +1,7 @@
-// A warg in a fight with a bear (sim/bearDuel.ts). Same model, look and light as every other warg, but on the finer skeleton of the animated one, whose clips it plays: joint by joint it goes over from how it is
+// A warg in a fight with a bear or a dog (sim/bearDuel.ts). Same model, look and light as every other warg, but on the finer skeleton of the animated one, whose clips it plays: joint by joint it goes over from how it is
 // ordinarily drawn into the fight and back. What the bear tears off is cut like a bear's own limb (beastLimbs.ts). One that dies under the bear stays as the clip leaves it.
 import * as T from 'three';
-import { DUEL, PACK, placeOf } from '../../sim/bearDuel.ts';
+import { DUEL, fightOf, HOUND, PACK, placeOf } from '../../sim/bearDuel.ts';
 import type { BodyMeta, Exchange } from '../../sim/tune.ts';
 import type { Index, Recording } from '../recording.ts';
 import { ActorBatch } from './actors.ts';
@@ -25,9 +25,13 @@ function clip({ rows, wide }: Data, e: Exchange, tick: number, out: Pose) {
   out.at.set(...[0, 1, 2].map(c => rows[u + c] + (rows[v + c] - rows[u + c]) * f) as [number, number, number]).applyQuaternion(turn); out.at.x += g.x; out.at.z += g.z; out.at.y += e.pos[1];
   out.q.forEach((o, j) => { const c = 3 + j * 4; o.copy(a.fromArray(rows, u + c)); if (f) o.slerp(b.fromArray(rows, v + c), f); o.normalize(); if (!j) o.premultiply(turn); }); return out;
 }
+let met: Pose[] = [blank(0), blank(0)];
 /** The warg of a fight at a tick, as the clips alone have it. */
 function fought(d: Data, e: Exchange, was: Exchange | undefined, tick: number, out: Pose, old: Pose) {
-  clip(d, e, tick, out); if (!was) return; const k = s((tick - e.tick) / DUEL.join, 0, 1); clip(d, was, tick, old); out.at.lerp(old.at, 1 - k); out.q.forEach((o, j) => o.slerp(old.q[j], 1 - k));
+  clip(d, e, tick, out); if (!was) return; const k = s((tick - e.tick) / DUEL.join, 0, 1); clip(d, was, tick, old); out.at.lerp(old.at, 1 - k);
+  // What a joint is turned by from the one to the other as they meet fades away. Both go on turning, and halfway between the two of the moment would now and then change the way round.
+  if (met[0].q.length !== out.q.length) met = [blank(out.q.length), blank(out.q.length)]; const [x, y] = met; clip(d, e, e.tick, x); clip(d, was, e.tick, y);
+  out.q.forEach((o, j) => { a.copy(x.q[j]).invert().multiply(y.q[j]); o.multiply(b.identity().slerp(a, 1 - k)); });
 }
 /** Where all joints then are and how they are turned, in the yard. */
 function spread({ parents, rest }: Data, pose: Pose, places: T.Vector3[], turns: T.Quaternion[]) {
@@ -38,7 +42,7 @@ type Item = { mesh: AnimalModel; cap: T.SkinnedMesh };
 export class WargDuels {
   redraw?: () => void;
   private group: T.Group; private stamp: T.Vector4;
-  private data?: Data; private asked = false; private base?: Body; private cuts?: Cuts; private shed = new Shed(); private bind: T.Matrix4[] = [];
+  private data?: Data; private asked = 0; private base?: Body; private cuts?: Cuts; private shed = new Shed(); private bind: T.Matrix4[] = [];
   /** The bone of the ordinary skeleton each joint goes with. */ private bone: number[] = [];
   private batches = new Map<number, ActorBatch>(); private items: Item[] = []; private used = 0; private still?: AnimalModel; private parts: { skin: T.Mesh; end: T.Mesh }[] = []; private shown = 0;
   private now = blank(0); private old = blank(0); private places: T.Vector3[] = []; private turns: T.Quaternion[] = [];
@@ -48,9 +52,9 @@ export class WargDuels {
 
   /** The same hide on the other bones. The clips and their skin are only fetched for a battle that has both a bear and wargs. */
   private made(from: ActorBatch, r: Recording): boolean {
-    if (this.base) return true;
-    if (!this.asked) { if (!r.bodies.some(x => x?.animal === 'bear')) return false; this.asked = true; loadPack().then(() => this.redraw?.()); }
-    const d = this.data ??= wargRows(), g = from.mesh.geometry, ids = g.attributes._bones, by = g.attributes._blend; if (!d || !ids || d.skin.length !== ids.count * 8) return false;
+    // A body may join later: whoever is there is looked at again when there are more.
+    if (this.asked !== r.bodies.length) { this.asked = r.bodies.length; for (const [k, F] of [['bear', PACK], ['dog', HOUND]] as const) if (!wargRows(F) && r.bodies.some(x => x?.animal === k)) loadPack(F).then(() => this.redraw?.()); }
+    if (this.base) return true; const d = this.data ??= wargRows(PACK) ?? wargRows(HOUND), g = from.mesh.geometry, ids = g.attributes._bones, by = g.attributes._blend; if (!d || !ids || d.skin.length !== ids.count * 8) return false;
     const N = ids.count, at = new Float32Array(N * 3), skinIndex = new T.BufferAttribute(new Uint8Array(N * 4), 4), skinWeight = new T.BufferAttribute(new Uint8Array(N * 4), 4, true), votes = d.joints.map(() => new Float32Array(16));
     for (let i = 0; i < N; i++) {
       for (let c = 0; c < 3; c++) at[i * 3 + c] = g.attributes.position.getComponent(i, c) * d.size;
@@ -67,12 +71,17 @@ export class WargDuels {
     let x = this.batches.get(mask); if (x) return x; const d = this.data!;
     this.batches.set(mask, x = ActorBatch.onto(from, 'warg', this.bind, this.base!.geometry.attributes.skinIndex, this.base!.geometry.attributes.skinWeight, mask ? this.cuts!.without(mask).body.index! : from.mesh.geometry.index!, d.joints.length)); x.stain = new StainLayer('actor', this.stamp); this.group.add(x.mesh); return x;
   }
+  private pose(d: Data, e: Exchange, was: Exchange | undefined, tick: number, sink = 0) {
+    fought(d, e, was, tick, this.now, this.old); spread(d, this.now, this.places, this.turns);
+    // Halfway from one row or one beat to the next a paw or an elbow may come to be in the ground, though it is in neither. Then all of it rises.
+    const low = Math.min(0, ...this.places.map(v => v.y - e.pos[1])) + sink; if (low) { this.now.at.y -= low; for (const v of this.places) v.y -= low; }
+  }
   /** Right after a warg was drawn in the ordinary way: in its place, if it is in such a fight. sink: how far one long dead has gone into the ground. */
   draw(from: ActorBatch, body: BodyMeta, tick: number, r: Recording, idx: Index, gore: boolean, ghost: number, look: number, sink: number) {
-    if (!from.n || !this.made(from, r)) return; const d = this.data!, down = idx.down.get(body.id) ?? Infinity, dead = tick >= down, own = dead && doomed(idx, body.slot, down), { e, was, part } = cues(idx, body.slot, tick, own ? Infinity : down); if (!e?.beat?.warg) return;
+    if (!from.n || !this.made(from, r)) return; const down = idx.down.get(body.id) ?? Infinity, dead = tick >= down, own = dead && doomed(idx, body.slot, down), { e, was, part } = cues(idx, body.slot, tick, own ? Infinity : down); if (!e?.beat?.warg) return; const d = wargRows(fightOf(e)); if (!d) return;
     const end = own ? Infinity : Math.min(part?.tick ?? Infinity, down), w = s((tick - e.start!) / DUEL.enter, 0, 1) * (tick > end ? 1 - s((tick - end) / DUEL.leave, 0, 1) : 1); if (w <= 0) return;
     const fate = own && gore ? fateAt(r, body.id, tick) : undefined, off = fate?.off && fate.tick <= tick ? fate : undefined, lost: Fate[] = [...tornOff(r, body.id, tick)]; if (off) lost.push(off); const mask = lost.reduce((x, l) => x | bit(l.off!), 0);
-    fought(d, e, was, tick, this.now, this.old); this.now.at.y -= sink; spread(d, this.now, this.places, this.turns);
+    this.pose(d, e, was, tick, sink);
     const bones = d.joints.map((_, j) => {
       const out = new T.Matrix4().compose(this.places[j], this.turns[j], size.setScalar(1)); if (w >= 1) return out;
       // Where the ordinary warg has this joint. What its limbs are stretched by goes away with it.
@@ -88,8 +97,10 @@ export class WargDuels {
   /** What came off, from where it was on the body to where it lies. */
   private loose(r: Recording, idx: Index, body: BodyMeta, f: Fate, tick: number, sink: number) {
     const l = this.shed.get(r, f, () => {
-      const mesh = this.still ??= animalModel(this.base!), d = this.data!, t = f.tick - .01, { e, was } = cues(idx, body.slot, t); if (e?.beat?.warg) { fought(d, e, was, t, this.now, this.old); spread(d, this.now, this.places, this.turns); }
-      mesh.skeleton.bones.forEach((o, j) => o.matrixWorld.compose(this.places[j], this.turns[j], size.setScalar(1))); const part = PARTS.indexOf(f.off as typeof PARTS[number]); flung(idx, body.slot, f, endOf(mesh, this.cuts!.piece(part).end, at), this.places[0]); return bake(this.cuts!, part, mesh);
+      const mesh = this.still ??= animalModel(this.base!), t = f.tick - .01, { e, was } = cues(idx, body.slot, t), d = e?.beat?.warg && wargRows(fightOf(e)); if (d) this.pose(d, e!, was, t);
+      mesh.skeleton.bones.forEach((o, j) => o.matrixWorld.compose(this.places[j], this.turns[j], size.setScalar(1))); const part = PARTS.indexOf(f.off as typeof PARTS[number]); flung(idx, body.slot, f, endOf(mesh, this.cuts!.piece(part).end, at), this.places[0]); 
+      // A bent leg comes to lie on its flat side: square to its length, the way it is thinnest.
+      const l = bake(this.cuts!, part, mesh); if (f.off !== 'head') { let least = Infinity; const x = V().crossVectors(l.long, Math.abs(l.long.y) < .9 ? up : p.set(1, 0, 0)).normalize(); for (let i = 0; i < 18; i++) { const n = x.clone().applyAxisAngle(l.long, i * Math.PI / 18), along = l.hull.map(v => v.dot(n)), wide = Math.max(...along) - Math.min(...along); if (wide < least) { least = wide; l.thin = n; } } } return l;
     });
     let part = this.parts[this.shown++]; if (!part) { const skin = new T.Mesh(l.skin, this.base!.material), end = new T.Mesh(l.cap, raw.live); skin.castShadow = skin.receiveShadow = end.receiveShadow = true; skin.add(end); this.group.add(skin); this.parts.push(part = { skin, end }); }
     part.skin.visible = true; part.skin.geometry = l.skin; part.end.geometry = l.cap; fly(f, tick, l, part.skin.position, part.skin.quaternion); part.skin.position.y -= sink;

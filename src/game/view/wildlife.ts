@@ -104,7 +104,7 @@ export class Wildlife {
     const {mesh,stamp,jaw}=item;
     mesh.visible=true;
     const own=gore&&r&&b.slot>=0&&(idx?.down.get(b.id)??Infinity)<=tick?fateAt(r,b.id,tick):undefined;
-    const lost=r&&idx&&b.slot>=0&&(k==='bear'||k==='zombear')?tornOff(r,b.id,tick):[],off=own?.off&&own.tick<=tick?own:undefined;
+    const lost=r&&idx&&b.slot>=0&&(k==='bear'||k==='zombear'||k==='dog')?tornOff(r,b.id,tick):[],off=own?.off&&own.tick<=tick?own:undefined;
     const mask=lost.reduce((a,l)=>a|bit(l.off),off?bit(off.off!):0),cut=mask?(pack.cuts??=new Cuts(pack.base)).without(mask):undefined;
     mesh.geometry=cut?.body??pack.base.geometry; mesh.userData=cut?.userData??pack.base.userData;
     const contact=this.motion.apply(mesh,k,b,a,floor,tick,seed,r,idx,ws,gore);

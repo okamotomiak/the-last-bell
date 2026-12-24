@@ -109,8 +109,8 @@ const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain', 'reliefCavalry'])
 /** The same blow always ends the same way. `key` is any number that belongs to it. */
 export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Killer, why: string, victim: string | undefined, key: number, /** what hit them hangs on ropes: see hangs */ hung = false, /** a deck that misses their head: see beside */ misses = false): Fate {
   const f: Fate = { tick: w.tick, yaw: w.yaw, flat: 0, broken: {}, cues: [] }, r = (i: number) => hash(key, i), t = w.tick;
-  // At the end of a fight of a bear and a warg (sim/bearDuel.ts) the one that is down can do nothing any more: that is no bite to be shaken off.
-  const locked = /^Pinned by/.test(why) && (victim === 'warg' || by?.type === 'warg' && !by.animal), warg = victim === 'warg';
+  // At the end of a fight of a bear or a dog and a warg (sim/bearDuel.ts) the one that is down can do nothing any more: that is no bite to be shaken off.
+  const locked = /^Pinned by/.test(why) && (victim === 'warg' || by?.type === 'warg' && !by.animal), warg = victim === 'warg' || victim === 'dog' && locked;
   const limb = w.part !== 'head' && w.part !== 'body' && w.part !== 'shield' ? w.part : undefined, beast = victim === 'bear' || victim === 'zombear' || warg && locked, giant = victim === 'siegeGiant', big = victim === 'troll' || giant || beast /* too thick to be halved, and only a heavy edge goes through a limb */, club = by?.type === 'troll' || by?.type === 'golem' || by?.type === 'dornak';
   const snap = (odds: number) => { for (const [i, l] of LIMBS.entries()) if (l !== f.off && (l === limb || r(20 + i) < odds)) f.broken[l] = f.flat && !(l === limb && by?.kind === 'log') || f.flung && l !== limb && l[0] === 'l' ? Infinity : t; }; // the leg a log rolls into goes at once, those of whoever is sent flying as he comes down on them
   const deck = by?.kind === 'board';
@@ -141,8 +141,8 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   } else if ((by?.animal === 'bear' || by?.type === 'zombear' || locked) && w.how === 'cut') {
     // The paw follows through. It does not hold the victim like a warg.
     if (limb && !warg && r(1) < (big ? .4 : .56)) f.off = limb;
-    else if (w.part === 'head') { if (beast && r(1) < .5) f.off = 'head'; else f.neck = t + 7; }
-    if (warg && f.off) Object.assign(f, launched('warg', f.off, []));
+    else if (w.part === 'head') { if (beast && by?.animal !== 'dog' && r(1) < .5) f.off = 'head'; else f.neck = t + 7; }
+    if (warg && f.off) Object.assign(f, launched(victim as 'warg' | 'dog', f.off, []));
     snap(.26);
     f.cues.push([t, 'slam', .95, .81], [t + 3, 'maul', .72, .82]);
   } else if (by?.animal === 'dog' && w.how === 'cut') {

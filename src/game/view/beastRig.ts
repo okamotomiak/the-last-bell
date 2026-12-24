@@ -186,12 +186,16 @@ export class BeastRig {
     // A bear flings its forelegs every way when it rears, and that plane would flip. Its elbow stays behind the arm and a little outside it, as in its clips.
     if (L.front && this.kind === 'bear') pole.set(L.side * .32, -.05, -.95).applyQuaternion(turn[L.root]);
     pole.addScaledVector(a, -pole.dot(a)).normalize();
-    if (told) { const { to } = this.bends!; pole.multiplyScalar(1.02 - told).addScaledVector(n.set(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]), told); pole.addScaledVector(a, -pole.dot(a)).normalize(); }
+    if (told) { const { to } = this.bends!; n.set(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]).addScaledVector(a, -n.dot(a)).normalize(); // Evenly round the leg, and round its outer side where the two point more or less opposite ways.
+      let by = Math.atan2(b.crossVectors(pole, n).dot(a), pole.dot(n)); const out = Math.sign(b.crossVectors(pole, n.set(L.side, 0, 0).applyQuaternion(turn[L.root])).dot(a)); if (by * out < -2) by += 2 * Math.PI * out;
+      pole.applyAxisAngle(a, told * by); }
     const along = (L.l1 * L.l1 + reach * reach - L.l2 * L.l2) / (2 * reach), out = Math.sqrt(Math.max(0, L.l1 * L.l1 - along * along));
     mid.copy(at[top]).addScaledVector(a, along).addScaledVector(pole, out);
     // A leg folded right up has its paw at its own shoulder, and the line between the two says nothing any more: there the clip's own upper bone holds, and the paw comes along.
-    const tight = told * (1 - s(d, .45 * most, .8 * most));
-    if (tight) { const { to } = this.bends!; b.set(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]).normalize(); mid.sub(at[top]).divideScalar(L.l1).lerp(b, tight).normalize().multiplyScalar(L.l1).add(at[top]); end.sub(mid).setLength(L.l2).add(mid); }
+    const tight = Math.max(told * (1 - s(d, .45 * most, .8 * most)), Math.min(1, told * 5) * (1 - s(d, .1 * most, .45 * most)));
+    if (tight) { const { to } = this.bends!; b.set(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]).normalize(); mid.sub(at[top]).divideScalar(L.l1).lerp(b, tight).normalize().multiplyScalar(L.l1).add(at[top]); end.sub(mid);
+      // And where the paw belongs right at its own elbow, the way the paw is turned says where the lower bone comes from.
+      end.addScaledVector(n.subVectors(rest[paw], rest[mid1]).normalize().applyQuaternion(turn[paw]), .8 * L.l2 * (1 - s(end.length(), 0, .4 * L.l2))).setLength(L.l2).add(mid); }
     else end.copy(at[top]).addScaledVector(a, reach);
     b.subVectors(mid, at[top]);
     n.crossVectors(b, a.subVectors(end, mid));
