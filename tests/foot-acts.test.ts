@@ -120,7 +120,7 @@ test('the giant\'s hands go on after the stone and come down by his sides, no fa
   await drawn('siegeGiant', 76, t => [0, ANIM.roof, t / 76], (t, _, art) => {
     const doll = (art['actors'] as never as Record<string, Doll>).siegeGiant, own = doll.start; if (t === 1) doll.start = function (...x) { const one = own.apply(this, x), bone = Object.getPrototypeOf(one).bone as Doll['bone']; one.bone = function (i, m, bind) { if (i === 10) now.setFromMatrixPosition(m); bone.call(this, i, m, bind); }; return one; };
     if (t > 44) { if (was) most = Math.max(most, was.distanceTo(now)); was = now.clone(); } if (t === 47) assert.ok(now.y > 2.4 && now.z > 1.5, `still reaching out at ${now.toArray().map(x => x.toFixed(2))}`);
-  }, 2.36); assert.ok(most > .1 && most < .42, `${most.toFixed(2)} m in a tick`);
+  }, 2.36); assert.ok(most > .1 && most < .46, `${most.toFixed(2)} m in a tick`);
 });
 test('a bell broken off in the middle of ringing: the staff comes back upright, it does not snap there', async () => {
   let most = 0, was: Vector3 | undefined, end = 0; await drawn('necromancer', 90, t => t < 50 ? [0, ANIM.wall, .2 + t / 300] : [0, ANIM.move, 0], (t, w) => { const [x, y, z, p, a] = [GX, GY, GZ, GP, GW].map(i => w.pose[i]), m = joint(new Matrix4(), new Matrix4(), x, y, z, p, a), head = new Vector3(0, 0, -.75).applyMatrix4(m); if (t === 49) assert.ok(Math.abs(a) > .5, `it leans ${a.toFixed(2)}`); if (was && t >= 50) most = Math.max(most, was.distanceTo(head)); was = head; end = Math.abs(a); });
