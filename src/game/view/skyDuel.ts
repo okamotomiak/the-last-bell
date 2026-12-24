@@ -24,24 +24,30 @@ export const loadSky = () => ready ??= import('./sky-data.ts').then(({ SKY: data
 }).catch(e => { ready = undefined; console.warn('No fight in the air', e); });
 
 /** The fight somebody is in at a tick, how much of it shows, and the row of the clips it has come to. */
-export function skyAt(idx: Index, slot: number, tick: number, died = Infinity): { row: number; w: number; who: 0 | 1; clip: string } | undefined {
+export function skyAt(idx: Index, slot: number, tick: number, died = Infinity): { row: number; w: number; who: 0 | 1; clip: string; /** the row at which it was done for, if it was */ fell?: number } | undefined {
   if (!packs) return; let part: Exchange | undefined, e: Exchange | undefined; const { duels } = idx;
   for (let i = duels.length - 1; i >= 0 && !e; i--) { const d = duels[i]; if (d.tick > Math.min(tick, died) || d.from !== slot && d.to !== slot) continue; if (d.bear === 'part') { if (died < Infinity) continue; part = d; } else e = d; }
   if (!e || part && tick >= part.tick + SKY.leave || tick > died + 30) return; const end = Math.min(part?.tick ?? Infinity, died);
   // Whoever is done for goes on in the clip for as long as it still shows.
-  return { row: e.beat!.at + (tick - e.tick) * SKY.rate, clip: clipAt(e.beat!.at), who: e.to === slot ? 1 : 0, w: s(tick - e.start!, 0, SKY.enter) * (tick > end ? 1 - s(tick - end, 0, died < Infinity ? 30 : SKY.leave) : 1) };
+  return { row: e.beat!.at + (tick - e.tick) * SKY.rate, clip: clipAt(e.beat!.at), fell: tick > died ? e.beat!.at + (died - e.tick) * SKY.rate : undefined, who: e.to === slot ? 1 : 0, w: s(tick - e.start!, 0, SKY.enter) * (tick > end ? 1 - s(tick - end, 0, died < Infinity ? 30 : SKY.leave) : 1) };
 }
-const a = new Quaternion(), b = new Quaternion(), was: Quaternion[] = [], off = new Vector3(), own = new Vector3(), Z = new Vector3(0, 0, 1);
-/** Turns the joints of a rig that has its ordinary pose into the clip. tall: how high its hips are over where it is drawn. bank: how far it leans into its bend. floor: where the ground is under it. */
-export function fights(rig: ClipRig | WyvernRig | MountRig, who: 0 | 1, at: number, w: number, tall: number, bank: number, floor: number) {
+const a = new Quaternion(), b = new Quaternion(), own4 = new Quaternion(), was: Quaternion[] = [], off = new Vector3(), own = new Vector3(), Z = new Vector3(0, 0, 1);
+/** From a turn of its own to one of the clips, by the way round that it had when it was done for, though it may roll so far as it falls that the other way is shorter. half: the fourth part of the turn it had in the clips then. */
+function tumble(q: Quaternion, to: Quaternion, w: number, half: number) {
+  const A = q.w < 0 ? -1 : 1, B = half < 0 ? -1 : 1, angle = Math.acos(clamp(q.dot(to) * A * B, -.985, .9999)), u = Math.sin((1 - w) * angle) * A, v = Math.sin(w * angle) * B; q.set(q.x * u + to.x * v, q.y * u + to.y * v, q.z * u + to.z * v, q.w * u + to.w * v).normalize();
+}
+/** Turns the joints of a rig that has its ordinary pose into the clip. tall: how high its hips are over where it is drawn. bank: how far it leans into its bend. floor: where the ground is under it. fell: the row at which it was done for. */
+export function fights(rig: ClipRig | WyvernRig | MountRig, who: 0 | 1, at: number, w: number, tall: number, bank: number, floor: number, fell?: number) {
   const { wide, row, hips } = packs!['type' in rig ? 2 : who], { rest, parents } = rig.skeleton, n = rest.length, x = clamp(at, 0, row.length / wide - 1.001), i = Math.floor(x) * wide, f = x - Math.floor(x);
   for (let j = 0; j < n; j++) (was[j] ??= new Quaternion()).copy(rig.q[j]);
   const spot = off.set(0, tall, 0).lerp(rig.at[hips], 1 - w).clone(), offs: Vector3[] = []; for (let j = 0; j < n; j++) { const p = parents[j]; offs[j] = p < 0 ? new Vector3() : rig.at[j].clone().sub(rig.at[p]).applyQuaternion(a.copy(was[p]).invert()).lerp(own.copy(rest[j]).sub(rest[p]), w); }
-  const clip: Quaternion[] = []; for (let k = 0; k < n; k++) {
-    a.fromArray(row, i + k * 4).slerp(b.fromArray(row, i + wide + k * 4), f).normalize(); const p = parents[k]; clip[k] = k === hips ? a.clone().premultiply(b.setFromAxisAngle(Z, bank)) : p < 0 ? new Quaternion() : clip[p].clone().multiply(a);
-    if (p >= 0 && k === hips) clip[p] = clip[k]; rig.q[k].copy(was[k]).slerp(clip[k], w);
+  // Joint by joint on its parent, so that no wing goes the long way round between the two.
+  for (let k = 0; k < n; k++) {
+    a.fromArray(row, i + k * 4).slerp(b.fromArray(row, i + wide + k * 4), f).normalize(); const p = parents[k];
+    if (k === hips) { a.premultiply(b.setFromAxisAngle(Z, bank)); rig.q[k].copy(was[k]); if (fell === undefined) rig.q[k].slerp(a, w); else tumble(rig.q[k], a, w, row[Math.floor(fell) * wide + k * 4 + 3]); if (p >= 0) rig.q[p].copy(rig.q[k]); }
+    else if (p >= 0) { own4.copy(was[p]).invert().multiply(was[k]); if (fell === undefined) own4.slerp(a, w); else tumble(own4, a, w, a.w); rig.q[k].copy(rig.q[p]).multiply(own4); }
   }
-  const up = parents[hips]; if (up >= 0) { rig.q[up].copy(was[up]).slerp(clip[up], w); rig.at[up].copy(spot).sub(offs[hips].applyQuaternion(rig.q[up])); }
+  const up = parents[hips]; if (up >= 0) rig.at[up].copy(spot).sub(offs[hips].applyQuaternion(rig.q[up]));
   for (let k = 0; k < n; k++) { const p = parents[k]; if (k === hips) rig.at[k].copy(spot); else if (p >= 0) rig.at[k].copy(offs[k]).applyQuaternion(rig.q[p]).add(rig.at[p]); }
   if ('gape' in rig) rig.gape += (clamp((row[i + wide - 1] + (row[i + 2 * wide - 1] - row[i + wide - 1]) * f) / .6, 0, 1) - rig.gape) * w;
   if (floor > -8 && 'flesh' in rig) drape(rig.at, rig.q, parents, rig.flesh, floor);
