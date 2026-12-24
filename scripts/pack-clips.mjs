@@ -1,4 +1,4 @@
-// node scripts/pack-clips.mjs giantEagle <eagle-animated.glb>
+// node scripts/pack-clips.mjs giantEagle <eagle-animated (1).glb> <eagle-animated.glb>   the second one for its Dive, which the newer has not
 // node scripts/pack-clips.mjs warhorse <warhorse-animated.glb> <mounted-knight-animated.glb>
 // node scripts/pack-clips.mjs bayHorse <raider-horse-animated.glb> <mounted-knight-animated.glb>
 // node scripts/pack-clips.mjs wyvern <wyvern-animated.glb>
@@ -14,7 +14,7 @@ import * as T from 'three';
 
 const turned = a => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), a), KIND = {
   /* clips: how many frames of each are kept. The game loops, stops and mixes them itself. */
-  giantEagle: { SCALE: 3.3, TURN: turned(-Math.PI / 2), once: ['Snatch', 'Land'], hub: 'hips', long: ['neck2', 'head'], CLIPS: { Flap: 24, Carry: 24, Soar: 12, Dive: 4, Snatch: 30, Land: 42 } },
+  giantEagle: { SCALE: 3.3, TURN: turned(-Math.PI / 2), once: ['Grab'], hub: 'hips', long: ['neck2', 'head'], CLIPS: { Flap: 64, FlapSlow: 48, Carry: 64, Soar: 18, Dive: 4, Grab: 72 } },
   warhorse: { SCALE: 1.05, TURN: turned(0), once: ['Horse_Falls'], hub: 'body', long: [], slide: ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'], CLIPS: { Idle: 30, Walk: 24, Trot: 20, Canter: 20, Gallop: 20, Horse_Falls: 34 } },
   bayHorse: { SCALE: 1, TURN: turned(0), once: ['Horse_Falls'], hub: 'body', long: [], slide: ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'], CLIPS: { Idle: 30, Walk: 24, Trot: 20, Canter: 20, Gallop: 20, Horse_Falls: 34 } },
   wyvern: { SCALE: 4.8, TURN: turned(-Math.PI / 2), once: ['Land', 'TakeOff', 'Threat', 'Strike'], hub: 'hips', long: [], TRIS: 14000, CLIPS: { Flap: 24, Glide: 16, Hover: 24, Dive: 8, Strike: 18, Land: 40, Stand: 32, Threat: 40, TakeOff: 32 } } };

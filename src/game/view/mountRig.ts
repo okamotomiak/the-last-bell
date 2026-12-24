@@ -15,7 +15,7 @@ const { sin, cos, max, min, abs, PI, hypot } = Math, clamp = (x: number, a: numb
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 /** Wing beats a second, how much of level flight is beating rather than gliding, how far the body is raised in level flight, and how heavy it is on the wing. */
 const FLIGHT: Record<string, { beat: number; busy: number; rise: number; wide: number; lift: number }> = {
-  griffin: { beat: 1.5, busy: .5, rise: .06, wide: .72, lift: .12 }, wyvern: { beat: .8, busy: .5, rise: .1, wide: .74, lift: .14 }, giantEagle: { beat: 2, busy: .28, rise: .1, wide: .7, lift: .1 },
+  griffin: { beat: 1.5, busy: .5, rise: .06, wide: .72, lift: .12 }, wyvern: { beat: .8, busy: .5, rise: .1, wide: .74, lift: .14 }, giantEagle: { beat: 1.15, busy: .28, rise: .1, wide: .7, lift: .1 },
   harpy: { beat: 2.3, busy: .65, rise: .5, wide: .78, lift: .1 }, batSwarm: { beat: 7.5, busy: .8, rise: .55, wide: .95, lift: .1 } };
 const winged = (t: string) => t in FLIGHT, perched = (t: string) => t === 'griffin' || t === 'wyvern', horse = (t: string) => t === 'warhorse' || t === 'bayHorse';
 /** Metres to a full stride. */
@@ -37,8 +37,10 @@ function step(k: Track, type: string, x: number, y: number, z: number, yaw: numb
   if (!F) return;
   const up = !perched(type) || code === WING.fly || code === WING.dive || code === WING.land || code === WING.clutch, was = s.air; if (up) { s.up = k.up === false ? 0 : s.up + dt; } else s.foot = k.up ? 0 : s.foot + dt; k.up = up; to('air', up ? 1 : 0, up ? 7 : 9); s.rise = up && was < .97 && s.climb > .3 ? min(1, s.rise + dt * 6) : max(0, s.rise - dt * 2.2);
   const t = k.last / HZ, burst = seg(sin(t * (type === 'batSwarm' ? 5.2 : 1.35) + seed * 40), 1 - 2 * F.busy, 1.25 - 2 * F.busy), strike = code === ANIM.strike && up;
-  const work = code === WING.dive ? .08 : code === WING.land ? .8 : code === WING.clutch ? 1 : strike ? .55 : code === WING.fly ? max(clamp((p - .46) * 3, .1, 1), burst * .75) : max(.7, burst);
-  to('flap', up ? work : 0, 6); to('dive', code === WING.dive ? 1 : 0, 5); to('grab', code === WING.clutch ? 1 : 0, 7); to('flare', code === WING.land || strike ? 1 : 0, 6);
+  // The eagle flies to within six metres, stoops, and for the last two and a half throws its claws out in front and brakes.
+  const eagle = type === 'giantEagle' && code === WING.dive, far = eagle && p < .02, reach = eagle && p > .58, stoop = code === WING.dive && !far && !reach;
+  const work = stoop ? .08 : far || reach ? 1 : code === WING.land ? .8 : code === WING.clutch ? 1 : strike ? .55 : code === WING.fly ? max(clamp((p - .46) * 3, .1, 1), burst * .75) : max(.7, burst);
+  to('flap', up ? work : 0, 6); to('dive', stoop ? 1 : 0, eagle ? 8 : 5); to('grab', code === WING.clutch ? 1 : 0, 7); to('flare', code === WING.land || strike || reach ? 1 : 0, reach ? 9 : 6);
   to('bank', up ? clamp(-by * (.22 + .05 * abs(s.v)), -.85, .85) : 0, 5); s.beat += dt * F.beat * (.72 + .45 * s.flap);
 }
 const angle = (a: ArrayLike<number>, o: number) => Math.atan2(2 * (a[o] * a[o + 2] + a[o + 3] * a[o + 1]), 1 - 2 * (a[o] * a[o] + a[o + 1] * a[o + 1]));

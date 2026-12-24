@@ -5,7 +5,7 @@ import { ANIM } from '../../sim/tune.ts';
 import type { State } from './mountRig.ts';
 
 type Packed = { frames: number; seconds: number; loop: boolean; /** height of the hips */ rise?: number[]; /** a horse: how far the middle of the body has moved, and the two shoulders and two hips on it */ move?: number[]; /** where neck2 and head sit on their parents */ neck: number[]; /** four 16-bit parts for each joint of each frame */ turn: string };
-type Name = 'Flap' | 'Carry' | 'Soar' | 'Dive' | 'Snatch' | 'Land' | 'Idle' | 'Walk' | 'Trot' | 'Canter' | 'Gallop' | 'Horse_Falls' | 'Glide' | 'Hover' | 'Strike' | 'Stand' | 'Threat' | 'TakeOff';
+type Name = 'Flap' | 'FlapSlow' | 'Carry' | 'Soar' | 'Dive' | 'Grab' | 'Land' | 'Idle' | 'Walk' | 'Trot' | 'Canter' | 'Gallop' | 'Horse_Falls' | 'Glide' | 'Hover' | 'Strike' | 'Stand' | 'Threat' | 'TakeOff';
 export type Clipped = { joints: string[]; parents: number[]; rest: number[]; clips: Record<Name, Packed> };
 type Clip = Omit<Packed, 'turn' | 'rise' | 'move'> & { rise: number[]; move: number[]; turn: Int16Array };
 
@@ -39,10 +39,11 @@ export class ClipRig extends Clips {
     this.clear(); const dead = s.dead > 0 ? seg(s.dead, 0, .25) : 0, over = seg(s.laid, 0, .4), away = seed < .5 ? 1 : -1, live = 1 - dead;
     // The clip's wings are highest as it starts, and so is the count of beats kept with the recording.
     const beat = s.beat, brake = max(s.flare, s.grab * .15) * live, dive = s.dive * live * (1 - brake), grab = s.grab * live * (1 - brake), fly = live * (1 - brake) * max(0, 1 - s.dive - s.grab), work = seg(s.flap, .2, .75);
-    this.add('Flap', beat, fly * work); this.add('Soar', time / this.clips.Soar.seconds + seed, fly * (1 - work)); this.add('Dive', time / this.clips.Dive.seconds, dive); this.add('Carry', beat, grab);
-    // Claws come forward as it brakes, and while it hangs there it still has to beat.
-    const hang = .45 * seg(s.flap, .5, .9); this.add('Snatch', mix(.2, .48, s.flare), brake * (1 - hang)); this.add('Carry', beat, brake * hang);
-    this.add('Flap', .04, dead * (1 - over)); this.add('Soar', 0, dead * over);
+    // Four beats to the full flap and to the carrying one, three to the slow one, no two alike.
+    const hard = seg(s.flap, .6, .9); this.add('Flap', beat / 4, fly * work * hard); this.add('FlapSlow', beat / 3, fly * work * (1 - hard)); this.add('Soar', time / this.clips.Soar.seconds + seed, fly * (1 - work)); this.add('Dive', time / this.clips.Dive.seconds, dive); this.add('Carry', beat / 4, grab);
+    // It brakes with its claws held out in front, beating: the last two beats before the grab, each running over into the other for as long as it hangs there.
+    const one = beat - Math.floor(beat); this.add('Grab', (2.85 + 1.35 * one) / 6, brake * (1 - one)); this.add('Grab', (1.5 + 1.35 * one) / 6, brake * one);
+    this.add('Flap', .01, dead * (1 - over)); this.add('Soar', 0, dead * over);
     for (const r of this.q) r.normalize(); this.rise /= this.total || 1; const long = [this.id.neck2, this.id.head];
     const look = clamp(s.turn * .12, -.5, .5) * live; this.turn('neck1', Y, look * .3); this.turn('neck2', Y, look * .6); this.turn('head', Y, look);
     if (dead) for (const [k, side] of [[1, 'L'], [-1, 'R']] as const) { const limp = k === away ? dead : dead * .35; this.swing('humerus_' + side, Z, -k * over * .42); this.swing('forearm_' + side, Z, -k * limp * mix(.6, .12, over)); this.swing('hand_' + side, Z, -k * mix(limp * .7, .2, over)); this.swing('forearm_' + side, Y, k * limp * .45); }

@@ -15,3 +15,9 @@ test('the same moment is the same pose, and a dead eagle lies flat', () => {
   const a = at({ flap: .6, beat: 3.3, bank: .4 }, 2), was = a('head').toArray(); at({ dive: 1 }); assert.deepEqual(at({ flap: .6, beat: 3.3, bank: .4 }, 2)('head').toArray(), was);
   const dead = at({ dead: 3, laid: 2 }); for (const j of ['prim3_L', 'prim3_R', 'head']) assert.ok(Math.abs(dead(j).y) < .4, `${j} ${dead(j).y}`);
 });
+test('hovering with its claws out it keeps beating, and nothing jumps from one beat to the next', () => {
+  let was: ((j: string) => { y: number; distanceTo(o: unknown): number }) | undefined, top = -9, low = 9; for (let i = 0; i <= 300; i++) {
+    const now = at({ flare: 1, flap: .8, beat: i / 60 }), tip = now('prim3_tip_L').y - now('chest').y; top = Math.max(top, tip); low = Math.min(low, tip); assert.ok(now('toes_L').z > now('hips').z + .1, 'claws ahead');
+    if (was) for (const j of ['prim3_tip_L', 'head', 'toes_L']) assert.ok(was(j).distanceTo(now(j)) < .24, `${j} at beat ${i / 60}: ${was(j).distanceTo(now(j))}`); was = now;
+  } assert.ok(top - low > .3, `${top - low}`);
+});
