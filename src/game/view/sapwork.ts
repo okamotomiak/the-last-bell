@@ -4,7 +4,9 @@ import { frameAt, pose, POSE, type Recording } from '../recording.ts';
 
 const A = new Float32Array(POSE), B = new Float32Array(POSE);
 /** How far ahead of him the point is to end up, as if he were 1.74 m tall, and how far from the face of the wood he is drawn. */
-const OPEN = 1, STAND = .98, WINDOW = 12; let point = OPEN; export const pointAt = () => point;
+const OPEN = 1, STAND = .98, WINDOW = 12; let point = OPEN, high = .9; export const pointAt = () => point;
+/** How high over his soles the point goes in, as if he were 1.74 m tall:the notch is drawn .96 m up the post, and he leans into it. */
+const NOTCH = .87; export const biteAt = () => high;
 const out = { near: 1.5, x: 0, z: 0, s: 0, c: 1, K: 1 }, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, ease = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const logs: BodyMeta[] = [];
 /** The logs he could be at in these last moments: a castle has hundreds, and he is asked about many ticks. */
@@ -29,6 +31,6 @@ export function standsBack(r: Recording, b: BodyMeta, tick: number, dead = 0) {
   const k = (1 - ease(dead, 0, 24)) / WINDOW; let x = 0, z = 0; if (k) gather(r, b, tick - dead); if (k && logs.length) for (let i = 0; i < WINDOW; i++) if (face(r, b, tick - dead - 2 * i)) { x += out.x; z += out.z; } return { x: x * k, z: z * k };
 }
 export function takesPost(r?: Recording | null, b?: BodyMeta, tick = 0) {
-  point = OPEN; if (!r || !b || b.slot < 0) return; const by = standsBack(r, b, tick); if (!face(r, b, tick) || out.near >= 1.5) return;
+  point = OPEN; if (!r || !b || b.slot < 0) return; high = NOTCH * 1.74 / ((b.dims[0] + b.dims[1]) * 2); const by = standsBack(r, b, tick); if (!face(r, b, tick) || out.near >= 1.5) return;
   point = clamp((out.near - by.x * out.s - by.z * out.c) / out.K, .5, 1.15);
 }

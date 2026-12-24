@@ -697,6 +697,7 @@ export class Particles {
       if (e.result === 'parry') this.sparks([e.pos[0], e.pos[1] + .12, e.pos[2]], age, key, 6, cMORTAR, 2.7, .17, 9);
       if (e.result === 'chop') {
         if (r.bodies[e.to]?.kind === 'stone') this.chips(e.pos, age, key, 5, cMORTAR, 1.7, .024);
+        else if (r.bodies[e.from]?.type === 'sapper') { const at = ix.chops.get(r.bodies[e.to]!.id) ?? e.pos; this.chips(at, age, key, 12, cWOOD, 2.4, .055, .5); this.dust(at, age, key, 3, cMORTAR, .3, .12, .3, .1, .4); }
         else this.chips(e.pos, age, key, 6, cWOOD, 2.2, .035);
       }
       if (e.result === 'block') this.chips(e.pos, age, key, 4, cWOOD, 1.35, .021);

@@ -81,3 +81,11 @@ test('somebody who slides on the planks is found there as he was, whenever one l
   for (let t = tips - 40; t < tips + 84; t++) { const d = see(t)!; if (t < tips + 50 || (t - tips) % 6) continue; const all = [d.head, d.hips, ...d.hands, ...d.boots].map(v => v.clone()), c = (await watch(r, 'archer-1')).see(t)!; [c.head, c.hips, ...c.hands, ...c.boots].forEach((v, i) => { most = Math.max(most, v.distanceTo(all[i])); }); }
   assert.ok(most < .08, `${most.toFixed(2)} m apart`);
 });
+test('he swings from the right, and the point goes into the notch, by the time the blow lands', async () => {
+  const notch = r.events.find(e => e.type === 'chop' && /sapper/.test(e.id))!, { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let pick: Matrix4 | undefined, seen = 0, right = 0; people.put = function (n, m, ...a) { if (n === 'pick') pick = m.clone(); put.call(this, n, m, ...a); };
+  for (let t = notch.tick; t < notch.tick + 120; t++) {
+    see(t); pose(r, u.b.slot, t, frameAt(r, t), A); if (Math.floor(A[8]) !== 1) continue; const p = A[8] % 1, f = 2 * Math.atan2(A[4], A[6]), side = (v: Vector3) => (v.x - A[0]) * Math.cos(f) - (v.z - A[2]) * Math.sin(f);
+    if (p > .44 && p < .52) right = Math.min(right, side(new Vector3(0, 0, .67).applyMatrix4(pick!))); if (p < .57 || p > .74) continue; const y = Math.min(...[-.25, .25].map(k => new Vector3(0, k, .67).applyMatrix4(pick!).y)); seen++; assert.ok(Math.abs(y - notch.pos[1]) < .13, `the point is ${(y - notch.pos[1]).toFixed(2)} m over the notch at ${p.toFixed(2)}`);
+  }
+  assert.ok(seen > 4 && right < -.4, `${seen} seen, ${right.toFixed(2)} m to his side`);
+});
