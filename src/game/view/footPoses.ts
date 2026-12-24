@@ -166,6 +166,10 @@ export function laden(gait: number, amp: number) {
 const LONG = 1.0;
 /** Radians of one swing of the bell to a whole act of ringing: he throws his shoulders from side to side and the bell comes after. */
 export const SWINGS = 24;
+/** How far the bell is behind the hand that swings it. */
+export const TOLLS = 1.45;
+/** From side to side: slowly off, faster and faster, and stopped short at the end. */
+const whips = (at: number) => Math.sin(at + .3 * Math.sin(2 * at - 2.14));
 /** How far it is through standing and going forward, for whoever was posed last. It comes down with his left boot. */
 export const cane = { u: 1 };
 export function staffWalk(gait: number, amp: number, stride: number) {
@@ -180,11 +184,11 @@ export const astraddle = (type: string, code: number, p: number) => type === 'si
 const TILT = new THREE.Matrix4(), TURN = new THREE.Matrix4();
 /** He takes the staff off the ground in both hands and throws the head of it from side to side, sets it down, hangs on it with both hands for a breath, and stands up. */
 export function rings(p: number) {
-  const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), s = Math.sin(p * SWINGS) * by * rowAt(HEAVE, p)[0], up = seg(p, .06, .18) * (1 - seg(p, .74, .84)), r = stance(RING, p), dip = by * s * s;
-  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .5 * s, r[4] - .32 * s, r[5], r[6], 0, r[8], 0); J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[OX] = .06 * s; J[HW] = -.4 * s;
-  const back = .03 + .3 * by, g = { x: -.3 + .16 * by + .24 * s, y: LONG + .24 * up, z: .32 + .12 * up - .14 * Math.max(0, s) };
+  const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), far = by * rowAt(HEAVE, p)[0], hip = whips(p * SWINGS + .4) * far, s = whips(p * SWINGS - .1) * far, staff = whips(p * SWINGS - .3) * far /* the hips go first, the shoulders after them and the staff last */, up = seg(p, .06, .18) * (1 - seg(p, .74, .84)), r = stance(RING, p), dip = by * s * s;
+  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .5 * s, r[4] - .32 * s, r[5], r[6], .07 * Math.max(0, hip), r[8], .07 * Math.max(0, -hip)); J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[OX] = .08 * hip; J[HW] = -.4 * s;
+  const back = .03 + .3 * by, g = { x: -.3 + .21 * by + .24 * staff, y: LONG + .24 * up, z: .32 + .12 * up - .06 * by - .14 * Math.max(0, staff) };
   // the euler angles of a pole that stands nearly upright flip over there: take the ones that go on from how he carries it
-  E.setFromRotationMatrix(TILT.makeRotationZ(-.62 * s).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
+  E.setFromRotationMatrix(TILT.makeRotationZ(-.62 * staff).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
   arm(false, .5 * up, .3 + .6 * up, .12 + .55 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it a span below the right
-  handTo(J, false, H.multiplyScalar(-.24).add(T.set(g.x, g.y, g.z)), seg(p, .06, .15) * (1 - seg(p, .88, .97)), r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
+  handTo(J, false, H.multiplyScalar(-.24).add(T.set(g.x, g.y, g.z)), seg(p, .02, .16) * (1 - seg(p, .88, .97)), r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
 }

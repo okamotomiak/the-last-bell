@@ -165,3 +165,9 @@ test('the giant\'s ankle hangs loose as he swings the leg through: he does not c
   Gait.prototype.sole = function (r, a, b) { own.call(this, r, a, b); const e = this.heel.elements; up = Math.max(up, Math.asin(e[9] / Math.hypot(e[8], e[9], e[10]))); };
   try { await onTheMove('siegeGiant', 1.24, 2.36, [2]); } finally { Gait.prototype.sole = own; } assert.ok(up < .13, `his toes are ${up.toFixed(2)} up`);
 });
+test('the necromancer rings from the hips: they turn over first, the staff after them, each foot is lifted in its turn, and the bell tolls at the end of every swing', () => {
+  const ends = (of: () => number) => { const v: number[] = []; for (let p = .26; p < .72; p += .001) { act('necromancer', ANIM.wall, p); v.push(of()); } return v.flatMap((x, i) => i && i < v.length - 1 && (x - v[i - 1]) * (v[i + 1] - x) < 0 ? [.26 + i * .001] : []); };
+  const hip = ends(() => J[OX]), staff = ends(() => J[GX]); assert.ok(hip.length >= 3 && staff.length >= 3);
+  for (const at of staff.slice(1)) assert.ok(hip.some(h => at - h > .015 && at - h < .05), `the staff turns at ${at.toFixed(3)}, the hips at ${hip.map(x => x.toFixed(3))}`);
+  let right = 0, left = 0; for (let p = .26; p < .7; p += .005) { act('necromancer', ANIM.wall, p); const off = Math.cos(J[RH]) * .41 + Math.cos(J[RH] + J[RK]) * .333 - Math.cos(J[LH]) * .41 - Math.cos(J[LH] + J[LK]) * .333; right = Math.max(right, -off); left = Math.max(left, off); } assert.ok(right > .04 && left > .04, `${right.toFixed(3)} and ${left.toFixed(3)}`);
+});
