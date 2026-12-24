@@ -48,13 +48,13 @@ export function burden(us: Units, b: Body): number {
 }
 /** Picks the post that most depends on and goes at it with the pick. The blows themselves are the axeman's: the same wear, the same fall. */
 export function sap(us: Units, u: Person): boolean {
-  const S = us.sim, t = S.tick, W = us.war; if (u.mem.job === 'chop') { const b = S.body(u.mem.piece as string); if (b && !b.gone && !b.shifted) return true; u.mem.job = ''; u.mem.retry = t + 60; us.note(u, 'breach', 'Watching what falls'); return true; }
+  const S = us.sim, t = S.tick, W = us.war; if (u.mem.job === 'chop') { const b = S.body(u.mem.piece as string); if (b && !b.gone && (!b.shifted || u.mem.lean)) return true; u.mem.job = ''; u.mem.retry = t + 60; us.note(u, 'breach', 'Watching what falls'); return true; }
   if (t < Number(u.mem.retry ?? 0)) return false; u.mem.retry = t + 150 + u.seed % 30;
   const comp = W.at(u); let best = .2, pick: { b: Body; c: number } | undefined;
-  const posts = S.bodies.filter(b => !b.gone && !b.frame && !b.shifted && b.side !== 'raid' && b.kind === 'log' && b.fire < .3 && b.dims[1] > 1 && Math.abs(S.pos(b)[1] - b.dims[1] / 2) < .25).map(b => ({ b, d: Math.hypot(S.pos(b)[0] - u.x, S.pos(b)[2] - u.z) })).filter(k => k.d < 24).sort((a, b) => a.d - b.d).slice(0, 24);
+  const posts = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind === 'log' && b.fire < .3 && b.dims[1] > 1 && Math.abs(S.pos(b)[1] - b.dims[1] / 2) < .25).map(b => ({ b, d: Math.hypot(S.pos(b)[0] - u.x, S.pos(b)[2] - u.z) })).filter(k => k.d < 24).sort((a, b) => a.d - b.d).slice(0, 24);
   for (const { b, d } of posts) { const w = burden(us, b) - d * .012; if (w <= best) continue; const p = S.pos(b), l = Math.max(d, .01), c = W.beside(u, b, [p[0] + (u.x - p[0]) / l, 0, p[2] + (u.z - p[2]) / l], k => W.comp[k] === comp); if (c < 0) continue; best = w; pick = { b, c }; }
   if (!pick) return false; const { b, c } = pick;
-  u.mem.job = 'chop'; u.mem.piece = b.id; u.mem.chose = t; us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: .15, why: `Going for ${label(b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(b.id)}, which holds the rest up`); return true;
+  u.mem.job = 'chop'; u.mem.piece = b.id; u.mem.chose = t; u.mem.lean = +b.shifted; /* one that leans may still hold the rest up */ us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: .15, why: `Going for ${label(b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(b.id)}, which holds the rest up`); return true;
 }
 
 // ---- the grappler ----
@@ -100,19 +100,23 @@ export function grapple(us: Units, u: Person): boolean {
   if (s === 'rope') {
     const hook: V3 = [+m.hx!, +m.hy!, +m.hz!], down = m.dir === -1, ground = S.floor(+m.fx!, +m.fz!, .5) + u.hh + u.r + .03, v0 = CLIMB * u.limp / HZ, out = Math.atan2(hook[0] - +m.fx!, hook[2] - +m.fz!); u.yaw = out;
     if (!down && u.y >= +m.top! - .02) { // up on the edge and in
-      const d = Math.hypot(u.x - (hook[0] + Math.sin(out) * .5), u.z - (hook[2] + Math.cos(out) * .5)); u.pose = DOES.rope; u.poseT = .9 + .09 * clamp(1 - d / (OFF + .5), 0, 1);
+      const y = +m.top! - u.hh - u.r, deep = m.deep ??= [.5, .35, .2].find(k => Math.abs((under(us, hook[0] + Math.sin(out) * (k + .1), y + .5, hook[2] + Math.cos(out) * (k + .1), 1)?.y ?? 99) - y) < .15) ?? .1; // no farther than the wall is thick
+      const d = Math.hypot(u.x - (hook[0] + Math.sin(out) * +deep), u.z - (hook[2] + Math.cos(out) * +deep)); u.pose = DOES.rope; u.poseT = .9 + .09 * clamp(1 - d / (OFF + +deep), 0, 1);
       if (d < .04) { land(us, u); step(us, u, 'top'); us.note(u, 'fight', 'Over the wall'); return true; }
       const q = Math.min(d, .9 / HZ); place(u, [u.x + Math.sin(out) * q, +m.top!, u.z + Math.cos(out) * q]); return true;
     }
     const y = down ? Math.max(ground, u.y - v0 * 1.7) : Math.min(+m.top!, u.y + v0); { const q = 1 - .2 * u.limp; place(u, [hook[0] - Math.sin(out) * OFF + (u.x - hook[0] + Math.sin(out) * OFF) * q, y, hook[2] - Math.cos(out) * OFF + (u.z - hook[2] + Math.cos(out) * OFF) * q]); } u.pose = DOES.rope; const rise = +m.top! - y; u.poseT = rise < PRESS ? .8 + .099 * (1 - rise / PRESS) : (y * .62 % 1 + 1) % 1 * .78; us.note(u, 'ladder', down ? 'Going back down the rope' : 'Climbing the rope');
     if (down && y <= ground + .01) { land(us, u); m.step = null; m.dir = 0; m.retry = t + 9e5; } return true;
   }
-  if (s === 'top') return knives(us, u);
+  if (s === 'top') {
+    if (u.b.rb.linvel().y < -.8) { m.throwing = null; m.ready = t + 25; busy(u); us.root(u); u.pose = DOES.rope; u.poseT = .997; us.note(u, 'fight', 'Dropping inside'); return true; } // no knives on the way down
+    return knives(us, u);
+  }
   if (u.side === 'home') return knives(us, u);
   // on the way there: upright while nobody is about, then on elbows and knees
   if (near || m.job === 'fight') { shown(us, u); return false; }
   const seen = t - Number(m.seen ?? -999) < 150, danger = us.list.some(o => o.side !== u.side && able(o) && far(o, u) < 15);
-  if (s !== 'sneak') { if (t < Number(m.retry ?? 0)) { m.sly = 0; return false; } m.retry = t + 90; const h = hold(us, u); if (!h) return false; [m.hx, m.hy, m.hz] = h.hook; [m.fx, , m.fz] = h.foot; step(us, u, 'sneak'); }
+  if (s !== 'sneak') { if (t < Number(m.retry ?? 0)) { m.sly = 0; return false; } m.retry = t + 90; const h = hold(us, u); if (!h) return false; m.deep = undefined; [m.hx, m.hy, m.hz] = h.hook; [m.fx, , m.fz] = h.foot; step(us, u, 'sneak'); }
   busy(u); m.sly = +(danger && !seen); us.go(u, { x: +m.fx!, z: +m.fz!, r: .2, why: 'Creeping to the wall' }, {}); u.face = null;
   us.note(u, 'seek', m.sly ? 'Creeping up unseen' : 'Making for the wall'); if (m.sly) { u.pose = DOES.crawl; u.slow = Math.min(u.slow, .55); }
   if (Math.hypot(u.x - +m.fx!, u.z - +m.fz!) < .4) { us.go(u, null); if (us.list.some(o => o.side !== u.side && able(o) && Math.hypot(o.x - +m.hx!, o.z - +m.hz!) < SPOT)) { us.root(u); u.pose = m.sly ? DOES.crawl : 0; us.note(u, 'wait', 'Waiting for the sentry to pass'); if (t - Number(m.from) > 1500) m.step = null; return true; } step(us, u, 'cast'); }

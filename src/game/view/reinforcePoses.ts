@@ -51,10 +51,11 @@ function grappler(code: number, p: number, gait: number, amp: number, time: numb
   }
   if (code === ANIM.work) {
     J.fill(0);
+    if (p > .994) { legs(-.75, 1.05, -.45, .95); J[TP] = .3; J[HP] = .15; arm(true, 1.1, .7, .75); arm(false, 1.3, .6, .85); return; } // off the wall: knees up for the landing, arms out
     if (p >= .8) { // hands on the edge, pushes up on straight arms, a foot up beside them, and stands
       const up = Math.min(1, (p - .8) / .1), on = seg(p, .9, .99), bend = seg(up, .05, .8), knee = seg(up, .5, 1);
       legs(-.35 - 1.05 * bend * (1 - on), .75 + 1 * bend * (1 - on) - .5 * on, -.35 - 1.75 * knee * (1 - on), .8 + 1.35 * knee * (1 - on) - .5 * on); J[HY] = -.3 * bend * (1 - on);
-      J[TP] = .15 + .85 * bend * (1 - on); J[HP] = -.2 - .55 * bend * (1 - on); J[TR] = -.12 * knee * (1 - on); const f = mix(mix(1.75, .85, bend), .25, on), e = mix(mix(1.5, .1, bend), .35, on); arm(true, f, e, .18); arm(false, f - .06, e, .22); return;
+      J[TP] = .15 + .85 * bend * (1 - on); J[HP] = -.2 - .55 * bend * (1 - on); J[TR] = -.12 * knee * (1 - on); const f = mix(1.7 - 1.15 * Math.pow(up, .7) + J[TP] - .15, .25, on), e = mix(1.35 - 1.3 * seg(up, .1, .55), .35, on); /* the hands stay on the edge while the shoulders pass it */ arm(true, f, e, .18); arm(false, f - .06, e, .22); return;
     }
     // one hand over the other, and the legs push with the hand that hauls
     const u = p / .78 * 2 % 2, a = u % 1, right = u < 1, reach1 = seg(a, .08, .45), haul = seg(a, .5, .98), hi = 2.62 - .85 * haul; arm(right, right ? mix(1.25, 2.72, reach1) - .45 * haul : hi, 1.35 - 1.05 * reach1 + .55 * haul, -.3); arm(!right, 2.27 - 1.02 * Math.max(reach1 * .55, haul), .75 + .6 * Math.max(reach1 * .5, haul), -.3);

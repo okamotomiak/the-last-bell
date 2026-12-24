@@ -79,7 +79,7 @@ function skirmish(us: Units, u: Person, m: Person) {
 
 // ---- the relief knights ----
 function charge(us: Units, u: Person, m: Person) {
-  const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; const all = enemies(us, u), near = all.filter(o => !o.mem.ride).sort((a, b) => far(a, u) - far(b, u))[0];
+  const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; const all = enemies(us, u), rest = us.list.filter(o => o !== m && isMount(o.type) && o.side === m.side && able(o)), taken = (o: Person) => far(o, u) + 2 * us.list.filter(k => k !== u && k.type === u.type && able(k) && k.mem.foe === o.id).length, near = all.filter(o => !o.mem.ride).sort((a, b) => taken(a) - taken(b))[0]; w.foe = near?.id ?? null;
   if (!near) { w.quiet ??= t; if (w.called && t - Number(w.quiet) > RELIEF.stays && t > us.lastArrival) { send(us, m, +w.sx!, +w.sz!, .8, 'Riding off'); us.note(u, 'return', 'Riding off'); if (Math.hypot(m.x - +w.sx!, m.z - +w.sz!) < 1.6 || t - Number(w.quiet) > RELIEF.stays * 4) S.later(() => { S.remove(u.b); S.remove(m.b); }); } else { halt(us, m); us.note(u, 'guard', 'Waiting for more'); } u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .1; return; }
   w.quiet = null; const d = far(near, m), hs = Math.hypot(m.vx, m.vz);
   if (!w.spent) {
@@ -90,8 +90,10 @@ function charge(us: Units, u: Person, m: Person) {
     else if ((w.fast && hs < 1) || t - Number(w.born) > 14 * HZ || (hit && hs <= 2.4)) { w.spent = 2; us.note(u, 'fight', 'The charge is broken'); }
     return;
   }
-  if (t < Number(w.wheel ?? 0)) { u.pose = SEATED.ride; return; } if (hack(us, u, m)) { if (d < 1.3) halt(us, m); else send(us, m, near.x, near.z, 1, 'Closing in'); m.slow = .5; return; }
-  u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .12; us.note(u, 'sally', `Riding at ${us.name(near)}`); send(us, m, near.x, near.z, 1, 'Closing in'); m.slow = shy(us, near) ? .4 : d < 4 ? .55 : .8;
+  // two horses do not fit in one place: whoever is behind goes round
+  const jam = rest.some(o => far(o, m) < 1.9 && far(o, near) < d), k = jam ? (u.i % 2 ? 2.4 : -2.4) / Math.max(d, .1) : 0, gx = near.x + (near.z - m.z) * k, gz = near.z - (near.x - m.x) * k;
+  if (t < Number(w.wheel ?? 0)) { u.pose = SEATED.ride; return; } if (hack(us, u, m)) { if (d < 1.75) halt(us, m); else send(us, m, gx, gz, 1, 'Closing in'); m.slow = .5; return; }
+  u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .12; us.note(u, 'sally', `Riding at ${us.name(near)}`); send(us, m, gx, gz, 1, 'Closing in'); m.slow = shy(us, near) ? .4 : d < 4 ? .55 : .8;
 }
 
 // ---- the griffin knight ----

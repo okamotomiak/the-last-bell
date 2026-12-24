@@ -79,3 +79,7 @@ test('the necromancer raises the fallen of both sides once each, and an interrup
 test('over the wall she lands on her feet, and her knives cut', () => {
   const g = stage(D('timber', stones(4), 'mortar') as Blueprint, [['guard', 0, -5]]); try { const u = g.us.recruit('stealthGrappler', 0, 9); g.us.home[0].hp = g.us.home[0].maxHp = 20; assert.ok(g.step(2600, () => u.mem.step === 'top'), g.told()); let fell = 0; assert.ok(g.step(2400, () => { fell += +(u.state === 'fallen'); return g.us.feet(u) < .3; }), 'she comes down: ' + g.told()); g.step(60, () => { fell += +(u.state === 'fallen'); return false; }); assert.equal(fell, 0, g.told()); const hurt = g.log.filter(e => e.type === 'hurt' && e.id === g.us.home[0].id); assert.ok(hurt.length && hurt.every(e => /cut/.test(e.observed)), hurt.map(e => e.observed).join()); } finally { g.free(); }
 });
+test('the last blow of the pick brings the deck down, and she stops where the wall ends', () => {
+  const a = stage(deck()); try { const u = a.us.recruit('sapper', 0, 6); u.hp = u.maxHp = 50; assert.ok(a.step(4000, () => a.log.some(e => e.type === 'split' && e.other === u.id)), a.told()); const low = () => Math.min(...a.s.bodies.filter(b => !b.gone && b.kind === 'board').map(b => a.s.pos(b)[1])); assert.ok(a.step(2400, () => low() < 1.6), `planks at ${low()} ${a.told()}`); } finally { a.free(); }
+  const g = climb([['guard', 0, -5]]); try { assert.ok(g.step(2600, () => g.u.mem.step === 'top'), g.told()); g.step(20); assert.ok(g.us.feet(g.u) > 1.5, `still up there: ${g.told()}`); } finally { g.free(); }
+});
