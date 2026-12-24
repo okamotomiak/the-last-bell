@@ -148,7 +148,7 @@ export class Throw {
     }
     return n >= (K.speed ? 1 : 3);
   }
-  private people(side: 'raid' | 'home') { return this.S.units.list.filter(u => u.side === side && !u.b.gone && !gauge(u.state)); }
+  private people(side: 'raid' | 'home') { return this.S.units.list.filter(u => u.side === side && !u.b.gone && !gauge(u.state) && !(side === 'raid' && u.mem.hidden)); }
   /** Thickest knots of people first. */
   private knots(L: Person[]) { const U = this.S.units, P = L.map(u => U.at(u)); return L.map((u, i) => ({ b: u.b as Body | null, p: P[i], n: P.filter(q => dist(q, P[i]) < 1.8).length + (u.type === 'captain' ? 1 : 0) })).sort((a, b) => b.n - a.n); }
   /** Pieces still doing their job, with how much rests above them. */
@@ -185,8 +185,8 @@ export class Throw {
     for (const a of new Set([...(duel ? ['engine'] : []), want, 'wall', 'unit', ...(this.standing().length ? [] : ['bell'])])) { const L = by[a]().slice(0, 5); out.push(...L); if (out.length >= 5) break; }
     return out;
   }
-  private homeTargets(e: Engine, K: Kit): { b: Body; p: V3 }[] {
-    const S = this.S, at = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), U = S.units, out: { b: Body; p: V3; s: number }[] = [], own = K.speed ? [] : this.standing().map(b => S.pos(b));
+  private homeTargets(e: Engine, K: Kit): { b: Body | null; p: V3 }[] {
+    const S = this.S, at = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), U = S.units, out: { b: Body | null; p: V3; s: number }[] = [], own = K.speed ? [] : this.standing().map(b => S.pos(b));
     const put = (b: Body, s: number, low = false) => {
       // aim where it will be by the time the shot arrives
       let p = S.pos(b); const lv = b.rb.linvel(), T = K.speed ? dist(p, at) / K.speed : 1.9, lead = T + (e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0); const u = b.kind === 'unit' ? S.units.of(b) : undefined; p = [p[0] + lv.x * lead, u && lies(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
@@ -198,6 +198,8 @@ export class Throw {
     for (const o of this.E.list) if (o.alive && o.side === 'raid') put(o.b, o.id === want ? 100 : (this.E.lame(o) ? -60 : 0) + W[o.type]! - (o.came && !o.crew.length ? 45 : 0) - dist(S.pos(o.b), at) * 0.05);
     // nothing but an engine can stop a golem, so the crews look for one first
     for (const k of this.knots(this.people('raid'))) { const o = U.of(k.b!), golem = !!o && vast(o); put(k.b!, k.b!.id === want ? 100 : 10 + k.n + (golem ? 12 : o?.type === 'zombear' ? 6 : 0) - dist(k.p, at) * 0.05, !K.speed && !golem); }
+    // sappers who have gone under: only a stone on the hole reaches them
+    if (!K.speed) for (const h of U.saps.live()) { const p = h.at, D = Math.hypot(p[0] - at[0], p[2] - at[2]); if (D >= K.min && D <= K.max && Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) <= K.arc * rad && !this.friends(p, 2.6) && !own.some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 1.5)) out.push({ b: null, p: [p[0], p[1] + .2, p[2]], s: 28 }); }
     return out.sort((a, b) => b.s - a.s);
   }
   private friends(p: V3, r: number) { return this.people('home').some(u => { const q = this.S.units.at(u); return Math.hypot(q[0] - p[0], q[2] - p[2]) < r && Math.abs(q[1] - p[1]) < 2.5; }); }
@@ -207,7 +209,7 @@ export class Throw {
     const S = this.S, b = k.who ? S.body(k.who) : undefined; let to = k.to, T = k.T;
     if (e.side === 'home' || b?.kind === 'unit') { // targets move: take a last look before letting go
       const again = e.side === 'home' ? this.homeTargets(e, K).find(t => t.b === b) ?? this.homeTargets(e, K)[0] : b ? { b, p: S.pos(b) } : null; if (!again) { e.next = S.tick + 20; return; }
-      to = again.p; T = this.arc(e, K, to, again.b); if (!T) { e.next = S.tick + 20; return; } if (dist(to, k.noted) > 0.5) this.tell(e, { ...k, to, T }, S.tick); k = { ...k, who: again.b.id };
+      to = again.p; T = this.arc(e, K, to, again.b); if (!T) { e.next = S.tick + 20; return; } if (dist(to, k.noted) > 0.5) this.tell(e, { ...k, to, T }, S.tick); k = { ...k, who: again.b?.id ?? null };
     }
     if (e.side === 'home' && !spendShot(S,K.speed?'heavy':'stones',e.id)) { e.next = S.tick + 20; return; }
     // Held or abandoned shots teach nothing. Range in on the final aim point
@@ -229,7 +231,7 @@ export class Throw {
     e.shots++;
     const b = bolt ? S.make(`bolt-${++this.bolts}`, e.id, 'bolt', [0.05, 1.3, 0.05], from, along(vel), false, { mass, side: e.side }) : S.boulder(from, vel, mass, e.side, e.id); if (bolt) b.rb.setLinvel(v(vel), true);
     this.track(b, e.id, this.wind()); if (lane) this.coming.push({ id: e.id, side: e.side, from, to, r: K.r, flat: bolt, eta: S.tick + Math.round(T * HZ) });
-    S.emit(home ? 'fired' : 'impact', e.id, `${label(e.id)} loosed a ${bolt ? 'bolt' : `${mass} kg stone`}${home && who ? ` at ${label(who)}` : ''}`, from, { other: b.id, power: mass });
+    S.emit(home ? 'fired' : 'impact', e.id, `${label(e.id)} loosed a ${bolt ? 'bolt' : `${mass} kg stone`}${home ? who ? ` at ${label(who)}` : ' at the hole' : ''}`, from, { other: b.id, power: mass });
     const j = KICK[e.type]; if (home && j) { const n = 8, h = Math.hypot(vel[0], vel[2]) || L; e.kick = { n, j: [(-vel[0] / h) * (j / n), 0, (-vel[2] / h) * (j / n)] }; }
   }
 

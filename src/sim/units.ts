@@ -34,6 +34,7 @@ export const crushing = (kg: number, speed: number, joules: number) => Math.floo
 import { airBefore, dazed, flock } from './air.ts';
 import { mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { awaited, irregularsBefore, jarred, unseen } from './irregulars.ts';
+import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
 import { bodyShape, FOLK, isMount, isRaiderKind } from './roster.ts';
 export { FOLK };
@@ -89,7 +90,7 @@ export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 export class Units {
   private bears=new BearCombat(); private duels=new BearDuels();
   /** calls already used, and knights still on their way in */ calls = { horn: 0, eagle: 0 }; relief?: { x: number; z: number; left: number; next: number; until: number }; get lastArrival() { return this.lastWave; }
-  horde?: Horde; testudos = new Testudos(this);
+  horde?: Horde; saps = new Saps(this); testudos = new Testudos(this);
   private captains: Person[] = [];
   list: Person[] = []; /** zombie bodies that have come to rest, oldest first */ corpses: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
   private largeWave: boolean;
@@ -434,7 +435,7 @@ export class Units {
   roomy(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); return c < 0 || (!n.blocked[1][c] && this.war.risk(x, z) <= 1); }
 
   // ---- the two halves of a tick ----
-  before() { this.arrive(); if (this.sim.s.convoy) this.onRoad(); this.feel(); this.ladders.before(); this.war.before(); this.testudos.before(); this.horde?.before(); defendersBefore(this); points(this); irregularsBefore(this); ridingIn(this); for (const u of this.list) if (!u.b.gone) this.drive(u); saddles(this); airBefore(this); }
+  before() { this.arrive(); if (this.sim.s.convoy) this.onRoad(); this.feel(); this.ladders.before(); this.war.before(); this.testudos.before(); this.horde?.before(); defendersBefore(this); points(this); irregularsBefore(this); this.saps.before(); ridingIn(this); for (const u of this.list) if (!u.b.gone) this.drive(u); saddles(this); airBefore(this); }
   // A zombie body stays for the rest of the wave and freezes once it stops
   // rolling, so the dead heap up at the wall without jittering.
   private settle(u: Person) {
@@ -931,6 +932,7 @@ export class Units {
   drown(b: Body) { const u = this.byBody.get(b); if (!u || u.state === 'down' || u.type === 'zombear') return; this.sim.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u)); const by = u.mem.flung ? u.mem.swept as string | undefined : undefined; this.hurt(u, 99, by ?? 'water', by ? `Swept into the water by ${label(by)}` : 'Fell into the moat'); }
   /** Adds to someone's fright and keeps count of what caused it. What has worn off since counts for less. */
   fright(u: Person, amount: number, why: Fear) {
+    if (u.mem.hidden && u.side === 'raid') return; // down in a hole he sees and hears nothing of it
     if (u.side === 'home' && u.career) {
       let leadership = 0;
       for (const knight of this.list) if (knight.type === 'knight' && able(knight) && Math.hypot(knight.x-u.x,knight.z-u.z)<=5)
@@ -1018,6 +1020,7 @@ export class Units {
   }
   // ---- the bell ----
   private grab(u: Person) {
+    if (u.mem.hidden) return;
     if (u.type === 'zombear' && u.mem.prey !== null) return; // people first
     const S = this.sim, B = this.objective(u); if (u.state === 'retreat') return; const p = this.at(u), inRing = Math.hypot(p[0] - B[0], p[2] - B[2]) <= S.s.ring && Math.abs(this.feet(u) - B[1]) < 1; let reach = inRing, guarded = false;
     if (inRing && !S.bellLost) {

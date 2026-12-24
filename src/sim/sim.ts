@@ -924,6 +924,7 @@ export class Simulation {
       // The load above and the bearing below are one squeeze, not two. A part's own weight is no load.
       b.crush = Math.max(0, b.press[0] + b.hung[0] - b.rb.mass() * this.T.gravity, b.press[1] + b.hung[1]); const hung = b.hung[1] > b.press[1]; b.hung = [0, 0];
       if (this.realm && f && f.by === 'ground' && f.J > 230 && (b.kind === 'boulder' || (b.shifted && b.kind === 'stone'))) this.realm.mark(f.at, 'dent');
+      if (f && f.by === 'ground' && f.J > 230 && this.units.saps.list.length && (b.kind === 'boulder' || (b.shifted && b.kind === 'stone'))) this.units.saps.struck(f.at, b);
       if (b.kind === 'unit') {
         const hit = this.pieceHits.get(b), other = f && this.body(f.by);
         // A floor, a stationary support or another person may push back
