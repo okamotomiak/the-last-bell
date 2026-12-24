@@ -82,3 +82,7 @@ export const bereft = { t: -1, left: false };
 export function loses(r: Recording, slot: number, tick: number) {
   bereft.t = -1; const b = riderOf(r, slot), onset = b && indexOf(r).down.get(b.id); if (!b || onset === undefined || onset > tick || tick - onset > 260) return; const f = fallOf(r, b, onset); if (f) { bereft.t = (tick - onset) / HZ; bereft.left = f.left; }
 }
+/** The dust where a rider strikes the ground, seconds since then. */
+export function strikes(r: Recording, tick: number, dust: (at: readonly number[], secs: number, key: number) => void) {
+  for (const b of r.bodies) { if (!b || !rides(b.type ?? '')) continue; const onset = indexOf(r).down.get(b.id), n = onset === undefined ? -1 : tick - onset - DOWN; if (n < 0 || n > 120) continue; const f = fallOf(r, b, onset!); if (f && pose(r, b.slot, onset! + DOWN, frameAt(r, onset! + DOWN), A)) dust([A[0] + .2 * f.x, f.deep + .02, A[2] + .2 * f.z], n / HZ, onset! + b.slot); }
+}
