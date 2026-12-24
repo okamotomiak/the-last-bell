@@ -179,7 +179,8 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'blast': return ['golem-slam', 1, 1.3];
     case 'bellow': return ['roar', 1, .5];
     case 'kneel': return ['creak', .5, .7];
-    case 'slam': if (type === 'dornak') return (e.power ?? 1) < .5 ? ['whoosh', .9, .5] : e.power! < .7 ? ['ram', 1, .7] : ['thud', 1.1, .5];
+    case 'slam': if (type === 'reliefCavalry') return ['ram', .7, 1.5];
+      if (type === 'dornak') return (e.power ?? 1) < .5 ? ['whoosh', .9, .5] : e.power! < .7 ? ['ram', 1, .7] : ['thud', 1.1, .5];
       return (e.power ?? 1) < .5 ? ['golem-step', .9, .85] : ['golem-slam', 1, e.power === 1 ? 1 : .8];
     case 'fracture': return ['crack', 0.8];
     case 'release':
@@ -195,7 +196,8 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'bell-detached': return ['snap', 0.9];
     case 'bell-fell': case 'captured': case 'lose': return ['toll', 0.9];
     case 'win': return ['bell', 0.9];
-    case 'fall': case 'down': return ['fall', e.type === 'down' ? 0.6 : 0.35];
+    case 'fall': case 'down': if (type === 'warhorse' || type === 'bayHorse') return ['whinny', .6, .85];
+      return ['fall', e.type === 'down' ? 0.6 : 0.35];
     case 'hurt': return type === 'golem' && /fractured|split|cracked/.test(e.observed) ? ['crack', 1, .95] : ['clash', 0.4];
     case 'retreat': return null;
     case 'muster': if (e.testudo === 'marches') return null; // they only shout
