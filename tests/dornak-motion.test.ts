@@ -256,3 +256,8 @@ test('the blow that kills it folds its forelegs: the chest falls hard while the 
   if (process.env.SHOW) console.log('chest', most.toFixed(2), 'm/s', at.filter((_, t) => t % 6 === 0).map(v => v.map(x => x.toFixed(2)).join('/')).join(' '));
   assert.ok(most > 3, `its chest falls at ${most.toFixed(1)} m/s`); const chest = at[0][0] - at[24][0], rump = at[0][1] - at[24][1]; assert.ok(chest > .6 && rump < .35 * chest, `after 24 ticks the chest is ${chest.toFixed(2)} m down, the rump ${rump.toFixed(2)}`);
 });
+
+test('thrown back by the wall it steps back with both forefeet, and its tail bends like a rope and not like a rod', async () => {
+  const s = await doing('ram'), hit = 120 + LANDS * DEED.ram, z = (t: number) => { s.draw(Math.round(t)); return ['toesL', 'toesR'].map(n => s.joint(n).z); }, a = z(hit), b = z(hit + .25 * DEED.ram); assert.ok(a.every((v, i) => v - b[i] > .2), `its forefeet go back by ${a.map((v, i) => (v - b[i]).toFixed(2))} m`);
+  const w = await dornakStage(420, t => [0, t / 60, 0]); let rope = 0; for (let t = 200; t < 400; t += 4) { w.draw(t); const [p, q, r, e] = ['tail1', 'tail2', 'tail3', 'tail4'].map(n => w.joint(n)), way = (m: T.Vector3, n: T.Vector3) => Math.atan2(n.x - m.x, m.z - n.z); rope = Math.max(rope, Math.abs(way(r, e) - way(p, q))); } if (process.env.SHOW) console.log('rope', rope.toFixed(2)); assert.ok(rope > .75, `it bends ${rope.toFixed(2)} rad from root to tip`);
+});

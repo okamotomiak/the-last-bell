@@ -67,6 +67,8 @@ export class BeastRig {
   readonly short = [0, 0, 0, 0];
   /** How far its feet lie over on their side, in radians. They stand flat unless it is falling. */
   tip = 0;
+  /** How far the end of its tail lags behind the root, to the side: an S travels down it instead of one stiff bow. */
+  lash = 0;
   private readonly muzzle: T.Vector3;
   constructor(body: { userData: Body['userData']; geometry: T.BufferGeometry }, kind: Beast) {
     const { joints, rest, muzzle } = body.userData;
@@ -129,7 +131,7 @@ export class BeastRig {
     let from = pelvis;
     for (let k = 1; k < 5; k++) {
       const i = id['tail' + k];
-      this.hang(i, from, hipPitch * (1 - k * .2) - p.tail * (.45 + k * .14) - p.curl * (k - 1) * .33, hipYaw * (1 - k * .18) + p.tailYaw * (.2 + k * .27), (p.roll - p.twist / 2) * (1 - k * .2));
+      this.hang(i, from, hipPitch * (1 - k * .2) - p.tail * (.45 + k * .14) - p.curl * (k - 1) * .33, hipYaw * (1 - k * .18) + p.tailYaw * (.2 + k * .27) + this.lash * (k - 1.6), (p.roll - p.twist / 2) * (1 - k * .2));
       from = i;
     }
   }

@@ -76,7 +76,7 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
       // then it shakes the blow out of its skull, slower and slower
       const shake = w * swell(q, .38, .55, .62, 1.02) * Math.sin((q - .38) * 19); p.headRoll += .3 * shake; p.headYaw += .16 * shake; p.neckYaw += .09 * shake; p.jaw += .3 * shake;
       // The tail comes on after everything else and whips, up and round, the tip last.
-      p.tail -= w * .7 * ring(.05, 11, 4); p.curl -= w * .4 * ring(.13, 11, 4); p.tailYaw += w * side * .7 * ring(.08, 9, 2.8);
+      p.tail -= w * .7 * ring(.05, 11, 4); p.curl -= w * .4 * ring(.13, 11, 4); p.tailYaw += w * side * .85 * ring(.08, 9, 2.4); rig.lash += w * side * .55 * ring(.24, 9, 2.2);
     }
   } else if (k === 'toss') {
     // Down to one side, up and across with the whole neck behind it.
@@ -233,7 +233,8 @@ export class Dornaks {
     // Going into a ram a hind foot is set back to push from and then the forefoot across from it stamps forward to take the weight. Both are taken back after it.
     for (const v of shift) v.fill(0);
     if (kind === 'ram' && !dead) { const i = side > 0 ? 0 : 1, step = (n: number, far: number, out: number, home: number) => { const by = far * (out - home), v = shift[n]; v[0] = sin * by; v[2] = cos * by; v[1] = .2 * (Math.sin(Math.PI * out) + .7 * Math.sin(Math.PI * home)); };
-      step(i, .34, s(u, .36, .52), s(u, .78, .95)); step(3 - i, -.36, s(u, .05, .21), s(u, .86, .99)); }
+      step(i, .34, s(u, .36, .52), s(u, LANDS + .06, LANDS + .15)); step(1 - i, -.3, s(u, LANDS + .15, LANDS + .24), s(u, .86, .97)); // thrown back, it catches itself with one forefoot and then the other
+       step(3 - i, -.36, s(u, .05, .21), s(u, .86, .99)); }
     steps.gait = 0;
     carry(p, rig, steps, x, z, yaw, tick, seed, busy, shift);
     // Of the bear's walk it keeps the order of things. Its own is stiffer: feet barely lifted, and a weight that lands on every step.
@@ -260,7 +261,7 @@ export class Dornaks {
     if (lame && !dead) { const i = ['armL', 'armR', 'legL', 'legR'].indexOf(lame.part), w = steps.paw[i], load = w.air < 0 ? Math.sin(Math.PI * Math.min(1, w.stand * 1.3)) * on : 0; p.y -= .035 * load; p.x -= rig.limbs[i].side * .05 * (load + calm); if (i < 2) { p.neck -= .1 * load; p.head -= .05 * load; } }
     const hit = live && !dead ? idx.hurts.get(b.id)?.findLast(t => t <= tick) : undefined;
     if (hit !== undefined) add(p, rig, POSE.flinch, swell(tick - hit, 0, 7, 9, 34) * (1 - .7 * busy), hash(hit, 3) < .5 ? 1 : -1);
-    rig.tip = jammed = 0;
+    rig.tip = jammed = 0; rig.lash = on * .5 * wave(1, .42);
     if (cut && cutW) act(rig, cut, cutAt, cutW, side);
     if (kind) act(rig, kind, u, 1, side);
     if (kind === 'kneel') rest(s(u, .75, 1), time + seed * 40);
