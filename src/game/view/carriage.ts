@@ -39,7 +39,8 @@ export function carriage(type: string, seed: number, pace: number, brake: number
   } else if (type === 'stealthGrappler') {
     own.pitch += .1 * go + .16 * run; own.nod = .8 * own.pitch; own.wind = .2 * go + .25 * run; own.rock = .05 * go;
   } else if (TRAINED.has(type)) {
-    own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run; own.dip -= .025 * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
+    // Four metres of ash are carried upright: whoever leans has the point in the ground.
+    own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run - (type === 'pikeman' ? .17 * go : 0); own.dip -= .025 * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
     own.wind = (.14 + .12 * d) * go + .1 * run; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go + 1.1 * run; own.loll = (trait(seed, 5) - .5) * .14 * go;
   }
 }

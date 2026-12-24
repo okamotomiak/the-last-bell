@@ -49,7 +49,7 @@ test('the lance is on the chest of the man it hits, goes, and only then is the s
   people.put = function (n, m, ...rest) { at[n] = m.clone(); put.call(this, n, m, ...rest); }; const look = (t: number) => { at = {}; return see(t)!; }; let guard = 0; for (let t = hit.tick - 60; t < hit.tick - 1; t++) { const d = look(t); if (t > hit.tick - 40) guard = Math.max(guard, new Vector3().setFromMatrixPosition(at.lance).distanceTo(d.hands[0])); } assert.ok(guard < .2, `the guard slides ${guard.toFixed(2)} m from his hand`);
   look(hit.tick - 1); pose(r, slot, hit.tick - 1, frameAt(r, hit.tick - 1), a); const point = new Vector3(0, 0, 2.6).applyMatrix4(at.lance), off = Math.hypot(point.x - a[0], point.y - a[1] - .25, point.z - a[2]); assert.ok(off < .4, `the point is ${off.toFixed(2)} m from his chest`);
   for (let t = hit.tick; t < hit.tick + 6; t++) look(t); let d = look(hit.tick + 6); assert.ok(!at.lance && at.lanceButt, 'it broke'); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hips) < .4, 'the sword is still at his hip');
-  for (let t = hit.tick + 7; t < hit.tick + 48; t++) d = look(t); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hands[0]) < .15, 'and then in his hand');
+  let laid = 9; for (let t = hit.tick + 7; t < hit.tick + 48; t++) { d = look(t); laid = Math.min(laid, Math.atan2(d.head.z - d.hips.z, d.head.y - d.hips.y) * 57.3 * Math.sign(d.head.y)); } assert.ok(laid > -20, `the shock lays him ${(-laid).toFixed(0)} degrees back`); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hands[0]) < .15, 'and then in his hand');
 });
 test('the couched lance lies outside his shoulder, whichever side the man stands on', async () => {
   for (const x of [-1, 1]) {
@@ -114,4 +114,22 @@ test('the broken lance leaves his hand from where and how he held it, and the ot
     assert.ok(was !== butt && far < .2 && turned < .25, `it is ${far.toFixed(2)} m and ${turned.toFixed(2)} from where he held it a tick before`);
     const seats = (painter.mounts as unknown as { seats: Map<number, { at: Matrix4 }> }).seats; for (let t = hit.tick + STUB + 1; t < hit.tick + 30; t++) { const d = see(t)!; high = Math.max(high, d.hands[1].clone().applyMatrix4([...seats.values()][0].at.clone().invert()).y); } assert.ok(high < 1.35, `the rein hand goes up to ${high.toFixed(2)}`);
   }
+});
+test('a knight who charges keeps his forward seat through the whole stride', async () => {
+  const { r, id } = shot('reliefCavalry', 420), { see, painter } = await watch(r, id); horses(painter); const a = new Float32Array(16), slot = r.bodies.find(b => b?.id === id)!.slot; const tip: number[] = [];
+  for (let t = 130; t < 330; t++) { const d = see(t)!; pose(r, slot, t, frameAt(r, t), a); if (Math.floor(a[8] + .001) !== ANIM.wall && tip.length) break; if (Math.floor(a[8] + .001) !== ANIM.wall) continue; const v = d.head.clone().sub(d.hips); tip.push(Math.atan2(Math.hypot(v.x, v.z), v.y) * 57.3); }
+  let best = 0, back = 0; for (const x of tip) { best = Math.max(best, x); back = Math.max(back, best - x); } assert.ok(tip.length > 40, `${tip.length}`); assert.ok(back < 7, `he comes back up ${back.toFixed(0)} degrees in the middle of it`);
+});
+test('a horse archer stands up in the stirrups to shoot, draws until it goes, and the string hand flies back', async () => {
+  const { r, id } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); const s = r.shots.find(s => s.by === id)!, mean = (from: number, to: number) => { let n = 0; for (let t = from; t < to; t++) n += see(t)!.hips.y; return n / (to - from); };
+  const rides = mean(s.born - 105, s.born - 75), aims = mean(s.born - 14, s.born); assert.ok(aims - rides > .02, `his hips are ${(aims - rides).toFixed(3)} m higher as he aims`);
+  const side = (t: number) => { const d = see(t)!; return d.hands[0].distanceTo(d.hands[1]); }; see(s.born - 30); const early = side(s.born - 24); for (let t = s.born - 23; t < s.born - 1; t++) see(t); const full = side(s.born - 1); let out = 0; for (let t = s.born; t < s.born + 16; t++) out = Math.max(out, side(t)); assert.ok(full - early > .2, `he waits with the string back: ${(full - early).toFixed(2)} m of the draw in its last third of a second`); assert.ok(out - full > .15, `the hand flies ${(out - full).toFixed(2)} m`);
+});
+test('the bow he lets go of turns over in the air, and claps down and skids round before it lies still', async () => {
+  const at = 330, { r, id } = shot('mountedArcher', at), { see, painter } = await watch(r, id); horses(painter); const cord = (painter.people as unknown as { cord: { put(m: Matrix4): void } }).cord, put = cord.put; let way = new Vector3(), was: Vector3 | undefined, air = 0, ground = 0, end = 0; cord.put = function (m) { way = new Vector3().setFromMatrixColumn(m, 1).normalize(); put.call(this, m); };
+  for (let t = at - 20; t < at + 130; t++) { see(t); const by = was ? way.angleTo(was) * 57.3 : 0, n = t - at; was = way.clone(); if (n > 9 && n < 38) air += by; else if (n >= 42 && n < 80) ground += by; else if (n > 110) end += by; }
+  assert.ok(air > 230, `it turns by ${air.toFixed(0)} degrees`); assert.ok(ground > 25, `and by ${ground.toFixed(0)} on the ground`); assert.ok(end < 1.5, `still turning by ${end.toFixed(1)}`);
+});
+test('a rider is told how his horse turns, so that he looks and leans into it', async () => {
+  const { r, id } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); let most = 0; for (let t = 60; t < 420; t++) { see(t); most = Math.max(most, Math.abs(painter.people.astride?.veer ?? 0)); } assert.ok(most > .5, `${most.toFixed(2)} radians a second at most`);
 });

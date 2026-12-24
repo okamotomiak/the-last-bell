@@ -8,7 +8,7 @@ import { REST } from './grappler-data.ts';
 import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, shelters, laden, staffWalk, waits } from './footPoses.ts';
 import type { Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
-import { gives, between, driven, lowered, shoulders, stabs } from './pikework.ts';
+import { crouched, gives, between, driven, lowered, shoulders, stabs } from './pikework.ts';
 import { biteAt, pointAt } from './sapwork.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
@@ -35,17 +35,18 @@ function pike(code: number, p: number, gait: number, amp: number, time: number, 
     if (code !== ANIM.move && code !== ANIM.shield && code !== ANIM.cower) return;
     const go = code === ANIM.move ? seg(amp, .1, .4) : 0, run = seg(amp, .94, 1), u = (time / 6 + seed) % 1; J[GR] = J[GL] = 1; J[GO] = 0;
     drill(STAND, u, 1, code === ANIM.cower ? 0 : 1 - go); drill(MARCH, 0, go, 0); drill(PORT, 0, go * run, 0);
+    // he walks upright, see carriage(), with the shaft drawn in against his chest and his hip
     // every man has his own way of carrying it, higher or lower and more or less across; it dips as each boot comes down and swings with the shoulders, which go against the hips
-    if (go) { const own = seed * 53 % 1 - .5, cross = seed * 29 % 1 - .5, step = Math.sin(gait), dip = Math.cos(gait * 2 + .9); J[GP] += go * (.34 * own + .15 * dip); J[GW] += go * (.4 * cross + .035 * step); J[GY] += go * (.07 * own - .022 * dip); J[GX] += go * .05 * cross; J[TY] += go * (.24 * step + .1 * cross); J[TR] += go * .06 * step; J[HW] -= go * .2 * step; J[TP] += go * .07 * run; gives(go * .04 * Math.cos(gait * 2 - .3)); }
+    if (go) { const own = seed * 53 % 1 - .5, cross = seed * 29 % 1 - .5, step = Math.sin(gait), dip = Math.cos(gait * 2 + .9); J[GP] += go * (.34 * own + .15 * dip); J[GW] += go * (.4 * cross + .035 * step); J[GY] += go * (.07 * own - .022 * dip); J[GX] += go * .05 * cross; J[TY] += go * (.24 * step + .1 * cross); J[TR] += go * .06 * step; J[HW] -= go * .2 * step; J[TP] += go * .07 * run; J[GZ] -= go * .08; J[GP] += go * .05; J[GY] += go * .06; gives(go * .04 * Math.cos(gait * 2 - .3)); }
     return;
   }
   const u = p > .5 ? (p - .5) * 2 : 0, down = lowered() ? 1 : clamp(p / .48, 0, 1); J[HY] = 0; J[GR] = J[GL] = 1; J[GO] = 0;
   if (rear) {
     drill(LEVEL, down); shoulders(seg(down, .3, 1)); J[GP] += .008 * Math.sin(time * 1.3 + seed * 20); if (u) stabs(u, seed, true); between(); return driven();
   }
-  drill(BRACE, Math.min(down, .5)); drill(SET, 0, seg(down, .3, 1));
+  drill(BRACE, Math.min(down, .5)); const low = seg(down, .3, 1); drill(SET, 0, low, low * crouched());
   // Set on the ground he cannot stab: the butt comes up to his hip, the point stays where it is, and the rear foot and the hips drive it straight out and back again.
-  J[GP] += .008 * Math.sin(time * 1.6 + seed * 20); const by = seg(u, 0, .2) * (1 - seg(u, .84, 1));
+  const w = time * .9 + seed * 20; J[HY] += .012 * Math.sin(2 * w); J[HW] += .16 * Math.sin(w); J[GP] += .008 * Math.sin(time * 1.6 + seed * 20); sway(.045 * Math.sin(w)); const by = seg(u, 0, .2) * (1 - seg(u, .84, 1));
   if (u) { drill(LEVEL, 1, 0, .55 * by); shoulders(by); J[GY] -= .16 * by; stabs(u, seed, false); }
   between(); driven(by < .5);
 }
@@ -65,14 +66,14 @@ function sapper(code: number, p: number, gait: number, amp: number) {
   PICK_HAFT[1] = .16; if (code === ANIM.move) return grip(-.05, 1.1 + .02 * Math.abs(Math.sin(gait)) * amp, .3, -.72 + .05 * Math.sin(gait) * amp, .7);
   if (code !== ANIM.strike) return;
   // Feet wide, he takes the pick back past his right shoulder with a turn of the hips, and it comes round and down across him in one slanting arc: hips, then shoulders, then hands.
-  // The point bites into the notch at his belt, springs back a little and sits; he rocks it and wrenches it free with his back.
-  const up = seg(p, .02, .34) * (1 - seg(p, .42, .54)), hips = seg(p, .37, .5), in1 = seg(p, .42, .54), stuck = in1 * (1 - seg(p, .82, .94)), n = Math.max(0, p - .56), spring = Math.exp(-n * 26) * Math.sin(n * 75) * (n > 0 ? 1 : 0), rock = stuck * seg(p, .66, .7) * Math.sin((p - .66) * 60), tug = seg(p, .76, .85) * (1 - seg(p, .88, .99)), back = seg(p, .86, 1);
-  PICK_HAFT[1] = .16 + .3 * up - .3 * in1 * (1 - back) + .1 * tug; const drive = hips * (1 - seg(p, .8, .94));
-  J[TP] = .14 - .16 * up + .3 * stuck - .3 * tug; J[TY] = -.95 * up + .5 * stuck - .25 * tug + .05 * spring; J[TR] = .2 * up - .2 * stuck + .05 * rock; J[HP] = .06 * up - .1 * stuck + .1 * tug; J[HW] = .75 * up - .35 * stuck;
+  // The point bites into the notch at his belt, springs back a little and sits; he works the haft up and down and wrenches it free with his back.
+  const up = seg(p, .02, .34) * (1 - seg(p, .42, .54)), hips = seg(p, .37, .5), in1 = seg(p, .42, .54), stuck = in1 * (1 - seg(p, .82, .94)), n = Math.max(0, p - .56), spring = Math.exp(-n * 26) * Math.sin(n * 75) * (n > 0 ? 1 : 0), rock = stuck * seg(p, .6, .65) * (1 - seg(p, .75, .79)) * Math.sin((p - .6) * 66), tug = seg(p, .77, .83) * (1 - seg(p, .88, .99)), back = seg(p, .86, 1);
+  PICK_HAFT[1] = .16 + .3 * up - .19 * in1 * (1 - back) + .1 * tug; const drive = hips * (1 - seg(p, .8, .94));
+  J[TP] = .14 - .2 * up + .3 * stuck - .34 * tug - .07 * rock; J[TY] = -.95 * up + .5 * stuck - .25 * tug + .05 * spring; J[TR] = .2 * up - .2 * stuck + .08 * rock; J[HP] = .06 * up - .1 * stuck + .1 * tug; J[HW] = .75 * up - .35 * stuck;
   J[RH] = .3 + .12 * drive; J[RK] = .35 + .3 * up + .3 * drive; J[LH] = -.6 - .22 * drive; J[LK] = .55 + .4 * drive;
-  const lean = .16 * drive - .14 * up - .16 * tug, turn = 1.6 * up + .35 * (1 - stuck) * (1 - up) + .13 * spring + .1 * rock + .2 * tug, far = pointAt();
-  arcs(turn); const w = Math.max(stuck, 0); J[GX] = mix(-.02 - .2 * up, .05, w); J[GY] = mix(1.02 + .22 * up, biteAt() - .14, w) + .05 * tug; J[GZ] = mix(.32 - .22 * up, far - .86, w) - .1 * tug; J[GR] = J[GL] = 1;
-  J[LA] = -J[LH] - J[LK]; J[RA] = -.6 * (J[RH] + J[RK]); // the lead boot flat, the rear one up on its ball
+  const lean = .19 * drive - .17 * up - .16 * tug - .035 * rock, turn = 1.6 * up + .35 * (1 - stuck) * (1 - up) + .13 * spring + .07 * rock + .2 * tug, far = pointAt();
+  arcs(turn); const w = Math.max(stuck, 0); J[GX] = mix(-.02 - .2 * up, .05, w); J[GY] = mix(1.02 + .22 * up, biteAt() - .14, w) + .05 * tug - .05 * rock; J[GZ] = mix(.32 - .22 * up, far - .925, w) - .1 * tug + .045 * rock; J[GR] = J[GL] = 1;
+  J[LA] = -J[LH] - J[LK]; J[RA] = -mix(.6, 1, up) * (J[RH] + J[RK]); // the lead boot flat; the rear heel goes down as he loads it, and he drives off the ball of that foot
   sway(lean);
 }
 /** Running she drives with her arms, bent at the elbow, each against the leg of its side: what everybody's arms do, only much more of it. */
@@ -182,13 +183,15 @@ function stirrups(up: number) {
   const a = .41, b = .42, z = .34, y = .63 + up, d = Math.min(Math.hypot(z, y), (a + b) * .995), k = Math.acos((d * d - a * a - b * b) / (2 * a * b)), to = Math.atan2(z, y) + Math.acos((a * a + d * d - b * b) / (2 * a * d)); J[RH] = J[LH] = -to; J[RK] = J[LK] = k;
 }
 /** Someone on the back of a horse or a griffin. turn: how far they look round from the way it goes. gait and run: its stride. rise: how far they stand up in the stirrups. heave, nose, rush: how much of the rise of its back the rider has let go by under them, how far it tips forward, and how it gathers speed or pulls up. */
-export interface Astride { turn: number; gait: number; run: number; rise: number; heave?: number; nose?: number; rush?: number; /** a relief knight's lance, if he came with one */ lance?: Lance; /** where the arrow of a horse archer goes */ aim?: Aim }
+export interface Astride { turn: number; gait: number; run: number; rise: number; heave?: number; nose?: number; rush?: number; /** how fast it turns */ veer?: number; /** a relief knight's lance, if he came with one */ lance?: Lance; /** where the arrow of a horse archer goes */ aim?: Aim }
 export function sit(type: string, code: number, p: number, a: Astride, time: number, seed: number) {
-  const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike, bow = type === 'mountedArcher', mark = a.aim?.turn ?? a.turn, round = mark < -2.4 ? mark + 2 * Math.PI : mark, on = shoot ? seg(p, .27, .43) * (1 - seg(p, .62, .82)) : 0, turn = bow ? shoot ? clamp(round, -1.35, 2.7) * on : clamp(a.turn, -.6, .6) : clamp(a.turn, -1.75, 1.75), was = J[ST];
+  const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike, bow = type === 'mountedArcher', mark = a.aim?.turn ?? a.turn, round = mark < -2.4 ? mark + 2 * Math.PI : mark, on = shoot ? seg(p, .28, .47) * (1 - seg(p, .6, .82)) : 0, turn = bow ? shoot ? clamp(round, -1.35, 2.7) * on : clamp(a.turn, -.6, .6) : clamp(a.turn, -1.75, 1.75), was = J[ST];
+  // to shoot a horse archer stands up in the stirrups, a hand's breadth off the saddle, and the knees swallow the horse
   // at a run they are out of the saddle, over the withers. The back that comes up under them is taken up in the hips and the knees, so that the head goes along level; when it pulls up they sit down and brace
-  const nose = a.nose ?? 0, half = a.run * a.run * (1 - .55 * on), pull = clamp(-(a.rush ?? 0), 0, 1) * a.run, up = Math.max(a.rise * .1, .1 * half * (1 - pull) + .03 * on);
-  if (!shoot && !strike) { J.fill(0); J[TP] = .05 + .46 * half + .09 * a.run * Math.cos(beat - .2) - .55 * pull; J[HP] = -.8 * J[TP] - .04 * post; } else J[TP] += .1 * half;
+  const nose = a.nose ?? 0, half = a.run * a.run * (1 - .55 * on), pull = clamp(-(a.rush ?? 0), 0, 1) * a.run, up = Math.max(a.rise * .1, .1 * half * (1 - pull) + .125 * on);
+  if (!shoot && !strike) { J.fill(0); J[TP] = .05 + .46 * half - .02 * a.run * Math.cos(beat - .2) - .55 * pull; J[HP] = -.8 * J[TP] - .04 * post; } else J[TP] += .1 * half + .12 * on;
   J[HY] = up; stirrups(up - (a.heave ?? 0)); J[TP] -= .85 * nose; J[HP] += .3 * nose; J[ST] = 0; J[TY] = clamp(J[TY] + was + turn, -1.9, 1.9); J[OX] = J[OZ] = J[OW] = 0; J[TR] = 0;
+  /* he looks where it is going to go, his shoulders after his head, and the inside shoulder drops */ const veer = shoot || strike ? 0 : clamp(a.veer ?? 0, -3, 3); J[HW] += .17 * veer; J[TY] += .1 * veer; J[TR] -= .05 * veer;
   if (strike && type === 'reliefCavalry') { const k = (i: number) => keys(SLASH, p, i); arm(true, k(1), k(2), k(3)); J[TP] = k(4); J[TR] = k(5); arm(false, .62, .95, .06); return; }
   // the bow goes round with the chest, or it would point the way the horse runs
   if (shoot) { const s = Math.sin(turn), c = Math.cos(turn), x = J[GX]; J[GX] = x * c + J[GZ] * s; J[GZ] = J[GZ] * c - x * s; J[GW] += turn;

@@ -48,8 +48,8 @@ export function lanceOf(r: Recording | null | undefined, b: BodyMeta, tick: numb
 export function levels(l: Lance, low: number) { const by = l.by * Math.min(1, low * 1.5); J[GP] = mix(J[GP], l.pitch, by); J[GW] = mix(J[GW], l.yaw, by); J[GX] += .3 * l.lift * by; J[GY] += l.lift * by; J[TP] += .12 * by; J[TY] += .3 * l.yaw * by; }
 /** The blow throws his shoulder and his back against the high saddle; the stump goes, and the hand goes to the hilt. */
 export function rocked(l: Lance) {
-  const n = l.gone; if (n < 0 || n > 60) return; const back = (l.broke ? 1 : .2) * seg(n, -1, 5) * (1 - seg(n, 12, 40));
-  J[TP] -= .8 * back; J[HP] -= .3 * back; J[TY] -= .75 * back; J[TR] += .16 * back; J[LX] += .38 * back; J[LE] *= 1 - .8 * back; /* the rein hand stays down over the withers */
+  const n = l.gone; if (n < 0 || n > 60) return; const back = (l.broke ? 1 : .2) * seg(n, -1, 5) * (1 - seg(n, 9, 54));
+  J[TP] -= .4 * back; J[HP] -= .22 * back; J[TY] -= .75 * back; J[TR] += .16 * back; J[LX] += .38 * back; J[LE] *= 1 - .8 * back; /* the rein hand stays down over the withers */
   if (n < STUB) { J[GX] = HAND[0] - .05 * back; J[GY] = HAND[1] + .06 * back; J[GZ] = HAND[2] - .24 * back; J[GP] = -.7 * back; J[GW] = 0; J[GO] = 0; J[GR] = 1; J[GL] = 0; }
 }
 /** The horse has the man right before its feet: 0 to 1 how far it takes up its head and its forelegs to go over him. */

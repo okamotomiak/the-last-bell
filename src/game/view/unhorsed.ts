@@ -29,19 +29,21 @@ export function fallOf(r: Recording, b: BodyMeta, onset: number): Fall | null {
   if (last >= onset + 30) all.set(b.slot, fall); return fall;
 }
 /** What the pose needs of it: seconds since the blow, which side, where the ground is, and where the bow goes that he lets go of. */
-export const tumble = { t: -1, left: false, /** how far he lies on a side, not on his back or his face, 0..1 */ side: 0, floor: 0, bow: new Vector3(), way: 0 };
+export const tumble = { t: -1, left: false, /** how far he lies on a side, not on his back or his face, 0..1 */ side: 0, floor: 0, bow: new Vector3(), way: 0, /** how far through its fall the bow is, 1 as it strikes, and on from there */ fell: 0 };
 /** Moves the soles `at` and the `turn` of a dead rider from the tumbling capsule to a man thrown over the flank. True while there is such a fall. */
 const OPENS = 7, HAND = new Vector3(), SIZE = new Vector3(), LIES = new Quaternion(), HELD = new Quaternion(), X = new Vector3(), Y = new Vector3(), Z = new Vector3(), M = new Matrix4();
 /** Where the bow is, thrown a little ahead and to his left out of the opening hand. */
 function flies(r: Recording, f: Fall, onset: number, tick: number) {
   if (!pose(r, f.horse, onset, frameAt(r, onset), B)) return; const yaw = heading(B), c = Math.cos(yaw), s = Math.sin(yaw), x = B[0], z = B[2], t = Math.max(0, tick - onset - OPENS) / HZ, y = f.seat + .3, land = Math.sqrt(2 * (y - f.deep) / 9.8), u = Math.min(t, land) + .08 * (1 - Math.exp(-8 * Math.max(0, t - land))), hop = Math.max(0, t - land) / .2, up = hop < 1 ? .5 * hop * (1 - hop) : hop < 1.6 ? .3 * (hop - 1) * (1.6 - hop) : 0;
-  pose(r, f.horse, onset - 6, frameAt(r, onset - 6), B); const vx = (x - B[0]) * HZ / 6 * .8, vz = (z - B[2]) * HZ / 6 * .8, side = .4 + .35 * u, fore = .6 + 1.2 * u; tumble.way = yaw + .8;
+  pose(r, f.horse, onset - 6, frameAt(r, onset - 6), B); const vx = (x - B[0]) * HZ / 6 * .8, vz = (z - B[2]) * HZ / 6 * .8, side = .4 + .35 * u, fore = .6 + 1.2 * u; tumble.fell = t / land; tumble.way = yaw + .8 + 1.1 * Math.exp(-5 * Math.max(0, t - land));
   tumble.bow.set(x + side * c + fore * s + vx * u, Math.max(f.deep + .035, y - 4.9 * Math.min(t, land) ** 2) + up, z - side * s + fore * c + vz * u);
 }
 /** The hand opens at the blow: the bow falls by itself and stays lying where it fell. m: the bow in his hand. */
 export function lets(m: Matrix4) {
   const n = tumble.t * HZ - OPENS; if (tumble.t < 0 || n <= 0) return; m.decompose(HAND, HELD, SIZE); Y.set(Math.sin(tumble.way), 0, Math.cos(tumble.way)); X.set(0, 1, 0); LIES.setFromRotationMatrix(M.makeBasis(X, Y, Z.crossVectors(X, Y)));
-  m.compose(HAND.lerp(tumble.bow, seg(n, 0, 9)), HELD.slerp(LIES, seg(n, 0, 28)), SIZE);
+  // end over end once round in the air; it comes down on one tip, the other claps after it, and it skids round and lies
+  const on = tumble.fell, past = Math.max(0, on - 1), over = on < 1 ? Math.PI * 2 * Math.max(0, 1 - on / .86) * -1 + .22 * seg(on, .86, 1) : .22 * Math.exp(-7 * past) * Math.cos(past * 14);
+  m.compose(HAND.lerp(tumble.bow, seg(n, 0, 9)), HELD.slerp(LIES, seg(n, 0, 16)).premultiply(q.setFromAxisAngle(Z, over * seg(n, 0, 8))), SIZE);
 }
 const aside = (turn: Quaternion) => { tumble.side = 1 - seg(Math.abs(Z.set(0, 0, 1).applyQuaternion(turn).y), .45, .9); };
 export function unhorsed(r: Recording, b: BodyMeta, onset: number, tick: number, a: ArrayLike<number>, at: Vector3, turn: Quaternion, half: number) {
@@ -69,7 +71,7 @@ export function flung(by: number) {
   const jolt = seg(n, -2, 3) * (1 - seg(n, 7, 20)), fold = seg(n, 7, 24), hit = seg(n, DOWN - 2, DOWN + 5), limp = fold * (1 - .9 * hit + .55 * lies), rock = Math.exp(-Math.max(0, n - DOWN) / 7) * hit, set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
   J[0] = mix(J[0], 0, k); set(TP, -.5 * jolt + .78 * limp - .12 * rock); set(TR, -s * (.4 * fold * (1 - hit))); set(TY, s * (.3 * jolt - .22 * hit)); set(HP, -.75 * jolt + .75 * limp - .35 * rock); set(HW, -s * .3 * fold);
   // the arms fly up with the blow and then only trail after him, the near one under him as he strikes
-  const arm = (near: boolean) => { const l = near === left, o = l ? 1 : -1; set(l ? LX : RX, -.95 * jolt - (near ? 1.1 : .55) * fold - (near ? .3 : .25) * hit); set(l ? LZ : RZ, o * (.25 + .55 * jolt + (near ? .3 : -.05) * fold)); set(l ? LE : RE, -.3 - (near ? .75 : .35) * fold - (near ? 0 : .35) * hit); set(l ? LY : RY, 0); };
+  const flail = seg(n, -2, 9) * (1 - seg(n, 9, 24)), arm = (near: boolean) => { const l = near === left, o = l ? 1 : -1; set(l ? LX : RX, -.7 * flail - (near ? 1.1 : .55) * fold - (near ? .3 : .25) * hit); set(l ? LZ : RZ, o * (.25 + .3 * flail + (near ? .3 : -.05) * fold)); set(l ? LE : RE, -.3 - (near ? .75 : .35) * fold - (near ? 0 : .35) * hit); set(l ? LY : RY, 0); };
   arm(true); arm(false);
   // out of the stirrups the knees fold; the upper leg comes over the saddle last, drops, and stays drawn up
   const leg = (near: boolean) => { const l = near === left; set(l ? LH : RH, mix(-1.02, near ? -.55 : -.95, fold) + (near ? .4 : .12) * hit - (near ? 0 : .35) * lies); set(l ? LK : RK, mix(1.12, near ? 1.05 : 1.5, fold) - (near ? .5 : .35) * hit + .2 * rock + (near ? .15 : .4) * lies); };

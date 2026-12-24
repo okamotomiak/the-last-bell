@@ -57,3 +57,7 @@ test('a ladder creaks on the shoulder and not once it is put down, and a bear tr
   const names = (type: string, at: number) => { const h: [string, number, number][] = []; listen(at, h)([step(type, 4)], 0); return h.map(x => x[0]); };
   assert.ok(names('bar', 11e6).includes('flex')); assert.ok(!names('ladder', 12e6).includes('flex')); assert.ok(names('bear', 13e6).includes('plod')); assert.ok(!names('dog', 14e6).includes('plod'));
 });
+test('war horses at a gallop roll on, one through the other, and are felt more than heard', () => {
+  const all: [string, number, number][] = [], hear = listen(15e4, all), n: Noise = { ...step('warhorse', 6), speed: 5.4 }; for (let t = 0; t < 120; t += 5) hear([{ ...n, z: 6 + 2 * (t / 5 % 3) }], t);
+  const deep = all.filter(x => x[0] === 'plod'), ring = all.filter(x => x[0] === 'hoof'); assert.ok(deep.length >= 20, `${deep.length} of 24 hooves`); assert.ok(deep[0][1] > ring[0][1] && deep[0][1] > .45 && deep[0][2] < .7, `${deep[0]}`);
+});

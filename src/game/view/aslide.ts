@@ -10,6 +10,8 @@ const N = new Vector3(), D = new Vector3(), X = new Vector3(), Y = new Vector3()
 /** How each of them goes: on his seat, on his belly, over forward. */
 export const SEAT = 0, BELLY = 1, OVER = 2;
 /** From this slope on they lose their feet, radians. Nobody goes at the same moment as his neighbour. */
+/** And how far askew of the slope he goes down it, radians. */
+const ASKEW = [-.4, .55, 0];
 export const GIVES = [.5, .59, .7] as const, manner = (slot: number) => slot % 3;
 /** Lays the body on the planks. at: his soles, to: which way up it is; both are changed. tall in metres. */
 export function lays(f: Footing, at: Vector3, to: Quaternion, tall: number) {
@@ -20,23 +22,24 @@ export function lays(f: Footing, at: Vector3, to: Quaternion, tall: number) {
   if (f.how === SEAT) { Y.copy(N).multiplyScalar(.42).addScaledVector(D, -.91).normalize(); Z.copy(D).addScaledVector(Y, -D.dot(Y)).normalize(); high = .16; }
   else if (f.how === BELLY) { Y.copy(D).negate(); Z.copy(N).negate(); high = .13; }
   else { const a = 2 * k; Y.copy(N).multiplyScalar(Math.cos(a)).addScaledVector(D, Math.sin(a)); Z.copy(D).multiplyScalar(Math.cos(a)).addScaledVector(N, -Math.sin(a)); high = .34; }
+  if (f.how !== OVER) { Q1.setFromAxisAngle(N, ASKEW[f.how] * (1 - (f.tuck ?? 0)) * k); Y.applyQuaternion(Q1); Z.applyQuaternion(Q1); }
   // the hips sink from where they were on to the wood right under his boots
   const hip = HIPS * tall / 1.74; H.copy(at); H.y += f.gap; H.addScaledVector(N, high * tall / 1.74); at.addScaledVector(W.set(0, 1, 0).applyQuaternion(to), hip).lerp(H, k);
   Q1.setFromRotationMatrix(M.makeBasis(X.crossVectors(Y, Z), Y, Z)); to.slerp(Q1, k); W.set(0, 1, 0).applyQuaternion(to);
-  // he comes down on to the ground and not into it, whatever hangs lower than his hips
-  at.y += Math.max(0, f.floor + (.13 + .71 * Math.abs(W.y) * (1 - .7 * (f.tuck ?? 0))) * tall / 1.74 - at.y); at.addScaledVector(W, -hip);
+  // he comes down on to the ground and not into it, whatever hangs lower than his hips: rolled up face down that is his head and his knees
+  const tuck = f.tuck ?? 0, down = Math.max(0, -Z.set(0, 0, 1).applyQuaternion(to).y); at.y += Math.max(0, f.floor + (.13 + .71 * Math.abs(W.y) * (1 - .7 * tuck) + .5 * tuck * down) * tall / 1.74 - at.y); at.addScaledVector(W, -hip);
 }
 const ball = () => [[TP, .8], [HP, .6], [RH, -1.9], [LH, -1.7], [RK, 2.1], [LK, 1.9], [RX, -.9], [LX, -1.1], [RE, -1.5], [LE, -1.3], [RZ, -.2], [LZ, .2]] as const;
 /** And the limbs that go with it. */
 export function sprawls(f: Footing, time: number, seed: number) {
-  const k = f.lie, w = time * (9 + 3 * seed) + seed * 40, s = Math.sin(w), c = Math.cos(w), set = (i: number, v: number) => { J[i] += (v - J[i]) * k; }; if (k < .005) return;
+  const k = f.lie, w = time * (12 + 4 * seed) + seed * 40, s = Math.sin(w), c = Math.cos(w), set = (i: number, v: number) => { J[i] += (v - J[i]) * k; }; if (k < .005) return;
   set(GR, 0); set(GL, 0); set(HY, 0); set(OX, 0); set(OZ, 0); set(TY, .12 * s); set(TR, .1 * c); set(HW, .3 * c);
-  if (f.how === SEAT) { // one hand behind him on the planks and the other in the air, his knees up and one heel after the other in the wood
-    set(TP, .1); set(HP, .35); set(RH, -1.5 - .3 * s); set(RK, 1.2 + .5 * s); set(LH, -1.35 + .3 * s); set(LK, 1 - .5 * s); set(RX, .75 + .3 * c); set(LX, -2.3 - .5 * c); set(RZ, -.65); set(LZ, .7); set(RE, -.35); set(LE, -.6);
-  } else if (f.how === BELLY) { // hand over hand up the wood, and the knees after them
-    set(TP, -.16); set(HP, -.5); set(RH, -.25 - .3 * s); set(RK, .55 + .4 * s); set(LH, -.25 + .3 * s); set(LK, .55 - .4 * s); set(RX, -2.45 - .45 * s); set(LX, -2.45 + .45 * s); set(RZ, -.4); set(LZ, .4); set(RE, -.75 + .5 * s); set(LE, -.75 - .5 * s);
-  } else { // the arms go out before him, the legs come over after
-    set(TP, .55); set(HP, .45); set(RH, -.5 + .35 * s); set(RK, 1 + .3 * c); set(LH, .15 - .35 * s); set(LK, .7 - .3 * c); set(RX, -2.1 + .3 * c); set(LX, -1.75 - .3 * c); set(RZ, -.5); set(LZ, .55); set(RE, -.5); set(LE, -.7);
+  if (f.how === SEAT) { // one hand behind him that catches at one plank after another, the other beating the air, his knees up and one heel after the other in the wood
+    set(TP, .3 + .12 * s); set(TR, .22 * c); set(TY, .25 * s); set(HP, .3); set(RH, -1.7 - .45 * s); set(RK, 1.75 + .6 * s); set(LH, -1.5 + .45 * s); set(LK, 1.5 - .6 * s); set(RX, .55 + .5 * c); set(LX, -1.5 - .9 * c); set(RZ, -.6 - .2 * s); set(LZ, .75 + .4 * s); set(RE, -.85 - .4 * c); set(LE, -1.15 + .55 * s);
+  } else if (f.how === BELLY) { // hand over hand up the wood, one reaching as the other is dragged down past his ear, and the knees after them
+    set(TP, -.1); set(TR, .3 + .22 * s); set(TY, .22 * s); set(HP, -.55); set(RH, -.75 - .7 * s); set(RK, 1.35 + .75 * s); set(LH, -.75 + .7 * s); set(LK, 1.35 - .75 * s); set(RX, -2 - .8 * s); set(LX, -2 + .8 * s); set(RZ, -.5); set(LZ, .5); set(RE, -1.2 + .85 * s); set(LE, -1.2 - .85 * s);
+  } else { // rolled up over his own head, one arm about it and the other out for something to hold, the legs kicking over after
+    set(TP, .8 + .1 * c); set(TR, .2 * s); set(HP, .55); set(RH, -1.35 + .55 * s); set(RK, 1.6 - .5 * c); set(LH, -.9 - .55 * s); set(LK, 1.45 + .5 * c); set(RX, -1.9 + .65 * c); set(LX, -2.35 - .2 * c); set(RZ, -.75 - .25 * s); set(LZ, .15); set(RE, -.85 - .45 * s); set(LE, -1.7);
   }
   // over and over on the ground he is a ball
   if (f.tuck) for (const [i, v] of ball()) J[i] += (v - J[i]) * f.tuck;

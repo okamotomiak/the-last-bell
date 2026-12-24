@@ -18,6 +18,8 @@ interface Cover { vol: number; tick: number; /** ticks until it covers nothing a
 const feet: Cover = { vol: 0, tick: -1e9, fades: 48 }, bows: Cover = { vol: 0, tick: -1e9, fades: 60 }, walls: Cover = { vol: 0, tick: -1e9, fades: 100 }, flocks: Cover = { vol: 0, tick: -1e9, fades: 60 };
 /** Pikemen come in ranks: one man's boots do not cover the next one's. */
 const ranks: Cover = { vol: 0, tick: -1e9, fades: 9 };
+/** War horses at a gallop: the hooves of one roll on through those of the next. */
+const herd: Cover = { vol: 0, tick: -1e9, fades: 7 };
 /** A running bear's two paws land as one. */
 const bounds: Cover = { vol: 0, tick: -1e9, fades: 88 };
 /** Whether a sound this loud gets through, which then covers the next. A clock that went back starts over. */
@@ -61,6 +63,9 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     else if (type === 'scales') say('scuff', .3 * soft, pan, 1 + .2 * Math.random()); // a boot finding its foothold on the way down a flank
     else if (type === 'staff') say('stick', .3 * soft, pan, .8); // the necromancer's, on the ground
     else if (type === 'zombear' && speed > 2.5) { if (carries(bounds, near, tick)) { say('bound', .8 * near, pan, .74); say('pound', 1.15 * near, pan, .74); /* deeper than a club on earth: half a ton comes down */ } }
+    else if (type === 'warhorse' && speed > 3.5) { // half a ton and a man in mail on every hoof: the ground first, the ring of the shoe over it
+      const v = .62 * near * (.4 + .6 * seen); if (carries(herd, v, tick)) { say('plod', 1.25 * v, pan, .64); say('hoof', v, pan, .7); }
+    }
     else {
       const [name, vol, rate] = FEET[type] ?? BOOT, v = vol * soft;
       if (v < .02 || !carries(type === 'pikeman' ? ranks : feet, v, tick)) continue;

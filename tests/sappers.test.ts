@@ -6,7 +6,9 @@ import { RAPIER } from './lab.ts';
 import { D, yard, Simulation } from './people.lab.ts';
 import { crashes, lays } from '../src/game/view/aslide.ts';
 import { Particles } from '../src/game/view/particles.ts';
-import { footingOf, type Footing } from '../src/game/view/footing.ts';
+import { footingOf, scrambles, takesFooting, type Footing } from '../src/game/view/footing.ts';
+import { GL, HY, J, LK, RK, RX, TP } from '../src/game/view/people.ts';
+import { ANIM } from '../src/sim/tune.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 
 const { watch } = await import('./over-wall.lab.ts');
@@ -86,9 +88,14 @@ test('he swings from the right, and the point goes into the notch, by the time t
   const notch = r.events.find(e => e.type === 'chop' && /sapper/.test(e.id))!, { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let pick: Matrix4 | undefined, seen = 0, right = 0; people.put = function (n, m, ...a) { if (n === 'pick') pick = m.clone(); put.call(this, n, m, ...a); };
   for (let t = notch.tick; t < notch.tick + 120; t++) {
     see(t); pose(r, u.b.slot, t, frameAt(r, t), A); if (Math.floor(A[8]) !== 1) continue; const p = A[8] % 1, f = 2 * Math.atan2(A[4], A[6]), side = (v: Vector3) => (v.x - A[0]) * Math.cos(f) - (v.z - A[2]) * Math.sin(f);
-    if (p > .44 && p < .52) right = Math.min(right, side(new Vector3(0, 0, .67).applyMatrix4(pick!))); if (p < .57 || p > .74) continue; const y = Math.min(...[-.25, .25].map(k => new Vector3(0, k, .67).applyMatrix4(pick!).y)); seen++; assert.ok(Math.abs(y - notch.pos[1]) < .13, `the point is ${(y - notch.pos[1]).toFixed(2)} m over the notch at ${p.toFixed(2)}`);
+    if (p > .44 && p < .52) right = Math.min(right, side(new Vector3(0, 0, .67).applyMatrix4(pick!))); if (p < .57 || p > .74) continue; const y = Math.min(...[-.25, .25].map(k => new Vector3(0, k, .67).applyMatrix4(pick!).y)); seen++; assert.ok(Math.abs(y - notch.pos[1]) < .1, `the point is ${(y - notch.pos[1]).toFixed(2)} m over the notch at ${p.toFixed(2)}`);
   }
   assert.ok(seen > 4 && right < -.4, `${seen} seen, ${right.toFixed(2)} m to his side`);
+});
+test('he sits back on to his rear heel for the blow, and works the haft while the point is in the wood', async () => {
+  const chop = first('chop', /sapper/), { see } = await watch(r, u.id); let flat = 9, ball = 0, low = 9, high = 0; for (let t = chop - 60; t < chop; t++) see(t);
+  for (let t = chop; t < chop + 160; t++) { const d = see(t)!; pose(r, u.b.slot, t, frameAt(r, t), A); if (Math.floor(A[8]) !== 1) continue; const p = A[8] % 1, heel = d.boots[0].y - d.boots[1].y; if (p > .3 && p < .42) flat = Math.min(flat, heel); if (p > .57 && p < .75) { ball = Math.max(ball, heel); low = Math.min(low, d.hips.y); high = Math.max(high, d.hips.y); } }
+  assert.ok(flat < .01 && ball > .04, `the rear ankle is ${flat.toFixed(2)} m higher as he loads it and ${ball.toFixed(2)} as he drives`); assert.ok(high - low > .012, `his hips stay within ${((high - low) * 100).toFixed(1)} cm while the pick is stuck`);
 });
 test('the chips fly from the face of the post that he strikes, and not from inside it', () => {
   const e = r.frames.flatMap(f => f.exchanges ?? []).find(x => x.result === 'chop' && x.from === u.b.slot)!, from: number[][] = []; for (const id of ['post-2', u.id]) { pose(r, slotOf(id), e.tick, frameAt(r, e.tick), A); from.push([A[0], A[2]]); }
@@ -107,4 +114,22 @@ test('whoever comes off the deck has let go of his bow, and does not land on his
 test('whoever slid down with his head up the slope has turned round by the time he strikes, and does not go over through standing', () => {
   const b = r.bodies.find(b => b?.id === 'archer-1')!, falls = r.events.find(e => e.type === 'fall' && e.id === b.id)!.tick, way = (t: number) => { const f = footingOf(r, b, t, 0)!; assert.ok(f.how !== 2, 'he slides head up'); return Math.atan2(f.side, f.ahead); };
   const by = Math.cos(way(falls + 26) - way(falls)); assert.ok(by < -.7, `he has turned by ${(Math.acos(by) * 57.3).toFixed(0)} degrees`);
+});
+test('whoever is under a deck that comes down stays low whatever else he was about, and whoever slides down it works with arms and legs', () => {
+  const f = (o: Partial<Footing>): Footing => ({ slip: 0, ahead: 0, side: 0, air: 0, duck: 0, lie: 0, how: 0, slope: 0, gap: 0, floor: 0, ...o });
+  try {
+    takesFooting(f({ duck: 1 })); for (const code of [ANIM.move, ANIM.strike, ANIM.shield, ANIM.work]) { J.fill(0); scrambles(code, .3, 0, 1, .3); assert.ok(J[TP] > .8 && J[HY] < -.25, `act ${code}: he bends ${J[TP].toFixed(2)} and sinks ${J[HY].toFixed(2)}`); }
+    for (const how of [0, 1, 2]) {
+      takesFooting(f({ slip: 1, lie: 1, how, slope: .8 })); let least = 9, folds = 0; const arm = [9, -9]; for (let i = 0; i < 60; i++) { J.fill(0); scrambles(ANIM.move, 0, 0, i / 60, .3); folds += (J[RK] + J[LK]) / 120; least = Math.min(least, J[RK] + J[LK]); arm[0] = Math.min(arm[0], J[RX]); arm[1] = Math.max(arm[1], J[RX]); }
+      assert.ok(least > 1.5 && folds > 1.2, `manner ${how}: his knees are bent ${folds.toFixed(2)}`); assert.ok(arm[1] - arm[0] > .9, `manner ${how}: his arm moves through ${(arm[1] - arm[0]).toFixed(2)}`);
+    }
+  } finally { takesFooting(); }
+});
+test('whoever rolls up on the ground face down does it on his knees, with his head over the ground, and a hand is off the haft before the back bends', async () => {
+  const f = (o: Partial<Footing>): Footing => ({ slip: 0, ahead: 0, side: 0, air: 0, duck: 0, lie: 0, how: 0, slope: 0, gap: 0, floor: 0, ...o }), at = new Vector3(0, .2, 0), to = new Quaternion();
+  lays(f({ slip: 1, ahead: 1, lie: 1, how: 1, slope: .05, tuck: 1 }), at, to, 1.74); const hips = new Vector3(0, .84, 0).applyQuaternion(to).add(at).y; assert.ok(hips > .55, `his hips are ${hips.toFixed(2)} m up with his head under them`);
+  try { takesFooting(f({ duck: .4 })); J.fill(0); J[GL] = 1; scrambles(ANIM.move, 0, 0, 1, .3); assert.ok(J[GL] < .01, `he still holds on by ${J[GL].toFixed(2)}`); } finally { takesFooting(); }
+  const id = 'archer-1', falls = r.events.find(e => e.type === 'fall' && e.id === id)!.tick, { see } = await watch(r, id); let low = 9, jump = 0, was: Vector3 | undefined, before = 0;
+  for (let t = falls - 40; t < falls + 90; t++) { const d = see(t)!, by = was ? d.hips.distanceTo(was) : 0; low = Math.min(low, d.head.y); if (was) jump = Math.max(jump, by - before); was = d.hips.clone(); before = by; }
+  assert.ok(low > -.05, `his head goes ${(-low).toFixed(2)} m into the ground`); assert.ok(jump < .12, `his hips jump ${jump.toFixed(2)} m`);
 });
