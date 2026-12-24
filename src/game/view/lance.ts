@@ -16,7 +16,8 @@ const REACH = 2.62, HAND = [-.37, 1.05, .3] as const, SIZE = 1.04;
 export const STUB = 8, DRAWN = 46;
 interface Charge { /** the tick the lance is gone from his hand */ tick: number; /** whom it hit: his slot */ foe: number }
 const runs = new WeakMap<Recording, { events: number; slams: Map<string, { tick: number; foe: number }>; seen: Map<string, { n: number; ridden: boolean; run?: Charge }> }>();
-const A = new Float32Array(POSE), B = new Float32Array(POSE), C = new Float32Array(POSE), V = new Vector3(), W = new Vector3(), M = new Matrix4(), Q = new Quaternion(), S = new Vector3(), E = new Euler(0, 0, 0, 'YXZ'), D = new Quaternion(), ridden = still('warhorse');
+const A = new Float32Array(POSE), B = new Float32Array(POSE), C = new Float32Array(POSE), V = new Vector3(), W = new Vector3(), M = new Matrix4(), Q = new Quaternion(), S = new Vector3(), E = new Euler(0, 0, 0, 'YXZ'), D = new Quaternion();
+let ridden: ReturnType<typeof still> | undefined; // made at first use: these files load one another in a ring
 const at = (r: Recording, slot: number, t: number, out: Float32Array) => slot >= 0 && pose(r, slot, t, frameAt(r, t), out);
 const heading = (a: ArrayLike<number>) => Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]));
 /** The end of his charge, as far as it is known yet. */
@@ -84,7 +85,7 @@ export function splinters(r: Recording, tick: number, put: (s: Part, m: Matrix4)
     fly('lanceHead', px, py, pz, 3 * fx + 2 * fz, 2.6, 3 * fz - 2 * fx, .1, -1);
     if (n < 80) for (let i = 0; i < 11; i++) { const a = i * 2.4 + b.slot, v = 1.4 + i % 3 * .9; fly('lanceButt', hx + .9 * fx, hy, hz + .9 * fz, 2.4 * fx - sx + v * Math.cos(a), 1.2 + i % 4 * .9, 2.4 * fz - sz + v * Math.sin(a), a, i % 2 ? 2 : -2, .16 + .05 * (i % 3), .4); }
     if (n >= STUB && at(r, b.slot, run.tick + STUB, B)) { // it drops where he lets go of it, and goes on a little the way he rides
-      const t0 = STUB / HZ, vx = .7 * (B[0] - A[0]) / t0 - .9 * sx, vz = .7 * (B[2] - A[2]) / t0 - .9 * sz, leans = tilts(stateAt(r, mountOf(r, b), 'warhorse', run.tick + STUB, seedOf(r.bodies[mountOf(r, b)]?.id ?? ''), ridden)); at(r, mountOf(r, b), run.tick + STUB, C); const way = heading(C);
+      const t0 = STUB / HZ, vx = .7 * (B[0] - A[0]) / t0 - .9 * sx, vz = .7 * (B[2] - A[2]) / t0 - .9 * sz, leans = tilts(stateAt(r, mountOf(r, b), 'warhorse', run.tick + STUB, seedOf(r.bodies[mountOf(r, b)]?.id ?? ''), ridden ??= still('warhorse'))); at(r, mountOf(r, b), run.tick + STUB, C); const way = heading(C);
       // out of the very hand that held it: up in the saddle, and leaning with the horse
       Q.setFromEuler(E.set(0, way, 0)).multiply(D.setFromEuler(E.set(0, 0, leans))); V.set(-.46, 1.88, .24).applyQuaternion(Q).add(W.set(B[0], floor - .04, B[2])); Q.multiply(D.setFromEuler(E.set(-.6, 0, 0)));
       const land = Math.sqrt(2 * Math.max(.01, V.y - floor) / 9.8), u = t - t0, f = Math.min(1, u / land), on = Math.min(u, land) + .1 * (1 - Math.exp(-6 * Math.max(0, u - land)));
