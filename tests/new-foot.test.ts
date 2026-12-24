@@ -126,3 +126,8 @@ test('one who is called up starts from the very pose he lay dead in, whether it 
   const played = await lies('z'); let last; for (let t = 201; t <= 225; t++) last = played(t); (await lies('z'))(225)!.forEach((v, i) => assert.ok(v.distanceTo(last![i]) < .01, 'the same from cold'));
   assert.ok((await lies('a'))(208), 'the dead man is still to be seen, fading'); assert.ok(!(await lies('a'))(250), 'and then he is not');
 });
+test('an arrow does not sit the necromancer down on nothing: struck and alive he stays over his feet', async () => {
+  const { watch } = await import('./over-wall.lab.ts'), r = record('necromancer', 200, 120); Object.assign(r, { scenario: { moats: [], groups: [], engines: [], solids: [], structures: [] }, blueprint: { pieces: [], fastenings: [], units: [], rubble: [], seed: 1 } });
+  r.events = [{ tick: 60, type: 'hurt', id: 'a', contacts: [], observed: '', inferred: 'Struck', pos: [0, 0, 0] }]; const w = await watch(r, 'a'); let stood = 0, back = 0; for (let t = 40; t < 90; t++) { const { z } = w.see(t)!.hips; if (t === 60) stood = z; else if (t > 60) back = Math.max(back, stood - z); }
+  assert.ok(back > .02 && back < .1, `his hips go back ${back.toFixed(2)} m`);
+});

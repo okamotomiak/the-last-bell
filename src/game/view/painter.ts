@@ -88,13 +88,13 @@ export interface PaintState {
   flag?: V3 | null;
 }
 const blockTint = new THREE.Color();
-/** Got up again at the call of a necromancer: nothing is left lying there. */
 /** Whoever lay where one of the risen came from, with `at` left as he lay then. */
 function corpseOf(r: Recording, z: BodyMeta, at: Float32Array) {
   const f = frameAt(r, z.born), o = pose(r, z.slot, z.born + 2, frameAt(r, z.born + 2), at) ? [at[0], at[2]] : undefined; let near = 1, best: BodyMeta | undefined; if (!o) return;
   for (const c of r.bodies) if (c?.kind === 'unit' && c !== z && c.type !== 'zombie' && !hulk(c.type) && c.slot >= 0 && c.born < z.born && c.died >= z.born && pose(r, c.slot, z.born, f, at) && Math.floor(at[8] + 1e-3) === ANIM.down) { const d = Math.hypot(at[0] - o[0], at[2] - o[1]); if (d < near) { near = d; best = c; } }
   if (best) pose(r, best.slot, z.born, f, at); return best;
 }
+/** Got up again at the call of a necromancer: nothing is left lying there. */
 const risen = (r: Recording, b: BodyMeta, at: ArrayLike<number>) => r.bodies.some(z => { if (z?.type !== 'zombie' || Math.abs(z.born - b.died) > 2) return false; const f = r.frames[frameAt(r, z.born + 2)], o = z.slot * STRIDE; return z.slot < f.n && Math.hypot(f.xf[o] / QP - at[0], f.xf[o + 2] / QP - at[2]) < 1; });
 const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['type'], side: BodyMeta['side'] = 'home', frame = false): BodyMeta => ({ slot: -1, id, parent: null, kind, dims, born: 0, died: Infinity, frame, cut: [false, false], type, side });
 const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
@@ -1106,7 +1106,7 @@ export class Painter {
     const duel = this.idx ? this.onGuard(this.duels, b.slot, code, flop, s.tick) : undefined;
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
-    const flinch = down || over || code === ANIM.sweep || duel?.incoming?.result === 'hit' || duel?.hurt ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    const flinch = down || over || code === ANIM.sweep || duel?.incoming?.result === 'hit' || duel?.hurt ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : b.type === 'necromancer' ? -.08 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     // Placement previews have no recorded body. Reading slot -1 would give
     // the skeleton NaN joint angles once enough frames exist for momentum.
     if (code === ANIM.shoot && riding > .5 && this.dornaks.landing(a[8] - code)) { code = ANIM.move; speed = 0; }
