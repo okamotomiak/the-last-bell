@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { drawn, flown } from './wings.lab.ts';
+import type { Vector3 } from 'three';
+import { frameAt, pose, POSE } from '../src/game/recording.ts';
+import { faces } from '../src/game/view/swarmed.ts';
+import { QQ, STRIDE } from '../src/sim/tune.ts';
+import { drawn, flown, together } from './wings.lab.ts';
 
 type Drawn = Awaited<ReturnType<typeof drawn>>;
 /** Where a joint is against the hips. */
@@ -20,4 +24,17 @@ test('a griffin sinks on its legs before the recording lifts it, springs with it
 test('a griffin that has landed shakes its feathers out and is out of breath, once', async () => {
   const d = await drawn(flown('griffin', 260, t => ({ y: Math.max(0, 2 - t * .03), code: t < 66 ? 14.3 : 0 })), 'griffin-1'), heard: string[] = []; for (let t = 40; t < 260; t++) { d.draw(t); for (const n of d.mounts.noises.splice(0)) if (n.what === 'ruffle' || n.what === 'beastbreath') heard.push(n.what); }
   assert.deepEqual(heard, ['ruffle', 'beastbreath']);
+});
+/** Bats round a head low over the ground, in circles, and an archer who faces a different one at every moment. */
+const swarm = (turns: (t: number) => number) => {
+  const r = together(flown('batSwarm', 400, t => ({ x: Math.sin(t * .05), y: -.3, z: Math.cos(t * .05), code: 19.5 })), flown('batSwarm', 400, t => ({ y: 0, code: 1 + (t % 80) / 80 })));
+  Object.assign(r.bodies[1], { id: 'archer-1', type: 'archer', side: 'home', dims: [.25, .57, .25] }); for (const f of r.frames) { f.xf[STRIDE + 4] = Math.sin(turns(f.tick) / 2) * QQ; f.xf[STRIDE + 6] = Math.cos(turns(f.tick) / 2) * QQ; } return r;
+};
+test('a bat goes in dashes with a stop after each, and never through the ground', async () => {
+  const d = await drawn(swarm(() => 0), 'batSwarm-1'), by: number[] = []; let was: Vector3 | undefined; for (let t = 60; t < 360; t++) { const p = d.draw(t).position.clone(); assert.ok(p.y > .3, `${p.y} over the ground at ${t}`); if (was) by.push(p.distanceTo(was)); was = p; }
+  by.sort((a, b) => a - b); assert.ok(by[20] < .012 && by[280] > .1, `one even glide: ${by[20]} to ${by[280]}`);
+});
+test('an archer among bats turns no faster than his feet can follow, and faces where each blow goes', () => {
+  const r = swarm(t => t * .13), at = (t: number) => { const a = new Float32Array(POSE); pose(r, 1, t, frameAt(r, t), a); const yaw = 2 * Math.atan2(a[4], a[6]); faces(r, r.bodies[1], t, a); return [2 * Math.atan2(a[4], a[6]), yaw]; }, off = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  let most = 0, still = 0; for (let t = 130; t < 300; t++) { const by = off(at(t)[0], at(t - 1)[0]); most = Math.max(most, by); if (by < .004) still++; } assert.ok(most < .135 && still > 60, `turns ${most} in a tick, stands ${still}`); const [a, b] = at(126); assert.ok(off(a, b) < .01, 'not where he hits');
 });

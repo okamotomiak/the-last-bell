@@ -155,8 +155,8 @@ function cringes(b: Beset, rides: boolean) {
 /** Bats in his face: he sinks, turns the face away from them, holds a forearm over his eyes and beats at them over his head with the other hand. Whoever is aiming keeps the hands at it. */
 export function ducks(b: Beset, code: number, time: number, seed: number, rides = false) {
   if (b.lands) return recoils(b, code, rides); if (b.over) return cringes(b, rides);
-  const aims = code === ANIM.shoot, by = b.by * (aims ? .45 : 1), a = time * 7.5 + seed * 20, s = Math.sin(a), k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : by * (.12 + .05 * Math.sin(a * .31)); /* the horse carries him: he keeps his seat, and his bow on the mark */ if (rides && aims) { k(HP, .3); return; }
-  J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; if (!aims) J[TP] *= 1 - .8 * by; /* he fights what is over him, not the floor */ J[TP] += (.08 + .1 * b.front) * by; J[TR] += (.13 * b.side + .17 * Math.sin(time * 2.7 + seed * 12)) * by; k(HP, aims ? .3 : -.08); k(HW, (b.side < 0 ? .75 : -.75) + .15 * s); if (aims) return;
+  const aims = code === ANIM.shoot, by = b.by * (aims ? .45 : 1), a = time * 7.5 + seed * 20, s = Math.sin(a), k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : by * (.08 + .13 * by + .05 * Math.sin(a * .31)); /* the horse carries him: he keeps his seat, and his bow on the mark */ if (rides && aims) { k(HP, .3); return; }
+  J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; if (!aims) J[TP] *= 1 - .8 * by; /* he fights what is over him, not the floor */ J[TP] += (.08 + .1 * b.front) * by; J[TR] += (.13 * b.side + .17 * Math.sin(time * 2.7 + seed * 12)) * by; k(HP, aims ? .3 : -.08); k(HW, -.75 * clamp(b.side * 2.5, -1, 1) + .15 * s); if (aims) return; J[TY] -= .42 * clamp(b.side * 2, -1, 1) * by; /* and the shoulders go round with it */
   J[GL] *= 1 - by; k(LX, -1.5 - .12 * s); k(LE, -1.95); k(LZ, -.3); k(LY, -.5);
   J[GR] *= 1 - by; k(RX, -2 - .6 * s); k(RE, -.95 - .55 * Math.cos(a)); k(RZ, -.3 - .4 * Math.sin(a * .53));
 }
