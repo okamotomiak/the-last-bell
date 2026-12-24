@@ -615,7 +615,7 @@ raider('batSwarm', [['Army', 'Classic'], ['In a swarm', '5 bats'], ['Harm', 'Nex
 });
 raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', 'Reaches both sides']], {
   what: 'A goblin with a keg of powder on its back and no plan for afterwards.',
-  how: ['It runs at the thickest crowd it can find, stops, lights the fuse and blows up.', 'Any hit while the fuse burns puts it out. If the goblin falls on the way, the keg stays quiet.'],
+  how: ['It runs at the thickest crowd it can find, stops to light the fuse, then dives at them as the keg blows up.', 'Any hit while the fuse burns puts it out. If the goblin falls on the way, the keg stays quiet.'],
   steps: ['Small, fast and leaning forward.', 'It stops and a spark appears.', 'One second later everyone near it is on the ground.'],
   good: ['Guards packed into a gate', 'A row of pikes, shoulder to shoulder'],
   bad: ['Shoot it early. It has little health', 'Hit it once while the fuse burns', 'Leave a step of space between your people'], also: ['archer', 'pikeman', 'caltrops'],
@@ -639,7 +639,7 @@ raider('necromancer', [['Army', 'Fantasy'], ['Raises', 'Each of the fallen once'
 });
 raider('harpy', [['Army', 'Fantasy'], ['Takes', 'Somebody who stands alone']], {
   what: 'Half woman, half bird of prey. She picks up whoever stands alone and flies off with them.',
-  how: ['She circles, looking for an archer or a guard with nobody next to them. She dives, takes hold with both feet and carries them out of the castle.', 'If she is hit hard enough or killed, she lets go. A giant eagle can take her captive back.'],
+  how: ['She circles, looking for an archer or a guard with nobody next to them. She dives, takes hold with both feet and carries them out of the castle.', 'If she is hit hard enough or killed, she lets go. A giant eagle can take her captive back, and it fights her if she has none.'],
   steps: ['She circles high over the wall.', 'She folds her wings and drops.', 'She climbs away slowly, because people are heavy.'],
   good: ['One archer on one tower', 'A sentry at the far end of a wall'],
   bad: ['Post people in pairs. She leaves pairs alone', 'Shoot while she is carrying someone and slow'], also: ['archer', 'giantEagle', 'batSwarm'],
@@ -666,9 +666,9 @@ helper('reliefCavalry', calling('horn'), {
 });
 helper('giantEagle', calling('eagle'), {
   what: 'One eagle, one favour. It comes when called, does one job and flies home.',
-  how: ['If a harpy has carried somebody off, the eagle takes them back and sets them down on their feet.', 'Otherwise it circles over the raiders and strikes at engine crews who have no cover.'],
+  how: ['If a harpy has carried somebody off, the eagle takes them back and sets them down on their feet.', 'If there is a harpy or a wyvern about, the two go for each other in the air. The eagle usually beats a harpy. Against a wyvern it is an even fight.', 'Otherwise it circles over the raiders and strikes at engine crews who have no cover.'],
   steps: ['Buy an eagle call before a wave in Survival. In The Long Siege, research High eyrie.', 'Save it for a harpy, or for a catapult you cannot reach.', 'Press Call the eagle.'],
-  good: ['Bringing back a captive', 'Catapult crews in the open'], bad: ['Bowmen', 'Crews under a roof, like the ones in a ram'], also: ['harpy', 'crew', 'griffinKnight'],
+  good: ['Bringing back a captive', 'Catapult crews in the open'], bad: ['Bowmen', 'Crews under a roof, like the ones in a ram'], also: ['harpy', 'wyvern', 'crew', 'griffinKnight'],
   know: { text: 'A golden eagle in a dive can reach 240 to 320 kilometres an hour. That is as fast as a racing car.', source: 'Wikipedia, Golden eagle', url: 'https://en.wikipedia.org/wiki/Golden_eagle' },
 });
 helper('warhorse', [['Carries', 'A relief knight']], {

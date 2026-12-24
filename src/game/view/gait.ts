@@ -140,7 +140,6 @@ const pike = manner({ pike: 1 }, { jog: 1 }, 2.75); // his own march, with the p
 const sly = manner({ stalk: 1 }, { dash: 1 }, 1.66); // her own walk and run
 const bolts = manner({ level: 1 }, { lope: 1 }, 1.66); // his own, with the crossbow level before him
 const giant = manner({ giant: 1 }, { giant: 1 }, 9); // his own walk, and he never runs
-const laden = manner({ heavy: 1 }, { jog: .35, heavy: .65 }, 1.81); // a keg on the back
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
 /** Those with strides of their own out of the animated sets: how they walk, how they run and where one turns into the other, and how they go when slow. */
 const own1 = (walk: Folk, run: Folk, at: number, slow?: Folk, under = 0) => manner({ [walk]: 1 }, { [run]: 1 }, at, undefined, 0, slow && { [slow]: 1 }, under);
@@ -152,7 +151,7 @@ const manners: Record<string, Manner | undefined> = {
   'ladder:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Front', 1.05), 'ladder+:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Rear', 1.05), mason: own1('mason.Walk', 'mason.Run', 1.75), crew, villager: house('villager.Walk_Brisk'),
   goodwife: house('villager.Walk_Brisk'), 'goodwife+': house('villager.Strut'), man: house('farmer.Walk_Axe'), 'man+': house('farmer.Strut'), 'goodwife:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3), 'man:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3),
   'goodwife:carry': lugs('villager.Carry_Sheaf'), 'goodwife:water': lugs('villager.Carry_Bucket'), 'man:carry': lugs('farmer.Carry_Sack'), 'man:water': lugs('villager.Carry_Bucket'),
-  guard: soldier, footman: soldier, captain: own1('captain.March', 'captain.Run', 1.66), knight: soldier, crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: burdened, orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, powderGoblin: laden, necromancer: burdened, troll: brute, zombie: dead };
+  guard: soldier, footman: soldier, captain: own1('captain.March', 'captain.Run', 1.66), knight: soldier, crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: burdened, orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, powderGoblin: own1('goblin.Sneak', 'goblin.Torch_Run', 1.6), necromancer: burdened, troll: brute, zombie: dead };
 
 const found = new Map<string, Manner | undefined>();
 /** The nearest thing on the list: their own way at this act, anybody's of their kind, or just how their kind walks. */
@@ -308,7 +307,7 @@ export const newLeg = (): Leg => ({ thigh: new T.Matrix4(), shin: new T.Matrix4(
 /** Where a boot stands in the world, and how far that is from where the pose alone would put it. step: 0 standing, up to 1 while it is
     carried to a new spot. idle: ticks it has stood a little out of place. */
 /** Something heard where it happens: a boot or paw coming down, a bow drawn, a crossbow spanned, a wing beating down, a flyer coming down on its feet. */
-export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span' | 'latch' | 'edge' | 'land' | 'haul' | 'growl' | 'wing' | 'settle' | 'jaws' | 'startle' | 'ruffle' | 'beastbreath'; type: string; speed: number }
+export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span' | 'latch' | 'edge' | 'land' | 'haul' | 'growl' | 'wing' | 'settle' | 'jaws' | 'startle' | 'ruffle' | 'beastbreath' | 'cry'; type: string; speed: number }
 export interface Foot { /** Ticks since it last stood. */ air: number; /** How far it is kept off the ground because it still travels. */ up: number; x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; step: number; idle: number; fx: number; fz: number; fyaw: number }
 export const newFoot = (): Foot => ({ air: 0, up: 0, x: NaN, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, step: 0, idle: 0, fx: 0, fz: 0, fyaw: 0 });
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

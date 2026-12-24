@@ -9,6 +9,7 @@ import { Painter } from '../src/game/view/painter.ts';
 import { newRecording, type Recording } from '../src/game/recording.ts';
 import { D, yard } from './people.lab.ts';
 import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
+import { PAWS, embody, id } from './warg.lab.ts';
 import type { Wound } from '../src/sim/wounds.ts';
 
 const cue = (f: Fate, name: string) => f.cues.filter(c => c[1] === name).map(c => c[0] - 100);
@@ -73,7 +74,7 @@ function stage(cast: [Partial<BodyMeta>, Path][], ticks: number, more: Partial<R
   const r = newRecording(1, D('timber', []), yard([])), p = new Painter(), people = p.people, m = new Matrix4(), v = new Vector3(); people.gore = true;
   r.bodies = cast.map(([b], slot) => ({ slot, kind: 'unit', side: 'raid', parent: null, dims: [.27, .6, .27], born: 0, died: Infinity, frame: false, cut: [false, false], ...b }) as BodyMeta);
   for (let tick = 0; tick <= ticks; tick += 3) { const xf = new Int16Array(STRIDE * cast.length); cast.forEach(([, f], i) => { const { p: [x, y, z], q = new Quaternion(), aux = 0, hp = 1 } = f(tick); [x * QP, y * QP, z * QP, q.x * QQ, q.y * QQ, q.z * QQ, q.w * QQ, 0, aux * QS / 2, hp * QS].forEach((n, k) => { xf[i * STRIDE + k] = Math.round(n); }); }); r.frames.push({ tick, n: cast.length, xf }); }
-  Object.assign(r, more); const actors = people['actors']; for (const b of r.bodies) if (b.kind === 'unit') actors[b.type as 'footman']['binds'] = Array.from({ length: b.type === 'warg' ? 16 : 14 }, () => new Matrix4());
+  Object.assign(r, more); const actors = people['actors']; for (const b of r.bodies) if (b.type === 'warg') embody(people); else if (b.kind === 'unit') actors[b.type as 'footman']['binds'] = Array.from({ length: 14 }, () => new Matrix4());
   const draw = (tick: number) => p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null });
   /** a point on a joint of the first body of that kind */
   const at = (type: string, joint: number, x = 0, y = 0, z = 0) => v.set(x, y, z).applyMatrix4(m.fromArray(actors[type as 'footman']['poses'].value.image.data as Float32Array, joint * 16)).clone();
@@ -102,7 +103,7 @@ test('a warg that is knocked over but lives keeps its paws on the ground and doe
   try {
     let was: Vector3 | undefined, turn = 0;
     for (let t = 40; t < 280; t++) {
-      s.draw(t); const paw = Math.min(...[6, 9, 12, 15].map(j => s.at('warg', j).y)), way = s.at('warg', 0, 0, 0, 1).sub(s.at('warg', 0)).setY(0).normalize();
+      s.draw(t); const paw = Math.min(...PAWS.map(j => s.at('warg', j).y)), way = s.at('warg', id('body'), 0, 0, 1).sub(s.at('warg', id('body'))).setY(0).normalize();
       if (t > 60) assert.ok(paw < .2 && paw > -.2, `the lowest paw is at ${paw} on tick ${t}`);
       if (was) turn = Math.max(turn, was.angleTo(way)); was = way;
     }
@@ -125,7 +126,7 @@ test('a warg that bites the body has it between its teeth', () => {
     [{ id: 'a', type: 'archer' }, t => { const u = Math.min(1, Math.max(0, t - 100) / 90) ** 3; return { p: [0, .27 + .6 * Math.cos(1.5 * u), 0], q: lean(1, 0, -1.5 * u), aux: t >= 100 ? ANIM.down : 0, hp: t >= 100 ? 0 : 1 }; }]], 240, last('a', 'w', 'body', 'cut'));
   try {
     const m = fateAt(s.r, 'a', 200)?.maul; assert.ok(m, 'not held'); let sum = 0, n = 0;
-    for (let t = 110; t < 138; t++) { s.draw(t); const d = s.at('warg', 1, 0, -.33, .36).distanceTo(s.at('archer', 0, 0, .42)); sum += d; n++; assert.ok(d < .3, `${d} from the teeth on tick ${t}`); }
+    for (let t = 110; t < 138; t++) { s.draw(t); const d = new Vector3().setFromMatrixPosition(s.p.people['jaws'].get('w')!).distanceTo(s.at('archer', 0, 0, .42)); sum += d; n++; assert.ok(d < .3, `${d} from the teeth on tick ${t}`); }
     assert.ok(sum / n < .22, `${sum / n} from the teeth on average`);
   } finally { s.p.dispose(); }
 });

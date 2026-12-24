@@ -1,7 +1,7 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import { stirs } from './rises.ts';
 import { SETTLES, under } from './shooting.ts';
-import { FLINT, WICK } from './footPoses.ts';
+import { WICK } from './footPoses.ts';
 import { heels } from './pikework.ts';
 import { strikes } from './unhorsed.ts';
 import { clods } from './clods.ts';
@@ -10,7 +10,7 @@ import { SWIM } from '../../sim/zombear.ts';
 import { CHEST } from './dornakMotion.ts';
 import { Climbs } from './zombearMotion.ts';
 import { ARMED, BEATS, STUMPS, fateAt, closed, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
-import { tornOff } from './creatureLimbs.ts';
+import { floorUnder, tornOff, type Loss } from './creatureLimbs.ts';
 import { jerked, maw, teeth } from './bites.ts';
 import { STRIKES, bowled, grounded, lifted, shoved } from './deaths.ts';
 import { bloodMaps, groundShader } from './blood.ts';
@@ -34,6 +34,10 @@ const WAKE = 26, afloat = new Float32Array(POSE); // ticks between the ripples a
 const squeezed = (f: Fate, tick: number) => f.pressed === undefined ? -1 : (tick - f.pressed) / HZ;
 /** A neck that only snapped hardly bleeds. */
 const dry = (f: Fate | undefined, w: Wound) => w.part === 'head' && closed(f);
+/** How a part that came off falls: not known while somebody still has hold of it. */
+const falling = (f: Loss | Fate): Fate | undefined => 'held' in f ? f.drop : f;
+/** The great beasts: they tear at each other, and that is bloodier than a blade. */
+const FLYERS = new Set(['giantEagle', 'wyvern', 'harpy']), great = (b?: BodyMeta) => !!b && (b.animal === 'bear' || b.type === 'zombear' || FLYERS.has(b.type ?? ''));
 const BQ = new THREE.Quaternion(), BV = new THREE.Vector3();
 export const air = { uLight: { value: new THREE.Color('#fff') }, uPx: { value: 1 } };
 const VERT = /* glsl */ `
@@ -257,10 +261,10 @@ export class Particles {
     this.dust([p[0], .1, p[2]], late, k + 5, 14, cDUST, 3.4, .8, .35, .3, 1.4);
   }
   /** The end of a fuse as it burns: a white point in a glow, sparks that fly off it and a thread of smoke. */
-  private spits(f: { x: number; y: number; z: number }, time: number, struck = false) {
-    const on = .8 + .2 * Math.sin(time * 47), n = struck ? 5 : 8; this.put(HALO, f.x, f.y, f.z, (struck ? .05 : .075) * on, cGLOW[0], .55, 1); this.put(HALO, f.x, f.y, f.z, .026, WHITE, 1, 1);
+  private spits(f: { x: number; y: number; z: number }, time: number) {
+    const on = .8 + .2 * Math.sin(time * 47), n = 8; this.put(HALO, f.x, f.y, f.z, .075 * on, cGLOW[0], .55, 1); this.put(HALO, f.x, f.y, f.z, .026, WHITE, 1, 1);
     for (let j = 0; j < (this.reduced ? 3 : n); j++) { const c = time / .24 + j / n, id = Math.floor(c), t = (c - id) * .24, a = hash(id, j) * 6.283, v = .5 + .8 * hash(id, j + 31), up = 1.5 * hash(id, j + 57); this.put(SPARK, f.x + Math.cos(a) * v * t, f.y + (up - 4.9 * t) * t, f.z + Math.sin(a) * v * t, .017, cMORTAR[j % 2], 1 - t / .24, 1, 0, 0, v * Math.cos(a), up - 9.8 * t, v * Math.sin(a), .022); }
-    if (!struck) for (let j = 0; j < (this.reduced ? 1 : 4); j++) { const u = (time * 1.3 + j / 4) % 1; this.put(PUFF, f.x + .08 * Math.sin(j * 2 + time), f.y + .05 + .55 * u, f.z, .03 + .08 * u, cPOWDER[j % 3], .3 * (1 - u), 0, u * 2, j / 4); }
+    for (let j = 0; j < (this.reduced ? 1 : 4); j++) { const u = (time * 1.3 + j / 4) % 1; this.put(PUFF, f.x + .08 * Math.sin(j * 2 + time), f.y + .05 + .55 * u, f.z, .03 + .08 * u, cPOWDER[j % 3], .3 * (1 - u), 0, u * 2, j / 4); }
   }
   /** What held the join that is breaking now. Lines and catches have none. */
   private kind?: string;
@@ -498,7 +502,7 @@ export class Particles {
         if (stage < .04) continue;
       }
       if (!f.r && f.k < .08) {
-        if (Math.abs(f.k - WICK) < 1e-4 || Math.abs(f.k - FLINT) < 1e-4) { this.spits(f, time, f.k < .03); continue; }
+        if (Math.abs(f.k - WICK) < 1e-4) { this.spits(f, time); continue; }
         const w = f.k < .04 ? .5 : 1; // a wick on a helmet
         this.put(HALO, f.x, f.y, f.z, .21 * w, cGLOW[0], .56 * w, 1);
         this.put(FLAME, f.x, f.y + .025 * w, f.z, .069 * w, cFIRE[0], .95, 1, 0, time * .33);
@@ -541,7 +545,7 @@ export class Particles {
       if (w.part === 'shield' || w.how === 'burn' || w.old || slot === undefined || age > 3000 || r.bodies[slot].type === 'golem') continue;
       // what is only held in a warg's jaws does not bleed before it tears
       const bitten = w.last ? fateAt(r, w.id, tick) : undefined, opens = bitten?.maul && !bitten.maul.dog && bitten.off ? bitten.tick : w.tick; age = tick - opens;
-      const b = r.bodies[slot], k = w.tick * 31 + slot, fade = Math.min(1, (3000 - age) / 600);
+      const b = r.bodies[slot], torn = great(b) && great(r.bodies[ix.slot.get(w.by) ?? -1]), k = w.tick * 31 + slot, fade = Math.min(1, (3000 - age) / 600);
       const red = b.type === 'zombear' ? cFOUL : cBLOOD, gone = w.off ? tornOff(r, w.id, tick).find(l => l.wound === w) : undefined;
       this.tone.copy(red[0]).lerp(DRIED, Math.min(1, age / 1500));
       if (!w.last) {
@@ -551,12 +555,12 @@ export class Particles {
         for (; t.fi <= fi && t.at.length < 14 && r.frames[t.fi].tick < stop; t.fi += 4) {
           const at = r.frames[t.fi].tick, p = this.buf, l = t.at.at(-1);
           if (pose(r, slot, at, t.fi, p) && (!l || Math.hypot(p[0] - l[0], p[2] - l[2]) > .45))
-            t.at.push([p[0], sole(p, b.dims), p[2], at]);
+            t.at.push([p[0], FLYERS.has(b.type ?? '') ? floorUnder(r, at, p[0], p[2], p[1]) : sole(p, b.dims), p[2], at]);
         }
         for (let i = 0; i < t.at.length; i++) {
           const [x, base, z, at] = t.at[i]; if (at > tick) break;
           mark(x + (hash(k, i) - .5) * .25, base, z + (hash(k, i + 40) - .5) * .25,
-            .07 + .1 * hash(k, i + 80), .85 * fade, hash(k, i), i === 0 && (w.how === 'blow' || w.how === 'cut' || !!gone));
+            (.07 + .1 * hash(k, i + 80)) * (torn ? 1.7 : 1), .85 * fade, hash(k, i), i === 0 && (w.how === 'blow' || w.how === 'cut' || !!gone));
         }
         if (gone) this.under(gone, tick, k, fade, mark);
       } else if (age > 14) {
@@ -582,24 +586,26 @@ export class Particles {
       }
       if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
         const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
-        if (held) continue; /* see parts */ if (fate?.hung) { this.struck(r, fate, slot, tick, k, yaw, dry(fate, w)); continue; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big && fate?.falls && !under ? 8 : big ? 44 : w.last ? 22 : 14, red, big ? 2.5 : 1.8, big ? 0.03 : w.last ? 0.034 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
+        // it runs off whoever is up there and rains down
+        if (torn && !w.last && !this.reduced) for (let j = 1; j < 9; j++) { const t = w.tick + j * 11; if (tick >= t && tick < t + 70 && t < (ix.down.get(b.id) ?? Infinity) && pose(r, slot, t, frameAt(r, t), afloat)) this.chips([afloat[0], afloat[1] - .15, afloat[2]], (tick - t) / HZ, k + 300 + j, 3, red, .5, .036); }
+        if (held) continue; /* see parts */ if (fate?.hung) { this.struck(r, fate, slot, tick, k, yaw, dry(fate, w)); continue; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big && fate?.falls && !under ? 8 : big ? 44 : w.last ? 22 : torn ? this.reduced ? 14 : 38 : 14, red, big ? 2.5 : torn ? 2.3 : 1.8, big ? 0.03 : w.last ? 0.034 : torn ? .042 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
       }
     }
   }
   /** The pool where a creature stood when it lost a limb, and the one the limb lies in. */
   private under(f: Fate, tick: number, k: number, fade: number, mark: (x: number, base: number, z: number, radius: number, alpha: number, seed: number, large?: boolean) => void) {
-    if (!f.at) return; const K = f.size ?? 1, end = tossed(f, f.tick + 3000, partHeight(f) * K, K), age = tick - f.tick, grow = (a: number, b: number) => 1 - (1 - Math.min(1, Math.max(0, age - a) / b)) ** 3, [x, y, z] = f.at;
+    if (!f.at) return; const falls = falling(f), K = f.size ?? 1, end = tossed(falls ?? f, f.tick + 3000, partHeight(falls ?? f) * K, K), age = tick - f.tick, grow = (a: number, b: number) => 1 - (1 - Math.min(1, Math.max(0, age - a) / b)) ** 3, [x, y, z] = f.at;
     mark(x, y, z, .62 * grow(6, 90), .92 * fade, hash(k, 3), true);
     for (let i = 0; i < 8; i++) { const a = f.at[3] + f.yaw + (hash(k, i + 10) - .5) * 1.2, q = .7 + 1.6 * hash(k, i + 20); mark(x + Math.sin(a) * q, y, z + Math.cos(a) * q, .06 + .12 * hash(k, i + 30), .85 * fade * grow(8 + i * 2, 10), hash(k, i)); }
-    if (!end.wet) mark(end.x, y, end.z, .42 * grow(end.T * HZ, 150), .92 * fade, hash(k, 6), true);
+    if (falls && !end.wet) mark(end.x, falls.at![1], end.z, .42 * grow(falls.tick - f.tick + end.T * HZ, 150), .92 * fade, hash(k, 6), true);
   }
   private seat = new THREE.Vector3();
   /** A creature's limb or head comes off: a burst the way of the blow, drops off the part as it turns, and a stump that pumps ever weaker. */
   private gush(r: Recording, f: Fate, slot: number, key: string, tick: number) {
-    const b = r.bodies[slot], foul = b.type === 'zombear', cols = foul ? cFOUL : cBLOOD, slow = foul ? .5 : 1, K = f.size!, up = partHeight(f) * K, s = (tick - f.tick) / HZ, k = f.tick * 37 + slot + key.length, way = (f.at?.[3] ?? 0) + f.yaw, dx = Math.sin(way), dz = Math.cos(way), end = tossed(f, tick, up, K), from = tossed(f, f.tick, up, K), few = this.reduced ? .4 : 1;
-    const start = [from.x, from.y + (f.off!.startsWith('leg') ? .25 : .1), from.z];
-    if (s < 2) { this.chips(start, s, k, Math.round(46 * few), cols, 2 * slow, .048, dx * 2.6 * slow, 1.1 * slow, dz * 2.6 * slow); if (!foul) this.dust([start[0] + dx * .3, start[1], start[2] + dz * .3], s, k + 3, 5, cMIST, .4, .28, .5, -.5, .35); }
-    for (let j = 1; j < 9 && j * 4 < end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up, K); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cols, .5 * slow, .034); }
+    const b = r.bodies[slot], foul = b.type === 'zombear', cols = foul ? cFOUL : cBLOOD, slow = foul ? .5 : 1, rich = great(b) ? 1.9 : 1, K = f.size!, up = partHeight(f) * K, s = (tick - f.tick) / HZ, k = f.tick * 37 + slot + key.length, way = (f.at?.[3] ?? 0) + f.yaw, dx = Math.sin(way), dz = Math.cos(way), end = tossed(f, tick, up, K), from = tossed(f, f.tick, up, K), few = this.reduced ? .4 : 1;
+    const start = (f as Loss).start ?? [from.x, from.y + (f.off!.startsWith('leg') ? .25 : .1), from.z], falls = falling(f);
+    if (s < 2) { this.chips(start, s, k, Math.round(46 * few * rich), cols, 2.4 * slow, .048 * Math.sqrt(rich), dx * 2.6 * slow, 1.1 * slow, dz * 2.6 * slow); if (!foul) this.dust([start[0] + dx * .3, start[1], start[2] + dz * .3], s, k + 3, Math.round(5 * rich), cMIST, .4 * rich, .28 * rich, .5, -.5, .35); }
+    if (falls) { const up = partHeight(falls) * K, { T } = falls === f ? end : tossed(falls, tick, up, K); for (let j = 1; j < 9 && j * 4 < T * HZ; j++) { const t = falls.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(falls, t, up, K); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cols, .5 * slow, .034); } }
     for (const [x, z, at, size] of f.wash ?? []) if (tick > at) this.splash([x, 0, z], (tick - at) / HZ, k + at, size);
     // The raw end is known as it is drawn now. It sits on the body where it sat a moment ago.
     const raw = STUMPS.get(key); if (!raw || Math.abs(raw.tick - tick) > 1 || !pose(r, slot, tick, frameAt(r, tick), this.buf)) return;
@@ -607,7 +613,7 @@ export class Particles {
     for (let j = foul ? 2 : 1; j < 20; j += foul ? 2 : 1) {
       const t = f.tick + j * 14; if (tick < t || tick > t + 80 || !pose(r, slot, t, frameAt(r, t), this.buf)) continue;
       BV.copy(at).applyQuaternion(body()); const p = [this.buf[0] + BV.x, this.buf[1] + BV.y, this.buf[2] + BV.z], w = 1 - j / 21, out = Math.hypot(BV.x, BV.z) || 1, v = 1.5 * w * slow;
-      for (let q = 0; q < (foul ? 1 : 3); q++) this.chips(p, (tick - t) / HZ - q * .035, k + j * 11 + q, tick - t < q * 2.1 ? 0 : Math.round((4 + 5 * w) * few), cols, .5 * slow, .034 + .014 * hash(k, j + 20), BV.x / out * v, (f.off === 'head' ? 1.7 : .5) * w * slow, BV.z / out * v);
+      for (let q = 0; q < (foul ? 1 : 3); q++) this.chips(p, (tick - t) / HZ - q * .035, k + j * 11 + q, tick - t < q * 2.1 ? 0 : Math.round((4 + 5 * w) * few * rich), cols, .5 * slow, .034 * Math.sqrt(rich) + .014 * hash(k, j + 20), BV.x / out * v, (f.off === 'head' ? 1.7 : .5) * w * slow, BV.z / out * v);
     }
   }
   /** Limbs lost by those who fight on. */

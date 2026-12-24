@@ -3,6 +3,7 @@ import test from 'node:test';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
+import { embody } from './warg.lab.ts';
 import { HAFT, PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { pen } from '../src/game/view/batch.ts';
@@ -21,7 +22,7 @@ test('each unit has a single mesh with normalized joint weights and a complete b
     const doc = JSON.parse(file.toString('utf8', 20, end));
     assert.equal(doc.nodes[0].name, name);
     const binds: number[][] = doc.nodes[0].extras.inverseBind;
-    assert.equal(binds.length, name === 'warg' ? 16 : name === 'zombie' ? 12 : 14, name);
+    assert.equal(binds.length, name === 'warg' ? 44 : name === 'zombie' ? 12 : 14, name);
     for (const m of binds) assert.ok(Math.abs(new Matrix4().fromArray(m).determinant()) > .001, name);
     assert.equal(doc.meshes[0].primitives.length, 1);
     const attrs = doc.meshes[0].primitives[0].attributes;
@@ -49,7 +50,8 @@ test('poses stay independent across palette growth, including a turned warg and 
   try {
     for (const b of batches) b.begin();
     for (const name of names) {
-      const actor = actors[name], count = name === 'warg' ? 16 : name === 'zombie' ? 12 : 14;
+      const actor = actors[name], count = name === 'warg' ? 44 : name === 'zombie' ? 12 : 14;
+      if (name === 'warg') embody(art);
       // Use identity inverse binds to inspect the world-space sockets without a GPU.
       actor['binds'] = Array.from({ length: count }, () => new Matrix4());
       const n = name === 'zombie' ? 67 : 2;

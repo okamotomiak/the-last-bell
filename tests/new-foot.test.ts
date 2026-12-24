@@ -8,7 +8,7 @@ import { pen } from '../src/game/view/batch.ts';
 import { deathSounds } from '../src/game/view/deaths.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { choose, newShares, stepOf, strideOf } from '../src/game/view/gait.ts';
-import { GX, GY, GZ, HP, HW, HY, J, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { GP, GW, GX, GY, GZ, HP, HW, HY, J, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { ANIM, QP, QQ, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
 
@@ -39,8 +39,8 @@ test('all three of her knives go over the shoulder: out of the belt, from behind
     const belt = at(.13), back = at(.42), mid = at(.5), gone = at(.55), after = at(.68); assert.ok(belt.hand.y < .95, `belt ${belt.hand.y.toFixed(2)}`); assert.ok(back.hand.y > 1.4 && back.hand.z < -.1, `cocked at ${back.hand.toArray().map(x => x.toFixed(2))}, knife ${left}`); assert.ok(mid.turn - back.turn > .3 && mid.hand.y > 1.4, 'the shoulders are round before the hand comes down'); assert.ok(gone.hand.z > .5 && after.hand.y < .8 && after.turn - back.turn > .8, 'and all of her goes after it'); }
   thrower.left = 3;
 });
-test('the goblin reaches back to the fuse as it is lit, jumps, and holds its ears', () => {
-  act('powderGoblin', ANIM.wall, .2); assert.ok(hand(true).z < -.1 && hand(true).y > 1, `${hand(true).toArray()}`); act('powderGoblin', ANIM.wall, .8); for (const right of [true, false]) assert.ok(hand(right).distanceTo(head()) < .3, `${hand(right).distanceTo(head()).toFixed(2)} from its head`);
+test('the goblin points the torch back to the fuse as it is lit', () => {
+  act('powderGoblin', ANIM.wall, .3); const back = Math.cos(J[GW]) * Math.cos(J[GP]); assert.ok(back < -.6 && J[GY] > 1, `it points ${back.toFixed(2)}, ${J[GY].toFixed(2)} up`);
 });
 test('the necromancer rings out of his shoulders', () => {
   const s = []; for (let p = .25; p < .72; p += .01) { act('necromancer', ANIM.wall, p); s.push(J[TY]); } assert.ok(Math.max(...s) - Math.min(...s) > .9, `they turn ${(Math.max(...s) - Math.min(...s)).toFixed(2)}`);
@@ -95,7 +95,7 @@ test('the dead get up by their hands and a knee, on their feet by the time they 
 });
 test('each act is heard once, when it happens', async () => {
   const { actSounds } = await import('../src/game/view/acts.ts'), r = record('siegeGiant', 9999, 300), all = (type: string, code: number) => { r.bodies[0]!.type = type as never; for (const f of r.frames) f.xf[8] = f.tick < 60 || f.tick > 160 ? 0 : (code + (f.tick - 60) / 101) * 1500; const out = []; for (let t = 0; t < 300; t += 2) out.push(...actSounds(r, t, t + 2)); return out.map(s => s.name); };
-  assert.deepEqual(all('siegeGiant', ANIM.wall), ['heft', 'boulder', 'heft']); assert.deepEqual(all('powderGoblin', ANIM.wall).slice(0, 3), ['flint', 'flint', 'fuse']); assert.equal(all('necromancer', ANIM.wall).filter(n => n === 'knell').length, 5); assert.deepEqual(all('orc', ANIM.strike), []);
+  assert.deepEqual(all('siegeGiant', ANIM.wall), ['heft', 'boulder', 'heft']); assert.deepEqual(all('powderGoblin', ANIM.wall).slice(0, 2), ['whoosh', 'fuse']); assert.equal(all('necromancer', ANIM.wall).filter(n => n === 'knell').length, 5); assert.deepEqual(all('orc', ANIM.strike), []);
 });
 test('her head goes round with her back, and stays on her shoulders', () => {
   for (let p = 0; p < 1; p += .01) { act('stealthGrappler', ANIM.leap, p); const bent = J[HP] - J[TP] * .5; assert.ok(Math.abs(bent) < 1.5, `the neck is bent ${bent.toFixed(2)} at ${p.toFixed(2)}`); }
@@ -111,7 +111,7 @@ test('her eyes stay on the man she throws at, from the wind-up until she has rec
   assert.ok(worst < 15, `${worst.toFixed(0)} degrees off him`); thrower.left = 3;
 });
 test('the goblin runs under its keg at a pace the eye can follow', () => {
-  const w = newShares(), K = .4 /* as he is drawn in a battle */, speed = 3.6; choose(w, 1, 'powderGoblin', speed / K); const turns = speed / (strideOf(w, speed / K) * stepOf(.5, 'powderGoblin') * K); assert.ok(turns < 5.1, `${turns.toFixed(1)} strides a second`);
+  const w = newShares(), K = .52 /* as he is drawn in a battle */, speed = 3.6; choose(w, 1, 'powderGoblin', speed / K); const turns = speed / (strideOf(w, speed / K) * stepOf(.5, 'powderGoblin') * K); assert.ok(turns < 5.1, `${turns.toFixed(1)} strides a second`);
 });
 test('the staff does not swing as the necromancer is hit: it goes on from where he held it', async () => {
   const { StaffFall } = await import('../src/game/view/staffFall.ts'), art = new PeopleArt(), poles: Vector3[] = [], feet: Vector3[] = []; await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>).necromancer.load('necromancer');

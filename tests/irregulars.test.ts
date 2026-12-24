@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { D, stones } from './people.lab.ts';
 import { stage as open, type Man } from './reinforce.lab.ts';
-import { burden, TAKES } from '../src/sim/irregulars.ts';
+import { burden, LEAPS, TAKES } from '../src/sim/irregulars.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import type { Blueprint } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
@@ -48,6 +48,10 @@ test('the powder goblin lights one fuse, blows up once and scatters a packed lin
     const u = g.us.recruit('powderGoblin', 0, 9); let warned = 0; g.step(900, () => { if (u.mem.step === 'fuse') warned++; return u.state === 'down'; }); assert.ok(warned >= TAKES.fuse - 2, `${warned}\n${g.told()}`);
     g.step(200); assert.equal(g.log.filter(e => e.type === 'blast').length, 1); assert.ok(g.us.home.filter(o => o.hp < o.maxHp).length >= 2, g.told());
   } finally { g.free(); }
+});
+test('it dives at them for the last half second, and a wall stops it', () => {
+  const run = (wall: boolean) => { const g = stage(null, [['mason', 0, 0]]); try { const u = g.us.recruit('powderGoblin', 0, 9); assert.ok(g.step(1200, () => u.mem.step === 'fuse'), g.told()); g.step(LEAPS - 2); const x = u.x, z = u.z, yaw = u.yaw; if (wall) g.s.w.createCollider(g.s.R.ColliderDesc.cylinder(1, .2).setTranslation(x + Math.sin(yaw) * .55, 1, z + Math.cos(yaw) * .55)); g.step(TAKES.fuse - LEAPS); assert.equal(u.mem.step, 'fuse', g.told()); return Math.hypot(u.x - x, u.z - z); } finally { g.free(); } };
+  const open = run(false), shut = run(true); assert.ok(open > .5 && open < 1.4, `it covers ${open.toFixed(2)} m`); assert.ok(shut < .3, `and ${shut.toFixed(2)} m into a wall`);
 });
 test('a goblin killed on the way does not blow up', () => {
   const g = stage(null, [['guard', 0, 0]]); try { const u = g.us.recruit('powderGoblin', 0, 9); g.step(60); g.us.hurt(u, 5, 'x', 'Test', 'arrow'); g.step(400); assert.equal(g.log.filter(e => e.type === 'blast').length, 0); } finally { g.free(); }
