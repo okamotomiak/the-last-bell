@@ -119,7 +119,7 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Group<T extends Fighter = RaiderType> { t: number; count: number; type?: T; /** the side of the yard they come in on */ from?: 'left' | 'right'; /** whose name the first of them carries */ nameId?: string }
 // A mounted group enters together. Saved mounts can have fewer riders.
 export const DORNAK_RIDERS = 3;
-export const raidBodies = (type?: Fighter) => type === 'dornak' ? 1 + DORNAK_RIDERS : type === 'batSwarm' ? 5 : type === 'mountedArcher' || type === 'griffinKnight' || type === 'reliefCavalry' ? 2 : 1;
+export const raidBodies = (type?: FieldKind) => type === 'dornak' ? 1 + DORNAK_RIDERS : type === 'batSwarm' ? 5 : type === 'mountedArcher' || type === 'griffinKnight' || type === 'reliefCavalry' ? 2 : 1;
 /** Default raider crews, shared by the simulation, briefing and headcount. */
 export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, rocks: 0, ram: 4, tower: 4 };
 export interface EngineSpec {
@@ -161,7 +161,7 @@ export interface Scenario {
   roadOrders?: boolean;
   /** the Long Siege: stores, houses, ideas and the wave it has reached */
   village?: Village;
-  /** prebuilt castle, locked in the editor but destructible in battle */
+  /** Full-size destructible castle terrain. Challenge layouts also lock the starter pieces. */
   fixed?: true;
   /** structures outside the build grid, including arches over the gates */
   scenery?: Box[];
@@ -619,9 +619,16 @@ export const rubbleObb = (r: Rubble): OBB => ({
   h: r.kind === 'log' ? [r.dims[0], r.dims[1] / 2, r.dims[0]] : [r.dims[0] / 2, r.dims[1] / 2, r.dims[2] / 2],
   ax: [rot(r.q, WORLD[0]), rot(r.q, WORLD[1]), rot(r.q, WORLD[2])],
 });
+// Budget for bodies on screen, including the riders spawned with each Dornak.
+export const SANDBOX_TEAM_LIMIT = 240;
+export const defenderCount = (units: readonly Unit[], except?: string) =>
+  units.reduce((n, v) => n + (v.id === except ? 0 : raidBodies(v.kind)), 0);
+export const blueprintUnitLimit = (s: Scenario) => s.id === 'sandbox' ? SANDBOX_TEAM_LIMIT : 60;
+
 /** Why a defender cannot stand here, or null. */
 export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario): string | null {
-  if (s.id === 'sandbox' && units.filter(v=>v.id!==u.id).length >= 60) return 'The yard has room for 60 defenders';
+  if (s.id === 'sandbox' && defenderCount(units, u.id) + raidBodies(u.kind) > SANDBOX_TEAM_LIMIT)
+    return `The yard has room for ${SANDBOX_TEAM_LIMIT} defenders including riders`;
   if (s.convoy && u.z < -7.45) return 'Keep the cart road clear';
   if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return s.id === 'survival' ? `Your walls shelter ${s.crew}. Build more castle to make room` : `Only ${s.crew} defenders here`;
   if (u.x < s.yard.x0 || u.x > s.yard.x1) return 'Outside the yard';
@@ -722,6 +729,8 @@ function hingeError(pieces: Piece[], f: Fastening, s: Scenario) {
   return s.moats?.some(m => inRect(m, x, z)) || Math.abs(surfaceAt(x,z,[],s.terrain) - y) >= TOUCH
     ? 'Place the hinge end on solid ground' : null;
 }
+export const lockedCastle = (s: Scenario) => !!s.fixed && s.id !== 'sandbox';
+
 export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>): Blueprint {
   const fail = (m: string): never => { throw new Error(m); };
   const b = raw as Blueprint, num = (...n: unknown[]) => n.every(Number.isFinite);
@@ -756,7 +765,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (p.mounted === true) q.mounted = true;
     if (p.postHeight !== undefined) q.postHeight = p.postHeight;
     if (p.tree === true) {
-      if (s.fixed || !s.allowed.includes('logroll') || p.kind !== 'post') fail('Tree anchors are unavailable here');
+      if (lockedCastle(s) || !s.allowed.includes('logroll') || p.kind !== 'post') fail('Tree anchors are unavailable here');
       q.tree = true;
     }
     if (p.cargo !== undefined) {
@@ -764,7 +773,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       q.cargo = p.cargo;
     }
     if (p.sling) {
-      if (s.fixed || !s.allowed.includes('logroll') || !['beam','stone','plank'].includes(p.kind) ||
+      if (lockedCastle(s) || !s.allowed.includes('logroll') || !['beam','stone','plank'].includes(p.kind) ||
           typeof p.sling.left !== 'string' || typeof p.sling.right !== 'string') fail('Invalid suspended load');
       q.sling = { left: p.sling.left, right: p.sling.right };
       if (p.sling.deadfall !== undefined) {
@@ -801,7 +810,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (tieIds.has(f.id)) repeated.add(f.id);
     tieIds.add(f.id);
   }
-  if (s.fixed) fastenings.push(...s.starter.fastenings); else for (const f of b.fastenings) {
+  if (lockedCastle(s)) fastenings.push(...s.starter.fastenings); else for (const f of b.fastenings) {
     if (!f || typeof f.id !== 'string' || typeof f.a !== 'string' || typeof f.b !== 'string' || typeof f.kind !== 'string' || !Object.hasOwn(FASTEN_COST, f.kind)) fail('Bad fastening');
     const rig = f.kind === 'rope' && cleanRig(f.rig);
     if (f.hinge !== undefined && (f.hinge !== true || f.kind !== 'iron' || f.pivot || f.cable || f.rig)) fail('Invalid hinge');
@@ -828,7 +837,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.pivot && {pivot:true}), ...(f.hinge && {hinge:true}), ...(rig && { rig }) });
   }
   const units: Unit[] = [];
-  if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > 60)) fail('Bad defender list');
+  if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > blueprintUnitLimit(s))) fail('Bad defender list');
   for (const u of b.units ?? []) {
     if (!u || typeof u.id !== 'string' || typeof u.kind !== 'string' || !Object.hasOwn(UNIT_SPEC, u.kind) || !new RegExp(`^${u.kind === 'ladder' ? 'ladderman' : u.kind}-\\d{1,3}$`).test(u.id) || units.some(v => v.id === u.id)) fail('Bad defender');
     if (!(s.units ?? []).includes(u.kind)) fail(`${UNIT_SPEC[u.kind].name}s are not available in this challenge`);

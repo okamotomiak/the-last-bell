@@ -51,7 +51,19 @@ export function Slide({ label, value, min, max, step, unit = '', help, go }: { l
   useEffect(() => { if (ref.current) ref.current.value = String(value); if (out.current) out.current.textContent = show(value); }, [value]); // eslint-disable-line
   return <label className="slide" title={help}><span>{label}</span><output ref={out} className="num">{show(value)}</output><input ref={ref} className="range" type="range" min={min} max={max} step={step} defaultValue={value} onInput={e => { out.current!.textContent = show(+e.currentTarget.value); }} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />{help && <small>{help}</small>}</label>;
 }
-export const Count = ({ label, icon, badge, value, max, go }: { badge?: ReactNode; label: string; icon: string; value: number; max: number; go: (v: number) => void }) => <div className="count">{badge ?? <Icon n={icon} size={20} />}<span>{label}</span><button type="button" className="btn" aria-label={`Fewer: ${label}`} disabled={value <= 0} onClick={() => go(value - 1)}>−</button><output className="num">{value}</output><button type="button" className="btn" aria-label={`More: ${label}`} disabled={value >= max} onClick={() => go(value + 1)}>+</button></div>;
+export function Count({ label, icon, badge, value, max, go, shiftStep = 1 }: {
+  badge?: ReactNode; label: string; icon: string; value: number; max: number;
+  go: (v: number) => void; shiftStep?: number;
+}) {
+  return <div className="count">
+    {badge ?? <Icon n={icon} size={20} />}<span>{label}</span>
+    <button type="button" className="btn" aria-label={`Fewer: ${label}`} disabled={value <= 0} onClick={() => go(value - 1)}>−</button>
+    <output className="num">{value}</output>
+    <button type="button" className="btn" aria-label={`More: ${label}`} disabled={value >= max}
+      title={shiftStep > 1 ? `Shift-click to add ${shiftStep}` : undefined}
+      onClick={e => go(Math.min(max, value + (e.shiftKey ? shiftStep : 1)))}>+</button>
+  </div>;
+}
 export function Dialog({ title, close, children, className = '' }: { title: string; close: () => void; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null); useLayoutEffect(() => { const d = ref.current; d?.showModal(); return () => d?.close(); }, []); // closed while it is still on the page, so the browser gives the keyboard back
   return <dialog ref={ref} className={`panel dialog vellum ${className}`} aria-label={title} onCancel={e => { e.preventDefault(); close(); }} onClick={e => { if (e.target === ref.current) close(); }}><div className="scroll"><header><h2>{title}</h2><B n="close" label="Close" go={close} /></header>{children}</div></dialog>;

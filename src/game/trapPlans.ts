@@ -1,5 +1,6 @@
 import { canLift, cordIssue, remapGear } from '../sim/fittings.ts';
 import {
+  lockedCastle,
   wheels, FASTEN_COST, SPEC, TOUCH, cutError, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
   isKind, isTrap, nextId, nextSet, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
   type Blueprint, type Fastening, type Piece, type Scenario,
@@ -249,7 +250,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
     if(managed){p.assembly='rig-'+serial;p.designName=title(plan.name);}
     else if(pieces.length>1)p.group=set;
   }
-  if ((sc.fixed || bp.pieces.some(p => p.fixed)) && fastenings.length) error ??= 'No new fastenings in this castle';
+  if ((lockedCastle(sc) || bp.pieces.some(p => p.fixed)) && fastenings.length) error ??= 'No new fastenings in this castle';
   // Reuse import rules for allowed parts, suspension geometry and physical fastening contacts.
   if (!error) {
     try {

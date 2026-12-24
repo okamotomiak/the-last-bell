@@ -23,7 +23,7 @@ import { topple } from './wallFall.ts';
 
 const RAID = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew'] as const;
 export const act = (code: number, T = 1.1, o = 0): Anim => (t, a) => { a[8] = code + Math.min(0.999, (((t / T + o) % 1) + 1) % 1) * 0.999; };
-const walk = (dx: number, dz: number, len: number, o = 0, code = 0): Anim => (t, a) => { const L = Math.hypot(dx, dz), s = (((t * 2.1 + o * len) % len) + len) % len; a[0] += (dx / L) * s; a[2] += (dz / L) * s; a[8] = code; };
+export const walk = (dx: number, dz: number, len: number, o = 0, code = 0): Anim => (t, a) => { const L = Math.hypot(dx, dz), s = (((t * 2.1 + o * len) % len) + len) % len; a[0] += (dx / L) * s; a[2] += (dz / L) * s; a[8] = code; };
 export const burn = (k = 0.9): Anim => (t, a) => { a[8] = Math.min(k, Math.max(0, (t + 1.5) * 0.5)); };
 
 function pieces(o: Partial<Scenario>) {

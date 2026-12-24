@@ -20,8 +20,12 @@ test('a key keeps its name with Shift, on other layouts and other alphabets', ()
   assert.equal(nameOf({ key: 'Home', code: 'Numpad7' }), 'Home'); assert.equal(nameOf({ key: '7', code: 'Numpad7' }), '7');
 });
 test('changed keys replace the old ones everywhere, and a taken key is refused', () => {
-  const own = { raise: 'U' }; assert.equal(meaning(key('u'), 'build', own), 'raise'); assert.equal(meaning(key('e'), 'build', own), undefined); assert.equal(hint('raise', own), 'U'); assert.equal(hint('raise', {}), 'Page Up');
-  assert.match(clash('raise', 'R', {})!, /already/); assert.equal(clash('raise', 'U', {}), null); assert.match(clash('raise', 'Escape', {})!, /always/); assert.equal(clash('order1', '4', { order4: '' }), null);
+  assert.equal(meaning(key('u'), 'long', {}), 'order6');
+  assert.equal(meaning(key('o'), 'siege', {}), 'order7');
+  assert.match(clash('raise', 'U', {})!, /relief horn/);
+  assert.equal(clash('raise', 'U', { order6: '' }), null);
+  const own = { order6: '', raise: 'U' }; assert.equal(meaning(key('u'), 'build', own), 'raise'); assert.equal(meaning(key('e'), 'build', own), undefined); assert.equal(hint('raise', own), 'U'); assert.equal(hint('raise', {}), 'Page Up');
+  assert.match(clash('raise', 'R', {})!, /already/); assert.match(clash('raise', 'Escape', {})!, /always/); assert.equal(clash('order1', '4', { order4: '' }), null);
   assert.equal(clash('frameback', '1', {}), null, 'other places do not count'); assert.equal(hint('turn', { turn: '' }), undefined); assert.equal(hint('Ctrl Z', {}), 'Ctrl Z');
   assert.match(words('Turn it [with {turn}|] now.', false, { turn: 'K' }), /^Turn it with K now\.$/); assert.equal(words('Turn it [with {turn}|] now.', false, { turn: '' }), 'Turn it now.');
 });

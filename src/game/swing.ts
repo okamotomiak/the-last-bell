@@ -1,5 +1,6 @@
 import { wireShift } from './ropeEditor.ts';
 import {
+  lockedCastle,
   nextId,
   POST_HEIGHTS,
   obb,
@@ -42,7 +43,7 @@ export function hangRig(load: Piece, bp: Blueprint, sc: Scenario, rear?: string)
 /** Match the ordinary timber wall's brace angle, along the direction of swing.
  * Try the other face as a pair if the drawn-back side is obstructed. */
 export function snapBraces(left: Piece, right: Piece, bp: Blueprint, sc: Scenario): Ghost[] {
-  if (sc.fixed || !sc.allowed.includes('brace')) return [];
+  if (lockedCastle(sc) || !sc.allowed.includes('brace')) return [];
   const yaw = slope(left, right);
   const supports = [left, right].filter((p) => !p.tree && !p.fixed);
   // A stack is braced at its foot, not at the upper suspension attachment.

@@ -12,7 +12,7 @@ import { chooseAll, MANY, squadOf } from '../squad.ts';
 import { label, pieceLabel, type Fighter, type UnitKind } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
 import { canOrder, command, helpers, jump, leap, orderLimits, rush, seek, SPEEDS, step, toggle } from '../actions.ts';
-import { alive, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
+import { alive, creditsAt, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
 import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
 import { RAIDERS, clock, coming, isDown, isFoe, marksOf, nextWave, raidRanks, runsOf, threatAt } from '../story.ts';
 import { B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
@@ -42,7 +42,7 @@ export function Status() {
   else if (th.text !== last.current.text && (now - last.current.at > 700 || th.level === 2)) last.current = { text: th.text, at: now };
   return (
     <div className="status">
-      {r.scenario.supply && <p title="Credits left to buy ammunition"><Icon n="coin" size={18}/><b className="num">{r.scenario.supply.credits-r.events.reduce((sum,e)=>e.other==='ammo'&&e.tick<=c?sum+(e.power??0):sum,0)}</b> credits</p>}
+      {r.scenario.supply && <p title="Credits left to buy ammunition"><Icon n="coin" size={18}/><b className="num">{creditsAt(r, c)}</b> credits</p>}
       <p className="time"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b><span>{t < 0 ? '' : 's left'}</span></p>
       {r.scenario.id==='edrun-ash'?<p className="cart-count" title="At least four of six villagers must reach the carts"><b className="num">{r.events.filter(e=>e.type==='delivered'&&e.tick<=c).length}/6</b> safe · need 4</p>:r.scenario.convoy&&<p className="cart-count" title="Carts that have reached safety"><b className="num">{carts(r.scenario,over?timeOf(over.tick):t).cleared}/{r.scenario.convoy}</b> carts</p>}
       {r.scenario.must && <p className="cart-count" title={taskText(r.scenario.must)}>{r.scenario.must.type === 'machine' ? <><b className="num">{goalOf(r.scenario.must, r.blueprint, r.events, c, true).now}/{r.scenario.must.n}</b> by traps</> : <>{goalOf(r.scenario.must, r.blueprint, r.events, c, true).got ? 'Ram broken' : 'Break the ram'}</>}</p>}
