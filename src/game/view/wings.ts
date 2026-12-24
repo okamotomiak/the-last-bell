@@ -43,33 +43,35 @@ export function stance(rig: WyvernRig, r: Recording, slot: number, tick: number,
   for (const b of r.bodies) { if (b?.kind !== 'engine' || !alive(b, tick) || !pose(r, b.slot, tick, fi, it)) continue; const dx = it[0] - x, dz = it[2] - z, side = dx * cos - dz * sin, ahead = dx * sin + dz * cos, need = Math.min(.55, b.dims[0] / 2 + .5 - Math.abs(side)); if (need > 0) aside -= Math.min(1, Math.max(-1, side / .35)) * need * seg(ahead, -1.4, -.6) * (1 - seg(ahead, 1.7, 2.9)) * down; }
   aside = Math.min(.55, Math.max(-.55, aside)); const by = -Math.atan2(aside, 2.2); at.x += cos * aside; at.z -= sin * aside; rig.prey = undefined;
   if (code === ANIM.strike || code === ANIM.sweep) {
-    const long = (code === ANIM.strike ? 80 : 96), blows = indexOf(r).exchanges, from = tick - p * long; let to = -1; for (let i = since(blows, from - 4); i < blows.length && blows[i].tick <= tick; i++) if (blows[i].from === slot && blows[i].result === 'windup') to = blows[i].to;
+    const long = (code === ANIM.strike ? 80 : 96), blows = indexOf(r).exchanges, from = tick - p * long; let to = -1; for (let i = since(blows, from - 28); i < blows.length && blows[i].tick <= tick && to < 0; i++) if (blows[i].from === slot && blows[i].result === 'windup') to = blows[i].to;
     const when = Math.min(tick, from + long * .55); if (to >= 0 && pose(r, to, when, frameAt(r, when), it)) { const s = Math.sin(yaw + by), c = Math.cos(yaw + by), dx = it[0] - at.x, dz = it[2] - at.z; rig.prey = aim.set(dx * c - dz * s, it[1] + .45 - at.y, dx * s + dz * c); }
   }
   return by;
 }
 const aim = new T.Vector3();
 
-/** The claws of a flyer that has somebody: the middle between its feet, and how far back they swing. */
-export type Claws = { at: T.Vector3; yaw: number; swing: number; x: number; z: number };
-const turned = new T.Quaternion(), swung = new T.Quaternion(), ONE = new T.Vector3(1, 1, 1), low = new T.Matrix4(), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
+/** The claws of a flyer that has somebody: the middle between its feet, how far back they swing, and how much whoever it is still stands on their own feet as they are lifted off or set down. */
+export type Claws = { at: T.Vector3; yaw: number; swing: number; x: number; z: number; stands: number };
+const place = new T.Vector3(), own = new T.Quaternion(), turned = new T.Quaternion(), swung = new T.Quaternion(), ONE = new T.Vector3(1, 1, 1), low = new T.Matrix4(), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
 /** Hangs whoever is at `a` by the shoulders from the claws nearest to them. */
 export function hangs(all: Claws[], a: Float32Array, tall: number, out: T.Matrix4): T.Matrix4 | undefined {
   let c: Claws | undefined, near = .9; for (const k of all) { const d = Math.hypot(k.x - a[0], k.z - a[2]); if (d < near) { near = d; c = k; } } if (!c) return;
-  return out.compose(c.at, turned.setFromAxisAngle(Y, c.yaw).multiply(swung.setFromAxisAngle(X, c.swing)), ONE).multiply(low.makeTranslation(0, -.83 * tall, 0));
+  place.set(a[0], a[1] - tall / 2 + .83 * tall, a[2]).sub(c.at).multiplyScalar(c.stands).add(c.at); turned.setFromAxisAngle(Y, c.yaw).multiply(swung.setFromAxisAngle(X, c.swing)).slerp(own.set(a[3], a[4], a[5], a[6]), c.stands);
+  return out.compose(place, turned, ONE).multiply(low.makeTranslation(0, -.83 * tall, 0));
 }
 
 /** The eagle takes a captive back in the same place where the harpy has them. It is drawn coming down on her from above, and she is knocked aside and down once she has let go.
- *  Moves `at`, tips the harpy over, and says how far the eagle is above where the battle has it. */
-export function apart(r: Recording, slot: number, type: string, tick: number, s: State, at: T.Vector3): number {
-  const other = type === 'giantEagle' ? 'harpy' : type === 'harpy' ? 'giantEagle' : ''; if (!other) return 0; const fi = frameAt(r, tick), x = at.x, z = at.z; let rise = 0;
+ *  Moves `at`, tips the harpy over, and says where she had them by the shoulders: from there they are pulled up into the eagle's claws. */
+export function apart(r: Recording, slot: number, type: string, tick: number, s: State, at: T.Vector3): T.Vector3 | undefined {
+  const other = type === 'giantEagle' ? 'harpy' : type === 'harpy' ? 'giantEagle' : ''; if (!other) return; const fi = frameAt(r, tick), x = at.x, z = at.z; let rise = 0, had: T.Vector3 | undefined;
   for (const b of r.bodies) {
     if (b?.type !== other || !alive(b, tick) || !pose(r, b.slot, tick, fi, it) || it[8] >= ANIM.down && it[8] < ANIM.down + 1) continue; const near = 1 - seg(Math.hypot(it[0] - x, it[2] - z, (it[1] - at.y) * .5), .7, 2.1); if (near <= 0) continue;
-    if (type === 'giantEagle') { rise = Math.max(rise, .95 * near); continue; }
+    if (type === 'giantEagle') { rise = Math.max(rise, .5 * near); had = from.set(it[0], it[1] - .85, it[2]); continue; }
     const yaw = 2 * Math.atan2(it[4], it[6]), by = near * (1 - s.grab); at.x += Math.cos(yaw) * by * 1.15; at.z -= Math.sin(yaw) * by * 1.15; at.y -= .45 * by; s.bank -= 1.1 * by; s.flare = Math.max(s.flare, by); s.flap = Math.max(s.flap, by);
   }
-  at.y += rise; return rise;
+  at.y += rise; return had;
 }
+const from = new T.Vector3();
 
 /** Everybody on their feet at a moment, once for all the bats: slot, where their soles are, how tall. */
 let seen: { r: Recording; tick: number; all: number[] } | undefined;
@@ -82,18 +84,18 @@ function crowd(r: Recording, tick: number) {
 function flits(r: Recording, slot: number, tick: number, all: number[], out: T.Vector3) {
   tick = Math.max(tick, r.bodies[slot].born); pose(r, slot, tick, frameAt(r, tick), it); const n = slot * 2.4, t = tick, way = slot % 2 ? 1 : -1, x = it[0], z = it[2]; out.set(x + .2 * Math.sin(t * .083 + n) + .09 * Math.sin(t * .19 + n * 3), it[1] + .17 * Math.sin(t * .105 + n * 2) + .08 * Math.sin(t * .24 + n), z + .2 * Math.cos(t * .071 + n * 1.7) + .09 * Math.cos(t * .21 + n));
   for (let i = 0; i < all.length; i += 4) {
-    const dx = x - all[i], dz = z - all[i + 2], d2 = dx * dx + dz * dz, h = out.y - all[i + 1]; if (d2 > 1.4 || h < -.2 || h > all[i + 3] + .6) continue;
-    const by = .78 * Math.exp(-d2 / .2), a = n + way * t * .085; out.x += Math.sin(a) * by; out.z += Math.cos(a) * by;
+    const dx = x - all[i], dz = z - all[i + 2], d2 = dx * dx + dz * dz, h = out.y - all[i + 1]; if (d2 > 1.4 || h < -.6 || h > all[i + 3] + .9) continue;
+    const by = .78 * Math.exp(-d2 / .2) * seg(h, -.6, .1) * (1 - seg(h, all[i + 3] + .2, all[i + 3] + .9)), a = n + way * t * .085; out.x += Math.sin(a) * by; out.z += Math.cos(a) * by;
   }
-  for (let i = 0; i < all.length; i += 4) { const d = Math.hypot(out.x - all[i], out.z - all[i + 2]), top = all[i + 1] + all[i + 3] + .3; if (d < .62 && out.y < top && out.y > all[i + 1] - .1) out.y += (top - out.y) * (1 - seg(d, .3, .62)); }
+  for (let i = 0; i < all.length; i += 4) { const d = Math.hypot(out.x - all[i], out.z - all[i + 2]), top = all[i + 1] + all[i + 3] + .3; if (d < .62 && out.y < top) out.y += (top - out.y) * (1 - seg(d, .3, .62)) * seg(out.y - all[i + 1], -.6, .4); }
   return out;
 }
 const p0 = new T.Vector3(), p1 = new T.Vector3(), p2 = new T.Vector3();
 /** Moves `at` to where this bat is drawn, leans it into its turns, and gives the way it faces. A dead one drops from there and comes to lie where the battle has it. */
 export function flutter(r: Recording, slot: number, tick: number, s: State, yaw: number, at: T.Vector3): number {
   const by = s.dead > 0 ? 1 - seg(s.dead, 0, .35) : 1; if (by <= 0) return yaw; const all = crowd(r, tick); flits(r, slot, tick, all, p0); pose(r, slot, tick, frameAt(r, tick), it); at.x += (p0.x - it[0]) * by; at.y += (p0.y - it[1]) * by; at.z += (p0.z - it[2]) * by;
-  if (s.dead > 0) return yaw; flits(r, slot, tick - 6, all, p1); flits(r, slot, tick - 12, all, p2); const now = Math.atan2(p0.x - p1.x, p0.z - p1.z), was = Math.atan2(p1.x - p2.x, p1.z - p2.z), turn = Math.atan2(Math.sin(now - was), Math.cos(now - was)), fast = seg(Math.hypot(p0.x - p1.x, p0.z - p1.z), .02, .12);
-  s.bank = -Math.min(1.1, Math.max(-1.1, turn * 1.3)) * fast; return yaw + Math.atan2(Math.sin(now - yaw), Math.cos(now - yaw)) * fast;
+  if (s.dead > 0) return yaw; flits(r, slot, tick - 6, all, p1); flits(r, slot, tick - 12, all, p2); const ax = p1.x - p2.x, az = p1.z - p2.z, bx = p0.x - p1.x, bz = p0.z - p1.z;
+  s.bank = 1.1 * (ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + .02); return Math.atan2(ax + bx + .2 * Math.sin(yaw), az + bz + .2 * Math.cos(yaw)); /* by the way it goes, not by angles: those jump where it doubles back */
 }
 /** Bats in somebody's face: how close, from which side (left is above 0) and from how far in front. Undefined when there are none. */
 export type Beset = { by: number; side: number; front: number };

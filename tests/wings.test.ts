@@ -5,7 +5,7 @@ import { indexOf } from '../src/game/recording.ts';
 import { Vector3 } from 'three';
 import { QP } from '../src/sim/tune.ts';
 import { soundOf } from '../src/game/sound.ts';
-import { drawn, flown, killed } from './wings.lab.ts';
+import { drawn, flown, killed, together } from './wings.lab.ts';
 
 test('a dying wyvern stands a moment, goes over on its side with nothing under the ground, and its neck comes down last', async () => {
   for (const y of [0, 3]) {
@@ -57,4 +57,28 @@ test('wings are heard once a beat, a landing once, and each beast in its own voi
   const r = flown('griffin', 400, t => t < 200 ? { y: 4, z: t * .08, code: 19.8 } : t < 260 ? { y: 4 - (t - 200) / 15, z: 16, code: 14.3 } : { z: 16 }), d = await drawn(r, 'griffin-1'); for (let t = 60; t < 400; t++) d.draw(t); const n = d.mounts.noises, wing = n.filter(x => x.what === 'wing').length;
   assert.ok(wing >= 3 && wing < 14, `${wing} beats`); assert.equal(n.filter(x => x.what === 'settle').length, 1); d.draw(100); const before = n.length; d.draw(390); assert.equal(n.length, before, 'a jump is silent');
   assert.equal(soundOf({ type: 'climb' } as never, 'giantEagle')?.[0], 'eagle'); assert.equal(soundOf({ type: 'climb' } as never, 'harpy')?.[0], 'screech'); assert.equal(soundOf({ type: 'climb' } as never, 'footman'), null);
+});
+/** The hardest jerk of any of these joints between two ticks. */
+const jerk = (d: Awaited<ReturnType<typeof drawn>>, joints: string[], from: number, to: number) => { let worst = 0, at = 0; const path: Vector3[][] = []; for (let t = from; t <= to; t++) { d.draw(t); path.push(joints.map(j => d.joint(j))); const n = path.length; if (n > 2) path[n - 1].forEach((p, i) => { const j = p.clone().addScaledVector(path[n - 2][i], -2).add(path[n - 3][i]).length(); if (j > worst) { worst = j; at = t; } }); } return { worst, at }; };
+test('a wyvern goes from one blow to the next, and up into the air, without a jump, and does not hang in a blow that is over', async () => {
+  const cut = await drawn(flown('wyvern', 240, t => ({ code: t < 60 ? 0 : t < 120 ? 1 + (t - 60) / 80 : t < 210 ? 17 + (t - 120) / 96 : 0 })), 'wyvern-1'), a = jerk(cut, ['head', 'f1dL', 'forkA'], 100, 170); assert.ok(a.worst < .5, `${a.worst} at ${a.at}`);
+  const stuck = await drawn(flown('wyvern', 240, t => ({ code: t < 60 ? 0 : 1 + Math.min(.545, (t - 60) / 80) })), 'wyvern-1'); stuck.draw(20); const stood = stuck.joint('head').y; stuck.draw(200); assert.ok(Math.abs(stuck.joint('head').y - stood) < .2, `${stuck.joint('head').y} of ${stood}`);
+  const off = await drawn(flown('wyvern', 240, t => ({ y: Math.max(0, t - 111) * .02, code: t < 60 ? 0 : t < 111 ? 1 + (t - 60) / 80 : 19.8 })), 'wyvern-1'), b = jerk(off, ['head', 'f1dL', 'forkA'], 105, 150); assert.ok(b.worst < .5, `${b.worst} at ${b.at}`);
+});
+test('the forefeet of a griffin stay out of the ground as it takes off', async () => {
+  const d = await drawn(flown('griffin', 200, t => t < 60 ? {} : { y: 1.6 * ((t - 60) / 60) ** 2 + (t - 60) * .02, code: 19.9 }), 'griffin-1'); d.draw(50); const stood = Math.min(d.joint('footL').y, d.joint('footR').y); for (let t = 60; t < 110; t++) { d.draw(t); const y = Math.min(d.joint('footL').y, d.joint('footR').y); assert.ok(y > stood - .08, `${y} of ${stood} at ${t}`); }
+});
+test('a captive goes from the harpy to the eagle, and off the ground, without a jump', async () => {
+  const has = 200, hold = (t: number) => ({ y: 3, z: t * .04, code: t < 60 ? 19.8 : t < has ? 11.8 : 19.5 }), eagle = (t: number) => ({ y: Math.max(3.4, 3.4 + (has - t) * .03), z: t * .04, code: t < has ? 20.62 : 11.9 }), tall = 1.64;
+  const r = together(flown('harpy', 300, hold), flown('giantEagle', 300, eagle)), h = await drawn(r, 'harpy-1'), e = await drawn(r, 'giantEagle-2'), a = new Float32Array(11); let was: Vector3 | undefined;
+  for (let t = 57; t < 290; t++) {
+    h.draw(t); e.draw(t); const by = t < has ? h : e, y = t < has ? 3 - .3 : 3; a.set([by.a[0], y - .5 - tall / 2 + .5, by.a[2] - .1, 0, 0, 0, 1, 0, 12.9]); const m = by.mounts.carried(a, tall)?.elements, p = m ? new Vector3(m[12] + m[4] * tall / 2, m[13] + m[5] * tall / 2, m[14] + m[6] * tall / 2) : new Vector3(a[0], a[1], a[2]);
+    if (was && Math.abs(t - has) > 0) assert.ok(p.distanceTo(was) < .2, `${p.distanceTo(was)} at ${t}`); else if (was) assert.ok(p.distanceTo(was) < .35, `${p.distanceTo(was)} as she lets go`); was = p;
+  }
+});
+test('a bat that flies past somebody, up or down, neither jumps nor flips over', async () => {
+  for (const [by, climb] of [[1.9, .03], [4.1, -.03]]) {
+    const man = flown('batSwarm', 200, () => ({ y: 2.65, x: .1, z: 4 })); Object.assign(man.bodies[0], { type: 'archer', side: 'home', dims: [.2, .65, .2] }); for (const f of man.frames) f.xf[8] = 0;
+    const r = together(flown('batSwarm', 200, t => ({ y: by + (t - 100) * climb, z: t * .04, code: 19.5 })), man), all = jerk(await drawn(r, 'batSwarm-1'), ['chest', 'head', 'wingCL', 'wingCR'], 30, 190); assert.ok(all.worst < .6, `${all.worst} at ${all.at}`);
+  }
 });

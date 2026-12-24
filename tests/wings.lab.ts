@@ -39,3 +39,7 @@ export async function drawn(r: Recording, id: string) {
     skin(each: (v: T.Vector3, joint: string, i: number) => void, step = 1) { const m = group.children[0] as AnimalModel, J = m.geometry.getAttribute('skinIndex'), W = m.geometry.getAttribute('skinWeight'), n = m.geometry.getAttribute('position').count; m.skeleton.update(); for (let i = 0; i < n; i += step) { m.getVertexPosition(i, v).applyMatrix4(m.matrix); let best = 0; for (let k = 1; k < 4; k++) if (W.getComponent(i, k) > W.getComponent(i, best)) best = k; each(v, joints[J.getComponent(i, best)], i); } },
   };
 }
+/** Several of them in one battle. */
+export function together(...all: Recording[]): Recording {
+  const r = all[0]; r.bodies = all.map((o, slot) => ({ ...o.bodies[0], slot, id: `${o.bodies[0].type}-${slot + 1}` })); r.frames.forEach((f, i) => { const xf = new Int16Array(STRIDE * all.length); all.forEach((o, n) => xf.set(o === r ? f.xf.slice(0, STRIDE) : o.frames[i].xf, n * STRIDE)); f.xf = xf; f.n = all.length; }); return r;
+}
