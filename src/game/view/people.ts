@@ -835,7 +835,7 @@ const OVERHEAD = new THREE.Quaternion(), CHEST = new THREE.Matrix4(), drawn = ne
 const POLE = new THREE.Matrix4();
 /** The banner on the back of whoever is on the ground lies there under him, and its point never goes into the earth. */
 function laidPole(floor: number, K: number, lies: number) {
-  if (lies <= 0) return PV; const e = PV.elements, up = Math.hypot(e[4], e[5], e[6]), low = floor + .04 * K;
+  if (lies <= 0) return PV; const e = PV.elements, up = Math.hypot(e[4], e[5], e[6]), low = floor + .02 * K;
   T.set(0, .1, -.2).applyMatrix4(PV); lies *= 1 - seg(T.y - floor, .8 * K, 1.3 * K); if (lies <= 0) return PV;
   const by = lies * (1 - seg(Math.abs(e[5]) / up, .1, .7)), tip = V1.set(0, 2.28, -.2).applyMatrix4(PV), foot = T.y; tip.y += (Math.max(tip.y, low) - tip.y) * lies; tip.y += (low - tip.y) * by; T.y += (Math.max(low, foot + (low - foot) * by) - T.y) * lies;
   B2.subVectors(tip, T).normalize(); B3.setFromMatrixColumn(PV, 2); B1.crossVectors(B2, B3).normalize(); B3.crossVectors(B1, B2);
