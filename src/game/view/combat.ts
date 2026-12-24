@@ -145,7 +145,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (parried) { pitch = -.62; yaw = Math.sign(blow.lands[1] || 1) * .62; }
   const far = goal - .02, aim = spear ? 1.44 : clamp((far - arm[2] - .37) / (Math.cos(yaw) * Math.cos(pitch)), w.good * (type === 'knight' ? .55 : .75), w.tip * .94);
   // Under the arm, past the hip: the hand never comes near the shoulder.
-  if (spear) { hand[0] = -.33; hand[1] = dog ? .84 : Math.min(high - .12, arm[1] - .2); hand[2] = 0; }
+  if (spear) { hand[0] = -.24; hand[1] = dog ? .84 : Math.min(high - .12, arm[1] - .2); hand[2] = 0; }
   else {
     // The bit of an axe lands, not its handle.
     const roll = blow.lands[2], s = Math.sin(yaw), c = Math.cos(yaw);
@@ -160,7 +160,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   // A long handle needs its hands well in front of the chest, or the arms fold up behind it.
   if (w.two) step = Math.min(step, Math.max(-.24, hand[2] - arm[2] - .2));
   if (shove) step = clamp(half - .5, -.05, .2) + .1;
-  if (spear) hand[2] = Math.min(arm[2] + out * .93, far - step - .7); else hand[2] = Math.min(hand[2] - step, arm[2] + out);
+  if (spear) hand[2] = Math.min(arm[2] + out * .95, far - step - .48); // gripped short when they stand close, so that the arm still runs out straight else hand[2] = Math.min(hand[2] - step, arm[2] + out);
   // Behind the big shield it is the step that carries the blow, not the arm alone.
   if (w.board) step = Math.min(step, .22); if (w.board === 'tower') step = Math.max(step, .1);
   const lunge = seg(p, .25, .51) * (1 - seg(p, .74, 1));
