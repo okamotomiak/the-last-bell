@@ -420,7 +420,8 @@ export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string 
 }
 
 /** One battle's help each: six relief knights, or the eagle. The price, and the wave they can first be had for. */
-export const CALLS: Record<Call, { price: number; from: number; name: string }> = { horn: { price: 95, from: 6, name: 'Relief horn' }, eagle: { price: 40, from: 5, name: 'Eagle call' } };
+/** The horn brings six mounted knights, so it costs what six knights do. */
+export const CALLS: Record<Call, { price: number; from: number; name: string }> = { horn: { price: 180, from: 6, name: 'Relief horn' }, eagle: { price: 40, from: 5, name: 'Eagle call' } };
 /** Pays for a call, or takes the money back as long as it has not been used. */
 export function bespeak(s: SurvivalState, who: Call): SurvivalState | string {
   if (s.over) return 'The siege is over.';

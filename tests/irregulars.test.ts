@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { D, stones } from './people.lab.ts';
+import { D, posts, stones } from './people.lab.ts';
 import { stage as open, type Man } from './reinforce.lab.ts';
-import { burden, LEAPS, TAKES } from '../src/sim/irregulars.ts';
+import { burden, burst, LEAPS, TAKES } from '../src/sim/irregulars.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import type { Blueprint } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
@@ -95,4 +95,20 @@ test('with nobody left to throw at she lets go of the wall, turns over backwards
     assert.ok(g.step(120, () => { if (u.mem.step === 'flip') { assert.equal(u.pose, ANIM.leap); back ||= u.poseT! < last; last = u.poseT!; top = Math.max(top, g.us.feet(u)); } return u.mem.step === 'alight'; }), g.told());
     assert.ok(!back && last > .48 && top > from + .05, `${last} ${top} ${from}`); assert.ok(g.us.feet(u) < .1, g.told()); g.step(60); assert.ok(!u.mem.step && u.state !== 'fallen' && u.hp === u.maxHp, g.told());
   } finally { g.free(); }
+});
+
+test('one keg opens a fence, and a mortared wall two stones thick holds it', () => {
+  const row = Array.from({ length: 4 }, (_, h) => Array.from({ length: h % 2 ? 6 : 7 }, (_, i) => ['stone', (h % 2 ? -2.4 : -2.88) + i * .96, -2.4])).flat() as Put[];
+  for (const [what, puts, tie, opens] of [['two stones thick', [...row, ...row.map(([k, x]) => [k, x, -2.95] as Put)], 'mortar', false], ['fence', posts(-2.4), 'iron', true]] as const) {
+    const g = stage(D('timber', puts as Put[], tie) as Blueprint, []), way = () => g.s.nav.path(0, 1, 0, -5, .5, 0, 1).ok;
+    try { assert.ok(!way(), `${what} is shut`); burst(g.s, [0, .6, -1.75], 'orc-1'); g.step(300); assert.equal(way(), opens, what); } finally { g.free(); }
+  }
+});
+
+test('a keg throws loose stones, only cracks a mortared wall at first, and nothing it hits vanishes', () => {
+  const row = Array.from({ length: 4 }, (_, h) => Array.from({ length: h % 2 ? 6 : 7 }, (_, i) => ['stone', (h % 2 ? -2.4 : -2.88) + i * .96, -2.4])).flat() as Put[];
+  const blow = (tie: null | 'mortar') => { const g = stage(D('timber', row, tie) as Blueprint, []); try { const home = g.s.bodies.filter(b => b.kind === 'stone'), was = new Map(home.map(b => [b.id, g.s.pos(b)])), ties = g.s.links.length; burst(g.s, [0, .6, -1.75], 'orc-1'); g.step(150);
+    const left = g.s.bodies.filter(b => !b.gone && b.kind === 'stone'); for (const b of home) assert.ok(left.some(o => o === b || o.origin === b.id), `${b.id} vanished`);
+    return { far: left.map(b => { const a = was.get(b.id) ?? was.get(b.origin!)!, c = g.s.pos(b); return Math.hypot(c[0] - a[0], c[2] - a[2]); }).filter(d => d > 1.5).length, cracked: ties - g.s.links.length }; } finally { g.free(); } };
+  const loose = blow(null), mortar = blow('mortar'); assert.ok(loose.far >= 4 && loose.far > mortar.far * 1.5, `loose ${loose.far}, mortared ${mortar.far}`); assert.ok(mortar.cracked > 5, `${mortar.cracked} joints cracked`);
 });

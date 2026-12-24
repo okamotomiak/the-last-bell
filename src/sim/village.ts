@@ -222,7 +222,7 @@ export interface Village {
 }
 /** Help from outside: what it costs, which idea opens it, and how many seconds until it can be sent for again. */
 export const HELP: Record<Call, { name: string; price: Price; needs: string; rest: number }> = {
-  horn: { name: 'Relief horn', price: { food: 150, wood: 40 }, needs: 'knights', rest: 240 }, eagle: { name: 'Eagle call', price: { food: 60 }, needs: 'eyrie', rest: 150 },
+  horn: { name: 'Relief horn', price: { food: 240, wood: 80 }, needs: 'knights', rest: 240 }, eagle: { name: 'Eagle call', price: { food: 60 }, needs: 'eyrie', rest: 150 },
 };
 /** What the screen shows, sent twice a second. */
 export interface Ledger extends Village {
