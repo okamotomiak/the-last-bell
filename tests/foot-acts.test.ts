@@ -237,3 +237,11 @@ test('over the edge the grappler brings knees and shins up outside the stone, an
     if (t > 60) for (const [y, z] of [feet.slice(0, 2), feet.slice(2)]) assert.ok(Math.abs(y - .04) < .02 && z > .07 && z < .35, `a boot ${z.toFixed(2)} in and ${y.toFixed(2)} up at ${t}`);
   } Object.assign(thrower, { rise: undefined, face: undefined }); assert.ok(worst < .03, `${worst.toFixed(2)} of a leg in the stone: ${when}`); assert.ok(slip < .03, `a palm is ${slip.toFixed(2)} off the stone`);
 });
+test('the grappler lands in one movement though the battle has her standing in between, and begins to turn before it jerks her round', async () => {
+  const { poised } = await import('../src/game/view/knifework.ts'), { newRecording, pose, frameAt, POSE } = await import('../src/game/recording.ts'), { QP, QQ, QS, STRIDE } = await import('../src/sim/tune.ts');
+  const r = newRecording(1, undefined as never, undefined as never), b = { id: 'g', slot: 0, kind: 'unit', type: 'stealthGrappler', dims: [.3, .55], born: 0, died: Infinity } as never, a = new Float32Array(POSE); r.bodies[0] = b;
+  for (let t = 0; t <= 120; t += 3) { const yaw = t < 60 ? 0 : 2.4, act = t < 30 ? ANIM.leap + .2 + t / 100 : t === 30 ? ANIM.move + .499 : t < 78 ? ANIM.leap + .5 + (t - 30) * .0102 : ANIM.move, xf = new Int16Array(STRIDE); xf[1] = .85 * QP; xf[4] = Math.sin(yaw / 2) * QQ; xf[6] = Math.cos(yaw / 2) * QQ; xf[8] = act * QS / 2; r.frames.push({ tick: t, n: 1, xf } as never); }
+  let was = 0, most = 0, p = 0; for (let t = 24; t < 110; t++) { pose(r, 0, t, frameAt(r, t), a); poised(r, b, t, a); const yaw = 2 * Math.atan2(a[4], a[6]); most = Math.max(most, Math.abs(yaw - was)); was = yaw; if (t < 77) { assert.equal(Math.floor(a[8] + 1e-3), ANIM.leap, `she stands at ${t}`); assert.ok(a[8] >= p - 1e-3, `back at ${t}`); p = a[8]; } }
+  assert.ok(most < .25, `she turns ${most.toFixed(2)} in a tick`); assert.ok(Math.abs(was - 2.4) < .01, 'and gets there');
+  J.fill(0); act('stealthGrappler', ANIM.leap, .97); assert.ok(J[LK] > 1 && Math.abs(J[LA] + J[LH] + J[LK]) < .02, 'she comes out of it low, on a flat boot');
+});

@@ -1,6 +1,6 @@
 // The grappler and her three knives, up on a wall half a metre thick: from the belt to the hand, from the hand to the man, and what she does in between.
-import { ANIM, QS, STRIDE } from '../../sim/tune.ts';
-import { frameAt, type Index, type Recording } from '../recording.ts';
+import { ANIM, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
+import { frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import * as THREE from 'three';
 import { joint } from './engines.ts';
 import { byChest, legAt, mix, rowAt, seg, SOLE, stand, thrower } from './footPoses.ts';
@@ -10,13 +10,22 @@ import { faceAhead, hookOf, riseOf } from './rope.ts';
 const act = (r: Recording, i: number, slot: number) => slot < r.frames[i].n ? r.frames[i].xf[slot * STRIDE + 8] * 2 / QS : 0;
 /** Reads off the recording what her hands need to know of the past, and gives how many knives she has left. */
 export function takesKnife(r: Recording | null | undefined, ix: Index | null | undefined, id: string, slot: number, tick: number, at: ArrayLike<number>) {
-  thrower.left = 3; thrower.rise = thrower.face = thrower.since = thrower.held = undefined; thrower.armed = thrower.up = false; if (!r || !ix) return 3; thrower.face = faceAhead(r, ix, id, tick, at);
+  thrower.left = 3; thrower.rise = thrower.face = thrower.since = thrower.held = undefined; thrower.armed = thrower.up = false; thrower.low = 0; if (!r || !ix) return 3; thrower.face = faceAhead(r, ix, id, tick, at);
   for (const i of ix.tossed) { const t = ix.shots.get(i)!; if (t.what === 'knife' && t.by === id && t.born <= tick) { thrower.left--; thrower.since = tick - t.born; } }
   const hook = hookOf(ix, id, tick); if (hook) thrower.rise = riseOf(hook, at[1]); thrower.up = Math.abs(thrower.rise ?? 9) < .4;
+  if (at[8] < 1) for (let j = frameAt(r, tick), k = j; j >= 0 && tick - r.frames[j].tick < 34; j--) if (Math.floor(act(r, j, slot)) === ANIM.leap) { thrower.low = 1 - seg(tick - r.frames[Math.min(j + 1, k)].tick, 10, 32); break; }
   // a throw that was broken off, because its man went down, goes on at the next one from as far as it had come
   let i = frameAt(r, tick), p = act(r, i, slot); const from = i; if (Math.floor(p) === ANIM.crank) while (i > 0 && Math.floor(act(r, i - 1, slot)) === ANIM.crank && act(r, i - 1, slot) <= p) p = act(r, --i, slot); else i++;
   for (let k = 1; k < 5 && i - k >= 0; k++) { const q = act(r, i - k, slot); if (Math.floor(q) !== ANIM.crank) continue; if (q % 1 > .05 && q % 1 < .54 && (i <= from || tick - r.frames[i - k].tick < 14)) thrower.held = q % 1; break; }
   return thrower.left;
+}
+const NEAR = new Float32Array(POSE);
+/** The battle turns her in one jerk to whatever comes next, and between the leap and the landing it has her standing for a moment. As drawn she begins to turn a little before and ends a little after, and lands as she comes down. */
+export function poised(r: Recording, b: BodyMeta, tick: number, a: Float32Array) {
+  if (b.slot < 0 || 1 - 2 * (a[3] * a[3] + a[5] * a[5]) < .98 || Math.floor(a[8] + 1e-3) === ANIM.down) return; let y = 0, w = 0; const last = Math.min(b.died - 1, r.frames.at(-1)!.tick), code = Math.floor(a[8]);
+  for (let k = -4; k <= 16; k += 4) { const t = tick + k * Math.max(0, Math.min(1, (k < 0 ? tick - b.born : last - tick) / 16)); if (!pose(r, b.slot, t, frameAt(r, t), NEAR)) continue; const same = NEAR[4] * a[4] + NEAR[6] * a[6] < 0 ? -1 : 1; y += NEAR[4] * same; w += NEAR[6] * same; }
+  const n = Math.hypot(y, w); if (n > .1) { a[3] = a[5] = 0; a[4] = y / n; a[6] = w / n; }
+  if (code !== ANIM.move || a[8] < .48 || a[8] > .5) return; const i = Math.min(frameAt(r, tick) + 1, r.frames.length - 1), then = [i, i + 1].find(j => j < r.frames.length && Math.floor(act(r, j, b.slot)) === ANIM.leap); a[8] = ANIM.leap + (then === undefined ? .5 : Math.max(.5, act(r, then, b.slot) % 1 - (r.frames[then].tick - tick) * .0102));
 }
 /** Hips half turned along the wall and the boots side by side on it, this far to each side: a stride across it would end in the air. */
 const ALONG = -.95, APART = .18, MID = -.07;
