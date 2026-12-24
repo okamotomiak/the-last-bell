@@ -1,0 +1,143 @@
+// What the giant, the grappler, the goblin and the necromancer do with their whole body, written as rows of moments. The hands and
+// the feet are told by where they are and the joints follow, so that a foot that stands is seen to stand.
+import * as THREE from 'three';
+import { clamp, wrap } from '../../sim/math.ts';
+import { joint } from './engines.ts';
+import { HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, reach } from './people.ts';
+
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+/** Lengths of the body: hips over the soles, thigh, shin, and the ankle under it. */
+export const HIP = .84, THIGH = .41, SHIN = .333, SOLE = .107;
+const CHEST = new THREE.Matrix4(), NONE = new THREE.Matrix4(), OUT = new THREE.Matrix4(), INV = new THREE.Matrix4(), T = new THREE.Vector3(), E = new THREE.Euler(0, 0, 0, 'YXZ'), H = new THREE.Vector3();
+/** Turns an arm of `J` so that its hand is at `t`, in lengths of the body from between the soles, `by` of the way. `pelvis` is how high the hips are. */
+export function handTo(J: Float32Array, right: boolean, t: THREE.Vector3, by: number, pelvis: number) {
+  if (by <= 0) return; const s = right ? -1 : 1; joint(CHEST, NONE.identity(), J[OX], pelvis, J[OZ], J[TP], J[TY], J[TR]);
+  const bend = reach(OUT, CHEST, s, T.copy(t).applyMatrix4(INV.copy(CHEST).invert()), .25); E.setFromRotationMatrix(OUT.premultiply(INV));
+  const [x, y, z, e] = right ? [RX, RY, RZ, RE] : [LX, LY, LZ, LE]; J[x] += wrap(E.x - J[x]) * by; J[y] += wrap(E.y - J[y]) * by; J[z] += wrap(E.z - J[z]) * by; J[e] += (bend - J[e]) * by;
+}
+/** Hip and knee for an ankle z ahead of the hip and y below it. */
+export function legAt(z: number, y: number): [number, number] {
+  const knee = Math.acos(clamp((y * y + z * z - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN), -.86, .996)); return [-Math.atan2(z, y) - Math.atan2(SHIN * Math.sin(knee), THIGH + SHIN * Math.cos(knee)), knee];
+}
+type Rows = readonly (readonly number[])[];
+const R = new Float32Array(24);
+/** Reads a row of [moment, values…] at p into R, passing through the moments without a stop at each. */
+export function rowAt(rows: Rows, p: number, out: Float32Array = R) {
+  let k = 0; while (k < rows.length - 2 && p > rows[k + 1][0]) k++; const a = rows[k], b = rows[k + 1], o = rows[Math.max(0, k - 1)], c = rows[Math.min(rows.length - 1, k + 2)], w = b[0] - a[0], u = clamp((p - a[0]) / w, 0, 1), u2 = u * u, u3 = u2 * u;
+  for (let i = 1; i < a.length; i++) { // no further than the moment itself: what has turned round comes to rest there
+    const d0 = a[i] - o[i], d = b[i] - a[i], d1 = c[i] - b[i], s0 = d0 * d > 0 ? w * (d0 + d) / (b[0] - o[0]) : 0, s1 = d * d1 > 0 ? w * (d + d1) / (c[0] - a[0]) : 0, cap = 3 * Math.abs(d), m0 = clamp(s0, -cap, cap), m1 = clamp(s1, -cap, cap);
+    out[i - 1] = (2 * u3 - 3 * u2 + 1) * a[i] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * b[i] + (u3 - u2) * m1;
+  }
+  return out;
+}
+/** Hips so high and so far ahead, trunk forward, turned and leaning, head, and each foot so far ahead and off the ground. */
+export function stance(rows: Rows, p: number) { const r = rowAt(rows, p); stand(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]); return r; }
+export function stand(h: number, ahead: number, pitch: number, turn: number, lean: number, head: number, rf: number, rUp: number, lf: number, lUp: number) {
+  J[HY] = 0; J[OX] = 0; J[OZ] = ahead; J[TP] = pitch; J[TY] = turn; J[TR] = lean; J[HP] = head; J[HW] = -.5 * turn;
+  [J[RH], J[RK]] = legAt(rf - ahead, h - SOLE - rUp); [J[LH], J[LK]] = legAt(lf - ahead, h - SOLE - lUp); J[RA] = J[LA] = 0;
+}
+const arm = (right: boolean, fwd: number, elbow: number, out: number) => { if (right) { J[RX] = -fwd; J[RE] = -elbow; J[RZ] = -out; J[RY] = 0; } else { J[LX] = -fwd; J[LE] = -elbow; J[LZ] = out; J[LY] = 0; } };
+
+// The giant. Moment, hips up, hips ahead, trunk forward, turned, leaning, head, right foot ahead, up, left foot ahead, up.
+/** Down on his hams, the stone rocked loose, up on to the thighs, a breath, and with the knees and the back on to the chest. */
+const LIFT: Rows = [
+  [0, .8, 0, .14, 0, 0, .1, -.04, 0, .06, 0], [.1, .62, -.12, .5, .1, 0, .1, -.06, 0, .06, 0], [.24, .38, -.22, 1.12, 0, 0, -.5, -.06, 0, .06, 0], [.31, .36, -.22, 1.16, -.1, .06, -.55, -.06, 0, .06, 0], [.37, .39, -.24, 1.05, .1, -.06, -.3, -.06, 0, .06, 0],
+  [.48, .45, -.24, .86, -.05, .04, -.2, -.06, 0, .06, 0], [.6, .5, -.2, .5, 0, 0, .05, -.06, 0, .06, 0], [.67, .47, -.2, .56, 0, 0, .15, -.06, 0, .06, 0], [.78, .64, -.12, .16, .06, .05, -.2, -.06, 0, .06, 0], [.9, .76, -.1, -.24, -.04, -.04, -.25, -.06, 0, .06, 0], [1, .77, -.1, -.16, 0, 0, -.05, -.06, 0, .06, 0]];
+/** A foot goes back and the knees dip, the stone goes up past the face with the head out of its way, then the hips go first, the back foot comes through and he catches himself on it. */
+const HURL: Rows = [
+  [0, .77, -.1, -.16, 0, 0, -.05, -.06, 0, .06, 0], [.07, .7, -.13, -.1, -.05, 0, 0, -.2, .07, .06, 0], [.14, .62, -.15, -.12, -.1, 0, -.1, -.36, 0, .06, 0], [.24, .72, -.12, -.3, -.08, 0, -.4, -.36, 0, .06, 0], [.33, .79, -.04, -.27, -.05, 0, -.5, -.36, 0, .06, 0], [.42, .8, .04, -.28, 0, 0, -.35, -.34, .01, .06, 0],
+  [.49, .8, .12, -.1, .06, 0, -.1, .02, .1, .06, 0], [.55, .76, .2, .2, .1, 0, .05, .32, .03, .06, 0], [.6, .68, .25, .52, .12, 0, .1, .36, 0, .05, 0], [.7, .6, .27, .8, .06, 0, -.1, .36, 0, .04, 0], [.82, .68, .2, .5, 0, 0, -.1, .36, 0, .03, 0], [.9, .76, .12, .26, 0, 0, 0, .2, .06, .04, 0], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+/** Right hand out, up and ahead: behind the shoulder, round low through whoever stands before him and on past the other hip. */
+const SWEEP: Rows = [[0, -.36, .5, .16], [.14, -.6, .72, -.12], [.3, -.6, 1.3, -.3], [.39, -.62, 1.34, -.2], [.47, -.78, .78, .3], [.55, -.12, .4, .82], [.62, .5, .5, .62], [.7, .62, .74, .3], [.8, .4, .66, .34], [1, -.36, .5, .16]];
+const SWAT: Rows = [
+  [0, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0], [.14, .72, -.08, .06, -.3, .05, 0, -.1, .03, .06, 0], [.3, .7, -.16, -.12, -.85, .16, .05, -.16, 0, .08, .02], [.39, .74, -.08, -.1, -.9, .14, .1, -.16, 0, .28, .1], [.47, .7, .1, .22, -.45, 0, .1, -.16, 0, .4, 0], [.55, .6, .2, .62, .2, -.1, -.1, -.16, 0, .4, 0],
+  [.63, .58, .24, .6, .78, -.14, 0, -.14, 0, .4, 0], [.72, .64, .22, .4, .9, -.08, .05, -.04, .05, .4, 0], [.82, .74, .16, .2, .5, 0, .05, .1, 0, .34, .02], [.92, .78, .06, .12, .15, 0, .05, .04, .03, .16, .03], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+/** Where he has the stone is the battle's. This is all the rest of him. `sway` goes on for as long as he holds it. */
+export function giantLoads(p: number, hurling: boolean, sway: number, holds: number) {
+  const r = stance(hurling ? HURL : LIFT, p); if (holds) { // the weight goes from foot to foot, and that is how he turns with it
+    const s = Math.sin(sway * 5.5); stand(r[0] - .02 * Math.abs(s), r[1], r[2] + .04 * s, .06 * s, .07 * s, r[5], r[6], .05 * Math.max(0, s), r[8], .05 * Math.max(0, -s)); }
+  const after = hurling ? seg(p, .56, .68) * (1 - seg(p, .8, 1)) : 0, swung = hurling ? seg(p, .66, .8) * (1 - seg(p, .82, 1)) : 0;
+  arm(true, .45 + 1.2 * after - 1.5 * swung, .45, .25); arm(false, .45 + 1.1 * after - 1.4 * swung, .5, .25);
+}
+export function giantSwats(p: number) {
+  const h = stance(SWAT, p)[0]; const w = seg(p, .1, .35) * (1 - seg(p, .76, 1)); arm(true, .4, .5, .25);
+  // the other arm goes out against it
+  arm(false, .35 + .75 * w * (1 - 2 * seg(p, .42, .62)), .6 + .3 * w, .3 + .6 * w); const [x, y, z] = rowAt(SWEEP, p); handTo(J, true, H.set(x, y, z), seg(p, 0, .1) * (1 - seg(p, .88, 1)), h);
+}
+
+// The grappler. She goes up a rope that hangs before the wall: .57 from her middle to the stone, one reach of each hand to CYCLE of climbing.
+const CYCLE = 1 / (.62 * 3) / .96, WALL = .5;
+/** On the rope each hand stays where it took hold while she hauls herself past it, and each boot stays on its stone. She sinks as she
+ *  reaches and comes up as she pulls. `c` counts the reaches. */
+export function climbs(c: number) {
+  const t = c * 2 * Math.PI, pull = Math.sin(2 * t - .6), h = HIP + .075 * pull; J[HY] = .075 * pull; J[OX] = .045 * Math.sin(t); J[OZ] = -.06 - .05 * (1 - pull) / 2;
+  J[TP] = .06 + .1 * pull; J[TR] = .13 * Math.sin(t); J[TY] = .3 * Math.sin(t); J[HP] = -.42 - .1 * pull; J[HW] = -.2 * Math.sin(t);
+  for (const right of [true, false]) {
+    // held for .7 of a turn, going down past her as fast as she goes up, then thrown up to the next hold
+    const u = ((c + (right ? 0 : .5)) % 1 + 1) % 1, held = u < .7, v = held ? 0 : (u - .7) / .3, e = v * v * (3 - 2 * v), y = held ? -CYCLE * u : mix(-CYCLE * .7, 0, e), s = right ? -1 : 1;
+    handTo(J, right, H.set(s * .035, 1.88 + y, .4 - (held ? 0 : .1 * Math.sin(v * Math.PI))), 1, h);
+    const f = ((c + (right ? .55 : .05)) % 1 + 1) % 1, on = f < .7, g = on ? 0 : (f - .7) / .3, k = g * g * (3 - 2 * g), foot = (on ? -CYCLE * f : mix(-CYCLE * .7, 0, k)) + .5, [hip, knee] = legAt(WALL - .13 - J[OZ] - (on ? 0 : .13 * Math.sin(g * Math.PI)), h - foot - .05); if (right) { J[RH] = hip; J[RK] = knee; J[RA] = -.75; } else { J[LH] = hip; J[LK] = knee; J[LA] = -.75; }
+  }
+}
+/** Over the edge: `up` as the sim lifts her to it, `on` as it takes her in over it. Both palms on the stone, straight arms, a knee, and she stands. */
+export function mounts(up: number, on: number) {
+  const edge = 1.51 * (1 - up), z = mix(.57, -.1, on), h = mix(mix(.84, .5, seg(up, .3, 1)), .84, seg(on, .3, 1)), heave = seg(up, .45, 1) * (1 - seg(on, .35, .95));
+  J[HY] = h - HIP; J[OZ] = mix(-.04, .04, up) * (1 - on); J[OX] = 0; J[TP] = mix(.1, 1.0, heave); J[TY] = .16 * heave; J[TR] = -.16 * seg(up, .6, 1) * (1 - on); J[HP] = -.35 - .3 * heave + .5 * on; J[HW] = 0;
+  const off = 1 - seg(on, .3, .62); arm(true, .5, .5, .3); arm(false, .5, .5, .3);
+  handTo(J, true, H.set(-.24, edge + .05, z + .1), off, h); handTo(J, false, H.set(.24, edge + .05, z + .1), off, h);
+  // the left knee comes up on to the edge first, and the right leg after it once she is in over it
+  const knee = seg(up, .55, 1), over = seg(on, .25, .6), stand1 = seg(on, .3, 1), foot = (k: number, last: number, side: number) => legAt(mix(mix(.3, side, k), 0, last), Math.max(.1, mix(mix(.62, h - SOLE - .02, k), h - SOLE, last)));
+  [J[LH], J[LK]] = foot(knee, stand1, .3); [J[RH], J[RK]] = foot(over, seg(on, .55, 1), .16); if (over < 1) { J[RH] += .5 * up * (1 - over); J[RA] = .5 * up * (1 - over); } J[LA] = 0;
+}
+/** Out from the wall: legs drive, arms go up, a tight ball once round backwards, and open again with the boots reaching for the ground. */
+export function flips(u: number) {
+  const go = seg(u, .1, .82), a = -2 * Math.PI * go, ball = seg(u, .14, .32) * (1 - seg(u, .62, .86)), low = 1 - seg(u, 0, .12), reachUp = seg(u, 0, .13) * (1 - seg(u, .16, .3)), open = seg(u, .66, .95);
+  J[TP] = a + .6 * low + .55 * ball + .22 * open; J[HP] = .55 * ball - .2 * open; J[HY] = -.3 * low - .1 * ball;
+  const thigh = a - 1.15 * low + .35 * seg(u, .04, .14) * (1 - ball) * (1 - open) - 1.95 * ball - .45 * open, shin = 1.9 * low + 2.25 * ball + .5 * open; J[RH] = thigh + .08; J[LH] = thigh - .08; J[RK] = shin; J[LK] = shin; J[RA] = J[LA] = .5 * (1 - open);
+  for (const right of [true, false]) arm(right, .3 * low + 2.9 * reachUp + 1.0 * ball + .9 * open, .4 + 1.3 * ball, .15 + .75 * open);
+}
+/** Down on both boots, deep, a hand on the ground, a beat, and up into the first stride. */
+const ALIGHTS: Rows = [[0, .8, 0, .22, 0, 0, -.2, .1, 0, .16, 0], [.09, .52, -.05, .7, -.1, 0, -.2, .02, 0, .2, 0], [.2, .36, -.08, 1.12, -.3, .1, -.55, -.12, 0, .24, 0], [.42, .38, -.06, 1.08, -.3, .1, -.75, -.14, 0, .24, 0], [.66, .55, .06, .8, .1, 0, -.6, -.14, 0, .24, 0], [.85, .72, .1, .42, .2, 0, -.25, -.14, 0, .24, 0], [1, .78, .06, .2, 0, 0, -.1, -.1, 0, .16, 0]];
+export function alights(p: number) {
+  const h = stance(ALIGHTS, p)[0], down = seg(p, .06, .2) * (1 - seg(p, .46, .64)), out = seg(p, 0, .18) * (1 - seg(p, .5, .8)); arm(true, .9 * (1 - seg(p, 0, .2)) + .3, .6, .4); arm(false, .5 - 1.4 * out, .35, .35 + .7 * out); handTo(J, true, H.set(-.24, .06, .42), down, h);
+}
+/** Her three knives, each thrown in its own way. left: how many she still has. Set by the painter. */
+export const thrower = { left: 3 };
+// Body as above, and then the right hand (out, up, ahead) and the left. All of them let go at .55.
+const THROWS: readonly { body: Rows; right: Rows; left: Rows }[] = [
+  { // over the shoulder, with a step into it
+    body: [[0, .74, -.02, .16, 0, 0, 0, -.18, 0, .16, 0], [.2, .7, -.12, .02, -.7, .12, .05, -.2, 0, .16, .02], [.38, .72, -.14, -.12, -1, .16, .05, -.22, 0, .3, .12], [.48, .7, .02, .08, -.4, 0, .05, -.24, 0, .44, 0], [.55, .64, .14, .42, .45, -.12, -.1, -.24, .02, .44, 0], [.66, .58, .2, .72, .85, -.14, -.3, -.16, .05, .44, 0], [.82, .6, .14, .5, .3, 0, -.25, -.12, 0, .4, 0], [1, .62, .08, .4, -.15, 0, -.25, -.16, 0, .34, 0]],
+    right: [[0, -.2, .9, .2], [.14, -.16, .92, .14], [.36, -.5, 1.62, -.28], [.46, -.34, 1.68, -.02], [.55, -.12, 1.3, .66], [.66, .2, .72, .56], [.82, -.05, .85, .34], [1, -.17, .92, .3]], left: [[0, .2, .92, .24], [.36, .3, 1.3, .56], [.46, .32, 1.2, .5], [.58, .42, .86, -.05], [.8, .36, .8, .1], [1, .2, .94, .34]] },
+  { // flat, from beside the hip, out of the turn of the whole body
+    body: [[0, .62, .08, .4, -.15, 0, -.25, -.16, 0, .34, 0], [.2, .56, -.08, .5, -.9, .1, -.2, -.2, 0, .34, 0], [.38, .54, -.12, .52, -1.2, .16, -.2, -.2, 0, .34, 0], [.48, .56, .02, .48, -.5, 0, -.2, -.2, 0, .36, 0], [.55, .58, .14, .46, .5, -.1, -.2, -.2, 0, .36, 0], [.66, .56, .2, .5, 1.05, -.16, -.2, -.14, .04, .36, 0], [.82, .58, .12, .44, .5, 0, -.25, -.1, 0, .36, 0], [1, .6, .06, .4, 0, 0, -.25, -.16, 0, .34, 0]],
+    right: [[0, -.17, .92, .3], [.14, -.16, .84, .2], [.36, -.72, .8, -.36], [.47, -.7, .86, .1], [.55, -.2, .98, .7], [.66, .42, 1.0, .42], [.84, .05, .9, .34], [1, -.17, .9, .3]], left: [[0, .2, .94, .34], [.36, .1, .96, .56], [.5, .5, 1.0, .3], [.62, .5, 1.02, -.3], [.84, .36, .84, .1], [1, .2, .92, .32]] },
+  { // the last from under, rising out of the knees
+    body: [[0, .6, .06, .4, 0, 0, -.25, -.16, 0, .34, 0], [.2, .48, -.02, .7, -.5, .05, -.5, -.18, 0, .34, 0], [.38, .44, -.08, .82, -.75, .1, -.6, -.18, 0, .34, 0], [.48, .54, .06, .5, -.2, 0, -.35, -.18, 0, .36, 0], [.55, .7, .16, .14, .4, -.06, -.1, -.2, .02, .36, 0], [.66, .78, .18, -.06, .7, -.08, 0, -.16, .06, .36, 0], [.82, .68, .1, .26, .3, 0, -.15, -.12, 0, .36, 0], [1, .62, .06, .4, 0, 0, -.25, -.16, 0, .34, 0]],
+    right: [[0, -.17, .9, .3], [.14, -.16, .7, .24], [.36, -.42, .5, -.42], [.47, -.34, .5, 0], [.55, -.16, .98, .66], [.66, 0, 1.55, .42], [.84, -.1, 1.0, .36], [1, -.17, .92, .3]], left: [[0, .2, .92, .32], [.36, .34, .8, .5], [.52, .5, .9, .1], [.64, .44, .8, -.34], [.84, .32, .84, .12], [1, .2, .94, .34]] }];
+export function casts(p: number) {
+  const t = THROWS[2 - Math.min(2, Math.max(0, thrower.left - (p < .55 ? 1 : 0)))], h = stance(t.body, p)[0]; let q = rowAt(t.right, p); handTo(J, true, H.set(q[0], q[1], q[2]), 1, h); q = rowAt(t.left, p); handTo(J, false, H.set(q[0], q[1], q[2]), 1, h);
+}
+
+// The goblin. A second between the spark and the bang: reaches back over its shoulder with the light, jumps at what it has done, and holds its ears.
+const FUSE: Rows = [[0, .7, 0, .3, 0, 0, 0, -.1, 0, .12, 0], [.1, .7, .02, .06, -.45, -.12, 0, -.1, 0, .14, 0], [.3, .66, .02, .02, -.6, -.14, 0, -.1, 0, .14, 0], [.37, .5, 0, .5, .2, 0, -.2, -.1, 0, .12, 0], [.44, .84, .02, .05, .3, 0, 0, .02, .14, .05, .16], [.52, .5, 0, .6, 0, 0, .1, -.02, 0, .1, 0], [.62, .4, -.04, .85, 0, 0, .35, -.02, 0, .1, 0], [1, .34, -.05, 1.0, 0, 0, .45, -.02, 0, .1, 0]];
+export function lights(p: number, time: number) {
+  const h = stance(FUSE, p)[0], back = seg(p, .02, .1) * (1 - seg(p, .3, .36)), up = seg(p, .36, .44) * (1 - seg(p, .5, .58)), ears = seg(p, .5, .62), shake = .035 * ears * Math.sin(time * 55); J[TR] += shake; J[OX] = shake * .5; J[HW] = -1.1 * back * (1 - ears);
+  arm(true, .5 + 2.1 * up, .7, .3 + .4 * up); arm(false, .5 + 2.1 * up, .7, .3 + .4 * up); handTo(J, true, H.set(-.12, h + .62 + .02 * Math.sin(p * 90), -.24), back, h); joint(CHEST, NONE.identity(), J[OX], h, J[OZ], J[TP], J[TY], J[TR]);
+  handTo(J, true, H.set(-.15, .6, .06).applyMatrix4(CHEST), ears, h); joint(CHEST, NONE.identity(), J[OX], h, J[OZ], J[TP], J[TY], J[TR]); handTo(J, false, H.set(.15, .6, .06).applyMatrix4(CHEST), ears, h);
+}
+
+// The necromancer. The staff stands on its spot while he walks past it. LONG is from his hand to the foot of it.
+const LONG = 1.0;
+/** Radians of one swing of the bell to a whole act of ringing: he throws his shoulders from side to side and the bell comes after. */
+export const SWINGS = 32;
+export function staffWalk(gait: number, amp: number, stride: number) {
+  amp = seg(amp, .05, .35); const u = ((gait / (2 * Math.PI) + .02) % 1 + 1) % 1, on = u < .6, v = on ? 0 : (u - .6) / .4, e = v * v * (3 - 2 * v), z = .3 + amp * stride * (on ? .3 - u : mix(-.3, .3, e)), lift = on ? 0 : .13 * Math.sin(v * Math.PI) * amp, hz = .32 + .35 * (z - .3), lean = clamp((hz - z) / LONG, -.6, .6);
+  return { y: LONG * Math.sqrt(1 - lean * lean) + lift, z: hz, pitch: -Math.acos(lean) };
+}
+const RING: Rows = [[0, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0], [.12, .72, 0, .3, 0, 0, .2, -.16, 0, .22, 0], [.2, .78, .02, .02, 0, 0, -.1, -.2, 0, .24, 0], [.5, .72, .02, .16, 0, 0, .1, -.2, 0, .24, 0], [.74, .7, .02, .2, 0, 0, .1, -.2, 0, .24, 0], [.82, .82, .06, -.2, .2, 0, -.45, -.2, 0, .24, 0], [.94, .82, .06, -.18, .2, 0, -.4, -.2, 0, .24, 0], [1, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0]];
+export function rings(p: number) {
+  const by = seg(p, .14, .24) * (1 - seg(p, .74, .82)), s = Math.sin(p * SWINGS) * by, up = seg(p, .06, .2) * (1 - seg(p, .92, 1)), call = seg(p, .74, .84) * (1 - seg(p, .93, 1)), r = stance(RING, p), h = r[0] - .05 * by * Math.abs(s);
+  stand(h, r[1], r[2] + .1 * by * Math.abs(s), r[3] + .75 * s, r[4] - .36 * s, r[5], r[6], .07 * Math.max(0, -s), r[8], .07 * Math.max(0, s)); J[OX] = .13 * s; J[HW] = -.45 * s;
+  arm(false, .5 + .5 * up + 1.3 * call, .9 - .55 * call, .35 + .35 * up);
+  return { x: -.22 + .36 * s + .06 * call, y: 1.0 + .2 * up + .26 * call, z: .4 + .1 * call, pitch: -Math.PI / 2 + .12 * up + .3 * call, roll: .6 * s };
+}

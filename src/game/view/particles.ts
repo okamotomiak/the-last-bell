@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
 import { MOAT, inRect } from '../../sim/model.ts';
+import { ANIM } from '../../sim/tune.ts';
 import { hash } from '../../sim/math.ts';
 import { POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
@@ -318,6 +319,13 @@ export class Particles {
     // It is driven out from under it all round. A cloud that begins inside the body would be cut off along its hide.
     const [x, y, z, , sin, , cos] = this.buf, f = 2 * Math.atan2(sin, cos), s = (tick - at) / HZ, out = .8 * (1 - Math.exp(-3 * s));
     for (let i = 0; i < 16; i++) { const a = f + (i + hash(at, i)) * Math.PI / 8, far = 1 + .5 * hash(at, i + 40) + out; this.dust([x + Math.sin(a) * far, Math.max(.05, y - .7), z + Math.cos(a) * far], s, at * 7 + i, 1, cDUST, .3, .3 + .4 * hash(at, i + 80), .36, .3, 1.4); }
+  }
+  /** What his hand sweeps up with the men, and what the stone and his foot throw up as he hurls. */
+  private sweeps(b: BodyMeta, r: Recording, tick: number) {
+    const q = this.buf; if (tick < b.born || tick >= b.died || !pose(r, b.slot, tick, frameAt(r, tick), q)) return; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, swat = code === ANIM.strike; if (!swat && code !== ANIM.roof) return;
+    const s = (p - (swat ? .5 : .57)) * (swat ? 104 : 76) / HZ; if (s < 0 || s > 1.2) return; const at = Math.round(tick - s * HZ), yaw = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), n = this.reduced ? 4 : 14, y = Math.max(.06, q[1] - 2);
+    for (let i = 0; i < n; i++) { const late = s - .012 * i; if (late < 0) continue; const w = yaw + (swat ? .9 - 1.9 * i / n : (hash(at, i) - .5) * 5), d = (swat ? 1.9 : .8) + .5 * hash(at, i + 20) + .9 * (1 - Math.exp(-3 * late)); this.dust([q[0] + Math.sin(w) * d, y, q[2] + Math.cos(w) * d], late, at + i, 1, cDUST, .5, .7, .55, .5, 1.1); }
+    if (swat) this.chips([q[0] + Math.sin(yaw) * 2, y + .1, q[2] + Math.cos(yaw) * 2], s, at, this.reduced ? 3 : 14, cDUST, 3.5, .05);
   }
   /** The siege giant goes down: earth from under the knee, and then all along the length of him. */
   private topple(r: Recording, b: BodyMeta, tick: number) {
@@ -648,7 +656,7 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
-    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'siegeGiant') this.topple(r, b, tick);
+    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
     if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);

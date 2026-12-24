@@ -227,6 +227,8 @@ export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: numbe
 
 interface Rest { down: number; read: number; at?: number }
 const rests = new WeakMap<Recording, Map<string, Rest>>();
+/** The necromancer, in seconds after the blow: his knees strike, he goes over, he lies, and his staff lies with the bell. staffFall.ts draws it. */
+export const KNEELS = .56, TIPS = .82, LIES = 1.42, CLANKS = 1.62;
 /** Ticks from his death until the siege giant's knee strikes the ground, see giantFall.ts. */
 export const STRIKES = 60;
 /** Ticks from its death until the drawn zombie bear lies on the ground. */
@@ -291,6 +293,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(wild ? { e, name: wild[0], vol: wild[1], rate: wild[2] * rate } : beast ? { e, name: 'roar', vol: 1, rate: .42 } : she && gore ? { e, name: 'shriek', vol: .42, rate: .94 + .6 * (rate - .9) } /* the takes are louder than those of a man */ : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : she ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
     const knee = e.tick + STRIKES; if (type === 'siegeGiant' && knee > a && knee <= b && !f?.flat && !f?.flung) out.push({ e, name: 'thud', vol: .9, rate: .6 });
+    if (type === 'necromancer' && !f?.flat && !f?.flung && !f?.half && !f?.maul) { for (const [s, name, vol, rate] of BELLMAN) { const at = e.tick + Math.round(s * HZ); if (at > a && at <= b) out.push({ e, name, vol, rate }); } continue; }
     const bare = bear && f?.off === 'head', at = f?.flat ? undefined : lands(r, e.id, gore); if (at === undefined) continue;
     if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ out.push(type === 'siegeGiant' ? { e, name: 'topple', vol: 1.1 } : { e, name: big || mute || she ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
     if (bear && !bare && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
@@ -298,6 +301,8 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
   }
   return out;
 }
+/** His knees, the length of him, his staff, and the cracked bell on the ground. */
+const BELLMAN: readonly (readonly [number, SoundName, number, number])[] = [[KNEELS, 'thud', .35, 1.15], [LIES, 'fall', .5, 1], [CLANKS, 'stick', .6, .7], [CLANKS, 'knell', .5, 1.12]];
 /** How the beasts among the reinforcements cry out, where a person would: which sound, how loud, how high. */
 const BEASTS: Record<string, readonly [SoundName, number, number] | undefined> = { wyvern: ['roar', 1, .6], griffin: ['roar', .8, 1.1], giantEagle: ['roar', .6, 1.7], harpy: ['roar', .7, 1.5], batSwarm: ['roar', .15, 2.4], warhorse: ['roar', .7, .85], bayHorse: ['roar', .6, .95] };
 /** Someone with a voice, on dry land. */

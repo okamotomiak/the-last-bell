@@ -8,7 +8,7 @@ const V = new THREE.Vector3(), ARMOURED = new Set(['guard', 'knight', 'captain',
 /** What a foot of each kind sounds like: which sound, how loud, how deep. Anyone else walks in boots. */
 const FEET: Record<string, readonly [SoundName, number, number]> = {
   orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], /* a ladder on the shoulder */ bar: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
-  bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['plod', .75, 1.25], bayHorse: ['plod', .6, 1.4], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], siegeGiant: ['golem-step', .7, 1.2], powderGoblin: ['paw', .5, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88],
+  bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['plod', .75, 1.25], bayHorse: ['plod', .6, 1.4], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], powderGoblin: ['paw', .5, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88],
 };
 const BOOT = ['tread', .5, 1] as const;
 /** What was just heard covers anything fainter for a while: how loud that was and when, by the clock of the battle. */
@@ -45,6 +45,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     else if (type === 'dornak') { // told of its forefeet only: they carry the weight and are what one looks at
        const big = far(45, 1.3), h = big * Math.min(1, .55 + speed * .2); if (big) { say('beast', h, pan); say('creak', .1 * big, pan, .8); shake(.12 * big * Math.min(2, speed)); } }
     else if (!near) continue;
+    else if (type === 'siegeGiant') { say('golem-step', 1.1 * hard, pan, .8); say('thud', .5 * hard, pan, .55); shake(.09 * near); }
     else if (type === 'troll') say('troll-step', 1.5 * hard, pan);
     else if (type === 'claws') say('rake', (.3 + .6 * Math.random() ** 1.5) * near, pan, .68 + .5 * Math.random()); // claws bite the wall and drag before they hold: one hold hard and deep, the next a light scratch
     else if (type === 'scales') say('scuff', .3 * soft, pan, 1 + .2 * Math.random()); // a boot finding its foothold on the way down a flank

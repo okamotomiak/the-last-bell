@@ -1,0 +1,29 @@
+// What is heard of the giant, the grappler, the goblin and the necromancer at the moments of what they do, read off the recorded act.
+import { ANIM } from '../../sim/tune.ts';
+import { frameAt, pose, POSE, type Recording } from '../recording.ts';
+import type { SoundName } from '../sound.ts';
+import { SWINGS } from './footPoses.ts';
+
+/** How far the act is when it is heard, what, how loud, how high, and how hard the ground shakes. */
+type Cue = readonly [number, SoundName, number, number, number?];
+const swings = (n: number): Cue => [((n + .5) * Math.PI + .9) / SWINGS, 'knell', n % 2 ? .4 : .6, n % 2 ? .94 : 1];
+const ACTS: Record<string, Record<number, readonly Cue[]>> = {
+  siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.44, 'whoosh', .9, .5], [.56, 'thud', .7, .7, .25]] },
+  stealthGrappler: { [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.51, 'land', .4, 1.1]], [ANIM.crank]: [[.5, 'whoosh', .28, 1.7]] },
+  powderGoblin: { [ANIM.wall]: [[.02, 'fuse', .9, 1]] },
+  necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5, 6, 7].map(swings) },
+};
+const A = new Float32Array(POSE), B = new Float32Array(POSE);
+export interface Heard { name: SoundName; vol: number; rate: number; shake: number; x: number; y: number; z: number }
+/** Everything of theirs that begins after tick a and by tick b. */
+export function actSounds(r: Recording, a: number, b: number): Heard[] {
+  const out: Heard[] = []; if (b <= a || b - a > 60) return out; const fa = frameAt(r, a), fb = frameAt(r, b);
+  for (const m of r.bodies) {
+    const acts = m && ACTS[m.type ?? '']; if (!acts || m.born > b || m.died <= b || !pose(r, m.slot, b, fb, B)) continue;
+    const code = Math.floor(B[8] + 1e-3), cues = acts[code]; if (!cues) continue;
+    // an act that was not on yet, or has begun over again, is heard from its beginning
+    const p = B[8] - code, q = m.born <= a && pose(r, m.slot, a, fa, A) && Math.floor(A[8] + 1e-3) === code && A[8] - code <= p ? A[8] - code : -1;
+    for (const [at, name, vol, rate, shake = 0] of cues) if (at > q && at <= p) out.push({ name, vol, rate, shake, x: B[0], y: B[1], z: B[2] });
+  }
+  return out;
+}

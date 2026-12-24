@@ -5,25 +5,12 @@
 // looks the same however it was reached, and he ends where the battle has him.
 import * as THREE from 'three';
 import { clamp, wrap } from '../../sim/math.ts';
-import { joint } from './engines.ts';
-import { HP, HW, HY, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, reach } from './people.ts';
+import { HIP, SOLE, THIGH, handTo, legAt, mix, seg } from './footPoses.ts';
+import { HP, HW, HY, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
-const mix = (a: number, b: number, t: number) => a + (b - a) * t, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
-/** Lengths of the body: hips over the soles, thigh, and shin with the ankle under it. */
-const HIP = .84, THIGH = .41, SHIN = .333, SOLE = .107;
 /** Seconds until his knee is on the ground, STRIKES of deaths.ts, and radians the battle has him over when the arm gives and when he lies. */
 const KNEE = 1, GIVES = .24, LIES = 1.4;
-const CHEST = new THREE.Matrix4(), NONE = new THREE.Matrix4(), OUT = new THREE.Matrix4(), T = new THREE.Vector3(), E = new THREE.Euler(), UP = new THREE.Vector3(), AXIS = new THREE.Vector3(), HIPS = new THREE.Vector3(), LAID = new THREE.Vector3(), F = new THREE.Vector3(), Q1 = new THREE.Quaternion(), INV = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1);
-/** Turns the arm of `J` so that its hand is at `t`, in lengths of the body from the middle between the soles, `by` of the way. `pelvis` is how high the hips are. */
-export function handTo(J: Float32Array, right: boolean, t: THREE.Vector3, by: number, pelvis = HIP + J[HY]) {
-  if (by <= 0) return; const s = right ? -1 : 1; joint(CHEST, NONE.identity(), J[OX], pelvis, J[OZ], J[TP], J[TY], J[TR]);
-  const bend = reach(OUT, CHEST, s, T.copy(t).applyMatrix4(INV.copy(CHEST).invert()), .25); E.setFromRotationMatrix(OUT.premultiply(INV));
-  const [x, y, z, e] = right ? [RX, RY, RZ, RE] : [LX, LY, LZ, LE]; J[x] += wrap(E.x - J[x]) * by; J[y] += wrap(E.y - J[y]) * by; J[z] += wrap(E.z - J[z]) * by; J[e] += (bend - J[e]) * by;
-}
-/** Hip and knee for an ankle z ahead of the hip and y below it. */
-export function legAt(z: number, y: number): [number, number] {
-  const knee = Math.acos(clamp((y * y + z * z - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN), -.86, .996)); return [-Math.atan2(z, y) - Math.atan2(SHIN * Math.sin(knee), THIGH + SHIN * Math.cos(knee)), knee];
-}
+const UP = new THREE.Vector3(), AXIS = new THREE.Vector3(), HIPS = new THREE.Vector3(), LAID = new THREE.Vector3(), F = new THREE.Vector3(), Q1 = new THREE.Quaternion();
 export class GiantFall {
   private t = 0; private f = 0; private side = 1; private to = 0; private h = HIP; private hz = 0; private after = -1; private readonly prop = new THREE.Vector3(); private a = 0;
   /** `place` and `turn` are his soles as the battle has them and come out as they are drawn. `stood` is where they were as he was hit, `yaw` the way he faced, `after` the ticks since he came to rest, or less than none. */
