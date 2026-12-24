@@ -10,8 +10,8 @@ const act = (code: number, p: number, amp = 0) => { J.fill(0); special('siegeGia
 /** Where the right hand is above the soles, in metres. */
 function hand() { const m = new T.Matrix4(), id = new T.Matrix4(); joint(m, id, J[OX], .84 + J[HY], J[OZ], J[TP], J[TY], J[TR]); joint(m, m.clone(), -.25, .48, 0, J[RX], J[RY], J[RZ]); joint(m, m.clone(), 0, -.27, 0, J[RE]); return new T.Vector3(0, -.255, 0).applyMatrix4(m).multiplyScalar(2.36); }
 
-test('the giant takes his hand back low behind his hip and brings it round into somebody half his size, at the moment the battle counts the blow', () => {
-  act(ANIM.strike, .38); const from = hand(); assert.ok(from.y < 2.1 && from.z < -.7, `taken back to ${from.toArray()}`); act(ANIM.strike, .55); const h = hand(); assert.ok(h.y < 1.9 && h.z > .8, `lands at ${h.toArray()}`);
+test('the giant takes his hand back wide at the height of his ribs, where it is seen, and brings it round into the chest of somebody half his size, then on and up, at the moment the battle counts the blow', () => {
+  act(ANIM.strike, .38); const from = hand(); assert.ok(from.y > 2.2 && from.x < -1.5 && from.z < -.7, `taken back to ${from.toArray()}`); act(ANIM.strike, .55); const h = hand(); assert.ok(h.y < 1.9 && h.y > 1 && h.z > .8, `lands at ${h.toArray()}`); act(ANIM.strike, .72); assert.ok(hand().y > h.y + .5 && hand().x > .5, 'goes through and up');
 });
 test('his hands are on the stone from the ground to the throw, and off it after', () => {
   act(ANIM.wall, .3); assert.ok(J[GR] > .99 && J[GY] < .25 && J[TP] > .7, 'stooping'); act(ANIM.wall, .99); assert.ok(J[GR] > .99 && J[TP] < .2, 'upright'); act(ANIM.roof, .42); assert.ok(J[GR] > .99 && J[GY] * 2.36 > 4.2); act(ANIM.roof, .75); assert.ok(J[GR] < .7, 'reaching on after it'); act(ANIM.roof, .98); assert.equal(J[GR], 0);
