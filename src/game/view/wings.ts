@@ -81,30 +81,30 @@ export function facedThen(r: Recording, slot: number, tick: number, s: State): n
   for (const b of r.bodies) if (b?.kind === 'unit' && b.slot !== slot && pose(r, b.slot, when, frameAt(r, when), it) && it[8] > ANIM.cower + .8 && it[8] < ANIM.cower + 1) { const d = Math.hypot(it[0] - x, it[2] - z); if (d < near) { near = d; on = b.slot; } }
   const was = Math.max(0, when - 4); return on >= 0 && pose(r, on, was, frameAt(r, was), it) ? 2 * Math.atan2(it[4], it[6]) : undefined;
 }
-/** A harpy does not stop in the air over whoever she takes. She comes in fast on a line, goes on along it with them in her claws, and swings round in a wide bend on to the way she is recorded to go. Moves `at` and gives the way she faces. */
-export function sweeps(r: Recording, slot: number, tick: number, yaw: number, at: T.Vector3): number {
-  const when = closed(r, slot, tick); if (when === undefined) return yaw; const way = (t: number) => pose(r, slot, t, frameAt(r, t), it) ? 2 * Math.atan2(it[4], it[6]) : yaw, a = way(when), by = wrap(way(when + 84) - a), t = (tick - when) / 60, mid = a + by / 2;
-  const w = t < 0 ? .4 : .8, on = 1.8 * t * Math.exp(-.5 * (t / w) ** 2), wide = Math.abs(by) > .6 ? .9 * seg(t, .25, 1.1) * (1 - seg(t, 1.2, 2.6)) : 0;
-  at.x += Math.sin(a) * on + Math.sin(mid) * wide; at.z += Math.cos(a) * on + Math.cos(mid) * wide; return t <= 0 || t >= 1.4 ? yaw : a + by * seg(t, .15, 1.4);
+/** Neither a harpy nor an eagle stops in the air over whoever it takes, to spin round there. It comes in fast on a line, goes on along it with them in its claws, and leans into a wide bend on to the way it is recorded to go. Moves `at`, banks it and gives the way it faces. */
+export function sweeps(r: Recording, slot: number, tick: number, yaw: number, at: T.Vector3, s?: State): number {
+  const when = closed(r, slot, tick); if (when === undefined) return yaw; const way = (t: number) => pose(r, slot, t, frameAt(r, t), it) ? 2 * Math.atan2(it[4], it[6]) : yaw, a = way(when); let by = 0; for (let i = 0, was = a; i < 7; i++) { const next = way(when + 12 * i + 12); by += wrap(next - was); was = next; }
+  const t = (tick - when) / 60, mid = a + by / 2, w = t < 0 ? .4 : .8, on = 1.8 * t * Math.exp(-.5 * (t / w) ** 2), wide = Math.abs(by) > .6 ? .9 * seg(t, .25, 1.1) * (1 - seg(t, 1.2, 2.6)) : 0;
+  at.x += Math.sin(a) * on + Math.sin(mid) * wide; at.z += Math.cos(a) * on + Math.cos(mid) * wide; if (t <= 0 || t >= 1.4) return yaw; if (s) { const own = seg(t, 0, .15) * (1 - seg(t, 1.1, 1.4)); s.bank += (-Math.min(.8, Math.abs(by) * .3) * Math.sign(by) * Math.sin(Math.PI * seg(t, .05, 1.4)) - s.bank) * own; } return a + by * seg(t, .15, 1.4);
 }
 
 /** The eagle takes a captive back in the same place where the harpy has them. It is drawn coming down on her from above, and she is knocked aside and down once she has let go.
- *  Moves `at`, tips the harpy over (`below` tells how far under her middle her claws are when she loses them), and says where she had them by the shoulders: from there they are pulled up into the eagle's claws. */
-export function apart(r: Recording, slot: number, type: string, tick: number, s: State, at: T.Vector3, below: (harpy: BodyMeta, tick: number) => number): T.Vector3 | undefined {
-  const other = type === 'giantEagle' ? 'harpy' : type === 'harpy' ? 'giantEagle' : ''; if (!other) return; const fi = frameAt(r, tick), x = at.x, z = at.z; let rise = -1, had: T.Vector3 | undefined;
+ *  Moves `at`, tips the harpy over (`below` tells where her claws are from her middle when she loses them), and says where she had them by the shoulders: from there they are pulled up into the eagle's claws. */
+export function apart(r: Recording, slot: number, type: string, tick: number, s: State, at: T.Vector3, below: (harpy: BodyMeta, tick: number) => T.Vector3): T.Vector3 | undefined {
+  const other = type === 'giantEagle' ? 'harpy' : type === 'harpy' ? 'giantEagle' : ''; if (!other) return; s.reel = 0; const fi = frameAt(r, tick), x = at.x, z = at.z; let rise = -1, had: T.Vector3 | undefined;
   for (const b of r.bodies) {
     if (b?.type !== other || !alive(b, tick) || !pose(r, b.slot, tick, fi, it) || it[8] >= ANIM.down && it[8] < ANIM.down + 1) continue; const near = 1 - seg(Math.hypot(it[0] - x, it[2] - z, (it[1] - at.y) * .5), .7, 2.1); if (near <= 0) continue;
-    if (type === 'giantEagle') { /* above her until it has hold, then down after its catch */ rise = Math.max(rise, near * (s.held ? .5 * (1 - seg(s.held, 0, .2)) - .6 * seg(s.held, 0, .2) * (1 - seg(s.held, .25, .9)) : .5)); had = from.set(it[0], it[1], it[2]); sweeps(r, b.slot, tick, 0, had); if (s.held && s.held < .3) had.y -= below(b, Math.round(tick / 3 - s.held * 20) * 3); continue; }
+    if (type === 'giantEagle') { /* above her until it has hold, then down after its catch */ rise = Math.max(rise, near * (s.held ? .5 * (1 - seg(s.held, .04, .36)) - .6 * seg(s.held, .04, .36) * (1 - seg(s.held, .4, 1)) : .5)); const turn = 2 * Math.atan2(it[4], it[6]); had = from.set(it[0], it[1], it[2]); sweeps(r, b.slot, tick, 0, had); if (s.held && s.held < .4) had.add(below(b, Math.round(tick / 3 - s.held * 20) * 3).applyAxisAngle(Y, turn)); continue; }
   }
-  if (type === 'harpy' && s.lost < 2.6) robbed(r, slot, tick, s, at);
+  if (type === 'harpy' && s.lost < 3) robbed(r, slot, tick, s, at);
   if (had) at.y += rise; return had;
 }
 const from = new T.Vector3();
-/** She was hit as she lost them: she is thrown off to the side, rolls over and drops before her wings bite again. */
+/** She was hit as she lost them: she is thrown off ahead of it and to the side, wings and legs every way, turns right over and drops before her wings bite again. */
 function robbed(r: Recording, slot: number, tick: number, s: State, at: T.Vector3) {
   const when = Math.max(0, tick - s.lost * 60 - 2), fi = frameAt(r, when); if (!pose(r, slot, when, fi, it)) return; const x = it[0], y = it[1], z = it[2];
   for (const b of r.bodies) if (b?.type === 'giantEagle' && pose(r, b.slot, when, fi, it) && Math.hypot(it[0] - x, it[2] - z, (it[1] - y) * .6) < 1.9) {
-    const yaw = 2 * Math.atan2(it[4], it[6]), t = s.lost, out = 1.7 * (1 - Math.exp(-t * 6)) * (1 - seg(t, 1.1, 2.6)), limp = seg(t, 0, .12) * (1 - seg(t, .55, 1)); at.x -= Math.cos(yaw) * out; at.z += Math.sin(yaw) * out; at.y -= .75 * Math.sin(Math.PI * Math.min(1, t / 1.5)); s.bank += 2.3 * Math.sin(Math.PI * Math.min(1, t / .95)); s.flare = Math.max(s.flare, limp); s.flap *= 1 - .75 * limp; s.dive *= seg(t, 1.1, 2.6); return;
+    const yaw = 2 * Math.atan2(it[4], it[6]), t = s.lost, out = seg(t, .04, .32) * (1 - seg(t, 1.4, 3)), limp = seg(t, 0, .08) * (1 - seg(t, .7, 1.25)); at.x += (1.9 * Math.sin(yaw) - 1.4 * Math.cos(yaw)) * out; at.z += (1.9 * Math.cos(yaw) + 1.4 * Math.sin(yaw)) * out; at.y -= 1.05 * seg(t, .03, .2) * Math.sin(Math.PI * Math.min(1, t / 1.7)); if (t < 1.2) s.bank += 2 * Math.PI * seg(t, -.15, 1.2); s.reel = limp; s.flap *= 1 - .75 * limp; s.dive *= seg(t, 1.1, 2.6); return;
   }
 }
 

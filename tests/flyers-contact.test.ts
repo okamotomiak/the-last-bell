@@ -93,3 +93,11 @@ test('a harpy takes somebody: her legs keep their length, she goes on with them,
     pose(r, 1, t, frameAt(r, t), a); const e = d.mounts.carried(a, tall, r, 1, t)?.elements, way = e ? new Vector3(e[8], 0, e[10]).normalize() : new Vector3(2 * a[4] * a[6], 0, 1 - 2 * a[4] * a[4]).normalize(); if (was) fast = Math.max(fast, was.angleTo(way)); was = way; }
   assert.ok(fast < .16, `whirled round at ${fast} a tick`); assert.ok(on > .5, `stops over them: ${on}`);
 });
+test('an eagle and the harpy it robs keep out of each other, she turns right over with her wings going, and it leans round its bend', async () => {
+  const r = together(flown('harpy', 500, t => ({ y: 3, z: t * .06, code: t < 201 ? 11.8 : 19.5 })), flown('giantEagle', 500, t => ({ y: Math.max(3.5, 4 + (201 - t) * .03), z: t < 210 ? t * .06 : 12.6 - (t - 210) * .06, code: t < 201 ? 20.62 : 11.9 })));
+  for (const f of r.frames) if (f.tick > 201) { const half = Math.min(1, (f.tick - 201) / 45) * Math.PI / 2; f.xf[15] = 0; f.xf[14] = -QQ * Math.sin(half); f.xf[16] = QQ * Math.cos(half); }
+  const h = await drawn(r, 'harpy-1'), e = await drawn(r, 'giantEagle-2'); e.mounts.install('harpy', await model('harpy')); let gap = 9, over = 1, lean = 0; const bend: number[] = [];
+  for (let t = 195; t < 290; t += 3) { const m = h.draw(t), n = e.draw(t); gap = Math.min(gap, h.joint('chest').distanceTo(e.joint('chest'))); over = Math.min(over, m.skeleton.bones[h.joints.indexOf('chest')].matrixWorld.elements[5]); const w = h.joint('wingBL').sub(h.joint('wingAL')).normalize(), u = h.joint('wingCL').sub(h.joint('wingBL')).normalize(); if (t > 206 && t < 240) bend.push(w.angleTo(u));
+    const a = e.joint('hand_L').sub(e.joint('hand_R')).normalize(); if (t > 215 && t < 270) lean = Math.max(lean, Math.abs(a.y)); assert.ok(n); }
+  assert.ok(gap > 1, `${gap} m apart`); assert.ok(over < -.5, `does not turn over: ${over}`); assert.ok(Math.max(...bend) - Math.min(...bend) > .5, 'her wings are stiff'); assert.ok(lean > .55, `turns flat: ${lean}`);
+});
