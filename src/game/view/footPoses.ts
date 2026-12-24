@@ -8,7 +8,7 @@ import { HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, 
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 /** Lengths of the body: hips over the soles, thigh, shin, and the ankle under it. */
 export const HIP = .84, THIGH = .41, SHIN = .333, SOLE = .107;
-const CHEST = new THREE.Matrix4(), NONE = new THREE.Matrix4(), OUT = new THREE.Matrix4(), INV = new THREE.Matrix4(), T = new THREE.Vector3(), E = new THREE.Euler(0, 0, 0, 'YXZ'), H = new THREE.Vector3();
+const CHEST = new THREE.Matrix4(), NONE = new THREE.Matrix4(), OUT = new THREE.Matrix4(), INV = new THREE.Matrix4(), T = new THREE.Vector3(), E = new THREE.Euler(0, 0, 0, 'YXZ'), H = new THREE.Vector3(), T2 = new THREE.Vector3(), WAS = new Float32Array(96);
 /** Turns an arm of `J` so that its hand is at `t`, in lengths of the body from between the soles, `by` of the way. `pelvis` is how high the hips are. */
 export function handTo(J: Float32Array, right: boolean, t: THREE.Vector3, by: number, pelvis: number) {
   if (by <= 0) return; const s = right ? -1 : 1; joint(CHEST, NONE.identity(), J[OX], pelvis, J[OZ], J[TP], J[TY], J[TR]);
@@ -38,6 +38,11 @@ export function stand(h: number, ahead: number, pitch: number, turn: number, lea
 }
 const arm = (right: boolean, fwd: number, elbow: number, out: number) => { if (right) { J[RX] = -fwd; J[RE] = -elbow; J[RZ] = -out; J[RY] = 0; } else { J[LX] = -fwd; J[LE] = -elbow; J[LZ] = out; J[LY] = 0; } };
 
+/** Shot at from all sides the giant does not squat with his hands up: too big to hide, he stoops where he stands, one forearm before his brow and the other hand over his chest, and shifts from foot to foot. */
+export function shelters(by: number, time: number) {
+  WAS.set(J); const s = Math.sin(time * 1.9), flinch = Math.sin(time * 5.3) * Math.max(0, Math.sin(time * 1.3)); const h = .75 - .02 * Math.abs(s); stand(h, -.04, .4 + .03 * flinch, .16 + .05 * s, .06 * s, .42, -.16, 0, .15, 0);
+  handTo(J, true, T2.set(.1, 1.29 + .02 * flinch, .52), 1, h); handTo(J, false, T2.set(.02, 1.02, .46), 1, h); for (let i = 0; i < J.length; i++) J[i] = mix(WAS[i], J[i], by);
+}
 // The giant. Moment, hips up, hips ahead, trunk forward, turned, leaning, head, right foot ahead, up, left foot ahead, up.
 /** Down on his hams, the stone rocked loose, up on to the thighs, a breath, and with the knees and the back on to the chest. */
 const LIFT: Rows = [

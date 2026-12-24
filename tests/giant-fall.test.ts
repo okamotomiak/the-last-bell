@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { GiantFall } from '../src/game/view/giantFall.ts';
-import { HP, HY, J, LH, LK, LX, LY, LZ, LE, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from '../src/game/view/people.ts';
+import * as Poses from '../src/game/view/footPoses.ts';
+import { HP, HY, J, LA, LH, LK, LX, LY, LZ, LE, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from '../src/game/view/people.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { deathSounds } from '../src/game/view/deaths.ts';
 import { newRecording } from '../src/game/recording.ts';
@@ -18,7 +19,8 @@ function at(t: number, way: number) {
   const root = new Matrix4().compose(place, turn, new Vector3(K, K, K)), chest = joint(new Matrix4(), root, 0, .84 + J[HY], 0, J[TP], J[TY], J[TR]), knee = (right: boolean) => new Vector3(0, -.41, 0).applyMatrix4(joint(new Matrix4(), root, right ? -.105 : .105, .84 + J[HY], 0, right ? J[RH] : J[LH]));
   const hand = (right: boolean) => { const u = joint(new Matrix4(), chest, right ? -.25 : .25, .48, 0, right ? J[RX] : J[LX], right ? J[RY] : J[LY], right ? J[RZ] : J[LZ]); return new Vector3(0, -.255, 0).applyMatrix4(joint(new Matrix4(), u, 0, -.27, 0, right ? J[RE] : J[LE])); };
   const foot = (right: boolean) => new Vector3(0, -.333, 0).applyMatrix4(joint(new Matrix4(), joint(new Matrix4(), root, right ? -.105 : .105, .84 + J[HY], 0, right ? J[RH] : J[LH]), 0, -.41, 0, right ? J[RK] : J[LK]));
-  return { feet: [foot(true), foot(false)], hips: new Vector3().setFromMatrixPosition(chest), head: new Vector3(0, .58, 0).applyMatrix4(chest), knees: [knee(true), knee(false)], hands: [hand(true), hand(false)], up };
+  const toes = Math.max(-J[RA], -J[LA]); // feet stretched out behind, as far as the ankles let them
+  return { toes, feet: [foot(true), foot(false)], hips: new Vector3().setFromMatrixPosition(chest), head: new Vector3(0, .58, 0).applyMatrix4(chest), knees: [knee(true), knee(false)], hands: [hand(true), hand(false)], up };
 }
 test('one knee gives, he props himself on that arm, and then he lies at full length where the battle has him', () => {
   for (const way of [0, .9, -1.4, 2.2, -2.8]) {
@@ -41,4 +43,10 @@ test('the knee is heard, and then all of him', () => {
 test('he staggers round foot by foot, nothing slides, and he bounces once he is down', () => {
   for (const way of [2.2, -2.8, 0]) { const lifted = [0, 0]; for (let t = .02; t < .98; t += 1 / 60) { const a = at(t, way), b = at(t + 1 / 60, way), on = [0, 1].filter(i => Math.min(a.feet[i].y, b.feet[i].y) < .125 * K); for (const i of [0, 1]) lifted[i] = Math.max(lifted[i], a.feet[i].y); const slip = Math.min(...on.map(i => Math.hypot(a.feet[i].x - b.feet[i].x, a.feet[i].z - b.feet[i].z))); if (t < .66) assert.ok(slip < .03, `both feet slide, ${slip.toFixed(3)} m in a tick at ${t.toFixed(2)}, ${way}`); } assert.ok(Math.min(...lifted) > .17 * K, `a foot stays on the ground: ${lifted.map(x => x.toFixed(2))}`); }
   const low = at(2.9, 1.3).hips.y, up = Math.max(...[1, 3, 5, 7, 9].map(k => at(2.9 + k / 60, 1.3).hips.y)); assert.ok(up > low + .03 * K, `bounces ${(up - low).toFixed(3)} m`);
+});
+test('he comes to lie flat: hips, thighs, shins and insteps on the earth and both hands beside him', () => {
+  for (const way of [0, 1.3, 2.2, -2.8]) { const a = at(4, way); for (const y of [a.hips.y, ...a.knees.map(k => k.y), ...a.feet.map(f => f.y)]) assert.ok(y < .2 * K, `${(y / K).toFixed(2)} of his length up at ${way}`); assert.ok(a.toes < -.7, `the soles stand up: ${a.toes.toFixed(2)}, ${way}`); assert.ok(Math.max(...a.hands.map(h => h.y)) < .16 * K, `a hand hangs in the air at ${way}`); }
+});
+test('under fire he stoops behind his arm and does not squat, so that death takes him from his feet', () => {
+  J.fill(0); Poses.shelters(1, 3); assert.ok(J[RK] < 1.3 && J[LK] < 1.3, `knees ${J[RK]}`); assert.ok(J[RE] < -.8 && J[TP] > .25);
 });

@@ -5,7 +5,7 @@ import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, 
 import type { Beset } from './wings.ts';
 import { IDLE } from './giant-data.ts';
 import { REST } from './grappler-data.ts';
-import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, staffWalk, waits } from './footPoses.ts';
+import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, shelters, staffWalk, waits } from './footPoses.ts';
 import type { Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
 import { gives, between, driven, lowered } from './pikework.ts';
@@ -108,6 +108,7 @@ function hangs(gait: number, by: number) {
 }
 /** While a stone is in his hands they are where irregulars.ts has the stone, in his own measure. The rest of him is recorded. */
 function giant(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
+  if (code === ANIM.cower) return shelters(clamp(p * 2, 0, 1), time + seed * 9);
   const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike; if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
   J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) { hangs(gait + .5, seg(amp, 0, .4)); return; }
   if (blow) return giantSwats(p);
