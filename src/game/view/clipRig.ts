@@ -195,11 +195,11 @@ export class WyvernRig extends Clips {
     this.aim('thigh' + top, 'shin' + top, away * .8, -.12 - .5 * sink, .3, legs); this.aim('shin' + top, 'foot' + top, away * .55, -.2 - .5 * sink, -.65, legs); this.aim('foot' + top, 'toe2' + top, away * .8, -.15 - .3 * sink, .1, legs);
     this.aim('thigh' + low, 'shin' + low, away * .55, -.25, .75, legs); this.aim('shin' + low, 'foot' + low, away * .9, -.12, .15, legs); this.aim('foot' + low, 'toe2' + low, away * .6, -.1, .5, legs);
   }
-  /** Its tail drops along the ground, the root first, and a last lash runs down it from there to the tip, wider as it goes, and dies away. */
+  /** Its tail drops along the ground, the root first, and a last stir runs down it from there to the tip and dies away; it is a dead weight and does not lash. */
   private lash(away: number, c: number, shake: number) {
     this.place(); let y = this.at[this.id.tail2].y; for (let i = 2; i < 13; i++) {
       const j = this.id['tail' + i], fell = clamp((c - .24 - i * .014) / .32, 0, 1) ** 2, dir = this.rest[this.id['tail' + (i + 1)]].clone().sub(this.rest[j]), long = dir.length(), on = c - .72 - i * .045; dir.applyQuaternion(this.q[j]).divideScalar(long); const to = dir.clone();
-      const side = away * (.08 * (i - 2) * fell - 1.5 * (i / 12) * Math.sin(on * 8.5) * seg(on, 0, .12) * (1 - seg(on, .25, 1.15))) + shake * .5, flat = Math.sqrt(1 - Math.min(.8, clamp((.09 - y) / long, -.7, .3) ** 2)); to.set(Math.sin(side) * flat, clamp((.09 - y) / long, -.7, .3), -Math.cos(side) * flat); to.lerp(dir, 1 - fell).normalize(); y += to.y * long; this.sway('tail' + i, new T.Quaternion().setFromUnitVectors(dir, to));
+      const side = away * (.08 * (i - 2) * fell - .4 * (i / 12) * Math.sin(on * 8.5) * seg(on, 0, .12) * (1 - seg(on, .25, 1.15))) + shake * .5, flat = Math.sqrt(1 - Math.min(.8, clamp((.09 - y) / long, -.7, .3) ** 2)); to.set(Math.sin(side) * flat, clamp((.09 - y) / long, -.7, .3), -Math.cos(side) * flat); to.lerp(dir, 1 - fell).normalize(); y += to.y * long; this.sway('tail' + i, new T.Quaternion().setFromUnitVectors(dir, to));
     }
   }
   /** Its death. Hit, it rears and throws up its wings; one knee gives, it goes over that way, the wing under it buckles, the chest strikes and the neck whips down last. Killed in the air it hangs limp and does the rest when it lands. */
