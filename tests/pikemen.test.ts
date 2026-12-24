@@ -115,3 +115,11 @@ test('thrown back or in a thrust, both fists stay on the shaft and neither goes 
   }
   assert.ok(seen > 300, `${seen}`);
 });
+test('hurt or thrown back, his boots stand where they stood when one jumps into the middle of it', async () => {
+  const r = fight([['warg', 0, 9], ['warg', -.5, 10.5], ['warg', .5, 11.5], ['footman', -.5, 8], ['footman', .5, 9]], 560); let seen = 0;
+  for (const b of r.bodies.filter(b => b?.type === 'pikeman')) {
+    const { see } = await watch(r, b!.id), jump = (await watch(r, b!.id)).see;
+    for (let t = 0; t < 700; t++) { const d = see(t); if (!d || t < 300 || t % 20 || d.code === 9) continue; const was = [...d.boots, ...d.hands].map(v => v.clone()); jump(0); const c = jump(t)!; seen++; [...c.boots, ...c.hands].forEach((v, i) => assert.ok(v.distanceTo(was[i]) < .05, `${b!.id}: ${['boot', 'hand'][i >> 1]} ${v.distanceTo(was[i]).toFixed(2)} m away at ${t}`)); }
+  }
+  assert.ok(seen > 20, `${seen}`);
+});

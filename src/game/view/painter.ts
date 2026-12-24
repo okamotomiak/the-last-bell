@@ -273,6 +273,11 @@ export class Painter {
     d.cleave = cut(hit); d.cut = d.since! < RUNS_ON && code !== ANIM.sweep && !THRUSTS.has(r.bodies[slot].type) ? cut(d.last) : undefined; d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
     return d;
   }
+  /** A hit nobody saw coming rocks whoever faces Q back on his heels for a moment. */
+  private flinches(b: BodyMeta, duel: ReturnType<Painter['onGuard']>, code: number, flop: number, tick: number) {
+    const hurts = code === ANIM.sweep || duel?.incoming?.result === 'hit' || duel?.hurt ? undefined : this.idx?.hurts.get(b.id);
+    if (hurts) for (const t of hurts) { const u = (tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+  }
   /** Puts whoever stands at V, facing Q, down on a deck that has gone from under him. Whether it did. */
   private lain(foot: Footing | undefined, flop: number, tall: number, w: Walk) {
     if (!foot?.lie) return false;
@@ -308,10 +313,10 @@ export class Painter {
   private rehearse(b: BodyMeta, w: Walk, seed: number, at: Float32Array) {
     const r = this.s.rec!, until = this.s.tick, tall = (b.dims[0] + b.dims[1]) * 2;
     this.people.rehearsing = true; const { whirl } = this.people, { nPrints } = this.overWall; this.people.whirl = [0, 0, 0];
-    w.fresh = true;
+    w.fresh = true; if (b.type === 'pikeman') w.from = NaN; // where his boots stood before the jump counts for nothing
     let last = -1, since = 0, climbed = -99;
     // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it. A pikeman's boots stay down for longer than that, and those of a grappler for as long as she has knives to throw from the wall.
-    const rooted = b.type === 'pikeman' ? 200 : b.type === 'stealthGrappler' ? 600 : 0;
+    const rooted = b.type === 'pikeman' ? 900 : b.type === 'stealthGrappler' ? 600 : 0;
     for (let t = Math.max(b.born, until - Math.max(REHEARSAL, rooted)), by = 1; t < until; t += by) {
       by = until - t > Math.max(60, rooted) ? 3 : 1;
       const fi = frameAt(r, t);
@@ -326,7 +331,7 @@ export class Painter {
       const flop = THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
       this.people.logs = logsAt(r, t, fi); this.people.dread = b.animal ? 0 : dread(r, b.id, b.slot, t);
       if (until - t < Math.max(90, rooted)) this.before.prepare(r, this.idx!, t, fi, b.slot); else this.before.clear();
-      const duel = this.onGuard(this.before, b.slot, code, flop, t);
+      const duel = this.onGuard(this.before, b.slot, code, flop, t); if (b.type === 'pikeman') this.flinches(b, duel, code, flop, t);
       const lame = this.hobble(r, b, t, seed, flop, code, at[8] - code);
       const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = lame && !job ? lame.into : this.overWall.slack; if (job?.landed) climbed = t;
       const turned = b.side !== 'home' && !job && (code === ANIM.move || code === ANIM.carry) && this.rails.hold(b.slot)?.turns[t & 255]; if (turned) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), turned));
@@ -1090,7 +1095,7 @@ export class Painter {
     const duel = this.idx ? this.onGuard(this.duels, b.slot, code, flop, s.tick) : undefined;
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
-    const flinch = down || over || code === ANIM.sweep || duel?.incoming?.result === 'hit' || duel?.hurt ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    if (!down && !over) this.flinches(b, duel, code, flop, s.tick);
     // Placement previews have no recorded body. Reading slot -1 would give
     // the skeleton NaN joint angles once enough frames exist for momentum.
     if (code === ANIM.shoot && riding > .5 && this.dornaks.landing(a[8] - code)) { code = ANIM.move; speed = 0; }
