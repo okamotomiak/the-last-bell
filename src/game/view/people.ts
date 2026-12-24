@@ -9,7 +9,7 @@ import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
 import { shortens, streams, swordOut, STUB, type Part } from './lance.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
-import { CAUGHT, FLINT, STRIKES, SWINGS, WICK, astraddle, cane, thrower } from './footPoses.ts';
+import { CAUGHT, FLINT, STRIKES, SWINGS, TOLLS, WICK, astraddle, cane, thrower } from './footPoses.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, stepOf, tread, type Foot, type Noise } from './gait.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
@@ -1396,14 +1396,14 @@ const keen = (code: number, p: number, d: Duel) => (d.enters ?? 1) < 1 ? 13 : (p
 /** How much of the recorded swing somebody's arm has: the dead each their own share, and the giant's and the grappler's go as reinforcePoses.ts has them. */
 const recorded = (type: string, seed: number, r: boolean) => type === 'zombie' ? .1 + .5 * (seed * (r ? 311 : 173) % 1) : type === 'siegeGiant' || type === 'stealthGrappler' ? .1 : type === 'powderGoblin' ? .01 : 1;
 /** The siege giant gives at the knees under his own weight as each foot takes it, a hand or so and up again, and the goblin under its keg. */
-const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .085 : .1) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
+const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .085 : .125) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
 /** The same for everybody who does not fence. The giant's hand is where its blow lands, and all that weight takes its time to come back. */
 /** Acts in which the boots stay where they stand and are lifted to go anywhere else. */
 const ROOTED = new Set<number>([ANIM.shoot, ANIM.repair, ANIM.sweep, ANIM.cower, ANIM.capture, ANIM.move]), rooted = (type: string, code: number) => ROOTED.has(code) || type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof) || type === 'stealthGrappler' && (code === ANIM.crank || code === ANIM.wall && !!thrower.up);
 /** How far apart somebody has his legs. */
 const legsOut = (type: string, code: number, p: number) => legsApart() || astraddle(type, code, p);
 function eager(type: string, code: number, p: number, quick: boolean, w: Walk) {
-  const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 : code === ANIM.wall ? 13 + 200 * seg(p, .02, .1) : 13; if (type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof)) return brisk(p);
+  const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 - 4.6 * seg(P[TY], .15, 1.4) /* the battle breaks his swing off at the end of it, and all that weight starts back slowly */ : code === ANIM.wall ? 13 + 200 * seg(p, .02, .1) : 13; if (type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof)) return brisk(p);
   return struckDown() || type === 'sapper' && code === ANIM.strike && p > .36 && p < .72 ? 60 : quick ? 26 : treads() < 1 ? 30 - 17 * treads() /* arms that beat the air are fast */ : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 12 + 28 * seg(p, .02, .12) : 40 - 30 * clamp(Math.abs(P[GW]) * 3 + (P[GY] - 1.18) * 5, 0, 1) /* broken off in the middle of ringing, the staff has a way to come back */ : type === 'stealthGrappler' && code === ANIM.crank ? 13 + 45 * seg(p, .1, .35) * (1 - seg(p, .8, 1)) : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13;
 }
 function cover(pose: Float32Array) {
@@ -1495,7 +1495,7 @@ export class PeopleArt {
     const l = this.astride?.lance; if (l?.held) { const bite = pen.bite; pen.bite = biteOf(l.bend); held('lance', shortens(joint(M3, GM, 0, -l.bend * Math.sin(.9 / 3.7 * PI), 0), l.slide)); pen.bite = bite; streams(joint(M3, M3, 0, .43 * l.bend, 0), V2.setFromMatrixColumn(feet0, 2).normalize().negate(), this.astride!.run, time + seed * 9, held); }
     else if (l?.broke && l.gone < STUB) held('lanceButt', GM);
     else if (type === 'necromancer') { // the bell hangs straight down from the crook and swings after every move
-      const ring = code === ANIM.wall ? seg(prog, .16, .26) * (1 - .8 * seg(prog, .76, .96)) * (1 - seg(prog, .96, 1)) : 0, own = down ? this.low?.over : undefined, sway = own !== undefined ? 1.5 * own ** 3 + .4 * (1 - own) * Math.sin(time * 14) : .3 * amp * Math.sin(gait - .8) + .05 * Math.sin(time * 1.9 + seed * 9) + 1.15 * ring * Math.sin(prog * SWINGS - .9); joint(M3, A, 0, -.074, .701); O.setFromMatrixPosition(M3);
+      const ring = code === ANIM.wall ? seg(prog, .16, .26) * (1 - .8 * seg(prog, .76, .96)) * (1 - seg(prog, .96, 1)) : 0, own = down ? this.low?.over : undefined, sway = own !== undefined ? 1.5 * own ** 3 + .4 * (1 - own) * Math.sin(time * 14) : .3 * amp * Math.sin(gait - .8) + .05 * Math.sin(time * 1.9 + seed * 9) + 1.35 * ring * Math.sin(prog * SWINGS - TOLLS); joint(M3, A, 0, -.074, .701); O.setFromMatrixPosition(M3);
       if (!down || own !== undefined) { B3.setFromMatrixColumn(own ? A : feet0, code === ANIM.wall ? 0 : 2).normalize(); V1.set(0, Math.cos(sway), 0).addScaledVector(B3, Math.sin(sway)); B1.crossVectors(B3, V1).normalize().negate(); B2.crossVectors(V1, B1); M3.makeBasis(B1, B2, V1).setPosition(O).scale(SV.setScalar(K)); } held('toll', M3);
     } else if (type === 'stealthGrappler') {
       const casts = code === ANIM.roof, spin = casts && prog < .55;
@@ -1553,7 +1553,7 @@ export class PeopleArt {
       if (w.part !== part || w.tick > this.tick || w.last && !this.last) continue; /* the blow that kills shows as they go down from it, not a moment before */ const k = w.tick * 13 + Math.round(w.yaw * 50), h = hash(k, 3); if (seg >= 0 && +(h > 0.55) !== seg) continue; const y = y0 + (y1 - y0) * hash(k, 5), c = Math.cos(w.pitch), age = this.tick - w.tick;
       DV.set(Math.sin(w.yaw) * c, Math.sin(w.pitch), Math.cos(w.yaw) * c); pen.r = pen.g = pen.b = 1;
       if (w.old) { this.band(m, y, r, w.how === 'burn'); continue; } const stuck = w.how === 'arrow';
-      if (stuck) { QW.setFromUnitVectors(YUP, DV); PW.copy(DV).multiplyScalar(-r * 0.25); PW.y += y; pen.r = pen.g = pen.b = 1; this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); }
+      if (stuck) { QW.setFromUnitVectors(YUP, DV); PW.copy(DV).multiplyScalar(-r * 0.25); PW.y += y; pen.r = pen.g = pen.b = 1; this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85 / Math.max(1, SV.setFromMatrixColumn(m, 0).length()) /* a big body does not make the arrow in it any longer */)))); }
       if (w.how === 'burn') { pen.tint(CHAR); this.blot(m, y, r, 0.1); } else if (this.gore && part === 'head' && !stuck) this.gash(m, y, r, h); else if (this.gore) { pen.tint(age > 900 ? DRY : RED); this.blot(m, y, r, (stuck ? 0.06 : 0.1) + Math.min(0.05, age * 0.0002), deep); if (!stuck && age > 30) { y - 0.1 > y0 && this.blot(m, y - 0.08, r, 0.05, deep); } } else if (!stuck) this.band(m, y, r, false);
     }
   }
@@ -2292,7 +2292,7 @@ export class PeopleArt {
       const r = s < 0, hip = r ? P[RH] : P[LH]; let knee = r ? P[RK] : P[LK]; if (solved) M1.copy(LEG[r ? 0 : 1].thigh); else { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * (0.05 + this.splay + (m ? spare(m, r, tick) : 0))); gait?.ease(M1, r ? 'thR' : 'thL'); }
       const grip = !!m && !apart && m.part === (r ? 'legR' : 'legL'), into = grip || (!!m && !apart && m.part === (r ? 'armR' : 'armL')) ? this.jaws.get(m!.by) : undefined; if (into) TEETH.setFromMatrixPosition(into); if (grip && into) { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); knee = mix(knee, limbInto(M1, .41, SHIN, TEETH, V1.setFromMatrixColumn(feet, 2), 1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }
       else if (grip) joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip - 0.75 * ease((tick - m.from) / 8), 0, s * 0.05);
-      else if (landed && floor !== undefined) { if (squash && fate!.slow === ROCK) fallen(M1, s, knee, squash); landBoot(M1, knee, floor, K, down ? landed * seg(prog, .31, 1.13) : 0, mix(seg(landed, 0, .1), 1, squash), struck > 1 || this.low ? P[r ? RA : LA] : 0); if (m && !m.dog) knee = digs(M1, knee, fate!, tick, floor, feet, K); }
+      else if ((landed || this.low?.over) && floor !== undefined) { if (squash && fate!.slow === ROCK) fallen(M1, s, knee, squash); landBoot(M1, knee, floor, K, down ? landed * seg(prog, .31, 1.13) : 0, mix(Math.max(seg(landed, 0, .1), seg(this.low?.over ?? 0, .14, .34)), 1, squash), struck > 1 || this.low ? P[r ? RA : LA] : 0); if (m && !m.dog) knee = digs(M1, knee, fate!, tick, floor, feet, K); }
       knee = easeLimb(w.stance.limbs[r ? 0 : 1], M1, R0, solved && !grip ? bendOf(M1, LEG[r ? 0 : 1].shin) : knee, tick, squash > .5 && down ? LIMP : undone, into ? 3 : struck);
       if (halved && actor) { HALF[r ? 0 : 2].copy(M1); actor.bone(r ? 4 : 8, joint(M3, PV, s * 0.1, -0.02, 0).scale(SV.set(1, 0.02, 1))); }
       else if (actor) actor.bone(r ? 4 : 8, M1);

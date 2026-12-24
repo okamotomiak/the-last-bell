@@ -202,7 +202,7 @@ export function tread(w: Stride, far: number, speed: number, seconds: number, ty
     pump: how much further an arm with nothing in it goes to and fro, in radians for each metre between the boots.
     quick: so many strides a second that a boot has no time to be carried to a new spot, only to be swung there.
     push: how much further back a boot stays on its toe before it leaves the ground, so that ankle, knee and hip open behind the runner. */
-export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0, pump: 0, quick: 0, push: 0 };
+export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0, pump: 0, quick: 0, push: 0, /** how far the ankle of a foot in the air hangs loose instead of holding the toes up */ loose: 0 };
 const ASIDE = new T.Vector3(1, 0, 0);
 /** How far the boot is into that, and out of it again as the leg folds up and swings through. The left one leaves the ground as the recorded dash begins over. */
 const pushes = (phase: number, right: boolean) => { const x = (phase + (right ? .87 : .37)) % 1; return T.MathUtils.smoothstep(x, 0, .22) * (1 - T.MathUtils.smoothstep(x, .22, .42)); };
@@ -310,7 +310,8 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     f.oyaw = T.MathUtils.clamp(f.oyaw, -.9, .9);
     // Nobody stands crooked for long. Shifting back also brings every showing of the same moment to the same stance.
     f.idle = striding < .01 && (far > .025 * k || Math.abs(f.oyaw) > .1) ? f.idle + ticks : 0;
-    if (!(own.quick && striding > .5) && (striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most)) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
+    // Whoever drags a leg cannot hop: the second boot scrapes along until the first is nearly down.
+    if (!(own.quick && striding > .5) && (striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most && (!own.drag || other.step > .7))) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
   } else {
     // Whoever pulls up throws the boot that is in the air out ahead, to stop against it.
     const q = Math.exp(-ticks * (.16 + own.quick)), v = Math.hypot(vx, vz) + 1e-6, ahead = .22 * k * own.brake * striding * Math.min(1, v / .008);
@@ -434,7 +435,8 @@ export class Gait {
       O2.set(side * .105, .01, 0).applyMatrix4(w.pelvis);
       X.set(1, 0, 0).applyQuaternion(turn(th));
       twoBone(w[th], w[sh], O2, D.fromArray(row, a), 1);
-      child(ft, sh, 0, -SHIN, 0, false);
+      if (own.loose) { Q.fromArray(row, Qs[ft]); Q3.setFromAxisAngle(ASIDE, Math.max(0, Math.asin(T.MathUtils.clamp(2 * (Q.y * Q.z - Q.w * Q.x), -1, 1))) * own.loose); }
+      child(ft, sh, 0, -SHIN, 0, false, own.loose ? Q3 : undefined);
       child(to, ft, 0, TOE_Y, TOE_Z, false);
     }
     this.swing = arms ? T.MathUtils.clamp((this.ahead(w.uaR) - this.ahead(w.uaL)) / 2 * own.swing, -.8, .8) : 0;

@@ -293,7 +293,7 @@ export class Painter {
     this.stood.set(0, -tall / 2, 0).applyQuaternion(q2.set(a[3], a[4], a[5], a[6])); this.stood.x += a[0]; this.stood.z += a[2];
     const yaw = Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])); if (b.type === 'necromancer') { this.slides.at((tick - onset) / HZ, at, turn, this.stood, yaw, tall / 1.74, floor); leaveStance(w, ANIM.down, tick - onset, at, turn); return this.slides; }
     const fall = this.fall.at((tick - onset) / HZ, at, turn, this.stood, yaw, tall / 1.74, floor, after);
-    at.y += crash(on, tick) * 1.3; leaveStance(w, ANIM.down, tick - onset, at, turn); return fall;
+    leaveStance(w, ANIM.down, tick - onset, at, turn); return fall;
   }
   /** Whoever drags a heavy body along is heard at every pull. `pulls` counts them, or is how far it is through the one it is at. */
   private hauls(b: BodyMeta, pulls: number, tick: number, p: THREE.Vector3) {

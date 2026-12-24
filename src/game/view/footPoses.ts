@@ -52,17 +52,17 @@ const LIFT: Rows = [
 /** A foot goes back and the knees dip, the stone goes up past the face with the head out of its way, then the hips go first, the back foot comes through and he catches himself on it. */
 const HURL: Rows = [
   [0, .77, .18, -.24, 0, 0, -.05, .24, 0, .06, 0], [.07, .66, .1, -.08, -.05, 0, 0, -.1, .07, .06, 0], [.15, .5, -.06, .12, -.1, 0, -.1, -.34, 0, .06, 0], [.24, .62, -.1, -.2, -.08, 0, -.4, -.36, 0, .06, 0], [.33, .8, -.05, -.32, -.05, 0, -.5, -.36, 0, .06, 0], [.42, .82, .03, -.3, 0, 0, -.35, -.34, .01, .06, 0],
-  [.49, .83, .15, .04, 0, 0, -.1, .06, .1, .06, 0], [.55, .84, .25, .3, 0, 0, -.05, .32, .02, .06, 0], [.62, .74, .32, .68, 0, 0, -.2, .36, 0, .04, 0], [.72, .6, .28, .9, 0, 0, -.45, .36, 0, .02, 0], [.82, .62, .24, .72, 0, 0, -.4, .36, 0, .02, 0], [.91, .72, .12, .36, 0, 0, -.1, .2, .07, .04, 0], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+  [.49, .83, .15, .04, 0, 0, -.1, .06, .1, .06, 0], [.55, .84, .25, .3, 0, 0, -.05, .4, .02, .06, 0], [.62, .74, .34, .68, 0, 0, -.2, .46, 0, .04, 0], [.72, .6, .32, .9, 0, 0, -.45, .46, 0, .02, 0], [.82, .62, .28, .72, 0, 0, -.4, .46, 0, .02, 0], [.91, .72, .14, .36, 0, 0, -.1, .24, .09, .04, 0], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
 /** How far both arms are up before his trunk, and the elbows' bend, from the moment the stone leaves the hands. */
-const AFTER: Rows = [[0, 2.4, .5], [.55, 2.6, .3], [.64, 2.55, .2], [.71, 1.85, .4], [.79, .9, .8], [.88, .45, .6], [1, .3, .45]];
+const AFTER: Rows = [[0, 2.4, .5], [.55, 2.6, .3], [.64, 2.6, .2], [.72, 2.45, .3], [.8, 2.05, .55], [.88, 1.5, .75], [.94, .85, .7], [1, .35, .5]];
 /** Right hand out, up and ahead: back and wide at the height of his ribs, round flat through the chests of whoever stands before him, and on up past the other shoulder. */
-const SWEEP: Rows = [[0, -.36, .5, .16], [.14, -.6, .66, .02], [.3, -.82, 1.04, -.4], [.41, -.84, 1.06, -.46], [.47, -.94, .84, .04], [.51, -.62, .62, .6], [.55, -.04, .54, .74], [.6, .42, .74, .74], [.67, .56, .98, .62], [.78, .54, 1.02, .58], [.86, .4, .8, .58], [.93, -.02, .56, .48], [1, -.36, .5, .16]];
+const SWEEP: Rows = [[0, -.36, .5, .16], [.14, -.6, .66, .02], [.3, -.8, 1, -.36], [.42, -.84, 1.1, -.5], [.47, -.94, .84, .04], [.51, -.62, .62, .6], [.55, -.04, .54, .74], [.6, .46, .66, .7], [.66, .76, .78, .44], [.74, .86, .9, .2], [.82, .78, .86, .3], [.9, .3, .62, .56], [.95, -.1, .54, .4], [1, -.36, .5, .16]];
 const SWAT: Rows = [
-  [0, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0], [.14, .72, -.1, .2, -.4, .06, 0, -.14, .04, .06, 0], [.3, .63, -.2, .34, -1.05, .14, -.05, -.2, 0, .1, .03], [.4, .62, -.2, .38, -1.15, .14, -.05, -.2, 0, .3, .12], [.48, .66, .04, .46, -.6, .02, -.05, -.2, 0, .42, 0], [.55, .62, .2, .6, .15, -.1, -.1, -.2, 0, .42, 0],
-  [.63, .6, .24, .56, .85, -.16, 0, -.18, 0, .42, 0], [.72, .62, .25, .44, 1.2, -.14, .05, -.12, .03, .42, 0], [.82, .66, .2, .34, 1.02, -.08, .05, .04, .03, .4, 0], [.92, .75, .08, .16, .4, 0, .05, .04, .03, .16, .03], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+  [0, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0], [.14, .72, -.1, .2, -.4, .06, 0, -.14, .04, .06, 0], [.3, .64, -.18, .32, -.98, .13, -.05, -.2, 0, .1, .03], [.42, .59, -.22, .4, -1.25, .15, -.05, -.2, 0, .3, .12], [.48, .66, .04, .46, -.6, .02, -.05, -.2, 0, .42, 0], [.55, .62, .2, .6, .15, -.1, -.1, -.2, 0, .42, 0],
+  [.61, .61, .26, .58, .85, -.16, 0, .06, .1, .42, 0], [.67, .56, .32, .56, 1.3, -.18, .05, .36, .02, .42, 0], [.74, .52, .34, .5, 1.42, -.2, .05, .4, 0, .42, 0], [.83, .6, .28, .38, 1.1, -.1, .05, .4, 0, .4, 0], [.92, .73, .1, .18, .45, 0, .05, .12, .06, .16, .03], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
 /** Where he has the stone is the battle's. This is all the rest of him. `sway` goes on for as long as he holds it. */
 export function giantLoads(p: number, hurling: boolean, sway: number, holds: number) {
-  const r = stance(hurling ? HURL : LIFT, p); if (holds) { // the weight goes from foot to foot, and that is how he turns with it
+  const r = stance(hurling ? HURL : LIFT, p); if (hurling) { const strains = .025 * Math.sin(p * 170) * seg(p, .1, .2) * (1 - seg(p, .38, .46)); J[TR] += strains; J[HP] += strains; } if (holds) { // the weight goes from foot to foot, and that is how he turns with it
     const s = Math.sin(sway * 5.5); stand(r[0] - .02 * Math.abs(s), r[1], r[2] + .04 * s, .06 * s, .07 * s, r[5], r[6], .05 * Math.max(0, s), r[8], .05 * Math.max(0, -s)); }
   // both arms go out after it, long, then down past his knees, and hang there
   const [fwd, bend] = hurling ? rowAt(AFTER, p) : [.3, .45]; arm(true, fwd, bend, .25); arm(false, fwd + .06, bend + .05, hurling ? .12 - .5 * seg(p, .6, .72) * (1 - seg(p, .9, 1)) /* in before him, clear of the wall at his side */ : .25);
@@ -122,6 +122,10 @@ export function laden(gait: number, amp: number) {
 const LONG = 1.0;
 /** Radians of one swing of the bell to a whole act of ringing: he throws his shoulders from side to side and the bell comes after. */
 export const SWINGS = 24;
+/** How far the bell is behind the hand that swings it. */
+export const TOLLS = 1.45;
+/** From side to side: slowly off, faster and faster, and stopped short at the end. */
+const whips = (at: number) => Math.sin(at + .3 * Math.sin(2 * at - 2.14));
 /** How far it is through standing and going forward, for whoever was posed last. It comes down with his left boot. */
 export const cane = { u: 1 };
 export function staffWalk(gait: number, amp: number, stride: number) {
@@ -131,16 +135,16 @@ export function staffWalk(gait: number, amp: number, stride: number) {
 const RING: Rows = [[0, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0], [.12, .68, -.02, .34, 0, 0, .2, -.14, 0, .16, 0], [.2, .75, .02, .06, 0, 0, -.1, -.14, 0, .18, 0], [.5, .73, .02, .16, 0, 0, .05, -.14, 0, .18, 0], [.72, .7, .02, .24, 0, 0, .15, -.14, 0, .18, 0], [.82, .68, .04, .38, 0, 0, .3, -.14, 0, .18, 0], [.92, .75, .03, .24, 0, 0, .2, -.12, 0, .16, 0], [1, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0]];
 /** No two swings alike: he heaves it one way and it is only half let go the other, and the last ones are tired. */
 const HEAVE: Rows = [[0, 1], [.2, .85], [.33, 1.12], [.46, .92], [.59, 1.1], [.72, .7], [1, .6]];
-/** How far each leg is out to its side while he rings. */
-export const astraddle = (type: string, code: number, p: number) => type === 'necromancer' && code === ANIM.wall ? .16 * seg(p, .05, .14) * (1 - seg(p, .9, 1)) : 0;
+/** How far each leg is out to its side while he rings, and while the giant has a stone over his head. */
+export const astraddle = (type: string, code: number, p: number) => type === 'siegeGiant' && code === ANIM.roof ? .15 * seg(p, .05, .15) * (1 - seg(p, .88, 1)) : type === 'necromancer' && code === ANIM.wall ? .16 * seg(p, .05, .14) * (1 - seg(p, .9, 1)) : 0;
 const TILT = new THREE.Matrix4(), TURN = new THREE.Matrix4();
 /** He takes the staff off the ground in both hands and throws the head of it from side to side, sets it down, hangs on it with both hands for a breath, and stands up. */
 export function rings(p: number) {
-  const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), s = Math.sin(p * SWINGS) * by * rowAt(HEAVE, p)[0], up = seg(p, .06, .18) * (1 - seg(p, .74, .84)), r = stance(RING, p), dip = by * s * s;
-  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .5 * s, r[4] - .32 * s, r[5], r[6], 0, r[8], 0); J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[OX] = .06 * s; J[HW] = -.4 * s;
-  const back = .03 + .3 * by, g = { x: -.3 + .16 * by + .24 * s, y: LONG + .24 * up, z: .32 + .12 * up - .14 * Math.max(0, s) };
+  const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), far = by * rowAt(HEAVE, p)[0], hip = whips(p * SWINGS + .4) * far, s = whips(p * SWINGS - .1) * far, staff = whips(p * SWINGS - .3) * far /* the hips go first, the shoulders after them and the staff last */, up = seg(p, .06, .18) * (1 - seg(p, .74, .84)), r = stance(RING, p), dip = by * s * s;
+  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .5 * s, r[4] - .32 * s, r[5], r[6], .07 * Math.max(0, hip), r[8], .07 * Math.max(0, -hip)); J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[OX] = .08 * hip; J[HW] = -.4 * s;
+  const back = .03 + .3 * by, g = { x: -.3 + .21 * by + .24 * staff, y: LONG + .24 * up, z: .32 + .12 * up - .06 * by - .14 * Math.max(0, staff) };
   // the euler angles of a pole that stands nearly upright flip over there: take the ones that go on from how he carries it
-  E.setFromRotationMatrix(TILT.makeRotationZ(-.62 * s).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
+  E.setFromRotationMatrix(TILT.makeRotationZ(-.62 * staff).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
   arm(false, .5 * up, .3 + .6 * up, .12 + .55 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it a span below the right
-  handTo(J, false, H.multiplyScalar(-.24).add(T.set(g.x, g.y, g.z)), seg(p, .06, .15) * (1 - seg(p, .88, .97)), r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
+  handTo(J, false, H.multiplyScalar(-.24).add(T.set(g.x, g.y, g.z)), seg(p, .02, .16) * (1 - seg(p, .88, .97)), r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
 }
