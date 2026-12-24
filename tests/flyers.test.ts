@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { D, stones } from './people.lab.ts';
 import { stage } from './reinforce.lab.ts';
 import { BATS_STAY, FLOCK, dazed, lonely } from '../src/sim/air.ts';
+import type { Blueprint } from '../src/sim/model.ts';
 import { HZ } from '../src/sim/tune.ts';
 
 test('a flock spoils the aim of archers for a while, hardly hurts them, and then goes', () => {
@@ -37,3 +39,5 @@ test('the wyvern hurts nobody until it stands on the ground, and not on ground s
     const land = g.log.find(e => e.type === 'slam' && e.id === u.id)!; assert.ok(land); assert.ok(g.us.home.every(o => Math.hypot(o.home[0] - land.pos[0], o.home[2] - land.pos[2]) > 1.4));
   } finally { g.free(); }
 });
+test('a wyvern that comes down out of reach walks over and bites', () => { const g = stage(null, [['guard', 0, -2]]); try { const a = g.us.home[0]; a.hp = a.maxHp = 50; const u = g.us.recruit('wyvern', 0, 9); assert.ok(g.step(1500, () => !u.mem.ride && u.mem.idle), g.told()); let walked = 0; assert.ok(g.step(900, () => { walked += +/^Stalking/.test(u.reason); return a.hp < 50; }), g.told()); assert.ok(g.step(900, () => a.hp < 48), g.told()); } finally { g.free(); } });
+test('a wyvern does not land with its tail through a wall when there is open ground', () => { const g = stage(D('timber', stones(4, 3), 'mortar') as Blueprint, [['guard', 0, -.4]]); try { const u = g.us.recruit('wyvern', 0, 9); u.hp = u.maxHp = 50; assert.ok(g.step(1500, () => !u.mem.ride && g.us.feet(u) < .3), g.told()); const f = g.us.home[0], d = Math.hypot(u.x - f.x, u.z - f.z), tail = u.z + (u.z - f.z) / d * 2.4; assert.ok(tail < 2.74 || u.z > 3.4, `stands at ${u.z.toFixed(1)}, tail at ${tail.toFixed(1)}`); } finally { g.free(); } });

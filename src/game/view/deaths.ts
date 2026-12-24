@@ -3,6 +3,7 @@
 import type * as THREE from 'three';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, hash, wrap } from '../../sim/math.ts';
+import { hulk } from '../../sim/roster.ts';
 import { ANIM, HZ, QP, QQ, QS, STRIDE, type SimEvent } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
@@ -12,8 +13,10 @@ import { BITE, HURLED, WRING, fateAt, type Fate } from './gore.ts';
 import { wring } from './bites.ts';
 import { kneels, SUNK, tornOff } from './creatureLimbs.ts';
 import { joint } from './engines.ts';
+import { REEL } from './giant-data.ts';
 import { woman } from './cast.ts';
 import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
+import { giantAct } from './reinforcePoses.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -28,8 +31,12 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   const upright = weight * seg(Math.abs(e[5]), .03, .71); if (upright <= 0) return;
   const r = (i: number) => hash(Math.round(seed * 9973), i), part = w?.part ?? 'body', how = w?.how ?? 'cut', behind = skull !== 'under' && Math.cos(w?.yaw ?? Math.PI) > .35, arrow = how === 'arrow' || how === 'bolt';
   // how far it has tipped forwards already, and sideways
-  const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), limp = (part === 'head' || skull === 'gone') && type !== 'troll', dead = type === 'zombie';
-  if (type === 'troll') {
+  const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), limp = (part === 'head' || skull === 'gone') && !hulk(type), dead = type === 'zombie';
+  if (type === 'siegeGiant') { // reels, throws his arms up and sinks to his knees while the battle still has him standing, then goes over
+    giantAct(REEL, t / 2.4, upright * seg(t, 0, .25)); const low = (h: number, k: number) => .41 * Math.cos(h) + Math.max(.07, .333 * Math.cos(h + k) + .107);
+    J[HY] = mix(J[HY], Math.max(low(J[RH], J[RK]), low(J[LH], J[LK])) - .85, upright); return;
+  }
+  if (hulk(type)) {
     // It stands a moment too long, beats the air for its balance and goes over in one piece.
     const k = upright * seg(t, .05, .5), beat = t * 5.2 + seed * 6;
     J[HY] = mix(J[HY], -.05, k); J[TP] = mix(J[TP], .24 * Math.sin(t * 2.7) - .5 * pitch, k); J[TR] = mix(J[TR], .16 * Math.sin(t * 2.1 + 1), k); J[HP] = mix(J[HP], -.2 + .35 * seg(t, .5, 1.4), k);
@@ -276,10 +283,10 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     // one that loses a limb and lives cries out
     if (e.type === 'hurt' && who && e.tick > a && tornOff(r, e.id, e.tick).some(l => l.tick === e.tick)) out.push({ e, name: who.type === 'troll' ? 'grunt' : 'roar', vol: 1, rate: who.type === 'troll' ? .5 : who.type === 'zombear' ? .66 : 1.1 });
     if (!dies(e, who)) continue;
-    const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), bear = type === 'zombear', big = type === 'troll' || bear, beast = type === 'dornak', she = woman(who!), part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
+    const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), bear = type === 'zombear', big = hulk(type) || bear, beast = type === 'dornak', wild = BEASTS[type ?? ''], she = woman(who!), part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
     // nobody cries out who is hit on the head, or has none left. A club is seen to touch a little after its blow counts
     const f = gore ? fateAt(r, e.id, b) : undefined, cry = f?.flung ? f.tick : f?.maul && !f.maul.dog ? e.tick + BITE : e.tick;
-    if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : she && gore ? { e, name: 'shriek', vol: .42, rate: .94 + .6 * (rate - .9) } /* the takes are louder than those of a man */ : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : she ? rate * 1.3 : rate });
+    if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(wild ? { e, name: wild[0], vol: wild[1], rate: wild[2] * rate } : beast ? { e, name: 'roar', vol: 1, rate: .42 } : she && gore ? { e, name: 'shriek', vol: .42, rate: .94 + .6 * (rate - .9) } /* the takes are louder than those of a man */ : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : she ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
     const bare = bear && f?.off === 'head', at = f?.flat ? undefined : lands(r, e.id, gore); if (at === undefined) continue;
     if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ out.push({ e, name: big || mute || she ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
@@ -288,6 +295,8 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
   }
   return out;
 }
+/** How the beasts among the reinforcements cry out, where a person would: which sound, how loud, how high. */
+const BEASTS: Record<string, readonly [SoundName, number, number] | undefined> = { wyvern: ['roar', 1, .6], griffin: ['roar', .8, 1.1], giantEagle: ['roar', .6, 1.7], harpy: ['roar', .7, 1.5], batSwarm: ['roar', .15, 2.4], warhorse: ['roar', .7, .85], bayHorse: ['roar', .6, .95] };
 /** Someone with a voice, on dry land. */
 export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: string }) => e.type === 'down' && who?.kind === 'unit' && !who.animal && who.type !== 'golem' && who.type !== 'warg' && !WET.test(e.inferred ?? '');
 /** A club is faster than what it hits: the body goes with it for a moment, instead of the club passing through. Metres along the blow. */

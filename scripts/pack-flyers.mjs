@@ -1,6 +1,6 @@
-// node scripts/pack-flyers.mjs <folder of source GLBs> [warhorse bayHorse griffin eagle bat harpy wyvern]
+// node scripts/pack-flyers.mjs <folder of source GLBs> [griffin batSwarm harpy]
 // Fits a skeleton to each still sculpt and writes public/actors/<name>.glb: one skinned mesh in metres, facing +z, with
-// its joints in the mesh's extras. No clips ship: src/game/view/mountRig.ts moves them. The sculpts stand turned, curled or
+// its joints in the mesh's extras. No clips ship: src/game/view/mountRig.ts moves them. The giant eagle, the warhorse and the wyvern have their own: pack-clips.mjs, which also gives the bay horse the warhorse's. The sculpts stand turned, curled or
 // in mid step. That does not matter: the solver turns every bone from where it lies here to where it is wanted.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -18,18 +18,6 @@ const flip = a => a.map(([x, ...r]) => [-x, ...r]);
 const leg = ['upper', 'fore', 'shank', 'foot'], hind = ['thigh', 'shin', 'hock', 'pad'], wing = ['wingA', 'wingB', 'wingC'], claw = ['thigh', 'shin', 'pad'];
 const names = (list, s) => list.map(n => n + s);
 const KINDS = {
-  warhorse: { source: 'warhorse', yaw: 0, scale: 3.36, tris: 11000, px: 1024, chains: [
-    [['pelvis', 'spine', 'chest'], '', [[0, .42, -.15], [0, .42, 0], [0, .42, .13], [0, .42, .24]], .075],
-    [['neck1', 'neck2'], 'chest', [[0, .45, .21], [.02, .53, .30], [.035, .585, .385]], .045], [['head'], 'neck2', [[.035, .585, .385], [.055, .44, .475]], .035],
-    [['tail1', 'tail2'], 'pelvis', [[0, .49, -.24], [0, .41, -.36], [0, .22, -.47]], .02],
-    [names(leg, 'L'), 'chest', [[.05, .38, .21], [.06, .29, .19], [.062, .175, .2], [.062, .06, .195], [.062, .01, .23]], .018], [names(leg, 'R'), 'chest', [[-.05, .38, .23], [-.06, .29, .235], [-.066, .175, .265], [-.07, .06, .262], [-.072, .01, .3]], .018],
-    [names(hind, 'L'), 'pelvis', [[.05, .4, -.17], [.065, .28, -.15], [.07, .2, -.265], [.07, .065, -.275], [.07, .01, -.24]], .022], [names(hind, 'R'), 'pelvis', [[-.05, .4, -.15], [-.065, .28, -.11], [-.068, .2, -.19], [-.068, .065, -.19], [-.07, .01, -.15]], .022]] },
-  bayHorse: { source: 'raider-horse', yaw: 0, scale: 2.95, tris: 11000, px: 1024, chains: [
-    [['pelvis', 'spine', 'chest'], '', [[0, .46, -.18], [0, .45, -.03], [0, .45, .12], [0, .45, .23]], .08],
-    [['neck1', 'neck2'], 'chest', [[0, .49, .2], [0, .575, .3], [0, .635, .385]], .05], [['head'], 'neck2', [[0, .635, .385], [0, .49, .475]], .035],
-    [['tail1', 'tail2'], 'pelvis', [[0, .53, -.28], [0, .4, -.385], [0, .13, -.45]], .02],
-    [names(leg, 'L'), 'chest', [[.055, .4, .21], [.062, .3, .2], [.068, .185, .205], [.075, .07, .19], [.08, .01, .225]], .018], [names(leg, 'R'), 'chest', [[-.055, .4, .23], [-.062, .3, .25], [-.068, .185, .26], [-.075, .07, .255], [-.085, .01, .29]], .018],
-    [names(hind, 'L'), 'pelvis', [[.055, .42, -.21], [.07, .3, -.2], [.08, .21, -.315], [.085, .075, -.325], [.09, .01, -.28]], .022], [names(hind, 'R'), 'pelvis', [[-.055, .42, -.18], [-.07, .3, -.14], [-.075, .21, -.22], [-.08, .075, -.215], [-.085, .01, -.165]], .022]] },
   griffin: { source: 'griffin', yaw: 49, scale: 4.5, tris: 14000, px: 1024, hang: [0, -1, -.1], chains: [
     [['pelvis', 'spine', 'chest'], '', [[.03, .26, -.17], [.04, .27, -.06], [.055, .26, .04], [.075, .25, .13]], .06],
     [['neck1', 'neck2'], 'chest', [[.07, .29, .11], [.08, .36, .145], [.09, .42, .165]], .05], [['head'], 'neck2', [[.09, .42, .165], [.115, .43, .27]], .035],
@@ -37,11 +25,6 @@ const KINDS = {
     [names(leg, 'L'), 'chest', [[.115, .24, .09], [.125, .15, .085], [.14, .05, .095], [.15, .018, .115], [.17, .01, .15]], .02], [names(leg, 'R'), 'chest', [[.03, .24, .13], [.03, .15, .15], [.035, .05, .19], [.04, .018, .215], [.045, .01, .25]], .02],
     [names(hind, 'L'), 'pelvis', [[.09, .25, -.17], [.11, .17, -.15], [.125, .1, -.24], [.135, .018, -.225], [.14, .01, -.185]], .025], [names(hind, 'R'), 'pelvis', [[-.02, .25, -.15], [-.06, .17, -.1], [-.085, .1, -.18], [-.1, .018, -.16], [-.11, .01, -.12]], .025],
 ].map(([n, from, pts, r]) => [n, from, pts.map(straighten), r]).concat([[names(wing, 'L'), 'chest', fitted(1), .01], [names(wing, 'R'), 'chest', fitted(-1), .01]]) },
-  giantEagle: { source: 'eagle', yaw: 90, scale: 3.3, tris: 10000, px: 1024, hang: [0, -1, -.1], chains: [
-    [['pelvis', 'chest'], '', [[0, .2, -.01], [0, .29, .01], [0, .38, .02]], .05], [['neck1'], 'chest', [[0, .38, .015], [0, .445, .02]], .035], [['head'], 'neck1', [[0, .455, .02], [-.07, .445, .065]], .025],
-    [['tail1'], 'pelvis', [[0, .19, -.05], [0, 0, -.085]], .01],
-    ...[1, -1].flatMap(s => { const m = s > 0 ? a => a : flip, k = s > 0 ? 'L' : 'R'; return [[names(claw, k), 'pelvis', m([[.05, .25, .01], [.06, .165, .02], [.063, .125, .035], [.07, .08, .075]]), .02],
-      [names(wing, k), 'chest', m([[.07, .37, -.01], [.18, .39, -.025], [.29, .425, -.045], [.49, .42, -.08]]), .01]]; })] },
   batSwarm: { source: 'bat', yaw: 90, scale: 1.3, tris: 3200, px: 512, hang: [0, -1, -.15], chains: [
     [['pelvis', 'chest'], '', [[0, .08, -.045], [0, .14, -.02], [0, .21, .01]], .05], [['head'], 'chest', [[0, .225, .02], [0, .225, .09]], .035],
     ...[1, -1].flatMap(s => { const m = s > 0 ? a => a : flip, k = s > 0 ? 'L' : 'R'; return [[['pad' + k], 'pelvis', m([[.05, .1, -.01], [.07, .01, -.02]]), .008],
@@ -50,12 +33,6 @@ const KINDS = {
     [['pelvis', 'chest'], '', [[0, .33, .01], [0, .41, .015], [0, .52, .015]], .05], [['neck1'], 'chest', [[0, .52, .015], [0, .56, .03]], .025], [['head'], 'neck1', [[0, .56, .03], [0, .645, .04]], .035],
     [names(claw, 'L'), 'pelvis', [[.05, .33, .03], [.06, .2, .06], [.065, .09, .085], [.075, .03, .125]], .015], [names(claw, 'R'), 'pelvis', [[-.05, .33, .02], [-.06, .2, 0], [-.065, .09, .01], [-.075, .03, .05]], .015],
     [names(wing, 'L'), 'chest', [[.09, .5, -.02], [.19, .515, -.03], [.31, .575, -.035], [.485, .4, -.065]], .01], [names(wing, 'R'), 'chest', flip([[.09, .5, -.02], [.19, .515, -.03], [.31, .575, -.035], [.485, .4, -.065]]), .01]] },
-  wyvern: { source: 'wyvern', yaw: 85, scale: 4.1, tris: 14000, px: 1024, hang: [0, -.7, -.7], chains: [
-    [['pelvis', 'spine', 'chest'], '', [[-.075, .245, -.06], [-.05, .27, -.02], [-.03, .3, .025], [0, .325, .065]], .03],
-    [['neck1', 'neck2'], 'chest', [[0, .325, .065], [.02, .355, .1], [.04, .39, .135]], .028], [['head'], 'neck2', [[.04, .39, .135], [.09, .38, .205]], .018],
-    [['tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6', 'tail7'], 'pelvis', [[-.1, .23, -.09], [-.19, .185, -.19], [-.25, .11, -.17], [-.21, .035, -.07], [-.1, .012, 0], [.03, .03, .06], [.12, .085, .12], [.225, .125, .205]], .014],
-    [names(claw, 'L'), 'pelvis', [[-.03, .235, -.05], [.005, .195, .005], [-.01, .155, -.075], [.02, .08, -.045]], .014], [names(claw, 'R'), 'pelvis', [[-.11, .235, -.04], [-.12, .195, 0], [-.145, .155, -.07], [-.17, .08, -.05]], .014],
-    [names(wing, 'L'), 'chest', [[.02, .315, .04], [.13, .32, .03], [.24, .4, .13], [.505, .21, .08]], .008], [names(wing, 'R'), 'chest', [[-.05, .34, .05], [-.16, .35, .04], [-.185, .45, .12], [-.495, .41, .03]], .008]] },
 };
 
 await MeshoptSimplifier.ready;

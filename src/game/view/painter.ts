@@ -31,7 +31,7 @@ import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
 import { capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, tieKey, type Index, type Recording } from '../recording.ts';
-import { bodyShape } from '../../sim/roster.ts';
+import { bodyShape, hulk } from '../../sim/roster.ts';
 import { SHIELDS } from '../../sim/shields.ts';
 import { Batch, HOME, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
@@ -74,6 +74,8 @@ export interface PaintState {
   flag?: V3 | null;
 }
 const blockTint = new THREE.Color();
+/** Got up again at the call of a necromancer: nothing is left lying there. */
+const risen = (r: Recording, b: BodyMeta, at: ArrayLike<number>) => r.bodies.some(z => { if (z?.type !== 'zombie' || Math.abs(z.born - b.died) > 2) return false; const f = r.frames[frameAt(r, z.born + 2)], o = z.slot * STRIDE; return z.slot < f.n && Math.hypot(f.xf[o] / QP - at[0], f.xf[o + 2] / QP - at[2]) < 1; });
 const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['type'], side: BodyMeta['side'] = 'home', frame = false): BodyMeta => ({ slot: -1, id, parent: null, kind, dims, born: 0, died: Infinity, frame, cut: [false, false], type, side });
 const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
 export function pieceThing(p: Piece, tone = 0): Thing {
@@ -421,7 +423,7 @@ export class Painter {
       }
       // With blood on the dead are left lying a while after the battle is done with them, then go into the ground.
       if (this.people.gore) for (const b of r.bodies) if (b && b.kind === 'unit' && b.type !== 'golem' && b.type !== 'dornak' && s.tick >= b.died && s.tick < b.died + LIE) {
-        const at = frameAt(r, b.died - 1); if (!pose(r, b.slot, r.frames[at].tick, at, this.buf) || Math.floor(this.buf[8] + 1e-3) !== ANIM.down) continue;
+        const at = frameAt(r, b.died - 1); if (!pose(r, b.slot, r.frames[at].tick, at, this.buf) || Math.floor(this.buf[8] + 1e-3) !== ANIM.down || risen(r, b, this.buf)) continue;
         this.people.sink = 0.5 * THREE.MathUtils.smoothstep(s.tick, b.died + LIE - 110, b.died + LIE); this.buf[1] -= this.people.sink; this.body(b, this.buf, 0, undefined, 0); this.people.sink = 0;
       }
       for(const [id,events] of this.idx!.engineDamage){
@@ -954,6 +956,7 @@ export class Painter {
     if (b.side === 'home' && b.type !== 'dornak' && b.type !== 'golem' && !creature(b.type) && !pen.heat && !pen.ghost) pen.heat = HOME;
     if (b.type === 'dornak') return this.dornak(b, a, seed);
     if (CARRIERS.has(b.type ?? '') && !this.geared) { this.geared = true; loadGear().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain tools', e)); }
+    if ((b.type === 'warhorse' || b.type === 'reliefCavalry') && this.s.rec && this.s.tick - b.born < 26) pen.ghost = Math.max(pen.ghost, 1 - (this.s.tick - b.born) / 26); // they come out of the brush
     if (creature(b.type)) { this.mounts.draw(b, a, this.s.tick, seed, pen.ghost, pen.heat, !!pen.sel, this.s.rec, this.people.blood, this.people.gore); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w, Math.floor(a[8] + 1e-3) === ANIM.climb ? a[8] - ANIM.climb : -1) : 0;
@@ -1017,7 +1020,7 @@ export class Painter {
       const a = this.fallStart; Q.setFromAxisAngle(Z.set(0, 1, 0), Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]))); leaveStance(w, ANIM.down, elapsed * HZ, V, Q); this.people.low = this.lame.sinks(s.rec!, b, onset!, V, Q, floor, tall / 1.74, seed, elapsed * HZ);
     } else if (down) {
       let upy = this.upright(Q); const f = this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined;
-      if (s.rec && onset !== undefined && b.slot >= 0 && b.type !== 'troll' && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed, seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
+      if (s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed, seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
       // Match the chest thickness rather than the radius of the upright capsule.
       V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy)) - .17 * this.people.slump; // shot on a Dornak's back he sinks onto the rail and goes over that
     } else V.y -= flop * .1;
@@ -1062,7 +1065,7 @@ export class Painter {
       Q.copy(job.facing);
       this.buildings.work(job, M.compose(V, Q, S.setScalar(tall / 1.74 * (actorName('villager', seed) === 'goodwife' ? .95 : 1))));
     }
-    const rail = this.cartTracks.length && !down && !job && !lift && !span && !flop && code !== ANIM.climb && b.type !== 'troll'
+    const rail = this.cartTracks.length && !down && !job && !lift && !span && !flop && code !== ANIM.climb && !hulk(b.type)
       ? railPose(this.cartTracks, V.x, V.y, V.z, 2*(Q.x*Q.z+Q.w*Q.y), 1-2*(Q.x*Q.x+Q.y*Q.y), tall)
       : undefined;
     this.people.dread = s.rec && b.slot >= 0 && !b.animal ? dread(s.rec, b.id, b.slot, s.tick) : 0;
@@ -1076,7 +1079,7 @@ export class Painter {
     else if (own?.flung && own.at) { const by = shoved(own, s.tick), a = own.at[3] + own.yaw - (own.swung ?? 0); V.x += Math.sin(a) * by; V.y += lifted(own, s.tick); V.z += Math.cos(a) * by; const round = swept(own, s.tick); V.x += Math.cos(a) * round; V.z -= Math.sin(a) * round;
       const over = bowled(own, s.tick); if (over) { V.x -= Math.sin(a) * Math.sin(over) * .5; V.z -= Math.cos(a) * Math.sin(over) * .5; V.y += tall / 2 * (1 - Math.cos(over)); Q.premultiply(q2.setFromAxisAngle(U.set(Math.cos(a), 0, -Math.sin(a)), over)); }
       if (slumps(own)) { floor = Math.min(floor, own.at[1]); flungLow(own, s.tick, V, Q, tall / 2, a); } const spin = slumps(own) ? 0 : spun(own, s.tick); if (spin) Q.multiply(q2.setFromAxisAngle(U.set(0, 1, 0), spin)); }
-    if (down && !low && b.type === 'troll' && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
+    if (down && !low && hulk(b.type) && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
     this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;
     if (b.type === 'knight') this.overBody(down, s.tick);
@@ -1109,7 +1112,10 @@ export class Painter {
       const slot = ix.slot.get(s.by), b = slot === undefined ? undefined : r.bodies[slot]; if (!b || stuck && b.died < tick - 180) continue;
       // caught by a claw over the edge, the shank hanging down outside; in the air it turns over once
       Q.setFromAxisAngle(U.set(0, 1, 0), yaw + Math.PI).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? -Math.PI / 2 - .25 : t * 9)); this.people.hurled('hook', M.compose(stuck ? V.addScaledVector(U.set(Math.sin(yaw), 0, Math.cos(yaw)), -.09).setY(V.y - .14) : V, Q, S.setScalar(1)));
-      if (stuck) { this.people.line(V, U.set(V.x, s.from[1] - 1.45, V.z)); continue; }
+      if (stuck) { // while somebody hangs on it, it runs taut through their hands
+        const c = tick < b.died && pose(r, b.slot, tick, frameAt(r, tick), this.cast) ? this.cast : undefined, low = s.from[1] - 1.45, held = c && Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9;
+        if (held) { Z.set(c[0], Math.min(c[1] + .62, V.y - .05), c[2]).lerp(U.set(V.x, Z.y, V.z), .55); this.people.line(V, Z); U.set(c[0], low, c[2]).lerp(new THREE.Vector3(V.x, low, V.z), .45); this.people.line(Z, U); } else this.people.line(V, U.set(V.x, low, V.z)); continue;
+      }
       if (pose(r, b.slot, tick, frameAt(r, tick), this.cast)) { U.set(this.cast[0], this.cast[1] + .55, this.cast[2]); Z.copy(U).lerp(V, .5); Z.y -= .25; this.people.line(U, Z); this.people.line(Z, V); }
     }
   }

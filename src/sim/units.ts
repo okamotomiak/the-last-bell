@@ -667,7 +667,7 @@ export class Units {
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
     if (!vast(u) && S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < (u.limp < .5 ? .2 : 0.7)) { u.mem.thin = S.tick + (S.realm ? 42 : 180); u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }
     else if (u.mem.thin && !thin && u.state !== 'retreat' && !this.list.some(o => o !== u && !o.b.gone && Math.hypot(o.x - p.x, o.z - p.z) < 0.55)) { u.mem.thin = 0; u.b.col.setCollisionGroups(SOLID); }
-    u.air = lv.y < -3.2 && !u.mem.wet ? u.air + 1 : 0; if (u.air > 4) this.topple(u, 'Lost footing and fell', null);
+    u.air = lv.y < (u.type === 'stealthGrappler' ? -7 : -3.2) /* a grappler lands on her feet from two metres up */ && !u.mem.wet ? u.air + 1 : 0; if (u.air > 4) this.topple(u, 'Lost footing and fell', null);
   }
   /** Wedged between fallen timber: shoves it aside and scrambles over. */
   private wriggle(u: Person) {
@@ -741,7 +741,7 @@ export class Units {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; // shields are tested before this, in the flight (shots.ts)
     const bolt = this.find(by)?.type === 'crossbow'||this.sim.body(by)?.fitting?.gear?.kind==='bow'; if (u.type === 'dornak' && at) return pricked(this, u, at, bolt ? 2 : 1, by, bolt ? 'Hit by a crossbow bolt' : how, bolt ? 'bolt' : 'arrow', dir); if (bolt) return this.hurt(u, 2, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir); // straight through a shield
     if (this.sim.s.posts && u.side === 'home' && dir[1] > -0.25 * len(dir) && this.crenel(u) && this.sim.rand(this.sim.tick * 17 + u.i, 73) < 0.7) return; // ducked behind a timber shield, unless the arrow falls steeply from above
-    this.hurt(u, 1, by, how, 'arrow', undefined, dir);
+    this.hurt(u, 1, by, how, /knife/.test(how) ? 'cut' : 'arrow', undefined, dir);
   }
   /** Standing between timber shields that come up past their chest. */
   crenel(u: Person) { const f = this.feet(u); return this.sim.bodies.some(b => !b.gone && b.id.startsWith('merlon') && Math.hypot(this.sim.pos(b)[0] - u.x, this.sim.pos(b)[2] - u.z) < 1.1 && this.sim.pos(b)[1] + b.dims[1] / 2 > f + 0.8); }

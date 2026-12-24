@@ -84,7 +84,17 @@ const crossbow: Keys<typeof CROSSBOW[number]> = {
   string: [0, 1, .549, 1, .55, 0, .67, 0, .7, .28, .735, .46, .776, .74, .812, 1.035, .82, 1, .926, 1], haul: [0, 0, .626, 0, .666, 1, .817, 1, .85, 0], foot: [0, 0, .606, 0, .662, 1, .822, 1, .865, 0],
   pouch: [0, 0, .822, 0, .873, 1, .885, 1, .945, 0], lay: [0, 0, .909, 0, .948, 1, .958, 1, .987, 0],
 };
-export const ARCHER = track(BOW, archer), ORC = track(BOW, orc), SPAN = track(CROSSBOW, crossbow);
+// From the saddle: forward over the withers to fetch and nock with the bow low by the left knee, still facing the way the horse goes. Then up, round to the mark
+// and drawn in one, sitting tall. The string hand flies out straight behind them and comes down to the thigh.
+const rider: Keys<typeof BOW[number]> = { ...archer, stance: 0, sway: 0,
+  turn: [0, 0, .235, 0, .3, -.12, .42, -1.3, .54, -1.35, .575, -1.45, .66, -1.25, .8, 0], look: 0, nod: [0, -.1, .09, -.12, .19, .42, .235, .4, .3, -.08, .42, .02, .55, .02, .7, -.08, .85, -.1],
+  lean: [0, .24, .085, .42, .17, .52, .235, .48, .3, .36, .37, .14, .43, 0, .55, .03, .62, .1, .75, .28, .86, .26],
+  x: [0, .15, .1, .16, .235, .11, .3, .06, .42, -.14, .55, -.14, .66, -.1, .75, .06, .86, .15], z: [0, .32, .1, .34, .235, .38, .3, .42, .42, .61, .54, .622, .565, .645, .65, .64, .75, .44, .87, .33],
+  nose: [0, .4, .1, .45, .235, .3, .3, .2, .4, 0, .55, 0, .565, .03, .635, .5, .74, .5, .87, .4], cant: [0, .3, .235, .3, .42, .18, .55, .18, .65, .36, .87, .3],
+  hx: [0, -.37, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .4, -.17, .552, -.175, .6, -.46, .64, -.56, .72, -.52, .81, -.36, .9, -.33], hy: [0, .3, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .4, .5, .55, .54, .6, .5, .64, .43, .72, .26, .82, -.04, .9, -.06],
+  hz: [0, .06, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .4, .2, .55, .15, .6, .02, .64, -.02, .72, .04, .82, .12, .9, .14], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .29, .5, .41, 1.65, .555, 1.65, .61, 1, .66, .5, .74, .25, .82, .12],
+};
+export const ARCHER = track(BOW, archer), RIDER = track(BOW, rider), ORC = track(BOW, orc), SPAN = track(CROSSBOW, crossbow);
 /** Between these the bolt is in the hand. */
 export const BOLT = [.88, .952];
 /** What is heard of them at work, and when: the bow bends, the steel is hauled back, the string drops behind the nut. */

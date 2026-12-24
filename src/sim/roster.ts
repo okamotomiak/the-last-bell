@@ -89,3 +89,5 @@ const roles: Partial<Record<RaiderType, string>> = { shield: 'Shield bearer', la
 export const reserves = Object.fromEntries((Object.keys(FOLK) as RaiderType[]).map(k => [
   k, { name: roles[k] ?? FOLK[k].name, hp: FOLK[k].hp, cost: TROOP_COST[k], blurb: duties[k] },
 ])) as Record<RaiderType, { name: string; hp: number; cost: number; blurb: string }>;
+/** The two that are built, walk, sound and fall alike. */
+export const hulk = (type?: string) => type === 'troll' || type === 'siegeGiant';
