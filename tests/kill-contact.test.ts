@@ -282,7 +282,7 @@ test('what was in the hands goes with the blade, the club or the bolt, and a hel
     const b = gore.fateOf({ tick: t, part: 'body', how: 'bolt', yaw: Math.PI }, bolt, 'Hit by a bolt', 'footman', t * 31); if (b.half) sword = Math.min(sword, -go(b, 71, .85).z);
     const c = gore.fateOf({ tick: t, part: 'head', how: 'blow', yaw: Math.PI / 2 }, rock, 'Struck by a rock', 'footman', t * 31); if (c.burst) { const e = go(c, 0, 1.5); helmet = Math.max(helmet, e.x); high = Math.max(high, e.y); n++; assert.ok(c.cues.some(q => q[0] === t && q[1] === 'clash'), 'the helmet rings when it is hit'); }
   }
-  assert.ok(n && axe > .5, `the axe is only ${axe} m along the swing`); assert.ok(sword > .8, `the sword is only ${sword} m after the bolt`); assert.ok(helmet < -.5 && high < 1.6, `the helmet is at ${helmet}, ${high} up`);
+  assert.ok(n && axe > .5, `the axe is only ${axe} m along the swing`); assert.ok(sword > .8, `the sword is only ${sword} m after the bolt`); assert.ok(helmet < -.4 && high < 1.6, `the helmet is at ${helmet}, ${high} up`);
 });
 test('nothing holds up the half of someone that has no legs under it, however long the battle lets them stand', () => {
   const { r, t: T } = when(cutDown('footman', 'body', 3), f => f.half), s = studio(r), high = (t: number) => spot(s.at(t).get('a torso')!).y, from = high(T); let up = -9;

@@ -20,6 +20,7 @@ import { ActorBatch } from './actors.ts';
 import { Batch, HOME, pen } from './batch.ts';
 import type { Crossing } from './ladder-grips.ts';
 import { Kit, COL, LADDER_RUNGS, arrowGeo, cordGeo } from './shapes.ts';
+import { onStone, sprayed } from './stoneStain.ts';
 import { joint, span } from './engines.ts';
 import type { Duel } from './duels.ts';
 import { carriage, carry } from './carriage.ts';
@@ -1376,16 +1377,19 @@ export class PeopleArt {
     const all = this.killers.get(id); if (!all) return;
     // logs lie along any of their sides, and decks have one thin one
     const long = d.indexOf(Math.max(...d)), thin = d.indexOf(Math.min(...d)), s = (long + 1) % 3, u = (long + 2) % 3, flat = d[thin] * 2.5 < d[0] + d[1] + d[2] - d[long] - d[thin];
-    for (const w of all) { if (w.tick > tick) break; const f = fateAt(r, w.id, tick), from = !f?.flat ? w.tick : rock || f.falls ? f.pressed ?? Infinity : f.slow ? w.tick + 6 : w.tick; if (tick < from /* not before it is on them */ || w.part === 'head' && rock && closed(f)) continue; /* a neck broken without a wound leaves nothing on the stone */ const hit = this.touched(r, w, from), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED);
+    for (const w of all) { if (w.tick > tick) break; const f = fateAt(r, w.id, tick), from = !f?.flat ? w.tick : rock || f.falls ? f.pressed ?? Infinity : f.slow ? w.tick + 6 : w.tick; if (tick < from /* not before it is on them */ || w.part === 'head' && rock && closed(f)) continue; /* a neck broken without a wound leaves nothing on the stone */ const hit = this.touched(r, w, from), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED); if (rock && parted(f) && !f!.flat) sprayed(r, w, indexOf(r).slot.get(id)!, tick, d[0], m => this.b.stain.put(M3.compose(p, q, SV.setScalar(1)).multiply(m)));
       for (let i = 0; i < (this.reduced ? 6 : rock ? 30 : 34); i++) {
         // one cluster of drops for each of them, thick in the middle
         const c0 = w.tick * 13 + Math.round(w.yaw * 50) + w.id.length, c = rock ? c0 + (i % 3) * 61 : c0, k = c0 + i * 7 + 1, far = hash(k, 3), a = turned + (hash(k, 1) - .5) * 6.28, y = clamp(part + (hash(k, 2) - .5) * .8 * far / d[long], -.46, .46), size = (.014 + .05 * (1 - far) * hash(k, 7)) * (rock ? 1.4 : 1.1);
-        if (rock) { const lump = i % 3; DV.copy(hit).normalize(); for (let n = 0; n < 3; n++) DV.setComponent(n, DV.getComponent(n) + (lump ? .8 * (hash(c, 1 + n) - .5) : 0) + (hash(k, 4 + n) - .5) * .9 * far); PW.copy(DV.normalize()).multiplyScalar(d[0] * .96); } // round where it touched
+        if (rock) { const lump = i % 3; DV.copy(hit).normalize(); for (let n = 0; n < 3; n++) DV.setComponent(n, DV.getComponent(n) + (lump ? .8 * (hash(c, 1 + n) - .5) : 0) + (hash(k, 4 + n) - .5) * .9 * far); const on = this.onRock(w, i, d[0], size * 1.5); this.b.stain.put(M3.compose(p, q, SV.setScalar(1)).multiply(on)); continue; } // round where it touched
         else if (flat) { const face = i % 2 ? 1 : -1; for (let n = 0; n < 3; n++) PW.setComponent(n, n === thin ? d[n] * face * .51 : d[n] * clamp(hit.getComponent(n) / d[n] + (hash(k, 4 + n) - .5) * .4 * far, -.46, .46)); DV.set(0, 0, 0).setComponent(thin, face); }
         else { DV.set(0, 0, 0).setComponent(s, Math.cos(a)).setComponent(u, Math.sin(a)); PW.copy(DV).multiplyScalar(d[s] * .97).setComponent(long, y * d[long]); }
-        QW.setFromUnitVectors(ZF, DV); this.b.stain.put(M3.compose(p, q, SV.setScalar(1)).multiply(PRESS.compose(PW, QW, SV.set(size, size * (rock ? 1 : 1.9), .012))));
+        QW.setFromUnitVectors(ZF, DV); this.b.stain.put(M3.compose(p, q, SV.setScalar(1)).multiply(PRESS.compose(PW, QW, SV.set(size, size * 1.9, .012))));
       } }
   }
+  private stoned = new WeakMap<Wound, THREE.Matrix4[]>();
+  /** Where drop i of a wound lies on the rock that made it, in the direction DV. It stays there, so it is worked out once. */
+  private onRock(w: Wound, i: number, r: number, size: number) { let l = this.stoned.get(w); if (!l) this.stoned.set(w, l = []); return l[i] ??= onStone(DV.normalize(), r, size); }
   /** Where whoever it was stood when it hit them, seen from the thing itself. Logs and decks are measured by their whole length. */
   private touched(r: Recording, w: Wound, tick: number) {
     let at = this.spots.get(w); if (at) return at; const ix = indexOf(r), a = ix.slot.get(w.by), b = ix.slot.get(w.id), fi = frameAt(r, tick);

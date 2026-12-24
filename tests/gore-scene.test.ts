@@ -156,3 +156,13 @@ test('the log breaks the arm as it goes under them, and the legs drop as soon as
   for (let t = d + 2; t < d + 80; t++) { const seen = s.at(t); if (t < d + 24) continue; pose(r, log, t, frameAt(r, t), P); for (const k of ['#5', '#9']) for (const y of [0, -.4]) { const p = new Vector3(0, y, 0).applyMatrix4(seen.get(`${id} ${k}`)!), gap = Math.hypot(p.y - P[1], p.z - P[2]) - .2; if (gap > .3) assert.ok(p.y < .16, `a leg hangs ${p.y.toFixed(2)} m up, ${gap.toFixed(2)} m behind the log at +${t - d}`); } }
   s.painter.dispose();
 });
+test('blood stays on the boulder: where it lay on them, and where the neck beside it sprays; and the helmet stays near', async () => {
+  for (const n of [0, 1]) {
+    const r = staged(n), [id, d] = fallen(r)[0], s = await studio(r), rock = r.bodies.find(b => b?.kind === 'boulder')!, P = new Float32Array(POSE), people = s.painter.people as any, put = people.b.stain.put, smears = people.smears; let on = false, marks: Vector3[] = [];
+    people.smears = function (...a: unknown[]) { on = true; smears.apply(this, a); on = false; }; people.b.stain.put = function (m: Matrix4) { if (on) marks.push(new Vector3().setFromMatrixPosition(m)); return put.apply(this, arguments); };
+    for (let t = d; t <= d + 150; t++) { marks = []; const seen = s.at(t); if (t < d + 150) continue;
+      pose(r, rock.slot, t, frameAt(r, t), P); const c = new Vector3(P[0], P[1], P[2]), off = marks.map(m => m.distanceTo(c) / rock.dims[0]); assert.ok(marks.length > 20 && Math.min(...off) > .8 && Math.max(...off) < 1.2, `staged ${n}: ${marks.length} stains, ${Math.min(...off).toFixed(2)} to ${Math.max(...off).toFixed(2)} of its radius out`);
+      if (n === 1) { const neck = new Vector3().setFromMatrixPosition(seen.get(`${id} #0`)!).sub(c).setY(0).normalize(); assert.ok(marks.filter(m => m.clone().sub(c).setY(0).normalize().dot(neck) > .6).length > 15, 'nothing where the neck sprays on it'); const cap = new Vector3().setFromMatrixPosition(seen.get(`${id} skullcap`)!), at = fateAt(r, id, t)!.at!; assert.ok(Math.hypot(cap.x - at[0], cap.z - at[2]) < 1.8, 'the helmet flew off'); } }
+    s.painter.dispose();
+  }
+});
