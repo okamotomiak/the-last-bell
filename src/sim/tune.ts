@@ -76,7 +76,7 @@ export interface AimNote { tick: number; id: string; fireAt: number; from: V3; t
 export interface Shot { id: number; by: string; side: Side; born: number; end: number; from: V3; vel: V3; acc: V3; fire: boolean; hit: string | null; /** something other than an arrow */ what?: 'hook' | 'knife' }
 // Optional replay cues only. No new combat events in the player's log.
 export interface Exchange {
-  bear?: 'rush'|'maul'|'rescue'|'release'; start?:number;
+  bear?: 'rush'|'maul'|'rescue'|'release' | /** two bears against each other, see bearDuel.ts */ 'duel'|'blow'|'throw'|'part'; start?:number;
   tick: number; from: number; to: number;
   bash: boolean;
   result: 'windup' | 'hit' | 'block' | 'parry' | 'evade' | 'chop' | 'grapple';
