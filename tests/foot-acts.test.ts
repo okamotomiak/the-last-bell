@@ -5,8 +5,9 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
-import { GP, GW, GX, GY, GZ, HY, J, LE, LH, LK, LX, LY, LZ, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { GP, GW, GX, GY, GZ, HY, J, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
+import { thrower } from '../src/game/view/footPoses.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
@@ -50,4 +51,11 @@ test('powder goes off with a flash, then fire, and only then smoke', () => {
 test('the grappler springs out from the wall before she turns over, and lands with both hands on the ground', () => {
   act('stealthGrappler', ANIM.leap, .17); assert.ok(J[OZ] < -.4, `${J[OZ].toFixed(2)} out when she is on her back`); act('stealthGrappler', ANIM.leap, .4999); assert.ok(Math.abs(J[OZ]) < .01, 'and over her own feet as she comes down');
   for (const right of [true, false]) { act('stealthGrappler', ANIM.leap, .64); const y = hand(right).y; assert.ok(y < .14, `the ${right ? 'right' : 'left'} wrist is ${y.toFixed(2)} up`); }
+});
+test('the grappler is never still between two knives, and throws with both feet on a wall half a metre thick', () => {
+  thrower.left = 2; let still = 0; const was = new Vector3(), top = () => new Vector3(0, .6, 0).applyMatrix4(chest());
+  for (let t = 0; t < 72; t += 4) { act('stealthGrappler', ANIM.move, 0, t / 60); const at = top().add(hand(true)); if (t && at.distanceTo(was) < .02) still++; was.copy(at); } assert.ok(still < 2, `${still} of 18 moments without a movement`);
+  for (const left of [3, 2, 1]) for (let p = .1; p < 1; p += .05) { thrower.left = left; act('stealthGrappler', ANIM.crank, p);
+    const ankle = (s: number, h: number, k: number) => J[OZ] - s * .09 * Math.sin(J[OW]) - (.41 * Math.sin(h) + .333 * Math.sin(h + k)) * Math.cos(J[OW]), ends = [ankle(-1, J[RH], J[RK]), ankle(1, J[LH], J[LK])]; assert.ok(Math.abs(ends[0] - ends[1]) < .4, `feet ${Math.abs(ends[0] - ends[1]).toFixed(2)} apart across the wall, knife ${left} at ${p.toFixed(2)}`); }
+  thrower.left = 3;
 });

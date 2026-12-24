@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp, wrap } from '../../sim/math.ts';
 import { joint } from './engines.ts';
-import { HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, reach } from './people.ts';
+import { HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, reach } from './people.ts';
 
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 /** Lengths of the body: hips over the soles, thigh, shin, and the ankle under it. */
@@ -117,10 +117,17 @@ const THROWS: readonly { body: Rows; right: Rows; left: Rows }[] = [
     body: [[0, .6, .06, .4, 0, 0, -.25, -.16, 0, .34, 0], [.2, .48, -.02, .7, -.5, .05, -.5, -.18, 0, .34, 0], [.38, .44, -.08, .82, -.75, .1, -.6, -.18, 0, .34, 0], [.48, .54, .06, .5, -.2, 0, -.35, -.18, 0, .36, 0], [.55, .7, .16, .14, .4, -.06, -.1, -.2, .02, .36, 0], [.66, .78, .18, -.06, .7, -.08, 0, -.16, .06, .36, 0], [.82, .68, .1, .26, .3, 0, -.15, -.12, 0, .36, 0], [1, .62, .06, .4, 0, 0, -.25, -.16, 0, .34, 0]],
     right: [[0, -.17, .9, .3], [.14, -.16, .7, .24], [.36, -.42, .5, -.42], [.47, -.34, .5, 0], [.55, -.16, .98, .66], [.66, 0, 1.55, .42], [.84, -.1, 1.0, .36], [1, -.17, .92, .3]], left: [[0, .2, .92, .32], [.36, .34, .8, .5], [.52, .5, .9, .1], [.64, .44, .8, -.34], [.84, .32, .84, .12], [1, .2, .94, .34]] }];
 export function casts(p: number) {
-  const t = THROWS[2 - Math.min(2, Math.max(0, thrower.left - (p < .55 ? 1 : 0)))], h = stance(t.body, p)[0]; let q = rowAt(t.right, p); handTo(J, true, H.set(q[0], q[1], q[2]), 1, h); q = rowAt(t.left, p); handTo(J, false, H.set(q[0], q[1], q[2]), 1, h);
+  const t = THROWS[2 - Math.min(2, Math.max(0, thrower.left - (p < .55 ? 1 : 0)))], b = rowAt(t.body, p), h = b[0], near = b[1] * .7 - .06; stand(h, near, b[2], b[3], b[4], b[5], b[6] * .5 - .06, b[7], b[8] * .5 - .06, b[9]); let q = rowAt(t.right, p); handTo(J, true, H.set(q[0], q[1], q[2]), 1, h); q = rowAt(t.left, p); handTo(J, false, H.set(q[0], q[1], q[2]), 1, h); sidelong(-1.6 + .5 * seg(p, .44, .64) * (1 - seg(p, .8, 1)));
 }
-/** With a knife still to throw she stays down between two throws, `by` of the way, as the next one begins. */
-export function waits(by: number) { if (by <= 0 || thrower.left > 2 || thrower.left < 1) return; const was = J.slice(); J.fill(0); casts(0); for (let i = 0; i < J.length; i++) J[i] = mix(was[i], J[i], by); }
+/** Legs along the wall and the rest of her as it was: it is half a metre thick, and a stride across it ends in the air. The hips come round with the throw. */
+function sidelong(w: number) { const ahead = J[OZ]; J[OX] += ahead * Math.sin(w); J[OZ] = ahead * Math.cos(w) - .08; J[OW] = w; J[TY] -= w; }
+/** With a knife still to throw she stays down between two throws, `by` of the way, as the next one begins: never still, her weight goes from foot to foot, she looks for the next man and feels for the next knife. */
+export function waits(by: number, time: number) {
+  if (by <= 0 || thrower.left > 2 || thrower.left < 1) return; const was = J.slice(); J.fill(0); casts(0); const s = Math.sin(time * 5.4), c = Math.cos(time * 5.4), feel = seg(s, -.2, .8);
+  const deep = .5 - .5 * Math.cos(time * 10.8); J[OX] += .16 * s * Math.cos(J[OW]); J[OZ] += .03 * c - .16 * s * Math.sin(J[OW]); J[TY] += .4 * c; J[TR] -= .16 * s; J[TP] += .16 * deep; J[HW] += .6 * Math.sin(time * 2.7) - .3 * c; J[HP] -= .12 * deep;
+  J[RH] -= .2 * deep; J[LH] -= .2 * deep; J[RK] += .42 * deep; J[LK] += .42 * deep; J[RA] -= .2 * deep; J[LA] -= .2 * deep; J[RX] -= .7 * feel; J[RE] -= .5 * feel; J[LX] -= .4 * c; J[LE] += .4 * s;
+  for (let i = 0; i < J.length; i++) J[i] = mix(was[i], J[i], by);
+}
 
 /** How big the flame is that is the end of a burning fuse. Particles know it by that. */
 export const WICK = .037;
