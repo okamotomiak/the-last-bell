@@ -104,3 +104,22 @@ test('a thrust ends at whoever it is meant for, however close he has come', asyn
   }
   assert.ok(seen > 2, `${seen} seen`); assert.ok(past < .5 && short > -.45, `the point is ${past.toFixed(2)} m past him, ${short.toFixed(2)} at the least`);
 });
+test('thrown back or in a thrust, both fists stay on the shaft and neither goes above his chin', async () => {
+  const r = fight([['warg', 0, 9], ['warg', -.5, 10.5], ['warg', .5, 11.5], ['footman', -.5, 8], ['footman', .5, 9]], 560), a = new Float32Array(16); let seen = 0;
+  for (const b of r.bodies.filter(b => b?.type === 'pikeman')) {
+    const { see, painter } = await watch(r, b!.id), people = painter.people as unknown as Put & { draw(...a: unknown[]): unknown }, put = people.put, draw = people.draw; let who = '', shaft = new Matrix4(); people.draw = function (...a) { who = String(a[25] ?? ''); return draw.apply(this, a); }; people.put = function (n, m, ...a) { if (n === 'pike' && who === b!.id) shaft = m.clone(); put.call(this, n, m, ...a); };
+    for (let t = 200; t < 700; t++) {
+      if (!pose(r, b!.slot, t, frameAt(r, t), a) || Math.floor(a[8] + .001) === 9) break; const d = see(t); if (!d || Math.floor(a[8] + .001) < 19 || a[8] % 1 < .48) continue; seen++;
+      const l = new Line3(new Vector3(0, 0, -.9).applyMatrix4(shaft), new Vector3(0, 0, 2.7).applyMatrix4(shaft)), q = new Vector3(); d.hands.forEach((h, i) => { l.closestPointToPoint(h, true, q); assert.ok(q.distanceTo(h) < .05, `${b!.id}: fist ${i} is ${q.distanceTo(h).toFixed(3)} m off the shaft at ${t}`); assert.ok(h.y < d.head.y + .02, `${b!.id}: fist ${i} is ${(h.y - d.head.y).toFixed(2)} m above his chin at ${t}`); });
+    }
+  }
+  assert.ok(seen > 300, `${seen}`);
+});
+test('hurt or thrown back, his boots stand where they stood when one jumps into the middle of it', async () => {
+  const r = fight([['warg', 0, 9], ['warg', -.5, 10.5], ['warg', .5, 11.5], ['footman', -.5, 8], ['footman', .5, 9]], 560); let seen = 0;
+  for (const b of r.bodies.filter(b => b?.type === 'pikeman')) {
+    const { see } = await watch(r, b!.id), jump = (await watch(r, b!.id)).see;
+    for (let t = 0; t < 700; t++) { const d = see(t); if (!d || t < 300 || t % 20 || d.code === 9) continue; const was = [...d.boots, ...d.hands].map(v => v.clone()); jump(0); const c = jump(t)!; seen++; [...c.boots, ...c.hands].forEach((v, i) => assert.ok(v.distanceTo(was[i]) < .05, `${b!.id}: ${['boot', 'hand'][i >> 1]} ${v.distanceTo(was[i]).toFixed(2)} m away at ${t}`)); }
+  }
+  assert.ok(seen > 20, `${seen}`);
+});

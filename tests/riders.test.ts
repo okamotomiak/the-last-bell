@@ -8,7 +8,9 @@ import { D, yard, Simulation } from './people.lab.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 import type { Rider } from '../src/sim/saddle.ts';
 import { ANIM, HZ } from '../src/sim/tune.ts';
-import { STUB } from '../src/game/view/lance.ts';
+import { lanceOf, STUB } from '../src/game/view/lance.ts';
+import { J, TR } from '../src/game/view/people.ts';
+import { sit } from '../src/game/view/reinforcePoses.ts';
 import { deathSounds } from '../src/game/view/deaths.ts';
 
 const { watch } = await import('./over-wall.lab.ts');
@@ -58,6 +60,7 @@ test('the couched lance lies outside his shoulder, whichever side the man stands
     const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording, hit = r.events.find(e => e.type === 'slam' && e.id === u.id)!, { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let shaft = new Matrix4(), least = 9; horses(painter);
     people.put = function (n, m, ...rest) { if (n === 'lance') shaft = m.clone(); put.call(this, n, m, ...rest); };
     for (let t = hit.tick - 60; t < hit.tick; t++) { const d = see(t); if (!d) continue; const way = new Vector3().setFromMatrixColumn(shaft, 2).normalize(), off = d.arms[0].clone().sub(new Vector3().setFromMatrixPosition(shaft)); if (t > hit.tick - 40) least = Math.min(least, off.addScaledVector(way, -off.dot(way)).length()); }
+    for (let t = hit.tick - 60; t < hit.tick; t++) assert.ok(lanceOf(r, r.bodies.find(b => b?.id === u.id)!, t).bend < .08, 'the shaft is ash, not rubber');
     assert.ok(least > .13, `the shaft goes ${least.toFixed(2)} m from the joint of his shoulder`);
   }
 });
@@ -96,7 +99,7 @@ test('he folds in hip and knee as he goes over the flank, and does not topple li
 });
 test('he strikes the ground with a thud, his bow rattles after him, and the horse blows', () => {
   const { r, slot } = shot('mountedArcher', 330), heard: { n: string; t: number }[] = []; for (let t = 330; t < 460; t++) for (const s of deathSounds(r, t - 1, t) as { name: string }[]) heard.push({ n: s.name, t }); const when = (n: string) => heard.find(h => h.n === n)?.t ?? 0;
-  assert.ok(slot >= 0 && when('bodyfall') > 340 && when('bowdrop') > 340 && when('snort') > when('bodyfall'), JSON.stringify(heard));
+  assert.ok(slot >= 0 && when('bodyfall') > 340 && when('whinny') > 338 && when('whinny') < when('bodyfall') && when('bowdrop') > 340 && when('snort') > when('bodyfall'), JSON.stringify(heard));
 });
 test('at a gallop he keeps his seat whatever the horse does under him, and nocks over its mane and not into its neck', async () => {
   const { r, id, horse } = shot('mountedArcher', 330), { see, painter } = await watch(r, id); horses(painter); const seats = (painter.mounts as unknown as { seats: Map<number, { at: Matrix4 }> }).seats, people = painter.people as unknown as Put & { draw(...a: unknown[]): void }, { put, draw } = people; let mine = false, arrow = new Matrix4(), p = 0, least = 9, low = 0;
@@ -132,4 +135,13 @@ test('the bow he lets go of turns over in the air, and claps down and skids roun
 });
 test('a rider is told how his horse turns, so that he looks and leans into it', async () => {
   const { r, id } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); let most = 0; for (let t = 60; t < 420; t++) { see(t); most = Math.max(most, Math.abs(painter.people.astride?.veer ?? 0)); } assert.ok(most > .5, `${most.toFixed(2)} radians a second at most`);
+});
+test('in a tight turn the rider drops the inside shoulder', () => {
+  const lean = (veer: number) => { sit('mountedArcher', ANIM.move, 0, { turn: 0, gait: 0, run: .5, rise: 0, veer }, 0, 0); return J[TR]; };
+  assert.ok(lean(2) < -.18 && lean(-2) > .18, `${lean(2).toFixed(2)} and ${lean(-2).toFixed(2)}`);
+});
+test('having shot past its tail he comes round again the way he went, however the horse wheels under him', async () => {
+  const { r, id } = shot('mountedArcher', 1100), { see, painter } = await watch(r, id); horses(painter); let was: Vector3[] | undefined, most = 0, at = 0, back = 0;
+  for (let t = 60; t < 1100; t++) { const d = see(t); if (!d || d.code !== ANIM.shoot) { was = undefined; continue; } const now = d.hands.map(h => h.clone().sub(d.hips)); back = Math.max(back, Math.abs(painter.people.astride?.aim?.turn ?? 0)); if (was) now.forEach((h, i) => { const x = h.distanceTo(was![i]); if (x > most) { most = x; at = t; } }); was = now; }
+  assert.ok(back > 3.2, `${back.toFixed(2)}: never`); assert.ok(most < .25, `a hand goes ${most.toFixed(2)} m in the tick ${at}`);
 });
