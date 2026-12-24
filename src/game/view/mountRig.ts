@@ -178,7 +178,7 @@ export class MountRig {
     this.aim('neck1', line(n1, look * .3 + sway), top(n1)); this.aim('neck2', line(n2, look * .7), top(n2)); this.aim('head', line(h, look), top(h)); this.scale[this.id.head] = 1;
     // the tail comes last: it swings against the turn, and its end gets there after its root
     for (let i = 1; i <= 7; i++) {
-      const lag = i * .55, wave = foot * (go * .2 * sin(ph * 2 * PI - lag) + (1 - go) * .1 * sin(time * .8 - lag + seed * 6)) + air * .1 * sin(beat - lag), swing = -clamp(s.turn, -2.5, 2.5) * .07 * i * (1 - dead) + shove * (.5 * wind - .6 * hit) * i / 5 + bite * -.1 * hit * i + dead * away * (late * 1.15 - .25) * i / 6, fall = foot * (i === 1 ? -.28 : i === 2 ? -.34 : i === 3 ? -.2 : i > 5 ? .12 : 0) + air * (-.1 + .04 * i - .35 * s.flare * (i < 4 ? 1 : 0)), a = mix(fall, i < 3 ? -.12 : 0, over);
+      const lag = i * .55, wave = foot * (go * .2 * sin(ph * 2 * PI - lag) + (1 - go) * .1 * sin(time * .8 - lag + seed * 6)) + air * .1 * sin(beat - lag), swing = -clamp(s.turn, -2.5, 2.5) * .07 * i * (1 - dead) + shove * (.5 * wind - .6 * hit) * i / 5 + bite * -.1 * hit * i + foot * (1 - dead) * away * (.055 - .025 * go) * i * i * .5 + dead * away * (late * 1.15 - .25) * i / 6, fall = foot * (i === 1 ? -.28 : i === 2 ? -.34 : i === 3 ? -.2 : i > 5 ? .12 : 0) + air * (-.1 + .04 * i - .35 * s.flare * (i < 4 ? 1 : 0)), a = mix(fall, i < 3 ? -.12 : 0, over);
       this.aim('tail' + i, [-sin(wave + swing), sin(a), -cos(wave + swing) * cos(a)], [0, 1, 0]);
     }
     const L = strideOf('wyvern', abs(s.v)), duty = .64, half = L * duty / 2 * go;
