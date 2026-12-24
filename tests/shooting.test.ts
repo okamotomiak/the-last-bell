@@ -283,6 +283,19 @@ test('the hand that lets the string go flies straight back along the arrow befor
   }
 });
 
+test('a crossbowman breathes in and half out before he shoots, and is still when he does', () => {
+  let low = 9, high = -9, last = [9, -9]; const at = new Vector3();
+  shots('crossbow', 252, (p, t) => { if (p === undefined || t < 260 || p < .27 || p > .54) return; const z = at.setFromMatrixPosition(bone('crossbow', 1)).z; if (p < .45) { low = Math.min(low, z); high = Math.max(high, z); } else if (p > .5) last = [Math.min(last[0], z), Math.max(last[1], z)]; });
+  assert.ok(high - low > .035 && last[1] - last[0] < .01, `his head goes ${(high - low).toFixed(3)} m as he breathes and ${(last[1] - last[0]).toFixed(3)} m as he shoots`);
+});
+
+test('the elbow of an orc is well below his shoulders soon after the shot, not out level beside them', () => {
+  let under = 9; const at = new Vector3(), neck = new Vector3();
+  shots('orcbow', 190, (p, t) => { if (p === undefined || t < 250 || p < .62 || p > .64) return; under = Math.min(under, neck.setFromMatrixPosition(bone('orcbow', 1)).y - at.setFromMatrixPosition(bone('orcbow', 3)).y); });
+  if (process.env.SHOW) console.log('under', under);
+  assert.ok(under < 9 && under > .19, `it is ${under.toFixed(2)} m below his head`);
+});
+
 test('after the loose the elbow stays bent and the hand ends behind the ear, and two orcs do not work in step', () => {
   for (const kind of ['archer', 'orcbow'] as Kind[]) {
     let far = 0;

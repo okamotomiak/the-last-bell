@@ -78,7 +78,7 @@ test('claws stop at a shield that stops them, and the shield jumps', () => {
   s.p.dispose();
 });
 
-test('the dead draw a claw up before the chest and throw it at whoever they bite', () => {
+test('the dead rear up with a claw beside the head and throw it and themselves at whoever they bite', () => {
   const r = fight('guard', 'zombie', 900, 4), s = stage(r), bite = blows(r).find(e => r.bodies[e.from].type === 'zombie')!;
   assert.ok(bite, 'a bite is on record');
   const top = new Vector3(0, 0, 9), far = new Vector3(0, 9, 0);
@@ -90,7 +90,7 @@ test('the dead draw a claw up before the chest and throw it at whoever they bite
     if (t >= bite.tick && out.z > far.z) far.copy(out);
   }
   if (process.env.SHOW) console.log('claw', top.toArray(), far.toArray());
-  assert.ok(top.y > .95 && top.y < 1.45 && far.z - top.z > .3, `the claw went from ${top.toArray().map(v => v.toFixed(2))} to ${far.toArray().map(v => v.toFixed(2))}`);
+  assert.ok(top.y > 1.42 && top.y < 1.7 && far.z - top.z > .6, `the claw went from ${top.toArray().map(v => v.toFixed(2))} to ${far.toArray().map(v => v.toFixed(2))}`);
   s.p.dispose();
 });
 
