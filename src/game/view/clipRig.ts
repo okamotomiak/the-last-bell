@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { ANIM } from '../../sim/tune.ts';
 import type { State } from './mountRig.ts';
+import { drape, slim, type Flesh } from './wings.ts';
 
 type Packed = { frames: number; seconds: number; loop: boolean; /** height of the hips */ rise?: number[]; /** a horse: how far the middle of the body has moved, and the two shoulders and two hips on it */ move?: number[]; /** where neck2 and head sit on their parents */ neck: number[]; /** four 16-bit parts for each joint of each frame */ turn: string };
 type Name = 'Flap' | 'FlapSlow' | 'Carry' | 'Soar' | 'Dive' | 'Grab' | 'Land' | 'Idle' | 'Walk' | 'Trot' | 'Canter' | 'Gallop' | 'Horse_Falls' | 'Glide' | 'Hover' | 'Strike' | 'Stand' | 'Threat' | 'TakeOff';
@@ -16,8 +17,10 @@ const unpack = (s: string) => { const b = atob(s), a = new Uint8Array(b.length);
 /** Plays an animal's own clips: what they have in common. */
 abstract class Clips {
   readonly at: T.Vector3[]; readonly q: T.Quaternion[]; protected rest: T.Vector3[]; protected parents: number[]; protected id: Record<string, number> = {}; protected clips = {} as Record<Name, Clip>; protected rise = 0; protected total = 0; protected neck = [0, 0, 0, 0, 0, 0]; protected move = new Float64Array(15);
+  /** How thick it is, and where the ground is in its own height: a flyer lays along it what would go through. */
+  flesh: Flesh; floor = 0;
   constructor(b: Clipped) {
-    this.parents = b.parents; b.joints.forEach((j, i) => { this.id[j] = i; }); this.rest = b.joints.map((_, i) => new T.Vector3(b.rest[i * 3], b.rest[i * 3 + 1], b.rest[i * 3 + 2])); this.at = this.rest.map(v => v.clone()); this.q = b.joints.map(() => new T.Quaternion());
+    this.flesh = slim(b.joints); this.parents = b.parents; b.joints.forEach((j, i) => { this.id[j] = i; }); this.rest = b.joints.map((_, i) => new T.Vector3(b.rest[i * 3], b.rest[i * 3 + 1], b.rest[i * 3 + 2])); this.at = this.rest.map(v => v.clone()); this.q = b.joints.map(() => new T.Quaternion());
     for (const [k, c] of Object.entries(b.clips)) { const rise = c.rise ?? Array(c.frames).fill(0), mean = rise.reduce((a, x) => a + x, 0) / c.frames; this.clips[k as Name] = { ...c, rise: rise.map(x => c.loop ? x - mean : 0), move: c.move ?? [], turn: unpack(c.turn) }; }
   }
   /** Adds one clip at `u`, 0 to 1 along it. */
@@ -31,6 +34,9 @@ abstract class Clips {
   protected sway(j: string, by: T.Quaternion) { const from = this.id[j], on = this.parents.map(() => false); for (let i = from; i < on.length; i++) if (i === from || on[this.parents[i]]) { on[i] = true; this.q[i].premultiply(by); } }
   protected clear() { for (const r of this.q) r.set(0, 0, 0, 0); this.rise = this.total = 0; this.neck.fill(0); this.move.fill(0); }
   abstract pose(s: State, code: number, p: number, time: number, seed: number, middle: number): void;
+  /** Moves the limbs whose names fit part of the way to where a clip has them at `u`. */
+  protected bend(limbs: RegExp, name: Name, u: number, w: number) { if (w < .002) return; const c = this.clips[name], n = this.q.length, f = Math.round(clamp(u, 0, 1) * (c.frames - 1)); for (const j in this.id) if (limbs.test(j)) { const i = this.id[j], o = (f * n + i) * 4; this.q[i].slerp(q.set(c.turn[o], c.turn[o + 1], c.turn[o + 2], c.turn[o + 3]).normalize(), w); } }
+  protected settle() { drape(this.at, this.q, this.parents, this.flesh, this.floor); }
   write(bones: T.Bone[]) { for (let i = 0; i < bones.length; i++) bones[i].matrixWorld.compose(this.at[i], this.q[i], size); }
 }
 /** The giant eagle. */
@@ -85,21 +91,35 @@ export class WyvernRig extends Clips {
     const up = A.clone().sub(B).normalize(), low = C.clone().sub(B).normalize(), axis = up.clone().cross(low).normalize(), was = Math.acos(clamp(up.dot(low), -1, 1)), want = Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1)), keep = this.q[k].clone();
     this.swing('shin' + side, axis, want - was); const end = C.clone().sub(B).applyAxisAngle(axis, want - was).add(B).sub(A).normalize(); this.sway('thigh' + side, q.setFromUnitVectors(end, to.normalize())); this.sway('foot' + side, keep.multiply(this.q[k].clone().invert()));
   }
+  /** Its death. Hit, it rears and throws up its wings; one knee gives, it goes over that way, the wing under it buckles, the chest strikes and the neck whips down last. Killed in the air it hangs limp and does the rest when it lands. */
+  private fall(s: State, time: number, seed: number, middle: number) {
+    const { Glide } = this.clips, air = s.air, c = mix(s.dead, s.laid ? .42 + s.laid * 2 : min(.42, s.dead), air), away = seed < .5 ? 1 : -1, low = away > 0 ? 'R' : 'L', top = away > 0 ? 'L' : 'R', limp = seg(s.dead, 0, .35) * air * (1 - seg(c, .42, .8)), drop = (a: number, b: number) => clamp((c - a) / (b - a), 0, 1) ** 2;
+    const rear = seg(c, 0, .26) * (1 - seg(c, .32, .74)) * (1 - air), knee = seg(c, .26, .62), chest = drop(.42, .9), neck = drop(.7, 1.08), tail = drop(.8, 1.3), since = max(0, c - .9), jolt = since ? Math.sin(min(1, since / .22) * Math.PI) * .07 : 0, shake = Math.sin(clamp((c - 1.35) / .9, 0, 1) * Math.PI) * Math.sin(c * 34) * .06;
+    this.add('Threat', .42, rear); this.add('Glide', time / Glide.seconds, limp); this.add('Stand', seed, max(0, 1 - rear - limp)); for (const r of this.q) r.normalize();
+    // The wing it falls on is thrown out to catch it and stays half open under it; the other drops over the body.
+    this.bend(new RegExp(`^(arm|fore|f\\d.|thumb)${low}$`), 'Threat', .3, seg(c, .25, .6) * .8); this.bend(new RegExp(`^(arm|fore|f\\d.|thumb)${top}$`), 'Land', .71, seg(c, .3, .7) * (.8 - .5 * drop(.82, 1.25)));
+    this.swing('arm' + top, Z, away * (drop(.82, 1.25) * .8 + shake)); this.swing('fore' + top, Z, away * drop(.86, 1.3) * .85); this.swing('arm' + low, Z, away * (knee * .2 - chest * .35)); this.swing('arm' + low, Y, away * chest * .5);
+    // The neck stays up while the body goes, then comes down past it.
+    this.swing('neck1', X, -.35 * chest * (1 - neck) + neck * .35 - rear * .2 + shake * .5); this.swing('neck2', Y, -away * neck * .3); this.swing('head', X, neck * .25 - rear * .25); for (let i = 3; i < 14; i++) { this.swing('tail' + i, X, .1 * (chest - tail) + .05 * rear); this.swing('tail' + i, Y, away * (.05 + .1 * tail) + shake * .12); }
+    this.swing('thigh' + low, X, -knee * .7); this.swing('shin' + low, X, knee * 1.1); this.swing('thigh' + top, X, -chest * .5 + shake * 2); this.swing('shin' + top, X, chest * .9);
+    mid.copy(this.rest[this.id.hips]); mid.x = 0; mid.y += this.move[1]; mid.z += this.move[2]; mid.y = mix(mix(mid.y - knee * .3, middle, limp), .25, chest) + jolt; this.place();
+    tip.setFromAxisAngle(Z, away * (knee * .3 + chest * .75 - jolt * 1.5) + away * limp * min(.9, s.dead * 1.5)).multiply(q.setFromAxisAngle(X, chest * .5 - rear * .1 + limp * .45)); for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip).add(mid); this.q[i].premultiply(tip); }
+    this.swing('arm' + top, X, -drop(.82, 1.25) * .3); this.swing('fore' + top, X, -drop(.86, 1.3) * .62); this.place(); this.settle();
+  }
   pose(s: State, code: number, p: number, time: number, seed: number, middle: number) {
-    this.clear(); const dead = s.dead > 0 ? seg(s.dead, 0, .3) : 0, over = seg(s.laid, 0, .5), away = seed < .5 ? 1 : -1, live = 1 - dead, air = s.air * live, foot = (1 - s.air) * live, { Stand, Glide, Dive, Land, TakeOff } = this.clips;
+    this.clear(); if (s.dead > 0) return this.fall(s, time, seed, middle); const away = seed < .5 ? 1 : -1, air = s.air, foot = 1 - s.air, { Stand, Glide, Dive, Land, TakeOff } = this.clips;
     // In the air. A steep way down is a dive; it leaves the ground with its own first beats, claws forward again as it comes to land.
     const off = air * (1 - s.flare) * (1 - seg(s.up, 1.7, 2.4)), rest = air - off, brake = rest * s.flare, dive = rest * (1 - s.flare) * .8 * seg(-s.climb, 1.4, 3), fly = rest - brake - dive, work = seg(s.flap, .15, .7);
     this.add('TakeOff', .22 + s.up / TakeOff.seconds, off); this.add('Flap', s.beat, fly * work); this.add('Glide', time / Glide.seconds + seed, fly * (1 - work)); this.add('Dive', time / Dive.seconds, dive); this.add('Hover', s.beat, brake * .65); this.add('Strike', .35, brake * .35);
     // On the ground. It rears and comes down on them: its threat, played back from its height. The wing blow is the same threat, thrown open.
     const bite = code === ANIM.strike ? seg(p, 0, .12) * (1 - seg(p, .8, 1)) : 0, blow = code === ANIM.sweep ? seg(p, 0, .12) * (1 - seg(p, .85, 1)) : 0, act = max(bite, blow) * foot, down = (foot - act) * (1 - seg(s.foot, 1.7, 2.1));
-    this.add('Threat', bite ? p < .36 ? .3 + .12 * seg(p, 0, .3) : mix(.42, .27, seg(p, .36, .55)) : p < .34 ? .18 * seg(p, 0, .3) : mix(.18, .42, seg(p, .34, .55)) + .3 * seg(p, .62, 1), act); this.add('Land', .47 + s.foot / Land.seconds, down); this.add('Stand', time / Stand.seconds + seed, foot - act - down); this.add('Glide', .1, dead);
-    for (const r of this.q) r.normalize(); const go = seg(Math.abs(s.v), .06, .5) * foot, hit = bite * seg(p, .42, .55) * (1 - seg(p, .62, .85)) * foot, look = clamp(s.turn * .15, -.5, .5) * live; this.swing('neck1', Y, look * .4); this.swing('neck2', Y, look * .6); this.swing('neck1', X, hit * .5 + over * .12); this.turn('head', X, hit * .1);
-    for (let i = 4; i < 14; i++) this.swing('tail' + i, Y, away * (foot + dead * .5) * .17 - clamp(s.turn, -2, 2) * .02 * live); // it lies round behind the feet, out of the way of walls
-    if (dead) for (const [k, side] of [[1, 'L'], [-1, 'R']] as const) { this.swing('thigh' + side, X, dead * .5); const limp = k === away ? dead : dead * .4; this.swing('arm' + side, Z, k * limp * .5 * (1 - over)); this.swing('fore' + side, Z, -k * over * .12); this.swing('fore' + side, Y, k * limp * .4); }
-    mid.copy(this.rest[this.id.hips]); mid.x = 0; mid.y += this.move[1]; mid.z += this.move[2]; mid.y = mix(mix(mid.y - go * .07, middle + clamp(mid.y, -.15, .25), s.air), .24, over); this.place();
+    this.add('Threat', bite ? p < .36 ? .3 + .12 * seg(p, 0, .3) : mix(.42, .27, seg(p, .36, .55)) : p < .34 ? .18 * seg(p, 0, .3) : mix(.18, .42, seg(p, .34, .55)) + .3 * seg(p, .62, 1), act); this.add('Land', .47 + s.foot / Land.seconds, down); this.add('Stand', time / Stand.seconds + seed, foot - act - down);
+    for (const r of this.q) r.normalize(); const go = seg(Math.abs(s.v), .06, .5) * foot, hit = bite * seg(p, .42, .55) * (1 - seg(p, .62, .85)) * foot, look = clamp(s.turn * .15, -.5, .5); this.swing('neck1', Y, look * .4); this.swing('neck2', Y, look * .6); this.swing('neck1', X, hit * .5); this.turn('head', X, hit * .1);
+    for (let i = 4; i < 14; i++) this.swing('tail' + i, Y, away * foot * .17 - clamp(s.turn, -2, 2) * .02); // it lies round behind the feet, out of the way of walls
+    mid.copy(this.rest[this.id.hips]); mid.x = 0; mid.y += this.move[1]; mid.z += this.move[2]; mid.y = mix(mid.y - go * .07, middle + clamp(mid.y, -.15, .25), s.air); this.place();
     if (hit > .01) { mid.z += hit * .38; mid.y -= hit * .06; this.place(); for (const side of ['L', 'R']) this.foot(side, hit * .06, hit * -.38); this.place(); } // it lunges over feet that stay put
     if (go > .01) { const half = wyvernStride(Math.abs(s.v)) * .31 * go; for (const [side, off] of [['L', 0], ['R', .5]] as const) { const u = ((s.gait + off) % 1 + 1) % 1, a = seg(u, .62, 1); this.foot(side, go * .07 + go * .17 * Math.sin(Math.PI * clamp((u - .62) / .38, 0, 1)), u < .62 ? mix(half, -half, u / .62) : mix(-half, half, a)); } this.place(); }
-    tip.setFromAxisAngle(Z, mix(s.bank * live + dead * away * min(1.2, s.dead * 1.8) * s.air, away * .08, over)).multiply(q.setFromAxisAngle(X, dead * .4 * s.air * (1 - over) - clamp(s.climb * .06, -.25, .25) * air * (1 - s.flare)));
+    tip.setFromAxisAngle(Z, s.bank).multiply(q.setFromAxisAngle(X, -clamp(s.climb * .06, -.25, .25) * air * (1 - s.flare)));
     for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip).add(mid); this.q[i].premultiply(tip); }
   }
 }

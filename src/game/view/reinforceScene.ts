@@ -25,7 +25,7 @@ export function reinforceScene(g: Show, only: string) {
   const [who, act] = only.split('-'), type = ({ griffin: 'griffin', eagle: 'giantEagle', bat: 'batSwarm', harpy: 'harpy', wyvern: 'wyvern', warhorse: 'warhorse', horse: 'bayHorse' } as const)[who];
   if (type) {
     const { r, hh } = bodyShape(type), y = r + hh, sky = !['griffin', 'wyvern', 'warhorse', 'bayHorse'].includes(type), legs = type === 'warhorse' || type === 'bayHorse', fly = type === 'giantEagle' ? 8 : 5.5;
-    g.body('unit', type, 'raid', [r, hh, r], [0, y, 0], act === 'go' ? 90 : 0, (t, a) => {
+    const id = g.body('unit', type, 'raid', [r, hh, r], [0, y, 0], act === 'go' ? 90 : 0, (t, a) => {
       if (act === 'stay') { if (sky) { a[1] += 1.6 + .06 * Math.sin(t * 4); a[8] = ANIM.wall + .6; } return; }
       if (act === 'go') {
         if (legs) { const s = Math.max(0, t), v = s < 4 ? 1.5 * s : 6 + (s - 4) * (type === 'warhorse' ? 5.2 : 4.6); a[0] += v - 14; return; }
@@ -36,6 +36,7 @@ export function reinforceScene(g: Show, only: string) {
       if (act === 'dive') { const u = Math.max(0, Math.min(1, t / 1.4)); a[1] += 5 - 4 * u; a[2] += u * 7 - 7; a[8] = t < 0 ? ANIM.wall + .4 : u < .75 ? ANIM.roof + .5 : ANIM.crank + .8; return; }
       const drop = sky ? 3 : 0, s = Math.max(0, t - 1), fallen = Math.min(drop, 4.9 * s * s); a[1] += drop - fallen; if (s > 0) { const q = Math.min(1, s * 2); tip(a, [0, 0, 1], 1.5 * q); a[1] -= hh * q * (fallen >= drop ? 1 : 0); a[8] = ANIM.down; a[9] = 0; } else if (sky) a[8] = ANIM.wall + .5;
     });
+    if (act === 'die') { g.wound(1, id, 'body', 'cut', { last: true }); g.at(1, 'down', id, [0, y, 0]); }
   }
   // People: <name>-go walks, <name>-<act> does that one thing over and over, <name>-die falls. Riders: -go, -shoot, -charge, -strike.
   const folk = ({ sapper: 'sapper', grappler: 'stealthGrappler', goblin: 'powderGoblin', giant: 'siegeGiant', necro: 'necromancer' } as const)[who];
