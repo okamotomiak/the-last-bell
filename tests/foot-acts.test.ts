@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
-import { GP, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { thrower } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
@@ -84,4 +84,9 @@ test('one of the dead comes round on its hands, which stay where they took hold,
 });
 test('the earth stirs as one of the dead is called up', () => {
   const r = { bodies: [], frames: [{ tick: 0 }, { tick: 500 }], events: [{ tick: 100, type: 'spawn', id: 'zombie-1', observed: 'Zombie 01 rose from the dead', pos: [0, 0, 0], contacts: [] }] } as never, all: string[] = []; for (let t = 90; t < 200; t += 2) all.push(...actSounds(r, t, t + 2).map(s => s.name)); assert.deepEqual(all, ['stir', 'growl', 'stir', 'groan']);
+});
+test('the giant has the stone against his belly, sinks for the heave, and is at full stretch as it goes, on his own side of the wall', () => {
+  const depth = () => new Vector3(J[GX], J[GY], J[GZ]).applyMatrix4(chest().invert()).z; act('siegeGiant', ANIM.wall, .95); assert.ok(depth() < .42, `the stone is ${depth().toFixed(2)} before his spine`); act('siegeGiant', ANIM.work, 0); assert.ok(depth() < .42, `and ${depth().toFixed(2)} as he takes aim`);
+  let low = 9; for (let p = .05; p < .3; p += .01) { act('siegeGiant', ANIM.roof, p); low = Math.min(low, hips()); } assert.ok(low < .58, `he sinks to ${low.toFixed(2)}`); for (const p of [.55, .6]) { act('siegeGiant', ANIM.roof, p); assert.ok(J[GR] > .9 && J[GY] > 1.5 && hips() > .74, `${J[GY].toFixed(2)} up at ${p}`); }
+  for (let p = .62; p < 1; p += .02) { act('siegeGiant', ANIM.roof, p); const toe = J[OZ] - .41 * Math.sin(J[RH]) - .333 * Math.sin(J[RH] + J[RK]) + .13, far = Math.max(toe, ...[true, false].map(r => J[GR] > .5 ? (J[GY] < .8 ? J[GZ] : 0) : hand(r).y < .8 ? hand(r).z : 0)); assert.ok(far < .46, `he is ${(far * 2.36).toFixed(2)} m ahead at ${p.toFixed(2)}`); }
 });
