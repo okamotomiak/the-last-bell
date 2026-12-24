@@ -200,7 +200,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'win': return ['bell', 0.9];
     case 'fall': case 'down': if (type === 'warhorse' || type === 'bayHorse') return ['whinny', .6, .85];
       return ['fall', e.type === 'down' ? 0.6 : 0.35];
-    case 'hurt': return type === 'golem' && /fractured|split|cracked/.test(e.observed) ? ['crack', 1, .95] : ['clash', 0.4];
+    case 'hurt': return type === 'golem' && /fractured|split|cracked/.test(e.observed) ? ['crack', 1, .95] : /^(necromancer|powderGoblin|stealthGrappler)$/.test(type ?? '') ? ['thud', .3, 1.5] /* cloth, no mail */ : ['clash', 0.4];
     case 'retreat': return null;
     case 'muster': if (e.testudo === 'marches') return null; // they only shout
     // falls through

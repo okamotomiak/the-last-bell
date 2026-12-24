@@ -18,8 +18,8 @@ export class StaffFall {
   at(t: number, place: THREE.Vector3, turn: THREE.Quaternion, stood: THREE.Vector3, yaw: number, K: number, floor: number): this {
     UP.set(0, 1, 0).applyQuaternion(turn); const tilt = Math.acos(clamp(UP.y, -1, 1)), rel = tilt > .004 ? wrap(Math.atan2(UP.x, UP.z) - yaw) : 0, side = this.side = rel < 0 ? -1 : 1, to = side * clamp(Math.abs(rel), .95, 2);
     const u = clamp((t - TIPS) / (LIES - TIPS), 0, 1), f = this.f = Math.min(u ** 1.8, clamp((tilt - .2) / 1.2, 0, 1)); this.t = t;
-    const face = yaw + (rel - to) * seg(t, .1, TIPS + .2) * seg(tilt, .02, .3), way = face + to, sunk = seg(t, KNEELS, TIPS), drop = clamp((t - .16) / (KNEELS - .16), 0, 1);
-    LAID.copy(place).addScaledVector(UP, HIP * K); this.hz = -.08 * seg(t, 0, .16) + .16 * seg(t, .16, KNEELS) - .1 * sunk; this.h = mix(HIP - .04 * seg(t, 0, .16), .46, drop ** 1.7) - .07 * sunk;
+    const face = yaw + (rel - to) * seg(t, .1, TIPS + .2) * seg(tilt, .02, .3), way = face + to, sunk = seg(t, KNEELS, TIPS), drop = clamp(t / KNEELS, 0, 1);
+    LAID.copy(place).addScaledVector(UP, HIP * K); this.hz = -.08 * seg(t, 0, .16) + .16 * seg(t, .16, KNEELS) - .1 * sunk; this.h = mix(HIP - .13, .46, drop ** 1.4) - .07 * sunk; // his knees give with the blow, and he does not come up from it
     const h = this.h, k = seg(f, 0, 1); HIPS.set(stood.x + Math.sin(face) * this.hz * K, floor + mix(h * K, Math.max(LAID.y - floor, .15 * K), seg(f, .1, 1)), stood.z + Math.cos(face) * this.hz * K); HIPS.x = mix(HIPS.x, LAID.x, k); HIPS.z = mix(HIPS.z, LAID.z, k);
     turn.setFromAxisAngle(AXIS.set(0, 1, 0), face).premultiply(Q1.setFromAxisAngle(AXIS.set(Math.cos(way), 0, -Math.sin(way)), Math.max(tilt, 1.5) * f));
     place.copy(HIPS).addScaledVector(UP.set(0, 1, 0).applyQuaternion(turn), -h * K);
@@ -41,12 +41,12 @@ export class StaffFall {
     // The fist lets go of nothing yet: it is still where he stood with it, until the staff goes by itself.
     if (this.by < 1) { const g = staffWalk(0, 0, 0); set(GX, -.3); set(GY, g.y); set(GZ, g.z); set(GP, g.pitch); set(GW, 0); set(GO, 0); set(GR, 1 - this.by); }
     const hit = seg(t, 0, .12) * (1 - seg(t, .2, .5)), sink = seg(t, .2, KNEELS + .1), knelt = seg(t, KNEELS - .16, KNEELS);
-    set(HY, h - HIP); set(TP, mix(-.22 * hit + .42 * sink + .16 * jar, .3, limp)); set(TY, side * (.75 * hit + .12 * sink) * (1 - limp)); set(TR, side * (.16 * hit + .16 * seg(t, KNEELS, TIPS + .1)) * (1 - .6 * limp)); set(HP, mix(-.4 * hit + .75 * sink + .25 * jar, .3, limp)); set(HW, side * .3 * seg(t, KNEELS, TIPS));
+    set(HY, h - HIP); set(TP, mix(.3 + .1 * hit + .1 * sink + .12 * jar, .3, limp)); set(TY, (side * .5 * hit - .5 * sink) * (1 - limp)); set(TR, (.1 * sink + side * .1 * seg(t, KNEELS, TIPS + .1)) * (1 - .6 * limp)); set(HP, mix(-.3 * hit + .5 * sink + .25 * jar, .3, limp)); set(HW, side * .3 * seg(t, KNEELS, TIPS));
     // Both knees go down where he stood, one a little before the other.
     const [rh, rk] = legAt(.02 - hz, h - SOLE), [lh, lk] = legAt(-.14 - hz, h - SOLE), th = Math.acos(clamp((h - .06) / THIGH, -1, 1)), one = side > 0 ? 1 : .86, two = side > 0 ? .86 : 1;
     set(RH, mix(mix(rh, -th * one, knelt), -.95, limp)); set(RK, mix(mix(rk, Math.PI / 2 + th, knelt), 1.35, limp)); set(LH, mix(mix(lh, -th * two, knelt), -.5, limp)); set(LK, mix(mix(lk, Math.PI / 2 + th, knelt), .95, limp)); set(RA, .9 * knelt * (1 - .5 * limp)); set(LA, .9 * knelt * (1 - .5 * limp));
     // The arm on the wounded side flies back before it too goes to the staff. When he goes over they are flung out before him.
     set(RX, mix(-1, -1.25, limp)); set(RZ, mix(-.15, -.2, limp)); set(RE, mix(-.9, -.5, limp)); set(LX, mix(.5 * hit - .5, -.85, limp)); set(LZ, mix(.2 + .8 * hit, .25, limp)); set(LE, mix(-.7, -.8, limp));
-    const lets = 1 - seg(t, TIPS, TIPS + .16); handTo(J, true, this.grips[0], lets, h); handTo(J, false, this.grips[1], seg(t, .16, .36) * lets, h);
+    const lets = 1 - seg(f, .06, .3); /* no sooner than he goes over */ handTo(J, true, this.grips[0], lets, h); handTo(J, false, this.grips[1], seg(t, .16, .36) * lets, h);
   }
 }

@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { GP, GW, GX, GY, GZ, HY, J, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { thrower } from '../src/game/view/footPoses.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
+import { soundOf } from '../src/game/sound.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
 const HIP = .84, act = (type: string, code: number, p: number, time = 1) => { J.fill(0); special(type, code, p, 0, 0, time, .3); };
@@ -59,3 +60,12 @@ test('the grappler is never still between two knives, and throws with both feet 
     const ankle = (s: number, h: number, k: number) => J[OZ] - s * .09 * Math.sin(J[OW]) - (.41 * Math.sin(h) + .333 * Math.sin(h + k)) * Math.cos(J[OW]), ends = [ankle(-1, J[RH], J[RK]), ankle(1, J[LH], J[LK])]; assert.ok(Math.abs(ends[0] - ends[1]) < .4, `feet ${Math.abs(ends[0] - ends[1]).toFixed(2)} apart across the wall, knife ${left} at ${p.toFixed(2)}`); }
   thrower.left = 3;
 });
+test('the necromancer goes down in one fall: he never rises again, and both hands are on the staff until it goes over', async () => {
+  const { StaffFall } = await import('../src/game/view/staffFall.ts'); let low = 9, upright = -9;
+  for (let t = .1; t < 1; t += .03) {
+    const a = .5 * Math.max(0, t - .3), turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), a), f = new StaffFall().at(t, new Vector3(), turn, new Vector3(), 0, 1, 0); J.fill(0); f.apply(J); const top = new Vector3(0, .48, 0).applyMatrix4(chest()).y;
+    assert.ok(top < low + .01, `his shoulders come up to ${top.toFixed(2)} from ${low.toFixed(2)} at ${t.toFixed(2)}`); low = Math.min(low, top); upright = J[TP]; assert.ok(upright > .1, `he straightens at ${t.toFixed(2)}`);
+    if (t > .36 && t < .95) for (const right of [true, false]) { const off = hand(right).distanceTo(f['grips'][right ? 0 : 1]); assert.ok(off < .12, `the ${right ? 'right' : 'left'} hand is ${off.toFixed(2)} off the staff at ${t.toFixed(2)}`); }
+  }
+});
+test('an arrow in a cloth coat does not ring on metal', () => { for (const [type, name] of [['necromancer', 'thud'], ['guard', 'clash']]) assert.equal(soundOf({ type: 'hurt', id: `${type}-1`, observed: '' } as never, type)![0], name); });
