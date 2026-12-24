@@ -51,8 +51,12 @@ test('powder goes off with a flash, then fire, and only then smoke', () => {
   assert.ok(seen(.03).has('flash') && !seen(.03).has('smoke')); assert.ok(seen(.12).has('fire') && !seen(.12).has('smoke')); assert.ok(seen(.6).has('smoke') && !seen(.6).has('flash') && !seen(.6).has('fire'));
 });
 test('the grappler springs out from the wall before she turns over, and lands with both hands on the ground', () => {
-  act('stealthGrappler', ANIM.leap, .17); assert.ok(J[OZ] < -.4, `${J[OZ].toFixed(2)} out when she is on her back`); act('stealthGrappler', ANIM.leap, .4999); assert.ok(Math.abs(J[OZ]) < .01, 'and over her own feet as she comes down');
+  act('stealthGrappler', ANIM.leap, .22); assert.ok(J[OZ] < -.4, `${J[OZ].toFixed(2)} out when she is on her back`); act('stealthGrappler', ANIM.leap, .4999); assert.ok(Math.abs(J[OZ]) < .01, 'and over her own feet as she comes down');
   for (const right of [true, false]) { act('stealthGrappler', ANIM.leap, .64); const y = hand(right).y; assert.ok(y < .14, `the ${right ? 'right' : 'left'} wrist is ${y.toFixed(2)} up`); }
+});
+test('the grappler sinks into her knees on the wall before she leaps, and stays rolled up until just above the ground', () => {
+  act('stealthGrappler', ANIM.leap, .045); assert.ok(J[RK] > 1.2 && J[LK] > 1.2, `knees ${J[RK].toFixed(2)}`); assert.ok(hand(true).z < J[OZ] && hand(false).z < J[OZ], 'both arms behind her');
+  for (const p of [.18, .24, .3, .36]) { act('stealthGrappler', ANIM.leap, p); assert.ok(J[RK] > 1.7, `the knee opens to ${J[RK].toFixed(2)} at ${p}`); }
 });
 test('the grappler is never still between two knives, and throws with both feet on a wall half a metre thick', () => {
   thrower.left = 2; let still = 0; const was = new Vector3(), top = () => new Vector3(0, .6, 0).applyMatrix4(chest());
