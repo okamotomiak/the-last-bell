@@ -57,18 +57,18 @@ const aim = new T.Vector3();
 export type Claws = { at: T.Vector3; yaw: number; swing: number; /** and how far out to the side */ lean: number; x: number; z: number; stands: number; /** seconds since they closed, and which way whoever it is faced then: it takes a while to turn them */ held: number; faced?: number; /** how far the soles of whoever hangs in them are above what is under them */ low: number };
 const place = new T.Vector3(), own = new T.Quaternion(), turned = new T.Quaternion(), swung = new T.Quaternion(), ONE = new T.Vector3(1, 1, 1), low = new T.Matrix4(), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), Z = new T.Vector3(0, 0, 1);
 /** From their soles to the claws in their shoulders, as a share of their height. */
-export const NAPE = .785;
+export const NAPE = .805;
 /** How far whoever hangs from claws draws the knees up, over a wall or the ground close below. */
-export const hung = { knees: 0 };
+export const hung = { knees: 0, /** how far they are off their feet */ free: 0 };
 /** Between the last moment on their own feet and the first in the claws they are recorded as whirled round: they stand as they stood until the claws have them. */
 export function takenSoon(r: Recording, slot: number, tick: number, a: Float32Array, tall: number, out: T.Matrix4): T.Matrix4 | undefined {
   const fi = frameAt(r, tick), next = r.frames[fi + 1]; if (!next || Math.floor(a[8] + 1e-3) === ANIM.cower && a[8] > ANIM.cower + .8 || !pose(r, slot, next.tick, fi + 1, it) || it[8] <= ANIM.cower + .8 || it[8] >= ANIM.cower + 1 || !pose(r, slot, r.frames[fi].tick, fi, it)) return;
-  return out.compose(place.set(it[0], it[1] - tall / 2, it[2]), own.set(it[3], it[4], it[5], it[6]), ONE);
+  hung.free = 0; return out.compose(place.set(it[0], it[1] - tall / 2, it[2]), own.set(it[3], it[4], it[5], it[6]), ONE);
 }
 /** Hangs whoever is at `a` by the shoulders from the claws nearest to them. */
 export function hangs(all: Claws[], a: Float32Array, tall: number, out: T.Matrix4): T.Matrix4 | undefined {
   let c: Claws | undefined, near = .9; for (const k of all) { const d = Math.hypot(k.x - a[0], k.z - a[2]); if (d < near) { near = d; c = k; } } if (!c) return;
-  const sole = a[1] - tall / 2, off = sole - (c.at.y - 1.27 - c.low); /* the battle has them a foot off the ground at once: they are pulled off it */ place.set(a[0], sole - (off > 0 && off < .6 ? off * (1 - seg(c.held, 0, .25)) : 0) + NAPE * tall, a[2]).sub(c.at).multiplyScalar(c.stands).add(c.at); own.set(a[3], a[4], a[5], a[6]); let yaw = c.yaw; if (c.faced !== undefined && c.held < .9) own.setFromAxisAngle(Y, yaw = c.faced + wrap(yaw - c.faced) * seg(c.held, 0, .9)); turned.setFromAxisAngle(Y, yaw).multiply(swung.setFromAxisAngle(Z, c.lean)).multiply(swung.setFromAxisAngle(X, c.swing)).slerp(own, c.stands); hung.knees = (1 - c.stands) * (1 - seg(c.low, .2, 1.1));
+  const sole = a[1] - tall / 2, off = sole - (c.at.y - 1.3 - c.low); /* the battle has them a foot off the ground at once: they are pulled off it */ place.set(a[0], sole - (off > 0 && off < .6 ? off * (1 - seg(c.held, 0, .25)) : 0) + NAPE * tall, a[2]).sub(c.at).multiplyScalar(c.stands).add(c.at); own.set(a[3], a[4], a[5], a[6]); let yaw = c.yaw; if (c.faced !== undefined && c.held < .9) own.setFromAxisAngle(Y, yaw = c.faced + wrap(yaw - c.faced) * seg(c.held, 0, .9)); turned.setFromAxisAngle(Y, yaw).multiply(swung.setFromAxisAngle(Z, c.lean)).multiply(swung.setFromAxisAngle(X, c.swing)).slerp(own, c.stands); hung.free = 1 - c.stands; hung.knees = hung.free * (1 - seg(c.low, .2, 1.1));
   return out.compose(place, turned, ONE).multiply(low.makeTranslation(0, -NAPE * tall, 0));
 }
 

@@ -3,6 +3,7 @@ import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
 import { ACT } from '../../sim/golem.ts';
 import { Mounts } from './mounts.ts';
+import { hung as dangling } from './wings.ts';
 import { leaves, pikeOf, takesPike } from './pikework.ts';
 import { standsBack, takesPost } from './sapwork.ts';
 import { lays } from './aslide.ts';
@@ -333,6 +334,7 @@ export class Painter {
       if (b.type === 'sapper') { const p = standsBack(r, b, t); V.x += p.x; V.z += p.z; }
       keepStance(w.stance, at, tall, V, Q);
       const gets = this.getsUp(r, b, t, code); this.people.low = undefined; if (gets) { this.getting(b, at, t); this.people.slack = this.rises.slack; }
+      /* whoever hangs in claws has no ground under the boots here either */ this.people.aloft = code === ANIM.cower && at[8] - code > .8; if (this.people.aloft) this.people.slack = 1;
       if (b.type === 'knight') this.overBody(false, t);
       if (b.type === 'stealthGrappler') takesKnife(r, this.idx, b.id, b.slot, t, at);
       const foot = b.animal || hulk(b.type) || job ? undefined : footingOf(r, b, t, code); takesFooting(foot); this.lain(foot, flop, tall, w); if (b.type === 'pikeman') takesPike(pikeOf(r, b, t, code)); else if (b.type === 'sapper' && code === ANIM.strike) takesPost(r, b, t);
@@ -1143,7 +1145,7 @@ export class Painter {
     const foot = b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code); takesFooting(foot);
     if (this.lain(foot, flop, tall, w)) at.compose(V, Q, S.set(1, 1, 1));
     if (b.type === 'sapper' && code === ANIM.strike) takesPost(s.rec, b, s.tick);
-    this.people.aloft = !!hung; this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush, veer: seat.veer };
+    this.people.aloft = !!hung; if (hung) this.people.slack = dangling.free; /* or his boots would look for ground in the air, and hold on to it */ this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush, veer: seat.veer };
     if (b.type === 'stealthGrappler') this.people.knives = takesKnife(s.rec, this.idx, b.id, b.slot, s.tick, a); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);
     this.people.look = lookOf(b.nameId ?? rootId(b.id), b.type ?? 'footman', this.s.blueprint.seed);
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', at, code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, down || flop || w.lies ? floor : undefined, job ?? climb ?? lame ?? over, span,

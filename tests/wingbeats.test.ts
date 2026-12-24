@@ -7,7 +7,9 @@ import { J, LE, LH, LK, LX, RH, RK } from '../src/game/view/people.ts';
 import { ducks, special } from '../src/game/view/reinforcePoses.ts';
 import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
 import { hangs, stooped } from '../src/game/view/wings.ts';
-import { drawn, flown, killed, together } from './wings.lab.ts';
+import { drawn, flown, killed, model, together } from './wings.lab.ts';
+import { watch } from './over-wall.lab.ts';
+import type { Mounts } from '../src/game/view/mounts.ts';
 
 type Drawn = Awaited<ReturnType<typeof drawn>>;
 /** Where a joint is against the hips. */
@@ -110,4 +112,17 @@ test('a wyvern that is killed keeps its feet flat as it rears, and its tail goes
   const d = await drawn(killed('wyvern'), 'wyvern-1'); d.draw(57); let was = d.joint('tail13'), feet = ['toe2L', 'toe2R'].map(j => d.joint(j)); for (let t = 58; t < 62; t++) { d.draw(t); const tip = d.joint('tail13'); assert.ok(tip.distanceTo(was) < .3, `its tail jumps ${tip.distanceTo(was)} m as it is hit`); was = tip; }
   for (let t = 60; t < 76; t++) { d.draw(t); feet.forEach((f, i) => assert.ok(d.joint(['toe2L', 'toe2R'][i]).distanceTo(f) < .06, `a foot lifts at ${t}`)); }
   for (let t = 92; t < 180; t++) { d.draw(t); assert.ok(d.joint('tail13').y < .3, `the dead tail is ${d.joint('tail13').y} m up at ${t}`); }
+});
+test('whoever hangs in the claws has them on the shoulders and kicks the air, with no boot that holds on to a spot in it', async () => {
+  const r = flown('harpy', 260, t => ({ y: 3, x: t * .06, code: t < 60 ? 19.8 : 11.9 })); r.bodies.push({ ...r.bodies[0], slot: 1, id: 'archer-1', type: 'archer', side: 'home', dims: [.25, .57, .25] });
+  for (const f of r.frames) { const xf = new Int16Array(STRIDE * 2); xf.set(f.xf); xf.set(f.xf.slice(0, STRIDE), STRIDE); xf[STRIDE + 1] = 2.6 * QP; xf[STRIDE + 8] = (f.tick < 60 ? 0 : 12.9) * QS / 2; f.xf = xf; f.n = 2; }
+  const w = await watch(r, 'archer-1'), mounts = (w.painter as unknown as { mounts: Mounts }).mounts, was = [new Vector3(), new Vector3()]; mounts.install('harpy', await model('harpy'));
+  for (let t = 62; t < 250; t++) {
+    const d = w.see(t)!, claws = (mounts as unknown as { claws: { at: Vector3 }[] }).claws[0].at, boots = d.boots.map(b => b.clone().sub(d.hips)); if (t > 120) { const up = claws.y - (d.arms[0].y + d.arms[1].y) / 2; assert.ok(up > -.05 && up < .13, `${t}: the claws are ${up} m over the shoulders`); boots.forEach((b, i) => assert.ok(b.distanceTo(was[i]) < .15, `${t}: a boot jumps ${b.distanceTo(was[i])} m`)); } boots.forEach((b, i) => was[i].copy(b));
+    if (t % 30) continue; const cold = await watch(r, 'archer-1'); (cold.painter as unknown as { mounts: Mounts }).mounts.install('harpy', await model('harpy')); const c = cold.see(t)!;
+    if (t > 120) d.boots.forEach((b, i) => assert.ok(b.distanceTo(c.boots[i]) < .02, `${t}: shown from there the boot is ${b.distanceTo(c.boots[i])} m off`));
+  }
+});
+test('the tail of a dead wyvern does not lash about', async () => {
+  const d = await drawn(killed('wyvern'), 'wyvern-1'); d.draw(110); let was = d.joint('tail13'); for (let t = 111; t < 200; t++) { d.draw(t); const tip = d.joint('tail13'); assert.ok(tip.distanceTo(was) < .16, `${t}: the tip goes ${tip.distanceTo(was)} m in a tick`); was = tip; }
 });
