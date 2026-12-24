@@ -986,12 +986,12 @@ export class Painter {
     const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
     let floor = sole(a, b.dims); const low = onset !== undefined && b.type === 'troll' && b.slot >= 0 && kneels(s.rec!, b.id, onset);
-    this.people.spill = this.people.air = this.people.over = this.people.slump = 0;
+    this.people.spill = this.people.air = this.people.over = this.people.slump = 0; this.people.lay = false;
     this.people.logs = s.rec && b.kind === 'unit' && !b.animal ? logsAt(s.rec, s.tick, frameAt(s.rec, s.tick)) : undefined;
     if (down && s.rec && onset !== undefined && b.slot >= 0) {
       // A capsule that tips over may dip into the ground on its way. The body lies on what it stood on, unless that has gone from under it.
       const o = b.slot * STRIDE, fi = this.fi, one = s.rec.frames[fi - 1], two = s.rec.frames[fi], start = this.fallStart;
-      if (pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start)) { const dip = sole(start, b.dims) - floor; if (dip > 0) floor += dip * (1 - THREE.MathUtils.smoothstep(dip, .15, .32)) * (1 - THREE.MathUtils.smoothstep(elapsed, .6, 1.1));
+      if (pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start)) { this.people.lay = Math.abs(1 - 2 * (start[3] ** 2 + start[5] ** 2)) < .5; const dip = sole(start, b.dims) - floor; if (dip > 0) floor += dip * (1 - THREE.MathUtils.smoothstep(dip, .15, .32)) * (1 - THREE.MathUtils.smoothstep(elapsed, .6, 1.1));
         const off = b.type === 'bowman' && this.dornaks.fell(s.rec, start, onset); if (off) P.y -= b.dims[1] * offItsBack(Q);
         if (off && elapsed < 1.2) { this.people.slump = THREE.MathUtils.smoothstep(elapsed, .04, .22) * (1 - THREE.MathUtils.smoothstep(elapsed, .5, .85)); floor -= .8 * this.people.slump; } }
       if (one && two && one.n > b.slot && one.tick >= onset) this.people.air = THREE.MathUtils.clamp(((one.xf[o + 1] - two.xf[o + 1]) / QP * HZ / Math.max(1, two.tick - one.tick) - 3) / 1.5, 0, 1);
