@@ -130,7 +130,7 @@ export class BearCombat {
     const S=us.sim,t=S.tick;
     if(b.mem.swung!==t-1 || (t-Number(b.mem.swing))%Number(b.mem.every)===0){
       b.mem.rush=b.mem.runAt && t-Number(b.mem.runAt)<20 && Math.hypot(b.vx,b.vz)>1.05 &&
-        p.size<2 && p.type!=='zombear' && t>=Number(p.mem.safeFromPin??0) && standing(p) && !this.held(p)?1:0;
+        p.size<2 && p.type!=='zombear' && p.type!=='warg' && t>=Number(p.mem.safeFromPin??0) && standing(p) && !this.held(p)?1:0;
       b.mem.runAt=0;
     }
     const weak=clawless(b),charge=!!b.mem.rush && !weak;

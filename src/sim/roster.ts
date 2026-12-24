@@ -4,7 +4,7 @@ import type { Fighter, RaiderType, FieldKind } from './model.ts';
 
 /** hp is how many arrows they can take. pace multiplies walking speed. */
 export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
-  warg: { hp: 3, pace: 1.88, big: 0, name: 'Warg' },
+  warg: { hp: 4, pace: 1.88, big: 0, name: 'Warg' },
   zombie: { hp: 2, pace: 1.16, big: 0, name: 'Zombie' },
   zombear: { hp: 6, pace: 2.35, big: 1, name: 'Zombie bear' },
   orc: { hp: 4, pace: 1.04, big: .65, name: 'Orc' },

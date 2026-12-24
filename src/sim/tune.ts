@@ -81,7 +81,7 @@ export interface Shot { id: number; by: string; side: Side; born: number; end: n
 // Optional replay cues only. No new combat events in the player's log.
 export interface Exchange {
   bear?: 'rush'|'maul'|'rescue'|'release' | /** two beasts against each other, see bearDuel.ts and skyDuel.ts */ 'duel'|'blow'|'part'; start?:number;
-  /** One beat of such a fight: the row of the long one it comes in at, and how the ground of that lies. pos is where its origin is, `from` plays the first of the two. */ beat?: { at: number; yaw: number };
+  /** One beat of such a fight: the row of the long one it comes in at, and how the ground of that lies. pos is where its origin is, `from` plays the first of the two. */ beat?: { at: number; yaw: number; /** of a fight with a warg */ warg?: true; /** and it is a dog that fights it, no bear */ dog?: true; /** one of a pack of dogs round a beast, see packFight.ts: which place in it `from` has. `to` is the beast */ pack?: number; /** and that is a troll or a siege giant */ hulk?: 'troll' | 'giant' };
   tick: number; from: number; to: number;
   bash: boolean;
   result: 'windup' | 'hit' | 'block' | 'parry' | 'evade' | 'chop' | 'grapple';
@@ -114,7 +114,7 @@ export type Command =
   | { type: 'rig'; id: string; rig?: import('./model.ts').Rig }
   | { type: 'releaseLogs'; id: string; cancel?: boolean }
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
-  | /** own soldiers to a new post, in the Long Siege and Survival. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number }
+  | /** own soldiers to a new post, in the Long Siege and Survival. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number; /** in this formation, with the middle of its front there */ form?: import('./formations.ts').Form }
   | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
   | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' } | {type:'fundTrap'; id:string}

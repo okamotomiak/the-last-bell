@@ -73,9 +73,9 @@ test('the sword that cuts someone in half goes up over the shoulder once and com
   s.painter.dispose();
 });
 test('whoever a club takes the head off does not roll on and on over flat grass: he slides to a stop on his chest', async () => {
-  const r = battle('club-yard', 1100), T = indexOf(r).down.get('guard-04')!, f = fateAt(r, 'guard-04', T + 100)!, s = await studio(r); assert.equal(f.off, 'head'); let up: Vector3 | undefined, front = new Vector3(), rolled = 0;
+  const r = battle('club-yard', 1240, 7), T = indexOf(r).down.get('archer-02')!, f = fateAt(r, 'archer-02', T + 100)!, s = await studio(r); assert.equal(f.off, 'head'); let up: Vector3 | undefined, front = new Vector3(), rolled = 0;
   for (let t = f.landed!; t < f.landed! + 100; t++) {
-    const m = s.at(t).get('guard-04 #0')!, u = new Vector3().setFromMatrixColumn(m, 1).normalize(), z = new Vector3().setFromMatrixColumn(m, 2).normalize();
+    const m = s.at(t).get('archer-02 #0')!, u = new Vector3().setFromMatrixColumn(m, 1).normalize(), z = new Vector3().setFromMatrixColumn(m, 2).normalize();
     if (up) { front.applyQuaternion(new Quaternion().setFromUnitVectors(up, u)); rolled += Math.atan2(front.clone().cross(z).dot(u), front.dot(z)); } up = u; front = z;
   }
   assert.ok(Math.abs(rolled) < Math.PI, `he rolls ${rolled.toFixed(1)} radians after he is down`); assert.ok(front.y < -.5, `he does not lie on his chest: ${front.y.toFixed(2)}`);
@@ -190,19 +190,19 @@ test('an empty helmet comes to lie on its open side and does not stand on its ri
   assert.ok(turn < .35, `it turns ${turn} rad in a tick`);
 });
 test('the leg they dig in with is under them before they roll over: its knee never goes into the ground', async () => {
-  const r = battle('warg-yard', 700), d = indexOf(r).down.get('archer-03')!; assert.equal(fateAt(r, 'archer-03', d + 90)!.maul!.part, 'legL');
+  const r = battle('warg-yard', 700, 12), d = indexOf(r).down.get('archer-03')!; const leg = { legL: '#5', legR: '#9' }[fateAt(r, 'archer-03', d + 90)!.maul!.part as string]; assert.ok(leg);
   for (const from of [d - 20, d /* jumped to */]) { const s = await studio(r); let low = 9, far = 0, was: Vector3 | undefined;
-  for (let t = from; t < d + 40; t++) { const knee = new Vector3(0, -.42, 0).applyMatrix4(s.at(t).get('archer-03 #5')!); if (t >= d) low = Math.min(low, knee.y); if (was) far = Math.max(far, knee.distanceTo(was)); was = knee; }
+  for (let t = from; t < d + 40; t++) { const knee = new Vector3(0, -.42, 0).applyMatrix4(s.at(t).get(`archer-03 ${leg}`)!); if (t >= d) low = Math.min(low, knee.y); if (was) far = Math.max(far, knee.distanceTo(was)); was = knee; }
   assert.ok(low > -.03, `a joint is ${-low} m under the ground`); assert.ok(far < .35, `it jumps ${far} m in one tick`); s.painter.dispose(); }
 });
 test('with one leg in the jaws they dig the other heel in and kick with it, and it is never left standing in the air', async () => {
-  const r = battle('warg-yard', 1400), [id, d] = [...indexOf(r).down].find(([k]) => k === 'guard-01')!, f = fateAt(r, id, d + 90)!, s = await studio(r), free = f.maul!.part === 'legR' ? '#9' : '#5', heel = (t: number) => new Vector3(0, -.4, 0).applyMatrix4(s.at(t).get(`${id} ${free}`)!).y; let up = 0, most = 0, down = 0, kicks = 0;
+  const r = battle('warg-yard', 700, 11 /* it holds him long enough */), [id, d] = [...indexOf(r).down].find(([k]) => k === 'archer-02')!, f = fateAt(r, id, d + 90)!, s = await studio(r), free = f.maul!.part === 'legR' ? '#9' : '#5', heel = (t: number) => new Vector3(0, -.4, 0).applyMatrix4(s.at(t).get(`${id} ${free}`)!).y; let up = 0, most = 0, down = 0, kicks = 0;
   for (let t = d; t < f.tick + 60; t++) { const y = heel(t); if (t < d + 24) continue; if (y > .3) { if (!up++) kicks++; most = Math.max(most, up); } else { up = 0; if (y < .2) down++; } }
   assert.ok(most < 14, `the foot is up in the air for ${most} ticks`); assert.ok(kicks && down > 40, `${kicks} kicks, on the ground for ${down} ticks`); s.painter.dispose();
 });
 test('whoever a club leaves without a head does not lie there with both arms spread alike', async () => {
-  const r = battle('club-yard', 1200), s = await studio(r); let n = 0;
-  for (const [id, d] of indexOf(r).down) { const f = fateAt(r, id, d + 80); if (!f?.flung || f.off !== 'head' || f.hung || d > 1100) continue; n++;
+  const r = battle('club-yard', 1240, 7), s = await studio(r); let n = 0;
+  for (const [id, d] of indexOf(r).down) { const f = fateAt(r, id, d + 80); if (!f?.flung || f.off !== 'head' || f.hung || d > 1140) continue; n++;
     const seen = s.at(d + 90), trunk = seen.get(`${id} #0`)!.clone().invert(), out = ['#2', '#6'].map(b => Math.abs(new Vector3(0, -1, 0).transformDirection(seen.get(`${id} ${b}`)!).transformDirection(trunk).x)); assert.ok(Math.abs(out[0] - out[1]) > .5, `${id}: ${out.map(v => v.toFixed(2))} out to the sides`); }
   assert.ok(n); s.painter.dispose();
 });
@@ -213,7 +213,7 @@ test('a head rolls to a stop, a torn off arm lies flat, and a shield is only bea
   r = staged(5); [[id, d]] = [...indexOf(r).down]; s = await studio(r); const high = (t: number) => s.at(t).get(`${id} round`)!.elements[13], seen = Array.from({ length: 16 }, (_, i) => high(d - 16 + i)), was = seen[3]; assert.ok(seen[7] > was - .06, 'the shield goes down before anything touches it'); assert.ok(seen[15] < was - .3, 'the cut goes through the shield'); s.painter.dispose();
 });
 test('as a warg tears a leg off, the blood starts at the stump and in the jaws, and falls', async () => {
-  for (const [r, id] of [[staged(8), ''], [battle('warg-yard', 1400), 'guard-01']] as const) {
+  for (const [r, id] of [[staged(8), ''], [battle('warg-yard', 1400, 4), 'archer-05']] as const) {
     const [who] = fallen(r).find(([k]) => !id || k === id)!, f = fateAt(r, who, 1e6)!, s = await studio(r), jaws = s.people.jaws as Map<string, Matrix4>, drops: [Vector3, Vector3, number][] = []; assert.equal(f.off?.slice(0, 3), 'leg');
     const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(POSE), trails: new WeakMap(), put() { }, dust() { }, splash() { }, chips(p: number[], sec: number, _k: number, n: number, _c: unknown, _v: number, _s: number, dx = 0, dy = 0, dz = 0) { if (n && sec >= 0) drops.push([new Vector3(...p), new Vector3(p[0] + dx * sec, p[1] + dy * sec - 13 * sec * sec, p[2] + dz * sec), sec]); } });
     for (let t = f.tick; t < f.tick + 24; t++) {

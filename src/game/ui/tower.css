@@ -2,6 +2,7 @@
 .tower { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#26344f 0%, #5a5f7c 38%, #b98a78 66%, #dba36c 82%, #4a5a3c 83%); }
 .tower canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tower .masthead { position: absolute; z-index: 2; left: calc(clamp(20px, 5vw, 96px) + var(--l)); top: 50%; translate: 0 -50%; width: min(31rem, 34vw); display: flex; flex-direction: column; align-items: flex-start; gap: 14px; pointer-events: none; text-shadow: 0 2px 8px #16202c; transition: opacity .35s; }
+.tower .masthead::before { content: ''; position: absolute; z-index: -1; inset: -5rem -7rem -5rem -9rem; background: radial-gradient(closest-side, #0b121cc4, #0b121cb0 45%, #0b121c5c 75%, transparent); } /* the words stay readable over bright trees and sky */
 .tower[data-stands='true'] { touch-action: none; user-select: none; -webkit-user-select: none; }
 .tower[data-hand='look'], .tower[data-hand='pull'] { cursor: grab; }
 .tower[data-hand='press'] { cursor: pointer; }

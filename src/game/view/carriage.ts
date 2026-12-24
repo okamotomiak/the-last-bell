@@ -1,3 +1,4 @@
+import { act } from './folkPoses.ts';
 // How each person carries themself on the move, on top of the recorded stride: the lean, the shoulders against the hips, what the arms
 // do with their load, and what is wrong with the legs of the dead. A function of who they are, their eased speed and the stride alone.
 import { own } from './gait.ts';
@@ -40,8 +41,8 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.pitch += .1 * go + .16 * run; own.nod = .8 * own.pitch; own.wind = .2 * go + .25 * run; own.rock = .05 * go; own.push = .3 * run;
   } else if (TRAINED.has(type)) {
     // Four metres of ash are carried upright: whoever leans has the point in the ground.
-    own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run - (type === 'pikeman' ? .17 * go : 0); own.dip -= .025 * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
-    own.wind = (.14 + .12 * d) * go + .1 * run; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go + 1.1 * run; own.loll = (trait(seed, 5) - .5) * .14 * go;
+    own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run - (type === 'pikeman' ? .17 * go : 0); own.dip -= (type === 'footman' ? .04 : .025) * run; if (type === 'footman') own.pitch -= .06 * run; /* his own run is bent and low enough */ own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
+    own.wind = (.14 + .12 * d) * go + .1 * run; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go + (type === 'footman' ? 1.45 : 1.1) * run; own.loll = (trait(seed, 5) - .5) * .14 * go;
   }
 }
 
@@ -56,8 +57,11 @@ export function carry(type: string, code: number, seed: number, amp: number, gai
     // At a run the arm hangs longer and the blade points at the ground ahead.
     const low = seg(amp, .3, .9); J[RX] = mix(J[RX], .02, low); J[RE] = mix(J[RE], -.55, low); J[WR] = mix(J[WR] + (.1 + .6 * b) * go, .42 + .3 * b - J[TP] - J[RX] - J[RE], low);
   } else if (type === 'axeman') {
-    // Held across the chest, the axe goes from side to side with the shoulders and drops a little after every footfall.
-    J[GX] += .055 * st * go; J[GY] += .05 * Math.cos(gait * 2 - .5) * go; J[GP] += (.1 * b + .14 * Math.cos(gait * 2 - 1)) * go; J[GW] += (.2 * a + .2 * st) * go;
+    // At a run the axe across his chest goes from side to side with the shoulders and drops a little after every footfall.
+    const run = go * act.run; J[GX] += .055 * st * run; J[GY] += .07 * Math.cos(gait * 2 - .5) * run; J[GP] += (.1 * b + .14 * Math.cos(gait * 2 - 1)) * run; J[GW] += (.2 * a + .3 * st) * run;
+  } else if (type === 'troll') {
+    // So much wood rocks on his shoulder, a little behind the step.
+    J[GP] += .32 * Math.sin(gait - .7) * go;
   } else if (type === 'orc') {
     // Both hands low in front, the head of the axe out ahead at the height of the knee. Every step drives it, and it sinks and rises a little after the hips.
     const low = seg(amp, .25, .85);

@@ -30,6 +30,8 @@ import { Ending, Leaving } from './ui/Survival.tsx';
 import { MODE, Menus, Sway, toMenu } from './ui/Title.tsx';
 import type { Tool } from './editing.ts';
 import { meaning, nameOf, onControl, shown, typing, type Where } from './keys.ts';
+import { chooseBand, nextShape, regroupSoldiers, wheelAbout } from './bands.ts';
+import { canMove } from './squad.ts';
 import { cancelPending, nudgeKey, underMouse } from './view/editor.tsx';
 import { Choose } from './ui/Choose.tsx';
 import { LongDock, LongEnding, LongRun, LongStatus, onLongBar } from './ui/Long.tsx';
@@ -79,7 +81,7 @@ const DO: Record<string, (e: KeyboardEvent) => void> = {
     const g = useGame.getState(); if (g.tool !== 'select' || !g.sel || onControl(e.target as HTMLElement)) return;
     if (g.phase === 'run' && isBuilding(g.sel.split('-')[0]) && sure !== g.sel) { sure = g.sel; return g.say(`Press ${shown(nameOf(e))} again to take ${label(g.sel)} down.`); } sure = null; remove(); // there is no undo for an old building
   },
-  group: regroup, ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, rebuild: () => useGame.getState().leave('build'),
+  group: regroup, band: regroupSoldiers, shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, rebuild: () => useGame.getState().leave('build'),
   frameback: () => step(-1), framenext: () => step(1), eventback: () => leap(-1), eventnext: () => leap(1), again: () => document.querySelector<HTMLElement>('[data-again]')?.click(), // only while that button is there
 };
 for (let n = 1; n <= 5; n++) DO[`order${n}`] = () => order(n);
@@ -99,6 +101,7 @@ function keys(e: KeyboardEvent) {
   }
   if (g.ground) { if (groundKey(e, meaning(e, here(g), g.own, g.single))) e.preventDefault(); return; }
   if (nudgeKey(e)) return; if (g.phase === 'review' && (k === 'arrowleft' || k === 'arrowright') && !el.matches('input')) return step(k === 'arrowleft' ? -1 : 1);
+  if (e.shiftKey && g.phase === 'run' && g.single && /^Digit[1-9]$/.test(e.code) && canMove(g)) { e.preventDefault(); if (!e.repeat) { if (g.tool !== 'select') g.set({ tool: 'select' }); chooseBand(+e.code.slice(5)); } return; }
   const id = meaning(e, here(g), g.own, g.single); if (id !== 'remove') sure = null; if (!id || !DO[id] || (e.repeat && !HELD.has(id))) return; if (e.key.startsWith('Page')) e.preventDefault(); DO[id](e);
 }
 /** A button pressed with the mouse gives the keyboard back, so the next Space pauses the siege and does not press it again. */

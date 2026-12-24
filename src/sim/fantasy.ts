@@ -14,6 +14,7 @@ export function sweep(us: Units, u: Person, target?: Person) {
   if (!u.sweep && target) {
     const effect = us.combat(u);
     if (us.hesitates(u, effect.hesitate)) return;
+    us.note(u, 'fight', fist(u) ? 'Winding up a sweep with its fist' : 'Winding up a club sweep');
     const yaw = Math.atan2(target.x - u.x, target.z - u.z);
     u.sweep = { start: S.tick, duration: Math.round(103 * u.grip * effect.time), yaw, hit: false };
     S.exchange({ tick: S.tick, from: u.b.slot, to: target.b.slot, result: 'windup', bash: false, pos: us.at(target) });
@@ -60,7 +61,7 @@ export function pounce(us: Units, u: Person) {
   if (u.hold || u.slow < .8 || S.tick < Number(u.mem.jumpReady ?? 0) || Math.abs(u.b.rb.linvel().y) > .35) return false;
   const foe = us.foe(u, 5.4, o => o.state !== 'fallen' && !us.perched(o));
   const dx = (foe?.x ?? B[0]) - u.x, dz = (foe?.z ?? B[2]) - u.z, d = Math.hypot(dx, dz);
-  if (d < 3.25 || S.T.gravity <= 0) return false;
+  if (d < 3.25 || S.T.gravity <= 0 || foe?.b.animal && S.tick >= Number(foe.mem.parted ?? 0)) return false; // a bear or a dog it goes for on foot, see bearDuel.ts
   const x = dx / d, z = dz / d, ground = us.feet(u);
   const distance = Math.min(4.3, d - (foe ? 1.05 : .35));
   const cell = (m: number) => n.node(u.x + x * m, u.z + z * m, ground);

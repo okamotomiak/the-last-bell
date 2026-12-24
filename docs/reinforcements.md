@@ -24,5 +24,13 @@ Griffin knight, sapper, bat swarm, powder goblin, necromancer and harpy still mo
 - Grappler: Throw_Shuriken, Throw_Diagonal, Run_Up, and the first half of Beam_Flip.
 - Siege giant: Carry_Logs, Rest_On_Post, Shoulder_Rope, Haul_Rope, Bow_Shot, Rise, Charge, Roar.
 - Giant eagle: BankTurn, Land, Perch, TakeOff.
+- Axeman: Axe_Counter, Advance, Retreat and the guards.
+- Troll: Heavy_Chop_Finish, Overhead_Swing, Reset, the guards and the clips he shares with the axeman. Against people he still sweeps with poses written by hand, as none of his clips swings level.
+- Footman: every cut but the first, Thrust, Lunge, Parry, Passing_Step, Shield_Block, Advance, Retreat and the exchanges. His shield stays where the game holds it, and his walk and run are partly the general ones.
+- Village archer and raider bowman: all the shots, Reload, Nock, Ready, Walk_Nocked and Cover_Shot. The shot in the game is written by hand after them, since it has to follow the mark and the arrow.
+- Fire raider: Chase_Torch_High, Throw_Torch, Throw_Flask.
+- Longsword knight: Parry, Thrust, Advance, Retreat, Knocked_Down, Lying, Get_Up.
+
+The clips of the axeman, troll, footman, village archer, raider bowman, fire raider and longsword knight that are used go through `scripts/pack-folk.mjs`. `?gallery&scene=fighters&only=<kind>-<what>` shows one of them by himself.
 
 To turn a new model's clips into motion for the game's own people, start from `scripts/person-clips.mjs`; `scripts/pack-pike.mjs` and `scripts/pack-grappler.mjs` show how. Creatures with a skeleton of their own go through `scripts/pack-clips.mjs`.

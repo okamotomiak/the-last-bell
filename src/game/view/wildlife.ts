@@ -9,8 +9,9 @@ import { frameAt,pose,POSE,type Recording,type Index } from '../recording.ts';
 import { sole } from './contact.ts';
 import { bit,PARTS,tornOff } from './creatureLimbs.ts';
 import { bake,capMesh,Cuts,endOf,fly,raw,Shed,type Loose } from './beastLimbs.ts';
-import { loadFight } from './duel.ts';
+import { flung,loadFight,loadHerd } from './duel.ts';
 import { fateAt,STUMPS,type Fate } from './gore.ts';
+import { PACKS } from '../../sim/packFight.ts';
 
 // Sample the same masks and drying clocks as armour, in undeformed model
 // coordinates so stains stay on the muzzle, shoulder or paw throughout a swing.
@@ -56,7 +57,8 @@ type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4;cap?:ReturnType<ty
 /** A limb or a head lying about: the hide with its raw end. */
 type Part={skin:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;end:T.Mesh};
 type Pack={base?:Body; pool:Instance[];used:number;cuts?:Cuts;/** stands in for one that is needed as it was at another moment */ still?:AnimalModel;parts:Part[];shown:number};
-const was=new Float32Array(POSE),seen=new T.Vector3();
+const was=new Float32Array(POSE),seen=new T.Vector3(),trunk=new T.Vector3();
+const herdAsked=new WeakSet<Recording>();
 export class Wildlife {
   private packs=new Map<Beast,Pack>();
   readonly motion=new AnimalMotion();
@@ -101,10 +103,12 @@ export class Wildlife {
       pack.pool.push(item);
       this.group.add(mesh);
     }
+    // A pack, and a bear, a troll or a giant to fight.
+    if(k==='dog'&&r&&b.slot>=0&&!herdAsked.has(r)&&r.bodies.filter(x=>x?.animal==='dog').length>1){const foes=[r.bodies.some(x=>x?.animal==='bear'||x?.type==='zombear')&&PACKS.bear,r.bodies.some(x=>x?.type==='troll')&&PACKS.troll,r.bodies.some(x=>x?.type==='siegeGiant')&&PACKS.giant].filter(x=>!!x);if(foes.length){herdAsked.add(r);for(const F of foes)loadHerd(F).then(()=>this.redraw?.())}}
     const {mesh,stamp,jaw}=item;
     mesh.visible=true;
     const own=gore&&r&&b.slot>=0&&(idx?.down.get(b.id)??Infinity)<=tick?fateAt(r,b.id,tick):undefined;
-    const lost=r&&idx&&b.slot>=0&&(k==='bear'||k==='zombear')?tornOff(r,b.id,tick):[],off=own?.off&&own.tick<=tick?own:undefined;
+    const lost=r&&idx&&b.slot>=0&&(k==='bear'||k==='zombear'||k==='dog')?tornOff(r,b.id,tick):[],off=own?.off&&own.tick<=tick?own:undefined;
     const mask=lost.reduce((a,l)=>a|bit(l.off),off?bit(off.off!):0),cut=mask?(pack.cuts??=new Cuts(pack.base)).without(mask):undefined;
     mesh.geometry=cut?.body??pack.base.geometry; mesh.userData=cut?.userData??pack.base.userData;
     const contact=this.motion.apply(mesh,k,b,a,floor,tick,seed,r,idx,ws,gore);
@@ -147,7 +151,8 @@ export class Wildlife {
       const mesh=pack.still??=animalModel(pack.base!),t=f.tick-.01;
       pose(r,b.slot,t,frameAt(r,t),was);
       this.motion.apart(()=>this.motion.apply(mesh,k,b,was,sole(was,b.dims),t,seed,r,idx,ws,true),b.slot);
-      return bake(pack.cuts!,PARTS.indexOf(f.off as typeof PARTS[number]),mesh);
+      const part=PARTS.indexOf(f.off as typeof PARTS[number]); flung(idx,b.slot,f,endOf(mesh,pack.cuts!.piece(part).end,seen),mesh.localToWorld(trunk.setFromMatrixPosition(mesh.skeleton.bones[pack.base!.userData.joints.indexOf('spine2')].matrixWorld)));
+      return bake(pack.cuts!,part,mesh);
     });
     let part=pack.parts[pack.shown++];
     if(!part){

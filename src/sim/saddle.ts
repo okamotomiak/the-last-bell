@@ -118,7 +118,7 @@ function lost(us: Units, g: Person): V3 | null {
 }
 /** How far the landing is felt, how close it comes down on somebody, how long they lie stunned, and how long until it can do that again: sooner, it only shoves. */
 const SLAM = { r: 2.8, under: 1.1, stun: 3 * HZ, rest: 8 * HZ };
-const beneath = (us: Units, g: Person, at: V3) => us.list.filter(o => o.side !== g.side && able(o) && o.mass < g.mass && !o.mem.hidden && o.mem.ride !== 'air' && Math.abs(us.feet(o) - at[1]) < 1.4 && Math.hypot(o.x - at[0], o.z - at[2]) < SLAM.r && !us.bears.busy(o) && !us.duels.busy(o));
+const beneath = (us: Units, g: Person, at: V3) => us.list.filter(o => o.side !== g.side && able(o) && o.mass < g.mass && !o.mem.hidden && o.mem.ride !== 'air' && Math.abs(us.feet(o) - at[1]) < 1.4 && Math.hypot(o.x - at[0], o.z - at[2]) < SLAM.r && !us.bears.busy(o) && !us.duels.busy(o) && !us.packs.busy(o));
 /** It comes down among them with its whole weight: they are thrown back off their feet and lie there stunned. */
 function slam(us: Units, u: Person, g: Person, at: V3) {
   const t = us.sim.tick, hit = beneath(us, g, at), fresh = t >= Number(g.mem.rested ?? 0); if (!hit.length) return; if (fresh) g.mem.rested = t + SLAM.rest;
