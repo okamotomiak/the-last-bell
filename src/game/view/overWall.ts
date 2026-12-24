@@ -26,15 +26,15 @@ const T = 0, Z = 1, ZW = 2, Y = 3, YAW = 4, BEND = 5, ROLL = 6, HEAD = 7, RF = 8
 type Key = readonly number[];
 const PRESS: Key = [0, -.2, 0, .12, 0, .95, 0, -.6, .25, .05, .06, .74, 0, .2, -.22, 0, .2, .22];
 const FOURS: Key = [UP, 0, .5, .35, .1, 1.3, 0, -.75, -.25, .24, -.2, .25, 1, -.05, -.2, 1, -.09, .22];
-/** Lies down along the edge, brings the legs round over it and lets himself down facing the wall. */
+/** Lies down along the edge, brings the legs round over it and lets himself down facing the wall, knees bent and soles against it. */
 const BELLY: Key[] = [PRESS, FOURS,
   [.33, -.02, .5, .24, .8, 1.36, 0, -.7, -.5, .06, -.42, .1, 1, -.05, .05, 1, -.2, .3],
   [.46, -.1, .75, .18, 1.72, 1.38, 0, -.55, -.62, -.03, -.66, -.07, 1, -.05, .42, 1, -.26, .33],
   [.57, .02, 1, .17, 2.72, 1.28, 0, -.45, -.6, .2, -.5, .3, 1, -.18, .3, 1, -.22, -.12],
   [.67, .17, 1, -.1, 3.12, .92, 0, -.3, -.06, .66, -.02, .5, 1, -.1, .22, 1, -.1, -.22],
-  [.76, .26, 1, -.5, PI, .4, 0, -.5, -.02, .7, .1, .56, 1, -.05, .22, 1, -.05, -.22],
-  [.85, .29, 1, -.9, PI, .1, 0, -.55, 0, .74, .04, .71, 1, -.05, .22, 1, -.05, -.22],
-  [1, .29, 1, -.9, PI, .1, 0, -.2, .02, .72, .08, .66, 1, -.05, .22, 1, -.05, -.22]];
+  [.76, .3, 1, -.5, PI, .4, 0, -.2, .12, .64, .2, .48, 1, -.05, .22, 1, -.05, -.22],
+  [.85, .34, 1, -.9, PI, .16, 0, .15, .2, .6, .22, .4, 1, -.05, .22, 1, -.05, -.22],
+  [1, .34, 1, -.9, PI, .16, 0, .25, .17, .64, .21, .46, 1, -.05, .22, 1, -.05, -.22]];
 /** One leg after the other across the edge, and down on to it only to slide on over: he looks where he will land, leans out and pushes off. */
 const SIT: Key[] = [PRESS, FOURS,
   [.33, .1, .5, .4, .14, 1.05, 0, -.2, .12, .12, -.26, .26, 1, -.08, -.3, 1, -.1, .28],
@@ -57,7 +57,7 @@ const HOP: Key[] = [PRESS, FOURS,
   [.75, -.05, 1, .42, 0, .95, 0, 0, .06, .33, -.04, .32, 1, -.03, -.24, 1, -.03, .24],
   [1, .16, 1, .4, 0, .7, 0, .1, .1, .36, .02, .4, 1, .1, -.32, 1, .1, .32]];
 /** Knees up under him, a hand out, and up again: how far the arms hang from the hips. */
-const FALLING = [.2, .36, .42], WIDE = [.27, .24, .38], CROUCHED = [.3, -.24, .46], KNEE = [.24, .02, .34], HANGING = [.3, -.05, .06], READY = [.29, .12, .33];
+const FALLING = [.2, .36, .42], WIDE = [.27, .24, .38], FLUNG = [.5, .36, .1], FLOWN = [.54, .3, .02], CROUCHED = [.3, -.24, .46], KNEE = [.24, .02, .34], HANGING = [.3, -.05, .06], READY = [.29, .12, .33];
 /** Ticks from the edge to letting go, at least. How far he hurries ahead of the battle over the edge, how far he gets out of the way of the next one once he is down, and in how many ticks the battle catches up with that. */
 const OVER = 66, ROLLS = 80, AHEAD = .24, ASIDE = .55, CATCH = 45, /** no fall from a ladder takes longer */ FALL = 90;
 
@@ -241,7 +241,7 @@ export class OverWall {
       const up = w.slant.y, along = Math.hypot(w.slant.x, w.slant.z), at = y < 0 && z < w.wide / 2 ? y / up : z - w.start, by = AHEAD * seg(at, Math.max(-2.4 * K, .3 - w.top / up), -.1) * (1 - seg(at, 0, w.wide + .35));
       if (by > 0) { const now = at + by; if (at < 0) { y = Math.min(.07, now * up); z += (Math.min(now, 0) - at) * along + Math.max(0, now); } else z += by; V.y += Math.max(0, y - (foot - w.top)); V.x = w.x + z * s + l * c; V.z = w.z + z * c - l * s; }
     }
-    const falls = Math.max(0, this.last(w, K) + w.drop - LEG * K), long = Math.sqrt(2 * falls / G) * 60, gives = falls < .02 ? 0 : (.1 + .17 * Math.min(1, falls)) * K, speed = Math.sqrt(2 * G * falls), sinks = gives ? 2 * gives / speed * 60 : 0;
+    const falls = Math.max(0, this.last(w, K) + w.drop - LEG * K), long = Math.sqrt(2 * falls / G) * 60, gives = falls < .02 ? 0 : (.1 + .2 * Math.min(1, falls)) * K, speed = Math.sqrt(2 * G * falls), sinks = gives ? 2 * gives / speed * 60 : 0;
     // He lets go while the recording is still up there, as long before its end as he needs to fall and get up again.
     const thin = Math.min(w.wide, NARROW), hops = w.keys === HOP, past = w.kind === 'tower' ? .1 : .15, crawl = w.wide - thin, first = w.kind === 'tower' ? thin - .6 : w.start, level = thin + past - first + .05;
     const late = Math.min(w.drop * .8, w.rate / 60 * (long + sinks + 30 + 14 * Math.min(1, falls))), low = hops ? late : Math.max(late, w.drop - Math.max(.28, (w.keys === BELLY ? ROLLS : OVER) * w.rate / 60 - level)), whole = level + w.drop - low;
@@ -273,7 +273,7 @@ export class OverWall {
     const Y0 = m[Y], R0 = m[ROLL]; const down = (at: number) => w.slope * Math.max(0, w.wide - at); hy += down(hz);
     o.right.y = o.left.y = 0; if (w.kind !== 'tower' && on > 0 && on < crawl) this.scramble(on, seg(on, 0, .16) * seg(crawl - on, 0, .16));
     hy += (m[Y] - Y0) * K; roll += m[ROLL] - R0;
-    let stage = t > .3 ? 1 : 0;
+    let stage = t > .3 ? 1 : 0; if (w.keys === BELLY) o.looks = -.95 * side * seg(t, .68, .86); // over his shoulder, for the ground
     const local = (v: THREE.Vector3, at: readonly number[], left: boolean, k: number) => { D.set((left ? 1 : -1) * at[0], HIP + at[1], at[2]); v.lerp(D, k); };
     // From behind him a hand comes forward round his side, not through his back.
     const round = (v: THREE.Vector3, at: readonly number[], left: boolean, k: number) => { const behind = seg(.12 - v.z, 0, .2); local(v, at, left, k); v.x += (left ? 1 : -1) * .24 * behind * Math.sin(PI * k); };
@@ -303,9 +303,11 @@ export class OverWall {
       l += this.aside(w, r) * ease(age / Math.max(12, long)); const loose = ease(age / 9), fell = Math.min(age, long) / 60; m[BEND] = mix(m[BEND], .35, ease(age / 14)); m[HEAD] = mix(m[HEAD], .25, ease(age / 12));
       o.point = 1 - ease(age / Math.max(6, long)); hy = y1 - G / 2 * fell * fell; roll *= 1 - loose;
       // The knees come up under him on the way down, and stretch for the ground again.
-      const prep = ease(age / Math.max(4, long)), tuck = seg(falls, .4, 1) * seg(Math.cos(yaw), -.1, .6) * Math.sin(PI * clamp(age / Math.max(4, long), 0, 1)); m[RF] = mix(m[RF], side > 0 ? .14 : -.1, prep); m[RD] = mix(m[RD], .655, prep); m[LF] = mix(m[LF], side > 0 ? -.1 : .14, prep); m[LD] = mix(m[LD], .66, prep);
-      m[RF] += .24 * tuck; m[LF] += .24 * tuck; m[RD] -= (side > 0 ? .32 : .24) * tuck; m[LD] -= (side > 0 ? .24 : .32) * tuck;
+      const prep = ease(age / Math.max(4, long)), gone = clamp(age / Math.max(4, long), 0, 1), high = seg(falls, .4, 1), tuck = high * seg(Math.cos(yaw), -.1, .6) * Math.sin(PI * gone ** .7); m[RF] = mix(m[RF], side > 0 ? .14 : -.1, prep); m[RD] = mix(m[RD], .655, prep); m[LF] = mix(m[LF], side > 0 ? -.1 : .14, prep); m[LD] = mix(m[LD], .66, prep);
+      m[RF] += .06 * tuck; m[LF] += .06 * tuck; m[RD] -= (side > 0 ? .4 : .3) * tuck; m[LD] -= (side > 0 ? .3 : .4) * tuck; m[BEND] += .15 * tuck; // heels under him, or he would come down sitting
       round(o.right, side > 0 ? FALLING : WIDE, false, loose); round(o.left, side > 0 ? WIDE : FALLING, true, loose);
+      // The air takes the arms up and out, and they come down ahead again to meet the ground.
+      const fly = high * seg(gone, .1, .5) * (1 - seg(gone, .66, 1)); local(o.right, side > 0 ? FLUNG : FLOWN, false, fly); local(o.left, side > 0 ? FLOWN : FLUNG, true, fly);
       const turned = yaw * (1 - .22 * ease(age / Math.max(8, long))), wayIn = 2 * Math.atan2(Q.y, Q.w) - w.yaw, home = Math.atan2(Math.sin(wayIn), Math.cos(wayIn)); yaw = turned;
       const push = (w.keys === SIT ? .14 : .15 * Math.max(0, -Math.cos(yaw * .78))) * K, lands = hz + push; hz = mix(hz, Math.max(z, hz), ease(age / Math.max(20, long + 6))) + push * ease(age / Math.max(12, long)); // he pushes himself off the wall
       if (age >= long) {

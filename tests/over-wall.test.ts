@@ -176,15 +176,20 @@ test('the sword stays at his hip until he is down, and leaves it only with his h
   }
   assert.ok(drawn > 20, 'never drawn');
 });
-test('in the drop he has his hands before the chest and his knees drawn up, and the shield comes round only with his hand on it', async () => {
+test('in the drop the air takes his arms out to the sides, his heels are drawn up under him, and the shield comes round only with his hand on it', async () => {
   const r = ladders(4), id = 'footman-1', { w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, board = new Matrix4(); let mine = false;
   art.draw = function (...a) { mine = a[25] === id; draw.apply(this, a); mine = false; };
   art.put = function (item, m, ...x) { if (mine && item === 'round') board.copy(m); put.call(this, item, m, ...x); };
-  const end = seen.at(-1)!.tick; let home: Vector3 | undefined, falls = 0, turned = 0, was = 9, fold = 9;
+  const end = seen.at(-1)!.tick; let home: Vector3 | undefined, falls = 0, turned = 0, flung = 0, was = 9, fold = 9;
   for (let t = end - 110; t < end + 40; t++) {
     const d = w.see(t)!, chest = d.chest.clone().invert(), at = new Vector3().setFromMatrixPosition(board).applyMatrix4(chest); home ??= at;
-    const down = was - d.hips.y; was = d.hips.y; if (down > .035 && down < .08) { falls++; for (const h of d.hands) { const p = h.clone().applyMatrix4(chest); assert.ok(Math.abs(p.x) < .36 && p.z > .1, `at ${t} a hand is ${p.x.toFixed(2)} m out and ${p.z.toFixed(2)} m ahead`); } fold = Math.min(fold, ...d.boots.map(b => b.distanceTo(d.hips))); }
+    const down = was - d.hips.y; was = d.hips.y; if (down > .035 && down < .08) { falls++; for (const h of d.hands) { const p = h.clone().applyMatrix4(chest); assert.ok(p.z > -.36, `at ${t} a hand is ${(-p.z).toFixed(2)} m behind his back`); flung = Math.max(flung, Math.abs(p.x)); } fold = Math.min(fold, ...d.boots.map(b => b.distanceTo(d.hips))); }
     if (at.distanceTo(home) > .06 && at.z < .1) { turned++; const far = d.hands[1].distanceTo(new Vector3().setFromMatrixPosition(board)); assert.ok(far < .36, `the shield turns at ${t} with the hand ${far.toFixed(2)} m from the middle of it`); }
   }
-  assert.ok(falls > 4 && fold < .5, `${falls} ticks in the air, boots ${fold.toFixed(2)} m from the hips`); assert.ok(turned > 4, 'the shield stays on his back');
+  assert.ok(falls > 4 && fold < .4 && flung > .4, `${falls} ticks in the air, boots ${fold.toFixed(2)} m from the hips, hands ${flung.toFixed(2)} m out`); assert.ok(turned > 4, 'the shield stays on his back');
+});
+test('let down by his arms he hangs with bent knees and his soles to the wall, not stretched like a plank', async () => {
+  const { seen } = await crossing(ladders(6), 'footman-2'), hangs = seen.filter(({ d }) => d.hands.every(h => Math.abs(h.y - 3) < .2) && d.hips.y < 2.75 && d.hips.y > 2.1 && d.hips.z < Z); let long = 0;
+  for (const { d } of hangs) long = Math.max(long, d.boots[0].distanceTo(d.hips) + d.boots[1].distanceTo(d.hips));
+  assert.ok(hangs.length > 8 && long < 1.38, `${hangs.length} ticks, both legs ${long.toFixed(2)} m long`);
 });
