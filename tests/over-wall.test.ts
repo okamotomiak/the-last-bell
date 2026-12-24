@@ -221,8 +221,9 @@ test('he turns on the wall with his shins tucked under him, one leg after the ot
   // Rock ends at x -2.8, and the ladder comes up beside that end.
   const r = record(layout('ladders', 1, 11, row('post', 7, -2.325, .775, -.6), SCENARIOS.ladders.terrain), SCENARIOS.ladders, 1400), side = new Vector3();
   for (const id of ['ladderman-1', 'footman-3']) {
-    const { seen } = await crossing(r, id); let turns = 0, hangs = 0;
+    const { seen } = await crossing(r, id); let turns = 0, hangs = 0, was: Vector3 | undefined;
     for (const { d, tick } of seen) {
+      const up = new Vector3().setFromMatrixColumn(d.chest, 1).normalize(); if (was && d.hips.z < -1.5) assert.ok(up.distanceTo(was) < .17, `${id} tips by ${up.distanceTo(was).toFixed(2)} in a tick at ${tick}`); was = up;
       side.setFromMatrixColumn(d.chest, 0).normalize(); const far = (b: Vector3) => Math.hypot(b.x - d.hips.x, b.z - d.hips.z);
       if (d.hips.y > 2.6 && Math.abs(side.z) > .55) { turns++; assert.ok(Math.min(...d.boots.map(far)) < .5 && d.boots.every(b => far(b) < .62), `${id} turns with both legs out, ${d.boots.map(b => far(b).toFixed(2))} m from his hips at ${tick}`); }
       if (d.hips.y < 2.2 && d.hips.z < -1.9 && d.hands.every(h => Math.abs(h.y - 2.4) < .15)) { hangs++; assert.ok(d.hands.every(h => h.x < -2.95), `${id} holds on to the air at ${tick}: ${d.hands.map(h => h.x.toFixed(2))}`); }

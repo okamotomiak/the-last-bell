@@ -279,7 +279,10 @@ export class OverWall {
     if (side < 0) { m[YAW] *= -1; m[ROLL] *= -1; m[RF] = row[LF]; m[RD] = row[LD]; m[LF] = row[RF]; m[LD] = row[RD]; for (let i = 0; i < 3; i++) { const k = i === 2 ? -1 : 1; m[HR + i] = row[HL + i] * k; m[HL + i] = row[HR + i] * k; } }
     let hz = m[Z] * K + m[ZW] * thin + on, hy = m[Y] * K, yaw = m[YAW], roll = m[ROLL];
     // Let down by the arms: how far depends on the wall.
-    if (m[Y] < .17 && w.keys === BELLY) { hy = (.17 + (m[Y] - .17) * (y1 / K - .17) / -1.07) * K; m[BEND] = mix(m[BEND], .1 + .8 * seg(y1 / K, -.62, -.1), seg(t, .6, .9)); }
+    if (w.keys === BELLY) {
+      if (m[Y] < .17) hy = (.17 + (m[Y] - .17) * (y1 / K - .17) / -1.07) * K;
+      m[BEND] = mix(m[BEND], .1 + .8 * seg(y1 / K, -.62, -.1), seg(t, .66, .9));
+    }
     if (t < 0) { // still on the ladder: the hips come up more slowly than the recording has them, and over the edge
       const u = 1 + t, a = -REACH + HIP, h = 2 * u ** 3 - 3 * u * u + 1; hy = K * (h * a + (u ** 3 - 2 * u * u + u) * REACH + (1 - h) * PRESS[Y] + (u ** 3 - u * u) * .4); hz = mix(z, hz, u * u) - .11 * K * Math.sin(PI * seg(t, -.55, .0)); yaw = 0; // and hang back while the first knee comes up
       m[BEND] = mix(.3, m[BEND], u); m[HEAD] = mix(-.55, m[HEAD], u);
