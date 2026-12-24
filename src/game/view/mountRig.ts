@@ -190,7 +190,7 @@ export class MountRig {
     else { this.aim('neck1', [look * .4, mix(mix(D[1], .1, .6), -.05, over), 1], [0, 1, -.1]); this.aim('head', [look, bat ? .1 : -.1 - .35 * s.flare - .3 * s.grab, 1], [0, 1, 0]); }
     if (this.has('tail1')) { const fan = max(s.flare, .55 * min(1, abs(s.bank) * 1.6), .5 * s.grab), i = this.id.tail1; this.aim('tail1', [-s.bank * .22, -D[1] - .5 * s.flare - .12 * (1 - s.dive), -D[2]], [sin(s.bank * .35), cos(pitch), .2]); this.scale[i] = 1 + .22 * fan; }
     this.lie.setFromAxisAngle(e1.set(0, 0, 1), mix(s.bank * (bat ? 1.25 : 1) + dead * away * min(2.4, s.dead * (bat ? 7 : 3.4)), away * .16, over));
-    this.drawn = harpy ? .62 * s.grab * (1 - dead) : 0; const beat = s.flap * .1 * sin(ph - 1);
+    this.drawn = harpy ? .15 * s.grab * (1 - dead) : 0; const beat = s.flap * .1 * sin(ph - 1);
     for (const k of [1, -1] as const) {
       const S = k > 0 ? 'L' : 'R', tuck: V[] = [[k * .16, -.5, -.55 + beat], [0, -.25, -1], [0, -.05 + beat, -1]], out: V[] = [[k * .2, -.62, .72], [0, -.72, .7], [0, -.45, .9]], hang: V[] = [[k * .1, -.95, .22], [0, -1, .02], [0, -.9, .42]], loose: V[] = [[k * .5, -.1, -.8], [k * .3, -.12, -1], [k * .2, 0, -1]], r = max(s.flare, seg(s.dive, .3, 1) * .55);
       (bat ? ['pad'] : ['thigh', 'shin', 'pad']).forEach((j, i) => { const n = bat ? 2 : i; let d = blend(blend(one(tuck[n]), one(out[n]), r), one(hang[n]), s.grab); if (dead) d = blend(d, one(loose[n]), max(over, dead * .6)); this.aim(j + S, d, n === 2 ? [0, 1, 1] : [0, .5, 1]); });

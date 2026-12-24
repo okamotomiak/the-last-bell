@@ -1134,7 +1134,7 @@ export class Painter {
     this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? (b.type === 'bowman' && s.rec && !down ? this.dornaks.fetch(s.rec, b.slot, s.tick, code) : 0); this.people.fetching = climb || b.type !== 'bowman' || down ? 0 : this.dornaks.fetching;
     this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) { this.people.slack = lame.into; if (pen.ghost < .3) this.hauls(b, lame.pulls, s.tick, V); }
     this.people.beset = down || flop > .1 || over || span || hulk(b.type) ? undefined : this.mounts.beset(b, V, Q, tall, s.tick);
-    const seat = s.rec && !down && b.slot >= 0 ? this.mounts.ride(b, a, s.rec) : undefined, hung = down ? undefined : this.mounts.carried(a, tall), at = seat ? seat.at : hung ?? M.compose(V, Q, S.set(1, 1, 1)); if (seat || hung) speed = 0;
+    const seat = s.rec && !down && b.slot >= 0 ? this.mounts.ride(b, a, s.rec) : undefined, hung = down ? undefined : this.mounts.carried(a, tall, s.rec, b.slot, s.tick), at = seat ? seat.at : hung ?? M.compose(V, Q, S.set(1, 1, 1)); if (seat || hung) speed = 0;
     takesPike(b.type === 'pikeman' && s.rec && !down && b.slot >= 0 ? pikeOf(s.rec, b, s.tick, code) : undefined);
     const foot = b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code); takesFooting(foot);
     if (this.lain(foot, flop, tall, w)) at.compose(V, Q, S.set(1, 1, 1));

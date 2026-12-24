@@ -1,6 +1,7 @@
 // What the flyers share when they meet the ground: how thick each part of them is, and laying whatever would be under the ground along it.
 import * as T from 'three';
-import { ANIM, type BodyMeta } from '../../sim/tune.ts';
+import { ANIM, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
+import { WING } from '../../sim/air.ts';
 import { frameAt, indexOf, pose, POSE, since, alive, type Recording } from '../recording.ts';
 import type { WyvernRig } from './clipRig.ts';
 import type { Noise } from './gait.ts';
@@ -52,13 +53,39 @@ export function stance(rig: WyvernRig, r: Recording, slot: number, tick: number,
 const aim = new T.Vector3();
 
 /** The claws of a flyer that has somebody: the middle between its feet, how far back they swing, and how much whoever it is still stands on their own feet as they are lifted off or set down. */
-export type Claws = { at: T.Vector3; yaw: number; swing: number; x: number; z: number; stands: number };
+export type Claws = { at: T.Vector3; yaw: number; swing: number; x: number; z: number; stands: number; /** seconds since they closed, and which way whoever it is faced then: it takes a while to turn them */ held: number; faced?: number; /** how far the soles of whoever hangs in them are above what is under them */ low: number };
 const place = new T.Vector3(), own = new T.Quaternion(), turned = new T.Quaternion(), swung = new T.Quaternion(), ONE = new T.Vector3(1, 1, 1), low = new T.Matrix4(), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
+/** How far whoever hangs from claws draws the knees up, over a wall or the ground close below. */
+export const hung = { knees: 0 };
+/** Between the last moment on their own feet and the first in the claws they are recorded as whirled round: they stand as they stood until the claws have them. */
+export function takenSoon(r: Recording, slot: number, tick: number, a: Float32Array, tall: number, out: T.Matrix4): T.Matrix4 | undefined {
+  const fi = frameAt(r, tick), next = r.frames[fi + 1]; if (!next || Math.floor(a[8] + 1e-3) === ANIM.cower && a[8] > ANIM.cower + .8 || !pose(r, slot, next.tick, fi + 1, it) || it[8] <= ANIM.cower + .8 || it[8] >= ANIM.cower + 1 || !pose(r, slot, r.frames[fi].tick, fi, it)) return;
+  return out.compose(place.set(it[0], it[1] - tall / 2, it[2]), own.set(it[3], it[4], it[5], it[6]), ONE);
+}
 /** Hangs whoever is at `a` by the shoulders from the claws nearest to them. */
 export function hangs(all: Claws[], a: Float32Array, tall: number, out: T.Matrix4): T.Matrix4 | undefined {
   let c: Claws | undefined, near = .9; for (const k of all) { const d = Math.hypot(k.x - a[0], k.z - a[2]); if (d < near) { near = d; c = k; } } if (!c) return;
-  place.set(a[0], a[1] - tall / 2 + .83 * tall, a[2]).sub(c.at).multiplyScalar(c.stands).add(c.at); turned.setFromAxisAngle(Y, c.yaw).multiply(swung.setFromAxisAngle(X, c.swing)).slerp(own.set(a[3], a[4], a[5], a[6]), c.stands);
+  place.set(a[0], a[1] - tall / 2 + .83 * tall, a[2]).sub(c.at).multiplyScalar(c.stands).add(c.at); own.set(a[3], a[4], a[5], a[6]); let yaw = c.yaw; if (c.faced !== undefined && c.held < .9) own.setFromAxisAngle(Y, yaw = c.faced + wrap(yaw - c.faced) * seg(c.held, 0, .9)); turned.setFromAxisAngle(Y, yaw).multiply(swung.setFromAxisAngle(X, c.swing)).slerp(own, c.stands); hung.knees = (1 - c.stands) * (1 - seg(c.low, .1, .75));
   return out.compose(place, turned, ONE).multiply(low.makeTranslation(0, -.83 * tall, 0));
+}
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** The tick on which its claws last closed on somebody, or will soon. */
+function closed(r: Recording, slot: number, tick: number) {
+  const fi = frameAt(r, tick), k = r.bodies[slot]?.kind === 'unit' ? 2 / QS : 1 / QS, has = (i: number) => slot < r.frames[i].n && Math.floor(r.frames[i].xf[slot * STRIDE + 8] * k + 1e-3) === WING.clutch;
+  for (let i = Math.min(r.frames.length - 1, fi + 27); i > 0 && i > fi - 54; i--) if (has(i) && !has(i - 1)) return r.frames[i].tick;
+}
+/** Which way whoever it has just taken faced as they were taken. */
+export function facedThen(r: Recording, slot: number, tick: number, s: State): number | undefined {
+  if (s.held > .95) return; const when = closed(r, slot, tick); if (when === undefined || !pose(r, slot, when, frameAt(r, when), it)) return; const x = it[0], z = it[2]; let near = .9, on = -1;
+  for (const b of r.bodies) if (b?.kind === 'unit' && b.slot !== slot && pose(r, b.slot, when, frameAt(r, when), it) && it[8] > ANIM.cower + .8 && it[8] < ANIM.cower + 1) { const d = Math.hypot(it[0] - x, it[2] - z); if (d < near) { near = d; on = b.slot; } }
+  const was = Math.max(0, when - 4); return on >= 0 && pose(r, on, was, frameAt(r, was), it) ? 2 * Math.atan2(it[4], it[6]) : undefined;
+}
+/** A harpy does not stop in the air over whoever she takes. She comes in fast on a line, goes on along it with them in her claws, and swings round in a wide bend on to the way she is recorded to go. Moves `at` and gives the way she faces. */
+export function sweeps(r: Recording, slot: number, tick: number, yaw: number, at: T.Vector3): number {
+  const when = closed(r, slot, tick); if (when === undefined) return yaw; const way = (t: number) => pose(r, slot, t, frameAt(r, t), it) ? 2 * Math.atan2(it[4], it[6]) : yaw, a = way(when), by = wrap(way(when + 84) - a), t = (tick - when) / 60, mid = a + by / 2;
+  const w = t < 0 ? .4 : .8, on = 1.8 * t * Math.exp(-.5 * (t / w) ** 2), wide = Math.abs(by) > .6 ? .9 * seg(t, .25, 1.1) * (1 - seg(t, 1.2, 2.6)) : 0;
+  at.x += Math.sin(a) * on + Math.sin(mid) * wide; at.z += Math.cos(a) * on + Math.cos(mid) * wide; return t <= 0 || t >= 1.4 ? yaw : a + by * seg(t, .15, 1.4);
 }
 
 /** The eagle takes a captive back in the same place where the harpy has them. It is drawn coming down on her from above, and she is knocked aside and down once she has let go.
@@ -67,7 +94,7 @@ export function apart(r: Recording, slot: number, type: string, tick: number, s:
   const other = type === 'giantEagle' ? 'harpy' : type === 'harpy' ? 'giantEagle' : ''; if (!other) return; const fi = frameAt(r, tick), x = at.x, z = at.z; let rise = -1, had: T.Vector3 | undefined;
   for (const b of r.bodies) {
     if (b?.type !== other || !alive(b, tick) || !pose(r, b.slot, tick, fi, it) || it[8] >= ANIM.down && it[8] < ANIM.down + 1) continue; const near = 1 - seg(Math.hypot(it[0] - x, it[2] - z, (it[1] - at.y) * .5), .7, 2.1); if (near <= 0) continue;
-    if (type === 'giantEagle') { /* above her until it has hold, then down after its catch */ rise = Math.max(rise, near * (s.held ? .5 * (1 - seg(s.held, 0, .2)) - .6 * seg(s.held, 0, .2) * (1 - seg(s.held, .25, .9)) : .5)); had = from.set(it[0], it[1], it[2]); if (s.held && s.held < .3) had.y -= below(b, Math.round(tick / 3 - s.held * 20) * 3); continue; }
+    if (type === 'giantEagle') { /* above her until it has hold, then down after its catch */ rise = Math.max(rise, near * (s.held ? .5 * (1 - seg(s.held, 0, .2)) - .6 * seg(s.held, 0, .2) * (1 - seg(s.held, .25, .9)) : .5)); had = from.set(it[0], it[1], it[2]); sweeps(r, b.slot, tick, 0, had); if (s.held && s.held < .3) had.y -= below(b, Math.round(tick / 3 - s.held * 20) * 3); continue; }
   }
   if (type === 'harpy' && s.lost < 2.6) robbed(r, slot, tick, s, at);
   if (had) at.y += rise; return had;

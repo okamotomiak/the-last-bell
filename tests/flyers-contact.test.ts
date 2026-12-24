@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
-import { indexOf } from '../src/game/recording.ts';
+import { frameAt, indexOf, pose, POSE } from '../src/game/recording.ts';
+import { QQ } from '../src/sim/tune.ts';
 import { drawn, flown, killed, model, together } from './wings.lab.ts';
 
 /** A wyvern that bites and then strikes with its wings at a guard, with a ballista standing at its right shoulder between them. */
@@ -84,4 +85,11 @@ test('a wyvern that lunges over an engine closes its jaws on him, wings high and
   const r = crew(), d = await drawn(r, 'wyvern-1'); for (const f of r.frames) f.xf[12] = 2.35 * 500;
   for (const [from, long] of [[60, 80], [140, 96]]) { const hit = Math.ceil(from + long * .55); d.draw(hit); let near = 9; d.skin((v, j) => { if (j === 'jaw' || j === 'head') near = Math.min(near, Math.hypot(v.x - .1, v.z - 2.35)); }); assert.ok(near < .2, `bites the air, ${near} short of him`);
     for (let t = from + 28; t < from + long * .74; t += 2) { d.draw(t); const c = d.joint('chest'); for (const s of ['L', 'R']) { const tip = d.joint('f1c' + s); assert.ok(tip.y > c.y + .7 && tip.z < c.z + .1, `wing ${s} at ${t}: ${tip.y - c.y} up, ${tip.z - c.z} ahead`); } } }
+});
+test('a harpy takes somebody: her legs keep their length, she goes on with them, and they are turned round by the grab and not in one moment', async () => {
+  const r = together(flown('harpy', 400, t => ({ y: 2.6, z: Math.min(0, (t - 200) * .02), code: t < 200 ? 20.6 : 11.8 })), flown('harpy', 400, t => ({ y: t < 200 ? .3 : .8, code: t < 200 ? 2.4 : 12.9 }))), d = await drawn(r, 'harpy-1'), tall = 1.64, a = new Float32Array(POSE); Object.assign(r.bodies[1], { type: 'archer', side: 'home', dims: [.25, .57, .25] }); for (const f of r.frames) if (f.tick < 200) { f.xf[15] = f.xf[13]; f.xf[14] = QQ; f.xf[16] = 0; }
+  const long = (k: string, s: string) => d.joint(k + s).distanceTo(d.joint((k === 'shin' ? 'thigh' : 'shin') + s)); d.draw(60); const shin = long('shin', 'L'), pad = long('pad', 'L'); let was: Vector3 | undefined, fast = 0, on = 0;
+  for (let t = 190; t < 290; t++) { const m = d.draw(t); assert.ok(long('shin', 'L') < 1.16 * shin && long('pad', 'L') < 1.16 * pad, `legs drawn out at ${t}`); if (t < 240) on = Math.max(on, m.position.z);
+    pose(r, 1, t, frameAt(r, t), a); const e = d.mounts.carried(a, tall, r, 1, t)?.elements, way = e ? new Vector3(e[8], 0, e[10]).normalize() : new Vector3(2 * a[4] * a[6], 0, 1 - 2 * a[4] * a[4]).normalize(); if (was) fast = Math.max(fast, was.angleTo(way)); was = way; }
+  assert.ok(fast < .16, `whirled round at ${fast} a tick`); assert.ok(on > .5, `stops over them: ${on}`);
 });

@@ -2,7 +2,7 @@
 // moment in it, so a jump in the replay shows the same. setPose calls this once the ordinary pose is laid out.
 import { ANIM } from '../../sim/tune.ts';
 import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, WL, ST, PR, PL, RA, LA, sway } from './people.ts';
-import type { Beset } from './wings.ts';
+import { hung, type Beset } from './wings.ts';
 import { IDLE } from './giant-data.ts';
 import { REST } from './grappler-data.ts';
 import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, staffWalk, waits } from './footPoses.ts';
@@ -132,6 +132,7 @@ function dangle(time: number, seed: number) {
   // The legs hang and follow the swing of the body late, the shins later still. Every other second one of them kicks out.
   const u = time * .45 + seed * 7, turn = Math.floor(u), f = u - turn, kick = Math.sin(Math.PI * clamp(f / .3, 0, 1)) * Math.exp(-f * 2), left = turn % 2 === 0, a = time * 2.9 + seed * 20, sw = Math.sin(a), late = Math.sin(a - .7), later = Math.sin(a - 1.5); J.fill(0);
   legs(-.1 + .2 * late - (left ? 0 : .75 * kick), .28 - .2 * later + (left ? 0 : .5 * Math.sin(Math.PI * clamp((f - .05) / .4, 0, 1))), .06 + .17 * later - (left ? .75 * kick : 0), .36 - .2 * late + (left ? .5 * Math.sin(Math.PI * clamp((f - .05) / .4, 0, 1)) : 0));
+  if (hung.knees > .01) { const n = hung.knees; J[RH] -= .95 * n; J[RK] += 1.25 * n; J[LH] -= .7 * n; J[LK] += 1.35 * n; }
   J[TP] = .06 + .1 * sw + .2 * kick; J[TR] = .07 * late; J[TY] = .12 * later + (left ? .15 : -.15) * kick; J[HP] = mix(.45, -.5, seg(Math.sin(u * 2.1), -.3, .3)); J[HW] = .35 * later;
   arm(true, 2.5 + .12 * later, 1.7 + .25 * kick, .42); arm(false, .1 - .25 * late, .18 + .1 * later, .16); J[WL] = 1.25 + .2 * later; // the bow hangs down from slack fingers
 }
