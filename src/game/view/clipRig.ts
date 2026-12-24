@@ -183,20 +183,28 @@ export class WyvernRig extends Clips {
     this.aim('thigh' + top, 'shin' + top, away * .8, -.12, .3, legs); this.aim('shin' + top, 'foot' + top, away * .55, -.2, -.65, legs); this.aim('foot' + top, 'toe2' + top, away * .8, -.15, .1, legs);
     this.aim('thigh' + low, 'shin' + low, away * .55, -.25, .75, legs); this.aim('shin' + low, 'foot' + low, away * .9, -.12, .15, legs); this.aim('foot' + low, 'toe2' + low, away * .6, -.1, .5, legs);
   }
+  /** Its tail drops along the ground, the root first, and a last lash runs down it from there to the tip, wider as it goes, and dies away. */
+  private lash(away: number, c: number, shake: number) {
+    this.place(); let y = this.at[this.id.tail2].y; for (let i = 2; i < 13; i++) {
+      const j = this.id['tail' + i], fell = clamp((c - .5 - i * .035) / .3, 0, 1) ** 2, dir = this.rest[this.id['tail' + (i + 1)]].clone().sub(this.rest[j]), long = dir.length(), on = c - .72 - i * .045; dir.applyQuaternion(this.q[j]).divideScalar(long); const to = dir.clone();
+      const side = away * (.08 * (i - 2) * fell - 1.15 * (i / 12) * Math.sin(on * 8.5) * seg(on, 0, .12) * (1 - seg(on, .25, 1.15))) + shake * .5, flat = Math.sqrt(1 - Math.min(.8, clamp((.09 - y) / long, -.7, .3) ** 2)); to.set(Math.sin(side) * flat, clamp((.09 - y) / long, -.7, .3), -Math.cos(side) * flat); to.lerp(dir, 1 - fell).normalize(); y += to.y * long; this.sway('tail' + i, new T.Quaternion().setFromUnitVectors(dir, to));
+    }
+  }
   /** Its death. Hit, it rears and throws up its wings; one knee gives, it goes over that way, the wing under it buckles, the chest strikes and the neck whips down last. Killed in the air it hangs limp and does the rest when it lands. */
   private fall(s: State, time: number, seed: number, middle: number) {
-    const { Glide } = this.clips, air = s.air, c = mix(s.dead, s.laid ? .42 + s.laid * 2 : min(.42, s.dead), air), away = seed < .5 ? 1 : -1, low = away > 0 ? 'R' : 'L', top = away > 0 ? 'L' : 'R', limp = seg(s.dead, 0, .35) * air * (1 - seg(c, .42, .8)), drop = (a: number, b: number) => clamp((c - a) / (b - a), 0, 1) ** 2;
+    const { Glide } = this.clips, air = s.air, c = mix(s.dead, s.laid ? .42 + s.laid * 2 : min(.42, s.dead), air), away = seed < .5 ? -1 : 1, low = away > 0 ? 'R' : 'L', top = away > 0 ? 'L' : 'R', limp = seg(s.dead, 0, .35) * air * (1 - seg(c, .42, .8)), drop = (a: number, b: number) => clamp((c - a) / (b - a), 0, 1) ** 2;
     const rear = seg(c, 0, .26) * (1 - seg(c, .32, .74)) * (1 - air), knee = seg(c, .26, .62), chest = drop(.42, .9), neck = drop(.7, 1.08), tail = drop(.8, 1.3), since = max(0, c - .9), jolt = since ? Math.sin(min(1, since / .22) * Math.PI) * .1 : 0, shake = Math.sin(clamp((c - 1.35) / .9, 0, 1) * Math.PI) * Math.sin(c * 34) * .06;
     this.add('Threat', .42, rear); this.add('Glide', time / Glide.seconds, limp); this.add('Stand', seed, max(0, 1 - rear - limp)); for (const r of this.q) r.normalize();
     // The wing it falls on is thrown out to catch it and stays half open under it; the other drops over the body.
     this.bend(new RegExp(`^(arm|fore|f\\d.|thumb)${low}$`), 'Threat', .3, seg(c, .25, .6) * .8); this.bend(new RegExp(`^(arm|fore|f\\d.|thumb)${top}$`), 'Land', .71, seg(c, .3, .7) * (.8 - .5 * drop(.82, 1.25)));
     this.swing('arm' + top, Z, away * (drop(.82, 1.25) * .8 + shake)); this.swing('fore' + top, Z, away * drop(.86, 1.3) * .85); this.swing('arm' + low, Z, away * (knee * .2 - chest * .35)); this.swing('arm' + low, Y, away * chest * .5);
     // The neck stays up while the body goes, then comes down past it.
-    this.swing('neck1', X, -.35 * chest * (1 - neck) + neck * .35 - rear * .2 + shake * .5); this.swing('neck2', Y, -away * neck * .3); this.swing('head', X, neck * .25 - rear * .25); for (let i = 3; i < 14; i++) { const late = c - .82 - i * .018, lash = Math.sin(Math.PI * clamp(late / .5, 0, 1)); this.swing('tail' + i, X, .05 * rear + .13 * lash); this.swing('tail' + i, Y, -away * .11 * lash); this.swing('tail' + i, Y, away * (.05 + .1 * tail) + shake * .12); }
+    this.swing('neck1', X, -.35 * chest * (1 - neck) + neck * .35 - rear * .2 + shake * .5); this.swing('neck2', Y, -away * neck * .3); this.swing('head', X, neck * .25 - rear * .25); for (let i = 3; i < 14; i++) this.swing('tail' + i, X, .05 * rear);
+    /* the roar, as it is hit; then the jaw hangs */ this.gape = max(1.25 * seg(s.dead, 0, .16) * (1 - seg(s.dead, .62, 1)) * (.92 + .08 * Math.sin(s.dead * 47)), .34 * seg(s.dead, .3, .9));
     this.swing('thigh' + low, X, -knee * .7); this.swing('shin' + low, X, knee * 1.1); this.swing('thigh' + top, X, -chest * .5 + shake * 2); this.swing('shin' + top, X, chest * .9);
     mid.copy(this.rest[this.id.hips]); mid.x = 0; mid.y += this.move[1]; mid.z += this.move[2]; mid.y = mix(mix(mid.y - knee * .3, middle, limp), .25, chest) + jolt; this.place();
     tip.setFromAxisAngle(Z, away * (knee * .3 + chest * .75 - jolt * 1.5) + away * limp * min(.9, s.dead * 1.5)).multiply(q.setFromAxisAngle(X, chest * .5 - rear * .1 + limp * .45)); for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip).add(mid); this.q[i].premultiply(tip); }
-    this.place(); this.slump(top, low, away, c - (shake ? shake * 2 : 0)); this.settle();
+    this.lash(away, c, shake); this.place(); this.slump(top, low, away, c - (shake ? shake * 2 : 0)); this.settle();
   }
   pose(s: State, code: number, p: number, time: number, seed: number, middle: number) {
     this.clear(); if (s.dead > 0) return this.fall(s, time, seed, middle); if (code === ANIM.sweep && this.tight) code = ANIM.strike; const away = seed < .5 ? 1 : -1, air = s.air, foot = 1 - s.air, flare = seg(s.flare, 0, 1), { Stand, Glide, Dive, Land, TakeOff } = this.clips;
