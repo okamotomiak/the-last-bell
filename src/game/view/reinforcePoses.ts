@@ -90,6 +90,12 @@ const pace = (gait: number, amp: number, long: number, bend: number) => { const 
 
 function sapper(code: number, p: number, gait: number, amp: number) {
   PICK_HAFT[1] = .16; if (code === ANIM.move) return grip(-.05, 1.1 + .02 * Math.abs(Math.sin(gait)) * amp, .3, -.72 + .05 * Math.sin(gait) * amp, .7);
+  if (code === ANIM.work) { // digging: both hands over his head and straight down between his feet, a heave to loosen it, and the earth goes back past his hip
+    const up = seg(p, .04, .36) * (1 - seg(p, .43, .55)), low = seg(p, .43, .55) * (1 - seg(p, .8, .98)), heave = seg(p, .6, .7) * (1 - seg(p, .74, .84)), jar = Math.exp(-Math.max(0, p - .55) * 30) * (p > .55 ? 1 : 0);
+    PICK_HAFT[1] = .16 + .22 * up - .12 * low; J[TP] = .22 - .3 * up + .55 * low - .16 * heave + .05 * jar; J[HP] = .12 * up - .12 * low; J[TY] = .16 * up + .22 * heave; J[HY] = -.05 - .13 * low;
+    legs(.3, .35 + .35 * low, -.5 - .2 * low, .5 + .45 * low); J[LA] = -J[LH] - J[LK]; J[RA] = -.8 * (J[RH] + J[RK]);
+    return grip(-.02, 1.02 + .5 * up - .3 * low + .07 * heave, .36 - .16 * up + .1 * low, -.25 - 1.45 * up + 1.0 * low - .35 * heave, .12 * (1 - low));
+  }
   if (code !== ANIM.strike) return;
   // Feet wide, he takes the pick back past his right shoulder with a turn of the hips, and it comes round and down across him in one slanting arc: hips, then shoulders, then hands.
   // The point bites into the notch at his belt, springs back a little and sits; he works the haft up and down and wrenches it free with his back.

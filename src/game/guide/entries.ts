@@ -581,12 +581,12 @@ raider('torch', [['Found in', 'The Long Siege']], {
 });
 
 // ---- reinforcements ----
-raider('sapper', [['Army', 'Classic'], ['Looks for', 'The post that carries the most']], {
-  what: 'A miner with a pick. He finds the one post that holds everything else up.',
-  how: ['Sappers leave your people alone if they can. They walk to the post with the most weight on it and swing at its foot.', 'If two posts share the weight, there is no single one worth all that work.'],
-  steps: ['Look for the little flame on his helmet.', 'He sets his feet and swings the pick.', 'When the post goes, so does whatever stood on it.'],
-  good: ['A deck on four thin posts', 'The post that holds up a trap'],
-  bad: ['Put a second post beside the first', 'Hit him in the middle of a swing. The blow never lands', 'Archers with a view of the foot of the wall'], also: ['post', 'brace', 'plank'],
+raider('sapper', [['Army', 'Classic'], ['Looks for', 'Walls first, then the post that carries the most'], ['Digs', 'About 10 seconds in the open']], {
+  what: 'A miner with a pick. He digs a hole, tunnels under your wall and brings it down.',
+  how: ['A sapper stops about five metres from your wall and digs. Until he is down in the hole, anyone can shoot him. After that no arrow reaches him.', 'A ridge of earth creeps from the hole to the foot of the wall. There he props up the ground, burns the props and crawls back out. Then the wall sinks into the pit.', 'With no wall in the way he goes under the post with the most weight on it. Each sapper digs one tunnel. After that he uses his pick.'],
+  steps: ['Look for the little flame on his helmet.', 'He digs in one place. Shoot him now.', 'The ridge shows where he will come out under your wall.', 'Smoke means the props are burning. You have about five seconds.'],
+  good: ['A wall that no archer can see over', 'A castle with no mason and no mangonel', 'A deck on four thin posts'],
+  bad: ['Archers with a view of the ground before the wall', 'A mason, who fills in the hole when no raider is near. Everyone inside is buried', 'A crewed mangonel, which aims at the hole. Any heavy stone that lands on it caves it in', 'A moat. Nobody digs under water'], also: ['mason', 'mangonel', 'archer'],
   know: { text: 'In 1215 King John had a tunnel dug under a tower of Rochester Castle. He sent for forty of the fattest pigs, whose fat fed the fire that brought it down.', source: 'Wikipedia, Rochester Castle', url: 'https://en.wikipedia.org/wiki/Rochester_Castle' },
 });
 raider('stealthGrappler', [['Army', 'Classic'], ['Carries', 'One hook, three knives'], ['Climbs', 'Where nobody stands watch']], {

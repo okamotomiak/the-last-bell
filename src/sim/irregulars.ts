@@ -50,14 +50,19 @@ export function burden(us: Units, b: Body): number {
   }
   return sum;
 }
+/** The upright log that the most hangs on, if any is worth the work, near enough and with a side to get at. */
+export function pillar(us: Units, u: Person, far = 24, side?: (b: Body, d: number) => number): Body | undefined {
+  const S = us.sim; let best = .2, pick: Body | undefined;
+  const posts = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind === 'log' && b.fire < .3 && b.dims[1] > 1 && Math.abs(S.pos(b)[1] - b.dims[1] / 2) < .25).map(b => ({ b, d: Math.hypot(S.pos(b)[0] - u.x, S.pos(b)[2] - u.z) })).filter(k => k.d < far).sort((a, b) => a.d - b.d).slice(0, 24);
+  for (const { b, d } of posts) { const w = burden(us, b) - d * .012; if (w <= best || (side && side(b, d) < 0)) continue; best = w; pick = b; }
+  return pick;
+}
 /** Picks the post that most depends on and goes at it with the pick. The blows themselves are the axeman's: the same wear, the same fall. */
 export function sap(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, W = us.war; if (u.mem.job === 'chop') { const b = S.body(u.mem.piece as string); if (b && !b.gone && (!b.shifted || u.mem.lean)) return true; u.mem.job = ''; u.mem.retry = t + 60; us.note(u, 'breach', 'Watching what falls'); return true; }
   if (t < Number(u.mem.retry ?? 0)) return false; u.mem.retry = t + 150 + u.seed % 30;
-  const comp = W.at(u); let best = .2, pick: { b: Body; c: number } | undefined;
-  const posts = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind === 'log' && b.fire < .3 && b.dims[1] > 1 && Math.abs(S.pos(b)[1] - b.dims[1] / 2) < .25).map(b => ({ b, d: Math.hypot(S.pos(b)[0] - u.x, S.pos(b)[2] - u.z) })).filter(k => k.d < 24).sort((a, b) => a.d - b.d).slice(0, 24);
-  for (const { b, d } of posts) { const w = burden(us, b) - d * .012; if (w <= best) continue; const p = S.pos(b), l = Math.max(d, .01), c = W.beside(u, b, [p[0] + (u.x - p[0]) / l, 0, p[2] + (u.z - p[2]) / l], k => W.comp[k] === comp); if (c < 0) continue; best = w; pick = { b, c }; }
-  if (!pick) return false; const { b, c } = pick;
+  const comp = W.at(u); let c = -1;
+  const b = pillar(us, u, 24, (b, d) => { const p = S.pos(b), l = Math.max(d, .01), k = W.beside(u, b, [p[0] + (u.x - p[0]) / l, 0, p[2] + (u.z - p[2]) / l], k => W.comp[k] === comp); if (k >= 0) c = k; return k; }); if (!b) return false;
   u.mem.job = 'chop'; u.mem.piece = b.id; u.mem.chose = t; u.mem.lean = +b.shifted; /* one that leans may still hold the rest up */ us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: .15, why: `Going for ${label(b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(b.id)}, which holds the rest up`); return true;
 }
 
@@ -322,6 +327,6 @@ export function jarred(us: Units, u: Person) {
 }
 /** Returns true while their own trade has them busy. */
 export function irregular(us: Units, u: Person): boolean {
-  switch (u.type) { case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': return quarry(us, u); case 'necromancer': return toll(us, u); default: return false; }
+  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': return quarry(us, u); case 'necromancer': return toll(us, u); default: return false; }
 }
 

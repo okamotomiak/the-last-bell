@@ -15,7 +15,7 @@ const { watch } = await import('./over-wall.lab.ts');
 type Put = { put(n: string, m: Matrix4, ...a: unknown[]): void };
 const plan = D('timber', [['post', -1, 0], ['post', 1, 0], ['beam', 0, 0, 0], ['plank', -.5, 0, 90], ['plank', .5, 0, 90]], 'iron');
 plan.units = [{ id: 'archer-1', kind: 'archer', x: 0, y: 2.84, z: 0, yaw: Math.PI / 2 }]; const sc = yard([], { duration: 200, units: ['archer'] }), s = new Simulation(RAPIER, plan, sc);
-for (let i = 0; i < 100; i++) s.step(); const u = s.units.recruit('sapper', 1, 5); u.hp = u.maxHp = 90; for (let i = 0; i < 800; i++) s.step(); const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording;
+for (let i = 0; i < 100; i++) s.step(); const u = s.units.recruit('sapper', 1, 5); u.hp = u.maxHp = 90; u.mem.dug = 1; /* his one tunnel is behind him: now he has his pick */ for (let i = 0; i < 800; i++) s.step(); const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording;
 const A = new Float32Array(16), slotOf = (id: string) => r.bodies.find(b => b?.id === id)!.slot, first = (type: string, id: RegExp) => r.events.find(e => e.type === type && id.test(e.id))!.tick;
 
 test('the point of the pick goes into the face of the post and stays there', async () => {
