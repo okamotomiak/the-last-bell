@@ -17,6 +17,7 @@ export interface Duel {
   /** what comes is the paw of a great beast, with its whole weight behind it */ paw?: boolean;
   guard: number;
   reaction: number;
+  /** how much of the last hit he still feels, whatever comes at him next, from which side it was, and how hard */ hurt?: number; from?: number; hard?: number;
   facing: number;
   /** between the two as drawn, a little more than as recorded */ gap: number;
   height: number;
@@ -66,7 +67,7 @@ export class Duels {
       this.pool.set(slot, d);
     }
     d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
-    d.incoming = d.swing = d.lands = d.comes = d.after = undefined; d.floored = false;
+    d.incoming = d.swing = d.lands = d.comes = d.after = d.hurt = undefined; d.floored = false;
     d.bite = undefined; d.paw = false; d.walls!.fill(9); d.twist = d.flank = 0;
     this.active.set(slot, d);
     return d;
@@ -148,6 +149,7 @@ export class Duels {
     }
     if (b[8] >= ANIM.down && b[8] < ANIM.down + 1 || strength <= 0) return;
     const target = this.member(to);
+    if (felt && !bear && !bite) { const give = smooth(age, 0, 6) * strength; if (give >= (target.hurt ?? 0)) { target.hurt = give; target.from = kind; target.hard = e.bash ? 1.35 : 1; } }
     if (strength >= target.guard) {
       target.incoming = e; target.theirs = kind;
       target.comes = !ready ? e : this.next.get(e.from)?.to === to ? this.next.get(e.from) : undefined;

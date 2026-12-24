@@ -1024,7 +1024,7 @@ export class Painter {
     const duel = this.idx ? this.onGuard(this.duels, b.slot, code, flop, s.tick) : undefined;
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
-    const flinch = down || over || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    const flinch = down || over || code === ANIM.sweep || duel?.incoming?.result === 'hit' || duel?.hurt ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     // Placement previews have no recorded body. Reading slot -1 would give
     // the skeleton NaN joint angles once enough frames exist for momentum.
     if (code === ANIM.shoot && riding > .5 && this.dornaks.landing(a[8] - code)) { code = ANIM.move; speed = 0; }

@@ -315,3 +315,17 @@ test('an orc who strikes at the end of his run throws his chest back over the bo
   if (process.env.SHOW) console.log(ran, Math.min(...lean));
   assert.ok(ran > .3 && Math.min(...lean) < -.1, `from ${ran} on the run to ${Math.min(...lean)}`);
 });
+
+test('struck by one man while another already winds up, he does not jump from one lean to the next', async () => {
+  const bp = D('sandbox', []), sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 };
+  bp.seed = 2; bp.units = (['guard', 'knight', 'guard'] as const).map((kind, i) => ({ id: `${kind}-${i}`, kind, x: (i - 1) * .7, y: 0, z: -.6, yaw: 0 }));
+  const sim = new Simulation(RAPIER, bp, sc, {}); for (let i = 0; i < 620; i++) { if (i === 20) for (const x of [-.4, .4]) sim.units.recruit('orc', x, 1.2); sim.step(); }
+  const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free();
+  let most = 0, where = '';
+  for (const b of r.bodies.filter(b => b?.type === 'orc')) {
+    const w = await watch(r, b.id); let was: Vector3 | undefined;
+    for (let t = 60; t < Math.min(600, b.died); t++) { const d = w.see(t), far = was && d ? d.hips.distanceTo(was) : 0; was = d?.hips; if (far > most) { most = far; where = `${b.id} at ${t}`; } }
+  }
+  if (process.env.SHOW) console.log(most, where);
+  assert.ok(most < .13, `his hips jump ${most} m: ${where}`);
+});
