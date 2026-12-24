@@ -6,6 +6,7 @@ import type { OverPose } from './overWall.ts';
 import { clips } from './stride-data.ts';
 import { PICK_HAFT, sit, special, type Astride } from './reinforcePoses.ts';
 import { flung } from './unhorsed.ts';
+import { streams, swordOut, STUB, type Part } from './lance.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, stepOf, tread, type Foot, type Noise } from './gait.ts';
 import { fitKit } from './field-kit.ts';
@@ -151,7 +152,11 @@ const shapes = {
   toll: () => kit(k => k.pole(.035, .075, .15, 8, { c: COL.ochre, s: 'bronze', at: [0, 0, -.1], r: [PI / 2, 0, 0] })),
   dagger: () => kit(k => k.box(.022, .008, .15, { c: '#a9b6bd', s: 'iron', at: [0, 0, .1] }, .003).pole(.01, .012, .09, 5, { c: COL.dark, at: [0, 0, -.02], r: [PI / 2, 0, 0] })),
   keg: () => kit(k => { k.pole(.15, .15, .36, 10, { c: '#8a6238', s: 'wood', ax: 1 }).pole(.17, .17, .16, 10, { c: '#7a5530', s: 'wood', ax: 1 }); for (const y of [-.13, .13]) k.pole(.166, .166, .035, 10, { c: COL.iron, s: 'iron', at: [0, y, 0] }); k.pole(.008, .008, .12, 4, { c: COL.rope, s: 'rope', at: [.03, .23, 0], r: [0, 0, -.3] }); for (const x of [-.1, .1]) k.box(.03, .4, .02, { c: COL.dark, at: [x, .02, .155] }, .004); }),
-  lance: () => kit(k => k.pole(.018, .034, 3, 7, { c: '#e9e2cf', s: 'wood', ax: 2, at: [0, 0, .95], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.09, .16, 8), { c: COL.ironL, s: 'iron', at: [0, 0, .17], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.034, .22, 4).scale(1, 1, .6), { c: '#a9b6bd', s: 'iron', at: [0, 0, 2.55], r: [PI / 2, 0, 0] }).box(.012, .3, .42, { c: '#148574', at: [0, -.16, 2.1] }, .003)),
+  lance: () => kit(k => k.pole(.018, .034, 3, 7, { c: '#e9e2cf', s: 'wood', ax: 2, at: [0, 0, .95], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.09, .16, 8), { c: COL.ironL, s: 'iron', at: [0, 0, .17], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.034, .22, 4).scale(1, 1, .6), { c: '#a9b6bd', s: 'iron', at: [0, 0, 2.55], r: [PI / 2, 0, 0] })),
+  /** The two halves of a broken one, the front one from its point back, the other in the hand, and a hand's breadth of the pennant: it flies along +z. */
+  lanceHead: () => kit(k => k.pole(.018, .025, 1.1, 7, { c: '#e9e2cf', s: 'wood', ax: 2, at: [0, 0, -.7], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.034, .22, 4).scale(1, 1, .6), { c: '#a9b6bd', s: 'iron', at: [0, 0, -.1], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.024, .22, 5), { c: '#cdb98d', s: 'wood', at: [.006, 0, -1.34], r: [-PI / 2, 0, 0] }).box(.01, .3, .4, { c: '#148574', at: [0, -.15, -.42] }, .003)),
+  lanceButt: () => kit(k => k.pole(.027, .034, 1.05, 7, { c: '#e9e2cf', s: 'wood', ax: 2, at: [0, 0, -.02], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.09, .16, 8), { c: COL.ironL, s: 'iron', at: [0, 0, .17], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.026, .3, 5), { c: '#cdb98d', s: 'wood', at: [-.006, 0, .64], r: [PI / 2, 0, 0] })),
+  pennon: () => kit(k => k.box(.012, .3, .18, { c: '#148574', at: [0, 0, .085] }, .003)),
   spear: () => kit(k => k.pole(0.018, 0.02, 2.0, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.2], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(0.048, 0.26, 4).scale(1, 1, 0.45), { c: '#a9b6bd', s: 'iron', at: [0, 0, 1.31], r: [PI / 2, 0, 0] }).box(0.12, 0.02, 0.03, { c: COL.ochre, s: 'bronze', at: [0, 0, 1.16] }, 0.005)),
   hammer: () => kit(k => k.pole(0.018, 0.022, 0.46, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.14], r: [PI / 2, 0, 0] }).box(0.085, 0.2, 0.09, { c: COL.ironL, s: 'iron', at: [0, 0, 0.36] }, 0.014)),
   bow: () => kit(k => { const p = (i: number): [number, number, number] => { const a = (i / 8) * 2 - 1; return [0, -0.07 + a * a * 0.2, a * 0.66]; }; for (let i = 0; i < 8; i++) k.bar(p(i), p(i + 1), 0.018 - Math.abs(i - 3.5) * 0.0018, { c: i === 3 || i === 4 ? COL.dark : COL.sawn, s: 'wood', ax: 2 }, 5); }),
@@ -1454,7 +1459,8 @@ export class PeopleArt {
   /** What only the reinforcements carry. A: the thing in the right hand. */
   private gear(type: string, code: number, prog: number, A: THREE.Matrix4, K: number, down: boolean, gait: number, amp: number, time: number, seed: number) {
     const held = (s: Shape, m: THREE.Matrix4) => this.put(s, m, null);
-    if (this.astride?.lance) held('lance', A);
+    const l = this.astride?.lance; if (l?.held) { held('lance', joint(M3, GM, 0, 0, -l.slide)); streams(M3, V2.setFromMatrixColumn(feet0, 2).normalize().negate(), this.astride!.run, time + seed * 9, held); }
+    else if (l?.broke && l.gone < STUB) held('lanceButt', GM);
     else if (type === 'necromancer') { // the bell hangs straight down from the crook and swings after every move
       const ring = code === ANIM.wall ? seg(prog, .04, .2) * (1 - seg(prog, .94, 1)) : 0, sway = .3 * amp * Math.sin(gait - .8) + .05 * Math.sin(time * 1.9 + seed * 9) + ring * .85 * Math.sin(prog * 62 - .7); joint(M3, A, 0, -.074, .701); O.setFromMatrixPosition(M3);
       if (!down) { B3.setFromMatrixColumn(feet0, 2).normalize(); V1.set(0, Math.cos(sway), 0).addScaledVector(B3, Math.sin(sway)); B1.crossVectors(B3, V1).normalize().negate(); B2.crossVectors(V1, B1); M3.makeBasis(B1, B2, V1).setPosition(O).scale(SV.setScalar(K)); } held('toll', M3);
@@ -1480,7 +1486,7 @@ export class PeopleArt {
   }
   get gearing() { return this.b; }
   /** Something of theirs that has left the hand. */
-  hurled(s: 'hook' | 'dagger', m: THREE.Matrix4) { this.put(s, m, null); } line(a: THREE.Vector3, b: THREE.Vector3) { pen.tint(CORD); span(this.cord, a, b, .011); }
+  hurled(s: 'hook' | 'dagger' | Part, m: THREE.Matrix4) { this.put(s, m, null); } line(a: THREE.Vector3, b: THREE.Vector3) { pen.tint(CORD); span(this.cord, a, b, .011); }
   constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'shard', 'gob', 'chunk', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh));
     for (const b of Object.values(this.actors)) b.stain = new StainLayer('actor', this.blood.stamp);
     for (const [name,b] of Object.entries(this.b)) if (receivesBlood(name)) b.stain = new StainLayer(name,this.blood.stamp);
@@ -2101,7 +2107,7 @@ export class PeopleArt {
     }
     if (!down) w.stance.hips = pelvis - HIP - P[HY];
     const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
-    sling(w, over ? 1 - over.armed : +stowed, jumped || !tick ? 99 : ticks, over ? 1 : .6);
+    sling(w, ride?.lance ? 1 - swordOut(ride.lance) : over ? 1 - over.armed : +stowed, jumped || !tick || ride ? 99 : ticks, over ? 1 : .6);
     if (this.rehearsing) { w.task = -1; w.spare.fill(0); shut(w, lock, secs, anew); return; }
     if (halved && fate) this.halve(fate, tick, pelvis, K);
     this.torch = null;
@@ -2390,7 +2396,7 @@ export class PeopleArt {
       joint(M3, R0, 0, 0, 0, -1.31 + 1.56 * seg(prog,.32,.81), .25, .8, .85);
       M3.setPosition(O.setFromMatrixPosition(HR));
       this.put('sword', M3, null);
-    } else if (L.right && !(code === ANIM.crank) && !ride?.lance) { if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * (code === ANIM.shoot ? clamp(P[GS], 0, 1.05) : code === ANIM.move ? 1 : 0)); if ((!w.slung || L.right !== 'hammer' || code === ANIM.repair) && !lying?.old) this.put(L.right, lying ? HR : arms, null); pen.bite = bite; }
+    } else if (L.right && !(code === ANIM.crank)) { if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * (code === ANIM.shoot ? clamp(P[GS], 0, 1.05) : code === ANIM.move ? 1 : 0)); if ((!w.slung || L.right !== 'hammer' || code === ANIM.repair) && !lying?.old) this.put(L.right, lying ? HR : arms, null); pen.bite = bite; }
     if (L.right === 'sword' && !halved) this.put('scabbard', sheath(M3, K, down ? Math.max(.01, undone) : 0, fate, floor), null);
     if (code === ANIM.capture && bell) {
       V1.setFromMatrixPosition(HR); V2.setFromMatrixPosition(HL);

@@ -1,0 +1,79 @@
+// The one charge of a relief knight: the point comes round to the chest of the man it is going to hit, the shaft breaks on him, and the rider is rocked back and draws his sword.
+// Everything is read off the recording: when the lance goes, whom it hits, and from there on where the two halves fly.
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { ANIM, HZ, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
+import { frameAt, indexOf, pose, POSE, type Recording } from '../recording.ts';
+import { GO, GP, GR, GW, GX, GY, GZ, GL, HP, J, TP, TR, TY } from './people.ts';
+import { mountOf } from './unhorsed.ts';
+
+const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** From the hand to the point, and where in his own measure the hand couches it. */
+const REACH = 2.62, HAND = [-.29, 1.12, .18] as const, SIZE = 1.04;
+/** Ticks he still has the broken end in his hand, and when the sword is out. */
+export const STUB = 8, DRAWN = 46;
+interface Charge { /** the tick the lance is gone from his hand */ tick: number; /** whom it hit: his slot, and how far the shaft is drawn back for that */ foe: number; slide: number }
+const runs = new WeakMap<Recording, { events: number; slams: Map<string, { tick: number; foe: number }>; seen: Map<string, { n: number; ridden: boolean; run?: Charge }> }>();
+const A = new Float32Array(POSE), B = new Float32Array(POSE), C = new Float32Array(POSE), V = new Vector3(), W = new Vector3(), M = new Matrix4(), Q = new Quaternion(), S = new Vector3(), E = new Euler(0, 0, 0, 'YXZ');
+const at = (r: Recording, slot: number, t: number, out: Float32Array) => slot >= 0 && pose(r, slot, t, frameAt(r, t), out);
+const heading = (a: ArrayLike<number>) => Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]));
+/** The end of his charge, as far as it is known yet. */
+export function chargeOf(r: Recording, b: BodyMeta): Charge | undefined {
+  let k = runs.get(r); if (!k || k.events > r.events.length) runs.set(r, k = { events: 0, slams: new Map(), seen: new Map() });
+  for (; k.events < r.events.length; k.events++) { const e = r.events[k.events]; if (e.type === 'slam' && e.other && !k.slams.has(e.id)) k.slams.set(e.id, { tick: e.tick, foe: indexOf(r).slot.get(e.other) ?? -1 }); }
+  let s = k.seen.get(b.id); if (!s || s.n > r.frames.length) k.seen.set(b.id, s = { n: frameAt(r, b.born), ridden: false }); if (s.run) return s.run;
+  const hit = k.slams.get(b.id); if (hit) { const to = chest(r, b, hit.foe, hit.tick); return s.run = { ...hit, slide: to ? clamp(REACH - to.sub(V.fromArray(HAND)).length() + .1, 0, 1.25) : 0 }; }
+  // no blow: it is gone when he lifts it again, takes to the sword, or is killed
+  for (; s.n < r.frames.length; s.n++) { const f = r.frames[s.n]; if (f.n <= b.slot || f.tick < b.born) continue; const c = Math.floor(f.xf[b.slot * STRIDE + 8] * 2 / QS + 1e-3); if (c === ANIM.wall) s.ridden = true; else if (c === ANIM.strike || c === ANIM.down || c === ANIM.move) return s.run = { tick: f.tick, foe: -1, slide: 0 }; }
+}
+/** The chest of the one it will hit, in the rider's own measure. */
+function chest(r: Recording, b: BodyMeta, foe: number, tick: number) {
+  if (!at(r, b.slot, tick, A) || !at(r, foe, tick, B) || !at(r, mountOf(r, b), tick, C)) return; const yaw = heading(C), c = Math.cos(yaw), s = Math.sin(yaw), x = B[0] - A[0], z = B[2] - A[2];
+  return W.set(x * c - z * s, B[1] + .25 - A[1] + b.dims[0] + b.dims[1], x * s + z * c).divideScalar(SIZE);
+}
+/** What the pose has to know of it: whether he has it yet, ticks since it went, and which way the point goes. */
+export interface Lance { held: boolean; /** ticks since it broke, or since he let it go */ gone: number; broke: boolean; by: number; pitch: number; yaw: number; slide: number }
+export function lanceOf(r: Recording | null | undefined, b: BodyMeta, tick: number): Lance {
+  const run = r ? chargeOf(r, b) : undefined, l: Lance = { held: !run || tick < run.tick, gone: run ? tick - run.tick : -1, broke: !!run && run.foe >= 0, by: 0, pitch: 0, yaw: 0, slide: 0 };
+  if (r && run && l.held && run.foe >= 0) { // the arm follows the pose by a few ticks, so it is told a little early
+    const to = chest(r, b, run.foe, Math.min(run.tick, tick + 3)); if (to) { to.sub(V.fromArray(HAND)); l.by = seg(l.gone, -46, -14); l.yaw = clamp(Math.atan2(to.x, to.z), -.95, .95); l.pitch = -Math.atan2(to.y, Math.hypot(to.x, to.z)); l.slide = run.slide * seg(l.gone, -50, -18); } }
+  return l;
+}
+/** The point on its way to him, once sit() has laid the lance along the horse. */
+export function levels(l: Lance, low: number) { const by = l.by * Math.min(1, low * 1.5); J[GP] = mix(J[GP], l.pitch, by); J[GW] = mix(J[GW], l.yaw, by); J[TP] += .12 * by; J[TY] += .3 * l.yaw * by; }
+/** The blow throws his shoulder and his back against the high saddle; the stump goes, and the hand goes to the hilt. */
+export function rocked(l: Lance) {
+  const n = l.gone; if (n < 0 || n > 60) return; const back = (l.broke ? 1 : .2) * seg(n, -1, 5) * (1 - seg(n, 9, 30));
+  J[TP] -= .46 * back; J[HP] -= .22 * back; J[TY] -= .5 * back; J[TR] += .1 * back;
+  if (n < STUB) { J[GX] = HAND[0] - .05 * back; J[GY] = HAND[1] + .06 * back; J[GZ] = HAND[2] - .24 * back; J[GP] = -.7 * back; J[GW] = 0; J[GO] = 0; J[GR] = 1; J[GL] = 0; }
+}
+/** How far the sword is out of its sheath, 0 to 1. */
+export const swordOut = (l: Lance) => l.held ? 0 : clamp((l.gone - STUB) / (DRAWN - STUB), 0, 1);
+
+export type Part = 'lance' | 'lanceHead' | 'lanceButt' | 'pennon';
+/** The cloth behind the point: it streams back the way they came and beats, or hangs when they stand. m: the shaft, whatever that is scaled by. */
+export function streams(m: Matrix4, back: Vector3, run: number, time: number, put: (s: Part, m: Matrix4) => void, along = 2.28) {
+  const k = V.setFromMatrixColumn(m, 2).length(), X = new Vector3(), Y = new Vector3(), Z = new Vector3().setFromMatrixColumn(m, 2).normalize(), p = new Vector3(0, 0, along).applyMatrix4(m), blow = seg(run, .05, .8);
+  for (let i = 0; i < 4; i++) {
+    const beat = Math.sin(time * (7 + 6 * blow) - i * 1.35), dir = X.copy(back).multiplyScalar(1.3 * blow).add(W.set(0, -1 + .62 * blow, 0)); dir.y += .2 * blow * Math.sin(time * 5.1 - i); dir.normalize();
+    // as tall as the shaft it is tied to, turned out of the way it streams
+    Y.copy(Z).addScaledVector(dir, -Z.dot(dir)); if (Y.lengthSq() < .5) Y.lerp(W.set(0, 1, 0).addScaledVector(dir, -dir.y), .8); Y.normalize(); const side = S.crossVectors(dir, Y).normalize(); dir.addScaledVector(side, (.1 + .5 * blow) * beat * (.35 + .22 * i)).normalize(); Y.addScaledVector(dir, -Y.dot(dir)).normalize();
+    const long = .17 * k, tall = k * (1 - .2 * i); put('pennon', M.makeBasis(S.crossVectors(Y, dir), Y, dir).scale(S.set(k, tall, k)).setPosition(p)); p.addScaledVector(dir, long);
+  }
+}
+/** What is left of the lances that have been ridden: the halves turn over in the air, fall, and stay where they lie for a while. */
+export function splinters(r: Recording, tick: number, put: (s: Part, m: Matrix4) => void) {
+  for (const b of r.bodies) {
+    if (b?.type !== 'reliefCavalry' || b.slot < 0 || b.born > tick) continue; const run = chargeOf(r, b), n = run ? tick - run.tick : -1; if (!run || n < 0 || n > 900 || !at(r, b.slot, run.tick, A) || !at(r, mountOf(r, b), run.tick, C)) continue;
+    const yaw = heading(C), floor = A[1] - b.dims[0] - b.dims[1] - .68 + .04, broke = run.foe >= 0 && at(r, run.foe, run.tick, B), aim = broke ? Math.atan2(B[0] - A[0], B[2] - A[2]) : yaw, sx = Math.cos(yaw), sz = -Math.sin(yaw), t = n / HZ;
+    const fly = (s: Part, x: number, y: number, z: number, vx: number, vy: number, vz: number, pitch: number, turns: number, size = 1) => {
+      const land = (vy + Math.sqrt(vy * vy + 19.6 * Math.max(.01, y - floor))) / 9.8, f = Math.min(1, t / land), on = Math.min(t, land) + .12 * (1 - Math.exp(-Math.max(0, t - land) * 9)), hop = t > land ? .07 * Math.abs(Math.sin((t - land) * 12)) * Math.max(0, 1 - (t - land) * 3) : 0;
+      M.compose(V.set(x + vx * on, Math.max(floor, y + vy * Math.min(t, land) - 4.9 * Math.min(t, land) ** 2) + hop - .05 * seg(n, 780, 900), z + vz * on), Q.setFromEuler(E.set(pitch * (1 - f) + turns * Math.PI * 2 * f, aim + .9 * f * Math.sign(turns || 1), 0)), S.setScalar(size)); put(s, M);
+    };
+    const hx = A[0] - .3 * sx, hz = A[2] - .3 * sz, hy = A[1] + .25, go = 3.2;
+    if (!broke) { fly('lance', hx, hy, hz, .5 * go * Math.sin(yaw) - 1.1 * sx, .4, .5 * go * Math.cos(yaw) - 1.1 * sz, -.5, 0); continue; }
+    const fx = Math.sin(aim), fz = Math.cos(aim), px = B[0] - .15 * fx, pz = B[2] - .15 * fz, py = B[1] + .25;
+    fly('lanceHead', px, py, pz, 1.1 * fx + 1.2 * fz, 3.1, 1.1 * fz - 1.2 * fx, .1, -1);
+    if (n < 80) for (let i = 0; i < 6; i++) { const a = i * 2.4 + b.slot, v = 1 + i % 3 * .7; fly('lanceButt', px - .5 * fx, py + .15, pz - .5 * fz, 1.4 * fx + v * Math.cos(a), 1.5 + i % 4 * .8, 1.4 * fz + v * Math.sin(a), a, i % 2 ? 2 : -2, .13 + .03 * (i % 3)); }
+    if (n >= STUB) { const t0 = STUB / HZ, u = t - t0, y0 = hy, land = Math.sqrt(2 * (y0 - floor) / 9.8), f = Math.min(1, u / land), on = Math.min(u, land); M.compose(V.set(hx + (go * t0 + 1.4 * on) * Math.sin(yaw) - .9 * on * sx, Math.max(floor, y0 - 4.9 * on * on), hz + (go * t0 + 1.4 * on) * Math.cos(yaw) - .9 * on * sz), Q.setFromEuler(E.set(-.7 * (1 - f), yaw - .6 * f, 0)), S.setScalar(1)); put('lanceButt', M); }
+  }
+}

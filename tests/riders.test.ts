@@ -1,13 +1,16 @@
 // The horsemen as they are drawn: how one comes off, where the lance points, how the horse goes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { readFileSync } from 'node:fs';
+import { BufferGeometry, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { RAPIER } from './lab.ts';
 import { D, yard, Simulation } from './people.lab.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 import type { Rider } from '../src/sim/saddle.ts';
 
 const { watch } = await import('./over-wall.lab.ts');
+/** The horses as they are in the game, but for their skin. */
+const horses = (p: Awaited<ReturnType<typeof watch>>['painter']) => { for (const k of ['warhorse', 'bayHorse'] as const) { const f = readFileSync(`public/actors/${k}.glb`), mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial()); mesh.userData = JSON.parse(f.toString('utf8', 20, 20 + f.readUInt32LE(12))).meshes[0].extras; p.mounts.install(k, mesh as never); } };
 /** One rider against a guard who does not die, killed in the saddle at tick 330. */
 function shot(kind: Rider, at: number) {
   const plan = D('timber', []); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
@@ -25,4 +28,15 @@ test('a rider shot in the saddle goes over a flank and lies beside the horse, ne
     }
     const jump = (await watch(r, id)).see(at + 30)!, went = see(at + 30)!; assert.ok(new Vector3().subVectors(jump.head, went.head).length() < .12, 'the same from cold');
   }
+});
+/** Where everything of one shape was put when this tick was painted. */
+type Put = { put(s: string, m: Matrix4, ...rest: unknown[]): void };
+test('the lance is on the chest of the man it hits, goes, and only then is the sword drawn from the hip', async () => {
+  const plan = D('timber', []); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
+  for (let i = 0; i < 100; i++) s.step(); const foe = us.recruit('footman', 0, 4); foe.hp = foe.maxHp = 50; const u = us.summon('reliefCavalry', 0, 0, -3, 0) as { id: string }; for (let i = 0; i < 260; i++) s.step();
+  const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording, hit = r.events.find(e => e.type === 'slam' && e.id === u.id)!, slot = r.bodies.find(b => b?.id === hit.other)!.slot, { see, painter } = await watch(r, u.id), a = new Float32Array(16), people = painter.people as unknown as Put, put = people.put; let at: Record<string, Matrix4> = {}; horses(painter);
+  people.put = function (n, m, ...rest) { at[n] = m.clone(); put.call(this, n, m, ...rest); }; const look = (t: number) => { at = {}; return see(t)!; }; for (let t = hit.tick - 60; t < hit.tick - 1; t++) look(t);
+  look(hit.tick - 1); pose(r, slot, hit.tick - 1, frameAt(r, hit.tick - 1), a); const point = new Vector3(0, 0, 2.6).applyMatrix4(at.lance), off = Math.hypot(point.x - a[0], point.y - a[1] - .25, point.z - a[2]); assert.ok(off < .4, `the point is ${off.toFixed(2)} m from his chest`);
+  for (let t = hit.tick; t < hit.tick + 6; t++) look(t); let d = look(hit.tick + 6); assert.ok(!at.lance && at.lanceButt, 'it broke'); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hips) < .4, 'the sword is still at his hip');
+  for (let t = hit.tick + 7; t < hit.tick + 48; t++) d = look(t); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hands[0]) < .15, 'and then in his hand');
 });
