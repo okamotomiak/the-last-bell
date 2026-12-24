@@ -58,11 +58,11 @@ test('the grappler sinks into her knees on the wall before she leaps, and stays 
   act('stealthGrappler', ANIM.leap, .045); assert.ok(J[RK] > 1.2 && J[LK] > 1.2, `knees ${J[RK].toFixed(2)}`); assert.ok(hand(true).z < J[OZ] && hand(false).z < J[OZ], 'both arms behind her');
   for (const p of [.18, .24, .3, .36]) { act('stealthGrappler', ANIM.leap, p); assert.ok(J[RK] > 1.7, `the knee opens to ${J[RK].toFixed(2)} at ${p}`); }
 });
-test('the grappler is never still between two knives, and throws with both feet on a wall half a metre thick', () => {
+test('the grappler is never still between two knives, and throws with both boots flat and still on a wall half a metre thick', () => {
   thrower.left = 2; let still = 0; const was = new Vector3(), top = () => new Vector3(0, .6, 0).applyMatrix4(chest());
   for (let t = 0; t < 72; t += 4) { act('stealthGrappler', ANIM.move, 0, t / 60); const at = top().add(hand(true)); if (t && at.distanceTo(was) < .02) still++; was.copy(at); } assert.ok(still < 2, `${still} of 18 moments without a movement`);
   for (const left of [3, 2, 1]) for (let p = .1; p < 1; p += .05) { thrower.left = left; act('stealthGrappler', ANIM.crank, p);
-    const ankle = (s: number, h: number, k: number) => J[OZ] - s * .09 * Math.sin(J[OW]) - (.41 * Math.sin(h) + .333 * Math.sin(h + k)) * Math.cos(J[OW]), ends = [ankle(-1, J[RH], J[RK]), ankle(1, J[LH], J[LK])]; assert.ok(Math.abs(ends[0] - ends[1]) < .4, `feet ${Math.abs(ends[0] - ends[1]).toFixed(2)} apart across the wall, knife ${left} at ${p.toFixed(2)}`); }
+    const ankle = (s: number, h: number, k: number) => J[OZ] - s * .09 * Math.sin(J[OW]) - (.41 * Math.sin(h) + .333 * Math.sin(h + k)) * Math.cos(J[OW]), ends = [ankle(-1, J[RH], J[RK]), ankle(1, J[LH], J[LK])]; for (const z of ends) assert.ok(Math.abs(z + .035) < .05, `a boot ${z.toFixed(2)} across the wall, knife ${left} at ${p.toFixed(2)}`); assert.ok(Math.abs(J[RA] + J[RH] + J[RK]) + Math.abs(J[LA] + J[LH] + J[LK]) < .02, 'the soles are not flat'); }
   thrower.left = 3;
 });
 test('the necromancer goes down in one fall: he never rises again, and both hands are on the staff until it goes over', async () => {

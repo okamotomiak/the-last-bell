@@ -8,7 +8,7 @@ import { pen } from '../src/game/view/batch.ts';
 import { deathSounds } from '../src/game/view/deaths.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { choose, newShares, stepOf, strideOf } from '../src/game/view/gait.ts';
-import { GX, GY, GZ, HP, HY, J, LE, LH, LK, LX, LY, LZ, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { GX, GY, GZ, HP, HY, J, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { ANIM, QP, QQ, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
 
@@ -34,9 +34,10 @@ test('the grappler turns over in a ball, and lands deep with a hand on the groun
   const turned = [], knees = []; for (let p = 0; p < .5; p += .01) { act('stealthGrappler', ANIM.leap, p); turned.push(J[TP]); knees.push(J[RK]); } assert.ok(Math.max(...turned) - Math.min(...turned) > 5.5, 'once round'); assert.ok(Math.max(...knees) > 2, 'her knees are drawn up');
   let low = 9; for (let p = .5; p < 1; p += .02) { act('stealthGrappler', ANIM.leap, p); low = Math.min(low, hand(true).y); } assert.ok(low < .12, `the hand gets no nearer than ${low.toFixed(2)}`);
 });
-test('no two of her knives are thrown alike', async () => {
-  const { thrower } = await import('../src/game/view/footPoses.ts'), at = [3, 2, 1].map(left => { thrower.left = left; act('stealthGrappler', ANIM.crank, .4); const turn = J[TY]; act('stealthGrappler', ANIM.crank, .66); assert.ok(J[TY] - turn > 1, 'the shoulders throw it'); act('stealthGrappler', ANIM.crank, .4); return hand(true); });
-  for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) assert.ok(at[a].distanceTo(at[b]) > .2, `${a} and ${b}`); thrower.left = 3;
+test('all three of her knives go over the shoulder: out of the belt, from behind the ear, hips before shoulders before hand', async () => {
+  const { thrower } = await import('../src/game/view/footPoses.ts'); for (const left of [3, 2, 1]) { const at = (p: number) => { thrower.left = left; act('stealthGrappler', ANIM.crank, p); const o = new Vector3(J[OX], 0, J[OZ]); /* the hips are turned as well */ return { hand: hand(true).sub(o).applyAxisAngle(new Vector3(0, 1, 0), J[OW]).add(o), turn: J[TY] + J[OW] }; };
+    const belt = at(.13), back = at(.42), mid = at(.5), gone = at(.55), after = at(.68); assert.ok(belt.hand.y < .95, `belt ${belt.hand.y.toFixed(2)}`); assert.ok(back.hand.y > 1.4 && back.hand.z < -.1, `cocked at ${back.hand.toArray().map(x => x.toFixed(2))}, knife ${left}`); assert.ok(mid.turn - back.turn > .3 && mid.hand.y > 1.4, 'the shoulders are round before the hand comes down'); assert.ok(gone.hand.z > .5 && after.hand.y < .8 && after.turn - back.turn > .8, 'and all of her goes after it'); }
+  thrower.left = 3;
 });
 test('the goblin reaches back to the fuse as it is lit, jumps, and holds its ears', () => {
   act('powderGoblin', ANIM.wall, .2); assert.ok(hand(true).z < -.1 && hand(true).y > 1, `${hand(true).toArray()}`); act('powderGoblin', ANIM.wall, .8); for (const right of [true, false]) assert.ok(hand(right).distanceTo(head()) < .3, `${hand(right).distanceTo(head()).toFixed(2)} from its head`);
