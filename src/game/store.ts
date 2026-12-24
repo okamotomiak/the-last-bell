@@ -139,7 +139,7 @@ interface State {
   stand: string;
   /** the side panel is open */
   panel: boolean;
-  dialog: 'settings' | 'drafts' | 'help' | 'keys' | null;
+  dialog: 'settings' | 'drafts' | 'help' | 'keys' | 'plans' | null;
   /** tutorial step, -1 when it is over */
   coach: number;
   seen: string[];

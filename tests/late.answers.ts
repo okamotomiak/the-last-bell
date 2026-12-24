@@ -25,8 +25,8 @@ const deck: Put[] = [['post', 2.2, -2.4], ['post', 4.2, -2.4], ['post', 2.2, -3]
 const palisade = row('post', 11, -2.4, 0.48, -2.2);
 const belt = (z: number) => row('oil', 3, -1.8, 1.8, z);
 const perch: PutUnit[] = [-0.6, -1.4, -2.2].map(z => ['archer', -2.97, z]);
-const menders: PutUnit[] = [['mason', -0.8, -3.3], ['mason', 0.8, -3.3], ['mason', 0, -3.4]];
-const burn = at(5, { type: 'fire', on: true });
+const menders: PutUnit[] = [['mason', -1.2, -2.75], ['mason', 1.2, -2.75], ['mason', 0, -2.75]];
+const burn = at(8, { type: 'fire', on: true });
 
 /** An engine on a four post deck, and the same engine on a single trestle. */
 const four = (kind: Put[0], x: number, z: number): Put[] => [...[-1, 1].flatMap((s): Put[] => [['post', x - 1.05, z + s], ['post', x + 1.05, z + s]]), ['beam', x, z - 1], ['beam', x, z + 1], ...row('plank', 3, x - 0.92, 0.92, z, 90), [kind, x, z]];
@@ -69,7 +69,7 @@ export const LATE_ANSWERS: Record<string, Answer> = {
   moat: {
     best: plan(moat, [...bridge, ...deck], 'rope', [['archer', 2.5, -2.7], ['archer', 3.2, -2.7], ['archer', 3.9, -2.7], ['archer', 2.4, -4.6], ['guard', -1.6, -4.4], ['guard', 0, -2.2], ['guard', 0, -3.4]]),
     script: [...at(3, gate(true)), ...at(16, gate(false)), ...at(34, gate(true))], // holds whether the orders come early or late
-    other: plan(moat, bridge, 'rope', [['archer', 2.4, -3], ['archer', 2.4, -4.6], ['archer', 3.4, -3], ['archer', 1.4, -3], ['guard', -0.6, -1.3], ['guard', -1.6, -4.4], ['guard', 0, -2.2], ['guard', 0, -3.4]]),
+    other: plan(moat, bridge, 'rope', [['archer', 2.4, -3], ['archer', 2.4, -4.6], ['archer', 3.4, -3], ['archer', 1.4, -3], ['guard', -0.6, -1.3], ['guard', -1.6, -4.4], ['guard', 0, -2.2], ['guard', 0, -3.4], ['guard', 1, -4.4], ['guard', 0.6, -1.3]]),
     otherScript: [...at(3, gate(true)), ...at(16, gate(false)), ...at(34, gate(true))],
     wrong: [
       { why: 'the same castle with the bridge up: they lay a ladder at the other end', bp: plan(moat, [...bridge, ...deck], 'rope', [['archer', 2.5, -2.7], ['archer', 3.2, -2.7], ['archer', 3.9, -2.7], ['guard', -0.6, -1.3], ['guard', 0.6, -1.3]]) },

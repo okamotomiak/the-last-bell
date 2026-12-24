@@ -21,14 +21,14 @@ export class Show {
   engine(type: EngineType, side: 'home' | 'raid', x: number, z: number, yaw: number, f?: Anim) { const d = ENGINE[type].dims; return this.body('engine', type, side, d, [x, d[1] / 2, z], yaw, f); }
   at(t: number, type: SimEvent['type'], id: string, pos: V3, power = 1500, other?: string) { this.events.push({ tick: tickOf(t), type, id, other, contacts: [], observed: type, pos, power }); }
   arrow(t: number, from: V3, to: V3, side: 'home' | 'raid', fire = false, hit: string | null = 'x') { const T = Math.hypot(to[0] - from[0], to[2] - from[2]) / 24 + 0.15, g = -9.8, v = ballistic(from, to, T); this.shots.push({ id: this.shots.length + 1, by: '', side, born: tickOf(t), end: tickOf(t + T), from, vel: v, acc: [0, g, 0], fire, hit }); }
-  wounds: Wound[] = []; blows: Exchange[] = [];
+  wounds: Wound[] = []; blows: Exchange[] = []; notes: Recording['notes'] = [];
   wound(t: number, id: string, part: Wound['part'], how: Harm, o: Partial<Wound> = {}) { this.wounds.push({ tick: tickOf(t), id, part, how, by: '', yaw: Math.PI + (hash(this.wounds.length, 1) - 0.5), pitch: -0.15, ...o }); }
   make(): Recording {
     const bp: Blueprint = { version: 2, scenario: 'gallery', scenarioVersion: 1, seed: 1, pieces: this.pieces, fastenings: this.ties, units: [], rubble: [] } as Blueprint, r = newRecording(1, bp, this.s), all = [...stillThings(bp, { ...this.s, engines: undefined }).map(x => ({ b: x.meta, a: [...x.pose], f: this.anim.get(x.meta.id) })), ...this.extra];
     r.bodies = all.map((x, i) => ({ ...x.b, slot: i })); const w = new Array<number>(10);
     for (let k = 0; k <= (LENGTH * HZ) / SAMPLE; k++) { const tick = k * SAMPLE, t = (tick - 90) / HZ, xf = new Int16Array(all.length * STRIDE); all.forEach((x, i) => { for (let j = 0; j < 10; j++) w[j] = x.a[j]; x.f?.(t, w); for (let j = 0; j < 10; j++) xf[i * STRIDE + j] = Math.round(w[j] * (j < 3 ? QP : j < 7 ? QQ : j === 8 && x.b.kind === 'unit' ? QS / 2 : QS)); }); r.frames.push({ tick, n: all.length, xf }); }
     for (const e of this.blows) (r.frames[Math.ceil(e.tick / SAMPLE)].exchanges ??= []).push(e);
-    r.events = this.events.sort((a, b) => a.tick - b.tick); r.shots = this.shots; r.wounds = this.wounds.sort((a, b) => a.tick - b.tick); r.aims = this.aims; r.ended = true; return r;
+    r.events = this.events.sort((a, b) => a.tick - b.tick); r.shots = this.shots; r.wounds = this.wounds.sort((a, b) => a.tick - b.tick); r.aims = this.aims; r.notes = this.notes; r.ended = true; return r;
   }
 }
 export const cyc = (T: number, o = 0): Anim => (t, a) => { const u = ((t / T + o) % 1 + 1) % 1; a[8] = Math.max(0, u < 0.78 ? Math.min(1, u / 0.7) : u < 0.83 ? 1 - (u - 0.78) / 0.05 : 0); };

@@ -40,7 +40,7 @@ import { bentPike, biteOf, brisk, hurry } from './pikework.ts';
 import type { Hold } from './ladder-grips.ts';
 import type { Lost } from './bearPose.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
-import { bared, offWall, pushOut, rideOver, shunned, slideOff, stepOver, type Trunks } from './overlog.ts';
+import { bared, liftOff, offWall, pushOut, rideOver, shunned, slideOff, stepOver, type Trunks } from './overlog.ts';
 import { KEEP, STUMPS, TUG, WRING, closed, fateAt, parted, partHeight, type Fate, tossed } from './gore.ts';
 import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
@@ -338,7 +338,7 @@ function stand(p: number, time: number, seed: number) {
 export const HAFT = [-.16, .1] as const, PIKE_HAFT = [-.36, .24], haft = (type: string) => type === 'pikeman' ? PIKE_HAFT : type === 'sapper' ? PICK_HAFT : HAFT;
 const usesShaft = (type: string) => type === 'pikeman' || type === 'sapper' || type === 'axeman' || type === 'orc' || type === 'troll';
 /** 1 where the point of a long sword would come to stand in someone who lies there. */
-let shouldered = 0;
+export let shouldered = 0;
 export const shoulderSword = (by: number) => { shouldered = by; };
 function setGrip(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const bob = J[HY] + Math.sin(time * 1.7 + seed * 20) * 0.006, st = Math.sin(gait) * amp;
@@ -366,7 +366,7 @@ function setGrip(type: string, code: number, p: number, gait: number, amp: numbe
     }
   } else if (LOOK[type as UnitKind]?.bow) {
     if (code === ANIM.shoot) {
-      aim.shoot(J, SHOTS, p, seated ? aim.RIDER : aim.ARCHER, aim.ORC, type === 'orcbow' ? 1 : type === 'bowman' ? .45 : 0); stand(p, time, seed); J[GR] = J[GL] = 1;
+      aim.shoot(J, SHOTS, p, seated ? aim.RIDER : type === 'bowman' ? aim.BOWMAN : type === 'orcbow' ? aim.ORC : aim.ARCHER); stand(p, time, seed); J[GR] = J[GL] = 1;
       J[GP] -= PI / 2;
     }
   } else if (type === 'villager') {
@@ -583,12 +583,6 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
     grip(-.045 + .314 * turn, 1.11 + .12 * weight - .34 * dip + .18 * through, .34 + .19 * dip - (.13 + .1 * through) * Math.abs(turn),
       -.68 + .47 * weight + .68 * dip, .64 * (1 - weight) + turn * 1.45);
   }
-  if (type === 'troll' && code === ANIM.move) {
-    // The club hangs from the arm and swings after it like a pendulum, a little behind the step, and the shoulders roll with it.
-    const late = Math.sin(gait - .7) * amp;
-    J[TP] += .19; J[HP] -= .14; J[TR] += s * amp * .17; J[TY] += .2 * late;
-    grip(LOW[0], LOW[1] + J[HY] * .5 + .05 * late * late, LOW[2] + .2 * late, LOW[3] - .42 * late, LOW[4], 0, 1, 0); J[LX] = -.3 - s * .55 * amp; J[LE] = -.55; J[LZ] = .3;
-  }
   if (type !== 'zombie') carry(type, code, seed, amp, gait, time);
   if (type === 'zombie') {
     const sway = Math.sin(time * 3.3 + seed * 51);
@@ -631,7 +625,7 @@ function gives(e: ArrayLike<number>, w: Walk, ticks: number, seed: number, shiel
   if (borne) { w.gives = 0; return; } const had = w.gives, falls = 1 - seg(w.lies, .1, .7); // whoever lay already is on his way up again, and takes his time
   const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, back = seg(e[9] / K, -.25, .25), to = seg(1 - tall, mix(.02, .018, falls), mix(.3, .1, falls)) * seg(tall, .05, .45), by = stands * keeps() * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 8)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
   const s = seed < .5 ? 1 : -1, k = (i: number, v: number, w = by) => { J[i] += (v - J[i]) * w; };
-  k(HY, mix(-.06, -.52 - .14 * falls * seg(1 - tall, .1, .5), back)); k(TP, mix(.3, .5 + .25 * falls - .35 * falls * seg(1 - tall, .3, .8), back)); /* seat to the ground first, then the back */ k(HP, mix(-.3, .4, back));
+  k(HY, mix(-.06, -.52 - .14 * falls * seg(1 - tall, .1, .5), Math.max(back, seg(Math.abs(e[1]) / K, .2, .6)))); k(TP, mix(.3, .5 + .25 * falls - .35 * falls * seg(1 - tall, .3, .8), back)); /* seat to the ground first, then the back */ k(HP, mix(-.3, .4, back)); k(TR, -e[1] / K); /* and over sideways it bends the other way */
   const lay = .45 * seg(1 - tall, .35, .75); k(RH, mix(-.12, lay - 1.42 - .1 * s, back)); k(LH, mix(-.05, lay - 1.32 + .1 * s, back)); k(RK, mix(.5, 2, back)); k(LK, mix(.25, 1.85, back)); // the legs go down as the back does
   if (!shield) { k(LX, mix(-1.3, -.95, back)); k(LZ, .85); k(LE, -.5); }
   k(RX, mix(-.6, -1, back)); k(RE, -.7);
@@ -1311,10 +1305,16 @@ function keepBehind(P: Float32Array, type: string, d: Duel, k: number, w: Walk, 
   const e = R0.elements, s = Math.sin(d.facing), c = Math.cos(d.facing);
   w.aside = behind(P, type, d, k, Math.atan2(e[8], e[10]), c * d.aside - s * d.back, -s * d.aside - c * d.back, w.aside, w.fresh ? Infinity : ticks);
 }
+/** How much of the way he goes he runs, for folkPoses.ts. */
+function running(w: Walk, speed: number) { act.run = w.fresh || !w.gait ? seg(speed, 1.6, 1.9) : jogShare(w.shares); }
+/** With nobody to fence with, an axeman keeps the axe well clear of his own face. */
+const hewing = (type: string, code: number) => type === 'axeman' && code === ANIM.strike;
 /** The last word on where a weapon is, once chest, parry and arms are known: off the own body and in both hands. */
-function inHand(type: string, scale: number, shoulder: number, left: number, slid: number) {
+function inHand(type: string, scale: number, shoulder: number, left: number, slid: number, free = 0, /** how firmly it is held: a sword that is only just being taken up again does not leap to its place */ grip = 1) {
+  const x = GM.elements[12], y = GM.elements[13], z = GM.elements[14], by = seg(grip, .3, .9);
   const axe = usesShaft(type), right = axe ? haft(type)[0] : 0, other = !left ? 0 : axe ? haft(type)[1] : -.14;
-  for (let i = 0; i < 6; i++) { clear(GM.elements, PV.elements, type, scale, other, slid); if (type !== 'guard') fitShaft(right, other || undefined, scale, shoulder); }
+  for (let i = 0; i < 6; i++) { clear(GM.elements, PV.elements, type, scale, other, slid, free); if (type !== 'guard') fitShaft(right, other || undefined, scale, shoulder); }
+  if (by < 1) { GM.elements[12] = mix(x, GM.elements[12], by); GM.elements[13] = mix(y, GM.elements[13], by); GM.elements[14] = mix(z, GM.elements[14], by); }
 }
 
 /** Whoever turns on somebody else looks there first, the chest goes after the head and the hips come last, low over both knees. to: how far the head is ahead, -1 to 1. */
@@ -1384,7 +1384,7 @@ const checks = (code: number, w: Walk, ticks: number, type: string) => w.sway[4]
     they come after him instead of whipping round, from the way he lay: someone upright lies no way at all. */
 function lie(w: Walk, to: number, ticks: number, e: ArrayLike<number>) {
   if (to > 0) w.along = Math.atan2(e[4], e[6]);
-  return w.lies = w.fresh || ticks > 30 ? to : w.lies + clamp(to - w.lies, -ticks / 22, ticks / 7);
+  return w.lies = w.fresh || ticks > 30 ? to : w.lies + clamp(to - w.lies, -ticks / 22, ticks / 8);
 }
 /** Brings the body round to where the recording faces. It gathers speed and never spins faster than the feet can step. */
 export function turnRound(w: Walk, ticks: number, most: number, fast = .13) {
@@ -1413,6 +1413,7 @@ const ROOTED = new Set<number>([ANIM.shoot, ANIM.repair, ANIM.sweep, ANIM.cower,
 const legsOut = (type: string, code: number, p: number) => legsApart() || astraddle(type, code, p);
 function eager(type: string, code: number, p: number, quick: boolean, w: Walk) {
   const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 - 4.6 * seg(P[TY], .15, 1.4) /* the battle breaks his swing off at the end of it, and all that weight starts back slowly */ : code === ANIM.wall ? 13 + 200 * seg(p, .02, .1) : 13; if (type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof)) return brisk(p);
+  if (act.armed === 1 && P[GR] > .1) return 5; // the shock goes through him before his hand opens
   return struckDown() || type === 'sapper' && code === ANIM.strike && p > .36 && p < .72 ? 60 : quick ? 26 : treads() < 1 ? 30 - 17 * treads() /* arms that beat the air are fast */ : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 12 + 28 * seg(p, .02, .12) : 40 - 30 * clamp(Math.abs(P[GW]) * 3 + (P[GY] - 1.18) * 5, 0, 1) /* broken off in the middle of ringing, the staff has a way to come back */ : type === 'stealthGrappler' && code === ANIM.crank ? 13 + 45 * seg(p, .1, .35) * (1 - seg(p, .8, 1)) : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13;
 }
 function cover(pose: Float32Array) {
@@ -1676,6 +1677,7 @@ export class PeopleArt {
     const butted = i === 33 && f.maul && !f.maul.dog, u = gone * ease((this.tick - LET.tick) / (butted ? 4 : i === 33 && f.driven ? 2 : f === this.lost?.fate ? 12 : 6)); this.thrown(M3, LET, (falls ? .25 : butted ? 1.05 : f === this.lost?.fate && f.up || .85) * K, K, i, lay, falls ? .8 : butted ? 1.7 : f === this.lost?.fate ? .4 : i === 71 && f.off === 'head' && !f.flung ? .3 /* nothing struck it: it drops beside him, not after the head */ : .85, roll, falls ? 0 : spin);
     if (i === 33 && this.roof && boardOver(at, M3, this.roof, this.tick, f.at![1] - this.sink, f.at![3], K)) return;
     at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV); if (falls && i !== 33) slideOff(at, PV, T, K, u);
+    if (i === 71 && this.logs?.n) liftOff(at, this.logs, .95 * K);
   }
   /** What was knocked out of his hand while he lives, and how much of it is still on the ground. */ lost?: Lost;
   /** What a dead man held falls beside him, unless he had lost it before. */
@@ -1748,6 +1750,11 @@ export class PeopleArt {
   private mine = '';
   /** What a troll has lost while it fought on. */ maimed: readonly Loss[] = []; /** How one without a leg goes down that dies. */ low?: { apply(J: Float32Array): void; /** what it does to his recorded walk */ strides?(): void; /** how far its limbs already ease into what they do next, as anybody's do */ loose?: number; /** what he carried, once it goes its own way, and how far that has gone */ drawn?(held: THREE.Matrix4): THREE.Matrix4; over?: number }; /** Whether he already lay on the ground when he was killed. */ lay = false;
   private torn(part: string) { return this.maimed.some(l => l.off === part); }
+  /** Keeps where the teeth of this warg are drawn: for whoever hangs in them, and for the blood that runs out of them. */
+  private muzzled(owner: string) {
+    let j = this.jaws.get(owner); if (!j) this.jaws.set(owner, j = new THREE.Matrix4()); j.copy(maw); j.ghost = pen.ghost;
+    if (this.mine) STUMPS.set(owner + ' jaws', { x: j.elements[12], y: j.elements[13], z: j.elements[14], tick: this.tick });
+  }
   private raw(m: THREE.Matrix4, part = '') {
     this.put('stump', m, this.gore ? null : CLOSED); if (!this.mine) return; if (!this.torn(part)) part = ''; let at = STUMPS.get(this.mine + part); if (!at) STUMPS.set(this.mine + part, at = { x: 0, y: 0, z: 0, tick: 0 });
     const e = m.elements; at.x = e[12]; at.y = e[13]; at.z = e[14]; at.tick = this.tick;
@@ -1843,7 +1850,7 @@ export class PeopleArt {
     if (type === 'crossbow') crossbowGrip(T, s, code, P);
     else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14);
     else if (type === 'guard') T.set(0, 0, P[GS]);
-    else if (LOOK[type as UnitKind]?.right === 'sword') T.set(0, 0, 0); else if (type === 'necromancer') T.set(0, 0, r ? 0 : SPREAD); else if (type === 'siegeGiant') underStone(T, r, P[GY]);
+    else if (LOOK[type as UnitKind]?.right === 'sword' || type === 'torch') T.set(0, 0, 0); else if (type === 'necromancer') T.set(0, 0, r ? 0 : SPREAD); else if (type === 'siegeGiant') underStone(T, r, P[GY]);
     else if (usesShaft(type)) T.set(0, 0, haft(type)[r ? 0 : 1]);
     else if (code === ANIM.carry) T.set(-.045, -.09, .19);
     else if (code === ANIM.throw || code === ANIM.water) T.set(s * .175, .035, 0);
@@ -1959,7 +1966,7 @@ export class PeopleArt {
       const h = this.gore ? this.hunt : undefined; let bite: Bite | undefined;
       if (h?.fate) { feet = this.bites(h, h.fate, feet, tick); bite = this.bite; if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; } }
       drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type, undefined, this.look), bite, duel?.swing ? clamp(1.5 - duel.gap, 0, .75) : 0, this.spill, w.phase, this.waits);
-      if (owner) { let j = this.jaws.get(owner); if (!j) this.jaws.set(owner, j = new THREE.Matrix4()); j.copy(maw); j.ghost = pen.ghost; }
+      if (owner) this.muzzled(owner);
       if (fate?.flat) this.chunks(fate, 5, 0.5);
       w.fresh = false; if (tick) w.seen = tick;
       return;
@@ -1982,7 +1989,7 @@ export class PeopleArt {
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : hulk(type) ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     const over = job && 'apply' in job ? job as OverPose : undefined;
-    const ropes = aloof(type, code, prog), flips = ropes || code === ANIM.leap && type === 'stealthGrappler'; seated = !!this.astride || this.aloft; busy = !!job; act.armed = duel?.ready ?? 0; act.slung = w.fresh ? 1 : w.slung; borne = this.aloft || seated && type === 'griffinKnight'; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, turnsOf(w, type, stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    const ropes = aloof(type, code, prog), flips = ropes || code === ANIM.leap && type === 'stealthGrappler'; seated = !!this.astride || this.aloft; busy = !!job; act.armed = duel ? Math.max(duel.ready, .001) : +!!this.lost; act.slung = w.fresh ? 1 : w.slung; running(w, speed / K); borne = this.aloft || seated && type === 'griffinKnight'; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, turnsOf(w, type, stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (!down && this.low) this.low.apply(J);
     const carries = this.burdened(down || !!raise || flop > .01);
     const ride = down ? undefined : this.astride; if (ride) sit(type, code, prog, ride, time, seed);
@@ -2064,6 +2071,7 @@ export class PeopleArt {
       w.code = code;
     } else if (w.code !== code || (J[GR] > 0 && P[GR] < .001)) {
       for (let i = GX; i <= GE; i++) P[i] = J[i];
+      if (type === 'footman' && code === ANIM.move) P[GR] = 0; // as he sets off, his arm goes over to the clip bit by bit
       w.code = code;
     }
     if (!J[GR] && !J[GL] && P[GR] > .01) {
@@ -2126,7 +2134,7 @@ export class PeopleArt {
       const able = (walks || code === ANIM.strike || code === ANIM.shield) && flop < .01 && !ride && !job && !lift && !crossing && !ascent && !rail && !fate;
       const show = able ? walks ? seg(speed, .12, .5) : seg(speed, .5, 1.1) : 0;
       // A blow, a braced shield and a shoulder to the ram keep the trunk and the arms. Only the legs walk.
-      const above = !able || !walks || code === ANIM.push || duel?.bite ? 0 : duel ? 1 - Math.max(duel.ready, duel.weight) : bar ? mix(.6, 1, this.grasp?.shoulder ?? 0) : strolls();
+      const above = !able || !walks || code === ANIM.push || duel?.bite || this.lost ? 0 : duel ? 1 - Math.max(duel.ready, duel.weight) : bar ? mix(.6, 1, this.grasp?.shoulder ?? 0) : strolls();
       if (jumped) { w.gait = show; w.high = above; }
       else { w.gait += clamp(show - w.gait, -secs / (code === ANIM.strike && type === 'guard' ? .2 : .4), secs / .4); w.high += clamp(above - w.high, -secs / .16, secs / .3); }
       if (!w.told) { ailing(ws, hurt, tick); tread(w, (jumped ? w.d : w.d - w.from) / w.short, speed, secs, type, raise || code, seed, K, jumped); }
@@ -2335,7 +2343,7 @@ export class PeopleArt {
       else if (type === 'crossbow' && !free && !bar) { O.setFromMatrixPosition(GM); fitShaft(0, 0, K, shoulder, P, code); GM.setPosition(V1.setFromMatrixPosition(GM).lerp(O, clamp(P[SZ], 0, 1))); }
       else if (type === 'knight' && !lift) fitShaft(0, -.14, K, shoulder);
     }
-    if (led && P[GR] > .3 && (duel || code === ANIM.sweep)) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS]);
+    if (led && P[GR] > .3 && (duel || code === ANIM.sweep || hewing(type, code))) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS], duel ? 0 : .12, P[GR]);
     if (duel && led && (L.right === 'sword' || L.right === 'longsword' || L.right === 'axe')) meet(duel, prog, tick, L.right === 'sword' ? shoulder : 0, K);
     // Hands that start or leave a job, a load or a ladder go there in a moment instead of being there at once.
     const task = down || fate ? -1 : job ? over ? 2 + code : 1 : grasp ? L.right ? 1 : 0 : bar ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && (!L.bow || !!job) && task >= 0, cold = w.task === -2;

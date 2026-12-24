@@ -7,6 +7,7 @@ import { pickTool } from '../actions.ts';
 import { extractTrap, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
 import { openDesigner } from '../designMode.ts';
 import { canOpen } from '../designer.ts';
+import { openPlans } from './PlanShelf.tsx';
 import { Icon } from './icons.tsx';
 
 export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSaved?: (name:string)=>void }) {
@@ -107,8 +108,8 @@ export function TrapTile() {
   const on = useGame(g => g.tool === 'gate' || g.tool === 'logroll');
   return (
     <button type="button" className="tile" aria-pressed={on} aria-label="Plans"
-      title="Place a gate, log roll or trap. Edit a starter or open a saved blueprint."
-      onClick={() => openDesigner({files:true})}>
+      title="Place one of your saved plans, a gate or a ready-made trap"
+      onClick={openPlans}>
       <img src="/ui/icons/plans.webp" alt="" width={40} height={40} draggable={false} />
       <span>Plans</span>
       <i>Gates &amp; traps</i>
@@ -129,7 +130,7 @@ export function TrapPicker() {
           {issue || (supplies ? priceText(priceOf(plan)) : cost(plan) + ' credits')}
         </small>
         {canOpen(plan) && <button className="btn" onClick={() => openDesigner({plan})}>Edit design</button>}
-        <button className="btn" onClick={() => openDesigner({files:true})}>Change plan</button>
+        <button className="btn" onClick={openPlans}>Change plan</button>
       </div>
     </div>
   );

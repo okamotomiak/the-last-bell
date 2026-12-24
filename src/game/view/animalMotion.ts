@@ -150,7 +150,7 @@ export class AnimalMotion {
       const exchanges = idx.exchanges;
       // The recorded code can end up to a frame before the blow it belongs to.
       if (code !== ANIM.strike || k === 'bear') for (let i = since(exchanges, tick + .001); i < exchanges.length && exchanges[i].tick < tick + 3; i++)
-        if (exchanges[i].from === b.slot && lands(exchanges[i]) && (code !== ANIM.strike || !exchanges[i].bear)) { phase = .55 - (exchanges[i].tick - tick) / (dog ? 43 : beat); break; }
+        if (exchanges[i].from === b.slot && lands(exchanges[i]) && (code !== ANIM.strike || !exchanges[i].bear)) { phase = Math.min(.55, Math.max(phase /* a paw on its way never goes back */, .55 - (exchanges[i].tick - tick) / (dog ? 43 : beat))); break; }
       for (let i = since(exchanges, tick + .001) - 1; i >= 0 && exchanges[i].tick >= tick - TUG - KEEP; i--) {
         const e = exchanges[i];
         if (e.from !== b.slot || paired(e) || dog && clings(exchanges, i, tick)) continue;

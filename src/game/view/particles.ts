@@ -153,6 +153,8 @@ const HE = new Float32Array(POSE);
 function bark(r: Recording, e: { from: number; to: number; tick: number }, at: readonly number[]) {
   if (!pose(r, e.from, e.tick, frameAt(r, e.tick), HE)) return at; const x = HE[0] - at[0], z = HE[2] - at[2], by = (r.bodies[e.to]!.dims[0] + .04) / Math.max(.1, Math.hypot(x, z)); return [at[0] + x * by, at[1], at[2] + z * by];
 }
+/** Where each drop left a warg's teeth, by the bite and the tick. */
+const MOUTHS = new WeakMap<object, Map<number, [number, number, number]>>();
 export class Particles {
   mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
@@ -623,6 +625,13 @@ export class Particles {
   private losses(r: Recording, tick: number) {
     for (const w of r.wounds ?? []) { if (w.tick > tick) break; if (!w.off || w.old || w.last || tick - w.tick > 6 * HZ) continue; const f = tornOff(r, w.id, tick).find(l => l.wound === w), slot = indexOf(r).slot.get(w.id); if (f && slot !== undefined) this.gush(r, f, slot, w.id + f.off, tick); }
   }
+  /** Where the teeth were as a drop left them at `t`: where they were seen, or about there after a jump. */
+  private mouth(r: Recording, f: Fate, t: number, tick: number): [number, number, number] | undefined {
+    const m = f.maul!, guess = maw(r, f, t), raw = m.dog ? undefined : STUMPS.get(m.by + ' jaws'); if (!guess || !raw) return guess;
+    let at = MOUTHS.get(m); if (!at) MOUTHS.set(m, at = new Map());
+    if (raw.tick === tick && tick - t < 2 && !at.has(t)) at.set(t, [raw.x, raw.y, raw.z]);
+    return at.get(t) ?? guess;
+  }
   /** What the worst deaths add: a wide burst, a pumping stump, and a splash where a falling body lands. */
   private spurts(r: Recording, tick: number) {
     const ix = indexOf(r);
@@ -642,7 +651,7 @@ export class Particles {
       // what comes off leaves a trail, and so does what the beast runs off with
       if (f.off && !m) { const up = partHeight(f), end = tossed(f, tick, up); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } }
       for (const [x, z, at, size] of f.wash ?? []) if (tick > at) this.splash([x, 0, z], (tick - at) / HZ, k + at, size);
-      if (m?.torn) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { const p = tick > t + 60 ? undefined : maw(r, f, t); if (p) this.chips(p, (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); }
+      if (m?.torn) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { const p = tick > t + 60 ? undefined : this.mouth(r, f, t, tick); if (p) this.chips(p, (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); }
       // a rock is dusty: it shows at the first touch, over the head it comes down on
       if (f.flat && f.slow === ROCK && s >= 0 && s < 1) { const p = at(f.tick, 0, 0.86); if (p) { this.dust(p, s + 0.07, k + 12, 14, cSTONE, 0.95, 0.36, 0.85, 0.1, 0.8); } }
       // a deck strikes the head first. What runs out along the ground comes once the body has folded up under it
@@ -671,7 +680,7 @@ export class Particles {
   private parts(r: Recording, f: Fate, tick: number, k: number, stump: (t: number) => number[] | null, dx: number, dz: number) {
     for (let j = 0; j < 6; j++) {
       const t = f.tick + j * 2, s = (tick - t) / HZ, n = 9 - j; if (s < 0) break;
-      const a = stump(t), b = maw(r, f, t), was = b && maw(r, f, Math.max(f.tick, t - 2)), on = b && was ? [(b[0] - was[0]) * 12, (b[2] - was[2]) * 12] : [0, 0];
+      const a = stump(t), b = this.mouth(r, f, t, tick), now = maw(r, f, t), was = now && maw(r, f, Math.max(f.tick, t - 2)), on = now && was ? [(now[0] - was[0]) * 12, (now[2] - was[2]) * 12] : [0, 0];
       if (a) this.chips(a, s, k + 40 + j, n + 4, cBLOOD, 1.2, .046, dx * .7, .2, dz * .7);
       if (b) this.chips(b, s, k + 50 + j, n, cBLOOD, .8, .046, on[0], 0, on[1]);
       if (!j) for (const p of [a, b]) if (p) this.dust(p, s, k + 3, 3, cMIST, .1, .17, .4, -.5, .3);

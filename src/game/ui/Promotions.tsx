@@ -26,18 +26,27 @@ export function Company({initial}:{initial?:string}) {
   const promote=useGame(s=>s.promote), locked=useGame(s=>s.locked);
   const ref=useRef<HTMLDialogElement>(null), resume=useRef(false);
   const [id,pick]=useState(initial), [message,say]=useState('');
+  const [asked,ask]=useState<{id:string;at:number}>(), clicked=useRef('');
   const rows=units.flatMap(u=>u.kind==='villager'||isRaiderKind(u.kind)?[]:[{u,role:u.kind,c:readCareer(u.career,u.held)}])
     .sort((a,b)=>pending(b.c)-pending(a.c)||b.c.xp-a.c.xp);
   const count=rows.reduce((n,r)=>n+pending(r.c),0);
   const active=rows.find(r=>r.u.id===id)??rows[0];
   if(!L&&!sv)return null;
   const ready=rows.find(r=>pending(r.c));
+  // Go on only once the choice shows: in the Long Siege it returns from the worker.
+  if(asked && active && (active.u.id!==asked.id || active.c.picks.length>asked.at)) {
+    ask(undefined);
+    if(active.u.id===asked.id && !pending(active.c)) {
+      if(ready) pick(ready.u.id);
+      else say(message+' Everyone is promoted.');
+    }
+  }
   const rounds=L?.rounds??sv?.rounds;
   const show=()=>{
     const g=useGame.getState();
     resume.current=!!L&&g.playing;
     if(resume.current) g.set({playing:false});
-    pick(initial??rows[0]?.u.id);say('');ref.current?.showModal();
+    pick(initial??rows[0]?.u.id);say('');ask(undefined);ref.current?.showModal();
   };
   return <>
     <button type="button" className={'company-open btn'+(count?' go':'')} onClick={show} title="Defenders, promotions and ammunition">
@@ -61,11 +70,15 @@ export function Company({initial}:{initial?:string}) {
           </div>
           <progress value={c.xp-XP[lv-1]+Number(lv===12)} max={lv===12?1:XP[lv]-XP[lv-1]}/>
           <p aria-live="polite">{message} {avail?avail+' ready. Choose one skill per level.':lv===12?'Maximum level reached.':'Earn XP from kills, assists or work as a mason.'}</p>
-          <div className="training">{paths[role].map((names,i)=>{
+          <div className="training" onKeyDown={e=>{if(e.repeat&&e.key==='Enter')e.preventDefault();}}>{paths[role].map((names,i)=>{
             const n=depth(c,i), title=names[Math.min(2,avail?n:Math.max(0,n-1))];
             const current={...c,picks:c.picks.filter((_,j)=>j!==c.picks.lastIndexOf(i))};
-            return <button key={i} type="button" disabled={!avail||(!L&&locked)} onClick={()=>{
-              promote(u.id,i,c.picks.length);say(title+' chosen.');}}>
+            return <button key={i} type="button" disabled={!avail||(!L&&locked)} onClick={e=>{
+              // A double click must not also choose for the defender who appears next.
+              if(e.detail>1 && clicked.current!==u.id) return;
+              clicked.current=u.id;
+              ask({id:u.id,at:c.picks.length});say((humanName(u)??u.id)+': '+title+' chosen.');
+              promote(u.id,i,c.picks.length);}}>
               <Icon n={marks[role][i]} size={44}/><strong>{title}</strong>
               <span>{avail?effect(role,c,i):n?effect(role,current,i):effect(role,c,i)}</span>
               <small>{n?'Rank '+n:'Untrained'}{avail?' → '+(n+1):''}</small>

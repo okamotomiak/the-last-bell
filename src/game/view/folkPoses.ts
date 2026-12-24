@@ -1,19 +1,19 @@
-// How orcs, captains, shield bearers, ladder men, crews, masons and villagers hold themselves, played from their animated models
+// How orcs, captains, shield bearers, ladder men, crews, masons, villagers and the seven fighters hold themselves, played from their animated models
 // (folk-data.ts) on the people of the game. Everything follows from the recorded act and the moment in it, and from what the
 // painter has read about it in the recording (see folkCues.ts), so a jump in the replay shows the same.
 import { ANIM } from '../../sim/tune.ts';
 import { actorName } from './cast.ts';
-import { J, HY, TP, TY, HP, HW, LX, LZ, LE, RX, RZ, RE, RH, RK, LH, LK, GX, GP, GW, GO, GR, GL, SX, SZ, OX, OZ, ST, PR, PL } from './people.ts';
+import { J, HY, TP, TY, HP, HW, LX, LZ, LE, RX, RZ, RE, RH, RK, LH, LK, GX, GZ, GP, GW, GO, GR, GL, SX, SZ, OX, OZ, ST, PR, PL, shouldered, RA, LA, GY } from './people.ts';
 import { POSES } from './folk-data.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t, round = (x: number) => x - Math.floor(x);
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 /** What the painter knows about whoever is drawn next. All in ticks. It is used up by one drawing. */
-export interface Act { /** 1 with the sword put away */ slung: number; /** how far they stand on guard against somebody: that has poses of its own, see combat.ts */ armed: number; /** since this act began, and which one it was before */ since: number; was: number; /** since they set off, or since they stopped */ off: number; still: number; /** since something last struck them */ hit: number;
+export interface Act { /** 1 with the sword put away */ slung: number; /** how far they stand on guard against somebody, or 1 while a bear has struck the weapon from their hand: that has poses of its own, see combat.ts */ armed: number; /** since this act began, and which one it was before */ since: number; was: number; /** how much of the way they go they run */ run: number; /** since they set off, or since they stopped */ off: number; still: number; /** since something last struck them */ hit: number;
   /** what they are about that the act does not tell, and for how long */ cue: Cue | ''; at: number; /** for a cue that has an end: how far it has got */ u: number }
-export type Cue = 'roar' | 'rally' | 'lower' | 'turn' | 'about' | 'stone' | 'dig' | 'high' | 'tap' | 'reset' | 'load' | 'lap' | 'shoulder' | 'lapped' | 'shouldered' | 'plant' | 'foot' | 'wave' | 'log' | 'sack' | 'ram' | 'shove';
-const NOTHING: Act = { slung: 1, armed: 0, since: 1e4, was: 0, off: 1e4, still: 1e4, hit: 1e4, cue: '', at: 0, u: 0 };
+export type Cue = 'roar' | 'rally' | 'lower' | 'turn' | 'about' | 'stone' | 'dig' | 'high' | 'tap' | 'reset' | 'load' | 'lap' | 'shoulder' | 'lapped' | 'shouldered' | 'light' | 'plant' | 'foot' | 'wave' | 'log' | 'sack' | 'ram' | 'shove';
+const NOTHING: Act = { slung: 1, armed: 0, run: 0, since: 1e4, was: 0, off: 1e4, still: 1e4, hit: 1e4, cue: '', at: 0, u: 0 };
 export const act: Act = { ...NOTHING };
 export const forget = () => Object.assign(act, NOTHING);
 /** Something in both hands that is neither a weapon nor a tool of theirs: how far apart the palms are on it. */
@@ -60,7 +60,8 @@ const once = (name: Pose, ticks: number, pace = 1) => ticks / 60 * pace / rowsOf
 function turns<T>(list: readonly T[], each: number, time: number, seed: number): [T, number] { const t = time / each + seed * 97, i = Math.floor(t); return [list[((i * 7 + (i >> 2) * 3) % list.length + list.length) % list.length], t - i]; }
 
 /** The axe is held where the hands of the clip hold it. The blows land at .55 of the swing, and in the packed clip that is a little earlier or later. */
-const CONTACT: Partial<Record<Pose, number>> = { 'orc.Diagonal_Strike': .57, 'orc.Overhead_Chop': .52, 'farmer.Chop_1': .69, 'farmer.Chop_2': .56, 'farmer.Chop_Loop': .585, 'mason.Overhead_Split': .7, 'mason.Overhead_Swing': .86 };
+const CONTACT: Partial<Record<Pose, number>> = { 'orc.Diagonal_Strike': .57, 'orc.Overhead_Chop': .52, 'farmer.Chop_1': .69, 'farmer.Chop_2': .56, 'farmer.Chop_Loop': .585, 'mason.Overhead_Split': .7, 'mason.Overhead_Swing': .86,
+  'axeman.Diagonal_Strike': .53, 'axeman.Overhead_Chop': .53, 'troll.Heavy_Chop': .53, 'troll.Overhead_Split': .49, 'footman.Cut': .41, 'knight.Cut': .43, 'torch.Torch_Swing': .385 };
 const struck = (name: Pose, p: number) => { const c = CONTACT[name] ?? .55; return p < .55 ? p / .55 * c : c + (p - .55) / .45 * (1 - c); };
 
 function orc(code: number, p: number, go: number, time: number, seed: number) {
@@ -122,7 +123,7 @@ function loots(go: number, time: number, seed: number) {
     burden.what = 'sack'; burden.wide = .24;
     // out of the rubble, on to the thighs, and for some from there on to the shoulder
     if (cue === 'lap' || u < .5) lay('crew.Lap_Lift', cue === 'lap' ? u : u * 2, into); else lay('crew.Shoulder_Lift', u * 2 - 1, 1);
-  } else if (cue === 'lapped') { burden.what = 'sack'; burden.wide = .24; lay('crew.Lap_Hold', loop('crew.Lap_Hold', time, seed), 1, 1 - go); J[TP] += .06 * go; }
+  } else if (cue === 'lapped') { burden.what = 'sack'; burden.wide = .24; lay('crew.Lap_Hold', loop('crew.Lap_Hold', time, seed), 1, 1 - go); planted(1 - go); J[TP] += .06 * go; }
   else if (cue === 'shouldered') { burden.what = 'sack'; burden.wide = .24; lay('crew.Shoulder_Lift', 1, 1, 1 - go); }
 }
 /** What a repair needs where: low down he kneels to it, otherwise he stands. */
@@ -173,7 +174,7 @@ function dives(p: number) {
 const AHEAD_BY = .5; // the clip with the shoving is two strides of the run long
 function goblin(code: number, p: number, gait: number, go: number, time: number, seed: number) {
   const { hit, since } = act; if (code === ANIM.wall) return dives(p);
-  lay('goblin.Stand', loop('goblin.Stand', time, seed), 1, 1 - go);
+  lay('goblin.Stand', loop('goblin.Stand', time, seed), 1, 1 - go); planted(1 - go);
   if (code === ANIM.move) {
     lay('goblin.Torch_Run', round(gait / TAU), go, 0);
     if (act.cue === 'shove') lay('goblin.Shove_Through', round(gait / TAU * AHEAD_BY), act.u * go, 0);
@@ -182,6 +183,56 @@ function goblin(code: number, p: number, gait: number, go: number, time: number,
   // An arrow stops him for a stride: chest out, head back, and then on.
   if (hit < 54) lay('goblin.Arrow_Stagger', once('goblin.Arrow_Stagger', hit), seg(hit, 0, 5) * (1 - seg(hit, 34, 54)), 0);
 }
+/** Walking and running, with what they carry where their own strides have it. Whoever is on guard has poses of their own for that. */
+function strides(walk: Pose, run: Pose, gait: number, by: number) { const u = round(gait / TAU); lay(walk, u, by, 0); lay(run, u, by * act.run, 0); }
+/** The soles lie on the ground, and the heel comes off it only for a leg far behind. */
+function planted(by: number) { for (const [h, k, a] of [[RH, RK, RA], [LH, LK, LA]]) { const shin = J[h] + J[k]; J[a] = mix(J[a], Math.max(0, shin - .6) - shin, by); } }
+/** One whole blow at something that does not fight back: a post, a wall, an engine. */
+function hews(name: Pose, p: number) { lay(name, struck(name, p)); planted(1); }
+/** The axe goes over the shoulder on the march and across the body at a run. */
+function axeman(code: number, p: number, gait: number, go: number, time: number, seed: number) {
+  const free = 1 - act.armed;
+  if (code === ANIM.move) { lay('axeman.Stand', loop('axeman.Stand', time, seed), free, (1 - go) * free); planted((1 - go) * free); strides('axeman.Walk', 'axeman.Run', gait, go * free); }
+  else if (code === ANIM.strike && free === 1) hews(seed * 41 % 1 < .5 ? 'axeman.Diagonal_Strike' : 'axeman.Overhead_Chop', p);
+}
+/** His club is shorter than the one in the clip, so to lean on it he has the hand lower. */
+const CLUB = .8;
+/** His brow hangs lower than in the clip, so he lifts his head to see what he hits. */
+const UP = .3;
+/** The clip begins with the club up already: this much of the swing it takes him to heave it there from where the last blow left it. */
+const LIFT = .32;
+/** At rest he leans on the club. Against walls it comes down from over his head. */
+function troll(code: number, p: number, gait: number, go: number, time: number, seed: number) {
+  const free = 1 - act.armed;
+  if (code === ANIM.move) { lay('troll.Stand', loop('troll.Stand', time, seed), free, (1 - go) * free); planted((1 - go) * free); strides('troll.Walk', 'troll.Run', gait, go * free); J[GY] = mix(J[GY], Math.min(J[GY], CLUB), (1 - go) * free); }
+  else if (code === ANIM.strike && free === 1) { const blow = seed * 41 % 1 < .5 ? 'troll.Heavy_Chop' : 'troll.Overhead_Split';
+    lay(blow, 1); lay(blow, struck(blow, p), seg(p, 0, LIFT)); planted(1); J[HP] -= UP; }
+}
+/** The shield stays where it is held, so of the clips he has the trunk, the legs and the sword. */
+function footman(code: number, p: number, gait: number, go: number) {
+  const free = 1 - act.armed, arm = [LX, LZ, LE].map(i => J[i]);
+  if (code === ANIM.move) { const u = round(gait / TAU), by = go * free; lay('footman.Walk', u, by * (1 - .8 * act.run), 0, by * (1 - act.run)); } // his run bends him low, which is not for whole armies: of it he has the legs
+  else if (code === ANIM.strike && free === 1) hews('footman.Cut', p);
+  [LX, LZ, LE].forEach((i, k) => J[i] = arm[k]);
+}
+function knight(code: number, p: number, gait: number, go: number, time: number, seed: number) {
+  const free = 1 - act.armed, rest = (1 - go) * free * (1 - shouldered); // over someone who lies there the sword stays on his shoulder
+  if (code === ANIM.move) { lay('knight.Stand', loop('knight.Stand', time, seed), rest); planted(rest); strides('knight.Walk', 'knight.Run', gait, go * free); }
+  else if (code === ANIM.strike && free === 1) hews('knight.Cut', p);
+}
+/** The shot itself is in shooting.ts. A bowman goes slowly with an arrow on the string. */
+function archer(type: 'archer' | 'bowman', code: number, gait: number, go: number, time: number, seed: number) {
+  if (code !== ANIM.move) return;
+  lay(`${type}.Stand`, loop(`${type}.Stand`, time, seed), 1, 0); // in the clip the hips are turned right round, as if there were always something to aim at
+  strides(`${type}.Walk`, `${type}.Run`, gait, go);
+}
+/** The torch is in his right hand whatever he does. To light something he goes down to it and holds the flame there. */
+function torch(code: number, p: number, gait: number, go: number, time: number, seed: number) {
+  if (code === ANIM.move) { lay('torch.Stand', loop('torch.Stand', time, seed), 1, 1 - go); planted(1 - go); strides('torch.Chase', 'torch.Run', gait, go); }
+  else if (code === ANIM.strike) { lay('torch.Ready', loop('torch.Ready', time, seed), 1); const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)); if (act.cue === 'light') lay('torch.Set_Fire', .08 + .82 * p, by); else { lay('torch.Torch_Swing', struck('torch.Torch_Swing', p), by); J[GZ] += .07 * seg(p, .34, .46) * (1 - seg(p, .56, .68)); /* round him, not through his shoulder */ } planted(1); }
+  // The hand is at the foot of the torch the game has, so what the clip has below the fist goes above it.
+  const on = J[PR], flat = on * Math.cos(J[GP]); J[GX] += flat * Math.sin(J[GW]); J[GY] -= on * Math.sin(J[GP]); J[GZ] += flat * Math.cos(J[GW]); J[PR] = 0; J[GR] = 1; J[GL] = 0;
+}
 /** setPose calls this once the ordinary pose is laid out. */
 export function folk(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   burden.wide = 0; const go = seg(amp, .1, .4);
@@ -189,8 +240,10 @@ export function folk(type: string, code: number, p: number, gait: number, amp: n
   else if (type === 'orc') orc(code, p, go, time, seed); else if (type === 'orcbow') { if (code === ANIM.move) lay('orc.Bow_Ready', loop('orc.Bow_Ready', time, seed), .8 * (1 - go)); }
   else if (type === 'captain') captain(code, gait, go, time, seed); else if (type === 'shield') shield(code, p, gait, go, time, seed); else if (type === 'ladder') ladder(code, go, time, seed);
   else if (type === 'crew') crew(code, p, go, time, seed); else if (type === 'mason') mason(code, p, go, time, seed); else if (type === 'villager') villager(code, p, go, time, seed); else if (type === 'powderGoblin') goblin(code, p, gait, go, time, seed);
+  else if (type === 'axeman') axeman(code, p, gait, go, time, seed); else if (type === 'troll') troll(code, p, gait, go, time, seed); else if (type === 'footman') footman(code, p, gait, go); else if (type === 'knight') knight(code, p, gait, go, time, seed);
+  else if (type === 'archer' || type === 'bowman') archer(type, code, gait, go, time, seed); else if (type === 'torch') torch(code, p, gait, go, time, seed);
 }
 /** Those whose blows are all their own already. */
-export const OWN_BLOWS = new Set(['orc']);
+export const OWN_BLOWS = new Set(['orc', 'axeman']);
 /** Those who take things in their hands that can be turned every way. */
-export const HANDY = new Set(['orc', 'captain', 'crew', 'mason', 'villager', 'powderGoblin']);
+export const HANDY = new Set(['orc', 'captain', 'crew', 'mason', 'villager', 'powderGoblin', 'axeman', 'troll', 'footman', 'knight', 'archer', 'bowman', 'torch']);
