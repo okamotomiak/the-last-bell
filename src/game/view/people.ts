@@ -777,6 +777,8 @@ function fromRung(over: OverPose, a: Ascent, right: boolean, scale: number) {
 
 /** Shield and weapon go to the back and come off it in the hands, at the pace of an arm. */
 function sling(w: Walk, goal: number, ticks: number) { w.slung = clamp(goal, w.slung - ticks / 34, w.slung + ticks / 28); }
+/** Slung further than this the shield lies on the back and the hand is on its way to it. Below that the hand has it, and pulls it round. */
+const FOUND = .66;
 /** Where the shield is: before the body or, slung, on the back. Between them it goes round by the left side, never through the ribs. */
 function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise: number, lock: Lock | null, swung: number, secs: number, anew: boolean) {
   const slung = w.slung, back = tower ? -.38 : -.28; if (slung === 1) { joint(SH, PV, .12, tower ? .16 : .26, back, 0, PI); return; }
@@ -786,11 +788,16 @@ function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise
   const tip = raise === ANIM.roof && !lock ? -PI / 6 : tower ? -tilt : 0;
   const give = raise ? .3 * swung : swung, z = P[SZ] - .07 * give, pitch = tip + .1 * give, roll = P[SR] + .16 * give;
   if (!slung) { joint(SH, PV, P[SX], P[SYY], z, pitch, roll); shut(w, lock, secs, anew); return; }
-  const k = ease(slung), a = mix(Math.atan2(P[SX], z), Math.atan2(.12, back), k), far = mix(Math.hypot(P[SX], z), Math.hypot(.12, back), k);
+  const k = seg(slung, 0, FOUND), a = mix(Math.atan2(P[SX], z), Math.atan2(.12, back), k), far = mix(Math.hypot(P[SX], z), Math.hypot(.12, back), k);
   joint(SH, PV, far * Math.sin(a), mix(P[SYY], tower ? .16 : .26, k), far * Math.cos(a), pitch * (1 - k), mix(roll, PI, k));
 }
 /** A hand as an arm turned and bent like that has it, seen from the chest. */
 function handOf(upper: THREE.Matrix4, bend: number) { return V1.set(0, -FA, 0).applyMatrix4(joint(M2, upper, 0, -UA, 0, bend)).applyMatrix4(INV.copy(PV).invert()); }
+/** Puts T where the left hand holds the shield. On the back it is taken by the rim over the shoulder, and the hand slips down to the grip as it comes round. */
+function onBoard(upper: THREE.Matrix4, bend: number, slung: number, depth: number) {
+  const back = seg(slung, .3, FOUND), u = seg(slung, FOUND, .97); T.set(-.22 * back, .16 * back, -depth * (1 - back)).applyMatrix4(SH).applyMatrix4(INV.copy(PV).invert()); if (!u) return;
+  T.lerp(handOf(upper, bend), u); const up = Math.sin(PI * u); T.x += .16 * up;
+}
 const OVERHEAD = new THREE.Quaternion(), CHEST = new THREE.Matrix4(), drawn = new THREE.Quaternion();
 const POLE = new THREE.Matrix4();
 /** The sword in its sheath at the left hip, drawn a stretch out of it. */
@@ -2148,7 +2155,7 @@ export class PeopleArt {
       }
       if (down && floor !== undefined && !caught && (r || !holding)) bend = offFloor(M1, s, shoulder, bend, floor, K);
       if (!r && holding) {
-        T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV); if (w.slung) T.lerp(handOf(M1, bend), seg(w.slung, .55, .97));
+        onBoard(M1, bend, w.slung, depth);
         bend = reach(M1, PV, s, T, shoulder, landed, 0, duel?.ready);
       }
 
