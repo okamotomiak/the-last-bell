@@ -32,6 +32,9 @@ test('the grappler creeps unseen, throws a hook, climbs, throws three knives and
     for (const o of g.us.home) { o.hp = o.maxHp = 50; } g.step(1800); const n = mine().filter(k => k.what === 'knife').length; assert.ok(n >= 1 && n <= 3, `${n} knives\n${g.told()}`);
   } finally { g.free(); }
 });
+test('a wall with nobody on it will do, whoever stands high up elsewhere', () => {
+  const g = stage(D('timber', [...stones(4), ['post', -6.6, -4], ['post', -5, -4], ['beam', -5.8, -4, 0], ['plank', -5.8, -4, 90]] as Put[], 'mortar') as Blueprint, [['guard', -5.8, -4, 2.8]]); try { const u = g.us.recruit('stealthGrappler', 0, 9); assert.ok(g.step(2600, () => u.mem.step === 'top'), g.told()); } finally { g.free(); }
+});
 test('a cut rope drops her, and she does not throw while her hands are on it', () => {
   const g = climb([]); try { const u = g.u; g.step(2600, () => u.mem.step === 'rope' && u.y > 1.9); assert.equal(u.mem.step, 'rope', g.told()); assert.equal(g.s.units.list.length, 1); u.mem.sawn = 2; g.step(3); assert.equal(u.state, 'fallen'); assert.ok(!u.mem.ride); g.step(200); assert.ok([...g.shots.values()].every(k => k.what !== 'knife')); } finally { g.free(); }
 });

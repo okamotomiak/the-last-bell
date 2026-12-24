@@ -37,3 +37,4 @@ test('the wyvern hurts nobody until it stands on the ground, and not on ground s
     const land = g.log.find(e => e.type === 'slam' && e.id === u.id)!; assert.ok(land); assert.ok(g.us.home.every(o => Math.hypot(o.home[0] - land.pos[0], o.home[2] - land.pos[2]) > 1.4));
   } finally { g.free(); }
 });
+test('a wyvern that comes down out of reach walks over and bites', () => { const g = stage(null, [['guard', 0, -2]]); try { const a = g.us.home[0]; a.hp = a.maxHp = 50; const u = g.us.recruit('wyvern', 0, 9); assert.ok(g.step(1500, () => !u.mem.ride && u.mem.idle), g.told()); let walked = 0; assert.ok(g.step(900, () => { walked += +/^Stalking/.test(u.reason); return a.hp < 50; }), g.told()); assert.ok(g.step(900, () => a.hp < 48), g.told()); } finally { g.free(); } });

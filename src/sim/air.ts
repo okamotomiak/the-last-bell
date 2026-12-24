@@ -132,8 +132,14 @@ function wyvern(us: Units, u: Person): boolean {
   if (!m.ride) { // on its feet: jaws and wings only now
     const near = us.foe(u, 2.5, o => o.state !== 'retreat' && !flyer(o)); u.face = null;
     if (near) {
-      m.idle = t; m.job = 'own'; us.go(u, { x: u.x, z: u.z, r: .5, why: 'Standing over them' }); us.root(u); u.face = us.at(near); us.note(u, 'fight', `Snapping at ${us.name(near)}`); const shove = Math.floor((Number(m.blows ?? 0)) % 3) === 2;
+      m.idle = t; m.stalk = undefined; m.job = 'own'; us.go(u, { x: u.x, z: u.z, r: .5, why: 'Standing over them' }); us.root(u); u.face = us.at(near); us.note(u, 'fight', `Snapping at ${us.name(near)}`); const shove = Math.floor((Number(m.blows ?? 0)) % 3) === 2;
       us.swing(u, shove ? 96 : 80, shove ? WING.shove : ANIM.strike, () => { m.blows = Number(m.blows ?? 0) + 1; for (const o of foes(us, u, o => far(o, u) < (shove ? 2.9 : 2.6) && Math.abs(us.feet(o) - us.feet(u)) < 1.2 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < (shove ? 1.4 : .5)).slice(0, shove ? 9 : 1)) { const d: V3 = [o.x - u.x, 0, o.z - u.z]; if (!shove) us.hurt(o, 2, u.id, 'Bitten by a wyvern', 'cut', undefined, d); us.quit(o); if (o.hp > 0 && !o.mem.ride) us.push(o, d, shove ? 4.4 : 2.4, u.id); } }, near); return true;
+    }
+    // nobody within reach: it walks, on its hind feet and the knuckles of its wings, to whoever is closest
+    const prey = us.foe(u, 8, o => o.state !== 'retreat' && !flyer(o) && !o.mem.ride && Math.abs(us.feet(o) - us.feet(u)) < 1.2);
+    if (prey && t >= Number(m.balk ?? 0)) {
+      if (u.goal && u.plannedAt > 0 && !u.ok || t - Number(m.stalk ?? t) > 5 * HZ) { m.balk = t + 6 * HZ; m.stalk = undefined; } // it cannot get there on foot
+      else { m.stalk ??= t; m.job = 'own'; us.go(u, { x: prey.x, z: prey.z, r: 1.9, why: `Stalking ${us.name(prey)}` }); us.note(u, 'fight', `Stalking ${us.name(prey)}`); return true; }
     }
     if (t - Number(m.idle ?? t) < 2.5 * HZ && m.idle !== undefined) { us.root(u); m.job = 'own'; return true; }
     if (t < Number(m.retry ?? 0)) return false; const at = quarry(us, u); if (!at) { m.retry = t + 3 * HZ; return false; } if (Math.hypot(at[0] - u.x, at[2] - u.z) < 1.5) { m.retry = t + 3 * HZ; return false; } [m.tx, m.ty, m.tz] = at;
