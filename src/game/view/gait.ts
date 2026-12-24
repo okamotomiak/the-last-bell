@@ -169,7 +169,7 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
   }
 }
 /** How long a person's steps are beside the recorded ones. The dead are in no hurry. */
-export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : 1);
+export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : 1);
 /** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
 export const sidestep = (way: number) => 1 - .55 * ss(Math.abs(Math.sin(way)), .2, .8);
 /** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. */

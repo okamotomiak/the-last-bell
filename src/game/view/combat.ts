@@ -242,6 +242,8 @@ function heave(p: number, d: Duel | undefined, k: number) {
   wield(mix(F[GX], -.1, go), mix(F[GY], hold, rise), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((hold - high) / .6, -.3, .5)), rise), mix(F[GW], .22, u * go), mix(F[GO], 1.5, go)); // turned a little past him: the drawn club trails the pose by a tick or two
   // Nothing stops that much wood: it drags arms, shoulders and hips on round with it, and he has to catch himself with a step.
   toward(on, .42, head ? 1.1 : .92, .06, head ? -.2 : .2, 3, 1.6); // level where it takes a head, else it sinks low
+  // Its head drags low along the ground before he has it up again.
+  if (!head) { const sag = Math.sin(PI * clamp((p - .64) / .36, 0, 1)); F[GY] -= .1 * sag; F[GP] += .5 * sag; F[TP] += .12 * sag; }
   const drag = on * shows; F[TY] += .42 * drag; F[OW] += .3 * drag; F[TP] += .16 * Math.sin(PI * v) * shows; F[HY] += .05 * Math.sin(PI * v);
   toward(rest, F0[GX], F0[GY], F0[GZ], F0[GP], F0[GW], F0[GO]);
   // One hand is enough for him. The free arm goes ahead of the chest as the club goes back, is flung down and behind as it comes round,
