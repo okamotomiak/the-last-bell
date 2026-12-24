@@ -5,7 +5,7 @@ import { frameAt, pose, POSE } from '../src/game/recording.ts';
 import { faces } from '../src/game/view/swarmed.ts';
 import { J, LH, LK, RH, RK } from '../src/game/view/people.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
-import { ANIM, QQ, STRIDE } from '../src/sim/tune.ts';
+import { ANIM, QQ, QS, STRIDE } from '../src/sim/tune.ts';
 import { drawn, flown, killed, together } from './wings.lab.ts';
 
 type Drawn = Awaited<ReturnType<typeof drawn>>;
@@ -48,4 +48,17 @@ test('an eagle with somebody in its claws heaves with every stroke on legs of it
 test('the upper leg of a dead wyvern goes slack last and comes to lie on the ground', async () => {
   const d = await drawn(killed('wyvern'), 'wyvern-1'), foot = (t: number) => { d.draw(t); return Math.max(d.joint('toe2L').y, d.joint('toe2R').y); };
   assert.ok(foot(290) < .1, `hangs in the air: ${foot(290)}`);
+});
+test('bats in a swarm do not jump when somebody among them goes down, and never turn round in one tick, dead or alive', async () => {
+  const bat = (n: number) => flown('batSwarm', 400, t => ({ x: .5 * Math.sin(t * .05 + n * 2), y: .5, z: .5 * Math.cos(t * .05 + n * 2), code: n === 1 && t >= 300 ? ANIM.down : 19.5 })), r = together(flown('batSwarm', 400, t => ({ y: 0, code: t < 200 ? 0 : ANIM.down })), bat(1), bat(2));
+  Object.assign(r.bodies[0], { id: 'archer-1', type: 'archer', side: 'home', dims: [.25, .57, .25] }); r.bodies[1].id = 'batSwarm-1'; r.bodies[2].id = 'batSwarm-2'; r.events.push({ tick: 200, type: 'down', id: 'archer-1' } as never, { tick: 300, type: 'down', id: 'batSwarm-1' } as never);
+  for (const id of ['batSwarm-1', 'batSwarm-2']) { const d = await drawn(r, id); let was: Vector3 | undefined, yaw = 0; for (let t = 60; t < 330; t++) { const m = d.draw(t), p = m.position.clone(), to = 2 * Math.atan2(m.quaternion.y, m.quaternion.w); if (was && t < 300) assert.ok(p.distanceTo(was) < .5, `${id} jumps ${p.distanceTo(was)} m at ${t}`); if (was) assert.ok(Math.abs(Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw))) < .7, `${id} turns ${to - yaw} at ${t}`); was = p; yaw = to; } }
+});
+test('an archer among bats comes round slowly however long it is since his last blow or until the next', () => {
+  const r = swarm(t => t * .1); for (const f of r.frames) f.xf[STRIDE + 8] = Math.round(QS / 2 * (f.tick < 60 || f.tick > 330 ? 0 : 1 + (f.tick < 90 ? (f.tick - 60) / 50 : f.tick > 240 ? Math.min(.99, (f.tick - 225) / 50) : .3)));
+  const at = (t: number) => { const a = new Float32Array(POSE); pose(r, 1, t, frameAt(r, t), a); faces(r, r.bodies[1], t, a); return 2 * Math.atan2(a[4], a[6]); };
+  for (let t = 40; t < 380; t++) { const by = at(t) - at(t - 1), turn = Math.abs(Math.atan2(Math.sin(by), Math.cos(by))); assert.ok(turn < .2, `turns ${turn} at ${t}`); }
+});
+test('the feet of a wyvern that lands reach for the ground and are not there at once', async () => {
+  const d = await drawn(flown('wyvern', 200, t => ({ y: Math.max(0, 2.8 - t * 2.4 / 60), code: t < 70 ? 14.3 : 0 })), 'wyvern-1'); let was: Vector3 | undefined; for (let t = 50; t < 100; t++) { d.draw(t); const p = d.joint('toe2L'); if (was) assert.ok(p.distanceTo(was) < .2, `${p.distanceTo(was)} m at ${t}`); was = p; }
 });
