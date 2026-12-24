@@ -11,7 +11,7 @@ const { smoothstep: s, clamp } = T.MathUtils, TAU = Math.PI * 2;
 /** The rail round the platform, measured from the recorded body: how far to the side, behind, ahead, and how high. */
 export const RAIL = [.75, DECK + HIGH - .03, -1.25, .45] as const;
 /** While its rules have them hold on: from and to which part of a deed. */
-const HOLD: Partial<Record<Deed, [number, number]>> = { ram: [.3, .85], toss: [.3, .8], bellow: [0, .6] };
+const HOLD: Partial<Record<Deed, [number, number]>> = { ram: [.3, .85], toss: [.3, .8], bellow: [0, .6], kneel: [0, .97] };
 /** What a beast is doing under them. */
 export interface Under { id: string; deed?: Deed; u: number; /** seconds dead, or -1 */ dead: number; phase: number; going: number }
 /** Their own ways: at the front rail with both hands, down on one knee with one hand on the side and the bow held in, and low at the back with the arms spread.
@@ -37,7 +37,8 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   const post = postAt(x, z), way = WAYS[post], own = hash(b.id.length * 31 + b.id.charCodeAt(b.id.length - 1), post), span = b.deed && HOLD[b.deed], late = way.late + .07 * own;
   c.slung = 0; let w = 1, q = -1, h = -1;
   if (b.dead >= 0) { w = s(b.dead, late * .7, late * .7 + .2); q = b.dead - .1; }
-  else if (span && b.deed) { const T1 = DEED[b.deed] / HZ, t = (b.u - span[0]) * T1; const on = s(t, late, late + .24), left = (span[1] - b.u) * T1; h = on * s(left, way.early, way.early + .22); w = b.deed === 'ram' ? on * s(left, way.early * .2, way.early * .2 + .5) : h; q = b.deed === 'bellow' ? -1 : (b.u - LANDS) * T1; }
+  else if (span && b.deed) { const T1 = DEED[b.deed] / HZ, t = (b.u - span[0]) * T1; const on = s(t, late, late + .24), left = (span[1] - b.u) * T1; h = on * s(left, way.early, way.early + .22); w = b.deed === 'ram' ? on * s(left, way.early * .2, way.early * .2 + .5) : h; q = b.deed === 'bellow' || b.deed === 'kneel' ? -1 : (b.u - LANDS) * T1; }
+  if (b.deed === 'kneel') { h = Math.max(0, w); w *= .55; } // it goes down slowly: they lean into the slope with their hands on the rail, but do not crouch as before a blow
   if (h < 0) h = w; // after a ram he pushes himself up slowly, and his hands stay on the wood till he is nearly up
   // the blow goes through the boards into each of them a little later than the last
   q -= .025 * post; const back = b.deed === 'ram' && b.dead < 0 ? s(b.u, .41, .5) * (1 - s(q, -.06, .02)) : 0, thrown = b.deed === 'ram' && b.dead < 0 ? s(q, 0, .09) * (1 - s(q, .2 + .1 * post, .65 + .15 * post)) : 0, jolt = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0, shiver = .02 * Math.sin(b.u * 60 + post * 2) * w;
@@ -64,7 +65,7 @@ export function sway(b: Under, x: number, z: number, out: Float32Array, shot = 0
   out[0] = [.02, .15, -.09][post] + .09 * k * big * Math.sin(2 * a + .6); out[1] = .17 * k * big * Math.sin(a); out[2] = [.07, .34, .24][post] + k * (.02 + .44 * (.5 + .5 * Math.sin(2 * a)) ** 3) * big; // each footfall jolts him down on to bent knees, and he comes up again slowly
   // between two shots: up on his toes over the rail to see where it went, hunkered down behind the boards, or leaning back on one leg to rest
   // and all of that is over as soon as they have to hold on
-  const held = b.dead >= 0 ? s(b.dead, 0, .2) : b.deed && HOLD[b.deed] ? s(b.u, 0, .15) * (1 - s(b.u, .9, 1)) : 0, idle = (s(shot, .6, .8) + 1 - s(shot, .02, .16)) * (1 - held); out[0] += [.24, .16, -.16][post] * idle; out[1] += [-.05, .04, .16][post] * idle; out[2] += [-.05, .16, 0][post] * idle;
+  const held = b.dead >= 0 ? s(b.dead, 0, .2) : b.deed && b.deed !== 'kneel' && HOLD[b.deed] ? s(b.u, 0, .15) * (1 - s(b.u, .9, 1)) : 0, idle = (s(shot, .6, .8) + 1 - s(shot, .02, .16)) * (1 - held); out[0] += [.24, .16, -.16][post] * idle; out[1] += [-.05, .04, .16][post] * idle; out[2] += [-.05, .16, 0][post] * idle;
   return out;
 }
 const ease = (k: number) => { const c = clamp(k, 0, 1); return c * c * (3 - 2 * c); };

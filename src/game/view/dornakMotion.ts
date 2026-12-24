@@ -103,7 +103,7 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
 /** Down on its knees it waits: the ribs go slowly out and in, the head sinks with each breath out, and now and then head and tail are laid another way. */
 function rest(w: number, time: number) {
   const air = Math.sin(time * TAU / 3.4), n = Math.floor(time / 2.7), lay = (k: number) => hash(n - 1, k) + (hash(n, k) - hash(n - 1, k)) * s(time / 2.7 - n, .1, .5) - .5;
-  p.breath += w * .05 * air; p.y += w * .02 * air; p.neck -= w * .06 * air; p.head += w * (.1 * Math.sin(time * TAU / 3.4 - .7) + .16 * lay(1)); p.headYaw += w * .3 * lay(2); p.headRoll += w * .2 * lay(3); p.tailYaw += w * .6 * lay(4); p.curl += w * .3 * lay(5);
+  p.breath += w * .1 * air; p.y += w * (.05 + .05 * air); p.pitch -= w * .025 * air; p.roll += w * .03 * (lay(6) + .3 * air); p.neck -= w * .11 * air; p.head += w * (.14 * Math.sin(time * TAU / 3.4 - .7) + .16 * lay(1)); p.headYaw += w * .3 * lay(2); p.headRoll += w * .2 * lay(3); p.tailYaw += w * .6 * lay(4); p.curl += w * .3 * lay(5);
 }
 /** Seconds in which its chest falls to the ground. */
 const DROPS = .34;
@@ -349,6 +349,8 @@ export class Dornaks {
   hang(q: T.Quaternion) { if (this.turn) q.premultiply(tiltQ.setFromAxisAngle(up, this.turn)); if (this.tip) q.premultiply(tiltQ.setFromAxisAngle(this.way, this.tip * s(1 - 2 * (q.x * q.x + q.z * q.z), 0, 1))); }
   /** The board and the place on it of whoever `ride` was last asked about. */
   private under?: Board; private sx = 0; private sz = 0; private off = 0;
+  /** Whether he holds on: told to brace, or as it goes down on its knees and the boards tip under him. */
+  holds(code: number) { return code === ANIM.cower || code === 0 && this.under!.deed === 'kneel' && this.under!.u < .97; }
   /** How he holds on up there with his feet here. */
   brace(feet: T.Matrix4) { return brace(this.hold, this.under!, this.under!.at, feet, this.sx, this.sz); }
   /** Whether he lowers his bow after this shot, since it kneels to let them off. One does so sooner than the next. */
@@ -371,7 +373,7 @@ export class Dornaks {
       c.slung = s(u, .03, .08); const over = swell(u, 0, .05, .06, .12); c.left.lerp(O.set(.2, 1.42, .02), over);
       // bent low while the rail is at his knees, stretched out when it is over his head
       point.set(side * RAIL[0], RAIL[1], z).applyMatrix4(B.at).applyMatrix4(M2); const near = grip * (1 - s(point.y, .35, 1.35)), land = swell(u, .84, .89, .92, 1.04); // his knees take it, his back stays up: bent over he would butt it in the flank
-      c.lean = .1 + 1.2 * near + .06 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.9 * land + .25 * swell(u, .5, .62, .74, .84);
+      c.lean = .1 + .62 * near + .06 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.9 * land + .25 * swell(u, .5, .62, .74, .84);
       // the leg by the rail goes over first and then the other
       const one = swell(u, .12, .2, .26, .32), two = swell(u, .31, .38, .43, .5), l = side > 0 ? 1 : 0;
       // Then one boot stays on its foothold while he comes down past it, and the other finds the next one below
