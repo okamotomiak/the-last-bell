@@ -70,7 +70,7 @@ test('mauling somebody it rears up and strikes them, and between blows its head 
   for (const e of hits) {
     for (const dt of [-14, 8, 16]) { const d = near(e, e.tick + dt); assert.ok(d > .4, `${d.toFixed(2)} m from the middle of its victim ${dt} ticks from the blow`); }
     const d = near(e, e.tick); assert.ok(d < .5, `${d.toFixed(2)} m short at the blow`); for (const n of ['padL', 'padR']) assert.ok(v.joint(n).y < .12, `${n} ${v.joint(n).y.toFixed(2)} m up at the blow`);
-    v.draw(e.tick - 14); const up = v.joint('head').y; v.draw(e.tick + 8); assert.ok(up - v.joint('head').y > .3, 'no weight behind it');
+    v.draw(e.tick - 8); const up = v.joint('head').y; v.draw(e.tick + 8); assert.ok(up - v.joint('head').y > .3, 'no weight behind it');
   }
 });
 
@@ -452,5 +452,13 @@ test('going up, a hind paw is set on the stone before the body heaves, and betwe
     const pace = y.slice(1).map((h, i) => h - y[i]), peak = Math.max(...pace); let heaves = 0, up = false, walks = 0, up2 = 0;
     pace.forEach((q, i) => { if (!up && q > .5 * peak) { up = true; heaves++; } if (up && q < .2 * peak) up = false; if (q > .5 * peak) { up2++; if (feet[i] === 2) walks++; } });
     assert.ok(heaves >= 3 && heaves <= 4, `${id}: ${heaves} heaves`); assert.ok(walks > .65 * up2, `${id}: both hind paws hold through ${walks} of the ${up2} ticks it heaves`);
+  }
+});
+test('before a blow it sinks on to its haunches and then heaves itself up, one forepaw after the other, instead of standing upright at once', async () => {
+  const v = await drawn(battle(0, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 2); assert.equal(hits.length, 2);
+  for (const h of hits) {
+    const y: number[] = [], paws: number[][] = []; for (let t = h.tick - 34; t < h.tick - 4; t++) { v.draw(t); y.push(v.joint('chest').y); paws.push(['pawL', 'pawR'].map(n => v.joint(n).y)); }
+    const lo = Math.min(...y), at = y.indexOf(lo), hi = Math.max(...y), cross = (k: number) => y.findIndex((q, i) => i > at && q > lo + k * (hi - lo)), up = (i: number) => paws.findIndex((q, t) => t > at && q[i] > .7);
+    assert.ok(lo < .85, `its chest is ${lo.toFixed(2)} m up when it is lowest`); assert.ok(cross(.95) - cross(.05) >= 14, `it is upright ${cross(.95) - cross(.05)} ticks after it was down`); assert.ok(Math.abs(up(0) - up(1)) >= 3, `its forepaws leave the ground ${Math.abs(up(0) - up(1))} ticks apart`);
   }
 });
