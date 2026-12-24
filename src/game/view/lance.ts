@@ -41,11 +41,11 @@ export interface Lance { held: boolean; /** ticks since it broke, or since he le
 export function lanceOf(r: Recording | null | undefined, b: BodyMeta, tick: number): Lance {
   const run = r ? chargeOf(r, b) : undefined, l: Lance = { held: !run || tick < run.tick, gone: run ? tick - run.tick : -1, broke: !!run && run.foe >= 0, by: 0, pitch: 0, yaw: 0, slide: 0, lift: 0, bend: 0 };
   if (r && run && l.held && run.foe >= 0) { // the arm follows the pose by a few ticks, so it is told a little early
-    const to = chest(r, b, run.foe, Math.min(run.tick, tick + 3)); if (to) { reachFor(to); l.lift = lift; l.by = seg(l.gone, -46, -14); l.yaw = clamp(Math.atan2(to.x, to.z), -.95, .95); l.pitch = -Math.atan2(to.y, Math.hypot(to.x, to.z)); const near = REACH + .1 - to.length(); l.bend = .2 * seg(near, .25, .95); l.slide = clamp(near - .1 * seg(near, .15, .75), 0, .95); l.pitch -= .5 * l.bend; } }
+    const to = chest(r, b, run.foe, Math.min(run.tick, tick + 3)); if (to) { reachFor(to); l.lift = lift; l.by = seg(l.gone, -46, -14); l.yaw = clamp(Math.atan2(to.x, to.z), -.95, .95); l.pitch = -Math.atan2(to.y, Math.hypot(to.x, to.z)); const near = REACH + .1 - to.length(); l.bend = .055 * seg(near, .1, .6); l.slide = clamp(near - .1 * seg(near, .15, .75), 0, .95); l.pitch -= .5 * l.bend; } }
   return l;
 }
 /** The point on its way to him, once sit() has laid the lance along the horse. */
-export function levels(l: Lance, low: number) { const by = l.by * Math.min(1, low * 1.5); J[GP] = mix(J[GP], l.pitch, by); J[GW] = mix(J[GW], l.yaw, by); J[GX] += .3 * l.lift * by; J[GY] += l.lift * by; J[TP] += .12 * by; J[TY] += .3 * l.yaw * by; }
+export function levels(l: Lance, low: number) { const by = l.by * Math.min(1, low * 1.5); J[GP] = mix(J[GP], l.pitch, by); J[GW] = mix(J[GW], l.yaw, by); J[GX] += .3 * l.lift * by - .04 * by; J[GY] += l.lift * by; J[TP] += .12 * by; J[TY] += .3 * l.yaw * by; }
 /** The blow throws his shoulder and his back against the high saddle; the stump goes, and the hand goes to the hilt. */
 export function rocked(l: Lance) {
   const n = l.gone; if (n < 0 || n > 60) return; const back = (l.broke ? 1 : .2) * seg(n, -1, 5) * (1 - seg(n, 9, 54));

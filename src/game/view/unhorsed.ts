@@ -31,7 +31,7 @@ export function fallOf(r: Recording, b: BodyMeta, onset: number): Fall | null {
 /** What the pose needs of it: seconds since the blow, which side, where the ground is, and where the bow goes that he lets go of. */
 export const tumble = { t: -1, left: false, /** how far he lies on a side, not on his back or his face, 0..1 */ side: 0, floor: 0, bow: new Vector3(), way: 0, /** how far through its fall the bow is, 1 as it strikes, and on from there */ fell: 0 };
 /** Moves the soles `at` and the `turn` of a dead rider from the tumbling capsule to a man thrown over the flank. True while there is such a fall. */
-const OPENS = 7, HAND = new Vector3(), SIZE = new Vector3(), LIES = new Quaternion(), HELD = new Quaternion(), X = new Vector3(), Y = new Vector3(), Z = new Vector3(), M = new Matrix4();
+const OPENS = 7, /** how high the ground throws him up again */ HOP = .11, HAND = new Vector3(), SIZE = new Vector3(), LIES = new Quaternion(), HELD = new Quaternion(), X = new Vector3(), Y = new Vector3(), Z = new Vector3(), M = new Matrix4();
 /** Where the bow is, thrown a little ahead and to his left out of the opening hand. */
 function flies(r: Recording, f: Fall, onset: number, tick: number) {
   if (!pose(r, f.horse, onset, frameAt(r, onset), B)) return; const yaw = heading(B), c = Math.cos(yaw), s = Math.sin(yaw), x = B[0], z = B[2], t = Math.max(0, tick - onset - OPENS) / HZ, y = f.seat + .3, land = Math.sqrt(2 * (y - f.deep) / 9.8), u = Math.min(t, land) + .08 * (1 - Math.exp(-8 * Math.max(0, t - land))), hop = Math.max(0, t - land) / .2, up = hop < 1 ? .5 * hop * (1 - hop) : hop < 1.6 ? .3 * (hop - 1) * (1.6 - hop) : 0;
@@ -53,7 +53,7 @@ export function unhorsed(r: Recording, b: BodyMeta, onset: number, tick: number,
   W.copy(D).multiplyScalar(Math.sin(tilt)).setY(Math.cos(tilt)).lerp(U, late).normalize(); turn.premultiply(q.setFromUnitVectors(U, W));
   // he comes down on the back of that shoulder and rolls over it
   turn.premultiply(q.setFromAxisAngle(W, (f.left ? -.85 : .85) * seg(n, 6, 30) * (1 - seg(n, DOWN, DOWN + 24))));
-  let x = a[0], z = a[2]; const drop = Math.max(0, n - 9) / HZ, y = mix(Math.max(f.rest, f.seat - 4.9 * drop * drop), a[1], late);
+  let x = a[0], z = a[2]; const drop = Math.max(0, n - 9) / HZ, up = clamp((n - 9 - Math.sqrt(Math.max(0, f.seat - f.rest) / 4.9) * HZ) / 14, 0, 1), y = mix(Math.max(f.rest, f.seat - 4.9 * drop * drop), a[1], late) + HOP * 4 * up * (1 - up);
   tumble.floor = f.deep; if (pose(r, f.horse, tick, frameAt(r, tick), B)) { // down the side of the horse, as long as he is beside it
     const yaw = heading(B), c = Math.cos(yaw), s = Math.sin(yaw), dx = x - B[0], dz = z - B[2], way = f.left ? 1 : -1, over = way * (dx * c - dz * s), along = Math.abs(dx * s + dz * c);
     const by = (.95 * seg(n, 4, 30) - over) * (1 - seg(along, .9, 1.7)) * (1 - seg(n, 55, 100)); x += way * c * by; z -= way * s * by;
