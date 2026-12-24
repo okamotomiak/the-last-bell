@@ -1,16 +1,23 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
+import { stirs } from './rises.ts';
+import { SETTLES, under } from './shooting.ts';
+import { FLINT, WICK } from './footPoses.ts';
+import { heels } from './pikework.ts';
+import { strikes } from './unhorsed.ts';
+import { clods } from './clods.ts';
 import { SWIM } from '../../sim/zombear.ts';
 import { CHEST } from './dornakMotion.ts';
 import { Climbs } from './zombearMotion.ts';
 import { ARMED, BEATS, STUMPS, fateAt, closed, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
 import { tornOff } from './creatureLimbs.ts';
 import { jerked, maw, teeth } from './bites.ts';
-import { bowled, grounded, lifted, shoved } from './deaths.ts';
+import { STRIKES, bowled, grounded, lifted, shoved } from './deaths.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
 import { MOAT, inRect } from '../../sim/model.ts';
+import { ANIM } from '../../sim/tune.ts';
 import { hash } from '../../sim/math.ts';
 import { POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
@@ -116,11 +123,12 @@ function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.
 const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 export const cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')];
-const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
+const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cEARTH = ['#4d3a26', '#66503a', '#3b2d1e', '#4a3b28'].map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
 /** Blood hanging in the air is darker than drops of it. */
 /** What is left in a dead bear: nearly black, and too thick to spurt. */
 const cFOUL = [lin('#1f0f0c'), lin('#150b0a'), lin('#2c1510')];
+const cCLOD = [lin('#5a4630'), lin('#6e573b'), lin('#46362a')];
 const cFOAM = [lin('#f4fafa'), lin('#dcebed')];
 const cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
 
@@ -132,6 +140,11 @@ const BRAKES = 23;
 export function planted(r: Recording, e: Recording['events'][number], buf: Float32Array) {
   const at = e.tick - BRAKES, slot = e.claws && indexOf(r).slot.get(e.id); if (slot === undefined || r.bodies[slot].type !== 'zombear' || at < 6 || !pose(r, slot, at - 6, frameAt(r, at - 6), buf)) return -1;
   const x = buf[0], z = buf[2]; pose(r, slot, at, frameAt(r, at), buf); return Math.hypot(buf[0] - x, buf[2] - z) < .25 ? -1 : at; // it came at a walk
+}
+const HE = new Float32Array(POSE);
+/** The blow is noted in the heart of the post: where the wood flies from is its face, on the side of whoever strikes. */
+function bark(r: Recording, e: { from: number; to: number; tick: number }, at: readonly number[]) {
+  if (!pose(r, e.from, e.tick, frameAt(r, e.tick), HE)) return at; const x = HE[0] - at[0], z = HE[2] - at[2], by = (r.bodies[e.to]!.dims[0] + .04) / Math.max(.1, Math.hypot(x, z)); return [at[0] + x * by, at[1], at[2] + z * by];
 }
 export class Particles {
   mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
@@ -233,6 +246,21 @@ export class Particles {
       else this.put(SPARK, px, py, pz, .034 * w * power, cFOAM[i % 2], .9, 0, 0, 0, v * Math.cos(a), up - 9.8 * t, v * Math.sin(a), .035);
     }
   }
+  /** A keg of powder: the flash, then a ball of fire, and only out of that the smoke. */
+  private blast(p: readonly number[], s: number, k: number) {
+    const flash = 1 - s / .13, fire = s / .5; if (flash > 0) { this.put(HALO, p[0], p[1], p[2], this.reduced ? 1 : 1.5, cMORTAR[0], (this.reduced ? .4 : .85) * flash, 1); this.put(PUFF, p[0], Math.max(p[1], .8 + 3 * s), p[2], .75 + 3 * s, WHITE, flash, 1); }
+    if (fire < 1) for (let i = 0; i < (this.reduced ? 5 : 11); i++) { const a = i * 2.4 + k, out = (i ? .25 + .75 * hash(k, 40 + i) : 0) * (1 - (1 - fire) ** 3), up = (.2 + .9 * hash(k, 60 + i)) * fire, wide = .3 + .5 * Math.sqrt(fire); this.put(PUFF, p[0] + Math.cos(a) * out, Math.max(wide * .95, p[1] - .2 + up + (i % 3) * .3 * fire), p[2] + Math.sin(a) * out, wide, fire < .25 ? cMORTAR[1] : fire < .55 ? cGLOW[i % 2] : cFIRE[i % 2], .95 * (1 - fire) ** .7, 1, a, hash(k, i)); }
+    this.sparks(p, s, k, 30, cGLOW, 6, .7, 1.4); this.chips(p, s, k, 16, cWOOD, 5.5, .06); const late = s - .16; if (late <= 0) return;
+    // powder smoke is pale and comes in lumps: seven of them round the keg, two with soot in them, each going its own way
+    for (let i = 0; i < 7; i++) { const a = i * 2.4 + k, o = i ? .42 : 0, far = o + late * (.5 + .5 * hash(k, 70 + i)) * Math.exp(-late); this.dust([p[0] + Math.cos(a) * far, p[1] - .35 + i % 3 * .42, p[2] + Math.sin(a) * far], late, k + i * 11, 5, i % 4 === 1 ? cSMOKE : cPOWDER, .95, .82, (i % 4 === 1 ? .5 : .85) * Math.min(1, late * 5), 1.1 + .3 * (i % 3), 2.4); }
+    this.dust([p[0], .1, p[2]], late, k + 5, 14, cDUST, 3.4, .8, .35, .3, 1.4);
+  }
+  /** The end of a fuse as it burns: a white point in a glow, sparks that fly off it and a thread of smoke. */
+  private spits(f: { x: number; y: number; z: number }, time: number, struck = false) {
+    const on = .8 + .2 * Math.sin(time * 47), n = struck ? 5 : 8; this.put(HALO, f.x, f.y, f.z, (struck ? .05 : .075) * on, cGLOW[0], .55, 1); this.put(HALO, f.x, f.y, f.z, .026, WHITE, 1, 1);
+    for (let j = 0; j < (this.reduced ? 3 : n); j++) { const c = time / .24 + j / n, id = Math.floor(c), t = (c - id) * .24, a = hash(id, j) * 6.283, v = .5 + .8 * hash(id, j + 31), up = 1.5 * hash(id, j + 57); this.put(SPARK, f.x + Math.cos(a) * v * t, f.y + (up - 4.9 * t) * t, f.z + Math.sin(a) * v * t, .017, cMORTAR[j % 2], 1 - t / .24, 1, 0, 0, v * Math.cos(a), up - 9.8 * t, v * Math.sin(a), .022); }
+    if (!struck) for (let j = 0; j < (this.reduced ? 1 : 4); j++) { const u = (time * 1.3 + j / 4) % 1; this.put(PUFF, f.x + .08 * Math.sin(j * 2 + time), f.y + .05 + .55 * u, f.z, .03 + .08 * u, cPOWDER[j % 3], .3 * (1 - u), 0, u * 2, j / 4); }
+  }
   /** What held the join that is breaking now. Lines and catches have none. */
   private kind?: string;
   private event(e: SimEvent, s: number, k: number) {
@@ -248,7 +276,7 @@ export class Particles {
         if (e.masonry) { this.dust(p, s, k, 11, cSTONE, 0.85, 0.8); this.chips(p, s, k, 15, cSTONE, 2.8, 0.07); break; }
         this.dust(p, s, k, 9, cDUST, 0.32, 0.38, 0.55, 0.34); this.chips(p, s, k, 6, cROPE, 1.3, 0.024); break;
       case 'smoulder': // a fuse spits and a cracked bell shakes the dust up: neither burns like a house
-        if (e.id.startsWith('powderGoblin')) { this.sparks(p, s, k, 9, cGLOW, 1.6, .5, 4); break; }
+        if (e.id.startsWith('powderGoblin')) break; /* what burns is the fuse on its back, see spits */
         if (e.id.startsWith('necromancer')) { this.dust([p[0], .08, p[2]], s, k, 10, cDUST, 1.6, .4, .3, .15, 1.2); break; }
         this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
       case 'ruin': this.dust(p, s, k, 18, cDUST, 1.9, 0.86, 0.6); this.chips(p, s, k, 18, cWOOD, 3.6, 0.08); break;
@@ -283,24 +311,23 @@ export class Particles {
         } else this.chips(p, s, k, 7, cWOOD, 2.1, 0.042, 0, 0.5, 1.1);
         break;
       case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
-      case 'slam': this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
-      case 'blast': this.put(HALO, p[0], p[1], p[2], 2.6 * Math.min(1, .4 + s * 6), cGLOW[0], Math.max(0, .9 - s * 5), 1); 
-        // powder smoke is pale and comes in lumps: seven of them round the keg, two with soot in them, each going its own way
-        for (let i = 0; i < 7; i++) { const a = i * 2.4 + k, o = i ? .42 : 0, far = o + s * (.5 + .5 * hash(k, 70 + i)) * Math.exp(-s); this.dust([p[0] + Math.cos(a) * far, p[1] - .35 + i % 3 * .42, p[2] + Math.sin(a) * far], s + .05, k + i * 11, 5, i % 4 === 1 ? cSMOKE : cPOWDER, .95, .82, i % 4 === 1 ? .5 : .85, 1.1 + .3 * (i % 3), 2.4); }
-        this.dust([p[0], .1, p[2]], s, k + 5, 14, cDUST, 3.4, .8, .35, .3, 1.4); this.sparks(p, s, k, 30, cGLOW, 6, .7, 1.4); this.chips(p, s, k, 16, cWOOD, 5.5, .06); break;
+      case 'slam': if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
+      case 'blast': this.blast(p, s, k); break;
       case 'shatter': this.dust(p, s, k, 12, cSTONE, 1.3, 0.6, 0.45); this.chips(p, s, k, 28, cSTONE, 5, 0.08); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
       case 'doused': this.dust(p, s, k, 12, cSTEAM, 0.6, 0.6, 0.45, 2.2, 1.9); break;
       case 'part': if (e.id.startsWith('golem')) break; this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
       case 'wrecked': this.dust(p, s, k, 22, cDUST, 2.2, 1.2, 0.5, 0.9, 2.4); this.chips(p, s, k, 40, cWOOD, 5, 0.09); break;
       case 'trap': this.dust(p, s, k, 9, cDUST, 0.9, 0.5, 0.4); break;
-      case 'down': if (e.id.startsWith('dornak')) { if ((s -= CHEST) > 0) { const low = [p[0], Math.max(.1, p[1] - .95), p[2]]; this.dust(low, s, k, 18, cDUST, 2.6, .95, .6, .6, 1.6); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); } } else if (p[1] > 0 && !e.id.startsWith('zombear') /* it is still on its feet, and gets its own dust as it lands */) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
+      case 'down': if (e.id.startsWith('wyvern')) { if (p[1] < 1.6 && (s -= 52 / 60) > 0) this.heap(p, s, k); break; } if (e.id.startsWith('dornak')) { if ((s -= CHEST) > 0) { const low = [p[0], Math.max(.1, p[1] - .95), p[2]]; this.dust(low, s, k, 18, cDUST, 2.6, .95, .6, .6, 1.6); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); } } else if (p[1] > 0 && !e.id.startsWith('zombear') /* it is still on its feet, and gets its own dust as it lands */) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
       case 'ignite': this.sparks(p, s, k, 14, cGLOW, 2.4, 0.8, 1); break;
       case 'repair': this.sparks(p, s, k, 6, cMORTAR, 1.8, 0.4); break;
       case 'docked': this.dust(p, s, k, 10, cDUST, 1.3, 0.6, 0.4); this.chips(p, s, k, 8, cWOOD, 2, 0.05); break;
       case 'fired': this.dust([p[0], Math.max(0.15, p[1] - 1), p[2]], s, k, 8, cDUST, 1.3, 0.55, 0.28); break;
     }
   }
+  /** Half a tonne of wyvern on the ground: dust all round it, no cold light. */
+  private heap(p: readonly number[], s: number, k: number) { const low = [p[0], Math.max(.08, p[1] - .8), p[2]]; this.dust(low, s, k, 20, cDUST, 2.6, .9, .55, .4, 1.4); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); }
   /** A golem's fists, or the golem itself, coming down: dust along the ground, broken stone, and on a full slam a ring of cold light. */
   private slam(p: readonly number[], s: number, k: number, power: number, beast = false) {
     const w = .5 + power * .7, pale = beast ? cDUST : cPALE; // no cold light in a beast's blow
@@ -318,6 +345,29 @@ export class Particles {
     // It is driven out from under it all round. A cloud that begins inside the body would be cut off along its hide.
     const [x, y, z, , sin, , cos] = this.buf, f = 2 * Math.atan2(sin, cos), s = (tick - at) / HZ, out = .8 * (1 - Math.exp(-3 * s));
     for (let i = 0; i < 16; i++) { const a = f + (i + hash(at, i)) * Math.PI / 8, far = 1 + .5 * hash(at, i + 40) + out; this.dust([x + Math.sin(a) * far, Math.max(.05, y - .7), z + Math.cos(a) * far], s, at * 7 + i, 1, cDUST, .3, .3 + .4 * hash(at, i + 80), .36, .3, 1.4); }
+  }
+  /** Every step of the siege giant beats dust out of the ground. */
+  trodden(steps: readonly (readonly number[])[], tick: number) { for (const p of steps) { const s = (tick - p[3]) / HZ, k = Math.round(p[3] * 7 + p[0] * 31); if (s < 0 || s > 1.2) continue; this.dust(p, s, k, 16, cDUST, 1.25, .75, .7, .45, 1.2); this.chips([p[0], p[1] + .05, p[2]], s, k, this.reduced ? 2 : 9, cCLOD, 1.9, .045); } }
+  /** What his hand sweeps up with the men, and what the stone and his foot throw up as he hurls. */
+  private sweeps(b: BodyMeta, r: Recording, tick: number) {
+    const q = this.buf; if (tick < b.born || tick >= b.died || !pose(r, b.slot, tick, frameAt(r, tick), q)) return; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, swat = code === ANIM.strike; if (!swat && code !== ANIM.roof) return;
+    const s = (p - (swat ? .5 : .57)) * (swat ? 104 : 76) / HZ; if (s < 0 || s > 1.2) return; const at = Math.round(tick - s * HZ), yaw = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), n = this.reduced ? 4 : 14, y = Math.max(.06, q[1] - 2);
+    for (let i = 0; i < n; i++) { const late = s - .012 * i; if (late < 0) continue; const w = yaw + (swat ? .9 - 1.9 * i / n : (hash(at, i) - .5) * 5), d = (swat ? 1.9 : .8) + .5 * hash(at, i + 20) + .9 * (1 - Math.exp(-3 * late)); this.dust([q[0] + Math.sin(w) * d, y, q[2] + Math.cos(w) * d], late, at + i, 1, cDUST, .5, .7, .55, .5, 1.1); }
+    if (swat) this.chips([q[0] + Math.sin(yaw) * 2, y + .1, q[2] + Math.cos(yaw) * 2], s, at, this.reduced ? 3 : 14, cDUST, 3.5, .05);
+  }
+  /** The grappler comes down off the wall: a puff from under her boots as they strike. */
+  private alights(r: Recording, b: BodyMeta, tick: number) {
+    const q = this.buf; if (tick < b.born || tick >= b.died || !pose(r, b.slot, tick, frameAt(r, tick), q)) return; const p = q[8] - ANIM.leap; if (p < .53 || p >= 1) return;
+    const s = (p - .53) * 96 / HZ, at = [q[0], Math.max(.06, q[1] - .78), q[2]], k = Math.round(tick - s * HZ); this.dust(at, s, k, 14, cDUST, .8, .34, .6, .3, .85); this.chips(at, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03);
+  }
+  /** The siege giant goes down: earth from under the knee, and then all along the length of him. */
+  private topple(r: Recording, b: BodyMeta, tick: number) {
+    const down = indexOf(r).down.get(b.id), q = this.buf, { slot, id } = b; if (down === undefined || tick < down + STRIKES || tick > down + 600) return; const s = (tick - down - STRIKES) / HZ;
+    if (s < 1.6 && pose(r, slot, down, frameAt(r, down), q)) { const p = [q[0], Math.max(.05, q[1] - 2), q[2]]; this.dust(p, s, down, this.reduced ? 5 : 14, cDUST, 2, .8, .5, .5, 1.3); this.chips(p, s, down, this.reduced ? 2 : 10, cDUST, 2.6, .05); }
+    const at = grounded(r, id); if (at === undefined || tick < at || tick > at + 120 || !pose(r, slot, at, frameAt(r, at), q)) return;
+    const u = (tick - at) / HZ, x = 2 * (q[3] * q[4] - q[6] * q[5]), z = 2 * (q[4] * q[5] + q[6] * q[3]), n = this.reduced ? 10 : 40, out = 1.9 * (1 - Math.exp(-3 * u));
+    for (let i = 0; i < n; i++) { const along = ((i + hash(at, i)) / n * 2 - 1) * 2.1, side = i % 2 ? 1 : -1, far = side * (.55 + .4 * hash(at, i + 40) + out); this.dust([q[0] + x * along + z * far, Math.max(.05, q[1] - .3), q[2] + z * along - x * far], u, at * 7 + i, 1, cDUST, .7, .9 + .8 * hash(at, i + 80), .72, .8, 1.7); }
+    this.chips([q[0] + x, Math.max(.05, q[1] - .3), q[2] + z], u, at, this.reduced ? 4 : 22, cDUST, 4, .06);
   }
   /** Earth goes forward from under both forepaws as it digs them in. */
   private brakes(r: Recording, tick: number) {
@@ -440,6 +490,7 @@ export class Particles {
         if (stage < .04) continue;
       }
       if (!f.r && f.k < .08) {
+        if (Math.abs(f.k - WICK) < 1e-4 || Math.abs(f.k - FLINT) < 1e-4) { this.spits(f, time, f.k < .03); continue; }
         const w = f.k < .04 ? .5 : 1; // a wick on a helmet
         this.put(HALO, f.x, f.y, f.z, .21 * w, cGLOW[0], .56 * w, 1);
         this.put(FLAME, f.x, f.y + .025 * w, f.z, .069 * w, cFIRE[0], .95, 1, 0, time * .33);
@@ -639,7 +690,8 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
-    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick);
+    if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 20 * by, cEARTH, 2.1 * by, .032, vx, 1, vz); this.dust(p, s, k + 3, 7 * by, cDUST, .6, .55, .62 * by, .55, .9); });
+    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
     if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);
@@ -658,6 +710,7 @@ export class Particles {
       if (e.result === 'parry') this.sparks([e.pos[0], e.pos[1] + .12, e.pos[2]], age, key, 6, cMORTAR, 2.7, .17, 9);
       if (e.result === 'chop') {
         if (r.bodies[e.to]?.kind === 'stone') this.chips(e.pos, age, key, 5, cMORTAR, 1.7, .024);
+        else if (r.bodies[e.from]?.type === 'sapper') { const at = bark(r, e, ix.chops.get(r.bodies[e.to]!.id) ?? e.pos); this.chips(at, age, key, 12, cWOOD, 2.4, .055, .5); this.dust(at, age, key, 3, cMORTAR, .3, .12, .3, .1, .4); }
         else this.chips(e.pos, age, key, 6, cWOOD, 2.2, .035);
       }
       if (e.result === 'block') this.chips(e.pos, age, key, 4, cWOOD, 1.35, .021);
@@ -674,7 +727,7 @@ export class Particles {
     }
     pen.reset(); for (const s of ix.shotList) { if (s.what) continue; // drawn with whoever threw it
       const end = s.end, age = tick - s.born; if (age < 0 || tick > end + 240) continue; const stuck = tick > end, t = (Math.min(tick, end) - s.born) / HZ; const target = s.hit ? r.bodies[ix.slot.get(s.hit) ?? -1] : undefined; if (age > 900) continue;
-      const x = s.from[0] + s.vel[0] * t + (s.acc[0] * t * t) / 2, y = s.from[1] + s.vel[1] * t + (s.acc[1] * t * t) / 2, z = s.from[2] + s.vel[2] * t + (s.acc[2] * t * t) / 2; this.d.set(s.vel[0] + s.acc[0] * t, s.vel[1] + s.acc[1] * t, s.vel[2] + s.acc[2] * t); const sp = this.d.length() || 1; this.d.divideScalar(sp);
+      const start = s.from[1] - (age < SETTLES ? under(r.bodies[ix.slot.get(s.by) ?? -1]?.type, age) : 0), x = s.from[0] + s.vel[0] * t + (s.acc[0] * t * t) / 2, y = start + s.vel[1] * t + (s.acc[1] * t * t) / 2, z = s.from[2] + s.vel[2] * t + (s.acc[2] * t * t) / 2; this.d.set(s.vel[0] + s.acc[0] * t, s.vel[1] + s.acc[1] * t, s.vel[2] + s.acc[2] * t); const sp = this.d.length() || 1; this.d.divideScalar(sp);
       if (target && tick >= end && tick < end + 22) {
         const u = (tick - end) / HZ;
         const shield = target.kind === 'unit' && ix.wounds.get(target.id)?.some(w => w.part === 'shield' && w.tick === end);
@@ -690,13 +743,13 @@ export class Particles {
           const delta = j * .009, a = t - delta;
           if (a < 0) break;
           const sx = s.from[0] + s.vel[0]*a + .5*s.acc[0]*a*a;
-          const sy = s.from[1] + s.vel[1]*a + .5*s.acc[1]*a*a;
+          const sy = start + s.vel[1]*a + .5*s.acc[1]*a*a;
           const sz = s.from[2] + s.vel[2]*a + .5*s.acc[2]*a*a;
           this.put(SPARK, sx,sy,sz, .025, cGLOW[1], .9 - .08*j, 1, 0, 0, this.d.x,this.d.y,this.d.z,.27);
           this.put(PUFF, sx,sy + .008*j,sz, .05 + .009*j, cSMOKE[1], .38 - .028*j, 0, j, hash(s.id,j));
         }
       }
-      if (s.fire && tick < end + 60) for (let j = 0; j < 9; j++) { const tj = t - j * 0.009, k = stuck ? 1 - (tick - end) / 60 : 1; if (tj < 0) break; const fx = s.from[0] + s.vel[0] * tj + (s.acc[0] * tj * tj) / 2, fy = s.from[1] + s.vel[1] * tj + (s.acc[1] * tj * tj) / 2, fz = s.from[2] + s.vel[2] * tj + (s.acc[2] * tj * tj) / 2; this.put(FLAME, fx, fy + j * 0.015, fz, 0.095 * (1 - j / 11) * (0.8 + 0.4 * hash(tick | 0, j)), cFIRE[j % 2], 0.9 * k * (1 - j / 9), 1, 0, hash(tick | 0, j + 9), stuck ? 0 : -this.d.x, stuck ? 1 : -this.d.y, stuck ? 0 : -this.d.z, 0.12); }
+      if (s.fire && tick < end + 60) for (let j = 0; j < 9; j++) { const tj = t - j * 0.009, k = stuck ? 1 - (tick - end) / 60 : 1; if (tj < 0) break; const fx = s.from[0] + s.vel[0] * tj + (s.acc[0] * tj * tj) / 2, fy = start + s.vel[1] * tj + (s.acc[1] * tj * tj) / 2, fz = s.from[2] + s.vel[2] * tj + (s.acc[2] * tj * tj) / 2; this.put(FLAME, fx, fy + j * 0.015, fz, 0.095 * (1 - j / 11) * (0.8 + 0.4 * hash(tick | 0, j)), cFIRE[j % 2], 0.9 * k * (1 - j / 9), 1, 0, hash(tick | 0, j + 9), stuck ? 0 : -this.d.x, stuck ? 1 : -this.d.y, stuck ? 0 : -this.d.z, 0.12); }
     }
   }
   dispose() { this.soft.geometry.dispose(); (this.soft.material as THREE.Material).dispose(); this.soft.dispose(); this.mesh.geometry.dispose(); const m = this.mesh.material as THREE.ShaderMaterial; m.uniforms.uTex.value.dispose(); m.uniforms.uFire.value.dispose(); m.dispose(); this.mesh.dispose(); this.arrows.dispose(); }

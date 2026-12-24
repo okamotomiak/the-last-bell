@@ -12,15 +12,16 @@ const TRAINED = new Set(['footman', 'captain', 'guard', 'shield', 'axeman', 'kni
 
 /** Fills own for gait.ts. pace: the eased speed, for a person of ordinary size. brake: how hard they pull up. */
 export function carriage(type: string, seed: number, pace: number, brake: number, loaded: boolean) {
-  own.pitch = own.roll = own.wind = own.rock = own.wide = own.dip = own.nod = own.loll = own.warp = own.drag = own.stiff = own.drop = own.flat = own.limp = 0; own.bad = -1; own.swing = 1;
+  own.pitch = own.roll = own.wind = own.rock = own.wide = own.dip = own.nod = own.loll = own.warp = own.drag = own.stiff = own.drop = own.flat = own.limp = own.pump = own.quick = own.push = own.loose = 0; own.bad = -1; own.swing = 1;
   const go = seg(pace, .3, 1.4), run = seg(pace, 1.3, 2.3), a = trait(seed, 1), b = trait(seed, 2), c = trait(seed, 3), d = trait(seed, 4);
   // Whoever comes heavily needs more to stop.
-  const heavy = type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake * Math.max(1, heavy - .2); own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
-  // The dead limp on into whatever they do next, for as long as the stride takes to fade. Dropped at once, the hips would jump back from the lurch.
-  if (loaded && type !== 'zombie') return;
+  const heavy = type === 'siegeGiant' ? 2 : type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake * Math.max(1, heavy - .2); own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
+  if (type === 'ladder') own.pump = .4 * go;
+  // The dead limp on into whatever they do next, for as long as the stride takes to fade. Dropped at once, the hips would jump back from the lurch. So does the goblin that stops to light its fuse come up out of its stoop.
+  if (loaded && type !== 'zombie' && type !== 'powderGoblin') return;
   if (type === 'orc' || type === 'orcbow') {
     // Low behind the axe, on wide feet. The orc's own stride already throws itself from shoulder to shoulder.
-    own.pitch += (.18 + .12 * a) * go + .08 * run; own.nod = .62 * own.pitch; own.dip += .025 * b * go - .015 * run; own.wide = (.05 + .02 * c) * go + .02 * run;
+    own.pitch += (.06 + .12 * a) * go; own.nod = .62 * own.pitch; own.dip += .025 * b * go - .015 * run; own.wide = (.05 + .02 * c) * go + .02 * run;
     own.wind = (.08 + .12 * d) * go; own.rock = (.02 + .06 * b) * go;
   } else if (type === 'zombie') {
     own.bad = seed * 997 % 1 > .5 ? 1 : 0; // the same as in tread
@@ -29,8 +30,17 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.drop = (.1 + .05 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = 1 * go;
     own.pitch += mix(.04, .52, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.09 + .16 * trait(seed, 7)) * go; own.rock = .1 * go;
     own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.24 + .4 * trait(seed, 9)); own.limp = .3 + .18 * trait(seed, 12); own.nod = mix(-.3, .3, trait(seed, 10));
+  } else if (type === 'siegeGiant') {
+    // All that weight goes over on to each foot in turn, the knee gives under it, and the head comes after.
+    own.pitch += .1 * go; own.nod = .3 * own.pitch; own.dip += .07 * go; own.wide = .07 * go; own.wind = .42 * go; own.rock = .66 * go; own.limp = .14 * go; own.loose = .75 * seg(pace, .1, .4);
+  } else if (type === 'powderGoblin') {
+    // Bent double under the keg, on short wide steps.
+    own.pitch += 1 * go; own.nod = .7 * own.pitch; own.dip += .12 * go; own.wide = .13 * go; own.wind = .38 * go; own.rock = .62 * go; own.limp = .16 * go; own.quick = .5 * run;
+  } else if (type === 'stealthGrappler') {
+    own.pitch += .1 * go + .16 * run; own.nod = .8 * own.pitch; own.wind = .2 * go + .25 * run; own.rock = .05 * go; own.push = .3 * run;
   } else if (TRAINED.has(type)) {
-    own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run; own.dip -= .025 * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
+    // Four metres of ash are carried upright: whoever leans has the point in the ground.
+    own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run - (type === 'pikeman' ? .17 * go : 0); own.dip -= .025 * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
     own.wind = (.14 + .12 * d) * go + .1 * run; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go + 1.1 * run; own.loll = (trait(seed, 5) - .5) * .14 * go;
   }
 }

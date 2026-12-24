@@ -171,8 +171,8 @@ export function pose(r: Recording, slot: number, tick: number, fi: number, out: 
     x = A[o + 8] * k,
     y = B[o + 8] * k;
   out[7] = (A[o + 7] + (B[o + 7] - A[o + 7]) * u) / QS;
-  // poses and burning are coded in whole steps, so a step between two frames must not be blended
-  out[8] = Math.floor(x / (unit ? 1 : 2)) === Math.floor(y / (unit ? 1 : 2)) && Math.abs(y - x) < 0.5 ? x + (y - x) * u : u < 0.5 ? x : y;
+  // poses and burning are coded in whole steps, so a step between two frames must not be blended, nor one back to the start of the next blow
+  out[8] = Math.floor(x / (unit ? 1 : 2)) === Math.floor(y / (unit ? 1 : 2)) && y - x < 0.5 && x - y < 0.2 ? x + (y - x) * u : u < 0.5 ? x : y;
   out[9] = ((A[o + 9] % LOST) + ((B[o + 9] % LOST) - (A[o + 9] % LOST)) * u) / QS;
   out[10] = Math.floor(A[o + 9] / LOST);
   return true;

@@ -5,7 +5,7 @@ import { ANIM, type Exchange } from '../../sim/tune.ts';
 import { clings, dogPose, type DogPose } from './dogPose.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
-export interface Duel {
+export interface Duel { /** below 1 while a pikeman still comes out of the wall of points, see leaves() */ enters?: number;
   swing?: Exchange;
   incoming?: Exchange;
   bite?: DogPose;
@@ -54,6 +54,7 @@ export class Duels {
   private next = new Map<number, Exchange>();
   private began = new Map<number, Exchange>();
   private home = new Map<number, Exchange>();
+  /** Who winds up at the next frame. They are drawn at it a tick or two before the recording says so, and stay on guard meanwhile. */ private soon = new Set<number>();
   private active = new Map<number, Duel>();
   private people: Near[] = [];
   clear() { this.active.clear(); }
@@ -80,6 +81,7 @@ export class Duels {
     this.next.clear();
     this.began.clear();
     this.home.clear();
+    this.soon.clear();
     const events = ix.exchanges;
     // Only one weapon and one shield per person. In a crowd, give the
     // closest contact in time priority over the next attacker's wind-up.
@@ -87,7 +89,7 @@ export class Duels {
       const e = events[i];
       if (e.bear) continue;
       if (e.tick > tick + LEAD) break;
-      if (e.tick > tick) { if (e.result !== 'chop' && !this.next.has(e.from) && this.latest.get(e.from)?.result === 'windup') this.next.set(e.from, e); continue; }
+      if (e.tick > tick) { if (e.result === 'windup' && e.tick < tick + 3) this.soon.add(e.from); if (e.result !== 'chop' && !this.next.has(e.from) && this.latest.get(e.from)?.result === 'windup') this.next.set(e.from, e); continue; }
       if (e.result === 'windup') this.began.set(e.from, e);
       if (e.result !== 'chop' && !(r.bodies[e.from]?.animal === 'dog' && clings(events, i, tick))) this.latest.set(e.from, e);
       if (e.result === 'hit') this.home.set(e.from, e);
@@ -183,7 +185,7 @@ export class Duels {
       const had = this.active.get(p.slot);
       // Hewing at a wall or a gate, they mind that.
       const mine = this.latest.get(p.slot);
-      if (p.code === ANIM.strike && !had?.swing && !(mine && tick - mine.tick < 60)) continue;
+      if (p.code === ANIM.strike && !had?.swing && !(mine && tick - mine.tick < 60) && !this.soon.has(p.slot)) continue;
       // A wind-up counts for the one it will land on, not for the one it was meant for, or they would turn as it lands.
       const aim = mine?.result === 'windup' ? this.next.get(p.slot)?.to ?? mine.to : mine?.to;
       let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, best = 0, foe = '', ax = 0, az = 0, walls = 0, foes = 0;

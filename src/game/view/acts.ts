@@ -1,0 +1,38 @@
+// What is heard of the giant, the grappler, the goblin and the necromancer at the moments of what they do, read off the recorded act.
+import { ANIM } from '../../sim/tune.ts';
+import { frameAt, pose, POSE, since, type Recording } from '../recording.ts';
+import type { SoundName } from '../sound.ts';
+import { CAUGHT, STRIKES, SWINGS, TOLLS } from './footPoses.ts';
+import { riseOf } from './rope.ts';
+import { ropeSounds } from './ropework.ts';
+
+/** How far the act is when it is heard, what, how loud, how high, and how hard the ground shakes. */
+type Cue = readonly [number, SoundName, number, number, number?];
+const swings = (n: number): Cue => [((n + .5) * Math.PI + TOLLS) / SWINGS, 'knell', n % 2 ? .65 : .75, n % 2 ? .66 : .72];
+const ACTS: Record<string, Record<number, readonly Cue[]>> = {
+  siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.4, 'swing', .9, .85], [.56, 'thud', .7, .7, .25], [.56, 'boulder', .6, .8]] },
+  stealthGrappler: { [ANIM.work]: [[.927, 'scuff', .3, 1]] /* the second boot on the top of the wall */, [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.53, 'land', .5, .95], [.56, 'scuff', .2, 1.1]], [ANIM.crank]: [[.46, 'effort', .16, 1.35], [.5, 'whoosh', .28, 1.7]] },
+  sapper: { [ANIM.strike]: [[.4, 'effort', .2, .9], [.86, 'wrench', .32, 1]] },
+  powderGoblin: { [ANIM.wall]: [[STRIKES[0], 'flint', 1, 1.08], [STRIKES[1], 'flint', 1.3, .96], [CAUGHT, 'fuse', .8, 1], [.62, 'paw', .3, 1.4], [.8, 'paw', .4, 1.3]] },
+  necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5].map(swings) },
+};
+/** Ticks after one of the dead is called: the earth stirs under its fingers, it growls low, and scrapes a leg in under it. */
+const WAKES: readonly (readonly [number, SoundName, number, number])[] = [[2, 'earthstir', .5, 1], [3, 'stir', .6, 1], [20, 'growl', .4, .62], [42, 'stir', .7, .85], [70, 'groan', .3, .8]];
+const A = new Float32Array(POSE), B = new Float32Array(POSE);
+export interface Heard { name: SoundName; vol: number; rate: number; shake: number; x: number; y: number; z: number }
+/** Everything of theirs that begins after tick a and by tick b. */
+export function actSounds(r: Recording, a: number, b: number): Heard[] {
+  const out: Heard[] = []; if (b <= a || b - a > 60) return out; const fa = frameAt(r, a), fb = frameAt(r, b);
+  for (const m of r.bodies) {
+    const acts = m && ACTS[m.type ?? '']; if (!acts || m.born > b || m.died <= b || !pose(r, m.slot, b, fb, B)) continue;
+    const code = Math.floor(B[8] + 1e-3), cues = acts[code];
+    if (code === ANIM.work && m.type === 'stealthGrappler' && B[8] % 1 < .99 && m.born <= a && pose(r, m.slot, a, fa, A)) {
+      const hook = r.shots.filter(s => s.what === 'hook' && s.by === m.id && s.end !== null && s.end <= b).at(-1); if (hook) ropeSounds(riseOf(hook, A[1]) / .96, riseOf(hook, B[1]) / .96, (name, vol, rate) => out.push({ name, vol, rate, shake: 0, x: B[0], y: B[1], z: B[2] }));
+    } if (!cues) continue;
+    // an act that was not on yet, or has begun over again, is heard from its beginning
+    const p = B[8] - code, q = m.born <= a && pose(r, m.slot, a, fa, A) && Math.floor(A[8] + 1e-3) === code && A[8] - code <= p ? A[8] - code : -1;
+    for (const [at, name, vol, rate, shake = 0] of cues) if (at > q && at <= p) out.push({ name, vol, rate, shake, x: B[0], y: B[1], z: B[2] });
+  }
+  for (let i = since(r.events, a - 71); i < r.events.length && r.events[i].tick <= b; i++) { const e = r.events[i]; if (e.type === 'spawn' && /from the dead/.test(e.observed)) for (const [late, name, vol, rate] of WAKES) if (e.tick + late > a && e.tick + late <= b) out.push({ name, vol, rate, shake: 0, x: e.pos[0], y: e.pos[1], z: e.pos[2] }); }
+  return out;
+}

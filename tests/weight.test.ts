@@ -26,7 +26,7 @@ Object.assign(globalThis, {
   Request: class extends Request { constructor(u: string | URL | Request, o?: RequestInit) { super(typeof u === 'string' && u[0] === '/' ? 'http://game' + u : u, o); } },
 });
 /** One of ours against one of theirs who walks in, as the battle records it. */
-function fight(kind: 'guard' | 'knight', foe: 'footman' | 'troll' | 'orc' | 'shield' = 'footman', away = .55, ticks = 320) {
+function fight(kind: 'guard' | 'knight', foe: 'footman' | 'troll' | 'orc' | 'shield' | 'zombie' = 'footman', away = .55, ticks = 320) {
   const bp = D('sandbox', []);
   bp.seed = 2;
   bp.units = [{ id: kind + '-1', kind, x: 0, y: 0, z: -.6, yaw: 0 }];
@@ -328,4 +328,21 @@ test('struck by one man while another already winds up, he does not jump from on
   }
   if (process.env.SHOW) console.log(most, where);
   assert.ok(most < .13, `his hips jump ${most} m: ${where}`);
+});
+
+test('after the blow the free arm of a troll sinks back slowly instead of whipping round', async () => {
+  const r = fight('guard', 'troll', 1.2), s = await stage(r), id = r.bodies.find(b => b.type === 'troll')!.id, slot = r.bodies.findIndex(b => b.id === id);
+  const hit = indexOf(r).exchanges.find(e => e.from === slot && e.result === 'hit')!; let was: number | undefined, fast = 0;
+  for (let t = hit.tick - 30; t < hit.tick + 60; t++) { s.draw(t); const lx = s.of(id).pose[LX]; if (t > hit.tick + 16) fast = Math.max(fast, Math.abs(lx - was!)); was = lx; }
+  if (process.env.SHOW) console.log(fast);
+  assert.ok(fast < .08, `the arm swings by ${fast} in a tick`);
+  s.p.dispose();
+});
+
+test('a zombie that reaches somebody goes into its first blow still bent forward', async () => {
+  const r = fight('guard', 'zombie', 2.2), w = await watch(r, 'zombie-1'), bent: number[] = []; let hit = 0;
+  for (let t = 94; t < 318 && !hit; t++) { const d = w.see(t); if (!d) continue; const c = d.chest.elements; bent.push(Math.atan2(-c[9], Math.hypot(c[8], c[10]))); if (d.code === ANIM.strike) hit = t; }
+  for (let t = hit + 1; t < hit + 12; t++) { const c = w.see(t)!.chest.elements; bent.push(Math.atan2(-c[9], Math.hypot(c[8], c[10]))); }
+  const last = bent.slice(-14), jerk = Math.max(...last.slice(1).map((v, i) => Math.abs(v - last[i]))); if (process.env.SHOW) console.log('bent from', hit, last.map(v => v.toFixed(2)).join(' '));
+  assert.ok(hit, 'it never struck'); assert.ok(jerk < .06, `the trunk comes up by ${jerk.toFixed(2)} in one tick`); assert.ok(last.at(-1)! > last[0] - .2, `it stands up from ${last[0].toFixed(2)} to ${last.at(-1)!.toFixed(2)}`);
 });

@@ -25,6 +25,10 @@ test('steps fade with distance and out of sight, and orcs stomp where men tread'
   const bow = (z: number): Noise => ({ ...step('archer', z), what: 'draw', speed: 0 });
   assert.ok(vol(bow(-6), 7e4)[1] < .25 * vol(bow(3), 8e4)[1], 'a bow drawn behind the camera does not drown the one in front');
 });
+test('pikemen are heard in ranks, each in his own boots, and other crowds are not', () => {
+  const count = (type: string, at: number) => { const all: [string, number, number][] = [], hear = listen(at, all); for (let t = 0; t < 120; t += 10) hear([step(type, t % 20 ? 4 : 2)], t); return all.filter(x => x[0] === 'tread').length; };
+  assert.ok(count('pikeman', 11e4) >= 11 && count('villager', 12e4) < 9, `${count('pikeman', 13e4)} ${count('villager', 14e4)}`);
+});
 test('over a wall a man is heard at the edge and as he lands, a crowd only now and then', () => {
   const over = (what: 'edge' | 'land', type = 'footman', z = 5): Noise => ({ ...step(type, z), what, speed: 1 });
   const one: [string, number, number][] = [], hear = listen(9e4, one); hear([over('edge')], 0); hear([over('land')], 130);
@@ -52,4 +56,8 @@ test('Dornak is heard at every forefoot, a running dead bear once for each pair 
 test('a ladder creaks on the shoulder and not once it is put down, and a bear treads heavier than a dog', () => {
   const names = (type: string, at: number) => { const h: [string, number, number][] = []; listen(at, h)([step(type, 4)], 0); return h.map(x => x[0]); };
   assert.ok(names('bar', 11e6).includes('flex')); assert.ok(!names('ladder', 12e6).includes('flex')); assert.ok(names('bear', 13e6).includes('plod')); assert.ok(!names('dog', 14e6).includes('plod'));
+});
+test('war horses at a gallop roll on, one through the other, and are felt more than heard', () => {
+  const all: [string, number, number][] = [], hear = listen(15e4, all), n: Noise = { ...step('warhorse', 6), speed: 5.4 }; for (let t = 0; t < 120; t += 5) hear([{ ...n, z: 6 + 2 * (t / 5 % 3) }], t);
+  const deep = all.filter(x => x[0] === 'plod'), ring = all.filter(x => x[0] === 'hoof'); assert.ok(deep.length >= 20, `${deep.length} of 24 hooves`); assert.ok(deep[0][1] > ring[0][1] && deep[0][1] > .45 && deep[0][2] < .7, `${deep[0]}`);
 });

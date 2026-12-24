@@ -1,5 +1,6 @@
 // How a body goes down before it lies there. The battle owns where it is and which way it tips; this is what it does on the way.
 // Everything comes from the recording and the tick, so a rewind shows the same death.
+import { bowDown, DOWN, fallOf } from './unhorsed.ts';
 import type * as THREE from 'three';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, hash, wrap } from '../../sim/math.ts';
@@ -17,6 +18,7 @@ import { REEL } from './giant-data.ts';
 import { woman } from './cast.ts';
 import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 import { giantAct } from './reinforcePoses.ts';
+import { REELS } from './giantFall.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -227,6 +229,10 @@ export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: numbe
 
 interface Rest { down: number; read: number; at?: number }
 const rests = new WeakMap<Recording, Map<string, Rest>>();
+/** The necromancer, in seconds after the blow: a knee strikes, he goes over (from before that), he lies, and his staff lies with the bell. staffFall.ts draws it. */
+export const KNEELS = .48, TIPS = .3, LIES = 1.04, CLANKS = 1.12;
+/** Ticks from his death until the siege giant's knee strikes the ground, see giantFall.ts. */
+export const STRIKES = 60;
 /** Ticks from its death until the drawn zombie bear lies on the ground. */
 export const BEAR_LANDS = 40;
 /** And from there until its chest heaves for the last time. */
@@ -288,15 +294,24 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     const f = gore ? fateAt(r, e.id, b) : undefined, cry = f?.flung ? f.tick : f?.maul && !f.maul.dog ? e.tick + BITE : e.tick;
     if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(wild ? { e, name: wild[0], vol: wild[1], rate: wild[2] * rate } : beast ? { e, name: 'roar', vol: 1, rate: .42 } : she && gore ? { e, name: 'shriek', vol: .42, rate: .94 + .6 * (rate - .9) } /* the takes are louder than those of a man */ : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : she ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
-    const bare = bear && f?.off === 'head', at = f?.flat ? undefined : lands(r, e.id, gore); if (at === undefined) continue;
-    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ out.push({ e, name: big || mute || she ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
+    const knee = e.tick + STRIKES; if (type === 'siegeGiant' && knee > a && knee <= b && !f?.flat && !f?.flung) out.push({ e, name: 'thud', vol: .9, rate: .6 });
+    if (type === 'siegeGiant' && !f?.flat && !f?.flung) for (const [, lands] of REELS) { const at = e.tick + Math.round(lands * HZ); if (at > a && at <= b) out.push({ e, name: 'golem-step', vol: .8, rate: .9 }); }
+    if (type === 'necromancer' && !f?.flat && !f?.flung && !f?.half && !f?.maul) { for (const [s, name, vol, rate] of BELLMAN) { const at = e.tick + Math.round(s * HZ); if (at > a && at <= b) out.push({ e, name, vol, rate }); } continue; }
+    const bare = bear && f?.off === 'head', at = f?.flat ? undefined : fallOf(r, who!, e.tick) ? e.tick + DOWN : lands(r, e.id, gore); if (at === undefined) continue;
+    if (type === 'wyvern') { const down = wyvernDown(e.tick, at); if (down > a && down <= b) out.push({ e, name: 'beastfall', vol: 1.1, rate: 1 }); if (down + 10 > a && down + 10 <= b) out.push({ e, name: 'wingdrag', vol: .5, rate: 1 }); /* the upper wing slides down over it */ if (down + 20 > a && down + 20 <= b) out.push({ e, name: 'thud', vol: .22, rate: 1.15 }); /* the end of the tail comes down last */ continue; }
+    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ if (type === 'siegeGiant' && !mute) out.push({ e, name: 'topple', vol: 1.1 }, { e, name: 'beastfall', vol: .55, rate: .9 }); else out.push(type === 'siegeGiant' ? { e, name: 'topple', vol: 1.1 } : { e, name: fallOf(r, who!, e.tick) ? 'bodyfall' : big || mute || she || wild ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : type === 'batSwarm' ? .12 : .55, rate: big ? .7 : 1 }); }
+    const off = !f?.flat && fallOf(r, who!, e.tick); if (off) for (const [t, name, vol, rate] of [[13, 'whinny', .55, 1], [bowDown(off), 'bowdrop', type === 'mountedArcher' ? .4 : 0, 1], [100, 'snort', .42, 1]] as const) if (vol && e.tick + t > a && e.tick + t <= b) out.push({ e, name, vol, rate });
     if (bear && !bare && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }
   return out;
 }
+/** His knees, the length of him, his staff, and the cracked bell on the ground. */
+const BELLMAN: readonly (readonly [number, SoundName, number, number])[] = [[KNEELS, 'thud', .35, 1.15], [LIES, 'fall', .5, 1], [CLANKS, 'stick', .6, .7], [CLANKS, 'knell', .5, 1.12]];
 /** How the beasts among the reinforcements cry out, where a person would: which sound, how loud, how high. */
-const BEASTS: Record<string, readonly [SoundName, number, number] | undefined> = { wyvern: ['roar', 1, .6], griffin: ['roar', .8, 1.1], giantEagle: ['roar', .6, 1.7], harpy: ['roar', .7, 1.5], batSwarm: ['roar', .15, 2.4], warhorse: ['roar', .7, .85], bayHorse: ['roar', .6, .95] };
+const BEASTS: Record<string, readonly [SoundName, number, number] | undefined> = { wyvern: ['screech', 1, .72], griffin: ['eagle', .9, .7], giantEagle: ['eagle', .75, .9], harpy: ['screech', .6, 1.2], batSwarm: ['screech', .12, 2], warhorse: ['roar', .7, .85], bayHorse: ['roar', .6, .95] };
+/** When its chest strikes the ground, see WyvernRig.fall: it stands a while before it goes over. */
+const wyvernDown = (hit: number, landed: number) => Math.max(hit + 52, landed + 8);
 /** Someone with a voice, on dry land. */
 export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: string }) => e.type === 'down' && who?.kind === 'unit' && !who.animal && who.type !== 'golem' && who.type !== 'warg' && !WET.test(e.inferred ?? '');
 /** A club is faster than what it hits: the body goes with it for a moment, instead of the club passing through. Metres along the blow. */

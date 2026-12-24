@@ -1,9 +1,17 @@
 // How the reinforcements hold themselves: poses that nobody else in the game has. Each is worked out from the recorded act and the
 // moment in it, so a jump in the replay shows the same. setPose calls this once the ordinary pose is laid out.
 import { ANIM } from '../../sim/tune.ts';
-import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GE, GX, GY, GZ, GP, GW, GO, GR, GL, ST, PR, PL } from './people.ts';
-import { HURL, IDLE, LIFT, SWAT } from './giant-data.ts';
-import { ALIGHT, CLIMB, FLICK, FLIP, REST } from './grappler-data.ts';
+import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GE, GX, GY, GZ, GP, GW, GO, GR, GL, WL, ST, PR, PL, RA, LA, sway } from './people.ts';
+import { hung, type Beset } from './wings.ts';
+import { IDLE } from './giant-data.ts';
+import { REST } from './grappler-data.ts';
+import { alights, flips, giantLoads, giantSwats, lights, rings, shelters, laden, staffWalk, thrower } from './footPoses.ts';
+import { hauls } from './ropework.ts';
+import { casts, springs, waits } from './knifework.ts';
+import { roundTo, type Aim } from './horseArcher.ts';
+import { levels, rocked, type Lance } from './lance.ts';
+import { crouched, gives, between, driven, jolted, keepsLow, lowered, shoulders, stabs } from './pikework.ts';
+import { biteAt, pointAt } from './sapwork.ts';
 import { AIM, FETCH, KICK, LAY, LEVELLED, LOPE, RAISE, READY } from './crossbow-data.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
@@ -16,25 +24,34 @@ type Rows = readonly (readonly number[])[]; const HELD = [24, 25, 26, 27, 28, 47
 function drill(rows: Rows, u: number, by = 1, body = by) {
   if (body) giantAct(rows, u, body); const x = clamp(u, 0, 1) * (rows.length - 1), i = Math.min(Math.floor(x), Math.max(0, rows.length - 2)), a = rows[i], b = rows[Math.min(i + 1, rows.length - 1)]; for (let n = 0; n < 7; n++) J[HELD[n]] = mix(J[HELD[n]], mix(a[19 + n], b[19 + n], x - i) / 100, by);
 }
+/** How the first rank really waits for a charge: a long low lunge, back straight, the butt in the ground behind the rear heel, the rear hand at the hip and the lead arm well along the shaft. */
+const set = [58, -60, -8, -46, 50, -8, 131, -97, -52, -39, -160, 115, -68, 95, 12, -132, 134, 0, 0, -24, 47, 36, -50, -3, -4, 40], SET: Rows = [set, set];
 /** Upright beside him while he stands, across the body, point high, on the move. The first rank sets the butt on the
  *  ground, the second levels the pike at the shoulder over the man in front. */
-function pike(code: number, p: number, amp: number, time: number, seed: number) {
-  const rear = code === ANIM.roof; J[PR] = -.36; J[PL] = .24;
+function pike(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
+  const rear = code === ANIM.roof; gives(0); J[PR] = -.36; J[PL] = .24;
   if (code !== ANIM.wall && !rear) {
-    if (code === ANIM.strike) { // somebody is past the point: he shoves them off with the shaft held across
-      const wind = seg(p, 0, .4) * (1 - seg(p, .44, .56)), hit = seg(p, .44, .56) * (1 - seg(p, .68, .98));
-      J[TP] = .06 - .12 * wind + .3 * hit; J[TY] = -.3 * wind + .35 * hit; J[LH] = -.3 - .35 * hit; J[LK] = .3 + .35 * hit; J[RH] = .15 + .2 * hit; J[RK] = .15; J[HP] = -.05;
-      return grip(-.05, 1.12 + .08 * wind - .04 * hit, .3 - .06 * wind + .22 * hit, -1.12 + .25 * hit, .5 - .3 * hit);
+    if (code === ANIM.strike) { // somebody is past the point: he shoves them off with the shaft held low across him, from the hips
+      const wind = seg(p, .05, .36) * (1 - seg(p, .4, .53)), hit = seg(p, .4, .53) * (1 - seg(p, .66, .98));
+      J[TP] = .16 - .1 * wind + .22 * hit; J[TY] = -.38 * wind + .3 * hit; J[LH] = -.45; J[LK] = .45; J[RH] = .25; J[RK] = .3; J[HP] = -.1; J[HY] = -.06; grip(-.02, .98 + .04 * wind + .06 * hit, .34 - .1 * wind + .2 * hit, -.34 - .1 * wind + .12 * hit, .95 - .15 * hit); return sway(-.1 * wind + .2 * hit);
     }
     if (code !== ANIM.move && code !== ANIM.shield && code !== ANIM.cower) return;
     const go = code === ANIM.move ? seg(amp, .1, .4) : 0, run = seg(amp, .94, 1), u = (time / 6 + seed) % 1; J[GR] = J[GL] = 1; J[GO] = 0;
-    drill(STAND, u, 1, code === ANIM.cower ? 0 : 1 - go); drill(MARCH, 0, go, 0); drill(PORT, 0, go * run, 0); return;
+    drill(STAND, u, 1, code === ANIM.cower ? 0 : 1 - go); drill(MARCH, 0, go, 0); drill(PORT, 0, go * run, 0);
+    // he walks upright, see carriage(), with the shaft drawn in against his chest and his hip
+    // every man has his own way of carrying it, higher or lower and more or less across; it dips as each boot comes down and swings with the shoulders, which go against the hips
+    if (go) { const own = seed * 53 % 1 - .5, cross = seed * 29 % 1 - .5, step = Math.sin(gait), dip = Math.cos(gait * 2 + .9); J[GP] += go * (.34 * own + .15 * dip); J[GW] += go * (.4 * cross + .035 * step); J[GY] += go * (.07 * own - .022 * dip); J[GX] += go * .05 * cross; J[TY] += go * (.24 * step + .1 * cross); J[TR] += go * .06 * step; J[HW] -= go * .2 * step; J[TP] += go * .07 * run; J[GZ] -= go * .08; J[GP] += go * .05; J[GY] += go * .06; gives(go * .04 * Math.cos(gait * 2 - .3)); }
+    return;
   }
-  const u = p > .5 ? (p - .5) * 2 : 0; J[HY] = 0; J[GR] = J[GL] = 1; J[GO] = 0; drill(rear ? LEVEL : BRACE, p / .48);
-  if (rear) { drill(HOLD, (time / 4 + seed) % 1, seg(p, .47, .49)); if (u) drill(THRUST, u); return; }
-  // Set on the ground he cannot stab: he takes it up and shoves from the hips, with as much of the other rank's thrust as there is room for down there.
-  J[GP] += .008 * Math.sin(time * 1.6 + seed * 20); if (!u) return; const out = seg(u, .3, .55) * (1 - seg(u, .62, .98)); J[OZ] += .17 * out; J[LK] += .16 * out; J[LH] -= .1 * out; J[RH] += .16 * out; J[RK] -= .3 * out; J[TP] -= .1 * out;
-  J[GZ] += .3 * out * Math.cos(J[GP]); J[GY] += .12 * out; J[GP] += .2 * out;
+  const u = p > .5 ? (p - .5) * 2 : 0, down = lowered() ? 1 : clamp(p / .48, 0, 1); J[HY] = 0; J[GR] = J[GL] = 1; J[GO] = 0;
+  if (rear) {
+    drill(LEVEL, down); shoulders(seg(down, .3, 1)); J[GP] += .008 * Math.sin(time * 1.3 + seed * 20); if (u) stabs(u, seed, true); driven(false, seg(u, 0, .25)); if (u || jolted()) keepsLow(true); return between();
+  }
+  drill(BRACE, Math.min(down, .5)); const low = seg(down, .3, 1); drill(SET, 0, low, low * crouched());
+  // Set on the ground he cannot stab: the butt comes up to his hip, the point stays where it is, and the rear foot and the hips drive it straight out and back again.
+  const w = time * .9 + seed * 20; J[HY] += .012 * Math.sin(2 * w); J[HW] += .16 * Math.sin(w); J[GP] += .008 * Math.sin(time * 1.6 + seed * 20); sway(.045 * Math.sin(w)); const by = seg(u, 0, .2) * (1 - seg(u, .84, 1));
+  if (u) { drill(LEVEL, 1, 0, .55 * by); shoulders(by); J[GY] -= .16 * by; stabs(u, seed, false); }
+  between(); driven(by < .5, seg(u, 0, .25)); if (u) keepsLow(false);
 }
 /** Rows of the crossbowman: the joints above the hips, and then the stock. */
 const STOCK = [24, 25, 26, 27, 28, 29]; // GX, GY, GZ, GP, GW, GO
@@ -52,6 +69,8 @@ function crossbow(code: number, p: number, amp: number, time: number, seed: numb
   if (code !== ANIM.shoot) return;
   const on = p < .7 ? 1 - seg(p, .57, .605) : seg(p, .815, .89); sideOn(on);
   if (p < .55) { bow(RAISE, p / .24, on); bow(AIM, (time / 4 + seed) % 1, seg(p, .2, .26)); } else if (p < .7) bow(KICK, .033 + (p - .55) / .11, on); else { bow(FETCH, (p - .83) / .07, on); bow(LAY, (p - .9) / .1, seg(p, .89, .91)); }
+  // Cheek to the stock he breathes in, lets half of it out, and holds it while he shoots. The stock goes with him.
+  const air = .06 * (seg(p, .37, .45) * (1 - seg(p, .55, .58)) - seg(p, .25, .32) * (1 - seg(p, .33, .41))); J[TP] += air * Math.cos(J[TY]); J[TR] += air * Math.sin(J[TY]); J[GZ] += .4 * air; J[GP] += .6 * air;
   // From the hip to the cheek, and out of the case again, the stock goes round the chest and not through it.
   const wide = seg(p, -.02, .01) * (1 - seg(p, .12, .22)), bolt = seg(p, .825, .85) * (1 - seg(p, .96, 1)); J[GX] -= .2 * wide + .06 * bolt; J[TY] += .3 * wide;
   // The clip's man hardly feels it. This one is thrown back, or nobody would see from the wall that he has shot.
@@ -59,6 +78,12 @@ function crossbow(code: number, p: number, amp: number, time: number, seed: numb
 }
 /** The left hand of the man with the pick slides up to the head to lift it and back to the right one as it comes down. */
 export const PICK_HAFT: [number, number] = [-.24, .16];
+/** The haft and the way the point goes as it bites, seen from him: x to his left. All the blow is one turn from there back about one axis. */
+const HAFT = [-.35, .45, .82], WAY = [.5, -.645, .573];
+function arcs(turn: number) {
+  const c = Math.cos(turn), s = Math.sin(turn), [x, y, z] = HAFT.map((v, i) => v * c - WAY[i] * s), [a, b, d] = HAFT.map((v, i) => WAY[i] * c + v * s), pitch = J[GP] = -Math.asin(clamp(y, -1, 1)), yaw = J[GW] = Math.atan2(x, z);
+  J[GO] = Math.atan2(a * Math.cos(yaw) - d * Math.sin(yaw), -(a * Math.sin(yaw) * Math.sin(pitch) + b * Math.cos(pitch) + d * Math.cos(yaw) * Math.sin(pitch)));
+}
 const legs = (rh: number, rk: number, lh: number, lk: number) => { J[RH] = rh; J[RK] = rk; J[LH] = lh; J[LK] = lk; }, arm = (right: boolean, fwd: number, elbow: number, out: number) => { if (right) { J[RX] = -fwd; J[RE] = -elbow; J[RZ] = -out; } else { J[LX] = -fwd; J[LE] = -elbow; J[LZ] = out; } };
 /** Legs for those who walk in a pose of their own. */
 const pace = (gait: number, amp: number, long: number, bend: number) => { const s = Math.sin(gait) * amp, c = Math.cos(gait) * amp; legs(-bend * .55 - long * s, bend + .75 * Math.max(0, c) * long * 1.6, -bend * .55 + long * s, bend + .75 * Math.max(0, -c) * long * 1.6); };
@@ -66,18 +91,24 @@ const pace = (gait: number, amp: number, long: number, bend: number) => { const 
 function sapper(code: number, p: number, gait: number, amp: number) {
   PICK_HAFT[1] = .16; if (code === ANIM.move) return grip(-.05, 1.1 + .02 * Math.abs(Math.sin(gait)) * amp, .3, -.72 + .05 * Math.sin(gait) * amp, .7);
   if (code !== ANIM.strike) return;
-  // swings from the hips; the point bites and stays, and he has to rock it free before the next one
-  const up = seg(p, 0, .4) * (1 - seg(p, .43, .55)), in1 = seg(p, .43, .55), stuck = in1 * (1 - seg(p, .8, .9)), tug = seg(p, .68, .8) * (1 - seg(p, .84, .97)), back = seg(p, .86, 1); PICK_HAFT[1] = .16 + .3 * up - .3 * in1 * (1 - back) + .1 * tug;
-  J[TP] = .12 - .26 * up + .3 * stuck - .14 * tug; J[TY] = -.42 * up + .2 * stuck - .1 * tug; J[HP] = .1 * up; J[RH] = .22 + .1 * stuck - .12 * tug; J[RK] = .25 + .15 * up; J[LH] = -.42 - .2 * stuck; J[LK] = .4 + .28 * stuck - .12 * tug;
-  grip(mix(-.05 - .1 * up, -.02, stuck), 1.1 + .46 * up - .2 * stuck + .08 * tug, .3 + .02 * up + .3 * stuck - .14 * tug, -.72 - 1.35 * up + 1.12 * stuck - .16 * tug, .7 - .6 * Math.max(up, stuck));
+  // Feet wide, he takes the pick back past his right shoulder with a turn of the hips, and it comes round and down across him in one slanting arc: hips, then shoulders, then hands.
+  // The point bites into the notch at his belt, springs back a little and sits; he works the haft up and down and wrenches it free with his back.
+  const up = seg(p, .02, .34) * (1 - seg(p, .42, .54)), hips = seg(p, .37, .5), in1 = seg(p, .42, .54), stuck = in1 * (1 - seg(p, .82, .94)), n = Math.max(0, p - .56), spring = Math.exp(-n * 26) * Math.sin(n * 75) * (n > 0 ? 1 : 0), rock = stuck * seg(p, .6, .65) * (1 - seg(p, .75, .79)) * Math.sin((p - .6) * 66), tug = seg(p, .77, .83) * (1 - seg(p, .88, .99)), back = seg(p, .86, 1);
+  PICK_HAFT[1] = .16 + .3 * up - .19 * in1 * (1 - back) + .1 * tug; const drive = hips * (1 - seg(p, .8, .94));
+  J[TP] = .14 - .2 * up + .3 * stuck - .34 * tug - .07 * rock; J[TY] = -.95 * up + .5 * stuck - .25 * tug + .05 * spring; J[TR] = .2 * up - .2 * stuck + .08 * rock; J[HP] = .06 * up - .1 * stuck + .1 * tug; J[HW] = .75 * up - .35 * stuck;
+  J[RH] = .3 + .12 * drive; J[RK] = .35 + .3 * up + .3 * drive; J[LH] = -.6 - .22 * drive; J[LK] = .55 + .4 * drive;
+  const lean = .19 * drive - .17 * up - .16 * tug - .035 * rock, turn = 1.6 * up + .35 * (1 - stuck) * (1 - up) + .13 * spring + .07 * rock + .2 * tug, far = pointAt();
+  arcs(turn); const w = Math.max(stuck, 0); J[GX] = mix(-.02 - .2 * up, .05, w); J[GY] = mix(1.02 + .22 * up, biteAt() - .14, w) + .05 * tug - .05 * rock; J[GZ] = mix(.32 - .22 * up, far - .925, w) - .1 * tug + .045 * rock; J[GR] = J[GL] = 1;
+  J[LA] = -J[LH] - J[LK]; J[RA] = -mix(.6, 1, up) * (J[RH] + J[RK]); // the lead boot flat; the rear heel goes down as he loads it, and he drives off the ball of that foot
+  sway(lean);
 }
+/** Running she drives with her arms, bent at the elbow, each against the leg of its side: what everybody's arms do, only much more of it. The shoulders go round with them, the face does not. */
+function drives(by: number) { for (const [x, e, z] of [[RX, RE, -.12], [LX, LE, .12]]) { const s = J[x] + .07; J[x] += (3.1 * s - .06) * by; J[e] += (-.25 + .9 * s) * by; J[x === RX ? RZ : LZ] = mix(J[x === RX ? RZ : LZ], z, by); } const turn = .2 * (J[LX] - J[RX]) * by; J[TY] += turn; J[HW] -= .8 * turn; }
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.5 + seed * 20);
-  if (code === ANIM.move) return giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4));
-  if (code === ANIM.leap) { // lets go of the wall, over backwards, and down into a crouch
-    J.fill(0); if (p >= .5) return giantAct(ALIGHT, p * 2 - 1); const u = p * 2; legs(-.7, 1.2, -.7, 1.2); J[TP] = .5; arm(true, -.4, .3, .2); arm(false, -.4, .3, .2); giantAct(FLIP, u, seg(u, 0, .16)); J[HY] = -.12 * (1 - seg(u, 0, .16)) - .26 * seg(u, .75, 1); return;
-  }
-  if (code === ANIM.wall) { J.fill(0); pace(gait, amp, .42, 1.15); J[TP] = .82 + .012 * br; J[HP] = -.62; J[TY] = .12 * Math.sin(gait) * amp; J[TR] = .05 * Math.cos(gait) * amp; const s = .3 * Math.sin(gait) * amp; arm(true, .95 + s, .85, .16); arm(false, .95 - s, .85, .16); return; }
+  if (code === ANIM.move) { drives(seg(amp, .5, .9)); giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); const low = thrower.low ?? 0; if (low) { J[TP] += .45 * low; J[HP] -= .3 * low; J[HY] -= .11 * low; J[RH] -= .3 * low; J[LH] -= .55 * low; J[RK] += .85 * low; J[LK] += .85 * low; J[RA] -= .4 * low; J[LA] -= .4 * low; } return p > .9 ? waits(1, time, 1) /* only just up over the edge, and still low */ : waits(1 - seg(amp, .1, .4), time); }
+  if (code === ANIM.leap) { J.fill(0); if (p >= .5) alights(p * 2 - 1); else { flips(p * 2); springs(1 - seg(p, .01, .07), time); } return; } // lets go of the wall, over backwards, and down into a crouch
+  if (code === ANIM.wall) { J.fill(0); pace(gait, amp, .42, 1.15); J[TP] = .82 + .012 * br; J[HP] = -.62; J[TY] = .12 * Math.sin(gait) * amp; J[TR] = .05 * Math.cos(gait) * amp; const s = .3 * Math.sin(gait) * amp; arm(true, .95 + s, .85, .16); arm(false, .95 - s, .85, .16); return waits(1 - seg(amp, .1, .4), time, 1); }
   if (code === ANIM.roof) { // down on one knee, the hook swung round beside her and let go upwards
     J.fill(0); const down = seg(p, 0, .14) * (1 - seg(p, .9, 1)), w = p * 26, swing = seg(p, .1, .2) * (1 - seg(p, .46, .5)), let1 = seg(p, .47, .56), out = seg(p, .56, .72); legs(.16 * down, 1.62 * down, -1.38 * down, 1.42 * down);
     J[TP] = .1 * down - .28 * let1 * (1 - out) + .12 * out; J[TY] = -.4 * swing + .3 * let1; J[HP] = -.42 * down; arm(true, .55 + .28 * Math.sin(w) * swing + 2.05 * let1 - .7 * out, .75 - .55 * let1 + .4 * out, .5 - .3 * let1); arm(false, .95 + .3 * out, .95 - .3 * out, .1); return;
@@ -85,20 +116,15 @@ function grappler(code: number, p: number, gait: number, amp: number, time: numb
   if (code === ANIM.work) {
     J.fill(0);
     if (p > .994) { legs(-.75, 1.05, -.45, .95); J[TP] = .3; J[HP] = .15; arm(true, 1.1, .7, .75); arm(false, 1.3, .6, .85); return; } // off the wall: knees up for the landing, arms out
-    if (p >= .8) { // hands on the edge, pushes up on straight arms, a foot up beside them, and stands
-      const up = Math.min(1, (p - .8) / .1), on = seg(p, .9, .99), bend = seg(up, .05, .8), knee = seg(up, .5, 1);
-      legs(-.35 - 1.05 * bend * (1 - on), .75 + 1 * bend * (1 - on) - .5 * on, -.35 - 1.75 * knee * (1 - on), .8 + 1.35 * knee * (1 - on) - .5 * on); J[HY] = -.3 * bend * (1 - on);
-      J[TP] = .15 + .85 * bend * (1 - on); J[HP] = -.2 - .55 * bend * (1 - on); J[TR] = -.12 * knee * (1 - on); const f = mix(1.7 - 1.15 * Math.pow(up, .7) + J[TP] - .15, .25, on), e = mix(1.35 - 1.3 * seg(up, .1, .55), .35, on); /* the hands stay on the edge while the shoulders pass it */ arm(true, f, e, .18); arm(false, f - .06, e, .22); return;
-    }
-    giantAct(CLIMB, p / .78 * 3 % 1); J[OZ] = -.03; return; // up the wall beside the rope: three reaches of each hand to a turn of p, so that the hands stay where they took hold
+    return hauls(thrower.rise !== undefined ? thrower.rise / .96 : 1.51 * (p >= .8 ? 1 - Math.min(1, (p - .8) / .099) : 1) + (p < .8 ? 1.68 * (1 - p / .78) : 0), p < .8 ? 0 : clamp((p - .9) / .09, 0, 1));
   }
-  if (code === ANIM.crank) return giantAct(FLICK, p);
+  if (code === ANIM.crank) return casts(p);
 }
 function goblin(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.wall) { // it hops on the spot, looks round at the sparks and holds its ears
-    J.fill(0); const hop = Math.abs(Math.sin(p * 22)), ears = seg(p, .3, .5), look = seg(p, .02, .12) * (1 - seg(p, .3, .42)), q = Math.sin(p * 44); legs(-.45 - .3 * hop, .8 + .4 * hop, -.45 - .3 * (1 - hop), .8 + .4 * (1 - hop)); J[TP] = .1 + .25 * ears; J[TY] = .75 * look; J[HW] = .9 * look; J[HP] = .35 * ears; arm(true, .5 + 1.75 * ears + .08 * q, .9 + 1.15 * ears, .55 - .25 * ears); arm(false, .5 + 1.75 * ears - .08 * q, .9 + 1.15 * ears, .55 - .25 * ears); return;
+    J.fill(0); return lights(p, time);
   }
-  if (code === ANIM.move && amp > .3) { J[TP] += .3 * amp; J[HP] -= .28 * amp; }
+  if (code === ANIM.move && amp > .3) laden(gait, amp);
 }
 // TP, TY, TR, HP, HW, RX, RY, RZ, RE, LX, LY, LZ, LE, RH, RK, LH, LK, OX, OZ of people.ts. Written out: that file loads this one first.
 const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];
@@ -106,35 +132,63 @@ const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];
 export function giantAct(rows: readonly (readonly number[])[], u: number, by = 1) {
   const x = clamp(u, 0, 1) * (rows.length - 1.001), i = Math.floor(x), f = x - i; for (let n = 0; n < ROW.length; n++) J[ROW[n]] = mix(J[ROW[n]], mix(rows[i][n], rows[i + 1][n], f) / 100, by);
 }
-/** While a stone is in his hands they are where irregulars.ts has the stone, in his own measure. The rest of him is recorded. */
-function giant(code: number, p: number, amp: number, time: number, seed: number) {
-  const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike; if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
-  J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) return;
-  if (blow) { const hit = seg(p, .4, .51) * (1 - seg(p, .64, .92)); // the clip strikes a post as high as his chest, and here they stand no higher than his belt
-    giantAct(SWAT, p, seg(p, 0, .1) * (1 - seg(p, .88, 1))); J[TP] += .34 * hit; J[RE] *= 1 - .6 * hit; J[RX] += .25 * hit; return; }
-  const u = hurling ? p : 0, at = lifting ? p : 1; if (hurling) giantAct(HURL, u, 1 - seg(u, .8, 1)); else giantAct(LIFT, at, lifting ? seg(p, 0, .12) : 1);
-  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), hold = lifting ? seg(p, .1, .26) : 1 - seg(u, .56, .7); const after = out * (1 - seg(u, .62, .95)); J[TP] += .3 * after; J[RE] *= 1 - .6 * after; J[LE] *= 1 - .6 * after;
-  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out) / K, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out) / K - J[OZ], 0, 0, 0, hold, hold);
+/** Walking he lets his arms hang from the shoulders, heavy, and swing against the legs. The hands come after. */
+function hangs(gait: number, by: number) {
+  for (const right of [true, false]) { const s = (right ? 1 : -1) * Math.cos(gait), late = (right ? 1 : -1) * Math.cos(gait - 1.1); J[right ? RX : LX] = mix(J[right ? RX : LX], -.04 + .66 * s, by); J[right ? RE : LE] = mix(J[right ? RE : LE], -.25 + .22 * late, by); J[right ? RY : LY] = mix(J[right ? RY : LY], 0, by); J[right ? RZ : LZ] = mix(J[right ? RZ : LZ], right ? -.23 : .23, by); }
 }
+/** While a stone is in his hands they are where irregulars.ts has the stone, in his own measure. The rest of him is recorded. */
+function giant(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
+  if (code === ANIM.cower) return shelters(clamp(p * 2, 0, 1), time + seed * 9);
+  const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike; if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
+  J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) { hangs(gait + .5, seg(amp, 0, .4)); return; }
+  if (blow) return giantSwats(p);
+  const u = hurling ? p : 0, at = lifting ? p : 1; giantLoads(hurling || lifting ? p : 1, hurling, time + seed * 9, +!(hurling || lifting));
+  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), hold = lifting ? seg(p, .1, .26) : 1 - clamp((u - .59) / .08, 0, 1), after = clamp((u - .54) / .1, 0, 1), under = .09 * seg(u, .2, .42); // the palms are behind and under it as it goes, and go out after it
+  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out) / K - under - .45 * after ** 3, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out) / K - under + .55 * after - J[OZ], 0, 0, 0, hold, hold);
+}
+/** What a full stride of his covers, in lengths of his body. */
+const STAFF = 1.3;
 function necromancer(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
-  const br = Math.sin(time * 1.3 + seed * 20), c = Math.cos(gait), s = Math.sin(gait);
-  if (code === ANIM.wall) { // lifts it, strikes the ground three times, then holds it out over the dead
-    J.fill(0); const raise = seg(p, .04, .2), beats = seg(p, .2, .26) * (1 - seg(p, .74, .8)), hit = beats * Math.max(0, Math.sin((p - .22) / .52 * 3 * 2 * Math.PI)), call = seg(p, .74, .86) * (1 - seg(p, .94, 1)); legs(.12, .2 + .1 * hit, -.3 - .1 * call, .3 + .12 * hit + .15 * call);
-    J[TP] = .1 - .12 * raise + .16 * hit - .1 * call; J[HP] = .2 - .5 * call + .1 * hit; J[TY] = -.12 * raise + .3 * call; grip(-.3 + .1 * call, 1.03 + .24 * raise - .25 * hit + .22 * call, .36 + .16 * call, -1.5 + .5 * call - .06 * hit, 0, 0, 1, 0); arm(false, .5 + .5 * raise + 1.1 * call, .9 - .5 * call, .35 + .25 * raise); return;
+  const br = Math.sin(time * 1.3 + seed * 20);
+  if (code === ANIM.wall) { // sets his feet, throws the bell from side to side, then holds it out over the dead
+    J.fill(0); const g = rings(p); return grip(g.x, g.y, g.z, g.pitch, g.yaw, g.roll, 1, g.left);
   }
   if (code === ANIM.strike) { const wind = seg(p, 0, .42) * (1 - seg(p, .44, .56)), hit = seg(p, .44, .56) * (1 - seg(p, .68, .98)); J[TP] = .08 - .12 * wind + .3 * hit; J[TY] = -.5 * wind + .4 * hit; J[LH] = -.3 - .2 * hit; J[LK] = .3 + .2 * hit; J[RH] = .15; J[RK] = .2; return grip(-.24, 1.12 + .3 * wind - .06 * hit, .3 - .1 * wind + .2 * hit, -1.5 - .5 * wind + 1.55 * hit, .15 * wind, 0, 1, 0); }
   if (code === ANIM.down) return;
   // stands on the ground for as long as he passes it, then goes forward with the other foot
-  const go = amp, plant = Math.max(0, s) * go; J[TP] += .07; J[HP] += .08; grip(-.3, 1.03 + .08 * plant + .006 * br, .34 + .17 * c * go, -1.52 + .2 * c * go, 0, 0, 1, 0);
+  const g = staffWalk(gait, amp, STAFF); J[TP] += .07; J[HP] += .08; grip(-.3, g.y + .006 * br * (1 - amp), g.z, g.pitch, 0, 0, 1, 0);
 }
-/** Carried off by the shoulders: the arms are held up and out, the legs kick at nothing and the head turns to look for the ground. */
+/** Hung up by the shoulders: one hand has hold of the leg above it and the other claws at it, the knees are drawn up, one more than the other, and now one leg and now the other kicks out; they writhe from side to side, and the head goes from the ground to what has them. */
 function dangle(time: number, seed: number) {
-  const a = time * 7 + seed * 20, k = Math.sin(a), q = Math.sin(a * .5 + 1); J.fill(0); legs(-.35 - .4 * k, .55 + .35 * Math.cos(a), -.35 + .4 * k, .55 - .35 * Math.cos(a)); J[TP] = .12 + .06 * q; J[TR] = .1 * q; J[HP] = .35; J[HW] = .4 * q; arm(true, .5 + .2 * k, .5, 1.05); arm(false, .5 - .2 * k, .5, 1.05);
+  const u = time * .72 + seed * 7, turn = Math.floor(u), f = u - turn, kick = .8 * Math.sin(Math.PI * clamp(f / .42, 0, 1)) ** 2, left = turn % 2 === 0, a = time * 2.9 + seed * 20, sw = Math.sin(a), late = Math.sin(a - .7), later = Math.sin(a - 1.5); J.fill(0);
+  const more = .5 + .5 * Math.sin(u * 1.7), r = left ? 0 : kick * 1.4, l = left ? kick * 1.4 : 0, n = 1 + .3 * hung.knees * (1 - kick);
+  legs(mix(-(.7 + .55 * more) * n + .12 * late, .3, r), mix((1.35 + .35 * more) * n - .15 * later, .12, r), mix(-(1.2 - .6 * more) * n + .1 * later, .25, l), mix((1.7 - .4 * more) * n - .15 * late, .15, l));
+  J[TP] = .16 + .1 * sw - .22 * kick; J[TR] = .05 * late; J[TY] = .1 * Math.sin(u * 2.3) + (left ? .08 : -.08) * kick; /* the claws have the shoulders, they cannot turn far */ J[HP] = mix(.45, -.5, seg(Math.sin(u * 2.1), -.3, .3)); J[HW] = .35 * later;
+  arm(true, 2.5 + .12 * later, 1.7 + .25 * kick, .42); arm(false, .35 + .45 * Math.sin(u * 2.3 + 1), .5 + .3 * later, .3 + .15 * late); J[WL] = 1.25 + .2 * later; // the bow hangs down from slack fingers
+}
+/** A wyvern lands beside him: he throws his weight back from it onto one leg, the other foot stays where it was, his head whips round to it and the near arm comes up in front of him. Hands that are shooting or striking stay at it. */
+function recoils(b: Beset, code: number, rides: boolean) {
+  const by = b.by, busy = code === ANIM.shoot || code === ANIM.strike, k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : .13 * by, left = b.side > 0; J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low;
+  J[TP] -= .42 * b.front * by; J[TR] -= .34 * b.side * by; k(HP, .05); k(HW, clamp(Math.atan2(b.side, b.front), -1.1, 1.1)); if (busy) return;
+  if (left) { J[GL] *= 1 - by; k(LX, -1.45); k(LE, -1.2); k(LZ, .5); k(RZ, -.55); } else { J[GR] *= 1 - by; k(RX, -1.45); k(RE, -1.2); k(RZ, -.5); k(LZ, .55); }
+}
+/** Something big comes down on him: he looks up at it, sinks away from it and throws an arm over his head. */
+function cringes(b: Beset, rides: boolean) {
+  const by = b.by, k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, c = rides ? 0 : b.close ?? 0, low = rides ? 0 : .2 * by + .1 * c; J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; k(TP, -.12 * b.front); k(TR, -.2 * b.side); k(HP, -.55 + .25 * c); k(HW, clamp(b.side, -1, 1) * .9); J[TP] += .26 * c; J[TY] += .3 * c; /* and as the claws come, he shrinks under them */
+  J[GR] *= 1 - by; J[GL] *= 1 - by; k(RX, -2.35); k(RE, -1.15); k(RZ, -.1); k(LX, -.5); k(LE, -1.1); k(LZ, .35);
+}
+/** Bats in his face: he sinks, turns the face away from them, holds a forearm over his eyes and beats at them over his head with the other hand. Whoever is aiming keeps the hands at it. */
+export function ducks(b: Beset, code: number, time: number, seed: number, rides = false) {
+  if (b.lands) return recoils(b, code, rides); if (b.over) return cringes(b, rides);
+  const aims = code === ANIM.shoot, by = b.by * (aims ? .45 : 1), a = time * 7.5 + seed * 20, s = Math.sin(a), k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : by * (.08 + .13 * by + .05 * Math.sin(a * .31)); /* the horse carries him: he keeps his seat, and his bow on the mark */ if (rides && aims) { k(HP, .3); return; }
+  J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; if (!aims) J[TP] *= 1 - .8 * by; /* he fights what is over him, not the floor */ J[TP] += (.08 + .1 * b.front) * by; J[TR] += (.13 * b.side + .17 * Math.sin(time * 2.7 + seed * 12)) * by; k(HP, aims ? .3 : -.08); k(HW, -.75 * clamp(b.side * 2.5, -1, 1) + .15 * s); if (aims) return; J[TY] -= .42 * clamp(b.side * 2, -1, 1) * by; /* and the shoulders go round with it */
+  J[GL] *= 1 - by; if (b.bow) { /* the bow drawn in upright against his own shoulder, clear of whoever stands beside him */ const u = seg(b.by, .05, .3), K = (i: number, v: number) => { J[i] += (v - J[i]) * u; }; K(LX, -.08 * s); K(LE, -1.8); K(LZ, .2); K(LY, -.6); K(WL, 0); } else { k(LX, -1.5 - .12 * s); k(LE, -1.95); k(LZ, -.3); k(LY, -.5); }
+  J[GR] *= 1 - by; k(RX, -2 - .6 * s); k(RE, -.95 - .55 * Math.cos(a)); k(RZ, -.3 - .4 * Math.sin(a * .53));
 }
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);
-  if (type === 'pikeman') pike(code, p, amp, time, seed); else if (type === 'crossbow') crossbow(code, p, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
-  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
+  if (type === 'pikeman') pike(code, p, gait, amp, time, seed); else if (type === 'crossbow') crossbow(code, p, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
+  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
 }
 /** Reads a row of [moment, values…] at `p`, easing from one to the next. */
 const keys = (rows: readonly (readonly number[])[], p: number, i: number) => { let k = 0; while (k < rows.length - 2 && p > rows[k + 1][0]) k++; return mix(rows[k][i], rows[k + 1][i], seg(p, rows[k][0], rows[k + 1][0])); };
@@ -149,17 +203,26 @@ function onFoot(code: number, p: number) {
   if (code !== ANIM.strike) return; const k = (i: number) => keys(OVERHEAD, p, i), step = k(5);
   arm(true, k(1), k(2), k(3)); J[TP] = k(4); J[TY] = -.25 * (1 - step) + .22 * step; J[HP] = -.1; legs(mix(.12, .42, step), mix(.12, .2, step), mix(-.12, -.6, step), mix(.15, .55, step)); J[HY] = -.07 * step;
 }
-/** Someone on the back of a horse or a griffin. turn: how far they look round from the way it goes. gait and run: its stride. rise: how far they stand up in the stirrups. */
-export interface Astride { turn: number; gait: number; run: number; rise: number; lance: boolean }
+/** The soles stay in the stirrups while the hips go up and down over them: the shins hang straight down, and the knees and the hips give. */
+function stirrups(up: number) {
+  const a = .41, b = .42, z = .34, y = .63 + up, d = Math.min(Math.hypot(z, y), (a + b) * .995), k = Math.acos((d * d - a * a - b * b) / (2 * a * b)), to = Math.atan2(z, y) + Math.acos((a * a + d * d - b * b) / (2 * a * d)); J[RH] = J[LH] = -to; J[RK] = J[LK] = k;
+}
+/** Someone on the back of a horse or a griffin. turn: how far they look round from the way it goes. gait and run: its stride. rise: how far they stand up in the stirrups. heave, nose, rush: how much of the rise of its back the rider has let go by under them, how far it tips forward, and how it gathers speed or pulls up. */
+export interface Astride { turn: number; gait: number; run: number; rise: number; heave?: number; nose?: number; rush?: number; /** how fast it turns */ veer?: number; /** a relief knight's lance, if he came with one */ lance?: Lance; /** where the arrow of a horse archer goes */ aim?: Aim }
 export function sit(type: string, code: number, p: number, a: Astride, time: number, seed: number) {
-  const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike, bow = type === 'mountedArcher', round = a.turn < -2.4 ? a.turn + 2 * Math.PI : a.turn, turn = bow ? shoot ? clamp(round, -1.35, 2.7) * seg(p, .27, .43) * (1 - seg(p, .62, .82)) : clamp(a.turn, -.6, .6) : clamp(a.turn, -1.75, 1.75), was = J[ST], up = Math.max(a.rise, shoot ? seg(p, .1, .3) * (1 - seg(p, .56, .7)) * .5 : 0);
-  if (!shoot && !strike) { const tp = .05 + .16 * a.run + .035 * post; J.fill(0); J[TP] = tp; J[HP] = -tp * .8 - .04 * post; }
-  J[HY] = .02 * post + .1 * up; J[RH] = J[LH] = -1.02 + .3 * up - .03 * post; J[RK] = J[LK] = 1.12 - .42 * up + .04 * post; J[TP] += .16 * up; J[ST] = 0; J[TY] = clamp(J[TY] + was + turn, -1.9, 1.9); J[OX] = J[OZ] = J[OW] = 0; J[TR] = 0;
+  const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike, bow = type === 'mountedArcher', round = a.aim?.turn ?? roundTo(a.turn), on = shoot ? seg(p, .28, .47) * (1 - seg(p, .6, .82)) : 0, turn = bow ? shoot ? clamp(round, -1.35, 2.7) * on : clamp(a.turn, -.6, .6) : clamp(a.turn, -1.75, 1.75), was = J[ST];
+  // to shoot a horse archer stands up in the stirrups, a hand's breadth off the saddle, and the knees swallow the horse
+  // at a run they are out of the saddle, over the withers. The back that comes up under them is taken up in the hips and the knees, so that the head goes along level; when it pulls up they sit down and brace
+  const nose = a.nose ?? 0, half = a.run * a.run * (1 - .55 * on), pull = clamp(-(a.rush ?? 0), 0, 1) * a.run, up = Math.max(a.rise * .1, .1 * half * (1 - pull) + .125 * on);
+  if (!shoot && !strike) { J.fill(0); J[TP] = .05 + .46 * half - .02 * a.run * Math.cos(beat - .2) - .55 * pull; J[HP] = -.8 * J[TP] - .04 * post; } else J[TP] += .1 * half + .12 * on;
+  J[HY] = up; stirrups(up - (a.heave ?? 0)); J[TP] -= .85 * nose; J[HP] += .3 * nose; J[ST] = 0; J[TY] = clamp(J[TY] + was + turn, -1.9, 1.9); J[OX] = J[OZ] = J[OW] = 0; J[TR] = 0;
+  /* he looks where it is going to go, his shoulders after his head, and the inside shoulder drops */ const veer = shoot || strike ? 0 : clamp(a.veer ?? 0, -3, 3); J[HW] += .17 * veer; J[TY] += .1 * veer; J[TR] -= .11 * veer;
   if (strike && type === 'reliefCavalry') { const k = (i: number) => keys(SLASH, p, i); arm(true, k(1), k(2), k(3)); J[TP] = k(4); J[TR] = k(5); arm(false, .62, .95, .06); return; }
   // the bow goes round with the chest, or it would point the way the horse runs
-  if (shoot) { const s = Math.sin(turn), c = Math.cos(turn), x = J[GX]; J[GX] = x * c + J[GZ] * s; J[GZ] = J[GZ] * c - x * s; J[GW] += turn; }
+  if (shoot) { const s = Math.sin(turn), c = Math.cos(turn), x = J[GX]; J[GX] = x * c + J[GZ] * s; J[GZ] = J[GZ] * c - x * s; J[GW] += turn;
+    if (a.aim) { const high = clamp(a.aim.up, -.5 * seg(Math.abs(turn), .35, 1.15) /* its own neck is in the way */, .7) * on; J[GP] -= high; J[GY] += .3 * Math.sin(high); J[TP] -= .45 * high * c; J[TR] += .45 * high * s; J[HP] -= .4 * high; } }
   if (shoot || strike) return;
-  if (a.lance) { const u = code === ANIM.wall ? clamp(p / .8, 0, 1) * FAST : 0, i = Math.min(Math.floor(u), FAST - 1), low = seg(u / FAST, 0, .85); J[TP] += .1 * a.run + .24 * low; grip(-.34 + .05 * low, 1.1 + .02 * low + .012 * post, .22 - .04 * low, -(1.42 - .2 * a.run) * mix(LOWER[i], LOWER[i + 1], u - i) - .06 * post * (1 - .6 * low), .02 - .12 * low, 0, 1, 0); arm(false, .72, .8, .05); return; }
+  if (a.lance?.held) { const u = code === ANIM.wall ? clamp(p / .8, 0, 1) * FAST : 0, i = Math.min(Math.floor(u), FAST - 1), low = seg(u / FAST, 0, .85); J[TP] += .24 * low; grip(-.34 - .03 * low, 1.1 - .05 * low + .012 * post, .22 + .08 * low, -(1.42 - .2 * a.run) * mix(LOWER[i], LOWER[i + 1], u - i) - .06 * post * (1 - .6 * low), .02 - .12 * low, 0, 1, 0); levels(a.lance, low); arm(false, .72, .8, .05); return; }
   // the reins in the left hand, low over the withers
-  arm(false, .62 + .05 * post, .95, .06); if (bow) arm(true, .04 + .05 * post, .22, .3); else arm(true, .15 + .06 * post, .75, .28);
+  arm(false, .62 + .14 * post, .95 - .1 * post, .06); if (bow) arm(true, .04 + .05 * post, .22, .3); else arm(true, .15 + .06 * post + .5 * a.rise, .75 + .2 * a.rise, .28 - .2 * a.rise); if (a.lance) rocked(a.lance);
 }

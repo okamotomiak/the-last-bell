@@ -25,7 +25,7 @@ export function reinforceScene(g: Show, only: string) {
   const [who, act] = only.split('-'), type = ({ griffin: 'griffin', eagle: 'giantEagle', bat: 'batSwarm', harpy: 'harpy', wyvern: 'wyvern', warhorse: 'warhorse', horse: 'bayHorse' } as const)[who];
   if (type) {
     const { r, hh } = bodyShape(type), y = r + hh, sky = !['griffin', 'wyvern', 'warhorse', 'bayHorse'].includes(type), legs = type === 'warhorse' || type === 'bayHorse', fly = type === 'giantEagle' ? 8 : 5.5;
-    g.body('unit', type, 'raid', [r, hh, r], [0, y, 0], act === 'go' ? 90 : 0, (t, a) => {
+    const id = g.body('unit', type, 'raid', [r, hh, r], [0, y, 0], act === 'go' ? 90 : 0, (t, a) => {
       if (act === 'stay') { if (sky) { a[1] += 1.6 + .06 * Math.sin(t * 4); a[8] = ANIM.wall + .6; } return; }
       if (act === 'go') {
         if (legs) { const s = Math.max(0, t), v = s < 4 ? 1.5 * s : 6 + (s - 4) * (type === 'warhorse' ? 5.2 : 4.6); a[0] += v - 14; return; }
@@ -36,6 +36,7 @@ export function reinforceScene(g: Show, only: string) {
       if (act === 'dive') { const u = Math.max(0, Math.min(1, t / 1.4)); a[1] += 5 - 4 * u; a[2] += u * 7 - 7; a[8] = t < 0 ? ANIM.wall + .4 : u < .75 ? ANIM.roof + .5 : ANIM.crank + .8; return; }
       const drop = sky ? 3 : 0, s = Math.max(0, t - 1), fallen = Math.min(drop, 4.9 * s * s); a[1] += drop - fallen; if (s > 0) { const q = Math.min(1, s * 2); tip(a, [0, 0, 1], 1.5 * q); a[1] -= hh * q * (fallen >= drop ? 1 : 0); a[8] = ANIM.down; a[9] = 0; } else if (sky) a[8] = ANIM.wall + .5;
     });
+    if (act === 'die') { g.wound(1, id, 'body', 'cut', { last: true }); g.at(1, 'down', id, [0, y, 0]); }
   }
   // People: <name>-go walks, <name>-<act> does that one thing over and over, <name>-die falls. Riders: -go, -shoot, -charge, -strike.
   const folk = ({ sapper: 'sapper', grappler: 'stealthGrappler', goblin: 'powderGoblin', giant: 'siegeGiant', necro: 'necromancer' } as const)[who];
@@ -62,8 +63,8 @@ export function reinforceScene(g: Show, only: string) {
     const mount = MOUNTS[rider], R = bodyShape(rider), H = bodyShape(mount), sits = SEAT[mount as keyof typeof SEAT] + R.r + R.hh, fly = rider === 'griffinKnight' && act === 'go';
     const way: Anim = (t, a) => { const s = Math.max(0, t); if (act === 'die' && t > 1) return; if (act === 'charge') a[2] += s * 6 - 14; else if (act !== 'strike' && act !== 'die') { a[2] += s * (fly ? 5 : 3.4) - 12; if (fly) a[1] += 2.6 * Math.min(1, Math.max(0, (s - 1) / 1.2)) * (1 - Math.max(0, Math.min(1, (s - 4) / 1.4))); } };
     const man = g.body('unit', rider, 'home', [R.r, R.hh, R.r], [0, sits, 0], 0, (t, a) => { way(t, a); const u = Math.max(0, t); a[8] = act === 'shoot' ? ANIM.shoot + clamp(u / 2.9 % 1) : act === 'strike' ? ANIM.strike + clamp(u / 1.2 % 1) : act === 'charge' && u < 2.4 ? ANIM.wall + clamp(u / 1.6) : ANIM.leap; if (act === 'shoot') { a[4] = Math.sin(.55); a[6] = Math.cos(.55); }
-      if (act === 'die' && t > 1) { const s = t - 1, y = Math.max(R.r + .05, sits - 4.9 * s * s); a[0] += Math.min(1, s * 1.4) * .9; a[1] = y; const q = Math.min(1, s * 2); tip(a, [0, 0, 1], -1.5 * q); a[8] = ANIM.down; a[9] = 0; } });
-    g.body('unit', mount, 'home', [H.r, H.hh, H.r], [0, H.r + H.hh, 0], 0, (t, a) => { way(t, a); const s = Math.max(0, t); a[8] = fly && s > .8 && s < 5.4 ? (s > 4 ? ANIM.work + .7 : ANIM.wall + (s < 2.2 ? .85 : .42)) : 0; }); if (act === 'die') g.wound(1, man, 'body', 'arrow', { last: true });
+      if (act === 'die' && t > 1) { const s = t - 1, y = Math.max(R.r + .02, sits + 1.3 * s - 4.9 * s * s); /* as a battle lets go of him */ a[0] += Math.min(.7, s) * 2.3 + .25 * clamp(s - .7); a[1] = y; const q = Math.min(1, s * 2); tip(a, [0, 0, 1], -1.57 * q); a[8] = ANIM.down; a[9] = 0; } });
+    g.body('unit', mount, 'home', [H.r, H.hh, H.r], [0, H.r + H.hh, 0], 0, (t, a) => { way(t, a); const s = Math.max(0, t); a[8] = fly && s > .8 && s < 5.4 ? (s > 4 ? ANIM.work + .7 : ANIM.wall + (s < 2.2 ? .85 : .42)) : 0; }); if (act === 'die') { g.wound(1, man, 'body', 'arrow', { last: true }); g.at(1, 'down', man, [0, sits, 0]); }
   }
   return g;
 }

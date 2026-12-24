@@ -82,7 +82,7 @@ test('runners stand tall over the pushing leg, the sword arm swings, and the axe
     if (t > 90) high.push(walk.pose[GY]);
   }
   assert.ok(hips > .815 && low > .765, `hips of footmen at ${hips}, of orcs at ${low}`);
-  assert.ok(arms > 26, `the sword arm swings ${arms}`);
+  if (process.env.SHOW) console.log(arms); assert.ok(arms > 38, `the sword arm swings ${arms}`);
   assert.ok(wide(high) > .06, `the axe goes up and down ${wide(high)}`);
   // With a ladder on the shoulder they once took steps so short that their legs seemed to spin.
   assert.ok(stepOf(.5, 'ladder') >= stepOf(.5));

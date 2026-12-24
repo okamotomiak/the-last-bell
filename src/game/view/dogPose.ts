@@ -25,6 +25,8 @@ export function dogPose(e: Exchange, tick: number, phase: number, gap: number, d
   // Long and low: the forelegs reach, the hind legs are left behind and swing in to land.
   const trail = leap * pulse(-11,-5,3);
   const reach = s(t,-11,0) * (1 - s(t,0,10) + (hit ? near * (s(t,0,10)-s(t,11,19)) : 0));
+  // The forepaws come up on his thigh with the bite, hang on there for the first tug and drop to the ground again.
+  const climb = leap * near * s(t,-7,-1) * (1 - (hit ? s(t,3,7.6) : s(t,0,5)));
   const hold = hit ? near * (1 - s(t,11,15)) : 0;
   // Offset the second tug on successive bites without changing the hit.
   const pull = hold * (pulse(1,7,11) + (e.tick % 2 ? .57 : .32) * pulse(8,12,16));
@@ -39,7 +41,7 @@ export function dogPose(e: Exchange, tick: number, phase: number, gap: number, d
   const twist = side * (.24 * settle - .1 * pull - .13 * recoil);
   const air = MathUtils.clamp((t+11)/14,0,1);
   const lift = 4 * air * (1-air) * (.012 + .083 * leap);
-  return { t, side, near, load, spring, trail, leap, reach, hold, pull, step, catchFeet, settle, recoil, jaw, weight, twist, lift, hop };
+  return { t, side, near, load, spring, trail, leap, reach, climb, hold, pull, step, catchFeet, settle, recoil, jaw, weight, twist, lift, hop };
 }
 
 export type DogPose = NonNullable<ReturnType<typeof dogPose>>;

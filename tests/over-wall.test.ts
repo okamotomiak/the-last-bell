@@ -5,7 +5,8 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { Matrix4, Vector3 } from 'three';
 import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import { ANIM } from '../src/sim/tune.ts';
-import { D, man, posts, RAPIER, Simulation, stones, yard } from './people.lab.ts';
+import { D, man, posts, RAPIER, row, Simulation, stones, yard } from './people.lab.ts';
+import { layout, SCENARIOS } from '../src/sim/scenarios.ts';
 import { watch, type Drawn } from './over-wall.lab.ts';
 
 function record(bp: Blueprint, sc: Scenario, ticks: number): Recording {
@@ -176,15 +177,68 @@ test('the sword stays at his hip until he is down, and leaves it only with his h
   }
   assert.ok(drawn > 20, 'never drawn');
 });
-test('in the drop he has his hands before the chest and his knees drawn up, and the shield comes round only with his hand on it', async () => {
+test('in the drop the air takes his arms out to the sides, his heels are drawn up under him, and the shield comes round only with his hand on it', async () => {
   const r = ladders(4), id = 'footman-1', { w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, board = new Matrix4(); let mine = false;
   art.draw = function (...a) { mine = a[25] === id; draw.apply(this, a); mine = false; };
   art.put = function (item, m, ...x) { if (mine && item === 'round') board.copy(m); put.call(this, item, m, ...x); };
-  const end = seen.at(-1)!.tick; let home: Vector3 | undefined, falls = 0, turned = 0, was = 9, fold = 9;
+  const end = seen.at(-1)!.tick; let home: Vector3 | undefined, falls = 0, turned = 0, flung = 0, was = 9, fold = 9;
   for (let t = end - 110; t < end + 40; t++) {
     const d = w.see(t)!, chest = d.chest.clone().invert(), at = new Vector3().setFromMatrixPosition(board).applyMatrix4(chest); home ??= at;
-    const down = was - d.hips.y; was = d.hips.y; if (down > .035 && down < .08) { falls++; for (const h of d.hands) { const p = h.clone().applyMatrix4(chest); assert.ok(Math.abs(p.x) < .36 && p.z > .1, `at ${t} a hand is ${p.x.toFixed(2)} m out and ${p.z.toFixed(2)} m ahead`); } fold = Math.min(fold, ...d.boots.map(b => b.distanceTo(d.hips))); }
+    const down = was - d.hips.y; was = d.hips.y; if (down > .035 && down < .08) { falls++; for (const h of d.hands) { const p = h.clone().applyMatrix4(chest); assert.ok(p.z > -.36, `at ${t} a hand is ${(-p.z).toFixed(2)} m behind his back`); flung = Math.max(flung, Math.abs(p.x)); } fold = Math.min(fold, ...d.boots.map(b => b.distanceTo(d.hips))); }
     if (at.distanceTo(home) > .06 && at.z < .1) { turned++; const far = d.hands[1].distanceTo(new Vector3().setFromMatrixPosition(board)); assert.ok(far < .36, `the shield turns at ${t} with the hand ${far.toFixed(2)} m from the middle of it`); }
   }
-  assert.ok(falls > 4 && fold < .5, `${falls} ticks in the air, boots ${fold.toFixed(2)} m from the hips`); assert.ok(turned > 4, 'the shield stays on his back');
+  assert.ok(falls > 4 && fold < .4 && flung > .4, `${falls} ticks in the air, boots ${fold.toFixed(2)} m from the hips, hands ${flung.toFixed(2)} m out`); assert.ok(turned > 4, 'the shield stays on his back');
+});
+test('let down by his arms he hangs with bent knees and his soles to the wall, not stretched like a plank', async () => {
+  const { seen } = await crossing(ladders(6), 'footman-2'), hangs = seen.filter(({ d }) => d.hands.every(h => Math.abs(h.y - 3) < .2) && d.hips.y < 2.75 && d.hips.y > 2.1 && d.hips.z < Z); let long = 0;
+  for (const { d } of hangs) long = Math.max(long, d.boots[0].distanceTo(d.hips) + d.boots[1].distanceTo(d.hips));
+  assert.ok(hangs.length > 8 && long < 1.38, `${hangs.length} ticks, both legs ${long.toFixed(2)} m long`);
+});
+
+test('a ladder on two shoulders goes up and down with each of them, and lies there after a jump in the recording', async () => {
+  const r = ladders(4), ids = ['ladderman-1', 'ladderman-2'], men = await Promise.all(ids.map(id => watch(r, id))), slot = ids.map(id => r.bodies.findIndex(b => b?.id === id)), gaps: number[][] = [[], []], jogs: number[][] = [[], []];
+  const rail = (k: number, w: typeof men[0], d: Drawn) => { const g = w.painter['rails'], h = g.hold(slot[k]), m = h && h.shoulder > .99 ? g.carried(h.slot) : undefined; if (!m) return; const e = m.elements, s = d.arms[0].clone().lerp(d.arms[1], .5); return { s: s.y, y: e[13] + e[5] * ((s.x - e[12]) * e[4] + (s.z - e[14]) * e[6]) }; };
+  let last = 0, y = 0;
+  for (let t = 60; t < 400; t++) men.forEach((w, k) => { const d = w.see(t), at = d && d.code === ANIM.carry && rail(k, w, d); if (!at || t < 105) return; gaps[k].push(at.y - at.s); jogs[k].push(at.s); if (!k) { last = t; y = at.y - at.s; } });
+  gaps.forEach((g, k) => { assert.ok(g.length > 60, `${ids[k]} had it on his shoulder for ${g.length} ticks`); const range = (a: number[]) => Math.max(...a) - Math.min(...a); if (process.env.SHOW) console.log(g.length, range(g), range(jogs[k])); assert.ok(range(jogs[k]) > .03); assert.ok(range(g) < .03, `the ladder moves by ${range(g)} on the shoulder of ${ids[k]}`); });
+  const w = await watch(r, ids[0]), cold = rail(0, w, w.see(last)!)!; assert.ok(Math.abs(cold.y - cold.s - y) < .03, `after a jump it is ${cold.y - cold.s - y} m off his shoulder`);
+});
+test('as he lets himself drop his heels come up from where they hang, not in one kick', async () => {
+  const { seen } = await crossing(ladders(4), 'footman-1'); let kick = 0, at = 0, feet: Vector3[] = [];
+  for (const { d, tick } of seen) { const now = d.boots.map(b => b.clone().sub(d.hips)); feet.forEach((f, i) => { const by = f.distanceTo(now[i]); if (by > kick) { kick = by; at = tick; } }); feet = now; }
+  assert.ok(kick < .13, `a heel jumps ${kick.toFixed(2)} m at ${at}`);
+});
+test('from a wall higher than himself he turns round, hangs by both hands facing it and drops, his arms never behind his back', async () => {
+  const r = ladders(5);
+  for (const id of ['ladderman-1', 'footman-1']) {
+    const { seen } = await crossing(r, id), near = (d: Drawn) => d.hands.every(h => Math.abs(h.y - 2.5) < .2 && Math.abs(h.z - Z) < .5), hangs = seen.filter(({ d }) => near(d) && d.hips.y < 2.2 && d.hips.z < Z - .3);
+    assert.ok(hangs.length > 8, `${id} hangs by his hands for ${hangs.length} ticks`); const front = new Vector3();
+    for (const { d, tick } of hangs) assert.ok(front.setFromMatrixColumn(d.chest, 2).normalize().z > .7, `${id} hangs with his back to the wall at ${tick}`);
+    for (const { d, tick } of seen) if (d.hips.z < Z - .3 && d.hips.y > 1.1 && d.hips.y < 2.2) { const back = d.chest.clone().invert(); for (const h of d.hands) { const z = h.clone().applyMatrix4(back).z; assert.ok(z > -.12, `${id} has a hand ${(-z).toFixed(2)} m behind his back at ${tick}`); } }
+  }
+});
+test('he turns on the wall with his shins tucked under him, one leg after the other, and hangs where there is stone for both hands', async () => {
+  // Rock ends at x -2.8, and the ladder comes up beside that end.
+  const r = record(layout('ladders', 1, 11, row('post', 7, -2.325, .775, -.6), SCENARIOS.ladders.terrain), SCENARIOS.ladders, 1400), side = new Vector3();
+  for (const id of ['ladderman-1', 'footman-3']) {
+    const { seen } = await crossing(r, id); let turns = 0, hangs = 0, was: Vector3 | undefined;
+    for (const { d, tick } of seen) {
+      const up = new Vector3().setFromMatrixColumn(d.chest, 1).normalize(); if (was && d.hips.z < -1.5) assert.ok(up.distanceTo(was) < .17, `${id} tips by ${up.distanceTo(was).toFixed(2)} in a tick at ${tick}`); was = up;
+      side.setFromMatrixColumn(d.chest, 0).normalize(); const far = (b: Vector3) => Math.hypot(b.x - d.hips.x, b.z - d.hips.z);
+      if (d.hips.y > 2.6 && Math.abs(side.z) > .55) { turns++; assert.ok(Math.min(...d.boots.map(far)) < .5 && d.boots.every(b => far(b) < .62), `${id} turns with both legs out, ${d.boots.map(b => far(b).toFixed(2))} m from his hips at ${tick}`); }
+      if (d.hips.y < 2.2 && d.hips.z < -1.9 && d.hands.every(h => Math.abs(h.y - 2.4) < .15)) { hangs++; assert.ok(d.hands.every(h => h.x < -2.95), `${id} holds on to the air at ${tick}: ${d.hands.map(h => h.x.toFixed(2))}`); }
+    }
+    assert.ok(turns > 12 && hangs > 8, `${id}: ${turns} ticks turning, ${hangs} hanging`);
+  }
+});
+
+test('the two under a ladder walk out of step, and the free arm swings', async () => {
+  const r = ladders(4), w = await watch(r, 'ladderman-1'), walks = (w.painter as unknown as { walks: Map<number, { phase: number }> }).walks, slot = (id: string) => r.bodies.findIndex(b => b?.id === id);
+  let apart = 1, back = 0, ahead = 0;
+  for (let t = 100; t < 230; t++) {
+    const d = w.see(t)!, u = Math.abs(walks.get(slot('ladderman-1'))!.phase - walks.get(slot('ladderman-2'))!.phase) % 1, [x, , z] = new Vector3().setFromMatrixColumn(d.chest, 2).normalize(), free = d.hands[0].y < d.hands[1].y ? 0 : 1;
+    const by = (d.hands[free].x - d.arms[free].x) * x + (d.hands[free].z - d.arms[free].z) * z; apart = Math.min(apart, u, 1 - u); back = Math.min(back, by); ahead = Math.max(ahead, by);
+  }
+  assert.ok(apart > .25, `only ${apart.toFixed(2)} of a stride apart`);
+  assert.ok(ahead - back > .5, `the free hand swings ${(ahead - back).toFixed(2)} m`);
 });

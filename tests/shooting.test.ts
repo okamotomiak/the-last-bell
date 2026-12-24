@@ -283,6 +283,19 @@ test('the hand that lets the string go flies straight back along the arrow befor
   }
 });
 
+test('a crossbowman breathes in and half out before he shoots, and is still when he does', () => {
+  let low = 9, high = -9, last = [9, -9]; const at = new Vector3();
+  shots('crossbow', 252, (p, t) => { if (p === undefined || t < 260 || p < .27 || p > .54) return; const z = at.setFromMatrixPosition(bone('crossbow', 1)).z; if (p < .45) { low = Math.min(low, z); high = Math.max(high, z); } else if (p > .5) last = [Math.min(last[0], z), Math.max(last[1], z)]; });
+  assert.ok(high - low > .035 && last[1] - last[0] < .01, `his head goes ${(high - low).toFixed(3)} m as he breathes and ${(last[1] - last[0]).toFixed(3)} m as he shoots`);
+});
+
+test('the elbow of an orc is well below his shoulders soon after the shot, not out level beside them', () => {
+  let under = 9; const at = new Vector3(), neck = new Vector3();
+  shots('orcbow', 190, (p, t) => { if (p === undefined || t < 250 || p < .62 || p > .64) return; under = Math.min(under, neck.setFromMatrixPosition(bone('orcbow', 1)).y - at.setFromMatrixPosition(bone('orcbow', 3)).y); });
+  if (process.env.SHOW) console.log('under', under);
+  assert.ok(under < 9 && under > .19, `it is ${under.toFixed(2)} m below his head`);
+});
+
 test('after the loose the elbow stays bent and the hand ends behind the ear, and two orcs do not work in step', () => {
   for (const kind of ['archer', 'orcbow'] as Kind[]) {
     let far = 0;
@@ -299,4 +312,12 @@ test('at full draw the hand is at the jaw and the forearm lies under the eyes, w
     shots(kind, 190, (p, t) => { if (p === undefined || t < 250 || p < .46 || p > .54) return; const h = palm(kind, true), e = new Vector3().setFromMatrixPosition(bone(kind, 3)), face = bone(kind, 1).invert(); dip = Math.max(dip, Math.abs(h.y - e.y)); for (const u of [0, .5, 1]) top = Math.max(top, h.clone().lerp(e, u).applyMatrix4(face).y); });
     assert.ok(top < .07 && dip < .05, `${kind}: the arm is ${top.toFixed(2)} m up his face, ${dip.toFixed(2)} m off level`);
   }
+});
+
+test('the last of the way back is the hard one for a crossbowman: he trembles, and is still bent over it a moment after it clicks', () => {
+  const m = SPAN.length / 201, at = (p: number, c: number) => SPAN[Math.round(p * 200) * m + c], LEAN = 3, NOD = 5, STRING = 17; let turns = 0;
+  for (let i = 146; i < 163; i++) { const d = (j: number) => SPAN[(j + 1) * m + NOD] - SPAN[j * m + NOD]; if (d(i) * d(i + 1) < 0) turns++; }
+  if (process.env.SHOW) console.log(at(.74, STRING), turns, at(.835, LEAN));
+  assert.ok(at(.74, STRING) > .54, `half of the time has brought it ${at(.74, STRING)} of the way`);
+  assert.ok(turns >= 5, `his head shakes ${turns} times`); assert.ok(at(.835, LEAN) > .65, `he has come up to ${at(.835, LEAN)} already`);
 });

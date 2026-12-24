@@ -1210,5 +1210,265 @@
   "generation_id": "sPvihFQPkNL4DBFsZqKj",
   "prompt": "One short sharp cry of pain from an adult woman soldier hurt in battle, raw and startled, under one second, close, dry, no words, no music",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "growl-1.mp3",
+  "made_from": "snarl-1.mp3 played slower and deeper with its top cut off, with ffmpeg"
+ },
+ {
+  "file": "growl-2.mp3",
+  "made_from": "snarl-2.mp3 played slower and deeper with its top cut off, with ffmpeg"
+ },
+ {
+  "file": "hoof-1.mp3",
+  "generation_id": "qTycI2wg9rthTp5rNMMK",
+  "prompt": "A single heavy horse hoof striking packed earth, one dull solid clop with a little dirt, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "hoof-2.mp3",
+  "generation_id": "fBVdoyizSsGLhrZoDdJ5",
+  "prompt": "A single heavy horse hoof striking packed earth, one dull solid clop with a little dirt, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "wingbeat-1.mp3",
+  "generation_id": "bi2uF5qgwiM5O6mb2ANg",
+  "prompt": "One single slow downbeat of an enormous feathered wing, deep soft whoomp of pushed air, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "wingbeat-2.mp3",
+  "generation_id": "BGpGZASdPCsz1EJvXQ2K",
+  "prompt": "One single slow downbeat of an enormous feathered wing, deep soft whoomp of pushed air, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bats-1.mp3",
+  "generation_id": "8iN1jSrCPjpjMmw87zyL",
+  "prompt": "A swarm of large bats passing close by, frantic leathery wing flutter with a few high chittering squeaks, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bats-2.mp3",
+  "generation_id": "OvOAv2yBMBqwI4AJ3oA0",
+  "prompt": "A swarm of large bats passing close by, frantic leathery wing flutter with a few high chittering squeaks, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "whinny-1.mp3",
+  "generation_id": "usxuUa8ieBjYQZjB64yB",
+  "prompt": "A startled war horse, one short frightened whinny and a snort, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "whinny-2.mp3",
+  "generation_id": "ROP8SvfSdC8khycjnUKS",
+  "prompt": "A startled war horse, one short frightened whinny and a snort, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "screech-1.mp3",
+  "generation_id": "E8wVnen3NaxH35fv42J0",
+  "prompt": "A large reptile wyvern screeching once in pain and rage, harsh rasping creature cry falling away, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "screech-2.mp3",
+  "generation_id": "Rw6bl4O2MheYeQPFU5FO",
+  "prompt": "A large reptile wyvern screeching once in pain and rage, harsh rasping creature cry falling away, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "eagle-1.mp3",
+  "generation_id": "t8LZerMF5U9sbscCC2bj",
+  "prompt": "A giant eagle's single piercing cry, powerful and proud, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "eagle-2.mp3",
+  "generation_id": "mJUmeKojKkUQCe7e8hEp",
+  "prompt": "A giant eagle's single piercing cry, powerful and proud, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "fuse-1.mp3",
+  "generation_id": "Cz84toeCOpHwZRtlvK4R",
+  "prompt": "A gunpowder fuse catching fire and hissing with crackling sparks, rising in urgency, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "fuse-2.mp3",
+  "generation_id": "FsIVqmRlOF67KQUS4Nhw",
+  "prompt": "A gunpowder fuse catching fire and hissing with crackling sparks, rising in urgency, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "knell-1.mp3",
+  "generation_id": "QrQTfN5D4X50JUnz2dzj",
+  "prompt": "A small cracked bronze hand bell struck once, sour, flat and eerie tone that dies quickly, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "knell-2.mp3",
+  "generation_id": "HNIU7PbqOAFBG8gshUg4",
+  "prompt": "A small cracked bronze hand bell struck once, sour, flat and eerie tone that dies quickly, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "heft-1.mp3",
+  "generation_id": "ImBH616Vv4SjO22PJcLG",
+  "prompt": "A huge giant grunting with great effort, very deep chest voice straining to heave a boulder, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "heft-2.mp3",
+  "generation_id": "rPxHsOMJa6mfADogOoFw",
+  "prompt": "A huge giant grunting with great effort, very deep chest voice straining to heave a boulder, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "topple-1.mp3",
+  "generation_id": "ElDsc0tjLhSYZ66f1HJV",
+  "prompt": "A massive body of several tons crashing to the ground, one deep earth shaking thud with settling dirt, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "topple-2.mp3",
+  "generation_id": "bXOgvw2VHYnJet5u50xt",
+  "prompt": "A massive body of several tons crashing to the ground, one deep earth shaking thud with settling dirt, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "jaws-1.mp3",
+  "generation_id": "5vfsopPhqLwe4zMHVHCZ",
+  "prompt": "Huge reptile jaws snapping shut once on cloth and chain mail",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "jaws-2.mp3",
+  "generation_id": "3tbM0L3MMrBUkFF1e4wD",
+  "prompt": "Huge reptile jaws snapping shut once on cloth and chain mail",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "planks-1.mp3",
+  "generation_id": "Q29aymJ4SuJ1YnghN0Z8",
+  "prompt": "A heavy animal landing with four feet on a hollow wooden plank platform",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "planks-2.mp3",
+  "generation_id": "gqwyGQGrEiyW2Vp3ZMnd",
+  "prompt": "A heavy animal landing with four feet on a hollow wooden plank platform",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "stir-1.mp3",
+  "generation_id": "sN5T6KZAMQHY7XNzO8iN",
+  "prompt": "Bony fingers scraping through dry earth with one low hollow breath",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "stir-2.mp3",
+  "generation_id": "sootaOFr6k2Wbz867WRg",
+  "prompt": "Bony fingers scraping through dry earth with one low hollow breath",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "wrench-1.mp3",
+  "generation_id": "ysKHcqOsSdOg9vLXekTi",
+  "prompt": "An iron pickaxe wrenched out of a thick timber post",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "scrape-1.mp3",
+  "generation_id": "HUQEVjVwz0Xj70ZwKm9M",
+  "prompt": "Leather boots and cloth sliding down tilted wooden planks",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "scrape-2.mp3",
+  "generation_id": "s40OzcLdSeoBYgDC0lG3",
+  "prompt": "Leather boots and cloth sliding down tilted wooden planks",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "startle-1.mp3",
+  "generation_id": "jZQdGIgsRMhp9oxiQ5Je",
+  "prompt": "A man's short startled shout as he loses his footing",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "startle-2.mp3",
+  "generation_id": "Wy3A0T4em3JgSdaEAsKJ",
+  "prompt": "A man's short startled shout as he loses his footing",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bodyfall-1.mp3",
+  "generation_id": "AGC0kwyb7iNUsE8yxUcc",
+  "prompt": "A heavy man in chain mail falls from a horse onto packed earth",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bodyfall-2.mp3",
+  "generation_id": "y2DrEvJw9XQda57kCRfl",
+  "prompt": "A heavy man in chain mail falls from a horse onto packed earth",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bowdrop-1.mp3",
+  "generation_id": "5MC9U9Yun52NoLuqAZu7",
+  "prompt": "A light wooden bow dropped on hard ground",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "snort-1.mp3",
+  "generation_id": "ckUfkVnVYkEuGsh6nwxV",
+  "prompt": "A horse blows softly through its nose",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "snort-2.mp3",
+  "generation_id": "e1nBPQoxdavFVUNaIDdR",
+  "prompt": "A horse blows softly through its nose",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "beastfall-1.mp3",
+  "generation_id": "9WptxvCXHTeMkfBtmKZ8",
+  "prompt": "A huge leathery beast collapses on packed earth",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "wingdrag-1.mp3",
+  "generation_id": "3XKdcNT6RKraqve0AUMb",
+  "prompt": "A large leather wing sliding down over scales",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "flint-1.mp3",
+  "generation_id": "C3EIusStCLasUyyD2BZ8",
+  "prompt": "Two short strokes of steel on flint and a fuse catching",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "earthstir-1.mp3",
+  "generation_id": "eYWG5spGSuTHwsElP94F",
+  "prompt": "Dry earth and small clods crumbling and sliding",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "ruffle-1.mp3",
+  "generation_id": "WsWdaYtdvknT2wIVyS7E",
+  "prompt": "A huge bird of prey shakes out its feathers",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "beastbreath-1.mp3",
+  "generation_id": "9ENpJYhLeK2KkKdpYQUW",
+  "prompt": "Two deep rough breaths of a very large winged beast",
+  "model": "eleven_text_to_sound_v3"
  }
 ]

@@ -7,6 +7,7 @@ import {indexOf,newRecording} from '../src/game/recording.ts';
 import {pinned} from '../src/game/view/bearPose.ts';
 import {BEAR} from '../src/sim/bearCombat.ts';
 import {SETTLE} from '../src/sim/tune.ts';
+import {watch} from './over-wall.lab.ts';
 
 await R.init();
 function encounter(t:TestContext,kind:'footman'|'shield'|'golem'='footman'){
@@ -81,4 +82,18 @@ test('a forest golem takes a swipe without being pinned or toppled',t=>{
   const blows=indexOf(r).exchanges.filter(e=>e.from===b.b.slot && e.to===p.b.slot);
   assert.ok(blows.some(e=>e.result==='hit'));
   assert.ok(!blows.some(e=>e.bear==='rush'));
+});
+
+test('the sword is knocked out of the hand, lies still beside him while the bear holds him, and is taken up again',async t=>{
+  const {b,p,us,advance,r,hit}=encounter(t);
+  advance(60);us.recruit('footman',b.x+1.25,b.z);advance(150);
+  const free=indexOf(r).exchanges.find(e=>e.bear==='rescue')!.tick,w=await watch(r,p.id),people=w.painter.people as unknown as {put(s:string,m:{elements:number[]},...a:unknown[]):void;draw(...a:unknown[]):void};
+  let mine=false,at:number[]=[];const draw=people.draw,put=people.put;
+  people.draw=function(...a){mine=a[25]===p.id;draw.apply(this,a);mine=false};
+  people.put=function(s,m,...a){if(mine && s==='sword')at=[...m.elements].slice(12,15);put.call(this,s,m,...a)};
+  const see=(tick:number)=>{const d=w.see(tick)!;return {at,from:Math.hypot(at[0]-d.hands[0].x,at[1]-d.hands[0].y,at[2]-d.hands[0].z)}};
+  let was=see(hit-1).at,step=0;for(let k=hit;k<free+60;k++){const now=see(k).at;step=Math.max(step,Math.hypot(...now.map((v,i)=>v-was[i])));was=now}
+  const lies=see(hit+45),later=see(free);
+  assert.ok(lies.from>.3 && lies.at[1]<.15 && Math.hypot(...lies.at.map((v,i)=>v-later.at[i]))<.01,`${lies.from.toFixed(2)} m from the hand, ${lies.at[1].toFixed(2)} up`);
+  assert.ok(see(free+60).from<.12 && step<.2,`back in the hand ${see(free+60).from.toFixed(2)}, ${step.toFixed(2)} m in a tick`);
 });

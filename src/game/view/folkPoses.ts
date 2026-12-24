@@ -10,10 +10,10 @@ const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mi
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 /** What the painter knows about whoever is drawn next. All in ticks. It is used up by one drawing. */
-export interface Act { /** how far they stand on guard against somebody: that has poses of its own, see combat.ts */ armed: number; /** since this act began, and which one it was before */ since: number; was: number; /** since they set off, or since they stopped */ off: number; still: number; /** since something last struck them */ hit: number;
+export interface Act { /** 1 with the sword put away */ slung: number; /** how far they stand on guard against somebody: that has poses of its own, see combat.ts */ armed: number; /** since this act began, and which one it was before */ since: number; was: number; /** since they set off, or since they stopped */ off: number; still: number; /** since something last struck them */ hit: number;
   /** what they are about that the act does not tell, and for how long */ cue: Cue | ''; at: number; /** for a cue that has an end: how far it has got */ u: number }
 export type Cue = 'roar' | 'rally' | 'lower' | 'turn' | 'about' | 'stone' | 'dig' | 'high' | 'tap' | 'reset' | 'load' | 'lap' | 'shoulder' | 'lapped' | 'shouldered' | 'plant' | 'foot' | 'wave' | 'log' | 'sack' | 'ram';
-const NOTHING: Act = { armed: 0, since: 1e4, was: 0, off: 1e4, still: 1e4, hit: 1e4, cue: '', at: 0, u: 0 };
+const NOTHING: Act = { slung: 1, armed: 0, since: 1e4, was: 0, off: 1e4, still: 1e4, hit: 1e4, cue: '', at: 0, u: 0 };
 export const act: Act = { ...NOTHING };
 export const forget = () => Object.assign(act, NOTHING);
 /** Something in both hands that is neither a weapon nor a tool of theirs: how far apart the palms are on it. */
@@ -66,12 +66,12 @@ const struck = (name: Pose, p: number) => { const c = CONTACT[name] ?? .55; retu
 function orc(code: number, p: number, go: number, time: number, seed: number) {
   const free = 1 - act.armed;
   if (code === ANIM.move) lay('orc.Stand', loop('orc.Stand', time, seed), (1 - go) * free);
-  else if (code === ANIM.strike) { const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)) * free, blow = seed * 41 % 1 < .5 ? 'orc.Diagonal_Strike' : 'orc.Overhead_Chop'; lay(blow, struck(blow, p), by); }
+  else if (code === ANIM.strike && free === 1) { const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)), blow = seed * 41 % 1 < .5 ? 'orc.Diagonal_Strike' : 'orc.Overhead_Chop'; lay(blow, struck(blow, p), by); }
   if (act.cue === 'roar') { const u = act.u, by = seg(u, 0, .1) * (1 - seg(u, .88, 1)) * free; lay('orc.Roar', u, by, by * (1 - go)); }
 }
 /** The standard is in his hand while he marches and stands, and on his back when he has to fight. */
 function captain(code: number, gait: number, go: number, time: number, seed: number) {
-  if (code !== ANIM.move || act.armed) return; burden.what = 'pole';
+  if (code !== ANIM.move || act.armed || act.slung < 1) return; burden.what = 'pole'; // first the sword goes away
   const stood = 1 - go; lay('captain.Carry', loop('captain.Carry', time, seed), 1, stood);
   lay('captain.March', round(gait / TAU), go, 0);
   if (act.off < 48) lay('captain.March_Start', once('captain.March_Start', act.off), 1 - seg(act.off, 30, 48), 0);
@@ -93,14 +93,17 @@ function shield(code: number, p: number, gait: number, go: number, time: number,
   else if (code === ANIM.wall || code === ANIM.roof) { lay('shield.Shield_Walk', round(gait / TAU), .6 * go, 0, 0); }
   else if (code === ANIM.move) { if (since < 44 && (was === ANIM.cower || was === ANIM.shield)) board('shield.Stand_Up', once('shield.Stand_Up', since, 1.4), 1 - seg(since, 30, 44), (1 - seg(since, 30, 44)) * (1 - go)); }
 }
+const arms6 = () => [RX, RZ, RE, LX, LZ, LE]; // people.ts, which has these, loads this file first
 function ladder(code: number, go: number, time: number, seed: number) {
-  if (code !== ANIM.move) return; const arms = [RX, RZ, RE, LX, LZ, LE].map(i => J[i]); // those of the clip are on a ladder
-  lay('ladder.Stand', loop('ladder.Stand', time, seed), 1 - go); [RX, RZ, RE, LX, LZ, LE].forEach((i, k) => J[i] = arms[k]); J[TY] *= .3;
+  if (code !== ANIM.move) return; const arms = arms6().map(i => J[i]); // those of the clip are on a ladder
+  if (!raising() /* he lets go for a tick or two as the ladder changes hands */) lay('ladder.Stand', loop('ladder.Stand', time, seed), 1 - go); arms6().forEach((i, k) => J[i] = arms[k]); J[TY] *= .3;
 }
 /** The two who put a ladder up, laid over how they carry it: the arms go where the rails are. */
 export function raising() {
   if (act.cue !== 'plant' && act.cue !== 'foot') return false; const by = seg(act.u, 0, .1) * (1 - seg(act.u, .9, 1));
+  const arms = arms6().map(i => J[i]); // the rails say where the hands are
   if (act.cue === 'plant') lay('ladder.Plant_Ladder', act.u, by * .85); else lay('ladder.Foot_Ladder', round(act.at / 216), by);
+  arms6().forEach((i, k) => J[i] = arms[k]);
   return true;
 }
 const WINCH = ['crew.Winch_Crank', 'crew.Winch_Crank', 'crew.Winch_Strain'] as const;

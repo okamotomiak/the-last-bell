@@ -25,6 +25,8 @@ const BESIDE = .22, BELOW = .64, SHRUG = 40;
 const CLEAR = .31, FIT = .45, SHIFT = .05;
 /** Whoever has it on his shoulder faces along it, all but this much, and steps sideways or back where it swings round. How fast he comes round, and how far. */
 const ASKEW = .3, COME = .07, ROUND = 2;
+/** How high the shoulders of a man of ordinary size are under a ladder, on average. */
+const RIDES = 1.18;
 const LEANS = .5, tip = new Matrix4();
 /** One hand of a bearer: which rail it has, where that is from where he stands, what is left of the way there from the last
     one, how long ago it changed, and how much of the way to the rail it is. */
@@ -32,14 +34,18 @@ class Hand { rail = 0; near = false; idle = false; at = new Vector3(); from = ne
 /** What a bearer has hold of. */
 export class Hold {
   /** How far the ladder is off their heads and on one shoulder. */ shoulder = 0;
-  /** The head leans away from the rail beside it. */ tilt(head: Matrix4) { head.multiply(tip.makeRotationZ(LEANS * this.shoulder * (this.hands[1].shown - this.hands[0].shown))); }
+  /** How much higher the shoulders are at this moment of the stride than on average. */ rise = 0; tall = 1;
+  /** The head leans away from the rail beside it. The rail rides on the shoulder of this trunk. */
+  tilt(head: Matrix4, trunk: Matrix4) {
+    const e = trunk.elements; this.rise = Math.max(-.2, Math.min(.2, e[13] + e[5] * .48 - this.foot.y - RIDES * this.tall)) * ease(this.shoulder); head.multiply(tip.makeRotationZ(LEANS * this.shoulder * (this.hands[1].shown - this.hands[0].shown)));
+  }
   /** How much a hand has nothing to do while the other holds the rail on that shoulder. */ spare(side: number) { return this.shoulder * Math.max(0, this.hands[1 - side].shown - this.hands[side].shown); }
   hands = [new Hand(), new Hand()]; slot = -1; busy = false; yaw = 0; foot = new Vector3();
   /** How far he is turned from the way he was recorded, and by which end of it he goes first. */ turn = 0; way = 0; /** the same at every tick of the last few seconds */ readonly turns = new Float32Array(256);
   /** How firmly a hand has its rail by now, and where that is in the world. Right 0, left 1. */
   grasp(side: number, into: Vector3) {
     const h = this.hands[side];
-    into.copy(h.at).addScaledVector(h.from, 1 - ease(h.seen / TAKE)).applyAxisAngle(up, this.yaw).add(this.foot);
+    into.copy(h.at).addScaledVector(h.from, 1 - ease(h.seen / TAKE)).applyAxisAngle(up, this.yaw).add(this.foot); into.y += this.rise;
     return ease(h.shown);
   }
 }
@@ -229,9 +235,6 @@ export class LadderGrips {
     // The rail on that side goes down, the other comes up and over.
     point.setFromMatrixPosition(m).addScaledVector(right, rails.side * (BESIDE + rails.aside) * over); point.y -= BELOW * ease((rails.tuck - .3) / .7);
     along.addScaledVector(right, rails.side * rails.skew * over).normalize(); right.crossVectors(up, along).normalize(); normal.crossVectors(right, along);
-    // It rides up and down with their steps, one end after the other. Told by where it is, so that it lies still when they stand.
-    const step = (point.x * .6 + point.z) * 9; point.y += .045 * over * Math.sin(step);
-    along.y += .032 * over * Math.sin(step * .5 + 1); along.normalize(); normal.crossVectors(right, along);
     right.multiplyScalar(Math.cos(turn)).addScaledVector(normal, -rails.side * Math.sin(turn) * (normal.y < 0 ? -1 : 1));
     m.makeBasis(right, along, normal.crossVectors(right, along)).setPosition(point);
   }
@@ -297,7 +300,7 @@ export class LadderGrips {
       hold.yaw += tick < b.born + 3 ? turn : hold.turn + Math.max(-step, Math.min(step, turn - hold.turn));
       if (keep || tick < b.born + 3) hold.turn = hold.yaw - Math.atan2(facing.x, facing.z);
       if (keep) hold.turns[tick & 255] = hold.turn;
-      hold.foot.fromArray(sample).y -= b.dims[0] + b.dims[1];
+      hold.foot.fromArray(sample).y -= b.dims[0] + b.dims[1]; hold.tall = tall;
       let busy = false;
       for (const s of [0, 1]) {
         const h = hold.hands[s], side = s ? 1 : -1;
@@ -471,8 +474,22 @@ export class LadderGrips {
 
   carried(slot: number) {
     const rails = this.active.get(slot);
-    return rails && (rails.carried || rails.raising || rails.sinking || rails.tuck) ? rails.shown : undefined;
+    return rails && (rails.carried || rails.raising || rails.sinking || rails.tuck) ? this.ride(rails) : undefined;
   }
+
+  /** Either end goes up and down with the shoulder under it, so the bearers have to be drawn before their ladder. */
+  private ride(rails: Rails) {
+    let a = 0, b = 0, ta = Infinity, tb = -Infinity; center.setFromMatrixPosition(rails.shown); along.setFromMatrixColumn(rails.shown, 1);
+    for (const h of this.holds.values()) if (h.slot === rails.slot && h.busy) {
+      const t = point.copy(h.foot).sub(center).dot(along), y = h.rise * ease(Math.max(h.hands[0].shown, h.hands[1].shown));
+      if (t < ta) { ta = t; a = y; } if (t > tb) { tb = t; b = y; }
+    }
+    const m = this.ridden.copy(rails.shown); if (tb < ta) return m;
+    const slope = tb - ta > .8 ? (b - a) / (tb - ta) : 0; center.y += slope ? a - slope * ta : (a + b) / 2;
+    along.y += slope; along.normalize(); right.setFromMatrixColumn(m, 0); normal.crossVectors(right.addScaledVector(along, -right.dot(along)).normalize(), along);
+    return m.makeBasis(right, along, normal).setPosition(center);
+  }
+  private ridden = new Matrix4();
 
   holding(slot: number) {
     return this.hands.has(slot);

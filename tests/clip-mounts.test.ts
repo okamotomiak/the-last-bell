@@ -19,6 +19,12 @@ for (const [k, hooves] of [['warhorse', ['hoof_FL', 'hoof_FR', 'hoof_HL', 'hoof_
   }
   const dead = posed(k, rig, { dead: 4, laid: 3 }); assert.ok(dead('head').y < .8, `${dead('head').y}`);
 });
+test('a horse turning on the spot takes short steps, and at a gallop its hooves come down one after the other', () => {
+  for (const k of ['warhorse', 'bayHorse']) {
+    const rig = new HorseRig(bone[k]), sweep = (s: Partial<State>) => { const z = Array.from({ length: 40 }, (_, i) => posed(k, rig, { ...s, gait: i / 40 })('hoof_FL').z); return Math.max(...z) - Math.min(...z); }, on = sweep({ v: 3.2 }), round = sweep({ v: 3.2, turn: 2.2 }); assert.ok(round < .75 * on, `${k} reaches ${round.toFixed(2)} of ${on.toFixed(2)} m in a turn`);
+    const lands = [0, 1, 2, 3].map(n => { let was = true; for (let i = 0; i < 400; i++) { posed(k, rig, { v: 5.5, gait: i / 200 }); const is = !!(rig.planted >> n & 1); if (is && !was && i > 20) return i % 200 / 200; was = is; } return -1; }).sort((a, b) => a - b); assert.ok(lands[0] >= 0); lands.forEach((a, i) => { const gap = i ? a - lands[i - 1] : a + 1 - lands[3]; assert.ok(gap > .07, `${k} two hooves ${gap.toFixed(3)} of a stride apart`); });
+  }
+});
 test('the wyvern flies, lands, rears up to bite, walks and dies, and every joint is somewhere', () => {
   const rig = new WyvernRig(bone.wyvern), at = (s: Partial<State>, code = 0, p = 0, time = 0) => posed('wyvern', rig, s, code, p, time);
   for (let t = 0; t < 1; t += .1) { at({ air: 1, beat: t, flap: 1, up: t * 4 }); at({ air: 1, flare: t }); at({ air: 1 - t, foot: t }); at({ foot: t * 3 }, 0, 0, t * 9); at({}, ANIM.strike, t); at({}, ANIM.sweep, t); at({ v: t * 2, gait: t }); at({ dead: t, laid: t, air: 1 - t }); }
@@ -26,4 +32,11 @@ test('the wyvern flies, lands, rears up to bite, walks and dies, and every joint
   for (const f of ['toe1L', 'toe1R']) { assert.ok(Math.abs(bit(f).z - calm(f).z) < .2 && bit(f).y > -.03, `${f} ${bit(f).z - calm(f).z}`); assert.ok(calm(f).y > -.02 && calm(f).y < .25, `${f} ${calm(f).y}`); }
   const v = .9, L = wyvernStride(v), foot = (g: number) => at({ v, gait: g })('footL').z + L * g; assert.ok(Math.abs(foot(.1) - foot(.5)) < .12, `${foot(.1) - foot(.5)}`);
   const dead = at({ dead: 3, laid: 2 }); for (const j of ['head', 'f1dL', 'f1dR', 'toe1L', 'toe1R', 'tail13']) assert.ok(Math.abs(dead(j).y) < .75, `${j} ${dead(j).y}`);
+});
+test('a horse in a tight turn bends its back round it and leans in, even on its hocks', () => {
+  for (const k of ['warhorse', 'bayHorse']) for (const turn of [-2.2, 2.2]) {
+    const rig = new HorseRig(bone[k]), way = (at: (j: string) => { x: number; z: number }, a: string, b: string) => Math.atan2(at(b).x - at(a).x, at(b).z - at(a).z), mean = (s: Partial<State>, of: (at: ReturnType<typeof posed>) => number) => Array.from({ length: 24 }, (_, i) => of(posed(k, rig, { ...s, gait: i / 24 }))).reduce((a, b) => a + b) / 24;
+    const bow = (s: Partial<State>) => mean(s, at => way(at, 'chest', 'neck1') - way(at, 'hips', 'body')), straight = bow({ v: 3 }), round = bow({ v: 3, turn }); assert.ok((round - straight) * Math.sign(turn) > .25, `${k} bends its back ${(round - straight).toFixed(2)} at ${turn}`);
+    const lean = mean({ v: .8, turn }, at => Math.atan2(at('body').x, at('body').y)); assert.ok(lean * Math.sign(turn) > .12, `${k} leans ${lean.toFixed(2)} turning on its hocks`);
+  }
 });

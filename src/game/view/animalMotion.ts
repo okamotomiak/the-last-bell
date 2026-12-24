@@ -452,6 +452,7 @@ export class AnimalMotion {
       const track = this.track(k, rig, b.slot, seed, r), swims = this.undead && live && this.wet(r, b, a) > 0; let on = 0;
       track.out.paw.forEach((q, i) => { if (q.air >= 0) return; on |= 1 << i; if (!swims && !(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: k, x: q.x, y: floor, z: q.z, speed: way && tick > way.tick - 18 && tick <= way.tick ? Math.min(1, track.out.speed) : track.out.speed }); }); // pulling up at a wall it no longer pounds
       track.stood = on;
+      if (live && k === 'dog') this.growls(idx, b.slot, tick, now, floor);
     }
     if (live) this.bridge(rig, k, b, tick, seed, r, idx, ws, gore, dead ? down : undefined);
     if (this.undead && live && !dead && !fold) this.ground.settle(r!, b.slot, tick, a[0], a[2], floor, now, TRUNK, PAW);
@@ -502,6 +503,11 @@ export class AnimalMotion {
       this.climbs.apply(way, rig, p, mesh, a, held0, b.dims, tick, seed, r!, b.slot); rig.solve(p); rig.write(mesh, p.breath);
     }
     return stamp;
+  }
+  /** It growls once as it gathers itself for the next bite. */
+  private growls(idx: Index, slot: number, tick: number, at: Float64Array, y: number) {
+    const all = idx.exchanges, last = this.struck.get(slot) ?? -9;
+    for (let i = since(all, tick - 24); i < all.length && all[i].tick <= tick - 20; i++) if (all[i].from === slot && all[i].result === 'windup' && (last < all[i].tick || last > tick) && this.noises.length < 64) { this.struck.set(slot, all[i].tick); this.noises.push({ what: 'growl', type: 'dog', x: at[0], y, z: at[1], speed: 1 }); }
   }
   /** Its head came off. */
   private bare(r: Recording, b: BodyMeta, tick: number, gore: boolean) { return gore && fateAt(r, b.id, tick)?.off === 'head'; }
@@ -581,8 +587,9 @@ export class AnimalMotion {
       add(p, rig, DOG.crouch, q.load * drive);
       leap(p, rig, (q.t + 23) / 23, .8 * s(q.t, -20, -13) * (1 - s(q.t, -7, 0)) * drive);
       // Loaded, it snarls, and its haunches and tail shift from side to side before it goes.
-      const wag = Math.sin(q.t * .85) * q.load * drive * thrash;
-      p.bend += .16 * wag; p.roll += .06 * wag; p.headYaw -= .2 * wag; p.tailYaw += .5 * wag; p.jaw += .3 * q.load * drive * (1 - p.jaw);
+      // It cannot stand still: it treads from one forepaw to the other and pants, and its eyes never leave him.
+      const wait = q.load * drive * thrash, wag = Math.sin(q.t * .62) * wait;
+      p.bend += .24 * wag; p.roll += .1 * wag; p.x += .035 * wag; p.headYaw -= .26 * wag; p.headRoll += .16 * wag; p.tailYaw += .6 * wag; p.jaw += (.42 + .16 * Math.sin(q.t * 1.3)) * q.load * drive * (1 - p.jaw);
       // It shoves itself off the leg it lets go.
       add(p, rig, DOG.shove, q.recoil * drive);
       add(p, rig, { ...DOG.spring, arms: undefined, legs: undefined }, q.spring * (1 - q.reach * .6) * drive);
@@ -604,8 +611,11 @@ export class AnimalMotion {
         p.paw[i][3] += (i < 2 ? .5 : .55) * h; p.paw[i][4] += .5 * h; p.paw[i][2] += (i < 2 ? .09 : -.07) * h;
         p.paw[i][1] += (i < 2 ? .15 : .12) * q.hop * drive; p.paw[i][3] += .4 * q.hop * drive;
         const far = q.trail * drive;
-        p.paw[i][2] += (i < 2 ? .1 : -.24) * far; if (i > 1) { p.paw[i][3] += .5 * far; p.paw[i][1] += .05 * far; }
+        p.paw[i][2] += (i < 2 ? .1 : -.3) * far; if (i > 1) { p.paw[i][3] += .5 * far; p.paw[i][1] += .05 * far; }
+        if (i < 2) { const up = Math.max(0, i ? -wag : wag); p.paw[i][1] += .13 * up; p.paw[i][2] += .07 * up; p.paw[i][3] += .5 * up; lift(p, rig, i, [.02, .44 - .05 * i, .3, -.2, -.3], q.climb * drive); }
+        else p.paw[i][1] *= 1 - q.climb * drive * (s(q.t, -5, 0) - s(q.t, 0, 4)); // it stands on its hind legs then
       }
+      p.pitch -= .28 * q.climb * drive; p.y += .045 * q.climb * drive; p.neck += .2 * q.climb * drive;
     } else add(p, rig, DOG.crouch, s(phase, 0, .29) * (1 - s(phase, .29, .51)) * active);
     const w = Math.max(pull, held * .4);
     if (w) {

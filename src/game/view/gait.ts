@@ -94,6 +94,8 @@ const OWN: Partial<Record<Take, typeof STRIDE>> = { giant: STRIDE, pike: MARCHIN
 const runs = (name: string) => /^(jog|dash|lope)$|Run$/.test(name);
 function clip(name: Take, most: number): Clip {
   const take = OWN[name] ?? TAKES[name.toUpperCase() as keyof typeof TAKES], { stride, speed } = take, data = read(take), down = new Float32Array(STEPS * 2), soft = runs(name) ? 1 : 2;
+  // Those who recorded it had a hand on the ladder all the way. Ours has one arm free, and that swings like anybody's.
+  if (name.startsWith('ladder.')) { const free = read(runs(name) ? TAKES.JOG : TAKES.WALK); for (let i = 0; i < STEPS; i++) data.set(free.subarray(i * ROW + Qs.clavR, i * ROW + Qs.clavR + 32), i * ROW + Qs.clavR); }
   for (let s = 0; s < 2; s++) {
     // The ball of the foot: it stays put from the moment the boot is flat until the toes leave.
     const ball = Array.from({ length: STEPS }, (_, i) => new T.Vector3(0, TOE_Y, TOE_Z).applyQuaternion(new T.Quaternion().fromArray(data, i * ROW + (s ? Qs.ftL : Qs.ftR))).add(new T.Vector3().fromArray(data, i * ROW + 3 + s * 3)));
@@ -134,10 +136,11 @@ const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
 const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
 const brute = manner({ heavy: 1 }, { jog: .4, heavy: .6 }, 1.61, { heavy: 1 }, .4);
 const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, walk: .5 }, .3);
-const pike = manner({ pike: 1 }, { jog: 1 }, 1.66); // his own march, with the pike across his body
+const pike = manner({ pike: 1 }, { jog: 1 }, 2.75); // his own march, with the pike across his body: he hurries in long steps and does not trot under four metres of ash
 const sly = manner({ stalk: 1 }, { dash: 1 }, 1.66); // her own walk and run
 const bolts = manner({ level: 1 }, { lope: 1 }, 1.66); // his own, with the crossbow level before him
 const giant = manner({ giant: 1 }, { giant: 1 }, 9); // his own walk, and he never runs
+const laden = manner({ heavy: 1 }, { jog: .35, heavy: .65 }, 1.81); // a keg on the back
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
 /** Those with strides of their own out of the animated sets: how they walk, how they run and where one turns into the other, and how they go when slow. */
 const own1 = (walk: Folk, run: Folk, at: number, slow?: Folk, under = 0) => manner({ [walk]: 1 }, { [run]: 1 }, at, undefined, 0, slow && { [slow]: 1 }, under);
@@ -149,7 +152,7 @@ const manners: Record<string, Manner | undefined> = {
   'ladder:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Front', 1.05), 'ladder+:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Rear', 1.05), mason: own1('mason.Walk', 'mason.Run', 1.75), crew, villager: house('villager.Walk_Brisk'),
   goodwife: house('villager.Walk_Brisk'), 'goodwife+': house('villager.Strut'), man: house('farmer.Walk_Axe'), 'man+': house('farmer.Strut'), 'goodwife:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3), 'man:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3),
   'goodwife:carry': lugs('villager.Carry_Sheaf'), 'goodwife:water': lugs('villager.Carry_Bucket'), 'man:carry': lugs('farmer.Carry_Sack'), 'man:water': lugs('villager.Carry_Bucket'),
-  guard: soldier, footman: soldier, captain: own1('captain.March', 'captain.Run', 1.66), knight: soldier, crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: burdened, orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, necromancer: burdened, troll: brute, zombie: dead };
+  guard: soldier, footman: soldier, captain: own1('captain.March', 'captain.Run', 1.66), knight: soldier, crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: burdened, orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, powderGoblin: laden, necromancer: burdened, troll: brute, zombie: dead };
 
 const found = new Map<string, Manner | undefined>();
 /** The nearest thing on the list: their own way at this act, anybody's of their kind, or just how their kind walks. */
@@ -203,15 +206,17 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
   }
 }
 /** How long a person's steps are beside the recorded ones. The dead are in no hurry. */
-export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : 1);
+export const stepOf = (seed: number, type?: string) => (type === 'ladder' ? 1 /* those under one ladder keep apart by as much all the way */ : .95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : type === 'stealthGrappler' ? 1.02 : type === 'powderGoblin' ? 1.15 : 1);
+/** Those who come side by side or under one ladder start this much of a stride after the one before them. */
+const CREW: Partial<Record<string, number>> = { ladder: .7, orc: .38 };
 /** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
 export const sidestep = (way: number) => 1 - .55 * ss(Math.abs(Math.sin(way)), .2, .8);
-/** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. */
-export function tread(w: Stride, far: number, speed: number, seconds: number, type: string, code: number, seed: number, K: number, anew: boolean) {
+/** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. slot: his place in the recording, next to that of whoever came with him. */
+export function tread(w: Stride, far: number, speed: number, seconds: number, type: string, code: number, seed: number, K: number, anew: boolean, slot = -1) {
   w.pace = anew ? speed / K : w.pace + (speed / K - w.pace) * (1 - Math.exp(-seconds * 9));
   choose(w.shares, anew ? 1 : 1 - Math.exp(-seconds * 4.5), goes(type, seed, code, ail.about), w.pace, code === ANIM.push || code === ANIM.carry || code === ANIM.water, type === 'zombie' ? seed * 997 % 1 : 0, ail.sore, ail.leg, ail.hurt);
   // Neighbours who set off together should not march in step.
-  if (anew) w.phase = seed * 11;
+  if (anew) w.phase = slot >= 0 && CREW[type] ? slot * CREW[type]! : seed * 11;
   w.phase += far / (strideOf(w.shares, w.pace) * stepOf(seed, type) * K);
 }
 
@@ -219,8 +224,14 @@ export function tread(w: Stride, far: number, speed: number, seconds: number, ty
     of that the head takes back. roll: to one side for good. wind: how far the shoulders turn against the hips for each metre between the boots, and
     rock how far they dip. wide: how far apart the boots go. dip: deeper knees. loll: the head to one side. swing: how freely a laden arm goes along.
     brake: how hard they pull up. bad: the leg that is in trouble, 0 right, which drags, stays stiff, lets the hip drop and is hurried off the ground (warp).
-    flat: how much of the bounce is gone. limp: how far a neck that holds nothing lets the head drop after each step. */
-export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0 };
+    flat: how much of the bounce is gone. limp: how far a neck that holds nothing lets the head drop after each step.
+    pump: how much further an arm with nothing in it goes to and fro, in radians for each metre between the boots.
+    quick: so many strides a second that a boot has no time to be carried to a new spot, only to be swung there.
+    push: how much further back a boot stays on its toe before it leaves the ground, so that ankle, knee and hip open behind the runner. */
+export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0, pump: 0, quick: 0, push: 0, /** how far the ankle of a foot in the air hangs loose instead of holding the toes up */ loose: 0 };
+const ASIDE = new T.Vector3(1, 0, 0);
+/** How far the boot is into that, and out of it again as the leg folds up and swings through. The left one leaves the ground as the recorded dash begins over. */
+const pushes = (phase: number, right: boolean) => { const x = (phase + (right ? .87 : .37)) % 1; return T.MathUtils.smoothstep(x, 0, .22) * (1 - T.MathUtils.smoothstep(x, .22, .42)); };
 /** How much of that each part of the trunk takes. */
 const BENDS: Partial<Record<string, number>> = { spine1: .35, spine2: .7, neck: .8 };
 
@@ -296,8 +307,8 @@ export interface Leg { thigh: T.Matrix4; shin: T.Matrix4; heel: T.Matrix4; toe: 
 export const newLeg = (): Leg => ({ thigh: new T.Matrix4(), shin: new T.Matrix4(), heel: new T.Matrix4(), toe: new T.Matrix4() });
 /** Where a boot stands in the world, and how far that is from where the pose alone would put it. step: 0 standing, up to 1 while it is
     carried to a new spot. idle: ticks it has stood a little out of place. */
-/** Something heard where it happens: a boot or paw coming down, a bow drawn, a crossbow spanned. */
-export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span' | 'latch' | 'edge' | 'land' | 'haul'; type: string; speed: number }
+/** Something heard where it happens: a boot or paw coming down, a bow drawn, a crossbow spanned, a wing beating down, a flyer coming down on its feet. */
+export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span' | 'latch' | 'edge' | 'land' | 'haul' | 'growl' | 'wing' | 'settle' | 'jaws' | 'startle' | 'ruffle' | 'beastbreath'; type: string; speed: number }
 export interface Foot { /** Ticks since it last stood. */ air: number; /** How far it is kept off the ground because it still travels. */ up: number; x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; step: number; idle: number; fx: number; fz: number; fyaw: number }
 export const newFoot = (): Foot => ({ air: 0, up: 0, x: NaN, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, step: 0, idle: 0, fx: 0, fz: 0, fyaw: 0 });
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -325,10 +336,11 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     f.oyaw = T.MathUtils.clamp(f.oyaw, -.9, .9);
     // Nobody stands crooked for long. Shifting back also brings every showing of the same moment to the same stance.
     f.idle = striding < .01 && (far > .025 * k || Math.abs(f.oyaw) > .1) ? f.idle + ticks : 0;
-    if ((striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most)) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
+    // Whoever drags a leg cannot hop: the second boot scrapes along until the first is nearly down.
+    if (!(own.quick && striding > .5) && (striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most && (!own.drag || other.step > .7))) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
   } else {
     // Whoever pulls up throws the boot that is in the air out ahead, to stop against it.
-    const q = Math.exp(-ticks * .16), v = Math.hypot(vx, vz) + 1e-6, ahead = .22 * k * own.brake * striding * Math.min(1, v / .008);
+    const q = Math.exp(-ticks * (.16 + own.quick)), v = Math.hypot(vx, vz) + 1e-6, ahead = .22 * k * own.brake * striding * Math.min(1, v / .008);
     f.ox = vx / v * ahead + (f.ox - vx / v * ahead) * q; f.oz = vz / v * ahead + (f.oz - vz / v * ahead) * q; f.oyaw *= q;
   }
   f.x = x + f.ox; f.z = z + f.oz; f.yaw = yaw + f.oyaw;
@@ -336,7 +348,7 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
   const pace = anew || !ticks || wasX !== wasX ? 0 : Math.hypot(f.x - wasX, f.z - wasZ) / ticks * 60 / k, clear = f.step ? 0 : k * ((other.step ? .012 : .026) * T.MathUtils.smoothstep(pace, .05, .6) * T.MathUtils.smoothstep(prop, .45, .85)
     + .035 * T.MathUtils.smoothstep(pace, 1.2, 3.5) * (1 - striding)); // stepping into a blow, whatever the other boot does
   if (anew) f.up = 0; else if (ticks) f.up += (Math.max(0, clear + Math.min(0, under) * (1 - down)) - f.up) * (1 - Math.exp(-ticks * (.35 + .6 * down)));
-  const up = f.up + (under < 0 ? under * down : under) + (f.step ? .08 * k * Math.sin(Math.PI * f.step) ** (.7 + .3 * striding) : 0);
+  const up = f.up + (under < 0 ? under * down : under) + (f.step ? (.08 + .06 * Math.min(1, Math.abs(wrap(f.fyaw - yaw)))) * k * Math.sin(Math.PI * f.step) ** (.7 + .3 * striding) : 0);
   if (Math.abs(f.ox) + Math.abs(f.oz) + Math.abs(f.oyaw) + Math.abs(up) < 1e-5) return;
   // Turn the boot about its ball and bring it to its spot, then bend the leg to wherever that puts the ankle.
   M2.makeRotationY(f.oyaw).setPosition(f.x, O2.y + up, f.z);
@@ -377,6 +389,7 @@ export class Gait {
     sample(phase + early, speed, shares, step, this.stand, arms);
     // The body lurches on as far as the legs are early, over boots that stay where they are.
     if (early) { const lurch = early * strideOf(shares, speed) * step; row[2] += lurch; row[5] += lurch; row[8] += lurch; }
+    const offR = own.push && pushes(phase, true), offL = own.push && pushes(phase, false); row[5] -= own.push * offR; row[8] -= own.push * offL; row[4] -= .18 * own.push * offR; row[7] -= .18 * own.push * offL;
     const reach = row[5] - row[8], wind = -own.wind * reach, rock = own.rock * reach;
     row[3] -= own.wide; row[6] += own.wide;
     if (own.bad >= 0) {
@@ -404,6 +417,8 @@ export class Gait {
       Q.fromArray(row, Qs[s]);
       const bend = !arms || s === 'pelvis' || Qs[s] >= LEGS ? 0 : BENDS[s] ?? 1;
       if (bend) Q.premultiply(Q4.setFromEuler(euler.set(own.pitch * bend - (s === 'head' ? own.nod - own.limp * Math.sin(4 * Math.PI * phase - 1.2) : 0), wind * (s === 'head' ? .15 : bend), (own.roll + rock) * bend + (s === 'head' ? own.loll + 1.1 * own.limp * Math.sin(2 * Math.PI * phase - 1.2) : 0))));
+      if (own.push && Qs[s] >= Qs.ftR) Q.premultiply(Q4.setFromAxisAngle(ASIDE, .12 * (s.endsWith('L') ? offL : offR)));
+      if (own.pump && Qs[s] >= Qs.uaR && Qs[s] < LEGS) Q.premultiply(Q4.setFromAxisAngle(ASIDE, (s.endsWith('L') ? -1 : 1) * own.pump * reach));
       const share = !turned ? 0 : s === 'pelvis' || Qs[s] >= LEGS ? 1 : s === 'spine1' ? .7 : s === 'spine2' ? .35 : 0;
       return share ? Q.premultiply(Q4.setFromAxisAngle(UP, turned * share)) : Q;
     };
@@ -446,7 +461,8 @@ export class Gait {
       O2.set(side * .105, .01, 0).applyMatrix4(w.pelvis);
       X.set(1, 0, 0).applyQuaternion(turn(th));
       twoBone(w[th], w[sh], O2, D.fromArray(row, a), 1);
-      child(ft, sh, 0, -SHIN, 0, false);
+      if (own.loose) { Q.fromArray(row, Qs[ft]); Q3.setFromAxisAngle(ASIDE, Math.max(0, Math.asin(T.MathUtils.clamp(2 * (Q.y * Q.z - Q.w * Q.x), -1, 1))) * own.loose); }
+      child(ft, sh, 0, -SHIN, 0, false, own.loose ? Q3 : undefined);
       child(to, ft, 0, TOE_Y, TOE_Z, false);
     }
     this.swing = arms ? T.MathUtils.clamp((this.ahead(w.uaR) - this.ahead(w.uaL)) / 2 * own.swing, -.8, .8) : 0;

@@ -145,5 +145,5 @@ test('a siege giant sinks to its knees and cries like the troll, and no beast cr
   const up = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], hips = (type: string, t: number) => { J.fill(0); dying(up, t, type, .3, { part: 'body', how: 'cut', yaw: 0 }); return J[0]; };
   assert.ok(hips('siegeGiant', .8) > -.12, 'it stands a while'); assert.ok(hips('siegeGiant', 2.4) < -.35, 'then the knees give'); assert.ok(hips('troll', 2.4) > -.1);
   const cry = (type: string) => deathSounds(fall('body', type as 'orc'), 59, 60)[0]; assert.equal(cry('siegeGiant').name, 'grunt'); assert.equal(cry('siegeGiant').rate, .55);
-  for (const type of ['wyvern', 'griffin', 'giantEagle', 'harpy', 'batSwarm', 'warhorse', 'bayHorse']) assert.equal(cry(type).name, 'roar', type); assert.equal(cry('pikeman').name, 'cry');
+  for (const type of ['wyvern', 'griffin', 'giantEagle', 'harpy', 'batSwarm', 'warhorse', 'bayHorse']) assert.match(cry(type).name, /^(roar|screech|eagle|whinny)$/, type); assert.equal(cry('pikeman').name, 'cry');
 });

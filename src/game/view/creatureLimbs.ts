@@ -21,15 +21,16 @@ export function launched(kind: Creature, off: Fate['off'], dims: readonly number
   return { size, up: y / size, from: [off?.endsWith('R') ? -x : x, z] };
 }
 const spot = new Float32Array(POSE), P = new Float32Array(POSE);
-/** The highest floor at x, z that is no higher than `top`: a wall, a deck or the ground. */
-export function floorUnder(r: Recording, tick: number, x: number, z: number, top: number) {
-  let y = r.scenario.moats?.some(m => inRect(m, x, z)) ? -Infinity : 0; const fi = frameAt(r, tick);
-  for (const { c, h } of terrainAt(r, tick)) { const at = c[1] + h[1]; if (at <= top && at > y && Math.abs(x - c[0]) < h[0] && Math.abs(z - c[2]) < h[2]) y = at; }
+/** The highest floor at x, z that is no higher than `top`: a wall, a deck or the ground.
+ * `soft`: whatever ends within that many metres counts already, and the more the nearer it is, so that who flies past an edge rises over it and does not jump. */
+export function floorUnder(r: Recording, tick: number, x: number, z: number, top: number, soft = 0) {
+  let y = r.scenario.moats?.some(m => inRect(m, x, z)) ? -Infinity : 0; const fi = frameAt(r, tick), near = (at: number, dx: number, dz: number) => { const far = Math.hypot(Math.max(0, dx), Math.max(0, dz)) / soft, over = (at - top) / .3, u = Math.max(0, 1 - far), v = Math.max(0, Math.min(1, 1 - over)), w = u * u * (3 - 2 * u) * v * v * (3 - 2 * v); if (w) y = Math.max(y, at * w); };
+  for (const { c, h } of terrainAt(r, tick)) { const at = c[1] + h[1]; if (soft) near(at, Math.abs(x - c[0]) - h[0], Math.abs(z - c[2]) - h[2]); else if (at <= top && at > y && Math.abs(x - c[0]) < h[0] && Math.abs(z - c[2]) < h[2]) y = at; }
   for (const b of r.bodies) {
     if (!b || !(b.kind === 'board' || b.kind === 'stone' || b.kind === 'bridge') || !alive(b, tick) || !pose(r, b.slot, tick, fi, spot)) continue;
-    const [cx, cy, cz, qx, qy, qz, qw] = spot, at = cy + b.dims[1] / 2; if (at > top || at <= y || 1 - 2 * (qx * qx + qz * qz) < .98) continue;
+    const [cx, cy, cz, qx, qy, qz, qw] = spot, at = cy + b.dims[1] / 2; if (at > top + (soft ? .3 : 0) || at <= y || 1 - 2 * (qx * qx + qz * qz) < .98) continue;
     const dx = x - cx, dz = z - cz, cos = 1 - 2 * qy * qy, sin = 2 * qw * qy;
-    if (Math.abs(dx * cos - dz * sin) < b.dims[0] / 2 && Math.abs(dx * sin + dz * cos) < b.dims[2] / 2) y = at;
+    if (soft) near(at, Math.abs(dx * cos - dz * sin) - b.dims[0] / 2, Math.abs(dx * sin + dz * cos) - b.dims[2] / 2); else if (Math.abs(dx * cos - dz * sin) < b.dims[0] / 2 && Math.abs(dx * sin + dz * cos) < b.dims[2] / 2) y = at;
   }
   return y;
 }
