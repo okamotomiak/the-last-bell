@@ -177,3 +177,19 @@ test('one of the dead takes its first steps without a spring in them, a leg afte
   const { Rises, RISE, LIMPS } = await import('../src/game/view/rises.ts'), { own } = await import('../src/game/view/gait.ts'), { carriage } = await import('../src/game/view/carriage.ts'), lay = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], at = (t: number) => { carriage('zombie', .3, 2, 0, false); const r = new Rises(); r.at(t, lay, 0, 0); r.strides(); return { ...own }; };
   const first = at(200), later = at(LIMPS); assert.ok(RISE < 200 && first.drag > later.drag + .1 && first.drop > later.drop + .02, `drags ${first.drag.toFixed(2)} and later ${later.drag.toFixed(2)}`);
 });
+test('the goblin comes up out of its stoop as it stops to light the fuse, not from one tick to the next', async () => {
+  type Doll = { load(n: string): Promise<void>; start(...x: unknown[]): Doll; bone(i: number, m: Matrix4, bind?: number): void }; const art = new PeopleArt(), dolls = art['actors'] as never as Record<string, Doll>, start = dolls.powderGoblin.start, head = new Vector3(), was = new Vector3(), at = new Vector3(); await dolls.powderGoblin.load('powderGoblin');
+  dolls.powderGoblin.start = function (...x) { const one = start.apply(this, x), own = Object.getPrototypeOf(one).bone as Doll['bone']; one.bone = function (i, m, bind) { if (i === 1) head.setFromMatrixPosition(m).setZ(m.elements[14] - z); if (i === 10) at.setFromMatrixPosition(m).setZ(m.elements[14] - z); own.call(this, i, m, bind); }; return one; };
+  const walk = newWalk(), root = new Matrix4(); let z = 0, tips = 0, darts = 0; const hand = new Vector3();
+  for (let t = 1; t < 175; t++) { was.copy(head); hand.copy(at); const p = Math.max(0, (t - 148) / 60), v = t < 150 ? 3.6 : 3.6 * Math.max(0, 1 - (t - 150) / 14); walk.d = z += v / 60; for (const x of art.all) x.begin(); pen.reset(); art.draw('powderGoblin', root.makeTranslation(0, 0, z), t < 150 ? ANIM.move : ANIM.wall, t < 150 ? 0 : p, v, walk, t / 60, 1 / 60, .41, 1, 0, 0, .62, [], t);
+    if (t > 149) tips = Math.max(tips, head.distanceTo(was)); if (t > 150 && p < .3) darts = Math.max(darts, at.distanceTo(hand)); }
+  assert.ok(tips < .11, `its head jumps ${tips.toFixed(2)} m in one tick`); assert.ok(darts < .12, `its hand jumps ${darts.toFixed(2)} m in one tick`);
+});
+test('however long she has been up on the wall, the grappler stands there the same after a jump in the recording', async () => {
+  const { D, stones, yard, Simulation, RAPIER } = await import('./people.lab.ts'), { newRecording } = await import('../src/game/recording.ts'), { watch } = await import('./over-wall.lab.ts');
+  const plan = D('timber', stones(4), 'mortar'), sc = yard([], { duration: 400, units: ['guard'] }); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const s = new Simulation(RAPIER, plan, sc); try {
+    for (let i = 0; i < 100; i++) s.step(); const u = s.units.recruit('stealthGrappler', 0, 9); s.units.home[0].hp = s.units.home[0].maxHp = 1e4; while (s.tick < 2600 && u.mem.step !== 'top') s.step(); const from = s.tick; for (let i = 0; i < 480; i++) s.step();
+    const r = Object.assign(newRecording(1, plan, sc), s.drain()) as never, w = await watch(r, u.id), warm = new Map<number, Vector3[]>(); for (let t = from - 20; t < from + 470; t++) { const d = w.see(t); assert.ok(d && !Number.isNaN(d.hips.y), `she is gone ${t - from} ticks after she gets up`); if (t > from + 280 && t % 20 === 0) warm.set(t, [...d.boots, ...d.knees].map(v => v.clone())); }
+    assert.ok(warm.size > 7, `${warm.size} moments`); for (const [t, was] of warm) { const d = (await watch(r, u.id)).see(t)!, off = Math.max(...[...d.boots, ...d.knees].map((v, i) => v.distanceTo(was[i]))); assert.ok(off < .02, `a leg is ${off.toFixed(3)} m off, ${t - from} ticks up there`); }
+  } finally { s.free(); }
+});

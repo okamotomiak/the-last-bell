@@ -308,9 +308,9 @@ export class Painter {
     this.people.rehearsing = true; const { whirl } = this.people, { nPrints } = this.overWall; this.people.whirl = [0, 0, 0];
     w.fresh = true;
     let last = -1, since = 0, climbed = -99;
-    // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it. A pikeman's boots stay down for longer than that.
-    const rooted = b.type === 'pikeman' ? 200 : 0;
-    for (let t = Math.max(b.born, until - REHEARSAL), by = 1; t < until; t += by) {
+    // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it. A pikeman's boots stay down for longer than that, and those of a grappler for as long as she has knives to throw from the wall.
+    const rooted = b.type === 'pikeman' ? 200 : b.type === 'stealthGrappler' ? 600 : 0;
+    for (let t = Math.max(b.born, until - Math.max(REHEARSAL, rooted)), by = 1; t < until; t += by) {
       by = until - t > Math.max(60, rooted) ? 3 : 1;
       const fi = frameAt(r, t);
       if (!pose(r, b.slot, t, fi, at)) continue;

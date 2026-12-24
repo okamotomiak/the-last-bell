@@ -17,8 +17,8 @@ export function carriage(type: string, seed: number, pace: number, brake: number
   // Whoever comes heavily needs more to stop.
   const heavy = type === 'siegeGiant' ? 2 : type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake * Math.max(1, heavy - .2); own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
   if (type === 'ladder') own.pump = .4 * go;
-  // The dead limp on into whatever they do next, for as long as the stride takes to fade. Dropped at once, the hips would jump back from the lurch.
-  if (loaded && type !== 'zombie') return;
+  // The dead limp on into whatever they do next, for as long as the stride takes to fade. Dropped at once, the hips would jump back from the lurch. So does the goblin that stops to light its fuse come up out of its stoop.
+  if (loaded && type !== 'zombie' && type !== 'powderGoblin') return;
   if (type === 'orc' || type === 'orcbow') {
     // Low behind the axe, on wide feet, thrown from shoulder to shoulder.
     own.pitch += (.3 + .12 * a) * go + .12 * run; own.nod = .62 * own.pitch; own.dip += (.02 + .025 * b) * go - .035 * run; own.wide = (.03 + .02 * c) * go + .02 * run;

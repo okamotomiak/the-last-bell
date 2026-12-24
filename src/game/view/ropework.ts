@@ -24,7 +24,7 @@ export function hauls(e: number, on: number) {
   const face = thrower.face ?? mix(.57, -.1, on), c = Math.max(-.999, (e - LAST) / PULL), k = Math.ceil(c - 1e-6), n = k - c, last = k <= 0, edge = Math.max(0, e);
   // on to the edge with both hands, a press, and the hips go on up over the stone while a knee comes on to it
   const press = seg(-e, -1.28, -.88), over = seg(-e, -.85, .1), rise = seg(on, .5, 1), pull = last && n > .99 ? 1 : seg(n, 0, SURGE), rests = clamp((n - SURGE) / (1 - SURGE), 0, 1), d = mix(mix(last ? mix(.47, .37, pull) : .47 - .1 * pull * (1 - seg(n, SURGE, 1)), .34, press), Math.min(-.1, face), seg(on, 0, .75));
-  const top = .06 + Math.sqrt(THIGH * THIGH - Math.min(.33, d + .08) ** 2), hang = LOW + PULL * (pull - k) - .035 * Math.sin(Math.PI * rests), y = on > 0 ? mix(top, .66, rise) : mix(mix(hang, .02, press), top, over), h = y + edge;
+  const top = .06 + Math.sqrt(THIGH * THIGH - clamp(d + .08, -.33, .33) ** 2), hang = LOW + PULL * (pull - k) - .035 * Math.sin(Math.PI * rests), y = on > 0 ? mix(top, .66, rise) : mix(mix(hang, .02, press), top, over), h = y + edge;
   const reach = [seg(n, .47, .7), seg(n, .72, .96)], side = e < 1.28 ? 0 : Math.sin(Math.PI * reach[0]) - Math.sin(Math.PI * reach[1]), heave = Math.sin(Math.PI * clamp(n / SURGE, 0, 1)) * (e < 1.28 ? 0 : 1), down = 1 - .6 * seg(on, .4, 1);
   J[HY] = h - HIP; J[OZ] = face - d; J[OX] = .05 * side; J[TP] = (.06 + .2 * heave + .45 * press + .5 * over) * down; J[TR] = .14 * side - .16 * over * (1 - rise); J[TY] = .3 * side + .2 * press * (1 - rise); J[HP] = -.5 + .12 * heave - .2 * press * (1 - rise) + .3 * rise; J[HW] = -.2 * side;
   for (const right of [true, false]) {
