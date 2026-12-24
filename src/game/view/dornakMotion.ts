@@ -105,18 +105,23 @@ function rest(w: number, time: number) {
   const air = Math.sin(time * TAU / 3.4), n = Math.floor(time / 2.7), lay = (k: number) => hash(n - 1, k) + (hash(n, k) - hash(n - 1, k)) * s(time / 2.7 - n, .1, .5) - .5;
   p.breath += w * .05 * air; p.y += w * .02 * air; p.neck -= w * .06 * air; p.head += w * (.1 * Math.sin(time * TAU / 3.4 - .7) + .16 * lay(1)); p.headYaw += w * .3 * lay(2); p.headRoll += w * .2 * lay(3); p.tailYaw += w * .6 * lay(4); p.curl += w * .3 * lay(5);
 }
+/** Seconds in which its chest falls to the ground. */
+const DROPS = .34;
 /** Its death, `t` seconds in. Its legs give way one after another, fore before hind and the low side first, it goes over on its `side`, and head and tail come down last. */
 function fall(rig: BeastRig, t: number, side: number, seed: number) {
-  const b = BUCKLES / HZ, f = FALLS / HZ, front = s(t, 0, b), hind = s(t, b * .8, f * .72), flat = s(t, f * .8, f), rest = s(t, f, f + 1.1);
+  const b = BUCKLES / HZ, f = FALLS / HZ, front = clamp((t - .03) / DROPS, 0, 1) ** 1.8, hind = s(t, b * .8, f * .72), flat = s(t, f * .8, f), rest = s(t, f, f + 1.1);
   // One roll from the first knee to the ground: the low side gives and the platform tips with it, then its own weight takes it over, faster and faster.
   const over = .33 * s(t, .04, .85) + .67 * clamp((t - .5) / (f - .5), 0, 1) ** 2.9;
   for (const k of ['x', 'z', 'yaw', 'roll', 'flex', 'bend', 'twist', 'neck', 'neckYaw', 'head', 'headYaw', 'headRoll', 'jaw', 'tail', 'tailYaw', 'curl', 'breath'] as const) p[k] *= 1 - front;
   p.y *= 1 - front; p.pitch *= 1 - front;
+  // The forelegs fold with the blow: the chest falls, hits the ground and gives, while the hind legs still hold the rump up. The head is flung up as the neck falls away under it, and slams down after.
+  const dive = front * (1 - hind), hit = t - .03 - DROPS, thud = hit > 0 ? Math.exp(-hit * 7) * Math.sin(hit * 17) : 0, flung = swell(t, .03, DROPS * .8, DROPS + .02, DROPS + .2);
+  p.y -= .25 * dive - .06 * thud; p.pitch += .2 * dive - .04 * thud; p.flex += .12 * thud; p.neck -= .3 * flung - .16 * thud; p.head -= .25 * flung; p.breath -= .05 * thud; p.tail += .5 * flung;
   // A groan of effort half way: it tries to come up again and cannot.
   const try1 = swell(t, b * .9, b * 1.5, b * 1.6, f * .72);
   p.y -= .5 * front + .42 * hind - .1 * try1; p.pitch += .2 * front - .2 * hind - .05 * try1; p.neck += .04 * front - .18 * try1; p.head += .02 * front - .3 * try1;
   p.z += .16 * front; p.jaw += .7 * front - 1.1 * flat;
-  for (let i = 0; i < 2; i++) { const late = rig.limbs[i].side === side ? 0 : .3; lift(p, rig, i, KNELT, s(t, .03 + late, b * .72 + late)); }
+  for (let i = 0; i < 2; i++) { const late = rig.limbs[i].side === side ? 0 : .13; lift(p, rig, i, KNELT, s(t, late, DROPS + late)); }
   // For a moment three legs hold it, then two: the weight lurches over each that has gone.
   const lurch = swell(t, .04, .3, .4, .75) + .7 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66); p.roll -= side * .07 * lurch; p.x += side * .1 * lurch; p.twist -= side * .1 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66);
   // Over: the back goes out to the low side and down until the shoulder and the platform meet the ground.

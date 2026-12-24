@@ -250,3 +250,9 @@ test('the ram is a blow: over a metre in its last nine ticks, then stopped dead 
 test('the platform does not stand on its edge beside the body: half a second after it strikes the ground no board hangs in the air', async () => {
   const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90); s.draw(90 + FALLS + 30); const top = Math.max(...BOARD.map(n => s.joint(n).y)); if (process.env.SHOW) console.log('top board', top.toFixed(2)); assert.ok(top < .9, `a board is still ${top.toFixed(2)} m up`);
 });
+
+test('the blow that kills it folds its forelegs: the chest falls hard while the rump still stands, and only then it rolls over', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), h = (t: number) => { s.draw(90 + t); return [s.joint('chest').y, s.joint('pelvis').y]; }, at = Array.from({ length: 60 }, (_, t) => h(t)); let most = 0; for (let t = 4; t < 40; t++) most = Math.max(most, (at[t - 4][0] - at[t][0]) * 15);
+  if (process.env.SHOW) console.log('chest', most.toFixed(2), 'm/s', at.filter((_, t) => t % 6 === 0).map(v => v.map(x => x.toFixed(2)).join('/')).join(' '));
+  assert.ok(most > 3, `its chest falls at ${most.toFixed(1)} m/s`); const chest = at[0][0] - at[24][0], rump = at[0][1] - at[24][1]; assert.ok(chest > .6 && rump < .35 * chest, `after 24 ticks the chest is ${chest.toFixed(2)} m down, the rump ${rump.toFixed(2)}`);
+});
