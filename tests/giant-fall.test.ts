@@ -70,3 +70,11 @@ test('he is thrown up once as he strikes the ground, no higher than so much weig
   const high = (tick: number) => { const at = new Vector3(0, .42, 0), turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 1.52); p['giantFalls'](r, b, newWalk(), 60, tick, at, turn, 1.74 * K, 0); return at.y; };
   const up = Math.max(...[...Array(30).keys()].map(k => high(on + k))) - high(on); assert.ok(up > .03 && up < .14, `he goes up ${up.toFixed(2)} m again`);
 });
+test('a palm pushes on the raised knee as he tries to rise, and once he is down his arm holds head and shoulders up a moment before they drop', () => {
+  for (const way of [0, 1.3, -1.4]) {
+    const still = (t: number) => { const place = new Vector3(), turn = new Quaternion(), fall = new GiantFall(); fall.at(t, place, turn, new Vector3(), 0, K, 0, -1); J.fill(0); fall.apply(J); };
+    still(1.7); const root = joint(new Matrix4(), new Matrix4(), 0, .84 + J[HY], 0), chest = joint(new Matrix4(), root, 0, 0, 0, J[TP], J[TY], J[TR]), knee = new Vector3(0, -.41, 0).applyMatrix4(joint(new Matrix4(), root, -.105, 0, 0, J[RH])), upper = joint(new Matrix4(), chest, -.25, .48, 0, J[RX], J[RY], J[RZ]), palm = new Vector3(0, -.255, 0).applyMatrix4(joint(new Matrix4(), upper, 0, -.27, 0, J[RE]));
+    assert.ok(palm.distanceTo(knee) < .17, `the palm is ${palm.distanceTo(knee).toFixed(2)} from the knee`);
+    const [lands, holds, rests] = [2.9, 2.98, 3.3].map(t => at(t, way)); assert.ok(holds!.head.y > rests!.head.y + .08 * K, `head and shoulders drop ${(holds!.head.y - rests!.head.y).toFixed(2)} m after him`); assert.ok(lands!.hips.y < .3 * K, 'his hips are down first');
+  }
+});
