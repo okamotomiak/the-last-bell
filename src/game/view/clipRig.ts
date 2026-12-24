@@ -132,9 +132,9 @@ export class WyvernRig extends Clips {
   private clears() {
     const { hill } = this; if (!hill) return; const deep = (j: string, by: number) => { const p = this.at[this.id[j]]; return p ? max(0, hill(p.x, p.z) + by - p.y) / (.6 + p.distanceTo(this.at[this.id.hips])) : 0; };
     for (let pass = 0; pass < 4; pass++) {
-      let tail = 0; for (let j = 4; j < 14; j++) tail = max(tail, deep('tail' + j, .16)); tail = max(tail, deep('forkA', .1)); if (tail) { for (let j = 1; j < 6; j++) this.swing('tail' + j, X, tail * .3); }
-      for (const [side, k] of [['L', 1], ['R', -1]] as const) { let w = 0; for (const j of ['fore', 'f1a', 'f1b', 'f1c', 'f1d', 'f2b', 'f2c', 'f3b', 'f3c']) if (j + side in this.id) w = max(w, deep(j + side, .16)); if (w) this.swing('arm' + side, Z, k * w * 1.3); }
-      this.place();
+      let tail = 0, any = false; for (let j = 4; j < 14; j++) tail = max(tail, deep('tail' + j, .16)); tail = max(tail, deep('forkA', .1)); if (tail) { any = true; for (let j = 1; j < 6; j++) this.swing('tail' + j, X, tail * .3); }
+      for (const [side, k] of [['L', 1], ['R', -1]] as const) { let w = 0; for (const j of ['fore', 'f1a', 'f1b', 'f1c', 'f1d', 'f2b', 'f2c', 'f3b', 'f3c']) if (j + side in this.id) w = max(w, deep(j + side, .16)); if (w) { any = true; this.swing('arm' + side, Z, k * w * 1.3); } }
+      if (!any) break; this.place();
     }
   }
   /** How far its jaws are open, 0 to 1. */
