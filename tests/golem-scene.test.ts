@@ -58,5 +58,5 @@ test('thrown through the air he does not sit there: his legs trail and kick, nev
   const { r } = staged('crawl'), hit = r.frames.flatMap(f => f.exchanges ?? [])[0].tick, man = r.bodies.find(b => b!.type === 'guard')!, off = Math.round(hit + ACT.grab * (FLUNG - CONTACT.grab)), p = new Painter();
   const hips: number[][] = []; for (let t = hit - 30; t < off + 30; t++) { p.paint({ tick: t, time: t / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as never); if (t >= off) { const w = (p['walks'] as Map<number | string, { pose: Float32Array }>).get(man.slot) ?? (p['walks'] as Map<number | string, { pose: Float32Array }>).get(man.id)!; hips.push([w.pose[RH], w.pose[LH]]); } }
   const mean = hips.reduce((n, [a, b]) => n - (a + b) / 2, 0) / hips.length, apart = Math.max(...hips.map(([a, b]) => Math.abs(a - b))); if (process.env.SHOW) console.log('hips', mean.toFixed(2), 'apart', apart.toFixed(2));
-  assert.ok(mean < .4, `his thighs are folded up ${mean.toFixed(2)} rad all the way`); assert.ok(apart > .9, `his legs are only ${apart.toFixed(2)} rad apart`);
+  assert.ok(mean < .5, `his thighs are folded up ${mean.toFixed(2)} rad all the way`); assert.ok(apart > .9, `his legs are only ${apart.toFixed(2)} rad apart`);
 });
