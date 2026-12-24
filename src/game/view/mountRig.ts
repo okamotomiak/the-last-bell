@@ -1,6 +1,6 @@
-// How the mounts and flyers move: two horses, griffin, wyvern, harpy and bat, which have no clips, and what the giant eagle is doing (clipRig.ts plays its own). Every bone is told which way to point,
+// How the mounts and flyers move: griffin, harpy and bat, which have no clips, and what the horses, the wyvern and the giant eagle are doing (clipRig.ts plays their own). Every bone is told which way to point,
 // from where its body went in the recording, so a jump in the replay shows the same as playing up to there. scripts/pack-flyers.mjs fits the skeletons.
-import { horseStride } from './clipRig.ts';
+import { horseStride, wyvernStride } from './clipRig.ts';
 import * as T from 'three';
 import { ANIM, HZ, QP, QQ, QS, STRIDE } from '../../sim/tune.ts';
 import { WING } from '../../sim/air.ts';
@@ -15,18 +15,18 @@ const { sin, cos, max, min, abs, PI, hypot } = Math, clamp = (x: number, a: numb
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 /** Wing beats a second, how much of level flight is beating rather than gliding, how far the body is raised in level flight, and how heavy it is on the wing. */
 const FLIGHT: Record<string, { beat: number; busy: number; rise: number; wide: number; lift: number }> = {
-  griffin: { beat: 1.5, busy: .5, rise: .06, wide: .72, lift: .12 }, wyvern: { beat: 1.25, busy: .5, rise: .1, wide: .74, lift: .14 }, giantEagle: { beat: 2, busy: .28, rise: .1, wide: .7, lift: .1 },
+  griffin: { beat: 1.5, busy: .5, rise: .06, wide: .72, lift: .12 }, wyvern: { beat: .8, busy: .5, rise: .1, wide: .74, lift: .14 }, giantEagle: { beat: 2, busy: .28, rise: .1, wide: .7, lift: .1 },
   harpy: { beat: 2.3, busy: .65, rise: .5, wide: .78, lift: .1 }, batSwarm: { beat: 7.5, busy: .8, rise: .55, wide: .95, lift: .1 } };
 const winged = (t: string) => t in FLIGHT, perched = (t: string) => t === 'griffin' || t === 'wyvern', horse = (t: string) => t === 'warhorse' || t === 'bayHorse';
 /** Metres to a full stride. */
-const strideOf = (t: string, v: number) => t === 'wyvern' ? 1.25 + .2 * v : t === 'griffin' ? 1.3 + .36 * v : horseStride(v);
+const strideOf = (t: string, v: number) => t === 'wyvern' ? wyvernStride(v) : t === 'griffin' ? 1.3 + .36 * v : horseStride(v);
 
 // ---- what the recording says, frame by frame ----
-/** gait: strides walked. beat: wing beats. air: off the ground. flap: how hard it beats. grab: claws out. laid: seconds on the ground since it died. */
-export type State = { gait: number; beat: number; air: number; bank: number; v: number; climb: number; flap: number; dive: number; grab: number; flare: number; turn: number; laid: number; dead: number; rise: number };
-const KEYS = ['gait', 'beat', 'air', 'bank', 'v', 'climb', 'flap', 'dive', 'grab', 'flare', 'turn', 'laid', 'dead', 'rise'] as const, M = KEYS.length;
-export const still = (type: string, time = 0): State => ({ gait: 0, beat: winged(type) ? time * FLIGHT[type].beat : 0, air: winged(type) && !perched(type) ? 1 : 0, bank: 0, v: 0, climb: 0, flap: .7, dive: 0, grab: 0, flare: 0, turn: 0, laid: 0, dead: 0, rise: 0 });
-type Track = { n: number; last: number; from: number; data: number[]; now: State; x: number; y: number; z: number; yaw: number };
+/** gait: strides walked. beat: wing beats. air: off the ground. flap: how hard it beats. grab: claws out. laid: seconds on the ground since it died. up, foot: seconds since it last left the ground, and since it last came down. */
+export type State = { gait: number; beat: number; air: number; bank: number; v: number; climb: number; flap: number; dive: number; grab: number; flare: number; turn: number; laid: number; dead: number; rise: number; up: number; foot: number };
+const KEYS = ['gait', 'beat', 'air', 'bank', 'v', 'climb', 'flap', 'dive', 'grab', 'flare', 'turn', 'laid', 'dead', 'rise', 'up', 'foot'] as const, M = KEYS.length;
+export const still = (type: string, time = 0): State => ({ gait: 0, beat: winged(type) ? time * FLIGHT[type].beat : 0, air: winged(type) && !perched(type) ? 1 : 0, bank: 0, v: 0, climb: 0, flap: .7, dive: 0, grab: 0, flare: 0, turn: 0, laid: 0, dead: 0, rise: 0, up: 9, foot: 9 });
+type Track = { n: number; last: number; from: number; data: number[]; now: State; x: number; y: number; z: number; yaw: number; up?: boolean };
 const kept = new WeakMap<Recording, Map<number, Track>>();
 function step(k: Track, type: string, x: number, y: number, z: number, yaw: number, code: number, p: number, dt: number, seed: number) {
   const s = k.now, dx = x - k.x, dy = y - k.y, dz = z - k.z, F = FLIGHT[type], dead = code === ANIM.down, to = (key: (typeof KEYS)[number], v: number, rate: number) => { s[key] += (v - s[key]) * (1 - Math.exp(-dt * rate)); };
@@ -35,7 +35,7 @@ function step(k: Track, type: string, x: number, y: number, z: number, yaw: numb
   if (dead) { s.dead += dt; if (s.laid || abs(vy) < .9 && s.dead > .12) s.laid += dt; to('v', 0, 3); s.beat += dt * (F?.beat ?? 0) * .6 * max(0, 1 - s.dead); return; }
   s.dead = s.laid = 0; to('v', along, 8); to('turn', clamp(by, -4, 4), 6); to('climb', vy, 6); s.gait += s.v * dt / strideOf(type, abs(s.v));
   if (!F) return;
-  const up = !perched(type) || code === WING.fly || code === WING.dive || code === WING.land || code === WING.clutch, was = s.air; to('air', up ? 1 : 0, up ? 7 : 9); s.rise = up && was < .97 && s.climb > .3 ? min(1, s.rise + dt * 6) : max(0, s.rise - dt * 2.2);
+  const up = !perched(type) || code === WING.fly || code === WING.dive || code === WING.land || code === WING.clutch, was = s.air; if (up) { s.up = k.up === false ? 0 : s.up + dt; } else s.foot = k.up ? 0 : s.foot + dt; k.up = up; to('air', up ? 1 : 0, up ? 7 : 9); s.rise = up && was < .97 && s.climb > .3 ? min(1, s.rise + dt * 6) : max(0, s.rise - dt * 2.2);
   const t = k.last / HZ, burst = seg(sin(t * (type === 'batSwarm' ? 5.2 : 1.35) + seed * 40), 1 - 2 * F.busy, 1.25 - 2 * F.busy), strike = code === ANIM.strike && up;
   const work = code === WING.dive ? .08 : code === WING.land ? .8 : code === WING.clutch ? 1 : strike ? .55 : code === WING.fly ? max(clamp((p - .46) * 3, .1, 1), burst * .75) : max(.7, burst);
   to('flap', up ? work : 0, 6); to('dive', code === WING.dive ? 1 : 0, 5); to('grab', code === WING.clutch ? 1 : 0, 7); to('flare', code === WING.land || strike ? 1 : 0, 6);
@@ -52,7 +52,7 @@ export function stateAt(r: Recording, slot: number, type: string, tick: number, 
     if (dt > 0 && f.n > slot) { const q = [x[o + 3] / QQ, x[o + 4] / QQ, x[o + 5] / QQ, x[o + 6] / QQ], code = Math.floor(aux + 1e-3); step(k, type, x[o] / QP, x[o + 1] / QP, x[o + 2] / QP, code === ANIM.down ? k.yaw : angle(q, 0), code, aux - code, dt, seed); }
     for (const key of KEYS) k.data.push(k.now[key]);
   }
-  const i = clamp(fi - k.from, 0, k.data.length / M - 1), j = min(i + 1, k.data.length / M - 1), a = r.frames[fi].tick, b = r.frames[want].tick, u = b > a ? clamp((tick - a) / (b - a), 0, 1) : 0; KEYS.forEach((key, n) => { out[key] = mix(k!.data[i * M + n], k!.data[j * M + n], u); }); return out;
+  const i = clamp(fi - k.from, 0, k.data.length / M - 1), j = min(i + 1, k.data.length / M - 1), a = r.frames[fi].tick, b = r.frames[want].tick, u = b > a ? clamp((tick - a) / (b - a), 0, 1) : 0; KEYS.forEach((key, n) => { const a = k!.data[i * M + n], b = k!.data[j * M + n]; out[key] = (key === 'up' || key === 'foot') && b < a ? b : mix(a, b, u); }); return out;
 }
 
 /** The way it faced when it died: a capsule that rolls over says nothing about that. Call stateAt first. */
@@ -77,7 +77,7 @@ export class MountRig {
   constructor(b: Bones, type: Creature) {
     this.b = b; this.type = type; const n = b.joints.length, v = (a: number[], i: number) => new T.Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]); b.joints.forEach((j, i) => { this.id[j] = i; });
     this.rest = b.joints.map((_, i) => v(b.rest, i)); const dir = b.joints.map((_, i) => v(b.tips, i).sub(this.rest[i])); this.len = dir.map(x => x.length()); this.at = this.rest.map(x => x.clone()); this.q = dir.map(() => new T.Quaternion()); this.d = dir.map(x => x.clone()); this.u = dir.map(() => new T.Vector3(0, 1, 0)); this.scale = new Array(n).fill(1);
-    const upright = !!b.hang && type !== 'griffin' && type !== 'wyvern'; // modelled standing on end, back to -z
+    const upright = !!b.hang && type !== 'griffin'; // modelled standing on end, back to -z
     this.home = b.joints.map((j, i) => basis(new T.Quaternion(), dir[i], j.startsWith('wing') ? new T.Vector3(...b.hang!) : /^(upper|fore|shank|thigh|shin|hock)/.test(j) ? new T.Vector3(0, 0, 1) : /^(foot|pad)/.test(j) ? new T.Vector3(0, 1, 1) : upright && !(j === 'head' && type !== 'harpy') ? new T.Vector3(0, 0, -1) : new T.Vector3(0, 1, 0)).invert());
   }
   has(j: string) { return j in this.id; }
@@ -102,7 +102,7 @@ export class MountRig {
   /** Everything at one moment. `p` runs through the act that `code` names. */
   pose(s: State, code: number, p: number, time: number, seed: number, middle: number) {
     this.scale.fill(1); this.lie.identity(); const t = this.type;
-    if (horse(t) || t === 'griffin') this.quadruped(s, time, seed); else if (t === 'wyvern') this.drake(s, code, p, time, seed); else this.bird(s, time, seed, middle);
+    if (horse(t) || t === 'griffin') this.quadruped(s, time, seed); else this.bird(s, time, seed, middle);
     this.solve();
   }
   /** One wing, held open. Stroke up and down, then swept back, then turned about its own length, joint by joint; `pitch` is the body's. */
@@ -165,34 +165,6 @@ export class MountRig {
       const spill: V[] = k === away ? [[k * .7, .3, -.62], [0, -.2, -1], [k * .35, .12, -.9], [-k * .4, -.3, -.7], [k * .1, -.25, -1], [-k * .6, -.3, -.4]] : [[k * .95, .06, .1], [0, -.05, -1], [k * .9, .12, .3], [0, -.05, -1], [k * .85, -.3, -.4], [0, -.05, -1]];
       this.wing(k, s, pitch, over || dead ? spill : null, over ? 1 - over : dead && k === away ? 1 - .85 * dead : 1, dead * (k === away ? .5 : 0));
       if (dead && !over && k !== away) this.aim('wingC' + S, [k * .5, .9, -.3], [0, -.2, -1]); // the good one streams up as it falls
-    }
-  }
-  private drake(s: State, code: number, p: number, time: number, seed: number) {
-    const F = FLIGHT.wyvern, air = s.air, ph = s.gait, go = seg(abs(s.v), .06, .5), beat = s.beat * 2 * PI, dead = s.dead > 0 ? seg(s.dead, 0, .35) : 0, over = seg(s.laid, .02, .5), late = seg(s.laid, .25, 1.05), away = seed < .5 ? 1 : -1, foot = 1 - air, bite = code === ANIM.strike && !dead ? foot : 0, shove = code === WING.shove && !dead ? foot : 0;
-    const wind = seg(p, 0, .42) * (1 - seg(p, .44, .55)), hit = seg(p, .44, .55) * (1 - seg(p, .66, .95)), leap = s.rise * .5 * (1 - dead), br = sin(time * 1.4 + seed * 8), sway = go * .16 * sin(ph * 2 * PI);
-    const pitch = (foot * (.4 + shove * (.42 * wind - .2 * hit) + bite * (.1 * wind - .12 * hit) + .012 * br) + air * (F.rise + clamp(s.climb * .09, -.3, .3) + .55 * s.flare - .35 * s.dive) + leap) * (1 - dead) - .25 * dead * (1 - over), y = mix(.8, .82, go) + .02 * go * cos(ph * 4 * PI) + shove * .08 * wind - bite * .05 * hit;
-    this.root.set(0, mix(mix(y, 1.02 - .08 * s.flap * cos(beat - .5), air), .24, over), mix(-.42, -.35, air) + (bite * .16 + shove * .1) * hit * foot); const line = (a: number, w = 0): V => [sin(w), sin(a), cos(a) * cos(w)], top = (a: number): V => [0, cos(a), -sin(a)], arch = foot * (1 - over);
-    this.aim('pelvis', line(pitch - .1 * arch, -sway), top(pitch)); this.aim('spine', line(pitch + .06 * arch), top(pitch)); this.aim('chest', line(pitch + .1 * arch, sway), top(pitch));
-    this.lie.setFromAxisAngle(e1.set(0, 0, 1), dead ? away * mix(min(1.2, s.dead * 1.6) * air, .22, over) : air * s.bank); this.trunk();
-    const look = clamp(s.turn * .2, -.6, .6) + foot * (1 - go) * .22 * sin(time * .7 + seed * 5) * (1 - bite) * (1 - shove), up = foot * (1 - dead), n1 = up * (.5 + bite * (.4 * wind - .3 * hit) + shove * .3 * wind) + air * .12 - over * .1, n2 = up * (.95 + bite * (.4 * wind - .75 * hit)) + air * (.05 - .2 * s.flare) - over * .12, h = up * (-.12 + bite * (.35 * wind - .35 * hit)) - air * .1 - over * .05;
-    this.aim('neck1', line(n1, look * .3 + sway), top(n1)); this.aim('neck2', line(n2, look * .7), top(n2)); this.aim('head', line(h, look), top(h)); this.scale[this.id.head] = 1;
-    // the tail comes last: it swings against the turn, and its end gets there after its root
-    for (let i = 1; i <= 7; i++) {
-      const lag = i * .55, wave = foot * (go * .2 * sin(ph * 2 * PI - lag) + (1 - go) * .1 * sin(time * .8 - lag + seed * 6)) + air * .1 * sin(beat - lag), swing = -clamp(s.turn, -2.5, 2.5) * .07 * i * (1 - dead) + shove * (.5 * wind - .6 * hit) * i / 5 + bite * -.1 * hit * i + foot * (1 - dead) * away * (.055 - .025 * go) * i * i * .5 + dead * away * (late * 1.15 - .25) * i / 6, fall = foot * (i === 1 ? -.28 : i === 2 ? -.34 : i === 3 ? -.2 : i > 5 ? .12 : 0) + air * (-.1 + .04 * i - .35 * s.flare * (i < 4 ? 1 : 0)), a = mix(fall, i < 3 ? -.12 : 0, over);
-      this.aim('tail' + i, [-sin(wave + swing), sin(a), -cos(wave + swing) * cos(a)], [0, 1, 0]);
-    }
-    const L = strideOf('wyvern', abs(s.v)), duty = .64, half = L * duty / 2 * go;
-    for (let i = 0; i < 4; i++) {
-      const front = i < 2, k = (i % 2 ? -1 : 1) as 1 | -1, S = k > 0 ? 'L' : 'R', u = ((ph + 1 - WALK[i]) % 1 + 1) % 1, a1 = u > duty ? (u - duty) / (1 - duty) : 0, e = a1 * a1 * (3 - 2 * a1), dz = a1 ? mix(-half, half, e) : mix(half, -half, u / duty), lift = go * sin(PI * a1) * .16;
-      if (front) {
-        const hip = this.from('wingA' + S), rear = shove * wind, hand: V = [hip[0] + k * (.3 + .55 * shove * hit), .05 + lift + rear * .75, hip[2] + .16 + dz + shove * .7 * hit + bite * .1 * hit], [A, B] = this.reach('wingA' + S, 'wingB' + S, hip, hand, [k * .55, .35, -1]), hung: V = [-k * .15, -.55, -.85];
-        const g: V[] = [A, hung, B, hung, [k * (.42 + .4 * rear), .5 - .2 * go * sin(PI * a1), -.82], [-k * .1, -.75, -.6]], spill: V[] = [[k * .9, .1, -.35], [0, -.25, -1], [k * .8, .02, .55], [0, -.2, -1], [k * .75, -.12, -.75], [-k * .3, -.15, -1]];
-        this.wing(k, s, pitch, dead ? g.map((d, j) => blend(d, spill[j], foot > .5 ? dead : over)) : g, dead ? air * (1 - over) : seg(air, .05, .85), dead * (k === away ? .8 : .2));
-      } else {
-        const hip = this.from('thigh' + S), lp = this.len[this.id['pad' + S]], pd = one([0, -.86, .5 - .9 * sin(PI * a1) * go]), end: V = [hip[0] * 1.5 + k * .05, .04 + lift, hip[2] + .1 + dz], F1: V = [end[0] - pd[0] * lp, end[1] - pd[1] * lp, end[2] - pd[2] * lp], [A, B] = this.reach('thigh' + S, 'shin' + S, hip, F1, [k * .25, 0, 1]);
-        const tuck: V[] = [[k * .2, -.45, -.7], [0, -.2, -1], [0, .02, -1]], out: V[] = [[k * .25, -.7, .7], [0, -.95, .05], [0, -.7, .72]], loose: V[] = [[k * .7, -.15, .4], [k * .6, -.1, -.7], [k * .5, -.05, .6]];
-        [A, B, pd].forEach((g2, j) => { let d = blend(g2, blend(one(tuck[j]), one(out[j]), s.flare), air); if (dead) d = blend(d, one(loose[j]), over); this.aim(['thigh', 'shin', 'pad'][j] + S, d, j === 2 ? [0, 1, 1] : [0, .3, 1]); });
-      }
     }
   }
 }

@@ -98,7 +98,20 @@ function dangle(time: number, seed: number) {
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);
   if (type === 'pikeman') pike(code, p, gait, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
-  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed);
+  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
+}
+/** Reads a row of [moment, values…] at `p`, easing from one to the next. */
+const keys = (rows: readonly (readonly number[])[], p: number, i: number) => { let k = 0; while (k < rows.length - 2 && p > rows[k + 1][0]) k++; return mix(rows[k][i], rows[k + 1][i], seg(p, rows[k][0], rows[k + 1][0])); };
+// Read off the animated knight: how far the lance points above level while it is lowered, and the two cuts. The blow lands at .55.
+const LOWER = [1, .9, .74, .7, .54, .29, .25, .13, -.1, -.13, 0], FAST = LOWER.length - 1;
+/** moment, right arm forward, elbow, out; trunk forward, trunk to the right */
+const SLASH = [[0, .5, .95, .3, .22, 0], [.32, 2.55, 1.05, .5, .02, -.08], [.42, 2.7, .9, .55, .05, -.06], [.55, .8, .12, .85, .46, .24], [.68, -.35, .25, .5, .44, .2], [1, .4, .9, .3, .24, 0]] as const;
+/** moment, right arm forward, elbow, out; trunk forward, how far the left foot has stepped in */
+const OVERHEAD = [[0, .9, 1.3, .12, .04, .1], [.28, 2.75, .75, .16, -.06, 0], [.4, 2.8, .7, .14, -.05, .15], [.55, 1.0, .12, .02, .3, 1], [.68, .75, .3, -.05, .3, 1], [1, .9, 1.3, .12, .05, .1]] as const;
+/** The relief knight without his horse. */
+function onFoot(code: number, p: number) {
+  if (code !== ANIM.strike) return; const k = (i: number) => keys(OVERHEAD, p, i), step = k(5);
+  arm(true, k(1), k(2), k(3)); J[TP] = k(4); J[TY] = -.25 * (1 - step) + .22 * step; J[HP] = -.1; legs(mix(.12, .42, step), mix(.12, .2, step), mix(-.12, -.6, step), mix(.15, .55, step)); J[HY] = -.07 * step;
 }
 /** Someone on the back of a horse or a griffin. turn: how far they look round from the way it goes. gait and run: its stride. rise: how far they stand up in the stirrups. */
 export interface Astride { turn: number; gait: number; run: number; rise: number; lance: boolean }
@@ -106,8 +119,9 @@ export function sit(type: string, code: number, p: number, a: Astride, time: num
   const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike, turn = clamp(a.turn, -1.75, 1.75), was = J[ST], up = Math.max(a.rise, shoot ? seg(p, .1, .3) * (1 - seg(p, .56, .7)) * .5 : 0);
   if (!shoot && !strike) { const tp = .05 + .16 * a.run + .035 * post; J.fill(0); J[TP] = tp; J[HP] = -tp * .8 - .04 * post; }
   J[HY] = .02 * post + .1 * up; J[RH] = J[LH] = -1.02 + .3 * up - .03 * post; J[RK] = J[LK] = 1.12 - .42 * up + .04 * post; J[TP] += .16 * up; J[ST] = 0; J[TY] = clamp(J[TY] + was + turn, -1.9, 1.9); J[OX] = J[OZ] = J[OW] = 0; J[TR] = 0;
+  if (strike && type === 'reliefCavalry') { const k = (i: number) => keys(SLASH, p, i); arm(true, k(1), k(2), k(3)); J[TP] = k(4); J[TR] = k(5); arm(false, .62, .95, .06); return; }
   if (shoot || strike) return;
-  if (a.lance) { const low = code === ANIM.wall ? seg(p, .02, .35) : 0; J[TP] += .22 * low; grip(-.29, 1.02 + .1 * low + .008 * post, .2, -1.36 + 1.33 * low + .012 * post, .02 - .12 * low, 0, 1, 0); arm(false, .72, .8, .05); return; }
+  if (a.lance) { const u = code === ANIM.wall ? clamp(p / .8, 0, 1) * FAST : 0, i = Math.min(Math.floor(u), FAST - 1), low = seg(u / FAST, 0, .85); J[TP] += .1 * a.run + .24 * low; grip(-.34 + .05 * low, 1.1 + .02 * low + .012 * post, .22 - .04 * low, -(1.42 - .2 * a.run) * mix(LOWER[i], LOWER[i + 1], u - i) - .06 * post * (1 - .6 * low), .02 - .12 * low, 0, 1, 0); arm(false, .72, .8, .05); return; }
   // the reins in the left hand, low over the withers
   arm(false, .62 + .05 * post, .95, .06); if (type === 'mountedArcher') arm(true, .5 + .05 * post, .95, .1); else arm(true, .15 + .06 * post, .75, .28);
 }

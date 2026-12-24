@@ -1,5 +1,6 @@
 // node scripts/pack-clips.mjs giantEagle <eagle-animated.glb>
 // node scripts/pack-clips.mjs warhorse <warhorse-animated.glb> <mounted-knight-animated.glb>
+// node scripts/pack-clips.mjs wyvern <wyvern-animated.glb>
 // Writes public/actors/<name>.glb from a rigged, animated animal: one lighter skinned mesh in metres, facing +z, with its joints
 // and its clips in the mesh's extras. A clip holds, frame by frame, how far every joint has turned from the bind pose (four 16-bit
 // parts, base64), and how the middle of the body and the four shoulders and hips move; for the eagle also where the neck and head sit on their parents, which stretch
@@ -13,8 +14,9 @@ import * as T from 'three';
 const turned = a => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), a), KIND = {
   /* clips: how many frames of each are kept. The game loops, stops and mixes them itself. */
   giantEagle: { SCALE: 3.3, TURN: turned(-Math.PI / 2), once: ['Snatch', 'Land'], hub: 'hips', long: ['neck2', 'head'], CLIPS: { Flap: 24, Carry: 24, Soar: 12, Dive: 4, Snatch: 30, Land: 42 } },
-  warhorse: { SCALE: 1.05, TURN: turned(0), once: ['Horse_Falls'], hub: 'body', long: [], slide: ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'], CLIPS: { Idle: 30, Walk: 24, Trot: 20, Canter: 20, Gallop: 20, Horse_Falls: 34 } } };
-const NAME = process.argv[2], { SCALE, TURN, CLIPS, once, hub, long, slide = [] } = KIND[NAME], TRIS = 12000, PX = 1024;
+  warhorse: { SCALE: 1.05, TURN: turned(0), once: ['Horse_Falls'], hub: 'body', long: [], slide: ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'], CLIPS: { Idle: 30, Walk: 24, Trot: 20, Canter: 20, Gallop: 20, Horse_Falls: 34 } },
+  wyvern: { SCALE: 4.8, TURN: turned(-Math.PI / 2), once: ['Land', 'TakeOff', 'Threat', 'Strike'], hub: 'hips', long: [], TRIS: 14000, CLIPS: { Flap: 24, Glide: 16, Hover: 24, Dive: 8, Strike: 18, Land: 40, Stand: 32, Threat: 40, TakeOff: 32 } } };
+const NAME = process.argv[2], { SCALE, TURN, CLIPS, once, hub, long, slide = [], TRIS = 12000 } = KIND[NAME], PX = 1024;
 await MeshoptSimplifier.ready;
 function open(file) { const buf = readFileSync(file), n0 = buf.readUInt32LE(12), j = JSON.parse(buf.toString('utf8', 20, 20 + n0)), bin = buf.subarray(28 + n0);
 const kept = new Map(), get = i => { if (!kept.has(i)) kept.set(i, fetch(i)); return kept.get(i); }, fetch = i => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], K = { 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }[a.componentType], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[a.type], from = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), step = v.byteStride ?? n * K.BYTES_PER_ELEMENT, out = new K(a.count * n);
@@ -38,7 +40,7 @@ for (const [name, frames] of Object.entries(CLIPS)) {
     const t = len * f / (loop ? frames : frames - 1), local = j.nodes.map(n => ({ t: new T.Vector3(...n.translation ?? [0, 0, 0]), r: new T.Quaternion(...n.rotation ?? [0, 0, 0, 1]), s: new T.Vector3(...n.scale ?? [1, 1, 1]) }));
     for (const c of a.channels) { const s = a.samplers[c.sampler], p = c.target.path; if (p === 'rotation') local[c.target.node].r = sample(get, s, t, true); else local[c.target.node][p[0]] = sample(get, s, t, false); }
     const world = new Map(), W = i => { if (!world.has(i)) { const m = new T.Matrix4().compose(local[i].t, local[i].r, local[i].s); if (up.has(i)) m.premultiply(W(up.get(i))); world.set(i, m); } return world.get(i); };
-    const d = order.map((_, k) => TURN.clone().multiply(rot(W(node[k])).multiply(B[k].clone().invert())).multiply(TURN.clone().invert())), hips = joints.indexOf(hub), at = [], shift = []; if (!long.length) d[parents[hips]] = d[hips]; // an empty root goes along
+    const d = order.map((_, k) => TURN.clone().multiply(rot(W(node[k])).multiply(B[k].clone().invert())).multiply(TURN.clone().invert())), hips = joints.indexOf(hub), at = [], shift = []; if (!long.length && parents[hips] >= 0) d[parents[hips]] = d[hips]; // an empty root goes along
     d.forEach((x, k) => { x.toArray().forEach((v, i) => { q[(f * joints.length + k) * 4 + i] = Math.round(v * 32767); }); const real = pos(W(node[k])).applyQuaternion(TURN).multiplyScalar(SCALE), p = parents[k]; at[k] = p < 0 || k === hips ? real : rest[k].clone().sub(rest[p]).applyQuaternion(d[p]).add(at[p]); const s = long.indexOf(joints[k]); if (s >= 0) neck[s].add(real.clone().sub(pos(W(node[p])).applyQuaternion(TURN).multiplyScalar(SCALE)).applyQuaternion(d[p].clone().invert()).multiplyScalar(1 / frames)); else { const own = real.clone().sub(p < 0 ? rest[k] : at[p]); if (slide.includes(joints[k])) { own.applyQuaternion(d[p].clone().invert()).sub(rest[k].clone().sub(rest[p])); shift[slide.indexOf(joints[k])] = own; at[k] = real; } if (at[k].distanceTo(real) > worst) { worst = at[k].distanceTo(real); worstAt = `${name} ${joints[k]}`; } } });
     rise.push(+at[hips].y.toFixed(4)); [at[hips].clone().sub(rest[hips]), ...shift].forEach(v => v.toArray().forEach(x => move.push(+x.toFixed(4))));
   }
