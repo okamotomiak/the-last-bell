@@ -14,7 +14,7 @@ export function post(us: Units, u: Person, why: string): boolean {
   if (back) { y = B[1]; const all = us.home.filter(o => able(o) && o.type !== 'villager'), k = all.indexOf(u), a = ((k + 0.5) / all.length - 0.5) * 3.6; x = B[0] + Math.sin(a) * 1.5; z = B[2] + Math.cos(a) * 1.5; const c = S.nav.cell(x, z); if (c >= 0 && S.nav.blocked[u.size][c]) { const q = S.nav.nearestFree(c, u.size); x = S.nav.x(q); z = S.nav.z(q); } }
   const d = Math.hypot(x - u.x, z - u.z), level = !S.nav.tall || Math.abs(us.feet(u) - y) < 0.8; if (S.nav.tall ? us.war.at(u) !== us.war.ground(x, z, y) : us.perched(u)) { u.mem.march = 0; if (S.nav.tall && u.goal) us.go(u, null); job(us, u, 'post', 'guard', back ? 'No way down, fighting on from here' : why); return false; }
   if (us.war.burning(x, z, u.home[1])) { u.mem.march = 0; if (u.goal) us.go(u, null); job(us, u, 'post', 'guard', 'Waiting for the fire to die down'); return false; }
-  if (d < 0.45 && level) { u.mem.march = 0; if (u.goal) us.go(u, null); job(us, u, 'post', 'guard', back ? 'Standing at the bell' : why); return false; }
+  if (d < 0.45 && level) { u.mem.march = 0; if (u.goal) us.go(u, null); job(us, u, 'post', 'guard', back ? 'Standing at the bell' : why); if (!back && u.mem.form != null) u.face = [u.x + Math.sin(Number(u.mem.form)) * 5, u.y, u.z + Math.cos(Number(u.mem.form)) * 5]; return false; }
   walk(us, u, x, z, 0.2, to, 1, y); if (u.plannedAt > 0 && !u.ok && S.tick - u.plannedAt < 100 && u.path.length < 3) { u.mem.march = 0; job(us, u, 'post', 'guard', 'The way back is blocked, standing here'); return false; }
   job(us, u, 'post', 'return', to); return true;
 }

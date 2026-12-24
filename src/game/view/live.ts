@@ -5,6 +5,7 @@ import type { Handle, Moved } from '../triggers.ts';
 import { chosen } from '../groups.ts';
 import { useGame } from '../store.ts';
 import type { V3 } from '../../sim/model.ts';
+import type { Drill } from '../bands.ts';
 
 export const live = {
   ghosts: [] as Ghost[],
@@ -14,6 +15,8 @@ export const live = {
   /** the trigger under the cursor, and where it is being dragged to */
   trigger: null as Handle | null,
   slide: null as Moved | null,
+  /** where a formation would stand while a line is dragged out for it */
+  drill: null as Drill | null,
   /** joint under the cursor with the fastening tool, as a pair key */
   joint: null as string | null,
   /** a ghost left standing by a lifted finger, waiting for Place or Cancel */

@@ -36,7 +36,10 @@ Traps must be on open ground. Engines and rocks may sit on decks or stone.
 Home engines need one unit within 2.5 m to work (guards and masons will crew them, archers do not). Engines have recoil that loads what they stand on.
 
 ## Commands (recorded with the run)
-`target` (enemy engine or unit id, or null) · `stance` hold | back (fall back to the bell) · `sally` on/off (guards run out and wreck the focus target or nearest engine, then return) · `fire` on/off (fire arrows) · `gate` open/close one or all · `move` sends soldiers to a spot, which becomes their new post (Long Siege and Survival only) · `train`, `untrain` and `flag` run a barracks.
+`target` (enemy engine or unit id, or null) · `stance` hold | back (fall back to the bell) · `sally` on/off (guards run out and wreck the focus target or nearest engine, then return) · `fire` on/off (fire arrows) · `gate` open/close one or all · `move` sends soldiers to a spot, which becomes their new post (Long Siege and Survival only), and with `form` they take up a formation there · `train`, `untrain` and `flag` run a barracks.
+
+**Formations** (`src/sim/formations.ts`). Wall (two ranks shoulder to shoulder), line, column, wedge, square and loose. `form` holds the shape, the way it faces and how many stand side by side; the point sent is the middle of the front. Pikes and shields take the front, bows and masons the back. Everyone gets a place of their own that can be walked to straight from the middle, so on narrow ground the ranks get shorter and deeper. Whoever is ahead walks slower, and a gap closes 1.5 s after somebody falls. In a wall or a square nobody runs out after the enemy, and pikes keep to the front. A `move` without `form` ends it.
+**Groups** (`src/game/bands.ts`) are numbered 1 to 9, kept in the browser for each siege, and are not part of the run: only the orders are.
 
 ## Raiders
 | Type | hp | Notes |
