@@ -624,12 +624,12 @@ function gives(e: ArrayLike<number>, w: Walk, ticks: number, seed: number, shiel
   // the ground does not wait for him, and what he holds in front of him sinks with him instead of meeting his face
   const P = w.pose, sat = P[HY], bent = P[TP]; for (const i of FOLDS) P[i] += (J[i] - P[i]) * by * (1 - Math.exp(-ticks / 5)); if (P[GR]) { P[GY] = J[GY] = P[GY] + 3 * (P[HY] - sat); P[GZ] = J[GZ] = P[GZ] + .5 * Math.max(0, P[TP] - bent); }
 }
-/** Thrown through the air alive nobody is a board: hips and knees fold, first one leg and then the other, the arms beat about and the back rounds. Each does it at his own pace. */
+/** Thrown through the air alive nobody is a board, and nobody sits either: his legs trail after him and kick, one stretched out while the other folds, the arms beat about and the back arches and rounds. Each does it at his own pace. */
 function flail(t: number, by: number, seed: number) {
-  const k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, w = t * (7 + 4 * seed) + seed * 40, s = Math.sin(w), c = Math.cos(w), up = hash(seed * 997, 3) < .5 ? 1 : -1;
-  k(TP, .34 + .16 * s); k(TR, .22 * up); k(TY, .3 * c); k(HP, .3 - .25 * s); k(HW, -.4 * up);
-  k(RH, -.75 - .55 * s); k(LH, -.55 + .6 * s); k(RK, 1.05 + .55 * c); k(LK, .95 - .6 * c);
-  k(RX, -1 - .8 * c); k(LX, -1.1 + .8 * s); k(RZ, -.85 - .3 * s); k(LZ, .9 - .3 * c); k(RE, -.55 - .35 * s); k(LE, -.5 + .35 * c);
+  const k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, w = t * (10 + 4 * seed) + seed * 40, s = Math.sin(w), c = Math.cos(w), up = hash(seed * 997, 3) < .5 ? 1 : -1;
+  k(TP, .04 + .3 * s); k(TR, .22 * up); k(TY, .3 * c); k(HP, .3 - .25 * s); k(HW, -.4 * up);
+  k(RH, -.2 - .85 * s); k(LH, -.1 + .8 * s); k(RK, .7 + .6 * c); k(LK, .6 - .5 * c); k(RA, .5); k(LA, .5);
+  k(RX, -1.2 - 1.1 * c); k(LX, -1.3 + 1.1 * s); k(RZ, -.85 - .3 * s); k(LZ, .9 - .3 * c); k(RE, -.55 - .35 * s); k(LE, -.5 + .35 * c);
 }
 /** The shock of a terrible blow on top of the collapse: arms thrown wide, legs kicking, for as long as they are held or in the air. */
 function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /** gone at once: nothing left to throw the arms with */ out = false, /** how far the front of it faces up, -1 to 1 */ up = 0) {
