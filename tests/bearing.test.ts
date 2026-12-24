@@ -5,7 +5,7 @@ import { combat } from '../src/game/view/combat.ts';
 import { Matrix4 } from 'three';
 import { hold, newFoot, newLeg } from '../src/game/view/gait.ts';
 import type { Duel } from '../src/game/view/duels.ts';
-import { J, OX, OZ, RH, RK } from '../src/game/view/people.ts';
+import { J, newWalk, OX, OZ, RK, turnRound } from '../src/game/view/people.ts';
 
 const duel = (o: Partial<Duel> = {}) => ({ guard: 0, reaction: 0, facing: 0, gap: 1.24, height: 0, weight: 0, focus: 0, ready: 1, turn: 1, back: 0, aside: 0, blow: 0, theirs: 0, foe: 'guard', own: 0, sin: 0, cos: 0, sum: 0, ...o }) as Duel;
 const put = (d: Duel, tick: number, p = 0) => { J.fill(0); combat('shield', false, p, d, 1, .3, tick, 0); return J; };
@@ -29,4 +29,9 @@ test('a boot that goes round to face somebody else is lifted higher than one tha
     return top;
   };
   const plain = lift(0), round = lift(1); assert.ok(round > plain + .035, `lifted ${plain.toFixed(3)} m to shift and ${round.toFixed(3)} m to turn`);
+});
+test('told to face one way and then the other in a moment, his head does not whip to and fro', () => {
+  const w = newWalk(); let was = 0, far = 0, whip = 0; w.behind = -3; for (let t = 0; t < 14; t++) { turnRound(w, 1, 9); whip = Math.max(whip, Math.abs(w.leads - was)); was = w.leads; far = Math.max(far, w.leads); }
+  for (let t = 0; t < 40; t++) { if (t % 8 === 0) w.behind = t % 16 ? -2 : 2; turnRound(w, 1, 9); whip = Math.max(whip, Math.abs(w.leads - was)); was = w.leads; }
+  assert.ok(far > .8 && whip < .11, `the head gets ${far.toFixed(2)} ahead, by ${whip.toFixed(2)} in a tick at most`);
 });
