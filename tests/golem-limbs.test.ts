@@ -339,3 +339,8 @@ test('the two steps it takes as an arm goes are not followed by a third that no 
   const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'armshot').make(), at = indexOf(r).treads.map(t => t.tick); if (process.env.SHOW) console.log(at);
   for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] > 15, `steps at ${at[i - 1]} and ${at[i]}`); const torn = r.wounds!.find(w => w.off)!.tick, mine = at.filter(t => t > torn && t < torn + ACT.torn + 30); assert.equal(mine.length, 3, `${mine.map(t => t - torn)}`);
 });
+
+test('heaving the man up its chest rises and turns after him, and its head comes up with it', () => {
+  const at = (u: number) => { show(500, 0, { off: off(['legL'], 20), aux: GOLEM_POSE.grab + u * .999 }); return [bone('Ribcage').y, bone('Brow').y]; }, [c0, h0] = at(CONTACT.grab), [c1, h1] = at(.69), [, h2] = at(.82);
+  if (process.env.SHOW) console.log('chest', c0.toFixed(2), c1.toFixed(2), 'head', h0.toFixed(2), h1.toFixed(2), h2.toFixed(2)); assert.ok(h1 - h0 > .15, `its head rises ${(h1 - h0).toFixed(2)} m`); assert.ok(h1 - h2 > .25, `and goes down ${(h1 - h2).toFixed(2)} m as it throws`);
+});
