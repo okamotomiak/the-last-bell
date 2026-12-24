@@ -490,10 +490,10 @@ test('its claws do not bite the wall in an even beat', async () => {
 });
 
 test('struck dead in any stride its jaw stops on the ground, and on the way over neither its trunk nor its elbows jump', async () => {
-  let deep = 0, body = 0, elbow = 0;
+  let deep = 0, body = 0, elbow = 0, head = 0;
   for (const [speed, at] of [[0, 200], [.02, 221], [.04, 207], [.04, 214], [.07, 200]]) {
-    const v = await killed('zombear', path('zombear', 700, t => [0, t * speed, 0, ANIM.move]), at), seen = ['chest', 'pelvis', 'foreL', 'foreR'].map(n => v.mesh.skeleton.bones.findIndex(b => b.name === n)), pos = v.mesh.geometry.attributes.position, p = new T.Vector3(); let was: T.Vector3[] = [], way: T.Vector3[] = [];
-    for (let t = 3; t < 60; t++) { v.draw(at + t); const now = seen.map(i => v.joint(i).clone()), by = now.map((q, i) => q.clone().sub(was[i] ?? q)); if (way.length && t > 16) by.forEach((d, i) => { const j = d.distanceTo(way[i]); if (i < 2) body = Math.max(body, j); else elbow = Math.max(elbow, j); }); was = now; way = by; if (t < 16 && t % 2) for (let i = 0; i < pos.count; i += 3) deep = Math.max(deep, -v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y); }
+    const v = await killed('zombear', path('zombear', 700, t => [0, t * speed, 0, ANIM.move]), at), seen = ['chest', 'pelvis', 'foreL', 'foreR', 'head'].map(n => v.mesh.skeleton.bones.findIndex(b => b.name === n)), pos = v.mesh.geometry.attributes.position, p = new T.Vector3(); let was: T.Vector3[] = [], way: T.Vector3[] = [];
+    for (let t = 3; t < 60; t++) { v.draw(at + t); const now = seen.map(i => v.joint(i).clone()), by = now.map((q, i) => q.clone().sub(was[i] ?? q)); if (way.length && t > 16) by.forEach((d, i) => { const j = d.distanceTo(way[i]); if (i < 2) body = Math.max(body, j); else if (i < 4) elbow = Math.max(elbow, j); }); was = now; way = by; if (t > 9) head = Math.max(head, now[4].y); if (t < 16 && t % 2) for (let i = 0; i < pos.count; i += 3) deep = Math.max(deep, -v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y); }
   }
-  if (process.env.SHOW) console.log('deep', deep.toFixed(2), 'body', body.toFixed(2), 'elbow', elbow.toFixed(2)); assert.ok(deep < .13, `${deep.toFixed(2)} m in the ground`); assert.ok(body < .09, `its trunk jumps ${body.toFixed(2)} m between two ticks`); assert.ok(elbow < .3, `an elbow jumps ${elbow.toFixed(2)} m`);
+  if (process.env.SHOW) console.log('deep', deep.toFixed(2), 'body', body.toFixed(2), 'elbow', elbow.toFixed(2), 'head', head.toFixed(2)); assert.ok(deep < .13, `${deep.toFixed(2)} m in the ground`); assert.ok(body < .09, `its trunk jumps ${body.toFixed(2)} m between two ticks`); assert.ok(elbow < .3, `an elbow jumps ${elbow.toFixed(2)} m`); assert.ok(head < .8, `it lifts its head to ${head.toFixed(2)} m`);
 });
