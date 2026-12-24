@@ -1,7 +1,7 @@
 // How the reinforcements hold themselves: poses that nobody else in the game has. Each is worked out from the recorded act and the
 // moment in it, so a jump in the replay shows the same. setPose calls this once the ordinary pose is laid out.
 import { ANIM } from '../../sim/tune.ts';
-import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, ST, PR, PL, RA, LA, sway } from './people.ts';
+import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, WL, ST, PR, PL, RA, LA, sway } from './people.ts';
 import type { Beset } from './wings.ts';
 import { IDLE } from './giant-data.ts';
 import { REST } from './grappler-data.ts';
@@ -115,12 +115,20 @@ function necromancer(code: number, p: number, gait: number, amp: number, time: n
 }
 /** Hung up by the shoulders: one hand has hold of the leg above it and the other beats at it, the legs tread air, never both alike, and the head goes from the ground to what has them. */
 function dangle(time: number, seed: number) {
-  const a = time * 6.4 + seed * 20, s = Math.sin(a), t = Math.sin(a * .61 + 2), k = Math.sin(a * .37 + 1), hard = .45 + .55 * seg(k, -.4, .6), one = seed < .5; J.fill(0);
-  legs(-.35 - .75 * hard * s, .7 + .6 * hard * Math.cos(a), -.2 + .6 * hard * t, .5 - .45 * hard * Math.cos(a * .61 + 2)); J[TP] = .1 + .1 * t * hard; J[TR] = .12 * k; J[TY] = .18 * t; J[HP] = mix(.4, -.45, seg(k, -.2, .5)); J[HW] = .5 * t;
-  arm(one, 2.75, .55, .12); arm(!one, 1.9 + .55 * hard * s, .8 + .5 * hard * t, .35);
+  // The legs hang and follow the swing of the body late, the shins later still. Every other second one of them kicks out.
+  const u = time * .45 + seed * 7, turn = Math.floor(u), f = u - turn, kick = Math.sin(Math.PI * clamp(f / .3, 0, 1)) * Math.exp(-f * 2), left = turn % 2 === 0, a = time * 2.9 + seed * 20, sw = Math.sin(a), late = Math.sin(a - .7), later = Math.sin(a - 1.5); J.fill(0);
+  legs(-.1 + .2 * late - (left ? 0 : .75 * kick), .28 - .2 * later + (left ? 0 : .5 * Math.sin(Math.PI * clamp((f - .05) / .4, 0, 1))), .06 + .17 * later - (left ? .75 * kick : 0), .36 - .2 * late + (left ? .5 * Math.sin(Math.PI * clamp((f - .05) / .4, 0, 1)) : 0));
+  J[TP] = .06 + .1 * sw + .2 * kick; J[TR] = .07 * late; J[TY] = .12 * later + (left ? .15 : -.15) * kick; J[HP] = mix(.45, -.5, seg(Math.sin(u * 2.1), -.3, .3)); J[HW] = .35 * later;
+  arm(true, 2.5 + .12 * later, 1.7 + .25 * kick, .42); arm(false, .1 - .25 * late, .18 + .1 * later, .16); J[WL] = 1.25 + .2 * later; // the bow hangs down from slack fingers
+}
+/** Something big comes down on him: he looks up at it, sinks away from it and throws an arm over his head. */
+function cringes(b: Beset, rides: boolean) {
+  const by = b.by, k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : .2 * by; J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; k(TP, -.12 * b.front); k(TR, -.2 * b.side); k(HP, -.55); k(HW, clamp(b.side, -1, 1) * .9);
+  J[GR] *= 1 - by; J[GL] *= 1 - by; k(RX, -2.35); k(RE, -1.15); k(RZ, -.1); k(LX, -.5); k(LE, -1.1); k(LZ, .35);
 }
 /** Bats in his face: he sinks and rounds his back, turns the face away from them, holds a forearm over his eyes and beats about him with the other hand. Whoever is aiming or striking keeps the hands at it. */
 export function ducks(b: Beset, code: number, time: number, seed: number, rides = false) {
+  if (b.over) return cringes(b, rides);
   const aims = code === ANIM.shoot, by = b.by * (aims ? .45 : 1), a = time * 7.5 + seed * 20, s = Math.sin(a), k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : by * (.12 + .05 * Math.sin(a * .31)); /* the horse carries him: he keeps his seat, and his bow on the mark */ if (rides && aims) { k(HP, .3); return; }
   J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; J[TP] += (.2 + .12 * b.front) * by; J[TR] += .16 * b.side * by; k(HP, .42); k(HW, (b.side < 0 ? .75 : -.75) + .15 * s); if (aims) return;
   J[GL] *= 1 - by; k(LX, -2.05 - .12 * s); k(LE, -1.95); k(LZ, -.35); k(LY, -.5); if (code === ANIM.strike) return;

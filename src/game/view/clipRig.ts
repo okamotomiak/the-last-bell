@@ -43,6 +43,8 @@ abstract class Clips {
 }
 /** The giant eagle. */
 export class ClipRig extends Clips {
+  /** How much longer each bone of a leg is with a weight on it. */
+  private long = this.parents.map((_, i) => /^shin/.test(Object.keys(this.id).find(j => this.id[j] === i)!) ? .5 : /^foot/.test(Object.keys(this.id).find(j => this.id[j] === i)!) ? 1.4 : 0);
   pose(s: State, _code: number, _p: number, time: number, seed: number, middle: number) {
     this.clear(); const dead = s.dead > 0 ? seg(s.dead, 0, .25) : 0, over = seg(s.laid, 0, .4), away = seed < .5 ? 1 : -1, live = 1 - dead;
     // The clip's wings are highest as it starts, and so is the count of beats kept with the recording.
@@ -56,9 +58,13 @@ export class ClipRig extends Clips {
     const look = clamp(s.turn * .12, -.5, .5) * live; this.turn('neck1', Y, look * .3); this.turn('neck2', Y, look * .6); this.turn('head', Y, look);
     if (dead) for (const [k, side] of [[1, 'L'], [-1, 'R']] as const) { const limp = k === away ? dead : dead * .35; this.swing('humerus_' + side, Z, -k * over * .42); this.swing('forearm_' + side, Z, -k * limp * mix(.6, .12, over)); this.swing('hand_' + side, Z, -k * mix(limp * .7, .2, over)); this.swing('forearm_' + side, Y, k * limp * .45); }
     if (over) for (const j of ['neck1', 'neck2', 'head']) this.turn(j, X, over * .35);
-    if (grab > .01) for (const side of ['L', 'R']) this.swing('foot_' + side, X, grab * .85); // legs stretched by what they hold
+    // Its legs are drawn out straight by whoever hangs from them, clear of the belly, and the tail spreads to bear them.
+    const pull = s.grab * live, legs = ['thigh_', 'shin_', 'foot_', 'toes_']; if (pull > .01) for (const [side, k] of [['L', 1], ['R', -1]] as const) {
+      for (let n = 0; n < 3; n++) { v.copy(this.rest[this.id[legs[n + 1] + side]]).sub(this.rest[this.id[legs[n] + side]]).applyQuaternion(this.q[this.id[legs[n] + side]]).normalize(); this.sway(legs[n] + side, tip.setFromUnitVectors(v, mid.set(-k * .06, -1, n === 2 ? .3 : 0).normalize().sub(v).multiplyScalar(pull * .9).add(v).normalize())); }
+      this.q[this.id['tail_in_' + side]].multiply(q.setFromAxisAngle(Z, k * .22 * pull)); this.q[this.id['tail_out_' + side]].multiply(q.setFromAxisAngle(Z, k * .5 * pull));
+    }
     // Joints from their parents out, then the whole bird moved so that its middle is where the body was.
-    for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(this.rest[i]); else (long.includes(i) ? this.at[i].fromArray(this.neck, long.indexOf(i) * 3).divideScalar(this.total) : this.at[i].copy(this.rest[i]).sub(this.rest[p])).applyQuaternion(this.q[p]).add(this.at[p]); }
+    for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(this.rest[i]); else (long.includes(i) ? this.at[i].fromArray(this.neck, long.indexOf(i) * 3).divideScalar(this.total) : this.at[i].copy(this.rest[i]).sub(this.rest[p])).multiplyScalar(this.long[i] ? 1 + pull * this.long[i] : 1).applyQuaternion(this.q[p]).add(this.at[p]); }
     mid.copy(this.at[this.id.hips]).lerp(this.at[this.id.chest], .6); tip.setFromAxisAngle(Z, mix(s.bank + dead * away * min(2.4, s.dead * 3.4), away * .1, over)).multiply(q.setFromAxisAngle(X, -clamp(s.climb * .07, -.3, .3) * live * (1 - s.dive) + dead * .5 * (1 - over)));
     const y = mix(middle + this.rise + weigh(s) - .06 * grab * Math.cos(beat * 2 * Math.PI - .5), .17, over); for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip); this.at[i].y += y; this.q[i].premultiply(tip); }
   }

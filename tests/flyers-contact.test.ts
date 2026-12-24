@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { indexOf } from '../src/game/recording.ts';
 import { drawn, flown, together } from './wings.lab.ts';
 
@@ -18,4 +18,16 @@ test('its jaws open as it rears, snap shut on the tick of the bite at his throat
   assert.ok(open(94) > .5, `${open(94)}`); assert.ok(open(104) < .2, `${open(104)}`); assert.ok(open(126) > .3, 'does not let go'); let near = 9; d.draw(105); d.skin((v, j) => { if (j === 'jaw' || j === 'head') near = Math.min(near, v.distanceTo(new Vector3(.1, 1.27, 2.2))); }); assert.ok(near < .4, `${near} from his throat`);
   d.mounts.noises.length = 0; let heard = 0; for (let t = 90; t < 135; t++) { d.draw(t); if (!heard && d.mounts.noises.some(n => n.what === 'jaws')) heard = t; } assert.ok(Math.abs(heard - 104) <= 1, `heard at ${heard}`);
   let was = 0; for (let t = 96; t < 134; t += 3) { d.draw(t); const h = d.joint('head'); if (was) assert.ok(Math.abs(h.x + h.y * 3 + h.z * 7 - was) > .004, `hangs still at ${t}`); was = h.x + h.y * 3 + h.z * 7; }
+});
+test('whoever is carried hangs well clear of the belly, from legs drawn out, and the bird sags under them first', async () => {
+  for (const [type, claw, hip] of [['harpy', 'pad', 'pelvis'], ['giantEagle', 'toes_', 'hips']]) {
+    const d = await drawn(flown(type, 300, t => ({ y: 4, z: t * .06, code: t < 60 ? 19.8 : 11.9 })), type + '-1'), gap = () => { const y = (d.joint(claw + 'L').y + d.joint(claw + 'R').y) / 2; return d.joint(hip).y - y; }, tall = 1.64;
+    for (let t = 120; t < 300; t += 7) { d.draw(t); assert.ok(gap() > .17 * tall + .3, `${type} ${t}: ${gap()}`); }
+    d.draw(58); const was = d.joint(hip).y; let low = 9; for (let t = 60; t < 100; t += 3) { d.draw(t); low = Math.min(low, d.joint(hip).y); } assert.ok(low < was - .22, `${type} does not feel the weight: ${low} of ${was}`);
+  }
+});
+test('a harpy whose captive an eagle takes is thrown aside and rolls over, and they see a bird that comes down on them', async () => {
+  const r = together(flown('harpy', 400, t => ({ y: 3, z: t * .04, code: t < 200 ? 11.8 : 19.5 })), flown('giantEagle', 400, t => ({ y: Math.max(3.4, 3.4 + (200 - t) * .03), z: t * .04, code: t < 200 ? 20.62 : 11.9 }))), d = await drawn(r, 'harpy-1'); let out = 0, roll = 1;
+  for (let t = 200; t < 260; t += 2) { const m = d.draw(t); out = Math.max(out, Math.abs(m.position.x)); const c = m.skeleton.bones[d.joints.indexOf('chest')].matrixWorld.elements; const f = d.joint('wingAL').sub(d.joint('wingAR')).normalize(); roll = Math.min(roll, Math.sqrt(1 - f.y * f.y) * Math.sign(c[5] || 1), 1 - Math.abs(f.y)); } assert.ok(out > 1.2, `${out} m aside`); assert.ok(roll < .3, `keeps level: ${roll}`);
+  const s = flown('harpy', 200, t => ({ y: 2, z: 6 - t * .05, code: 20.62 })), h = await drawn(s, 'harpy-1'), man = { ...s.bodies[0], side: 'home', type: 'archer', slot: 5 } as never, see = (t: number) => { h.draw(t); return h.mounts.beset(man, new Vector3(0, .82, 0), new Quaternion(), 1.64, t); }; assert.ok(!see(30)); assert.ok(see(108)!.by > .8 && (see(108) as { over?: boolean }).over);
 });

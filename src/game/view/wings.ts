@@ -67,11 +67,18 @@ export function apart(r: Recording, slot: number, type: string, tick: number, s:
   for (const b of r.bodies) {
     if (b?.type !== other || !alive(b, tick) || !pose(r, b.slot, tick, fi, it) || it[8] >= ANIM.down && it[8] < ANIM.down + 1) continue; const near = 1 - seg(Math.hypot(it[0] - x, it[2] - z, (it[1] - at.y) * .5), .7, 2.1); if (near <= 0) continue;
     if (type === 'giantEagle') { rise = Math.max(rise, .5 * near); had = from.set(it[0], it[1] - .85, it[2]); continue; }
-    const yaw = 2 * Math.atan2(it[4], it[6]), by = near * (1 - s.grab); at.x += Math.cos(yaw) * by * 1.15; at.z -= Math.sin(yaw) * by * 1.15; at.y -= .45 * by; s.bank -= 1.1 * by; s.flare = Math.max(s.flare, by); s.flap = Math.max(s.flap, by);
   }
+  if (type === 'harpy' && s.lost < 2.6) robbed(r, slot, tick, s, at);
   at.y += rise; return had;
 }
 const from = new T.Vector3();
+/** She was hit as she lost them: she is thrown off to the side, rolls over and drops before her wings bite again. */
+function robbed(r: Recording, slot: number, tick: number, s: State, at: T.Vector3) {
+  const when = Math.max(0, tick - s.lost * 60 - 2), fi = frameAt(r, when); if (!pose(r, slot, when, fi, it)) return; const x = it[0], y = it[1], z = it[2];
+  for (const b of r.bodies) if (b?.type === 'giantEagle' && pose(r, b.slot, when, fi, it) && Math.hypot(it[0] - x, it[2] - z, (it[1] - y) * .6) < 1.9) {
+    const yaw = 2 * Math.atan2(it[4], it[6]), t = s.lost, out = 1.7 * (1 - Math.exp(-t * 6)) * (1 - seg(t, 1.1, 2.6)), limp = seg(t, 0, .12) * (1 - seg(t, .55, 1)); at.x -= Math.cos(yaw) * out; at.z += Math.sin(yaw) * out; at.y -= .75 * Math.sin(Math.PI * Math.min(1, t / 1.5)); s.bank += 2.3 * Math.sin(Math.PI * Math.min(1, t / .95)); s.flare = Math.max(s.flare, limp); s.flap *= 1 - .75 * limp; s.dive = 0; return;
+  }
+}
 
 /** Everybody on their feet at a moment, once for all the bats: slot, where their soles are, how tall. */
 let seen: { r: Recording; tick: number; all: number[] } | undefined;
@@ -98,7 +105,12 @@ export function flutter(r: Recording, slot: number, tick: number, s: State, yaw:
   s.bank = 1.1 * (ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + .02); return Math.atan2(ax + bx + .2 * Math.sin(yaw), az + bz + .2 * Math.cos(yaw)); /* by the way it goes, not by angles: those jump where it doubles back */
 }
 /** Bats in somebody's face: how close, from which side (left is above 0) and from how far in front. Undefined when there are none. */
-export type Beset = { by: number; side: number; front: number };
+export type Beset = { by: number; side: number; front: number; /** it is a bigger thing that comes down on them from above */ over?: boolean };
+/** Somebody a harpy or an eagle is about to seize sees it in the last moment. */
+export function stooped(birds: readonly T.Vector3[], x: number, y: number, z: number, yaw: number): Beset | undefined {
+  let by = 0, side = 0, front = 0; for (const b of birds) { const dx = b.x - x, dz = b.z - z, l = Math.hypot(dx, dz), near = (1 - seg(l, 1, 2.5)) * seg(b.y - y, .3, .8) * (1 - seg(b.y - y, 3, 4)); if (near <= by) continue; by = near; side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(l, .3); front = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / Math.max(l, .3); }
+  return by > .01 ? { by, side, front, over: true } : undefined;
+}
 export function beset(bats: readonly T.Vector3[], x: number, y: number, z: number, yaw: number, tall: number): Beset | undefined {
   let by = 0, side = 0, front = 0, sum = 0; for (const b of bats) { const dx = b.x - x, dz = b.z - z, near = 1 - seg(Math.hypot(dx, dz, (b.y - y - tall * .9) * .8), .65, 1.5); if (near <= 0) continue; by = Math.max(by, near); sum += near; side += near * (dx * Math.cos(yaw) - dz * Math.sin(yaw)); front += near * (dx * Math.sin(yaw) + dz * Math.cos(yaw)); }
   if (!by) return; const l = Math.hypot(side, front, .25 * sum); return { by, side: side / l, front: front / l };
