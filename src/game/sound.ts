@@ -2,6 +2,7 @@ import { recordings } from './campaign/recordings.ts';
 import type { SimEvent } from '../sim/tune.ts';
 import { useGame } from './store.ts';
 import { frameAt, type Recording } from './recording.ts';
+import { swingTurns } from './hungLoad.ts';
 
 /** name: number of takes in public/sfx. Repeats pick a different take and a slightly different pitch. The clean bell is reserved for a win. */
 const TAKES = {
@@ -138,13 +139,18 @@ export function ambience(levels: Partial<Record<LoopName, number>>) {
  * instant shock, a manual cut or a chain. Driven by recorded gauges. */
 export function strainSound(r: Recording, from: number, to: number) {
   if (!r.frames.length || to <= from || to - from > 12) return;
+  if (swingTurns(r, from, to)) play('creak', .34, 0, .74);
   for (let i = frameAt(r,from) + 1; i < r.frames.length && r.frames[i].tick <= to; i++) {
     const before=r.frames[i-1].bends;
     const bends=r.frames[i].bends;
     if(bends)for(const key in bends){
       const cur=bends[key],old=before?.[key];
       const distance=(x:typeof cur)=>Math.hypot(x[0],x[1],x[2]);
-      if(distance(cur)>.032 && (!old||distance(old)<=.032))play('creak',.67,0,.89);
+      if(distance(cur)>.032 && (!old||distance(old)<=.032)){
+        // A post that trembles about that bend under a swinging load groaned the first time.
+        let j=i-1; while(j>=0&&r.frames[j].tick>r.frames[i].tick-240&&!(r.frames[j].bends?.[key]&&distance(r.frames[j].bends![key])>.032))j--;
+        if(j<0||r.frames[j].tick<=r.frames[i].tick-240)play('creak',.67,0,.89);
+      }
       for(const threshold of [.12,.54,.83])if(cur[3]>=threshold&&(old?.[3]??0)<threshold)
         play('crack',.32+.24*threshold,0,1.42-threshold*.41);
     }
