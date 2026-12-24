@@ -6,7 +6,8 @@ import { PACED, tread, type Stride } from './gait.ts';
 const interval = 64;
 export class Footfalls {
   /** stride: metres to a stride at a speed, for whoever wants strides instead of metres. */
-  constructor(private readonly stride?: (v: number) => number) {}
+  private readonly stride?: (v: number) => number;
+  constructor(stride?: (v: number) => number) { this.stride = stride; }
   private frame = 0;
   private walked = 0;
   private marks = [0];
