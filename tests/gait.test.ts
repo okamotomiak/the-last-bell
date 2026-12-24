@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { loader } from '../src/game/view/gltf.ts';
-import { choose, hold, newFoot, newLeg, newShares, refine, RIDERS, strideOf } from '../src/game/view/gait.ts';
+import { choose, hold, newFoot, newLeg, newShares, own, refine, RIDERS, strideOf } from '../src/game/view/gait.ts';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
@@ -337,4 +337,11 @@ test('a boot swept along in a blow is off the ground, whatever the other one doe
     hold(leg, f, other, 1, 0, 0, 0, 0, t ? 1 : 0, 0, .06, !t);
   }
   assert.ok(f.up > .02, `it is ${f.up} m up`);
+});
+
+test('whoever drags a leg has one boot on the ground: the second waits until the first is nearly down', () => {
+  own.drag = 1; try {
+    const leg = newLeg(), pull = (step: number) => { const f = newFoot(), other = newFoot(); for (let t = 0; t < 2; t++) { leg.heel.makeTranslation(t * .5, .5, 0); hold(leg, f, other, 1, 0, 1, 1, 0, t, 0, 0, !t); other.step = step; } return f.step; };
+    assert.equal(pull(.2), 0, 'both are in the air'); assert.ok(pull(.9) > 0, 'and it never comes after');
+  } finally { own.drag = 0; }
 });

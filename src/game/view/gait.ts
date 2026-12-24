@@ -306,7 +306,8 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     f.oyaw = T.MathUtils.clamp(f.oyaw, -.9, .9);
     // Nobody stands crooked for long. Shifting back also brings every showing of the same moment to the same stance.
     f.idle = striding < .01 && (far > .025 * k || Math.abs(f.oyaw) > .1) ? f.idle + ticks : 0;
-    if ((striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most)) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
+    // Whoever drags a leg cannot hop: the second boot scrapes along until the first is nearly down.
+    if ((striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most && (!own.drag || other.step > .7))) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
   } else {
     // Whoever pulls up throws the boot that is in the air out ahead, to stop against it.
     const q = Math.exp(-ticks * .16), v = Math.hypot(vx, vz) + 1e-6, ahead = .22 * k * own.brake * striding * Math.min(1, v / .008);
