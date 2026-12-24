@@ -366,7 +366,7 @@ export class Dornaks {
       c.slung = s(u, .03, .08); const over = swell(u, 0, .05, .06, .12); c.left.lerp(O.set(.2, 1.42, .02), over);
       // bent low while the rail is at his knees, stretched out when it is over his head
       point.set(side * RAIL[0], RAIL[1], z).applyMatrix4(B.at).applyMatrix4(M2); const near = grip * (1 - s(point.y, .35, 1.35)), land = swell(u, .84, .89, .92, 1.04); // his knees take it, his back stays up: bent over he would butt it in the flank
-      c.lean = .1 + 1.2 * near + .06 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.35 * land + .25 * swell(u, .5, .62, .74, .84);
+      c.lean = .1 + 1.2 * near + .06 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.9 * land + .25 * swell(u, .5, .62, .74, .84);
       // the leg by the rail goes over first and then the other
       const one = swell(u, .12, .2, .26, .32), two = swell(u, .31, .38, .43, .5), l = side > 0 ? 1 : 0;
       // Then one boot stays on its foothold while he comes down past it, and the other finds the next one below
