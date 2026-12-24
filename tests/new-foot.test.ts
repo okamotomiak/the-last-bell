@@ -72,14 +72,17 @@ function record(type: string, down: number, ticks: number) {
   for (let tick = 0; tick <= ticks; tick += 3) { const a = Math.min(1.57, Math.max(0, tick - down) * .028), xf = new Int16Array(STRIDE); xf[1] = (.25 + .6 * Math.cos(a)) * QP; xf[3] = Math.sin(a / 2) * QQ; xf[6] = Math.cos(a / 2) * QQ; xf[8] = tick < down ? 0 : ANIM.down; r.frames.push({ tick, n: 1, xf }); }
   r.events = [{ tick: down, type: 'down', id: 'a', contacts: [], observed: '', inferred: 'Struck', pos: [0, 0, 0] }]; r.wounds = []; return r;
 }
-test('the necromancer slides down his staff, goes over to one side, and it falls to the other with the bell', async () => {
+test('the necromancer is thrown back, comes down his staff on to his knees, and goes over with it still in his fist', async () => {
   const { StaffFall } = await import('../src/game/view/staffFall.ts'), at = (t: number) => {
     const a = Math.min(1.57, t * 1.65), turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), a), up = new Vector3(0, 1, 0).applyQuaternion(turn), place = new Vector3(0, .12 + .73 * Math.cos(a), 0).addScaledVector(up, -.85), f = new StaffFall().at(t, place, turn, new Vector3(), 0, 1, 0); J.fill(0); f.apply(J);
     const root = new Matrix4().compose(place, turn, new Vector3(1, 1, 1)), pole = new Vector3(0, 0, 1).transformDirection(f.staff); return { hands: [hand(true), hand(false)].map(h => h.applyMatrix4(root)), hips: new Vector3(J[OX], HIP + J[HY], J[OZ]).applyMatrix4(root), pole, foot: new Vector3(0, 0, -1).applyMatrix4(f.staff), head: head().applyMatrix4(root) };
   };
+  assert.ok(at(.12).head.z < at(.01).head.z - .12, 'the blow takes his head back');
+  for (const t of [.3, .4, .5]) { at(t); const [h, k] = [J[LH], J[LK]], y = hips() - .41 * Math.cos(h), z = J[OZ] - .41 * Math.sin(h), foot = z - .333 * Math.sin(h + k); assert.ok(foot < J[OZ] + .02 && y > .03, `he sits on nothing at ${t}: foot ${(foot - J[OZ]).toFixed(2)} before his hips`); }
   const off = (h: Vector3, s: ReturnType<typeof at>) => h.clone().sub(s.foot).cross(s.pole).length();
   for (const t of [.4, .6, .8]) { const s = at(t); for (const h of s.hands) assert.ok(off(h, s) < .12, `a hand is ${off(h, s).toFixed(2)} from the staff at ${t}`); }
   assert.ok(at(.8).hips.y < .5 && at(.8).pole.y > .95, 'on his knees, and the staff upright'); assert.ok(at(.4).hands[0].y - at(.8).hands[0].y > .15, 'his hand slides down it');
+  for (const t of [1, 1.2, 1.4, 1.6, 2.4]) { const s = at(t); assert.ok(off(s.hands[0], s) < .12, `the staff is by itself at ${t}`); }
   const lies = at(2.4); assert.ok(lies.head.y < .4 && Math.abs(lies.pole.y) < .1, 'both lie'); assert.ok(lies.foot.distanceTo(at(.3).foot) < .06, 'the foot of the staff has not moved');
   let was = at(.02); for (let t = 1 / 30; t < 2.4; t += 1 / 60) { const now = at(t); assert.ok(now.head.distanceTo(was.head) < .13 && now.hips.distanceTo(was.hips) < .08, `jumps at ${t.toFixed(2)}`); was = now; }
   const r = record('necromancer', 60, 330); assert.ok(deathSounds(r, 150, 165).some(s => s.name === 'knell')); assert.equal(deathSounds(r, 100, 330).filter(s => s.name === 'fall').length, 1);
