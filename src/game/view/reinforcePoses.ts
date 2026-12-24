@@ -7,7 +7,7 @@ import { IDLE } from './giant-data.ts';
 import { REST } from './grappler-data.ts';
 import { alights, flips, giantLoads, giantSwats, lights, rings, shelters, laden, staffWalk, thrower } from './footPoses.ts';
 import { hauls } from './ropework.ts';
-import { casts, waits } from './knifework.ts';
+import { casts, springs, waits } from './knifework.ts';
 import { roundTo, type Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
 import { crouched, gives, between, driven, jolted, keepsLow, lowered, shoulders, stabs } from './pikework.ts';
@@ -78,12 +78,12 @@ function sapper(code: number, p: number, gait: number, amp: number) {
   J[LA] = -J[LH] - J[LK]; J[RA] = -mix(.6, 1, up) * (J[RH] + J[RK]); // the lead boot flat; the rear heel goes down as he loads it, and he drives off the ball of that foot
   sway(lean);
 }
-/** Running she drives with her arms, bent at the elbow, each against the leg of its side: what everybody's arms do, only much more of it. */
-function drives(by: number) { for (const [x, e, z] of [[RX, RE, -.12], [LX, LE, .12]]) { const s = J[x] + .07; J[x] += (3.1 * s - .06) * by; J[e] += (-.25 + .9 * s) * by; J[x === RX ? RZ : LZ] = mix(J[x === RX ? RZ : LZ], z, by); } }
+/** Running she drives with her arms, bent at the elbow, each against the leg of its side: what everybody's arms do, only much more of it. The shoulders go round with them, the face does not. */
+function drives(by: number) { for (const [x, e, z] of [[RX, RE, -.12], [LX, LE, .12]]) { const s = J[x] + .07; J[x] += (3.1 * s - .06) * by; J[e] += (-.25 + .9 * s) * by; J[x === RX ? RZ : LZ] = mix(J[x === RX ? RZ : LZ], z, by); } const turn = .2 * (J[LX] - J[RX]) * by; J[TY] += turn; J[HW] -= .8 * turn; }
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.5 + seed * 20);
-  if (code === ANIM.move) { drives(seg(amp, .5, .9)); giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); return waits(p > .9 ? 1 /* only just up over the edge */ : 1 - seg(amp, .1, .4), time); }
-  if (code === ANIM.leap) { J.fill(0); if (p >= .5) alights(p * 2 - 1); else flips(p * 2); return; } // lets go of the wall, over backwards, and down into a crouch
+  if (code === ANIM.move) { drives(seg(amp, .5, .9)); giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); const low = thrower.low ?? 0; if (low) { J[TP] += .45 * low; J[HP] -= .3 * low; J[HY] -= .11 * low; J[RH] -= .3 * low; J[LH] -= .55 * low; J[RK] += .85 * low; J[LK] += .85 * low; J[RA] -= .4 * low; J[LA] -= .4 * low; } return p > .9 ? waits(1, time, 1) /* only just up over the edge, and still low */ : waits(1 - seg(amp, .1, .4), time); }
+  if (code === ANIM.leap) { J.fill(0); if (p >= .5) alights(p * 2 - 1); else { flips(p * 2); springs(1 - seg(p, .01, .07), time); } return; } // lets go of the wall, over backwards, and down into a crouch
   if (code === ANIM.wall) { J.fill(0); pace(gait, amp, .42, 1.15); J[TP] = .82 + .012 * br; J[HP] = -.62; J[TY] = .12 * Math.sin(gait) * amp; J[TR] = .05 * Math.cos(gait) * amp; const s = .3 * Math.sin(gait) * amp; arm(true, .95 + s, .85, .16); arm(false, .95 - s, .85, .16); return waits(1 - seg(amp, .1, .4), time, 1); }
   if (code === ANIM.roof) { // down on one knee, the hook swung round beside her and let go upwards
     J.fill(0); const down = seg(p, 0, .14) * (1 - seg(p, .9, 1)), w = p * 26, swing = seg(p, .1, .2) * (1 - seg(p, .46, .5)), let1 = seg(p, .47, .56), out = seg(p, .56, .72); legs(.16 * down, 1.62 * down, -1.38 * down, 1.42 * down);
@@ -92,7 +92,7 @@ function grappler(code: number, p: number, gait: number, amp: number, time: numb
   if (code === ANIM.work) {
     J.fill(0);
     if (p > .994) { legs(-.75, 1.05, -.45, .95); J[TP] = .3; J[HP] = .15; arm(true, 1.1, .7, .75); arm(false, 1.3, .6, .85); return; } // off the wall: knees up for the landing, arms out
-    return hauls(thrower.rise !== undefined ? thrower.rise / .96 : 1.51 * (p >= .8 ? 1 - Math.min(1, (p - .8) / .099) : 1) + (p < .8 ? 1.68 * (1 - p / .78) : 0), p < .8 ? 0 : seg(p, .9, .99));
+    return hauls(thrower.rise !== undefined ? thrower.rise / .96 : 1.51 * (p >= .8 ? 1 - Math.min(1, (p - .8) / .099) : 1) + (p < .8 ? 1.68 * (1 - p / .78) : 0), p < .8 ? 0 : clamp((p - .9) / .09, 0, 1));
   }
   if (code === ANIM.crank) return casts(p);
 }

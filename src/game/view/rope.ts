@@ -18,10 +18,18 @@ export function gripOf(r: Recording, s: Shot): Grip {
   }
   held.set(s, g); return g;
 }
-/** The rope from the hook at `hook` high, as [out from the hook, height]: along the top of the stone, over its edge and down, through the hands of whoever hangs with their feet at `feet`. */
-export function ropeOver(hook: number, deep: number, low: number, feet?: number): [number, number][] {
-  const over = deep + .03, y = hook + .16; /* the hook is drawn sunk by .14 */ if (feet === undefined) return [[0, y], [over, y], [over, low]];
-  const top = Math.min(feet + .85, y - .1), out = over + Math.min(.14, .6 * (y - top)); return [[0, y], [over, y], [out, top], [out, Math.min(top, Math.max(low, feet + .3))], [over + .05, low]];
+/** The rope from the hook at `hook` high, as [out from the hook, height, to the left of whoever climbs]: along the top of the stone, over its edge and down. Whoever hangs with their feet at `feet` draws it
+ *  out from the wall, and `holds` are the hands on it: it bends at each, and what is under them is slack and swings. */
+export function ropeOver(hook: number, deep: number, low: number, feet?: number, holds: readonly (readonly [number, number, number])[] = [], time = 0): [number, number, number][] {
+  const over = deep + .03, y = hook + .16; /* the hook is drawn sunk by .14 */ if (feet === undefined) return [[0, y, 0], [over, y, 0], [over, low, 0]];
+  const way: [number, number, number][] = [[0, y, 0], [over, y, 0]]; let out = over, side = 0, top = y;
+  const spots = holds.map(([h, left, firm]) => { const t = Math.max(low, Math.min(y - .05, hook + .03 + h * .96)); return { t, firm, side: left * .96, out: over + Math.min(.14 * firm, .6 * (y - t)) }; });
+  spots.forEach((a, i) => { // past a hand that is on its way to the next hold the rope runs straight on to the other one
+    const o = spots[1 - i], f = i ? 1 : (y - a.t) / Math.max(.01, y - o.t); top = Math.min(a.t, top); out = over + (o.out - over) * f * (1 - a.firm) + (a.out - over) * a.firm; side = o.side * f * (1 - a.firm) + a.side * a.firm; way.push([out, top, side]);
+  });
+  if (!holds.length) { top = Math.min(feet + .85, y - .1); out = over + Math.min(.14, .6 * (y - top)); way.push([out, top, 0]); }
+  const s = Math.min(1, (top - low) / 1.2) * Math.max(0, ...holds.map(h => h[2])); for (let i = 1; i <= 6; i++) { const f = i / 6; way.push([out + (over + .05 - out) * f + .05 * s * Math.sin(Math.PI * f), top + (low - top) * f, side * (1 - f) ** 2 + .2 * s * f * Math.sin(time * 3.7 - 4 * f)]); }
+  return way;
 }
 /** The hook she threw last, once it holds. */
 export function hookOf(ix: Index, id: string, tick: number) {

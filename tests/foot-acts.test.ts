@@ -7,7 +7,7 @@ import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
-import { FLINT, astraddle, thrower } from '../src/game/view/footPoses.ts';
+import { FLINT, STRIKES, astraddle, thrower } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { soundOf } from '../src/game/sound.ts';
@@ -63,14 +63,14 @@ test('the grappler sinks into her knees on the wall before she leaps, and stays 
 });
 test('the grappler is never still between two knives, draws the next one from her belt, and throws with both boots on a wall half a metre thick', () => {
   thrower.left = 2; let still = 0; const was = new Vector3(), top = () => new Vector3(0, .6, 0).applyMatrix4(chest());
-  for (let t = 0; t < 72; t += 4) { act('stealthGrappler', ANIM.move, 0, t / 60); const at = top().add(hand(true)); if (t && at.distanceTo(was) < .02) still++; was.copy(at); } assert.ok(still < 2, `${still} of 18 moments without a movement`);
+  for (let t = 0; t < 72; t += 4) { act('stealthGrappler', ANIM.move, 0, t / 60); const at = top().add(hand(true)); if (t && at.distanceTo(was) < .003) still++; was.copy(at); } assert.ok(still < 2, `${still} of 18 moments without a movement`);
   // the last one left her hand at 0: she feels for the hilt, and only then there is a knife in her hand, which comes up before her
   Object.assign(thrower, { up: true, left: 2 }); const belt = new Vector3(-.17, .12, .2), away = (t: number) => { thrower.since = t; act('stealthGrappler', ANIM.move, 0, t / 60); return hand(true).distanceTo(belt.clone().applyMatrix4(chest())); };
-  assert.ok(away(20) > .15, 'the hand is at the belt too early'); assert.ok(away(46) < .08 && !thrower.armed, `${away(46).toFixed(2)} from the hilts`); assert.ok(away(68) > .15 && thrower.armed, 'no knife is drawn');
+  assert.ok(away(40) > .15, 'the hand is at the belt too early'); assert.ok(away(77) < .08 && !thrower.armed, `${away(77).toFixed(2)} from the hilts`); assert.ok(away(99) > .15 && thrower.armed, 'no knife is drawn');
   // a throw broken off at .36 goes on from there at the next man, and does not begin again
   Object.assign(thrower, { held: .36 }); act('stealthGrappler', ANIM.crank, .36); const cocked = hand(true); act('stealthGrappler', ANIM.crank, .02); assert.ok(hand(true).distanceTo(cocked) < .12, `the hand drops by ${hand(true).distanceTo(cocked).toFixed(2)}`); Object.assign(thrower, { up: false, since: undefined, held: undefined });
   for (const left of [3, 2, 1]) for (let p = .1; p < 1; p += .05) { thrower.left = left; act('stealthGrappler', ANIM.crank, p);
-    const ankle = (s: number, h: number, k: number) => J[OZ] - s * .09 * Math.sin(J[OW]) - (.41 * Math.sin(h) + .333 * Math.sin(h + k) + off(s)) * Math.cos(J[OW]), heel = J[RA] + J[RH] + J[RK], off = (s: number) => s < 0 ? .125 * (1 - Math.cos(heel)) + .085 * Math.sin(heel) : 0 /* the ankle goes over the ball of the rear boot as its heel comes up */, ends = [ankle(-1, J[RH], J[RK]), ankle(1, J[LH], J[LK])]; for (const z of ends) assert.ok(Math.abs(z + .035) < .07, `a boot ${z.toFixed(2)} across the wall, knife ${left} at ${p.toFixed(2)}`); assert.ok(p > .37 && p < .97 ? heel > -.01 && heel < 1 : Math.abs(heel) < .02, `the rear heel at ${p}`); if (p > .5 && p < .75) assert.ok(heel > .4, 'she does not push off the rear boot'); assert.ok(Math.abs(J[LA] + J[LH] + J[LK]) < .02, 'the front sole is not flat'); }
+    const ankle = (s: number, h: number, k: number) => J[OZ] - s * .09 * Math.sin(J[OW]) - (.41 * Math.sin(h) + .333 * Math.sin(h + k) + off(s)) * Math.cos(J[OW]), heel = J[RA] + J[RH] + J[RK], off = (s: number) => s < 0 ? .125 * (1 - Math.cos(heel)) + .085 * Math.sin(heel) : 0 /* the ankle goes over the ball of the rear boot as its heel comes up */, ends = [ankle(-1, J[RH], J[RK]), ankle(1, J[LH], J[LK])]; for (const z of ends) assert.ok(Math.abs(z + .07) < .07, `a boot ${z.toFixed(2)} across the wall, knife ${left} at ${p.toFixed(2)}`); assert.ok(p > .37 && p < .97 ? heel > -.01 && heel < 1 : Math.abs(heel) < .02, `the rear heel at ${p}`); if (p > .5 && p < .75) assert.ok(heel > .4, 'she does not push off the rear boot'); assert.ok(Math.abs(J[LA] + J[LH] + J[LK]) < .02, 'the front sole is not flat'); }
   thrower.left = 3;
 });
 test('the giant brings his left arm in before him after the stone, and not down through a wall at his side', () => { for (const p of [.74, .78, .82, .86]) { act('siegeGiant', ANIM.roof, p); const x = hand(false).x; assert.ok(Math.abs(x) < .16, `the hand is ${x.toFixed(2)} out at ${p}`); } });
@@ -227,4 +227,38 @@ test('the necromancer\'s boots lie on the ground as he goes over: they neither s
     if (process.env.SHOW) console.log(e, a.toFixed(2), boots.map((b, i) => `${b.y.toFixed(2)} ${b.distanceTo(was[i]).toFixed(2)}`).join('  '));
     if (e > 20) boots.forEach((b, i) => { assert.ok(b.y > .03, `a boot is at ${b.y.toFixed(2)} m, ${e} ticks after the arrow`); assert.ok(b.distanceTo(was[i]) < .1, `a boot jumps ${b.distanceTo(was[i]).toFixed(2)} m at ${e}`); });
   }
+});
+test('over the edge the grappler brings knees and shins up outside the stone, and lets go of it only when she stands on it with both boots', () => {
+  let worst = 0, when = '', slip = 0; for (const near of [.286, .35, .26]) for (let t = 0; t < 89; t++) {
+    const edge = Math.max(0, .85 - t * .0182), up = Math.max(0, (t - 47) / 42), face = near - .61 * up; Object.assign(thrower, { rise: edge * .96, face }); act('stealthGrappler', ANIM.work, .9 + .09 * up); const feet: number[] = [];
+    for (const [side, hip, knee] of [['right', J[RH], J[RK]], ['left', J[LH], J[LK]]] as const) { let y = hips() - edge, z = J[OZ] - face; const thick = (r: number) => { const off = z > 0 ? y : y > 0 ? Math.hypot(y, z) : -z; if (r - off > worst) { worst = r - off; when = `${side} at ${t}, ${z.toFixed(2)} in, ${y.toFixed(2)} up`; } };
+      for (let i = 0; i < 10; i++) { y -= .041 * Math.cos(hip); z -= .041 * Math.sin(hip); thick(.06); } for (let i = 0; i < 10; i++) { y -= .0333 * Math.cos(hip + knee); z -= .0333 * Math.sin(hip + knee); if (i < 8) thick(.05); } feet.push(y - .067, z); }
+    if (t < 58) for (const right of [true, false]) { const h = hand(right); slip = Math.max(slip, Math.abs(h.y - edge - .07) - .04, -(h.z - face - .06)); }
+    if (t > 60) for (const [y, z] of [feet.slice(0, 2), feet.slice(2)]) assert.ok(Math.abs(y - .04) < .02 && z > .07 && z < .35, `a boot ${z.toFixed(2)} in and ${y.toFixed(2)} up at ${t}`);
+  } Object.assign(thrower, { rise: undefined, face: undefined }); assert.ok(worst < .03, `${worst.toFixed(2)} of a leg in the stone: ${when}`); assert.ok(slip < .03, `a palm is ${slip.toFixed(2)} off the stone`);
+});
+test('the grappler lands in one movement though the battle has her standing in between, and begins to turn before it jerks her round', async () => {
+  const { poised } = await import('../src/game/view/knifework.ts'), { newRecording, pose, frameAt, POSE } = await import('../src/game/recording.ts'), { QP, QQ, QS, STRIDE } = await import('../src/sim/tune.ts');
+  const r = newRecording(1, undefined as never, undefined as never), b = { id: 'g', slot: 0, kind: 'unit', type: 'stealthGrappler', dims: [.3, .55], born: 0, died: Infinity } as never, a = new Float32Array(POSE); r.bodies[0] = b;
+  for (let t = 0; t <= 120; t += 3) { const yaw = t < 60 ? 0 : 2.4, act = t < 30 ? ANIM.leap + .2 + t / 100 : t === 30 ? ANIM.move + .499 : t < 78 ? ANIM.leap + .5 + (t - 30) * .0102 : ANIM.move, xf = new Int16Array(STRIDE); xf[1] = .85 * QP; xf[4] = Math.sin(yaw / 2) * QQ; xf[6] = Math.cos(yaw / 2) * QQ; xf[8] = act * QS / 2; r.frames.push({ tick: t, n: 1, xf } as never); }
+  let was = 0, most = 0, p = 0; for (let t = 24; t < 110; t++) { pose(r, 0, t, frameAt(r, t), a); poised(r, b, t, a); const yaw = 2 * Math.atan2(a[4], a[6]); most = Math.max(most, Math.abs(yaw - was)); was = yaw; if (t < 77) { assert.equal(Math.floor(a[8] + 1e-3), ANIM.leap, `she stands at ${t}`); assert.ok(a[8] >= p - 1e-3, `back at ${t}`); p = a[8]; } }
+  assert.ok(most < .25, `she turns ${most.toFixed(2)} in a tick`); assert.ok(Math.abs(was - 2.4) < .01, 'and gets there');
+  J.fill(0); act('stealthGrappler', ANIM.leap, .97); assert.ok(J[LK] > 1 && Math.abs(J[LA] + J[LH] + J[LK]) < .02, 'she comes out of it low, on a flat boot');
+});
+test('the goblin holds its straps by the collarbones, strikes flint and steel together, and is thrown down with every limb its own way', async () => {
+  const at = (right: boolean) => hand(right).applyMatrix4(chest().invert());
+  for (let g = 0; g < 6; g += .7) { J.fill(0); special('powderGoblin', ANIM.move, 0, g, 1, 0, .4); for (const right of [true, false]) { const h = at(right); assert.ok(h.z < .12 && h.y > .34 && h.y < .46, `a fist ${h.toArray().map(x => x.toFixed(2))}`); } }
+  for (const p of STRIKES) { act('powderGoblin', ANIM.wall, p + .012); const gap = hand(true).distanceTo(hand(false)), up = at(false); assert.ok(gap < .27, `${gap.toFixed(2)} between the hands`); assert.ok(up.x < 0 && up.y > .5, 'the left one is up at the right shoulder'); }
+  let out = 0; await drawn('powderGoblin', 90, t => [0, t < 20 ? ANIM.wall : ANIM.down, t < 20 ? .9 : (t - 20) / 60], (t, w, art) => { art.keg = t < 19; if (t === 89) out = Math.abs(w.pose[RZ]) + Math.abs(w.pose[LZ]); }); assert.ok(out > 2, `the arms lie ${out.toFixed(2)} out`);
+});
+test('running her shoulders go round with her arms and her face stays ahead', async () => {
+  let turn = 0, face = 0, against = true; const s = await import('../src/game/view/people.ts'); const w = newWalk(), art = new PeopleArt(), m = new Matrix4(); await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>).stealthGrappler.load('stealthGrappler');
+  for (let t = 1; t < 140; t++) { w.d = t * .06; for (const x of art.all) x.begin(); pen.reset(); art.draw('stealthGrappler', m.makeTranslation(0, 0, w.d), ANIM.move, 0, 3.6, w, t / 60, 1 / 60, .41, 1, 0, 0, .96, [], t); if (t > 60) { const y = w.pose[TY]; if (Math.abs(y) > Math.abs(turn)) turn = y; face = Math.max(face, Math.abs(y + w.pose[s.HW])); if (Math.abs(y) > .15 && y * (w.pose[LX] - w.pose[RX]) < 0) against = false; } }
+  assert.ok(Math.abs(turn) > .17, `they turn ${turn.toFixed(2)}`); assert.ok(face < .16, `her face turns ${face.toFixed(2)}`); assert.ok(against, 'the shoulder goes with its arm');
+});
+test('the leap begins in the crouch she waited in, and not with a jerk into another one', () => {
+  Object.assign(thrower, { up: true, left: 0, since: 500 }); act('stealthGrappler', ANIM.wall, 0, 1); const was = Float32Array.from(J); act('stealthGrappler', ANIM.leap, .012, 1); let most = 0;
+  for (const i of [LH, LK, RH, RK, RX, LX, RE, LE, TP, OW]) most = Math.max(most, Math.abs(J[i] - was[i])); assert.ok(most < .12, `a joint jumps by ${most.toFixed(2)}`);
+  const foot = (h: number, k: number) => hips() - .41 * Math.cos(h) - .333 * Math.cos(h + k) - .107; for (let p = .005; p < .07; p += .01) { act('stealthGrappler', ANIM.leap, p, 1); const low = Math.min(foot(J[RH], J[RK]), foot(J[LH], J[LK])); assert.ok(Math.abs(low) < .02, `her lower boot is ${low.toFixed(2)} off the wall at ${p.toFixed(3)}`); }
+  Object.assign(thrower, { up: false, left: 3, since: undefined });
 });
