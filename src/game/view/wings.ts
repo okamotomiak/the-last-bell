@@ -41,9 +41,10 @@ const it = new Float32Array(POSE), seg = (x: number, a: number, b: number) => { 
 export function stance(rig: WyvernRig, r: Recording, slot: number, tick: number, code: number, p: number, yaw: number, down: number, at: T.Vector3) {
   const fi = frameAt(r, tick), sin = Math.sin(yaw), cos = Math.cos(yaw), x = at.x, z = at.z; let aside = 0;
   for (const b of r.bodies) { if (b?.kind !== 'engine' || !alive(b, tick) || !pose(r, b.slot, tick, fi, it)) continue; const dx = it[0] - x, dz = it[2] - z, side = dx * cos - dz * sin, ahead = dx * sin + dz * cos, need = Math.min(.55, b.dims[0] / 2 + .5 - Math.abs(side)); if (need > 0) aside -= Math.min(1, Math.max(-1, side / .35)) * need * seg(ahead, -1.4, -.6) * (1 - seg(ahead, 1.7, 2.9)) * down; }
-  aside = Math.min(.55, Math.max(-.55, aside)); const by = -Math.atan2(aside, 2.2); at.x += cos * aside; at.z -= sin * aside; rig.prey = undefined;
+  aside = Math.min(.55, Math.max(-.55, aside)); const by = -Math.atan2(aside, 2.2); at.x += cos * aside; at.z -= sin * aside; rig.prey = undefined; rig.tight = 0;
   if (code === ANIM.strike || code === ANIM.sweep) {
     const long = (code === ANIM.strike ? 80 : 96), blows = indexOf(r).exchanges, from = tick - p * long; let to = -1; for (let i = since(blows, from - 28); i < blows.length && blows[i].tick <= tick && to < 0; i++) if (blows[i].from === slot && blows[i].result === 'windup') to = blows[i].to;
+    for (const b of r.bodies) if (b?.kind === 'engine' && alive(b, from) && pose(r, b.slot, from, frameAt(r, from), it) && Math.hypot(it[0] - x, it[2] - z) < 2.6) rig.tight = (it[0] - at.x) * Math.cos(yaw + by) - (it[2] - at.z) * Math.sin(yaw + by) < 0 ? -1 : 1;
     const when = Math.min(tick, from + long * .55); if (to >= 0 && pose(r, to, when, frameAt(r, when), it)) { const s = Math.sin(yaw + by), c = Math.cos(yaw + by), dx = it[0] - at.x, dz = it[2] - at.z; rig.prey = aim.set(dx * c - dz * s, it[1] + .45 - at.y, dx * s + dz * c); }
   }
   return by;
@@ -142,6 +143,6 @@ export type Told = { tick: number; beat: number; paw: number; up: boolean; /** h
 export function tells(k: Told | undefined, type: string, slot: number, tick: number, s: State, at: T.Vector3, out: Noise[], r?: Recording): Told {
   const bat = type === 'batSwarm', walks = type === 'griffin' || type === 'wyvern', now = { tick, beat: Math.floor(bat ? tick / 75 + slot * .37 : s.beat - .15), paw: Math.floor(s.gait * (type === 'griffin' ? 4 : 2)), up: s.air > (type === 'griffin' ? .24 : .5) /* a griffin is heard as its front claws come down */, bite: s.blow ? s.swung : 0 };
   if (!k || tick <= k.tick || tick - k.tick > 12 || s.dead || out.length > 60) return now; const say = (what: Noise['what'], speed: number) => out.push({ what, type, x: at.x, y: at.y, z: at.z, speed });
-  if (k.bite && k.bite < .55 && now.bite >= .55) say('jaws', 1); if (now.up && now.beat !== k.beat && (bat || s.flap > .3)) say('wing', s.flap); if (walks && k.up && !now.up) say('settle', r && boards(r, tick, at) ? 2 : 1); else if (type === 'griffin' && !now.up && s.air < .1 && now.paw !== k.paw && Math.abs(s.v) > .3) say('step', Math.abs(s.v));
+  if (k.bite && k.bite < .55 && now.bite >= .55) { say('jaws', 1); say('step', 2); /* its whole weight comes down on the foot it lunges on to */ } if (now.up && now.beat !== k.beat && (bat || s.flap > .3)) say('wing', s.flap); if (walks && k.up && !now.up) say('settle', r && boards(r, tick, at) ? 2 : 1); else if (type === 'griffin' && !now.up && s.air < .1 && now.paw !== k.paw && Math.abs(s.v) > .3) say('step', Math.abs(s.v));
   return now;
 }

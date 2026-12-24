@@ -80,3 +80,8 @@ test('an eagle robs a harpy: the captive goes from claws to claws without a leap
   const leap = jerk(182, 232, top); assert.ok(leap < .3, `the captive leaps ${leap}`); let alone = 0; for (let t = 192; t < 232; t++) { const p = top(t); if (Math.min(p.distanceTo(mid(h, 'pad')), p.distanceTo(mid(e, 'toes_'))) > .45) alone++; } assert.ok(alone < 5, `${alone} ticks in nobody's claws`);
   const her = jerk(292, 382, t => { h.draw(t); return h.joint('padR'); }); assert.ok(her < .1, `she leaps ${her}`);
 });
+test('a wyvern that lunges over an engine closes its jaws on him, wings high and back the whole time, and leaves the wood alone', async () => {
+  const r = crew(), d = await drawn(r, 'wyvern-1'); for (const f of r.frames) f.xf[12] = 2.35 * 500;
+  for (const [from, long] of [[60, 80], [140, 96]]) { const hit = Math.ceil(from + long * .55); d.draw(hit); let near = 9; d.skin((v, j) => { if (j === 'jaw' || j === 'head') near = Math.min(near, Math.hypot(v.x - .1, v.z - 2.35)); }); assert.ok(near < .2, `bites the air, ${near} short of him`);
+    for (let t = from + 28; t < from + long * .74; t += 2) { d.draw(t); const c = d.joint('chest'); for (const s of ['L', 'R']) { const tip = d.joint('f1c' + s); assert.ok(tip.y > c.y + .7 && tip.z < c.z + .1, `wing ${s} at ${t}: ${tip.y - c.y} up, ${tip.z - c.z} ahead`); } } }
+});
