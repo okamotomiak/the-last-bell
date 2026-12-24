@@ -782,6 +782,7 @@ function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise
 /** A hand as an arm turned and bent like that has it, seen from the chest. */
 function handOf(upper: THREE.Matrix4, bend: number) { return V1.set(0, -FA, 0).applyMatrix4(joint(M2, upper, 0, -UA, 0, bend)).applyMatrix4(INV.copy(PV).invert()); }
 const OVERHEAD = new THREE.Quaternion(), CHEST = new THREE.Matrix4(), drawn = new THREE.Quaternion();
+const POLE = new THREE.Matrix4();
 /** The sword in its sheath at the left hip, drawn a stretch out of it. */
 const atHip = (out: THREE.Matrix4, bare = 0) => joint(out, PV, .2, .1 + .5 * bare, .1 + .34 * bare, 2.17, -.1, 0);
 /** The empty sheath of the dead comes to lie along the leg as they go over: hung the way it is on the living it would stand up out of whoever lies on his face. */
@@ -1428,6 +1429,15 @@ export class PeopleArt {
     const mid = !m.spot || m.dog || f.off === 'head' ? 0 : .4 * K; // the head hangs a little to that side as it lets go, and the jaws had it by its middle
     return out.makeRotationFromEuler(EW.set(PI / 2, at[2] + PI / 2, 0, 'YXZ')).scale(SV.setScalar(K)).setPosition(at[0] + mid * Math.cos(at[2]), g + Math.max(0.085, (m.dog ? .64 : .85) - 4.9 * s * s) - this.sink, at[1] - mid * Math.sin(at[2]));
   }
+  /** The pole of a banner that has come off whoever bore it. */ private pole?: THREE.Matrix4;
+  private poleOf(fate: Fate, K: number) { this.pole = this.thrown(POLE, fate, 1, K, 57, PI / 2, .7); POLE.elements[13] += .2 * POLE.elements[9]; /* it was carried behind the back: lying, it would hang that far over the grass */ return POLE; }
+  /** The whole hoist follows the pole, however far that has gone over, and the fly the wind. It stays on it, and lies on the ground beside it. */
+  private flag(pole: THREE.Matrix4, windYaw: number, K: number, c: THREE.Color) {
+    V1.set(0, 1.78, -.2).applyMatrix4(pole); B2.setFromMatrixColumn(pole, 1).normalize(); const over = 1 - seg(Math.abs(B2.y), .1, .6);
+    B1.set(Math.cos(windYaw), 0, -Math.sin(windYaw)); B3.crossVectors(B1, B2); if (over) B3.y += (B3.y < 0 ? -1 : 1) * over; B3.normalize(); // down, it spreads on the grass and never stands on its edge, whatever the wind
+    B1.crossVectors(B2, B3); B3.crossVectors(B1, B2); V1.y += .03 * over;
+    M3.makeBasis(B1, B2, B3).setPosition(V1).scale(SV.setScalar(K)); this.put('banner', M3, c);
+  }
   /** Nobody keeps hold of anything through this: it leaves from wherever the hand was and comes to lie flat. */
   private letGo(at: THREE.Matrix4, f: Fate, K: number, i: number, lay: number, roll: number, spin: number) {
     f = f.whole ?? f; // it left the hands at the blow, whatever came off later
@@ -1946,7 +1956,7 @@ export class PeopleArt {
       } else if (x.s === 'quiver') {
         // Its mouth behind the shoulder of the hand that draws.
         this.put(x.s, joint(M3, PV, 0, 0, -.4, 0, PI), x.c, j);
-      } else this.put(x.s, x.s === 'bannerPole' && fate && apart ? this.thrown(M3, fate, 1, K, 57, PI / 2, .7) : PV, x.c, j);
+      } else this.put(x.s, x.s === 'bannerPole' && fate && apart ? this.poleOf(fate, K) : PV, x.c, j);
       pen.bite = bite;
     }
     if (!actor && L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
@@ -2227,15 +2237,6 @@ export class PeopleArt {
       drape(M3, .16 + clamp(speed, 0, 2) * .22 + sweep, P[TY], P[TR]);
       this.put('cape', M3, L.banner && pen.heat===HOME ? CASTLE_CLOTH : L.C, j);
     }
-    if (L.banner && PV.elements[5] > .5) {
-      // The whole hoist follows the leaning pole, the fly follows the wind.
-      V1.set(0, 1.78, -.2).applyMatrix4(PV);
-      B2.setFromMatrixColumn(PV, 1).normalize();
-      B1.set(Math.cos(windYaw), 0, -Math.sin(windYaw));
-      B3.crossVectors(B1, B2).normalize();
-      B1.crossVectors(B2, B3);
-      M3.makeBasis(B1, B2, B3).setPosition(V1).scale(SV.setScalar(K));
-      this.put('banner', M3, pen.heat===HOME ? CASTLE_CLOTH : EMB);
-    }
+    if (L.banner) this.flag(this.pole ?? PV, windYaw, K, pen.heat===HOME ? CASTLE_CLOTH : EMB); this.pole = undefined;
   }
 }

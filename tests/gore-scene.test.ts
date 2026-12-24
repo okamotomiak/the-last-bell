@@ -5,7 +5,10 @@ import { Line3, Matrix4, Quaternion, Vector3 } from 'three';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../src/game/recording.ts';
 import { snapped } from '../src/game/view/deaths.ts';
 import { roofOver } from '../src/game/view/crush.ts';
+import { cableRoute } from '../src/game/view/cableArt.ts';
+import { drawLine } from '../src/game/view/ropeBreak.ts';
 import { fateAt, tossed } from '../src/game/view/gore.ts';
+import { Particles } from '../src/game/view/particles.ts';
 import { pushOut, type Trunks } from '../src/game/view/overlog.ts';
 import { battle, depthIn, staged, studio } from './gore.lab.ts';
 
@@ -129,4 +132,21 @@ test('a weapon that a swinging log knocks from a hand towards a canal lies on th
 test('a log does not press the legs of somebody who lies lower than its middle into the ground', () => {
   const logs: Trunks = { n: 1, list: [{ x: 0, y: .25, z: 0, ax: 1, ay: 0, az: 0, nx: 0, nz: -1, half: 2, r: .25 }], tick: 0, slots: [], bodies: 0 }, flat = (z: number) => new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, .1, z), thigh = flat(.55), shin = flat(.14), s = new Float32Array(12);
   pushOut(thigh, shin, undefined, logs, s, 0, 1, 1, true); const ends = [new Vector3().setFromMatrixPosition(shin).y, new Vector3(0, -.36, 0).applyMatrix4(shin).y]; assert.ok(Math.min(...ends) > .05, `knee and ankle at ${ends.map(y => y.toFixed(2))}`);
+});
+test('the captain banner falls with its pole and stays on the ground: it is never gone from one tick to the next', async () => {
+  const r = battle('log-road', 700), id = 'captain-1', T = indexOf(r).down.get(id)!, s = await studio(r); let rest: Matrix4 | undefined, was: Vector3 | undefined;
+  for (let t = T - 4; t < T + 160; t++) { const m = s.at(t).get(`${id} banner`); assert.ok(m, `no banner ${t - T} ticks after he is hit`); const at = new Vector3().setFromMatrixPosition(m!); if (was) assert.ok(at.distanceTo(was) < .8, `the banner jumps ${at.distanceTo(was).toFixed(2)} m at +${t - T}`); was = at; rest = m!.clone(); }
+  const ys = s.points('banner', rest!).map(p => p.y); assert.ok(Math.min(...ys) > -.25 && Math.max(...ys) < .5, `it lies from ${Math.min(...ys).toFixed(2)} to ${Math.max(...ys).toFixed(2)} m`); s.painter.dispose();
+});
+test('a rope round a log lies on the bark, and its loose end over it: none of it stands off or goes through the wood', () => {
+  const r = battle('log-road', 700), pieces = new Map(r.blueprint.pieces.map(p => [p.id, p])), f = r.blueprint.fastenings.find(f => f.cable)!, route = cableRoute(f, pieces.get(f.a)!, pieces)!, cut = r.events.find(e => e.type === 'release')!, slot = indexOf(r).slot.get('beam-1')!, P = new Float32Array(16); let n = 0;
+  for (let t = cut.tick + 2; t < cut.tick + 260; t += 9) {
+    pose(r, slot, t, frameAt(r, t), P); const c = new Vector3(P[0], P[1], P[2]), axis = new Vector3(0, 1, 0).applyQuaternion(new Quaternion(P[3], P[4], P[5], P[6])), off = (p: Vector3) => p.clone().sub(c).projectOnPlane(axis).length();
+    drawLine(route, r, t, cut, (a, b, w) => { if (w !== .054 || Math.abs(a.clone().sub(c).dot(axis)) > .02) return; n++; const mid = off(a.clone().add(b).multiplyScalar(.5)); assert.ok(mid > .31, `${t - cut.tick}: ${mid.toFixed(2)} m from the middle of a log .36 m thick`); }, 'red');
+  }
+  assert.ok(n > 300, `${n} pieces of rope`);
+});
+test('a man who falls into the water throws up white water higher than his knee, a sword does not', () => {
+  const top = (power: number) => { let y = 0; const fx = Object.assign(Object.create(Particles.prototype), { density: 1, reduced: false, rippleCount: 0, ripples: new Float32Array(16), put(_t: number, _x: number, py: number, _z: number, size: number, c: { r: number }) { if (c.r > .7 && size > .02) y = Math.max(y, py); } }); for (let s = .05; s < .9; s += .05) fx.splash([0, 0, 0], s, 7, power); return y; };
+  assert.ok(top(1) > .5, `${top(1).toFixed(2)} m`); assert.ok(top(.36) < .1);
 });

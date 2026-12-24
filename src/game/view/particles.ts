@@ -119,6 +119,7 @@ type Cols = THREE.Color[];
 /** Blood hanging in the air is darker than drops of it. */
 /** What is left in a dead bear: nearly black, and too thick to spurt. */
 const cFOUL = [lin('#1f0f0c'), lin('#150b0a'), lin('#2c1510')];
+const cFOAM = [lin('#f4fafa'), lin('#dcebed')];
 const cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
 
 /** Which way the blood of a wound goes: on with the blade or the club, like what it took off. */
@@ -202,6 +203,7 @@ export class Particles {
       if (i === 0) this.put(RING, p[0], water, p[2], (.22 + 1.55 * t) * power, cWATER[1], .34 * fade ** 3, 0, 0, .76);
     }
     if (age > 1) return;
+    if (power > .7) this.whiteWater(p[0], water, p[2], age, key + 7, power);
     for (let i = 0; i < 32 * power * this.density; i++) {
       const angle = hash(key, i * 3) * 2 * Math.PI;
       const speed = (1.4 + hash(key, i * 3 + 1) * 2.5) * power;
@@ -216,6 +218,17 @@ export class Particles {
         const u = (age - flight) * 4;
         this.put(RING, x, water, z, .035 + .19 * u, cWATER[0], .22 * (1 - u));
       }
+    }
+  }
+  /** What a man or a boulder throws up: a crown of white water that stands for a moment and falls back, the higher the heavier. */
+  private whiteWater(x: number, y: number, z: number, age: number, key: number, power: number) {
+    const n = Math.ceil(64 * power * this.density * (this.reduced ? .25 : 1));
+    for (let i = 0; i < n; i++) {
+      const h = hash(key, i * 4), foam = i % 4 === 0, up = (foam ? .9 + h : 1.5 + 2.7 * h) * Math.sqrt(power), flight = up / 4.9, t = Math.min(age, flight), a = hash(key, i * 4 + 1) * 6.283, v = (foam ? 1.3 : 1.25 - .8 * h) * power, out = .16 * power + t * v;
+      const left = age < flight ? 1 : foam ? 1 - (age - flight) * 2.5 : 0; if (left <= 0) continue; // the drops are gone where they fall, the foam lies on the water for a moment
+      const px = x + Math.cos(a) * out, py = y + .02 + (up - 4.9 * t) * t, pz = z + Math.sin(a) * out, w = .6 + .8 * hash(key, i * 4 + 2);
+      if (foam) this.put(PUFF, px, py, pz, (.07 + .07 * Math.min(1, age * 3)) * w * power, cFOAM[1], .6 * left, 0, a, h);
+      else this.put(SPARK, px, py, pz, .034 * w * power, cFOAM[i % 2], .9, 0, 0, 0, v * Math.cos(a), up - 9.8 * t, v * Math.sin(a), .035);
     }
   }
   /** What held the join that is breaking now. Lines and catches have none. */
