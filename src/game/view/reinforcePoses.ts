@@ -71,7 +71,7 @@ function sapper(code: number, p: number, gait: number, amp: number) {
   J[TP] = .14 - .16 * up + .3 * stuck - .3 * tug; J[TY] = -.95 * up + .5 * stuck - .25 * tug + .05 * spring; J[TR] = .2 * up - .2 * stuck + .05 * rock; J[HP] = .06 * up - .1 * stuck + .1 * tug; J[HW] = .75 * up - .35 * stuck;
   J[RH] = .3 + .12 * drive; J[RK] = .35 + .3 * up + .3 * drive; J[LH] = -.6 - .22 * drive; J[LK] = .55 + .4 * drive;
   const lean = .16 * drive - .14 * up - .16 * tug, turn = 1.6 * up + .35 * (1 - stuck) * (1 - up) + .13 * spring + .1 * rock + .2 * tug, far = pointAt();
-  arcs(turn); const w = Math.max(stuck, 0); J[GX] = mix(-.02 - .2 * up, .05, w); J[GY] = mix(1.02 + .22 * up, biteAt() - .14, w) + .05 * tug; J[GZ] = mix(.32 - .22 * up, far - .69, w) - .1 * tug; J[GR] = J[GL] = 1;
+  arcs(turn); const w = Math.max(stuck, 0); J[GX] = mix(-.02 - .2 * up, .05, w); J[GY] = mix(1.02 + .22 * up, biteAt() - .14, w) + .05 * tug; J[GZ] = mix(.32 - .22 * up, far - .86, w) - .1 * tug; J[GR] = J[GL] = 1;
   J[LA] = -J[LH] - J[LK]; J[RA] = -.6 * (J[RH] + J[RK]); // the lead boot flat, the rear one up on its ball
   sway(lean);
 }

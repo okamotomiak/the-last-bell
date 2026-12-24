@@ -138,6 +138,11 @@ export function planted(r: Recording, e: Recording['events'][number], buf: Float
   const at = e.tick - BRAKES, slot = e.claws && indexOf(r).slot.get(e.id); if (slot === undefined || r.bodies[slot].type !== 'zombear' || at < 6 || !pose(r, slot, at - 6, frameAt(r, at - 6), buf)) return -1;
   const x = buf[0], z = buf[2]; pose(r, slot, at, frameAt(r, at), buf); return Math.hypot(buf[0] - x, buf[2] - z) < .25 ? -1 : at; // it came at a walk
 }
+const HE = new Float32Array(POSE);
+/** The blow is noted in the heart of the post: where the wood flies from is its face, on the side of whoever strikes. */
+function bark(r: Recording, e: { from: number; to: number; tick: number }, at: readonly number[]) {
+  if (!pose(r, e.from, e.tick, frameAt(r, e.tick), HE)) return at; const x = HE[0] - at[0], z = HE[2] - at[2], by = (r.bodies[e.to]!.dims[0] + .04) / Math.max(.1, Math.hypot(x, z)); return [at[0] + x * by, at[1], at[2] + z * by];
+}
 export class Particles {
   mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
@@ -697,7 +702,7 @@ export class Particles {
       if (e.result === 'parry') this.sparks([e.pos[0], e.pos[1] + .12, e.pos[2]], age, key, 6, cMORTAR, 2.7, .17, 9);
       if (e.result === 'chop') {
         if (r.bodies[e.to]?.kind === 'stone') this.chips(e.pos, age, key, 5, cMORTAR, 1.7, .024);
-        else if (r.bodies[e.from]?.type === 'sapper') { const at = ix.chops.get(r.bodies[e.to]!.id) ?? e.pos; this.chips(at, age, key, 12, cWOOD, 2.4, .055, .5); this.dust(at, age, key, 3, cMORTAR, .3, .12, .3, .1, .4); }
+        else if (r.bodies[e.from]?.type === 'sapper') { const at = bark(r, e, ix.chops.get(r.bodies[e.to]!.id) ?? e.pos); this.chips(at, age, key, 12, cWOOD, 2.4, .055, .5); this.dust(at, age, key, 3, cMORTAR, .3, .12, .3, .1, .4); }
         else this.chips(e.pos, age, key, 6, cWOOD, 2.2, .035);
       }
       if (e.result === 'block') this.chips(e.pos, age, key, 4, cWOOD, 1.35, .021);
