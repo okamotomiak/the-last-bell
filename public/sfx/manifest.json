@@ -1338,5 +1338,71 @@
   "generation_id": "bXOgvw2VHYnJet5u50xt",
   "prompt": "A massive body of several tons crashing to the ground, one deep earth shaking thud with settling dirt, close, dry, no music",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "jaws-1.mp3",
+  "generation_id": "5vfsopPhqLwe4zMHVHCZ",
+  "prompt": "Huge reptile jaws snapping shut once on cloth and chain mail",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "jaws-2.mp3",
+  "generation_id": "3tbM0L3MMrBUkFF1e4wD",
+  "prompt": "Huge reptile jaws snapping shut once on cloth and chain mail",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "planks-1.mp3",
+  "generation_id": "Q29aymJ4SuJ1YnghN0Z8",
+  "prompt": "A heavy animal landing with four feet on a hollow wooden plank platform",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "planks-2.mp3",
+  "generation_id": "gqwyGQGrEiyW2Vp3ZMnd",
+  "prompt": "A heavy animal landing with four feet on a hollow wooden plank platform",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "stir-1.mp3",
+  "generation_id": "sN5T6KZAMQHY7XNzO8iN",
+  "prompt": "Bony fingers scraping through dry earth with one low hollow breath",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "stir-2.mp3",
+  "generation_id": "sootaOFr6k2Wbz867WRg",
+  "prompt": "Bony fingers scraping through dry earth with one low hollow breath",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "wrench-1.mp3",
+  "generation_id": "ysKHcqOsSdOg9vLXekTi",
+  "prompt": "An iron pickaxe wrenched out of a thick timber post",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "scrape-1.mp3",
+  "generation_id": "HUQEVjVwz0Xj70ZwKm9M",
+  "prompt": "Leather boots and cloth sliding down tilted wooden planks",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "scrape-2.mp3",
+  "generation_id": "s40OzcLdSeoBYgDC0lG3",
+  "prompt": "Leather boots and cloth sliding down tilted wooden planks",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "startle-1.mp3",
+  "generation_id": "jZQdGIgsRMhp9oxiQ5Je",
+  "prompt": "A man's short startled shout as he loses his footing",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "startle-2.mp3",
+  "generation_id": "Wy3A0T4em3JgSdaEAsKJ",
+  "prompt": "A man's short startled shout as he loses his footing",
+  "model": "eleven_text_to_sound_v3"
  }
 ]
