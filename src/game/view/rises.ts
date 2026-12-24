@@ -24,11 +24,11 @@ const SUPINE = [
   [38, .12, 0, -.1, -.1, -.25, .95, -1.65, .5, -2.05, 1.35, -.27, .04, -.02, .32, .04, .04, 1], [52, .26, .08, .72, -.2, -.3, .85, ...foot(.3, .08, .3), ...foot(.3, .08, .24), -.34, .04, .3, .36, .04, .42, 1], [63, .42, .1, 1.1, -.1, .05, .8, ...foot(.42, .1, .1), ...foot(.42, .1, .24), -.28, .04, .5, .3, .25, .5, .7], ...LAST];
 const H = new THREE.Vector3(), WAS = new THREE.Vector3(), HAS = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), R = new Float32Array(20), Q = new Float32Array(20);
 export class Rises {
-  private t = 0; private turn = 0; private face = false; private by = 0; /** how much the hips are held where the pose has them */ slack = 0;
+  private t = 0; private turn = 0; private face = false; private by = 0; /** how much the hips are held where the pose has them */ slack = 0; loose = 0;
   /** lay: the quaternion the battle has it lie at when it is called. Gives the way it is drawn to face, where `yaw` is the way the battle has it. */
   at(t: number, lay: ArrayLike<number>, o: number, yaw: number): number {
     const [x, y, z, w] = [lay[o], lay[o + 1], lay[o + 2], lay[o + 3]], down = 2 * (y * z - w * x) < 0, head = Math.atan2(2 * (x * y - w * z), 2 * (y * z + w * x)), from = down ? head : head + Math.PI;
-    this.t = t; this.face = down; this.by = 1 - seg(t, RISE - 4, TURNED); this.slack = 1 - seg(t, 74, RISE); this.turn = wrap(yaw - from); return from + this.turn * comes(t);
+    this.t = t; this.face = down; this.by = 1 - seg(t, RISE - 4, TURNED); this.slack = 1 - seg(t, 74, RISE); this.loose = seg(t, RISE, TURNED); this.turn = wrap(yaw - from); return from + this.turn * comes(t);
   }
   /** Where the hand in columns o to o + 2 has the ground at that tick, seen from how far it has turned by now. */
   private holds(tick: number, o: number, out: THREE.Vector3) { const r = rowAt(this.face ? PRONE : SUPINE, Math.max(0, tick), Q); return out.set(r[o], r[o + 1], r[o + 2]).applyAxisAngle(UP, (comes(tick) - comes(this.t)) * this.turn); }
