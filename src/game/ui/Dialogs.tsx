@@ -7,6 +7,7 @@ import { useGame } from '../store.ts';
 import { B, Check, Dialog, Seg, Slide, usePick } from './bits.tsx';
 import { Icon } from './icons.tsx';
 import { choices, defaults, switchTrial, trialCode } from '../trials.ts';
+import { PlanShelf } from './PlanShelf.tsx';
 import { Shortcuts } from './Shortcuts.tsx';
 
 function Trials() {
@@ -69,4 +70,4 @@ function Help({ close }: { close: () => void }) {
     </Dialog>
   );
 }
-export function Dialogs() { const { dialog, set } = usePick('dialog', 'set'), close = () => set({ dialog: null }); return dialog === 'settings' ? <Settings close={close} /> : dialog === 'drafts' ? <Drafts close={close} /> : dialog === 'help' ? <Help close={close} /> : dialog === 'keys' ? <Dialog title="Keyboard shortcuts" close={close}><LearnTraps /><Shortcuts /></Dialog> : null; }
+export function Dialogs() { const { dialog, set } = usePick('dialog', 'set'), close = () => set({ dialog: null }); return dialog === 'settings' ? <Settings close={close} /> : dialog === 'drafts' ? <Drafts close={close} /> : dialog === 'help' ? <Help close={close} /> : dialog === 'plans' ? <PlanShelf close={close} /> : dialog === 'keys' ? <Dialog title="Keyboard shortcuts" close={close}><LearnTraps /><Shortcuts /></Dialog> : null; }
