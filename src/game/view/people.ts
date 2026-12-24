@@ -1380,10 +1380,10 @@ function turnRound(w: Walk, ticks: number, most: number, fast: number) {
 /** How closely the drawn pose keeps up: exact while something lands, looser between blows, so that nothing jumps when a blow is broken off.
     After a blow that went home the weight comes back over about a third of a second. */
 const keen = (code: number, p: number, d: Duel) => (p = d.after ?? p, 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + (d.cut ? 60 * (1 - seg(d.since!, 9, 21)) : 0) + 60 * stumbles(d) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' && !d.paw ? 0 : 1 - (d.hurt ?? 0)) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0));
-/** How much of the recorded swing somebody's arm has: the dead each their own share, and the giant's hang as reinforcePoses.ts has them. */
-const recorded = (type: string, seed: number, r: boolean) => type === 'zombie' ? .1 + .5 * (seed * (r ? 311 : 173) % 1) : type === 'siegeGiant' ? .1 : 1;
-/** The siege giant gives at the knees under his own weight as each foot takes it, a hand or so and up again. */
-const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant') return low; const x = phase * 2 % 1; return low + .055 * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
+/** How much of the recorded swing somebody's arm has: the dead each their own share, and the giant's and the grappler's go as reinforcePoses.ts has them. */
+const recorded = (type: string, seed: number, r: boolean) => type === 'zombie' ? .1 + .5 * (seed * (r ? 311 : 173) % 1) : type === 'siegeGiant' || type === 'stealthGrappler' ? .1 : 1;
+/** The siege giant gives at the knees under his own weight as each foot takes it, a hand or so and up again, and the goblin under its keg. */
+const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .085 : .055) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
 /** The same for everybody who does not fence. The giant's hand is where its blow lands, and all that weight takes its time to come back. */
 function eager(type: string, code: number, p: number, quick: boolean, w: Walk) {
   const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 : 13;

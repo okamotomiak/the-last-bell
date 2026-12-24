@@ -63,9 +63,11 @@ function sapper(code: number, p: number, gait: number, amp: number) {
   J[LA] = -J[LH] - J[LK]; J[RA] = -.6 * (J[RH] + J[RK]); // the lead boot flat, the rear one up on its ball
   sway(lean);
 }
+/** Running she drives with her arms, bent at the elbow, each against the leg of its side: what everybody's arms do, only much more of it. */
+function drives(by: number) { for (const [x, e, z] of [[RX, RE, -.12], [LX, LE, .12]]) { const s = J[x] + .07; J[x] += (3.4 * s - .06) * by; J[e] += (-.55 + 1.2 * s) * by; J[x === RX ? RZ : LZ] = mix(J[x === RX ? RZ : LZ], z, by); } }
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.5 + seed * 20);
-  if (code === ANIM.move) { giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); return waits(1 - seg(amp, .1, .4), time); }
+  if (code === ANIM.move) { drives(seg(amp, .5, .9)); giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); return waits(1 - seg(amp, .1, .4), time); }
   if (code === ANIM.leap) { J.fill(0); if (p >= .5) alights(p * 2 - 1); else flips(p * 2); return; } // lets go of the wall, over backwards, and down into a crouch
   if (code === ANIM.wall) { J.fill(0); pace(gait, amp, .42, 1.15); J[TP] = .82 + .012 * br; J[HP] = -.62; J[TY] = .12 * Math.sin(gait) * amp; J[TR] = .05 * Math.cos(gait) * amp; const s = .3 * Math.sin(gait) * amp; arm(true, .95 + s, .85, .16); arm(false, .95 - s, .85, .16); return waits(.75 * (1 - seg(amp, .1, .4)), time); }
   if (code === ANIM.roof) { // down on one knee, the hook swung round beside her and let go upwards
@@ -84,7 +86,7 @@ function goblin(code: number, p: number, gait: number, amp: number, time: number
   if (code === ANIM.wall) { // it hops on the spot, looks round at the sparks and holds its ears
     J.fill(0); return lights(p, time);
   }
-  if (code === ANIM.move && amp > .3) { J[TP] += .55 * amp; J[HP] -= .5 * amp; }
+  if (code === ANIM.move && amp > .3) { J[TP] += .55 * amp; J[HP] -= .5 * amp; J[TR] += .15 * Math.sin(gait) * amp; } // the keg rolls it from side to side
 }
 // TP, TY, TR, HP, HW, RX, RY, RZ, RE, LX, LY, LZ, LE, RH, RK, LH, LK, OX, OZ of people.ts. Written out: that file loads this one first.
 const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];
