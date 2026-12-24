@@ -8,6 +8,7 @@ import { D, yard, Simulation } from './people.lab.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 import type { Rider } from '../src/sim/saddle.ts';
 import { ANIM, HZ } from '../src/sim/tune.ts';
+import { STUB } from '../src/game/view/lance.ts';
 import { deathSounds } from '../src/game/view/deaths.ts';
 
 const { watch } = await import('./over-wall.lab.ts');
@@ -102,4 +103,15 @@ test('at a gallop he keeps his seat whatever the horse does under him, and nocks
   people.draw = function (...a) { mine = a[25] === id; if (mine) p = a[2] === ANIM.shoot ? a[3] as number : 0; draw.apply(this, a); mine = false; }; people.put = function (n, m, ...rest) { if (n === 'arrow' && mine) arrow = m.clone(); put.call(this, n, m, ...rest); };
   for (let t = 120; t < 330; t++) { const d = see(t)!, hips = d.hips.clone().applyMatrix4(seats.get(horse)!.at.clone().invert()); least = Math.min(least, hips.y); if (p > .235 && p < .27) low = Math.max(low, -Math.asin(new Vector3().setFromMatrixColumn(arrow, 1).normalize().y)); }
   assert.ok(least > .74, `his hips come down to ${least.toFixed(2)} m in the saddle`); assert.ok(low < .25, `the arrow points ${low.toFixed(2)} down into the neck`);
+});
+test('the broken lance leaves his hand from where and how he held it, and the other hand stays down at the reins', async () => {
+  for (const x of [-1.5, 1.5]) {
+    const plan = D('timber', []); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
+    for (let i = 0; i < 100; i++) s.step(); const foe = us.recruit('footman', x, 4); foe.hp = foe.maxHp = 50; const u = us.summon('reliefCavalry', 0, 0, -3, 0) as { id: string }; for (let i = 0; i < 260; i++) s.step();
+    const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording, hit = r.events.find(e => e.type === 'slam' && e.id === u.id)!, { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let butt = new Matrix4(), high = 0; horses(painter);
+    people.put = function (n, m, ...rest) { if (n === 'lanceButt' && new Vector3().setFromMatrixScale(m).z > .6) butt = m.clone(); put.call(this, n, m, ...rest); };
+    for (let t = hit.tick - 40; t < hit.tick + STUB; t++) see(t); const was = butt; see(hit.tick + STUB); const far = new Vector3().setFromMatrixPosition(was).distanceTo(new Vector3().setFromMatrixPosition(butt)), turned = new Vector3().setFromMatrixColumn(was, 2).angleTo(new Vector3().setFromMatrixColumn(butt, 2));
+    assert.ok(was !== butt && far < .2 && turned < .25, `it is ${far.toFixed(2)} m and ${turned.toFixed(2)} from where he held it a tick before`);
+    const seats = (painter.mounts as unknown as { seats: Map<number, { at: Matrix4 }> }).seats; for (let t = hit.tick + STUB + 1; t < hit.tick + 30; t++) { const d = see(t)!; high = Math.max(high, d.hands[1].clone().applyMatrix4([...seats.values()][0].at.clone().invert()).y); } assert.ok(high < 1.35, `the rein hand goes up to ${high.toFixed(2)}`);
+  }
 });

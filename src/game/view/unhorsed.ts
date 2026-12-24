@@ -9,7 +9,7 @@ import { HP, HW, J, LE, LH, LK, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY }
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** The mount of a rider is the first of its kind enlisted after him. */
 export function mountOf(r: Recording, b: BodyMeta) { if (!rides(b.type ?? '')) return -1; const kind = MOUNTS[b.type as Rider]; for (let i = b.slot + 1; i < Math.min(r.bodies.length, b.slot + 12); i++) if (r.bodies[i]?.type === kind) return i; return -1; }
-function riderOf(r: Recording, slot: number) { for (let i = slot - 1; i > Math.max(-1, slot - 12); i--) { const b = r.bodies[i]; if (b && b.slot >= 0 && rides(b.type ?? '') && mountOf(r, b) === slot) return b; } }
+export function riderOf(r: Recording, slot: number) { for (let i = slot - 1; i > Math.max(-1, slot - 12); i--) { const b = r.bodies[i]; if (b && b.slot >= 0 && rides(b.type ?? '') && mountOf(r, b) === slot) return b; } }
 
 /** Ticks from the blow until he strikes the ground. */
 export const DOWN = 38;

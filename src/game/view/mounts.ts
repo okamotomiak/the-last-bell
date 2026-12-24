@@ -14,6 +14,7 @@ import { seedOf } from './cast.ts';
 import { sole } from './contact.ts';
 import type { Noise } from './gait.ts';
 import { Hooves } from './hooves.ts';
+import { clears } from './lance.ts';
 import { bereft, loses, mountOf } from './unhorsed.ts';
 import { floorUnder } from './creatureLimbs.ts';
 import { hills, Talons } from './talons.ts';
@@ -53,8 +54,9 @@ export class Mounts {
     if (live && k === 'wyvern') { const by = frights(s); if (by > .01 && y < 5) this.landers.push({ at: mesh.position, side: b.side, by }); }
     if (live && code === WING.dive && (k === 'harpy' || k === 'giantEagle')) this.birds.push({ at: mesh.position, side: b.side });
     if (live) this.told.set(b.slot, tells(this.told.get(b.slot), k, b.slot, tick, s, mesh.position, this.noises, r));
-    if (rig instanceof HorseRig) { if (live) { this.hooves.hold(rig, r, b, tick, seed); loses(r, b.slot, tick); } else { rig.reach.fill(0); rig.lift.fill(0); bereft.t = -1; } }
-    rig.pose(s, does, along, tick / 60, seed, tall); rig.write(mesh.skeleton.bones); mesh.visible = true; if (rig instanceof HorseRig && rig.aside) mesh.position.add(mid.set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(rig.aside)); mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
+    let over = 0; const { rush } = s;
+    if (rig instanceof HorseRig) { if (live) { this.hooves.hold(rig, r, b, tick, seed); loses(r, b.slot, tick); over = clears(r, b.slot, tick); rig.lift[0] += .24 * over; rig.lift[1] += .24 * over; } else { rig.reach.fill(0); rig.lift.fill(0); bereft.t = -1; } }
+    s.rush = Math.min(rush, over ? -.8 * over : rush); rig.pose(s, does, along, tick / 60, seed, tall); s.rush = rush; rig.write(mesh.skeleton.bones); mesh.visible = true; if (rig instanceof HorseRig && rig.aside) mesh.position.add(mid.set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(rig.aside)); mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
     if (rig instanceof HorseRig || k === 'griffin' && rig instanceof MountRig) { const seat = this.seats.get(b.slot) ?? { type: k, at: new T.Matrix4(), x: 0, z: 0, yaw: 0, gait: 0, run: 0, rise: 0, heave: 0, nose: 0, rush: 0 }; rig.seat(seat.at, SEAT[k as keyof typeof SEAT]).premultiply(mesh.matrix); seat.x = a[0]; seat.z = a[2]; seat.yaw = yaw; seat.gait = s.gait; seat.run = Math.min(1, Math.abs(s.v) / 3.4) * (1 - s.air); seat.rise = Math.max(s.flare, s.rise) * .8; if (rig instanceof HorseRig) { seat.heave = Math.max(-.08, Math.min(.08, .8 * (seat.at.elements[13] - mesh.position.y - SEAT[k as keyof typeof SEAT] + .07 * seat.run))); seat.nose = rig.nose; seat.rush = s.rush; } else { /* leans into the climb, and every stroke shakes him */ seat.nose = s.air * (-.42 * Math.max(0, Math.min(1, s.climb / 3)) + .2 * s.flap * Math.sin(s.beat * 2 * Math.PI - .4)); } if (code !== ANIM.down) this.seats.set(b.slot, seat); }
     if (code === WING.clutch) { const { joints } = pack.base.userData, at = (j: string) => new T.Vector3().setFromMatrixPosition(mesh.skeleton.bones[joints.indexOf(joints.includes(j + 'L') ? j + 'L' : 'toes_L')].matrixWorld).add(new T.Vector3().setFromMatrixPosition(mesh.skeleton.bones[joints.indexOf(joints.includes(j + 'R') ? j + 'R' : 'toes_R')].matrixWorld)).multiplyScalar(.5).applyMatrix4(mesh.matrix); const hold = at('pad'); if (had) hold.lerp(had, 1 - ease(s.held / .3)); let low = live ? hold.y - 1.36 - floorUnder(r, tick, a[0], a[2], foot - (k === 'harpy' ? .6 : 1)) : 9; if (low < 0) { /* it cannot be lower than whoever stands there with its claws in their shoulders */ const by = Math.min(.9, -low) * s.grab; mesh.position.y += by; hold.y += by; low += by; mesh.updateMatrix(); } this.claws.push({ at: hold, yaw, swing: s.hang, x: a[0], z: a[2], stands: Math.max(had ? 0 : 1 - ease(s.held / .3), 1 - ease((low + .05) / .45)) }); }
     if (gore && !ghost) { blood.select(b.id, seed); stamp.copy(blood.stamp); } else stamp.setScalar(0);
