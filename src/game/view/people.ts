@@ -43,7 +43,7 @@ import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
 import { flies, hews, spareSpear, stumbles } from './mauled.ts';
 import type { Roof } from './crush.ts';
-import { scrambles, strolls } from './footing.ts';
+import { scrambles, strolls, treads } from './footing.ts';
 import { boardOver, braces, down as crushedDown } from './underDeck.ts';
 import { ROCK, bearing, bitten, buckles, dying, lastBreath, settle, planted, halfTurned, strewn, rises, snapped, spent, type Last } from './deaths.ts';
 import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
@@ -2105,7 +2105,7 @@ export class PeopleArt {
             else f.air += ticks;
           } else if (ascent || crossing || rail || lift) w.feet[i].x = NaN;
           else hold(leg, w.feet[i], w.feet[1 - i], K, 0, 0, 0, 1, ticks, 0, 0, jumped);
-          if (planted && this.logs?.n) stepOver(leg, this.logs, w.clear, i, K, feet.elements[13], DOWN[i] < .5, w.vx, w.vz, ticks, jumped);
+          if (planted && this.logs?.n) stepOver(leg, this.logs, w.clear, i, K, feet.elements[13], DOWN[i] < .5, w.vx, w.vz, ticks, jumped, treads());
         }
       } else w.feet[0].x = w.feet[1].x = NaN;
     }

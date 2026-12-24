@@ -20,32 +20,42 @@ function moving(r: Recording, tick: number) {
   if (first) for (const b of r.bodies) { if (b?.kind !== 'board' || tick < b.born || tick >= b.died) continue; const from = first.get(rootId(b.id)); if (from !== undefined) loose.push({ b, from }); }
   return loose;
 }
-export function footingOf(r: Recording | null | undefined, b: BodyMeta, tick: number, code: number): Footing | undefined {
-  if (!r || b.slot < 0 || code === ANIM.down || code === ANIM.climb || code === ANIM.vault) return; const decks = moving(r, tick); if (!decks.length) return;
-  const f: Footing = { slip: 0, ahead: 0, side: 0, air: 0, duck: 0 }; let was = 0;
-  // the last half second still tells: nobody stands straight up again the moment he has slid off
-  for (let k = 30; k >= 0; k -= 6) {
-    const t = tick - k, fi = frameAt(r, t); if (t < b.born || !pose(r, b.slot, t, fi, A)) continue;
-    const x = A[0], y = sole(A, b.dims), z = A[2], face = Math.atan2(2 * (A[3] * A[5] + A[4] * A[6]), 1 - 2 * (A[3] * A[3] + A[4] * A[4])); let slip = 0;
-    for (const { b: d, from } of decks) {
-      if (t < from || !pose(r, d.slot, t, fi, D) || Math.abs(D[0] - x) + Math.abs(D[2] - z) > 4) continue;
-      Q.set(D[3], D[4], D[5], D[6]); N.set(0, 1, 0).applyQuaternion(Q); if (N.y < 0) N.negate(); if (N.y < .05) continue;
-      // how high its upper face is over his soles, right where he is, if it reaches that far
-      const h = D[1] + (d.dims[1] / 2 - N.x * (x - D[0]) - N.z * (z - D[2])) / N.y - y; P.set(x - D[0], y + h - D[1], z - D[2]).applyQuaternion(Q.invert()); if (Math.abs(P.x) > d.dims[0] / 2 + .2 || Math.abs(P.z) > d.dims[2] / 2 + .2) continue;
-      if (h > 1 && h < 3.2 && !k) f.duck = Math.max(f.duck, seg(t, from + 2, from + 14) * (1 - seg(t, from + 80, from + 120)));
-      const flat = Math.hypot(N.x, N.z); if (Math.abs(h) > .5) continue;
-      // it tips, or it goes down under him all in one piece
-      const by = Math.max(seg(Math.acos(N.y), .24, .6), pose(r, d.slot, t - 5, frameAt(r, t - 5), B) ? seg((B[1] - D[1]) * HZ / 5, 1.2, 3) : 0); if (by <= slip) continue; slip = by; const s = Math.sin(face), c = Math.cos(face), way = seg(flat, .05, .2) / Math.max(flat, .05); f.ahead = (N.x * s + N.z * c) * way; f.side = (N.x * c - N.z * s) * way;
-    }
-    was = Math.max(slip, was - .12);
-    if (!k && pose(r, b.slot, tick - 5, frameAt(r, tick - 5), D)) f.air = Math.min(1, 2 * was) * seg((D[1] - A[1]) * HZ / 5, 1.6, 3.4);
+/** Ticks for which a slide still tells: nobody stands straight up again the moment he has slid off. */
+const TELLS = 30, KEEP = 64, ROW = 5;
+/** What was read of late, by slot: the tick, slip, ahead, side and duck. Once the frame after a tick is there, that tick never reads differently. */
+const reads = new WeakMap<Recording, Map<number, Float32Array>>(), row = new Float32Array(ROW);
+/** One tick by itself: how far the deck under him has gone, which way is down, and what is coming down on him. */
+function read(r: Recording, b: BodyMeta, t: number) {
+  let of = reads.get(r); if (!of) reads.set(r, of = new Map()); let o = of.get(b.slot); if (!o) of.set(b.slot, o = new Float32Array(KEEP * ROW).fill(-1)); const i = (t % KEEP) * ROW; if (o[i] === t) return o.subarray(i, i + ROW);
+  const fi = frameAt(r, t), out = fi + 1 < r.frames.length ? o.subarray(i, i + ROW) : row; out.fill(0); out[0] = t; const decks = moving(r, t); if (t < b.born || !decks.length || !pose(r, b.slot, t, fi, A)) return out;
+  const x = A[0], y = sole(A, b.dims), z = A[2], face = Math.atan2(2 * (A[3] * A[5] + A[4] * A[6]), 1 - 2 * (A[3] * A[3] + A[4] * A[4]));
+  for (const { b: d, from } of decks) {
+    if (t < from || !pose(r, d.slot, t, fi, D) || Math.abs(D[0] - x) + Math.abs(D[2] - z) > 4) continue;
+    Q.set(D[3], D[4], D[5], D[6]); N.set(0, 1, 0).applyQuaternion(Q); if (N.y < 0) N.negate(); if (N.y < .05) continue;
+    // how high its upper face is over his soles, right where he is, if it reaches that far
+    const h = D[1] + (d.dims[1] / 2 - N.x * (x - D[0]) - N.z * (z - D[2])) / N.y - y; P.set(x - D[0], y + h - D[1], z - D[2]).applyQuaternion(Q.invert()); if (Math.abs(P.x) > d.dims[0] / 2 + .2 || Math.abs(P.z) > d.dims[2] / 2 + .2) continue;
+    if (h > 1 && h < 3.2) out[4] = Math.max(out[4], seg(t, from + 2, from + 14) * (1 - seg(t, from + 80, from + 120)));
+    if (Math.abs(h) > .5) continue; const flat = Math.hypot(N.x, N.z);
+    // it tips, or it goes down under him all in one piece
+    const by = Math.max(seg(Math.acos(Math.min(1, N.y)), .24, .6), pose(r, d.slot, t - 5, frameAt(r, t - 5), B) ? seg((B[1] - D[1]) * HZ / 5, 1.2, 3) : 0); if (by <= out[1]) continue; const s = Math.sin(face), c = Math.cos(face), way = seg(flat, .05, .2) / Math.max(flat, .05); out[1] = by; out[2] = (N.x * s + N.z * c) * way; out[3] = (N.x * c - N.z * s) * way;
   }
-  f.slip = was; return f.slip > .01 || f.duck > .01 ? f : undefined;
+  return out;
+}
+export function footingOf(r: Recording | null | undefined, b: BodyMeta, tick: number, code: number): Footing | undefined {
+  if (!r || b.slot < 0 || code === ANIM.down || code === ANIM.climb || code === ANIM.vault || !moving(r, tick).length) return;
+  const f: Footing = { slip: 0, ahead: 0, side: 0, air: 0, duck: 0 }; let sum = 0;
+  // Every tick counts, and the older it is the less: he never changes over from one plank to the next, or from ducking to walking, at once.
+  for (let k = TELLS; k >= 0; k--) { if (tick < k) continue; const o = read(r, b, tick - k), w = o[1]; f.slip = Math.max(w, f.slip - 1 / TELLS); f.ahead = f.ahead * .85 + o[2] * w; f.side = f.side * .85 + o[3] * w; sum = sum * .85 + w; if (k < 12) f.duck += o[4] / 12; }
+  if (sum) { f.ahead /= sum; f.side /= sum; }
+  if (f.slip && pose(r, b.slot, tick, frameAt(r, tick), A) && pose(r, b.slot, tick - 5, frameAt(r, tick - 5), D)) f.air = Math.min(1, 2 * f.slip) * seg((D[1] - A[1]) * HZ / 5, 1.6, 3.4);
+  return f.slip > .01 || f.duck > .01 ? f : undefined;
 }
 /** Of whoever is drawn next. */
 let now: Footing | undefined; export const takesFooting = (f?: Footing) => { now = f; };
 /** How much of the trunk and the arms the recorded walk may have: none of somebody who ducks or slides. */
 export const strolls = () => now ? 1 - Math.max(now.slip, now.duck) : 1;
+/** And how much of his footing he has left. */
+export const treads = () => now ? 1 - now.slip : 1;
 export function scrambles(code: number, p: number, flop: number, time: number, seed: number) {
   if (!now) return; const { ahead, side, air } = now, on = 1 - flop, k = now.slip * on, set = (i: number, v: number, by: number) => { J[i] += (v - J[i]) * by; };
   const duck = code === ANIM.move ? now.duck * on * (1 - now.slip) : 0;

@@ -28,7 +28,7 @@ function towards(s: Float32Array, o: number, goal: Vector3, most: number) {
   s[o] += x * k; s[o + 1] += y * k; s[o + 2] += z * k; return Math.abs(s[o]) + Math.abs(s[o + 1]) + Math.abs(s[o + 2]) > 1e-4;
 }
 /** Someone on their feet: the boot in the air is lifted over whatever they walk up to, one that stands is set down beside it. s: how far out of the way each ankle is, eased. vx, vz: where they go, per tick. */
-export function stepOver(leg: Leg, logs: Trunks, s: Float32Array, i: number, K: number, ground: number, swings: boolean, vx: number, vz: number, ticks: number, anew: boolean) {
+export function stepOver(leg: Leg, logs: Trunks, s: Float32Array, i: number, K: number, ground: number, swings: boolean, vx: number, vz: number, ticks: number, anew: boolean, /** how far he still picks his way: who slides or falls along with the timber does not climb it */ picks = 1) {
   G.set(0, 0, 0);
   for (let n = 0; n < logs.n; n++) {
     const o = logs.list[n]; if (!reach(o, leg.thigh)) continue;
@@ -40,7 +40,7 @@ export function stepOver(leg: Leg, logs: Trunks, s: Float32Array, i: number, K: 
       else if (Math.abs(B.y) < R) { const out = (Math.sqrt(R * R - B.y * B.y) - side * (B.x * o.nx + B.z * o.nz)) * far; if (out > 0 && out > (G.x * o.nx + G.z * o.nz) * side) { G.x = o.nx * side * out; G.z = o.nz * side * out; } }
     }
   }
-  const l = G.length(); if (l > .55 * K) G.multiplyScalar(.55 * K / l); // no hip goes higher
+  const l = G.length(); if (l > .55 * K) G.multiplyScalar(.55 * K / l); G.multiplyScalar(picks); // no hip goes higher
   if (towards(s, i * 3, G, anew ? 9 : .045 * ticks)) stepTo(leg, A.set(s[i * 3], s[i * 3 + 1], s[i * 3 + 2]), K);
 }
 const Q = new Quaternion(), T1 = new Matrix4(), T2 = new Matrix4(), OLD = new Matrix4(), KNEE = new Vector3(), FOOT = new Vector3();
