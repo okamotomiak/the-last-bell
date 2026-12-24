@@ -12,6 +12,7 @@ import { SHIN, WRIST, elbowRoom, hunting, teeth } from '../src/game/view/bites.t
 import { Particles, cBLOOD, splashed } from '../src/game/view/particles.ts';
 import { POSE, frameAt, indexOf, newRecording, pose, type Recording } from '../src/game/recording.ts';
 import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta, type Exchange } from '../src/sim/tune.ts';
+import { PAWS, embody } from './warg.lab.ts';
 import type { Wound } from '../src/sim/wounds.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 
@@ -31,7 +32,7 @@ function scene(cast: Actor[], w: Partial<Wound>, why: string, exchanges: Partial
 /** Draws a recording tick by tick and keeps where every loose shape of each person went. */
 function studio(r: Recording) {
   const p = new Painter(), people = p.people as never as { gore: boolean; rehearsing: boolean; put(s: string, m: Matrix4, ...x: unknown[]): void; draw(...a: unknown[]): unknown }, seen = new Map<string, Matrix4>(); let who = '';
-  people.gore = true; const put = people.put, draw = people.draw;
+  people.gore = true; embody(people); const put = people.put, draw = people.draw;
   people.draw = function (...a) { who = String(a[25]); return draw.apply(this, a); };
   people.put = function (s, m, ...x) { if (!people.rehearsing) { const k = `${who} ${s}`; seen.set(seen.has(k) ? k + ' 2' : k, m.clone()); } return put.call(this, s, m, ...x); };
   return { p, at(tick: number) { seen.clear(); p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as never); return seen; } };
@@ -433,7 +434,7 @@ test('cut in half, the legs stand a moment and the chest is down first, and the 
 
 test('a warg that drags someone stands on its paws and does not slide, and a jump to just after the tear shows what playing up to it does', () => {
   const { r, t: T, f } = when(bitten('legL'), f => f.off === 'legL'), s = studio(r), old: Vector3[] = [], paws: Vector3[] = []; let slide = 0, n = 0, set = 0;
-  const batch = (s.p.people as never as { b: { paw: { put(m: Matrix4): void } } }).b.paw, put = batch.put; batch.put = function (m, ...x: []) { paws.push(spot(m)); return put.call(this, m, ...x); };
+  const batch = (s.p.people as never as { actors: { warg: { set(i: number, m: Matrix4): void } } }).actors.warg, set0 = batch.set; batch.set = function (i, m, ...x: []) { if (PAWS.includes(i)) paws.push(spot(m)); return set0.call(this, i, m, ...x); };
   for (let t = T - 60; t < f.tick + 12; t++) {
     paws.length = 0; s.at(t); if (t < T + 14 || t > f.tick - 2) continue;
     paws.slice(0, 4).forEach((p, i) => { if (old[i]) { if (p.y < .06 && old[i].y < .06) { slide += Math.hypot(p.x - old[i].x, p.z - old[i].z); n++; } else if (p.y > .06 && old[i].y <= .06) set++; } old[i] = p; });

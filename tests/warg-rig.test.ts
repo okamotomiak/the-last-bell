@@ -1,15 +1,14 @@
 // The warg on its own clips, through the same drawWarg as in the game: where its teeth, its paws and its bones are.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { ANIM } from '../src/sim/tune.ts';
+import { data, id } from './warg.lab.ts';
 import type { ActorBatch } from '../src/game/view/actors.ts';
 import { drawWarg, maw, type Bite } from '../src/game/view/warg.ts';
 import { WargRig, voice, wargStride } from '../src/game/view/wargRig.ts';
 
-const file = readFileSync(new URL('../public/actors/warg.glb', import.meta.url)), data = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12))).nodes[0].extras;
-const rig = new WargRig(data), id = (n: string) => data.joints.indexOf(n) as number, joints: Matrix4[] = [], actor = { beast: rig, set: (i: number, m: Matrix4) => { joints[i] = m.clone(); } } as unknown as ActorBatch;
+const rig = new WargRig(data), joints: Matrix4[] = [], actor = { beast: rig, set: (i: number, m: Matrix4) => { joints[i] = m.clone(); } } as unknown as ActorBatch;
 const at = (n: string) => new Vector3().setFromMatrixPosition(joints[id(n)]), rest = (n: string) => new Vector3().fromArray(data.rest, id(n) * 3), PAWS = ['paw_R', 'paw_L', 'hindpaw_R', 'hindpaw_L'];
 const draw = (o: { code?: number; p?: number; speed?: number; time?: number; seed?: number; flop?: number; tick?: number; bite?: Bite; spill?: number; phase?: number; waits?: boolean; feet?: Matrix4 } = {}) =>
   drawWarg({} as never, o.feet ?? new Matrix4(), o.code ?? ANIM.move, o.p ?? 0, 0, o.speed ?? 0, o.time ?? 0, o.seed ?? 0, o.flop ?? 0, [], o.tick ?? 0, actor, o.bite, 0, o.spill, o.phase, o.waits);

@@ -58,6 +58,7 @@ const hip = new THREE.Vector3(), knee = new THREE.Vector3(), paw = new THREE.Vec
 export interface Bite { at: THREE.Vector3; /** how far its head has gone to it, 0 to 1 */ reach: number; /** side to side */ shake: number; /** 1 while it carries what it tore off */ carry: number; /** how hard it leans back on it */ haul: number; /** the jerk back as it comes away, 0 to 1 */ yank: number; /** how far it has backed off with it, in metres */ back: number; /** a whole trunk or a head: the jaws stay wide round it, but they close on a shin or a forearm */ thick: boolean }
 /** How far a paw gives ground at a time while it drags something. */
 const PACE = .1;
+const NECK = +(process.env.NK ?? .14);
 /** Between the teeth. x runs across the jaws, from one side of the muzzle to the other. */
 export const maw = new THREE.Matrix4();
 /** Where the teeth close, seen from the head. */
@@ -171,7 +172,7 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   // Its own body does all of that, standing, running or in the air as its clips have it.
   ask.phase = phased + seed; ask.speed = down ? 0 : speed; ask.time = tick ? tick / HZ : time; ask.seed = seed; ask.leap = leap ? p : -1; ask.waits = waits && !bite && !strike && !down; ask.dead = fallen ? 1 : 0;
   inverse.copy(feet).invert(); if (leap) ask.trunk.makeRotationX(pitch * .5); else ask.trunk.multiplyMatrices(inverse, body).multiply(unmoved);
-  ask.nod = (leap ? .5 * Math.sin(p * Math.PI) : 0) - .07 * lunge - pitch * .45 * +!leap + .58 * fold - .22 * rest - .3 * carry; ask.look = -direction * .14 * rest + .62 * shake * carry; ask.tilt = .3 * shake * carry; ask.gape = gape * .5;
+  ask.nod = (leap ? .5 * Math.sin(p * Math.PI) : 0) - .07 * lunge - pitch * .45 * +!leap + .58 * fold - .22 * rest - .3 * carry; ask.look = -direction * .14 * rest + .62 * shake * carry; ask.tilt = .3 * shake * carry; ask.gape = gape * .5; ask.grasp = Math.max(k, carry); ask.neck = .56 - NECK * grip;
   ask.reach = bite ? k : 0; ask.thick = !!bite?.thick; if (bite) { ask.at.copy(goal.copy(bite.at).applyMatrix4(inverse)); ask.hold.setFromRotationMatrix(inverse).multiply(q1); }
   rig.act(ask); for (let i = 0; i < rig.at.length; i++) actor!.set(i, rig.joint(i, feet, limb), i);
   maw.compose(rig.bite, rig.head, one).premultiply(feet);

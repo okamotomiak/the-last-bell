@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { readFileSync } from 'node:fs';
-import { DataTexture, FloatType, Matrix4, RGBAFormat, Vector3 } from 'three';
-import { WargRig } from '../src/game/view/wargRig.ts';
+import { Matrix4, Vector3 } from 'three';
+import { embody } from './warg.lab.ts';
 import { HAFT, PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { pen } from '../src/game/view/batch.ts';
@@ -13,8 +13,6 @@ const art = new PeopleArt(), batches = art.all;
 const actors = art['actors'];
 await MeshoptDecoder.ready;
 const root = new Matrix4();
-const palette = (joints: number) => new DataTexture(new Float32Array(16 * joints * 16), joints * 4, 16, RGBAFormat, FloatType);
-const body = (() => { const b = readFileSync(new URL('../public/actors/warg.glb', import.meta.url)); return new WargRig(JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12))).nodes[0].extras); })();
 const names = Object.keys(actors) as (Parameters<typeof art.draw>[0] | 'goodwife')[];
 
 test('each unit has a single mesh with normalized joint weights and a complete bind pose', () => {
@@ -53,7 +51,7 @@ test('poses stay independent across palette growth, including a turned warg and 
     for (const b of batches) b.begin();
     for (const name of names) {
       const actor = actors[name], count = name === 'warg' ? 44 : name === 'zombie' ? 12 : 14;
-      if (name === 'warg') { actor.beast = body; actor['joints'] = count + 1; actor['poses'].value.dispose(); actor['poses'].value = palette(count + 1); }
+      if (name === 'warg') embody(art);
       // Use identity inverse binds to inspect the world-space sockets without a GPU.
       actor['binds'] = Array.from({ length: count }, () => new Matrix4());
       const n = name === 'zombie' ? 67 : 2;

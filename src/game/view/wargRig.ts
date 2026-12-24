@@ -25,10 +25,10 @@ export interface Ask {
   /** how the trunk is moved from where it would be */ trunk: T.Matrix4;
   /** each paw: how much higher and further forward, and how far its toes hang */ paws: Float64Array;
   /** the head: nose down, to its left, over to its side */ nod: number; look: number; tilt: number;
-  gape: number;
-  /** how far its head has gone to `at`, and which way it holds it there */ reach: number; at: T.Vector3; hold: T.Quaternion; thick: boolean;
+  gape: number; /** 1 while it has something in its mouth, or is about to: its breathing no longer moves the jaw */ grasp: number;
+  /** how far its head has gone to `at`, and which way it holds it there */ reach: number; at: T.Vector3; hold: T.Quaternion; thick: boolean; /** how far its neck gives, in metres: less once it leans back on what it holds */ neck: number;
 }
-export const newAsk = (): Ask => ({ phase: 0, speed: 0, time: 0, seed: 0, leap: -1, waits: false, dead: 0, trunk: new T.Matrix4(), paws: new Float64Array(12), nod: 0, look: 0, tilt: 0, gape: 0, reach: 0, at: V(), hold: Q(), thick: true });
+export const newAsk = (): Ask => ({ phase: 0, speed: 0, time: 0, seed: 0, leap: -1, waits: false, dead: 0, trunk: new T.Matrix4(), paws: new Float64Array(12), nod: 0, look: 0, tilt: 0, gape: 0, grasp: 0, reach: 0, at: V(), hold: Q(), thick: true, neck: .56 });
 /** What it does while it waits, once in so many seconds. */
 const TURN = 11;
 /** Its voice while it waits, if it barks or howls just now: which, and how far through. No two of a pack are at it together for long. */
@@ -42,14 +42,14 @@ const a = V(), b = V(), c = V(), d = V(), n = V(), r = Q(), r2 = Q(), base = V()
 export class WargRig extends Clips {
   private slide: number[]; private legs: number[][]; private under: boolean[][]; private skull: number[]; private home: T.Vector3[];
   /** Its head as the sculpt has it is turned a little to one side. */
-  private straight: T.Quaternion; private teeth: T.Vector3;
+  private straight: T.Quaternion; private teeth: T.Vector3; /** How its jaw lies in its head with the mouth shut. */ private closed: T.Quaternion;
   readonly paw = LEGS.map(V); /** Between its teeth, and how its head is held. */ readonly bite = V(); readonly head = Q();
   constructor(b: Clipped) {
     super(b); const { id, rest, parents } = this; this.slide = ['body', 'scapula_L', 'scapula_R', 'hips'].map(j => id[j]); this.legs = LEGS.map(l => l.map(j => id[j]));
     const below = (j: number) => parents.map((_, i) => { for (let k = i; k >= 0; k = parents[k]) if (k === j) return true; return false; });
     this.under = this.legs.map(l => below(l[0])); this.skull = below(id.head).flatMap((on, i) => on ? [i] : []);
     const m = rest[id.muzzle].clone().sub(rest[id.head]); this.straight = Q().setFromAxisAngle(Y, -Math.atan2(m.x, m.z)); this.teeth = rest[id.bite].clone().sub(rest[id.head]).applyQuaternion(this.straight); this.teeth.x = 0;
-    this.clear(); this.add('Stand', 0, 1); this.place(); this.home = this.legs.map(l => this.at[l[3]].clone());
+    this.clear(); this.add('Stand', 0, 1); this.place(); this.home = this.legs.map(l => this.at[l[3]].clone()); this.closed = this.q[id.head].clone().invert().multiply(this.q[id.jaw]);
   }
   private place() {
     const { at, q, rest, parents, slide, move } = this; for (const x of q) x.normalize();
@@ -74,8 +74,13 @@ export class WargRig extends Clips {
     this.place(); const feet = legs.map(l => q[l[3]].clone()); legs.forEach((l, i) => { const p = this.paw[i].copy(at[l[3]]), o = i * 3; p.z -= short * (p.z - home[i].z); p.y += s.paws[o]; p.z += s.paws[o + 1]; });
     s.trunk.decompose(a, r, size); if (Math.abs(r.w) < 1 - 1e-9 || a.lengthSq() > 1e-9) for (let i = 0; i < at.length; i++) { at[i].applyMatrix4(s.trunk); q[i].premultiply(r); }
     legs.forEach((_, i) => { if (!leap) this.step(i, this.paw[i], feet[i], s.paws[i * 3 + 2]); });
+    if (s.grasp) { r2.copy(q[id.head]).invert().multiply(q[id.jaw]); r.copy(r2).slerp(this.closed, s.grasp).premultiply(q[id.head]).multiply(r2.copy(q[id.jaw]).invert()); this.chew(r); }
     this.neckTo(s);
-    if (s.gape) { r.setFromAxisAngle(b.copy(X).applyQuaternion(this.head), s.gape); const j = id.jaw; for (const i of this.skull) { let k = i; while (k > j) k = this.parents[k]; if (k !== j) continue; if (i !== j) at[i].sub(at[j]).applyQuaternion(r).add(at[j]); q[i].premultiply(r); } }
+    if (s.gape) this.chew(r.setFromAxisAngle(b.copy(X).applyQuaternion(this.head), s.gape));
+  }
+  /** Turns its lower jaw, with the tongue. */
+  private chew(r: T.Quaternion) {
+    const { at, q, id, skull, parents } = this, j = id.jaw; for (const i of skull) { let k = i; while (k > j) k = parents[k]; if (k !== j) continue; if (i !== j) at[i].sub(at[j]).applyQuaternion(r).add(at[j]); q[i].premultiply(r); }
   }
   private neckTo(s: Ask) {
     const { at, q, id, skull } = this, h = id.head, n1 = id.neck1, n2 = id.neck2, old = c.copy(at[h]), oldQ = r2.copy(q[h]); base.copy(at[n1]);
@@ -83,7 +88,7 @@ export class WargRig extends Clips {
     r.setFromAxisAngle(Y, s.look * .6).multiply(lay.setFromAxisAngle(X, s.nod * .6)); for (const i of [n2, h]) at[i].sub(base).applyQuaternion(r).add(base); q[n1].premultiply(r); q[n2].premultiply(r);
     lay.setFromEuler(E.set(s.nod, s.look, s.tilt, 'YXZ')); q[h].premultiply(lay);
     if (s.reach > 0) {
-      const aim = this.head.copy(s.hold).multiply(this.straight), to = d.copy(this.teeth).multiplyScalar(s.thick ? 1 : .94).applyQuaternion(s.hold).negate().add(s.at).sub(base), long = to.length(); to.multiplyScalar(clamp(long, .12, .56) / (long || 1)).add(base);
+      const aim = this.head.copy(s.hold).multiply(this.straight), to = d.copy(this.teeth).multiplyScalar(s.thick ? 1 : .94).applyQuaternion(s.hold).negate().add(s.at).sub(base), long = to.length(); to.multiplyScalar(clamp(long, .12, s.neck) / (long || 1)).add(base);
       was.copy(at[h]).sub(base); at[h].lerp(to, s.reach); by.copy(at[h]).sub(base); const grown = by.length() / was.length(); r.setFromUnitVectors(was.normalize(), by.normalize());
       at[n2].sub(base).applyQuaternion(r).multiplyScalar(grown).add(base); q[n1].premultiply(r); q[n2].premultiply(r); q[h].slerp(aim, s.reach);
     }
