@@ -134,7 +134,7 @@ export class Throw {
     const S = this.S, from = this.muzzle(e, to), home = e.side === 'home', r = K.speed ? 0.12 : 0.3; if (home && K.speed && !S.shots.sees(add(S.pos(e.b), [0, e.b.dims[1] / 2 + K.up, 0]), from, [e.id])) return 0;
     // a flatter throw puts more of the blow into pushing stones off a wall
     for (const p of K.speed ? [0] : !home && aim && isPiece(aim) && !isWooden(aim) ? [K.pitch[0] - 18, ...K.pitch] : K.pitch) {
-      const T = this.flight(from, to, K, p); if (!T) continue; const hit = this.obstacle(from, this.velocity(from, to, T, [0, 0, 0]), [0, 0, 0], T, r, e); if (!hit || hit.b === aim) return T;
+      const T = this.flight(from, to, K, p); if (!T) continue; const hit = this.obstacle(from, this.velocity(from, to, T, [0, 0, 0]), [0, 0, 0], T, r, e); if (!hit || ((aim || !home) && hit.b === aim)) return T; // a hole has no body, and neither has the rock in front of it
       const there = hit.t > T - (K.speed ? 0.06 : 0.14);
       if (home ? there && (!hit.b || hit.b.side === 'raid') : hit.b ? hit.b.side !== 'raid' : there) return T;
     }
@@ -208,7 +208,7 @@ export class Throw {
   private loose(e: Engine, K: Kit, k: Pick) {
     const S = this.S, b = k.who ? S.body(k.who) : undefined; let to = k.to, T = k.T;
     if (e.side === 'home' || b?.kind === 'unit') { // targets move: take a last look before letting go
-      const again = e.side === 'home' ? this.homeTargets(e, K).find(t => t.b === b) ?? this.homeTargets(e, K)[0] : b ? { b, p: S.pos(b) } : null; if (!again) { e.next = S.tick + 20; return; }
+      const all = e.side === 'home' ? this.homeTargets(e, K) : [], again = e.side === 'home' ? all.find(t => k.who ? t.b === b : !t.b && dist(t.p, k.to) < .5) ?? all[0] : b ? { b, p: S.pos(b) } : null; if (!again) { e.next = S.tick + 20; return; }
       to = again.p; T = this.arc(e, K, to, again.b); if (!T) { e.next = S.tick + 20; return; } if (dist(to, k.noted) > 0.5) this.tell(e, { ...k, to, T }, S.tick); k = { ...k, who: again.b?.id ?? null };
     }
     if (e.side === 'home' && !spendShot(S,K.speed?'heavy':'stones',e.id)) { e.next = S.tick + 20; return; }
@@ -294,7 +294,7 @@ export class Throw {
     const S = this.S, e = this.E.find(f.by); if (!e || (e.type !== 'catapult' && e.type !== 'trebuchet' && e.type !== 'mangonel') || f.people) return; f.people = 1; // once
     const p = S.pos(f.b), r = 1.2 + f.b.mass! / 175; S.emit('shatter', f.b.id, `A stone from ${label(e.id)} burst`, p, { other: e.id });
     for (const u of S.units.list) {
-      if (u.b.gone || u.state === 'down') continue; const q = S.units.at(u), d = Math.hypot(q[0] - p[0], q[2] - p[2]); if (d > r || Math.abs(q[1] - p[1]) > 1.6) continue;
+      if (u.b.gone || u.state === 'down' || (u.side === 'raid' && u.mem.hidden)) continue; const q = S.units.at(u), d = Math.hypot(q[0] - p[0], q[2] - p[2]); if (d > r || Math.abs(q[1] - p[1]) > 1.6) continue;
       S.units.hurt(u, d < r / 2 ? 2 : 1, e.id, `Cut by stone chips from ${label(e.id)}`, 'blow', undefined, [q[0] - p[0], 0, q[2] - p[2]]); if (u.hp > 0 && d < r / 2) S.units.topple(u, 'Knocked down by flying stone', e.id);
     }
   }

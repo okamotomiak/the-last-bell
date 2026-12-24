@@ -16,7 +16,8 @@ export function holesOf(r: Recording) {
   for (; k.n < all.length; k.n++) {
     const e: SimEvent = all[k.n], h = e.hole!; let d = k.map.get(h.id);
     if (!d) k.map.set(h.id, d = { at: h.at, to: h.to, long: Math.hypot(h.to[0] - h.at[0], h.to[2] - h.at[2]), from: e.tick, open: -1, lit: -1, end: Infinity, how: '', work: [] });
-    if (h.step === 'fill' && Math.hypot(e.pos[0] - d.at[0], e.pos[2] - d.at[2]) > .5) { d.over ??= e.pos; d.since ??= e.tick; } else if (h.step === 'stroke' || h.step === 'fill') d.work.push([e.tick, h.dug ?? 0, e.id]); else if (h.step === 'under') { d.open = e.tick; d.work.push([e.tick, 1, e.id]); } else if (h.step === 'lit') d.lit = e.tick; else if (h.step !== 'dig') { d.end = e.tick; d.how = h.step; }
+    if (h.step === 'kept') { const w = h.was!; Object.assign(d, { from: w.from, open: w.open, lit: w.lit, end: w.end ?? Infinity, how: w.how ?? '', over: w.over, since: w.since, work: [[w.from - 60, h.dug, ''], [w.from - 30, h.dug, '']] }); }
+    else if (h.step === 'fill' && Math.hypot(e.pos[0] - d.at[0], e.pos[2] - d.at[2]) > .5) { d.over ??= e.pos; d.since ??= e.tick; } else if (h.step === 'stroke' || h.step === 'fill') d.work.push([e.tick, h.dug ?? 0, e.id]); else if (h.step === 'under') { d.open = e.tick; d.work.push([e.tick, 1, e.id]); } else if (h.step === 'lit') d.lit = e.tick; else if (h.step !== 'dig') { d.end = e.tick; d.how = h.step; }
   }
   return k.map.values();
 }
@@ -24,9 +25,13 @@ const seg = (x: number, a: number, b: number) => { const u = Math.min(1, Math.ma
 /** How much of the hole is there at this tick, 0 to 1. */
 export function dugAt(d: Dug, tick: number) { let was = 0, now = 0, at = d.from; for (const [t, by] of d.work) { if (t > tick) break; was = now; now = by; at = t; } return was + (now - was) * seg(tick, at, at + 14); }
 export const front = (d: Dug, tick: number) => tick < d.open || d.open < 0 ? 0 : grown(d, Math.min(tick, d.end)) * d.long;
-/** How far below the ground somebody stands who is digging here. */
-export function standsIn(r: Recording, id: string, x: number, z: number, tick: number) {
-  for (const d of holesOf(r)) if (tick >= d.from && tick < d.end && Math.hypot(d.at[0] - x, d.at[2] - z) < .45 && d.work.some(w => w[2] === id)) return SUNK * dugAt(d, tick) * (d.open < 0 || tick < d.open ? 1 : 1 - seg(tick, d.open, d.open + SAP.down)); return 0;
+/** How much lower than his body somebody is drawn who stands or lies in a hole. `rests` is how high his middle is on level ground. */
+export function standsIn(r: Recording, x: number, y: number, z: number, tick: number, rests: number) {
+  for (const d of holesOf(r)) {
+    if (tick < d.from || (tick >= d.end && (d.how === 'filled' || d.how === 'crushed'))) continue; const far = Math.hypot(d.at[0] - x, d.at[2] - z); if (far >= .9) continue;
+    return Math.max(0, SUNK * dugAt(d, tick) * (1 - seg(far, .3, .9)) - Math.max(0, d.at[1] + rests - y)); // once he goes under, his body itself is down there
+  }
+  return 0;
 }
 
 const EARTH = ['#3f2f22', '#4b3929', '#574431', '#63503b'].map(c => new THREE.Color(c)), CAP = 2400, HOLES = 40;
@@ -41,9 +46,9 @@ export class HoleArt {
   private lump(x: number, y: number, z: number, w: number, h: number, key: number) { if (this.n >= CAP || w < .015 || h < .01) return; M.compose(P.set(x, y, z), Q.setFromEuler(E.set(0, hash(key, 3) * 6.28, 0)), S.set(w * (.85 + .4 * hash(key, 5)), h, w)); this.lumps.setMatrixAt(this.n, M); this.lumps.setColorAt(this.n++, EARTH[Math.floor(hash(key, 7) * 4)]); }
   private pit(at: V3, r: number, y = .024) { if (this.nd >= HOLES || r < .03) return; this.dark.setMatrixAt(this.nd++, M.compose(P.set(at[0], at[1] + y, at[2]), Q.identity(), S.set(r, 1, r))); }
   draw(r: Recording | null, tick: number) {
-    this.n = this.nd = this.nw = 0; let key = 0;
-    if (r) for (const d of holesOf(r)) {
-      key += 1000; if (tick < d.from) continue; const [x, y, z] = d.at, dug = dugAt(d, tick), gone = tick - d.end, over = gone >= 0 && (d.how === 'filled' || d.how === 'crushed') ? seg(gone, 0, d.how === 'filled' ? 40 : 14) : 0, sx = (d.to[0] - x) / d.long, sz = (d.to[2] - z) / d.long;
+    this.n = this.nd = this.nw = 0; let key: number;
+    if (r) for (const d of [...holesOf(r)].slice(-16)) { // the oldest grow over, and leave the lumps to the new
+      key = hash(d.at[0] * 7.3 + d.at[2], 31) * 1e5 | 0; if (tick < d.from) continue; const [x, y, z] = d.at, dug = dugAt(d, tick), gone = tick - d.end, over = gone >= 0 && (d.how === 'filled' || d.how === 'crushed') ? seg(gone, 0, d.how === 'filled' ? 40 : 14) : 0, sx = (d.to[0] - x) / d.long, sz = (d.to[2] - z) / d.long;
       this.pit(d.at, (.2 + .44 * dug) * (1 - over) * seg(tick, d.from, d.from + 20));
       // the spoil lies in a ring, higher at his back and open toward the wall
       for (let i = 0; i < 44; i++) { const a = i / 44 * 6.283 + .2 * hash(key + i, 1), ahead = Math.cos(a) * sz + Math.sin(a) * sx, high = 1 - .6 * Math.max(0, ahead), out = .7 + .42 * hash(key + i, 2), k = seg(dug * 26, hash(key + i, 4) * 18, 8 + hash(key + i, 4) * 18); this.lump(x + Math.sin(a) * out, y, z + Math.cos(a) * out, (.12 + .13 * hash(key + i, 6)) * k, (.07 + .17 * hash(key + i, 8)) * high * k * (1 - .5 * over), key + i); }

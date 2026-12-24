@@ -1,6 +1,6 @@
 // Sappers under a wall: they dig a hole out in the open, go down it, drive a gallery to the foot of the wall, prop it up, and burn the props.
 // While they dig anyone can shoot them. Once they are down nobody can: the hole itself has to go, filled in by a mason or caved in by a heavy
-// stone. Whoever is inside then stays there. See "Reinforcements" in DESIGN.md.
+// stone. Whoever is inside then stays there.
 import { inRect, label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { rot, v } from './math.ts';
@@ -17,8 +17,11 @@ const HELP = .6, CREW = 2;
 
 export interface Hole {
   id: string; /** the mouth */ at: V3; /** the foot of the wall */ to: V3; long: number; /** what stands there */ what: string;
-  work: number; /** ticks at which the first one went down, the props were in, and they were lit */ open: number; lit: number; fill: number; done: boolean; idle: number; /** when the ground gave way, and who dug there */ fell?: number; by?: string;
+  work: number; /** ticks at which the first one went down, the props were in, and they were lit */ open: number; lit: number; fill: number; done: boolean; idle: number; /** when the ground gave way, and who dug there */ fell?: number; by?: string; /** the timber and gates that stood over the pit */ took?: Set<string>;
+  /** for the recording that follows: when they broke ground, how it ended, and where a mason broke in from above */ from?: number; end?: number; how?: string; over?: V3; since?: number;
 }
+/** The piece a splinter came off. */
+const rootId = (id: string) => id.replace(/(\d)[a-z]+$/, '$1');
 const gap = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
 /** How far along its gallery has come, from 0 to 1. */
 export const grown = (h: { open: number; long: number }, t: number) => h.open < 0 ? 0 : Math.min(1, Math.max(0, t - h.open - SAP.down) / HZ * GALLERY.pace / h.long);
@@ -26,7 +29,15 @@ export const grown = (h: { open: number; long: number }, t: number) => h.open < 
 export class Saps {
   list: Hole[] = []; private us: Units; private n = 0;
   constructor(us: Units) { this.us = us; }
-  private tell(h: Hole, step: NonNullable<import('./tune.ts').SimEvent['hole']>['step'], id: string, observed: string, at: V3, extra: { other?: string; inferred?: string } = {}, dug?: number) { this.us.sim.emit('mine', id, observed, at, { ...extra, hole: { id: h.id, step, at: h.at, to: h.to, ...(dug === undefined ? {} : { dug }) } }); }
+  private tell(h: Hole, step: NonNullable<import('./tune.ts').SimEvent['hole']>['step'], id: string, observed: string, at: V3, extra: { other?: string; inferred?: string } = {}, dug?: number) {
+    const t = this.us.sim.tick; if (step === 'dig') { h.from = t; h.by = id; } else if (step === 'fill') { if (Math.hypot(at[0] - h.at[0], at[2] - h.at[2]) > .5) { h.over ??= at; h.since ??= t; } } else if (/fall|filled|crushed|left/.test(step)) { h.end = t; h.how = step; }
+    this.us.sim.emit('mine', id, observed, at, { ...extra, hole: { id: h.id, step, at: h.at, to: h.to, ...(dug === undefined ? {} : { dug }) } });
+  }
+  /** A new recording has begun: tells it of the holes that are there. The oldest have grown over. */
+  again() {
+    this.list = [...this.list.filter(h => h.done && h.from !== undefined).slice(-8), ...this.list.filter(h => !h.done)];
+    for (const h of this.list) if (h.from !== undefined) this.us.sim.emit('mine', h.id, '', h.at, { hole: { id: h.id, step: 'kept', at: h.at, to: h.to, dug: Math.min(1, h.work / SAP.dig), was: { from: h.from, open: h.open, lit: h.lit, end: h.end, how: h.how, over: h.over, since: h.since } } });
+  }
   crew(h: Hole) { return this.us.list.filter(u => u.mem.hole === h.id && able(u) && u.state !== 'retreat'); }
   inside(h: Hole) { return this.us.list.filter(u => u.mem.hidden === h.id && !u.b.gone && u.state !== 'down'); }
 
@@ -83,24 +94,26 @@ export class Saps {
   /** A mason throws the earth back in. */
   fill(h: Hole, u: Person, by: number) { const was = h.fill; h.fill += by; if (Math.floor(h.fill / 40) > Math.floor(was / 40)) this.tell(h, 'fill', u.id, '', gap(u, h.at[0], h.at[2]) < 1.6 ? h.at : [u.x + Math.sin(u.yaw) * .6, h.at[1], u.z + Math.cos(u.yaw) * .6], {}, Math.max(0, 1 - h.fill / SAP.fill)); if (h.fill < SAP.fill) return false; this.close(h, u.id, 'filled'); return true; }
   /** Out at the mouth again. */
-  private surface(u: Person, h: Hole) {
-    const S = this.us.sim, i = this.inside(h).indexOf(u), dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long, o = i % 2 ? .45 : -.45, x = h.at[0] + dx * 1.25 + dz * o, z = h.at[2] + dz * 1.25 - dx * o; u.mem.hidden = null; u.mem.hole = null; u.mem.dug = 1; u.mem.job = ''; u.pose = 0; u.b.rb.setTranslation({ x, y: S.floor(x, z, h.at[1]) + u.hh + u.r + .03, z }, true); u.b.rb.setLinvel(v([0, 0, 0]), true);
+  private surface(u: Person, h: Hole, i: number) {
+    const S = this.us.sim, dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long, o = i % 2 ? .45 : -.45, x = h.at[0] + dx * 1.25 + dz * o, z = h.at[2] + dz * 1.25 - dx * o; u.mem.hidden = null; u.mem.hole = null; u.mem.dug = 1; u.mem.job = ''; u.pose = 0; u.b.rb.setTranslation({ x, y: S.floor(x, z, h.at[1]) + u.hh + u.r + .03, z }, true); u.b.rb.setLinvel(v([0, 0, 0]), true);
     u.b.rb.setGravityScale(1, true); u.b.col.setEnabled(true); u.x = u.px = x; u.z = u.pz = z; u.path = []; u.plannedAt = -1; u.next = S.tick; if (u.state !== 'retreat') this.us.note(u, 'breach', 'Out of the hole again');
   }
   before() {
     const us = this.us, S = us.sim, t = S.tick;
     for (const h of this.list) {
       // the pit swallows what stands over it a course at a time, so a wall goes down into the ground and leaves a gap
-      if (h.fell !== undefined) { const k = t - h.fell; if (k % SAP.sink === 0 && k < SAP.gulps * SAP.sink) S.later(() => this.fall(h, h.by!, k === 0)); }
+      if (h.fell !== undefined) { const k = t - h.fell; if (k % SAP.sink === 0 && k < SAP.gulps * SAP.sink) S.later(() => this.fall(h, h.by!, k === 0));
+        // posts set close jam against each other: they are drawn down all the while
+        if (k > SAP.sink && k < SAP.gulps * SAP.sink && h.took?.size) for (const b of S.bodies) if (!b.gone && h.took.has(rootId(b.id)) && b.shifted) { const l = b.rb.linvel(); if (l.y > -1.4) b.rb.setLinvel({ x: l.x, y: -1.4, z: l.z }, true); } }
       if (h.done) continue; const under = this.inside(h);
-      for (const u of under) if (u.state === 'retreat') this.surface(u, h); // called off
-      if (h.open < 0) { if (t - h.idle > 40 * HZ || (!this.crew(h).length && t - h.idle > 5 * HZ)) { h.done = true; if (h.work) this.tell(h, 'left', h.id, 'The hole was left half dug', h.at); } continue; }
-      const men = this.inside(h); if (!men.length) { h.done = true; this.tell(h, 'left', h.id, 'Nobody is left in the hole', h.at); continue; }
+      under.forEach((u, i) => { if (u.state === 'retreat') this.surface(u, h, i); }); // called off
+      if (h.open < 0) { if (t - h.idle > 40 * HZ || (!this.crew(h).length && t - h.idle > 5 * HZ)) { h.done = true; if (h.work) this.tell(h, 'left', h.by!, 'The hole was left half dug', h.at); } continue; }
+      const men = this.inside(h); if (!men.length) { h.done = true; this.tell(h, 'left', h.by!, 'Nobody is left in the hole', h.at); continue; }
       const k = grown(h, t), there = h.open + SAP.down + h.long / GALLERY.pace * HZ, lit = there + SAP.prop, fall = lit + SAP.burn;
       const back = h.lit < 0 ? 0 : Math.min(1, (t - h.lit) / (SAP.burn - 20));
       men.forEach((u, i) => { const a = Math.max(0, k * (1 - back) - i * .12); const step = (from: number, to: number) => from + Math.max(-.06, Math.min(.06, to - from)); u.b.rb.setTranslation({ x: step(u.x, h.at[0] + (h.to[0] - h.at[0]) * a), y: step(u.y, h.at[1] - GALLERY.deep + u.hh + u.r), z: step(u.z, h.at[2] + (h.to[2] - h.at[2]) * a) }, true); u.b.rb.setLinvel(v([0, 0, 0]), true); });
       if (h.lit < 0 && t >= lit) { h.lit = t; this.tell(h, 'lit', men[0].id, `${label(men[0].id)} set fire to the props under ${label(h.what)}`, h.to, { other: h.what, inferred: 'When they burn through, the ground gives way' }); for (const u of men) us.note(u, 'hide', 'Crawling back while the props burn'); }
-      if (t >= fall) { h.done = true; for (const u of men) this.surface(u, h); this.tell(h, 'fall', men[0].id, `The ground gave way under ${label(h.what)}`, h.to, { other: h.what, inferred: `Undermined by ${label(men[0].id)}` }); h.fell = t + 1; h.by = men[0].id; }
+      if (t >= fall) { h.done = true; men.forEach((u, i) => this.surface(u, h, i)); this.tell(h, 'fall', men[0].id, `The ground gave way under ${label(h.what)}`, h.to, { other: h.what, inferred: `Undermined by ${label(men[0].id)}` }); h.fell = t + 1; h.by = men[0].id; }
     }
   }
   /** What stood on the gallery goes down with it: stones sink away and those above lose their bed, posts snap at the foot. */
@@ -108,7 +121,10 @@ export class Saps {
     const S = this.us.sim, near = (b: Body, r: number, up: number) => { const q = nearest(S, b, [h.to[0], h.to[1] + .2, h.to[2]]); return Math.hypot(q[0] - h.to[0], q[2] - h.to[2]) < r && q[1] < h.to[1] + up; };
     const loose = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind !== 'unit' && (isPiece(b) || isRigid(b))), low = loose.filter(b => near(b, GALLERY.wide, .4)), above = new Set(loose.filter(b => near(b, GALLERY.wide + .6, 9)));
     if (first) for (const l of [...S.links]) if (l.kind === 'mortar' && (above.has(l.b) || (l.a && above.has(l.a)))) S.release(l, by, 0, 'The ground gave way under it');
+    const timber = (b: Body) => b.kind === 'log' || b.kind === 'board'; if (first) h.took = new Set(low.filter(b => b.kind !== 'stone' && b.kind !== 'wedge').map(b => rootId(b.id)));
+    const stood = (b: Body) => timber(b) && !!h.took?.has(rootId(b.id)); // not what falls in from above
     for (const b of low) if (b.kind === 'stone' || b.kind === 'wedge') { S.emit('fracture', b.id, `${label(b.id)} sank into the ground`, S.pos(b), { other: by, inferred: 'Undermined' }); S.remove(b); }
+      else if (!first && stood(b)) S.remove(b); // the stumps and boards go down after
       else if (first && (b.kind === 'log' || isRigid(b))) S.damage(b, 1, by, 'Undermined', [h.to[0], h.to[1] + .96, h.to[2]]); // where a pick would have cut it: at the very foot it stays standing on its stump
     for (const b of above) if (!b.gone) { b.rb.wakeUp(); const up = rot(S.rotation(b), [0, 1, 0])[1]; if (b.kind !== 'log' || up < .7) b.shifted = true;
       if (b.kind === 'stone' || b.kind === 'wedge') { const l = b.rb.linvel(); if (near(b, GALLERY.wide * .7, 9) && l.y > -1.2) b.rb.setLinvel({ x: l.x, y: -1.2, z: l.z }, true); } } // columns jam between their neighbours: what hangs over the pit is drawn down
@@ -136,11 +152,11 @@ export class Saps {
   reach(u: Person): { h: Hole; c: number } | null {
     const us = this.us, S = us.sim, n = S.nav, W = us.war, comp = W.at(u), t = S.tick; let best: { h: Hole; c: number } | null = null, bd = 24;
     for (const h of this.live()) {
-      if (us.list.some(o => o !== u && o.mem.fills === h.id && able(o) && gap(o, h.at[0], h.at[2]) < gap(u, h.at[0], h.at[2]))) continue;
+      if (us.list.some(o => o !== u && o.mem.fills === h.id && o.mem.job === 'fill' && able(o) && gap(o, h.at[0], h.at[2]) < gap(u, h.at[0], h.at[2]))) continue;
       for (const [p, r] of [[h.at, 1.2], ...(grown(h, t) >= 1 ? [[h.to, 1.9]] : [])] as [V3, number][]) {
         const s = n.cell(p[0], p[2]); if (s < 0) continue;
         for (let dj = -8; dj <= 8; dj++) for (let di = -8; di <= 8; di++) {
-          const c = s + dj * n.w + di; if (c < 0 || c >= n.n || W.comp[c] !== comp || n.blocked[u.size][c]) continue; const x = n.x(c), z = n.z(c), d = Math.hypot(x - p[0], z - p[2]); if (d > r || d < .5) continue; const k = gap(u, x, z); if (k >= bd) continue;
+          const c = s + dj * n.w + di; if (c < 0 || c >= n.n || W.comp[c] !== comp || n.blocked[u.size][c] || Math.abs(n.height[c] - p[1]) > .6) continue; const x = n.x(c), z = n.z(c), d = Math.hypot(x - p[0], z - p[2]); if (d > r || d < .5) continue; const k = gap(u, x, z); if (k >= bd) continue;
           if (us.list.some(o => o.side === 'raid' && able(o) && o.state !== 'retreat' && !o.mem.hidden && gap(o, x, z) < 5 && W.at(o) === comp)) continue; bd = k; best = { h, c };
         }
       }
