@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { RAPIER, D, yard, stones, Simulation } from './people.lab.ts';
+import { burden, TAKES } from '../src/sim/irregulars.ts';
+import type { Blueprint, Piece, Scenario, UnitKind } from '../src/sim/model.ts';
+import type { SimEvent } from '../src/sim/tune.ts';
+import type { Put } from './designs.ts';
+import type { Person } from '../src/sim/units.ts';
+
+type Man = [UnitKind, number, number, number?];
+function stage(pieces: Piece[] | Blueprint, men: Man[] = [], o: Partial<Scenario> = {}) {
+  const bp = Array.isArray(pieces) ? D('timber', []) as Blueprint : pieces; bp.units = men.map(([kind, x, z, y = 0], i) => ({ id: `${kind}-${i + 1}`, kind, x, y, z, yaw: 0 }));
+  const s = new Simulation(RAPIER, bp, yard([], { duration: 400, units: ['guard', 'archer', 'mason', 'knight'], ...o })), log: SimEvent[] = [], shots = new Map<number, { what?: string; by: string; born: number }>();
+  const step = (n: number, each?: () => unknown) => { for (let i = 0; i < n && !s.ended; i++) { s.step(); const d = s.drain(); log.push(...d.events); for (const k of d.shots) shots.set(k.id, k); if (each?.()) return true; } return false; };
+  step(100); return { s, log, shots, step, us: s.units, free: () => s.free(), told: () => s.units.list.map(u => `${u.id} ${u.state} ${u.reason} ${u.x.toFixed(1)},${u.y.toFixed(1)},${u.z.toFixed(1)} hp ${u.hp} ${u.mem.step ?? ''}`).join('\n') };
+}
+/** A deck on two posts, or with a second post beside each. */
+const deck = (braced = false) => D('timber', [['post', -1, 0], ['post', 1, 0], ...(braced ? [['post', -.62, 0], ['post', .62, 0]] as Put[] : []), ['beam', 0, 0, 0], ['plank', -.5, 0, 90], ['plank', .5, 0, 90]] as Put[], 'iron') as Blueprint;
+
+test('the sapper goes for the post that most hangs on, and a second one beside it takes that away', () => {
+  const a = stage(deck()), b = stage(deck(true)); try {
+    const w = (g: typeof a) => burden(g.us, g.s.body('post-1')!); assert.ok(w(a) > 0 && w(b) < w(a) * .5, `${w(a)} against ${w(b)}`);
+    const u = a.us.recruit('sapper', 0, 6); assert.ok(a.step(3000, () => a.s.body('post-1')?.gone !== false || a.s.body('post-2')?.gone !== false), a.told()); assert.ok(a.log.some(e => e.type === 'chop' && e.id === u.id));
+  } finally { a.free(); b.free(); }
+});
+test('a hit in mid swing stops the sapper before the blow lands', () => {
+  const g = stage(deck()); try { const u = g.us.recruit('sapper', 0, 3.5); assert.ok(g.step(2400, () => u.pose === 1 && u.poseT > .3), g.told()); const b = g.s.body(u.mem.piece as string)!, was = b.wear; g.us.topple(u, 'Test', null); g.step(60); assert.equal(b.wear, was); } finally { g.free(); }
+});
+
+const wall = () => D('timber', stones(4, 0), 'mortar') as Blueprint;
+const top = () => stage(wall());
+function climb(men: Man[], from: [number, number] = [0, 9]) { const g = stage(D('timber', stones(4), 'mortar') as Blueprint, men); const u = g.us.recruit('stealthGrappler', ...from); return { ...g, u }; }
+test('the grappler creeps unseen, throws a hook, climbs, throws three knives and never a fourth', () => {
+  const g = climb([['guard', -2.6, -2.4, 2.0], ['guard', 2.6, -2.4, 2.0]]); try {
+    let hid = 0; const u = g.u; assert.ok(g.step(2600, () => { hid += +(u.mem.sly === 1); return u.mem.step === 'top'; }), g.told()); assert.ok(hid > 60, `hidden for ${hid} ticks`);
+    const mine = () => [...g.shots.values()].filter(k => k.by === u.id); assert.equal(mine().filter(k => k.what === 'hook').length, 1); assert.equal(mine().filter(k => k.what === 'knife').length, 0);
+    for (const o of g.us.home) { o.hp = o.maxHp = 50; } g.step(1800); const n = mine().filter(k => k.what === 'knife').length; assert.ok(n >= 1 && n <= 3, `${n} knives\n${g.told()}`);
+  } finally { g.free(); }
+});
+test('a cut rope drops her, and she does not throw while her hands are on it', () => {
+  const g = climb([]); try { const u = g.u; g.step(2600, () => u.mem.step === 'rope' && u.y > 1.9); assert.equal(u.mem.step, 'rope', g.told()); assert.equal(g.s.units.list.length, 1); u.mem.sawn = 2; g.step(3); assert.equal(u.state, 'fallen'); assert.ok(!u.mem.ride); g.step(200); assert.ok([...g.shots.values()].every(k => k.what !== 'knife')); } finally { g.free(); }
+});
+test('a sentry at the hook keeps her off, and one that comes later cuts the rope', () => {
+  const g = climb([]); try { const u = g.u; g.step(2600, () => u.mem.step === 'rope' && u.y > 1.2); const hook = [Number(u.mem.hx), Number(u.mem.hy), Number(u.mem.hz)]; g.us.enlist({ id: 'guard-9', kind: 'guard', x: hook[0], y: hook[1], z: hook[2], yaw: 0 }); assert.ok(g.step(400, () => u.state === 'fallen' || u.state === 'down'), g.told()); assert.ok(g.log.some(e => e.type === 'drop' && /cut/.test(e.observed))); } finally { g.free(); }
+});
+
+test('the powder goblin lights one fuse, blows up once and scatters a packed line', () => {
+  const g = stage([], [['guard', -.5, 0], ['guard', .5, 0], ['guard', 0, -.8]]); try {
+    const u = g.us.recruit('powderGoblin', 0, 9); let warned = 0; g.step(900, () => { if (u.mem.step === 'fuse') warned++; return u.state === 'down'; }); assert.ok(warned >= TAKES.fuse - 2, `${warned}\n${g.told()}`);
+    g.step(200); assert.equal(g.log.filter(e => e.type === 'blast').length, 1); assert.ok(g.us.home.filter(o => o.hp < o.maxHp).length >= 2, g.told());
+  } finally { g.free(); }
+});
+test('a goblin killed on the way does not blow up', () => {
+  const g = stage([], [['guard', 0, 0]]); try { const u = g.us.recruit('powderGoblin', 0, 9); g.step(60); g.us.hurt(u, 5, 'x', 'Test', 'arrow'); g.step(400); assert.equal(g.log.filter(e => e.type === 'blast').length, 0); } finally { g.free(); }
+  const h = stage([], [['guard', 0, 0]]); try { const u = h.us.recruit('powderGoblin', 0, 9); assert.ok(h.step(600, () => u.mem.step === 'fuse')); h.us.hurt(u, 1, 'x', 'Test', 'arrow'); assert.notEqual(u.mem.step, 'fuse'); assert.equal(u.state, 'fallen'); assert.equal(h.log.filter(e => e.type === 'blast').length, 0); } finally { h.free(); }
+});
+
+/** A wall with loose stones in front of it. */
+const rubble = (g: ReturnType<typeof top>, at: [number, number][]) => at.map(([x, z]) => g.s.boulder([x, .4, z], [0, 0, 0], 180, 'raid'));
+test('without rubble a siege giant has nothing to throw; with it, it lifts one and hurls it at the wall', () => {
+  const g = top(); try {
+    const u = g.us.recruit('siegeGiant', 0, 9); g.step(200); assert.ok(!u.mem.stone); const [b] = rubble(g, [[.5, 6.5]]); let high = 0; assert.ok(g.step(2400, () => { if (u.mem.holds) high = Math.max(high, g.s.pos(b)[1]); return g.log.some(e => e.type === 'fired' && e.id === u.id); }), g.told()); assert.ok(high > 2, `lifted ${high}`); assert.ok(!u.mem.holds);
+    const z = g.s.pos(b)[2]; g.step(60); assert.ok(g.s.pos(b)[2] < z - 2, 'on its way to the wall');
+  } finally { g.free(); }
+});
+test('a hit makes it drop the stone from where it is, and it can try again; two giants never want the same one', () => {
+  const g = top(); try {
+    const u = g.us.recruit('siegeGiant', 0, 9), [b] = rubble(g, [[.5, 6.5]]); assert.ok(g.step(1500, () => u.mem.step === 'lift' && u.poseT > .7), g.told()); const y = g.s.pos(b)[1]; assert.ok(y > .7); g.us.hurt(u, 1, 'x', 'Test', 'arrow'); assert.ok(!u.mem.holds && !u.mem.stone); g.step(60); assert.ok(g.s.pos(b)[1] < y - .2); assert.ok(g.step(1500, () => u.mem.step === 'lift'), g.told());
+    const o = g.us.recruit('siegeGiant', 2, 8); let twice = 0; g.step(900, () => { if (o.mem.stone && o.mem.stone === u.mem.stone) twice++; return false; }); assert.equal(twice, 0);
+  } finally { g.free(); }
+});
+
+test('the necromancer raises the fallen of both sides once each, and an interrupted ring raises nobody', () => {
+  const g = stage([], [['guard', 0, 4]]); try {
+    const dead: Person[] = [g.us.home[0], g.us.recruit('footman', 1, 4.5)]; for (const o of dead) g.us.hurt(o, 9, 'x', 'Test', 'cut');
+    const u = g.us.recruit('necromancer', 0, 9), v = g.us.recruit('necromancer', 1.5, 9); assert.ok(g.step(900, () => u.mem.step === 'ring' && u.poseT > .4), g.told()); g.us.hurt(u, 1, 'x', 'Test', 'arrow'); v.mem.retry = g.s.tick + 300; v.mem.step = null; g.step(170); assert.equal(g.us.list.filter(o => o.type === 'zombie').length, 0);
+    g.step(1500); const z = g.us.list.filter(o => o.mem.raised && o.type === 'zombie'); assert.equal(z.length, 2, g.told()); assert.ok(z.every(o => o.side === 'raid'));
+    for (const o of z) g.us.hurt(o, 9, 'x', 'Test', 'cut'); g.step(1500); assert.equal(g.us.list.filter(o => o.type === 'zombie').length, 2, 'the same bodies do not rise again');
+  } finally { g.free(); }
+});

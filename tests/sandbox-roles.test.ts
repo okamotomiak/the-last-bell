@@ -5,7 +5,7 @@ import { headcount, LIMIT, readSiege, siegeScenario, TROOPS } from '../src/game/
 import { ordersFor } from '../src/game/story.ts';
 import { plan } from '../src/sim/layout.ts';
 import { DORNAK_RIDERS, parseBlueprint, UNIT_SPEC, unitError, type Fighter } from '../src/sim/model.ts';
-import { FIGHTERS } from '../src/sim/roster.ts';
+import { FIGHTERS, HELPERS } from '../src/sim/roster.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { HZ, SETTLE } from '../src/sim/tune.ts';
@@ -14,7 +14,7 @@ const yard = (people:Partial<Record<Fighter,number>>) =>
   siegeScenario(readSiege({ people, engines:[], shape:'open', bell:true, duration:16 }));
 
 test('Sandbox saves every fighter on either team, without opening other modes to reserves',()=>{
-  assert.deepEqual(new Set(TROOPS),new Set(Object.keys(UNIT_SPEC).filter(t=>t!=='villager')));
+  assert.deepEqual(new Set(TROOPS),new Set(Object.keys(UNIT_SPEC).filter(t=>t!=='villager' && !HELPERS.has(t))));
   assert.equal(TROOPS.length,new Set(TROOPS).size);
   const s=yard(Object.fromEntries(FIGHTERS.map(t=>[t,1])));
   assert.deepEqual(new Set(s.groups.map(g=>g.type)),new Set(FIGHTERS));

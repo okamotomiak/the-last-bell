@@ -23,6 +23,11 @@ export class Shots {
   /** People an arrow has already passed over, crouched behind a shield. */
   private over = new Map<Shot, Set<string>>();
   loose(by: string, side: 'raid' | 'home', from: V3, vel: V3, fire = false) { const s: Shot = { id: ++this.n, by, side, born: this.sim.tick, end: Infinity, from, vel, acc: this.acc(), fire, hit: null }; this.live.push(s); this.sim.shot({ ...s }); }
+  /** A hook on its line, or a knife: thrown by hand, in the air for just so long. A hook always gets where it was meant to go. */
+  toss(by: string, side: 'raid' | 'home', from: V3, to: V3, T: number, what: 'hook' | 'knife') {
+    const g = this.sim.T.gravity, s: Shot = { id: ++this.n, by, side, born: this.sim.tick, end: Infinity, from, vel: [(to[0] - from[0]) / T, (to[1] - from[1]) / T + g * T / 2, (to[2] - from[2]) / T], acc: [0, -g, 0], fire: false, hit: null, what };
+    if (what === 'hook') s.end = s.born + Math.round(T * HZ); else this.live.push(s); this.sim.shot({ ...s });
+  }
   /** True when nothing solid stands between two points. Ids in `ignore` do not count. */
   sees(a: V3, b: V3, ignore: string[] = []): boolean {
     const d = sub(b, a), L = len(d); if (L < 0.05) return true; const S = this.sim;
@@ -55,7 +60,7 @@ export class Shots {
       if (s.side === 'home') S.units.whizz(p1, 1, S.s.posts ? 0.02 : 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);
       if (!h && t < ARROW.life && p1[1] > -2) continue;
       s.end = S.tick; const p = h ? add(p0, mul(d, h.timeOfImpact / L)) : p1, b = h ? S.bodyOf(h.collider) : undefined; s.hit = b?.id ?? null; S.shot(s); this.alert(s.side, s.from, p);
-      if (b?.kind === 'unit') { const how = s.fire ? 'Hit by a fire arrow' : 'Hit by an arrow'; S.later(() => S.units.arrow(b, d, s.by, how, p)); }
+      if (b?.kind === 'unit') { const how = s.what ? 'Hit by a throwing knife' : s.fire ? 'Hit by a fire arrow' : 'Hit by an arrow'; S.later(() => S.units.arrow(b, d, s.by, how, p)); }
       else if (s.fire) S.fire.spark(p, b && isWooden(b) ? b : null, s.by);
     }
     this.live = this.live.filter(s => s.end === Infinity || (this.over.delete(s), false));

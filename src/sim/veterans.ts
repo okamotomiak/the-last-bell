@@ -62,6 +62,7 @@ export const paths = {
   guard: [['Shield drill','Iron guard','Hold the line'],['Riposte','Counterattack','Flurry'],['Sure strike','Duelist','Sword master']],
   knight: [['Plate training','Ironclad','Bulwark'],['Heavy swing','Battle rhythm','Onslaught'],['Leadership','Standard bearer','Rallying cry']],
   pikeman: [['Padded coat','Steady rank','Hold the lane'],['Quick thrust','Long reach','Hedge of points'],['Sure point','Beast hunter','Pike master']],
+  griffinKnight: [['Barded wings','Steady seat','Ironclad'],['Swift blade','Battle rhythm','Onslaught'],['Sky banner','Rallying cry','Lord of the tower']],
   mason: [['Quick repairs','Master joiner','Restorer'],['Bucket line','Fire warden','Fire master'],['Thick gloves','Hard hat','Stone skin']],
 };
 export function effect(kind: Exclude<UnitKind,'villager'>, c: Career, path: number) {
