@@ -132,14 +132,13 @@ function necromancer(code: number, p: number, gait: number, amp: number, time: n
   // stands on the ground for as long as he passes it, then goes forward with the other foot
   const g = staffWalk(gait, amp, STAFF); J[TP] += .07; J[HP] += .08; grip(-.3, g.y + .006 * br * (1 - amp), g.z, g.pitch, 0, 0, 1, 0);
 }
-/** Hung up by the shoulders: one hand has hold of the leg above it and the other beats at it, the legs tread air, never both alike, and the head goes from the ground to what has them. */
+/** Hung up by the shoulders: one hand has hold of the leg above it and the other claws at it, the knees are drawn up, one more than the other, and now one leg and now the other kicks out; they writhe from side to side, and the head goes from the ground to what has them. */
 function dangle(time: number, seed: number) {
-  // The legs hang and follow the swing of the body late, the shins later still. Every other second one of them kicks out.
-  const u = time * .45 + seed * 7, turn = Math.floor(u), f = u - turn, kick = Math.sin(Math.PI * clamp(f / .3, 0, 1)) * Math.exp(-f * 2), left = turn % 2 === 0, a = time * 2.9 + seed * 20, sw = Math.sin(a), late = Math.sin(a - .7), later = Math.sin(a - 1.5); J.fill(0);
-  legs(-.1 + .2 * late - (left ? 0 : .75 * kick), .28 - .2 * later + (left ? 0 : .5 * Math.sin(Math.PI * clamp((f - .05) / .4, 0, 1))), .06 + .17 * later - (left ? .75 * kick : 0), .36 - .2 * late + (left ? .5 * Math.sin(Math.PI * clamp((f - .05) / .4, 0, 1)) : 0));
-  if (hung.knees > .01) { const n = hung.knees; J[RH] -= .95 * n; J[RK] += 1.25 * n; J[LH] -= .7 * n; J[LK] += 1.35 * n; }
-  J[TP] = .06 + .1 * sw + .2 * kick; J[TR] = .07 * late; J[TY] = .12 * later + (left ? .15 : -.15) * kick; J[HP] = mix(.45, -.5, seg(Math.sin(u * 2.1), -.3, .3)); J[HW] = .35 * later;
-  arm(true, 2.5 + .12 * later, 1.7 + .25 * kick, .42); arm(false, .1 - .25 * late, .18 + .1 * later, .16); J[WL] = 1.25 + .2 * later; // the bow hangs down from slack fingers
+  const u = time * .72 + seed * 7, turn = Math.floor(u), f = u - turn, kick = Math.sin(Math.PI * clamp(f / .3, 0, 1)) * Math.exp(-f * 2), left = turn % 2 === 0, a = time * 2.9 + seed * 20, sw = Math.sin(a), late = Math.sin(a - .7), later = Math.sin(a - 1.5); J.fill(0);
+  const more = .5 + .5 * Math.sin(u * 1.7), r = left ? 0 : kick * 1.4, l = left ? kick * 1.4 : 0, n = 1 + .3 * hung.knees * (1 - kick);
+  legs(mix(-(.7 + .55 * more) * n + .12 * late, .3, r), mix((1.35 + .35 * more) * n - .15 * later, .12, r), mix(-(1.2 - .6 * more) * n + .1 * later, .25, l), mix((1.7 - .4 * more) * n - .15 * late, .15, l));
+  J[TP] = .16 + .1 * sw - .22 * kick; J[TR] = .12 * late; J[TY] = .34 * Math.sin(u * 2.3) + (left ? .2 : -.2) * kick; J[HP] = mix(.45, -.5, seg(Math.sin(u * 2.1), -.3, .3)); J[HW] = .35 * later;
+  arm(true, 2.5 + .12 * later, 1.7 + .25 * kick, .42); arm(false, .35 + .45 * Math.sin(u * 2.3 + 1), .5 + .3 * later, .3 + .15 * late); J[WL] = 1.25 + .2 * later; // the bow hangs down from slack fingers
 }
 /** A wyvern lands beside him: he throws his weight back from it onto one leg, the other foot stays where it was, his head whips round to it and the near arm comes up in front of him. Hands that are shooting or striking stay at it. */
 function recoils(b: Beset, code: number, rides: boolean) {

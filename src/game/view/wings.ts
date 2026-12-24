@@ -66,7 +66,7 @@ export function takenSoon(r: Recording, slot: number, tick: number, a: Float32Ar
 /** Hangs whoever is at `a` by the shoulders from the claws nearest to them. */
 export function hangs(all: Claws[], a: Float32Array, tall: number, out: T.Matrix4): T.Matrix4 | undefined {
   let c: Claws | undefined, near = .9; for (const k of all) { const d = Math.hypot(k.x - a[0], k.z - a[2]); if (d < near) { near = d; c = k; } } if (!c) return;
-  place.set(a[0], a[1] - tall / 2 + .83 * tall, a[2]).sub(c.at).multiplyScalar(c.stands).add(c.at); own.set(a[3], a[4], a[5], a[6]); let yaw = c.yaw; if (c.faced !== undefined && c.held < .9) own.setFromAxisAngle(Y, yaw = c.faced + wrap(yaw - c.faced) * seg(c.held, 0, .9)); turned.setFromAxisAngle(Y, yaw).multiply(swung.setFromAxisAngle(X, c.swing)).slerp(own, c.stands); hung.knees = (1 - c.stands) * (1 - seg(c.low, .1, .75));
+  place.set(a[0], a[1] - tall / 2 + .83 * tall, a[2]).sub(c.at).multiplyScalar(c.stands).add(c.at); own.set(a[3], a[4], a[5], a[6]); let yaw = c.yaw; if (c.faced !== undefined && c.held < .9) own.setFromAxisAngle(Y, yaw = c.faced + wrap(yaw - c.faced) * seg(c.held, 0, .9)); turned.setFromAxisAngle(Y, yaw).multiply(swung.setFromAxisAngle(X, c.swing)).slerp(own, c.stands); hung.knees = (1 - c.stands) * (1 - seg(c.low, .2, 1.1));
   return out.compose(place, turned, ONE).multiply(low.makeTranslation(0, -.83 * tall, 0));
 }
 
@@ -86,7 +86,7 @@ export function facedThen(r: Recording, slot: number, tick: number, s: State): n
 export function sweeps(r: Recording, slot: number, tick: number, yaw: number, at: T.Vector3, s?: State): number {
   const when = closed(r, slot, tick); if (when === undefined) return yaw; const way = (t: number) => pose(r, slot, t, frameAt(r, t), it) ? 2 * Math.atan2(it[4], it[6]) : yaw, a = way(when); let by = 0; for (let i = 0, was = a; i < 7; i++) { const next = way(when + 12 * i + 12); by += wrap(next - was); was = next; }
   const t = (tick - when) / 60, mid = a + by / 2, w = t < 0 ? .4 : .8, on = 1.8 * t * Math.exp(-.5 * (t / w) ** 2), wide = Math.abs(by) > .6 ? .9 * seg(t, .25, 1.1) * (1 - seg(t, 1.2, 2.6)) : 0;
-  at.x += Math.sin(a) * on + Math.sin(mid) * wide; at.z += Math.cos(a) * on + Math.cos(mid) * wide; if (t <= 0 || t >= 1.4) return yaw; if (s) { const own = seg(t, 0, .15) * (1 - seg(t, 1.1, 1.4)); s.bank += (-Math.min(.8, Math.abs(by) * .3) * Math.sign(by) * Math.sin(Math.PI * seg(t, .05, 1.4)) - s.bank) * own; } return a + by * seg(t, .15, 1.4);
+  at.x += Math.sin(a) * on + Math.sin(mid) * wide; at.z += Math.cos(a) * on + Math.cos(mid) * wide; if (t <= 0 || t >= 1.7) return yaw; if (s) { const own = seg(t, 0, .15) * (1 - seg(t, 1.35, 1.7)); s.bank += (-Math.min(.8, Math.abs(by) * .3) * Math.sign(by) * Math.sin(Math.PI * seg(t, .05, 1.7)) - s.bank) * own; } return a + by * seg(t, .12, 1.7);
 }
 
 /** The eagle takes a captive back in the same place where the harpy has them. It is drawn coming down on her from above, and she is knocked aside and down once she has let go.

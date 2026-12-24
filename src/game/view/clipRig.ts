@@ -47,7 +47,7 @@ abstract class Clips {
 /** The giant eagle. */
 export class ClipRig extends Clips {
   /** How much longer each bone of a leg is with a weight on it. */
-  private long = this.parents.map((_, i) => /^shin/.test(Object.keys(this.id).find(j => this.id[j] === i)!) ? .5 : /^foot/.test(Object.keys(this.id).find(j => this.id[j] === i)!) ? 1.4 : 0);
+  private long = this.parents.map((_, i) => /^shin/.test(Object.keys(this.id).find(j => this.id[j] === i)!) ? .25 : /^foot/.test(Object.keys(this.id).find(j => this.id[j] === i)!) ? .8 : 0);
   pose(s: State, _code: number, _p: number, time: number, seed: number, middle: number) {
     this.clear(); const dead = s.dead > 0 ? seg(s.dead, 0, .25) : 0, over = seg(s.laid, 0, .4), away = seed < .5 ? 1 : -1, live = 1 - dead;
     // The clip's wings are highest as it starts, and so is the count of beats kept with the recording.
@@ -69,7 +69,7 @@ export class ClipRig extends Clips {
     // Joints from their parents out, then the whole bird moved so that its middle is where the body was.
     for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(this.rest[i]); else (long.includes(i) ? this.at[i].fromArray(this.neck, long.indexOf(i) * 3).divideScalar(this.total) : this.at[i].copy(this.rest[i]).sub(this.rest[p])).multiplyScalar(this.long[i] ? 1 + pull * this.long[i] : 1).applyQuaternion(this.q[p]).add(this.at[p]); }
     mid.copy(this.at[this.id.hips]).lerp(this.at[this.id.chest], .6); tip.setFromAxisAngle(Z, mix(s.bank + dead * away * min(2.4, s.dead * 3.4), away * .1, over)).multiply(q.setFromAxisAngle(X, -clamp(s.climb * .07, -.3, .3) * live * (1 - s.dive) + dead * .5 * (1 - over)));
-    const y = mix(middle + this.rise + weigh(s) - .06 * grab * Math.cos(beat * 2 * Math.PI - .5), .17, over); for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip); this.at[i].y += y; this.q[i].premultiply(tip); }
+    const y = mix(middle + this.rise + weigh(s) - .05 * grab * Math.cos(beat * 2 * Math.PI - .5), .17, over); for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip); this.at[i].y += y; this.q[i].premultiply(tip); }
   }
 }
 /** Metres to a stride in each gait, measured from the hooves on the ground, and the share of the stride at which the left forehoof lands. */

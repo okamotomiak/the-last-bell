@@ -3,7 +3,9 @@ import test from 'node:test';
 import type { Vector3 } from 'three';
 import { frameAt, pose, POSE } from '../src/game/recording.ts';
 import { faces } from '../src/game/view/swarmed.ts';
-import { QQ, STRIDE } from '../src/sim/tune.ts';
+import { J, LH, LK, RH, RK } from '../src/game/view/people.ts';
+import { special } from '../src/game/view/reinforcePoses.ts';
+import { ANIM, QQ, STRIDE } from '../src/sim/tune.ts';
 import { drawn, flown, together } from './wings.lab.ts';
 
 type Drawn = Awaited<ReturnType<typeof drawn>>;
@@ -37,4 +39,9 @@ test('a bat goes in dashes with a stop after each, and never through the ground'
 test('an archer among bats turns no faster than his feet can follow, and faces where each blow goes', () => {
   const r = swarm(t => t * .13), at = (t: number) => { const a = new Float32Array(POSE); pose(r, 1, t, frameAt(r, t), a); const yaw = 2 * Math.atan2(a[4], a[6]); faces(r, r.bodies[1], t, a); return [2 * Math.atan2(a[4], a[6]), yaw]; }, off = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   let most = 0, still = 0; for (let t = 130; t < 300; t++) { const by = off(at(t)[0], at(t - 1)[0]); most = Math.max(most, by); if (by < .004) still++; } assert.ok(most < .135 && still > 60, `turns ${most} in a tick, stands ${still}`); const [a, b] = at(126); assert.ok(off(a, b) < .01, 'not where he hits');
+});
+test('an eagle with somebody in its claws heaves with every stroke on legs of its own length, and whoever hangs there draws their knees up and kicks with one leg at a time', async () => {
+  const d = await drawn(flown('giantEagle', 300, t => ({ y: 4, z: t * .06, code: t < 60 ? 19.8 : 11.9 })), 'giantEagle-1'), leg = () => d.joint('thigh_L').distanceTo(d.joint('shin_L')) + d.joint('shin_L').distanceTo(d.joint('foot_L')) + d.joint('foot_L').distanceTo(d.joint('toes_L'));
+  d.draw(50); const own = leg(); let low = 9, high = -9; for (let t = 160; t < 290; t++) { d.draw(t); const { y } = d.joint('hips'); low = Math.min(low, y); high = Math.max(high, y); } assert.ok(high - low > .22, `glides like a kite: ${high - low}`); assert.ok(leg() < 1.35 * own, `legs of rubber: ${leg() / own}`);
+  let up = 0, apart = 0; for (let t = 0; t < 10; t += .05) { special('archer', ANIM.cower, .9, 0, 0, t, .3); up += Math.min(J[RK], J[LK]) > .7 ? 1 : 0; apart += Math.abs(J[RH] - J[LH]) > .25 ? 1 : 0; } assert.ok(up > 90 && apart > 90, `treads air like a runner: ${up}, ${apart}`);
 });

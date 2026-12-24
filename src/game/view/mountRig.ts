@@ -81,8 +81,10 @@ const WALK = [.25, .75, 0, .5], CANTER = [.62, .4, .2, 0];
  *  then the first two waves of it. On the way up the elbow draws in and the hand sweeps back; the tips hardly droop. */
 const BEAT = { up: [[.1, .719, -.123, 0, .05], [.08, .708, .207, .06, .05], [.02, .664, .261, 0, .05]], back: [[.2, .23, -.191, .063, .015], [-.3, .063, .22, .048, -.018], [.2, .165, -.162, -.048, .113]] };
 const wave = ([m0, a, b, c, d]: number[], p: number) => m0 + a * cos(p) + b * sin(p) + c * cos(2 * p) + d * sin(2 * p);
-/** The weight of whoever it has just taken pulls it down, and it beats itself up again. */
-export const weigh = (s: State) => s.grab * (.12 * sin(PI * clamp((s.held - .55) / .6, 0, 1)) - .36 * sin(PI * clamp(s.held / .55, 0, 1) ** .8));
+/** How far its legs give under whoever it has just taken, before they are drawn out straight. */
+export const gives = (s: State) => s.grab * sin(PI * clamp(s.held / .62, 0, 1) ** .8);
+/** The weight of whoever it has just taken pulls it down, and it beats itself up again, a heave to every stroke. */
+export const weigh = (s: State) => .14 * s.grab * sin(PI * clamp((s.held - .6) / .6, 0, 1)) - .42 * gives(s) - .13 * s.grab ** 3 * cos(s.beat * 2 * PI - .5);
 /** How much of its climb a griffin has yet to make up: it crouches first and then leaps, while the battle has it rise at once. */
 export const lags = (s: State) => s.gain * (1 - seg(s.up, .12, .9));
 /** How far a griffin has a joint of its wings open, shoulder 0 to wrist 2: opened from the shoulder out as it springs, folded from the wrist in once it stands. */
@@ -199,10 +201,10 @@ export class MountRig {
     else { this.aim('neck1', [look * .4, mix(mix(D[1], .1, .6), -.05, over), 1], [0, 1, -.1]); this.aim('head', [look, bat ? .1 : -.1 - .35 * s.flare - .3 * s.grab, 1], [0, 1, 0]); }
     if (this.has('tail1')) { const fan = max(s.flare, .55 * min(1, abs(s.bank) * 1.6), .5 * s.grab), i = this.id.tail1; this.aim('tail1', [-s.bank * .22, -D[1] - .5 * s.flare - .12 * (1 - s.dive), -D[2]], [sin(s.bank * .35), cos(pitch), .2]); this.scale[i] = 1 + .22 * fan; }
     this.lie.setFromAxisAngle(e1.set(0, 0, 1), mix(s.bank * (bat ? 1.25 : 1) + dead * away * min(2.4, s.dead * (bat ? 7 : 3.4)), away * .16, over));
-    this.drawn = harpy ? .15 * s.grab * (1 - dead) : 0; const beat = s.flap * .1 * sin(ph - 1);
+    this.drawn = harpy ? .15 * s.grab * (1 - dead) : 0; const sinks = harpy ? .75 * gives(s) * (1 - dead) : 0; const beat = s.flap * .1 * sin(ph - 1);
     for (const k of [1, -1] as const) {
       const S = k > 0 ? 'L' : 'R', tuck: V[] = [[k * .16, -.5, -.55 + beat], [0, -.25, -1], [0, -.05 + beat, -1]], out: V[] = [[k * .2, -.62, .72], [0, -.72, .7], [0, -.45, .9]], hang: V[] = [[k * .1, -.95, .22], [0, -1, .02], [0, -.9, .42]], loose: V[] = [[k * .5, -.1, -.8], [k * .3, -.12, -1], [k * .2, 0, -1]], r = max(s.flare, seg(s.dive, .3, 1) * .55);
-      (bat ? ['pad'] : ['thigh', 'shin', 'pad']).forEach((j, i) => { const n = bat ? 2 : i; let d = blend(blend(one(tuck[n]), one(out[n]), r), one(hang[n]), s.grab); if (reel) d = blend(d, one([[k * .35, -.7, .75 * sin(spin + k)], [0, -.75, -.6 + .5 * sin(spin + k - 1)], [0, -.5, .7]][n] as V), reel); if (dead) d = blend(d, one(loose[n]), max(over, dead * .6)); this.aim(j + S, d, n === 2 ? [0, 1, 1] : [0, .5, 1]); });
+      (bat ? ['pad'] : ['thigh', 'shin', 'pad']).forEach((j, i) => { const n = bat ? 2 : i; let d = blend(blend(one(tuck[n]), one(out[n]), r), one(hang[n]), s.grab); if (reel) d = blend(d, one([[k * .35, -.7, .75 * sin(spin + k)], [0, -.75, -.6 + .5 * sin(spin + k - 1)], [0, -.5, .7]][n] as V), reel); if (sinks) d = blend(d, one([[k * .3, -.45, .85], [k * .1, -.75, -.66], [0, -.9, .42]][n] as V), sinks); if (dead) d = blend(d, one(loose[n]), max(over, dead * .6)); this.aim(j + S, d, n === 2 ? [0, 1, 1] : [0, .5, 1]); });
       const flail = sin(spin * (k > 0 ? 1 : .83) + (k > 0 ? 0 : 2)), thrash: V[] = [[k * .75, .45 * flail, -.35], [0, -.2, -1], [k * (.35 + .45 * flail), .55 - .5 * flail, -.75], [0, -.3, -1], [k * .25, -.35 - .5 * flail, -.85], [0, -.3, -1]], spill: V[] = k === away ? [[k * .7, .3, -.62], [0, -.2, -1], [k * .35, .12, -.9], [-k * .4, -.3, -.7], [k * .1, -.25, -1], [-k * .6, -.3, -.4]] : [[k * .95, .06, .1], [0, -.05, -1], [k * .9, .12, .3], [0, -.05, -1], [k * .85, -.3, -.4], [0, -.05, -1]];
       this.wing(k, s, pitch, over || dead ? spill : reel ? thrash : null, reel && !dead && !over ? 1 - reel : over ? 1 - over : dead && k === away ? 1 - .85 * dead : 1, dead * (k === away ? .5 : 0));
       if (dead && !over && k !== away) this.aim('wingC' + S, [k * .5, .9, -.3], [0, -.2, -1]); // the good one streams up as it falls
