@@ -5,6 +5,7 @@ import { ANIM } from '../../sim/tune.ts';
 import { weigh, type State } from './mountRig.ts';
 import { drape, slim, type Flesh } from './wings.ts';
 import { bereft } from './unhorsed.ts';
+import { AHEAD, jaw } from './jaws.ts';
 
 type Packed = { frames: number; seconds: number; loop: boolean; /** height of the hips */ rise?: number[]; /** a horse: how far the middle of the body has moved, and the two shoulders and two hips on it */ move?: number[]; /** where neck2 and head sit on their parents */ neck: number[]; /** four 16-bit parts for each joint of each frame */ turn: string };
 type Name = 'Flap' | 'FlapSlow' | 'Carry' | 'Soar' | 'Dive' | 'Grab' | 'Land' | 'Idle' | 'Walk' | 'Trot' | 'Canter' | 'Gallop' | 'Horse_Falls' | 'Glide' | 'Hover' | 'Strike' | 'Stand' | 'Threat' | 'TakeOff';
@@ -119,12 +120,22 @@ export class HorseRig extends Clips {
 export class WyvernRig extends Clips {
   /** Who it strikes at, in its own frame: across, up to the throat, ahead. */
   prey?: T.Vector3;
+  /** How far its jaws are open, 0 to 1. */
+  gape = 0;
+  write(bones: T.Bone[]) { super.write(bones.slice(0, this.at.length)); const h = this.id.head; if (bones.length > this.at.length) jaw(bones[this.at.length].matrixWorld, this.at[h], this.q[h], this.gape); }
   private place() { for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(mid); else this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); } }
   /** Moves a foot by `dy` and `dz`, as far as the leg reaches, and leaves it pointing as it did. */
   private foot(side: string, dy: number, dz: number) {
     const [i, j, k] = ['thigh', 'shin', 'foot'].map(n => this.id[n + side]), A = this.at[i], B = this.at[j], C = this.at[k], to = C.clone().sub(A); to.y += dy; to.z += dz; const a = A.distanceTo(B), b = B.distanceTo(C), d = clamp(to.length(), Math.abs(a - b) + .02, (a + b) * .995);
     const up = A.clone().sub(B).normalize(), low = C.clone().sub(B).normalize(), axis = up.clone().cross(low).normalize(), was = Math.acos(clamp(up.dot(low), -1, 1)), want = Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1)), keep = this.q[k].clone();
     this.swing('shin' + side, axis, want - was); const end = C.clone().sub(B).applyAxisAngle(axis, want - was).add(B).sub(A).normalize(); this.sway('thigh' + side, q.setFromUnitVectors(end, to.normalize())); this.sway('foot' + side, keep.multiply(this.q[k].clone().invert()));
+  }
+  /** Bends the neck so that the jaws are at `goal`, `w` of the way, over the top, and once there shakes what it has. */
+  private snap(w: number, p: number, bite: number) {
+    const { neck1, neck2, head } = this.id, A = this.at[neck1], B = this.at[neck2], H = this.at[head], shake = bite * Math.sin(clamp((p - .58) / .17, 0, 1) * Math.PI * 3) * .22, over = .24 * Math.sin(Math.PI * clamp((p - .38) / .17, 0, 1)) + .2 * Math.sin(Math.PI * clamp((p - .76) / .21, 0, 1)), a = A.distanceTo(B), b = B.distanceTo(H);
+    const to = goal.clone(); to.y += .17; to.z -= .33; to.lerp(H, 1 - w); to.y += over; to.x += shake; to.sub(A); const d = clamp(to.length(), .15, (a + b) * .97), dir = to.normalize(), c = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), lift = Y.clone().addScaledVector(dir, -dir.y).normalize();
+    this.sway('neck1', q.setFromUnitVectors(B.clone().sub(A).normalize(), dir.clone().multiplyScalar(c).addScaledVector(lift, Math.sqrt(1 - c * c)).normalize())); this.place(); this.sway('neck2', q.setFromUnitVectors(H.clone().sub(B).normalize(), dir.multiplyScalar(d).add(A).sub(B).normalize())); this.place();
+    const nose = AHEAD.clone().applyQuaternion(this.q[head]), want = goal.clone().sub(H); want.x += shake * 2; this.sway('head', q.setFromUnitVectors(nose, nose.clone().lerp(want.normalize(), w).normalize())); if (shake) this.sway('head', q.setFromAxisAngle(want, shake * 2.4)); this.place();
   }
   /** Its death. Hit, it rears and throws up its wings; one knee gives, it goes over that way, the wing under it buckles, the chest strikes and the neck whips down last. Killed in the air it hangs limp and does the rest when it lands. */
   private fall(s: State, time: number, seed: number, middle: number) {
@@ -149,9 +160,12 @@ export class WyvernRig extends Clips {
     // On the ground. It rears and comes down on them: its threat, played back from its height. The wing blow is the same threat, thrown open.
     const bite = code === ANIM.strike ? seg(p, 0, .3) * (1 - seg(p, .8, 1)) : 0, blow = code === ANIM.sweep ? seg(p, 0, .25) * (1 - seg(p, .85, 1)) : 0, act = max(bite, blow) * foot, down = (foot - act) * (1 - seg(s.foot, .95, 1.3));
     this.add('Threat', bite ? p < .36 ? .3 + .12 * seg(p, 0, .3) : mix(.42, .27, seg(p, .36, .55)) : .14 + .28 * seg(p, .06, .4) + .3 * seg(p, .66, 1), act); this.add('Land', .47 + s.foot * .42, down); this.add('Stand', time / Stand.seconds + seed, foot - act - down);
-    for (const r of this.q) r.normalize(); const go = seg(Math.abs(s.v), .06, .5) * foot, hit = (bite + blow) * (clamp((p - .4) / .138, 0, 1) ** 2) * (1 - seg(p, .66, .9)) * foot, look = clamp(s.turn * .15, -.5, .5); this.swing('neck1', Y, look * .4); this.swing('neck2', Y, look * .6); this.swing('neck1', X, hit * .5); this.turn('head', X, hit * .1);
-    if (hit > .01) { // its tail goes the other way, and what it has between its jaws gets one shake
-      const worry = bite * Math.sin(clamp((p - .58) / .16, 0, 1) * Math.PI * 2) * .4; this.swing('neck1', Y, worry); this.swing('neck2', Y, worry); const whip = (bite + blow) * seg(p, .4, .66) * (1 - seg(p, .66, .9)) * foot; for (let i = 3; i < 14; i++) this.swing('tail' + i, Y, -away * whip * .11); /* it swings on when the jaws have stopped */ if (blow) this.bend(/^(arm|fore|f\d.|thumb)[LR]$/, 'Land', .29, hit);
+    for (const r of this.q) r.normalize(); const go = seg(Math.abs(s.v), .06, .5) * foot, hit = (bite + blow) * (clamp((p - .4) / .138, 0, 1) ** 2) * (1 - (bite ? seg(p, .77, .97) : seg(p, .6, .86))) * foot, look = clamp(s.turn * .15, -.5, .5); this.swing('neck1', Y, look * .4); this.swing('neck2', Y, look * .6);
+    this.gape = max(yawns(p, bite * foot, blow * foot), brake * .45, .05 + .05 * Math.sin(time * 1.7 + seed * 9));
+    // Drawn up, it goes on drawing back and sinking on its legs until it lets fly.
+    const coil = act * seg(p, .12, .44) * (1 - clamp((p - .44) / .08, 0, 1)); if (coil) { this.swing('neck1', X, -.3 * coil); this.swing('neck2', X, -.15 * coil); this.swing('head', X, .55 * coil); this.swing('armL', Z, .28 * coil); this.swing('armR', Z, -.28 * coil); }
+    if (hit > .01) { // its tail goes the other way, and swings on when the jaws have stopped; the wing blow is a beat of both wings forward, over what stands beside it
+      const whip = (bite + blow) * seg(p, .4, .66) * (1 - seg(p, .66, .9)) * foot; for (let i = 3; i < 14; i++) this.swing('tail' + i, Y, -away * whip * .11); if (blow) this.bend(/^(arm|fore|f\d.|thumb)[LR]$/, 'TakeOff', .47, hit); if (blow) { this.swing('armL', Z, .3 * hit); this.swing('armR', Z, -.3 * hit); }
     }
     for (let i = 4; i < 14; i++) this.swing('tail' + i, Y, away * foot * .17 - clamp(s.turn, -2, 2) * .02); // it lies round behind the feet, out of the way of walls
     // Braking, it holds its claws out in front and its tail streams up behind it, the end last; then its legs give deep under the weight and push it up again.
@@ -159,14 +173,18 @@ export class WyvernRig extends Clips {
     if (give > .01) { this.swing('neck1', X, give * 1.1); this.swing('head', X, -give * .6); }
     mid.copy(this.rest[this.id.hips]); mid.x = 0; mid.y += this.move[1]; mid.z += this.move[2]; mid.y = mix(mid.y - go * .07, middle + clamp(mid.y, -.15, .25), s.air); this.place();
     if (give > .01) { mid.y -= give; this.place(); for (const side of ['L', 'R']) this.foot(side, give, 0); this.place(); }
-    if (hit > .01) { // it lunges until its jaws are at them, low on its legs: one foot steps out, the other stays and pushes
-      const h = this.id.head, end = this.flesh.tips[h], far = this.prey ? clamp(this.prey.z - .08 - this.at[h].z - (end ? v.copy(end).applyQuaternion(this.q[h]).z : .3), .1, .95) : .38, step = far > .4 ? far : 0, lead = away > 0 ? 'L' : 'R', dip = hit * (.06 + step * .22), u = seg(p, .4, .54) * (1 - seg(p, .68, .88));
-      mid.z += hit * far; mid.y -= dip; this.place(); for (const side of ['L', 'R']) this.foot(side, dip + (side === lead && step ? Math.sin(u * Math.PI) * .16 : 0), -hit * far + (side === lead ? u * step * 1.1 : u * step * .25)); this.place();
+    if (hit > .01) { // it steps in and stretches: the neck goes up and over whatever stands between, and comes down on them
+      const w = hit, at = this.prey ?? v.set(0, 1.1, 1.15), n = this.at[this.id.neck1], far = clamp(at.z - .72 - n.z, .1, .95), up = clamp(at.y + .05 - n.y, -.3, .06), step = far > .4 ? far : 0, lead = away > 0 ? 'L' : 'R', u = seg(p, .4, .54) * (1 - seg(p, .72, .95)); goal.copy(at);
+      mid.z += w * far; mid.y += w * up; this.place(); for (const side of ['L', 'R']) this.foot(side, -w * up + (side === lead && step ? Math.sin(u * Math.PI) * .16 : 0), -w * far + (side === lead ? u * step * 1.1 : u * step * .25)); this.place(); this.snap(w, p, bite);
     }
+    if (coil) { mid.y -= .13 * coil; mid.z -= .1 * coil; this.place(); for (const side of ['L', 'R']) this.foot(side, .13 * coil, .1 * coil); this.place(); }
     if (go > .01) { const half = wyvernStride(Math.abs(s.v)) * .31 * go; for (const [side, off] of [['L', 0], ['R', .5]] as const) { const u = ((s.gait + off) % 1 + 1) % 1, a = seg(u, .62, 1); this.foot(side, go * .07 + go * .17 * Math.sin(Math.PI * clamp((u - .62) / .38, 0, 1)), u < .62 ? mix(half, -half, u / .62) : mix(-half, half, a)); } this.place(); }
     tip.setFromAxisAngle(Z, s.bank).multiply(q.setFromAxisAngle(X, -clamp(s.climb * .06, -.25, .25) * air * (1 - flare)));
     for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip).add(mid); this.q[i].premultiply(tip); }
     this.settle();
   }
 }
+const goal = new T.Vector3();
+/** How wide its jaws are through a blow: open as it rears, shut on the tick that counts, and wide again to let go. It snaps at them as it beats its wings down, too. */
+const yawns = (p: number, bite: number, blow: number) => bite ? bite * (seg(p, .12, .42) * (p < .5 ? 1 : 1 - .8 * clamp((p - .5) / .05, 0, 1)) + .75 * seg(p, .75, .82) * (1 - seg(p, .88, .99))) : blow * seg(p, .1, .36) * (p < .5 ? 1 : 1 - .75 * clamp((p - .5) / .05, 0, 1) + .5 * seg(p, .62, .7)) * (1 - seg(p, .74, .92));
 export const wyvernStride = (v: number) => .95 + .2 * v;

@@ -15,6 +15,7 @@ import type { Noise } from './gait.ts';
 import { Hooves } from './hooves.ts';
 import { bereft, loses, mountOf } from './unhorsed.ts';
 import { floorUnder } from './creatureLimbs.ts';
+import { gapes } from './jaws.ts';
 import { apart, beset, flesh, flutter, hangs, stance, tells, type Beset, type Claws, type Told } from './wings.ts';
 import { CREATURES, lags, lastYaw, MountRig, stateAt, still, type Bones, type Creature, type State } from './mountRig.ts';
 
@@ -32,7 +33,7 @@ export class Mounts {
     let p = this.packs.get(k); if (p) return p; this.packs.set(k, p = { pool: [], used: 0 });
     loader.loadAsync(`/actors/${k}.glb`).then(({ scene }) => { this.install(k, scene.children[0] as Body); this.redraw?.(); }).catch(e => console.warn('No model for', k, e)); return p;
   }
-  install(k: Creature, base: Body) { const p = this.packs.get(k) ?? { pool: [], used: 0 } as Pack; p.base = base; p.rig = base.userData.clips ? new ('Walk' in base.userData.clips ? HorseRig : 'Threat' in base.userData.clips ? WyvernRig : ClipRig)(base.userData as unknown as Clipped) : new MountRig(base.userData as unknown as Bones, k); const { joints, parents, rest } = base.userData; if (p.rig instanceof WyvernRig) p.rig.flesh = flesh(base.geometry, joints, parents, joints.map((_, i) => new T.Vector3().fromArray(rest, i * 3))); this.packs.set(k, p); }
+  install(k: Creature, base: Body) { const p = this.packs.get(k) ?? { pool: [], used: 0 } as Pack; p.base = base; p.rig = base.userData.clips ? new ('Walk' in base.userData.clips ? HorseRig : 'Threat' in base.userData.clips ? WyvernRig : ClipRig)(base.userData as unknown as Clipped) : new MountRig(base.userData as unknown as Bones, k); const { joints, parents, rest } = base.userData; if (p.rig instanceof WyvernRig) { p.rig.flesh = flesh(base.geometry, joints, parents, joints.map((_, i) => new T.Vector3().fromArray(rest, i * 3))); gapes(base); } this.packs.set(k, p); }
   /** True once it is drawn. Until the model is there the painter puts something plain in its place. */
   draw(b: BodyMeta, a: Float32Array, tick: number, seed: number, ghost: number, heat: number, selected: boolean, r: Recording | null | undefined, blood: BloodHistory, gore: boolean): boolean {
     const k = b.type as Creature, pack = this.request(k); if (!pack.base || !pack.rig) return false;
