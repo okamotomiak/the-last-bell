@@ -158,7 +158,7 @@ export function ducks(b: Beset, code: number, time: number, seed: number, rides 
   if (b.lands) return recoils(b, code, rides); if (b.over) return cringes(b, rides);
   const aims = code === ANIM.shoot, by = b.by * (aims ? .45 : 1), a = time * 7.5 + seed * 20, s = Math.sin(a), k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : by * (.08 + .13 * by + .05 * Math.sin(a * .31)); /* the horse carries him: he keeps his seat, and his bow on the mark */ if (rides && aims) { k(HP, .3); return; }
   J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; if (!aims) J[TP] *= 1 - .8 * by; /* he fights what is over him, not the floor */ J[TP] += (.08 + .1 * b.front) * by; J[TR] += (.13 * b.side + .17 * Math.sin(time * 2.7 + seed * 12)) * by; k(HP, aims ? .3 : -.08); k(HW, -.75 * clamp(b.side * 2.5, -1, 1) + .15 * s); if (aims) return; J[TY] -= .42 * clamp(b.side * 2, -1, 1) * by; /* and the shoulders go round with it */
-  J[GL] *= 1 - by; k(LX, -1.5 - .12 * s); k(LE, -1.95); k(LZ, -.3); k(LY, -.5);
+  J[GL] *= 1 - by; if (b.bow) { /* the bow drawn in upright against his own shoulder, clear of whoever stands beside him */ const u = seg(b.by, .05, .3), K = (i: number, v: number) => { J[i] += (v - J[i]) * u; }; K(LX, -.08 * s); K(LE, -1.8); K(LZ, .2); K(LY, -.6); K(WL, 0); } else { k(LX, -1.5 - .12 * s); k(LE, -1.95); k(LZ, -.3); k(LY, -.5); }
   J[GR] *= 1 - by; k(RX, -2 - .6 * s); k(RE, -.95 - .55 * Math.cos(a)); k(RZ, -.3 - .4 * Math.sin(a * .53));
 }
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {

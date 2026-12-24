@@ -75,7 +75,7 @@ export class Mounts {
   beset(b: BodyMeta, at: T.Vector3, q: T.Quaternion, tall: number, tick: number): Beset | undefined {
     if (this.birds.length && !b.animal) { const on = stooped(this.birds.filter(k => k.side !== b.side).map(k => k.at), at.x, at.y - tall / 2, at.z, 2 * Math.atan2(q.y, q.w)); if (on) return on; }
     if (this.landers.length && !b.animal) { const on = starts(this.landers.filter(k => k.side !== b.side), at.x, at.y - tall / 2, at.z, 2 * Math.atan2(q.y, q.w)); if (on) { if (on.by > .5 && on.by < .95 && !(tick - (this.cried ?? -999) < 90 && tick >= this.cried!) && this.noises.length < 64) { this.cried = tick; this.noises.push({ what: 'startle', type: b.type ?? '', x: at.x, y: at.y, z: at.z, speed: 1 }); } return on; } }
-    if (!this.bats.length || b.animal) return; const yaw = 2 * Math.atan2(q.y, q.w), on = beset(this.bats.filter(k => k.side !== b.side).map(k => k.at), at.x, at.y - tall / 2, at.z, yaw, tall); return on;
+    if (!this.bats.length || b.animal) return; const yaw = 2 * Math.atan2(q.y, q.w), on = beset(this.bats.filter(k => k.side !== b.side).map(k => k.at), at.x, at.y - tall / 2, at.z, yaw, tall); if (on) on.bow = b.type === 'archer' || b.type === 'bowman' || b.type === 'orcbow'; return on;
   }
   /** Where the soles of somebody in the claws of a flyer are: they hang by the shoulders. */
   carried(a: Float32Array, tall: number, r?: Recording | null, slot = -1, tick = 0): T.Matrix4 | undefined { return r && slot >= 0 && this.birds.length ? takenSoon(r, slot, tick, a, tall, H) ?? this.clutched(a, tall) : this.clutched(a, tall); }

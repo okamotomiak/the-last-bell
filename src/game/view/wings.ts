@@ -153,10 +153,10 @@ const p0 = new T.Vector3(), p1 = new T.Vector3(), p2 = new T.Vector3();
 export function flutter(r: Recording, slot: number, tick: number, s: State, yaw: number, at: T.Vector3): number {
   const by = s.dead > 0 ? 1 - seg(s.dead, 0, .35) : 1; if (by <= 0) return yaw; if (s.dead > 0) tick = Math.max(r.bodies[slot].born, Math.ceil(tick - s.dead * 60) - 1); const all = crowd(r, tick); flits(r, slot, tick, all, p0); pose(r, slot, tick, frameAt(r, tick), it); clear(r, tick, it[1], p0); at.x += (p0.x - it[0]) * by; at.y += (p0.y - it[1]) * by; at.z += (p0.z - it[2]) * by;
   const { n, u } = dart(slot, tick); spot(r, slot, n, p0); spot(r, slot, n - 1, p1); spot(r, slot, n + 1, p2);
-  /* it swings round to where it goes as it sets out, and leans into that */ const was = Math.atan2(p0.x - p1.x, p0.z - p1.z), turn = wrap(Math.atan2(p2.x - p0.x, p2.z - p0.z) - was); s.bank += (-Math.max(-.72, Math.min(.72, turn)) * Math.sin(Math.PI * seg(u, 0, 16)) - s.bank) * by; return yaw + wrap(was + turn * seg(u, -2, 9) - yaw) * by;
+  /* it swings round to where it goes as it sets out, and leans into that */ const was = Math.atan2(p0.x - p1.x, p0.z - p1.z), turn = wrap(Math.atan2(p2.x - p0.x, p2.z - p0.z) - was); s.bank += (-Math.max(-.72, Math.min(.72, turn)) * Math.sin(Math.PI * seg(u, 0, 16)) - s.bank) * by; s.nose = .68 - 1.05 * seg(u, -1, 5) * (1 - seg(u, 5, 12)) + .16 * seg(u, 7, 12) * (1 - seg(u, 13, 20)); return yaw + wrap(was + turn * seg(u, -2, 9) - yaw) * by;
 }
 /** Bats in somebody's face: how close, from which side (left is above 0) and from how far in front. Undefined when there are none. */
-export type Beset = { by: number; side: number; front: number; /** it is a bigger thing that comes down on them from above */ over?: boolean; /** it lands beside them */ lands?: boolean };
+export type Beset = { by: number; side: number; front: number; /** it is a bigger thing that comes down on them from above */ over?: boolean; /** it lands beside them */ lands?: boolean; /** they hold a bow */ bow?: boolean };
 /** A wyvern as it comes down beside people: how much of a fright it gives, 0 to 1, gone soon after it stands. */
 export const frights = (s: State) => s.dead ? 0 : s.air > .5 ? .62 * seg(s.flare, .3, 1) * seg(-s.climb, .1, .6) : (.62 + .38 * seg(s.foot, 0, .1)) * (1 - seg(s.foot, .25, 1.1));
 /** Somebody a harpy or an eagle is about to seize sees it in the last moment. */

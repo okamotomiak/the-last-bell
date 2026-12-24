@@ -3,8 +3,8 @@ import test from 'node:test';
 import type { Vector3 } from 'three';
 import { frameAt, pose, POSE } from '../src/game/recording.ts';
 import { faces } from '../src/game/view/swarmed.ts';
-import { J, LH, LK, RH, RK } from '../src/game/view/people.ts';
-import { special } from '../src/game/view/reinforcePoses.ts';
+import { J, LE, LH, LK, LX, RH, RK } from '../src/game/view/people.ts';
+import { ducks, special } from '../src/game/view/reinforcePoses.ts';
 import { ANIM, QQ, QS, STRIDE } from '../src/sim/tune.ts';
 import { drawn, flown, killed, together } from './wings.lab.ts';
 
@@ -61,4 +61,12 @@ test('an archer among bats comes round slowly however long it is since his last 
 });
 test('the feet of a wyvern that lands reach for the ground and are not there at once', async () => {
   const d = await drawn(flown('wyvern', 200, t => ({ y: Math.max(0, 2.8 - t * 2.4 / 60), code: t < 70 ? 14.3 : 0 })), 'wyvern-1'); let was: Vector3 | undefined; for (let t = 50; t < 100; t++) { d.draw(t); const p = d.joint('toe2L'); if (was) assert.ok(p.distanceTo(was) < .2, `${p.distanceTo(was)} m at ${t}`); was = p; }
+});
+test('a bat draws elbow and hand in on the way up, spreads them on the way down, and has its nose down as it darts and up as it brakes', async () => {
+  const d = await drawn(swarm(() => 0), 'batSwarm-1'), noses: number[] = [], up: number[] = [], down: number[] = []; let was = 0;
+  for (let t = 60; t < 360; t++) { d.draw(t); const nose = d.joint('chest').sub(d.joint('pelvis')), hand = d.joint('wingCL').sub(d.joint('wingAL')), rises = hand.length() * Math.asin(hand.y / hand.length()), root = d.joint('wingAL'); let reach = 0; d.skin(v => { reach = Math.max(reach, v.distanceTo(root)); }, 5); noses.push(Math.asin(nose.y / nose.length())); (rises > was ? up : down).push(reach); was = rises; }
+  const mean = (a: number[]) => a.reduce((x, y) => x + y) / a.length; assert.ok(mean(up) < .9 * mean(down), `wings like boards: ${mean(up)} up, ${mean(down)} down`); noses.sort((a, b) => a - b); assert.ok(noses[15] < -.05 && noses[200] > .5, `nose ${noses[15]} to ${noses[200]}`);
+});
+test('an archer among bats keeps his bow upright at his own side', () => {
+  const at = (by: number) => { special('archer', ANIM.move, 0, 0, 0, 0, .3); ducks({ by, side: .3, front: .5, bow: true }, ANIM.strike, 1, .3); return J[LX]; }; J.fill(0); J[LX] = -1; assert.ok(Math.abs(at(.3)) < .15 && J[LE] < -1.6, `held out at the next man: ${J[LX]} ${J[LE]}`); J.fill(0);
 });
