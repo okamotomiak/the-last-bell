@@ -12,7 +12,7 @@ const wall = (rows = 4) => D('timber', stones(rows, 0), 'mortar') as Blueprint;
 /** Rock on both sides, so that the wall closes the way. */
 const shut = { terrain: shoulders(3.3, 1.5, -3, 1.5) };
 const deck = () => D('timber', [['post', -1, 0], ['post', 1, 0], ['beam', 0, 0, 0], ['plank', -.5, 0, 90], ['plank', .5, 0, 90]] as Put[], 'iron') as Blueprint;
-const step = (g: { log: { hole?: { step: string } }[] }) => g.log.flatMap(e => e.hole ? [e.hole.step] : []).join(' ');
+const step = (g: { log: { hole?: { step: string } }[] }) => g.log.flatMap(e => e.hole && !/stroke|fill$/.test(e.hole.step) ? [e.hole.step] : []).join(' ');
 function dig(bp: Blueprint, men: Man[] = [], n = 1, o: Partial<Scenario> = {}, tough = true) { const g = stage(bp, men, { ...(bp.pieces.some(p => p.kind === 'stone') ? shut : {}), ...o }), us = Array.from({ length: n }, (_, i) => g.us.recruit('sapper', i * .9, 9)); if (tough) for (const u of us) u.hp = u.maxHp = 60; return { ...g, u: us[0], men: us, hole: () => g.us.saps.list[0], deep: () => g.step(4000, () => us[0].mem.hidden) }; }
 
 test('he digs some metres out, goes under, and the wall comes down over his gallery', () => {

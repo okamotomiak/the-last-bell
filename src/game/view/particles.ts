@@ -5,6 +5,7 @@ import { FLINT, WICK } from './footPoses.ts';
 import { heels } from './pikework.ts';
 import { strikes } from './unhorsed.ts';
 import { clods } from './clods.ts';
+import { stirs as crumbles } from './holes.ts';
 import { SWIM } from '../../sim/zombear.ts';
 import { CHEST } from './dornakMotion.ts';
 import { Climbs } from './zombearMotion.ts';
@@ -313,6 +314,13 @@ export class Particles {
       case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
       case 'slam': if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
       case 'blast': this.blast(p, s, k); break;
+      case 'mine': { const step = e.hole!.step, low = [p[0], p[1] + .1, p[2]];
+        if (step === 'stroke') { this.chips(low, s, k, 9, cEARTH, 2.2, .045, 0, 1.6); this.dust(low, s, k, 3, cDUST, .5, .3, .35, .3, .7); }
+        else if (step === 'fill') { this.chips([p[0], p[1] + .7, p[2]], s, k, 10, cEARTH, 1.1, .05, 0, -.4); this.dust(low, s, k, 3, cDUST, .5, .3, .3, .3, .8); }
+        else if (step === 'crushed') { this.dust(low, s, k, 16, cDUST, 1.7, .8, .6, .6, 1.6); this.chips(low, s, k, 30, cEARTH, 4.2, .07, 0, 2); }
+        else if (step === 'filled') this.dust(low, s, k, 8, cDUST, .9, .5, .4, .4, 1.1);
+        else if (step === 'fall') { this.dust(low, s, k, 26, cDUST, 2.6, 1.3, .65, 1, 2.6); this.dust([p[0], p[1] + .9, p[2]], s - .3, k + 9, 14, cSTONE, 1.8, 1.1, .5, .7, 2.2); this.chips(low, s, k, 26, cEARTH, 3.4, .07, 0, 2); }
+        break; }
       case 'shatter': this.dust(p, s, k, 12, cSTONE, 1.3, 0.6, 0.45); this.chips(p, s, k, 28, cSTONE, 5, 0.08); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
       case 'doused': this.dust(p, s, k, 12, cSTEAM, 0.6, 0.6, 0.45, 2.2, 1.9); break;
@@ -690,6 +698,7 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
+    crumbles(r, tick, (p, s, k, what) => what === 'smoke' ? this.dust(p, s, k, 3, cSMOKE, .3, .42, .42, 1.5, 1.7) : this.dust(p, s, k, 2, cDUST, .32, .22, .4, .25, .8));
     if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 20 * by, cEARTH, 2.1 * by, .032, vx, 1, vz); this.dust(p, s, k + 3, 7 * by, cDUST, .6, .55, .62 * by, .55, .9); });
     this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);

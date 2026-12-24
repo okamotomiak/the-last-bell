@@ -245,6 +245,8 @@ export class Index {
   /** events by tick, the ones that make something fly */
   loud: SimEvent[] = [];
   marks: SimEvent[] = [];
+  /** what became of sappers' holes, in order */
+  mines: SimEvent[] = [];
   /** where round stones ran along the ground */
   rolls: Thump[] = [];
   private rolled = new Map<number, V3>();
@@ -409,6 +411,7 @@ export class Index {
         else this.dropsByGuard.set(e.id, [e]);
       }
       if (e.type === 'scar') this.marks.push(e);
+      if (e.hole) this.mines.push(e);
       if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash'); }
       if (e.type === 'drop' && !e.other) this.unhooked.set(e.id, [...(this.unhooked.get(e.id) ?? []), e.tick]);
       if (e.masonry) this.masonry.push(e);
@@ -558,7 +561,7 @@ export class Index {
     return null;
   }
 }
-const LOUD = new Set<EvType>(['strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired', 'slam', 'bellow', 'blast']);
+const LOUD = new Set<EvType>(['strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired', 'slam', 'bellow', 'blast', 'mine']);
 /** Half a golem's stride in metres, see STRIDE_M in view/golem.ts. */
 const PACE = 2.24 * 1.65 / 2;
 const indexes = new WeakMap<Recording, Index>();

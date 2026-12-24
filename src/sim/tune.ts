@@ -60,7 +60,7 @@ export interface SimEvent {
   testudo?: 'forms' | 'marches' | 'breaks';
   promotion?: { xp: number; title?: string };
   /** A sapper's hole: where its mouth is, which foot of a wall it goes to, and what has just become of it. */
-  hole?: { id: string; step: 'dig' | 'under' | 'lit' | 'fall' | 'filled' | 'crushed' | 'left'; at: V3; to: V3 };
+  hole?: { id: string; step: 'dig' | 'stroke' | 'fill' | 'under' | 'lit' | 'fall' | 'filled' | 'crushed' | 'left'; at: V3; to: V3; /** how much of it there is after this stroke or spadeful, 0 to 1 */ dug?: number };
   /** A deliberate cut or lever order remains visible in the timeline but is not a failure. */
   manualRelease?: true;
   /** Release cue for a load failure only. Manual cuts and unfastening stay distinct. */
