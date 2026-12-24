@@ -39,6 +39,8 @@ const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinc
 const LEANS = 1.52, NODS = .12, CLEAR = 1.35;
 /** How long the platform takes to break up, in seconds. */
 const BREAKS = 13 / HZ;
+/** How far whoever it throws as it dies is carried up over the low rail, in metres. */
+const LEAP = .75;
 /** How far its legs have stopped propping it up. They give way under it at the end of the fall, so that it is the trunk that strikes the ground. */
 const slack = (dead: number) => s(dead, FALLS / HZ - .4, FALLS / HZ);
 /** A foreleg folded under it, standing on the wrist, and a leg lying loose. Out, up, forward, heel, toes. */
@@ -180,6 +182,8 @@ function planks(mesh: AnimalModel, rig: BeastRig, burst: boolean) {
   if (burst) gone(rig.id.deck); else for (const b of BOARD) gone(rig.id[b]);
 }
 
+/** The four sides of the rail: which way it faces and runs, where it stands, from where to where. */
+const WALLS = [[0, 2, RAIL[0], RAIL[2], RAIL[3]], [0, 2, -RAIL[0], RAIL[2], RAIL[3]], [2, 0, RAIL[3], -RAIL[0], RAIL[0]], [2, 0, RAIL[2], -RAIL[0], RAIL[0]]] as const;
 /** The platform of one Dornak in this picture: how it lies, and how far down the rules have put it. */
 interface Board extends Under { at: T.Matrix4; x: number; z: number; floor: number; yaw: number; sunk: number }
 type Item = { mesh: AnimalModel; stamp: T.Vector4 };
@@ -328,6 +332,7 @@ export class Dornaks {
       if (was) { was.inv.copy(M3).invert(); was.yaw = yaw; } else this.rides.set(id, { inv: M3.clone().invert(), yaw });
       this.under = B; this.sx = x; this.sz = z; this.off = s(u, 0, .12);
       this.moved.set(point.x - fx, point.y - fy, point.z - fz); if (thrown) { this.moved.x += (x - cx) * cos + (z - cz) * sin; this.moved.z += (z - cz) * cos - (x - cx) * sin; } this.moved.multiplyScalar(k);
+      if (thrown) this.moved.y += LEAP * s(B.dead, .2, .45) * s(low * x, .42, 1.05) * (1 - s(low * x, 1.2, 2.8)); // over the low rail, not through it
       // the rules take whoever climbs down through the rail. He goes over it
       if (u >= 0) {
         const side = Math.sign(x) || 1, high = DECK - B.sunk, was = descent(u, 0, side, high), now = climbing(u, high), out = side * now[0];
@@ -349,6 +354,20 @@ export class Dornaks {
   private tip = 0; private way = new T.Vector3();
   /** Turns him as he is drawn on it. What the recording has tipped him already is not added to. */
   hang(q: T.Quaternion) { if (this.turn) q.premultiply(tiltQ.setFromAxisAngle(up, this.turn)); if (this.tip) q.premultiply(tiltQ.setFromAxisAngle(this.way, this.tip * s(1 - 2 * (q.x * q.x + q.z * q.z), 0, 1))); }
+  /** Whoever goes off it goes over the rail and not through the boards of it: how much higher he has to be with his feet here, tipped over so far. It comes and goes with how near he is to lying across it. */
+  clears(feet: T.Vector3, q: T.Quaternion, tall: number) {
+    let most = 0; point.set(0, tall, 0).applyQuaternion(q); if (point.y > tall * .97) return 0;
+    for (let i = 0; i < this.n; i++) {
+      const B = this.boards[i]; if (B.dead >= 0 || Math.hypot(feet.x - B.x, feet.z - B.z) > 4) continue;
+      M2.copy(B.at).invert(); const a = one.copy(feet).applyMatrix4(M2), d = point.set(0, tall, 0).applyQuaternion(q).add(feet).applyMatrix4(M2).sub(a);
+      for (const [across, along, wall, lo, hi] of WALLS) {
+        const k = (wall - a.getComponent(across)) / (d.getComponent(across) || 1e-6), z = a.getComponent(along) + d.getComponent(along) * k, y = a.y + d.y * k;
+        const past = Math.max(0, -k, k - 1) * tall, by = Math.max(0, lo - z, z - hi);
+        most = Math.max(most, (RAIL[1] + .16 - y) * (1 - s(past, 0, .45)) * (1 - s(by, 0, .3)) * s(y, DECK - 1, DECK - .1) / Math.max(.5, B.at.elements[5]));
+      }
+    }
+    one.set(1, 1, 1); return most;
+  }
   /** The board and the place on it of whoever `ride` was last asked about. */
   private under?: Board; private sx = 0; private sz = 0; private off = 0;
   /** Whether he holds on: told to brace, or as it goes down on its knees and the boards tip under him. */

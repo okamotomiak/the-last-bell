@@ -177,7 +177,8 @@ test('before the ram it draws well back, the platform is off the ground until it
 test('whoever it throws as it dies starts from the board as it hangs, not from where a level one would be', async () => {
   const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90); s.draw(90 + 42); const low = DECK - .9;
 const off = (x: number) => { s.view.ride('one', s.a[0] + x, low, s.a[2] - .4); return s.view.moved.y; }, by = (x: number) => off(x) - off(-x);
-  assert.ok(by(1.4) < .8 * by(.75) && by(.75) < -.4, `the low side hangs ${by(.75).toFixed(2)} m, and ${by(1.4).toFixed(2)} once he is over the rail`);
+  // further out he is on his way up over the rail, see LEAP
+  assert.ok(by(.4) < .8 * by(.2) && by(.4) < -.2, `the low side hangs ${by(.4).toFixed(2)} m, and ${by(.2).toFixed(2)} nearer the middle`);
 });
 
 test('dead it lies on its cheek, and no board of the platform goes through its body', async () => {
