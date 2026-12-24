@@ -85,6 +85,7 @@ const Qs = { pelvis: 9, spine1: 13, spine2: 17, chest: 21, neck: 25, head: 29, c
 type Joint = keyof typeof Qs | 'shR' | 'shL';
 
 const JOINTS = [...Object.keys(Qs), 'shR', 'shL'] as Joint[], ARMLESS = JOINTS.filter(s => !/^(clav|ua|fa|ha)/.test(s));
+const WAS = Object.fromEntries(JOINTS.map(s => [s, new T.Matrix4()])) as Record<Joint, T.Matrix4>;
 
 type Folk = keyof typeof STRIDES;
 type Take = Folk | 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant' | 'pike' | 'stalk' | 'level' | 'dash' | 'lope';
@@ -134,7 +135,6 @@ const shares = (o: Shares) => Float32Array.from(CLIPS, (_, i) => o[NAMES[i]!] ??
 const manner = (walk: Shares, jog: Shares, run: number, upper?: Shares, keep = 0, slow?: Shares, under = 0): Manner => ({ slow: slow && shares(slow), under, walk: shares(walk), jog: shares(jog), run, upper: upper && shares(upper), keep });
 const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
 const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
-const brute = manner({ heavy: 1 }, { jog: .4, heavy: .6 }, 1.61, { heavy: 1 }, .4);
 const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, walk: .5 }, .3);
 const pike = manner({ pike: 1 }, { jog: 1 }, 2.75); // his own march, with the pike across his body: he hurries in long steps and does not trot under four metres of ash
 const sly = manner({ stalk: 1 }, { dash: 1 }, 1.66); // her own walk and run
@@ -151,7 +151,7 @@ const manners: Record<string, Manner | undefined> = {
   'ladder:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Front', 1.05), 'ladder+:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Rear', 1.05), mason: own1('mason.Walk', 'mason.Run', 1.75), crew, villager: house('villager.Walk_Brisk'),
   goodwife: house('villager.Walk_Brisk'), 'goodwife+': house('villager.Strut'), man: house('farmer.Walk_Axe'), 'man+': house('farmer.Strut'), 'goodwife:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3), 'man:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3),
   'goodwife:carry': lugs('villager.Carry_Sheaf'), 'goodwife:water': lugs('villager.Carry_Bucket'), 'man:carry': lugs('farmer.Carry_Sack'), 'man:water': lugs('villager.Carry_Bucket'),
-  guard: soldier, footman: soldier, captain: own1('captain.March', 'captain.Run', 1.66), knight: soldier, crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: burdened, orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, powderGoblin: own1('goblin.Sneak', 'goblin.Torch_Run', 1.6), necromancer: burdened, troll: brute, zombie: dead };
+  guard: soldier, footman: manner({ 'footman.Walk': .55, walk: .15, march: .3 }, { 'footman.Run': .25, jog: .75 }, 1.66), captain: own1('captain.March', 'captain.Run', 1.66), knight: own1('knight.Walk', 'knight.Run', 1.6), crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: own1('axeman.Walk', 'axeman.Run', 1.72), 'axeman:strike': own1('axeman.Advance', 'axeman.Run', 1.72), archer: own1('archer.Walk', 'archer.Run', 1.75), bowman: own1('bowman.Walk', 'bowman.Run', 1.75, 'bowman.Stalk', .8), torch: own1('torch.Chase', 'torch.Run', 2, 'torch.Walk', .95), orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, powderGoblin: own1('goblin.Sneak', 'goblin.Torch_Run', 1.6), necromancer: burdened, troll: own1('troll.Walk', 'troll.Run', 1.9), zombie: dead };
 
 const found = new Map<string, Manner | undefined>();
 /** The nearest thing on the list: their own way at this act, anybody's of their kind, or just how their kind walks. */
@@ -205,7 +205,7 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
   }
 }
 /** How long a person's steps are beside the recorded ones. The dead are in no hurry. */
-export const stepOf = (seed: number, type?: string) => (type === 'ladder' ? 1 /* those under one ladder keep apart by as much all the way */ : .95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : type === 'stealthGrappler' ? 1.02 : type === 'powderGoblin' ? 1.15 : 1);
+export const stepOf = (seed: number, type?: string) => (type === 'ladder' ? 1 /* those under one ladder keep apart by as much all the way */ : .95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'stealthGrappler' ? 1.02 : type === 'powderGoblin' ? 1.15 : 1);
 /** Those who come side by side or under one ladder start this much of a stride after the one before them. */
 const CREW: Partial<Record<string, number>> = { ladder: .7, orc: .38 };
 /** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
@@ -371,7 +371,7 @@ export class Gait {
   private w = Object.fromEntries(JOINTS.map(k => [k, new T.Matrix4()])) as Record<Joint, T.Matrix4>;
   /** How much of the recording shows, in the legs and above them. */
   private weight = 0;
-  private high = 0;
+  high = 0;
 
   /** How firmly each boot stands, right then left. */
   readonly stand = new Float32Array(2);
@@ -466,6 +466,23 @@ export class Gait {
     }
     this.swing = arms ? T.MathUtils.clamp((this.ahead(w.uaR) - this.ahead(w.uaL)) / 2 * own.swing, -.8, .8) : 0;
     for (const s of arms ? JOINTS : ARMLESS) w[s].premultiply(feet);
+  }
+  /** The whole body out of one row of a fight, on the ground that `feet` names: hips, both ankles and how every part is turned, just as they are. weight: how much of it shows, over the stride he still has if he does. The legs are left to the drawer, who has set them down already. See brawl.ts. */
+  act(feet: T.Matrix4, from: ArrayLike<number>, weight: number, strides = false) {
+    if (!strides) this.weight = this.high = 0; const all = 1 - (1 - this.weight) * (1 - weight), high = 1 - (1 - this.high) * (1 - weight), w = this.w; if (weight < 1) for (const s of JOINTS) WAS[s].copy(w[s]); this.weight = all; this.high = high; const child = (s: keyof typeof Qs, parent: Joint, x: number, y: number, z: number) => w[s].compose(O.set(x, y, z).applyMatrix4(w[parent]), Q.fromArray(from, Qs[s]), S.setScalar(1));
+    w.pelvis.compose(O.fromArray(from, 0), Q.fromArray(from, Qs.pelvis), S.setScalar(1));
+    child('spine1', 'pelvis', 0, .1, 0); child('spine2', 'spine1', 0, .14, 0); child('chest', 'spine2', 0, .13, 0); child('neck', 'chest', 0, .13, 0); child('head', 'neck', 0, .08, .01);
+    for (const r of [true, false]) {
+      const side = r ? -1 : 1, clav = r ? 'clavR' : 'clavL', ua = r ? 'uaR' : 'uaL', fa = r ? 'faR' : 'faL', th = r ? 'thR' : 'thL', sh = r ? 'shR' : 'shL', ft = r ? 'ftR' : 'ftL';
+      child(clav, 'chest', side * .035, .08, .01); child(ua, clav, side * .215, .03, -.01); child(fa, ua, 0, -.27, 0); child(r ? 'haR' : 'haL', fa, 0, -.255, 0);
+      O2.set(side * .105, .01, 0).applyMatrix4(w.pelvis); X.set(1, 0, 0).applyQuaternion(Q.fromArray(from, Qs[th])); twoBone(w[th], w[sh], O2, D.fromArray(from, r ? 3 : 6), 1); child(ft, sh, 0, -SHIN, 0); child(r ? 'toR' : 'toL', ft, 0, TOE_Y, TOE_Z);
+    }
+    for (const s of JOINTS) { w[s].premultiply(feet); const k = Qs[s as 'thR'] >= LEGS || s === 'shR' || s === 'shL' ? 1 : weight / (s === 'pelvis' ? all : high); if (k < 1) { w[s].decompose(O2, Q2, S2); WAS[s].decompose(O, Q, S); w[s].compose(O.lerp(O2, k), Q.slerp(Q2, k), S); } }
+  }
+  /** And one of its legs, over how that one stands. */
+  steps(right: boolean, leg: Leg, weight: number) {
+    this.ease(leg.thigh, right ? 'thR' : 'thL', weight); this.ease(leg.shin, right ? 'shR' : 'shL', weight);
+    this.ease(shift(leg.heel, 0, -SHIN, 0), right ? 'ftR' : 'ftL', weight); shift(leg.heel, 0, SHIN, 0); this.ease(shift(leg.toe, 0, TOE_Y - SHIN, TOE_Z), right ? 'toR' : 'toL', weight); shift(leg.toe, 0, SHIN - TOE_Y, -TOE_Z);
   }
   /** Radians an arm points ahead of straight down, seen from the chest. */
   private ahead(arm: T.Matrix4) {

@@ -15,6 +15,30 @@ test('two ladders up: nobody queues at one while the other stands idle', () => {
     assert.equal(over.size, 2, `seed ${seed}: both ladders are climbed`); assert.ok([...over.values()].every(m => m.size > 5), [...over.values()].map(m => m.size).join()); assert.ok(idle < 90, `${idle} ticks with a ladder nobody used`); r.sim.free();
   }
 });
+test('a second wall: they go over the first, take ladders along and climb the next', () => {
+  for (const seed of [1, 2]) {
+    const b = bp([1.6, -3].flatMap(z => Array.from({ length: 3 }, () => row('stone', 40, -9.75, 0.5, z, 90)).flat())); b.seed = seed; let hauled = 0, step = 0; const last = new Map<string, number[]>(), over = new Set<string>();
+    const r = run(b, yard([G('ladder', 8), G('footman', 10), G('shield', 10)], { terrain: [], duration: 90 }), {}, s => {
+      for (const l of s.units.ladders.list) { const p = s.pos(l.b), q = last.get(l.id); if (l.state === 'over') { hauled++; if (q) step = Math.max(step, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); } last.set(l.id, p); }
+      for (const u of s.units.raiders) if (u.climb && u.climb.link.via[0][2] < 1) over.add(u.type);
+    });
+    assert.ok(hauled > 0, `seed ${seed}: a ladder is taken over`); assert.ok(step < 0.2, `it moved ${step.toFixed(2)} m in one tick`); assert.ok(over.has('shield') && over.has('footman'), [...over].join()); assert.ok(r.events.some(e => e.type === 'captured'), r.result?.reason); r.sim.free();
+  }
+});
+test('a carrier does not wait for ever beside a ladder that leads nowhere', () => {
+  const b = bp([1.6, -3].flatMap(z => Array.from({ length: 3 }, () => row('stone', 40, -9.75, 0.5, z, 90)).flat())); b.seed = 1; let first = '', moved = false;
+  const r = run(b, yard([G('ladder', 4), G('footman', 6)], { terrain: [], duration: 60 }), {}, s => {
+    const L = s.units.ladders.list; first ||= L.find(l => l.state === 'up')?.id ?? '';
+    const f = L.find(l => l.id === first); if (f?.spot) s.nav.blocked[1][f.spot.b] = 1; // where it lands is shut
+    if (first && L.some(l => l.id !== first && (l.state === 'raising' || l.state === 'up'))) moved = true;
+  });
+  assert.ok(first, 'one goes up'); assert.ok(moved, 'the other goes up somewhere else'); r.sim.free();
+});
+test('nobody crowds into a gap between two walls that has no room', () => {
+  const b = bp([1.6, 0.1].flatMap(z => Array.from({ length: 3 }, () => row('stone', 40, -9.75, 0.5, z, 90)).flat())); let most = 0;
+  const r = run(b, yard([G('ladder', 2), G('footman', 30)], { terrain: [], duration: 40 }), {}, s => { most = Math.max(most, s.units.raiders.filter(u => u.z > 0.35 && u.z < 1.35 && u.y < 1.5 && u.state !== 'down').length); }, 40);
+  assert.ok(most <= 26, `${most} in there`); r.sim.free();
+});
 test('an archer looks past hidden raiders to one in plain sight', () => {
   const b = bp(Array.from({ length: 4 }, () => row('stone', 8, -6, 0.5, 0, 90)).flat()); man(b, 'archer', -4, -4); let shot = 0;
   const r = run(b, yard([G('footman', 1, 999)], { terrain: [], duration: 12 }), {}, s => { if (s.tick === 60) { for (let i = 0; i < 8; i++) s.units.recruit('footman', -5.6 + i * 0.4, 1.2); s.units.recruit('footman', 6, 4).mem.seen = 1; } still(s); const u = s.units.home[0], f = s.units.find(u.mem.mark as string); if (f?.mem.seen) shot++; }, 12);

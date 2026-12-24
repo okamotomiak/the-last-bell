@@ -432,7 +432,7 @@ unit('knight', [], {
 unit('pikeman', [['Reach', '3 m, only straight ahead']], {
   what: 'A soldier with a pike almost four metres long. Two ranks of them can stop a charge.',
   how: ['Pikemen plant their feet and turn to whatever comes straight at them. Horses, wargs and anything that runs at the points gets hurt the most.', 'A pike is slow to turn. From the side, or right up close, it is only a long stick.'],
-  steps: ['In Survival, hold wave 6. In The Long Siege, research Pike drill.', 'Set two or three side by side across a gate or a gap, and a second rank just behind them.', 'Put a guard on each flank.'],
+  steps: ['In Survival, hold wave 6. In The Long Siege, research Pike drill.', 'Set two or three side by side across a gate or a gap, and a second rank just behind them.', 'In a siege, select several and press Pike wall. They form two ranks and hold them. Press Group to give them a number, so you can call them back at once.', 'Put a guard on each flank.'],
   good: ['A straight lane with walls on both sides', 'Horses, wargs, trolls and the Dornak'], bad: ['Bowmen, who never come within reach', 'Anyone who gets round the side', 'Boulders'], also: ['guard', 'warg', 'mountedArcher'],
   know: { text: 'In 1391 the lord of Milan ordered that a pike must be at least ten feet long. Pikes went on growing after that.', source: 'Wikipedia, Pike (weapon)', url: 'https://en.wikipedia.org/wiki/Pike_(weapon)' },
 });
@@ -494,7 +494,7 @@ raider('orcbow', [['Army', 'Fantasy']], {
 });
 raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
   what: 'One sweep of the club can send several defenders flying. Knights take less damage and land closer.',
-  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.'],
+  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.'],
   steps: ['Watch the shoulders turn as the club comes up.', 'Each blow takes a big bite out of the post.', 'The troll steps through when the timber gives way.'],
   good: ['Timber walls without a second line', 'Defenders bunched together'],
   bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot'], also: ['orc', 'snare', 'archer'],
@@ -542,7 +542,7 @@ raider('shield', [], {
 });
 raider('ladder', [['Wall height', `up to ${m(TOP)}, or ${m(GREAT)} at a great castle`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {
   what: 'A raider who carries a ladder. Two together carry it faster.',
-  how: ['He looks for a wall that the ladder can top, with somewhere to climb down behind. Once it is up, everyone uses it.', 'A ladder can also lie flat across a narrow moat as a bridge.'],
+  how: ['He looks for a wall that the ladder can top, with somewhere to climb down behind. Once it is up, everyone uses it.', 'A ladder can also lie flat across a narrow moat as a bridge.', 'If there is another wall behind, some of them take their ladder over with them and use it again.'],
   steps: ['He carries the ladder to the wall he has chosen.', 'He raises it against the top. This takes a few seconds.', 'He climbs, and the others follow.'],
   good: ['Stone walls with nobody on top', 'Low decks', 'A narrow moat'],
   bad: ['A guard on the wall, who pushes the ladder off', 'Archers while he is carrying or climbing', 'A wall too high for the ladder'], also: ['ladder', 'guard', 'stone'],
@@ -622,12 +622,12 @@ raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', '
   bad: ['Shoot it early. It has little health', 'Hit it once while the fuse burns', 'Leave a step of space between your people', 'Mend cracked stone before the next one comes'], also: ['archer', 'pikeman', 'caltrops'],
   know: { text: 'A petard was a small bomb for blowing in gates. To be hoist with your own petard means to be lifted into the air by your own bomb. Shakespeare used it in Hamlet.', source: 'Wikipedia, Petard', url: 'https://en.wikipedia.org/wiki/Petard' },
 });
-raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying about']], {
+raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying about'], ['Club', 'Any fallen post or beam']], {
   what: 'A mountain of a man who tidies up your rubble by throwing it at you.',
-  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'With no stones to pick up it walks to the wall and uses its fists.'],
+  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'If a fallen post or beam lies nearer, it picks that up instead and keeps it as a club. The club breaks a wall about twice as fast as its fists do.', 'With nothing to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.'],
   steps: ['It walks to a fallen stone.', 'It lifts in stages: knees, lap, chest, and up.', 'The stone flies like one from a catapult.'],
   good: ['A field full of broken wall', 'Tall walls with no braces'],
-  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble between waves', 'Ballista bolts and mangonel stones'], also: ['catapult', 'brace', 'troll'],
+  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones'], also: ['catapult', 'brace', 'troll'],
   know: { text: 'The basalt columns of the Giant’s Causeway in Northern Ireland fit together so neatly that people said a giant, Finn McCool, had built them.', source: 'Wikipedia, Giant', url: 'https://en.wikipedia.org/wiki/Giant' },
 });
 raider('necromancer', [['Army', 'Fantasy'], ['Raises', 'Each of the fallen once']], {

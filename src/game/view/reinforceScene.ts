@@ -3,6 +3,7 @@ import type { Show, Anim } from './show.ts';
 import { tip } from './show.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { bodyShape } from '../../sim/roster.ts';
+import { CLUBS, GRAB, GRIPS, POUND, SMASH } from '../../sim/clubs.ts';
 import { DOES, TAKES } from '../../sim/irregulars.ts';
 import { RELOAD, SPAN, WINDS } from '../../sim/spanning.ts';
 import { MOUNTS, SEAT, SEATED, type Rider } from '../../sim/saddle.ts';
@@ -38,6 +39,17 @@ export function reinforceScene(g: Show, only: string) {
       const drop = sky ? 3 : 0, s = Math.max(0, t - 1), fallen = Math.min(drop, 4.9 * s * s); a[1] += drop - fallen; if (s > 0) { const q = Math.min(1, s * 2); tip(a, [0, 0, 1], 1.5 * q); a[1] -= hh * q * (fallen >= drop ? 1 : 0); a[8] = ANIM.down; a[9] = 0; } else if (sky) a[8] = ANIM.wall + .5;
     });
     if (act === 'die') { g.wound(1, id, 'body', 'cut', { last: true }); g.at(1, 'down', id, [0, y, 0]); }
+  }
+  // The siege giant at a wall: giant-club picks up a pole, walks and breaks stones with it, giant-pound uses his fists, on a wall as high as he is or, with giant-low, on what is left of one. giant-smash is the club on people.
+  if (who === 'giant' && (act === 'club' || act === 'smash' || act === 'pound' || act === 'low')) {
+    const { r, hh } = bodyShape('siegeGiant'), y = r + hh, armed = act === 'club' || act === 'smash', near = armed ? 2 : 1.25, wall = 6, k = g.pieces.length, begins = armed ? 5.6 : 1, T = armed ? SMASH : POUND, rows = act === 'smash' ? 0 : act === 'low' ? 2 : 6;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < 5; i++) g.put('stone', (i - 2) * .91, wall + .25, 0, { y: .25 + j * .502 }); if (rows) g.tie('mortar', g.pieces.slice(k).map(p => p.id));
+    const id = g.body('unit', 'siegeGiant', 'raid', [r, hh, r], [0, y, wall - near], 0, (t, a) => {
+      const u = (t - .6) * HZ; if (armed && t < begins) { a[2] -= Math.max(0, Math.min(3.2, (begins - .4 - t) * 1.1)); a[8] = u < 0 ? ANIM.move : u < GRAB ? CLUBS.grab + clamp(u / GRAB) : ANIM.move + CLUBS.bears; return; }
+      const n = (t - begins) * HZ / T; if (n >= 0) a[8] = (armed ? act === 'smash' ? CLUBS.smash : CLUBS.breach : CLUBS.pound) + clamp(n % 1);
+    });
+    if (armed) { const log = g.body('log', 'post', 'home', [.2, 2.4, .2], [.1, .2, wall - near - 2.2], 0, (_, a) => tip(a, [0, 0, 1], 1.45)), e = g.events.length; g.at(.6 + GRAB * GRIPS / HZ, 'grab', id, [0, .2, 1.8], 1500, log); g.events[e].club = 'takes'; }
+    if (rows) for (let i = 0; i < 6; i++) g.at(begins + (i + .55) * T / HZ, 'chop', id, [0, rows > 2 ? 2 : .9, wall], 1500, g.pieces[k].id); return g;
   }
   // People: <name>-go walks, <name>-<act> does that one thing over and over, <name>-die falls. Riders: -go, -shoot, -charge, -strike.
   const folk = ({ sapper: 'sapper', grappler: 'stealthGrappler', goblin: 'powderGoblin', giant: 'siegeGiant', necro: 'necromancer' } as const)[who];

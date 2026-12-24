@@ -24,7 +24,7 @@ export const RAIDERS: Record<Fighter, Who> = {
   mountedArcher: { name: 'Mounted archer', many: 'mounted archers', line: 'Circles out in the open and shoots on the move. Narrow ground stops the horse.' },
   batSwarm: { name: 'Bat swarm', many: 'bat swarms', line: 'Flies in the faces of archers who stand close together and spoils a volley. It hardly hurts anyone.' },
   powderGoblin: { name: 'Powder goblin', many: 'powder goblins', line: 'Runs at a crowd or a weak wall with a keg on its back. One hit in time puts the fuse out.' },
-  siegeGiant: { name: 'Siege giant', many: 'siege giants', line: 'Picks up loose stone and throws it at the next wall. Hurt it while it lifts and it drops the stone. Clear the rubble.' },
+  siegeGiant: { name: 'Siege giant', many: 'siege giants', line: 'Picks up loose stone and throws it at the next wall. A fallen post becomes its club, and with nothing at hand it uses its fists. Clear the rubble.' },
   necromancer: { name: 'Necromancer', many: 'necromancers', line: 'Rings a cracked bell to raise the fallen of both sides, each once. Any hit breaks the ringing off.' },
   harpy: { name: 'Harpy', many: 'harpies', line: 'Hunts archers first and carries off whoever stands alone. Keep them in pairs.' },
   wyvern: { name: 'Wyvern', many: 'wyverns', line: 'Lands beside a ballista or mangonel, scatters its crew and tears it apart. It has to land to hurt anyone.' },

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
 import { WALL, ghosts, place, suspensionPreview } from '../src/game/editing.ts';
 import { snapBraces } from '../src/game/swing.ts';
-import { deleteTrapPlan, extractTrap, loadTrapPlans, previewTrap, saveTrapPlan } from '../src/game/trapPlans.ts';
+import { deleteTrapPlan, extractTrap, loadTrapPlans, planIssue, previewTrap, saveTrapPlan } from '../src/game/trapPlans.ts';
 import { plan } from '../src/sim/layout.ts';
 import { cost, parseBlueprint } from '../src/sim/model.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
@@ -186,4 +186,12 @@ test('named plans persist through the shared IndexedDB store, replace by name, a
   assert.equal(saved[0].pieces.length, 6);
   assert.equal(await deleteTrapPlan('Gate'), true);
   assert.deepEqual(await loadTrapPlans(), [long]);
+});
+
+test('the yard says why it will not take a plan before it is in hand', () => {
+  const saved = extractTrap(swing(), 'beam-1', 'Sweep')!;
+  const village = { stock: { stone: 0, wood: 0, food: 0 }, known: [] };
+  assert.equal(planIssue(saved, sc), null);
+  assert.equal(planIssue(saved, { ...sc, allowed: sc.allowed.filter(k => k !== 'beam') }), 'Unavailable in this yard');
+  assert.match(planIssue(saved, sc, village)!, /^Needs .+ in Ideas$/);
 });

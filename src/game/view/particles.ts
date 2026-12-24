@@ -12,6 +12,8 @@ import { Climbs } from './zombearMotion.ts';
 import { ARMED, BEATS, STUMPS, fateAt, closed, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
 import { floorUnder, tornOff, type Loss } from './creatureLimbs.ts';
 import { jerked, maw, teeth } from './bites.ts';
+import { pulledDown, woundIn } from './brawl.ts';
+import { hulk } from '../../sim/roster.ts';
 import { STRIKES, bowled, grounded, lifted, shoved } from './deaths.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
@@ -151,6 +153,8 @@ const HE = new Float32Array(POSE);
 function bark(r: Recording, e: { from: number; to: number; tick: number }, at: readonly number[]) {
   if (!pose(r, e.from, e.tick, frameAt(r, e.tick), HE)) return at; const x = HE[0] - at[0], z = HE[2] - at[2], by = (r.bodies[e.to]!.dims[0] + .04) / Math.max(.1, Math.hypot(x, z)); return [at[0] + x * by, at[1], at[2] + z * by];
 }
+/** Where each drop left a warg's teeth, by the bite and the tick. */
+const MOUTHS = new WeakMap<object, Map<number, [number, number, number]>>();
 export class Particles {
   mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
@@ -374,12 +378,12 @@ export class Particles {
   }
   /** The siege giant goes down: earth from under the knee, and then all along the length of him. */
   private topple(r: Recording, b: BodyMeta, tick: number) {
-    const down = indexOf(r).down.get(b.id), q = this.buf, { slot, id } = b; if (down === undefined || tick < down + STRIKES || tick > down + 600) return; const s = (tick - down - STRIKES) / HZ;
-    if (s < 1.6 && pose(r, slot, down, frameAt(r, down), q)) { const p = [q[0], Math.max(.05, q[1] - 2), q[2]]; this.dust(p, s, down, this.reduced ? 5 : 14, cDUST, 2, .8, .5, .5, 1.3); this.chips(p, s, down, this.reduced ? 2 : 10, cDUST, 2.6, .05); }
+    const down = indexOf(r).down.get(b.id), q = this.buf, { slot, id } = b; if (down === undefined || tick < down || tick > down + 600) return; const s = (tick - down - STRIKES) / HZ, pulled = pulledDown(indexOf(r), slot, down);
+    if (!pulled && s >= 0 && s < 1.6 && pose(r, slot, down, frameAt(r, down), q)) { const p = [q[0], Math.max(.05, q[1] - 2), q[2]]; this.dust(p, s, down, this.reduced ? 5 : 14, cDUST, 2, .8, .5, .5, 1.3); this.chips(p, s, down, this.reduced ? 2 : 10, cDUST, 2.6, .05); }
     const at = grounded(r, id); if (at === undefined || tick < at || tick > at + 120 || !pose(r, slot, at, frameAt(r, at), q)) return;
-    const u = (tick - at) / HZ, x = 2 * (q[3] * q[4] - q[6] * q[5]), z = 2 * (q[4] * q[5] + q[6] * q[3]), n = this.reduced ? 10 : 40, out = 1.9 * (1 - Math.exp(-3 * u));
-    for (let i = 0; i < n; i++) { const along = ((i + hash(at, i)) / n * 2 - 1) * 2.1, side = i % 2 ? 1 : -1, far = side * (.55 + .4 * hash(at, i + 40) + out); this.dust([q[0] + x * along + z * far, Math.max(.05, q[1] - .3), q[2] + z * along - x * far], u, at * 7 + i, 1, cDUST, .7, .9 + .8 * hash(at, i + 80), .72, .8, 1.7); }
-    this.chips([q[0] + x, Math.max(.05, q[1] - .3), q[2] + z], u, at, this.reduced ? 4 : 22, cDUST, 4, .06);
+    const u = (tick - at) / HZ, low = pulled ? sole(q, b.dims) + .05 : Math.max(.05, q[1] - .3), a = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), x = pulled ? Math.sin(a) : 2 * (q[3] * q[4] - q[6] * q[5]), z = pulled ? Math.cos(a) : 2 * (q[4] * q[5] + q[6] * q[3]), n = pulled ? this.reduced ? 5 : 16 : this.reduced ? 10 : 40, out = 1.9 * (1 - Math.exp(-3 * u));
+    for (let i = 0; i < n; i++) { const along = ((i + hash(at, i)) / n * 2 - 1) * 2.1, side = i % 2 ? 1 : -1, far = side * (.55 + .4 * hash(at, i + 40) + out); this.dust([q[0] + x * along + z * far, low, q[2] + z * along - x * far], u, at * 7 + i, 1, cDUST, .7, (.9 + .8 * hash(at, i + 80)) * (pulled ? .6 : 1), .72, .8, 1.7); }
+    this.chips([q[0] + x, low, q[2] + z], u, at, this.reduced ? 4 : 22, cDUST, 4, .06);
   }
   /** Earth goes forward from under both forepaws as it digs them in. */
   private brakes(r: Recording, tick: number) {
@@ -585,7 +589,8 @@ export class Particles {
         }
       }
       if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
-        const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
+        const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off; let y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45); const v = w.how === 'arrow' ? 1 : 1.7;
+        const near = hulk(b.type) ? woundIn(ix, slot, opens, w.part, (b.dims[0] + b.dims[1]) * 2 / 1.74) : undefined; if (near) { [q[0], y, q[2]] = near; }
         // it runs off whoever is up there and rains down
         if (torn && !w.last && !this.reduced) for (let j = 1; j < 9; j++) { const t = w.tick + j * 11; if (tick >= t && tick < t + 70 && t < (ix.down.get(b.id) ?? Infinity) && pose(r, slot, t, frameAt(r, t), afloat)) this.chips([afloat[0], afloat[1] - .15, afloat[2]], (tick - t) / HZ, k + 300 + j, 3, red, .5, .036); }
         if (held || torn && !FLYERS.has(b.type ?? '') && ix.wounds.get(w.id)?.some(o => o.off && !o.last && o.tick === w.tick) /* see gush */) continue; /* see parts */ if (fate?.hung) { this.struck(r, fate, slot, tick, k, yaw, dry(fate, w)); continue; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big && fate?.falls && !under ? 8 : big ? 44 : w.last ? 22 : torn ? this.reduced ? 14 : 38 : 14, red, big ? 2.5 : torn ? 2.3 : 1.8, big ? 0.03 : w.last ? 0.034 : torn ? .042 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
@@ -620,6 +625,13 @@ export class Particles {
   private losses(r: Recording, tick: number) {
     for (const w of r.wounds ?? []) { if (w.tick > tick) break; if (!w.off || w.old || w.last || tick - w.tick > 6 * HZ) continue; const f = tornOff(r, w.id, tick).find(l => l.wound === w), slot = indexOf(r).slot.get(w.id); if (f && slot !== undefined) this.gush(r, f, slot, w.id + f.off, tick); }
   }
+  /** Where the teeth were as a drop left them at `t`: where they were seen, or about there after a jump. */
+  private mouth(r: Recording, f: Fate, t: number, tick: number): [number, number, number] | undefined {
+    const m = f.maul!, guess = maw(r, f, t), raw = m.dog ? undefined : STUMPS.get(m.by + ' jaws'); if (!guess || !raw) return guess;
+    let at = MOUTHS.get(m); if (!at) MOUTHS.set(m, at = new Map());
+    if (raw.tick === tick && tick - t < 2 && !at.has(t)) at.set(t, [raw.x, raw.y, raw.z]);
+    return at.get(t) ?? guess;
+  }
   /** What the worst deaths add: a wide burst, a pumping stump, and a splash where a falling body lands. */
   private spurts(r: Recording, tick: number) {
     const ix = indexOf(r);
@@ -639,7 +651,7 @@ export class Particles {
       // what comes off leaves a trail, and so does what the beast runs off with
       if (f.off && !m) { const up = partHeight(f), end = tossed(f, tick, up); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } }
       for (const [x, z, at, size] of f.wash ?? []) if (tick > at) this.splash([x, 0, z], (tick - at) / HZ, k + at, size);
-      if (m?.torn) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { const p = tick > t + 60 ? undefined : maw(r, f, t); if (p) this.chips(p, (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); }
+      if (m?.torn) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { const p = tick > t + 60 ? undefined : this.mouth(r, f, t, tick); if (p) this.chips(p, (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); }
       // a rock is dusty: it shows at the first touch, over the head it comes down on
       if (f.flat && f.slow === ROCK && s >= 0 && s < 1) { const p = at(f.tick, 0, 0.86); if (p) { this.dust(p, s + 0.07, k + 12, 14, cSTONE, 0.95, 0.36, 0.85, 0.1, 0.8); } }
       // a deck strikes the head first. What runs out along the ground comes once the body has folded up under it
@@ -668,7 +680,7 @@ export class Particles {
   private parts(r: Recording, f: Fate, tick: number, k: number, stump: (t: number) => number[] | null, dx: number, dz: number) {
     for (let j = 0; j < 6; j++) {
       const t = f.tick + j * 2, s = (tick - t) / HZ, n = 9 - j; if (s < 0) break;
-      const a = stump(t), b = maw(r, f, t), was = b && maw(r, f, Math.max(f.tick, t - 2)), on = b && was ? [(b[0] - was[0]) * 12, (b[2] - was[2]) * 12] : [0, 0];
+      const a = stump(t), b = this.mouth(r, f, t, tick), now = maw(r, f, t), was = now && maw(r, f, Math.max(f.tick, t - 2)), on = now && was ? [(now[0] - was[0]) * 12, (now[2] - was[2]) * 12] : [0, 0];
       if (a) this.chips(a, s, k + 40 + j, n + 4, cBLOOD, 1.2, .046, dx * .7, .2, dz * .7);
       if (b) this.chips(b, s, k + 50 + j, n, cBLOOD, .8, .046, on[0], 0, on[1]);
       if (!j) for (const p of [a, b]) if (p) this.dust(p, s, k + 3, 3, cMIST, .1, .17, .4, -.5, .3);

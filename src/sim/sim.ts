@@ -1,3 +1,4 @@
+import { hulk } from './roster.ts';
 import { observe, credit, type Observations } from './scouting.ts';
 import type { Supply } from './ammunition.ts';
 import type { RaiderType as RaidKind } from './model.ts';
@@ -49,6 +50,7 @@ export interface Body extends BodyMeta {
   timberSection?: number;
   /** The first owner survives fragment splitting and save/load. */
   origin?:string; salvaged?:boolean;
+  /** A log in a giant's hands: in nobody's way until he drops it. */ held?: boolean;
   rb: RB; col: RAPIER.Collider; home: V3; up0: V3; shifted: boolean; load: number; crush: number; /** Weight borne from below and from above, N. Lines pull on their own. */ press: [number, number]; hung: [number, number];
   rest: Map<number, { F: number; t: number }>; fresh: Blow | null; sustain: number; gone: boolean;
   /** 0 sound, 1 about to fail. Chops, burns and knocks add up here. */
@@ -247,7 +249,7 @@ export class Simulation {
     else if (cmd.type === 'rig') this.rigging.configure(cmd.id, cmd.rig);
     else if (cmd.type === 'releaseLogs') this.traps.order(cmd.id, cmd.cancel);
     else if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
-    else if (cmd.type === 'move') { march(this.units, this.s.village || this.s.id === 'survival' ? cmd.ids : cmd.ids.filter(i => i.startsWith('griffinKnight')), cmd.x, cmd.y, cmd.z); this.forceFrame = true; }
+    else if (cmd.type === 'move') { march(this.units, this.s.village || this.s.id === 'survival' ? cmd.ids : cmd.ids.filter(i => i.startsWith('griffinKnight')), cmd.x, cmd.y, cmd.z, !!cmd.form?.again, cmd.form); this.forceFrame = true; }
     else if (cmd.type === 'stance') { o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
     else if (cmd.type === 'fire') { o.fire = cmd.on; say(cmd.on ? 'Order: use fire arrows' : 'Order: plain arrows'); }
@@ -1208,7 +1210,7 @@ export class Simulation {
     this.cartTracks.length = 0;
     const solids: Solid[] = [], n = this.nav;
     for (const b of this.bodies) {
-      if (b.gone || b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'trap' || b.kind === 'bolt') continue;
+      if (b.gone || b.held || b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'trap' || b.kind === 'bolt') continue;
       if (b.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined) {
         const t = trackFor(b.fitting, b.dims, this.machines.state(b.id)?.brokenRails);
         this.cartTracks.push(t);
@@ -1224,7 +1226,7 @@ export class Simulation {
     }
     n.crowd.fill(0);
     for (const r of this.units.list) { if (r.b.gone || r.state === 'down') continue; const p = r.b.rb.translation(), c = n.cell(p.x, p.z); if (c < 0) continue; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const m = c + dj * n.w + di; if (m >= 0 && m < n.n) n.crowd[m] += 0.35; } }
-    const first = !n.giants && this.units.list.some(u => u.type === 'troll'); if (first) n.giants = true;
+    const first = !n.giants && this.units.list.some(u => hulk(u.type)); if (first) n.giants = true;
     const vast = !n.colossi && this.units.list.some(colossal); if (vast) n.colossi = true;
     const claws = !n.tall && this.units.list.some(u => u.type === 'zombear'); if (claws) n.tall = true; // it hunts under decks and on them
     if (n.rebuild(solids, this.tick) || first || vast || claws) this.navChangedAt = this.tick;

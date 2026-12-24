@@ -150,7 +150,7 @@ export function Picked({ children }: { children?: ReactNode }) {
   const away = useMemo(() => { const m = small() && r?.bodies.find(x => x?.id === sel), p = m && placeAt(r!, m.slot, frameAt(r!, player.cursor)), at = p && onScreen(p); return !!at && (innerWidth > innerHeight ? at[0] < 0.5 : at[1] > 0.45); }, [sel, r]);
   if (!sel || !r) return null; const squad = phase === 'run' ? squadOf(useGame.getState()) : [];
   if (squad.length > 1) { const n = new Map<string, number>(); for (const i of squad) { const k = i.split('-')[0]; n.set(k, (n.get(k) ?? 0) + 1); } return (
-    <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected soldiers"><header><Icon n="people" /><b>{squad.length} soldiers</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header><p>{[...n].map(([k, v]) => `${v} ${v === 1 ? k : MANY[k as UnitKind] ?? k}`).join(', ')}</p><Squad kinds={[...n.keys()]} /></aside>); }
+    <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected soldiers"><header><Icon n="people" /><b>{squad.length} soldiers</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header><p>{[...n].map(([k, v]) => `${v} ${v === 1 ? k : MANY[k as UnitKind] ?? k}`).join(', ')}</p><Squad kinds={[...n.keys()]} many /></aside>); }
   if (phase === 'review' && panel && expanded !== sel && !isolate) {
     return <button type="button" className="btn panel tab inspect-tab" onClick={() => expand(sel)}>
       <Icon n="eye" size={20} /> Inspect {namesIn(pieceLabel(sel, r.blueprint.pieces.find(p => p.id === sel)), r)}
@@ -205,8 +205,8 @@ export function Picked({ children }: { children?: ReactNode }) {
   );
 }
 /** What soldiers can be told, and quick ways to take more of them along. */
-function Squad({ kinds }: { kinds: string[] }) {
-  return <><p className="dim">{coarse() ? 'Tap' : 'Click'} ground or a wall to move.{!coarse() && ' Shift adds more.'}</p>
+function Squad({ kinds, many }: { kinds: string[]; many?: boolean }) {
+  return <><p className="dim">{coarse() ? 'Tap' : 'Click'} ground or a wall to move.{!coarse() && ' Shift adds more.'}{!coarse() && many && ' Right drag lays out their front.'}</p>
     {treatment(2) && <SquadControls kinds={kinds} />}</>;
 }
 /** "3 × Shield bearer, 1 × Axeman", or the names when there are only one or two. */

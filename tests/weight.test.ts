@@ -26,9 +26,9 @@ Object.assign(globalThis, {
   Request: class extends Request { constructor(u: string | URL | Request, o?: RequestInit) { super(typeof u === 'string' && u[0] === '/' ? 'http://game' + u : u, o); } },
 });
 /** One of ours against one of theirs who walks in, as the battle records it. */
-function fight(kind: 'guard' | 'knight', foe: 'footman' | 'troll' | 'orc' | 'shield' | 'zombie' = 'footman', away = .55, ticks = 320) {
+function fight(kind: 'guard' | 'knight', foe: 'footman' | 'troll' | 'orc' | 'shield' | 'zombie' = 'footman', away = .55, ticks = 320, seed = 2) {
   const bp = D('sandbox', []);
-  bp.seed = 2;
+  bp.seed = seed;
   bp.units = [{ id: kind + '-1', kind, x: 0, y: 0, z: -.6, yaw: 0 }];
   const sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 }, sim = new Simulation(RAPIER, bp, sc, {});
   try {
@@ -105,7 +105,7 @@ test('in close nobody holds a sword bolt upright or stays down on one knee, and 
 test('an axe that a shield stops comes round in one swing and is not thrown over to the other side in a moment', async () => {
   let most = 0, blows = 0;
   for (const kind of ['guard', 'knight'] as const) {
-    const r = fight(kind, 'orc', .55, 700), s = await stage(r), id = r.bodies.find(b => b.type === 'orc')!.id, slot = r.bodies.findIndex(b => b.id === id);
+    const r = fight(kind, 'orc', .55, 700, 3 /* his axe is stopped again and again */), s = await stage(r), id = r.bodies.find(b => b.type === 'orc')!.id, slot = r.bodies.findIndex(b => b.id === id);
     for (const e of indexOf(r).exchanges.filter(e => e.from === slot && e.result === 'block' && e.tick < 680)) {
       blows++; let was = NaN;
       for (let t = e.tick - 8; t < e.tick + 10; t++) { s.draw(t); const yaw = s.of(id).pose[GW]; if (t > e.tick - 8) most = Math.max(most, Math.abs(yaw - was)); was = yaw; }

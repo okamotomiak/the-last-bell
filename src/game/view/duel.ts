@@ -11,9 +11,9 @@ import type { Fate } from './gore.ts';
 const { smoothstep: s, clamp } = MathUtils, WIDE = 76;
 /** Where the loins are, how hips, chest, neck and head are turned, the jaw, the four paws with heel and toes, the ways of elbows and knees, how the paws are turned, and the shoulder blades. All of it in the yard, not from the bear. */
 export type Shape = Float64Array;
-export interface Bout { shape: Shape; /** how much of it shows */ w: number; /** its belly is up */ under: boolean; /** the row of the long fight */ row: number; /** the long fight it is of */ F: Long; /** the first row of the beat in which it is meant to die */ last: number }
+export interface Bout { /** while it only comes in or goes: since which tick, and which way the fight had it look then */ since?: { tick: number; heading: number }; shape: Shape; /** how much of it shows */ w: number; /** its belly is up */ under: boolean; /** the row of the long fight */ row: number; /** the long fight it is of */ F: Long; /** the first row of the beat in which it is meant to die */ last: number }
 interface Pack { /** the bear or the dog */ lone: Float32Array[]; rows: Float32Array; wide: number; joints: string[]; parents: number[]; /** in the sculpt */ rest: Vector3[]; /** from the joint each hangs on */ link: Vector3[]; size: number; off: number; own: number[]; onto: number[] }
-const packs = new Map<Long, Pack>(), asked = new Map<Long, Promise<void>>(), herds = new Map<Long, Float32Array[]>(); let rows: Float32Array[] | undefined, ready: Promise<void> | undefined;
+const packs = new Map<Long, Pack>(), asked = new Map<Long, Promise<void>>(), herds = new Map<Long, Float32Array[]>(), hulks = new Map<Long, Float32Array>(); let rows: Float32Array[] | undefined, ready: Promise<void> | undefined;
 /** The long fight is only fetched once there are two bears to fight it. Until it is there they stand and swipe like any bear. */
 export const loadFight = () => ready ??= import('./fight-data.ts').then(({ FIGHT, ROWS, SCALE }) => {
   rows = unpack(FIGHT, ROWS, SCALE);
@@ -38,9 +38,15 @@ export const wargRows = (F: Long = PACK) => packs.get(F);
 function spread({ cols, still, data }: { cols: number[]; still: number[][]; data: string }, n: number, SCALE: number[]) {
   const raw = new Int16Array(bytes(data).buffer), out = new Float32Array(n * WIDE); let o = 0; for (const [c, v] of still) for (let i = 0; i < n; i++) out[i * WIDE + c] = v / SCALE[c]; for (const c of cols) for (let i = 0, v = 0; i < n; i++) out[i * WIDE + c] = (v += raw[o++]) / SCALE[c]; return out;
 }
-/** And for a pack of dogs and a bear. */
-export function loadHerd() {
-  const F = PACKS.bear; let p = asked.get(F); if (!p) asked.set(F, p = import('./bear-pack-data.ts').then(d => { herds.set(F, d.LONE.map(l => spread(l, d.ROWS, d.SCALE))); }).catch(e => { asked.delete(F); console.warn('No fight of a pack', e); })); return p;
+/** How many numbers a row of a troll or a giant has, see Gait.act. */
+export const HULK = 89;
+export const hulkRows = (F: Long) => hulks.get(F);
+/** And for a pack of dogs and a bear, or a troll or a giant. */
+export function loadHerd(F: Long) {
+  let p = asked.get(F); if (!p) asked.set(F, p = (F === PACKS.troll ? import('./troll-pack-data.ts') : F === PACKS.giant ? import('./giant-pack-data.ts') : import('./bear-pack-data.ts')).then(d => {
+    herds.set(F, d.LONE.map(l => spread(l, d.ROWS, d.SCALE))); if (!('HULK' in d)) return;
+    const { cols, still, data } = d.HULK, raw = new Int16Array(bytes(data).buffer), out = new Float32Array(d.ROWS * HULK); let o = 0; for (const [c, v] of still) for (let i = 0; i < d.ROWS; i++) out[i * HULK + c] = v; for (const c of cols) for (let i = 0, v = 0; i < d.ROWS; i++) out[i * HULK + c] = (v += raw[o++]) / d.UNIT; hulks.set(F, out);
+  }).catch(e => { asked.delete(F); console.warn('No fight of a pack', e); })); return p;
 }
 
 const q = new Quaternion(), turn = new Quaternion(), up = new Vector3(0, 1, 0), v = new Vector3(), row = new Float64Array(WIDE);
@@ -60,6 +66,10 @@ function shape(R: Float32Array, rig: BeastRig, second: boolean, at: number, plac
   // The two backs are not alike: the brown bear's is flatter, so in the other's part it lies lower.
   if (rig.kind !== 'dog' && second === (rig.kind === 'bear')) out[1] += (second ? -.055 : .055) * s(-belly(out), .5, .95); return out;
 }
+/** Which way a turn looks that stands at o in a row. */
+export const headingOf = (a: ArrayLike<number>, o: number) => Math.atan2(2 * (a[o] * a[o + 2] + a[o + 3] * a[o + 1]), 1 - 2 * (a[o] ** 2 + a[o + 1] ** 2));
+/** How far somebody still has to turn, by the same way round as when they set out: half round, the shorter one may change from tick to tick. */
+export const roundTo = (left: number, first: number) => { const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x)), mid = wrap(first) / 2; return mid + wrap(left - mid); };
 const belly = (a: Shape) => 1 - 2 * (a[3] * a[3] + a[5] * a[5]);
 const dot = (a: Shape, b: Shape, o: number) => a[o] * b[o] + a[o + 1] * b[o + 1] + a[o + 2] * b[o + 2] + a[o + 3] * b[o + 3], TURNS = [3, 7, 11, 15, 52, 56, 60, 64, 68, 72];
 /** Goes from one shape to another. sided: which way round each turn goes has been settled.
@@ -94,14 +104,15 @@ export function flung(idx: Index, slot: number, f: Fate, end: Vector3, body: Vec
 /** What the fight has a bear do at a tick, or nothing. freeze: the last row it still acts in, for one that somebody else killed. */
 export function boutAt(idx: Index, rig: BeastRig, slot: number, tick: number, out: Shape, freeze = Infinity): Bout | undefined {
   const { e, was, part } = cues(idx, slot, tick);
-  if (!e || part && tick >= part.tick + DUEL.leave && freeze === Infinity) return; const F = longOf(e), warg = F.apart, both = warg ? packs.get(F)?.lone ?? herds.get(F) : rows, { LYING } = F, herd = e.beat!.pack !== undefined; if (!both) { void (F === PACKS.bear ? loadHerd() : warg ? loadPack(F) : loadFight()); return; }
+  if (!e || part && tick >= part.tick + DUEL.leave && freeze === Infinity) return; const F = longOf(e), warg = F.apart, both = warg ? packs.get(F)?.lone ?? herds.get(F) : rows, { LYING } = F, herd = e.beat!.pack !== undefined; if (!both) { void (F === PACKS.bear || e.beat!.hulk ? loadHerd(F) : warg ? loadPack(F) : loadFight()); return; }
   const at = (d: Exchange) => rowOf(d, tick, freeze), now = at(e), of = (d: Exchange) => both[partOf(d, slot)], second = (d: Exchange) => !herd && d.to === slot; shape(of(e), rig, second(e), now, placeOf(e), out, herd);
   if (was) { shape(of(was), rig, second(was), at(was), placeOf(was), old, herd);
     // Both go on turning meanwhile, and the shorter way round from one to the other may change: it stays the one it was as they met.
     shape(of(was), rig, second(was), rowOf(was, Math.min(tick, e.tick), freeze), placeOf(was), old0, herd); shape(of(e), rig, second(e), Math.min(now, e.beat!.at), placeOf(e), new0, herd);
     for (const o of TURNS) { const flip = (dot(old, old0, o) < 0) !== (dot(out, new0, o) < 0) !== (dot(old0, new0, o) < 0); if (flip) for (let c = 0; c < 4; c++) out[o + c] *= -1; }
     blend(old, out, (tick - e.tick) / DUEL.join, true); out.set(old); }
-  return { shape: out, w: clamp((tick - e.start!) / DUEL.enter, 0, 1) * (part && freeze === Infinity ? 1 - (tick - part.tick) / DUEL.leave : 1), under: (warg || belly(out) < -.3) && LYING[partOf(e, slot)].some(([a, b]) => now > a && now < b), row: now, F, last: F.CUTS[F.holds[herd ? +(e.to !== slot) : +F.apart]] };
+  const ends = !!part && freeze === Infinity, turns = ends ? part.tick : tick < e.start! + DUEL.enter ? e.start! : -1;
+  return { since: turns < 0 ? undefined : { tick: turns, heading: headingOf(shape(of(e), rig, second(e), rowOf(e, Math.max(turns, e.tick)), placeOf(e), new0, herd), 3) }, shape: out, w: clamp((tick - e.start!) / DUEL.enter, 0, 1) * (part && freeze === Infinity ? 1 - (tick - part.tick) / DUEL.leave : 1), under: (warg || belly(out) < -.3) && LYING[partOf(e, slot)].some(([a, b]) => now > a && now < b), row: now, F, last: F.CUTS[F.holds[herd ? +(e.to !== slot) : +F.apart]] };
 }
 /** The turns of a shape as a bear that looks this way has them, for BeastRig.bends. */
 export function bendsOf(from: Shape, heading: number, out: Float64Array) { old.set(from); face(old, -heading); out.set(old.subarray(40, 68)); out.set(old.subarray(3, 19), 28); out.set(old.subarray(68), 44); return out; }
