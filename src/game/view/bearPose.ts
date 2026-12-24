@@ -1,7 +1,8 @@
 import { MathUtils } from 'three';
 import { BEAR } from '../../sim/bearCombat.ts';
 import type { Exchange } from '../../sim/tune.ts';
-import { since, type Index } from '../recording.ts';
+import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
+import type { Fate } from './gore.ts';
 
 const s=MathUtils.smoothstep;
 // Shared replay clock. A hold starts only on a confirmed knockdown, and
@@ -24,5 +25,21 @@ export function pinned(ix:Index,slot:number,tick:number){
   for(let i=since(a,tick+.001)-1;i>=0 && a[i].tick>=tick-BEAR.end-16;i--){
     const e=a[i];
     if(e.to===slot && e.start!==undefined)return struggle(e,tick);
+  }
+}
+/** What somebody was holding when a bear threw him down: when and where it left his hand, and how much of it is still on the ground. He takes it up again as he gets to his feet. */
+export interface Lost { fate: Fate; gone: number }
+const lost=new WeakMap<Exchange,Fate>(), AT=new Float32Array(POSE);
+export function dropped(r:Recording,ix:Index,slot:number,tick:number,died:number):Lost|undefined{
+  const a=ix.exchanges, till=Math.min(tick,died);
+  for(let i=since(a,till+.001)-1;i>=0 && a[i].tick>=till-BEAR.end-60;i--){
+    const e=a[i]; if(e.to!==slot || e.start===undefined)continue;
+    const free=e.bear==='rescue'||e.bear==='release', gone=free?1-s(till-e.tick,14,40):1; if(!gone)return;
+    let fate=lost.get(e);
+    if(!fate){
+      const b=r.bodies[slot]; if(!pose(r,slot,e.start,frameAt(r,e.start),AT))return;
+      lost.set(e,fate={tick:e.start,yaw:Math.PI,flat:0,broken:{},cues:[],at:[AT[0],AT[1]-b.dims[0]-b.dims[1],AT[2],2*Math.atan2(AT[4],AT[6])-.6 /* over his right shoulder, clear of the bear */]});
+    }
+    return {fate,gone};
   }
 }
