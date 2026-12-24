@@ -108,7 +108,7 @@ export function giantAct(rows: readonly (readonly number[])[], u: number, by = 1
 }
 /** Walking he lets his arms hang from the shoulders, heavy, and swing against the legs. The hands come after. */
 function hangs(gait: number, by: number) {
-  for (const right of [true, false]) { const s = (right ? 1 : -1) * Math.cos(gait), late = (right ? 1 : -1) * Math.cos(gait - 1.1); J[right ? RX : LX] = mix(J[right ? RX : LX], -.1 + .62 * s, by); J[right ? RE : LE] = mix(J[right ? RE : LE], -.34 + .3 * late, by); J[right ? RY : LY] = mix(J[right ? RY : LY], 0, by); J[right ? RZ : LZ] = mix(J[right ? RZ : LZ], right ? -.2 : .2, by); }
+  for (const right of [true, false]) { const s = (right ? 1 : -1) * Math.cos(gait), late = (right ? 1 : -1) * Math.cos(gait - 1.1); J[right ? RX : LX] = mix(J[right ? RX : LX], -.04 + .66 * s, by); J[right ? RE : LE] = mix(J[right ? RE : LE], -.25 + .22 * late, by); J[right ? RY : LY] = mix(J[right ? RY : LY], 0, by); J[right ? RZ : LZ] = mix(J[right ? RZ : LZ], right ? -.23 : .23, by); }
 }
 /** While a stone is in his hands they are where irregulars.ts has the stone, in his own measure. The rest of him is recorded. */
 function giant(code: number, p: number, gait: number, amp: number, time: number, seed: number) {

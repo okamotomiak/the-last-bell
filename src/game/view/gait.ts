@@ -200,7 +200,7 @@ export function tread(w: Stride, far: number, speed: number, seconds: number, ty
     brake: how hard they pull up. bad: the leg that is in trouble, 0 right, which drags, stays stiff, lets the hip drop and is hurried off the ground (warp).
     flat: how much of the bounce is gone. limp: how far a neck that holds nothing lets the head drop after each step.
     pump: how much further an arm with nothing in it goes to and fro, in radians for each metre between the boots. */
-export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0, pump: 0 };
+export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0, pump: 0, /** how far the ankle of a foot in the air hangs loose instead of holding the toes up */ loose: 0 };
 const ASIDE = new T.Vector3(1, 0, 0);
 /** How much of that each part of the trunk takes. */
 const BENDS: Partial<Record<string, number>> = { spine1: .35, spine2: .7, neck: .8 };
@@ -428,7 +428,8 @@ export class Gait {
       O2.set(side * .105, .01, 0).applyMatrix4(w.pelvis);
       X.set(1, 0, 0).applyQuaternion(turn(th));
       twoBone(w[th], w[sh], O2, D.fromArray(row, a), 1);
-      child(ft, sh, 0, -SHIN, 0, false);
+      if (own.loose) { Q.fromArray(row, Qs[ft]); Q3.setFromAxisAngle(ASIDE, Math.max(0, Math.asin(T.MathUtils.clamp(2 * (Q.y * Q.z - Q.w * Q.x), -1, 1))) * own.loose); }
+      child(ft, sh, 0, -SHIN, 0, false, own.loose ? Q3 : undefined);
       child(to, ft, 0, TOE_Y, TOE_Z, false);
     }
     this.swing = arms ? T.MathUtils.clamp((this.ahead(w.uaR) - this.ahead(w.uaL)) / 2 * own.swing, -.8, .8) : 0;

@@ -160,3 +160,8 @@ test('the arm the giant has swung stays out across him, and comes back slowly', 
   act('siegeGiant', ANIM.strike, .74); const x = hand(true).x; assert.ok(x > .68, `the fist is ${x.toFixed(2)} across at .74`); assert.ok(J[TY] > 1.2, 'and his shoulders with it');
   let most = 0, was: Vector3 | undefined; await drawn('siegeGiant', 140, t => t < 80 ? [0, ANIM.strike, t / 110] : [0, ANIM.move, 0], (t, w) => { J.set(w.pose); const at = hand(true); if (was && t >= 80) most = Math.max(most, at.distanceTo(was)); was = at; }, 2.36); assert.ok(most < .1, `it goes back ${most.toFixed(3)} in a tick`);
 });
+test('the giant\'s ankle hangs loose as he swings the leg through: he does not come down with his toes in the air', async () => {
+  const { Gait } = await import('../src/game/view/gait.ts'), own = Gait.prototype.sole; let up = 0;
+  Gait.prototype.sole = function (r, a, b) { own.call(this, r, a, b); const e = this.heel.elements; up = Math.max(up, Math.asin(e[9] / Math.hypot(e[8], e[9], e[10]))); };
+  try { await onTheMove('siegeGiant', 1.24, 2.36, [2]); } finally { Gait.prototype.sole = own; } assert.ok(up < .13, `his toes are ${up.toFixed(2)} up`);
+});
