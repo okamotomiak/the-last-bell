@@ -78,6 +78,8 @@ test('a paw drives him back by steps: a boot on the ground stays where it is, hi
   for (let t = KILL; t < KILL + 70; t++) { const all = draw(t), at = (k: string, y: number) => new Vector3(0, y, 0).applyMatrix4(all.get(k)!); soles.push(['shin', 'shin 2'].map(k => at(k, -.42))); const [hip, neck] = [at('torso', 0), at('torso', .5)]; lean.push(Math.atan2(neck.z - hip.z, neck.y - hip.y) * 57.3); }
   const back = Math.max(...[0, 1].map(i => soles[0][i].z - Math.min(...soles.map(q => q[i].z)))), home = Math.max(...[0, 1].map(i => Math.abs(soles[69][i].z - soles[0][i].z))); let slid = 0;
   for (let t = 24; t < 34; t++) for (const i of [0, 1]) slid = Math.max(slid, Math.abs(soles[t][i].z - soles[24][i].z));
+  // on the way up again too one boot stands while the other is in the air
+  let drags = 0; for (let t = 24; t < 62; t++) drags = Math.max(drags, Math.min(...[0, 1].map(i => Math.abs(soles[t][i].z - soles[t - 1][i].z)))); assert.ok(drags < .013, `both boots move ${(drags * 100).toFixed(1)} cm in one tick`);
   if (process.env.SHOW) console.log('back', back.toFixed(2), 'home', home.toFixed(2), 'slid', slid.toFixed(3), 'lean', lean.map(q => q.toFixed(0)).join());
   assert.ok(back > .45, `a boot goes back only ${back.toFixed(2)} m`); assert.ok(home < .2, `it is ${home.toFixed(2)} m off its mark afterwards`); assert.ok(slid < .03, `a boot slides ${slid.toFixed(2)} m between the steps`); assert.ok(Math.min(...lean.slice(12, 34)) > 10, `he leans back ${(-Math.min(...lean.slice(12, 34))).toFixed(0)} degrees`);
 });
