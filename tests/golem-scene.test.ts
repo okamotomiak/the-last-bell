@@ -33,3 +33,10 @@ test('the man goes down behind his shield before the fist comes, and is thrown o
   let was = draw(hit + 34).q, most = 0, front = 0; for (let t = hit + 35; t < hit + 100; t++) { const v = draw(t); most = Math.max(most, v.q.angleTo(was) * 57.3); was = v.q; front = v.front.y; }
   assert.ok(most < 15, `he turns ${most.toFixed(0)} degrees in one tick`); assert.ok(front > .6, `his front faces ${front.toFixed(2)} up as he lies`);
 });
+
+test('drawn without any easing, as on film, he goes down behind his shield bit by bit and not between two pictures', () => {
+  const { r } = staged('crawl'), hit = r.frames.flatMap(f => f.exchanges ?? [])[0].tick, man = r.bodies.find(b => b!.type === 'guard')!, p = new Painter(), people = p.people as never as { rehearsing: boolean; put(s: string, m: T.Matrix4, ...x: unknown[]): void }, put = people.put, at = new Float32Array(POSE);
+  let y = 0, was = 0, most = 0, high = 0; people.put = function (s, m, ...x) { if (!people.rehearsing && s === 'torso' && Math.hypot(m.elements[12] - at[0], m.elements[14] - at[2]) < 1.2) y = m.elements[13]; return put.call(this, s, m, ...x); };
+  for (let t = hit - 90; t < hit - 40; t += 2) { pose(r, man.slot, t, frameAt(r, t), at); p.paint({ tick: t, time: t / 60, dt: 1, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as never); if (was) most = Math.max(most, was - y); high ||= y; was = y; }
+  assert.ok(high - y > .15, `he sinks ${(high - y).toFixed(2)} m`); assert.ok(most < .08, `${most.toFixed(2)} m of it between two pictures`);
+});

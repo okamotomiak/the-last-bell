@@ -495,10 +495,11 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
     J[RE] = -.6 + pull * .35; J[LE] = -.6 - pull * .35;
     J[RH] = .15; J[LH] = -.55; J[LK] = .55 + .18 * pull; J[RK] = .22 + .15 * pull;
   }
-  else if (code === ANIM.cower) { const a = Math.sin(time * 21 + seed * 30) * 0.02; J[HY] = -0.4; J[RH] = -1.35 + a; J[LH] = -1.5; J[RK] = 1.95; J[LK] = 1.95; J[TP] = 0.62 + a; J[HP] = 0.45; J[RX] = -2.5; J[LX] = -2.5; J[RE] = J[LE] = -1.75; J[RZ] = 0.2; J[LZ] = -0.2; }
-  // Keep a tucked shield in front of the bent knees and out of the helmet.
-  if (code === ANIM.cower && LOOK[type as UnitKind]?.shield) {
-    J[SX] = 0.2; J[SYY] = big ? 0.63 : 0.47; J[SZ] = 0.51; J[SR] = 0.15;
+  else if (code === ANIM.cower) { // the first half of it is how far he is down; the battle always gives him all the way down
+    const a = Math.sin(time * 21 + seed * 30) * 0.02, k = type === 'zombie' ? 1 : clamp(p * 2, 0, 1), to = (i: number, v: number) => { J[i] += (v - J[i]) * k; };
+    to(HY, -0.4); to(RH, -1.35 + a); to(LH, -1.5); to(RK, 1.95); to(LK, 1.95); to(TP, 0.62 + a); to(HP, 0.45); to(RX, -2.5); to(LX, -2.5); to(RE, -1.75); to(LE, -1.75); to(RZ, 0.2); to(LZ, -0.2);
+    // Keep a tucked shield in front of the bent knees and out of the helmet.
+    if (LOOK[type as UnitKind]?.shield) { to(SX, 0.2); to(SYY, big ? 0.63 : 0.47); to(SZ, 0.51); to(SR, 0.15); }
   }
   if (code === ANIM.move && amp < .25 && flop < .01) {
     const rest = 1 - seg(amp, 0, .25);
