@@ -78,15 +78,16 @@ export function elbowRoom(r: Recording, slot: number, tick: number, fi: number, 
   }
   const far = Math.hypot(px, pz), k = far > .7 ? .7 / far : 1; push.x = px * k; push.z = pz * k; return push;
 }
-/** How far a warg is drawn back from whoever it is after, so that its snout does not go through them as it snaps: a battle lets it come nearer than its neck is long. */
-export function standOff(r: Recording, slot: number, tick: number, fi: number, x: number, y: number, z: number) {
-  push.x = push.z = 0; const ix = indexOf(r);
+/** How far a warg is drawn back from whoever it is after, so that its snout does not go through them as it snaps: a battle lets it come nearer than its neck is long. One that is killed there sinks down from where it was drawn. */
+export function standOff(r: Recording, slot: number, tick: number, gore: boolean) {
+  push.x = push.z = 0; const ix = indexOf(r), id = r.bodies[slot].id, dead = (ix.down.get(id) ?? Infinity) - 1, t = Math.min(tick, dead), fi = frameAt(r, t), h = tick < dead + 30 && gore ? hunting(r, id, slot, t) : undefined, k = (1 - (h?.firm ?? 0)) * (1 - smooth(tick, dead, dead + 30));
+  if (!k || !pose(r, slot, t, fi, P)) return push; const x = P[0], y = P[1], z = P[2];
   for (const b of r.bodies) {
-    if (b?.kind !== 'unit' || b.side !== 'home' || tick < b.born || tick >= b.died || !pose(r, b.slot, tick, fi, spot) || Math.abs(spot[1] - y) > .8) continue;
-    const dx = x + push.x - spot[0], dz = z + push.z - spot[2], d = Math.hypot(dx, dz), down = ix.down.get(b.id) ?? Infinity; if (d >= NECK || d < .05 || tick >= down + 30) continue;
-    const by = (NECK - d) / d * smooth(d, .05, .4) * (1 - smooth(tick, down, down + 30)); push.x += dx * by; push.z += dz * by;
+    if (b?.kind !== 'unit' || b.side !== 'home' || t < b.born || t >= b.died || !pose(r, b.slot, t, fi, spot) || Math.abs(spot[1] - y) > .8) continue;
+    const dx = x + push.x - spot[0], dz = z + push.z - spot[2], d = Math.hypot(dx, dz), down = ix.down.get(b.id) ?? Infinity; if (d >= NECK || d < .05 || t >= down + 30) continue;
+    const by = (NECK - d) / d * smooth(d, .05, .4) * (1 - smooth(t, down, down + 30)); push.x += dx * by; push.z += dz * by;
   }
-  return push;
+  push.x *= k; push.z *= k; return push;
 }
 const NECK = 1.04;
 /** Head, chest and haunches, from the middle of a warg, and how far apart those of two keep: a head needs less. */

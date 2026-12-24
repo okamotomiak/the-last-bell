@@ -12,7 +12,7 @@ import { drawLine } from '../src/game/view/ropeBreak.ts';
 import { STUMPS, fateAt, tossed } from '../src/game/view/gore.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { pushOut, type Trunks } from '../src/game/view/overlog.ts';
-import { QP, STRIDE } from '../src/sim/tune.ts';
+import { ANIM, QP, QS, STRIDE } from '../src/sim/tune.ts';
 import { outfits, seedOf, villagerIndex } from '../src/game/view/cast.ts';
 import { battle, depthIn, staged, studio } from './gore.lab.ts';
 
@@ -240,6 +240,7 @@ test('shot off a wall: his boots stay out of the stone, and he is heard coming d
   const r = staged(4), s = await studio(r), [id, d] = fallen(r)[0], f = fateAt(r, id, d + 200)!, wall = r.bodies.filter(b => b?.id.startsWith('block')); let deep = -9;
   for (let t = d + 12; t < f.landed! + 60; t++) { const seen = s.at(t), inside = wall.map(b => depthIn(r, b, t)); for (const shin of ['#5', '#9']) for (const z of [0, .15]) { const p = new Vector3(0, -.4, z).applyMatrix4(seen.get(`${id} ${shin}`)!); deep = Math.max(deep, ...inside.map(by => by(p))); } }
   assert.ok(deep < .01, `a boot goes ${deep.toFixed(2)} m into the wall`);
+  for (let t = d + 14; t < f.landed!; t++) { const seen = s.at(t), way = new Vector3(0, 0, 1).transformDirection(seen.get(`${id} scabbard`)!), leg = new Vector3(0, -1, 0).transformDirection(seen.get(`${id} #8`)!); assert.ok(way.angleTo(leg) < .8, `the sheath stands ${way.angleTo(leg).toFixed(2)} radians off his thigh at +${t - d}`); }
   const head = (t: number) => new Vector3().setFromMatrixPosition(s.at(t).get(`${id} #1`)!).y; assert.ok(head(f.landed! - 6) > head(f.landed!) + .4 && Math.abs(head(f.landed! + 1) - head(f.landed!)) < .1, 'the crunch is on the tick the head meets the ground');
   assert.deepEqual(deathSounds(r, d - 1, d + 200, true).map(h => h.name), ['cry']); s.painter.dispose();
 });
@@ -249,6 +250,14 @@ test('crushed under a rock: he looks up at it before it comes, and his sheath do
   const seen = s.at(d + 100), on = new Vector3(), bone = (n: string, y: number) => new Vector3(0, y, 0).applyMatrix4(seen.get(`${id} ${n}`)!), leg = [new Line3(bone('#8', 0), bone('#8', -.41)), new Line3(bone('#9', 0), bone('#9', -.4))];
   for (const z of [.5, .6, .7]) { const p = new Vector3(0, 0, z).applyMatrix4(seen.get(`${id} scabbard`)!); for (const l of leg) { l.closestPointToPoint(p, true, on); assert.ok(on.distanceTo(p) > .13, `the sheath is ${on.distanceTo(p).toFixed(2)} m from the middle of his leg`); } }
   s.painter.dispose();
+});
+test('run over by a log: the sheath lies along his leg, whichever side of him is up', async () => {
+  const r = battle('log-road', 700), s = await studio(r); let n = 0;
+  for (const [id, d] of fallen(r)) for (let t = d + 25; t < Math.min(d + 60, 700); t += 5) {
+    const f = fateAt(r, id, t), seen = s.at(t), sheath = seen.get(`${id} scabbard`); if (!f?.flat || !sheath) continue; const hip = new Vector3().setFromMatrixPosition(seen.get(`${id} #8`)!), leg = new Vector3(0, -.2, 0).applyMatrix4(seen.get(`${id} #9`)!).sub(hip).normalize(), way = new Vector3().setFromMatrixColumn(sheath, 2).normalize(); n++;
+    assert.ok(way.y - Math.max(leg.y, 0) < .2, `the sheath of ${id} stands up ${(Math.asin(way.y) * 57.3).toFixed(0)} degrees at +${t - d}`);
+  }
+  assert.ok(n > 10, `${n} seen`); s.painter.dispose();
 });
 test('thrown by a club: once he is down nothing cracks after him', () => {
   const r = staged(7), [id, d] = fallen(r)[0], f = fateAt(r, id, d + 200)!, late = f.cues.filter(c => c[0] > f.landed! && c[0] <= f.landed! + 20);
@@ -276,4 +285,11 @@ test('a woman cries with the voice of a woman, and a man with his', () => {
   for (const [type, name, she] of [['archer', 'archer-1', true], ['villager', wife, true], ['villager', man, false], ['bowman', 'bowman-1', false], ['guard', 'guard-1', false]] as const) {
     const all = heard(type, name); assert.equal(all.includes('shriek'), she, `${type} ${name}: ${all}`); assert.equal(all.includes('cry'), !she); if (she) assert.ok(!all.includes('fall') && !heard(type, name, false).includes('shriek'), 'and without blood on that is not fetched');
   }
+});
+test('a warg that is killed as it snaps at somebody sinks down where it was drawn', async () => {
+  const r = staged(8), ix = indexOf(r), [id, d] = fallen(r)[0], v = ix.slot.get(id)! * STRIDE, by = r.wounds!.find(w => w.last)!.by, slot = ix.slot.get(by)!, w = slot * STRIDE, T = d - 6;
+  r.bodies[ix.slot.get(id)!].side = 'home'; ix.down.set(by, T);
+  for (const { xf, tick } of r.frames) { const x = xf[w] - xf[v], z = xf[w + 2] - xf[v + 2], k = .7 * QP / Math.hypot(x, z); xf[w] = xf[v] + x * k; xf[w + 2] = xf[v + 2] + z * k; if (tick >= T) xf[w + 8] = ANIM.down * QS / 2; }
+  const s = await studio(r), P = new Float32Array(POSE), off = (t: number) => { const m = s.at(t).get(`${by} #0`)!; pose(r, slot, t, frameAt(r, t), P); return Math.hypot(m.elements[12] - P[0], m.elements[14] - P[2]); };
+  assert.ok(off(T + 1) > .2, `it jumps to where the battle has it, ${off(T + 1).toFixed(2)} m off`); assert.ok(off(T + 40) < .05, 'and it ends up where the battle has it'); s.painter.dispose();
 });
