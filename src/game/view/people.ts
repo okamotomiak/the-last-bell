@@ -1545,6 +1545,7 @@ export class PeopleArt {
       if (model) this.b[name].install(model);
     }
   }
+  /** The batch somebody is drawn in. */ model(type: string, seed: number) { return this.actors[actorName(type as UnitKind, seed)] as ActorBatch | undefined; }
   get all() { return [...Object.values(this.b), this.cord, ...Object.values(this.actors), ...this.guardTrim]; }
   private put(s: Shape, m: THREE.Matrix4, c: THREE.Color | null, j = 1) { if (c) pen.tint(c, j); else pen.r = pen.g = pen.b = 1; this.b[s].put(m); }
   /** Everything that sticks in or is tied round one stretch of a limb. m is the limb, y0 to y1 the stretch, r its thickness. */

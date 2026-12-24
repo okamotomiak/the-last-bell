@@ -117,3 +117,12 @@ test('the staff does not swing as the necromancer is hit: it goes on from where 
 test('the rope lies over the top of the wall and never goes through the stone, whether somebody hangs on it or not', async () => { const { ropeOver } = await import('../src/game/view/rope.ts');
   for (const feet of [undefined, 0, 1, 2, 2.6, 3.2]) { const way = ropeOver(3.85, .26, .1, feet); for (let i = 1; i < way.length; i++) for (let k = 0; k <= 1; k += .05) { const out = way[i - 1][0] + (way[i][0] - way[i - 1][0]) * k, y = way[i - 1][1] + (way[i][1] - way[i - 1][1]) * k; assert.ok(y > 3.99 || out > .26, `${out.toFixed(2)} out at ${y.toFixed(2)}, feet at ${feet}`); } }
 });
+test('one who is called up starts from the very pose he lay dead in, whether it is played or looked up, and goes pale over a moment', async () => {
+  const { watch } = await import('./over-wall.lab.ts'), r = record('orc', 30, 330); Object.assign(r, { scenario: { moats: [], groups: [], engines: [], solids: [], structures: [] }, blueprint: { pieces: [], fastenings: [], units: [], rubble: [], seed: 1 } }); r.bodies[0]!.died = 202; r.bodies.push({ ...r.bodies[0]!, slot: 1, id: 'z', type: 'zombie', born: 201, died: Infinity });
+  for (const f of r.frames) { const xf = new Int16Array(2 * STRIDE); f.xf[8] = f.tick < 30 ? 0 : ANIM.down * 1500; xf.set(f.xf); xf.set(f.xf, STRIDE); xf[STRIDE + 8] = 0; f.n = 2; f.xf = xf; }
+  const lies = async (id: string) => { const w = await watch(r, id), people = w.painter.people; people.gore = true; return (t: number) => { const d = w.see(t); return d && people['actors'][d.kind].lies(d.at).slice(0, 12).map(m => new Vector3().setFromMatrixPosition(m!)); }; };
+  const dead = (await lies('a'))(201)!, one = await lies('z'), first = one(201)!, far = first.map((v, i) => v.distanceTo(dead[i])); assert.ok(Math.max(...far) < .02, `a joint is ${Math.max(...far).toFixed(2)} m from where it lay`);
+  let was = first; for (let t = 202; t < 290; t++) { const now = one(t)!; for (const i of [5, 9]) assert.ok(now[i].distanceTo(was[i]) < .1, `a shin jumps ${now[i].distanceTo(was[i]).toFixed(2)} m at ${t}`); was = now; }
+  const played = await lies('z'); let last; for (let t = 201; t <= 225; t++) last = played(t); (await lies('z'))(225)!.forEach((v, i) => assert.ok(v.distanceTo(last![i]) < .01, 'the same from cold'));
+  assert.ok((await lies('a'))(208), 'the dead man is still to be seen, fading'); assert.ok(!(await lies('a'))(250), 'and then he is not');
+});
