@@ -114,7 +114,7 @@ function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.
 const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 export const cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')];
-const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
+const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
 /** Blood hanging in the air is darker than drops of it. */
 /** What is left in a dead bear: nearly black, and too thick to spurt. */
@@ -266,7 +266,10 @@ export class Particles {
         break;
       case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
       case 'slam': this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
-      case 'blast': this.put(HALO, p[0], p[1], p[2], 2.6 * Math.min(1, .4 + s * 6), cGLOW[0], Math.max(0, .9 - s * 5), 1); this.dust(p, s, k, 26, cSMOKE, 2.6, 1.5, .9, 1.7, 2.6); this.dust([p[0], .1, p[2]], s, k + 5, 14, cDUST, 3.4, .8, .35, .3, 1.4); this.sparks(p, s, k, 30, cGLOW, 6, .7, 1.4); this.chips(p, s, k, 16, cWOOD, 5.5, .06); break;
+      case 'blast': this.put(HALO, p[0], p[1], p[2], 2.6 * Math.min(1, .4 + s * 6), cGLOW[0], Math.max(0, .9 - s * 5), 1); 
+        // powder smoke is pale and comes in lumps: seven of them round the keg, two with soot in them, each going its own way
+        for (let i = 0; i < 7; i++) { const a = i * 2.4 + k, o = i ? .42 : 0, far = o + s * (.5 + .5 * hash(k, 70 + i)) * Math.exp(-s); this.dust([p[0] + Math.cos(a) * far, p[1] - .35 + i % 3 * .42, p[2] + Math.sin(a) * far], s + .05, k + i * 11, 5, i % 4 === 1 ? cSMOKE : cPOWDER, .95, .82, i % 4 === 1 ? .5 : .85, 1.1 + .3 * (i % 3), 2.4); }
+        this.dust([p[0], .1, p[2]], s, k + 5, 14, cDUST, 3.4, .8, .35, .3, 1.4); this.sparks(p, s, k, 30, cGLOW, 6, .7, 1.4); this.chips(p, s, k, 16, cWOOD, 5.5, .06); break;
       case 'shatter': this.dust(p, s, k, 12, cSTONE, 1.3, 0.6, 0.45); this.chips(p, s, k, 28, cSTONE, 5, 0.08); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
       case 'doused': this.dust(p, s, k, 12, cSTEAM, 0.6, 0.6, 0.45, 2.2, 1.9); break;
