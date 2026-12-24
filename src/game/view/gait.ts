@@ -4,6 +4,7 @@ import * as T from 'three';
 import * as TAKES from './gait-data.ts';
 import { STRIDE } from './giant-data.ts';
 import { MARCHING } from './pike-data.ts';
+import { LEVELLING, LOPING } from './crossbow-data.ts';
 import { DASHING, STALKING } from './grappler-data.ts';
 
 const STEPS = 32, ROW = 89;
@@ -82,12 +83,12 @@ type Joint = keyof typeof Qs | 'shR' | 'shL';
 
 const JOINTS = [...Object.keys(Qs), 'shR', 'shL'] as Joint[], ARMLESS = JOINTS.filter(s => !/^(clav|ua|fa|ha)/.test(s));
 
-type Take = 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant' | 'pike' | 'stalk' | 'dash';
+type Take = 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant' | 'pike' | 'stalk' | 'level' | 'dash' | 'lope';
 interface Clip { /** how high the hips ride on average */ hips: number; stride: number; speed: number; /** how far its steps may be drawn out */ most: number; data: Float32Array; /** how firmly each boot stands at each step, right then left */ down: Float32Array }
 /** Strides out of the animated models of those who have one of their own. */
-const OWN: Partial<Record<Take, typeof STRIDE>> = { giant: STRIDE, pike: MARCHING, stalk: STALKING, dash: DASHING };
+const OWN: Partial<Record<Take, typeof STRIDE>> = { giant: STRIDE, pike: MARCHING, stalk: STALKING, dash: DASHING, level: LEVELLING, lope: LOPING };
 function clip(name: Take, most: number): Clip {
-  const take = OWN[name] ?? TAKES[name.toUpperCase() as keyof typeof TAKES], { stride, speed } = take, data = read(take), down = new Float32Array(STEPS * 2), soft = name === 'jog' || name === 'dash' ? 1 : 2;
+  const take = OWN[name] ?? TAKES[name.toUpperCase() as keyof typeof TAKES], { stride, speed } = take, data = read(take), down = new Float32Array(STEPS * 2), soft = name === 'jog' || name === 'dash' || name === 'lope' ? 1 : 2;
   for (let s = 0; s < 2; s++) {
     // The ball of the foot: it stays put from the moment the boot is flat until the toes leave.
     const ball = Array.from({ length: STEPS }, (_, i) => new T.Vector3(0, TOE_Y, TOE_Z).applyQuaternion(new T.Quaternion().fromArray(data, i * ROW + (s ? Qs.ftL : Qs.ftR))).add(new T.Vector3().fromArray(data, i * ROW + 3 + s * 3)));
@@ -115,12 +116,12 @@ function mirror(c: Clip): Clip {
 }
 // A shamble goes no further than this, or with the long steps of the dead the hips would sink to the knees at every one.
 const shamble = clip('shamble', 1.1), limp = clip('limp', 1.6);
-const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp), clip('giant', 1.5), clip('pike', 1.2), clip('stalk', 1.2), clip('dash', 1)];
+const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp), clip('giant', 1.5), clip('pike', 1.2), clip('stalk', 1.2), clip('level', 1.35), clip('dash', 1), clip('lope', 1)];
 const HURT = 4, SHAMBLE = 5, LIMP = 7;
 type Shares = Partial<Record<Take, number>>;
 /** How a kind of person moves: at a walk, at a jog, where one turns into the other, and what the trunk and arms keep of another walk. */
 interface Manner { walk: Float32Array; jog: Float32Array; run: number; upper?: Float32Array; keep: number }
-const shares = (o: Shares) => Float32Array.from(CLIPS, (_, i) => o[(['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble', , 'limp', , 'giant', 'pike', 'stalk', 'dash'] as (Take | undefined)[])[i]!] ?? 0);
+const shares = (o: Shares) => Float32Array.from(CLIPS, (_, i) => o[(['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble', , 'limp', , 'giant', 'pike', 'stalk', 'level', 'dash', 'lope'] as (Take | undefined)[])[i]!] ?? 0);
 const manner = (walk: Shares, jog: Shares, run: number, upper?: Shares, keep = 0): Manner => ({ walk: shares(walk), jog: shares(jog), run, upper: upper && shares(upper), keep });
 const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
 const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
@@ -128,18 +129,19 @@ const brute = manner({ heavy: 1 }, { jog: .4, heavy: .6 }, 1.61, { heavy: 1 }, .
 const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, walk: .5 }, .3);
 const pike = manner({ pike: 1 }, { jog: 1 }, 1.66); // his own march, with the pike across his body
 const sly = manner({ stalk: 1 }, { dash: 1 }, 1.66); // her own walk and run
+const bolts = manner({ level: 1 }, { lope: 1 }, 1.66); // his own, with the crossbow level before him
 const giant = manner({ giant: 1 }, { giant: 1 }, 9); // his own walk, and he never runs
 /** Under a ladder nobody floats along: heavy steps, close to the ground. */
 const hauler = manner({ heavy: .6, walk: .4 }, { jog: .55, heavy: .45 }, 1.81);
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
-const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, necromancer: burdened, troll: brute, zombie: dead };
+const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: bolts, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, necromancer: burdened, troll: brute, zombie: dead };
 
 /** People lengthen their stride and quicken it together as they speed up. */
 const reachAt = (clip: Clip, speed: number) => T.MathUtils.clamp(Math.sqrt(speed / clip.speed), .45, clip.most);
 
 /** How much of each recording a walker plays: first for the legs, then for everything above the hips. */
 export const newShares = () => new Float32Array(CLIPS.length * 2);
-const goal = newShares(), N = CLIPS.length, JOGS = 1, DASHES = N - 1;
+const goal = newShares(), N = CLIPS.length, JOGS = 1, DASHES = N - 2;
 /** Bring the shares toward what this walker should do now. Nobody stays half way between a walk and a jog, where no boot can stand still,
     and at the turning point they keep to what they are doing. ease: 1 at once, 0 not at all. sore: how badly the right (0) or left (1)
     leg drags. hurt: how much a blow to the body tells. */
@@ -157,7 +159,7 @@ export function choose(w: Float32Array, ease: number, type: string, speed: numbe
   }
   for (let i = 0; i < 2 * N; i++) w[i] = ease < 1 && Math.abs(goal[i] - w[i]) > .004 ? w[i] + (goal[i] - w[i]) * ease : goal[i];
 }
-export const jogShare = (w: Float32Array) => w[JOGS] + w[DASHES];
+export const jogShare = (w: Float32Array) => w[JOGS] + w[DASHES] + w[N - 1];
 /** Metres one full stride covers, for a person of ordinary size. */
 export function strideOf(w: Float32Array, speed: number) {
   let stride = 0;

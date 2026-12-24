@@ -4,6 +4,7 @@ import { ANIM } from '../../sim/tune.ts';
 import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, ST, PR, PL } from './people.ts';
 import { HURL, IDLE, LIFT, SWAT } from './giant-data.ts';
 import { ALIGHT, CLIMB, FLICK, FLIP, REST } from './grappler-data.ts';
+import { AIM, FETCH, KICK, LAY, LEVELLED, LOPE, RAISE, READY } from './crossbow-data.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -34,6 +35,25 @@ function pike(code: number, p: number, amp: number, time: number, seed: number) 
   // Set on the ground he cannot stab: he takes it up and shoves from the hips, with as much of the other rank's thrust as there is room for down there.
   J[GP] += .008 * Math.sin(time * 1.6 + seed * 20); if (!u) return; const out = seg(u, .3, .55) * (1 - seg(u, .62, .98)); J[OZ] += .17 * out; J[LK] += .16 * out; J[LH] -= .1 * out; J[RH] += .16 * out; J[RK] -= .3 * out; J[TP] -= .1 * out;
   J[GZ] += .3 * out * Math.cos(J[GP]); J[GY] += .12 * out; J[GP] += .2 * out;
+}
+/** Rows of the crossbowman: the joints above the hips, and then the stock. */
+const STOCK = [24, 25, 26, 27, 28, 29]; // GX, GY, GZ, GP, GW, GO
+function bow(rows: Rows, u: number, by: number, body = by) {
+  if (by <= 0) return; const x = clamp(u, 0, 1) * (rows.length - 1), i = Math.min(Math.floor(x), Math.max(0, rows.length - 2)), a = rows[i], b = rows[Math.min(i + 1, rows.length - 1)], at = (n: number) => mix(a[n], b[n], x - i) / 100;
+  for (let n = 0; n < 13; n++) J[ROW[n]] = mix(J[ROW[n]], at(n), body); for (let n = 0; n < 6; n++) J[STOCK[n]] = mix(J[STOCK[n]], at(19 + n), by);
+}
+/** He stands side on, the left boot ahead. */
+const sideOn = (by: number) => { for (const [i, v] of [[ST, -.95], [RH, .12], [RK, .12], [LH, -.2], [LK, .2]]) J[i] = mix(J[i], v, by); };
+/** His own stand, walk and run, aim, kick and loading. Only the spanning is not: his windlass takes twenty seconds, and here he has less than one. */
+function crossbow(code: number, p: number, amp: number, time: number, seed: number) {
+  if (code === ANIM.move) {
+    const go = seg(amp, .1, .4), run = seg(amp, .94, 1); J[GR] = J[GL] = 1; bow(READY, (time / 5.2 + seed) % 1, 1, 1 - go); sideOn(1 - go); bow(LEVELLED, 0, go, 0); bow(LOPE, 0, go * run, 0); return;
+  }
+  if (code !== ANIM.shoot) return;
+  const on = p < .7 ? 1 - seg(p, .57, .605) : seg(p, .815, .89); sideOn(on);
+  if (p < .55) { bow(RAISE, p / .24, on); bow(AIM, (time / 4 + seed) % 1, seg(p, .2, .26)); } else if (p < .7) bow(KICK, .033 + (p - .55) / .11, on); else { bow(FETCH, (p - .83) / .07, on); bow(LAY, (p - .9) / .1, seg(p, .89, .91)); }
+  // The clip's man hardly feels it. This one is thrown back, or nobody would see from the wall that he has shot.
+  const kick = seg(p, .55, .564) * (1 - seg(p, .575, .62)); J[TP] -= .26 * kick * Math.cos(J[TY]); J[TR] -= .26 * kick * Math.sin(J[TY]); J[GZ] -= .11 * kick; J[GP] -= .13 * kick; J[HP] -= .1 * kick;
 }
 /** The left hand of the man with the pick slides up to the head to lift it and back to the right one as it comes down. */
 export const PICK_HAFT: [number, number] = [-.24, .16];
@@ -111,7 +131,7 @@ function dangle(time: number, seed: number) {
 }
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);
-  if (type === 'pikeman') pike(code, p, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
+  if (type === 'pikeman') pike(code, p, amp, time, seed); else if (type === 'crossbow') crossbow(code, p, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
   else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
 }
 /** Reads a row of [moment, values…] at `p`, easing from one to the next. */
