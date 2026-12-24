@@ -35,6 +35,7 @@ function studio(r: Recording) {
   people.gore = true; embody(people); const put = people.put, draw = people.draw;
   people.draw = function (...a) { who = String(a[25]); return draw.apply(this, a); };
   people.put = function (s, m, ...x) { if (!people.rehearsing) { const k = `${who} ${s}`; seen.set(seen.has(k) ? k + ' 2' : k, m.clone()); } return put.call(this, s, m, ...x); };
+  const torn = p['torn']; p['torn'] = function (...a) { torn.apply(this, a); seen.clear(); }; // after a jump the painter draws the moment before first: that is not what is seen
   return { p, at(tick: number) { seen.clear(); p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as never); return seen; } };
 }
 const spot = (m: Matrix4, x = 0, y = 0, z = 0) => new Vector3(x, y, z).applyMatrix4(m), heading = (m: Matrix4) => Math.atan2(m.elements[8], m.elements[10]);

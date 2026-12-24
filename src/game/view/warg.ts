@@ -58,7 +58,8 @@ const hip = new THREE.Vector3(), knee = new THREE.Vector3(), paw = new THREE.Vec
 export interface Bite { at: THREE.Vector3; /** how far its head has gone to it, 0 to 1 */ reach: number; /** side to side */ shake: number; /** 1 while it carries what it tore off */ carry: number; /** how hard it leans back on it */ haul: number; /** the jerk back as it comes away, 0 to 1 */ yank: number; /** how far it has backed off with it, in metres */ back: number; /** a whole trunk or a head: the jaws stay wide round it, but they close on a shin or a forearm */ thick: boolean }
 /** How far a paw gives ground at a time while it drags something. */
 const PACE = .1;
-const NECK = +(process.env.NK ?? .14);
+/** and how much less its neck gives once it hauls, so that what it holds comes along. */
+const NECK = .22;
 /** Between the teeth. x runs across the jaws, from one side of the muzzle to the other. */
 export const maw = new THREE.Matrix4();
 /** Where the teeth close, seen from the head. */

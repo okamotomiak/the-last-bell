@@ -27,7 +27,7 @@ export async function studio(r: Recording) {
   // Its new body, seen as the plain one: the middle of the trunk, a head whose teeth are where its teeth are, and the jaw.
   { const a = people.actors.warg, { set } = a; if (a.beast) a.set = function (i: number, m: Matrix4, ...x: unknown[]) {
     const at = (n: string) => new Vector3().fromArray(data.rest, id(n) * 3), snout = at('muzzle').sub(at('head')), straight = new Matrix4().makeRotationY(Math.atan2(snout.x, snout.z));
-    if (i === id('body')) note('#0', m.clone().multiply(new Matrix4().setPosition(new Vector3(0, .727, .07).sub(at('body')))));
+    if (i === id('body')) note('#0', m.clone().multiply(new Matrix4().setPosition(0, 0, -.045)));
     if (i === id('head')) { const h = m.clone().multiply(straight), t = at('bite').sub(at('head')).applyMatrix4(m); note('#1', h.setPosition(0, 0, 0).setPosition(t.sub(new Vector3(0, -.33, .36).applyMatrix4(h)))); }
     if (i === id('jaw')) note('#3', m.clone().multiply(straight)); return set.call(this, i, m, ...x); }; }
   return { painter: w.painter, people, at(tick: number) { seen.clear(); w.see(tick); return seen; }, points(shape: string, m: Matrix4) { const g = people.b[shape.replaceAll("'", '')].mesh.geometry.attributes.position; return Array.from({ length: g.count }, (_, i) => new Vector3().fromBufferAttribute(g, i).applyMatrix4(m)); } };
