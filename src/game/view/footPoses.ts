@@ -132,15 +132,22 @@ export function lights(p: number, time: number) {
 // The necromancer. The staff stands on its spot while he walks past it. LONG is from his hand to the foot of it.
 const LONG = 1.0;
 /** Radians of one swing of the bell to a whole act of ringing: he throws his shoulders from side to side and the bell comes after. */
-export const SWINGS = 32;
+export const SWINGS = 24;
+/** How far it is through standing and going forward, for whoever was posed last. It comes down with his left boot. */
+export const cane = { u: 1 };
 export function staffWalk(gait: number, amp: number, stride: number) {
-  amp = seg(amp, .05, .35); const u = ((gait / (2 * Math.PI) + .02) % 1 + 1) % 1, on = u < .6, v = on ? 0 : (u - .6) / .4, e = v * v * (3 - 2 * v), z = .3 + amp * stride * (on ? .3 - u : mix(-.3, .3, e)), lift = on ? 0 : .13 * Math.sin(v * Math.PI) * amp, hz = .32 + .35 * (z - .3), lean = clamp((hz - z) / LONG, -.6, .6);
+  const quick = seg(amp, .3, .55); /* it is down before he has stopped */ amp = seg(amp, .05, .35); const u = ((gait / (2 * Math.PI) + .32) % 1 + 1) % 1, on = u < .6, v = on ? 0 : (u - .6) / .4, e = v * v * (3 - 2 * v), z = .3 + amp * stride * (on ? .3 - u : mix(-.3, .3, e)), lift = on ? 0 : .17 * Math.sin(v * Math.PI) * quick, hz = .32 + .35 * (z - .3), lean = clamp((hz - z) / LONG, -.6, .6); cane.u = u;
   return { y: LONG * Math.sqrt(1 - lean * lean) + lift, z: hz, pitch: -Math.acos(lean) };
 }
-const RING: Rows = [[0, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0], [.12, .72, 0, .3, 0, 0, .2, -.16, 0, .22, 0], [.2, .78, .02, .02, 0, 0, -.1, -.2, 0, .24, 0], [.5, .72, .02, .16, 0, 0, .1, -.2, 0, .24, 0], [.74, .7, .02, .2, 0, 0, .1, -.2, 0, .24, 0], [.82, .82, .06, -.2, .2, 0, -.45, -.2, 0, .24, 0], [.94, .82, .06, -.18, .2, 0, -.4, -.2, 0, .24, 0], [1, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0]];
+const RING: Rows = [[0, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0], [.12, .68, -.02, .34, 0, 0, .2, -.16, 0, .22, 0], [.2, .77, .02, .04, 0, 0, -.1, -.2, 0, .24, 0], [.5, .74, .02, .14, 0, 0, .05, -.2, 0, .24, 0], [.74, .72, .02, .16, 0, 0, .05, -.2, 0, .24, 0], [.82, .81, .06, -.2, .2, 0, -.45, -.2, 0, .24, 0], [.92, .81, .06, -.16, .2, 0, -.35, -.2, 0, .24, 0], [1, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0]];
+const TILT = new THREE.Matrix4(), TURN = new THREE.Matrix4();
+/** He takes the staff off the ground in both hands and throws the head of it from side to side, holds it out over the dead, and sets it down. */
 export function rings(p: number) {
-  const by = seg(p, .14, .24) * (1 - seg(p, .74, .82)), s = Math.sin(p * SWINGS) * by, up = seg(p, .06, .2) * (1 - seg(p, .92, 1)), call = seg(p, .74, .84) * (1 - seg(p, .93, 1)), r = stance(RING, p), h = r[0] - .05 * by * Math.abs(s);
-  stand(h, r[1], r[2] + .1 * by * Math.abs(s), r[3] + .75 * s, r[4] - .36 * s, r[5], r[6], .07 * Math.max(0, -s), r[8], .07 * Math.max(0, s)); J[OX] = .13 * s; J[HW] = -.45 * s;
-  arm(false, .5 + .5 * up + 1.3 * call, .9 - .55 * call, .35 + .35 * up);
-  return { x: -.22 + .36 * s + .06 * call, y: 1.0 + .2 * up + .26 * call, z: .4 + .1 * call, pitch: -Math.PI / 2 + .12 * up + .3 * call, roll: .6 * s };
+  const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), s = Math.sin(p * SWINGS) * by, up = seg(p, .06, .18) * (1 - seg(p, .9, 1)), call = seg(p, .74, .84) * (1 - seg(p, .9, 1)), r = stance(RING, p), dip = by * s * s;
+  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .52 * s, r[4] - .34 * s, r[5], r[6], .06 * Math.max(0, -s), r[8], .06 * Math.max(0, s)); J[OX] = .015 * s; J[HW] = -.4 * s;
+  const back = .03 + .3 * by + .2 * call, g = { x: -.3 + .16 * by + .24 * s + .08 * call, y: LONG + .24 * up + .14 * call, z: .32 + .12 * up + .06 * call };
+  // the euler angles of a pole that stands nearly upright flip over there: take the ones that go on from how he carries it
+  E.setFromRotationMatrix(TILT.makeRotationZ(-.62 * s).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
+  arm(false, .5 + .5 * up + 1.3 * call, .9 - .55 * call, .35 + .35 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it a span below the right
+  handTo(J, false, H.multiplyScalar(-.24).add(T.set(g.x, g.y, g.z)), seg(p, .06, .15) * (1 - seg(p, .73, .8)), r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
 }

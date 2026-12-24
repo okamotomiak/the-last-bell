@@ -106,7 +106,7 @@ const STAFF = 1.3;
 function necromancer(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.3 + seed * 20);
   if (code === ANIM.wall) { // sets his feet, throws the bell from side to side, then holds it out over the dead
-    J.fill(0); const g = rings(p); return grip(g.x, g.y, g.z, g.pitch, 0, g.roll, 1, 0);
+    J.fill(0); const g = rings(p); return grip(g.x, g.y, g.z, g.pitch, g.yaw, g.roll, 1, 0);
   }
   if (code === ANIM.strike) { const wind = seg(p, 0, .42) * (1 - seg(p, .44, .56)), hit = seg(p, .44, .56) * (1 - seg(p, .68, .98)); J[TP] = .08 - .12 * wind + .3 * hit; J[TY] = -.5 * wind + .4 * hit; J[LH] = -.3 - .2 * hit; J[LK] = .3 + .2 * hit; J[RH] = .15; J[RK] = .2; return grip(-.24, 1.12 + .3 * wind - .06 * hit, .3 - .1 * wind + .2 * hit, -1.5 - .5 * wind + 1.55 * hit, .15 * wind, 0, 1, 0); }
   if (code === ANIM.down) return;

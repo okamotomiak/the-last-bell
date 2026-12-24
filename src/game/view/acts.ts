@@ -6,12 +6,12 @@ import { SWINGS } from './footPoses.ts';
 
 /** How far the act is when it is heard, what, how loud, how high, and how hard the ground shakes. */
 type Cue = readonly [number, SoundName, number, number, number?];
-const swings = (n: number): Cue => [((n + .5) * Math.PI + .9) / SWINGS, 'knell', n % 2 ? .4 : .6, n % 2 ? .94 : 1];
+const swings = (n: number): Cue => [((n + .5) * Math.PI + .9) / SWINGS, 'knell', n % 2 ? .5 : .75, n % 2 ? .66 : .72];
 const ACTS: Record<string, Record<number, readonly Cue[]>> = {
   siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.44, 'whoosh', .9, .5], [.56, 'thud', .7, .7, .25]] },
   stealthGrappler: { [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.51, 'land', .4, 1.1]], [ANIM.crank]: [[.5, 'whoosh', .28, 1.7]] },
   powderGoblin: { [ANIM.wall]: [[.02, 'fuse', .9, 1]] },
-  necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5, 6, 7].map(swings) },
+  necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5].map(swings) },
 };
 const A = new Float32Array(POSE), B = new Float32Array(POSE);
 export interface Heard { name: SoundName; vol: number; rate: number; shake: number; x: number; y: number; z: number }

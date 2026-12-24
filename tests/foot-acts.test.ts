@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
-import { HY, J, LE, LH, LK, LX, LY, LZ, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { GP, GW, GX, GY, GZ, HY, J, LE, LH, LK, LX, LY, LZ, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
@@ -33,4 +33,8 @@ test('the giant strikes with one arm, low, and his hand is before him on the tic
 test('the giant turns no faster than he can step', async () => {
   let was = 0, most = 0, end = 0; await drawn('siegeGiant', 160, t => [1.5 * Math.min(1, Math.max(0, t - 30) / 20), ANIM.move, 0], (t, w) => { const y = end = 1.5 * Math.min(1, Math.max(0, t - 30) / 20) + w.behind; most = Math.max(most, Math.abs(y - was)); was = y; }, 2.36);
   assert.ok(most < .04, `${most.toFixed(3)} in a tick`); assert.ok(Math.abs(end - 1.5) < .03, 'and gets there');
+});
+test('the necromancer throws the staff itself from side to side, off the ground, both hands on it, and sets it down again', () => {
+  const pole = () => new Vector3(0, 0, 1).transformDirection(joint(new Matrix4(), new Matrix4(), J[GX], J[GY], J[GZ], J[GP], J[GW])), tilt: number[] = []; for (let p = .24; p < .72; p += .01) { act('necromancer', ANIM.wall, p); const d = pole(), at = new Vector3(J[GX], J[GY], J[GZ]); tilt.push(d.x); assert.ok(at.y - d.y > .2, `its foot is ${(at.y - d.y).toFixed(2)} up at ${p.toFixed(2)}`); const off = hand(false).sub(at).cross(d).length(); assert.ok(off < .14, `the left hand is ${off.toFixed(2)} off it at ${p.toFixed(2)}`); }
+  assert.ok(Math.max(...tilt) > .5 && Math.min(...tilt) < -.5, `it leans from ${Math.min(...tilt).toFixed(2)} to ${Math.max(...tilt).toFixed(2)}`); act('necromancer', ANIM.wall, .999); assert.ok(Math.abs(J[GY] - pole().y) < .02, 'and stands on the ground at the end');
 });

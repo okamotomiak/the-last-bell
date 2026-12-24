@@ -93,7 +93,7 @@ test('the dead get up by their hands and a knee, on their feet by the time they 
 });
 test('each act is heard once, when it happens', async () => {
   const { actSounds } = await import('../src/game/view/acts.ts'), r = record('siegeGiant', 9999, 300), all = (type: string, code: number) => { r.bodies[0]!.type = type as never; for (const f of r.frames) f.xf[8] = f.tick < 60 || f.tick > 160 ? 0 : (code + (f.tick - 60) / 101) * 1500; const out = []; for (let t = 0; t < 300; t += 2) out.push(...actSounds(r, t, t + 2)); return out.map(s => s.name); };
-  assert.deepEqual(all('siegeGiant', ANIM.wall), ['heft', 'boulder', 'heft']); assert.deepEqual(all('powderGoblin', ANIM.wall), ['fuse']); assert.equal(all('necromancer', ANIM.wall).filter(n => n === 'knell').length, 7); assert.deepEqual(all('orc', ANIM.strike), []);
+  assert.deepEqual(all('siegeGiant', ANIM.wall), ['heft', 'boulder', 'heft']); assert.deepEqual(all('powderGoblin', ANIM.wall), ['fuse']); assert.equal(all('necromancer', ANIM.wall).filter(n => n === 'knell').length, 5); assert.deepEqual(all('orc', ANIM.strike), []);
 });
 test('her head goes round with her back, and stays on her shoulders', () => {
   for (let p = 0; p < 1; p += .01) { act('stealthGrappler', ANIM.leap, p); const bent = J[HP] - J[TP] * .5; assert.ok(Math.abs(bent) < 1.5, `the neck is bent ${bent.toFixed(2)} at ${p.toFixed(2)}`); }
