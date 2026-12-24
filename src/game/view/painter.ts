@@ -935,7 +935,7 @@ export class Painter {
   private whirl(r: Recording, slot: number, flop: number) {
     const i = this.fi, o = slot * STRIDE + 1, legs = r.bodies[slot].dims[1]; let most = 0; this.people.whirl[0] = this.s.tick / HZ;
     // a little way back too, so that he does not stiffen at the top of the arc
-    for (let k = Math.max(1, i - 3); k <= Math.min(r.frames.length - 1, i + 1); k++) { const p = r.frames[k - 1], q = r.frames[k]; if (p.n > slot && q.n > slot) most = Math.max(most, Math.min(Math.abs(q.xf[o] - p.xf[o]), Math.abs(footEnd(q.xf, o, legs) - footEnd(p.xf, o, legs))) / QP * HZ / Math.max(1, q.tick - p.tick)); }
+    for (let k = Math.max(1, i - 5); k <= Math.min(r.frames.length - 1, i + 1); k++) { const p = r.frames[k - 1], q = r.frames[k]; if (p.n > slot && q.n > slot) most = Math.max(most, Math.min(Math.abs(q.xf[o] - p.xf[o]), Math.abs(footEnd(q.xf, o, legs) - footEnd(p.xf, o, legs))) / QP * HZ / Math.max(1, q.tick - p.tick)); }
     return Math.min(1, flop * 4) * THREE.MathUtils.smoothstep(most, 1, 2.4);
   }
   /** Until its model arrives, a plain back with a head and a platform. */
@@ -1078,7 +1078,7 @@ export class Painter {
     this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;
     if (b.type === 'knight') this.overBody(down, s.tick);
     const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear);
-    const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code, s.tick - w.seen) : code === ANIM.cower && riding > .5 ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
+    const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code, s.tick - w.seen) : riding > .5 && this.dornaks.holds(code) ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
     this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? (b.type === 'bowman' && s.rec && !down ? this.dornaks.fetch(s.rec, b.slot, s.tick, code) : 0); this.people.fetching = climb || b.type !== 'bowman' || down ? 0 : this.dornaks.fetching;
     this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) { this.people.slack = lame.into; if (pen.ghost < .3) this.hauls(b, lame.pulls, s.tick, V); }
     const seat = s.rec && !down && b.slot >= 0 ? this.mounts.ride(b, a, s.rec) : undefined, at = seat ? seat.at : M.compose(V, Q, S.set(1, 1, 1)); if (seat) speed = 0;

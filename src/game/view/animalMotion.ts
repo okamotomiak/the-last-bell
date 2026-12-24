@@ -132,7 +132,7 @@ export class AnimalMotion {
     const recoil = hit === undefined ? 0 : s(tick, hit, hit + (dog ? 4 : 6)) * (1 - s(tick, hit + 6, hit + (dog ? 21 : 27))) * (1 - fold);
     const last = ws.findLast(v => v.tick <= tick && limb(v) && !(gone >> LEGS.indexOf(v.part as typeof LEGS[number]) & 1));
     const travel = live ? this.track(k, rig, b.slot, seed, r).at(r.frames, b.slot, frameAt(r, tick), tick) : this.track(k, rig, -1, seed).still(a[0], a[2], yaw(a));
-    let face = travel.yaw, gap = dog ? .92 : 1.45, gap0 = gap, gapB = gap, pull = 0, shake = 0, held = 0;
+    let foe = -1, face = travel.yaw, gap = dog ? .92 : 1.45, gap0 = gap, gapB = gap, pull = 0, shake = 0, held = 0;
     let phase = code === ANIM.strike && !dead ? a[8] - code : 0, side = undead && dead ? this.over(r!, b, down!, seed) : seed < .5 ? 1 : -1;
     let stamp = -Infinity, action: Exchange | undefined, pounce: DogPose | undefined, spacing = 0, fresh = true, skin = .3, result: Exchange['result'] | undefined, circle = 0, leaving = false, since0 = 0, wound = 0, /** how far the last bite was over as this one began */ over = 99;
     // Which blow this is hangs on when it was begun.
@@ -149,7 +149,7 @@ export class AnimalMotion {
         // A blow may land on someone who stepped in front. The animal goes for that one from the start.
         const to = aim(exchanges, i), elapsed = tick - e.tick, target = r.bodies[to];
         if (!target) break;
-        if (e.bear) action = e;
+        foe = to; if (e.bear) action = e;
         if (undead) { skin = target.type === 'guard' || target.type === 'knight' ? .46 : .3; for (let j = i; j >= 0 && exchanges[j].tick > tick - 100; j--) if (exchanges[j].from === b.slot && lands(exchanges[j]) && (e.result === 'windup' || exchanges[j] !== e)) { fresh = false; break; } }
         if (e.result !== 'windup') {
           // Keep the follow-through after the AI acquires its next target.
@@ -275,16 +275,7 @@ export class AnimalMotion {
     if (mauls) {
       const by = stand(gap0, skin);
       for (let i = 0; i < 4; i++) { const at = [.06, 0, .04, .1][i], w = (fresh ? step(phase, at, at + .13) : 1) * (code === ANIM.strike ? 1 : 1 - (i < 2 ? step(phase, .62, SLAM) : step(phase, SLAM + (i - 2) * .06, SLAM + .13 + (i - 2) * .06))); move(i, (by + (i < 2 ? 0 : .16)) * w * active, .09); if (i > 1) shift[i][3] = .85 * s(phase, .42, .5) * (1 - s(phase, SLAM, .9)); } // it throws itself in off both hind paws
-      // Its weight is on both hind paws from the top of its rise until the blow is spent: they stand where they stood then, and only step round after it.
-      if (live && active && phase > SET - .1 && phase < SET + .66) {
-        const track = this.track(k, rig, b.slot, seed, r!), at = Math.max(r!.frames[0].tick, tick - (phase - SET) * beat);
-        track.at(r!.frames, b.slot, frameAt(r!, at), at).paw.forEach((q, i) => { spots[i * 2] = q.x; spots[i * 2 + 1] = q.z; });
-        track.at(r!.frames, b.slot, frameAt(r!, tick), tick);
-        for (let i = 2; i < 4; i++) {
-          const q = travel.paw[i], dx = spots[i * 2] - q.x, dz = spots[i * 2 + 1] - q.z, w = s(phase, SET - .1, SET) * (1 - s(phase, SLAM + (i - 2) * .06, SLAM + .13 + (i - 2) * .06)) * active;
-          q.x += dx * w; q.z += dz * w; shift[i][1] += Math.min(.1, Math.hypot(dx, dz) * 1.4) * 4 * w * (1 - w);
-        }
-      }
+      if (live && active) this.rooted(r!, b, rig, travel, tick, phase, beat, foe, skin, active);
     } else if (!dog && phase > 0 && !action) {
       const want = clamp(gap - 1.42, -.56, .06);
       ahead = want * active * s(phase, 0, .24) * (1 - s(phase, .67, .97));
@@ -365,6 +356,17 @@ export class AnimalMotion {
     return stamp;
   }
 
+  /** Its weight is on both hind paws from the top of its rise until the blow is spent. While it crouches they step up side by side under where its hips will be then, one after the other, and only step round again after it. */
+  private rooted(r: Recording, b: BodyMeta, rig: BeastRig, travel: Steps, tick: number, phase: number, beat: number, foe: number, skin: number, active: number) {
+    const at = Math.max(r.frames[0].tick, tick - (phase - SET) * beat), fi = frameAt(r, at); if (foe < 0 || !pose(r, b.slot, at, fi, self) || !pose(r, foe, at, fi, other)) return;
+    this.climbs.clear(r, b.id, b.slot, at, off1); self[0] += off1.x; self[2] += off1.z;
+    const dx = other[0] - self[0], dz = other[2] - self[2], gap = Math.hypot(dx, dz) || 1, sin = dx / gap, cos = dz / gap;
+    for (let i = 2; i < 4; i++) {
+      const q = travel.paw[i], h = rig.home[i], on = i === 2 ? .05 : .2, out = h.x, along = h.z + stand(gap, skin) + (i === 2 ? .33 : .1);
+      const w = s(phase, on, on + .16) * (1 - s(phase, SLAM + (i - 2) * .06, SLAM + .13 + (i - 2) * .06)) * active, x = self[0] + cos * out + sin * along - q.x, z = self[2] - sin * out + cos * along - q.z;
+      q.x += (x - shift[i][0]) * w; q.z += (z - shift[i][2]) * w; shift[i][1] = shift[i][1] * (1 - w) + Math.min(.14, Math.hypot(x, z) * .5) * 4 * w * (1 - w); shift[i][3] = Math.max(shift[i][3], w);
+    }
+  }
   /** Down off a wall it stands clear of the stone, though its small body in the battle has it at its back. A paw that stands was put down where the body was then. */
   private unwall(r: Recording, b: BodyMeta, tick: number, travel: Steps, move: (dx: number, dz: number) => void) {
     const { climbs } = this; climbs.clear(r, b.id, b.slot, tick, off1); climbs.clear(r, b.id, b.slot, tick - 9, off2); move((off1.x + off2.x) / 2, (off1.z + off2.z) / 2);
@@ -658,11 +660,11 @@ export class AnimalMotion {
     }
     p.y -= size * (dog ? .2 : .26) * rest * (1 - s(roll, .75, 1));
     if (bare) headless(p, rig, age, roll, side);
-    else if (this.undead) { // the hind legs give first and it sits down on them; then the forehand goes over the shoulder, and the head swings down last of all
+    else if (this.undead) { // its forehand is down already, see linger; the hips sink after it, then it goes over the shoulder, and the head swings down last of all
       const sunk = (low < 1 ? 0 : 1) * ease(0, .2, age) * (1 - s(age, .24, .46)), drag = s(roll, .1, .7) * (1 - s(age, .76, .94)), slap = age > .94 ? Math.exp(-(age - .94) * 7) * Math.sin((age - .94) * 20) : 0;
-      p.pitch -= .3 * sunk - (low < 1 ? 0 : .1) * s(age, .06, .17) * (1 - s(age, .19, .36)); p.y -= size * (low < 1 ? 0 : .12 * sunk + .3 * s(age, .1, .22) * (1 - s(age, .32, .56))); p.flex += .2 * sunk; { const lead = (low < 1 ? 0 : 1) * s(roll, 0, .3) * (1 - s(roll, .45, 1)); p.twist -= side * .4 * lead; p.pitch -= .16 * lead; } p.neck -= .34 * drag + .1 * slap; p.head -= .3 * drag + .14 * slap; p.headYaw -= side * .3 * drag;
+      { const up = (low < 1 ? 0 : 1) * s(age, 0, .14) * (1 - s(age, .34, .6)); p.neck += .3 * up; p.head += .1 * up; p.pitch -= .5 * up; p.paw[2][2] += size * .4 * up; p.paw[3][2] += size * .4 * up; } /* its head stays down. The rump goes down by the slope of its back alone: with its shoulders let down under its own paws as well, the elbows snap over */ p.y -= size * (low < 1 ? 0 : .12 * sunk + .3 * s(age, .1, .22) * (1 - s(age, .32, .56))); p.flex += .2 * sunk; { const lead = (low < 1 ? 0 : 1) * s(roll, 0, .3) * (1 - s(roll, .45, 1)); p.twist -= side * .4 * lead; p.pitch -= .16 * lead; } p.neck -= .34 * drag + .1 * slap; p.head -= .3 * drag + .14 * slap; p.headYaw -= side * .3 * drag;
       // the hind leg under it folds away and the rump stays on the ground all the way round, instead of being levered up over that leg
-      const under = side > 0 ? 2 : 3, tuck = tucked(roll), nose = (low < 1 ? 0 : .5) * s(roll, 0, .2) * (1 - s(age, .26, THUD + .04)); // its forehand is down as the thud is heard
+      const under = side > 0 ? 2 : 3, tuck = tucked(roll), nose = (low < 1 ? 0 : .2) * s(roll, 0, .2) * (1 - s(age, .26, THUD + .04)); // its forehand is down as the thud is heard
       p.paw[under][1] += size * .45 * tuck; p.paw[under][0] *= 1 - .8 * tuck; p.pitch -= nose * Math.cos(roll * 1.52); p.yaw -= side * nose * Math.sin(roll * 1.52);
     }
     // Low side is `side`. The legs above sag towards the ground, the head goes down last.

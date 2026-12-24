@@ -37,9 +37,9 @@ const OUT = 1.12, FIST = .42, REST = 1.08, AHEAD = 1.32;
 
 const V = new T.Vector3(), W = new T.Vector3(), U = new T.Vector3(), D = new T.Vector3(), P = new T.Vector3(), E = new T.Euler(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), past = new Float32Array(5), now = new Float32Array(5);
 /** The act has let go of him by here. */
-export const FLUNG = .76;
-/** One arm grabs and throws while the other stands planted. Where its fist is, in metres: how far along the act, how far out to its own side, how high, how far ahead. It is drawn back wide, comes round behind him, lifts him out at arm's length to its own side of its face, whips him up and across, lets go and swings on the same way, and only then comes down where it started. */
-const GRASP = [[0, 1.85, .5, 1.78], [.12, 2.1, 1.1, 1.7], [.34, 2.15, 2.6, 1.3], [.46, 1.75, 1.6, 2.15], [CONTACT.grab, .5, .95, 2.72], [.62, .75, 1.2, 2.68], [.67, .78, 1.42, 2.48], [.7, .5, 1.5, 2.46], [FLUNG, 0, 1.8, 2.7], [.81, -.64, 2.15, 2.85], [.885, .2, 2.2, 2.3], [.96, 1.85, .5, 1.78], [1, 1.85, .5, 1.78]] as const;
+export const FLUNG = .75;
+/** One arm grabs and throws while the other stands planted. Where its fist is, in metres: how far along the act, how far out to its own side, how high, how far ahead. It is drawn back wide, comes round behind him, lifts him out and back to its own side of its face, whips him up, across and away, lets go at arm's length, reaches on after him the same way, and only then comes down where it started. */
+const GRASP = [[0, 1.85, .5, 1.78], [.12, 2.1, 1.1, 1.7], [.34, 2.15, 2.6, 1.3], [.46, 1.75, 1.6, 2.15], [CONTACT.grab, .5, .95, 2.72], [.62, .82, 1.15, 2.6], [.66, .95, 1.28, 2.43], [.7, .66, 1.45, 2.45], [FLUNG, .1, 1.8, 2.8], [.8, -.72, 2.1, 3.15], [.86, -.4, 1.95, 2.85], [.96, 1.85, .5, 1.78], [1, 1.85, .5, 1.78]] as const;
 /** Where that fist is at one moment of the act, in one curve through all of it. */
 export function grasp(u: number, out: T.Vector3) {
   let i = 1; while (i < GRASP.length - 1 && u > GRASP[i][0]) i++; const a = GRASP[i - 1], b = GRASP[i], c = GRASP[Math.max(0, i - 2)], d = GRASP[Math.min(GRASP.length - 1, i + 1)], w = b[0] - a[0], s = T.MathUtils.clamp((u - a[0]) / w, 0, 1), s2 = s * s, s3 = s2 * s;

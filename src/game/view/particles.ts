@@ -1,5 +1,6 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import { SWIM } from '../../sim/zombear.ts';
+import { CHEST } from './dornakMotion.ts';
 import { Climbs } from './zombearMotion.ts';
 import { ARMED, BEATS, STUMPS, fateAt, closed, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
 import { tornOff } from './creatureLimbs.ts';
@@ -290,7 +291,7 @@ export class Particles {
       case 'part': if (e.id.startsWith('golem')) break; this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
       case 'wrecked': this.dust(p, s, k, 22, cDUST, 2.2, 1.2, 0.5, 0.9, 2.4); this.chips(p, s, k, 40, cWOOD, 5, 0.09); break;
       case 'trap': this.dust(p, s, k, 9, cDUST, 0.9, 0.5, 0.4); break;
-      case 'down': if (p[1] > 0 && !e.id.startsWith('zombear') /* it is still on its feet, and gets its own dust as it lands */) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
+      case 'down': if (e.id.startsWith('dornak')) { if ((s -= CHEST) > 0) { const low = [p[0], Math.max(.1, p[1] - .95), p[2]]; this.dust(low, s, k, 18, cDUST, 2.6, .95, .6, .6, 1.6); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); } } else if (p[1] > 0 && !e.id.startsWith('zombear') /* it is still on its feet, and gets its own dust as it lands */) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
       case 'ignite': this.sparks(p, s, k, 14, cGLOW, 2.4, 0.8, 1); break;
       case 'repair': this.sparks(p, s, k, 6, cMORTAR, 1.8, 0.4); break;
       case 'docked': this.dust(p, s, k, 10, cDUST, 1.3, 0.6, 0.4); this.chips(p, s, k, 8, cWOOD, 2, 0.05); break;
@@ -327,6 +328,14 @@ export class Particles {
   /** Down off a wall: earth goes up all round the forepaws, and once more round the hind paws. */
   private thumps(r: Recording, b: BodyMeta, tick: number) {
     (this.climbs ??= new Climbs()).thumps(r, b, tick, (x, y, z, at, front) => { const s = (tick - at) / HZ, k = b.slot * 26 + +front; if (s < 1.2) { this.dust([x, y + .05, z], s, k, front ? 16 : 11, cDUST, front ? 2.4 : 1.8, .75, .62, .6, 1.5); this.chips([x, y + .05, z], s, k, this.reduced ? 3 : front ? 16 : 9, cDUST, 3, .045); } });
+  }
+  /** The forepaws of a zombie bear come down after a blow, see SLAM in zombearMotion.ts. */
+  private paws(r: Recording, tick: number) {
+    const all = indexOf(r).exchanges; for (let i = since(all, tick - 90); i < all.length && all[i].tick + 15 <= tick; i++) {
+      const e = all[i], at = e.tick + 15, b = r.bodies[e.from], q = this.buf; if (e.result === 'windup' || b?.type !== 'zombear' || indexOf(r).down.get(b.id)! <= at || !pose(r, e.from, at, frameAt(r, at), q)) continue;
+      const f = 2 * Math.atan2(q[4], q[6]), s = (tick - at) / HZ, k = at * 13 + e.from, p = [q[0] + Math.sin(f) * .45, Math.max(0, q[1] - .77) + .05, q[2] + Math.cos(f) * .45];
+      this.dust(p, s, k, 14, cDUST, 1.7, .62, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 10, cDUST, 2.4, .04);
+    }
   }
   /** Water runs out of its coat after it has climbed out, wherever it goes by then. */
   private runoff(r: Recording, id: string, out: number, tick: number) {
@@ -627,7 +636,7 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
-    this.tracks(r, tick); this.brakes(r, tick); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick);
+    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick);
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
     if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);

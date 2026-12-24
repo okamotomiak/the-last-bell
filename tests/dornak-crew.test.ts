@@ -119,3 +119,15 @@ test('riding on the walking beast no two riders go down at the knees at the same
   if (process.env.SHOW) console.log('knees', dip.map(d => d.deep.toFixed(2) + '@' + d.at)); for (const d of dip) assert.ok(d.deep > .3, `his knees give ${d.deep.toFixed(2)}`);
   for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) { const d = Math.abs(dip[a].at - dip[b].at); assert.ok(Math.min(d, 1 - d) > .2, `${a} and ${b} are ${Math.min(d, 1 - d).toFixed(2)} of a step apart`); }
 });
+
+test('let down, they hold on while the boards tip, go over the rail with the chest up, and the beast breathes so that it is seen', async () => {
+  const k = 120, s = await dornakStage(k + DEED.kneel + 400, t => [0, Math.min(t, 90) / 60, 0, t >= k ? DORNAK_POSE.kneel + Math.min(.99, (t - k) / DEED.kneel) : 0]), feet = new T.Matrix4(); s.draw(k + 30);
+  s.view.ride('r', s.a[0] + POSTS[0][0], DECK, s.a[2] + POSTS[0][1]); assert.ok(s.view.holds?.(0), 'nobody holds on as it kneels'); const c = s.view.brace(feet.makeTranslation(s.a[0] + POSTS[0][0] + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + POSTS[0][1] + s.view.moved.z)); assert.ok(c.left.y < .8 && c.lean > .2, `his hand is ${c.left.y.toFixed(2)} m up and he leans ${c.lean.toFixed(2)}`);
+  s.draw(k + DEED.kneel); let bent = 0; for (let u = .12; u < .4; u += .02) { const [x, y, round] = descent(u, .4, 1, DECK - KNEELS); bent = Math.max(bent, s.view.cling(feet.makeRotationY(-Math.PI / 2 * round).setPosition(s.a[0] + x, y, s.a[2]), u)!.lean); } assert.ok(bent < .85, `he goes over it bent ${bent.toFixed(2)}`);
+  let low = 9, high = 0; for (let t = k + DEED.kneel + 20; t < k + DEED.kneel + 240; t += 4) { s.draw(t); const y = s.joint('spine2').y; low = Math.min(low, y); high = Math.max(high, y); } assert.ok(high - low > .06, `its back goes up and down by ${(high - low).toFixed(3)} m`);
+});
+
+test('told to hold on a tick before the beast is dead, nobody throws himself flat for that one tick', async () => {
+  const s = await dornakStage(300, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), feet = new T.Matrix4(), lean = (t: number, i: number) => { s.draw(t); s.view.ride('r', s.a[0] + POSTS[i][0], DECK, s.a[2] + POSTS[i][1]); const c = s.view.brace(feet.makeTranslation(s.a[0] + POSTS[i][0] + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + POSTS[i][1] + s.view.moved.z)); return [c.lean, c.knee]; };
+  for (let i = 0; i < 3; i++) { const a = lean(89, i), b = lean(90, i); a.forEach((v, k) => assert.ok(Math.abs(v - b[k]) < .1, `rider ${i}: ${v.toFixed(2)} and then ${b[k].toFixed(2)}`)); }
+});
