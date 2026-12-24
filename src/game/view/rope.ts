@@ -18,6 +18,11 @@ export function gripOf(r: Recording, s: Shot): Grip {
   }
   held.set(s, g); return g;
 }
+/** The rope from the hook at `hook` high, as [out from the hook, height]: along the top of the stone, over its edge and down, through the hands of whoever hangs with their feet at `feet`. */
+export function ropeOver(hook: number, deep: number, low: number, feet?: number): [number, number][] {
+  const over = deep + .03, y = hook + .16; /* the hook is drawn sunk by .14 */ if (feet === undefined) return [[0, y], [over, y], [over, low]];
+  const top = Math.min(feet + .85, y - .1), out = over + Math.min(.14, .6 * (y - top)); return [[0, y], [over, y], [out, top], [out, Math.min(top, Math.max(low, feet + .3))], [over + .05, low]];
+}
 /** How far the face of the wall she climbs is before her, less than nothing once she is in over it. */
 export function faceAhead(r: Recording, ix: Index, id: string, tick: number, p: ArrayLike<number>): number | undefined {
   let s: Shot | undefined; for (const i of ix.tossed) { const o = ix.shots.get(i)!; if (o.what === 'hook' && o.by === id && o.end !== null && o.end <= tick && (!s || o.born > s.born)) s = o; }

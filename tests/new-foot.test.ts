@@ -116,3 +116,6 @@ test('the staff does not swing as the necromancer is hit: it goes on from where 
   const swing = poles.slice(60).map((p, i, a) => i ? p.angleTo(a[i - 1]) : 0); if (process.env.SHOW) console.log(swing.map(s => s.toFixed(2)).join(' ')); assert.ok(Math.max(...swing) < .2, `it swings ${Math.max(...swing).toFixed(2)} in one tick`);
   const slid = Math.max(...feet.slice(60).map(f => f.distanceTo(feet[60]))); assert.ok(slid < .06, `its foot slides ${slid.toFixed(2)}`);
 });
+test('the rope lies over the top of the wall and never goes through the stone, whether somebody hangs on it or not', async () => { const { ropeOver } = await import('../src/game/view/rope.ts');
+  for (const feet of [undefined, 0, 1, 2, 2.6, 3.2]) { const way = ropeOver(3.85, .26, .1, feet); for (let i = 1; i < way.length; i++) for (let k = 0; k <= 1; k += .05) { const out = way[i - 1][0] + (way[i][0] - way[i - 1][0]) * k, y = way[i - 1][1] + (way[i][1] - way[i - 1][1]) * k; assert.ok(y > 3.99 || out > .26, `${out.toFixed(2)} out at ${y.toFixed(2)}, feet at ${feet}`); } }
+});

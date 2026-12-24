@@ -57,7 +57,7 @@ import { dread, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { thrower } from './footPoses.ts';
-import { faceAhead, gripOf } from './rope.ts';
+import { faceAhead, gripOf, ropeOver } from './rope.ts';
 import { StaffFall } from './staffFall.ts';
 import { LIMPS, Rises, TURNED } from './rises.ts';
 import { GiantFall } from './giantFall.ts';
@@ -1163,9 +1163,8 @@ export class Painter {
       // caught by a claw over the edge, the shank hanging down outside; in the air it turns over once
       Q.setFromAxisAngle(U.set(0, 1, 0), yaw + Math.PI).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? -Math.PI / 2 - .25 : t * 9)); this.people.hurled('hook', M.compose(stuck ? V.addScaledVector(U.set(Math.sin(yaw), 0, Math.cos(yaw)), -.09).setY(V.y - .14) : V, Q, S.setScalar(1)));
       if (stuck) { // over the edge, and while somebody hangs on it, taut through their hands
-        const c = tick < b.died && pose(r, b.slot, tick, frameAt(r, tick), this.cast) ? this.cast : undefined, low = s.from[1] - 1.45, g = gripOf(r, s), over = g.deep + .03, y = V.y - .02; Z.set(V.x + g.x * over, y, V.z + g.z * over); this.people.line(V, Z);
-        const held = c && Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9;
-        if (held) { const top = Math.min(c[1] + .85, y - .02), end = Math.max(low, c[1] + .3), out = over + .14; for (const [h, o] of [[top, out], [Math.min(end, top), out], [low, over + .05]]) { U.set(V.x + g.x * o, h, V.z + g.z * o); this.people.line(Z, U); Z.copy(U); } } else this.people.line(Z, U.set(Z.x, low, Z.z)); continue;
+        const c = tick < b.died && pose(r, b.slot, tick, frameAt(r, tick), this.cast) ? this.cast : undefined, held = c && Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9, g = gripOf(r, s); let on = false;
+        for (const [out, h] of ropeOver(V.y, g.deep, s.from[1] - 1.45, held ? c[1] : undefined)) { U.set(V.x + g.x * out, h, V.z + g.z * out); if (on) this.people.line(Z, U); Z.copy(U); on = true; } continue;
       }
       if (pose(r, b.slot, tick, frameAt(r, tick), this.cast)) { U.set(this.cast[0], this.cast[1] + .55, this.cast[2]); Z.copy(U).lerp(V, .5); Z.y -= .25; this.people.line(U, Z); this.people.line(Z, V); }
     }
