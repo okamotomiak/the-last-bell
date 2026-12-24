@@ -285,8 +285,11 @@ export class OverWall {
     }
     hy += lifted; hz += off;
     for (const right of [true, false]) { // on the edge
-      const v = right ? o.right : o.left, i = right ? HR : HL, lift = v.y;
-      const at = clamp(m[i] * thin + m[i + 1] * K, .04, w.keys === VAULT || w.keys === HOP ? 9 : thin - .04) + on;
+      const v = right ? o.right : o.left, i = right ? HR : HL;
+      let lift = v.y, z = m[i] * thin + m[i + 1] * K;
+      // Up on to it he leans on one hand while the other is put down further in, and then the other way round. Neither slides.
+      if (t > 0 && t < UP && !on && w.kind === 'ladder') { const own = right === side > 0, j = own ? HR : HL, u = own ? seg(t, 0, .45 * UP) : seg(t, .5 * UP, .95 * UP); z = mix(PRESS[j] * thin + PRESS[j + 1] * K, FOURS[j] * thin + FOURS[j + 1] * K, u); lift += .11 * Math.sin(PI * u); }
+      const at = clamp(z + on, .04, w.keys === VAULT || w.keys === HOP ? 9 : w.wide - .04); // as far as there is wall, or a hand put down ahead would be dragged along
       D.set(m[i + 2] * K, .035 + lift + down(at), at).sub(P.set(0, hy, hz));
       if ((w.keys === VAULT && right === side > 0 && t > .5) || w.keys === HOP && t > .8) { const u = w.keys === HOP ? seg(t, .8, 1) : seg(t, .5, .68); D.y = mix(D.y, .3 * K, u); }
       v.copy(D.applyQuaternion(q.copy(turn).invert())).divideScalar(K); v.y += HIP;

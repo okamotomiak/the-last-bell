@@ -40,10 +40,10 @@ import { BuildingArt } from './buildings.ts';
 import { Duels, faceOpponent } from './duels.ts';
 import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
-import { weightOver } from './crush.ts';
+import { roofOver, weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting } from './bites.ts';
 import { driven, struckBack } from './mauled.ts';
-import { flungLow, lifted, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
+import { flungLow, lifted, topples, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { kneels, tornOff, WHOLE } from './creatureLimbs.ts';
@@ -1002,6 +1002,8 @@ export class Painter {
     } else if (low) { // the battle has it standing yet, and lets it tip over later
       const a = this.fallStart; Q.setFromAxisAngle(Z.set(0, 1, 0), Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]))); leaveStance(w, ANIM.down, elapsed * HZ, V, Q); this.people.low = this.lame.sinks(s.rec!, b, onset!, V, Q, floor, tall / 1.74, seed, elapsed * HZ);
     } else if (down) {
+      let upy = this.upright(Q); const f = this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined;
+      if (s.rec && onset !== undefined && b.slot >= 0 && b.type !== 'troll' && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed, seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
       // Match the chest thickness rather than the radius of the upright capsule.
       V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy)) - .17 * this.people.slump; // shot on a Dornak's back he sinks onto the rail and goes over that
     } else V.y -= flop * .1;
@@ -1050,7 +1052,7 @@ export class Painter {
       ? railPose(this.cartTracks, V.x, V.y, V.z, 2*(Q.x*Q.z+Q.w*Q.y), 1-2*(Q.x*Q.x+Q.y*Q.y), tall)
       : undefined;
     this.people.last = down ? this.idx?.wounds.get(b.id)?.findLast(w => w.last) : undefined;
-    const own = down && this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined; if (own?.flat && s.rec) this.people.over = weightOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', own.tick, s.tick);
+    const own = down && this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined; if (own?.flat && s.rec) this.people.over = weightOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', (own.whole ?? own).tick, s.tick); this.people.roof = own?.falls && s.rec && b.type !== 'warg' ? roofOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', own.whole!.tick, s.tick) : undefined;
     if (b.type === 'warg' && !b.animal && s.rec && b.slot >= 0) {
       const p = elbowRoom(s.rec, b.slot, s.tick, frameAt(s.rec, s.tick), V.x, V.z, Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), this.people.gore);
       const h = this.people.hunt = this.people.gore && !down ? hunting(s.rec, b.id, b.slot, s.tick) : undefined, k = h ? 1 - h.firm : 1; V.x += p.x * k + (h?.dx ?? 0); V.y += h?.dy ?? 0; V.z += p.z * k + (h?.dz ?? 0);
@@ -1073,6 +1075,7 @@ export class Painter {
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, code === ANIM.shoot ? .045 : .14, 0, seed);
   }
+  private upright(q: THREE.Quaternion) { return 1 - 2 * (q.x * q.x + q.z * q.z); }
   /** Taut slivers across the split peel apart from the outside in. The
    * face positions come from the replay, so pausing and rewinding work. */
   private tornFibres(b: BodyMeta,r: Recording,fi:number,tick:number) {

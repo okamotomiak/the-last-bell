@@ -9,7 +9,7 @@ function end(piece: Piece, point: V3) {
   // Rapier stores the long axis of a horizontal log along Y. The editor
   // uses the original piece axes, even on a rolled brace.
   if (horizontalLog(piece)) local.applyQuaternion(unroll);
-  return { piece, local, pos, tied: false };
+  return { piece, local, pos, tied: false, /** the log it is tied round, so that a loose end lies over the bark */ bark: undefined as { centre: Vector3; axis: Vector3; r: number } | undefined };
 }
 export function cableRoute(f: Fastening, first: Piece, pieces: Map<string, Piece>) {
   const cable = f.cable,
@@ -85,17 +85,23 @@ const down = new Vector3(0, -1, 0),
 // A loose end swings like a pendulum and settles, each piece a little
 // behind the one above. It depends only on the time since the cut, so a
 // rewind draws the same frame.
-function dangle(draw: Stroke, from: Vector3, rest: Vector3, length: number, secs: number, color: string) {
+function dangle(draw: Stroke, from: Vector3, rest: Vector3, length: number, secs: number, color: string, bark?: { centre: Vector3; axis: Vector3; r: number }) {
   side.set(rest.x, 0, rest.z);
   if (side.lengthSq() < 1e-6) side.copy(across);
   side.normalize();
   const swing = Math.acos(Math.max(-1, Math.min(1, -rest.y)));
   prev.copy(from);
-  for (let i = 1; i <= 4; i++) {
-    const s = Math.max(0, secs - 0.05 * i),
+  const n = bark ? 8 : 4;
+  for (let i = 1; i <= n; i++) {
+    const s = Math.max(0, secs - 0.2 * i / n),
       angle = swing * Math.exp(-1.4 * s) * Math.cos(3.6 * s);
     dir.copy(down).multiplyScalar(Math.cos(angle)).addScaledVector(side, Math.sin(angle));
-    next.copy(prev).addScaledVector(dir, length / 4);
+    next.copy(prev).addScaledVector(dir, length / n);
+    if (bark) {
+      // Off the crown it slides down the side it already leans to, and never through the wood.
+      dir.subVectors(next, bark.centre).addScaledVector(bark.axis, -dir.dot(bark.axis)); const off = dir.length();
+      if (off < bark.r && off > 1e-6) { next.addScaledVector(dir, bark.r / off - 1); dir.subVectors(next, prev).setLength(length / n); next.copy(prev).add(dir); }
+    }
     next.y = Math.max(next.y, 0.03);
     draw(prev, next, 0.054, color);
     prev.copy(next);
@@ -104,8 +110,8 @@ function dangle(draw: Stroke, from: Vector3, rest: Vector3, length: number, secs
 /** A cut cable: the pulley stays, one end hangs from what still holds it, a short end from the load. */
 export function drawCut(route: Route, secs: number, draw: Stroke, color: string) {
   if (route.via && route.axle) sheave(draw, route.via.pos, route.axle, back.copy(route.hang), 0);
-  dangle(draw, route.via?.pos ?? route.b.pos, route.hang, Math.min(2.5, Math.max(0.3, route.left / 2)), secs, color);
-  dangle(draw, route.a.pos, back.copy(route.hang).negate(), 0.45, secs, color);
+  dangle(draw, route.via?.pos ?? route.b.pos, route.hang, Math.min(2.5, Math.max(0.3, route.left / 2)), secs, color, route.via ? undefined : route.b.bark);
+  dangle(draw, route.a.pos, back.copy(route.hang).negate(), 0.45, secs, color, route.a.bark);
 }
 
 const axes = [new Vector3(), new Vector3(), new Vector3()],
@@ -138,7 +144,9 @@ export function lash(
     const m = axes[other],
       hm = size[other] / 2 + 0.025,
       c = 0.3 * Math.min(hk, hm);
-    const pts: [number, number][] = [
+    // Round a log it lies on the bark all the way, square corners would stand off it.
+    const round = horizontalLog(tie.piece) && Math.abs(hk - hm) < .01; tie.bark = round ? { centre: centre.clone(), axis: axes[n1 === other ? n2 : n1].clone(), r: hk - .02 } : undefined;
+    const pts: [number, number][] = round ? Array.from({ length: 12 }, (_, i) => [(hm - .02) * Math.sin(i * Math.PI / 6), (hk - .02) * Math.cos(i * Math.PI / 6)]) : [
       [hm - c, hk],
       [hm, hk - c],
       [hm, c - hk],

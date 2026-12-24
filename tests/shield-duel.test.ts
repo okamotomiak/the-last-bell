@@ -7,7 +7,7 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { RAPIER } from './lab.ts';
-import { GP, GW, GX, GY, GZ } from '../src/game/view/people.ts';
+import { GP, GS, GW, GX, GY, GZ, OZ } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { watch } from './over-wall.lab.ts';
 
@@ -83,6 +83,14 @@ test('a spear that gets home goes past the rim of the shield, which is knocked a
       if (a.z > 0 === b.z > 0) continue;
       const at = b.clone().lerp(a, b.z / (b.z - a.z)); assert.ok(Math.hypot(at.x, at.y) > .3, `at ${t} the spear of ${r.bodies[e.from]!.id} is through the board ${Math.hypot(at.x, at.y).toFixed(2)} m from its middle`);
     }
+  }
+});
+test('the arm goes out with a thrust of the spear', async () => {
+  const r = yard(), hits = indexOf(r).exchanges.filter(e => e.result === 'hit' && !e.bash && r.bodies[e.from]?.type === 'guard' && r.bodies[e.to]?.type === 'footman').slice(0, 2);
+  for (const e of hits) {
+    const w = await watch(r, 'none'), out = [];
+    for (let t = e.tick - 24; t <= e.tick; t++) { w.see(t); const P = w.painter['walks'].get(e.from)!.pose; out.push(P[GZ] - P[OZ] + Math.cos(P[GW]) * Math.cos(P[GP]) * P[GS]); }
+    assert.ok(Math.max(...out.slice(-5)) > .3, `the hand of ${r.bodies[e.from]!.id} is only ${Math.max(...out.slice(-5)).toFixed(2)} m ahead of his hips at ${e.tick}`);
   }
 });
 test('the weapon of someone thrown down alive tips over with him, and does not stand upright in his fist until he lies and then drop flat at once', async () => {

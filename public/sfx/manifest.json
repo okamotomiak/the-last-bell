@@ -1162,5 +1162,29 @@
   "generation_id": "u3XkkVoBiNN7l5Z2py2S",
   "prompt": "One short wet tearing pull, thick cloth and leather ripping partly and giving way a little, half a second, close, dry, no voice, no music",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "troll-step-1.mp3",
+  "generation_id": "R2qSGe6LeyGAU5piJqEc",
+  "prompt": "Single very heavy bare footstep of a giant troll on packed earth, deep soft thud with weight behind it and a little grit under the sole, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "troll-step-2.mp3",
+  "generation_id": "P2CgQXE2hOedrqEooczQ",
+  "prompt": "Single very heavy bare footstep of a giant troll on packed earth, deep soft thud with weight behind it and a little grit under the sole, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "troll-step-3.mp3",
+  "generation_id": "ne9UTDKlwMTR4cjSR8VE",
+  "prompt": "Single very heavy bare footstep of a giant troll on packed earth, deep soft thud with weight behind it and a little grit under the sole, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "troll-step-4.mp3",
+  "generation_id": "P2CgQXE2hOedrqEooczQ",
+  "prompt": "Single very heavy bare footstep of a giant troll on packed earth, deep soft thud with weight behind it and a little grit under the sole, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
  }
 ]
