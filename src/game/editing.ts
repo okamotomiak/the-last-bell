@@ -187,7 +187,7 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   if ((b.tool === 'stone' || b.tool === 'block') && b.wall && !b.wall.round && (b.wall.wide > 1 || b.wall.high > 1)) return stoneWall(b.tool, b.wall, from, to, b.free, bp, sc, b.lift);
   if (b.tool === 'arch') return arch(from, bp, sc, b.lift);
   if (isUnitTool(b.tool)) {
-    const spacing = b.tool==='dornak' ? 3 : b.tool==='golem' ? 2 : b.tool==='troll' || b.tool==='zombear' ? 1.3 : .8;
+    const spacing = b.tool==='dornak' ? 3 : b.tool==='golem' ? 2 : b.tool==='troll' || b.tool==='zombear' || b.tool==='siegeGiant' || b.tool==='harpy' ? 1.3 : b.tool==='mountedArcher' || b.tool==='griffinKnight' || b.tool==='wyvern' ? 2 : .8;
     const units = [...(bp.units ?? [])], n = Math.min(12, Math.floor(L / spacing + 0.3));
     for (let i = 0; i <= n; i++) { const x = r3(from.x + (L ? (dx / L) * i * spacing : 0)), z = r3(from.z + (L ? (dz / L) * i * spacing : 0)), unit: Unit = { id: nextId(b.tool, units), kind: b.tool, x, y: i === 0 && from.y !== undefined ? from.y : r3(surfaceAt(x, z, bp.pieces, sc.terrain)), z, yaw: from.yaw }, error = unitError(unit, bp.pieces, units, sc); out.push({ unit, error }); if (!error) units.push(unit); }
     return out;

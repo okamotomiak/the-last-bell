@@ -155,3 +155,12 @@ test('a dog lets go before its next bite, including on a direct replay seek',()=
   assert.ok(after.maul.spot);
   assert.deepEqual(after,fateAt(replay(),'a',105));
 });
+
+test('a siege giant loses limbs to engines and masonry only, and never its head', () => {
+  const heavy = [{ kind: 'boulder' }, { kind: 'engine', type: 'ballista' }], light = [{ kind: 'unit', type: 'knight' }, { kind: 'unit', type: 'guard' }, { kind: 'unit', type: 'warg' }];
+  const all = (by: object, part: string, how: string) => many(by as never, part as never, how as never, 'siegeGiant'); let limbs = 0;
+  for (const [set, big] of [[heavy, 1], [light, 0]] as const) for (const by of set) for (const how of ['blow', 'cut', 'bolt']) for (const part of ['head', 'body', 'armL', 'legR']) for (const f of all(by, part, how)) {
+    assert.ok(!f.burst && !f.half && f.off !== 'head'); if (f.off) { assert.ok(big, `${JSON.stringify(by)} ${how}`); limbs++; }
+  }
+  assert.ok(limbs > 20);
+});

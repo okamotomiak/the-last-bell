@@ -505,7 +505,7 @@ export class Painter {
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
     if (b.kind==='unit' && b.side && !pen.ghost && s.rec?.scenario.id==='sandbox' &&
         Math.floor(aux+.001)!==ANIM.down && Math.floor(aux+.001)!==ANIM.hide) {
-      const radius = b.type==='dornak' ? 1.6 : b.type==='golem' ? 1.1 : b.type==='troll' || b.type==='zombear' ? .76 : .45;
+      const radius = b.type==='dornak' ? 1.6 : b.type==='golem' ? 1.1 : b.type==='troll' || b.type==='siegeGiant' || b.type==='zombear' || creature(b.type) && b.type!=='batSwarm' ? .76 : .45;
       const mark = b.side==='home' ? B.allyMark : B.raidMark;
       mark.put(M2.makeScale(radius,1,radius).setPosition(a[0],sole(a,d)+.045,a[2]));
     }
