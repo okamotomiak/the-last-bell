@@ -47,6 +47,9 @@ test('he staggers round foot by foot, nothing slides, and he bounces once he is 
 test('he comes to lie flat: hips, thighs, shins and insteps on the earth and both hands beside him', () => {
   for (const way of [0, 1.3, 2.2, -2.8]) { const a = at(4, way); for (const y of [a.hips.y, ...a.knees.map(k => k.y), ...a.feet.map(f => f.y)]) assert.ok(y < .2 * K, `${(y / K).toFixed(2)} of his length up at ${way}`); assert.ok(a.toes < -.7, `the soles stand up: ${a.toes.toFixed(2)}, ${way}`); assert.ok(Math.max(...a.hands.map(h => h.y)) < .16 * K, `a hand hangs in the air at ${way}`); }
 });
+test('the foot behind the knee he is down on lies along the ground and not in it', () => {
+  for (const way of [0, 1.3, 2.2, -2.8]) for (let t = 1.05; t < 2.6; t += .1) { const a = at(t, way), y = a.feet[way < 0 ? 0 : 1].y; assert.ok(y > .02 * K, `the ankle is ${(y / K).toFixed(3)} of his length up at ${t.toFixed(2)}, ${way}`); const toe = Math.min(-J[LA], -J[RA]); assert.ok(toe < -1.2, `the toes point down: ${toe.toFixed(2)}`); }
+});
 test('under fire he stoops behind his arm and does not squat, so that death takes him from his feet', () => {
   J.fill(0); Poses.shelters(1, 3); assert.ok(J[RK] < 1.3 && J[LK] < 1.3, `knees ${J[RK]}`); assert.ok(J[RE] < -.8 && J[TP] > .25);
 });

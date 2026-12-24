@@ -53,9 +53,9 @@ export class GiantFall {
     // The foot on the side he falls to steps round, the other one far ahead, and the knee on the side he falls to goes down where the hips were.
     const ahead = .52 * steps(t, 1), air = .13 * hop(t, 1), knelt = seg(t, .62, KNEE), z = this.hz;
     const [rh, rk] = legAt(ahead - z - this.gone, (f ? this.high : h) - SOLE - air), [sh, sk] = legAt(-.02 - z, h - SOLE - .11 * hop(t, 0)), th = Math.asin(clamp((.3 - z) / THIGH, -.9, .9)), kneel = [-th, 1.5 + th];
-    const hip = mix(sh, kneel[0], knelt), knee = mix(sk, kneel[1], knelt), slack = seg(f, 0, .06), drags = seg(f, .12, .55), flat = this.leans - this.a * Math.cos(to), shin = 1.25 - this.leans + .5 * late; // the shins lie along the ground all the way
-    set(left ? LH : RH, mix(hip, flat, slack)); set(left ? LK : RK, mix(knee, shin, slack)); set(left ? LA : RA, mix(mix(-(sh + sk), .9, knelt), 1.2, seg(f, 0, .3)));
-    set(left ? RH : LH, mix(rh - this.a * Math.cos(to), flat, drags)); set(left ? RK : LK, mix(rk, shin + .1 * late, drags)); set(left ? RA : LA, mix(-(rh + rk), 1.2, seg(f, .05, .35)));
+    const hip = mix(sh, kneel[0], knelt), knee = mix(sk, kneel[1], knelt), slack = seg(f, 0, .06), drags = seg(f, .12, .55), flat = this.leans - this.a * Math.cos(to), shin = 1.42 - this.leans + .5 * late; // the shins lie along the ground all the way
+    set(left ? LH : RH, mix(hip, flat, slack)); set(left ? LK : RK, mix(knee, shin, slack)); set(left ? LA : RA, mix(-(sh + sk), 1.35, knelt));
+    set(left ? RH : LH, mix(rh - this.a * Math.cos(to), flat, drags)); set(left ? RK : LK, mix(rk, shin + .1 * late, drags)); set(left ? RA : LA, mix(-(rh + rk), 1.35, seg(f, .05, .35)));
     // Arms: one flies up with the shot and then holds the wound, the other feels for the ground. When it has given it lies out past his head and the first one follows a beat later.
     const arm = (right: boolean, x: number, y: number, z: number, e: number) => { const s = right ? -1 : 1; set(right ? RX : LX, x); set(right ? RY : LY, y * -s); set(right ? RZ : LZ, z * s); set(right ? RE : LE, e); };
     const flung = 1 - rests, clutch = seg(t, .25, .55);
