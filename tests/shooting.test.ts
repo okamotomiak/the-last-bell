@@ -300,3 +300,11 @@ test('at full draw the hand is at the jaw and the forearm lies under the eyes, w
     assert.ok(top < .07 && dip < .05, `${kind}: the arm is ${top.toFixed(2)} m up his face, ${dip.toFixed(2)} m off level`);
   }
 });
+
+test('the last of the way back is the hard one for a crossbowman: he trembles, and is still bent over it a moment after it clicks', () => {
+  const m = SPAN.length / 201, at = (p: number, c: number) => SPAN[Math.round(p * 200) * m + c], LEAN = 3, NOD = 5, STRING = 17; let turns = 0;
+  for (let i = 146; i < 163; i++) { const d = (j: number) => SPAN[(j + 1) * m + NOD] - SPAN[j * m + NOD]; if (d(i) * d(i + 1) < 0) turns++; }
+  if (process.env.SHOW) console.log(at(.74, STRING), turns, at(.835, LEAN));
+  assert.ok(at(.74, STRING) > .54, `half of the time has brought it ${at(.74, STRING)} of the way`);
+  assert.ok(turns >= 5, `his head shakes ${turns} times`); assert.ok(at(.835, LEAN) > .65, `he has come up to ${at(.835, LEAN)} already`);
+});
