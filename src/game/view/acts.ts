@@ -1,19 +1,21 @@
 // What is heard of the giant, the grappler, the goblin and the necromancer at the moments of what they do, read off the recorded act.
 import { ANIM } from '../../sim/tune.ts';
-import { frameAt, pose, POSE, type Recording } from '../recording.ts';
+import { frameAt, pose, POSE, since, type Recording } from '../recording.ts';
 import type { SoundName } from '../sound.ts';
 import { SWINGS } from './footPoses.ts';
 
 /** How far the act is when it is heard, what, how loud, how high, and how hard the ground shakes. */
 type Cue = readonly [number, SoundName, number, number, number?];
-const swings = (n: number): Cue => [((n + .5) * Math.PI + .9) / SWINGS, 'knell', n % 2 ? .4 : .6, n % 2 ? .94 : 1];
+const swings = (n: number): Cue => [((n + .5) * Math.PI + .9) / SWINGS, 'knell', n % 2 ? .5 : .75, n % 2 ? .66 : .72];
 const ACTS: Record<string, Record<number, readonly Cue[]>> = {
   siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.44, 'whoosh', .9, .5], [.56, 'thud', .7, .7, .25]] },
   stealthGrappler: { [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.51, 'land', .4, 1.1]], [ANIM.crank]: [[.5, 'whoosh', .28, 1.7]] },
   sapper: { [ANIM.strike]: [[.4, 'effort', .2, .9], [.86, 'wrench', .32, 1]] },
-  powderGoblin: { [ANIM.wall]: [[.02, 'fuse', .9, 1]] },
-  necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5, 6, 7].map(swings) },
+  powderGoblin: { [ANIM.wall]: [[.16, 'fuse', .9, 1]] },
+  necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5].map(swings) },
 };
+/** Ticks after one of the dead is called: the earth stirs under its fingers, it growls low, and scrapes a leg in under it. */
+const WAKES: readonly (readonly [number, SoundName, number, number])[] = [[3, 'stir', .8, 1], [20, 'growl', .4, .62], [42, 'stir', .7, .85], [70, 'groan', .3, .8]];
 const A = new Float32Array(POSE), B = new Float32Array(POSE);
 export interface Heard { name: SoundName; vol: number; rate: number; shake: number; x: number; y: number; z: number }
 /** Everything of theirs that begins after tick a and by tick b. */
@@ -26,5 +28,6 @@ export function actSounds(r: Recording, a: number, b: number): Heard[] {
     const p = B[8] - code, q = m.born <= a && pose(r, m.slot, a, fa, A) && Math.floor(A[8] + 1e-3) === code && A[8] - code <= p ? A[8] - code : -1;
     for (const [at, name, vol, rate, shake = 0] of cues) if (at > q && at <= p) out.push({ name, vol, rate, shake, x: B[0], y: B[1], z: B[2] });
   }
+  for (let i = since(r.events, a - 71); i < r.events.length && r.events[i].tick <= b; i++) { const e = r.events[i]; if (e.type === 'spawn' && /from the dead/.test(e.observed)) for (const [late, name, vol, rate] of WAKES) if (e.tick + late > a && e.tick + late <= b) out.push({ name, vol, rate, shake: 0, x: e.pos[0], y: e.pos[1], z: e.pos[2] }); }
   return out;
 }

@@ -18,6 +18,7 @@ import { REEL } from './giant-data.ts';
 import { woman } from './cast.ts';
 import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 import { giantAct } from './reinforcePoses.ts';
+import { REELS } from './giantFall.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -294,6 +295,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(wild ? { e, name: wild[0], vol: wild[1], rate: wild[2] * rate } : beast ? { e, name: 'roar', vol: 1, rate: .42 } : she && gore ? { e, name: 'shriek', vol: .42, rate: .94 + .6 * (rate - .9) } /* the takes are louder than those of a man */ : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : she ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
     const knee = e.tick + STRIKES; if (type === 'siegeGiant' && knee > a && knee <= b && !f?.flat && !f?.flung) out.push({ e, name: 'thud', vol: .9, rate: .6 });
+    if (type === 'siegeGiant' && !f?.flat && !f?.flung) for (const [, lands] of REELS) { const at = e.tick + Math.round(lands * HZ); if (at > a && at <= b) out.push({ e, name: 'golem-step', vol: .8, rate: .9 }); }
     if (type === 'necromancer' && !f?.flat && !f?.flung && !f?.half && !f?.maul) { for (const [s, name, vol, rate] of BELLMAN) { const at = e.tick + Math.round(s * HZ); if (at > a && at <= b) out.push({ e, name, vol, rate }); } continue; }
     const bare = bear && f?.off === 'head', at = f?.flat ? undefined : fallOf(r, who!, e.tick) ? e.tick + DOWN : lands(r, e.id, gore); if (at === undefined) continue;
     if (type === 'wyvern') { const down = wyvernDown(e.tick, at); if (down > a && down <= b) out.push({ e, name: 'topple', vol: 1.2, rate: .85 }, { e, name: 'thud', vol: .95, rate: .5 }); if (down + 34 > a && down + 34 <= b) out.push({ e, name: 'thud', vol: .3, rate: 1.15 }); /* the tail comes down last */ continue; }

@@ -71,11 +71,13 @@ function sapper(code: number, p: number, gait: number, amp: number) {
   J[LA] = -J[LH] - J[LK]; J[RA] = -.6 * (J[RH] + J[RK]); // the lead boot flat, the rear one up on its ball
   sway(lean);
 }
+/** Running she drives with her arms, bent at the elbow, each against the leg of its side: what everybody's arms do, only much more of it. */
+function drives(by: number) { for (const [x, e, z] of [[RX, RE, -.12], [LX, LE, .12]]) { const s = J[x] + .07; J[x] += (3.4 * s - .06) * by; J[e] += (-.55 + 1.2 * s) * by; J[x === RX ? RZ : LZ] = mix(J[x === RX ? RZ : LZ], z, by); } }
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.5 + seed * 20);
-  if (code === ANIM.move) { giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); return waits(1 - seg(amp, .1, .4)); }
+  if (code === ANIM.move) { drives(seg(amp, .5, .9)); giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); return waits(1 - seg(amp, .1, .4), time); }
   if (code === ANIM.leap) { J.fill(0); if (p >= .5) alights(p * 2 - 1); else flips(p * 2); return; } // lets go of the wall, over backwards, and down into a crouch
-  if (code === ANIM.wall) { J.fill(0); pace(gait, amp, .42, 1.15); J[TP] = .82 + .012 * br; J[HP] = -.62; J[TY] = .12 * Math.sin(gait) * amp; J[TR] = .05 * Math.cos(gait) * amp; const s = .3 * Math.sin(gait) * amp; arm(true, .95 + s, .85, .16); arm(false, .95 - s, .85, .16); return; }
+  if (code === ANIM.wall) { J.fill(0); pace(gait, amp, .42, 1.15); J[TP] = .82 + .012 * br; J[HP] = -.62; J[TY] = .12 * Math.sin(gait) * amp; J[TR] = .05 * Math.cos(gait) * amp; const s = .3 * Math.sin(gait) * amp; arm(true, .95 + s, .85, .16); arm(false, .95 - s, .85, .16); return waits(.75 * (1 - seg(amp, .1, .4)), time); }
   if (code === ANIM.roof) { // down on one knee, the hook swung round beside her and let go upwards
     J.fill(0); const down = seg(p, 0, .14) * (1 - seg(p, .9, 1)), w = p * 26, swing = seg(p, .1, .2) * (1 - seg(p, .46, .5)), let1 = seg(p, .47, .56), out = seg(p, .56, .72); legs(.16 * down, 1.62 * down, -1.38 * down, 1.42 * down);
     J[TP] = .1 * down - .28 * let1 * (1 - out) + .12 * out; J[TY] = -.4 * swing + .3 * let1; J[HP] = -.42 * down; arm(true, .55 + .28 * Math.sin(w) * swing + 2.05 * let1 - .7 * out, .75 - .55 * let1 + .4 * out, .5 - .3 * let1); arm(false, .95 + .3 * out, .95 - .3 * out, .1); return;
@@ -92,7 +94,7 @@ function goblin(code: number, p: number, gait: number, amp: number, time: number
   if (code === ANIM.wall) { // it hops on the spot, looks round at the sparks and holds its ears
     J.fill(0); return lights(p, time);
   }
-  if (code === ANIM.move && amp > .3) { J[TP] += .55 * amp; J[HP] -= .5 * amp; }
+  if (code === ANIM.move && amp > .3) { J[TP] += .55 * amp; J[HP] -= .5 * amp; J[TR] += .15 * Math.sin(gait) * amp; } // the keg rolls it from side to side
 }
 // TP, TY, TR, HP, HW, RX, RY, RZ, RE, LX, LY, LZ, LE, RH, RK, LH, LK, OX, OZ of people.ts. Written out: that file loads this one first.
 const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];
@@ -100,21 +102,25 @@ const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];
 export function giantAct(rows: readonly (readonly number[])[], u: number, by = 1) {
   const x = clamp(u, 0, 1) * (rows.length - 1.001), i = Math.floor(x), f = x - i; for (let n = 0; n < ROW.length; n++) J[ROW[n]] = mix(J[ROW[n]], mix(rows[i][n], rows[i + 1][n], f) / 100, by);
 }
+/** Walking he lets his arms hang from the shoulders, heavy, and swing against the legs. The hands come after. */
+function hangs(gait: number, by: number) {
+  for (const right of [true, false]) { const s = (right ? 1 : -1) * Math.cos(gait), late = (right ? 1 : -1) * Math.cos(gait - .7); J[right ? RX : LX] = mix(J[right ? RX : LX], -.1 + .62 * s, by); J[right ? RE : LE] = mix(J[right ? RE : LE], -.2 + .16 * late, by); J[right ? RY : LY] = mix(J[right ? RY : LY], 0, by); J[right ? RZ : LZ] = mix(J[right ? RZ : LZ], right ? -.2 : .2, by); }
+}
 /** While a stone is in his hands they are where irregulars.ts has the stone, in his own measure. The rest of him is recorded. */
-function giant(code: number, p: number, amp: number, time: number, seed: number) {
+function giant(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike; if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
-  J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) return;
+  J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) { hangs(gait + .5, seg(amp, 0, .4)); return; }
   if (blow) return giantSwats(p);
   const u = hurling ? p : 0, at = lifting ? p : 1; giantLoads(hurling || lifting ? p : 1, hurling, time + seed * 9, +!(hurling || lifting));
-  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), gone = seg(u, .54, .72), hold = lifting ? seg(p, .1, .26) : 1 - seg(u, .62, .74); // the hands go on down after it
-  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out - 2.9 * gone) / K, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out + .9 * gone) / K - J[OZ], 0, 0, 0, hold, hold);
+  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), gone = seg(u, .59, .95), hold = lifting ? seg(p, .1, .26) : 1 - clamp((u - .59) / .38, 0, 1); // the hands reach on after it, and come down on his side of the wall
+  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out - 1.6 * gone) / K, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out - .3 * gone) / K - J[OZ], 0, 0, 0, hold, hold);
 }
 /** What a full stride of his covers, in lengths of his body. */
 const STAFF = 1.3;
 function necromancer(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.3 + seed * 20);
   if (code === ANIM.wall) { // sets his feet, throws the bell from side to side, then holds it out over the dead
-    J.fill(0); const g = rings(p); return grip(g.x, g.y, g.z, g.pitch, 0, g.roll, 1, 0);
+    J.fill(0); const g = rings(p); return grip(g.x, g.y, g.z, g.pitch, g.yaw, g.roll, 1, 0);
   }
   if (code === ANIM.strike) { const wind = seg(p, 0, .42) * (1 - seg(p, .44, .56)), hit = seg(p, .44, .56) * (1 - seg(p, .68, .98)); J[TP] = .08 - .12 * wind + .3 * hit; J[TY] = -.5 * wind + .4 * hit; J[LH] = -.3 - .2 * hit; J[LK] = .3 + .2 * hit; J[RH] = .15; J[RK] = .2; return grip(-.24, 1.12 + .3 * wind - .06 * hit, .3 - .1 * wind + .2 * hit, -1.5 - .5 * wind + 1.55 * hit, .15 * wind, 0, 1, 0); }
   if (code === ANIM.down) return;
@@ -151,7 +157,7 @@ export function ducks(b: Beset, code: number, time: number, seed: number, rides 
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);
   if (type === 'pikeman') pike(code, p, gait, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
-  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
+  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
 }
 /** Reads a row of [moment, values…] at `p`, easing from one to the next. */
 const keys = (rows: readonly (readonly number[])[], p: number, i: number) => { let k = 0; while (k < rows.length - 2 && p > rows[k + 1][0]) k++; return mix(rows[k][i], rows[k + 1][i], seg(p, rows[k][0], rows[k + 1][0])); };

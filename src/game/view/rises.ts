@@ -1,13 +1,18 @@
 // The dead get up. The battle turns the body on end in half a second. What is drawn begins as soon as it is called and is on its feet a
 // little after the battle has it there: fingers claw at the ground, it pushes itself up on its hands with the head hanging, gets a knee
-// under it and sways up, and only then comes round to where it is to go. Drawn on an upright root: all the lying is in the joints.
+// under it and sways up. It comes round to where it is to go hand by hand and foot by foot, and drags one leg for its first steps. Drawn on an upright root: all the lying is in the joints.
 import * as THREE from 'three';
-import { wrap } from '../../sim/math.ts';
+import { clamp, wrap } from '../../sim/math.ts';
 import { HIP, SOLE, handTo, legAt, mix, rowAt, seg } from './footPoses.ts';
 import { HP, HW, HY, LA, LE, LH, LK, LX, LY, LZ, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
 /** Ticks from the call until it stands, and until it has turned to where it is going. */
 export const RISE = 88, TURNED = 112;
+/** Until it no longer limps, and how long a hand or a foot is between two steps as it comes round on the ground. */
+export const LIMPS = 200;
+const COMES = 36, ROUND = 100, STEP = 16, comes = (t: number) => seg(t, COMES, ROUND);
+/** Of a hand or a foot that steps `late` ticks after the first: the ticks for which it last took hold and takes hold next, and how far it is from the one to the other. */
+function shuffles(t: number, late: number): [number, number, number] { const n = (t - late) / STEP, at = Math.floor(n); return [late + (at - .4) * STEP, late + (at + .6) * STEP, Math.min(1, (n - at) / .4)]; }
 const foot = (h: number, ahead: number, z: number) => legAt(z - ahead, h - SOLE), up = (tick: number, h: number, z: number, lean: number, side: number, turn: number, head: number, r: number, l: number, ...hands: number[]) => [tick, h, z, lean, side, turn, head, ...foot(h, z, r), ...foot(h, z, l), ...hands];
 // tick, hips up, ahead, trunk forward, to the side, turned, head, right hip, knee, left hip, knee, right hand out, up, ahead, left hand, and how much the hands have hold of the ground
 const LAST = [up(76, .62, .06, .95, .16, .15, .85, -.1, .2, -.3, .3, .5, .3, .3, .5, 0), up(88, .78, .02, .42, -.12, -.1, .6, -.08, .14, -.3, .5, .3, .3, .5, .3, 0), up(100, .8, 0, .3, .06, 0, .4, -.06, .1, -.3, .5, .3, .3, .5, .3, 0)];
@@ -16,15 +21,17 @@ const PRONE = [
   [38, .2, -.02, .92, .08, .1, .9, 1.3, .3, 1.1, .7, -.3, .04, .5, .32, .04, .46, 1], [52, .43, -.12, 1.2, 0, -.08, .75, -.02, 1.55, -.2, 1.7, -.3, .04, .42, .3, .04, .42, 1], [63, .46, -.02, 1.12, -.14, .1, .8, .1, 1.45, ...foot(.46, -.02, .22), -.28, .04, .46, .3, .2, .4, .7], ...LAST];
 const SUPINE = [
   [0, .11, 0, -1.46, 0, 0, .1, -1.5, .12, -1.42, .2, -.5, .04, -.3, .46, .04, .05, 1], [12, .11, 0, -1.4, .12, .2, .3, -1.5, .12, -1.35, .35, -.4, .12, -.2, .5, .04, 0, 1], [24, .11, 0, -.95, -.12, -.2, .8, -1.55, .2, -1.6, .55, -.38, .04, -.5, .36, .04, -.42, 1],
-  [38, .12, 0, -.1, -.1, -.25, .95, -1.65, .5, -2.05, 1.35, -.27, .04, -.02, .34, .3, .3, 1], [52, .26, .08, .72, -.2, -.3, .85, ...foot(.3, .08, .3), ...foot(.3, .08, .24), -.34, .04, .3, .36, .1, .5, 1], [63, .42, .1, 1.1, -.1, .05, .8, ...foot(.42, .1, .1), ...foot(.42, .1, .24), -.28, .04, .5, .3, .25, .5, .7], ...LAST];
-const H = new THREE.Vector3(), R = new Float32Array(20);
+  [38, .12, 0, -.1, -.1, -.25, .95, -1.65, .5, -2.05, 1.35, -.27, .04, -.02, .32, .04, .04, 1], [52, .26, .08, .72, -.2, -.3, .85, ...foot(.3, .08, .3), ...foot(.3, .08, .24), -.34, .04, .3, .36, .04, .42, 1], [63, .42, .1, 1.1, -.1, .05, .8, ...foot(.42, .1, .1), ...foot(.42, .1, .24), -.28, .04, .5, .3, .25, .5, .7], ...LAST];
+const H = new THREE.Vector3(), WAS = new THREE.Vector3(), HAS = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), R = new Float32Array(20), Q = new Float32Array(20);
 export class Rises {
-  private t = 0; private face = false; private by = 0; /** how much the hips are held where the pose has them */ slack = 0;
+  private t = 0; private turn = 0; private face = false; private by = 0; /** how much the hips are held where the pose has them */ slack = 0; loose = 0;
   /** lay: the quaternion the battle has it lie at when it is called. Gives the way it is drawn to face, where `yaw` is the way the battle has it. */
   at(t: number, lay: ArrayLike<number>, o: number, yaw: number): number {
     const [x, y, z, w] = [lay[o], lay[o + 1], lay[o + 2], lay[o + 3]], down = 2 * (y * z - w * x) < 0, head = Math.atan2(2 * (x * y - w * z), 2 * (y * z + w * x)), from = down ? head : head + Math.PI;
-    this.t = t; this.face = down; this.by = 1 - seg(t, RISE - 4, TURNED); this.slack = 1 - seg(t, 74, RISE); return from + wrap(yaw - from) * seg(t, RISE - 18, TURNED);
+    this.t = t; this.face = down; this.by = 1 - seg(t, RISE - 4, TURNED); this.slack = 1 - seg(t, 74, RISE); this.loose = seg(t, RISE, TURNED); this.turn = wrap(yaw - from); return from + this.turn * comes(t);
   }
+  /** Where the hand in columns o to o + 2 has the ground at that tick, seen from how far it has turned by now. */
+  private holds(tick: number, o: number, out: THREE.Vector3) { const r = rowAt(this.face ? PRONE : SUPINE, Math.max(0, tick), Q); return out.set(r[o], r[o + 1], r[o + 2]).applyAxisAngle(UP, (comes(tick) - comes(this.t)) * this.turn); }
   apply(J: Float32Array) {
     const { t, by } = this, r = rowAt(this.face ? PRONE : SUPINE, t, R), was = J.slice(0, 48), sway = seg(t, 58, 76), set = (i: number, v: number) => { J[i] = v; };
     set(HY, r[0] - HIP); set(OX, 0); set(OZ, r[1]); set(TP, r[2]); set(TR, r[3] + .03 * Math.sin(t * .5) * (1 - sway)); set(TY, r[4]); set(HP, r[5]); set(HW, .12 * Math.sin(t * .22)); set(RH, r[6]); set(RK, r[7]); set(LH, r[8]); set(LK, r[9]);
@@ -32,7 +39,13 @@ export class Rises {
     // off the ground they hang straight down from wherever the shoulders are
     const hang = -r[2] + .1 * Math.sin(t * .2); set(RX, hang); set(LX, hang + .15); set(RY, 0); set(LY, 0); set(RZ, -.1); set(LZ, .12); set(RE, -.25); set(LE, -.2);
     // the fingers open and close on the earth before anything else moves
-    const claw = .05 * Math.max(0, Math.sin(t * .55)) * (1 - seg(t, 18, 30)); handTo(J, true, H.set(r[10], r[11], r[12] - claw), r[16], r[0]); handTo(J, false, H.set(r[13], r[14], r[15] - claw * .7), r[16], r[0]);
+    const claw = .05 * Math.max(0, Math.sin(t * .55)) * (1 - seg(t, 18, 30)); for (const right of [true, false]) {
+      const o = right ? 10 : 13, [last, next, u] = shuffles(t, right ? 0 : STEP / 2), had = this.holds(last, o, WAS), has = this.holds(next, o, HAS), off = .13 * Math.sin(u * Math.PI) * Math.min(1, had.distanceTo(has) * 6);
+      H.lerpVectors(had, has, seg(u, 0, 1)); H.y += off; H.z -= claw * (right ? 1 : .7); handTo(J, right, H, r[16], r[0]);
+      const [from, to, v] = shuffles(t, right ? STEP / 2 : 0), lift = Math.sin(v * Math.PI) * Math.min(1, (comes(to) - comes(from)) * 12) * seg(t, 60, 70); J[right ? RH : LH] -= .3 * lift; J[right ? RK : LK] += .55 * lift;
+    }
     if (by < 1) for (let i = 0; i < 48; i++) J[i] = mix(was[i], J[i], by);
+    // the right leg does not bend yet: it is swung round stiff and dragged after, and the body goes down on that side
+    const limp = seg(t, RISE, TURNED) * (1 - seg(t, LIMPS - 40, LIMPS)), bad = clamp(.5 + J[RH] * 1.6, 0, 1); if (limp) { J[RK] = mix(J[RK], .08, limp); J[RH] = mix(J[RH], Math.max(J[RH] * .6, -.12) + .12, limp); J[RA] = mix(J[RA], .35, limp); J[HY] -= .07 * bad * limp; J[TR] += (.3 * bad - .1) * limp; J[TP] += .14 * bad * limp; }
   }
 }
