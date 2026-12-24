@@ -171,3 +171,14 @@ test('the necromancer rings from the hips: they turn over first, the staff after
   for (const at of staff.slice(1)) assert.ok(hip.some(h => at - h > .015 && at - h < .05), `the staff turns at ${at.toFixed(3)}, the hips at ${hip.map(x => x.toFixed(3))}`);
   let right = 0, left = 0; for (let p = .26; p < .7; p += .005) { act('necromancer', ANIM.wall, p); const off = Math.cos(J[RH]) * .41 + Math.cos(J[RH] + J[RK]) * .333 - Math.cos(J[LH]) * .41 - Math.cos(J[LH] + J[LK]) * .333; right = Math.max(right, -off); left = Math.max(left, off); } assert.ok(right > .04 && left > .04, `${right.toFixed(3)} and ${left.toFixed(3)}`);
 });
+test('the necromancer\'s boots lie on the ground as he goes over: they neither sink into it nor spring out of it', async () => {
+  const { StaffFall } = await import('../src/game/view/staffFall.ts'), art = new PeopleArt(), walk = newWalk(), boots = [new Vector3(), new Vector3()]; type Doll = { load(n: string): Promise<void>; start(...x: unknown[]): Doll; bone(i: number, m: Matrix4, bind?: number): void };
+  const doll = (art['actors'] as never as Record<string, Doll>).necromancer, start = doll.start; await doll.load('necromancer');
+  doll.start = function (...x) { const one = start.apply(this, x), bone = Object.getPrototypeOf(one).bone as Doll['bone']; one.bone = function (i, m, bind) { if (i === 5 || i === 9) boots[i === 5 ? 0 : 1].set(0, -.333, 0).applyMatrix4(m); bone.call(this, i, m, bind); }; return one; };
+  for (let e = 0; e < 90; e++) {
+    const a = Math.min(1.57, .15 * Math.exp(e / 60 * 2.6) - .15), turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), a), place = new Vector3(0, .12 + .73 * Math.cos(a), 0).addScaledVector(new Vector3(0, 1, 0).applyQuaternion(turn), -.85), was = boots.map(b => b.clone());
+    art.low = new StaffFall().at(e / 60, place, turn, new Vector3(), 0, 1, 0) as never; for (const x of art.all) x.begin(); pen.reset(); art.draw('necromancer', new Matrix4().compose(place, turn, new Vector3(1, 1, 1)), ANIM.down, e / 60, 0, walk, e / 60, 1 / 60, .41, 0, 0, 0, 1, [], e, undefined, undefined, undefined, undefined, 0);
+    if (process.env.SHOW) console.log(e, a.toFixed(2), boots.map((b, i) => `${b.y.toFixed(2)} ${b.distanceTo(was[i]).toFixed(2)}`).join('  '));
+    if (e > 20) boots.forEach((b, i) => { assert.ok(b.y > .03, `a boot is at ${b.y.toFixed(2)} m, ${e} ticks after the arrow`); assert.ok(b.distanceTo(was[i]) < .1, `a boot jumps ${b.distanceTo(was[i]).toFixed(2)} m at ${e}`); });
+  }
+});
