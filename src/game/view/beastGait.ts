@@ -14,7 +14,7 @@ const turnBy = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
 const BEATS: Record<Beast, number[][]> = {
   // Walk: one paw at a time, hind before fore on the same side. Trot: diagonal pairs.
   // Gallop: round the body, hind, hind, fore, fore, then all four in the air.
-  dog: [[.23, .73, 0, .5], [.5, .985, 0, .5], [.52, .37, 0, .12]],
+  dog: [[.24, .74, 0, .5], [.5, .985, 0, .5], [.52, .37, 0, .12]],
   bear: [[.24, .74, 0, .5], [.24, .74, 0, .5], [.44, .56, 0, .11]],
   // However fast it goes, it walks. It is far too heavy to leave the ground.
   dornak: [[.25, .75, 0, .5], [.25, .75, 0, .5], [.25, .75, 0, .5]],
@@ -138,7 +138,7 @@ export class PawTrack {
         else if (slow > .5) { r = 0; lift = 2; }
         else if (step > 1e-6) {
           // On the move, a leg stretched to its end must go.
-          const most = Math.max(size * .5, duty * stride * .54);
+          const most = Math.max(size * (this.kind === 'bear' ? .53 : .5), duty * stride * .54);
           const back = behind(i), last = heavy && !((flying | gone) & 1 << (i ^ 1)) && behind(i ^ 1) > back; // of two that are due, the one further back goes first
           // A walking bear lifts one heavy paw at a time: the next waits until the last is on its way down.
           lift = pair && brakes && back < most * (heavy ? 1.1 : 1) || heavy && (last || fresh < .3) && back < most ? 2 : Math.min(duty, s[o] + r * Math.max(0, (most - back) * dt / step));

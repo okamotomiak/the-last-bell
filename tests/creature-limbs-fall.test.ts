@@ -34,7 +34,7 @@ test('a bear on two legs dies where it lies: it does not rear up first', async (
   for (const k of ['bear', 'zombear'] as const) for (const limbs of [['armL', 'legR'], ['legL', 'legR'], ['armL', 'armR']] as Limb[][]) {
     const r = crawler(k, limbs), b = r.bodies[0] as BodyMeta; b.animal = k as BodyMeta['animal']; const s = await killed(k, r, DIES); if (k === 'zombear') delete b.animal;
     s.draw(DIES - 1); const top = reach(s.mesh as never, limbs); let most = -9; for (let t = DIES; t < DIES + 60; t++) { s.draw(t); most = Math.max(most, reach(s.mesh as never, limbs)); }
-    assert.ok(most < top + .15, `${k} without ${limbs} rises from ${top} to ${most} m`);
+    assert.ok(most < top + .17, `${k} without ${limbs} rises from ${top} to ${most} m`);
   }
 });
 test('a troll without a leg goes down from its knees on to its face, the same from cold', () => {

@@ -158,6 +158,9 @@ export class BeastRig {
       top = r0;
       at[top].subVectors(rest[top], rest[L.root]).applyQuaternion(turn[L.root]).add(at[L.root]);
     }
+    const own = L.front && (this.dog || this.kind === 'bear') ? (L.l1 + L.l2) * (this.dog ? .24 : .32) : 0, close = own && Math.max(0, own - a.subVectors(end, at[top]).length());
+    // A paw that would pass through its own shoulder goes round it, outside and below.
+    if (close) end.addScaledVector(n.set(L.side * .7, this.dog ? 0 : -.7, 0).applyQuaternion(turn[L.root]), close);
     const d = a.subVectors(end, at[top]).length(), most = (L.l1 + L.l2) * .994, least = Math.abs(L.l1 - L.l2) + .12 * most;
     // How much lower the body must be for the paw to be in reach.
     const flat = Math.hypot(a.x, a.z), need = d <= most ? 0 : -a.y - Math.sqrt(Math.max(0, most * most - flat * flat));
@@ -171,6 +174,8 @@ export class BeastRig {
     // Sunk down beside or below its own hock, that plane would throw a hind knee over from before the hip to behind the rump.
     const over = L.front ? 0 : 1 - s(-a.dot(n.set(0, 1, 0).applyQuaternion(turn[L.root])), 0, .5);
     if (over) pole.addScaledVector(n.set(0, 0, 1).applyQuaternion(turn[L.root]), over);
+    // A bear flings its forelegs every way when it rears, and that plane would flip. Its elbow stays behind the arm and a little outside it, as in its clips.
+    if (L.front && this.kind === 'bear') pole.set(L.side * .32, -.05, -.95).applyQuaternion(turn[L.root]);
     pole.addScaledVector(a, -pole.dot(a)).normalize();
     const along = (L.l1 * L.l1 + reach * reach - L.l2 * L.l2) / (2 * reach), out = Math.sqrt(Math.max(0, L.l1 * L.l1 - along * along));
     mid.copy(at[top]).addScaledVector(a, along).addScaledVector(pole, out);

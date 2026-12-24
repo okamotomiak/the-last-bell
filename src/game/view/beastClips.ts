@@ -32,13 +32,15 @@ export function gaits(p: Pose, dog: boolean, phase: number, time: number, seed: 
   for (const k of KEYS) p[k] = sum[k];
 }
 /** When its blow lands, in the clip of a bear that swipes standing up. */
-const at = (phase: number) => phase < .3 ? .2 : phase < .55 ? .2 + .36 * (phase - .3) / .25 : .56 + .3 * (phase - .55) / .2;
+const at = (phase: number) => phase < .55 ? phase * .56 / .55 : .56 + .3 * (phase - .55) / .2;
 /** Up on its hind legs, across him with one paw, and down again. The clip's right paw strikes. */
 export function swipe(p: Pose, rig: BeastRig, phase: number, w: number, side: number) {
   lay(p, rig, BEAR.SWIPE, at(phase) / 1.7, w, 3, -side);
   // In the clip it stands closer. Here its whole weight goes into the blow, forward over the hind paws, and the paw reaches out as far as the leg is long.
-  const on = MathUtils.smoothstep(phase, .36, .53) * (1 - MathUtils.smoothstep(phase, .64, .86)) * w, hit = MathUtils.smoothstep(phase, .46, .55) * (1 - MathUtils.smoothstep(phase, .55, .66)) * w, q = p.paw[side > 0 ? 0 : 1];
-  p.z += .3 * on; p.y += .04 * on; q[2] += (1.2 - q[2]) * hit; q[1] += (1.15 - q[1]) * hit;
+  const on = MathUtils.smoothstep(phase, .36, .53) * (1 - MathUtils.smoothstep(phase, .64, .86)) * w, hit = MathUtils.smoothstep(phase, .26, .56) * (1 - MathUtils.smoothstep(phase, .55, .66)) * w, q = p.paw[side > 0 ? 0 : 1];
+  // On the way up both forepaws are carried in front of the belly. Hanging straight down from a rearing chest an elbow could point anywhere.
+  const front = .34 * MathUtils.smoothstep(phase, .02, .16) * (1 - MathUtils.smoothstep(phase, .24, .46)) * Math.min(1, w * 3); p.paw[0][2] += front; p.paw[1][2] += front;
+  p.z += .3 * on; p.y += .13 * on; q[2] += (1.2 - q[2]) * hit; q[1] += (1.15 - q[1]) * hit;
 }
 export const tug = (p: Pose, rig: BeastRig, secs: number, w: number) => lay(p, rig, DOG.TUG, secs / 3, w, 0, 1, true);
 /** From the crouch until its teeth meet, u from 0 to 1. */
