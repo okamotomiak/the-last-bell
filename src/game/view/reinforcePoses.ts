@@ -69,6 +69,8 @@ function crossbow(code: number, p: number, amp: number, time: number, seed: numb
   if (code !== ANIM.shoot) return;
   const on = p < .7 ? 1 - seg(p, .57, .605) : seg(p, .815, .89); sideOn(on);
   if (p < .55) { bow(RAISE, p / .24, on); bow(AIM, (time / 4 + seed) % 1, seg(p, .2, .26)); } else if (p < .7) bow(KICK, .033 + (p - .55) / .11, on); else { bow(FETCH, (p - .83) / .07, on); bow(LAY, (p - .9) / .1, seg(p, .89, .91)); }
+  // Cheek to the stock he breathes in, lets half of it out, and holds it while he shoots. The stock goes with him.
+  const air = .06 * (seg(p, .37, .45) * (1 - seg(p, .55, .58)) - seg(p, .25, .32) * (1 - seg(p, .33, .41))); J[TP] += air * Math.cos(J[TY]); J[TR] += air * Math.sin(J[TY]); J[GZ] += .4 * air; J[GP] += .6 * air;
   // From the hip to the cheek, and out of the case again, the stock goes round the chest and not through it.
   const wide = seg(p, -.02, .01) * (1 - seg(p, .12, .22)), bolt = seg(p, .825, .85) * (1 - seg(p, .96, 1)); J[GX] -= .2 * wide + .06 * bolt; J[TY] += .3 * wide;
   // The clip's man hardly feels it. This one is thrown back, or nobody would see from the wall that he has shot.

@@ -615,7 +615,7 @@ export class AnimalMotion {
         if (i < 2) { const up = Math.max(0, i ? -wag : wag); p.paw[i][1] += .13 * up; p.paw[i][2] += .07 * up; p.paw[i][3] += .5 * up; lift(p, rig, i, [.02, .44 - .05 * i, .3, -.2, -.3], q.climb * drive); }
         else p.paw[i][1] *= 1 - q.climb * drive * (s(q.t, -5, 0) - s(q.t, 0, 4)); // it stands on its hind legs then
       }
-      p.pitch -= .28 * q.climb * drive; p.y += .06 * q.climb * drive; p.neck += .2 * q.climb * drive;
+      p.pitch -= .28 * q.climb * drive; p.y += .045 * q.climb * drive; p.neck += .2 * q.climb * drive;
     } else add(p, rig, DOG.crouch, s(phase, 0, .29) * (1 - s(phase, .29, .51)) * active);
     const w = Math.max(pull, held * .4);
     if (w) {
