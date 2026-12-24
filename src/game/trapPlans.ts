@@ -1,11 +1,11 @@
-import { canLift, cordIssue, remapGear } from '../sim/fittings.ts';
+import { buildKind, canLift, cordIssue, remapGear } from '../sim/fittings.ts';
 import {
   lockedCastle,
   wheels, FASTEN_COST, SPEC, TOUCH, cutError, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
   isKind, isTrap, nextId, nextSet, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
   type Blueprint, type Fastening, type Piece, type Scenario,
 } from '../sim/model.ts';
-import { constructionIssue, type BuildingSupplies } from '../sim/village.ts';
+import { buildLock, constructionIssue, type BuildingSupplies } from '../sim/village.ts';
 import type { Ghost, Spot } from './editing.ts';
 import { load, save, storage } from './storage.ts';
 
@@ -265,6 +265,14 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
   if (supplies) error ??= constructionIssue({pieces, fastenings}, supplies);
   error ??= runError(next, sc);
   return { ghosts: pieces.map(piece => ({ piece, error })), next: error ? bp : next, error, uneven };
+}
+
+/** Why this yard will not take the plan at all, whatever it costs or wherever it stands. */
+export function planIssue(plan: TrapPlan, sc: Scenario, supplies?: BuildingSupplies | null): string | null {
+  if (plan.pieces.some(p => !sc.allowed.includes(buildKind(p))) || (lockedCastle(sc) && plan.fastenings.length))
+    return 'Unavailable in this yard';
+  const lock = supplies && buildLock(plan, supplies.known);
+  return lock ? 'Needs ' + lock.name + ' in Ideas' : null;
 }
 
 export async function loadTrapPlans(): Promise<TrapPlan[]> {
