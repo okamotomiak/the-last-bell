@@ -44,6 +44,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     else if (what === 'settle') { const v = far(34, 1.3) * seen; if (v > .02) { if (speed > 1.5) { say('planks', .8 * v, pan, type === 'griffin' ? .9 : .8); say('creak', .3 * v, pan, .75); } say('thud', (type === 'griffin' ? .75 : .55) * v, pan, type === 'griffin' ? .72 : .65); say('rake', .3 * v, pan, .8); } }
     else if (what === 'step' && type === 'griffin' && speed >= 5) { const v = far(34, 1.3) * seen; if (v > .02) say('thud', .6 * v, pan, .84); /* its hind feet come down, and right after them the front */ }
     else if (what === 'jaws') { const v = far(45, 1.2) * seen; if (v > .02) say('jaws', .95 * v, pan, .9); }
+    else if (what === 'cry') { const v = speed * far(60, 1.1) * (.5 + .5 * seen); if (v > .02) { if (type === 'wyvern') { say('screech', .8 * v, pan, .62 + .08 * Math.random()); if (speed > 1) say('roar', .7 * v, pan, .72); } else say('eagle', .8 * v, pan, .84 + .1 * Math.random()); } }
     else if (what === 'ruffle' || what === 'beastbreath') { const v = (what === 'ruffle' ? .5 : .34) * far(24, 1.3) * seen; if (v > .02) say(what, v, pan); }
     else if (what === 'startle') { const v = .6 * far(30, 1.3) * seen; if (v > .02) say('startle', v, pan, .94 + .12 * Math.random()); }
     else if (what === 'growl') { const v = .6 * far(20, 1.3) * seen; if (v > .02) say('growl', v, pan, .94 + .12 * Math.random()); }

@@ -3,6 +3,7 @@ import { bodyCost, RAID_LIMIT } from './armies.ts';
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
 import { BearCombat } from './bearCombat.ts';
 import { BearDuels } from './bearDuel.ts';
+import { SkyDuels } from './skyDuel.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
 import { raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, clamp, dist, hash, len, mul, qa, qo, sub, v, wrap, yawQ } from './math.ts';
@@ -87,7 +88,7 @@ const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
 export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
-  private bears=new BearCombat(); private duels=new BearDuels();
+  private bears=new BearCombat(); private duels=new BearDuels(); private skies=new SkyDuels();
   /** calls already used, and knights still on their way in */ calls = { horn: 0, eagle: 0 }; relief?: { x: number; z: number; left: number; next: number; until: number }; get lastArrival() { return this.lastWave; }
   horde?: Horde; testudos = new Testudos(this);
   private captains: Person[] = [];
@@ -453,7 +454,7 @@ export class Units {
     if (bank) { const x = Math.max(y.x0 + u.r, Math.min(y.x1 - u.r, p.x)); if (x !== p.x) { if (q.x * (x - p.x) < 0) { q.x = 0; u.b.rb.setLinvel(q, true); } p.x = x; u.b.rb.setTranslation(p, true); } }
     u.x = p.x; u.y = p.y; u.z = p.z; u.vx = q.x; u.vz = q.z; } }
   after() {
-    const S = this.sim; this.feel();this.bears.check(this);this.duels.meet(this,p=>this.bears.busy(p));this.duels.step(this);
+    const S = this.sim; this.feel();this.bears.check(this);this.duels.meet(this,p=>this.bears.busy(p));this.duels.step(this);this.skies.meet(this);this.skies.step(this);
     for (const u of this.list) {
       if (u.b.gone) continue;
       if (u.type === 'zombear') landing(this, u);
@@ -465,7 +466,7 @@ export class Units {
         if(!this.bears.held(u))this.tryRise(u); this.show(u); continue; }
       if (u.state === 'recovering' || u.state === 'climb' || u.leap || u.vault) { this.show(u); continue; }
       if (!u.b.animal && u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
-      if (this.duels.busy(u)) { this.show(u); continue; }
+      if (this.duels.busy(u) || this.skies.busy(u)) { this.show(u); continue; }
       if (u.b.animal) { this.hunt(u); this.show(u); continue; }
       if (!u.resolve?.reaction || !react(this, u)) {
         if (this.bears.help(this, u)) { this.show(u); continue; }
@@ -994,7 +995,7 @@ export class Units {
   push(u: Person, dir: V3, speed: number, by: string) { if (!able(u)) return;
     // A guard's shove carries the same momentum into a heavier opponent.
     if (tall(u) || u.type === 'zombear') speed *= 112 / u.mass;
-    if (this.duels.busy(u)) return; // two bears locked together do not feel a shove
+    if (this.duels.busy(u) || this.skies.busy(u)) return; // two bears locked together do not feel a shove
     const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `Shoved by ${label(by)}`, by); }
   private tryRise(u: Person) {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (u.type === 'zombear' && u.mem.wet) { if (S.tick - u.since > 40) { u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Finding its legs in the water'); } return; }

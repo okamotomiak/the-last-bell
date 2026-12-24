@@ -34,7 +34,7 @@ export const joins = (beat: number) => NEXT[beat];
 /** How many beats it is from each to the last hold with the winner on top, by beat and by which part the winner has in it. */
 const TOEND = (() => { const d = BLOWS.map(() => [99, 99]); d[HOLD][0] = 0; for (let on = true; on;) { on = false; NEXT.forEach((l, i) => l.forEach(j => { for (const w of [0, 1]) { const n = d[j.to][w ^ j.swap] + 1; if (n < d[i][w]) { d[i][w] = n; on = true; } } })); } return d; })();
 /** Where someone is, or was when their body left the yard. */
-const spot = (us: Units, p: Person): V3 => p.b.gone ? [p.x, p.y, p.z] : us.at(p);
+export const spot = (us: Units, p: Person): V3 => p.b.gone ? [p.x, p.y, p.z] : us.at(p);
 export const beatAt = (row: number) => { let i = 0; while (i < 32 && row >= CUTS[i + 1]) i++; return i; };
 
 /** What comes after a beat. won: which part the winner has, once it is settled. favour: which part should get the better of it. played: the latest beats. fits: whether there is room. roll: from 0 to 1. */
@@ -68,6 +68,17 @@ function room(us: Units, p: Place, from: number, to: number, feet: number) {
 /** The same place, or one a step from it, where there is room from one row to another. They get there while they go from one beat to the next. */
 function seat(us: Units, p: Place, from: number, to: number, feet: number): Place | undefined {
   for (let i = 0; i < 9; i++) { const q = i ? { ...p, x: p.x + Math.sin(i * Math.PI / 4) * .65, z: p.z + Math.cos(i * Math.PI / 4) * .65 } : p; if (room(us, q, from, to, feet)) return q; }
+}
+
+/** Nobody stands where two beasts roll about: whoever comes too close is shoved out of the way. */
+export function shoo(us: Units, a: Person, b: Person, room = 1.15) {
+  const n = us.sim.nav, dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz || 1;
+  for (const p of us.list) {
+    if (p === a || p === b || !well(p) || p.seat || p.climb || p.b.rb.mass() > 200 || Math.abs(p.x - a.x) > 5 || Math.abs(p.z - a.z) > 5 || Math.abs(us.feet(p) - us.feet(a)) > .5) continue;
+    const u = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / l, -.3, 1.3), x = p.x - a.x - dx * u, z = p.z - a.z - dz * u, d = Math.hypot(x, z); if (d > room) continue;
+    // Straight away from them, or along the wall it stands at.
+    const step = .035, way = Math.atan2(x || .01, z), at = p.b.rb.translation(); for (const turn of [0, .8, -.8, 1.5, -1.5]) { const nx = at.x + Math.sin(way + turn) * step, nz = at.z + Math.cos(way + turn) * step, c = n.node(nx + Math.sin(way + turn) * .3, nz + Math.cos(way + turn) * .3, us.feet(p)); if (c < 0 || n.blocked[1][c]) continue; p.b.rb.setTranslation({ x: nx, y: at.y, z: nz }, true); break; }
+  }
 }
 
 export class BearDuels {
@@ -133,17 +144,7 @@ export class BearDuels {
         }
       }
       for (const p of [a, b]) if (well(p)) this.hold(us, D, p, row, beat);
-      this.clear(us, a, b);
-    }
-  }
-  /** Nobody stands where two bears roll about: whoever comes too close is shoved out of the way. */
-  private clear(us: Units, a: Person, b: Person) {
-    const n = us.sim.nav, dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz || 1;
-    for (const p of us.list) {
-      if (p === a || p === b || !well(p) || p.seat || p.climb || p.b.rb.mass() > 200 || Math.abs(p.x - a.x) > 5 || Math.abs(p.z - a.z) > 5 || Math.abs(us.feet(p) - us.feet(a)) > .5) continue;
-      const u = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / l, -.3, 1.3), x = p.x - a.x - dx * u, z = p.z - a.z - dz * u, d = Math.hypot(x, z); if (d > 1.15) continue;
-      // Straight away from them, or along the wall it stands at.
-      const step = .035, way = Math.atan2(x || .01, z), at = p.b.rb.translation(); for (const turn of [0, .8, -.8, 1.5, -1.5]) { const nx = at.x + Math.sin(way + turn) * step, nz = at.z + Math.cos(way + turn) * step, c = n.node(nx + Math.sin(way + turn) * .3, nz + Math.cos(way + turn) * .3, us.feet(p)); if (c < 0 || n.blocked[1][c]) continue; p.b.rb.setTranslation({ x: nx, y: at.y, z: nz }, true); break; }
+      shoo(us, a, b);
     }
   }
   private part(us: Units, D: Duel) {

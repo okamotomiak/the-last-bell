@@ -1,0 +1,29 @@
+// The castle's giant eagle and the horde's wyvern: a fight put together from clips as it goes. How they are chosen, that no two are alike, that the end fits who wins, and that nothing jumps on the way.
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { choose, clipAt, ENDS, SKY, STRIKES } from '../src/sim/skyDuel.ts'; import { CLIPS } from '../src/sim/sky-beats.ts'; import type { Exchange } from '../src/sim/tune.ts';
+import { D, stage } from './reinforce.lab.ts';
+type Way = { seed?: number; eagle?: number; wyvern?: number; /** so many ticks into it something else kills one */ kill?: ['giantEagle' | 'wyvern', number]; bp?: Parameters<typeof stage>[0] };
+function bout({ seed = 1, eagle = 6, wyvern = 14, kill, bp = null }: Way = {}) {
+  const plan = bp ?? D('timber', []) as NonNullable<Way['bp']>; plan.seed = seed; const g = stage(plan, [['guard', 0, -5]], { calls: { eagle: 1 } }), cues: Exchange[] = [], tell = g.s.exchange.bind(g.s); g.s.exchange = e => { cues.push(e); tell(e); };
+  const w = g.us.recruit('wyvern', 0, 9); g.step(60); g.s.command({ type: 'summon', who: 'eagle' }); const e = g.of('giantEagle')[0]; e.hp = eagle; w.hp = wyvern;
+  const begun = () => cues.find(c => c.bear === 'duel'), over = () => cues.find(c => c.bear === 'part'); assert.ok(g.step(1500, () => !!begun()), `they never met: ${g.told()}`); const start = g.s.tick;
+  let leap = 0, low = 9, was: number[][] = [], rate: number[][] = []; const watch = () => {
+    if (kill && g.s.tick === start + kill[1]) g.us.hurt(kill[0] === 'wyvern' ? w : e, 99, 'ground', 'Test');
+    [e, w].forEach((p, i) => { if (p.hp <= 0 || p.b.gone) { was[i] = []; return; } const at = g.us.at(p) as number[]; if (was[i]?.length) { const v = at.map((x, k) => x - was[i][k]); if (rate[i]) leap = Math.max(leap, Math.hypot(...v.map((x, k) => x - rate[i][k]))); rate[i] = v; } was[i] = at; low = Math.min(low, at[1]); }); return !!over(); };
+  assert.ok(g.step(5000, watch), 'it never ended'); const out = { won: e.hp > 0 ? 'giantEagle' : 'wyvern', hp: [e.hp, w.hp], ticks: over()!.tick - start, clips: cues.filter(c => c.bear === 'duel').map(c => clipAt(c.beat!.at)), leap, low, cues: JSON.stringify(cues), after: '' };
+  g.step(400); out.after = g.told(); g.free(); return out;
+}
+test('the clips: the same roll gives the same one, none soon again, and the end is the winner\'s', () => {
+  let rnd = 7; const roll = () => (rnd = rnd * 16807 % 2147483647) / 2147483647, seen = new Set<string>();
+  for (let n = 0; n < 400; n++) {
+    const who = n % 2, ends = Object.keys(ENDS[who]), end = ends[n % ends.length], played: string[] = []; let hold = 'AIR' as Parameters<typeof choose>[0];
+    for (let k = 0; ; k++) { const o = { end: k >= 6 ? end : undefined, favour: (roll() < .5 ? 0 : 1) as 0 | 1, played, fits: () => true, roll: roll() }, c = choose(hold, o); assert.equal(choose(hold, o), c); assert.equal(CLIPS[c][2], hold, 'it begins as the last one ended'); if (k < 6) { assert.notEqual(c, played.at(-1)); assert.notEqual(c, 'Finish_EagleFalls'); } played.push(c); hold = CLIPS[c][3]; if (c === end && k >= 6) break; assert.ok(k < 12, played.join()); }
+    seen.add(played.join());
+  }
+  assert.ok(seen.size > 300, `${seen.size} of 400 differ`); for (const k in STRIKES) assert.ok(CLIPS[k]);
+});
+test('real fights differ, either can win, and no body leaps', () => {
+  const all = Array.from({ length: 16 }, (_, i) => bout({ seed: i + 1 })); all.forEach((x, i) => { console.log(`# seed ${i + 1}: ${x.won} ${x.hp} ${(x.ticks / 60).toFixed(0)} s, leap ${(x.leap * 100).toFixed(0)} cm, low ${x.low.toFixed(2)}: ${x.clips.join(' ')}`); assert.ok(x.leap < .4, `a body leaps ${x.leap}`); assert.ok(x.low > .2, 'into the ground'); assert.ok(x.hp[0] > 0 !== x.hp[1] > 0); });
+  const wins = all.filter(x => x.won === 'giantEagle').length; console.log(`# the eagle won ${wins} of 16`); assert.ok(wins > 2 && wins < 14); assert.equal(new Set(all.map(x => x.clips.join())).size, 16); assert.equal(bout({ seed: 3 }).cues, all[2].cues, 'the same battle gives the same fight');
+});
+test('somebody else kills one of them: the other flies on', () => { for (const kill of [['giantEagle', 500], ['wyvern', 700]] as Way['kill'][]) { const x = bout({ kill }); assert.ok(x.ticks <= kill![1] + 2, `${x.ticks}`); } });
