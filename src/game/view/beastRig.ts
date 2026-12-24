@@ -186,9 +186,9 @@ export class BeastRig {
     // A bear flings its forelegs every way when it rears, and that plane would flip. Its elbow stays behind the arm and a little outside it, as in its clips.
     if (L.front && this.kind === 'bear') pole.set(L.side * .32, -.05, -.95).applyQuaternion(turn[L.root]);
     pole.addScaledVector(a, -pole.dot(a)).normalize();
-    if (told) { const { to } = this.bends!; n.set(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]).addScaledVector(a, -n.dot(a)).normalize(); // Evenly round the leg, and round its outer side where the two point more or less opposite ways.
-      let by = Math.atan2(b.crossVectors(pole, n).dot(a), pole.dot(n)); const out = Math.sign(b.crossVectors(pole, n.set(L.side, 0, 0).applyQuaternion(turn[L.root])).dot(a)); if (by * out < -2) by += 2 * Math.PI * out;
-      pole.applyAxisAngle(a, told * by); }
+    if (told) { const { to } = this.bends!; n.set(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]).addScaledVector(a, -n.dot(a)).normalize(); // From the one to the other, and round the outer side of the leg where the two point more or less opposite ways.
+      const apart = (1 - pole.dot(n)) / 2; b.set(L.side, 0, 0).applyQuaternion(turn[L.root]); b.addScaledVector(a, -b.dot(a)).normalize();
+      pole.multiplyScalar(1 - told).addScaledVector(n, told).addScaledVector(b, 4 * told * (1 - told) * apart * apart).normalize(); }
     const along = (L.l1 * L.l1 + reach * reach - L.l2 * L.l2) / (2 * reach), out = Math.sqrt(Math.max(0, L.l1 * L.l1 - along * along));
     mid.copy(at[top]).addScaledVector(a, along).addScaledVector(pole, out);
     // A leg folded right up has its paw at its own shoulder, and the line between the two says nothing any more: there the clip's own upper bone holds, and the paw comes along.

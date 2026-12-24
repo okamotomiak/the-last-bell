@@ -1,7 +1,8 @@
 // A warg in a fight with a bear or a dog (sim/bearDuel.ts). Same model, look and light as every other warg, in the clips of the fight: joint by joint it goes over from how it is
 // ordinarily drawn into the fight and back. What the bear tears off is cut like a bear's own limb (beastLimbs.ts). One that dies under the bear stays as the clip leaves it.
 import * as T from 'three';
-import { DUEL, fightOf, HOUND, PACK, placeOf } from '../../sim/bearDuel.ts';
+import { DUEL, HOUND, PACK, placeOf } from '../../sim/bearDuel.ts';
+import { longOf, PACKS } from '../../sim/packFight.ts';
 import type { BodyMeta, Exchange } from '../../sim/tune.ts';
 import type { Index, Recording } from '../recording.ts';
 import { ActorBatch } from './actors.ts';
@@ -52,8 +53,8 @@ export class WargDuels {
   /** The same hide by the names a bear's joints have. The clips are only fetched for a battle that has both a bear and wargs. */
   private made(from: ActorBatch, r: Recording): boolean {
     // A body may join later: whoever is there is looked at again when there are more.
-    if (this.asked !== r.bodies.length) { this.asked = r.bodies.length; for (const [k, F] of [['bear', PACK], ['dog', HOUND]] as const) if (!wargRows(F) && r.bodies.some(x => x?.animal === k)) loadPack(F).then(() => this.redraw?.()); }
-    if (this.base) return true; const d = this.data ??= wargRows(PACK) ?? wargRows(HOUND), g = from.mesh.geometry, ids = g.attributes._bones, by = g.attributes._blend; if (!d || !from.beast) return false;
+    if (this.asked !== r.bodies.length) { this.asked = r.bodies.length; for (const [k, F, n] of [['bear', PACK, 1], ['dog', HOUND, 1], ['dog', PACKS.warg, 2]] as const) if (!wargRows(F) && r.bodies.filter(x => x?.animal === k).length >= n) loadPack(F).then(() => this.redraw?.()); }
+    if (this.base) return true; const d = this.data ??= wargRows(PACK) ?? wargRows(HOUND) ?? wargRows(PACKS.warg), g = from.mesh.geometry, ids = g.attributes._bones, by = g.attributes._blend; if (!d || !from.beast) return false;
     const N = ids.count, at = new Float32Array(N * 3), skinIndex = new T.BufferAttribute(new Uint8Array(N * 4), 4), skinWeight = new T.BufferAttribute(new Uint8Array(N * 4), 4, true);
     for (let i = 0; i < N; i++) { for (let c = 0; c < 3; c++) at[i * 3 + c] = g.attributes.position.getComponent(i, c) * d.size + (c ? 0 : d.off); for (let k = 0; k < 4; k++) { skinIndex.setComponent(i, k, d.onto[ids.getComponent(i, k)]); skinWeight.setComponent(i, k, by.getComponent(i, k)); } }
     const body = new T.BufferGeometry(); for (const [name, x] of Object.entries({ position: new T.BufferAttribute(at, 3), normal: g.attributes.normal, uv: g.attributes.uv, skinIndex, skinWeight })) body.setAttribute(name, x); body.setIndex(g.index);
@@ -73,7 +74,7 @@ export class WargDuels {
   }
   /** Right after a warg was drawn in the ordinary way: in its place, if it is in such a fight. sink: how far one long dead has gone into the ground. */
   draw(from: ActorBatch, body: BodyMeta, tick: number, r: Recording, idx: Index, gore: boolean, ghost: number, look: number, sink: number) {
-    if (!from.n || !this.made(from, r)) return; const down = idx.down.get(body.id) ?? Infinity, dead = tick >= down, own = dead && doomed(idx, body.slot, down), { e, was, part } = cues(idx, body.slot, tick, own ? Infinity : down); if (!e?.beat?.warg) return; const d = wargRows(fightOf(e)); if (!d) return;
+    if (!from.n || !this.made(from, r)) return; const down = idx.down.get(body.id) ?? Infinity, dead = tick >= down, own = dead && doomed(idx, body.slot, down), { e, was, part } = cues(idx, body.slot, tick, own ? Infinity : down); if (!e?.beat?.warg) return; const d = wargRows(longOf(e)); if (!d) return;
     const end = own ? Infinity : Math.min(part?.tick ?? Infinity, down), w = s((tick - e.start!) / DUEL.enter, 0, 1) * (tick > end ? 1 - s((tick - end) / DUEL.leave, 0, 1) : 1); if (w <= 0) return;
     const fate = own && gore ? fateAt(r, body.id, tick) : undefined, off = fate?.off && fate.tick <= tick ? fate : undefined, lost: Fate[] = [...tornOff(r, body.id, tick)]; if (off) lost.push(off); const mask = lost.reduce((x, l) => x | bit(l.off!), 0);
     this.pose(d, e, was, tick, sink);
@@ -91,7 +92,7 @@ export class WargDuels {
   /** What came off, from where it was on the body to where it lies. */
   private loose(r: Recording, idx: Index, body: BodyMeta, f: Fate, tick: number, sink: number) {
     const l = this.shed.get(r, f, () => {
-      const mesh = this.still ??= animalModel(this.base!), t = f.tick - .01, { e, was } = cues(idx, body.slot, t), d = e?.beat?.warg && wargRows(fightOf(e)); if (d) this.pose(d, e!, was, t);
+      const mesh = this.still ??= animalModel(this.base!), t = f.tick - .01, { e, was } = cues(idx, body.slot, t), d = e?.beat?.warg && wargRows(longOf(e)); if (d) this.pose(d, e!, was, t);
       mesh.skeleton.bones.forEach((o, j) => o.matrixWorld.compose(this.places[j], this.turns[j], size.setScalar(1))); const part = PARTS.indexOf(f.off as typeof PARTS[number]); flung(idx, body.slot, f, endOf(mesh, this.cuts!.piece(part).end, at), this.places[0]); 
       // A bent leg comes to lie on its flat side: square to its length, the way it is thinnest.
       const l = bake(this.cuts!, part, mesh); if (f.off !== 'head') { let least = Infinity; const x = V().crossVectors(l.long, Math.abs(l.long.y) < .9 ? up : p.set(1, 0, 0)).normalize(); for (let i = 0; i < 18; i++) { const n = x.clone().applyAxisAngle(l.long, i * Math.PI / 18), along = l.hull.map(v => v.dot(n)), wide = Math.max(...along) - Math.min(...along); if (wide < least) { least = wide; l.thin = n; } } } return l;

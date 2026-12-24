@@ -39,6 +39,7 @@ const limb = (w: Wound) => w.part.startsWith('leg') || w.part.startsWith('arm');
 /** True for a blow that arrives, whatever comes of it. */
 const lands = (e: Exchange) => e.result !== 'windup' && e.result !== 'grapple' && !paired(e);
 /** Part of a fight between two bears, which duel.ts draws. */
+/** ticks */ const FALL = 26;
 const paired = (e: Exchange) => e.bear === 'duel' || e.bear === 'blow' || e.bear === 'part';
 const striking = (f: Frame, slot: number) => slot < f.n && Math.floor(f.xf[slot * STRIDE + 8] * 2 / QS + .001) === ANIM.strike;
 /** Whom blow `i` ends up on. */
@@ -442,6 +443,7 @@ export class AnimalMotion {
         pose(r!, b.slot, t, frameAt(r!, t), held0);
         this.stance(now, rig, k, b, held0, t, seed, r, idx, ws, gore);
         this.bridge(rig, k, b, t, seed, r!, idx!, ws, gore);
+        if (last) this.fought(now, rig, last);
         unpack(now); rig.solve(p);
         this.hips.set(b.slot, v = { down: down!, gore, y: rig.at[rig.id.pelvis].y });
       }
@@ -456,6 +458,8 @@ export class AnimalMotion {
     }
     if (live) this.bridge(rig, k, b, tick, seed, r, idx, ws, gore, dead ? down : undefined);
     if (this.undead && live && !dead && !fold) this.ground.settle(r!, b.slot, tick, a[0], a[2], floor, now, TRUNK, PAW);
+    // Killed in a fight, on its feet or in the air: it falls from there.
+    if (last && tick < down! + FALL) this.fought(now, rig, { ...last, w: last.w * (1 - (tick - down!) / FALL) });
     unpack(now);
     const bout = live && !dead ? boutAt(idx!, rig, b.slot, tick, acts) : undefined; if (bout) rig.bends = { w: s(bout.w, 0, 1), to: bendsOf(bout.shape, now[2], told) };
     else if (last && tick < down! + 30) rig.bends = { w: s(last.w, 0, 1) * (1 - s(tick, down!, down! + 30)), to: bendsOf(last.shape, now[2], told) };

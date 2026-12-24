@@ -9,7 +9,7 @@ import { frameAt,pose,POSE,type Recording,type Index } from '../recording.ts';
 import { sole } from './contact.ts';
 import { bit,PARTS,tornOff } from './creatureLimbs.ts';
 import { bake,capMesh,Cuts,endOf,fly,raw,Shed,type Loose } from './beastLimbs.ts';
-import { flung,loadFight } from './duel.ts';
+import { flung,loadFight,loadHerd } from './duel.ts';
 import { fateAt,STUMPS,type Fate } from './gore.ts';
 
 // Sample the same masks and drying clocks as armour, in undeformed model
@@ -57,6 +57,7 @@ type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4;cap?:ReturnType<ty
 type Part={skin:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;end:T.Mesh};
 type Pack={base?:Body; pool:Instance[];used:number;cuts?:Cuts;/** stands in for one that is needed as it was at another moment */ still?:AnimalModel;parts:Part[];shown:number};
 const was=new Float32Array(POSE),seen=new T.Vector3(),trunk=new T.Vector3();
+const herdAsked=new WeakSet<Recording>();
 export class Wildlife {
   private packs=new Map<Beast,Pack>();
   readonly motion=new AnimalMotion();
@@ -101,6 +102,8 @@ export class Wildlife {
       pack.pool.push(item);
       this.group.add(mesh);
     }
+    // A pack and a bear to fight.
+    if(k==='dog'&&r&&b.slot>=0&&!herdAsked.has(r)&&r.bodies.filter(x=>x?.animal==='dog').length>1&&r.bodies.some(x=>x?.animal==='bear'||x?.type==='zombear')){herdAsked.add(r);loadHerd().then(()=>this.redraw?.())}
     const {mesh,stamp,jaw}=item;
     mesh.visible=true;
     const own=gore&&r&&b.slot>=0&&(idx?.down.get(b.id)??Infinity)<=tick?fateAt(r,b.id,tick):undefined;
