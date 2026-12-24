@@ -72,3 +72,13 @@ test('a thrust slides through the front hand: the rear hand drives it, the front
   }
   assert.ok(seen > 1, `${seen} thrusts`);
 });
+test('his boots stand in the same place whether one has watched the fight or jumps into it', async () => {
+  const r = fight([['footman', -.5, 7], ['footman', .5, 7.5], ['footman', 0, 8]], 700), a = new Float32Array(16); let most = 0, off = 0, seen = 0;
+  for (const b of r.bodies.filter(b => b?.type === 'pikeman')) {
+    const { see } = await watch(r, b!.id), cold = await watch(r, b!.id); for (let t = 160; t < 620; t++) {
+      if (!pose(r, b!.slot, t, frameAt(r, t), a) || Math.floor(a[8] + .001) === 9) break; const was = see(t)!.boots.map(v => v.clone()); if (t < 380 || t % 12) continue;
+      cold.see(1); const by = Math.max(...cold.see(t)!.boots.map((v, i) => v.distanceTo(was[i]))); seen++; most = Math.max(most, by); if (by > .06) off++;
+    }
+  }
+  assert.ok(seen > 40 && most < .15 && off < seen / 8, `${off} of ${seen} are off, by up to ${most.toFixed(2)} m`);
+});

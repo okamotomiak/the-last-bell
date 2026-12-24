@@ -306,9 +306,10 @@ export class Painter {
     this.people.rehearsing = true; const { whirl } = this.people, { nPrints } = this.overWall; this.people.whirl = [0, 0, 0];
     w.fresh = true;
     let last = -1, since = 0, climbed = -99;
-    // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it.
+    // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it. A pikeman's boots stay down for longer than that.
+    const rooted = b.type === 'pikeman' ? 200 : 0;
     for (let t = Math.max(b.born, until - REHEARSAL), by = 1; t < until; t += by) {
-      by = until - t > 60 ? 3 : 1;
+      by = until - t > Math.max(60, rooted) ? 3 : 1;
       const fi = frameAt(r, t);
       if (!pose(r, b.slot, t, fi, at)) continue;
       const code = Math.floor(at[8] + 1e-3), upy = 1 - 2 * (at[3] * at[3] + at[5] * at[5]);
@@ -320,7 +321,7 @@ export class Painter {
       Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
       const flop = THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
       this.people.logs = logsAt(r, t, fi); this.people.dread = b.animal ? 0 : dread(r, b.id, b.slot, t);
-      if (until - t < 90) this.before.prepare(r, this.idx!, t, fi, b.slot); else this.before.clear();
+      if (until - t < Math.max(90, rooted)) this.before.prepare(r, this.idx!, t, fi, b.slot); else this.before.clear();
       const duel = this.onGuard(this.before, b.slot, code, flop, t);
       const lame = this.hobble(r, b, t, seed, flop, code, at[8] - code);
       const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = lame && !job ? lame.into : this.overWall.slack; if (job?.landed) climbed = t;
