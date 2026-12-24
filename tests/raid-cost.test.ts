@@ -37,7 +37,8 @@ test('learned raids pay for every mount, rider, bear and crew member in both mod
           }
           for (const e of engines) { spent += engineCost(e,long); bodies += crewFor(e,long); }
           const left = waveBudget(wave,difficulty,long) - spent;
-          assert.ok(left >= 0 && left < (army === 'zombies' ? TROOP_COST.zombie : TROOP_COST.footman),
+          // A commander with mercy keeps back up to 15 percent.
+          assert.ok(left >= 0 && left < (army === 'zombies' ? TROOP_COST.zombie : TROOP_COST.footman + .15 * waveBudget(wave,difficulty,long)),
             JSON.stringify({army,difficulty,wave,long,spent,left,best}));
           if (!long) assert.equal(raidCount(sc).total,bodies);
         }

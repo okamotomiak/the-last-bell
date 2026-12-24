@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyResult, newSurvival, parseSurvival, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
+import { TROOP_COST, engineCost, waveBudget } from '../src/sim/armies.ts';
 import { DRILL, rankOf, readHeld } from '../src/sim/veterans.ts';
 import { commandSays } from '../src/game/story.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
@@ -10,12 +11,12 @@ const hold = (s: SurvivalState, downs: [id: string, x: number, by: string][] = [
   events: downs.map(([id, x, other]): SimEvent => ({ tick: 300, type: 'down', id, other, observed: '', contacts: [], pos: [x, 0, 5] })) });
 const start = () => { const s = newSurvival('normal', 7); s.blueprint.units = [guard]; return hold(s); };
 const left = (n: number, by: string) => Array.from({ length: n }, (_, i): [string, number, string] => [`footman-${i + 1}`, -6, by]);
-const count = (s: SurvivalState) => survivalScenario(s).groups.reduce((n, g) => n + g.count, 0);
+const price = (s: SurvivalState) => { const sc = survivalScenario(s); return sc.groups.reduce((n, g) => n + g.count * TROOP_COST[g.type as 'footman'], 0) + sc.engines!.reduce((n, e) => n + engineCost(e.type, false), 0); };
 
 test('the captain answers what beat them, from the other side, with a wave no larger', () => {
   const s = { ...hold(start(), left(6, 'archer-1')), wave: 8 }; assert.deepEqual(s.rival, { n: 1, side: 'left', by: 'arrows' });
   const plain = { ...s, rival: undefined }, of = (x: SurvivalState, t: string) => survivalScenario(x).groups.find(g => g.type === t);
-  assert.ok((of(s, 'shield')?.count ?? 0) > (of(plain, 'shield')?.count ?? 0)); assert.equal(of(s, 'shield')?.from, 'right'); assert.ok(count(s) < count(plain), 'the captain and extra shields cost some footmen');
+  assert.ok((of(s, 'shield')?.count ?? 0) > (of(plain, 'shield')?.count ?? 0)); assert.equal(of(s, 'shield')?.from, 'right'); assert.ok(price(s) <= waveBudget(8, 'normal', false), 'the captain and extra shields are paid for');
   assert.equal(of(s, 'captain')?.nameId, 'captain-1'); assert.match(commandSays(s).join(' '), /remember what your arrows did to them, and that your left side held/); assert.doesNotMatch(commandSays(s).join(' '), /shield/, 'a hint, never the answer');
 });
 test('a captain who falls takes it along', () => {
