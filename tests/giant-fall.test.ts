@@ -24,11 +24,11 @@ function at(t: number, way: number) {
 }
 test('one knee gives, he props himself on that arm, and then he lies at full length where the battle has him', () => {
   for (const way of [0, .9, -1.4, 2.2, -2.8]) {
-    const side = way < 0 ? 0 : 1; assert.ok(at(.05, way).hips.y > .8 * K, 'he stands as he is hit');
-    const struck = at(1, way), props = at(1.45, way); assert.ok(struck.knees[side].y < .12 * K, `the knee is ${struck.knees[side].y} up when it strikes`); assert.ok(struck.knees[1 - side].y > struck.knees[side].y + .1 * K, 'and the other one is not down');
+    const side = way < 0 ? 0 : 1; assert.ok(at(.05, way).hips.y > .72 * K, 'he is on his feet as he is hit');
+    const struck = at(1, way), props = at(1.42, way); assert.ok(struck.knees[side].y < .12 * K, `the knee is ${struck.knees[side].y} up when it strikes`); assert.ok(struck.knees[1 - side].y > struck.knees[side].y + .1 * K, 'and the other one is not down');
     assert.ok(props.hands[side].y < .14 * K, `the hand that props him is ${props.hands[side].y} up`); assert.ok(props.hands[1 - side].y > .25 * K, 'and the other holds the wound');
     const lies = at(3.6, way), along = lies.head.clone().sub(lies.hips); assert.ok(along.y < .25 * K && along.dot(lies.up) > .5 * K, `lies folded: ${along.toArray()}`); assert.ok(lies.hips.distanceTo(lies.up.clone().multiplyScalar(HIPS)) < .1 * K, 'the hips are where the battle has them');
-    let head = 9; for (let t = 1.1; t < 2.9; t += .05) { const y = at(t, way).head.y; assert.ok(y < head + .05 * K, `rises again at ${t.toFixed(2)}, ${way}`); head = Math.min(head, y); }
+    let head = 9; for (let t = 1.1; t < 2.9; t += .05) { const y = at(t, way).head.y; assert.ok(y < head + (t < 1.95 ? .16 : .05) * K /* once he tries to get up */, `rises again at ${t.toFixed(2)}, ${way}`); head = Math.min(head, y); }
   }
 });
 test('nothing of him jumps on the way', () => {
@@ -52,4 +52,13 @@ test('the foot behind the knee he is down on lies along the ground and not in it
 });
 test('under fire he stoops behind his arm and does not squat, so that death takes him from his feet', () => {
   J.fill(0); Poses.shelters(1, 3); assert.ok(J[RK] < 1.3 && J[LK] < 1.3, `knees ${J[RK]}`); assert.ok(J[RE] < -.8 && J[TP] > .25);
+});
+test('he goes on sinking from the blow, tries to get up from the knee and cannot, and his legs fold one after the other', () => {
+  for (const way of [1.3, -1.4]) {
+    let hips = at(.02, way).hips.y; for (let t = .1; t < 1; t += .1) { const y = at(t, way).hips.y; assert.ok(y < hips + .04 * K && y < .77 * K, `stands up taller at ${t.toFixed(1)}`); hips = y; }
+    // the battle may keep him on the knee for long: here it has not tipped him yet
+    const kneels = (t: number) => { const place = new Vector3(), fall = new GiantFall(); fall.at(t, place, new Quaternion(), new Vector3(), 0, K, 0, -1); J.fill(0); fall.apply(J); return { high: place.y / K + .84 + J[HY], lean: J[TP] }; };
+    const low = kneels(1.4), tries = kneels(1.72), fails = kneels(2); assert.ok(tries.high > low.high + .045 && tries.lean < low.lean - .1, `he only sits there: ${low.high.toFixed(2)} ${tries.high.toFixed(2)}`); assert.ok(fails.high < tries.high - .04 && fails.lean > tries.lean + .1, 'and sinks back');
+    let apart = 0; for (let t = 2.2; t < 2.9; t += .05) { at(t, way); apart = Math.max(apart, Math.abs(J[RK] - J[LK])); } assert.ok(apart > .5, `both legs go out like a plank: ${apart.toFixed(2)}`);
+  }
 });
