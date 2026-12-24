@@ -130,3 +130,6 @@ test('the bow he lets go of turns over in the air, and claps down and skids roun
   for (let t = at - 20; t < at + 130; t++) { see(t); const by = was ? way.angleTo(was) * 57.3 : 0, n = t - at; was = way.clone(); if (n > 9 && n < 38) air += by; else if (n >= 42 && n < 80) ground += by; else if (n > 110) end += by; }
   assert.ok(air > 230, `it turns by ${air.toFixed(0)} degrees`); assert.ok(ground > 25, `and by ${ground.toFixed(0)} on the ground`); assert.ok(end < 1.5, `still turning by ${end.toFixed(1)}`);
 });
+test('a rider is told how his horse turns, so that he looks and leans into it', async () => {
+  const { r, id } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); let most = 0; for (let t = 60; t < 420; t++) { see(t); most = Math.max(most, Math.abs(painter.people.astride?.veer ?? 0)); } assert.ok(most > .5, `${most.toFixed(2)} radians a second at most`);
+});
