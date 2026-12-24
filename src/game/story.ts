@@ -12,6 +12,7 @@ import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure
 export interface Who { name: string; many: string; line: string }
 export const RAIDERS: Record<Fighter, Who> = {
   knight: { name: 'Knight', many: 'knights', line: 'Closes in under plate armour and strikes hard with a longsword.' },
+  pikeman: { name: 'Pikeman', many: 'pikemen', line: 'Levels a long pike at whatever comes head on. Two ranks stop a charge. Get beside them or shoot them.' },
   archer: { name: 'Archer', many: 'archers', line: 'Finds a clear shot at your defenders and advances when the way is clear.' },
   guard: { name: 'Guard', many: 'guards', line: 'Advances behind a raised shield and fights for the bell.' },
   mason: { name: 'Mason', many: 'masons', line: 'Attacks the supports that block the way to the bell.' },

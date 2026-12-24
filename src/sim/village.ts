@@ -28,7 +28,7 @@ export const SITE: Record<BuildingKind, { hands: number; makes?: Good; rate: num
   store: { hands: 0, rate: 0, build: 12 }, study: { hands: 2, rate: 0.5, build: 12 }, healer: { hands: 1, rate: 0, build: 12 }, pile: { hands: 0, rate: 0, build: 4 }, barracks: { hands: 0, rate: 0, build: 10 },
 };
 /** Seconds in a barracks before a villager comes out as a soldier, and how many can wait. */
-export const ARMS: Partial<Record<UnitKind, number>> = { archer: 6, mason: 6, guard: 8, crossbow: 10, knight: 16 }, LINE = 8;
+export const ARMS: Partial<Record<UnitKind, number>> = { archer: 6, mason: 6, guard: 8, crossbow: 10, knight: 16, pikeman: 9 }, LINE = 8;
 export const BASE = { room: 4, house: 3, /** what a stockpile holds of each, what a storehouse adds, and what fits beside the bell when there is neither */ pile: 250, store: 150, bare: 60, /** what one person carries, and what a raider grabs */ load: 8, grab: 10, /** food a new villager asks for, and seconds between two */ grow: 8, every: 9 };
 const wood = (n: number): Price => ({ wood: n });
 export const HOUSE_UPGRADE = { places: 2, price: wood(16) };
@@ -38,7 +38,7 @@ export const PRICE: Record<Kind | UnitKind, Price> = {
   post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), merlon: wood(3), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18), steps: wood(5), stairs: wood(9),
   ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, rocks: { stone: 16 }, caltrops: { stone: 10 }, pit: wood(12), snare: wood(6), oil: { wood: 6, food: 16 }, logroll: wood(40),
   house: wood(22), lumber: wood(16), quarry: wood(22), farm: wood(16), store: { wood: 30, stone: 10 }, pile: wood(10), study: wood(26), barracks: wood(20), healer: { wood: 24, stone: 14 },
-  archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, villager: {},
+  archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, pikeman: { food: 20, wood: 14 }, villager: {},
 };
 export const TIE: Record<FastenKind, Price> = { rope: {}, iron: { stone: 1 }, mortar: { stone: 1 } };
 

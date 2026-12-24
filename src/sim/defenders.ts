@@ -11,6 +11,7 @@ import { strike, raiderStrike } from './melee.ts';
 import { isRaiderKind } from './roster.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { dornakBrain, ride } from './dornak.ts';
+import { pikeBrain } from './pikes.ts';
 import { zombearBrain } from './zombear.ts';
 import { awaken, golemBrain, heart, vast } from './golem.ts';
 import { ROCKS } from './engines.ts';
@@ -56,6 +57,7 @@ export function defenderBrain(us: Units, u: Person) {
   }
   if (isBow(u.type)) archer(us, u, due);
   else if (u.type === 'mason') mason(us, u, due);
+  else if (u.type === 'pikeman') pikeBrain(us, u);
   else guard(us, u, due);
 }
 /** Up on a deck there are no routes. When it burns they feel their way along it to boards that do not, or else jump down on the bell's side. */

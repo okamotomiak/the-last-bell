@@ -12,7 +12,7 @@ export type Kind =
 /** Buildings of the Long Siege. Villagers work in them. */
 export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer' | 'pile' | 'barracks';
 export type FastenKind = 'rope' | 'iron' | 'mortar';
-export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'villager';
+export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'villager';
 export type RaiderType = 'warg' | 'zombie' | 'zombear' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'dornak' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew' | 'torch';
 /** Sandbox allegiance belongs to the instance, not the species or profession. */
 export type Fighter = RaiderType | Exclude<UnitKind, 'villager'>;
@@ -211,6 +211,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   mason: { cost: 12, name: 'Mason', hp: 3, blurb: 'Repairs joints and puts out fires during the siege.' },
   crossbow: { cost: 18, name: 'Crossbow', hp: 3, blurb: 'Slow to load. The bolt goes through shields and hits twice as hard.' },
   knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
+  pikeman: { cost: 16, name: 'Pikeman', hp: 3, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Works in the nearest building with a free place, and hides when raiders get in.' },
 };
 /** Pieces for every mode. Buildings belong to the Long Siege alone. */
@@ -643,6 +644,7 @@ function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
   const nearBox = (t: Box, m: number) => Math.hypot(Math.max(0, Math.abs(u.x - t.c[0]) - t.h[0]), Math.max(0, Math.abs(u.z - t.c[2]) - t.h[2])) <= m;
   if (u.kind === 'archer' || u.kind === 'crossbow') return onTop ? null : 'Archers shoot from the castle. Put them on a deck, wall or tower.';
   if (u.kind === 'guard' || u.kind === 'knight') return onTop || (up < 0.05 && built.some(q => canLift(q) && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
+  if (u.kind === 'pikeman') return onTop || (up < .05 && built.some(q => near(q, 3.5))) ? null : 'Pikemen hold the ways into the castle. Put them within a few steps of a wall or a gate.';
   return built.some(q => near(q, 2)) || made.some(t => nearBox(t, 2)) ? null : 'Masons work beside the castle. Put them next to something you built.';
 }
 

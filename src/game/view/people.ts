@@ -4,6 +4,7 @@ import type { Ascent } from './ladder-grips.ts';
 import type { WorkPose } from './work.ts';
 import type { OverPose } from './overWall.ts';
 import { clips } from './stride-data.ts';
+import { special } from './reinforcePoses.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, stepOf, tread, type Foot, type Noise } from './gait.ts';
 import { fitKit } from './field-kit.ts';
@@ -133,6 +134,7 @@ const shapes = {
   quiver: () => kit(k => { k.pole(0.065, 0.05, 0.42, 7, { c: COL.hide, s: 'skin', at: [0.06, 0.28, -0.2], r: [0, 0, -0.45] }); for (let i = 0; i < 5; i++) k.box(0.014, 0.2, 0.03, { c: i % 2 ? COL.chalk : COL.ember, at: [0.15 + (i % 3) * 0.022, 0.55 - (i % 3) * 0.02, -0.2 + (i - 2) * 0.016], r: [0, 0, -0.45] }, 0.002); }),
   sword: () => kit(k => k.box(0.035, 0.018, 0.62, { c: '#a9b6bd', s: 'iron', at: [0, 0, 0.4] }, 0.006).box(0.16, 0.035, 0.04, { c: COL.ochre, s: 'bronze', at: [0, 0, 0.08] }, 0.008).pole(0.02, 0.02, 0.15, 6, { c: COL.dark, at: [0, 0, 0], r: [PI / 2, 0, 0] })),
   axe: () => kit(k => { k.pole(0.022, 0.026, 1.02, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.28], r: [PI / 2, 0, 0] }).box(0.05, 0.13, 0.12, { c: COL.iron, s: 'iron', at: [0, -0.01, 0.7] }, 0.01); for (const s of [1, -1]) { const x = 0.018 * s, w = (a: number[][]) => (s > 0 ? a : [...a].reverse()); k.raw(w([[x, -0.05, 0.64], [x, -0.05, 0.77], [0, -0.25, 0.86]]), { c: COL.ironL, s: 'iron' }).raw(w([[x, -0.05, 0.64], [0, -0.25, 0.86], [0, -0.28, 0.7]]), { c: '#a9b6bd', s: 'iron' }).raw(w([[x, -0.05, 0.64], [0, -0.28, 0.7], [0, -0.23, 0.53]]), { c: COL.ironL, s: 'iron' }); } }),
+  pike: () => kit(k => k.pole(.017, .021, 3.62, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, .91], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.036, .24, 4).scale(1, 1, .5), { c: '#a9b6bd', s: 'iron', at: [0, 0, 2.82], r: [PI / 2, 0, 0] }).pole(.024, .02, .1, 6, { c: COL.iron, s: 'iron', at: [0, 0, 2.66], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.022, .1, 5), { c: COL.iron, s: 'iron', at: [0, 0, -.94], r: [-PI / 2, 0, 0] })),
   spear: () => kit(k => k.pole(0.018, 0.02, 2.0, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.2], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(0.048, 0.26, 4).scale(1, 1, 0.45), { c: '#a9b6bd', s: 'iron', at: [0, 0, 1.31], r: [PI / 2, 0, 0] }).box(0.12, 0.02, 0.03, { c: COL.ochre, s: 'bronze', at: [0, 0, 1.16] }, 0.005)),
   hammer: () => kit(k => k.pole(0.018, 0.022, 0.46, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.14], r: [PI / 2, 0, 0] }).box(0.085, 0.2, 0.09, { c: COL.ironL, s: 'iron', at: [0, 0, 0.36] }, 0.014)),
   bow: () => kit(k => { const p = (i: number): [number, number, number] => { const a = (i / 8) * 2 - 1; return [0, -0.07 + a * a * 0.2, a * 0.66]; }; for (let i = 0; i < 8; i++) k.bar(p(i), p(i + 1), 0.018 - Math.abs(i - 3.5) * 0.0018, { c: i === 3 || i === 4 ? COL.dark : COL.sawn, s: 'wood', ax: 2 }, 5); }),
@@ -243,6 +245,7 @@ const LOOK: Record<Exclude<RaiderType, 'warg' | 'golem' | 'dornak' | 'zombear'> 
   mason: { tunic: '#e0d8c2', sleeve: '#e0d8c2', leg: '#54665f', head: 'cap', headC: '#3d8570', extra: [['apron', '#c78b3e']], right: 'hammer' },
   crossbow: { tunic: '#bf8741', sleeve: '#3d8570', leg: '#5b4a3a', head: 'kettle', extra: [['boltCase']], torso: 'quilt', right: 'crossbow', k: 1.01 },
   knight: { tunic: '#e9e2cf', sleeve: '#7b858b', leg: '#59605f', head: 'greatHelm', extra: [['spaulder']], torso: 'surcoat', limbs: ['cuisse', 'greave', 'rerebrace', 'gauntlet'], right: 'longsword', k: BLADE_SCALE.knight },
+  pikeman: { tunic: '#4f9c82', sleeve: '#c9b184', leg: '#5b4a3a', head: 'kettle', extra: [], torso: 'quilt', right: 'pike' },
   villager: { tunic: '#c9b184', sleeve: '#e0d8c2', leg: '#6b5a45', head: 'straw', extra: [] },
   torch: { tunic: '#332a27', sleeve: '#a53c26', leg: '#2b2727', head: 'hood', headC: '#4a1d17', extra: [['oilGear']], under: ['mask'], hair: '#a53c26', right: 'brand', k: 0.97 },
 };
@@ -292,8 +295,8 @@ function stand(p: number, time: number, seed: number) {
 }
 /** The people who lead with what is in their hands. The arms follow, see reach. */
 /** Where along an axe or a club the right and the left hand are, from the point it is posed by. Near the butt, so that the head swings. */
-export const HAFT = [-.16, .1] as const;
-const usesShaft = (type: string) => type === 'axeman' || type === 'orc' || type === 'troll';
+export const HAFT = [-.16, .1] as const, PIKE_HAFT = [-.36, .24] as const, haft = (type: string) => type === 'pikeman' ? PIKE_HAFT : HAFT;
+const usesShaft = (type: string) => type === 'pikeman' || type === 'axeman' || type === 'orc' || type === 'troll';
 /** 1 where the point of a long sword would come to stand in someone who lies there. */
 let shouldered = 0;
 export const shoulderSword = (by: number) => { shouldered = by; };
@@ -520,7 +523,7 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
   }
   if (type === 'crossbow') J[SX] = J[SYY] = J[SZ] = J[SR] = 0;
   else if (LOOK[type as UnitKind]?.bow) { J[SX] = 0; J[SYY] = -.36; J[SZ] = .3; J[SR] = .15; }
-  setGrip(type, code, p, gait, amp, time, seed);
+  setGrip(type, code, p, gait, amp, time, seed); special(type, code, p, gait, amp, time, seed);
   actionPose(type, code, p);
   if (code === ANIM.sweep) {
     // Plant, load the back leg, then drive the club across chest height.
@@ -1158,7 +1161,7 @@ function keepBehind(P: Float32Array, type: string, d: Duel, k: number, w: Walk, 
 }
 /** The last word on where a weapon is, once chest, parry and arms are known: off the own body and in both hands. */
 function inHand(type: string, scale: number, shoulder: number, left: number, slid: number) {
-  const axe = usesShaft(type), right = axe ? HAFT[0] : 0, other = !left ? 0 : axe ? HAFT[1] : -.14;
+  const axe = usesShaft(type), right = axe ? haft(type)[0] : 0, other = !left ? 0 : axe ? haft(type)[1] : -.14;
   for (let i = 0; i < 6; i++) { clear(GM.elements, PV.elements, type, scale, other, slid); if (type !== 'guard') fitShaft(right, other || undefined, scale, shoulder); }
 }
 
@@ -1553,7 +1556,7 @@ export class PeopleArt {
     else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14);
     else if (type === 'guard') T.set(0, 0, P[GS]);
     else if (LOOK[type as UnitKind]?.right === 'sword') T.set(0, 0, 0);
-    else if (usesShaft(type)) T.set(0, 0, HAFT[r ? 0 : 1]);
+    else if (usesShaft(type)) T.set(0, 0, haft(type)[r ? 0 : 1]);
     else if (code === ANIM.carry) T.set(-.045, -.09, .19);
     else if (code === ANIM.throw || code === ANIM.water) T.set(s * .175, .035, 0);
     else if (LOOK[type as UnitKind]?.bow) T.set(r ? -.012 : 0, r ? .13 + P[SX] : -.07, r ? .065 : 0); else T.set(0, 0, r ? .12 - slide : -.28 - .3 * slide);
@@ -1612,7 +1615,7 @@ export class PeopleArt {
     this.mine = this.rehearsing ? '' : owner ?? '';
     this.blood.select(this.gore && !pen.ghost ? owner ?? '' : '',seed);
     this.torch = null;
-    const raise = code === ANIM.wall || code === ANIM.roof ? code : 0; if (raise) code = ANIM.move; // walking legs, shield held up
+    const raise = (code === ANIM.wall || code === ANIM.roof) && type !== 'pikeman' ? code : 0; if (raise) code = ANIM.move; // walking legs, shield held up
     const lock = raise && type === 'shield' ? locked(raise, prog) : null;
     if (type === 'warg') {
       const h = this.gore ? this.hunt : undefined; let bite: Bite | undefined;
@@ -1972,7 +1975,7 @@ export class PeopleArt {
     }
     let slide = 0;
     if (led && P[GL] > .4) {
-      if (usesShaft(type)) fitShaft(HAFT[0], HAFT[1], K, shoulder);
+      if (usesShaft(type)) fitShaft(haft(type)[0], haft(type)[1], K, shoulder);
       else if (type === 'villager' && (code === ANIM.work || code === ANIM.strike)) {
         // Slide the forward hand down the mattock as it swings past the
         // chest. The butt must clear the smock even when leaning forward.

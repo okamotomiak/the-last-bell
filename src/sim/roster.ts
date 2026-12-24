@@ -36,10 +36,10 @@ export function bodyShape(type:FieldKind, big = isRaiderKind(type) ? FOLK[type].
   return {size, r, hh};
 }
 
-export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='knight' ||
+export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='knight' || kind==='pikeman' ||
   (isRaiderKind(kind) && kind!=='bowman' && kind!=='orcbow'));
 export const COMPANIES = [
-  { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight'] },
+  { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman'] },
   { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'torch', 'crew'] },
   { name: 'Fantasy', kinds: ['orc', 'orcbow', 'warg', 'troll', 'golem', 'dornak'] },
   { name: 'Undead', kinds: ['zombie', 'zombear'] },
