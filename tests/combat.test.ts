@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
-import { behind, hunger } from '../src/game/view/combat.ts';
+import { behind, combat, hunger } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, GW, J, LX, OW, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LX, OW, OZ, RX, TP, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -200,6 +200,25 @@ test('one of the dead throws his shoulders into a blow, and the other hand comes
   assert.ok(Math.abs(right - left) >= 8, `the hands are highest at ${right} and ${left} hundredths`);
 });
 
+test('the dead go for him in three ways: with one arm ahead of the other, with the teeth, and with both hands, and no arm stands out behind the back', () => {
+  const at = (seed: number) => { hunger(.62, seed, 0, 0, 0); return { near: Math.min(J[RX], J[LX]), far: Math.max(J[RX], J[LX]), head: J[HP] + J[TP] }; }, all = Array.from({ length: 40 }, (_, i) => at(i / 40 + .003));
+  const lone = all.filter(a => a.near < -1 && a.far - a.near > .3), both = all.filter(a => a.far - a.near < .3), heads = all.map(a => a.head), wide = Math.max(...heads) - Math.min(...heads);
+  assert.ok(lone.length > 7 && both.length > 7, `${lone.length} with one arm and ${both.length} with both of ${all.length}`);
+  assert.ok(wide > .4, `the heads are only ${wide} apart`);
+  for (let i = 0; i < 40; i++) for (let p = 0; p < 1; p += .05) { hunger(p, i / 40 + .003, 0, 0, 0); const behind = Math.max(J[RX], J[LX]) + J[TP]; assert.ok(behind < .3, `an arm ${behind.toFixed(2)} behind the back at ${p.toFixed(2)}`); }
+});
+
+test('behind a big shield it is the hips and not the wrist that carry a blow', () => {
+  const r = fight('guard', 'shield', 900), s = stage(r), slot = r.bodies.findIndex(b => b.type === 'shield'), all = indexOf(r).exchanges, goes: number[] = [];
+  for (const e of all) if (e.from === slot && e.result === 'windup') {
+    const land = all.find(x => x.from === slot && x.result !== 'windup' && x.tick > e.tick); if (!land || land.tick - e.tick > 50) continue;
+    let back = 9, on = -9; for (let t = e.tick; t < land.tick + 10; t++) { s.at(t); const z = s.p['walks'].get(slot)!.pose[OZ]; if (t < land.tick - 5) back = Math.min(back, z); else on = Math.max(on, z); }
+    goes.push(on - back);
+  }
+  assert.ok(goes.length > 1 && goes.reduce((a, b) => a + b) / goes.length > .31, `the hips go in ${goes.map(g => g.toFixed(2))} m`);
+  s.p.dispose();
+});
+
 test('a troll winds up far behind himself, and the club comes up slowly after the blow', () => {
   const r = fight('knight', 'troll', 700), s = stage(r); let back = 9, rise = 0, last: number | undefined;
   for (let t = 92; t < 700; t++) {
@@ -234,4 +253,28 @@ test("the troll's club is not stopped before his shin: its weight takes it and h
   if (process.env.SHOW) console.log('troll', round, chest);
   assert.ok(round > 2.3 && chest > .8, `the club gets round to ${round.toFixed(2)}, the chest to ${chest.toFixed(2)}`);
   s.p.dispose();
+});
+
+test('struck while he draws back, a knight keeps his point off the ground, and a long sword gathers way before it lands', () => {
+  // The blow of an orc that gets through at .3 of his own swing, as it throws him back.
+  const swing = { result: 'hit', tick: 116 } as never, d = { ready: 1, gap: 1.24, swing: {}, lands: swing, last: swing, foe: 'orc', guard: .9, reaction: .8, incoming: { result: 'hit' }, comes: { result: 'hit', tick: 100 }, theirs: 0, height: 0, blow: 0 } as never as Parameters<typeof combat>[3];
+  for (let blow = 0; blow < 4; blow++) { J.fill(0); combat('knight', false, .35, Object.assign(d, { blow, cleave: blow === 2 ? 1.6 : undefined }), 1, .5, 104, 0); const tip = J[GY] - 1.17 * Math.sin(J[GP]); assert.ok(tip > 1.3, `blow ${blow}: the point sinks to ${tip.toFixed(2)} m`); }
+  // From there to the hit the hands have more than eight ticks.
+  Object.assign(d, { guard: 0, reaction: 0, incoming: undefined, comes: undefined, blow: 0, cleave: undefined }); const z = (p: number) => { J.fill(0); combat('knight', false, p, d, 1, .5, 104, 0); return J[GZ] + J[OZ]; }, back = z(.3), all = z(.55) - back;
+  assert.ok((z(.43) - back) / all > .34, `at .43 the hands are ${((z(.43) - back) / all).toFixed(2)} of the way`);
+});
+
+test('whoever strikes at a dog bends right down to it', () => {
+  const swing = { result: 'hit', tick: 116 } as never, d = (foe: string) => ({ ready: 1, gap: .9, swing: {}, lands: swing, last: swing, foe, guard: 0, reaction: 0, theirs: 0, height: 0, blow: 0 }) as never as Parameters<typeof combat>[3];
+  const bend = (foe: string) => { J.fill(0); combat('footman', false, .55, d(foe), 1, .5, 116, 0); return J[TP]; }, dog = bend('dog'), man = bend('orc');
+  if (process.env.SHOW) console.log('bend', dog, man);
+  assert.ok(dog - man > .5, `only ${(dog - man).toFixed(2)} further than to a man`);
+});
+
+test('the step that carries a cut in is not added to the reach of the arm, nor lost from it', () => {
+  // At the moment it lands the hands are where the blow was worked out for, however far he steps: a long sword that parries does not come in at his own belly.
+  const at = (kind: string, result: string, gap: number) => { const e = { result, tick: 116 } as never; J.fill(0); combat(kind, false, .55, { ready: 1, gap, swing: {}, lands: e, last: e, foe: result === 'hit' ? 'zombie' : 'footman', guard: 0, reaction: 0, theirs: 0, height: 0, blow: 0 } as never as Parameters<typeof combat>[3], 1, .5, 116, 0); return J[GZ] + J[OZ]; };
+  const parry = at('knight', 'parry', .9), axe = at('axeman', 'hit', .7), far = at('footman', 'hit', 1.1);
+  assert.ok(parry > 0, `a knight parries with his hands ${parry.toFixed(2)} m ahead of where he stood`);
+  assert.ok(axe > .13, `an axe lands with the hands ${axe.toFixed(2)} m ahead`); assert.ok(far < .46, `a sword at arm's length has its hand ${far.toFixed(2)} m ahead`);
 });

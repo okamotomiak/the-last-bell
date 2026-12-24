@@ -39,10 +39,11 @@ test('a dog that dies later in the recording is still heard running', async () =
   heard.length = 0; for (let t = 330; t < 400; t++) s.draw(t);
   assert.equal(heard.length, 0);
 });
-test('Dornak is heard on every other foot, a running dead bear once for each pair of paws, and its claws on stone', () => {
+test('Dornak is heard at every forefoot, a running dead bear once for each pair of paws, and its claws on stone', () => {
   const count = (at: number, type: string, speed: number, ticks: number[]) => { const h: [string, number, number][] = [], hear = listen(at, h); for (const t of ticks) hear([{ ...step(type, 5), speed }], t); return h.map(x => x[0]); };
-  assert.equal(count(1e5, 'dornak', 1.1, [0, 24, 49, 73, 98, 122, 147, 171]).filter(n => n === 'beast').length, 4);
+  assert.equal(count(1e5, 'dornak', 1.1, [0, 49, 98, 147]).filter(n => n === 'beast').length, 4);
   assert.deepEqual(count(2e5, 'zombear', 4.8, [166, 170, 181, 188, 198, 202, 213, 220]), ['bound', 'pound', 'bound', 'pound', 'bound', 'pound', 'bound', 'pound']); // the paws, and the weight on them
+  const run: [string, number, number][] = []; listen(3e5, run)([{ ...step('zombear', 5), speed: 4.8 }], 0); assert.ok(run.every(x => x[2] < .8), `half a ton lands as deep as ${run}`);
   const troll: [string, number, number][] = [], man: [string, number, number][] = []; listen(4e5, troll)([step('troll', 6)], 0); listen(5e5, man)([step('knight', 6)], 0);
   assert.ok(troll[0][1] > 2 * man[0][1] && troll[0][2] < 1.2, `a troll treads ${troll[0]} beside ${man[0]}`);
   assert.deepEqual(count(3e5, 'claws', 1, [0, 6]), ['rake', 'rake']);

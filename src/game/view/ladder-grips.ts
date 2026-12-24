@@ -19,18 +19,21 @@ const LIFT = .9;
 const TAKE = 18, WINDOW = TAKE * 10;
 /** How far a carried ladder moves in a tick at most, and how far it swings. The recorded one can be metres away at once. */
 const HEAVE = .1, SWING = .08;
-/** On the march it hangs on one shoulder, on edge: how far it is to that side and below where it goes overhead, and ticks to get it there or up again. */
-const BESIDE = .22, BELOW = .5, SHRUG = 40;
+/** On the march the upper rail rests on one shoulder, on edge: how far it is to that side and below where it goes overhead, and ticks to get it there or up again. */
+const BESIDE = .22, BELOW = .64, SHRUG = 40;
 /** The sim has it up to half a metre off the man at one end. Drawn, it lies this far beside each of them, clear of the cap: how far one end is moved for that at most, and how much in a tick. */
-const CLEAR = .28, FIT = .45, SHIFT = .05;
+const CLEAR = .31, FIT = .45, SHIFT = .05;
 /** Whoever has it on his shoulder faces along it, all but this much, and steps sideways or back where it swings round. How fast he comes round, and how far. */
 const ASKEW = .3, COME = .07, ROUND = 2;
+const LEANS = .5, tip = new Matrix4();
 /** One hand of a bearer: which rail it has, where that is from where he stands, what is left of the way there from the last
     one, how long ago it changed, and how much of the way to the rail it is. */
 class Hand { rail = 0; near = false; idle = false; at = new Vector3(); from = new Vector3(); age = TAKE; part = 0; seen = TAKE; shown = 0; }
 /** What a bearer has hold of. */
 export class Hold {
   /** How far the ladder is off their heads and on one shoulder. */ shoulder = 0;
+  /** The head leans away from the rail beside it. */ tilt(head: Matrix4) { head.multiply(tip.makeRotationZ(LEANS * this.shoulder * (this.hands[1].shown - this.hands[0].shown))); }
+  /** How much a hand has nothing to do while the other holds the rail on that shoulder. */ spare(side: number) { return this.shoulder * Math.max(0, this.hands[1 - side].shown - this.hands[side].shown); }
   hands = [new Hand(), new Hand()]; slot = -1; busy = false; yaw = 0; foot = new Vector3();
   /** How far he is turned from the way he was recorded, and by which end of it he goes first. */ turn = 0; way = 0; /** the same at every tick of the last few seconds */ readonly turns = new Float32Array(256);
   /** How firmly a hand has its rail by now, and where that is in the world. Right 0, left 1. */
@@ -227,8 +230,8 @@ export class LadderGrips {
     point.setFromMatrixPosition(m).addScaledVector(right, rails.side * (BESIDE + rails.aside) * over); point.y -= BELOW * ease((rails.tuck - .3) / .7);
     along.addScaledVector(right, rails.side * rails.skew * over).normalize(); right.crossVectors(up, along).normalize(); normal.crossVectors(right, along);
     // It rides up and down with their steps, one end after the other. Told by where it is, so that it lies still when they stand.
-    const step = (point.x * .6 + point.z) * 9; point.y += .022 * over * Math.sin(step);
-    along.y += .014 * over * Math.sin(step * .5 + 1); along.normalize(); normal.crossVectors(right, along);
+    const step = (point.x * .6 + point.z) * 9; point.y += .045 * over * Math.sin(step);
+    along.y += .032 * over * Math.sin(step * .5 + 1); along.normalize(); normal.crossVectors(right, along);
     right.multiplyScalar(Math.cos(turn)).addScaledVector(normal, -rails.side * Math.sin(turn) * (normal.y < 0 ? -1 : 1));
     m.makeBasis(right, along, normal.crossVectors(right, along)).setPosition(point);
   }

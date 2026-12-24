@@ -6,12 +6,13 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { combat } from '../src/game/view/combat.ts';
-import { BX, GP, GW, GY, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
+import { BX, GP, GW, GY, HW, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
 import { D } from './designs.ts';
 import { RAPIER } from './lab.ts';
+import { watch } from './over-wall.lab.ts';
 
 // Load the shipped models the way the game does, with a blank picture for the texture.
 const web = globalThis.fetch;
@@ -282,4 +283,49 @@ test('a strike that is broken off well after it landed is let go, not taken up a
   const s = await stage(r); s.draw(hit.tick + 5); assert.ok(s.p['duels'].get(slot)?.swing, 'the swing goes on');
   s.draw(hit.tick + 12); assert.equal(s.p['duels'].get(slot)?.after, undefined);
   s.p.dispose();
+});
+
+test('a man who is hit rocks back from it and turns his face away for a quarter of a second', async () => {
+  const back: number[] = [], aside: number[] = [];
+  for (const kind of ['guard', 'knight'] as const) {
+    const r = fight(kind), s = await stage(r);
+    for (const hit of indexOf(r).exchanges.filter(e => e.result === 'hit' && r.bodies[e.to]?.kind === 'unit' && r.bodies[e.to]!.died > e.tick + 40).slice(0, 3)) {
+      const id = r.bodies[hit.to]!.id, lean: number[] = [], face: number[] = [];
+      for (let t = hit.tick - 30; t <= hit.tick + 20; t++) { s.draw(t); if (t >= hit.tick) { const { pose } = s.of(id); lean.push(pose[TP]); face.push(pose[HW]); } }
+      back.push(lean[0] - lean[15]); aside.push(Math.max(...face.map(v => Math.abs(v - face[0]))));
+    }
+    s.p.dispose();
+  }
+  const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1];
+  if (process.env.SHOW) console.log(back, aside);
+  assert.ok(back.length > 2 && mid(back) > .2 && mid(aside) > .25, `after a quarter of a second he is ${mid(back)} further back, his face ${mid(aside)} aside`);
+});
+
+test('an orc who strikes at the end of his run throws his chest back over the boot that stops him', async () => {
+  const bp = D('sandbox', []), sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 };
+  bp.seed = 2; bp.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -.6, yaw: 0 }];
+  const sim = new Simulation(RAPIER, bp, sc, {}); for (let i = 0; i < 420; i++) { if (i === 20) sim.units.recruit('orc', 0, 6); sim.step(); }
+  const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free();
+  const w = await watch(r, r.bodies.find(b => b?.type === 'orc')!.id), v = new Vector3(), x = new Vector3(), lean: number[] = []; let ran = 0;
+  for (let t = 60; t < 400 && lean.length < 30; t++) {
+    const d = w.see(t); if (!d) continue;
+    const up = v.setFromMatrixColumn(d.chest, 1).normalize(), ahead = x.setFromMatrixColumn(d.chest, 2).setY(0).normalize(), now = Math.asin(up.dot(ahead));
+    if (d.code === ANIM.move) ran = now; else if (ran && d.code === ANIM.strike) lean.push(now);
+  }
+  if (process.env.SHOW) console.log(ran, Math.min(...lean));
+  assert.ok(ran > .3 && Math.min(...lean) < -.1, `from ${ran} on the run to ${Math.min(...lean)}`);
+});
+
+test('struck by one man while another already winds up, he does not jump from one lean to the next', async () => {
+  const bp = D('sandbox', []), sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 };
+  bp.seed = 2; bp.units = (['guard', 'knight', 'guard'] as const).map((kind, i) => ({ id: `${kind}-${i}`, kind, x: (i - 1) * .7, y: 0, z: -.6, yaw: 0 }));
+  const sim = new Simulation(RAPIER, bp, sc, {}); for (let i = 0; i < 620; i++) { if (i === 20) for (const x of [-.4, .4]) sim.units.recruit('orc', x, 1.2); sim.step(); }
+  const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free();
+  let most = 0, where = '';
+  for (const b of r.bodies.filter(b => b?.type === 'orc')) {
+    const w = await watch(r, b.id); let was: Vector3 | undefined;
+    for (let t = 60; t < Math.min(600, b.died); t++) { const d = w.see(t), far = was && d ? d.hips.distanceTo(was) : 0; was = d?.hips; if (far > most) { most = far; where = `${b.id} at ${t}`; } }
+  }
+  if (process.env.SHOW) console.log(most, where);
+  assert.ok(most < .13, `his hips jump ${most} m: ${where}`);
 });

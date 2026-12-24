@@ -46,7 +46,9 @@ export const shorter = (gone: number) => gone ? gone & gone - 1 ? .5 : .66 : 1;
 /** Its head is off. Nothing holds the forehand up any longer: the forelegs fold first and the end of the neck goes into the ground, then the rest comes down over it. One leg kicks once more. */
 export function headless(p: Pose, rig: BeastRig, age: number, roll: number, side: number) {
   const H = rig.hip, down = s(age, .02, .27) * (1 - s(roll, .35, .95)), jolt = Math.exp(-(((age - .3) / .06) ** 2)), kick = Math.exp(-(((age - 1.62) / .12) ** 2));
-  p.pitch += .4 * down; p.y -= H * (.2 * down + .03 * jolt); p.neck += .5 * down; p.roll += .1 * side * down;
+  // The hips give way while the shoulders are still on their way down, so the rump comes after them instead of standing in the air on the stump
+  const hips = s(age, .1, .34);
+  p.pitch += (.4 - .5 * hips) * down; p.y -= H * (.2 * down + .03 * jolt); p.neck += (.5 - .4 * hips) * down; p.roll += .1 * side * down;
   for (let i = 0; i < 2; i++) lift(p, rig, i, [.05, .04, -.16, 1, .7], down);
   const leg = p.paw[side > 0 ? 3 : 2]; leg[2] -= H * .34 * kick; leg[1] += H * .1 * kick; leg[3] += .5 * kick; p.bend += .1 * kick * side; p.flex -= .12 * kick;
 }

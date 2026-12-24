@@ -53,7 +53,7 @@ export async function stage(k: Beast, r: ReturnType<typeof path>) {
   const balls = LEGS.map(l => mesh.skeleton.bones.findIndex(v => v.name === (l[0] === 'a' ? 'toes' : 'pad') + l[3]));
   return {
     mesh, motion, idx, b, a, balls,
-    draw(tick: number, gore = false) { pose(r, b.slot, tick, frameAt(r, tick), a); const stamp = motion.apply(mesh, k, b, a, 0, tick, .32, r, idx, [], gore); mesh.updateMatrix(); return stamp; },
+    draw(tick: number, gore = false, seed = .32) { pose(r, b.slot, tick, frameAt(r, tick), a); const stamp = motion.apply(mesh, k, b, a, 0, tick, seed, r, idx, [], gore); mesh.updateMatrix(); return stamp; },
     /** Where a joint is in the yard. */
     joint(i: number, out = new T.Vector3()) { return out.setFromMatrixPosition(mesh.skeleton.bones[i].matrixWorld).applyMatrix4(mesh.matrix); },
     steps(tick: number) { return motion.track(k, motion.rig(k, mesh), b.slot, .32, r).at(r.frames, b.slot, frameAt(r, tick), tick); },

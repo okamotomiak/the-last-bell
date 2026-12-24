@@ -57,7 +57,7 @@ const HOP: Key[] = [PRESS, FOURS,
   [.75, -.05, 1, .42, 0, .95, 0, 0, .06, .33, -.04, .32, 1, -.03, -.24, 1, -.03, .24],
   [1, .16, 1, .4, 0, .7, 0, .1, .1, .36, .02, .4, 1, .1, -.32, 1, .1, .32]];
 /** Knees up under him, a hand out, and up again: how far the arms hang from the hips. */
-const FALLING = [.3, .46, .36], WIDE = [.44, .24, .2], CROUCHED = [.3, -.24, .46], KNEE = [.24, .02, .34], HANGING = [.3, -.05, .06], READY = [.29, .12, .33];
+const FALLING = [.2, .36, .42], WIDE = [.27, .24, .38], CROUCHED = [.3, -.24, .46], KNEE = [.24, .02, .34], HANGING = [.3, -.05, .06], READY = [.29, .12, .33];
 /** Ticks from the edge to letting go, at least. How far he hurries ahead of the battle over the edge, how far he gets out of the way of the next one once he is down, and in how many ticks the battle catches up with that. */
 const OVER = 66, ROLLS = 80, AHEAD = .24, ASIDE = .55, CATCH = 45, /** no fall from a ladder takes longer */ FALL = 90;
 
@@ -275,6 +275,8 @@ export class OverWall {
     hy += (m[Y] - Y0) * K; roll += m[ROLL] - R0;
     let stage = t > .3 ? 1 : 0;
     const local = (v: THREE.Vector3, at: readonly number[], left: boolean, k: number) => { D.set((left ? 1 : -1) * at[0], HIP + at[1], at[2]); v.lerp(D, k); };
+    // From behind him a hand comes forward round his side, not through his back.
+    const round = (v: THREE.Vector3, at: readonly number[], left: boolean, k: number) => { const behind = seg(.12 - v.z, 0, .2); local(v, at, left, k); v.x += (left ? 1 : -1) * .24 * behind * Math.sin(PI * k); };
     A.set(0, yaw, roll); turn.setFromEuler(A);
     // A knee does not go through the edge: he comes up as much as it takes, or hanging inside, off the wall.
     let lifted = 0, off = 0; if (w.kind === 'ladder') for (const right of [true, false]) {
@@ -285,18 +287,25 @@ export class OverWall {
     }
     hy += lifted; hz += off;
     for (const right of [true, false]) { // on the edge
-      const v = right ? o.right : o.left, i = right ? HR : HL, lift = v.y;
-      const at = clamp(m[i] * thin + m[i + 1] * K, .04, w.keys === VAULT || w.keys === HOP ? 9 : thin - .04) + on;
+      const v = right ? o.right : o.left, i = right ? HR : HL;
+      let lift = v.y, z = m[i] * thin + m[i + 1] * K;
+      // Up on to it he leans on one hand while the other is put down further in, and then the other way round. Neither slides.
+      if (t > 0 && t < UP && !on && w.kind === 'ladder') { const own = right === side > 0, j = own ? HR : HL, u = own ? seg(t, 0, .45 * UP) : seg(t, .5 * UP, .95 * UP); z = mix(PRESS[j] * thin + PRESS[j + 1] * K, FOURS[j] * thin + FOURS[j + 1] * K, u); lift += .11 * Math.sin(PI * u); }
+      const at = clamp(z + on, .04, w.keys === VAULT || w.keys === HOP ? 9 : w.wide - .04); // as far as there is wall, or a hand put down ahead would be dragged along
       D.set(m[i + 2] * K, .035 + lift + down(at), at).sub(P.set(0, hy, hz));
       if ((w.keys === VAULT && right === side > 0 && t > .5) || w.keys === HOP && t > .8) { const u = w.keys === HOP ? seg(t, .8, 1) : seg(t, .5, .68); D.y = mix(D.y, .3 * K, u); }
       v.copy(D.applyQuaternion(q.copy(turn).invert())).divideScalar(K); v.y += HIP;
+      // Sitting on the edge he lets go with one hand as he leans out. The other shoves him off.
+      if (w.keys === SIT && right === side > 0) round(v, FALLING, !right, seg(t, .82, .96));
     }
     if (w.drop < .45 ? z > w.wide + .1 : y < low + .02 - w.drop && z > w.wide / 2) {
       const off = w.off ??= w.drop < .45 ? this.passed(r, b, tick, -w.wide - .1, w) : this.passed(r, b, tick, low + .02 - w.drop + w.top), age = tick - off, landing = off + long; stage = 2;
       l += this.aside(w, r) * ease(age / Math.max(12, long)); const loose = ease(age / 9), fell = Math.min(age, long) / 60; m[BEND] = mix(m[BEND], .35, ease(age / 14)); m[HEAD] = mix(m[HEAD], .25, ease(age / 12));
       o.point = 1 - ease(age / Math.max(6, long)); hy = y1 - G / 2 * fell * fell; roll *= 1 - loose;
-      const prep = ease(age / Math.max(4, long)); m[RF] = mix(m[RF], side > 0 ? .14 : -.1, prep); m[RD] = mix(m[RD], .655, prep); m[LF] = mix(m[LF], side > 0 ? -.1 : .14, prep); m[LD] = mix(m[LD], .66, prep);
-      local(o.right, side > 0 ? FALLING : WIDE, false, loose); local(o.left, side > 0 ? WIDE : FALLING, true, loose);
+      // The knees come up under him on the way down, and stretch for the ground again.
+      const prep = ease(age / Math.max(4, long)), tuck = seg(falls, .4, 1) * seg(Math.cos(yaw), -.1, .6) * Math.sin(PI * clamp(age / Math.max(4, long), 0, 1)); m[RF] = mix(m[RF], side > 0 ? .14 : -.1, prep); m[RD] = mix(m[RD], .655, prep); m[LF] = mix(m[LF], side > 0 ? -.1 : .14, prep); m[LD] = mix(m[LD], .66, prep);
+      m[RF] += .24 * tuck; m[LF] += .24 * tuck; m[RD] -= (side > 0 ? .32 : .24) * tuck; m[LD] -= (side > 0 ? .24 : .32) * tuck;
+      round(o.right, side > 0 ? FALLING : WIDE, false, loose); round(o.left, side > 0 ? WIDE : FALLING, true, loose);
       const turned = yaw * (1 - .22 * ease(age / Math.max(8, long))), wayIn = 2 * Math.atan2(Q.y, Q.w) - w.yaw, home = Math.atan2(Math.sin(wayIn), Math.cos(wayIn)); yaw = turned;
       const push = (w.keys === SIT ? .14 : .15 * Math.max(0, -Math.cos(yaw * .78))) * K, lands = hz + push; hz = mix(hz, Math.max(z, hz), ease(age / Math.max(20, long + 6))) + push * ease(age / Math.max(12, long)); // he pushes himself off the wall
       if (age >= long) {
@@ -324,12 +333,12 @@ export class OverWall {
   }
   /** Across a broad top in a hurry on hands and feet, right hand with left foot, the knees off the ground and the back rolling with it. */
   private scramble(on: number, go: number) {
-    const o = this.out, m = o.row, beat = on / .46; m[Y] += go * (.12 + .03 * Math.cos(4 * PI * beat)); m[BEND] += .06 * go; m[ROLL] += .13 * go * Math.sin(2 * PI * beat);
+    const o = this.out, m = o.row, beat = on / .54; m[Y] += go * (.085 + .05 * Math.cos(4 * PI * beat)); m[BEND] += .06 * go; m[ROLL] += .24 * go * Math.sin(2 * PI * beat);
     for (const right of [true, false]) {
       // How far ahead of where it stands under him in the middle of its step, and how high.
       const step = (n: number) => { const u = ((beat + n) % 1 + 1) % 1; return u < .58 ? [.5 - u / .58, 0] : [-.5 + ease((u - .58) / .42), Math.sin(PI * (u - .58) / .42)]; };
       const f = step(right ? 0 : .5), h = step(right ? .5 : 0), i = right ? RF : LF, j = right ? HR : HL;
-      m[i] = mix(m[i], .02 + f[0] * .27, go); m[i + 1] = mix(m[i + 1], m[Y] - .09 - f[1] * .1, go); m[j + 1] += h[0] * .27 * go; (right ? o.right : o.left).y = h[1] * .13 * go;
+      m[i] = mix(m[i], .02 + f[0] * .31, go); m[i + 1] = mix(m[i + 1], m[Y] - .09 - f[1] * .15, go); m[j + 1] += h[0] * .31 * go; (right ? o.right : o.left).y = h[1] * .21 * go;
     }
   }
   /** On the ladder everybody stops for a moment somewhere, or a boot comes off a rung and he slides back a little. Then he makes up for it. */

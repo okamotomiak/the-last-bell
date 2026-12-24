@@ -7,7 +7,7 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { RAPIER } from './lab.ts';
-import { GP, GW, GX, GY, GZ } from '../src/game/view/people.ts';
+import { GP, GS, GW, GX, GY, GZ, OZ } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { watch } from './over-wall.lab.ts';
 
@@ -52,6 +52,11 @@ test('a long sword stopped by a shield glances off across the body and is not he
   const r = yard(), w = await watch(r, 'knight-04'), slot = r.bodies.findIndex(b => b?.id === 'knight-04');
   for (let t = 360; t < 430; t++) { w.see(t); const up = -w.painter['walks'].get(slot)!.pose[GP]; if (t >= 421) assert.ok(up < .95, `at ${t} it points up by ${up.toFixed(2)}`); }
 });
+test('off the shield the sword is brought back round and not held out where it was stopped', async () => {
+  const r = yard(), w = await watch(r, 'knight-04'), slot = r.bodies.findIndex(b => b?.id === 'knight-04'); let was: number[] | undefined, way = 0;
+  for (let t = 360; t < 440; t++) { w.see(t); const P = w.painter['walks'].get(slot)!.pose, now = [Math.cos(P[GP]) * Math.sin(P[GW]) + P[GX], -Math.sin(P[GP]) + P[GY], Math.cos(P[GP]) * Math.cos(P[GW]) + P[GZ]]; if (was && t > 421) way += Math.hypot(...now.map((v, i) => v - was![i])); was = now; }
+  assert.ok(way > .5, `in 18 ticks the point goes ${way.toFixed(2)} m`);
+});
 test('one killing cut goes over into the next without a jerk of the hands', async () => {
   const r = yard(), w = await watch(r, 'knight-05'), slot = r.bodies.findIndex(b => b?.id === 'knight-05'); w.painter.people.gore = true; let was: number[] | undefined;
   for (let t = 380; t < 430; t++) { w.see(t); const P = w.painter['walks'].get(slot)!.pose, now = [P[GX], P[GY], P[GZ]]; if (was && t > 406) { const n = Math.hypot(...now.map((v, i) => v - was![i])); assert.ok(n < .22, `the hands jump ${n.toFixed(2)} m at ${t}`); } was = now; }
@@ -78,6 +83,14 @@ test('a spear that gets home goes past the rim of the shield, which is knocked a
       if (a.z > 0 === b.z > 0) continue;
       const at = b.clone().lerp(a, b.z / (b.z - a.z)); assert.ok(Math.hypot(at.x, at.y) > .3, `at ${t} the spear of ${r.bodies[e.from]!.id} is through the board ${Math.hypot(at.x, at.y).toFixed(2)} m from its middle`);
     }
+  }
+});
+test('the arm goes out with a thrust of the spear', async () => {
+  const r = yard(), hits = indexOf(r).exchanges.filter(e => e.result === 'hit' && !e.bash && r.bodies[e.from]?.type === 'guard' && r.bodies[e.to]?.type === 'footman').slice(0, 2);
+  for (const e of hits) {
+    const w = await watch(r, 'none'), out = [];
+    for (let t = e.tick - 24; t <= e.tick; t++) { w.see(t); const P = w.painter['walks'].get(e.from)!.pose; out.push(P[GZ] - P[OZ] + Math.cos(P[GW]) * Math.cos(P[GP]) * P[GS]); }
+    assert.ok(Math.max(...out.slice(-5)) > .3, `the hand of ${r.bodies[e.from]!.id} is only ${Math.max(...out.slice(-5)).toFixed(2)} m ahead of his hips at ${e.tick}`);
   }
 });
 test('the weapon of someone thrown down alive tips over with him, and does not stand upright in his fist until he lies and then drop flat at once', async () => {

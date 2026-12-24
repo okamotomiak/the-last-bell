@@ -104,7 +104,7 @@ test('a jump to just after the landing shows the arms on their way too', async (
   assert.equal(w.painter.overWall.slack, 0);
 });
 
-test('he is over the edge in a hurry, falls as things fall, and shield and sword come off his back in his hands', async () => {
+test('he is over the edge in a hurry, falls as things fall, and shield and sword come into his hands', async () => {
   const r = ladders(4), id = 'footman-1', { e, w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, held = new Map<string, Vector3>(); let mine = false;
   art.draw = function (...a) { mine = a[25] === id; draw.apply(this, a); mine = false; };
   art.put = function (item, m, ...x) { if (mine) held.set(item, new Vector3().setFromMatrixPosition(m)); put.call(this, item, m, ...x); };
@@ -128,7 +128,7 @@ test('whoever comes off with the ladder falls all the way down once', async () =
   let y = NaN; for (let t = e.tick; t < e.tick + 60; t++) { const { hips } = w.see(t)!; assert.ok(!(hips.y - y > .03), `lifted ${(hips.y - y).toFixed(2)} m up ${t - e.tick} ticks into the fall`); y = hips.y; }
 });
 
-test('the blade turns over his shoulder on to his back and into the hand again and does not flip on the way', async () => {
+test('the blade goes away and comes into the hand again and does not flip on the way', async () => {
   const r = ladders(4);
   for (const id of ['footman-1', 'captain-1']) {
     const { e, w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, now = new Vector3(), end = seen.at(-1)!.tick; let mine = false, was: Vector3 | undefined;
@@ -154,9 +154,37 @@ test('across a broad top he hurries on hands and feet, sits on the edge no longe
     const { e, w, seen } = await crossing(r, id), way = [...(w.painter.overWall as unknown as { ways: Map<unknown, { wide: number; off: number; top: number; z: number } | null> }).ways].find(([k]) => k === e)![1]!, over = seen.filter(s => s.d.hips.y > way.top + .2 && s.tick < way.off);
     let high = 0, knees = 0, n = 0; for (const { d } of over) if (way.z - d.hips.z > .55 && way.z - d.hips.z < way.wide - .65) { n++; high = Math.max(high, ...d.hands.map(h => h.y - way.top)); if (d.knees.every(k => k.y > way.top + .1)) knees++; }
     assert.ok(n > 10 && high > .1 && knees > .4 * n, `${id}: ${way.wide.toFixed(2)} m wide, hands ${high.toFixed(2)} m up at most, knees off the ground on ${knees} of ${n} ticks`);
+    // One hand at least stands still on the stone while the hips go on over it, instead of both sliding along.
+    let slid = 0; for (let i = 1; i < over.length; i++) { const at = way.z - over[i].d.hips.z; if (over[i].tick - over[i - 1].tick !== 1 || at < 0 || at > way.wide - .65 || Math.abs(over[i].d.hips.z - over[i - 1].d.hips.z) < .012) continue; if (Math.min(...over[i].d.hands.map((h, j) => Math.hypot(h.x - over[i - 1].d.hands[j].x, h.z - over[i - 1].d.hands[j].z))) > .013) slid++; }
+    assert.ok(slid < 5, `${id}: both hands slide along on ${slid} ticks`);
     // Let go at the height of the edge, not lowered to arm's length first; belly down he hangs still for a moment.
     const at = seen.findIndex(s => s.tick >= way.off), y = (i: number) => seen[at + i].d.hips.y; assert.ok(y(0) > way.top || Math.abs(y(0) - y(-8)) < .04, `${id} is still being let down as he lets go`);
     assert.ok(y(-10) - y(0) < .06, `${id} sinks ${(y(-10) - y(0)).toFixed(2)} m before he lets go`); spots.push(seen[at + 30].d.hips.x - seen[at].d.hips.x);
   }
   assert.ok(spots.some(s => Math.abs(s) > .15), `both come straight down: ${spots.map(s => s.toFixed(2))}`);
+});
+test('the sword stays at his hip until he is down, and leaves it only with his hand on the hilt', async () => {
+  const r = ladders(4), id = 'footman-1', { w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, sword = new Matrix4(); let mine = false;
+  art.draw = function (...a) { mine = a[25] === id; draw.apply(this, a); mine = false; };
+  art.put = function (item, m, ...x) { if (mine && item === 'sword') sword.copy(m); put.call(this, item, m, ...x); };
+  const end = seen.at(-1)!.tick; let home: Vector3 | undefined, drawn = 0;
+  for (let t = end - 110; t < end + 40; t++) {
+    const d = w.see(t)!, hilt = new Vector3().setFromMatrixPosition(sword), at = hilt.clone().applyMatrix4(d.chest.clone().invert());
+    if (!home) { home = at; assert.ok(hilt.distanceTo(d.hips) < .4, `the hilt hangs ${hilt.distanceTo(d.hips).toFixed(2)} m from his hips`); }
+    if (at.distanceTo(home) < .03) { assert.equal(drawn, 0); continue; }
+    drawn++; assert.ok(d.hips.y < 1.2, `draws it at ${t}, still up on the wall`); assert.ok(hilt.distanceTo(d.hands[0]) < .16, `the hand is ${hilt.distanceTo(d.hands[0]).toFixed(2)} m from the hilt at ${t}`);
+  }
+  assert.ok(drawn > 20, 'never drawn');
+});
+test('in the drop he has his hands before the chest and his knees drawn up, and the shield comes round only with his hand on it', async () => {
+  const r = ladders(4), id = 'footman-1', { w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, board = new Matrix4(); let mine = false;
+  art.draw = function (...a) { mine = a[25] === id; draw.apply(this, a); mine = false; };
+  art.put = function (item, m, ...x) { if (mine && item === 'round') board.copy(m); put.call(this, item, m, ...x); };
+  const end = seen.at(-1)!.tick; let home: Vector3 | undefined, falls = 0, turned = 0, was = 9, fold = 9;
+  for (let t = end - 110; t < end + 40; t++) {
+    const d = w.see(t)!, chest = d.chest.clone().invert(), at = new Vector3().setFromMatrixPosition(board).applyMatrix4(chest); home ??= at;
+    const down = was - d.hips.y; was = d.hips.y; if (down > .035 && down < .08) { falls++; for (const h of d.hands) { const p = h.clone().applyMatrix4(chest); assert.ok(Math.abs(p.x) < .36 && p.z > .1, `at ${t} a hand is ${p.x.toFixed(2)} m out and ${p.z.toFixed(2)} m ahead`); } fold = Math.min(fold, ...d.boots.map(b => b.distanceTo(d.hips))); }
+    if (at.distanceTo(home) > .06 && at.z < .1) { turned++; const far = d.hands[1].distanceTo(new Vector3().setFromMatrixPosition(board)); assert.ok(far < .36, `the shield turns at ${t} with the hand ${far.toFixed(2)} m from the middle of it`); }
+  }
+  assert.ok(falls > 4 && fold < .5, `${falls} ticks in the air, boots ${fold.toFixed(2)} m from the hips`); assert.ok(turned > 4, 'the shield stays on his back');
 });

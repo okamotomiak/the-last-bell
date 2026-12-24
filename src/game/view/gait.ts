@@ -129,6 +129,8 @@ const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, 
 const pike = manner({ pike: 1 }, { jog: 1 }, 1.66); // his own march, with the pike across his body
 const sly = manner({ stalk: 1 }, { dash: 1 }, 1.66); // her own walk and run
 const giant = manner({ giant: 1 }, { giant: 1 }, 9); // his own walk, and he never runs
+/** Under a ladder nobody floats along: heavy steps, close to the ground. */
+const hauler = manner({ heavy: .6, walk: .4 }, { jog: .55, heavy: .45 }, 1.81);
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
 const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, necromancer: burdened, troll: brute, zombie: dead };
 
@@ -142,7 +144,7 @@ const goal = newShares(), N = CLIPS.length, JOGS = 1, DASHES = N - 1;
     and at the turning point they keep to what they are doing. ease: 1 at once, 0 not at all. sore: how badly the right (0) or left (1)
     leg drags. hurt: how much a blow to the body tells. */
 export function choose(w: Float32Array, ease: number, type: string, speed: number, loaded = false, seed = 0, sore = 0, leg = 0, hurt = 0) {
-  const m = manners[type] ?? (loaded ? burdened : plain), run = +(speed > m.run + (ease === 1 ? 0 : jogShare(w) > .2 ? -.07 : .07));
+  const m = manners[type] ?? (!loaded ? plain : type === 'ladder' ? hauler : burdened), run = +(speed > m.run + (ease === 1 ? 0 : jogShare(w) > .2 ? -.07 : .07));
   for (let i = 0; i < N; i++) {
     const v = m.walk[i] * (1 - run) + m.jog[i] * run;
     goal[i] = v;
@@ -177,7 +179,7 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
   }
 }
 /** How long a person's steps are beside the recorded ones. The dead are in no hurry. */
-export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : 1);
+export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : 1);
 /** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
 export const sidestep = (way: number) => 1 - .55 * ss(Math.abs(Math.sin(way)), .2, .8);
 /** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. */
@@ -193,8 +195,8 @@ export function tread(w: Stride, far: number, speed: number, seconds: number, ty
     of that the head takes back. roll: to one side for good. wind: how far the shoulders turn against the hips for each metre between the boots, and
     rock how far they dip. wide: how far apart the boots go. dip: deeper knees. loll: the head to one side. swing: how freely a laden arm goes along.
     brake: how hard they pull up. bad: the leg that is in trouble, 0 right, which drags, stays stiff, lets the hip drop and is hurried off the ground (warp).
-    flat: how much of the bounce is gone. */
-export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0 };
+    flat: how much of the bounce is gone. limp: how far a neck that holds nothing lets the head drop after each step. */
+export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0 };
 /** How much of that each part of the trunk takes. */
 const BENDS: Partial<Record<string, number>> = { spine1: .35, spine2: .7, neck: .8 };
 
@@ -377,7 +379,7 @@ export class Gait {
     const turn = (s: keyof typeof Qs) => {
       Q.fromArray(row, Qs[s]);
       const bend = !arms || s === 'pelvis' || Qs[s] >= LEGS ? 0 : BENDS[s] ?? 1;
-      if (bend) Q.premultiply(Q4.setFromEuler(euler.set(own.pitch * bend - (s === 'head' ? own.nod : 0), wind * (s === 'head' ? .15 : bend), (own.roll + rock) * bend + (s === 'head' ? own.loll : 0))));
+      if (bend) Q.premultiply(Q4.setFromEuler(euler.set(own.pitch * bend - (s === 'head' ? own.nod - own.limp * Math.sin(4 * Math.PI * phase - 1.2) : 0), wind * (s === 'head' ? .15 : bend), (own.roll + rock) * bend + (s === 'head' ? own.loll + 1.1 * own.limp * Math.sin(2 * Math.PI * phase - 1.2) : 0))));
       const share = !turned ? 0 : s === 'pelvis' || Qs[s] >= LEGS ? 1 : s === 'spine1' ? .7 : s === 'spine2' ? .35 : 0;
       return share ? Q.premultiply(Q4.setFromAxisAngle(UP, turned * share)) : Q;
     };

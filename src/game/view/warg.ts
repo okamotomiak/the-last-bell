@@ -54,13 +54,13 @@ export const wargShapes = {
 const body = new THREE.Matrix4(), head = new THREE.Matrix4(), limb = new THREE.Matrix4(), rolled = new THREE.Matrix4();
 const hip = new THREE.Vector3(), knee = new THREE.Vector3(), paw = new THREE.Vector3();
 /** What it has in its jaws, or is about to. */
-export interface Bite { at: THREE.Vector3; /** how far its head has gone to it, 0 to 1 */ reach: number; /** side to side */ shake: number; /** 1 while it carries what it tore off */ carry: number; /** how hard it leans back on it */ haul: number; /** the jerk back as it comes away, 0 to 1 */ yank: number; /** how far it has backed off with it, in metres */ back: number }
+export interface Bite { at: THREE.Vector3; /** how far its head has gone to it, 0 to 1 */ reach: number; /** side to side */ shake: number; /** 1 while it carries what it tore off */ carry: number; /** how hard it leans back on it */ haul: number; /** the jerk back as it comes away, 0 to 1 */ yank: number; /** how far it has backed off with it, in metres */ back: number; /** a whole trunk or a head: the jaws stay wide round it, but they close on a shin or a forearm */ thick: boolean }
 /** How far a paw gives ground at a time while it drags something. */
 const PACE = .1;
 /** Between the teeth. x runs across the jaws, from one side of the muzzle to the other. */
 export const maw = new THREE.Matrix4();
 /** Where the teeth close, seen from the head. */
-const MOUTH = new THREE.Vector3(0, -.33, .36), tooth3 = new THREE.Vector3();
+const THICK = new THREE.Vector3(0, -.33, .36), THIN = new THREE.Vector3(0, -.295, .335), tooth3 = new THREE.Vector3();
 const goal = new THREE.Vector3(), neck = new THREE.Vector3(), from = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(), up = new THREE.Vector3();
 const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), inverse = new THREE.Matrix4(), look = new THREE.Matrix4();
 const smooth = THREE.MathUtils.smoothstep;
@@ -127,17 +127,18 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   joint(limb, body, 0, .04, -.51, -.33 + .26 * spring + .14 * Math.sin(beat) + .31 * rest, .2 * breath + direction * .38 * rest);
   if (actor) actor.bone(2, limb); else parts.brush.put(limb);
   joint(head, body, 0, .191 - .07 * lunge + .05 * carry, .548 + .12 * lunge, .055 + .08 * breath - pitch * .45 + .58 * fold - .22 * rest - .3 * carry, .048 * breath - direction * .14 * rest + .62 * shake * carry, .3 * shake * carry);
+  const mouth = bite && !bite.thick ? THIN : THICK, held = bite && !bite.thick ? .25 : .6;
   if (bite && k > 0) {
     // Point the muzzle at the limb and stretch the neck to it.
     neck.set(0, .17, .4).applyMatrix4(body); goal.copy(bite.at).sub(neck).normalize();
     look.lookAt(goal, zero, up.setFromMatrixColumn(feet, 1)); joint(look, look, 0, 0, 0, 0, .5 * shake, .7 * shake); q1.setFromRotationMatrix(look);
     // the teeth go exactly where the limb is, as far as the neck lets them
-    head.decompose(from, q0, stretch); goal.copy(bite.at).sub(tooth3.copy(MOUTH).applyQuaternion(q1)).sub(neck);
+    head.decompose(from, q0, stretch); goal.copy(bite.at).sub(tooth3.copy(mouth).applyQuaternion(q1)).sub(neck);
     const far = goal.length(); head.compose(from.lerp(neck.addScaledVector(goal.divideScalar(far || 1), clamp(far, .06, .42 + .05 * grip)), k), q0.slerp(q1, k), one);
   }
-  joint(maw, head, MOUTH.x, MOUTH.y, MOUTH.z);
+  joint(maw, head, mouth.x, mouth.y, mouth.z);
   if (actor) actor.bone(1, head); else parts.wolf.put(head);
-  const gape = Math.max(strike ? smooth(p, .16, .42) * (1 - smooth(p, .53, .6)) : 0, k * (.95 - .35 * (bite?.haul ?? 0)), .6 * carry); // wide open until it has the limb between its teeth
+  const gape = Math.max(strike ? smooth(p, .16, .42) * (1 - smooth(p, .53, .6)) : 0, k * THREE.MathUtils.lerp(.95, held, carry ? 1 : bite?.haul ?? 0), held * carry); // wide open until it has the limb between its teeth
   if (actor) {
     // The imported muzzle is already open. Close the jaw at rest and
     // release it just before contact, then snap back on the bite.

@@ -25,7 +25,7 @@ export function gripHeight(f: Fate, tick: number) {
 /** How far it has backed off with whoever it holds, a little with every jerk, and the lurch as the limb gives. Metres. */
 export const backed = (f: Fate, tick: number) => { const a = tick - f.maul!.from; return .3 * smooth(a, HOLD, WRING) + .01 * Math.sin((a - HOLD) / (WRING - HOLD) * 16 * Math.PI) * smooth(a, HOLD, HOLD + 6) * (1 - smooth(a, WRING - 6, WRING)); };
 const lurch = (u: number) => .32 * smooth(u, 0, 6) * (1 - smooth(u, 10, LET));
-export interface Hunt { fate: Fate; /** where the victim stands */ x: number; z: number; /** how far the beast is drawn from where the battle has it: it cannot spring away from what it holds */ dx: number; dy: number; dz: number; /** 1 while nobody may jostle it */ firm: number; /** still has hold of the whole body */ holding: boolean }
+export interface Hunt { fate: Fate; /** where the victim stands */ x: number; z: number; /** how far the beast is drawn from where the battle has it: it cannot spring away from what it holds */ dx: number; dy: number; dz: number; /** 1 while nobody may jostle it */ firm: number; /** still has hold of the whole body */ holding: boolean; /** which way round it faced them when it let go, seen from where the battle has it facing: it turns back that way and never flips over */ way: number }
 /** Ticks it takes to be back where the battle has it. */
 const LET = 40;
 const P = new Float32Array(POSE), HUNT = {} as Hunt;
@@ -40,9 +40,14 @@ export function hunting(r: Recording, id: string, slot: number, tick: number): H
     if (!pose(r, slot, m.from, frameAt(r, m.from), P)) return; const x = P[0], y = P[1], z = P[2], t = Math.min(tick, end);
     if (pose(r, slot, t, frameAt(r, t), P)) { const k = 1 - smooth(tick, end, end + LET); HUNT.dx = (x - P[0]) * k; HUNT.dy = (y - P[1]) * k; HUNT.dz = (z - P[2]) * k; }
     if (f.at) { const ax = x - f.at[0], az = z - f.at[2], n = Math.hypot(ax, az) || 1, by = backed(f, t) * (1 - smooth(tick, end, end + LET)) + (f.off ? lurch(tick - end) : 0); HUNT.dx += ax / n * by; HUNT.dz += az / n * by; }
+    HUNT.way = 0; if (tick > end && pose(r, v, end, frameAt(r, end), P)) { const vx = P[0], vz = P[2]; if (pose(r, slot, end, frameAt(r, end), P)) HUNT.way = wrap(Math.atan2(vx - x, vz - z) - headed()); }
     if (!pose(r, v, tick, frameAt(r, tick), P)) return; HUNT.x = P[0]; HUNT.z = P[2]; return HUNT;
   }
 }
+/** The heading of whoever was last read into P. */
+const headed = () => Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** How far it is turned from where the battle has it facing, to whoever it has hold of. */
+export const faces = (h: Hunt, by: number) => h.way + wrap(by - h.way);
 /** How near the jaws hold what they bite, from where the beast stands. */
 export const muzzle = (dist: number, f: Fate, tick: number) => clamp(dist - .14, .82, 1.04) - .1 * haul(f, tick);
 /** How far a victim is drawn from where the battle has the body: dragged as far as the held limb does not reach, and swung with every jerk. */
@@ -73,6 +78,18 @@ export function elbowRoom(r: Recording, slot: number, tick: number, fi: number, 
   }
   const far = Math.hypot(px, pz), k = far > .7 ? .7 / far : 1; push.x = px * k; push.z = pz * k; return push;
 }
+/** How far a warg is drawn back from whoever it is after, so that its snout does not go through them as it snaps: a battle lets it come nearer than its neck is long. One that is killed there sinks down from where it was drawn. */
+export function standOff(r: Recording, slot: number, tick: number, gore: boolean) {
+  push.x = push.z = 0; const ix = indexOf(r), id = r.bodies[slot].id, dead = (ix.down.get(id) ?? Infinity) - 1, t = Math.min(tick, dead), fi = frameAt(r, t), h = tick < dead + 30 && gore ? hunting(r, id, slot, t) : undefined, k = (1 - (h?.firm ?? 0)) * (1 - smooth(tick, dead, dead + 30));
+  if (!k || !pose(r, slot, t, fi, P)) return push; const x = P[0], y = P[1], z = P[2];
+  for (const b of r.bodies) {
+    if (b?.kind !== 'unit' || b.side !== 'home' || t < b.born || t >= b.died || !pose(r, b.slot, t, fi, spot) || Math.abs(spot[1] - y) > .8) continue;
+    const dx = x + push.x - spot[0], dz = z + push.z - spot[2], d = Math.hypot(dx, dz), down = ix.down.get(b.id) ?? Infinity; if (d >= NECK || d < .05 || t >= down + 30) continue;
+    const by = (NECK - d) / d * smooth(d, .05, .4) * (1 - smooth(t, down, down + 30)); push.x += dx * by; push.z += dz * by;
+  }
+  push.x *= k; push.z *= k; return push;
+}
+const NECK = 1.04;
 /** Head, chest and haunches, from the middle of a warg, and how far apart those of two keep: a head needs less. */
 const ENDS = [.9, .4, -.45], SIDES = .66;
 const R = new THREE.Vector3(), G = new THREE.Vector3(), Y = new THREE.Vector3(), X = new THREE.Vector3(), Z = new THREE.Vector3();
@@ -88,6 +105,20 @@ export function limbInto(upper: THREE.Matrix4, a: number, b: number, target: THR
   goal.setFromRotationMatrix(basis.makeBasis(X, Y, Z)); upper.decompose(at, was, size); upper.compose(at, was.slerp(goal, weight), size);
   return knee * bend;
 }
+/** On their back or their side with one leg in the jaws, they dig the other heel into the ground and push, kick at the head that has them, and dig it in again, until the fight goes out of them. Returns the bend of the knee. */
+export function digs(thigh: THREE.Matrix4, knee: number, f: Fate, tick: number, floor: number, body: THREE.Matrix4, K: number) {
+  const m = f.maul!, end = f.off ? f.tick : m.from + WRING, a = tick - m.from, by = smooth(a, 8, 20) /* still on their feet: once they have rolled over it would have to come round through the ground */ * (1 - smooth(tick, end + 14, end + 40)); if (m.part[0] !== 'l' || by <= 0) return knee;
+  const u = (a / 21) % 1, kick = smooth(u, .5, .68) * (1 - smooth(u, .74, .98)) * (1 - smooth(a, WRING - 26, WRING - 10)) * (1 - smooth(tick, end, end + 8)), spread = .95;
+  // out to that side if they lie on the back, in front of them if they lie on the other side
+  Y.setFromMatrixColumn(body, 0).multiplyScalar(m.part === 'legL' ? -1 : 1).add(X.setFromMatrixColumn(body, 2)).setY(0).divideScalar(Math.max(K, Y.length())).multiplyScalar(spread); FORE.setFromMatrixColumn(body, 2).normalize().setY(Math.max(0, FORE.y) + .8); Y.x += Math.sin(m.toward); Y.z += Math.cos(m.toward); Y.normalize();
+  // the heel stays where it is while the body is pulled past it, then flies out past the jaws
+  const far = (.34 + .2 * smooth(u, 0, .5) + .24 * kick) * K; at.setFromMatrixPosition(thigh); HEEL.set(at.x + Y.x * far, floor + (.09 + .3 * kick) * K, at.z + Y.z * far);
+  // from where the fall has that heel they draw it up and set it down over there: turned straight across, the leg would swing through the ground or flip to the other side of them
+  FROM.set(0, -.41 - .42 * Math.cos(knee), -.42 * Math.sin(knee)).applyMatrix4(thigh); FROM.y = Math.max(FROM.y, floor + .07 * K); const over = clamp(-(FROM.x - at.x) * (HEEL.x - at.x) - (FROM.z - at.z) * (HEEL.z - at.z), 0, .1 * K * K) / (.1 * K * K); HEEL.lerpVectors(FROM, HEEL, by); HEEL.addScaledVector(Y, .3 * over * K * Math.sin(Math.PI * by)); /* round the hip, not across it */
+  FORE.lerpVectors(X.setFromMatrixColumn(thigh, 2).normalize(), FORE.normalize() /* however they are thrown about, that knee stays off the ground */, by); const on = smooth(by, 0, .6);
+  return THREE.MathUtils.lerp(knee, limbInto(thigh, .41, .42, HEEL, FORE, 1, on, K), on);
+}
+const HEEL = new THREE.Vector3(), FORE = new THREE.Vector3(), FROM = new THREE.Vector3();
 /** The neck of a warg reaches only so far, and an arm or a leg too. The rest of the way the whole body is hauled to the teeth, and when they let go it sinks back.
     `last` keeps how far, because the jaws run off with what they tore. After a jump the painter first draws the moment before: see torn there. */
 export function haulIn(root: THREE.Matrix4, chest: THREE.Matrix4, pelvis: number, f: Fate, jaws: THREE.Matrix4 | undefined, last: { by: THREE.Vector3; tick: number }, tick: number, K: number) {
@@ -95,12 +126,12 @@ export function haulIn(root: THREE.Matrix4, chest: THREE.Matrix4, pelvis: number
   if (tick < end) {
     if (!jaws) return; R.setFromMatrixPosition(jaws);
     if (!limb) G.set(0, m.part === 'head' ? .62 : .42, 0).applyMatrix4(chest); else if (m.part[0] === 'l') G.set(side * .105, pelvis, 0).applyMatrix4(root); else G.set(side * .25, .48, 0).applyMatrix4(chest);
-    R.sub(G); const up = clamp(R.y, limb ? 0 : -.14 * K, .1 * K), free = (!limb ? .07 : m.part[0] === 'l' ? .41 + SHIN - .01 : .27 + WRIST) * K;
+    R.sub(G); const up = clamp(R.y, limb ? 0 : -.14 * K, .1 * K), free = (!limb ? .07 : m.part[0] === 'l' ? .41 + SHIN - .03 : .27 + WRIST) * K;
     if (limb) { const far = Math.hypot(R.x, R.z), flat = Math.sqrt(Math.max(0, free * free - R.y * R.y)); R.y = Math.min(up, Math.max(0, R.y - free)); const by = Math.max(0, far - flat) / (far || 1); R.x *= by; R.z *= by; }
     else { R.y = up; const far = R.length(); R.multiplyScalar(Math.max(0, far - free) / (far || 1)); }
     R.multiplyScalar(smooth(tick, m.from, m.from + 6));
     // the body is heavy: it comes after the head that shakes it, but never so late that the teeth lose the limb
-    const since = Math.abs(tick - last.tick); last.by.lerp(R, limb && since < 9 ? Math.max(1 - .72 ** since, 1 - (m.part[0] === 'a' ? .15 : .1) / (last.by.distanceTo(R) || 1)) : 1); R.copy(last.by); last.tick = tick;
+    const since = Math.abs(tick - last.tick); last.by.lerp(R, limb && since < 9 ? Math.max(1 - .72 ** since, 1 - (m.part[0] === 'a' ? .15 : .08) / (last.by.distanceTo(R) || 1)) : 1); R.copy(last.by); last.tick = tick;
     if (m.part[0] === 'a') {
       // and an arm keeps the teeth out of the ribs
       X.setFromMatrixPosition(jaws).sub(R); G.setFromMatrixPosition(chest); Y.set(0, .45, 0).applyMatrix4(chest).sub(G); Z.subVectors(X, G);
@@ -119,4 +150,13 @@ export function teeth(r: Recording, f: Fate, tick: number): [number, number, num
   // it leans back into its grip as it pulls
   const out = backed(f, tick) - .95 + .33 * smooth(tick - m.from, HOLD, HOLD + 18), side = .3 * wring(f, tick), s = Math.sin(m.toward), c = Math.cos(m.toward), [half, tall] = r.bodies[slot].dims;
   return [P[0] + s * out - c * side, P[1] - half - tall + gripHeight(f, tick), P[2] + c * out + s * side];
+}
+/** The same once it has torn something off and makes away with it, worked out the same way. A dog is drawn where the battle has it. */
+export function maw(r: Recording, f: Fate, tick: number): [number, number, number] | undefined {
+  const m = f.maul!, slot = indexOf(r).slot.get(m.by); if (slot === undefined || tick >= m.drop) return; const h = m.dog ? undefined : hunting(r, m.by, slot, tick), dx = h?.dx ?? 0, dz = h?.dz ?? 0, dy = h?.dy ?? 0; if (!pose(r, slot, tick, frameAt(r, tick), P)) return;
+  let yaw = headed(); const x = P[0] + dx, z = P[2] + dz, on = tick - f.tick, reach = m.dog ? .68 : .95 - .3 * smooth(on, -2, 3) * (1 - smooth(on, 9, 18)) /* its head flies back as the limb gives */;
+  // it still faces whoever it was for a moment: see bites in people.ts
+  if (h) yaw += faces(h, Math.atan2(h.x - x, h.z - z) - yaw) * (1 - smooth(on, 0, 22));
+  const side = m.dog ? 0 : .3 * wring(f, tick), s = Math.sin(yaw), c = Math.cos(yaw), y = P[1] + dy, low = y - r.bodies[slot].dims[0] - r.bodies[slot].dims[1] + gripHeight(f, f.tick);
+  return [x + s * reach + c * side, m.dog ? y + .12 : low + (y + .2 - low) * smooth(on, 0, 14), z + c * reach - s * side];
 }

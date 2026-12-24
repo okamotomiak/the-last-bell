@@ -173,6 +173,7 @@ function paintFor(role: Role) {
   float metal = smoothstep(.0, .7, soft) * smoothstep(.015, .085, l) * (${R('knight crossbow captain footman shield torch')} ? 1. : 0.);
   if (${R('crossbow footman shield torch')}) metal *= smoothstep(.72, .8, y);
   float wool = R(${ENEMY}) ? clothRed : cool;
+  if (${R('footman axeman')}) wool *= 1. - smoothstep(.812, .84, y); // bare above the collar: a red nose or ear is skin
   if (${is('goodwife')}) wool = max(wool, smoothstep(.03, .18, (green - red) / max(l, .02)));
   if (${R('villager crossbow')}) wool = max(wool, warm * smoothstep(.32, .46, y) * (1. - smoothstep(.763, .83, y)) * (1. - hands));
   if (${is('archer')}) wool = max(wool, smoothstep(.003, .018, green - red) * smoothstep(.62, .78, y));

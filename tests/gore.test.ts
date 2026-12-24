@@ -134,7 +134,8 @@ test('a killing cut crosses on the tick they come apart, and stays out of the bo
       people['b'][item].mesh.getMatrixAt(0, m); for (let k = 0; k < 8; k++) { v.set(0, 0, k * 0.14).applyMatrix4(m); clear('blade'); }
       tip[i] = new Vector3(0, 0, 1).applyMatrix4(m); if (i === 55) edge.set(0, 0, item === 'axe' ? 0.4 : 0.65).applyMatrix4(m);
     }
-    assert.ok(tip[28].x < (item === 'axe' ? -.9 : -1.3) && tip[28].y < 1.8, `${id} does not draw back level to the side: ${tip[28].x} ${tip[28].y}`);
+    const over = cleave < 1.3; // a cut through the waist starts over the shoulder, one through the neck level at the side
+    assert.ok(over ? tip[28].x < -.6 && tip[28].y > 1.6 : tip[28].x < (item === 'axe' ? -.9 : -1.3) && tip[28].y < 1.8, `${id} ${cleave} does not draw back as it should: ${tip[28].x} ${tip[28].y}`);
     if (id === 'knight') assert.ok(tip[50].x < -0.6 && Math.abs(tip[55].x) < 0.25 && tip[60].x > 0.6, `${cleave} ${gap}: ${tip[50].x} ${tip[55].x} ${tip[60].x}`);
     assert.ok(Math.abs(edge.y - cleave) < 0.11, `${id} ${gap} cuts at ${edge.y}, not ${cleave}`);
   }
