@@ -48,25 +48,26 @@ export function flies(t: number, seed: number) {
   set(RH, (way > 0 ? -.85 : -.4) * snap); set(LH, (way > 0 ? -.4 : -.85) * snap); set(RK, .25 + (way > 0 ? .55 : .2) * snap); set(LK, .25 + (way > 0 ? .2 : .55) * snap); set(RA, .45 * snap); set(LA, .45 * snap);
 }
 /** How far a paw he stands up to drives him back, how many ticks he takes to be on his mark again, and how long ago and how far this time. */
-const SHOVE = .56, BACK = 62, struck = new WeakMap<Duel, readonly [number, number]>(), rooms = new WeakMap<Exchange, number>();
-/** How far he can go back from there without a wall in his back: a hand's breadth at least. Looked up once for each blow. */
-function room(r: Recording, e: Exchange, feet: THREE.Vector3, yaw: number) {
-  let far = rooms.get(e); if (far !== undefined) return far; far = SHOVE; const x = feet.x - Math.sin(yaw) * (SHOVE + .3), z = feet.z - Math.cos(yaw) * (SHOVE + .3), y = feet.y + .8, fi = frameAt(r, e.tick);
+const SHOVE = .56, BACK = 62, struck = new WeakMap<Duel, readonly [number, number]>(), backs = new WeakMap<Exchange, readonly [number, number, number]>();
+/** Which way that blow drives him, away from the bear as both stood when it struck, and how far he can go without a wall in his back: a hand's breadth at least. Read from the recording once for each blow. The way he faces will not do: it goes over to the next enemy in a tick, and he would be thrown across with it. */
+function goesBack(r: Recording, e: Exchange) {
+  let way = backs.get(e); if (way) return way; const fi = frameAt(r, e.tick), dims = r.bodies[e.to].dims; pose(r, e.from, e.tick, fi, A); const bx = A[0], bz = A[2]; pose(r, e.to, e.tick, fi, A);
+  const l = Math.hypot(A[0] - bx, A[2] - bz) || 1, dx = (A[0] - bx) / l, dz = (A[2] - bz) / l, x = A[0] + dx * (SHOVE + .3), z = A[2] + dz * (SHOVE + .3), y = A[1] - dims[0] - dims[1] + .8; let far = SHOVE;
   if (terrainAt(r, e.tick).some(b => Math.abs(x - b.c[0]) < b.h[0] && Math.abs(y - b.c[1]) < b.h[1] && Math.abs(z - b.c[2]) < b.h[2])) far = .1;
   else for (const b of r.bodies) if (b && b.kind !== 'unit' && b.kind !== 'bolt' && e.tick >= b.born && e.tick < b.died && pose(r, b.slot, e.tick, fi, A) && Math.hypot(x - A[0], z - A[2]) < b.dims[0] + b.dims[1] + b.dims[2]) {
     UP.set(x - A[0], y - A[1], z - A[2]).applyQuaternion(OVER.set(A[3], A[4], A[5], A[6]).invert()); const [w, h, d] = b.dims, round = b.kind === 'log' || b.kind === 'boulder';
     if (Math.abs(UP.x) < (round ? w : w / 2) && Math.abs(UP.y) < Math.max(h / 2, round ? w : 0) && Math.abs(UP.z) < (round ? w : d / 2)) { far = .1; break; }
   }
-  rooms.set(e, far); return far;
+  backs.set(e, way = [dx, dz, far]); return way;
 }
 /** Where his middle is on the way back and up to his mark again, 0 to 1. */
 const goes = (t: number) => Math.sin(Math.PI / 2 * clamp(t / 17, 0, 1)) - seg(t, 28, BACK - 10);
 /** He is driven back two stumbling steps by a paw that does not kill him, and is back on his mark before the next one comes. Only on the ground: up on a wall there may be nothing behind him. */
 export function driven(r: Recording, ix: Index, d: Duel, slot: number, tick: number, feet: THREE.Vector3) {
-  const all = ix.exchanges; let age = -1, by = 0, most = 0;
-  if (feet.y < .3) for (let i = since(all, tick - BACK); i < all.length && all[i].tick <= tick; i++) { const e = all[i]; if (e.to === slot && e.result !== 'windup' && e.result !== 'evade' && r.bodies[e.from]?.type === 'zombear') { const far = room(r, e, feet, d.facing); age = tick - e.tick; most = far; by = Math.max(by, far * goes(age)); } } // two bears at him at once do not snatch him to and fro
+  const all = ix.exchanges; let age = -1, by = 0, most = 0, x = 0, z = 0;
+  if (feet.y < .3) for (let i = since(all, tick - BACK); i < all.length && all[i].tick <= tick; i++) { const e = all[i]; if (e.to === slot && e.result !== 'windup' && e.result !== 'evade' && r.bodies[e.from]?.type === 'zombear') { const [dx, dz, far] = goesBack(r, e), k = far * goes(tick - e.tick); age = tick - e.tick; most = far; by = Math.max(by, k); x += dx * k; z += dz * k; } }
   struck.set(d, [age, most]); if (age < 0) return;
-  feet.x -= Math.sin(d.facing) * by; feet.z -= Math.cos(d.facing) * by;
+  const k = Math.min(1, by / (Math.hypot(x, z) || 1)); feet.x += x * k; feet.z += z * k; // two bears at him at once do not drive him twice as far
 }
 /** While his boots are finding the ground the drawing has to keep up with them, or they would glide. */
 export function stumbles(d: Duel) { const t = struck.get(d)?.[0] ?? -1; return t < 0 ? 0 : 1 - seg(t, BACK - 8, BACK); }

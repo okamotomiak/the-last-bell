@@ -96,3 +96,8 @@ test('a knight brings his sword down on to the neck of a zombie bear, not over i
   const high = Math.max(...[-12, -9, -6].map(t => at(draw(KILL + t).get('longsword')!, 1.17).y)), hits = over(KILL), stays = over(KILL + 6); if (process.env.SHOW) console.log('sword', high.toFixed(2), hits.toFixed(2), stays.toFixed(2));
   assert.ok(high > 1.9, `it only comes from ${high.toFixed(2)} m`); assert.ok(hits < 1.2 && hits > .8, `it is ${hits.toFixed(2)} m up as it strikes`); assert.ok(stays < hits, 'it does not bite');
 });
+
+test('a paw drives him away from the bear and nowhere else, even as he turns to the next enemy in the middle of it', () => {
+  const r = mauling(false), at = (facing: number, t: number) => { const feet = new Vector3(); driven(r, indexOf(r), { facing } as Duel, 0, t, feet); return feet; };
+  for (const t of [KILL + 6, KILL + 20, KILL + 36]) { const a = at(0, t); assert.ok(a.z < -.1 && Math.abs(a.x) < .01, `${a.x.toFixed(2)}, ${a.z.toFixed(2)}`); const far = a.distanceTo(at(2.6, t)); assert.ok(far < .01, `turned round he jumps ${far.toFixed(2)} m`); }
+});
