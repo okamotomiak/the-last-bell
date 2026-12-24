@@ -8,7 +8,7 @@ import { REST } from './grappler-data.ts';
 import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, staffWalk, waits } from './footPoses.ts';
 import type { Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
-import { gives, between, driven, lowered } from './pikework.ts';
+import { gives, between, driven, lowered, shoulders, stabs } from './pikework.ts';
 import { pointAt } from './sapwork.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
@@ -22,7 +22,7 @@ function drill(rows: Rows, u: number, by = 1, body = by) {
   if (body) giantAct(rows, u, body); const x = clamp(u, 0, 1) * (rows.length - 1), i = Math.min(Math.floor(x), Math.max(0, rows.length - 2)), a = rows[i], b = rows[Math.min(i + 1, rows.length - 1)]; for (let n = 0; n < 7; n++) J[HELD[n]] = mix(J[HELD[n]], mix(a[19 + n], b[19 + n], x - i) / 100, by);
 }
 /** How the first rank really waits for a charge: a long low lunge, back straight, the butt in the ground behind the rear heel, the rear hand at the hip and the lead arm well along the shaft. */
-const set = [44, -62, -8, -34, 52, -8, 131, -97, -52, -39, -160, 115, -68, 74, 14, -102, 104, 0, 0, -27, 47, 14, -50, -9, 2, 50], SET: Rows = [set, set];
+const set = [58, -60, -8, -46, 50, -8, 131, -97, -52, -39, -160, 115, -68, 95, 12, -132, 134, 0, 0, -24, 47, 36, -50, -3, -4, 40], SET: Rows = [set, set];
 /** Upright beside him while he stands, across the body, point high, on the move. The first rank sets the butt on the
  *  ground, the second levels the pike at the shoulder over the man in front. */
 function pike(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
@@ -41,14 +41,12 @@ function pike(code: number, p: number, gait: number, amp: number, time: number, 
   }
   const u = p > .5 ? (p - .5) * 2 : 0, down = lowered() ? 1 : clamp(p / .48, 0, 1); J[HY] = 0; J[GR] = J[GL] = 1; J[GO] = 0;
   if (rear) {
-    drill(LEVEL, down); drill(HOLD, (time / 4 + seed) % 1, seg(p, .47, .49)); if (u) drill(THRUST, u);
-    // over the shoulders of the first rank, not through their helmets
-    J[GY] += .14 * seg(down, .5, 1); const back = seg(u, .1, .3) * (1 - seg(u, .32, .48)), out = seg(u, .32, .5) * (1 - seg(u, .62, .92)); J[GZ] += .14 * out - .16 * back; J[TP] += .16 * out; sway(.3 * out - .16 * back); between(); return driven();
+    drill(LEVEL, down); shoulders(seg(down, .3, 1)); J[GP] += .008 * Math.sin(time * 1.3 + seed * 20); if (u) stabs(u, seed, true); between(); return driven();
   }
   drill(BRACE, Math.min(down, .5)); drill(SET, 0, seg(down, .3, 1));
   // Set on the ground he cannot stab: the butt comes up to his hip, the point stays where it is, and the rear foot and the hips drive it straight out and back again.
   J[GP] += .008 * Math.sin(time * 1.6 + seed * 20); const by = seg(u, 0, .2) * (1 - seg(u, .84, 1));
-  if (u) { const back = seg(u, .1, .32) * (1 - seg(u, .34, .5)), out = seg(u, .34, .52) * (1 - seg(u, .62, .88)); drill(LEVEL, 1, 0, .55 * by); J[GX] = mix(J[GX], -.3, by); J[GY] = mix(J[GY], .98, by); J[GZ] = mix(J[GZ], .2, by) - .24 * back + .52 * out; J[GP] = mix(J[GP], -.04, by); J[GW] = mix(J[GW], .02, by); J[TP] += .3 * out - .1 * back; J[TY] += .5 * out - .2 * back; J[HP] -= .2 * out; sway(-.18 * back + .36 * out); }
+  if (u) { drill(LEVEL, 1, 0, .55 * by); shoulders(by); J[GY] -= .16 * by; stabs(u, seed, false); }
   between(); driven(by < .5);
 }
 /** The left hand of the man with the pick slides up to the head to lift it and back to the right one as it comes down. */

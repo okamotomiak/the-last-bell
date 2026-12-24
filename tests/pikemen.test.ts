@@ -57,3 +57,18 @@ test('from the wall of points to a blow of his own and back the pike does not ju
   }
   assert.ok(changes > 3, `${changes} changes`);
 });
+test('the shock is in him on the tick of the hit, off a butt that stood on the ground', async () => {
+  const r = fight([['warg', 0, 9]], 420), hit = r.events.find(e => (e.type === 'hurt' || e.type === 'down') && e.id.startsWith('warg'))!, id = hit.other!, { see, painter } = await watch(r, id), people = painter.people as unknown as Put & { draw(...a: unknown[]): unknown }, put = people.put, draw = people.draw; let who = '', butt = 9;
+  people.draw = function (...a) { who = String(a[25] ?? ''); return draw.apply(this, a); }; people.put = function (n, m, ...a) { if (n === 'pike' && who === id) butt = new Vector3(0, 0, -.99).applyMatrix4(m).y; put.call(this, n, m, ...a); };
+  let d = see(hit.tick - 40)!; for (let t = hit.tick - 39; t < hit.tick - 3; t++) d = see(t)!; assert.ok(Math.abs(butt) < .08, `the butt is ${butt.toFixed(2)} m off the ground`); const was = d.head.z, back: number[] = [];
+  for (let t = hit.tick - 3; t < hit.tick + 20; t++) { d = see(t)!; back.push(was - d.head.z); } assert.ok(back[3 + 6] > .6 * Math.max(...back), `after 6 ticks he is ${back[9].toFixed(2)} m back of ${Math.max(...back).toFixed(2)}`);
+});
+test('a thrust slides through the front hand: the rear hand drives it, the front one stays', async () => {
+  const r = fight([['footman', -.5, 7], ['footman', .5, 7.5], ['footman', 0, 8]], 700), a = new Float32Array(16); let seen = 0;
+  for (const b of r.bodies.filter(b => b?.type === 'pikeman')) {
+    const { see } = await watch(r, b!.id); let low: number[] | undefined, u = 0;
+    for (let t = 200; t < 620; t++) { const p = pose(r, b!.slot, t, frameAt(r, t), a) ? a[8] : 0; if (Math.floor(p) === 9) break; const d = see(t)!, now = d.hands.map(h => h.z - d.hips.z), was = u; u = p > 19 && p < 21 && p % 1 > .505 ? (p % 1 - .5) * 2 : 0;
+      if (was < .4 && u >= .4) low = now; if (low && was < .56 && u >= .56) { const drive = now[0] - low[0], slip = Math.abs(now[1] - low[1]); seen++; assert.ok(drive > .3 && slip < .55 * drive, `${b!.id} at ${t}: the rear hand goes ${drive.toFixed(2)} m, the front one ${slip.toFixed(2)}`); low = undefined; } if (!u) low = undefined; }
+  }
+  assert.ok(seen > 1, `${seen} thrusts`);
+});
