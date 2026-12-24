@@ -315,7 +315,7 @@ export class Particles {
         } else this.chips(p, s, k, 7, cWOOD, 2.1, 0.042, 0, 0.5, 1.1);
         break;
       case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
-      case 'slam': if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
+      case 'slam': if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } if (e.id.startsWith('reliefCavalry')) { const low = [p[0], .15, p[2]]; this.dust(low, s, k, 7, cDUST, 2.2, .5, .3, .3, 1); this.chips(low, s, k, this.reduced ? 3 : 16, cDUST, 4.2, .06); break; } /* turf and a little dust, so the men who are thrown can be seen */ this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
       case 'blast': this.blast(p, s, k); break;
       case 'shatter': this.dust(p, s, k, 12, cSTONE, 1.3, 0.6, 0.45); this.chips(p, s, k, 28, cSTONE, 5, 0.08); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;

@@ -435,9 +435,9 @@ unit('pikeman', [['Reach', '3 m, only straight ahead']], {
   good: ['A straight lane with walls on both sides', 'Horses, wargs, trolls and the Dornak'], bad: ['Bowmen, who never come within reach', 'Anyone who gets round the side', 'Boulders'], also: ['guard', 'warg', 'mountedArcher'],
   know: { text: 'In 1391 the lord of Milan ordered that a pike must be at least ten feet long. Pikes went on growing after that.', source: 'Wikipedia, Pike (weapon)', url: 'https://en.wikipedia.org/wiki/Pike_(weapon)' },
 });
-unit('griffinKnight', [['Flies to', 'A tower with nobody left on it']], {
-  what: 'An elf knight on a griffin. When a tower is lost, they fly over the wall and hold it.',
-  how: ['They wait on the ground until a tower or a high deck stands empty or has only raiders on it. Then they take off, land and stay there.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
+unit('griffinKnight', [['Flies to', 'Wherever you send them']], {
+  what: 'An elf knight on a griffin. They fly over any wall to wherever you send them.',
+  how: ['During a battle, select the knight and then press the ground or a deck. They fly there and hold it, and you can send them on in mid flight.', 'Without orders they wait on the ground until a tower or a high deck stands empty or has only raiders on it. Then they take off, land and stay there.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
   steps: ['In Survival, hold wave 9. In The Long Siege, research High eyrie.', 'Place them in the open, where the wings have room.', 'Leave clear deck on top of your towers. They cannot land in a crowd.'],
   good: ['Towers that are cut off', 'Taking back a deck from a few raiders'], bad: ['Bowmen, while they are coming in to land', 'A deck full of raiders, with nowhere to put four feet down'], also: ['watchtower', 'knight', 'griffin'],
   know: { text: 'Greek and Roman writers believed that griffins lived in Central Asia, where they guarded gold. One-eyed people on horses were said to come and steal it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },
@@ -639,7 +639,7 @@ raider('necromancer', [['Army', 'Fantasy'], ['Raises', 'Each of the fallen once'
 });
 raider('harpy', [['Army', 'Fantasy'], ['Takes', 'Somebody who stands alone']], {
   what: 'Half woman, half bird of prey. She picks up whoever stands alone and flies off with them.',
-  how: ['She circles, looking for an archer or a guard with nobody next to them. She dives, takes hold with both feet and carries them out of the castle.', 'If she is hit hard enough or killed, she lets go. A giant eagle can take her captive back, and it fights her if she has none.'],
+  how: ['She hunts archers before anybody else. She circles, looking for one with nobody next to them. She dives, takes hold with both feet and carries them out of the castle.', 'If she is hit hard enough or killed, she lets go. A giant eagle can take her captive back, and it fights her if she has none.'],
   steps: ['She circles high over the wall.', 'She folds her wings and drops.', 'She climbs away slowly, because people are heavy.'],
   good: ['One archer on one tower', 'A sentry at the far end of a wall'],
   bad: ['Post people in pairs. She leaves pairs alone', 'Shoot while she is carrying someone and slow'], also: ['archer', 'giantEagle', 'batSwarm'],
@@ -647,7 +647,7 @@ raider('harpy', [['Army', 'Fantasy'], ['Takes', 'Somebody who stands alone']], {
 });
 raider('wyvern', [['Army', 'Fantasy'], ['Lands beside', 'Your engines']], {
   what: 'A two-legged dragon that goes for the people who work your engines.',
-  how: ['It flies in over the wall and looks for clear ground next to a ballista or a mangonel. It cannot hurt anyone until it stands on its own feet.', 'On the ground it bites, and it sweeps the crew away with its shoulders.'],
+  how: ['It flies in over the wall and looks for clear ground next to a ballista or a mangonel. It cannot hurt anyone until it stands on its own feet.', 'On the ground it bites, and it sweeps the crew away with its shoulders. Once the crew is gone it tears at the engine until it breaks.'],
   steps: ['A long shadow crosses the yard.', 'It lands beside an engine and folds its wings.', 'The crew runs, or wishes it had.'],
   good: ['A lone ballista with space around it', 'A crew without guards'],
   bad: ['Fill the ground beside your engines with people or walls. It needs room to land', 'Guards and pikes once it is down', 'Ballista bolts while it flies in'], also: ['ballista', 'mangonel', 'pikeman'],
@@ -658,9 +658,9 @@ raider('wyvern', [['Army', 'Fantasy'], ['Lands beside', 'Your engines']], {
 const helper = (k: RaiderType, more: Fact[], t: Text) => add('people', k, RAIDERS[k].name, k, [['Health', `${FOLK[k].hp} hits`], ['Wave cost', `${TROOP_COST[k]} points, it comes with its rider or a call`], ['Kill XP', String(bodyCost(k))], ...more], t);
 const calling = (who: 'horn' | 'eagle'): Fact[] => [['In Survival', `${price(CALLS[who].price)}, for one battle`], ['In the Long Siege', `${priceText(HELP[who].price)}, again after ${HELP[who].rest} s`]];
 helper('reliefCavalry', calling('horn'), {
-  what: 'Blow the horn, and six knights ride in along one side of the field.',
-  how: ['Each knight makes one charge with the lance. After that they draw swords and stay to fight.', 'They need a clear way in. If both sides are walled off, nobody comes and the horn is not used up.'],
-  steps: ['Buy a relief horn before a wave in Survival. In The Long Siege, research Knights.', 'Leave one side of the field open.', 'Wait until the raiders are bunched up in front of your wall, then press Blow the horn.'],
+  what: 'Blow the horn, and six knights gallop in from behind the raiders.',
+  how: ['Each knight makes one charge with the lance. After that they draw swords and stay to fight.', 'They start far outside the field, so they arrive at full speed. The lance throws its man and knocks down those beside him.', 'If the way in behind the raiders is blocked they come along one side. If every way is blocked, nobody comes and the horn is not used up.'],
+  steps: ['Buy a relief horn before a wave in Survival. In The Long Siege, research Knights.', 'Keep the open end of the field clear.', 'Wait until the raiders are bunched up in front of your wall, then press Blow the horn.'],
   good: ['A crowd in the open', 'Engines with their crews'], bad: ['Pits and walls in their path', 'Pikes, and a narrow lane'], also: ['knight', 'warhorse', 'captain'],
   know: { text: 'Vienna was saved by riders in 1683. About 18,000 horsemen came down the hills at once, the largest cavalry charge in history.', source: 'Wikipedia, Battle of Vienna', url: 'https://en.wikipedia.org/wiki/Battle_of_Vienna' },
 });
@@ -674,7 +674,7 @@ helper('giantEagle', calling('eagle'), {
 helper('warhorse', [['Carries', 'A relief knight']], {
   what: 'The grey horse under a relief knight. It is trained to run at people.',
   how: ['It gathers speed over open ground and hits hardest at a gallop.', 'If its knight falls it carries on for a bit and then leaves. If the horse falls, the knight gets up and fights on foot.'],
-  steps: ['It comes in along the edge of the field.', 'It charges once.', 'It stands and turns on the spot while the knight fights.'],
+  steps: ['It comes galloping from beyond the field.', 'It charges once.', 'It stands and turns on the spot while the knight fights.'],
   good: ['Open ground'], bad: ['Pikes', 'Pits, snares and spikes'], also: ['reliefCavalry', 'pikeman', 'pit'],
   know: { text: 'Knights did not ride giants. The Museum of London looked at bones, pictures and old texts, and most warhorses turned out to be 14 to 15 hands high, the size of a large pony.', source: 'Wikipedia, Destrier', url: 'https://en.wikipedia.org/wiki/Destrier' },
 });
