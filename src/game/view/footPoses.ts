@@ -53,7 +53,7 @@ const HURL: Rows = [
   [0, .77, .18, -.24, 0, 0, -.05, .24, 0, .06, 0], [.07, .66, .1, -.08, -.05, 0, 0, -.1, .07, .06, 0], [.15, .5, -.06, .12, -.1, 0, -.1, -.34, 0, .06, 0], [.24, .62, -.1, -.2, -.08, 0, -.4, -.36, 0, .06, 0], [.33, .8, -.05, -.32, -.05, 0, -.5, -.36, 0, .06, 0], [.42, .82, .03, -.3, 0, 0, -.35, -.34, .01, .06, 0],
   [.49, .83, .15, .04, 0, 0, -.1, .06, .1, .06, 0], [.55, .84, .25, .3, 0, 0, -.05, .32, .02, .06, 0], [.62, .74, .32, .68, 0, 0, -.2, .36, 0, .04, 0], [.72, .6, .28, .9, 0, 0, -.45, .36, 0, .02, 0], [.82, .62, .24, .72, 0, 0, -.4, .36, 0, .02, 0], [.91, .72, .12, .36, 0, 0, -.1, .2, .07, .04, 0], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
 /** How far both arms are up before his trunk, and the elbows' bend, from the moment the stone leaves the hands. */
-const AFTER: Rows = [[0, 2.4, .5], [.55, 2.5, .3], [.62, 2.25, .2], [.7, 1.75, .2], [.78, .95, .3], [.86, .4, .4], [1, .3, .45]];
+const AFTER: Rows = [[0, 2.4, .5], [.55, 2.6, .3], [.64, 2.3, .2], [.71, 1.75, .4], [.79, .9, .8], [.88, .45, .6], [1, .3, .45]];
 /** Right hand out, up and ahead: back and wide at the height of his ribs, round flat through the chests of whoever stands before him, and on up past the other shoulder. */
 const SWEEP: Rows = [[0, -.36, .5, .16], [.14, -.6, .66, .02], [.3, -.82, 1.04, -.4], [.41, -.84, 1.06, -.46], [.47, -.94, .84, .04], [.51, -.62, .62, .6], [.55, -.04, .54, .74], [.6, .42, .74, .74], [.67, .56, .98, .62], [.78, .54, 1.02, .58], [.86, .4, .8, .58], [.93, -.02, .56, .48], [1, -.36, .5, .16]];
 const SWAT: Rows = [
@@ -147,9 +147,18 @@ export const WICK = .037;
 // The goblin. A second between the spark and the bang: reaches back over its shoulder with the light, jumps at what it has done, and holds its ears.
 const FUSE: Rows = [[0, .7, 0, .3, 0, 0, 0, -.1, 0, .12, 0], [.1, .7, .02, .06, -.45, -.12, 0, -.1, 0, .14, 0], [.3, .66, .02, .02, -.6, -.14, 0, -.1, 0, .14, 0], [.37, .5, 0, .5, .2, 0, -.2, -.1, 0, .12, 0], [.44, .84, .02, .05, .3, 0, 0, .02, .14, .05, .16], [.52, .5, 0, .6, 0, 0, .1, -.02, 0, .1, 0], [.62, .4, -.04, .85, 0, 0, .35, -.02, 0, .1, 0], [1, .34, -.05, 1.0, 0, 0, .45, -.02, 0, .1, 0]];
 export function lights(p: number, time: number) {
-  const h = stance(FUSE, p)[0], back = seg(p, .02, .1) * (1 - seg(p, .3, .36)), up = seg(p, .36, .44) * (1 - seg(p, .5, .58)), ears = seg(p, .5, .62), shake = .035 * ears * Math.sin(time * 55); J[TR] += shake; J[OX] = shake * .5; J[HW] = -1.1 * back * (1 - ears);
-  arm(true, .5 + 2.1 * up, .7, .3 + .4 * up); arm(false, .5 + 2.1 * up, .7, .3 + .4 * up); handTo(J, true, H.set(-.12, h + .62 + .02 * Math.sin(p * 90), -.24), back, h); joint(CHEST, NONE.identity(), J[OX], h, J[OZ], J[TP], J[TY], J[TR]);
-  handTo(J, true, H.set(-.15, .6, .06).applyMatrix4(CHEST), ears, h); joint(CHEST, NONE.identity(), J[OX], h, J[OZ], J[TP], J[TY], J[TR]); handTo(J, false, H.set(.15, .6, .06).applyMatrix4(CHEST), ears, h);
+  const r = stance(FUSE, p), h = r[0], back = seg(p, 0, .09) * (1 - seg(p, .3, .36)), up = seg(p, .36, .44) * (1 - seg(p, .5, .58)), ears = seg(p, .5, .6), shake = .05 * ears * Math.sin(time * 55);
+  if (p > .6) { const s = Math.sin((p - .6) * 34) * seg(p, .6, .66); stand(h + .07 * Math.abs(s), r[1], r[2], r[3], r[4] + .13 * s, r[5], r[6], r[7] + .13 * Math.max(0, s), r[8], r[9] + .13 * Math.max(0, -s)); } // from one foot to the other, it cannot keep still
+  J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[TR] += shake; J[OX] = shake * .5; J[HW] = -1.1 * back * (1 - ears); arm(true, .5 + 2.1 * up, .7, .3 + .4 * up); arm(false, .5 + 2.1 * up, .7, .3 + .4 * up);
+  // two strokes of the steel at the end of the fuse, and at the second it burns
+  const stroke = Math.max(0, Math.sin((p - .06) / .05 * Math.PI)) * (1 - seg(p, .16, .17)); byChest(true, -.14, .68 + .09 * stroke, -.2 + .1 * stroke, back, h); byChest(false, .13, .36, .14, back, h);
+  for (const right of [true, false]) byChest(right, right ? -.13 : .13, .64, .05, ears, h);
+}
+/** A hand to a spot that goes with the chest. */
+function byChest(right: boolean, x: number, y: number, z: number, by: number, h: number) { joint(CHEST, NONE.identity(), J[OX], h, J[OZ], J[TP], J[TY], J[TR]); handTo(J, right, H.set(x, y, z).applyMatrix4(CHEST), by, h); }
+/** Under the keg: bent, from side to side, a fist round each strap where it comes over the shoulder. */
+export function laden(gait: number, amp: number) {
+  const s = Math.sin(gait); J[TP] += .5 * amp; J[HP] -= .45 * amp; J[TR] += .27 * s * amp; J[TY] *= 1 - .5 * amp; for (const right of [true, false]) byChest(right, right ? -.15 : .15, .44, .14, seg(amp, .3, .6), .7);
 }
 
 // The necromancer. The staff stands on its spot while he walks past it. LONG is from his hand to the foot of it.
