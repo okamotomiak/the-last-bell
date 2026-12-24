@@ -30,7 +30,7 @@ import { fxCloth } from './material.ts';
 import * as aim from './shooting.ts';
 import type { Hold } from './ladder-grips.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
-import { bared, pushOut, rideOver, shunned, slideOff, stepOver, type Trunks } from './overlog.ts';
+import { bared, offWall, pushOut, rideOver, shunned, slideOff, stepOver, type Trunks } from './overlog.ts';
 import { KEEP, STUMPS, TUG, WRING, closed, fateAt, parted, partHeight, type Fate, tossed } from './gore.ts';
 import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
@@ -39,7 +39,7 @@ import type { Roof } from './crush.ts';
 import { boardOver, braces, down as crushedDown } from './underDeck.ts';
 import { ROCK, bearing, bitten, buckles, dying, lastBreath, settle, planted, halfTurned, strewn, rises, snapped, spent, type Last } from './deaths.ts';
 import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
-import { SHIN, WRIST, backed, digs, gripHeight, haul, haulIn, limbInto, muzzle, wring, type Hunt } from './bites.ts';
+import { SHIN, WRIST, backed, digs, faces, gripHeight, haul, haulIn, limbInto, muzzle, wring, type Hunt } from './bites.ts';
 
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI, HIP = 0.84;
 const lathe = (pts: [number, number][], n = 9, z = 1) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).scale(1, 1, z);
@@ -498,10 +498,11 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
     J[RE] = -.6 + pull * .35; J[LE] = -.6 - pull * .35;
     J[RH] = .15; J[LH] = -.55; J[LK] = .55 + .18 * pull; J[RK] = .22 + .15 * pull;
   }
-  else if (code === ANIM.cower) { const a = Math.sin(time * 21 + seed * 30) * 0.02; J[HY] = -0.4; J[RH] = -1.35 + a; J[LH] = -1.5; J[RK] = 1.95; J[LK] = 1.95; J[TP] = 0.62 + a; J[HP] = 0.45; J[RX] = -2.5; J[LX] = -2.5; J[RE] = J[LE] = -1.75; J[RZ] = 0.2; J[LZ] = -0.2; }
-  // Keep a tucked shield in front of the bent knees and out of the helmet.
-  if (code === ANIM.cower && LOOK[type as UnitKind]?.shield) {
-    J[SX] = 0.2; J[SYY] = big ? 0.63 : 0.47; J[SZ] = 0.51; J[SR] = 0.15;
+  else if (code === ANIM.cower) { // the first half of it is how far he is down; the battle always gives him all the way down
+    const a = Math.sin(time * 21 + seed * 30) * 0.02, k = type === 'zombie' ? 1 : clamp(p * 2, 0, 1), to = (i: number, v: number) => { J[i] += (v - J[i]) * k; };
+    to(HY, -0.4); to(RH, -1.35 + a); to(LH, -1.5); to(RK, 1.95); to(LK, 1.95); to(TP, 0.62 + a); to(HP, 0.45); to(RX, -2.5); to(LX, -2.5); to(RE, -1.75); to(LE, -1.75); to(RZ, 0.2); to(LZ, -0.2);
+    // Keep a tucked shield in front of the bent knees and out of the helmet.
+    if (LOOK[type as UnitKind]?.shield) { to(SX, 0.2); to(SYY, big ? 0.63 : 0.47); to(SZ, 0.51); to(SR, 0.15); }
   }
   if (code === ANIM.move && amp < .25 && flop < .01) {
     const rest = 1 - seg(amp, 0, .25);
@@ -812,10 +813,18 @@ const POLE = new THREE.Matrix4();
 /** The sword in its sheath at the left hip, drawn a stretch out of it. */
 const atHip = (out: THREE.Matrix4, bare = 0) => joint(out, PV, .2, .1 + .5 * bare, .1 + .34 * bare, 2.17, -.1, 0);
 /** The empty sheath of the dead comes to lie along the leg as they go over: hung the way it is on the living it would stand up out of whoever lies on his face. */
-const fallenSheath = (out: THREE.Matrix4, K: number) => { const over = 1 - seg(PV.elements[5] / K, .1, .9); return joint(out, PV, .2, .1, .1 - .08 * over, 2.17 - .6 * over, -.1, 0); };
+function fallenSheath(out: THREE.Matrix4, K: number, since: number, fate?: Fate) {
+  const over = 1 - seg(PV.elements[5] / K, .1, .9), e = joint(out, PV, .2, .1, .1 - .08 * over, 2.17 - .6 * over, -.1, 0).elements, l = LEFT.elements, p = PV.elements, by = fate?.flat ? .16 : fate?.stones ? .08 : 0; if (!by) return out;
+  // head over heels or pressed flat it goes beside the leg, a little outwards, wherever that is by now, but never held up in the air on the side that is uppermost
+  V1.set(e[8], e[9], e[10]).normalize();
+  V2.set(CALF.x - l[12] + by * p[0], CALF.y - l[13] + by * Math.min(p[1], 0), CALF.z - l[14] + by * p[2]).normalize(); V2.lerp(V1, 1 - ease(since / 14)).normalize(); T.setFromMatrixPosition(out);
+  return out.premultiply(M2.makeRotationFromQuaternion(drawn.setFromUnitVectors(V1, V2))).setPosition(T);
+}
+/** The left thigh of whoever is being drawn, and the middle of the shin. */
+const LEFT = new THREE.Matrix4(), CALF = new THREE.Vector3();
 /** The empty sheath. Of a man on his knees it swings up at the hip rather than into the ground under him. */
-function sheath(out: THREE.Matrix4, K: number, dead = false) {
-  if (dead) fallenSheath(out, K); else atHip(out); const e = out.elements, dip = R0.elements[13] + .03 * K - (e[13] + .72 * e[9]); if (dip <= 0) return out;
+function sheath(out: THREE.Matrix4, K: number, dead = 0, fate?: Fate, /** the feet of whoever falls head first are far above the ground */ floor = Infinity) {
+  if (dead > 0) fallenSheath(out, K, dead, fate); else atHip(out); const e = out.elements, dip = Math.min(R0.elements[13], floor) + .03 * K - (e[13] + .72 * e[9]); if (dip <= 0) return out;
   V1.set(e[8], e[9], e[10]).normalize(); V2.copy(V1); V2.y = clamp(V1.y + dip / (.72 * K), -1, .95); const flat = Math.hypot(V1.x, V1.z) || 1, k = Math.sqrt(1 - V2.y * V2.y) / flat; V2.x *= k; V2.z *= k;
   T.setFromMatrixPosition(out); out.premultiply(M2.makeRotationFromQuaternion(drawn.setFromUnitVectors(V1, V2))); return out.setPosition(T);
 }
@@ -1111,6 +1120,8 @@ function ail(type: string, code: number, p: number, ws: readonly Wound[], tick: 
     }
   }
 }
+/** A shadow falls on him: he looks up, and the shield begins to rise. */
+function looksUp(k: number, board: boolean) { J[HP] -= .6 * k; J[TP] -= .12 * k; if (board) { J[SYY] += .1 * k; J[LX] -= .2 * k; J[LE] -= .1 * k; } }
 /** Shield held up on the march, as shields.ts holds it. */
 function shieldUp(big: boolean, raise: number, lock: Lock | null) {
   const over = raise === ANIM.roof; J[SX] = over ? 0.05 : 0.02; J[SYY] = over ? 0.71 : big ? 0.29 : 0.34; J[SZ] = over ? 0.48 : big ? 0.57 : 0.48; J[SR] = 0; J[LX] = over ? -1.9 : -1.2; J[LE] = over ? -0.6 : -0.9; J[LZ] = -0.25; if (lock) { const h = LOCKED[lock]; J[SX] = h[0]; J[SYY] = h[1] - HIP; J[SZ] = h[2]; J[SR] = h[3]; J[WR] = 2.05 - J[TP]; /* sword down, clear of the shield ahead */ }
@@ -1164,10 +1175,10 @@ export function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: TH
 }
 
 /** A hand on the ground right under its own shoulder leaves the arm no way to point, and the elbow would swap sides in one tick. It lies out beside the head instead. */
-export function clearOf(hand: THREE.Vector3, upper: THREE.Matrix4, chest: THREE.Matrix4, s: number, laid: number, K: number) {
-  const near = 1 - V2.setFromMatrixPosition(upper).distanceTo(hand) / (.22 * K); if (near <= 0) return hand;
+export function clearOf(hand: THREE.Vector3, upper: THREE.Matrix4, chest: THREE.Matrix4, s: number, laid: number, K: number, /** how near is too near */ room = .22) {
+  const near = 1 - V2.setFromMatrixPosition(upper).distanceTo(hand) / (room * K); if (near <= 0) return hand;
   V1.setFromMatrixColumn(chest, 0).multiplyScalar(s); V2.setFromMatrixColumn(chest, 1); V1.addScaledVector(V2, .7); V1.y = 0;
-  return hand.addScaledVector(V1.normalize(), .22 * K * near * laid);
+  return hand.addScaledVector(V1.normalize(), room * K * near * laid);
 }
 
 // While spanning, both hands follow the string on either side of the rail.
@@ -1450,12 +1461,12 @@ export class PeopleArt {
   private jaws = new Map<string, THREE.Matrix4 & { ghost?: number }>();
   /** The muzzle of the bear that has the next person drawn on the ground. */ nose?: THREE.Vector3;
   /** What the warg about to be drawn has hold of. */
-  hunt?: Hunt; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** Ticks since the paw of a zombie bear struck him dead and threw him back. */ mauled?: number; /** 1 while a dying body drops through the air. */ air = 0; /** The same while it hangs limp over a rail and slides off it. */ slump = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The deck they hold up. */ roof?: Roof; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, back: 0, thick: false };
+  hunt?: Hunt; /** How far somebody has looked up at a rock that comes down on him, 0 to 1. */ dread = 0; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** Ticks since the paw of a zombie bear struck him dead and threw him back. */ mauled?: number; /** 1 while a dying body drops through the air. */ air = 0; /** The same while it hangs limp over a rail and slides off it. */ slump = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The deck they hold up. */ roof?: Roof; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, back: 0, thick: false };
   /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still. `up` is the height it left from; `lay` turns its long side to the ground. */
   private thrown(out: THREE.Matrix4, w: Fate, up: number, K = 1, i = 0, lay = PI / 2, push = 1, roll = 0, spin = 1 + Math.floor(hash(w.tick * 17 + Math.round(w.yaw * 50) + i * 101, 4) * 2)) {
     const { x, y, z, a, u, key: k } = tossed(w, this.tick, up, K, i, push);
     // a shield a warg knocks up has turned over once by the middle of its way and comes down flat, or it would be seen to stand on its point
-    EW.set(spin ? (lay + PI * spin) * (i === 33 && (w.maul || w.flat) ? Math.min(1, u * 1.7) : u) : lay + (lay ? .75 : -.5) * Math.sin(PI * Math.min(1, u * 1.25)), spin ? a : a + (lay ? 2.4 : roll < 0 || w.slow === 6 ? 1.5 * PI /* a bow, or whatever a log knocked loose, comes to lie across: end on it would seem to stand upright */ : 2 * PI /* it ends pointing away from them */) * u, (hash(k, 5) - 0.5) * (1.4 * Math.sin(PI * u) + (i === 33 ? .16 * u : 0) /* no two in one plane */) + roll * u, 'YXZ');
+    EW.set(spin ? (lay + PI * spin) * (i === 33 && (w.maul || w.flat) ? Math.min(1, u * 1.7) : u) : lay + (lay ? .75 : -.5) * Math.sin(PI * Math.min(1, u * 1.25)), spin ? a : a + (lay ? 2.4 : w.half && w.swung ? .9 * Math.sin(w.yaw) /* flat round him, it would go through him */ : roll < 0 || w.slow === 6 || w.half && w.driven ? 1.5 * PI /* a bow, or whatever a log knocked loose, comes to lie across: end on it would seem to stand upright */ : 2 * PI /* it ends pointing away from them */) * u, (hash(k, 5) - 0.5) * (1.4 * Math.sin(PI * u) + (i === 33 ? .16 * u : 0) /* no two in one plane */) + roll * u, 'YXZ');
     return out.makeRotationFromEuler(EW).scale(SV.setScalar(K)).setPosition(x, y - this.sink, z);
   }
   /** A head rolls on over the ground about its own middle, and an arm turns until its elbow bends along the ground: any other way the hand sticks up. */
@@ -1488,7 +1499,8 @@ export class PeopleArt {
     return out.makeRotationFromEuler(EW.set(PI / 2, at[2] + PI / 2, 0, 'YXZ')).scale(SV.setScalar(K)).setPosition(at[0] + mid * Math.cos(at[2]), g + Math.max(0.085, (m.dog ? .64 : .85) - 4.9 * s * s) - this.sink, at[1] - mid * Math.sin(at[2]));
   }
   /** The pole of a banner that has come off whoever bore it. */ private pole?: THREE.Matrix4;
-  private poleOf(fate: Fate, K: number) { this.pole = this.thrown(POLE, fate, 1, K, 57, PI / 2, .7); POLE.elements[13] += .2 * POLE.elements[9]; /* it was carried behind the back: lying, it would hang that far over the grass */ return POLE; }
+  /** It topples from upright, the way it is thrown, faster and faster until it lies. */
+  private poleOf(fate: Fate, K: number) { this.pole = this.thrown(POLE, fate, 1, K, 57, PI / 2, .7); const { a, u } = tossed(fate, this.tick, 1, K, 57, .7), way = V1.set(Math.sin(a), 0, Math.cos(a)); T.setFromMatrixPosition(POLE); POLE.makeRotationAxis(V2.set(way.z, 0, -way.x), PI / 2 * u * u).multiply(M3.makeRotationY(fate.at?.[3] ?? a)).decompose(V1, boardTurn, SV); /* out of the lean it was carried at */ PV.decompose(V1, boardQ, V2); const k = ease((this.tick - fate.tick) / 9); POLE.compose(V1.lerp(T, k), boardQ.slerp(boardTurn, k), SV.setScalar(K)); POLE.elements[13] += .2 * POLE.elements[9]; /* it was carried behind the back: lying, it would hang that far over the grass */ return POLE; }
   /** The whole hoist follows the pole, however far that has gone over, and the fly the wind. It stays on it, and lies on the ground beside it. */
   private flag(pole: THREE.Matrix4, windYaw: number, K: number, c: THREE.Color) {
     V1.set(0, 1.78, -.2).applyMatrix4(pole); B2.setFromMatrixColumn(pole, 1).normalize(); const over = 1 - seg(Math.abs(B2.y), .1, .6);
@@ -1560,7 +1572,7 @@ export class PeopleArt {
   private bites(h: Hunt, f: Fate, feet: THREE.Matrix4, tick: number) {
     // It faces what it has hold of, then turns with the rest of the body.
     const from = f.maul!.from, end = f.off ? f.tick : from + WRING, e = feet.elements, dx = h.x - e[12], dz = h.z - e[14], aim = Math.atan2(dx, dz), by = aim - Math.atan2(e[8], e[10]);
-    const turn = Math.atan2(Math.sin(by), Math.cos(by)) * (1 - ease((tick - end) / 22)) * ease((tick - from + 4) / 6);
+    const turn = faces(h, by) * (1 - ease((tick - end) / 22)) * ease((tick - from + 4) / 6);
     if (Math.abs(turn) > 0.01) feet = TUGGED.copy(feet).multiply(M3.makeRotationY(turn));
     const bite = this.bite; bite.haul = haul(f, tick) * (1 - ease((tick - end) / 6)); bite.shake = wring(f, tick); bite.back = backed(f, Math.min(tick, end)); bite.yank = f.off ? ease((tick - end + 1) / 4) * (1 - ease((tick - end - 5) / 20)) : 0;
     bite.thick = f.maul!.part === 'body' || f.maul!.part === 'head';
@@ -1755,6 +1767,7 @@ export class PeopleArt {
     if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
     if (this.whirl[1]) flail(this.whirl[0], this.whirl[1], seed);
+    if (this.dread) looksUp(this.dread, !!L.shield);
     if (!down && raise) shieldUp(type === 'shield', raise, lock);
     if (crossing) balance(crossing, K, seed);
     if (ascent) plantBoots(ascent, feet, K);
@@ -2126,6 +2139,8 @@ export class PeopleArt {
       const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', shin = lost === leg || this.torn(leg), sleeve = lost === arm || this.torn(arm); if (solved && !grip) M2.copy(LEG[r ? 0 : 1].shin); else { joint(M2, M1, 0, -0.41, 0, knee); gait?.hang(M2, r ? 'shR' : 'shL', M1, r ? 'thR' : 'thL'); }
       if (m?.part !== leg /* the teeth are in the shin */) this.marks(leg, 0, M1, -0.1, -0.34, 0.088); if (shin) { this.sever(M2, !!actor, leg); if (!actor && fate) this.severed(M2, fate!, 0.5 * K, K); } else if (fate && tick >= fate.broken[leg]!) this.snapped(M2, M1, tick - fate.broken[leg]!, fate.tick + s, fate.broken[leg] === fate.landed ? s : 0);
       if ((down || flop > .01) && floor !== undefined && this.logs?.n && !halved && !shin) { pushOut(M1, M2, solved && !grip ? LEG[r ? 0 : 1] : undefined, this.logs, w.clear, r ? 0 : 1, K, Math.min(ticks, dt * 60), jumped, fate?.slow === 6 ? seg(tick - fate.tick, 2, 7) : 0 /* not from when it presses them: that is only known once it has */); if (actor) actor.bone(r ? 4 : 8, M1); }
+      if (fate?.stones && !shin) offWall(M1, M2, solved && !grip ? LEG[r ? 0 : 1] : undefined, fate.stones, K);
+      if (!r) { LEFT.copy(M1); CALF.set(0, -.2, 0).applyMatrix4(M2); }
       if (fate && !shin && tick >= fate.broken[leg]!) this.shard(M1, -.39, fate.tick + s, s, fate); // where a log has pushed the leg to by now
       if (halved && actor) { HALF[r ? 1 : 3].copy(M2); actor.shin(r, joint(M3, PV, s * 0.1, -0.02, 0).scale(SV.setScalar(1e-3)), 0); }
       else if (actor) actor.shin(r, M2, r ? P[RA] : P[LA], solved && !grip && !shin ? LEG[r ? 0 : 1] : undefined);
@@ -2162,7 +2177,7 @@ export class PeopleArt {
         T.set(0, -FA, 0).applyMatrix4(M2);
         T.y = mix(T.y, floor + K * (r && type === 'troll' ? .16 : .085), laid);
         if (!r && shoves < 1 && this.nose) fendOff(T, M1, this.nose, tick, (1 - shoves) * seg(flop, .2, .9), K);
-        clearOf(T, M1, PV, s, laid, K).applyMatrix4(INV.copy(PV).invert()); bend = comeTo(M1, s, shoulder, seg(landed, 0, .3), bend, laid);
+        clearOf(T, M1, PV, s, laid, K, fate?.slow === 6 ? .46 : .22 /* swept off their feet they throw the arms out ahead, round by the side */).applyMatrix4(INV.copy(PV).invert()); bend = comeTo(M1, s, shoulder, seg(landed, 0, .3), bend, laid);
       }
       if (down && floor !== undefined && !caught && (r || !holding)) bend = offFloor(M1, s, shoulder, bend, floor, K);
       if (!r && holding) {
@@ -2270,7 +2285,7 @@ export class PeopleArt {
       M3.setPosition(O.setFromMatrixPosition(HR));
       this.put('sword', M3, null);
     } else if (L.right && !(code === ANIM.crank)) { if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * (code === ANIM.shoot ? clamp(P[GS], 0, 1.05) : code === ANIM.move ? 1 : 0)); if ((!w.slung || L.right !== 'hammer' || code === ANIM.repair) && !lying?.old) this.put(L.right, lying ? HR : arms, null); pen.bite = bite; }
-    if (L.right === 'sword' && !halved) this.put('scabbard', sheath(M3, K, down), null);
+    if (L.right === 'sword' && !halved) this.put('scabbard', sheath(M3, K, down ? Math.max(.01, undone) : 0, fate, floor), null);
     if (code === ANIM.capture && bell) {
       V1.setFromMatrixPosition(HR); V2.setFromMatrixPosition(HL);
       pen.tint(CORD);

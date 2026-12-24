@@ -63,10 +63,10 @@ export function golemScene(g: Show, only: string) {
       if (only === 'trap') a[0] -= 2.3 * Math.min(1, Math.max(0, (5.6 - t) / 1.9)); // clear of the log until it has swung
       if (only === 'trap') { a[2] += .55 * e(t, 2.1, 2.5) * (1 - e(t, 3.8, 4.6)); if (t > 2.1 && t < 3.6) a[8] = ANIM.shield + .5; } // the crash makes him start back behind his shield
       if (s > -2.3 && s < .1) a[8] = ANIM.shield + .5; if (only === 'crawl') a[2] -= .55 * (1 - e(s, -2.25, -1.75)); // the fist comes down at his toes: he gives ground and gets his shield up
-      a[2] += .4 * e(s, -.7, -.3); const h = held(Math.min(t, off)), late = Math.max(0, t - off - FLY), slide = .25 * (1 - Math.exp(-5 * late)); for (let i = 0; i < 3; i++) a[i] += (h[i] - a[i]) * caught;
+      if (s > -1.25 && s < .1) a[8] = ANIM.cower + .5 * (.4 + .6 * e(s, -1.25, -.85) - .4 * e(s, -.04, .1)); a[2] += .28 * e(s, -1.3, -.95) + .3 * e(s, -.7, -.35); const h = held(Math.min(t, off)), late = Math.max(0, t - off - FLY), slide = .25 * (1 - Math.exp(-5 * late)); for (let i = 0; i < 3; i++) a[i] += (h[i] - a[i]) * caught;
       a[0] += 2.1 * (fly + slide); a[2] += 1.9 * (fly + slide); a[1] += up * fly - 4.9 * fly * fly;
-      tip(a, [0, 1, 0], -1.2 * e(t, off - .16, off + .2)); tip(a, [1, 0, 0], .3 * e(s, -.9, -.4) * (1 - e(s, 0, .15)) + .36 * caught * (1 - e(t, off - .1, off + .1))); tip(a, [0, 0, 1], .3 * caught * (1 - e(t, off - .14, off)) - 1.5 * air ** .8 + (caught && !air ? .1 * Math.sin(s * 19) : 0)); // he backs away behind his shield, hangs in the arm with his heels kicking, and comes down on his back
-      if (t > off - .1) a[8] = ANIM.cower + .5; if (fly) a[9] = .3; // nobody is on guard in the air: he curls up
+      tip(a, [0, 1, 0], -1.2 * e(t, off - .16, off + .2)); tip(a, [1, 0, 0], .3 * e(s, -.9, -.4) * (1 - e(s, 0, .15)) + .36 * caught * (1 - e(t, off - .1, off + .1))); tip(a, [0, 0, 1], .3 * caught * (1 - e(t, off - .14, off)) + (caught && !air ? .1 * Math.sin(s * 19) : 0)); tip(a, [.36, 0, .93], 1.5 * air ** .8); // he sees it come, goes down behind his shield and backs away, kicks and pushes in its grip, goes over backwards in the air and comes down on his back
+      if (s >= .1 && !fly) a[8] = ANIM.climb + s * 1.7 % 1 * .999; if (fly) { a[8] = ANIM.move; a[7] = 1; a[9] = .45; } // nobody is on guard in the air: he flails, and lies where he falls
     });
 
     const slot = (who: string) => g.make().bodies.findIndex(b => b.id === who); g.blows.push({ tick: tickOf(hit), from: slot(id), to: slot(foe), bash: true, result: 'hit', pos: [0, 1, at(t0)[0] + 2.4] });

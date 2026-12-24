@@ -113,3 +113,9 @@ test('he lands with his back up, steps clear, and only then reaches over his sho
   const wide: number[] = [], head: number[] = []; for (let t = off; t < off + 280; t += 6) { const m = s.draw(t); wide.push(new T.Vector3().setFromMatrixColumn(m.skeleton.bones[s.rig().id.chest].matrixWorld, 0).length()); head.push(s.joint('head').y); }
   const span = (a: number[]) => Math.max(...a) - Math.min(...a); if (process.env.SHOW) console.log(span(wide), span(head)); assert.ok(span(wide) > .06, `its ribs move ${(span(wide) * 100).toFixed(1)} %`); assert.ok(span(head) > .05, 'its head is a stone');
 });
+
+test('riding on the walking beast no two riders go down at the knees at the same footfall, and all of them go deep', () => {
+  const dip = POSTS.map(([x, z]) => { let low = 9, high = -9, at = 0; for (let i = 0; i < 50; i++) { const k = sway({ id: 'd', u: 0, dead: -1, phase: i / 100, going: 1 }, x, z, new Float32Array(3), .4)[2]; if (k > high) { high = k; at = i / 50; } low = Math.min(low, k); } return { deep: high - low, at }; });
+  if (process.env.SHOW) console.log('knees', dip.map(d => d.deep.toFixed(2) + '@' + d.at)); for (const d of dip) assert.ok(d.deep > .3, `his knees give ${d.deep.toFixed(2)}`);
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) { const d = Math.abs(dip[a].at - dip[b].at); assert.ok(Math.min(d, 1 - d) > .2, `${a} and ${b} are ${Math.min(d, 1 - d).toFixed(2)} of a step apart`); }
+});

@@ -21,7 +21,7 @@ const BITE: Blow[] = [ // lopsided: one paw comes over the top and hooks down ac
   /* follow */ { y: .16, z: -.06, pitch: -.72, yaw: -.2, flex: .1, bend: -.2, twist: -.12, neck: .16, head: .14, headYaw: .2, headRoll: -.3, ears: 1, near: [-.2, 1.15, .74, .3, .2], off: [-.02, 1.05, .66, .3, .2] },
 ];
 const SWIPE: Blow[] = [
-  /* wind */ { y: .28, z: -.08, pitch: -1.06, yaw: .55, bend: .3, twist: .52, roll: -.16, neck: .3, head: .1, headYaw: -.45, headRoll: .3, near: [.62, 1.7, -.1, .7, .5], off: [.1, 1.05, .42, .7, .5] },
+  /* wind */ { y: .28, z: -.08, pitch: -1.06, yaw: .55, bend: .3, twist: .6, roll: -.16, neck: .3, head: .1, headYaw: -.45, headRoll: .3, near: [.62, 1.7, -.1, .7, .5], off: [.1, 1.05, .42, .7, .5] },
   /* reach */ { y: .28, pitch: -1.02, yaw: .3, bend: .16, twist: .3, roll: -.08, neck: .22, head: .02, headYaw: -.24, headRoll: .2, near: [.66, 1.6, .5, .1, 0], off: [.12, .95, .6, .3, .2] },
   /* strike */ { y: .24, pitch: -.92, yaw: -.46, bend: -.24, twist: -.5, roll: .1, neck: .16, head: -.04, headYaw: .46, headRoll: -.16, near: [-.28, 1.4, .8, .15, .1], off: [.12, 1.1, .5, .4, .3] },
   /* across */ { y: .2, z: -.04, pitch: -.8, yaw: -.75, bend: -.36, twist: -.6, roll: .16, neck: .12, head: -.02, headYaw: .65, headRoll: -.24, near: [-.92, 1.2, .6, .35, .3], off: [.14, 1, .46, .3, .2] },
@@ -29,7 +29,7 @@ const SWIPE: Blow[] = [
 ];
 /** The other paw comes over the top: it rears higher, the hips stay behind while the shoulders wind up over them, and it hacks down across him to the ground. */
 const HACK: Blow[] = [
-  /* wind */ { y: .34, z: -.1, pitch: -1.12, yaw: -.06, bend: -.12, twist: .62, roll: -.3, neck: .5, head: .2, headYaw: -.2, headRoll: .1, near: [.34, 2.15, .1, 1.1, .8], off: [.2, 1.2, .7, .5, .3] },
+  /* wind */ { y: .34, z: -.1, pitch: -1.12, yaw: -.06, bend: -.12, twist: .7, roll: -.3, neck: .5, head: .2, headYaw: -.2, headRoll: .1, near: [.34, 2.15, .1, 1.1, .8], off: [.2, 1.2, .7, .5, .3] },
   /* reach */ { y: .36, z: -.06, pitch: -1.14, yaw: .1, bend: 0, twist: .34, roll: -.22, neck: .4, head: .1, headYaw: -.12, headRoll: .06, near: [.26, 2.1, .46, .5, .2], off: [.22, 1.05, .64, .3, .2] },
   /* strike */ { y: .22, pitch: -.88, yaw: -.2, bend: -.1, twist: -.46, roll: .24, neck: .1, head: 0, headYaw: .26, headRoll: -.2, near: [-.22, 1.4, .8, .2, .1], off: [.24, .8, .48, .5, .4] },
   /* across */ { y: .1, z: -.02, pitch: -.62, yaw: -.4, bend: -.3, twist: -.66, roll: .34, neck: .02, head: .04, headYaw: .4, headRoll: -.3, near: [-.5, .8, .72, .3, .2], off: [.2, .6, .46, .5, .4] },
@@ -48,15 +48,17 @@ export const picks = (n: number) => n % 5 === 4 ? n & 1 ? .85 : .95 : n & 1 ? .2
 /** The jaws, or a forepaw, and which: 1 the left, -1 the right. */
 const jaws = (pick: number) => pick > .8, which = (pick: number) => pick > .9 || pick > .4 && pick <= .8 ? -1 : 1;
 /** Down on its haunches before it goes up. */
-const COIL: Shape = { y: -.16, z: -.16, pitch: -.08, flex: .3, neck: .1, head: -.14 };
+const COIL: Shape = { y: -.2, z: -.2, pitch: -.1, flex: .4, neck: -.05, head: -.2 };
 /** The part of a blow at which both forepaws are on the ground again. Until then its weight is on the hind paws alone. */
 export const SLAM = .8;
+const from: number[] = [];
 /** One blow, `u` from 0 to 1. It lands at .55 whichever it is: a paw from the left, a paw from the right, or the jaws. */
 export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: number) {
   if (!u) return;
   const give = s(u, SLAM - .03, SLAM + .04) * (1 - s(u, SLAM + .05, .99)) * active; p.y -= .06 * give; p.pitch += .05 * give; p.head -= .16 * give; p.neck -= .26 * give; // its weight comes down through the elbows
-  add(p, rig, COIL, s(u, 0, .09) * (1 - s(u, .11, .26)) * active);
-  const load = s(u, .07, .32), high = s(u, .34, .47), hit = s(u, .46, .55), through = s(u, .6, .72), home = clamp((u - .59) / (SLAM - .59), 0, 1) ** 2, side = which(pick);
+  add(p, rig, COIL, s(u, 0, .11) * (1 - s(u, .15, .36)) * active);
+  const load = s(u, .1, .45), high = s(u, .4, .49), hit = s(u, .46, .55), through = s(u, .6, .72), home = clamp((u - .59) / (SLAM - .59), 0, 1) ** 2, side = which(pick);
+  const last = side > 0 ? 1 : 0; from.splice(0, 7, ...p.paw[last]);
   if (jaws(pick)) {
     // It pulls up, throws itself in, and once it has hold it tears from side to side with its whole forehand.
     const lunge = s(u, .4, .54), shake = Math.sin((u - .56) * 44) * s(u, .56, .61) * (1 - s(u, .78, .94));
@@ -71,6 +73,8 @@ export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: 
     p.paw[i][0] -= .1 * (hit - past) * active; // a shield is on his left arm
     p.jaw += active * load * (1 - home) * (.95 - p.jaw);
   }
+  // The paw it strikes with leaves the ground first. It heaves itself up off the other one.
+  if (u < .45) { const w = s(u, .21, .45) / Math.max(load, .001); for (let j = 0; j < 7; j++) p.paw[last][j] = from[j] + (p.paw[last][j] - from[j]) * w; }
 }
 /** Nose ahead of the middle of the body as it stands. */
 const NOSE = 1.36, tip = new T.Vector3();
@@ -96,7 +100,7 @@ export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number
   p.roll += (.11 * sag - .05 * kick) * go * free; p.twist += .12 * sag * go * free; p.yaw += .05 * Math.sin(TAU * q.phase) * go * free;
   if (bad.air >= 0) { const w = Math.sin(Math.PI * bad.air) * go * free; p.paw[0][0] += .1 * w; p.paw[0][1] *= 1 - .45 * w; p.paw[0][3] += .35 * w; p.paw[0][4] += .4 * w; }
   // Running, the whole back closes over the hind paws and is thrown open again.
-  p.flex += (.5 * Math.cos(TAU * (q.phase - .95)) - .04) * run * go * free; p.pitch += .05 * Math.sin(TAU * (q.phase - .95)) * run * go * free;
+  const gather = TAU * (q.phase - .95); p.flex += (.68 * Math.cos(gather) - .04) * run * go * free; p.pitch += .11 * Math.sin(gather) * run * go * free; p.y -= H * .07 * Math.cos(gather) * run * go * free;
   // It never finds an even beat: some strides lurch, some hang.
   const n = Math.floor(t * .8), u = t * .8 - n, odd = lerp(hash(n, 71), hash(n + 1, 71), s(u, 0, 1)) - .5;
   p.x += .06 * odd * go * free; p.roll += .1 * odd * go * free; p.bend += .14 * odd * free;
@@ -267,9 +271,11 @@ const planted: Planted[] = [0, 1, 2, 3].map(() => ({ v: 0, up: 0, held: false, s
 export function paws(W: Way, d: number) {
   const n = read(W.d, W.n, d);
   for (let i = 0; i < 4; i++) {
-    const q = planted[i], odd = (i === 0 || i === 3 ? 0 : 1) ^ W.lead, late = i < 2 ? -.06 : .1, half = .33;
+    const q = planted[i], odd = (i === 0 || i === 3 ? 0 : 1) ^ W.lead, late = i < 2 ? -.1 : .1;
     // strokes are counted from one reach of this paw to the next
-    const t = Math.min(n, W.let), m = 2 * Math.round((t - odd - late) / 2) + odd, u = (t - late - m + half) / (2 * half);
+    const t = Math.min(n, W.let), m = 2 * Math.round((t - odd - late) / 2) + odd;
+    // on the face it reaches quickly and sets its claws, and only then the body heaves itself up
+    const half = W.up && m < read(W.d, W.n, W.up[1]) - 1.5 ? .2 : .33, u = (t - late - m + half) / (2 * half);
     if (u <= 0) { q.v = hold(W, i, m - 1); q.up = 0; q.held = true; q.stroke = m - 1; }
     else if (u >= 1) { q.v = hold(W, i, m + 1); q.up = 0; q.held = true; q.stroke = m + 1; }
     else { // where the next grip is the one it has, as on the edge it hauls itself over, the paw stays on it instead of pawing the air
@@ -293,17 +299,19 @@ function bow(xs: readonly number[], ys: readonly number[], x: number) {
 }
 const GROUND = -9, SWING = [0, 0, 0, 0, 0, 0, 0], times = [0, 0, 0, 0, 0, 0, 0];
 /** The way down over what `cling` has laid down, `t` seconds since the landing. `a` is how far its nose was up before.
- *  Its chest goes out over the edge, the hind legs push off, and it falls with the forepaws held out for the ground. They take the weight, the chest dips between them, and the hind paws come down after. */
+ *  It tips over the edge, shoulders and forepaws first, slowly and then faster. Its rump gets no higher than it stood: the hind legs shove it outwards, not up. The forepaws take the weight, the chest dips between them, and the hind paws come down after. */
 function clamber(W: Way, L: Leap, rig: BeastRig, t: number, a: number) {
-  const p = wall, A = L.air, big = s(L.high, .5, 1.5), drop = Math.max(.15, L.high - .55), T = Math.min(Math.sqrt(2 * drop / TUNE.gravity), A - .25), off = TOUCH - T, P = off + A;
+  const p = wall, A = L.air, big = s(L.high, .5, 1.5), crest = L.high + TALL - .1, low = Math.min(1, crest - .1), H = crest - low, g = TUNE.gravity;
+  // it is already going down at `v` as the paws leave the edge, and free fall takes it on from there
+  const v = Math.min(1.4, .8 * H), w = v / 2, T = Math.min(A - .25, (Math.sqrt(w * w + 2 * g * Math.max(.02, H - v * (A + TOUCH) / 2)) - w) / g), off = TOUCH - T, P = off + A, sinks = H - v * T - g * T * T / 2;
   const c = W.fold.edge.length - 1, e = W.fold.at.indexOf(W.fold.edge[c]), x = W.fold.x[e], z = W.fold.z[e], edge = L.low + L.high;
-  const on = s(t, -A, -A + .14), out = clamp((t + A) / P, 0, 1), fall = clamp((t - off) / T, 0, 1), air = s(t, off - .12, off + .06) * (1 - s(t, TOUCH - .02, TOUCH + .05)), sit = s(t, -A, -A + .4 * P) * (1 - s(t, off - .5 * P, off)), hit = s(t, TOUCH, TOUCH + .1) * (1 - s(t, LAND + .08, LAND + .42));
+  const on = s(t, -A, -A + .14), out = clamp((t + A) / P, 0, 1), fall = clamp(t - off, 0, T), air = s(t, off - .12, off + .06) * (1 - s(t, TOUCH - .02, TOUCH + .05)), sit = s(t, -A, -A + .4 * P) * (1 - s(t, off - .5 * P, off)), hit = s(t, TOUCH, TOUCH + .1) * (1 - s(t, LAND + .08, LAND + .42));
   // when: it gathers, goes out, pushes off, is half way down, strikes, stands on all four
   times[0] = -A; times[1] = -A + .4 * P; times[2] = off; times[3] = off + .5 * T; times[4] = TOUCH; times[5] = LAND; times[6] = LAND + .3;
   const put = (...v: number[]) => { for (let i = 0; i < 7; i++) SWING[i] = v[i]; return bow(times, SWING, t); };
-  const far = put(L.from, -.16, .5, .9, 1.22, 1.38, 1.45), crest = L.high + .47, low = Math.min(1, crest - .05), u = clamp((t - TOUCH) / .15, 0, 1), sunk = -2 * (crest - low) / T * .15;
-  const high = t < TOUCH ? lerp(lerp(L.high + TALL - .1, crest, s(out, .2, 1)), low, fall * fall) : t < TOUCH + .15 ? low + sunk * u * (1 - u) ** 2 + (.5 - low) * u * u * (3 - 2 * u) : lerp(.5, TALL, s(t, TOUCH + .15, LAND + .45));
-  const tip = lerp(a, -put(0, .1, .62, .84, .6, .08, 0) * lerp(.45, 1, big), on), sa = Math.sin(tip), ca = Math.cos(tip);
+  const far = put(L.from, -.04, .52, .9, 1.22, 1.38, 1.45), u = clamp((t - TOUCH) / .15, 0, 1), sunk = -(v + g * T) * .15;
+  const high = t < TOUCH ? crest - sinks * out * out - v * fall - g * fall * fall / 2 : t < TOUCH + .15 ? low + sunk * u * (1 - u) ** 2 + (.5 - low) * u * u * (3 - 2 * u) : lerp(.5, TALL, s(t, TOUCH + .15, LAND + .45));
+  const tip = lerp(a, -put(0, .2, .95, .98, .6, .08, 0) * lerp(.45, 1, big), on), sa = Math.sin(tip), ca = Math.cos(tip);
   place.addScaledVector(Y, TALL).lerp(goal.set(x + W.sin * far, L.low + high, z + W.cos * far), on);
   Z.set(W.sin * ca, sa, W.cos * ca); Y.set(-W.sin * sa, ca, -W.cos * sa); place.addScaledVector(Y, -TALL);
   for (const n of CH) wall[n] *= 1 - .8 * on;
@@ -319,7 +327,9 @@ function clamber(W: Way, L: Leap, rig: BeastRig, t: number, a: number) {
     } else { // they stand on the edge until the body has gone out over it, trail behind it and swing in under it
       const from = -A + (.05 + .12 * late) * P, go = off + .04 * late, to = LAND + .05 * late, step = Math.sin(Math.PI * clamp((t - from) / .12, 0, 1)); loose = s(t, go - .1, go + .08) * (1 - s(t, to - .05, to)) + .5 * step; q.stroke = t < from ? GROUND + 1 : t < go ? GROUND + 2 : GROUND; q.held = t <= from || t >= from + .12 && t <= go || t >= to;
       feet[i].lerp(aim(-.09 - .05 * late, edge), s(t, from, from + .12)); feet[i].y += .07 * step;
-      if (t > go) { rel.copy(place).addScaledVector(X, side).addScaledVector(Y, .34 + .1 * late).addScaledVector(Z, h.z - .56); feet[i].lerp(rel, s(t, go, go + .14)).lerp(aim(.95 + .12 * late, L.low), s(t, to - .22, to)); }
+      if (t > go) { rel.copy(place).addScaledVector(X, side).addScaledVector(Y, .08 + .1 * late).addScaledVector(Z, h.z - .3); feet[i].lerp(rel, s(t, go, go + .1)).lerp(aim(.95 + .12 * late, L.low), s(t, to - .13, to));
+        // drawn off the edge and down past it, no heel goes into the stone
+        const foot = feet[i], by = Math.max(0, .34 * s(edge + .4 - foot.y, 0, .4) * s(t, go, go + .08) - (foot.x - x) * W.sin - (foot.z - z) * W.cos); foot.x += W.sin * by; foot.z += W.cos * by; }
     }
     if (on) { pads[i][0] = lerp(pads[i][0], flat + .06 + (front ? .35 : .9) * loose, on); pads[i][1] = lerp(pads[i][1], flat + (front ? .25 : .7) * loose, on); }
   }
@@ -341,9 +351,9 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /**
   for (const k of CH) p[k] = 0;
   const steep = Math.abs(sa), beat = Math.sin(Math.PI * n) * (W.lead ? -1 : 1), slip = Math.exp(-((((n / 5 + seed) % 1 - .5) / .04) ** 2)), now = tick / HZ + seed * 40;
   // Each heave comes up out of the bent hind legs: the rump sinks away from the stone between two of them and is driven up and in with the next.
-  const low1 = .5 + .5 * Math.cos(TAU * n), haul = a > 0 ? s(steep, .3, .8) : 0, hang = haul * low1 * s(place.y - low, .95, 1.35); p.z = -.1 * haul * low1 - .2 * hang; p.pitch = .2 * hang - .1 * haul * (1 - low1);
+  const low1 = .5 + .5 * Math.cos(TAU * n), haul = a > 0 ? s(steep, .3, .8) : 0, hang = haul * low1 * s(place.y - low, .95, 1.35); p.z = -.1 * haul * low1 - .2 * hang; p.pitch = .1 * hang - (W.up ? .2 - .1 * s(d, W.up[1] - .8, W.up[1] - .4) : .1) * haul * (1 - low1);
   // Hanging, it is out at arm's length with its hips away from the stone. The heave slams it in against the wall.
-  p.y = PRESS * (.45 + .55 * steep) + .1 * clear - .05 * haul * (1 - low1) + .16 * hang; p.slide = rig.hip * .07;
+  p.y = PRESS * (.45 + .55 * steep) + .1 * clear - .12 * haul * (1 - low1) + .1 * hang; p.slide = rig.hip * .07;
   // The shoulder of the reaching paw goes up with it, the hips swing the other way.
   p.x = -.05 * beat; p.yaw = .07 * beat; p.bend = -.2 * beat; p.roll = .07 * beat; p.twist = .12 * beat; p.flex = .17 * Math.cos(TAU * n) + haul * (.16 * low1 - .12 * (1 - low1)) + .45 * clear - .1 * s(nook, 0, 1);
   p.neck = -.2 - .3 * hang + .16 * haul * (1 - low1) - .34 * s(nook, .2, 1) + .25 * clear * Math.sign(a); p.head = -.14 - .3 * s(nook, .2, 1) + .5 * Math.max(0, -sa) * -1;

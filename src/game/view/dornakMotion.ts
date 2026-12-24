@@ -27,8 +27,8 @@ const NAME = new Map(Object.entries(DORNAK_POSE).map(([k, v]) => [v, k as keyof 
 type Shape = NonNullable<Parameters<typeof add>[2]>;
 /** Named poses. The snout is `jaw`: above 0 it curls in under the head, below 0 it is raised. */
 const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinch', Shape> = {
-  back: { y: -.34, z: -1.02, pitch: -.31, flex: .3, neck: .42, head: .46, jaw: 1.5, ears: .8, tail: -.78 },
-  drive: { y: -.12, z: .46, pitch: .075, flex: -.16, neck: .13, head: .2, jaw: 1.7, ears: 1, tail: .5 },
+  back: { y: -.36, z: -1.2, pitch: -.36, flex: .3, neck: .42, head: .46, jaw: 1.5, ears: .8, tail: -.84 },
+  drive: { y: -.12, z: .56, pitch: .075, flex: -.16, neck: .13, head: .2, jaw: 1.7, ears: 1, tail: .5 },
   low: { y: -.08, pitch: .02, neck: .26, head: .3, jaw: 1.1, ears: .8 },
   high: { y: .03, z: .1, pitch: -.05, neck: -.2, head: -.36, jaw: .5, ears: .8 },
   roar: { y: .02, z: -.12, pitch: -.07, flex: -.08, neck: -.24, head: -.42, jaw: -2.1, ears: .6, tail: .3 },
@@ -38,7 +38,7 @@ const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinc
 /** How far it lies over in the end, how many seconds after its flank its head strikes the ground, and how far out from its middle the boards lie. */
 const LEANS = 1.52, NODS = .12, CLEAR = 1.35;
 /** How long the platform takes to break up, in seconds. */
-const BREAKS = 17 / HZ;
+const BREAKS = 13 / HZ;
 /** How far its legs have stopped propping it up. They give way under it at the end of the fall, so that it is the trunk that strikes the ground. */
 const slack = (dead: number) => s(dead, FALLS / HZ - .4, FALLS / HZ);
 /** A foreleg folded under it, standing on the wrist, and a leg lying loose. Out, up, forward, heel, toes. */
@@ -62,17 +62,17 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
   if (k === 'ram') {
     // Back over the hind legs, head down, then through the forelegs. The blow runs back along the body and rocks the platform.
     // It is fastest as it strikes: the wall stops it, not its own legs.
-    const surge = clamp((u - .37) / (LANDS - .37), 0, 1) ** 1.9;
+    const surge = clamp((u - .37) / (LANDS - .37), 0, 1) ** 2.3;
     add(p, rig, POSE.back, w * (.8 * s(u, .03, .28) + .2 * s(u, .2, .4)) * (1 - surge)); add(p, rig, POSE.drive, w * surge * (1 - s(u, .68, .92)));
     // It goes through the body from behind: the haunches heave up first, then the back opens, and the neck stays down until the last moment and whips out into the blow.
-    const heave = w * swell(u, .35, .45, .46, LANDS), whip = w * swell(u, .42, .505, .51, LANDS); p.pitch += .17 * heave; p.flex += .14 * heave - .16 * whip; p.neck += .1 * whip; p.tail += .1 * heave;
+    const heave = w * swell(u, .35, .45, .46, LANDS), whip = w * swell(u, .42, .505, .51, LANDS); p.pitch += .22 * heave; p.flex += .16 * heave - .18 * whip; p.neck += .08 * whip; p.head -= .14 * whip; p.tail += .1 * heave;
     const q = t - LANDS * DEED.ram / HZ;
     if (q > 0) {
       const ring = (late: number, fast: number, dies: number) => q < late ? 0 : Math.exp(-(q - late) * dies) * Math.sin((q - late) * fast);
       // First the skull stops and all that is behind it comes on: the neck buckles to one side, the shoulders sink over the forelegs and the hump rides up.
-      const crush = w * s(q, 0, .06) * (1 - s(q, .1, .38)); jammed = crush; p.z += .24 * crush; p.y -= .2 * crush; p.flex += .24 * crush; p.neck -= .3 * crush; p.head -= .3 * crush; p.neckYaw += side * .3 * crush; p.headYaw -= side * .34 * crush; p.headRoll += side * .26 * crush; p.tail -= .25 * crush;
-      p.z -= w * (.17 * ring(.08, 13, 5) + .16 * swell(q, .1, .3, .5, 1)); p.breath += w * .045 * (swell(q, .3, .5, .55, .8) - swell(q, .6, .8, .85, 1)); p.neck += w * .16 * ring(0, 17, 6); p.head -= w * .2 * ring(.02, 17, 6);
-      p.flex += w * .15 * ring(.05, 16, 5); p.pitch -= w * .05 * ring(.07, 15, 4.5); p.y += w * .05 * ring(.05, 19, 5);
+      const crush = w * s(q, 0, .06) * (1 - s(q, .1, .38)); jammed = crush; p.z += .24 * crush; p.y -= .2 * crush; p.flex += .24 * crush; p.neck -= .5 * crush; p.head -= .45 * crush; p.neckYaw += side * .3 * crush; p.headYaw -= side * .34 * crush; p.headRoll += side * .26 * crush; p.tail -= .25 * crush;
+      p.z -= w * (.3 * ring(.08, 13, 5) + .34 * swell(q, .1, .26, .5, 1)); p.breath += w * .045 * (swell(q, .3, .5, .55, .8) - swell(q, .6, .8, .85, 1)); p.neck -= w * .34 * ring(0, 17, 6); p.head -= w * .4 * ring(.02, 17, 6);
+      p.flex += w * .26 * ring(.05, 16, 5); p.pitch += w * .2 * ring(.03, 15, 4.5); p.y += w * .1 * ring(.05, 19, 5);
       // then it shakes the blow out of its skull, slower and slower
       const shake = w * swell(q, .38, .55, .62, 1.02) * Math.sin((q - .38) * 19); p.headRoll += .3 * shake; p.headYaw += .16 * shake; p.neckYaw += .09 * shake; p.jaw += .3 * shake;
       // The tail comes on after everything else and whips, up and round, the tip last.
@@ -155,9 +155,9 @@ function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: num
     const late = clamp(.5 - side * PARTS[i].at.x / 1.48 + .2 * (h(11) - .5), 0, 1), q = crushed - BREAKS * late; if (q <= 0) continue;
     // thinnest side up, its length wherever it swung to
     const thin = half.x < half.y ? half.x < half.z ? 0 : 2 : half.y < half.z ? 1 : 2, long = half.x > half.z ? half.x > half.y ? 0 : 1 : half.z > half.y ? 2 : 1, lie = ground + half.getComponent(thin) + .012 * (i % 4);
-    const y0 = Math.max(at.y, lie), vy = (.5 + 2 * h(1)) * (1 - .9 * late), T1 = (vy + Math.sqrt(vy * vy + 19.6 * (y0 - lie))) / 9.8, u = Math.min(1, q / T1), after = Math.max(0, q - T1), slide = Math.min(q, T1) + .09 * (1 - Math.exp(-9 * after));
+    const y0 = Math.max(at.y, lie), vy = (.5 + 2 * h(1)) * (1 - .9 * late) - 2.6 * late, T1 = (vy + Math.sqrt(vy * vy + 19.6 * (y0 - lie))) / 9.8, u = Math.min(1, q / T1), after = Math.max(0, q - T1), slide = Math.min(q, T1) + .09 * (1 - Math.exp(-9 * after));
     // the way it flies: out from the flank and off to the nearer end, so the middle is left to those who fell there
-    const z0 = at.z - D.z, end = Math.sign(z0 || h(2) - .5), sway = h(5) * 3 - 1.5, far = side * at.x - CLEAR - half.getComponent(long) * Math.cos(sway), vx = far < 0 ? -far / T1 + 1.7 * h(3) ** 2 : .1 + 1.5 * h(3) ** 2 - .35 * far, vz = end * (.2 + 2.4 * h(4)) + (Math.abs(z0) < .7 ? end * (.75 - Math.abs(z0)) / T1 : 0);
+    const z0 = at.z - D.z, end = Math.sign(z0 || h(2) - .5), sway = h(5) * 3 - 1.5, far = side * at.x - CLEAR - half.getComponent(long) * Math.cos(sway), vx = (far < 0 ? -far / T1 + 1.7 * h(3) ** 2 : .1 + 1.5 * h(3) ** 2 - .35 * far) + 1.4 * late, vz = end * (.2 + 2.4 * h(4)) + (Math.abs(z0) < .7 ? end * (.75 - Math.abs(z0)) / T1 : 0);
     dir.setFromEuler(euler.set(0, sway + (long === 0 ? 0 : Math.PI / 2 * Math.sign(h(6) - .5)), 0)); turnQ.setFromAxisAngle(ahead, 0);
     if (thin === 0) turnQ.setFromAxisAngle(ahead, Math.PI / 2 * side); else if (thin === 2) turnQ.setFromAxisAngle(right, Math.PI / 2); dir.multiply(turnQ);
     const wide = () => Math.abs(O.set(0, 0, 0).setComponent(long, half.getComponent(long)).applyQuaternion(turn).x), in0 = side * at.x - wide(); turn.slerp(dir, u * u * (3 - 2 * u)); O.set(0, 0, 0).setComponent(long, 1); if (u < 1) turn.multiply(turnQ.setFromAxisAngle(O, TAU * u * Math.round(h(7) * 3 - 1.5)));
@@ -366,7 +366,7 @@ export class Dornaks {
       c.slung = s(u, .03, .08); const over = swell(u, 0, .05, .06, .12); c.left.lerp(O.set(.2, 1.42, .02), over);
       // bent low while the rail is at his knees, stretched out when it is over his head
       point.set(side * RAIL[0], RAIL[1], z).applyMatrix4(B.at).applyMatrix4(M2); const near = grip * (1 - s(point.y, .35, 1.35)), land = swell(u, .84, .89, .92, 1.04); // his knees take it, his back stays up: bent over he would butt it in the flank
-      c.lean = .1 + 1.2 * near + .06 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.35 * land + .25 * swell(u, .5, .62, .74, .84);
+      c.lean = .1 + 1.2 * near + .06 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.9 * land + .25 * swell(u, .5, .62, .74, .84);
       // the leg by the rail goes over first and then the other
       const one = swell(u, .12, .2, .26, .32), two = swell(u, .31, .38, .43, .5), l = side > 0 ? 1 : 0;
       // Then one boot stays on its foothold while he comes down past it, and the other finds the next one below

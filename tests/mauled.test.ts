@@ -3,22 +3,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
-import { newRecording, type Recording } from '../src/game/recording.ts';
+import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { driven } from '../src/game/view/mauled.ts';
+import type { Duel } from '../src/game/view/duels.ts';
 import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta, type Exchange } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 
 const KILL = 200, X = new Vector3(1, 0, 0);
 /** He stands at the origin and faces it, 1.7 m off. It strikes, and at KILL he is dead and goes over backwards the way the battle tips him. */
-function mauling(): Recording {
+function mauling(dies = true): Recording {
   const r = newRecording(1, { pieces: [], fastenings: [], units: [] } as never, { ...SCENARIOS.sandbox, terrain: [], moats: [], groups: [], impacts: [] });
   const body = (slot: number, id: string, type: string, side: string, dims: number[]) => ({ slot, id, type, side, dims, kind: 'unit', parent: null, born: 0, died: Infinity, frame: false, cut: [false, false] }) as never as BodyMeta;
   r.bodies = [body(0, 'guard-1', 'guard', 'home', [.27, .6, .27]), body(1, 'zombear-1', 'zombear', 'raid', [.34, .41, .34])];
   r.wounds = [{ tick: KILL, id: 'guard-1', by: 'zombear-1', part: 'body', how: 'cut', yaw: Math.PI, pitch: 0, last: true } as Wound];
   r.events = [{ tick: KILL, type: 'down', id: 'guard-1', other: 'zombear-1', contacts: [], observed: '', pos: [0, 1, 0] } as never];
   const blows = [{ tick: KILL - 34, from: 1, to: 0, bash: false, result: 'windup', pos: [0, .8, 1] }, { tick: KILL, from: 1, to: 0, bash: false, result: 'hit', pos: [0, .8, 1] }] as Exchange[];
+  if (!dies) { r.wounds = []; r.events = []; }
   for (let tick = 0; tick <= KILL + 200; tick += 3) {
-    const s = Math.max(0, tick - KILL) / 60, a = -1.5 * Math.min(1, s * s * 5 + s * .8), q = new Quaternion().setFromAxisAngle(X, a), u = (tick - KILL + 34) / 62, xf = new Int16Array(STRIDE * 2);
+    const s = dies ? Math.max(0, tick - KILL) / 60 : 0, a = -1.5 * Math.min(1, s * s * 5 + s * .8), q = new Quaternion().setFromAxisAngle(X, a), u = (tick - KILL + 34) / 62, xf = new Int16Array(STRIDE * 2);
     [[0, .27 + .6 * Math.cos(a), -.9 * (1 - Math.exp(-3 * s)), q, s ? ANIM.down : 0], [0, .77, 1.7, new Quaternion(0, 1, 0, 0), u > 0 && u < 1 ? ANIM.strike + u * .999 : 0]].forEach((v, i) => { const [x, y, z, t, code] = v as [number, number, number, Quaternion, number]; [x * QP, y * QP, z * QP, t.x * QQ, t.y * QQ, t.z * QQ, t.w * QQ, 0, code * QS / 2, QS].forEach((n, j) => { xf[i * STRIDE + j] = Math.round(n); }); });
     r.frames.push({ tick, n: 2, xf, exchanges: blows.filter(e => e.tick > tick - 3 && e.tick <= tick) } as never);
   }
@@ -54,4 +57,18 @@ test('with a bear inside its reach a guard does not hold his spear through its c
 test('thrown back he is drawn the same after a jump to that moment', () => {
   const r = mauling(), a = studio(r, true); let old = new Map<string, Matrix4>(); for (let t = KILL - 30; t <= KILL + 14; t++) old = new Map(a(t)); const cold = studio(r, true)(KILL + 14);
   for (const k of ['torso', 'spear']) if (old.has(k) && cold.has(k)) assert.ok(at(old.get(k)!).distanceTo(at(cold.get(k)!)) < .03, `${k} is ${at(old.get(k)!).distanceTo(at(cold.get(k)!))} m off`);
+});
+
+test('a paw he stands up to drives him back half a step, and he is on his mark again before the next one', () => {
+  const r = mauling(false), draw = studio(r, true), z = (t: number) => { const s = draw(t); return [at(s.get('torso')!).z, ...[...s].filter(([k]) => /^shin/.test(k)).map(([, m]) => new Vector3(0, -.42, 0).applyMatrix4(m).z)]; };
+  for (let t = KILL - 40; t < KILL - 1; t++) draw(t); const was = z(KILL - 1); let back = 0, boot = 0; for (let t = KILL; t < KILL + 24; t++) { const q = z(t); back = Math.max(back, was[0] - q[0]); boot = Math.max(boot, Math.min(was[1] - q[1], was[2] - q[2])); }
+  assert.ok(back > .4, `his chest goes back ${back.toFixed(2)} m`); assert.ok(boot > .15, `one boot stays within ${boot.toFixed(2)} m of where it was`); for (let t = KILL + 24; t < KILL + 60; t++) draw(t); assert.ok(Math.abs(z(KILL + 60)[0] - was[0]) < .15, 'he does not come back');
+  const m = draw(KILL + 12).get('torso')!.clone(), cold = studio(r, true)(KILL + 12).get('torso')!; assert.ok(at(m).distanceTo(at(cold)) < .04, `from cold he is ${at(m).distanceTo(at(cold)).toFixed(2)} m off`);
+});
+
+test('shoved back he keeps both boots out of the ground, and a second paw soon after the first does not snatch him forward', () => {
+  const r = mauling(false), draw = studio(r, true); for (let t = KILL - 40; t < KILL; t++) draw(t); let low = 9; for (let t = KILL; t < KILL + 60; t++) for (const [k, m] of draw(t)) if (/^shin/.test(k)) low = Math.min(low, new Vector3(0, -.42, 0).applyMatrix4(m).y);
+  assert.ok(low > .06, `an ankle is ${low.toFixed(2)} m above the ground`);
+  const two = mauling(false); two.frames.find(f => f.tick >= KILL + 20)!.exchanges = [{ tick: KILL + 20, from: 1, to: 0, bash: false, result: 'hit', pos: [0, .8, 1] }] as Exchange[];
+  let was = 0, jump = 0; for (let t = KILL; t < KILL + 70; t++) { const feet = new Vector3(); driven(two, indexOf(two), { facing: 0 } as Duel, 0, t, feet); jump = Math.max(jump, Math.abs(feet.z - was)); was = feet.z; } assert.ok(jump < .08, `he jumps ${jump.toFixed(2)} m`); assert.equal(was, 0);
 });
