@@ -51,7 +51,9 @@ const LIFT: Rows = [
 /** A foot goes back and the knees dip, the stone goes up past the face with the head out of its way, then the hips go first, the back foot comes through and he catches himself on it. */
 const HURL: Rows = [
   [0, .77, .18, -.24, 0, 0, -.05, .24, 0, .06, 0], [.07, .66, .1, -.08, -.05, 0, 0, -.1, .07, .06, 0], [.15, .5, -.06, .12, -.1, 0, -.1, -.34, 0, .06, 0], [.24, .62, -.1, -.2, -.08, 0, -.4, -.36, 0, .06, 0], [.33, .8, -.05, -.32, -.05, 0, -.5, -.36, 0, .06, 0], [.42, .82, .03, -.3, 0, 0, -.35, -.34, .01, .06, 0],
-  [.49, .82, .1, -.1, .06, 0, -.1, 0, .1, .06, 0], [.55, .81, .15, .16, .1, 0, .05, .2, .03, .06, 0], [.6, .76, .16, .36, .12, 0, .1, .22, 0, .05, 0], [.7, .66, .14, .5, .06, 0, -.1, .22, 0, .04, 0], [.82, .7, .1, .34, 0, 0, -.1, .22, 0, .03, 0], [.9, .76, .06, .2, 0, 0, 0, .14, .06, .04, 0], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+  [.49, .83, .15, .04, 0, 0, -.1, .06, .1, .06, 0], [.55, .84, .25, .3, 0, 0, -.05, .32, .02, .06, 0], [.62, .74, .32, .68, 0, 0, -.2, .36, 0, .04, 0], [.72, .6, .28, .9, 0, 0, -.45, .36, 0, .02, 0], [.82, .62, .24, .72, 0, 0, -.4, .36, 0, .02, 0], [.91, .72, .12, .36, 0, 0, -.1, .2, .07, .04, 0], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+/** How far both arms are up before his trunk, and the elbows' bend, from the moment the stone leaves the hands. */
+const AFTER: Rows = [[0, 2.4, .5], [.55, 2.5, .3], [.62, 2.25, .2], [.7, 1.75, .2], [.78, .95, .3], [.86, .4, .4], [1, .3, .45]];
 /** Right hand out, up and ahead: back low by the hip, wide round through whoever stands before him and on past the other hip. */
 const SWEEP: Rows = [[0, -.36, .5, .16], [.14, -.54, .5, -.04], [.3, -.7, .6, -.42], [.4, -.72, .62, -.42], [.47, -.86, .52, .08], [.51, -.56, .44, .5], [.55, .02, .42, .6], [.59, .42, .44, .54], [.66, .7, .52, .26], [.76, .74, .62, .02], [.87, .3, .56, .26], [1, -.36, .5, .16]];
 const SWAT: Rows = [
@@ -61,8 +63,8 @@ const SWAT: Rows = [
 export function giantLoads(p: number, hurling: boolean, sway: number, holds: number) {
   const r = stance(hurling ? HURL : LIFT, p); if (holds) { // the weight goes from foot to foot, and that is how he turns with it
     const s = Math.sin(sway * 5.5); stand(r[0] - .02 * Math.abs(s), r[1], r[2] + .04 * s, .06 * s, .07 * s, r[5], r[6], .05 * Math.max(0, s), r[8], .05 * Math.max(0, -s)); }
-  const after = hurling ? seg(p, .56, .68) * (1 - seg(p, .68, .84)) : 0, swung = hurling ? .6 * seg(p, .72, .86) * (1 - seg(p, .86, 1)) : 0;
-  arm(true, .3 - .4 * after - .5 * swung, .45, .25); arm(false, .3 - .35 * after - .4 * swung, .5, .25);
+  // both arms go out after it, long, then down past his knees, and hang there
+  const [fwd, bend] = hurling ? rowAt(AFTER, p) : [.3, .45]; arm(true, fwd, bend, .25); arm(false, fwd + .06, bend + .05, hurling ? .12 : .25);
 }
 /** One arm, like a man who sweeps a table clear. His weight goes back over the right foot and comes through with the hand. */
 export function giantSwats(p: number) {
