@@ -3,6 +3,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { ANIM, HZ, type BodyMeta } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, rootId, since, type Recording } from '../recording.ts';
+import { GIVES, manner, sprawls } from './aslide.ts';
 import { sole } from './contact.ts';
 import { flail, GL, GR, HP, HW, J, LE, LH, LK, LX, LZ, RE, RH, RK, RX, RZ, TP, TR, TY } from './people.ts';
 
@@ -10,19 +11,20 @@ const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, se
 /** Ticks for which a deck that has moved is watched. */
 const WATCH = 10 * HZ;
 const A = new Float32Array(POSE), B = new Float32Array(POSE), D = new Float32Array(POSE), Q = new Quaternion(), N = new Vector3(), P = new Vector3();
-/** slip: how far the balance is gone, 0 to 1. ahead, side: which way is down the slope, seen from him, side to his left. air: how free he falls. duck: how low he is under what comes down. */
-export interface Footing { slip: number; ahead: number; side: number; air: number; duck: number }
+/** slip: how far the balance is gone, 0 to 1. ahead, side: which way is down the slope, seen from him, side to his left. air: how free he falls. duck: how low he is under what comes down.
+ *  lie: how far he is off his feet, and how (see aslide.ts). slope: of the deck, radians. gap: how high it is over his soles. floor: how high the ground is right under him. */
+export interface Footing { slip: number; ahead: number; side: number; air: number; duck: number; lie: number; how: number; slope: number; gap: number; floor: number }
 /** The decks that have moved of late, and since when. The same list for everybody at one tick. */
 let of: Recording | undefined, at = -1, loose: { b: BodyMeta; from: number }[] = [];
-function moving(r: Recording, tick: number) {
+export function moving(r: Recording, tick: number) {
   if (r === of && tick === at) return loose; of = r; at = tick; loose = []; let first: Map<string, number> | undefined;
   for (let i = since(r.events, tick - WATCH); i < r.events.length && r.events[i].tick <= tick; i++) { const e = r.events[i]; if (e.type !== 'shift') continue; const id = rootId(e.id); if (!(first ??= new Map()).has(id)) first.set(id, e.tick); }
   if (first) for (const b of r.bodies) { if (b?.kind !== 'board' || tick < b.born || tick >= b.died) continue; const from = first.get(rootId(b.id)); if (from !== undefined) loose.push({ b, from }); }
   return loose;
 }
 /** Ticks for which a slide still tells: nobody stands straight up again the moment he has slid off. */
-const TELLS = 30, KEEP = 64, ROW = 5;
-/** What was read of late, by slot: the tick, slip, ahead, side and duck. Once the frame after a tick is there, that tick never reads differently. */
+const TELLS = 30, KEEP = 64, ROW = 7, DOWN = 14; // it takes him that many ticks to go down
+/** What was read of late, by slot: the tick, slip, ahead, side, duck, slope and gap. Once the frame after a tick is there, that tick never reads differently. */
 const reads = new WeakMap<Recording, Map<number, Float32Array>>(), row = new Float32Array(ROW);
 /** One tick by itself: how far the deck under him has gone, which way is down, and what is coming down on him. */
 function read(r: Recording, b: BodyMeta, t: number) {
@@ -37,18 +39,19 @@ function read(r: Recording, b: BodyMeta, t: number) {
     if (h > 1 && h < 3.2) out[4] = Math.max(out[4], seg(t, from + 2, from + 14) * (1 - seg(t, from + 80, from + 120)));
     if (Math.abs(h) > .5) continue; const flat = Math.hypot(N.x, N.z);
     // it tips, or it goes down under him all in one piece
-    const by = Math.max(seg(Math.acos(Math.min(1, N.y)), .24, .6), pose(r, d.slot, t - 5, frameAt(r, t - 5), B) ? seg((B[1] - D[1]) * HZ / 5, 1.2, 3) : 0); if (by <= out[1]) continue; const s = Math.sin(face), c = Math.cos(face), way = seg(flat, .05, .2) / Math.max(flat, .05); out[1] = by; out[2] = (N.x * s + N.z * c) * way; out[3] = (N.x * c - N.z * s) * way;
+    const by = Math.max(seg(Math.acos(Math.min(1, N.y)), .24, .6), pose(r, d.slot, t - 5, frameAt(r, t - 5), B) ? seg((B[1] - D[1]) * HZ / 5, 1.2, 3) : 0); if (by <= out[1]) continue; const s = Math.sin(face), c = Math.cos(face), way = seg(flat, .05, .2) / Math.max(flat, .05); out[1] = by; out[2] = (N.x * s + N.z * c) * way; out[3] = (N.x * c - N.z * s) * way; out[5] = Math.acos(Math.min(1, N.y)); out[6] = h;
   }
   return out;
 }
 export function footingOf(r: Recording | null | undefined, b: BodyMeta, tick: number, code: number): Footing | undefined {
   if (!r || b.slot < 0 || code === ANIM.down || code === ANIM.climb || code === ANIM.vault || !moving(r, tick).length) return;
-  const f: Footing = { slip: 0, ahead: 0, side: 0, air: 0, duck: 0 }; let sum = 0;
+  const f: Footing = { slip: 0, ahead: 0, side: 0, air: 0, duck: 0, lie: 0, how: manner(b.slot), slope: 0, gap: 0, floor: 0 }; let sum = 0, off = 0;
   // Every tick counts, and the older it is the less: he never changes over from one plank to the next, or from ducking to walking, at once.
-  for (let k = TELLS; k >= 0; k--) { if (tick < k) continue; const o = read(r, b, tick - k), w = o[1]; f.slip = Math.max(w, f.slip - 1 / TELLS); f.ahead = f.ahead * .85 + o[2] * w; f.side = f.side * .85 + o[3] * w; sum = sum * .85 + w; if (k < 12) f.duck += o[4] / 12; }
-  if (sum) { f.ahead /= sum; f.side /= sum; }
+  for (let k = TELLS + DOWN; k >= 0; k--) { if (tick < k) continue; const o = read(r, b, tick - k), w = o[1]; f.slip = Math.max(w, f.slip - 1 / TELLS); f.ahead = f.ahead * .85 + o[2] * w; f.side = f.side * .85 + o[3] * w; f.slope = f.slope * .85 + o[5] * w; f.gap = f.gap * .85 + o[6] * w; off = Math.max(b.animal ? 0 : seg(o[5], GIVES[f.how], GIVES[f.how] + .16), off - 1 / TELLS); if (k < DOWN) f.lie += off / DOWN; sum = sum * .85 + w; if (k < 12) f.duck += o[4] / 12; }
+  if (sum) { f.ahead /= sum; f.side /= sum; f.slope /= sum; f.gap /= sum; }
   if (f.slip && pose(r, b.slot, tick, frameAt(r, tick), A) && pose(r, b.slot, tick - 5, frameAt(r, tick - 5), D)) f.air = Math.min(1, 2 * f.slip) * seg((D[1] - A[1]) * HZ / 5, 1.6, 3.4);
-  return f.slip > .01 || f.duck > .01 ? f : undefined;
+  if (f.lie > 0 && pose(r, b.slot, tick, frameAt(r, tick), A)) for (const t of r.scenario.terrain) if (Math.abs(A[0] - t.c[0]) < t.h[0] && Math.abs(A[2] - t.c[2]) < t.h[2] && t.c[1] + t.h[1] <= A[1]) f.floor = Math.max(f.floor, t.c[1] + t.h[1]);
+  return f.slip > .01 || f.duck > .01 || f.lie > .005 ? f : undefined;
 }
 /** Of whoever is drawn next. */
 let now: Footing | undefined; export const takesFooting = (f?: Footing) => { now = f; };
@@ -56,6 +59,8 @@ let now: Footing | undefined; export const takesFooting = (f?: Footing) => { now
 export const strolls = () => now ? 1 - Math.max(now.slip, now.duck) : 1;
 /** And how much of his footing he has left. */
 export const treads = () => now ? 1 - now.slip : 1;
+/** Whoever slides down a deck is laid on it by aslide.ts and does not fold up as on the ground. */
+export const keeps = () => now ? 1 - now.lie : 1;
 export function scrambles(code: number, p: number, flop: number, time: number, seed: number) {
   if (!now) return; const { ahead, side, air } = now, on = 1 - flop, k = now.slip * on, set = (i: number, v: number, by: number) => { J[i] += (v - J[i]) * by; };
   const duck = code === ANIM.move ? now.duck * on * (1 - now.slip) : 0;
@@ -73,5 +78,6 @@ export function scrambles(code: number, p: number, flop: number, time: number, s
   const wild = 1 - .75 * claw; set(GR, 0, arms); set(GL, 0, arms);
   set(RX, -.3 + 1.1 * wild * s + claw * (1.15 * down - 1.35 * up), arms); set(LX, -.3 - 1.1 * wild * s + claw * (1.15 * down - 1.35 * up), arms);
   set(RZ, -1.25 + .3 * wild * c + claw * .55 * Math.max(0, side), arms); set(LZ, 1.25 + .3 * wild * c + claw * .55 * Math.min(0, side), arms); set(RE, -.3 - .3 * wild * Math.max(0, c), arms); set(LE, -.3 - .3 * wild * Math.max(0, -c), arms);
-  if (air) flail(time, air * on * Math.min(1, arms * 2), seed, .45);
+  if (air) flail(time, air * on * Math.min(1, arms * 2) * (1 - .6 * now.lie), seed, .45);
+  if (now.lie && on > .5) sprawls(now, time, seed);
 }

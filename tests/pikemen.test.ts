@@ -1,7 +1,7 @@
 // Pikemen as they are drawn: what runs onto the points drives them back, the points stay down once they are down, and no two carry a pike the same way.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Matrix4, Vector3 } from 'three';
+import { Line3, Matrix4, Vector3 } from 'three';
 import { RAPIER } from './lab.ts';
 import { D, yard, Simulation } from './people.lab.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
@@ -33,4 +33,27 @@ test('on the march every man carries his pike his own way, and it moves with his
   const all: number[][] = [[], [], []]; for (let t = 130; t < 320; t++) { up = []; see(t); if (t > 200) up.forEach((y, i) => all[i].push(y)); }
 const mean = all.map(x => x.reduce((a, b) => a + b, 0) / x.length), apart = Math.max(...mean) - Math.min(...mean); assert.ok(apart > .12, `the pikes are within ${apart.toFixed(3)} of each other`);
   for (const x of all) assert.ok(Math.max(...x) - Math.min(...x) > .08, 'the shaft bobs');
+  let air = 0; for (let t = 200; t < 320; t++) if (Math.min(...see(t)!.boots.map(b => b.y)) > .13) air++; assert.ok(air < 36, `off the ground for ${air} of 120 ticks: he trots with it`);
+});
+test('the first rank waits in a low lunge with a straight back, and the shafts of the second go past its helmets', async () => {
+  const r = fight([['footman', -.5, 7], ['footman', .5, 7.5], ['footman', 0, 8]], 700), first = await watch(r, 'pikeman-1'); let set = 0;
+  const a = new Float32Array(16), men = r.bodies.filter(b => b?.type === 'pikeman'); let near = 9, seen = 0; const eyes = await Promise.all(men.map(b => watch(r, b!.id))), shafts: Matrix4[] = [], heads: Vector3[] = [];
+  eyes.forEach((w, i) => { const people = w.painter.people as unknown as Put & { draw(...a: unknown[]): unknown }, put = people.put, draw = people.draw; let who = ''; people.draw = function (...a) { who = String(a[25] ?? ''); return draw.apply(this, a); }; people.put = function (n, m, ...a) { if (n === 'pike' && who === men[i]!.id) shafts[i] = m.clone(); put.call(this, n, m, ...a); }; });
+  for (let t = 100; t < 620; t += 2) {
+    if (r.events.some(e => e.type === 'down' && e.id.startsWith('pikeman') && e.tick <= t)) break;
+    const code = men.map((b, i) => { const d = eyes[i].see(t)!; heads[i] = d.head.clone(); return pose(r, b!.slot, t, frameAt(r, t), a) ? a[8] : 0; });
+    const d = first.see(t)!; if (Math.floor(code[0] + .001) === 19 && code[0] % 1 > .48 && code[0] % 1 < .51) { set++; assert.ok(d.head.y - d.hips.y > .42, `he is folded at ${t}: head ${(d.head.y - d.hips.y).toFixed(2)} m over his hips`); assert.ok(d.hips.y < .78, 'and he is down in his knees'); }
+    code.forEach((c, i) => { if (Math.floor(c + .001) !== 20) return; const at = new Vector3(0, 0, -.9).applyMatrix4(shafts[i]), to = new Vector3(0, 0, 2.7).applyMatrix4(shafts[i]), l = new Line3(at, to), q = new Vector3(); for (const [j, h] of heads.entries()) if (j !== i) { l.closestPointToPoint(h, true, q); near = Math.min(near, q.distanceTo(h)); seen++; } });
+  }
+  assert.ok(set > 10 && seen > 100, `${set} ${seen}`); assert.ok(near > .12, `a shaft passes ${near.toFixed(2)} m from the middle of a head`);
+});
+test('from the wall of points to a blow of his own and back the pike does not jump in his hands', async () => {
+  const r = fight([['footman', -.5, 7], ['footman', .5, 7.5], ['footman', 0, 8]], 700), a = new Float32Array(16); let changes = 0;
+  for (const b of r.bodies.filter(b => b?.type === 'pikeman')) {
+    const { see } = await watch(r, b!.id); let was: Vector3[] | undefined, before = 0, code = -1; for (let t = 200; t < 620; t++) {
+      if (!pose(r, b!.slot, t, frameAt(r, t), a) || Math.floor(a[8] + .001) === 9) break; const now = see(t)!.hands.map(h => h.clone()), c = Math.floor(a[8] + .001), by = was ? Math.max(...now.map((h, i) => h.distanceTo(was![i]))) : 0;
+      if (code >= 0 && c !== code) { changes++; assert.ok(by - before < .25, `${b!.id}: his hand jumps ${by.toFixed(2)} m at ${t}, ${code} to ${c}`); } was = now; before = by; code = c;
+    }
+  }
+  assert.ok(changes > 3, `${changes} changes`);
 });

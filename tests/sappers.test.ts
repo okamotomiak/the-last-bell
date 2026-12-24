@@ -1,9 +1,10 @@
 // Sappers and the people over them: the point of the pick goes into the post and not through it, and nobody stands upright on a deck that is coming down.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Vector3, type Matrix4 } from 'three';
+import { Quaternion, Vector3, type Matrix4 } from 'three';
 import { RAPIER } from './lab.ts';
 import { D, yard, Simulation } from './people.lab.ts';
+import { crashes, lays } from '../src/game/view/aslide.ts';
 import { footingOf, type Footing } from '../src/game/view/footing.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 
@@ -22,6 +23,15 @@ test('the point of the pick goes into the face of the post and stays there', asy
     assert.ok(at > d - .24 && at < d + .08, `the point is ${(at - d).toFixed(2)} m past the middle of the post`);
   }
   assert.ok(seen > 4, `${seen} seen`);
+});
+test('he stands clear of the post he picks at, and steps up to it and away without a jump', async () => {
+  const chop = first('chop', /sapper/), { see, skin } = await watch(r, u.id); let least = 9, was: Vector3 | undefined;
+  for (let t = chop - 90; t < Math.min(chop + 260, 890); t++) {
+    const d = see(t)!; if (was) assert.ok(d.hips.distanceTo(was) < .11, `${d.hips.distanceTo(was).toFixed(2)} m in the tick before ${t}`); was = d.hips.clone();
+    pose(r, u.b.slot, t, frameAt(r, t), A); if (t % 6 || Math.floor(A[8]) !== 1 || !pose(r, slotOf('post-2'), t, frameAt(r, t), A)) continue; const radius = r.bodies.find(b => b?.id === 'post-2')!.dims[0], [x, , z] = A;
+    if (t > chop) skin(d, (v, bone) => { if (bone < 2) least = Math.min(least, Math.hypot(v.x - x, v.z - z) - radius); });
+  }
+  assert.ok(least > .12 && least < 2, `his head comes within ${least.toFixed(2)} m of the wood`);
 });
 test('he stands on the whole of his lead boot while the pick is in the wood', async () => {
   const chop = first('chop', /sapper/), { see, skin } = await watch(r, u.id); let seen = 0; for (let t = chop - 50; t < chop + 120; t++) {
@@ -46,4 +56,28 @@ test('nobody loses his footing, ducks or finds his feet again from one tick to t
     }
   }
   assert.ok(seen > 20, `${seen} seen`);
+});
+test('nobody stands on a deck that comes down: his seat or his belly goes on to the planks, and not with a jump', async () => {
+  const tips = first('shift', /plank-1/), id = 'archer-1', { see } = await watch(r, id), slot = slotOf(id), P = new Float32Array(16); let steep = 0, sunk = 0, was = 0;
+  for (let t = tips - 20; t < tips + 90; t++) {
+    const d = see(t)!; pose(r, slot, t, frameAt(r, t), A); const by = A[1] - d.hips.y; assert.ok(t === tips - 20 || Math.abs(by - was) < .2, `his hips jump ${(by - was).toFixed(2)} m at ${t}`); was = by;
+    pose(r, slotOf('plank-1'), t, frameAt(r, t), P); if (Math.abs(1 - 2 * (P[3] ** 2 + P[5] ** 2)) < .77 && 1 - 2 * (A[3] ** 2 + A[5] ** 2) > .97) { steep++; sunk = Math.max(sunk, by); }
+  }
+  assert.ok(steep > 4, `${steep} steep`); assert.ok(sunk > .55, `his hips go down by ${sunk.toFixed(2)} m only`);
+});
+test('the deck is heard to strike as it stops falling, once, however long the pictures are', () => {
+  const tips = first('shift', /plank-1/), all = [1, 2.5].map(by => { const out: number[] = []; for (let t = 0; t < 880; t += by) for (const c of crashes(r, t, t + by)) out.push(c.tick); return out; }), high = (id: string, t: number) => pose(r, slotOf(id), t, frameAt(r, t), A) ? A[1] : 0;
+  assert.ok(all[0].length > 0 && all[0].length < 5 && all[0][0] > tips, `${all[0]}, it tips at ${tips}`); assert.deepEqual(all[0], all[1]);
+  for (const t of all[0]) assert.ok(['plank-1', 'plank-2'].some(id => high(id, t - 3) - high(id, t) > 3 * (high(id, t) - high(id, t + 3)) && high(id, t - 3) - high(id, t) > .05), `nothing stops at ${t}`);
+});
+test('whoever comes down with a steep deck lies on the ground and not in it', () => {
+  for (const how of [0, 1, 2]) for (const lie of [.4, .7, 1]) {
+    const at = new Vector3(), to = new Quaternion(); lays({ slip: .4, ahead: 1, side: 0, air: 0, duck: 0, lie, how, slope: 1, gap: -.2, floor: 0 }, at, to, 1.74);
+    const low = Math.min(...[0, 1.6].map(y => new Vector3(0, y, 0).applyQuaternion(to).add(at).y)); assert.ok(low > -.1, `${(-low).toFixed(2)} m under the ground, manner ${how}, ${lie} down`);
+  }
+});
+test('somebody who slides on the planks is found there as he was, whenever one looks', async () => {
+  const tips = first('shift', /plank-1/), { see } = await watch(r, 'archer-1'); let most = 0;
+  for (let t = tips - 40; t < tips + 84; t++) { const d = see(t)!; if (t < tips + 50 || (t - tips) % 6) continue; const all = [d.head, d.hips, ...d.hands, ...d.boots].map(v => v.clone()), c = (await watch(r, 'archer-1')).see(t)!; [c.head, c.hips, ...c.hands, ...c.boots].forEach((v, i) => { most = Math.max(most, v.distanceTo(all[i])); }); }
+  assert.ok(most < .08, `${most.toFixed(2)} m apart`);
 });

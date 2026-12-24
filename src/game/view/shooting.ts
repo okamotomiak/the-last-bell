@@ -52,9 +52,9 @@ const archer: Keys<typeof BOW[number]> = {
   z: [0, .49, .1, .5, .235, .45, .29, .47, .42, .61, .54, .622, .565, .645, .65, .66, .73, .62, .87, .5], nose: [0, .42, .1, .5, .235, .3, .3, .2, .4, 0, .55, 0, .565, .03, .635, .62, .74, .5, .87, .42],
   // Leaning well over to the right, the bow keeps its string off the chest and the front leg.
   cant: [0, .62, .1, .68, .235, .85, .29, .76, .42, .2, .55, .18, .575, .22, .65, .54, .87, .62], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .29, .5, .41, 1.4, .555, 1.4, .61, 1.2, .66, .9, .74, .3, .82, .12],
-  pull: [0, 0, .275, 0, .4, .31, .54, .45, .62, .45, .7, 0], nock: [0, 0, .16, 0, .222, 1, .55, 1, .59, 0],
-  hx: [0, -.37, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .4, -.17, .552, -.175, .6, -.25, .66, -.24, .73, -.22, .81, -.28, .9, -.31],
-  hy: [0, .5, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .4, .42, .55, .43, .6, .57, .66, .53, .73, .26, .82, -.01, .9, -.03], hz: [0, .1, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .4, .2, .55, .15, .6, .07, .66, .08, .73, .25, .82, .17, .9, .16],
+  pull: [0, 0, .275, 0, .4, .37, .54, .54, .62, .54, .7, 0], nock: [0, 0, .16, 0, .222, 1, .55, 1, .59, 0],
+  hx: [0, -.37, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .4, -.19, .552, -.2, .6, -.3, .66, -.24, .73, -.22, .81, -.28, .9, -.31],
+  hy: [0, .5, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .4, .42, .55, .43, .6, .57, .66, .53, .73, .26, .82, -.01, .9, -.03], hz: [0, .1, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .4, .16, .55, .07, .6, -.05, .66, .06, .73, .25, .82, .17, .9, .16],
 };
 // Crooked and in a hurry: the weight sinks onto the back leg as the whole back hauls the string to the jaw, head thrust out, and a jerk as it goes.
 const orc: Keys<typeof BOW[number]> = {
@@ -85,14 +85,14 @@ const crossbow: Keys<typeof CROSSBOW[number]> = {
   pouch: [0, 0, .834, 0, .876, 1, .885, 1, .945, 0], lay: [0, 0, .909, 0, .948, 1, .958, 1, .987, 0],
 };
 // From the saddle: forward over the withers to fetch and nock with the bow low by the left knee, still facing the way the horse goes. Then up, round to the mark
-// and drawn in one, sitting tall. The string hand flies out straight behind them and comes down to the thigh.
+// and drawn in one, sitting tall. The string hand springs back past the jaw, the elbow bent, and comes down over the chest to the thigh.
 const rider: Keys<typeof BOW[number]> = { ...archer, stance: 0, sway: 0,
   turn: [0, 0, .235, 0, .3, -.12, .42, -1.3, .54, -1.35, .575, -1.45, .66, -1.25, .8, 0], look: 0, nod: [0, -.1, .09, -.06, .19, .4, .235, .38, .3, -.08, .42, .02, .55, .02, .7, -.08, .85, -.1],
   lean: [0, .24, .085, .2, .17, .28, .235, .26, .3, .2, .37, .08, .43, 0, .55, .03, .62, .1, .75, .28, .86, .26],
   x: [0, .15, .1, .16, .235, .11, .3, .06, .42, -.14, .55, -.14, .66, -.1, .75, .06, .86, .15], z: [0, .32, .1, .34, .235, .38, .3, .42, .42, .61, .54, .622, .565, .645, .65, .64, .75, .44, .87, .33],
   nose: [0, .4, .1, .45, .235, .3, .3, .2, .4, 0, .55, 0, .565, .03, .635, .5, .74, .5, .87, .4], cant: [0, .3, .235, .3, .42, .18, .55, .18, .65, .36, .87, .3],
-  hx: [0, -.37, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .4, -.17, .552, -.175, .6, -.27, .65, -.36, .73, -.4, .81, -.34, .9, -.33], hy: [0, .3, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .4, .5, .55, .54, .6, .62, .65, .56, .73, .28, .82, -.04, .9, -.06],
-  hz: [0, .06, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .4, .2, .55, .15, .6, .02, .64, -.02, .72, .04, .82, .12, .9, .14], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .29, .5, .41, 1.65, .555, 1.65, .61, 1, .66, .5, .74, .25, .82, .12],
+  hx: [0, -.33, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .4, -.17, .552, -.175, .6, -.22, .66, -.21, .73, -.19, .81, -.27, .9, -.31], hy: [0, .3, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .4, .5, .55, .54, .6, .6, .66, .48, .73, .22, .82, -.04, .9, -.06],
+  hz: [0, .1, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .4, .16, .55, .07, .6, -.05, .66, .1, .73, .26, .82, .2, .9, .16], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .29, .5, .41, 1.65, .555, 1.65, .61, 1, .66, .5, .74, .25, .82, .12],
 };
 export const ARCHER = track(BOW, archer), RIDER = track(BOW, rider), ORC = track(BOW, orc), SPAN = track(CROSSBOW, crossbow);
 // The steel fights back: the last of the way his back, his head and his knees tremble, until it clicks.
@@ -103,12 +103,18 @@ export const BOLT = [.88, .956];
 const HEARD = { bow: [[.29, 'draw']], crossbow: [[.676, 'span'], [.812, 'latch']] } as const;
 export const heard = (crossbow: boolean, was: number, now: number) => HEARD[crossbow ? 'crossbow' : 'bow'].find(([at]) => was < at && now >= at && now < at + .1)?.[1];
 
+/** An arrow is let go a hand above the bow it is drawn on. Drawn, it leaves from the string and is on its true way after a few metres. */
+export const SETTLES = 14;
+export const under = (kind: string | null | undefined, age: number) => age < SETTLES && (kind === 'archer' || kind === 'bowman' || kind === 'orcbow' || kind === 'mountedArcher') ? .14 * (1 - age / SETTLES) : 0;
+
 /** Neighbours do not keep time with each other: each reaches, draws and lowers a little sooner or later. Begins, leaves and ends when it did. */
 export const tempo = (p: number, seed: number) => p < LOOSE ? p + (seed * 53 % 1 - .5) * .26 * Math.sin(Math.PI * p / LOOSE) : p + (seed * 71 % 1 - .5) * .22 * Math.sin(Math.PI * (p - LOOSE) / (1 - LOOSE));
 
 /** Of the way the string is pulled back, how much the ends of the bow give. The rest of it they come together, so the string keeps its length. */
 export const GIVE = .42;
-export const together = (half: number, pull: number) => Math.sqrt(half * half - ((1 - GIVE) * pull) ** 2);
+/** The same for a wooden bow: its ends stay forward, so that the string stands in a sharp angle at the fingers. */
+export const YIELD = .33;
+export const together = (half: number, pull: number, give = GIVE) => Math.sqrt(half * half - ((1 - give) * pull) ** 2);
 /** Told to the shader through bite: which bow it is and how far it is drawn. */
 export const bentBow = (pull: number) => -150 + pull, bentSteel = (pull: number) => -170 + pull;
 export const BEND = /* glsl */ `
@@ -116,7 +122,7 @@ if (iB.z < -140. && iB.z > -180.) {
   bool steel = iB.z < -160.;
   float pull = iB.z + (steel ? 170. : 150.), reach = steel ? .37 : .66, far = (steel ? position.x : position.z) / reach;
   far *= far;
-  float slack = pull * ${1 - GIVE} / reach, inward = 1. - (1. - sqrt(max(0., 1. - slack * slack))) * far;
-  if (steel) { transformed.z -= ${GIVE} * pull * far; transformed.x *= inward; } else { transformed.y += ${GIVE} * pull * far; transformed.z *= inward; }
+  float give = steel ? ${GIVE} : ${YIELD}, slack = pull * (1. - give) / reach, inward = 1. - (1. - sqrt(max(0., 1. - slack * slack))) * far;
+  if (steel) { transformed.z -= give * pull * far; transformed.x *= inward; } else { transformed.y += give * pull * far; transformed.z *= inward; }
 }
 if (iB.z < -180. && iB.z > -198.) { float along = clamp((position.z + .9) / 3.7, 0., 1.); transformed.y += (iB.z + 190.) * sin(along * 3.1416); }`;

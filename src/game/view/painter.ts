@@ -3,9 +3,10 @@ import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
 import { ACT } from '../../sim/golem.ts';
 import { Mounts } from './mounts.ts';
-import { pikeOf, takesPike } from './pikework.ts';
-import { takesPost } from './sapwork.ts';
-import { footingOf, takesFooting } from './footing.ts';
+import { leaves, pikeOf, takesPike } from './pikework.ts';
+import { standsBack, takesPost } from './sapwork.ts';
+import { lays } from './aslide.ts';
+import { footingOf, takesFooting, type Footing } from './footing.ts';
 import { aimOf } from './horseArcher.ts';
 import { lanceOf, splinters } from './lance.ts';
 import { tumble, unhorsed } from './unhorsed.ts';
@@ -184,7 +185,7 @@ const THRUSTS = new Set<string | undefined>(['guard', 'zombie']);
 const HANGING = [-.06, 0, -.07, .996, -.48, -.06, 0, .07, .996, -.48], /** and of one who has just got up inside the wall */ STOOD = [.08, .36, -.13, .92, -.61, -.08, -.36, .13, .92, -.61], /** his left with a shield on it */ SHIELDED = [-.01, -.1, .26, .96, -1.65];
 /** Who has something from public/reinforce-kit.glb about them, and whose flame is their own. */
 const CARRIERS = new Set(['sapper', 'stealthGrappler', 'necromancer']), OWN_GLOW = new Set(['sapper', 'powderGoblin']);
-const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), NEAR = new THREE.Vector3(), FACED = new THREE.Quaternion(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 // A short impulse with a smaller rebound. Always evaluate from replay time.
 /** How high the foot end of somebody recorded is, `o` being where his height is kept. In the units of the recording. */
@@ -263,10 +264,15 @@ export class Painter {
     if (!r || !d) return;
     // Knocked off their feet, they are back on guard as they get up.
     if (flop) { const up = 1 - THREE.MathUtils.smoothstep(flop, .02, .45); d.ready *= up; d.turn *= up; d.weight *= up; d.guard *= up; if (flop > .05) d.swing = d.bite = undefined; }
-    faceOpponent(d, Q, V); if (this.idx) driven(r, this.idx, d, slot, tick, V);
+    const by = r.bodies[slot].type === 'pikeman' ? leaves(r, slot, tick) : 1; if (by < 1) { NEAR.copy(V); FACED.copy(Q); } faceOpponent(d, Q, V); if (by < 1) { V.lerp(NEAR, 1 - by); Q.slerp(FACED, 1 - by); } d.enters = by; if (this.idx) driven(r, this.idx, d, slot, tick, V);
     const hit = d.lands, comes = d.comes, cut = (e?: typeof hit) => this.people.gore && e ? cleft(fateAt(r, r.bodies[e.to].id, Math.max(tick, e.tick)), e.tick) : undefined;
     d.cleave = cut(hit); d.cut = d.since! < 21 && code !== ANIM.sweep && !THRUSTS.has(r.bodies[slot].type) ? cut(d.last) : undefined; d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
     return d;
+  }
+  /** Puts whoever stands at V, facing Q, down on a deck that has gone from under him. Whether it did. */
+  private lain(foot: Footing | undefined, flop: number, tall: number, w: Walk) {
+    if (!foot?.lie) return false;
+    foot.lie *= 1 - flop; lays(foot, V, Q, tall); this.people.slack = Math.max(this.people.slack, foot.lie); w.free = false; return true;
   }
   /** Whether a knight standing at V, facing Q, has a body at his feet: then the sword lies on his shoulder. */
   private overBody(down: boolean, tick: number) {
@@ -319,11 +325,12 @@ export class Painter {
       const lame = this.hobble(r, b, t, seed, flop, code, at[8] - code);
       const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = lame && !job ? lame.into : this.overWall.slack; if (job?.landed) climbed = t;
       const turned = b.side !== 'home' && !job && (code === ANIM.move || code === ANIM.carry) && this.rails.hold(b.slot)?.turns[t & 255]; if (turned) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), turned));
+      if (b.type === 'sapper') { const p = standsBack(r, b, t); V.x += p.x; V.z += p.z; }
       keepStance(w.stance, at, tall, V, Q);
       const gets = this.getsUp(r, b, t, code); this.people.low = undefined; if (gets) { this.getting(b, at, t); this.people.slack = this.rises.slack; }
       if (b.type === 'knight') this.overBody(false, t);
       if (b.type === 'stealthGrappler') this.knives(b.id, t);
-      takesFooting(b.animal || hulk(b.type) ? undefined : footingOf(r, b, t, code)); if (b.type === 'pikeman') takesPike(pikeOf(r, b, t, code)); else if (b.type === 'sapper' && code === ANIM.strike) takesPost(r, b, t);
+      const foot = b.animal || hulk(b.type) || job ? undefined : footingOf(r, b, t, code); takesFooting(foot); this.lain(foot, flop, tall, w); if (b.type === 'pikeman') takesPike(pikeOf(r, b, t, code)); else if (b.type === 'sapper' && code === ANIM.strike) takesPost(r, b, t);
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         gets ? 0 : flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, lame ? undefined : duel, undefined, job ?? lame);
     }
@@ -1054,7 +1061,7 @@ export class Painter {
     else if (low) { // the battle has it standing yet, and lets it tip over later
       const a = this.fallStart; Q.setFromAxisAngle(Z.set(0, 1, 0), Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]))); leaveStance(w, ANIM.down, elapsed * HZ, V, Q); this.people.low = this.lame.sinks(s.rec!, b, onset!, V, Q, floor, tall / 1.74, seed, elapsed * HZ);
     } else if (down) {
-      const threw = s.rec && onset !== undefined && b.slot >= 0 && !!this.idx && unhorsed(s.rec, b, onset, s.tick, a, V, Q, tall / 2);
+      const threw = s.rec && onset !== undefined && b.slot >= 0 && !!this.idx && unhorsed(s.rec, b, onset, s.tick, a, V, Q, tall / 2); if (threw && elapsed < 1.6) floor = Math.min(floor, tumble.floor);
       let upy = this.upright(Q); const f = this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined;
       if (!threw && s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed, seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
       // Match the chest thickness rather than the radius of the upright capsule.
@@ -1116,6 +1123,7 @@ export class Painter {
     else if (own?.flung && own.at) { const by = shoved(own, s.tick), a = own.at[3] + own.yaw - (own.swung ?? 0); V.x += Math.sin(a) * by; V.y += lifted(own, s.tick); V.z += Math.cos(a) * by; const round = swept(own, s.tick); V.x += Math.cos(a) * round; V.z -= Math.sin(a) * round;
       const over = bowled(own, s.tick); if (over) { V.x -= Math.sin(a) * Math.sin(over) * .5; V.z -= Math.cos(a) * Math.sin(over) * .5; V.y += tall / 2 * (1 - Math.cos(over)); Q.premultiply(q2.setFromAxisAngle(U.set(Math.cos(a), 0, -Math.sin(a)), over)); }
       if (slumps(own)) { floor = Math.min(floor, own.at[1]); flungLow(own, s.tick, V, Q, tall / 2, a); } const spin = slumps(own) ? 0 : spun(own, s.tick); if (spin) Q.multiply(q2.setFromAxisAngle(U.set(0, 1, 0), spin)); }
+    else if (b.type === 'sapper' && s.rec && b.slot >= 0) { const p = standsBack(s.rec, b, s.tick, down ? elapsed * HZ : 0); V.x += p.x; V.z += p.z; }
     if (down && !low && hulk(b.type) && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
     this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;
@@ -1127,7 +1135,8 @@ export class Painter {
     this.people.beset = down || flop > .1 || over || span || hulk(b.type) ? undefined : this.mounts.beset(b, V, Q, tall, s.tick);
     const seat = s.rec && !down && b.slot >= 0 ? this.mounts.ride(b, a, s.rec) : undefined, hung = down ? undefined : this.mounts.carried(a, tall), at = seat ? seat.at : hung ?? M.compose(V, Q, S.set(1, 1, 1)); if (seat || hung) speed = 0;
     takesPike(b.type === 'pikeman' && s.rec && !down && b.slot >= 0 ? pikeOf(s.rec, b, s.tick, code) : undefined);
-    takesFooting(b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code));
+    const foot = b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code); takesFooting(foot);
+    if (this.lain(foot, flop, tall, w)) at.compose(V, Q, S.set(1, 1, 1));
     if (b.type === 'sapper' && code === ANIM.strike) takesPost(s.rec, b, s.tick);
     this.people.aloft = !!hung; this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush };
     if (b.type === 'stealthGrappler') this.people.knives = this.knives(b.id, s.tick); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);

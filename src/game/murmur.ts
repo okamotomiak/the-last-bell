@@ -7,8 +7,8 @@ type Say = (n: SoundName, vol: number, pan?: number, rate?: number) => void;
 const V = new THREE.Vector3(), ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman', 'pikeman', 'reliefCavalry']);
 /** What a foot of each kind sounds like: which sound, how loud, how deep. Anyone else walks in boots. */
 const FEET: Record<string, readonly [SoundName, number, number]> = {
-  orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], /* a ladder on the shoulder */ bar: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
-  bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['hoof', .5, .94], bayHorse: ['hoof', .36, 1.12], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], powderGoblin: ['paw', .5, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88],
+  orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], pikeman: ['tread', .66, .82], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], /* a ladder on the shoulder */ bar: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
+  bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['hoof', .62, .8], bayHorse: ['hoof', .36, 1.12], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], powderGoblin: ['paw', .5, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88],
 };
 /** Wings beating down: how loud, how deep. The big ones are heard from further off. */
 const WINGS: Record<string, readonly [SoundName, number, number, number]> = { wyvern: ['wingbeat', .6, .5, 45], griffin: ['wingbeat', .5, .66, 40], giantEagle: ['wingbeat', .34, .95, 34], harpy: ['wingbeat', .28, 1.2, 28], batSwarm: ['bats', 1, 1, 34] };
@@ -16,6 +16,8 @@ const BOOT = ['tread', .5, 1] as const;
 /** What was just heard covers anything fainter for a while: how loud that was and when, by the clock of the battle. */
 interface Cover { vol: number; tick: number; /** ticks until it covers nothing a third as loud */ fades: number }
 const feet: Cover = { vol: 0, tick: -1e9, fades: 48 }, bows: Cover = { vol: 0, tick: -1e9, fades: 60 }, walls: Cover = { vol: 0, tick: -1e9, fades: 100 }, flocks: Cover = { vol: 0, tick: -1e9, fades: 60 };
+/** Pikemen come in ranks: one man's boots do not cover the next one's. */
+const ranks: Cover = { vol: 0, tick: -1e9, fades: 9 };
 /** A running bear's two paws land as one. */
 const bounds: Cover = { vol: 0, tick: -1e9, fades: 88 };
 /** Whether a sound this loud gets through, which then covers the next. A clock that went back starts over. */
@@ -58,9 +60,10 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     else if (type === 'zombear' && speed > 2.5) { if (carries(bounds, near, tick)) { say('bound', .8 * near, pan, .74); say('pound', 1.15 * near, pan, .74); /* deeper than a club on earth: half a ton comes down */ } }
     else {
       const [name, vol, rate] = FEET[type] ?? BOOT, v = vol * soft;
-      if (v < .02 || !carries(feet, v, tick)) continue;
+      if (v < .02 || !carries(type === 'pikeman' ? ranks : feet, v, tick)) continue;
       say(name, v, pan, rate);
-      if (ARMOURED.has(type)) say('mail', .13 * soft, pan, .95);
+      if (ARMOURED.has(type)) say('mail', (type === 'pikeman' ? .22 : .13) * soft, pan, .95);
+      if (type === 'warhorse') say('plod', .7 * v, pan, .8); // the weight of him under the ring of the shoe
       if (type === 'bar') say('flex', .5 * soft, pan); // the long poles give with every step
       if (type === 'zombie' && Math.random() < .45) say('scuff', .5 * soft, pan, .9); // the bad leg drags
       if (type === 'zombie' && Math.random() < .12) say('groan', .3 * near, pan);

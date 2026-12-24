@@ -38,6 +38,8 @@ abstract class Clips {
   abstract pose(s: State, code: number, p: number, time: number, seed: number, middle: number): void;
   /** Moves the limbs whose names fit part of the way to where a clip has them at `u`. */
   protected bend(limbs: RegExp, name: Name, u: number, w: number) { if (w < .002) return; const c = this.clips[name], n = this.q.length, f = Math.round(clamp(u, 0, 1) * (c.frames - 1)); for (const j in this.id) if (limbs.test(j)) { const i = this.id[j], o = (f * n + i) * 4; this.q[i].slerp(q.set(c.turn[o], c.turn[o + 1], c.turn[o + 2], c.turn[o + 3]).normalize(), w); } }
+  /** Lets one limb run ahead of a clip that goes round, or behind it: where it was or will be at `u`. */
+  protected apart(limb: string, name: Name, u: number, w: number) { if (w < .02) return; const c = this.clips[name], n = this.q.length, f = ((u % 1) + 1) % 1 * c.frames, a = Math.floor(f) % c.frames, b = (a + 1) % c.frames, at = (k: number, i: number, out: T.Quaternion) => { const o = (k * n + i) * 4; return out.set(c.turn[o], c.turn[o + 1], c.turn[o + 2], c.turn[o + 3]).normalize(); }; for (const j in this.id) if (j.endsWith(limb)) { const i = this.id[j]; this.q[i].slerp(at(a, i, q).slerp(at(b, i, tip), f - Math.floor(f)), w); } }
   protected settle() { drape(this.at, this.q, this.parents, this.flesh, this.floor); }
   write(bones: T.Bone[]) { for (let i = 0; i < bones.length; i++) bones[i].matrixWorld.compose(this.at[i], this.q[i], size); }
 }
@@ -75,15 +77,21 @@ const GAITS = [['Walk', 1.82, .2, 1.5], ['Trot', 2.62, .46, 2.12], ['Canter', 3.
 const shares = (v: number) => { const t = seg(v, .95, 1.25), c = seg(v, 2, 2.35), g = seg(v, 4.2, 4.8); return [1 - t, t * (1 - c), c * (1 - g), g]; };
 /** The raiders' bay is smaller, and takes shorter steps. */
 export const horseStride = (v: number, bay = false) => shares(v).reduce((a, w, i) => a + w * GAITS[i][bay ? 3 : 1], 0);
+/** How sharply it turns, 0 to 1: it collects itself for that, goes a gait slower and takes steps that much shorter and quicker. */
+const wheels = (turn: number) => seg(Math.abs(turn), .9, 2), SHORT = .4, collects = (v: number, turn: number) => Math.abs(v) * (1 - .45 * wheels(turn));
+/** At a gallop each pair of legs comes down one after the other: the share of a stride by which each leg is early, with the left fore in the lead. */
+const LEAD = [['_FL', -.02], ['_FR', .06], ['_HL', -.02], ['_HR', .04]] as const;
 /** Strides a second. A horse that turns on the spot steps round, and does not go round like a figure on a plate. */
-export const paces = (v: number, turn: number, bay: boolean) => Math.abs(v) / horseStride(Math.abs(v), bay) + min(1.5, Math.abs(turn) * .8) * (1 - seg(Math.abs(v), .3, 1.2));
+export const paces = (v: number, turn: number, bay: boolean) => Math.abs(v) / horseStride(collects(v, turn), bay) / (1 - SHORT * wheels(turn)) + min(1.5, Math.abs(turn) * .8) * (1 - seg(Math.abs(v), .3, 1.2));
 const LEGS = ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'];
 /** The warhorse and the bay horse, each on its own clips. */
 export class HorseRig extends Clips {
   private hub: number; private slide: number[]; private hoof: number[]; private low: number; /** how far behind or before the middle the saddle lies */ private own: number;
   constructor(b: Clipped) { super(b); this.hub = this.id.body; this.slide = LEGS.map(j => this.id[j]); this.hoof = ['fetlock_FL', 'fetlock_FR', 'fetlock_HL', 'fetlock_HR'].map(j => this.id[j]); this.low = min(...this.hoof.map(i => this.rest[i].y)); this.own = this.rest[this.hub].y > 1.25 ? .06 : -.07; }
   /** Where the clip has the hooves, before they are held to the ground, and how far each is to be from there: to the left and forward. */
-  readonly bare = LEGS.map(() => new T.Vector3()); readonly reach = new Float32Array(8);
+  readonly bare = LEGS.map(() => new T.Vector3()); readonly reach = new Float32Array(8); /** how far each is off the ground beyond that, and whether it only stands there */ readonly lift = new Float32Array(4); stands = false;
+  /** How much shorter its steps are. */
+  private short = 0;
   /** Which hooves are on the ground as the clip has them, one bit each. */
   planted = 0;
   /** Every joint from its parent out. */
@@ -93,8 +101,8 @@ export class HorseRig extends Clips {
   }
   /** Each leg reaches from the shoulder or the hip for the place its hoof is on. */
   private hold() {
-    this.planted = 0; let any = false; this.hoof.forEach((i, n) => { this.bare[n].copy(this.at[i]); if (this.at[i].y < this.low + .035) this.planted |= 1 << n; const dx = this.reach[n * 2], dz = this.reach[n * 2 + 1]; if (!dx && !dz) return; any = true;
-      const from = mid.copy(this.at[i]).sub(this.at[this.slide[n]]), to = from.clone(); to.x += dx; to.z += dz; const far = to.length(), long = from.length(); to.divideScalar(far); this.sway(LEGS[n], q.setFromUnitVectors(from.divideScalar(long), to));
+    this.planted = 0; let any = false; this.hoof.forEach((i, n) => { const less = -this.short * (this.at[i].z - this.rest[i].z); this.bare[n].copy(this.at[i]).z += less; if (this.at[i].y < this.low + .035) this.planted |= 1 << n; const dx = this.reach[n * 2], dz = this.reach[n * 2 + 1] + less, up = this.lift[n]; if (!dx && !dz && !up) return; any = true;
+      const from = mid.copy(this.at[i]).sub(this.at[this.slide[n]]), to = from.clone(); to.x += dx; to.y += up; to.z += dz; const far = to.length(), long = from.length(); to.divideScalar(far); this.sway(LEGS[n], q.setFromUnitVectors(from.divideScalar(long), to));
       // the shoulder gives the little that the leg is too long or too short for it, or the whole horse would be lifted by that hoof
       const at = 3 + n * 3; to.multiplyScalar(clamp(far - long, -.12, .12)).applyQuaternion(q.copy(this.q[this.parents[this.slide[n]]]).invert()); this.move[at] += to.x; this.move[at + 1] += to.y; this.move[at + 2] += to.z; });
     return any;
@@ -104,12 +112,14 @@ export class HorseRig extends Clips {
   /** How far the back tips forward. */
   nose = 0;
   pose(s: State, _code: number, _p: number, time: number, seed: number) {
-    this.clear(); const v = Math.abs(s.v), dead = seg(s.dead, 0, .18), live = 1 - dead, run = max(seg(v, .08, .5), .7 * seg(Math.abs(s.turn), .25, .9)) * live, w = shares(v);
+    this.clear(); const v = Math.abs(s.v), dead = seg(s.dead, 0, .18), live = 1 - dead, run = max(seg(v, .08, .5), .7 * seg(Math.abs(s.turn), .25, .9)) * live, w = shares(collects(v, s.turn)), wheel = wheels(s.turn) * live; this.short = SHORT * wheel;
     // It loses its rider: the head flies up, the forehand comes off the ground a little, and it steps away from him. The steps are its own walk, on the spot.
-    const lost = bereft.t < 0 ? 9 : bereft.t, off = bereft.left ? -1 : 1, fright = live * seg(lost, 0, .16) * (1 - seg(lost, .45, 1.5)), stand = live * (1 - run), shies = stand * (seg(lost, .12, .3) * (1 - seg(lost, .95, 1.2)) + seg(lost, 2.4, 2.7) * (1 - seg(lost, 3.7, 4))), go = max(run, shies); this.aside = stand * off * .5 * seg(lost, .15, 1.1) * (1 - seg(lost, 2.4, 3.9));
+    const lost = bereft.t < 0 ? 9 : bereft.t, off = bereft.left ? -1 : 1, fright = live * seg(lost, 0, .16) * (1 - seg(lost, .45, 1.5)), stand = live * (1 - run), shies = stand * (seg(lost, .12, .3) * (1 - seg(lost, .95, 1.2)) + seg(lost, 2.4, 2.7) * (1 - seg(lost, 3.7, 4))), go = max(run, shies); this.stands = live > .99 && go < .02; this.aside = stand * off * .5 * seg(lost, .15, 1.1) * (1 - seg(lost, 2.4, 3.9));
     this.add('Idle', time / this.clips.Idle.seconds + seed, live - go); w.forEach((w, i) => this.add(GAITS[i][0], s.gait + (shies > run ? lost * 1.2 : 0) + GAITS[i][2], w * go)); this.add('Horse_Falls', s.dead / this.clips.Horse_Falls.seconds + .06, dead);
-    for (const r of this.q) r.normalize(); const bend = clamp(s.turn * .16, -.32, .32) * live, look = clamp(s.turn * .2, -.45, .45) * live, pull = live * run * seg(-s.rush, .1, .8), push = live * run * seg(s.rush, .1, .8); this.swing('neck1', Y, bend + look * .4); this.swing('neck2', Y, look * .4); this.turn('head', Y, look * .2);
+    for (const r of this.q) r.normalize(); for (const [limb, by] of LEAD) this.apart(limb, 'Gallop', s.gait + GAITS[3][2] + by, w[3] * go); const bend = clamp(s.turn * .16, -.32, .32) * live, look = clamp(s.turn * .2, -.45, .45) * live, pull = live * run * max(seg(-s.rush, .1, .8), .7 * wheel), push = live * run * seg(s.rush, .1, .8); this.swing('neck1', Y, bend + look * .4); this.swing('neck2', Y, look * .4); this.turn('head', Y, look * .2);
     if (fright) { this.swing('neck1', X, -.62 * fright - .1 * fright * Math.sin(lost * 13)); this.swing('neck1', Y, off * .22 * fright); this.turn('head', X, .3 * fright); }
+    // Then it drops its head, turns to where he lies and blows, and its tail goes from side to side.
+    const seeks = stand * seg(lost, 1.15, 1.8) * (1 - seg(lost, 3.2, 4.1)); if (seeks) { this.swing('neck1', X, .42 * seeks + .05 * seeks * Math.sin(lost * 5)); this.swing('neck1', Y, -off * .38 * seeks); this.swing('neck2', Y, -off * .3 * seeks); this.turn('head', X, .12 * seeks * Math.sin(lost * 7)); for (const n of ['tail2', 'tail3', 'tail4']) this.swing(n, Y, .22 * seeks * Math.sin(lost * 5.2)); }
     const hub = this.hub, lean = tip.setFromAxisAngle(Z, -clamp(s.turn * s.v * .05, -.3, .3) * live - off * .09 * fright * stand);
     if (fright * stand > .01) { this.q[hub].premultiply(q.setFromAxisAngle(X, -.13 * fright * stand)); }
     // Pulling up it sits down on its haunches with its head up, gathering speed it stretches out.

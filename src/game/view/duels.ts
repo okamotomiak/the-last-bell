@@ -5,7 +5,7 @@ import { ANIM, type Exchange } from '../../sim/tune.ts';
 import { clings, dogPose, type DogPose } from './dogPose.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
-export interface Duel {
+export interface Duel { /** below 1 while a pikeman still comes out of the wall of points, see leaves() */ enters?: number;
   swing?: Exchange;
   incoming?: Exchange;
   bite?: DogPose;

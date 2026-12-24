@@ -30,16 +30,34 @@ test('a rider shot in the saddle goes over a flank and lies beside the horse, ne
     const jump = (await watch(r, id)).see(at + 30)!, went = see(at + 30)!; assert.ok(new Vector3().subVectors(jump.head, went.head).length() < .12, 'the same from cold');
   }
 });
+test('he sinks out of the saddle and strikes with shoulder and hip, his bow falls by itself, and the horse comes to stand square', async () => {
+  for (const at of [200, 330]) {
+    const { r, id, horse } = shot('mountedArcher', at), { see, painter } = await watch(r, id); horses(painter); for (let t = at - 40; t < at; t++) see(t); const seat = see(at)!.hips.y;
+    for (let t = at + 1; t < at + 60; t++) { const d = see(t)!, legs = Math.max(d.boots[0].y, d.boots[1].y); assert.ok(d.hips.y < seat + .1, `thrown up to ${d.hips.y.toFixed(2)} at ${t - at}`); assert.ok(legs < d.hips.y + .2, `his boots are ${(legs - d.hips.y).toFixed(2)} m over his hips at ${t - at}`); if (t === at + 38) assert.ok(d.hips.y < .3 && Math.min(d.arms[0].y, d.arms[1].y) < .3, 'shoulder and hip strike together'); }
+    const cord = (painter.people as unknown as { cord: { put(m: Matrix4): void } }).cord, put = cord.put; let bow = new Vector3(); cord.put = function (m) { bow.setFromMatrixPosition(m); put.call(this, m); }; const d = see(at + 90)!; assert.ok(Math.min(bow.distanceTo(d.hands[0]), bow.distanceTo(d.hands[1])) > .35 && bow.y < .2, 'the bow lies apart from his hands');
+    if (at !== 330) continue; for (let t = at + 90; t < at + 138; t++) see(t); const rig = (painter.mounts as unknown as { packs: Map<string, { rig: { reach: Float32Array } }> }).packs.get('bayHorse')!.rig, off = Math.max(...Array.from(rig.reach, Math.abs)); assert.ok(off < .1, `a hoof stands ${off.toFixed(2)} m off, ${horse}`);
+  }
+});
 /** Where everything of one shape was put when this tick was painted. */
 type Put = { put(s: string, m: Matrix4, ...rest: unknown[]): void };
 test('the lance is on the chest of the man it hits, goes, and only then is the sword drawn from the hip', async () => {
   const plan = D('timber', []); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
   for (let i = 0; i < 100; i++) s.step(); const foe = us.recruit('footman', 0, 4); foe.hp = foe.maxHp = 50; const u = us.summon('reliefCavalry', 0, 0, -3, 0) as { id: string }; for (let i = 0; i < 260; i++) s.step();
   const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording, hit = r.events.find(e => e.type === 'slam' && e.id === u.id)!, slot = r.bodies.find(b => b?.id === hit.other)!.slot, { see, painter } = await watch(r, u.id), a = new Float32Array(16), people = painter.people as unknown as Put, put = people.put; let at: Record<string, Matrix4> = {}; horses(painter);
-  people.put = function (n, m, ...rest) { at[n] = m.clone(); put.call(this, n, m, ...rest); }; const look = (t: number) => { at = {}; return see(t)!; }; for (let t = hit.tick - 60; t < hit.tick - 1; t++) look(t);
+  people.put = function (n, m, ...rest) { at[n] = m.clone(); put.call(this, n, m, ...rest); }; const look = (t: number) => { at = {}; return see(t)!; }; let guard = 0; for (let t = hit.tick - 60; t < hit.tick - 1; t++) { const d = look(t); if (t > hit.tick - 40) guard = Math.max(guard, new Vector3().setFromMatrixPosition(at.lance).distanceTo(d.hands[0])); } assert.ok(guard < .2, `the guard slides ${guard.toFixed(2)} m from his hand`);
   look(hit.tick - 1); pose(r, slot, hit.tick - 1, frameAt(r, hit.tick - 1), a); const point = new Vector3(0, 0, 2.6).applyMatrix4(at.lance), off = Math.hypot(point.x - a[0], point.y - a[1] - .25, point.z - a[2]); assert.ok(off < .4, `the point is ${off.toFixed(2)} m from his chest`);
   for (let t = hit.tick; t < hit.tick + 6; t++) look(t); let d = look(hit.tick + 6); assert.ok(!at.lance && at.lanceButt, 'it broke'); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hips) < .4, 'the sword is still at his hip');
   for (let t = hit.tick + 7; t < hit.tick + 48; t++) d = look(t); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hands[0]) < .15, 'and then in his hand');
+});
+test('the couched lance lies outside his shoulder, whichever side the man stands on', async () => {
+  for (const x of [-1, 1]) {
+    const plan = D('timber', []); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
+    for (let i = 0; i < 100; i++) s.step(); const foe = us.recruit('footman', x, 4); foe.hp = foe.maxHp = 50; const u = us.summon('reliefCavalry', 0, 0, -3, 0) as { id: string }; for (let i = 0; i < 260; i++) s.step();
+    const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording, hit = r.events.find(e => e.type === 'slam' && e.id === u.id)!, { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let shaft = new Matrix4(), least = 9; horses(painter);
+    people.put = function (n, m, ...rest) { if (n === 'lance') shaft = m.clone(); put.call(this, n, m, ...rest); };
+    for (let t = hit.tick - 60; t < hit.tick; t++) { const d = see(t); if (!d) continue; const way = new Vector3().setFromMatrixColumn(shaft, 2).normalize(), off = d.arms[0].clone().sub(new Vector3().setFromMatrixPosition(shaft)); if (t > hit.tick - 40) least = Math.min(least, off.addScaledVector(way, -off.dot(way)).length()); }
+    assert.ok(least > .13, `the shaft goes ${least.toFixed(2)} m from the joint of his shoulder`);
+  }
 });
 test('the hooves of a horse that turns stay where they came down, it leans into the turn, and every hoof is heard', async () => {
   const { r, horse } = shot('mountedArcher', 330), { see, painter } = await watch(r, '-'), b = r.bodies[horse], a = new Float32Array(16); horses(painter); const pack = () => (painter.mounts as unknown as { packs: Map<string, { rig: { hoof: number[]; low: number; at: Vector3[]; id: Record<string, number> }; pool: { mesh: Mesh }[] }> }).packs.get('bayHorse')!;
@@ -61,4 +79,10 @@ test('a horse archer sits out the stride and holds the bow the way the arrow the
 test('a rider is found in the saddle as he sat there, whenever one looks', async () => {
   const { r, id } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); const warm = new Map<number, Vector3[]>(); for (let t = 130; t < 415; t++) { const d = see(t)!; if (t > 200 && t % 23 === 0) warm.set(t, [...d.boots, ...d.knees]); }
   for (const [t, was] of warm) { const cold = await watch(r, id); horses(cold.painter); const d = cold.see(t)!, off = Math.max(...[...d.boots, ...d.knees].map((v, i) => v.distanceTo(was[i]))); assert.ok(off < .12, `his legs are ${off.toFixed(2)} m off at ${t}`); }
+});
+test('the string stands in a sharp angle at the fingers at full draw', async () => {
+  const { r, id } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); const cord = (painter.people as unknown as { cord: { put(m: Matrix4): void } }).cord, was = cord.put; let halves: Matrix4[] = []; cord.put = function (m) { halves.push(m.clone()); was.call(this, m); };
+  const s = r.shots.find(s => s.by === id)!; let hand = new Vector3(); for (let t = s.born - 50; t < s.born; t++) { halves = []; hand = see(t)!.hands[0]; }
+  const near = halves.slice(0).sort((x, y) => new Vector3().setFromMatrixPosition(x).distanceTo(hand) - new Vector3().setFromMatrixPosition(y).distanceTo(hand)).slice(0, 2).map(m => new Vector3().setFromMatrixColumn(m, 1).normalize()), bend = near[0].angleTo(near[1]) * 180 / Math.PI;
+  assert.ok(bend > 55, `it bends by ${bend.toFixed(0)} degrees`);
 });

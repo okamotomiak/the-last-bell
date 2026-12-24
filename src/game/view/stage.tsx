@@ -1,5 +1,6 @@
 'use client';
 import { actSounds } from './acts.ts';
+import { crashes, slideSounds } from './aslide.ts';
 import { deathSounds, dies } from './deaths.ts';
 import { hush, goreCues } from './gore.ts';
 import { woman } from './cast.ts';
@@ -183,8 +184,10 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   for (const c of deathSounds(r, a, b, useGame.getState().gore)) { V.set(...c.e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.vol > 1) live.shake = Math.max(live.shake, 0.6 * near); }
   for (const c of actSounds(r, a, b)) { V.set(c.x, c.y, c.z); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 45); if (!near) continue; V.project(cam); play(c.name, c.vol * near, V.x * .7, c.rate); if (c.shake) live.shake = Math.max(live.shake, c.shake * near); }
   if (useGame.getState().gore) for (const c of goreCues(r, a, b)) { V.set(...c.e.pos); const near = Math.max(0.12, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.name === 'slam') live.shake = Math.max(live.shake, 0.5 * c.vol * near); /* a blade that goes through is felt a little */ else if (c.name === 'sever' && c.vol > 0.8) live.shake = Math.max(live.shake, 0.32 * near); }
-  // it runs onto the point: into the flesh, and then the ash takes the weight
-  const met = knocks(r); for (let i = since(met, a); i < met.length && met[i].tick <= b; i++) if (met[i].tick > a && pose(r, met[i].slot, met[i].tick, frameAt(r, met[i].tick), WAS)) { V.set(WAS[0], WAS[1], WAS[2]); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('thud', .6 * near, V.x * .7, 1.15); play('stick', .5 * near, V.x * .7, .8); play('flex', .6 * near, V.x * .7, .8); }
+  if (b - a < HZ) for (const c of slideSounds(r, a, b, (slot, t) => pose(r, slot, t, frameAt(r, t), WAS) ? WAS : undefined)) { V.set(c.x, c.y, c.z); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 40); V.project(cam); play(c.name, c.vol * near, V.x * .7, c.rate); }
+  if (b - a < HZ) for (const c of crashes(r, a, b)) { V.set(...c.at); const near = Math.max(.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); play('planks', near, V.x * .7, .82); play('collapse', .5 * near, V.x * .7, 1.15); live.shake = Math.max(live.shake, .3 * near); }
+  // it runs onto the point: into the flesh, and then four metres of timber take the weight with a jolt
+  const met = knocks(r); for (let i = since(met, a); i < met.length && met[i].tick <= b; i++) if (met[i].tick > a && pose(r, met[i].slot, met[i].tick, frameAt(r, met[i].tick), WAS)) { V.set(WAS[0], WAS[1], WAS[2]); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('thud', .6 * near, V.x * .7, 1.15); play('stick', .5 * near, V.x * .7, .8); play('flex', .6 * near, V.x * .7, .8); play('planks', .55 * near, V.x * .7, .72); }
   const blows = indexOf(r).exchanges;
   for (let i = since(blows, a - 50); i < blows.length && blows[i].tick <= b; i++) {
     const e = blows[i];
