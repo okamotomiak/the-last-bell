@@ -243,9 +243,11 @@ function level(p: number, high: number, by: number) {
   const past = seg(p, .57, .78), yet = 1 - seg(p, .36 + .06 * low, .5 + .03 * low);
   toward(by, .32 * cut + .13 + .05 * past - .1 * yet, high + .02 + .14 * dip, .55 - .22 * down - .2 * past + .2 * yet, -.02 - (.5 + .4 * low) * dip + .19 * down, 1.5 * cut + .8 * past - .85 * yet, 0);
 }
+/** For so many ticks after it went home a killing cut still shows. */
+export const RUNS_ON = 28;
 /** What a killing cut has left in it. The next blow may begin two ticks after it lands: the blade still runs on through them first, and only then is drawn back for that one. */
 function onward(d: Duel, p: number, k: number) {
-  const s = d.since!, by = (1 - seg(s, 8, 28)) * (d.swing ? 1 - seg(p, .3, .43) : 1); // that much steel stops slowly and is as slow to come back
+  const s = d.since!, by = (1 - seg(s, 8, RUNS_ON)) * (d.swing ? 1 - seg(p, .3, .43) : 1); // that much steel stops slowly and is as slow to come back
   if (by > 0) { level(.55 + s * .02, d.cut! / k, by); F[OZ] = mix(F[OZ], .08, by); } // the hips stay over the front boot as long
   return by;
 }
