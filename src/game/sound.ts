@@ -24,7 +24,7 @@ const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, c
 const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort', 'flex', 'plod']);
 
 let ctx: AudioContext | null = null, out: AudioNode | null = null, voices = 0;
-const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};
+const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastVol: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};
 const loops = new Map<LoopName, { gain: GainNode; level: number }>();
 
 const audio = () => {
@@ -57,7 +57,7 @@ export function preload() { try { audio(); const { gore } = useGame.getState(); 
 export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
   if (!useGame.getState().sound || vol < 0.02) return;
   try {
-    const c = audio(), t = c.currentTime; if (voices > (SMALL.has(n) ? 14 : 28) || t - (lastAt[n] ?? -9) < (GAP[n] ?? 0.05)) return; lastAt[n] = t;
+    const c = audio(), t = c.currentTime; if (voices > (SMALL.has(n) ? 14 : 28) || t - (lastAt[n] ?? -9) < (GAP[n] ?? 0.05) && vol < 4 * lastVol[n]!) return; lastAt[n] = t; lastVol[n] = vol; // the faint mail of a step does not swallow the clash of a blow
     const all = takes(n), rest = all.length > 1 ? all.filter(i => i !== lastTake[n]) : all, pick = rest[(Math.random() * rest.length) | 0]; lastTake[n] = pick;
     void load(`sfx/${n}-${pick}`).then(b => {
       if (!b || c.currentTime - t > 0.25) return; // still loading: a late bang is worse than none
