@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RAPIER, D, yard, stones, Simulation } from './people.lab.ts';
+import { D, stones } from './people.lab.ts';
+import { stage as open, type Man } from './reinforce.lab.ts';
 import { burden, TAKES } from '../src/sim/irregulars.ts';
-import type { Blueprint, Piece, Scenario, UnitKind } from '../src/sim/model.ts';
-import type { SimEvent } from '../src/sim/tune.ts';
+import type { Blueprint } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
 import type { Person } from '../src/sim/units.ts';
 
-type Man = [UnitKind, number, number, number?];
-function stage(pieces: Piece[] | Blueprint, men: Man[] = [], o: Partial<Scenario> = {}) {
-  const bp = Array.isArray(pieces) ? D('timber', []) as Blueprint : pieces; bp.units = men.map(([kind, x, z, y = 0], i) => ({ id: `${kind}-${i + 1}`, kind, x, y, z, yaw: 0 }));
-  const s = new Simulation(RAPIER, bp, yard([], { duration: 400, units: ['guard', 'archer', 'mason', 'knight'], ...o })), log: SimEvent[] = [], shots = new Map<number, { what?: string; by: string; born: number }>();
-  const step = (n: number, each?: () => unknown) => { for (let i = 0; i < n && !s.ended; i++) { s.step(); const d = s.drain(); log.push(...d.events); for (const k of d.shots) shots.set(k.id, k); if (each?.()) return true; } return false; };
-  step(100); return { s, log, shots, step, us: s.units, free: () => s.free(), told: () => s.units.list.map(u => `${u.id} ${u.state} ${u.reason} ${u.x.toFixed(1)},${u.y.toFixed(1)},${u.z.toFixed(1)} hp ${u.hp} ${u.mem.step ?? ''}`).join('\n') };
-}
+const stage = (bp: Blueprint | null = null, men: Man[] = []) => open(bp, men);
+
 /** A deck on two posts, or with a second post beside each. */
 const deck = (braced = false) => D('timber', [['post', -1, 0], ['post', 1, 0], ...(braced ? [['post', -.62, 0], ['post', .62, 0]] as Put[] : []), ['beam', 0, 0, 0], ['plank', -.5, 0, 90], ['plank', .5, 0, 90]] as Put[], 'iron') as Blueprint;
 
@@ -45,14 +40,14 @@ test('a sentry at the hook keeps her off, and one that comes later cuts the rope
 });
 
 test('the powder goblin lights one fuse, blows up once and scatters a packed line', () => {
-  const g = stage([], [['guard', -.5, 0], ['guard', .5, 0], ['guard', 0, -.8]]); try {
+  const g = stage(null, [['guard', -.5, 0], ['guard', .5, 0], ['guard', 0, -.8]]); try {
     const u = g.us.recruit('powderGoblin', 0, 9); let warned = 0; g.step(900, () => { if (u.mem.step === 'fuse') warned++; return u.state === 'down'; }); assert.ok(warned >= TAKES.fuse - 2, `${warned}\n${g.told()}`);
     g.step(200); assert.equal(g.log.filter(e => e.type === 'blast').length, 1); assert.ok(g.us.home.filter(o => o.hp < o.maxHp).length >= 2, g.told());
   } finally { g.free(); }
 });
 test('a goblin killed on the way does not blow up', () => {
-  const g = stage([], [['guard', 0, 0]]); try { const u = g.us.recruit('powderGoblin', 0, 9); g.step(60); g.us.hurt(u, 5, 'x', 'Test', 'arrow'); g.step(400); assert.equal(g.log.filter(e => e.type === 'blast').length, 0); } finally { g.free(); }
-  const h = stage([], [['guard', 0, 0]]); try { const u = h.us.recruit('powderGoblin', 0, 9); assert.ok(h.step(600, () => u.mem.step === 'fuse')); h.us.hurt(u, 1, 'x', 'Test', 'arrow'); assert.notEqual(u.mem.step, 'fuse'); assert.equal(u.state, 'fallen'); assert.equal(h.log.filter(e => e.type === 'blast').length, 0); } finally { h.free(); }
+  const g = stage(null, [['guard', 0, 0]]); try { const u = g.us.recruit('powderGoblin', 0, 9); g.step(60); g.us.hurt(u, 5, 'x', 'Test', 'arrow'); g.step(400); assert.equal(g.log.filter(e => e.type === 'blast').length, 0); } finally { g.free(); }
+  const h = stage(null, [['guard', 0, 0]]); try { const u = h.us.recruit('powderGoblin', 0, 9); assert.ok(h.step(600, () => u.mem.step === 'fuse')); h.us.hurt(u, 1, 'x', 'Test', 'arrow'); assert.notEqual(u.mem.step, 'fuse'); assert.equal(u.state, 'fallen'); assert.equal(h.log.filter(e => e.type === 'blast').length, 0); } finally { h.free(); }
 });
 
 /** A wall with loose stones in front of it. */
@@ -71,7 +66,7 @@ test('a hit makes it drop the stone from where it is, and it can try again; two 
 });
 
 test('the necromancer raises the fallen of both sides once each, and an interrupted ring raises nobody', () => {
-  const g = stage([], [['guard', 0, 4]]); try {
+  const g = stage(null, [['guard', 0, 4]]); try {
     const dead: Person[] = [g.us.home[0], g.us.recruit('footman', 1, 4.5)]; for (const o of dead) g.us.hurt(o, 9, 'x', 'Test', 'cut');
     const u = g.us.recruit('necromancer', 0, 9), v = g.us.recruit('necromancer', 1.5, 9); assert.ok(g.step(900, () => u.mem.step === 'ring' && u.poseT > .4), g.told()); g.us.hurt(u, 1, 'x', 'Test', 'arrow'); v.mem.retry = g.s.tick + 300; v.mem.step = null; g.step(170); assert.equal(g.us.list.filter(o => o.type === 'zombie').length, 0);
     g.step(1500); const z = g.us.list.filter(o => o.mem.raised && o.type === 'zombie'); assert.equal(z.length, 2, g.told()); assert.ok(z.every(o => o.side === 'raid'));

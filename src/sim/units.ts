@@ -30,9 +30,11 @@ import { expire, flinch, harness, hide, LIES, perish, pricked, sore, steer, unse
 
 /** HP a moving load takes: `joules` of it (TUNE.crush) is enough to down a footman. */
 export const crushing = (kg: number, speed: number, joules: number) => Math.floor(1.5 * kg * speed * speed / joules);
+import { airBefore, dazed, flock } from './air.ts';
+import { mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { awaited, irregularsBefore, jarred, unseen } from './irregulars.ts';
 import { points } from './pikes.ts';
-import { bodyShape, FOLK, isRaiderKind } from './roster.ts';
+import { bodyShape, FOLK, isMount, isRaiderKind } from './roster.ts';
 export { FOLK };
 /** People whose middle is far above everyone else's: compare feet, not centres. */
 const tall = (u: { type: string }) => u.type === 'troll' || u.type === 'siegeGiant' || vast(u);
@@ -85,6 +87,7 @@ export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
   private bears=new BearCombat();
+  /** calls already used, and knights still on their way in */ calls = { horn: 0, eagle: 0 }; relief?: { x: number; z: number; left: number; next: number; until: number }; get lastArrival() { return this.lastWave; }
   horde?: Horde; testudos = new Testudos(this);
   private captains: Person[] = [];
   list: Person[] = []; /** zombie bodies that have come to rest, oldest first */ corpses: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
@@ -98,7 +101,7 @@ export class Units {
     for (const p of sim.bp.pieces) if (!p.inactive && animal(p.gear?.kind)) this.release(p);
   }
   get raiders() { return this.list.filter(u => u.side === 'raid'); }
-  get home() { return this.list.filter(u => u.side === 'home' && !u.b.animal); }
+  get home() { return this.list.filter(u => u.side === 'home' && !u.b.animal && !isMount(u.type)); }
   name(u:Person) { return u.b.animal ? fittings[u.b.animal].label + ' ' + u.id.split('-')[1].padStart(2,'0') : label(u.id); }
   of(b: Body) { return this.byBody.get(b); }
   find(id: string) { return this.list.find(u => u.id === id); }
@@ -118,7 +121,7 @@ export class Units {
     // Capsule height drives both the physics body and the rendered rig.
     const beast = wild?.gear?.kind;
     const hh = wild ? wild.cut![1] / 2 - r : height;
-    const mass = wild ? weightOfGear(wild) : type === 'golem' ? 2400 : type === 'siegeGiant' ? 520 : type === 'wyvern' ? 420 : type === 'griffin' ? 380 : type === 'warhorse' ? 560 : type === 'bayHorse' ? 400 : type === 'powderGoblin' ? 45 : type === 'batSwarm' ? 2 : type === 'dornak' ? 4000 : type === 'troll' ? 295 : type === 'zombear' ? 235 : type === 'warg' ? 65 : big ? 112 : 78;
+    const mass = wild ? weightOfGear(wild) : type === 'golem' ? 2400 : type === 'siegeGiant' ? 520 : type === 'wyvern' ? 420 : type === 'griffin' ? 380 : type === 'warhorse' ? 230 : type === 'bayHorse' ? 200 : type === 'powderGoblin' ? 45 : type === 'batSwarm' ? 2 : type === 'dornak' ? 4000 : type === 'troll' ? 295 : type === 'zombear' ? 235 : type === 'warg' ? 65 : big ? 112 : 78;
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size: Math.min(size, 1), type, side: wild ? undefined : side, nameId, ...(animal(beast) && {animal:beast}) });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
@@ -142,7 +145,7 @@ export class Units {
     } else if (d.kind !== 'villager' && (this.sim.s.village || this.sim.s.id === 'survival')) u.career = readCareer(d.career,d.held);
     for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); }
     defenderInit(this, u);
-    if (u.type === 'dornak') harness(this, u);
+    if (u.type === 'dornak') harness(this, u); this.gather(u);
     return u;
   }
   /** A mounted bowman belongs to the mount's side. A defensive rider must
@@ -151,6 +154,12 @@ export class Units {
     if (u.side === 'raid') return this.recruit('bowman', u.x, u.z);
     return this.join({ id: this.freshId('bowman'), kind: 'bowman', x: u.x, y: this.feet(u), z: u.z, yaw: u.yaw * 180 / Math.PI });
   }
+  /** Whoever comes with someone: a mount, or the rest of the flock. Not on any list of what was bought or saved. */
+  follow(u: Person, type: Fighter): Person { this.following = true; try { return u.side === 'raid' ? this.recruit(type, u.x, u.z) : this.join({ id: this.freshId(type), kind: type, x: u.x, y: this.feet(u), z: u.z, yaw: u.yaw * 180 / Math.PI }); } finally { this.following = false; } }
+  /** Someone who comes when called, for this battle only. */
+  summon(type: Fighter, x: number, y: number, z: number, yaw = 0) { const u = this.join({ id: this.freshId(type), kind: type, x, y, z, yaw }); u.mem.called = 1; return u; }
+  private following = false;
+  private gather(u: Person) { if (this.following) return; if (rides(u.type)) mountUp(this, u); else if (u.type === 'batSwarm') flock(this, u); }
   /** A body gets up as one of the dead, on the side of whoever rang for it. It counts for nobody's tally and never rises again. */
   raise(o: Person, by: Person) {
     if (o.mem.raised) return; o.mem.raised = by.id; const S = this.sim, p = this.at(o), q = qa(o.b.rb.rotation());
@@ -181,7 +190,7 @@ export class Units {
       const arrivals = this.sim.study.entered;
       arrivals[type] = (arrivals[type] ?? 0)+1;
     }
-    this.sim.emit('spawn', u.id, `${label(u.id)} ${this.rising || 'entered the yard'}`, [x, 0, z]); raiderInit(this, u); if (type === 'dornak') harness(this, u, crew); return u;
+    this.sim.emit('spawn', u.id, `${label(u.id)} ${this.rising || 'entered the yard'}`, [x, 0, z]); raiderInit(this, u); if (type === 'dornak') harness(this, u, crew); this.gather(u); return u;
   }
   activeRaiders() {
     let count = 0;
@@ -424,7 +433,7 @@ export class Units {
   roomy(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); return c < 0 || (!n.blocked[1][c] && this.war.risk(x, z) <= 1); }
 
   // ---- the two halves of a tick ----
-  before() { this.arrive(); if (this.sim.s.convoy) this.onRoad(); this.feel(); this.ladders.before(); this.war.before(); this.testudos.before(); this.horde?.before(); defendersBefore(this); points(this); irregularsBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
+  before() { this.arrive(); if (this.sim.s.convoy) this.onRoad(); this.feel(); this.ladders.before(); this.war.before(); this.testudos.before(); this.horde?.before(); defendersBefore(this); points(this); irregularsBefore(this); ridingIn(this); for (const u of this.list) if (!u.b.gone) this.drive(u); saddles(this); airBefore(this); }
   // A zombie body stays for the rest of the wave and freezes once it stops
   // rolling, so the dead heap up at the wall without jittering.
   private settle(u: Person) {
@@ -458,7 +467,7 @@ export class Units {
       if (u.b.animal) { this.hunt(u); this.show(u); continue; }
       if (!u.resolve?.reaction || !react(this, u)) {
         if (this.bears.help(this, u)) { this.show(u); continue; }
-        if (u.side === 'raid' && !u.sweep && !u.act && u.type !== 'dornak' && !u.mem.ride) this.grab(u);
+        if (u.side === 'raid' && !u.sweep && !u.act && u.type !== 'dornak' && !u.mem.ride && !isMount(u.type)) this.grab(u);
         if (u.side === 'home' && u.type === 'warg' && S.s.id !== 'sandbox') this.ally(u);
         else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
         this.cover(u);
@@ -639,7 +648,7 @@ export class Units {
       if (S.tick < Number(u.mem.unsteady ?? 0)) sp *= 0.8;
       u.mem.squeeze = crowd;
     }
-    if (u.type === 'dornak') sp *= steer(u, wx, wz);
+    const mountish = isMount(u.type); if (u.type === 'dornak') sp *= steer(u, wx, wz); else if (mountish && (wx || wz)) { sp *= rein(u, wx, wz); wx = Math.sin(u.yaw); wz = Math.cos(u.yaw); ax *= .4; az *= .4; } // only ever the way it faces
     // Plant the paws and pivot before accelerating away from a defeated foe.
     // Walking backwards at full speed twists the hind legs through the turn.
     const fleeing = u.b.animal && u.state==='retreat' && (wx || wz);
@@ -648,11 +657,11 @@ export class Units {
       u.yaw += clamp(turn, -.085, .085);
       sp *= Math.max(0, Math.cos(turn));
     }
-    let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (vast(u) ? 4 * u.mass : u.type === 'zombear' ? 3500 : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
+    let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (vast(u) ? 4 * u.mass : mountish ? 9 * u.mass : u.type === 'zombear' ? 3500 : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
     const facingPrey = (u.b.animal === 'bear' || u.type === 'zombear') && (u.state === 'fight' || S.tick < Number(u.mem.rest));
-    const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak') u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
+    const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak' && !mountish) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
     rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
@@ -823,7 +832,7 @@ export class Units {
       }
       if (u.career) u.career.shots++;
     }
-    spread *= this.combat(u).spread;
+    spread *= this.combat(u).spread; if (dazed(this, u)) spread += .22;
     const h = Math.hypot(vel0![0], vel0![2]), a = g(1) * spread, b = g(5) * spread, c = vel0!, out: V3 = [c[0] * Math.cos(a) - c[2] * Math.sin(a), c[1] + h * b, c[2] * Math.cos(a) + c[0] * Math.sin(a)];
     S.shots.loose(u.id, u.side, from, mul(out, ARROW.speed / len(out)), fire); S.shots.alert(u.side, from, to); return true; // whoever it is meant for sees it coming
   }
@@ -1027,5 +1036,5 @@ export class Units {
   capturedBy(): Body | null { return this.list.find(u => u.cap >= this.sim.T.capture - 1e-6)?.b ?? null; }
   /** Every raider has come, and none is left who could still win. */
   done() { return this.sim.tick > this.lastWave && (this.sim.s.id !== 'survival' || this.sim.s.groups.every((g,i) => this.admittedByGroup[i] === g.count)) && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
-  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down' && !u.mem.raised).map(u => ({ ...orig.get(u.id)!, ...(u.career && {career: structuredClone(u.career)}), ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2] } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }
+  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down' && !u.mem.raised && !u.mem.called && !u.mem.flock).map(u => ({ ...orig.get(u.id)!, ...(u.career && {career: structuredClone(u.career)}), ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2] } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }
 }

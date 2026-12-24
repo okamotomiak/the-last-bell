@@ -7,6 +7,7 @@ import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensi
 import { add as plus, axisQ, dist, qmul, rot, v } from './math.ts';
 import { rebuildBatches } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
+import { saved } from './saddle.ts';
 import { raidBodies, HANDS, cleanRig, knotAt } from './model.ts';
 import { cableFor } from './cablePhysics.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
@@ -855,7 +856,7 @@ export class Realm {
     const S = this.sim, s = structuredClone(this.s); s.scouting = structuredClone(S.study); for (const u of S.units.list) { const n = Number(u.mem.load ?? 0), site = s.sites[u.mem.from as string]; if (!n || u.b.gone || u.state === 'down') continue; if (u.side === 'raid') s.stock[u.mem.good as Good] += n; else if (site) site.waiting = (site.waiting ?? 0) + n; } // nobody carries anything in a save
     const spills = S.traps.spills();
     if (spills.length) s.spills = spills;
-    s.blocked = Object.fromEntries([...this.jams].map(([gate, j]) => [gate, { open: S.gateOpen(gate), clearing: j.clearing }])); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && !u.mem.ride && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined, ...(u.type === 'dornak' && { crew: aboard(S.units, u).length }) }));
+    s.blocked = Object.fromEntries([...this.jams].map(([gate, j]) => [gate, { open: S.gateOpen(gate), clearing: j.clearing }])); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && saved(u) && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined, ...(u.type === 'dornak' && { crew: aboard(S.units, u).length }) }));
     if (this.queue.length) s.waiting = structuredClone(this.queue);
     if (s.raidPattern) s.raidPattern.released = [...S.openedCatches];
     s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), hp: e.hp, lost: e.b.lost, crew: e.came ? e.crew.length : e.need }; }); return s;

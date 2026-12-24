@@ -29,6 +29,7 @@ export { TROOP_COST };
 // Formation prices include the three riders. Each body earns only its own
 // share of XP and scouting value, even after the bowmen dismount.
 export function bodyCost(type: RaiderType) {
+  if (type === 'batSwarm') return 2; // the flock's price, by the head
   return type === 'dornak' ? TROOP_COST.dornak - DORNAK_RIDERS * TROOP_COST.bowman : TROOP_COST[type];
 }
 export const dornaksIn = (n: number) => n < 9 || n % 3 ? 0 : n < 24 ? 1 : 2;

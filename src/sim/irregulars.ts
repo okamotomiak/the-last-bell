@@ -7,6 +7,7 @@ import { ANIM, HZ } from './tune.ts';
 import { ballistic, clamp, v, yawQ, qo, wrap } from './math.ts';
 import { isPiece, type Body } from './sim.ts';
 import { nearest } from './raiders.ts';
+import { fallHurts } from './zombear.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What the recording shows them doing. The codes are free ones that mean something else on other people. */
@@ -257,6 +258,7 @@ export function irregularsBefore(us: Units) {
   const S = us.sim, t = S.tick;
   for (const u of us.list) {
     if (u.b.gone) continue; const m = u.mem;
+    if (m.drop && (us.feet(u) < S.floor(u.x, u.z, .5) + .2 || t - Number(m.drop) > 200)) { const h = Number(m.high) - S.floor(u.x, u.z, .5); m.drop = 0; if (u.state !== 'down' && h > 1.5) us.hurt(u, fallHurts(h), 'ground', u.type === 'stealthGrappler' ? 'Fell from the rope' : 'Dropped from the air', 'blow', undefined, [0, -1, 0]); }
     if (u.type === 'siegeGiant' && m.stone && !able(u)) unhand(us, u);
     if (u.type === 'necromancer' && m.step === 'ring' && !able(u)) { m.step = null; m.retry = t + 240; }
     if (u.type === 'powderGoblin' && m.step === 'fuse' && !able(u)) m.step = null;
@@ -265,7 +267,6 @@ export function irregularsBefore(us: Units) {
       const b = S.body(m.on as string), whole = b && !b.gone && Math.abs(nearest(S, b, [+m.hx!, +m.hy!, +m.hz!])[1] - +m.hy!) < .4;
       if (!whole || Number(m.sawn ?? 0) >= 2) { m.high = us.feet(u); m.drop = t; us.topple(u, whole ? 'Her rope was cut' : 'The wall came away with her rope', null); S.emit('drop', u.id, `${label(u.id)}'s rope ${whole ? 'was cut' : 'came loose'}`, us.at(u)); m.step = null; m.retry = t + 240; }
     }
-    if (m.drop && (us.feet(u) < S.floor(u.x, u.z, .5) + .2 || t - Number(m.drop) > 200)) { const h = Number(m.high) - S.floor(u.x, u.z, .5); m.drop = 0; if (u.state !== 'down' && h > 1.7) us.hurt(u, h > 3.3 ? 99 : 1, 'ground', 'Fell from the rope', 'blow', undefined, [0, -1, 0]); }
   }
 }
 /** What a hit undoes: a giant drops its stone, a ring starts over, a fuse goes out. */

@@ -119,7 +119,7 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Group<T extends Fighter = RaiderType> { t: number; count: number; type?: T; /** the side of the yard they come in on */ from?: 'left' | 'right'; /** whose name the first of them carries */ nameId?: string }
 // A mounted group enters together. Saved mounts can have fewer riders.
 export const DORNAK_RIDERS = 3;
-export const raidBodies = (type?: Fighter) => type === 'dornak' ? 1 + DORNAK_RIDERS : 1;
+export const raidBodies = (type?: Fighter) => type === 'dornak' ? 1 + DORNAK_RIDERS : type === 'batSwarm' ? 5 : type === 'mountedArcher' || type === 'griffinKnight' || type === 'reliefCavalry' ? 2 : 1;
 /** Default raider crews, shared by the simulation, briefing and headcount. */
 export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, rocks: 0, ram: 4, tower: 4 };
 export interface EngineSpec {
@@ -148,6 +148,8 @@ export interface Scenario {
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
   bell: V3; ring: number; markY: number; // bell = ground point under the bell
   groups: Group<Fighter>[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
+  /** Help that can be sent for, and how many times: six relief knights, or the giant eagle. */
+  calls?: { horn?: number; eagle?: number };
   /** set to false when driving every raider off should not end the run early */
   repel?: boolean;
   /** Holding the bell is not enough here, this has to be done as well. */
@@ -225,7 +227,7 @@ export const isBuilding = (k: string | undefined): k is BuildingKind => !!k && S
 /** People any yard can have. The rest come with the Long Siege. */
 export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
 /** Shoots from a distance. */
-export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman' || k === 'orcbow';
+export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman' || k === 'orcbow' || k === 'mountedArcher';
 /** Holds a gap and fights hand to hand. */
 export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight';
 export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn(SPEC, k);
@@ -277,7 +279,7 @@ export function label(id: string) {
   if (id.startsWith('limb-')) return `The golem’s broken ${id[5] === 'a' ? 'arm' : 'leg'}`;
   if (id === 'bell') return 'Bell';
   if (id === 'east-bell') return 'East bell';
-  const m = /^(frame-)?([a-z]+)-(\d+)([a-z]*)$/.exec(id);
+  const m = /^(frame-)?([a-zA-Z]+)-(\d+)([a-z]*)$/.exec(id);
   if (!m) return id;
   return `${m[1] ? 'Frame ' : ''}${m[1] ? m[2] : SPOKEN[m[2]] ?? m[2][0].toUpperCase() + m[2].slice(1)} ${m[3].padStart(2, '0')}${m[4]}`;
 }

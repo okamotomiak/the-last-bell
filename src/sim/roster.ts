@@ -31,11 +31,15 @@ export const TROOP_COST = {
 } as const satisfies Record<RaiderType, number>;
 
 export const HELPERS: ReadonlySet<string> = new Set(['reliefCavalry', 'giantEagle', 'warhorse', 'bayHorse', 'griffin']);
+export const isMount = (type: string) => type === 'warhorse' || type === 'bayHorse' || type === 'griffin';
 export const isRaiderKind = (type: string): type is RaiderType => Object.hasOwn(FOLK, type);
 
 export const RADII = [0.25, 0.34, 0.34, 0.72]; // normal, heavy, troll, colossus
 /** Keep the placement ghost, clearance check and live physics capsule in step. */
+/** Bodies that are not built like a person: size on the walk grid, radius, half height. */
+const BUILT: Partial<Record<FieldKind, [number, number, number]>> = { batSwarm: [0, .2, .06], harpy: [0, .3, .5], giantEagle: [0, .34, .22], wyvern: [2, .5, .42], griffin: [1, .5, .34], warhorse: [1, .42, .42], bayHorse: [1, .4, .36] };
 export function bodyShape(type:FieldKind, big = isRaiderKind(type) ? FOLK[type].big >= .5 : type==='guard'||type==='knight') {
+  const own = BUILT[type]; if (own) return { size: own[0], r: own[1], hh: own[2] };
   const size = type === 'golem' || type === 'dornak' ? 3 : type === 'troll' || type === 'siegeGiant' ? 2 : big ? 1 : 0;
   const r = RADII[size];
   const hh = type === 'golem' ? 2.35 - r : type === 'dornak' ? 1.05 - r : type === 'troll' ? 1.74 - r : type === 'siegeGiant' ? 2.05 - r : type === 'powderGoblin' ? .28 :

@@ -7,7 +7,7 @@ import { hash } from './math.ts';
 import { ENGINE, HZ } from './tune.ts';
 import type { OilSpill } from './traps.ts';
 import {
-  DORNAK_RIDERS, parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
+  DORNAK_RIDERS, raidBodies, parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
   suspensionError, priceShare, fasteningCost,
 } from './model.ts';
@@ -297,7 +297,7 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   if (v.zombieReserve !== undefined && (v.army !== 'zombies' || !Number.isSafeInteger(v.zombieReserve) || v.zombieReserve < 0 || v.zombieReserve > 1e9))
     throw new Error('Invalid zombie reserve.');
   const raid = here(v.raid, RAID).slice(0, RAID_LIMIT);
-  let bodies = raid.length;
+  let bodies = raid.reduce((n, r) => n + (r.type === 'dornak' ? 1 : raidBodies(r.type)), 0);
   for (const r of raid) if (r.type === 'dornak') {
     if (r.crew !== undefined && (!Number.isInteger(r.crew) || r.crew < 0 || r.crew > DORNAK_RIDERS))
       throw new Error('Invalid number of riders.');

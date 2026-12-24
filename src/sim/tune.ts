@@ -100,6 +100,7 @@ export function ropeKey(f?: Fastening | null) {
     r?.mode, r?.dx, r?.dz, r?.threshold, r?.wire, r?.lift, r?.weight, r?.lower, ...(r?.payout === undefined ? [] : [r.payout])]);
 }
 export type Command =
+  | { type: 'summon'; who: 'horn' | 'eagle' }
   | {type:'promote'; id:string; path:number; at:number}
   | {type:'lever'; id:string; cancel?:boolean}
   | RopeEdit

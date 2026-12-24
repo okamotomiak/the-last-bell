@@ -11,6 +11,8 @@ import { able, type Person, type Units } from './units.ts';
 import type { Engine, Lane } from './engines.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { fist } from './limbs.ts';
+import { airborne } from './air.ts';
+import { mounted } from './saddle.ts';
 import { irregular, sap, unseen } from './irregulars.ts';
 import { covers, pikeBrain } from './pikes.ts';
 import { zombearBrain } from './zombear.ts';
@@ -269,6 +271,7 @@ export function nearest(S: Simulation, b: Body, p: V3): V3 {
 export function raiderInit(us: Units, u: Person) { if (u.type === 'ladder') us.ladders.issue(u); else if (u.type === 'golem') awaken(us, u); }
 
 export function raiderBrain(us: Units, u: Person) {
+  if (mounted(us, u) || airborne(us, u)) return;
   if (u.type === 'golem') return golemBrain(us, u); if (u.type === 'dornak') return dornakBrain(us, u); if (u.mem.ride === 'air') { irregular(us, u); return; } if (u.mem.ride) return ride(us, u);
   if (u.type === 'zombear') return zombearBrain(us, u);
   const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;
