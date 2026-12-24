@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import * as T from 'three';
+import { rewing, straighten, wing as fitted } from '../art/griffin.mjs';
 import { read } from '../art/tripo-source.mjs';
 
 /** Mirrors a chain to the other side. */
@@ -35,7 +36,7 @@ const KINDS = {
     [['tail1', 'tail2', 'tail3'], 'pelvis', [[.04, .26, -.22], [.055, .17, -.29], [.075, .125, -.36], [.11, .17, -.45]], .012],
     [names(leg, 'L'), 'chest', [[.115, .24, .09], [.125, .15, .085], [.14, .05, .095], [.15, .018, .115], [.17, .01, .15]], .02], [names(leg, 'R'), 'chest', [[.03, .24, .13], [.03, .15, .15], [.035, .05, .19], [.04, .018, .215], [.045, .01, .25]], .02],
     [names(hind, 'L'), 'pelvis', [[.09, .25, -.17], [.11, .17, -.15], [.125, .1, -.24], [.135, .018, -.225], [.14, .01, -.185]], .025], [names(hind, 'R'), 'pelvis', [[-.02, .25, -.15], [-.06, .17, -.1], [-.085, .1, -.18], [-.1, .018, -.16], [-.11, .01, -.12]], .025],
-    [names(wing, 'L'), 'chest', [[.05, .35, -.09], [.1, .5, -.19], [.13, .53, -.28], [.22, .33, -.49]], .01], [names(wing, 'R'), 'chest', [[-.01, .33, .09], [-.07, .46, .17], [-.13, .525, .25], [-.3, .33, .4]], .01]] },
+].map(([n, from, pts, r]) => [n, from, pts.map(straighten), r]).concat([[names(wing, 'L'), 'chest', fitted(1), .01], [names(wing, 'R'), 'chest', fitted(-1), .01]]) },
   eagle: { source: 'eagle', yaw: 90, scale: 3.3, tris: 10000, px: 1024, hang: [0, -1, -.1], chains: [
     [['pelvis', 'chest'], '', [[0, .2, -.01], [0, .29, .01], [0, .38, .02]], .05], [['neck1'], 'chest', [[0, .38, .015], [0, .445, .02]], .035], [['head'], 'neck1', [[0, .455, .02], [-.07, .445, .065]], .025],
     [['tail1'], 'pelvis', [[0, .19, -.05], [0, 0, -.085]], .01],
@@ -62,19 +63,21 @@ const [folder, ...only] = process.argv.slice(2);
 for (const kind of only.length ? only : Object.keys(KINDS)) await pack(kind, KINDS[kind]);
 
 async function pack(kind, K) {
-  const [{ p, uv, idx, tex }] = read(join(folder, K.source + '.glb')), V = (...a) => new T.Vector3(...a);
-  new T.BufferAttribute(p, 3).applyMatrix4(new T.Matrix4().makeRotationY(-K.yaw * Math.PI / 180));
+  const [raw] = read(join(folder, K.source + '.glb')), V = (...a) => new T.Vector3(...a);
+  new T.BufferAttribute(raw.p, 3).applyMatrix4(new T.Matrix4().makeRotationY(-K.yaw * Math.PI / 180));
+  const { p, uv, idx, tex, part } = kind === 'griffin' ? await rewing(raw) : raw;
   const [ids] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(idx), Float32Array.from(p), 3, Float32Array.from(uv), 2, [.05, .05], null, K.tris * 3, .02, ['Prune']);
   const joints = [], parents = [], rest = [], tips = [], thick = [];
   for (const [list, from, pts, r] of K.chains) list.forEach((n, i) => { parents.push(joints.indexOf(i ? list[i - 1] : from)); joints.push(n); rest.push(V(...pts[i])); tips.push(V(...pts[i + 1])); thick.push(r); });
   const hang = K.hang && V(...K.hang).normalize();
 
   // Weigh each place once: UV seams split corners.
-  const places = new Map(), of = new Map(), at = [];
-  for (const i of ids) if (!of.has(i)) { const k = [0, 1, 2].map(j => Math.round(p[i * 3 + j] * 20000)).join(); if (!places.has(k)) { places.set(k, at.length); at.push(V(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])); } of.set(i, places.get(k)); }
+  const places = new Map(), of = new Map(), at = [], piece = [];
+  for (const i of ids) if (!of.has(i)) { const k = [0, 1, 2].map(j => Math.round(p[i * 3 + j] * 20000)).join() + (part?.[i] ?? ''); if (!places.has(k)) { places.set(k, at.length); at.push(V(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])); piece.push(part?.[i]); } of.set(i, places.get(k)); }
   const ab = V(), av = V();
-  let W = at.map(v => {
+  let W = at.map((v, i) => {
     const w = joints.map((n, j) => {
+      if (part && piece[i] !== (n.startsWith('wing') ? n.endsWith('L') ? 1 : 2 : 0)) return 0;
       ab.subVectors(tips[j], rest[j]); av.subVectors(v, rest[j]);
       const wide = n.startsWith('wing'), out = wide && hang.dot(av);
       // Feathers and skin hang from the arm: how far below it they are says nothing about which bone they are on.
