@@ -30,7 +30,7 @@ const TELLS = 30, KEEP = 128, ROW = 8, DOWN = 14; // it takes him that many tick
 const reads = new WeakMap<Recording, Map<number, Float32Array>>(), row = new Float32Array(ROW);
 /** One tick by itself: how far the deck under him has gone, which way is down, and what is coming down on him. */
 function read(r: Recording, b: BodyMeta, t: number) {
-  let of = reads.get(r); if (!of) reads.set(r, of = new Map()); let o = of.get(b.slot); if (!o) of.set(b.slot, o = new Float32Array(KEEP * ROW).fill(-1)); const i = (t % KEEP) * ROW; if (o[i] === t) return o.subarray(i, i + ROW);
+  let of = reads.get(r); if (!of) reads.set(r, of = new Map()); let o = of.get(b.slot); if (!o) of.set(b.slot, o = new Float32Array(KEEP * ROW).fill(-1)); const i = Math.floor(t % KEEP) * ROW /* the picture is often between two ticks */; if (o[i] === t) return o.subarray(i, i + ROW);
   const fi = frameAt(r, t), out = fi + 1 < r.frames.length ? o.subarray(i, i + ROW) : row; out.fill(0); out[0] = t; const decks = moving(r, t); if (t < b.born || !decks.length || !pose(r, b.slot, t, fi, A)) return out;
   if (pose(r, b.slot, t - 5, frameAt(r, t - 5), B) && (B[1] - A[1]) * HZ / 5 > 1.2) out[7] = 1;
   const x = A[0], y = sole(A, b.dims), z = A[2], face = Math.atan2(2 * (A[3] * A[5] + A[4] * A[6]), 1 - 2 * (A[3] * A[3] + A[4] * A[4]));

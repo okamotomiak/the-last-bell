@@ -15,7 +15,7 @@ import { PawTrack, type Steps } from './beastGait.ts';
 import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
 import { leap, swipe, tug } from './beastClips.ts';
-import { bendsOf, boutAt, dies, type Bout } from './duel.ts';
+import { bendsOf, boutAt, dies, LAST, type Bout } from './duel.ts';
 import { fateAt, KEEP, TUG } from './gore.ts';
 import { tornOff } from './creatureLimbs.ts';
 import { headless, hobble, missing, pickable, slower, striker } from './beastLame.ts';
@@ -39,6 +39,7 @@ const limb = (w: Wound) => w.part.startsWith('leg') || w.part.startsWith('arm');
 /** True for a blow that arrives, whatever comes of it. */
 const lands = (e: Exchange) => e.result !== 'windup' && e.result !== 'grapple' && !paired(e);
 /** Part of a fight between two bears, which duel.ts draws. */
+/** ticks */ const FALL = 26;
 const paired = (e: Exchange) => e.bear === 'duel' || e.bear === 'blow' || e.bear === 'part';
 const striking = (f: Frame, slot: number) => slot < f.n && Math.floor(f.xf[slot * STRIDE + 8] * 2 / QS + .001) === ANIM.strike;
 /** Whom blow `i` ends up on. */
@@ -361,7 +362,7 @@ export class AnimalMotion {
       if (by) { x += (cos * dx + sin * dz) * by; z += (cos * dz - sin * dx) * by; at(x, z); }
     }
     pack(out, x, z, face);
-    const bout = live && !dog && !dead ? boutAt(idx!, rig, b.slot, tick, acts1) : undefined; if (bout) this.fought(out, rig, bout);
+    const bout = live && !dead ? boutAt(idx!, rig, b.slot, tick, acts1) : undefined; if (bout) this.fought(out, rig, bout);
     return stamp;
   }
   /** Lays the fight with another bear over a stance. Which way the bear is said to look stays with the stance: the shape has its own turns. */
@@ -426,10 +427,10 @@ export class AnimalMotion {
     }
     this.undead = k === 'zombear';
     // Killed on its back under another bear, it stays as it lies and goes slack.
-    rig.bends = undefined; const last = dead && live && !dog ? boutAt(idx!, rig, b.slot, down! - .01, acts2) : undefined;
+    rig.bends = undefined; const last = dead && live ? boutAt(idx!, rig, b.slot, down! - .01, acts2) : undefined;
     if (last?.under) {
       // One that dies in the last hold goes slack as the clip has it. Any other stays as it was that moment.
-      const own = dies(last.row), lies = own ? boutAt(idx!, rig, b.slot, tick, acts, 2687)! : last;
+      const own = dies(last), lies = own ? boutAt(idx!, rig, b.slot, tick, acts, last.F.apart ? 1e9 : LAST)! : last;
       this.stance(now, rig, k, b, a, down! - .01, seed, r, idx, ws, gore); this.fought(now, rig, { ...lies, w: 1 }, own ? 0 : s(tick, down!, down! + 45)); unpack(now); rig.bends = { w: 1, to: bendsOf(lies.shape, now[2], told) }; rig.solve(p); rig.write(mesh, p.breath);
       mesh.position.set(now[0], floor, now[1]); mesh.quaternion.setFromAxisAngle(up, now[2]); mesh.scale.setScalar(1); return -Infinity;
     }
@@ -442,6 +443,7 @@ export class AnimalMotion {
         pose(r!, b.slot, t, frameAt(r!, t), held0);
         this.stance(now, rig, k, b, held0, t, seed, r, idx, ws, gore);
         this.bridge(rig, k, b, t, seed, r!, idx!, ws, gore);
+        if (last) this.fought(now, rig, last);
         unpack(now); rig.solve(p);
         this.hips.set(b.slot, v = { down: down!, gore, y: rig.at[rig.id.pelvis].y });
       }
@@ -456,8 +458,10 @@ export class AnimalMotion {
     }
     if (live) this.bridge(rig, k, b, tick, seed, r, idx, ws, gore, dead ? down : undefined);
     if (this.undead && live && !dead && !fold) this.ground.settle(r!, b.slot, tick, a[0], a[2], floor, now, TRUNK, PAW);
+    // Killed in a fight, on its feet or in the air: it falls from there.
+    if (last && tick < down! + FALL) this.fought(now, rig, { ...last, w: last.w * (1 - (tick - down!) / FALL) });
     unpack(now);
-    const bout = live && !dog && !dead ? boutAt(idx!, rig, b.slot, tick, acts) : undefined; if (bout) rig.bends = { w: s(bout.w, 0, 1), to: bendsOf(bout.shape, now[2], told) };
+    const bout = live && !dead ? boutAt(idx!, rig, b.slot, tick, acts) : undefined; if (bout) rig.bends = { w: s(bout.w, 0, 1), to: bendsOf(bout.shape, now[2], told) };
     else if (last && tick < down! + 30) rig.bends = { w: s(last.w, 0, 1) * (1 - s(tick, down!, down! + 30)), to: bendsOf(last.shape, now[2], told) };
     if (hung) now[2] = hung.yaw;
     const turn = side * -(roll * 1.52 + .07 * Math.sin(Math.PI * rest));

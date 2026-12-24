@@ -29,9 +29,9 @@ export class Batch {
   }
   // The pack owns the shared model. Each batch owns its instance buffers,
   // including stamps made before the asynchronous load completed.
-  install(model: Model) {
+  install(model: Model, /** nobody else has the geometry itself, though perhaps its parts */ mine = false) {
     if (this.mesh.material === model.materials) return;
-    const geo = model.geometry.clone();
+    const geo = mine ? model.geometry : model.geometry.clone();
     geo.setAttribute('iCol', this.at[1]);
     geo.setAttribute('iA', this.at[2]);
     geo.setAttribute('iB', this.at[3]);

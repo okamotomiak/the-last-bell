@@ -9,15 +9,15 @@ import { partHeight, tossed, type Fate } from './gore.ts';
 
 /** A limb that is gone. What came off flies and is heard like anything torn off the dead, unless it was lost in an earlier battle. */
 export interface Loss extends Fate { off: Limb; old: boolean; wound: Wound; /** where on the body it came away, as drawn */ start?: V3; /** torn off a flyer: whoever did it has hold of it first. `drop` is how it falls from there, once it does (mounts.ts) */ held?: true; drop?: Fate }
-export type Creature = 'troll' | 'bear' | 'zombear';
-export const creature = (b: { type?: string; animal?: string }): Creature | undefined => b.animal === 'bear' ? 'bear' : b.type === 'troll' || b.type === 'zombear' ? b.type : undefined;
+export type Creature = 'troll' | 'bear' | 'zombear' | 'warg' | 'dog';
+export const creature = (b: { type?: string; animal?: string }): Creature | undefined => b.animal === 'bear' || b.animal === 'dog' ? b.animal : b.type === 'troll' || b.type === 'zombear' || b.type === 'warg' && !b.animal ? b.type as Creature : undefined;
 
 /** Where the middle of each part is on a bear that stands: to its left, up and ahead. */
-const BUILT = { bear: { head: [0, 1.17, 1.0], arm: [.29, .32, .2], leg: [.28, .3, -.78] }, zombear: { head: [0, .95, 1.05], arm: [.42, .3, .32], leg: [.47, .3, -.7] } };
+const BUILT = { bear: { head: [0, 1.17, 1.0], arm: [.29, .32, .2], leg: [.28, .3, -.78] }, zombear: { head: [0, .95, 1.05], arm: [.42, .3, .32], leg: [.47, .3, -.7] }, warg: { head: [0, .95, 1.05], arm: [.2, .3, .45], leg: [.2, .3, -.6] }, dog: { head: [0, .58, .53], arm: [.17, .2, .3], leg: [.14, .2, -.3] } };
 /** What sets the flight of a part off one of these apart from that off a person. A big part lies a hand higher. */
 export function launched(kind: Creature, off: Fate['off'], dims: readonly number[]): Pick<Fate, 'size' | 'up' | 'from'> {
   if (kind === 'troll') return { size: (dims[0] + dims[1]) * 2 / 1.74 };
-  const b = BUILT[kind], [x, y, z] = off === 'head' ? b.head : off?.startsWith('arm') ? b.arm : b.leg, size = off === 'head' ? 2.6 : 1.4;
+  const b = BUILT[kind], [x, y, z] = off === 'head' ? b.head : off?.startsWith('arm') ? b.arm : b.leg, size = (off === 'head' ? 2.6 : 1.4) * (kind === 'dog' ? .6 : 1);
   return { size, up: y / size, from: [off?.endsWith('R') ? -x : x, z] };
 }
 const spot = new Float32Array(POSE), P = new Float32Array(POSE);

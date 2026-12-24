@@ -1,5 +1,6 @@
 import {dropped,pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
+import { WargDuels } from './wargDuel.ts';
 import { Golems, actAge, isAct } from './golem.ts';
 import { ACT } from '../../sim/golem.ts';
 import { Mounts } from './mounts.ts';
@@ -216,9 +217,10 @@ function vibration(age: number, frequency = .31, decay = 14) {
 const LIE = 720;
 /** Ticks walked again after a seek. */
 const REHEARSAL = 240;
+const LATELY = new Float32Array(POSE);
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); holes = new HoleArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
-  private wildlife = new Wildlife(this.group);
+  private wildlife = new Wildlife(this.group); private wargs: WargDuels;
   golems = new Golems(this.group);
   dornaks = new Dornaks(this.group);
   mounts = new Mounts(this.group);
@@ -368,7 +370,7 @@ export class Painter {
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   private crossing = new TowerCrossing(); readonly overWall = new OverWall();
-  constructor() { this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.holes.group, ...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  constructor() { this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.holes.group, ...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'body', this.b);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
@@ -378,7 +380,7 @@ export class Painter {
     this.buildings.installKit(kit);
   }
   workshop(active:()=>boolean,redraw?:()=>void) {
-    this.wildlife.redraw=this.golems.redraw=this.dornaks.redraw=this.mounts.redraw=()=>{if(active()) redraw?.()};
+    this.wargs.redraw=this.wildlife.redraw=this.golems.redraw=this.dornaks.redraw=this.mounts.redraw=()=>{if(active()) redraw?.()};
     loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
       if (!active()) return;
       this.b.cartFrame.install(Trolley);
@@ -425,7 +427,7 @@ export class Painter {
   }
   paint(s: PaintState, column?: import('./column.ts').Column) {
     this.torn(s, column); this.shown = s.tick;
-    this.wildlife.begin(); this.people.dogJaws.clear();
+    this.wildlife.begin(); this.wargs.begin(); this.people.dogJaws.clear();
     this.golems.begin(); this.dornaks.begin(); this.mounts.begin(); this.overWall.begin(); this.nGlows = 0;
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'dornak')) this.dornaks.request();
@@ -508,7 +510,7 @@ export class Painter {
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
     this.timber.end();
     column?.draw(this.people);
-    for (const b of this.list) b.end();
+    for (const b of this.list) b.end(); this.wargs.end();
   }
   // Thin courses peel off the core as it breaks. Only the large blocks
   // that can hit people or obstruct a path need live physics bodies.
@@ -1036,6 +1038,8 @@ export class Painter {
     if (creature(b.type)) { this.mounts.draw(b, a, this.s.tick, seed, pen.ghost, pen.heat, !!pen.sel, this.s.rec, this.people.blood, this.people.gore); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w, Math.floor(a[8] + 1e-3) === ANIM.climb ? a[8] - ANIM.climb : -1) : 0;
+    // A warg eases from one gait to the next, or it would drop out of a gallop into standing within a tick: its speed is that of the last two fifths of a second.
+    if (b.type === 'warg' && s.rec && b.slot >= 0) { const t = Math.max(b.born, s.tick - 24); if (s.tick > t && pose(s.rec, b.slot, t, frameAt(s.rec, t), LATELY)) speed = Math.hypot(a[0] - LATELY[0], a[2] - LATELY[2]) * HZ / (s.tick - t); }
     if (riding > .5) speed = 0; if (s.rec) { faces(s.rec, b, s.tick, a); if (b.type === 'stealthGrappler') poised(s.rec, b, s.tick, a); if (swats(b) || b.type === 'stealthGrappler') Q.set(a[3], a[4], a[5], a[6]); }
     if (s.rec && b.slot>=0 && b.type!=='warg') {
       if (this.people.recorded && this.idx && b.type !== 'golem' && !riding && (dtick < -10 || dtick > 120 || w.tick < 0)) {
@@ -1187,6 +1191,7 @@ export class Painter {
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
       code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, own, held); this.people.maimed = WHOLE; if (bed && mine?.fine && mine.n > nth) mine.wakes(nth, bed, stirred(s.tick - b.born));
+    if (b.type === 'warg' && !b.animal && s.rec && this.idx && b.slot >= 0) this.wargs.draw(this.people.model('warg', seed)!, b, s.tick, s.rec, this.idx, this.people.gore, pen.ghost, this.people.look, this.people.sink);
     if (this.people.stone) { pen.tint(C.boulder); this.b.boulder.put(this.people.stone); } forget();
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, b.type && OWN_GLOW.has(b.type) ? this.people.glow : code === ANIM.shoot ? .045 : .14, 0, seed);
@@ -1354,5 +1359,5 @@ export class Painter {
   dispose() {
     this.holes.dispose();
     for (const mark of [this.b.allyMark,this.b.raidMark]) (mark.mesh.material as THREE.Material).dispose();
-    this.wildlife.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
+    this.wildlife.dispose(); this.wargs.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
 }

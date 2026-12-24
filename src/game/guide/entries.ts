@@ -437,9 +437,9 @@ unit('pikeman', [['Reach', '3 m, only straight ahead']], {
 });
 unit('griffinKnight', [['Flies to', 'Wherever you send them']], {
   what: 'An elf knight on a griffin. They fly over any wall to wherever you send them.',
-  how: ['During a battle, select the knight and then press the ground or a deck. They fly there and hold it, and you can send them on in mid flight.', 'Without orders they wait on the ground until a tower or a high deck stands empty or has only raiders on it. Then they take off, land and stay there.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
-  steps: ['In Survival, hold wave 9. In The Long Siege, research High eyrie.', 'Place them in the open, where the wings have room.', 'Leave clear deck on top of your towers. They cannot land in a crowd.'],
-  good: ['Towers that are cut off', 'Taking back a deck from a few raiders'], bad: ['Bowmen, while they are coming in to land', 'A deck full of raiders, with nowhere to put four feet down'], also: ['watchtower', 'knight', 'griffin'],
+  how: ['During a battle, select the knight and then press the ground or a deck. They fly there and hold it, and you can send them on in mid flight.', 'Without orders they wait on the ground until a tower or a high deck stands empty or has only raiders on it. Then they take off, land and stay there.', 'Send them into a crowd of raiders and the griffin drops on it with its whole weight. Raiders underneath are hurt. Everyone within three steps is thrown back and lies stunned for three seconds. It needs eight seconds before it can stun again.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
+  steps: ['In Survival, hold wave 9. In The Long Siege, research High eyrie.', 'Place them in the open, where the wings have room.', 'Leave clear deck on top of your towers. They will not land on your own people, or on a giant.'],
+  good: ['Towers that are cut off', 'Breaking up a crowd of raiders', 'Taking back a deck'], bad: ['Bowmen, while they are coming in to land', 'Giants and golems, which are too heavy to land on'], also: ['watchtower', 'knight', 'griffin'],
   know: { text: 'Greek and Roman writers believed that griffins lived in Central Asia, where they guarded gold. One-eyed people on horses were said to come and steal it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },
 });
 unit('villager', [], {
@@ -477,7 +477,7 @@ raider('orc', [['Army', 'Fantasy']], {
 });
 raider('warg', [['Army', 'Fantasy'], ['Leap', 'Half a post']], {
   what: 'A long-legged pack hunter. Look for the dark mane bounding ahead of the orcs.',
-  how: ['Wargs get to your wall before the footmen. They can leap a metre of stone or spring at a defender.', 'A full wooden post stops them. Watch for a gap when a troll reaches the wall.'],
+  how: ['Wargs get to your wall before the footmen. They can leap a metre of stone or spring at a defender.', 'A full wooden post stops them. Watch for a gap when a troll reaches the wall.', 'A war dog beats a warg about one time in four, a bear three times in four. The more life one has left, the better its chances.', 'Dogs do better together. Loose near each other they form a pack that hunts beasts first and spares your people. Two beat a warg about half the time, three about seven times in ten.'],
   steps: ['The warg runs up to the stones.', 'It tucks its paws under its belly.', 'It lands on the far side and keeps running.'],
   good: ['A low wall with room to land', 'Archers left alone in the open'],
   bad: ['Build higher than half a post', 'Keep a guard between the pack and the bell'], also: ['post', 'orc', 'troll'],
