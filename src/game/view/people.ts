@@ -2200,7 +2200,7 @@ export class PeopleArt {
       // Every zombie reaches out in its own way, somewhere between the recorded one and the old stagger.
       const idles = idle(w, r ? 0 : 1, grasp, ticks); let share = idles ? offLoad(M1, PV, s, shoulder, idles) * (1 - clamp(held, 0, 1)) : kept && CARRIED[type] && held < .99 && (grasp || code !== ANIM.carry) ? 0 : (1 - clamp(held, 0, 1)) * (type === 'zombie' ? .1 + .5 * (seed * (r ? 311 : 173) % 1) : 1);
       if (swing && !share && held < .99) {
-        const sore = ws.some(w => w.part === arm && w.tick <= tick), easy = w.high * w.gait * (1 - held), by = (r ? -1 : 1) * swing.swing * .42, [x, y, z] = CARRIED[type]!;
+        const sore = ws.some(w => w.part === arm && w.tick <= tick), easy = w.high * w.gait * (1 - held), by = (r ? -.62 : .42) * swing.swing, [x, y, z] = CARRIED[type]!;
         const tilt = sore ? 0 : (x + by - (r ? P[RX] : P[LX])) * easy;
         joint(M1, PV, s * shoulder, .48, 0, (r ? P[RX] : P[LX]) + tilt, r ? P[RY] : P[LY], mix(r ? P[RZ] : P[LZ], z, sore ? 0 : easy)); bend = mix(bend, y + by * .8, sore ? 0 : easy);
         nod = -(by * .7) * easy;
