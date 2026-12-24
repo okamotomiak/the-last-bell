@@ -5,7 +5,7 @@ import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, 
 import { hung, type Beset } from './wings.ts';
 import { IDLE } from './giant-data.ts';
 import { REST } from './grappler-data.ts';
-import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, staffWalk, waits } from './footPoses.ts';
+import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, shelters, laden, staffWalk, waits } from './footPoses.ts';
 import type { Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
 import { gives, between, driven, lowered } from './pikework.ts';
@@ -94,7 +94,7 @@ function goblin(code: number, p: number, gait: number, amp: number, time: number
   if (code === ANIM.wall) { // it hops on the spot, looks round at the sparks and holds its ears
     J.fill(0); return lights(p, time);
   }
-  if (code === ANIM.move && amp > .3) { J[TP] += .55 * amp; J[HP] -= .5 * amp; J[TR] += .15 * Math.sin(gait) * amp; } // the keg rolls it from side to side
+  if (code === ANIM.move && amp > .3) laden(gait, amp);
 }
 // TP, TY, TR, HP, HW, RX, RY, RZ, RE, LX, LY, LZ, LE, RH, RK, LH, LK, OX, OZ of people.ts. Written out: that file loads this one first.
 const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];
@@ -104,16 +104,17 @@ export function giantAct(rows: readonly (readonly number[])[], u: number, by = 1
 }
 /** Walking he lets his arms hang from the shoulders, heavy, and swing against the legs. The hands come after. */
 function hangs(gait: number, by: number) {
-  for (const right of [true, false]) { const s = (right ? 1 : -1) * Math.cos(gait), late = (right ? 1 : -1) * Math.cos(gait - .7); J[right ? RX : LX] = mix(J[right ? RX : LX], -.1 + .62 * s, by); J[right ? RE : LE] = mix(J[right ? RE : LE], -.2 + .16 * late, by); J[right ? RY : LY] = mix(J[right ? RY : LY], 0, by); J[right ? RZ : LZ] = mix(J[right ? RZ : LZ], right ? -.2 : .2, by); }
+  for (const right of [true, false]) { const s = (right ? 1 : -1) * Math.cos(gait), late = (right ? 1 : -1) * Math.cos(gait - 1.1); J[right ? RX : LX] = mix(J[right ? RX : LX], -.1 + .62 * s, by); J[right ? RE : LE] = mix(J[right ? RE : LE], -.34 + .3 * late, by); J[right ? RY : LY] = mix(J[right ? RY : LY], 0, by); J[right ? RZ : LZ] = mix(J[right ? RZ : LZ], right ? -.2 : .2, by); }
 }
 /** While a stone is in his hands they are where irregulars.ts has the stone, in his own measure. The rest of him is recorded. */
 function giant(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
+  if (code === ANIM.cower) return shelters(clamp(p * 2, 0, 1), time + seed * 9);
   const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike; if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
   J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) { hangs(gait + .5, seg(amp, 0, .4)); return; }
   if (blow) return giantSwats(p);
   const u = hurling ? p : 0, at = lifting ? p : 1; giantLoads(hurling || lifting ? p : 1, hurling, time + seed * 9, +!(hurling || lifting));
-  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), gone = seg(u, .59, .95), hold = lifting ? seg(p, .1, .26) : 1 - clamp((u - .59) / .38, 0, 1); // the hands reach on after it, and come down on his side of the wall
-  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out - 1.6 * gone) / K, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out - .3 * gone) / K - J[OZ], 0, 0, 0, hold, hold);
+  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), hold = lifting ? seg(p, .1, .26) : 1 - clamp((u - .59) / .08, 0, 1), after = clamp((u - .54) / .1, 0, 1), under = .09 * seg(u, .2, .42); // the palms are behind and under it as it goes, and go out after it
+  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out) / K - under - .45 * after ** 3, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out) / K - under + .55 * after - J[OZ], 0, 0, 0, hold, hold);
 }
 /** What a full stride of his covers, in lengths of his body. */
 const STAFF = 1.3;

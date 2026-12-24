@@ -1,5 +1,5 @@
-// How the necromancer dies. The arrow throws one shoulder back, he clutches the staff that stands before him with both hands, slides
-// down it to his knees, and goes over to one side. Nobody holds the staff then: it topples the other way and the bell strikes the ground.
+// How the necromancer dies. The arrow throws his head and chest back, he clutches the staff that stands before him with both hands, his
+// knees give and he comes down it on to them, and goes over to one side with the staff still in his fists: it comes down beside him and the bell strikes the ground.
 // All of it goes by the ticks since the blow, waits for the battle if that has him standing longer, and ends where the battle has him.
 import * as THREE from 'three';
 import { clamp, wrap } from '../../sim/math.ts';
@@ -19,12 +19,12 @@ export class StaffFall {
     UP.set(0, 1, 0).applyQuaternion(turn); const tilt = Math.acos(clamp(UP.y, -1, 1)), rel = tilt > .004 ? wrap(Math.atan2(UP.x, UP.z) - yaw) : 0, side = this.side = rel < 0 ? -1 : 1, to = side * clamp(Math.abs(rel), .95, 2);
     const u = clamp((t - TIPS) / (LIES - TIPS), 0, 1), f = this.f = Math.min(u ** 1.8, clamp((tilt - .2) / 1.2, 0, 1)); this.t = t;
     const face = yaw + (rel - to) * seg(t, .1, TIPS + .2) * seg(tilt, .02, .3), way = face + to, sunk = seg(t, KNEELS, TIPS), drop = clamp(t / KNEELS, 0, 1);
-    LAID.copy(place).addScaledVector(UP, HIP * K); this.hz = -.08 * seg(t, 0, .16) + .16 * seg(t, .16, KNEELS) - .1 * sunk; this.h = mix(HIP - .13, .46, drop ** 1.4) - .07 * sunk; // his knees give with the blow, and he does not come up from it
+    LAID.copy(place).addScaledVector(UP, HIP * K); this.hz = .06 * seg(t, 0, .12) + .12 * seg(t, .12, KNEELS - .04) - .1 * sunk; this.h = mix(HIP - .07, .43, drop ** 2) - .05 * sunk; // his knees give with the blow, and he does not come up from it
     const h = this.h, k = seg(f, 0, 1); HIPS.set(stood.x + Math.sin(face) * this.hz * K, floor + mix(h * K, Math.max(LAID.y - floor, .15 * K), seg(f, .1, 1)), stood.z + Math.cos(face) * this.hz * K); HIPS.x = mix(HIPS.x, LAID.x, k); HIPS.z = mix(HIPS.z, LAID.z, k);
     turn.setFromAxisAngle(AXIS.set(0, 1, 0), face).premultiply(Q1.setFromAxisAngle(AXIS.set(Math.cos(way), 0, -Math.sin(way)), Math.max(tilt, 1.5) * f));
     place.copy(HIPS).addScaledVector(UP.set(0, 1, 0).applyQuaternion(turn), -h * K);
     // The tip stays where it stood. His weight draws the top towards him until he lets go, and then it falls away from him.
-    const v = clamp((t - TIPS - .06) / (CLANKS - TIPS - .06), 0, 1), jar = t > CLANKS ? .07 * Math.exp(-(t - CLANKS) * 7) * Math.abs(Math.sin((t - CLANKS) * 15)) : 0, off = yaw - side * 1.15, lean = .16 * seg(t, .16, TIPS), a = (Math.PI / 2 - .02) * v ** 2.3 - jar; this.over = v; this.by = seg(t, 0, .14);
+    const v = clamp((t - TIPS) / (CLANKS - TIPS), 0, 1), jar = t > CLANKS ? .07 * Math.exp(-(t - CLANKS) * 7) * Math.abs(Math.sin((t - CLANKS) * 15)) : 0, off = way - side * .25, lean = .16 * seg(t, .16, TIPS), a = (Math.PI / 2 - .02) * v ** 1.6 - jar; this.over = v; this.by = seg(t, 0, .14);
     FOOT.set(stood.x + (Math.sin(yaw) * .32 - Math.cos(yaw) * .3) * K, floor + .03 * v, stood.z + (Math.cos(yaw) * .32 + Math.sin(yaw) * .3) * K);
     ALONG.set(Math.sin(off) * Math.sin(a) - Math.sin(yaw) * lean * (1 - v), Math.cos(a), Math.cos(off) * Math.sin(a) - Math.cos(yaw) * lean * (1 - v)).normalize();
     this.staff.compose(W.copy(FOOT).addScaledVector(ALONG, TIP * K), Q1.setFromUnitVectors(Z1, ALONG), SIZE.setScalar(K));
@@ -40,13 +40,13 @@ export class StaffFall {
     const { t, f, side, h, hz } = this, set = (i: number, v: number) => { J[i] = v; }; for (const i of [OX, OZ, OW, RY, LY, HW]) J[i] = 0; const limp = seg(f, .1, .8), jar = t > KNEELS ? Math.exp(-(t - KNEELS) * 8) : 0;
     // The fist lets go of nothing yet: it is still where he stood with it, until the staff goes by itself.
     if (this.by < 1) { const g = staffWalk(0, 0, 0); set(GX, -.3); set(GY, g.y); set(GZ, g.z); set(GP, g.pitch); set(GW, 0); set(GO, 0); set(GR, 1 - this.by); }
-    const hit = seg(t, 0, .12) * (1 - seg(t, .2, .5)), sink = seg(t, .2, KNEELS + .1), knelt = seg(t, KNEELS - .16, KNEELS);
-    set(HY, h - HIP); set(TP, mix(.3 + .1 * hit + .1 * sink + .12 * jar, .3, limp)); set(TY, (side * .5 * hit - .5 * sink) * (1 - limp)); set(TR, (.1 * sink + side * .1 * seg(t, KNEELS, TIPS + .1)) * (1 - .6 * limp)); set(HP, mix(-.3 * hit + .5 * sink + .25 * jar, .3, limp)); set(HW, side * .3 * seg(t, KNEELS, TIPS));
+    const hit = seg(t, 0, .1) * (1 - seg(t, .16, .44)), sink = seg(t, .2, KNEELS + .1), knelt = seg(t, KNEELS - .1, KNEELS);
+    set(HY, h - HIP); set(TP, mix(.3 - .62 * hit + .1 * sink + .12 * jar, .3, limp)); set(TY, (side * .5 * hit - .5 * sink) * (1 - limp)); set(TR, (.1 * sink + side * .1 * seg(t, KNEELS, TIPS + .1)) * (1 - .6 * limp)); set(HP, mix(-.55 * hit + .5 * sink + .25 * jar, .3, limp)); set(HW, side * .3 * seg(t, KNEELS, TIPS));
     // Both knees go down where he stood, one a little before the other.
     const [rh, rk] = legAt(.02 - hz, h - SOLE), [lh, lk] = legAt(-.14 - hz, h - SOLE), th = Math.acos(clamp((h - .06) / THIGH, -1, 1)), one = side > 0 ? 1 : .86, two = side > 0 ? .86 : 1;
     set(RH, mix(mix(rh, -th * one, knelt), -.95, limp)); set(RK, mix(mix(rk, Math.PI / 2 + th, knelt), 1.35, limp)); set(LH, mix(mix(lh, -th * two, knelt), -.5, limp)); set(LK, mix(mix(lk, Math.PI / 2 + th, knelt), .95, limp)); set(RA, .9 * knelt * (1 - .5 * limp)); set(LA, .9 * knelt * (1 - .5 * limp));
     // The arm on the wounded side flies back before it too goes to the staff. When he goes over they are flung out before him.
-    set(RX, mix(-1, -1.25, limp)); set(RZ, mix(-.15, -.2, limp)); set(RE, mix(-.9, -.5, limp)); set(LX, mix(.5 * hit - .5, -.85, limp)); set(LZ, mix(.2 + .8 * hit, .25, limp)); set(LE, mix(-.7, -.8, limp));
-    const lets = 1 - seg(f, .06, .3); /* no sooner than he goes over */ handTo(J, true, this.grips[0], lets, h); handTo(J, false, this.grips[1], seg(t, .16, .36) * lets, h);
+    set(RX, mix(-1, -1.25, limp)); set(RZ, mix(-.15, -.2, limp)); set(RE, mix(-.9, -.5, limp)); set(LX, mix(.5 * hit - .5, -.85, limp)); set(LZ, mix(.2 + .8 * hit, side < 0 ? -.6 : .25, limp)); set(LE, mix(-.7, -.8, limp));
+    handTo(J, true, this.grips[0], 1, h); handTo(J, false, this.grips[1], seg(t, .14, .3) * (1 - seg(f, .5, .9)), h); // one fist never opens
   }
 }

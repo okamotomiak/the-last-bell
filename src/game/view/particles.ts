@@ -1,4 +1,5 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
+import { stirs } from './rises.ts';
 import { SETTLES, under } from './shooting.ts';
 import { WICK } from './footPoses.ts';
 import { heels } from './pikework.ts';
@@ -125,6 +126,7 @@ type Cols = THREE.Color[];
 /** Blood hanging in the air is darker than drops of it. */
 /** What is left in a dead bear: nearly black, and too thick to spurt. */
 const cFOUL = [lin('#1f0f0c'), lin('#150b0a'), lin('#2c1510')];
+const cCLOD = [lin('#5a4630'), lin('#6e573b'), lin('#46362a')];
 const cFOAM = [lin('#f4fafa'), lin('#dcebed')];
 const cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
 
@@ -338,7 +340,7 @@ export class Particles {
     for (let i = 0; i < 16; i++) { const a = f + (i + hash(at, i)) * Math.PI / 8, far = 1 + .5 * hash(at, i + 40) + out; this.dust([x + Math.sin(a) * far, Math.max(.05, y - .7), z + Math.cos(a) * far], s, at * 7 + i, 1, cDUST, .3, .3 + .4 * hash(at, i + 80), .36, .3, 1.4); }
   }
   /** Every step of the siege giant beats dust out of the ground. */
-  trodden(steps: readonly (readonly number[])[], tick: number) { for (const p of steps) { const s = (tick - p[3]) / HZ, k = Math.round(p[3] * 7 + p[0] * 31); if (s < 0 || s > 1.2) continue; this.dust(p, s, k, 12, cDUST, 1.05, .62, .5, .4, 1.1); this.chips([p[0], p[1] + .05, p[2]], s, k, this.reduced ? 2 : 7, cDUST, 1.8, .04); } }
+  trodden(steps: readonly (readonly number[])[], tick: number) { for (const p of steps) { const s = (tick - p[3]) / HZ, k = Math.round(p[3] * 7 + p[0] * 31); if (s < 0 || s > 1.2) continue; this.dust(p, s, k, 16, cDUST, 1.25, .75, .7, .45, 1.2); this.chips([p[0], p[1] + .05, p[2]], s, k, this.reduced ? 2 : 9, cCLOD, 1.9, .045); } }
   /** What his hand sweeps up with the men, and what the stone and his foot throw up as he hurls. */
   private sweeps(b: BodyMeta, r: Recording, tick: number) {
     const q = this.buf; if (tick < b.born || tick >= b.died || !pose(r, b.slot, tick, frameAt(r, tick), q)) return; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, swat = code === ANIM.strike; if (!swat && code !== ANIM.roof) return;
@@ -676,7 +678,7 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
-    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
+    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
     if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);

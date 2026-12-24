@@ -180,7 +180,7 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
   }
 }
 /** How long a person's steps are beside the recorded ones. The dead are in no hurry. */
-export const stepOf = (seed: number, type?: string) => (type === 'ladder' ? 1 /* those under one ladder keep apart by as much all the way */ : .95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : type === 'stealthGrappler' ? 1.22 : type === 'powderGoblin' ? .95 : 1);
+export const stepOf = (seed: number, type?: string) => (type === 'ladder' ? 1 /* those under one ladder keep apart by as much all the way */ : .95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : type === 'stealthGrappler' ? 1.02 : type === 'powderGoblin' ? .95 : 1);
 /** Those who come side by side or under one ladder start this much of a stride after the one before them. */
 const CREW: Partial<Record<string, number>> = { ladder: .7, orc: .38 };
 /** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
