@@ -1385,7 +1385,7 @@ export function turnRound(w: Walk, ticks: number, most: number, fast = .13) {
 }
 /** Whether a turn of so much since the last picture is one the body has to come round to. The giant and the grappler up on her wall step round to everything. */
 const TURNS = new Set<number>([ANIM.move, ANIM.work, ANIM.strike, ANIM.shield, ANIM.shoot]), comesRound = (type: string, code: number, by: number, fences: boolean, ticks: number) =>
-  type === 'siegeGiant' ? TURNS.has(code) && by > 0 : type === 'stealthGrappler' && thrower.up && (code === ANIM.crank || code === ANIM.move || code === ANIM.wall) ? by > .01 : TURNS.has(code) && by > (fences ? .05 : .19) + .06 * Math.max(1, ticks);
+  type === 'siegeGiant' ? TURNS.has(code) && by > 0 : type === 'stealthGrappler' && code === ANIM.leap ? by > .15 : type === 'stealthGrappler' && thrower.up && (code === ANIM.crank || code === ANIM.move || code === ANIM.wall) ? by > .01 : TURNS.has(code) && by > (fences ? .05 : .19) + .06 * Math.max(1, ticks);
 /** Radians through the stride. The goblin's keg goes by the steps that are drawn, not by the ground covered. */
 const turnsOf = (w: Walk, type: string, stride: number) => 2 * PI * (w.told || w.striding && type === 'powderGoblin' ? w.phase : w.d / stride);
 /** Whose pose says itself how high the hips are, whatever the boots do: the grappler on her rope, and the goblin that hops beside its fuse. */

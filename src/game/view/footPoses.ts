@@ -78,18 +78,18 @@ export function giantSwats(p: number) {
 /** Out from the wall. The battle has her in the air at once, so for the first fifth she is held back on its edge: deep into the knees with the arms swung
     behind, and up through the legs with the arms ahead. Then a tight ball once round backwards, well clear of the stone, that opens only just above the ground. */
 export function flips(u: number) {
-  const dips = seg(u, .05, .14), sink = dips * (1 - seg(u, .15, .25)), push = seg(u, .15, .25), swing = seg(u, .13, .29), air = seg(u, .24, .32), a = -2 * Math.PI * seg(u, .24, .9), ball = seg(u, .27, .39) * (1 - seg(u, .73, .93)), open = seg(u, .78, .97);
+  const dips = seg(u, .05, .14), sink = dips * (1 - seg(u, .15, .25)), push = seg(u, .15, .25), swing = seg(u, .11, .33), air = seg(u, .23, .37), flies = seg(u, .19, .44), a = -2 * Math.PI * seg(u, .24, .9), ball = seg(u, .27, .39) * (1 - seg(u, .73, .93)), open = seg(u, .78, .97);
   const h = .72 + .12 * push - .3 * sink, back = -.05 - .1 * sink, [hip, knee] = legAt(-back, h - SOLE), [th, sh] = legAt(.06, .7 - SOLE);
-  J[TP] = mix(.55 + .4 * sink - .75 * push, a - .2 * (1 - ball) * (1 - open) + .6 * ball + .55 * open, air); J[HP] = mix(-.2 - .25 * sink, .55 * ball - .3 * open + a / 2 /* the neck takes back half of what the trunk leans, and this is no lean */, air);
-  J[OZ] = mix(back + 2 * u, -.55 * seg(u, .25, .45) * (1 - seg(u, .55, 1)) + .4 * (1 - seg(u, .24, .36)), air);
-  J[HY] = mix(h - HIP - .07 * seg(u, 0, .18), .2 * seg(u, .26, .4) * (1 - seg(u, .42, .75)) - .12 * (1 - seg(u, .24, .36)) - .14 * open, air);
-  const thigh = a + .3 * (1 - ball) * (1 - open) - 1.95 * ball + th * open, shin = .12 * (1 - ball) * (1 - open) + 2.3 * ball + sh * open; for (const r of [true, false]) { J[r ? RH : LH] = mix(hip, thigh + (r ? .08 : -.08), air); J[r ? RK : LK] = mix(knee, shin, air); J[r ? RA : LA] = mix(-(hip + knee) + .5 * push, .6 * (1 - open) - (th + sh) * open, air); }
-  for (const right of [true, false]) arm(right, mix(.9 * (1 - dips) - 1.1 * dips * (1 - swing) + 2.7 * swing, 2.7 * (1 - seg(u, .26, .38)) + 1.0 * ball + 1.0 * open, air), .3 + .3 * sink + 1.3 * ball * air, .2 + .15 * sink + .25 * open);
+  J[TP] = mix(.55 + .4 * sink - .75 * push, a - .2 * (1 - ball) * (1 - open) + .8 * ball + .55 * open, air); J[HP] = mix(-.2 - .25 * sink, .75 * ball - .3 * open + a / 2 /* the neck takes back half of what the trunk leans, and this is no lean */, air);
+  J[OZ] = mix(back + 2 * u, -.55 * seg(u, .25, .45) * (1 - seg(u, .55, 1)) + .4 * (1 - seg(u, .24, .36)), flies);
+  J[HY] = mix(h - HIP - .07 * seg(u, 0, .18), .2 * seg(u, .26, .4) * (1 - seg(u, .42, .75)) - .12 * (1 - seg(u, .24, .36)) - .14 * open, flies);
+  const thigh = a + .3 * (1 - ball) * (1 - open) - 2.2 * ball + th * open, shin = .12 * (1 - ball) * (1 - open) + 2.6 * ball + sh * open; for (const r of [true, false]) { J[r ? RH : LH] = mix(hip, thigh + (r ? .08 : -.08), air); J[r ? RK : LK] = mix(knee, shin, air); J[r ? RA : LA] = mix(-(hip + knee) + .5 * push, .6 * (1 - open) - (th + sh) * open, air); }
+  for (const right of [true, false]) arm(right, mix(.9 * (1 - dips) - 1.1 * dips * (1 - swing) + 2.7 * swing, 2.7 * (1 - seg(u, .26, .38)) + .75 * ball + 1.0 * open, air), .3 + .3 * sink + 1.55 * ball * air, .2 + .15 * sink + .25 * open);
 }
 /** Down on both boots, deep, both hands on the ground, a beat, and up into the first stride. */
-const ALIGHTS: Rows = [[0, .7, 0, .5, 0, 0, -.3, .06, 0, .06, 0], [.09, .46, -.05, .85, -.1, 0, -.2, .02, 0, .2, 0], [.2, .36, -.08, 1.12, -.3, .1, -.55, -.12, 0, .24, 0], [.42, .38, -.06, 1.08, -.3, .1, -.75, -.14, 0, .24, 0], [.66, .55, .06, .8, .1, 0, -.6, -.14, 0, .24, 0], [.85, .72, .1, .42, .2, 0, -.25, -.14, 0, .24, 0], [1, .78, .06, .2, 0, 0, -.1, -.1, 0, .16, 0]];
+const ALIGHTS: Rows = [[0, .66, 0, .6, 0, 0, -.3, .06, 0, .06, 0], [.06, .5, -.04, .9, -.1, 0, -.25, .03, 0, .14, 0], [.13, .33, -.08, 1.2, -.3, .1, -.45, -.1, 0, .24, 0], [.22, .39, -.07, 1.06, -.3, .1, -.6, -.12, 0, .24, 0], [.42, .37, -.06, 1.08, -.3, .1, -.75, -.14, 0, .24, 0], [.66, .55, .06, .8, .1, 0, -.6, -.14, 0, .24, 0], [.85, .72, .1, .42, .2, 0, -.25, -.14, 0, .24, 0], [1, .78, .06, .2, 0, 0, -.1, -.1, 0, .16, 0]];
 export function alights(p: number) {
-  const h = stance(ALIGHTS, p)[0], down = seg(p, .06, .2) * (1 - seg(p, .46, .64)), out = seg(p, 0, .18) * (1 - seg(p, .5, .8)); arm(true, .9 * (1 - seg(p, 0, .2)) + .3, .6, .4); arm(false, .5 - .4 * out, .35, .35 + .2 * out); handTo(J, true, H.set(-.24, .04, .42), down, h); handTo(J, false, H.set(.2, .04, .5), down, h);
+  const h = stance(ALIGHTS, p)[0], down = seg(p, .0, .12) * (1 - seg(p, .46, .64)), out = seg(p, 0, .18) * (1 - seg(p, .5, .8)); arm(true, .9 * (1 - seg(p, 0, .14)) + .3, .6, .4); arm(false, .5 - .4 * out, .35, .35 + .2 * out); handTo(J, true, H.set(-.24, .04, .42), down, h); handTo(J, false, H.set(.2, .04, .5), down, h);
 }
 /** left: how many knives she still has. face: how far the wall she climbs is before her. rise: how far she has still to climb. up: she stands on it. since: ticks since the last knife left her hand. held: how far a throw had come
  *  that was broken off. Set by takesKnife in knifework.ts. armed: there is a knife in her hand, as posed. */

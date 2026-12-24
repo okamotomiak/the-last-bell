@@ -90,6 +90,14 @@ test('the boots of the running goblin swing past each other, they do not stay be
   for (let t = 1; t < 160; t++) { walk.d = t * .06; for (const x of art.all) x.begin(); pen.reset(); art.draw('powderGoblin', m.makeTranslation(0, 0, walk.d), ANIM.move, 0, 3.6, walk, t / 60, 1 / 60, .01, 1, 0, 0, .62, [], t); walk.feet.forEach((f, i) => { if (t > 60) most = Math.max(most, Math.abs(f.z - was[i])); was[i] = f.z; }); }
   assert.ok(most > .1 && most < .25, `a boot moves ${most.toFixed(2)} m in one tick`);
 });
+test('the grappler rolls up tight in the air, and is down on her hands a few ticks after her boots strike', () => {
+  act('stealthGrappler', ANIM.leap, .3); assert.ok(J[RK] > 2.4 && J[LK] > 2.4, `her knee is bent ${J[RK].toFixed(2)} at the top of the ball`);
+  act('stealthGrappler', ANIM.leap, .5 + 7 / 96); for (const right of [true, false]) assert.ok(hand(right).y < .16, `the ${right ? 'right' : 'left'} wrist is ${hand(right).y.toFixed(2)} up seven ticks into the landing`);
+});
+test('she comes round to the leap instead of facing another way at once', async () => {
+  const yaws: number[] = []; await drawn('stealthGrappler', 60, t => [t < 30 ? 0 : 1, t < 30 ? ANIM.wall : ANIM.leap, t < 30 ? 0 : (t - 30) / 94], (t, w) => yaws.push(w.yaw + w.behind));
+  const most = Math.max(...yaws.slice(5).map((y, i, a) => i ? Math.abs(y - a[i - 1]) : 0)); assert.ok(most < .2, `she turns ${most.toFixed(2)} in one tick`); assert.ok(Math.abs(yaws.at(-1)! - 1) < .1, 'and gets there');
+});
 test('an arrow in a cloth coat does not ring on metal', () => { for (const [type, name] of [['necromancer', 'thud'], ['guard', 'clash']]) assert.equal(soundOf({ type: 'hurt', id: `${type}-1`, observed: '' } as never, type)![0], name); });
 test('the grappler goes up the rope by pulls, and no part of a leg goes through the wall as she gets over it', () => {
   const y: number[] = []; for (let t = 0; t < 63; t++) { act('stealthGrappler', ANIM.work, .1 + t * .0083); y.push(J[HY] + t * .0175); } const v = y.slice(1).map((a, i) => (a - y[i]) * 60), runs = v.map((_, i) => v.slice(i).findIndex(a => a > .45)), rest = Math.max(...runs); assert.ok(rest > 7, `she rests for ${rest} ticks`); assert.ok(Math.max(...v) > 1.7, `and pulls at ${Math.max(...v).toFixed(1)} m/s`);
