@@ -19,6 +19,12 @@ for (const [k, hooves] of [['warhorse', ['hoof_FL', 'hoof_FR', 'hoof_HL', 'hoof_
   }
   const dead = posed(k, rig, { dead: 4, laid: 3 }); assert.ok(dead('head').y < .8, `${dead('head').y}`);
 });
+test('a horse turning on the spot takes short steps, and at a gallop its hooves come down one after the other', () => {
+  for (const k of ['warhorse', 'bayHorse']) {
+    const rig = new HorseRig(bone[k]), sweep = (s: Partial<State>) => { const z = Array.from({ length: 40 }, (_, i) => posed(k, rig, { ...s, gait: i / 40 })('hoof_FL').z); return Math.max(...z) - Math.min(...z); }, on = sweep({ v: 3.2 }), round = sweep({ v: 3.2, turn: 2.2 }); assert.ok(round < .75 * on, `${k} reaches ${round.toFixed(2)} of ${on.toFixed(2)} m in a turn`);
+    const lands = [0, 1, 2, 3].map(n => { let was = true; for (let i = 0; i < 400; i++) { posed(k, rig, { v: 5.5, gait: i / 200 }); const is = !!(rig.planted >> n & 1); if (is && !was && i > 20) return i % 200 / 200; was = is; } return -1; }).sort((a, b) => a - b); assert.ok(lands[0] >= 0); lands.forEach((a, i) => { const gap = i ? a - lands[i - 1] : a + 1 - lands[3]; assert.ok(gap > .07, `${k} two hooves ${gap.toFixed(3)} of a stride apart`); });
+  }
+});
 test('the wyvern flies, lands, rears up to bite, walks and dies, and every joint is somewhere', () => {
   const rig = new WyvernRig(bone.wyvern), at = (s: Partial<State>, code = 0, p = 0, time = 0) => posed('wyvern', rig, s, code, p, time);
   for (let t = 0; t < 1; t += .1) { at({ air: 1, beat: t, flap: 1, up: t * 4 }); at({ air: 1, flare: t }); at({ air: 1 - t, foot: t }); at({ foot: t * 3 }, 0, 0, t * 9); at({}, ANIM.strike, t); at({}, ANIM.sweep, t); at({ v: t * 2, gait: t }); at({ dead: t, laid: t, air: 1 - t }); }
