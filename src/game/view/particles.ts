@@ -1,4 +1,5 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
+import { SETTLES, under } from './shooting.ts';
 import { heels } from './pikework.ts';
 import { SWIM } from '../../sim/zombear.ts';
 import { CHEST } from './dornakMotion.ts';
@@ -696,7 +697,7 @@ export class Particles {
     }
     pen.reset(); for (const s of ix.shotList) { if (s.what) continue; // drawn with whoever threw it
       const end = s.end, age = tick - s.born; if (age < 0 || tick > end + 240) continue; const stuck = tick > end, t = (Math.min(tick, end) - s.born) / HZ; const target = s.hit ? r.bodies[ix.slot.get(s.hit) ?? -1] : undefined; if (age > 900) continue;
-      const x = s.from[0] + s.vel[0] * t + (s.acc[0] * t * t) / 2, y = s.from[1] + s.vel[1] * t + (s.acc[1] * t * t) / 2, z = s.from[2] + s.vel[2] * t + (s.acc[2] * t * t) / 2; this.d.set(s.vel[0] + s.acc[0] * t, s.vel[1] + s.acc[1] * t, s.vel[2] + s.acc[2] * t); const sp = this.d.length() || 1; this.d.divideScalar(sp);
+      const start = s.from[1] - (age < SETTLES ? under(r.bodies[ix.slot.get(s.by) ?? -1]?.type, age) : 0), x = s.from[0] + s.vel[0] * t + (s.acc[0] * t * t) / 2, y = start + s.vel[1] * t + (s.acc[1] * t * t) / 2, z = s.from[2] + s.vel[2] * t + (s.acc[2] * t * t) / 2; this.d.set(s.vel[0] + s.acc[0] * t, s.vel[1] + s.acc[1] * t, s.vel[2] + s.acc[2] * t); const sp = this.d.length() || 1; this.d.divideScalar(sp);
       if (target && tick >= end && tick < end + 22) {
         const u = (tick - end) / HZ;
         const shield = target.kind === 'unit' && ix.wounds.get(target.id)?.some(w => w.part === 'shield' && w.tick === end);
@@ -712,13 +713,13 @@ export class Particles {
           const delta = j * .009, a = t - delta;
           if (a < 0) break;
           const sx = s.from[0] + s.vel[0]*a + .5*s.acc[0]*a*a;
-          const sy = s.from[1] + s.vel[1]*a + .5*s.acc[1]*a*a;
+          const sy = start + s.vel[1]*a + .5*s.acc[1]*a*a;
           const sz = s.from[2] + s.vel[2]*a + .5*s.acc[2]*a*a;
           this.put(SPARK, sx,sy,sz, .025, cGLOW[1], .9 - .08*j, 1, 0, 0, this.d.x,this.d.y,this.d.z,.27);
           this.put(PUFF, sx,sy + .008*j,sz, .05 + .009*j, cSMOKE[1], .38 - .028*j, 0, j, hash(s.id,j));
         }
       }
-      if (s.fire && tick < end + 60) for (let j = 0; j < 9; j++) { const tj = t - j * 0.009, k = stuck ? 1 - (tick - end) / 60 : 1; if (tj < 0) break; const fx = s.from[0] + s.vel[0] * tj + (s.acc[0] * tj * tj) / 2, fy = s.from[1] + s.vel[1] * tj + (s.acc[1] * tj * tj) / 2, fz = s.from[2] + s.vel[2] * tj + (s.acc[2] * tj * tj) / 2; this.put(FLAME, fx, fy + j * 0.015, fz, 0.095 * (1 - j / 11) * (0.8 + 0.4 * hash(tick | 0, j)), cFIRE[j % 2], 0.9 * k * (1 - j / 9), 1, 0, hash(tick | 0, j + 9), stuck ? 0 : -this.d.x, stuck ? 1 : -this.d.y, stuck ? 0 : -this.d.z, 0.12); }
+      if (s.fire && tick < end + 60) for (let j = 0; j < 9; j++) { const tj = t - j * 0.009, k = stuck ? 1 - (tick - end) / 60 : 1; if (tj < 0) break; const fx = s.from[0] + s.vel[0] * tj + (s.acc[0] * tj * tj) / 2, fy = start + s.vel[1] * tj + (s.acc[1] * tj * tj) / 2, fz = s.from[2] + s.vel[2] * tj + (s.acc[2] * tj * tj) / 2; this.put(FLAME, fx, fy + j * 0.015, fz, 0.095 * (1 - j / 11) * (0.8 + 0.4 * hash(tick | 0, j)), cFIRE[j % 2], 0.9 * k * (1 - j / 9), 1, 0, hash(tick | 0, j + 9), stuck ? 0 : -this.d.x, stuck ? 1 : -this.d.y, stuck ? 0 : -this.d.z, 0.12); }
     }
   }
   dispose() { this.soft.geometry.dispose(); (this.soft.material as THREE.Material).dispose(); this.soft.dispose(); this.mesh.geometry.dispose(); const m = this.mesh.material as THREE.ShaderMaterial; m.uniforms.uTex.value.dispose(); m.uniforms.uFire.value.dispose(); m.dispose(); this.mesh.dispose(); this.arrows.dispose(); }

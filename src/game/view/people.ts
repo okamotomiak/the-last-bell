@@ -1775,7 +1775,7 @@ export class PeopleArt {
     if (nocked) V3.setFromMatrixPosition(HR); else V3.set(0, .13 + (shooting && age >= 0 ? .067 * Math.sin(age * 118) * Math.exp(-age * 24) : 0), 0).applyMatrix4(B);
     const pull = clamp(nocked ? V1.copy(V3).applyMatrix4(M3.invert()).y - .13 : shooting && age >= 0 ? .05 * Math.exp(-age * 60) * Math.cos(age * 190) : 0, -.05, .6);
     pen.bite = aim.bentBow(pull); this.put('bow', B, null); pen.bite = bite;
-    const tip = aim.together(.66, pull), give = .13 + aim.GIVE * pull;
+    const tip = aim.together(.66, pull, aim.YIELD), give = .13 + aim.YIELD * pull;
     V1.set(0, give, tip).applyMatrix4(B); V2.set(0, give, -tip).applyMatrix4(B);
     pen.tint(CORD); span(this.cord, V1, V3, .009); span(this.cord, V3, V2, .009);
     if (nocked || shooting && prog >= aim.GRAB && prog < aim.NOCK) {

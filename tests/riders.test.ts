@@ -62,3 +62,9 @@ test('a rider is found in the saddle as he sat there, whenever one looks', async
   const { r, id } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); const warm = new Map<number, Vector3[]>(); for (let t = 130; t < 415; t++) { const d = see(t)!; if (t > 200 && t % 23 === 0) warm.set(t, [...d.boots, ...d.knees]); }
   for (const [t, was] of warm) { const cold = await watch(r, id); horses(cold.painter); const d = cold.see(t)!, off = Math.max(...[...d.boots, ...d.knees].map((v, i) => v.distanceTo(was[i]))); assert.ok(off < .12, `his legs are ${off.toFixed(2)} m off at ${t}`); }
 });
+test('the string stands in a sharp angle at the fingers at full draw', async () => {
+  const { r, id } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); const cord = (painter.people as unknown as { cord: { put(m: Matrix4): void } }).cord, was = cord.put; let halves: Matrix4[] = []; cord.put = function (m) { halves.push(m.clone()); was.call(this, m); };
+  const s = r.shots.find(s => s.by === id)!; let hand = new Vector3(); for (let t = s.born - 50; t < s.born; t++) { halves = []; hand = see(t)!.hands[0]; }
+  const near = halves.slice(0).sort((x, y) => new Vector3().setFromMatrixPosition(x).distanceTo(hand) - new Vector3().setFromMatrixPosition(y).distanceTo(hand)).slice(0, 2).map(m => new Vector3().setFromMatrixColumn(m, 1).normalize()), bend = near[0].angleTo(near[1]) * 180 / Math.PI;
+  assert.ok(bend > 55, `it bends by ${bend.toFixed(0)} degrees`);
+});
