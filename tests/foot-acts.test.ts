@@ -7,7 +7,7 @@ import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
-import { thrower } from '../src/game/view/footPoses.ts';
+import { FLINT, thrower } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { soundOf } from '../src/game/sound.ts';
@@ -42,9 +42,10 @@ test('the necromancer throws the staff itself from side to side, off the ground,
   const pole = () => new Vector3(0, 0, 1).transformDirection(joint(new Matrix4(), new Matrix4(), J[GX], J[GY], J[GZ], J[GP], J[GW])), tilt: number[] = []; for (let p = .24; p < .72; p += .01) { act('necromancer', ANIM.wall, p); const d = pole(), at = new Vector3(J[GX], J[GY], J[GZ]); tilt.push(d.x); assert.ok(at.y - d.y > .2, `its foot is ${(at.y - d.y).toFixed(2)} up at ${p.toFixed(2)}`); const off = hand(false).sub(at).cross(d).length(); assert.ok(off < .13, `the left hand is ${off.toFixed(2)} off it at ${p.toFixed(2)}`); }
   assert.ok(Math.max(...tilt) > .5 && Math.min(...tilt) < -.5, `it leans from ${Math.min(...tilt).toFixed(2)} to ${Math.max(...tilt).toFixed(2)}`); act('necromancer', ANIM.wall, .999); assert.ok(Math.abs(J[GY] - pole().y) < .02, 'and stands on the ground at the end');
 });
-test('the fuse on the keg burns from the moment his hand is at it, and burns down', async () => {
-  let lit = 0, first = 0, last = 0; await drawn('powderGoblin', 130, t => [0, t < 20 ? ANIM.move : ANIM.wall, t < 20 ? 0 : (t - 20) / 110], (t, _, art) => { const p = (t - 20) / 110; if (art.torch) { lit ||= p; first ||= art.torch.y; last = art.torch.y; } else assert.ok(!lit, `out at ${p.toFixed(2)}`); });
-  assert.ok(lit > .15 && lit < .25, `it catches at ${lit.toFixed(2)}`); assert.ok(first > last + .1, 'and is shorter at the end');
+test('two strokes throw a spark each, then the fuse on the keg burns down, and he hops clear of the ground beside it', async () => {
+  const strikes = new Set<number>(); let lit = 0, first = 0, last = 0; await drawn('powderGoblin', 130, t => [0, t < 20 ? ANIM.move : ANIM.wall, t < 20 ? 0 : (t - 20) / 110], (t, _, art) => { const p = (t - 20) / 110; if (art.torch && Math.abs(art['glow'] - FLINT) < 1e-6) strikes.add(p < .25 ? 1 : 2); else if (art.torch) { lit ||= p; first ||= art.torch.y; last = art.torch.y; } else assert.ok(!lit, `out at ${p.toFixed(2)}`); });
+  assert.equal(strikes.size, 2, 'two strokes'); assert.ok(lit > .33 && lit < .42, `it catches at ${lit.toFixed(2)}`); assert.ok(first > last + .1, 'and is shorter at the end');
+  let hops = 0, off = false; for (let p = .6; p <= 1; p += .01) { act('powderGoblin', ANIM.wall, p); const low = Math.min(...[[J[RH], J[RK]], [J[LH], J[LK]]].map(([h, k]) => HIP + J[HY] - .107 - .41 * Math.cos(h) - .333 * Math.cos(h + k))); if (low > .1 && !off) hops++; off = low > .1; } assert.equal(hops, 2, 'both feet leave the ground twice');
 });
 test('powder goes off with a flash, then fire, and only then smoke', () => {
   const seen = (s: number) => { const got = new Set<string>(), art = Object.assign(Object.create(Particles.prototype), { reduced: false, density: 1, dust: () => got.add('smoke'), chips: () => {}, sparks: () => {}, put: (type: number, ..._: number[]) => got.add(type === 8 ? 'flash' : 'fire') }); art.event({ type: 'blast', id: 'powderGoblin-1', pos: [0, .6, 0] }, s, 3); return got; };

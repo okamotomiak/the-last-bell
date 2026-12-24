@@ -9,7 +9,7 @@ import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
 import { shortens, streams, swordOut, STUB, type Part } from './lance.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
-import { SWINGS, WICK, astraddle, cane, thrower } from './footPoses.ts';
+import { CAUGHT, FLINT, STRIKES, SWINGS, WICK, astraddle, cane, thrower } from './footPoses.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, stepOf, tread, type Foot, type Noise } from './gait.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
@@ -1386,6 +1386,8 @@ export function turnRound(w: Walk, ticks: number, most: number, fast = .13) {
 /** Whether a turn of so much since the last picture is one the body has to come round to. The giant and the grappler up on her wall step round to everything. */
 const TURNS = new Set<number>([ANIM.move, ANIM.work, ANIM.strike, ANIM.shield, ANIM.shoot]), comesRound = (type: string, code: number, by: number, fences: boolean, ticks: number) =>
   type === 'siegeGiant' ? TURNS.has(code) && by > 0 : type === 'stealthGrappler' && thrower.up && (code === ANIM.crank || code === ANIM.move || code === ANIM.wall) ? by > .01 : TURNS.has(code) && by > (fences ? .05 : .19) + .06 * Math.max(1, ticks);
+/** Whose pose says itself how high the hips are, whatever the boots do: the grappler on her rope, and the goblin that hops beside its fuse. */
+const aloof = (type: string, code: number, p: number) => type === 'stealthGrappler' ? code === ANIM.work : type === 'powderGoblin' && code === ANIM.wall && p > .12;
 /** How closely the drawn pose keeps up: exact while something lands, looser between blows, so that nothing jumps when a blow is broken off.
     After a blow that went home the weight comes back over about a third of a second. */
 const keen = (code: number, p: number, d: Duel) => (d.enters ?? 1) < 1 ? 13 : (p = d.after ?? p, 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + (d.cut ? 60 * (1 - seg(d.since!, 9, 21)) : 0) + 60 * stumbles(d) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' && !d.paw ? 0 : 1 - (d.hurt ?? 0)) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0));
@@ -1496,14 +1498,15 @@ export class PeopleArt {
       if (spin) { const w = prog * 26, r = .16 + .3 * seg(prog, .1, .2), swing = seg(prog, .1, .2) * (1 - seg(prog, .5, .55)); O.setFromMatrixPosition(HR); B1.setFromMatrixColumn(feet0, 1).normalize(); B2.setFromMatrixColumn(feet0, 2).normalize(); V1.set(0, 0, 0).addScaledVector(B1, -Math.cos(w * swing)).addScaledVector(B2, Math.sin(w * swing)); V2.copy(O).addScaledVector(V1, r * K); pen.tint(CORD); span(this.cord, O, V2, .008); QW.setFromUnitVectors(ZUP, V1); held('hook', M3.compose(V2, QW, SV.setScalar(K))); }
       else if (!casts && code !== ANIM.work) held('hook', joint(M3, PV, .19, .02, .02, PI / 2, 0, .2));
       for (let i = 0; i < this.knives - +!!thrower.armed; i++) held('dagger', joint(M3, PV, -.13 + .045 * i, .03, .135, PI / 2 + .15, 0, .1 * (i - 1))); if (thrower.armed) held('dagger', joint(M3, HR, 0, -.02, .02, -.3));
-    } else if (type === 'powderGoblin' && this.keg) { const lag = amp * .075 * Math.sin(gait * 2 - 1.1); held('keg', joint(M3, PV, 0, .3 + lag, -.27, -.1 - lag * 2.4, amp * .2 * Math.sin(gait - 1.2), amp * .36 * Math.sin(gait - 1.2))); this.fuse(code === ANIM.wall ? seg(prog, .17, .19) * (.02 + .98 * clamp((prog - .19) / .78, 0, 1)) : 0); }
+    } else if (type === 'powderGoblin' && this.keg) { const lag = amp * .075 * Math.sin(gait * 2 - 1.1); held('keg', joint(M3, PV, 0, .3 + lag, -.27, -.1 - lag * 2.4, amp * .2 * Math.sin(gait - 1.2), amp * .36 * Math.sin(gait - 1.2))); this.fuse(code === ANIM.wall ? prog : 0); }
     else if (type === 'sapper' && !down) { this.torch = this.tv.set(0, .9, .165).applyMatrix4(PV); this.glow = .035; }
   }
-  /** The fuse of the keg at M3, burnt so much of its length: out of the bung, up and over to the hand that lights it. */
-  private fuse(burnt: number) {
+  /** The fuse of the keg at M3, so far into the act: out of the bung, up and over to the hand that lights it. */
+  private fuse(p: number) {
+    const burnt = p < CAUGHT ? 0 : .02 + .98 * clamp((p - CAUGHT) / (.97 - CAUGHT), 0, 1);
     O.set(-.03, .16, 0).applyMatrix4(M3); V1.set(-.05, .3, -.02).applyMatrix4(M3); V2.set(-.13, .36, .06).applyMatrix4(M3); const at = 2 * (1 - burnt); pen.tint(CORD);
     if (at > 1) { span(this.cord, O, V1, .008); V1.lerp(V2, at - 1); span(this.cord, O.set(-.05, .3, -.02).applyMatrix4(M3), V1, .008); } else span(this.cord, O, V1.lerp(O, 1 - at), .008);
-    if (burnt) { this.torch = this.tv.copy(V1); this.glow = WICK; }
+    if (burnt) { this.torch = this.tv.copy(V1); this.glow = WICK; } else if (STRIKES.some(at => p >= at && p < at + .07)) { this.torch = this.tv.copy(V1); this.glow = FLINT; }
   }
   private drawTrim(actor: ActorBatch) {
     const i = this.look;
@@ -1926,7 +1929,7 @@ export class PeopleArt {
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : hulk(type) ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     const over = job && 'apply' in job ? job as OverPose : undefined;
-    const ropes = code === ANIM.work && type === 'stealthGrappler', flips = ropes || code === ANIM.leap && type === 'stealthGrappler'; seated = !!this.astride || this.aloft; borne = this.aloft || seated && type === 'griffinKnight'; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    const ropes = aloof(type, code, prog), flips = ropes || code === ANIM.leap && type === 'stealthGrappler'; seated = !!this.astride || this.aloft; borne = this.aloft || seated && type === 'griffinKnight'; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (!down && this.low) this.low.apply(J);
     const ride = down ? undefined : this.astride; if (ride) sit(type, code, prog, ride, time, seed);
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);

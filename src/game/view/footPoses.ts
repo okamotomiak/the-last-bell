@@ -97,13 +97,18 @@ export const thrower: { left: number; face?: number; rise?: number; up?: boolean
 /** How big the flame is that is the end of a burning fuse. Particles know it by that. */
 export const WICK = .037;
 // The goblin. A second between the spark and the bang: reaches back over its shoulder with the light, jumps at what it has done, and holds its ears.
-const FUSE: Rows = [[0, .7, 0, .3, 0, 0, 0, -.1, 0, .12, 0], [.1, .7, .02, .06, -.45, -.12, 0, -.1, 0, .14, 0], [.3, .66, .02, .02, -.6, -.14, 0, -.1, 0, .14, 0], [.37, .5, 0, .5, .2, 0, -.2, -.1, 0, .12, 0], [.44, .84, .02, .05, .3, 0, 0, .02, .14, .05, .16], [.52, .5, 0, .6, 0, 0, .1, -.02, 0, .1, 0], [.62, .4, -.04, .85, 0, 0, .35, -.02, 0, .1, 0], [1, .34, -.05, 1.0, 0, 0, .45, -.02, 0, .1, 0]];
+/** When the steel strikes the flint over his shoulder, and when the fuse has caught. */
+export const STRIKES = [.17, .33] as const, CAUGHT = .36;
+/** A tiny spark of one stroke, by how bright it is: see spits in particles.ts. */
+export const FLINT = .029;
+/** Reaches back over a shoulder, strikes twice, starts up in fright, goes down with his fists on his ears, and cannot stay on the ground: two hops, higher each time. */
+const FUSE: Rows = [[0, .7, 0, .3, 0, 0, 0, -.1, 0, .12, 0], [.1, .68, .02, .02, -.5, -.14, -.05, -.12, 0, .16, 0], [.33, .64, .03, -.02, -.62, -.18, -.05, -.12, 0, .16, 0], [.4, .52, 0, .42, .1, 0, -.2, -.1, 0, .12, 0], [.46, .98, .02, .02, .3, 0, .1, -.02, .2, .12, .24], [.55, .5, 0, .62, 0, 0, .15, -.04, 0, .1, 0], [.62, .4, -.03, .85, 0, 0, .35, -.04, 0, .1, 0],
+  [.7, .84, .02, .6, .12, .1, .3, -.04, .26, .08, .3], [.79, .44, -.03, .85, 0, 0, .35, -.04, 0, .1, 0], [.83, .38, -.04, .92, 0, 0, .4, -.04, 0, .1, 0], [.92, .92, .02, .55, -.14, -.1, .3, -.04, .36, .08, .32], [1, .5, -.03, .85, 0, 0, .4, -.04, .02, .1, .02]];
 export function lights(p: number, time: number) {
-  const r = stance(FUSE, p), h = r[0], back = seg(p, 0, .09) * (1 - seg(p, .3, .36)), up = seg(p, .36, .44) * (1 - seg(p, .5, .58)), ears = seg(p, .5, .6), shake = .05 * ears * Math.sin(time * 55);
-  if (p > .6) { const s = Math.sin((p - .6) * 34) * seg(p, .6, .66); stand(h + .07 * Math.abs(s), r[1], r[2], r[3], r[4] + .13 * s, r[5], r[6], r[7] + .13 * Math.max(0, s), r[8], r[9] + .13 * Math.max(0, -s)); } // from one foot to the other, it cannot keep still
-  J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[TR] += shake; J[OX] = shake * .5; J[HW] = -1.1 * back * (1 - ears); arm(true, .5 + 2.1 * up, .7, .3 + .4 * up); arm(false, .5 + 2.1 * up, .7, .3 + .4 * up);
-  // two strokes of the steel at the end of the fuse, and at the second it burns
-  const stroke = Math.max(0, Math.sin((p - .06) / .05 * Math.PI)) * (1 - seg(p, .16, .17)); byChest(true, -.14, .68 + .09 * stroke, -.2 + .1 * stroke, back, h); byChest(false, .13, .36, .14, back, h);
+  const h = stance(FUSE, p)[0], back = seg(p, 0, .1) * (1 - seg(p, .36, .42)), up = seg(p, .38, .45) * (1 - seg(p, .5, .58)), ears = seg(p, .5, .6), shake = .05 * ears * Math.sin(time * 55);
+  J[HY] = h - HIP; J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[TR] += shake; J[OX] = shake * .5; J[HW] = -1.1 * back * (1 - ears); arm(true, .5 + 2.1 * up, .7, .3 + .4 * up); arm(false, .5 + 2.1 * up, .7, .3 + .4 * up);
+  // the steel goes up before each stroke and down past the end of the fuse with it
+  const lifts = (at: number) => seg(p, at - .09, at - .035) * (1 - seg(p, at - .025, at + .012)), stroke = lifts(STRIKES[0]) + lifts(STRIKES[1]); byChest(true, -.14, .66 + .2 * stroke, -.22 + .08 * stroke, back, h); byChest(false, .13, .36, .14, back, h); J[TP] += .1 * (1 - stroke) * back;
   for (const right of [true, false]) byChest(right, right ? -.13 : .13, .64, .05, ears, h);
 }
 /** A hand to a spot that goes with the chest. */

@@ -2,7 +2,7 @@
 import { ANIM } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, since, type Recording } from '../recording.ts';
 import type { SoundName } from '../sound.ts';
-import { SWINGS } from './footPoses.ts';
+import { CAUGHT, STRIKES, SWINGS } from './footPoses.ts';
 import { riseOf } from './rope.ts';
 import { ropeSounds } from './ropework.ts';
 
@@ -13,7 +13,7 @@ const ACTS: Record<string, Record<number, readonly Cue[]>> = {
   siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.44, 'whoosh', .9, .5], [.56, 'thud', .7, .7, .25]] },
   stealthGrappler: { [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.51, 'land', .4, 1.1]], [ANIM.crank]: [[.46, 'effort', .16, 1.35], [.5, 'whoosh', .28, 1.7]] },
   sapper: { [ANIM.strike]: [[.4, 'effort', .2, .9], [.86, 'wrench', .32, 1]] },
-  powderGoblin: { [ANIM.wall]: [[.16, 'fuse', .9, 1]] },
+  powderGoblin: { [ANIM.wall]: [[STRIKES[0], 'flint', .6, 1.08], [STRIKES[1], 'flint', .85, .96], [CAUGHT, 'fuse', .8, 1], [.62, 'paw', .3, 1.4], [.8, 'paw', .4, 1.3]] },
   necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5].map(swings) },
 };
 /** Ticks after one of the dead is called: the earth stirs under its fingers, it growls low, and scrapes a leg in under it. */
