@@ -11,6 +11,7 @@ import { bit,PARTS,tornOff } from './creatureLimbs.ts';
 import { bake,capMesh,Cuts,endOf,fly,raw,Shed,type Loose } from './beastLimbs.ts';
 import { flung,loadFight,loadHerd } from './duel.ts';
 import { fateAt,STUMPS,type Fate } from './gore.ts';
+import { PACKS } from '../../sim/packFight.ts';
 
 // Sample the same masks and drying clocks as armour, in undeformed model
 // coordinates so stains stay on the muzzle, shoulder or paw throughout a swing.
@@ -102,8 +103,8 @@ export class Wildlife {
       pack.pool.push(item);
       this.group.add(mesh);
     }
-    // A pack and a bear to fight.
-    if(k==='dog'&&r&&b.slot>=0&&!herdAsked.has(r)&&r.bodies.filter(x=>x?.animal==='dog').length>1&&r.bodies.some(x=>x?.animal==='bear'||x?.type==='zombear')){herdAsked.add(r);loadHerd().then(()=>this.redraw?.())}
+    // A pack, and a bear, a troll or a giant to fight.
+    if(k==='dog'&&r&&b.slot>=0&&!herdAsked.has(r)&&r.bodies.filter(x=>x?.animal==='dog').length>1){const foes=[r.bodies.some(x=>x?.animal==='bear'||x?.type==='zombear')&&PACKS.bear,r.bodies.some(x=>x?.type==='troll')&&PACKS.troll,r.bodies.some(x=>x?.type==='siegeGiant')&&PACKS.giant].filter(x=>!!x);if(foes.length){herdAsked.add(r);for(const F of foes)loadHerd(F).then(()=>this.redraw?.())}}
     const {mesh,stamp,jaw}=item;
     mesh.visible=true;
     const own=gore&&r&&b.slot>=0&&(idx?.down.get(b.id)??Infinity)<=tick?fateAt(r,b.id,tick):undefined;

@@ -23,10 +23,17 @@ test('the kennel is legal, and one tripwire lets three dogs out, that run as a p
 test('each dog more makes all of them stronger, and wounds count', () => {
   const at = (n: number, hp: number, bite: number) => Math.round(packOdds(Array(n).fill(3), hp, bite) * 100);
   assert.deepEqual([2, 3, 4].map(n => at(n, 4, 3)), [50, 69, 80]); assert.deepEqual([2, 3, 4].map(n => at(n, 9, 4)), [25, 43, 57]); assert.deepEqual([2, 3, 4].map(n => at(n, 6, 4)), [33, 53, 67]);
+  assert.deepEqual([2, 3, 4].map(n => at(n, 12, 3)), [25, 43, 57], 'a troll'); assert.deepEqual([2, 3, 4].map(n => at(n, 16, 3)), [20, 36, 50], 'a siege giant');
   assert.ok(packOdds([3, 3, 1], 4, 3) < packOdds([3, 3, 3], 4, 3)); assert.ok(packOdds([3, 3, 3], 2, 3) > packOdds([3, 3, 3], 4, 3));
 });
 test('two dogs or more fight every beast as a pack, and seldom twice alike', () => {
   const stories = new Set<string>(); for (const [n, foe, seed] of [[2, 'warg', 1], [4, 'warg', 2], [3, 'zombear', 1], [3, 'zombear', 3], [3, 'bear', 4], [2, 'bear', 5]] as [number, Foe, number][]) {
     const x = pack(n, foe, seed); assert.ok(x.beats.length > 1, `${n} dogs and a ${foe}`); assert.ok(x.beats.some(b => b.dogs === n), "all of them join in"); assert.ok(x.over > x.from + 300); stories.add(x.story); assert.equal(pack(n, foe, seed).story, x.story, 'the same battle twice'); }
   assert.equal(stories.size, 6);
+});
+test('a troll and a siege giant fight a pack to the death, and no move comes back too often', () => {
+  const ends = new Set<string>(); for (const [n, foe, seed] of [[4, 'troll', 11], [4, 'troll', 15], [2, 'troll', 21], [3, 'siegeGiant', 17], [3, 'siegeGiant', 20], [4, 'siegeGiant', 12]] as [number, Foe, number][]) {
+    const x = pack(n, foe, seed), what = `${n} dogs and a ${foe}, seed ${seed}: ${x.story}`; assert.ok(x.beats.length > 1 && x.beats[0].dogs > 1, what); const beast = x.beast.hp <= 0, dogs = x.dogs.filter(d => d.hp <= 0).length; assert.ok(beast || dogs, what); ends.add(beast ? 'beast' : 'dogs');
+    x.beats.forEach((b, i) => assert.ok(b.name !== x.beats[i - 1]?.name || /dies/.test(b.name), what)); }
+  assert.equal(ends.size, 2, 'either side can win');
 });

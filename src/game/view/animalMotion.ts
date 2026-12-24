@@ -15,7 +15,7 @@ import { PawTrack, type Steps } from './beastGait.ts';
 import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
 import { leap, swipe, tug } from './beastClips.ts';
-import { bendsOf, boutAt, dies, LAST, type Bout } from './duel.ts';
+import { bendsOf, boutAt, dies, headingOf, LAST, roundTo, type Bout } from './duel.ts';
 import { fateAt, KEEP, TUG } from './gore.ts';
 import { tornOff } from './creatureLimbs.ts';
 import { headless, hobble, missing, pickable, slower, striker } from './beastLame.ts';
@@ -92,6 +92,7 @@ const TREAD = [16.8, -2.2];
 /** How far from a man's middle a bear rears up to strike him: a paw reaches his chest, the muzzle does not. */
 const STAND = 1.68;
 
+const came = new Float32Array(POSE);
 export class AnimalMotion {
   private tracks = new Map<number, PawTrack>();
   /** Paws that came down since the last picture was heard. */
@@ -362,10 +363,10 @@ export class AnimalMotion {
       if (by) { x += (cos * dx + sin * dz) * by; z += (cos * dz - sin * dx) * by; at(x, z); }
     }
     pack(out, x, z, face);
-    const bout = live && !dead ? boutAt(idx!, rig, b.slot, tick, acts1) : undefined; if (bout) this.fought(out, rig, bout);
+    const bout = live && !dead ? boutAt(idx!, rig, b.slot, tick, acts1) : undefined; if (bout) { if (bout.since && pose(r!, b.slot, bout.since.tick, frameAt(r!, bout.since.tick), came)) out[2] += s(bout.w, 0, 1) * roundTo(headingOf(bout.shape, 3) - out[2], bout.since.heading - headingOf(came, 3)); this.fought(out, rig, bout); }
     return stamp;
   }
-  /** Lays the fight with another bear over a stance. Which way the bear is said to look stays with the stance: the shape has its own turns. */
+  /** Lays the fight with another bear over a stance. Which way the bear is said to look stays with the stance, but for coming in and going: the shape has its own turns. */
   private fought(out: Float64Array, rig: BeastRig, { shape: a, w }: Bout, limp = 0) {
     const o = rig.rest[rig.id.spine2], sin = Math.sin(out[2]), cos = Math.cos(out[2]), k = s(w, 0, 1), to = (i: number, v: number, by = k) => { out[i] += (v - out[i]) * by; };
     const at = [a[0] - cos * o.x - sin * o.z, a[2] + sin * o.x - cos * o.z]; to(0, at[0]); to(1, at[1]); CH.forEach((c, i) => { if (c === 'x' || c === 'z') to(3 + i, 0); else if (c === 'y') to(3 + i, a[1]); else if (c === 'jaw') to(3 + i, a[19] + (.5 - a[19]) * limp); else if (c === 'breath') to(3 + i, 0, k * limp); });

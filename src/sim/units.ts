@@ -40,7 +40,7 @@ import { mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { awaited, irregularsBefore, jarred, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
-import { bodyShape, FOLK, isMount, isRaiderKind } from './roster.ts';
+import { bodyShape, FOLK, hulk, isMount, isRaiderKind } from './roster.ts';
 export { FOLK };
 /** People whose middle is far above everyone else's: compare feet, not centres. */
 const tall = (u: { type: string }) => u.type === 'troll' || u.type === 'siegeGiant' || vast(u);
@@ -375,7 +375,7 @@ export class Units {
     if (bear && this.bears.handle(this,u)) return;
     if (u.mem.fleeing) return this.escape(u);
     // Dogs of a pack spare the castle's people, go for beasts first and all for the same one: the nearest to the first of them.
-    const pack = bear ? undefined : this.packs.of(u), lead = pack?.[0] ?? u, brute = (o: Person) => +!(pack && (o.type === 'warg' || o.type === 'zombear'));
+    const pack = bear ? undefined : this.packs.of(u), lead = pack?.[0] ?? u, brute = (o: Person) => +!(pack && (o.type === 'warg' || o.type === 'zombear' || hulk(o.type)));
     const eligible = (o: Person) => !(bear && Number(o.mem.safeFromPin)>S.tick && (o.state==='fallen'||o.state==='recovering')) && !this.bears.held(o) && (pack ? o.side !== u.side || o.b.animal === 'bear' && !(S.tick < Number(o.mem.split)) : o.type !== 'warg' || o.side !== u.side && !o.b.animal) && !o.b.gone && o.state !== 'down' && !o.mem.hidden;
     const distance = (o: Person) => Math.hypot(u.x-o.x, u.z-o.z, (u.y-u.hh-u.r)-(o.y-o.hh-o.r));
     const canStrike = (o: Person) => distance(o) <= (bear ? 1.53 : 1.06) && S.shots.sees(this.at(u), this.at(o));
@@ -970,6 +970,8 @@ export class Units {
   /** A defender cut down puts heart into the raiders who see it. */
   private hearten(p: V3, radius: number, amount: number) { for (const o of this.list) if (o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) o.stress = Math.max(0, o.stress - amount); }
   retreat(u: Person) {
+    // A troll or a giant with a pack at him sees it through: it is to the death.
+    if (hulk(u.type) && u.mem.baited && this.list.some(d => d.b.animal === 'dog' && d.hp > 0 && !d.b.gone && d.mem.prey === u.id)) return;
     const r = u.resolve ??= { retry: 0 };
     const returning = r.routed;
     r.routed = true;

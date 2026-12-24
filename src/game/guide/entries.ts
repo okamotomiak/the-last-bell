@@ -493,7 +493,7 @@ raider('orcbow', [['Army', 'Fantasy']], {
 });
 raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
   what: 'One sweep of the club can send several defenders flying. Knights take less damage and land closer.',
-  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.'],
+  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.'],
   steps: ['Watch the shoulders turn as the club comes up.', 'Each blow takes a big bite out of the post.', 'The troll steps through when the timber gives way.'],
   good: ['Timber walls without a second line', 'Defenders bunched together'],
   bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot'], also: ['orc', 'snare', 'archer'],
@@ -623,7 +623,7 @@ raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', '
 });
 raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying about']], {
   what: 'A mountain of a man who tidies up your rubble by throwing it at you.',
-  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'With no stones to pick up it walks to the wall and uses its fists.'],
+  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'With no stones to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.'],
   steps: ['It walks to a fallen stone.', 'It lifts in stages: knees, lap, chest, and up.', 'The stone flies like one from a catapult.'],
   good: ['A field full of broken wall', 'Tall walls with no braces'],
   bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble between waves', 'Ballista bolts and mangonel stones'], also: ['catapult', 'brace', 'troll'],
