@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { frameAt, pose, POSE } from '../src/game/recording.ts';
 import { faces } from '../src/game/view/swarmed.ts';
 import { J, LE, LH, LK, LX, RH, RK } from '../src/game/view/people.ts';
 import { ducks, special } from '../src/game/view/reinforcePoses.ts';
 import { ANIM, QQ, QS, STRIDE } from '../src/sim/tune.ts';
+import { hangs, stooped } from '../src/game/view/wings.ts';
 import { drawn, flown, killed, together } from './wings.lab.ts';
 
 type Drawn = Awaited<ReturnType<typeof drawn>>;
@@ -74,4 +75,17 @@ test('a griffin brakes with its wings clear of its legs, throws its rider forwar
   const d = await drawn(flown('griffin', 260, t => ({ y: Math.max(0, 2 - t * .03), code: t < 66 ? 14.3 : 0 })), 'griffin-1'), nose = () => (d.mounts as unknown as { seats: Map<number, { nose: number }> }).seats.get(0)!.nose; let low = 9;
   for (let t = 53; t < 67; t++) { d.draw(t); d.skin((v, j) => { if (j.startsWith('wing')) low = Math.min(low, v.y); }, 3); } assert.ok(low > .7, `a wing before its legs: ${low}`); d.draw(70); assert.ok(nose() < -.4, `sits like a post: ${nose()}`); d.draw(98); assert.ok(nose() > -.05, 'stays bent');
   const up = await drawn(flown('griffin', 240, t => ({ y: t < 30 ? 0 : (t - 30) * .04, z: Math.max(0, t - 30) * .06, code: t < 30 ? 0 : 19.9 })), 'griffin-1'); let most = -9; for (let t = 60; t < 230; t += 2) { up.draw(t); const v = up.joint('tail3').sub(up.joint('tail2')); most = Math.max(most, Math.atan2(v.y, -v.z)); } assert.ok(most < .15, `its tail stands in an S: ${most}`);
+});
+test('a harpy and an eagle have whoever they carry by both shoulders with the head free in between, also in a bend, and they lean out of it later than the bird', async () => {
+  for (const type of ['harpy', 'giantEagle']) {
+    const tall = 1.64, r = flown(type, 400, t => ({ y: 3, x: 6 * Math.cos(t * .012), z: 6 * Math.sin(t * .012), yaw: -t * .012, code: t < 60 ? 19.8 : 11.9 })), d = await drawn(r, type + '-1'), a = new Float32Array(11), j = (n: string) => d.joint(type === 'harpy' ? 'pad' + n : 'toes_' + n); let most = 0;
+    for (let t = 240; t < 400; t += 8) {
+      d.draw(t); a.set([d.a[0], 3 + .34 - tall / 2, d.a[2], 0, 0, 0, 1, 0, 12.9]); const m = d.mounts.carried(a, tall)!, inv = m.clone().invert(), at = (['L', 'R'] as const).map(s => j(s).applyMatrix4(inv)); most = Math.max(most, Math.abs(m.elements[4]));
+      at.forEach((p, i) => assert.ok(Math.abs(p.x - (i ? -.2 : .2)) < .06 && Math.abs(p.z) < .14 && Math.abs(p.y - .8 * tall) < .1, `${type} ${t}: a claw at ${p.x}, ${p.y}, ${p.z}`));
+    } assert.ok(most > .05, `${type}: hangs plumb in a bend: ${most}`);
+  }
+});
+test('whoever is seized is pulled off the ground and does not stand a foot higher from one moment to the next', () => {
+  const claw = { at: new Vector3(0, 1.7, 0), yaw: 0, swing: 0, lean: 0, x: 0, z: 0, stands: .98, held: .03, low: .43 }, a = new Float32Array(11), out = new Matrix4(); a.set([0, .25 + .82, 0, 0, 0, 0, 1, 0, 12.9]); assert.ok(hangs([claw], a, 1.64, out)!.elements[13] < .08, `leaps up ${out.elements[13]}`);
+  assert.ok(stooped([new Vector3(0, 2, .1)], 0, 0, 0, 0)!.close! > .9, 'does not shrink from the claws');
 });

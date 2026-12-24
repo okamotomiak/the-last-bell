@@ -136,10 +136,10 @@ function necromancer(code: number, p: number, gait: number, amp: number, time: n
 }
 /** Hung up by the shoulders: one hand has hold of the leg above it and the other claws at it, the knees are drawn up, one more than the other, and now one leg and now the other kicks out; they writhe from side to side, and the head goes from the ground to what has them. */
 function dangle(time: number, seed: number) {
-  const u = time * .72 + seed * 7, turn = Math.floor(u), f = u - turn, kick = Math.sin(Math.PI * clamp(f / .3, 0, 1)) * Math.exp(-f * 2), left = turn % 2 === 0, a = time * 2.9 + seed * 20, sw = Math.sin(a), late = Math.sin(a - .7), later = Math.sin(a - 1.5); J.fill(0);
+  const u = time * .72 + seed * 7, turn = Math.floor(u), f = u - turn, kick = .8 * Math.sin(Math.PI * clamp(f / .42, 0, 1)) ** 2, left = turn % 2 === 0, a = time * 2.9 + seed * 20, sw = Math.sin(a), late = Math.sin(a - .7), later = Math.sin(a - 1.5); J.fill(0);
   const more = .5 + .5 * Math.sin(u * 1.7), r = left ? 0 : kick * 1.4, l = left ? kick * 1.4 : 0, n = 1 + .3 * hung.knees * (1 - kick);
   legs(mix(-(.7 + .55 * more) * n + .12 * late, .3, r), mix((1.35 + .35 * more) * n - .15 * later, .12, r), mix(-(1.2 - .6 * more) * n + .1 * later, .25, l), mix((1.7 - .4 * more) * n - .15 * late, .15, l));
-  J[TP] = .16 + .1 * sw - .22 * kick; J[TR] = .12 * late; J[TY] = .34 * Math.sin(u * 2.3) + (left ? .2 : -.2) * kick; J[HP] = mix(.45, -.5, seg(Math.sin(u * 2.1), -.3, .3)); J[HW] = .35 * later;
+  J[TP] = .16 + .1 * sw - .22 * kick; J[TR] = .05 * late; J[TY] = .1 * Math.sin(u * 2.3) + (left ? .08 : -.08) * kick; /* the claws have the shoulders, they cannot turn far */ J[HP] = mix(.45, -.5, seg(Math.sin(u * 2.1), -.3, .3)); J[HW] = .35 * later;
   arm(true, 2.5 + .12 * later, 1.7 + .25 * kick, .42); arm(false, .35 + .45 * Math.sin(u * 2.3 + 1), .5 + .3 * later, .3 + .15 * late); J[WL] = 1.25 + .2 * later; // the bow hangs down from slack fingers
 }
 /** A wyvern lands beside him: he throws his weight back from it onto one leg, the other foot stays where it was, his head whips round to it and the near arm comes up in front of him. Hands that are shooting or striking stay at it. */
@@ -150,7 +150,7 @@ function recoils(b: Beset, code: number, rides: boolean) {
 }
 /** Something big comes down on him: he looks up at it, sinks away from it and throws an arm over his head. */
 function cringes(b: Beset, rides: boolean) {
-  const by = b.by, k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : .2 * by; J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; k(TP, -.12 * b.front); k(TR, -.2 * b.side); k(HP, -.55); k(HW, clamp(b.side, -1, 1) * .9);
+  const by = b.by, k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, c = rides ? 0 : b.close ?? 0, low = rides ? 0 : .2 * by + .1 * c; J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; k(TP, -.12 * b.front); k(TR, -.2 * b.side); k(HP, -.55 + .25 * c); k(HW, clamp(b.side, -1, 1) * .9); J[TP] += .26 * c; J[TY] += .3 * c; /* and as the claws come, he shrinks under them */
   J[GR] *= 1 - by; J[GL] *= 1 - by; k(RX, -2.35); k(RE, -1.15); k(RZ, -.1); k(LX, -.5); k(LE, -1.1); k(LZ, .35);
 }
 /** Bats in his face: he sinks, turns the face away from them, holds a forearm over his eyes and beats at them over his head with the other hand. Whoever is aiming keeps the hands at it. */

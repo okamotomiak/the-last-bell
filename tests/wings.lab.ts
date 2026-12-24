@@ -23,9 +23,9 @@ export function battle(bp: Blueprint, s: Scenario, ticks: number, o: SimOptions 
 }
 const SIZE: Record<string, [number, number]> = { wyvern: [.42, .5], griffin: [.42, .5], giantEagle: [.25, .34], harpy: [.22, .3], batSwarm: [.2, .1] };
 /** A recording of one flyer on a path: where its feet are, how far its body has tipped over, and what it does, by tick. */
-export function flown(type: string, ticks: number, f: (tick: number) => { x?: number; y?: number; z?: number; tip?: number; code?: number }): Recording {
+export function flown(type: string, ticks: number, f: (tick: number) => { x?: number; y?: number; z?: number; tip?: number; yaw?: number; code?: number }): Recording {
   const r = newRecording(1, D('timber', []), yard([])), [wide, half] = SIZE[type]; r.bodies = [{ slot: 0, id: type + '-1', parent: null, kind: 'unit', type, side: 'raid', dims: [wide, half, wide], born: 0, died: Infinity, frame: false, cut: [false, false] } as unknown as BodyMeta];
-  for (let tick = 0; tick <= ticks; tick += SAMPLE) { const { x = 0, y = 0, z = 0, tip = 0, code = 0 } = f(tick), xf = new Int16Array(STRIDE), lean = tip * Math.PI / 4; [x, y + wide + half * Math.cos(lean * 2), z, 0, 0, Math.sin(lean), Math.cos(lean), 0, code, 1].forEach((v, i) => { xf[i] = Math.round(v * (i < 3 ? QP : i < 7 ? QQ : i === 8 ? QS / 2 : QS)); }); r.frames.push({ tick, n: 1, xf }); } return r;
+  for (let tick = 0; tick <= ticks; tick += SAMPLE) { const { x = 0, y = 0, z = 0, tip = 0, yaw = 0, code = 0 } = f(tick), xf = new Int16Array(STRIDE), lean = tip * Math.PI / 4; [x, y + wide + half * Math.cos(lean * 2), z, 0, Math.sin(yaw / 2) * Math.cos(lean), Math.cos(yaw / 2) * Math.sin(lean), Math.cos(yaw / 2) * Math.cos(lean), 0, code, 1].forEach((v, i) => { xf[i] = Math.round(v * (i < 3 ? QP : i < 7 ? QQ : i === 8 ? QS / 2 : QS)); }); r.frames.push({ tick, n: 1, xf }); } return r;
 }
 /** Dies at tick 60, standing or `y` up in the air. */
 export const killed = (type: string, y = 0, ticks = 300, code = y ? 19 : 0) => { const hit = 60 + Math.sqrt(y / 4.9) * 60; return flown(type, ticks, t => t < 60 ? { y, code } : { y: Math.max(0, y - 4.9 * ((t - 60) / 60) ** 2), code: 9, tip: Math.min(1, Math.max(0, (t - hit) / 30)) }); };

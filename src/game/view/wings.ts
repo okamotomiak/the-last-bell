@@ -54,8 +54,10 @@ export function stance(rig: WyvernRig, r: Recording, slot: number, tick: number,
 const aim = new T.Vector3();
 
 /** The claws of a flyer that has somebody: the middle between its feet, how far back they swing, and how much whoever it is still stands on their own feet as they are lifted off or set down. */
-export type Claws = { at: T.Vector3; yaw: number; swing: number; x: number; z: number; stands: number; /** seconds since they closed, and which way whoever it is faced then: it takes a while to turn them */ held: number; faced?: number; /** how far the soles of whoever hangs in them are above what is under them */ low: number };
-const place = new T.Vector3(), own = new T.Quaternion(), turned = new T.Quaternion(), swung = new T.Quaternion(), ONE = new T.Vector3(1, 1, 1), low = new T.Matrix4(), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
+export type Claws = { at: T.Vector3; yaw: number; swing: number; /** and how far out to the side */ lean: number; x: number; z: number; stands: number; /** seconds since they closed, and which way whoever it is faced then: it takes a while to turn them */ held: number; faced?: number; /** how far the soles of whoever hangs in them are above what is under them */ low: number };
+const place = new T.Vector3(), own = new T.Quaternion(), turned = new T.Quaternion(), swung = new T.Quaternion(), ONE = new T.Vector3(1, 1, 1), low = new T.Matrix4(), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), Z = new T.Vector3(0, 0, 1);
+/** From their soles to the claws in their shoulders, as a share of their height. */
+export const NAPE = .785;
 /** How far whoever hangs from claws draws the knees up, over a wall or the ground close below. */
 export const hung = { knees: 0 };
 /** Between the last moment on their own feet and the first in the claws they are recorded as whirled round: they stand as they stood until the claws have them. */
@@ -66,8 +68,8 @@ export function takenSoon(r: Recording, slot: number, tick: number, a: Float32Ar
 /** Hangs whoever is at `a` by the shoulders from the claws nearest to them. */
 export function hangs(all: Claws[], a: Float32Array, tall: number, out: T.Matrix4): T.Matrix4 | undefined {
   let c: Claws | undefined, near = .9; for (const k of all) { const d = Math.hypot(k.x - a[0], k.z - a[2]); if (d < near) { near = d; c = k; } } if (!c) return;
-  place.set(a[0], a[1] - tall / 2 + .83 * tall, a[2]).sub(c.at).multiplyScalar(c.stands).add(c.at); own.set(a[3], a[4], a[5], a[6]); let yaw = c.yaw; if (c.faced !== undefined && c.held < .9) own.setFromAxisAngle(Y, yaw = c.faced + wrap(yaw - c.faced) * seg(c.held, 0, .9)); turned.setFromAxisAngle(Y, yaw).multiply(swung.setFromAxisAngle(X, c.swing)).slerp(own, c.stands); hung.knees = (1 - c.stands) * (1 - seg(c.low, .2, 1.1));
-  return out.compose(place, turned, ONE).multiply(low.makeTranslation(0, -.83 * tall, 0));
+  const sole = a[1] - tall / 2, off = sole - (c.at.y - 1.27 - c.low); /* the battle has them a foot off the ground at once: they are pulled off it */ place.set(a[0], sole - (off > 0 && off < .6 ? off * (1 - seg(c.held, 0, .25)) : 0) + NAPE * tall, a[2]).sub(c.at).multiplyScalar(c.stands).add(c.at); own.set(a[3], a[4], a[5], a[6]); let yaw = c.yaw; if (c.faced !== undefined && c.held < .9) own.setFromAxisAngle(Y, yaw = c.faced + wrap(yaw - c.faced) * seg(c.held, 0, .9)); turned.setFromAxisAngle(Y, yaw).multiply(swung.setFromAxisAngle(Z, c.lean)).multiply(swung.setFromAxisAngle(X, c.swing)).slerp(own, c.stands); hung.knees = (1 - c.stands) * (1 - seg(c.low, .2, 1.1));
+  return out.compose(place, turned, ONE).multiply(low.makeTranslation(0, -NAPE * tall, 0));
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -86,7 +88,7 @@ export function facedThen(r: Recording, slot: number, tick: number, s: State): n
 export function sweeps(r: Recording, slot: number, tick: number, yaw: number, at: T.Vector3, s?: State): number {
   const when = closed(r, slot, tick); if (when === undefined) return yaw; const way = (t: number) => pose(r, slot, t, frameAt(r, t), it) ? 2 * Math.atan2(it[4], it[6]) : yaw, a = way(when); let by = 0; for (let i = 0, was = a; i < 7; i++) { const next = way(when + 12 * i + 12); by += wrap(next - was); was = next; }
   const t = (tick - when) / 60, mid = a + by / 2, w = t < 0 ? .4 : .8, on = 1.8 * t * Math.exp(-.5 * (t / w) ** 2), wide = Math.abs(by) > .6 ? .9 * seg(t, .25, 1.1) * (1 - seg(t, 1.2, 2.6)) : 0;
-  at.x += Math.sin(a) * on + Math.sin(mid) * wide; at.z += Math.cos(a) * on + Math.cos(mid) * wide; if (t <= 0 || t >= 1.7) return yaw; if (s) { const own = seg(t, 0, .15) * (1 - seg(t, 1.35, 1.7)); s.bank += (-Math.min(.8, Math.abs(by) * .3) * Math.sign(by) * Math.sin(Math.PI * seg(t, .05, 1.7)) - s.bank) * own; } return a + by * seg(t, .12, 1.7);
+  at.x += Math.sin(a) * on + Math.sin(mid) * wide; at.z += Math.cos(a) * on + Math.cos(mid) * wide; if (t <= 0 || t >= 1.7) return yaw; if (s) { const own = seg(t, 0, .15) * (1 - seg(t, 1.35, 1.7)); const leans = (t: number) => -Math.min(.8, Math.abs(by) * .3) * Math.sign(by) * Math.sin(Math.PI * seg(t, .05, 1.7)); s.bank += (leans(t) - s.bank) * own; s.sway += (.6 * leans(t - .24) - s.sway) * own; } return a + by * seg(t, .12, 1.7);
 }
 
 /** The eagle takes a captive back in the same place where the harpy has them. It is drawn coming down on her from above, and she is knocked aside and down once she has let go.
@@ -156,13 +158,13 @@ export function flutter(r: Recording, slot: number, tick: number, s: State, yaw:
   /* it swings round to where it goes as it sets out, and leans into that */ const was = Math.atan2(p0.x - p1.x, p0.z - p1.z), turn = wrap(Math.atan2(p2.x - p0.x, p2.z - p0.z) - was); s.bank += (-Math.max(-.72, Math.min(.72, turn)) * Math.sin(Math.PI * seg(u, 0, 16)) - s.bank) * by; s.nose = .68 - 1.05 * seg(u, -1, 5) * (1 - seg(u, 5, 12)) + .16 * seg(u, 7, 12) * (1 - seg(u, 13, 20)); return yaw + wrap(was + turn * seg(u, -2, 9) - yaw) * by;
 }
 /** Bats in somebody's face: how close, from which side (left is above 0) and from how far in front. Undefined when there are none. */
-export type Beset = { by: number; side: number; front: number; /** it is a bigger thing that comes down on them from above */ over?: boolean; /** it lands beside them */ lands?: boolean; /** they hold a bow */ bow?: boolean };
+export type Beset = { by: number; side: number; front: number; /** how nearly its claws are on them */ close?: number; /** it is a bigger thing that comes down on them from above */ over?: boolean; /** it lands beside them */ lands?: boolean; /** they hold a bow */ bow?: boolean };
 /** A wyvern as it comes down beside people: how much of a fright it gives, 0 to 1, gone soon after it stands. */
 export const frights = (s: State) => s.dead ? 0 : s.air > .5 ? .62 * seg(s.flare, .3, 1) * seg(-s.climb, .1, .6) : (.62 + .38 * seg(s.foot, 0, .1)) * (1 - seg(s.foot, .25, 1.1));
 /** Somebody a harpy or an eagle is about to seize sees it in the last moment. */
 export function stooped(birds: readonly T.Vector3[], x: number, y: number, z: number, yaw: number): Beset | undefined {
-  let by = 0, side = 0, front = 0; for (const b of birds) { const dx = b.x - x, dz = b.z - z, l = Math.hypot(dx, dz), near = (1 - seg(l, 1, 2.5)) * seg(b.y - y, .3, .8) * (1 - seg(b.y - y, 3, 4)); if (near <= by) continue; by = near; side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(l, .3); front = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / Math.max(l, .3); }
-  return by > .01 ? { by, side, front, over: true } : undefined;
+  let by = 0, side = 0, front = 0, close = 0; for (const b of birds) { const dx = b.x - x, dz = b.z - z, l = Math.hypot(dx, dz), near = (1 - seg(l, 1, 2.5)) * seg(b.y - y, .3, .8) * (1 - seg(b.y - y, 3, 4)); if (near <= by) continue; by = near; close = 1 - seg(l, .02, .62); side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(l, .3); front = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / Math.max(l, .3); }
+  return by > .01 ? { by, side, front, close, over: true } : undefined;
 }
 /** Whoever is within a few steps of where a wyvern comes down starts back from it, each a little after the other. */
 export function starts(landers: readonly { at: T.Vector3; by: number }[], x: number, y: number, z: number, yaw: number): Beset | undefined {
