@@ -7,7 +7,7 @@ import { snapped } from '../src/game/view/deaths.ts';
 import { roofOver } from '../src/game/view/crush.ts';
 import { cableRoute } from '../src/game/view/cableArt.ts';
 import { drawLine } from '../src/game/view/ropeBreak.ts';
-import { fateAt, tossed } from '../src/game/view/gore.ts';
+import { STUMPS, fateAt, tossed } from '../src/game/view/gore.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { pushOut, type Trunks } from '../src/game/view/overlog.ts';
 import { battle, depthIn, staged, studio } from './gore.lab.ts';
@@ -202,4 +202,15 @@ test('a head rolls to a stop, a torn off arm lies flat, and a shield is only bea
   for (let t = d + 38; t < d + 76; t++) { const y = crown(t); if (last) way += y.angleTo(last); last = y; } assert.ok(way > 5, `it turns ${way.toFixed(1)} rad on the ground`); s.painter.dispose();
   r = staged(7); [[id, d]] = [...indexOf(r).down]; s = await studio(r); const arm = s.at(d + 120).get(`${id}~ #10`)!, up = new Vector3(0, 1, 0).transformDirection(arm).y; assert.ok(Math.abs(up) < .1 && arm.elements[13] < .12, `the hand lies ${arm.elements[13].toFixed(2)} m up`); s.painter.dispose();
   r = staged(5); [[id, d]] = [...indexOf(r).down]; s = await studio(r); const high = (t: number) => s.at(t).get(`${id} round`)!.elements[13], seen = Array.from({ length: 16 }, (_, i) => high(d - 16 + i)), was = seen[3]; assert.ok(seen[7] > was - .06, 'the shield goes down before anything touches it'); assert.ok(seen[15] < was - .3, 'the cut goes through the shield'); s.painter.dispose();
+});
+test('as a warg tears a leg off, the blood starts at the stump and in the jaws, and falls', async () => {
+  for (const [r, id] of [[staged(8), ''], [battle('warg-yard', 1400), 'guard-01']] as const) {
+    const [who] = fallen(r).find(([k]) => !id || k === id)!, f = fateAt(r, who, 1e6)!, s = await studio(r), jaws = s.people.jaws as Map<string, Matrix4>, drops: [Vector3, Vector3, number][] = []; assert.equal(f.off?.slice(0, 3), 'leg');
+    const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(POSE), trails: new WeakMap(), put() { }, dust() { }, splash() { }, chips(p: number[], sec: number, _k: number, n: number, _c: unknown, _v: number, _s: number, dx = 0, dy = 0, dz = 0) { if (n && sec >= 0) drops.push([new Vector3(...p), new Vector3(p[0] + dx * sec, p[1] + dy * sec - 13 * sec * sec, p[2] + dz * sec), sec]); } });
+    for (let t = f.tick; t < f.tick + 24; t++) {
+      s.at(t); drops.length = 0; fx.spurts({ ...r, events: r.events.filter(e => e.id === who) }, t); const ends = [STUMPS.get(who)!, new Vector3().setFromMatrixPosition(jaws.get(f.maul!.by)!)], off = (v: Vector3) => Math.min(...ends.map(e => v.distanceTo(e as Vector3)));
+      for (const [from, now, sec] of drops) { if (sec < .01) assert.ok(off(from) < .45, `blood is born ${off(from).toFixed(2)} m from either end, ${t - f.tick} ticks after the tear`); if (sec > .16) assert.ok(now.y < .3 || from.y - now.y > .25, `a drop hangs ${now.y.toFixed(2)} m up, ${t - f.tick} ticks after the tear`); }
+    }
+    s.painter.dispose();
+  }
 });

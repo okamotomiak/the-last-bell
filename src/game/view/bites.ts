@@ -25,7 +25,7 @@ export function gripHeight(f: Fate, tick: number) {
 /** How far it has backed off with whoever it holds, a little with every jerk, and the lurch as the limb gives. Metres. */
 export const backed = (f: Fate, tick: number) => { const a = tick - f.maul!.from; return .3 * smooth(a, HOLD, WRING) + .01 * Math.sin((a - HOLD) / (WRING - HOLD) * 16 * Math.PI) * smooth(a, HOLD, HOLD + 6) * (1 - smooth(a, WRING - 6, WRING)); };
 const lurch = (u: number) => .32 * smooth(u, 0, 6) * (1 - smooth(u, 10, LET));
-export interface Hunt { fate: Fate; /** where the victim stands */ x: number; z: number; /** how far the beast is drawn from where the battle has it: it cannot spring away from what it holds */ dx: number; dy: number; dz: number; /** 1 while nobody may jostle it */ firm: number; /** still has hold of the whole body */ holding: boolean }
+export interface Hunt { fate: Fate; /** where the victim stands */ x: number; z: number; /** how far the beast is drawn from where the battle has it: it cannot spring away from what it holds */ dx: number; dy: number; dz: number; /** 1 while nobody may jostle it */ firm: number; /** still has hold of the whole body */ holding: boolean; /** which way round it faced them when it let go, seen from where the battle has it facing: it turns back that way and never flips over */ way: number }
 /** Ticks it takes to be back where the battle has it. */
 const LET = 40;
 const P = new Float32Array(POSE), HUNT = {} as Hunt;
@@ -40,9 +40,14 @@ export function hunting(r: Recording, id: string, slot: number, tick: number): H
     if (!pose(r, slot, m.from, frameAt(r, m.from), P)) return; const x = P[0], y = P[1], z = P[2], t = Math.min(tick, end);
     if (pose(r, slot, t, frameAt(r, t), P)) { const k = 1 - smooth(tick, end, end + LET); HUNT.dx = (x - P[0]) * k; HUNT.dy = (y - P[1]) * k; HUNT.dz = (z - P[2]) * k; }
     if (f.at) { const ax = x - f.at[0], az = z - f.at[2], n = Math.hypot(ax, az) || 1, by = backed(f, t) * (1 - smooth(tick, end, end + LET)) + (f.off ? lurch(tick - end) : 0); HUNT.dx += ax / n * by; HUNT.dz += az / n * by; }
+    HUNT.way = 0; if (tick > end && pose(r, v, end, frameAt(r, end), P)) { const vx = P[0], vz = P[2]; if (pose(r, slot, end, frameAt(r, end), P)) HUNT.way = wrap(Math.atan2(vx - x, vz - z) - headed()); }
     if (!pose(r, v, tick, frameAt(r, tick), P)) return; HUNT.x = P[0]; HUNT.z = P[2]; return HUNT;
   }
 }
+/** The heading of whoever was last read into P. */
+const headed = () => Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** How far it is turned from where the battle has it facing, to whoever it has hold of. */
+export const faces = (h: Hunt, by: number) => h.way + wrap(by - h.way);
 /** How near the jaws hold what they bite, from where the beast stands. */
 export const muzzle = (dist: number, f: Fate, tick: number) => clamp(dist - .14, .82, 1.04) - .1 * haul(f, tick);
 /** How far a victim is drawn from where the battle has the body: dragged as far as the held limb does not reach, and swung with every jerk. */
@@ -130,4 +135,13 @@ export function teeth(r: Recording, f: Fate, tick: number): [number, number, num
   // it leans back into its grip as it pulls
   const out = backed(f, tick) - .95 + .33 * smooth(tick - m.from, HOLD, HOLD + 18), side = .3 * wring(f, tick), s = Math.sin(m.toward), c = Math.cos(m.toward), [half, tall] = r.bodies[slot].dims;
   return [P[0] + s * out - c * side, P[1] - half - tall + gripHeight(f, tick), P[2] + c * out + s * side];
+}
+/** The same once it has torn something off and makes away with it, worked out the same way. A dog is drawn where the battle has it. */
+export function maw(r: Recording, f: Fate, tick: number): [number, number, number] | undefined {
+  const m = f.maul!, slot = indexOf(r).slot.get(m.by); if (slot === undefined || tick >= m.drop) return; const h = m.dog ? undefined : hunting(r, m.by, slot, tick), dx = h?.dx ?? 0, dz = h?.dz ?? 0, dy = h?.dy ?? 0; if (!pose(r, slot, tick, frameAt(r, tick), P)) return;
+  let yaw = headed(); const x = P[0] + dx, z = P[2] + dz, on = tick - f.tick, reach = m.dog ? .68 : .95 - .3 * smooth(on, -2, 3) * (1 - smooth(on, 9, 18)) /* its head flies back as the limb gives */;
+  // it still faces whoever it was for a moment: see bites in people.ts
+  if (h) yaw += faces(h, Math.atan2(h.x - x, h.z - z) - yaw) * (1 - smooth(on, 0, 22));
+  const side = m.dog ? 0 : .3 * wring(f, tick), s = Math.sin(yaw), c = Math.cos(yaw), y = P[1] + dy, low = y - r.bodies[slot].dims[0] - r.bodies[slot].dims[1] + gripHeight(f, f.tick);
+  return [x + s * reach + c * side, m.dog ? y + .12 : low + (y + .2 - low) * smooth(on, 0, 14), z + c * reach - s * side];
 }
