@@ -1,11 +1,12 @@
 // Somebody a zombie bear strikes dead goes back with the paw: head and chest first, the boots off the ground after them, and flat on his back.
 // Where he comes to rest is the battle's. Everything comes from the recording and the tick.
 import * as THREE from 'three';
+import type { Exchange } from '../../sim/tune.ts';
 import { clamp } from '../../sim/math.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import type { Duel } from './duels.ts';
-import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
-import { GO, GP, GW, GX, GY, GZ, HP, HW, HY, J, LA, LE, LH, LK, LX, LZ, OZ, RA, RE, RH, RK, RX, RZ, TP, TR, TY } from './people.ts';
+import { frameAt, pose, POSE, since, terrainAt, type Index, type Recording } from '../recording.ts';
+import { BY, BZ, GO, GP, GW, GX, GY, GZ, HP, HW, HY, J, LA, LE, LH, LK, LX, LZ, OZ, RA, RE, RH, RK, RX, RZ, TP, TR, TY } from './people.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 /** Ticks from the blow until his back strikes the ground, and how high his middle is then. */
@@ -46,32 +47,53 @@ export function flies(t: number, seed: number) {
   // one leg is higher than the other all the way down
   set(RH, (way > 0 ? -.85 : -.4) * snap); set(LH, (way > 0 ? -.4 : -.85) * snap); set(RK, .25 + (way > 0 ? .55 : .2) * snap); set(LK, .25 + (way > 0 ? .2 : .55) * snap); set(RA, .45 * snap); set(LA, .45 * snap);
 }
-/** How far a paw he stands up to shoves him, and how long ago it struck. */
-const SHOVE = .27, struck = new WeakMap<Duel, number>();
-/** He is driven back half a step by a paw that does not kill him, and is back on his guard before the next one comes. Only on the ground: up on a wall there may be nothing behind him.
- *  ponytail: a wall right behind him is not looked for, he leans a hand's breadth into it at most for half a second. */
+/** How far a paw he stands up to drives him back, how many ticks he takes to be on his mark again, and how long ago and how far this time. */
+const SHOVE = .56, BACK = 62, struck = new WeakMap<Duel, readonly [number, number]>(), rooms = new WeakMap<Exchange, number>();
+/** How far he can go back from there without a wall in his back: a hand's breadth at least. Looked up once for each blow. */
+function room(r: Recording, e: Exchange, feet: THREE.Vector3, yaw: number) {
+  let far = rooms.get(e); if (far !== undefined) return far; far = SHOVE; const x = feet.x - Math.sin(yaw) * (SHOVE + .3), z = feet.z - Math.cos(yaw) * (SHOVE + .3), y = feet.y + .8, fi = frameAt(r, e.tick);
+  if (terrainAt(r, e.tick).some(b => Math.abs(x - b.c[0]) < b.h[0] && Math.abs(y - b.c[1]) < b.h[1] && Math.abs(z - b.c[2]) < b.h[2])) far = .1;
+  else for (const b of r.bodies) if (b && b.kind !== 'unit' && b.kind !== 'bolt' && e.tick >= b.born && e.tick < b.died && pose(r, b.slot, e.tick, fi, A) && Math.hypot(x - A[0], z - A[2]) < b.dims[0] + b.dims[1] + b.dims[2]) {
+    UP.set(x - A[0], y - A[1], z - A[2]).applyQuaternion(OVER.set(A[3], A[4], A[5], A[6]).invert()); const [w, h, d] = b.dims, round = b.kind === 'log' || b.kind === 'boulder';
+    if (Math.abs(UP.x) < (round ? w : w / 2) && Math.abs(UP.y) < Math.max(h / 2, round ? w : 0) && Math.abs(UP.z) < (round ? w : d / 2)) { far = .1; break; }
+  }
+  rooms.set(e, far); return far;
+}
+/** Where his middle is on the way back and up to his mark again, 0 to 1. */
+const goes = (t: number) => Math.sin(Math.PI / 2 * clamp(t / 17, 0, 1)) - seg(t, 28, BACK - 10);
+/** He is driven back two stumbling steps by a paw that does not kill him, and is back on his mark before the next one comes. Only on the ground: up on a wall there may be nothing behind him. */
 export function driven(r: Recording, ix: Index, d: Duel, slot: number, tick: number, feet: THREE.Vector3) {
-  const all = ix.exchanges; let age = -1, by = 0;
-  if (feet.y < .3) for (let i = since(all, tick - 44); i < all.length && all[i].tick <= tick; i++) { const e = all[i]; if (e.to === slot && e.result !== 'windup' && e.result !== 'evade' && r.bodies[e.from]?.type === 'zombear') { age = tick - e.tick; by = Math.max(by, SHOVE * seg(age, 0, 6) * (1 - seg(age, 24, 43))); } } // two bears at him at once do not snatch him to and fro
-  struck.set(d, age); if (age < 0) return;
+  const all = ix.exchanges; let age = -1, by = 0, most = 0;
+  if (feet.y < .3) for (let i = since(all, tick - BACK); i < all.length && all[i].tick <= tick; i++) { const e = all[i]; if (e.to === slot && e.result !== 'windup' && e.result !== 'evade' && r.bodies[e.from]?.type === 'zombear') { const far = room(r, e, feet, d.facing); age = tick - e.tick; most = far; by = Math.max(by, far * goes(age)); } } // two bears at him at once do not snatch him to and fro
+  struck.set(d, [age, most]); if (age < 0) return;
   feet.x -= Math.sin(d.facing) * by; feet.z -= Math.cos(d.facing) * by;
 }
-/** What his legs do about it: his knees give as his rear boot goes back under him and the front boot drags after it. Later he steps up again, front boot first, and each boot stands still until it is lifted. The rear leg carries him, so a bend in it alone would push the front boot into the ground. */
+/** While his boots are finding the ground the drawing has to keep up with them, or they would glide. */
+export function stumbles(d: Duel) { const t = struck.get(d)?.[0] ?? -1; return t < 0 ? 0 : 1 - seg(t, BACK - 8, BACK); }
+const THIGH = .41, SHIN = .42;
+/** Puts a boot that far ahead of the hip and that far under it, `w` of the way from where the pose has it, its sole flat on the ground. */
+function boot(hip: number, knee: number, ankle: number, ahead: number, under: number, w: number, droop: number) {
+  const h = J[hip], k = h + J[knee], mix = THREE.MathUtils.lerp, z = mix(-THIGH * Math.sin(h) - SHIN * Math.sin(k), ahead, w), y = mix(THIGH * Math.cos(h) + SHIN * Math.cos(k), under, w), l = clamp(Math.hypot(z, y), .3, THIGH + SHIN - .004);
+  const bend = Math.PI - Math.acos(clamp((THIGH ** 2 + SHIN ** 2 - l * l) / (2 * THIGH * SHIN), -1, 1)), flat = (k + J[ankle]) * (1 - w) + droop * w; J[knee] = bend; J[hip] = -Math.atan2(z, y) - Math.atan2(SHIN * Math.sin(bend), THIGH + SHIN * Math.cos(bend)); J[ankle] = flat - J[hip] - bend;
+}
+/** What his legs and trunk do about it: the rear boot goes back under him, the front one after it and the rear one once more, and he sinks over his knees with the chest curled down behind the shield. Then he steps up to his mark again, front boot first. Each boot stands still until it is lifted. */
 function steps(d: Duel) {
-  const t = struck.get(d) ?? -1; if (t < 0) return; const lifts = (a: number, b: number) => Math.sin(Math.PI * seg(t, a, b)), body = seg(t, 0, 6) - seg(t, 24, 43), give = lifts(0, 8) + .3 * lifts(24, 43);
-  const front = SHOVE * (body - seg(t, 5, 14) + seg(t, 21, 31)) / .75, rear = SHOVE * (body - seg(t, 1, 8) + seg(t, 33, 44)) / .75, up = lifts(21, 31), after = lifts(33, 44);
-  J[LH] -= front + .3 * up + .22 * give + .24 * after; J[LK] += .62 * up + .5 * give + .5 * after; J[RH] -= rear + .28 * after + .22 * give; J[RK] += .62 * after + .3 * lifts(1, 8) + .5 * give;
+  const [t, far] = struck.get(d) ?? [-1, 0]; if (t < 0) return; const body = goes(t), lifts = (a: number, b: number) => Math.sin(Math.PI * clamp((t - a) / (b - a), 0, 1)), curl = seg(t, 2, 10) * (1 - seg(t, 38, BACK)), jolt = seg(t, 0, 3) * (1 - seg(t, 3, 12)), low = far / SHOVE;
+  const w = seg(t, 0, 5) * (1 - seg(t, BACK - 12, BACK)), front = seg(t, 5, 13) - seg(t, 34, 46), rear = .85 * seg(t, 0, 7) + .3 * seg(t, 14, 22) - .15 * seg(t, 46, 49) - seg(t, 47, 59), hip = .75 - (.12 * curl + .05 * lifts(4, 18)) * low, up = lifts(5, 13) + lifts(34, 46), after = lifts(0, 7) + .8 * lifts(14, 22) + lifts(47, 59);
+  J[OZ] *= 1 - w; boot(LH, LK, LA, .2 + far * (body - front), hip - .13 * up, w, .4 * up); boot(RH, RK, RA, -.3 + far * (body - rear), hip - .11 * after, w, .4 * after);
+  // the blow only snaps his chest and head back for a moment, he does not lie down on the air behind him
+  J[TP] += Math.max(0, -.12 - J[TP]) * low * (1 - seg(t, 40, BACK)); const to = (i: number, v: number) => { J[i] += (v - J[i]) * curl * low; }; to(TP, .74); to(TR, .1); to(HP, -.3); J[TP] -= .2 * jolt; J[HP] -= .25 * jolt; to(BY, J[BY] - .12); to(BZ, J[BZ] + .16);
 }
 /** A bear is inside the reach of a spear before it strikes, and the shaft would stand in its chest. He holds it upright beside him, clear of it, and brings it down only to thrust: `p` is how far his own blow is, less than none without one. */
 export function spareSpear(d: Duel, p: number) {
   steps(d);
   const k = d.ready * (1 - seg(d.gap, 2.5, 3.2)) * (p < 0 ? 1 : 1 - seg(p, .12, .42) * (1 - seg(p, .66, .95))), set = (i: number, v: number) => { J[i] += (v - J[i]) * k; };
-  set(GP, -1.3); set(GW, -.5); set(GX, J[GX] - .12); set(GY, J[GY] - .06); set(GZ, J[GZ] - .06); flung(struck.get(d) ?? -1);
+  set(GP, -1.3); set(GW, -.5); set(GX, J[GX] - .12); set(GY, J[GY] - .06); set(GZ, J[GZ] - .06); flung(struck.get(d)?.[0] ?? -1);
 }
-/** The paw throws his spear arm back and out. The shaft tips over behind him, swings past upright again and comes to rest. */
+/** The paw throws his spear arm back and out, and he has it in against his side again as he catches himself. The shaft tips over behind him and swings past upright once. */
 function flung(t: number) {
-  if (t < 0) return; const back = seg(t, 0, 7) * (1 - seg(t, 13, 32)), fro = Math.sin(Math.PI * seg(t, 20, 44));
-  J[GP] -= .8 * back - .34 * fro; J[GW] -= .5 * back; J[GX] -= .2 * back; J[GY] += .1 * back; J[GZ] -= .26 * back - .08 * fro;
+  if (t < 0) return; const back = seg(t, 0, 5) * (1 - seg(t, 5, 13)), fro = Math.sin(Math.PI * seg(t, 14, 40)), close = seg(t, 5, 13) * (1 - seg(t, 40, BACK));
+  J[GP] -= .75 * back - .24 * fro; J[GW] -= .3 * back; J[GX] -= .12 * back - .05 * close; J[GY] += .08 * back - .12 * close; J[GZ] -= .16 * back - .16 * close;
 }
 /** How far ahead of whoever faces it a zombie bear has its neck, how high the top of that is, and how deep a blade goes in. */
 const NECK = 1.2, NAPE = 1.24, BITE = .16;

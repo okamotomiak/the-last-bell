@@ -35,6 +35,14 @@ const HACK: Blow[] = [
   /* across */ { y: .1, z: -.02, pitch: -.62, yaw: -.4, bend: -.3, twist: -.76, roll: .34, neck: .02, head: .04, headYaw: .4, headRoll: -.3, near: [-.5, .8, .72, .3, .2], off: [.2, .6, .46, .5, .4] },
   /* follow */ { y: 0, z: -.06, pitch: -.36, yaw: -.36, bend: -.34, twist: -.5, roll: .3, neck: 0, head: .1, headYaw: .36, headRoll: -.26, near: [-.46, .4, .5, .5, .4], off: [.1, .5, .5, .3, .2] },
 ];
+/** Both paws at once, flat against his shield: it comes up only half way, draws them in to its chest and throws its whole weight after them. */
+const SHOVE: Blow[] = [
+  /* wind */ { y: .2, z: -.2, pitch: -.9, flex: .3, neck: -.1, head: .1, near: [.12, 1.05, .1, 1, .8], off: [.12, 1.05, .1, 1, .8] },
+  /* reach */ { y: .22, z: -.1, pitch: -.92, flex: .1, neck: -.02, head: .02, near: [.06, 1.2, .4, .6, .1], off: [.06, 1.2, .4, .6, .1] },
+  /* strike */ { y: .15, z: .02, pitch: -.8, flex: -.2, neck: .02, head: .04, headRoll: .14, near: [0, 1.2, .8, .05, -.3], off: [0, 1.2, .8, .05, -.3] },
+  /* across */ { y: .13, z: .08, pitch: -.72, flex: -.26, neck: 0, head: .06, headRoll: .2, near: [.02, .95, .9, .05, -.2], off: [.02, .95, .9, .05, -.2] },
+  /* follow */ { y: .06, z: .02, pitch: -.46, flex: -.1, neck: 0, head: .08, headRoll: .14, near: [.04, .42, .6, .3, .2], off: [.04, .36, .6, .3, .2] },
+];
 const PAWS = ['near', 'off'] as const, blend: Blow = { near: [0, 0, 0, 0, 0], off: [0, 0, 0, 0, 0] };
 /** The pose `v` of the way along a row of them. A paw goes straight from one place to the next instead of dipping to the ground between them. */
 function between(row: Blow[], v: number) {
@@ -43,12 +51,14 @@ function between(row: Blow[], v: number) {
   for (const k of PAWS) for (let j = 0; j < 5; j++) blend[k][j] = lerp(a[k][j], b[k][j], w);
   return blend;
 }
-/** The nth blow of its life: one forepaw, then the other, and every fifth time the jaws. */
-export const picks = (n: number) => n % 5 === 4 ? n & 1 ? .85 : .95 : n & 1 ? .2 : .6;
+/** The nth blow of its life: down with the right forepaw, round with the left, a shove with both, the right again, and every fifth time the jaws. */
+export const picks = (n: number) => n % 5 === 4 ? n & 1 ? .85 : .95 : [.6, .2, BOTH, .6][n % 5];
+/** Both forepaws at once. */
+export const BOTH = .5;
 /** The jaws, or a forepaw, and which: 1 the left, -1 the right. */
 const jaws = (pick: number) => pick > .8, which = (pick: number) => pick > .9 || pick > .4 && pick <= .8 ? -1 : 1;
 /** Down on its haunches before it goes up. */
-const COIL: Shape = { y: -.2, z: -.2, pitch: -.1, flex: .4, neck: -.05, head: -.2 };
+const COIL: Shape = { y: -.3, z: -.3, pitch: -.24, flex: .5, neck: .1, head: .02 };
 /** The part of a blow at which both forepaws are on the ground again. Until then its weight is on the hind paws alone. */
 export const SLAM = .8;
 const from: number[] = [];
@@ -56,7 +66,7 @@ const from: number[] = [];
 export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: number) {
   if (!u) return;
   const give = s(u, SLAM - .03, SLAM + .04) * (1 - s(u, SLAM + .05, .99)) * active; p.y -= .07 * give; p.pitch += .05 * give; p.head -= .17 * give; p.neck -= .26 * give; // its weight comes down through the elbows
-  add(p, rig, COIL, s(u, 0, .11) * (1 - s(u, .15, .36)) * active);
+  add(p, rig, COIL, s(u, 0, .13) * (1 - s(u, .19, .36)) * active);
   const load = s(u, .1, .45), high = s(u, .4, .49), hit = s(u, .46, .55), through = s(u, .6, .72), home = clamp((u - .59) / (SLAM - .59), 0, 1) ** 1.1, side = which(pick);
   const last = side > 0 ? 1 : 0; from.splice(0, 7, ...p.paw[last]);
   if (jaws(pick)) {
@@ -69,12 +79,12 @@ export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: 
   } else {
     // At the height of his chest the paw goes on through and out on the other side. Only then does the forehand come down.
     const past = s(u, .55, .64), sunk = s(u, .64, .77), i = side > 0 ? 0 : 1;
-    add(p, rig, between(side > 0 ? SWIPE : HACK, high + hit + past + sunk), (load - home) * active, side);
-    p.paw[i][0] -= .1 * (hit - past) * active; // a shield is on his left arm
+    add(p, rig, between(pick === BOTH ? SHOVE : side > 0 ? SWIPE : HACK, high + hit + past + sunk), (load - home) * active, side);
+    if (pick !== BOTH) p.paw[i][0] -= .1 * (hit - past) * active; // a shield is on his left arm
     p.jaw += active * load * (1 - home) * (.95 - p.jaw);
   }
   // The paw it strikes with leaves the ground first. It heaves itself up off the other one.
-  if (u < .45) { const w = s(u, .21, .45) / Math.max(load, .001); for (let j = 0; j < 7; j++) p.paw[last][j] = from[j] + (p.paw[last][j] - from[j]) * w; }
+  if (u < .45) { const w = s(u, .3, .45) / Math.max(load, .001); for (let j = 0; j < 7; j++) p.paw[last][j] = from[j] + (p.paw[last][j] - from[j]) * w; }
 }
 /** Nose ahead of the middle of the body as it stands. */
 const NOSE = 1.36, tip = new T.Vector3();

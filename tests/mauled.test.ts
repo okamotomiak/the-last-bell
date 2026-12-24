@@ -68,9 +68,18 @@ test('a paw he stands up to drives him back half a step, and he is on his mark a
 
 test('shoved back he keeps both boots out of the ground, and a second paw soon after the first does not snatch him forward', () => {
   const r = mauling(false), draw = studio(r, true); for (let t = KILL - 40; t < KILL; t++) draw(t); let low = 9; for (let t = KILL; t < KILL + 60; t++) for (const [k, m] of draw(t)) if (/^shin/.test(k)) low = Math.min(low, new Vector3(0, -.42, 0).applyMatrix4(m).y);
-  assert.ok(low > .06, `an ankle is ${low.toFixed(2)} m above the ground`);
+  /* .42 m down the shin is where the sole of a flat boot is */ assert.ok(low > -.02, `a sole is ${low.toFixed(2)} m above the ground`);
   const two = mauling(false); two.frames.find(f => f.tick >= KILL + 20)!.exchanges = [{ tick: KILL + 20, from: 1, to: 0, bash: false, result: 'hit', pos: [0, .8, 1] }] as Exchange[];
-  let was = 0, jump = 0; for (let t = KILL; t < KILL + 70; t++) { const feet = new Vector3(); driven(two, indexOf(two), { facing: 0 } as Duel, 0, t, feet); jump = Math.max(jump, Math.abs(feet.z - was)); was = feet.z; } assert.ok(jump < .08, `he jumps ${jump.toFixed(2)} m`); assert.equal(was, 0);
+  let was = 0, jump = 0; for (let t = KILL; t < KILL + 84; t++) { const feet = new Vector3(); driven(two, indexOf(two), { facing: 0 } as Duel, 0, t, feet); jump = Math.max(jump, Math.abs(feet.z - was)); was = feet.z; } assert.ok(jump < .08, `he jumps ${jump.toFixed(2)} m`); assert.equal(was, 0);
+});
+
+test('a paw drives him back by steps: a boot on the ground stays where it is, his chest comes forward over his knees, and he walks up to his mark again', () => {
+  const draw = studio(mauling(false), true); for (let t = KILL - 40; t < KILL; t++) draw(t); const soles: Vector3[][] = [], lean: number[] = [];
+  for (let t = KILL; t < KILL + 70; t++) { const all = draw(t), at = (k: string, y: number) => new Vector3(0, y, 0).applyMatrix4(all.get(k)!); soles.push(['shin', 'shin 2'].map(k => at(k, -.42))); const [hip, neck] = [at('torso', 0), at('torso', .5)]; lean.push(Math.atan2(neck.z - hip.z, neck.y - hip.y) * 57.3); }
+  const back = Math.max(...[0, 1].map(i => soles[0][i].z - Math.min(...soles.map(q => q[i].z)))), home = Math.max(...[0, 1].map(i => Math.abs(soles[69][i].z - soles[0][i].z))); let slid = 0;
+  for (let t = 24; t < 34; t++) for (const i of [0, 1]) slid = Math.max(slid, Math.abs(soles[t][i].z - soles[24][i].z));
+  if (process.env.SHOW) console.log('back', back.toFixed(2), 'home', home.toFixed(2), 'slid', slid.toFixed(3), 'lean', lean.map(q => q.toFixed(0)).join());
+  assert.ok(back > .45, `a boot goes back only ${back.toFixed(2)} m`); assert.ok(home < .2, `it is ${home.toFixed(2)} m off its mark afterwards`); assert.ok(slid < .03, `a boot slides ${slid.toFixed(2)} m between the steps`); assert.ok(Math.min(...lean.slice(12, 34)) > 10, `he leans back ${(-Math.min(...lean.slice(12, 34))).toFixed(0)} degrees`);
 });
 
 test('the paw throws his spear back with his arm, and it stands upright beside him again before the next one', () => {

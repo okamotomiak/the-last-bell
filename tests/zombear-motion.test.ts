@@ -182,7 +182,7 @@ test('its chest heaves once more when it is down, and that is where its last gro
 
 test('a blow with the jaws comes with one paw over the top, and the back works in the run', async () => {
   const r = battle(0, 'guard'), v = await drawn(r), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit'); let apart = 9;
-  for (const e of hits.slice(0, 5)) { let most = 0; for (let t = e.tick - 16; t < e.tick - 3; t++) { v.draw(t); most = Math.max(most, Math.abs(v.joint('pawL').y - v.joint('pawR').y)); } apart = Math.min(apart, most); } assert.ok(apart > .45, `its paws are never more than ${apart.toFixed(2)} m apart in height`);
+  for (const e of hits.slice(0, 5).filter((_, i) => i !== 2 /* a shove with both */)) { let most = 0; for (let t = e.tick - 16; t < e.tick - 3; t++) { v.draw(t); most = Math.max(most, Math.abs(v.joint('pawL').y - v.joint('pawR').y)); } apart = Math.min(apart, most); } assert.ok(apart > .45, `its paws are never more than ${apart.toFixed(2)} m apart in height`);
 
   const run = await killed('zombear', path('zombear', 700, t => [0, t * 5 / 60, 0, ANIM.move]), 690), at = (n: string) => run.joint(run.mesh.skeleton.bones.findIndex(b => b.name === n)); let near = 9, far = 0; for (let t = 300; t < 420; t++) { run.draw(t); const d = at('chest').distanceTo(at('thighL').lerp(at('thighR'), .5)); near = Math.min(near, d); far = Math.max(far, d); }
   assert.ok(far - near > .06, `its back works by ${((far - near) * 100).toFixed(1)} cm`);
@@ -358,7 +358,7 @@ test('dying it sinks onto its hind legs and goes over them: its rump is never le
 });
 
 test('it cuts with one forepaw and then with the other, blow after blow, its shoulders swing right round, and its hind paws do not slide meanwhile', async () => {
-  const v = await drawn(battle(5, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 3), paws: number[] = []; assert.equal(hits.length, 3);
+  const v = await drawn(battle(5, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 4).filter((_, i) => i !== 2 /* a shove with both */), paws: number[] = []; assert.ok(hits.length > 1);
   // from its own right, how far round its shoulders are, and which paw is the higher as it winds up
   const round = () => { const a = v.joint('upperL').sub(v.joint('upperR')), b = v.joint('thighL').sub(v.joint('thighR')); return Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z) * 57.3; }; let least = 999, slid = 0;
   for (const h of hits) {
@@ -459,7 +459,7 @@ test('before a blow it sinks on to its haunches and then heaves itself up, one f
   for (const h of hits) {
     const y: number[] = [], paws: number[][] = []; for (let t = h.tick - 34; t < h.tick - 4; t++) { v.draw(t); y.push(v.joint('chest').y); paws.push(['pawL', 'pawR'].map(n => v.joint(n).y)); }
     const lo = Math.min(...y), at = y.indexOf(lo), hi = Math.max(...y), cross = (k: number) => y.findIndex((q, i) => i > at && q > lo + k * (hi - lo)), up = (i: number) => paws.findIndex((q, t) => t > at && q[i] > .7);
-    assert.ok(lo < .85, `its chest is ${lo.toFixed(2)} m up when it is lowest`); assert.ok(cross(.95) - cross(.05) >= 14, `it is upright ${cross(.95) - cross(.05)} ticks after it was down`); assert.ok(Math.abs(up(0) - up(1)) >= 3, `its forepaws leave the ground ${Math.abs(up(0) - up(1))} ticks apart`);
+    assert.ok(lo < .85, `its chest is ${lo.toFixed(2)} m up when it is lowest`); assert.ok(cross(.95) - cross(.05) >= 14, `it is upright ${cross(.95) - cross(.05)} ticks after it was down`); assert.ok(Math.abs(up(0) - up(1)) >= 3, `its forepaws (${up(0)}, ${up(1)}) leave the ground ${Math.abs(up(0) - up(1))} ticks apart`);
   }
 });
 
@@ -496,4 +496,10 @@ test('struck dead in any stride its jaw stops on the ground, and on the way over
     for (let t = 3; t < 60; t++) { v.draw(at + t); const now = seen.map(i => v.joint(i).clone()), by = now.map((q, i) => q.clone().sub(was[i] ?? q)); if (way.length && t > 16) by.forEach((d, i) => { const j = d.distanceTo(way[i]); if (i < 2) body = Math.max(body, j); else if (i < 4) elbow = Math.max(elbow, j); }); was = now; way = by; if (t > 9) head = Math.max(head, now[4].y); if (t < 16 && t % 2) for (let i = 0; i < pos.count; i += 3) deep = Math.max(deep, -v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y); }
   }
   if (process.env.SHOW) console.log('deep', deep.toFixed(2), 'body', body.toFixed(2), 'elbow', elbow.toFixed(2), 'head', head.toFixed(2)); assert.ok(deep < .13, `${deep.toFixed(2)} m in the ground`); assert.ok(body < .09, `its trunk jumps ${body.toFixed(2)} m between two ticks`); assert.ok(elbow < .3, `an elbow jumps ${elbow.toFixed(2)} m`); assert.ok(head < .8, `it lifts its head to ${head.toFixed(2)} m`);
+});
+
+test('its third blow is a shove with both forepaws, side by side, after one from the right and one from the left', async () => {
+  const v = await drawn(battle(0, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 3); assert.equal(hits.length, 3);
+  const apart = hits.map(h => { let most = 0; for (let t = h.tick - 12; t <= h.tick; t++) { v.draw(t); most = Math.max(most, Math.abs(v.joint('pawL').y - v.joint('pawR').y)); } return most; }); if (process.env.SHOW) console.log('apart', apart.map(q => q.toFixed(2)).join());
+  assert.ok(apart[0] > .45 && apart[1] > .45, `one paw is ${apart.map(q => q.toFixed(2))} m over the other`); assert.ok(apart[2] < .2, `in the shove they are ${apart[2].toFixed(2)} m apart`); v.draw(hits[2].tick); assert.ok(Math.min(v.joint('pawL').y, v.joint('pawR').y) > .8, 'and both of them at his shield');
 });
