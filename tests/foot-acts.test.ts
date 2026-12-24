@@ -85,6 +85,11 @@ test('the necromancer goes down in one fall: once his knees give he never rises 
 test('the rope creaks once a pull, and each boot is heard once as it finds its stone', async () => {
   const { ropeSounds } = await import('../src/game/view/ropework.ts'), heard: string[] = []; for (let e = 3.76; e > 1.91; e -= .02) ropeSounds(e, e - .02, n => heard.push(n)); assert.equal(heard.filter(n => n === 'creak').length, 3); assert.equal(heard.filter(n => n === 'scuff').length, 6);
 });
+test('the boots of the running goblin swing past each other, they do not stay behind and jump', async () => {
+  const art = new PeopleArt(), walk = newWalk(), m = new Matrix4(); await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>).powderGoblin.load('powderGoblin'); const was = [NaN, NaN]; let most = 0;
+  for (let t = 1; t < 160; t++) { walk.d = t * .06; for (const x of art.all) x.begin(); pen.reset(); art.draw('powderGoblin', m.makeTranslation(0, 0, walk.d), ANIM.move, 0, 3.6, walk, t / 60, 1 / 60, .01, 1, 0, 0, .62, [], t); walk.feet.forEach((f, i) => { if (t > 60) most = Math.max(most, Math.abs(f.z - was[i])); was[i] = f.z; }); }
+  assert.ok(most > .1 && most < .25, `a boot moves ${most.toFixed(2)} m in one tick`);
+});
 test('an arrow in a cloth coat does not ring on metal', () => { for (const [type, name] of [['necromancer', 'thud'], ['guard', 'clash']]) assert.equal(soundOf({ type: 'hurt', id: `${type}-1`, observed: '' } as never, type)![0], name); });
 test('the grappler goes up the rope by pulls, and no part of a leg goes through the wall as she gets over it', () => {
   const y: number[] = []; for (let t = 0; t < 63; t++) { act('stealthGrappler', ANIM.work, .1 + t * .0083); y.push(J[HY] + t * .0175); } const v = y.slice(1).map((a, i) => (a - y[i]) * 60), runs = v.map((_, i) => v.slice(i).findIndex(a => a > .45)), rest = Math.max(...runs); assert.ok(rest > 7, `she rests for ${rest} ticks`); assert.ok(Math.max(...v) > 1.7, `and pulls at ${Math.max(...v).toFixed(1)} m/s`);

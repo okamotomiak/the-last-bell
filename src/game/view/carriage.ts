@@ -12,7 +12,7 @@ const TRAINED = new Set(['footman', 'captain', 'guard', 'shield', 'axeman', 'kni
 
 /** Fills own for gait.ts. pace: the eased speed, for a person of ordinary size. brake: how hard they pull up. */
 export function carriage(type: string, seed: number, pace: number, brake: number, loaded: boolean) {
-  own.pitch = own.roll = own.wind = own.rock = own.wide = own.dip = own.nod = own.loll = own.warp = own.drag = own.stiff = own.drop = own.flat = own.limp = own.pump = 0; own.bad = -1; own.swing = 1;
+  own.pitch = own.roll = own.wind = own.rock = own.wide = own.dip = own.nod = own.loll = own.warp = own.drag = own.stiff = own.drop = own.flat = own.limp = own.pump = own.quick = 0; own.bad = -1; own.swing = 1;
   const go = seg(pace, .3, 1.4), run = seg(pace, 1.3, 2.3), a = trait(seed, 1), b = trait(seed, 2), c = trait(seed, 3), d = trait(seed, 4);
   // Whoever comes heavily needs more to stop.
   const heavy = type === 'siegeGiant' ? 2 : type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake * Math.max(1, heavy - .2); own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
@@ -35,7 +35,7 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.pitch += .1 * go; own.nod = .3 * own.pitch; own.dip += .07 * go; own.wide = .07 * go; own.wind = .42 * go; own.rock = .66 * go; own.limp = .14 * go;
   } else if (type === 'powderGoblin') {
     // Bent double under the keg, on short wide steps.
-    own.pitch += 1 * go; own.nod = .7 * own.pitch; own.dip += .07 * go; own.wide = .05 * go; own.wind = .16 * go; own.rock = .34 * go; own.flat = .5 * run;
+    own.pitch += 1 * go; own.nod = .7 * own.pitch; own.dip += .12 * go; own.wide = .13 * go; own.wind = .38 * go; own.rock = .62 * go; own.limp = .16 * go; own.quick = .5 * run;
   } else if (type === 'stealthGrappler') {
     own.pitch += .1 * go + .16 * run; own.nod = .8 * own.pitch; own.wind = .2 * go + .25 * run; own.rock = .05 * go;
   } else if (TRAINED.has(type)) {

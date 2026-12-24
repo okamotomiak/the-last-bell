@@ -180,7 +180,7 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
   }
 }
 /** How long a person's steps are beside the recorded ones. The dead are in no hurry. */
-export const stepOf = (seed: number, type?: string) => (type === 'ladder' ? 1 /* those under one ladder keep apart by as much all the way */ : .95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : type === 'stealthGrappler' ? 1.02 : type === 'powderGoblin' ? .95 : 1);
+export const stepOf = (seed: number, type?: string) => (type === 'ladder' ? 1 /* those under one ladder keep apart by as much all the way */ : .95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : type === 'stealthGrappler' ? 1.02 : type === 'powderGoblin' ? 1.15 : 1);
 /** Those who come side by side or under one ladder start this much of a stride after the one before them. */
 const CREW: Partial<Record<string, number>> = { ladder: .7, orc: .38 };
 /** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
@@ -199,8 +199,9 @@ export function tread(w: Stride, far: number, speed: number, seconds: number, ty
     rock how far they dip. wide: how far apart the boots go. dip: deeper knees. loll: the head to one side. swing: how freely a laden arm goes along.
     brake: how hard they pull up. bad: the leg that is in trouble, 0 right, which drags, stays stiff, lets the hip drop and is hurried off the ground (warp).
     flat: how much of the bounce is gone. limp: how far a neck that holds nothing lets the head drop after each step.
-    pump: how much further an arm with nothing in it goes to and fro, in radians for each metre between the boots. */
-export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0, pump: 0 };
+    pump: how much further an arm with nothing in it goes to and fro, in radians for each metre between the boots.
+    quick: so many strides a second that a boot has no time to be carried to a new spot, only to be swung there. */
+export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0, pump: 0, quick: 0 };
 const ASIDE = new T.Vector3(1, 0, 0);
 /** How much of that each part of the trunk takes. */
 const BENDS: Partial<Record<string, number>> = { spine1: .35, spine2: .7, neck: .8 };
@@ -306,10 +307,10 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     f.oyaw = T.MathUtils.clamp(f.oyaw, -.9, .9);
     // Nobody stands crooked for long. Shifting back also brings every showing of the same moment to the same stance.
     f.idle = striding < .01 && (far > .025 * k || Math.abs(f.oyaw) > .1) ? f.idle + ticks : 0;
-    if ((striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most)) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
+    if (!(own.quick && striding > .5) && (striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most)) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
   } else {
     // Whoever pulls up throws the boot that is in the air out ahead, to stop against it.
-    const q = Math.exp(-ticks * .16), v = Math.hypot(vx, vz) + 1e-6, ahead = .22 * k * own.brake * striding * Math.min(1, v / .008);
+    const q = Math.exp(-ticks * (.16 + own.quick)), v = Math.hypot(vx, vz) + 1e-6, ahead = .22 * k * own.brake * striding * Math.min(1, v / .008);
     f.ox = vx / v * ahead + (f.ox - vx / v * ahead) * q; f.oz = vz / v * ahead + (f.oz - vz / v * ahead) * q; f.oyaw *= q;
   }
   f.x = x + f.ox; f.z = z + f.oz; f.yaw = yaw + f.oyaw;
