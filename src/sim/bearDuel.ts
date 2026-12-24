@@ -61,7 +61,7 @@ export const fightOf = (e: Exchange) => e.beat?.dog ? HOUND : e.beat?.warg ? PAC
 export const joins = (beat: number, F = TWO) => F.next[beat];
 /** Where someone is, or was when their body left the yard. */
 export const spot = (us: Units, p: Person): V3 => p.b.gone ? [p.x, p.y, p.z] : us.at(p);
-export const beatAt = (row: number, { CUTS } = TWO) => { let i = 0; while (i < CUTS.length - 2 && row >= CUTS[i + 1]) i++; return i; };
+export const beatAt = (row: number, { CUTS }: Pick<Fight, 'CUTS'> = TWO) => { let i = 0; while (i < CUTS.length - 2 && row >= CUTS[i + 1]) i++; return i; };
 
 /** What comes after a beat. won: which part the winner has, once it is settled. favour: which part should get the better of it. played: the latest beats. fits: whether there is room. roll: from 0 to 1. */
 export function choose(beat: number, row: number, { won, favour, played, fits, roll }: { won?: 0 | 1; favour: 0 | 1; played: readonly number[]; fits: (j: Join) => boolean; roll: number }, { next: NEXT, toend: TOEND, edge: EDGE, end } = TWO): Join | undefined {
@@ -73,7 +73,7 @@ export function choose(beat: number, row: number, { won, favour, played, fits, r
 }
 /** Where the ground of the long fight lies in the yard. */
 export interface Place { x: number; z: number; yaw: number }
-const spin = (p: Place, x: number, z: number): [number, number] => { const s = Math.sin(p.yaw), c = Math.cos(p.yaw); return [p.x + x * c + z * s, p.z - x * s + z * c]; };
+export const spin = (p: Place, x: number, z: number): [number, number] => { const s = Math.sin(p.yaw), c = Math.cos(p.yaw); return [p.x + x * c + z * s, p.z - x * s + z * c]; };
 /** Where the first (0) or the second (1) has its back at a row of the long fight. */
 export function backAt(p: Place, row: number, who: 0 | 1, F = TWO): [number, number] {
   const { TRACK, CUTS, from, apart } = F, b = apart ? beatAt(row, F) : 0, x = apart ? clamp(from[b] + (row - CUTS[b]) / 5, from[b], from[b + 1] - 1.001) : clamp(row / 5, 0, TRACK.length / 4 - 1.001), i = Math.floor(x), f = x - i, o = i * 4 + who * 2, m = (k: number) => (TRACK[k] + (TRACK[k + 4] - TRACK[k]) * f) / 100; return spin(p, m(o), m(o + 1));
@@ -88,8 +88,8 @@ const might = (p: Person) => p.hp * BITE[p.b.animal ?? 'warg'];
 /** The chance that the first beats the second, with what life both have left. */
 export const odds = (a: Person, b: Person) => might(a) / (might(a) + might(b));
 interface Duel { F: Fight; /** against a warg: how long they fight before one of them wins, and whether the loser makes off instead of dying */ long?: number; flees?: boolean; a: Person; b: Person; start: number; /** who plays the first and the second of the beat */ parts: [Person, Person]; at: number; tick: number; place: Place; feet: number; next?: Join; played: number[]; won?: Person; dead?: number; /** gets up alone */ rises?: Plan['rise'][number] }
-const well = (p: Person) => !(p.b.gone || p.hp <= 0 || p.state === 'fallen' || p.state === 'down');
-const fit = (us: Units, p: Person) => p.hp > 0 && !p.b.gone && !p.climb && !p.mem.hidden && !['climb', 'recovering', 'fallen', 'down', 'retreat'].includes(p.state) && !us.high(p) && !clawless(p) && !LIMBS.some(l => lost(p.wounds, l)) && !swims(us, p);
+export const well = (p: Person) => !(p.b.gone || p.hp <= 0 || p.state === 'fallen' || p.state === 'down');
+export const fit = (us: Units, p: Person) => p.hp > 0 && !p.b.gone && !p.climb && !p.mem.hidden && !['climb', 'recovering', 'fallen', 'down', 'retreat'].includes(p.state) && !us.high(p) && !clawless(p) && !LIMBS.some(l => lost(p.wounds, l)) && !swims(us, p);
 /** The last row of a beat that has to have room. */
 const till = (F: Fight, beat: number) => F.gone.includes(beat) || F === HOUND && beat in F.done ? F.done[beat] : F.CUTS[beat + 1] - +F.apart;
 /** Level ground, and nothing in the way, under both from one row to another, and behind them as far as a bear is long. */
@@ -104,10 +104,10 @@ function seat(us: Units, p: Place, from: number, to: number, feet: number, F: Fi
 }
 
 /** Nobody stands where two beasts roll about: whoever comes too close is shoved out of the way. */
-export function shoo(us: Units, a: Person, b: Person, room = 1.15) {
+export function shoo(us: Units, a: Person, b: Person, room = 1.15, mine?: (p: Person) => boolean) {
   const n = us.sim.nav, dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz || 1;
   for (const p of us.list) {
-    if (p === a || p === b || !well(p) || p.seat || p.climb || p.b.rb.mass() > 200 || Math.abs(p.x - a.x) > 5 || Math.abs(p.z - a.z) > 5 || Math.abs(us.feet(p) - us.feet(a)) > .5) continue;
+    if (p === a || p === b || mine?.(p) || !well(p) || p.seat || p.climb || p.b.rb.mass() > 200 || Math.abs(p.x - a.x) > 5 || Math.abs(p.z - a.z) > 5 || Math.abs(us.feet(p) - us.feet(a)) > .5) continue;
     const u = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / l, -.3, 1.3), x = p.x - a.x - dx * u, z = p.z - a.z - dz * u, d = Math.hypot(x, z); if (d > room) continue;
     // Straight away from them, or along the wall it stands at.
     const step = .035, way = Math.atan2(x || .01, z), at = p.b.rb.translation(); for (const turn of [0, .8, -.8, 1.5, -1.5]) { const nx = at.x + Math.sin(way + turn) * step, nz = at.z + Math.cos(way + turn) * step, c = n.node(nx + Math.sin(way + turn) * .3, nz + Math.cos(way + turn) * .3, us.feet(p)); if (c < 0 || n.blocked[1][c]) continue; p.b.rb.setTranslation({ x: nx, y: at.y, z: nz }, true); break; }
@@ -117,6 +117,9 @@ export function shoo(us: Units, a: Person, b: Person, room = 1.15) {
 export class BearDuels {
   private on = new Map<Person, Duel>();
   busy(p: Person) { return this.on.has(p); }
+  /** A dog alone with a warg, neither beaten yet nor down: it can be left for its pack to join in. */
+  loose(p: Person, t: number) { const D = this.on.get(p); return !D || D.F === HOUND && !D.won && !D.dead && !D.rises && !HOUND.LYING.some(l => l.some(([a, b]) => { const row = D.at + (t - D.tick) * DUEL.rate; return row > a - 4 && row < b; })); }
+  quit(us: Units, p: Person) { const D = this.on.get(p); if (D) this.part(us, D); }
   /** Looks for two that have come within reach of each other, with room to fight. */
   meet(us: Units, taken: (p: Person) => boolean) {
     const S = us.sim, t = S.tick;

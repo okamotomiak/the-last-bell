@@ -2,6 +2,7 @@ import { bodyCost, RAID_LIMIT } from './armies.ts';
 // Everyone on foot, both sides: bodies, walking, climbing, falling, getting up, wounds, nerve and holding the bell.
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
 import { BearCombat } from './bearCombat.ts';
+import { PackFights } from './packFight.ts';
 import { BearDuels } from './bearDuel.ts';
 import { SkyDuels } from './skyDuel.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
@@ -89,7 +90,7 @@ const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
 export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
-  private bears=new BearCombat(); private duels=new BearDuels(); private skies=new SkyDuels();
+  private bears=new BearCombat(); private duels=new BearDuels(); private packs=new PackFights(); private skies=new SkyDuels();
   /** calls already used, and knights still on their way in */ calls = { horn: 0, eagle: 0 }; relief?: { x: number; z: number; left: number; next: number; until: number }; get lastArrival() { return this.lastWave; }
   horde?: Horde; saps = new Saps(this); testudos = new Testudos(this);
   private captains: Person[] = [];
@@ -371,7 +372,9 @@ export class Units {
     if (S.tick <= SETTLE) return;
     if (bear && this.bears.handle(this,u)) return;
     if (u.mem.fleeing) return this.escape(u);
-    const eligible = (o: Person) => !(bear && Number(o.mem.safeFromPin)>S.tick && (o.state==='fallen'||o.state==='recovering')) && !this.bears.held(o) && (o.type !== 'warg' || o.side !== u.side && !o.b.animal) && !o.b.gone && o.state !== 'down' && !o.mem.hidden;
+    // Dogs of a pack spare the castle's people, go for beasts first and all for the same one: the nearest to the first of them.
+    const pack = bear ? undefined : this.packs.of(u), lead = pack?.[0] ?? u, brute = (o: Person) => +!(pack && (o.type === 'warg' || o.type === 'zombear'));
+    const eligible = (o: Person) => !(bear && Number(o.mem.safeFromPin)>S.tick && (o.state==='fallen'||o.state==='recovering')) && !this.bears.held(o) && (pack ? o.side !== u.side || o.b.animal === 'bear' && !(S.tick < Number(o.mem.split)) : o.type !== 'warg' || o.side !== u.side && !o.b.animal) && !o.b.gone && o.state !== 'down' && !o.mem.hidden;
     const distance = (o: Person) => Math.hypot(u.x-o.x, u.z-o.z, (u.y-u.hh-u.r)-(o.y-o.hh-o.r));
     const canStrike = (o: Person) => distance(o) <= (bear ? 1.53 : 1.06) && S.shots.sees(this.at(u), this.at(o));
     let prey = this.find(String(u.mem.prey));
@@ -381,10 +384,10 @@ export class Units {
       u.mem.scan = S.tick + 12;
       const region = this.war.at(u);
       const candidates = this.list.filter(o => eligible(o) && o.state !== 'retreat' &&
-        !o.mem.ride && distance(o) <= (o === prey ? 11 : 9)).sort((a,b)=>distance(a)-distance(b));
+        !o.mem.ride && distance(o) <= (o === prey || pack ? 11 : 9)).sort((a,b)=>brute(a)-brute(b)||Math.hypot(a.x-lead.x,a.z-lead.z)-Math.hypot(b.x-lead.x,b.z-lead.z));
       prey = undefined;
       for (const o of candidates) {
-        if (canStrike(o)) { prey = o; break; }
+        if (canStrike(o) && (!pack || !brute(o))) { prey = o; break; }
         // A post can briefly hide a moving target as it rounds the corner.
         if (region && this.war.at(o) !== region && !S.shots.sees(this.at(u),this.at(o))) continue;
         this.go(u, {x:o.x,z:o.z,y:this.feet(o),r:.56,why:'Chasing the nearest person'}, {links:false,fear:0});
@@ -406,6 +409,8 @@ export class Units {
     }
     u.mem.quietSince = undefined;
     const target = prey;
+    // The castle's own bear is only ever fought by all of them together, and nobody bites into the fight of a pack.
+    if ((target.b.animal || !bear && this.packs.busy(target)) && distance(target) < 4) { this.go(u,null); this.root(u); u.face = this.at(target); this.note(u,'fight','Baying at '+this.name(target)); return; }
     if (!canStrike(target)) {
       if(bear && distance(target)>1.72 && Math.hypot(u.vx,u.vz)>1.05)u.mem.runAt=S.tick;
       u.face = null;
@@ -455,7 +460,7 @@ export class Units {
     if (bank) { const x = Math.max(y.x0 + u.r, Math.min(y.x1 - u.r, p.x)); if (x !== p.x) { if (q.x * (x - p.x) < 0) { q.x = 0; u.b.rb.setLinvel(q, true); } p.x = x; u.b.rb.setTranslation(p, true); } }
     u.x = p.x; u.y = p.y; u.z = p.z; u.vx = q.x; u.vz = q.z; } }
   after() {
-    const S = this.sim; this.feel();this.bears.check(this);this.duels.meet(this,p=>this.bears.busy(p));this.duels.step(this);this.skies.meet(this);this.skies.step(this);
+    const S = this.sim; this.feel();this.bears.check(this);this.packs.meet(this,p=>this.bears.busy(p)||this.skies.busy(p),this.duels);this.packs.step(this);this.duels.meet(this,p=>this.bears.busy(p)||this.packs.takes(p,this.sim.tick));this.duels.step(this);this.skies.meet(this);this.skies.step(this);
     for (const u of this.list) {
       if (u.b.gone) continue;
       if (u.type === 'zombear') landing(this, u);
@@ -467,7 +472,7 @@ export class Units {
         if(!this.bears.held(u))this.tryRise(u); this.show(u); continue; }
       if (u.state === 'recovering' || u.state === 'climb' || u.leap || u.vault) { this.show(u); continue; }
       if (!u.b.animal && u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
-      if (this.duels.busy(u) || this.skies.busy(u)) { this.show(u); continue; }
+      if (this.duels.busy(u) || this.packs.busy(u) || this.skies.busy(u)) { this.show(u); continue; }
       if (u.b.animal) { this.hunt(u); this.show(u); continue; }
       if (!u.resolve?.reaction || !react(this, u)) {
         if (this.bears.help(this, u)) { this.show(u); continue; }
@@ -815,7 +820,7 @@ export class Units {
   foe(u: Person, range: number, pick?: (o: Person) => boolean): Person | null {
     let best: Person | null = null, bd = range;
     for (const o of this.list) {
-      if ((o.side === u.side && !o.b.animal) || o.b.gone || o.state === 'down' || o.mem.hidden) continue;
+      if ((o.side === u.side && !(o.b.animal && !this.packs.of(o))) || o.b.gone || o.state === 'down' || o.mem.hidden) continue;
       // A shut gate protects the animal from melee on both sides.
       if (o.b.animal && (this.sim.tick <= SETTLE || Math.hypot(o.x-u.x,o.z-u.z) >= bd || !this.sim.shots.sees(this.at(u),this.at(o)))) continue;
       const d = Math.hypot(o.x - u.x, o.z - u.z);
@@ -998,7 +1003,7 @@ export class Units {
   push(u: Person, dir: V3, speed: number, by: string) { if (!able(u)) return;
     // A guard's shove carries the same momentum into a heavier opponent.
     if (tall(u) || u.type === 'zombear') speed *= 112 / u.mass;
-    if (this.duels.busy(u) || this.skies.busy(u)) return; // two bears locked together do not feel a shove
+    if (this.duels.busy(u) || this.packs.busy(u) || this.skies.busy(u)) return; // two bears locked together do not feel a shove
     const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `Shoved by ${label(by)}`, by); }
   private tryRise(u: Person) {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (u.type === 'zombear' && u.mem.wet) { if (S.tick - u.since > 40) { u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Finding its legs in the water'); } return; }
