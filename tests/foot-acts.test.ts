@@ -251,3 +251,8 @@ test('the goblin holds its straps by the collarbones, strikes flint and steel to
   for (const p of STRIKES) { act('powderGoblin', ANIM.wall, p + .012); const gap = hand(true).distanceTo(hand(false)), up = at(false); assert.ok(gap < .27, `${gap.toFixed(2)} between the hands`); assert.ok(up.x < 0 && up.y > .5, 'the left one is up at the right shoulder'); }
   let out = 0; await drawn('powderGoblin', 90, t => [0, t < 20 ? ANIM.wall : ANIM.down, t < 20 ? .9 : (t - 20) / 60], (t, w, art) => { art.keg = t < 19; if (t === 89) out = Math.abs(w.pose[RZ]) + Math.abs(w.pose[LZ]); }); assert.ok(out > 2, `the arms lie ${out.toFixed(2)} out`);
 });
+test('running her shoulders go round with her arms and her face stays ahead', async () => {
+  let turn = 0, face = 0, against = true; const s = await import('../src/game/view/people.ts'); const w = newWalk(), art = new PeopleArt(), m = new Matrix4(); await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>).stealthGrappler.load('stealthGrappler');
+  for (let t = 1; t < 140; t++) { w.d = t * .06; for (const x of art.all) x.begin(); pen.reset(); art.draw('stealthGrappler', m.makeTranslation(0, 0, w.d), ANIM.move, 0, 3.6, w, t / 60, 1 / 60, .41, 1, 0, 0, .96, [], t); if (t > 60) { const y = w.pose[TY]; if (Math.abs(y) > Math.abs(turn)) turn = y; face = Math.max(face, Math.abs(y + w.pose[s.HW])); if (Math.abs(y) > .15 && y * (w.pose[LX] - w.pose[RX]) < 0) against = false; } }
+  assert.ok(Math.abs(turn) > .17, `they turn ${turn.toFixed(2)}`); assert.ok(face < .16, `her face turns ${face.toFixed(2)}`); assert.ok(against, 'the shoulder goes with its arm');
+});
