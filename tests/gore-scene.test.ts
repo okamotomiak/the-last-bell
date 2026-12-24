@@ -12,6 +12,8 @@ import { drawLine } from '../src/game/view/ropeBreak.ts';
 import { STUMPS, fateAt, tossed } from '../src/game/view/gore.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { pushOut, type Trunks } from '../src/game/view/overlog.ts';
+import { QP, STRIDE } from '../src/sim/tune.ts';
+import { outfits, seedOf, villagerIndex } from '../src/game/view/cast.ts';
 import { battle, depthIn, staged, studio } from './gore.lab.ts';
 
 const WEAPON = /^(sword|longsword|axe|spear|bow|club|hammer|cleaver)$/;
@@ -260,4 +262,18 @@ test('the arm the log does not break never folds up as it is thrown out ahead', 
   const r = staged(3), s = await studio(r), [id, d] = fallen(r)[0], whole = fateAt(r, id, d + 60)!.broken.armL === undefined ? ['#6', '#7'] : ['#2', '#3'], up = (m: Matrix4) => new Vector3().setFromMatrixColumn(m, 1).normalize(); let most = 0;
   for (let t = d; t < d + 60; t++) { const seen = s.at(t); most = Math.max(most, up(seen.get(`${id} ${whole[0]}`)!).angleTo(up(seen.get(`${id} ${whole[1]}`)!)) * 57.3); }
   assert.ok(most < 100, `the elbow folds by ${most.toFixed(0)} degrees`); s.painter.dispose();
+});
+test('a warg that the battle has nearer than its neck is long is drawn a hand off whom it snaps at, until it bites', async () => {
+  const r = staged(8), ix = indexOf(r), [id, d] = fallen(r)[0], v = ix.slot.get(id)! * STRIDE, by = r.wounds!.find(w => w.last)!.by, w = ix.slot.get(by)! * STRIDE;
+  r.bodies[ix.slot.get(id)!].side = 'home';
+  for (const { xf } of r.frames) { const x = xf[w] - xf[v], z = xf[w + 2] - xf[v + 2], k = Math.max(0, 1 - .52 * QP / Math.hypot(x, z)); xf[w] = xf[v] + x * k; xf[w + 2] = xf[v + 2] + z * k; }
+  const s = await studio(r), at = (m: Matrix4) => new Vector3().setFromMatrixPosition(m), gap = (t: number) => { const m = s.at(t), a = at(m.get(`${by} #1`)!), b = at(m.get(`${id} #0`)!); return Math.hypot(a.x - b.x, a.z - b.z); };
+  let near = 9; for (let t = d - 40; t <= d; t++) near = Math.min(near, gap(t)); assert.ok(near > .42, `its head comes to ${near.toFixed(2)} m of the middle of him`); assert.ok(gap(d + 12) < .75, 'and still it bites'); s.painter.dispose();
+});
+test('a woman cries with the voice of a woman, and a man with his', () => {
+  const heard = (type: string, name: string, gore = true) => { const r = staged(3), [id, d] = fallen(r)[0], b = r.bodies.find(q => q?.id === id)!; Object.assign(b, { type, nameId: name }); return deathSounds(r, d - 1, d + 200, gore).map(h => h.name); };
+  const names = Array.from({ length: 40 }, (_, i) => `villager-${i + 1}`), wife = names.find(n => !outfits[villagerIndex(seedOf(n))][2])!, man = names.find(n => outfits[villagerIndex(seedOf(n))][2])!;
+  for (const [type, name, she] of [['archer', 'archer-1', true], ['villager', wife, true], ['villager', man, false], ['bowman', 'bowman-1', false], ['guard', 'guard-1', false]] as const) {
+    const all = heard(type, name); assert.equal(all.includes('shriek'), she, `${type} ${name}: ${all}`); assert.equal(all.includes('cry'), !she); if (she) assert.ok(!all.includes('fall') && !heard(type, name, false).includes('shriek'), 'and without blood on that is not fetched');
+  }
 });
