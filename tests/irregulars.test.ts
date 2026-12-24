@@ -3,6 +3,7 @@ import test from 'node:test';
 import { D, stones } from './people.lab.ts';
 import { stage as open, type Man } from './reinforce.lab.ts';
 import { burden, TAKES } from '../src/sim/irregulars.ts';
+import { ANIM } from '../src/sim/tune.ts';
 import type { Blueprint } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
 import type { Person } from '../src/sim/units.ts';
@@ -82,4 +83,12 @@ test('over the wall she lands on her feet, and her knives cut', () => {
 test('the last blow of the pick brings the deck down, and she stops where the wall ends', () => {
   const a = stage(deck()); try { const u = a.us.recruit('sapper', 0, 6); u.hp = u.maxHp = 50; assert.ok(a.step(4000, () => a.log.some(e => e.type === 'split' && e.other === u.id)), a.told()); const low = () => Math.min(...a.s.bodies.filter(b => !b.gone && b.kind === 'board').map(b => a.s.pos(b)[1])); assert.ok(a.step(2400, () => low() < 1.6), `planks at ${low()} ${a.told()}`); } finally { a.free(); }
   const g = climb([['guard', 0, -5]]); try { assert.ok(g.step(2600, () => g.u.mem.step === 'top'), g.told()); g.step(20); assert.ok(g.us.feet(g.u) > 1.5, `still up there: ${g.told()}`); } finally { g.free(); }
+});
+test('with nobody left to throw at she lets go of the wall, turns over backwards once and lands clear of it', () => {
+  const g = climb([['guard', 0, -5]]); try {
+    const u = g.u; assert.ok(g.step(2600, () => u.mem.step === 'top'), g.told()); g.us.hurt(g.us.home[0], 99, 'x', 'Test', 'cut');
+    assert.ok(g.step(900, () => u.mem.step === 'flip'), g.told()); const from = g.us.feet(u); let last = 0, back = false, top = 0;
+    assert.ok(g.step(120, () => { if (u.mem.step === 'flip') { assert.equal(u.pose, ANIM.leap); back ||= u.poseT! < last; last = u.poseT!; top = Math.max(top, g.us.feet(u)); } return u.mem.step === 'alight'; }), g.told());
+    assert.ok(!back && last > .48 && top > from + .05, `${last} ${top} ${from}`); assert.ok(g.us.feet(u) < .1, g.told()); g.step(60); assert.ok(!u.mem.step && u.state !== 'fallen' && u.hp === u.maxHp, g.told());
+  } finally { g.free(); }
 });

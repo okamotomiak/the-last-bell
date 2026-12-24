@@ -11,10 +11,11 @@ import { fallHurts } from './zombear.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What the recording shows them doing. The codes are free ones that mean something else on other people. */
-export const DOES = { crawl: ANIM.wall, cast: ANIM.roof, rope: ANIM.work, knife: ANIM.crank, ring: ANIM.wall, fuse: ANIM.wall, lift: ANIM.wall, hold: ANIM.work, hurl: ANIM.roof } as const;
+export const DOES = { crawl: ANIM.wall, cast: ANIM.roof, rope: ANIM.work, knife: ANIM.crank, flip: ANIM.leap, ring: ANIM.wall, fuse: ANIM.wall, lift: ANIM.wall, hold: ANIM.work, hurl: ANIM.roof } as const;
 /** Ticks each takes. A blow, a throw or a release falls at 55% of its own. */
-export const TAKES = { cast: 84, knife: 66, fuse: 60, lift: 130, hurl: 76, ring: 170, cut: 50 } as const;
+export const TAKES = { cast: 84, knife: 66, alight: 48, fuse: 60, lift: 130, hurl: 76, ring: 170, cut: 50 } as const;
 const HIT = .55, KNIVES = 3, BLAST = 2.7, SPOT = 1.05, CLIMB = 1.05;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 const step = (us: Units, u: Person, s: string) => { u.mem.step = s; u.mem.from = us.sim.tick; };
 const busy = (u: Person) => { u.mem.job = 'own'; };
@@ -76,7 +77,7 @@ function hold(us: Units, u: Person): { hook: V3; foot: V3 } | null {
     for (let d = .4; d < 1.3; d += .1) { foot[0] = hook[0] + dx * d; foot[2] = hook[2] + dz * d; c = n.cell(foot[0], foot[2]); if (c >= 0 && !n.blocked[u.size][c] && us.war.comp[c] === comp) break; }
     if (c < 0 || n.blocked[u.size][c] || us.war.comp[c] !== comp || m[1] - n.height[c] < 1.2 || m[1] - n.height[c] > 7) continue;
     if (us.list.some(o => o.side !== u.side && able(o) && Math.hypot(o.x - hook[0], o.y - o.hh - o.r - hook[1], o.z - hook[2]) < SPOT + .2)) continue;
-    const s = Math.hypot(foot[0] - u.x, foot[2] - u.z) + edge * .6; if (s < best && S.shots.sees([foot[0], n.height[c] + 1.2, foot[2]], [foot[0], m[1] + .2, foot[2]])) { best = s; foot[1] = n.height[c]; out = { hook, foot }; }
+    const s = Math.hypot(foot[0] - u.x, foot[2] - u.z) + edge * .6; if (s < best && under(us, hook[0], hook[1] + .3, hook[2], .8)?.b /* bare rock gives the hook nothing to hold */ && S.shots.sees([foot[0], n.height[c] + 1.2, foot[2]], [foot[0], m[1] + .2, foot[2]])) { best = s; foot[1] = n.height[c]; out = { hook, foot }; }
   }
   return out;
 }
@@ -86,9 +87,16 @@ const shown = (us: Units, u: Person) => { u.mem.sly = 0; u.mem.seen = us.sim.tic
 const fly = (us: Units, u: Person, what: 'hook', to: V3) => us.sim.shots.toss(u.id, u.side, us.eye(u), to, .7, what);
 /** How far from the wall she hangs, and how much of the climb is left when her hands are on the edge and she pushes herself up on it. */
 const OFF = .55, PRESS = 1.45;
+/** From no higher than this she lets go and turns over backwards, and how fast she pushes herself up and off for it. */
+const FLIP = 2.4, HOP = 1.6;
 export function grapple(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem, away = u.state === 'retreat'; let s = m.step as string | undefined;
-  if (s === 'rope' && !m.ride) { s = undefined; m.step = null; m.retry = t + 240; } // she fell off it
+  if ((s === 'rope' || s === 'flip') && !m.ride) { s = undefined; m.step = null; m.retry = t + 240; } // she fell off it
+  if (s === 'flip') { // the way out is even, a little quicker at first, or she would brush the edge
+    const g = S.T.gravity, h = +m.fall!, all = Math.round((HOP + Math.sqrt(HOP * HOP + 2 * g * h)) / g * HZ), k = t - Number(m.from), c = Math.min(1, k / all), w = 1 - (1 - c) ** 1.6, at = k / HZ; u.pose = DOES.flip; u.poseT = c * .499; us.note(u, 'ladder', 'Letting go of the wall');
+    place(u, [mix(+m.ax!, +m.bx!, w), Math.max(+m.ay! - h, +m.ay! + HOP * at - g * at * at / 2), mix(+m.az!, +m.bz!, w)]); if (c < 1) return true; land(us, u); step(us, u, 'alight'); return true;
+  }
+  if (s === 'alight') { const k = t - Number(m.from); if (k >= TAKES.alight || us.foe(u, 1.35)) { m.step = null; m.dir = 0; m.retry = t + 9e5; return false; } busy(u); us.root(u); u.pose = DOES.flip; u.poseT = .5 + .49 * k / TAKES.alight; us.note(u, 'ladder', 'Back on the ground'); return true; }
   if (away && s !== 'rope') { m.sly = 0; return false; }
   const near = us.list.some(o => o.side !== u.side && able(o) && far(o, u) < SPOT && Math.abs(o.y - u.y) < 1.4);
   if (s === 'cast') {
@@ -99,6 +107,9 @@ export function grapple(us: Units, u: Person): boolean {
   }
   if (s === 'rope') {
     const hook: V3 = [+m.hx!, +m.hy!, +m.hz!], down = m.dir === -1, ground = S.floor(+m.fx!, +m.fz!, .5) + u.hh + u.r + .03, v0 = CLIMB * u.limp / HZ, out = Math.atan2(hook[0] - +m.fx!, hook[2] - +m.fz!); u.yaw = out;
+    if (down && u.y - ground < FLIP && u.y - ground > 1.1) { // room behind her to come down in?
+      for (const d of [1.35, 1]) { const x = hook[0] - Math.sin(out) * d, z = hook[2] - Math.cos(out) * d, c = S.nav.cell(x, z); if (c < 0 || S.nav.blocked[u.size][c] || Math.abs(S.nav.height[c] - (ground - u.hh - u.r)) > .3 || !S.shots.sees([x, ground, z], [x, u.y + .6, z])) continue; [m.ax, m.ay, m.az] = [u.x, u.y, u.z]; m.bx = x; m.bz = z; m.fall = u.y - ground; step(us, u, 'flip'); return true; }
+    }
     if (!down && u.y >= +m.top! - .02) { // up on the edge and in
       const y = +m.top! - u.hh - u.r, deep = m.deep ??= [.5, .35, .2].find(k => Math.abs((under(us, hook[0] + Math.sin(out) * (k + .1), y + .5, hook[2] + Math.cos(out) * (k + .1), 1)?.y ?? 99) - y) < .15) ?? .1; // no farther than the wall is thick
       const d = Math.hypot(u.x - (hook[0] + Math.sin(out) * +deep), u.z - (hook[2] + Math.cos(out) * +deep)); u.pose = DOES.rope; u.poseT = .9 + .09 * clamp(1 - d / (OFF + +deep), 0, 1);

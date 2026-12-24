@@ -3,6 +3,7 @@
 import { ANIM } from '../../sim/tune.ts';
 import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, ST, PR, PL } from './people.ts';
 import { HURL, IDLE, LIFT, SWAT } from './giant-data.ts';
+import { ALIGHT, CLIMB, FLICK, FLIP, REST } from './grappler-data.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -50,6 +51,10 @@ function sapper(code: number, p: number, gait: number, amp: number) {
 }
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.5 + seed * 20);
+  if (code === ANIM.move) return giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4));
+  if (code === ANIM.leap) { // lets go of the wall, over backwards, and down into a crouch
+    J.fill(0); if (p >= .5) return giantAct(ALIGHT, p * 2 - 1); const u = p * 2; legs(-.7, 1.2, -.7, 1.2); J[TP] = .5; arm(true, -.4, .3, .2); arm(false, -.4, .3, .2); giantAct(FLIP, u, seg(u, 0, .16)); J[HY] = -.12 * (1 - seg(u, 0, .16)) - .26 * seg(u, .75, 1); return;
+  }
   if (code === ANIM.wall) { J.fill(0); pace(gait, amp, .42, 1.15); J[TP] = .82 + .012 * br; J[HP] = -.62; J[TY] = .12 * Math.sin(gait) * amp; J[TR] = .05 * Math.cos(gait) * amp; const s = .3 * Math.sin(gait) * amp; arm(true, .95 + s, .85, .16); arm(false, .95 - s, .85, .16); return; }
   if (code === ANIM.roof) { // down on one knee, the hook swung round beside her and let go upwards
     J.fill(0); const down = seg(p, 0, .14) * (1 - seg(p, .9, 1)), w = p * 26, swing = seg(p, .1, .2) * (1 - seg(p, .46, .5)), let1 = seg(p, .47, .56), out = seg(p, .56, .72); legs(.16 * down, 1.62 * down, -1.38 * down, 1.42 * down);
@@ -63,13 +68,9 @@ function grappler(code: number, p: number, gait: number, amp: number, time: numb
       legs(-.35 - 1.05 * bend * (1 - on), .75 + 1 * bend * (1 - on) - .5 * on, -.35 - 1.75 * knee * (1 - on), .8 + 1.35 * knee * (1 - on) - .5 * on); J[HY] = -.3 * bend * (1 - on);
       J[TP] = .15 + .85 * bend * (1 - on); J[HP] = -.2 - .55 * bend * (1 - on); J[TR] = -.12 * knee * (1 - on); const f = mix(1.7 - 1.15 * Math.pow(up, .7) + J[TP] - .15, .25, on), e = mix(1.35 - 1.3 * seg(up, .1, .55), .35, on); /* the hands stay on the edge while the shoulders pass it */ arm(true, f, e, .18); arm(false, f - .06, e, .22); return;
     }
-    // one hand over the other, and the legs push with the hand that hauls
-    const u = p / .78 * 2 % 2, a = u % 1, right = u < 1, reach1 = seg(a, .08, .45), haul = seg(a, .5, .98), hi = 2.62 - .85 * haul; arm(right, right ? mix(1.25, 2.72, reach1) - .45 * haul : hi, 1.35 - 1.05 * reach1 + .55 * haul, -.3); arm(!right, 2.27 - 1.02 * Math.max(reach1 * .55, haul), .75 + .6 * Math.max(reach1 * .5, haul), -.3);
-    const tuck = seg(a, .02, .4) * (1 - haul), T = right ? 1 : -1; legs(-.55 - .75 * (T > 0 ? tuck : .35 * haul), .85 + .85 * (T > 0 ? tuck : .35 * haul), -.55 - .75 * (T < 0 ? tuck : .35 * haul), .85 + .85 * (T < 0 ? tuck : .35 * haul)); J[TP] = .02 + .12 * tuck; J[TY] = -.16 * T * (reach1 - haul); J[TR] = -.1 * T * reach1 * (1 - haul); J[HP] = -.55; return;
+    giantAct(CLIMB, p / .78 * 3 % 1); J[OZ] = -.03; return; // up the wall beside the rope: three reaches of each hand to a turn of p, so that the hands stay where they took hold
   }
-  if (code === ANIM.crank) { // across the chest from the belt, back past the ear and through
-    J.fill(0); const draw = seg(p, 0, .24), wind = seg(p, .24, .46), go = seg(p, .47, .57), end = seg(p, .62, 1); legs(.2, .35 + .12 * go, -.38 - .22 * go, .5 + .3 * go); J[TP] = .1 - .14 * wind + .42 * go - .28 * end; J[TY] = .2 * draw - .75 * wind + 1.05 * go - .4 * end; J[HP] = -.1; arm(true, .35 * draw + 1.65 * wind - .55 * go - 1.1 * end, 1.2 * draw + .75 * wind - 1.75 * go + .2 * end, -.25 * draw * (1 - wind) + .55 * wind - .75 * go + .2 * end); arm(false, 1.25 * wind * (1 - go) + .2, .5 + .4 * go, .2); return;
-  }
+  if (code === ANIM.crank) return giantAct(FLICK, p);
 }
 function goblin(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.wall) { // it hops on the spot, looks round at the sparks and holds its ears
