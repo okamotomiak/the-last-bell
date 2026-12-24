@@ -1394,7 +1394,7 @@ const sinks = (type: string, low: number, phase: number, weight: number) => { if
 /** Acts in which the boots stay where they stand and are lifted to go anywhere else. */
 const ROOTED = new Set<number>([ANIM.shoot, ANIM.repair, ANIM.sweep, ANIM.cower, ANIM.capture, ANIM.move]), rooted = (type: string, code: number) => ROOTED.has(code) || type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof);
 function eager(type: string, code: number, p: number, quick: boolean, w: Walk) {
-  const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 : code === ANIM.wall ? 13 + 200 * seg(p, .02, .1) : 13; if (type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof)) return brisk(p);
+  const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 - 4.6 * seg(P[TY], .15, 1.4) /* the battle breaks his swing off at the end of it, and all that weight starts back slowly */ : code === ANIM.wall ? 13 + 200 * seg(p, .02, .1) : 13; if (type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof)) return brisk(p);
   return struckDown() || type === 'sapper' && code === ANIM.strike && p > .36 && p < .72 ? 60 : quick ? 26 : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 12 + 28 * seg(p, .02, .12) : 40 - 30 * clamp(Math.abs(P[GW]) * 3 + (P[GY] - 1.18) * 5, 0, 1) /* broken off in the middle of ringing, the staff has a way to come back */ : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13;
 }
 function cover(pose: Float32Array) {
@@ -1543,7 +1543,7 @@ export class PeopleArt {
       if (w.part !== part || w.tick > this.tick || w.last && !this.last) continue; /* the blow that kills shows as they go down from it, not a moment before */ const k = w.tick * 13 + Math.round(w.yaw * 50), h = hash(k, 3); if (seg >= 0 && +(h > 0.55) !== seg) continue; const y = y0 + (y1 - y0) * hash(k, 5), c = Math.cos(w.pitch), age = this.tick - w.tick;
       DV.set(Math.sin(w.yaw) * c, Math.sin(w.pitch), Math.cos(w.yaw) * c); pen.r = pen.g = pen.b = 1;
       if (w.old) { this.band(m, y, r, w.how === 'burn'); continue; } const stuck = w.how === 'arrow';
-      if (stuck) { QW.setFromUnitVectors(YUP, DV); PW.copy(DV).multiplyScalar(-r * 0.25); PW.y += y; pen.r = pen.g = pen.b = 1; this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); }
+      if (stuck) { QW.setFromUnitVectors(YUP, DV); PW.copy(DV).multiplyScalar(-r * 0.25); PW.y += y; pen.r = pen.g = pen.b = 1; this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85 / Math.max(1, SV.setFromMatrixColumn(m, 0).length()) /* a big body does not make the arrow in it any longer */)))); }
       if (w.how === 'burn') { pen.tint(CHAR); this.blot(m, y, r, 0.1); } else if (this.gore && part === 'head' && !stuck) this.gash(m, y, r, h); else if (this.gore) { pen.tint(age > 900 ? DRY : RED); this.blot(m, y, r, (stuck ? 0.06 : 0.1) + Math.min(0.05, age * 0.0002), deep); if (!stuck && age > 30) { y - 0.1 > y0 && this.blot(m, y - 0.08, r, 0.05, deep); } } else if (!stuck) this.band(m, y, r, false);
     }
   }

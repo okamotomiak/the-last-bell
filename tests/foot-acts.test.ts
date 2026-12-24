@@ -152,3 +152,11 @@ test('the giant throws from a wide stand, and his hands stay above a wall two me
   for (let p = .64; p < .9; p += .02) { act('siegeGiant', ANIM.roof, p); for (const right of [true, false]) { const y = hand(right).y * 2.36; assert.ok(y > 2.2, `the ${right ? 'right' : 'left'} hand is ${y.toFixed(2)} m up at ${p.toFixed(2)}`); } }
   assert.ok(astraddle('siegeGiant', ANIM.roof, .4) > .1 && astraddle('siegeGiant', ANIM.roof, 1) === 0);
 });
+test('an arrow in the giant is no longer than one in a man, and sits in his trunk', () => {
+  const long = (k: number) => { const art = new PeopleArt(), seen: Matrix4[] = []; for (const x of art.all) x.begin(); art['b'].arrow.put = (m: Matrix4) => { seen.push(m.clone()); return 0 as never; }; Object.assign(art, { ws: [{ tick: 1, id: 'x', part: 'body', how: 'arrow', by: 'y', yaw: 2.6, pitch: 0 }], tick: 9 }); art['marks']('body', -1, new Matrix4().makeScale(k, k, k), .12, .44, .17); const nock = new Vector3(0, -.8, 0).applyMatrix4(seen[0]), tip = new Vector3().applyMatrix4(seen[0]); return [nock.distanceTo(tip), Math.hypot(tip.x, tip.z)]; };
+  assert.ok(Math.abs(long(2.36)[0] - long(1)[0]) < .01, `${long(2.36)[0].toFixed(2)} m`); assert.ok(long(2.36)[1] < .17 * 2.36);
+});
+test('the arm the giant has swung stays out across him, and comes back slowly', async () => {
+  act('siegeGiant', ANIM.strike, .74); const x = hand(true).x; assert.ok(x > .68, `the fist is ${x.toFixed(2)} across at .74`); assert.ok(J[TY] > 1.2, 'and his shoulders with it');
+  let most = 0, was: Vector3 | undefined; await drawn('siegeGiant', 140, t => t < 80 ? [0, ANIM.strike, t / 110] : [0, ANIM.move, 0], (t, w) => { J.set(w.pose); const at = hand(true); if (was && t >= 80) most = Math.max(most, at.distanceTo(was)); was = at; }, 2.36); assert.ok(most < .1, `it goes back ${most.toFixed(3)} in a tick`);
+});
