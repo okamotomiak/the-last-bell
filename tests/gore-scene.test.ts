@@ -166,3 +166,8 @@ test('blood stays on the boulder: where it lay on them, and where the neck besid
     s.painter.dispose();
   }
 });
+test('with one leg in the jaws they dig the other heel in and kick with it, and it is never left standing in the air', async () => {
+  const r = battle('warg-yard', 1400), [id, d] = [...indexOf(r).down].find(([k]) => k === 'guard-01')!, f = fateAt(r, id, d + 90)!, s = await studio(r), free = f.maul!.part === 'legR' ? '#9' : '#5', heel = (t: number) => new Vector3(0, -.4, 0).applyMatrix4(s.at(t).get(`${id} ${free}`)!).y; let up = 0, most = 0, down = 0, kicks = 0;
+  for (let t = d; t < f.tick + 60; t++) { const y = heel(t); if (t < d + 24) continue; if (y > .3) { if (!up++) kicks++; most = Math.max(most, up); } else { up = 0; if (y < .2) down++; } }
+  assert.ok(most < 14, `the foot is up in the air for ${most} ticks`); assert.ok(kicks && down > 40, `${kicks} kicks, on the ground for ${down} ticks`); s.painter.dispose();
+});

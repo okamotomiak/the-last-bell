@@ -88,6 +88,17 @@ export function limbInto(upper: THREE.Matrix4, a: number, b: number, target: THR
   goal.setFromRotationMatrix(basis.makeBasis(X, Y, Z)); upper.decompose(at, was, size); upper.compose(at, was.slerp(goal, weight), size);
   return knee * bend;
 }
+/** On their back or their side with one leg in the jaws, they dig the other heel into the ground and push, kick at the head that has them, and dig it in again, until the fight goes out of them. Returns the bend of the knee. */
+export function digs(thigh: THREE.Matrix4, knee: number, f: Fate, tick: number, floor: number, body: THREE.Matrix4, K: number) {
+  const m = f.maul!, end = f.off ? f.tick : m.from + WRING, a = tick - m.from, by = smooth(a, 12, 24) * (1 - smooth(tick, end + 14, end + 40)); if (m.part[0] !== 'l' || by <= 0) return knee;
+  const u = (a / 21) % 1, kick = smooth(u, .5, .68) * (1 - smooth(u, .74, .98)) * (1 - smooth(a, WRING - 26, WRING - 10)) * (1 - smooth(tick, end, end + 8)), spread = .95;
+  // out to that side if they lie on the back, in front of them if they lie on the other side
+  Y.setFromMatrixColumn(body, 0).multiplyScalar(m.part === 'legL' ? -1 : 1).add(X.setFromMatrixColumn(body, 2)).setY(0).divideScalar(Math.max(K, Y.length())).multiplyScalar(spread); FORE.setFromMatrixColumn(body, 2).normalize().setY(Math.max(0, FORE.y) + .8); Y.x += Math.sin(m.toward); Y.z += Math.cos(m.toward); Y.normalize();
+  // the heel stays where it is while the body is pulled past it, then flies out past the jaws
+  const far = (.34 + .2 * smooth(u, 0, .5) + .24 * kick) * K; at.setFromMatrixPosition(thigh); HEEL.set(at.x + Y.x * far, floor + (.09 + .3 * kick) * K, at.z + Y.z * far);
+  return THREE.MathUtils.lerp(knee, limbInto(thigh, .41, .42, HEEL, FORE /* however they are thrown about, that knee stays off the ground */, 1, by, K), by);
+}
+const HEEL = new THREE.Vector3(), FORE = new THREE.Vector3();
 /** The neck of a warg reaches only so far, and an arm or a leg too. The rest of the way the whole body is hauled to the teeth, and when they let go it sinks back.
     `last` keeps how far, because the jaws run off with what they tore. After a jump the painter first draws the moment before: see torn there. */
 export function haulIn(root: THREE.Matrix4, chest: THREE.Matrix4, pelvis: number, f: Fate, jaws: THREE.Matrix4 | undefined, last: { by: THREE.Vector3; tick: number }, tick: number, K: number) {
