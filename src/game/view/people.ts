@@ -479,7 +479,7 @@ function actionPose(type: string, code: number, p: number) {
 }
 
 /** Whoever is posed next sits on a horse. */
-let seated = false;
+let seated = false, /** borne through the air, where a lean is no fall */ borne = false;
 function setPose(type: string, code: number, p: number, gait: number, stride: number, amp: number, time: number, seed: number, hurt: boolean, flop: number) {
   J.fill(0); const s = Math.sin(gait), c = Math.cos(gait), br = Math.sin(time * 1.7 + seed * 20), big = type === 'shield', two = usesShaft(type);
   J[RH] = -s * 0.62 * amp; J[LH] = s * 0.62 * amp; J[RK] = Math.max(0, c) * 0.95 * amp + 0.04; J[LK] = Math.max(0, -c) * 0.95 * amp + 0.04; J[HY] = -Math.abs(s) * 0.035 * amp; J[TP] = 0.04 + 0.13 * amp; J[TY] = s * 0.1 * amp; J[TR] = hurt ? 0.08 + s * 0.07 * amp : 0; J[HP] = -0.04 - 0.08 * amp; J[HW] = Math.sin(time * 0.6 + seed * 30) * 0.35 * (1 - amp);
@@ -625,7 +625,7 @@ function stunned(e: ArrayLike<number>, by: number, seed: number) {
 const FOLDS = [HY, TP, HP, RH, LH, RK, LK];
 /** Knocked over alive, before he lies: the knees give at the first lean and the hips sit down under him, the back rounds against the fall and a free arm goes out. */
 function gives(e: ArrayLike<number>, w: Walk, ticks: number, seed: number, shield: boolean, /** nothing gives under him in the air */ stands: number) {
-  if (seated) { w.gives = 0; return; } const had = w.gives, falls = 1 - seg(w.lies, .1, .7); // whoever lay already is on his way up again, and takes his time
+  if (borne) { w.gives = 0; return; } const had = w.gives, falls = 1 - seg(w.lies, .1, .7); // whoever lay already is on his way up again, and takes his time
   const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, back = seg(e[9] / K, -.25, .25), to = seg(1 - tall, mix(.02, .018, falls), mix(.3, .1, falls)) * seg(tall, .05, .45), by = stands * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 8)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
   const s = seed < .5 ? 1 : -1, k = (i: number, v: number, w = by) => { J[i] += (v - J[i]) * w; };
   k(HY, mix(-.06, -.52 - .14 * falls * seg(1 - tall, .1, .5), back)); k(TP, mix(.3, .5 + .25 * falls - .35 * falls * seg(1 - tall, .3, .8), back)); /* seat to the ground first, then the back */ k(HP, mix(-.3, .4, back));
@@ -1898,7 +1898,7 @@ export class PeopleArt {
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : hulk(type) ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     const over = job && 'apply' in job ? job as OverPose : undefined;
-    const ropes = code === ANIM.work && type === 'stealthGrappler', flips = ropes || code === ANIM.leap && type === 'stealthGrappler'; seated = !!this.astride || this.aloft; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    const ropes = code === ANIM.work && type === 'stealthGrappler', flips = ropes || code === ANIM.leap && type === 'stealthGrappler'; seated = !!this.astride || this.aloft; borne = this.aloft || seated && type === 'griffinKnight'; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (!down && this.low) this.low.apply(J);
     const ride = down ? undefined : this.astride; if (ride) sit(type, code, prog, ride, time, seed);
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
@@ -1940,7 +1940,7 @@ export class PeopleArt {
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
     if (duel) fight(type, code, prog, duel, K, seed, tick, amp);
     if (!down && !ascent && !crossing && code !== ANIM.climb && code !== ANIM.vault) gives(root.elements, w, ticks, seed, type === 'shield', duel?.foe === 'golem' ? 0 : 1 - this.whirl[1]); // a golem does not knock him over, it has him in its hand
-    if (this.beset) ducks(this.beset, code, time, seed);
+    if (this.beset) ducks(this.beset, code, time, seed, !!this.astride);
     // A shield and a step that are no longer called for go back from where they are.
     if (!J[BO]) for (let i = BX; i < BO; i++) J[i] = w.pose[i];
     if (ws.length && flop < 0.3) ail(type, code, prog, ws, tick, w.d, amp);
