@@ -10,13 +10,13 @@ import { add, arr, clamp, hash, len, mul, qo, rot, sub, v, wrap, yawQ } from './
 import { breakable, knock, partAt, smash, standing } from './golem.ts';
 import { chopTime, nearest, sight } from './raiders.ts';
 
-export type Deed = 'ram' | /** a sweep of the tusks at whoever stands in its face */ 'toss' | /** hurt */ 'bellow' | /** its last rider is gone */ 'settle' | 'kneel' | 'rise';
+export type Deed = 'ram' | /** a sweep of the tusks at whoever stands in its face */ 'toss' | /** the tail, at whoever comes up behind it */ 'tail' | /** up on its hind legs and down with both forefeet, on a crowd */ 'stomp' | /** hurt */ 'bellow' | /** its last rider is gone */ 'settle' | 'kneel' | 'rise';
 /** Length of each deed in ticks. The drawn movement stretches to fit. */
-export const DEED: Record<Deed, number> = { ram: 138, toss: 84, bellow: 96, settle: 108, kneel: 84, rise: 84 };
-/** The part of a ram or a toss at which it lands, the same as any other blow. */
+export const DEED: Record<Deed, number> = { ram: 138, toss: 84, tail: 90, stomp: 108, bellow: 96, settle: 108, kneel: 84, rise: 84 };
+/** The part of a ram, a toss, a swipe or a stomp at which it lands, the same as any other blow. */
 export const LANDS = .55;
 /** A Dornak never climbs, shoots or works, so those codes are free for what it does do. */
-export const DORNAK_POSE: Record<Deed, number> & { stroll: number; charge: number } = { ram: ANIM.sweep, toss: ANIM.pull, bellow: ANIM.work, settle: ANIM.cower, kneel: ANIM.carry, rise: ANIM.repair, stroll: ANIM.shield, charge: ANIM.leap };
+export const DORNAK_POSE: Record<Deed, number> & { stroll: number; charge: number } = { ram: ANIM.sweep, toss: ANIM.pull, tail: ANIM.crank, stomp: ANIM.water, bellow: ANIM.work, settle: ANIM.cower, kneel: ANIM.carry, rise: ANIM.repair, stroll: ANIM.shield, charge: ANIM.leap };
 /** Ticks from its death to its forelegs giving way, to its side meeting the ground, and to the end of the carcass. */
 export const BUCKLES = 34, FALLS = 118, LIES = 40 * HZ;
 /** The drawn animal's own middle lies this far behind the body it walks with, which stands under its shoulders. */
@@ -147,9 +147,10 @@ export function sweep(us: Units, u: Person) {
 }
 
 // ---- what it does ----
+const STRIKES = new Set<Deed>(['ram', 'toss', 'tail', 'stomp']);
 function begin(us: Units, u: Person, kind: Deed, yaw = u.yaw) {
   u.deed = { kind, start: us.sim.tick, yaw, hit: false }; u.pose = DORNAK_POSE[kind]; u.poseT = 0; u.face = null;
-  if (kind === 'ram' || kind === 'toss') us.sim.exchange({ tick: us.sim.tick, from: u.b.slot, to: u.b.slot, bash: false, result: 'windup', pos: us.at(u) });
+  if (STRIKES.has(kind)) us.sim.exchange({ tick: us.sim.tick, from: u.b.slot, to: u.b.slot, bash: false, result: 'windup', pos: us.at(u) });
 }
 /** Where a point lies from its middle: out to its left and forward. */
 const local = (u: Person, x: number, z: number): [number, number] => { const dx = x - u.x, dz = z - u.z, s = Math.sin(u.yaw), c = Math.cos(u.yaw); return [dx * c - dz * s, dx * s + dz * c]; };
@@ -169,6 +170,24 @@ function land(us: Units, u: Person, kind: 'ram' | 'toss') {
   }
   // whatever gap comes of it is here
   u.mem.rams = Number(u.mem.rams ?? 0) + 1; u.mem.hx = P[0]; u.mem.hz = P[2]; u.mem.least = u.mem.gx = undefined; if (Math.hypot(P[0] - Number(u.mem.lx ?? 1e3), P[2] - Number(u.mem.lz)) > 2.5) { u.mem.lx = P[0]; u.mem.lz = P[2]; } S.emit('slam', u.id, 'The Dornak rammed with its brow', P, { power: .55 });
+}
+/** Within reach of its tail, and how far round its forefeet the ground jumps: under them it crushes, further out it only throws people off their feet. */
+const behind = (a: number, f: number, wide = 2.1) => f < -1.5 && f > -4.4 && Math.abs(a) < wide, UNDER = 1.7, SHAKES = 3.1;
+const foes = (us: Units, u: Person, near: (a: number, f: number) => boolean) => us.list.filter(o => o.side !== u.side && standing(o) && Math.abs(us.feet(o) - us.feet(u)) < 1.1 && near(...local(u, o.x, o.z)));
+/** The tail comes round at the height of a man's hips and takes everyone behind it off his feet. */
+function swipe(us: Units, u: Person) {
+  const x = Math.sin(u.yaw), z = Math.cos(u.yaw), from = [u.x - x * 1.6, u.z - z * 1.6];
+  for (const o of foes(us, u, (a, f) => behind(a, f, 2.4))) { const dx = o.x - from[0], dz = o.z - from[1], L = Math.hypot(dx, dz) || 1; knock(us, u, o, dx / L, dz / L, 4.4, 2.4, 1, "Struck by the Dornak's tail", "Swept off their feet by the Dornak's tail"); }
+  us.sim.emit('slam', u.id, 'The Dornak swung its tail', [u.x - x * 3, us.feet(u) + .7, u.z - z * 3], { power: .12 });
+}
+/** Both forefeet come down together. */
+function stomp(us: Units, u: Person) {
+  const P: V3 = [u.x + Math.sin(u.yaw) * .9, us.feet(u), u.z + Math.cos(u.yaw) * .9];
+  for (const o of foes(us, u, (a, f) => Math.hypot(a, f - .9) < SHAKES)) {
+    const dx = o.x - P[0], dz = o.z - P[2], d = Math.hypot(dx, dz), L = d || 1, n = 1 - d / SHAKES, under = d < UNDER;
+    knock(us, u, o, dx / L, dz / L, 1.6 + 2.6 * n, 1.4 + 1.6 * n, under ? 2 : 0, 'Stamped on by the Dornak', "Thrown down by the Dornak's stomp");
+  }
+  us.sim.emit('slam', u.id, 'The Dornak stomped', P, { power: .6 });
 }
 /** A blow that got through. It bellows, and it remembers who did it. */
 export function sore(us: Units, u: Person, amount: number, by: string) {
@@ -263,7 +282,7 @@ export function dornakBrain(us: Units, u: Person) {
   carry(us, u); trample(us, u);
   if (d) {
     const p = (t - d.start) / DEED[d.kind]; us.root(u); u.next = t + 12; u.pose = DORNAK_POSE[d.kind]; u.poseT = Math.min(.99, p);
-    if ((d.kind === 'ram' || d.kind === 'toss') && !d.hit && p >= LANDS) { d.hit = true; land(us, u, d.kind); }
+    if (STRIKES.has(d.kind) && !d.hit && p >= LANDS) { d.hit = true; if (d.kind === 'tail') swipe(us, u); else if (d.kind === 'stomp') stomp(us, u); else land(us, u, d.kind as 'ram' | 'toss'); }
     if (p < 1) return;
     if (d.kind === 'kneel') { // one after another, on whichever side has room
       const crew = aboard(us, u), last = Math.max(0, ...crew.map(o => Number(o.mem.off ?? 0))), o = crew.find(o => !o.mem.off);
@@ -300,9 +319,12 @@ export function dornakBrain(us: Units, u: Person) {
   if (Math.hypot(u.x - Number(m.sx ?? 99), u.z - Number(m.sz ?? 99)) > 1 || m.quiet === t) { m.sx = u.x; m.sz = u.z; m.sat = t; }
   if ((m.lost && t - Number(m.lost) > 9 * HZ) || t - Number(m.sat) > 18 * HZ) unload(us, u, 'No way on, letting them down here');
 }
-/** Somebody at its face, or the one who just hurt it: a sweep of the tusks, and then no more of that for a while. */
+/** A crowd about its forefeet it stamps on, somebody at its face or the one who just hurt it gets the tusks, and whoever comes up behind it the tail. Each of them only once in a while. */
 function gore(us: Units, u: Person): boolean {
-  const S = us.sim, t = S.tick, m = u.mem; if (t < Number(m.tossAt ?? 0)) return false;
+  const S = us.sim, t = S.tick, m = u.mem;
+  if (t >= Number(m.stompAt ?? 0)) { const n = foes(us, u, (a, f) => Math.hypot(a, f - .9) < 2.5).length; if (n > 1) { m.stompAt = t + 9 * HZ; begin(us, u, 'stomp'); us.note(u, 'fight', 'Stamping on the crowd at its feet'); return true; } }
+  if (t >= Number(m.tailAt ?? 0)) { const f = foes(us, u, (a, f) => behind(a, f))[0]; if (f) { m.tailAt = t + 5 * HZ; begin(us, u, 'tail'); us.note(u, 'fight', `Swinging its tail at ${us.name(f)}`); return true; } }
+  if (t < Number(m.tossAt ?? 0)) return false;
   const angry = t - Number(m.soreAt ?? -999) < 3 * HZ, feet = us.feet(u);
   const f = us.list.find(o => { if (o.side === u.side || !standing(o) || Math.abs(us.feet(o) - feet) > 1.2) return false; const [a, f] = local(u, o.x, o.z); return f > .9 && f < 3 && Math.abs(a) < (angry ? 1.5 : .8); }); if (!f) return false;
   m.tossAt = t + 5 * HZ; begin(us, u, 'toss', u.yaw + clamp(wrap(Math.atan2(f.x - u.x, f.z - u.z) - u.yaw), -.5, .5)); us.note(u, 'fight', `Sweeping ${us.name(f)} aside`); return true;

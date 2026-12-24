@@ -58,6 +58,8 @@ const bent = (aux: number) => { const k = deedOf(aux), u = clamp(aux - Math.floo
 /** How far its neck is driven back into its shoulders by a blow of its head. */
 let jammed = 0;
 function jam(rig: BeastRig) { if (jammed > .001) (['neck1', 'neck2', 'head', 'jaw', 'earL', 'earR'] as const).forEach((n, i) => { rig.at[rig.id[n]].addScaledVector(ahead, -jammed * [.13, .28, .4, .4, .4, .4][i]); }); }
+/** How far its front end is off the ground in a stomp. It goes up slowly and comes down in a sixth of a second. */
+const reared = (u: number) => s(u, .14, .38) * (1 - clamp((u - .43) / (LANDS - .44), 0, 1) ** 2);
 /** One deed, `u` of the way through, showing as `w`. */
 function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
   const t = u * DEED[k] / HZ;
@@ -85,6 +87,16 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     const load = swell(u, .04, .34, .4, LANDS), through = swell(u, .42, .62, .7, .96), a = side * (load - through);
     add(p, rig, POSE.low, w * load); add(p, rig, POSE.high, w * through);
     p.headYaw += w * .5 * a; p.neckYaw += w * .34 * a; p.headRoll -= w * .3 * a; p.bend += w * .13 * a; p.roll += w * .035 * a; p.x -= w * .08 * a; p.tailYaw -= w * .5 * a;
+  } else if (k === 'tail') {
+    // Its hips and its head go one way as the tail is drawn the other, then it all comes round at once, the tip last. It swings back past the middle and settles.
+    const load = swell(u, .04, .3, .4, .52), through = swell(u, .42, .6, .68, .9), a = w * side * (load - through), b = w * side * (swell(u, .08, .34, .44, .55) - swell(u, .47, .63, .7, .94)), q = u < .72 ? 0 : (u - .72) * 14, ebb = w * side * Math.exp(-q * .7) * Math.sin(q);
+    p.y -= .06 * w * (load + through); p.x += .12 * a; p.bend -= .2 * a; p.twist += .05 * a; p.roll += .05 * a; p.headYaw += .34 * a; p.neckYaw += .24 * a; p.jaw += .5 * w * through;
+    p.tailYaw += 1.45 * b - .3 * ebb; rig.lash += .8 * b - .2 * ebb; p.tail += .14 * w * (load + through); p.curl -= .2 * w * through;
+  } else if (k === 'stomp') {
+    // It sinks, throws its whole front end up over the hind legs, hangs there a moment and comes down with all of it.
+    const crouch = swell(u, .02, .12, .16, .28), up = reared(u), q = t - LANDS * DEED.stomp / HZ, ring = q < 0 ? 0 : Math.exp(-q * 6) * Math.sin(q * 17), sink = q < 0 ? 0 : Math.exp(-(((q - .05) / .09) ** 2));
+    p.y += w * (.17 * up - .09 * crouch - .1 * sink); p.z -= w * .3 * up; p.pitch -= w * (.33 * up - .05 * crouch); p.flex -= w * .1 * up;
+    p.neck -= w * (.24 * up - .2 * crouch - .3 * ring); p.head -= w * (.12 * up - .1 * crouch - .3 * ring); p.jaw += w * (.9 * up - .6 * ring); p.ears += w * .7 * up; p.tail -= w * (.3 * up + .4 * ring); p.curl -= w * .25 * ring; p.pitch += w * .05 * ring;
   } else if (k === 'bellow') {
     const breath = swell(u, 0, .16, .18, .3), cry = swell(u, .14, .3, .7, .97), shake = cry * Math.sin(t * 15);
     p.breath += w * .035 * breath; p.head += w * .16 * breath; p.neck += w * .12 * breath;
@@ -242,6 +254,7 @@ export class Dornaks {
     if (kind === 'ram' && !dead) { const i = side > 0 ? 0 : 1, step = (n: number, far: number, out: number, home: number) => { const by = far * (out - home), v = shift[n]; v[0] = sin * by; v[2] = cos * by; v[1] = .2 * (Math.sin(Math.PI * out) + .7 * Math.sin(Math.PI * home)); };
       step(i, .34, s(u, .36, .52), s(u, LANDS + .06, LANDS + .15)); step(1 - i, -.3, s(u, LANDS + .15, LANDS + .24), s(u, .86, .97)); // thrown back, it catches itself with one forefoot and then the other
        step(3 - i, -.36, s(u, .05, .21), s(u, .86, .99)); }
+    if (kind === 'stomp' && !dead) for (const i of [0, 1]) shift[i][1] = .84 * reared(Math.max(0, u - (i === (side > 0 ? 0 : 1) ? .008 : 0)));
     steps.gait = 0;
     carry(p, rig, steps, x, z, yaw, tick, seed, busy, shift);
     // Of the bear's walk it keeps the order of things. Its own is stiffer: feet barely lifted, and a weight that lands on every step.

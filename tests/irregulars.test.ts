@@ -96,3 +96,12 @@ test('with nobody left to throw at she lets go of the wall, turns over backwards
     assert.ok(!back && last > .48 && top > from + .05, `${last} ${top} ${from}`); assert.ok(g.us.feet(u) < .1, g.told()); g.step(60); assert.ok(!u.mem.step && u.state !== 'fallen' && u.hp === u.maxHp, g.told());
   } finally { g.free(); }
 });
+
+test('a keg opens a gate, one only cracks mortared stone, and a second on the same spot opens it', () => {
+  const row = (gap: number) => Array.from({ length: 4 }, (_, h) => Array.from({ length: h % 2 ? 6 : 7 }, (_, i) => ['stone', (h % 2 ? -2.4 : -2.88) + i * .96, -2.4]).filter(p => Math.abs(p[1] as number) > gap)).flat();
+  for (const [kegs, opens, gate] of [[1, false, false], [2, true, false], [1, true, true]] as const) {
+    const g = stage(D('timber', [...row(gate ? 1.25 : 0), ...(gate ? [['gate', 0, -2.4]] : [])] as Put[], 'mortar') as Blueprint, [['guard', .6, -4.6]]);
+    // a raider who stays back keeps the battle going
+    try { const u = g.us.recruit('orc', 0, 13); u.hold = 1e9; for (let i = 0; i < kegs; i++) g.us.recruit('powderGoblin', i * .8, 6 + i); const blasts = () => g.log.filter(e => e.type === 'blast').length; g.step(1400, () => blasts() === kegs); assert.equal(blasts(), kegs, g.told()); g.step(150); assert.equal(g.s.nav.path(0, 1, 0, -5, .5, 1, 1).ok, opens, `${kegs} kegs at ${gate ? 'a gate' : 'stone'}: ${g.told()}`); } finally { g.free(); }
+  }
+});

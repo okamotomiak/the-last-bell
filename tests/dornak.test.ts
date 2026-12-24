@@ -127,6 +127,16 @@ test('someone at its face is swept aside, with a warning and a pause before the 
   try { until(s, () => u.deed?.kind === 'toss', 900); const k = s.units.home[0], hp = k.hp, t = u.deed!.start; until(s, () => u.deed?.hit, 100); assert.ok(s.tick - t >= 45); assert.ok(k.hp < hp || Math.hypot(k.x - u.x, k.z - u.z) > 3); assert.ok(Number(u.mem.tossAt) - t >= 300); } finally { s.free(); }
 });
 
+test('it takes whoever comes up behind it with its tail, and stamps on a crowd at its forefeet', () => {
+  const { s, u } = stage(D('timber', []), 0, 8);
+  try {
+    steps(s, 30); const put = (x: number, f: number) => { const o = s.units.recruit('guard', u.x + Math.cos(u.yaw) * x + Math.sin(u.yaw) * f, u.z - Math.sin(u.yaw) * x + Math.cos(u.yaw) * f); o.side = 'home'; o.b.side = 'home'; o.hp = o.maxHp = 20; o.hold = 1e6; return o; };
+    const back = put(.2, -3.2), mate = s.units.recruit('footman', u.x - Math.sin(u.yaw) * 3.2 + Math.cos(u.yaw) * -.9, u.z - Math.cos(u.yaw) * 3.2); mate.hold = 1e6; until(s, () => u.deed?.kind === 'tail', 60); until(s, () => u.deed?.hit, 100); assert.ok(back.hp < 20); assert.match(back.reason, /tail/); assert.doesNotMatch(mate.reason, /tail/, 'not its own');
+    until(s, () => !u.deed, 100); const at = Number(u.mem.tailAt) - s.tick; assert.ok(at > 200, 'a pause before the next');
+    const crowd = [put(-.9, 1.5), put(.9, 1.5), put(1.4, .8)]; until(s, () => u.deed?.kind === 'stomp', 60); until(s, () => u.deed?.hit, 100); assert.ok(crowd.filter(o => o.hp < 20 || o.state === 'fallen').length >= 2, crowd.map(o => o.reason).join()); assert.ok(Number(u.mem.stompAt) - s.tick > 400);
+  } finally { s.free(); }
+});
+
 test('shut away from every wall it can break, it lets its riders down where it stands', () => {
   // a moat too wide for it to cross, from rock to rock
   const { s, u, crew } = stage(D('timber', []), 0, 9, { terrain: [...yard([]).terrain, { c: [0, 1.5, 4], h: [14, 1.5, .5] }] });

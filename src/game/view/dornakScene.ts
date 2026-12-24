@@ -1,4 +1,4 @@
-// The Dornak for filming, one main action at a time: /?gallery&scene=dornak&only=approach|attack|unloading|leaving|death|toss|bellow|charge|graze.
+// The Dornak for filming, one main action at a time: /?gallery&scene=dornak&only=approach|attack|unloading|leaving|death|toss|tail|stomp|bellow|charge|graze.
 // Made up from the same numbers as the rules, without running them.
 import type { V3 } from '../../sim/model.ts';
 import { DECK, DEED, DORNAK_POSE, descent, DOWN, FALLS, KNEELS, BUCKLES, LANDS, NEXT, POSTS, type Deed } from '../../sim/dornak.ts';
@@ -15,7 +15,7 @@ export function dornakScene(g: Show, only: string) {
     unloading: [[-2, 'walk'], [1, 'kneel'], [1 + T('kneel') + 3 * next + climb, 'rise'], [1 + T('kneel') + 3 * next + climb + T('rise'), 'settle']],
     leaving: [[-2, 'stand'], [.2, 'settle'], [.2 + T('settle'), 'stroll', -90]],
     death: [[-2, 'walk'], [1.5, 'down']],
-    toss: [[-2, 'stand'], [1, 'toss'], [4, 'toss']], bellow: [[-2, 'stand'], [1, 'bellow'], [4.5, 'bellow']], charge: [[-2, 'charge']], graze: [[-2, 'stand']],
+    toss: [[-2, 'stand'], [1, 'toss'], [4, 'toss']], tail: [[-2, 'stand'], [1, 'tail'], [4, 'tail']], stomp: [[-2, 'stand'], [1, 'stomp'], [4.5, 'stomp']], bellow: [[-2, 'stand'], [1, 'bellow'], [4.5, 'bellow']], charge: [[-2, 'charge']], graze: [[-2, 'stand']],
   } as Record<string, Step[]>)[only] ?? [[-2, 'stand']];
   // one step at a time, the way the rules would leave it
   const path: { x: number; z: number; yaw: number; code: number; sunk: number; what: Step[1] }[] = [], start = ({ approach: -7, attack: -1.2, unloading: -3, death: -2, charge: -9 } as Record<string, number>)[only] ?? 0;

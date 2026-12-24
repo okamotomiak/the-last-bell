@@ -23,7 +23,7 @@ export const RAIDERS: Record<Fighter, Who> = {
   stealthGrappler: { name: 'Grappler', many: 'grapplers', line: 'Crawls up unseen and climbs a rope where nobody stands watch. Carries three knives. Cut the rope while they climb.' },
   mountedArcher: { name: 'Mounted archer', many: 'mounted archers', line: 'Circles out in the open and shoots on the move. Narrow ground stops the horse.' },
   batSwarm: { name: 'Bat swarm', many: 'bat swarms', line: 'Flies in the faces of archers who stand close together and spoils a volley. It hardly hurts anyone.' },
-  powderGoblin: { name: 'Powder goblin', many: 'powder goblins', line: 'Runs at a crowd with a keg on its back. One hit in time puts the fuse out.' },
+  powderGoblin: { name: 'Powder goblin', many: 'powder goblins', line: 'Runs at a crowd or a weak wall with a keg on its back. One hit in time puts the fuse out.' },
   siegeGiant: { name: 'Siege giant', many: 'siege giants', line: 'Picks up loose stone and throws it at the next wall. Hurt it while it lifts and it drops the stone. Clear the rubble.' },
   necromancer: { name: 'Necromancer', many: 'necromancers', line: 'Rings a cracked bell to raise the fallen of both sides, each once. Any hit breaks the ringing off.' },
   harpy: { name: 'Harpy', many: 'harpies', line: 'Carries off an archer or guard who stands alone. Keep them in pairs.' },

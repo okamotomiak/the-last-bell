@@ -11,7 +11,7 @@ const { smoothstep: s, clamp } = T.MathUtils, TAU = Math.PI * 2;
 /** The rail round the platform, measured from the recorded body: how far to the side, behind, ahead, and how high. */
 export const RAIL = [.75, DECK + HIGH - .03, -1.25, .45] as const;
 /** While its rules have them hold on: from and to which part of a deed. */
-const HOLD: Partial<Record<Deed, [number, number]>> = { ram: [.3, .85], toss: [.3, .8], bellow: [0, .6], kneel: [0, .97] };
+const HOLD: Partial<Record<Deed, [number, number]>> = { ram: [.3, .85], toss: [.3, .8], tail: [.02, .9], stomp: [.02, .85], bellow: [0, .6], kneel: [0, .97] };
 /** What a beast is doing under them. */
 export interface Under { id: string; deed?: Deed; u: number; /** seconds dead, or -1 */ dead: number; phase: number; going: number }
 /** Their own ways: at the front rail with both hands, down on one knee with one hand on the side and the bow held in, and low at the back with the arms spread.
