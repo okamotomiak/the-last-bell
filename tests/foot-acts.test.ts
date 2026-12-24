@@ -98,6 +98,11 @@ test('she comes round to the leap instead of facing another way at once', async 
   const yaws: number[] = []; await drawn('stealthGrappler', 60, t => [t < 30 ? 0 : 1, t < 30 ? ANIM.wall : ANIM.leap, t < 30 ? 0 : (t - 30) / 94], (t, w) => yaws.push(w.yaw + w.behind));
   const most = Math.max(...yaws.slice(5).map((y, i, a) => i ? Math.abs(y - a[i - 1]) : 0)); assert.ok(most < .2, `she turns ${most.toFixed(2)} in one tick`); assert.ok(Math.abs(yaws.at(-1)! - 1) < .1, 'and gets there');
 });
+test('running she pushes off behind her, she does not pick up a bent leg from under her hips', async () => {
+  const art = new PeopleArt(), walk = newWalk(), m = new Matrix4(); await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>).stealthGrappler.load('stealthGrappler'); const back = [0, 0];
+  for (let t = 1; t < 200; t++) { walk.d = t * 2.6 / 60; for (const x of art.all) x.begin(); pen.reset(); art.draw('stealthGrappler', m.makeTranslation(0, 0, walk.d), ANIM.move, 0, 2.6, walk, t / 60, 1 / 60, .41, 1, 0, 0, .94, [], t); if (t > 80) walk.feet.forEach((f, i) => { back[i] = Math.max(back[i], walk.d - f.z); }); }
+  for (const b of back) assert.ok(b > .3, `a boot gets ${b.toFixed(2)} m behind her`);
+});
 test('an arrow in a cloth coat does not ring on metal', () => { for (const [type, name] of [['necromancer', 'thud'], ['guard', 'clash']]) assert.equal(soundOf({ type: 'hurt', id: `${type}-1`, observed: '' } as never, type)![0], name); });
 test('the grappler goes up the rope by pulls, and no part of a leg goes through the wall as she gets over it', () => {
   const y: number[] = []; for (let t = 0; t < 63; t++) { act('stealthGrappler', ANIM.work, .1 + t * .0083); y.push(J[HY] + t * .0175); } const v = y.slice(1).map((a, i) => (a - y[i]) * 60), runs = v.map((_, i) => v.slice(i).findIndex(a => a > .45)), rest = Math.max(...runs); assert.ok(rest > 7, `she rests for ${rest} ticks`); assert.ok(Math.max(...v) > 1.7, `and pulls at ${Math.max(...v).toFixed(1)} m/s`);

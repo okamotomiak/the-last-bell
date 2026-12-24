@@ -78,7 +78,7 @@ function sapper(code: number, p: number, gait: number, amp: number) {
   sway(lean);
 }
 /** Running she drives with her arms, bent at the elbow, each against the leg of its side: what everybody's arms do, only much more of it. */
-function drives(by: number) { for (const [x, e, z] of [[RX, RE, -.12], [LX, LE, .12]]) { const s = J[x] + .07; J[x] += (3.4 * s - .06) * by; J[e] += (-.55 + 1.2 * s) * by; J[x === RX ? RZ : LZ] = mix(J[x === RX ? RZ : LZ], z, by); } }
+function drives(by: number) { for (const [x, e, z] of [[RX, RE, -.12], [LX, LE, .12]]) { const s = J[x] + .07; J[x] += (3.1 * s - .06) * by; J[e] += (-.25 + .9 * s) * by; J[x === RX ? RZ : LZ] = mix(J[x === RX ? RZ : LZ], z, by); } }
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.5 + seed * 20);
   if (code === ANIM.move) { drives(seg(amp, .5, .9)); giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); return waits(p > .9 ? 1 /* only just up over the edge */ : 1 - seg(amp, .1, .4), time); }

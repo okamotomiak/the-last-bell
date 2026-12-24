@@ -200,9 +200,12 @@ export function tread(w: Stride, far: number, speed: number, seconds: number, ty
     brake: how hard they pull up. bad: the leg that is in trouble, 0 right, which drags, stays stiff, lets the hip drop and is hurried off the ground (warp).
     flat: how much of the bounce is gone. limp: how far a neck that holds nothing lets the head drop after each step.
     pump: how much further an arm with nothing in it goes to and fro, in radians for each metre between the boots.
-    quick: so many strides a second that a boot has no time to be carried to a new spot, only to be swung there. */
-export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0, pump: 0, quick: 0 };
+    quick: so many strides a second that a boot has no time to be carried to a new spot, only to be swung there.
+    push: how much further back a boot stays on its toe before it leaves the ground, so that ankle, knee and hip open behind the runner. */
+export const own = { pitch: 0, nod: 0, roll: 0, wind: 0, rock: 0, wide: 0, dip: 0, loll: 0, swing: 1, brake: 0, bad: -1, drag: 0, stiff: 0, drop: 0, warp: 0, flat: 0, limp: 0, pump: 0, quick: 0, push: 0 };
 const ASIDE = new T.Vector3(1, 0, 0);
+/** How far the boot is into that, and out of it again as the leg folds up and swings through. The left one leaves the ground as the recorded dash begins over. */
+const pushes = (phase: number, right: boolean) => { const x = (phase + (right ? .87 : .37)) % 1; return T.MathUtils.smoothstep(x, 0, .22) * (1 - T.MathUtils.smoothstep(x, .22, .42)); };
 /** How much of that each part of the trunk takes. */
 const BENDS: Partial<Record<string, number>> = { spine1: .35, spine2: .7, neck: .8 };
 
@@ -359,6 +362,7 @@ export class Gait {
     sample(phase + early, speed, shares, step, this.stand, arms);
     // The body lurches on as far as the legs are early, over boots that stay where they are.
     if (early) { const lurch = early * strideOf(shares, speed) * step; row[2] += lurch; row[5] += lurch; row[8] += lurch; }
+    const offR = own.push && pushes(phase, true), offL = own.push && pushes(phase, false); row[5] -= own.push * offR; row[8] -= own.push * offL; row[4] -= .18 * own.push * offR; row[7] -= .18 * own.push * offL;
     const reach = row[5] - row[8], wind = -own.wind * reach, rock = own.rock * reach;
     row[3] -= own.wide; row[6] += own.wide;
     if (own.bad >= 0) {
@@ -386,6 +390,7 @@ export class Gait {
       Q.fromArray(row, Qs[s]);
       const bend = !arms || s === 'pelvis' || Qs[s] >= LEGS ? 0 : BENDS[s] ?? 1;
       if (bend) Q.premultiply(Q4.setFromEuler(euler.set(own.pitch * bend - (s === 'head' ? own.nod - own.limp * Math.sin(4 * Math.PI * phase - 1.2) : 0), wind * (s === 'head' ? .15 : bend), (own.roll + rock) * bend + (s === 'head' ? own.loll + 1.1 * own.limp * Math.sin(2 * Math.PI * phase - 1.2) : 0))));
+      if (own.push && Qs[s] >= Qs.ftR) Q.premultiply(Q4.setFromAxisAngle(ASIDE, .12 * (s.endsWith('L') ? offL : offR)));
       if (own.pump && Qs[s] >= Qs.uaR && Qs[s] < LEGS) Q.premultiply(Q4.setFromAxisAngle(ASIDE, (s.endsWith('L') ? -1 : 1) * own.pump * reach));
       const share = !turned ? 0 : s === 'pelvis' || Qs[s] >= LEGS ? 1 : s === 'spine1' ? .7 : s === 'spine2' ? .35 : 0;
       return share ? Q.premultiply(Q4.setFromAxisAngle(UP, turned * share)) : Q;
