@@ -51,8 +51,8 @@ export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='
   (isRaiderKind(kind) && kind!=='bowman' && kind!=='orcbow'));
 export const COMPANIES = [
   { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight'] },
-  { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'torch', 'crew', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm'] },
-  { name: 'Fantasy', kinds: ['orc', 'orcbow', 'warg', 'troll', 'golem', 'dornak', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern'] },
+  { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'torch', 'crew', 'dornak', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm'] },
+  { name: 'Fantasy', kinds: ['orc', 'orcbow', 'warg', 'troll', 'golem', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern'] },
   { name: 'Undead', kinds: ['zombie', 'zombear'] },
 ] as const satisfies readonly { name: string; kinds: readonly Fighter[] }[];
 export const FIGHTERS: Fighter[] = COMPANIES.flatMap<Fighter>(c => c.kinds);

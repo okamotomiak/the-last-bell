@@ -12,6 +12,8 @@ export interface Recording {
   id: number;
   /** Joins tied again while it ran → the tick, so a mended join is not drawn broken. */
   retied?: Record<string, number>;
+  /** Actual pack purchases, saved with the wave even after the next one starts. */
+  ammoSpent?: number;
   /** attempt number in this yard */
   n?: number;
   /** simulator: the rules of this run, in words */
@@ -112,6 +114,15 @@ export const newRecording = (id: number, blueprint: Blueprint, scenario: Scenari
   result: null,
   ended: false,
 });
+// The worker can be ahead of the playhead. Count only purchases already seen.
+export function ammoSpentAt(r: Pick<Recording, 'events'>, tick: number) {
+  return r.events.reduce((sum, e) => e.other === 'ammo' && e.tick <= tick ? sum + (e.power ?? 0) : sum, 0);
+}
+
+export function creditsAt(r: Pick<Recording, 'scenario' | 'events'>, tick: number) {
+  return Math.max(0, Math.floor((r.scenario.supply?.credits ?? 0) - ammoSpentAt(r, tick)));
+}
+
 export const headTick = (r: Recording) => (r.frames.length ? r.frames[r.frames.length - 1].tick : 0);
 
 export function frameAt(r: Recording, tick: number): number {

@@ -10,13 +10,14 @@ import { timeOf } from '../../sim/tune.ts';
 import { humanName, namesIn } from '../names.ts';
 import { moodletsAt, signs, type MoodIcon } from '../moodlets.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { attackCost, defenseCost } from '../siege.ts';
 import { cost, isBow, isTrap, isKind, label, pieceLabel, type EngineType, type UnitKind } from '../../sim/model.ts';
 import { fellShort } from '../../sim/goals.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
 import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { again, jump, saveFilm } from '../actions.ts';
 import { canFilm } from '../share.ts';
-import { alive, ropeReleased, diff, frameAt, noteAt, rootId, deeds, isFailure, logsSpent, hpAt, summarize, placeAt, type Recording } from '../recording.ts';
+import { alive, ammoSpentAt, ropeReleased, diff, frameAt, noteAt, rootId, deeds, isFailure, logsSpent, hpAt, summarize, placeAt, type Recording } from '../recording.ts';
 import { summarizeEvents } from '../../sim/simulator.ts';
 import { treatment } from '../trials.ts';
 import { MANY, squadOf } from '../squad.ts';
@@ -35,14 +36,32 @@ import { EV, eventIcon, toneOf, SquadControls } from './Run.tsx';
 const when = (tick: number) => { const t = clockAt(tick); return t < 0 ? 'start' : t >= 180 ? clock(t) : t.toFixed(1); };
 const StepRow = ({ s, lead, r }: { r: Recording; s: Step; lead?: string }) => <button type="button" className="step" onClick={() => jump(s)}><Icon n={EV[s.icon] ?? 'dot'} size={20} className={toneOf({ type: s.icon })} /><span>{lead && <small>{lead}</small>}{namesIn(s.text, r)}{s.why && <small>Likely cause: {namesIn(s.why, r)}</small>}</span><i className="num">{when(s.tick)}</i></button>;
 const nextOf = (sid: string) => (CHALLENGES.includes(sid) ? CHALLENGES[CHALLENGES.indexOf(sid) + 1] : undefined);
+function SandboxCredits({ r }: { r: Recording }) {
+  const a = attackCost(r.scenario), d = defenseCost(r.blueprint);
+  return <section className="tally">
+    <h3>Credits at the start</h3>
+    <dl>
+      <div><dt>Attackers</dt><dd>{a.total}</dd><dd className="dim">Troops {a.troops} · Engines &amp; crew {a.engines}</dd></div>
+      <div><dt>Defenders</dt><dd>{d.total}</dd><dd className="dim">Troops {d.troops} · Construction {d.construction}</dd></div>
+    </dl>
+  </section>;
+}
 function Why({ r }: { r: Recording }) {
-  const { sid, set, cinema, sv, filming } = usePick('sid', 'set', 'cinema', 'sv', 'filming'), m = modeOf(sid), won = !!r.result?.won, chain = useMemo(() => whyFell(r), [r]), first = useMemo(() => firsts(r), [r]), next = nextOf(sid), h = m === 'survival' ? sv?.history.at(-1) : null;
+  const { sid, set, cinema, sv, filming, log } = usePick('sid', 'set', 'cinema', 'sv', 'filming', 'log'), m = modeOf(sid), won = !!r.result?.won, chain = useMemo(() => whyFell(r), [r]), first = useMemo(() => firsts(r), [r]), next = nextOf(sid);
+  const wave = m === 'survival' ? log.find(line => line.n === r.n)?.wave : undefined;
+  const h = wave ? sv?.history[wave - 1] : undefined;
+  const ammo = m === 'survival' && r.scenario.supply && r.result
+    ? r.ammoSpent ?? ammoSpentAt(r, r.result.tick) : undefined;
   const stars = m === 'challenge' && !r.scenario.convoy ? <ul className="wants">{starsOf(r).map((x, i) => <li key={i} data-got={x.got}><Star on={x.got} size={18} /> {x.text}</li>)}</ul> : null;
   return (
     <>
+      {m === 'sandbox' && <SandboxCredits r={r} />}
       {m === 'challenge' && <Budget s={r.scenario} bp={r.blueprint} />}
       {r.scenario.convoy && r.result && <p className={won?'good':'dim'}>{carts(r.scenario,timeOf(r.result.tick)).cleared} of {r.scenario.convoy} carts made it through. {won?(sid===ABBEY?'The monks have joined you.':chapter(sid)===4?'The Thornwild lies ahead.':'The next stretch of road is open.'):'Rebuild to try this crossing again.'}</p>}
       {won && stars}
+      {ammo !== undefined && <p className="earned" title="Credits paid for new ammo packs this wave. Unused rounds carry over.">
+        <Icon n="coin" size={18} /> Ammo cost · <b className="num">{ammo}</b> {ammo === 1 ? 'credit' : 'credits'}
+      </p>}
       {h?.won && <p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits. {h.down} down, {h.wrecked} wrecked, {h.lost} {h.lost === 1 ? 'piece' : 'pieces'} lost.</p>}
       {m === 'simulator' && <Versus />}
       {chain.length > 0 ? <><h3>{fellShort(r.result?.reason) ? 'What was missing' : 'Why it was lost'}</h3><ol className="chain">{chain.map((s, i) => <li key={i}><StepRow r={r} s={s} /></li>)}</ol></> : <><h3>{won ? 'What gave way' : 'What happened first'}</h3>{first.broke ? <StepRow r={r} s={first.broke} lead="Broke first" /> : <p className="dim">Nothing broke.</p>}{first.moved && <StepRow r={r} s={first.moved} lead="Moved first" />}</>}
@@ -91,7 +110,7 @@ function Runs({ r }: { r: Recording }) {
         <table className="versus"><thead><tr><th /><th>{say(other)}</th><th>This run</th></tr></thead><tbody>{rows.map(x => <tr key={x[0]}><th>{x[0]}</th><td>{x[1]}</td><td>{x[2]}</td></tr>)}</tbody></table>
         <p className="dim">{d.length ? `Changed: ${d.slice(0, 6).join(', ')}${d.length > 6 ? ` and ${d.length - 6} more` : ''}.` : 'The same castle.'}</p><button type="button" className="btn" onClick={() => watch(other)}><Icon n="play" size={18} /> Watch {say(other).toLowerCase()}</button></section> : <p className="dim">Run this yard again to compare two attempts.</p>}
       <h3>Your notes</h3><textarea key={sid} defaultValue={note} maxLength={2000} rows={3} placeholder="What to try next" aria-label="Notes for this yard" onBlur={e => { set({ note: e.target.value }); keep(`note:${sid}`, e.target.value); }} />
-      {log.length > 0 && <><h3>History</h3><ol className="log">{log.slice().reverse().map(x => { const rec = runs.find(y => y.n === x.n); return <li key={x.n}><b className="num">{x.n}</b><span>{x.wave ? `Wave ${x.wave}. ` : ''}{x.won ? 'Held' : x.reason}<small>{m === 'long' ? `Held for ${clock(x.seconds)}` : `${x.cost} credits, ${x.seconds} s`}{x.stars ? `, ${x.stars} ${x.stars === 1 ? 'star' : 'stars'}` : ''}</small></span>{rec && rec !== r && <B n="play" label={`Watch run ${x.n}`} go={() => watch(rec)} />}</li>; })}</ol></>}
+      {log.length > 0 && <><h3>History</h3><ol className="log">{log.slice().reverse().map(x => { const rec = runs.find(y => y.n === x.n); return <li key={x.n}><b className="num">{x.n}</b><span>{x.wave ? `Wave ${x.wave}. ` : ''}{x.won ? 'Held' : x.reason}<small>{m === 'long' ? `Held for ${clock(x.seconds)}` : `${x.cost} credits, ${x.seconds} s`}{x.ammoSpent !== undefined && ` · Ammo ${x.ammoSpent} ${x.ammoSpent === 1 ? 'credit' : 'credits'}`}{x.stars ? `, ${x.stars} ${x.stars === 1 ? 'star' : 'stars'}` : ''}</small></span>{rec && rec !== r && <B n="play" label={`Watch run ${x.n}`} go={() => watch(rec)} />}</li>; })}</ol></>}
     </>
   );
 }

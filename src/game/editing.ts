@@ -1,5 +1,6 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
+  lockedCastle,
   cableError, fasteningMembers, wireError,
   suspensionError, canRound, roundStone, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, nextSet, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
   type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type FieldKind, type V3,
@@ -214,7 +215,7 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
 }
 export function suspensionPreview(parts: Piece[], bp: Blueprint, sc: Scenario): Ghost[] {
   const all = [...bp.pieces];
-  let error: string | null = sc.fixed || !sc.allowed.includes('logroll') ? 'No suspended traps here' : null;
+  let error: string | null = lockedCastle(sc) || !sc.allowed.includes('logroll') ? 'No suspended traps here' : null;
   for (const p of parts) {
     if (!sc.allowed.includes(p.kind)) error ??= 'Load unavailable in this yard';
     error ??= placementError(p,all,sc,bp.rubble);
