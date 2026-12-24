@@ -4,8 +4,8 @@
 import type { V3 } from './model.ts';
 import { label } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
-import { ballistic, clamp, v, yawQ, qo, wrap } from './math.ts';
-import { isPiece, type Body } from './sim.ts';
+import { ballistic, clamp, qinv, qo, rot, v, wrap, yawQ } from './math.ts';
+import { isPiece, type Body, type Simulation } from './sim.ts';
 import { breakable } from './golem.ts';
 import { chopTime, nearest } from './raiders.ts';
 import { fallHurts } from './zombear.ts';
@@ -17,7 +17,7 @@ export const DOES = { crawl: ANIM.wall, cast: ANIM.roof, rope: ANIM.work, knife:
 export const TAKES = { cast: 84, knife: 66, alight: 48, fuse: 60, lift: 130, hurl: 76, ring: 170, cut: 50 } as const;
 /** The goblin throws itself at them for the last half second of its fuse. */
 export const LEAPS = 30;
-const HIT = .55, KNIVES = 3, BLAST = 2.7, /** how far a keg breaks what is built, and how much of a piece right beside it goes */ BREACH = 2.4, BITS = 1.7, KEG = { stone: .85, wood: 1.7 }, SPOT = 1.05, CLIMB = 1.05;
+const HIT = .55, KNIVES = 3, BLAST = 2.7, /** how far a keg reaches what is built, its push on a square metre of face right beside it, and the wear it leaves */ BREACH = 3, PUSH = 17000, /** the fastest it throws anything, m/s */ FLING = 13, KEG = { stone: .42, wood: .85, gate: 1.7 }, SPOT = 1.05, CLIMB = 1.05;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 const step = (us: Units, u: Person, s: string) => { u.mem.step = s; u.mem.from = us.sim.tick; };
@@ -180,13 +180,7 @@ export function rush(us: Units, u: Person): boolean {
     if (k < TAKES.fuse) return true;
     m.blown = 1; m.step = null; const p: V3 = [u.x, us.feet(u) + .6, u.z]; S.emit('blast', u.id, `${label(u.id)} blew up`, p, { power: 1 });
     for (const o of [...us.list]) { if (o === u || o.b.gone || o.state === 'down' || o.mem.hidden) continue; const d = Math.hypot(o.x - p[0], (o.y - p[1]) * .7, o.z - p[2]); if (d > BLAST || !S.shots.sees(p, [o.x, o.y, o.z])) continue; const n = 1 - d / BLAST; if (o.type !== 'powderGoblin' || o.side !== u.side) us.hurt(o, n > .45 ? 2 : 1, u.id, 'Caught in the blast', 'blow', undefined, [o.x - p[0], 0, o.z - p[2]]); if (o.hp > 0) { us.push(o, [o.x - p[0], 0, o.z - p[2]], 2 + 2.6 * n, u.id); if (n > .3) us.topple(o, 'Blown off their feet', u.id); } }
-    // it goes through what stands nearest: a gate or a fence at once, mortared stone at the second keg. What breaks close by goes to bits, and the rest is flung on, clear of the gap
-    for (const b of [...S.bodies]) {
-      if (b.gone || b.frame || b.kind === 'unit' || b.kind === 'trap' || b.kind === 'bell') continue; const q = nearest(S, b, p), d = Math.hypot(q[0] - p[0], (q[1] - p[1]) * .3, q[2] - p[2]); if (d > BREACH) continue;
-      const n = 1 - d / BREACH, stone = b.kind === 'stone' || b.kind === 'wedge', broke = S.damage(b, (stone ? KEG.stone : KEG.wood) * n, u.id, 'Blown up', q);
-      const parts = broke ? [S.body(b.id + 'a'), S.body(b.id + 'b')] : [b]; if (broke) for (const o of parts) if (o && !o.gone && far(o.rb.translation(), u) < BITS && S.damage(o, 1, u.id, 'Blown up', q)) parts.push(S.body(o.id + 'a'), S.body(o.id + 'b'));
-      for (const o of parts) if (o && !o.gone && o.rb.isDynamic() && (broke || o.shifted)) { const c = S.pos(o), l = Math.hypot(c[0] - p[0], c[2] - p[2]) || 1, m = o.rb.mass(); o.rb.applyImpulse(v([(c[0] - p[0]) / l * m * 7 * n, m * 2.2 * n, (c[2] - p[2]) / l * m * 7 * n]), true); }
-    }
+    burst(S, p, u.id);
     us.hurt(u, 99, u.id, 'Blown up by its own keg', 'burn'); return true;
   }
   const reach = u.side === 'home' ? 9 : 40, crowd = (o: Person) => us.list.filter(k => k.side !== u.side && able(k) && !k.mem.ride && far(k, o) < 2).length;
@@ -207,6 +201,20 @@ export function rush(us: Units, u: Person): boolean {
 const PALMS = 1.05, CHEST = 2.35, OVER = 4.5;
 const loose = (us: Units, b: Body) => { const S = us.sim; if (b.gone || b.frame || b.fire > .1 || (b.kind !== 'stone' && b.kind !== 'boulder') || (b.kind === 'stone' && !b.shifted) || S.rigged(b)) return false; const p = S.pos(b), m = b.rb.mass(); return m > 25 && m < 1300 && p[1] < 1.1 + S.floor(p[0], p[2], .5) && Math.hypot(...Object.values(b.rb.linvel()) as [number, number, number]) < .6 && !S.links.some(l => l.a === b || l.b === b); };
 const claimed = (us: Units, u: Person, id: string) => us.list.some(o => o !== u && o.type === 'siegeGiant' && o.mem.stone === id && !o.b.gone && o.state !== 'down');
+/** A keg pushes on every face it can see. A joint takes its share of the push before it lets go, so a loose stone flies, a mortared one spends
+ *  most of the push on cracking free, and what stands behind is only hit by what is thrown at it. */
+export function burst(S: Simulation, p: V3, by: string) {
+  const hit = S.bodies.filter(b => !b.gone && !b.frame && !['unit', 'trap', 'bell'].includes(b.kind)).flatMap(b => {
+    const q = nearest(S, b, p), d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d > BREACH || !S.shots.sees(p, q, [b.id])) return [];
+    const c = S.pos(b), l = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) || 1, dir: V3 = [(c[0] - p[0]) / l, (c[1] - p[1]) / l, (c[2] - p[2]) / l], [x, y, z] = b.dims, n = (1 - d / BREACH) ** 2;
+    const f = rot(qinv(S.rotation(b)), dir).map(Math.abs), face = Math.min(1.2, f[0] * y * z + f[1] * x * z + f[2] * x * y); return [{ b, q, dir, n, J: PUSH * n * face }];
+  });
+  for (const { b, q, dir, n, J } of hit) { if (b.gone) continue; let left = J;
+    for (const l of S.links.filter(l => (l.a === b || l.b === b) && !l.cable && l.kind !== 'hook' && l.kind !== 'frame')) { const holds = S.T.mortarShock * S.T.fastenStrength * l.limit / S.T.mortar.limit; if (left < holds) { left = 0; break; } left -= holds; S.release(l, by, J, 'Blown loose'); }
+    const parts = S.damage(b, (b.kind === 'gate' ? KEG.gate : b.kind === 'stone' || b.kind === 'wedge' ? KEG.stone : KEG.wood) * n, by, 'Blown up', q) ? S.bodies.filter(o => !o.gone && o.parent === b.id) : [b];
+    for (const o of parts) if (!o.gone && o.rb.isDynamic() && left) { const j = Math.min(left / parts.length, o.rb.mass() * FLING); o.rb.applyImpulseAtPoint(v([dir[0] * j, (dir[1] + .25) * j, dir[2] * j]), v(parts.length > 1 ? S.pos(o) : q), true); }
+  }
+}
 /** Whatever is in its hands goes wherever they are. */
 function carry(us: Units, u: Person, b: Body, p: number, hurl = 0) {
   const e = (x: number) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); }, y0 = b.dims[1] / 2 + .05, lap = e((p - .3) / .3), chest = e((p - .62) / .3), up = e(hurl / .42), out = e((hurl - .42) / .13);

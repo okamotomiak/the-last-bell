@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { D, posts, stones } from './people.lab.ts';
 import { stage as open, type Man } from './reinforce.lab.ts';
-import { burden, LEAPS, TAKES } from '../src/sim/irregulars.ts';
+import { burden, burst, LEAPS, TAKES } from '../src/sim/irregulars.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import type { Blueprint } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
@@ -97,11 +97,18 @@ test('with nobody left to throw at she lets go of the wall, turns over backwards
   } finally { g.free(); }
 });
 
-test('a keg opens a fence, one only cracks mortared stone, and a second on the same spot opens it', () => {
-  const row = () => Array.from({ length: 4 }, (_, h) => Array.from({ length: h % 2 ? 6 : 7 }, (_, i) => ['stone', (h % 2 ? -2.4 : -2.88) + i * .96, -2.4])).flat();
-  for (const [kegs, opens, fence] of [[1, false, false], [2, true, false], [1, true, true]] as const) {
-    const g = stage(D('timber', (fence ? posts(-2.4) : row()) as Put[], fence ? 'iron' : 'mortar') as Blueprint, [['guard', 1.6, -5]]);
-    // a raider who stays back keeps the battle going
-    try { const u = g.us.recruit('orc', 0, 13); u.hold = 1e9; for (let i = 0; i < kegs; i++) g.us.recruit('powderGoblin', i * .8, 6 + i); const blasts = () => g.log.filter(e => e.type === 'blast').length; assert.ok(!g.s.nav.path(0, 1, 0, -5, .5, 0, 1).ok, 'shut'); g.step(1400, () => blasts() === kegs); assert.equal(blasts(), kegs, g.told()); g.step(150); assert.equal(g.s.nav.path(0, 1, 0, -5, .5, 1, 1).ok, opens, `${kegs} kegs at ${fence ? 'a fence' : 'stone'}: ${g.told()}`); } finally { g.free(); }
+test('one keg opens a fence, and a mortared wall two stones thick holds it', () => {
+  const row = Array.from({ length: 4 }, (_, h) => Array.from({ length: h % 2 ? 6 : 7 }, (_, i) => ['stone', (h % 2 ? -2.4 : -2.88) + i * .96, -2.4])).flat() as Put[];
+  for (const [what, puts, tie, opens] of [['two stones thick', [...row, ...row.map(([k, x]) => [k, x, -2.95] as Put)], 'mortar', false], ['fence', posts(-2.4), 'iron', true]] as const) {
+    const g = stage(D('timber', puts as Put[], tie) as Blueprint, []), way = () => g.s.nav.path(0, 1, 0, -5, .5, 0, 1).ok;
+    try { assert.ok(!way(), `${what} is shut`); burst(g.s, [0, .6, -1.75], 'orc-1'); g.step(300); assert.equal(way(), opens, what); } finally { g.free(); }
   }
+});
+
+test('a keg throws loose stones, only cracks a mortared wall at first, and nothing it hits vanishes', () => {
+  const row = Array.from({ length: 4 }, (_, h) => Array.from({ length: h % 2 ? 6 : 7 }, (_, i) => ['stone', (h % 2 ? -2.4 : -2.88) + i * .96, -2.4])).flat() as Put[];
+  const blow = (tie: null | 'mortar') => { const g = stage(D('timber', row, tie) as Blueprint, []); try { const home = g.s.bodies.filter(b => b.kind === 'stone'), was = new Map(home.map(b => [b.id, g.s.pos(b)])), ties = g.s.links.length; burst(g.s, [0, .6, -1.75], 'orc-1'); g.step(150);
+    const left = g.s.bodies.filter(b => !b.gone && b.kind === 'stone'); for (const b of home) assert.ok(left.some(o => o === b || o.origin === b.id), `${b.id} vanished`);
+    return { far: left.map(b => { const a = was.get(b.id) ?? was.get(b.origin!)!, c = g.s.pos(b); return Math.hypot(c[0] - a[0], c[2] - a[2]); }).filter(d => d > 1.5).length, cracked: ties - g.s.links.length }; } finally { g.free(); } };
+  const loose = blow(null), mortar = blow('mortar'); assert.ok(loose.far >= 4 && loose.far > mortar.far * 1.5, `loose ${loose.far}, mortared ${mortar.far}`); assert.ok(mortar.cracked > 5, `${mortar.cracked} joints cracked`);
 });
