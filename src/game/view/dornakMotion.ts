@@ -36,7 +36,7 @@ const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinc
   flinch: { y: -.05, z: -.06, x: .05, bend: -.1, neck: .1, headYaw: -.22, headRoll: .1, jaw: .8, ears: 1 },
 };
 /** How far it lies over in the end, how many seconds after its flank its head strikes the ground, and how far out from its middle the boards lie. */
-const LEANS = 1.52, NODS = .12, CLEAR = 1.35;
+const LEANS = 1.52, NODS = .2, CLEAR = 1.35;
 /** How long the platform takes to break up, in seconds. */
 const BREAKS = 13 / HZ;
 /** How far whoever it throws as it dies is carried up over the low rail, in metres. */
@@ -177,9 +177,11 @@ function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: num
   return burst;
 }
 /** Shows the platform whole, or the boards it has come apart into. */
-function planks(mesh: AnimalModel, rig: BeastRig, burst: boolean) {
+function planks(mesh: AnimalModel, rig: BeastRig, burst: boolean, /** seconds since it burst */ t = 9) {
   const gone = (j: number) => { const e = mesh.skeleton.bones[j].matrixWorld.elements; for (let k = 0; k < 11; k++) e[k] = 0; };
-  if (burst) gone(rig.id.deck); else for (const b of BOARD) gone(rig.id[b]);
+  // its rail is crushed flat and its floor folds up while the boards come away from it one after the other
+  if (burst && t < BREAKS) { const e = mesh.skeleton.bones[rig.id.deck].matrixWorld.elements, left = 1 - t / BREAKS; for (let k = 0; k < 3; k++) { e[k] *= Math.sqrt(left); e[4 + k] *= .15 + .85 * left; } }
+  else if (burst) gone(rig.id.deck); else for (const b of BOARD) gone(rig.id[b]);
 }
 
 /** The four sides of the rail: which way it faces and runs, where it stands, from where to where. */
@@ -291,12 +293,12 @@ export class Dornaks {
       this.pool.push(item); this.group.add(mesh);
     }
     const { mesh, stamp } = item, o = this.pose(mesh as unknown as Body, b, a, floor, tick, seed, r, idx, ws), { rig } = o; mesh.visible = true;
-    let burst = o.dead >= FALLS / HZ; rig.write(mesh, o.breath); planks(mesh, rig, burst); mesh.position.set(o.x, floor, o.z); mesh.quaternion.setFromAxisAngle(up, o.yaw); mesh.scale.setScalar(1);
+    let burst = o.dead >= FALLS / HZ; rig.write(mesh, o.breath); planks(mesh, rig, burst, o.dead - FALLS / HZ); mesh.position.set(o.x, floor, o.z); mesh.quaternion.setFromAxisAngle(up, o.yaw); mesh.scale.setScalar(1);
     if (o.dead > 0) { // it lies on whatever sticks out furthest
       const under = (all: number[]) => { let y = Infinity; for (const i of all) y = Math.min(y, mesh.getVertexPosition(i, point).y); return y; };
       let low = under(this.props); low += Math.min(0, under(this.legs) - low) * (1 - slack(o.dead));
       mesh.position.y -= Math.min(low + .06, 0) + Math.max(0, low) * s(o.dead, FALLS / HZ * .8, FALLS / HZ);
-      burst = wreck(rig, o.dead, a[8] % 1 > .5 ? 1 : -1, seed, floor - mesh.position.y); rig.write(mesh, o.breath); planks(mesh, rig, burst);
+      burst = wreck(rig, o.dead, a[8] % 1 > .5 ? 1 : -1, seed, floor - mesh.position.y); rig.write(mesh, o.breath); planks(mesh, rig, burst, o.dead - FALLS / HZ);
     }
     mesh.updateMatrix(); this.board(b, a, floor, o, mesh.matrix);
     if (gore && !ghost) { blood.select(b.id, seed); stamp.copy(blood.stamp); } else stamp.setScalar(0);

@@ -120,7 +120,8 @@ test('it kneels in front first, sits back before the ram, shakes its head after 
 test('the platform is drawn whole until it bursts, then every board and post lies flat on the ground on its own', async () => {
   const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), gone = (t: number, n: string) => { const m = s.draw(t); return m.skeleton.bones[s.rig().id[n]].matrixWorld.determinant() < 1e-6; };
   for (const t of [40, 90 + FALLS - 3]) { assert.ok(!gone(t, 'deck')); assert.ok(BOARD.every(n => gone(t, n)), `loose boards show at ${t}`); }
-  assert.ok(gone(90 + FALLS + 2, 'deck')); assert.ok(BOARD.every(n => !gone(90 + FALLS + 2, n)));
+  const left = (t: number) => { const m = s.draw(t); return m.skeleton.bones[s.rig().id.deck].matrixWorld.determinant(); }, whole = left(90 + FALLS - 3), mid = left(90 + FALLS + 6);
+  assert.ok(mid > .1 * whole && mid < .7 * whole, `six ticks after it bursts ${(mid / whole * 100).toFixed(0)}% of it is still one piece`); assert.ok(gone(90 + FALLS + 14, 'deck')); assert.ok(BOARD.every(n => !gone(90 + FALLS + 2, n)));
   s.draw(415); PARTS.forEach(({ half }, i) => {
     const h = half.toArray(), flat = v.set(0, 0, 0).setComponent(h.indexOf(Math.min(...h)), 1).applyQuaternion(s.rig().turn[s.rig().id[BOARD[i]]]).y;
     assert.ok(Math.abs(flat) > .98 || Math.abs(h[0] - h[1]) < .02 || Math.abs(h[0] - h[2]) < .02, `board ${i} stands on its edge: ${flat.toFixed(2)}`); assert.ok(s.joint(BOARD[i]).y < .25, `board ${i} lies ${s.joint(BOARD[i]).y.toFixed(2)} m up`);
