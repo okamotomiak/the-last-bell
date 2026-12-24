@@ -44,7 +44,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     else if (type === 'dornak') { // told of its forefeet only: they carry the weight and are what one looks at
        const big = far(45, 1.3), h = big * Math.min(1, .55 + speed * .2); if (big) { say('beast', h, pan); say('creak', .1 * big, pan, .8); shake(.12 * big * Math.min(2, speed)); } }
     else if (!near) continue;
-    else if (type === 'troll') say('golem-step', hard, pan, 1.05);
+    else if (type === 'troll') say('golem-step', 1.5 * hard, pan, .82);
     else if (type === 'claws') say('rake', (.5 + .3 * Math.random()) * near, pan, .85 + .25 * Math.random()); // claws bite the wall and drag before they hold
     else if (type === 'scales') say('scuff', .3 * soft, pan, 1 + .2 * Math.random()); // a boot finding its foothold on the way down a flank
     else if (type === 'zombear' && speed > 2.5) { if (carries(bounds, near, tick)) { say('bound', .8 * near, pan, .8); say('pound', .9 * near, pan); } }

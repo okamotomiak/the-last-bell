@@ -290,7 +290,7 @@ function stand(p: number, time: number, seed: number) {
   if (J[OZ]) { J[ST] += .3 * own; sway(J[OZ] + (.035 * Math.sin(time * 1.1 + seed * 53) + .05 * own) * (1 - still)); }
   J[RA] = -J[RH] - J[RK]; J[LA] = -J[LH] - J[LK];
   // Everybody breathes, and stands and holds his head a little in his own way.
-  J[TP] += .02 * breath * (1 - .7 * still) + .1 * own * (1 - still); J[TR] += .012 * Math.sin(time * .8 + seed * 40) * (1 - still); J[HP] += .012 * breath - .08 * own; J[GY] += .006 * breath * (1 - still) + still * (.004 * breath + .0015 * Math.sin(time * 23 + seed * 9)); J[GX] += still * .004 * Math.sin(time * 1.3 + seed * 31);
+  J[TP] += .02 * breath * (1 - .7 * still) + .1 * own * (1 - still); J[TR] += .012 * Math.sin(time * .8 + seed * 40) * (1 - still); J[HP] += .012 * breath - .08 * own; J[GY] += .006 * breath * (1 - still) + still * (.004 * breath + (.001 + .006 * seg(p, .44, .54)) * Math.sin(time * 41 + seed * 9)); J[GX] += still * .004 * Math.sin(time * 1.3 + seed * 31);
   J[HW] -= J[TY] * .96; J[TY] -= J[ST];
 }
 /** The people who lead with what is in their hands. The arms follow, see reach. */
@@ -539,8 +539,10 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
       -.68 + .47 * weight + .68 * dip, .64 * (1 - weight) + turn * 1.45);
   }
   if (type === 'troll' && code === ANIM.move) {
-    J[TP] += .19; J[HP] -= .14; J[TR] += s * amp * .115;
-    grip(LOW[0], LOW[1] + J[HY] * .5, LOW[2] + .05 * s * amp, LOW[3] - .06 * s * amp, LOW[4], 0, 1, 0); J[LX] = -.3 - s * .4 * amp; J[LE] = -.55; J[LZ] = .3;
+    // The club hangs from the arm and swings after it like a pendulum, a little behind the step, and the shoulders roll with it.
+    const late = Math.sin(gait - .7) * amp;
+    J[TP] += .19; J[HP] -= .14; J[TR] += s * amp * .17; J[TY] += .2 * late;
+    grip(LOW[0], LOW[1] + J[HY] * .5 + .05 * late * late, LOW[2] + .2 * late, LOW[3] - .42 * late, LOW[4], 0, 1, 0); J[LX] = -.3 - s * .55 * amp; J[LE] = -.55; J[LZ] = .3;
   }
   if (type !== 'zombie') carry(type, code, seed, amp, gait, time);
   if (type === 'zombie') {
@@ -580,10 +582,10 @@ function stunned(e: ArrayLike<number>, by: number, seed: number) {
 }
 /** Knocked over alive, before he lies: the knees give at the first lean and the hips sit down under him, the back rounds against the fall and a free arm goes out. */
 function gives(e: ArrayLike<number>, w: Walk, ticks: number, seed: number, shield: boolean, /** nothing gives under him in the air */ stands: number) {
-  const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, to = seg(1 - tall, .02, .3) * seg(tall, .08, .5), by = stands * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 13)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
-  const back = seg(e[9] / K, -.25, .25), s = seed < .5 ? 1 : -1, k = (i: number, v: number, w = by) => { J[i] += (v - J[i]) * w; };
-  k(HY, mix(-.06, -.4, back), by * Math.sqrt(by)); k(TP, mix(.3, .5, back)); k(HP, mix(-.3, .4, back)); k(TR, .12 * s);
-  k(RH, mix(-.12, -1.15 - .1 * s, back)); k(LH, mix(-.05, -1.05 + .1 * s, back)); k(RK, mix(.5, 1.75, back)); k(LK, mix(.25, 1.6, back));
+  const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, back = seg(e[9] / K, -.25, .25), to = seg(1 - tall, .02, .3) * seg(tall, .08, .5), by = stands * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 13)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
+  const s = seed < .5 ? 1 : -1, k = (i: number, v: number, w = by) => { J[i] += (v - J[i]) * w; };
+  k(HY, mix(-.06, -.52, back), by * Math.sqrt(by)); k(TP, mix(.3, .5, back)); /* seat to the ground first, then the back */ k(HP, mix(-.3, .4, back)); k(TR, .12 * s);
+  k(RH, mix(-.12, -1.42 - .1 * s, back)); k(LH, mix(-.05, -1.32 + .1 * s, back)); k(RK, mix(.5, 2, back)); k(LK, mix(.25, 1.85, back));
   if (!shield) { k(LX, mix(-1.3, -.95, back)); k(LZ, .85); k(LE, -.5); }
 }
 /** Thrown through the air alive nobody is a board: hips and knees fold, first one leg and then the other, the arms beat about and the back rounds. Each does it at his own pace. */
@@ -783,6 +785,12 @@ function handOf(upper: THREE.Matrix4, bend: number) { return V1.set(0, -FA, 0).a
 const OVERHEAD = new THREE.Quaternion(), CHEST = new THREE.Matrix4(), drawn = new THREE.Quaternion();
 /** The sword in its sheath at the left hip, drawn a stretch out of it. */
 const atHip = (out: THREE.Matrix4, bare = 0) => joint(out, PV, .2, .1 + .5 * bare, .1 + .34 * bare, 2.17, -.1, 0);
+/** The empty sheath. Of a man on his knees it swings up at the hip rather than into the ground under him. */
+function sheath(out: THREE.Matrix4, K: number) {
+  atHip(out); const e = out.elements, dip = R0.elements[13] + .03 * K - (e[13] + .72 * e[9]); if (dip <= 0) return out;
+  V1.set(e[8], e[9], e[10]).normalize(); V2.copy(V1); V2.y = clamp(V1.y + dip / (.72 * K), -1, .95); const flat = Math.hypot(V1.x, V1.z) || 1, k = Math.sqrt(1 - V2.y * V2.y) / flat; V2.x *= k; V2.z *= k;
+  T.setFromMatrixPosition(out); out.premultiply(M2.makeRotationFromQuaternion(drawn.setFromUnitVectors(V1, V2))); return out.setPosition(T);
+}
 /** What somebody has in hand, slung on the back out of the way, a sword at the hip. Coming off it, it goes with the hand that has hold of it and turns on the way. */
 function onBack(out: THREE.Matrix4, type: string, L: { right?: string; shield?: string; banner?: unknown }, slung: number, hand: THREE.Matrix4) {
   if (L.right === 'sword') {
@@ -1100,7 +1108,7 @@ function jolt(ws: readonly Wound[], tick: number, locked: boolean) {
 export const buildOf = (type: string, seed: number, scale: number) => (((type === 'villager' ? look[`folk${villagerIndex(seed)}`] : look[type]) ?? look.footman).k ?? 1) * scale;
 /** Worn on the head, so it flies off whole when the head does not. */
 const HATS = new Set<Shape>(['helm', 'kettle', 'greatHelm', 'plume', 'cap', 'straw']);
-const RED = new THREE.Color('#6d0f0d'), DRY = new THREE.Color('#5a0f0d'), CHAR = new THREE.Color('#2b211c');
+const RED = new THREE.Color('#6d0f0d'), CLOT = new THREE.Color('#3d0706'), DRY = new THREE.Color('#5a0f0d'), CHAR = new THREE.Color('#2b211c');
 const DV = new THREE.Vector3(), PW = new THREE.Vector3(), SV = new THREE.Vector3(), QW = new THREE.Quaternion(), YUP = new THREE.Vector3(0, 1, 0), ZF = new THREE.Vector3(0, 0, 1), EW = new THREE.Euler(), NONE: readonly Wound[] = [];
 const R0 = new THREE.Matrix4(), PV = new THREE.Matrix4(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), HR = new THREE.Matrix4(), HL = new THREE.Matrix4(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), O = new THREE.Vector3();
 const SH = new THREE.Matrix4(), GM = new THREE.Matrix4(), INV = new THREE.Matrix4(), BA = new THREE.Matrix4(), BB = new THREE.Matrix4(), T = new THREE.Vector3(), H = new THREE.Vector3(), B1 = new THREE.Vector3(), B2 = new THREE.Vector3(), B3 = new THREE.Vector3(), XA = new THREE.Vector3(1, 0, 0), UA = 0.27, FA = 0.255, H1 = new THREE.Vector3(), BASE = new THREE.Vector3();
@@ -1357,17 +1365,22 @@ export class PeopleArt {
   get all() { return [...Object.values(this.b), this.cord, ...Object.values(this.actors)]; }
   private put(s: Shape, m: THREE.Matrix4, c: THREE.Color | null, j = 1) { if (c) pen.tint(c, j); else pen.r = pen.g = pen.b = 1; this.b[s].put(m); }
   /** Everything that sticks in or is tied round one stretch of a limb. m is the limb, y0 to y1 the stretch, r its thickness. */
-  private marks(part: string, seg: number, m: THREE.Matrix4, y0: number, y1: number, r: number) {
+  private marks(part: string, seg: number, m: THREE.Matrix4, y0: number, y1: number, r: number, deep = 1) {
     for (const w of this.ws) {
       if (w.part !== part || w.tick > this.tick || w.last && !this.last) continue; /* the blow that kills shows as they go down from it, not a moment before */ const k = w.tick * 13 + Math.round(w.yaw * 50), h = hash(k, 3); if (seg >= 0 && +(h > 0.55) !== seg) continue; const y = y0 + (y1 - y0) * hash(k, 5), c = Math.cos(w.pitch), age = this.tick - w.tick;
       DV.set(Math.sin(w.yaw) * c, Math.sin(w.pitch), Math.cos(w.yaw) * c); pen.r = pen.g = pen.b = 1;
       if (w.old) { this.band(m, y, r, w.how === 'burn'); continue; } const stuck = w.how === 'arrow';
       if (stuck) { QW.setFromUnitVectors(YUP, DV); PW.copy(DV).multiplyScalar(-r * 0.25); PW.y += y; pen.r = pen.g = pen.b = 1; this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); }
-      if (w.how === 'burn') { pen.tint(CHAR); this.blot(m, y, r, 0.1); } else if (this.gore) { pen.tint(age > 900 ? DRY : RED); this.blot(m, y, r, (stuck ? 0.06 : 0.1) + Math.min(0.05, age * 0.0002)); if (!stuck && age > 30) { y - 0.1 > y0 && this.blot(m, y - 0.08, r, 0.05); } } else if (!stuck) this.band(m, y, r, false);
+      if (w.how === 'burn') { pen.tint(CHAR); this.blot(m, y, r, 0.1); } else if (this.gore && part === 'head' && !stuck) this.gash(m, y, r, h); else if (this.gore) { pen.tint(age > 900 ? DRY : RED); this.blot(m, y, r, (stuck ? 0.06 : 0.1) + Math.min(0.05, age * 0.0002), deep); if (!stuck && age > 30) { y - 0.1 > y0 && this.blot(m, y - 0.08, r, 0.05, deep); } } else if (!stuck) this.band(m, y, r, false);
     }
   }
   private band(m: THREE.Matrix4, y: number, r: number, dark: boolean) { pen.r = pen.g = pen.b = dark ? 0.75 : 1; QW.identity(); this.b.band.put(M3.multiplyMatrices(m, M3.compose(PW.set(0, y, 0), QW, SV.set(r * 1.14, 0.105, r * 1.14)))); }
-  private blot(m: THREE.Matrix4, y: number, r: number, size: number) { size = Math.min(size, r * 0.8); DV.y *= 0.3; DV.normalize(); QW.setFromUnitVectors(ZF, DV.negate()); PW.copy(DV).multiplyScalar(r * 0.93); PW.y += y; this.b.stain.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.set(size, size * 1.25, size * 0.5)))); }
+  /** A face is small: a cut and what runs down from it, three dark streaks and no patch over all of it. */
+  private gash(m: THREE.Matrix4, y: number, r: number, h: number) {
+    pen.tint(CLOT); const a = Math.atan2(DV.x, DV.z);
+    for (let i = 0; i < 3; i++) { const b = a + (i - 1) * (.26 + .12 * h), long = [.03, .052, .022][i]; DV.set(Math.sin(b), 0, Math.cos(b)); QW.setFromUnitVectors(ZF, DV); PW.copy(DV).multiplyScalar(r * .95).setY(y + .02 * h - long * .7 * i); this.b.stain.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.set(.011 - .002 * i, long, .02)))); }
+  }
+  private blot(m: THREE.Matrix4, y: number, r: number, size: number, /** a chest is not as deep as it is wide */ deep = 1) { size = Math.min(size, r * 0.8); DV.y *= 0.3; DV.normalize(); QW.setFromUnitVectors(ZF, DV.negate()); PW.copy(DV).multiplyScalar(r * 0.93); PW.z *= deep; PW.y += y; this.b.stain.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.set(size, size * 1.25, size * (deep < 1 ? .25 : .5))))); }
   private killers = new Map<string, Wound[]>(); private read?: readonly Wound[]; private seen = -1;
   /** What a log, a deck or a rock carries away from those it crushed. d is half its size. */
   smears(id: string, r: Recording, tick: number, p: THREE.Vector3, q: THREE.Quaternion, d: readonly number[], rock: boolean) {
@@ -1934,7 +1947,7 @@ export class PeopleArt {
     else if (actor) actor.bone(0, PV);
     else this.put(L.torso ?? 'torso', PV, cloth, j);
     pen.bite = bite;
-    this.marks('body', -1, PV, 0.12, 0.44, 0.17);
+    this.marks('body', -1, PV, 0.12, 0.44, 0.17, .66);
     for (const x of L.X) {
       if (actor && !wornGear.has(x.s)) continue;
       if (x.s === 'tabard' || x.s === 'apron') pen.bite = hem;
@@ -2094,7 +2107,7 @@ export class PeopleArt {
       }
       if (down && floor !== undefined && !caught && (r || !holding)) bend = offFloor(M1, s, shoulder, bend, floor, K);
       if (!r && holding) {
-        T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV); if (w.slung) T.lerp(handOf(M1, bend), seg(w.slung, .2, .9));
+        T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV); if (w.slung) T.lerp(handOf(M1, bend), seg(w.slung, .55, .97));
         bend = reach(M1, PV, s, T, shoulder, landed, 0, duel?.ready);
       }
 
@@ -2198,7 +2211,7 @@ export class PeopleArt {
       M3.setPosition(O.setFromMatrixPosition(HR));
       this.put('sword', M3, null);
     } else if (L.right && !(code === ANIM.crank)) { if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * (code === ANIM.shoot ? clamp(P[GS], 0, 1.05) : code === ANIM.move ? 1 : 0)); if ((!w.slung || L.right !== 'hammer' || code === ANIM.repair) && !lying?.old) this.put(L.right, lying ? HR : arms, null); pen.bite = bite; }
-    if (L.right === 'sword' && !halved) this.put('scabbard', atHip(M3), null);
+    if (L.right === 'sword' && !halved) this.put('scabbard', sheath(M3, K), null);
     if (code === ANIM.capture && bell) {
       V1.setFromMatrixPosition(HR); V2.setFromMatrixPosition(HL);
       pen.tint(CORD);

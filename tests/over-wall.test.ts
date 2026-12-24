@@ -154,6 +154,9 @@ test('across a broad top he hurries on hands and feet, sits on the edge no longe
     const { e, w, seen } = await crossing(r, id), way = [...(w.painter.overWall as unknown as { ways: Map<unknown, { wide: number; off: number; top: number; z: number } | null> }).ways].find(([k]) => k === e)![1]!, over = seen.filter(s => s.d.hips.y > way.top + .2 && s.tick < way.off);
     let high = 0, knees = 0, n = 0; for (const { d } of over) if (way.z - d.hips.z > .55 && way.z - d.hips.z < way.wide - .65) { n++; high = Math.max(high, ...d.hands.map(h => h.y - way.top)); if (d.knees.every(k => k.y > way.top + .1)) knees++; }
     assert.ok(n > 10 && high > .1 && knees > .4 * n, `${id}: ${way.wide.toFixed(2)} m wide, hands ${high.toFixed(2)} m up at most, knees off the ground on ${knees} of ${n} ticks`);
+    // One hand at least stands still on the stone while the hips go on over it, instead of both sliding along.
+    let slid = 0; for (let i = 1; i < over.length; i++) { const at = way.z - over[i].d.hips.z; if (over[i].tick - over[i - 1].tick !== 1 || at < 0 || at > way.wide - .65 || Math.abs(over[i].d.hips.z - over[i - 1].d.hips.z) < .012) continue; if (Math.min(...over[i].d.hands.map((h, j) => Math.hypot(h.x - over[i - 1].d.hands[j].x, h.z - over[i - 1].d.hands[j].z))) > .013) slid++; }
+    assert.ok(slid < 5, `${id}: both hands slide along on ${slid} ticks`);
     // Let go at the height of the edge, not lowered to arm's length first; belly down he hangs still for a moment.
     const at = seen.findIndex(s => s.tick >= way.off), y = (i: number) => seen[at + i].d.hips.y; assert.ok(y(0) > way.top || Math.abs(y(0) - y(-8)) < .04, `${id} is still being let down as he lets go`);
     assert.ok(y(-10) - y(0) < .06, `${id} sinks ${(y(-10) - y(0)).toFixed(2)} m before he lets go`); spots.push(seen[at + 30].d.hips.x - seen[at].d.hips.x);

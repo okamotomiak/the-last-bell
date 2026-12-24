@@ -229,8 +229,8 @@ export class LadderGrips {
     point.setFromMatrixPosition(m).addScaledVector(right, rails.side * (BESIDE + rails.aside) * over); point.y -= BELOW * ease((rails.tuck - .3) / .7);
     along.addScaledVector(right, rails.side * rails.skew * over).normalize(); right.crossVectors(up, along).normalize(); normal.crossVectors(right, along);
     // It rides up and down with their steps, one end after the other. Told by where it is, so that it lies still when they stand.
-    const step = (point.x * .6 + point.z) * 9; point.y += .022 * over * Math.sin(step);
-    along.y += .014 * over * Math.sin(step * .5 + 1); along.normalize(); normal.crossVectors(right, along);
+    const step = (point.x * .6 + point.z) * 9; point.y += .045 * over * Math.sin(step);
+    along.y += .032 * over * Math.sin(step * .5 + 1); along.normalize(); normal.crossVectors(right, along);
     right.multiplyScalar(Math.cos(turn)).addScaledVector(normal, -rails.side * Math.sin(turn) * (normal.y < 0 ? -1 : 1));
     m.makeBasis(right, along, normal.crossVectors(right, along)).setPosition(point);
   }

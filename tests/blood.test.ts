@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import * as T from 'three';
 import type { Wound } from '../src/sim/wounds.ts';
 import { Batch } from '../src/game/view/batch.ts';
@@ -155,4 +155,15 @@ test('drops of blood are on the ground within two thirds of a second, and none i
   const burst = (s: number) => { ys.length = p.fragments = 0; p.chips([0, 1.4, 0], s, 7, 30, cBLOOD, 1.7, .03); return ys; };
   assert.equal(burst(-.05).length, 0); assert.ok(burst(.02).length > 20); const lying = burst(.5).filter(y => y < .1).length; assert.ok(lying > 5, `${lying} lie there after half a second`);
   const late = burst(.66); assert.ok(late.every(y => y < .1), `still ${Math.max(...late)} m up`); assert.ok(burst(1).length === 0, 'by then they are part of the stain');
+});
+test('a bite in the face leaves streaks, it does not paint the whole face red', async () => {
+  const { watch } = await import('./over-wall.lab.ts'), { RAPIER } = await import('./lab.ts'), { Simulation } = await import('../src/sim/sim.ts'), { newRecording } = await import('../src/game/recording.ts');
+  const { bp, scenario } = JSON.parse(readFileSync(new URL('./horde-yard.json', import.meta.url), 'utf8')), sim = new Simulation(RAPIER, bp, scenario, {});
+  for (let i = 0; i < 480; i++) sim.step(); const r = Object.assign(newRecording(1, bp, scenario), sim.drain()); sim.free();
+  const hit = r.wounds!.find(w => w.id === 'guard-01' && w.part === 'head')!; assert.ok(hit);
+  const w = await watch(r, 'guard-01'), people = w.painter.people as never as { gore: boolean; b: { stain: { put(m: T.Matrix4): void } } }, put = people.b.stain.put; people.gore = true; const all: T.Matrix4[] = [];
+  people.b.stain.put = function (m, ...x) { all.push(m.clone()); return put.call(this, m, ...x); };
+  w.see(hit.tick + 34); all.length = 0; const head = w.see(hit.tick + 35)!.head.setY(0), at = new T.Vector3(); let seen = 0;
+  for (const m of all) if (at.setFromMatrixPosition(m).y > 1.45 && at.setY(0).distanceTo(head) < .25) { seen++; assert.ok(at.setFromMatrixScale(m).x * at.y < .001, `a patch of ${at.x.toFixed(2)} by ${at.y.toFixed(2)} m`); }
+  assert.ok(seen); w.painter.dispose();
 });
