@@ -87,10 +87,11 @@ export function standing(us: Units, x: number, y: number, z: number) { const n =
 /** Sends soldiers to new posts around a point. They spread out over ground that is joined to it. */
 export function march(us: Units, ids: string[], x: number, y: number, z: number, quiet = false) {
   const S = us.sim, n = S.nav, W = us.war, at = standing(us, x, y, z);
-  const who = us.home.filter(u => ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down' && !u.b.gone), here: V3 = [x, y, z], no = (m: string) => S.emit('noway', 'bell', m, here); if (!who.length) return;
-  if (at < 0) return no('Nobody can stand there');
+  let who = us.home.filter(u => ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down' && !u.b.gone), here: V3 = [x, y, z], no = (m: string) => S.emit('noway', 'bell', m, here); if (!who.length) return;
   // a griffin needs no stairs: it goes wherever there is room to land
-  for (const u of who) { const g = u.type === 'griffinKnight' && mountOf(us, u); if (g && W.at(g) !== W.comp[at]) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = n.height[at]; u.mem.oz = z; if (who.length === 1) return; } }
+  const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
+  if (fly.length) { who = who.filter(u => !fly.includes(u)); if (!who.length) return; }
+  if (at < 0) return no('Nobody can stand there');
   const go = who.filter(u => W.at(u) === W.comp[at]), taken = us.home.filter(u => !ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down').map(u => u.home); if (!go.length) return no(n.height[at] > us.feet(who[0]) + 0.6 ? 'No way up. Build stairs' : us.high(who[0]) ? 'No way down. Build stairs' : 'No way there');
   const free: number[] = []; for (let dj = -16; dj <= 16; dj++) for (let di = -16; di <= 16; di++) { const i = (at % n.w) + di, j = (((at % n.n) / n.w) | 0) + dj; if (i < 0 || j < 0 || i >= n.w || j >= n.d) continue; const c = n.node(n.x(j * n.w + i), n.z(j * n.w + i), n.height[at]); if (W.comp[c] === W.comp[at] && Math.abs(n.height[c] - n.height[at]) < 0.6) free.push(c); }
   const far = (c: number) => Math.hypot(n.x(c) - x, n.z(c) - z); free.sort((a, b) => far(a) - far(b) || a - b);

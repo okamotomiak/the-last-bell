@@ -32,7 +32,7 @@ import { expire, flinch, harness, hide, LIES, perish, pricked, sore, steer, unse
 
 /** HP a moving load takes: `joules` of it (TUNE.crush) is enough to down a footman. */
 export const crushing = (kg: number, speed: number, joules: number) => Math.floor(1.5 * kg * speed * speed / joules);
-import { airBefore, dazed, flock } from './air.ts';
+import { airBefore, dazed, flock, flyer, hunting } from './air.ts';
 import { mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { awaited, irregularsBefore, jarred, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
@@ -585,7 +585,8 @@ export class Units {
     if (u.climb) return u.type === 'zombear' ? claw(this, u) : this.ascend(u);
     const n = S.nav, feet = p.y - u.hh - u.r, here = n.node(p.x, p.z, feet); let wx = 0, wz = 0, hop = false; const B = this.objective(u), db = Math.hypot(p.x - B[0], p.z - B[2]);
     const sd = u.seat ? Math.hypot(u.seat[0] - p.x, u.seat[2] - p.z) : 9; let gain = 1;
-    if (u.hold > 0) u.hold--; // rooted to the spot: aiming, chopping, snared
+    if (u.mem.out) wz = 1; // riding off, over the edge of the yard
+    else if (u.hold > 0) u.hold--; // rooted to the spot: aiming, chopping, snared
     else if (sd < 1.2) { if (sd > 0.04) { wx = (u.seat![0] - p.x) / sd; wz = (u.seat![2] - p.z) / sd; gain = Math.min(1, sd * 3); } }
     else if (n.aloft(here) && feet > n.height[here] - 0.3) { const e = S.body(n.names[n.top[here]]), c = e ? S.pos(e) : B, d = Math.hypot(p.x - c[0], p.z - c[2]) || 1; wx = (p.x - c[0]) / d; wz = (p.z - c[2]) / d || 1; } // thrown up there: straight off again
     else if (u.path.length && here >= 0) {
@@ -1024,6 +1025,7 @@ export class Units {
   private grab(u: Person) {
     if (u.mem.hidden) return;
     if (u.type === 'zombear' && u.mem.prey !== null) return; // people first
+    if (flyer(u) && hunting(this, u)) { if (u.cap > 0) this.letGo(u); return; }
     const S = this.sim, B = this.objective(u); if (u.state === 'retreat') return; const p = this.at(u), inRing = Math.hypot(p[0] - B[0], p[2] - B[2]) <= S.s.ring && Math.abs(this.feet(u) - B[1]) < 1; let reach = inRing, guarded = false;
     if (inRing && !S.bellLost) {
       const o: V3 = [p[0], p[1] + 0.35, p[2]], d = sub(S.pos(B === S.s.watchBell && S.watch ? S.watch : S.bell), o), L = len(d);

@@ -31,9 +31,19 @@ test('one horn brings six knights, one charge each, who stay and fight; more blo
     assert.equal(came.size, RELIEF.knights, g.told()); const lances = new Map<string, number>(); for (const e of g.log) if (/drove a lance home/.test(e.observed)) lances.set(e.id, (lances.get(e.id) ?? 0) + 1); assert.ok(lances.size >= 3, `${lances.size} hits`); assert.ok([...lances.values()].every(n => n === 1)); assert.ok(g.log.some(e => e.type === 'hurt' && /Struck by Relief/.test(e.inferred ?? '')), 'close fighting after the charge');
   } finally { g.free(); }
 });
-test('with both flanks walled off the horn is refused and not used up', () => {
+test('they come at a gallop from beyond the map, behind the raiders, and one lance throws more than one man', () => {
+  const g = stage(null, [['guard', 0, -7]], { calls: { horn: 1 } }); try {
+    const foes = Array.from({ length: 15 }, (_, i) => g.us.recruit('footman', (i % 5) * .9 - 1.8, 1 + Math.floor(i / 5) * .9)); g.s.command(HORN); g.step(2); const team = g.of('reliefCavalry'), y = g.s.s.yard; assert.equal(team.length, RELIEF.knights); assert.ok(team.every(u => u.z > y.z1 + 15), g.told());
+    let fast = 0, thrown = 0; const from = new Map<string, number[]>(); g.step(8 * HZ, () => { for (const h of g.of('warhorse')) fast = Math.max(fast, Math.hypot(h.vx, h.vz)); for (const f of foes) if (f.state === 'fallen' || f.state === 'down') { const p = from.get(f.id) ?? [f.x, f.z]; from.set(f.id, p); thrown = Math.max(thrown, Math.hypot(f.x - p[0], f.z - p[1])); } return false; });
+    const hits = g.log.filter(e => /drove a lance home/.test(e.observed)).length; console.log(`# ${fast.toFixed(1)} m/s, ${hits} lances, ${from.size} men down, thrown ${thrown.toFixed(1)} m`); assert.ok(fast > 8, `${fast} m/s`); assert.ok(hits >= 3 && from.size > hits, `${from.size} men down by ${hits} lances`); assert.ok(thrown > 2, `thrown ${thrown} m`);
+  } finally { g.free(); }
+});
+test('when it is over they ride off the way they came, past the edge of the yard', () => {
+  const g = stage(null, [['guard', 0, -7]], { calls: { horn: 1 } }); try { g.us.recruit('footman', 0, 4); g.us.recruit('footman', 6, 6).mem.hidden = 1; /* or the battle is over */ g.s.command(HORN); let far = 0; assert.ok(g.step(40 * HZ, () => { const c = g.of('reliefCavalry'); if (g.s.tick > 700) for (const u of c) far = Math.max(far, u.z); return g.s.tick > 300 && !c.length; }), g.told()); assert.ok(far > g.s.s.yard.z1 + 12, `${far}`); } finally { g.free(); }
+});
+test('with every way in walled off the horn is refused and not used up', () => {
   const bp = D('timber', stones(4), 'mortar') as Blueprint, g = stage(bp, [['guard', 0, -5]], { calls: { horn: 1 } }); try {
-    const n = g.s.nav, was = n.path.bind(n); n.path = ((...a: Parameters<typeof was>) => ({ ...was(...a), ok: false })) as typeof n.path; g.s.command(HORN); g.step(60); assert.equal(g.of('reliefCavalry').length, 0); assert.equal(g.us.calls.horn, 0); assert.ok(g.said(/flanks are blocked/)); n.path = was; g.s.command(HORN); g.step(60); assert.ok(g.of('reliefCavalry').length > 0);
+    const n = g.s.nav, was = n.path.bind(n); n.path = ((...a: Parameters<typeof was>) => ({ ...was(...a), ok: false })) as typeof n.path; g.s.command(HORN); g.step(60); assert.equal(g.of('reliefCavalry').length, 0); assert.equal(g.us.calls.horn, 0); assert.ok(g.said(/Every way in is blocked/)); n.path = was; g.s.command(HORN); g.step(60); assert.ok(g.of('reliefCavalry').length > 0);
   } finally { g.free(); }
 });
 
@@ -50,3 +60,10 @@ test('griffin and rider are lost separately', () => {
   } finally { g.free(); k.free(); }
 });
 test('mounts and flocks are not saved as people of their own', () => { const g = stage(null, [['griffinKnight', 0, -4], ['batSwarm' as UnitKind, 2, -4]]); try { assert.deepEqual(g.us.survivors().map(u => u.kind), ['griffinKnight', 'batSwarm']); } finally { g.free(); } });
+test('a griffin knight flies wherever they are sent, over ground they could walk, and on again in mid flight', () => {
+  const g = stage(TOWER(), [['griffinKnight', 0, -6], ['griffinKnight', 4, -6], ['guard', -4, -6]]); try {
+    g.us.recruit('footman', 8, 9).mem.hidden = 1; const [u, v, guard] = g.us.home, send = (ids: string[], x: number, y: number, z: number) => g.s.command({ type: 'move', ids, x, y, z }); let top = 0; const lands = (n: number) => g.step(900, () => { top = Math.max(top, g.us.feet(u)); return g.said(/landed at a new post/) >= n; });
+    send([u.id, v.id, guard.id], -6, 0, 5); assert.ok(lands(2), g.told()); assert.ok(top > 1.5, 'they flew'); for (const k of [u, v]) assert.ok(Math.hypot(k.x + 6, k.z - 5) < 3.2, g.told()); assert.ok(Math.hypot(u.x - v.x, u.z - v.z) > 1.4, 'side by side'); assert.ok(Math.hypot(guard.x + 4, guard.z + 6) < 1.5, 'the guard holds his post in a short battle');
+    send([u.id], 7, 0, -7); g.step(40); send([u.id], 0, 3, 3); assert.ok(lands(3), g.told()); assert.ok(g.us.feet(u) > 2.5, `on the deck: ${g.told()}`); send([u.id], 30, 0, 30); g.step(5); assert.ok(g.said(/No room for the griffin/)); g.step(600); assert.ok(g.us.feet(u) > 2.5, 'and stays there');
+  } finally { g.free(); }
+});

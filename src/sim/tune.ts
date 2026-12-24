@@ -112,7 +112,7 @@ export type Command =
   | { type: 'rig'; id: string; rig?: import('./model.ts').Rig }
   | { type: 'releaseLogs'; id: string; cancel?: boolean }
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
-  | /** own soldiers to a new post, in the Long Siege and Survival */ { type: 'move'; ids: string[]; x: number; y: number; z: number }
+  | /** own soldiers to a new post, in the Long Siege and Survival. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number }
   | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
   | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' } | {type:'fundTrap'; id:string}

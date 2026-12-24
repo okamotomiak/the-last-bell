@@ -218,7 +218,7 @@ export class Engines {
     else if (e.type === 'ram') drop('log', [0.2, 2.6, 0.2], [0, -h / 2 + 0.3, d / 2 + 1.5], flat);
     else { const L = e.type === 'trebuchet' ? 3 : e.type === 'catapult' ? 1.7 : 1.1; const side = rot([-q[0], -q[1], -q[2], q[3]], sub(at, p))[0] > 0 ? -1 : 1; drop('log', [0.1, L, 0.1], [side * (w / 2 + 0.3), h / 2, 0], flat); } // away from the stone that broke it
   }
-  private harm(e: Engine, amount: number, by: string, how: string): boolean {
+  harm(e: Engine, amount: number, by: string, how: string): boolean {
     if (!e.alive || !(amount > 0)) return false; e.hp = Math.max(0, e.hp - amount); e.b.hp = e.hp / e.maxHp; e.b.wear = 1 - e.b.hp; if (e.hp > 1e-6) return false; this.wreck(e, by, how); return true;
   }
   wreck(e: Engine, by: string | null, how: string) {
