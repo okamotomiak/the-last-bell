@@ -1,5 +1,6 @@
 // How a body goes down before it lies there. The battle owns where it is and which way it tips; this is what it does on the way.
 // Everything comes from the recording and the tick, so a rewind shows the same death.
+import { FLAT, pulledDown } from './brawl.ts';
 import { bowDown, DOWN, fallOf } from './unhorsed.ts';
 import type * as THREE from 'three';
 import { Matrix4, Quaternion, Vector3 } from 'three';
@@ -242,6 +243,7 @@ export function grounded(r: Recording, id: string): number | undefined {
   const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined) return;
   let all = rests.get(r); if (!all) rests.set(r, all = new Map());
   let k = all.get(id); if (!k || k.down !== down) all.set(id, k = { down, read: Math.max(1, frameAt(r, down) + 1) });
+  if (hulk(r.bodies[slot].type) && pulledDown(ix, slot, down)) return k.at = down + FLAT;
   if (r.bodies[slot].type === 'troll' && kneels(r, id, down)) return k.at = down + SUNK;
   if (k.at !== undefined) return k.at; const o = slot * STRIDE, start = r.frames[frameAt(r, down)];
   // A dead bear is drawn falling by its own clock, not by its short round body in the battle. Off a wall the two come down together.

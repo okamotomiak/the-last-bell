@@ -12,6 +12,8 @@ import { Climbs } from './zombearMotion.ts';
 import { ARMED, BEATS, STUMPS, fateAt, closed, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
 import { floorUnder, tornOff, type Loss } from './creatureLimbs.ts';
 import { jerked, maw, teeth } from './bites.ts';
+import { pulledDown, woundIn } from './brawl.ts';
+import { hulk } from '../../sim/roster.ts';
 import { STRIKES, bowled, grounded, lifted, shoved } from './deaths.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
@@ -374,12 +376,12 @@ export class Particles {
   }
   /** The siege giant goes down: earth from under the knee, and then all along the length of him. */
   private topple(r: Recording, b: BodyMeta, tick: number) {
-    const down = indexOf(r).down.get(b.id), q = this.buf, { slot, id } = b; if (down === undefined || tick < down + STRIKES || tick > down + 600) return; const s = (tick - down - STRIKES) / HZ;
-    if (s < 1.6 && pose(r, slot, down, frameAt(r, down), q)) { const p = [q[0], Math.max(.05, q[1] - 2), q[2]]; this.dust(p, s, down, this.reduced ? 5 : 14, cDUST, 2, .8, .5, .5, 1.3); this.chips(p, s, down, this.reduced ? 2 : 10, cDUST, 2.6, .05); }
+    const down = indexOf(r).down.get(b.id), q = this.buf, { slot, id } = b; if (down === undefined || tick < down || tick > down + 600) return; const s = (tick - down - STRIKES) / HZ, pulled = pulledDown(indexOf(r), slot, down);
+    if (!pulled && s >= 0 && s < 1.6 && pose(r, slot, down, frameAt(r, down), q)) { const p = [q[0], Math.max(.05, q[1] - 2), q[2]]; this.dust(p, s, down, this.reduced ? 5 : 14, cDUST, 2, .8, .5, .5, 1.3); this.chips(p, s, down, this.reduced ? 2 : 10, cDUST, 2.6, .05); }
     const at = grounded(r, id); if (at === undefined || tick < at || tick > at + 120 || !pose(r, slot, at, frameAt(r, at), q)) return;
-    const u = (tick - at) / HZ, x = 2 * (q[3] * q[4] - q[6] * q[5]), z = 2 * (q[4] * q[5] + q[6] * q[3]), n = this.reduced ? 10 : 40, out = 1.9 * (1 - Math.exp(-3 * u));
-    for (let i = 0; i < n; i++) { const along = ((i + hash(at, i)) / n * 2 - 1) * 2.1, side = i % 2 ? 1 : -1, far = side * (.55 + .4 * hash(at, i + 40) + out); this.dust([q[0] + x * along + z * far, Math.max(.05, q[1] - .3), q[2] + z * along - x * far], u, at * 7 + i, 1, cDUST, .7, .9 + .8 * hash(at, i + 80), .72, .8, 1.7); }
-    this.chips([q[0] + x, Math.max(.05, q[1] - .3), q[2] + z], u, at, this.reduced ? 4 : 22, cDUST, 4, .06);
+    const u = (tick - at) / HZ, low = pulled ? sole(q, b.dims) + .05 : Math.max(.05, q[1] - .3), a = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), x = pulled ? Math.sin(a) : 2 * (q[3] * q[4] - q[6] * q[5]), z = pulled ? Math.cos(a) : 2 * (q[4] * q[5] + q[6] * q[3]), n = pulled ? this.reduced ? 5 : 16 : this.reduced ? 10 : 40, out = 1.9 * (1 - Math.exp(-3 * u));
+    for (let i = 0; i < n; i++) { const along = ((i + hash(at, i)) / n * 2 - 1) * 2.1, side = i % 2 ? 1 : -1, far = side * (.55 + .4 * hash(at, i + 40) + out); this.dust([q[0] + x * along + z * far, low, q[2] + z * along - x * far], u, at * 7 + i, 1, cDUST, .7, (.9 + .8 * hash(at, i + 80)) * (pulled ? .6 : 1), .72, .8, 1.7); }
+    this.chips([q[0] + x, low, q[2] + z], u, at, this.reduced ? 4 : 22, cDUST, 4, .06);
   }
   /** Earth goes forward from under both forepaws as it digs them in. */
   private brakes(r: Recording, tick: number) {
@@ -585,7 +587,8 @@ export class Particles {
         }
       }
       if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
-        const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
+        const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off; let y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45); const v = w.how === 'arrow' ? 1 : 1.7;
+        const near = hulk(b.type) ? woundIn(ix, slot, opens, w.part, (b.dims[0] + b.dims[1]) * 2 / 1.74) : undefined; if (near) { [q[0], y, q[2]] = near; }
         // it runs off whoever is up there and rains down
         if (torn && !w.last && !this.reduced) for (let j = 1; j < 9; j++) { const t = w.tick + j * 11; if (tick >= t && tick < t + 70 && t < (ix.down.get(b.id) ?? Infinity) && pose(r, slot, t, frameAt(r, t), afloat)) this.chips([afloat[0], afloat[1] - .15, afloat[2]], (tick - t) / HZ, k + 300 + j, 3, red, .5, .036); }
         if (held || torn && !FLYERS.has(b.type ?? '') && ix.wounds.get(w.id)?.some(o => o.off && !o.last && o.tick === w.tick) /* see gush */) continue; /* see parts */ if (fate?.hung) { this.struck(r, fate, slot, tick, k, yaw, dry(fate, w)); continue; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big && fate?.falls && !under ? 8 : big ? 44 : w.last ? 22 : torn ? this.reduced ? 14 : 38 : 14, red, big ? 2.5 : torn ? 2.3 : 1.8, big ? 0.03 : w.last ? 0.034 : torn ? .042 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);

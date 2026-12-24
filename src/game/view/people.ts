@@ -1606,7 +1606,7 @@ export class PeopleArt {
   /** How far a body that has lain long enough has gone into the ground, and all that came off it. */ sink = 0;
   /** What was heard since the last picture. Whoever plays them empties it. */
   readonly noises: Noise[] = [];
-  /** How far the legs of somebody who has just come off a wall still hang free. */ slack = 0;
+  /** How far the legs of somebody who has just come off a wall still hang free. */ slack = 0; /** A troll or a giant with a pack of dogs at him. */ brawl?: import('./brawl.ts').Brawl;
   /** Where and when the siege giant's feet last came down: x, y, z, tick. Steps found out unseen count too, so that their dust is there after a jump. */
   readonly trod: number[][] = [];
   private treads(x: number, y: number, z: number) {
@@ -1914,7 +1914,7 @@ export class PeopleArt {
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string, cutting = false, rail?: RailPose, fate?: Fate, grip?: ReturnType<typeof import('./bearPose.ts').struggle>) {
-    if (type === 'siegeGiant') duel = undefined; // he does not fence: his blows are his own
+    const brawl = this.brawl; if (type === 'siegeGiant' || brawl) duel = undefined; // he does not fence: his blows are his own
     this.tick = tick; const m = fate?.maul, apart = !!fate && tick >= fate.tick;
     if (m?.dog && fate) { const pull = 0.24 * ease((tick - m.from) / TUG), side = apart ? 0 : 0.11 * worry(fate, tick); feet = TUGGED.makeTranslation(Math.sin(m.toward) * pull + Math.cos(m.toward) * side, 0, Math.cos(m.toward) * pull - Math.sin(m.toward) * side).multiply(feet); }
     // Seconds since the last picture of this person, by the clock of the battle where there is one, so that neither the
@@ -1923,14 +1923,14 @@ export class PeopleArt {
     if (this.recorded) {
       // They may be told to face another way from one moment to the next. Let the body come round, unless it holds on to
       // something, or did so until now. A blow still lands exactly where it is aimed.
-      const e = feet.elements, yaw = Math.atan2(e[8], e[10]), by = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)), free = !lift && !bar && !job && !fate;
+      const e = feet.elements, yaw = Math.atan2(e[8], e[10]) - (brawl?.turn ?? 0) /* that comes round by itself */, by = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)), free = !lift && !bar && !job && !fate;
       if (w.fresh || ticks > 30 || !free || !w.free) w.behind = w.spin = w.leads = 0;
       else {
         // Rolling on the ground is no turn: the heading of a lying body flips over by itself.
         if (flop < .05 && comesRound(type, code, Math.abs(by), !!duel, ticks)) w.behind -= by;
         const most = (code === ANIM.strike || code === ANIM.shoot) && prog < .56 ? PI * (1 - seg(prog, .3, .5)) : PI;
         turnRound(w, ticks, most, type === 'siegeGiant' ? .034 : .13);
-        if (Math.abs(w.behind) > .01) feet = FACED.makeRotationY(w.behind).premultiply(feet); else w.behind = 0;
+        if (Math.abs(w.behind) > .01) feet = FACED.makeRotationY(w.behind * (1 - (brawl?.w ?? 0))).premultiply(feet); else w.behind = 0;
       }
       w.yaw = yaw; w.free = free;
     }
@@ -2040,6 +2040,7 @@ export class PeopleArt {
     if (over) over.apply(J);
     if (rail && !rail.vault && code!==ANIM.vault && (rail.duck || code === ANIM.move || code === ANIM.carry)) negotiateRail(rail,K,w.d,code === ANIM.move || code === ANIM.carry);
     else rail = undefined;
+    if (brawl) { J[GR] *= 1 - brawl.w; J[GL] *= 1 - brawl.w; } // the club goes where the fist of the clip has it
     // A new prop needs a valid transform immediately. Easing its local
     // position from an unrelated tool would pull the hands through the body.
     const P = w.pose;
@@ -2106,7 +2107,8 @@ export class PeopleArt {
     let gait: Gait | undefined, solved = false; const hauling = !!bar && code === ANIM.carry && type === 'ladder', load = hauling ? (this.grasp?.shoulder ?? 0) > .5 ? LOADS.shoulder : LOADS.ladder : type !== 'villager' ? undefined : code === ANIM.carry ? LOADS.sack : code === ANIM.water ? LOADS.bucket : undefined;
     // A body in two halves has nothing left to stride with.
     // the last stride leaves a falling body soon, or it would push the boots into the ground
-    if (down) w.gait = Math.min(w.gait, Math.max(0, 1 - prog / (fate?.flat ? .1 : .25)));
+    if (brawl && brawl.w >= 1) { w.gait = w.high = 0; w.striding = false; w.feet[0].x = w.feet[1].x = NaN; }
+    else if (down) w.gait = Math.min(w.gait, Math.max(0, 1 - prog / (fate?.flat ? .1 : .25)));
     else if (this.recorded && actor?.fine) {
       const walks = code === ANIM.move || code === ANIM.carry || code === ANIM.water || code === ANIM.push;
       const able = (walks || code === ANIM.strike || code === ANIM.shield) && flop < .01 && !ride && !job && !lift && !crossing && !ascent && !rail && !fate;
@@ -2192,6 +2194,14 @@ export class PeopleArt {
           if (planted && this.logs?.n) stepOver(leg, this.logs, w.clear, i, K, feet.elements[13], DOWN[i] < .5, w.vx, w.vz, ticks, jumped, treads());
         }
       } else w.feet[0].x = w.feet[1].x = NaN;
+    }
+    if (brawl && actor?.fine) { // the clips take over from however he stands or walks
+      const strides = !!gait, k = brawl.w; gait = this.gait; gait.act(brawl.feet, brawl.row, k, strides);
+      for (const [i, s] of [-1, 1].entries()) {
+        const r = s < 0, leg = LEG[i]; if (!solved) { joint(leg.thigh, R0, s * .105, pelvis + .01, 0, r ? P[RH] : P[LH], 0, s * (.05 + this.splay)); joint(leg.shin, leg.thigh, 0, -.41, 0, r ? P[RK] : P[LK]); leg.toe.copy(leg.heel.copy(actor.boot(leg.shin, r ? P[RA] : P[LA]))); }
+        gait.steps(r, leg, k);
+      }
+      solved = true;
     }
     if (!down) w.stance.hips = pelvis - HIP - P[HY];
     const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
@@ -2392,7 +2402,7 @@ export class PeopleArt {
       // goes where that goes. An arm that is caught or cut has nothing left to swing with.
       const kept = r ? L.right : L.bow || holding, swing = caught || sleeve || (!r && holding) ? undefined : gait;
       // Every zombie reaches out in its own way, somewhere between the recorded one and the old stagger.
-      const idles = idle(w, r ? 0 : 1, grasp, ticks); let share = idles ? offLoad(M1, PV, s, shoulder, idles) * (1 - clamp(held, 0, 1)) : kept && CARRIED[type] && held < .99 && (grasp || code !== ANIM.carry) ? 0 : (1 - clamp(held, 0, 1)) * recorded(type, seed, r);
+      const idles = idle(w, r ? 0 : 1, grasp, ticks); let share = idles ? offLoad(M1, PV, s, shoulder, idles) * (1 - clamp(held, 0, 1)) : kept && CARRIED[type] && held < .99 && (grasp || code !== ANIM.carry) ? 0 : (1 - clamp(held, 0, 1)) * recorded(type, seed, r); if (brawl && swing) share = mix(share, 1, brawl.w / swing.high);
       if (swing && !share && held < .99) {
         const lain = landed ? bend : NaN; if (landed) ARM_LAIN.copy(M1);
         const sore = ws.some(w => w.part === arm && w.tick <= tick), easy = w.high * w.gait * (1 - held), by = (r ? -.62 : .42) * swing.swing, [x, y, z] = CARRIED[type]!;

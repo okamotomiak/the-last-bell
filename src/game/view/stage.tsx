@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { SPEC, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { timeOf } from '../../sim/tune.ts';
+import { hulk } from '../../sim/roster.ts';
 import { ballistic, hash } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
@@ -200,6 +201,8 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
     if (e.tick > a && e.result === 'hit' && type === 'zombear') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('gnash', .75 * near, V.x * .7, .72); play('thud', .8 * near, V.x * .7, .7); }
     // a warg and a bear or a dog in a fight of their own: teeth and weight with every blow, and now and then one of them is heard as they close in
     if (e.tick > a && (e.bear === 'blow' && (type === 'warg' || r.bodies[e.to]?.type === 'warg') || e.bear === 'duel' && e.beat?.warg)) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38), pan = V.project(cam).x * .7; if (e.bear === 'blow') { play('gnash', .7 * near, pan, type === 'warg' ? 1 : type === 'dog' ? 1.2 : .85); play('thud', (e.beat?.dog || type === 'dog' ? .35 : .6) * near, pan, .85); } else if (i % 2) play('snarl', .6 * near, pan); else if (e.beat?.dog) play('growl', .7 * near, pan, 1.1); else play('roar', .55 * near, pan); }
+    // a troll or a giant with a pack at him: his fist or his foot on a dog, and his voice or theirs as each goes in again
+    if (e.tick > a && (e.bear === 'blow' && hulk(type) || e.bear === 'duel' && e.beat?.hulk && !e.beat.pack)) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 40), pan = V.project(cam).x * .7; if (e.bear === 'blow') { play('thud', .9 * near, pan, .62); play('cry', .7 * near, pan); live.shake = Math.max(live.shake, .12 * near); } else if (e.tick % 2) play('growl', .7 * near, pan, 1.1); else play('grunt', .8 * near, pan, e.beat!.hulk === 'giant' ? .54 : .62); }
     // and then both its forepaws come down, see SLAM in zombearMotion.ts
     if (e.tick + 15 > a && e.tick + 15 <= b && type === 'zombear' && e.result !== 'windup' && !(indexOf(r).down.get(r.bodies[e.from].id)! <= e.tick + 15)) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('land', .7 * near, V.x * .7, .7); play('pound', near, V.x * .7, .74); live.shake = Math.max(live.shake, .16 * near); }
     if (e.tick > a && e.result === 'hit' && type === 'dog') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 34); V.project(cam); play('gnash', .7 * near, V.x * .7); play('cry', .45 * near, V.x * .7); }

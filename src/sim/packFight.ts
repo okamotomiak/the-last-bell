@@ -1,28 +1,34 @@
-// War dogs on the loose near each other are a pack: they spare the castle's people, go for the same prey, beasts first (Units.hunt), and fight a beast together. Two to four of them get round a warg or a bear, which stands at bay,
+// War dogs on the loose near each other are a pack: they spare the castle's people, go for the same prey, beasts first (Units.hunt), and fight a beast together. Two to four of them get round a warg, a bear, a troll or a siege giant, which stands at bay,
 // and then it goes as in bearDuel.ts: beat by beat out of a long fight (warg-pack-beats.ts, bear-pack-beats.ts), and what comes next hangs on how many dogs there are, on what was shown lately and on the room. Every beat begins and ends in one of
 // two poses, all in a ring round the beast or two of them hanging on to it, so any goes with any other that begins as it ends. A dog that comes late takes the next place in the ring.
+// Against a troll or a giant it is always to the death: he kills one dog after the other as long as there are two to go on, or they him.
 import { beatAt, BITE, DUEL, fightOf, fit, shoo, spin, spot, well, type BearDuels, type Fight, type Place } from './bearDuel.ts';
 import type { Person, Units } from './units.ts';
 import type { V3 } from './model.ts';
+import { hulk } from './roster.ts';
 import { ANIM, HZ, type Exchange } from './tune.ts';
 import { clamp } from './math.ts';
 import * as WARG from './warg-pack-beats.ts';
 import * as BEAR from './bear-pack-beats.ts';
+import * as TROLL from './troll-pack-beats.ts';
+import * as GIANT from './giant-pack-beats.ts';
 
 /** NEAR: metres between two dogs of a pack. FAR: how close to the beast they have to be to begin. BAY: ticks it waits for them. */
 const NEAR = 10, FAR = 9, BAY = 4 * HZ, BEAST = 4;
 /** Row of its beat: when the beast dies and what is torn off before that, when the dog does, and when a beast and a pack that have had enough make off. */
 const END = { /** of Stands_tall: a bear that has roared after the pack gets down again as from there */ down: 58,  beast: 74, limbs: [54, 64], dog: 45, off: 74, pack: 54, /** when its dogs turn round */ round: 34, /** what one that has rolled over still needs to stand */ rise: 14 };
-const book = (d: typeof WARG) => {
+const book = (d: typeof WARG, end = END) => {
   const from = [0], is = (n: string) => d.NAMES.indexOf(n); d.NAMES.forEach((_, i) => from.push(from[i] + Math.ceil((d.CUTS[i + 1] - d.CUTS[i] + 4) / 5)));
-  const ends = { gives: is('The_beast_gives_way'), flees: is('The_pack_gives_way'), kills: is('The_beast_dies'), falls: is('The_dog_dies') };
-  return { ...d, from, ...ends, tall: is('Stands_tall'), last: Object.values(ends), /** as in bearDuel.ts: the beat in which the beast dies, and a dog */ holds: [ends.kills, ends.falls], apart: true };
+  const ends = { gives: is('The_beast_gives_way'), flees: is('The_pack_gives_way'), kills: is('The_beast_dies'), falls: is('The_dog_dies'), /** another way for a dog to die, out of the ring */ thrown: is('The_thrown_dog_dies') };
+  return { ...d, end, from, ...ends, tall: is('Stands_tall'), last: Object.values(ends), /** as in bearDuel.ts: the beat in which the beast dies, and a dog */ holds: [ends.kills, ends.falls], apart: true };
 };
 type Book = ReturnType<typeof book>;
-export const PACKS = { warg: book(WARG), bear: book(BEAR) };
+/** The troll goes down on his hands and knees, is held there and falls on his face. A dog is trodden on, or dies as it lands. */
+const HULK = { ...END, beast: 107, limbs: [84, 98], dog: 57, thrown: 82 };
+export const PACKS = { warg: book(WARG), bear: book(BEAR), troll: book(TROLL, HULK), giant: book(GIANT, HULK) };
 /** What the picture has to know of a long fight, of two or of a pack. */
 export type Long = Pick<Fight, 'CUTS' | 'LYING' | 'holds' | 'apart'>;
-export const longOf = (e: Exchange): Long => e.beat?.pack === undefined ? fightOf(e) : PACKS[e.beat.warg ? 'warg' : 'bear'];
+export const longOf = (e: Exchange): Long => e.beat?.pack === undefined ? fightOf(e) : PACKS[e.beat.warg ? 'warg' : e.beat.hulk ?? 'bear'];
 
 /** Where somebody's back is at a row, on that ground. */
 export function backIn(K: Book, p: Place, row: number, seat: number): [number, number] {
@@ -30,6 +36,7 @@ export function backIn(K: Book, p: Place, row: number, seat: number): [number, n
 }
 /** The strength of a pack is what life all of them have, once for every dog in it. */
 export const packOdds = (dogs: number[], beast: number, bite: number) => { const pack = dogs.reduce((a, b) => a + b, 0) * BITE.dog * dogs.length; return pack / (pack + beast * bite); };
+const kindOf = (p: Person): keyof typeof PACKS => p.type === 'troll' ? 'troll' : p.type === 'siegeGiant' ? 'giant' : p.type === 'warg' && !p.b.animal ? 'warg' : 'bear';
 const biteOf = (p: Person) => p.type === 'zombear' || p.b.animal === 'bear' ? BITE.bear : BITE.warg;
 
 interface Ring { K: Book; foe: Person; seats: (Person | undefined)[]; place: Place; feet: number; start: number; /** once they are in their places */ on: boolean; at: number; tick: number; played: number[]; long: number; flees: boolean; won?: 'pack' | 'foe'; /** what each has lost in this very fight, which its chances do not hang on */ took: Map<Person, number>; dead?: boolean; calms?: boolean }
@@ -50,11 +57,11 @@ export class PackFights {
     for (const pack of this.packs.values()) {
       if (seen.has(pack)) continue; seen.add(pack);
       for (const foe of us.list) {
-        const bear = foe.type === 'zombear' || foe.b.animal === 'bear'; if (!bear && (foe.type !== 'warg' || foe.b.animal || foe.side === pack[0].side) || !pack.some(d => d.mem.prey === foe.id || foe.mem.beast === d.id || duels.busy(d) && duels.busy(foe)) || !free(foe)) continue;
+        const bear = foe.type === 'zombear' || foe.b.animal === 'bear', big = foe.type === 'troll' || foe.type === 'siegeGiant'; if (!bear && (foe.type !== 'warg' && !big || foe.b.animal || foe.side === pack[0].side) || foe.mem.ride || foe.mem.holds || !pack.some(d => d.mem.prey === foe.id || foe.mem.beast === d.id || duels.busy(d) && duels.busy(foe)) || !free(foe)) continue;
         const near = pack.filter(d => free(d) && Math.hypot(d.x - foe.x, d.z - foe.z) < FAR && Math.abs(us.feet(d) - us.feet(foe)) < .3 && S.shots.sees(us.at(d), us.at(foe)) && /* not through the rails of its pen */ S.nav.clear(S.nav.node(d.x, d.z, us.feet(d)), S.nav.node(foe.x, foe.z, us.feet(foe)), 1)).sort((a, b) => Math.hypot(a.x - foe.x, a.z - foe.z) - Math.hypot(b.x - foe.x, b.z - foe.z)).slice(0, 4); if (near.length < 2) continue;
         // Where there is no room for all, as many as there is room for.
-        let ring: Ring | undefined; for (; near.length > 1 && !(ring = this.surround(us, foe, near, PACKS[bear ? 'bear' : 'warg'])); near.pop()); if (!ring) { for (const p of [...near, foe]) p.mem.split = t + 2 * HZ; continue; }
-        duels.quit(us, foe); this.rings.add(ring); for (const p of [foe, ...near]) { this.on.set(p, ring); if (p.cap > 0) us.letGo(p); p.route = undefined; p.path = []; }
+        let ring: Ring | undefined; for (; near.length > 1 && !(ring = this.surround(us, foe, near, PACKS[kindOf(foe)])); near.pop()); if (!ring) { for (const p of [...near, foe]) p.mem.split = t + 2 * HZ; continue; }
+        duels.quit(us, foe); foe.mem.baited = 1; this.rings.add(ring); for (const p of [foe, ...near]) { this.on.set(p, ring); if (p.cap > 0) us.letGo(p); p.route = undefined; p.path = []; }
         S.emit('order', near[0].id, `${near.length} war dogs went for ${us.name(foe)}`, us.at(foe), { other: foe.id }); break;
       }
     }
@@ -65,8 +72,8 @@ export class PackFights {
     for (let k = 0; k < 12; k++) {
       const yaw = Math.atan2(dogs[0].x - foe.x, dogs[0].z - foe.z) - ahead + k * Math.PI / 6, [x, z] = spin({ x: 0, z: 0, yaw }, bx, bz), place = { x: foe.x - x, z: foe.z - z, yaw }; if (!this.room(us, K, place, 0, dogs.length, feet)) continue;
       const spots = [0, 1, 2, 3].map(s => backIn(K, place, row, s)), way = (d: Person, s: number) => { const turn = Math.abs(Math.atan2(Math.sin(Math.atan2(d.x - foe.x, d.z - foe.z) - Math.atan2(spots[s][0] - foe.x, spots[s][1] - foe.z)), Math.cos(Math.atan2(d.x - foe.x, d.z - foe.z) - Math.atan2(spots[s][0] - foe.x, spots[s][1] - foe.z)))); return turn * 3 + Math.abs(Math.hypot(d.x - foe.x, d.z - foe.z) - 3); };
-      const seat = (left: Person[], s: number, cost: number, got: Person[]) => { if (cost >= least) return; if (!left.length) { least = cost; best = { K, foe, seats: got, place, feet, start: S.tick, on: false, at: 0, tick: S.tick, played: [], long: (9 + 8 * S.rand(S.tick, foe.i + 97)) * HZ, flees: foe.type !== 'zombear' && S.rand(foe.i * 31 + dogs[0].i, S.tick + 977) < .25, took: new Map() }; return; } for (const d of left) seat(left.filter(o => o !== d), s + 1, cost + way(d, s), [...got, d]); };
-      seat(dogs, 0, 0, []);
+      const seat = (left: Person[], s: number, cost: number, got: Person[]) => { if (cost >= least) return; if (!left.length) { least = cost; best = { K, foe, seats: got, place, feet, start: S.tick, on: false, at: 0, tick: S.tick, played: [], long: (9 + 8 * S.rand(S.tick, foe.i + 97)) * HZ, flees: K.flees >= 0 && foe.type !== 'zombear' && S.rand(foe.i * 31 + dogs[0].i, S.tick + 977) < .25, took: new Map() }; return; } for (const d of left) seat(left.filter(o => o !== d), s + 1, cost + way(d, s), [...got, d]); };
+      const dead = (b: number) => this.room(us, K, place, b, dogs.length, feet); seat(dogs, 0, K.flees >= 0 ? 0 : 6 * +!dead(K.kills) + 6 * +!(dead(K.falls) || dead(K.thrown)), []);
     }
     return best;
   }
@@ -77,23 +84,29 @@ export class PackFights {
   }
   private seated(R: Ring) { let n = 0; while (R.seats[n]) n++; return n; }
   private tell(us: Units, R: Ring, from: Person, to: Person, e: Partial<Exchange>) { us.sim.exchange({ tick: us.sim.tick, from: from.b.slot, to: to.b.slot, bash: false, result: 'grapple', start: R.start, pos: spot(us, to), ...e }); }
-  private beat(us: Units, R: Ring) { const pos: V3 = [R.place.x, R.feet, R.place.z]; R.seats.forEach((d, pack) => { if (d) this.tell(us, R, d, R.foe, { bear: 'duel', pos, beat: { at: R.at, yaw: R.place.yaw, ...(R.K === PACKS.warg && { warg: true as const }), pack } }); }); }
+  private beat(us: Units, R: Ring) { const pos: V3 = [R.place.x, R.feet, R.place.z]; R.seats.forEach((d, pack) => { if (d) this.tell(us, R, d, R.foe, { bear: 'duel', pos, beat: { at: R.at, yaw: R.place.yaw, ...(R.K === PACKS.warg ? { warg: true as const } : R.K === PACKS.troll ? { hulk: 'troll' as const } : R.K === PACKS.giant ? { hulk: 'giant' as const } : {}), pack } }); }); }
   /** Up to the end nobody loses the last of their life by it. */
   private hit(us: Units, R: Ring, from: Person | undefined, to: Person | undefined, why: string, harm = 1) {
-    if (!from || !to || !well(from) || !well(to)) return; const last = harm > 9, n = last ? to.hp : Math.min(harm, to.hp - 1), had = to.hp; if (n > 0) us.hurt(to, n, from.id, `${why} ${us.name(from)}`, 'cut', last ? 'head' : 'body'); R.took.set(to, (R.took.get(to) ?? 0) + Math.max(0, had - to.hp)); this.tell(us, R, from, to, { bear: 'blow', result: 'hit' });
+    if (!from || !to || !well(from) || !well(to)) return; const last = harm > 9, n = last ? to.hp : Math.min(harm * (hulk(to.type) ? .3 : 1) /* or one dog after the other would nibble him to death, whatever has been settled */, to.hp - 1), had = to.hp; if (n > 0) us.hurt(to, n, from.id, `${why} ${us.name(from)}`, 'cut', last ? 'head' : 'body'); R.took.set(to, (R.took.get(to) ?? 0) + Math.max(0, had - to.hp)); this.tell(us, R, from, to, { bear: 'blow', result: 'hit' });
   }
   private tear(us: Units, R: Ring, from: Person | undefined, to: Person | undefined, part: 'arm' | 'leg', chance: number) { const { rand } = us.sim; if (from && to && well(from) && well(to) && us.sim.rand(R.start, from.i + 101) < chance) us.hurt(to, .01, from.id, `Torn apart by ${us.name(from)}`, 'cut', `${part}${us.sim.rand(R.start, from.i + 102) < .5 ? 'L' : 'R'}`, undefined, true); }
 
   private pick(us: Units, R: Ring): number | undefined {
     const S = us.sim, { K, foe, seats } = R, was = beatAt(R.at, K), pose = K.TO[was], n = this.seated(R), room = (b: number, till?: number) => this.room(us, K, R.place, b, n, R.feet, till);
+    // One that has killed a dog of theirs goes on to the next: what became of them all is settled once.
+    if (!R.won && K.flees < 0 && S.tick - Number(foe.mem.slew ?? -1e9) < 20 * HZ && S.tick - R.start > 3 * HZ) R.won = 'foe';
     if (!R.won && S.tick - R.start > R.long) { const life = (p: Person) => p.hp + (R.took.get(p) ?? 0); R.won = S.rand(R.start, foe.i + 96) < packOdds(seats.filter(d => !!d).map(life), life(foe), biteOf(foe)) ? 'pack' : 'foe'; }
-    if (was === K.falls) return K.flees;
-    if (R.won && pose === 'RING') { if (R.won === 'foe') return R.flees ? K.flees : K.falls; if (R.flees && room(K.gives, K.CUTS[K.gives] + END.off)) return K.gives; }
+    if (was === K.falls || was === K.thrown) return K.flees < 0 ? undefined : K.flees;
+    if (R.won === 'foe' && K.flees < 0) { const b = [K.falls, K.thrown].find(b => K.FROM[b] === pose && room(b)); if (b !== undefined) return b; }
+    if (R.won && pose === 'RING') { if (R.won === 'foe' && K.flees >= 0) return R.flees ? K.flees : K.falls; if (R.flees && room(K.gives, K.CUTS[K.gives] + END.off)) return K.gives; }
     if (R.won === 'pack' && pose === 'HOLD' && !R.flees) return K.kills;
     // The longer ago one was shown the better, and rather one that is made for as many dogs as there are.
-    const to = R.won === 'pack' && !R.flees ? 'HOLD' : R.won ? 'RING' : undefined; let all = K.NAMES.map((_, b) => b).filter(b => !K.last.includes(b) && K.FROM[b] === pose && K.NEED[b] <= n && (!to || K.TO[b] === to) && room(b));
+    // Where there is no room for a dog to die out of this pose there may be out of the other.
+    const to = R.won === 'pack' && !R.flees ? 'HOLD' : R.won ? K.flees < 0 && pose === 'RING' ? 'HOLD' : 'RING' : undefined; let all = K.NAMES.map((_, b) => b).filter(b => !K.last.includes(b) && K.FROM[b] === pose && K.NEED[b] <= n && (!to || K.TO[b] === to) && room(b));
     for (let k = Math.min(9, R.played.length); k > 0; k--) { const fresh = all.filter(b => !R.played.slice(-k).includes(b)); if (fresh.length) { all = fresh; break; } }
-    const weight = all.map(b => (K.NEED[b] === n ? 3 : 1) * (K.NAMES[b] === 'Breath' || K.NAMES[b] === 'Stand-off' ? .3 : 1)); let left = S.rand(S.tick, foe.i + 92) * weight.reduce((a, b) => a + b, 0); return all.find((_, i) => (left -= weight[i]) < 0) ?? all.at(-1);
+    const weight = all.map(b => (K.NEED[b] === n ? 3 : 1) * (K.NAMES[b] === 'Breath' || K.NAMES[b] === 'Stand-off' ? .3 : 1)); let left = S.rand(S.tick, foe.i + 92) * weight.reduce((a, b) => a + b, 0); const b = all.find((_, i) => (left -= weight[i]) < 0) ?? all.at(-1);
+    // Hemmed in, they would do the same again or go round in the same two: they let go and come at him from another side.
+    return b !== undefined && K.flees < 0 && (b === was || R.played.filter(o => o === b).length > 1) ? undefined : b;
   }
 
   step(us: Units) {
@@ -104,17 +117,17 @@ export class PackFights {
       seats.forEach((d, s) => { if (d && !well(d)) { this.on.delete(d); seats[s] = undefined; } });
       const live = seats.filter(d => !!d);
       // Somebody else has killed the beast or one of the two dogs no fight can do without. Whoever is on the ground gets up first.
-      if (!live.length && beat !== K.flees && !(R.calms && well(foe)) || !R.dead && (!well(foe) || beat !== K.falls && beat !== K.flees && !R.calms && !(seats[0] && seats[1])) && !(well(foe) && lies(BEAST)) && !seats.some((d, s) => d && lies(s))) { this.part(us, R); continue; }
+      if (!live.length && beat !== K.flees && !(R.calms && well(foe)) || !R.dead && (!well(foe) || beat !== K.falls && beat !== K.thrown && beat !== K.flees && !R.calms && !(seats[0] && seats[1])) && !(well(foe) && lies(BEAST)) && !seats.some((d, s) => d && lies(s))) { if (beat === K.kills && K.flees < 0 && foe.wounds.some(w => w.off)) this.hit(us, R, live[0], foe, 'Torn down by', 99); /* nobody gets up from that */ this.part(us, R); continue; }
       const hits = (at: number) => { const x = K.CUTS[beat] + at; return x > row - DUEL.rate && x <= row && t > R.tick; };
       for (const [at, , from, to] of K.BITES[beat]) if (hits(at)) this.hit(us, R, from === BEAST ? foe : seats[from], to === BEAST ? foe : seats[to], from === BEAST ? 'Pinned by' : 'Bitten by');
       for (const [at, who] of K.FALLS[beat]) if (hits(at)) this.hit(us, R, foe, seats[who], 'Thrown down by');
-      if (beat === K.kills) { if (hits(END.limbs[0])) this.tear(us, R, seats[1], foe, 'leg', .85); if (hits(END.limbs[1])) this.tear(us, R, seats[0], foe, 'arm', .7); if (hits(END.beast)) { this.hit(us, R, seats[0], foe, 'Torn down by', 99); R.dead = true; } }
-      if (beat === K.falls && hits(END.dog)) { this.tear(us, R, foe, seats[0], 'arm', .6); this.hit(us, R, foe, seats[0], 'Pinned by', 99); }
+      if (beat === K.kills) { if (hits(K.end.limbs[0])) this.tear(us, R, seats[1], foe, 'leg', .85); if (hits(K.end.limbs[1])) this.tear(us, R, seats[0], foe, 'arm', .7); if (hits(K.end.beast)) { this.hit(us, R, seats[0], foe, 'Torn down by', 99); R.dead = true; } }
+      if (beat === K.falls && hits(K.end.dog) || beat === K.thrown && hits((K.end as typeof HULK).thrown)) { this.tear(us, R, foe, seats[0], 'arm', .6); this.hit(us, R, foe, seats[0], K.flees >= 0 ? 'Pinned by' : beat === K.falls ? 'Trodden down by' : 'Thrown down by', 99); if (K.flees < 0) foe.mem.slew = t; }
       const gone = row - K.CUTS[beat]; if (beat === K.gives && gone >= END.off ) { this.part(us, R); continue; }
       if (beat === K.flees && gone >= END.pack) for (const [s, d] of seats.entries()) if (d) this.leave(us, R, d, s);
       if (row >= end) {
         if (beat === K.flees && K.tall >= 0 && well(foe)) { const at = K.CUTS[K.tall] + END.down, [x, z] = backIn(K, R.place, end, BEAST), [px, pz] = backIn(K, R.place, at, BEAST); R.place = { ...R.place, x: R.place.x + x - px, z: R.place.z + z - pz }; R.at = at; R.tick = t; R.calms = true; this.tell(us, R, foe, foe, { bear: 'duel', pos: [R.place.x, R.feet, R.place.z], beat: { at, yaw: R.place.yaw, pack: BEAST } }); continue; }
-        const next = R.calms ? undefined : K.last.includes(beat) && beat !== K.falls ? undefined : this.pick(us, R); if (next === undefined) { this.part(us, R); continue; }
+        const next = R.calms ? undefined : K.last.includes(beat) && beat !== K.falls && beat !== K.thrown ? undefined : this.pick(us, R); if (next === undefined) { this.part(us, R); continue; }
         const [x, z, yaw] = K.MOVE[beat], [nx, nz] = spin(R.place, x, z); R.place = { x: nx, z: nz, yaw: R.place.yaw + yaw }; R.at = row = K.CUTS[next]; R.tick = t; R.played.push(next); beat = next; if (!R.won) this.join(us, R); this.beat(us, R);
       }
       seats.forEach((d, s) => { if (d && well(d)) this.hold(us, R, d, s, row); }); if (well(foe)) this.hold(us, R, foe, BEAST, row); this.late(us, R, row);
@@ -159,6 +172,6 @@ export class PackFights {
   private leave(us: Units, R: Ring, p: Person, seat: number) { this.tell(us, R, p, p, { bear: 'part' }); this.on.delete(p); if (seat !== BEAST) R.seats[seat] = undefined; if (p.b.animal) p.mem.fleeing = 1; else us.retreat(p); }
   private part(us: Units, R: Ring) {
     const t = us.sim.tick, { K, foe } = R, beat = beatAt(R.at, K); this.rings.delete(R); if (R.on && beat === K.gives && well(foe)) this.leave(us, R, foe, BEAST);
-    for (const [p, r] of [...this.on]) { if (r !== R) continue; this.on.delete(p); if (R.on) this.tell(us, R, p, p, { bear: 'part' }); us.root(p, R.on ? DUEL.leave : 1); p.mem.scan = 0; if (p.b.animal) { p.mem.prey = null; p.mem.rest = t + DUEL.leave; } p.mem.split = t + (R.won ? DUEL.again : 2 * HZ); }
+    for (const [p, r] of [...this.on]) { if (r !== R) continue; this.on.delete(p); if (R.on) this.tell(us, R, p, p, { bear: 'part' }); us.root(p, R.on ? DUEL.leave : 1); p.mem.scan = 0; if (p.b.animal) { p.mem.prey = null; p.mem.rest = t + DUEL.leave; } p.mem.split = t + (K.flees < 0 ? HZ : R.won ? DUEL.again : 2 * HZ); }
   }
 }

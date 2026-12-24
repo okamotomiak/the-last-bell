@@ -3,6 +3,7 @@
 // and heard of it, so any tick can be drawn from cold. A golem breaks in its own way, see golemLimbs.ts.
 import { HZ, STRIDE } from '../../sim/tune.ts';
 import { inRect, type V3 } from '../../sim/model.ts';
+import { hulk } from '../../sim/roster.ts';
 import { isLimb, type Limb, type Wound } from '../../sim/wounds.ts';
 import { alive, frameAt, indexOf, pose, POSE, terrainAt, type Recording } from '../recording.ts';
 import { partHeight, tossed, type Fate } from './gore.ts';
@@ -45,11 +46,11 @@ const known = new WeakMap<Wound, Loss>();
 function read(r: Recording, w: Wound): Loss {
   const f: Loss = { tick: w.tick, yaw: w.yaw, flat: 0, broken: {}, off: w.part as Limb, old: !!w.old, wound: w, cues: [] }, slot = indexOf(r).slot.get(w.id); if (f.old || slot === undefined) return f;
   const b = r.bodies[slot], kind = creature(b), t = w.tick, foul = kind === 'zombear' ? .82 : 1; if (!pose(r, slot, t, frameAt(r, t), P)) return f;
-  Object.assign(f, kind ? launched(kind, f.off, b.dims) : { size: 1.4, up: (b.dims[0] + b.dims[1]) / 1.4, held: true });
+  Object.assign(f, kind || hulk(b.type) ? launched(kind ?? 'troll', f.off, b.dims) : { size: 1.4, up: (b.dims[0] + b.dims[1]) / 1.4, held: true });
   f.at = [P[0], P[1] - b.dims[0] - b.dims[1], P[2], Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4]))]; if (r.scenario.moats?.length) f.moats = r.scenario.moats;
   dropped(r, f, t);
   const K = f.size!, end = tossed(f, t + 9999, partHeight(f) * K, K), on = t + Math.ceil(end.T * HZ - .5);
-  f.cues.push([t, 'rend', 1, foul], [t, 'bone', .7, .8 * foul], [t + 5, kind === 'troll' ? 'bellow' : kind ? 'bawl' : 'shriek', .9, kind === 'zombear' ? .72 : 1], [t + 2, 'crush', .6, .85 * foul], ...[1, 2, 3, 4].map((j): Fate['cues'][number] => [t + j * 16, 'sever', .2 - .03 * j, 1.5 * foul]));
+  f.cues.push([t, 'rend', 1, foul], [t, 'bone', .7, .8 * foul], [t + 5, kind === 'troll' || hulk(b.type) ? 'bellow' : kind ? 'bawl' : 'shriek', .9, kind === 'zombear' ? .72 : 1], [t + 2, 'crush', .6, .85 * foul], ...[1, 2, 3, 4].map((j): Fate['cues'][number] => [t + j * 16, 'sever', .2 - .03 * j, 1.5 * foul]));
   if (f.held) f.cues.push([t, 'rip', 1, .85], [t + 9, 'tear', .7]);
   else if (end.wet) { f.wash = [[end.x, end.z, on, .7]]; f.cues.push([on, 'splash', .7, .85]); } else f.cues.push([on, 'thud', .5, 1.05]);
   return f;
