@@ -462,3 +462,9 @@ test('before a blow it sinks on to its haunches and then heaves itself up, one f
     assert.ok(lo < .85, `its chest is ${lo.toFixed(2)} m up when it is lowest`); assert.ok(cross(.95) - cross(.05) >= 14, `it is upright ${cross(.95) - cross(.05)} ticks after it was down`); assert.ok(Math.abs(up(0) - up(1)) >= 3, `its forepaws leave the ground ${Math.abs(up(0) - up(1))} ticks apart`);
   }
 });
+
+test('its hips drop and its back folds as it gathers itself in a run, and it opens out again in the leap', async () => {
+  const r = path('zombear', 300, t => [0, t * 4.8 / 60, 0, ANIM.move]), v = await drawn({ ...r, bodies: r.bodies.map(b => b && { ...b, type: 'zombear' as const, animal: undefined }) }); let low = 9, high = 0;
+  for (let t = 150; t < 250; t++) { v.draw(t); const d = v.joint('pelvis').y - v.joint('chest').y; low = Math.min(low, d); high = Math.max(high, d); }
+  if (process.env.SHOW) console.log('bound', (high - low).toFixed(3)); assert.ok(high - low > .3, `hips against chest swing ${(high - low).toFixed(2)} m`);
+});

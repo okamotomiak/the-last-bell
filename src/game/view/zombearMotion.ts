@@ -100,7 +100,7 @@ export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number
   p.roll += (.11 * sag - .05 * kick) * go * free; p.twist += .12 * sag * go * free; p.yaw += .05 * Math.sin(TAU * q.phase) * go * free;
   if (bad.air >= 0) { const w = Math.sin(Math.PI * bad.air) * go * free; p.paw[0][0] += .1 * w; p.paw[0][1] *= 1 - .45 * w; p.paw[0][3] += .35 * w; p.paw[0][4] += .4 * w; }
   // Running, the whole back closes over the hind paws and is thrown open again.
-  p.flex += (.5 * Math.cos(TAU * (q.phase - .95)) - .04) * run * go * free; p.pitch += .05 * Math.sin(TAU * (q.phase - .95)) * run * go * free;
+  const gather = TAU * (q.phase - .95); p.flex += (.68 * Math.cos(gather) - .04) * run * go * free; p.pitch += .11 * Math.sin(gather) * run * go * free; p.y -= H * .07 * Math.cos(gather) * run * go * free;
   // It never finds an even beat: some strides lurch, some hang.
   const n = Math.floor(t * .8), u = t * .8 - n, odd = lerp(hash(n, 71), hash(n + 1, 71), s(u, 0, 1)) - .5;
   p.x += .06 * odd * go * free; p.roll += .1 * odd * go * free; p.bend += .14 * odd * free;
