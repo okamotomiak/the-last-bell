@@ -14,7 +14,7 @@ const left = (n: number, by: string) => Array.from({ length: n }, (_, i): [strin
 const price = (s: SurvivalState) => { const sc = survivalScenario(s); return sc.groups.reduce((n, g) => n + g.count * TROOP_COST[g.type as 'footman'], 0) + sc.engines!.reduce((n, e) => n + engineCost(e.type, false), 0); };
 
 test('the captain answers what beat them, from the other side, with a wave no larger', () => {
-  const s = { ...hold(start(), left(6, 'archer-1')), wave: 8 }; assert.deepEqual(s.rival, { n: 1, side: 'left', by: 'arrows' });
+  const s = { ...hold(start(), left(6, 'archer-1')), wave: 8, scouted: { stone: 41, wood: 8, high: 3.4, gates: 1, traps: 0, bows: 6, blades: 3, engines: 0, crowd: 5 } }; assert.deepEqual(s.rival, { n: 1, side: 'left', by: 'arrows' });
   const plain = { ...s, rival: undefined }, of = (x: SurvivalState, t: string) => survivalScenario(x).groups.find(g => g.type === t);
   assert.ok((of(s, 'shield')?.count ?? 0) > (of(plain, 'shield')?.count ?? 0)); assert.equal(of(s, 'shield')?.from, 'right'); assert.ok(price(s) <= waveBudget(8, 'normal', false), 'the captain and extra shields are paid for');
   assert.equal(of(s, 'captain')?.nameId, 'captain-1'); assert.match(commandSays(s).join(' '), /remember what your arrows did to them, and that your left side held/); assert.doesNotMatch(commandSays(s).join(' '), /shield/, 'a hint, never the answer');
