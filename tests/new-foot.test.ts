@@ -8,7 +8,7 @@ import { pen } from '../src/game/view/batch.ts';
 import { deathSounds } from '../src/game/view/deaths.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { choose, newShares, stepOf, strideOf } from '../src/game/view/gait.ts';
-import { GX, GY, GZ, HP, HY, J, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { GX, GY, GZ, HP, HW, HY, J, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { ANIM, QP, QQ, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
 
@@ -103,9 +103,15 @@ test('each act is heard once, when it happens', async () => {
 test('her head goes round with her back, and stays on her shoulders', () => {
   for (let p = 0; p < 1; p += .01) { act('stealthGrappler', ANIM.leap, p); const bent = J[HP] - J[TP] * .5; assert.ok(Math.abs(bent) < 1.5, `the neck is bent ${bent.toFixed(2)} at ${p.toFixed(2)}`); }
 });
-test('with a knife left she waits for the next throw down on bent legs', async () => {
-  const { thrower } = await import('../src/game/view/footPoses.ts'), knee = (left: number) => { thrower.left = left; act('stealthGrappler', ANIM.move, 0); return Math.max(J[RK], J[LK]); };
-  assert.ok(knee(2) > knee(3) + .3 && knee(1) > knee(0) + .3, [3, 2, 1, 0].map(n => knee(n).toFixed(2)).join(' ')); thrower.left = 3;
+test('between two throws she stands easy, and has sunk into the next one with the knife before her when it begins', async () => {
+  const { thrower } = await import('../src/game/view/footPoses.ts'), bent = (since?: number) => { Object.assign(thrower, { up: true, left: 2, since }); act('stealthGrappler', ANIM.move, 0, 1); return Math.max(J[RK], J[LK]); };
+  assert.ok(bent(100) > bent(50) + .2 && bent(100) > bent() + .2, [50, 100, undefined].map(n => bent(n).toFixed(2)).join(' ')); bent(100); assert.ok(thrower.armed);
+  const waits = Float32Array.from(J); act('stealthGrappler', ANIM.crank, .001); for (let i = 0; i < 24; i++) assert.ok(Math.abs(J[i] - waits[i]) < .12, `joint ${i} goes from ${waits[i].toFixed(2)} to ${J[i].toFixed(2)} as the throw begins`); Object.assign(thrower, { up: false, left: 3, since: undefined });
+});
+test('her eyes stay on the man she throws at, from the wind-up until she has recovered', async () => {
+  const { thrower } = await import('../src/game/view/footPoses.ts'); let worst = 0;
+  for (const left of [3, 2, 1]) for (let p = 0; p < 1; p += .02) { thrower.left = left; act('stealthGrappler', ANIM.crank, p); const chest = joint(new Matrix4(), new Matrix4(), 0, 0, 0, J[TP], J[TY] + J[OW], J[TR]), face = new Vector3().setFromMatrixColumn(joint(new Matrix4(), chest, 0, 0, 0, J[HP] - J[TP] * .5, J[HW]), 2); worst = Math.max(worst, Math.acos(face.dot(new Vector3(0, -.08, 1).normalize())) * 57.3); }
+  assert.ok(worst < 15, `${worst.toFixed(0)} degrees off him`); thrower.left = 3;
 });
 test('the goblin runs under its keg at a pace the eye can follow', () => {
   const w = newShares(), K = .4 /* as he is drawn in a battle */, speed = 3.6; choose(w, 1, 'powderGoblin', speed / K); const turns = speed / (strideOf(w, speed / K) * stepOf(.5, 'powderGoblin') * K); assert.ok(turns < 5.1, `${turns.toFixed(1)} strides a second`);
