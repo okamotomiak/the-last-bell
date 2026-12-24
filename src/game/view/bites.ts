@@ -90,7 +90,7 @@ export function limbInto(upper: THREE.Matrix4, a: number, b: number, target: THR
 }
 /** On their back or their side with one leg in the jaws, they dig the other heel into the ground and push, kick at the head that has them, and dig it in again, until the fight goes out of them. Returns the bend of the knee. */
 export function digs(thigh: THREE.Matrix4, knee: number, f: Fate, tick: number, floor: number, body: THREE.Matrix4, K: number) {
-  const m = f.maul!, end = f.off ? f.tick : m.from + WRING, a = tick - m.from, by = smooth(a, 12, 24) * (1 - smooth(tick, end + 14, end + 40)); if (m.part[0] !== 'l' || by <= 0) return knee;
+  const m = f.maul!, end = f.off ? f.tick : m.from + WRING, a = tick - m.from, by = smooth(a, 8, 20) /* still on their feet: once they have rolled over it would have to come round through the ground */ * (1 - smooth(tick, end + 14, end + 40)); if (m.part[0] !== 'l' || by <= 0) return knee;
   const u = (a / 21) % 1, kick = smooth(u, .5, .68) * (1 - smooth(u, .74, .98)) * (1 - smooth(a, WRING - 26, WRING - 10)) * (1 - smooth(tick, end, end + 8)), spread = .95;
   // out to that side if they lie on the back, in front of them if they lie on the other side
   Y.setFromMatrixColumn(body, 0).multiplyScalar(m.part === 'legL' ? -1 : 1).add(X.setFromMatrixColumn(body, 2)).setY(0).divideScalar(Math.max(K, Y.length())).multiplyScalar(spread); FORE.setFromMatrixColumn(body, 2).normalize().setY(Math.max(0, FORE.y) + .8); Y.x += Math.sin(m.toward); Y.z += Math.cos(m.toward); Y.normalize();

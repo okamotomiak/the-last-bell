@@ -1420,8 +1420,15 @@ export class PeopleArt {
   /** A head rolls on over the ground about its own middle, and an arm turns until its elbow bends along the ground: any other way the hand sticks up. */
   private settles(out: THREE.Matrix4, f: Fate, up: number, K: number) {
     if (f.off?.startsWith('arm')) return out.multiply(M3.makeRotationY((f.off === 'armR' ? -PI : PI) / 2 * ease((this.tick - f.tick) / 36)));
+    if (f.burst) return this.rocks(out, f, up, K);
     if (f.off !== 'head') return out; const { a, rolls } = tossed(f, this.tick, up, K); if (!rolls) return out;
     V1.set(0, .12, 0).applyMatrix4(out); return out.premultiply(M3.makeTranslation(-V1.x, -V1.y, -V1.z)).premultiply(M3.makeRotationAxis(V2.set(Math.cos(a), 0, -Math.sin(a)), -rolls)).premultiply(M3.makeTranslation(V1.x, V1.y, V1.z));
+  }
+  /** An empty helmet does not stand on its rim: it tips over onto its open side, rocks and lies still, crown up. */
+  private rocks(out: THREE.Matrix4, f: Fate, up: number, K: number) {
+    const on = (this.tick - f.tick) / 60 - tossed(f, this.tick, up, K).T, e = out.elements; if (on <= 0) return out; const by = ease(on / .3);
+    V1.set(0, .195, 0).applyMatrix4(out); V2.set(e[6], 0, -e[4]).normalize();
+    return out.premultiply(M3.makeTranslation(-V1.x, -V1.y, -V1.z)).premultiply(M3.makeRotationAxis(V2, -1.35 * by - .25 * Math.sin(on * 14) * Math.exp(-5 * on))).premultiply(M3.makeTranslation(V1.x, V1.y - .014 * K * by, V1.z));
   }
   /** Where a severed part is: thrown, or in the jaws that tore it off until they let it fall. */
   private severed(out: THREE.Matrix4, f: Fate, up: number, K: number) {

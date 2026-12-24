@@ -166,6 +166,20 @@ test('blood stays on the boulder: where it lay on them, and where the neck besid
     s.painter.dispose();
   }
 });
+test('an empty helmet comes to lie on its open side and does not stand on its rim, on the ground and not in it, and does not bleed', async () => {
+  const r = staged(1), [id, d] = fallen(r)[0], s = await studio(r); let pool = 9, was: Matrix4 | undefined, turn = 0;
+  const m = s.at(d + 200).get(`${id} skullcap`)!.clone(), low = Math.min(...s.points('skullcap', m).map(p => p.y)), up = new Vector3().setFromMatrixColumn(m, 1).normalize().y;
+  assert.ok(up > .85, `its crown points ${up} up`); assert.ok(Math.abs(low) < .02, `it is ${low} m from the ground`);
+  const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), trails: new Map(), tone: { copy() { return this; }, lerp() { return this; } }, spurts() { }, losses() { }, put(_k: number, x: number, _y: number, z: number, size: number) { if (size > .16) pool = Math.min(pool, Math.hypot(x - m.elements[12], z - m.elements[14])); } }); fx.blood(r, d + 200);
+  assert.ok(pool > .45, `a pool ${pool} m from it`);
+  for (let t = d + 30; t < d + 90; t++) { const now = s.at(t).get(`${id} skullcap`)!.clone(); if (was) turn = Math.max(turn, new Vector3().setFromMatrixColumn(now, 1).angleTo(new Vector3().setFromMatrixColumn(was, 1))); was = now; }
+  assert.ok(turn < .35, `it turns ${turn} rad in a tick`);
+});
+test('the leg they dig in with is under them before they roll over: its knee never goes into the ground', async () => {
+  const r = battle('warg-yard', 700), d = indexOf(r).down.get('archer-03')!, s = await studio(r); assert.equal(fateAt(r, 'archer-03', d + 90)!.maul!.part, 'legL'); let low = 9, far = 0, was: Vector3 | undefined;
+  for (let t = d - 20; t < d + 40; t++) { const knee = new Vector3(0, -.42, 0).applyMatrix4(s.at(t).get('archer-03 #5')!); if (t >= d) low = Math.min(low, knee.y); if (was) far = Math.max(far, knee.distanceTo(was)); was = knee; }
+  assert.ok(low > -.03, `a joint is ${-low} m under the ground`); assert.ok(far < .35, `it jumps ${far} m in one tick`);
+});
 test('with one leg in the jaws they dig the other heel in and kick with it, and it is never left standing in the air', async () => {
   const r = battle('warg-yard', 1400), [id, d] = [...indexOf(r).down].find(([k]) => k === 'guard-01')!, f = fateAt(r, id, d + 90)!, s = await studio(r), free = f.maul!.part === 'legR' ? '#9' : '#5', heel = (t: number) => new Vector3(0, -.4, 0).applyMatrix4(s.at(t).get(`${id} ${free}`)!).y; let up = 0, most = 0, down = 0, kicks = 0;
   for (let t = d; t < f.tick + 60; t++) { const y = heel(t); if (t < d + 24) continue; if (y > .3) { if (!up++) kicks++; most = Math.max(most, up); } else { up = 0; if (y < .2) down++; } }
