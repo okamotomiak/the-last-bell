@@ -1370,7 +1370,7 @@ const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axem
 export function bowOnBack(back = PV) { const e = back.elements, bent = seg(-e[9] / Math.hypot(e[8], e[9], e[10]), .3, .75); return joint(M3, back, -.11, .16 + .2 * bent, -.2, -1.94 - .35 * bent, -PI / 2); }
 const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
 /** Whoever runs up to somebody and strikes at once has to stop his own weight first: the chest goes back over the boot that brakes, in some ticks, and comes up again when the next blow follows at once. */
-const checks = (code: number, w: Walk, ticks: number, spear: boolean) => w.sway[4] += ((code === ANIM.strike ? (spear ? .1 : .55) * w.sway[3] : 0) - w.sway[4]) * (1 - Math.exp(-ticks / 2));
+const checks = (code: number, w: Walk, ticks: number, type: string) => w.sway[4] += ((code === ANIM.strike ? (type === 'guard' ? .1 : type === 'zombie' ? -.3 : .55) * w.sway[3] : 0) - w.sway[4]) * (1 - Math.exp(-ticks / 2));
 /** How far the arms and the weapon of someone thrown down alive lie on the ground. He may be stood up again in a tenth of a second:
     they come after him instead of whipping round, from the way he lay: someone upright lies no way at all. */
 function lie(w: Walk, to: number, ticks: number, e: ArrayLike<number>) {
@@ -2120,7 +2120,7 @@ export class PeopleArt {
         const firm = DOWN[0] + DOWN[1]; let low = loose ? 0 : Math.min(SOLE[0], SOLE[1]);
         if (low > 0) low *= 1 - jogShare(w.shares) * weight;
         if (firm && planted) low = mix(low, (SOLE[0] * DOWN[0] + SOLE[1] * DOWN[1]) / firm, Math.min(1, firm));
-        pelvis -= low = sinks(type, low * (1 - this.slack), w.phase, weight); joint(PV, R0, 0, pelvis, 0, P[TP] - checks(code, w, ticks, type === 'guard'), P[TY], P[TR]);
+        pelvis -= low = sinks(type, low * (1 - this.slack), w.phase, weight); joint(PV, R0, 0, pelvis, 0, P[TP] - checks(code, w, ticks, type), P[TY], P[TR]);
         const up = T.setFromMatrixColumn(R0, 1).multiplyScalar(-low); gait?.lift(up);
         solved = true;
         // Between two steps, or half way between two walks, neither boot may count as standing while one is still on the ground. That one holds.

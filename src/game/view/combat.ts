@@ -178,7 +178,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (w.board === 'tower') { const down = seg(p, .36, .56) * (1 - seg(p, .72, .96)), load = back * (1 - seg(p, .3, .46)); F[OZ] += .08 * down - .09 * load; F[HY] -= .02 * down + .035 * load; F[TR] += .2 * down - .12 * load; F[OW] -= .16 * load; if (!open) { const o = .5 * F[OW]; F[OW] -= o; F[TY] += o; } } // before another shield the hips turn less and the chest more, so that the edge of the board does not swing into it
   // Behind a spear he sits back over the rear boot, chest still over the front knee, and that leg drives the hip in ahead of the shoulder and the shoulder ahead of the hand.
   if (spear && !shove) { const load = back * (1 - seg(p, .3, .46)); F[OZ] -= .1 * load; F[HY] += .02 * load; F[OW] -= .14 * load; F[OW] += .08 * seg(p, .36, .5) * (1 - seg(p, .7, .95)); }
-  if (!shove && !d.cleave && (type === 'knight' || type === 'footman')) whole(type, p, back);
+  if (open && !shove && !d.cleave && (type === 'knight' || type === 'footman')) whole(type, p, back);
   F[OX] *= 1 - shows;
   const through = open ? on : 0, jolt = open ? 0 : Math.sin(PI * clamp((p - .55) / .2, 0, 1)) * .5;
   if (shove) {
@@ -223,7 +223,8 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
 }
 
 /** The whole man goes into the blow. A knight draws his weight back and lets it fall over the front knee with the blade. A footman, who has no room to swing in close,
-    pulls that shoulder back and turns the hip away first, and throws both in ahead of the hand. */
+    pulls that shoulder back and turns the hip away first, and throws both in ahead of the hand.
+    Only a blow that goes home: one that a shield or a blade stops keeps him upright behind his own sword. */
 function whole(type: string, p: number, back: number) {
   const load = back * (1 - seg(p, .3, .47)), down = seg(p, .36, .56) * (1 - seg(p, .74, .98));
   if (type === 'knight') { F[OZ] += .1 * down - .09 * load; F[HY] += .02 * down - .02 * load; F[TP] += .16 * down - .1 * load; }
