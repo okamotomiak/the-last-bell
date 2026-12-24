@@ -43,7 +43,7 @@ import { loadBlood } from './blood.ts';
 import { roofOver, weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting } from './bites.ts';
 import { driven, struckBack } from './mauled.ts';
-import { flungLow, lifted, topples, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
+import { dread, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { kneels, tornOff, WHOLE } from './creatureLimbs.ts';
@@ -284,7 +284,7 @@ export class Painter {
       this.follow(b, w, t, fi, seed);
       Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
       const flop = THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
-      this.people.logs = logsAt(r, t, fi);
+      this.people.logs = logsAt(r, t, fi); this.people.dread = b.animal ? 0 : dread(r, b.id, b.slot, t);
       if (until - t < 90) this.before.prepare(r, this.idx!, t, fi, b.slot); else this.before.clear();
       const duel = this.onGuard(this.before, b.slot, code, flop, t);
       const lame = this.hobble(r, b, t, seed, flop, code, at[8] - code);
@@ -1051,6 +1051,7 @@ export class Painter {
     const rail = this.cartTracks.length && !down && !job && !lift && !span && !flop && code !== ANIM.climb && b.type !== 'troll'
       ? railPose(this.cartTracks, V.x, V.y, V.z, 2*(Q.x*Q.z+Q.w*Q.y), 1-2*(Q.x*Q.x+Q.y*Q.y), tall)
       : undefined;
+    this.people.dread = s.rec && b.slot >= 0 && !b.animal ? dread(s.rec, b.id, b.slot, s.tick) : 0;
     this.people.last = down ? this.idx?.wounds.get(b.id)?.findLast(w => w.last) : undefined;
     const own = down && this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined; if (own?.flat && s.rec) this.people.over = weightOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', (own.whole ?? own).tick, s.tick); this.people.roof = own?.falls && s.rec && b.type !== 'warg' ? roofOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', own.whole!.tick, s.tick) : undefined;
     if (b.type === 'warg' && !b.animal && s.rec && b.slot >= 0) {

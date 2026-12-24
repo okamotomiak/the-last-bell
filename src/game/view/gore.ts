@@ -8,6 +8,7 @@ import type { SoundName } from '../sound.ts';
 import { POSE, indexOf, pose, since, frameAt, type Recording } from '../recording.ts';
 import { SPENT, roofOver, weighs, weightOver } from './crush.ts';
 import { dropped, launched, tornOff } from './creatureLimbs.ts';
+import type { Stone } from './overlog.ts';
 
 export type Limb = Exclude<Part, 'head' | 'body'>;
 const LIMBS: Limb[] = ['armL', 'armR', 'legL', 'legR'];
@@ -29,7 +30,7 @@ export interface Fate {
   /** x, floor, z and heading at that moment */ at?: [number, number, number, number]; /** and where a long drop ended */ fell?: [number, number, number, number];
   maul?: Maul; /** a deck over them is heard to creak */ groans?: true; /** the shield is still up against it, and has not been heard to fall */ board?: boolean; /** or it never was over them */ aside?: true;
   /** how high a part of a beast on four legs was, and how much bigger than a person it came from */ up?: number; size?: number; /** and how far to the left of its middle and ahead of it that was */ from?: [number, number];
-  /** water that what comes off may land in */ moats?: Recording['scenario']['moats']; /** rock and masonry it may fly against */ walls?: Recording['scenario']['terrain']; /** x, z, tick and size of the splash of everything that did */ wash?: [number, number, number, number][];
+  /** water that what comes off may land in */ moats?: Recording['scenario']['moats']; /** rock and masonry it may fly against */ walls?: Recording['scenario']['terrain']; /** the blocks of the wall they fall off */ stones?: Stone[]; /** x, z, tick and size of the splash of everything that did */ wash?: [number, number, number, number][];
   /** what is heard once a deck has come all the way down, in ticks after that */ falls?: Cue[]; /** the same end as it is while they still hold the deck up: whole. And with all that comes off, from when it had them down */ whole?: Fate; late?: Fate;
   cues: Cue[];
 }
@@ -273,6 +274,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
     if (r.scenario.moats?.length) f.moats = r.scenario.moats;
     // only what stands higher than the ground they are on, and near enough to be reached
     const walls = r.scenario.terrain?.filter(({ c, h }) => c[1] + h[1] > low + 0.6 && Math.abs(c[0] - P[0]) < h[0] + 8 && Math.abs(c[2] - P[2]) < h[2] + 8); if (walls?.length) f.walls = walls;
+    if (low > 1 && !f.flung) f.stones = masonry(r, P[0], low, P[2], t);
     if (f.size && f.off && f.at) dropped(r, f, t);
     // or splashes
     const who = r.bodies[slot].type ?? '', lands = (i: number, up: number, push: number, from: number, size: number, dry?: [SoundName, number, number]) => {
@@ -303,6 +305,14 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
   }
   if (f.falls) return wood(r, f, slot, wound?.by ?? '', tick);
   return f.flat || m || f.cues.some(c=>c[1]==='maul') || parted(f) || f.neck !== undefined || Object.keys(f.broken).length ? f : undefined;
+}
+
+const LAID = new Float32Array(POSE);
+/** The blocks of a wall within reach of whoever stands there, none if there are none. */
+function masonry(r: Recording, x: number, y: number, z: number, tick: number) {
+  const out: Stone[] = [], fi = frameAt(r, tick);
+  for (const b of r.bodies) if (b?.kind === 'stone' && b.type === 'block' && tick >= b.born && tick < b.died && pose(r, b.slot, tick, fi, LAID) && LAID[1] < y + 1 && Math.hypot(LAID[0] - x, LAID[2] - z) < 1.8) out.push([LAID[0], LAID[1], LAID[2], b.dims[0] / 2, b.dims[1] / 2, b.dims[2] / 2, Math.atan2(2 * (LAID[3] * LAID[5] + LAID[6] * LAID[4]), 1 - 2 * (LAID[3] * LAID[3] + LAID[4] * LAID[4]))]);
+  return out.length ? out : undefined;
 }
 
 /** Whoever a deck comes down on is whole for as long as they hold it up. What it takes off comes off when it has them down, and if it slides away over them nothing does. */

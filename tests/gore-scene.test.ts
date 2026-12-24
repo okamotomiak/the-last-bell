@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Color, DoubleSide, Line3, Matrix4, Quaternion, Raycaster, Vector3, type Material, type Mesh } from 'three';
 import { loader } from '../src/game/view/gltf.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../src/game/recording.ts';
-import { snapped } from '../src/game/view/deaths.ts';
+import { deathSounds, snapped } from '../src/game/view/deaths.ts';
 import { roofOver } from '../src/game/view/crush.ts';
 import { cableRoute } from '../src/game/view/cableArt.ts';
 import { drawLine } from '../src/game/view/ropeBreak.ts';
@@ -232,5 +232,19 @@ test('whom a hanging log hits bleeds from the back it is at, not from where he s
     const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(POSE), trails: new WeakMap(), tone: new Color(), put() { }, dust() { }, chips(p: number[], sec: number, _k: number, n: number) { if (!n || sec < 0 || sec > .001) return; born++; const v = new Vector3(...p); spine.closestPointToPoint(v, true, on); assert.ok(on.distanceTo(v) < .4, `${id} bleeds ${on.distanceTo(v).toFixed(2)} m away from himself at +${t - d}`); } });
     fx.blood({ ...r, wounds: r.wounds!.filter(w => w.id === id) }, t); if (t < d + 8) assert.ok(born, `${id} does not bleed at +${t - d}`);
   }
+  s.painter.dispose();
+});
+test('shot off a wall: his boots stay out of the stone, and he is heard coming down once', async () => {
+  const r = staged(4), s = await studio(r), [id, d] = fallen(r)[0], f = fateAt(r, id, d + 200)!, wall = r.bodies.filter(b => b?.id.startsWith('block')); let deep = -9;
+  for (let t = d + 12; t < f.landed! + 60; t++) { const seen = s.at(t), inside = wall.map(b => depthIn(r, b, t)); for (const shin of ['#5', '#9']) for (const z of [0, .15]) { const p = new Vector3(0, -.4, z).applyMatrix4(seen.get(`${id} ${shin}`)!); deep = Math.max(deep, ...inside.map(by => by(p))); } }
+  assert.ok(deep < .01, `a boot goes ${deep.toFixed(2)} m into the wall`);
+  const head = (t: number) => new Vector3().setFromMatrixPosition(s.at(t).get(`${id} #1`)!).y; assert.ok(head(f.landed! - 6) > head(f.landed!) + .4 && Math.abs(head(f.landed! + 1) - head(f.landed!)) < .1, 'the crunch is on the tick the head meets the ground');
+  assert.deepEqual(deathSounds(r, d - 1, d + 200, true).map(h => h.name), ['cry']); s.painter.dispose();
+});
+test('crushed under a rock: he looks up at it before it comes, and his sheath does not lie in his leg', async () => {
+  const r = staged(0), s = await studio(r), [id, d] = fallen(r)[0], look = (t: number) => new Vector3(0, 0, 1).transformDirection(s.at(t).get(`${id} #1`)!).y;
+  assert.ok(look(d - 1) > look(d - 20) + .35, `his face goes up by ${(look(d - 1) - look(d - 20)).toFixed(2)}`);
+  const seen = s.at(d + 100), on = new Vector3(), bone = (n: string, y: number) => new Vector3(0, y, 0).applyMatrix4(seen.get(`${id} ${n}`)!), leg = [new Line3(bone('#8', 0), bone('#8', -.41)), new Line3(bone('#9', 0), bone('#9', -.4))];
+  for (const z of [.5, .6, .7]) { const p = new Vector3(0, 0, z).applyMatrix4(seen.get(`${id} scabbard`)!); for (const l of leg) { l.closestPointToPoint(p, true, on); assert.ok(on.distanceTo(p) > .13, `the sheath is ${on.distanceTo(p).toFixed(2)} m from the middle of his leg`); } }
   s.painter.dispose();
 });

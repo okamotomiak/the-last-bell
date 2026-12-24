@@ -259,6 +259,12 @@ export function underfoot(r: Recording, tick: number, x: number, y: number, z: n
   }
   return most;
 }
+/** How far somebody has looked up at the rock that is about to come down on him: 0 to 1, over the last fifth of a second. */
+export function dread(r: Recording, id: string, slot: number, tick: number) {
+  const ix = indexOf(r), down = ix.down.get(id); if (down === undefined || tick >= down + 7 || tick < down - 13) return 0;
+  const w = ix.wounds.get(id)?.findLast(w => w.last), by = ix.slot.get(w?.by ?? ''); if (by === undefined || r.bodies[by].kind !== 'boulder' || w!.part === 'head' || !pose(r, slot, down, frameAt(r, down), LAIN)) return 0;
+  const y = LAIN[1]; return pose(r, by, down - 6, frameAt(r, down - 6), LAIN) && LAIN[1] > y + 1 ? seg(tick, down - 13, down - 3) * (1 - seg(tick, down + 2, down + 7)) /* it is a hand's breadth off him yet as the battle has him dead */ : 0;
+}
 const WET = /moat|water/;
 export interface Heard { e: SimEvent; name: SoundName; vol: number; rate?: number }
 /** The cry belongs to the blow, the fall to the moment the body is on the ground. After tick a, up to b. With blood on, whoever is pressed flat goes down at once and is heard being crushed, not falling. */
@@ -275,7 +281,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : type === 'archer' ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
     const bare = bear && f?.off === 'head', at = f?.flat ? undefined : lands(r, e.id, gore); if (at === undefined) continue;
-    if (at > a && at <= b) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it */ out.push({ e, name: big || mute ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
+    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it */ out.push({ e, name: big || mute ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
     if (bear && !bare && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }
