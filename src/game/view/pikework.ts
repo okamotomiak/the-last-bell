@@ -57,13 +57,13 @@ function mates(r: Recording, b: BodyMeta, tick: number, out: number[]) {
   for (const o of r.bodies) { if (!o || o === b || o.type !== 'pikeman' || o.side !== b.side || o.died <= tick || !pose(r, o.slot, tick, fi, B)) continue; const x = B[0] - A[0], z = B[2] - A[2], ahead = x * s + z * c, left = x * c - z * s; if (ahead > .35 && ahead < 2.4 && Math.abs(left) < .9) out.push(left, ahead + .22); }
 }
 /** Of whoever is drawn next. */
-let now: Pike | undefined; export const takesPike = (p?: Pike) => { now = p; }, lowered = () => !!now?.low;
+let now: Pike | undefined; export const takesPike = (p?: Pike) => { now = p; quick = 5; }, lowered = () => !!now?.low;
 const ROOM = .5;
 /** Turns and lifts the shaft until it goes past the heads of the men in front with a hand's breadth to spare, on the side where it is already. */
 export function between() {
   const m = now?.mates; if (!m?.length) return; let lo = -.6, hi = .6;
   for (let i = 0; i < m.length; i += 2) { const far = Math.max(.4, m[i + 1] - J[GZ]), at = (m[i] - J[GX]) / far, w = (m[i + 1] < .95 ? .28 : ROOM) / far; if (at + w < lo || at - w > hi) continue; if (at > J[GW]) hi = Math.min(hi, at - w); else lo = Math.max(lo, at + w); }
-  const was = J[GW]; J[GW] = lo > hi ? (lo + hi) / 2 : clamp(was, lo, hi); const tight = clamp(Math.max((lo - hi) * 6, Math.abs(J[GW] - was) * 4), 0, 1); J[GY] -= .06 * tight; // no gap wide enough: beneath their chins
+  const was = J[GW]; J[GW] = lo > hi ? (lo + hi) / 2 : clamp(was, lo, hi); const tight = clamp(Math.max((lo - hi) * 6, Math.abs(J[GW] - was) * 4), 0, 1); J[GY] += (jolted() ? .1 * seg(now!.age, 20, 40) : -.03) * tight; // no gap wide enough: beneath their chins, and over them as they come up again
 }
 /** Sets a boot down d metres further back than the pose has it, lifted by up. */
 function boot(H: number, K: number, d: number, up: number) {
@@ -82,16 +82,25 @@ export function stabs(u: number, seed: number, rear: boolean) {
   const own = seed * 7.31 % 1, late = seed * 17.9 % 1, x = clamp((u - .4) / .15, 0, 1), out = x * x * (1 - seg(u, .59 + .1 * late, .84 + .15 * late)), back = seg(u, .02 + .12 * own, .18 + .18 * own) * (1 - x), foe = now?.foe, on = seg(u, .05, .38) * (1 - seg(u, .72, .98)), front = J[GZ] + J[PL];
   const short = foe ? clamp(J[GZ] + POINT + REACH - foe.far, 0, 1.45) : 0, stuck = foe ? seg(u, .54, .6) * (1 - seg(u, .62, .76)) : 0, step = seg(u, .36, .52) * (1 - seg(u, .7, .9)), lift = .09 * (Math.sin(Math.PI * clamp((u - .36) / .16, 0, 1)) + Math.sin(Math.PI * clamp((u - .7) / .2, 0, 1)));
   if (foe) { const up = Math.atan2(foe.high - J[GY], foe.far); put(GW, foe.turn, on); put(GP, -clamp(up, rear ? -.04 : -.22, .2), on); gives(.12 * stuck); }
-  J[TY] += -.4 * back + 1.05 * out; J[HW] += .3 * back - .8 * out; J[TP] += -.1 * back + .3 * out - .1 * stuck; J[TR] += -.05 * out; J[HY] -= .06 * back + .08 * out; sway(-.2 * back + .36 * out - .05 * stuck); if (rear) boot(LH, LK, -.22 * step, lift);
+  quick = 5 + 5 * seg(u, .36, .4) * (1 - seg(u, .58, .64)); J[TY] += -.4 * back + 1.05 * out; J[HW] += .3 * back - .8 * out; J[TP] += -.1 * back + .3 * out - .1 * stuck; J[TR] += -.05 * out; J[HY] -= .06 * back + .08 * out; sway(-.2 * back + .36 * out - .05 * stuck); if (rear) boot(LH, LK, -.22 * step, lift);
   J[GZ] += -.26 * back + REACH * out - .09 * stuck - short * on; J[PR] += short * on; J[GY] += .02 * back - .04 * out; J[PL] = Math.max(J[PR] + .17, front + .05 * out - J[GZ]);
 }
+/** How fast the shaft may go along, metres a second: only a thrust and a shock are quick. */
+let quick = 5; export const hurry = () => now && now.age < 14 ? 9 : quick;
 /** How quickly his arms come after what the pose wants of them: a blow and a shock are there at once. */
 export const brisk = (p: number) => p > .5 || now && now.jolt > .01 && now.age < 24 ? 60 : 13;
-/** The weight throws him back: the shoulder is driven round, the rear boot goes back once and catches him, and he comes up again against it. A butt that is in the ground stays there. */
-export function driven(set = false) {
-  const k = now?.jolt ?? 0; if (k < .01) return; const n = now!.age, shake = Math.exp(-n / 9) * Math.sin(n * .8) * k, step = seg(n, 3, 12) * (1 - seg(n, 46, 60)), lift = .1 * (Math.sin(Math.PI * clamp((n - 3) / 9, 0, 1)) + .6 * Math.sin(Math.PI * clamp((n - 46) / 14, 0, 1)));
-  J[TP] -= .52 * k; J[TY] -= .42 * k + .12 * shake; J[TR] += .1 * k; J[HP] += .4 * k; J[HY] -= .05 * k; sway(-.36 * k + .1 * now!.took * seg(n, 24, 44) * (1 - seg(n, 56, 80))); boot(RH, RK, .34 * step, lift);
-  if (set) { J[GP] -= .05 * k + .03 * shake; J[GZ] -= .06 * k; } else { J[GZ] -= .16 * k; J[GY] += .03 * k + .14 * up(); J[GP] -= .06 * k + .04 * shake; }
+/** The weight throws him back: hands, shoulders and chin are jarred at once, then the trunk goes after them, the rear boot goes back once and catches him, and he comes up again against it. A butt that is in the ground stays there.
+ *  thrusts: 0 to 1, how far he is into a thrust already: that takes him forward again, and he does not hang back against it. */
+export function driven(set = false, thrusts = 0) {
+  const j = now?.jolt ?? 0; if (j < .01) return; const n = now!.age, took = now!.took, jar = took * seg(n, -2, 2) * (1 - seg(n, 3, 13)), k = j * seg(n, -1, 7) * (1 - .75 * thrusts), shake = Math.exp(-n / 9) * Math.sin(n * .8) * k, step = seg(n, 3, 12) * (1 - seg(n, 46, 60)), lift = .1 * (Math.sin(Math.PI * clamp((n - 3) / 9, 0, 1)) + .6 * Math.sin(Math.PI * clamp((n - 46) / 14, 0, 1)));
+  J[TP] -= .36 * k + .16 * jar; J[TY] -= .26 * k + .3 * jar + .12 * shake; J[TR] += .1 * k; J[HP] += .24 * k + .4 * jar; J[HY] -= .05 * k; sway(-.27 * k - .07 * jar + .1 * took * seg(n, 24, 44) * (1 - seg(n, 56, 80))); boot(RH, RK, .3 * step, lift);
+  if (set) { J[GP] -= .05 * k + .06 * jar + .03 * shake; J[GZ] -= .04 * k + .07 * jar; } else { J[GZ] -= .1 * k + .13 * jar; J[GP] -= .03 * k + .05 * jar + .04 * shake; }
+}
+/** However he is thrown about, the shaft stays between his hip and his breast: both fists are kept under the one height, measured up his own back. The right one comes no further behind him than his elbow lets it: it slides along the shaft. rear: the second rank carries it a little higher. */
+export const jolted = () => (now?.jolt ?? 0) > .01;
+export function keepsLow(rear: boolean) {
+  const leg = (H: number, K: number) => .41 * Math.cos(J[H]) + .333 * Math.cos(J[H] + J[K]), hip = Math.max(leg(RH, RK), leg(LH, LK)) + .05, top = hip + (rear ? .42 : .3) * Math.cos(J[TP]), s = Math.sin(J[GP]), fist = Math.max(-J[PR] * s, -J[PL] * s);
+  J[GY] = Math.min(J[GY], top - fist); const back = .46 * Math.sin(J[TP]) + .18 * Math.sin(J[TY]) - .1 - J[GZ]; if (J[PR] < back) { J[PR] = back; J[PL] = Math.max(J[PL], back + .3); }
 }
 /** On the march the shaft gives under its own weight at every step. */
 let give = 0; export const gives = (by: number) => { give = by; };
