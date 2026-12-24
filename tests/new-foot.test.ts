@@ -58,6 +58,12 @@ test('he goes past his staff, and its foot stays where he set it down', async ()
   assert.ok(still / seen.length > .45, `it stands ${(100 * still / seen.length).toFixed()} % of the way`);
 });
 
+test('each step of the giant is marked where his foot comes down, one after the other', async () => {
+  const art = new PeopleArt(), walk = newWalk(), at = new Matrix4(), steps: number[][] = []; await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>).siegeGiant.load('siegeGiant');
+  let z = 0; for (let t = 1; t < 600; t++) { walk.d = z += 1.24 / 60; for (const x of art.all) x.begin(); pen.reset(); art.draw('siegeGiant', at.makeTranslation(0, 0, z), ANIM.move, 0, 1.24, walk, t / 60, 1 / 60, .41, 1, 0, 0, 2.36, [], t); for (const p of art.trod ?? []) if (!steps.includes(p)) steps.push(p); }
+  const last = steps.slice(-5); assert.ok(last.length === 5, `${steps.length} steps`); for (let i = 1; i < 5; i++) { const far = last[i][2] - last[i - 1][2]; assert.ok(far > .8 && far < 2.4 && (last[i][0] > 0) !== (last[i - 1][0] > 0), `${far.toFixed(2)} m on`); }
+});
+
 /** One body, tipped over by the battle from `down` on. */
 function record(type: string, down: number, ticks: number) {
   const r = newRecording(1, {} as never, { moats: [] } as never); r.bodies = [{ slot: 0, id: 'a', kind: 'unit', type, dims: [.25, .6, .25], born: 0, died: Infinity } as BodyMeta];

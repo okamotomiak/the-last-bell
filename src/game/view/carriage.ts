@@ -31,7 +31,7 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.24 + .4 * trait(seed, 9)); own.limp = .3 + .18 * trait(seed, 12); own.nod = mix(-.3, .3, trait(seed, 10));
   } else if (type === 'siegeGiant') {
     // All that weight goes over on to each foot in turn, the knee gives under it, and the head comes after.
-    own.pitch += .1 * go; own.nod = .3 * own.pitch; own.dip += .05 * go; own.wide = .05 * go; own.wind = .34 * go; own.rock = .3 * go; own.limp = .14 * go;
+    own.pitch += .1 * go; own.nod = .3 * own.pitch; own.dip += .05 * go; own.wide = .06 * go; own.wind = .42 * go; own.rock = .44 * go; own.limp = .14 * go;
   } else if (type === 'powderGoblin') {
     // Bent double under the keg, on short wide steps.
     own.pitch += 1 * go; own.nod = .7 * own.pitch; own.dip += .07 * go; own.wide = .05 * go; own.wind = .16 * go; own.rock = .34 * go; own.flat = .5 * run;
