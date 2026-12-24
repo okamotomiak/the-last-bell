@@ -33,6 +33,7 @@ import { uniforms } from './material.ts';
 import { Painter, makeTies, pieceThing, stillThings, unitThing, type PaintState, type Thing } from './painter.ts';
 import { fallOf } from './unhorsed.ts';
 import { Particles, planted } from './particles.ts';
+import { knocks } from './pikework.ts';
 import { LEAD, slowAt } from './response.ts';
 import { HZ, tickOf } from './types.ts';
 import { atmosphere } from './atmosphere.js';
@@ -180,6 +181,8 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = dies(e, body) ? undefined : soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0] === 'fall' && body && woman(body) ? 'thud' /* a man grunts in the other */ : k[0], k[1] * near * (k[0] === 'charge' ? quiet() : 1), V.x * 0.7, k[2]); if (e.type === 'part' && body?.type === 'golem') { play('golem-break', near, V.x * .7); play('crack', .7 * near, V.x * .7, .5); live.shake = Math.max(live.shake, .4 * near); } if (e.type === 'down' && body && fallOf(r, body, e.tick)) play('whinny', .55 * near, V.x * .7); if (body?.type === 'dornak') groaning(e, near, V.x * .7); if (b - a < HZ) { heard(e, body); if (e.testudo) yell(e, r.bodies[indexOf(r).slot.get(e.other ?? '') ?? -1]?.type, near, V.x * .7); } if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); if (e.type === 'slam') live.shake = Math.max(live.shake, 0.65 * (e.power ?? 0) * near); }
   for (const c of deathSounds(r, a, b, useGame.getState().gore)) { V.set(...c.e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.vol > 1) live.shake = Math.max(live.shake, 0.6 * near); }
   if (useGame.getState().gore) for (const c of goreCues(r, a, b)) { V.set(...c.e.pos); const near = Math.max(0.12, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.name === 'slam') live.shake = Math.max(live.shake, 0.5 * c.vol * near); /* a blade that goes through is felt a little */ else if (c.name === 'sever' && c.vol > 0.8) live.shake = Math.max(live.shake, 0.32 * near); }
+  // it runs onto the point: into the flesh, and then the ash takes the weight
+  const met = knocks(r); for (let i = since(met, a); i < met.length && met[i].tick <= b; i++) if (met[i].tick > a && pose(r, met[i].slot, met[i].tick, frameAt(r, met[i].tick), WAS)) { V.set(WAS[0], WAS[1], WAS[2]); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('thud', .6 * near, V.x * .7, 1.15); play('stick', .5 * near, V.x * .7, .8); play('flex', .6 * near, V.x * .7, .8); }
   const blows = indexOf(r).exchanges;
   for (let i = since(blows, a - 50); i < blows.length && blows[i].tick <= b; i++) {
     const e = blows[i];

@@ -118,4 +118,5 @@ if (iB.z < -140. && iB.z > -180.) {
   far *= far;
   float slack = pull * ${1 - GIVE} / reach, inward = 1. - (1. - sqrt(max(0., 1. - slack * slack))) * far;
   if (steel) { transformed.z -= ${GIVE} * pull * far; transformed.x *= inward; } else { transformed.y += ${GIVE} * pull * far; transformed.z *= inward; }
-}`;
+}
+if (iB.z < -180. && iB.z > -198.) { float along = clamp((position.z + .9) / 3.7, 0., 1.); transformed.y += (iB.z + 190.) * sin(along * 3.1416); }`;
