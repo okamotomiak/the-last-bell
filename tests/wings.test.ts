@@ -23,3 +23,15 @@ test('the wyvern reaches whoever it bites on the tick that counts, is done with 
   const d = await drawn(make(), 'wyvern-1'), snout = (t: number) => { let z = 0; d.draw(t); d.skin((v, j) => { if (j === 'head') z = Math.max(z, v.z); }); return z; }; assert.ok(snout(96) < 1.6, 'still drawn back'); assert.ok(snout(104) > 1.85, `${snout(104)}`); const was = d.joint('f1dL'); d.draw(112); assert.ok(was.distanceTo(d.joint('f1dL')) < .5, 'it goes over to the other blow'); assert.ok(snout(160) < 1.4, 'stuck in its lunge');
   const cold = await drawn(make(), 'wyvern-1'); d.draw(118); cold.draw(118); for (const j of ['head', 'f1dL', 'tail13', 'toe1R']) assert.ok(d.joint(j).distanceTo(cold.joint(j)) < 1e-6, j);
 });
+test('whoever is carried off hangs by the shoulders from the claws, head clear of the bird, and rises and sinks with it', async () => {
+  for (const type of ['harpy', 'giantEagle']) {
+    const tall = 1.64, r = flown(type, 300, t => ({ y: 3, z: t * .06, code: 11.9 })), d = await drawn(r, type + '-1'), a = new Float32Array(11), heights: number[] = [];
+    for (let t = 120; t < 300; t += 9) {
+      d.draw(t); a.set([d.a[0], 3 + .34 - tall / 2, d.a[2] - .16, 0, 0, 0, 1, 0, 12.9]); const m = d.mounts.carried?.(a, tall)?.elements ?? [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, a[0], a[1] - tall / 2, a[2]];
+      const crown = [12, 13, 14].map(i => m[i] + m[i - 8] * tall), toes = (['L', 'R'] as const).map(s => d.joint(type === 'harpy' ? 'pad' + s : 'toes_' + s)), grip = [12, 13, 14].map(i => m[i] + m[i - 8] * tall * .83); heights.push(m[13]);
+      assert.ok(d.joint(type === 'harpy' ? 'pelvis' : 'hips').y > crown[1] + .1, `${type} ${t}: head in its belly`);
+      assert.ok(Math.hypot((toes[0].x + toes[1].x) / 2 - grip[0], (toes[0].y + toes[1].y) / 2 - grip[1], (toes[0].z + toes[1].z) / 2 - grip[2]) < .08, `${type} ${t}: claws off the shoulders`);
+    }
+    assert.ok(Math.max(...heights) - Math.min(...heights) > .08, `${type} hangs still in the air`);
+  }
+});

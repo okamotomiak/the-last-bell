@@ -2,7 +2,7 @@
 // in the replay shows the same as playing up to there. scripts/pack-clips.mjs writes them, and mountRig.ts moves the flyers that have none.
 import * as T from 'three';
 import { ANIM } from '../../sim/tune.ts';
-import type { State } from './mountRig.ts';
+import { weigh, type State } from './mountRig.ts';
 import { drape, slim, type Flesh } from './wings.ts';
 
 type Packed = { frames: number; seconds: number; loop: boolean; /** height of the hips */ rise?: number[]; /** a horse: how far the middle of the body has moved, and the two shoulders and two hips on it */ move?: number[]; /** where neck2 and head sit on their parents */ neck: number[]; /** four 16-bit parts for each joint of each frame */ turn: string };
@@ -54,10 +54,11 @@ export class ClipRig extends Clips {
     const look = clamp(s.turn * .12, -.5, .5) * live; this.turn('neck1', Y, look * .3); this.turn('neck2', Y, look * .6); this.turn('head', Y, look);
     if (dead) for (const [k, side] of [[1, 'L'], [-1, 'R']] as const) { const limp = k === away ? dead : dead * .35; this.swing('humerus_' + side, Z, -k * over * .42); this.swing('forearm_' + side, Z, -k * limp * mix(.6, .12, over)); this.swing('hand_' + side, Z, -k * mix(limp * .7, .2, over)); this.swing('forearm_' + side, Y, k * limp * .45); }
     if (over) for (const j of ['neck1', 'neck2', 'head']) this.turn(j, X, over * .35);
+    if (grab > .01) for (const side of ['L', 'R']) this.swing('foot_' + side, X, grab * .85); // legs stretched by what they hold
     // Joints from their parents out, then the whole bird moved so that its middle is where the body was.
     for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(this.rest[i]); else (long.includes(i) ? this.at[i].fromArray(this.neck, long.indexOf(i) * 3).divideScalar(this.total) : this.at[i].copy(this.rest[i]).sub(this.rest[p])).applyQuaternion(this.q[p]).add(this.at[p]); }
     mid.copy(this.at[this.id.hips]).lerp(this.at[this.id.chest], .6); tip.setFromAxisAngle(Z, mix(s.bank + dead * away * min(2.4, s.dead * 3.4), away * .1, over)).multiply(q.setFromAxisAngle(X, -clamp(s.climb * .07, -.3, .3) * live * (1 - s.dive) + dead * .5 * (1 - over)));
-    const y = mix(middle + this.rise, .17, over); for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip); this.at[i].y += y; this.q[i].premultiply(tip); }
+    const y = mix(middle + this.rise + weigh(s) - .06 * grab * Math.cos(beat * 2 * Math.PI - .5), .17, over); for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip); this.at[i].y += y; this.q[i].premultiply(tip); }
   }
 }
 /** Metres to a stride in each gait, measured from the hooves on the ground, and the share of the stride at which the left forehoof lands. */

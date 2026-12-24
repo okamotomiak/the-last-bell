@@ -3,6 +3,7 @@ import * as T from 'three';
 import { ANIM } from '../../sim/tune.ts';
 import { frameAt, indexOf, pose, POSE, since, alive, type Recording } from '../recording.ts';
 import type { WyvernRig } from './clipRig.ts';
+import type { State } from './mountRig.ts';
 
 /** For each joint how far its middle stays off the ground, 0 for the trunk, and for the last of each limb where its end is, from the joint in the bind pose. */
 export type Flesh = { thick: number[]; tips: (T.Vector3 | undefined)[] };
@@ -47,3 +48,24 @@ export function stance(rig: WyvernRig, r: Recording, slot: number, tick: number,
   return by;
 }
 const aim = new T.Vector3();
+
+/** The claws of a flyer that has somebody: the middle between its feet, and how far back they swing. */
+export type Claws = { at: T.Vector3; yaw: number; swing: number; x: number; z: number };
+const turned = new T.Quaternion(), swung = new T.Quaternion(), ONE = new T.Vector3(1, 1, 1), low = new T.Matrix4(), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
+/** Hangs whoever is at `a` by the shoulders from the claws nearest to them. */
+export function hangs(all: Claws[], a: Float32Array, tall: number, out: T.Matrix4): T.Matrix4 | undefined {
+  let c: Claws | undefined, near = .9; for (const k of all) { const d = Math.hypot(k.x - a[0], k.z - a[2]); if (d < near) { near = d; c = k; } } if (!c) return;
+  return out.compose(c.at, turned.setFromAxisAngle(Y, c.yaw).multiply(swung.setFromAxisAngle(X, c.swing)), ONE).multiply(low.makeTranslation(0, -.83 * tall, 0));
+}
+
+/** The eagle takes a captive back in the same place where the harpy has them. It is drawn coming down on her from above, and she is knocked aside and down once she has let go.
+ *  Moves `at`, tips the harpy over, and says how far the eagle is above where the battle has it. */
+export function apart(r: Recording, slot: number, type: string, tick: number, s: State, at: T.Vector3): number {
+  const other = type === 'giantEagle' ? 'harpy' : type === 'harpy' ? 'giantEagle' : ''; if (!other) return 0; const fi = frameAt(r, tick), x = at.x, z = at.z; let rise = 0;
+  for (const b of r.bodies) {
+    if (b?.type !== other || !alive(b, tick) || !pose(r, b.slot, tick, fi, it) || it[8] >= ANIM.down && it[8] < ANIM.down + 1) continue; const near = 1 - seg(Math.hypot(it[0] - x, it[2] - z, (it[1] - at.y) * .5), .7, 2.1); if (near <= 0) continue;
+    if (type === 'giantEagle') { rise = Math.max(rise, .95 * near); continue; }
+    const yaw = 2 * Math.atan2(it[4], it[6]), by = near * (1 - s.grab); at.x += Math.cos(yaw) * by * 1.15; at.z -= Math.sin(yaw) * by * 1.15; at.y -= .45 * by; s.bank -= 1.1 * by; s.flare = Math.max(s.flare, by); s.flap = Math.max(s.flap, by);
+  }
+  at.y += rise; return rise;
+}

@@ -105,9 +105,11 @@ function necromancer(code: number, p: number, gait: number, amp: number, time: n
   // stands on the ground for as long as he passes it, then goes forward with the other foot
   const go = amp, plant = Math.max(0, s) * go; J[TP] += .07; J[HP] += .08; grip(-.3, 1.03 + .08 * plant + .006 * br, .34 + .17 * c * go, -1.52 + .2 * c * go, 0, 0, 1, 0);
 }
-/** Carried off by the shoulders: the arms are held up and out, the legs kick at nothing and the head turns to look for the ground. */
+/** Hung up by the shoulders: one hand has hold of the leg above it and the other beats at it, the legs tread air, never both alike, and the head goes from the ground to what has them. */
 function dangle(time: number, seed: number) {
-  const a = time * 7 + seed * 20, k = Math.sin(a), q = Math.sin(a * .5 + 1); J.fill(0); legs(-.35 - .4 * k, .55 + .35 * Math.cos(a), -.35 + .4 * k, .55 - .35 * Math.cos(a)); J[TP] = .12 + .06 * q; J[TR] = .1 * q; J[HP] = .35; J[HW] = .4 * q; arm(true, .5 + .2 * k, .5, 1.05); arm(false, .5 - .2 * k, .5, 1.05);
+  const a = time * 6.4 + seed * 20, s = Math.sin(a), t = Math.sin(a * .61 + 2), k = Math.sin(a * .37 + 1), hard = .45 + .55 * seg(k, -.4, .6), one = seed < .5; J.fill(0);
+  legs(-.35 - .75 * hard * s, .7 + .6 * hard * Math.cos(a), -.2 + .6 * hard * t, .5 - .45 * hard * Math.cos(a * .61 + 2)); J[TP] = .1 + .1 * t * hard; J[TR] = .12 * k; J[TY] = .18 * t; J[HP] = mix(.4, -.45, seg(k, -.2, .5)); J[HW] = .5 * t;
+  arm(one, 2.75, .55, .12); arm(!one, 1.9 + .55 * hard * s, .8 + .5 * hard * t, .35);
 }
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);

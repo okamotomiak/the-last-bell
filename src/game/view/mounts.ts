@@ -6,12 +6,13 @@ import { coat } from './wildlife.ts';
 import type { BloodHistory } from './blood.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import { ANIM } from '../../sim/tune.ts';
+import { WING } from '../../sim/air.ts';
 import { MOUNTS, rides, SEAT } from '../../sim/saddle.ts';
 import type { Recording } from '../recording.ts';
 import { ClipRig, HorseRig, WyvernRig, type Clipped } from './clipRig.ts';
 import { sole } from './contact.ts';
 import { floorUnder } from './creatureLimbs.ts';
-import { flesh, stance } from './wings.ts';
+import { apart, flesh, hangs, stance, type Claws } from './wings.ts';
 import { CREATURES, lastYaw, MountRig, stateAt, still, type Bones, type Creature, type State } from './mountRig.ts';
 
 type Item = { mesh: AnimalModel; stamp: T.Vector4 };
@@ -21,9 +22,9 @@ const ZONES: Partial<Record<Creature, string>> = { warhorse: 'float head=smooths
 ZONES.bayHorse = ZONES.warhorse; const BIRD = 'float head=smoothstep(1.35,1.5,q.y); float fore=smoothstep(.9,1.1,q.y); float leg=1.-smoothstep(.4,.7,q.y);';
 const up = new T.Vector3(0, 1, 0), now: State = still('harpy'), H = new T.Matrix4(), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Mounts {
-  private packs = new Map<Creature, Pack>(); private seats = new Map<number, { type: Creature; at: T.Matrix4; x: number; z: number; yaw: number; gait: number; run: number; rise: number }>(); private group: T.Group; redraw?: () => void;
+  private packs = new Map<Creature, Pack>(); private seats = new Map<number, { type: Creature; at: T.Matrix4; x: number; z: number; yaw: number; gait: number; run: number; rise: number }>(); private claws: Claws[] = []; private group: T.Group; redraw?: () => void;
   constructor(group: T.Group) { this.group = group; }
-  begin() { for (const p of this.packs.values()) { for (let i = 0; i < p.used; i++) p.pool[i].mesh.visible = false; p.used = 0; } this.seats.clear(); }
+  begin() { for (const p of this.packs.values()) { for (let i = 0; i < p.used; i++) p.pool[i].mesh.visible = false; p.used = 0; } this.seats.clear(); this.claws.length = 0; }
   request(k: Creature) {
     let p = this.packs.get(k); if (p) return p; this.packs.set(k, p = { pool: [], used: 0 });
     loader.loadAsync(`/actors/${k}.glb`).then(({ scene }) => { this.install(k, scene.children[0] as Body); this.redraw?.(); }).catch(e => console.warn('No model for', k, e)); return p;
@@ -39,8 +40,10 @@ export class Mounts {
     const foot = a[1] - tall, y = code !== ANIM.down ? foot : rig instanceof WyvernRig ? sole(a, b.dims) : foot * (1 - lies) + sole(a, b.dims) * lies;
     if (rig instanceof WyvernRig) rig.floor = live && (code === ANIM.down || s.air > .01 && (s.flare > .05 || s.up < 2)) ? floorUnder(r, tick, a[0], a[2], y + .3) - y : s.air > .5 ? -9 : 0;
     mesh.position.set(a[0], y, a[2]); if (rig instanceof WyvernRig) yaw += live && code !== ANIM.down && s.air < 1 ? stance(rig, r, b.slot, tick, does, along, yaw, 1 - s.air, mesh.position) : 0;
+    const over = live && code !== ANIM.down ? apart(r, b.slot, k, tick, s, mesh.position) : 0;
     rig.pose(s, does, along, tick / 60, seed, tall); rig.write(mesh.skeleton.bones); mesh.visible = true; mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
     if (rig instanceof HorseRig || k === 'griffin' && rig instanceof MountRig) { const seat = this.seats.get(b.slot) ?? { type: k, at: new T.Matrix4(), x: 0, z: 0, yaw: 0, gait: 0, run: 0, rise: 0 }; rig.seat(seat.at, SEAT[k as keyof typeof SEAT]).premultiply(mesh.matrix); seat.x = a[0]; seat.z = a[2]; seat.yaw = yaw; seat.gait = s.gait; seat.run = Math.min(1, Math.abs(s.v) / 3.4) * (1 - s.air); seat.rise = Math.max(s.flare, s.rise) * .8; if (code !== ANIM.down) this.seats.set(b.slot, seat); }
+    if (code === WING.clutch) { const { joints } = pack.base.userData, at = (j: string) => new T.Vector3().setFromMatrixPosition(mesh.skeleton.bones[joints.indexOf(joints.includes(j + 'L') ? j + 'L' : 'toes_L')].matrixWorld).add(new T.Vector3().setFromMatrixPosition(mesh.skeleton.bones[joints.indexOf(joints.includes(j + 'R') ? j + 'R' : 'toes_R')].matrixWorld)).multiplyScalar(.5).applyMatrix4(mesh.matrix); const hold = at('pad'); hold.y -= over * Math.max(0, 1 - s.held / .4); this.claws.push({ at: hold, yaw, swing: s.hang, x: a[0], z: a[2] }); }
     if (gore && !ghost) { blood.select(b.id, seed); stamp.copy(blood.stamp); } else stamp.setScalar(0);
     const mat = mesh.material; mat.emissive.set(heat > 0 ? 0xa32210 : heat < 0 ? 0x16542a : selected ? 0x3a2208 : 0); mat.opacity = 1 - ghost; if (mat.transparent !== !!ghost) { mat.transparent = !!ghost; mat.needsUpdate = true; } mesh.castShadow = !ghost; return true;
   }
@@ -48,5 +51,7 @@ export class Mounts {
   ride(b: BodyMeta, a: Float32Array, r: Recording): { at: T.Matrix4; turn: number; gait: number; run: number; rise: number } | undefined {
     if (!rides(b.type ?? '')) return; const kind = MOUNTS[b.type as keyof typeof MOUNTS]; for (let i = b.slot + 1; i < Math.min(r.bodies.length, b.slot + 12); i++) { if (r.bodies[i]?.type !== kind) continue; const s = this.seats.get(i); return s && Math.hypot(s.x - a[0], s.z - a[2]) < .7 ? { at: H.copy(s.at), turn: wrap(Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])) - s.yaw), gait: s.gait, run: s.run, rise: s.rise } : undefined; }
   }
+  /** Where the soles of somebody in the claws of a flyer are: they hang by the shoulders. */
+  carried(a: Float32Array, tall: number): T.Matrix4 | undefined { return this.claws.length && Math.floor(a[8] + 1e-3) === ANIM.cower && a[8] - ANIM.cower > .8 ? hangs(this.claws, a, tall, H) : undefined; }
   dispose() { for (const p of this.packs.values()) { if (p.base) { p.base.geometry.dispose(); p.base.material.map?.dispose(); p.base.material.dispose(); } for (const { mesh } of p.pool) { this.group.remove(mesh); mesh.skeleton.dispose(); mesh.material.dispose(); } } this.packs.clear(); }
 }
