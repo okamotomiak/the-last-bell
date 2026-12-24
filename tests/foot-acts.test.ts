@@ -7,7 +7,7 @@ import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { GL, GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
-import { FLINT, astraddle, thrower } from '../src/game/view/footPoses.ts';
+import { FLINT, astraddle, thrower, underStone } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { soundOf } from '../src/game/sound.ts';
@@ -232,4 +232,10 @@ test('the giant turns into the blow over half a second, his weight before his sh
   for (let p = .3; p < .75; p += .01) most = Math.max(most, Math.abs(at(p + .01)[1] - at(p)[1])); assert.ok(most < .1, `his shoulders turn ${most.toFixed(3)} in a hundredth of it`);
   const halfway = (i: number) => { const a = at(.36)[i], b = at(.6)[i]; let p = .36; while (Math.abs(at(p)[i] - a) < Math.abs(b - a) / 2) p += .002; return p; };
   const [weight, shoulders, fist] = [0, 1, 2].map(halfway); assert.ok(weight < shoulders - .01 && shoulders < fist, `halfway at ${[weight, shoulders, fist].map(x => x.toFixed(2))}`);
+});
+test('the giant keeps his left hand on his own side of a stone that he lifts along a wall, and lets his elbows give after the throw', () => {
+  for (const [code, a, b] of [[ANIM.wall, .45, 1], [ANIM.roof, 0, .1]] as const) for (let p = a; p < b; p += .05) { act('siegeGiant', code, p); const t = underStone(new Vector3(), false, J[GY]); assert.ok(t.z < -.1 && t.x < .1 && t.y < -.05 && t.length() > .16, `its palm is at ${t.toArray().map(x => x.toFixed(2))} from the middle of it at ${p.toFixed(2)}`); }
+  act('siegeGiant', ANIM.roof, .45); assert.equal(underStone(new Vector3(), false, J[GY]).x, .175, 'both sides of it overhead');
+  act('siegeGiant', ANIM.wall, .99); const knee = J[OZ] - .41 * Math.sin(J[LH]); assert.ok(knee < .25, `the knee at the wall is ${knee.toFixed(2)} ahead`);
+  for (const p of [.76, .8, .86]) { act('siegeGiant', ANIM.roof, p); assert.ok(J[RE] < -.9 && J[LE] < -.9, `his elbows are ${J[RE].toFixed(2)} at ${p}`); }
 });
