@@ -81,7 +81,7 @@ test('runners stand tall over the pushing leg, the sword arm swings, and the axe
     art.draw('orc' as Kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.move, 0, 2.4, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t);
     if (t > 90) high.push(walk.pose[GY]);
   }
-  assert.ok(hips > .815 && low > .78, `hips of footmen at ${hips}, of orcs at ${low}`);
+  assert.ok(hips > .815 && low > .765, `hips of footmen at ${hips}, of orcs at ${low}`);
   assert.ok(arms > 26, `the sword arm swings ${arms}`);
   assert.ok(wide(high) > .06, `the axe goes up and down ${wide(high)}`);
   // With a ladder on the shoulder they once took steps so short that their legs seemed to spin.

@@ -38,7 +38,7 @@ function rows(o, clip, from, to, n, prop, way = '') {
 }
 // name: clip, prop, from, to, rows. A clip that goes round ends where it began.
 const POSES = {
-  orc: { Stand: ['Axe'], Guard: ['Axe'], Guard_High: ['Axe'], Guard_Low: ['Axe'], Roar: ['Axe'], Retreat: ['Axe'], Diagonal_Strike: ['Axe', 0, 1.63], Overhead_Chop: ['Axe', 1.17, 2.8], Axe_Counter: ['Axe', 1.93, 3.87] },
+  orc: { Stand: ['Axe'], Guard: ['Axe'], Guard_High: ['Axe'], Guard_Low: ['Axe'], Roar: ['Axe'], Retreat: ['Axe'], Diagonal_Strike: ['Axe', 0, 1.63], Overhead_Chop: ['Axe', 1.17, 2.8], Axe_Counter: ['Axe', 1.93, 3.87], Bow_Ready: [] },
   captain: { Stand: ['Flagstaff'], Carry: ['Flagstaff'], March: ['Flagstaff', 0, 0, 'steps'], Raise_Standard: ['Flagstaff'], Rally: ['Flagstaff'], Lower_Standard: ['Flagstaff'], Lowered: ['Flagstaff'], Turn_Standard: ['Flagstaff', 0, 0, 'turns'], About_Turn: ['Flagstaff', 0, 0, 'turns'], March_Start: ['Flagstaff'], March_Halt: ['Flagstaff'] },
   shield: { Guard: ['Tower_Shield'], Guard_High: ['Tower_Shield'], Brace: ['Tower_Shield'], Brace_Hold: ['Tower_Shield'], Brace_Hit: ['Tower_Shield'], Crouch: ['Tower_Shield'], Crouch_Hold: ['Tower_Shield'], Stand_Up: ['Tower_Shield'], Shield_Walk: ['Tower_Shield', 0, 0, 'steps'] },
   ladder: { Stand: [], Plant_Ladder: [], Foot_Ladder: [] },

@@ -19,9 +19,9 @@ export function carriage(type: string, seed: number, pace: number, brake: number
   // The dead limp on into whatever they do next, for as long as the stride takes to fade. Dropped at once, the hips would jump back from the lurch.
   if (loaded && type !== 'zombie') return;
   if (type === 'orc' || type === 'orcbow') {
-    // Low behind the axe, on wide feet, thrown from shoulder to shoulder.
-    own.pitch += (.3 + .12 * a) * go + .12 * run; own.nod = .62 * own.pitch; own.dip += (.02 + .025 * b) * go - .035 * run; own.wide = (.03 + .02 * c) * go + .02 * run;
-    own.wind = (.3 + .12 * d) * go; own.rock = (.12 + .06 * b) * go;
+    // Low behind the axe, on wide feet. The orc's own stride already throws itself from shoulder to shoulder.
+    own.pitch += (.18 + .12 * a) * go + .08 * run; own.nod = .62 * own.pitch; own.dip += .025 * b * go - .015 * run; own.wide = (.05 + .02 * c) * go + .02 * run;
+    own.wind = (.08 + .12 * d) * go; own.rock = (.02 + .06 * b) * go;
   } else if (type === 'zombie') {
     own.bad = seed * 997 % 1 > .5 ? 1 : 0; // the same as in tread
     // One drags a leg, the next keeps it stiff and swings it round, and some do a little of both.

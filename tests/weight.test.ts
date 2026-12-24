@@ -91,7 +91,7 @@ test('in close nobody holds a sword bolt upright or stays down on one knee, and 
       for (const [slot, b] of r.bodies.entries()) {
         const d = s.p['duels'].get(slot), w = s.p['walks'].get(slot); if (t < 150 || !b?.type || !w || !d || d.gap > 1.4 || d.ready < .95) continue;
         const P = w.pose; seen++; if (.41 * Math.cos(P[LH]) + .333 * Math.cos(P[LH] + P[LK]) < .565) kneels++;
-        if (b.type !== 'guard' && !d.swing && !d.incoming) { waits++; if (P[GP] < -1) steep++; }
+        if (b.type !== 'guard' && b.type !== 'orc' /* now and then he waits with the axe back over the shoulder */ && !d.swing && !d.incoming) { waits++; if (P[GP] < -1) steep++; }
         if (hits.some(e => t > e.tick && t < e.tick + 14)) if (b.type === 'orc') low = Math.min(low, P[GY] - Math.sin(P[GP]) * .84);
       }
     }

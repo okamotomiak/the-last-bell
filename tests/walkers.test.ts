@@ -212,7 +212,7 @@ test('the dead and the orcs keep their own way of moving at speed', () => {
   };
   const dead = stride('zombie' as Kind, 2.04), soldier = stride('footman' as Kind, 1.8), orc = stride('orc' as Kind, 1.8);
   assert.ok(dead.uneven > .03 && soldier.uneven < .02, `the dead run as evenly as a soldier: ${dead.uneven} ${soldier.uneven}`);
-  assert.ok(orc.top < soldier.top * .85, `an orc lifts its boots ${orc.top} like a soldier ${soldier.top}`);
+  assert.ok(orc.top > soldier.top * 1.1, `an orc throws its heels up ${orc.top} like a soldier ${soldier.top}`);
 });
 
 test('arriving by a jump along the time line shows what playing up to there shows', async () => {

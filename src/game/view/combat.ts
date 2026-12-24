@@ -2,9 +2,12 @@
 // moment in it, so a replay shows the same after a jump. Lengths are metres of a person of ordinary size. While a pose is put
 // together the weapon and the shield are kept in a frame that looks at the opponent, so turning the hips does not swing them.
 import type { Duel } from './duels.ts';
-import { BLOWS, STEPS } from './blows-data.ts';
-import { J, HY, TP, TR, TY, HP, RX, RZ, RE, RY, LX, LZ, LE, LY, RH, RK, LH, LK, WR, WL, HW, GX, GY, GZ, GP, GW, GO, GR, GL, GS, GE, RA, LA, BX, BY, BZ, BP, BW, BO, OX, OZ, OW, HAFT } from './people.ts';
+import { BLOWS as OLD, STEPS } from './blows-data.ts';
+import { BLOWS as NEW } from './folk-data.ts';
+import { moment, rowsOf, type Pose } from './folkPoses.ts';
+import { J, HY, TP, TR, TY, HP, RX, RZ, RE, RY, LX, LZ, LE, LY, RH, RK, LH, LK, WR, WL, HW, GX, GY, GZ, GP, GW, GO, GR, GL, GS, GE, RA, LA, BX, BY, BZ, BP, BW, BO, OX, OZ, OW, ST, HAFT } from './people.ts';
 
+const BLOWS = { ...OLD, ...NEW };
 const PI = Math.PI, HIP = .84, SHOULDER = .48, REACH = .505, THIGH = .41, SHIN = .333, ANKLE = .737;
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -41,6 +44,11 @@ const CUTS: Record<string, readonly Blow[]> = {
     { clip: 'two', back: [-.33, 1.26, .02, -.75, -2, 1.3], lands: [-.06, .12, 1.4], through: [.24, 1.16, .34, -.1, 1.75, 1.5], high: 1.24 },
     { clip: 'thrust', back: [-.27, 1.1, -.02, -.18, .1, 0], lands: [-.12, .06, 0], through: [-.06, 1.14, .5, -.08, .06, 0], high: 1.22 },
   ],
+  orc: [ // the hands and the axe as the clips have them drawn back and swung through
+    { clip: 'diagonal', back: [-.08, 1.34, .2, -2.25, .3, -.3], lands: [-.3, .2, .3], through: [.12, .94, .46, .22, .7, .4], high: 1.3 },
+    { clip: 'overhead', back: [-.06, 1.56, .2, -2.75, .1, 0], lands: [-.3, .02, 0], through: [-.06, .84, .5, .5, -.1, 0], high: 1.42 },
+    { clip: 'counter', back: [.18, 1.12, .04, -.85, 1.7, -1.1], lands: [-.08, -.1, -1.1], through: [-.3, 1.02, .34, .05, -1.3, -1.1], high: 1.2 },
+  ],
   axe: [
     { clip: 'two', back: [-.3, 1.44, -.02, -2.2, -.85, .5], lands: [-.3, .3, .7], through: [.2, .98, .42, .3, 1.15, .9], high: 1.32 },
     { clip: 'two', back: [-.1, 1.6, .06, -2.45, -.15, 0], lands: [-.34, .06, .1], through: [.08, .96, .48, .42, .5, .3], high: 1.42 },
@@ -75,6 +83,19 @@ const PACE = .16;
 function pace(t: number, back: 0 | 1) { const c = (t * .52) % 1; return back ? seg(c, .24, .3) * (1 - seg(c, .56, .62)) : seg(c, .06, .12) * (1 - seg(c, .74, .8)); }
 /** How a giant carries the great club between blows: low by the hip in one hand, the head just off the ground. */
 export const LOW = [-.36, .8, .16, .62, -.42] as const;
+/** An orc never holds the axe one way for long: across the body, back over the shoulder, or low by the hip. */
+const GUARDS: readonly Pose[] = ['orc.Guard', 'orc.Guard_High', 'orc.Guard', 'orc.Guard_Low'];
+const HOLD = 3.6, way = new Float32Array(9);
+function guards(t: number, close: number) {
+  const n = Math.floor(t / HOLD), on = seg(t / HOLD - n, .8, 1); // the last .7 s of each go into the next
+  for (let k = 0; k < 2; k++) {
+    const name = GUARDS[(n + k) % 4], m = moment(name, 1 - Math.abs(1 - t / rowsOf(name).secs % 2)), by = k ? on : 1; if (!by) break;
+    const ow = clamp(m[19], -.45, .45), s = Math.sin(ow), c = Math.cos(ow), v = [m[20] * c + m[22] * s, m[21], m[22] * c - m[20] * s, m[23], m[24] + ow, m[25], ow, m[1], m[2]];
+    for (let i = 0; i < 9; i++) way[i] = mix(way[i], v[i], by);
+  }
+  wield(way[0], Math.max(.86, way[1]), mix(way[2], way[2] * .7, close), way[3], way[4], way[5]);
+  F[OW] = way[6]; F[TY] = way[7]; F[TR] += way[8]; F[HW] = -(F[OW] + F[TY]) * .92;
+}
 /** Someone on guard: soft knees, one side towards the enemy, never quite still. Fills F. */
 function stance(type: string, w: Arms, t: number, half: number) {
   const breath = Math.sin(t * 2.3), sway = Math.sin(t * 1.27), drift = Math.sin(t * .83 + 1.7), beast = type === 'orc' || type === 'troll';
@@ -94,7 +115,8 @@ function stance(type: string, w: Arms, t: number, half: number) {
     if (type === 'troll') wield(LOW[0] + .02 * drift, LOW[1] + .02 * breath, LOW[2], LOW[3] + .05 * sway, LOW[4], 0);
     // In close the hands go back beside the hip. The point stays at the other's face.
     else if (type === 'knight') wield(mix(-.12, -.27, close), mix(1.04, 1.0, close) + .015 * breath, mix(.3, .06, close), mix(-.66, -.72, close) + .13 * sway, mix(.12, .34, close) + .14 * drift, .2);
-    else wield(-.14 + .02 * drift, (type === 'orc' ? 1.02 : 1.1) + .015 * breath, mix(.29, .2, close), mix(-.7, -.78, close) + .12 * sway, .46 + .12 * drift, .3);
+    else if (type === 'orc') guards(t, close);
+    else wield(-.14 + .02 * drift, 1.1 + .015 * breath, mix(.29, .2, close), mix(-.7, -.78, close) + .12 * sway, .46 + .12 * drift, .3);
   } else {
     const pitch = mix(-.56, -.78, close) + .12 * sway;
     wield(-.35 + .02 * drift, (type === 'shield' ? 1.2 : 1.13) + .012 * breath, clamp(half - .09 - .71 * Math.cos(pitch), -.02, .27), pitch, mix(.2, .34, close) + .14 * drift, .3);
@@ -112,20 +134,22 @@ function stance(type: string, w: Arms, t: number, half: number) {
 }
 
 /** How far they bend into it. Whoever has a shield stays behind it. */
-const bent = (w: Arms, blow: Blow, at: Float32Array) => w.board ? w.lean * .7 + clamp(at[2] * .3, -.12, .16) : w.lean * .55 + clamp(at[2] * .55, -.2, .42) + .16 * (blow.clip === 'two' ? 1 : .5);
+const bent = (w: Arms, blow: Blow, at: Float32Array) => w.board ? w.lean * .7 + clamp(at[2] * .3, -.12, .16) : w.lean * .55 + clamp(at[2] * .55, -.2, .42) + .16 * (blow.clip === 'cut' || blow.clip === 'back' || blow.clip === 'thrust' ? .5 : 1);
 /** The blow itself. Where it lands is worked out from the two who fight, so the step and the bend of the arm carry the weapon
     exactly there at 55% of the swing. */
 function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: number) {
   const known = d.lands, open = known ? known.result === 'hit' || known.result === 'evade' : !SHIELDED.has(d.foe) && d.foe !== 'knight';
   const parried = known ? known.result === 'parry' : !open && !SHIELDED.has(d.foe), spear = type === 'guard', n = d.blow, dog = d.foe === 'dog' || d.floored && !d.cleave ? 1 : 0; // whoever lies on the ground is no higher
   const shove = d.swing!.bash || type === 'shield' && n % 3 === 1 && !parried && !dog;
-  const cuts = CUTS[w.two ? type === 'knight' ? 'long' : 'axe' : 'sword'];
+  const cuts = CUTS[w.two ? type === 'knight' ? 'long' : type === 'orc' ? 'orc' : 'axe' : 'sword'];
   // Behind a big shield there is no room for the wide cut from the left.
   const blow = d.cleave ? CUTS.long[2] : spear || shove ? CUTS.sword[2] : type === 'shield' ? CUTS.sword[n % 2 && !dog ? 2 : 0] : cuts[dog ? w.edge ? 1 : 0 : n % cuts.length];
   const back = seg(p, 0, .32), u = clamp((p - .28) / .27, 0, 1), go = u * u, v = clamp((p - .55) / .2, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .74, 1);
   // Hips and shoulders as recorded. They are ahead of the hands all the way.
   const shows = seg(p, 0, .15) * (1 - seg(p, .74, 1)), coil = w.coil * (shove ? .8 : 1);
   recorded(body, blow.clip, p); recorded(met, blow.clip, .55);
+  // How a bearer of the great shield leans into it is his own.
+  if (type === 'shield' && !d.cleave && blow.clip === 'thrust') for (const [to, at] of [[body, p], [met, .55]] as const) { const a = to[0], b = to[1]; recorded(to, shove ? d.swing!.bash ? 'rush' : 'push' : 'stab', at); to[0] = a; to[1] = b; }
   // Stopped dead by a shield or a blade, the trunk does not wind on past the arms.
   if (!open && p > .55) for (let i = 0; i < 2; i++) body[i] = mix(body[i], met[i], .6);
   const low = w.low + .02 * back * (1 - go) + (spear || blow.clip === 'thrust' ? .035 : .025) * go * (1 - rest) + .2 * dog * go * (1 - rest);
@@ -391,6 +415,7 @@ function turn(x: number, z: number) { const s = -Math.sin(F[OW]), c = Math.cos(F
 function settle(t: number, legs: number, armed: boolean) {
   turn(GX, GZ); F[GW] -= F[OW]; turn(BX, BZ); F[BW] -= F[OW];
   for (let i = TP; i <= HP; i++) take(i, t);
+  J[ST] *= 1 - t;
   take(HW, t); take(GE, t); take(OX, t); take(OZ, t); take(OW, t);
   stand(legs);
   if (!armed) return;

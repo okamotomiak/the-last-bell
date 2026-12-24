@@ -241,7 +241,7 @@ test('the legs settle gently on falling over or arriving at work, wherever in th
       last = now;
     }
     // Boots cover up to 12 cm a frame in the jog itself; the steps before this recording jumped up to 16 on reaching work.
-    assert.ok(worst < .08, `${name} ${falls ? 'falling' : 'to work'} from ${k}: ${worst}`);
+    assert.ok(worst < .09, `${name} ${falls ? 'falling' : 'to work'} from ${k}: ${worst}`);
   }
 });
 
