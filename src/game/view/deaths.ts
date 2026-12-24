@@ -290,14 +290,14 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (beast) continue; // its fall is an event of its own
     const bare = bear && f?.off === 'head', at = f?.flat ? undefined : lands(r, e.id, gore); if (at === undefined) continue;
     if (type === 'wyvern') { const down = wyvernDown(e.tick, at); if (down > a && down <= b) out.push({ e, name: 'topple', vol: 1.1, rate: 1.05 }); continue; }
-    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ out.push({ e, name: big || mute || she ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
+    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ out.push({ e, name: big || mute || she || wild ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : type === 'batSwarm' ? .12 : .55, rate: big ? .7 : 1 }); }
     if (bear && !bare && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }
   return out;
 }
 /** How the beasts among the reinforcements cry out, where a person would: which sound, how loud, how high. */
-const BEASTS: Record<string, readonly [SoundName, number, number] | undefined> = { wyvern: ['screech', 1, .72], griffin: ['roar', .8, 1.1], giantEagle: ['roar', .6, 1.7], harpy: ['roar', .7, 1.5], batSwarm: ['roar', .15, 2.4], warhorse: ['roar', .7, .85], bayHorse: ['roar', .6, .95] };
+const BEASTS: Record<string, readonly [SoundName, number, number] | undefined> = { wyvern: ['screech', 1, .72], griffin: ['eagle', .9, .7], giantEagle: ['eagle', .75, .9], harpy: ['screech', .6, 1.2], batSwarm: ['screech', .12, 2], warhorse: ['roar', .7, .85], bayHorse: ['roar', .6, .95] };
 /** When its chest strikes the ground, see WyvernRig.fall: it stands a while before it goes over. */
 const wyvernDown = (hit: number, landed: number) => Math.max(hit + 52, landed + 8);
 /** Someone with a voice, on dry land. */

@@ -3,7 +3,8 @@ import * as T from 'three';
 import { ANIM } from '../../sim/tune.ts';
 import { frameAt, indexOf, pose, POSE, since, alive, type Recording } from '../recording.ts';
 import type { WyvernRig } from './clipRig.ts';
-import type { State } from './mountRig.ts';
+import type { Noise } from './gait.ts';
+import { CREATURES, type State } from './mountRig.ts';
 
 /** For each joint how far its middle stays off the ground, 0 for the trunk, and for the last of each limb where its end is, from the joint in the bind pose. */
 export type Flesh = { thick: number[]; tips: (T.Vector3 | undefined)[] };
@@ -68,4 +69,45 @@ export function apart(r: Recording, slot: number, type: string, tick: number, s:
     const yaw = 2 * Math.atan2(it[4], it[6]), by = near * (1 - s.grab); at.x += Math.cos(yaw) * by * 1.15; at.z -= Math.sin(yaw) * by * 1.15; at.y -= .45 * by; s.bank -= 1.1 * by; s.flare = Math.max(s.flare, by); s.flap = Math.max(s.flap, by);
   }
   at.y += rise; return rise;
+}
+
+/** Everybody on their feet at a moment, once for all the bats: slot, where their soles are, how tall. */
+let seen: { r: Recording; tick: number; all: number[] } | undefined;
+function crowd(r: Recording, tick: number) {
+  if (seen?.r === r && seen.tick === tick) return seen.all; const all: number[] = [], fi = frameAt(r, tick);
+  for (const b of r.bodies) if (b?.kind === 'unit' && !b.animal && !(b.type! in CREATURES) && alive(b, tick) && pose(r, b.slot, tick, fi, it) && Math.floor(it[8] + 1e-3) !== ANIM.down) { const tall = b.dims[0] + b.dims[1]; all.push(it[0], it[1] - tall, it[2], tall * 2); }
+  seen = { r, tick, all }; return all;
+}
+/** Where a bat is drawn: it never flies straight, goes round a head instead of through it, and where it cannot go round, over it. */
+function flits(r: Recording, slot: number, tick: number, all: number[], out: T.Vector3) {
+  tick = Math.max(tick, r.bodies[slot].born); pose(r, slot, tick, frameAt(r, tick), it); const n = slot * 2.4, t = tick, way = slot % 2 ? 1 : -1, x = it[0], z = it[2]; out.set(x + .2 * Math.sin(t * .083 + n) + .09 * Math.sin(t * .19 + n * 3), it[1] + .17 * Math.sin(t * .105 + n * 2) + .08 * Math.sin(t * .24 + n), z + .2 * Math.cos(t * .071 + n * 1.7) + .09 * Math.cos(t * .21 + n));
+  for (let i = 0; i < all.length; i += 4) {
+    const dx = x - all[i], dz = z - all[i + 2], d2 = dx * dx + dz * dz, h = out.y - all[i + 1]; if (d2 > 1.4 || h < -.2 || h > all[i + 3] + .6) continue;
+    const by = .78 * Math.exp(-d2 / .2), a = n + way * t * .085; out.x += Math.sin(a) * by; out.z += Math.cos(a) * by;
+  }
+  for (let i = 0; i < all.length; i += 4) { const d = Math.hypot(out.x - all[i], out.z - all[i + 2]), top = all[i + 1] + all[i + 3] + .3; if (d < .62 && out.y < top && out.y > all[i + 1] - .1) out.y += (top - out.y) * (1 - seg(d, .3, .62)); }
+  return out;
+}
+const p0 = new T.Vector3(), p1 = new T.Vector3(), p2 = new T.Vector3();
+/** Moves `at` to where this bat is drawn, leans it into its turns, and gives the way it faces. A dead one drops from there and comes to lie where the battle has it. */
+export function flutter(r: Recording, slot: number, tick: number, s: State, yaw: number, at: T.Vector3): number {
+  const by = s.dead > 0 ? 1 - seg(s.dead, 0, .35) : 1; if (by <= 0) return yaw; const all = crowd(r, tick); flits(r, slot, tick, all, p0); pose(r, slot, tick, frameAt(r, tick), it); at.x += (p0.x - it[0]) * by; at.y += (p0.y - it[1]) * by; at.z += (p0.z - it[2]) * by;
+  if (s.dead > 0) return yaw; flits(r, slot, tick - 6, all, p1); flits(r, slot, tick - 12, all, p2); const now = Math.atan2(p0.x - p1.x, p0.z - p1.z), was = Math.atan2(p1.x - p2.x, p1.z - p2.z), turn = Math.atan2(Math.sin(now - was), Math.cos(now - was)), fast = seg(Math.hypot(p0.x - p1.x, p0.z - p1.z), .02, .12);
+  s.bank = -Math.min(1.1, Math.max(-1.1, turn * 1.3)) * fast; return yaw + Math.atan2(Math.sin(now - yaw), Math.cos(now - yaw)) * fast;
+}
+/** Bats in somebody's face: how close, from which side (left is above 0) and from how far in front. Undefined when there are none. */
+export type Beset = { by: number; side: number; front: number };
+export function beset(bats: readonly T.Vector3[], x: number, y: number, z: number, yaw: number, tall: number): Beset | undefined {
+  let by = 0, side = 0, front = 0, sum = 0; for (const b of bats) { const dx = b.x - x, dz = b.z - z, near = 1 - seg(Math.hypot(dx, dz, (b.y - y - tall * .9) * .8), .65, 1.5); if (near <= 0) continue; by = Math.max(by, near); sum += near; side += near * (dx * Math.cos(yaw) - dz * Math.sin(yaw)); front += near * (dx * Math.sin(yaw) + dz * Math.cos(yaw)); }
+  if (!by) return; const l = Math.hypot(side, front, .25 * sum); return { by, side: side / l, front: front / l };
+}
+
+/** What was last seen of a flyer: the wing beat it was in, the quarter of its stride, whether it stood. */
+export type Told = { tick: number; beat: number; paw: number; up: boolean };
+/** Notes the wings as they beat down, the paws and claws as they come down, and the landing. A flock is heard as one now and then, not wing by wing. */
+export function tells(k: Told | undefined, type: string, slot: number, tick: number, s: State, at: T.Vector3, out: Noise[]): Told {
+  const bat = type === 'batSwarm', walks = type === 'griffin' || type === 'wyvern', now = { tick, beat: Math.floor(bat ? tick / 75 + slot * .37 : s.beat - .15), paw: Math.floor(s.gait * (type === 'griffin' ? 4 : 2)), up: s.air > .5 };
+  if (!k || tick <= k.tick || tick - k.tick > 12 || s.dead || out.length > 60) return now; const say = (what: Noise['what'], speed: number) => out.push({ what, type, x: at.x, y: at.y, z: at.z, speed });
+  if (now.up && now.beat !== k.beat && (bat || s.flap > .3)) say('wing', s.flap); if (walks && k.up && !now.up) say('settle', 1); else if (walks && !now.up && s.air < .1 && now.paw !== k.paw && Math.abs(s.v) > .3) say('step', Math.abs(s.v));
+  return now;
 }

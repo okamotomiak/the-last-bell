@@ -2,6 +2,7 @@
 // moment in it, so a jump in the replay shows the same. setPose calls this once the ordinary pose is laid out.
 import { ANIM } from '../../sim/tune.ts';
 import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, ST, PR, PL } from './people.ts';
+import type { Beset } from './wings.ts';
 import { HURL, IDLE, LIFT, SWAT } from './giant-data.ts';
 import { ALIGHT, CLIMB, FLICK, FLIP, REST } from './grappler-data.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
@@ -110,6 +111,13 @@ function dangle(time: number, seed: number) {
   const a = time * 6.4 + seed * 20, s = Math.sin(a), t = Math.sin(a * .61 + 2), k = Math.sin(a * .37 + 1), hard = .45 + .55 * seg(k, -.4, .6), one = seed < .5; J.fill(0);
   legs(-.35 - .75 * hard * s, .7 + .6 * hard * Math.cos(a), -.2 + .6 * hard * t, .5 - .45 * hard * Math.cos(a * .61 + 2)); J[TP] = .1 + .1 * t * hard; J[TR] = .12 * k; J[TY] = .18 * t; J[HP] = mix(.4, -.45, seg(k, -.2, .5)); J[HW] = .5 * t;
   arm(one, 2.75, .55, .12); arm(!one, 1.9 + .55 * hard * s, .8 + .5 * hard * t, .35);
+}
+/** Bats in his face: he sinks and rounds his back, turns the face away from them, holds a forearm over his eyes and beats about him with the other hand. Whoever is aiming or striking keeps the hands at it. */
+export function ducks(b: Beset, code: number, time: number, seed: number) {
+  const aims = code === ANIM.shoot, by = b.by * (aims ? .45 : 1), a = time * 7.5 + seed * 20, s = Math.sin(a), k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = by * (.12 + .05 * Math.sin(a * .31));
+  J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; J[TP] += (.2 + .12 * b.front) * by; J[TR] += .16 * b.side * by; k(HP, .42); k(HW, (b.side < 0 ? .75 : -.75) + .15 * s); if (aims) return;
+  J[GL] *= 1 - by; k(LX, -2.05 - .12 * s); k(LE, -1.95); k(LZ, -.35); k(LY, -.5); if (code === ANIM.strike) return;
+  J[GR] *= 1 - by; k(RX, -1.7 - .75 * s); k(RE, -.75 - .5 * Math.cos(a)); k(RZ, -.35 - .45 * Math.sin(a * .53));
 }
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);

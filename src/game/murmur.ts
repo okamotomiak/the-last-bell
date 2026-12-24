@@ -10,10 +10,12 @@ const FEET: Record<string, readonly [SoundName, number, number]> = {
   orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], /* a ladder on the shoulder */ bar: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
   bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['plod', .75, 1.25], bayHorse: ['plod', .6, 1.4], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], siegeGiant: ['golem-step', .7, 1.2], powderGoblin: ['paw', .5, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88],
 };
+/** Wings beating down: how loud, how deep. The big ones are heard from further off. */
+const WINGS: Record<string, readonly [SoundName, number, number, number]> = { wyvern: ['wingbeat', .6, .5, 45], griffin: ['wingbeat', .5, .66, 40], giantEagle: ['wingbeat', .34, .95, 34], harpy: ['wingbeat', .28, 1.2, 28], batSwarm: ['bats', .5, 1, 24] };
 const BOOT = ['tread', .5, 1] as const;
 /** What was just heard covers anything fainter for a while: how loud that was and when, by the clock of the battle. */
 interface Cover { vol: number; tick: number; /** ticks until it covers nothing a third as loud */ fades: number }
-const feet: Cover = { vol: 0, tick: -1e9, fades: 48 }, bows: Cover = { vol: 0, tick: -1e9, fades: 60 }, walls: Cover = { vol: 0, tick: -1e9, fades: 100 };
+const feet: Cover = { vol: 0, tick: -1e9, fades: 48 }, bows: Cover = { vol: 0, tick: -1e9, fades: 60 }, walls: Cover = { vol: 0, tick: -1e9, fades: 100 }, flocks: Cover = { vol: 0, tick: -1e9, fades: 60 };
 /** A running bear's two paws land as one. */
 const bounds: Cover = { vol: 0, tick: -1e9, fades: 88 };
 /** Whether a sound this loud gets through, which then covers the next. A clock that went back starts over. */
@@ -34,6 +36,8 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     const hard = near * Math.min(1, .55 + speed * .2);
     if (what === 'draw') { const v = .42 * far(14, 1.5) * seen ** 1.5; if (v > .02 && carries(bows, v, tick)) say('bend', v, pan); }
     else if (what === 'span' || what === 'latch') { if (near) say(what, .9 * far(20, 1.3) * seen, pan); }
+    else if (what === 'wing') { const w = WINGS[type], v = w ? w[1] * far(w[3], 1.3) * seen * (.5 + .5 * speed) : 0; if (v > .02 && (type !== 'batSwarm' || carries(flocks, v, tick))) say(w[0], v, pan, w[2] * (.95 + .1 * Math.random())); }
+    else if (what === 'settle') { const v = far(34, 1.3) * seen; if (v > .02) { say('thud', .55 * v, pan, type === 'griffin' ? .85 : .65); say('rake', .3 * v, pan, .8); } }
     else if (what === 'growl') { const v = .6 * far(20, 1.3) * seen; if (v > .02) say('growl', v, pan, .94 + .12 * Math.random()); }
     else if (what === 'haul') { const v = .85 * far(18, 1.3) * seen; if (v > .02) say('haul', v, pan, type === 'troll' ? .92 : 1); }
     else if (what === 'edge' || what === 'land') { // over the wall: cloth and leather dragged across the edge, both boots on the ground inside

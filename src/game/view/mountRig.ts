@@ -46,7 +46,7 @@ function step(k: Track, type: string, x: number, y: number, z: number, yaw: numb
   const work = stoop ? .08 : far || reach ? 1 : code === WING.land ? .8 : code === WING.clutch ? 1 : strike ? .55 : code === WING.fly ? max(clamp((p - .46) * 3, .1, 1), burst * .75) : max(.7, burst);
   to('flap', up ? work : 0, 6); to('dive', stoop ? 1 : 0, eagle ? 8 : 5); to('grab', code === WING.clutch ? 1 : 0, 7); to('flare', code === WING.land || strike || reach ? 1 : 0, reach ? 9 : 6);
   if (code === WING.clutch) { s.held += dt; s.hung += ((s.v - v0) / dt * .8 - 11 * s.hang - 1.5 * s.hung) * dt; s.hang = clamp(s.hang + s.hung * dt, -.7, .7); } else s.held = s.hang = s.hung = 0;
-  to('bank', up ? clamp(-by * (.22 + .05 * abs(s.v)), -.85, .85) : 0, 5); s.beat += dt * F.beat * (.72 + .45 * s.flap) * (type === 'wyvern' ? 1 + .9 * s.flare : type === 'batSwarm' ? 1 : 1 + .3 * s.grab + .5 * s.flare);
+  to('bank', up ? clamp(-by * (.22 + .05 * abs(s.v)), -.85, .85) : 0, 5); s.beat += dt * F.beat * (.72 + .45 * s.flap) * (type === 'wyvern' ? 1 + .9 * s.flare : type === 'batSwarm' ? .78 + .5 * (seed * 7.3 % 1) /* no two in time */ : 1 + .3 * s.grab + .5 * s.flare);
 }
 const angle = (a: ArrayLike<number>, o: number) => Math.atan2(2 * (a[o] * a[o + 2] + a[o + 3] * a[o + 1]), 1 - 2 * (a[o] * a[o] + a[o + 1] * a[o + 1]));
 export function stateAt(r: Recording, slot: number, type: string, tick: number, seed: number, out: State): State {

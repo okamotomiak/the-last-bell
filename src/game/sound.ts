@@ -181,6 +181,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'kneel': return ['creak', .5, .7];
     case 'slam': if (type === 'wyvern') return ['topple', .75, 1.25]; if (type === 'dornak') return (e.power ?? 1) < .5 ? ['whoosh', .9, .5] : e.power! < .7 ? ['ram', 1, .7] : ['thud', 1.1, .5];
       return (e.power ?? 1) < .5 ? ['golem-step', .9, .85] : ['golem-slam', 1, e.power === 1 ? 1 : .8];
+    case 'climb': return type === 'giantEagle' ? ['eagle', .8] : type === 'harpy' ? ['screech', .6, 1.15] : null;
     case 'fracture': return ['crack', 0.8];
     case 'release':
       if (e.rupture?.material === 'rope') return ['parting', Math.min(1, 0.72 + e.rupture.ratio * 0.1), e.rupture.ratio >= 2.8 ? 1.1 : 0.94];

@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deathSounds } from '../src/game/view/deaths.ts';
 import { indexOf } from '../src/game/recording.ts';
+import { Vector3 } from 'three';
+import { QP } from '../src/sim/tune.ts';
+import { soundOf } from '../src/game/sound.ts';
 import { drawn, flown, killed } from './wings.lab.ts';
 
 test('a dying wyvern stands a moment, goes over on its side with nothing under the ground, and its neck comes down last', async () => {
@@ -42,4 +45,16 @@ test('a griffin crouches and pushes itself off with its hind legs, lands on them
   let first = 0; for (let t = 240; t < 300; t += 3) { d.draw(t); if (!first && low(hind) < sole + .05) { first = t; assert.ok(low(fore) > hand + .25, 'all four at once'); } } assert.ok(first, 'hind feet never reach'); d.draw(312); assert.ok(d.joint('pelvis').y < stood - .12, 'stiff legs'); d.draw(415); assert.ok(Math.abs(d.joint('pelvis').y - stood) < .03);
   const rider = { ...r.bodies[0], slot: 0, id: 'k', type: 'griffinKnight' } as never; r.bodies.unshift(r.bodies[0]); r.bodies[1] = { ...r.bodies[1], slot: 1 }; for (const f of r.frames) { const xf = new Int16Array(f.xf.length * 2); xf.set(f.xf); xf.set(f.xf, f.xf.length); f.xf = xf; f.n = 2; } r.bodies[0] = { ...r.bodies[0], id: 'k', type: 'griffinKnight' }; const e = await drawn(r, 'griffin-1');
   for (let t = 63; t < 330; t += 6) { e.draw(t); const m = e.mounts.ride(rider, e.a, r)!.at.elements; assert.ok(m[5] > .85, `rider tipped to ${m[5]} at ${t}`); }
+});
+test('bats fly round a head and not through it, each to its own beat, and never jump', async () => {
+  const r = flown('batSwarm', 400, t => ({ x: .1 * Math.sin(t * .05), y: 1.3, z: .1 * Math.cos(t * .04), code: 19.5 })), bat = r.bodies[0], man = { ...bat, slot: 1, id: 'm', type: 'archer', side: 'home', dims: [.2, .65, .2] } as never, twin = { ...bat, slot: 2, id: 'batSwarm-2' } as never; r.bodies.push(man, twin);
+  for (const f of r.frames) { const n = f.xf.length, xf = new Int16Array(n * 3); xf.set(f.xf); xf.set(f.xf, n); xf.set(f.xf, 2 * n); xf[n] = xf[n + 2] = 0; xf[n + 1] = Math.round(.85 * QP); xf[n + 8] = 0; f.xf = xf; f.n = 3; }
+  const d = await drawn(r, 'batSwarm-1'), e = await drawn(r, 'batSwarm-2'), was = new Vector3(); let apart = 0;
+  for (let t = 60; t < 390; t++) { d.draw(t); e.draw(t); const p = d.joint('chest'); assert.ok(Math.hypot(p.x, p.z) > .3 || p.y > 1.75, `in his head at ${t}: ${p.toArray()}`); if (t > 60) assert.ok(p.distanceTo(was) < .13, `jumps ${p.distanceTo(was)} at ${t}`); was.copy(p); apart = Math.max(apart, p.distanceTo(e.joint('chest'))); }
+  assert.ok(apart > .8, 'two bats in one place');
+});
+test('wings are heard once a beat, a landing once, and each beast in its own voice', async () => {
+  const r = flown('griffin', 400, t => t < 200 ? { y: 4, z: t * .08, code: 19.8 } : t < 260 ? { y: 4 - (t - 200) / 15, z: 16, code: 14.3 } : { z: 16 }), d = await drawn(r, 'griffin-1'); for (let t = 60; t < 400; t++) d.draw(t); const n = d.mounts.noises, wing = n.filter(x => x.what === 'wing').length;
+  assert.ok(wing >= 3 && wing < 14, `${wing} beats`); assert.equal(n.filter(x => x.what === 'settle').length, 1); d.draw(100); const before = n.length; d.draw(390); assert.equal(n.length, before, 'a jump is silent');
+  assert.equal(soundOf({ type: 'climb' } as never, 'giantEagle')?.[0], 'eagle'); assert.equal(soundOf({ type: 'climb' } as never, 'harpy')?.[0], 'screech'); assert.equal(soundOf({ type: 'climb' } as never, 'footman'), null);
 });
