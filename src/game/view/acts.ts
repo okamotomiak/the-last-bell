@@ -15,7 +15,7 @@ const ACTS: Record<string, Record<number, readonly Cue[]>> = {
   necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5].map(swings) },
 };
 /** Ticks after one of the dead is called: the earth stirs under its fingers, it growls low, and scrapes a leg in under it. */
-const WAKES: readonly (readonly [number, SoundName, number, number])[] = [[3, 'stir', .8, 1], [20, 'growl', .4, .62], [42, 'stir', .7, .85], [70, 'groan', .3, .8]];
+const WAKES: readonly (readonly [number, SoundName, number, number])[] = [[2, 'earthstir', .5, 1], [3, 'stir', .6, 1], [20, 'growl', .4, .62], [42, 'stir', .7, .85], [70, 'groan', .3, .8]];
 const A = new Float32Array(POSE), B = new Float32Array(POSE);
 export interface Heard { name: SoundName; vol: number; rate: number; shake: number; x: number; y: number; z: number }
 /** Everything of theirs that begins after tick a and by tick b. */
