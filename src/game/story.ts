@@ -31,7 +31,7 @@ export const RAIDERS: Record<Fighter, Who> = {
   archer: { name: 'Archer', many: 'archers', line: 'Finds a clear shot at your defenders and advances when the way is clear.' },
   guard: { name: 'Guard', many: 'guards', line: 'Advances behind a raised shield and fights for the bell.' },
   mason: { name: 'Mason', many: 'masons', line: 'Attacks the supports that block the way to the bell.' },
-  crossbow: { name: 'Crossbow', many: 'crossbowmen', line: 'Fires a heavy bolt through shields, then needs time to reload.' },
+  crossbow: { name: 'Crossbow', many: 'crossbowmen', line: 'Fires a heavy bolt through shields, then winds the bow back behind a tall shield of his own.' },
   zombie: { name: 'Zombie', many: 'zombies', line: 'Never retreats. A crowd can form a living ramp over your wall. Break the base to drop climbers.' },
   zombear: { name: 'Zombie bear', many: 'zombie bears', line: 'Fast and dead. Its claws take it over any wall, up to towers and down inside. It swims a moat too, but slowly. It hunts the nearest person, not the bell.' },
   orcbow: { name: 'Orc archer', many: 'orc archers', line: 'Hangs back and shoots your people who have no cover.' },
