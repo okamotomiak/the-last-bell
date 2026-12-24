@@ -51,8 +51,10 @@ function grappler(code: number, p: number, gait: number, amp: number, time: numb
   }
   if (code === ANIM.work) {
     J.fill(0);
-    if (p >= .8) { // a knee over the edge, then the weight on both hands
-      const u = (p - .8) / .19, knee = seg(u, 0, .5), over = seg(u, .45, 1); legs(-.3 - .5 * over, .9 + .3 * over, -1.75 * knee + .7 * over, 1.75 * knee - .5 * over); J[TP] = .2 + .55 * knee - .1 * over; J[HP] = -.5; J[TR] = -.18 * knee * (1 - over); arm(true, 2.3 - 1.3 * knee - .4 * over, .9 - .4 * knee, .22); arm(false, 2.2 - 1.2 * knee - .4 * over, 1 - .4 * knee, .3); return;
+    if (p >= .8) { // hands on the edge, pushes up on straight arms, a foot up beside them, and stands
+      const up = Math.min(1, (p - .8) / .1), on = seg(p, .9, .99), bend = seg(up, .05, .8), knee = seg(up, .5, 1);
+      legs(-.35 - 1.05 * bend * (1 - on), .75 + 1 * bend * (1 - on) - .5 * on, -.35 - 1.75 * knee * (1 - on), .8 + 1.35 * knee * (1 - on) - .5 * on); J[HY] = -.3 * bend * (1 - on);
+      J[TP] = .15 + .85 * bend * (1 - on); J[HP] = -.2 - .55 * bend * (1 - on); J[TR] = -.12 * knee * (1 - on); const f = mix(mix(1.75, .85, bend), .25, on), e = mix(mix(1.5, .1, bend), .35, on); arm(true, f, e, .18); arm(false, f - .06, e, .22); return;
     }
     // one hand over the other, and the legs push with the hand that hauls
     const u = p / .78 * 2 % 2, a = u % 1, right = u < 1, reach1 = seg(a, .08, .45), haul = seg(a, .5, .98), hi = 2.62 - .85 * haul; arm(right, right ? mix(1.25, 2.72, reach1) - .45 * haul : hi, 1.35 - 1.05 * reach1 + .55 * haul, -.3); arm(!right, 2.27 - 1.02 * Math.max(reach1 * .55, haul), .75 + .6 * Math.max(reach1 * .5, haul), -.3);
@@ -88,7 +90,12 @@ function necromancer(code: number, p: number, gait: number, amp: number, time: n
   // stands on the ground for as long as he passes it, then goes forward with the other foot
   const go = amp, plant = Math.max(0, s) * go; J[TP] += .07; J[HP] += .08; grip(-.3, 1.03 + .08 * plant + .006 * br, .34 + .17 * c * go, -1.52 + .2 * c * go, 0, 0, 1, 0);
 }
+/** Carried off by the shoulders: the arms are held up and out, the legs kick at nothing and the head turns to look for the ground. */
+function dangle(time: number, seed: number) {
+  const a = time * 7 + seed * 20, k = Math.sin(a), q = Math.sin(a * .5 + 1); J.fill(0); legs(-.35 - .4 * k, .55 + .35 * Math.cos(a), -.35 + .4 * k, .55 - .35 * Math.cos(a)); J[TP] = .12 + .06 * q; J[TR] = .1 * q; J[HP] = .35; J[HW] = .4 * q; arm(true, .5 + .2 * k, .5, 1.05); arm(false, .5 - .2 * k, .5, 1.05);
+}
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
+  if (code === ANIM.cower && p > .8) return dangle(time, seed);
   if (type === 'pikeman') pike(code, p, gait, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
   else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed);
 }

@@ -11,6 +11,7 @@ import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
 import * as THREE from 'three';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
+import { hulk } from '../../sim/roster.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { locked, LOCKED, type Lock } from '../../sim/shields.ts';
 import { clamp, hash } from '../../sim/math.ts';
@@ -415,7 +416,7 @@ function sampleTrack(track: number[][], phase: number, loop: boolean) {
 const take = new Float32Array(14);
 function stridePose(type: string, phase: number, stance: number, weight: number, free: boolean, amp: number) {
   const civilian = type === 'villager' || type === 'crew' || type === 'mason';
-  const heavy = type === 'troll' || type === 'orc' || type === 'shield';
+  const heavy = hulk(type) || type === 'orc' || type === 'shield';
   const style = type === 'zombie' ? .36 : heavy ? .64 : civilian ? 1 : .87;
   const blend = weight * style, body = free ? blend : blend * .38;
   sampleTrack(civilian ? clips.villager : clips.knight, phase, true);
@@ -557,9 +558,9 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
     grip(-.045 + .314 * turn, 1.11 + .12 * weight - .34 * dip + .18 * through, .34 + .19 * dip - (.13 + .1 * through) * Math.abs(turn),
       -.68 + .47 * weight + .68 * dip, .64 * (1 - weight) + turn * 1.45);
   }
-  if (type === 'troll' && code === ANIM.move) {
+  if (hulk(type) && code === ANIM.move) {
     J[TP] += .19; J[HP] -= .14; J[TR] += s * amp * .115;
-    grip(LOW[0], LOW[1] + J[HY] * .5, LOW[2] + .05 * s * amp, LOW[3] - .06 * s * amp, LOW[4], 0, 1, 0); J[LX] = -.3 - s * .4 * amp; J[LE] = -.55; J[LZ] = .3;
+    if (type === 'troll') { grip(LOW[0], LOW[1] + J[HY] * .5, LOW[2] + .05 * s * amp, LOW[3] - .06 * s * amp, LOW[4], 0, 1, 0); J[LX] = -.3 - s * .4 * amp; J[LE] = -.55; J[LZ] = .3; }
   }
   if (type !== 'zombie') carry(type, code, seed, amp, gait, time);
   if (type === 'zombie') {
@@ -656,7 +657,7 @@ const HEADLESS: Last = { part: 'head', how: 'cut', yaw: 0 };
 const SPRAWL = [[HY, 0], [TP, 0], [TR, 0], [TY, .1], [HP, .05], [RX, -.2], [LX, .15], [RZ, -1.15], [LZ, 1.3], [RE, -.35], [LE, -.6], [RH, -.08], [LH, .06], [RK, .12], [LK, .3]];
 function collapse(type: string, t: number, feet: THREE.Matrix4, seed: number) {
   const e = feet.elements, back = e[9], side = e[1], roll = seed < .5 ? -1 : 1;
-  const age = t / (type === 'troll' ? 1.27 : .91 + .17 * seed);
+  const age = t / (hulk(type) ? 1.27 : .91 + .17 * seed);
   const flat = 1 - seg(Math.abs(e[5]), .03, .71);
   const fold = seg(age, 0, .32) * (1 - flat), catchArm = seg(age, .06, .38) * (1 - flat);
   const settle = seg(age, .36, 1.15), recoil = Math.sin(PI * seg(age, 0, .26));
@@ -1679,7 +1680,7 @@ export class PeopleArt {
     if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies);
     if (down && this.low) this.low.apply(J);
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
-    const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
+    const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : hulk(type) ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     const over = job && 'apply' in job ? job as OverPose : undefined;
     if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     const ride = down ? undefined : this.astride; if (ride) sit(type, code, prog, ride, time, seed);
@@ -1775,7 +1776,7 @@ export class PeopleArt {
     const shooter = L.bow || type === 'crossbow';
     const quick = !(shooter && prog < .07) && (code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot);
     // Getting up off the knees takes a moment, and from a crossbow half spanned the longer the deeper they are bent over it.
-    const follow = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? keen(code, prog, duel) : quick ? 26 : w.lies ? 18 : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13));
+    const follow = w.fresh || type === 'siegeGiant' && (code === ANIM.wall || code === ANIM.work || code === ANIM.roof) ? 1 /* the stone does not wait for its hands */ : 1 - Math.exp(-dt * (duel ? keen(code, prog, duel) : quick ? 26 : w.lies ? 18 : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13));
     // Ease out of the approach on the bank. Beyond the first rung,
     // distance drives the pose directly so faster playback cannot slide a boot.
     const k = code===ANIM.vault ? 1 : over ? mix(follow, 1, over.into) : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
@@ -2086,7 +2087,7 @@ export class PeopleArt {
         // Let the hand find the ground while the elbow can still bend.
         joint(M2, M1, 0, -UA, 0, bend);
         T.set(0, -FA, 0).applyMatrix4(M2);
-        T.y = mix(T.y, floor + K * (r && type === 'troll' ? .16 : .085), laid);
+        T.y = mix(T.y, floor + K * (r && hulk(type) ? .16 : .085), laid);
         if (!r && shoves < 1 && this.nose) fendOff(T, M1, this.nose, tick, (1 - shoves) * seg(flop, .2, .9), K);
         bend = reach(M1, PV, s, clearOf(T, M1, PV, s, laid, K).applyMatrix4(INV.copy(PV).invert()), shoulder, laid);
       }

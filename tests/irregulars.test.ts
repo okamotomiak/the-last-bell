@@ -76,3 +76,6 @@ test('the necromancer raises the fallen of both sides once each, and an interrup
     for (const o of z) g.us.hurt(o, 9, 'x', 'Test', 'cut'); g.step(1500); assert.equal(g.us.list.filter(o => o.type === 'zombie').length, 2, 'the same bodies do not rise again');
   } finally { g.free(); }
 });
+test('over the wall she lands on her feet, and her knives cut', () => {
+  const g = stage(D('timber', stones(4), 'mortar') as Blueprint, [['guard', 0, -5]]); try { const u = g.us.recruit('stealthGrappler', 0, 9); g.us.home[0].hp = g.us.home[0].maxHp = 20; assert.ok(g.step(2600, () => u.mem.step === 'top'), g.told()); let fell = 0; assert.ok(g.step(2400, () => { fell += +(u.state === 'fallen'); return g.us.feet(u) < .3; }), 'she comes down: ' + g.told()); g.step(60, () => { fell += +(u.state === 'fallen'); return false; }); assert.equal(fell, 0, g.told()); assert.match(g.told(), /deep cut/); assert.doesNotMatch(g.told(), /arrow/); } finally { g.free(); }
+});

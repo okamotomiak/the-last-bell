@@ -92,11 +92,11 @@ type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
 /** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone. */
 const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by && by.kind !== 'unit' && !why.startsWith('Cut by');
 const SHIELDED = new Set(['footman', 'shield', 'guard']);
-export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard']);
+export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard', 'pikeman', 'griffinKnight', 'reliefCavalry', 'sapper']);
 /** Blades and clubs come round from the right of whoever swings them. What they take off goes on with them: this much further round than the blow itself went.
     A club sends the whole body off along the blow, so what it tears loose has that way to go as well, or it would be left hanging beside the troll. */
 const ROUNDHOUSE = .95, CLUBBED = .6, /** a head goes nearly square across the blow, and at once */ HEADLONG = 1.25;
-const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain']);
+const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain', 'reliefCavalry']);
 
 /** The same blow always ends the same way. `key` is any number that belongs to it. */
 export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Killer, why: string, victim: string | undefined, key: number, /** what hit them hangs on ropes: see hangs */ hung = false): Fate {
@@ -148,7 +148,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   } else if (w.how === 'blow' && by?.kind === 'unit') {
     if (w.part === 'head') f.neck = t; else if (limb && !big && r(1) < 0.25) f.off = limb;
     snap(0.12);
-  } else if (w.how === 'cut' || w.how === 'bolt') {
+  } else if (w.how === 'cut' && !/throwing knife/.test(why) || w.how === 'bolt') {
     const ballista = w.how === 'bolt' && by?.kind === 'engine';
     if (w.part === 'body') { if (!big && r(1) < (ballista ? 0.6 : CLEAVES.has(by?.type ?? '') ? 0.45 : 0)) f.half = true; if (ballista) f.driven = true; }
     else if (w.part !== 'shield') { if (r(1) < (ballista ? 0.85 : !big ? 0.7 : CLEAVES.has(by?.type ?? '') ? .5 : 0)) f.off = w.part; else if (limb) f.broken[limb] = t; }

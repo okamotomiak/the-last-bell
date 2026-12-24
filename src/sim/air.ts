@@ -158,6 +158,6 @@ function quarry(us: Units, u: Person): V3 | null {
 
 /** True while they are in the air, or carried through it. */
 export function airborne(us: Units, u: Person): boolean {
-  if (u.mem.caught) { u.pose = ANIM.cower; u.poseT = .5; return true; }
+  if (u.mem.caught) { u.pose = ANIM.cower; u.poseT = .9; return true; } // past .8 they dangle
   switch (u.type) { case 'batSwarm': bat(us, u); return true; case 'harpy': harpy(us, u); return true; case 'giantEagle': eagle(us, u); return true; case 'wyvern': return wyvern(us, u); default: return false; }
 }

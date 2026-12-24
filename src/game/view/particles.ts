@@ -232,7 +232,10 @@ export class Particles {
         }
         if (e.masonry) { this.dust(p, s, k, 11, cSTONE, 0.85, 0.8); this.chips(p, s, k, 15, cSTONE, 2.8, 0.07); break; }
         this.dust(p, s, k, 9, cDUST, 0.32, 0.38, 0.55, 0.34); this.chips(p, s, k, 6, cROPE, 1.3, 0.024); break;
-      case 'smoulder': this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
+      case 'smoulder': // a fuse spits and a cracked bell shakes the dust up: neither burns like a house
+        if (e.id.startsWith('powderGoblin')) { this.sparks(p, s, k, 9, cGLOW, 1.6, .5, 4); break; }
+        if (e.id.startsWith('necromancer')) { this.dust([p[0], .08, p[2]], s, k, 10, cDUST, 1.6, .4, .3, .15, 1.2); break; }
+        this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
       case 'ruin': this.dust(p, s, k, 18, cDUST, 1.9, 0.86, 0.6); this.chips(p, s, k, 18, cWOOD, 3.6, 0.08); break;
       case 'split':
         this.dust(p, s, k, 9, cDUST, .6, .4, .4, .3, .8);

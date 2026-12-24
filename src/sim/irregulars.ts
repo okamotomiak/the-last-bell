@@ -84,6 +84,8 @@ function hold(us: Units, u: Person): { hook: V3; foot: V3 } | null {
 export const unseen = (o: Person, from: { x: number; z: number }) => o.mem.sly === 1 && far(o, from) > SPOT;
 const shown = (us: Units, u: Person) => { u.mem.sly = 0; u.mem.seen = us.sim.tick; };
 const fly = (us: Units, u: Person, what: 'hook', to: V3) => us.sim.shots.toss(u.id, u.side, us.eye(u), to, .7, what);
+/** How far from the wall she hangs, and how much of the climb is left when her hands are on the edge and she pushes herself up on it. */
+const OFF = .55, PRESS = 1.45;
 export function grapple(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem, away = u.state === 'retreat'; let s = m.step as string | undefined;
   if (s === 'rope' && !m.ride) { s = undefined; m.step = null; m.retry = t + 240; } // she fell off it
@@ -97,12 +99,12 @@ export function grapple(us: Units, u: Person): boolean {
   }
   if (s === 'rope') {
     const hook: V3 = [+m.hx!, +m.hy!, +m.hz!], down = m.dir === -1, ground = S.floor(+m.fx!, +m.fz!, .5) + u.hh + u.r + .03, v0 = CLIMB * u.limp / HZ, out = Math.atan2(hook[0] - +m.fx!, hook[2] - +m.fz!); u.yaw = out;
-    if (!down && u.y >= +m.top! - .02) { // one knee over the lip and in
-      const d = Math.hypot(u.x - (hook[0] + Math.sin(out) * .5), u.z - (hook[2] + Math.cos(out) * .5)); u.pose = DOES.rope; u.poseT = .8 + .19 * clamp(1 - d, 0, 1);
+    if (!down && u.y >= +m.top! - .02) { // up on the edge and in
+      const d = Math.hypot(u.x - (hook[0] + Math.sin(out) * .5), u.z - (hook[2] + Math.cos(out) * .5)); u.pose = DOES.rope; u.poseT = .9 + .09 * clamp(1 - d / (OFF + .5), 0, 1);
       if (d < .04) { land(us, u); step(us, u, 'top'); us.note(u, 'fight', 'Over the wall'); return true; }
       const q = Math.min(d, .9 / HZ); place(u, [u.x + Math.sin(out) * q, +m.top!, u.z + Math.cos(out) * q]); return true;
     }
-    const y = down ? Math.max(ground, u.y - v0 * 1.7) : Math.min(+m.top!, u.y + v0); { const q = 1 - .2 * u.limp; place(u, [hook[0] - Math.sin(out) * .4 + (u.x - hook[0] + Math.sin(out) * .4) * q, y, hook[2] - Math.cos(out) * .4 + (u.z - hook[2] + Math.cos(out) * .4) * q]); } u.pose = DOES.rope; u.poseT = (y * .62 % 1 + 1) % 1 * .78; us.note(u, 'ladder', down ? 'Going back down the rope' : 'Climbing the rope');
+    const y = down ? Math.max(ground, u.y - v0 * 1.7) : Math.min(+m.top!, u.y + v0); { const q = 1 - .2 * u.limp; place(u, [hook[0] - Math.sin(out) * OFF + (u.x - hook[0] + Math.sin(out) * OFF) * q, y, hook[2] - Math.cos(out) * OFF + (u.z - hook[2] + Math.cos(out) * OFF) * q]); } u.pose = DOES.rope; const rise = +m.top! - y; u.poseT = rise < PRESS ? .8 + .099 * (1 - rise / PRESS) : (y * .62 % 1 + 1) % 1 * .78; us.note(u, 'ladder', down ? 'Going back down the rope' : 'Climbing the rope');
     if (down && y <= ground + .01) { land(us, u); m.step = null; m.dir = 0; m.retry = t + 9e5; } return true;
   }
   if (s === 'top') return knives(us, u);
