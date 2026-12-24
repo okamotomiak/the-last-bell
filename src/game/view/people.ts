@@ -1299,7 +1299,7 @@ const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axem
 export function bowOnBack(back = PV) { const e = back.elements, bent = seg(-e[9] / Math.hypot(e[8], e[9], e[10]), .3, .75); return joint(M3, back, -.11, .16 + .2 * bent, -.2, -1.94 - .35 * bent, -PI / 2); }
 const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
 /** Whoever runs up to somebody and strikes at once has to stop his own weight first: the chest goes back over the boot that brakes, in some ticks, and comes up again when the next blow follows at once. */
-const checks = (code: number, w: Walk, ticks: number) => w.sway[4] += ((code === ANIM.strike ? .55 * w.sway[3] : 0) - w.sway[4]) * (1 - Math.exp(-ticks / 2));
+const checks = (code: number, w: Walk, ticks: number, spear: boolean) => w.sway[4] += ((code === ANIM.strike ? (spear ? .1 : .55) * w.sway[3] : 0) - w.sway[4]) * (1 - Math.exp(-ticks / 2));
 /** How far the arms and the weapon of someone thrown down alive lie on the ground. He may be stood up again in a tenth of a second:
     they come after him instead of whipping round, from the way he lay: someone upright lies no way at all. */
 function lie(w: Walk, to: number, ticks: number, e: ArrayLike<number>) {
@@ -1909,7 +1909,7 @@ export class PeopleArt {
       // A blow, a braced shield and a shoulder to the ram keep the trunk and the arms. Only the legs walk.
       const above = !able || !walks || code === ANIM.push || duel?.bite ? 0 : duel ? 1 - Math.max(duel.ready, duel.weight) : bar ? mix(.6, 1, this.grasp?.shoulder ?? 0) : 1;
       if (jumped) { w.gait = show; w.high = above; }
-      else { w.gait += clamp(show - w.gait, -secs / .4, secs / .4); w.high += clamp(above - w.high, -secs / .16, secs / .3); }
+      else { w.gait += clamp(show - w.gait, -secs / (code === ANIM.strike ? .2 : .4), secs / .4); w.high += clamp(above - w.high, -secs / .16, secs / .3); }
       if (!w.told) { ailing(ws, hurt, tick); tread(w, (jumped ? w.d : w.d - w.from) / w.short, speed, secs, type, walks && code !== ANIM.move, seed, K, jumped); }
       // Ease in and out: starting to let go at full rate would kick the legs.
       const weight = w.gait * w.gait * (3 - 2 * w.gait), high = weight * w.high * w.high * (3 - 2 * w.high);
@@ -1966,7 +1966,7 @@ export class PeopleArt {
         const firm = DOWN[0] + DOWN[1]; let low = loose ? 0 : Math.min(SOLE[0], SOLE[1]);
         if (low > 0) low *= 1 - jogShare(w.shares) * weight;
         if (firm && planted) low = mix(low, (SOLE[0] * DOWN[0] + SOLE[1] * DOWN[1]) / firm, Math.min(1, firm));
-        pelvis -= low *= 1 - this.slack; joint(PV, R0, 0, pelvis, 0, P[TP] - checks(code, w, ticks), P[TY], P[TR]);
+        pelvis -= low *= 1 - this.slack; joint(PV, R0, 0, pelvis, 0, P[TP] - checks(code, w, ticks, type === 'guard'), P[TY], P[TR]);
         const up = T.setFromMatrixColumn(R0, 1).multiplyScalar(-low); gait?.lift(up);
         solved = true;
         // Between two steps, or half way between two walks, neither boot may count as standing while one is still on the ground. That one holds.
