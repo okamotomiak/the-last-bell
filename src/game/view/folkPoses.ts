@@ -199,11 +199,14 @@ function axeman(code: number, p: number, gait: number, go: number, time: number,
 const CLUB = .8;
 /** His brow hangs lower than in the clip, so he lifts his head to see what he hits. */
 const UP = .3;
+/** The clip begins with the club up already: this much of the swing it takes him to heave it there from where the last blow left it. */
+const LIFT = .32;
 /** At rest he leans on the club. Against walls it comes down from over his head. */
 function troll(code: number, p: number, gait: number, go: number, time: number, seed: number) {
   const free = 1 - act.armed;
   if (code === ANIM.move) { lay('troll.Stand', loop('troll.Stand', time, seed), free, (1 - go) * free); planted((1 - go) * free); strides('troll.Walk', 'troll.Run', gait, go * free); J[GY] = mix(J[GY], Math.min(J[GY], CLUB), (1 - go) * free); }
-  else if (code === ANIM.strike && free === 1) { hews(seed * 41 % 1 < .5 ? 'troll.Heavy_Chop' : 'troll.Overhead_Split', p); J[HP] -= UP; }
+  else if (code === ANIM.strike && free === 1) { const blow = seed * 41 % 1 < .5 ? 'troll.Heavy_Chop' : 'troll.Overhead_Split';
+    lay(blow, 1); lay(blow, struck(blow, p), seg(p, 0, LIFT)); planted(1); J[HP] -= UP; }
 }
 /** The shield stays where it is held, so of the clips he has the trunk, the legs and the sword. */
 function footman(code: number, p: number, gait: number, go: number) {
