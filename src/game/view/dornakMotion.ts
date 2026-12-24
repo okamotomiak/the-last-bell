@@ -64,15 +64,15 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     // It is fastest as it strikes: the wall stops it, not its own legs.
     const surge = clamp((u - .37) / (LANDS - .37), 0, 1) ** 2.3;
     add(p, rig, POSE.back, w * (.8 * s(u, .03, .28) + .2 * s(u, .2, .4)) * (1 - surge)); add(p, rig, POSE.drive, w * surge * (1 - s(u, .68, .92)));
-    // It goes through the body from behind: the haunches heave up first, then the back opens, and the neck stays down until the last moment and whips out into the blow.
-    const heave = w * swell(u, .35, .45, .46, LANDS), whip = w * swell(u, .42, .505, .51, LANDS); p.pitch += .22 * heave; p.flex += .16 * heave - .18 * whip; p.neck += .08 * whip; p.head -= .14 * whip; p.tail += .1 * heave;
+    // It goes through the body from behind: the haunches heave up first, then the back opens, and the brow stays down: the horns go in, not the nose.
+    const heave = w * swell(u, .35, .45, .46, LANDS), whip = w * swell(u, .42, .505, .51, LANDS); p.pitch += .22 * heave; p.flex += .16 * heave - .18 * whip; p.neck -= .06 * whip; p.head += .06 * whip; p.tail += .1 * heave;
     const q = t - LANDS * DEED.ram / HZ;
     if (q > 0) {
       const ring = (late: number, fast: number, dies: number) => q < late ? 0 : Math.exp(-(q - late) * dies) * Math.sin((q - late) * fast);
-      // First the skull stops and all that is behind it comes on: the neck buckles to one side, the shoulders sink over the forelegs and the hump rides up.
-      const crush = w * s(q, 0, .06) * (1 - s(q, .1, .38)); jammed = crush; p.z += .24 * crush; p.y -= .2 * crush; p.flex += .24 * crush; p.neck -= .5 * crush; p.head -= .45 * crush; p.neckYaw += side * .3 * crush; p.headYaw -= side * .34 * crush; p.headRoll += side * .26 * crush; p.tail -= .25 * crush;
-      p.z -= w * (.3 * ring(.08, 13, 5) + .34 * swell(q, .1, .26, .5, 1)); p.breath += w * .045 * (swell(q, .3, .5, .55, .8) - swell(q, .6, .8, .85, 1)); p.neck -= w * .34 * ring(0, 17, 6); p.head -= w * .4 * ring(.02, 17, 6);
-      p.flex += w * .26 * ring(.05, 16, 5); p.pitch += w * .2 * ring(.03, 15, 4.5); p.y += w * .1 * ring(.05, 19, 5);
+      // First the skull stops and all that is behind it comes on: the neck is driven back between the shoulders with the brow still down, the chest sinks between the forelegs, and the hump and the rump ride up over it.
+      const crush = w * s(q, 0, .06) * (1 - s(q, .1, .38)); jammed = crush; p.z += .24 * crush; p.y -= .06 * crush; p.flex += .34 * crush; p.pitch += .18 * crush; p.neck -= .62 * crush; p.head += .3 * crush; p.neckYaw += side * .2 * crush; p.headYaw -= side * .22 * crush; p.headRoll += side * .26 * crush; p.tail -= .25 * crush;
+      p.z -= w * (.3 * ring(.08, 13, 5) + .34 * swell(q, .1, .26, .5, 1)); p.breath += w * .045 * (swell(q, .3, .5, .55, .8) - swell(q, .6, .8, .85, 1)); p.neck -= w * .34 * ring(.07, 13, 5); p.head -= w * .3 * ring(.1, 13, 5);
+      p.flex += w * .26 * ring(.05, 16, 5); p.pitch += w * .1 * ring(.03, 15, 4.5); p.y += w * .1 * ring(.05, 19, 5);
       // then it shakes the blow out of its skull, slower and slower
       const shake = w * swell(q, .38, .55, .62, 1.02) * Math.sin((q - .38) * 19); p.headRoll += .3 * shake; p.headYaw += .16 * shake; p.neckYaw += .09 * shake; p.jaw += .3 * shake;
       // The tail comes on after everything else and whips, up and round, the tip last.

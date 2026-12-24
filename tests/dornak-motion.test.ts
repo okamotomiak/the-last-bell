@@ -278,3 +278,10 @@ test('nothing of it jumps as it gets up again, at the end of a ram or when it is
   const rise = await jump(up - 9, up + DEED.rise + 9, t => t < up ? kneeling(t) : t < up + DEED.rise ? DORNAK_POSE.rise + (t - up) / DEED.rise : 0), ram = await jump(k + DEED.ram - 30, k + DEED.ram + 9, t => t >= k && t < k + DEED.ram ? DORNAK_POSE.ram + (t - k) / DEED.ram : 0), killed = await jump(290, 310, t => t >= 300 ? ANIM.down + .75 : kneeling(t), 300);
   if (process.env.SHOW) console.log('jumps', rise.toFixed(3), ram.toFixed(3), killed.toFixed(3)); assert.ok(rise < .05 && ram < .05 && killed < .05, `it jumps ${rise.toFixed(2)}, ${ram.toFixed(2)}, ${killed.toFixed(2)} m between two ticks`);
 });
+
+test('at the ram the horns go in and not the nose: the brow stays down as it strikes and the rump rides up over the shoulders', async () => {
+  const s = await doing('ram'), at = (t: number) => { s.draw(Math.round(t)); return { nose: s.joint('jaw').y - s.joint('head').y, neck: s.joint('head').y - s.joint('neck1').y, back: s.joint('chest').y - s.joint('pelvis').y }; };
+  const hit = 120 + LANDS * DEED.ram, before = at(118); let nose = -9, neck = -9, back = 9; for (let t = hit; t < hit + 14; t++) { const q = at(t); nose = Math.max(nose, q.nose); neck = Math.max(neck, q.neck); back = Math.min(back, q.back); }
+  if (process.env.SHOW) console.log('nose', nose.toFixed(2), 'neck', neck.toFixed(2), 'back', back.toFixed(2), 'before', JSON.stringify(before));
+  assert.ok(nose < before.nose, `its nose goes up ${(nose - before.nose).toFixed(2)} m`); assert.ok(back < before.back - .2, `its shoulders are only ${(before.back - back).toFixed(2)} m lower than its rump was`);
+});
