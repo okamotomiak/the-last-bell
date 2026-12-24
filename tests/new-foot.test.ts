@@ -119,4 +119,8 @@ test('the staff does not swing as the necromancer is hit: it goes on from where 
 });
 test('the rope lies over the top of the wall and never goes through the stone, whether somebody hangs on it or not', async () => { const { ropeOver } = await import('../src/game/view/rope.ts');
   for (const feet of [undefined, 0, 1, 2, 2.6, 3.2]) { const way = ropeOver(3.85, .26, .1, feet); for (let i = 1; i < way.length; i++) for (let k = 0; k <= 1; k += .05) { const out = way[i - 1][0] + (way[i][0] - way[i - 1][0]) * k, y = way[i - 1][1] + (way[i][1] - way[i - 1][1]) * k; assert.ok(y > 3.99 || out > .26, `${out.toFixed(2)} out at ${y.toFixed(2)}, feet at ${feet}`); } }
+  // it bends at the hand that has hold of it, and at no moment jumps or goes into the wall
+  const { holdsAt } = await import('../src/game/view/ropework.ts'); let was: number[][] = [], bent = 0; for (let e = 3.7; e > 1.05; e -= .0182) {
+    const way = ropeOver(3.85, .26, .1, 3.88 - e * .96, holdsAt(e), -e), hands = way.slice(2, 4); assert.ok(way.every(([out, y], i) => i < 2 || out >= .29 && y >= .1 && y <= way[i - 1][1]), `in the stone, ${e.toFixed(2)} to go`); bent = Math.max(bent, ...hands.map(h => Math.abs(h[2])));
+    was.forEach((o, i) => { if (i < 2 || i > 3) assert.ok(Math.hypot(...o.map((v, k) => v - way[i][k])) < .12, `the rope jumps, ${e.toFixed(2)} to go`); }); was = way; } assert.ok(bent > .04, `${bent.toFixed(3)} to the side`);
 });

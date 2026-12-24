@@ -58,7 +58,8 @@ import { dread, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { takesKnife } from './knifework.ts';
-import { gripOf, ropeOver } from './rope.ts';
+import { gripOf, riseOf, ropeOver } from './rope.ts';
+import { holdsAt } from './ropework.ts';
 import { StaffFall } from './staffFall.ts';
 import { LIMPS, Rises, TURNED } from './rises.ts';
 import { GiantFall } from './giantFall.ts';
@@ -1167,7 +1168,7 @@ export class Painter {
       Q.setFromAxisAngle(U.set(0, 1, 0), yaw + Math.PI).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? -Math.PI / 2 - .25 : t * 9)); this.people.hurled('hook', M.compose(stuck ? V.addScaledVector(U.set(Math.sin(yaw), 0, Math.cos(yaw)), -.09).setY(V.y - .14) : V, Q, S.setScalar(1)));
       if (stuck) { // over the edge, and while somebody hangs on it, taut through their hands
         const c = tick < b.died && pose(r, b.slot, tick, frameAt(r, tick), this.cast) ? this.cast : undefined, held = c && Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9, g = gripOf(r, s); let on = false;
-        for (const [out, h] of ropeOver(V.y, g.deep, s.from[1] - 1.45, held ? c[1] : undefined)) { U.set(V.x + g.x * out, h, V.z + g.z * out); if (on) this.people.line(Z, U); Z.copy(U); on = true; } continue;
+        for (const [out, h, left] of ropeOver(V.y, g.deep, s.from[1] - 1.45, held ? c[1] : undefined, held ? holdsAt(riseOf(s, c[1]) / .96) : undefined, this.s.time)) { U.set(V.x + g.x * out - g.z * left, h, V.z + g.z * out + g.x * left); if (on) this.people.line(Z, U); Z.copy(U); on = true; } continue;
       }
       if (pose(r, b.slot, tick, frameAt(r, tick), this.cast)) { U.set(this.cast[0], this.cast[1] + .55, this.cast[2]); Z.copy(U).lerp(V, .5); Z.y -= .25; this.people.line(U, Z); this.people.line(Z, V); }
     }

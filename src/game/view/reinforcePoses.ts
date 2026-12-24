@@ -92,7 +92,7 @@ function grappler(code: number, p: number, gait: number, amp: number, time: numb
   if (code === ANIM.work) {
     J.fill(0);
     if (p > .994) { legs(-.75, 1.05, -.45, .95); J[TP] = .3; J[HP] = .15; arm(true, 1.1, .7, .75); arm(false, 1.3, .6, .85); return; } // off the wall: knees up for the landing, arms out
-    return hauls(thrower.rise !== undefined ? thrower.rise / .96 : 1.51 * (p >= .8 ? 1 - Math.min(1, (p - .8) / .099) : 1) + (p < .8 ? 1.68 * (1 - p / .78) : 0), p < .8 ? 0 : seg(p, .9, .99));
+    return hauls(thrower.rise !== undefined ? thrower.rise / .96 : 1.51 * (p >= .8 ? 1 - Math.min(1, (p - .8) / .099) : 1) + (p < .8 ? 1.68 * (1 - p / .78) : 0), p < .8 ? 0 : clamp((p - .9) / .09, 0, 1));
   }
   if (code === ANIM.crank) return casts(p);
 }
