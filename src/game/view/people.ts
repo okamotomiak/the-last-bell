@@ -587,7 +587,7 @@ const FOLDS = [HY, TP, HP, RH, LH, RK, LK];
 /** Knocked over alive, before he lies: the knees give at the first lean and the hips sit down under him, the back rounds against the fall and a free arm goes out. */
 function gives(e: ArrayLike<number>, w: Walk, ticks: number, seed: number, shield: boolean, /** nothing gives under him in the air */ stands: number) {
   const had = w.gives, falls = 1 - seg(w.lies, .1, .7); // whoever lay already is on his way up again, and takes his time
-  const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, back = seg(e[9] / K, -.25, .25), to = seg(1 - tall, mix(.02, .004, falls), mix(.3, .045, falls)) * seg(tall, .05, .45), by = stands * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 8)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
+  const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, back = seg(e[9] / K, -.25, .25), to = seg(1 - tall, mix(.02, .018, falls), mix(.3, .1, falls)) * seg(tall, .05, .45), by = stands * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 8)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
   const s = seed < .5 ? 1 : -1, k = (i: number, v: number, w = by) => { J[i] += (v - J[i]) * w; };
   k(HY, mix(-.06, -.52 - .14 * falls * seg(1 - tall, .1, .5), back)); k(TP, mix(.3, .5 + .25 * falls - .35 * falls * seg(1 - tall, .3, .8), back)); /* seat to the ground first, then the back */ k(HP, mix(-.3, .4, back));
   const lay = .45 * seg(1 - tall, .35, .75); k(RH, mix(-.12, lay - 1.42 - .1 * s, back)); k(LH, mix(-.05, lay - 1.32 + .1 * s, back)); k(RK, mix(.5, 2, back)); k(LK, mix(.25, 1.85, back)); // the legs go down as the back does
@@ -595,7 +595,7 @@ function gives(e: ArrayLike<number>, w: Walk, ticks: number, seed: number, shiel
   k(RX, mix(-.6, -1, back)); k(RE, -.7);
   if (w.gives < had || w.fresh) return;
   // the ground does not wait for him, and what he holds in front of him sinks with him instead of meeting his face
-  const P = w.pose, sat = P[HY]; for (const i of FOLDS) P[i] += (J[i] - P[i]) * by * (1 - Math.exp(-ticks / 5)); if (P[GR]) P[GY] = J[GY] = P[GY] + 3 * (P[HY] - sat);
+  const P = w.pose, sat = P[HY], bent = P[TP]; for (const i of FOLDS) P[i] += (J[i] - P[i]) * by * (1 - Math.exp(-ticks / 5)); if (P[GR]) { P[GY] = J[GY] = P[GY] + 3 * (P[HY] - sat); P[GZ] = J[GZ] = P[GZ] + .5 * Math.max(0, P[TP] - bent); }
 }
 /** Thrown through the air alive nobody is a board: hips and knees fold, first one leg and then the other, the arms beat about and the back rounds. Each does it at his own pace. */
 function flail(t: number, by: number, seed: number) {
@@ -778,7 +778,7 @@ function fromRung(over: OverPose, a: Ascent, right: boolean, scale: number) {
 /** Shield and weapon go to the back and come off it in the hands, at the pace of an arm. */
 function sling(w: Walk, goal: number, ticks: number) { w.slung = clamp(goal, w.slung - ticks / 34, w.slung + ticks / 28); }
 /** Slung further than this the shield lies on the back and the hand is on its way to it. Below that the hand has it, and pulls it round. */
-const FOUND = .66;
+const FOUND = .72;
 /** Where the shield is: before the body or, slung, on the back. Between them it goes round by the left side, never through the ribs. */
 function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise: number, lock: Lock | null, swung: number, secs: number, anew: boolean) {
   const slung = w.slung, back = tower ? -.38 : -.28; if (slung === 1) { joint(SH, PV, .12, tower ? .16 : .26, back, 0, PI); return; }
@@ -795,8 +795,8 @@ function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise
 function handOf(upper: THREE.Matrix4, bend: number) { return V1.set(0, -FA, 0).applyMatrix4(joint(M2, upper, 0, -UA, 0, bend)).applyMatrix4(INV.copy(PV).invert()); }
 /** Puts T where the left hand holds the shield. On the back it is taken by the rim over the shoulder, and the hand slips down to the grip as it comes round. */
 function onBoard(upper: THREE.Matrix4, bend: number, slung: number, depth: number) {
-  const back = seg(slung, .3, FOUND), u = seg(slung, FOUND, .97); T.set(-.22 * back, .16 * back, -depth * (1 - back)).applyMatrix4(SH).applyMatrix4(INV.copy(PV).invert()); if (!u) return;
-  T.lerp(handOf(upper, bend), u); const up = Math.sin(PI * u); T.x += .16 * up;
+  const back = seg(slung, .3, FOUND), u = seg(slung, FOUND, 1); T.set(-.22 * back, .16 * back, -depth * (1 - back)).applyMatrix4(SH).applyMatrix4(INV.copy(PV).invert()); if (!u) return;
+  T.lerp(handOf(upper, bend), u); const up = Math.sin(PI * u); T.x += .2 * up;
 }
 const OVERHEAD = new THREE.Quaternion(), CHEST = new THREE.Matrix4(), drawn = new THREE.Quaternion();
 const POLE = new THREE.Matrix4();
@@ -2028,7 +2028,7 @@ export class PeopleArt {
     if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
     const tower = L.shield === 'tower', depth = tower ? TOWER_DEPTH : GRIP_DEPTH;
     const swung = gait ? gait.swing * w.high : 0;
-    const holding = L.shield && w.slung < .9 && lost !== 'armL' && !fate;
+    const holding = L.shield && w.slung < 1 && lost !== 'armL' && !fate;
     if (L.shield) {
       boardAt(w, P, tower, code === ANIM.move, raise, lock, swung, secs, anew);
       if (landed && floor !== undefined && holding) {
