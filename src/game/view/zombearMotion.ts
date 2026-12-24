@@ -21,7 +21,7 @@ const BITE: Blow[] = [ // lopsided: one paw comes over the top and hooks down ac
   /* follow */ { y: .16, z: -.06, pitch: -.72, yaw: -.2, flex: .1, bend: -.2, twist: -.12, neck: .16, head: .14, headYaw: .2, headRoll: -.3, ears: 1, near: [-.2, 1.15, .74, .3, .2], off: [-.02, 1.05, .66, .3, .2] },
 ];
 const SWIPE: Blow[] = [
-  /* wind */ { y: .28, z: -.08, pitch: -1.06, yaw: .55, bend: .3, twist: .52, roll: -.16, neck: .3, head: .1, headYaw: -.45, headRoll: .3, near: [.62, 1.7, -.1, .7, .5], off: [.1, 1.05, .42, .7, .5] },
+  /* wind */ { y: .28, z: -.08, pitch: -1.06, yaw: .55, bend: .3, twist: .6, roll: -.16, neck: .3, head: .1, headYaw: -.45, headRoll: .3, near: [.62, 1.7, -.1, .7, .5], off: [.1, 1.05, .42, .7, .5] },
   /* reach */ { y: .28, pitch: -1.02, yaw: .3, bend: .16, twist: .3, roll: -.08, neck: .22, head: .02, headYaw: -.24, headRoll: .2, near: [.66, 1.6, .5, .1, 0], off: [.12, .95, .6, .3, .2] },
   /* strike */ { y: .24, pitch: -.92, yaw: -.46, bend: -.24, twist: -.5, roll: .1, neck: .16, head: -.04, headYaw: .46, headRoll: -.16, near: [-.28, 1.4, .8, .15, .1], off: [.12, 1.1, .5, .4, .3] },
   /* across */ { y: .2, z: -.04, pitch: -.8, yaw: -.75, bend: -.36, twist: -.6, roll: .16, neck: .12, head: -.02, headYaw: .65, headRoll: -.24, near: [-.92, 1.2, .6, .35, .3], off: [.14, 1, .46, .3, .2] },
@@ -29,7 +29,7 @@ const SWIPE: Blow[] = [
 ];
 /** The other paw comes over the top: it rears higher, the hips stay behind while the shoulders wind up over them, and it hacks down across him to the ground. */
 const HACK: Blow[] = [
-  /* wind */ { y: .34, z: -.1, pitch: -1.12, yaw: -.06, bend: -.12, twist: .62, roll: -.3, neck: .5, head: .2, headYaw: -.2, headRoll: .1, near: [.34, 2.15, .1, 1.1, .8], off: [.2, 1.2, .7, .5, .3] },
+  /* wind */ { y: .34, z: -.1, pitch: -1.12, yaw: -.06, bend: -.12, twist: .7, roll: -.3, neck: .5, head: .2, headYaw: -.2, headRoll: .1, near: [.34, 2.15, .1, 1.1, .8], off: [.2, 1.2, .7, .5, .3] },
   /* reach */ { y: .36, z: -.06, pitch: -1.14, yaw: .1, bend: 0, twist: .34, roll: -.22, neck: .4, head: .1, headYaw: -.12, headRoll: .06, near: [.26, 2.1, .46, .5, .2], off: [.22, 1.05, .64, .3, .2] },
   /* strike */ { y: .22, pitch: -.88, yaw: -.2, bend: -.1, twist: -.46, roll: .24, neck: .1, head: 0, headYaw: .26, headRoll: -.2, near: [-.22, 1.4, .8, .2, .1], off: [.24, .8, .48, .5, .4] },
   /* across */ { y: .1, z: -.02, pitch: -.62, yaw: -.4, bend: -.3, twist: -.66, roll: .34, neck: .02, head: .04, headYaw: .4, headRoll: -.3, near: [-.5, .8, .72, .3, .2], off: [.2, .6, .46, .5, .4] },
