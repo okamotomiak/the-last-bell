@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Line3, Matrix4, Vector3 } from 'three';
+import { pikeOf } from '../src/game/view/pikework.ts';
 import { RAPIER } from './lab.ts';
 import { D, yard, Simulation } from './people.lab.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
@@ -88,4 +89,16 @@ test('one thrust after another starts at its beginning: the last one is never ru
     if (!pose(r, b!.slot, t, frameAt(r, t), a)) break; const p = a[8]; if (Math.floor(p) === Math.floor(was) && p > 19 && p < 21 && p < was - .01) { again++; assert.ok(p % 1 < .56, `${b!.id} at ${t}: from ${was.toFixed(2)} back to ${p.toFixed(2)}`); } was = p;
   }
   assert.ok(again > 1, `${again} times`);
+});
+test('a thrust ends at whoever it is meant for, however close he has come', async () => {
+  const r = fight([['footman', -.5, 7], ['footman', .5, 7.5], ['footman', 0, 8]], 700), a = new Float32Array(16); let seen = 0, past = -9, short = 9;
+  for (const b of r.bodies.filter(b => b?.type === 'pikeman')) {
+    const { see, painter } = await watch(r, b!.id), people = painter.people as unknown as Put & { draw(...a: unknown[]): unknown }, put = people.put, draw = people.draw; let who = '', shaft: Matrix4 | undefined;
+    people.draw = function (...a) { who = String(a[25] ?? ''); return draw.apply(this, a); }; people.put = function (n, m, ...a) { if (n === 'pike' && who === b!.id) shaft = m.clone(); put.call(this, n, m, ...a); };
+    for (let t = 150; t < 640; t++) {
+      if (!pose(r, b!.slot, t, frameAt(r, t), a) || Math.floor(a[8]) === 9) break; see(t); const u = (a[8] % 1 - .5) * 2, foe = pikeOf(r, b!, t, Math.floor(a[8])).foe; if (![19, 20].includes(Math.floor(a[8])) || u < .54 || u > .58 || !foe) continue;
+      const tip = new Vector3(0, 0, 2.94).applyMatrix4(shaft!), far = Math.hypot(tip.x - a[0], tip.z - a[2]); seen++; past = Math.max(past, far - foe.far); short = Math.min(short, far - foe.far);
+    }
+  }
+  assert.ok(seen > 2, `${seen} seen`); assert.ok(past < .5 && short > -.45, `the point is ${past.toFixed(2)} m past him, ${short.toFixed(2)} at the least`);
 });

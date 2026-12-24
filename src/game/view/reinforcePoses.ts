@@ -8,7 +8,7 @@ import { REST } from './grappler-data.ts';
 import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, shelters, laden, staffWalk, waits } from './footPoses.ts';
 import type { Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
-import { gives, between, driven, lowered, shoulders, stabs } from './pikework.ts';
+import { crouched, gives, between, driven, lowered, shoulders, stabs } from './pikework.ts';
 import { biteAt, pointAt } from './sapwork.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
@@ -43,9 +43,9 @@ function pike(code: number, p: number, gait: number, amp: number, time: number, 
   if (rear) {
     drill(LEVEL, down); shoulders(seg(down, .3, 1)); J[GP] += .008 * Math.sin(time * 1.3 + seed * 20); if (u) stabs(u, seed, true); between(); return driven();
   }
-  drill(BRACE, Math.min(down, .5)); drill(SET, 0, seg(down, .3, 1));
+  drill(BRACE, Math.min(down, .5)); const low = seg(down, .3, 1); drill(SET, 0, low, low * crouched());
   // Set on the ground he cannot stab: the butt comes up to his hip, the point stays where it is, and the rear foot and the hips drive it straight out and back again.
-  J[GP] += .008 * Math.sin(time * 1.6 + seed * 20); const by = seg(u, 0, .2) * (1 - seg(u, .84, 1));
+  const w = time * .9 + seed * 20; J[HY] += .012 * Math.sin(2 * w); J[HW] += .16 * Math.sin(w); J[GP] += .008 * Math.sin(time * 1.6 + seed * 20); sway(.045 * Math.sin(w)); const by = seg(u, 0, .2) * (1 - seg(u, .84, 1));
   if (u) { drill(LEVEL, 1, 0, .55 * by); shoulders(by); J[GY] -= .16 * by; stabs(u, seed, false); }
   between(); driven(by < .5);
 }
