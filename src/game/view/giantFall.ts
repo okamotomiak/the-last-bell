@@ -38,20 +38,20 @@ export class GiantFall {
     // Drawn from the hips, which then stand as high above the soles of that frame as `apply` says.
     const high = mix(this.h, HIP, seg(f, 0, .5)); this.h = high; place.copy(HIPS).addScaledVector(UP.set(0, 1, 0).applyQuaternion(turn), -high * K);
     // The palm goes to the ground beside the knee, on the side he will fall to.
-    const slips = .16 * seg(t, KNEE + .7, KNEE + .95); F.set(Math.sin(to) * (.5 + slips - .1 * heave) + this.side * .16, .05, Math.cos(to) * (.5 + slips - .1 * heave) + .12); this.prop.copy(F);
+    const slips = .16 * seg(t, KNEE + .7, KNEE + .95); F.set(Math.sin(to) * (.5 + slips - .26 * heave) + this.side * .16, .05, Math.cos(to) * (.5 + slips - .26 * heave) + .12); this.prop.copy(F);
     // Where his hands come to lie: the one he propped himself on out past his head, the other beside his ribs.
-    Q1.copy(turn).invert(); const up = .06 * K + (after > 0 ? .1 * K * Math.exp(-after / 7) * Math.abs(Math.sin(after * Math.PI / 11)) : 0); for (const i of [0, 1]) { const long = i ? .06 : .9, out = (i ? -.5 : .46) * this.side * K; this.spots[i].set(LAID.x + (Math.sin(way) * long + Math.cos(way) * out / K) * K, floor + up, LAID.z + (Math.cos(way) * long - Math.sin(way) * out / K) * K).sub(place).applyQuaternion(Q1).divideScalar(K); } return this;
+    Q1.copy(turn).invert(); const up = .06 * K + (after > 0 ? .1 * K * Math.exp(-after / 7) * Math.abs(Math.sin(after * Math.PI / 11)) : 0); for (const i of [0, 1]) { const long = i ? .06 : .76, out = (i ? -.5 : .46) * this.side * K; this.spots[i].set(LAID.x + (Math.sin(way) * long + Math.cos(way) * out / K) * K, floor + up, LAID.z + (Math.cos(way) * long - Math.sin(way) * out / K) * K).sub(place).applyQuaternion(Q1).divideScalar(K); } return this;
   }
   apply(J: Float32Array) {
     const { t, f, side, to, after, h, heave } = this, left = side > 0, set = (i: number, v: number) => { J[i] = v; }; for (const i of [OX, OZ, OW, HW, RY, LY]) J[i] = 0;
-    const hit = seg(t, 0, .16) * (1 - seg(t, .3, .62)), down = seg(t, KNEE - .06, KNEE + .42), jar = t > KNEE ? Math.exp(-(t - KNEE) * 6) : 0, limp = seg(f, .05, .6), late = after < 0 ? 0 : 1.6 * Math.exp(-after / 9) * Math.sin(after / 5), rests = after < 0 ? 0 : 1 - Math.exp(-after / 7);
+    const hit = seg(t, 0, .16) * (1 - seg(t, .3, .62)), down = seg(t, KNEE - .06, KNEE + .42), jar = t > KNEE ? Math.exp(-(t - KNEE) * 6) : 0, limp = seg(f, .05, .6), late = after < 0 ? 0 : 1.6 * Math.exp(-after / 9) * Math.sin(after / 5), rests = after < 0 ? 0 : 1 - Math.exp(-after / 7), holds = seg(f, .75, 1) * (1 - seg(after, 3, 15) ** 2); // the arm he has thrown out holds his chest off the ground for a moment more, and then head and shoulders come down
     // On the knee he shakes under his own weight, the more so as he tries to get up from it.
     const shakes = (.012 + .02 * heave) * Math.sin(t * 47) * down * (1 - limp);
     set(HY, h - HIP);
     // The trunk is thrown back, sinks over the wound, whips forward as the knee strikes and hangs over the arm; lying it is straight again.
-    const lean = mix(mix(.3 - .3 * hit + .15 * seg(t, .3, .9), 1.02 - .42 * heave + .05 * Math.sin(t * 5) + shakes, down) + .1 * jar + .2 * seg(f, 0, .14), -.13 - .08 * late, seg(f, .3, 1.15)), way = to * down;
+    const lean = mix(mix(.3 - .3 * hit + .15 * seg(t, .3, .9), 1.02 - .42 * heave + .05 * Math.sin(t * 5) + shakes, down) + .1 * jar + .2 * seg(f, 0, .14), -.13 - .22 * holds, seg(f, .3, 1.15)), way = to * down;
     set(TP, Math.cos(way) * lean); set(TR, -Math.sin(way) * lean * .8 - side * .1 * hit + (.09 * Math.sin((t - KNEE) * 5.5) + shakes) * down * (1 - limp)); set(TY, side * (.35 * hit - .22 * down * (1 - limp)));
-    set(HP, mix(mix(-.35 * hit + .3 * seg(t, .4, .9), .35 - .5 * jar - .5 * heave, down), .25 - .5 * f * (1 - rests), limp) - .3 * late); set(HW, side * (.3 * hit + .8 * seg(f, .4, 1)));
+    set(HP, mix(mix(-.35 * hit + .3 * seg(t, .4, .9), .35 - .5 * jar - .5 * heave, down), .25 - .5 * f * holds, limp) - .12 * Math.exp(-Math.max(0, after - 15) / 5) * Math.sin(Math.max(0, after - 15) / 3)); set(HW, side * (.3 * hit + .8 * seg(f, .4, 1)));
     // The foot on the side he falls to steps round, the other one far ahead, and the knee on the side he falls to goes down where the hips were.
     const ahead = .52 * steps(t, 1), air = .13 * hop(t, 1), knelt = seg(t, .62, KNEE), z = this.hz;
     const [rh, rk] = legAt(ahead - z - this.gone, (f ? this.high : h) - SOLE - air), [sh, sk] = legAt(-.02 - z, h - SOLE - .11 * hop(t, 0)), th = Math.asin(clamp((.3 - z) / THIGH, -.9, .9)), kneel = [-th, 1.5 + th];
@@ -63,6 +63,8 @@ export class GiantFall {
     const flung = 1 - rests, clutch = seg(t, .25, .55);
     arm(left, mix(mix(-.5 * hit, -.75, clutch), mix(-.9, -1.15, rests), limp), .7 * clutch * (1 - limp), mix(mix(.2 + .2 * hit, -.05, clutch), .5 + .55 * flung * f, limp), mix(mix(-.6, -1.5, clutch), -.45 - .5 * flung, limp));
     arm(!left, mix(-.55 * hit - .5 * seg(t, .5, KNEE), -2.35, limp), 0, mix(.25 + .35 * hit + .3 * seg(t, .5, KNEE), .55, limp), mix(-.5, -.35, limp));
+    // The other lets the wound be and pushes on the knee that is up while he tries to rise.
+    const pushes = seg(t, KNEE + .16, KNEE + .42) * (1 - seg(t, KNEE + .86, KNEE + 1.1)) * (1 - seg(f, 0, .08)); handTo(J, left, F.set(-side * .12, h - (THIGH - .05) * Math.cos(rh) + .09, -(THIGH - .05) * Math.sin(rh)), pushes, h);
     handTo(J, !left, this.prop, seg(t, KNEE - .16, KNEE + .2) * (1 - seg(f, .06, .3)), h); // then both go limp, and feel for the ground he comes down on
     handTo(J, !left, this.spots[0], seg(f, .1, .5), h); handTo(J, left, this.spots[1], seg(f, .02, .4), h);
   }

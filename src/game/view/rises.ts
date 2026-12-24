@@ -14,6 +14,8 @@ import { HP, HW, HY, LA, LE, LH, LK, LX, LY, LZ, OX, OZ, RA, RE, RH, RK, RX, RY,
 export const RISE = 88, TURNED = 128;
 /** Until it no longer limps, and how long a hand or a foot is between two steps as it comes round on the ground. */
 export const LIMPS = 420;
+/** Until it has left the pose the dead one lay in, and how much by then. Until his skin and his clothes have faded into its own. */
+export const WAKES = 44, PALES = 22, stirred = (t: number) => seg(t, 6, WAKES);
 /** When the earth stirs as one gets up, after how many ticks, how far from its middle towards the head and to the side, and how much: the fingers, an elbow, a knee, the hands, a foot. */
 const STIRS = [[3, .5, .4, .7], [14, .4, -.45, .7], [26, -.2, .4, 1], [38, .3, -.3, 1], [48, -.3, -.2, 1.2], [58, .3, .3, 1], [70, 0, .2, .9]] as const, LAY = new Float32Array(POSE);
 export function stirs(r: Recording, b: BodyMeta, tick: number, puff: (p: number[], s: number, key: number, much: number) => void) {
@@ -31,8 +33,10 @@ const PRONE = [
   [0, .12, 0, 1.48, 0, 0, -.1, 1.5, .1, 1.45, .15, -.5, .04, .86, .46, .04, .3, 1], [12, .12, 0, 1.44, .1, .2, -.35, 1.5, .1, 1.4, .25, -.36, .1, .92, .44, .04, .34, 1], [24, .13, 0, 1.36, -.12, -.25, .3, 1.46, .1, 1.3, .35, -.32, .04, .6, .4, .04, .5, 1],
   [38, .2, -.02, .92, .08, .1, .9, 1.3, .3, 1.1, .7, -.3, .04, .5, .32, .04, .46, 1], [52, .43, -.12, 1.2, 0, -.08, .75, -.02, 1.55, -.2, 1.7, -.3, .04, .42, .3, .04, .42, 1], [63, .46, -.02, 1.12, -.14, .1, .8, .1, 1.45, ...foot(.46, -.02, .22), -.28, .04, .46, .3, .2, .4, .7], ...LAST];
 const SUPINE = [
-  [0, .11, 0, -1.46, 0, 0, .1, -1.5, .12, -1.42, .2, -.5, .04, -.3, .46, .04, .05, 1], [12, .11, 0, -1.4, .12, .2, .3, -1.5, .12, -1.35, .35, -.4, .12, -.2, .5, .04, 0, 1], [24, .11, 0, -.95, -.12, -.2, .8, -1.55, .2, -1.6, .55, -.38, .04, -.5, .36, .04, -.42, 1],
-  [38, .12, 0, -.1, -.1, -.25, .95, -1.65, .5, -2.05, 1.35, -.27, .04, -.02, .32, .04, .04, 1], [52, .26, .08, .72, -.2, -.3, .85, ...foot(.3, .08, .3), ...foot(.3, .08, .24), -.34, .04, .3, .36, .04, .42, 1], [63, .42, .1, 1.1, -.1, .05, .8, ...foot(.42, .1, .1), ...foot(.42, .1, .24), -.28, .04, .5, .3, .25, .5, .7], ...LAST];
+  [0, .11, 0, -1.46, 0, 0, .1, -1.5, .12, -1.42, .2, -.5, .04, -.3, .46, .04, .05, 1], [12, .11, 0, -1.4, .12, .2, .3, -1.5, .12, -1.35, .35, -.4, .12, -.2, .5, .04, 0, 1], [24, .11, 0, -.95, -.12, -.2, .8, -1.55, .2, -1.6, .4, -.4, .04, -.46, .36, .04, -.42, 1],
+  // It sits up over one hip, draws first the one foot in and then the other, and only then goes forward over them, a hand on the ground and one on its thigh.
+  up(37, .12, 0, -.22, -.2, -.3, .8, .71, .6, -.4, .04, -.3, .34, .04, -.2, 1), up(48, .13, .02, .3, -.26, -.25, .7, .64, .37, -.38, .04, -.08, .34, .06, .14, 1), up(58, .2, .1, .88, -.2, -.1, .7, .46, .32, -.33, .04, .3, .3, .12, .42, 1),
+  up(67, .36, .18, 1.12, -.1, .05, .8, .4, .3, -.27, .04, .52, .19, .38, .52, 1), up(77, .56, .2, .98, .06, .12, .8, .24, .3, -.26, .12, .52, .16, .5, .5, .8), up(88, .75, .12, .5, -.08, -.05, .6, .08, .2, -.3, .5, .3, .2, .6, .4, 0), LAST[2]];
 const H = new THREE.Vector3(), WAS = new THREE.Vector3(), HAS = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), R = new Float32Array(20), Q = new Float32Array(20);
 export class Rises {
   private t = 0; private turn = 0; private face = false; private by = 0; /** how much the hips are held where the pose has them */ slack = 0; loose = 0;

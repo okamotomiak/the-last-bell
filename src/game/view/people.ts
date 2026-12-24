@@ -9,7 +9,7 @@ import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
 import { shortens, streams, swordOut, STUB, type Part } from './lance.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
-import { CAUGHT, FLINT, STRIKES, SWINGS, TOLLS, WICK, astraddle, cane, heaves, thrower, thrownDown } from './footPoses.ts';
+import { CAUGHT, FLINT, SPREAD, STRIKES, SWINGS, TOLLS, WICK, astraddle, cane, heaves, thrower, thrownDown, underStone } from './footPoses.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, stepOf, tread, type Foot, type Noise } from './gait.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
@@ -1398,7 +1398,7 @@ const keen = (code: number, p: number, d: Duel) => (d.enters ?? 1) < 1 ? 13 : (p
 /** How much of the recorded swing somebody's arm has: the dead each their own share, and the giant's and the grappler's go as reinforcePoses.ts has them. */
 const recorded = (type: string, seed: number, r: boolean) => type === 'zombie' ? .1 + .5 * (seed * (r ? 311 : 173) % 1) : type === 'siegeGiant' || type === 'stealthGrappler' ? .1 : type === 'powderGoblin' ? .01 : 1;
 /** The siege giant gives at the knees under his own weight as each foot takes it, a hand or so and up again, and the goblin under its keg. */
-const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .085 : .125) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
+const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .085 : .15) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
 /** The same for everybody who does not fence. The giant's hand is where its blow lands, and all that weight takes its time to come back. */
 /** Acts in which the boots stay where they stand and are lifted to go anywhere else. */
 const ROOTED = new Set<number>([ANIM.shoot, ANIM.repair, ANIM.sweep, ANIM.cower, ANIM.capture, ANIM.move]), rooted = (type: string, code: number) => ROOTED.has(code) || type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof) || type === 'stealthGrappler' && (code === ANIM.crank || code === ANIM.wall && !!thrower.up);
@@ -1547,6 +1547,7 @@ export class PeopleArt {
       if (model) this.b[name].install(model);
     }
   }
+  /** The batch somebody is drawn in. */ model(type: string, seed: number) { return this.actors[actorName(type as UnitKind, seed)] as ActorBatch | undefined; }
   get all() { return [...Object.values(this.b), this.cord, ...Object.values(this.actors), ...this.guardTrim]; }
   private put(s: Shape, m: THREE.Matrix4, c: THREE.Color | null, j = 1) { if (c) pen.tint(c, j); else pen.r = pen.g = pen.b = 1; this.b[s].put(m); }
   /** Everything that sticks in or is tied round one stretch of a limb. m is the limb, y0 to y1 the stretch, r its thickness. */
@@ -1835,7 +1836,7 @@ export class PeopleArt {
     if (type === 'crossbow') crossbowGrip(T, s, code, P);
     else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14);
     else if (type === 'guard') T.set(0, 0, P[GS]);
-    else if (LOOK[type as UnitKind]?.right === 'sword' || type === 'necromancer') T.set(0, 0, 0); else if (type === 'siegeGiant') T.set(s * .175, -.03, 0);
+    else if (LOOK[type as UnitKind]?.right === 'sword') T.set(0, 0, 0); else if (type === 'necromancer') T.set(0, 0, r ? 0 : SPREAD); else if (type === 'siegeGiant') underStone(T, r, P[GY]);
     else if (usesShaft(type)) T.set(0, 0, haft(type)[r ? 0 : 1]);
     else if (code === ANIM.carry) T.set(-.045, -.09, .19);
     else if (code === ANIM.throw || code === ANIM.water) T.set(s * .175, .035, 0);

@@ -10,7 +10,7 @@ import { ropeSounds } from './ropework.ts';
 type Cue = readonly [number, SoundName, number, number, number?];
 const swings = (n: number): Cue => [((n + .5) * Math.PI + TOLLS) / SWINGS, 'knell', n % 2 ? .65 : .75, n % 2 ? .66 : .72];
 const ACTS: Record<string, Record<number, readonly Cue[]>> = {
-  siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.44, 'whoosh', .9, .5], [.56, 'thud', .7, .7, .25]] },
+  siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.4, 'swing', .9, .85], [.56, 'thud', .7, .7, .25], [.56, 'boulder', .6, .8]] },
   stealthGrappler: { [ANIM.work]: [[.927, 'scuff', .3, 1]] /* the second boot on the top of the wall */, [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.53, 'land', .5, .95], [.56, 'scuff', .2, 1.1]], [ANIM.crank]: [[.46, 'effort', .16, 1.35], [.5, 'whoosh', .28, 1.7]] },
   sapper: { [ANIM.strike]: [[.4, 'effort', .2, .9], [.86, 'wrench', .32, 1]] },
   powderGoblin: { [ANIM.wall]: [[STRIKES[0], 'flint', 1, 1.08], [STRIKES[1], 'flint', 1.3, .96], [CAUGHT, 'fuse', .8, 1], [.62, 'paw', .3, 1.4], [.8, 'paw', .4, 1.3]] },

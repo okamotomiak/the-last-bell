@@ -47,19 +47,23 @@ export function shelters(by: number, time: number) {
 // The giant. Moment, hips up, hips ahead, trunk forward, turned, leaning, head, right foot ahead, up, left foot ahead, up.
 /** Down on his hams, the stone rocked loose, up on to the thighs, a breath, and with the knees and the back on to the chest. */
 const LIFT: Rows = [
-  [0, .8, 0, .14, 0, 0, .1, -.04, 0, .06, 0], [.1, .62, -.12, .5, .1, 0, .1, -.06, 0, .06, 0], [.24, .38, -.22, 1.12, 0, 0, -.5, -.06, 0, .06, 0], [.31, .36, -.22, 1.16, -.1, .06, -.55, -.06, 0, .06, 0], [.37, .39, -.24, 1.05, .1, -.06, -.3, -.06, 0, .06, 0],
-  [.48, .43, -.14, .86, -.05, .04, -.2, -.06, 0, .06, 0], [.6, .48, .05, .3, 0, 0, .05, -.06, 0, .06, 0], [.68, .42, .09, .3, 0, 0, .15, -.06, 0, .06, 0], [.78, .62, .16, 0, .06, .05, -.2, .1, .06, .06, 0], [.88, .77, .19, -.28, -.04, -.04, -.25, .24, 0, .06, 0], [1, .77, .18, -.24, 0, 0, -.05, .24, 0, .06, 0]];
+  [0, .8, 0, .14, 0, 0, .1, -.04, 0, .06, 0], [.1, .62, -.14, .5, .1, 0, .1, -.06, 0, .02, .02], [.24, .38, -.26, 1.12, .06, 0, -.5, -.08, 0, 0, 0], [.31, .36, -.26, 1.16, -.04, .06, -.55, -.08, 0, 0, 0], [.37, .39, -.28, 1.05, .14, -.06, -.3, -.08, 0, 0, 0],
+  [.48, .43, -.2, .86, 0, .04, -.2, -.08, 0, 0, 0], [.6, .48, -.03, .34, .08, 0, .05, -.08, 0, 0, 0], [.68, .42, .01, .36, .1, 0, .15, -.08, 0, 0, 0], [.78, .62, .08, .04, .16, .05, -.2, .08, .06, 0, 0], [.88, .77, .12, -.24, .06, -.04, -.25, .22, 0, .02, 0], [1, .77, .14, -.22, .08, 0, -.05, .24, 0, .03, 0]];
 /** A foot goes back and the knees dip, the stone goes up past the face with the head out of its way, then the hips go first, the back foot comes through and he catches himself on it. */
 const HURL: Rows = [
-  [0, .77, .18, -.24, 0, 0, -.05, .24, 0, .06, 0], [.07, .66, .1, -.08, -.05, 0, 0, -.1, .07, .06, 0], [.15, .5, -.06, .12, -.1, 0, -.1, -.34, 0, .06, 0], [.24, .62, -.1, -.2, -.08, 0, -.4, -.36, 0, .06, 0], [.33, .8, -.05, -.32, -.05, 0, -.5, -.36, 0, .06, 0], [.42, .82, .03, -.3, 0, 0, -.35, -.34, .01, .06, 0],
-  [.49, .83, .15, .04, 0, 0, -.1, .06, .1, .06, 0], [.55, .84, .25, .3, 0, 0, -.05, .4, .02, .06, 0], [.62, .74, .34, .68, 0, 0, -.2, .46, 0, .04, 0], [.72, .6, .32, .9, 0, 0, -.45, .46, 0, .02, 0], [.82, .62, .28, .72, 0, 0, -.4, .46, 0, .02, 0], [.91, .72, .14, .36, 0, 0, -.1, .24, .09, .04, 0], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+  [0, .77, .14, -.22, .08, 0, -.05, .24, 0, .03, 0], [.07, .66, .1, -.08, -.05, 0, 0, -.1, .07, .06, 0], [.15, .5, -.06, .12, -.1, 0, -.1, -.34, 0, .06, 0], [.24, .62, -.1, -.2, -.08, 0, -.4, -.36, 0, .06, 0], [.33, .8, -.05, -.32, -.05, 0, -.5, -.36, 0, .06, 0], [.42, .82, .03, -.3, 0, 0, -.35, -.34, .01, .06, 0],
+  [.49, .83, .15, .04, 0, 0, -.1, .06, .1, .06, 0], [.55, .84, .25, .3, 0, 0, -.05, .4, .02, .06, 0], [.62, .74, .34, .68, 0, 0, -.2, .46, 0, .04, 0], [.72, .6, .32, .9, 0, 0, -.45, .46, 0, .02, 0], [.79, .6, .3, .76, 0, 0, -.42, .46, 0, .02, 0], [.87, .7, .16, .36, 0, 0, -.2, .3, .08, .04, 0], [.94, .77, .05, .14, 0, 0, 0, .06, .05, .05, 0], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
 /** How far both arms are up before his trunk, and the elbows' bend, from the moment the stone leaves the hands. */
-const AFTER: Rows = [[0, 2.4, .5], [.55, 2.6, .3], [.64, 2.6, .2], [.72, 2.45, .3], [.8, 2.05, .55], [.88, 1.5, .75], [.94, .85, .7], [1, .35, .5]];
+const AFTER: Rows = [[0, 2.4, .5], [.55, 2.6, .3], [.62, 2.6, .18], [.67, 2.5, .5], [.73, 2.2, .95], [.8, 1.85, 1.15], [.88, 1.35, 1.1], [.94, .8, .85], [1, .35, .5]];
 /** Right hand out, up and ahead: back and wide at the height of his ribs, round flat through the chests of whoever stands before him, and on up past the other shoulder. */
-const SWEEP: Rows = [[0, -.36, .5, .16], [.14, -.6, .66, .02], [.3, -.8, 1, -.36], [.42, -.84, 1.1, -.5], [.47, -.94, .84, .04], [.51, -.62, .62, .6], [.55, -.04, .54, .74], [.6, .46, .66, .7], [.66, .76, .78, .44], [.74, .86, .9, .2], [.82, .78, .86, .3], [.9, .3, .62, .56], [.95, -.1, .54, .4], [1, -.36, .5, .16]];
+const SWEEP: Rows = [[0, -.36, .5, .16], [.14, -.6, .66, .02], [.3, -.8, 1, -.36], [.39, -.86, 1.08, -.42], [.45, -.94, .86, -.02], [.5, -.66, .64, .52], [.55, -.04, .54, .74], [.61, .42, .54, .68], [.67, .68, .65, .5], [.74, .84, .77, .36], [.82, .74, .74, .4], [.9, .3, .62, .56], [.95, -.1, .54, .4], [1, -.36, .5, .16]];
 const SWAT: Rows = [
-  [0, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0], [.14, .72, -.1, .2, -.4, .06, 0, -.14, .04, .06, 0], [.3, .64, -.18, .32, -.98, .13, -.05, -.2, 0, .1, .03], [.42, .59, -.22, .4, -1.25, .15, -.05, -.2, 0, .3, .12], [.48, .66, .04, .46, -.6, .02, -.05, -.2, 0, .42, 0], [.55, .62, .2, .6, .15, -.1, -.1, -.2, 0, .42, 0],
-  [.61, .61, .26, .58, .85, -.16, 0, .06, .1, .42, 0], [.67, .56, .32, .56, 1.3, -.18, .05, .36, .02, .42, 0], [.74, .52, .34, .5, 1.42, -.2, .05, .4, 0, .42, 0], [.83, .6, .28, .38, 1.1, -.1, .05, .4, 0, .4, 0], [.92, .73, .1, .18, .45, 0, .05, .12, .06, .16, .03], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+  [0, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0], [.14, .72, -.1, .2, -.46, .06, 0, -.14, .04, .06, 0], [.27, .63, -.2, .3, -1, .14, -.05, -.2, 0, .12, .05], [.34, .6, -.18, .36, -1.12, .15, -.05, -.2, 0, .3, .12], [.41, .62, -.04, .42, -.94, .08, -.05, -.2, 0, .42, .02], [.48, .64, .1, .5, -.45, -.02, -.05, -.2, 0, .42, 0], [.55, .62, .2, .6, .13, -.1, -.1, -.18, .02, .42, 0],
+  [.61, .61, .26, .58, .62, -.15, 0, .06, .1, .42, 0], [.67, .56, .31, .56, .98, -.17, .05, .36, .02, .42, 0], [.74, .52, .33, .5, 1.23, -.18, .05, .4, 0, .42, 0], [.83, .6, .28, .38, 1, -.1, .05, .4, 0, .4, 0], [.92, .73, .1, .18, .4, 0, .05, .12, .06, .16, .03], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+/** Where a palm of his is on a stone, from the middle of it. Overhead they are at both sides. Lower down the left one is under it and nearer to him: there is often a wall at that side, and he would have his arm in it. */
+export function underStone(t: THREE.Vector3, right: boolean, up: number) {
+  if (right) return t.set(-.175, -.03, 0); const by = 1 - seg(up, 1.05, 1.45); return t.set(mix(.175, .08, by), -.03 - .09 * by * seg(up, .2, .45), -.12 * by);
+}
 /** Where he has the stone is the battle's. This is all the rest of him. `sway` goes on for as long as he holds it. */
 export function giantLoads(p: number, hurling: boolean, sway: number, holds: number) {
   const r = stance(hurling ? HURL : LIFT, p); if (hurling) { const strains = .025 * Math.sin(p * 170) * seg(p, .1, .2) * (1 - seg(p, .38, .46)); J[TR] += strains; J[HP] += strains; } if (holds) { // the weight goes from foot to foot, and that is how he turns with it
@@ -147,14 +151,16 @@ const RING: Rows = [[0, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0], [.12, .68, -.02, 
 const HEAVE: Rows = [[0, 1], [.2, .85], [.33, 1.12], [.46, .92], [.59, 1.1], [.72, .7], [1, .6]];
 /** How far each leg is out to its side while he rings, and while the giant has a stone over his head. */
 export const astraddle = (type: string, code: number, p: number) => type === 'siegeGiant' && code === ANIM.roof ? .15 * seg(p, .05, .15) * (1 - seg(p, .88, 1)) : type === 'necromancer' && code === ANIM.wall ? .16 * seg(p, .05, .14) * (1 - seg(p, .9, 1)) : 0;
+/** How far below his right hand the left one has the staff. */
+export const SPREAD = -.27;
 const TILT = new THREE.Matrix4(), TURN = new THREE.Matrix4();
 /** He takes the staff off the ground in both hands and throws the head of it from side to side, sets it down, hangs on it with both hands for a breath, and stands up. */
 export function rings(p: number) {
   const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), far = by * rowAt(HEAVE, p)[0], hip = whips(p * SWINGS + .4) * far, s = whips(p * SWINGS - .1) * far, staff = whips(p * SWINGS - .3) * far /* the hips go first, the shoulders after them and the staff last */, up = seg(p, .06, .18) * (1 - seg(p, .74, .84)), r = stance(RING, p), dip = by * s * s;
-  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .5 * s, r[4] - .32 * s, r[5], r[6], .07 * Math.max(0, hip), r[8], .07 * Math.max(0, -hip)); J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[OX] = .08 * hip; J[HW] = -.4 * s;
-  const back = .03 + .3 * by, g = { x: -.3 + .21 * by + .24 * staff, y: LONG + .24 * up, z: .32 + .12 * up - .06 * by - .14 * Math.max(0, staff) };
+  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .52 * s, r[4] - .16 * s, r[5], r[6], .07 * Math.max(0, hip), r[8], .07 * Math.max(0, -hip)); J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[OX] = .08 * hip; J[HW] = -.4 * s;
+  const back = .03 + .08 * by, g = { x: -.3 + .315 * by + .12 * staff, y: LONG + .2 * up, z: .32 + .12 * up - .03 * by + .02 * Math.max(0, staff), left: seg(p, .02, .14) * (1 - seg(p, .9, .98)) };
   // the euler angles of a pole that stands nearly upright flip over there: take the ones that go on from how he carries it
-  E.setFromRotationMatrix(TILT.makeRotationZ(-.62 * staff).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
-  arm(false, .5 * up, .3 + .6 * up, .12 + .55 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it a span below the right
-  handTo(J, false, H.multiplyScalar(-.24).add(T.set(g.x, g.y, g.z)), seg(p, .02, .16) * (1 - seg(p, .88, .97)), r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
+  E.setFromRotationMatrix(TILT.makeRotationZ(.2 * by - .5 * staff).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
+  arm(false, .5 * up, .3 + .6 * up, .12 + .55 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it well below the right
+  handTo(J, false, H.multiplyScalar(SPREAD).add(T.set(g.x, g.y, g.z)), g.left, r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
 }
