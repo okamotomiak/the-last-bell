@@ -171,3 +171,9 @@ test('with one leg in the jaws they dig the other heel in and kick with it, and 
   for (let t = d; t < f.tick + 60; t++) { const y = heel(t); if (t < d + 24) continue; if (y > .3) { if (!up++) kicks++; most = Math.max(most, up); } else { up = 0; if (y < .2) down++; } }
   assert.ok(most < 14, `the foot is up in the air for ${most} ticks`); assert.ok(kicks && down > 40, `${kicks} kicks, on the ground for ${down} ticks`); s.painter.dispose();
 });
+test('whoever a club leaves without a head does not lie there with both arms spread alike', async () => {
+  const r = battle('club-yard', 1200), s = await studio(r); let n = 0;
+  for (const [id, d] of indexOf(r).down) { const f = fateAt(r, id, d + 80); if (!f?.flung || f.off !== 'head' || f.hung || d > 1100) continue; n++;
+    const seen = s.at(d + 90), trunk = seen.get(`${id} #0`)!.clone().invert(), out = ['#2', '#6'].map(b => Math.abs(new Vector3(0, -1, 0).transformDirection(seen.get(`${id} ${b}`)!).transformDirection(trunk).x)); assert.ok(Math.abs(out[0] - out[1]) > .5, `${id}: ${out.map(v => v.toFixed(2))} out to the sides`); }
+  assert.ok(n); s.painter.dispose();
+});

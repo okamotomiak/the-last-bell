@@ -294,6 +294,8 @@ export function strewn(e: ArrayLike<number>, f: Fate, tick: number) {
   // an arm a rock has broken is folded in under it: one that lies clear of it has nothing to break on
   if (f.slow === ROCK && f.pressed !== undefined) for (const right of [true, false]) if (f.broken[right ? 'armR' : 'armL'] === f.pressed) { const k = seg(tick, f.pressed - 1, f.pressed + 11), s = right ? -1 : 1; for (const [i, v] of [[right ? RX : LX, -.3], [right ? RZ : LZ, -s * .2], [right ? RE : LE, -1.5], [right ? RY : LY, -s]]) J[i] = mix(J[i], v, k); }
   if (f.slow === 6) { const k = seg(tick - f.tick, 6, 28); for (const [i, v] of ROLLED()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v, k); return; }
+  // who slid to a stop without a head lies with one arm bent by the shoulder and the other trailing along the hip
+  if (f.flung && !f.hung && f.off === 'head') { const right = hash(f.tick, 34) < .5, s = right ? -1 : 1, k = seg(tick - f.tick, 18, 44); for (const [i, v] of [[right ? RX : LX, .3], [right ? RZ : LZ, s * .16], [right ? RE : LE, -.2], [right ? RY : LY, 0], [right ? LX : RX, -1.5], [right ? LZ : RZ, -s * .75], [right ? LE : RE, -1.35]]) J[i] = mix(J[i], v, k); }
   if (!f.hung) return; const land = f.landed ?? f.tick + HURLED, k = seg(tick - f.tick, 1, 11) * (1 - seg(tick, land, land + 26)), lies = seg(tick, land - 6, land + 6) * (1 - seg(tick, land + 50, land + 90)), prone = -.3 * clamp(-e[9], 0, 1);
   for (const [i, v] of STREWN()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v + .12 * Math.sin(tick * .3 + i), .85 * k);
   for (const [thigh, shin] of [[RH, RK], [LH, LK]]) { J[thigh] = mix(J[thigh], prone + clamp(J[thigh], -.1, 0), lies); J[shin] = mix(J[shin], Math.min(J[shin], .12), lies); }
