@@ -227,6 +227,8 @@ export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: numbe
 
 interface Rest { down: number; read: number; at?: number }
 const rests = new WeakMap<Recording, Map<string, Rest>>();
+/** Ticks from his death until the siege giant's knee strikes the ground, see giantFall.ts. */
+export const STRIKES = 60;
 /** Ticks from its death until the drawn zombie bear lies on the ground. */
 export const BEAR_LANDS = 40;
 /** And from there until its chest heaves for the last time. */
@@ -288,8 +290,9 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     const f = gore ? fateAt(r, e.id, b) : undefined, cry = f?.flung ? f.tick : f?.maul && !f.maul.dog ? e.tick + BITE : e.tick;
     if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(wild ? { e, name: wild[0], vol: wild[1], rate: wild[2] * rate } : beast ? { e, name: 'roar', vol: 1, rate: .42 } : she && gore ? { e, name: 'shriek', vol: .42, rate: .94 + .6 * (rate - .9) } /* the takes are louder than those of a man */ : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : she ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
+    const knee = e.tick + STRIKES; if (type === 'siegeGiant' && knee > a && knee <= b && !f?.flat && !f?.flung) out.push({ e, name: 'thud', vol: .9, rate: .6 });
     const bare = bear && f?.off === 'head', at = f?.flat ? undefined : lands(r, e.id, gore); if (at === undefined) continue;
-    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ out.push({ e, name: big || mute || she ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
+    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ out.push(type === 'siegeGiant' ? { e, name: 'topple', vol: 1.1 } : { e, name: big || mute || she ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
     if (bear && !bare && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }

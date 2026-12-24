@@ -1,0 +1,39 @@
+// The siege giant's death: one knee, one arm, and then all of him.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { GiantFall } from '../src/game/view/giantFall.ts';
+import { HP, HY, J, LH, LK, LX, LY, LZ, LE, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from '../src/game/view/people.ts';
+import { joint } from '../src/game/view/engines.ts';
+import { deathSounds } from '../src/game/view/deaths.ts';
+import { newRecording } from '../src/game/recording.ts';
+import { ANIM, QP, QQ, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
+
+const K = 2.36, HIPS = .84 * K;
+/** As the battle tips him: slow, then faster, on the ground 2.9 seconds after the blow. `way` is where he falls, seen from where he faces. */
+const over = (t: number) => Math.min(1.52, .03 * Math.exp(1.36 * t));
+function at(t: number, way: number) {
+  const a = over(t), up = new Vector3(Math.sin(way) * Math.sin(a), Math.cos(a), Math.cos(way) * Math.sin(a)), turn = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), up), place = new Vector3(), fall = new GiantFall();
+  fall.at(t, place, turn, new Vector3(), 0, K, 0, t > 2.9 ? (t - 2.9) * 60 : -1); J.fill(0); fall.apply(J);
+  const root = new Matrix4().compose(place, turn, new Vector3(K, K, K)), chest = joint(new Matrix4(), root, 0, .84 + J[HY], 0, J[TP], J[TY], J[TR]), knee = (right: boolean) => new Vector3(0, -.41, 0).applyMatrix4(joint(new Matrix4(), root, right ? -.105 : .105, .84 + J[HY], 0, right ? J[RH] : J[LH]));
+  const hand = (right: boolean) => { const u = joint(new Matrix4(), chest, right ? -.25 : .25, .48, 0, right ? J[RX] : J[LX], right ? J[RY] : J[LY], right ? J[RZ] : J[LZ]); return new Vector3(0, -.255, 0).applyMatrix4(joint(new Matrix4(), u, 0, -.27, 0, right ? J[RE] : J[LE])); };
+  return { hips: new Vector3().setFromMatrixPosition(chest), head: new Vector3(0, .58, 0).applyMatrix4(chest), knees: [knee(true), knee(false)], hands: [hand(true), hand(false)], up };
+}
+test('one knee gives, he props himself on that arm, and then he lies at full length where the battle has him', () => {
+  for (const way of [0, .9, -1.4, 2.2, -2.8]) {
+    const side = way < 0 ? 0 : 1; assert.ok(at(.05, way).hips.y > .8 * K, 'he stands as he is hit');
+    const struck = at(1, way), props = at(1.45, way); assert.ok(struck.knees[side].y < .12 * K, `the knee is ${struck.knees[side].y} up when it strikes`); assert.ok(struck.knees[1 - side].y > struck.knees[side].y + .1 * K, 'and the other one is not down');
+    assert.ok(props.hands[side].y < .14 * K, `the hand that props him is ${props.hands[side].y} up`); assert.ok(props.hands[1 - side].y > .25 * K, 'and the other holds the wound');
+    const lies = at(3.6, way), along = lies.head.clone().sub(lies.hips); assert.ok(along.y < .25 * K && along.dot(lies.up) > .5 * K, `lies folded: ${along.toArray()}`); assert.ok(lies.hips.distanceTo(lies.up.clone().multiplyScalar(HIPS)) < .1 * K, 'the hips are where the battle has them');
+    let head = 9; for (let t = 1.1; t < 2.9; t += .05) { const y = at(t, way).head.y; assert.ok(y < head + .05 * K, `rises again at ${t.toFixed(2)}, ${way}`); head = Math.min(head, y); }
+  }
+});
+test('nothing of him jumps on the way', () => {
+  for (const way of [0, 1.3, 2.2, -2.8]) for (let t = .02, a = at(t, way); t < 3.4; t += 1 / 60) { const b = at(t + 1 / 60, way); for (const k of ['hips', 'head'] as const) assert.ok(a[k].distanceTo(b[k]) < .26, `${k} ${a[k].distanceTo(b[k]).toFixed(2)} m in a tick at ${t.toFixed(2)}, ${way}`); a = b; }
+});
+test('the knee is heard, and then all of him', () => {
+  const r = newRecording(1, {} as never, { moats: [] } as never); r.bodies = [{ slot: 0, id: 'a', kind: 'unit', type: 'siegeGiant', dims: [.34, 1.71, .34], born: 0, died: Infinity } as BodyMeta];
+  for (let tick = 0; tick <= 330; tick += 3) { const a = tick < 60 ? 0 : over((tick - 60) / 60), xf = new Int16Array(STRIDE); xf[1] = (.34 + 1.71 * Math.cos(a)) * QP; xf[3] = Math.sin(a / 2) * QQ; xf[6] = Math.cos(a / 2) * QQ; xf[8] = ANIM.down; r.frames.push({ tick, n: 1, xf }); }
+  r.events = [{ tick: 60, type: 'down', id: 'a', contacts: [], observed: '', inferred: 'Struck', pos: [0, 0, 0] }]; r.wounds = [];
+  assert.deepEqual(deathSounds(r, 119, 120).map(s => s.name), ['thud']); const heard = deathSounds(r, 121, 260).map(s => s.name); assert.equal(heard[0], 'topple');
+});
