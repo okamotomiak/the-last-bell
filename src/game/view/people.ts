@@ -801,7 +801,7 @@ function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise
 /** A hand as an arm turned and bent like that has it, seen from the chest. */
 function handOf(upper: THREE.Matrix4, bend: number) { return V1.set(0, -FA, 0).applyMatrix4(joint(M2, upper, 0, -UA, 0, bend)).applyMatrix4(INV.copy(PV).invert()); }
 /** The arm with nothing to carry is held out from the side against the weight on the other shoulder. How much of the recorded swing it keeps. */
-function offLoad(upper: THREE.Matrix4, chest: THREE.Matrix4, s: number, shoulder: number, free: number) { joint(M2, chest, s * shoulder, .48, 0, -.12, 0, s * .85); turnArm(upper, free, M2); return 1 - .5 * free; }
+function offLoad(upper: THREE.Matrix4, chest: THREE.Matrix4, s: number, shoulder: number, free: number) { joint(M2, chest, s * shoulder, .48, 0, -.12, 0, s * 1.05); turnArm(upper, free, M2); return 1 - .2 * free; }
 /** How far that is by now. It does not sink all at once when the load goes. */
 function idle(w: Walk, side: number, grasp: Hold | undefined, ticks: number) { return w.spare[side] = Math.max(grasp ? grasp.spare(side) : 0, w.spare[side] - ticks / 12); }
 /** Puts T where the left hand holds the shield. On the back it is taken by the rim over the shoulder, and the hand slips down to the grip as it comes round. */
@@ -2044,7 +2044,7 @@ export class PeopleArt {
     if (!actor && L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
     if (fate?.neck === undefined) joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW]); else this.limpHead(M1, PV, P, snapped(PV, tick, fate, seed));
     gait?.hang(M1, 'head', PV, 'chest');
-    this.grasp?.tilt(M1);
+    this.grasp?.tilt(M1, PV);
     if (lost === 'head') {
       joint(M2, PV, 0, 0.6, 0.01); if (actor) { actor.bone(1, SHUT.copy(M2).scale(SV.setScalar(1e-3))); M2.scale(SV.setScalar(1.25)); } this.raw(M2);
       this.severed(M1, fate!, partHeight(fate!) * K, K); if (fate!.burst) { this.chunks(fate!, 9, (partHeight(fate!) + .05) * K); if (actor && HATS.has(L.head)) this.put(L.head === 'helm' ? 'skullcap' : L.head, M1, L.H, j); } // the scanned head has its helmet grown on: an empty one is a shape of its own

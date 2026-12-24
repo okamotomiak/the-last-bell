@@ -405,7 +405,8 @@ export class Painter {
       // Before the bowmen who stand on its back.
       for (const b of r.bodies) if (b?.type === 'dornak' && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf))
         this.body(b,this.buf,0,undefined,0);
-      for (const b of r.bodies) if (b && !b.animal && b.type !== 'warg' && b.type !== 'dornak' && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
+      // Ladders last: they ride on the shoulders of whoever has them.
+      for (const last of [false, true]) for (const b of r.bodies) if (b && (b.kind === 'ladder') === last && !b.animal && b.type !== 'warg' && b.type !== 'dornak' && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
         this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
         if (b.parent && s.tick - b.born < 13 && b.id === b.parent + 'a' && (b.kind === 'log' || b.kind === 'board'))
           this.tornFibres(b, r, fi, s.tick);

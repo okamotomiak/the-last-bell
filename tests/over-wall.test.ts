@@ -193,3 +193,12 @@ test('let down by his arms he hangs with bent knees and his soles to the wall, n
   for (const { d } of hangs) long = Math.max(long, d.boots[0].distanceTo(d.hips) + d.boots[1].distanceTo(d.hips));
   assert.ok(hangs.length > 8 && long < 1.38, `${hangs.length} ticks, both legs ${long.toFixed(2)} m long`);
 });
+
+test('a ladder on two shoulders goes up and down with each of them, and lies there after a jump in the recording', async () => {
+  const r = ladders(4), ids = ['ladderman-1', 'ladderman-2'], men = await Promise.all(ids.map(id => watch(r, id))), slot = ids.map(id => r.bodies.findIndex(b => b?.id === id)), gaps: number[][] = [[], []], jogs: number[][] = [[], []];
+  const rail = (k: number, w: typeof men[0], d: Drawn) => { const g = w.painter['rails'], h = g.hold(slot[k]), m = h && h.shoulder > .99 ? g.carried(h.slot) : undefined; if (!m) return; const e = m.elements, s = d.arms[0].clone().lerp(d.arms[1], .5); return { s: s.y, y: e[13] + e[5] * ((s.x - e[12]) * e[4] + (s.z - e[14]) * e[6]) }; };
+  let last = 0, y = 0;
+  for (let t = 60; t < 400; t++) men.forEach((w, k) => { const d = w.see(t), at = d && d.code === ANIM.carry && rail(k, w, d); if (!at || t < 105) return; gaps[k].push(at.y - at.s); jogs[k].push(at.s); if (!k) { last = t; y = at.y - at.s; } });
+  gaps.forEach((g, k) => { assert.ok(g.length > 60, `${ids[k]} had it on his shoulder for ${g.length} ticks`); const range = (a: number[]) => Math.max(...a) - Math.min(...a); if (process.env.SHOW) console.log(g.length, range(g), range(jogs[k])); assert.ok(range(jogs[k]) > .03); assert.ok(range(g) < .03, `the ladder moves by ${range(g)} on the shoulder of ${ids[k]}`); });
+  const w = await watch(r, ids[0]), cold = rail(0, w, w.see(last)!)!; assert.ok(Math.abs(cold.y - cold.s - y) < .03, `after a jump it is ${cold.y - cold.s - y} m off his shoulder`);
+});
