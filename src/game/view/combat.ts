@@ -75,6 +75,12 @@ const PACE = .16;
 function pace(t: number, back: 0 | 1) { const c = (t * .52) % 1; return back ? seg(c, .24, .3) * (1 - seg(c, .56, .62)) : seg(c, .06, .12) * (1 - seg(c, .74, .8)); }
 /** How a giant carries the great club between blows: low by the hip in one hand, the head just off the ground. */
 export const LOW = [-.36, .8, .16, .62, -.42] as const;
+/** Behind the big shield: its weight goes from one boot to the other, he sinks down behind the rim, and comes up again to look over it. */
+function burden(t: number) {
+  const shift = Math.sin(t * 1.9), down = seg(Math.sin(t * 1.35 + 1), -.2, .9), look = Math.sin(t * .95);
+  F[OZ] += .075 * shift; F[OX] += .07 * look; F[HY] += .01 * (1 - shift) + .05 * down - .03; F[TP] += .07 * shift + .06 * down; F[TR] += .07 * look; F[OW] += .1 * shift; F[TY] -= .06 * shift;
+  F[HP] += .08 * down - .1 * (1 - down); F[HW] += .16 * look;
+}
 /** Someone on guard: soft knees, one side towards the enemy, never quite still. Fills F. */
 function stance(type: string, w: Arms, t: number, half: number) {
   const breath = Math.sin(t * 2.3), sway = Math.sin(t * 1.27), drift = Math.sin(t * .83 + 1.7), beast = type === 'orc' || type === 'troll';
@@ -85,7 +91,7 @@ function stance(type: string, w: Arms, t: number, half: number) {
   F[HY] = w.low + .012 * breath + .016 * Math.abs(sway);
   F[GE] = 0; F[GS] = 0;
   // The big shield is heavy: whoever holds it shifts it from one leg to the other.
-  if (w.board === 'tower') { const shift = Math.sin(t * 1.9); F[OZ] += .05 * shift; F[OX] += .045 * Math.sin(t * .95); F[HY] += .025 * (1 - shift); F[TP] += .05 * shift; }
+  if (w.board === 'tower') burden(t);
   if (type === 'guard') {
     // The point stays between the two. In close it lies over the rim of the shield, level with the other's face.
     const point = mix(Math.min(half - .1, 1.15), Math.max(.5, 2 * half - .5), close), pitch = mix(-.3, -.34, close) + .03 * sway, z = mix(.1, .05, close), slide = clamp(1.44 - (point - z) / Math.cos(pitch), .13, .98); // the shorter the way, the further up the shaft he holds it
@@ -97,11 +103,11 @@ function stance(type: string, w: Arms, t: number, half: number) {
     else wield(-.14 + .02 * drift, (type === 'orc' ? 1.02 : 1.1) + .015 * breath, mix(.29, .2, close), mix(-.7, -.78, close) + .12 * sway, .46 + .12 * drift, .3);
   } else {
     const pitch = mix(-.56, -.78, close) + .12 * sway;
-    wield(-.35 + .02 * drift, (type === 'shield' ? 1.2 : 1.13) + .012 * breath, clamp(half - .09 - .71 * Math.cos(pitch), -.02, .27), pitch, mix(.2, .34, close) + .14 * drift, .3);
+    wield(-.35 + .02 * drift, (type === 'shield' ? 1.05 - .5 * F[HY] : 1.13) + .012 * breath, clamp(half - .09 - .71 * Math.cos(pitch), type === 'shield' ? .06 : -.02, .27), pitch - (type === 'shield' ? .22 : 0), mix(.2, .34, close) + .14 * drift, .3);
   }
   F[GR] = 1; F[GL] = w.two && type !== 'troll' ? 1 : 0;
   const z = clamp(half - .1, .37, .47);
-  if (w.board === 'tower') { F[BX] = .13; F[BY] = .93 + .012 * breath; F[BZ] = z; F[BP] = -.06; F[BW] = .06 + .04 * drift; }
+  if (w.board === 'tower') { F[BX] = .13; F[BY] = 1.03 - .75 * F[HY] + .012 * breath; F[BZ] = z; F[BP] = -.06 - .05 * sway; F[BW] = .06 + .07 * drift; }
   else { F[BX] = .15 + .015 * drift; F[BY] = 1.15 + .014 * breath; F[BZ] = z; F[BP] = -.05; F[BW] = .16 + .05 * drift; }
   F[BO] = w.board ? 1 : 0;
   // Nobody only waits: now and then they press in for a moment and take it back.
@@ -182,6 +188,8 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     // The shoulder behind the board is drawn back and then driven in, with the hip under it. The sword arm stays behind, or it would look like a pat with that one.
     const load = back * (1 - go);
     F[TY] = mix(F[TY], .4 * load - .72 * push - F[OW], shows); F[TP] += .2 * push; F[HY] += .03 * push;
+    // The big one is rammed: down and back on to the rear leg with it, then the whole man goes in behind it off that boot.
+    if (w.board === 'tower') { F[OZ] += (.03 * push - .17 * load) * shows; F[HY] += (.03 * load - .02 * push) * shows; F[TP] += (.2 * push - .06 * load) * shows; F[TR] += .1 * (load - push) * shows; }
     F[HW] = -clamp((F[OW] + F[TY]) * .85, -1.15, 1.15);
     if (spear) { const t = back * (1 - seg(p, .8, 1)); toward(t, -.5, .69, -.54, -.68, 0, 0); F[GS] = mix(F[GS], .5, t); } // slanted up beside him with the fist by the hip, clear of the rim that swings across in front
     else toward(back * (1 - seg(p, .8, 1)), -.42, 1.06, .02, -.75, .1, .3);
@@ -296,7 +304,7 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
     const set = up * (1 - give); F[HY] += .05 * set + .13 * give; F[OZ] += .05 * set - .2 * give; F[TP] += .14 * set - .3 * give; F[TR] += .2 * give; F[TY] -= .34 * give; F[HP] += .1 * set - .16 * give; F[HW] += .24 * give;
     if (w.board) { F[BP] -= .3 * give; F[BW] -= .5 * give; F[BX] -= .1 * give; F[BY] -= .08 * give; }
   } else if (evade) { F[TR] -= .3 * give * side; F[TP] -= .16 * give; F[OX] += .1 * give * side; F[OZ] -= .08 * give; }
-  else if (!hit) { const sink = w.board ? give : 0; F[OZ] -= .12 * give + .06 * sink; F[HY] += .015 * sink; F[TP] -= .15 * give - .07 * sink; // behind a board he sits down on to the back boot and pushes
+  else if (!hit) { const sink = w.board ? give : 0; F[OZ] -= .12 * give + (tower ? .15 : .06) * sink; F[HY] += (tower ? .045 : .015) * sink; F[TP] -= .15 * give - .07 * sink; // behind a board he sits down on to the back boot and pushes
     F[TY] -= .13 * give * side; F[HP] += .08 * give; }
 }
 
