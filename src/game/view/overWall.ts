@@ -303,7 +303,7 @@ export class OverWall {
       l += this.aside(w, r) * ease(age / Math.max(12, long)); const loose = ease(age / 9), fell = Math.min(age, long) / 60; m[BEND] = mix(m[BEND], .35, ease(age / 14)); m[HEAD] = mix(m[HEAD], .25, ease(age / 12));
       o.point = 1 - ease(age / Math.max(6, long)); hy = y1 - G / 2 * fell * fell; roll *= 1 - loose;
       // The knees come up under him on the way down, and stretch for the ground again.
-      const prep = ease(age / Math.max(4, long)), gone = clamp(age / Math.max(4, long), 0, 1), high = seg(falls, .4, 1), tuck = high * seg(Math.cos(yaw), -.1, .6) * Math.sin(PI * gone ** .7); m[RF] = mix(m[RF], side > 0 ? .14 : -.1, prep); m[RD] = mix(m[RD], .655, prep); m[LF] = mix(m[LF], side > 0 ? -.1 : .14, prep); m[LD] = mix(m[LD], .66, prep);
+      const prep = ease(age / Math.max(4, long)), gone = clamp(age / Math.max(4, long), 0, 1), high = seg(falls, .4, 1), tuck = high * seg(Math.cos(yaw), -.1, .6) * Math.sin(PI * gone ** .7) * seg(age, 0, 5); m[RF] = mix(m[RF], side > 0 ? .14 : -.1, prep); m[RD] = mix(m[RD], .655, prep); m[LF] = mix(m[LF], side > 0 ? -.1 : .14, prep); m[LD] = mix(m[LD], .66, prep);
       m[RF] += .06 * tuck; m[LF] += .06 * tuck; m[RD] -= (side > 0 ? .4 : .3) * tuck; m[LD] -= (side > 0 ? .3 : .4) * tuck; m[BEND] += .15 * tuck; // heels under him, or he would come down sitting
       round(o.right, side > 0 ? FALLING : WIDE, false, loose); round(o.left, side > 0 ? WIDE : FALLING, true, loose);
       // The air takes the arms up and out, and they come down ahead again to meet the ground.

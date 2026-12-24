@@ -118,3 +118,11 @@ test('whoever is on his feet turns the sword to guard the short way round, witho
   for (let t = 590; t < 625; t++) w.see(t);
   const most = Math.max(...seen.slice(1).map((v, i) => v.angleTo(seen[i]))); assert.ok(seen.length > 30 && most < .3, `turns ${most.toFixed(2)} in one tick`);
 });
+test('the hand of someone thrown down goes to the ground on one path, and the shield of whoever strikes at him does not leap aside', async () => {
+  for (const [id, hand, from, to, limit] of [['shield-1', 0, 616, 645, .3], ['guard-01', 1, 660, 676, .15]] as const) {
+    const w = await watch(yard(), id); let was: Vector3 | undefined, most = 0, at = 0;
+    for (let t = from - 200; t <= to; t++) { const d = w.see(t); if (!d || t < from) continue; const p = d.hands[hand].clone().sub(d.hips); if (was && p.distanceTo(was) > most) { most = p.distanceTo(was); at = t; } was = p; }
+    if (process.env.SHOW) console.log(id, at, most);
+    assert.ok(most < limit, `the hand of ${id} jumps ${most.toFixed(2)} m at ${at}`); w.painter.dispose();
+  }
+});

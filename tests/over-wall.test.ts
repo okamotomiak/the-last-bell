@@ -202,3 +202,8 @@ test('a ladder on two shoulders goes up and down with each of them, and lies the
   gaps.forEach((g, k) => { assert.ok(g.length > 60, `${ids[k]} had it on his shoulder for ${g.length} ticks`); const range = (a: number[]) => Math.max(...a) - Math.min(...a); if (process.env.SHOW) console.log(g.length, range(g), range(jogs[k])); assert.ok(range(jogs[k]) > .03); assert.ok(range(g) < .03, `the ladder moves by ${range(g)} on the shoulder of ${ids[k]}`); });
   const w = await watch(r, ids[0]), cold = rail(0, w, w.see(last)!)!; assert.ok(Math.abs(cold.y - cold.s - y) < .03, `after a jump it is ${cold.y - cold.s - y} m off his shoulder`);
 });
+test('as he lets himself drop his heels come up from where they hang, not in one kick', async () => {
+  const { seen } = await crossing(ladders(4), 'footman-1'); let kick = 0, at = 0, feet: Vector3[] = [];
+  for (const { d, tick } of seen) { const now = d.boots.map(b => b.clone().sub(d.hips)); feet.forEach((f, i) => { const by = f.distanceTo(now[i]); if (by > kick) { kick = by; at = tick; } }); feet = now; }
+  assert.ok(kick < .13, `a heel jumps ${kick.toFixed(2)} m at ${at}`);
+});

@@ -193,7 +193,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     const eye = back * (1 - rest), pitchTo = clamp(-Math.atan2(high - hy, Math.max(.3, far - step - hz)), -.5, .4), yawTo = Math.atan2(-hx, Math.max(.2, (open ? far : 2 * half) - step - hz + .3 * (1 - driven)));
     const pt = mix(F[GP], pitchTo, eye), yw = mix(F[GW], yawTo, eye), sl = mix(F[GS], slide, eye);
     wield(hx - Math.sin(yw) * Math.cos(pt) * sl, hy + Math.sin(pt) * sl, hz - Math.cos(yw) * Math.cos(pt) * sl, pt, yw, 0); F[GS] = sl;
-    shield(shows * .8, .24, 1, .42, -.05, .42); // low enough for the face to come forward over it
+    shield(shows * .8, .24, 1 - .2 * dog, .42, -.05, .42); // low enough for the face to come forward over it
     return;
   }
   // for a killing cut the blade is first drawn back level, out to the side
