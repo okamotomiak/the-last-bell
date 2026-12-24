@@ -247,7 +247,7 @@ export class Simulation {
     else if (cmd.type === 'rig') this.rigging.configure(cmd.id, cmd.rig);
     else if (cmd.type === 'releaseLogs') this.traps.order(cmd.id, cmd.cancel);
     else if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
-    else if (cmd.type === 'move') { march(this.units, this.s.village || this.s.id === 'survival' ? cmd.ids : cmd.ids.filter(i => i.startsWith('griffinKnight')), cmd.x, cmd.y, cmd.z); this.forceFrame = true; }
+    else if (cmd.type === 'move') { march(this.units, this.s.village || this.s.id === 'survival' ? cmd.ids : cmd.ids.filter(i => i.startsWith('griffinKnight')), cmd.x, cmd.y, cmd.z, !!cmd.form?.again, cmd.form); this.forceFrame = true; }
     else if (cmd.type === 'stance') { o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
     else if (cmd.type === 'fire') { o.fire = cmd.on; say(cmd.on ? 'Order: use fire arrows' : 'Order: plain arrows'); }

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { tieLock } from '../../sim/village.ts';
 import type { TrapPlan } from '../trapPlans.ts';
 import { preview } from '../preview.ts';
-import { SPEC, sizeOf, obb, canFasten, contacts, stoneUnits, isStone, pairKey, type Scenario } from '../../sim/model.ts';
+import { type V3, SPEC, sizeOf, obb, canFasten, contacts, stoneUnits, isStone, pairKey, type Scenario } from '../../sim/model.ts';
 import { GRID, applyGhost, cycleFastening, ghosts, isPlacing, place, removePiece, spotFor, standing, type Aim, type Brush, type Spot } from '../editing.ts';
 import { alive, frameAt, placeAt, type Recording } from '../recording.ts';
 import { liftable, pickMore, pickToo, raise } from '../actions.ts';
@@ -20,6 +20,7 @@ import { useStress } from '../ui/Ropes.tsx';
 import { canMove, choose, hallOf, march, soldiers, squadOf, toggleOne } from '../squad.ts';
 import { riderOf } from './unhorsed.ts';
 import { hitBody, pickBody, pickBuild, rayBox, rayFrom } from './pick.ts';
+import { dragged } from '../bands.ts';
 import { bindGround, groundDown, groundMove, groundUp } from './ground-input.ts';
 
 const P = new THREE.Vector3(), F = new THREE.Plane(), LIFT = 70;
@@ -112,6 +113,19 @@ export function Pointer({ s }: { s: Scenario }) {
       g.set({ sel: h?.id ?? null });
     };
     const frameTo = (d: Down | null, e?: PointerEvent) => { if (!d || !e) { box?.remove(); box = null; return; } if (!box) { box = document.createElement('div'); box.className = 'marquee'; document.body.append(box); } Object.assign(box.style, { left: `${Math.min(d.x, e.clientX)}px`, top: `${Math.min(d.y, e.clientY)}px`, width: `${Math.abs(d.x - e.clientX)}px`, height: `${Math.abs(d.y - e.clientY)}px` }); };
+
+    // ---- the other mouse button, with several soldiers selected: a press sends them, a drag lays out their front ----
+    let front: { x: number; y: number; at: V3; id: number } | null = null;
+    /** The ground, wall or deck under the mouse. */
+    const footOf = (e: { clientX: number; clientY: number }): V3 | null => { const g = G(), ray = rayFrom(e, el, camera), h = g.rec && hitBody(ray, g.rec, player.cursor); if (h && !['unit', 'engine', 'building', 'bell'].includes(h.kind)) return h.p; const a = pickBuild(ray, { ...g.bp, pieces: [], units: [], rubble: [] }, s); return a && [a.x, a.y, a.z]; };
+    const frontDown = (e: PointerEvent) => { const g = G(); if (e.pointerType === 'touch' || e.button !== 2 || g.phase !== 'run' || building() || !canMove(g) || squadOf(g).length < 2) return false; const at = footOf(e); if (!at) return false; front = { x: e.clientX, y: e.clientY, at, id: e.pointerId }; live.busy = true; el.setPointerCapture(e.pointerId); return true; };
+    const frontMove = (e: PointerEvent) => {
+      if (!front || e.pointerId !== front.id) return false; if (!live.drill && Math.hypot(e.clientX - front.x, e.clientY - front.y) < 14) return true; const ids = squadOf(G()), to = rayFrom(e, el, camera).intersectPlane(F.set(P.set(0, 1, 0), -front.at[1]), new THREE.Vector3());
+      if (to && ids.length > 1 && Math.hypot(to.x - front.at[0], to.z - front.at[2]) > .4) live.drill = dragged(ids, front.at, [to.x, front.at[1], to.z]); return true;
+    };
+    const frontUp = (e: PointerEvent) => { if (!front || e.pointerId !== front.id) return false; const d = live.drill, at = front.at; frontOff(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); if (squadOf(G()).length) { if (d) march(d.at, d); else march(at); play('knock', 0.25); } return true; };
+    const frontOff = () => { if (!front) return; front = null; live.drill = null; live.busy = false; };
+    const noMenu = (e: Event) => { if (G().phase === 'run') e.preventDefault(); };
 
     // ---- fingers: one aims, orbits or taps, two always move the camera ----
     const fingers = new Map<number, { x: number; y: number }>(); let many = false, before: { aim: Aim | null; pending: boolean } = { aim: null, pending: false }, mid = { x: 0, y: 0, d: 1 };
@@ -218,20 +232,20 @@ export function Pointer({ s }: { s: Scenario }) {
         refresh();
       }
     };
-    const stop = (e: PointerEvent) => { frameTo(null); if (e.pointerType === 'touch') { fingers.delete(e.pointerId); if (!many) undo(); if (!fingers.size) many = live.busy = false; return; } down.current = null; from.current = null; live.busy = false; live.hide = live.slide = live.trigger = null; show([]); }, leave = (e: PointerEvent) => { if (e.pointerType === 'touch') return; over.current = false; live.joint = null; if (!down.current) live.trigger = null; if (!from.current && !live.hide && !pendingPlan()) show([]); };
+    const stop = (e: PointerEvent) => { frontOff(); frameTo(null); if (e.pointerType === 'touch') { fingers.delete(e.pointerId); if (!many) undo(); if (!fingers.size) many = live.busy = false; return; } down.current = null; from.current = null; live.busy = false; live.hide = live.slide = live.trigger = null; show([]); }, leave = (e: PointerEvent) => { if (e.pointerType === 'touch') return; over.current = false; live.joint = null; if (!down.current) live.trigger = null; if (!from.current && !live.hide && !pendingPlan()) show([]); };
     // Shift and scroll moves the piece up and down instead of the camera. Some systems turn that into sideways scrolling, so both count.
     let rolled = 0, rollAt = 0; const wheel = (e: WheelEvent) => {
       if (!e.shiftKey || !liftable()) return; e.preventDefault(); e.stopImmediatePropagation(); const now = performance.now(), d = e.deltaY || e.deltaX; if (!d) return; if (now - rollAt > 250) rolled = Math.sign(d) * 60; else rolled += d; if (Math.abs(rolled) < 60 || (now - rollAt < 70)) return; rollAt = now; raise(rolled < 0 ? 0.25 : -0.25); rolled = 0;
     };
     el.addEventListener('wheel', wheel, { capture: true, passive: false });
-    const first = (e: PointerEvent) => { if (!groundDown(e, el, camera)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null; }; // runs before the controls see the press
+    const first = (e: PointerEvent) => { if (!groundDown(e, el, camera) && !frontDown(e)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null; }; // runs before the controls see the press
     const moved = (e: PointerEvent) => {
-      if (!groundMove(e, el, camera)) onMove(e);
+      if (!groundMove(e, el, camera) && !frontMove(e)) onMove(e);
       // Keep a slightly shaky click from nudging the camera before placement.
       if (down.current?.plan && !down.current.moved) e.stopPropagation();
-    }, lifted = (e: PointerEvent) => { if (!groundUp(e, el)) onUp(e); };
-    el.addEventListener('pointerdown', first, true); el.addEventListener('pointermove', moved); el.addEventListener('pointerup', lifted); el.addEventListener('pointercancel', stop); el.addEventListener('pointerleave', leave);
-    return () => { el.removeEventListener('wheel', wheel, true); el.removeEventListener('pointerdown', first, true); el.removeEventListener('pointermove', moved); el.removeEventListener('pointerup', lifted); el.removeEventListener('pointercancel', stop); el.removeEventListener('pointerleave', leave); act = null; aim.current = null; live.ghosts = []; live.hide = null; live.busy = false; live.joint = null; wait(false); };
+    }, lifted = (e: PointerEvent) => { if (!groundUp(e, el) && !frontUp(e)) onUp(e); };
+    el.addEventListener('pointerdown', first, true); el.addEventListener('pointermove', moved); el.addEventListener('pointerup', lifted); el.addEventListener('pointercancel', stop); el.addEventListener('pointerleave', leave); el.addEventListener('contextmenu', noMenu);
+    return () => { el.removeEventListener('wheel', wheel, true); el.removeEventListener('pointerdown', first, true); el.removeEventListener('pointermove', moved); el.removeEventListener('pointerup', lifted); el.removeEventListener('pointercancel', stop); el.removeEventListener('pointerleave', leave); el.removeEventListener('contextmenu', noMenu); frontOff(); act = null; aim.current = null; live.ghosts = []; live.hide = null; live.busy = false; live.joint = null; wait(false); };
   }, [camera, gl, s]);
   useEffect(() => { gl.domElement.style.cursor = phase !== 'review' && tool !== 'select' && tool !== 'fasten' ? 'crosshair' : ''; live.joint = null; again.current(); }, [tool, yaw, roll, lift, snap, fastening, wall, bp, phase, gl]);
   return null;
