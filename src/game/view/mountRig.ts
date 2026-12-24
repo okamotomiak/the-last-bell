@@ -1,4 +1,4 @@
-// How the mounts and flyers move: two horses, griffin, wyvern, eagle, harpy and bat. None of them has clips. Every bone is told which way to point,
+// How the mounts and flyers move: two horses, griffin, wyvern, harpy and bat, which have no clips, and what the giant eagle is doing (clipRig.ts plays its own). Every bone is told which way to point,
 // from where its body went in the recording, so a jump in the replay shows the same as playing up to there. scripts/pack-flyers.mjs fits the skeletons.
 import * as T from 'three';
 import { ANIM, HZ, QP, QQ, QS, STRIDE } from '../../sim/tune.ts';
@@ -66,6 +66,10 @@ const basis = (out: T.Quaternion, d: T.Vector3, u: T.Vector3) => { e1.copy(d).no
 const leg4 = [['upper', 'fore', 'shank', 'foot'], ['thigh', 'shin', 'hock', 'pad']], WINGS = ['wingA', 'wingB', 'wingC'];
 /** When each foot comes down, as a share of the stride: left and right fore, left and right hind. */
 const WALK = [.25, .75, 0, .5], CANTER = [.62, .4, .2, 0];
+/** One wing beat of the eagle's own clip (clipRig.ts), shoulder, elbow and wrist: how far up and how far back each part points. Its mean,
+ *  then the first two waves of it. On the way up the elbow draws in and the hand sweeps back; the tips hardly droop. */
+const BEAT = { up: [[.1, .719, -.123, 0, .05], [.08, .708, .207, .06, .05], [.02, .664, .261, 0, .05]], back: [[.2, .23, -.191, .063, .015], [-.3, .063, .22, .048, -.018], [.2, .165, -.162, -.048, .113]] };
+const wave = ([m0, a, b, c, d]: number[], p: number) => m0 + a * cos(p) + b * sin(p) + c * cos(2 * p) + d * sin(2 * p);
 export class MountRig {
   readonly at: T.Vector3[]; readonly q: T.Quaternion[]; readonly scale: number[]; readonly id: Record<string, number> = {};
   private rest: T.Vector3[]; private len: number[]; private home: T.Quaternion[]; private d: T.Vector3[]; private u: T.Vector3[]; private b: Bones; readonly type: Creature;
@@ -103,8 +107,8 @@ export class MountRig {
   }
   /** One wing, held open. Stroke up and down, then swept back, then turned about its own length, joint by joint; `pitch` is the body's. */
   private wing(k: 1 | -1, s: State, pitch: number, fold: (V | null)[] | null, w: number, limp = 0) {
-    const F = FLIGHT[this.type], ph = s.beat * 2 * PI, A = s.flap * F.wide, up = max(0, -sin(ph)), tuck = s.dive, cup = s.flare * (1 - .5 * s.flap), c = cos(pitch), n = sin(pitch), side = k > 0 ? 'L' : 'R', droop = limp;
-    const phi = [F.lift + A * cos(ph) + .1 * tuck, F.lift * .6 + A * .95 * cos(ph - .55) - .5 * A * up + .12 * tuck - .15 * cup, -.02 + A * .9 * cos(ph - 1.15) - .75 * A * up - .22 * cup + .1 * (1 - s.flap)], back = [.02 + .32 * tuck - .22 * cup, .1 + .3 * A * up + .25 * tuck - .3 * cup, .26 + .75 * A * up + .85 * tuck - .3 * cup], twist = .34 * A * sin(ph) - .22 * cup;
+    const F = FLIGHT[this.type], ph = s.beat * 2 * PI, A = s.flap * F.wide, g = A / .72, tuck = s.dive, cup = s.flare * (1 - .5 * s.flap), c = cos(pitch), n = sin(pitch), side = k > 0 ? 'L' : 'R', droop = limp;
+    const phi = [F.lift + g * wave(BEAT.up[0], ph) + .1 * tuck, F.lift * .6 + g * wave(BEAT.up[1], ph) + .12 * tuck - .15 * cup, -.02 + g * wave(BEAT.up[2], ph) - .22 * cup + .1 * (1 - s.flap)], back = [.02 + g * wave(BEAT.back[0], ph) + .32 * tuck - .22 * cup, .1 + g * wave(BEAT.back[1], ph) + .25 * tuck - .3 * cup, .26 + g * wave(BEAT.back[2], ph) + .85 * tuck - .3 * cup], twist = .34 * A * sin(ph) - .22 * cup;
     WINGS.forEach((j, i) => {
       const f = phi[i] * (1 - droop) - droop * .5, a = back[i] + droop * .6, tw = twist * (.6 + i * .3), up3: V = [-k * sin(f), cos(f), 0], span: V = [k * cos(a) * cos(f), cos(a) * sin(f), -sin(a)], t0: V = [-k * sin(a) * cos(f), -sin(a) * sin(f), -cos(a)], trail: V = [t0[0] * cos(tw) + up3[0] * sin(tw), t0[1] * cos(tw) + up3[1] * sin(tw), t0[2] * cos(tw)];
       const lean = (v: V): V => [v[0], v[1] * c + v[2] * n, v[2] * c - v[1] * n], D = lean(span), U = lean(trail), g = fold?.[i * 2], h = fold?.[i * 2 + 1]; this.aim(j + side, g ? blend(g, D, w) : D, h ? blend(h, U, w) : U);
