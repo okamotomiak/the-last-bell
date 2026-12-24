@@ -12,7 +12,7 @@ const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b 
 /** What the painter knows about whoever is drawn next. All in ticks. It is used up by one drawing. */
 export interface Act { /** 1 with the sword put away */ slung: number; /** how far they stand on guard against somebody: that has poses of its own, see combat.ts */ armed: number; /** since this act began, and which one it was before */ since: number; was: number; /** since they set off, or since they stopped */ off: number; still: number; /** since something last struck them */ hit: number;
   /** what they are about that the act does not tell, and for how long */ cue: Cue | ''; at: number; /** for a cue that has an end: how far it has got */ u: number }
-export type Cue = 'roar' | 'rally' | 'lower' | 'turn' | 'about' | 'stone' | 'dig' | 'high' | 'tap' | 'reset' | 'load' | 'lap' | 'shoulder' | 'lapped' | 'shouldered' | 'plant' | 'foot' | 'wave' | 'log' | 'sack' | 'ram';
+export type Cue = 'roar' | 'rally' | 'lower' | 'turn' | 'about' | 'stone' | 'dig' | 'high' | 'tap' | 'reset' | 'load' | 'lap' | 'shoulder' | 'lapped' | 'shouldered' | 'plant' | 'foot' | 'wave' | 'log' | 'sack' | 'ram' | 'shove';
 const NOTHING: Act = { slung: 1, armed: 0, since: 1e4, was: 0, off: 1e4, still: 1e4, hit: 1e4, cue: '', at: 0, u: 0 };
 export const act: Act = { ...NOTHING };
 export const forget = () => Object.assign(act, NOTHING);
@@ -162,15 +162,28 @@ function villager(code: number, p: number, go: number, time: number, seed: numbe
   else if (code === ANIM.water && p > .5 && p < .7) lay('villager.Lift_Bucket', (p - .5) / .19, 1);
   else if (code === ANIM.water && p >= .7 && p < .89) lay('villager.Set_Down_Bucket', (p - .7) / .18, 1);
 }
+/** The torch is in his right hand whatever he does. Lighting the fuse is in footPoses.ts. */
+const AHEAD_BY = .5; // the clip with the shoving is two strides of the run long
+function goblin(code: number, p: number, gait: number, go: number, time: number, seed: number) {
+  const { hit, since } = act; if (code === ANIM.wall) return;
+  lay('goblin.Stand', loop('goblin.Stand', time, seed), 1, 1 - go);
+  if (code === ANIM.move) {
+    lay('goblin.Torch_Run', round(gait / TAU), go, 0);
+    if (act.cue === 'shove') lay('goblin.Shove_Through', round(gait / TAU * AHEAD_BY), act.u * go, 0);
+  } else if (code === ANIM.cower && p <= .5) lay('goblin.Cower', Math.min(.3, since / 120) + .12 * (1 + Math.sin(time * 1.4 + seed * 20)) * seg(since, 36, 60), 1);
+  else if (code === ANIM.strike) lay('goblin.Torch_Swing', struck('goblin.Torch_Swing', p), seg(p, 0, .1) * (1 - seg(p, .86, 1)));
+  // An arrow stops him for a stride: chest out, head back, and then on.
+  if (hit < 54) lay('goblin.Arrow_Stagger', once('goblin.Arrow_Stagger', hit), seg(hit, 0, 5) * (1 - seg(hit, 34, 54)), 0);
+}
 /** setPose calls this once the ordinary pose is laid out. */
 export function folk(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   burden.wide = 0; const go = seg(amp, .1, .4);
   if (act.cue === 'lap' || act.cue === 'shoulder' || act.cue === 'lapped' || act.cue === 'shouldered') loots(go, time, seed);
   else if (type === 'orc') orc(code, p, go, time, seed); else if (type === 'orcbow') { if (code === ANIM.move) lay('orc.Bow_Ready', loop('orc.Bow_Ready', time, seed), .8 * (1 - go)); }
   else if (type === 'captain') captain(code, gait, go, time, seed); else if (type === 'shield') shield(code, p, gait, go, time, seed); else if (type === 'ladder') ladder(code, go, time, seed);
-  else if (type === 'crew') crew(code, p, go, time, seed); else if (type === 'mason') mason(code, p, go, time, seed); else if (type === 'villager') villager(code, p, go, time, seed);
+  else if (type === 'crew') crew(code, p, go, time, seed); else if (type === 'mason') mason(code, p, go, time, seed); else if (type === 'villager') villager(code, p, go, time, seed); else if (type === 'powderGoblin') goblin(code, p, gait, go, time, seed);
 }
 /** Those whose blows are all their own already. */
 export const OWN_BLOWS = new Set(['orc']);
 /** Those who take things in their hands that can be turned every way. */
-export const HANDY = new Set(['orc', 'captain', 'crew', 'mason', 'villager']);
+export const HANDY = new Set(['orc', 'captain', 'crew', 'mason', 'villager', 'powderGoblin']);
