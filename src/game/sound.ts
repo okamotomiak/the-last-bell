@@ -23,7 +23,7 @@ const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'sna
 /** Shortest gap between two plays of the same sound, seconds. */
 const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, growl: 1.2, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.12, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, rake: 0.05, beast: 0.3, bound: 0.1, pound: 0.1, club: 0.25, skid: 0.4, land: 0.08, drag: 0.15, haul: 0.35, flex: 0.3, plod: 0.05, 'troll-step': 0.08, strain: 1, tear: 0.1, bawl: 0.8, shriek: 0.8, bellow: 0.8, swing: 0.5, boulder: 0.2, shove: 0.2 };
 /** The first to give way when much is going on. */
-const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort', 'flex', 'plod']);
+const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort', 'flex', 'plod', 'hoof']);
 
 let ctx: AudioContext | null = null, out: AudioNode | null = null, voices = 0;
 const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastVol: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};
