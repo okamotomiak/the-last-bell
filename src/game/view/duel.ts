@@ -11,7 +11,7 @@ const { smoothstep: s, clamp } = MathUtils, WIDE = 76;
 /** Where the loins are, how hips, chest, neck and head are turned, the jaw, the four paws with heel and toes, the ways of elbows and knees, how the paws are turned, and the shoulder blades. All of it in the yard, not from the bear. */
 export type Shape = Float64Array;
 export interface Bout { shape: Shape; /** how much of it shows */ w: number; /** its belly is up */ under: boolean; /** the row of the long fight */ row: number; /** the long fight it is of */ F: Fight }
-interface Pack { /** the bear or the dog */ lone: Float32Array[]; rows: Float32Array; wide: number; joints: string[]; parents: number[]; rest: Vector3[]; size: number; skin: Uint8Array }
+interface Pack { /** the bear or the dog */ lone: Float32Array[]; rows: Float32Array; wide: number; joints: string[]; parents: number[]; /** in the sculpt */ rest: Vector3[]; /** from the joint each hangs on */ link: Vector3[]; size: number; off: number; own: number[]; onto: number[] }
 const packs = new Map<Fight, Pack>(), asked = new Map<Fight, Promise<void>>(); let rows: Float32Array[] | undefined, ready: Promise<void> | undefined;
 /** The long fight is only fetched once there are two bears to fight it. Until it is there they stand and swipe like any bear. */
 export const loadFight = () => ready ??= import('./fight-data.ts').then(({ FIGHT, ROWS, SCALE }) => {
@@ -24,10 +24,10 @@ function unpack(data: string, n: number, SCALE: number[]) {
 }
 /** The same for a bear, or a dog, and a warg. */
 export function loadPack(F = PACK) {
-  let p = asked.get(F); if (!p) asked.set(F, p = Promise.all([F === HOUND ? import('./dog-fight-data.ts') : import('./warg-fight-data.ts'), import('./warg-skin.ts')]).then(([d, k]) => {
+  let p = asked.get(F); if (!p) asked.set(F, p = Promise.all([F === HOUND ? import('./dog-fight-data.ts') : import('./warg-fight-data.ts'), import('./warg-bones.ts')]).then(([d, k]) => {
     const { cols, still, data } = d.WARG, raw = new Int16Array(bytes(data).buffer), wide = 3 + k.JOINTS.length * 4, out = new Float32Array(d.ROWS * wide); let o = 0;
     for (const [c, v] of still) for (let i = 0; i < d.ROWS; i++) out[i * wide + c] = v; for (const c of cols) for (let i = 0, v = 0; i < d.ROWS; i++) out[i * wide + c] = (v += raw[o++]) / d.UNIT;
-    packs.set(F, { lone: unpack(d.FIGHT, d.ROWS, d.SCALE), rows: out, wide, joints: k.JOINTS, parents: k.PARENTS, rest: k.JOINTS.map((_, j) => new Vector3().fromArray(k.REST, j * 3)), size: k.SIZE, skin: bytes(k.SKIN) });
+    packs.set(F, { lone: unpack(d.FIGHT, d.ROWS, d.SCALE), rows: out, wide, joints: k.JOINTS, parents: k.PARENTS, rest: k.JOINTS.map((_, j) => new Vector3().fromArray(k.REST, j * 3)), link: k.JOINTS.map((_, j) => new Vector3().fromArray(k.LINK, j * 3)), size: k.SIZE, off: k.OFF, own: k.OWN, onto: k.ONTO });
   }).catch(e => { asked.delete(F); console.warn('No fight with a warg', e); })); return p;
 }
 export const wargRows = (F = PACK) => packs.get(F);

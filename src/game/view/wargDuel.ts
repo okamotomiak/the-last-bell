@@ -1,4 +1,4 @@
-// A warg in a fight with a bear or a dog (sim/bearDuel.ts). Same model, look and light as every other warg, but on the finer skeleton of the animated one, whose clips it plays: joint by joint it goes over from how it is
+// A warg in a fight with a bear or a dog (sim/bearDuel.ts). Same model, look and light as every other warg, in the clips of the fight: joint by joint it goes over from how it is
 // ordinarily drawn into the fight and back. What the bear tears off is cut like a bear's own limb (beastLimbs.ts). One that dies under the bear stays as the clip leaves it.
 import * as T from 'three';
 import { DUEL, fightOf, HOUND, PACK, placeOf } from '../../sim/bearDuel.ts';
@@ -34,8 +34,8 @@ function fought(d: Data, e: Exchange, was: Exchange | undefined, tick: number, o
   out.q.forEach((o, j) => { a.copy(x.q[j]).invert().multiply(y.q[j]); o.multiply(b.identity().slerp(a, 1 - k)); });
 }
 /** Where all joints then are and how they are turned, in the yard. */
-function spread({ parents, rest }: Data, pose: Pose, places: T.Vector3[], turns: T.Quaternion[]) {
-  pose.q.forEach((o, j) => { const u = parents[j]; if (u < 0) { places[j].copy(pose.at); turns[j].copy(o); } else { turns[j].copy(turns[u]).multiply(o); places[j].copy(rest[j]).sub(rest[u]).applyQuaternion(turns[u]).add(places[u]); } });
+function spread({ parents, link }: Data, pose: Pose, places: T.Vector3[], turns: T.Quaternion[]) {
+  pose.q.forEach((o, j) => { const u = parents[j]; if (u < 0) { places[j].copy(pose.at); turns[j].copy(o); } else { turns[j].copy(turns[u]).multiply(o); places[j].copy(link[j]).applyQuaternion(turns[u]).add(places[u]); } });
 }
 
 type Item = { mesh: AnimalModel; cap: T.SkinnedMesh };
@@ -43,28 +43,23 @@ export class WargDuels {
   redraw?: () => void;
   private group: T.Group; private stamp: T.Vector4;
   private data?: Data; private asked = 0; private base?: Body; private cuts?: Cuts; private shed = new Shed(); private bind: T.Matrix4[] = [];
-  /** The bone of the ordinary skeleton each joint goes with. */ private bone: number[] = [];
   private batches = new Map<number, ActorBatch>(); private items: Item[] = []; private used = 0; private still?: AnimalModel; private parts: { skin: T.Mesh; end: T.Mesh }[] = []; private shown = 0;
   private now = blank(0); private old = blank(0); private places: T.Vector3[] = []; private turns: T.Quaternion[] = [];
   constructor(group: T.Group, stamp: T.Vector4) { this.group = group; this.stamp = stamp; }
   begin() { for (const x of this.batches.values()) x.begin(); for (let i = 0; i < this.used; i++) this.items[i].mesh.visible = false; for (let i = 0; i < this.shown; i++) this.parts[i].skin.visible = false; this.used = this.shown = 0; }
   end() { for (const x of this.batches.values()) x.end(); }
 
-  /** The same hide on the other bones. The clips and their skin are only fetched for a battle that has both a bear and wargs. */
+  /** The same hide by the names a bear's joints have. The clips are only fetched for a battle that has both a bear and wargs. */
   private made(from: ActorBatch, r: Recording): boolean {
     // A body may join later: whoever is there is looked at again when there are more.
     if (this.asked !== r.bodies.length) { this.asked = r.bodies.length; for (const [k, F] of [['bear', PACK], ['dog', HOUND]] as const) if (!wargRows(F) && r.bodies.some(x => x?.animal === k)) loadPack(F).then(() => this.redraw?.()); }
-    if (this.base) return true; const d = this.data ??= wargRows(PACK) ?? wargRows(HOUND), g = from.mesh.geometry, ids = g.attributes._bones, by = g.attributes._blend; if (!d || !ids || d.skin.length !== ids.count * 8) return false;
-    const N = ids.count, at = new Float32Array(N * 3), skinIndex = new T.BufferAttribute(new Uint8Array(N * 4), 4), skinWeight = new T.BufferAttribute(new Uint8Array(N * 4), 4, true), votes = d.joints.map(() => new Float32Array(16));
-    for (let i = 0; i < N; i++) {
-      for (let c = 0; c < 3; c++) at[i * 3 + c] = g.attributes.position.getComponent(i, c) * d.size;
-      for (let k = 0; k < 4; k++) { const j = d.skin[k * N + i], w = d.skin[(4 + k) * N + i]; skinIndex.setComponent(i, k, j); skinWeight.array[i * 4 + k] = w; if (w) for (let c = 0; c < 4; c++) votes[j][ids.getComponent(i, c)] += w * by.getComponent(i, c); }
-    }
-    votes.forEach((v, j) => { const most = Math.max(...v); this.bone[j] = most ? v.indexOf(most) : this.bone[Math.max(0, d.parents[j])] ?? 0; });
+    if (this.base) return true; const d = this.data ??= wargRows(PACK) ?? wargRows(HOUND), g = from.mesh.geometry, ids = g.attributes._bones, by = g.attributes._blend; if (!d || !from.beast) return false;
+    const N = ids.count, at = new Float32Array(N * 3), skinIndex = new T.BufferAttribute(new Uint8Array(N * 4), 4), skinWeight = new T.BufferAttribute(new Uint8Array(N * 4), 4, true);
+    for (let i = 0; i < N; i++) { for (let c = 0; c < 3; c++) at[i * 3 + c] = g.attributes.position.getComponent(i, c) * d.size + (c ? 0 : d.off); for (let k = 0; k < 4; k++) { skinIndex.setComponent(i, k, d.onto[ids.getComponent(i, k)]); skinWeight.setComponent(i, k, by.getComponent(i, k)); } }
     const body = new T.BufferGeometry(); for (const [name, x] of Object.entries({ position: new T.BufferAttribute(at, 3), normal: g.attributes.normal, uv: g.attributes.uv, skinIndex, skinWeight })) body.setAttribute(name, x); body.setIndex(g.index);
     const base = new T.Mesh(body, new T.MeshStandardMaterial({ map: from.hide, color: new T.Color().setScalar(1.25), roughness: .82, side: T.DoubleSide })) as unknown as Body;
     let muzzle = 0; for (let i = 0; i < N; i++) if (at[i * 3 + 2] > at[muzzle * 3 + 2]) muzzle = i; base.userData = { joints: d.joints, parents: d.parents, rest: d.rest.flatMap(v => v.toArray()), tips: [], support: [], muzzle };
-    this.cuts = new Cuts(base); this.bind = d.rest.map(v => new T.Matrix4().makeTranslation(-v.x, -v.y, -v.z).multiply(rests.makeScale(d.size, d.size, d.size)));
+    this.cuts = new Cuts(base); this.bind = d.rest.map(v => new T.Matrix4().makeTranslation(d.off - v.x, -v.y, -v.z).multiply(rests.makeScale(d.size, d.size, d.size)));
     this.now = blank(d.joints.length); this.old = blank(d.joints.length); this.places = d.joints.map(V); this.turns = d.joints.map(Q); this.base = base; return true;
   }
   private batch(from: ActorBatch, mask: number) {
@@ -84,9 +79,8 @@ export class WargDuels {
     this.pose(d, e, was, tick, sink);
     const bones = d.joints.map((_, j) => {
       const out = new T.Matrix4().compose(this.places[j], this.turns[j], size.setScalar(1)); if (w >= 1) return out;
-      // Where the ordinary warg has this joint. What its limbs are stretched by goes away with it.
-      from.joint(this.bone[j], m).multiply(rests.makeScale(1 / d.size, 1 / d.size, 1 / d.size)).multiply(rests.makeTranslation(d.rest[j].x, d.rest[j].y, d.rest[j].z)); m.decompose(p, q, size); const k = (size.x + size.y + size.z) / 3;
-      rests.compose(p, q, size.setScalar(k)); const bent = m.elements.map((v, i) => (v - rests.elements[i]) * (1 - w)); out.compose(p.lerp(this.places[j], w), q.slerp(this.turns[j], w), size.setScalar(k + (1 - k) * w)); out.elements.forEach((v, i) => { out.elements[i] = v + bent[i]; }); return out;
+      // from where the ordinary warg has this joint
+      from.joint(d.own[j], m).multiply(rests.copy(this.bind[j]).invert()).decompose(p, q, size); return out.compose(p.lerp(this.places[j], w), q.slerp(this.turns[j], w), size.setScalar(size.x + (1 - size.x) * w));
     });
     from.shut(hidden.makeTranslation(this.places[0].x, this.places[0].y, this.places[0].z)); const x = this.batch(from, mask).start('warg', undefined, look); if (!x) return; bones.forEach((v, j) => x.set(j, v, j));
     if (!mask) return;
