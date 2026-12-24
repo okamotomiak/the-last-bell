@@ -7,6 +7,7 @@ import { ALIGHT, CLIMB, FLICK, FLIP, REST } from './grappler-data.ts';
 import type { Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
 import { driven, lowered } from './pikework.ts';
+import { pointAt } from './sapwork.ts';
 import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -49,10 +50,15 @@ const pace = (gait: number, amp: number, long: number, bend: number) => { const 
 function sapper(code: number, p: number, gait: number, amp: number) {
   PICK_HAFT[1] = .16; if (code === ANIM.move) return grip(-.05, 1.1 + .02 * Math.abs(Math.sin(gait)) * amp, .3, -.72 + .05 * Math.sin(gait) * amp, .7);
   if (code !== ANIM.strike) return;
-  // swings from the hips; the point bites and stays, and he has to rock it free before the next one
-  const up = seg(p, 0, .4) * (1 - seg(p, .43, .55)), in1 = seg(p, .43, .55), stuck = in1 * (1 - seg(p, .8, .9)), tug = seg(p, .68, .8) * (1 - seg(p, .84, .97)), back = seg(p, .86, 1); PICK_HAFT[1] = .16 + .3 * up - .3 * in1 * (1 - back) + .1 * tug;
-  J[TP] = .12 - .26 * up + .3 * stuck - .14 * tug; J[TY] = -.42 * up + .2 * stuck - .1 * tug; J[HP] = .1 * up; J[RH] = .22 + .1 * stuck - .12 * tug; J[RK] = .25 + .15 * up; J[LH] = -.42 - .2 * stuck; J[LK] = .4 + .28 * stuck - .12 * tug;
-  grip(mix(-.05 - .1 * up, -.02, stuck), 1.1 + .46 * up - .2 * stuck + .08 * tug, .3 + .02 * up + .3 * stuck - .14 * tug, -.72 - 1.35 * up + 1.12 * stuck - .16 * tug, .7 - .6 * Math.max(up, stuck));
+  // Feet wide, he winds up from the hips over the right shoulder with his weight on the rear leg, and drops all of it into the blow. The point bites low down
+  // and stays; he hangs on the haft, rocks it twice and wrenches it free with his whole back.
+  const up = seg(p, 0, .4) * (1 - seg(p, .43, .55)), in1 = seg(p, .43, .55), stuck = in1 * (1 - seg(p, .84, .92)), rock = stuck * seg(p, .62, .68) * Math.sin((p - .62) * 52), tug = seg(p, .76, .86) * (1 - seg(p, .88, .99)), back = seg(p, .88, 1); PICK_HAFT[1] = .16 + .3 * up - .3 * in1 * (1 - back) + .1 * tug;
+  J[TP] = .14 - .34 * up + .56 * stuck - .5 * tug; J[TY] = -.85 * up + .42 * stuck - .3 * tug; J[TR] = .16 * up - .1 * stuck + .07 * rock; J[HP] = .12 * up - .28 * stuck + .2 * tug; J[HW] = .6 * up - .2 * stuck;
+  J[RH] = .3 + .12 * stuck; J[RK] = .35 + .25 * up + .4 * stuck; J[LH] = -.6 - .3 * stuck; J[LK] = .55 + .55 * stuck;
+  // how steep the haft stands when the point, .67 m along it and .25 m to the side, is in the wood
+  const lean = .17 * stuck - .13 * up - .2 * tug, far = pointAt(), hand = clamp(far - .64, .16, .5), steep = .357 + Math.acos(clamp((far - hand) / .715, 0, 1));
+  grip(mix(-.05 - .16 * up, 0, stuck) + .02 * rock, 1.08 + .5 * up - .46 * stuck + .07 * tug, mix(.3 - .06 * up, hand - .17, stuck) - .1 * tug, mix(-.72 - 1.5 * up, -steep, stuck) + .05 * rock - .16 * tug, .7 - .6 * Math.max(up, stuck));
+  sway(lean);
 }
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.5 + seed * 20);

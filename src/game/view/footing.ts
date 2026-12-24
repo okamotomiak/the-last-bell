@@ -1,0 +1,67 @@
+// People on a deck that gives way, and under it: they fight for their balance, crouch, claw at the planks and slide, and whoever is
+// beneath ducks. All of it is read off the recording at the tick asked for, so that it is the same whenever one looks.
+import { Quaternion, Vector3 } from 'three';
+import { ANIM, HZ, type BodyMeta } from '../../sim/tune.ts';
+import { frameAt, pose, POSE, rootId, since, type Recording } from '../recording.ts';
+import { sole } from './contact.ts';
+import { flail, GL, GR, HP, HW, J, LE, LH, LK, LX, LZ, RE, RH, RK, RX, RZ, TP, TR, TY } from './people.ts';
+
+const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+/** Ticks for which a deck that has moved is watched. */
+const WATCH = 10 * HZ;
+const A = new Float32Array(POSE), B = new Float32Array(POSE), D = new Float32Array(POSE), Q = new Quaternion(), N = new Vector3(), P = new Vector3();
+/** slip: how far the balance is gone, 0 to 1. ahead, side: which way is down the slope, seen from him, side to his left. air: how free he falls. duck: how low he is under what comes down. */
+export interface Footing { slip: number; ahead: number; side: number; air: number; duck: number }
+/** The decks that have moved of late, and since when. The same list for everybody at one tick. */
+let of: Recording | undefined, at = -1, loose: { b: BodyMeta; from: number }[] = [];
+function moving(r: Recording, tick: number) {
+  if (r === of && tick === at) return loose; of = r; at = tick; loose = []; let first: Map<string, number> | undefined;
+  for (let i = since(r.events, tick - WATCH); i < r.events.length && r.events[i].tick <= tick; i++) { const e = r.events[i]; if (e.type !== 'shift') continue; const id = rootId(e.id); if (!(first ??= new Map()).has(id)) first.set(id, e.tick); }
+  if (first) for (const b of r.bodies) { if (b?.kind !== 'board' || tick < b.born || tick >= b.died) continue; const from = first.get(rootId(b.id)); if (from !== undefined) loose.push({ b, from }); }
+  return loose;
+}
+export function footingOf(r: Recording | null | undefined, b: BodyMeta, tick: number, code: number): Footing | undefined {
+  if (!r || b.slot < 0 || code === ANIM.down || code === ANIM.climb || code === ANIM.vault) return; const decks = moving(r, tick); if (!decks.length) return;
+  const f: Footing = { slip: 0, ahead: 0, side: 0, air: 0, duck: 0 }; let was = 0;
+  // the last half second still tells: nobody stands straight up again the moment he has slid off
+  for (let k = 30; k >= 0; k -= 6) {
+    const t = tick - k, fi = frameAt(r, t); if (t < b.born || !pose(r, b.slot, t, fi, A)) continue;
+    const x = A[0], y = sole(A, b.dims), z = A[2], face = Math.atan2(2 * (A[3] * A[5] + A[4] * A[6]), 1 - 2 * (A[3] * A[3] + A[4] * A[4])); let slip = 0;
+    for (const { b: d, from } of decks) {
+      if (t < from || !pose(r, d.slot, t, fi, D) || Math.abs(D[0] - x) + Math.abs(D[2] - z) > 4) continue;
+      Q.set(D[3], D[4], D[5], D[6]); N.set(0, 1, 0).applyQuaternion(Q); if (N.y < 0) N.negate(); if (N.y < .05) continue;
+      // how high its upper face is over his soles, right where he is, if it reaches that far
+      const h = D[1] + (d.dims[1] / 2 - N.x * (x - D[0]) - N.z * (z - D[2])) / N.y - y; P.set(x - D[0], y + h - D[1], z - D[2]).applyQuaternion(Q.invert()); if (Math.abs(P.x) > d.dims[0] / 2 + .2 || Math.abs(P.z) > d.dims[2] / 2 + .2) continue;
+      if (h > 1 && h < 3.2 && !k) f.duck = Math.max(f.duck, seg(t, from + 2, from + 14) * (1 - seg(t, from + 80, from + 120)));
+      const flat = Math.hypot(N.x, N.z); if (Math.abs(h) > .5) continue;
+      // it tips, or it goes down under him all in one piece
+      const by = Math.max(seg(Math.acos(N.y), .24, .6), pose(r, d.slot, t - 5, frameAt(r, t - 5), B) ? seg((B[1] - D[1]) * HZ / 5, 1.2, 3) : 0); if (by <= slip) continue; slip = by; const s = Math.sin(face), c = Math.cos(face), way = seg(flat, .05, .2) / Math.max(flat, .05); f.ahead = (N.x * s + N.z * c) * way; f.side = (N.x * c - N.z * s) * way;
+    }
+    was = Math.max(slip, was - .12);
+    if (!k && pose(r, b.slot, tick - 5, frameAt(r, tick - 5), D)) f.air = Math.min(1, 2 * was) * seg((D[1] - A[1]) * HZ / 5, 1.6, 3.4);
+  }
+  f.slip = was; return f.slip > .01 || f.duck > .01 ? f : undefined;
+}
+/** Of whoever is drawn next. */
+let now: Footing | undefined; export const takesFooting = (f?: Footing) => { now = f; };
+/** How much of the trunk and the arms the recorded walk may have: none of somebody who ducks or slides. */
+export const strolls = () => now ? 1 - Math.max(now.slip, now.duck) : 1;
+export function scrambles(code: number, p: number, flop: number, time: number, seed: number) {
+  if (!now) return; const { ahead, side, air } = now, on = 1 - flop, k = now.slip * on, set = (i: number, v: number, by: number) => { J[i] += (v - J[i]) * by; };
+  const duck = code === ANIM.move ? now.duck * on * (1 - now.slip) : 0;
+  if (duck) { // bent double, one arm over the head, and on with him: the legs go on walking
+    J[TP] += .5 * duck; J[HP] += .3 * duck; for (const [h, n] of [[RH, RK], [LH, LK]]) { J[h] -= .5 * duck; J[n] += .75 * duck; }
+    set(GL, 0, duck); set(LX, -2.55, duck); set(LE, -1.75, duck); set(LZ, -.35, duck);
+  }
+  if (!k) return;
+  // an archer who has drawn looses first: until then only his legs and his back give
+  const arms = code === ANIM.shoot && p < .62 ? 0 : k, w = time * (8 + 3 * seed) + seed * 40, s = Math.sin(w), c = Math.cos(w), claw = seg(now.slip, .45, 1), down = Math.max(0, ahead), up = Math.max(0, -ahead), low = .35 + .65 * claw;
+  // against the slope with the body, the leg on the high side drawn up under him, the other long and braced
+  set(TP, .22 - .6 * down * low + .75 * up * low + .06 * s, k); set(TR, .5 * side * low + .1 * c * (1 - claw), k); set(TY, .25 * side + .12 * s * (1 - claw), arms); set(HP, .1 + .35 * down - .3 * up, k); set(HW, .3 * side, k);
+  set(RH, -.75 * low - .3 * down - .35 * side * low, k); set(RK, 1.3 * low + .55 * side * low - .45 * down * low, k); set(LH, -.75 * low - .3 * down + .35 * side * low + .3 * up, k); set(LK, 1.3 * low - .55 * side * low + .3 * up * low, k);
+  // first both arms beat the air, then the hand on the high side goes for the wood
+  const wild = 1 - .75 * claw; set(GR, 0, arms); set(GL, 0, arms);
+  set(RX, -.3 + 1.1 * wild * s + claw * (1.15 * down - 1.35 * up), arms); set(LX, -.3 - 1.1 * wild * s + claw * (1.15 * down - 1.35 * up), arms);
+  set(RZ, -1.25 + .3 * wild * c + claw * .55 * Math.max(0, side), arms); set(LZ, 1.25 + .3 * wild * c + claw * .55 * Math.min(0, side), arms); set(RE, -.3 - .3 * wild * Math.max(0, c), arms); set(LE, -.3 - .3 * wild * Math.max(0, -c), arms);
+  if (air) flail(time, air * on * Math.min(1, arms * 2), seed, .45);
+}
