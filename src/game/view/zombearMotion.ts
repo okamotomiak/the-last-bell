@@ -120,17 +120,15 @@ export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number
   const fit = s(Math.sin(t * .9), -.4, .5), chew = .5 + .5 * Math.sin(t * 7.3 + 2 * Math.sin(t * 2.1));
   p.jaw += (lerp(.32 + .5 * fit * chew, .5 + .38 * Math.cos(TAU * (q.phase - .6)), run) - p.jaw) * free; p.ears = .6; p.tail -= .2; p.breath = breath;
 }
-/** Just after the blow that ends it, in seconds: it is jolted back, and staggers on a step. */
+/** Just after the blow that ends it, in seconds: its forelegs go from under it at once, and only then does the rest follow. */
 export const LATE = .2;
 /** And how long after that its trunk strikes the ground. */
 export const THUD = .58;
+/** The blade drives its head down, the elbows fold and the chest drops between them. The hips still stand for a moment. */
 export function linger(p: Pose, rig: BeastRig, age: number) {
-  const w = s(age, 0, .1) * (1 - .6 * s(age, LATE + .2, LATE + .7)), h = s(age, 0, .1) * (1 - s(age, LATE + .02, LATE + .36)), u = clamp(age / LATE, 0, 1), on = 1 - s(age, LATE * .8, LATE + .1);
-  const jolt = s(age, 0, .05) * (1 - s(age, .09, .34)); p.z -= .2 * jolt; p.pitch -= .26 * jolt; p.neck -= .62 * jolt; p.head -= .6 * jolt; p.headYaw += .4 * jolt; p.headRoll += .4 * jolt; p.twist += .24 * jolt; p.jaw += jolt * (1 - p.jaw);
-  // One forepaw gropes ahead, the hind legs give under it and the head swings after.
-  p.y -= rig.hip * (.05 + .2 * u * u) * h; p.pitch -= .16 * u * h; p.x += .1 * Math.sin(Math.PI * u) * w; p.roll += .2 * Math.sin(u * 4.4) * w; p.bend += .24 * Math.sin(u * 4.4 + .5) * w; p.yaw += .12 * u * w;
-  p.neck -= (.16 * h + .12 * w) * u; p.head -= .1 * u * w; p.headYaw += .5 * Math.sin(u * 5.2) * w; p.headRoll += .3 * Math.sin(u * 4 - .6) * w; p.jaw += (.9 - p.jaw) * w;
-  lift(p, rig, 0, [.06, .2 * Math.sin(Math.PI * u), .06 + .3 * u, .5, .5], s(age, 0, .1) * on); lift(p, rig, 3, [.08, .1 * Math.sin(Math.PI * s(u, .3, 1)), .2 * s(u, .3, 1), .4, .4], s(u, .2, .4) * on);
+  const drop = s(age, 0, .13) * (1 - s(age, LATE + .14, LATE + .5)), nod = s(age, 0, .06) * (1 - s(age, .1, .34)), sway = s(age, .08, .24) * (1 - s(age, LATE + .1, LATE + .5));
+  p.pitch += .3 * drop; p.y -= rig.hip * .24 * drop; p.z -= .14 * drop; p.flex += .16 * drop; p.neck += .2 * nod - .5 * drop; p.head += .2 * nod - .3 * drop; p.headYaw += .4 * sway; p.headRoll += .34 * sway; p.twist += .2 * sway; p.jaw += (.9 - p.jaw) * drop;
+  for (let i = 0; i < 2; i++) { const q = p.paw[i]; q[0] += rig.limbs[i].side * .14 * drop; q[2] += (i ? .3 : .45) * drop; q[3] *= 1 - drop; }
 }
 /** Nothing holds up a leg of the dead. As the trunk goes over, `turn` round its length, the paws on top hang down across the belly instead of being carried round in the air with it. */
 export function limp(p: Pose, rig: BeastRig, turn: number, roll: number) {
