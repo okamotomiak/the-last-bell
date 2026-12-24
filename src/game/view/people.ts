@@ -1373,13 +1373,18 @@ function lie(w: Walk, to: number, ticks: number, e: ArrayLike<number>) {
   return w.lies = w.fresh || ticks > 30 ? to : w.lies + clamp(to - w.lies, -ticks / 22, ticks / 7);
 }
 /** Brings the body round to where the recording faces. It gathers speed and never spins faster than the feet can step. */
-function turnRound(w: Walk, ticks: number, most: number) {
-  const by = Math.atan2(Math.sin(w.behind), Math.cos(w.behind)), far = Math.abs(by), step = Math.min(far * (1 - Math.exp(-ticks * .16)), Math.min(.13, w.spin + .02 * ticks) * ticks);
+function turnRound(w: Walk, ticks: number, most: number, fast: number) {
+  const by = Math.atan2(Math.sin(w.behind), Math.cos(w.behind)), far = Math.abs(by), step = Math.min(far * (1 - Math.exp(-ticks * .16)), Math.min(fast, w.spin + .15 * fast * ticks) * ticks);
   w.behind = clamp(by - Math.sign(by) * step, -most, most); w.spin = ticks ? step / ticks : w.spin;
 }
 /** How closely the drawn pose keeps up: exact while something lands, looser between blows, so that nothing jumps when a blow is broken off.
     After a blow that went home the weight comes back over about a third of a second. */
 const keen = (code: number, p: number, d: Duel) => (p = d.after ?? p, 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + (d.cut ? 60 * (1 - seg(d.since!, 9, 21)) : 0) + 60 * stumbles(d) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' && !d.paw ? 0 : 1 - (d.hurt ?? 0)) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0));
+/** The same for everybody who does not fence. The giant's hand is where its blow lands, and all that weight takes its time to come back. */
+function eager(type: string, code: number, p: number, quick: boolean, w: Walk) {
+  const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 : 13;
+  return quick ? 26 : w.lies ? 18 : type === 'necromancer' ? 40 : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13;
+}
 function cover(pose: Float32Array) {
   joint(boardTarget, R0, pose[BX], pose[BY], pose[BZ], pose[BP], pose[BW]);
   SH.decompose(O, boardQ, SV);
@@ -1855,9 +1860,9 @@ export class PeopleArt {
       if (w.fresh || ticks > 30 || !free || !w.free) w.behind = w.spin = 0;
       else {
         // Rolling on the ground is no turn: the heading of a lying body flips over by itself.
-        if (flop < .05 && (code === ANIM.move || code === ANIM.work || code === ANIM.strike || code === ANIM.shield || code === ANIM.shoot) && Math.abs(by) > (duel ? .05 : .19) + .06 * Math.max(1, ticks)) w.behind -= by;
+        if (flop < .05 && (code === ANIM.move || code === ANIM.work || code === ANIM.strike || code === ANIM.shield || code === ANIM.shoot) && Math.abs(by) > (type === 'siegeGiant' ? 0 : (duel ? .05 : .19) + .06 * Math.max(1, ticks))) w.behind -= by;
         const most = (code === ANIM.strike || code === ANIM.shoot) && prog < .56 ? PI * (1 - seg(prog, .3, .5)) : PI;
-        turnRound(w, ticks, most);
+        turnRound(w, ticks, most, type === 'siegeGiant' ? .034 : .13);
         if (Math.abs(w.behind) > .01) feet = FACED.makeRotationY(w.behind).premultiply(feet); else w.behind = 0;
       }
       w.yaw = yaw; w.free = free;
@@ -1988,7 +1993,7 @@ export class PeopleArt {
     const shooter = L.bow || type === 'crossbow';
     const quick = !(shooter && prog < .07) && (code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot);
     // Getting up off the knees takes a moment, and from a crossbow half spanned the longer the deeper they are bent over it.
-    const follow = w.fresh || type === 'siegeGiant' && (code === ANIM.wall || code === ANIM.work || code === ANIM.roof) ? 1 /* the stone does not wait for its hands */ : 1 - Math.exp(-dt * (duel ? keen(code, prog, duel) : quick ? 26 : w.lies ? 18 : type === 'necromancer' ? 40 : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13));
+    const follow = w.fresh || type === 'siegeGiant' && (code === ANIM.wall || code === ANIM.work || code === ANIM.roof) ? 1 /* the stone does not wait for its hands */ : 1 - Math.exp(-dt * (duel ? keen(code, prog, duel) : eager(type, code, prog, quick, w)));
     // Ease out of the approach on the bank. Beyond the first rung,
     // distance drives the pose directly so faster playback cannot slide a boot.
     if (type === 'stealthGrappler') unwind(P);

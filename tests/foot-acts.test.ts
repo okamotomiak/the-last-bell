@@ -1,0 +1,36 @@
+// Round two of the giant, the grappler, the goblin and the necromancer: what the eye measures in them, measured.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { Matrix4, Vector3 } from 'three';
+import { pen } from '../src/game/view/batch.ts';
+import { joint } from '../src/game/view/engines.ts';
+import { HY, J, LE, LH, LK, LX, LY, LZ, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { special } from '../src/game/view/reinforcePoses.ts';
+import { ANIM } from '../src/sim/tune.ts';
+
+const HIP = .84, act = (type: string, code: number, p: number, time = 1) => { J.fill(0); special(type, code, p, 0, 0, time, .3); };
+const hips = () => J[HY] ? HIP + J[HY] : .107 + Math.max(...[[RH, RK], [LH, LK]].map(([h, k]) => .41 * Math.cos(J[h]) + .333 * Math.cos(J[h] + J[k])));
+const chest = () => joint(new Matrix4(), new Matrix4(), J[OX], hips(), J[OZ], J[TP], J[TY], J[TR]);
+/** Lengths of the body from between the soles, as posed. */
+function hand(right: boolean) { const m = joint(new Matrix4(), chest(), right ? -.25 : .25, .48, 0, J[right ? RX : LX], J[right ? RY : LY], J[right ? RZ : LZ]); return new Vector3(0, -.255, 0).applyMatrix4(joint(m, m.clone(), 0, -.27, 0, J[right ? RE : LE])); }
+const web = globalThis.fetch;
+Object.assign(globalThis, {
+  self: globalThis, ProgressEvent: globalThis.ProgressEvent ?? class {}, createImageBitmap: async () => ({ width: 1, height: 1, close() {} }), window: globalThis,
+  fetch: (r: Request | string, o?: RequestInit) => { const url = typeof r === 'string' ? r : r.url, name = /actors\/(\w+)\.glb/.exec(url)?.[1]; return name ? Promise.resolve(new Response(readFileSync(new URL(`../public/actors/${name}.glb`, import.meta.url)))) : web(r, o); },
+  Request: class extends Request { constructor(u: string | URL | Request, o?: RequestInit) { super(typeof u === 'string' && u[0] === '/' ? 'http://game' + u : u, o); } },
+});
+/** Draws somebody tick by tick. `at` gives the way they face, what they do and how far through it they are. */
+async function drawn(type: string, ticks: number, at: (t: number) => [number, number, number], each: (t: number, w: ReturnType<typeof newWalk>) => void, K = 1) {
+  const art = new PeopleArt(); await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>)[type].load(type); const walk = newWalk(), m = new Matrix4(); for (let t = 1; t < ticks; t++) { const [yaw, code, p] = at(t); for (const x of art.all) x.begin(); pen.reset(); art.draw(type as never, m.makeRotationY(yaw), code, p, 0, walk, t / 60, 1 / 60, .41, 1, 0, 0, K, [], t); each(t, walk); }
+}
+
+test('the giant strikes with one arm, low, and his hand is before him on the tick of the blow', async () => {
+  for (let p = .1; p <= .5; p += .05) { act('siegeGiant', ANIM.strike, p); const top = new Vector3(0, .48, 0).applyMatrix4(chest()).y; for (const right of [true, false]) assert.ok(hand(right).y < top - .15, `the ${right ? 'right' : 'left'} hand is up at ${hand(right).y.toFixed(2)}, the shoulders at ${top.toFixed(2)}, at ${p.toFixed(2)}`); }
+  let at = new Vector3(); await drawn('siegeGiant', 170, t => [0, t < 60 ? ANIM.move : ANIM.strike, t < 60 ? 0 : (t - 60) / 110], (t, w) => { if (Math.abs((t - 60) / 110 - .55) < .0046) { J.set(w.pose); at = hand(true); } }, 2.36);
+  assert.ok(Math.abs(at.x) < .16 && at.z > .5, `drawn at ${at.toArray().map(x => x.toFixed(2))}`);
+});
+test('the giant turns no faster than he can step', async () => {
+  let was = 0, most = 0, end = 0; await drawn('siegeGiant', 160, t => [1.5 * Math.min(1, Math.max(0, t - 30) / 20), ANIM.move, 0], (t, w) => { const y = end = 1.5 * Math.min(1, Math.max(0, t - 30) / 20) + w.behind; most = Math.max(most, Math.abs(y - was)); was = y; }, 2.36);
+  assert.ok(most < .04, `${most.toFixed(3)} in a tick`); assert.ok(Math.abs(end - 1.5) < .03, 'and gets there');
+});

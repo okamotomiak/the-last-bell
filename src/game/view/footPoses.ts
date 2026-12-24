@@ -47,11 +47,11 @@ const LIFT: Rows = [
 const HURL: Rows = [
   [0, .77, -.1, -.16, 0, 0, -.05, -.06, 0, .06, 0], [.07, .7, -.13, -.1, -.05, 0, 0, -.2, .07, .06, 0], [.14, .62, -.15, -.12, -.1, 0, -.1, -.36, 0, .06, 0], [.24, .72, -.12, -.3, -.08, 0, -.4, -.36, 0, .06, 0], [.33, .79, -.04, -.27, -.05, 0, -.5, -.36, 0, .06, 0], [.42, .8, .04, -.28, 0, 0, -.35, -.34, .01, .06, 0],
   [.49, .8, .12, -.1, .06, 0, -.1, .02, .1, .06, 0], [.55, .76, .2, .2, .1, 0, .05, .32, .03, .06, 0], [.6, .68, .25, .52, .12, 0, .1, .36, 0, .05, 0], [.7, .6, .27, .8, .06, 0, -.1, .36, 0, .04, 0], [.82, .68, .2, .5, 0, 0, -.1, .36, 0, .03, 0], [.9, .76, .12, .26, 0, 0, 0, .2, .06, .04, 0], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
-/** Right hand out, up and ahead: behind the shoulder, round low through whoever stands before him and on past the other hip. */
-const SWEEP: Rows = [[0, -.36, .5, .16], [.14, -.6, .72, -.12], [.3, -.6, 1.3, -.3], [.39, -.62, 1.34, -.2], [.47, -.78, .78, .3], [.55, -.12, .4, .82], [.62, .5, .5, .62], [.7, .62, .74, .3], [.8, .4, .66, .34], [1, -.36, .5, .16]];
+/** Right hand out, up and ahead: back low by the hip, wide round through whoever stands before him and on past the other hip. */
+const SWEEP: Rows = [[0, -.36, .5, .16], [.14, -.54, .5, -.04], [.3, -.7, .6, -.42], [.4, -.72, .62, -.42], [.47, -.86, .52, .08], [.51, -.56, .44, .5], [.55, .02, .42, .6], [.59, .42, .44, .54], [.66, .7, .52, .26], [.76, .74, .62, .02], [.87, .3, .56, .26], [1, -.36, .5, .16]];
 const SWAT: Rows = [
-  [0, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0], [.14, .72, -.08, .06, -.3, .05, 0, -.1, .03, .06, 0], [.3, .7, -.16, -.12, -.85, .16, .05, -.16, 0, .08, .02], [.39, .74, -.08, -.1, -.9, .14, .1, -.16, 0, .28, .1], [.47, .7, .1, .22, -.45, 0, .1, -.16, 0, .4, 0], [.55, .6, .2, .62, .2, -.1, -.1, -.16, 0, .4, 0],
-  [.63, .58, .24, .6, .78, -.14, 0, -.14, 0, .4, 0], [.72, .64, .22, .4, .9, -.08, .05, -.04, .05, .4, 0], [.82, .74, .16, .2, .5, 0, .05, .1, 0, .34, .02], [.92, .78, .06, .12, .15, 0, .05, .04, .03, .16, .03], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+  [0, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0], [.14, .72, -.1, .2, -.4, .06, 0, -.14, .04, .06, 0], [.3, .63, -.2, .34, -1.05, .14, -.05, -.2, 0, .1, .03], [.4, .62, -.2, .38, -1.15, .14, -.05, -.2, 0, .3, .12], [.48, .66, .04, .46, -.6, .02, -.05, -.2, 0, .42, 0], [.55, .62, .2, .6, .15, -.1, -.1, -.2, 0, .42, 0],
+  [.63, .6, .24, .56, .85, -.16, 0, -.18, 0, .42, 0], [.74, .64, .22, .42, 1.15, -.12, .05, -.04, .07, .42, 0], [.85, .73, .16, .24, .6, 0, .05, .1, 0, .34, .02], [.93, .78, .06, .12, .18, 0, .05, .04, .03, .16, .03], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
 /** Where he has the stone is the battle's. This is all the rest of him. `sway` goes on for as long as he holds it. */
 export function giantLoads(p: number, hurling: boolean, sway: number, holds: number) {
   const r = stance(hurling ? HURL : LIFT, p); if (holds) { // the weight goes from foot to foot, and that is how he turns with it
@@ -59,10 +59,11 @@ export function giantLoads(p: number, hurling: boolean, sway: number, holds: num
   const after = hurling ? seg(p, .56, .68) * (1 - seg(p, .8, 1)) : 0, swung = hurling ? seg(p, .66, .8) * (1 - seg(p, .82, 1)) : 0;
   arm(true, .45 + 1.2 * after - 1.5 * swung, .45, .25); arm(false, .45 + 1.1 * after - 1.4 * swung, .5, .25);
 }
+/** One arm, like a man who sweeps a table clear. His weight goes back over the right foot and comes through with the hand. */
 export function giantSwats(p: number) {
-  const h = stance(SWAT, p)[0]; const w = seg(p, .1, .35) * (1 - seg(p, .76, 1)); arm(true, .4, .5, .25);
-  // the other arm goes out against it
-  arm(false, .35 + .75 * w * (1 - 2 * seg(p, .42, .62)), .6 + .3 * w, .3 + .6 * w); const [x, y, z] = rowAt(SWEEP, p); handTo(J, true, H.set(x, y, z), seg(p, 0, .1) * (1 - seg(p, .88, 1)), h);
+  const h = stance(SWAT, p)[0], coil = seg(p, .08, .3) * (1 - seg(p, .42, .54)), past = seg(p, .43, .62) * (1 - seg(p, .78, 1)); J[OX] = -.07 * coil + .05 * past; J[HW] = -.75 * J[TY]; arm(true, .4, .5, .25);
+  // the other arm hangs, and goes out behind him against the blow
+  arm(false, .3 + .15 * coil - .95 * past, .5 + .3 * coil, .18 + .4 * past); const [x, y, z] = rowAt(SWEEP, p); handTo(J, true, H.set(x, y, z), seg(p, 0, .1) * (1 - seg(p, .88, 1)), h);
 }
 
 // The grappler. She goes up a rope that hangs before the wall: .57 from her middle to the stone, one reach of each hand to CYCLE of climbing.
