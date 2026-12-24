@@ -45,7 +45,7 @@ import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
 import { flies, hews, spareSpear, stumbles } from './mauled.ts';
 import type { Roof } from './crush.ts';
-import { scrambles, strolls, treads } from './footing.ts';
+import { keeps, scrambles, strolls, treads } from './footing.ts';
 import { boardOver, braces, down as crushedDown } from './underDeck.ts';
 import { ROCK, bearing, bitten, buckles, dying, lastBreath, settle, planted, halfTurned, strewn, rises, snapped, spent, type Last } from './deaths.ts';
 import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
@@ -626,7 +626,7 @@ const FOLDS = [HY, TP, HP, RH, LH, RK, LK];
 /** Knocked over alive, before he lies: the knees give at the first lean and the hips sit down under him, the back rounds against the fall and a free arm goes out. */
 function gives(e: ArrayLike<number>, w: Walk, ticks: number, seed: number, shield: boolean, /** nothing gives under him in the air */ stands: number) {
   if (borne) { w.gives = 0; return; } const had = w.gives, falls = 1 - seg(w.lies, .1, .7); // whoever lay already is on his way up again, and takes his time
-  const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, back = seg(e[9] / K, -.25, .25), to = seg(1 - tall, mix(.02, .018, falls), mix(.3, .1, falls)) * seg(tall, .05, .45), by = stands * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 8)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
+  const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, back = seg(e[9] / K, -.25, .25), to = seg(1 - tall, mix(.02, .018, falls), mix(.3, .1, falls)) * seg(tall, .05, .45), by = stands * keeps() * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 8)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
   const s = seed < .5 ? 1 : -1, k = (i: number, v: number, w = by) => { J[i] += (v - J[i]) * w; };
   k(HY, mix(-.06, -.52 - .14 * falls * seg(1 - tall, .1, .5), back)); k(TP, mix(.3, .5 + .25 * falls - .35 * falls * seg(1 - tall, .3, .8), back)); /* seat to the ground first, then the back */ k(HP, mix(-.3, .4, back));
   const lay = .45 * seg(1 - tall, .35, .75); k(RH, mix(-.12, lay - 1.42 - .1 * s, back)); k(LH, mix(-.05, lay - 1.32 + .1 * s, back)); k(RK, mix(.5, 2, back)); k(LK, mix(.25, 1.85, back)); // the legs go down as the back does

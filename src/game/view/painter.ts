@@ -5,6 +5,7 @@ import { ACT } from '../../sim/golem.ts';
 import { Mounts } from './mounts.ts';
 import { pikeOf, takesPike } from './pikework.ts';
 import { takesPost } from './sapwork.ts';
+import { lays } from './aslide.ts';
 import { footingOf, takesFooting } from './footing.ts';
 import { aimOf } from './horseArcher.ts';
 import { lanceOf, splinters } from './lance.ts';
@@ -1127,7 +1128,8 @@ export class Painter {
     this.people.beset = down || flop > .1 || over || span || hulk(b.type) ? undefined : this.mounts.beset(b, V, Q, tall, s.tick);
     const seat = s.rec && !down && b.slot >= 0 ? this.mounts.ride(b, a, s.rec) : undefined, hung = down ? undefined : this.mounts.carried(a, tall), at = seat ? seat.at : hung ?? M.compose(V, Q, S.set(1, 1, 1)); if (seat || hung) speed = 0;
     takesPike(b.type === 'pikeman' && s.rec && !down && b.slot >= 0 ? pikeOf(s.rec, b, s.tick, code) : undefined);
-    takesFooting(b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code));
+    const foot = b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code); takesFooting(foot);
+    if (foot?.lie) { foot.lie *= 1 - flop; lays(foot, V, Q, tall); this.people.slack = Math.max(this.people.slack, foot.lie); w.free = false; at.compose(V, Q, S.set(1, 1, 1)); }
     if (b.type === 'sapper' && code === ANIM.strike) takesPost(s.rec, b, s.tick);
     this.people.aloft = !!hung; this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush };
     if (b.type === 'stealthGrappler') this.people.knives = this.knives(b.id, s.tick); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);

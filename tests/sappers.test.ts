@@ -47,3 +47,11 @@ test('nobody loses his footing, ducks or finds his feet again from one tick to t
   }
   assert.ok(seen > 20, `${seen} seen`);
 });
+test('nobody stands on a deck that comes down: his seat or his belly goes on to the planks, and not with a jump', async () => {
+  const tips = first('shift', /plank-1/), id = 'archer-1', { see } = await watch(r, id), slot = slotOf(id), P = new Float32Array(16); let steep = 0, sunk = 0, was = 0;
+  for (let t = tips - 20; t < tips + 90; t++) {
+    const d = see(t)!; pose(r, slot, t, frameAt(r, t), A); const by = A[1] - d.hips.y; assert.ok(t === tips - 20 || Math.abs(by - was) < .2, `his hips jump ${(by - was).toFixed(2)} m at ${t}`); was = by;
+    pose(r, slotOf('plank-1'), t, frameAt(r, t), P); if (Math.abs(1 - 2 * (P[3] ** 2 + P[5] ** 2)) < .77 && 1 - 2 * (A[3] ** 2 + A[5] ** 2) > .97) { steep++; sunk = Math.max(sunk, by); }
+  }
+  assert.ok(steep > 4, `${steep} steep`); assert.ok(sunk > .55, `his hips go down by ${sunk.toFixed(2)} m only`);
+});
