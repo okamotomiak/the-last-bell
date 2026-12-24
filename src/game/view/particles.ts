@@ -120,6 +120,7 @@ type Cols = THREE.Color[];
 /** Blood hanging in the air is darker than drops of it. */
 /** What is left in a dead bear: nearly black, and too thick to spurt. */
 const cFOUL = [lin('#1f0f0c'), lin('#150b0a'), lin('#2c1510')];
+const cFOAM = [lin('#f4fafa'), lin('#dcebed')];
 const cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
 
 /** Which way the blood of a wound goes: on with the blade or the club, like what it took off. */
@@ -203,6 +204,7 @@ export class Particles {
       if (i === 0) this.put(RING, p[0], water, p[2], (.22 + 1.55 * t) * power, cWATER[1], .34 * fade ** 3, 0, 0, .76);
     }
     if (age > 1) return;
+    if (power > .7) this.whiteWater(p[0], water, p[2], age, key + 7, power);
     for (let i = 0; i < 32 * power * this.density; i++) {
       const angle = hash(key, i * 3) * 2 * Math.PI;
       const speed = (1.4 + hash(key, i * 3 + 1) * 2.5) * power;
@@ -217,6 +219,17 @@ export class Particles {
         const u = (age - flight) * 4;
         this.put(RING, x, water, z, .035 + .19 * u, cWATER[0], .22 * (1 - u));
       }
+    }
+  }
+  /** What a man or a boulder throws up: a crown of white water that stands for a moment and falls back, the higher the heavier. */
+  private whiteWater(x: number, y: number, z: number, age: number, key: number, power: number) {
+    const n = Math.ceil(64 * power * this.density * (this.reduced ? .25 : 1));
+    for (let i = 0; i < n; i++) {
+      const h = hash(key, i * 4), foam = i % 4 === 0, up = (foam ? .9 + h : 1.5 + 2.7 * h) * Math.sqrt(power), flight = up / 4.9, t = Math.min(age, flight), a = hash(key, i * 4 + 1) * 6.283, v = (foam ? 1.3 : 1.25 - .8 * h) * power, out = .16 * power + t * v;
+      const left = age < flight ? 1 : foam ? 1 - (age - flight) * 2.5 : 0; if (left <= 0) continue; // the drops are gone where they fall, the foam lies on the water for a moment
+      const px = x + Math.cos(a) * out, py = y + .02 + (up - 4.9 * t) * t, pz = z + Math.sin(a) * out, w = .6 + .8 * hash(key, i * 4 + 2);
+      if (foam) this.put(PUFF, px, py, pz, (.07 + .07 * Math.min(1, age * 3)) * w * power, cFOAM[1], .6 * left, 0, a, h);
+      else this.put(SPARK, px, py, pz, .034 * w * power, cFOAM[i % 2], .9, 0, 0, 0, v * Math.cos(a), up - 9.8 * t, v * Math.sin(a), .035);
     }
   }
   /** What held the join that is breaking now. Lines and catches have none. */
@@ -473,8 +486,8 @@ export class Particles {
       } else if (age > 14) {
         const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
-          const fate = fateAt(r, w.id, tick), hit = fate?.fell && tick >= fate.landed! ? fate.landed : undefined /* from a height it all comes out where and when he hits the ground */, base = hit === undefined ? sole(p, b.dims) : fate!.fell![1], u = Math.min(1, (hit === undefined ? age - 14 : tick - hit + 30) / (fate?.maul && fate.off || fate?.flung ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : 1;
-          if (!dry(fate, w)) mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
+          const fate = fateAt(r, w.id, tick), hit = fate?.fell && tick >= fate.landed! ? fate.landed : undefined /* from a height it all comes out where and when he hits the ground */, base = hit === undefined ? sole(p, b.dims) : fate!.fell![1], wood = !!fate?.falls && !fate.aside, u = wood ? Math.min(1, Math.max(0, squeezed(fate!, tick) * HZ) / 190) : Math.min(1, (hit === undefined ? age - 14 : tick - hit + 30) / (fate?.maul && fate.off || fate?.flung ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : 1;
+          if (!dry(fate, w)) mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * Math.max(wood ? .2 * Math.min(1, (age - 14) / 90) : 0, 1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
           // A heavy blow throws most of it the way it was going.
           const face = splashed(fate, w, p), far = w.how !== 'arrow';
           // whatever was opened empties itself where it lies: under the stump, under the other half, under the part
@@ -483,7 +496,7 @@ export class Particles {
             else if (off) { const arm = off.startsWith('arm'), side = off.endsWith('L') ? 1 : off.endsWith('R') ? -1 : 0; BQ.set(p[3], p[4], p[5], p[6]); BV.set(side * (arm ? .26 : .11), off === 'head' ? .72 : arm ? .42 : -.5, 0).applyQuaternion(BQ);
               // under the raw end as it is drawn: that is up to a metre from where the battle has it while the body is still being dropped
               const raw = STUMPS.get(w.id), seen = raw && Math.abs(raw.tick - tick) < 2; mark(seen ? raw.x : p[0] + BV.x, base, seen ? raw.z : p[2] + BV.z, (.42 + .25 * hash(k, 4)) * grow, .92 * fade, hash(k, 5), true);
-              const K = fate.size ?? 1, end = tossed(fate, w.tick + 3000, partHeight(fate) * K, K), wait = Math.min(1, Math.max(0, age - end.T * HZ) / 120); if (!fate.maul && !end.wet && wait) mark(end.x, fate.size ? fate.at?.[1] ?? base : base, end.z, .3 * (fate.size ? 1.4 : 1) * (1 - (1 - wait) ** 3), .92 * fade, hash(k, 6), true); } }
+              const K = fate.size ?? 1, end = tossed(fate, w.tick + 3000, partHeight(fate) * K, K), wait = Math.min(1, Math.max(0, age - end.T * HZ) / 120); if (!fate.maul && !fate.burst /* an empty helmet does not bleed */ && !end.wet && wait) mark(end.x, fate.size ? fate.at?.[1] ?? base : base, end.z, .3 * (fate.size ? 1.4 : 1) * (1 - (1 - wait) ** 3), .92 * fade, hash(k, 6), true); } }
           for (let i = 0; i < (dry(fate, w) ? 0 : far ? flat > 1 ? 17 : 11 : 5); i++) {
             const a = far && i > 2 ? Math.PI / 2 - face + (hash(k, i + 10) - .5) * 1.1 : hash(k, i + 10) * 6.283, q = .5 + hash(k, i + 20) * (far && i > 2 ? 1.7 : .6);
             mark(p[0] + Math.cos(a) * q, base, p[2] + Math.sin(a) * q,
@@ -493,7 +506,7 @@ export class Particles {
       }
       if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
         const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off ? teeth(r, fate, opens) : undefined, y = held ? held[1] : under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
-        if (held) { q[0] = held[0]; q[2] = held[2]; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big ? 44 : w.last ? 22 : 14, red, big ? 2.5 : 1.8, big ? 0.03 : w.last ? 0.034 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
+        if (held) { q[0] = held[0]; q[2] = held[2]; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big && fate?.falls && !under ? 8 : big ? 44 : w.last ? 22 : 14, red, big ? 2.5 : 1.8, big ? 0.03 : w.last ? 0.034 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
       }
     }
   }
@@ -549,7 +562,7 @@ export class Particles {
       if (f.flat && f.slow === ROCK && s >= 0 && s < 1) { const p = at(f.tick, 0, 0.86); if (p) { this.dust(p, s + 0.07, k + 12, 14, cSTONE, 0.95, 0.36, 0.85, 0.1, 0.8); } }
       // a deck strikes the head first. What runs out along the ground comes once the body has folded up under it
       const under = f.flat ? squeezed(f, tick) : -1;
-      if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; /* a log drives it out ahead of itself */ if (f.slow) this.chips(p, under, k, 64, cBLOOD, 2.6, 0.05, dx * 3, 1.1, dz * 3); else this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); /* a deck that hung first drives it out from under its edges, a rock would only veil whoever it lies on */ if (f.pressed! - f.tick > 40 && !f.slow) { /* low, so that it is seen to come from under there */ this.dust(p, under, k + 9, 20, cDUST, 3.4, 0.6, 0.8, 0.12, 1.3); this.chips(p, under, k + 11, 26, cDUST, 5, 0.04, 0, -1); } else this.dust(p, under, k + 9, 5, cDUST, 1.5, 0.5, 0.5, 0.25, 1.1); } }
+      if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; /* a log drives it out ahead of itself */ if (f.slow) this.chips(p, under, k, 64, cBLOOD, 2.6, 0.05, dx * 3, 1.1, dz * 3); else this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); /* a deck that hung first drives it out from under its edges, a rock would only veil whoever it lies on */ if (f.whole && f.pressed! - f.whole.tick > 40) { /* low, so that it is seen to come from under there */ this.dust(p, under, k + 9, 20, cDUST, 3.4, 0.6, 0.8, 0.12, 1.3); this.chips(p, under, k + 11, 26, cDUST, 5, 0.04, 0, -1); } else this.dust(p, under, k + 9, 5, cDUST, 1.5, 0.5, 0.5, 0.25, 1.1); } }
       const burst = m && !m.dog && open && s >= 0 && s < 2 ? teeth(r, f, f.tick) : undefined;
       if (burst) { this.chips(burst, s, k, 80, cBLOOD, 2, 0.05, dx * 2.3, 1.5, dz * 2.3); this.dust([burst[0] + dx * .2, burst[1], burst[2] + dz * .2], s, k + 3, 9, cMIST, 0.4, 0.3, 0.45, 0, 0.45); }
       if (!burst && !(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { if (f.half) { p[0] += dx * .2; p[2] += dz * .2; /* a sheet of it flies off with the blade, out already on the tick it is through */ this.chips(p, s + .03, k + 21, 50, cBLOOD, 1.5, 0.05, dx * 4.2, 1.1, dz * 4.2); /* and it wells out where the blade went in */ this.chips([p[0] - dx * .5, p[1] + .12, p[2] - dz * .5], s + .05, k + 22, 34, cBLOOD, 1.6, 0.05, -dx * 1.4, 1.1, -dz * 1.4); } this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 4, cMIST, 0.3, 0.2, 0.45, -0.5, 0.35); } }
