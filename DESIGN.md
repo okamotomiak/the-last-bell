@@ -30,7 +30,7 @@ Traps must be on open ground. Engines and rocks may sit on decks or stone.
 ## Defenders (`bp.units`, placed before the run, or ordered at a barracks in the Long Siege; they act alone until you send them somewhere)
 | Unit | Cost | Job |
 |---|---|---|
-| archer | 7 | 24 m range, better from height. Prefers the focus target, then threats: climbers, axemen, engine crews, captains. Needs line of sight and leads moving targets. Fire arrows when ordered or when the target is a wooden engine and the risk to own timber is low. One shot every 2.9 s |
+| archer | 7 | 24 m range, better from height. Prefers the focus target, then threats: climbers, axemen, engine crews, captains. Needs line of sight. Allows for a moving target's pace, but only guesses it (`judged` in `shots.ts`), and shoots wider at a rider the faster the horse goes (`evade` in `saddle.ts`). Fire arrows when ordered or when the target is a wooden engine and the risk to own timber is low. One shot every 2.9 s |
 | guard | 9 | Holds a spot near where they were placed. Intercepts anyone inside, shoves ladders off walls, tips rocks from a `rocks` pile onto enemies below, sallies out on order |
 | mason | 8 | Re-ties released fastenings, props worn wood, puts out fires, never walks into obvious danger |
 Home engines need one unit within 2.5 m to work (guards and masons will crew them, archers do not). Engines have recoil that loads what they stand on.

@@ -15,7 +15,7 @@ import type { Blow, Body, Simulation } from './sim.ts';
 import type { Q4 } from './model.ts';
 import { War, prey, raiderBrain, raiderInit } from './raiders.ts';
 import { defenderBrain, defenderInit, defendersBefore } from './defenders.ts';
-import { ARROW } from './shots.ts';
+import { ARROW, judged } from './shots.ts';
 import { CAPTAIN_RADIUS, COMBAT, combatMood, nerveLeft, type Fear } from './morale.ts';
 import { react, shaken, type Resolve } from './panic.ts';
 import { Horde } from './horde.ts';
@@ -35,7 +35,7 @@ import { expire, flinch, harness, hide, LIES, perish, pricked, sore, steer, unse
 export const crushing = (kg: number, speed: number, joules: number) => Math.floor(1.5 * kg * speed * speed / joules);
 import { fearless, large } from './morale.ts';
 import { airBefore, dazed, flock, flyer, hunting } from './air.ts';
-import { mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
+import { evade, mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { awaited, irregularsBefore, jarred, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
@@ -833,9 +833,12 @@ export class Units {
     }
     return best;
   }
-  /** Draws a bow on a moving point and lets go. spread is the aiming error in radians. Returns false when out of range. */
-  loose(u: Person, to: V3, vel: V3, spread: number, fire = false): boolean {
-    const S = this.sim, from = this.eye(u), w = S.weather.wind; let vel0: V3 | null = null, t = dist(from, to) / ARROW.speed; const g = (k: number) => (S.rand(S.tick * 31 + u.i, k) + S.rand(S.tick * 31 + u.i, k + 1) + S.rand(S.tick * 31 + u.i, k + 2) - 1.5) * 2;
+  /** How fast `f` goes, as somebody about to shoot at them would guess. */
+  pace(f: Person, a: number, b: number): V3 { const k = judged(a, b); return [f.vx * k, 0, f.vz * k]; }
+  /** Draws a bow on a point and lets go. When that is a person on the move, `f` says who, and the archer allows for the pace they seem to go at.
+   * spread is the aiming error in radians. Returns false when out of range. */
+  loose(u: Person, to: V3, f: Person | null, spread: number, fire = false): boolean {
+    const S = this.sim, from = this.eye(u), w = S.weather.wind; let vel0: V3 | null = null, t = dist(from, to) / ARROW.speed; const vel: V3 = f ? this.pace(f, S.rand(S.tick * 31 + u.i, 11), S.rand(S.tick * 31 + u.i, 12)) : [0, 0, 0], g = (k: number) => (S.rand(S.tick * 31 + u.i, k) + S.rand(S.tick * 31 + u.i, k + 1) + S.rand(S.tick * 31 + u.i, k + 2) - 1.5) * 2;
     for (let i = 0; i < 3; i++) { const k = 0.35 * ARROW.wind * t * t, q: V3 = [to[0] + vel[0] * t - w[0] * k, to[1], to[2] + vel[2] * t - w[1] * k]; vel0 = S.shots.solve(from, q); if (!vel0) return false; t = Math.hypot(q[0] - from[0], q[2] - from[2]) / Math.max(1, Math.hypot(vel0[0], vel0[2])); }
     if (u.side === 'home') {
       const bolt = u.type === 'crossbow';
@@ -845,7 +848,7 @@ export class Units {
       }
       if (u.career) u.career.shots++;
     }
-    spread *= this.combat(u).spread; if (dazed(this, u)) spread += .22;
+    spread *= this.combat(u).spread; if (f) spread += evade(this, f); if (dazed(this, u)) spread += .22;
     const h = Math.hypot(vel0![0], vel0![2]), a = g(1) * spread, b = g(5) * spread, c = vel0!, out: V3 = [c[0] * Math.cos(a) - c[2] * Math.sin(a), c[1] + h * b, c[2] * Math.cos(a) + c[0] * Math.sin(a)];
     S.shots.loose(u.id, u.side, from, mul(out, ARROW.speed / len(out)), fire); S.shots.alert(u.side, from, to); return true; // whoever it is meant for sees it coming
   }

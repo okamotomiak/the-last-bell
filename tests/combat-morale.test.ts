@@ -62,7 +62,7 @@ test('the same arrow rolls produce wider misses with fear and tighter shots with
     bow.stress = bow.nerve * (1 - left);
     for (let i = 1; i <= 128; i++) {
       s.tick = i;
-      assert.ok(s.units.loose(bow, [0, archer.y + .15, -5], [0,0,0], .031));
+      assert.ok(s.units.loose(bow, [0, archer.y + .15, -5], null, .031));
     }
     const angles = s.drain().shots.map(({vel}) => Math.abs(Math.atan2(vel[0], -vel[2])));
     s.free();

@@ -326,7 +326,7 @@ piece('engines', 'mangonel', [['Range', reach(KIT.mangonel!)], ['Throws every', 
   how: ['The stone goes up and over, so the mangonel can work from safety behind a wall. The first shots land wide, then it finds the range.', 'Each throw kicks backward. On the ground that is harmless. On a light deck it shakes the joints loose.'],
   steps: ['Pick Mangonel and set it behind your wall. Select it to see the fan it can reach, and the ring close by that it cannot.', 'Turn it [with {turn}|] toward the engines.', worked, 'Use Focus [({order1})|] to choose its target.'],
   good: ['Engines that stand still', 'Groups waiting outside the wall'],
-  bad: ['Anyone who gets close. It cannot shoot near its own feet', 'A weak deck under it', 'Raiders see a stone coming and step aside'], also: ['ballista', 'catapult', 'iron'],
+  bad: ['Anyone who gets close. It cannot shoot near its own feet', 'A weak deck under it', 'Someone walking alone. The stone comes down behind them', 'Raiders see a stone coming and step aside'], also: ['ballista', 'catapult', 'iron'],
   know: { text: 'A song from the siege of Toulouse in 1218 says the stone thrower that killed the crusade leader Simon de Montfort was worked by noblewomen, girls and wives of the town.', source: 'Medievalists.net', url: 'https://www.medievalists.net/2015/06/hero-or-villain-two-views-on-simon-de-montfort-crusade-leader/' },
 });
 piece('engines', 'rocks', [['Rocks', String(ROCKS.n)], ['Each', kg(ROCKS.mass)], ['Between rocks', sec(ROCKS.gap / HZ)]], {
@@ -390,7 +390,7 @@ piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
 
 // ---- your people ----
 unit('archer', [['Range', `${m(REACH)}, more from high up`]], {
-  what: 'Your long arm. Archers pick their own targets and lead the ones that move.',
+  what: 'Your long arm. Archers pick their own targets. They aim ahead of the ones that move, but they have to guess how fast.',
   how: ['They need to see what they shoot at. They target climbers, axemen, ladder carriers and engine crews. They skip captains because arrows bounce off their plate.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.', 'They shoot about once every three seconds. A row of archers alone will not stop a crowd, so slow it down for them.'],
   steps: ['Pick Archer and point at the ground, a deck or the top of a wall.', 'Give them something solid in front. They have little health.', 'In the siege, use Focus [({order1})|] to choose a target and Fire arrows [({order4})|] against oil and wooden engines.'],
   good: ['Anyone slowed down by a trap', 'Engine crews, who have no cover', 'Climbers on a ladder'],
@@ -599,7 +599,7 @@ raider('stealthGrappler', [['Army', 'Classic'], ['Carries', 'One hook, three kni
 });
 raider('mountedArcher', [['Army', 'Classic'], ['Needs', 'Open ground to turn in']], {
   what: 'An archer on a fast bay horse. She never stops, and she never comes close.',
-  how: ['She rides wide circles in front of your walls and shoots from the saddle.', 'The horse and the rider are two bodies. Without its rider the horse runs home. Without her horse she fights on foot, like any bowman.'],
+  how: ['She rides wide circles in front of your walls and shoots from the saddle.', 'The faster the horse goes, the wider your shots fly. A horse that has to stop makes her an easy target.', 'The horse and the rider are two bodies. Without its rider the horse runs home. Without her horse she fights on foot, like any bowman.'],
   steps: ['The horse canters out to one side.', 'She turns in the saddle, draws and shoots.', 'Then she comes round again.'],
   good: ['Archers in the open', 'A flat field with nothing on it'],
   bad: ['Pits, stakes and walls on the field. Narrow ground stops the horse', 'Aim at the horse. It is the bigger target', 'Merlons and shields for your archers'], also: ['bowman', 'pit', 'pikeman'],

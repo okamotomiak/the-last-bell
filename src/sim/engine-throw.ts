@@ -8,6 +8,8 @@ import type { Person } from './units.ts';
 import type { Part } from './wounds.ts';
 import { flank, heart, lies, vast } from './golem.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
+import { evade } from './saddle.ts';
+import { judged } from './shots.ts';
 
 /** A chosen shot. The crew can still change its aim until release. */
 export interface Pick { who: string | null; to: V3; T: number; noted: V3 }
@@ -188,8 +190,9 @@ export class Throw {
   private homeTargets(e: Engine, K: Kit): { b: Body | null; p: V3 }[] {
     const S = this.S, at = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), U = S.units, out: { b: Body | null; p: V3; s: number }[] = [], own = K.speed ? [] : this.standing().map(b => S.pos(b));
     const put = (b: Body, s: number, low = false) => {
-      // aim where it will be by the time the shot arrives
-      let p = S.pos(b); const lv = b.rb.linvel(), T = K.speed ? dist(p, at) / K.speed : 1.9, lead = T + (e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0); const u = b.kind === 'unit' ? S.units.of(b) : undefined; p = [p[0] + lv.x * lead, u && lies(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
+      // aim where it seems it will be by the time the shot arrives. A crew guesses once for every shot, so the mark holds still while they wind. An engine or a golem comes on slow and steady: no guessing there
+      let p = S.pos(b); const u = b.kind === 'unit' ? U.of(b) : undefined, lv = b.rb.linvel(), T = K.speed ? dist(p, at) / K.speed : 1.9, g = (n: number) => S.rand(e.i * 101 + 7, e.shots * 8 + n);
+      const lead = (T + (e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0)) * (u && !vast(u) ? judged(g(6), g(7), !K.speed) : 1); p = [p[0] + lv.x * lead, u && lies(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
       if (u && vast(u)) p = add(p, flank(u));
       const D = Math.hypot(p[0] - at[0], p[2] - at[2]); if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad) return;
       if (this.friends(p, K.speed ? 0.6 : 2.6) || own.some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 1.5)) return; out.push({ b, p, s });
@@ -220,7 +223,7 @@ export class Throw {
     e.last = k.who;
     const target = k.who ? S.body(k.who) : undefined;
     e.mark = target ? { p: S.pos(target), wear: target.wear, shots: e.shots } : null;
-    const at = S.pos(e.b), spread = shotSpread(K, Math.hypot(to[0] - at[0], to[2] - at[2]), e.ranged);
+    const at = S.pos(e.b), D = Math.hypot(to[0] - at[0], to[2] - at[2]), who = target?.kind === 'unit' ? S.units.of(target) : undefined, spread = shotSpread(K, D, e.ranged) + (who ? 2 * D * evade(S.units, who) : 0);
     const r = (k: number) => S.rand(e.i * 101 + 7, e.shots * 8 + k);
     const side = (a: number) => (r(a) + r(a + 1) - 1) * spread;
     const goal = add(to, [side(0), side(2) * 0.35, side(4)]), from = this.muzzle(e, goal), n = Math.max(1, Math.round(T * HZ)), w = this.wind(), know = Math.min(0.95, 0.55 + 0.13 * e.ranged);

@@ -32,6 +32,9 @@ export const mountOf = (us: Units, u: Person) => rides(u.type) && u.mem.ride && 
 const seat = (us: Units, u: Person, m: Person) => { const p = m.b.rb.translation(), y = p.y - m.hh - m.r + SEAT[m.type as keyof typeof SEAT] + u.hh + u.r; u.b.rb.setTranslation({ x: p.x, y, z: p.z }, true); u.b.rb.setLinvel(m.b.rb.linvel(), true); u.b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true); u.b.rb.setRotation(qo(yawQ(u.yaw)), true); u.x = p.x; u.y = y; u.z = p.z; u.vx = m.vx; u.vz = m.vz; u.air = 0; };
 /** A mount turns before it gathers speed. It never slides sideways. */
 export function rein(u: Person, wx: number, wz: number): number { if (!wx && !wz) return 1; const by = wrap(Math.atan2(wx, wz) - u.yaw), hs = Math.hypot(u.vx, u.vz), most = TURN[u.type] * (hs < 1.2 ? 1 : .62); u.yaw = wrap(u.yaw + clamp(by, -most, most)); return clamp(Math.cos(by) * 1.1, .08, 1); }
+/** How much wider a shot at somebody goes for the way they ride, in radians: nothing on foot or at a walk, and more the faster the horse goes under them.
+ * This is what a rider pays for, so whatever stops the horse makes them an easy mark again. */
+export const evade = (us: Units, f: Person) => mountOf(us, f) || isMount(f.type) ? .04 * clamp(Math.hypot(f.vx, f.vz) - 1.5, 0, 4) : 0;
 /** Keeps riders in the saddle, and throws them when the mount goes down. */
 export function saddles(us: Units) {
   for (const u of us.list) if (rides(u.type) && u.mem.ride && u.mem.ride !== 'air' && !u.b.gone && u.state !== 'down') { const m = us.find(u.mem.ride as string); if (!m || m.b.gone || !able(m)) us.topple(u, 'Thrown from the saddle', m?.id ?? null); else seat(us, u, m); }
@@ -77,7 +80,7 @@ function skirmish(us: Units, u: Person, m: Person) {
   if (!f) { u.yaw += wrap(m.yaw - u.yaw) * .1; u.pose = SEATED.ride; us.note(u, 'seek', w.tight ? 'No room to turn, falling back' : 'Riding round'); return; }
   // the horse keeps its line, only the archer turns. An arrow flies where `loose` sends it, whatever the horse is doing
   u.yaw += wrap(Math.atan2(f.x - u.x, f.z - u.z) - u.yaw) * .14; us.note(u, 'shoot', `Shooting at ${us.name(f)} from the saddle`); const d = far(f, u);
-  us.swing(u, 224 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + .15, f.z], [f.vx, 0, f.vz], .03 + d * .0012, u.side === 'home' && S.orders.fire)); if (u.pose !== ANIM.shoot) u.pose = SEATED.ride;
+  us.swing(u, 224 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + .15, f.z], f, .03 + d * .0012, u.side === 'home' && S.orders.fire)); if (u.pose !== ANIM.shoot) u.pose = SEATED.ride;
 }
 
 // ---- the relief knights ----

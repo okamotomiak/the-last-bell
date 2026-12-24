@@ -7,6 +7,11 @@ import { board, through, SHIELDS } from './shields.ts';
 import { able, type Person } from './units.ts';
 
 export const ARROW = { speed: 34, wind: 0.22, life: 4 };
+/** Nobody can tell just how fast somebody goes. A shooter allows for their true pace times this, guessed anew for every shot from two numbers between 0 and 1.
+ * An arrow or a bolt is right on average, and out by up to half either way: whoever stands still or comes straight on is as easy to hit as ever, and the faster they
+ * cross and the longer the shot is in the air, the wider it goes. The crew of a stone thrower guesses short, so a stone comes down behind a lone walker, or among
+ * those who follow. */
+export const judged = (a: number, b: number, stone = false) => (stone ? (a + b) / 2 : 1 + (a + b - 1) / 2);
 export const at = (s: Shot, t: number): V3 => [s.from[0] + s.vel[0] * t + (s.acc[0] * t * t) / 2, s.from[1] + s.vel[1] * t + (s.acc[1] * t * t) / 2, s.from[2] + s.vel[2] * t + (s.acc[2] * t * t) / 2];
 
 export class Shots {
