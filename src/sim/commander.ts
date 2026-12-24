@@ -92,7 +92,7 @@ const THRIFT = .85;
 /** Spends what is left of the raid's allowance. */
 export function muster(raid: RaidBudget, o: Orders) {
   if (!o.merciless) raid.left = Math.round(raid.left * THRIFT);
-  const worth = values(o), mine = o.merciless ? 1 : 2 / 3, sharp = o.merciless ? 2.5 : 1, same = o.merciless ? .6 : .35, debut = o.debut ?? [], usual = o.engines ?? [], price = (k: Machine) => engineCost(k, raid.village);
+  const worth = values(o), mine = o.merciless ? 1 : 2 / 3, sharp = o.merciless ? 3 : 2, same = o.merciless ? .6 : .35, debut = o.debut ?? [], usual = o.engines ?? [], price = (k: Machine) => engineCost(k, raid.village);
   // engines, more of the same kind only when there is no mercy
   const machines = o.machines ?? [], have = (k: Machine) => raid.engines.filter(e => e === k).length;
   let purse = Math.min(raid.left * .6, (o.merciless ? raid.left * .45 : usual.reduce((s, k) => s + price(k), 0)) * STYLE[styleOf(o.seed, o.chief)].engines);
