@@ -1308,8 +1308,13 @@ function inHand(type: string, scale: number, shoulder: number, left: number, sli
   for (let i = 0; i < 6; i++) { clear(GM.elements, PV.elements, type, scale, other, slid); if (type !== 'guard') fitShaft(right, other || undefined, scale, shoulder); }
 }
 
+/** Whoever turns on somebody else looks there first, the chest goes after the head and the hips come last, low over both knees. behind: how far he still has to turn. */
+function fight(type: string, code: number, p: number, d: Duel, scale: number, seed: number, tick: number, amp: number, behind: number) {
+  blows(type, code, p, d, scale, seed, tick, amp); if (!behind || d.bite) return;
+  const to = clamp(-behind, -1, 1), low = Math.abs(to) * (1 - amp); J[HW] = clamp(J[HW] + .6 * to, -1.1, 1.1); J[TY] += .16 * to; J[TR] -= .1 * to; J[HY] -= .05 * low;
+}
 // Whoever came to fight is posed in combat.ts. Anyone else only puts their weight behind what they do.
-function fight(type: string, code: number, p: number, d: Duel, scale: number, seed: number, tick: number, amp: number) {
+function blows(type: string, code: number, p: number, d: Duel, scale: number, seed: number, tick: number, amp: number) {
   p = d.after ?? p; const attack = d.swing, incoming = d.incoming, recoil = d.reaction, impact = incoming?.result === 'hit';
   if (type === 'zombie') { hunger(attack ? p : -1, seed, tick, amp, 0, d, scale); if (!d.bite) return; }
   else if (d.ready || code === ANIM.sweep) { combat(type, code === ANIM.sweep, p, d, scale, seed, tick, seg(amp, .3, .8)); if (type === 'guard' && d.foe === 'zombear') spareSpear(d, attack ? p : -1); else if (attack && d.foe === 'zombear') hews(d, p, scale); if (!d.bite && d.ready && FIGHTS.has(type)) return; }
@@ -1938,7 +1943,7 @@ export class PeopleArt {
     } else w.shot = 0;
     if (lift) heave(prog, lift, feet, K);
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
-    if (duel) fight(type, code, prog, duel, K, seed, tick, amp);
+    if (duel) fight(type, code, prog, duel, K, seed, tick, amp, w.behind);
     if (!down && !ascent && !crossing && code !== ANIM.climb && code !== ANIM.vault) gives(root.elements, w, ticks, seed, type === 'shield', duel?.foe === 'golem' ? 0 : 1 - this.whirl[1]); // a golem does not knock him over, it has him in its hand
     if (this.beset) ducks(this.beset, code, time, seed, !!this.astride);
     // A shield and a step that are no longer called for go back from where they are.

@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { combat } from '../src/game/view/combat.ts';
+import { Matrix4 } from 'three';
+import { hold, newFoot, newLeg } from '../src/game/view/gait.ts';
 import type { Duel } from '../src/game/view/duels.ts';
 import { J, OX, OZ, RH, RK } from '../src/game/view/people.ts';
 
@@ -16,4 +18,15 @@ test('behind the big shield nobody stands frozen: his weight goes to and fro, he
 test('a blow on the big shield drives him back over the rear knee', () => {
   const e = { tick: 100, from: 1, to: 0, result: 'block' } as const, d = (reaction: number) => duel({ guard: 1, reaction, incoming: e, comes: e } as Partial<Duel>);
   const rest = put(d(0), 100)[OZ], struck = put(d(1), 100)[OZ]; assert.ok(rest - struck > .24, `driven back ${(rest - struck).toFixed(2)} m`);
+});
+test('a boot that goes round to face somebody else is lifted higher than one that only shifts', () => {
+  const lift = (turn: number) => {
+    const f = newFoot(), other = newFoot(), base = new Matrix4().makeTranslation(0, .5, 0); let top = 0;
+    for (let t = 0; t < 40; t++) {
+      const leg = newLeg(), at = new Matrix4().makeRotationY(t ? turn : 0).setPosition(t ? .2 : 0, .5, 0); for (const m of [leg.thigh, leg.shin, leg.heel, leg.toe]) m.copy(t ? at : base);
+      leg.thigh.elements[13] = .95; hold(leg, f, other, 1, 0, 1, 1, 0, 1, 0, 0, !t); top = Math.max(top, leg.heel.elements[13] - .5);
+    }
+    return top;
+  };
+  const plain = lift(0), round = lift(1); assert.ok(round > plain + .035, `lifted ${plain.toFixed(3)} m to shift and ${round.toFixed(3)} m to turn`);
 });
