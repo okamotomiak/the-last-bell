@@ -1,15 +1,15 @@
 // The castle's bear or dog and a warg of the horde: that they fight, no two alike, how often each wins, what is torn off, and that both as drawn neither jump nor sink nor go through each other on the way.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; import * as T from 'three'; import R from '@dimforge/rapier3d-compat';
 import { bench, blank, stock } from '../src/game/designer.ts'; import { applyTest, DesignTest } from '../src/game/designerTest.ts'; import { indexOf, newRecording } from '../src/game/recording.ts';
-import { beatAt, HOUND, joins, PACK } from '../src/sim/bearDuel.ts'; import { SETTLE } from '../src/sim/tune.ts'; import { loadPack } from '../src/game/view/duel.ts'; import { loader } from '../src/game/view/gltf.ts'; import { Painter } from '../src/game/view/painter.ts'; import { fateAt } from '../src/game/view/gore.ts'; import { stage } from './beasts.ts';
+import { beatAt, HOUND, joins, odds, PACK } from '../src/sim/bearDuel.ts'; import { SETTLE } from '../src/sim/tune.ts'; import { loadPack } from '../src/game/view/duel.ts'; import { loader } from '../src/game/view/gltf.ts'; import { Painter } from '../src/game/view/painter.ts'; import { fateAt } from '../src/game/view/gore.ts'; import { stage } from './beasts.ts';
 await R.init(); console.warn = () => { }; // the other models cannot be fetched here
 /** often: the least and the most of 24 fights it may win. weak: how much life a hurt one has. early: when each is killed by somebody else. */
 export async function wargDuels(beast: 'bear' | 'dog', { often, weak: little, thick, early: [first, second] }: { often: [number, number]; weak: number; thick: number; early: [number, number] }) {
 const F = beast === 'dog' ? HOUND : PACK; await loadPack(F);
-type Way = { hp?: number; seed?: number; /** so many ticks into it something else kills one */ kill?: ['beast' | 'warg', number] };
-function duel({ hp, seed = 1, kill }: Way = {}) {
+type Way = { hp?: number; /** the warg's */ foe?: number; seed?: number; /** so many ticks into it something else kills one */ kill?: ['beast' | 'warg', number] };
+function duel({ hp, foe, seed = 1, kill }: Way = {}) {
   const bp = blank(), part = stock(bp, beast); bp.seed = seed; part.y = .75; bp.pieces.push(part); const d = new DesignTest(R, bp), r = newRecording(1, bp, bench), go = (n: number) => { for (let i = 0; i < n; i++) d.sim.step(); applyTest(r, d.advance(0)); }; go(SETTLE);
-  const us = d.sim.units, a = us.find(part.id)!, b = us.recruit('warg', 0, 6); if (hp) a.hp = hp; const cues = () => indexOf(r).duels, met = () => cues().find(e => e.bear === 'duel');
+  const us = d.sim.units, a = us.find(part.id)!, b = us.recruit('warg', 0, 6); if (hp) a.hp = hp; if (foe) b.hp = foe; const cues = () => indexOf(r).duels, met = () => cues().find(e => e.bear === 'duel');
   for (let i = 0; i < 500 && !met(); i++) go(1); const from = met(); assert.ok(from?.beat?.warg, 'they never went for each other');
   if (kill) { go(from.tick + kill[1] - d.sim.tick); us.hurt(kill[0] === 'beast' ? a : b, 98, 'ground', 'Test'); }
   for (let i = 0; i < 40 && !cues().some(e => e.bear === 'part'); i++) go(100); const over = cues().find(e => e.bear === 'part'); assert.ok(over, 'it never ended'); go(160);
@@ -41,6 +41,8 @@ test('they go for each other, no two fights are alike, and each wins as often as
   const stories = all.map(x => x.beats.map(b => b.beat).join(' ')); let wins = 0; all.forEach((x, i) => { const bear = x.a.hp > 0, last = x.beats.at(-1)!.beat, won = last === F.holds[0] || last === F.gone[0]; wins += +won; console.log(`# seed ${i + 1}: ${bear ? x.b.hp > 0 ? 'one runs' : beast : 'warg'}, ${((x.over - x.from) / 60).toFixed(0)} s: ${stories[i]}`); assert.ok(bear && x.b.hp > 0 ? F.gone.includes(last) : last === F.holds[bear ? 0 : 1], `seed ${i + 1} ends with ${last}`); for (let k = 1; k < x.beats.length; k++) assert.ok(joins(x.beats[k - 1].beat, F).some(j => j.to === x.beats[k].beat)); });
   console.log(`# the ${beast} wins ${wins} of ${all.length}`); assert.ok(wins >= often[0] && wins <= often[1]); assert.ok(new Set(stories).size >= all.length - 2); assert.ok(new Set(all.map(x => x.beats[0].beat)).size > 3, 'they open it in different ways');
   const weak = Array.from({ length: 8 }, (_, i) => duel({ seed: i + 1, hp: little })).filter(x => [F.holds[0], F.gone[0]].includes(x.beats.at(-1)!.beat)).length; console.log(`# a hurt ${beast} wins ${weak} of 8`); assert.ok(weak < 8 * wins / all.length, 'a hurt one loses more often');
+  const easy = Array.from({ length: 12 }, (_, i) => duel({ seed: i + 1, foe: 1 })).filter(x => [F.holds[0], F.gone[0]].includes(x.beats.at(-1)!.beat)).length; console.log(`# against a hurt warg it wins ${easy} of 12`); assert.ok(easy > 12 * wins / all.length, 'and wins more often against a hurt one');
+  const as = (animal: string | undefined, hp: number) => ({ hp, b: { animal } }) as never, chance = (hp: number, foe: number) => odds(as(beast, hp), as(undefined, foe)); assert.ok(Math.abs(chance(...(beast === 'dog' ? [3, 4] : [9, 4]) as [number, number]) - (beast === 'dog' ? .2 : .75)) < .001); assert.ok(chance(1, 4) < chance(2, 4) && chance(2, 4) < chance(2, 1));
 });
 test('only the loser is torn, and what comes off ends on the ground beside it', async () => {
   const lost = all.map(x => (x.r.wounds ?? []).filter(w => w.off)); assert.ok(lost.filter(l => l.length).length > 6); all.forEach((x, i) => { for (const w of lost[i]) assert.ok((w.id === x.b.id ? x.b : x.a).hp <= 0 && w.part.startsWith('arm')); });

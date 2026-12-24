@@ -82,7 +82,12 @@ const after = (p: Place, j: Join): Place => { const [x, z] = spin(p, j.x, j.z); 
 /** The beat as a cue tells it. */
 export const placeOf = (e: Exchange): Place => ({ x: e.pos[0], z: e.pos[2], yaw: e.beat!.yaw });
 
-interface Duel { F: Fight; /** against a warg: who is to win, how long they fight before it comes to that, and whether the warg makes off instead of dying */ fate?: Person; long?: number; flees?: boolean; a: Person; b: Person; start: number; /** who plays the first and the second of the beat */ parts: [Person, Person]; at: number; tick: number; place: Place; feet: number; next?: Join; played: number[]; won?: Person; dead?: number; /** gets up alone */ rises?: Plan['rise'][number] }
+/** How hard each bites. With the life it has left that is all that counts between a warg and another beast. */
+export const BITE = { dog: 1, warg: 3, bear: 4 };
+const might = (p: Person) => p.hp * BITE[p.b.animal ?? 'warg'];
+/** The chance that the first beats the second, with what life both have left. */
+export const odds = (a: Person, b: Person) => might(a) / (might(a) + might(b));
+interface Duel { F: Fight; /** against a warg: how long they fight before one of them wins, and whether the loser makes off instead of dying */ long?: number; flees?: boolean; a: Person; b: Person; start: number; /** who plays the first and the second of the beat */ parts: [Person, Person]; at: number; tick: number; place: Place; feet: number; next?: Join; played: number[]; won?: Person; dead?: number; /** gets up alone */ rises?: Plan['rise'][number] }
 const well = (p: Person) => !(p.b.gone || p.hp <= 0 || p.state === 'fallen' || p.state === 'down');
 const fit = (us: Units, p: Person) => p.hp > 0 && !p.b.gone && !p.climb && !p.mem.hidden && !['climb', 'recovering', 'fallen', 'down', 'retreat'].includes(p.state) && !us.high(p) && !clawless(p) && !LIMBS.some(l => lost(p.wounds, l)) && !swims(us, p);
 /** The last row of a beat that has to have room. */
@@ -128,8 +133,7 @@ export class BearDuels {
         const p = backAt(zero, at, 0, F), q = backAt(zero, at, 1, F), yaw = Math.atan2(q[0] - p[0], q[1] - p[1]), way = Math.atan2(parts[1].x - parts[0].x, parts[1].z - parts[0].z) - yaw, turned = spin({ x: 0, z: 0, yaw: way }, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2), place = { x: (a.x + b.x) / 2 - turned[0], z: (a.z + b.z) / 2 - turned[1], yaw: way };
         const free = seat(us, place, at, till(F, beat), feet, F); if (free) found = { F, a, b, start: t, parts, at, tick: t, place: free, feet, played: [beat] };
       }
-      // One warg wins about one fight in four against a bear and three against a dog, and more the worse those are off.
-      if (found && F.apart) { found.fate = S.rand(t, a.i + 96) < (dog ? 1.18 : .79) - .4 * a.hp / a.maxHp ? b : a; found.long = (6 + 5 * S.rand(t, a.i + 97)) * HZ; found.flees = S.rand(a.i * 31 + b.i, t + 977) < .25; }
+      if (found && F.apart) { found.long = (6 + 5 * S.rand(t, a.i + 97)) * HZ; found.flees = S.rand(a.i * 31 + b.i, t + 977) < .25; }
       if (!found) continue; this.on.set(a, found); this.on.set(b, found);
       for (const p of [a, b]) { if (p.cap > 0) us.letGo(p); p.route = undefined; p.path = []; }
       this.beat(us, found); S.emit('order', a.id, `${us.name(a)} and ${us.name(b)} went for each other`, [(a.x + b.x) / 2, feet, (a.z + b.z) / 2], { other: b.id }); break;
@@ -145,8 +149,8 @@ export class BearDuels {
     const n = last ? to.hp : Math.min(D.F.apart ? harm : harm + +(us.sim.rand(us.sim.tick, from.i + 93) < .5), to.hp - 1); if (n > 0) us.hurt(to, n, from.id, `${last || D.F.pins.includes(beat) ? 'Pinned by' : harm > 1 || !D.F.apart && beat === 30 ? 'Thrown down by' : 'Struck by'} ${us.name(from)}`, 'cut', last ? 'head' : 'body');
     this.tell(us, D, from, to, { bear: 'blow', result: 'hit' }); if (last) D.dead = us.sim.tick;
   }
-  /** Whoever has next to no life left has lost; after a long fight, whoever has less of it. */
-  private settle(us: Units, D: Duel) { if (D.won) return; if (D.fate) { if (us.sim.tick - D.start > D.long!) D.won = D.fate; return; } const { a, b } = D, share = a.hp / a.maxHp - b.hp / b.maxHp; if (a.hp <= 1 || b.hp <= 1 || us.sim.tick - D.start > DUEL.longest) D.won = a.hp <= 1 && b.hp > 1 ? b : b.hp <= 1 && a.hp > 1 ? a : share >= 0 ? a : b; }
+  /** Whoever has next to no life left has lost; after a long fight, whoever has less of it. Against a warg the chances are what life each has left by then, times its bite. */
+  private settle(us: Units, D: Duel) { if (D.won) return; const { a, b } = D; if (D.long) { if (us.sim.tick - D.start > D.long) D.won = us.sim.rand(D.start, a.i + 96) < odds(a, b) ? a : b; return; } const share = a.hp / a.maxHp - b.hp / b.maxHp; if (a.hp <= 1 || b.hp <= 1 || us.sim.tick - D.start > DUEL.longest) D.won = a.hp <= 1 && b.hp > 1 ? b : b.hp <= 1 && a.hp > 1 ? a : share >= 0 ? a : b; }
   private pick(us: Units, D: Duel, beat: number, row: number) {
     const S = us.sim, t = S.tick, { F } = D, part = (p: Person): 0 | 1 => p === D.parts[0] ? 0 : 1; this.settle(us, D);
     // Luck counts for as much as what life they have left.

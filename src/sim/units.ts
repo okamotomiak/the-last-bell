@@ -301,7 +301,7 @@ export class Units {
     if(id==='edrun-gates' && t===mid){
       notice('Kael’s wargs have arrived from the north.');
       for(const x of [-4.9,-2.4,2.4,4.9]){
-        const w=this.person('ally-warg-'+(this.born+1),'home','warg',x,0,6.72,3,3,false,Math.PI);
+        const w=this.person('ally-warg-'+(this.born+1),'home','warg',x,0,6.72,FOLK.warg.hp,FOLK.warg.hp,false,Math.PI);
         w.pace=FOLK.warg.pace;
       }
     }
