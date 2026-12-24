@@ -72,6 +72,7 @@ import { OverWall } from './overWall.ts';
 import { slumps, WRING, cleft, fateAt } from './gore.ts';
 import { faces, swats } from './swarmed.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
+import { wargStride } from './wargRig.ts';
 import { PeopleArt, buildOf, newWalk, shoulderSword, type Walk } from './people.ts';
 import { activeWounds } from '../condition.ts';
 import { isLimb, type Wound } from '../../sim/wounds.ts';
@@ -1043,7 +1044,8 @@ export class Painter {
       this.follow(b, w, s.tick, frameAt(s.rec, s.tick), seed);
     } else {
       const step=Math.hypot(a[0]-w.x,a[2]-w.z);
-      if(w.tick>=0 && step<.6) w.d+=dtick<0?-step:step;
+      if(w.tick>=0 && step<.6) { w.d+=dtick<0?-step:step; w.phase+=(dtick<0?-step:step)/wargStride(speed); }
+      if (s.rec && b.slot >= 0) { let feet = this.steps.get(b.slot); if (!feet) this.steps.set(b.slot, feet = new Footfalls(wargStride)); w.phase = feet.at(s.rec.frames, b.slot, frameAt(s.rec, s.tick), s.tick); }
     }
     if(s.tick<w.tick || s.tick>w.tick+30)w.fresh=true;
     w.x=a[0];w.z=a[2];w.tick=s.tick;
@@ -1064,7 +1066,7 @@ export class Painter {
     const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
     let floor = sole(a, b.dims); const low = onset !== undefined && b.slot >= 0 && (b.type === 'troll' ? kneels(s.rec!, b.id, onset) : (b.type === 'siegeGiant' || b.type === 'necromancer' && floor < .6) && this.whole(s.rec!, b.id));
-    this.people.spill = this.people.air = this.people.over = this.people.slump = 0; this.people.lay = false;
+    this.people.waits = false; this.people.spill = this.people.air = this.people.over = this.people.slump = 0; this.people.lay = false;
     this.people.logs = s.rec && b.kind === 'unit' && !b.animal ? logsAt(s.rec, s.tick, frameAt(s.rec, s.tick)) : undefined;
     if (down && s.rec && onset !== undefined && b.slot >= 0) {
       // A capsule that tips over may dip into the ground on its way. The body lies on what it stood on, unless that has gone from under it.
@@ -1152,6 +1154,7 @@ export class Painter {
     this.people.last = down ? this.idx?.wounds.get(b.id)?.findLast(w => w.last) : undefined;
     const own = down && this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined; if (own?.flat && s.rec) this.people.over = weightOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', (own.whole ?? own).tick, s.tick); this.people.roof = own?.falls && s.rec && b.type !== 'warg' ? roofOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', own.whole!.tick, s.tick) : undefined;
     if (b.type === 'warg' && !b.animal && s.rec && b.slot >= 0) {
+      this.people.waits = this.idx?.note(b.id, s.tick)?.reason === 'Waiting for an opening';
       const p = elbowRoom(s.rec, b.slot, s.tick, frameAt(s.rec, s.tick), V.x, V.z, Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), this.people.gore);
       const h = this.people.hunt = this.people.gore && !down ? hunting(s.rec, b.id, b.slot, s.tick) : undefined, k = h ? 1 - h.firm : 1; V.x += p.x * k + (h?.dx ?? 0); V.y += h?.dy ?? 0; V.z += p.z * k + (h?.dz ?? 0);
       const o = standOff(s.rec, b.slot, s.tick, this.people.gore); V.x += o.x; V.z += o.z;

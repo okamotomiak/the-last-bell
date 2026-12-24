@@ -7,6 +7,7 @@ import { GAIT_JOINTS, refine, RIDERS, TOES, TOE_Z, type Leg } from './gait.ts';
 import { hangKilt } from './kilt.ts';
 import { depth, modelMaterial } from './material.ts';
 import { LOOKS, ROLES, vary, type Role } from './variety.ts';
+import { WargRig } from './wargRig.ts';
 
 const identity = new T.Matrix4(), scratch = new T.Matrix4();
 const origin = new T.Vector3(), size = new T.Vector3(), turnA = new T.Quaternion(), turnB = new T.Quaternion(), to = new T.Vector3(), much = new T.Vector3(), BIND = (i: number) => i === 14 ? 5 : i === 15 ? 9 : i;
@@ -189,6 +190,8 @@ export class ActorBatch extends Batch {
   }
 
   private binds: T.Matrix4[] = [];
+  /** The body of a warg, which moves on clips of its own. */
+  beast?: WargRig;
   private joints = plain;
   private get row() { return (this.n - 1) * this.joints * 16; }
   private get appearance() { return this.row + (this.joints - 1) * 16; }
@@ -216,7 +219,7 @@ export class ActorBatch extends Batch {
       part.material.dispose();
       if (generation !== this.generation) { g.dispose(); map?.dispose(); return; }
       const inverse: number[][] = part.userData.inverseBind;
-      const count = name === 'warg' ? 16 : name === 'zombie' ? 12 : 14;
+      const count = name === 'warg' ? 44 : name === 'zombie' ? 12 : 14;
       if (!map || !g.index || !g.attributes._bones || !g.attributes._blend || inverse?.length !== count) {
         g.dispose();
         map?.dispose();
@@ -280,7 +283,10 @@ export class ActorBatch extends Batch {
           }
         }
       }
-      if (name !== 'warg') {
+      if (name === 'warg') {
+        this.beast = new WargRig(part.userData as ConstructorParameters<typeof WargRig>[0]); this.joints = count + 1;
+        this.poses.value.dispose(); this.poses.value = palette(16, this.joints);
+      } else {
         if (name === 'siegeGiant') hangKilt(g);
         refine(g, this.binds, plate);
         this.joints = GAIT_JOINTS + 1;
