@@ -6,6 +6,7 @@ import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { GP, GW, GX, GY, GZ, HY, J, LE, LH, LK, LX, LY, LZ, OX, OZ, PeopleArt, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { Particles } from '../src/game/view/particles.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
@@ -21,8 +22,8 @@ Object.assign(globalThis, {
   Request: class extends Request { constructor(u: string | URL | Request, o?: RequestInit) { super(typeof u === 'string' && u[0] === '/' ? 'http://game' + u : u, o); } },
 });
 /** Draws somebody tick by tick. `at` gives the way they face, what they do and how far through it they are. */
-async function drawn(type: string, ticks: number, at: (t: number) => [number, number, number], each: (t: number, w: ReturnType<typeof newWalk>) => void, K = 1) {
-  const art = new PeopleArt(); await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>)[type].load(type); const walk = newWalk(), m = new Matrix4(); for (let t = 1; t < ticks; t++) { const [yaw, code, p] = at(t); for (const x of art.all) x.begin(); pen.reset(); art.draw(type as never, m.makeRotationY(yaw), code, p, 0, walk, t / 60, 1 / 60, .41, 1, 0, 0, K, [], t); each(t, walk); }
+async function drawn(type: string, ticks: number, at: (t: number) => [number, number, number], each: (t: number, w: ReturnType<typeof newWalk>, art: PeopleArt) => void, K = 1) {
+  const art = new PeopleArt(); await (art['actors'] as never as Record<string, { load(n: string): Promise<void> }>)[type].load(type); const walk = newWalk(), m = new Matrix4(); for (let t = 1; t < ticks; t++) { const [yaw, code, p] = at(t); for (const x of art.all) x.begin(); pen.reset(); art.draw(type as never, m.makeRotationY(yaw), code, p, 0, walk, t / 60, 1 / 60, .41, 1, 0, 0, K, [], t); each(t, walk, art); }
 }
 
 test('the giant strikes with one arm, low, and his hand is before him on the tick of the blow', async () => {
@@ -35,6 +36,14 @@ test('the giant turns no faster than he can step', async () => {
   assert.ok(most < .04, `${most.toFixed(3)} in a tick`); assert.ok(Math.abs(end - 1.5) < .03, 'and gets there');
 });
 test('the necromancer throws the staff itself from side to side, off the ground, both hands on it, and sets it down again', () => {
-  const pole = () => new Vector3(0, 0, 1).transformDirection(joint(new Matrix4(), new Matrix4(), J[GX], J[GY], J[GZ], J[GP], J[GW])), tilt: number[] = []; for (let p = .24; p < .72; p += .01) { act('necromancer', ANIM.wall, p); const d = pole(), at = new Vector3(J[GX], J[GY], J[GZ]); tilt.push(d.x); assert.ok(at.y - d.y > .2, `its foot is ${(at.y - d.y).toFixed(2)} up at ${p.toFixed(2)}`); const off = hand(false).sub(at).cross(d).length(); assert.ok(off < .14, `the left hand is ${off.toFixed(2)} off it at ${p.toFixed(2)}`); }
+  const pole = () => new Vector3(0, 0, 1).transformDirection(joint(new Matrix4(), new Matrix4(), J[GX], J[GY], J[GZ], J[GP], J[GW])), tilt: number[] = []; for (let p = .24; p < .72; p += .01) { act('necromancer', ANIM.wall, p); const d = pole(), at = new Vector3(J[GX], J[GY], J[GZ]); tilt.push(d.x); assert.ok(at.y - d.y > .2, `its foot is ${(at.y - d.y).toFixed(2)} up at ${p.toFixed(2)}`); const off = hand(false).sub(at).cross(d).length(); assert.ok(off < .13, `the left hand is ${off.toFixed(2)} off it at ${p.toFixed(2)}`); }
   assert.ok(Math.max(...tilt) > .5 && Math.min(...tilt) < -.5, `it leans from ${Math.min(...tilt).toFixed(2)} to ${Math.max(...tilt).toFixed(2)}`); act('necromancer', ANIM.wall, .999); assert.ok(Math.abs(J[GY] - pole().y) < .02, 'and stands on the ground at the end');
+});
+test('the fuse on the keg burns from the moment his hand is at it, and burns down', async () => {
+  let lit = 0, first = 0, last = 0; await drawn('powderGoblin', 130, t => [0, t < 20 ? ANIM.move : ANIM.wall, t < 20 ? 0 : (t - 20) / 110], (t, _, art) => { const p = (t - 20) / 110; if (art.torch) { lit ||= p; first ||= art.torch.y; last = art.torch.y; } else assert.ok(!lit, `out at ${p.toFixed(2)}`); });
+  assert.ok(lit > .15 && lit < .25, `it catches at ${lit.toFixed(2)}`); assert.ok(first > last + .1, 'and is shorter at the end');
+});
+test('powder goes off with a flash, then fire, and only then smoke', () => {
+  const seen = (s: number) => { const got = new Set<string>(), art = Object.assign(Object.create(Particles.prototype), { reduced: false, density: 1, dust: () => got.add('smoke'), chips: () => {}, sparks: () => {}, put: (type: number, ..._: number[]) => got.add(type === 8 ? 'flash' : 'fire') }); art.event({ type: 'blast', id: 'powderGoblin-1', pos: [0, .6, 0] }, s, 3); return got; };
+  assert.ok(seen(.03).has('flash') && !seen(.03).has('smoke')); assert.ok(seen(.12).has('fire') && !seen(.12).has('smoke')); assert.ok(seen(.6).has('smoke') && !seen(.6).has('flash') && !seen(.6).has('fire'));
 });

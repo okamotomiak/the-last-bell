@@ -121,6 +121,8 @@ export function casts(p: number) {
 /** With a knife still to throw she stays down between two throws, `by` of the way, as the next one begins. */
 export function waits(by: number) { if (by <= 0 || thrower.left > 2 || thrower.left < 1) return; const was = J.slice(); J.fill(0); casts(0); for (let i = 0; i < J.length; i++) J[i] = mix(was[i], J[i], by); }
 
+/** How big the flame is that is the end of a burning fuse. Particles know it by that. */
+export const WICK = .037;
 // The goblin. A second between the spark and the bang: reaches back over its shoulder with the light, jumps at what it has done, and holds its ears.
 const FUSE: Rows = [[0, .7, 0, .3, 0, 0, 0, -.1, 0, .12, 0], [.1, .7, .02, .06, -.45, -.12, 0, -.1, 0, .14, 0], [.3, .66, .02, .02, -.6, -.14, 0, -.1, 0, .14, 0], [.37, .5, 0, .5, .2, 0, -.2, -.1, 0, .12, 0], [.44, .84, .02, .05, .3, 0, 0, .02, .14, .05, .16], [.52, .5, 0, .6, 0, 0, .1, -.02, 0, .1, 0], [.62, .4, -.04, .85, 0, 0, .35, -.02, 0, .1, 0], [1, .34, -.05, 1.0, 0, 0, .45, -.02, 0, .1, 0]];
 export function lights(p: number, time: number) {
@@ -145,7 +147,7 @@ const TILT = new THREE.Matrix4(), TURN = new THREE.Matrix4();
 export function rings(p: number) {
   const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), s = Math.sin(p * SWINGS) * by, up = seg(p, .06, .18) * (1 - seg(p, .9, 1)), call = seg(p, .74, .84) * (1 - seg(p, .9, 1)), r = stance(RING, p), dip = by * s * s;
   stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .52 * s, r[4] - .34 * s, r[5], r[6], .06 * Math.max(0, -s), r[8], .06 * Math.max(0, s)); J[OX] = .015 * s; J[HW] = -.4 * s;
-  const back = .03 + .3 * by + .2 * call, g = { x: -.3 + .16 * by + .24 * s + .08 * call, y: LONG + .24 * up + .14 * call, z: .32 + .12 * up + .06 * call };
+  const back = .03 + .3 * by + .2 * call, g = { x: -.3 + .16 * by + .24 * s + .08 * call, y: LONG + .24 * up + .14 * call, z: .32 + .12 * up - .14 * Math.max(0, s) + .06 * call };
   // the euler angles of a pole that stands nearly upright flip over there: take the ones that go on from how he carries it
   E.setFromRotationMatrix(TILT.makeRotationZ(-.62 * s).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
   arm(false, .5 + .5 * up + 1.3 * call, .9 - .55 * call, .35 + .35 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it a span below the right
