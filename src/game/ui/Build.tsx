@@ -11,7 +11,7 @@ import { CAMPAIGN, chapter, orderOf, actOf } from '../../sim/campaign.ts';
 import { humanName } from '../names.ts';
 import { useMemo, useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
-import { pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
+import { lockedCastle, pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
 import { goalText, taskText } from '../../sim/goals.ts';
 import { survivalOnlyUnits, unlockAfter, waveLock } from '../../sim/unlocks.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
@@ -26,7 +26,7 @@ import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
 import { painted, portrait } from '../portraits.ts';
 import { toYard } from '../keys.ts';
 import { treatment } from '../trials.ts';
-import { GROUPS } from '../siege.ts';
+import { GROUPS, attackCost, defenseCost } from '../siege.ts';
 import { Extend } from './Extend.tsx';
 import { canRead, openGuide } from '../guide/open.tsx';
 import { coarse, modeOf, stones, useGame } from '../store.ts';
@@ -41,7 +41,7 @@ import { Dials, SiegeEditor } from './Lab.tsx';
 import { Between } from './Survival.tsx';
 
 export const toolCost = (t: Tool) => (isBuild(t) ? buildCost(t) : isPieceTool(t) ? SPEC[t].cost : isUnitTool(t) ? UNIT_SPEC[t].cost : t === 'arch' ? 7 * SPEC.wedge.cost : 0);
-export const allowed = (t: Tool, s: Scenario) => (isBuild(t) ? BUILDS[t].parts.every(([kind]) => s.allowed.includes(kind)) : isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : t !== 'fasten' || !s.fixed);
+export const allowed = (t: Tool, s: Scenario) => (isBuild(t) ? BUILDS[t].parts.every(([kind]) => s.allowed.includes(kind)) : isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : t !== 'fasten' || !lockedCastle(s));
 const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'Units', kinds: [...UNIT_KINDS,...survivalOnlyUnits,...FIGHTERS.filter(isRaiderKind)] }];
 /** Keeps the chosen tile in sight when a key chose it. */
 export const useInSight = (rail: RefObject<HTMLDivElement | null>, tool: Tool) => useEffect(() => { rail.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [rail, tool]);
@@ -98,7 +98,7 @@ export function Dock() {
           {recent.map(t => <button type="button" key={t} aria-label={'Use ' + about(t)!.name} title={about(t)!.name}
             onClick={e => choose(e, t)}><Icon n={t} size={20} /></button>)}
         </div>}
-        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" data-tool={t} aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}{!s.fixed && <DesignerTile />}</div>
+        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" data-tool={t} aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}{!lockedCastle(s) && <DesignerTile />}</div>
       {groups.length > 1 && <nav className="medals" aria-label="Jump to">{groups.map(g => <button type="button" key={g.name} className="medal" title={g.name} aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
         onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><img src={`/ui/medals/${g.name}${g.kinds.includes(tool) ? '_on' : ''}.webp`} alt="" width={36} height={36} draggable={false} /><img className="hover" src={`/ui/medals/${g.name}_hover.webp`} alt="" width={36} height={36} draggable={false} /></button>)}</nav>}
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
@@ -115,7 +115,7 @@ export const About = ({ id }: { id: string }) => (id === 'erase' || !canRead() ?
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
 function LogHint() {
   const s=useScenario();
-  return <p className="tip panel"><b>Log roll. </b>{!s.fixed && s.allowed.includes('post') && s.allowed.includes('beam') ? 'Hook the rack onto a wall edge. For your own design choose Designer.' : about('logroll')?.line} <About id="logroll"/></p>;
+  return <p className="tip panel"><b>Log roll. </b>{!lockedCastle(s) && s.allowed.includes('post') && s.allowed.includes('beam') ? 'Hook the rack onto a wall edge. For your own design choose Designer.' : about('logroll')?.line} <About id="logroll"/></p>;
 }
 export function Tip() {
   const { tool, tag, seen, ledger, wall } = usePick('tool', 'tag', 'seen', 'ledger', 'wall', 'dialog'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : (tool === 'stone' || tool === 'block') && (wall.wide > 1 || wall.high > 1) ? `${coarse() ? 'Tap' : 'Click'} to set a wall ${wall.wide} wide and ${wall.high} high. Drag along the ground to make it wider.` : HOW[tool]?.[coarse() ? 1 : 0];
@@ -145,15 +145,15 @@ const Count = ({ label, n, min, max, go }: { label: string; n: number; min: numb
 export const FastenMore = () => <div className="adjust fasten-more"><span>Click where two pieces meet to tie them.</span>
   <button type="button" className="btn ico" onClick={() => openRopes()}><img src="/ui/icons/rope.webp" alt="" width={22} height={22} draggable={false} /><span>Draw ropes, pulleys and tripwires</span></button></div>;
 export function Adjust() {
-  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall, phase, playing } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall', 'phase', 'playing'), s = useScenario(), drawing = useDrawing(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }); if (tool === 'fasten') return drawing || s.fixed || (phase === 'run' && playing) ? null : <FastenMore />;
+  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall, phase, playing } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall', 'phase', 'playing'), s = useScenario(), drawing = useDrawing(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }); if (tool === 'fasten') return drawing || lockedCastle(s) || (phase === 'run' && playing) ? null : <FastenMore />;
     if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron'), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
   return (
     <div className="adjust">
       {tool === 'logroll' && <TrapPicker/>}
-      {!s.fixed && (!ledger || !lockOf('logroll',ledger.known)) && s.allowed.includes('logroll') && s.allowed.includes('post') && <>
+      {!lockedCastle(s) && (!ledger || !lockOf('logroll',ledger.known)) && s.allowed.includes('logroll') && s.allowed.includes('post') && <>
         {tool === 'post' && <Seg label="Anchor" value={!!wall.tree} of={[[false,'Post'],[true,'Tree anchor']]} go={tree => size({tree})} />}
       </>}
-      {tool === 'post' && !wall.tree && !s.fixed &&
+      {tool === 'post' && !wall.tree && !lockedCastle(s) &&
         <Seg label="Post height" value={wall.postHeight ?? SPEC.post.size[1]}
           of={POST_HEIGHTS.map(h => [h, h + ' m'] as const)} go={postHeight => size({postHeight})} />}
       {wood && !(tool==='post' && wall.tree) && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
@@ -272,7 +272,7 @@ function Brief({ s }: { s: Scenario }) {
     {s.budget!==CAMPAIGN[s.id].budget&&<p className="good">Hearth Abbey · +{bonus} credits included</p>}
     <Budget s={s} bp={bp}/><Coming s={s}/>
     {s.allowed.some(isStone)&&<p>Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
-  return <><h2>{s.lesson}</h2><p>{s.brief}</p>{s.must && <p className="task"><b>{taskText(s.must)}.</b></p>}<Budget s={s} bp={bp} /><Coming s={s} /><h3>Stars</h3><ul className="wants"><li><Star on size={16} /> {taskText(s.must)}</li><li><Star on size={16} /> Spend {s.thrift} credits or less</li><li><Star on size={16} /> {goalText(s.goal)}</li></ul>{not.length > 0 && !s.fixed && <p className="dim">Not in this yard: {not.join(', ')}.</p>}{Number.isFinite(s.stoneSupply) && s.allowed.some(isStone) && <p className="dim">Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
+  return <><h2>{s.lesson}</h2><p>{s.brief}</p>{s.must && <p className="task"><b>{taskText(s.must)}.</b></p>}<Budget s={s} bp={bp} /><Coming s={s} /><h3>Stars</h3><ul className="wants"><li><Star on size={16} /> {taskText(s.must)}</li><li><Star on size={16} /> Spend {s.thrift} credits or less</li><li><Star on size={16} /> {goalText(s.goal)}</li></ul>{not.length > 0 && !lockedCastle(s) && <p className="dim">Not in this yard: {not.join(', ')}.</p>}{Number.isFinite(s.stoneSupply) && s.allowed.some(isStone) && <p className="dim">Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
 }
 /** The panel on the left while building. It slides away. */
 function Yard() {
@@ -283,7 +283,21 @@ function Yard() {
 }
 /** Credits and stones in the top bar. */
 export function Purse() {
-  const { bp, sv, sid } = usePick('bp', 'sv', 'sid'), s = useScenario(), spent = cost(bp), n = stones(bp); if (modeOf(sid) === 'survival') return <p className="purse"><Icon n="coin" size={18} /><b className="num">{Math.floor(sv?.credits ?? 0)}</b> credits<span className="dim"> {sv?.stones ?? 0} stones left</span><span className={bp.units.length >= (s.crew ?? 99) ? 'warm' : 'dim'}> {bp.units.length} of {s.crew} defenders</span></p>;
+  const { bp, sv, sid } = usePick('bp', 'sv', 'sid'), s = useScenario();
+  if (modeOf(sid) === 'survival') return <p className="purse"><Icon n="coin" size={18} /><b className="num">{Math.floor(sv?.credits ?? 0)}</b> credits<span className="dim"> {sv?.stones ?? 0} stones left</span><span className={bp.units.length >= (s.crew ?? 99) ? 'warm' : 'dim'}> {bp.units.length} of {s.crew} defenders</span></p>;
+  if (sid === 'sandbox') {
+    const attack = attackCost(s), defense = defenseCost(bp);
+    return <p className="purse siege-costs" aria-live="polite" aria-atomic="true">
+      <span title={`${attack.troops} credits for troops + ${attack.engines} for engines and crew across all waves`}>
+        <i className="team-diamond" aria-hidden="true"/>Attackers <b className="num">{attack.total}</b> credits
+      </span>
+      <span title={`${defense.troops} credits for troops + ${defense.construction} for pieces and fastenings. Terrain is free.`}>
+        <i className="team-circle" aria-hidden="true"/>Defenders <b className="num">{defense.total}</b> credits
+      </span>
+      <span className="dim">{bp.pieces.length} pieces</span>
+    </p>;
+  }
+  const spent = cost(bp), n = stones(bp);
   if (s.budget === null) return <p className="purse"><b className="num">{bp.pieces.length}</b> pieces<span className="dim"> worth {spent} credits</span></p>;
   const left = s.budget - spent, over = left < 0, rock = Number.isFinite(s.stoneSupply) && s.allowed.some(isStone);
   return <div className="purse" title={`Spent ${spent} of ${s.budget}. The second star needs ${s.thrift} or less.`}><p className={over ? 'bad' : ''}><b className="num">{Math.abs(left)}</b> {over ? 'credits over' : 'credits left'}<span className="dim budget-spent"> · {spent}/{s.budget} spent</span>{rock && <span className={n > s.stoneSupply ? 'bad' : 'dim'}> {Math.max(0, s.stoneSupply - n)} stones</span>}{s.crew !== undefined && <span className={bp.units.length > s.crew ? 'bad' : 'dim'}> {bp.units.length} of {s.crew} defenders</span>}</p><div className="bar"><i className={over ? 'bad' : spent <= s.thrift ? 'good' : 'warm'} style={{ width: `${Math.min(100, (spent / s.budget) * 100)}%` }} /><u style={{ left: `${(s.thrift / s.budget) * 100}%` }} /></div></div>;

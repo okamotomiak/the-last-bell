@@ -6,7 +6,7 @@ import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } fro
 import { meaning, typing, onControl } from '../keys.ts';
 import { brushPart, shiftParts, tiltPart, turnPart, mirror, type Change } from '../workshopEdits.ts';
 import type { Grip } from './partHandles.ts';
-import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
+import { lockedCastle, canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
 import { buildLock, constructionIssue, priceOf, priceText, tieLock } from '../../sim/village.ts';
 import { modeOf, useGame } from '../store.ts';
@@ -412,7 +412,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   }
   function blocked(plan: TrapPlan) {
     if (yardSc && (plan.pieces.some(p => !yardSc.allowed.includes(buildKind(p))) ||
-        (yardSc.fixed && plan.fastenings.length))) return 'Unavailable in this yard';
+        (lockedCastle(yardSc) && plan.fastenings.length))) return 'Unavailable in this yard';
     const lock = supplies && buildLock(plan, supplies.known);
     if (lock) return 'Needs ' + lock.name + ' in Ideas';
   }

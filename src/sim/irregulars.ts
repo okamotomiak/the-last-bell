@@ -1,0 +1,301 @@
+// The raiders with a trade of their own, all on foot: the sapper, the grappler, the powder goblin, the siege giant and the necromancer.
+// Each is a short list of steps kept in mem, so a moment later anyone can see what stage they were at. A brain here returns true while
+// it has them busy, and false to let the ordinary raider or guard carry on. See "Reinforcements" in DESIGN.md.
+import type { V3 } from './model.ts';
+import { label } from './model.ts';
+import { ANIM, HZ } from './tune.ts';
+import { ballistic, clamp, v, yawQ, qo, wrap } from './math.ts';
+import { isPiece, type Body } from './sim.ts';
+import { nearest } from './raiders.ts';
+import { fallHurts } from './zombear.ts';
+import { able, type Person, type Units } from './units.ts';
+
+/** What the recording shows them doing. The codes are free ones that mean something else on other people. */
+export const DOES = { crawl: ANIM.wall, cast: ANIM.roof, rope: ANIM.work, knife: ANIM.crank, flip: ANIM.leap, ring: ANIM.wall, fuse: ANIM.wall, lift: ANIM.wall, hold: ANIM.work, hurl: ANIM.roof } as const;
+/** Ticks each takes. A blow, a throw or a release falls at 55% of its own. */
+export const TAKES = { cast: 84, knife: 66, alight: 48, fuse: 60, lift: 130, hurl: 76, ring: 170, cut: 50 } as const;
+const HIT = .55, KNIVES = 3, BLAST = 2.7, SPOT = 1.05, CLIMB = 1.05;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+const step = (us: Units, u: Person, s: string) => { u.mem.step = s; u.mem.from = us.sim.tick; };
+const busy = (u: Person) => { u.mem.job = 'own'; };
+/** How far through a deed of so many ticks they are, drawn as such. */
+const deed = (us: Units, u: Person, pose: number, ticks: number) => { const k = us.sim.tick - Number(u.mem.from), p = k / ticks; u.pose = pose; u.poseT = Math.min(.99, p); return k; };
+/** The first solid thing under a point, people and traps aside. */
+export function under(us: Units, x: number, y: number, z: number, most = 30): { y: number; b?: Body } | null {
+  const S = us.sim, h = S.w.castRay(new S.R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), most, true, undefined, undefined, undefined, undefined, c => { const o = S.bodyOf(c); return !o || (o.kind !== 'unit' && o.kind !== 'ladder' && o.kind !== 'trap' && o.kind !== 'bolt'); });
+  return h && { y: y - h.timeOfImpact, b: S.bodyOf(h.collider) };
+}
+/** Off the ground: nothing holds them down and nothing bumps into them until they let go. topple sees to that too. */
+export function lift(u: Person) { u.mem.ride = 'air'; u.climb = null; u.goal = null; u.b.rb.setGravityScale(0, true); u.b.col.setCollisionGroups(0); u.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+export function land(us: Units, u: Person) { u.mem.ride = null; u.mem.job = undefined; u.pose = 0; u.b.rb.setGravityScale(1, true); u.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.b.col.setCollisionGroups(0x0001ffff); u.path = []; u.goal = null; u.plannedAt = -1; u.next = us.sim.tick; u.mem.chose = undefined; u.px = u.x; u.pz = u.z; }
+const place = (u: Person, p: V3) => { u.b.rb.setTranslation({ x: p[0], y: p[1], z: p[2] }, true); u.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.b.rb.setRotation(qo(yawQ(u.yaw)), true); u.x = p[0]; u.y = p[1]; u.z = p[2]; u.vx = u.vz = 0; };
+
+/** Well above the bare ground, stairs or no stairs. */
+const upThere = (us: Units, o: Person) => { const n = us.sim.nav, c = n.cell(o.x, o.z); return us.feet(o) > (c < 0 ? 0 : n.base[c]) + 1.1; };
+
+// ---- the sapper ----
+/** How much would come down with this post: what lies on its top, and who stands there, shared among everything that holds it up. */
+export function burden(us: Units, b: Body): number {
+  const S = us.sim, c = S.pos(b), top: V3 = [c[0], c[1] + b.dims[1] / 2, c[2]], up = (k: Body) => k.kind === 'log' && Math.abs(S.rotation(k)[0]) + Math.abs(S.rotation(k)[2]) < .2 && k.dims[1] > 1; let sum = 0;
+  for (const k of S.bodies) {
+    if (k === b || k.gone || k.frame || !isPiece(k) || up(k)) continue; const p = S.pos(k); if (p[1] < top[1] - .2 || Math.hypot(p[0] - top[0], p[2] - top[2]) > Math.max(...k.dims)) continue;
+    const q = nearest(S, k, top); if (Math.hypot(q[0] - top[0], q[1] - top[1], q[2] - top[2]) > .3) continue;
+    const props = S.bodies.filter(o => !o.gone && !o.frame && o !== k && isPiece(o) && (up(o) || o.kind === 'stone')).filter(o => { const e = S.pos(o), t: V3 = [e[0], e[1] + o.dims[1] / 2, e[2]], n = nearest(S, k, t); return t[1] < p[1] + .2 && Math.hypot(n[0] - t[0], n[1] - t[1], n[2] - t[2]) < .3; }).length || 1;
+    const on = us.list.filter(o => o.side !== 'raid' && able(o) && upThere(us, o) && Math.hypot(o.x - top[0], o.z - top[2]) < 1.8).length;
+    sum += (1 + on) / (props * props);
+  }
+  return sum;
+}
+/** Picks the post that most depends on and goes at it with the pick. The blows themselves are the axeman's: the same wear, the same fall. */
+export function sap(us: Units, u: Person): boolean {
+  const S = us.sim, t = S.tick, W = us.war; if (u.mem.job === 'chop') { const b = S.body(u.mem.piece as string); if (b && !b.gone && (!b.shifted || u.mem.lean)) return true; u.mem.job = ''; u.mem.retry = t + 60; us.note(u, 'breach', 'Watching what falls'); return true; }
+  if (t < Number(u.mem.retry ?? 0)) return false; u.mem.retry = t + 150 + u.seed % 30;
+  const comp = W.at(u); let best = .2, pick: { b: Body; c: number } | undefined;
+  const posts = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind === 'log' && b.fire < .3 && b.dims[1] > 1 && Math.abs(S.pos(b)[1] - b.dims[1] / 2) < .25).map(b => ({ b, d: Math.hypot(S.pos(b)[0] - u.x, S.pos(b)[2] - u.z) })).filter(k => k.d < 24).sort((a, b) => a.d - b.d).slice(0, 24);
+  for (const { b, d } of posts) { const w = burden(us, b) - d * .012; if (w <= best) continue; const p = S.pos(b), l = Math.max(d, .01), c = W.beside(u, b, [p[0] + (u.x - p[0]) / l, 0, p[2] + (u.z - p[2]) / l], k => W.comp[k] === comp); if (c < 0) continue; best = w; pick = { b, c }; }
+  if (!pick) return false; const { b, c } = pick;
+  u.mem.job = 'chop'; u.mem.piece = b.id; u.mem.chose = t; u.mem.lean = +b.shifted; /* one that leans may still hold the rest up */ us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: .15, why: `Going for ${label(b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(b.id)}, which holds the rest up`); return true;
+}
+
+// ---- the grappler ----
+/** Somewhere to throw the hook: an edge high up with nobody close by, and the ground under it. */
+function hold(us: Units, u: Person): { hook: V3; foot: V3 } | null {
+  const S = us.sim, n = S.nav, comp = us.war.at(u), marks: V3[] = [];
+  for (const o of us.list) if (o.side !== u.side && able(o) && upThere(us, o) && far(o, u) < 24) marks.push([o.x, us.feet(o), o.z]);
+  marks.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)); marks.length = Math.min(marks.length, 6);
+  // the top of any wall in the way will do too, the nearest first
+  const tops: V3[] = []; if (!us.war.reach(u)) for (const b of S.bodies) if (!b.gone && !b.frame && !b.shifted && b.side !== 'raid' && (b.kind === 'board' || b.kind === 'stone')) { const p = S.pos(b), y = p[1] + Math.min(...b.dims) / 2; if (y > 1.3 && y < 6.5 && Math.hypot(p[0] - u.x, p[2] - u.z) < 20 && Math.abs((under(us, p[0], y + .5, p[2], .6)?.y ?? 99) - y) < .06) tops.push([p[0], y, p[2]]); }
+  marks.push(...tops.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)).slice(0, 10));
+  // farther along the same wall as well: right beside a sentry is no place to come up
+  for (const m of [...marks]) for (let k = 0; k < 8; k++) for (const d of [1.5, 2.6]) { const x = m[0] + Math.sin(k * Math.PI / 4) * d, z = m[2] + Math.cos(k * Math.PI / 4) * d, h = under(us, x, m[1] + .6, z, 1.1); if (h && Math.abs(h.y - m[1]) < .3) marks.push([x, h.y, z]); }
+  let best = 1e9, out: { hook: V3; foot: V3 } | null = null;
+  for (const m of marks) for (let k = 0; k < 16; k++) {
+    const dx = Math.sin(k * Math.PI / 8), dz = Math.cos(k * Math.PI / 8); let edge = -1;
+    for (let d = .15; d < 4; d += .15) { const h = under(us, m[0] + dx * d, m[1] + .6, m[2] + dz * d, 1.1); if (!h || Math.abs(h.y - m[1]) > .45) { edge = h && h.y > m[1] + .45 ? -1 : d - .15; break; } }
+    if (edge < 0) continue; const hook: V3 = [m[0] + dx * edge, m[1], m[2] + dz * edge], foot: V3 = [0, 0, 0]; let c = -1;
+    for (let d = .4; d < 1.3; d += .1) { foot[0] = hook[0] + dx * d; foot[2] = hook[2] + dz * d; c = n.cell(foot[0], foot[2]); if (c >= 0 && !n.blocked[u.size][c] && us.war.comp[c] === comp) break; }
+    if (c < 0 || n.blocked[u.size][c] || us.war.comp[c] !== comp || m[1] - n.height[c] < 1.2 || m[1] - n.height[c] > 7) continue;
+    if (us.list.some(o => o.side !== u.side && able(o) && Math.hypot(o.x - hook[0], o.y - o.hh - o.r - hook[1], o.z - hook[2]) < SPOT + .2)) continue;
+    const s = Math.hypot(foot[0] - u.x, foot[2] - u.z) + edge * .6; if (s < best && under(us, hook[0], hook[1] + .3, hook[2], .8)?.b /* bare rock gives the hook nothing to hold */ && S.shots.sees([foot[0], n.height[c] + 1.2, foot[2]], [foot[0], m[1] + .2, foot[2]])) { best = s; foot[1] = n.height[c]; out = { hook, foot }; }
+  }
+  return out;
+}
+/** On her belly nobody sees her from farther off than an arm's length. */
+export const unseen = (o: Person, from: { x: number; z: number }) => o.mem.sly === 1 && far(o, from) > SPOT;
+const shown = (us: Units, u: Person) => { u.mem.sly = 0; u.mem.seen = us.sim.tick; };
+const fly = (us: Units, u: Person, what: 'hook', to: V3) => us.sim.shots.toss(u.id, u.side, us.eye(u), to, .7, what);
+/** How far from the wall she hangs, and how much of the climb is left when her hands are on the edge and she pushes herself up on it. */
+const OFF = .55, PRESS = 1.45;
+/** From no higher than this she lets go and turns over backwards, and how fast she pushes herself up and off for it. */
+const FLIP = 2.4, HOP = 1.6;
+export function grapple(us: Units, u: Person): boolean {
+  const S = us.sim, t = S.tick, m = u.mem, away = u.state === 'retreat'; let s = m.step as string | undefined;
+  if ((s === 'rope' || s === 'flip') && !m.ride) { s = undefined; m.step = null; m.retry = t + 240; } // she fell off it
+  if (s === 'flip') { // the way out is even, a little quicker at first, or she would brush the edge
+    const g = S.T.gravity, h = +m.fall!, all = Math.round((HOP + Math.sqrt(HOP * HOP + 2 * g * h)) / g * HZ), k = t - Number(m.from), c = Math.min(1, k / all), w = 1 - (1 - c) ** 1.6, at = k / HZ; u.pose = DOES.flip; u.poseT = c * .499; us.note(u, 'ladder', 'Letting go of the wall');
+    place(u, [mix(+m.ax!, +m.bx!, w), Math.max(+m.ay! - h, +m.ay! + HOP * at - g * at * at / 2), mix(+m.az!, +m.bz!, w)]); if (c < 1) return true; land(us, u); step(us, u, 'alight'); return true;
+  }
+  if (s === 'alight') { const k = t - Number(m.from); if (k >= TAKES.alight || us.foe(u, 1.35)) { m.step = null; m.dir = 0; m.retry = t + 9e5; return false; } busy(u); us.root(u); u.pose = DOES.flip; u.poseT = .5 + .49 * k / TAKES.alight; us.note(u, 'ladder', 'Back on the ground'); return true; }
+  if (away && s !== 'rope') { m.sly = 0; return false; }
+  const near = us.list.some(o => o.side !== u.side && able(o) && far(o, u) < SPOT && Math.abs(o.y - u.y) < 1.4);
+  if (s === 'cast') {
+    busy(u); us.root(u); const k = deed(us, u, DOES.cast, TAKES.cast), hook: V3 = [+m.hx!, +m.hy!, +m.hz!]; u.face = hook; if (k === 1) shown(us, u);
+    if (k === Math.round(TAKES.cast * HIT)) { fly(us, u, 'hook', hook); S.emit('climb', u.id, `${label(u.id)} threw a hook up to the wall`, us.at(u)); }
+    if (k >= TAKES.cast + 12) { const b = under(us, hook[0], hook[1] + .3, hook[2], .8)?.b; m.on = b?.id ?? null; m.sawn = 0; if (!b) { m.step = null; m.retry = t + 200; return true; } u.yaw = Math.atan2(hook[0] - u.x, hook[2] - u.z); lift(u); m.job = 'own'; step(us, u, 'rope'); m.top = hook[1] + u.hh + u.r + .03; }
+    us.note(u, 'ladder', 'Throwing a hook'); return true;
+  }
+  if (s === 'rope') {
+    const hook: V3 = [+m.hx!, +m.hy!, +m.hz!], down = m.dir === -1, ground = S.floor(+m.fx!, +m.fz!, .5) + u.hh + u.r + .03, v0 = CLIMB * u.limp / HZ, out = Math.atan2(hook[0] - +m.fx!, hook[2] - +m.fz!); u.yaw = out;
+    if (down && u.y - ground < FLIP && u.y - ground > 1.1) { // room behind her to come down in?
+      for (const d of [1.35, 1]) { const x = hook[0] - Math.sin(out) * d, z = hook[2] - Math.cos(out) * d, c = S.nav.cell(x, z); if (c < 0 || S.nav.blocked[u.size][c] || Math.abs(S.nav.height[c] - (ground - u.hh - u.r)) > .3 || !S.shots.sees([x, ground, z], [x, u.y + .6, z])) continue; [m.ax, m.ay, m.az] = [u.x, u.y, u.z]; m.bx = x; m.bz = z; m.fall = u.y - ground; step(us, u, 'flip'); return true; }
+    }
+    if (!down && u.y >= +m.top! - .02) { // up on the edge and in
+      const y = +m.top! - u.hh - u.r, deep = m.deep ??= [.5, .35, .2].find(k => Math.abs((under(us, hook[0] + Math.sin(out) * (k + .1), y + .5, hook[2] + Math.cos(out) * (k + .1), 1)?.y ?? 99) - y) < .15) ?? .1; // no farther than the wall is thick
+      const d = Math.hypot(u.x - (hook[0] + Math.sin(out) * +deep), u.z - (hook[2] + Math.cos(out) * +deep)); u.pose = DOES.rope; u.poseT = .9 + .09 * clamp(1 - d / (OFF + +deep), 0, 1);
+      if (d < .04) { land(us, u); step(us, u, 'top'); us.note(u, 'fight', 'Over the wall'); return true; }
+      const q = Math.min(d, .9 / HZ); place(u, [u.x + Math.sin(out) * q, +m.top!, u.z + Math.cos(out) * q]); return true;
+    }
+    const y = down ? Math.max(ground, u.y - v0 * 1.7) : Math.min(+m.top!, u.y + v0); { const q = 1 - .2 * u.limp; place(u, [hook[0] - Math.sin(out) * OFF + (u.x - hook[0] + Math.sin(out) * OFF) * q, y, hook[2] - Math.cos(out) * OFF + (u.z - hook[2] + Math.cos(out) * OFF) * q]); } u.pose = DOES.rope; const rise = +m.top! - y; u.poseT = rise < PRESS ? .8 + .099 * (1 - rise / PRESS) : (y * .62 % 1 + 1) % 1 * .78; us.note(u, 'ladder', down ? 'Going back down the rope' : 'Climbing the rope');
+    if (down && y <= ground + .01) { land(us, u); m.step = null; m.dir = 0; m.retry = t + 9e5; } return true;
+  }
+  if (s === 'top') {
+    if (u.b.rb.linvel().y < -.8) { m.throwing = null; m.ready = t + 25; busy(u); us.root(u); u.pose = DOES.rope; u.poseT = .997; us.note(u, 'fight', 'Dropping inside'); return true; } // no knives on the way down
+    return knives(us, u);
+  }
+  if (u.side === 'home') return knives(us, u);
+  // on the way there: upright while nobody is about, then on elbows and knees
+  if (near || m.job === 'fight') { shown(us, u); return false; }
+  const seen = t - Number(m.seen ?? -999) < 150, danger = us.list.some(o => o.side !== u.side && able(o) && far(o, u) < 15);
+  if (s !== 'sneak') { if (t < Number(m.retry ?? 0)) { m.sly = 0; return false; } m.retry = t + 90; const h = hold(us, u); if (!h) return false; m.deep = undefined; [m.hx, m.hy, m.hz] = h.hook; [m.fx, , m.fz] = h.foot; step(us, u, 'sneak'); }
+  busy(u); m.sly = +(danger && !seen); us.go(u, { x: +m.fx!, z: +m.fz!, r: .2, why: 'Creeping to the wall' }, {}); u.face = null;
+  us.note(u, 'seek', m.sly ? 'Creeping up unseen' : 'Making for the wall'); if (m.sly) { u.pose = DOES.crawl; u.slow = Math.min(u.slow, .55); }
+  if (Math.hypot(u.x - +m.fx!, u.z - +m.fz!) < .4) { us.go(u, null); if (us.list.some(o => o.side !== u.side && able(o) && Math.hypot(o.x - +m.hx!, o.z - +m.hz!) < SPOT)) { us.root(u); u.pose = m.sly ? DOES.crawl : 0; us.note(u, 'wait', 'Waiting for the sentry to pass'); if (t - Number(m.from) > 1500) m.step = null; return true; } step(us, u, 'cast'); }
+  else if (t - Number(m.from) > 2400 || (u.plannedAt > 0 && !u.ok && t - Number(m.from) > 200)) { m.step = null; m.retry = t + 300; m.sly = 0; return false; }
+  return true;
+}
+/** Three knives and no more. Each throw gives her away for a moment. */
+function knives(us: Units, u: Person): boolean {
+  const S = us.sim, t = S.tick, m = u.mem, left = KNIVES - Number(m.thrown ?? 0), home = u.side === 'home';
+  if (us.foe(u, 1.35, o => o.state !== 'retreat')) { m.throwing = null; m.sly = 0; if (home) return false; const f = us.foe(u, 1.35, o => o.state !== 'retreat')!; busy(u); us.root(u); u.face = us.at(f); us.note(u, 'fight', `Fighting ${us.name(f)}`); us.swing(u, 58, ANIM.strike, () => { if (far(u, f) < 1.4 && f.state !== 'down' && S.rand(t, u.i + 60) < .42) us.hurt(f, 1, u.id, `Struck by ${us.name(u)}`, 'cut'); }, f); return true; }
+  if (m.throwing) {
+    const f = us.find(m.throwing as string); if (!f || !able(f)) { m.throwing = null; return true; } busy(u); us.root(u); u.face = us.at(f); const k = deed(us, u, DOES.knife, TAKES.knife); us.note(u, 'shoot', `Throwing a knife at ${us.name(f)}`); if (k === 1) shown(us, u);
+    if (k === Math.round(TAKES.knife * HIT)) { m.thrown = Number(m.thrown ?? 0) + 1; const from = us.eye(u), to: V3 = [f.x + f.vx * .3, f.y + .25, f.z + f.vz * .3], miss = (n: number) => (S.rand(t + u.i, n) - .5) * .07 * far(u, f); S.shots.toss(u.id, u.side, from, [to[0] + miss(3), to[1] + miss(5), to[2] + miss(7)], Math.max(.2, Math.hypot(to[0] - from[0], to[2] - from[2]) / 15), 'knife'); }
+    if (k >= TAKES.knife) { m.throwing = null; m.ready = t + 70; } return true;
+  }
+  m.sly = +(t - Number(m.seen ?? -999) > 90 && !us.foe(u, 1.2));
+  if (left > 0 && t >= Number(m.ready ?? 0)) {
+    const alone = (o: Person) => us.list.filter(k => k !== o && k.side === o.side && able(k) && far(k, o) < 2.5).length, f = us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && o.state !== 'retreat' && o.type !== 'captain' && far(o, u) < 9 && far(o, u) > 1.2 && !unseen(o, u) && S.shots.sees(us.eye(u), [o.x, o.y + .25, o.z])).sort((a, b) => alone(a) - alone(b) || far(a, u) - far(b, u))[0];
+    if (f) { m.throwing = f.id; m.from = t; busy(u); return true; }
+  }
+  if (home) { if (m.sly) { const d = Math.hypot(u.x - u.home[0], u.z - u.home[2]); if (d < .6 && !us.foe(u, 7)) { us.root(u); u.pose = DOES.crawl; us.note(u, 'guard', 'Lying low'); return true; } } return false; }
+  busy(u); us.root(u); u.pose = m.sly ? DOES.crawl : 0;
+  if (us.war.at(u) === us.war.home || us.war.reach(u)) { m.step = null; m.retry = t + 9e5; m.sly = 0; return false; } // stairs: on to the bell
+  const f = us.list.filter(o => o.side !== u.side && able(o) && Math.abs(us.feet(o) - us.feet(u)) < .5 && far(o, u) < 6).sort((a, b) => far(a, u) - far(b, u))[0];
+  if (f && t - Number(m.from) < 1200) { const h = under(us, u.x + (f.x - u.x) / far(f, u) * .5, u.y, u.z + (f.z - u.z) / far(f, u) * .5, 2); if (h && Math.abs(h.y - us.feet(u)) < .3) { u.seat = [f.x, 0, f.z]; u.hold = 0; } us.note(u, 'fight', `After ${us.name(f)}`); return true; }
+  u.seat = null; if (t - Number(m.from) > 240) { // nobody left up here: back down the way she came
+    const d = Math.hypot(+m.fx! - u.x, +m.fz! - u.z); if (S.body(m.on as string) && d < 6) { u.y = +m.top!; m.dir = -1; lift(u); step(us, u, 'rope'); return true; } }
+  us.note(u, 'wait', 'Crouching on the wall'); return true;
+}
+/** Somebody at the top with a blade saws through the rope. */
+export function sawRope(us: Units, u: Person): boolean {
+  if (u.mem.job === 'fight') return false; const S = us.sim;
+  const o = us.list.find(o => o.side !== u.side && o.mem.step === 'rope' && o.mem.ride && Math.hypot(+o.mem.hx! - u.x, +o.mem.hz! - u.z) < 5 && Math.abs(us.feet(u) - +o.mem.hy!) < .6); if (!o) return false;
+  const d = Math.hypot(+o.mem.hx! - u.x, +o.mem.hz! - u.z), p: V3 = [+o.mem.hx!, +o.mem.hy!, +o.mem.hz!]; u.face = p;
+  if (d > 1.1) { const h = under(us, u.x + (p[0] - u.x) / d * .5, u.y, u.z + (p[2] - u.z) / d * .5, 2); if (!h || Math.abs(h.y - us.feet(u)) > .4) return false; u.seat = [p[0], 0, p[2]]; us.note(u, 'fight', 'Running to cut the rope'); return true; }
+  u.seat = null; us.root(u); us.note(u, 'fight', 'Cutting the rope'); us.swing(u, TAKES.cut, ANIM.strike, () => { o.mem.sawn = Number(o.mem.sawn ?? 0) + 1; S.emit('chop', u.id, `${us.name(u)} is cutting the rope`, p, { other: o.id }); }); return true;
+}
+
+// ---- the powder goblin ----
+export function rush(us: Units, u: Person): boolean {
+  const S = us.sim, t = S.tick, m = u.mem; if (m.blown || u.state === 'retreat') return false;
+  if (m.step === 'fuse') {
+    const k = deed(us, u, DOES.fuse, TAKES.fuse); busy(u); us.root(u); us.note(u, 'breach', 'The fuse is burning'); if (k < TAKES.fuse) return true;
+    m.blown = 1; m.step = null; const p: V3 = [u.x, us.feet(u) + .6, u.z]; S.emit('blast', u.id, `${label(u.id)} blew up`, p, { power: 1 });
+    for (const o of [...us.list]) { if (o === u || o.b.gone || o.state === 'down' || o.mem.hidden) continue; const d = Math.hypot(o.x - p[0], (o.y - p[1]) * .7, o.z - p[2]); if (d > BLAST || !S.shots.sees(p, [o.x, o.y, o.z])) continue; const n = 1 - d / BLAST; us.hurt(o, n > .45 ? 2 : 1, u.id, 'Caught in the blast', 'blow', undefined, [o.x - p[0], 0, o.z - p[2]]); if (o.hp > 0) { us.push(o, [o.x - p[0], 0, o.z - p[2]], 2 + 2.6 * n, u.id); if (n > .3) us.topple(o, 'Blown off their feet', u.id); } }
+    for (const b of [...S.bodies]) { if (b.gone || b.frame || b.kind === 'unit' || b.kind === 'trap' || b.kind === 'bell') continue; const q = nearest(S, b, p), d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d < 1.5) { if (b.shifted) b.rb.applyImpulse(v([(q[0] - p[0]) * b.rb.mass() * 1.5, b.rb.mass() * 1.2, (q[2] - p[2]) * b.rb.mass() * 1.5]), true); S.damage(b, (b.kind === 'stone' ? .22 : .55) * (1 - d / 2.2), u.id, 'Blown up', q); } }
+    us.hurt(u, 99, u.id, 'Blown up by its own keg', 'burn'); return true;
+  }
+  const reach = u.side === 'home' ? 9 : 40, crowd = (o: Person) => us.list.filter(k => k.side !== u.side && able(k) && !k.mem.ride && far(k, o) < 2).length;
+  if ((t + u.i) % 12 === 0 || !m.mark) { let best = -1e9, f: Person | undefined; for (const o of us.list) { if (o.side === u.side || !able(o) || o.mem.ride || o.mem.hidden || unseen(o, u) || far(o, u) > reach || us.perched(o)) continue; const s = crowd(o) * 5 - far(o, u); if (s > best) { best = s; f = o; } } m.mark = f?.id ?? null; }
+  const f = m.mark ? us.find(m.mark as string) : undefined; if (!f || !able(f)) return false; busy(u);
+  const n = S.nav, W = us.war; let x = f.x, z = f.z; if (!W.reach(u) && u.side === 'raid') { const c = n.path(u.x, u.z, f.x, f.z, .8, u.size, u.seed, { through: () => 1 }); if ((t + u.i) % 45 === 0 || m.ax === undefined) { const i = c.cells.findIndex(k => n.blocked[u.size][k]); const k = i > 0 ? c.cells[i - 1] : c.cells.at(-1); if (k !== undefined) { m.ax = n.x(k); m.az = n.z(k); } } if (m.ax !== undefined) { x = +m.ax!; z = +m.az!; } }
+  us.go(u, { x, z, r: .5, why: 'Running at the crowd' }, { fear: 0 }); u.face = null; us.note(u, 'seek', `Running at ${us.name(f)}`);
+  const d = far(f, u), stuck = Math.hypot(u.x - x, u.z - z) < .7; if ((d < 1.7 && Math.abs(f.y - u.y) < 1.5) || (stuck && far({ x, z }, f) > .7)) { us.go(u, null); step(us, u, 'fuse'); S.emit('smoulder', u.id, `${label(u.id)} lit its fuse`, us.at(u)); }
+  return true;
+}
+
+// ---- the siege giant ----
+const PALMS = 1.05, CHEST = 2.35, OVER = 4.5;
+const loose = (us: Units, b: Body) => { const S = us.sim; if (b.gone || b.frame || b.fire > .1 || (b.kind !== 'stone' && b.kind !== 'boulder') || (b.kind === 'stone' && !b.shifted) || S.rigged(b)) return false; const p = S.pos(b), m = b.rb.mass(); return m > 25 && m < 1300 && p[1] < 1.1 + S.floor(p[0], p[2], .5) && Math.hypot(...Object.values(b.rb.linvel()) as [number, number, number]) < .6 && !S.links.some(l => l.a === b || l.b === b); };
+const claimed = (us: Units, u: Person, id: string) => us.list.some(o => o !== u && o.type === 'siegeGiant' && o.mem.stone === id && !o.b.gone && o.state !== 'down');
+/** Whatever is in its hands goes wherever they are. */
+function carry(us: Units, u: Person, b: Body, p: number, hurl = 0) {
+  const e = (x: number) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); }, y0 = b.dims[1] / 2 + .05, lap = e((p - .3) / .3), chest = e((p - .62) / .3), up = e(hurl / .42), out = e((hurl - .42) / .13);
+  const h = y0 + (1.15 - y0) * lap + (CHEST - 1.15) * chest + (OVER - CHEST) * up - .3 * out, f = PALMS + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out, x = u.x + Math.sin(u.yaw) * f, z = u.z + Math.cos(u.yaw) * f, y = us.feet(u) + h;
+  b.rb.setTranslation({ x, y, z }, true); b.rb.setLinvel({ x: u.vx, y: 0, z: u.vz }, true); b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+}
+/** Lets go of it, wherever it is. Everything that ends a lift ends here, so a stone is never in two places. */
+export function unhand(us: Units, u: Person, vel?: V3) {
+  const b = us.sim.body(u.mem.stone as string); if (b && !b.gone && u.mem.holds) { b.rb.setGravityScale(1, true); b.col.setCollisionGroups(Number(u.mem.groups)); b.rb.setLinvel(vel ? v(vel) : { x: 0, y: -.5, z: 0 }, true); if (vel) b.rb.setAngvel({ x: 2.5 * Math.cos(u.yaw), y: 0, z: -2.5 * Math.sin(u.yaw) }, true); b.shifted = true; }
+  u.mem.holds = 0; u.mem.stone = null; u.mem.step = null;
+}
+export function quarry(us: Units, u: Person): boolean {
+  const S = us.sim, t = S.tick, m = u.mem, s = m.step, b = m.stone ? S.body(m.stone as string) : undefined;
+  if (m.stone && (!b || b.gone)) { m.holds = 0; m.stone = m.step = null; } if (u.state === 'retreat') { unhand(us, u); return false; }
+  if (s === 'lift' && b) {
+    const k = deed(us, u, DOES.lift, TAKES.lift), p = k / TAKES.lift; busy(u); us.root(u); u.face = null; us.note(u, 'breach', `Lifting ${label(b.id)}`);
+    if (!m.holds && p >= .3) { if (!loose(us, b)) { m.stone = m.step = null; return true; } m.holds = 1; m.groups = b.col.collisionGroups(); b.col.setCollisionGroups(0); b.rb.setGravityScale(0, true); b.rb.setEnabledRotations?.(true, true, true, true); }
+    if (m.holds) carry(us, u, b, p); if (k >= TAKES.lift) step(us, u, 'aim'); return true;
+  }
+  if (s === 'aim' && b) {
+    busy(u); u.pose = DOES.hold; u.poseT = 0; carry(us, u, b, 1); us.root(u); const to = target(us, u); if (!to) { if (t - Number(m.from) > 300) unhand(us, u); us.note(u, 'breach', 'Looking for a wall to throw at'); return true; }
+    [m.tx, m.ty, m.tz] = to; const by = wrap(Math.atan2(to[0] - u.x, to[2] - u.z) - u.yaw); u.face = to; us.note(u, 'breach', 'Taking aim'); if (Math.abs(by) < .12) step(us, u, 'hurl'); return true;
+  }
+  if (s === 'hurl' && (b || !m.holds)) {
+    const k = deed(us, u, DOES.hurl, TAKES.hurl), p = k / TAKES.hurl; busy(u); us.root(u); u.face = [+m.tx!, 0, +m.tz!]; us.note(u, 'breach', 'Throwing a stone');
+    if (b && m.holds) { carry(us, u, b, 1, p); if (k >= Math.round(TAKES.hurl * HIT)) { const a = S.pos(b), to: V3 = [+m.tx!, +m.ty!, +m.tz!], d = Math.hypot(to[0] - a[0], to[2] - a[2]); unhand(us, u, ballistic(a, to, Math.max(.45, d / 12), S.T.gravity)); m.step = 'hurl'; S.emit('fired', u.id, `${label(u.id)} threw ${label(b.id)}`, a, { other: b.id }); } }
+    if (k >= TAKES.hurl) { m.step = null; m.retry = t + 50; } return true;
+  }
+  if (u.side === 'raid' ? u.mem.job === 'fight' : us.foe(u, 2.1, o => o.state !== 'retreat')) return stamp(us, u);
+  if (us.foe(u, 2, o => o.state !== 'retreat' && !o.mem.ride)) return stamp(us, u);
+  if (u.side === 'home' && !us.list.some(o => o.side === 'raid' && able(o) && far(o, u) < 26)) return false;
+  if (s !== 'fetch' && t >= Number(m.retry ?? 0)) {
+    m.retry = t + 40; let best = 13, f: Body | undefined; for (const k of S.bodies) { if (!loose(us, k) || claimed(us, u, k.id)) continue; const p = S.pos(k), d = Math.hypot(p[0] - u.x, p[2] - u.z) - Math.min(2, k.rb.mass() / 250); const c = S.nav.cell(p[0], p[2]); if (d < best && c >= 0 && (us.war.comp[S.nav.nearestFree(c, u.size)] === us.war.at(u) || d < 2.2)) { best = d; f = k; } }
+    if (f) { m.stone = f.id; step(us, u, 'fetch'); }
+  }
+  if (m.step === 'fetch' && m.stone) {
+    const k = S.body(m.stone as string)!; if (!loose(us, k) || t - Number(m.from) > 900) { m.stone = m.step = null; return true; } busy(u); const p = S.pos(k), d = Math.hypot(p[0] - u.x, p[2] - u.z), a = Math.atan2(p[0] - u.x, p[2] - u.z); u.face = p; us.note(u, 'breach', `Going for ${label(k.id)}`);
+    if (d > PALMS + .45) { us.go(u, { x: p[0] - Math.sin(a) * PALMS, z: p[2] - Math.cos(a) * PALMS, r: .35, why: `Going for ${label(k.id)}` }, {}); if (d < 1.9 && Math.hypot(u.vx, u.vz) < .1 && t - Number(m.from) > 60) u.seat = [p[0], 0, p[2]]; }
+    else { u.seat = null; us.go(u, null); us.root(u); if (Math.abs(wrap(a - u.yaw)) < .2) step(us, u, 'lift'); } return true;
+  }
+  u.seat = null; return false;
+}
+/** Bare hands and feet for whoever comes too near. */
+function stamp(us: Units, u: Person): boolean {
+  const f = us.foe(u, 2.1, o => o.state !== 'retreat' && !o.mem.ride); if (!f) return false; if (u.mem.stone) unhand(us, u); busy(u); us.root(u); u.face = us.at(f); us.note(u, 'fight', `Swatting at ${us.name(f)}`);
+  us.swing(u, 104, ANIM.strike, () => { for (const o of us.list) if (o.side !== u.side && able(o) && !o.mem.ride && far(o, u) < 2.3 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < .8) { us.hurt(o, 2, u.id, 'Swatted by a siege giant', 'blow', undefined, [o.x - u.x, 0, o.z - u.z], false, 500); if (o.hp > 0) us.push(o, [o.x - u.x, 0, o.z - u.z], 3.8, u.id); } }, f); return true;
+}
+/** The nearest standing wall between it and the bell that it can get the height for, or a knot of people. */
+function target(us: Units, u: Person): V3 | null {
+  const S = us.sim, B = us.objective(u); let best = 1e9, out: V3 | null = null;
+  if (u.side === 'raid') for (const b of S.bodies) { if (b.gone || b.frame || b.shifted || b.side === 'raid' || !(isPiece(b) || b.kind === 'gate')) continue; const p = S.pos(b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d < 4 || d > 19 || p[1] + Math.max(...b.dims) / 2 < .8) continue; const s = d + Math.hypot(p[0] - B[0], p[2] - B[2]) * .6 - p[1]; if (s < best) { best = s; out = p; } }
+  else for (const e of S.engines.list) if (e.side === 'raid' && e.alive) { const p = S.pos(e.b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d > 4 && d < 22 && d < best) { best = d; out = p; } }
+  if (!out) for (const o of us.list) if (o.side !== u.side && able(o) && !o.mem.ride && !unseen(o, u)) { const d = far(o, u); if (d > 4 && d < 19 && d < best) { best = d; out = [o.x, o.y, o.z]; } }
+  return out;
+}
+
+// ---- the necromancer ----
+const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
+const RING = 8, CALLS = 3;
+/** A body that can still get up: somebody who was a person, once, and once only. */
+export const fallenFew = (o: Person) => o.state === 'down' && !o.b.gone && FLESH.has(o.type) && !o.mem.raised && !o.b.animal;
+/** Bodies stay where they lie while a necromancer is about to use them. */
+export const awaited = (us: Units, o: Person) => fallenFew(o) && us.sim.tick - o.since < 40 * HZ && us.list.some(k => k.type === 'necromancer' && able(k) && far(k, o) < 16);
+export function toll(us: Units, u: Person): boolean {
+  const S = us.sim, t = S.tick, m = u.mem; if (u.state === 'retreat' || m.job === 'fight') { m.step = null; return false; }
+  const bodies = us.list.filter(o => fallenFew(o) && t - o.since > 50 && far(o, u) < RING * 2).sort((a, b) => far(a, u) - far(b, u));
+  if (m.step === 'ring') {
+    const k = deed(us, u, DOES.ring, TAKES.ring); busy(u); us.root(u); us.note(u, 'fight', 'Ringing for the fallen'); if (k === 40) S.emit('smoulder', u.id, `${label(u.id)} is ringing the cracked bell`, us.at(u));
+    if (k === Math.round(TAKES.ring * .8)) for (const o of bodies.filter(o => far(o, u) < RING).slice(0, Math.min(CALLS, u.side === 'raid' ? us.raidRoom() : CALLS))) us.raise(o, u);
+    if (k >= TAKES.ring) { m.step = null; m.retry = t + 420; } return true;
+  }
+  if (us.foe(u, 1.4, o => o.state !== 'retreat')) return false;
+  const o = bodies[0]; if (o && t >= Number(m.retry ?? 0)) {
+    if (far(o, u) < RING - 1) { us.go(u, null); step(us, u, 'ring'); busy(u); return true; }
+    if (u.side === 'raid' && us.war.comp[S.nav.nearestFree(Math.max(0, S.nav.cell(o.x, o.z)), u.size)] === us.war.at(u)) { busy(u); const d = far(o, u); us.go(u, { x: u.x + (o.x - u.x) * (d - RING + 1.5) / d, z: u.z + (o.z - u.z) * (d - RING + 1.5) / d, r: .8, why: 'Going to the fallen' }, {}); us.note(u, 'seek', 'Going to the fallen'); return true; }
+  }
+  if (u.side === 'home') return false;
+  // behind the others, out of reach, until somebody falls. Alone it walks on like anyone.
+  const lead = us.list.filter(k => k.side === 'raid' && k !== u && able(k) && k.state !== 'retreat' && !k.mem.ride && k.type !== 'necromancer'); if (!lead.length) return false;
+  const B = us.objective(u), mine = Math.hypot(u.x - B[0], u.z - B[2]), front = Math.min(...lead.map(k => Math.hypot(k.x - B[0], k.z - B[2]))); if (mine < front + 4) { busy(u); us.go(u, null); us.root(u); u.face = B; us.note(u, 'wait', 'Staying behind the others'); return true; }
+  return false;
+}
+
+/** Everything that must happen each tick, whoever's turn it is to think. */
+export function irregularsBefore(us: Units) {
+  const S = us.sim, t = S.tick;
+  for (const u of us.list) {
+    if (u.b.gone) continue; const m = u.mem;
+    if (m.drop && (us.feet(u) < S.floor(u.x, u.z, .5) + .2 || t - Number(m.drop) > 200)) { const h = Number(m.high) - S.floor(u.x, u.z, .5); m.drop = 0; if (u.state !== 'down' && h > 1.5) us.hurt(u, fallHurts(h), 'ground', u.type === 'stealthGrappler' ? 'Fell from the rope' : 'Dropped from the air', 'blow', undefined, [0, -1, 0]); }
+    if (u.type === 'siegeGiant' && m.stone && !able(u)) unhand(us, u);
+    if (u.type === 'necromancer' && m.step === 'ring' && !able(u)) { m.step = null; m.retry = t + 240; }
+    if (u.type === 'powderGoblin' && m.step === 'fuse' && !able(u)) m.step = null;
+    if (u.type !== 'stealthGrappler') continue; if (!able(u)) { m.sly = 0; m.throwing = null; }
+    if (m.step === 'rope' && m.ride) { // the rope is only as good as what it hangs from
+      const b = S.body(m.on as string), whole = b && !b.gone && Math.abs(nearest(S, b, [+m.hx!, +m.hy!, +m.hz!])[1] - +m.hy!) < .4;
+      if (!whole || Number(m.sawn ?? 0) >= 2) { m.high = us.feet(u); m.drop = t; us.topple(u, whole ? 'Her rope was cut' : 'The wall came away with her rope', null); S.emit('drop', u.id, `${label(u.id)}'s rope ${whole ? 'was cut' : 'came loose'}`, us.at(u)); m.step = null; m.retry = t + 240; }
+    } else if (m.step === 'top' && m.on && !S.body(m.on as string)) { m.on = null; S.emit('drop', u.id, `${label(u.id)}'s rope came loose`, us.at(u)); } // no way back down
+  }
+}
+/** What a hit undoes: a giant drops its stone, a ring starts over, a fuse goes out. */
+export function jarred(us: Units, u: Person) {
+  const m = u.mem, t = us.sim.tick; if (u.type === 'siegeGiant' && m.step === 'lift') { unhand(us, u); m.retry = t + 90; us.note(u, 'breach', 'Lost its grip on the stone'); }
+  else if (u.type === 'necromancer' && m.step === 'ring') { m.step = null; m.retry = t + 240; us.note(u, 'wait', 'The ring was broken off'); }
+  else if (u.type === 'powderGoblin' && m.step === 'fuse') { m.step = null; us.topple(u, 'Knocked down before the fuse ran out', null); }
+}
+/** Returns true while their own trade has them busy. */
+export function irregular(us: Units, u: Person): boolean {
+  switch (u.type) { case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': return quarry(us, u); case 'necromancer': return toll(us, u); default: return false; }
+}
+

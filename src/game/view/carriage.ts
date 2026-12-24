@@ -8,7 +8,7 @@ const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mi
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 /** One of many lasting traits of a person, from 0 to 1. */
 const trait = (seed: number, n: number) => { const x = Math.sin(seed * 917.3 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
-const TRAINED = new Set(['footman', 'captain', 'guard', 'shield', 'axeman', 'knight', 'crossbow', 'archer', 'bowman', 'torch', 'crew']);
+const TRAINED = new Set(['footman', 'captain', 'guard', 'shield', 'axeman', 'knight', 'crossbow', 'archer', 'bowman', 'torch', 'crew', 'pikeman', 'griffinKnight', 'reliefCavalry', 'mountedArcher']);
 
 /** Fills own for gait.ts. pace: the eased speed, for a person of ordinary size. brake: how hard they pull up. */
 export function carriage(type: string, seed: number, pace: number, brake: number, loaded: boolean) {

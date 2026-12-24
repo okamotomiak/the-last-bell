@@ -14,6 +14,9 @@ export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; n
   dornak: { hp: 26, pace: .5, big: 1, name: 'Dornak' },
   footman: { hp: 3, pace: 1, big: 0.35, name: 'Footman' }, axeman: { hp: 3, pace: 0.96, big: 0.6, name: 'Axeman' }, shield: { hp: 5, pace: 0.82, big: 1, name: 'Shield' },
   ladder: { hp: 3, pace: 0.86, big: 0.4, name: 'Ladderman' }, bowman: { hp: 2, pace: 1, big: 0, name: 'Bowman' }, captain: { hp: 4, pace: 0.95, big: 1, name: 'Captain' }, crew: { hp: 2, pace: 0.95, big: 0.3, name: 'Crew' }, torch: { hp: 3, pace: 1.08, big: 0.2, name: 'Torchbearer' },
+  sapper: { hp: 3, pace: .92, big: .3, name: 'Sapper' }, stealthGrappler: { hp: 2, pace: 1.08, big: 0, name: 'Grappler' }, mountedArcher: { hp: 2, pace: 1, big: 0, name: 'Mounted archer' }, batSwarm: { hp: 1, pace: 1.6, big: 0, name: 'Bats' },
+  powderGoblin: { hp: 2, pace: 1.6, big: 0, name: 'Powder goblin' }, siegeGiant: { hp: 16, pace: .58, big: 1, name: 'Siege giant' }, necromancer: { hp: 3, pace: .84, big: 0, name: 'Necromancer' }, harpy: { hp: 4, pace: 1, big: 0, name: 'Harpy' }, wyvern: { hp: 14, pace: .7, big: 1, name: 'Wyvern' },
+  reliefCavalry: { hp: 7, pace: 1, big: 1, name: 'Relief knight' }, giantEagle: { hp: 6, pace: 1, big: 0, name: 'Giant eagle' }, warhorse: { hp: 7, pace: 2.6, big: 1, name: 'Warhorse' }, bayHorse: { hp: 5, pace: 2.3, big: 1, name: 'Bay horse' }, griffin: { hp: 8, pace: 1, big: 1, name: 'Griffin' },
 };
 
 // One scale across both modes. A footman is the baseline. Price mobility,
@@ -22,26 +25,34 @@ export const TROOP_COST = {
   crew: 2, zombie: 3, footman: 4, torch: 5, warg: 5, ladder: 6, axeman: 6,
   orc: 6, bowman: 6, orcbow: 7, shield: 8, captain: 14, troll: 20, golem: 40,
   zombear: 15, dornak: 50,
+  sapper: 7, stealthGrappler: 7, mountedArcher: 14, batSwarm: 5, powderGoblin: 6, siegeGiant: 24, necromancer: 18, harpy: 18, wyvern: 32,
+  // paid for with their rider, or by the call that brings them
+  reliefCavalry: 0, giantEagle: 0, warhorse: 0, bayHorse: 0, griffin: 0,
 } as const satisfies Record<RaiderType, number>;
 
+export const HELPERS: ReadonlySet<string> = new Set(['reliefCavalry', 'giantEagle', 'warhorse', 'bayHorse', 'griffin']);
+export const isMount = (type: string) => type === 'warhorse' || type === 'bayHorse' || type === 'griffin';
 export const isRaiderKind = (type: string): type is RaiderType => Object.hasOwn(FOLK, type);
 
 export const RADII = [0.25, 0.34, 0.34, 0.72]; // normal, heavy, troll, colossus
 /** Keep the placement ghost, clearance check and live physics capsule in step. */
+/** Bodies that are not built like a person: size on the walk grid, radius, half height. */
+const BUILT: Partial<Record<FieldKind, [number, number, number]>> = { batSwarm: [0, .2, .06], harpy: [0, .3, .5], giantEagle: [0, .34, .22], wyvern: [2, .5, .42], griffin: [1, .5, .34], warhorse: [1, .42, .42], bayHorse: [1, .4, .36] };
 export function bodyShape(type:FieldKind, big = isRaiderKind(type) ? FOLK[type].big >= .5 : type==='guard'||type==='knight') {
-  const size = type === 'golem' || type === 'dornak' ? 3 : type === 'troll' ? 2 : big ? 1 : 0;
+  const own = BUILT[type]; if (own) return { size: own[0], r: own[1], hh: own[2] };
+  const size = type === 'golem' || type === 'dornak' ? 3 : type === 'troll' || type === 'siegeGiant' ? 2 : big ? 1 : 0;
   const r = RADII[size];
-  const hh = type === 'golem' ? 2.35 - r : type === 'dornak' ? 1.05 - r : type === 'troll' ? 1.74 - r :
+  const hh = type === 'golem' ? 2.35 - r : type === 'dornak' ? 1.05 - r : type === 'troll' ? 1.74 - r : type === 'siegeGiant' ? 2.05 - r : type === 'powderGoblin' ? .28 :
     type === 'zombear' ? .41 : type === 'warg' ? .32 : big ? .62 : .6;
   return {size, r, hh};
 }
 
-export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='knight' ||
+export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='knight' || kind==='pikeman' ||
   (isRaiderKind(kind) && kind!=='bowman' && kind!=='orcbow'));
 export const COMPANIES = [
-  { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight'] },
-  { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'torch', 'crew'] },
-  { name: 'Fantasy', kinds: ['orc', 'orcbow', 'warg', 'troll', 'golem', 'dornak'] },
+  { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight'] },
+  { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'torch', 'crew', 'dornak', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm'] },
+  { name: 'Fantasy', kinds: ['orc', 'orcbow', 'warg', 'troll', 'golem', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern'] },
   { name: 'Undead', kinds: ['zombie', 'zombear'] },
 ] as const satisfies readonly { name: string; kinds: readonly Fighter[] }[];
 export const FIGHTERS: Fighter[] = COMPANIES.flatMap<Fighter>(c => c.kinds);
@@ -62,9 +73,21 @@ const duties: Record<RaiderType, string> = {
   golem: 'Wakes at its post. Heavy blows scatter enemies nearby.',
   dornak: 'Carries three bowmen. Tramples attackers who come too close.',
   zombie: 'Fights at close range and never flees.',
+  sapper: 'Takes a pick to enemy siege engines and fights beside the guards.',
+  stealthGrappler: 'Lies low and throws three knives at whoever strays from the rest.',
+  mountedArcher: 'Circles on open ground and shoots from the saddle. Needs room to turn.',
+  batSwarm: 'Five bats that spoil the aim of archers standing close together.',
+  powderGoblin: 'Runs at a crowd and sets off its keg. Stop it early.',
+  siegeGiant: 'Picks up fallen stones and throws them.',
+  necromancer: 'Rings a cracked bell and raises the fallen as zombies.',
+  harpy: 'Carries off somebody who stands alone.',
+  wyvern: 'Lands beside an engine and scatters its crew.',
+  reliefCavalry: 'Answers the horn.', giantEagle: 'Answers the call.', warhorse: 'Carries a knight.', bayHorse: 'Carries an archer.', griffin: 'Carries a knight through the air.',
   zombear: 'Charges at attackers. Unafraid of fire or fallen allies.',
 };
 const roles: Partial<Record<RaiderType, string>> = { shield: 'Shield bearer', ladder: 'Ladder carrier', golem: 'Forest golem' };
 export const reserves = Object.fromEntries((Object.keys(FOLK) as RaiderType[]).map(k => [
   k, { name: roles[k] ?? FOLK[k].name, hp: FOLK[k].hp, cost: TROOP_COST[k], blurb: duties[k] },
 ])) as Record<RaiderType, { name: string; hp: number; cost: number; blurb: string }>;
+/** The two that are built, walk, sound and fall alike. */
+export const hulk = (type?: string) => type === 'troll' || type === 'siegeGiant';

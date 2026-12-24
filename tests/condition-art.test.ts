@@ -55,7 +55,7 @@ test('six injury masks stay inside the correct figure and preserve anatomical si
   for (const name of actors) {
     const [head, chest, left, right, leftLeg, rightLeg] = await regions(name, PARTS.length);
     assert.ok(left.x > right.x && leftLeg.x > rightLeg.x, name);
-    if (name === 'warg' || name === 'dog' || name === 'bear' || name === 'dornak' || name === 'zombear') {
+    if (['griffin', 'warhorse', 'bayHorse'].includes(name) || name === 'warg' || name === 'dog' || name === 'bear' || name === 'dornak' || name === 'zombear') {
       assert.ok(head.x < chest.x && left.x < rightLeg.x && right.x < leftLeg.x, name);
       assert.ok(
         [left, right, leftLeg, rightLeg].every((leg) => leg.y > chest.y),

@@ -120,7 +120,8 @@ test('it kneels in front first, sits back before the ram, shakes its head after 
 test('the platform is drawn whole until it bursts, then every board and post lies flat on the ground on its own', async () => {
   const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), gone = (t: number, n: string) => { const m = s.draw(t); return m.skeleton.bones[s.rig().id[n]].matrixWorld.determinant() < 1e-6; };
   for (const t of [40, 90 + FALLS - 3]) { assert.ok(!gone(t, 'deck')); assert.ok(BOARD.every(n => gone(t, n)), `loose boards show at ${t}`); }
-  assert.ok(gone(90 + FALLS + 2, 'deck')); assert.ok(BOARD.every(n => !gone(90 + FALLS + 2, n)));
+  const left = (t: number) => { const m = s.draw(t); return m.skeleton.bones[s.rig().id.deck].matrixWorld.determinant(); }, whole = left(90 + FALLS - 3), mid = left(90 + FALLS + 6);
+  assert.ok(mid > .1 * whole && mid < .7 * whole, `six ticks after it bursts ${(mid / whole * 100).toFixed(0)}% of it is still one piece`); assert.ok(gone(90 + FALLS + 14, 'deck')); assert.ok(BOARD.every(n => !gone(90 + FALLS + 2, n)));
   s.draw(415); PARTS.forEach(({ half }, i) => {
     const h = half.toArray(), flat = v.set(0, 0, 0).setComponent(h.indexOf(Math.min(...h)), 1).applyQuaternion(s.rig().turn[s.rig().id[BOARD[i]]]).y;
     assert.ok(Math.abs(flat) > .98 || Math.abs(h[0] - h[1]) < .02 || Math.abs(h[0] - h[2]) < .02, `board ${i} stands on its edge: ${flat.toFixed(2)}`); assert.ok(s.joint(BOARD[i]).y < .25, `board ${i} lies ${s.joint(BOARD[i]).y.toFixed(2)} m up`);
@@ -177,7 +178,8 @@ test('before the ram it draws well back, the platform is off the ground until it
 test('whoever it throws as it dies starts from the board as it hangs, not from where a level one would be', async () => {
   const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90); s.draw(90 + 42); const low = DECK - .9;
 const off = (x: number) => { s.view.ride('one', s.a[0] + x, low, s.a[2] - .4); return s.view.moved.y; }, by = (x: number) => off(x) - off(-x);
-  assert.ok(by(1.4) < .8 * by(.75) && by(.75) < -.4, `the low side hangs ${by(.75).toFixed(2)} m, and ${by(1.4).toFixed(2)} once he is over the rail`);
+  // further out he is on his way up over the rail, see LEAP
+  assert.ok(by(.4) < .8 * by(.2) && by(.4) < -.2, `the low side hangs ${by(.4).toFixed(2)} m, and ${by(.2).toFixed(2)} nearer the middle`);
 });
 
 test('dead it lies on its cheek, and no board of the platform goes through its body', async () => {
@@ -277,4 +279,11 @@ test('nothing of it jumps as it gets up again, at the end of a ram or when it is
   const kneeling = (t: number) => t >= k ? DORNAK_POSE.kneel + Math.min(.99, (t - k) / DEED.kneel) : 0;
   const rise = await jump(up - 9, up + DEED.rise + 9, t => t < up ? kneeling(t) : t < up + DEED.rise ? DORNAK_POSE.rise + (t - up) / DEED.rise : 0), ram = await jump(k + DEED.ram - 30, k + DEED.ram + 9, t => t >= k && t < k + DEED.ram ? DORNAK_POSE.ram + (t - k) / DEED.ram : 0), killed = await jump(290, 310, t => t >= 300 ? ANIM.down + .75 : kneeling(t), 300);
   if (process.env.SHOW) console.log('jumps', rise.toFixed(3), ram.toFixed(3), killed.toFixed(3)); assert.ok(rise < .05 && ram < .05 && killed < .05, `it jumps ${rise.toFixed(2)}, ${ram.toFixed(2)}, ${killed.toFixed(2)} m between two ticks`);
+});
+
+test('at the ram the horns go in and not the nose: the brow stays down as it strikes and the rump rides up over the shoulders', async () => {
+  const s = await doing('ram'), at = (t: number) => { s.draw(Math.round(t)); return { nose: s.joint('jaw').y - s.joint('head').y, neck: s.joint('head').y - s.joint('neck1').y, back: s.joint('chest').y - s.joint('pelvis').y }; };
+  const hit = 120 + LANDS * DEED.ram, before = at(118); let nose = -9, neck = -9, back = 9; for (let t = hit; t < hit + 14; t++) { const q = at(t); nose = Math.max(nose, q.nose); neck = Math.max(neck, q.neck); back = Math.min(back, q.back); }
+  if (process.env.SHOW) console.log('nose', nose.toFixed(2), 'neck', neck.toFixed(2), 'back', back.toFixed(2), 'before', JSON.stringify(before));
+  assert.ok(nose < before.nose, `its nose goes up ${(nose - before.nose).toFixed(2)} m`); assert.ok(back < before.back - .2, `its shoulders are only ${(before.back - back).toFixed(2)} m lower than its rump was`);
 });

@@ -7,12 +7,13 @@ import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
 import { SPEC, cost, stoneUnits, isStone, label, pairKey, fasteningKey, runError, used, type Blueprint, type Box, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
 import { SETTLE, HZ, timeOf, ropeKey, type Command, type RopeEdit } from '../sim/tune.ts';
 import { dialsToOptions } from '../sim/simulator.ts';
-import { applyResult, fundTrap, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
+import type { Call } from '../sim/saddle.ts';
+import { applyResult, bespeak, fundTrap, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
 import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
-import { addBuilt, better, firstFailure, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
-import { LIMIT, RETIRED, SIEGE0, fit, readDesign, readSiege, shapeRocks, siegeScenario, type Siege } from './siege.ts';
+import { addBuilt, ammoSpentAt, better, firstFailure, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
+import { LIMIT, RETIRED, SIEGE0, locationName, type Location, fit, readDesign, readSiege, shapeRocks, siegeScenario, type Siege } from './siege.ts';
 import { forget, forgetAll, load, save, storage } from './storage.ts';
 import { spares } from './editing.ts';
 import { readOwn, type Own } from './keys.ts';
@@ -35,7 +36,7 @@ interface Snap { bp: Blueprint; sv: SurvivalState | null; siege: Siege }
 export interface Long { village: Village; blueprint: Blueprint }
 export interface Draft { name: string; at: number; bp: Blueprint; siege?: Siege }
 /** One finished run in the history, kept after the recording itself is gone. */
-export interface Line { n: number; won: boolean; reason: string; stars: number; cost: number; seconds: number; wave?: number }
+export interface Line { n: number; won: boolean; reason: string; stars: number; cost: number; seconds: number; wave?: number; ammoSpent?: number }
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, open: [] as string[] };
@@ -170,6 +171,7 @@ interface State {
   say: (m: string) => void;
   /** says what something is, the first time only */
   meet: (id: string) => void;
+  setLocation: (location: Location) => Promise<void>;
   setSiege: (p: Partial<Siege>) => void;
   /** while the player shapes the ground: the siege as it was, and which rock is picked */
   ground: { was: Siege; pick: number | null } | null;
@@ -184,6 +186,7 @@ interface State {
   begin: (d: Difficulty, army?: Army) => void;
   beginLong: (d: Level, army?: Army) => void;
   promote: (id:string,path:number,at:number) => void;
+  bespeak: (who: Call) => void;
   mend: (id?: string) => void;
   heal: (id?: string) => void;
   clear: (id?: string) => void;
@@ -276,9 +279,15 @@ export const small = () => typeof innerWidth !== 'undefined' && (innerHeight < 5
 const has = (flag: string) => typeof location !== 'undefined' && new URLSearchParams(location.search).has(flag);
 /** Resolves once the browser has shown what was last set. A hidden tab draws nothing, so it does not wait for ever. */
 const painted = () => new Promise<void>(r => { if (typeof requestAnimationFrame === 'undefined') return r(); setTimeout(r, 400); requestAnimationFrame(() => requestAnimationFrame(() => r())); });
+// Keep the original key for existing Sandbox saves. A location owns the
+// defensive build, while its opposing army is shared across the three maps.
+const yardKey = (sid: string, siege: Siege) =>
+  (sid === 'sandbox' || sid === 'simulator') && siege.location && siege.location !== 'yard'
+    ? `bp:${sid}:${siege.location}` : `bp:${sid}`;
+
 export const useGame = create<State>((set, get) => {
   const snap = (): Snap => ({ bp: get().bp, sv: get().sv, siege: get().siege });
-  const store = () => { const s = get(); if (modeOf(s.sid) === 'survival') keep('survival', s.sv); else keep(`bp:${s.sid}`, s.bp); };
+  const store = () => { const s = get(); if (modeOf(s.sid) === 'survival') keep('survival', s.sv); else keep(yardKey(s.sid, s.siege), s.bp); };
   let row = '';
   const remember = (p: Partial<State>, tag = '') => { const more = tag && tag === row && get().past.length; row = tag; set({ ...p, past: more ? get().past : [...get().past.slice(-99), snap()], future: [] }); store(); };
   const restore = (to: Snap, p: Partial<State>) => { row = ''; const gone = to.siege !== get().siege; set({ ...to, ...p, sel: null }); store(); if (gone) keep(`siege:${get().sid}`, to.siege); };
@@ -336,8 +345,12 @@ export const useGame = create<State>((set, get) => {
       const n=chapter(id)
       if(n&&!reached(get().journey,n))return get().say('Finish the preceding mission first.')
       const mine = ++opening, m = modeOf(id), home = m === 'simulator' ? 'sandbox' : id; send({ t: 'stop' }); runId++;
-      const [raw, last, best, log, drafts, note, siege, box, dials] = await Promise.all([load<unknown>(m === 'survival' || m === 'long' ? id : `bp:${id}`), load<Recording>(`last:${id}`), load<Recording>(`best:${id}`), load<Line[]>(`log:${id}`), load<Draft[]>(`drafts:${id}`), load<string>(`note:${id}`), load<unknown>(`siege:${id}`), id === 'sandbox' ? load<unknown>('sandbox') : undefined, load<Record<string, number>>('dials')]);
-      if (mine !== opening) return; const own = readSiege(siege ?? box); let bp = SCENARIOS[home]?.starter, sv: SurvivalState | null = null, long: Long | null = null, said: string | undefined, locked = false; for (const k in used) delete used[k];
+      const [original, last, best, log, drafts, note, siege, box, dials] = await Promise.all([load<unknown>(m === 'survival' || m === 'long' ? id : `bp:${id}`), load<Recording>(`last:${id}`), load<Recording>(`best:${id}`), load<Line[]>(`log:${id}`), load<Draft[]>(`drafts:${id}`), load<string>(`note:${id}`), load<unknown>(`siege:${id}`), id === 'sandbox' ? load<unknown>('sandbox') : undefined, load<Record<string, number>>('dials')]);
+      if (mine !== opening) return; const own = readSiege(siege ?? box);
+      const castle = home === 'sandbox' && own.location;
+      const raw = castle ? await load<unknown>(yardKey(id, own)) : original;
+      if (mine !== opening) return;
+      let bp = castle ? siegeScenario(own).starter : SCENARIOS[home]?.starter, sv: SurvivalState | null = null, long: Long | null = null, said: string | undefined, locked = false; for (const k in used) delete used[k];
       if (m === 'survival') { sv = raw ? readSurvival(raw) : null; if (!sv || sv.over) { set({ screen: show ? 'survival' : 'title', ...(show ? {} : { sid: 'timber', bp: SCENARIOS.timber.starter }) }); if (show) return; if (!sv) return; } bp = sv.blueprint; const at = await load<number>('survival:run'); if (at === sv.wave && !sv.over) { locked = true; said = `Wave ${sv.wave} starts over, with the castle you sent into it.`; } }
       else if (m === 'long') {
         try { long = raw ? readLong(raw) : null; } catch { said = 'The saved siege could not be read.'; }
@@ -386,12 +399,28 @@ export const useGame = create<State>((set, get) => {
     watch: r => { set({ rec: r }); get().review(); },
     say: m => { clearTimeout(toastT); set({ toast: m }); toastT = setTimeout(() => set({ toast: null }), 4200); },
     meet: id => { const s = get(); if (s.seen.includes(id) || has('bench')) return; const seen = [...s.seen, id]; set({ seen, news: id }); keep('seen', seen); },
+    setLocation: async location => {
+      const s = get();
+      if (s.phase !== 'build' || s.ground || (s.sid !== 'sandbox' && s.sid !== 'simulator') ||
+          location === (s.siege.location ?? 'yard')) return;
+      const siege = readSiege({ ...s.siege, location });
+      const raw = await load<unknown>(yardKey(s.sid, siege));
+      const current = get();
+      if (current.sid !== s.sid || current.phase !== 'build' || current.siege !== s.siege ||
+          current.bp !== s.bp || current.screen !== 'play') return;
+      let bp = siegeScenario(siege).starter;
+      if (raw) try { bp = readDesign(raw, siege).bp; }
+      catch { return s.say('Could not load the saved defenses here. Your current yard is unchanged.'); }
+      remember({ siege, bp, sel: null, squad: [], pending: false, tool: 'select', side: false });
+      keep(`siege:${s.sid}`, siege);
+      s.say(locationName(location) + ' · ' + (raw ? 'Defenses restored' : 'Starter defenses'));
+    },
     setSiege: p => {
-      const s = get(), siege = readSiege({ ...s.siege, ...p }), sc = siegeScenario(siege), bp = p.shape !== undefined || p.moat !== undefined || p.large !== undefined || p.rocks !== undefined ? fit(s.bp, sc) : s.bp, lost = s.bp.pieces.length - bp.pieces.length;
+      const s = get(), siege = readSiege({ ...s.siege, ...p }), sc = siegeScenario(siege), bp = !siege.location && (p.shape !== undefined || p.moat !== undefined || p.large !== undefined || p.rocks !== undefined) ? fit(s.bp, sc) : s.bp, lost = s.bp.pieces.length - bp.pieces.length;
       remember({ siege, bp: lost || bp.units.length < s.bp.units.length ? bp : s.bp }); keep(`siege:${s.sid}`, siege); if (lost) s.say(`${lost} ${lost === 1 ? 'piece does' : 'pieces do'} not fit the new yard. Undo brings them back.`);
     },
     editGround: () => {
-      const s = get(), m = modeOf(s.sid); if (s.ground || s.phase !== 'build' || (m !== 'sandbox' && m !== 'simulator')) return;
+      const s = get(), m = modeOf(s.sid); if (s.siege.location || s.ground || s.phase !== 'build' || (m !== 'sandbox' && m !== 'simulator')) return;
       set({ ground: { was: s.siege, pick: null }, siege: { ...s.siege, shape: 'custom', rocks: shapeRocks(s.siege) }, tool: 'select', sel: null, panel: false });
     },
     setRocks: (rocks, pick) => { const g = get().ground; if (g) set({ siege: { ...get().siege, rocks }, ground: { ...g, pick: pick === undefined ? g.pick : pick } }); },
@@ -419,6 +448,7 @@ export const useGame = create<State>((set, get) => {
       const bp = {...s.bp,units:s.bp.units.map(x=>x===u?{...x,career}:x)};
       remember({sv:{...s.sv,blueprint:bp},bp});
     },
+    bespeak: who => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = bespeak(s.sv, who); if (typeof sv === 'string') return s.say(sv); remember({ sv }); },
     mend: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = repair(s.sv, id); if (sv === s.sv) return s.say('Not enough credits for that repair'); remember({ sv, bp: sv.blueprint }); },
     resetTrap: id=>{
       const s=get(); if(!s.sv||s.phase!=='build'||s.sid!=='survival')return;
@@ -527,6 +557,9 @@ export function turnOver(tick: number) { const n = incoming, first = n?.frames[0
 function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey']) {
   const s = useGame.getState(), m = modeOf(s.sid), res = r.result, best = m === 'challenge' && better(r, s.best) ? r : s.best, p: Partial<State> = { best }, wave = m === 'survival' ? s.sv?.wave : undefined;
   const line: Line = { n: (s.log.at(-1)?.n ?? 0) + 1, won: !!res?.won, reason: res?.reason ?? 'Stopped early', stars: res?.stars ?? 0, cost: cost(r.blueprint), seconds: +timeOf(res?.tick ?? headTick(r)).toFixed(1), wave };
+  if (m === 'survival' && res && r.scenario.supply) {
+    line.ammoSpent = r.ammoSpent = survey?.supply?.spent ?? ammoSpentAt(r, res.tick);
+  }
   if (m === 'long') { const v = s.ledger, old = v && s.longBests[scoreKey(v.level, v.army)]; if (v) { line.wave = v.wave; line.seconds = Math.round(v.time); if (!old || v.time / 60 > old.minutes) { p.longBests = { ...s.longBests, [scoreKey(v.level, v.army)]: { minutes: +(v.time / 60).toFixed(1), wave: v.wave } }; keep('longBests', p.longBests); } } p.long = null; p.ending = 'lost'; void forget('long'); r.n = line.n; p.log = [...s.log, line].slice(-30); keep('log:long', p.log); useGame.setState(p); return; }
   r.n = line.n; p.log = [...s.log, line].slice(-30); keep(`log:${s.sid}`, p.log); keep(`last:${s.sid}`, r);
   // ponytail: six recordings in memory, the summary lines go back further

@@ -1,10 +1,11 @@
-// Offline, from the game root: node --experimental-strip-types art/conditions.mjs
+// Offline, from the game root: node --experimental-strip-types art/conditions.mjs [names to do only those]
 // Render the installed meshes, never the source downloads. One orthographic
 // pass writes colour and region together, so a near limb hides a far one.
 import { readdir, readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { EngineArt } from '../src/game/view/engines.ts';
 import { prepareKit } from '../src/game/view/field-kit.ts';
 import { prepareRetinue } from '../src/game/view/retinue.ts';
@@ -22,13 +23,27 @@ globalThis.createImageBitmap = async (blob) => {
 };
 async function load(name) {
   const bytes = await readFile('public/' + name + '.glb');
-  return (await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')).scene;
+  return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(bytes).buffer, '')).scene;
 }
 
 // Slots are anatomical, not screen left and right. Include jaw, fingers and paws.
 const human = [2, 1, 4, 4, 6, 6, 3, 3, 5, 5, 4, 3, 4, 3];
 const wolf = [2, 1, 2, 1, 4, 4, 4, 3, 3, 3, 6, 6, 6, 5, 5, 5];
+// Beasts name their joints. Wings take the arm slots of anything that has no forelegs.
+const slotOf = (j, fore) => /^head|neck/.test(j) ? 0 : /^(upper|fore|shank|foot)L/.test(j) || (!fore && /^wing.L/.test(j)) ? 2 : /^(upper|fore|shank|foot)R/.test(j) || (!fore && /^wing.R/.test(j)) ? 3 :
+  /^(thigh|shin|hock|pad)L/.test(j) ? 4 : /^(thigh|shin|hock|pad)R/.test(j) ? 5 : 1;
+function beast(mesh, joints) {
+  const { skinIndex, skinWeight, position } = mesh.geometry.attributes, fore = joints.includes('upperL'), regions = [];
+  for (let i = 0; i < position.count; i++) {
+    const weights = Array(6).fill(0);
+    for (let k = 0; k < 4; k++) weights[slotOf(joints[skinIndex.getComponent(i, k)], fore)] += skinWeight.getComponent(i, k);
+    regions.push(1 + weights.indexOf(Math.max(...weights)));
+  }
+  return [{ geo: mesh.geometry, mat: mesh.material, transform: new T.Matrix4(), regions }];
+}
 function figure(mesh, name) {
+  const joints = mesh.userData.joints ?? mesh.geometry.userData.joints;
+  if (joints?.includes('padL') && mesh.geometry.attributes.skinIndex) return beast(mesh, joints);
   const { position, _bones, _blend } = mesh.geometry.attributes;
   const slots = name === 'warg' ? wolf : human;
   const regions = [];
@@ -251,16 +266,18 @@ async function plate(name, meshes, count, w, h, yaw = 0, pitch = 0) {
     .webp({ quality: 90, alphaQuality: 100 })
     .toFile('public/condition/' + name + '.webp');
 }
-for (const file of (await readdir('public/actors')).filter((f) => f.endsWith('.glb'))) {
+const only = process.argv.slice(2);
+for (const file of (await readdir('public/actors')).filter((f) => f.endsWith('.glb') && (!only.length || only.includes(f.slice(0, -4))))) {
   const name = file.slice(0, -4),
     mesh = (await load('actors/' + name)).children[0];
   await plate(
     name,
     figure(mesh, name),
     PARTS.length,
-    ...(name === 'warg' ? [384, 240, -0.96, 0.24] : [name === 'troll' ? 304 : 240, 384]),
+    ...(['warg', 'griffin', 'warhorse', 'bayHorse'].includes(name) ? [384, 240, -0.96, 0.24] : ['batSwarm', 'giantEagle', 'harpy', 'wyvern'].includes(name) ? [384, 240, 0, 0.12] : [name === 'troll' || name === 'siegeGiant' ? 304 : 240, 384]),
   );
 }
+if (only.length) process.exit(0);
 const art = new EngineArt();
 art.install(prepareRetinue(await load('retinue')));
 art.installKit(prepareKit(await load('field-kit')));

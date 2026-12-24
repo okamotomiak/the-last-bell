@@ -40,7 +40,7 @@ export const fellShort = (reason = '') => reason.startsWith('The bell stands, bu
 export const taskText = (must?: Goal) => must ? `Hold the bell and ${goalText(must)[0].toLowerCase()}${goalText(must).slice(1)}` : 'Hold the bell';
 /** Only asked once the bell was held. `now` is what the player sees beside the goal afterwards. */
 export function goalOf(g: Goal = { type: 'frame' }, bp: Blueprint, events: SimEvent[], tick: number, frameIntact: boolean): { got: boolean; now?: string } {
-  const mine = new Set([...bp.pieces, ...bp.units].map(x => x.id)), own = (id: string) => mine.has(id) || mine.has(/^[a-z]+-\d+/.exec(id)?.[0] ?? id);
+  const mine = new Set([...bp.pieces, ...bp.units].map(x => x.id)), own = (id: string) => mine.has(id) || mine.has(/^[a-zA-Z]+-\d+/.exec(id)?.[0] ?? id);
   const n = (type: SimEvent['type'][], ours: boolean, who = (e: SimEvent) => e.id) => new Set(events.filter(e => e.tick <= tick && type.includes(e.type) && own(who(e)) === ours).map(who)).size;
   const most = (v: number, max: number) => ({ got: v <= max, now: String(v) }), least = (v: number, min: number) => ({ got: v >= min, now: String(v) });
   switch (g.type) {

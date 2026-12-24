@@ -6,6 +6,7 @@ import { golemScene } from '../src/game/view/golemScene.ts';
 import { Show } from '../src/game/view/show.ts';
 import { frameAt, pose, POSE } from '../src/game/recording.ts';
 import { Painter } from '../src/game/view/painter.ts';
+import { LH, RH } from '../src/game/view/people.ts';
 import { FLUNG, grasp } from '../src/game/view/golemLimbs.ts';
 import { ACT, CONTACT } from '../src/sim/golem.ts';
 
@@ -51,4 +52,11 @@ test('the fist stays with the man it throws until he is on his way, and neither 
     const d = new T.Vector3().setFromMatrixColumn(seen.get('spear')!, 2).normalize(), q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().extractRotation(seen.get('torso')!)); if (dir) { spear = Math.max(spear, d.angleTo(dir) * 57.3); body = Math.max(body, q.angleTo(was!) * 57.3); } dir = d; was = q; }
   let apart = 0; for (let t = off; t < off + 12; t++) { pose(r, man.slot, t, frameAt(r, t), at); pose(r, golem.slot, t, frameAt(r, t), g); grasp((t - hit) / ACT.grab + CONTACT.grab, F); apart = Math.max(apart, Math.hypot(-F.x - at[0], F.y - at[1], g[2] + F.z - at[2])); }
   if (process.env.SHOW) console.log('spear', spear.toFixed(0), 'body', body.toFixed(0), 'fist', apart.toFixed(2)); assert.ok(spear < 75, `his spear turns ${spear.toFixed(0)} degrees`); assert.ok(body < 30, `he turns ${body.toFixed(0)} degrees`); assert.ok(apart < .75, `the fist is ${apart.toFixed(2)} m off`);
+});
+
+test('thrown through the air he does not sit there: his legs trail and kick, never both folded up before him', () => {
+  const { r } = staged('crawl'), hit = r.frames.flatMap(f => f.exchanges ?? [])[0].tick, man = r.bodies.find(b => b!.type === 'guard')!, off = Math.round(hit + ACT.grab * (FLUNG - CONTACT.grab)), p = new Painter();
+  const hips: number[][] = []; for (let t = hit - 30; t < off + 30; t++) { p.paint({ tick: t, time: t / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as never); if (t >= off) { const w = (p['walks'] as Map<number | string, { pose: Float32Array }>).get(man.slot) ?? (p['walks'] as Map<number | string, { pose: Float32Array }>).get(man.id)!; hips.push([w.pose[RH], w.pose[LH]]); } }
+  const mean = hips.reduce((n, [a, b]) => n - (a + b) / 2, 0) / hips.length, apart = Math.max(...hips.map(([a, b]) => Math.abs(a - b))); if (process.env.SHOW) console.log('hips', mean.toFixed(2), 'apart', apart.toFixed(2));
+  assert.ok(mean < .5, `his thighs are folded up ${mean.toFixed(2)} rad all the way`); assert.ok(apart > .9, `his legs are only ${apart.toFixed(2)} rad apart`);
 });

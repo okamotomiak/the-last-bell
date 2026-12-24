@@ -1,13 +1,14 @@
 import { humanName } from './names.ts';
 import { label, woundOrigin, UNIT_SPEC, type UnitKind, type RaiderType, type EngineType } from '../sim/model.ts';
 import { LOST, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
+import { FOLK } from '../sim/roster.ts';
 import { PARTS, effects, fourLegs, partName, wearsHelmet, type BodyKind, type Part, type Wound } from '../sim/wounds.ts';
 import { actorName, villagerSeed } from './view/cast.ts';
 import { frameAt, hpAt, indexOf, rootId, type Index, type Recording } from './recording.ts';
 
 // Recording metadata also names structures. Never build an image URL from an arbitrary save value.
 const people = new Set<string>([...Object.keys(UNIT_SPEC), 'footman', 'axeman', 'shield', 'ladder', 'bowman',
-  'captain', 'crew', 'torch', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'warg', 'dornak', 'zombear']);
+  'captain', 'crew', 'torch', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'warg', 'dornak', 'zombear', ...Object.keys(FOLK)]);
 const isPerson = (type: string): type is UnitKind | RaiderType => people.has(type);
 export function portraitFor(type: BodyMeta['type'], id: string) {
   if (!type || !isPerson(type)) return 'guard';

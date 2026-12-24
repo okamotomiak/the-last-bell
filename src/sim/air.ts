@@ -1,0 +1,165 @@
+// Everything that flies, and whoever it carries. In the air a body has no weight and touches nobody: it steers over whatever stands below, and
+// only `down` puts it back among the others, on clear footing. One field, mem.caught, says who carries someone, so nobody is ever carried twice.
+// Raiders: bats, harpy, wyvern. The castle: the giant eagle. The griffin shares the flight and lives in saddle.ts.
+import { isBow, label, type V3 } from './model.ts';
+import { ANIM, HZ } from './tune.ts';
+import { clamp, qo, wrap, yawQ } from './math.ts';
+import { land, lift, under, unseen } from './irregulars.ts';
+import { able, type Person, type Units } from './units.ts';
+
+/** What the recording shows a flyer doing. On the ground it uses the ordinary codes. */
+export const WING = { fly: ANIM.wall, dive: ANIM.roof, land: ANIM.work, clutch: ANIM.crank, shove: ANIM.sweep } as const;
+export const FLOCK = 5, BATS_STAY = 20 * HZ, DAZED = 55, LONELY = 2.4;
+const SPEED: Record<string, number> = { batSwarm: 6, harpy: 5.4, wyvern: 6, giantEagle: 8.5, griffin: 6 }, ROOM: Record<string, number> = { batSwarm: 1.1, harpy: 2, wyvern: 2.2, giantEagle: 2.4, griffin: 1.8 };
+export const flyer = (u: { type: string }) => u.type in SPEED;
+export const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+const middle = (u: Person) => u.hh + u.r + .03, foes = (us: Units, u: Person, pick: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && !o.mem.hidden && o.state !== 'retreat' && !unseen(o, u) && pick(o));
+
+/** Steers through the air towards the middle of `to`, over anything in between. Returns how far there is to go. `touch` allows it down to the height asked for. */
+export function soar(us: Units, u: Person, to: V3, touch = false, k = 1): number {
+  const S = us.sim, rb = u.b.rb, p = rb.translation(), lv = rb.linvel(), dx = to[0] - p.x, dz = to[2] - p.z, d = Math.hypot(dx, dz), sp = SPEED[u.type] * k; if (!u.mem.ride) lift(u);
+  if ((S.tick + u.i) % 3 === 0 || u.mem.over === undefined) { let top = 0; for (const a of [0, .7, 1.5, 2.4]) { const e = Math.min(a, d) / (d || 1), h = under(us, p.x + dx * e, 18, p.z + dz * e); if (h) top = Math.max(top, h.y); } u.mem.over = top; }
+  const near = touch && d < .9, clear = Number(u.mem.over) + ROOM[u.type] * (touch ? clamp(d / 3, .2, 1) : 1) + middle(u), y = near ? to[1] : Math.max(clear, to[1] + (touch ? Math.min(2.5, d * .4) : 0)), low = clear - p.y;
+  const go = Math.min(sp, d * 2.4 + (touch ? .15 : .5)) * clamp(1.5 - low * 1.2, .06, 1), want: V3 = [d > .02 ? dx / d * go : 0, clamp((y - p.y) * 2.6, touch ? -2.6 : -5, 4.2), d > .02 ? dz / d * go : 0], q = u.type === 'batSwarm' ? .16 : .075;
+  const nx = lv.x + (want[0] - lv.x) * q, ny = lv.y + (want[1] - lv.y) * q * 1.4, nz = lv.z + (want[2] - lv.z) * q, hs = Math.hypot(nx, nz); rb.setLinvel({ x: nx, y: ny, z: nz }, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  if (hs > .7) u.yaw = wrap(u.yaw + clamp(wrap(Math.atan2(nx, nz) - u.yaw), -.075, .075)); rb.setRotation(qo(yawQ(u.yaw)), true);
+  u.pose = near || (touch && d < 2) ? WING.land : WING.fly; u.poseT = clamp(.4 + ny * .16 + (hs < 1.5 ? .2 : 0), 0, .99); return Math.hypot(d, to[1] - p.y);
+}
+/** Footing that somebody of this size can come down on: level, solid, and with nobody standing there. The height of it, or null. */
+export function footing(us: Units, u: Person, x: number, z: number, from: number, r = .55, alone = r + .7): number | null {
+  const h = under(us, x, from, z); if (!h || h.y < -.05) return null; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const k = under(us, x + a, h.y + 1, z + b, 1.6); if (!k || Math.abs(k.y - h.y) > .28) return null; }
+  return us.list.some(o => o !== u && o.mem.ride !== u.id && !o.b.gone && o.state !== 'down' && Math.abs(us.feet(o) - h.y) < 1.4 && Math.hypot(o.x - x, o.z - z) < alone) ? null : h.y;
+}
+/** Comes down at a spot. True once it stands there; the spot is looked at again on the way, and `null` says it is no longer any good. */
+export function down(us: Units, u: Person, at: V3, r = .55): boolean | null {
+  const d = soar(us, u, [at[0], at[1] + middle(u), at[2]], true); if (d < 2.6 && (us.sim.tick + u.i) % 6 === 0 && footing(us, u, at[0], at[2], at[1] + 1.2, r) === null) return null;
+  if (d > .16) return false; land(us, u); u.mem.over = undefined; return true;
+}
+/** Away, over the edge the raiders come from or behind the bell. */
+export function leave(us: Units, u: Person, why: string) {
+  const S = us.sim, e = S.s.entry, y = S.s.yard, x = (e.x0 + e.x1) / 2 + (u.seed % 7 - 3), z = u.side === 'raid' ? e.z1 + 1 : y.z0 - 1; if (u.mem.prey) letDown(us, us.find(u.mem.prey as string), 'Let go');
+  us.note(u, 'retreat', why); const d = soar(us, u, [x, 7, z]); if (d < 2.5) S.later(() => S.remove(u.b));
+}
+
+// ---- carried through the air ----
+/** How far the head of whoever is carried comes up between the legs of what carries them, so that the claws close on the shoulders. */
+const GRIP = .34;
+export function seize(us: Units, u: Person, o: Person) {
+  const was = o.mem.caught ? us.find(o.mem.caught as string) : undefined; if (was) { was.mem.prey = null; was.mem.retry = us.sim.tick + 5 * HZ; } us.quit(o); if (o.cap > 0) us.letGo(o); lift(o); o.path = []; o.seat = null; o.mem.job = 'own'; o.mem.caught = u.id; u.mem.prey = o.id;
+}
+/** Lets go of someone in mid air. What the fall does to them is settled once, on the ground (irregularsBefore). */
+export function letDown(us: Units, o: Person | undefined, why: string) {
+  if (!o?.mem.caught) return; const by = us.find(o.mem.caught as string); if (by) by.mem.prey = null; o.mem.caught = null; if (o.b.gone || !able(o)) return; o.mem.high = us.feet(o); o.mem.drop = us.sim.tick; us.topple(o, why, by?.id ?? null);
+}
+/** Puts someone down on their feet. */
+const setDown = (us: Units, o: Person) => { const by = us.find(o.mem.caught as string); if (by) by.mem.prey = null; o.mem.caught = null; land(us, o); o.mem.job = ''; us.note(o, o.side === 'home' ? 'guard' : 'seek', 'Back on their feet'); };
+export function airBefore(us: Units) {
+  for (const o of us.list) if (o.mem.caught && !o.b.gone) {
+    const by = us.find(o.mem.caught as string); if (o.state === 'down' || o.state === 'fallen') { if (by) by.mem.prey = null; o.mem.caught = null; continue; }
+    if (!by || by.b.gone || !able(by) || by.mem.prey !== o.id) { letDown(us, o, by ? `Dropped by ${us.name(by)}` : 'Dropped'); continue; }
+    const p = by.b.rb.translation(), l = by.b.rb.linvel(); o.b.rb.setTranslation({ x: p.x - l.x * .045, y: p.y - by.hh - by.r - o.hh - o.r + GRIP, z: p.z - l.z * .045 }, true); o.b.rb.setLinvel(l, true); o.b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true); o.yaw = by.yaw; o.b.rb.setRotation(qo(yawQ(o.yaw)), true);
+  }
+}
+
+// ---- bats ----
+/** One hire is a whole flock. */
+export function flock(us: Units, u: Person) { u.nerve = Infinity; u.mem.n = 0; for (let i = 1; i < FLOCK; i++) { const o = us.follow(u, 'batSwarm'); o.nerve = Infinity; o.mem.flock = u.id; o.mem.n = i; } }
+function bat(us: Units, u: Person) {
+  const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; const age = t - Number(m.born), n = Number(m.n ?? 0);
+  if (u.side === 'raid' && (age > BATS_STAY || u.state === 'retreat')) return leave(us, u, 'Flying off');
+  if ((t + u.i) % 30 === 0 || !m.mark) { const near = foes(us, u, o => far(o, u) < (u.side === 'home' ? 14 : 60)).filter((o, _, all) => !flyer(o) || all.every(flyer)), bows = near.filter(o => isBow(o.type)), score = (o: Person) => bows.filter(k => far(k, o) < 2.5).length * 6 - far(o, u); m.mark = (bows.length ? bows : near).sort((a, b) => score(b) - score(a))[n % 2 && bows.length > 1 ? 1 : 0]?.id ?? null; }
+  const f = m.mark ? us.find(m.mark as string) : undefined, a = t * (.034 + n * .004) * (n % 2 ? 1 : -1) + n * 1.26, bob = Math.sin(t * .07 + n * 2.1);
+  if (!f || !able(f)) { m.mark = null; us.note(u, u.side === 'home' ? 'guard' : 'seek', 'Circling'); const c = u.side === 'home' ? u.home : us.objective(u); soar(us, u, [c[0] + Math.sin(a) * 2.2, 3 + bob * .5, c[2] + Math.cos(a) * 2.2]); return; }
+  const beat = (t + n * 31) % 96, swoop = beat < 40; us.note(u, 'fight', `Flying in ${us.name(f)}'s face`); if (beat === 0) m.bit = 0;
+  const to: V3 = swoop ? [f.x, f.y + .55, f.z] : [f.x + Math.sin(a) * (1.7 + bob * .5), f.y + 1.5 + bob * .5, f.z + Math.cos(a) * (1.7 + bob * .5)], d = Math.hypot(to[0] - u.x, to[1] - u.y, to[2] - u.z); m.over = 0;
+  // small enough to go between people, so it does not have to stay above them
+  const rb = u.b.rb, lv = rb.linvel(); if (!m.ride) lift(u); if (d > 4) soar(us, u, to); else { const sp = SPEED.batSwarm * (swoop ? 1 : .75), w = [0, 1, 2].map(i => (to[i] - [u.x, u.y, u.z][i]) / Math.max(d, .3) * sp), x = lv.x + (w[0] - lv.x) * .13, y = lv.y + (w[1] - lv.y) * .13, z = lv.z + (w[2] - lv.z) * .13; rb.setLinvel({ x, y, z }, true); u.yaw = Math.atan2(x, z); rb.setRotation(qo(yawQ(u.yaw)), true); u.pose = swoop ? WING.dive : WING.fly; u.poseT = .6; }
+  if (swoop && d < .8 && !m.bit) { m.bit = 1; f.mem.dazed = t + DAZED; if (f.hp > 1 && S.rand(t, u.i + 51) < .05) us.hurt(f, 1, u.id, 'Bitten by a bat', 'cut'); }
+}
+/** Something in their face: they cannot aim. */
+export const dazed = (us: Units, u: Person) => us.sim.tick < Number(u.mem.dazed ?? -1);
+
+// ---- harpy and eagle ----
+const light = (o: Person) => !flyer(o) && !o.mem.ride && !o.mem.step && !o.engine && o.mass <= 112 && o.type !== 'warg' && o.type !== 'villager' && o.type !== 'knight' && o.type !== 'griffinKnight';
+/** Out of reach of any friend. */
+export const lonely = (us: Units, o: Person) => !us.list.some(k => k !== o && k.side === o.side && !k.b.gone && k.state !== 'down' && k.type !== 'villager' && !k.mem.ride && far(k, o) < LONELY && Math.abs(k.y - o.y) < 1.6);
+/** Close enough above them for the claws to reach. */
+const over = (u: Person, f: Person) => Math.hypot(f.x - u.x, f.y + f.hh + f.r + u.hh - u.y, f.z - u.z);
+/** Stoops on someone and rakes them. True on the tick it strikes. */
+function rake(us: Units, u: Person, f: Person, harm: number, why: string): boolean {
+  const S = us.sim, t = S.tick, m = u.mem; if (t < Number(m.ready ?? 0)) { const a = t * .02 + u.i; soar(us, u, [f.x + Math.sin(a) * 3.4, f.y + 3.6, f.z + Math.cos(a) * 3.4]); return false; }
+  const d = soar(us, u, [f.x + f.vx * .4, f.y + f.hh + f.r + u.hh, f.z + f.vz * .4], true, 1.25), k = Math.min(d, over(u, f)); u.pose = k < 1.6 ? ANIM.strike : WING.dive; u.poseT = k < 1.6 ? .55 : .5; us.note(u, 'fight', `Diving at ${us.name(f)}`); if (k > .75) return false;
+  m.ready = t + 130; m.hits = Number(m.hits ?? 0) + 1; const l = u.b.rb.linvel(); us.hurt(f, harm, u.id, why, 'cut', undefined, [l.x, -1, l.z]); if (f.hp > 0 && !f.mem.ride && f.mass < 200) us.topple(f, why, u.id); return true;
+}
+function harpy(us: Units, u: Person) {
+  const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; if (u.state === 'retreat' || (u.side === 'raid' && t - Number(m.born) > 70 * HZ)) return leave(us, u, 'Flying off');
+  const held = m.prey ? us.find(m.prey as string) : undefined;
+  if (held?.mem.caught === u.id) {
+    const e = S.s.entry, to: V3 = [clamp(u.x, e.x0 + 1, e.x1 - 1), 0, u.side === 'raid' ? Math.max(e.z0, Number(m.fz) + 6) : Number(m.fz) + 7], g = S.floor(to[0], to[2]), d = soar(us, u, [to[0], g + 1.9 + held.hh * 2 + held.r * 2 + middle(u), to[2]], false, .8), slow = t - Number(m.from) < 22; if (slow) u.b.rb.setLinvel({ x: 0, y: -.5, z: 0 }, true); // dips under the weight first
+    u.pose = WING.clutch; u.poseT = .8; us.note(u, 'fight', `Carrying off ${us.name(held)}`); if (d < 1.2 || t - Number(m.from) > 8 * HZ) { letDown(us, held, 'Dropped by a harpy'); m.retry = t + 5 * HZ; } return;
+  }
+  m.prey = null; if (((t + u.i) % 20 === 0 || !m.mark) && t >= Number(m.retry ?? 0)) m.mark = foes(us, u, o => light(o) && lonely(us, o)).sort((a, b) => Number(isBow(b.type)) * 4 - far(b, u) - Number(isBow(a.type)) * 4 + far(a, u))[0]?.id ?? null;
+  const f = m.mark ? us.find(m.mark as string) : undefined;
+  if (f && able(f) && light(f) && t >= Number(m.retry ?? 0)) {
+    if (!lonely(us, f)) { m.mark = null; m.retry = t + HZ; return; }
+    const d = soar(us, u, [f.x, f.y + f.hh + f.r + u.hh + u.r + .02 - GRIP, f.z], far(f, u) < 3.4, 1.15); if (d < 2.4) { u.pose = WING.dive; u.poseT = clamp(1 - d / 2.4, 0, .99); } us.note(u, 'fight', `Coming for ${us.name(f)}`);
+    if (d < .42) { seize(us, u, f); m.from = t; m.fz = f.z; m.mark = null; S.emit('climb', u.id, `${label(u.id)} carried off ${us.name(f)}`, us.at(f), { other: f.id }); us.note(f, 'hesitate', 'Carried off by a harpy'); } return;
+  }
+  const o = foes(us, u, k => far(k, u) < 24).sort((a, b) => far(a, u) - far(b, u))[0]; if (o && t - Number(m.born) > 6 * HZ) { rake(us, u, o, 1, 'Raked by a harpy'); return; }
+  const c = u.side === 'home' ? u.home : o ? [o.x, 0, o.z] : us.objective(u), a = t * .02 + u.i; us.note(u, u.side === 'home' ? 'guard' : 'seek', 'Looking for somebody alone'); soar(us, u, [c[0] + Math.sin(a) * 3.5, 4.4, c[2] + Math.cos(a) * 3.5]);
+}
+export const EAGLE = { stays: 24 * HZ, strikes: 3 };
+function eagle(us: Units, u: Person) {
+  const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; const held = m.prey ? us.find(m.prey as string) : undefined;
+  if (held?.mem.caught === u.id) {
+    if (!m.tx) { const B = us.objective(u), tries: V3[] = [[held.home[0], held.home[1], held.home[2]]]; for (const r of [2, 3.2, 4.4]) for (let k = 0; k < 8; k++) tries.push([B[0] + Math.sin(k * .785) * r, 0, B[2] + Math.cos(k * .785) * r]); for (const p of tries) { const y = footing(us, held, p[0], p[2], p[1] + 2.5, .35, .7); if (y !== null) { [m.tx, m.ty, m.tz] = [p[0], y, p[2]]; break; } } }
+    if (!m.tx) { [m.tx, m.ty, m.tz] = [u.x, S.floor(u.x, u.z), u.z]; } const at: V3 = [+m.tx!, +m.ty! + 2 * (held.hh + held.r) + .02 - GRIP + middle(u), +m.tz!]; const d = soar(us, u, at, true, .7); u.pose = WING.clutch; u.poseT = .9; us.note(u, 'fight', `Bringing ${us.name(held)} back`);
+    if (d < .25 || (Math.hypot(at[0] - u.x, at[2] - u.z) < .3 && us.feet(held) < +m.ty! + .15)) { setDown(us, held); m.saved = 1; S.emit('recover', held.id, `${label(u.id)} set ${us.name(held)} down`, us.at(held)); } return;
+  }
+  m.prey = null; if (m.saved || Number(m.hits ?? 0) >= EAGLE.strikes || t - Number(m.born) > EAGLE.stays) return leave(us, u, 'Flying home');
+  const thief = us.list.find(o => o.side !== u.side && o.mem.prey && able(o)), prey = thief && us.find(thief.mem.prey as string);
+  if (prey) { const d = soar(us, u, [prey.x + prey.vx * .45, prey.y + prey.hh + prey.r + middle(u) + .02 - GRIP, prey.z + prey.vz * .45], true, 1.3); u.pose = WING.dive; u.poseT = clamp(1 - d / 6, 0, .99); us.note(u, 'fight', `After ${us.name(thief!)}`); if (Math.hypot(prey.x - u.x, prey.z - u.z) < .8 && Math.abs(prey.y + prey.hh + prey.r + middle(u) - u.y) < .9) { const from = thief!; seize(us, u, prey); m.tx = null; from.mem.ready = t + 2 * HZ; S.emit('climb', u.id, `${label(u.id)} took ${us.name(prey)} back from ${us.name(from)}`, us.at(prey), { other: from.id }); us.note(prey, 'hesitate', 'Caught by the eagle'); } return; }
+  // whoever stands about without a shield over them, engine crews before anyone
+  if ((t + u.i) % 30 === 0 || !m.mark) { const open = foes(us, u, o => o.type !== 'shield' && o.mass < 200), s = (o: Person) => far(o, u) - (o.engine ? 30 : isBow(o.type) ? 6 : 0); m.mark = open.sort((a, b) => s(a) - s(b))[0]?.id ?? null; }
+  const f = m.mark ? us.find(m.mark as string) : undefined; if (f && able(f)) { rake(us, u, f, 2, 'Struck by a giant eagle'); return; } const e = S.s.entry, a = t * .015; us.note(u, 'guard', 'Circling over the yard'); soar(us, u, [(e.x0 + e.x1) / 2 + Math.sin(a) * 5, 6, e.z0 - 4 + Math.cos(a) * 4]);
+}
+
+// ---- wyvern ----
+/** Clear ground beside something, on whichever side the tail and wings have most room. */
+function beside(us: Units, u: Person, x: number, z: number, y: number, r0: number): V3 | null {
+  let best = 1e9, out: V3 | null = null; for (const r of [r0, r0 + .8, r0 + 1.8]) for (let k = 0; k < 12; k++) { const px = x + Math.sin(k * Math.PI / 6) * r, pz = z + Math.cos(k * Math.PI / 6) * r, g = footing(us, u, px, pz, y + 2.4, .75, 1.5); if (g === null || Math.abs(g - y) > 1.2 || us.sim.nav.cell(px, pz) < 0) continue; const tail = [1.3, 2.4].filter(d => { const h = under(us, px + (px - x) / r * d, y + 2.4, pz + (pz - z) / r * d, 4); return !h || Math.abs(h.y - g) > .5; }).length, s = Math.hypot(px - u.x, pz - u.z) + r * 2 + tail * 5; if (s < best) { best = s; out = [px, g, pz]; } } return out;
+}
+function wyvern(us: Units, u: Person): boolean {
+  const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; if (u.state === 'retreat') { leave(us, u, 'Flying off'); return true; }
+  if (!m.ride) { // on its feet: jaws and wings only now
+    const near = us.foe(u, 2.5, o => o.state !== 'retreat' && !flyer(o)); u.face = null;
+    if (near) {
+      m.idle = t; m.stalk = undefined; m.job = 'own'; us.go(u, { x: u.x, z: u.z, r: .5, why: 'Standing over them' }); us.root(u); u.face = us.at(near); us.note(u, 'fight', `Snapping at ${us.name(near)}`); const shove = Math.floor((Number(m.blows ?? 0)) % 3) === 2;
+      us.swing(u, shove ? 96 : 80, shove ? WING.shove : ANIM.strike, () => { m.blows = Number(m.blows ?? 0) + 1; for (const o of foes(us, u, o => far(o, u) < (shove ? 2.9 : 2.6) && Math.abs(us.feet(o) - us.feet(u)) < 1.2 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < (shove ? 1.4 : .5)).slice(0, shove ? 9 : 1)) { const d: V3 = [o.x - u.x, 0, o.z - u.z]; if (!shove) us.hurt(o, 2, u.id, 'Bitten by a wyvern', 'cut', undefined, d); us.quit(o); if (o.hp > 0 && !o.mem.ride) us.push(o, d, shove ? 4.4 : 2.4, u.id); } }, near); return true;
+    }
+    // nobody within reach: it walks, on its hind feet and the knuckles of its wings, to whoever is closest
+    const prey = us.foe(u, 8, o => o.state !== 'retreat' && !flyer(o) && !o.mem.ride && Math.abs(us.feet(o) - us.feet(u)) < 1.2);
+    if (prey && t >= Number(m.balk ?? 0)) {
+      if (u.goal && u.plannedAt > 0 && !u.ok || t - Number(m.stalk ?? t) > 5 * HZ) { m.balk = t + 6 * HZ; m.stalk = undefined; } // it cannot get there on foot
+      else { m.stalk ??= t; m.job = 'own'; us.go(u, { x: prey.x, z: prey.z, r: 1.9, why: `Stalking ${us.name(prey)}` }); us.note(u, 'fight', `Stalking ${us.name(prey)}`); return true; }
+    }
+    if (t - Number(m.idle ?? t) < 2.5 * HZ && m.idle !== undefined) { us.root(u); m.job = 'own'; return true; }
+    if (t < Number(m.retry ?? 0)) return false; const at = quarry(us, u); if (!at) { m.retry = t + 3 * HZ; return false; } if (Math.hypot(at[0] - u.x, at[2] - u.z) < 1.5) { m.retry = t + 3 * HZ; return false; } [m.tx, m.ty, m.tz] = at;
+    soar(us, u, [at[0], at[1] + 3, at[2]]); us.note(u, 'fight', 'Taking off'); return true;
+  }
+  if (!m.tx || (t + u.i) % 90 === 0) { const at = quarry(us, u); if (at) [m.tx, m.ty, m.tz] = at; else m.tx = null; }
+  if (!m.tx) { const c = u.side === 'home' ? u.home : us.objective(u), a = t * .016; soar(us, u, [c[0] + Math.sin(a) * 6, 6, c[2] + 3 + Math.cos(a) * 6]); us.note(u, 'seek', 'Looking for room to land'); return true; }
+  us.note(u, 'fight', 'Coming in to land'); const done = down(us, u, [+m.tx!, +m.ty!, +m.tz!], .75); if (done === null) m.tx = null; else if (done) { m.tx = null; m.idle = t; m.retry = t + 6 * HZ; us.root(u, 20); S.emit('slam', u.id, `${label(u.id)} landed`, us.at(u), { power: .4 }); } return true;
+}
+/** An engine and its crew first, then the thickest knot of people. */
+function quarry(us: Units, u: Person): V3 | null {
+  const S = us.sim, e = S.engines.list.filter(e => e.side !== u.side && e.alive && (e.type === 'ballista' || e.type === 'mangonel' || u.side === 'home')).map(e => ({ e, p: S.pos(e.b) })).sort((a, b) => Math.hypot(a.p[0] - u.x, a.p[2] - u.z) - Math.hypot(b.p[0] - u.x, b.p[2] - u.z));
+  for (const { e: k, p } of e) { const at = beside(us, u, p[0], p[2], p[1] - k.b.dims[1] / 2, 2.3 + Math.max(k.b.dims[0], k.b.dims[2]) / 2); if (at) return at; }
+  const all = foes(us, u, o => !flyer(o) && !o.mem.ride && (u.side === 'raid' || far(o, u) < 16)), n = (o: Person) => all.filter(k => far(k, o) < 3).length * 2 - far(o, u) * .3; for (const o of all.sort((a, b) => n(b) - n(a)).slice(0, 5)) { const at = beside(us, u, o.x, o.z, us.feet(o), 2.2); if (at) return at; } return null;
+}
+
+/** True while they are in the air, or carried through it. */
+export function airborne(us: Units, u: Person): boolean {
+  if (u.mem.caught) { u.pose = ANIM.cower; u.poseT = .9; return true; } // past .8 they dangle
+  switch (u.type) { case 'batSwarm': bat(us, u); return true; case 'harpy': harpy(us, u); return true; case 'giantEagle': eagle(us, u); return true; case 'wyvern': return wyvern(us, u); default: return false; }
+}

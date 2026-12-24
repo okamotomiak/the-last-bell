@@ -79,6 +79,7 @@ test('each shield covers its bearer’s hand, forearm and shoulder through the a
   for (const [type, shape] of [['guard', 'heater'], ['footman', 'round'], ['shield', 'tower']] as const) {
     for (const action of [ANIM.move, ANIM.strike, ANIM.shield, ANIM.cower, ANIM.down, ANIM.climb, ANIM.throw]) {
       for (const injuries of [[], ['armL'], ['legR', 'armR']] as const) for (let i = 0; i < 20; i++) {
+        if (action === ANIM.cower && i > 15) continue; // from .8 on they hang from claws and cover nothing
         draw(type, [...injuries], action, i / 20);
         const board = art['b'][shape];
         board.mesh.getMatrixAt(0, toShield);

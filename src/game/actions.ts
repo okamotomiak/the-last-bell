@@ -10,7 +10,7 @@ import { chosen, group, grouped, removeAll, similar, turnedAll, ungroup } from '
 import { alive, frameAt, headTick, placeAt } from './recording.ts';
 import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
 import { call, clearSpeech, cueOfOrder } from './voice.ts';
-import { ARMS } from '../sim/village.ts';
+import { ARMS, HELP, priceText, short } from '../sim/village.ts';
 import { train } from './squad.ts';
 import { film, linkTo, linked, unpack } from './share.ts';
 import { foesToWatch, isDown, isFoe, marksOf, nextWave, ordersFor } from './story.ts';
@@ -64,7 +64,7 @@ export const pickTool = (tool: ReturnType<typeof G>['tool']) => {
   if (tool === 'logroll') g.set({ news: null });
   else if (isPlacing(tool)) g.meet(tool);
 };
-export const reset = () => { const g = G(), m = modeOf(g.sid), to = SCENARIOS[m === 'simulator' ? 'sandbox' : g.sid]?.starter; if (to) { g.edit(() => to); g.set({ sel: null }); } };
+export const reset = () => { const g = G(), m = modeOf(g.sid), to = m === 'sandbox' || m === 'simulator' ? g.scenario().starter : SCENARIOS[g.sid]?.starter; if (to) { g.edit(() => to); g.set({ sel: null }); } };
 export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: b.pieces.filter(p => p.fixed), units: [], fastenings: b.pieces.some(p => p.fixed) ? b.fastenings : [] })); g.set({ sel: null }); };
 
 export const seek = (tick: number, focus?: V3) => { const r = G().rec; if (!r) return; clearSpeech(); player.cursor = Math.max(r.frames[0]?.tick ?? 0, Math.min(tick, headTick(r))); player.jumped++; player.focus = focus ?? null; window.dispatchEvent(new Event('lb-tick')); };
@@ -105,6 +105,20 @@ export function orderLimits() {
     4: !orders.fire && !able.some(b => isBow(b.type)) ? 'No bows' : '',
   };
 }
+/** Help that can be sent for in this siege: how often still, or what stands in the way right now. */
+export function helpers() {
+  const { rec: r, ledger: L } = G(), c = player.cursor;
+  return (['horn', 'eagle'] as const).flatMap((who, i) => {
+    if (L) {
+      if (!L.known.includes(HELP[who].needs)) return [];
+      const wait = Math.ceil((L.called?.[who] ?? 0) - L.time), g = short(L.stock, HELP[who].price);
+      return [{ who, i: 6 + i, state: priceText(HELP[who].price), reason: wait > 0 ? `Ready in ${wait} s` : g ? `Not enough ${g}` : '' }];
+    }
+    const all = r?.scenario.calls?.[who] ?? 0; if (!all) return [];
+    const left = all - r!.events.filter(e => e.type === 'order' && e.other === who && e.tick <= c).length;
+    return [{ who, i: 6 + i, state: `${left} left`, reason: left > 0 ? '' : 'Used' }];
+  });
+}
 /** Order buttons by number, as shown on them. */
 export const command = (n: number) => {
   const g = G(), r = g.rec, o = g.orders; if (g.phase !== 'run' || !r || r.result) return; const can = canOrder(), go = (c: Command) => { const say = order(c) && cueOfOrder(c); if (say) call(say); };
@@ -113,6 +127,7 @@ export const command = (n: number) => {
   if (n === 2 && can.stance) go({ type: 'stance', stance: o.stance === 'hold' ? 'back' : 'hold' });
   if (n === 3 && can.sally) go({ type: 'sally', on: !o.sally });
   if (n === 4 && can.fire) go({ type: 'fire', on: !o.fire });
+  if (n > 5) { const h = helpers().find(h => h.i === n); if (h && !h.reason) order({ type: 'summon', who: h.who }); }
   if (n === 5 && can.gates.length) go({ type: 'gate', id: null, open: can.gates.some(id=>!o.open.includes(id)) });
 };
 const design = () => { const g = G(), m = modeOf(g.sid); return m === 'survival' ? g.sv : m === 'challenge' ? g.bp : { ...g.bp, siege: g.siege, mode: m }; };

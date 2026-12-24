@@ -38,7 +38,7 @@ export const mechanismParts = ['gate', 'logroll', ...fittingTools] as const;
 export const parts = [...timberParts, ...mechanismParts] as const;
 export type Stock = (typeof parts)[number];
 export const bench: Scenario = {
-  ...siegeScenario({ ...SIEGE0, large: true, engines: [] }),
+  ...siegeScenario({ ...SIEGE0, large: true, engines: [] }), calls: undefined,
   groups: [],
   impacts: [],
   engines: [],

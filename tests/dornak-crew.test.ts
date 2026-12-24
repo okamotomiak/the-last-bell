@@ -131,3 +131,11 @@ test('told to hold on a tick before the beast is dead, nobody throws himself fla
   const s = await dornakStage(300, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), feet = new T.Matrix4(), lean = (t: number, i: number) => { s.draw(t); s.view.ride('r', s.a[0] + POSTS[i][0], DECK, s.a[2] + POSTS[i][1]); const c = s.view.brace(feet.makeTranslation(s.a[0] + POSTS[i][0] + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + POSTS[i][1] + s.view.moved.z)); return [c.lean, c.knee]; };
   for (let i = 0; i < 3; i++) { const a = lean(89, i), b = lean(90, i); a.forEach((v, k) => assert.ok(Math.abs(v - b[k]) < .1, `rider ${i}: ${v.toFixed(2)} and then ${b[k].toFixed(2)}`)); }
 });
+
+test('whoever goes off its back goes over the rail: shot, he slides across the top of it, and thrown as it dies he is carried up over the low side', async () => {
+  const s = await dornakStage(300, () => [0, 0, 0]); s.draw(100); const lies = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -1.45), feet = new T.Vector3(), clears = (x: number, y: number) => s.view.clears(feet.set(x, y, 0), lies, 1.7);
+  // his feet are here and his head is 1.7 m out to the side of them
+  let was = NaN, jump = 0; for (let x = -.6; x < 2.4; x += .03) { const up = clears(x, DECK + .3); if (x > -.6) jump = Math.max(jump, Math.abs(up - was)); was = up; if (x < .6 && x > -.4) assert.ok(DECK + .3 + up + (.75 - x) * .12 > RAIL[1], `with his feet at ${x.toFixed(2)} he goes ${(RAIL[1] - DECK - .3 - up).toFixed(2)} m into the boards`); }
+  assert.ok(jump < .1, `he jumps ${jump.toFixed(2)} m`); assert.equal(clears(2.4, DECK), 0); assert.equal(s.view.clears(feet.set(.4, DECK, 0), new T.Quaternion(), 1.7), 0, 'one who stands is left alone');
+  const d = await dornakStage(300, () => [0, 0, 0], 60), high = (x: number) => { d.view.ride('r', x, DECK, -.4); return d.view.moved.y; }; d.draw(60 + 54); const low = high(.4) < high(-.4) ? 1 : -1, up = high(low * 1.05) - high(low * .4); if (process.env.SHOW) console.log('carried up', up.toFixed(2)); assert.ok(up > .3, `he is carried up ${up.toFixed(2)} m`);
+});

@@ -22,6 +22,7 @@ import { Nav, type Solid } from './nav.ts';
 import { lineRating, lineStress } from './cablePhysics.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
 import { LEAST, vast as colossal } from './golem.ts';
+import { call } from './saddle.ts';
 import { Units } from './units.ts';
 import { Engines } from './engines.ts';
 import {Mechanisms} from './mechanisms.ts';
@@ -87,6 +88,8 @@ const lookAhead = (b: Body) => { if (Math.max(...b.dims) <= 0.5) b.rb.setSoftCcd
 /** The local axis a body breaks across. */
 const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
+/** The last blow of a sapper's pick knocks the post off its own stump, load and all, m/s. */
+const KICK = 7;
 export class Simulation {
   tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; fortress?: Fortress; result: Result | null = null; ended = false;
   R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; watch?: Body; private watchHook?: Link | null; bellLost: string | null = null;
@@ -238,6 +241,7 @@ export class Simulation {
       }
       this.forceFrame=true;
     }
+    else if (cmd.type === 'summon') { if (this.realm) this.realm.summon(cmd.who); else call(this.units, cmd.who); this.forceFrame = true; }
     else if(cmd.type==='lever')this.machines.summon(cmd.id,cmd.cancel);
     else if (cmd.type === 'rope') this.rigging.order(cmd.id, cmd.action);
     else if (cmd.type === 'rig') this.rigging.configure(cmd.id, cmd.rig);
@@ -1036,7 +1040,8 @@ export class Simulation {
       if (was < 0.45 && b.wear >= 0.45 && !b.frame && (b.kind !== 'building' || b.wear < 0.55)) this.realm.strain(b, at ?? this.pos(b), b.wear, false);
     } if (b.wear < 1) return false;
     const why = `${how} by ${label(by)}`.replace('Burnt by Fire', 'Burnt through');
-    if (isPiece(b)) { if (!this.split(b, at ?? this.pos(b), by, 0, why)) this.crumble(b, why, by); } else if (isRigid(b)) this.shatter(b, why, by); else if (b.kind === 'building') this.realm?.fall(b, why, by);
+    const pick = b.kind === 'log' && this.units.find(by)?.type === 'sapper';
+    if (isPiece(b)) { if (!this.split(b, at ?? this.pos(b), by, 0, why, pick, pick ? KICK : 0)) this.crumble(b, why, by); } else if (isRigid(b)) this.shatter(b, why, by); else if (b.kind === 'building') this.realm?.fall(b, why, by);
     return true;
   }
   /** Too small to split any further: it falls to pieces. */
@@ -1072,7 +1077,7 @@ export class Simulation {
     return true;
   }
   /** Retire the body, spawn two matching halves, carry motion across and move surviving joints to the correct half. */
-  split(b: Body, at: V3, by: string, power: number, why: string, buckle = false): boolean {
+  split(b: Body, at: V3, by: string, power: number, why: string, buckle = false, kick = 0): boolean {
     if (b.gone) return false;
     if (b.fitting?.gear?.kind==='bow' || liquid(b.fitting?.gear?.kind)) return this.wreck(b,by,why,power);
     const ax = grain(b.kind), L = b.dims[ax], p = this.pos(b), q = this.rotation(b), local = rot(qinv(q), sub(at, p))[ax], wood = b.kind === 'log' || b.kind === 'board';
@@ -1133,7 +1138,7 @@ export class Simulation {
       // preserve momentum and let surviving ties and obstacles resist it.
       const side = lv[0]*lv[0]+lv[2]*lv[2] > .0025 ? Math.atan2(lv[2],lv[0]) : (this.rand(b.slot,37)-.5)*1.5;
       const spring = yielding && b.timber ? Math.min(.35, Math.hypot(...b.timber.bend)*2) : 0;
-      const speed = Math.min(1.65, .72+3*b.dims[0]+spring);
+      const speed = kick || Math.min(1.65, .72+3*b.dims[0]+spring);
       const j = speed / (1/lo.rb.mass() + 1/hi.rb.mass());
       const push: V3 = [Math.cos(side)*j,0,Math.sin(side)*j];
       const point = v(add(p,rot(q,[0,cut,0])));

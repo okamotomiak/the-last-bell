@@ -36,6 +36,8 @@ const STOOD = [1.08 / S, .32 / S, -.21 / S];
 const OUT = 1.12, FIST = .42, REST = 1.08, AHEAD = 1.32;
 
 const V = new T.Vector3(), W = new T.Vector3(), U = new T.Vector3(), D = new T.Vector3(), P = new T.Vector3(), E = new T.Euler(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), past = new Float32Array(5), now = new Float32Array(5);
+/** How far through reeling from a lost arm the foot that catches it is down behind it. The step is heard then too, see recording.ts. */
+export const CATCH = .13;
 /** The act has let go of him by here. */
 export const FLUNG = .75;
 /** One arm grabs and throws while the other stands planted. Where its fist is, in metres: how far along the act, how far out to its own side, how high, how far ahead. It is drawn back wide, comes round behind him, lifts him out and back to its own side of its face, whips him up, across and away, lets go at arm's length, reaches on after him the same way, and only then comes down where it started. */
@@ -126,10 +128,10 @@ export class Bent {
     this.add('Ribcage', on * (to ? .07 : .15 + .03 * go * Math.sin(step * 2)), on * -to * .13, on * (to ? -to * (.27 + go * .17 * lurch) : go * .07 * Math.sin(step)));
     this.add('Brow', on * -.05, on * to * .1, on * to * .1);
     if (kind === 'torn') { // the blow spins it round after the arm, and it hangs there before it finds its feet
-      const last = o.off.reduce((a, b) => b.age < a.age ? b : a), s = last.part.endsWith('L') ? 1 : -1, hit = Math.sin(Math.min(1, u / .15) * Math.PI / 2) * (1 - smooth(u, .42, .95)), sag = smooth(u, .16, .4) * (1 - smooth(u, .55, 1)), give = smooth(u, .2, .28) * (1 - smooth(u, .31, .53)); // the knee takes all of it as the foot lands
-      // and it takes half a step back on that side to catch itself, and brings the foot up again as it rights itself
-      const P1 = this.b.Pelvis, feet = this.feet(), i = s > 0 ? 0 : 1, back = smooth(u, .08, .23) * (1 - smooth(u, .62, .8)), arc = (from: number, to: number) => Math.sin(Math.PI * T.MathUtils.clamp((u - from) / (to - from), 0, 1)), air = arc(.08, .23) + arc(.62, .8);
-      P1.position.z -= w * (.2 * hit + .2 * back); P1.position.x -= w * s * .1 * hit; P1.position.y -= w * (.05 * hit + .13 * sag + .2 * give);
+      const last = o.off.reduce((a, b) => b.age < a.age ? b : a), s = last.part.endsWith('L') ? 1 : -1, hit = Math.sin(Math.min(1, u / .145) * Math.PI / 2) * (1 - smooth(u, .42, .95)), sag = smooth(u, .1, .34) * (1 - smooth(u, .55, 1)), give = smooth(u, CATCH - .01, CATCH + .06) * (1 - smooth(u, CATCH + .1, .5)); // the knee takes all of it as the foot lands
+      // and the blow drives it back on to that foot at once, and brings the foot up again as it rights itself
+      const P1 = this.b.Pelvis, feet = this.feet(), i = s > 0 ? 0 : 1, back = Math.sin(T.MathUtils.clamp((u - .01) / (CATCH - .01), 0, 1) * Math.PI / 2) * (1 - smooth(u, .62, .8)), arc = (from: number, to: number) => Math.sin(Math.PI * T.MathUtils.clamp((u - from) / (to - from), 0, 1)), air = arc(.01, CATCH) + arc(.62, .8);
+      P1.position.z -= w * (.2 * hit + .3 * back); P1.position.x -= w * s * .1 * hit; P1.position.y -= w * (.05 * hit + .13 * sag + .27 * give);
       // hit in mid stride it snatches the other foot in under itself first, clear of the ground
       const far = Math.abs(W.copy(feet[1 - i]).applyMatrix4(M.copy(this.root.matrixWorld).invert()).z); feet[1 - i].y += w * .34 * S * smooth(u, 0, .035) * (1 - smooth(u, .46, .6)) * smooth(far, .13, .3);
       // the other foot stands until that one is down, and then takes one heavy step into the stride it walks on with. It is down before the last recorded moment of the act, which can lie up to three ticks short of its end

@@ -36,9 +36,11 @@ const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinc
   flinch: { y: -.05, z: -.06, x: .05, bend: -.1, neck: .1, headYaw: -.22, headRoll: .1, jaw: .8, ears: 1 },
 };
 /** How far it lies over in the end, how many seconds after its flank its head strikes the ground, and how far out from its middle the boards lie. */
-const LEANS = 1.52, NODS = .12, CLEAR = 1.35;
+const LEANS = 1.52, NODS = .2, CLEAR = 1.35;
 /** How long the platform takes to break up, in seconds. */
 const BREAKS = 13 / HZ;
+/** How far whoever it throws as it dies is carried up over the low rail, in metres. */
+const LEAP = .75;
 /** How far its legs have stopped propping it up. They give way under it at the end of the fall, so that it is the trunk that strikes the ground. */
 const slack = (dead: number) => s(dead, FALLS / HZ - .4, FALLS / HZ);
 /** A foreleg folded under it, standing on the wrist, and a leg lying loose. Out, up, forward, heel, toes. */
@@ -64,15 +66,15 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     // It is fastest as it strikes: the wall stops it, not its own legs.
     const surge = clamp((u - .37) / (LANDS - .37), 0, 1) ** 2.3;
     add(p, rig, POSE.back, w * (.8 * s(u, .03, .28) + .2 * s(u, .2, .4)) * (1 - surge)); add(p, rig, POSE.drive, w * surge * (1 - s(u, .68, .92)));
-    // It goes through the body from behind: the haunches heave up first, then the back opens, and the neck stays down until the last moment and whips out into the blow.
-    const heave = w * swell(u, .35, .45, .46, LANDS), whip = w * swell(u, .42, .505, .51, LANDS); p.pitch += .22 * heave; p.flex += .16 * heave - .18 * whip; p.neck += .08 * whip; p.head -= .14 * whip; p.tail += .1 * heave;
+    // It goes through the body from behind: the haunches heave up first, then the back opens, and the brow stays down: the horns go in, not the nose.
+    const heave = w * swell(u, .35, .45, .46, LANDS), whip = w * swell(u, .42, .505, .51, LANDS); p.pitch += .22 * heave; p.flex += .16 * heave - .18 * whip; p.neck -= .06 * whip; p.head += .06 * whip; p.tail += .1 * heave;
     const q = t - LANDS * DEED.ram / HZ;
     if (q > 0) {
       const ring = (late: number, fast: number, dies: number) => q < late ? 0 : Math.exp(-(q - late) * dies) * Math.sin((q - late) * fast);
-      // First the skull stops and all that is behind it comes on: the neck buckles to one side, the shoulders sink over the forelegs and the hump rides up.
-      const crush = w * s(q, 0, .06) * (1 - s(q, .1, .38)); jammed = crush; p.z += .24 * crush; p.y -= .2 * crush; p.flex += .24 * crush; p.neck -= .5 * crush; p.head -= .45 * crush; p.neckYaw += side * .3 * crush; p.headYaw -= side * .34 * crush; p.headRoll += side * .26 * crush; p.tail -= .25 * crush;
-      p.z -= w * (.3 * ring(.08, 13, 5) + .34 * swell(q, .1, .26, .5, 1)); p.breath += w * .045 * (swell(q, .3, .5, .55, .8) - swell(q, .6, .8, .85, 1)); p.neck -= w * .34 * ring(0, 17, 6); p.head -= w * .4 * ring(.02, 17, 6);
-      p.flex += w * .26 * ring(.05, 16, 5); p.pitch += w * .2 * ring(.03, 15, 4.5); p.y += w * .1 * ring(.05, 19, 5);
+      // First the skull stops and all that is behind it comes on: the neck is driven back between the shoulders with the brow still down, the chest sinks between the forelegs, and the hump and the rump ride up over it.
+      const crush = w * s(q, 0, .06) * (1 - s(q, .1, .38)); jammed = crush; p.z += .24 * crush; p.y -= .06 * crush; p.flex += .34 * crush; p.pitch += .18 * crush; p.neck -= .62 * crush; p.head += .3 * crush; p.neckYaw += side * .2 * crush; p.headYaw -= side * .22 * crush; p.headRoll += side * .26 * crush; p.tail -= .25 * crush;
+      p.z -= w * (.3 * ring(.08, 13, 5) + .34 * swell(q, .1, .26, .5, 1)); p.breath += w * .045 * (swell(q, .3, .5, .55, .8) - swell(q, .6, .8, .85, 1)); p.neck -= w * .34 * ring(.07, 13, 5); p.head -= w * .3 * ring(.1, 13, 5);
+      p.flex += w * .26 * ring(.05, 16, 5); p.pitch += w * .1 * ring(.03, 15, 4.5); p.y += w * .1 * ring(.05, 19, 5);
       // then it shakes the blow out of its skull, slower and slower
       const shake = w * swell(q, .38, .55, .62, 1.02) * Math.sin((q - .38) * 19); p.headRoll += .3 * shake; p.headYaw += .16 * shake; p.neckYaw += .09 * shake; p.jaw += .3 * shake;
       // The tail comes on after everything else and whips, up and round, the tip last.
@@ -175,11 +177,15 @@ function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: num
   return burst;
 }
 /** Shows the platform whole, or the boards it has come apart into. */
-function planks(mesh: AnimalModel, rig: BeastRig, burst: boolean) {
+function planks(mesh: AnimalModel, rig: BeastRig, burst: boolean, /** seconds since it burst */ t = 9) {
   const gone = (j: number) => { const e = mesh.skeleton.bones[j].matrixWorld.elements; for (let k = 0; k < 11; k++) e[k] = 0; };
-  if (burst) gone(rig.id.deck); else for (const b of BOARD) gone(rig.id[b]);
+  // its rail is crushed flat and its floor folds up while the boards come away from it one after the other
+  if (burst && t < BREAKS) { const e = mesh.skeleton.bones[rig.id.deck].matrixWorld.elements, left = 1 - t / BREAKS; for (let k = 0; k < 3; k++) { e[k] *= Math.sqrt(left); e[4 + k] *= .15 + .85 * left; } }
+  else if (burst) gone(rig.id.deck); else for (const b of BOARD) gone(rig.id[b]);
 }
 
+/** The four sides of the rail: which way it faces and runs, where it stands, from where to where. */
+const WALLS = [[0, 2, RAIL[0], RAIL[2], RAIL[3]], [0, 2, -RAIL[0], RAIL[2], RAIL[3]], [2, 0, RAIL[3], -RAIL[0], RAIL[0]], [2, 0, RAIL[2], -RAIL[0], RAIL[0]]] as const;
 /** The platform of one Dornak in this picture: how it lies, and how far down the rules have put it. */
 interface Board extends Under { at: T.Matrix4; x: number; z: number; floor: number; yaw: number; sunk: number }
 type Item = { mesh: AnimalModel; stamp: T.Vector4 };
@@ -287,12 +293,12 @@ export class Dornaks {
       this.pool.push(item); this.group.add(mesh);
     }
     const { mesh, stamp } = item, o = this.pose(mesh as unknown as Body, b, a, floor, tick, seed, r, idx, ws), { rig } = o; mesh.visible = true;
-    let burst = o.dead >= FALLS / HZ; rig.write(mesh, o.breath); planks(mesh, rig, burst); mesh.position.set(o.x, floor, o.z); mesh.quaternion.setFromAxisAngle(up, o.yaw); mesh.scale.setScalar(1);
+    let burst = o.dead >= FALLS / HZ; rig.write(mesh, o.breath); planks(mesh, rig, burst, o.dead - FALLS / HZ); mesh.position.set(o.x, floor, o.z); mesh.quaternion.setFromAxisAngle(up, o.yaw); mesh.scale.setScalar(1);
     if (o.dead > 0) { // it lies on whatever sticks out furthest
       const under = (all: number[]) => { let y = Infinity; for (const i of all) y = Math.min(y, mesh.getVertexPosition(i, point).y); return y; };
       let low = under(this.props); low += Math.min(0, under(this.legs) - low) * (1 - slack(o.dead));
       mesh.position.y -= Math.min(low + .06, 0) + Math.max(0, low) * s(o.dead, FALLS / HZ * .8, FALLS / HZ);
-      burst = wreck(rig, o.dead, a[8] % 1 > .5 ? 1 : -1, seed, floor - mesh.position.y); rig.write(mesh, o.breath); planks(mesh, rig, burst);
+      burst = wreck(rig, o.dead, a[8] % 1 > .5 ? 1 : -1, seed, floor - mesh.position.y); rig.write(mesh, o.breath); planks(mesh, rig, burst, o.dead - FALLS / HZ);
     }
     mesh.updateMatrix(); this.board(b, a, floor, o, mesh.matrix);
     if (gore && !ghost) { blood.select(b.id, seed); stamp.copy(blood.stamp); } else stamp.setScalar(0);
@@ -328,6 +334,7 @@ export class Dornaks {
       if (was) { was.inv.copy(M3).invert(); was.yaw = yaw; } else this.rides.set(id, { inv: M3.clone().invert(), yaw });
       this.under = B; this.sx = x; this.sz = z; this.off = s(u, 0, .12);
       this.moved.set(point.x - fx, point.y - fy, point.z - fz); if (thrown) { this.moved.x += (x - cx) * cos + (z - cz) * sin; this.moved.z += (z - cz) * cos - (x - cx) * sin; } this.moved.multiplyScalar(k);
+      if (thrown) this.moved.y += LEAP * s(B.dead, .2, .45) * s(low * x, .42, 1.05) * (1 - s(low * x, 1.2, 2.8)); // over the low rail, not through it
       // the rules take whoever climbs down through the rail. He goes over it
       if (u >= 0) {
         const side = Math.sign(x) || 1, high = DECK - B.sunk, was = descent(u, 0, side, high), now = climbing(u, high), out = side * now[0];
@@ -349,6 +356,20 @@ export class Dornaks {
   private tip = 0; private way = new T.Vector3();
   /** Turns him as he is drawn on it. What the recording has tipped him already is not added to. */
   hang(q: T.Quaternion) { if (this.turn) q.premultiply(tiltQ.setFromAxisAngle(up, this.turn)); if (this.tip) q.premultiply(tiltQ.setFromAxisAngle(this.way, this.tip * s(1 - 2 * (q.x * q.x + q.z * q.z), 0, 1))); }
+  /** Whoever goes off it goes over the rail and not through the boards of it: how much higher he has to be with his feet here, tipped over so far. It comes and goes with how near he is to lying across it. */
+  clears(feet: T.Vector3, q: T.Quaternion, tall: number) {
+    let most = 0; point.set(0, tall, 0).applyQuaternion(q); if (point.y > tall * .97) return 0;
+    for (let i = 0; i < this.n; i++) {
+      const B = this.boards[i]; if (B.dead >= 0 || Math.hypot(feet.x - B.x, feet.z - B.z) > 4) continue;
+      M2.copy(B.at).invert(); const a = one.copy(feet).applyMatrix4(M2), d = point.set(0, tall, 0).applyQuaternion(q).add(feet).applyMatrix4(M2).sub(a);
+      for (const [across, along, wall, lo, hi] of WALLS) {
+        const k = (wall - a.getComponent(across)) / (d.getComponent(across) || 1e-6), z = a.getComponent(along) + d.getComponent(along) * k, y = a.y + d.y * k;
+        const past = Math.max(0, -k, k - 1) * tall, by = Math.max(0, lo - z, z - hi);
+        most = Math.max(most, (RAIL[1] + .16 - y) * (1 - s(past, 0, .45)) * (1 - s(by, 0, .3)) * s(y, DECK - 1, DECK - .1) / Math.max(.5, B.at.elements[5]));
+      }
+    }
+    one.set(1, 1, 1); return most;
+  }
   /** The board and the place on it of whoever `ride` was last asked about. */
   private under?: Board; private sx = 0; private sz = 0; private off = 0;
   /** Whether he holds on: told to brace, or as it goes down on its knees and the boards tip under him. */
