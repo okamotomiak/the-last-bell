@@ -44,7 +44,8 @@ export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
   else if (type === 'ladder') {
     if (note?.state !== 'ladder' || !note.reason.startsWith('Raising')) return;
     const mate = idx.raiders.find(x => x !== b && x.type === 'ladder' && alive(x, tick) && idx.note(x.id, tick)?.reason === note.reason);
-    set(mate && mate.slot < b.slot ? 'foot' : 'plant', tick - note.tick, mate ? 150 : 270);
+    if (mate && mate.slot < b.slot) return; // the one in front puts it up, and then holds the foot of it while it settles
+    const t = tick - note.tick, k = mate ? 1 : 1.8; if (t < 92 * k) set('plant', t, 92 * k); else if (t < 150 * k) set('foot', t - 92 * k, 58 * k);
   } else if (type === 'crew') {
     if (doing === ANIM.push || note?.state === 'push') for (const e of idx.carts) {
       if (e.type !== 'ram' || !alive(e, tick) || !pose(r, e.slot, tick, fi, other) || Math.hypot(other[0] - at[0], other[2] - at[2]) > 4) continue;
