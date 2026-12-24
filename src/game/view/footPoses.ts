@@ -68,27 +68,30 @@ export function giantSwats(p: number) {
 
 // The grappler. She goes up a rope that hangs before the wall: .57 from her middle to the stone, one reach of each hand to CYCLE of climbing.
 const CYCLE = 1 / (.62 * 3) / .96, WALL = .5;
-/** On the rope each hand stays where it took hold while she hauls herself past it, and each boot stays on its stone. She sinks as she
- *  reaches and comes up as she pulls. `c` counts the reaches. */
+/** On the rope: she hangs on bent legs while one hand and then the other goes up, and hauls herself past them in one pull with a push of
+ *  both boots. The battle has her rise evenly, so the body falls back by a hand or two and catches up. `c` counts the pulls. */
 export function climbs(c: number) {
-  const t = c * 2 * Math.PI, pull = Math.sin(2 * t - .6), h = HIP + .075 * pull; J[HY] = .075 * pull; J[OX] = .045 * Math.sin(t); J[OZ] = -.06 - .05 * (1 - pull) / 2;
-  J[TP] = .06 + .1 * pull; J[TR] = .13 * Math.sin(t); J[TY] = .3 * Math.sin(t); J[HP] = -.42 - .1 * pull; J[HW] = -.2 * Math.sin(t);
+  const n = (c % 1 + 1) % 1, haul = seg(n, .42, .94), drop = CYCLE * (haul - n) + .1, h = HIP + drop, pull = seg(n, .42, .6) * (1 - seg(n, .86, 1)), side = Math.sin(n * 5 * Math.PI) * (1 - seg(n, .38, .44)); J[HY] = drop; J[OX] = .05 * side; J[OZ] = -.1 + .07 * pull;
+  J[TP] = -.04 + .3 * pull; J[TR] = .16 * side; J[TY] = .34 * side; J[HP] = -.5 + .1 * pull; J[HW] = -.2 * side;
   for (const right of [true, false]) {
-    // held for .7 of a turn, going down past her as fast as she goes up, then thrown up to the next hold
-    const u = ((c + (right ? 0 : .5)) % 1 + 1) % 1, held = u < .7, v = held ? 0 : (u - .7) / .3, e = v * v * (3 - 2 * v), y = held ? -CYCLE * u : mix(-CYCLE * .7, 0, e), s = right ? -1 : 1;
-    handTo(J, right, H.set(s * .035, 1.88 + y, .4 - (held ? 0 : .1 * Math.sin(v * Math.PI))), 1, h);
-    const f = ((c + (right ? .55 : .05)) % 1 + 1) % 1, on = f < .7, g = on ? 0 : (f - .7) / .3, k = g * g * (3 - 2 * g), foot = (on ? -CYCLE * f : mix(-CYCLE * .7, 0, k)) + .5, [hip, knee] = legAt(WALL - .13 - J[OZ] - (on ? 0 : .13 * Math.sin(g * Math.PI)), h - foot - .05); if (right) { J[RH] = hip; J[RK] = knee; J[RA] = -.75; } else { J[LH] = hip; J[LK] = knee; J[LA] = -.75; }
+    // since it took hold: it goes down past her as fast as she goes up, then it is thrown up to the next hold
+    const at = (last: number) => { const u = ((n - last) % 1 + 1) % 1, v = u < .8 ? 0 : (u - .8) / .2, e = v * v * (3 - 2 * v); return [u < .8 ? -CYCLE * u : mix(-CYCLE * .8, 0, e), Math.sin(v * Math.PI)]; }, s = right ? -1 : 1, [y, off] = at(right ? .2 : .42), [f, free] = at(right ? .4 : .18);
+    handTo(J, right, H.set(s * .035, 1.86 + y, .4 - .1 * off), 1, h);
+    const [hip, knee] = legAt(WALL - .15 - J[OZ] - .1 * free, h - f - .6); if (right) { J[RH] = hip; J[RK] = knee; J[RA] = -.75; } else { J[LH] = hip; J[LK] = knee; J[LA] = -.75; }
   }
 }
-/** Over the edge: `up` as the sim lifts her to it, `on` as it takes her in over it. Both palms on the stone, straight arms, a knee, and she stands. */
+/** Over the edge: `up` as the sim lifts her to it, `on` as it takes her in over it. Hands on the stone, she presses herself up along it,
+ *  a knee goes on to the edge and she turns over that knee, the other leg folds up behind and steps in, and she stands. */
 export function mounts(up: number, on: number) {
-  const edge = 1.51 * (1 - up), z = mix(.57, -.1, on), h = mix(mix(.84, .5, seg(up, .3, 1)), .84, seg(on, .3, 1)), heave = seg(up, .45, 1) * (1 - seg(on, .35, .95));
-  J[HY] = h - HIP; J[OZ] = mix(-.04, .04, up) * (1 - on); J[OX] = 0; J[TP] = mix(.1, 1.0, heave); J[TY] = .16 * heave; J[TR] = -.16 * seg(up, .6, 1) * (1 - on); J[HP] = -.35 - .3 * heave + .5 * on; J[HW] = 0;
-  const off = 1 - seg(on, .3, .62); arm(true, .5, .5, .3); arm(false, .5, .5, .3);
-  handTo(J, true, H.set(-.24, edge + .05, z + .1), off, h); handTo(J, false, H.set(.24, edge + .05, z + .1), off, h);
-  // the left knee comes up on to the edge first, and the right leg after it once she is in over it
-  const knee = seg(up, .55, 1), over = seg(on, .25, .6), stand1 = seg(on, .3, 1), foot = (k: number, last: number, side: number) => legAt(mix(mix(.3, side, k), 0, last), Math.max(.1, mix(mix(.62, h - SOLE - .02, k), h - SOLE, last)));
-  [J[LH], J[LK]] = foot(knee, stand1, .3); [J[RH], J[RK]] = foot(over, seg(on, .55, 1), .16); if (over < 1) { J[RH] += .5 * up * (1 - over); J[RA] = .5 * up * (1 - over); } J[LA] = 0;
+  // d: how far her hips still are from the face of the wall
+  const edge = 1.51 * (1 - up), z = mix(.57, -.1, on), d = mix(mix(.63, .25, seg(up, .3, 1)), -.1, seg(on, .1, .7)), over = .06 + Math.sqrt(THIGH * THIGH - (Math.min(.33, d + .08)) ** 2), rise = seg(on, .55, 1), h = up < 1 ? .84 - (.84 - over) * up : mix(over, HIP, rise), heave = seg(up, .35, .9) * (1 - seg(on, .4, 1));
+  J[HY] = h - HIP; J[OZ] = z - d; J[OX] = 0; J[TP] = .08 + .75 * heave; J[TY] = .2 * heave; J[TR] = -.16 * seg(up, .6, 1) * (1 - rise); J[HP] = -.35 - .1 * heave + .35 * rise; J[HW] = 0;
+  const off = 1 - seg(on, .45, .75); arm(true, .4, .5, .2); arm(false, .4, .5, .2); handTo(J, true, H.set(-.24, edge + .05, z + .12), off, h); handTo(J, false, H.set(.24, edge + .05, z + .12), off, h);
+  // each boot stays on its stone while she goes up past it, and gets a last step out of it
+  const treads = (y: number, step: number) => legAt(d - .2, h - Math.max(-.2, y - 1.51 * up + step)), [lh, lk] = treads(.42, .3 * seg(up, .05, .2)), [rh, rk] = treads(.6, .55 * seg(up, .22, .4)), knee = seg(up, .62, 1), kneels = -Math.acos(clamp((h - edge - .06) / THIGH, .1, 1)), fold = seg(on, 0, .26), steps = seg(on, .3, .56);
+  const lands = (ahead: number) => legAt(d + ahead, h - edge - SOLE), [sh, sk] = lands(.02), [th, tk] = lands(.17), hang = seg(up, .74, 1);
+  J[LH] = mix(mix(lh, kneels, knee), sh, seg(on, .66, 1)); J[LK] = mix(mix(lk, Math.PI / 2 - kneels, knee) + 1.2 * knee * (1 - knee), sk, seg(on, .66, 1)); J[LA] = mix(mix(-.6, .7, knee), 0, seg(on, .66, 1));
+  J[RH] = mix(mix(mix(rh, .1, hang), -1.2, fold), th, steps); J[RK] = mix(mix(mix(rk, .3, hang), 2.1, fold), tk, steps); J[RA] = mix(mix(-.6, .6, hang), 0, steps);
 }
 /** Out from the wall: legs drive, arms go up, a tight ball once round backwards, and open again with the boots reaching for the ground. */
 export function flips(u: number) {
