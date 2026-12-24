@@ -6,7 +6,7 @@ import { faces } from '../src/game/view/swarmed.ts';
 import { J, LH, LK, RH, RK } from '../src/game/view/people.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { ANIM, QQ, STRIDE } from '../src/sim/tune.ts';
-import { drawn, flown, together } from './wings.lab.ts';
+import { drawn, flown, killed, together } from './wings.lab.ts';
 
 type Drawn = Awaited<ReturnType<typeof drawn>>;
 /** Where a joint is against the hips. */
@@ -44,4 +44,8 @@ test('an eagle with somebody in its claws heaves with every stroke on legs of it
   const d = await drawn(flown('giantEagle', 300, t => ({ y: 4, z: t * .06, code: t < 60 ? 19.8 : 11.9 })), 'giantEagle-1'), leg = () => d.joint('thigh_L').distanceTo(d.joint('shin_L')) + d.joint('shin_L').distanceTo(d.joint('foot_L')) + d.joint('foot_L').distanceTo(d.joint('toes_L'));
   d.draw(50); const own = leg(); let low = 9, high = -9; for (let t = 160; t < 290; t++) { d.draw(t); const { y } = d.joint('hips'); low = Math.min(low, y); high = Math.max(high, y); } assert.ok(high - low > .22, `glides like a kite: ${high - low}`); assert.ok(leg() < 1.35 * own, `legs of rubber: ${leg() / own}`);
   let up = 0, apart = 0; for (let t = 0; t < 10; t += .05) { special('archer', ANIM.cower, .9, 0, 0, t, .3); up += Math.min(J[RK], J[LK]) > .7 ? 1 : 0; apart += Math.abs(J[RH] - J[LH]) > .25 ? 1 : 0; } assert.ok(up > 90 && apart > 90, `treads air like a runner: ${up}, ${apart}`);
+});
+test('the upper leg of a dead wyvern goes slack last and comes to lie on the ground', async () => {
+  const d = await drawn(killed('wyvern'), 'wyvern-1'), foot = (t: number) => { d.draw(t); return Math.max(d.joint('toe2L').y, d.joint('toe2R').y); };
+  assert.ok(foot(290) < .1, `hangs in the air: ${foot(290)}`);
 });
