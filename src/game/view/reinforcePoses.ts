@@ -1,7 +1,7 @@
 // How the reinforcements hold themselves: poses that nobody else in the game has. Each is worked out from the recorded act and the
 // moment in it, so a jump in the replay shows the same. setPose calls this once the ordinary pose is laid out.
 import { ANIM } from '../../sim/tune.ts';
-import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, ST, PR, PL, sway } from './people.ts';
+import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, ST, PR, PL, RA, LA, sway } from './people.ts';
 import { HURL, IDLE, LIFT, SWAT } from './giant-data.ts';
 import { ALIGHT, CLIMB, FLICK, FLIP, REST } from './grappler-data.ts';
 import type { Aim } from './horseArcher.ts';
@@ -58,6 +58,7 @@ function sapper(code: number, p: number, gait: number, amp: number) {
   // how steep the haft stands when the point, .67 m along it and .25 m to the side, is in the wood
   const lean = .17 * stuck - .13 * up - .2 * tug, far = pointAt(), hand = clamp(far - .64, .16, .5), steep = .357 + Math.acos(clamp((far - hand) / .715, 0, 1));
   grip(mix(-.05 - .16 * up, 0, stuck) + .02 * rock, 1.08 + .5 * up - .46 * stuck + .07 * tug, mix(.3 - .06 * up, hand - .17, stuck) - .1 * tug, mix(-.72 - 1.5 * up, -steep, stuck) + .05 * rock - .16 * tug, .7 - .6 * Math.max(up, stuck));
+  J[LA] = -J[LH] - J[LK]; J[RA] = -.6 * (J[RH] + J[RK]); // the lead boot flat, the rear one up on its ball
   sway(lean);
 }
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {

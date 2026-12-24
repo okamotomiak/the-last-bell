@@ -316,7 +316,7 @@ export function sway(d: number) {
   for (let i = 0; i < 2; i++) {
     const H = i ? LH : RH, K = i ? LK : RK, back = a * Math.sin(J[H]) + b * Math.sin(J[H] + J[K]) + d, down = a * Math.cos(J[H]) + b * Math.cos(J[H] + J[K]) - drop;
     const k = Math.acos(clamp((back * back + down * down - a * a - b * b) / (2 * a * b), -1, 1));
-    J[H] = Math.atan2(back, down) - Math.atan2(b * Math.sin(k), a + b * Math.cos(k)); J[K] = k;
+    const hip = Math.atan2(back, down) - Math.atan2(b * Math.sin(k), a + b * Math.cos(k)); J[i ? LA : RA] += J[H] + J[K] - hip - k; J[H] = hip; J[K] = k; // the ankle gives what hip and knee took, and the sole lies as it did
   }
   J[OX] = Math.sin(J[ST]) * d; J[OZ] = Math.cos(J[ST]) * d;
 }

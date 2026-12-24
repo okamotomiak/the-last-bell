@@ -23,6 +23,14 @@ test('the point of the pick goes into the face of the post and stays there', asy
   }
   assert.ok(seen > 4, `${seen} seen`);
 });
+test('he stands on the whole of his lead boot while the pick is in the wood', async () => {
+  const chop = first('chop', /sapper/), { see, skin } = await watch(r, u.id); let seen = 0; for (let t = chop - 50; t < chop + 120; t++) {
+    const d = see(t)!; pose(r, u.b.slot, t, frameAt(r, t), A); if (Math.floor(A[8]) !== 1 || A[8] % 1 < .6 || A[8] % 1 > .8) continue; const f = 2 * Math.atan2(A[4], A[6]), boot: { y: number; z: number }[] = [];
+    skin(d, (v, bone) => { if (bone === 15 || bone === 27) boot.push({ y: v.y, z: v.x * Math.sin(f) + v.z * Math.cos(f) }); }); boot.sort((a, b) => a.z - b.z); const n = boot.length >> 3, low = (l: typeof boot) => Math.min(...l.map(v => v.y)), up = low(boot.slice(0, n)) - low(boot.slice(-n)); seen++;
+    assert.ok(Math.abs(up) < .05, `the heel is ${up.toFixed(2)} m over the toe`);
+  }
+  assert.ok(seen > 4, `${seen} seen`);
+});
 test('an archer on a deck that tips goes down into his knees with his arms out', async () => {
   const tips = first('shift', /plank-1/), { see } = await watch(r, 'archer-1'), slot = slotOf('archer-1'); let seen = 0, last = 0;
   const stood = (t: number, d = see(t)!) => { pose(r, slot, t, frameAt(r, t), A); return { d, up: d.head.y - (A[1] - .87), wide: Math.hypot(d.hands[0].x - d.hands[1].x, d.hands[0].z - d.hands[1].z), upright: 1 - 2 * (A[3] ** 2 + A[5] ** 2) > .97 }; };
