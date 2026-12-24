@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { D, stones } from './people.lab.ts';
+import { D, posts, stones } from './people.lab.ts';
 import { stage as open, type Man } from './reinforce.lab.ts';
 import { burden, LEAPS, TAKES } from '../src/sim/irregulars.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -97,11 +97,11 @@ test('with nobody left to throw at she lets go of the wall, turns over backwards
   } finally { g.free(); }
 });
 
-test('a keg opens a gate, one only cracks mortared stone, and a second on the same spot opens it', () => {
-  const row = (gap: number) => Array.from({ length: 4 }, (_, h) => Array.from({ length: h % 2 ? 6 : 7 }, (_, i) => ['stone', (h % 2 ? -2.4 : -2.88) + i * .96, -2.4]).filter(p => Math.abs(p[1] as number) > gap)).flat();
-  for (const [kegs, opens, gate] of [[1, false, false], [2, true, false], [1, true, true]] as const) {
-    const g = stage(D('timber', [...row(gate ? 1.25 : 0), ...(gate ? [['gate', 0, -2.4]] : [])] as Put[], 'mortar') as Blueprint, [['guard', .6, -4.6]]);
+test('a keg opens a fence, one only cracks mortared stone, and a second on the same spot opens it', () => {
+  const row = () => Array.from({ length: 4 }, (_, h) => Array.from({ length: h % 2 ? 6 : 7 }, (_, i) => ['stone', (h % 2 ? -2.4 : -2.88) + i * .96, -2.4])).flat();
+  for (const [kegs, opens, fence] of [[1, false, false], [2, true, false], [1, true, true]] as const) {
+    const g = stage(D('timber', (fence ? posts(-2.4) : row()) as Put[], fence ? 'iron' : 'mortar') as Blueprint, [['guard', 1.6, -5]]);
     // a raider who stays back keeps the battle going
-    try { const u = g.us.recruit('orc', 0, 13); u.hold = 1e9; for (let i = 0; i < kegs; i++) g.us.recruit('powderGoblin', i * .8, 6 + i); const blasts = () => g.log.filter(e => e.type === 'blast').length; g.step(1400, () => blasts() === kegs); assert.equal(blasts(), kegs, g.told()); g.step(150); assert.equal(g.s.nav.path(0, 1, 0, -5, .5, 1, 1).ok, opens, `${kegs} kegs at ${gate ? 'a gate' : 'stone'}: ${g.told()}`); } finally { g.free(); }
+    try { const u = g.us.recruit('orc', 0, 13); u.hold = 1e9; for (let i = 0; i < kegs; i++) g.us.recruit('powderGoblin', i * .8, 6 + i); const blasts = () => g.log.filter(e => e.type === 'blast').length; assert.ok(!g.s.nav.path(0, 1, 0, -5, .5, 0, 1).ok, 'shut'); g.step(1400, () => blasts() === kegs); assert.equal(blasts(), kegs, g.told()); g.step(150); assert.equal(g.s.nav.path(0, 1, 0, -5, .5, 1, 1).ok, opens, `${kegs} kegs at ${fence ? 'a fence' : 'stone'}: ${g.told()}`); } finally { g.free(); }
   }
 });
