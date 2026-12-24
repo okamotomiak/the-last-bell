@@ -125,3 +125,8 @@ test('a horse archer stands up in the stirrups to shoot, draws until it goes, an
   const rides = mean(s.born - 105, s.born - 75), aims = mean(s.born - 14, s.born); assert.ok(aims - rides > .02, `his hips are ${(aims - rides).toFixed(3)} m higher as he aims`);
   const side = (t: number) => { const d = see(t)!; return d.hands[0].distanceTo(d.hands[1]); }; see(s.born - 30); const early = side(s.born - 24); for (let t = s.born - 23; t < s.born - 1; t++) see(t); const full = side(s.born - 1); let out = 0; for (let t = s.born; t < s.born + 16; t++) out = Math.max(out, side(t)); assert.ok(full - early > .2, `he waits with the string back: ${(full - early).toFixed(2)} m of the draw in its last third of a second`); assert.ok(out - full > .15, `the hand flies ${(out - full).toFixed(2)} m`);
 });
+test('the bow he lets go of turns over in the air, and claps down and skids round before it lies still', async () => {
+  const at = 330, { r, id } = shot('mountedArcher', at), { see, painter } = await watch(r, id); horses(painter); const cord = (painter.people as unknown as { cord: { put(m: Matrix4): void } }).cord, put = cord.put; let way = new Vector3(), was: Vector3 | undefined, air = 0, ground = 0, end = 0; cord.put = function (m) { way = new Vector3().setFromMatrixColumn(m, 1).normalize(); put.call(this, m); };
+  for (let t = at - 20; t < at + 130; t++) { see(t); const by = was ? way.angleTo(was) * 57.3 : 0, n = t - at; was = way.clone(); if (n > 9 && n < 38) air += by; else if (n >= 42 && n < 80) ground += by; else if (n > 110) end += by; }
+  assert.ok(air > 230, `it turns by ${air.toFixed(0)} degrees`); assert.ok(ground > 25, `and by ${ground.toFixed(0)} on the ground`); assert.ok(end < 1.5, `still turning by ${end.toFixed(1)}`);
+});
