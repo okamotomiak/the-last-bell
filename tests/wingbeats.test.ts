@@ -17,3 +17,7 @@ test('a griffin sinks on its legs before the recording lifts it, springs with it
   const rise = (a: string, b: string) => { const p = d.joint(b).sub(d.joint(a)); return Math.atan2(p.y, Math.hypot(p.x, p.z)); }; let least = 9, most = -9; for (let t = 100; t < 200; t += 2) { d.draw(t); const bow = rise('pelvis', 'spine') - rise('chest', 'neck1'); least = Math.min(least, bow); most = Math.max(most, bow); if (t < 140) assert.ok(rise('pelvis', 'chest') > .25, `level at ${t}: ${rise('pelvis', 'chest')}`); }
   assert.ok(most - least > .3, `its back is a plank: ${most - least}`);
 });
+test('a griffin that has landed shakes its feathers out and is out of breath, once', async () => {
+  const d = await drawn(flown('griffin', 260, t => ({ y: Math.max(0, 2 - t * .03), code: t < 66 ? 14.3 : 0 })), 'griffin-1'), heard: string[] = []; for (let t = 40; t < 260; t++) { d.draw(t); for (const n of d.mounts.noises.splice(0)) if (n.what === 'ruffle' || n.what === 'beastbreath') heard.push(n.what); }
+  assert.deepEqual(heard, ['ruffle', 'beastbreath']);
+});

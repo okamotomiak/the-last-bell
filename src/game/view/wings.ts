@@ -165,11 +165,12 @@ export function beset(bats: readonly T.Vector3[], x: number, y: number, z: numbe
 /** Whether what it stands on here is wood. */
 function boards(r: Recording, tick: number, at: T.Vector3) { const fi = frameAt(r, tick); return r.bodies.some(b => b && (b.kind === 'board' || b.kind === 'bridge') && alive(b, tick) && pose(r, b.slot, tick, fi, it) && Math.abs(it[1] + b.dims[1] / 2 - at.y) < .3 && Math.hypot(it[0] - at.x, it[2] - at.z) < 1.4); }
 /** What was last seen of a flyer: the wing beat it was in, the quarter of its stride, whether it stood. */
-export type Told = { tick: number; beat: number; paw: number; up: boolean; /** how far along its bite was */ bite: number; /** nothing of it on the ground */ clear: boolean };
+export type Told = { tick: number; beat: number; paw: number; up: boolean; /** how far along its bite was */ bite: number; /** nothing of it on the ground */ clear: boolean; /** seconds since it landed */ foot: number };
 /** Notes the wings as they beat down, the paws and claws as they come down, and the landing. A flock is heard as one now and then, not wing by wing. */
 export function tells(k: Told | undefined, type: string, slot: number, tick: number, s: State, at: T.Vector3, out: Noise[], r?: Recording): Told {
-  const bat = type === 'batSwarm', walks = type === 'griffin' || type === 'wyvern', now = { tick, beat: Math.floor(bat ? tick / 75 + slot * .37 : s.beat - .15), paw: Math.floor(s.gait * (type === 'griffin' ? 4 : 2)), up: s.air > (type === 'griffin' ? .24 : .5) /* a griffin is heard as its front claws come down */, bite: s.blow ? s.swung : 0, clear: s.air > .97 };
+  const bat = type === 'batSwarm', walks = type === 'griffin' || type === 'wyvern', now = { tick, beat: Math.floor(bat ? tick / 75 + slot * .37 : s.beat - .15), paw: Math.floor(s.gait * (type === 'griffin' ? 4 : 2)), up: s.air > (type === 'griffin' ? .24 : .5) /* a griffin is heard as its front claws come down */, bite: s.blow ? s.swung : 0, clear: s.air > .97, foot: s.foot };
   if (!k || tick <= k.tick || tick - k.tick > 12 || s.dead || out.length > 60) return now; const say = (what: Noise['what'], speed: number) => out.push({ what, type, x: at.x, y: at.y, z: at.z, speed });
+  if (type === 'griffin' && !now.up) { /* it shakes its feathers out, and is out of breath */ const past = (t: number) => k.foot < t && s.foot >= t; if (past(.88)) say('ruffle', 1); if (past(1.3)) say('beastbreath', 1); }
   if (k.bite && k.bite < .55 && now.bite >= .55) { say('jaws', 1); say('step', 2); /* its whole weight comes down on the foot it lunges on to */ } if (now.up && now.beat !== k.beat && (bat || s.flap > .3)) say('wing', s.flap); if (type === 'griffin' && k.clear && !now.clear && now.up) say('step', 5); if (walks && k.up && !now.up) say('settle', r && boards(r, tick, at) ? 2 : 1); else if (type === 'griffin' && !now.up && s.air < .1 && now.paw !== k.paw && Math.abs(s.v) > .3) say('step', Math.abs(s.v));
   return now;
 }
