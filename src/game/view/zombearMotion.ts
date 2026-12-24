@@ -127,7 +127,9 @@ export const THUD = .58;
 /** The blade drives its head down, the elbows fold and the chest drops between them. The hips still stand for a moment. */
 export function linger(p: Pose, rig: BeastRig, age: number) {
   const drop = s(age, 0, .13) * (1 - s(age, LATE + .14, LATE + .5)), nod = s(age, 0, .06) * (1 - s(age, .1, .34)), sway = s(age, .08, .24) * (1 - s(age, LATE + .1, LATE + .5));
-  p.pitch += .3 * drop; p.y -= rig.hip * .24 * drop; p.z -= .14 * drop; p.flex += .16 * drop; p.neck += .2 * nod - .5 * drop; p.head += .2 * nod - .3 * drop; p.headYaw += .4 * sway; p.headRoll += .34 * sway; p.twist += .2 * sway; p.jaw += (.9 - p.jaw) * drop;
+  // Whatever stride it was in, it ends up in the same heap. With the bend of a run still in its back its jaw would go a quarter of a metre into the ground.
+  p.y -= p.y * drop; p.pitch -= p.pitch * drop; p.flex -= p.flex * drop; p.neck += (.39 - p.neck) * drop; p.head += (.37 - p.head) * drop;
+  p.pitch += .3 * drop; p.y -= rig.hip * .24 * drop; p.z -= .14 * drop; p.flex += .16 * drop; p.neck += .2 * nod - .72 * drop; p.head += .2 * nod - .5 * drop; p.headYaw += .4 * sway; p.headRoll += .34 * sway; p.twist += .2 * sway; p.jaw += (.9 - p.jaw) * drop;
   for (let i = 0; i < 2; i++) { const q = p.paw[i]; q[0] += rig.limbs[i].side * .14 * drop; q[2] += (i ? .3 : .45) * drop; q[3] *= 1 - drop; }
 }
 /** Nothing holds up a leg of the dead. As the trunk goes over, `turn` round its length, the paws on top hang down across the belly instead of being carried round in the air with it. */
