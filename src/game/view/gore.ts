@@ -192,8 +192,8 @@ function press(r: Recording, f: Fate, slot: number, by: string, rock: boolean, t
   const under = (l: Limb) => weighs(r, slot, by, t, l[0] === 'a' ? 1 : -1, l[3] === 'L' ? 1 : -1), n = LIMBS.filter(l => f.broken[l] === Infinity && (under(l) || void delete f.broken[l]));
   // a stone never lies on somebody without a mark: chance may spare no more than one of what is under it, or the broken one is as like as not on the far side
   if (rock && n.length < 2) n.push(...LIMBS.filter(l => l !== f.off && !n.includes(l) && under(l)).slice(n.length - 2)); for (const l of n) f.broken[l] = t;
-  // whoever is swept off their feet comes down on an arm
-  if (f.slow === 6 && !n.some(l => l[0] === 'a')) { const l = hash(f.tick, 32) < .5 ? 'armL' : 'armR'; if (l !== f.off) { f.broken[l] = t + 8; f.cues.push([t + 8, 'bone', 0.6, 0.9]); } }
+  // whoever is swept off their feet has an arm across it as they go over
+  if (f.slow === 6 && !n.some(l => l[0] === 'a')) { const l = hash(f.tick, 32) < .5 ? 'armL' : 'armR'; if (l !== f.off) { f.broken[l] = t + 1; f.cues.push([t + 1, 'bone', 0.6, 0.9]); } }
   if (n.length && !(f.slow === 6 && f.cues.some(c => c[1] === 'bone'))) f.cues.push([t + 1, 'bone', 0.75]); if (n.length > 2 && f.slow !== 6) f.cues.push([t + 8, 'bone', 0.6, 0.86]);
 }
 

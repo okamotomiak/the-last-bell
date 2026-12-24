@@ -150,3 +150,9 @@ test('a man who falls into the water throws up white water higher than his knee,
   const top = (power: number) => { let y = 0; const fx = Object.assign(Object.create(Particles.prototype), { density: 1, reduced: false, rippleCount: 0, ripples: new Float32Array(16), put(_t: number, _x: number, py: number, _z: number, size: number, c: { r: number }) { if (c.r > .7 && size > .02) y = Math.max(y, py); } }); for (let s = .05; s < .9; s += .05) fx.splash([0, 0, 0], s, 7, power); return y; };
   assert.ok(top(1) > .5, `${top(1).toFixed(2)} m`); assert.ok(top(.36) < .1);
 });
+test('the log breaks the arm as it goes under them, and the legs drop as soon as it has rolled off', async () => {
+  const r = staged(3), [id, d] = fallen(r)[0], f = fateAt(r, id, d + 90)!, s = await studio(r), log = indexOf(r).slot.get('post-7')!, P = new Float32Array(POSE); const arm = f.broken.armL ?? f.broken.armR!;
+  assert.ok(arm - f.pressed! <= 2 && f.cues.some(c => c[0] === arm && c[1] === 'bone'), `the arm breaks ${arm - f.pressed!} ticks after the log had them`);
+  for (let t = d + 2; t < d + 80; t++) { const seen = s.at(t); if (t < d + 24) continue; pose(r, log, t, frameAt(r, t), P); for (const k of ['#5', '#9']) for (const y of [0, -.4]) { const p = new Vector3(0, y, 0).applyMatrix4(seen.get(`${id} ${k}`)!), gap = Math.hypot(p.y - P[1], p.z - P[2]) - .2; if (gap > .3) assert.ok(p.y < .16, `a leg hangs ${p.y.toFixed(2)} m up, ${gap.toFixed(2)} m behind the log at +${t - d}`); } }
+  s.painter.dispose();
+});

@@ -63,9 +63,9 @@ function turn(m: Matrix4, from: Vector3, to: Vector3) { const e = m.elements, x 
 export function pushOut(thigh: Matrix4, shin: Matrix4, leg: Leg | undefined, logs: Trunks, s: Float32Array, i: number, K: number, ticks: number, anew: boolean, /** how far the hips have gone over it, 0 to 1: the legs follow them */ over = 0) {
   const most = anew ? 9 : (.1 + .1 * over) * ticks, k = i * 3; KNEE.set(0, -.41, 0).applyMatrix4(thigh); FOOT.set(0, -.36, 0).applyMatrix4(shin); GK.copy(away(logs, KNEE, thigh, .08 * K, over)); GF.copy(away(logs, FOOT, thigh, .09 * K, over));
   if (over) {
-    GK.addScaledVector(clear(logs, KNEE, thigh, .08 * K), over); GF.addScaledVector(clear(logs, FOOT, thigh, .09 * K), over);
+    GK.addScaledVector(clear(logs, KNEE, thigh, .08 * K, LIMP), over); GF.addScaledVector(clear(logs, FOOT, thigh, .09 * K, LIMP), over);
     // a shin with an end on either side of the log lies on top of it
-    MID.copy(KNEE).add(GK).add(FOOT).add(GF).multiplyScalar(.5); const up = clear(logs, MID, thigh, .08 * K).y * over; GK.y += up; GF.y += up;
+    MID.copy(KNEE).add(GK).add(FOOT).add(GF).multiplyScalar(.5); const up = clear(logs, MID, thigh, .08 * K, LIMP).y * over; GK.y += up; GF.y += up;
   }
   const a = towards(s, 6 + k, GK, most), b = towards(s, k, GF, most); if (!a && !b) return;
   OLD.copy(shin); H.setFromMatrixPosition(thigh); const o = 6 + i * 3;
@@ -77,15 +77,17 @@ export function pushOut(thigh: Matrix4, shin: Matrix4, leg: Leg | undefined, log
   if (leg) { T2.copy(shin).multiply(OLD.invert()); leg.heel.premultiply(T2); leg.toe.premultiply(T2); }
 }
 /** The way up over a log that a body can roll across. Before one thicker than that they go down, and the battle keeps them out of it. */
-function clear(logs: Trunks, p: Vector3, near: Matrix4, thick: number) {
+function clear(logs: Trunks, p: Vector3, near: Matrix4, thick: number, /** how steeply it comes down again behind the log */ fall = 1) {
   G.set(0, 0, 0);
   for (let n = 0; n < logs.n; n++) {
     const o = logs.list[n]; if (o.r > THICK || !reach(o, near)) continue; A.set(o.ax, o.ay, o.az); B.set(p.x - o.x, p.y - o.y, p.z - o.z); const a = B.dot(A), R = o.r + thick, ends = Math.min(1, (o.half + .3 - Math.abs(a)) / .2); if (ends <= 0) continue;
     B.addScaledVector(A, -a); const h = B.x * o.nx + B.z * o.nz, off = Math.abs(h);
-    G.y = Math.max(G.y, ((off < R * Math.SQRT1_2 ? Math.sqrt(R * R - h * h) : R * Math.SQRT2 - off /* and down again on a slope, not over an edge */) - B.y) * ends);
+    G.y = Math.max(G.y, ((off < R * Math.SQRT1_2 ? Math.sqrt(R * R - h * h) : R * Math.SQRT1_2 - (off - R * Math.SQRT1_2) * fall /* and down again on a slope, not over an edge */) - B.y) * ends);
   }
   return G;
 }
+/** A leg drops off the back of a log as it rolls away, it does not float down after it. */
+const LIMP = 2;
 const THICK = .28, GK = new Vector3(), GF = new Vector3(), MID = new Vector3(), HIP = new Vector3(), CHEST = new Vector3();
 /** Whoever a log sweeps off their feet goes over it, hips and chest: they are never seen inside it. `root` carries the legs, `trunk` hangs from it by the hips. */
 export function rideOver(root: Matrix4, trunk: Matrix4, logs: Trunks, K: number) {
