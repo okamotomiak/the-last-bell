@@ -246,3 +246,7 @@ test('the ram is a blow: over a metre in its last nine ticks, then stopped dead 
   const s = await doing('ram'), hit = Math.round(120 + LANDS * DEED.ram), z = (t: number) => { s.draw(t); return s.joint('chest').z; }, on = z(hit) - z(hit - 9), back = z(hit + 3) - z(hit + 15);
   if (process.env.SHOW) console.log('blow', on.toFixed(2), 'thrown', back.toFixed(2)); assert.ok(on > 1, `it goes ${on.toFixed(2)} m`); assert.ok(back > .45, `it is thrown back ${back.toFixed(2)} m`);
 });
+
+test('the platform does not stand on its edge beside the body: half a second after it strikes the ground no board hangs in the air', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90); s.draw(90 + FALLS + 30); const top = Math.max(...BOARD.map(n => s.joint(n).y)); if (process.env.SHOW) console.log('top board', top.toFixed(2)); assert.ok(top < .9, `a board is still ${top.toFixed(2)} m up`);
+});

@@ -38,7 +38,7 @@ const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinc
 /** How far it lies over in the end, how many seconds after its flank its head strikes the ground, and how far out from its middle the boards lie. */
 const LEANS = 1.52, NODS = .12, CLEAR = 1.35;
 /** How long the platform takes to break up, in seconds. */
-const BREAKS = 17 / HZ;
+const BREAKS = 13 / HZ;
 /** How far its legs have stopped propping it up. They give way under it at the end of the fall, so that it is the trunk that strikes the ground. */
 const slack = (dead: number) => s(dead, FALLS / HZ - .4, FALLS / HZ);
 /** A foreleg folded under it, standing on the wrist, and a leg lying loose. Out, up, forward, heel, toes. */
@@ -155,9 +155,9 @@ function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: num
     const late = clamp(.5 - side * PARTS[i].at.x / 1.48 + .2 * (h(11) - .5), 0, 1), q = crushed - BREAKS * late; if (q <= 0) continue;
     // thinnest side up, its length wherever it swung to
     const thin = half.x < half.y ? half.x < half.z ? 0 : 2 : half.y < half.z ? 1 : 2, long = half.x > half.z ? half.x > half.y ? 0 : 1 : half.z > half.y ? 2 : 1, lie = ground + half.getComponent(thin) + .012 * (i % 4);
-    const y0 = Math.max(at.y, lie), vy = (.5 + 2 * h(1)) * (1 - .9 * late), T1 = (vy + Math.sqrt(vy * vy + 19.6 * (y0 - lie))) / 9.8, u = Math.min(1, q / T1), after = Math.max(0, q - T1), slide = Math.min(q, T1) + .09 * (1 - Math.exp(-9 * after));
+    const y0 = Math.max(at.y, lie), vy = (.5 + 2 * h(1)) * (1 - .9 * late) - 2.6 * late, T1 = (vy + Math.sqrt(vy * vy + 19.6 * (y0 - lie))) / 9.8, u = Math.min(1, q / T1), after = Math.max(0, q - T1), slide = Math.min(q, T1) + .09 * (1 - Math.exp(-9 * after));
     // the way it flies: out from the flank and off to the nearer end, so the middle is left to those who fell there
-    const z0 = at.z - D.z, end = Math.sign(z0 || h(2) - .5), sway = h(5) * 3 - 1.5, far = side * at.x - CLEAR - half.getComponent(long) * Math.cos(sway), vx = far < 0 ? -far / T1 + 1.7 * h(3) ** 2 : .1 + 1.5 * h(3) ** 2 - .35 * far, vz = end * (.2 + 2.4 * h(4)) + (Math.abs(z0) < .7 ? end * (.75 - Math.abs(z0)) / T1 : 0);
+    const z0 = at.z - D.z, end = Math.sign(z0 || h(2) - .5), sway = h(5) * 3 - 1.5, far = side * at.x - CLEAR - half.getComponent(long) * Math.cos(sway), vx = (far < 0 ? -far / T1 + 1.7 * h(3) ** 2 : .1 + 1.5 * h(3) ** 2 - .35 * far) + 1.4 * late, vz = end * (.2 + 2.4 * h(4)) + (Math.abs(z0) < .7 ? end * (.75 - Math.abs(z0)) / T1 : 0);
     dir.setFromEuler(euler.set(0, sway + (long === 0 ? 0 : Math.PI / 2 * Math.sign(h(6) - .5)), 0)); turnQ.setFromAxisAngle(ahead, 0);
     if (thin === 0) turnQ.setFromAxisAngle(ahead, Math.PI / 2 * side); else if (thin === 2) turnQ.setFromAxisAngle(right, Math.PI / 2); dir.multiply(turnQ);
     const wide = () => Math.abs(O.set(0, 0, 0).setComponent(long, half.getComponent(long)).applyQuaternion(turn).x), in0 = side * at.x - wide(); turn.slerp(dir, u * u * (3 - 2 * u)); O.set(0, 0, 0).setComponent(long, 1); if (u < 1) turn.multiply(turnQ.setFromAxisAngle(O, TAU * u * Math.round(h(7) * 3 - 1.5)));
