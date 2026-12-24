@@ -270,3 +270,11 @@ test('whoever strikes at a dog bends right down to it', () => {
   if (process.env.SHOW) console.log('bend', dog, man);
   assert.ok(dog - man > .5, `only ${(dog - man).toFixed(2)} further than to a man`);
 });
+
+test('the step that carries a cut in is not added to the reach of the arm, nor lost from it', () => {
+  // At the moment it lands the hands are where the blow was worked out for, however far he steps: a long sword that parries does not come in at his own belly.
+  const at = (kind: string, result: string, gap: number) => { const e = { result, tick: 116 } as never; J.fill(0); combat(kind, false, .55, { ready: 1, gap, swing: {}, lands: e, last: e, foe: result === 'hit' ? 'zombie' : 'footman', guard: 0, reaction: 0, theirs: 0, height: 0, blow: 0 } as never as Parameters<typeof combat>[3], 1, .5, 116, 0); return J[GZ] + J[OZ]; };
+  const parry = at('knight', 'parry', .9), axe = at('axeman', 'hit', .7), far = at('footman', 'hit', 1.1);
+  assert.ok(parry > 0, `a knight parries with his hands ${parry.toFixed(2)} m ahead of where he stood`);
+  assert.ok(axe > .13, `an axe lands with the hands ${axe.toFixed(2)} m ahead`); assert.ok(far < .46, `a sword at arm's length has its hand ${far.toFixed(2)} m ahead`);
+});
