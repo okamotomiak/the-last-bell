@@ -17,26 +17,29 @@ export function lays(f: Footing, at: Vector3, to: Quaternion, tall: number) {
   // the planks' normal, and straight down them
   N.set(dx * Math.sin(f.slope), Math.cos(f.slope), dz * Math.sin(f.slope)); D.set(dx * Math.cos(f.slope), -Math.sin(f.slope), dz * Math.cos(f.slope));
   let high = .15;
-  if (f.how === SEAT) { Y.copy(N).multiplyScalar(.62).addScaledVector(D, -.78).normalize(); Z.copy(D).addScaledVector(Y, -D.dot(Y)).normalize(); high = .16; }
+  if (f.how === SEAT) { Y.copy(N).multiplyScalar(.42).addScaledVector(D, -.91).normalize(); Z.copy(D).addScaledVector(Y, -D.dot(Y)).normalize(); high = .16; }
   else if (f.how === BELLY) { Y.copy(D).negate(); Z.copy(N).negate(); high = .13; }
   else { const a = 2 * k; Y.copy(N).multiplyScalar(Math.cos(a)).addScaledVector(D, Math.sin(a)); Z.copy(D).multiplyScalar(Math.cos(a)).addScaledVector(N, -Math.sin(a)); high = .34; }
   // the hips sink from where they were on to the wood right under his boots
   const hip = HIPS * tall / 1.74; H.copy(at); H.y += f.gap; H.addScaledVector(N, high * tall / 1.74); at.addScaledVector(W.set(0, 1, 0).applyQuaternion(to), hip).lerp(H, k);
   Q1.setFromRotationMatrix(M.makeBasis(X.crossVectors(Y, Z), Y, Z)); to.slerp(Q1, k); W.set(0, 1, 0).applyQuaternion(to);
   // he comes down on to the ground and not into it, whatever hangs lower than his hips
-  at.y += Math.max(0, f.floor + (.13 + .71 * Math.abs(W.y)) * tall / 1.74 - at.y); at.addScaledVector(W, -hip);
+  at.y += Math.max(0, f.floor + (.13 + .71 * Math.abs(W.y) * (1 - .7 * (f.tuck ?? 0))) * tall / 1.74 - at.y); at.addScaledVector(W, -hip);
 }
+const ball = () => [[TP, .8], [HP, .6], [RH, -1.9], [LH, -1.7], [RK, 2.1], [LK, 1.9], [RX, -.9], [LX, -1.1], [RE, -1.5], [LE, -1.3], [RZ, -.2], [LZ, .2]] as const;
 /** And the limbs that go with it. */
 export function sprawls(f: Footing, time: number, seed: number) {
   const k = f.lie, w = time * (9 + 3 * seed) + seed * 40, s = Math.sin(w), c = Math.cos(w), set = (i: number, v: number) => { J[i] += (v - J[i]) * k; }; if (k < .005) return;
   set(GR, 0); set(GL, 0); set(HY, 0); set(OX, 0); set(OZ, 0); set(TY, .12 * s); set(TR, .1 * c); set(HW, .3 * c);
-  if (f.how === SEAT) { // both hands behind him on the planks, one heel after the other in the wood
-    set(TP, .1); set(HP, .35); set(RH, -1.15 - .3 * s); set(RK, .55 + .45 * s); set(LH, -1.05 + .3 * s); set(LK, .5 - .45 * s); set(RX, .75 + .3 * c); set(LX, .75 - .3 * c); set(RZ, -.65); set(LZ, .65); set(RE, -.35); set(LE, -.35);
+  if (f.how === SEAT) { // one hand behind him on the planks and the other in the air, his knees up and one heel after the other in the wood
+    set(TP, .1); set(HP, .35); set(RH, -1.5 - .3 * s); set(RK, 1.2 + .5 * s); set(LH, -1.35 + .3 * s); set(LK, 1 - .5 * s); set(RX, .75 + .3 * c); set(LX, -2.3 - .5 * c); set(RZ, -.65); set(LZ, .7); set(RE, -.35); set(LE, -.6);
   } else if (f.how === BELLY) { // hand over hand up the wood, and the knees after them
     set(TP, -.16); set(HP, -.5); set(RH, -.25 - .3 * s); set(RK, .55 + .4 * s); set(LH, -.25 + .3 * s); set(LK, .55 - .4 * s); set(RX, -2.45 - .45 * s); set(LX, -2.45 + .45 * s); set(RZ, -.4); set(LZ, .4); set(RE, -.75 + .5 * s); set(LE, -.75 - .5 * s);
   } else { // the arms go out before him, the legs come over after
     set(TP, .55); set(HP, .45); set(RH, -.5 + .35 * s); set(RK, 1 + .3 * c); set(LH, .15 - .35 * s); set(LK, .7 - .3 * c); set(RX, -2.1 + .3 * c); set(LX, -1.75 - .3 * c); set(RZ, -.5); set(LZ, .55); set(RE, -.5); set(LE, -.7);
   }
+  // over and over on the ground he is a ball
+  if (f.tuck) for (const [i, v] of ball()) J[i] += (v - J[i]) * f.tuck;
 }
 export interface Slid { name: 'startle' | 'scrape'; vol: number; rate: number; x: number; y: number; z: number }
 /** A shout as his feet go, and then his boots and his back down the boards. */

@@ -81,6 +81,8 @@ export const horseStride = (v: number, bay = false) => shares(v).reduce((a, w, i
 const wheels = (turn: number) => seg(Math.abs(turn), .9, 2), SHORT = .4, collects = (v: number, turn: number) => Math.abs(v) * (1 - .45 * wheels(turn));
 /** At a gallop each pair of legs comes down one after the other: the share of a stride by which each leg is early, with the left fore in the lead. */
 const LEAD = [['_FL', -.02], ['_FR', .06], ['_HL', -.02], ['_HR', .04]] as const;
+/** How far a horse leans into its turn. */
+export const tilts = (s: State) => -clamp(s.turn * s.v * .05, -.3, .3);
 /** Strides a second. A horse that turns on the spot steps round, and does not go round like a figure on a plate. */
 export const paces = (v: number, turn: number, bay: boolean) => Math.abs(v) / horseStride(collects(v, turn), bay) / (1 - SHORT * wheels(turn)) + min(1.5, Math.abs(turn) * .8) * (1 - seg(Math.abs(v), .3, 1.2));
 const LEGS = ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'];
@@ -120,7 +122,7 @@ export class HorseRig extends Clips {
     if (fright) { this.swing('neck1', X, -.62 * fright - .1 * fright * Math.sin(lost * 13)); this.swing('neck1', Y, off * .22 * fright); this.turn('head', X, .3 * fright); }
     // Then it drops its head, turns to where he lies and blows, and its tail goes from side to side.
     const seeks = stand * seg(lost, 1.15, 1.8) * (1 - seg(lost, 3.2, 4.1)); if (seeks) { this.swing('neck1', X, .42 * seeks + .05 * seeks * Math.sin(lost * 5)); this.swing('neck1', Y, -off * .38 * seeks); this.swing('neck2', Y, -off * .3 * seeks); this.turn('head', X, .12 * seeks * Math.sin(lost * 7)); for (const n of ['tail2', 'tail3', 'tail4']) this.swing(n, Y, .22 * seeks * Math.sin(lost * 5.2)); }
-    const hub = this.hub, lean = tip.setFromAxisAngle(Z, -clamp(s.turn * s.v * .05, -.3, .3) * live - off * .09 * fright * stand);
+    const hub = this.hub, lean = tip.setFromAxisAngle(Z, tilts(s) * live - off * .09 * fright * stand);
     if (fright * stand > .01) { this.q[hub].premultiply(q.setFromAxisAngle(X, -.13 * fright * stand)); }
     // Pulling up it sits down on its haunches with its head up, gathering speed it stretches out.
     if (pull + push > .01) { this.q[hub].premultiply(q.setFromAxisAngle(X, .05 * push - .1 * pull)); this.swing('neck1', X, .14 * push - .3 * pull); this.turn('head', X, .16 * pull); }

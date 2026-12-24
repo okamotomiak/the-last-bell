@@ -6,7 +6,7 @@ import type { OverPose } from './overWall.ts';
 import { clips } from './stride-data.ts';
 import { ducks, PICK_HAFT, sit, special, type Astride } from './reinforcePoses.ts';
 import type { Beset } from './wings.ts';
-import { flung, lets } from './unhorsed.ts';
+import { flung, lets, struckDown } from './unhorsed.ts';
 import { shortens, streams, swordOut, STUB, type Part } from './lance.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { SWINGS, WICK, astraddle, cane } from './footPoses.ts';
@@ -35,7 +35,7 @@ import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
 import { GUARDS, SHIELDS, guardGear, paintShield } from './variety.ts';
 import { fx, fxCloth } from './material.ts';
 import * as aim from './shooting.ts';
-import { bentPike, biteOf } from './pikework.ts';
+import { bentPike, biteOf, brisk } from './pikework.ts';
 import type { Hold } from './ladder-grips.ts';
 import type { Lost } from './bearPose.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
@@ -1391,9 +1391,11 @@ const recorded = (type: string, seed: number, r: boolean) => type === 'zombie' ?
 /** The siege giant gives at the knees under his own weight as each foot takes it, a hand or so and up again, and the goblin under its keg. */
 const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .085 : .1) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
 /** The same for everybody who does not fence. The giant's hand is where its blow lands, and all that weight takes its time to come back. */
+/** Acts in which the boots stay where they stand and are lifted to go anywhere else. */
+const ROOTED = new Set<number>([ANIM.shoot, ANIM.repair, ANIM.sweep, ANIM.cower, ANIM.capture, ANIM.move]), rooted = (type: string, code: number) => ROOTED.has(code) || type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof);
 function eager(type: string, code: number, p: number, quick: boolean, w: Walk) {
-  const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 : code === ANIM.wall ? 13 + 200 * seg(p, .02, .1) : 13;
-  return quick ? 26 : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 12 + 28 * seg(p, .02, .12) : 40 - 30 * clamp(Math.abs(P[GW]) * 3 + (P[GY] - 1.18) * 5, 0, 1) /* broken off in the middle of ringing, the staff has a way to come back */ : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13;
+  const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 : code === ANIM.wall ? 13 + 200 * seg(p, .02, .1) : 13; if (type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof)) return brisk(p);
+  return struckDown() || type === 'sapper' && code === ANIM.strike && p > .36 && p < .72 ? 60 : quick ? 26 : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 12 + 28 * seg(p, .02, .12) : 40 - 30 * clamp(Math.abs(P[GW]) * 3 + (P[GY] - 1.18) * 5, 0, 1) /* broken off in the middle of ringing, the staff has a way to come back */ : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13;
 }
 function cover(pose: Float32Array) {
   joint(boardTarget, R0, pose[BX], pose[BY], pose[BZ], pose[BP], pose[BW]);
@@ -1651,7 +1653,7 @@ export class PeopleArt {
     const falls = f.landed !== undefined && !f.maul && !f.flung && !f.flat && !parted(f); if (falls && this.tick < f.landed!) return;
     LET.tick = falls ? f.landed! : f.maul ? f.maul.from : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : f.at; LET.moats = f.moats; LET.walls = f.walls; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung; LET.half = f.half; LET.hung = f.hung; LET.burst = f.burst; LET.slow = f.slow;
     // a warg's head comes in under the shield and knocks it up and out of its way
-    const butted = i === 33 && f.maul && !f.maul.dog, u = gone * ease((this.tick - LET.tick) / (butted ? 4 : i === 33 && f.driven ? 2 : f === this.lost?.fate ? 12 : 6)); this.thrown(M3, LET, (falls ? .25 : butted ? 1.05 : .85) * K, K, i, lay, falls ? .8 : butted ? 1.7 : f === this.lost?.fate ? .4 : i === 71 && f.off === 'head' && !f.flung ? .3 /* nothing struck it: it drops beside him, not after the head */ : .85, roll, falls ? 0 : spin);
+    const butted = i === 33 && f.maul && !f.maul.dog, u = gone * ease((this.tick - LET.tick) / (butted ? 4 : i === 33 && f.driven ? 2 : f === this.lost?.fate ? 12 : 6)); this.thrown(M3, LET, (falls ? .25 : butted ? 1.05 : f === this.lost?.fate && f.up || .85) * K, K, i, lay, falls ? .8 : butted ? 1.7 : f === this.lost?.fate ? .4 : i === 71 && f.off === 'head' && !f.flung ? .3 /* nothing struck it: it drops beside him, not after the head */ : .85, roll, falls ? 0 : spin);
     if (i === 33 && this.roof && boardOver(at, M3, this.roof, this.tick, f.at![1] - this.sink, f.at![3], K)) return;
     at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV); if (falls && i !== 33) slideOff(at, PV, T, K, u);
   }
@@ -1962,7 +1964,7 @@ export class PeopleArt {
     if (lift) heave(prog, lift, feet, K);
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
     if (duel) fight(type, code, prog, duel, K, seed, tick, amp, w.leads);
-    if (!down && !ascent && !crossing && code !== ANIM.climb && code !== ANIM.vault) gives(root.elements, w, ticks, seed, type === 'shield', duel?.foe === 'golem' ? 0 : 1 - this.whirl[1]); // a golem does not knock him over, it has him in its hand
+    if (!down && !ride && !ascent && !crossing && code !== ANIM.climb && code !== ANIM.vault) gives(root.elements, w, ticks, seed, type === 'shield', duel?.foe === 'golem' ? 0 : 1 - this.whirl[1]); // a golem does not knock him over, it has him in its hand
     if (this.beset) ducks(this.beset, code, time, seed, !!this.astride);
     // A shield and a step that are no longer called for go back from where they are.
     if (!J[BO]) for (let i = BX; i < BO; i++) J[i] = w.pose[i];
@@ -2115,7 +2117,7 @@ export class PeopleArt {
           if (gait) { gait.sole(r, leg.heel, leg.shin); leg.heel.copy(gait.heel); leg.toe.copy(gait.toe); }
           SOLE[r ? 0 : 1] = actor.lowest(r, leg.heel, leg.toe, R0) + .01 * (1 - weight); DOWN[r ? 0 : 1] = gait ? mix(1, gait.stand[r ? 0 : 1], weight) : 1;
         }
-        const planted = (able || code === ANIM.shoot || code === ANIM.repair || code === ANIM.sweep || code === ANIM.cower || code === ANIM.capture || code === ANIM.move)
+        const planted = (able || rooted(type, code))
           && !loose && !job && !rail && !crossing && !ascent && !fate && !lift && !this.slack;
         const firm = DOWN[0] + DOWN[1]; let low = loose ? 0 : Math.min(SOLE[0], SOLE[1]);
         if (low > 0) low *= 1 - jogShare(w.shares) * weight;

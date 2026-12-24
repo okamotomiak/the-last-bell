@@ -5,6 +5,7 @@ import { Quaternion, Vector3, type Matrix4 } from 'three';
 import { RAPIER } from './lab.ts';
 import { D, yard, Simulation } from './people.lab.ts';
 import { crashes, lays } from '../src/game/view/aslide.ts';
+import { Particles } from '../src/game/view/particles.ts';
 import { footingOf, type Footing } from '../src/game/view/footing.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 
@@ -20,7 +21,7 @@ test('the point of the pick goes into the face of the post and stays there', asy
   for (let t = chop; t < chop + 120; t++) {
     see(t); pose(r, u.b.slot, t, frameAt(r, t), A); if (Math.floor(A[8]) !== 1 || A[8] % 1 < .63 || A[8] % 1 > .74) continue; const [x, , z] = A; pose(r, slotOf('post-2'), t, frameAt(r, t), A);
     const d = Math.hypot(A[0] - x, A[2] - z), at = Math.max(...[-.25, .25].map(y => { const v = new Vector3(0, y, .67).applyMatrix4(pick!); return ((v.x - x) * (A[0] - x) + (v.z - z) * (A[2] - z)) / d; })); seen++;
-    assert.ok(at > d - .24 && at < d + .08, `the point is ${(at - d).toFixed(2)} m past the middle of the post`);
+    assert.ok(at > d - .24 && at < d - .04, `the point is ${(at - d).toFixed(2)} m past the middle of the post`);
   }
   assert.ok(seen > 4, `${seen} seen`);
 });
@@ -80,4 +81,30 @@ test('somebody who slides on the planks is found there as he was, whenever one l
   const tips = first('shift', /plank-1/), { see } = await watch(r, 'archer-1'); let most = 0;
   for (let t = tips - 40; t < tips + 84; t++) { const d = see(t)!; if (t < tips + 50 || (t - tips) % 6) continue; const all = [d.head, d.hips, ...d.hands, ...d.boots].map(v => v.clone()), c = (await watch(r, 'archer-1')).see(t)!; [c.head, c.hips, ...c.hands, ...c.boots].forEach((v, i) => { most = Math.max(most, v.distanceTo(all[i])); }); }
   assert.ok(most < .08, `${most.toFixed(2)} m apart`);
+});
+test('he swings from the right, and the point goes into the notch, by the time the blow lands', async () => {
+  const notch = r.events.find(e => e.type === 'chop' && /sapper/.test(e.id))!, { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let pick: Matrix4 | undefined, seen = 0, right = 0; people.put = function (n, m, ...a) { if (n === 'pick') pick = m.clone(); put.call(this, n, m, ...a); };
+  for (let t = notch.tick; t < notch.tick + 120; t++) {
+    see(t); pose(r, u.b.slot, t, frameAt(r, t), A); if (Math.floor(A[8]) !== 1) continue; const p = A[8] % 1, f = 2 * Math.atan2(A[4], A[6]), side = (v: Vector3) => (v.x - A[0]) * Math.cos(f) - (v.z - A[2]) * Math.sin(f);
+    if (p > .44 && p < .52) right = Math.min(right, side(new Vector3(0, 0, .67).applyMatrix4(pick!))); if (p < .57 || p > .74) continue; const y = Math.min(...[-.25, .25].map(k => new Vector3(0, k, .67).applyMatrix4(pick!).y)); seen++; assert.ok(Math.abs(y - notch.pos[1]) < .13, `the point is ${(y - notch.pos[1]).toFixed(2)} m over the notch at ${p.toFixed(2)}`);
+  }
+  assert.ok(seen > 4 && right < -.4, `${seen} seen, ${right.toFixed(2)} m to his side`);
+});
+test('the chips fly from the face of the post that he strikes, and not from inside it', () => {
+  const e = r.frames.flatMap(f => f.exchanges ?? []).find(x => x.result === 'chop' && x.from === u.b.slot)!, from: number[][] = []; for (const id of ['post-2', u.id]) { pose(r, slotOf(id), e.tick, frameAt(r, e.tick), A); from.push([A[0], A[2]]); }
+  const [post, man] = from, none = () => { }, fx = Object.assign(Object.create(Particles.prototype), { density: 1, reduced: true, buf: new Float32Array(16), arrows: { put: none }, put: none, dust: none, event: none, chips(p: number[], s: number, _k: number, n: number) { if (n === 12 && s === 0) from.push([p[0], p[2]]); } }); fx.play(r, e.tick);
+  const at = from[2], far = Math.hypot(at[0] - post[0], at[1] - post[1]), radius = r.bodies.find(b => b?.id === 'post-2')!.dims[0]; assert.ok(far > radius && far < radius + .1, `they start ${far.toFixed(2)} m from the middle of a post ${radius} m thick`);
+  assert.ok(Math.hypot(at[0] - man[0], at[1] - man[1]) < Math.hypot(post[0] - man[0], post[1] - man[1]), 'on his side of it');
+});
+test('whoever comes off the deck has let go of his bow, and does not land on his feet first', async () => {
+  const tips = first('shift', /plank-1/), id = 'archer-1', falls = r.events.find(e => e.type === 'fall' && e.id === id && e.tick > tips)!.tick, slot = slotOf(id), { see, painter } = await watch(r, id), people = painter.people as unknown as Put, put = people.put; let bow: Matrix4 | undefined, high = 0; people.put = function (n, m, ...a) { if (n === 'bow') bow = m.clone(); put.call(this, n, m, ...a); };
+  for (let t = falls - 60; t < falls + 60; t++) {
+    const d = see(t)!, far = new Vector3().setFromMatrixPosition(bow!).distanceTo(d.hands[1]); if (t === falls - 60) assert.ok(far < .3, `the bow is ${far.toFixed(2)} m from his hand while he stands`); if (t === falls + 12) assert.ok(far > .5, `the bow is still ${far.toFixed(2)} m from his hand`);
+    pose(r, slot, t, frameAt(r, t), A); if (t > falls + 18 && 1 - 2 * (A[3] ** 2 + A[5] ** 2) > .5) high = Math.max(high, d.hips.y - Math.max(0, A[1] - .87));
+  }
+  assert.ok(high < .65, `his hips are ${high.toFixed(2)} m up when he has come down`);
+});
+test('whoever slid down with his head up the slope has turned round by the time he strikes, and does not go over through standing', () => {
+  const b = r.bodies.find(b => b?.id === 'archer-1')!, falls = r.events.find(e => e.type === 'fall' && e.id === b.id)!.tick, way = (t: number) => { const f = footingOf(r, b, t, 0)!; assert.ok(f.how !== 2, 'he slides head up'); return Math.atan2(f.side, f.ahead); };
+  const by = Math.cos(way(falls + 26) - way(falls)); assert.ok(by < -.7, `he has turned by ${(Math.acos(by) * 57.3).toFixed(0)} degrees`);
 });

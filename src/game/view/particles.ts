@@ -3,6 +3,7 @@ import { stirs } from './rises.ts';
 import { SETTLES, under } from './shooting.ts';
 import { WICK } from './footPoses.ts';
 import { heels } from './pikework.ts';
+import { clods } from './clods.ts';
 import { SWIM } from '../../sim/zombear.ts';
 import { CHEST } from './dornakMotion.ts';
 import { Climbs } from './zombearMotion.ts';
@@ -121,7 +122,7 @@ function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.
 const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 export const cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')];
-const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
+const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cEARTH = ['#4d3a26', '#66503a', '#3b2d1e', '#4a3b28'].map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
 /** Blood hanging in the air is darker than drops of it. */
 /** What is left in a dead bear: nearly black, and too thick to spurt. */
@@ -138,6 +139,11 @@ const BRAKES = 23;
 export function planted(r: Recording, e: Recording['events'][number], buf: Float32Array) {
   const at = e.tick - BRAKES, slot = e.claws && indexOf(r).slot.get(e.id); if (slot === undefined || r.bodies[slot].type !== 'zombear' || at < 6 || !pose(r, slot, at - 6, frameAt(r, at - 6), buf)) return -1;
   const x = buf[0], z = buf[2]; pose(r, slot, at, frameAt(r, at), buf); return Math.hypot(buf[0] - x, buf[2] - z) < .25 ? -1 : at; // it came at a walk
+}
+const HE = new Float32Array(POSE);
+/** The blow is noted in the heart of the post: where the wood flies from is its face, on the side of whoever strikes. */
+function bark(r: Recording, e: { from: number; to: number; tick: number }, at: readonly number[]) {
+  if (!pose(r, e.from, e.tick, frameAt(r, e.tick), HE)) return at; const x = HE[0] - at[0], z = HE[2] - at[2], by = (r.bodies[e.to]!.dims[0] + .04) / Math.max(.1, Math.hypot(x, z)); return [at[0] + x * by, at[1], at[2] + z * by];
 }
 export class Particles {
   mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
@@ -678,6 +684,7 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
+    if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 20 * by, cEARTH, 2.1 * by, .032, vx, 1, vz); this.dust(p, s, k + 3, 7 * by, cDUST, .6, .55, .62 * by, .55, .9); });
     this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
@@ -697,6 +704,7 @@ export class Particles {
       if (e.result === 'parry') this.sparks([e.pos[0], e.pos[1] + .12, e.pos[2]], age, key, 6, cMORTAR, 2.7, .17, 9);
       if (e.result === 'chop') {
         if (r.bodies[e.to]?.kind === 'stone') this.chips(e.pos, age, key, 5, cMORTAR, 1.7, .024);
+        else if (r.bodies[e.from]?.type === 'sapper') { const at = bark(r, e, ix.chops.get(r.bodies[e.to]!.id) ?? e.pos); this.chips(at, age, key, 12, cWOOD, 2.4, .055, .5); this.dust(at, age, key, 3, cMORTAR, .3, .12, .3, .1, .4); }
         else this.chips(e.pos, age, key, 6, cWOOD, 2.2, .035);
       }
       if (e.result === 'block') this.chips(e.pos, age, key, 4, cWOOD, 1.35, .021);
