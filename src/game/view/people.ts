@@ -1465,7 +1465,8 @@ export class PeopleArt {
     return out.makeRotationFromEuler(EW.set(PI / 2, at[2] + PI / 2, 0, 'YXZ')).scale(SV.setScalar(K)).setPosition(at[0] + mid * Math.cos(at[2]), g + Math.max(0.085, (m.dog ? .64 : .85) - 4.9 * s * s) - this.sink, at[1] - mid * Math.sin(at[2]));
   }
   /** The pole of a banner that has come off whoever bore it. */ private pole?: THREE.Matrix4;
-  private poleOf(fate: Fate, K: number) { this.pole = this.thrown(POLE, fate, 1, K, 57, PI / 2, .7); POLE.elements[13] += .2 * POLE.elements[9]; /* it was carried behind the back: lying, it would hang that far over the grass */ return POLE; }
+  /** It topples from upright, the way it is thrown, faster and faster until it lies. */
+  private poleOf(fate: Fate, K: number) { this.pole = this.thrown(POLE, fate, 1, K, 57, PI / 2, .7); const { a, u } = tossed(fate, this.tick, 1, K, 57, .7), way = V1.set(Math.sin(a), 0, Math.cos(a)); T.setFromMatrixPosition(POLE); POLE.makeRotationAxis(V2.set(way.z, 0, -way.x), PI / 2 * u * u).multiply(M3.makeRotationY(fate.at?.[3] ?? a)).decompose(V1, boardTurn, SV); /* out of the lean it was carried at */ PV.decompose(V1, boardQ, V2); const k = ease((this.tick - fate.tick) / 9); POLE.compose(V1.lerp(T, k), boardQ.slerp(boardTurn, k), SV.setScalar(K)); POLE.elements[13] += .2 * POLE.elements[9]; /* it was carried behind the back: lying, it would hang that far over the grass */ return POLE; }
   /** The whole hoist follows the pole, however far that has gone over, and the fly the wind. It stays on it, and lies on the ground beside it. */
   private flag(pole: THREE.Matrix4, windYaw: number, K: number, c: THREE.Color) {
     V1.set(0, 1.78, -.2).applyMatrix4(pole); B2.setFromMatrixColumn(pole, 1).normalize(); const over = 1 - seg(Math.abs(B2.y), .1, .6);

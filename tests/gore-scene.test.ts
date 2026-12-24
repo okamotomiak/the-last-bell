@@ -1,7 +1,9 @@
 // What the eye catches in the ways to die, on every tick of the staged ones and of real battles.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Line3, Matrix4, Quaternion, Vector3 } from 'three';
+import { DoubleSide, Line3, Matrix4, Quaternion, Raycaster, Vector3, type Material, type Mesh } from 'three';
+import { loader } from '../src/game/view/gltf.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../src/game/recording.ts';
 import { snapped } from '../src/game/view/deaths.ts';
 import { roofOver } from '../src/game/view/crush.ts';
@@ -136,13 +138,17 @@ test('a log does not press the legs of somebody who lies lower than its middle i
 test('the captain banner falls with its pole and stays on the ground: it is never gone from one tick to the next', async () => {
   const r = battle('log-road', 700), id = 'captain-1', T = indexOf(r).down.get(id)!, s = await studio(r); let rest: Matrix4 | undefined, was: Vector3 | undefined;
   for (let t = T - 4; t < T + 160; t++) { const m = s.at(t).get(`${id} banner`); assert.ok(m, `no banner ${t - T} ticks after he is hit`); const at = new Vector3().setFromMatrixPosition(m!); if (was) assert.ok(at.distanceTo(was) < .8, `the banner jumps ${at.distanceTo(was).toFixed(2)} m at +${t - T}`); was = at; rest = m!.clone(); }
+  { let old: Vector3 | undefined, least = 9; for (let t = T; t < T + 50; t++) { const up = new Vector3(0, 1, 0).transformDirection(s.at(t).get(`${id} bannerPole`)!); if (old) assert.ok(up.angleTo(old) < .12, `the pole turns ${up.angleTo(old).toFixed(2)} radians in a tick at +${t - T}`); old = up; least = Math.min(least, up.y); } assert.ok(least > -.1 && Math.abs(old!.y) < .05, `it falls through the ground: ${least.toFixed(2)}`); }
   const ys = s.points('banner', rest!).map(p => p.y); assert.ok(Math.min(...ys) > -.25 && Math.max(...ys) < .5, `it lies from ${Math.min(...ys).toFixed(2)} to ${Math.max(...ys).toFixed(2)} m`); s.painter.dispose();
 });
-test('a rope round a log lies on the bark, and its loose end over it: none of it stands off or goes through the wood', () => {
+test('a rope round a log lies on the bark, and its loose end over it: none of it stands off or goes through the wood', async () => {
+  // the beam as it is drawn is hewn far from round
+  (globalThis as { self?: unknown }).self ??= globalThis; const kit = readFileSync(new URL('../public/field-kit.glb', import.meta.url)), beam = (await loader.parseAsync(Uint8Array.from(kit).buffer, '')).scene.getObjectByName('body_beam') as Mesh, ray = new Raycaster(); (beam.material as Material).side = DoubleSide; const back = new Quaternion();
+  const wood = (p: Vector3) => { const way = p.clone().setY(0).normalize(); ray.set(way.clone().multiplyScalar(3), way.clone().negate()); return .36 * (3 - ray.intersectObject(beam)[0].distance); };
   const r = battle('log-road', 700), pieces = new Map(r.blueprint.pieces.map(p => [p.id, p])), f = r.blueprint.fastenings.find(f => f.cable)!, route = cableRoute(f, pieces.get(f.a)!, pieces)!, cut = r.events.find(e => e.type === 'release')!, slot = indexOf(r).slot.get('beam-1')!, P = new Float32Array(16); let n = 0;
   for (let t = cut.tick + 2; t < cut.tick + 260; t += 9) {
-    pose(r, slot, t, frameAt(r, t), P); const c = new Vector3(P[0], P[1], P[2]), axis = new Vector3(0, 1, 0).applyQuaternion(new Quaternion(P[3], P[4], P[5], P[6])), off = (p: Vector3) => p.clone().sub(c).projectOnPlane(axis).length();
-    drawLine(route, r, t, cut, (a, b, w) => { if (w !== .054 || Math.abs(a.clone().sub(c).dot(axis)) > .02) return; n++; const mid = off(a.clone().add(b).multiplyScalar(.5)); assert.ok(mid > .31, `${t - cut.tick}: ${mid.toFixed(2)} m from the middle of a log .36 m thick`); }, 'red');
+    pose(r, slot, t, frameAt(r, t), P); const c = new Vector3(P[0], P[1], P[2]), axis = new Vector3(0, 1, 0).applyQuaternion(back.set(P[3], P[4], P[5], P[6])), off = (p: Vector3) => p.clone().sub(c).projectOnPlane(axis).length(); back.invert();
+    drawLine(route, r, t, cut, (a, b, w) => { if (w !== .054 || Math.abs(a.clone().sub(c).dot(axis)) > .02) return; n++; const p = a.clone().add(b).multiplyScalar(.5), mid = off(p) - wood(p.sub(c).applyQuaternion(back)); assert.ok(mid > -.04 && mid < (a.distanceTo(b) > .115 ? .04 : 9), `${t - cut.tick}: ${mid.toFixed(2)} m off the wood`); }, 'red');
   }
   assert.ok(n > 300, `${n} pieces of rope`);
 });
