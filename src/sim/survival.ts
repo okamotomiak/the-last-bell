@@ -1,12 +1,13 @@
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
-import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RaidBudget, crewFor, creatures, guests, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RaidBudget, crewFor, creatures, guests, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
 import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
-import { adapt, readIntel, learn, type Intel } from './scouting.ts';
+import { blame, readIntel, learn, type Intel } from './scouting.ts';
+import { chief, counter, isRig, muster, readCastle, scout, styleOf, type Asset, type Castle } from './commander.ts';
 import { survivalOnlyUnits, waveLock } from './unlocks.ts';
 import { fresh, readCareer, readHeld } from './veterans.ts';
 import type { Survey } from './sim.ts';
@@ -17,6 +18,8 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface SurvivalState {
   rounds?: Quiver; ammoSpent?: number; intel?: Intel;
   army?: Army;
+  /** the castle as the scouts saw it when the last wave ended */ scouted?: Castle;
+  /** the commander holds nothing back */ merciless?: true;
   version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; stones: number; blueprint: Blueprint;
   score: number; best: number; over: boolean; won: boolean;
   history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; bearsDown?: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number }[];
@@ -35,23 +38,13 @@ export interface SurvivalState {
 
 /** `n` counts the captains so far. Without `side` and `by` they have learned nothing yet. */
 export interface Rival { n: number; /** where most raiders fell */ side?: 'left' | 'right'; /** what stopped most of them */ by?: 'arrows' | 'blades' | 'traps' | 'walls' }
-const DEALT: [RegExp, NonNullable<Rival['by']>][] = [[/^(archer|crossbow|ballista)-/, 'arrows'], [/^(guard|knight|mason)-/, 'blades'], [/^(pit|snare|caltrops|oil|logroll|gear|trap|bow|pitch|cart|swing)/, 'traps']];
 /** What a captain takes home from a lost wave. One who falls takes it to the grave, and the next one starts from nothing. */
-function studied(was: Rival | undefined, events: SimEvent[], tick: number): Rival {
+function studied(was: Rival | undefined, events: SimEvent[], tick: number, rigs: Set<string>): Rival {
   const n = was?.n ?? 1, downs = events.filter(e => e.type === 'down' && e.tick <= tick && RAIDER.test(e.id)); if (downs.some(e => e.id.startsWith('captain-'))) return { n: n + 1 };
   const left = downs.filter(e => e.pos[0] < -1.5).length, right = downs.filter(e => e.pos[0] > 1.5).length, by = { arrows: 0, blades: 0, traps: 0, walls: 0 };
-  for (const e of downs) by[DEALT.find(d => d[0].test(e.other ?? ''))?.[1] ?? 'walls']++;
+  for (const e of downs) by[blame(e.other ?? '', rigs.has((e.other ?? '').replace(/(\d)[a-z]+$/, '$1')))]++;
   const most = (Object.keys(by) as (keyof typeof by)[]).reduce((a, b) => by[b] > by[a] ? b : a);
   return { n, ...(Math.max(left, right) >= 3 && Math.max(left, right) > 1.4 * Math.min(left, right) && { side: left > right ? 'left' as const : 'right' as const }), ...(downs.length && { by: most }) };
-}
-/** The raiders a captain asks for once they know what stopped the last ones. */
-export const ANSWER: Record<NonNullable<Rival['by']>, Troop> = { arrows: 'shield', blades: 'bowman', traps: 'footman', walls: 'ladder' };
-/** Change the preferred mix before paying for the formation. */
-function answered(people: Wave['people'], r: Rival, wave: number): Wave['people'] {
-  if (!r.by) return people; const out = { ...people }, want = ANSWER[r.by];
-  const swap = (to: Troop) => { const from = (Object.keys(out) as Troop[]).filter(k => k !== to && k !== 'captain').sort((a, b) => out[b]! - out[a]!)[0]; if (from && out[from]! > 2) { out[from]!--; out[to] = (out[to] ?? 0) + 1; } };
-  if (!out.captain) swap('captain'); for (let i = 0; i < 2 + Math.ceil(wave / 4); i++) swap(want);
-  return out;
 }
 const RAIDER = /^(dornak|footman|axeman|shield|ladder|ladderman|bowman|captain|crew|golem|troll|warg|orc|orcbow|sapper|stealthGrappler|mountedArcher|batSwarm|powderGoblin|siegeGiant|necromancer|harpy|wyvern)-/;
 
@@ -59,9 +52,9 @@ const RAIDER = /^(dornak|footman|axeman|shield|ladder|ladderman|bowman|captain|c
 /** Sieges begun before prices rose were paid at rate 1, and still open. */
 const pay = (d: Difficulty, wave: number, down: number, wrecked: number, rate = 1.4) => Math.round(rate * (58 + 5 * wave + down * 2 + wrecked * 10) * { easy: 1.45, normal: 1, hard: 0.72 }[d]);
 const purse = { easy: 360, normal: 280, hard: 210 };
-export function newSurvival(difficulty: Difficulty, seed: number, army: Army = 'classic'): SurvivalState {
+export function newSurvival(difficulty: Difficulty, seed: number, army: Army = 'classic', merciless = false): SurvivalState {
   const blueprint: Blueprint = { version: 2, scenario: 'survival', scenarioVersion: 1, seed, pieces: [], fastenings: [], units: [], rubble: [] };
-  return { version: 1, army, seed, difficulty, blueprint, rounds:{}, ammoSpent:0, wave: 1, credits: purse[difficulty], stones: 60, score: 0, best: 0,
+  return { version: 1, army, ...(merciless && army !== 'zombies' && { merciless: true as const }), seed, difficulty, blueprint, rounds:{}, ammoSpent:0, wave: 1, credits: purse[difficulty], stones: 60, score: 0, best: 0,
     over: false, won: false, history: [], carried: [], loose: [] };
 }
 
@@ -85,6 +78,11 @@ const waves: Wave[] = [
   { people: { shield: 8, captain: 2, axeman: 5, ladder: 4, bowman: 4, footman: 4 }, engines: ['tower', 'ram', 'tower', 'trebuchet', 'trebuchet'],
     warning: 'Two towers and a ram advance together under heavy fire.' },
 ];
+/** The wave each of them first comes in. */
+const since: Partial<Record<Asset, number>> = {};
+waves.forEach((w, i) => { for (const k of [...Object.keys(w.people), ...w.engines] as Asset[]) since[k] ??= i + 1; });
+/** Someone the player has not met comes in this wave, or the weather is the story. */
+const lesson = (n: number) => n > 10 || n === 9 || Object.values(since).includes(n);
 const machineHP: Record<Engine, number> = { ram: 12, tower: 16, trebuchet: 12, ballista: 6, catapult: 8 };
 
 // The opening orders above are mix weights. Spend the same allowance as
@@ -94,10 +92,18 @@ function classic(s: SurvivalState, w: Wave) {
   raid.recruit('dornak', dornaksIn(s.wave));
   const omit = s.difficulty === 'easy' && w.engines.length > 2
     ? w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista') : -1;
-  w.engines.forEach((type,i) => { if (i !== omit) raid.equip(type); });
+  const usual = w.engines.filter((_, i) => i !== omit);
+  if (s.scouted || s.intel) {
+    if (s.rival?.by) raid.recruit('captain'); // whoever learned something comes to see it used
+    const { special, debut } = specialists('classic', s.wave, false), known = (Object.keys(since) as Asset[]).filter(k => since[k]! <= s.wave);
+    muster(raid, { n: s.wave, army: 'classic', seed: s.seed, chief: chief('classic', s.intel, s.rival), castle: s.scouted, intel: s.intel, threat: s.rival?.by, merciless: s.merciless,
+      ranks: w.people, engines: usual, machines: known.filter((k): k is Engine => Object.hasOwn(machineHP, k)), slots: ENGINE_LIMIT, front: 6, back: 5,
+      special, debut: [...debut, ...known.filter(k => since[k] === s.wave)] });
+    return raid;
+  }
+  for (const k of usual) raid.equip(k);
   guests(raid, 'classic', s.wave, false);
-  const preferred = s.rival ? answered(w.people, s.rival, s.wave) : w.people;
-  raid.fill(adapt(preferred,s.intel,'classic',s.seed,s.wave));
+  raid.fill(w.people);
   return raid;
 }
 
@@ -173,7 +179,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
   const w = waves[s.wave - 1] ?? endless(s.seed, s.wave);
   const army = s.army ?? 'classic';
   const raid = army === 'classic' ? classic(s, w) : null;
-  const horde = army === 'classic' ? null : creatures(army, s.wave, s.difficulty, false, s.intel, s.seed);
+  const horde = army === 'classic' ? null : creatures(army, s.wave, s.difficulty, false, s.intel, s.seed, s.scouted, s.merciless);
   const engines = deployment(raid?.engines ?? [], s);
   // Give the slower trolls a head start. Stagger the ranks so they
   // converge at the defence instead of arriving as separate waves.
@@ -181,10 +187,12 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
     .sort(([a], [b]) => (Number(b === 'troll') + 2 * Number(b === 'golem')) - (Number(a === 'troll') + 2 * Number(a === 'golem')))
     .map(([type, count], i) => ({ type: type as RaiderType, count, t: i * .65 }))
     : groupsFor(raid!.people);
-  if (!horde && s.rival) for (const g of groups) {
-    if (g.type === 'captain') g.nameId = 'captain-' + s.rival.n;
-    if (s.rival.by === 'traps' && g.type !== 'footman' && g.type !== 'dornak') g.t += 5;
-    if (s.rival.by && s.rival.side && g.type === ANSWER[s.rival.by]) g.from = s.rival.side === 'left' ? 'right' : 'left';
+  // Fast ones and the answer to the last raid go round the side that held worse, or that has less on it.
+  const side = s.rival?.side ? s.rival.side === 'left' ? 'right' : 'left' : s.scouted?.thin;
+  if (army !== 'zombies') for (const g of groups) {
+    if (g.type === 'captain' && s.rival) g.nameId = 'captain-' + s.rival.n;
+    if (s.rival?.by === 'traps' && g.type !== 'footman' && g.type !== 'dornak') g.t += 5;
+    if (side && (s.rival?.by && g.type === counter(s.rival.by, army) || (g.type === 'warg' || g.type === 'mountedArcher' || g.type === 'stealthGrappler') && styleOf(s.seed, chief(army, s.intel, s.rival)) === 'rider')) g.from = side;
   }
   if (s.intel && army === 'zombies') {
     // Split only the walking dead. A flanking order never converts a bear.
@@ -198,7 +206,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
   return { ...(s.calls && { calls: { ...s.calls } }), supply:{credits:s.credits,rounds:cleanRounds(s.rounds),spent:0}, id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: raid?.people.dornak
       ? (raid.people.dornak === 1 ? 'A Dornak carries three bowmen.' : 'Two Dornaks carry three bowmen each.') + ' Aim siege engines at the mount or bring down its riders to send it home.'
       : army === 'zombies' ? horde?.zombear ? 'Zombie bears climb walls, swim moats slowly and hunt the nearest person. Protect your archers.' : 'The dead climb over each other. Break the crowd at the foot of your wall.' :
-      army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `${horde.golem} forest golems and ${horde.troll} trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : w.warning, seed: s.seed,
+      army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
     units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: terrain(),
@@ -289,8 +297,8 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   const {pending: _previousBills, lastReset: _previousReset, ...base} = s;
   const calls = s.calls && Object.fromEntries(Object.entries(s.calls).filter(([who]) => !events.some(e => e.type === 'order' && e.other === who && e.tick <= tick)));
   const next = balance({ ...base, ...(calls && { calls }), blueprint, ammoSpent, rounds:cleanRounds(result.survey.supply?.rounds ?? s.rounds),
-    intel:won && result.survey.study ? learn(s.intel,result.survey.study) : s.intel, history: [...s.history, entry], wave: s.wave + Number(won),
-    over: !won, won: s.won || (won && s.wave === 10), stones, ...(pending && {pending}), ...(lastReset && {lastReset}), ...(won && s.wave > 1 && (s.army ?? 'classic') === 'classic' && { rival: studied(s.rival, events, tick) }),
+    intel:won && result.survey.study ? learn(s.intel,result.survey.study) : s.intel, ...(won && (s.army ?? 'classic') !== 'zombies' && { scouted: scout(survey.pieces, survey.units) }), history: [...s.history, entry], wave: s.wave + Number(won),
+    over: !won, won: s.won || (won && s.wave === 10), stones, ...(pending && {pending}), ...(lastReset && {lastReset}), ...(won && s.wave > 1 && (s.army ?? 'classic') === 'classic' && { rival: studied(s.rival, events, tick, new Set(bp.pieces.filter(isRig).map(p => p.id))) }),
     carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? [])) }, credits);
   return { ...next, best: Math.max(s.best, next.score) };
 }
@@ -572,8 +580,9 @@ export function parseSurvival(raw: unknown): SurvivalState {
     throw new Error('Invalid list of surviving pieces.');
   const pending=readBills(s.pending,blueprint),reset=s.lastReset;
   const lastReset=reset&&whole(reset.count,1200)&&finite(reset.credits)&&whole(reset.stones,1e7)?reset:undefined;
-  const r = s.rival, rival: Rival | undefined = r && whole(r.n, 1e5) && r.n ? { n: r.n, ...((r.side === 'left' || r.side === 'right') && { side: r.side }), ...(typeof r.by === 'string' && Object.hasOwn(ANSWER, r.by) && { by: r.by }) } : undefined;
+  const r = s.rival, rival: Rival | undefined = r && whole(r.n, 1e5) && r.n ? { n: r.n, ...((r.side === 'left' || r.side === 'right') && { side: r.side }), ...(typeof r.by === 'string' && /^(arrows|blades|traps|walls)$/.test(r.by) && { by: r.by }) } : undefined;
+  const scouted = readCastle(s.scouted);
   const calls = s.calls && typeof s.calls === 'object' ? Object.fromEntries((Object.keys(CALLS) as Call[]).filter(k => s.calls![k] === 1).map(k => [k, 1])) as SurvivalState['calls'] : undefined;
-  return { ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
+  return { ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ...(scouted && {scouted}), ...(s.merciless === true && {merciless:true as const}), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
     best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing, ...readBroken(s.broken, bp, scenario) };
 }

@@ -24,6 +24,7 @@ import { Ladders } from './ladders.ts';
 import { bodyKind, gripOf, isLimb, limpOf, lost, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
 import { readCareer, bonus, gain, level, type Career } from './veterans.ts';
 import { credit, stopped } from './scouting.ts';
+import { isRig } from './commander.ts';
 import { spendShot } from './ammunition.ts';
 import { railPose } from './railCrossing.ts';
 import { SWIM, claw, ducked, footing, landing, regrip, room, stung, swims, wide, type ClawLink } from './zombear.ts';
@@ -889,7 +890,8 @@ export class Units {
     if (u.b.animal) return;
     if (who?.career && who.side === 'home') (u.contributors ??= new Map()).set(who,this.sim.tick);
     if (amount < u.hp) return;
-    stopped(study,by);
+    stopped(study,by,isRig(this.sim.bp.pieces.find(p=>p.id===by.replace(/(\d)[a-z]+$/,'$1'))));
+    if (u.type === 'captain') study.fell = (study.fell ?? 0)+1;
     if (u.mem.raised) return; // the same body cannot be fought for twice
     const type = u.type as RaiderType, xp = bodyCost(type);
     for (const [attacker,tick] of u.contributors ?? []) {

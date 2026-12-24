@@ -119,7 +119,7 @@ export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
   return [
     ...bp.pieces.filter(p=>!p.inactive).map(p => pieceThing(p)), ...(bp.units ?? []).map(u => unitThing(u)),
     ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), wreckPart:r.wreckPart, round:r.round, cut: r.cut }, pose: at(r.p, r.q), wear: r.wear })),
-    ...(s.engines ?? []).map(e => { const d = ENGINE[e.type].dims, a = e.yaw !== undefined ? (e.yaw * Math.PI) / 180 : Math.atan2(b[0] - e.x, b[2] - e.z); return { meta: meta(e.id, 'engine', d, e.type, 'raid'), pose: at([e.x, d[1] / 2, e.z], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]) }; }),
+    ...(s.secret ? [] : s.engines ?? []).map(e => { const d = ENGINE[e.type].dims, a = e.yaw !== undefined ? (e.yaw * Math.PI) / 180 : Math.atan2(b[0] - e.x, b[2] - e.z); return { meta: meta(e.id, 'engine', d, e.type, 'raid'), pose: at([e.x, d[1] / 2, e.z], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]) }; }),
     ...[b, ...(s.watchBell ? [s.watchBell] : [])].flatMap((b, i) => {
       const prefix = i ? 'east-' : '';
       return [

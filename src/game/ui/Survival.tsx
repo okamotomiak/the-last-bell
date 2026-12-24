@@ -5,7 +5,7 @@ import { scoreKey } from '../../sim/armies.ts';
 import type { Call } from '../../sim/saddle.ts';
 import { CALLS, brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
 import { Company, Scouts } from './Promotions.tsx';
-import { RAIDERS, rivalSays } from '../story.ts';
+import { RAIDERS } from '../story.ts';
 import { useGame } from '../store.ts';
 import { usePick, useScenario } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
@@ -22,7 +22,6 @@ export function Between() {
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0, { room, more } = lodging(sv), here = sv.blueprint.units.length;
   const nextTool = survivalUnlocks.find(([,n])=>sv.wave<=n);
   const gained = survivalUnlocks.find(([,n])=>sv.wave===n+1);
-  const learned = !sv.intel && rivalSays(sv);
   const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;
   return (
     <>
@@ -38,7 +37,7 @@ export function Between() {
       </details>
       <Company />
       <p className={sv.credits<1?'warning':'dim'}>Ammo · 12 arrows per credit. {h ? s1(sv.ammoSpent ?? 0, 'credit') + ' spent last wave.' : 'Keep credits in reserve.'}</p>
-      <Scouts intel={sv.intel} army={sv.army}/>
+      <Scouts of={sv}/>
       {locked && <p className="warning"><Icon n="warn" size={18} /> You left this wave half way. Fight it with the castle as it stands, then build again.</p>}
       {h ? <><p>Wave {h.wave} {h.won ? 'held' : 'lost'}. {s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{fell ? `, ${s1(fell, 'defender')} fell` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : fell ? '' : ', nothing lost'}.</p><p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits for holding, for raiders and engines stopped{h.lost ? '' : ', and for a whole castle'}.</p></> : <p>Build your first wall. Take your time, the raiders wait until you are ready. Wood goes up fast and tall. Stone is dear and slow, so keep it for where the heavy throws land.</p>}
       {!!sv.lastReset?.count&&<p className="dim">{s1(sv.lastReset.count,'trap')} reset · {sv.lastReset.credits?s1(sv.lastReset.credits,'credit')+(sv.lastReset.stones?' and '+sv.lastReset.stones+' stone':''):'Free'}. Intact parts and bolts return free.</p>}
@@ -53,7 +52,6 @@ export function Between() {
       </div>}
       <p className="room"><Icon n="people" size={18} /> {here} of {Math.max(room, here)} defenders. {more === null ? 'That is all the yard can feed this wave.' : `Your walls shelter ${room}. Add ${more} credits of wood or stone to make room for one more.`}</p>
       <p className="warning"><Icon n="warn" size={18} /> {next.warning}</p>
-      {learned && <p className="warning rival"><Icon n="captain" size={18} /> <span>{learned}</span></p>}
       <div className="chores">{(Object.keys(CALLS) as Call[]).filter(k => sv.wave >= CALLS[k].from || sv.calls?.[k]).map(k => { const had = !!sv.calls?.[k], { name, price } = CALLS[k];
         return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><Icon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>
       <Coming s={s} />
@@ -63,7 +61,7 @@ export function Between() {
 }
 /** Ending card over the replay. */
 export function Ending() {
-  const { ending, sv, set, build, bests, phase } = usePick('ending', 'sv', 'set', 'build', 'bests', 'phase'); if (!ending || !sv || phase !== 'review') return null; const held = sv.history.filter(h => h.won).length, down = sv.history.reduce((n, h) => n + h.down, 0), wrecked = sv.history.reduce((n, h) => n + h.wrecked, 0), best = bests[scoreKey(sv.difficulty, sv.army)];
+  const { ending, sv, set, build, bests, phase } = usePick('ending', 'sv', 'set', 'build', 'bests', 'phase'); if (!ending || !sv || phase !== 'review') return null; const held = sv.history.filter(h => h.won).length, down = sv.history.reduce((n, h) => n + h.down, 0), wrecked = sv.history.reduce((n, h) => n + h.wrecked, 0), best = bests[scoreKey(sv.difficulty, sv.army, sv.merciless)];
   return (
     <div className="ending"><div className="panel rise vellum" role="dialog" aria-label={ending === 'won' ? 'You held ten waves' : 'The siege is over'}>
       <ResultBell won={ending === 'won'} /><h2>{ending === 'won' ? 'The last bell still rings' : 'The bell is lost'}</h2>

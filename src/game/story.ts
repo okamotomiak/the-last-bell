@@ -5,7 +5,10 @@ import { canSally } from '../sim/roster.ts';
 import { isBow, raidBodies, DORNAK_RIDERS, HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
-import type { SurvivalState } from '../sim/survival.ts';
+import type { Rival } from '../sim/survival.ts';
+import type { Army } from '../sim/armies.ts';
+import type { Intel } from '../sim/scouting.ts';
+import { chief, noticed, styleOf, type Castle, type Sight, type Style } from '../sim/commander.ts';
 import { humanName } from './names.ts';
 import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
 
@@ -263,10 +266,20 @@ export const isFoe = (r: Recording, id: string | null) => !!id && r.bodies.some(
 export const sameDials = (a: Record<string, number>, b: Record<string, number>) => DIALS.every(d => (a[d.key] ?? d.def) === (b[d.key] ?? d.def));
 export const dialWords = (v: Record<string, number>) => PRESETS.find(p => sameDials(p.values, v))?.name ?? (DIALS.filter(d => (v[d.key] ?? d.def) !== d.def).slice(0, 3).map(d => `${d.label} ${+(v[d.key]).toFixed(2)}${d.unit && d.unit !== '×' ? ` ${d.unit}` : d.unit}`).join(', ') || 'Usual rules');
 
-const PLAN = { arrows: 'saw your archers do the work, so more shields come', blades: 'lost it hand to hand, so more bowmen come', traps: 'counted your traps, so footmen run ahead to spring them', walls: 'could not get past your walls, so more ladders come' } as const;
-/** What the raiders' captain has learned about this castle, or null while there is nothing to tell. */
-export function rivalSays(s: SurvivalState): string | null {
-  const r = s.rival; if (!r) return null; const name = `Captain ${humanName({ id: `captain-${r.n}` })}`;
-  if (!r.by) return r.n > 1 ? `${name} leads the raiders now. The last captain fell, and what they knew went with them.` : null;
-  return `${name} ${PLAN[r.by]}${r.side ? `${r.by === 'traps' ? ', and' : ''} from the ${r.side === 'left' ? 'right' : 'left'}, because your ${r.side} side held` : ''}. Bring the captain down and the next one starts from nothing.`;
+const SAW: Record<Sight, string> = { stone: 'the stone in your walls', wood: 'how much of your castle is timber', high: 'how high your walls stand', gate: 'your gate', traps: 'your traps', bows: 'how many of your people carry bows', crowd: 'your archers standing close together', blades: 'your fighters on the ground', engines: 'your engines', open: 'how little wall there is' };
+const LIKES: Record<Style, string> = { engineer: 'would rather break a wall than climb it', rider: 'strikes fast and likes a way round', butcher: 'believes in numbers' };
+const LESSON = { arrows: 'arrows', blades: 'blades', traps: 'traps', walls: 'walls' } as const;
+/** What the player hears of the raiders' plans: who leads, what their scouts looked at and what they remember. Never whom they bring. */
+export function commandSays(s: { army?: Army; seed: number; intel?: Intel; scouted?: Castle; rival?: Rival; merciless?: true }): string[] {
+  const army = s.army ?? 'classic', { intel, rival } = s, out: string[] = [];
+  if (army === 'zombies') return intel ? [`The dead got furthest on the ${intel.side}. They have no captain, they only follow each other.`] : [];
+  if (!intel && !s.scouted && !rival) return out;
+  const n = chief(army, intel, rival), name = army === 'classic' ? `Captain ${humanName({ id: `captain-${n}` })}` : 'Their warlord', fresh = rival ? !rival.by : intel?.fresh, by = rival ? rival.by : fresh ? undefined : intel?.threat, saw = noticed(s.scouted);
+  if (n > 1 && fresh) out.push(`${name} leads the raiders now. The last captain fell, and what they knew went with them.`);
+  out.push(`${name} ${LIKES[styleOf(s.seed, n)]}.`);
+  if (saw.length) out.push(`Their scouts took note of ${saw.map(k => SAW[k]).join(' and ')}.`);
+  if (by) out.push(`They remember what your ${LESSON[by]} did to them${rival?.side ? `, and that your ${rival.side} side held` : ''}.`);
+  else if (s.scouted?.thin) out.push(`They saw less standing on your ${s.scouted.thin}.`);
+  if (s.merciless) out.push('They hold nothing back.');
+  return out;
 }

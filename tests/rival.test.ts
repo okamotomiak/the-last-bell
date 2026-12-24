@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyResult, newSurvival, parseSurvival, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
 import { DRILL, rankOf, readHeld } from '../src/sim/veterans.ts';
-import { rivalSays } from '../src/game/story.ts';
+import { commandSays } from '../src/game/story.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
 
 const guard = { id: 'guard-1', kind: 'guard' as const, x: 0, y: 0, z: 0, yaw: 0 };
@@ -13,14 +13,14 @@ const left = (n: number, by: string) => Array.from({ length: n }, (_, i): [strin
 const count = (s: SurvivalState) => survivalScenario(s).groups.reduce((n, g) => n + g.count, 0);
 
 test('the captain answers what beat them, from the other side, with a wave no larger', () => {
-  const s = hold(start(), left(6, 'archer-1')); assert.deepEqual(s.rival, { n: 1, side: 'left', by: 'arrows' });
+  const s = { ...hold(start(), left(6, 'archer-1')), wave: 8 }; assert.deepEqual(s.rival, { n: 1, side: 'left', by: 'arrows' });
   const plain = { ...s, rival: undefined }, of = (x: SurvivalState, t: string) => survivalScenario(x).groups.find(g => g.type === t);
   assert.ok((of(s, 'shield')?.count ?? 0) > (of(plain, 'shield')?.count ?? 0)); assert.equal(of(s, 'shield')?.from, 'right'); assert.ok(count(s) < count(plain), 'the captain and extra shields cost some footmen');
-  assert.equal(of(s, 'captain')?.nameId, 'captain-1'); assert.match(rivalSays(s)!, /more shields come from the right, because your left side held/);
+  assert.equal(of(s, 'captain')?.nameId, 'captain-1'); assert.match(commandSays(s).join(' '), /remember what your arrows did to them, and that your left side held/); assert.doesNotMatch(commandSays(s).join(' '), /shield/, 'a hint, never the answer');
 });
 test('a captain who falls takes it along', () => {
   const s = hold(hold(start(), left(6, 'pit-1')), [...left(5, 'guard-1'), ['captain-1', 0, 'archer-1']]); assert.deepEqual(s.rival, { n: 2 });
-  assert.ok(!survivalScenario(s).groups.some(g => g.from)); assert.match(rivalSays(s)!, /last captain fell/);
+  assert.ok(!survivalScenario(s).groups.some(g => g.from)); assert.match(commandSays(s).join(' '), /last captain fell/);
 });
 test('the first wave teaches nothing, and zombies never learn', () => {
   assert.equal(start().rival, undefined); const z = { ...start(), army: 'zombies' as const }; assert.equal(hold(z, left(6, 'archer-1')).rival, undefined);

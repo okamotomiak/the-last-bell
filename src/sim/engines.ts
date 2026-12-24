@@ -75,6 +75,7 @@ export class Engines {
     const y = groundUnder(boxObb({ c: [s.x, 0, s.z], h: [d[0] / 2, 1, d[2] / 2] }), S.s.terrain) + d[1] / 2;
     const wheels = s.type === 'ram' || s.type === 'tower', b = S.make(id, null, 'engine', d, [s.x, y, s.z], yawQ(yaw), false, { mass: E.mass, type: s.type, side: 'raid', friction: wheels ? 0.02 : undefined }), e = this.enlist(b, s.type, 'raid', s);
     if (wheels) b.col.setFrictionCombineRule(S.R.CoefficientCombineRule.Min);
+    if (S.study) S.study.entered[s.type] = (S.study.entered[s.type] ?? 0) + 1;
     if (s.type === 'ram') { // a roof wide enough to shelter the hands beside it
       const R = S.R, c = S.w.createCollider(R.ColliderDesc.cuboid(1.45, 0.05, d[2] / 2).setTranslation(0, d[1] / 2 + 0.17, 0).setDensity(0).setFriction(0.5).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250), b.rb);
       S['byCol'].set(c.handle, b); this.roofs.set(e, c.handle);

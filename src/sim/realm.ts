@@ -16,6 +16,7 @@ import { aboard } from './dornak.ts';
 import { march, standing } from './defenders.ts';
 import { bodyKind, limpOf, gripOf } from './wounds.ts';
 import { learn, observe } from './scouting.ts';
+import { scout } from './commander.ts';
 import { promote } from './veterans.ts';
 import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, HELP, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
@@ -35,7 +36,7 @@ export class Realm {
   private tasks = new Map<Person, { kind: 'clear' | 'repair'; b: Body; progress: number }>();
   private wet = -1;
   constructor(sim: Simulation, s: Village) {
-    this.sim = sim; this.s = structuredClone(s); this.s.repairs ??= {}; this.s.scars ??= []; this.coming = waveOf(s.seed, s.wave + 1, s.level, s.army, s.intel);
+    this.sim = sim; this.s = structuredClone(s); this.s.repairs ??= {}; this.s.scars ??= []; this.coming = waveOf(s.seed, s.wave + 1, s.level, s.army, s.intel, s.scouted, s.merciless);
     for (const p of sim.bp.pieces) if (isBuilding(p.kind)) this.found(p, this.s.sites[p.id]?.done ?? 1);
   }
   /** People who were in the yard when it was saved come back where they stood. Runs once everything else exists. */
@@ -626,7 +627,8 @@ export class Realm {
     if (!S.study || !Object.keys(S.study.entered).length) return;
     s.intel = learn(s.intel,S.study);
     S.study = observe();
-    this.coming = waveOf(s.seed,s.wave+1,s.level,s.army,s.intel);
+    if (s.army !== 'zombies') { const now = S.survey(); s.scouted = scout(now.pieces, now.units); }
+    this.coming = waveOf(s.seed,s.wave+1,s.level,s.army,s.intel,s.scouted,s.merciless);
     this.dirty = true;
   }
   private wave() {
@@ -636,7 +638,7 @@ export class Realm {
     if (s.wave) for (const u of S.units.home) if (u.type !== 'villager' && !u.b.gone && u.state !== 'down' && S.tick - (this.bought.get(u.id) ?? -1e9) > 30 * HZ) {
       u.mem.held = ((u.mem.held as number) ?? 0) + 1;
     }
-    s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level, s.army,s.intel); if (!this.since) this.since = S.tick;
+    s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level, s.army,s.intel,s.scouted,s.merciless); if (!this.since) this.since = S.tick;
     let size = w.people.zombie ?? 0;
     if (s.army === 'zombies') {
       s.zombieReserve = (s.zombieReserve ?? 0) + size;

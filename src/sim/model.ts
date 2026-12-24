@@ -143,6 +143,8 @@ export interface Scenario {
   crew?: number;
   /** How steeply the camera looks down at first. For yards whose roads hide behind rock. */
   steep?: number;
+  /** the raid is not shown before it comes */
+  secret?: true;
   /** Raiders run for an open bell when this many archers can see them. */
   rush?: number;
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;

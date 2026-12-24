@@ -2,11 +2,10 @@
 import { isRaiderKind } from '../../sim/roster.ts';
 import { useRef, useState } from 'react';
 import { XP, depth, effect, grade, level, paths, pending, readCareer } from '../../sim/veterans.ts';
-import { counter, type Intel } from '../../sim/scouting.ts';
-import type { Army } from '../../sim/armies.ts';
 import { label } from '../../sim/model.ts';
 import { PACKS } from '../../sim/ammunition.ts';
 import { humanName } from '../names.ts';
+import { commandSays } from '../story.ts';
 import { useGame } from '../store.ts';
 import { Icon } from './icons.tsx';
 import './promotions.css';
@@ -15,14 +14,11 @@ const marks = {
   archer:['target','timer','eye'], crossbow:['target','gear','store'],
   guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], mason:['hammer','fire','shield']
 };
-const tactic = {shield:'shield bearers',bowman:'bowmen',ladder:'ladder carriers',axeman:'axemen',warg:'wargs',orc:'orcs',zombie:'zombies'};
-const losses = {arrows:'Missile fire',blades:'Close combat',walls:'Your fortifications',traps:'Traps'};
-export function Scouts({intel,army='classic'}:{intel?:Intel;army?:Army}) {
-  if (!intel) return null;
-  return <p className="scout-note"><Icon n="captain" size={26}/><span><b>Enemy scouts · {intel.waves} {intel.waves===1?'wave':'waves'} observed</b><br/>
-    {army==='zombies' ? 'The dead made more progress on the '+intel.side+'. Expect a heavier rush there.' :
-     losses[intel.threat]+' stopped the most raiders. Expect more '+tactic[counter(intel,army)]+'.'}
-    {army!=='zombies' && !!intel.returns[intel.best] && <small style={{display:'block'}}>Best results per point · {label(intel.best+'-1').replace(/ 01$/,'')}</small>}</span></p>;
+type Plans = Parameters<typeof commandSays>[0];
+/** What is known of the raiders' plans. */
+export function Scouts({ of }: { of: Plans | null }) {
+  const lines = of ? commandSays(of) : []; if (!lines.length) return null;
+  return <p className="scout-note"><Icon n="captain" size={26}/><span><b>Word from the road</b><br/>{lines.join(' ')}</span></p>;
 }
 
 export function Company({initial}:{initial?:string}) {
@@ -78,7 +74,7 @@ export function Company({initial}:{initial?:string}) {
           <p className="dim">Bonuses show the total after training. At level 6, deeds earn a title.</p>
         </>;
       })()}
-      <Scouts intel={L?.intel??sv?.intel} army={L?.army??sv?.army}/>
+      <Scouts of={L??sv}/>
       {L?.empty && <p className="warning">Out of {PACKS[L.empty][3].toLowerCase()}. Need {PACKS[L.empty][1]} {PACKS[L.empty][2]}.</p>}
       <details><summary>Ammunition · bought automatically on release</summary>
         {Object.entries(PACKS).map(([k,[qty,price,good,name]])=><p key={k}>{name} · {qty} for {price} {L?good:'credit'+(price>1?'s':'')} · {rounds?.[k as keyof typeof PACKS]??0} left</p>)}

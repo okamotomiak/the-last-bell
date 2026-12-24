@@ -1,4 +1,5 @@
 import { observe, credit, type Observations } from './scouting.ts';
+import type { Machine } from './commander.ts';
 import type { Supply } from './ammunition.ts';
 import type { RaiderType as RaidKind } from './model.ts';
 import { animal } from './fittings.ts';
@@ -195,6 +196,9 @@ export class Simulation {
   /** Fittings reuse structural IDs for placement. An impact still belongs
    * to the named fitting even if it vanished before the event was queued. */
   emit(type: EvType, id: string, observed: string, pos: V3, extra: Partial<SimEvent> = {}) {
+    if (this.study && !this.result && extra.other && /^(split|fracture|down|docked|breach)$/.test(type)) { // what their engines broke
+      const e = this.engines?.find(type === 'docked' || type === 'breach' ? id : extra.other); if (e?.side === 'raid' && e.b.type && !(type === 'down' && this.units.find(id)?.side === 'raid')) credit(this.study, e.b.type as Machine, type === 'docked' ? 12 : 5, pos[0]);
+    }
     let inferred = extra.inferred;
     for (const key of [id,extra.other]) {
       if (!key || !/^(merlon|plank|beam)-\d+$/.test(key)) continue;
