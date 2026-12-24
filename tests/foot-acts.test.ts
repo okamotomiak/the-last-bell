@@ -7,7 +7,7 @@ import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
-import { thrower } from '../src/game/view/footPoses.ts';
+import { astraddle, thrower } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { soundOf } from '../src/game/sound.ts';
@@ -147,4 +147,8 @@ test('the necromancer rings on flat feet, no two swings alike, and leans on the 
 test('one of the dead takes its first steps without a spring in them, a leg after it', async () => {
   const { Rises, RISE, LIMPS } = await import('../src/game/view/rises.ts'), { own } = await import('../src/game/view/gait.ts'), { carriage } = await import('../src/game/view/carriage.ts'), lay = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], at = (t: number) => { carriage('zombie', .3, 2, 0, false); const r = new Rises(); r.at(t, lay, 0, 0); r.strides(); return { ...own }; };
   const first = at(200), later = at(LIMPS); assert.ok(RISE < 200 && first.drag > later.drag + .1 && first.drop > later.drop + .02, `drags ${first.drag.toFixed(2)} and later ${later.drag.toFixed(2)}`);
+});
+test('the giant throws from a wide stand, and his hands stay above a wall two metres high at his side until he has straightened', () => {
+  for (let p = .64; p < .9; p += .02) { act('siegeGiant', ANIM.roof, p); for (const right of [true, false]) { const y = hand(right).y * 2.36; assert.ok(y > 2.2, `the ${right ? 'right' : 'left'} hand is ${y.toFixed(2)} m up at ${p.toFixed(2)}`); } }
+  assert.ok(astraddle('siegeGiant', ANIM.roof, .4) > .1 && astraddle('siegeGiant', ANIM.roof, 1) === 0);
 });

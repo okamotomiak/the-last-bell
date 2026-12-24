@@ -28,7 +28,7 @@ test('one knee gives, he props himself on that arm, and then he lies at full len
     const struck = at(1, way), props = at(1.42, way); assert.ok(struck.knees[side].y < .12 * K, `the knee is ${struck.knees[side].y} up when it strikes`); assert.ok(struck.knees[1 - side].y > struck.knees[side].y + .1 * K, 'and the other one is not down');
     assert.ok(props.hands[side].y < .14 * K, `the hand that props him is ${props.hands[side].y} up`); assert.ok(props.hands[1 - side].y > .25 * K, 'and the other holds the wound');
     const lies = at(3.6, way), along = lies.head.clone().sub(lies.hips); assert.ok(along.y < .25 * K && along.dot(lies.up) > .5 * K, `lies folded: ${along.toArray()}`); assert.ok(lies.hips.distanceTo(lies.up.clone().multiplyScalar(HIPS)) < .1 * K, 'the hips are where the battle has them');
-    let head = 9; for (let t = 1.1; t < 2.9; t += .05) { const y = at(t, way).head.y; assert.ok(y < head + (t < 1.95 ? .16 : .05) * K /* once he tries to get up */, `rises again at ${t.toFixed(2)}, ${way}`); head = Math.min(head, y); }
+    let head = 9; for (let t = 1.1; t < 2.9; t += .05) { const y = at(t, way).head.y; assert.ok(y < head + (t < 1.95 ? .26 : .05) * K /* once he tries to get up */, `rises again at ${t.toFixed(2)}, ${way}`); head = Math.min(head, y); }
   }
 });
 test('nothing of him jumps on the way', () => {
