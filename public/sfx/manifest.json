@@ -1186,5 +1186,29 @@
   "generation_id": "P2CgQXE2hOedrqEooczQ",
   "prompt": "Single very heavy bare footstep of a giant troll on packed earth, deep soft thud with weight behind it and a little grit under the sole, close, dry, no voice, no music",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "shriek-1.mp3",
+  "generation_id": "KtEggDeUpnH4ie8HvVeX",
+  "prompt": "One short sharp cry of pain from an adult woman soldier hurt in battle, raw and startled, under one second, close, dry, no words, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "shriek-2.mp3",
+  "generation_id": "BMerLdU2Tzw5ZkNTMJDF",
+  "prompt": "One short sharp cry of pain from an adult woman soldier hurt in battle, raw and startled, under one second, close, dry, no words, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "shriek-3.mp3",
+  "generation_id": "T2y1QcigIWHysiZtZD33",
+  "prompt": "One short sharp cry of pain from an adult woman soldier hurt in battle, raw and startled, under one second, close, dry, no words, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "shriek-4.mp3",
+  "generation_id": "sPvihFQPkNL4DBFsZqKj",
+  "prompt": "One short sharp cry of pain from an adult woman soldier hurt in battle, raw and startled, under one second, close, dry, no words, no music",
+  "model": "eleven_text_to_sound_v3"
  }
 ]

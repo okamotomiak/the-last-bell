@@ -1,6 +1,7 @@
 // The battlefield and the condition panel must pick the same body, including on replay.
 import { hash } from '../../sim/math.ts';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
+import type { BodyMeta } from '../../sim/tune.ts';
 
 const idHash = new Map<string, number>();
 export const seedOf = (id: string) => {
@@ -35,3 +36,5 @@ export function villagerSeed(id: string) {
 // Outfits with a skirt have no trouser colour (third entry).
 export const actorName = (type: UnitKind | RaiderType, seed: number) =>
   type === 'villager' && !outfits[villagerIndex(seed)][2] ? 'goodwife' : type === 'orcbow' ? 'orc' : type; // the orc archer is an orc with a bow
+/** Whether the model of this body is of a woman: the archers, and the villagers in skirts. */
+export const woman = (b: Pick<BodyMeta, 'id' | 'type' | 'nameId'>) => b.type === 'archer' || b.type === 'villager' && actorName('villager', b.nameId ? villagerSeed(b.nameId) : seedOf(b.id)) === 'goodwife';

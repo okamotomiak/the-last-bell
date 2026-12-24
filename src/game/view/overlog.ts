@@ -76,6 +76,23 @@ export function pushOut(thigh: Matrix4, shin: Matrix4, leg: Leg | undefined, log
   B.copy(FOOT).sub(KNEE); A.set(0, -.41, 0).applyMatrix4(thigh); shin.setPosition(A); H.set(FOOT.x + s[i * 3], FOOT.y + s[i * 3 + 1], FOOT.z + s[i * 3 + 2]).sub(A); turn(shin, B, H);
   if (leg) { T2.copy(shin).multiply(OLD.invert()); leg.heel.premultiply(T2); leg.toe.premultiply(T2); }
 }
+/** A block of a wall: its middle and half its size, and which way it is turned. */
+export type Stone = [x: number, y: number, z: number, w: number, h: number, d: number, yaw: number];
+/** Whoever falls down along a wall does not drag his boots through it: the shin turns away from the face his hip is in front of. */
+export function offWall(thigh: Matrix4, shin: Matrix4, leg: Leg | undefined, stones: Stone[], K: number) {
+  let out = 0; G.set(0, 0, 0); KNEE.setFromMatrixPosition(shin);
+  for (const [x, y, z, w, h, d, yaw] of stones) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), e = thigh.elements, u = (e[12] - x) * c - (e[14] - z) * s, v = (e[12] - x) * s + (e[14] - z) * c, front = Math.abs(v) - d > Math.abs(u) - w, by = front ? Math.abs(v) - d : Math.abs(u) - w; if (by <= 0 || e[13] - y - h > by) continue; // still up on it
+    const side = Math.sign(front ? v : u), nx = side * (front ? s : c), nz = side * (front ? c : -s), face = front ? d : w;
+    for (const toe of [0, .16]) {
+      FOOT.set(0, -.4, toe).applyMatrix4(shin); const a = (FOOT.x - x) * nx + (FOOT.z - z) * nz, along = (FOOT.x - x) * nz - (FOOT.z - z) * nx; if (Math.abs(FOOT.y - y) > h + .03 || Math.abs(along) > (front ? w : d) + .05) continue;
+      const deep = face + .05 * K - a; if (deep > out) { out = deep; G.set(nx, 0, nz); B.copy(FOOT); }
+    }
+  }
+  if (!out) return;
+  // as long as it was, and that much less of it towards the wall
+  B.sub(KNEE); const l = B.length(), n = B.dot(G); A.copy(B).addScaledVector(G, -n); if (A.lengthSq() < 1e-6) A.set(0, 1, 0); const m = Math.min(l, n + out); A.setLength(Math.sqrt(l * l - m * m)).addScaledVector(G, m); OLD.copy(shin); turn(shin, B, A); if (leg) { T2.copy(shin).multiply(OLD.invert()); leg.heel.premultiply(T2); leg.toe.premultiply(T2); }
+}
 /** The way up over a log that a body can roll across. Before one thicker than that they go down, and the battle keeps them out of it. */
 function clear(logs: Trunks, p: Vector3, near: Matrix4, thick: number, /** how steeply it comes down again behind the log */ fall = 1) {
   G.set(0, 0, 0);
