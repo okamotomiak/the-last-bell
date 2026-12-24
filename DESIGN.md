@@ -63,7 +63,7 @@ A raider with no way in must do something sensible, never idle at the foot of a 
 7. Nobody walks through walls, teleports or gets permanently stuck.
 8. A ladder costs more the longer its queue. Those waiting look round once a second and change to a clearly shorter one. A ladder nearly at the wall still goes up when another way is open.
 9. One raider holds the bell. While someone does, the others fight whoever is near and take over if the holder falls.
-10. A troll is 3.5 m tall and knows it (`nav.giants`, the third body size): a low doorway is shut to him until he has smashed it.
+10. A troll is 3.5 m tall and knows it (`nav.giants`, the third body size): a low doorway is shut to him until he has smashed it. The same goes for a siege giant. It throws stone, takes up any loose timber of 1.3 to 5 m as a club (`clubs.ts`), and beats on walls with its fists when there is neither.
 11. Walls behind walls: with no whole way in, a ladder that ends nearer the bell is still climbed, as long as there is room inside (`war.room`). At most two ladders, and never more than half, go up at a wall with another one behind it. The other bearers take theirs over beside a standing ladder (`Ladder.haul`): it is leaned on the wall, drawn up and let down inside, then carried on.
 `nav.danger` is a per-cell cost (Float32Array) rebuilt a few times a second by `units.ts`; modules add to it through `sim.hazards`.
 

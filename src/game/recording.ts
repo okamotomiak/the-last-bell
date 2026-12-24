@@ -316,6 +316,12 @@ export class Index {
   drops = new Map<string, SimEvent>();
   dropsByGuard = new Map<string, SimEvent[]>();
   moods = new Map<string, Mood[]>();
+  /** Every pole a giant took up or dropped, by giant and by log. */
+  clubs = new Map<string, SimEvent[]>();
+  /** Where giants went at a wall, by giant. */
+  pounds = new Map<string, SimEvent[]>();
+  /** What it last did to that log, or he to any log, by this tick. */
+  clubbed(id: string, tick: number) { return this.clubs.get(id)?.findLast(e => e.tick <= tick); }
   private nw = 0;
   private nm = 0;
   private nb = 0;
@@ -411,6 +417,8 @@ export class Index {
         else this.dropsByGuard.set(e.id, [e]);
       }
       if (e.type === 'scar') this.marks.push(e);
+      if (e.type === 'chop' && e.id.startsWith('siegeGiant')) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
+      if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
       if (e.hole) this.mines.push(e);
       if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash'); }
       if (e.type === 'drop' && !e.other) this.unhooked.set(e.id, [...(this.unhooked.get(e.id) ?? []), e.tick]);
