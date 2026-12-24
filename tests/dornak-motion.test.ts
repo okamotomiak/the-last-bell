@@ -241,3 +241,8 @@ test('dying it goes over slowly at first and comes down fast, and the upper fore
   const early = tilt(76) - tilt(60), late = tilt(FALLS) - tilt(FALLS - 16); if (process.env.SHOW) console.log('roll', early.toFixed(2), late.toFixed(2)); assert.ok(late > 4.5 * early, `it rolls ${early.toFixed(2)} and then ${late.toFixed(2)} rad in 16 ticks`);
   const high = (t: number) => { s.draw(90 + t); return Math.max(s.joint('toesL').y, s.joint('toesR').y); }, last = high(220), fell = (high(FALLS) - high(FALLS + 8)) / (high(FALLS) - last); if (process.env.SHOW) console.log('leg', high(FALLS).toFixed(2), high(FALLS + 8).toFixed(2), high(FALLS + 20).toFixed(2), last.toFixed(2)); assert.ok(fell < .25, `${(100 * fell).toFixed(0)}% of the way down with the body`);
 });
+
+test('the ram is a blow: over a metre in its last nine ticks, then stopped dead and thrown back half a metre', async () => {
+  const s = await doing('ram'), hit = Math.round(120 + LANDS * DEED.ram), z = (t: number) => { s.draw(t); return s.joint('chest').z; }, on = z(hit) - z(hit - 9), back = z(hit + 3) - z(hit + 15);
+  if (process.env.SHOW) console.log('blow', on.toFixed(2), 'thrown', back.toFixed(2)); assert.ok(on > 1, `it goes ${on.toFixed(2)} m`); assert.ok(back > .45, `it is thrown back ${back.toFixed(2)} m`);
+});
