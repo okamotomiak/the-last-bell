@@ -93,7 +93,7 @@ test('an archer shifts his weight over boots that stay put, bends the bow, and c
       if (p < .2) rest = back; else if (p > .5 && p < .54) bent = Math.max(bent, back - rest);
     });
     assert.ok(slid < .015, `${kind} boots slide ${slid}`);
-    assert.ok(hips.nock - hips.drawn > .05 && hips.gone - hips.drawn > .05, `${kind} hips ${JSON.stringify(hips)}`);
+    assert.ok(hips.nock - hips.drawn > .15 && hips.gone - hips.drawn > .07, `${kind} hips ${JSON.stringify(hips)}`);
     assert.ok(ahead > .3, `${kind} holds the point ${ahead} ahead of the hand`);
     assert.ok(bent > (kind === 'archer' ? .16 : .12), `${kind} bends the bow ${bent}`);
   }
@@ -247,6 +247,8 @@ test('a crossbowman takes his time to bend down and to stand up, and an orc haul
 test('knees give in the draw, the orc draws to the jaw, and a crossbow is hauled up slowly until it clicks', () => {
   const at = (keys: Float32Array, slots: number, p: number) => { const out = new Float32Array(slots); shoot(out, Array.from({ length: slots }, (_, i) => i), p, keys); return out; }, n = ARCHER.length / 201, KNEE = 7, Y = 11;
   for (const [who, keys] of [['archer', ARCHER], ['orc', ORC]] as const) assert.ok(Math.abs(at(keys, n, .5)[KNEE] - at(keys, n, .28)[KNEE]) > .15, `${who} stands on a stiff leg`);
+  // The last of the way is the slow one, and the string still comes back until just before it goes.
+  for (const [who, keys] of [['archer', ARCHER], ['orc', ORC]] as const) { const PULL = 16, all = at(keys, n, .54)[PULL], half = at(keys, n, .43)[PULL]; assert.ok(half < all * .9 && half > all * .6, `${who} has ${half} of ${all} half way`); }
   assert.ok(at(ORC, n, .5)[Y] > 1.22, `the orc draws at ${at(ORC, n, .5)[Y]}`);
   const m = SPAN.length / 201, string = 17; let hauled = 0; for (let i = 110; i < 200; i++) { const s = SPAN[i * m + string]; if (s > .02 && s < .98) hauled++; }
   assert.ok(hauled / 200 * 4.2 > .5, `spanned in ${hauled / 200 * 4.2} s`);
