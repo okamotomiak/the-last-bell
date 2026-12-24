@@ -45,14 +45,15 @@ export function stepOver(leg: Leg, logs: Trunks, s: Float32Array, i: number, K: 
 }
 const Q = new Quaternion(), T1 = new Matrix4(), T2 = new Matrix4(), OLD = new Matrix4(), KNEE = new Vector3(), FOOT = new Vector3();
 /** Out of a log on the side the hip is on, so that both ends of a leg agree about it. */
-function away(logs: Trunks, p: Vector3, hip: Matrix4, thick: number) {
+function away(logs: Trunks, p: Vector3, hip: Matrix4, thick: number, /** how far they are going over any log that is thin enough for it: that one has no side any more */ over = 0) {
   G.set(0, 0, 0);
   for (let n = 0; n < logs.n; n++) {
     const o = logs.list[n]; if (!reach(o, hip)) continue; A.set(o.ax, o.ay, o.az); B.set(p.x - o.x, p.y - o.y, p.z - o.z); const a = B.dot(A), R = o.r + thick; if (Math.abs(a) > o.half) continue;
     B.addScaledVector(A, -a); const in2 = R * R - B.lengthSq(); if (in2 <= 0) continue;
-    H.setFromMatrixPosition(hip); H.x -= o.x; H.y -= o.y; H.z -= o.z; H.addScaledVector(A, -H.dot(A)); H.y = Math.max(0, H.y); if (H.lengthSq() < 1e-6) continue;
+    H.setFromMatrixPosition(hip); H.x -= o.x; H.y -= o.y; H.z -= o.z; const b = H.dot(A); H.addScaledVector(A, -b);
+    if (o.r > THICK && Math.abs(b) > o.half) { const end = Math.sign(b) * (o.half + thick) - a; if (end * end > G.lengthSq()) G.copy(A).multiplyScalar(end); continue; } /* past the end of a thick one: out by the end */ H.y = Math.max(0, H.y); if (H.lengthSq() < 1e-6) continue;
     // with the hip right down on it, it is about to roll over them and neither side is the way out. While they are still up in the air over it, the way out is up
-    const aside = Math.min(1, Math.max(0, H.length() / R - .4) * 2.5), u = B.dot(H.normalize()), out = (Math.sqrt(u * u + in2) - u) * aside; if (out * out > G.lengthSq()) G.copy(H).multiplyScalar(out);
+    const aside = Math.min(1, Math.max(0, H.length() / R - .4) * 2.5), u = B.dot(H.normalize()), out = (Math.sqrt(u * u + in2) - u) * aside * (o.r > THICK ? 1 : 1 - over); if (out * out > G.lengthSq()) G.copy(H).multiplyScalar(out);
   }
   return G;
 }
@@ -60,34 +61,60 @@ function away(logs: Trunks, p: Vector3, hip: Matrix4, thick: number) {
 function turn(m: Matrix4, from: Vector3, to: Vector3) { const e = m.elements, x = e[12], y = e[13], z = e[14]; Q.setFromUnitVectors(from.normalize(), to.normalize()); m.premultiply(T1.makeRotationFromQuaternion(Q)).setPosition(x, y, z); }
 /** Someone on the ground: knee and ankle are pushed out of the log that went over them. */
 export function pushOut(thigh: Matrix4, shin: Matrix4, leg: Leg | undefined, logs: Trunks, s: Float32Array, i: number, K: number, ticks: number, anew: boolean, /** how far the hips have gone over it, 0 to 1: the legs follow them */ over = 0) {
-  const most = anew ? 9 : (.1 + .1 * over) * ticks, k = i * 3; KNEE.set(0, -.41, 0).applyMatrix4(thigh); FOOT.set(0, -.36, 0).applyMatrix4(shin); GK.copy(away(logs, KNEE, thigh, .08 * K)); GF.copy(away(logs, FOOT, thigh, .09 * K));
+  const most = anew ? 9 : (.1 + .1 * over) * ticks, k = i * 3; KNEE.set(0, -.41, 0).applyMatrix4(thigh); FOOT.set(0, -.36, 0).applyMatrix4(shin); GK.copy(away(logs, KNEE, thigh, .08 * K, over)); GF.copy(away(logs, FOOT, thigh, .09 * K, over));
   if (over) {
-    GK.multiplyScalar(1 - over).addScaledVector(clear(logs, KNEE, thigh, .08 * K), over); GF.multiplyScalar(1 - over).addScaledVector(clear(logs, FOOT, thigh, .09 * K), over);
+    GK.addScaledVector(clear(logs, KNEE, thigh, .08 * K, LIMP), over); GF.addScaledVector(clear(logs, FOOT, thigh, .09 * K, LIMP), over);
     // a shin with an end on either side of the log lies on top of it
-    MID.copy(KNEE).add(GK).add(FOOT).add(GF).multiplyScalar(.5); const up = clear(logs, MID, thigh, .08 * K).y * over; GK.y += up; GF.y += up;
+    MID.copy(KNEE).add(GK).add(FOOT).add(GF).multiplyScalar(.5); const up = clear(logs, MID, thigh, .08 * K, LIMP).y * over; GK.y += up; GF.y += up;
   }
   const a = towards(s, 6 + k, GK, most), b = towards(s, k, GF, most); if (!a && !b) return;
   OLD.copy(shin); H.setFromMatrixPosition(thigh); const o = 6 + i * 3;
-  B.copy(KNEE).sub(H); A.set(KNEE.x + s[o], KNEE.y + s[o + 1], KNEE.z + s[o + 2]).sub(H); turn(thigh, B, A);
+  B.copy(KNEE).sub(H); A.set(KNEE.x + s[o], KNEE.y + s[o + 1], KNEE.z + s[o + 2]).sub(H);
+  // a knee that would have to be where the hip is has no way of its own: it goes out on the side of the foot, or the leg would whip round
+  const lost = Math.max(0, 1 - A.length() / (.41 * K)); if (lost) { G.set(FOOT.x - H.x, 0, FOOT.z - H.z); if (G.lengthSq() > 1e-6) A.addScaledVector(G.normalize(), .3 * K * lost); }
+  turn(thigh, B, A);
   B.copy(FOOT).sub(KNEE); A.set(0, -.41, 0).applyMatrix4(thigh); shin.setPosition(A); H.set(FOOT.x + s[i * 3], FOOT.y + s[i * 3 + 1], FOOT.z + s[i * 3 + 2]).sub(A); turn(shin, B, H);
   if (leg) { T2.copy(shin).multiply(OLD.invert()); leg.heel.premultiply(T2); leg.toe.premultiply(T2); }
 }
+/** A block of a wall: its middle and half its size, and which way it is turned. */
+export type Stone = [x: number, y: number, z: number, w: number, h: number, d: number, yaw: number];
+/** Whoever falls down along a wall does not drag his boots through it: the shin turns away from the face his hip is in front of. */
+export function offWall(thigh: Matrix4, shin: Matrix4, leg: Leg | undefined, stones: Stone[], K: number) {
+  let out = 0; G.set(0, 0, 0); KNEE.setFromMatrixPosition(shin);
+  for (const [x, y, z, w, h, d, yaw] of stones) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), e = thigh.elements, u = (e[12] - x) * c - (e[14] - z) * s, v = (e[12] - x) * s + (e[14] - z) * c, front = Math.abs(v) - d > Math.abs(u) - w, by = front ? Math.abs(v) - d : Math.abs(u) - w; if (by <= 0 || e[13] - y - h > by) continue; // still up on it
+    const side = Math.sign(front ? v : u), nx = side * (front ? s : c), nz = side * (front ? c : -s), face = front ? d : w;
+    for (const toe of [0, .16]) {
+      FOOT.set(0, -.4, toe).applyMatrix4(shin); const a = (FOOT.x - x) * nx + (FOOT.z - z) * nz, along = (FOOT.x - x) * nz - (FOOT.z - z) * nx; if (Math.abs(FOOT.y - y) > h + .03 || Math.abs(along) > (front ? w : d) + .05) continue;
+      const deep = face + .05 * K - a; if (deep > out) { out = deep; G.set(nx, 0, nz); B.copy(FOOT); }
+    }
+  }
+  if (!out) return;
+  // as long as it was, and that much less of it towards the wall
+  B.sub(KNEE); const l = B.length(), n = B.dot(G); A.copy(B).addScaledVector(G, -n); if (A.lengthSq() < 1e-6) A.set(0, 1, 0); const m = Math.min(l, n + out); A.setLength(Math.sqrt(l * l - m * m)).addScaledVector(G, m); OLD.copy(shin); turn(shin, B, A); if (leg) { T2.copy(shin).multiply(OLD.invert()); leg.heel.premultiply(T2); leg.toe.premultiply(T2); }
+}
 /** The way up over a log that a body can roll across. Before one thicker than that they go down, and the battle keeps them out of it. */
-function clear(logs: Trunks, p: Vector3, near: Matrix4, thick: number) {
+function clear(logs: Trunks, p: Vector3, near: Matrix4, thick: number, /** how steeply it comes down again behind the log */ fall = 1) {
   G.set(0, 0, 0);
   for (let n = 0; n < logs.n; n++) {
     const o = logs.list[n]; if (o.r > THICK || !reach(o, near)) continue; A.set(o.ax, o.ay, o.az); B.set(p.x - o.x, p.y - o.y, p.z - o.z); const a = B.dot(A), R = o.r + thick, ends = Math.min(1, (o.half + .3 - Math.abs(a)) / .2); if (ends <= 0) continue;
     B.addScaledVector(A, -a); const h = B.x * o.nx + B.z * o.nz, off = Math.abs(h);
-    G.y = Math.max(G.y, ((off < R * Math.SQRT1_2 ? Math.sqrt(R * R - h * h) : R * Math.SQRT2 - off /* and down again on a slope, not over an edge */) - B.y) * ends);
+    G.y = Math.max(G.y, ((off < R * Math.SQRT1_2 ? Math.sqrt(R * R - h * h) : R * Math.SQRT1_2 - (off - R * Math.SQRT1_2) * fall /* and down again on a slope, not over an edge */) - B.y) * ends);
   }
   return G;
 }
+/** A leg drops off the back of a log as it rolls away, it does not float down after it. */
+const LIMP = 2;
 const THICK = .28, GK = new Vector3(), GF = new Vector3(), MID = new Vector3(), HIP = new Vector3(), CHEST = new Vector3();
 /** Whoever a log sweeps off their feet goes over it, hips and chest: they are never seen inside it. `root` carries the legs, `trunk` hangs from it by the hips. */
 export function rideOver(root: Matrix4, trunk: Matrix4, logs: Trunks, K: number) {
   HIP.setFromMatrixPosition(trunk); CHEST.set(0, .42, 0).applyMatrix4(trunk); H.copy(CHEST).sub(HIP); FOOT.copy(clear(logs, HIP, trunk, .13 * K)); const up = clear(logs, CHEST, trunk, .2 * K); if (FOOT.lengthSq() + up.lengthSq() < 1e-8) return;
   KNEE.copy(CHEST).add(up).sub(HIP).sub(FOOT); turn(trunk, H, KNEE);
   for (const m of [root, trunk]) { m.elements[12] += FOOT.x; m.elements[13] += FOOT.y; m.elements[14] += FOOT.z; }
+}
+/** Broken bone comes out of a limb at an angle to it: up on the side that can be seen and a little outwards, so that it never points into the ground or on along the limb. */
+export function bared(m: Matrix4, s: number, by: number) {
+  const e = m.elements; H.set(-e[4], -e[5], -e[6]).normalize(); A.set(s * e[0], s * e[1], s * e[2]).normalize().multiplyScalar(.6); A.y += 1; A.addScaledVector(H, -A.dot(H)).normalize().multiplyScalar(Math.sin(by)).addScaledVector(H, Math.cos(by)); turn(m, H, A); return m;
 }
 /** Broken bone never sticks into the log that broke it: one that would point at a log close by leans along it and out instead, the less the further off the log is, or it would snap round as that rolls away. */
 export function shunned(m: Matrix4, logs: Trunks) {
@@ -96,4 +123,13 @@ export function shunned(m: Matrix4, logs: Trunks) {
     const near = Math.min(1, (o.r + .75 - B.length()) / .5, (o.half + .4 - Math.abs(a)) / .3); if (near <= 0) continue;
     G.set(-e[4], -e[5], -e[6]).normalize(); H.copy(G); const in2 = G.dot(B.normalize()); if (in2 < .35) turn(m, H, G.addScaledVector(B, (.35 - in2) * near));
   }
+}
+/** Whoever comes down on top of what he held does not keep it inside him: it slides out from under his chest and head, on the side it ends up on. `by`: how far that has gone, 0 to 1. */
+export function slideOff(at: Matrix4, trunk: Matrix4, to: Vector3, K: number, by: number) {
+  const R = .24 * K; let far = 0; CHEST.set(0, .4, 0).applyMatrix4(trunk); G.set(to.x - CHEST.x, 0, to.z - CHEST.z).normalize(); HIP.setFromMatrixPosition(trunk); MID.set(0, .75, 0).applyMatrix4(trunk).sub(HIP);
+  for (let i = 0; i < 8; i++) {
+    A.set(0, 0, -.15 + i * .14).applyMatrix4(at).sub(HIP); A.addScaledVector(MID, -Math.min(1, Math.max(0, A.dot(MID) / MID.lengthSq()))); const in2 = R * R - A.lengthSq(); if (in2 <= 0) continue;
+    const u = A.dot(G); far = Math.max(far, Math.sqrt(u * u + in2) - u);
+  }
+  at.elements[12] += G.x * far * by; at.elements[14] += G.z * far * by;
 }

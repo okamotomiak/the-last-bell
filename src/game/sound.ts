@@ -2,6 +2,7 @@ import { recordings } from './campaign/recordings.ts';
 import type { SimEvent } from '../sim/tune.ts';
 import { useGame } from './store.ts';
 import { frameAt, type Recording } from './recording.ts';
+import { swingTurns } from './hungLoad.ts';
 
 /** name: number of takes in public/sfx. Repeats pick a different take and a slightly different pitch. The clean bell is reserved for a win. */
 const TAKES = {
@@ -10,21 +11,21 @@ const TAKES = {
   bone: 3, neck: 2, crush: 3, sever: 3, burst: 2, snarl: 3, maul: 3, slam: 2,
   tread: 4, stomp: 4, paw: 3, pad: 2, scuff: 3, bend: 1, mail: 2, span: 2, latch: 1, groan: 2, grunt: 2, effort: 2, roar: 1, gnash: 2, rip: 2, 'golem-break': 2, 'golem-drag': 2,
   'golem-step': 2, 'golem-slam': 1, 'golem-wake': 1, 'golem-wind': 1,
-  shove: 2, boulder: 2, thrash: 2, cry: 2, rumble: 2, claw: 2, gasp: 2, swing: 2, rake: 4, beast: 2, bound: 4, pound: 6, club: 4, skid: 4, land: 4, drag: 4, rend: 4, bawl: 4, bellow: 4, haul: 4, flex: 3, plod: 3, strain: 4, tear: 4,
+  shove: 2, boulder: 2, thrash: 2, cry: 2, rumble: 2, claw: 2, gasp: 2, swing: 2, rake: 4, beast: 2, bound: 4, pound: 6, club: 4, skid: 4, land: 4, drag: 4, rend: 4, bawl: 4, bellow: 4, haul: 4, flex: 3, plod: 3, strain: 4, tear: 4, 'troll-step': 4, shriek: 4,
 } as const;
 export type SoundName = keyof typeof TAKES;
 export type LoopName = 'fire' | 'rain' | 'wind';
 /** Takes thrown out for noise leave gaps in the numbering. */
 const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] };
 /** Only heard, and only fetched, with blood on. */
-const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'snarl', 'maul', 'slam', 'rip', 'thrash', 'rend', 'bawl', 'bellow', 'strain', 'tear']);
+const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'snarl', 'maul', 'slam', 'rip', 'thrash', 'rend', 'bawl', 'bellow', 'strain', 'tear', 'shriek']);
 /** Shortest gap between two plays of the same sound, seconds. */
-const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.12, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, rake: 0.05, beast: 0.3, bound: 0.1, pound: 0.1, club: 0.25, skid: 0.4, land: 0.08, drag: 0.15, haul: 0.35, flex: 0.3, plod: 0.05, strain: 1, tear: 0.1, bawl: 0.8, bellow: 0.8, swing: 0.5, boulder: 0.2, shove: 0.2 };
+const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.12, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, rake: 0.05, beast: 0.3, bound: 0.1, pound: 0.1, club: 0.25, skid: 0.4, land: 0.08, drag: 0.15, haul: 0.35, flex: 0.3, plod: 0.05, 'troll-step': 0.08, strain: 1, tear: 0.1, bawl: 0.8, shriek: 0.8, bellow: 0.8, swing: 0.5, boulder: 0.2, shove: 0.2 };
 /** The first to give way when much is going on. */
 const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort', 'flex', 'plod']);
 
 let ctx: AudioContext | null = null, out: AudioNode | null = null, voices = 0;
-const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};
+const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastVol: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};
 const loops = new Map<LoopName, { gain: GainNode; level: number }>();
 
 const audio = () => {
@@ -57,7 +58,7 @@ export function preload() { try { audio(); const { gore } = useGame.getState(); 
 export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
   if (!useGame.getState().sound || vol < 0.02) return;
   try {
-    const c = audio(), t = c.currentTime; if (voices > (SMALL.has(n) ? 14 : 28) || t - (lastAt[n] ?? -9) < (GAP[n] ?? 0.05)) return; lastAt[n] = t;
+    const c = audio(), t = c.currentTime; if (voices > (SMALL.has(n) ? 14 : 28) || t - (lastAt[n] ?? -9) < (GAP[n] ?? 0.05) && vol < 4 * lastVol[n]!) return; lastAt[n] = t; lastVol[n] = vol; // the faint mail of a step does not swallow the clash of a blow
     const all = takes(n), rest = all.length > 1 ? all.filter(i => i !== lastTake[n]) : all, pick = rest[(Math.random() * rest.length) | 0]; lastTake[n] = pick;
     void load(`sfx/${n}-${pick}`).then(b => {
       if (!b || c.currentTime - t > 0.25) return; // still loading: a late bang is worse than none
@@ -138,13 +139,18 @@ export function ambience(levels: Partial<Record<LoopName, number>>) {
  * instant shock, a manual cut or a chain. Driven by recorded gauges. */
 export function strainSound(r: Recording, from: number, to: number) {
   if (!r.frames.length || to <= from || to - from > 12) return;
+  if (swingTurns(r, from, to)) play('creak', .34, 0, .74);
   for (let i = frameAt(r,from) + 1; i < r.frames.length && r.frames[i].tick <= to; i++) {
     const before=r.frames[i-1].bends;
     const bends=r.frames[i].bends;
     if(bends)for(const key in bends){
       const cur=bends[key],old=before?.[key];
       const distance=(x:typeof cur)=>Math.hypot(x[0],x[1],x[2]);
-      if(distance(cur)>.032 && (!old||distance(old)<=.032))play('creak',.67,0,.89);
+      if(distance(cur)>.032 && (!old||distance(old)<=.032)){
+        // A post that trembles about that bend under a swinging load groaned the first time.
+        let j=i-1; while(j>=0&&r.frames[j].tick>r.frames[i].tick-240&&!(r.frames[j].bends?.[key]&&distance(r.frames[j].bends![key])>.032))j--;
+        if(j<0||r.frames[j].tick<=r.frames[i].tick-240)play('creak',.67,0,.89);
+      }
       for(const threshold of [.12,.54,.83])if(cur[3]>=threshold&&(old?.[3]??0)<threshold)
         play('crack',.32+.24*threshold,0,1.42-threshold*.41);
     }

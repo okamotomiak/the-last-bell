@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { actorName } from '../src/game/view/cast.ts';
-import { PeopleArt, newWalk, GW, GY, LE, RE, SR, SYY, SZ } from '../src/game/view/people.ts';
+import { PeopleArt, newWalk, GP, GW, GY, LE, RE, SR, SYY, SZ } from '../src/game/view/people.ts';
 import { stepOf } from '../src/game/view/gait.ts';
 import { LOCK, LOCKED } from '../src/sim/shields.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -47,7 +47,7 @@ function go(kind: Kind, seed: number, ticks: number, pace: (t: number) => number
     const slip = [-1, 1].map(s => Math.min(...boots.map((p, i) => { const q = last?.[i]; return q && p[3] * s > 0 && p[1] < .012 && q[1] < .012 ? Math.hypot(p[0] - q[0], p[2] - q[2]) : Infinity; }))).reduce((n, x) => n + (x < 1 ? x : 0), 0);
     const mid = (s: number, k: number) => { const own = boots.filter(p => p[3] * s > 0); return own.reduce((n, p) => n + p[k], 0) / own.length; };
     last = boots;
-    out.push({ lean: Math.asin(chest[6] / Math.hypot(chest[4], chest[5], chest[6])) * DEG, twist: (Math.atan2(chest[8], chest[10]) - Math.atan2(hip[0].z - hip[1].z, hip[1].x - hip[0].x)) * DEG, arms: [arm(2), arm(6)], slip,
+    out.push({ lean: Math.asin(chest[6] / Math.hypot(chest[4], chest[5], chest[6])) * DEG, twist: (Math.atan2(chest[8], chest[10]) - Math.atan2(hip[0].z - hip[1].z, hip[1].x - hip[0].x)) * DEG, arms: [arm(2), arm(6)], nods: arm(1) - arm(0), slip,
       apart: Math.abs(mid(-1, 0) - mid(1, 0)), ahead: Math.max(mid(-1, 2), mid(1, 2)) - z, hips: (hip[0].y + hip[1].y) / 2 });
   }
   return out;
@@ -103,6 +103,7 @@ test('an axeman’s axe sways with his steps, a dead forearm dangles after its e
     if (process.env.SHOW) console.log(axe, arm, board);
     assert.ok(axe[0] > .05 && axe[1] > .2, `${seed}: the axe moves by ${axe}`); assert.ok(arm > .3, `${seed}: the forearm by ${arm}`); assert.ok(board > .25, `${seed}: the shield by ${board}`);
   }
+  const club = moves('troll' as Kind, GP, 2.4, .41); assert.ok(club > .3, `a troll's club swings by ${club}`);
 });
 
 test('an orc charges bent low on wide feet', () => {
@@ -122,6 +123,11 @@ test('every one of the dead stoops, and one arm at least does not swing like a r
     const m = go('zombie' as Kind, seed, 200, () => 2.5).slice(90), lean = mean(m.map(x => x.lean)), still = Math.min(...[0, 1].map(i => wide(m.map(x => x.arms[i]))));
     assert.ok(lean > 18, `${seed} goes upright, ${lean} degrees`); assert.ok(still < 48, `${seed} pumps both arms, ${still} degrees`);
   }
+});
+
+test('the heads of the dead drop loosely after every step', () => {
+  const nods = SEEDS.map(s => wide(go('zombie' as Kind, s, 200, () => 1.6).slice(90).map(x => x.nods)));
+  assert.ok(Math.min(...nods) > 32, `the heads nod ${nods.map(n => n.toFixed(0))} degrees`);
 });
 
 /** Set off, run, and pull up hard, late ticks after the usual moment so that the stop meets the stride in different places. */

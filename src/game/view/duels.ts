@@ -17,6 +17,7 @@ export interface Duel {
   /** what comes is the paw of a great beast, with its whole weight behind it */ paw?: boolean;
   guard: number;
   reaction: number;
+  /** how much of the last hit he still feels, whatever comes at him next, from which side it was, and how hard */ hurt?: number; from?: number; hard?: number;
   facing: number;
   /** between the two as drawn, a little more than as recorded */ gap: number;
   height: number;
@@ -66,7 +67,7 @@ export class Duels {
       this.pool.set(slot, d);
     }
     d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
-    d.incoming = d.swing = d.lands = d.comes = d.after = undefined; d.floored = false;
+    d.incoming = d.swing = d.lands = d.comes = d.after = d.hurt = undefined; d.floored = false;
     d.bite = undefined; d.paw = false; d.walls!.fill(9); d.twist = d.flank = 0;
     this.active.set(slot, d);
     return d;
@@ -116,19 +117,21 @@ export class Duels {
     const ready = e.result === 'windup';
     if (!ready && age > 72) return;
     const src = r.bodies[e.from], dst = r.bodies[to];
-    if (!src || !dst || !alive(src, tick) || !alive(dst, tick)) return;
-    if (!pose(r, e.from, tick, fi, a) || !pose(r, to, tick, fi, b)) return;
+    // A blow that has landed is felt to its end, even if whoever gave it is cut down or thrown out of reach meanwhile.
+    const felt = !!pass && e.result === 'hit', gone = !!src && !alive(src, tick), from = gone ? e.tick : tick;
+    if (!src || !dst || gone && !(felt && alive(src, e.tick)) || !alive(dst, tick)) return;
+    if (!pose(r, e.from, from, gone ? frameAt(r, from) : fi, a) || !pose(r, to, tick, fi, b)) return;
     const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, ended = !pass && e.result === 'hit' && (a[8] < 1 || age < 3) && pose(r, e.from, e.tick + 2, frameAt(r, e.tick + 2), past) && past[8] < 1.4, p = ended ? .55 + age * .55 / clamp(e.tick - (this.began.get(e.from)?.tick ?? 0), 20, 40) : a[8] - (giant ? ANIM.sweep : ANIM.strike);
     if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) return;
     // Whoever the club sent flying is out of it: it was swung at where they stood.
     if (giant && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
-    const dx = b[0] - a[0], dz = b[2] - a[2], gap = Math.hypot(dx, dz);
+    const dx = b[0] - a[0], dz = b[2] - a[2], far = Math.hypot(dx, dz), gap = felt ? Math.min(far, 1.85) : far;
     const bear = src.type === 'zombear'; // it reaches as far as it is long
-    if (gap < .15 || gap > (giant ? 3 : bear ? 2.4 : 1.85) || Math.abs(b[1] - a[1]) > 1.1) return;
+    if (gap < .15 || gap > (giant ? 3 : bear ? 2.4 : 1.85) || !felt && Math.abs(b[1] - a[1]) > 1.1) return;
     const yaw = Math.atan2(dx, dz);
     const bite = src.animal === 'dog' && (ready || e.result === 'hit') && (ix.down.get(src.id) ?? Infinity) > tick
       ? dogPose(e, tick, p, gap) : undefined;
-    const strength = ready ? smooth(p, .18, bear ? .44 : .52) : Math.max(bite?.hold ?? 0, 1 - (bear ? smooth(age, 12, 34) : smooth(age, 1, 19)));
+    const strength = ready ? smooth(p, .18, bear ? .44 : .52) : Math.max(bite?.hold ?? 0, 1 - (bear ? smooth(age, 12, 34) : e.result === 'hit' ? smooth(age, 6, 28) : smooth(age, 1, 19)));
     const kind = kindOf(this.began.get(e.from) ?? e);
     if (!pass) {
       if (!(p >= 0 && p < 1 && (ready || p > .45))) return;
@@ -146,6 +149,7 @@ export class Duels {
     }
     if (b[8] >= ANIM.down && b[8] < ANIM.down + 1 || strength <= 0) return;
     const target = this.member(to);
+    if (felt && !bear && !bite) { const give = smooth(age, 0, 6) * strength; if (give >= (target.hurt ?? 0)) { target.hurt = give; target.from = kind; target.hard = e.bash ? 1.35 : 1; } }
     if (strength >= target.guard) {
       target.incoming = e; target.theirs = kind;
       target.comes = !ready ? e : this.next.get(e.from)?.to === to ? this.next.get(e.from) : undefined;

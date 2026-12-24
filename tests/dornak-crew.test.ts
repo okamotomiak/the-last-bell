@@ -4,6 +4,7 @@ import * as T from 'three';
 import { dornakStage } from './dornakStage.ts';
 import { offItsBack, over, RAIL, sway } from '../src/game/view/dornakCrew.ts';
 import { DECK, DEED, descent, DORNAK_POSE, DOWN, KNEELS, LANDS, POSTS } from '../src/sim/dornak.ts';
+import { ANIM, QP, QS, STRIDE } from '../src/sim/tune.ts';
 
 test('at the ram each rider holds on in his own way and his own time, with a hand on the rail', async () => {
   const s = await dornakStage(300, t => [0, Math.min(t, 90) / 60, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), feet = new T.Matrix4(), v = new T.Vector3();
@@ -77,4 +78,56 @@ test('as it goes down on its knees the riders lean against the slope of the boar
   const at = (t: number) => { s.draw(t); s.view.ride('r', s.a[0], DECK, s.a[2] - .92); const [f, , k] = s.view.sway(new Float32Array(3)), dip = -s.view['under']!.at.elements[9]; return [dip, f, k]; }, [, f0, k0] = at(119);
   for (let t = 120; t < 120 + DEED.kneel; t += 2) { const [dip, f, k] = at(t); if (dip > steep) { steep = dip; lean = f0 - f; knee = k - k0; } }
   if (process.env.SHOW) console.log('slope', steep.toFixed(2), 'lean', lean.toFixed(2), 'knee', knee.toFixed(2)); assert.ok(steep > .1 && lean > steep * .5 && knee > steep * .5, `on a slope of ${steep.toFixed(2)} he leans ${lean.toFixed(2)} against it and bends his knees ${knee.toFixed(2)}`);
+});
+
+test('the wall jams its neck into its shoulders, and within a tenth of a second each rider is thrown at the rail in his own way', async () => {
+  const s = await dornakStage(300, t => [0, 1.5, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), feet = new T.Matrix4(), hit = Math.round(120 + LANDS * DEED.ram);
+  const long = (t: number) => { s.draw(t); return s.joint('head').distanceTo(s.joint('chest')); }, short = long(hit) - Math.min(...[4, 5, 6, 7].map(k => long(hit + k))); assert.ok(short > .25, `its neck is ${short.toFixed(2)} m shorter`);
+  const at = (t: number) => { s.draw(t); return POSTS.map(([x, z], n) => { s.view.ride('r' + n, s.a[0] + x, DECK, s.a[2] + z); feet.makeTranslation(s.a[0] + x + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + z + s.view.moved.z); const c = s.view.brace(feet); return [c.lean, c.twist, c.knee]; }); };
+  const was = at(hit - 2), now = at(hit + 7), by = now.map((p, i) => p.map((n, k) => n - was[i][k]));
+  by.forEach((p, i) => assert.ok(p[0] > .75, `rider ${i} pitches only ${p[0].toFixed(2)}`)); assert.ok(by[0][2] < by[2][2] - .4 && by[1][1] < by[2][1] - .5, `all of them the same way: ${by.map(p => p.map(n => n.toFixed(2)))}`);
+});
+
+test('climbing off, his boots stay inside the rail until the first one is lifted over it, and the bow lies on his back however he bends', async () => {
+  const high = DECK - KNEELS; for (const [x] of POSTS) for (let u = .08; u <= .17; u += .01) { const now = Math.abs(descent(u, x, 1, high)[0] + over(u, high)[0]); assert.ok(now < .36, `at ${u.toFixed(2)} his feet are ${now.toFixed(2)} m out, and a boot is a hand and a half further`); }
+  const { bowOnBack } = await import('../src/game/view/people.ts'), tip = (lean: number) => { const back = new T.Matrix4().makeRotationX(lean), m = bowOnBack(back), at = new T.Vector3().setFromMatrixPosition(m).applyMatrix4(back.clone().invert()), low = Math.min(...[1, -1].map(k => new T.Vector3(0, 0, .6 * k).applyMatrix4(m).applyMatrix4(back.clone().invert()).y)); return { off: -at.z, low }; };
+  for (const lean of [0, .6, 1.2]) assert.ok(tip(lean).off < .22, `the bow hangs ${tip(lean).off.toFixed(2)} m behind his back`); assert.ok(tip(1.2).low > tip(0).low + .2, 'bent over he has it sticking out behind him');
+});
+
+test('the rail catches them at the ram: nobody lies flat over it, and each pushes himself up again slowly and in his own time', async () => {
+  const s = await dornakStage(300, t => [0, 1.5, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), feet = new T.Matrix4(), out = new Float32Array(3), hit = Math.round(120 + LANDS * DEED.ram), end = Math.floor(120 + .85 * DEED.ram), way: number[][] = [[], [], []];
+  for (let t = hit; t < end; t++) { s.draw(t); POSTS.forEach(([x, z], n) => { s.view.ride('r' + n, s.a[0] + x, DECK, s.a[2] + z); feet.makeTranslation(s.a[0] + x + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + z + s.view.moved.z); const c = s.view.brace(feet); s.view.sway(out); way[n].push(c.lean + out[0]); }); }
+  const up = way.map(w => { const most = Math.max(...w), top = w.indexOf(most), last = w[w.length - 1], at = (k: number) => w.findIndex((v, i) => i > top && v < last + k * (most - last)); assert.ok(most < .92, `he leans ${(most * 57.3).toFixed(0)} degrees`); return [at(.95), at(.05), at(.5)]; });
+  if (process.env.SHOW) console.log(up, way.map(w => Math.max(...w).toFixed(2)));
+  up.forEach(([a, b], i) => assert.ok(b - a >= 24, `rider ${i} is up in ${b - a} ticks`)); const half = up.map(u => u[2]).sort((a, b) => a - b); assert.ok(half[2] - half[0] >= 3, `they come up together: ${half}`);
+});
+
+test('he lands with his back up, steps clear, and only then reaches over his shoulder for the bow, while the beast waits and breathes', async () => {
+  const kneel = 120 + DEED.kneel, off = kneel + DOWN, s = await dornakStage(off + 300, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), feet = new T.Matrix4(); s.draw(kneel - 1);
+  for (let u = .84; u < 1; u += .01) { const [x, y, round] = descent(u, .4, 1, DECK - KNEELS), c = s.view.cling(feet.makeRotationY(-Math.PI / 2 * round).setPosition(s.a[0] + x, y, s.a[2]), u)!; assert.ok(c.lean < .3, `he leans ${c.lean.toFixed(2)} into its flank at ${u.toFixed(2)}`); assert.ok(c.slung > .99); }
+  // the same recording with him in it
+  s.r.bodies.push({ ...s.b, slot: 1, id: 'bowman-1', type: 'bowman' }); s.r.frames.forEach(f => { const xf = new Int16Array(2 * STRIDE); xf.set(f.xf); xf.copyWithin(STRIDE, 0, STRIDE); xf[STRIDE] += QP; xf[STRIDE + 8] = f.tick >= kneel && f.tick < off ? (ANIM.climb + (f.tick - kneel) / DOWN) * QS / 2 : 0; f.xf = xf; f.n = 2; });
+  const way = Array.from({ length: 90 }, (_, k) => { s.draw(off + k); return [s.view.fetch(s.r, 1, off + k, ANIM.move), s.view.fetching]; }), up = way.findIndex(w => w[1] > .95), loose = way.findIndex(w => w[0] < .95), had = way.findIndex(w => !w[0]);
+  for (const code of [ANIM.shoot, ANIM.strike]) for (let k = 0; k < 90; k += 7) { s.draw(off + k); assert.equal(s.view.fetch(s.r, 1, off + k, code), way[k][0], `with a foe before him the bow is in his hand at once, ${k} ticks after he landed`); }
+  assert.ok(up > 12 && loose >= up && had < 60 && had > loose + 8, `hand up ${up}, bow loose ${loose}, in hand ${had}`); assert.equal(way.at(-1)![1], 0);
+  const wide: number[] = [], head: number[] = []; for (let t = off; t < off + 280; t += 6) { const m = s.draw(t); wide.push(new T.Vector3().setFromMatrixColumn(m.skeleton.bones[s.rig().id.chest].matrixWorld, 0).length()); head.push(s.joint('head').y); }
+  const span = (a: number[]) => Math.max(...a) - Math.min(...a); if (process.env.SHOW) console.log(span(wide), span(head)); assert.ok(span(wide) > .06, `its ribs move ${(span(wide) * 100).toFixed(1)} %`); assert.ok(span(head) > .05, 'its head is a stone');
+});
+
+test('riding on the walking beast no two riders go down at the knees at the same footfall, and all of them go deep', () => {
+  const dip = POSTS.map(([x, z]) => { let low = 9, high = -9, at = 0; for (let i = 0; i < 50; i++) { const k = sway({ id: 'd', u: 0, dead: -1, phase: i / 100, going: 1 }, x, z, new Float32Array(3), .4)[2]; if (k > high) { high = k; at = i / 50; } low = Math.min(low, k); } return { deep: high - low, at }; });
+  if (process.env.SHOW) console.log('knees', dip.map(d => d.deep.toFixed(2) + '@' + d.at)); for (const d of dip) assert.ok(d.deep > .3, `his knees give ${d.deep.toFixed(2)}`);
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) { const d = Math.abs(dip[a].at - dip[b].at); assert.ok(Math.min(d, 1 - d) > .2, `${a} and ${b} are ${Math.min(d, 1 - d).toFixed(2)} of a step apart`); }
+});
+
+test('let down, they hold on while the boards tip, go over the rail with the chest up, and the beast breathes so that it is seen', async () => {
+  const k = 120, s = await dornakStage(k + DEED.kneel + 400, t => [0, Math.min(t, 90) / 60, 0, t >= k ? DORNAK_POSE.kneel + Math.min(.99, (t - k) / DEED.kneel) : 0]), feet = new T.Matrix4(); s.draw(k + 30);
+  s.view.ride('r', s.a[0] + POSTS[0][0], DECK, s.a[2] + POSTS[0][1]); assert.ok(s.view.holds?.(0), 'nobody holds on as it kneels'); const c = s.view.brace(feet.makeTranslation(s.a[0] + POSTS[0][0] + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + POSTS[0][1] + s.view.moved.z)); assert.ok(c.left.y < .8 && c.lean > .2, `his hand is ${c.left.y.toFixed(2)} m up and he leans ${c.lean.toFixed(2)}`);
+  s.draw(k + DEED.kneel); let bent = 0; for (let u = .12; u < .4; u += .02) { const [x, y, round] = descent(u, .4, 1, DECK - KNEELS); bent = Math.max(bent, s.view.cling(feet.makeRotationY(-Math.PI / 2 * round).setPosition(s.a[0] + x, y, s.a[2]), u)!.lean); } assert.ok(bent < .85, `he goes over it bent ${bent.toFixed(2)}`);
+  let low = 9, high = 0; for (let t = k + DEED.kneel + 20; t < k + DEED.kneel + 240; t += 4) { s.draw(t); const y = s.joint('spine2').y; low = Math.min(low, y); high = Math.max(high, y); } assert.ok(high - low > .06, `its back goes up and down by ${(high - low).toFixed(3)} m`);
+});
+
+test('told to hold on a tick before the beast is dead, nobody throws himself flat for that one tick', async () => {
+  const s = await dornakStage(300, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), feet = new T.Matrix4(), lean = (t: number, i: number) => { s.draw(t); s.view.ride('r', s.a[0] + POSTS[i][0], DECK, s.a[2] + POSTS[i][1]); const c = s.view.brace(feet.makeTranslation(s.a[0] + POSTS[i][0] + s.view.moved.x, DECK + s.view.moved.y, s.a[2] + POSTS[i][1] + s.view.moved.z)); return [c.lean, c.knee]; };
+  for (let i = 0; i < 3; i++) { const a = lean(89, i), b = lean(90, i); a.forEach((v, k) => assert.ok(Math.abs(v - b[k]) < .1, `rider ${i}: ${v.toFixed(2)} and then ${b[k].toFixed(2)}`)); }
 });

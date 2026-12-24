@@ -103,6 +103,31 @@ test('in a battle strings and forearms stay out of the body, and no hand of a bo
   for (const b of painter.batches) b.dispose();
 });
 
+test('on the march the upper rail rests on the shoulder and the head leans away from it', async () => {
+  const r = fight(build('ladders', DESIGNS.ladders.best), SCENARIOS.ladders, 330), painter = new Painter(), seen = await watch(painter.people), over: number[] = [], away: number[] = [], bent: number[] = [], low: number[] = [], out: number[] = [];
+  for (let t = 60; t < 330; t++) {
+    seen.clear(); paint(painter, r, t); if (t < 140) continue;
+    for (const x of painter['rails']['active'].values()) if (x.tuck === 1) {
+      const side = new Vector3().setFromMatrixColumn(x.shown, 0), way = new Vector3().setFromMatrixColumn(x.shown, 1), rail = new Vector3().setFromMatrixPosition(x.shown).addScaledVector(side, Math.sign(side.y) * .24);
+      for (const u of seen.values()) if (u.type === 'ladder' && u.code === ANIM.carry) {
+        const ends = [2, 6].map(b => at(u.bone(b), 0)), [r0, l0] = ends.map(e => { const v = e.clone().sub(rail); return v.addScaledVector(way, -v.dot(way)).length(); }), near = +(l0 < r0), back = u.man.clone().invert(), hip = at(u.bone(0), 0).applyMatrix4(back), neck = at(u.bone(1), 0).applyMatrix4(back), free = near ? 0 : 1;
+        bent.push(Math.atan2(neck.z - hip.z, neck.y - hip.y)); low.push(ends[free].y - ends[near].y); out.push(Math.abs(u.hands[free].clone().applyMatrix4(back).x));
+      }
+      const off = (v: Vector3) => (v.sub(rail), v.addScaledVector(way, -v.dot(way)));
+      for (const u of seen.values()) if (u.type === 'ladder') for (const b of [2, 6]) {
+        const v = off(at(u.bone(b), 0)); if (Math.hypot(v.x, v.z) > .15 || Math.abs(v.y) > .5) continue;
+        over.push(-v.y); const neck = off(at(u.bone(1), 0)), top = off(at(u.bone(1), .2)); neck.y = 0; away.push(neck.dot(top.setY(0).sub(neck)) / neck.length() / .2);
+      }
+    }
+  }
+  const mid = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
+  assert.ok(over.length > 300 && mid(over) > .06 && mid(over) < .18, `the rail is ${mid(over)} m above the joint of the shoulder`);
+  if (process.env.SHOW) console.log(mid(bent), mid(low), mid(out));
+  assert.ok(mid(bent) > .3 && mid(low) > .06 && mid(out) > .42, `the trunk leans ${mid(bent).toFixed(2)} forward, the laden shoulder is ${mid(low).toFixed(2)} m lower, the free hand ${mid(out).toFixed(2)} m out`);
+  assert.ok(mid(away) > .2, `the head leans ${mid(away)} away`);
+  for (const b of painter.batches) b.dispose();
+});
+
 test('ladder teams keep hold of their ladder through whole battles, played or jumped into', async () => {
   for (const [name, bp, sc] of [['ladders', build('ladders', DESIGNS.ladders.best), SCENARIOS.ladders], ['narrows', CASTLE_PLANS.narrows.best.bp, SCENARIOS.narrows]] as [string, Blueprint, Scenario][]) {
     const end = name === 'narrows' ? 1800 : 900, r = fight(bp, sc, end), painter = new Painter(), seen = await watch(painter.people), kept = new Map<number, Map<string | number, Seen>>(), gaps: number[] = [];

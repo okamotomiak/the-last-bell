@@ -1,11 +1,12 @@
 import {pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
+import { ACT } from '../../sim/golem.ts';
 import { Mounts } from './mounts.ts';
 import { creature } from './mountRig.ts';
 import { Dornaks } from './dornakMotion.ts';
 import { offItsBack } from './dornakCrew.ts';
-import { legless, limbOf, lodged, lying, type Loss } from './golemLimbs.ts';
+import { act, legless, limbOf, lodged, lying, type Loss } from './golemLimbs.ts';
 import { animal } from '../../sim/fittings.ts';
 import type { Bow } from '../../sim/timber.ts';
 import { hingeSeat } from '../../sim/hinge.ts';
@@ -25,7 +26,7 @@ import { HZ, ENGINE, STRIDE, QP, QS, type BodyMeta, type EngineType, type SimEve
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
-import { ANIM, QQ } from '../../sim/tune.ts';
+import { ANIM, QQ, SAMPLE } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
@@ -42,9 +43,10 @@ import { BuildingArt } from './buildings.ts';
 import { Duels, faceOpponent } from './duels.ts';
 import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
-import { weightOver } from './crush.ts';
-import { dragged, elbowRoom, hunting } from './bites.ts';
-import { flungLow, lifted, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
+import { roofOver, weightOver } from './crush.ts';
+import { dragged, elbowRoom, hunting, standOff } from './bites.ts';
+import { driven, struckBack } from './mauled.ts';
+import { dread, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { kneels, tornOff, WHOLE } from './creatureLimbs.ts';
@@ -249,7 +251,7 @@ export class Painter {
     if (!r || !d) return;
     // Knocked off their feet, they are back on guard as they get up.
     if (flop) { const up = 1 - THREE.MathUtils.smoothstep(flop, .02, .45); d.ready *= up; d.turn *= up; d.weight *= up; d.guard *= up; if (flop > .05) d.swing = d.bite = undefined; }
-    faceOpponent(d, Q, V);
+    faceOpponent(d, Q, V); if (this.idx) driven(r, this.idx, d, slot, tick, V);
     const hit = d.lands, comes = d.comes, cut = (e?: typeof hit) => this.people.gore && e ? cleft(fateAt(r, r.bodies[e.to].id, Math.max(tick, e.tick)), e.tick) : undefined;
     d.cleave = cut(hit); d.cut = d.since! < 21 && code !== ANIM.sweep && !THRUSTS.has(r.bodies[slot].type) ? cut(d.last) : undefined; d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
     return d;
@@ -288,7 +290,7 @@ export class Painter {
       this.follow(b, w, t, fi, seed);
       Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
       const flop = THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
-      this.people.logs = logsAt(r, t, fi);
+      this.people.logs = logsAt(r, t, fi); this.people.dread = b.animal ? 0 : dread(r, b.id, b.slot, t);
       if (until - t < 90) this.before.prepare(r, this.idx!, t, fi, b.slot); else this.before.clear();
       const duel = this.onGuard(this.before, b.slot, code, flop, t);
       const lame = this.hobble(r, b, t, seed, flop, code, at[8] - code);
@@ -384,7 +386,7 @@ export class Painter {
       if(s.rec?.scenario.fixed) for(const b of bays(s.rec.scenario)) {
         for(const o of stones(b)) if(o.role==='merlon') this.crowns.add('ashlar-'+b.index+'-'+o.key);
       }
-      this.recId = s.rec; this.charged.clear(); this.walks.clear(); this.tracks.clear(); this.steps.clear(); this.strides.clear(); }
+      this.recId = s.rec; this.charged.clear(); this.walks.clear(); this.tracks.clear(); this.steps.clear(); this.strides.clear(); this.preys.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
     if (this.people.gore && r) void loadBlood();
     this.people.blood.update(this.people.gore ? r?.wounds : undefined, s.tick, this.idx ?? undefined, r?.bodies);
@@ -899,19 +901,32 @@ export class Painter {
     const s = this.s, r = s.rec, b = this.whose, t = Math.max(b.born, s.tick - ago), q = this.prior; if (!r || b.slot < 0 || !pose(r, b.slot, t, frameAt(r, t), q)) return false;
     out[0] = q[0]; out[1] = q[1] - b.dims[0] - b.dims[1]; out[2] = q[2]; out[3] = 2 * Math.atan2(q[4], q[6]); out[4] = q[8]; return true;
   };
+  private preys = new Map<string, number>();
+  /** The middle of whoever the golem being drawn grabs at: the nearest one in front of it as its fist sets out. */
+  private prey = (ago: number, u: number, out: THREE.Vector3) => {
+    const r = this.s.rec!, b = this.whose, t = this.s.tick - ago, q = this.prior, from = Math.round(t + (.4 - u) * ACT.grab), key = `${b.id} ${Math.round(from / 8)}`; let slot = this.preys.get(key);
+    if (slot === undefined) {
+      slot = -1; const f = frameAt(r, from); if (pose(r, b.slot, from, f, q)) { const yaw = 2 * Math.atan2(q[4], q[6]), x = q[0] + Math.sin(yaw) * 2.2, z = q[2] + Math.cos(yaw) * 2.2; let near = 1.7;
+        for (const o of r.bodies) if (o?.kind === 'unit' && o.side !== b.side && !o.animal && from >= o.born && from < o.died && !((this.idx?.down.get(o.id) ?? Infinity) < from) && pose(r, o.slot, from, f, q)) { const d = Math.hypot(q[0] - x, q[2] - z); if (d < near) { near = d; slot = o.slot; } } }
+      this.preys.set(key, slot);
+    }
+    if (slot < 0 || !pose(r, slot, t, frameAt(r, t), q)) return false;
+    out.set(0, .28, 0).applyQuaternion(q2.set(q[3], q[4], q[5], q[6])); out.x += q[0]; out.y += q[1]; out.z += q[2]; return true;
+  };
   private inLimb(b: BodyMeta, r: Recording, tick: number) { return this.idx!.golemsAt(tick).some(g => { const w = this.idx!.wounds.get(g.id); return w?.some(x => x.off && x.how === 'bolt' && isLimb(x.part) && lodged(r, w, x.part, tick)?.bolt === b); }); }
   /** Its whole pose comes from the recorded act and the ground it has covered. */
   private golem(b: BodyMeta, a: Float32Array, speed: number, seed: number, walked: number) {
     const s = this.s, r = s.rec, onset = r ? this.idx?.down.get(b.id) : undefined, fell = onset === undefined ? undefined : Math.max(0, s.tick - onset) / HZ;
     const off = this.lost; off.length = 0; if (r) for (const w of this.idx?.wounds.get(b.id) ?? []) if (w.off && w.tick <= s.tick && isLimb(w.part)) off.push({ part: w.part, age: (s.tick - w.tick) / HZ });
-    let before: number | undefined, pace: number | undefined; const leg = legless(off, fell);
+    let before: number | undefined, pace: number | undefined, next: number | undefined; const leg = legless(off, fell);
     if (r && b.slot >= 0 && (fell !== undefined || isAct(a[8]))) {
       const t = s.tick - (fell === undefined ? actAge(a[8]) : (leg || fell) * HZ) - 5;
       if (t > b.born && pose(r, b.slot, t, frameAt(r, t), this.prior)) { before = this.prior[8]; pace = this.speed(r, b.slot, frameAt(r, t)); }
+      if (act(a[8]) === 'torn') { const end = s.tick - actAge(a[8]) + ACT.torn; next = end + SAMPLE > r.frames.at(-1)!.tick ? pace : this.speed(r, b.slot, frameAt(r, end) + 1); } // watched live nobody knows yet: it most likely walks on as it came
     }
     this.whose = b;
     const yaw = 2 * Math.atan2(a[4], a[6]), floor = a[1] - b.dims[0] - b.dims[1], hp = fell === undefined ? a[9] : 0;
-    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, pace, off, past: off.length ? this.past : undefined }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
+    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, pace, next, off, past: off.length ? this.past : undefined, prey: r && off.length ? this.prey : undefined }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
     if (power === undefined) return false;
     if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7 - 1.5 * lying(off, fell), a[2] + Math.cos(yaw) * 1.5, power, 0, seed);
     return true;
@@ -920,7 +935,7 @@ export class Painter {
   private whirl(r: Recording, slot: number, flop: number) {
     const i = this.fi, o = slot * STRIDE + 1, legs = r.bodies[slot].dims[1]; let most = 0; this.people.whirl[0] = this.s.tick / HZ;
     // a little way back too, so that he does not stiffen at the top of the arc
-    for (let k = Math.max(1, i - 3); k <= Math.min(r.frames.length - 1, i + 1); k++) { const p = r.frames[k - 1], q = r.frames[k]; if (p.n > slot && q.n > slot) most = Math.max(most, Math.min(Math.abs(q.xf[o] - p.xf[o]), Math.abs(footEnd(q.xf, o, legs) - footEnd(p.xf, o, legs))) / QP * HZ / Math.max(1, q.tick - p.tick)); }
+    for (let k = Math.max(1, i - 5); k <= Math.min(r.frames.length - 1, i + 1); k++) { const p = r.frames[k - 1], q = r.frames[k]; if (p.n > slot && q.n > slot) most = Math.max(most, Math.min(Math.abs(q.xf[o] - p.xf[o]), Math.abs(footEnd(q.xf, o, legs) - footEnd(p.xf, o, legs))) / QP * HZ / Math.max(1, q.tick - p.tick)); }
     return Math.min(1, flop * 4) * THREE.MathUtils.smoothstep(most, 1, 2.4);
   }
   /** Until its model arrives, a plain back with a head and a platform. */
@@ -971,12 +986,12 @@ export class Painter {
     const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
     let floor = sole(a, b.dims); const low = onset !== undefined && b.type === 'troll' && b.slot >= 0 && kneels(s.rec!, b.id, onset);
-    this.people.spill = this.people.air = this.people.over = this.people.slump = 0;
+    this.people.spill = this.people.air = this.people.over = this.people.slump = 0; this.people.lay = false;
     this.people.logs = s.rec && b.kind === 'unit' && !b.animal ? logsAt(s.rec, s.tick, frameAt(s.rec, s.tick)) : undefined;
     if (down && s.rec && onset !== undefined && b.slot >= 0) {
       // A capsule that tips over may dip into the ground on its way. The body lies on what it stood on, unless that has gone from under it.
       const o = b.slot * STRIDE, fi = this.fi, one = s.rec.frames[fi - 1], two = s.rec.frames[fi], start = this.fallStart;
-      if (pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start)) { const dip = sole(start, b.dims) - floor; if (dip > 0) floor += dip * (1 - THREE.MathUtils.smoothstep(dip, .15, .32)) * (1 - THREE.MathUtils.smoothstep(elapsed, .6, 1.1));
+      if (pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start)) { this.people.lay = Math.abs(1 - 2 * (start[3] ** 2 + start[5] ** 2)) < .5; const dip = sole(start, b.dims) - floor; if (dip > 0) floor += dip * (1 - THREE.MathUtils.smoothstep(dip, .15, .32)) * (1 - THREE.MathUtils.smoothstep(elapsed, .6, 1.1));
         const off = b.type === 'bowman' && this.dornaks.fell(s.rec, start, onset); if (off) P.y -= b.dims[1] * offItsBack(Q);
         if (off && elapsed < 1.2) { this.people.slump = THREE.MathUtils.smoothstep(elapsed, .04, .22) * (1 - THREE.MathUtils.smoothstep(elapsed, .5, .85)); floor -= .8 * this.people.slump; } }
       if (one && two && one.n > b.slot && one.tick >= onset) this.people.air = THREE.MathUtils.clamp(((one.xf[o + 1] - two.xf[o + 1]) / QP * HZ / Math.max(1, two.tick - one.tick) - 3) / 1.5, 0, 1);
@@ -998,6 +1013,8 @@ export class Painter {
     } else if (low) { // the battle has it standing yet, and lets it tip over later
       const a = this.fallStart; Q.setFromAxisAngle(Z.set(0, 1, 0), Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]))); leaveStance(w, ANIM.down, elapsed * HZ, V, Q); this.people.low = this.lame.sinks(s.rec!, b, onset!, V, Q, floor, tall / 1.74, seed, elapsed * HZ);
     } else if (down) {
+      let upy = this.upright(Q); const f = this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined;
+      if (s.rec && onset !== undefined && b.slot >= 0 && b.type !== 'troll' && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed, seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
       // Match the chest thickness rather than the radius of the upright capsule.
       V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy)) - .17 * this.people.slump; // shot on a Dornak's back he sinks onto the rail and goes over that
     } else V.y -= flop * .1;
@@ -1018,7 +1035,7 @@ export class Painter {
     const duel = this.idx ? this.onGuard(this.duels, b.slot, code, flop, s.tick) : undefined;
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
-    const flinch = down || over || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    const flinch = down || over || code === ANIM.sweep || duel?.incoming?.result === 'hit' || duel?.hurt ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     // Placement previews have no recorded body. Reading slot -1 would give
     // the skeleton NaN joint angles once enough frames exist for momentum.
     if (code === ANIM.shoot && riding > .5 && this.dornaks.landing(a[8] - code)) { code = ANIM.move; speed = 0; }
@@ -1045,21 +1062,24 @@ export class Painter {
     const rail = this.cartTracks.length && !down && !job && !lift && !span && !flop && code !== ANIM.climb && b.type !== 'troll'
       ? railPose(this.cartTracks, V.x, V.y, V.z, 2*(Q.x*Q.z+Q.w*Q.y), 1-2*(Q.x*Q.x+Q.y*Q.y), tall)
       : undefined;
+    this.people.dread = s.rec && b.slot >= 0 && !b.animal ? dread(s.rec, b.id, b.slot, s.tick) : 0;
     this.people.last = down ? this.idx?.wounds.get(b.id)?.findLast(w => w.last) : undefined;
-    const own = down && this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined; if (own?.flat && s.rec) this.people.over = weightOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', own.tick, s.tick);
+    const own = down && this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined; if (own?.flat && s.rec) this.people.over = weightOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', (own.whole ?? own).tick, s.tick); this.people.roof = own?.falls && s.rec && b.type !== 'warg' ? roofOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', own.whole!.tick, s.tick) : undefined;
     if (b.type === 'warg' && !b.animal && s.rec && b.slot >= 0) {
       const p = elbowRoom(s.rec, b.slot, s.tick, frameAt(s.rec, s.tick), V.x, V.z, Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), this.people.gore);
       const h = this.people.hunt = this.people.gore && !down ? hunting(s.rec, b.id, b.slot, s.tick) : undefined, k = h ? 1 - h.firm : 1; V.x += p.x * k + (h?.dx ?? 0); V.y += h?.dy ?? 0; V.z += p.z * k + (h?.dz ?? 0);
+      const o = standOff(s.rec, b.slot, s.tick, this.people.gore); V.x += o.x; V.z += o.z;
     } else if (own?.maul && !own.maul.dog && s.rec) { const p = dragged(s.rec, own, b.slot, s.tick); V.x += p.x; V.z += p.z; }
     else if (own?.flung && own.at) { const by = shoved(own, s.tick), a = own.at[3] + own.yaw - (own.swung ?? 0); V.x += Math.sin(a) * by; V.y += lifted(own, s.tick); V.z += Math.cos(a) * by; const round = swept(own, s.tick); V.x += Math.cos(a) * round; V.z -= Math.sin(a) * round;
       const over = bowled(own, s.tick); if (over) { V.x -= Math.sin(a) * Math.sin(over) * .5; V.z -= Math.cos(a) * Math.sin(over) * .5; V.y += tall / 2 * (1 - Math.cos(over)); Q.premultiply(q2.setFromAxisAngle(U.set(Math.cos(a), 0, -Math.sin(a)), over)); }
-      if (slumps(own)) { floor = Math.min(floor, own.at[1]); flungLow(own, s.tick, V, Q, tall / 2, a); } const spin = spun(own, s.tick); if (spin) Q.multiply(q2.setFromAxisAngle(U.set(0, 1, 0), spin)); }
+      if (slumps(own)) { floor = Math.min(floor, own.at[1]); flungLow(own, s.tick, V, Q, tall / 2, a); } const spin = slumps(own) ? 0 : spun(own, s.tick); if (spin) Q.multiply(q2.setFromAxisAngle(U.set(0, 1, 0), spin)); }
     if (down && !low && b.type === 'troll' && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
+    this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;
     if (b.type === 'knight') this.overBody(down, s.tick);
     const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear);
-    const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code, s.tick - w.seen) : code === ANIM.cower && riding > .5 ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
-    this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? 0;
+    const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code, s.tick - w.seen) : riding > .5 && this.dornaks.holds(code) ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
+    this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? (b.type === 'bowman' && s.rec && !down ? this.dornaks.fetch(s.rec, b.slot, s.tick, code) : 0); this.people.fetching = climb || b.type !== 'bowman' || down ? 0 : this.dornaks.fetching;
     this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) { this.people.slack = lame.into; if (pen.ghost < .3) this.hauls(b, lame.pulls, s.tick, V); }
     const seat = s.rec && !down && b.slot >= 0 ? this.mounts.ride(b, a, s.rec) : undefined, at = seat ? seat.at : M.compose(V, Q, S.set(1, 1, 1)); if (seat) speed = 0;
     this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' && (code === ANIM.wall || code === ANIM.leap && this.lances(b, s.tick)) };
@@ -1072,6 +1092,7 @@ export class Painter {
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, b.type && OWN_GLOW.has(b.type) ? this.people.glow : code === ANIM.shoot ? .045 : .14, 0, seed);
   }
+  private upright(q: THREE.Quaternion) { return 1 - 2 * (q.x * q.x + q.z * q.z); }
   /** The charge is ridden once. After it, the lance is gone. */
   private lances(b: BodyMeta, tick: number) { const r = this.s.rec; if (!r) return true; let t = this.charged.get(b.id); if (t === undefined || t > tick) { t = Infinity; for (let i = frameAt(r, tick), last = false; i >= 0; i -= 4) { const f = r.frames[i]; if (f.n <= b.slot || f.tick < b.born) break; const c = Math.floor(f.xf[b.slot * STRIDE + 8] * 2 / QS + 1e-3); if (c === ANIM.wall || c === ANIM.strike) { last = true; t = f.tick; break; } } if (t < Infinity) this.charged.set(b.id, t); } return t === Infinity; }
   /** Hooks with their ropes, and knives, from the hand to wherever they stick. */

@@ -347,6 +347,19 @@ test('a dog that already has its opponent in reach bites again from where it sta
   }
 });
 
+test('a dog that has its opponent in reach walks in for the next bite and does not glide in on four paws at once',async()=>{
+  let glides=0,seen=0;const a=new Float32Array(POSE),b=new Float32Array(POSE);
+  for(const foe of ['scout','squad','zombies','troll'] as const){
+    const r=fight('dog',foe),s=await stage('dog',r),end=(s.idx.down.get(s.b.id)??Infinity)-60;
+    for(const e of s.idx.exchanges)if(e.from===s.b.slot&&e.result==='windup'&&e.tick<end){
+      const hit=s.idx.exchanges.find(x=>x.from===e.from&&x.result!=='windup'&&x.tick>e.tick);
+      if(!hit||hit.tick-e.tick>45||!pose(r,e.from,e.tick,frameAt(r,e.tick),a)||!pose(r,hit.to,e.tick,frameAt(r,e.tick),b)||Math.hypot(a[0]-b[0],a[2]-b[2])>.78)continue;
+      let was:T.Vector3[]|undefined;for(let t=hit.tick-14;t<=hit.tick;t++){s.draw(t);const now=s.balls.map(i=>s.joint(i));if(was){seen++;if(now.every((v,i)=>Math.hypot(v.x-was![i].x,v.z-was![i].z)>.02))glides++}was=now}
+    }
+  }
+  assert.ok(seen>30&&glides<.4*seen,`all four paws move along the ground at once in ${glides} of ${seen} ticks`);
+});
+
 test('a dog that bites shakes its head, not its whole body, and hops back as it lets go',async()=>{
   const r=fight('dog','scout'),s=await stage('dog',r),pelvis=s.mesh.skeleton.bones.findIndex(b=>b.name==='pelvis'),head=s.motion.rig('dog',s.mesh).id.head,foe=new Float32Array(POSE);
   const hit=s.idx.exchanges.find(e=>e.from===s.b.slot&&e.result==='hit')!,far=(t:number)=>{s.draw(t);const q=s.joint(pelvis);pose(r,hit.to,t,frameAt(r,t),foe);return Math.hypot(q.x-foe[0],q.z-foe[2])};
@@ -401,7 +414,7 @@ test('a dog hangs on to a leg for a third of a second, sits back against it and 
     return n};
   const n=swings(),was=[...neck];
   if(process.env.SHOW)console.log('swings',n,'hips',hips-low);
-  assert.ok(n>=2,'it shakes the leg '+n+' times');assert.ok(hips-low>.1,'its hips go down by '+(hips-low).toFixed(2));
+  assert.ok(n>=2,'it shakes the leg '+n+' times');assert.ok(hips-low>.25,'its hips go down by '+(hips-low).toFixed(2));
   // the recording may begin the next blow at once
   const next=all.findIndex(e=>e.tick>hit.tick),early={...hit,tick:hit.tick+6,result:'windup' as const};all.splice(next,0,early);
   swings();assert.deepEqual(neck,was);
@@ -447,6 +460,9 @@ test('a bear that throws a man down swings a raised paw across him, and steps wi
   let slid=0;const was=[2,3].map(paw);
   for(let t=hit.tick+13;t<hit.tick+160;t++){s.draw(t);[2,3].forEach((n,i)=>{const p=paw(n);if(t>hit.tick+13&&Math.max(p.y,was[i].y)-s.mesh.matrix.elements[13]<.08)slid+=Math.hypot(p.x-was[i].x,p.z-was[i].z);was[i].copy(p)})}
   if(process.env.SHOW)console.log('paw up',high[k],'swings',out-over,'hind paws slide',slid);
+  // While it holds him its forepaws stand to either side of his legs.
+  let apart=9;for(let t=hit.tick+45;t<hit.tick+90;t+=3){const [l,r]=across(t);apart=Math.min(apart,Math.abs(l[0]-r[0]));}
+  if(process.env.SHOW)console.log('apart',apart);assert.ok(apart>.7,'its forepaws are '+apart.toFixed(2)+' m apart over him');
   assert.ok(high[k]>1,'its paw goes '+high[k].toFixed(2)+' m up');
   assert.ok(Math.abs(out-over)>.55,'and '+Math.abs(out-over).toFixed(2)+' m across');
   assert.ok(slid<.25,'its hind paws slide '+slid.toFixed(2)+' m');
