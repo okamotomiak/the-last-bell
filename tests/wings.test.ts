@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deathSounds } from '../src/game/view/deaths.ts';
-import { drawn, killed } from './wings.lab.ts';
+import { indexOf } from '../src/game/recording.ts';
+import { drawn, flown, killed } from './wings.lab.ts';
 
 test('a dying wyvern stands a moment, goes over on its side with nothing under the ground, and its neck comes down last', async () => {
   for (const y of [0, 3]) {
@@ -11,4 +12,14 @@ test('a dying wyvern stands a moment, goes over on its side with nothing under t
     if (y) continue; d.draw(60 + 18); assert.ok(d.joint('hips').y > .55 && d.joint('head').y > 1.4, `down at once: ${d.joint('hips').y} ${d.joint('head').y}`); d.draw(60 + 54); assert.ok(d.joint('hips').y < .4 && d.joint('head').y > .3, 'the chest is down, the head on its way'); d.draw(130); assert.ok(d.joint('head').y < .25);
   }
   const r = killed('wyvern'); r.events.push({ tick: 60, type: 'down', id: 'wyvern-1', pos: [0, 1, 0], observed: '' } as never); const heard = deathSounds(r, 59, 200).map(s => s.name); assert.deepEqual(heard, ['screech', 'topple']);
+});
+test('a landing wyvern keeps tail and wings above the ground, holds its claws out, and its legs give under it', async () => {
+  const r = flown('wyvern', 240, t => ({ y: Math.max(0, 2.8 - t * 2.4 / 60), code: t < 70 ? 14.3 : 0 })), d = await drawn(r, 'wyvern-1'); let hips = 9;
+  for (let t = 6; t <= 200; t += 6) { d.draw(t); let low = 9, at = ''; d.skin((v, j) => { if (v.y < low) { low = v.y; at = j; } }, 3); assert.ok(low > -.12, `${at} ${low} at ${t}`); if (t > 70) hips = Math.min(hips, d.joint('hips').y); }
+  d.draw(48); assert.ok((d.joint('toe1L').z + d.joint('toe1R').z) / 2 > d.joint('hips').z + .15, 'claws ahead'); d.draw(236); assert.ok(hips < d.joint('hips').y - .22, `${hips} ${d.joint('hips').y}`);
+});
+test('the wyvern reaches whoever it bites on the tick that counts, is done with one blow before it shows the next, and is the same from cold', async () => {
+  const make = () => { const r = flown('wyvern', 300, t => ({ code: t < 60 ? 0 : t < 105 ? 1 + (t - 60) / 80 : 17.57 })); r.bodies.push({ ...r.bodies[0], slot: 1, id: 'guard-1', type: 'guard', side: 'home', dims: [.25, .57, .25] }); for (const f of r.frames) { const one = f.xf.slice(); one[1] = .82 * 500; one[2] = 2.2 * 500; one[8] = 0; const xf = new Int16Array(one.length * 2); xf.set(f.xf); xf.set(one, one.length); f.xf = xf; f.n = 2; } indexOf(r).exchanges.push({ tick: 60, from: 0, to: 1, bash: false, result: 'windup', pos: [0, 1, 0] }); return r; };
+  const d = await drawn(make(), 'wyvern-1'), snout = (t: number) => { let z = 0; d.draw(t); d.skin((v, j) => { if (j === 'head') z = Math.max(z, v.z); }); return z; }; assert.ok(snout(96) < 1.6, 'still drawn back'); assert.ok(snout(104) > 1.85, `${snout(104)}`); const was = d.joint('f1dL'); d.draw(112); assert.ok(was.distanceTo(d.joint('f1dL')) < .5, 'it goes over to the other blow'); assert.ok(snout(160) < 1.4, 'stuck in its lunge');
+  const cold = await drawn(make(), 'wyvern-1'); d.draw(118); cold.draw(118); for (const j of ['head', 'f1dL', 'tail13', 'toe1R']) assert.ok(d.joint(j).distanceTo(cold.joint(j)) < 1e-6, j);
 });

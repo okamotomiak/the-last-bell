@@ -283,7 +283,7 @@ export class Particles {
         } else this.chips(p, s, k, 7, cWOOD, 2.1, 0.042, 0, 0.5, 1.1);
         break;
       case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
-      case 'slam': this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
+      case 'slam': if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
       case 'blast': this.put(HALO, p[0], p[1], p[2], 2.6 * Math.min(1, .4 + s * 6), cGLOW[0], Math.max(0, .9 - s * 5), 1); 
         // powder smoke is pale and comes in lumps: seven of them round the keg, two with soot in them, each going its own way
         for (let i = 0; i < 7; i++) { const a = i * 2.4 + k, o = i ? .42 : 0, far = o + s * (.5 + .5 * hash(k, 70 + i)) * Math.exp(-s); this.dust([p[0] + Math.cos(a) * far, p[1] - .35 + i % 3 * .42, p[2] + Math.sin(a) * far], s + .05, k + i * 11, 5, i % 4 === 1 ? cSMOKE : cPOWDER, .95, .82, i % 4 === 1 ? .5 : .85, 1.1 + .3 * (i % 3), 2.4); }
@@ -294,13 +294,15 @@ export class Particles {
       case 'part': if (e.id.startsWith('golem')) break; this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
       case 'wrecked': this.dust(p, s, k, 22, cDUST, 2.2, 1.2, 0.5, 0.9, 2.4); this.chips(p, s, k, 40, cWOOD, 5, 0.09); break;
       case 'trap': this.dust(p, s, k, 9, cDUST, 0.9, 0.5, 0.4); break;
-      case 'down': if (e.id.startsWith('dornak')) { if ((s -= CHEST) > 0) { const low = [p[0], Math.max(.1, p[1] - .95), p[2]]; this.dust(low, s, k, 18, cDUST, 2.6, .95, .6, .6, 1.6); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); } } else if (p[1] > 0 && !e.id.startsWith('zombear') /* it is still on its feet, and gets its own dust as it lands */) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
+      case 'down': if (e.id.startsWith('wyvern')) { if (p[1] < 1.6 && (s -= 52 / 60) > 0) this.heap(p, s, k); break; } if (e.id.startsWith('dornak')) { if ((s -= CHEST) > 0) { const low = [p[0], Math.max(.1, p[1] - .95), p[2]]; this.dust(low, s, k, 18, cDUST, 2.6, .95, .6, .6, 1.6); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); } } else if (p[1] > 0 && !e.id.startsWith('zombear') /* it is still on its feet, and gets its own dust as it lands */) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
       case 'ignite': this.sparks(p, s, k, 14, cGLOW, 2.4, 0.8, 1); break;
       case 'repair': this.sparks(p, s, k, 6, cMORTAR, 1.8, 0.4); break;
       case 'docked': this.dust(p, s, k, 10, cDUST, 1.3, 0.6, 0.4); this.chips(p, s, k, 8, cWOOD, 2, 0.05); break;
       case 'fired': this.dust([p[0], Math.max(0.15, p[1] - 1), p[2]], s, k, 8, cDUST, 1.3, 0.55, 0.28); break;
     }
   }
+  /** Half a tonne of wyvern on the ground: dust all round it, no cold light. */
+  private heap(p: readonly number[], s: number, k: number) { const low = [p[0], Math.max(.08, p[1] - .8), p[2]]; this.dust(low, s, k, 20, cDUST, 2.6, .9, .55, .4, 1.4); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); }
   /** A golem's fists, or the golem itself, coming down: dust along the ground, broken stone, and on a full slam a ring of cold light. */
   private slam(p: readonly number[], s: number, k: number, power: number, beast = false) {
     const w = .5 + power * .7, pale = beast ? cDUST : cPALE; // no cold light in a beast's blow
