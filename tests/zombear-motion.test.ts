@@ -431,3 +431,26 @@ test('dead, it lies with both hind paws on the ground, whichever side it fell on
     const trunk = low(/^(blade|spine|chest|pelvis)/); assert.ok(trunk < -.025, `seed ${seed}: its trunk hangs ${trunk.toFixed(3)} m up`);
   }
 });
+test('coming down off a wall it tips over the edge: its back gets no higher than it stood, its shoulders go first and it falls faster and faster', async () => {
+  for (const n of [4, 5, 6]) {
+    const r = battle(n), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, down = c.legs.indexOf('down'), top = c.via[down][1], edge = c.via[down][2] + .4, pos = v.mesh.geometry.attributes.position, p = new T.Vector3();
+    let stood = 0, most = 0, hip = 0, falls = 0, deep = 0;
+    for (let t = e.tick + 60; t < e.tick + 260; t++) {
+      v.draw(t); let high = 0, heel = 0; for (let i = 0; i < pos.count; i += 7) { v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix); high = Math.max(high, p.y); heel = Math.max(heel, Math.min(p.z - edge, top - p.y)); }
+      const h = v.joint('pelvis'), chest = v.joint('chest'); if (h.y < 1) { if (stood) break; continue; }
+      if (chest.z > edge && Math.min(v.joint('padL').y, v.joint('padR').y) > top - .1) { stood = high; hip = h.y; continue; }
+      if (!stood || chest.z > edge) continue; most = Math.max(most, high); deep = Math.max(deep, heel);
+      if (h.y > top + .3) assert.ok(chest.y < h.y + .05, `${n} courses: its shoulders are ${(chest.y - h.y).toFixed(2)} m above its hips at ${t - e.tick}`); else falls = Math.max(falls, hip - h.y); hip = h.y;
+    }
+    assert.ok(stood && most < stood + .15, `${n} courses: its back goes up ${(most - stood).toFixed(2)} m as it leaves the wall`); assert.ok(falls * 60 > 4, `it comes down at ${(falls * 60).toFixed(1)} m/s`); assert.ok(deep < .16, `${n} courses: ${deep.toFixed(2)} m of it in the stone`);
+  }
+});
+test('going up, a hind paw is set on the stone before the body heaves, and between two heaves the hips all but stand still', async () => {
+  for (const id of ['zombear', 'zombear-2']) {
+    const r = battle(6), b = r.bodies.find(v => v?.type === 'zombear')!, start = r.events.find(q => q.claws)!.tick, v = await drawn({ ...r, bodies: r.bodies.map(q => q === b ? { ...b, id } : q), events: r.events.map(e => e.id === b.id ? { ...e, id } : e) }), climbs = (v.motion as any).climbs, y: number[] = [], feet: number[] = [];
+    for (let t = start + 20; t < start + 98; t++) { v.draw(t); y.push(v.joint('pelvis').y); const g = climbs.grip(); feet.push((g >> 2 & 1) + (g >> 3 & 1)); }
+    const pace = y.slice(1).map((h, i) => h - y[i]), peak = Math.max(...pace); let heaves = 0, up = false, walks = 0, up2 = 0;
+    pace.forEach((q, i) => { if (!up && q > .5 * peak) { up = true; heaves++; } if (up && q < .2 * peak) up = false; if (q > .5 * peak) { up2++; if (feet[i] === 2) walks++; } });
+    assert.ok(heaves >= 3 && heaves <= 4, `${id}: ${heaves} heaves`); assert.ok(walks > .65 * up2, `${id}: both hind paws hold through ${walks} of the ${up2} ticks it heaves`);
+  }
+});
