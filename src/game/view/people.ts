@@ -1386,8 +1386,8 @@ const recorded = (type: string, seed: number, r: boolean) => type === 'zombie' ?
 const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .085 : .055) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
 /** The same for everybody who does not fence. The giant's hand is where its blow lands, and all that weight takes its time to come back. */
 function eager(type: string, code: number, p: number, quick: boolean, w: Walk) {
-  const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 : 13;
-  return quick ? 26 : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 12 + 28 * seg(p, .02, .12) : 40 : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13;
+  const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 : code === ANIM.wall ? 13 + 200 * seg(p, .02, .1) : 13;
+  return quick ? 26 : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 12 + 28 * seg(p, .02, .12) : 40 - 30 * clamp(Math.abs(P[GW]) * 3 + (P[GY] - 1.18) * 5, 0, 1) /* broken off in the middle of ringing, the staff has a way to come back */ : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13;
 }
 function cover(pose: Float32Array) {
   joint(boardTarget, R0, pose[BX], pose[BY], pose[BZ], pose[BP], pose[BW]);
@@ -1716,7 +1716,7 @@ export class PeopleArt {
     return feet;
   }
   private mine = '';
-  /** What a troll has lost while it fought on. */ maimed: readonly Loss[] = []; /** How one without a leg goes down that dies. */ low?: { apply(J: Float32Array): void; /** what he carried, once it goes its own way, and how far that has gone */ drawn?(held: THREE.Matrix4): THREE.Matrix4; over?: number }; /** Whether he already lay on the ground when he was killed. */ lay = false;
+  /** What a troll has lost while it fought on. */ maimed: readonly Loss[] = []; /** How one without a leg goes down that dies. */ low?: { apply(J: Float32Array): void; /** how far its limbs already ease into what they do next, as anybody's do */ loose?: number; /** what he carried, once it goes its own way, and how far that has gone */ drawn?(held: THREE.Matrix4): THREE.Matrix4; over?: number }; /** Whether he already lay on the ground when he was killed. */ lay = false;
   private torn(part: string) { return this.maimed.some(l => l.off === part); }
   private raw(m: THREE.Matrix4, part = '') {
     this.put('stump', m, this.gore ? null : CLOSED); if (!this.mine) return; if (!this.torn(part)) part = ''; let at = STUMPS.get(this.mine + part); if (!at) STUMPS.set(this.mine + part, at = { x: 0, y: 0, z: 0, tick: 0 });
@@ -2003,12 +2003,12 @@ export class PeopleArt {
     const shooter = L.bow || type === 'crossbow';
     const quick = !(shooter && prog < .07) && (code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot);
     // Getting up off the knees takes a moment, and from a crossbow half spanned the longer the deeper they are bent over it.
-    const follow = w.fresh || type === 'siegeGiant' && (code === ANIM.wall || code === ANIM.work || code === ANIM.roof) ? 1 /* the stone does not wait for its hands */ : 1 - Math.exp(-dt * (duel ? keen(code, prog, duel) : eager(type, code, prog, quick, w)));
+    const follow = w.fresh || type === 'siegeGiant' && (code === ANIM.wall && prog > .1 || code === ANIM.work || code === ANIM.roof) ? 1 /* the stone does not wait for its hands */ : 1 - Math.exp(-dt * (duel ? keen(code, prog, duel) : eager(type, code, prog, quick, w)));
     // Ease out of the approach on the bank. Beyond the first rung,
     // distance drives the pose directly so faster playback cannot slide a boot.
     if (type === 'stealthGrappler') unwind(P);
     const k = code===ANIM.vault || flips ? 1 : over ? mix(follow, 1, over.into) : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
-      : down ? mix(follow, 1, seg(prog, .02, .18)) : this.low ? 1 : follow;
+      : down ? mix(follow, 1, seg(prog, .02, .18)) : this.low ? mix(1, follow, this.low.loose ?? 0) : follow;
     const right = P[GR], left = P[GL], pitch = P[GP], yaw = P[GW], struck = under(fate), limps = LIMP / struck;
     if (down && w.stance.seen && tick) { const by = ease(prog * 60 / limps), was = w.stance.pose; for (let i = 0; i < N; i++) P[i] = mix(was[i], J[i], by); if (halved) halfStands(P, was, prog); }
     else for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;

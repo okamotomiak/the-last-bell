@@ -104,8 +104,8 @@ function giant(code: number, p: number, gait: number, amp: number, time: number,
   J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) { hangs(gait + .5, seg(amp, 0, .4)); return; }
   if (blow) return giantSwats(p);
   const u = hurling ? p : 0, at = lifting ? p : 1; giantLoads(hurling || lifting ? p : 1, hurling, time + seed * 9, +!(hurling || lifting));
-  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), gone = seg(u, .59, .76), hold = lifting ? seg(p, .1, .26) : 1 - seg(u, .64, .75); // the hands reach on after it, and come down on his side of the wall
-  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out - 2.9 * gone) / K, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out - .7 * gone) / K - J[OZ], 0, 0, 0, hold, hold);
+  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), gone = seg(u, .59, .95), hold = lifting ? seg(p, .1, .26) : 1 - clamp((u - .59) / .38, 0, 1); // the hands reach on after it, and come down on his side of the wall
+  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out - 1.6 * gone) / K, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out - .3 * gone) / K - J[OZ], 0, 0, 0, hold, hold);
 }
 /** What a full stride of his covers, in lengths of his body. */
 const STAFF = 1.3;

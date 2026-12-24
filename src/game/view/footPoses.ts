@@ -149,7 +149,7 @@ export const SWINGS = 24;
 /** How far it is through standing and going forward, for whoever was posed last. It comes down with his left boot. */
 export const cane = { u: 1 };
 export function staffWalk(gait: number, amp: number, stride: number) {
-  const quick = seg(amp, .3, .55); /* it is down before he has stopped */ amp = seg(amp, .05, .35); const u = ((gait / (2 * Math.PI) + .32) % 1 + 1) % 1, on = u < .6, v = on ? 0 : (u - .6) / .4, e = v * v * (3 - 2 * v), z = .3 + amp * stride * (on ? .3 - u : mix(-.3, .3, e)), lift = on ? 0 : .17 * Math.sin(v * Math.PI) * quick, hz = .32 + .35 * (z - .3), lean = clamp((hz - z) / LONG, -.6, .6); cane.u = u;
+  const quick = seg(amp, .3, .55); /* it is down before he has stopped */ amp = seg(amp, .05, .35); const u = ((gait / (2 * Math.PI) + .32) % 1 + 1) % 1, on = u < .6, v = on ? 0 : (u - .6) / .4, e = v * v * (3 - 2 * v), far = .3 + .2 * amp /* so that he does not walk up to his own hand */, z = far + amp * stride * (on ? .3 - u : mix(-.3, .3, e)), lift = on ? 0 : .17 * Math.sin(v * Math.PI) * quick, hz = far + .02 + .35 * (z - far), lean = clamp((hz - z) / LONG, -.6, .6); cane.u = u;
   return { y: LONG * Math.sqrt(1 - lean * lean) + lift, z: hz, pitch: -Math.acos(lean) };
 }
 const RING: Rows = [[0, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0], [.12, .68, -.02, .34, 0, 0, .2, -.16, 0, .22, 0], [.2, .77, .02, .04, 0, 0, -.1, -.2, 0, .24, 0], [.5, .74, .02, .14, 0, 0, .05, -.2, 0, .24, 0], [.74, .72, .02, .16, 0, 0, .05, -.2, 0, .24, 0], [.82, .81, .06, -.2, .2, 0, -.45, -.2, 0, .24, 0], [.92, .81, .06, -.16, .2, 0, -.35, -.2, 0, .24, 0], [1, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0]];
