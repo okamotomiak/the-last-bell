@@ -37,7 +37,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     if (what === 'draw') { const v = .42 * far(14, 1.5) * seen ** 1.5; if (v > .02 && carries(bows, v, tick)) say('bend', v, pan); }
     else if (what === 'span' || what === 'latch') { if (near) say(what, .9 * far(20, 1.3) * seen, pan); }
     else if (what === 'wing') { const w = WINGS[type], v = w ? w[1] * far(w[3], 1.3) * seen * (.5 + .5 * speed) : 0; if (v > .02 && (type !== 'batSwarm' || carries(flocks, v, tick))) say(w[0], v, pan, w[2] * (.95 + .1 * Math.random())); }
-    else if (what === 'settle') { const v = far(34, 1.3) * seen; if (v > .02) { say('thud', .55 * v, pan, type === 'griffin' ? .85 : .65); say('rake', .3 * v, pan, .8); } }
+    else if (what === 'settle') { const v = far(34, 1.3) * seen; if (v > .02) { if (speed > 1.5) say('planks', .8 * v, pan, type === 'griffin' ? 1 : .8); say('thud', .55 * v, pan, type === 'griffin' ? .85 : .65); say('rake', .3 * v, pan, .8); } }
     else if (what === 'jaws') { const v = far(45, 1.2) * seen; if (v > .02) say('jaws', .95 * v, pan, .9); }
     else if (what === 'growl') { const v = .6 * far(20, 1.3) * seen; if (v > .02) say('growl', v, pan, .94 + .12 * Math.random()); }
     else if (what === 'haul') { const v = .85 * far(18, 1.3) * seen; if (v > .02) say('haul', v, pan, type === 'troll' ? .92 : 1); }
