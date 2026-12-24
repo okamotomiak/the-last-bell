@@ -82,7 +82,7 @@ const wheels = (turn: number) => seg(Math.abs(turn), .9, 2), SHORT = .4, collect
 /** At a gallop each pair of legs comes down one after the other: the share of a stride by which each leg is early, with the left fore in the lead. */
 const LEAD = [['_FL', -.02], ['_FR', .06], ['_HL', -.02], ['_HR', .04]] as const;
 /** How far a horse leans into its turn. */
-export const tilts = (s: State) => -clamp(s.turn * s.v * .05, -.3, .3);
+export const tilts = (s: State) => -.36 * Math.tanh(s.turn * (.045 + .055 * Math.abs(s.v)) / .36);
 /** Strides a second. A horse that turns on the spot steps round, and does not go round like a figure on a plate. */
 export const paces = (v: number, turn: number, bay: boolean) => Math.abs(v) / horseStride(collects(v, turn), bay) / (1 - SHORT * wheels(turn)) + min(1.5, Math.abs(turn) * .8) * (1 - seg(Math.abs(v), .3, 1.2));
 const LEGS = ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'];
@@ -118,7 +118,9 @@ export class HorseRig extends Clips {
     // It loses its rider: the head flies up, the forehand comes off the ground a little, and it steps away from him. The steps are its own walk, on the spot.
     const lost = bereft.t < 0 ? 9 : bereft.t, off = bereft.left ? -1 : 1, fright = live * seg(lost, 0, .16) * (1 - seg(lost, .45, 1.5)), stand = live * (1 - run), shies = stand * (seg(lost, .12, .3) * (1 - seg(lost, .95, 1.2)) + seg(lost, 2.4, 2.7) * (1 - seg(lost, 3.7, 4))), go = max(run, shies); this.stands = live > .99 && go < .02; this.aside = stand * off * .5 * seg(lost, .15, 1.1) * (1 - seg(lost, 2.4, 3.9));
     this.add('Idle', time / this.clips.Idle.seconds + seed, live - go); w.forEach((w, i) => this.add(GAITS[i][0], s.gait + (shies > run ? lost * 1.2 : 0) + GAITS[i][2], w * go)); this.add('Horse_Falls', s.dead / this.clips.Horse_Falls.seconds + .06, dead);
-    for (const r of this.q) r.normalize(); for (const [limb, by] of LEAD) this.apart(limb, 'Gallop', s.gait + GAITS[3][2] + by, w[3] * go); const bend = clamp(s.turn * .16, -.32, .32) * live, look = clamp(s.turn * .2, -.45, .45) * live, pull = live * run * max(seg(-s.rush, .1, .8), .7 * wheel), push = live * run * seg(s.rush, .1, .8); this.swing('neck1', Y, bend + look * .4); this.swing('neck2', Y, look * .4); this.turn('head', Y, look * .2);
+    for (const r of this.q) r.normalize(); for (const [limb, by] of LEAD) this.apart(limb, 'Gallop', s.gait + GAITS[3][2] + by, w[3] * go); const bend = clamp(s.turn * .16, -.36, .36) * live, look = clamp(s.turn * .2, -.45, .45) * live, pull = live * run * max(seg(-s.rush, .1, .8), wheel), push = live * run * seg(s.rush, .1, .8); this.swing('neck1', Y, bend + look * .4); this.swing('neck2', Y, look * .4); this.turn('head', Y, look * .2);
+    // The whole back bends round the inside leg: the forehand goes ahead into the turn, the quarters come round after it and the tail swings out behind.
+    const curl = clamp(s.turn * .1, -.24, .24) * live; if (Math.abs(curl) > .004) { this.swing('chest', Y, curl); this.swing('hips', Y, -curl); this.swing('tail2', Y, -curl * .8); this.swing('tail3', Y, -curl * .8); }
     if (fright) { this.swing('neck1', X, -.62 * fright - .1 * fright * Math.sin(lost * 13)); this.swing('neck1', Y, off * .22 * fright); this.turn('head', X, .3 * fright); }
     // Then it drops its head, turns to where he lies and blows, and its tail goes from side to side.
     const seeks = stand * seg(lost, 1.15, 1.8) * (1 - seg(lost, 3.2, 4.1)); if (seeks) { this.swing('neck1', X, .42 * seeks + .05 * seeks * Math.sin(lost * 5)); this.swing('neck1', Y, -off * .38 * seeks); this.swing('neck2', Y, -off * .3 * seeks); this.turn('head', X, .12 * seeks * Math.sin(lost * 7)); for (const n of ['tail2', 'tail3', 'tail4']) this.swing(n, Y, .22 * seeks * Math.sin(lost * 5.2)); }
