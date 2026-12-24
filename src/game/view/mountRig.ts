@@ -102,6 +102,8 @@ export class MountRig {
     this.home = b.joints.map((j, i) => basis(new T.Quaternion(), dir[i], j.startsWith('wing') ? new T.Vector3(...b.hang!) : /^(upper|fore|shank|thigh|shin|hock)/.test(j) ? new T.Vector3(0, 0, 1) : /^(foot|pad)/.test(j) ? new T.Vector3(0, 1, 1) : upright && !(j === 'head' && type !== 'harpy') ? new T.Vector3(0, 0, -1) : new T.Vector3(0, 1, 0)).invert());
   }
   has(j: string) { return j in this.id; }
+  /** Its bones as they are modelled, and what each hangs on. */
+  get skeleton() { return { rest: this.rest, parents: this.b.parents }; }
   aim(j: string, d: V, u: V = [0, 1, 0]) { const i = this.id[j]; if (i !== undefined) { this.d[i].set(...d).normalize(); this.u[i].set(...u); } }
   /** Points two bones so that the second ends at `t`, bent towards `pole`. */
   private reach(a: string, b: string, from: V, t: V, pole: V): [V, V] {
