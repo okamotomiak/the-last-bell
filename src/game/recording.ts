@@ -226,7 +226,7 @@ export class Index {
   /** original piece → spans of fire as [from, to] ticks */
   fires = new Map<string, [number, number][]>();
   shots = new Map<number, Shot>();
-  shotList: Shot[] = [];
+  shotList: Shot[] = []; /** hooks and knives, see `shots` */ tossed: number[] = []; /** When whose keg went up. */ blown = new Map<string, number>(); /** When whose rope came away. */ unhooked = new Map<string, number[]>();
   thumps: Thump[] = [];
   /** where a golem's feet came down */
   treads: Thump[] = [];
@@ -396,6 +396,8 @@ export class Index {
         else this.dropsByGuard.set(e.id, [e]);
       }
       if (e.type === 'scar') this.marks.push(e);
+      if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash'); }
+      if (e.type === 'drop' && !e.other) this.unhooked.set(e.id, [...(this.unhooked.get(e.id) ?? []), e.tick]);
       if (e.masonry) this.masonry.push(e);
       if (LOUD.has(e.type)) this.loud.push(e);
       this.fall(e);
@@ -403,7 +405,7 @@ export class Index {
     for (; this.ns < r.shots.length; this.ns++) {
       const s = r.shots[this.ns],
         old = this.shots.get(s.id);
-      if (!old) this.shotList.push(s);
+      if (!old) { this.shotList.push(s); if (s.what) this.tossed.push(s.id); }
       else this.shotList[this.shotList.lastIndexOf(old)] = s;
       this.shots.set(s.id, s);
     }
@@ -541,7 +543,7 @@ export class Index {
     return null;
   }
 }
-const LOUD = new Set<EvType>(['strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired', 'slam', 'bellow']);
+const LOUD = new Set<EvType>(['strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired', 'slam', 'bellow', 'blast']);
 /** Half a golem's stride in metres, see STRIDE_M in view/golem.ts. */
 const PACE = 2.24 * 1.65 / 2;
 const indexes = new WeakMap<Recording, Index>();

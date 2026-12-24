@@ -1,6 +1,8 @@
 import {pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
+import { Mounts } from './mounts.ts';
+import { creature } from './mountRig.ts';
 import { Dornaks } from './dornakMotion.ts';
 import { offItsBack } from './dornakCrew.ts';
 import { legless, limbOf, lodged, lying, type Loss } from './golemLimbs.ts';
@@ -14,11 +16,11 @@ import { Stations } from './work.ts';
 import { Footfalls, Strides } from './footfalls.ts';
 import { ailing } from './gait.ts';
 import { actorName, seedOf, villagerSeed } from './cast.ts';
-import { fitKit } from './field-kit.ts';
+import { fitKit, loadGear } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
 import { sizeOf, shapeOfPart, RACK, SPEC, trapDepletion, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, rimBoxes, tilted, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
-import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
+import { HZ, ENGINE, STRIDE, QP, QS, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
@@ -165,6 +167,8 @@ const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE
 const THRUSTS = new Set<string | undefined>(['guard', 'zombie']);
 /** Both arms at somebody's sides: how they are turned beside the chest and how far the elbows are bent. */
 const HANGING = [-.06, 0, -.07, .996, -.48, -.06, 0, .07, .996, -.48], /** and of one who has just got up inside the wall */ STOOD = [.08, .36, -.13, .92, -.61, -.08, -.36, .13, .92, -.61], /** his left with a shield on it */ SHIELDED = [-.01, -.1, .26, .96, -1.65];
+/** Who has something from public/reinforce-kit.glb about them, and whose flame is their own. */
+const CARRIERS = new Set(['sapper', 'stealthGrappler', 'necromancer']), OWN_GLOW = new Set(['sapper', 'powderGoblin']);
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 // A short impulse with a smaller rebound. Always evaluate from replay time.
@@ -186,6 +190,7 @@ export class Painter {
   private wildlife = new Wildlife(this.group);
   golems = new Golems(this.group);
   dornaks = new Dornaks(this.group);
+  mounts = new Mounts(this.group);
   /** cold light from a golem's runes, for the yard's lamps */ glows: Flame[] = []; nGlows = 0;
   private detailed = false;
   private crowns = new Set<string>();
@@ -313,7 +318,7 @@ export class Painter {
     this.buildings.installKit(kit);
   }
   workshop(active:()=>boolean,redraw?:()=>void) {
-    this.wildlife.redraw=this.golems.redraw=this.dornaks.redraw=()=>{if(active()) redraw?.()};
+    this.wildlife.redraw=this.golems.redraw=this.dornaks.redraw=this.mounts.redraw=()=>{if(active()) redraw?.()};
     loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
       if (!active()) return;
       this.b.cartFrame.install(Trolley);
@@ -361,7 +366,7 @@ export class Painter {
   paint(s: PaintState, column?: import('./column.ts').Column) {
     this.torn(s, column); this.shown = s.tick;
     this.wildlife.begin(); this.people.dogJaws.clear();
-    this.golems.begin(); this.dornaks.begin(); this.overWall.begin(); this.nGlows = 0;
+    this.golems.begin(); this.dornaks.begin(); this.mounts.begin(); this.overWall.begin(); this.nGlows = 0;
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'dornak')) this.dornaks.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'zombear')) this.wildlife.preload('zombear');
@@ -378,7 +383,7 @@ export class Painter {
       if(s.rec?.scenario.fixed) for(const b of bays(s.rec.scenario)) {
         for(const o of stones(b)) if(o.role==='merlon') this.crowns.add('ashlar-'+b.index+'-'+o.key);
       }
-      this.recId = s.rec; this.walks.clear(); this.tracks.clear(); this.steps.clear(); this.strides.clear(); }
+      this.recId = s.rec; this.charged.clear(); this.walks.clear(); this.tracks.clear(); this.steps.clear(); this.strides.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
     if (this.people.gore && r) void loadBlood();
     this.people.blood.update(this.people.gore ? r?.wounds : undefined, s.tick, this.idx ?? undefined, r?.bodies);
@@ -403,7 +408,10 @@ export class Painter {
       // Before the bowmen who stand on its back.
       for (const b of r.bodies) if (b?.type === 'dornak' && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf))
         this.body(b,this.buf,0,undefined,0);
-      for (const b of r.bodies) if (b && !b.animal && b.type !== 'warg' && b.type !== 'dornak' && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
+      // And whatever has somebody in the saddle.
+      for (const b of r.bodies) if (creature(b?.type) && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf)) this.body(b,this.buf,0,undefined,0);
+      if (this.idx!.tossed.length) this.tossed();
+      for (const b of r.bodies) if (b && !b.animal && b.type !== 'warg' && b.type !== 'dornak' && !creature(b.type) && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
         this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
         if (b.parent && s.tick - b.born < 13 && b.id === b.parent + 'a' && (b.kind === 'log' || b.kind === 'board'))
           this.tornFibres(b, r, fi, s.tick);
@@ -925,8 +933,10 @@ export class Painter {
   private person(b: BodyMeta, a: Float32Array, speed: number, seed: number) {
     if (Math.floor(a[8] + 1e-3) === ANIM.hide) { this.walks.delete(b.slot >= 0 ? b.slot : b.id); return; }
     // The creature shaders use negative heat for a valid placement ghost.
-    if (b.side === 'home' && b.type !== 'dornak' && b.type !== 'golem' && !pen.heat && !pen.ghost) pen.heat = HOME;
+    if (b.side === 'home' && b.type !== 'dornak' && b.type !== 'golem' && !creature(b.type) && !pen.heat && !pen.ghost) pen.heat = HOME;
     if (b.type === 'dornak') return this.dornak(b, a, seed);
+    if (CARRIERS.has(b.type ?? '') && !this.geared) { this.geared = true; loadGear().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain tools', e)); }
+    if (creature(b.type)) { this.mounts.draw(b, a, this.s.tick, seed, pen.ghost, pen.heat, !!pen.sel, this.s.rec, this.people.blood, this.people.gore); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w, Math.floor(a[8] + 1e-3) === ANIM.climb ? a[8] - ANIM.climb : -1) : 0;
     if (riding > .5) speed = 0;
@@ -1050,13 +1060,34 @@ export class Painter {
     const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code, s.tick - w.seen) : code === ANIM.cower && riding > .5 ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
     this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? 0;
     this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) { this.people.slack = lame.into; if (pen.ghost < .3) this.hauls(b, lame.pulls, s.tick, V); }
-    this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, down || flop || w.lies ? floor : undefined, job ?? climb ?? lame ?? over, span,
+    const seat = s.rec && !down && b.slot >= 0 ? this.mounts.ride(b, a, s.rec) : undefined, at = seat ? seat.at : M.compose(V, Q, S.set(1, 1, 1)); if (seat) speed = 0;
+    this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' && (code === ANIM.wall || code === ANIM.leap && this.lances(b, s.tick)) };
+    if (b.type === 'stealthGrappler') this.people.knives = 3 - (this.idx?.tossed.reduce((n, i) => { const t = this.idx!.shots.get(i)!; return n + +(t.what === 'knife' && t.by === b.id && t.born <= s.tick); }, 0) ?? 0); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);
+    this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', at, code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, down || flop || w.lies ? floor : undefined, job ?? climb ?? lame ?? over, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
       code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, own, held); this.people.maimed = WHOLE;
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
-    const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, code === ANIM.shoot ? .045 : .14, 0, seed);
+    const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, b.type && OWN_GLOW.has(b.type) ? this.people.glow : code === ANIM.shoot ? .045 : .14, 0, seed);
   }
+  /** The charge is ridden once. After it, the lance is gone. */
+  private lances(b: BodyMeta, tick: number) { const r = this.s.rec; if (!r) return true; let t = this.charged.get(b.id); if (t === undefined || t > tick) { t = Infinity; for (let i = frameAt(r, tick), last = false; i >= 0; i -= 4) { const f = r.frames[i]; if (f.n <= b.slot || f.tick < b.born) break; const c = Math.floor(f.xf[b.slot * STRIDE + 8] * 2 / QS + 1e-3); if (c === ANIM.wall || c === ANIM.strike) { last = true; t = f.tick; break; } } if (t < Infinity) this.charged.set(b.id, t); } return t === Infinity; }
+  /** Hooks with their ropes, and knives, from the hand to wherever they stick. */
+  private tossed() {
+    const { rec: r, tick } = this.s, ix = this.idx; if (!r || !ix) return;
+    for (const id of ix.tossed) {
+      const s = ix.shots.get(id)!; if (tick < s.born) continue; const t = (Math.min(tick, s.end) - s.born) / HZ, stuck = tick >= s.end; V.set(s.from[0] + s.vel[0] * t + s.acc[0] * t * t / 2, s.from[1] + s.vel[1] * t + s.acc[1] * t * t / 2, s.from[2] + s.vel[2] * t + s.acc[2] * t * t / 2);
+      const yaw = Math.atan2(s.vel[0], s.vel[2]); pen.reset();
+      if (s.what === 'knife') { if (tick > s.end + 240 || tick - s.born > 900 || stuck && s.hit && r.bodies[ix.slot.get(s.hit) ?? -1]?.kind === 'unit') continue; Q.setFromAxisAngle(U.set(0, 1, 0), yaw).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? .25 : t * 26)); this.people.hurled('dagger', M.compose(V, Q, S.setScalar(1))); continue; }
+      const next = ix.tossed.some(i => { const o = ix.shots.get(i)!; return o !== s && o.what === 'hook' && o.by === s.by && o.born > s.born && o.born <= tick; }); if (next || ix.unhooked.get(s.by)?.some(d => d > s.born && d <= tick)) continue;
+      const slot = ix.slot.get(s.by), b = slot === undefined ? undefined : r.bodies[slot]; if (!b || stuck && b.died < tick - 180) continue;
+      // caught by a claw over the edge, the shank hanging down outside; in the air it turns over once
+      Q.setFromAxisAngle(U.set(0, 1, 0), yaw + Math.PI).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? -Math.PI / 2 - .25 : t * 9)); this.people.hurled('hook', M.compose(stuck ? V.addScaledVector(U.set(Math.sin(yaw), 0, Math.cos(yaw)), -.09).setY(V.y - .14) : V, Q, S.setScalar(1)));
+      if (stuck) { this.people.line(V, U.set(V.x, s.from[1] - 1.45, V.z)); continue; }
+      if (pose(r, b.slot, tick, frameAt(r, tick), this.cast)) { U.set(this.cast[0], this.cast[1] + .55, this.cast[2]); Z.copy(U).lerp(V, .5); Z.y -= .25; this.people.line(U, Z); this.people.line(Z, V); }
+    }
+  }
+  private cast = new Float32Array(POSE); private charged = new Map<string, number>(); private geared = false;
   /** Taut slivers across the split peel apart from the outside in. The
    * face positions come from the replay, so pausing and rewinding work. */
   private tornFibres(b: BodyMeta,r: Recording,fi:number,tick:number) {
@@ -1198,5 +1229,5 @@ export class Painter {
   setStill(t: Thing[]) { this.at = new Map(t.map(x => [x.meta.id, x.pose])); }
   dispose() {
     for (const mark of [this.b.allyMark,this.b.raidMark]) (mark.mesh.material as THREE.Material).dispose();
-    this.wildlife.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
+    this.wildlife.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
 }

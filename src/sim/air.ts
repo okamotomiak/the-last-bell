@@ -1,5 +1,5 @@
 // Everything that flies, and whoever it carries. In the air a body has no weight and touches nobody: it steers over whatever stands below, and
-// only `down` puts it back among the others, on clear footing. One field, mem.held, says who carries someone, so nobody is ever carried twice.
+// only `down` puts it back among the others, on clear footing. One field, mem.caught, says who carries someone, so nobody is ever carried twice.
 // Raiders: bats, harpy, wyvern. The castle: the giant eagle. The griffin shares the flight and lives in saddle.ts.
 import { isBow, label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
@@ -43,17 +43,17 @@ export function leave(us: Units, u: Person, why: string) {
 
 // ---- carried through the air ----
 export function seize(us: Units, u: Person, o: Person) {
-  const was = o.mem.held ? us.find(o.mem.held as string) : undefined; if (was) { was.mem.prey = null; was.mem.retry = us.sim.tick + 5 * HZ; } us.quit(o); if (o.cap > 0) us.letGo(o); lift(o); o.path = []; o.seat = null; o.mem.job = 'own'; o.mem.held = u.id; u.mem.prey = o.id;
+  const was = o.mem.caught ? us.find(o.mem.caught as string) : undefined; if (was) { was.mem.prey = null; was.mem.retry = us.sim.tick + 5 * HZ; } us.quit(o); if (o.cap > 0) us.letGo(o); lift(o); o.path = []; o.seat = null; o.mem.job = 'own'; o.mem.caught = u.id; u.mem.prey = o.id;
 }
 /** Lets go of someone in mid air. What the fall does to them is settled once, on the ground (irregularsBefore). */
 export function letDown(us: Units, o: Person | undefined, why: string) {
-  if (!o?.mem.held) return; const by = us.find(o.mem.held as string); if (by) by.mem.prey = null; o.mem.held = null; if (o.b.gone || !able(o)) return; o.mem.high = us.feet(o); o.mem.drop = us.sim.tick; us.topple(o, why, by?.id ?? null);
+  if (!o?.mem.caught) return; const by = us.find(o.mem.caught as string); if (by) by.mem.prey = null; o.mem.caught = null; if (o.b.gone || !able(o)) return; o.mem.high = us.feet(o); o.mem.drop = us.sim.tick; us.topple(o, why, by?.id ?? null);
 }
 /** Puts someone down on their feet. */
-const setDown = (us: Units, o: Person) => { const by = us.find(o.mem.held as string); if (by) by.mem.prey = null; o.mem.held = null; land(us, o); o.mem.job = ''; us.note(o, o.side === 'home' ? 'guard' : 'seek', 'Back on their feet'); };
+const setDown = (us: Units, o: Person) => { const by = us.find(o.mem.caught as string); if (by) by.mem.prey = null; o.mem.caught = null; land(us, o); o.mem.job = ''; us.note(o, o.side === 'home' ? 'guard' : 'seek', 'Back on their feet'); };
 export function airBefore(us: Units) {
-  for (const o of us.list) if (o.mem.held && !o.b.gone) {
-    const by = us.find(o.mem.held as string); if (o.state === 'down' || o.state === 'fallen') { if (by) by.mem.prey = null; o.mem.held = null; continue; }
+  for (const o of us.list) if (o.mem.caught && !o.b.gone) {
+    const by = us.find(o.mem.caught as string); if (o.state === 'down' || o.state === 'fallen') { if (by) by.mem.prey = null; o.mem.caught = null; continue; }
     if (!by || by.b.gone || !able(by) || by.mem.prey !== o.id) { letDown(us, o, by ? `Dropped by ${us.name(by)}` : 'Dropped'); continue; }
     const p = by.b.rb.translation(), l = by.b.rb.linvel(); o.b.rb.setTranslation({ x: p.x - l.x * .045, y: p.y - by.hh - by.r - o.hh - o.r + .12, z: p.z - l.z * .045 }, true); o.b.rb.setLinvel(l, true); o.b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true); o.yaw = by.yaw; o.b.rb.setRotation(qo(yawQ(o.yaw)), true);
   }
@@ -92,7 +92,7 @@ function rake(us: Units, u: Person, f: Person, harm: number, why: string): boole
 function harpy(us: Units, u: Person) {
   const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; if (u.state === 'retreat' || (u.side === 'raid' && t - Number(m.born) > 70 * HZ)) return leave(us, u, 'Flying off');
   const held = m.prey ? us.find(m.prey as string) : undefined;
-  if (held?.mem.held === u.id) {
+  if (held?.mem.caught === u.id) {
     const e = S.s.entry, to: V3 = [clamp(u.x, e.x0 + 1, e.x1 - 1), 0, u.side === 'raid' ? Math.max(e.z0, Number(m.fz) + 6) : Number(m.fz) + 7], g = S.floor(to[0], to[2]), d = soar(us, u, [to[0], g + 1.9 + held.hh * 2 + held.r * 2 + middle(u), to[2]], false, .8), slow = t - Number(m.from) < 22; if (slow) u.b.rb.setLinvel({ x: 0, y: -.5, z: 0 }, true); // dips under the weight first
     u.pose = WING.clutch; u.poseT = .8; us.note(u, 'fight', `Carrying off ${us.name(held)}`); if (d < 1.2 || t - Number(m.from) > 8 * HZ) { letDown(us, held, 'Dropped by a harpy'); m.retry = t + 5 * HZ; } return;
   }
@@ -109,7 +109,7 @@ function harpy(us: Units, u: Person) {
 export const EAGLE = { stays: 24 * HZ, strikes: 3 };
 function eagle(us: Units, u: Person) {
   const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; const held = m.prey ? us.find(m.prey as string) : undefined;
-  if (held?.mem.held === u.id) {
+  if (held?.mem.caught === u.id) {
     if (!m.tx) { const B = us.objective(u), tries: V3[] = [[held.home[0], held.home[1], held.home[2]]]; for (const r of [2, 3.2, 4.4]) for (let k = 0; k < 8; k++) tries.push([B[0] + Math.sin(k * .785) * r, 0, B[2] + Math.cos(k * .785) * r]); for (const p of tries) { const y = footing(us, held, p[0], p[2], p[1] + 2.5, .35, .7); if (y !== null) { [m.tx, m.ty, m.tz] = [p[0], y, p[2]]; break; } } }
     if (!m.tx) { [m.tx, m.ty, m.tz] = [u.x, S.floor(u.x, u.z), u.z]; } const at: V3 = [+m.tx!, +m.ty! + 2 * (held.hh + held.r) - .1 + middle(u), +m.tz!]; const d = soar(us, u, at, true, .7); u.pose = WING.clutch; u.poseT = .9; us.note(u, 'fight', `Bringing ${us.name(held)} back`);
     if (d < .25 || (Math.hypot(at[0] - u.x, at[2] - u.z) < .3 && us.feet(held) < +m.ty! + .15)) { setDown(us, held); m.saved = 1; S.emit('recover', held.id, `${label(u.id)} set ${us.name(held)} down`, us.at(held)); } return;
@@ -152,6 +152,6 @@ function quarry(us: Units, u: Person): V3 | null {
 
 /** True while they are in the air, or carried through it. */
 export function airborne(us: Units, u: Person): boolean {
-  if (u.mem.held) { u.pose = ANIM.cower; u.poseT = .5; return true; }
+  if (u.mem.caught) { u.pose = ANIM.cower; u.poseT = .5; return true; }
   switch (u.type) { case 'batSwarm': bat(us, u); return true; case 'harpy': harpy(us, u); return true; case 'giantEagle': eagle(us, u); return true; case 'wyvern': return wyvern(us, u); default: return false; }
 }

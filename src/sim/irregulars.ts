@@ -266,7 +266,7 @@ export function irregularsBefore(us: Units) {
     if (m.step === 'rope' && m.ride) { // the rope is only as good as what it hangs from
       const b = S.body(m.on as string), whole = b && !b.gone && Math.abs(nearest(S, b, [+m.hx!, +m.hy!, +m.hz!])[1] - +m.hy!) < .4;
       if (!whole || Number(m.sawn ?? 0) >= 2) { m.high = us.feet(u); m.drop = t; us.topple(u, whole ? 'Her rope was cut' : 'The wall came away with her rope', null); S.emit('drop', u.id, `${label(u.id)}'s rope ${whole ? 'was cut' : 'came loose'}`, us.at(u)); m.step = null; m.retry = t + 240; }
-    }
+    } else if (m.step === 'top' && m.on && !S.body(m.on as string)) { m.on = null; S.emit('drop', u.id, `${label(u.id)}'s rope came loose`, us.at(u)); } // no way back down
   }
 }
 /** What a hit undoes: a giant drops its stone, a ring starts over, a fuse goes out. */

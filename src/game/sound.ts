@@ -169,6 +169,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
   switch (e.type) {
     case 'split': return ['snap', 0.8];
     case 'spawn': return type === 'golem' ? ['golem-wake', .95] : null;
+    case 'blast': return ['golem-slam', 1, 1.3];
     case 'bellow': return ['roar', 1, .5];
     case 'kneel': return ['creak', .5, .7];
     case 'slam': if (type === 'dornak') return (e.power ?? 1) < .5 ? ['whoosh', .9, .5] : e.power! < .7 ? ['ram', 1, .7] : ['thud', 1.1, .5];
