@@ -177,3 +177,9 @@ test('whoever a club leaves without a head does not lie there with both arms spr
     const seen = s.at(d + 90), trunk = seen.get(`${id} #0`)!.clone().invert(), out = ['#2', '#6'].map(b => Math.abs(new Vector3(0, -1, 0).transformDirection(seen.get(`${id} ${b}`)!).transformDirection(trunk).x)); assert.ok(Math.abs(out[0] - out[1]) > .5, `${id}: ${out.map(v => v.toFixed(2))} out to the sides`); }
   assert.ok(n); s.painter.dispose();
 });
+test('a head rolls to a stop, a torn off arm lies flat, and a shield is only beaten down as the blade gets there', async () => {
+  let r = staged(6), [[id, d]] = [...indexOf(r).down], s = await studio(r), way = 0, last: Vector3 | undefined; const crown = (t: number) => new Vector3(0, 1, 0).transformDirection([...s.at(t)].find(([k]) => k === `${id}~ #1`)![1]);
+  for (let t = d + 38; t < d + 76; t++) { const y = crown(t); if (last) way += y.angleTo(last); last = y; } assert.ok(way > 5, `it turns ${way.toFixed(1)} rad on the ground`); s.painter.dispose();
+  r = staged(7); [[id, d]] = [...indexOf(r).down]; s = await studio(r); const arm = s.at(d + 120).get(`${id}~ #10`)!, up = new Vector3(0, 1, 0).transformDirection(arm).y; assert.ok(Math.abs(up) < .1 && arm.elements[13] < .12, `the hand lies ${arm.elements[13].toFixed(2)} m up`); s.painter.dispose();
+  r = staged(5); [[id, d]] = [...indexOf(r).down]; s = await studio(r); const high = (t: number) => s.at(t).get(`${id} round`)!.elements[13], was = high(d - 13); assert.ok(high(d - 9) > was - .06, 'the shield goes down before anything touches it'); assert.ok(high(d - 1) < was - .3, 'the cut goes through the shield'); s.painter.dispose();
+});

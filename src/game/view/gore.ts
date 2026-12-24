@@ -33,7 +33,7 @@ export interface Fate {
   /** what is heard once a deck has come all the way down, in ticks after that */ falls?: Cue[]; /** the same end as it is while they still hold the deck up: whole. And with all that comes off, from when it had them down */ whole?: Fate; late?: Fate;
   cues: Cue[];
 }
-export interface Toss { x: number; y: number; z: number; /** heading */ a: number; /** 0 to 1 through the air */ u: number; /** seconds in the air */ T: number; wet: boolean; key: number }
+export interface Toss { x: number; y: number; z: number; /** heading */ a: number; /** 0 to 1 through the air */ u: number; /** seconds in the air */ T: number; wet: boolean; key: number; /** how much further a head has yet to roll before it lies still, in radians */ rolls: number }
 /** Whatever flies against rock drops down in front of it instead of going into it. `b` is where the body was, `e` where it would be by now, `m` how far its middle keeps from the face. */
 function stopped(walls: NonNullable<Fate['walls']>, b: number[], e: number[], m: number) {
   for (const { c, h } of walls) {
@@ -62,9 +62,9 @@ export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<
   if (w.flung && swung) { const on = 0.5 * Math.min(1, Math.max(0, tick - w.tick) / 5), way = face + w.yaw - w.swung!; x += Math.sin(way) * on; z += Math.cos(way) * on; }
   const air = (floor: number) => (vy + Math.sqrt(vy * vy + 19.6 * Math.max(0, g + up - floor))) / 9.8; let T = air(g + rest); const v = arms && w.moats ? fast * ashore(w.moats, x, z, Math.sin(a) * fast, Math.cos(a) * fast, T, (held ? .95 : .5) * K) : fast;
   const ex = x + Math.sin(a) * v * T, ez = z + Math.cos(a) * v * T, wet = !!w.moats?.some(m => ex > m.x0 && ex < m.x1 && ez > m.z0 && ez < m.z1); if (wet) T = air(MOAT.water);
-  const s = Math.max(0, tick - w.tick) / HZ, hop = Math.min(1, Math.max(0, (s - T) / 0.26)), gone = v * (Math.min(s, T) + (wet ? 0 : (!i && w.flung && w.off ? 0.34 : 0.13) * hop * (2 - hop)));
+  const s = Math.max(0, tick - w.tick) / HZ, head = !i && w.off === 'head' && !w.burst /* it hardly bounces, it rolls on */, hop = Math.min(1, Math.max(0, (s - T) / (head ? .5 : 0.26))), gone = v * (Math.min(s, T) + (wet ? 0 : (!i && w.flung && w.off ? 0.34 : 0.13) * hop * (2 - hop)));
   const p = [x + Math.sin(a) * gone, z + Math.cos(a) * gone]; if (w.walls && w.at) stopped(w.walls, [w.at[0], w.at[2]], p, (i === 33 ? 0.68 + 0.4 * hash(key, 9) : 0.2) * K);
-  return { x: p[0], y: s < T ? g + up + vy * s - 4.9 * s * s : wet ? MOAT.water - 0.9 * (s - T) : g + rest + 0.1 * Math.sin(Math.PI * hop), z: p[1], a, u: Math.min(1, s / T), T, wet, key };
+  return { x: p[0], y: s < T ? g + up + vy * s - 4.9 * s * s : wet ? MOAT.water - 0.9 * (s - T) : g + rest + (head ? .035 : 0.1) * Math.sin(Math.PI * hop), z: p[1], a, u: Math.min(1, s / T), T, wet, key, rolls: head && !wet ? 2 * Math.PI * Math.max(1, Math.round(v * (w.flung ? .34 : .13) / .82 /* once round */)) * (1 - hop) ** 2 : 0 };
 }
 /** A club that takes the head leaves nobody to fly: he goes down where he stood and is flung along the ground, however high the battle throws the body. Not where a wall or a deck is in the way of that. */
 export const slumps = (f: Fate) => !!f.flung && !f.hung && f.off === 'head' && !!f.at && !f.walls?.some(w => Math.abs(w.c[0] - f.at![0]) < w.h[0] + 3.5 && Math.abs(w.c[2] - f.at![2]) < w.h[2] + 3.5);
