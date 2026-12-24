@@ -92,10 +92,14 @@ const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];
 export function giantAct(rows: readonly (readonly number[])[], u: number, by = 1) {
   const x = clamp(u, 0, 1) * (rows.length - 1.001), i = Math.floor(x), f = x - i; for (let n = 0; n < ROW.length; n++) J[ROW[n]] = mix(J[ROW[n]], mix(rows[i][n], rows[i + 1][n], f) / 100, by);
 }
+/** Walking he lets his arms hang from the shoulders, heavy, and swing against the legs. The hands come after. */
+function hangs(gait: number, by: number) {
+  for (const right of [true, false]) { const s = (right ? 1 : -1) * Math.cos(gait), late = (right ? 1 : -1) * Math.cos(gait - .7); J[right ? RX : LX] = mix(J[right ? RX : LX], -.1 + .62 * s, by); J[right ? RE : LE] = mix(J[right ? RE : LE], -.2 + .16 * late, by); J[right ? RY : LY] = mix(J[right ? RY : LY], 0, by); J[right ? RZ : LZ] = mix(J[right ? RZ : LZ], right ? -.2 : .2, by); }
+}
 /** While a stone is in his hands they are where irregulars.ts has the stone, in his own measure. The rest of him is recorded. */
-function giant(code: number, p: number, amp: number, time: number, seed: number) {
+function giant(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike; if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
-  J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) return;
+  J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) { hangs(gait + .5, seg(amp, 0, .4)); return; }
   if (blow) return giantSwats(p);
   const u = hurling ? p : 0, at = lifting ? p : 1; giantLoads(hurling || lifting ? p : 1, hurling, time + seed * 9, +!(hurling || lifting));
   const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), gone = seg(u, .59, .76), hold = lifting ? seg(p, .1, .26) : 1 - seg(u, .64, .75); // the hands reach on after it, and come down on his side of the wall
@@ -129,7 +133,7 @@ export function ducks(b: Beset, code: number, time: number, seed: number, rides 
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);
   if (type === 'pikeman') pike(code, p, gait, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
-  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
+  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
 }
 /** Reads a row of [moment, values…] at `p`, easing from one to the next. */
 const keys = (rows: readonly (readonly number[])[], p: number, i: number) => { let k = 0; while (k < rows.length - 2 && p > rows[k + 1][0]) k++; return mix(rows[k][i], rows[k + 1][i], seg(p, rows[k][0], rows[k + 1][0])); };
