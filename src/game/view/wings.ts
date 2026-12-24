@@ -117,11 +117,17 @@ export function flutter(r: Recording, slot: number, tick: number, s: State, yaw:
   s.bank = 1.5 * (ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + .02); s.bank = Math.max(-.72, Math.min(.72, s.bank)); return Math.atan2(ax + bx + .2 * Math.sin(yaw), az + bz + .2 * Math.cos(yaw)); /* by the way it goes, not by angles: those jump where it doubles back */
 }
 /** Bats in somebody's face: how close, from which side (left is above 0) and from how far in front. Undefined when there are none. */
-export type Beset = { by: number; side: number; front: number; /** it is a bigger thing that comes down on them from above */ over?: boolean };
+export type Beset = { by: number; side: number; front: number; /** it is a bigger thing that comes down on them from above */ over?: boolean; /** it lands beside them */ lands?: boolean };
+/** A wyvern as it comes down beside people: how much of a fright it gives, 0 to 1, gone soon after it stands. */
+export const frights = (s: State) => s.dead ? 0 : s.air > .5 ? .62 * seg(s.flare, .3, 1) * seg(-s.climb, .1, .6) : (.62 + .38 * seg(s.foot, 0, .1)) * (1 - seg(s.foot, .25, 1.1));
 /** Somebody a harpy or an eagle is about to seize sees it in the last moment. */
 export function stooped(birds: readonly T.Vector3[], x: number, y: number, z: number, yaw: number): Beset | undefined {
   let by = 0, side = 0, front = 0; for (const b of birds) { const dx = b.x - x, dz = b.z - z, l = Math.hypot(dx, dz), near = (1 - seg(l, 1, 2.5)) * seg(b.y - y, .3, .8) * (1 - seg(b.y - y, 3, 4)); if (near <= by) continue; by = near; side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(l, .3); front = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / Math.max(l, .3); }
   return by > .01 ? { by, side, front, over: true } : undefined;
+}
+/** Whoever is within a few steps of where a wyvern comes down starts back from it, each a little after the other. */
+export function starts(landers: readonly { at: T.Vector3; by: number }[], x: number, y: number, z: number, yaw: number): Beset | undefined {
+  for (const { at, by } of landers) { const dx = at.x - x, dz = at.z - z, l = Math.hypot(dx, dz), near = seg(by, l * .02, .9 + l * .02) * (1 - seg(l, 4.2, 6)) * (1 - seg(at.y - y, 2, 3)); if (near > .01) return { by: near, side: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(l, .3), front: (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / Math.max(l, .3), over: true, lands: true }; }
 }
 export function beset(bats: readonly T.Vector3[], x: number, y: number, z: number, yaw: number, tall: number): Beset | undefined {
   let by = 0, side = 0, front = 0, sum = 0; for (const b of bats) { const dx = b.x - x, dz = b.z - z, near = 1 - seg(Math.hypot(dx, dz, (b.y - y - tall * .9) * .8), .65, 1.5); if (near <= 0) continue; by = Math.max(by, near); sum += near; side += near * (dx * Math.cos(yaw) - dz * Math.sin(yaw)); front += near * (dx * Math.sin(yaw) + dz * Math.cos(yaw)); }
@@ -136,6 +142,6 @@ export type Told = { tick: number; beat: number; paw: number; up: boolean; /** h
 export function tells(k: Told | undefined, type: string, slot: number, tick: number, s: State, at: T.Vector3, out: Noise[], r?: Recording): Told {
   const bat = type === 'batSwarm', walks = type === 'griffin' || type === 'wyvern', now = { tick, beat: Math.floor(bat ? tick / 75 + slot * .37 : s.beat - .15), paw: Math.floor(s.gait * (type === 'griffin' ? 4 : 2)), up: s.air > (type === 'griffin' ? .15 : .5) /* a griffin is heard as its front claws come down */, bite: s.blow ? s.swung : 0 };
   if (!k || tick <= k.tick || tick - k.tick > 12 || s.dead || out.length > 60) return now; const say = (what: Noise['what'], speed: number) => out.push({ what, type, x: at.x, y: at.y, z: at.z, speed });
-  if (k.bite && k.bite < .55 && now.bite >= .55) say('jaws', 1); if (now.up && now.beat !== k.beat && (bat || s.flap > .3)) say('wing', s.flap); if (walks && k.up && !now.up) say('settle', r && boards(r, tick, at) ? 2 : 1); else if (walks && !now.up && s.air < .1 && now.paw !== k.paw && Math.abs(s.v) > .3) say('step', Math.abs(s.v));
+  if (k.bite && k.bite < .55 && now.bite >= .55) say('jaws', 1); if (now.up && now.beat !== k.beat && (bat || s.flap > .3)) say('wing', s.flap); if (walks && k.up && !now.up) say('settle', r && boards(r, tick, at) ? 2 : 1); else if (type === 'griffin' && !now.up && s.air < .1 && now.paw !== k.paw && Math.abs(s.v) > .3) say('step', Math.abs(s.v));
   return now;
 }

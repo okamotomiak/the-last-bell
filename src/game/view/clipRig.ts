@@ -126,13 +126,24 @@ export class HorseRig extends Clips {
 export class WyvernRig extends Clips {
   /** Who it strikes at, in its own frame: across, up to the throat, ahead. */
   prey?: T.Vector3;
+  /** Where its feet are on the ground, left and right, and how high a wall or a rock stands at a place (talons.ts). */
+  steps?: T.Vector3[]; hill?: (x: number, z: number) => number;
+  /** Tail and wings go over whatever stands in their way: each is swung up by the part of it that is deepest. */
+  private clears() {
+    const { hill } = this; if (!hill) return; const deep = (j: string, by: number) => { const p = this.at[this.id[j]]; return p ? max(0, hill(p.x, p.z) + by - p.y) / (.6 + p.distanceTo(this.at[this.id.hips])) : 0; };
+    for (let pass = 0; pass < 4; pass++) {
+      let tail = 0; for (let j = 4; j < 14; j++) tail = max(tail, deep('tail' + j, .16)); tail = max(tail, deep('forkA', .1)); if (tail) { for (let j = 1; j < 6; j++) this.swing('tail' + j, X, tail * .3); }
+      for (const [side, k] of [['L', 1], ['R', -1]] as const) { let w = 0; for (const j of ['fore', 'f1a', 'f1b', 'f1c', 'f1d', 'f2b', 'f2c', 'f3b', 'f3c']) if (j + side in this.id) w = max(w, deep(j + side, .16)); if (w) this.swing('arm' + side, Z, k * w * 1.3); }
+      this.place();
+    }
+  }
   /** How far its jaws are open, 0 to 1. */
   gape = 0;
   write(bones: T.Bone[]) { super.write(bones.slice(0, this.at.length)); const h = this.id.head; if (bones.length > this.at.length) jaw(bones[this.at.length].matrixWorld, this.at[h], this.q[h], this.gape); }
   private place() { for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(mid); else this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); } }
   /** Moves a foot by `dy` and `dz`, as far as the leg reaches, and leaves it pointing as it did. */
-  private foot(side: string, dy: number, dz: number) {
-    const [i, j, k] = ['thigh', 'shin', 'foot'].map(n => this.id[n + side]), A = this.at[i], B = this.at[j], C = this.at[k], to = C.clone().sub(A); to.y += dy; to.z += dz; const a = A.distanceTo(B), b = B.distanceTo(C), d = clamp(to.length(), Math.abs(a - b) + .02, (a + b) * .995);
+  private foot(side: string, dy: number, dz: number, dx = 0) {
+    const [i, j, k] = ['thigh', 'shin', 'foot'].map(n => this.id[n + side]), A = this.at[i], B = this.at[j], C = this.at[k], to = C.clone().sub(A); to.y += dy; to.z += dz; to.x += dx; const a = A.distanceTo(B), b = B.distanceTo(C), d = clamp(to.length(), Math.abs(a - b) + .02, (a + b) * .995);
     const up = A.clone().sub(B).normalize(), low = C.clone().sub(B).normalize(), axis = up.clone().cross(low).normalize(), was = Math.acos(clamp(up.dot(low), -1, 1)), want = Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1)), keep = this.q[k].clone();
     this.swing('shin' + side, axis, want - was); const end = C.clone().sub(B).applyAxisAngle(axis, want - was).add(B).sub(A).normalize(); this.sway('thigh' + side, q.setFromUnitVectors(end, to.normalize())); this.sway('foot' + side, keep.multiply(this.q[k].clone().invert()));
   }
@@ -179,15 +190,16 @@ export class WyvernRig extends Clips {
     if (give > .01) { this.swing('neck1', X, give * 1.1); this.swing('head', X, -give * .6); }
     mid.copy(this.rest[this.id.hips]); mid.x = 0; mid.y += this.move[1]; mid.z += this.move[2]; mid.y = mix(mid.y - go * .07, middle + clamp(mid.y, -.15, .25), s.air); this.place();
     if (give > .01) { mid.y -= give; this.place(); for (const side of ['L', 'R']) this.foot(side, give, 0); this.place(); }
+    this.steps?.forEach((to, i) => { const side = i ? 'R' : 'L', C = this.at[this.id['foot' + side]]; this.foot(side, (.31 + to.y - C.y) * foot, (to.z - C.z) * foot, (to.x - C.x) * foot); }); if (this.steps) this.place();
     if (hit > .01) { // it steps in and stretches: the neck goes up and over whatever stands between, and comes down on them
       const w = hit, at = this.prey ?? v.set(0, 1.1, 1.15), n = this.at[this.id.neck1], far = clamp(at.z - .72 - n.z, .1, .95), up = clamp(at.y + .05 - n.y, -.3, .06), step = far > .4 ? far : 0, lead = away > 0 ? 'L' : 'R', u = seg(p, .4, .54) * (1 - seg(p, .72, .95)); goal.copy(at);
       mid.z += w * far; mid.y += w * up; this.place(); for (const side of ['L', 'R']) this.foot(side, -w * up + (side === lead && step ? Math.sin(u * Math.PI) * .16 : 0), -w * far + (side === lead ? u * step * 1.1 : u * step * .25)); this.place(); this.snap(w, p, bite);
     }
     if (coil) { mid.y -= .13 * coil; mid.z -= .1 * coil; this.place(); for (const side of ['L', 'R']) this.foot(side, .13 * coil, .1 * coil); this.place(); }
-    if (go > .01) { const half = wyvernStride(Math.abs(s.v)) * .31 * go; for (const [side, off] of [['L', 0], ['R', .5]] as const) { const u = ((s.gait + off) % 1 + 1) % 1, a = seg(u, .62, 1); this.foot(side, go * .07 + go * .17 * Math.sin(Math.PI * clamp((u - .62) / .38, 0, 1)), u < .62 ? mix(half, -half, u / .62) : mix(-half, half, a)); } this.place(); }
+    if (go > .01 && !this.steps) { const half = wyvernStride(Math.abs(s.v)) * .31 * go; for (const [side, off] of [['L', 0], ['R', .5]] as const) { const u = ((s.gait + off) % 1 + 1) % 1, a = seg(u, .62, 1); this.foot(side, go * .07 + go * .17 * Math.sin(Math.PI * clamp((u - .62) / .38, 0, 1)), u < .62 ? mix(half, -half, u / .62) : mix(-half, half, a)); } this.place(); }
     tip.setFromAxisAngle(Z, s.bank).multiply(q.setFromAxisAngle(X, -clamp(s.climb * .06, -.25, .25) * air * (1 - flare)));
     for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip).add(mid); this.q[i].premultiply(tip); }
-    this.settle();
+    this.clears(); this.settle();
   }
 }
 const goal = new T.Vector3();

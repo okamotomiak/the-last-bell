@@ -53,3 +53,12 @@ test('a griffin pushes itself off for a fifth of a second with its feet on the g
     const bend = c.clone().sub(b).angleTo(tip.sub(c)), y = b.y - d.joint('chest').y; if (t > 150) { if (y > was) up = Math.max(up, bend); else down = Math.max(down, bend); } was = y; }
   assert.ok(up > 1.6, `on the way up the wrist bends ${up}, down ${down}`);
 });
+test('a wyvern that lands before a wall lays its tail over it, stands on feet that do not slide, and those beside it start back', async () => {
+  const make = () => { const r = together(flown('wyvern', 300, t => ({ y: Math.max(0, 2.8 - t * 2.4 / 60), z: t < 130 ? 0 : (t - 130) * .012, code: t < 70 ? 14.3 : 0 })), flown('wyvern', 300, () => ({ z: -1.7 }))); Object.assign(r.bodies[1], { id: 'stone-1', type: 'stone', kind: 'stone', side: 'home', dims: [8, 1, .5] }); for (const f of r.frames) f.xf[11] = .5 * 500; return r; };
+  const d = await drawn(make(), 'wyvern-1'); let through = 0; for (let t = 20; t < 125; t += 5) { d.draw(t); d.skin((v, j) => { if (/^(tail|fork)/.test(j) && v.y < .97 && Math.abs(v.z + 1.7) < .22) through++; }, 3); } assert.ok(through < 25, `${through} points of the tail in the wall`);
+  let moved = 0, steps = 0, up = [false, false], was: Vector3[] = []; d.mounts.noises.length = 0;
+  for (let t = 95; t < 290; t++) { d.draw(t); const feet = ['L', 'R'].map(s => d.joint('foot' + s)); assert.ok(Math.min(feet[0].y, feet[1].y) < .37, `both feet up at ${t}`); feet.forEach((f, i) => { const high = f.y > .345; if (!high && !up[i] && was[i]?.y < .345) moved = Math.max(moved, Math.hypot(f.x - was[i].x, f.z - was[i].z)); if (up[i] && !high) steps++; up[i] = high; }); was = feet; }
+  assert.ok(moved < .02, `slides ${moved} in a tick`); const heard = d.mounts.noises.filter(n => n.what === 'step').length; assert.ok(steps >= 4 && Math.abs(heard - steps) <= 1, `${heard} heard, ${steps} taken`);
+  const cold = await drawn(make(), 'wyvern-1'); d.draw(240); cold.draw(240); assert.ok(d.joint('footL').distanceTo(cold.joint('footL')) < 1e-6);
+  d.draw(75); const he = { side: 'home', type: 'guard', id: 'guard-1' } as never, on = d.mounts.beset(he, new Vector3(1.2, .82, 3), new Quaternion(), 1.64, 75); assert.ok(on && on.by > .6, 'he does not start'); d.draw(200); assert.ok(!d.mounts.beset(he, new Vector3(1.2, .82, 3), new Quaternion(), 1.64, 200));
+});

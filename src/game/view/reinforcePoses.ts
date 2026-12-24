@@ -121,6 +121,12 @@ function dangle(time: number, seed: number) {
   J[TP] = .06 + .1 * sw + .2 * kick; J[TR] = .07 * late; J[TY] = .12 * later + (left ? .15 : -.15) * kick; J[HP] = mix(.45, -.5, seg(Math.sin(u * 2.1), -.3, .3)); J[HW] = .35 * later;
   arm(true, 2.5 + .12 * later, 1.7 + .25 * kick, .42); arm(false, .1 - .25 * late, .18 + .1 * later, .16); J[WL] = 1.25 + .2 * later; // the bow hangs down from slack fingers
 }
+/** A wyvern lands beside him: he throws his weight back from it onto one leg, the other foot stays where it was, his head whips round to it and the near arm comes up in front of him. Hands that are shooting or striking stay at it. */
+function recoils(b: Beset, code: number, rides: boolean) {
+  const by = b.by, busy = code === ANIM.shoot || code === ANIM.strike, k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : .13 * by, left = b.side > 0; J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low;
+  J[TP] -= .42 * b.front * by; J[TR] -= .34 * b.side * by; k(HP, .05); k(HW, clamp(Math.atan2(b.side, b.front), -1.1, 1.1)); if (busy) return;
+  if (left) { J[GL] *= 1 - by; k(LX, -1.45); k(LE, -1.2); k(LZ, .5); k(RZ, -.55); } else { J[GR] *= 1 - by; k(RX, -1.45); k(RE, -1.2); k(RZ, -.5); k(LZ, .55); }
+}
 /** Something big comes down on him: he looks up at it, sinks away from it and throws an arm over his head. */
 function cringes(b: Beset, rides: boolean) {
   const by = b.by, k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : .2 * by; J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; k(TP, -.12 * b.front); k(TR, -.2 * b.side); k(HP, -.55); k(HW, clamp(b.side, -1, 1) * .9);
@@ -128,7 +134,7 @@ function cringes(b: Beset, rides: boolean) {
 }
 /** Bats in his face: he sinks and rounds his back, turns the face away from them, holds a forearm over his eyes and beats about him with the other hand. Whoever is aiming or striking keeps the hands at it. */
 export function ducks(b: Beset, code: number, time: number, seed: number, rides = false) {
-  if (b.over) return cringes(b, rides);
+  if (b.lands) return recoils(b, code, rides); if (b.over) return cringes(b, rides);
   const aims = code === ANIM.shoot, by = b.by * (aims ? .45 : 1), a = time * 7.5 + seed * 20, s = Math.sin(a), k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, low = rides ? 0 : by * (.12 + .05 * Math.sin(a * .31)); /* the horse carries him: he keeps his seat, and his bow on the mark */ if (rides && aims) { k(HP, .3); return; }
   J[HY] -= low; J[RK] += 3 * low; J[LK] += 3 * low; J[RH] -= 1.35 * low; J[LH] -= 1.35 * low; J[TP] += (.2 + .12 * b.front) * by; J[TR] += (.13 * b.side + .17 * Math.sin(time * 2.7 + seed * 12)) * by; k(HP, .42); k(HW, (b.side < 0 ? .75 : -.75) + .15 * s); if (aims) return;
   J[GL] *= 1 - by; k(LX, -1.5 - .12 * s); k(LE, -1.95); k(LZ, -.3); k(LY, -.5); if (code === ANIM.strike) return;
