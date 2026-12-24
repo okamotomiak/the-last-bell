@@ -36,3 +36,8 @@ export function combatMood(nerve: number, raid: boolean, fire: boolean, captain:
   if (nerve <= .75) return 'worried';
   return captain ? 'inspired' : 'steady';
 }
+
+/** Nothing sends these home. */
+export const fearless = (type: string) => ['zombie', 'zombear', 'golem', 'necromancer', 'wyvern'].includes(type);
+/** The big ones: the others stand firmer beside them, and take it hard when one is killed. */
+export const large = (u: { type: string }) => ['troll', 'siegeGiant', 'golem', 'dornak', 'wyvern', 'zombear'].includes(u.type);
