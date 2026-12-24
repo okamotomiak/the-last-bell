@@ -1554,8 +1554,8 @@ export class PeopleArt {
   /** Where and when the siege giant's feet last came down: x, y, z, tick. Steps found out unseen count too, so that their dust is there after a jump. */
   readonly trod: number[][] = [];
   private treads(x: number, y: number, z: number) {
-    const all = this.trod, t = this.tick; for (let i = all.length; i--;) if (all[i][3] > t || all[i][3] < t - 90) all.splice(i, 1);
-    if (!all.some(p => t - p[3] < 12 && Math.hypot(p[0] - x, p[2] - z) < .3)) all.push([x, y, z, t]);
+    const all = this.trod, t = this.tick; for (let i = all.length; i--;) if (Math.abs(all[i][3] - t) > 400) all.splice(i, 1);
+    if (!all.some(p => Math.abs(t - p[3]) < 12 && Math.hypot(p[0] - x, p[2] - z) < .3)) all.push([x, y, z, t]);
   }
   noise(what: Noise['what'], type: string, x: number, y: number, z: number, speed: number) { if (what === 'step' && type === 'siegeGiant') this.treads(x, y, z); if (!this.rehearsing && this.noises.length < 64) this.noises.push({ what, type, x, y, z, speed }); }
   readonly dogJaws = new Map<string,THREE.Matrix4>();
