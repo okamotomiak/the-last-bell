@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { indexOf } from '../src/game/recording.ts';
-import { drawn, flown, killed, together } from './wings.lab.ts';
+import { drawn, flown, killed, model, together } from './wings.lab.ts';
 
 /** A wyvern that bites and then strikes with its wings at a guard, with a ballista standing at its right shoulder between them. */
 const crew = () => {
@@ -66,4 +66,17 @@ test('a dead wyvern lies flat: the upper wing over its back, both legs out besid
   const d = await drawn(killed('wyvern'), 'wyvern-1'); d.draw(200); let top = 0; d.skin((v, j) => { if (/^(arm|fore|f\d|thumb)/.test(j)) top = Math.max(top, v.y); }, 2); assert.ok(top < .8, `a wing stands ${top} high`);
   const hips = d.joint('hips'), belly = Math.sign(d.joint('footL').x + d.joint('footR').x - 2 * hips.x); for (const s of ['L', 'R']) assert.ok((d.joint('foot' + s).x - hips.x) * belly > .22, `${s} is under it`);
   let high = 0; for (let t = 105; t < 160; t += 3) { d.draw(t); high = Math.max(high, d.joint('tail13').y); } assert.ok(high > .8, `${high}`); d.draw(210); const was = d.joint('tail13'); assert.ok(was.y < .3); d.draw(260); assert.ok(was.distanceTo(d.joint('tail13')) < .01);
+});
+/** The hardest jerk of a point between two ticks: how much its step changes, in metres. */
+const jerk = (from: number, to: number, at: (t: number) => Vector3) => { let a: Vector3 | undefined, b: Vector3 | undefined, worst = 0; for (let t = from; t < to; t++) { const c = at(t).clone(); if (a && b) worst = Math.max(worst, c.clone().sub(b).sub(b.clone().sub(a)).length()); a = b; b = c; } return worst; };
+test('a wyvern with a rock beside its tail strikes, and neither its tail nor the foot it stepped out with leaps from one tick to the next', async () => {
+  const o = crew(), r = together(...o.bodies.map((_, n) => flown('wyvern', 300, t => n ? {} : { code: t < 60 ? 0 : t < 140 ? 1 + (t - 60) / 80 : t < 230 ? 17 + (t - 140) / 96 : 0 })), flown('wyvern', 300, () => ({ x: 1.5, z: -2.2 })));
+  o.bodies.forEach((b, i) => { if (i) r.bodies[i] = b; }); Object.assign(r.bodies[3], { id: 'stone-1', type: 'stone', kind: 'stone', side: 'home', dims: [2.4, 1.2, 3] }); r.frames.forEach((f, i) => { f.xf.set(o.frames[i].xf.slice(10), 10); f.xf[31] = .6 * 500; }); indexOf(r).exchanges.push(...indexOf(o).exchanges);
+  const d = await drawn(r, 'wyvern-1'), leap = (j: string) => jerk(62, 238, t => { d.draw(t); return d.joint(j); }); assert.ok(leap('forkA') < .3, `the tail leaps ${leap('forkA')}`); assert.ok(leap('footR') < .25, `a foot leaps ${leap('footR')}`);
+});
+test('an eagle robs a harpy: the captive goes from claws to claws without a leap and is not left hanging in the air, and she flies on without one', async () => {
+  const r = together(flown('harpy', 400, t => ({ y: 3, z: t * .04, code: t < 192 ? 11.8 : 20.5 })), flown('giantEagle', 400, t => ({ y: Math.max(3.4, 3.4 + (192 - t) * .03), z: t * .04, code: t < 192 ? 20.62 : 11.9 }))), h = await drawn(r, 'harpy-1'), e = await drawn(r, 'giantEagle-2'), tall = 1.64; e.mounts.install('harpy', await model('harpy'));
+  const mid = (d: typeof h, j: string) => d.joint(j + 'L').add(d.joint(j + 'R')).multiplyScalar(.5), held = (d: typeof h, t: number) => d.mounts.carried(Float32Array.of(0, 3, t * .04, 0, 0, 0, 1, 0, 12.9), tall), top = (t: number) => { h.draw(t); e.draw(t); return new Vector3(0, .83 * tall, 0).applyMatrix4((held(h, t) ?? held(e, t))!); };
+  const leap = jerk(182, 232, top); assert.ok(leap < .3, `the captive leaps ${leap}`); let alone = 0; for (let t = 192; t < 232; t++) { const p = top(t); if (Math.min(p.distanceTo(mid(h, 'pad')), p.distanceTo(mid(e, 'toes_'))) > .45) alone++; } assert.ok(alone < 5, `${alone} ticks in nobody's claws`);
+  const her = jerk(292, 382, t => { h.draw(t); return h.joint('padR'); }); assert.ok(her < .1, `she leaps ${her}`);
 });

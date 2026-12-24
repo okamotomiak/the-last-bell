@@ -1,6 +1,6 @@
 // What the flyers share when they meet the ground: how thick each part of them is, and laying whatever would be under the ground along it.
 import * as T from 'three';
-import { ANIM } from '../../sim/tune.ts';
+import { ANIM, type BodyMeta } from '../../sim/tune.ts';
 import { frameAt, indexOf, pose, POSE, since, alive, type Recording } from '../recording.ts';
 import type { WyvernRig } from './clipRig.ts';
 import type { Noise } from './gait.ts';
@@ -61,22 +61,22 @@ export function hangs(all: Claws[], a: Float32Array, tall: number, out: T.Matrix
 }
 
 /** The eagle takes a captive back in the same place where the harpy has them. It is drawn coming down on her from above, and she is knocked aside and down once she has let go.
- *  Moves `at`, tips the harpy over, and says where she had them by the shoulders: from there they are pulled up into the eagle's claws. */
-export function apart(r: Recording, slot: number, type: string, tick: number, s: State, at: T.Vector3): T.Vector3 | undefined {
-  const other = type === 'giantEagle' ? 'harpy' : type === 'harpy' ? 'giantEagle' : ''; if (!other) return; const fi = frameAt(r, tick), x = at.x, z = at.z; let rise = 0, had: T.Vector3 | undefined;
+ *  Moves `at`, tips the harpy over (`below` tells how far under her middle her claws are when she loses them), and says where she had them by the shoulders: from there they are pulled up into the eagle's claws. */
+export function apart(r: Recording, slot: number, type: string, tick: number, s: State, at: T.Vector3, below: (harpy: BodyMeta, tick: number) => number): T.Vector3 | undefined {
+  const other = type === 'giantEagle' ? 'harpy' : type === 'harpy' ? 'giantEagle' : ''; if (!other) return; const fi = frameAt(r, tick), x = at.x, z = at.z; let rise = -1, had: T.Vector3 | undefined;
   for (const b of r.bodies) {
     if (b?.type !== other || !alive(b, tick) || !pose(r, b.slot, tick, fi, it) || it[8] >= ANIM.down && it[8] < ANIM.down + 1) continue; const near = 1 - seg(Math.hypot(it[0] - x, it[2] - z, (it[1] - at.y) * .5), .7, 2.1); if (near <= 0) continue;
-    if (type === 'giantEagle') { rise = Math.max(rise, .5 * near); had = from.set(it[0], it[1] - .85, it[2]); continue; }
+    if (type === 'giantEagle') { /* above her until it has hold, then down after its catch */ rise = Math.max(rise, near * (s.held ? .5 * (1 - seg(s.held, 0, .2)) - .6 * seg(s.held, 0, .2) * (1 - seg(s.held, .25, .9)) : .5)); had = from.set(it[0], it[1], it[2]); if (s.held && s.held < .3) had.y -= below(b, Math.round(tick / 3 - s.held * 20) * 3); continue; }
   }
   if (type === 'harpy' && s.lost < 2.6) robbed(r, slot, tick, s, at);
-  at.y += rise; return had;
+  if (had) at.y += rise; return had;
 }
 const from = new T.Vector3();
 /** She was hit as she lost them: she is thrown off to the side, rolls over and drops before her wings bite again. */
 function robbed(r: Recording, slot: number, tick: number, s: State, at: T.Vector3) {
   const when = Math.max(0, tick - s.lost * 60 - 2), fi = frameAt(r, when); if (!pose(r, slot, when, fi, it)) return; const x = it[0], y = it[1], z = it[2];
   for (const b of r.bodies) if (b?.type === 'giantEagle' && pose(r, b.slot, when, fi, it) && Math.hypot(it[0] - x, it[2] - z, (it[1] - y) * .6) < 1.9) {
-    const yaw = 2 * Math.atan2(it[4], it[6]), t = s.lost, out = 1.7 * (1 - Math.exp(-t * 6)) * (1 - seg(t, 1.1, 2.6)), limp = seg(t, 0, .12) * (1 - seg(t, .55, 1)); at.x -= Math.cos(yaw) * out; at.z += Math.sin(yaw) * out; at.y -= .75 * Math.sin(Math.PI * Math.min(1, t / 1.5)); s.bank += 2.3 * Math.sin(Math.PI * Math.min(1, t / .95)); s.flare = Math.max(s.flare, limp); s.flap *= 1 - .75 * limp; s.dive = 0; return;
+    const yaw = 2 * Math.atan2(it[4], it[6]), t = s.lost, out = 1.7 * (1 - Math.exp(-t * 6)) * (1 - seg(t, 1.1, 2.6)), limp = seg(t, 0, .12) * (1 - seg(t, .55, 1)); at.x -= Math.cos(yaw) * out; at.z += Math.sin(yaw) * out; at.y -= .75 * Math.sin(Math.PI * Math.min(1, t / 1.5)); s.bank += 2.3 * Math.sin(Math.PI * Math.min(1, t / .95)); s.flare = Math.max(s.flare, limp); s.flap *= 1 - .75 * limp; s.dive *= seg(t, 1.1, 2.6); return;
   }
 }
 
@@ -113,7 +113,7 @@ const p0 = new T.Vector3(), p1 = new T.Vector3(), p2 = new T.Vector3();
 /** Moves `at` to where this bat is drawn, leans it into its turns, and gives the way it faces. A dead one drops from there and comes to lie where the battle has it. */
 export function flutter(r: Recording, slot: number, tick: number, s: State, yaw: number, at: T.Vector3): number {
   const by = s.dead > 0 ? 1 - seg(s.dead, 0, .35) : 1; if (by <= 0) return yaw; const all = crowd(r, tick); flits(r, slot, tick, all, p0); pose(r, slot, tick, frameAt(r, tick), it); at.x += (p0.x - it[0]) * by; at.y += (p0.y - it[1]) * by; at.z += (p0.z - it[2]) * by;
-  if (s.dead > 0) return yaw; flits(r, slot, tick - 6, all, p1); flits(r, slot, tick - 12, all, p2); const ax = p1.x - p2.x, az = p1.z - p2.z, bx = p0.x - p1.x, bz = p0.z - p1.z;
+  if (s.dead > 0) return yaw; flits(r, slot, tick - 9, all, p1); flits(r, slot, tick - 24, all, p2); const ax = p1.x - p2.x, az = p1.z - p2.z, bx = p0.x - p1.x, bz = p0.z - p1.z;
   s.bank = 1.5 * (ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + .02); s.bank = Math.max(-.72, Math.min(.72, s.bank)); return Math.atan2(ax + bx + .2 * Math.sin(yaw), az + bz + .2 * Math.cos(yaw)); /* by the way it goes, not by angles: those jump where it doubles back */
 }
 /** Bats in somebody's face: how close, from which side (left is above 0) and from how far in front. Undefined when there are none. */
@@ -140,7 +140,7 @@ function boards(r: Recording, tick: number, at: T.Vector3) { const fi = frameAt(
 export type Told = { tick: number; beat: number; paw: number; up: boolean; /** how far along its bite was */ bite: number };
 /** Notes the wings as they beat down, the paws and claws as they come down, and the landing. A flock is heard as one now and then, not wing by wing. */
 export function tells(k: Told | undefined, type: string, slot: number, tick: number, s: State, at: T.Vector3, out: Noise[], r?: Recording): Told {
-  const bat = type === 'batSwarm', walks = type === 'griffin' || type === 'wyvern', now = { tick, beat: Math.floor(bat ? tick / 75 + slot * .37 : s.beat - .15), paw: Math.floor(s.gait * (type === 'griffin' ? 4 : 2)), up: s.air > (type === 'griffin' ? .15 : .5) /* a griffin is heard as its front claws come down */, bite: s.blow ? s.swung : 0 };
+  const bat = type === 'batSwarm', walks = type === 'griffin' || type === 'wyvern', now = { tick, beat: Math.floor(bat ? tick / 75 + slot * .37 : s.beat - .15), paw: Math.floor(s.gait * (type === 'griffin' ? 4 : 2)), up: s.air > (type === 'griffin' ? .24 : .5) /* a griffin is heard as its front claws come down */, bite: s.blow ? s.swung : 0 };
   if (!k || tick <= k.tick || tick - k.tick > 12 || s.dead || out.length > 60) return now; const say = (what: Noise['what'], speed: number) => out.push({ what, type, x: at.x, y: at.y, z: at.z, speed });
   if (k.bite && k.bite < .55 && now.bite >= .55) say('jaws', 1); if (now.up && now.beat !== k.beat && (bat || s.flap > .3)) say('wing', s.flap); if (walks && k.up && !now.up) say('settle', r && boards(r, tick, at) ? 2 : 1); else if (type === 'griffin' && !now.up && s.air < .1 && now.paw !== k.paw && Math.abs(s.v) > .3) say('step', Math.abs(s.v));
   return now;
