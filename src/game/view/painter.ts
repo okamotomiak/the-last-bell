@@ -970,7 +970,7 @@ export class Painter {
     if (riding > .5) speed = 0;
     if (s.rec && b.slot>=0 && b.type!=='warg') {
       if (this.people.recorded && this.idx && b.type !== 'golem' && !riding && (dtick < -10 || dtick > 120 || w.tick < 0)) {
-        this.people.astride = undefined; this.rehearse(b, w, seed, this.earlier); if (b.type === 'mountedArcher' || b.type === 'reliefCavalry') w.fresh = Math.floor(a[8] + 1e-3) !== ANIM.down; // the saddle of a moment ago is not known
+        this.people.astride = undefined; this.rehearse(b, w, seed, this.earlier); if (b.type === 'mountedArcher' || b.type === 'reliefCavalry') { w.fresh = Math.floor(a[8] + 1e-3) !== ANIM.down; for (const f of w.feet) f.ox = f.oz = 0; } // the saddle of a moment ago is not known, and there is no step to finish
         Q.set(a[3], a[4], a[5], a[6]);
         w.tick = s.tick - 1;
       }

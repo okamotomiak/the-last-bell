@@ -58,3 +58,7 @@ test('a horse archer sits out the stride and holds the bow the way the arrow the
   const heads: number[] = []; for (let t = 130; t < 330; t++) heads.push(see(t)!.head.y); const jolt = Math.sqrt(heads.slice(2).reduce((n, y, i) => n + (y - 2 * heads[i + 1] + heads[i]) ** 2, 0) / 198) * HZ * HZ;
   assert.ok(jolt < 25, `the stride throws his head about at ${jolt.toFixed(0)} m/s2`);
 });
+test('a rider is found in the saddle as he sat there, whenever one looks', async () => {
+  const { r, id } = shot('mountedArcher', 420), { see, painter } = await watch(r, id); horses(painter); const warm = new Map<number, Vector3[]>(); for (let t = 130; t < 415; t++) { const d = see(t)!; if (t > 200 && t % 23 === 0) warm.set(t, [...d.boots, ...d.knees]); }
+  for (const [t, was] of warm) { const cold = await watch(r, id); horses(cold.painter); const d = cold.see(t)!, off = Math.max(...[...d.boots, ...d.knees].map((v, i) => v.distanceTo(was[i]))); assert.ok(off < .12, `his legs are ${off.toFixed(2)} m off at ${t}`); }
+});
