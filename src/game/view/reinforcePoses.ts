@@ -3,8 +3,9 @@
 import { ANIM } from '../../sim/tune.ts';
 import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GX, GY, GZ, GP, GW, GO, GR, GL, ST, PR, PL, RA, LA, sway } from './people.ts';
 import type { Beset } from './wings.ts';
-import { HURL, IDLE, LIFT, SWAT } from './giant-data.ts';
-import { ALIGHT, CLIMB, FLICK, FLIP, REST } from './grappler-data.ts';
+import { IDLE } from './giant-data.ts';
+import { REST } from './grappler-data.ts';
+import { alights, casts, climbs, flips, giantLoads, giantSwats, lights, mounts, rings, staffWalk, waits } from './footPoses.ts';
 import type { Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
 import { driven, lowered } from './pikework.ts';
@@ -64,10 +65,8 @@ function sapper(code: number, p: number, gait: number, amp: number) {
 }
 function grappler(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const br = Math.sin(time * 1.5 + seed * 20);
-  if (code === ANIM.move) return giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4));
-  if (code === ANIM.leap) { // lets go of the wall, over backwards, and down into a crouch
-    J.fill(0); if (p >= .5) return giantAct(ALIGHT, p * 2 - 1); const u = p * 2; legs(-.7, 1.2, -.7, 1.2); J[TP] = .5; arm(true, -.4, .3, .2); arm(false, -.4, .3, .2); giantAct(FLIP, u, seg(u, 0, .16)); J[HY] = -.12 * (1 - seg(u, 0, .16)) - .26 * seg(u, .75, 1); return;
-  }
+  if (code === ANIM.move) { giantAct(REST, (time / 4 + seed) % 1, 1 - seg(amp, .1, .4)); return waits(1 - seg(amp, .1, .4)); }
+  if (code === ANIM.leap) { J.fill(0); if (p >= .5) alights(p * 2 - 1); else flips(p * 2); return; } // lets go of the wall, over backwards, and down into a crouch
   if (code === ANIM.wall) { J.fill(0); pace(gait, amp, .42, 1.15); J[TP] = .82 + .012 * br; J[HP] = -.62; J[TY] = .12 * Math.sin(gait) * amp; J[TR] = .05 * Math.cos(gait) * amp; const s = .3 * Math.sin(gait) * amp; arm(true, .95 + s, .85, .16); arm(false, .95 - s, .85, .16); return; }
   if (code === ANIM.roof) { // down on one knee, the hook swung round beside her and let go upwards
     J.fill(0); const down = seg(p, 0, .14) * (1 - seg(p, .9, 1)), w = p * 26, swing = seg(p, .1, .2) * (1 - seg(p, .46, .5)), let1 = seg(p, .47, .56), out = seg(p, .56, .72); legs(.16 * down, 1.62 * down, -1.38 * down, 1.42 * down);
@@ -76,20 +75,16 @@ function grappler(code: number, p: number, gait: number, amp: number, time: numb
   if (code === ANIM.work) {
     J.fill(0);
     if (p > .994) { legs(-.75, 1.05, -.45, .95); J[TP] = .3; J[HP] = .15; arm(true, 1.1, .7, .75); arm(false, 1.3, .6, .85); return; } // off the wall: knees up for the landing, arms out
-    if (p >= .8) { // hands on the edge, pushes up on straight arms, a foot up beside them, and stands
-      const up = Math.min(1, (p - .8) / .1), on = seg(p, .9, .99), bend = seg(up, .05, .8), knee = seg(up, .5, 1);
-      legs(-.35 - 1.05 * bend * (1 - on), .75 + 1 * bend * (1 - on) - .5 * on, -.35 - 1.75 * knee * (1 - on), .8 + 1.35 * knee * (1 - on) - .5 * on); J[HY] = -.3 * bend * (1 - on);
-      J[TP] = .15 + .85 * bend * (1 - on); J[HP] = -.2 - .55 * bend * (1 - on); J[TR] = -.12 * knee * (1 - on); const f = mix(1.7 - 1.15 * Math.pow(up, .7) + J[TP] - .15, .25, on), e = mix(1.35 - 1.3 * seg(up, .1, .55), .35, on); /* the hands stay on the edge while the shoulders pass it */ arm(true, f, e, .18); arm(false, f - .06, e, .22); return;
-    }
-    giantAct(CLIMB, p / .78 * 3 % 1); J[OZ] = -.03; return; // up the wall beside the rope: three reaches of each hand to a turn of p, so that the hands stay where they took hold
+    if (p >= .8) return mounts(Math.min(1, (p - .8) / .099), seg(p, .9, .99));
+    climbs(p / .78 * 3); return; // three reaches of each hand to a turn of p
   }
-  if (code === ANIM.crank) return giantAct(FLICK, p);
+  if (code === ANIM.crank) return casts(p);
 }
 function goblin(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.wall) { // it hops on the spot, looks round at the sparks and holds its ears
-    J.fill(0); const hop = Math.abs(Math.sin(p * 22)), ears = seg(p, .3, .5), look = seg(p, .02, .12) * (1 - seg(p, .3, .42)), q = Math.sin(p * 44); legs(-.45 - .3 * hop, .8 + .4 * hop, -.45 - .3 * (1 - hop), .8 + .4 * (1 - hop)); J[TP] = .1 + .25 * ears; J[TY] = .75 * look; J[HW] = .9 * look; J[HP] = .35 * ears; arm(true, .5 + 1.75 * ears + .08 * q, .9 + 1.15 * ears, .55 - .25 * ears); arm(false, .5 + 1.75 * ears - .08 * q, .9 + 1.15 * ears, .55 - .25 * ears); return;
+    J.fill(0); return lights(p, time);
   }
-  if (code === ANIM.move && amp > .3) { J[TP] += .3 * amp; J[HP] -= .28 * amp; }
+  if (code === ANIM.move && amp > .3) { J[TP] += .55 * amp; J[HP] -= .5 * amp; }
 }
 // TP, TY, TR, HP, HW, RX, RY, RZ, RE, LX, LY, LZ, LE, RH, RK, LH, LK, OX, OZ of people.ts. Written out: that file loads this one first.
 const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];
@@ -101,22 +96,22 @@ export function giantAct(rows: readonly (readonly number[])[], u: number, by = 1
 function giant(code: number, p: number, amp: number, time: number, seed: number) {
   const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike; if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
   J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) return;
-  if (blow) { const hit = seg(p, .4, .51) * (1 - seg(p, .64, .92)); // the clip strikes a post as high as his chest, and here they stand no higher than his belt
-    giantAct(SWAT, p, seg(p, 0, .1) * (1 - seg(p, .88, 1))); J[TP] += .34 * hit; J[RE] *= 1 - .6 * hit; J[RX] += .25 * hit; return; }
-  const u = hurling ? p : 0, at = lifting ? p : 1; if (hurling) giantAct(HURL, u, 1 - seg(u, .8, 1)); else giantAct(LIFT, at, lifting ? seg(p, 0, .12) : 1);
-  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), hold = lifting ? seg(p, .1, .26) : 1 - seg(u, .56, .7); const after = out * (1 - seg(u, .62, .95)); J[TP] += .3 * after; J[RE] *= 1 - .6 * after; J[LE] *= 1 - .6 * after;
-  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out) / K, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out) / K - J[OZ], 0, 0, 0, hold, hold);
+  if (blow) return giantSwats(p);
+  const u = hurling ? p : 0, at = lifting ? p : 1; giantLoads(hurling || lifting ? p : 1, hurling, time + seed * 9, +!(hurling || lifting));
+  const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), gone = seg(u, .54, .72), hold = lifting ? seg(p, .1, .26) : 1 - seg(u, .62, .74); // the hands go on down after it
+  grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out - 2.9 * gone) / K, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out + .9 * gone) / K - J[OZ], 0, 0, 0, hold, hold);
 }
+/** What a full stride of his covers, in lengths of his body. */
+const STAFF = 1.3;
 function necromancer(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
-  const br = Math.sin(time * 1.3 + seed * 20), c = Math.cos(gait), s = Math.sin(gait);
-  if (code === ANIM.wall) { // lifts it, strikes the ground three times, then holds it out over the dead
-    J.fill(0); const raise = seg(p, .04, .2), beats = seg(p, .2, .26) * (1 - seg(p, .74, .8)), hit = beats * Math.max(0, Math.sin((p - .22) / .52 * 3 * 2 * Math.PI)), call = seg(p, .74, .86) * (1 - seg(p, .94, 1)); legs(.12, .2 + .1 * hit, -.3 - .1 * call, .3 + .12 * hit + .15 * call);
-    J[TP] = .1 - .12 * raise + .16 * hit - .1 * call; J[HP] = .2 - .5 * call + .1 * hit; J[TY] = -.12 * raise + .3 * call; grip(-.3 + .1 * call, 1.03 + .24 * raise - .25 * hit + .22 * call, .36 + .16 * call, -1.5 + .5 * call - .06 * hit, 0, 0, 1, 0); arm(false, .5 + .5 * raise + 1.1 * call, .9 - .5 * call, .35 + .25 * raise); return;
+  const br = Math.sin(time * 1.3 + seed * 20);
+  if (code === ANIM.wall) { // sets his feet, throws the bell from side to side, then holds it out over the dead
+    J.fill(0); const g = rings(p); return grip(g.x, g.y, g.z, g.pitch, 0, g.roll, 1, 0);
   }
   if (code === ANIM.strike) { const wind = seg(p, 0, .42) * (1 - seg(p, .44, .56)), hit = seg(p, .44, .56) * (1 - seg(p, .68, .98)); J[TP] = .08 - .12 * wind + .3 * hit; J[TY] = -.5 * wind + .4 * hit; J[LH] = -.3 - .2 * hit; J[LK] = .3 + .2 * hit; J[RH] = .15; J[RK] = .2; return grip(-.24, 1.12 + .3 * wind - .06 * hit, .3 - .1 * wind + .2 * hit, -1.5 - .5 * wind + 1.55 * hit, .15 * wind, 0, 1, 0); }
   if (code === ANIM.down) return;
   // stands on the ground for as long as he passes it, then goes forward with the other foot
-  const go = amp, plant = Math.max(0, s) * go; J[TP] += .07; J[HP] += .08; grip(-.3, 1.03 + .08 * plant + .006 * br, .34 + .17 * c * go, -1.52 + .2 * c * go, 0, 0, 1, 0);
+  const g = staffWalk(gait, amp, STAFF); J[TP] += .07; J[HP] += .08; grip(-.3, g.y + .006 * br * (1 - amp), g.z, g.pitch, 0, 0, 1, 0);
 }
 /** Hung up by the shoulders: one hand has hold of the leg above it and the other beats at it, the legs tread air, never both alike, and the head goes from the ground to what has them. */
 function dangle(time: number, seed: number) {

@@ -1,0 +1,52 @@
+// How the necromancer dies. The arrow throws one shoulder back, he clutches the staff that stands before him with both hands, slides
+// down it to his knees, and goes over to one side. Nobody holds the staff then: it topples the other way and the bell strikes the ground.
+// All of it goes by the ticks since the blow, waits for the battle if that has him standing longer, and ends where the battle has him.
+import * as THREE from 'three';
+import { clamp, wrap } from '../../sim/math.ts';
+import { CLANKS, KNEELS, LIES, TIPS } from './deaths.ts';
+import { HIP, SOLE, THIGH, handTo, legAt, mix, seg, staffWalk } from './footPoses.ts';
+import { GO, GP, GR, GW, GX, GY, GZ, HP, HW, HY, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
+
+/** Metres from the tip of the staff to where it is held as he stands, for someone of ordinary size, and to the hand's own spot in the model of it. */
+const HELD = 1.16, TIP = 1;
+const UP = new THREE.Vector3(), AXIS = new THREE.Vector3(), HIPS = new THREE.Vector3(), LAID = new THREE.Vector3(), FOOT = new THREE.Vector3(), ALONG = new THREE.Vector3(), W = new THREE.Vector3(), Z1 = new THREE.Vector3(0, 0, 1), SIZE = new THREE.Vector3(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M = new THREE.Matrix4();
+export class StaffFall {
+  private t = 0; private f = 0; private side = 1; private h = HIP; private hz = 0; private readonly grips = [new THREE.Vector3(), new THREE.Vector3()];
+  /** Where the staff is by itself, how much of that counts yet, and how far it has gone over, 0 to 1. */
+  readonly staff = new THREE.Matrix4(); by = 0; over = 0;
+  /** As for the giant: `place` and `turn` are his soles as the battle has them and come out as they are drawn. */
+  at(t: number, place: THREE.Vector3, turn: THREE.Quaternion, stood: THREE.Vector3, yaw: number, K: number, floor: number): this {
+    UP.set(0, 1, 0).applyQuaternion(turn); const tilt = Math.acos(clamp(UP.y, -1, 1)), rel = tilt > .004 ? wrap(Math.atan2(UP.x, UP.z) - yaw) : 0, side = this.side = rel < 0 ? -1 : 1, to = side * clamp(Math.abs(rel), .95, 2);
+    const u = clamp((t - TIPS) / (LIES - TIPS), 0, 1), f = this.f = Math.min(u ** 1.8, clamp((tilt - .2) / 1.2, 0, 1)); this.t = t;
+    const face = yaw + (rel - to) * seg(t, .1, TIPS + .2) * seg(tilt, .02, .3), way = face + to, sunk = seg(t, KNEELS, TIPS), drop = clamp((t - .16) / (KNEELS - .16), 0, 1);
+    LAID.copy(place).addScaledVector(UP, HIP * K); this.hz = -.08 * seg(t, 0, .16) + .16 * seg(t, .16, KNEELS) - .1 * sunk; this.h = mix(HIP - .04 * seg(t, 0, .16), .46, drop ** 1.7) - .07 * sunk;
+    const h = this.h, k = seg(f, 0, 1); HIPS.set(stood.x + Math.sin(face) * this.hz * K, floor + mix(h * K, Math.max(LAID.y - floor, .15 * K), seg(f, .1, 1)), stood.z + Math.cos(face) * this.hz * K); HIPS.x = mix(HIPS.x, LAID.x, k); HIPS.z = mix(HIPS.z, LAID.z, k);
+    turn.setFromAxisAngle(AXIS.set(0, 1, 0), face).premultiply(Q1.setFromAxisAngle(AXIS.set(Math.cos(way), 0, -Math.sin(way)), Math.max(tilt, 1.5) * f));
+    place.copy(HIPS).addScaledVector(UP.set(0, 1, 0).applyQuaternion(turn), -h * K);
+    // The tip stays where it stood. His weight draws the top towards him until he lets go, and then it falls away from him.
+    const v = clamp((t - TIPS - .06) / (CLANKS - TIPS - .06), 0, 1), jar = t > CLANKS ? .07 * Math.exp(-(t - CLANKS) * 7) * Math.abs(Math.sin((t - CLANKS) * 15)) : 0, off = yaw - side * 1.15, lean = .16 * seg(t, .16, TIPS), a = (Math.PI / 2 - .02) * v ** 2.3 - jar; this.over = v; this.by = seg(t, 0, .14);
+    FOOT.set(stood.x + (Math.sin(yaw) * .32 - Math.cos(yaw) * .3) * K, floor + .03 * v, stood.z + (Math.cos(yaw) * .32 + Math.sin(yaw) * .3) * K);
+    ALONG.set(Math.sin(off) * Math.sin(a) - Math.sin(yaw) * lean * (1 - v), Math.cos(a), Math.cos(off) * Math.sin(a) - Math.cos(yaw) * lean * (1 - v)).normalize();
+    this.staff.compose(W.copy(FOOT).addScaledVector(ALONG, TIP * K), Q1.setFromUnitVectors(Z1, ALONG), SIZE.setScalar(K));
+    // Both hands slide down the wood as he sinks, one above the other.
+    Q2.copy(turn).invert(); const slides = HELD - .5 * seg(t, .2, TIPS); for (const [i, up] of [[0, slides], [1, slides - .13]]) this.grips[i].copy(FOOT).addScaledVector(ALONG, up * K).sub(place).applyQuaternion(Q2).divideScalar(K);
+    return this;
+  }
+  /** What is drawn of the staff, where the hand would have it at `held`. */
+  drawn(held: THREE.Matrix4): THREE.Matrix4 {
+    if (this.by >= 1) return this.staff; held.decompose(W, Q1, SIZE); const { by } = this; AXIS.setFromMatrixPosition(this.staff); Q2.setFromRotationMatrix(M.extractRotation(this.staff)); return M.compose(W.lerp(AXIS, by), Q1.slerp(Q2, by), SIZE);
+  }
+  apply(J: Float32Array) {
+    const { t, f, side, h, hz } = this, set = (i: number, v: number) => { J[i] = v; }; for (const i of [OX, OZ, OW, RY, LY, HW]) J[i] = 0; const limp = seg(f, .1, .8), jar = t > KNEELS ? Math.exp(-(t - KNEELS) * 8) : 0;
+    // The fist lets go of nothing yet: it is still where he stood with it, until the staff goes by itself.
+    if (this.by < 1) { const g = staffWalk(0, 0, 0); set(GX, -.3); set(GY, g.y); set(GZ, g.z); set(GP, g.pitch); set(GW, 0); set(GO, 0); set(GR, 1 - this.by); }
+    const hit = seg(t, 0, .12) * (1 - seg(t, .2, .5)), sink = seg(t, .2, KNEELS + .1), knelt = seg(t, KNEELS - .16, KNEELS);
+    set(HY, h - HIP); set(TP, mix(-.22 * hit + .42 * sink + .16 * jar, .3, limp)); set(TY, side * (.75 * hit + .12 * sink) * (1 - limp)); set(TR, side * (.16 * hit + .16 * seg(t, KNEELS, TIPS + .1)) * (1 - .6 * limp)); set(HP, mix(-.4 * hit + .75 * sink + .25 * jar, .3, limp)); set(HW, side * .3 * seg(t, KNEELS, TIPS));
+    // Both knees go down where he stood, one a little before the other.
+    const [rh, rk] = legAt(.02 - hz, h - SOLE), [lh, lk] = legAt(-.14 - hz, h - SOLE), th = Math.acos(clamp((h - .06) / THIGH, -1, 1)), one = side > 0 ? 1 : .86, two = side > 0 ? .86 : 1;
+    set(RH, mix(mix(rh, -th * one, knelt), -.95, limp)); set(RK, mix(mix(rk, Math.PI / 2 + th, knelt), 1.35, limp)); set(LH, mix(mix(lh, -th * two, knelt), -.5, limp)); set(LK, mix(mix(lk, Math.PI / 2 + th, knelt), .95, limp)); set(RA, .9 * knelt * (1 - .5 * limp)); set(LA, .9 * knelt * (1 - .5 * limp));
+    // The arm on the wounded side flies back before it too goes to the staff. When he goes over they are flung out before him.
+    set(RX, mix(-1, -1.25, limp)); set(RZ, mix(-.15, -.2, limp)); set(RE, mix(-.9, -.5, limp)); set(LX, mix(.5 * hit - .5, -.85, limp)); set(LZ, mix(.2 + .8 * hit, .25, limp)); set(LE, mix(-.7, -.8, limp));
+    const lets = 1 - seg(t, TIPS, TIPS + .16); handTo(J, true, this.grips[0], lets, h); handTo(J, false, this.grips[1], seg(t, .16, .36) * lets, h);
+  }
+}

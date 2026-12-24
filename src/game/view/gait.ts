@@ -129,10 +129,11 @@ const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, 
 const pike = manner({ pike: 1 }, { jog: 1 }, 1.66); // his own march, with the pike across his body
 const sly = manner({ stalk: 1 }, { dash: 1 }, 1.66); // her own walk and run
 const giant = manner({ giant: 1 }, { giant: 1 }, 9); // his own walk, and he never runs
+const laden = manner({ heavy: 1 }, { jog: .35, heavy: .65 }, 1.81); // a keg on the back
 /** Under a ladder nobody floats along: heavy steps, close to the ground. */
 const hauler = manner({ heavy: .6, walk: .4 }, { jog: .55, heavy: .45 }, 1.81);
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
-const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, necromancer: burdened, troll: brute, zombie: dead };
+const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, powderGoblin: laden, necromancer: burdened, troll: brute, zombie: dead };
 
 /** People lengthen their stride and quicken it together as they speed up. */
 const reachAt = (clip: Clip, speed: number) => T.MathUtils.clamp(Math.sqrt(speed / clip.speed), .45, clip.most);
@@ -179,7 +180,7 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
   }
 }
 /** How long a person's steps are beside the recorded ones. The dead are in no hurry. */
-export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : 1);
+export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'zombie' ? 1.36 : type === 'troll' ? 1.2 : type === 'stealthGrappler' ? 1.22 : type === 'powderGoblin' ? .95 : 1);
 /** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
 export const sidestep = (way: number) => 1 - .55 * ss(Math.abs(Math.sin(way)), .2, .8);
 /** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. */

@@ -15,7 +15,7 @@ export function carriage(type: string, seed: number, pace: number, brake: number
   own.pitch = own.roll = own.wind = own.rock = own.wide = own.dip = own.nod = own.loll = own.warp = own.drag = own.stiff = own.drop = own.flat = own.limp = 0; own.bad = -1; own.swing = 1;
   const go = seg(pace, .3, 1.4), run = seg(pace, 1.3, 2.3), a = trait(seed, 1), b = trait(seed, 2), c = trait(seed, 3), d = trait(seed, 4);
   // Whoever comes heavily needs more to stop.
-  const heavy = type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake * Math.max(1, heavy - .2); own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
+  const heavy = type === 'siegeGiant' ? 2 : type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake * Math.max(1, heavy - .2); own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
   // The dead limp on into whatever they do next, for as long as the stride takes to fade. Dropped at once, the hips would jump back from the lurch.
   if (loaded && type !== 'zombie') return;
   if (type === 'orc' || type === 'orcbow') {
@@ -29,6 +29,14 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.drop = (.1 + .05 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = 1 * go;
     own.pitch += mix(.04, .52, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.09 + .16 * trait(seed, 7)) * go; own.rock = .1 * go;
     own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.24 + .4 * trait(seed, 9)); own.limp = .3 + .18 * trait(seed, 12); own.nod = mix(-.3, .3, trait(seed, 10));
+  } else if (type === 'siegeGiant') {
+    // All that weight goes over on to each foot in turn, the knee gives under it, and the head comes after.
+    own.pitch += .1 * go; own.nod = .3 * own.pitch; own.dip += .05 * go; own.wide = .06 * go; own.wind = .42 * go; own.rock = .44 * go; own.limp = .14 * go;
+  } else if (type === 'powderGoblin') {
+    // Bent double under the keg, on short wide steps.
+    own.pitch += 1 * go; own.nod = .7 * own.pitch; own.dip += .07 * go; own.wide = .05 * go; own.wind = .16 * go; own.rock = .34 * go; own.flat = .5 * run;
+  } else if (type === 'stealthGrappler') {
+    own.pitch += .1 * go + .16 * run; own.nod = .8 * own.pitch; own.wind = .2 * go + .25 * run; own.rock = .05 * go;
   } else if (TRAINED.has(type)) {
     own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run; own.dip -= .025 * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
     own.wind = (.14 + .12 * d) * go + .1 * run; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go + 1.1 * run; own.loll = (trait(seed, 5) - .5) * .14 * go;
