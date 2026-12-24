@@ -1912,6 +1912,31 @@ export class PeopleArt {
     const tips = (fate.driven ? 1.05 : .68) * Math.sin(PI * Math.min(1, u * 1.35)); PV.multiply(M3.makeRotationX(tips * Math.cos(fate.yaw))); if (!fate.driven) PV.multiply(M3.makeRotationZ(-tips * Math.sin(fate.yaw)));
     joint(M2, PV, 0, -0.05, 0, PI).scale(SV.set(1.02, 1, 0.8)); this.put('waist', M2, null); this.chunks(fate, 9, 0.95 * K);
   }
+  // These two stand outside draw, which must stay small enough for the browser to speed up.
+  private faces(feet: THREE.Matrix4, w: Walk, type: string, code: number, prog: number, ticks: number, flop: number, free: boolean, fences: boolean) {
+    // They may be told to face another way from one moment to the next. Let the body come round, unless it holds on to
+    // something, or did so until now. A blow still lands exactly where it is aimed.
+    const e = feet.elements, yaw = Math.atan2(e[8], e[10]) - (this.brawl?.turn ?? 0) /* that comes round by itself */, by = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw));
+    if (w.fresh || ticks > 30 || !free || !w.free) w.behind = w.spin = w.leads = 0;
+    else {
+      // Rolling on the ground is no turn: the heading of a lying body flips over by itself.
+      if (flop < .05 && comesRound(type, code, Math.abs(by), fences, ticks)) w.behind -= by;
+      const most = (code === ANIM.strike || code === ANIM.shoot) && prog < .56 ? PI * (1 - seg(prog, .3, .5)) : PI;
+      turnRound(w, ticks, most, type === 'siegeGiant' ? .034 : .13);
+      if (Math.abs(w.behind) > .01) feet = FACED.makeRotationY(w.behind * (1 - (this.brawl?.w ?? 0))).premultiply(feet); else w.behind = 0;
+    }
+    w.yaw = yaw; w.free = free;
+    return feet;
+  }
+  /** The clips of a pack fight take over the legs from however he stands or walks. */
+  private seized(brawl: import('./brawl.ts').Brawl, actor: NonNullable<PeopleArt["actors"][string]>, P: ArrayLike<number>, pelvis: number, strides: boolean, solved: boolean) {
+    const k = brawl.w, gait = this.gait; gait.act(brawl.feet, brawl.row, k, strides);
+    for (const [i, s] of [-1, 1].entries()) {
+      const r = s < 0, leg = LEG[i]; if (!solved) { joint(leg.thigh, R0, s * .105, pelvis + .01, 0, r ? P[RH] : P[LH], 0, s * (.05 + this.splay)); joint(leg.shin, leg.thigh, 0, -.41, 0, r ? P[RK] : P[LK]); leg.toe.copy(leg.heel.copy(actor.boot(leg.shin, r ? P[RA] : P[LA]))); }
+      gait.steps(r, leg, k);
+    }
+    return gait;
+  }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string, cutting = false, rail?: RailPose, fate?: Fate, grip?: ReturnType<typeof import('./bearPose.ts').struggle>) {
     const brawl = this.brawl; if (type === 'siegeGiant' || brawl) duel = undefined; // he does not fence: his blows are his own
@@ -1920,20 +1945,7 @@ export class PeopleArt {
     // Seconds since the last picture of this person, by the clock of the battle where there is one, so that neither the
     // speed of the replay nor a pause changes what is drawn.
     const ticks = tick ? Math.abs(tick - w.seen) : dt * 60, secs = ticks / 60;
-    if (this.recorded) {
-      // They may be told to face another way from one moment to the next. Let the body come round, unless it holds on to
-      // something, or did so until now. A blow still lands exactly where it is aimed.
-      const e = feet.elements, yaw = Math.atan2(e[8], e[10]) - (brawl?.turn ?? 0) /* that comes round by itself */, by = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)), free = !lift && !bar && !job && !fate;
-      if (w.fresh || ticks > 30 || !free || !w.free) w.behind = w.spin = w.leads = 0;
-      else {
-        // Rolling on the ground is no turn: the heading of a lying body flips over by itself.
-        if (flop < .05 && comesRound(type, code, Math.abs(by), !!duel, ticks)) w.behind -= by;
-        const most = (code === ANIM.strike || code === ANIM.shoot) && prog < .56 ? PI * (1 - seg(prog, .3, .5)) : PI;
-        turnRound(w, ticks, most, type === 'siegeGiant' ? .034 : .13);
-        if (Math.abs(w.behind) > .01) feet = FACED.makeRotationY(w.behind * (1 - (brawl?.w ?? 0))).premultiply(feet); else w.behind = 0;
-      }
-      w.yaw = yaw; w.free = free;
-    }
+    if (this.recorded) feet = this.faces(feet, w, type, code, prog, ticks, flop, !lift && !bar && !job && !fate, !!duel);
     // whatever weighs on them, they go down before it and lie flat, and only then are they pressed
     const squash = fate?.flat ? type === 'warg' ? 1 : clamp((1 - this.over / (LYING * scale)) / fate.flat, 0, 1) * ease((tick - (fate.pressed ?? -9)) / 9) : 0;
     if (fate && floor !== undefined && type !== 'warg') feet = fate.flat ? this.laid(feet, floor, fate, scale) : this.felled(feet, floor, fate, scale);
@@ -2195,14 +2207,7 @@ export class PeopleArt {
         }
       } else w.feet[0].x = w.feet[1].x = NaN;
     }
-    if (brawl && actor?.fine) { // the clips take over from however he stands or walks
-      const strides = !!gait, k = brawl.w; gait = this.gait; gait.act(brawl.feet, brawl.row, k, strides);
-      for (const [i, s] of [-1, 1].entries()) {
-        const r = s < 0, leg = LEG[i]; if (!solved) { joint(leg.thigh, R0, s * .105, pelvis + .01, 0, r ? P[RH] : P[LH], 0, s * (.05 + this.splay)); joint(leg.shin, leg.thigh, 0, -.41, 0, r ? P[RK] : P[LK]); leg.toe.copy(leg.heel.copy(actor.boot(leg.shin, r ? P[RA] : P[LA]))); }
-        gait.steps(r, leg, k);
-      }
-      solved = true;
-    }
+    if (brawl && actor?.fine) { gait = this.seized(brawl, actor, P, pelvis, !!gait, solved); solved = true; }
     if (!down) w.stance.hips = pelvis - HIP - P[HY];
     const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
     if (L.banner && !down) w.staff = jumped || !tick ? +(carries === 'pole') : clamp(w.staff + (carries === 'pole' ? ticks : -ticks) / 24, 0, 1);
