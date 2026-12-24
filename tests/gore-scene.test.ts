@@ -166,6 +166,12 @@ test('blood stays on the boulder: where it lay on them, and where the neck besid
     s.painter.dispose();
   }
 });
+test('a shield held up against a deck is not heard to fall before it does', () => {
+  for (const step of [3, 200]) { const r = battle('deck-road', 640); let held = 0, fell = 0;
+  for (const [id, d] of fallen(r)) { const slot = indexOf(r).slot.get(id)!, by = indexOf(r).wounds.get(id)!.findLast(w => w.last)!.by!; for (let t = d; t < d + 200; t += step) fateAt(r, id, t); const o = roofOver(r, slot, by, d, d + 200), knocks = fateAt(r, id, d + 200)!.cues.filter(c => c[1] === 'knock' && c[0] > d + 1).map(c => c[0]); if (!o) continue;
+    held++; if (o.crushed === undefined && o.gone !== undefined) { fell++; assert.deepEqual(knocks, [o.gone + 22], id); } else assert.deepEqual(knocks, [], `${id} at ${knocks.map(t => t - d)}, crushed ${o.crushed! - d}`); }
+  assert.ok(held > 2, `${held} held, ${fell} fell`); }
+});
 test('an empty helmet comes to lie on its open side and does not stand on its rim, on the ground and not in it, and does not bleed', async () => {
   const r = staged(1), [id, d] = fallen(r)[0], s = await studio(r); let pool = 9, was: Matrix4 | undefined, turn = 0;
   const m = s.at(d + 200).get(`${id} skullcap`)!.clone(), low = Math.min(...s.points('skullcap', m).map(p => p.y)), up = new Vector3().setFromMatrixColumn(m, 1).normalize().y;

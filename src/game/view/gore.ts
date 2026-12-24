@@ -27,7 +27,7 @@ export interface Fate {
   /** when a weight had come down as far as the limbs under it */ pressed?: number;
   /** when it hit the ground after a long drop */ landed?: number; /** sent flying by a club */ flung?: true; /** by a log that hangs on its ropes and never comes down on them */ hung?: true; /** how many the same weight had killed before, so that no two in a row go down alike */ nth?: number; /** what came off goes on with the blade or the club */ swung?: number; /** a bolt that carries what it hits along */ driven?: true;
   /** x, floor, z and heading at that moment */ at?: [number, number, number, number]; /** and where a long drop ended */ fell?: [number, number, number, number];
-  maul?: Maul; /** a deck over them is heard to creak */ groans?: true; /** or it never was over them */ aside?: true;
+  maul?: Maul; /** a deck over them is heard to creak */ groans?: true; /** the shield is still up against it, and has not been heard to fall */ board?: boolean; /** or it never was over them */ aside?: true;
   /** how high a part of a beast on four legs was, and how much bigger than a person it came from */ up?: number; size?: number; /** and how far to the left of its middle and ahead of it that was */ from?: [number, number];
   /** water that what comes off may land in */ moats?: Recording['scenario']['moats']; /** rock and masonry it may fly against */ walls?: Recording['scenario']['terrain']; /** x, z, tick and size of the splash of everything that did */ wash?: [number, number, number, number][];
   /** what is heard once a deck has come all the way down, in ticks after that */ falls?: Cue[]; /** the same end as it is while they still hold the deck up: whole. And with all that comes off, from when it had them down */ whole?: Fate; late?: Fate;
@@ -296,6 +296,11 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
   }
   // he may come down on his head and be a hand above the ground still: the ground is where he has sunk to a moment later
   if (f.fell && k.sunk !== r.frames.length && !(k.sunk && r.frames[k.sunk - 1].tick >= f.landed! + 24)) { k.sunk = r.frames.length; for (let t = f.landed!, end = Math.min(t + 24, r.frames[k.sunk - 1].tick); t <= end; t += 3) if (pose(r, slot, t, frameAt(r, t), P)) f.fell[1] = Math.min(f.fell[1], ground(r.bodies[slot].dims)); }
+  // a shield held up against a deck falls when that has gone, and not from the blow: see boardOver
+  if (f.falls && f.board !== false && tick >= down + 26) {
+    const roof = roofOver(r, slot, wound?.by ?? '', down, tick), knock = roof && f.board === undefined ? f.cues.findIndex(c => c[1] === 'knock' && c[0] > down + 1) : -1; if (knock >= 0) f.cues.splice(knock, 1);
+    f.board = f.board || knock >= 0; if (f.board && (roof?.crushed ?? roof?.gone) !== undefined) { f.board = false; if (roof!.crushed === undefined) f.cues.push([roof!.gone! + 22, 'knock', .34, .8]); }
+  }
   if (f.falls) return wood(r, f, slot, wound?.by ?? '', tick);
   return f.flat || m || f.cues.some(c=>c[1]==='maul') || parted(f) || f.neck !== undefined || Object.keys(f.broken).length ? f : undefined;
 }
