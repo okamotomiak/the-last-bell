@@ -44,3 +44,12 @@ test('bats dart: they hang and then go fast, keep out of each other, and whoever
   pace.sort((a, b) => a - b); const at = (u: number) => pace[Math.floor(u * pace.length)]; assert.ok(at(.95) > 4 * at(.2) && at(.95) > .045, `no darts: ${at(.2)} to ${at(.95)}`); assert.ok(close < all * .1, `${close} of ${all} one in another`);
   const d = ds[0], man = { ...r.bodies[0], side: 'home', type: 'archer', slot: 9 } as never; let met = 0; for (let t = 60; t < 480; t += 3) { d.draw(t); const c = d.joint('chest'), p = new Vector3(c.x, .82, c.z + .3), q = p.clone(); if (d.mounts.beset(man, p, new Quaternion(), 1.64, t)) met++; assert.ok(p.distanceTo(q) < 1e-9, 'his feet slide'); } assert.ok(met > 5);
 });
+test('a griffin pushes itself off for a fifth of a second with its feet on the ground, and folds its wrists on every upstroke', async () => {
+  const y = (t: number) => { const u = (t - 60) / 60; return u < 0 ? 0 : u < .5 ? 3.6 * u * u + .3 * u : 1.05 + 3.9 * (u - .5); }, r = flown('griffin', 300, t => ({ y: y(t), code: t < 60 ? 0 : 19.95 })), d = await drawn(r, 'griffin-1'); d.draw(55); const sole = d.joint('padL').y, stood = d.joint('pelvis').y;
+  let deep = 0, low = 9, off = 0, long = 0; for (let t = 60; t < 130; t++) { d.draw(t); const p = d.joint('pelvis').y; if (p < low) { low = p; deep = t; } if (!off && d.joint('padL').y > sole + .1) off = t; if (!off) long = Math.max(long, p); }
+  assert.ok(off - deep >= 17, `pushes ${off - deep} ticks`); assert.ok(long > stood + .28, `legs stretch to ${long} of ${stood}`);
+  let down = 0, up = 0, was = 0; for (let t = 150; t < 290; t += 2) {
+    d.draw(t); const b = d.joint('wingBL'), c = d.joint('wingCL'), tip = new Vector3(); let far = 0; d.skin((v, j) => { if (j === 'wingCL' && v.distanceTo(c) > far) { far = v.distanceTo(c); tip.copy(v); } });
+    const bend = c.clone().sub(b).angleTo(tip.sub(c)), y = b.y - d.joint('chest').y; if (t > 150) { if (y > was) up = Math.max(up, bend); else down = Math.max(down, bend); } was = y; }
+  assert.ok(up > 1.6, `on the way up the wrist bends ${up}, down ${down}`);
+});

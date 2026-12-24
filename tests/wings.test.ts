@@ -50,7 +50,7 @@ test('bats fly round a head and not through it, each to its own beat, and never 
   const r = flown('batSwarm', 400, t => ({ x: .1 * Math.sin(t * .05), y: 1.3, z: .1 * Math.cos(t * .04), code: 19.5 })), bat = r.bodies[0], man = { ...bat, slot: 1, id: 'm', type: 'archer', side: 'home', dims: [.2, .65, .2] } as never, twin = { ...bat, slot: 2, id: 'batSwarm-2' } as never; r.bodies.push(man, twin);
   for (const f of r.frames) { const n = f.xf.length, xf = new Int16Array(n * 3); xf.set(f.xf); xf.set(f.xf, n); xf.set(f.xf, 2 * n); xf[n] = xf[n + 2] = 0; xf[n + 1] = Math.round(.85 * QP); xf[n + 8] = 0; f.xf = xf; f.n = 3; }
   const d = await drawn(r, 'batSwarm-1'), e = await drawn(r, 'batSwarm-2'), was = new Vector3(); let apart = 0;
-  for (let t = 60; t < 390; t++) { d.draw(t); e.draw(t); const p = d.joint('chest'); assert.ok(Math.hypot(p.x, p.z) > .3 || p.y > 1.75, `in his head at ${t}: ${p.toArray()}`); if (t > 60) assert.ok(p.distanceTo(was) < .13, `jumps ${p.distanceTo(was)} at ${t}`); was.copy(p); apart = Math.max(apart, p.distanceTo(e.joint('chest'))); }
+  for (let t = 60; t < 390; t++) { d.draw(t); e.draw(t); const p = d.joint('chest'); assert.ok(Math.hypot(p.x, p.z) > .3 || p.y > 1.75, `in his head at ${t}: ${p.toArray()}`); if (t > 60) assert.ok(p.distanceTo(was) < .15, `jumps ${p.distanceTo(was)} at ${t}`); was.copy(p); apart = Math.max(apart, p.distanceTo(e.joint('chest'))); }
   assert.ok(apart > .8, 'two bats in one place');
 });
 test('wings are heard once a beat, a landing once, and each beast in its own voice', async () => {

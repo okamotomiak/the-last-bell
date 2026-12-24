@@ -91,8 +91,8 @@ function crowd(r: Recording, tick: number) {
 const luck = (slot: number, n: number, c: number) => { const h = Math.sin(slot * 127.1 + n * 311.7 + c * 74.7) * 43758.5453; return h - Math.floor(h); };
 /** A bat off its line: it hangs in one spot, beating, and darts to the next in a sixth of a second, never twice the same way. */
 function darts(slot: number, tick: number, out: T.Vector3) {
-  const every = 18 + slot * 3 % 8, t = tick / every + slot * .37, n = Math.floor(t), go = seg((t - n) * every, 0, 14), c = (k: number, far: number) => { const a = luck(slot, n, k) - .5, b = luck(slot, n + 1, k) - .5; return far * (a + (b - a) * go); };
-  return out.set(c(0, .78), c(1, .58) + .03 * Math.sin(tick * .5 + slot), c(2, .78));
+  const every = 18 + slot * 3 % 8, t = tick / every + slot * .37, n = Math.floor(t), go = seg((t - n) * every, 0, 13), c = (k: number, far: number) => { const a = luck(slot, n, k) - .5, b = luck(slot, n + 1, k) - .5; return far * (a + (b - a) * go); };
+  return out.set(c(0, .7), c(1, .54) + .03 * Math.sin(tick * .5 + slot), c(2, .72));
 }
 const far = new T.Vector3(), near = new T.Vector3(), mine = new T.Vector3(), other = new Float32Array(POSE);
 /** Where a bat is drawn: it darts about, keeps out of the way of the others, goes round a head instead of through it, and where it cannot go round, over it. */
@@ -101,11 +101,12 @@ function flits(r: Recording, slot: number, tick: number, all: number[], out: T.V
   for (const b of r.bodies) if (b && b.slot !== slot && b.type === 'batSwarm' && alive(b, tick) && pose(r, b.slot, tick, fi, other) && Math.hypot(other[0] - x, other[1] - y, other[2] - z) < 1.9) {
     near.set(other[0], other[1], other[2]).add(darts(b.slot, tick, far)); const d = mine.distanceTo(near); if (d > .95) continue; const by = .52 * (1 - seg(d, .1, .95)), a = (slot - b.slot) * 2.1; near.sub(mine).negate(); near.x += .12 * Math.sin(a); near.z += .12 * Math.cos(a); near.y += .1 * Math.sign(slot - b.slot); out.addScaledVector(near, by / (near.length() + .3));
   }
-  for (let i = 0; i < all.length; i += 4) {
-    const dx = x - all[i], dz = z - all[i + 2], d2 = dx * dx + dz * dz, h = out.y - all[i + 1]; if (d2 > 1.4 || h < -.6 || h > all[i + 3] + .9) continue;
-    const by = .95 * Math.exp(-d2 / .25) * seg(h, -.6, .1) * (1 - seg(h, all[i + 3] + .2, all[i + 3] + .9)), a = n + way * t * .06; out.x += Math.sin(a) * by; out.z += Math.cos(a) * by;
+  // Round a head its darts go to and fro along a ring, never across.
+  darts(slot, tick, far); for (let i = 0; i < all.length; i += 4) {
+    const h = y - all[i + 1], by = (1 - seg(Math.hypot(x - all[i], z - all[i + 2]), .35, 1.15)) * seg(h, -.6, .1) * (1 - seg(h, all[i + 3] + .3, all[i + 3] + 1)); if (by <= 0) continue;
+    const a = n + way * t * .012 + 1.9 * far.x, wide = .84 + .5 * far.z; out.x += (all[i] + Math.sin(a) * wide - out.x) * by; out.z += (all[i + 2] + Math.cos(a) * wide - out.z) * by;
   }
-  for (let i = 0; i < all.length; i += 4) { const d = Math.hypot(out.x - all[i], out.z - all[i + 2]), top = all[i + 1] + all[i + 3] + .42; if (d < .85 && out.y < top) out.y += (top - out.y) * (1 - seg(d, .45, .85)) * seg(out.y - all[i + 1], -.6, .4); }
+  for (let i = 0; i < all.length; i += 4) { const d = Math.hypot(out.x - all[i], out.z - all[i + 2]), top = all[i + 1] + all[i + 3] + .38; if (d < .75 && out.y < top) out.y += (top - out.y) * (1 - seg(d, .25, .75)) * seg(out.y - all[i + 1], -.6, .4); }
   return out;
 }
 const p0 = new T.Vector3(), p1 = new T.Vector3(), p2 = new T.Vector3();
