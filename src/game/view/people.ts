@@ -266,9 +266,9 @@ export const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1)
 export interface Walk { /** 1 with shield and weapon slung on the back, 0 with both in hand, and between on the way */ slung: number; /** How far the shield is held out of the way of the own weapon. */ aside: number; /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
       shows in the legs and how much above them. told: the painter reads the first of these from the recording, so they are not to be counted here. */ told?: boolean; phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
-  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; short: number; yaw: number; lies: number; gives: number; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; /** a shield locked with others: how far, and where and how it is held */ shut: Float32Array; free: boolean; /** how they stood when last seen alive */ stance: Stance }
-export const newWalk = (): Walk => ({ slung: 0, aside: 0, task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0],
-  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, gives: 0, along: 0, behind: 0, spin: 0, shut: new Float32Array(6), free: false, stance: newStance(N), clear: new Float32Array(12) });
+  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; short: number; yaw: number; lies: number; gives: number; /** how far each hand is held out with nothing to do beside a load */ spare: [number, number]; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; /** a shield locked with others: how far, and where and how it is held */ shut: Float32Array; free: boolean; /** how they stood when last seen alive */ stance: Stance }
+export const newWalk = (): Walk => ({ slung: 0, aside: 0, task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0, 0],
+  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, gives: 0, spare: [0, 0], along: 0, behind: 0, spin: 0, shut: new Float32Array(6), free: false, stance: newStance(N), clear: new Float32Array(12) });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [.02, -.55, -.18], captain: [.02, -.55, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
   mason: [-.05, -.62, -.16], crew: [-.05, -.62, -.16], archer: [-.14, -.68, .17], bowman: [-.14, -.68, .17], orcbow: [-.14, -.68, .2] };
@@ -593,7 +593,10 @@ function gives(e: ArrayLike<number>, w: Walk, ticks: number, seed: number, shiel
   const lay = .45 * seg(1 - tall, .35, .75); k(RH, mix(-.12, lay - 1.42 - .1 * s, back)); k(LH, mix(-.05, lay - 1.32 + .1 * s, back)); k(RK, mix(.5, 2, back)); k(LK, mix(.25, 1.85, back)); // the legs go down as the back does
   if (!shield) { k(LX, mix(-1.3, -.95, back)); k(LZ, .85); k(LE, -.5); }
   k(RX, mix(-.6, -1, back)); k(RE, -.7);
-  if (w.gives < had || w.fresh) return;
+  if (w.gives < had || w.fresh) { // on his way up again the hands leave the place they sank to bit by bit
+    if (!w.fresh && w.pose[GR]) { J[GY] = mix(J[GY], w.pose[GY], by); J[GZ] = mix(J[GZ], w.pose[GZ], by); }
+    return;
+  }
   // the ground does not wait for him, and what he holds in front of him sinks with him instead of meeting his face
   const P = w.pose, sat = P[HY], bent = P[TP]; for (const i of FOLDS) P[i] += (J[i] - P[i]) * by * (1 - Math.exp(-ticks / 5)); if (P[GR]) { P[GY] = J[GY] = P[GY] + 3 * (P[HY] - sat); P[GZ] = J[GZ] = P[GZ] + .5 * Math.max(0, P[TP] - bent); }
 }
@@ -775,8 +778,10 @@ function fromRung(over: OverPose, a: Ascent, right: boolean, scale: number) {
   T.lerp(V1.set(right ? -.165 : .165, gripStep(a, right), 0).applyMatrix4(GM), 1 - k); T.y += .09 * scale * Math.sin(PI * k);
 }
 
-/** Shield and weapon go to the back and come off it in the hands, at the pace of an arm. */
-function sling(w: Walk, goal: number, ticks: number) { w.slung = clamp(goal, w.slung - ticks / 34, w.slung + ticks / 28); }
+/** Shield and weapon go to the back and come off it in the hands, at the pace of an arm. In the last part the hand alone has the longest way: slow is how fast that goes. */
+function sling(w: Walk, goal: number, ticks: number, slow: number) {
+  for (; ticks > 0 && w.slung !== goal; ticks--) { const by = Math.min(1, ticks) * (w.slung > FOUND ? slow : 1); w.slung = clamp(goal, w.slung - by / 34, w.slung + by / 28); }
+}
 /** Slung further than this the shield lies on the back and the hand is on its way to it. Below that the hand has it, and pulls it round. */
 const FOUND = .72;
 /** Where the shield is: before the body or, slung, on the back. Between them it goes round by the left side, never through the ribs. */
@@ -795,6 +800,8 @@ function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise
 function handOf(upper: THREE.Matrix4, bend: number) { return V1.set(0, -FA, 0).applyMatrix4(joint(M2, upper, 0, -UA, 0, bend)).applyMatrix4(INV.copy(PV).invert()); }
 /** The arm with nothing to carry is held out from the side against the weight on the other shoulder. How much of the recorded swing it keeps. */
 function offLoad(upper: THREE.Matrix4, chest: THREE.Matrix4, s: number, shoulder: number, free: number) { joint(M2, chest, s * shoulder, .48, 0, -.12, 0, s * .85); turnArm(upper, free, M2); return 1 - .5 * free; }
+/** How far that is by now. It does not sink all at once when the load goes. */
+function idle(w: Walk, side: number, grasp: Hold | undefined, ticks: number) { return w.spare[side] = Math.max(grasp ? grasp.spare(side) : 0, w.spare[side] - ticks / 12); }
 /** Puts T where the left hand holds the shield. On the back it is taken by the rim over the shoulder, and the hand slips down to the grip as it comes round. */
 function onBoard(upper: THREE.Matrix4, bend: number, slung: number, depth: number) {
   const back = seg(slung, .3, FOUND), u = seg(slung, FOUND, 1); T.set(-.22 * back, .16 * back, -depth * (1 - back)).applyMatrix4(SH).applyMatrix4(INV.copy(PV).invert()); if (!u) return;
@@ -1280,8 +1287,8 @@ const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axem
  *  Of someone bent forward it slides up and round towards the other hip: straight along him it would stick out behind him like a tail. */
 export function bowOnBack(back = PV) { const e = back.elements, bent = seg(-e[9] / Math.hypot(e[8], e[9], e[10]), .3, .75); return joint(M3, back, -.11, .16 + .2 * bent, -.2, -1.94 - .35 * bent, -PI / 2); }
 const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
-/** Whoever runs up to somebody and strikes at once has to stop his own weight first: the chest stays back over the boot that brakes. */
-const checks = (code: number, w: Walk) => code === ANIM.strike ? .55 * w.sway[3] : 0;
+/** Whoever runs up to somebody and strikes at once has to stop his own weight first: the chest goes back over the boot that brakes, in some ticks, and comes up again when the next blow follows at once. */
+const checks = (code: number, w: Walk, ticks: number) => w.sway[4] += ((code === ANIM.strike ? .55 * w.sway[3] : 0) - w.sway[4]) * (1 - Math.exp(-ticks / 4));
 /** How far the arms and the weapon of someone thrown down alive lie on the ground. He may be stood up again in a tenth of a second:
     they come after him instead of whipping round, from the way he lay: someone upright lies no way at all. */
 function lie(w: Walk, to: number, ticks: number, e: ArrayLike<number>) {
@@ -1295,7 +1302,7 @@ function turnRound(w: Walk, ticks: number, most: number) {
 }
 /** How closely the drawn pose keeps up: exact while something lands, looser between blows, so that nothing jumps when a blow is broken off.
     After a blow that went home the weight comes back over about a third of a second. */
-const keen = (code: number, p: number, d: Duel) => (p = d.after ?? p, 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + (d.cut ? 60 * (1 - seg(d.since!, 9, 21)) : 0) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' && !d.paw ? 0 : 1) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0));
+const keen = (code: number, p: number, d: Duel) => (p = d.after ?? p, 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + (d.cut ? 60 * (1 - seg(d.since!, 9, 21)) : 0) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' && !d.paw ? 0 : 1 - (d.hurt ?? 0)) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0));
 function cover(pose: Float32Array) {
   joint(boardTarget, R0, pose[BX], pose[BY], pose[BZ], pose[BP], pose[BW]);
   SH.decompose(O, boardQ, SV);
@@ -1946,7 +1953,7 @@ export class PeopleArt {
         const firm = DOWN[0] + DOWN[1]; let low = loose ? 0 : Math.min(SOLE[0], SOLE[1]);
         if (low > 0) low *= 1 - jogShare(w.shares) * weight;
         if (firm && planted) low = mix(low, (SOLE[0] * DOWN[0] + SOLE[1] * DOWN[1]) / firm, Math.min(1, firm));
-        pelvis -= low *= 1 - this.slack; joint(PV, R0, 0, pelvis, 0, P[TP] - checks(code, w), P[TY], P[TR]);
+        pelvis -= low *= 1 - this.slack; joint(PV, R0, 0, pelvis, 0, P[TP] - checks(code, w, ticks), P[TY], P[TR]);
         const up = T.setFromMatrixColumn(R0, 1).multiplyScalar(-low); gait?.lift(up);
         solved = true;
         // Between two steps, or half way between two walks, neither boot may count as standing while one is still on the ground. That one holds.
@@ -1970,8 +1977,8 @@ export class PeopleArt {
     }
     if (!down) w.stance.hips = pelvis - HIP - P[HY];
     const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
-    sling(w, over ? 1 - over.armed : +stowed, jumped || !tick ? 99 : ticks);
-    if (this.rehearsing) { w.task = -1; shut(w, lock, secs, anew); return; }
+    sling(w, over ? 1 - over.armed : +stowed, jumped || !tick ? 99 : ticks, over ? 1 : .6);
+    if (this.rehearsing) { w.task = -1; w.spare.fill(0); shut(w, lock, secs, anew); return; }
     if (halved && fate) {
       // The legs hang from the feet and the chest from PV, so the cut is just PV leaving.
       const e = R0.elements, u = clamp((tick - fate.tick) / 32, 0, 1), a = (fate.at?.[3] ?? Math.atan2(e[8], e[10])) + fate.yaw, far = (fate.driven ? 2.1 : 1.15) * K * (1 - (1 - u) ** 2);
@@ -2167,7 +2174,7 @@ export class PeopleArt {
       // goes where that goes. An arm that is caught or cut has nothing left to swing with.
       const kept = r ? L.right : L.bow || holding, swing = caught || sleeve || (!r && holding) ? undefined : gait;
       // Every zombie reaches out in its own way, somewhere between the recorded one and the old stagger.
-      const idles = grasp ? grasp.spare(r ? 0 : 1) : 0; let share = idles ? offLoad(M1, PV, s, shoulder, idles) * (1 - clamp(held, 0, 1)) : kept && CARRIED[type] && held < .99 && (grasp || code !== ANIM.carry) ? 0 : (1 - clamp(held, 0, 1)) * (type === 'zombie' ? .1 + .5 * (seed * (r ? 311 : 173) % 1) : 1);
+      const idles = idle(w, r ? 0 : 1, grasp, ticks); let share = idles ? offLoad(M1, PV, s, shoulder, idles) * (1 - clamp(held, 0, 1)) : kept && CARRIED[type] && held < .99 && (grasp || code !== ANIM.carry) ? 0 : (1 - clamp(held, 0, 1)) * (type === 'zombie' ? .1 + .5 * (seed * (r ? 311 : 173) % 1) : 1);
       if (swing && !share && held < .99) {
         const sore = ws.some(w => w.part === arm && w.tick <= tick), easy = w.high * w.gait * (1 - held), by = (r ? -1 : 1) * swing.swing * .42, [x, y, z] = CARRIED[type]!;
         const tilt = sore ? 0 : (x + by - (r ? P[RX] : P[LX])) * easy;
