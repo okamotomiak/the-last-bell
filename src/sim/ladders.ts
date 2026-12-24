@@ -63,7 +63,7 @@ export class Ladders {
   }
   // ---- over one wall and on to the next ----
   /** Where a ladder that is already up leads out of this ground, but not yet to the bell. */
-  private halfway(comp: number, me?: Ladder) { const W = this.us.war; return this.list.filter(o => o !== me && o.spot && !o.spot.flat && W.comp[o.spot.a] === comp && !W.open[1][o.spot.b]); }
+  private halfway(comp: number, me?: Ladder) { const W = this.us.war; return this.list.filter(o => o !== me && o.spot && !o.spot.flat && (o.state !== 'up' || o.link) && W.comp[o.spot.a] === comp && !W.open[1][o.spot.b]); }
   /** Begins to take l over the wall next to o. */
   private start(l: Ladder, o: Ladder) {
     const S = this.sim, n = S.nav, s = o.spot!, L = l.b.dims[1], g = s.via[3], span = Math.hypot(g[0] - s.foot[0], g[2] - s.foot[2]); let best: Haul | null = null, bc = 1e9;
