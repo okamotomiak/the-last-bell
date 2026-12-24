@@ -95,7 +95,7 @@ function gate(house = false) {
 }
 
 // The trigger operates the gate. The occupant can also escape via a breach.
-function pen(k:Animal) {
+function pen(k:Animal,name:string,xs=[0]) {
   const {pieces,fastenings} = gate();
   // Open rails leave sight lines to the occupant. Each can break independently.
   const rear: Piece[] = [-1,1].map((sign,i)=>({
@@ -111,13 +111,14 @@ function pen(k:Animal) {
     pieces.push(bar);
     for(const end of ends) fastenings.push({id:bar.id+'-'+end.id,a:end.id,b:bar.id,kind:'iron'});
   }
-  const occupant = withGear({id:'plank-1',kind:'plank',x:0,y:0,z:-2,yaw:0},k);
-  occupant.y=occupant.cut![1]/2;
+  // The tripwire is plank-2, whoever else is in there comes after it.
+  const inside = xs.map((x,i)=>withGear({id:'plank-'+(i?i+2:1),kind:'plank',x,y:0,z:-2,yaw:0},k));
+  for(const p of inside) p.y=p.cut![1]/2;
   const line = withGear({id:'plank-2',kind:'plank',x:0,y:.035,z:2.5,yaw:0},'trip');
   line.cut![0]=5;
   line.gear!.cords=[{to:pieces[0].id}];
-  pieces.push(occupant,line);
-  return plan(k==='dog'?'War dog pen':'Bear pen',pieces,fastenings);
+  pieces.push(...inside,line);
+  return plan(name,pieces,fastenings);
 }
 
 export function starterPlans() {
@@ -129,8 +130,9 @@ export function starterPlans() {
     { icon: 'grate', plan: suspended('drop'), hint: 'One tripwire lowers both ends of the loaded deck at once.' },
     { icon: 'plank', plan: logRamp(), hint: 'Stand it beside the path, with the tripwire where raiders come from.' },
     { icon: 'gate', plan: gate(true), hint: 'A chain over two pulleys lowers a stone as the panel rises. Leave room behind it.' },
-    { icon: 'shop-dog', plan: pen('dog'), hint: 'A raider trips the gate. The dog bites either side or flees if nobody is in reach.' },
-    { icon: 'shop-bear', plan: pen('bear'), hint: 'Face the gate toward the enemy. The bear attacks either side or runs away without a target.' },
+    { icon: 'shop-dog', plan: pen('dog','War dog pen'), hint: 'A raider trips the gate. The dog bites either side or flees if nobody is in reach.' },
+    { icon: 'shop-dog', plan: pen('dog','War dog kennel',[0,-.75,.75]), hint: 'One tripwire frees three dogs. They hunt as a pack, beasts first, and spare your people.' },
+    { icon: 'shop-bear', plan: pen('bear','Bear pen'), hint: 'Face the gate toward the enemy. The bear attacks either side or runs away without a target.' },
     { icon: 'bridge', plan: counterweightBridge(), hint: 'Place the hinge at the bank. A guard or mason can lower it once and raise it once.' },
   ];
 }

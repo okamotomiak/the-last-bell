@@ -36,9 +36,9 @@ for (const { plan } of starterPlans()) {
   });
 }
 
-test('all ten plans can be assembled with ordinary stock, one operation at a time', () => {
+test('all eleven plans can be assembled with ordinary stock, one operation at a time', () => {
   const all = starterPlans();
-  assert.equal(all.length,10);
+  assert.equal(all.length,11);
   for (const {plan} of all) {
     assert.ok(plan.pieces.length > 1);
     const expected = read(plan);

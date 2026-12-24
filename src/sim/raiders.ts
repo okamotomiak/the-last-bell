@@ -12,6 +12,7 @@ import type { Engine, Lane } from './engines.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { fist } from './limbs.ts';
 import { airborne } from './air.ts';
+import { large } from './morale.ts';
 import { mounted } from './saddle.ts';
 import { irregular, sap, unseen } from './irregulars.ts';
 import { covers, pikeBrain } from './pikes.ts';
@@ -124,7 +125,8 @@ export class War {
   }
   /** Captains settle nerves around them. Everyone calms down slowly by themselves. */
   private steady() {
-    for (const u of this.us.list) { if (u.b.gone) continue; if (u.side === 'home') { u.stress = Math.max(0, u.stress - 0.01); continue; } const led = this.us.led(u); if (led) u.mem.led = this.sim.tick; u.stress = Math.max(0, u.stress - (led ? 0.12 : 0.007)); }
+    const big = this.us.list.filter(o => o.side === 'raid' && large(o) && able(o));
+    for (const u of this.us.list) { if (u.b.gone) continue; if (u.side === 'raid' && big.some(o => o !== u && Math.hypot(o.x - u.x, o.z - u.z) < 6)) u.mem.big = this.sim.tick; if (u.side === 'home') { u.stress = Math.max(0, u.stress - 0.01); continue; } const led = this.us.led(u); if (led) u.mem.led = this.sim.tick; u.stress = Math.max(0, u.stress - (led ? 0.12 : 0.007)); }
   }
 
   // ---- the breach ----

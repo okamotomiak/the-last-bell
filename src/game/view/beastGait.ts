@@ -221,7 +221,7 @@ export class PawTrack {
       w.since = s[o + 7];
       if (s[o + 1]) {
         const q = clamp((s[o] - s[o + 2]) / (1 - s[o + 2]), 0, 1), e = q * q * (3 - 2 * q);
-        w.x = lerp(s[o + 3], s[o + 5], e); w.z = lerp(s[o + 4], s[o + 6], e); w.air = q; w.stand = 0; w.left = clamp(s[o + 2] / duty, 0, 1); w.yaw = s[o + 8] + turnBy(s[o + 9] - s[o + 8]) * e;
+        w.x = lerp(s[o + 3], s[o + 5], e); w.z = lerp(s[o + 4], s[o + 6], e); w.air = q; w.stand = 0; w.left = clamp(s[o + 2] / duty, 0, 1); w.yaw = s[o + 8] + (turnBy(s[YAW] - s[o + 8]) + turnBy(s[o + 9] - s[YAW])) * e; // by way of the body: more than half a turn in one step would go the wrong way round
       } else { w.x = s[o + 3]; w.z = s[o + 4]; w.air = -1; w.stand = clamp(s[o] / duty, 0, 1); w.yaw = s[o + 8]; }
     }
     return out;

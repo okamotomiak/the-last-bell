@@ -11,8 +11,8 @@ import { RAPIER } from './lab.ts';
 import { watch } from './over-wall.lab.ts';
 
 export const staged = (i: number) => goreScene(new Show({}), String(i)).make();
-export function battle(yard: string, ticks: number): Recording {
-  const { id, bp, scenario } = JSON.parse(readFileSync(new URL(`./${yard}.json`, import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
+export function battle(yard: string, ticks: number, seed?: number): Recording {
+  const { id, bp, scenario } = JSON.parse(readFileSync(new URL(`./${yard}.json`, import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, seed ? { ...bp, seed } : bp, sc, {});
   for (let i = 0; i < ticks && !sim.ended; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free(); return r;
 }
 export async function studio(r: Recording) {

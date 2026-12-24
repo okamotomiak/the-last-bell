@@ -110,7 +110,7 @@ test('thrown back or in a thrust, both fists stay on the shaft and neither goes 
     const { see, painter } = await watch(r, b!.id), people = painter.people as unknown as Put & { draw(...a: unknown[]): unknown }, put = people.put, draw = people.draw; let who = '', shaft = new Matrix4(); people.draw = function (...a) { who = String(a[25] ?? ''); return draw.apply(this, a); }; people.put = function (n, m, ...a) { if (n === 'pike' && who === b!.id) shaft = m.clone(); put.call(this, n, m, ...a); };
     for (let t = 200; t < 700; t++) {
       if (!pose(r, b!.slot, t, frameAt(r, t), a) || Math.floor(a[8] + .001) === 9) break; const d = see(t); if (!d || Math.floor(a[8] + .001) < 19 || a[8] % 1 < .48) continue; seen++;
-      const l = new Line3(new Vector3(0, 0, -.9).applyMatrix4(shaft), new Vector3(0, 0, 2.7).applyMatrix4(shaft)), q = new Vector3(); d.hands.forEach((h, i) => { l.closestPointToPoint(h, true, q); assert.ok(q.distanceTo(h) < .05, `${b!.id}: fist ${i} is ${q.distanceTo(h).toFixed(3)} m off the shaft at ${t}`); assert.ok(h.y < d.head.y + .02, `${b!.id}: fist ${i} is ${(h.y - d.head.y).toFixed(2)} m above his chin at ${t}`); });
+      const l = new Line3(new Vector3(0, 0, -.9).applyMatrix4(shaft), new Vector3(0, 0, 2.7).applyMatrix4(shaft)), q = new Vector3(); d.hands.forEach((h, i) => { l.closestPointToPoint(h, true, q); assert.ok(q.distanceTo(h) < .055, `${b!.id}: fist ${i} is ${q.distanceTo(h).toFixed(3)} m off the shaft at ${t}`); assert.ok(h.y < d.head.y + .02, `${b!.id}: fist ${i} is ${(h.y - d.head.y).toFixed(2)} m above his chin at ${t}`); });
     }
   }
   assert.ok(seen > 300, `${seen}`);

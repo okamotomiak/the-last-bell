@@ -184,7 +184,8 @@ function hardwareHint(g: Gear) {
     case 'bow': return g.fireBolt ? 'One fire bolt. Can light wood or spilled oil on impact.' : 'Fires one bolt when the cord pulls. Reloads free between raids.';
     case 'pitch': return 'Tips or breaks to spill oil. A flame can light the slick.';
     case 'water': return 'Tips or breaks to put out nearby fires.';
-    case 'dog': case 'bear': return 'Once loose, it attacks the nearest person it can see and reach on either side. With nobody nearby, it runs away.';
+    case 'dog': return 'Once loose, it attacks the nearest person it can see and reach on either side. Two or more loose dogs close together form a pack: they go for beasts first and spare your people.';
+    case 'bear': return 'Once loose, it attacks the nearest person it can see and reach on either side. With nobody nearby, it runs away.';
   }
 }
 /** What moves together with the selected piece, and the way in and out of that. */
