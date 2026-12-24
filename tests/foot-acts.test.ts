@@ -134,3 +134,13 @@ test('the giant bends for a stone from where his arms are', async () => {
   let most = 0; const was: Vector3[] = []; await drawn('siegeGiant', 90, t => t < 50 ? [0, ANIM.move, 0] : [0, ANIM.wall, (t - 50) / 130], (t, w) => { J.set(w.pose); [true, false].forEach((r, i) => { const at = hand(r); if (t >= 50 && t < 60) most = Math.max(most, at.distanceTo(was[i])); was[i] = at; }); }, 2.36);
   assert.ok(most < .14, `a hand goes ${(most * 2.36).toFixed(2)} m in a tick`);
 });
+
+test('the necromancer rings on flat feet, no two swings alike, and leans on the staff with both hands when he has done', () => {
+  const far: number[] = []; let was = 0, top = 0, sole = 0; for (let p = .24; p < .72; p += .004) { act('necromancer', ANIM.wall, p); const y = J[TY]; if (y * was < 0) { far.push(top); top = 0; } top = Math.max(top, Math.abs(y)); was = y; sole = Math.max(sole, Math.abs(J[RH] + J[RK] + J[RA]), Math.abs(J[LH] + J[LK] + J[LA])); }
+  assert.ok(sole < .02, `a sole is ${sole.toFixed(2)} off level`); assert.ok(Math.abs(far[1] - far[2]) > .06, `the swings: ${far.map(x => x.toFixed(2))}`);
+  act('necromancer', ANIM.wall, .85); const off = hand(false).distanceTo(new Vector3(J[GX], J[GY], J[GZ])); assert.ok(off < .3, `the left hand is ${off.toFixed(2)} from the right`); assert.ok(J[TP] > .25, 'bent over it');
+});
+test('one of the dead takes its first steps without a spring in them, a leg after it', async () => {
+  const { Rises, RISE, LIMPS } = await import('../src/game/view/rises.ts'), { own } = await import('../src/game/view/gait.ts'), { carriage } = await import('../src/game/view/carriage.ts'), lay = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], at = (t: number) => { carriage('zombie', .3, 2, 0, false); const r = new Rises(); r.at(t, lay, 0, 0); r.strides(); return { ...own }; };
+  const first = at(200), later = at(LIMPS); assert.ok(RISE < 200 && first.drag > later.drag + .1 && first.drop > later.drop + .02, `drags ${first.drag.toFixed(2)} and later ${later.drag.toFixed(2)}`);
+});

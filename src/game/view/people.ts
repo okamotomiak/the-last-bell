@@ -9,7 +9,7 @@ import type { Beset } from './wings.ts';
 import { flung, lets } from './unhorsed.ts';
 import { shortens, streams, swordOut, STUB, type Part } from './lance.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
-import { SWINGS, WICK, cane } from './footPoses.ts';
+import { SWINGS, WICK, astraddle, cane } from './footPoses.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, stepOf, tread, type Foot, type Noise } from './gait.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
@@ -1724,7 +1724,7 @@ export class PeopleArt {
     return feet;
   }
   private mine = '';
-  /** What a troll has lost while it fought on. */ maimed: readonly Loss[] = []; /** How one without a leg goes down that dies. */ low?: { apply(J: Float32Array): void; /** how far its limbs already ease into what they do next, as anybody's do */ loose?: number; /** what he carried, once it goes its own way, and how far that has gone */ drawn?(held: THREE.Matrix4): THREE.Matrix4; over?: number }; /** Whether he already lay on the ground when he was killed. */ lay = false;
+  /** What a troll has lost while it fought on. */ maimed: readonly Loss[] = []; /** How one without a leg goes down that dies. */ low?: { apply(J: Float32Array): void; /** what it does to his recorded walk */ strides?(): void; /** how far its limbs already ease into what they do next, as anybody's do */ loose?: number; /** what he carried, once it goes its own way, and how far that has gone */ drawn?(held: THREE.Matrix4): THREE.Matrix4; over?: number }; /** Whether he already lay on the ground when he was killed. */ lay = false;
   private torn(part: string) { return this.maimed.some(l => l.off === part); }
   private raw(m: THREE.Matrix4, part = '') {
     this.put('stump', m, this.gore ? null : CLOSED); if (!this.mine) return; if (!this.torn(part)) part = ''; let at = STUMPS.get(this.mine + part); if (!at) STUMPS.set(this.mine + part, at = { x: 0, y: 0, z: 0, tick: 0 });
@@ -1917,7 +1917,7 @@ export class PeopleArt {
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m || this.mauled !== undefined, root.elements[9] / scale);
     if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies, this.roof, scale, !!L.shield);
     if (down && this.low) this.low.apply(J);
-    this.splay = down ? flung(fate?.flung || m || squash ? 0 : 1) : this.astride ? .44 : 0;
+    this.splay = down ? flung(fate?.flung || m || squash ? 0 : 1) : this.astride ? .44 : astraddle(type, code, prog);
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : hulk(type) ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     const over = job && 'apply' in job ? job as OverPose : undefined;
@@ -2093,7 +2093,7 @@ export class PeopleArt {
         w.sway[i] += (goal - w.sway[i]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
       }
       w.sway[3] += ((able ? clamp((w.pace - speed / K) * .9, 0, 1) : 0) - w.sway[3]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
-      carriage(type, seed, w.pace, w.sway[3], !walks || code !== ANIM.move || !!raise);
+      carriage(type, seed, w.pace, w.sway[3], !walks || code !== ANIM.move || !!raise); this.low?.strides?.();
       if (w.striding) {
         gait = this.gait;
         gait.pose(R0, w.phase, w.pace, w.shares, stepOf(seed, type) * w.short, name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
@@ -2107,7 +2107,7 @@ export class PeopleArt {
           const r = s < 0, leg = LEG[r ? 0 : 1];
           // A stride in full swing leaves nothing of the ordinary legs. Otherwise each part hangs from the one before as eased.
           const plain = weight <= .999;
-          if (plain) joint(leg.thigh, R0, s * 0.105, pelvis + 0.01, 0, r ? P[RH] : P[LH], 0, s * 0.05);
+          if (plain) joint(leg.thigh, R0, s * 0.105, pelvis + 0.01, 0, r ? P[RH] : P[LH], 0, s * (0.05 + (down || this.astride ? 0 : this.splay)));
           gait?.ease(leg.thigh, r ? 'thR' : 'thL');
           if (plain) joint(leg.shin, leg.thigh, 0, -0.41, 0, r ? P[RK] : P[LK]);
           gait?.hang(leg.shin, r ? 'shR' : 'shL', leg.thigh, r ? 'thR' : 'thL');

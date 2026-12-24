@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp, wrap } from '../../sim/math.ts';
 import { joint } from './engines.ts';
+import { ANIM } from '../../sim/tune.ts';
 import { HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, reach } from './people.ts';
 
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -171,15 +172,19 @@ export function staffWalk(gait: number, amp: number, stride: number) {
   const quick = seg(amp, .3, .55); /* it is down before he has stopped */ amp = seg(amp, .05, .35); const u = ((gait / (2 * Math.PI) + .32) % 1 + 1) % 1, on = u < .6, v = on ? 0 : (u - .6) / .4, e = v * v * (3 - 2 * v), far = .3 + .2 * amp /* so that he does not walk up to his own hand */, z = far + amp * stride * (on ? .3 - u : mix(-.3, .3, e)), lift = on ? 0 : .17 * Math.sin(v * Math.PI) * quick, hz = far + .02 + .35 * (z - far), lean = clamp((hz - z) / LONG, -.6, .6); cane.u = u;
   return { y: LONG * Math.sqrt(1 - lean * lean) + lift, z: hz, pitch: -Math.acos(lean) };
 }
-const RING: Rows = [[0, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0], [.12, .68, -.02, .34, 0, 0, .2, -.16, 0, .22, 0], [.2, .77, .02, .04, 0, 0, -.1, -.2, 0, .24, 0], [.5, .74, .02, .14, 0, 0, .05, -.2, 0, .24, 0], [.74, .72, .02, .16, 0, 0, .05, -.2, 0, .24, 0], [.82, .81, .06, -.2, .2, 0, -.45, -.2, 0, .24, 0], [.92, .81, .06, -.16, .2, 0, -.35, -.2, 0, .24, 0], [1, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0]];
+const RING: Rows = [[0, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0], [.12, .68, -.02, .34, 0, 0, .2, -.14, 0, .16, 0], [.2, .75, .02, .06, 0, 0, -.1, -.14, 0, .18, 0], [.5, .73, .02, .16, 0, 0, .05, -.14, 0, .18, 0], [.72, .7, .02, .24, 0, 0, .15, -.14, 0, .18, 0], [.82, .68, .04, .38, 0, 0, .3, -.14, 0, .18, 0], [.92, .75, .03, .24, 0, 0, .2, -.12, 0, .16, 0], [1, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0]];
+/** No two swings alike: he heaves it one way and it is only half let go the other, and the last ones are tired. */
+const HEAVE: Rows = [[0, 1], [.2, .85], [.33, 1.12], [.46, .92], [.59, 1.1], [.72, .7], [1, .6]];
+/** How far each leg is out to its side while he rings. */
+export const astraddle = (type: string, code: number, p: number) => type === 'necromancer' && code === ANIM.wall ? .16 * seg(p, .05, .14) * (1 - seg(p, .9, 1)) : 0;
 const TILT = new THREE.Matrix4(), TURN = new THREE.Matrix4();
-/** He takes the staff off the ground in both hands and throws the head of it from side to side, holds it out over the dead, and sets it down. */
+/** He takes the staff off the ground in both hands and throws the head of it from side to side, sets it down, hangs on it with both hands for a breath, and stands up. */
 export function rings(p: number) {
-  const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), s = Math.sin(p * SWINGS) * by, up = seg(p, .06, .18) * (1 - seg(p, .9, 1)), call = seg(p, .74, .84) * (1 - seg(p, .9, 1)), r = stance(RING, p), dip = by * s * s;
-  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .52 * s, r[4] - .34 * s, r[5], r[6], .06 * Math.max(0, -s), r[8], .06 * Math.max(0, s)); J[OX] = .015 * s; J[HW] = -.4 * s;
-  const back = .03 + .3 * by + .2 * call, g = { x: -.3 + .16 * by + .24 * s + .08 * call, y: LONG + .24 * up + .14 * call, z: .32 + .12 * up - .14 * Math.max(0, s) + .06 * call };
+  const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), s = Math.sin(p * SWINGS) * by * rowAt(HEAVE, p)[0], up = seg(p, .06, .18) * (1 - seg(p, .74, .84)), r = stance(RING, p), dip = by * s * s;
+  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .5 * s, r[4] - .32 * s, r[5], r[6], 0, r[8], 0); J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[OX] = .06 * s; J[HW] = -.4 * s;
+  const back = .03 + .3 * by, g = { x: -.3 + .16 * by + .24 * s, y: LONG + .24 * up, z: .32 + .12 * up - .14 * Math.max(0, s) };
   // the euler angles of a pole that stands nearly upright flip over there: take the ones that go on from how he carries it
   E.setFromRotationMatrix(TILT.makeRotationZ(-.62 * s).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
-  arm(false, .5 + .5 * up + 1.3 * call, .9 - .55 * call, .35 + .35 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it a span below the right
-  handTo(J, false, H.multiplyScalar(-.24).add(T.set(g.x, g.y, g.z)), seg(p, .06, .15) * (1 - seg(p, .73, .8)), r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
+  arm(false, .5 * up, .3 + .6 * up, .12 + .55 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it a span below the right
+  handTo(J, false, H.multiplyScalar(-.24).add(T.set(g.x, g.y, g.z)), seg(p, .06, .15) * (1 - seg(p, .88, .97)), r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
 }

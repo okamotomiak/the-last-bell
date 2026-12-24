@@ -3,13 +3,23 @@
 // under it and sways up. It comes round to where it is to go hand by hand and foot by foot, and drags one leg for its first steps. Drawn on an upright root: all the lying is in the joints.
 import * as THREE from 'three';
 import { clamp, wrap } from '../../sim/math.ts';
+import { HZ } from './types.ts';
+import { POSE, frameAt, pose, type Recording } from '../recording.ts';
+import { own } from './gait.ts';
 import { HIP, SOLE, handTo, legAt, mix, rowAt, seg } from './footPoses.ts';
+import type { BodyMeta } from './types.ts';
 import { HP, HW, HY, LA, LE, LH, LK, LX, LY, LZ, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
 /** Ticks from the call until it stands, and until it has turned to where it is going. */
 export const RISE = 88, TURNED = 112;
 /** Until it no longer limps, and how long a hand or a foot is between two steps as it comes round on the ground. */
-export const LIMPS = 200;
+export const LIMPS = 420;
+/** When the earth stirs as one gets up, after how many ticks, how far from its middle towards the head and to the side, and how much: the fingers, an elbow, a knee, the hands, a foot. */
+const STIRS = [[3, .5, .4, .7], [14, .4, -.45, .7], [26, -.2, .4, 1], [38, .3, -.3, 1], [48, -.3, -.2, 1.2], [58, .3, .3, 1], [70, 0, .2, .9]] as const, LAY = new Float32Array(POSE);
+export function stirs(r: Recording, b: BodyMeta, tick: number, puff: (p: number[], s: number, key: number, much: number) => void) {
+  const t = tick - b.born; if (b.type !== 'zombie' || b.born <= 0 || t < 0 || t > 150 || !pose(r, b.slot, b.born + 2, frameAt(r, b.born + 2), LAY)) return; const [x, , z, qx, qy, qz, qw] = LAY; if (1 - 2 * (qx * qx + qz * qz) >= .5) return;
+  const ux = 2 * (qx * qy - qw * qz), uz = 2 * (qy * qz + qw * qx); STIRS.forEach(([at, up, side, much], i) => { if (t >= at) puff([x + ux * up + uz * side, LAY[1] - b.dims[0], z + uz * up - ux * side], (t - at) / HZ, b.born * 7 + b.slot * 13 + i, much); });
+}
 const COMES = 36, ROUND = 100, STEP = 16, comes = (t: number) => seg(t, COMES, ROUND);
 /** Of a hand or a foot that steps `late` ticks after the first: the ticks for which it last took hold and takes hold next, and how far it is from the one to the other. */
 function shuffles(t: number, late: number): [number, number, number] { const n = (t - late) / STEP, at = Math.floor(n); return [late + (at - .4) * STEP, late + (at + .6) * STEP, Math.min(1, (n - at) / .4)]; }
@@ -32,6 +42,11 @@ export class Rises {
   }
   /** Where the hand in columns o to o + 2 has the ground at that tick, seen from how far it has turned by now. */
   private holds(tick: number, o: number, out: THREE.Vector3) { const r = rowAt(this.face ? PRONE : SUPINE, Math.max(0, tick), Q); return out.set(r[o], r[o + 1], r[o + 2]).applyAxisAngle(UP, (comes(tick) - comes(this.t)) * this.turn); }
+  /** Its first steps: bent, no spring in them, one leg dragged after with the foot along the ground and the body going down over it. */
+  strides() {
+    const by = seg(this.t, RISE, TURNED) * (1 - seg(this.t, LIMPS - 80, LIMPS)), side = own.bad ? -1 : 1;
+    own.drag = mix(own.drag, 1.15, by); own.stiff = mix(own.stiff, .14, by); own.flat = mix(own.flat, 1, by); own.drop = mix(own.drop, .19, by); own.dip += .05 * by; own.pitch = mix(own.pitch, .5, by); own.nod = mix(own.nod, -.1, by); own.roll = mix(own.roll, side * .2, by);
+  }
   apply(J: Float32Array) {
     const { t, by } = this, r = rowAt(this.face ? PRONE : SUPINE, t, R), was = J.slice(0, 48), sway = seg(t, 58, 76), set = (i: number, v: number) => { J[i] = v; };
     set(HY, r[0] - HIP); set(OX, 0); set(OZ, r[1]); set(TP, r[2]); set(TR, r[3] + .03 * Math.sin(t * .5) * (1 - sway)); set(TY, r[4]); set(HP, r[5]); set(HW, .12 * Math.sin(t * .22)); set(RH, r[6]); set(RK, r[7]); set(LH, r[8]); set(LK, r[9]);
