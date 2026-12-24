@@ -3,6 +3,12 @@ import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
 import { ACT } from '../../sim/golem.ts';
 import { Mounts } from './mounts.ts';
+import { pikeOf, takesPike } from './pikework.ts';
+import { takesPost } from './sapwork.ts';
+import { footingOf, takesFooting } from './footing.ts';
+import { aimOf } from './horseArcher.ts';
+import { lanceOf, splinters } from './lance.ts';
+import { tumble, unhorsed } from './unhorsed.ts';
 import { creature } from './mountRig.ts';
 import { Dornaks } from './dornakMotion.ts';
 import { offItsBack } from './dornakCrew.ts';
@@ -299,7 +305,7 @@ export class Painter {
       const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = lame && !job ? lame.into : this.overWall.slack; if (job?.landed) climbed = t;
       const turned = b.side !== 'home' && !job && (code === ANIM.move || code === ANIM.carry) && this.rails.hold(b.slot)?.turns[t & 255]; if (turned) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), turned));
       keepStance(w.stance, at, tall, V, Q);
-      if (b.type === 'knight') this.overBody(false, t);
+      takesFooting(b.animal || hulk(b.type) ? undefined : footingOf(r, b, t, code)); if (b.type === 'knight') this.overBody(false, t); if (b.type === 'pikeman') takesPike(pikeOf(r, b, t, code)); else if (b.type === 'sapper' && code === ANIM.strike) takesPost(r, b, t);
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, lame ? undefined : duel, undefined, job ?? lame);
     }
@@ -313,7 +319,7 @@ export class Painter {
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   private crossing = new TowerCrossing(); readonly overWall = new OverWall();
-  constructor() { this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.dornaks.noises = this.people.noises; this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  constructor() { this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'body', this.b);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
@@ -388,7 +394,7 @@ export class Painter {
       if(s.rec?.scenario.fixed) for(const b of bays(s.rec.scenario)) {
         for(const o of stones(b)) if(o.role==='merlon') this.crowns.add('ashlar-'+b.index+'-'+o.key);
       }
-      this.recId = s.rec; this.charged.clear(); this.walks.clear(); this.tracks.clear(); this.steps.clear(); this.strides.clear(); this.preys.clear(); }
+      this.recId = s.rec; this.walks.clear(); this.tracks.clear(); this.steps.clear(); this.strides.clear(); this.preys.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
     if (this.people.gore && r) void loadBlood();
     this.people.blood.update(this.people.gore ? r?.wounds : undefined, s.tick, this.idx ?? undefined, r?.bodies);
@@ -415,7 +421,7 @@ export class Painter {
         this.body(b,this.buf,0,undefined,0);
       // And whatever has somebody in the saddle.
       for (const b of r.bodies) if (creature(b?.type) && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf)) this.body(b,this.buf,0,undefined,0);
-      if (this.idx!.tossed.length) this.tossed();
+      if (this.idx!.tossed.length) this.tossed(); pen.reset(); splinters(r, s.tick, (what, m) => this.people.hurled(what, m));
       // Ladders last: they ride on the shoulders of whoever has them.
       for (const last of [false, true]) for (const b of r.bodies) if (b && (b.kind === 'ladder') === last && !b.animal && b.type !== 'warg' && b.type !== 'dornak' && !creature(b.type) && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
         this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
@@ -964,7 +970,7 @@ export class Painter {
     if (riding > .5) speed = 0;
     if (s.rec && b.slot>=0 && b.type!=='warg') {
       if (this.people.recorded && this.idx && b.type !== 'golem' && !riding && (dtick < -10 || dtick > 120 || w.tick < 0)) {
-        this.rehearse(b, w, seed, this.earlier);
+        this.people.astride = undefined; this.rehearse(b, w, seed, this.earlier); if (b.type === 'mountedArcher' || b.type === 'reliefCavalry') { w.fresh = Math.floor(a[8] + 1e-3) !== ANIM.down; for (const f of w.feet) f.ox = f.oz = 0; } // the saddle of a moment ago is not known, and there is no step to finish
         Q.set(a[3], a[4], a[5], a[6]);
         w.tick = s.tick - 1;
       }
@@ -1002,7 +1008,7 @@ export class Painter {
         if (off && elapsed < 1.2) { this.people.slump = THREE.MathUtils.smoothstep(elapsed, .04, .22) * (1 - THREE.MathUtils.smoothstep(elapsed, .5, .85)); floor -= .8 * this.people.slump; } }
       if (one && two && one.n > b.slot && one.tick >= onset) this.people.air = THREE.MathUtils.clamp(((one.xf[o + 1] - two.xf[o + 1]) / QP * HZ / Math.max(1, two.tick - one.tick) - 3) / 1.5, 0, 1);
     }
-    this.people.low = undefined; this.people.whirl[1] = !down && b.type !== 'warg' && b.slot >= 0 && s.rec ? this.whirl(s.rec, b.slot, flop) : 0;
+    tumble.t = -1; this.people.low = undefined; this.people.whirl[1] = !down && b.type !== 'warg' && b.slot >= 0 && s.rec ? this.whirl(s.rec, b.slot, flop) : 0;
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P);
     if (riding) { V.add(this.dornaks.moved); this.dornaks.hang(Q); }
     if (b.type === 'bowman' && b.slot >= 0) V.y += this.dornaks.clears(V, Q, tall);
@@ -1020,8 +1026,9 @@ export class Painter {
     } else if (low) { // the battle has it standing yet, and lets it tip over later
       const a = this.fallStart; Q.setFromAxisAngle(Z.set(0, 1, 0), Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]))); leaveStance(w, ANIM.down, elapsed * HZ, V, Q); this.people.low = this.lame.sinks(s.rec!, b, onset!, V, Q, floor, tall / 1.74, seed, elapsed * HZ);
     } else if (down) {
+      const threw = s.rec && onset !== undefined && b.slot >= 0 && !!this.idx && unhorsed(s.rec, b, onset, s.tick, a, V, Q, tall / 2);
       let upy = this.upright(Q); const f = this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined;
-      if (s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed, seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
+      if (!threw && s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed, seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
       // Match the chest thickness rather than the radius of the upright capsule.
       V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy)) - .17 * this.people.slump; // shot on a Dornak's back he sinks onto the rail and goes over that
     } else V.y -= flop * .1;
@@ -1090,7 +1097,10 @@ export class Painter {
     this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) { this.people.slack = lame.into; if (pen.ghost < .3) this.hauls(b, lame.pulls, s.tick, V); }
     this.people.beset = down || flop > .1 || over || span || hulk(b.type) ? undefined : this.mounts.beset(b, V, Q, tall, s.tick);
     const seat = s.rec && !down && b.slot >= 0 ? this.mounts.ride(b, a, s.rec) : undefined, hung = down ? undefined : this.mounts.carried(a, tall), at = seat ? seat.at : hung ?? M.compose(V, Q, S.set(1, 1, 1)); if (seat || hung) speed = 0;
-    this.people.aloft = !!hung; this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' && (code === ANIM.wall || code === ANIM.leap && this.lances(b, s.tick)) };
+    takesPike(b.type === 'pikeman' && s.rec && !down && b.slot >= 0 ? pikeOf(s.rec, b, s.tick, code) : undefined);
+    takesFooting(b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code));
+    if (b.type === 'sapper' && code === ANIM.strike) takesPost(s.rec, b, s.tick);
+    this.people.aloft = !!hung; this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush };
     if (b.type === 'stealthGrappler') this.people.knives = 3 - (this.idx?.tossed.reduce((n, i) => { const t = this.idx!.shots.get(i)!; return n + +(t.what === 'knife' && t.by === b.id && t.born <= s.tick); }, 0) ?? 0); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);
     this.people.look = lookOf(b.nameId ?? rootId(b.id), b.type ?? 'footman', this.s.blueprint.seed);
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', at, code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, down || flop || w.lies ? floor : undefined, job ?? climb ?? lame ?? over, span,
@@ -1101,8 +1111,6 @@ export class Painter {
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, b.type && OWN_GLOW.has(b.type) ? this.people.glow : code === ANIM.shoot ? .045 : .14, 0, seed);
   }
   private upright(q: THREE.Quaternion) { return 1 - 2 * (q.x * q.x + q.z * q.z); }
-  /** The charge is ridden once. After it, the lance is gone. */
-  private lances(b: BodyMeta, tick: number) { const r = this.s.rec; if (!r) return true; let t = this.charged.get(b.id); if (t === undefined || t > tick) { t = Infinity; for (let i = frameAt(r, tick), last = false; i >= 0; i -= 4) { const f = r.frames[i]; if (f.n <= b.slot || f.tick < b.born) break; const c = Math.floor(f.xf[b.slot * STRIDE + 8] * 2 / QS + 1e-3); if (c === ANIM.wall || c === ANIM.strike) { last = true; t = f.tick; break; } } if (t < Infinity) this.charged.set(b.id, t); } return t === Infinity; }
   /** Hooks with their ropes, and knives, from the hand to wherever they stick. */
   private tossed() {
     const { rec: r, tick } = this.s, ix = this.idx; if (!r || !ix) return;
@@ -1121,7 +1129,7 @@ export class Painter {
       if (pose(r, b.slot, tick, frameAt(r, tick), this.cast)) { U.set(this.cast[0], this.cast[1] + .55, this.cast[2]); Z.copy(U).lerp(V, .5); Z.y -= .25; this.people.line(U, Z); this.people.line(Z, V); }
     }
   }
-  private cast = new Float32Array(POSE); private charged = new Map<string, number>(); private geared = false;
+  private cast = new Float32Array(POSE); private geared = false;
   /** Taut slivers across the split peel apart from the outside in. The
    * face positions come from the replay, so pausing and rewinding work. */
   private tornFibres(b: BodyMeta,r: Recording,fi:number,tick:number) {

@@ -7,11 +7,13 @@ import type { BloodHistory } from './blood.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { WING } from '../../sim/air.ts';
-import { MOUNTS, rides, SEAT } from '../../sim/saddle.ts';
+import { SEAT } from '../../sim/saddle.ts';
 import type { Recording } from '../recording.ts';
 import { ClipRig, HorseRig, WyvernRig, type Clipped } from './clipRig.ts';
 import { sole } from './contact.ts';
 import type { Noise } from './gait.ts';
+import { Hooves } from './hooves.ts';
+import { bereft, loses, mountOf } from './unhorsed.ts';
 import { floorUnder } from './creatureLimbs.ts';
 import { apart, beset, flesh, flutter, hangs, stance, tells, type Beset, type Claws, type Told } from './wings.ts';
 import { CREATURES, lags, lastYaw, MountRig, stateAt, still, type Bones, type Creature, type State } from './mountRig.ts';
@@ -21,9 +23,9 @@ type Pack = { base?: Body; rig?: MountRig | ClipRig | HorseRig | WyvernRig; pool
 /** Which parts of each hide take blood: head, forehand, legs. */
 const ZONES: Partial<Record<Creature, string>> = { warhorse: 'float head=smoothstep(1.,1.3,q.z); float fore=smoothstep(0.,.4,q.z); float leg=1.-smoothstep(.8,1.2,q.y);', griffin: 'float head=smoothstep(1.4,1.8,q.y)*(1.-smoothstep(.4,.6,abs(q.x))); float fore=smoothstep(0.,.4,q.z); float leg=1.-smoothstep(.6,1.,q.y);', wyvern: 'float head=smoothstep(.45,.7,q.z); float fore=smoothstep(0.,.2,q.z); float leg=1.-smoothstep(.4,.8,q.y);' };
 ZONES.bayHorse = ZONES.warhorse; const BIRD = 'float head=smoothstep(1.35,1.5,q.y); float fore=smoothstep(.9,1.1,q.y); float leg=1.-smoothstep(.4,.7,q.y);';
-const up = new T.Vector3(0, 1, 0), now: State = still('harpy'), H = new T.Matrix4(), ease = (x: number) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); }, wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const up = new T.Vector3(0, 1, 0), now: State = still('harpy'), H = new T.Matrix4(), give = new T.Matrix4(), mid = new T.Vector3(), ease = (x: number) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); }, wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Mounts {
-  private packs = new Map<Creature, Pack>(); private seats = new Map<number, { type: Creature; at: T.Matrix4; x: number; z: number; yaw: number; gait: number; run: number; rise: number }>(); private claws: Claws[] = []; private bats: { at: T.Vector3; side?: string }[] = []; private group: T.Group; redraw?: () => void; /** what is heard of them */ noises: Noise[] = []; private told = new Map<number, Told>();
+  private packs = new Map<Creature, Pack>(); private seats = new Map<number, { type: Creature; at: T.Matrix4; x: number; z: number; yaw: number; gait: number; run: number; rise: number; heave: number; nose: number; rush: number }>(); private claws: Claws[] = []; private bats: { at: T.Vector3; side?: string }[] = []; private group: T.Group; readonly hooves = new Hooves(); redraw?: () => void; /** what is heard of them */ noises: Noise[] = []; private told = new Map<number, Told>();
   constructor(group: T.Group) { this.group = group; }
   begin() { for (const p of this.packs.values()) { for (let i = 0; i < p.used; i++) p.pool[i].mesh.visible = false; p.used = 0; } this.seats.clear(); this.claws.length = this.bats.length = 0; }
   request(k: Creature) {
@@ -45,15 +47,16 @@ export class Mounts {
     if (live && k === 'batSwarm') { yaw = flutter(r, b.slot, tick, s, yaw, mesh.position); if (code !== ANIM.down) this.bats.push({ at: mesh.position, side: b.side }); }
     const had = live && code !== ANIM.down ? apart(r, b.slot, k, tick, s, mesh.position) : undefined;
     if (live) this.told.set(b.slot, tells(this.told.get(b.slot), k, b.slot, tick, s, mesh.position, this.noises));
-    rig.pose(s, does, along, tick / 60, seed, tall); rig.write(mesh.skeleton.bones); mesh.visible = true; mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
-    if (rig instanceof HorseRig || k === 'griffin' && rig instanceof MountRig) { const seat = this.seats.get(b.slot) ?? { type: k, at: new T.Matrix4(), x: 0, z: 0, yaw: 0, gait: 0, run: 0, rise: 0 }; rig.seat(seat.at, SEAT[k as keyof typeof SEAT]).premultiply(mesh.matrix); seat.x = a[0]; seat.z = a[2]; seat.yaw = yaw; seat.gait = s.gait; seat.run = Math.min(1, Math.abs(s.v) / 3.4) * (1 - s.air); seat.rise = Math.max(s.flare, s.rise) * .8; if (code !== ANIM.down) this.seats.set(b.slot, seat); }
+    if (rig instanceof HorseRig) { if (live) { this.hooves.hold(rig, r, b, tick, seed); loses(r, b.slot, tick); } else { rig.reach.fill(0); bereft.t = -1; } }
+    rig.pose(s, does, along, tick / 60, seed, tall); rig.write(mesh.skeleton.bones); mesh.visible = true; if (rig instanceof HorseRig && rig.aside) mesh.position.add(mid.set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(rig.aside)); mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
+    if (rig instanceof HorseRig || k === 'griffin' && rig instanceof MountRig) { const seat = this.seats.get(b.slot) ?? { type: k, at: new T.Matrix4(), x: 0, z: 0, yaw: 0, gait: 0, run: 0, rise: 0, heave: 0, nose: 0, rush: 0 }; rig.seat(seat.at, SEAT[k as keyof typeof SEAT]).premultiply(mesh.matrix); seat.x = a[0]; seat.z = a[2]; seat.yaw = yaw; seat.gait = s.gait; seat.run = Math.min(1, Math.abs(s.v) / 3.4) * (1 - s.air); seat.rise = Math.max(s.flare, s.rise) * .8; if (rig instanceof HorseRig) { seat.heave = Math.max(-.08, Math.min(.08, .8 * (seat.at.elements[13] - mesh.position.y - SEAT[k as keyof typeof SEAT] + .07 * seat.run))); seat.nose = rig.nose; seat.rush = s.rush; } if (code !== ANIM.down) this.seats.set(b.slot, seat); }
     if (code === WING.clutch) { const { joints } = pack.base.userData, at = (j: string) => new T.Vector3().setFromMatrixPosition(mesh.skeleton.bones[joints.indexOf(joints.includes(j + 'L') ? j + 'L' : 'toes_L')].matrixWorld).add(new T.Vector3().setFromMatrixPosition(mesh.skeleton.bones[joints.indexOf(joints.includes(j + 'R') ? j + 'R' : 'toes_R')].matrixWorld)).multiplyScalar(.5).applyMatrix4(mesh.matrix); const hold = at('pad'); if (had) hold.lerp(had, 1 - ease(s.held / .4)); const low = live && k === 'giantEagle' ? foot - 1.35 - floorUnder(r, tick, a[0], a[2], foot - 1) : 9; this.claws.push({ at: hold, yaw, swing: s.hang, x: a[0], z: a[2], stands: Math.max(had ? 0 : 1 - ease(s.held / .3), 1 - ease((low - .2) / .5)) }); }
     if (gore && !ghost) { blood.select(b.id, seed); stamp.copy(blood.stamp); } else stamp.setScalar(0);
     const mat = mesh.material; mat.emissive.set(heat > 0 ? 0xa32210 : heat < 0 ? 0x16542a : selected ? 0x3a2208 : 0); mat.opacity = 1 - ghost; if (mat.transparent !== !!ghost) { mat.transparent = !!ghost; mat.needsUpdate = true; } mesh.castShadow = !ghost; return true;
   }
   /** Where the soles of this rider belong, and how far they are turned from the way the mount goes. Its mount is the first of its kind enlisted after them. */
-  ride(b: BodyMeta, a: Float32Array, r: Recording): { at: T.Matrix4; turn: number; gait: number; run: number; rise: number } | undefined {
-    if (!rides(b.type ?? '')) return; const kind = MOUNTS[b.type as keyof typeof MOUNTS]; for (let i = b.slot + 1; i < Math.min(r.bodies.length, b.slot + 12); i++) { if (r.bodies[i]?.type !== kind) continue; const s = this.seats.get(i); return s && Math.hypot(s.x - a[0], s.z - a[2]) < .7 ? { at: H.copy(s.at), turn: wrap(Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])) - s.yaw), gait: s.gait, run: s.run, rise: s.rise } : undefined; }
+  ride(b: BodyMeta, a: Float32Array, r: Recording): { at: T.Matrix4; turn: number; gait: number; run: number; rise: number; heave: number; nose: number; rush: number } | undefined {
+    const s = this.seats.get(mountOf(r, b)); return s && Math.hypot(s.x - a[0], s.z - a[2]) < .7 ? { at: H.copy(s.at).multiply(give.makeTranslation(0, -s.heave, 0)), turn: wrap(Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])) - s.yaw), gait: s.gait, run: s.run, rise: s.rise, heave: s.heave, nose: s.nose, rush: s.rush } : undefined;
   }
   /** The bats in the face of whoever stands here. They sway to and fro under them: moves `at`. */
   beset(b: BodyMeta, at: T.Vector3, q: T.Quaternion, tall: number, tick: number): Beset | undefined {

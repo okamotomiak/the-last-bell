@@ -63,8 +63,8 @@ export function reinforceScene(g: Show, only: string) {
     const mount = MOUNTS[rider], R = bodyShape(rider), H = bodyShape(mount), sits = SEAT[mount as keyof typeof SEAT] + R.r + R.hh, fly = rider === 'griffinKnight' && act === 'go';
     const way: Anim = (t, a) => { const s = Math.max(0, t); if (act === 'die' && t > 1) return; if (act === 'charge') a[2] += s * 6 - 14; else if (act !== 'strike' && act !== 'die') { a[2] += s * (fly ? 5 : 3.4) - 12; if (fly) a[1] += 2.6 * Math.min(1, Math.max(0, (s - 1) / 1.2)) * (1 - Math.max(0, Math.min(1, (s - 4) / 1.4))); } };
     const man = g.body('unit', rider, 'home', [R.r, R.hh, R.r], [0, sits, 0], 0, (t, a) => { way(t, a); const u = Math.max(0, t); a[8] = act === 'shoot' ? ANIM.shoot + clamp(u / 2.9 % 1) : act === 'strike' ? ANIM.strike + clamp(u / 1.2 % 1) : act === 'charge' && u < 2.4 ? ANIM.wall + clamp(u / 1.6) : ANIM.leap; if (act === 'shoot') { a[4] = Math.sin(.55); a[6] = Math.cos(.55); }
-      if (act === 'die' && t > 1) { const s = t - 1, y = Math.max(R.r + .05, sits - 4.9 * s * s); a[0] += Math.min(1, s * 1.4) * .9; a[1] = y; const q = Math.min(1, s * 2); tip(a, [0, 0, 1], -1.5 * q); a[8] = ANIM.down; a[9] = 0; } });
-    g.body('unit', mount, 'home', [H.r, H.hh, H.r], [0, H.r + H.hh, 0], 0, (t, a) => { way(t, a); const s = Math.max(0, t); a[8] = fly && s > .8 && s < 5.4 ? (s > 4 ? ANIM.work + .7 : ANIM.wall + (s < 2.2 ? .85 : .42)) : 0; }); if (act === 'die') g.wound(1, man, 'body', 'arrow', { last: true });
+      if (act === 'die' && t > 1) { const s = t - 1, y = Math.max(R.r + .02, sits + 1.3 * s - 4.9 * s * s); /* as a battle lets go of him */ a[0] += Math.min(.7, s) * 2.3 + .25 * clamp(s - .7); a[1] = y; const q = Math.min(1, s * 2); tip(a, [0, 0, 1], -1.57 * q); a[8] = ANIM.down; a[9] = 0; } });
+    g.body('unit', mount, 'home', [H.r, H.hh, H.r], [0, H.r + H.hh, 0], 0, (t, a) => { way(t, a); const s = Math.max(0, t); a[8] = fly && s > .8 && s < 5.4 ? (s > 4 ? ANIM.work + .7 : ANIM.wall + (s < 2.2 ? .85 : .42)) : 0; }); if (act === 'die') { g.wound(1, man, 'body', 'arrow', { last: true }); g.at(1, 'down', man, [0, sits, 0]); }
   }
   return g;
 }

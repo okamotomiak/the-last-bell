@@ -1,6 +1,6 @@
 // How the mounts and flyers move: griffin, harpy and bat, which have no clips, and what the horses, the wyvern and the giant eagle are doing (clipRig.ts plays their own). Every bone is told which way to point,
 // from where its body went in the recording, so a jump in the replay shows the same as playing up to there. scripts/pack-flyers.mjs fits the skeletons.
-import { horseStride, wyvernStride } from './clipRig.ts';
+import { horseStride, paces, wyvernStride } from './clipRig.ts';
 import * as T from 'three';
 import { ANIM, HZ, QP, QQ, QS, STRIDE } from '../../sim/tune.ts';
 import { WING } from '../../sim/air.ts';
@@ -24,9 +24,9 @@ const strideOf = (t: string, v: number) => t === 'wyvern' ? wyvernStride(v) : t 
 // ---- what the recording says, frame by frame ----
 /** gait: strides walked. beat: wing beats. air: off the ground. flap: how hard it beats. grab: claws out. laid: seconds on the ground since it died. up, foot: seconds since it last left the ground, and since it last came down. blow, swung: which blow a wyvern began, and how far along it is by its own clock: the recording names the next one as soon as this one has landed.
  *  held: seconds since its claws closed on somebody. hang, hung: how far whoever it carries swings back, and how fast that changes. gain: how far it is above where it took off. */
-export type State = { gait: number; beat: number; air: number; bank: number; v: number; climb: number; flap: number; dive: number; grab: number; flare: number; turn: number; laid: number; dead: number; rise: number; up: number; foot: number; blow: number; swung: number; held: number; hang: number; hung: number; gain: number };
-const KEYS = ['gait', 'beat', 'air', 'bank', 'v', 'climb', 'flap', 'dive', 'grab', 'flare', 'turn', 'laid', 'dead', 'rise', 'up', 'foot', 'blow', 'swung', 'held', 'hang', 'hung', 'gain'] as const, M = KEYS.length;
-export const still = (type: string, time = 0): State => ({ gait: 0, beat: winged(type) ? time * FLIGHT[type].beat : 0, air: winged(type) && !perched(type) ? 1 : 0, bank: 0, v: 0, climb: 0, flap: .7, dive: 0, grab: 0, flare: 0, turn: 0, laid: 0, dead: 0, rise: 0, up: 9, foot: 9, blow: 0, swung: 0, held: 0, hang: 0, hung: 0, gain: 0 });
+export type State = { gait: number; beat: number; air: number; bank: number; v: number; climb: number; flap: number; dive: number; grab: number; flare: number; turn: number; laid: number; dead: number; rise: number; up: number; foot: number; blow: number; swung: number; held: number; hang: number; hung: number; gain: number; /** a horse: how hard it gathers speed, or below nought pulls up */ rush: number };
+const KEYS = ['gait', 'beat', 'air', 'bank', 'v', 'climb', 'flap', 'dive', 'grab', 'flare', 'turn', 'laid', 'dead', 'rise', 'up', 'foot', 'blow', 'swung', 'held', 'hang', 'hung', 'gain', 'rush'] as const, M = KEYS.length;
+export const still = (type: string, time = 0): State => ({ gait: 0, beat: winged(type) ? time * FLIGHT[type].beat : 0, air: winged(type) && !perched(type) ? 1 : 0, bank: 0, v: 0, climb: 0, flap: .7, dive: 0, grab: 0, flare: 0, turn: 0, laid: 0, dead: 0, rise: 0, up: 9, foot: 9, blow: 0, swung: 0, held: 0, hang: 0, hung: 0, gain: 0, rush: 0 });
 type Track = { n: number; last: number; from: number; data: number[]; now: State; x: number; y: number; z: number; yaw: number; up?: boolean; p?: number; again?: boolean; low?: number };
 const kept = new WeakMap<Recording, Map<number, Track>>();
 function step(k: Track, type: string, x: number, y: number, z: number, yaw: number, code: number, p: number, dt: number, seed: number) {
@@ -34,7 +34,7 @@ function step(k: Track, type: string, x: number, y: number, z: number, yaw: numb
   const along = (dx * sin(yaw) + dz * cos(yaw)) / dt, vy = dy / dt, by = Math.atan2(sin(yaw - k.yaw), cos(yaw - k.yaw)) / dt; k.x = x; k.y = y; k.z = z; k.yaw = yaw;
   if (abs(along) > 25 || abs(vy) > 25) return;
   if (dead) { s.dead += dt; if (s.laid || abs(vy) < .9 && s.dead > .12) s.laid += dt; to('v', 0, 3); s.beat += dt * (F?.beat ?? 0) * .6 * max(0, 1 - s.dead); return; }
-  s.dead = s.laid = 0; const v0 = s.v; to('v', along, 8); to('turn', clamp(by, -4, 4), 6); to('climb', vy, 6); s.gait += s.v * dt / strideOf(type, abs(s.v));
+  s.dead = s.laid = 0; const v0 = s.v; if (horse(type)) to('rush', clamp(along - s.v, -1, 1), 5); to('v', along, 8); to('turn', clamp(by, -4, 4), 6); to('climb', vy, 6); s.gait += dt * (horse(type) ? s.v < -.1 ? s.v / strideOf(type, -s.v) : paces(s.v, s.turn, type === 'bayHorse') : s.v / strideOf(type, abs(s.v)));
   if (!F) return;
   if (type === 'wyvern') { const hits = code === ANIM.strike || code === ANIM.sweep, on = dt * HZ / (s.blow === ANIM.sweep ? 96 : 80); if (s.blow && hits && p < (k.p ?? 0)) k.again = true; /* it strikes again before it is done: it hurries to the end of the one and catches up with the other */
     if (s.swung >= 1) { s.blow = s.swung = 0; k.again = false; } if (k.again) s.swung = min(1, s.swung + on * 2); else if (s.blow) s.swung = hits && p < .55 && p !== k.p ? min(p, s.swung + on * 1.8) : min(1, s.swung + on); else if (hits && p < .5) { s.blow = code; s.swung = p > .25 ? p : 0; } k.p = hits ? p : 0; }

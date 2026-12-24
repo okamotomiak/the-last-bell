@@ -23,7 +23,7 @@ const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'sna
 /** Shortest gap between two plays of the same sound, seconds. */
 const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, growl: 1.2, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.12, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, rake: 0.05, beast: 0.3, bound: 0.1, pound: 0.1, club: 0.25, skid: 0.4, land: 0.08, drag: 0.15, haul: 0.35, flex: 0.3, plod: 0.05, 'troll-step': 0.08, strain: 1, tear: 0.1, bawl: 0.8, shriek: 0.8, bellow: 0.8, swing: 0.5, boulder: 0.2, shove: 0.2 };
 /** The first to give way when much is going on. */
-const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort', 'flex', 'plod']);
+const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort', 'flex', 'plod', 'hoof']);
 
 let ctx: AudioContext | null = null, out: AudioNode | null = null, voices = 0;
 const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastVol: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};
@@ -179,7 +179,8 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'blast': return ['golem-slam', 1, 1.3];
     case 'bellow': return ['roar', 1, .5];
     case 'kneel': return ['creak', .5, .7];
-    case 'slam': if (type === 'wyvern') return ['topple', .75, 1.25]; if (type === 'dornak') return (e.power ?? 1) < .5 ? ['whoosh', .9, .5] : e.power! < .7 ? ['ram', 1, .7] : ['thud', 1.1, .5];
+    case 'slam': if (type === 'reliefCavalry') return ['snap', .9, .75]; if (type === 'wyvern') return ['topple', .75, 1.25];
+      if (type === 'dornak') return (e.power ?? 1) < .5 ? ['whoosh', .9, .5] : e.power! < .7 ? ['ram', 1, .7] : ['thud', 1.1, .5];
       return (e.power ?? 1) < .5 ? ['golem-step', .9, .85] : ['golem-slam', 1, e.power === 1 ? 1 : .8];
     case 'climb': return type === 'giantEagle' ? ['eagle', .8] : type === 'harpy' ? ['screech', .6, 1.15] : null;
     case 'fracture': return ['crack', 0.8];
@@ -196,7 +197,8 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'bell-detached': return ['snap', 0.9];
     case 'bell-fell': case 'captured': case 'lose': return ['toll', 0.9];
     case 'win': return ['bell', 0.9];
-    case 'fall': case 'down': return ['fall', e.type === 'down' ? 0.6 : 0.35];
+    case 'fall': case 'down': if (type === 'warhorse' || type === 'bayHorse') return ['whinny', .6, .85];
+      return ['fall', e.type === 'down' ? 0.6 : 0.35];
     case 'hurt': return type === 'golem' && /fractured|split|cracked/.test(e.observed) ? ['crack', 1, .95] : ['clash', 0.4];
     case 'retreat': return null;
     case 'muster': if (e.testudo === 'marches') return null; // they only shout
