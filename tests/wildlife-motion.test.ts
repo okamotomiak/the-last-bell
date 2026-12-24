@@ -414,7 +414,7 @@ test('a dog hangs on to a leg for a third of a second, sits back against it and 
     return n};
   const n=swings(),was=[...neck];
   if(process.env.SHOW)console.log('swings',n,'hips',hips-low);
-  assert.ok(n>=2,'it shakes the leg '+n+' times');assert.ok(hips-low>.1,'its hips go down by '+(hips-low).toFixed(2));
+  assert.ok(n>=2,'it shakes the leg '+n+' times');assert.ok(hips-low>.25,'its hips go down by '+(hips-low).toFixed(2));
   // the recording may begin the next blow at once
   const next=all.findIndex(e=>e.tick>hit.tick),early={...hit,tick:hit.tick+6,result:'windup' as const};all.splice(next,0,early);
   swings();assert.deepEqual(neck,was);

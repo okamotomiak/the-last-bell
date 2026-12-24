@@ -121,6 +121,8 @@ const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
 const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
 const brute = manner({ heavy: 1 }, { jog: .4, heavy: .6 }, 1.61, { heavy: 1 }, .4);
 const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, walk: .5 }, .3);
+/** Under a ladder nobody floats along: heavy steps, close to the ground. */
+const hauler = manner({ heavy: .6, walk: .4 }, { jog: .55, heavy: .45 }, 1.81);
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
 const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, troll: brute, zombie: dead };
 
@@ -134,7 +136,7 @@ const goal = newShares(), N = CLIPS.length, JOGS = 1;
     and at the turning point they keep to what they are doing. ease: 1 at once, 0 not at all. sore: how badly the right (0) or left (1)
     leg drags. hurt: how much a blow to the body tells. */
 export function choose(w: Float32Array, ease: number, type: string, speed: number, loaded = false, seed = 0, sore = 0, leg = 0, hurt = 0) {
-  const m = manners[type] ?? (loaded ? burdened : plain), run = +(speed > m.run + (ease === 1 ? 0 : w[JOGS] > .2 ? -.07 : .07));
+  const m = manners[type] ?? (!loaded ? plain : type === 'ladder' ? hauler : burdened), run = +(speed > m.run + (ease === 1 ? 0 : w[JOGS] > .2 ? -.07 : .07));
   for (let i = 0; i < N; i++) {
     const v = m.walk[i] * (1 - run) + m.jog[i] * run;
     goal[i] = v;

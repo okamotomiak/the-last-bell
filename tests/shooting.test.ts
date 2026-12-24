@@ -292,3 +292,11 @@ test('after the loose the elbow stays bent and the hand ends behind the ear, and
   }
   assert.ok(Math.abs(tempo(.25, .37) - tempo(.25, .1)) > .05 && Math.abs(tempo(.75, .37) - tempo(.75, .1)) > .03);
 });
+
+test('at full draw the hand is at the jaw and the forearm lies under the eyes, with the elbow behind it', () => {
+  for (const kind of ['archer', 'orcbow'] as Kind[]) {
+    let top = -9, dip = 0;
+    shots(kind, 190, (p, t) => { if (p === undefined || t < 250 || p < .46 || p > .54) return; const h = palm(kind, true), e = new Vector3().setFromMatrixPosition(bone(kind, 3)), face = bone(kind, 1).invert(); dip = Math.max(dip, Math.abs(h.y - e.y)); for (const u of [0, .5, 1]) top = Math.max(top, h.clone().lerp(e, u).applyMatrix4(face).y); });
+    assert.ok(top < .07 && dip < .05, `${kind}: the arm is ${top.toFixed(2)} m up his face, ${dip.toFixed(2)} m off level`);
+  }
+});

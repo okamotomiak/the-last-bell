@@ -50,6 +50,22 @@ test('whoever is knocked over alive sits down on giving knees, he does not fall 
   }
   assert.ok(falls > 0, 'nobody was knocked over');
 });
+for (const yard of ['duel-yard', 'orc-yard'] as const) test(`${yard}: whoever goes over backwards alive sits down first: half way over his knees are bent and his seat is low`, async () => {
+  const { id, bp, scenario } = JSON.parse(readFileSync(new URL(`./${yard}.json`, import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
+  for (let i = 0; i < 960; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free(); const ix = indexOf(r), out = new Float32Array(POSE); let falls = 0;
+  for (const b of r.bodies) {
+    if (b?.kind !== 'unit' || b.animal || b.type === 'troll') continue; const down = ix.down.get(b.id) ?? 960; let was = 1;
+    for (let t = 1; t < down - 1; t++) {
+      if (!pose(r, b.slot, t, frameAt(r, t), out) || out[1] > 1.5) continue; const up = 1 - 2 * (out[3] ** 2 + out[5] ** 2), fell = was > .77 && up <= .77; was = up; if (!fell) continue;
+      const w = await watch(r, b.id); for (let s = t - 20; s < Math.min(down, t + 30); s++) {
+        const d = w.see(s); if (!d || s < t - 15 || Math.min(...d.boots.map(x => x.y)) > .4) continue; const e = d.chest.elements, k = Math.hypot(e[8], e[9], e[10]); if (e[5] / k > Math.SQRT1_2) continue; if (e[9] / k < .5) break;
+        const bent = [0, 1].map(i => { const hip = d.hips.clone(), side = (i ? .105 : -.105) / k; hip.x += side * e[0]; hip.y += side * e[1]; hip.z += side * e[2]; return 180 - hip.sub(d.knees[i]).angleTo(d.boots[i].clone().sub(d.knees[i])) * 180 / Math.PI; });
+        falls++; assert.ok(Math.min(...bent) > 50 && d.hips.y < .5, `${b.id} at ${s}: knees ${bent.map(x => x.toFixed(0))}, hips ${d.hips.y.toFixed(2)}`); break;
+      } w.painter.dispose();
+    }
+  }
+  assert.ok(falls > 0, 'nobody went over backwards');
+});
 test('whoever gets up again after a fall comes up bit by bit, not in the tick he is upright', async () => {
   const { id, bp, scenario } = JSON.parse(readFileSync(new URL('./orc-yard.json', import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
   for (let i = 0; i < 960; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free(); const ix = indexOf(r), out = new Float32Array(POSE); let rises = 0;

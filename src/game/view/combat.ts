@@ -255,6 +255,13 @@ function heave(p: number, d: Duel | undefined, k: number) {
   catches = .36 * seg(p, .3, .42) * (1 - seg(p, .84, 1));
 }
 
+/** What the last hit still does to him. It runs its course under whatever comes at him next. */
+function flinch(w: Arms, d: Duel) {
+  const give = d.hurt!, hard = d.hard!, side = SIDE[d.from! % 3];
+  F[OZ] -= .15 * give * hard; F[TP] -= .5 * give * hard; F[TY] -= .5 * give * side; F[TR] += .16 * give * side; F[HP] += .34 * give * (1 - give) * 4 * .5 - .1 * give; F[HW] -= .55 * give * side; // the struck shoulder goes back and the face turns away from the blow
+  F[GY] -= .08 * give; F[GP] += (w.two ? -.34 : .14) * give; /* two hands keep the point off the ground */ F[GX] -= .06 * give;
+}
+
 /** What comes at them: the shield or the blade goes to meet it, the knees and elbows give, and a hit throws back what it struck. */
 function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking: number, tick: number) {
   const e = d.incoming!, known = d.comes, hit = known?.result === 'hit', evade = known?.result === 'evade', parry = known ? known.result === 'parry' : !w.board;
@@ -282,11 +289,7 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
     const set = up * (1 - give); F[HY] += .05 * set + .13 * give; F[OZ] += .05 * set - .2 * give; F[TP] += .14 * set - .3 * give; F[TR] += .2 * give; F[TY] -= .34 * give; F[HP] += .1 * set - .16 * give; F[HW] += .24 * give;
     if (w.board) { F[BP] -= .3 * give; F[BW] -= .5 * give; F[BX] -= .1 * give; F[BY] -= .08 * give; }
   } else if (evade) { F[TR] -= .3 * give * side; F[TP] -= .16 * give; F[OX] += .1 * give * side; F[OZ] -= .08 * give; }
-  else if (hit) {
-    const hard = e.bash ? 1.35 : 1;
-    F[OZ] -= .15 * give * hard; F[TP] -= .42 * give * hard; F[TY] -= .4 * give * side; F[TR] += .16 * give * side; F[HP] += .34 * give * (1 - give) * 4 * .5 - .2 * give; F[HW] += .3 * give * side;
-    F[GY] -= .08 * give; F[GP] += (w.two ? -.34 : .14) * give; /* two hands keep the point off the ground */ F[GX] -= .06 * give;
-  } else { const sink = w.board ? give : 0; F[OZ] -= .12 * give + .06 * sink; F[HY] += .015 * sink; F[TP] -= .15 * give - .07 * sink; // behind a board he sits down on to the back boot and pushes
+  else if (!hit) { const sink = w.board ? give : 0; F[OZ] -= .12 * give + .06 * sink; F[HY] += .015 * sink; F[TP] -= .15 * give - .07 * sink; // behind a board he sits down on to the back boot and pushes
     F[TY] -= .13 * give * side; F[HP] += .08 * give; }
 }
 
@@ -375,7 +378,7 @@ export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: n
   const most = SLIDE * ticks; aside += clamp(rim(P, ARMS[type], size) - aside, -most, most); P[BX] += aside;
   // The board covers the face, it does not cut into it: lean less rather than put the head through.
   const cw = Math.cos(P[BW]), sw = Math.sin(P[BW]), top = P[BY] + size[1] * Math.cos(P[BP]) - 1.36;
-  if (top > 0) { const lack = .66 * Math.sin(P[TP]) * cw + .3 - (P[BX] * sw + P[BZ] * cw + .3 * P[BP]); if (lack > 0) P[TP] -= Math.min(.6, lack / .66) * Math.min(1, top * 8); }
+  if (top > 0) { const lack = .66 * Math.sin(P[TP]) * cw + .3 - (P[BX] * sw + P[BZ] * cw + .3 * P[BP]); if (lack > 0) P[TP] -= Math.min(.6, lack / .66) * Math.min(1, top * 8) * seg(P[BO], .3, .75); } // and let go of bit by bit as the guard drops
   return aside;
 }
 
@@ -422,6 +425,7 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
   stance(type, w, t, half); F0.set(F); gives = catches = 0;
   if (sweep) heave(p, d, k); else if (d.swing) strike(type, w, p, d, half, k);
   if (d.incoming && !d.bite) ward(type, w, d, half, k, swing ? seg(p, .3, .5) * (1 - seg(p, .57, .7)) : 0, tick);
+  if (d.hurt && !d.bite && !d.paw) flinch(w, d);
   // The blow after it may be a killing one too. Only while the first is still drawn itself is there nothing to add.
   const runs = d.cut && d.lands !== d.last && !sweep ? onward(d, p, k) : 0;
   // Two hands on one handle stay ahead of the chest, however far they lean, or the arms would have to fold up behind it.

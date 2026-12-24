@@ -557,14 +557,14 @@ export class AnimalMotion {
       add(p, rig, DOG.shove, q.recoil * drive);
       add(p, rig, { ...DOG.spring, arms: undefined, legs: undefined }, q.spring * (1 - q.reach * .6) * drive);
       add(p, rig, DOG.bite, q.reach * drive);
-      add(p, rig, DOG.brace, q.settle * drive);
+      add(p, rig, DOG.brace, 1.8 * q.settle * drive);
       p.y += (q.lift + .09 * q.hop) * drive; p.yaw += q.twist * drive * .7; p.bend += q.twist * drive * .8;
       // Coming in again on foot, its back rounds as the hind legs gather and swings with the step.
       const u = clamp((q.t + 17) / 17, 0, 1) * Math.PI, walks = q.t < 0 ? (1 - q.leap) * drive : 0;
       p.flex += .3 * Math.sin(u) * walks; p.bend += .16 * Math.sin(2 * u) * q.side * walks; p.roll += .05 * Math.sin(2 * u) * walks;
       // Holding on: the shake starts at the skull, runs down the neck and rocks the shoulders after it.
       const beat = (late: number) => Math.sin((q.t - 1 - late) * .8) * -q.side * q.hold * s(q.t, 2, 6) * drive * thrash;
-      p.headYaw += .7 * beat(0); p.headRoll += .5 * beat(.6); p.neckYaw += .36 * beat(1); p.bend += .28 * beat(1.8); p.roll += .15 * beat(2.4);
+      p.headYaw += .7 * beat(0); p.headRoll += .7 * beat(.6); p.neckYaw += .42 * beat(1); p.bend += .28 * beat(1.8); p.roll += .15 * beat(2.4); p.tailYaw -= .6 * beat(3.2);
       // It drags with its haunches, down and back over planted hind paws.
       add(p, rig, DOG.brace, .8 * q.pull * drive);
       p.jaw += (.95 * q.jaw * drive) * (1 - p.jaw) - p.jaw * .55 * q.hold * (1 - q.jaw);
