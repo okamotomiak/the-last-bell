@@ -47,3 +47,7 @@ test('powder goes off with a flash, then fire, and only then smoke', () => {
   const seen = (s: number) => { const got = new Set<string>(), art = Object.assign(Object.create(Particles.prototype), { reduced: false, density: 1, dust: () => got.add('smoke'), chips: () => {}, sparks: () => {}, put: (type: number, ..._: number[]) => got.add(type === 8 ? 'flash' : 'fire') }); art.event({ type: 'blast', id: 'powderGoblin-1', pos: [0, .6, 0] }, s, 3); return got; };
   assert.ok(seen(.03).has('flash') && !seen(.03).has('smoke')); assert.ok(seen(.12).has('fire') && !seen(.12).has('smoke')); assert.ok(seen(.6).has('smoke') && !seen(.6).has('flash') && !seen(.6).has('fire'));
 });
+test('the grappler springs out from the wall before she turns over, and lands with both hands on the ground', () => {
+  act('stealthGrappler', ANIM.leap, .17); assert.ok(J[OZ] < -.4, `${J[OZ].toFixed(2)} out when she is on her back`); act('stealthGrappler', ANIM.leap, .4999); assert.ok(Math.abs(J[OZ]) < .01, 'and over her own feet as she comes down');
+  for (const right of [true, false]) { act('stealthGrappler', ANIM.leap, .64); const y = hand(right).y; assert.ok(y < .14, `the ${right ? 'right' : 'left'} wrist is ${y.toFixed(2)} up`); }
+});

@@ -92,15 +92,16 @@ export function mounts(up: number, on: number) {
 }
 /** Out from the wall: legs drive, arms go up, a tight ball once round backwards, and open again with the boots reaching for the ground. */
 export function flips(u: number) {
-  const go = seg(u, .1, .82), a = -2 * Math.PI * go, ball = seg(u, .14, .32) * (1 - seg(u, .62, .86)), low = 1 - seg(u, 0, .12), reachUp = seg(u, 0, .13) * (1 - seg(u, .16, .3)), open = seg(u, .66, .95);
-  J[TP] = a + .6 * low + .55 * ball + .22 * open; J[HP] = .55 * ball - .2 * open + a / 2 /* the neck takes back half of what the trunk leans, and this is no lean */; J[HY] = -.3 * low - .1 * ball;
+  const go = seg(u, .06, .82), a = -2 * Math.PI * go, ball = seg(u, .14, .32) * (1 - seg(u, .62, .86)), low = 1 - seg(u, 0, .12), reachUp = seg(u, 0, .13) * (1 - seg(u, .16, .3)), open = seg(u, .66, .95);
+  J[TP] = a + .6 * low - .3 * reachUp + .55 * ball + .22 * open; J[OZ] = -.5 * seg(u, .02, .38) * (1 - seg(u, .5, 1)); // away from the wall before she turns: the way the battle has is close along it
+  J[HP] = .55 * ball - .2 * open + a / 2 /* the neck takes back half of what the trunk leans, and this is no lean */; J[HY] = -.3 * low - .1 * ball;
   const thigh = a - 1.15 * low + .35 * seg(u, .04, .14) * (1 - ball) * (1 - open) - 1.95 * ball - .45 * open, shin = 1.9 * low + 2.25 * ball + .5 * open; J[RH] = thigh + .08; J[LH] = thigh - .08; J[RK] = shin; J[LK] = shin; J[RA] = J[LA] = .5 * (1 - open);
   for (const right of [true, false]) arm(right, .3 * low + 2.9 * reachUp + 1.0 * ball + .9 * open, .4 + 1.3 * ball, .15 + .75 * open);
 }
-/** Down on both boots, deep, a hand on the ground, a beat, and up into the first stride. */
+/** Down on both boots, deep, both hands on the ground, a beat, and up into the first stride. */
 const ALIGHTS: Rows = [[0, .8, 0, .22, 0, 0, -.2, .1, 0, .16, 0], [.09, .52, -.05, .7, -.1, 0, -.2, .02, 0, .2, 0], [.2, .36, -.08, 1.12, -.3, .1, -.55, -.12, 0, .24, 0], [.42, .38, -.06, 1.08, -.3, .1, -.75, -.14, 0, .24, 0], [.66, .55, .06, .8, .1, 0, -.6, -.14, 0, .24, 0], [.85, .72, .1, .42, .2, 0, -.25, -.14, 0, .24, 0], [1, .78, .06, .2, 0, 0, -.1, -.1, 0, .16, 0]];
 export function alights(p: number) {
-  const h = stance(ALIGHTS, p)[0], down = seg(p, .06, .2) * (1 - seg(p, .46, .64)), out = seg(p, 0, .18) * (1 - seg(p, .5, .8)); arm(true, .9 * (1 - seg(p, 0, .2)) + .3, .6, .4); arm(false, .5 - 1.4 * out, .35, .35 + .7 * out); handTo(J, true, H.set(-.24, .06, .42), down, h);
+  const h = stance(ALIGHTS, p)[0], down = seg(p, .06, .2) * (1 - seg(p, .46, .64)), out = seg(p, 0, .18) * (1 - seg(p, .5, .8)); arm(true, .9 * (1 - seg(p, 0, .2)) + .3, .6, .4); arm(false, .5 - .4 * out, .35, .35 + .2 * out); handTo(J, true, H.set(-.24, .04, .42), down, h); handTo(J, false, H.set(.2, .04, .5), down, h);
 }
 /** Her three knives, each thrown in its own way. left: how many she still has. Set by the painter. */
 export const thrower = { left: 3 };
