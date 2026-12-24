@@ -4,7 +4,7 @@ import * as T from 'three';
 import { ANIM, type BodyMeta } from '../../sim/tune.ts';
 import { WING } from '../../sim/air.ts';
 import { alive, frameAt, pose, POSE, terrainAt, type Recording } from '../recording.ts';
-import type { WyvernRig } from './clipRig.ts';
+import { LIFT, type WyvernRig } from './clipRig.ts';
 import type { Noise } from './gait.ts';
 import { stateAt, still } from './mountRig.ts';
 import { stance } from './wings.ts';
@@ -36,7 +36,7 @@ export class Talons {
       const f = k.feet[next]; home(next ? -1 : 1, ahead, ends, goal); f.fx = f.x; f.fz = f.z; f.x = goal.x; f.z = goal.z; f.at = t; f.long = long;
     }
     rig.steps = undefined; if (!k.stood) return; const c = Math.cos(facing), n = Math.sin(facing);
-    rig.steps = k.feet.map(f => { const u = f.long ? Math.min(1, (tick - f.at) / f.long) : 1, e = u * u * (3 - 2 * u), dx = f.fx + (f.x - f.fx) * e - mesh.x, dz = f.fz + (f.z - f.fz) * e - mesh.z; return new T.Vector3(dx * c - dz * n, .15 * Math.sin(Math.PI * u) * (f.long ? 1 : 0), dx * n + dz * c); });
+    rig.steps = k.feet.map(f => { const u = f.long ? Math.min(1, (tick - f.at) / f.long) : 1, e = u * u * (3 - 2 * u), dx = f.fx + (f.x - f.fx) * e - mesh.x, dz = f.fz + (f.z - f.fz) * e - mesh.z; return new T.Vector3(dx * c - dz * n, LIFT * Math.sin(Math.PI * u) * (f.long ? 1 : 0), dx * n + dz * c); });
   }
 }
 /** Walls and rocks about it, for its tail and wings to go over: how high, at a place in its own measure, seen from `y`. They rise gently on the way there, so nothing jumps. */

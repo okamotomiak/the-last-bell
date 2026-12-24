@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
-import { frameAt, pose, POSE } from '../src/game/recording.ts';
+import { frameAt, indexOf, pose, POSE } from '../src/game/recording.ts';
 import { faces } from '../src/game/view/swarmed.ts';
 import { J, LE, LH, LK, LX, RH, RK } from '../src/game/view/people.ts';
 import { ducks, special } from '../src/game/view/reinforcePoses.ts';
-import { ANIM, QQ, QS, STRIDE } from '../src/sim/tune.ts';
+import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
 import { hangs, stooped } from '../src/game/view/wings.ts';
 import { drawn, flown, killed, together } from './wings.lab.ts';
 
@@ -88,4 +88,26 @@ test('a harpy and an eagle have whoever they carry by both shoulders with the he
 test('whoever is seized is pulled off the ground and does not stand a foot higher from one moment to the next', () => {
   const claw = { at: new Vector3(0, 1.7, 0), yaw: 0, swing: 0, lean: 0, x: 0, z: 0, stands: .98, held: .03, low: .43 }, a = new Float32Array(11), out = new Matrix4(); a.set([0, .25 + .82, 0, 0, 0, 0, 1, 0, 12.9]); assert.ok(hangs([claw], a, 1.64, out)!.elements[13] < .08, `leaps up ${out.elements[13]}`);
   assert.ok(stooped([new Vector3(0, 2, .1)], 0, 0, 0, 0)!.close! > .9, 'does not shrink from the claws');
+});
+test('slow waves run down the tail of a flying wyvern', async () => {
+  const d = await drawn(flown('wyvern', 300, t => ({ y: 3, z: t * .08, code: 19.5 })), 'wyvern-1'), side = [9, -9]; for (let t = 100; t < 240; t += 4) { d.draw(t); const a = d.joint('tail2'), b = d.joint('tail7'), c = d.joint('tail13'), by = b.x - (a.x + (c.x - a.x) * a.distanceTo(b) / (a.distanceTo(b) + b.distanceTo(c))); side[0] = Math.min(side[0], by); side[1] = Math.max(side[1], by); } assert.ok(side[1] - side[0] > .5, `a rod: ${side[1] - side[0]}`);
+});
+test('a wyvern on foot rises over each step and sinks on to the next', async () => {
+  const w = await drawn(flown('wyvern', 400, t => ({ z: Math.max(0, t - 100) * .02 })), 'wyvern-1'), hips = [9, -9]; for (let t = 180; t < 340; t += 2) { w.draw(t); const y = w.joint('hips').y; hips[0] = Math.min(hips[0], y); hips[1] = Math.max(hips[1], y); } assert.ok(hips[1] - hips[0] > .07, `it glides: ${hips[1] - hips[0]}`);
+});
+/** A wyvern that bites somebody at tick 104, with a rock 1.4 m high on its left. */
+const bites = () => {
+  const r = flown('wyvern', 300, t => ({ code: t < 60 ? 0 : t < 140 ? 1 + (t - 60) / 80 : 0 })); r.bodies.push({ ...r.bodies[0], slot: 1, id: 'guard-1', type: 'guard', side: 'home', dims: [.25, .57, .25] }, { ...r.bodies[0], slot: 2, id: 'rock-1', kind: 'stone', type: undefined, dims: [2, 1.4, 3] } as never);
+  for (const f of r.frames) { const at = (x: number, y: number, z: number) => { const one = f.xf.slice(0, STRIDE); one[0] = x * QP; one[1] = y * QP; one[2] = z * QP; one[8] = 0; return one; }, xf = new Int16Array(STRIDE * 3); xf.set(f.xf); xf.set(at(0, .82, 2.2), STRIDE); xf.set(at(1.9, .7, 0), STRIDE * 2); f.xf = xf; f.n = 3; } indexOf(r).exchanges.push({ tick: 60, from: 0, to: 1, bash: false, result: 'windup', pos: [0, 1, 0] }); return drawn(r, 'wyvern-1');
+};
+test('a wyvern drives its bite home with chest and shoulders and pulls at what it holds', async () => {
+  const d = await bites(); d.draw(105); const home = d.joint('chest').z; let back = 9; for (let t = 106; t < 118; t++) { d.draw(t); back = Math.min(back, d.joint('chest').z); } assert.ok(home - back > .2, `it only holds on: ${home - back}`);
+});
+test('a wyvern that bites holds its wings clear of the rocks beside it', async () => {
+  const d = await bites(); for (let t = 90; t < 130; t++) { d.draw(t); for (const j of d.joints) if (/^f\d/.test(j)) { const p = d.joint(j); if (p.x > 1 && Math.abs(p.z) < 1.4) assert.ok(p.y > 1.52, `${j} is at ${p.y} over a rock 1.4 m high at ${t}`); } }
+});
+test('a wyvern that is killed keeps its feet flat as it rears, and its tail goes down with it and stays down', async () => {
+  const d = await drawn(killed('wyvern'), 'wyvern-1'); d.draw(57); let was = d.joint('tail13'), feet = ['toe2L', 'toe2R'].map(j => d.joint(j)); for (let t = 58; t < 62; t++) { d.draw(t); const tip = d.joint('tail13'); assert.ok(tip.distanceTo(was) < .3, `its tail jumps ${tip.distanceTo(was)} m as it is hit`); was = tip; }
+  for (let t = 60; t < 76; t++) { d.draw(t); feet.forEach((f, i) => assert.ok(d.joint(['toe2L', 'toe2R'][i]).distanceTo(f) < .06, `a foot lifts at ${t}`)); }
+  for (let t = 92; t < 180; t++) { d.draw(t); assert.ok(d.joint('tail13').y < .3, `the dead tail is ${d.joint('tail13').y} m up at ${t}`); }
 });
