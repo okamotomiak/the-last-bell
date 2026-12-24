@@ -207,3 +207,12 @@ test('as he lets himself drop his heels come up from where they hang, not in one
   for (const { d, tick } of seen) { const now = d.boots.map(b => b.clone().sub(d.hips)); feet.forEach((f, i) => { const by = f.distanceTo(now[i]); if (by > kick) { kick = by; at = tick; } }); feet = now; }
   assert.ok(kick < .13, `a heel jumps ${kick.toFixed(2)} m at ${at}`);
 });
+test('from a wall higher than himself he turns round, hangs by both hands facing it and drops, his arms never behind his back', async () => {
+  const r = ladders(5);
+  for (const id of ['ladderman-1', 'footman-1']) {
+    const { seen } = await crossing(r, id), near = (d: Drawn) => d.hands.every(h => Math.abs(h.y - 2.5) < .2 && Math.abs(h.z - Z) < .5), hangs = seen.filter(({ d }) => near(d) && d.hips.y < 2.2 && d.hips.z < Z - .3);
+    assert.ok(hangs.length > 8, `${id} hangs by his hands for ${hangs.length} ticks`); const front = new Vector3();
+    for (const { d, tick } of hangs) assert.ok(front.setFromMatrixColumn(d.chest, 2).normalize().z > .7, `${id} hangs with his back to the wall at ${tick}`);
+    for (const { d, tick } of seen) if (d.hips.z < Z - .3 && d.hips.y > 1.1 && d.hips.y < 2.2) { const back = d.chest.clone().invert(); for (const h of d.hands) { const z = h.clone().applyMatrix4(back).z; assert.ok(z > -.12, `${id} has a hand ${(-z).toFixed(2)} m behind his back at ${tick}`); } }
+  }
+});

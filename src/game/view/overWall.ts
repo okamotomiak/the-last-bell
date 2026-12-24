@@ -20,6 +20,8 @@ const HIP = .84, LEG = .75, G = 9.81;
 const REACH = 1.25;
 /** When he is up on all fours, as a part of the way from the edge to letting go. A broad top is crossed like that. */
 const UP = .2, NARROW = .9;
+/** From a wall higher than himself nobody shoves off sitting: he turns round on the edge, hangs by his hands and lets go. */
+const TALL = 2.1;
 
 /** Columns: when, hips z (from the near face, and by the width), y, turned by, bent forward, leaning, head, right and left ankle, right and left hand (z by the width and from there, l). */
 const T = 0, Z = 1, ZW = 2, Y = 3, YAW = 4, BEND = 5, ROLL = 6, HEAD = 7, RF = 8, RD = 9, LF = 10, LD = 11, HR = 12, HL = 15, COLS = 18;
@@ -28,21 +30,21 @@ const PRESS: Key = [0, -.2, 0, .12, 0, .95, 0, -.6, .25, .05, .06, .74, 0, .2, -
 const FOURS: Key = [UP, 0, .5, .35, .1, 1.3, 0, -.75, -.25, .24, -.2, .25, 1, -.05, -.2, 1, -.09, .22];
 /** Lies down along the edge, brings the legs round over it and lets himself down facing the wall, knees bent and soles against it. */
 const BELLY: Key[] = [PRESS, FOURS,
-  [.33, -.02, .5, .24, .8, 1.36, 0, -.7, -.5, .06, -.42, .1, 1, -.05, .05, 1, -.2, .3],
-  [.46, -.1, .75, .18, 1.72, 1.38, 0, -.55, -.62, -.03, -.66, -.07, 1, -.05, .42, 1, -.26, .33],
-  [.57, .02, 1, .17, 2.72, 1.28, 0, -.45, -.6, .2, -.5, .3, 1, -.18, .3, 1, -.22, -.12],
-  [.67, .17, 1, -.1, 3.12, .92, 0, -.3, -.06, .66, -.02, .5, 1, -.1, .22, 1, -.1, -.22],
-  [.76, .3, 1, -.5, PI, .4, 0, -.2, .12, .64, .2, .48, 1, -.05, .22, 1, -.05, -.22],
-  [.85, .34, 1, -.9, PI, .16, 0, .15, .2, .6, .22, .4, 1, -.05, .22, 1, -.05, -.22],
-  [1, .34, 1, -.9, PI, .16, 0, .25, .17, .64, .21, .46, 1, -.05, .22, 1, -.05, -.22]];
+  [.34, -.02, .5, .24, .8, 1.36, 0, -.7, -.5, .06, -.42, .1, 1, -.05, .05, 1, -.2, .3],
+  [.49, -.1, .75, .18, 1.72, 1.38, 0, -.55, -.62, -.03, -.66, -.07, 1, -.05, .42, 1, -.26, .33],
+  [.62, .02, 1, .17, 2.72, 1.28, 0, -.45, -.6, .2, -.5, .3, 1, -.18, .3, 1, -.22, -.12],
+  [.73, .17, 1, -.1, 3.12, .92, 0, -.3, -.06, .66, -.02, .5, 1, -.1, .22, 1, -.1, -.22],
+  [.82, .3, 1, -.5, PI, .4, 0, -.2, .12, .64, .2, .48, 1, -.1, .2, 1, -.09, -.2],
+  [.9, .34, 1, -.9, PI, .16, 0, .15, .2, .6, .22, .4, 1, -.1, .2, 1, -.09, -.2],
+  [1, .34, 1, -.9, PI, .16, 0, .25, .17, .64, .21, .46, 1, -.1, .2, 1, -.09, -.2]];
 /** One leg after the other across the edge, and down on to it only to slide on over: he looks where he will land, leans out and pushes off. */
 const SIT: Key[] = [PRESS, FOURS,
   [.33, .1, .5, .4, .14, 1.05, 0, -.2, .12, .12, -.26, .26, 1, -.08, -.3, 1, -.1, .28],
   [.52, -.14, .9, .3, .2, .78, -.12, .2, .46, .3, -.24, .2, 1, -.16, -.3, 1, -.16, .3],
   [.7, -.08, 1, .23, .14, .72, -.1, .5, .4, .46, .24, .2, 1, -.1, -.28, 1, -.1, .29],
   [.82, .03, 1, .15, -.1, .62, .06, .55, .26, .5, .4, .4, 1, -.05, -.28, 1, -.05, .28],
-  [.91, .06, 1, .13, -.06, .85, .03, .5, .22, .52, .3, .46, 1, -.03, -.27, 1, -.03, .27],
-  [1, .17, 1, .2, 0, .5, 0, .4, .1, .6, .2, .54, 1, -.03, -.26, 1, -.03, .26]];
+  [.91, .06, 1, .13, -.06, .74, .03, .5, .22, .52, .3, .46, 1, -.03, -.27, 1, -.03, .27],
+  [1, .13, 1, .19, 0, .42, 0, .4, .16, .58, .24, .52, 1, -.02, -.27, 1, -.02, .27]];
 /** Crouches on the edge, puts one hand down and swings both legs over beside it. */
 const VAULT: Key[] = [PRESS, FOURS,
   [.33, 0, .45, .43, 0, 1, 0, -.1, .04, .33, -.1, .33, 1, -.06, -.16, 1, -.07, .3],
@@ -57,7 +59,7 @@ const HOP: Key[] = [PRESS, FOURS,
   [.75, -.05, 1, .42, 0, .95, 0, 0, .06, .33, -.04, .32, 1, -.03, -.24, 1, -.03, .24],
   [1, .16, 1, .4, 0, .7, 0, .1, .1, .36, .02, .4, 1, .1, -.32, 1, .1, .32]];
 /** Knees up under him, a hand out, and up again: how far the arms hang from the hips. */
-const FALLING = [.2, .36, .42], WIDE = [.27, .24, .38], FLUNG = [.5, .36, .1], FLOWN = [.54, .3, .02], CROUCHED = [.3, -.24, .46], KNEE = [.24, .02, .34], HANGING = [.3, -.05, .06], READY = [.29, .12, .33];
+const FALLING = [.2, .36, .42], WIDE = [.27, .24, .38], FLUNG = [.45, .34, .3], FLOWN = [.47, .24, .24], CROUCHED = [.3, -.24, .46], KNEE = [.24, .02, .34], HANGING = [.3, -.05, .06], READY = [.29, .12, .33];
 /** Ticks from the edge to letting go, at least. How far he hurries ahead of the battle over the edge, how far he gets out of the way of the next one once he is down, and in how many ticks the battle catches up with that. */
 const OVER = 66, ROLLS = 80, AHEAD = .24, ASIDE = .55, CATCH = 45, /** no fall from a ladder takes longer */ FALL = 90;
 
@@ -159,7 +161,7 @@ export class OverWall {
     const end = H.length - 1, drop = Math.max(0, top - Math.max(H[Math.min(end, far + 6)], H[Math.min(end, far + 9)]));
     const heavy = b.type === 'orc' || b.type === 'captain' || b.type === 'shield' || b.type === 'crew', pick = seed * 47 % 1;
     const hurt = idx.wounds.get(b.id)?.some(w => w.tick <= e.tick);
-    const keys = drop < 1.1 * K ? HOP : drop > 2.8 * K ? BELLY : heavy || hurt ? pick < .3 ? SIT : BELLY : pier ? pick < .5 ? SIT : BELLY : pick < .36 ? BELLY : pick < .68 && wide < NARROW ? VAULT : SIT;
+    const keys = drop < 1.1 * K ? HOP : drop > 2.8 * K ? BELLY : heavy || hurt ? pick < .3 && drop < TALL * K ? SIT : BELLY : pier ? pick < .5 ? SIT : BELLY : pick < .36 ? BELLY : pick < .68 && wide < NARROW ? VAULT : drop > TALL * K ? BELLY : SIT;
     return { e, kind, tower, slant, start, x: x + Math.sin(yaw) * by, z: z + Math.cos(yaw) * by, yaw, top, wide, slope, drop, keys, rate: pier ? 1.4 : 1.1 };
   }
   private foot(b: BodyMeta, a: ArrayLike<number>) { return a[1] - b.dims[0] - b.dims[1]; }
@@ -265,7 +267,7 @@ export class OverWall {
     if (side < 0) { m[YAW] *= -1; m[ROLL] *= -1; m[RF] = row[LF]; m[RD] = row[LD]; m[LF] = row[RF]; m[LD] = row[RD]; for (let i = 0; i < 3; i++) { const k = i === 2 ? -1 : 1; m[HR + i] = row[HL + i] * k; m[HL + i] = row[HR + i] * k; } }
     let hz = m[Z] * K + m[ZW] * thin + on, hy = m[Y] * K, yaw = m[YAW], roll = m[ROLL];
     // Let down by the arms: how far depends on the wall.
-    if (t > .56 && w.keys === BELLY) { hy = (.17 + (m[Y] - .17) * (y1 / K - .17) / -1.07) * K; m[BEND] = mix(m[BEND], .1 + .8 * seg(y1 / K, -.62, -.1), seg(t, .56, .85)); }
+    if (t > .6 && w.keys === BELLY) { hy = (.17 + (m[Y] - .17) * (y1 / K - .17) / -1.07) * K; m[BEND] = mix(m[BEND], .1 + .8 * seg(y1 / K, -.62, -.1), seg(t, .6, .9)); }
     if (t < 0) { // still on the ladder: the hips come up more slowly than the recording has them, and over the edge
       const u = 1 + t, a = -REACH + HIP, h = 2 * u ** 3 - 3 * u * u + 1; hy = K * (h * a + (u ** 3 - 2 * u * u + u) * REACH + (1 - h) * PRESS[Y] + (u ** 3 - u * u) * .4); hz = mix(z, hz, u * u) - .11 * K * Math.sin(PI * seg(t, -.55, .0)); yaw = 0; // and hang back while the first knee comes up
       m[BEND] = mix(.3, m[BEND], u); m[HEAD] = mix(-.55, m[HEAD], u);
@@ -273,7 +275,7 @@ export class OverWall {
     const Y0 = m[Y], R0 = m[ROLL]; const down = (at: number) => w.slope * Math.max(0, w.wide - at); hy += down(hz);
     o.right.y = o.left.y = 0; if (w.kind !== 'tower' && on > 0 && on < crawl) this.scramble(on, seg(on, 0, .16) * seg(crawl - on, 0, .16));
     hy += (m[Y] - Y0) * K; roll += m[ROLL] - R0;
-    let stage = t > .3 ? 1 : 0; if (w.keys === BELLY) o.looks = -.95 * side * seg(t, .68, .86); // over his shoulder, for the ground
+    let stage = t > .3 ? 1 : 0; if (w.keys === BELLY) o.looks = -.95 * side * seg(t, .74, .92); // over his shoulder, for the ground
     const local = (v: THREE.Vector3, at: readonly number[], left: boolean, k: number) => { D.set((left ? 1 : -1) * at[0], HIP + at[1], at[2]); v.lerp(D, k); };
     // From behind him a hand comes forward round his side, not through his back.
     const round = (v: THREE.Vector3, at: readonly number[], left: boolean, k: number) => { const behind = seg(.12 - v.z, 0, .2); local(v, at, left, k); v.x += (left ? 1 : -1) * .24 * behind * Math.sin(PI * k); };
@@ -296,7 +298,7 @@ export class OverWall {
       if ((w.keys === VAULT && right === side > 0 && t > .5) || w.keys === HOP && t > .8) { const u = w.keys === HOP ? seg(t, .8, 1) : seg(t, .5, .68); D.y = mix(D.y, .3 * K, u); }
       v.copy(D.applyQuaternion(q.copy(turn).invert())).divideScalar(K); v.y += HIP;
       // Sitting on the edge he lets go with one hand as he leans out. The other shoves him off.
-      if (w.keys === SIT && right === side > 0) round(v, FALLING, !right, seg(t, .82, .96));
+      if (w.keys === SIT && right === side > 0) round(v, FALLING, !right, seg(t, .86, 1));
     }
     if (w.drop < .45 ? z > w.wide + .1 : y < low + .02 - w.drop && z > w.wide / 2) {
       const off = w.off ??= w.drop < .45 ? this.passed(r, b, tick, -w.wide - .1, w) : this.passed(r, b, tick, low + .02 - w.drop + w.top), age = tick - off, landing = off + long; stage = 2;
@@ -350,7 +352,7 @@ export class OverWall {
   }
   /** How high the hips are as he lets go: at full length from a high wall, higher up on a low one. */
   private last(w: Way, K: number) {
-    return w.keys === BELLY ? Math.max(.8 * K - .65 * w.drop, -.86 * K) : w.keys[w.keys.length - 1][Y] * K;
+    return w.keys === BELLY ? Math.max(.8 * K - .72 * w.drop, -.88 * K) : w.keys[w.keys.length - 1][Y] * K;
   }
   /** Puts the feet so that the hips come out at hy over the top, turned like that. */
   private stand(w: Way, V: THREE.Vector3, Q: THREE.Quaternion, yaw: number, roll: number, pitch: number, hy: number, K: number) {
