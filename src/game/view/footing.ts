@@ -3,7 +3,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { ANIM, HZ, type BodyMeta } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, rootId, since, type Recording } from '../recording.ts';
-import { GIVES, manner, sprawls } from './aslide.ts';
+import { GIVES, manner, OVER, sprawls } from './aslide.ts';
 import { sole } from './contact.ts';
 import type { Lost } from './bearPose.ts';
 import type { Fate } from './gore.ts';
@@ -72,7 +72,7 @@ export function footingOf(r: Recording | null | undefined, b: BodyMeta, tick: nu
   for (let k = TELLS + DOWN + Math.min(FALLS, Math.max(0, tick - gone)); k >= 0; k--) { if (tick < k) continue; const o = read(r, b, tick - k), w = o[1]; f.slip = Math.max(w, f.slip - 1 / TELLS); f.ahead = f.ahead * .85 + o[2] * w; f.side = f.side * .85 + o[3] * w; f.slope = f.slope * .85 + o[5] * w; f.gap = f.gap * .85 + o[6] * w; off = Math.max(b.animal ? 0 : seg(o[5], GIVES[f.how], GIVES[f.how] + .16), off - (o[7] || tick - k > gone && tick - k < gone + FALLS ? 0 : 1 / TELLS)); if (k < DOWN) f.lie += off / DOWN; sum = sum * .85 + w; if (k < 12) f.duck += o[4] / 12; }
   if (sum) { f.ahead /= sum; f.side /= sum; f.slope /= sum; f.gap /= sum; }
   // off the deck there is no slope any more that would hold him: he goes over on to the flat of his back or his belly as he comes down
-  if (tick > gone) { const flat = seg(tick, gone, gone + 26); f.slope *= 1 - flat; f.gap *= 1 - flat; f.tuck = flat; }
+  if (tick > gone) { const flat = seg(tick, gone, gone + 26), by = f.how === OVER ? 0 : Math.PI * flat, { ahead, side } = f; f.ahead = ahead * Math.cos(by) - side * Math.sin(by); f.side = ahead * Math.sin(by) + side * Math.cos(by); f.slope *= 1 - flat; f.gap *= 1 - flat; f.tuck = flat; }
   if (f.slip && pose(r, b.slot, tick, frameAt(r, tick), A) && pose(r, b.slot, tick - 5, frameAt(r, tick - 5), D)) f.air = Math.min(1, 2 * f.slip) * seg((D[1] - A[1]) * HZ / 5, 1.6, 3.4);
   if (f.lie > 0 && pose(r, b.slot, tick, frameAt(r, tick), A)) for (const t of r.scenario.terrain) if (Math.abs(A[0] - t.c[0]) < t.h[0] && Math.abs(A[2] - t.c[2]) < t.h[2] && t.c[1] + t.h[1] <= A[1]) f.floor = Math.max(f.floor, t.c[1] + t.h[1]);
   return f.slip > .01 || f.duck > .01 || f.lie > .005 ? f : undefined;

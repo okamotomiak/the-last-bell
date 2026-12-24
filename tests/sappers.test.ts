@@ -104,3 +104,7 @@ test('whoever comes off the deck has let go of his bow, and does not land on his
   }
   assert.ok(high < .65, `his hips are ${high.toFixed(2)} m up when he has come down`);
 });
+test('whoever slid down with his head up the slope has turned round by the time he strikes, and does not go over through standing', () => {
+  const b = r.bodies.find(b => b?.id === 'archer-1')!, falls = r.events.find(e => e.type === 'fall' && e.id === b.id)!.tick, way = (t: number) => { const f = footingOf(r, b, t, 0)!; assert.ok(f.how !== 2, 'he slides head up'); return Math.atan2(f.side, f.ahead); };
+  const by = Math.cos(way(falls + 26) - way(falls)); assert.ok(by < -.7, `he has turned by ${(Math.acos(by) * 57.3).toFixed(0)} degrees`);
+});

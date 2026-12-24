@@ -82,3 +82,10 @@ test('his boots stand in the same place whether one has watched the fight or jum
   }
   assert.ok(seen > 40 && most < .15 && off < seen / 8, `${off} of ${seen} are off, by up to ${most.toFixed(2)} m`);
 });
+test('one thrust after another starts at its beginning: the last one is never run backwards', () => {
+  const r = fight([['warg', 0, 9], ['footman', -.5, 7], ['footman', .5, 7.5], ['footman', 0, 8]], 700), a = new Float32Array(16); let again = 0;
+  for (const b of r.bodies.filter(b => b?.type === 'pikeman')) for (let t = 162, was = 0; t < 850; t++) {
+    if (!pose(r, b!.slot, t, frameAt(r, t), a)) break; const p = a[8]; if (Math.floor(p) === Math.floor(was) && p > 19 && p < 21 && p < was - .01) { again++; assert.ok(p % 1 < .56, `${b!.id} at ${t}: from ${was.toFixed(2)} back to ${p.toFixed(2)}`); } was = p;
+  }
+  assert.ok(again > 1, `${again} times`);
+});
