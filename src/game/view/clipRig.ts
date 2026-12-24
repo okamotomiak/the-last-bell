@@ -127,7 +127,7 @@ export class WyvernRig extends Clips {
     mid.copy(this.rest[this.id.hips]); mid.x = 0; mid.y += this.move[1]; mid.z += this.move[2]; mid.y = mix(mid.y - go * .07, middle + clamp(mid.y, -.15, .25), s.air); this.place();
     if (give > .01) { mid.y -= give; this.place(); for (const side of ['L', 'R']) this.foot(side, give, 0); this.place(); }
     if (hit > .01) { // it lunges until its jaws are at them, low on its legs: one foot steps out, the other stays and pushes
-      const h = this.id.head, end = this.flesh.tips[h], far = this.prey ? clamp(this.prey.z - .08 - this.at[h].z - (end ? v.copy(end).applyQuaternion(this.q[h]).z : .3), .1, .8) : .38, step = far > .4 ? far : 0, lead = away > 0 ? 'L' : 'R', dip = hit * (.06 + step * .22), u = seg(p, .4, .54) * (1 - seg(p, .68, .88));
+      const h = this.id.head, end = this.flesh.tips[h], far = this.prey ? clamp(this.prey.z - .08 - this.at[h].z - (end ? v.copy(end).applyQuaternion(this.q[h]).z : .3), .1, .95) : .38, step = far > .4 ? far : 0, lead = away > 0 ? 'L' : 'R', dip = hit * (.06 + step * .22), u = seg(p, .4, .54) * (1 - seg(p, .68, .88));
       mid.z += hit * far; mid.y -= dip; this.place(); for (const side of ['L', 'R']) this.foot(side, dip + (side === lead && step ? Math.sin(u * Math.PI) * .16 : 0), -hit * far + (side === lead ? u * step * 1.1 : u * step * .25)); this.place();
     }
     if (go > .01) { const half = wyvernStride(Math.abs(s.v)) * .31 * go; for (const [side, off] of [['L', 0], ['R', .5]] as const) { const u = ((s.gait + off) % 1 + 1) % 1, a = seg(u, .62, 1); this.foot(side, go * .07 + go * .17 * Math.sin(Math.PI * clamp((u - .62) / .38, 0, 1)), u < .62 ? mix(half, -half, u / .62) : mix(-half, half, a)); } this.place(); }
