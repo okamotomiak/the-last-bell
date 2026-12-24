@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { behind, combat, hunger } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LE, LX, OW, OZ, RE, RX, TP, TY, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LE, LX, OW, OZ, RA, RE, RH, RK, RX, TP, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -295,4 +295,12 @@ test('after a killing cut the blade stays out to the far side and takes a third 
   const way = (s: number) => { J.fill(0); combat('knight', false, (s - 5) / 60, Object.assign(d, { since: s }), 1, .5, 100 + s, 0); return J[GW] + J[OW]; };
   const ways = Array.from({ length: 24 }, (_, i) => way(i + 6)), steps = ways.slice(1).map((v, i) => ways[i] - v); if (process.env.SHOW) console.log('blade', ways.map(v => v.toFixed(2)).join(' '));
   assert.ok(Math.max(...ways) > 2.1 && Math.max(...steps) < .13, `it is thrown back by ${Math.max(...steps).toFixed(2)} in a tick`);
+});
+
+test('a knight falls over his front knee with the blade, a footman pulls his shoulder back first, and the heel of a guard is down soon after the thrust', () => {
+  const d = { guard: 0, reaction: 0, facing: 0, gap: .9, height: 0, weight: 0, focus: 0, ready: 1, turn: 0, back: 0, aside: 0, blow: 0, theirs: 0, foe: 'orc', own: 0, sin: 0, cos: 0, sum: 0, lands: { result: 'hit' }, swing: { tick: 100, bash: false } } as never as Parameters<typeof combat>[3];
+  const at = (who: string, p: number) => { J.fill(0); combat(who, false, p, d, 1, .5, 100 + p * 60, 0); return { hips: J[OZ], bent: J[TP], turned: J[OW] + J[TY], heel: J[RA] + J[RH] + J[RK] }; };
+  const back = at('knight', .27), over = at('knight', .58), coil = at('footman', .28), out = at('footman', .56), show = [over.hips - back.hips, over.bent - back.bent, out.turned - coil.turned, at('guard', .8).heel];
+  if (process.env.SHOW) console.log(show.map(v => v.toFixed(2)).join(' '));
+  assert.ok(show[0] > .3 && show[1] > .3, `the knight goes ${show[0].toFixed(2)} m in and bends by ${show[1].toFixed(2)}`); assert.ok(show[2] > 1, `the footman turns by ${show[2].toFixed(2)}`); assert.ok(show[3] < .15, `the heel is up by ${show[3].toFixed(2)}`);
 });

@@ -178,6 +178,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (w.board === 'tower') { const down = seg(p, .36, .56) * (1 - seg(p, .72, .96)), load = back * (1 - seg(p, .3, .46)); F[OZ] += .08 * down - .09 * load; F[HY] -= .02 * down + .035 * load; F[TR] += .2 * down - .12 * load; F[OW] -= .16 * load; if (!open) { const o = .5 * F[OW]; F[OW] -= o; F[TY] += o; } } // before another shield the hips turn less and the chest more, so that the edge of the board does not swing into it
   // Behind a spear he sits back over the rear boot, chest still over the front knee, and that leg drives the hip in ahead of the shoulder and the shoulder ahead of the hand.
   if (spear && !shove) { const load = back * (1 - seg(p, .3, .46)); F[OZ] -= .1 * load; F[HY] += .02 * load; F[OW] -= .14 * load; F[OW] += .08 * seg(p, .36, .5) * (1 - seg(p, .7, .95)); }
+  if (!shove && !d.cleave && (type === 'knight' || type === 'footman')) whole(type, p, back);
   F[OX] *= 1 - shows;
   const through = open ? on : 0, jolt = open ? 0 : Math.sin(PI * clamp((p - .55) / .2, 0, 1)) * .5;
   if (shove) {
@@ -219,6 +220,15 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (d.cleave) level(p, d.cleave / k, upright(p));
   // The shield covers while the sword is out, further aside for a cut that comes over it.
   if (w.board) shield(shows * .65, (blow.clip === 'back' ? .3 : .2), (w.board === 'tower' ? .94 : 1.1) - .2 * dog, .37, -.05, .4);
+}
+
+/** The whole man goes into the blow. A knight draws his weight back and lets it fall over the front knee with the blade. A footman, who has no room to swing in close,
+    pulls that shoulder back and turns the hip away first, and throws both in ahead of the hand. */
+function whole(type: string, p: number, back: number) {
+  const load = back * (1 - seg(p, .3, .47)), down = seg(p, .36, .56) * (1 - seg(p, .74, .98));
+  if (type === 'knight') { F[OZ] += .1 * down - .09 * load; F[HY] += .02 * down - .02 * load; F[TP] += .16 * down - .1 * load; }
+  else { F[OW] += .08 * down - .22 * load; F[TY] += .06 * down - .2 * load; F[OZ] -= .05 * load; F[HY] += .02 * load; }
+  F[HP] = -F[TP] * .45; F[HW] = -clamp((F[OW] + F[TY]) * .85, -1.15, 1.15);
 }
 
 /** The level part of a killing cut, in the hands and the trunk. high: at what height, by: how much of it shows. */
@@ -424,13 +434,13 @@ let gives = 0, catches = 0; // how far both boots stand back, to leave room for 
 const SIDEWAYS = [-.43, 1.14, -.02, -.12, -2.35, 1.3] as const;
 const upright = (p: number) => seg(p, .34, .47) * (1 - seg(p, .73, 1));
 function footwork(w: Arms, p: number, half: number, struck: number, tall: number, t: number, calm: number) {
-  const wide = .14 + .6 * w.low, step = clamp(half - .33, .17, .32) * seg(p, .2, .32) * (1 - seg(p, .64, .82)), push = seg(p, .34, .54) * (1 - seg(p, .72, .95));
+  const wide = .14 + .6 * w.low, step = clamp(half - .33, .17, .32) * seg(p, .2, .32) * (1 - seg(p, .64, .82)), push = seg(p, .34, .54) * (1 - (w === ARMS.guard ? seg(p, .6, .76) : seg(p, .72, .95))); // behind a spear the heel is down again as soon as the point is out
   // No further from the hips than a leg gets without being thrown out stiff, and low enough for the front knee to bend over its boot.
   // To strike he sets the back boot further back, pushes off from it, and brings it up after him.
   const set = .13 * seg(p, .02, .1) * (1 - seg(p, .66, .76)) * (1 - tall), follow = .19 * seg(p, .6, .66) * (1 - tall), out = PACE * calm;
   const behind = follow + Math.max(mix(-.37, -.34, tall), -wide - F[OZ] - .2 * struck + gives - set - out * (1 - pace(t, 1))), ahead = Math.min(mix(.35, .28, tall) + .5 * catches, catches + wide + .02 - F[OZ] + step - out * (1 - pace(t, 0)) - .14 * seg(p, .02, .1) * (1 - seg(p, .2, .3)));
   const low = Math.max(F[HY], ANKLE - Math.sqrt(mix(.715, .735, tall) ** 2 - ahead * ahead), ANKLE - Math.sqrt(.735 * .735 - behind * behind));
-  leg(true, behind, low, .3 + .5 * push); leg(false, ahead, low, -.3 * seg(p, .16, .28) * (1 - seg(p, .42, .54)));
+  leg(true, behind, low, .3 + .5 * push - (w === ARMS.guard ? .24 * seg(p, .6, .76) * (1 - seg(p, .88, 1)) : 0)); leg(false, ahead, low, -.3 * seg(p, .16, .28) * (1 - seg(p, .42, .54)));
 }
 
 /** Puts someone with an enemy in reach on guard, with whatever blow is in the air. p: how far their own swing has got. walk: 0 standing, 1 walking. */
