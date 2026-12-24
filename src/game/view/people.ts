@@ -1802,10 +1802,11 @@ export class PeopleArt {
     lift.matrix.makeScale(1, 1, 1).setPosition(O).scale(SV.setScalar(mix(lift.radius, 0.166, take)));
   }
   /** What is held besides weapons and the usual tools. */
-  private lugs(what: string, w: Walk, K: number, j: number) {
+  private goods(seed: number) { return this.wheat && seed * 31 % 1 > .72 ? 'sheaf' : seed * 31 % 1 < .5 ? 'load' : 'bag'; }
+  private lugs(what: string, type: string, seed: number, w: Walk, K: number, j: number) {
     if (what === 'stone') this.stone = STONE.copy(GM).scale(SV.setScalar(burden.wide * K / GM.getMaxScaleOnAxis()));
-    else if (what === 'sack') this.put('bag', GM, null);
-    else if (what === 'log') { this.put('axe', GM, null); joint(M3, R0, -.3, .12, .92, 0, PI / 2, 0, 1.15); this.put('load', M3, null); }
+    else if (what === 'sack') this.put(type === 'villager' ? this.goods(seed) : 'bag', GM, null);
+    else if (what === 'log') { this.put('axe', GM, null); joint(M3, SQUARE, -.3, .12, .92, 0, PI / 2, 0, 1.15); this.put('load', M3, null); }
     else if (what !== 'pole') this.put(what as 'axe', GM, null);
     else { // the standard, on its way from his back into his hand
       const u = seg(w.slung, .3, .95); joint(M3, GM, 0, 0, 0, PI / 2); M3.multiply(M2.makeTranslation(0, -.1, .2));
@@ -1829,7 +1830,7 @@ export class PeopleArt {
         this.put('splash', M3, null);
       }
     } else if (code === ANIM.repair) this.put('mallet', HR, null);
-    else if (code === ANIM.carry) this.put(this.wheat && seed * 31 % 1 > .72 ? 'sheaf' : seed * 31 % 1 < .5 ? 'load' : 'bag', GM, null);
+    else if (code === ANIM.carry) this.put(this.goods(seed), GM, null);
     else if (digs) this.put('mattock', GM, null);
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
@@ -1907,7 +1908,7 @@ export class PeopleArt {
       J[RK] += .92 * lower; J[LK] += .95 * lower;
       // Under a ladder on its way up they brace one leg behind and drive the shoulders in after it.
       const up = seg(Math.abs(bar.elements[5]), .05, .5) * (1 - lower);
-      J[TP] += .2 * up; J[HP] -= .3 * up; J[RH] += .34 * up; J[LH] -= .46 * up; J[LK] += .62 * up; J[RK] += .1 * up;
+      J[TP] += .2 * up; J[HP] -= .3 * up; J[RH] += .34 * up; J[LH] -= .46 * up; J[LK] += .62 * up; J[RK] += .1 * up; raising();
     }
     if (job && !over) {
       J[TP] = job.lean;
@@ -1983,7 +1984,7 @@ export class PeopleArt {
     if (type === 'stealthGrappler') unwind(P);
     const k = code===ANIM.vault || flips ? 1 : over ? mix(follow, 1, over.into) : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
       : down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
-    if (HANDY.has(type) && P[GR] + P[GL] > 0) alike(P, GP, J);
+    if ((carries || HANDY.has(type)) && P[GR] + P[GL] > 0) alike(P, GP, J);
     const right = P[GR], left = P[GL], pitch = P[GP], yaw = P[GW], struck = under(fate), limps = LIMP / struck;
     if (down && w.stance.seen && tick) { const by = ease(prog * 60 / limps), was = w.stance.pose; for (let i = 0; i < N; i++) P[i] = mix(was[i], J[i], by); if (halved) halfStands(P, was, prog); }
     else for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
@@ -1992,7 +1993,7 @@ export class PeopleArt {
     if (P[OX] || P[OZ] || P[OW]) joint(R0, R0, P[OX], 0, P[OZ], 0, P[OW]);
     // Hands go to a bow and leave it at an even pace instead of snatching at it.
     if (L.bow && !w.fresh) { P[GR] = clamp(J[GR], right - dt * 4.2, right + dt * 4.2); P[GL] = clamp(J[GL], left - dt * 5, left + dt * 5); }
-    if (Math.abs(P[ST]) > .001 && !lift) { SQUARE.copy(R0); R0.multiply(M3.makeRotationY(P[ST])); }
+    SQUARE.copy(R0); if (Math.abs(P[ST]) > .001 && !lift) R0.multiply(M3.makeRotationY(P[ST]));
     // A replay stepping backwards also arrives fresh, but the person has hardly moved: keep easing.
     // Someone drawn without a clock has always been doing this.
     const jumped = w.fresh && !(Math.abs(w.d - w.from) < .6) || !dt && !tick || w.from !== w.from, anew = w.fresh; // no number: the model has only just arrived
@@ -2379,7 +2380,7 @@ export class PeopleArt {
     if (actor && fate && lost && !fate.burst) this.loosePart(fate, lost, name, type === 'villager' || type === 'zombie' ? cloth : undefined, K);
     if (actor && this.gore) for (const l of this.maimed) if (!l.old) this.loosePart(l, l.off, name, undefined, K);
     if (lift?.held) this.inPalms(lift, prog, K);
-    if (carries) this.lugs(carries, w, K, j); else if (type === 'villager') this.tools(code, prog, seed, P, led && P[GL] > .4);
+    if (carries) this.lugs(carries, type, seed, w, K, j); else if (type === 'villager') this.tools(code, prog, seed, P, led && P[GL] > .4);
     if ((down || landed) && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, down ? landed : landed + landed * (1 - landed) * going(w, flop), (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K, down ? undefined : w.along);
     if (fate && (apart || (m && tick >= m.from))) {
       // long things keep level, or they would stand on end halfway down

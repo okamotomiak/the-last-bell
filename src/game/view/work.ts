@@ -88,6 +88,8 @@ class Job extends WorkPose {
   slot = -1;
   position = new Vector3();
   facing = new Quaternion();
+  /** He splits logs beside the shed instead of sawing in it. */
+  chops = false;
 }
 
 export class Stations {
@@ -153,7 +155,7 @@ export class Stations {
       }
       if (!Number.isFinite(best)) continue;
       job.sample(job.kind, (tick / period[job.kind] + seedOf(u.id)) % 1);
-      this.staffed.add(job.slot);
+      job.chops = job.kind === 'lumber' && seedOf(u.id) * 10 % 1 < .5; if (!job.chops) this.staffed.add(job.slot);
       this.workers.set(u.slot, job);
     }
   }

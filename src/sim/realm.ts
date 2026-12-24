@@ -785,6 +785,7 @@ export class Realm {
   /** An armful on its way to the nearest stockpile. It counts when it is set down. */
   private carry(u: Person) {
     const S = this.sim, U = S.units, due = (S.tick + u.i) % 30 === 0, good = u.mem.good as Good; let to = this.places.get(u.mem.drop as string); if (!to || due) { to = this.depot(u.x, u.z) ?? undefined; u.mem.drop = to?.b.id ?? null; }
+    if (S.tick < Number(u.mem.lift)) { U.root(u); u.pose = ANIM.carry; u.face = null; U.note(u, 'work', `Picking up ${good}`); return; }
     const B = S.s.bell, dest: V3 = to ? this.door(to.b, u.i) : [B[0], 0, B[2] + 1.4], why = `Carrying ${good} to ${to ? label(to.b.id) : 'the bell'}`, r = to ? 0.7 : 1.1; u.mem.at = null; u.mem.job = ''; u.face = null; u.pose = ANIM.carry; u.slow = 0.86;
     if (Math.hypot(u.x - dest[0], u.z - dest[2]) > r) { U.go(u, { x: dest[0], z: dest[2], r: r * 0.6, why }, { map: S.nav.homeDanger, fear: 1 }); U.note(u, 'return', why); return; }
     const n = Number(u.mem.load); U.go(u, null); this.gain({ [good]: n }); u.mem.load = 0; this.dirty = true; S.emit('delivered', u.id, `Set down ${Math.round(n)} ${good}`, dest, { other: to?.b.id ?? 'bell', power: n });
@@ -809,7 +810,7 @@ export class Realm {
     // a fire close to home comes before everything else
     if (due) { const f = this.blaze(u); u.mem.fire = f?.id ?? null; } const f = u.mem.fire ? S.body(u.mem.fire as string) : undefined;
     if (f && f.fire > 0.03) {
-      u.pose = ANIM.water;
+      u.pose = ANIM.water; u.mem.pail = 1;
       u.mem.at = null; u.mem.job = '';
       if (u.mem.empty) {
         const B = S.s.bell, well: V3 = [B[0],0,B[2]+1.4];
@@ -817,9 +818,15 @@ export class Realm {
           u.poseT = .9; // empty bucket on the return trip
           walk(well, 'Refilling water at the bell', 'return', 0.7); return;
         }
-        u.mem.empty = 0;
+        // It takes a second to draw it full.
+        const k = t - Number(u.mem.fill ??= t); if (k < 60) { U.root(u); U.go(u, null); u.poseT = .5 + k / 60 * .19; U.note(u, 'repair', 'Drawing water at the bell'); return; }
+        u.mem.empty = 0; u.mem.fill = null;
       }
       const p = S.pos(f), r = Math.max(f.dims[0], f.dims[2]) / 2 + 1.5, d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d < r + 0.4) { U.root(u); u.face = p; u.pose = ANIM.throw; u.poseT = ((t + u.i * 7) % HZ) / HZ; U.note(u, 'repair', `Throwing water on ${label(f.id)}`); if ((t + u.i * 7) % HZ === 30) { S.fire.douse(f, 0.42, u.id); u.mem.empty = 1; } } else { const n = S.nav, c = n.nearestFree(Math.max(0, n.cell(p[0] + ((u.x - p[0]) / d) * r, p[2] + ((u.z - p[2]) / d) * r)), 1); walk([n.x(c), 0, n.z(c)], `Running with water for ${label(f.id)}`, 'return', 0.3); } return;
+    }
+    if (u.mem.pail) { // the fire is out: down with the bucket
+      const k = t - Number(u.mem.fill = u.mem.pail === 1 ? t : u.mem.fill); u.mem.pail = 2; u.mem.empty = 0; if (k < 60) { U.root(u); U.go(u, null); u.pose = ANIM.water; u.poseT = .7 + k / 60 * .18; U.note(u, 'repair', 'Setting the bucket down'); return; }
+      u.mem.pail = 0; u.mem.fill = null;
     }
     if (due && !u.mem.fire) {
       // A worker downwind of a blaze steps out of its plume. The bucket crew can approach.
@@ -836,7 +843,7 @@ export class Realm {
     if (u.mem.load) return this.carry(u); if (this.serve(u)) return;
     const b = u.mem.site ? S.body(u.mem.site as string) : undefined; if (b && !stageOf(b.wear) && b.fire < 0.06) {
       const k = this.places.get(b.id)?.staff.indexOf(u) ?? 0; if (u.mem.job !== 'work' || (due && t % 300 < 10)) { const p = this.door(b, k * 3 + (b.slot % 2)); u.mem.job = 'work'; u.mem.wx = p[0]; u.mem.wz = p[2]; } const x = u.mem.wx as number, z = u.mem.wz as number;
-      if (Math.hypot(x - u.x, z - u.z) < 0.5) { const site = this.s.sites[b.id], good = SITE[b.type as BuildingKind].makes, full = !!good && this.s.stock[good] >= this.cap; if (good && !full && (site.waiting ?? 0) >= BASE.load) { site.waiting! -= BASE.load; u.mem.load = BASE.load; u.mem.good = good; u.mem.from = b.id; u.mem.drop = null; return this.carry(u); }
+      if (Math.hypot(x - u.x, z - u.z) < 0.5) { const site = this.s.sites[b.id], good = SITE[b.type as BuildingKind].makes, full = !!good && this.s.stock[good] >= this.cap; if (good && !full && (site.waiting ?? 0) >= BASE.load) { site.waiting! -= BASE.load; u.mem.load = BASE.load; u.mem.good = good; u.mem.from = b.id; u.mem.drop = null; u.mem.lift = t + 66; return this.carry(u); }
         if (u.goal) U.go(u, null); u.mem.at = b.id; u.face = S.pos(b); u.pose = ANIM.work; u.poseT = ((t + (u.seed % 50)) % 66) / 66; U.note(u, 'work', full ? `No room for more ${good}` : `Working at ${label(b.id)}`); } else { u.mem.at = null; walk([x, 0, z], `Going to work at ${label(b.id)}`); } return;
     }
     u.mem.at = null; if (!due) return; // nothing to do: a stroll near the bell

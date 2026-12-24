@@ -275,7 +275,7 @@ export class EngineArt {
       for(const x of [-.32,.32])timber(x,.32,-.98,x,.591,-1.223);
       if(lost&1)return;
       const arm=rig.get('arm')!;
-      if(loaded??w>.45){ pen.tint(stone);this.p.rock.put(joint(this.n,arm,0,1.84,.16,0,0,0,.24)); }
+      if(loaded??w>.88){ /* once it is down, see 'load' in folkCues.ts */ pen.tint(stone);this.p.rock.put(joint(this.n,arm,0,1.84,.16,0,0,0,.24)); }
       if(w>.03)this.curved(at(A,arm,0,1.45,-.053),at(B,base,0,.591,-1.223),.018+.14*(1-w));
     } else if(type==='trebuchet'){
       timber(-.82,3.02,0,.82,3.02,0,.105);

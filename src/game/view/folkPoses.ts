@@ -111,7 +111,11 @@ function crew(code: number, p: number, go: number, time: number, seed: number) {
   else if (code === ANIM.strike) { const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)); lay('mason.Overhead_Split', struck('mason.Overhead_Split', p), by, by, 0); }
   const { cue, u, at } = act, into = seg(at, 0, 10);
   if (cue === 'load') { burden.what = u < .5 ? 'stone' : ''; burden.wide = .19; lay('crew.Load_Stone', u, seg(u, 0, .06) * (1 - seg(u, .9, 1))); if (u > .5) J[GR] = J[GL] = 0; }
-  else if (cue === 'lap' || cue === 'shoulder') {
+}
+/** Whoever helps himself to what lies there. */
+function loots(go: number, time: number, seed: number) {
+  const { cue, u, at } = act, into = seg(at, 0, 10);
+  if (cue === 'lap' || cue === 'shoulder') {
     burden.what = 'sack'; burden.wide = .24;
     // out of the rubble, on to the thighs, and for some from there on to the shoulder
     if (cue === 'lap' || u < .5) lay('crew.Lap_Lift', cue === 'lap' ? u : u * 2, into); else lay('crew.Shoulder_Lift', u * 2 - 1, 1);
@@ -158,7 +162,8 @@ function villager(code: number, p: number, go: number, time: number, seed: numbe
 /** setPose calls this once the ordinary pose is laid out. */
 export function folk(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   burden.wide = 0; const go = seg(amp, .1, .4);
-  if (type === 'orc') orc(code, p, go, time, seed); else if (type === 'orcbow') { if (code === ANIM.move) lay('orc.Bow_Ready', loop('orc.Bow_Ready', time, seed), .8 * (1 - go)); }
+  if (act.cue === 'lap' || act.cue === 'shoulder' || act.cue === 'lapped' || act.cue === 'shouldered') loots(go, time, seed);
+  else if (type === 'orc') orc(code, p, go, time, seed); else if (type === 'orcbow') { if (code === ANIM.move) lay('orc.Bow_Ready', loop('orc.Bow_Ready', time, seed), .8 * (1 - go)); }
   else if (type === 'captain') captain(code, gait, go, time, seed); else if (type === 'shield') shield(code, p, gait, go, time, seed); else if (type === 'ladder') ladder(code, go, time, seed);
   else if (type === 'crew') crew(code, p, go, time, seed); else if (type === 'mason') mason(code, p, go, time, seed); else if (type === 'villager') villager(code, p, go, time, seed);
 }

@@ -15,7 +15,9 @@ import {TimberArt} from './timberArt.ts';
 import {anchorShift,timberAt} from '../recording.ts';
 import { Stations } from './work.ts';
 import { Footfalls, Strides } from './footfalls.ts';
-import { ailing } from './gait.ts';
+import { ail, ailing } from './gait.ts';
+import { cues, walksAs } from './folkCues.ts';
+import { act as doing, forget } from './folkPoses.ts';
 import { actorName, seedOf, villagerSeed } from './cast.ts';
 import { fitKit, loadGear } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
@@ -235,7 +237,7 @@ export class Painter {
   private readonly earlier = new Float32Array(POSE);
   private readonly ills = (tick: number, hp: number) => {
     const ws = activeWounds(this.idx!, this.walker, tick, this.injuries);
-    ailing(ws, hp < .67 && !ws.length, tick);
+    ailing(ws, hp < .67 && !ws.length, tick); ail.about = walksAs(this.idx!, this.walker, tick);
   };
   private follow(b: BodyMeta, w: Walk, tick: number, fi: number, seed: number) {
     const { rec } = this.s;
@@ -299,9 +301,10 @@ export class Painter {
       const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = lame && !job ? lame.into : this.overWall.slack; if (job?.landed) climbed = t;
       const turned = b.side !== 'home' && !job && (code === ANIM.move || code === ANIM.carry) && this.rails.hold(b.slot)?.turns[t & 255]; if (turned) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), turned));
       keepStance(w.stance, at, tall, V, Q);
-      if (b.type === 'knight') this.overBody(false, t);
+      if (b.type === 'knight') this.overBody(false, t); if (code !== ANIM.down) cues(r, this.idx!, b, t);
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, lame ? undefined : duel, undefined, job ?? lame);
+      forget();
     }
     this.people.rehearsing = false; this.people.whirl = whirl; this.overWall.nPrints = nPrints;
     // Hands that went to a rail or a tool within the last moments are still on their way there.
@@ -1024,7 +1027,8 @@ export class Painter {
       // Match the chest thickness rather than the radius of the upright capsule.
       V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy)) - .17 * this.people.slump; // shot on a Dornak's back he sinks onto the rail and goes over that
     } else V.y -= flop * .1;
-    if(b.type==='crew' && s.rec && this.idx && !flop &&
+    if (s.rec && this.idx && b.slot >= 0 && !down) cues(s.rec, this.idx, b, s.tick); else forget();
+    if(b.type==='crew' && s.rec && this.idx && !flop && doing.cue !== 'load' &&
         (code===ANIM.crank || (code===ANIM.move && speed<.18 && this.idx.note(b.id,s.tick)?.state==='crew'))) {
       const handle=this.engines.haul(s.rec,this.idx,s.tick,V,Q);
       if(handle){bar=handle;code=ANIM.crank;}
@@ -1059,7 +1063,10 @@ export class Painter {
     }
     if (hold?.turn && !down && !over && !span) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), hold.turn));
     const lift = this.idx && code === ANIM.throw ? this.rocks.get(b.slot) : undefined;
-    const job = code === ANIM.work && flop < .05 ? this.stations.workers.get(b.slot) : undefined;
+    let job = code === ANIM.work && flop < .05 ? this.stations.workers.get(b.slot) : undefined;
+    if (job?.chops) { // a step back from the shed, where a log lies
+      V.copy(job.position).addScaledVector(U.set(0, 0, -1).applyQuaternion(job.facing), .95); Q.copy(job.facing); doing.cue = 'log'; doing.u = s.tick / 132 + seed * 5; job = undefined;
+    }
     if (job) {
       V.copy(job.position);
       Q.copy(job.facing);
@@ -1095,6 +1102,7 @@ export class Painter {
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
       code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, own, held); this.people.maimed = WHOLE;
+    if (this.people.stone) { pen.tint(C.boulder); this.b.boulder.put(this.people.stone); } forget();
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, b.type && OWN_GLOW.has(b.type) ? this.people.glow : code === ANIM.shoot ? .045 : .14, 0, seed);
   }
