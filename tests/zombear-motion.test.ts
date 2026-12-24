@@ -475,3 +475,16 @@ test('from the top of its rise until its forepaws come down again both hind paws
   for (const h of hits) for (let t = h.tick - 9; t < h.tick + 15; t++) { v.draw(t); const low = own.map(l => l.reduce((y, i) => Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y), 9)); one = Math.max(one, Math.min(...low)); both = Math.max(both, ...low); }
   if (process.env.SHOW) console.log('hind paws', one.toFixed(3), both.toFixed(3)); assert.ok(one < .03, `it hangs ${one.toFixed(2)} m in the air`); assert.ok(both < .05, `a hind paw is ${both.toFixed(2)} m up while it bears its weight`);
 });
+
+test('it goes over the crest on its belly: one forepaw and then the other takes hold on the far face while the hind paws still stand on the top', async () => {
+  for (const n of [4, 5, 6]) {
+    const r = battle(n), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, down = c.legs.indexOf('down'), top = c.via[down][1], edge = c.via[down][2] + .4; let one = 0, both = 0;
+    for (let t = e.tick + 80; t < e.tick + 260; t++) { v.draw(t); const over = ['pawL', 'pawR'].filter(k => { const p = v.joint(k); return p.y < top - .15 && p.z < edge && p.z > edge - .5; }).length; if (Math.min(v.joint('padL').y, v.joint('padR').y) > top - .1) { if (over === 1) one++; if (over === 2) both++; } }
+    assert.ok(one >= 5 && both >= 15, `${n} courses: ${one} ticks with one paw over, ${both} with both`);
+  }
+});
+
+test('its claws do not bite the wall in an even beat', async () => {
+  const r = battle(6), v = await drawn(r), start = r.events.find(q => q.claws)!.tick, at: number[] = []; for (let t = start - 10; t < start + 130; t++) { v.draw(t); if (v.motion.noises.some(q => q.type === 'claws')) at.push(t); v.motion.noises.length = 0; }
+  const gaps = at.slice(1).map((t, i) => t - at[i]).slice(1, -1); assert.ok(gaps.length >= 3 && Math.max(...gaps) >= 1.35 * Math.min(...gaps), `gaps of ${gaps}`);
+});

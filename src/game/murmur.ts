@@ -45,7 +45,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
        const big = far(45, 1.3), h = big * Math.min(1, .55 + speed * .2); if (big) { say('beast', h, pan); say('creak', .1 * big, pan, .8); shake(.12 * big * Math.min(2, speed)); } }
     else if (!near) continue;
     else if (type === 'troll') say('troll-step', 1.5 * hard, pan);
-    else if (type === 'claws') say('rake', (.5 + .3 * Math.random()) * near, pan, .85 + .25 * Math.random()); // claws bite the wall and drag before they hold
+    else if (type === 'claws') say('rake', (.3 + .6 * Math.random() ** 1.5) * near, pan, .68 + .5 * Math.random()); // claws bite the wall and drag before they hold: one hold hard and deep, the next a light scratch
     else if (type === 'scales') say('scuff', .3 * soft, pan, 1 + .2 * Math.random()); // a boot finding its foothold on the way down a flank
     else if (type === 'zombear' && speed > 2.5) { if (carries(bounds, near, tick)) { say('bound', .8 * near, pan, .74); say('pound', 1.15 * near, pan, .74); /* deeper than a club on earth: half a ton comes down */ } }
     else {
