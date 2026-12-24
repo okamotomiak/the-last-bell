@@ -6,14 +6,14 @@ import { coat } from './wildlife.ts';
 import type { BloodHistory } from './blood.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import { ANIM } from '../../sim/tune.ts';
-import { MOUNTS, rides } from '../../sim/saddle.ts';
+import { MOUNTS, rides, SEAT } from '../../sim/saddle.ts';
 import type { Recording } from '../recording.ts';
-import { ClipRig, type Clipped } from './clipRig.ts';
+import { ClipRig, HorseRig, type Clipped } from './clipRig.ts';
 import { sole } from './contact.ts';
 import { CREATURES, lastYaw, MountRig, stateAt, still, type Bones, type Creature, type State } from './mountRig.ts';
 
 type Item = { mesh: AnimalModel; stamp: T.Vector4 };
-type Pack = { base?: Body; rig?: MountRig | ClipRig; pool: Item[]; used: number };
+type Pack = { base?: Body; rig?: MountRig | ClipRig | HorseRig; pool: Item[]; used: number };
 /** Which parts of each hide take blood: head, forehand, legs. */
 const ZONES: Partial<Record<Creature, string>> = { warhorse: 'float head=smoothstep(1.,1.3,q.z); float fore=smoothstep(0.,.4,q.z); float leg=1.-smoothstep(.8,1.2,q.y);', griffin: 'float head=smoothstep(1.4,1.8,q.y)*(1.-smoothstep(.4,.6,abs(q.x))); float fore=smoothstep(0.,.4,q.z); float leg=1.-smoothstep(.6,1.,q.y);', wyvern: 'float head=smoothstep(.45,.7,q.z); float fore=smoothstep(0.,.2,q.z); float leg=1.-smoothstep(.4,.8,q.y);' };
 ZONES.bayHorse = ZONES.warhorse; const BIRD = 'float head=smoothstep(1.35,1.5,q.y); float fore=smoothstep(.9,1.1,q.y); float leg=1.-smoothstep(.4,.7,q.y);';
@@ -26,7 +26,7 @@ export class Mounts {
     let p = this.packs.get(k); if (p) return p; this.packs.set(k, p = { pool: [], used: 0 });
     loader.loadAsync(`/actors/${k}.glb`).then(({ scene }) => { this.install(k, scene.children[0] as Body); this.redraw?.(); }).catch(e => console.warn('No model for', k, e)); return p;
   }
-  install(k: Creature, base: Body) { const p = this.packs.get(k) ?? { pool: [], used: 0 } as Pack; p.base = base; p.rig = base.userData.clips ? new ClipRig(base.userData as unknown as Clipped) : new MountRig(base.userData as unknown as Bones, k); this.packs.set(k, p); }
+  install(k: Creature, base: Body) { const p = this.packs.get(k) ?? { pool: [], used: 0 } as Pack; p.base = base; p.rig = base.userData.clips ? new ('Walk' in base.userData.clips ? HorseRig : ClipRig)(base.userData as unknown as Clipped) : new MountRig(base.userData as unknown as Bones, k); this.packs.set(k, p); }
   /** True once it is drawn. Until the model is there the painter puts something plain in its place. */
   draw(b: BodyMeta, a: Float32Array, tick: number, seed: number, ghost: number, heat: number, selected: boolean, r: Recording | null | undefined, blood: BloodHistory, gore: boolean): boolean {
     const k = b.type as Creature, pack = this.request(k); if (!pack.base || !pack.rig) return false;
@@ -35,7 +35,7 @@ export class Mounts {
     const s = live ? stateAt(r, b.slot, k, tick, seed, now) : Object.assign(now, still(k, tick / 60)), lies = Math.min(1, s.laid * 5), yaw0 = Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), yaw = live && code === ANIM.down ? lastYaw(r, b.slot) : yaw0;
     rig.pose(s, code, a[8] - code, tick / 60, seed, tall); rig.write(mesh.skeleton.bones); mesh.visible = true;
     mesh.position.set(a[0], code === ANIM.down ? (a[1] - tall) * (1 - lies) + sole(a, b.dims) * lies : a[1] - tall, a[2]); mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
-    if (rig instanceof MountRig && rig.has('spine') && k !== 'wyvern') { const seat = this.seats.get(b.slot) ?? { type: k, at: new T.Matrix4(), x: 0, z: 0, yaw: 0, gait: 0, run: 0, rise: 0 }; rig.seat(seat.at).premultiply(mesh.matrix); seat.x = a[0]; seat.z = a[2]; seat.yaw = yaw; seat.gait = s.gait; seat.run = Math.min(1, Math.abs(s.v) / 3.4) * (1 - s.air); seat.rise = Math.max(s.flare, s.rise) * .8; if (code !== ANIM.down) this.seats.set(b.slot, seat); }
+    if (rig instanceof HorseRig || k === 'griffin' && rig instanceof MountRig) { const seat = this.seats.get(b.slot) ?? { type: k, at: new T.Matrix4(), x: 0, z: 0, yaw: 0, gait: 0, run: 0, rise: 0 }; rig.seat(seat.at, SEAT[k as keyof typeof SEAT]).premultiply(mesh.matrix); seat.x = a[0]; seat.z = a[2]; seat.yaw = yaw; seat.gait = s.gait; seat.run = Math.min(1, Math.abs(s.v) / 3.4) * (1 - s.air); seat.rise = Math.max(s.flare, s.rise) * .8; if (code !== ANIM.down) this.seats.set(b.slot, seat); }
     if (gore && !ghost) { blood.select(b.id, seed); stamp.copy(blood.stamp); } else stamp.setScalar(0);
     const mat = mesh.material; mat.emissive.set(heat > 0 ? 0xa32210 : heat < 0 ? 0x16542a : selected ? 0x3a2208 : 0); mat.opacity = 1 - ghost; if (mat.transparent !== !!ghost) { mat.transparent = !!ghost; mat.needsUpdate = true; } mesh.castShadow = !ghost; return true;
   }

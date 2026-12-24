@@ -1,9 +1,9 @@
 // How the mounts and flyers move: two horses, griffin, wyvern, harpy and bat, which have no clips, and what the giant eagle is doing (clipRig.ts plays its own). Every bone is told which way to point,
 // from where its body went in the recording, so a jump in the replay shows the same as playing up to there. scripts/pack-flyers.mjs fits the skeletons.
+import { horseStride } from './clipRig.ts';
 import * as T from 'three';
 import { ANIM, HZ, QP, QQ, QS, STRIDE } from '../../sim/tune.ts';
 import { WING } from '../../sim/air.ts';
-import { SEAT } from '../../sim/saddle.ts';
 import { frameAt, type Recording } from '../recording.ts';
 
 export const CREATURES = { warhorse: 1, bayHorse: 1, griffin: 1, wyvern: 1, giantEagle: 1, harpy: 1, batSwarm: 1 } as const;
@@ -19,7 +19,7 @@ const FLIGHT: Record<string, { beat: number; busy: number; rise: number; wide: n
   harpy: { beat: 2.3, busy: .65, rise: .5, wide: .78, lift: .1 }, batSwarm: { beat: 7.5, busy: .8, rise: .55, wide: .95, lift: .1 } };
 const winged = (t: string) => t in FLIGHT, perched = (t: string) => t === 'griffin' || t === 'wyvern', horse = (t: string) => t === 'warhorse' || t === 'bayHorse';
 /** Metres to a full stride. */
-const strideOf = (t: string, v: number) => t === 'wyvern' ? 1.25 + .2 * v : t === 'griffin' ? 1.3 + .36 * v : 1.35 + .34 * v;
+const strideOf = (t: string, v: number) => t === 'wyvern' ? 1.25 + .2 * v : t === 'griffin' ? 1.3 + .36 * v : horseStride(v);
 
 // ---- what the recording says, frame by frame ----
 /** gait: strides walked. beat: wing beats. air: off the ground. flap: how hard it beats. grab: claws out. laid: seconds on the ground since it died. */
@@ -94,7 +94,7 @@ export class MountRig {
   }
   write(bones: T.Bone[]) { for (let i = 0; i < bones.length; i++) bones[i].matrixWorld.compose(this.at[i], this.q[i], size.setScalar(this.scale[i])); }
   /** Where the rider's soles belong. */
-  seat(out: T.Matrix4) { const i = this.id.spine, y = SEAT[this.type as keyof typeof SEAT] ?? 0; q1.copy(this.q[i]); return out.compose(this.at[i], q1, ONE).multiply(m.makeTranslation(-this.rest[i].x, y - this.rest[i].y, -this.rest[i].z + (this.type === 'griffin' ? .02 : .06))); }
+  seat(out: T.Matrix4, y: number) { const i = this.id.spine; q1.copy(this.q[i]); return out.compose(this.at[i], q1, ONE).multiply(m.makeTranslation(-this.rest[i].x, y - this.rest[i].y, -this.rest[i].z + (this.type === 'griffin' ? .02 : .06))); }
   /** Where a joint is, before the body is laid over: legs are solved from there. */
   private from(j: string): V { const i = this.id[j], p = this.b.parents[i]; e1.copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); return [e1.x, e1.y, e1.z]; }
   private trunk() { const { parents } = this.b; for (const j of ['pelvis', 'spine', 'chest']) { const i = this.id[j]; if (i === undefined) continue; const p = parents[i]; if (p < 0) this.at[i].copy(this.root); else this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); basis(this.q[i], this.d[i], this.u[i]).multiply(this.home[i]); } }
