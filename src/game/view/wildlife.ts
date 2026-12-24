@@ -9,6 +9,7 @@ import { frameAt,pose,POSE,type Recording,type Index } from '../recording.ts';
 import { sole } from './contact.ts';
 import { bit,PARTS,tornOff } from './creatureLimbs.ts';
 import { bake,capMesh,Cuts,endOf,fly,raw,Shed,type Loose } from './beastLimbs.ts';
+import { loadFight } from './duel.ts';
 import { fateAt,STUMPS,type Fate } from './gore.ts';
 
 // Sample the same masks and drying clocks as armour, in undeformed model
@@ -77,6 +78,7 @@ export class Wildlife {
   private request(k:Beast){
     const pack:Pack={pool:[],used:0,parts:[],shown:0};
     this.packs.set(k,pack);
+    if(this.packs.has('bear')&&this.packs.has('zombear'))loadFight().then(()=>this.redraw?.());
     loader.loadAsync('/actors/'+k+'.glb').then(({scene})=>{
       const base=scene.children[0] as Body;
       if(!this.packs.has(k)||!base.userData.joints){this.free(base);return}

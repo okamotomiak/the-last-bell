@@ -1,79 +1,142 @@
-// Two bears on their hind legs: the castle's and the horde's. They rise against each other, trade blows, and the one with more life left throws the other on its
-// back and bites until it is dead. Both run on one clock, and the picture (view/duel.ts) follows the same one.
+// Two bears against each other: the castle's and the horde's. The fight is not one piece. It is put together as it goes from the 33 beats of a long one (bear-beats.ts): which comes next hangs on
+// where the last one leaves the two, on who has the upper hand, on what was shown lately and on the room around them. Either of them can play either part. The end belongs to whoever really wins.
+// Everything hangs on the tick and on seeded numbers, and the picture (view/duel.ts) follows from the cues alone.
 import type { Person, Units } from './units.ts';
-import { ANIM, HZ } from './tune.ts';
+import { ANIM, HZ, type Exchange } from './tune.ts';
 import { clamp } from './math.ts';
+import type { V3 } from './model.ts';
 import { LIMBS, lost } from './wounds.ts';
 import { clawless } from './limbs.ts';
 import { swims } from './zombear.ts';
+import { CUTS, JOINS, LYING, TRACK } from './bear-beats.ts';
 
-/** Seconds of their clips in one of the battle's, and ticks: from the start to the throw, and from there until one lies, until the first bite, from bite to bite, and what each takes to part. */
-export const DUEL = { pace: 1.25, over: 1.1, clinch: 384, thrown: 85, bite: 194, again: 82, leave: 140, rise: 210 };
-/** When each strikes, in ticks since they rose. */
-const BLOWS: [tick: number, first: boolean][] = [[212, true], [347, false]];
-/** Where the two are along the line between them, by half seconds of the clip, in metres from the middle: the first and the second as they trade blows, the thrower and the thrown. */
-const TRACK = {
-  first: [-1.63, -1.49, -1.36, -1.13, -.96, -.62, -.55, -.52, -.78, -1.13, -1.24, -1.05, -.76, -.6, -.65, -.92, -1.07],
-  second: [1.64, 1.2, 1.14, 1.21, 1.22, 1.28, 1.18, .92, .76, .67, .59, .6, .82, .96, 1.02, 1.01, .99],
-  over: [-.81, -.5, -.16, .45, .99, 1.3], under: [1.1, 1.05, 1.8, 2.4, 2.49, 2.46],
-};
-const along = (l: number[], s: number) => { const x = clamp(s * 2, 0, l.length - 1), i = Math.min(l.length - 2, Math.floor(x)); return l[i] + (l[i + 1] - l[i]) * (x - i); };
-interface Duel { a: Person; b: Person; start: number; x: number; z: number; /** from a to b */ sin: number; cos: number; /** when it was decided, and who won */ turned?: number; won?: Person; parted?: number; until?: number }
+/** Rows of the long fight in a tick, ticks to go from one beat to the next, to rise into the first and to come out of the last, and how long a pair fights before the one ahead makes an end of it. */
+export const DUEL = { rate: 15 * 1.3 / HZ, join: 24, enter: 34, leave: 40, longest: 10 * HZ, again: 8 * HZ };
+/** The beats a fight can open with, those only its end can have, the last hold, and the row at which the winner has roared enough. */
+export const OPEN = [0, 1, 17, 18], END = [30, 31, 32], HOLD = 31, ROARED = CUTS[33] - 22;
+/** Where in it the second rolls over and gets up from its back: also for one whose opponent somebody else has killed. */
+const RISE = [CUTS[7] + 13, CUTS[7] + 51];
+/** By beat: seconds into it, who strikes (0 the first, 1 the second), and how hard at least. */
+export const BLOWS: [at: number, who: 0 | 1, harm: number][][] = [
+  [], [[2.47, 0, 1], [3.17, 1, 1]], [[1.1, 1, 1], [2.13, 0, 1], [4.47, 1, 1]], [[.8, 1, 1], [2.57, 0, 1], [3.63, 0, 1], [4.4, 1, 1]], [[.6, 0, 1], [1.4, 1, 1], [3.77, 0, 1], [5.53, 1, 1]],
+  [[.3, 0, 1], [1.4, 0, 2]], [[.87, 0, 1], [1.93, 0, 1], [2.8, 1, 1], [3.07, 0, 1]], [[.55, 1, 1]], [[2.23, 0, 1], [3.07, 1, 1]], [[.87, 1, 1], [4.2, 1, 1], [6.2, 1, 1]],
+  [[2, 0, 1], [3.3, 1, 1]], [[2.07, 0, 1], [3.83, 0, 1], [4.27, 1, 1]], [[3.33, 1, 1], [4.97, 1, 1]], [[2.4, 0, 1], [3.87, 1, 1], [5.17, 0, 1]], [[.73, 0, 1], [3.8, 0, 1]],
+  [[.53, 0, 1], [3.77, 0, 1]], [[.47, 1, 1], [3.7, 1, 1]], [], [], [[.53, 0, 1], [5.23, 1, 1]],
+  [[.23, 0, 1], [1.3, 0, 1], [2.37, 0, 1]], [[1.17, 0, 1], [4.73, 1, 1]], [[2.6, 0, 1], [4.57, 1, 1], [5.83, 0, 1], [7.43, 1, 1]], [[1.8, 0, 2]], [[.97, 0, 1], [2.37, 1, 1], [4, 1, 1]],
+  [[1.8, 1, 1], [3.27, 1, 1], [4.47, 1, 1]], [[1.8, 0, 2]], [[1.03, 0, 1], [1.8, 1, 1], [3.37, 0, 1]], [[1.67, 1, 1], [4.2, 0, 1]], [[1.03, 0, 1], [2.37, 0, 1], [4.87, 1, 1]],
+  [[1.4, 0, 1]], [[1.2, 0, 1], [3.9, 0, 99]], [],
+];
+/** How much more the first gives than it takes in each. */
+const EDGE = BLOWS.map(l => l.reduce((s, [, who, harm]) => s + (who ? -harm : harm), 0));
+export interface Join { to: number; swap: 0 | 1; /** rows: where it leaves the one and where it comes into the other */ out: number; at: number; x: number; z: number; yaw: number; off: number }
+const NEXT: Join[][] = BLOWS.map((_, i) => JOINS.filter(j => j[0] === i).map(([, to, swap, out, at, x, z, yaw, off]) => ({ to, swap: swap as 0 | 1, out, at, x, z, yaw, off })));
+export const joins = (beat: number) => NEXT[beat];
+/** How many beats it is from each to the last hold with the winner on top, by beat and by which part the winner has in it. */
+const TOEND = (() => { const d = BLOWS.map(() => [99, 99]); d[HOLD][0] = 0; for (let on = true; on;) { on = false; NEXT.forEach((l, i) => l.forEach(j => { for (const w of [0, 1]) { const n = d[j.to][w ^ j.swap] + 1; if (n < d[i][w]) { d[i][w] = n; on = true; } } })); } return d; })();
+/** Where someone is, or was when their body left the yard. */
+const spot = (us: Units, p: Person): V3 => p.b.gone ? [p.x, p.y, p.z] : us.at(p);
+export const beatAt = (row: number) => { let i = 0; while (i < 32 && row >= CUTS[i + 1]) i++; return i; };
 
+/** What comes after a beat. won: which part the winner has, once it is settled. favour: which part should get the better of it. played: the latest beats. fits: whether there is room. roll: from 0 to 1. */
+export function choose(beat: number, row: number, { won, favour, played, fits, roll }: { won?: 0 | 1; favour: 0 | 1; played: readonly number[]; fits: (j: Join) => boolean; roll: number }): Join | undefined {
+  let all = NEXT[beat].filter(j => j.out > row && (won === undefined ? !END.includes(j.to) : TOEND[j.to][won ^ j.swap] < 99) && fits(j)); if (!all.length) return;
+  if (won !== undefined) { const near = Math.min(...all.map(j => TOEND[j.to][won ^ j.swap])); all = all.filter(j => TOEND[j.to][won ^ j.swap] === near); }
+  else for (let n = played.length; n > 0; n--) { const fresh = all.filter(j => !played.slice(-n).includes(j.to)); if (fresh.length) { all = fresh; break; } if (n === 1) return; } // the longer ago the better
+  const weight = all.map(j => { const edge = (j.swap ? -EDGE[j.to] : EDGE[j.to]) * (favour ? -1 : 1); return (edge > 0 ? 1 : edge ? .3 : .6) / (.3 + j.off); }); let left = roll * weight.reduce((a, b) => a + b, 0);
+  return all.find((_, i) => (left -= weight[i]) < 0) ?? all.at(-1);
+}
+/** Where the ground of the long fight lies in the yard. */
+export interface Place { x: number; z: number; yaw: number }
+const spin = (p: Place, x: number, z: number): [number, number] => { const s = Math.sin(p.yaw), c = Math.cos(p.yaw); return [p.x + x * c + z * s, p.z - x * s + z * c]; };
+/** Where the first (0) or the second (1) has its back at a row of the long fight. */
+export function backAt(p: Place, row: number, who: 0 | 1): [number, number] {
+  const x = clamp(row / 5, 0, TRACK.length / 4 - 1.001), i = Math.floor(x), f = x - i, o = i * 4 + who * 2, m = (k: number) => (TRACK[k] + (TRACK[k + 4] - TRACK[k]) * f) / 100; return spin(p, m(o), m(o + 1));
+}
+const after = (p: Place, j: Join): Place => { const [x, z] = spin(p, j.x, j.z); return { x, z, yaw: p.yaw + j.yaw }; };
+/** The beat as a cue tells it. */
+export const placeOf = (e: Exchange): Place => ({ x: e.pos[0], z: e.pos[2], yaw: e.beat!.yaw });
+
+interface Duel { a: Person; b: Person; start: number; /** who plays the first and the second of the beat */ parts: [Person, Person]; at: number; tick: number; place: Place; feet: number; next?: Join; played: number[]; won?: Person; dead?: number; /** gets up alone */ rises?: boolean }
+const well = (p: Person) => !(p.b.gone || p.hp <= 0 || p.state === 'fallen' || p.state === 'down');
 const fit = (us: Units, p: Person) => p.hp > 0 && !p.b.gone && !p.climb && !p.mem.hidden && !['climb', 'recovering', 'fallen', 'down', 'retreat'].includes(p.state) && !us.high(p) && !clawless(p) && !LIMBS.some(l => lost(p.wounds, l)) && !swims(us, p);
+/** Level ground, and nothing in the way, under both from one row to another. */
+function room(us: Units, p: Place, from: number, to: number, feet: number) {
+  const n = us.sim.nav; for (let r = from; r < to + 5; r += 5) for (const who of [0, 1] as const) { const [x, z] = backAt(p, Math.min(r, to), who), c = n.node(x, z, feet); if (c < 0 || n.blocked[1][c] || Math.abs(n.height[c] - feet) > .3) return false; } return true;
+}
 
 export class BearDuels {
   private on = new Map<Person, Duel>();
   busy(p: Person) { return this.on.has(p); }
-
   /** Looks for two that have come within reach of each other, with room to fight. */
   meet(us: Units, taken: (p: Person) => boolean) {
-    for (const a of us.list) if (a.b.animal === 'bear' && !this.on.has(a) && !taken(a) && fit(us, a)) for (const b of us.list) {
+    const S = us.sim, t = S.tick;
+    for (const a of us.list) if (a.b.animal === 'bear' && !this.on.has(a) && !taken(a) && t >= Number(a.mem.parted ?? 0) && fit(us, a)) for (const b of us.list) {
       if (b.type !== 'zombear' || b.side === a.side || this.on.has(b)) continue;
-      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < 2 || d > 3.5 || !fit(us, b) || (a.mem.prey !== b.id && b.mem.beast !== a.id) || Math.abs(us.feet(a) - us.feet(b)) > .3) continue;
-      if (!us.sim.shots.sees(us.at(a), us.at(b))) continue;
-      const sin = dx / d, cos = dz / d, x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, n = us.sim.nav, feet = us.feet(a); let room = true;
-      for (let k = -8; k <= 8 && room; k++) { const c = n.node(x + sin * k * .4, z + cos * k * .4, feet); room = c >= 0 && !n.blocked[1][c] && Math.abs(n.height[c] - feet) < .3; }
-      if (!room) continue;
-      const S = us.sim, D: Duel = { a, b, start: S.tick, x, z, sin, cos }; this.on.set(a, D); this.on.set(b, D);
+      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < 2 || d > 4.2 || !fit(us, b) || (a.mem.prey !== b.id && b.mem.beast !== a.id) || Math.abs(us.feet(a) - us.feet(b)) > .3) continue;
+      if (!S.shots.sees(us.at(a), us.at(b))) continue;
+      // Every pair has its own way to open it and goes for each other from as far off as that begins. Only if there is no room for it, and they are close, comes another.
+      const feet = us.feet(a), from = Math.floor(S.rand(a.i * 7 + b.i, 94) * 4) * 2 + +(S.rand(a.i * 7 + b.i, 95) < .5); let found: Duel | undefined;
+      for (let k = 0; k < (d < 2.7 ? 8 : 2) && !found; k++) {
+        const beat = OPEN[((from >> 1) + (k >> 1)) % 4], flip = (from + k) % 2, parts: [Person, Person] = flip ? [b, a] : [a, b], zero = { x: 0, z: 0, yaw: 0 }, wide = (r: number) => { const p = backAt(zero, r, 0), q = backAt(zero, r, 1); return Math.hypot(q[0] - p[0], q[1] - p[1]); };
+        // It comes in where the two are as far apart as they are now.
+        const near = (r: number) => Math.abs(wide(r) - d); let at = CUTS[beat] + 1; for (let r = at; r < CUTS[beat] + (CUTS[beat + 1] - CUTS[beat]) * .45; r++) if (near(r) < near(at) - .02) at = r; if (near(at) > .35) continue;
+        const p = backAt(zero, at, 0), q = backAt(zero, at, 1), yaw = Math.atan2(q[0] - p[0], q[1] - p[1]), way = Math.atan2(parts[1].x - parts[0].x, parts[1].z - parts[0].z) - yaw, turned = spin({ x: 0, z: 0, yaw: way }, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2), place = { x: (a.x + b.x) / 2 - turned[0], z: (a.z + b.z) / 2 - turned[1], yaw: way };
+        if (room(us, place, at, CUTS[beat + 1], feet)) found = { a, b, start: t, parts, at, tick: t, place, feet, played: [beat] };
+      }
+      if (!found) continue; this.on.set(a, found); this.on.set(b, found);
       for (const p of [a, b]) { if (p.cap > 0) us.letGo(p); p.route = undefined; p.path = []; }
-      this.tell(us, D, a, b, 'duel'); S.emit('order', a.id, `${us.name(a)} and ${us.name(b)} rose against each other`, [x, feet, z], { other: b.id }); break;
+      this.beat(us, found); S.emit('order', a.id, `${us.name(a)} and ${us.name(b)} went for each other`, [(a.x + b.x) / 2, feet, (a.z + b.z) / 2], { other: b.id }); break;
     }
   }
-  private tell(us: Units, D: Duel, from: Person, to: Person, bear: 'duel' | 'blow' | 'throw' | 'part') {
-    us.sim.exchange({ tick: us.sim.tick, from: from.b.slot, to: to.b.slot, bash: false, result: bear === 'blow' ? 'hit' : 'grapple', bear, start: D.start, pos: bear === 'blow' ? us.at(to) : [D.x, us.feet(from), D.z] });
+  private tell(us: Units, D: Duel, from: Person, to: Person, e: Partial<Exchange>) { us.sim.exchange({ tick: us.sim.tick, from: from.b.slot, to: to.b.slot, bash: false, result: 'grapple', start: D.start, pos: spot(us, to), ...e }); }
+  private beat(us: Units, D: Duel) { this.tell(us, D, ...D.parts, { bear: 'duel', pos: [D.place.x, D.feet, D.place.z], beat: { at: D.at, yaw: D.place.yaw } }); }
+  /** A blow that lands. Until the end has begun it never takes the last of anybody's life. */
+  private strike(us: Units, D: Duel, who: 0 | 1, harm: number, beat: number) {
+    const from = D.parts[who], to = D.parts[1 - who]; if (!well(from) || !well(to)) return; const last = harm > 9;
+    const n = last ? to.hp : Math.min(harm + +(us.sim.rand(us.sim.tick, from.i + 93) < .5), to.hp - 1); if (n > 0) us.hurt(to, n, from.id, `${last || beat === 14 || beat === 15 ? 'Pinned by' : harm > 1 || beat === 30 ? 'Thrown down by' : 'Struck by'} ${us.name(from)}`, 'cut', 'body');
+    this.tell(us, D, from, to, { bear: 'blow', result: 'hit' }); if (last) D.dead = us.sim.tick;
   }
-  private strike(us: Units, D: Duel, from: Person, to: Person, n: number, how: string) { us.hurt(to, n, from.id, `${how} ${us.name(from)}`, 'cut', 'body'); this.tell(us, D, from, to, 'blow'); }
+  /** Whoever has next to no life left has lost; after a long fight, whoever has less of it. */
+  private settle(us: Units, D: Duel) { if (D.won) return; const { a, b } = D, share = a.hp / a.maxHp - b.hp / b.maxHp; if (a.hp <= 1 || b.hp <= 1 || us.sim.tick - D.start > DUEL.longest) D.won = a.hp <= 1 && b.hp > 1 ? b : b.hp <= 1 && a.hp > 1 ? a : share >= 0 ? a : b; }
+  private pick(us: Units, D: Duel, beat: number, row: number) {
+    const S = us.sim, t = S.tick, part = (p: Person): 0 | 1 => p === D.parts[0] ? 0 : 1; this.settle(us, D);
+    // Luck counts for as much as what life they have left.
+    const ahead = clamp(.5 + (D.a.hp - D.b.hp) * .09, .2, .8), favour = part(S.rand(t, D.a.i + 91) < ahead ? D.a : D.b);
+    return choose(beat, row, { won: D.won && part(D.won), favour, played: D.played.slice(-6), roll: S.rand(t, D.a.i + 92), fits: j => { const p = after(D.place, j); return room(us, p, j.at, CUTS[j.to + 1], D.feet); } });
+  }
 
   /** One tick for all of them. */
   step(us: Units) {
     const t = us.sim.tick;
     for (const D of new Set(this.on.values())) {
-      const { a, b } = D, out = (p: Person) => p.b.gone || p.hp <= 0 || p.state === 'fallen' || p.state === 'down';
-      if (D.turned === undefined) {
-        const age = t - D.start; for (const [at, first] of BLOWS) if (age === at && !out(a) && !out(b)) this.strike(us, D, first ? a : b, first ? b : a, 3, 'Struck by');
-        if (out(a) || out(b)) { this.tell(us, D, a, b, 'part'); this.part(us, D); continue; }
-        if (age >= DUEL.clinch) { D.turned = t; D.won = a.hp >= b.hp ? a : b; this.tell(us, D, D.won, D.won === a ? b : a, 'throw'); }
+      const { a, b } = D; let row = D.at + (t - D.tick) * DUEL.rate, beat = beatAt(row);
+      if (!D.dead && !D.rises && well(a) !== well(b)) {
+        const p = well(a) ? a : b, o = p === a ? b : a, who = p === D.parts[0] ? 0 : 1;
+        if (LYING[who].some(([from, to]) => row >= from - 4 && row < to)) {
+          const z = { x: 0, z: 0, yaw: 0 }, way = (q: Place, r: number, me: 0 | 1) => { const m = backAt(q, r, me), y = backAt(q, r, me ? 0 : 1); return Math.atan2(y[0] - m[0], y[1] - m[1]); }, yaw = way(D.place, row, who) - way(z, RISE[0], 1), at = spin({ x: 0, z: 0, yaw }, ...backAt(z, RISE[0], 1)), me = backAt(D.place, row, who);
+          D.parts = [o, p]; D.place = { x: me[0] - at[0], z: me[1] - at[1], yaw }; D.at = RISE[0]; D.tick = t; D.rises = true; D.next = undefined; this.beat(us, D); row = D.at; beat = 7;
+        }
       }
-      const won = D.won, lose = won && (won === a ? b : a);
-      if (D.turned !== undefined && D.parted === undefined) {
-        const age = t - D.turned; if (age === DUEL.thrown && !out(won!)) this.strike(us, D, won!, lose!, 1, 'Thrown on its back by');
-        else if (age >= DUEL.bite && (age - DUEL.bite) % DUEL.again === 0 && !out(won!) && !out(lose!)) this.strike(us, D, won!, lose!, 1, 'Pinned by');
-        // It holds on for a moment after the last breath.
-        if (out(won!) || out(lose!) && t - lose!.since >= 34 && age > DUEL.thrown + 30) { D.parted = t; D.until = t + (out(won!) ? DUEL.rise : DUEL.leave); this.tell(us, D, won!, lose!, 'part'); }
+      if (D.rises && (row >= RISE[1] || !well(D.parts[1])) || !D.dead && !D.rises && (!well(a) || !well(b)) || D.dead && (!well(D.won!) || row >= ROARED)) { this.part(us, D); continue; }
+      // Rows since the last tick, so that no blow is missed or comes twice.
+      for (const [sec, who, harm] of BLOWS[beat]) { const at = CUTS[beat] + sec * 15; if (at > row - DUEL.rate && at <= row && t > D.tick) this.strike(us, D, who, harm, beat); }
+      if (beat < HOLD && !D.rises) {
+        const half = (CUTS[beat] + CUTS[beat + 1]) / 2; if (!D.next && row >= half - 1) { D.next = this.pick(us, D, beat, row); if (!D.next) { this.part(us, D); continue; } }
+        const j = D.next; if (j && row >= j.out) {
+          D.place = after(D.place, j); if (j.swap) D.parts.reverse(); D.at = j.at; D.tick = t; D.next = undefined; D.played.push(j.to); row = D.at; beat = j.to; this.beat(us, D);
+        }
       }
-      if (D.until !== undefined && t >= D.until) { this.part(us, D); continue; }
-      for (const p of [a, b]) if (!out(p)) this.hold(us, D, p, t);
+      for (const p of [a, b]) if (well(p)) this.hold(us, D, p, row, beat);
     }
   }
-  private part(us: Units, D: Duel) { for (const p of [D.a, D.b]) { this.on.delete(p); us.root(p, HZ / 2); p.mem.scan = 0; p.mem.prey = null; if (p.b.animal) p.mem.rest = us.sim.tick + HZ / 2; } }
+  private part(us: Units, D: Duel) {
+    const [p, q] = D.parts; this.tell(us, D, D.won ?? p, D.won ? D.won === D.a ? D.b : D.a : q, { bear: 'part' });
+    for (const p of [D.a, D.b]) { this.on.delete(p); us.root(p, DUEL.leave); p.mem.scan = 0; p.mem.prey = null; p.mem.parted = us.sim.tick + DUEL.again; if (p.b.animal) p.mem.rest = us.sim.tick + DUEL.leave; }
+  }
   /** Keeps a body where its bear is drawn. */
-  private hold(us: Units, D: Duel, p: Person, t: number) {
-    const o = p === D.a ? D.b : D.a, first = p === D.a; let s: number;
-    if (D.turned === undefined) s = along(first ? TRACK.first : TRACK.second, (t - D.start) / HZ * DUEL.pace);
-    else { const wins = p === D.won, sign = D.won === D.a ? 1 : -1; s = wins && D.parted !== undefined ? along([1.3, 1, .5, .1, -.05, -.1], (t - D.parted) / HZ * 1.2) : along(wins ? TRACK.over : TRACK.under, (t - D.turned) / HZ * DUEL.over); s *= sign; }
-    us.go(p, null); us.root(p); p.mem.thin = t + 2; p.path = []; p.pose = ANIM.move; p.poseT = 0; p.face = us.at(o); if (D.parted !== undefined && p !== D.won) p.face = [2 * p.x - o.x, p.y, 2 * p.z - o.z]; // it comes up with its back to the other
-    us.note(p, 'fight', `Fighting ${us.name(o)}`);
-    const v = p.b.rb.linvel(), pull = (d: number) => clamp(d * 6, -3, 3); p.b.rb.setLinvel({ x: pull(D.x + D.sin * s - p.x), y: v.y, z: pull(D.z + D.cos * s - p.z) }, true);
+  private hold(us: Units, D: Duel, p: Person, row: number, beat: number) {
+    const o = p === D.a ? D.b : D.a, who = p === D.parts[0] ? 0 : 1, [x, z] = backAt(D.place, row, who), t = us.sim.tick;
+    us.go(p, null); us.root(p); p.mem.thin = t + 2; p.path = []; p.pose = ANIM.move; p.poseT = 0; p.face = spot(us, o); us.note(p, 'fight', beat === 32 ? `Roaring over ${us.name(o)}` : `Fighting ${us.name(o)}`);
+    const v = p.b.rb.linvel(), pull = (d: number) => clamp(d * 8, -5, 5); p.b.rb.setLinvel({ x: pull(x - p.x), y: v.y, z: pull(z - p.z) }, true);
   }
 }

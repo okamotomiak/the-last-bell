@@ -10,10 +10,6 @@ const KEYS = ['x', 'y', 'z', 'pitch', 'yaw', 'roll', 'flex', 'bend', 'twist', 'n
 /** Those that change sign in a mirror. */
 const ODD = new Set<string>(['x', 'yaw', 'roll', 'bend', 'twist', 'neckYaw', 'headYaw', 'headRoll', 'tailYaw']);
 const row = new Float64Array(N + 20);
-/** Which way the elbows and knees point and how the paws are turned, at a moment of a clip that tells. */
-export function bends(rows: Rows, u: number, out: Float64Array) {
-  const x = Math.min(1, Math.max(0, u)) * (rows.length - 1), i = Math.min(Math.floor(x), rows.length - 2); for (let k = 0; k < out.length; k++) out[k] = MathUtils.lerp(rows[i][N + 20 + k], rows[i + 1][N + 20 + k], x - i) / 100; return out;
-}
 function read(rows: Rows, u: number, loop: boolean) {
   const v = loop ? u - Math.floor(u) : Math.min(1, Math.max(0, u)), x = v * (rows.length - 1), i = Math.min(Math.floor(x), rows.length - 2), f = x - i, a = rows[i], b = rows[i + 1];
   for (let k = 0; k < row.length; k++) row[k] = (a[k] + (b[k] - a[k]) * f) / 100;

@@ -433,7 +433,7 @@ export class Index {
     for (const l = r.moods ?? []; this.nm < l.length; this.nm++) { const w = l[this.nm], m = this.moods.get(w.id); if (m) m.push(w); else this.moods.set(w.id, [w]); }
     for (; this.cueFrame < r.frames.length; this.cueFrame++) {
       const cues = r.frames[this.cueFrame].exchanges;
-      if (cues) { this.exchanges.push(...cues); for (const e of cues) if (e.bear === 'duel' || e.bear === 'throw' || e.bear === 'part') this.duels.push(e); }
+      if (cues) { this.exchanges.push(...cues); for (const e of cues) if (e.bear === 'duel' || e.bear === 'part') this.duels.push(e); }
     }
     for (; this.nf < r.frames.length - 1; this.nf++) this.scan(this.nf);
     return this;
