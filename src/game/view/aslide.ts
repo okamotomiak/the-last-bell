@@ -26,8 +26,8 @@ export function lays(f: Footing, at: Vector3, to: Quaternion, tall: number) {
   // the hips sink from where they were on to the wood right under his boots
   const hip = HIPS * tall / 1.74; H.copy(at); H.y += f.gap; H.addScaledVector(N, high * tall / 1.74); at.addScaledVector(W.set(0, 1, 0).applyQuaternion(to), hip).lerp(H, k);
   Q1.setFromRotationMatrix(M.makeBasis(X.crossVectors(Y, Z), Y, Z)); to.slerp(Q1, k); W.set(0, 1, 0).applyQuaternion(to);
-  // he comes down on to the ground and not into it, whatever hangs lower than his hips
-  at.y += Math.max(0, f.floor + (.13 + .71 * Math.abs(W.y) * (1 - .7 * (f.tuck ?? 0))) * tall / 1.74 - at.y); at.addScaledVector(W, -hip);
+  // he comes down on to the ground and not into it, whatever hangs lower than his hips: rolled up face down that is his head and his knees
+  const tuck = f.tuck ?? 0, down = Math.max(0, -Z.set(0, 0, 1).applyQuaternion(to).y); at.y += Math.max(0, f.floor + (.13 + .71 * Math.abs(W.y) * (1 - .7 * tuck) + .5 * tuck * down) * tall / 1.74 - at.y); at.addScaledVector(W, -hip);
 }
 const ball = () => [[TP, .8], [HP, .6], [RH, -1.9], [LH, -1.7], [RK, 2.1], [LK, 1.9], [RX, -.9], [LX, -1.1], [RE, -1.5], [LE, -1.3], [RZ, -.2], [LZ, .2]] as const;
 /** And the limbs that go with it. */

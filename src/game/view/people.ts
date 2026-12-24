@@ -1397,7 +1397,7 @@ const ROOTED = new Set<number>([ANIM.shoot, ANIM.repair, ANIM.sweep, ANIM.cower,
 const legsOut = (type: string, code: number, p: number) => legsApart() || astraddle(type, code, p);
 function eager(type: string, code: number, p: number, quick: boolean, w: Walk) {
   const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 : code === ANIM.wall ? 13 + 200 * seg(p, .02, .1) : 13; if (type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof)) return brisk(p);
-  return struckDown() || type === 'sapper' && code === ANIM.strike && p > .36 && p < .72 ? 60 : quick ? 26 : treads() * keeps() < 1 ? 30 - 17 * treads() * keeps() /* arms that beat the air are fast */ : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 12 + 28 * seg(p, .02, .12) : 40 - 30 * clamp(Math.abs(P[GW]) * 3 + (P[GY] - 1.18) * 5, 0, 1) /* broken off in the middle of ringing, the staff has a way to come back */ : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13;
+  return struckDown() || type === 'sapper' && code === ANIM.strike && p > .36 && p < .72 ? 60 : quick ? 26 : treads() < 1 ? 30 - 17 * treads() /* arms that beat the air are fast */ : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 12 + 28 * seg(p, .02, .12) : 40 - 30 * clamp(Math.abs(P[GW]) * 3 + (P[GY] - 1.18) * 5, 0, 1) /* broken off in the middle of ringing, the staff has a way to come back */ : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13;
 }
 function cover(pose: Float32Array) {
   joint(boardTarget, R0, pose[BX], pose[BY], pose[BZ], pose[BP], pose[BW]);
@@ -2047,7 +2047,7 @@ export class PeopleArt {
           actor?.support(-1, P[RH], P[RK], P[RA]) ?? bootReach(P[RH], P[RK]),
           actor?.support(1, P[LH], P[LK], P[LA]) ?? bootReach(P[LH], P[LK]),
         ) - .01;
-    if (loose ? hangs < 1 : this.slack) pelvis += (HIP + P[HY] - pelvis) * (loose ? hangs : this.slack);
+    if (loose ? hangs < 1 : this.slack) pelvis += (HIP + P[HY] - pelvis) * (loose ? Math.max(hangs, this.slack) : this.slack);
     if (down && tick && w.stance.seen) pelvis += w.stance.hips * (1 - (halved ? buckled(prog) : ease(prog * 60 / limps)));
     if (down && !this.low && this.mauled === undefined && floor !== undefined && !halved && squash < 1 && !(m?.dog && !apart)) pelvis += (1 - squash) * settle(R0, P, pelvis, floor, K, prog * struck, root.elements[13], m && !m.dog ? fate : undefined, tick);
     if (down && fate?.at && fate.at[1] > .6 && !fate.flung && !m) R0.elements[13] -= rises(R0, P, pelvis, fate.at[1], K);

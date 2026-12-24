@@ -7,7 +7,7 @@ import { D, yard, Simulation } from './people.lab.ts';
 import { crashes, lays } from '../src/game/view/aslide.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { footingOf, scrambles, takesFooting, type Footing } from '../src/game/view/footing.ts';
-import { HY, J, LK, RK, RX, TP } from '../src/game/view/people.ts';
+import { GL, HY, J, LK, RK, RX, TP } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 
@@ -124,4 +124,12 @@ test('whoever is under a deck that comes down stays low whatever else he was abo
       assert.ok(least > 1.5 && folds > 1.2, `manner ${how}: his knees are bent ${folds.toFixed(2)}`); assert.ok(arm[1] - arm[0] > .9, `manner ${how}: his arm moves through ${(arm[1] - arm[0]).toFixed(2)}`);
     }
   } finally { takesFooting(); }
+});
+test('whoever rolls up on the ground face down does it on his knees, with his head over the ground, and a hand is off the haft before the back bends', async () => {
+  const f = (o: Partial<Footing>): Footing => ({ slip: 0, ahead: 0, side: 0, air: 0, duck: 0, lie: 0, how: 0, slope: 0, gap: 0, floor: 0, ...o }), at = new Vector3(0, .2, 0), to = new Quaternion();
+  lays(f({ slip: 1, ahead: 1, lie: 1, how: 1, slope: .05, tuck: 1 }), at, to, 1.74); const hips = new Vector3(0, .84, 0).applyQuaternion(to).add(at).y; assert.ok(hips > .55, `his hips are ${hips.toFixed(2)} m up with his head under them`);
+  try { takesFooting(f({ duck: .4 })); J.fill(0); J[GL] = 1; scrambles(ANIM.move, 0, 0, 1, .3); assert.ok(J[GL] < .01, `he still holds on by ${J[GL].toFixed(2)}`); } finally { takesFooting(); }
+  const id = 'archer-1', falls = r.events.find(e => e.type === 'fall' && e.id === id)!.tick, { see } = await watch(r, id); let low = 9, jump = 0, was: Vector3 | undefined, before = 0;
+  for (let t = falls - 40; t < falls + 90; t++) { const d = see(t)!, by = was ? d.hips.distanceTo(was) : 0; low = Math.min(low, d.head.y); if (was) jump = Math.max(jump, by - before); was = d.hips.clone(); before = by; }
+  assert.ok(low > -.05, `his head goes ${(-low).toFixed(2)} m into the ground`); assert.ok(jump < .12, `his hips jump ${jump.toFixed(2)} m`);
 });

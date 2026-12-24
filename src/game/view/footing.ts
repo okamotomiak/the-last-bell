@@ -95,7 +95,7 @@ export function scrambles(code: number, p: number, flop: number, time: number, s
   if (duck) { // down on his haunches with his head drawn in, and off on two feet and a hand: the legs go on walking
     const paw = Math.sin(time * (9 + 2 * seed) + seed * 40);
     set(TP, 1.02 + .07 * paw, duck); set(TR, .1 * paw, duck); set(TY, .16 * paw, duck); set(HP, -.12, duck); set(HY, -.33, duck); for (const [h, n] of [[RH, RK], [LH, LK]]) { J[h] -= .85 * duck; J[n] += 1.3 * duck; }
-    set(GL, 0, duck); set(LX, -1.4 - .4 * paw, duck); set(LE, -.35 - .3 * Math.max(0, paw), duck); set(LZ, .3, duck);
+    set(GL, 0, seg(duck, 0, .35)); /* the hand is off the haft before his back goes down over it */ set(LX, -1.4 - .4 * paw, duck); set(LE, -.35 - .3 * Math.max(0, paw), duck); set(LZ, .3, duck);
   }
   if (k) reels(code, p, k, on, time, seed);
   if (now.lie) sprawls(now, time, seed);
