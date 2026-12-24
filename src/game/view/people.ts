@@ -7,7 +7,7 @@ import { clips } from './stride-data.ts';
 import { ducks, PICK_HAFT, sit, special, type Astride } from './reinforcePoses.ts';
 import type { Beset } from './wings.ts';
 import { flung, lets } from './unhorsed.ts';
-import { streams, swordOut, STUB, type Part } from './lance.ts';
+import { shortens, streams, swordOut, STUB, type Part } from './lance.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { SWINGS } from './footPoses.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, stepOf, tread, type Foot, type Noise } from './gait.ts';
@@ -1464,7 +1464,7 @@ export class PeopleArt {
   /** What only the reinforcements carry. A: the thing in the right hand. */
   private gear(type: string, code: number, prog: number, A: THREE.Matrix4, K: number, down: boolean, gait: number, amp: number, time: number, seed: number) {
     const held = (s: Shape, m: THREE.Matrix4) => this.put(s, m, null);
-    const l = this.astride?.lance; if (l?.held) { const bite = pen.bite; pen.bite = biteOf(l.bend); held('lance', joint(M3, GM, 0, -l.bend * Math.sin((l.slide + .9) / 3.7 * PI), -l.slide)); pen.bite = bite; streams(joint(M3, M3, 0, .43 * l.bend, 0), V2.setFromMatrixColumn(feet0, 2).normalize().negate(), this.astride!.run, time + seed * 9, held); }
+    const l = this.astride?.lance; if (l?.held) { const bite = pen.bite; pen.bite = biteOf(l.bend); held('lance', shortens(joint(M3, GM, 0, -l.bend * Math.sin(.9 / 3.7 * PI), 0), l.slide)); pen.bite = bite; streams(joint(M3, M3, 0, .43 * l.bend, 0), V2.setFromMatrixColumn(feet0, 2).normalize().negate(), this.astride!.run, time + seed * 9, held); }
     else if (l?.broke && l.gone < STUB) held('lanceButt', GM);
     else if (type === 'necromancer') { // the bell hangs straight down from the crook and swings after every move
       const ring = code === ANIM.wall ? seg(prog, .16, .26) * (1 - .8 * seg(prog, .76, .96)) * (1 - seg(prog, .96, 1)) : 0, own = down ? this.low?.over : undefined, sway = own !== undefined ? 1.5 * own ** 3 + .4 * (1 - own) * Math.sin(time * 14) : .3 * amp * Math.sin(gait - .8) + .05 * Math.sin(time * 1.9 + seed * 9) + ring * Math.sin(prog * SWINGS - .9); joint(M3, A, 0, -.074, .701); O.setFromMatrixPosition(M3);

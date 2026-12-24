@@ -52,9 +52,11 @@ export function rocked(l: Lance) {
 export const swordOut = (l: Lance) => { const n = l.held ? 0 : l.gone; return n < 18 ? .34 * clamp((n - STUB) / (18 - STUB), 0, 1) : n < 38 ? mix(.34, .62, (n - 18) / 20) : mix(.62, 1, clamp((n - 38) / (DRAWN - 38), 0, 1)); };
 
 export type Part = 'lance' | 'lanceHead' | 'lanceButt' | 'pennon';
-/** The cloth behind the point: it streams back the way they came and beats, or hangs when they stand. m: the shaft, whatever that is scaled by. */
+/** What has gone into the man is not seen any more: the guard stays at the hand and the point on him, by however much the horse has come nearer than the shaft is long. */
+export const shortens = (m: Matrix4, by: number) => m.scale(S.set(1, 1, 1 - by / REACH));
+/** The cloth behind the point: it streams back the way they came and beats, or hangs when they stand. m: the shaft, as thick as that is. */
 export function streams(m: Matrix4, back: Vector3, run: number, time: number, put: (s: Part, m: Matrix4) => void, along = 2.28) {
-  const k = V.setFromMatrixColumn(m, 2).length(), X = new Vector3(), Y = new Vector3(), Z = new Vector3().setFromMatrixColumn(m, 2).normalize(), p = new Vector3(0, 0, along).applyMatrix4(m), blow = seg(run, .05, .8);
+  const k = V.setFromMatrixColumn(m, 0).length(), X = new Vector3(), Y = new Vector3(), Z = new Vector3().setFromMatrixColumn(m, 2).normalize(), p = new Vector3(0, 0, along).applyMatrix4(m), blow = seg(run, .05, .8);
   for (let i = 0; i < 4; i++) {
     const beat = Math.sin(time * (7 + 6 * blow) - i * 1.35), dir = X.copy(back).multiplyScalar(1.3 * blow).add(W.set(0, -1 + .62 * blow, 0)); dir.y += .2 * blow * Math.sin(time * 5.1 - i); dir.normalize();
     // as tall as the shaft it is tied to, turned out of the way it streams
