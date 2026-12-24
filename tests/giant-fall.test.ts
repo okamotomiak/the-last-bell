@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { GiantFall } from '../src/game/view/giantFall.ts';
 import * as Poses from '../src/game/view/footPoses.ts';
-import { HP, HY, J, LA, LH, LK, LX, LY, LZ, LE, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from '../src/game/view/people.ts';
+import { HP, HY, J, LA, LH, LK, LX, LY, LZ, LE, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { Painter } from '../src/game/view/painter.ts';
 import { joint } from '../src/game/view/engines.ts';
-import { deathSounds } from '../src/game/view/deaths.ts';
+import { deathSounds, grounded } from '../src/game/view/deaths.ts';
 import { newRecording } from '../src/game/recording.ts';
 import { ANIM, QP, QQ, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
 
@@ -61,4 +62,11 @@ test('he goes on sinking from the blow, tries to get up from the knee and cannot
     const low = kneels(1.4), tries = kneels(1.72), fails = kneels(2); assert.ok(tries.high > low.high + .045 && tries.lean < low.lean - .1, `he only sits there: ${low.high.toFixed(2)} ${tries.high.toFixed(2)}`); assert.ok(fails.high < tries.high - .04 && fails.lean > tries.lean + .1, 'and sinks back');
     let apart = 0; for (let t = 2.2; t < 2.9; t += .05) { at(t, way); apart = Math.max(apart, Math.abs(J[RK] - J[LK])); } assert.ok(apart > .5, `both legs go out like a plank: ${apart.toFixed(2)}`);
   }
+});
+test('he is thrown up once as he strikes the ground, no higher than so much weight can be', () => {
+  const r = newRecording(1, {} as never, { moats: [] } as never), b = { slot: 0, id: 'a', kind: 'unit', type: 'siegeGiant', dims: [.42, 1.71, .42], born: 0, died: Infinity } as BodyMeta; r.bodies = [b]; r.wounds = [];
+  for (let tick = 0; tick <= 330; tick += 3) { const a = tick < 60 ? 0 : over((tick - 60) / 60), xf = new Int16Array(STRIDE); xf[1] = (.42 + 1.71 * Math.cos(a)) * QP; xf[3] = Math.sin(a / 2) * QQ; xf[6] = Math.cos(a / 2) * QQ; xf[8] = tick < 60 ? 0 : ANIM.down; r.frames.push({ tick, n: 1, xf }); }
+  r.events = [{ tick: 60, type: 'down', id: 'a', contacts: [], observed: '', inferred: 'Struck', pos: [0, 0, 0] }]; const p = new Painter(), on = grounded(r, 'a')!; p['fallStart'].set([0, 2.1, 0, 0, 0, 0, 1]);
+  const high = (tick: number) => { const at = new Vector3(0, .42, 0), turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 1.52); p['giantFalls'](r, b, newWalk(), 60, tick, at, turn, 1.74 * K, 0); return at.y; };
+  const up = Math.max(...[...Array(30).keys()].map(k => high(on + k))) - high(on); assert.ok(up > .03 && up < .14, `he goes up ${up.toFixed(2)} m again`);
 });
