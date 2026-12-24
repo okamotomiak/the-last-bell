@@ -288,3 +288,11 @@ test('the step that carries a cut in is not added to the reach of the arm, nor l
   assert.ok(parry > 0, `a knight parries with his hands ${parry.toFixed(2)} m ahead of where he stood`);
   assert.ok(axe > .13, `an axe lands with the hands ${axe.toFixed(2)} m ahead`); assert.ok(far < .46, `a sword at arm's length has its hand ${far.toFixed(2)} m ahead`);
 });
+
+test('after a killing cut the blade stays out to the far side and takes a third of a second to come back, also when the next blow is already on its way', () => {
+  const d = { guard: 0, reaction: 0, facing: 0, gap: 1.3, height: 0, weight: 0, focus: 0, ready: 1, turn: 0, back: 0, aside: 0, blow: 1, theirs: 0, foe: 'orc', own: 0, sin: 0, cos: 0, sum: 0, cut: 1.5, last: { tick: 100 }, swing: { tick: 105, bash: false } } as never as Parameters<typeof combat>[3];
+  // Which way the blade points as seen from the feet, s ticks after it went home. The next blow began five after.
+  const way = (s: number) => { J.fill(0); combat('knight', false, (s - 5) / 60, Object.assign(d, { since: s }), 1, .5, 100 + s, 0); return J[GW] + J[OW]; };
+  const ways = Array.from({ length: 24 }, (_, i) => way(i + 6)), steps = ways.slice(1).map((v, i) => ways[i] - v); if (process.env.SHOW) console.log('blade', ways.map(v => v.toFixed(2)).join(' '));
+  assert.ok(Math.max(...ways) > 2.1 && Math.max(...steps) < .13, `it is thrown back by ${Math.max(...steps).toFixed(2)} in a tick`);
+});

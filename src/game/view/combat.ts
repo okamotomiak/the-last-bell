@@ -234,7 +234,7 @@ function level(p: number, high: number, by: number) {
 }
 /** What a killing cut has left in it. The next blow may begin two ticks after it lands: the blade still runs on through them first, and only then is drawn back for that one. */
 function onward(d: Duel, p: number, k: number) {
-  const s = d.since!, by = (1 - seg(s, 10, 21)) * (d.swing ? 1 - seg(p, .24, .36) : 1);
+  const s = d.since!, by = (1 - seg(s, 8, 28)) * (d.swing ? 1 - seg(p, .3, .43) : 1); // that much steel stops slowly and is as slow to come back
   if (by > 0) { level(.55 + s * .02, d.cut! / k, by); F[OZ] = mix(F[OZ], .08, by); } // the hips stay over the front boot as long
   return by;
 }
@@ -422,7 +422,7 @@ function settle(t: number, legs: number, armed: boolean) {
 let gives = 0, catches = 0; // how far both boots stand back, to leave room for the blow, and how far the front one is set ahead to stop a fall
 /** While a killing cut goes through they stand tall over a shorter step: from bent knees the arms would fold into the chest and the blade come in low. */
 const SIDEWAYS = [-.43, 1.14, -.02, -.12, -2.35, 1.3] as const;
-const upright = (p: number) => seg(p, .34, .47) * (1 - seg(p, .8, .99));
+const upright = (p: number) => seg(p, .34, .47) * (1 - seg(p, .73, 1));
 function footwork(w: Arms, p: number, half: number, struck: number, tall: number, t: number, calm: number) {
   const wide = .14 + .6 * w.low, step = clamp(half - .33, .17, .32) * seg(p, .2, .32) * (1 - seg(p, .64, .82)), push = seg(p, .34, .54) * (1 - seg(p, .72, .95));
   // No further from the hips than a leg gets without being thrown out stiff, and low enough for the front knee to bend over its boot.
