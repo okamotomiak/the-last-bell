@@ -1507,6 +1507,9 @@ export class PeopleArt {
   recorded = typeof location === 'undefined' || new URLSearchParams(location.search).get('gait') !== 'classic';
   private gait = new Gait();
   /** Only find out where the boots would be by now, and draw nothing. */
+  /** Whose eyes the camera sits behind. */ eyes: { id: string; m: THREE.Matrix4; on: boolean } | null = null;
+  /** Notes where that head is, then leaves it out of the picture. */
+  private looks(owner?: string) { const e = this.eyes; if (!e || e.id !== owner) return; e.m.copy(M1); e.on = true; M1.scale(SV.setScalar(1e-3)); }
   rehearsing = false; /** The logs that lie about. */ logs?: Trunks;
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** and the one that lights a fuse with it */ brand: THREE.Vector3 | null = null; private bv = new THREE.Vector3(); /** blood and gore */ gore = false; /** fewer pieces */ reduced = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   /** Set by the painter for the one drawn next: how they ride, how many knives they have left, whether the keg has gone up. */
@@ -2285,7 +2288,7 @@ export class PeopleArt {
     if (!actor && L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
     if (fate?.neck === undefined) joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW]); else this.limpHead(M1, PV, P, snapped(PV, tick, fate, seed));
     gait?.hang(M1, 'head', PV, 'chest');
-    this.grasp?.tilt(M1, PV);
+    this.grasp?.tilt(M1, PV); this.looks(owner);
     if (lost === 'head') {
       joint(M2, PV, 0, 0.6, 0.01); if (actor) { actor.bone(1, SHUT.copy(M2).scale(SV.setScalar(1e-3))); M2.scale(SV.setScalar(1.25)); } this.raw(M2);
       this.severed(M1, fate!, partHeight(fate!) * K, K); if (fate!.burst) { this.chunks(fate!, 9, (partHeight(fate!) + .05) * K); if (actor && HATS.has(L.head)) this.put(L.head === 'helm' ? 'skullcap' : L.head, M1, L.H, j); } // the scanned head has its helmet grown on: an empty one is a shape of its own

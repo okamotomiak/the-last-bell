@@ -178,7 +178,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
       (yard ? grading : '') +
       `
       uniform sampler2D image; varying vec2 st;
-      void main(){${yard ? 'vec2 uv=bend(st);gl_FragColor=vec4(bloomed(illuminate(graded(texture2D(image,uv).rgb,uv),uv),uv),1.);' : 'gl_FragColor=vec4(illuminate(texture2D(image,st).rgb,st),1.);'}
+      void main(){${yard ? 'vec2 uv=bend(st);gl_FragColor=vec4(bloomed(illuminate(graded(lensed(image,uv),uv),uv),uv)*barred(st),1.);' : 'gl_FragColor=vec4(illuminate(texture2D(image,st).rgb,st),1.);'}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

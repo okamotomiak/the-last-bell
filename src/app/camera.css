@@ -1,0 +1,19 @@
+/* the camera modes: a small bar, and the wide picture of the movie camera */
+.cams { display: flex; gap: 4px; margin-left: 6px; }
+.stage > .cambar { top: var(--gap); left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; max-width: calc(100% - 2 * var(--gap)); transition: opacity 0.35s; }
+.cambar .whom { display: grid; line-height: 1.1; margin-right: 6px; white-space: nowrap; } .cambar .whom small { color: var(--color-dim); font-size: 0.85rem; }
+.cambar[data-asleep='true']:not(:focus-within) { opacity: 0; }
+.stage:has(> .cambar) > :is(.catching, .paused) { top: calc(var(--gap) + 62px); }
+.shell[data-cam='movie'] > .stage { grid-area: 1 / 1 / -1 / -1; background: #000; }
+.shell[data-cam='movie'] > :is(.top, .dock, .review, .tab), .shell[data-cam='movie'] > .stage > :not(.yardview, .cambar, .letterbox) { display: none; }
+.shell[data-cam='movie'] .cambar { top: auto; bottom: calc(var(--gap) + var(--b)); padding-left: 6px; }
+.shell[data-cam='movie']:has(.cambar[data-asleep='true']) .yardview { cursor: none; }
+.letterbox { position: absolute; inset: 0; z-index: 2; pointer-events: none; container-type: size; overflow: hidden; }
+.letterbox i { position: absolute; left: 0; right: 0; height: max(0px, calc((100cqh - 100cqw / 2.39) / 2)); background: #000; animation: bars 0.7s ease-out; } .letterbox i:first-child { top: 0; } .letterbox i:last-child { bottom: 0; }
+@keyframes bars { from { height: 0; } }
+:root[data-calm='true'] .letterbox i { animation: none; } @media (prefers-reduced-motion: reduce) { .letterbox i { animation: none; } }
+@media (max-width: 1250px) { .stage:has(> .cambar) > .inspect-tab { display: none; } }
+.verdict .btn.ico { white-space: nowrap; }
+@media (max-width: 700px) { .cambar .btn > span:not(.icon), .cambar kbd { display: none; } .cambar .whom b { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 1250px) { [data-phase='review'][data-panel='true'] .cams { display: none; } } /* the time bar needs the room, and the panel has a button of its own */
+.cambar .btn.ico:has(> span + span), .verdict .btn.ico { padding-inline: 10px 14px; width: auto; }

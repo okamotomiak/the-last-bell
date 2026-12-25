@@ -44,7 +44,7 @@ void main(){
   gl_FragColor=vec4(c*(job==2?1.1:1.),1.);
 }`;
 export const grading = /* glsl */ `
-uniform sampler2D shade, glow, depth; uniform vec2 shadeTexel; uniform float aspect, clock, shadeAmount, glowAmount;
+uniform sampler2D shade, glow, depth; uniform vec2 shadeTexel; uniform float aspect, clock, shadeAmount, glowAmount, focus, soft, bars; uniform vec2 range;
 uniform vec4 heat[${HEAT}]; uniform float heatDepth[${HEAT}]; uniform vec4 ring[${RINGS}];
 vec2 bend(vec2 uv){
   vec2 off=vec2(0.); float deep=texture2D(depth,uv).r;
@@ -77,13 +77,27 @@ vec3 graded(vec3 c,vec2 uv){
   dark*=shadeAmount*(1.-smoothstep(.9,1.8,max(c.r,max(c.g,c.b))));
   return c*(vec3(1.)-dark*vec3(.82,.8,.74));
 }
+/* A lens: whatever is far from the subject goes soft. Nothing sharp may bleed into the softness behind it. */
+float away(vec2 uv){ return range.x*range.y/(range.y-texture2D(depth,uv).r*(range.y-range.x)); }
+vec3 lensed(sampler2D image,vec2 uv){
+  vec3 c=texture2D(image,uv).rgb; if(soft<=0.) return c;
+  float far=away(uv), r=clamp(abs(far-focus)/max(far,.3)*1.25-.18,0.,1.)*soft*.0065; if(r<.0004) return c;
+  float turn=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832, all=1.; vec3 sum=min(c,vec3(5.));
+  for(int i=0;i<18;i++){
+    float k=sqrt((float(i)+.5)/18.), g=turn+float(i)*2.39996; vec2 at=uv+vec2(cos(g)/aspect,sin(g))*r*k;
+    float d=away(at), q=clamp(abs(d-focus)/max(d,.3)*1.25-.18,0.,1.)*soft*.0065, w=d>far-.4?max(.02,smoothstep(0.,1.,q/r*1.5)):smoothstep(0.,1.,q/(r*k+.0001));
+    sum+=min(texture2D(image,at).rgb,vec3(5.))*w; all+=w;
+  }
+  return sum/all;
+}
+float barred(vec2 uv){ return bars>0. ? step(abs(uv.y-.5),aspect/bars*.5) : 1.; }
 // Small torches need the push, a burning wall must not wash out.
 vec3 bloomed(vec3 c,vec2 uv){ vec3 g=texture2D(glow,uv).rgb*vec3(1.,.74,.46)*glowAmount; return c+g/(1.+g.r*1.3)*(1.-.75*smoothstep(.4,1.3,c.r)); }
 `;
 const at = new T.Vector3();
 export function grade(render) {
   const uniforms = {
-    shade: U(null), glow: U(null), depth: U(null), shadeTexel: U(new T.Vector2()), aspect: U(1), clock: U(0), shadeAmount: U(1), glowAmount: U(4),
+    shade: U(null), glow: U(null), depth: U(null), shadeTexel: U(new T.Vector2()), aspect: U(1), clock: U(0), shadeAmount: U(1), glowAmount: U(4), focus: U(10), soft: U(0), bars: U(0), range: U(new T.Vector2(0.15, 900)),
     heat: U(Array.from({ length: HEAT }, () => new T.Vector4())), heatDepth: U(new Array(HEAT).fill(0)), ring: U(Array.from({ length: RINGS }, () => new T.Vector4())),
   };
   const pass = (fragmentShader, extra, more) => new T.ShaderMaterial({ vertexShader: vertex, fragmentShader, uniforms: extra, depthTest: false, depthWrite: false, ...more });
@@ -115,7 +129,8 @@ export function grade(render) {
       blur(target, steps[0], down, 0); blur(steps[0], steps[1], down, 1); blur(steps[1], steps[2], down, 1); blur(steps[2], steps[3], down, 1);
       blur(steps[3], steps[2], up, 2); blur(steps[2], steps[1], up, 2); blur(steps[1], steps[0], up, 2);
       uniforms.shade.value = shade.texture; uniforms.glow.value = steps[0].texture; uniforms.shadeTexel.value.copy(u.texel.value); uniforms.aspect.value = w / h; uniforms.clock.value = time % 1000;
-      const { flames = [], n = 0, hits = [], still = false } = air ?? {};
+      const { flames = [], n = 0, hits = [], still = false, focus = 10, soft = 0, bars = 0 } = air ?? {};
+      uniforms.range.value.set(camera.near, camera.far); uniforms.focus.value = focus; uniforms.soft.value = soft; uniforms.bars.value = bars;
       let i = 0;
       if (!still) for (let j = 0; j < n && i < HEAT; j += Math.max(1, Math.floor(n / HEAT))) {
         const f = flames[j]; if (!f.r || f.k < 0.2) continue;

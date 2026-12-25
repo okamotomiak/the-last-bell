@@ -17,12 +17,16 @@ import { LIMIT, RETIRED, SIEGE0, locationName, type Location, fit, readDesign, r
 import { forget, forgetAll, load, save, storage } from './storage.ts';
 import { spares } from './editing.ts';
 import { readOwn, type Own } from './keys.ts';
+import type { Clip } from './view/director.ts';
 import { dialWords, isFoe, whyFell } from './story.ts';
 
 export type Phase = 'build' | 'run' | 'review';
 export type Screen = 'campaign' | 'title' | 'challenges' | 'survival' | 'long' | 'guide' | 'play';
 export type Mode = 'challenge' | 'survival' | 'long' | 'sandbox' | 'simulator';
 export type Slot = 'a' | 'b';
+export type Cam = 'free' | 'follow' | 'eyes' | 'movie';
+/** Who really has the camera right now. */
+export const camOf = (g: Pick<State, 'cam' | 'cinema' | 'screen' | 'phase' | 'rec' | 'leaving' | 'ending'>): Cam => g.cinema || g.screen !== 'play' || g.phase === 'build' || g.leaving || g.ending || !g.rec?.frames.length ? 'free' : g.cam;
 export type { Tool };
 export const modeOf = (sid: string): Mode => (sid === 'survival' || sid === 'long' || sid === 'sandbox' || sid === 'simulator' ? sid : 'challenge');
 const SILENT = -1;
@@ -132,6 +136,12 @@ interface State {
   isolate: boolean;
   /** replay: the camera flies around the biggest collapse */
   cinema: boolean;
+  /** who has the camera: the player, or the game behind a soldier, behind their eyes or filming the battle. Ask camOf, which knows when it cannot. */
+  cam: Cam;
+  /** who the camera follows */
+  star: string | null;
+  /** the highlights being shown, or null */
+  reel: Clip[] | null;
   quality: 'low' | 'medium' | 'high';
   /** touch: a ghost is waiting for Place, Turn or Cancel. See view/editor.tsx */
   pending: boolean;
@@ -296,7 +306,7 @@ export const useGame = create<State>((set, get) => {
     checkpoint: changes=>{const journey={...get().journey,...(changes.page!==undefined?{line:0}:{}),...changes};set({journey});keep(JOURNEY_KEY,journey)},
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [], adding: false,
     rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, rush: null, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
-    orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
+    orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false, cam: 'free', star: null, reel: null,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },

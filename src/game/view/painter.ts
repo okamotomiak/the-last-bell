@@ -79,6 +79,7 @@ import { faces, swats } from './swarmed.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
 import { wargStride } from './wargRig.ts';
 import { PeopleArt, buildOf, newWalk, shoulderSword, type Walk } from './people.ts';
+import { headed } from './soldier.ts';
 import { activeWounds } from '../condition.ts';
 import { isLimb, type Wound } from '../../sim/wounds.ts';
 import * as G from './shapes.ts';
@@ -94,6 +95,8 @@ export interface PaintState {
   sel: string | null; target: string | null; overlay: boolean; only: Set<string> | null; wind: number; hide: ReadonlySet<string> | null; /** everything selected along with `sel` */ picked?: ReadonlySet<string>;
   /** the film camera: people right in front of it fade */
   lens: THREE.Vector3 | null;
+  /** whose eyes the camera sits behind */
+  eyes?: { id: string; m: THREE.Matrix4; on: boolean } | null;
   /** where the selected barracks sends its soldiers */
   flag?: V3 | null;
 }
@@ -559,6 +562,7 @@ export class Painter {
 
   private body(b: Thing['meta'], a: Float32Array, speed: number, wear: number | undefined, tone: number, carried = false) {
     if (b.kind === 'log' && !carried && !tone && this.s.rec && this.idx && inHands(this.s.rec, this.idx, b.id, this.s.tick)) return; // drawn with whoever has it
+    if (!tone && this.s.eyes?.id === b.id && b.kind === 'unit' && !headed(b)) return; // their own body would fill the picture
     const piece = this.map.get(b.id);
     if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);

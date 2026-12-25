@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { waveBudget, TROOP_COST } from '../src/sim/armies.ts';
-import { gain, level, pending, promote, fresh, readCareer } from '../src/sim/veterans.ts';
+import { gain, level, pending, promote, fresh, readCareer, effect } from '../src/sim/veterans.ts';
 import { PACKS, spendShot } from '../src/sim/ammunition.ts';
 import { learn, observe, stopped, credit } from '../src/sim/scouting.ts';
 import { newSurvival, survivalScenario, applyResult, parseSurvival } from '../src/sim/survival.ts';
@@ -35,6 +35,22 @@ test('kill credit is once per defeat, sharing a recent assist and preserving pro
     assert.equal(read.rounds?.arrows,11);
     assert.deepEqual(read.blueprint.units[0].career,a.career);
     assert.equal(read.intel?.threat,'arrows');
+  } finally {sim.free();}
+});
+
+test('the third path makes guards and pikemen land more blows, as its card says',()=>{
+  const s=newSurvival('normal',17);
+  for (const [i,kind] of (['guard','pikeman','knight'] as const).entries()) s.blueprint.units.push({id:kind+'-1',x:i*2-2,y:0,z:0,kind,yaw:0});
+  const sim=new Simulation(RAPIER,s.blueprint,survivalScenario(s));
+  try {
+    for(const u of sim.units.home.filter(u=>u.type!=='villager')){
+      const before=sim.units.combat(u).hit;
+      const says=effect(u.type as 'guard',u.career!,2);
+      u.career!.picks=[2];
+      const gained=sim.units.combat(u).hit/before-1, promised=says.includes('melee hit chance')?parseFloat(says)/100:0;
+      assert.ok(Math.abs(gained-promised)<1e-9,`${u.type}: ${says}, got ${gained}`);
+    }
+    assert.ok(effect('pikeman',fresh(),2).startsWith('7%'));
   } finally {sim.free();}
 });
 

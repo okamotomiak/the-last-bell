@@ -6,7 +6,7 @@ import { waveLock } from '../sim/unlocks.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { isBuilding, label } from '../sim/model.ts';
 import { linked } from './share.ts';
-import { clearYard, command, copy, copyLink, duplicate, exportJson, faster, importFile, lastUsed, leap, look, nextThreat, openLink, pickTool, raise, remove, reset, regroup, rush, step, tilt, toggle, turn } from './actions.ts';
+import { clearYard, command, copy, copyLink, duplicate, exportJson, faster, followOn, hop, importFile, lastUsed, leap, look, nextThreat, openLink, pickTool, raise, remove, reset, regroup, shoot, rush, step, tilt, toggle, turn } from './actions.ts';
 import { Bench } from './Bench.tsx';
 import { mountMusic } from './music.ts';
 import { SuspensionView } from './view/SuspensionView.tsx';
@@ -16,7 +16,7 @@ import { RopeWorkshop } from './ui/RopeWorkshop.tsx';
 import { RiggingView } from './view/Rigging.tsx';
 import { LoadKey } from './ui/Ropes.tsx';
 import Scene from './Scene.tsx';
-import { modeOf, open4work, saveNow, useGame } from './store.ts';
+import { camOf, modeOf, open4work, saveNow, useGame } from './store.ts';
 import { B, Check, Item, Menu, usePick, useScenario } from './ui/bits.tsx';
 import { Build, Dock, Purse, allowed } from './ui/Build.tsx';
 import { Dialogs } from './ui/Dialogs.tsx';
@@ -33,6 +33,7 @@ import { meaning, nameOf, onControl, shown, typing, type Where } from './keys.ts
 import { chooseBand, nextShape, regroupSoldiers, wheelAbout } from './bands.ts';
 import { canMove } from './squad.ts';
 import { cancelPending, nudgeKey, underMouse } from './view/editor.tsx';
+import { CameraBar, useCam } from './ui/Camera.tsx';
 import { Choose } from './ui/Choose.tsx';
 import { LongDock, LongEnding, LongRun, LongStatus, onLongBar } from './ui/Long.tsx';
 
@@ -47,7 +48,7 @@ function Top() {
       <div className="right">
         {phase === 'build' && <><B n="undo" label="Undo" text="Undo" className="history" k="Ctrl Z" disabled={!past.length} go={undo} /><B n="redo" label="Redo" text="Redo" className="history" k="Ctrl Shift Z" disabled={!future.length} go={redo} /><B n="dial" label="Structural stress" text="Stress" className="history" k="stress" on={overlay} go={() => pref({ overlay: !overlay })} /></>}
         {m === 'long' && phase === 'run' && <B n="undo" label="Take back what you just built" k="Ctrl Z" go={undo} />}
-        <Menu n="eye" label="View"><Item n="home" k="yard" go={() => set({ home: home + 1, cinema: false })}>Whole yard</Item><Item n="bell" k="bell" go={() => look(useGame.getState().scenario().bell)}>The bell</Item><Check on={side} go={v => set({ side: v })}>Side view</Check><Check on={overlay} go={v => pref({ overlay: v })}>Structural stress</Check>{(phase === 'build' || m === 'long') && <Check on={snap} go={v => pref({ snap: v })}>Snap pieces into line</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check><hr /><Choose /></Menu>
+        <Menu n="eye" label="View"><Item n="home" k="yard" go={() => set({ home: home + 1, cinema: false, cam: 'free', reel: null })}>Whole yard</Item><Item n="bell" k="bell" go={() => look(useGame.getState().scenario().bell)}>The bell</Item><Check on={side} go={v => set({ side: v })}>Side view</Check>{phase !== 'build' && <><Item n="film" k="movie" go={() => shoot('movie')}>Movie camera</Item><Item n="people" k="follow" go={() => shoot('follow')}>Follow one soldier</Item><Item n="eye" go={() => shoot('eyes')}>First person</Item></>}<Check on={overlay} go={v => pref({ overlay: v })}>Structural stress</Check>{(phase === 'build' || m === 'long') && <Check on={snap} go={v => pref({ snap: v })}>Snap pieces into line</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check><hr /><Choose /></Menu>
         <button type="button" className="btn help" aria-label="Keys and help" title="Keys and help (?)" onClick={() => set({ dialog: 'keys', ...(phase === 'run' ? { playing: false } : {}) })}>?</button>
         <Menu n="menu" label="More">
           {campaign && <Item n="scroll" go={()=>toRoad()}>Campaign map</Item>}{phase === 'build' && <>{m !== 'survival' && <><Item n="scroll" go={() => set({ dialog: 'drafts' })}>Drafts</Item><Item n="undo" go={reset}>Back to the starter</Item></>}<Item n="erase" go={clearYard}>{m === 'survival' ? 'Sell everything' : 'Clear the yard'}</Item>{m !== 'survival' && <Item n="next" go={() => void copyLink()}>Copy a link to this castle</Item>}<Item n="lower" go={exportJson}>Export</Item><Item n="raise" go={() => file.current?.click()}>Import</Item>{last && <Item n="play" go={() => watch(last)}>Watch the last run</Item>}<hr /></>}
@@ -71,7 +72,7 @@ function take(t: Tool | null) {
 /** Closes one thing, the top one. It never leaves a siege or a replay. */
 function escape() {
   const g = useGame.getState(); if (g.ground) return g.groundDone(); if (g.leaving) return g.stay(); if (g.ending) return g.set({ ending: null }); if (g.ideas) return g.set({ ideas: false }); if (g.aiming) return g.set({ aiming: false });
-  if (cancelPending()) return; if (g.tool !== 'select' || g.sel) return g.set({ tool: 'select', sel: null, isolate: false }); if (g.phase === 'run' && g.playing) g.set({ playing: false });
+  if (camOf(g) !== 'free') return shoot('free'); if (cancelPending()) return; if (g.tool !== 'select' || g.sel) return g.set({ tool: 'select', sel: null, isolate: false }); if (g.phase === 'run' && g.playing) g.set({ playing: false });
 }
 const order = (n: number) => { const g = useGame.getState(); if (g.tool === 'select') command(n); else g.say('Put away what is in your hand first, then give orders.'); };
 const DO: Record<string, (e: KeyboardEvent) => void> = {
@@ -81,7 +82,7 @@ const DO: Record<string, (e: KeyboardEvent) => void> = {
     const g = useGame.getState(); if (g.tool !== 'select' || !g.sel || onControl(e.target as HTMLElement)) return;
     if (g.phase === 'run' && isBuilding(g.sel.split('-')[0]) && sure !== g.sel) { sure = g.sel; return g.say(`Press ${shown(nameOf(e))} again to take ${label(g.sel)} down.`); } sure = null; remove(); // there is no undo for an old building
   },
-  group: regroup, band: regroupSoldiers, shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, rebuild: () => useGame.getState().leave('build'),
+  group: regroup, band: regroupSoldiers, shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
   frameback: () => step(-1), framenext: () => step(1), eventback: () => leap(-1), eventnext: () => leap(1), again: () => document.querySelector<HTMLElement>('[data-again]')?.click(), // only while that button is there
 };
 for (let n = 1; n <= 5; n++) DO[`order${n}`] = () => order(n);
@@ -107,7 +108,7 @@ function keys(e: KeyboardEvent) {
 /** A button pressed with the mouse gives the keyboard back, so the next Space pauses the siege and does not press it again. */
 const letGo = (e: MouseEvent) => { const el = document.activeElement; if (e.detail > 0 && el instanceof HTMLElement && el.matches('button, summary') && !el.closest('dialog')) el.blur(); };
 export default function Game() {
-  const { entering, phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('entering', 'phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', scenario = useScenario(), play = screen === 'play';
+  const { entering, phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('entering', 'phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', cam = useCam(), scenario = useScenario(), play = screen === 'play';
   useEffect(() => { void boot().then(openLink); window.addEventListener('hashchange', () => linked() && location.reload()); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
@@ -115,9 +116,9 @@ export default function Game() {
   if(design)return <TrapDesigner request={design}/>;
   if (!loaded) return <div className="loading">Opening the yard</div>;
   return (
-    <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-mode={modeOf(sid)}>
+    <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-cam={cam} data-mode={modeOf(sid)}>
       {play && <Top />}
-      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /></>}</div>}
+      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /></>}</div>}
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
       {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}{entering !== null && <div className="entering" role="status"><div className="vellum"><b>{entering}</b><span>Preparing the yard</span></div></div>}<Toast /><Bench />
