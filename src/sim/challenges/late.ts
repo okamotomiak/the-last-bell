@@ -33,7 +33,7 @@ export const LATE: Record<string, Scenario> = {
     groups: [
       { t: 0, count: 1 },
       { t: 7, count: 1, type: 'captain' },
-      { t: 7, count: 5 },
+      { t: 7, count: 4 },
       { t: 20, count: 7 },
     ],
     impacts: [],
@@ -151,7 +151,7 @@ export const LATE: Record<string, Scenario> = {
       { t: 0, count: 6 },
       { t: 0, count: 2, type: 'ladder' },
       { t: 42, count: 6 },
-      { t: 42, count: 3, type: 'shield' },
+      { t: 42, count: 2, type: 'shield' },
       { t: 42, count: 3, type: 'axeman' },
       { t: 42, count: 1, type: 'ladder' },
       { t: 42, count: 1, type: 'captain' },

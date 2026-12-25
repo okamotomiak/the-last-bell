@@ -170,6 +170,6 @@ const make: Record<string, Make> = {
   promotions: { units: [['archer', -.9, -4], ['archer', .9, -4]], skill: { 'archer-1': { ...fresh(), xp: XP[6], picks: [1, 1, 1, 0, 0, 0] } }, village: { stock: { wood: 0, stone: 0, food: 0 }, raid: [{ type: 'footman', x: -.9, z: 14, hp: 3 }, { type: 'footman', x: .9, z: 14, hp: 3 }, { type: 'footman', x: 0, z: 17, hp: 3 }] }, end: 12, eye: [4, 3, -7.4], at: [0, 1, 1.5], near: [[2, 1.6, -1.8], [0, 1, -4]], key: { type: 'hurt', id: /^footman/ } },
   // ---- wounds and nerve ----
   wounds: { units: [['archer', -0.8, -4.5], ['archer', 0.8, -4.5]], raid: [['axeman', 2]], from: 8, end: 9, eye: [2.8, 2.4, -5.4], at: [-0.2, 0.9, 1.4], near: [[1.8, 1.5, -0.4], [-0.1, 0.95, 2.6], 3.2], key: { type: 'hurt', id: /^axeman/ } },
-  morale: { puts: [['logroll', 0, 0]], units: [['archer', -2.4, -4], ['archer', -0.8, -4.6], ['archer', 0.8, -4.6], ['archer', 2.4, -4]], raid: [['footman', 10]], from: 6, end: 12, eye: [6, 3.6, -0.5], at: [0, 0.8, 1.8], near: [[4.4, 2.4, -.4], [0, 0.8, 2], 2.4], key: { type: 'retreat' } },
+  morale: { puts: [['logroll', 0, 0]], units: [['archer', -2.4, -4], ['archer', -0.8, -4.6], ['archer', 0.8, -4.6], ['archer', 2.4, -4]], raid: [['footman', 11]], from: 6, end: 12, eye: [6, 3.6, -0.5], at: [0, 0.8, 1.8], near: [[4.4, 2.4, -.4], [0, 0.8, 2], 2.4], key: { type: 'retreat' } },
 };
 export const DEMOS = Object.fromEntries(Object.entries(make).map(([id, m]) => [id, demo(id, m)])) as Record<string, Demo>;
