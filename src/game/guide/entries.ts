@@ -153,9 +153,9 @@ piece('build', 'wedge', [strong(TUNE.splitBlock)], {
   know: { text: 'The Roman builders of the Pont du Gard in France cut marks into the arch stones for their level and position. The blocks are not interchangeable, which may be why. The arches have no mortar.', source: 'Electrum Magazine', url: 'https://www.electrummagazine.com/2018/12/pont-du-gard-why-did-roman-engineers-number-the-stones/' },
 });
 piece('build', 'merlon', [], {
-  what: SPEC.merlon.blurb, how: ['Each timber shield is one side of a firing gap. A broken tie can leave it loose.'],
+  what: SPEC.merlon.blurb, how: ['Archers keep behind it between shots and lean out to shoot. It covers what it hides: a taller or wider one covers more, and arrows from the side go past it.', 'Set it on the front edge of the deck and leave half a metre behind it to stand on. A broken tie can leave it loose.'],
   steps: ['Pick Wood crenels to place a matched pair on a deck.', 'Select either shield to move it or change its ties.'],
-  good: ['Cover on a narrow walk'], bad: ['Fire', 'A heavy stone to the front'], also: ['woodCrenels', 'plank'],
+  good: ['Cover on a narrow walk', 'Arrows from the front'], bad: ['Fire', 'A heavy stone to the front'], also: ['woodCrenels', 'plank'],
   know: all.find(e => e.id === 'plank')!.know,
 });
 for (const id of Object.keys(BUILDS) as Build[]) {
@@ -163,10 +163,10 @@ for (const id of Object.keys(BUILDS) as Build[]) {
   const title = tower ? 'Stone tower' : frame ? 'Timber wall' : wood ? 'Wooden crenellations' : 'Stone crenellations';
   add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
     what: line,
-    how: [frame ? 'The beam spreads a blow along every post under it. Braces behind push back when the front is struck.' : tower ? 'Each course turns its corners the other way over the joints below. The floor on top spreads an archer across all four walls.' : 'The raised ends are called merlons. The opening between them is a crenel.',
+    how: [frame ? 'The beam spreads a blow along every post under it. Braces behind push back when the front is struck.' : tower ? 'Each course turns its corners the other way over the joints below. The floor on top spreads an archer across all four walls.' : 'The raised ends are called merlons. The opening between them is a crenel. Archers keep behind a merlon between shots and lean out to shoot. Cut it taller or wider and it covers more. Arrows from the side still go past it.',
       'Every piece takes hits on its own. Losing the support below can bring down everything above.'],
     steps: [frame ? 'Set how many posts, then aim at level ground. Turn it so the braces face your side.' : 'Aim at a level surface. Turn the preview until the opening faces the raiders.', wood ? 'Tie the timber with rope or iron.' : 'Choose Dry for a cheaper build or Mortar for a stronger joint.',
-      frame ? 'Add a walkway on top to give archers a place to stand.' : tower ? 'Set an archer on the flat platform between the raised sides.' : 'Leave room for a soldier on the walk behind the opening.'],
+      frame ? 'Add a walkway on top to give archers a place to stand.' : tower ? 'Set an archer on the flat platform between the raised sides.' : 'Set them on the front edge and leave half a metre of floor behind them. With no room to step back, nobody can hide there.'],
     good: frame ? ['Building a long wall fast', 'Holding back a crowd'] : ['Sheltering archers', 'Covering a narrow approach'], bad: wood ? ['Fire', 'Axemen'] : ['High hits from a catapult', 'Loose stones on a narrow base'],
     also: [base, frame ? 'brace' : wood ? 'merlon' : 'mortar', frame ? 'beam' : 'archer'], know: all.find(e => e.id === base)!.know,
   });
@@ -408,7 +408,7 @@ add('traps', 'dog', 'War dogs', 'warg', [['Cost', price(hardwareCost(hound.gear)
 unit('archer', [['Range', `${m(REACH)}, more from high up`]], {
   what: 'Your long arm. Archers pick their own targets. They aim ahead of the ones that move, but they have to guess how fast.',
   how: ['They need to see what they shoot at. They target climbers, axemen, ladder carriers and engine crews. They skip captains because arrows bounce off their plate.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.', 'They shoot about once every three seconds. A row of archers alone will not stop a crowd, so slow it down for them.'],
-  steps: ['Pick Archer and point at the ground, a deck or the top of a wall.', 'Give them something solid in front. They have little health.', 'In the siege, use Focus [({order1})|] to choose a target and Fire arrows [({order4})|] against oil and wooden engines.'],
+  steps: ['Pick Archer and point at the ground, a deck or the top of a wall.', 'Give them something solid in front, chest high or more, with room to stand behind it. They hide there between shots.', 'In the siege, use Focus [({order1})|] to choose a target and Fire arrows [({order4})|] against oil and wooden engines.'],
   good: ['Anyone slowed down by a trap', 'Engine crews, who have no cover', 'Climbers on a ladder'],
   bad: ['Shield bearers coming straight at them', 'Bowmen', 'Anyone who reaches them'], also: ['plank', 'caltrops', 'shield'],
   know: { text: 'On Henry VIII’s ship the Mary Rose, divers found an archer with a twisted spine and worn finger bones. Boys began to train with the longbow at about seven, and it shaped their bodies.', source: 'Mary Rose Museum', url: 'https://maryrose.org/meet-the-crew/the-archer-royal' },
@@ -501,10 +501,10 @@ raider('warg', [['Army', 'Fantasy'], ['Leap', 'Half a post']], {
 });
 raider('orcbow', [['Army', 'Fantasy']], {
   what: 'An orc with a bow. It hangs back and picks off your people who have no cover.',
-  how: ['Where your people must stand on what you built, it looks for anyone standing in the open: on a bare pile, a deck with nothing in front, or the ground.', 'Someone standing between two timber shields ducks most of its arrows.'],
+  how: ['Where your people must stand on what you built, it looks for anyone standing in the open: on a bare pile, a deck with nothing in front, or the ground.', 'Someone with solid cover in front shows only to shoot. Any timber or stone will do, and the bigger it is the fewer arrows find them.'],
   steps: ['It stops 7 to 17 metres away.', 'It shoots your archers first.', 'When the way to the bell is open it comes too.'],
   good: ['Archers on a bare pile of stones', 'A deck with no shields'],
-  bad: ['Timber shields along the wall walk', 'Your own archers, who outshoot it from behind cover'], also: ['bowman', 'merlon', 'archer'],
+  bad: ['Tall cover along the wall walk', 'Your own archers, who outshoot it from behind cover'], also: ['bowman', 'merlon', 'archer'],
   know: { text: 'Medieval crossbowmen and archers, above all at sieges, sheltered behind a pavise, a shield big enough to cover the whole body. They crouched behind it to reload.', source: 'Wikipedia, Pavise', url: 'https://en.wikipedia.org/wiki/Pavise' },
 });
 raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {

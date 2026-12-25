@@ -187,7 +187,7 @@ export const SPEC: Record<Kind, Spec> = {
   post: { size: [0.4, POST_HEIGHTS[0], 0.4], cost: 4, name: 'Post', pitch: 0.775, mat: 'wood', shape: 'log', blurb: 'Upright log. Ties to the ground and to other wood.' },
   beam: { size: [2.5, 0.3, 0.3], cost: 3, name: 'Beam', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Lies across posts and ties them together.' },
   brace: { size: [2.5, 0.26, 0.26], cost: 3, name: 'Brace', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Slanted log that stops a wall from leaning. It leans on the side you click, so look from behind too.' },
-  merlon: { size: [0.76, 1.12, 0.34], cost: 3, name: 'Timber shield', pitch: 0.78, mat: 'wood', shape: 'board', blurb: 'Upright cover for a wall walk. Tie it down and leave a gap to shoot through.', mass: 40 }, // boards on a frame, not a solid block
+  merlon: { size: [0.76, 1.12, 0.34], cost: 3, name: 'Timber shield', pitch: 0.78, mat: 'wood', shape: 'board', blurb: 'Upright cover for the front edge of a wall walk. Tie it down, with a gap to shoot through and room to stand behind.', mass: 40 }, // boards on a frame, not a solid block
   plank: { size: [2.5, 0.14, 0.9], cost: 4, name: 'Deck', pitch: 2.52, mat: 'wood', shape: 'board', blurb: 'Flat boards for people and engines to stand on.' },
   stone: { size: [0.9, 0.5, 0.5], cost: 6, name: 'Stone', pitch: 0.92, mat: 'stone', shape: 'stone', blurb: 'Cut block. Holds by weight, or with mortar.' },
   block: { size: [1.4, 0.7, 0.7], cost: 14, name: 'Great stone', pitch: 1.42, mat: 'stone', shape: 'stone', blurb: 'Over a tonne. Hard to move and hard to crack.' },

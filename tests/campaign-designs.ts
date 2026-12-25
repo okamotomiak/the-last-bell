@@ -19,16 +19,16 @@ function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archer
     // ponytail: end posts every 0.55 m leave a gap of up to half a metre at a rock; tightening it flipped three tuned battles, so left as is
     for (const side of [-1, 1]) for (let x = cx + side * (half + 0.3); side < 0 ? x > a : x < b; x += side * 0.55) pieces.push(['post', x, z]);
   }
-  // against raiders who shoot: archers at least 1.25 m apart with a timber shield between each pair, to shoot through the gaps
+  // against raiders who shoot: archers at least 1.25 m apart with a timber shield on the front edge between each pair, to keep behind and shoot past
   const length = decks.reduce((t, [a, b]) => t + b - a, 0), n = (shields ? Math.min(archers, (s.crew ?? 99) - 2, Math.floor(length / 1.25) - 2) : archers) + 2, bows: number[] = [];
   for (let i = 0; i < n; i++) {
     let along = ((i + 0.5) / n) * length;
     for (const [a, b] of decks) {
-      if (along <= b - a) { const x = a + Math.min(Math.max(along, 0.35), b - a - 0.35), bow = i > 0 && i < n - 1; units.push([bow ? 'archer' : 'guard', x, z]); if (bow) bows.push(x); break; }
+      if (along <= b - a) { const x = a + Math.min(Math.max(along, 0.35), b - a - 0.35), bow = i > 0 && i < n - 1; units.push([bow ? 'archer' : 'guard', x, bow && shields ? z - .17 : z]); if (bow) bows.push(x); break; }
       along -= b - a;
     }
   }
-  if (shields) for (let i = 1; i < bows.length; i++) if (bows[i] - bows[i - 1] < 2) pieces.push(['merlon', (bows[i] + bows[i - 1]) / 2, z]);
+  if (shields) for (let i = 1; i < bows.length; i++) if (bows[i] - bows[i - 1] < 2) pieces.push(['merlon', (bows[i] + bows[i - 1]) / 2, z + .27]);
   if (ringed) units.push(['guard', s.bell[0] - 0.6, s.bell[2] + 1.3], ['guard', s.bell[0] + 0.6, s.bell[2] + 1.3]); // and two at the bell itself
   return seated(plan(s, pieces, 'rope', units), s);
 }
