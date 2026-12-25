@@ -2,6 +2,7 @@
 // The way in and out of the field guide. Small on purpose: the pages themselves load when they are first opened.
 import { useFrame, useThree } from '@react-three/fiber';
 import { Suspense, lazy, useEffect, useRef } from 'react';
+import { Vector3 } from 'three';
 import type { OrbitControls } from 'three-stdlib';
 import type { Scenario, V3 } from '../../sim/model.ts';
 import { aside, player, useGame } from '../store.ts';
@@ -16,7 +17,10 @@ const KEEP = ['screen', 'phase', 'rec', 'sel', 'tool', 'playing', 'speed', 'over
 type All = ReturnType<typeof useGame.getState>;
 let was: Pick<All, (typeof KEEP)[number]> | null = null, home: { sid: string; eye: V3; at: V3 } | null = null;
 /** Where the picture looks from. The page sets it before it shows a new recording. */
-export const view = { eye: [4, 3, 7] as V3, at: [0, 1, 0] as V3 };
+export const view = { eye: [4, 3, 7] as V3, at: [0, 1, 0] as V3, /** a model by itself: it goes all the way round, and can be looked at from very near */ model: false };
+/** Metres the camera may come to what it looks at: in a yard, and at a model. */
+const NEAR = 2.5, CLOSE = .7;
+const UP = new Vector3(0, 1, 0), OFF = new Vector3();
 
 /** Any time but while a film is being saved. A siege that runs is paused and waits. */
 export const canRead = () => { const g = useGame.getState(); return !g.filming && (g.phase !== 'run' || !!g.rec); };
@@ -37,11 +41,11 @@ export function GuideRig({ s }: { s: Scenario }) {
   const on = useGame(g => g.screen === 'guide'), again = useGame(g => g.home), { camera, size, controls } = useThree(), wide = size.width / Math.max(1, size.height), still = useRef(false), t = useRef(0);
   useEffect(() => {
     const o = controls as OrbitControls | null, put = (eye: V3, at: V3) => { if (!o) return; camera.position.set(...eye); o.target.set(...at); o.update(); };
-    if (on && s.id.startsWith('guide-')) { const k = Math.max(1, 1.2 / wide), { eye, at } = view; put([0, 1, 2].map(i => at[i] + (eye[i] - at[i]) * k) as V3, at); still.current = false; t.current = 0; }
+    if (on && s.id.startsWith('guide-')) { const k = Math.max(1, 1.2 / wide), { eye, at } = view; put([0, 1, 2].map(i => at[i] + (eye[i] - at[i]) * k) as V3, at); still.current = false; t.current = 0; if (o) o.minDistance = view.model ? CLOSE : NEAR; }
     else if (!on && home?.sid === s.id) { put(home.eye, home.at); const h = home; setTimeout(() => { if (home === h) home = null; }); }
   }, [on, s, again, wide, camera, controls]);
-  useEffect(() => { const o = controls as OrbitControls | null; if (!on || !o) return; const hold = () => { still.current = true; o.autoRotate = false; }; o.addEventListener('start', hold); return () => { o.removeEventListener('start', hold); o.autoRotate = false; }; }, [on, controls]);
-  // a slow turn from side to side, until somebody takes hold of it or the demo plays
-  useFrame((_, dt) => { const o = controls as OrbitControls | null; if (!on || !o) return; const sway = !still.current && !calm() && !useGame.getState().playing; o.autoRotate = sway; if (sway) { t.current += Math.min(dt, 0.1); o.autoRotateSpeed = 0.6 * Math.cos(t.current * 0.45); } }, -3);
+  useEffect(() => { const o = controls as OrbitControls | null; if (!on || !o) return; const hold = () => { still.current = true; o.autoRotate = false; }; o.addEventListener('start', hold); return () => { o.removeEventListener('start', hold); o.autoRotate = false; o.minDistance = NEAR; }; }, [on, controls]);
+  // a slow turn from side to side, until somebody takes hold of it or the demo plays. A model is seen from every side
+  useFrame((_, dt) => { const o = controls as OrbitControls | null; if (!on || !o) return; if (view.model) { o.autoRotate = false; if (!still.current && !calm()) { OFF.copy(camera.position).sub(o.target).applyAxisAngle(UP, Math.min(dt, 0.1) * 0.3); camera.position.copy(o.target).add(OFF); } return; } const sway = !still.current && !calm() && !useGame.getState().playing; o.autoRotate = sway; if (sway) { t.current += Math.min(dt, 0.1); o.autoRotateSpeed = 0.6 * Math.cos(t.current * 0.45); } }, -3);
   return null;
 }
