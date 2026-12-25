@@ -2,7 +2,7 @@
 // the carriers' heads, using the same transform for the ladder and palms.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { ANIM, QP, STRIDE } from '../../sim/tune.ts';
-import { TUG } from '../../sim/ladders.ts';
+import { TUG, YANK } from '../../sim/ladders.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 const sample = new Float32Array(POSE), point = new Vector3(), rotation = new Quaternion();
@@ -334,7 +334,7 @@ export class LadderGrips {
           const u = (tick / 210 + id * .37 + s * .5) % 1, slid = .07 * (ease(u / .9) - ease((u - .93) / .07)) - .035;
           // Hauling, both hands travel with it through the pull, as far and as fast as the sim draws it. In the breath
           // one after the other reaches back for more.
-          const draw = !drawing(rails, along.y) ? slid : beat < .6 ? -.12 + .125 * (1 - Math.cos(Math.PI * beat / .6)) : .13 - .25 * ease((beat - .6 - s * .2) / .2);
+          const draw = !drawing(rails, along.y) ? slid : beat < YANK ? -.12 + .125 * (1 - Math.cos(Math.PI * beat / YANK)) : .13 - .25 * ease((beat - YANK - .1 - s * .2) / .2);
           const on = Math.max(-end, Math.min(end, goal.dot(along) + draw));
           goal.copy(center).addScaledVector(along, on).addScaledVector(right, h.rail * .24).sub(hold.foot).applyAxisAngle(up, -hold.yaw);
           // They can bend for it, but not grow. The sim brings a ladder on beside its bearers and then draws it to them: they keep an arm out to it,
@@ -355,7 +355,7 @@ export class LadderGrips {
       }
       hold.taken = busy ? Math.min(SLING, hold.held + by) : 0; if (keep) hold.held = hold.taken;
       // While it is still being drawn in they heave together: back with the weight on each pull, up again between.
-      const level = !!rails && drawing(rails, rails.frame.elements[5]), heave = level && beat < .6 ? Math.sin(Math.PI * beat / .6) : 0;
+      const level = !!rails && drawing(rails, rails.frame.elements[5]), heave = level && beat < YANK ? Math.sin(Math.PI * beat / YANK) : 0;
       hold.busy = busy; hold.pull = rails?.hauled ? ease(Math.max(hold.hands[0].shown, hold.hands[1].shown)) * (level ? .3 + 1.1 * heave : .3 + 1.1 * ease((Math.abs(rails.frame.elements[5]) - .35) / .5)) : 0;
       if (!busy && slot === undefined && Math.abs(hold.turn) < .01) this.holds.delete(id);
     }

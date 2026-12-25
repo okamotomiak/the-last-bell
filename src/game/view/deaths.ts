@@ -196,7 +196,10 @@ export function lastBreath(e: ArrayLike<number>, t: number, seed: number, w: Las
 
 /** Shot or knocked off something high, they are not let down in one pose: the arms wheel and the legs tread air until the ground has them. */
 export function flails(f: Fate, tick: number) {
-  if (f.landed === undefined || f.flung || f.flat) return; const t = (tick - f.tick) / HZ, k = seg(t, .4, .55) /* clear of the wall by then */ * (1 - seg(tick, f.landed - 4, f.landed + 1)); if (k <= 0) return;
+  if (f.landed === undefined || f.flung || f.flat) return; const t = (tick - f.tick) / HZ;
+  // what knocks him off jerks him on the tick it arrives: back and head thrown, arms flung up, one knee up
+  const jerk = seg(t, -.02, .05) * (1 - seg(t, .2, .42)); if (jerk > 0) for (const [i, v] of [[TP, -.6], [HP, -.7], [TY, .5], [RX, -2.4], [LX, -1.5], [RZ, -1.2], [LZ, 1], [RE, -.3], [LE, -.4], [RH, -.9], [RK, 1.3]]) J[i] = mix(J[i], v, jerk);
+  const k = seg(t, .4, .55) /* clear of the wall by then */ * (1 - seg(tick, f.landed - 4, f.landed + 1)); if (k <= 0) return;
   for (const s of [-1, 1]) { const right = s < 0, w = t * 13 + (right ? 0 : 2.6), set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
     set(right ? RX : LX, -1.7 + 1.1 * Math.sin(w)); set(right ? RZ : LZ, s * (.8 + .5 * Math.cos(w))); set(right ? RE : LE, -.5 - .4 * Math.sin(w + 1)); set(right ? RH : LH, -.5 + .75 * Math.sin(w * .8 + 1.5)); set(right ? RK : LK, .8 + .7 * Math.cos(w * .8)); }
 }
@@ -207,13 +210,14 @@ export function folded(f: Fate, tick: number) {
 }
 /** An arm comes off someone on their feet: the blow spins the shoulder away and throws the head back, the other hand claps to the stump, the knees go and he folds over it onto
     the side that lost it. All inside a second, however long the battle leaves him standing against whatever is beside him. */
-export function maimed(f: Fate, tick: number) {
+export function maimed(f: Fate, tick: number, e: ArrayLike<number>) {
   const t = (tick - f.tick) / HZ; if (f.flat || f.flung || f.maul || !f.off?.startsWith('arm') || t < 0) return;
-  const k = seg(t, 0, .07), way = f.off === 'armR' ? -1 : 1 /* as the arm that is gone: 1 for the left */, reel = seg(t, 0, .1) * (1 - seg(t, .2, .45)), clutch = seg(t, .08, .24), drop = seg(t, .22, .55), over = seg(t, .6, 1.15);
-  const set = (i: number, v: number, by = k) => { J[i] = mix(J[i], v, by); };
+  // only while he is up: once the body goes over, the fall and the way he lies have the say
+  const k = seg(t, 0, .07) * seg(Math.abs(e[5]) / Math.hypot(e[4], e[5], e[6]), .55, .95), way = f.off === 'armR' ? -1 : 1 /* as the arm that is gone: 1 for the left */, reel = seg(t, 0, .1) * (1 - seg(t, .2, .45)), clutch = seg(t, .08, .24), drop = seg(t, .22, .55), over = seg(t, .6, 1.15);
+  const set = (i: number, v: number, by = 1) => { J[i] = mix(J[i], v, by * k); };
   set(TY, way * (.85 * reel + .35 * drop)); set(TR, way * (-.3 * reel + .15 * drop + .45 * over)); set(TP, -.4 * reel + .75 * drop + .4 * over); set(HP, -.6 * reel + .45 * drop + .2 * over); set(HW, way * .5 * reel);
-  set(HY, -.08 * reel - .52 * drop - .1 * over);
-  for (const s of [-1, 1]) { const right = s < 0, hurt = s === way; set(right ? RH : LH, hurt ? -.1 - .3 * drop : -.55 * reel - .5 * drop); set(right ? RK : LK, hurt ? .2 + 1.75 * drop : .7 * reel + 1.55 * drop); }
+  set(HY, Math.min(J[HY], -.08 * reel - .34 * drop - .04 * over));
+  for (const s of [-1, 1]) { const right = s < 0, hurt = s === way; set(right ? RH : LH, hurt ? -.1 - .15 * drop : -.55 * reel * (1 - drop) - .3 * drop); set(right ? RK : LK, Math.max(J[right ? RK : LK], hurt ? .2 + 1.45 * drop : .7 * reel * (1 - drop) + 1.85 * drop)) /* never straighter than he already is, or he comes up again */; set(right ? RA : LA, 1.1 * drop); }
   // the good hand goes across to the raw shoulder and holds on to it
   const right = way > 0, q = right ? -1 : 1; set(right ? RX : LX, -1.25 + .5 * over, clutch); set(right ? RZ : LZ, -q * .55, clutch); set(right ? RE : LE, -2.35, clutch); set(right ? RY : LY, -q * .9, clutch);
 }

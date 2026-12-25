@@ -680,7 +680,7 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
   // a rock pins the chest: the knees stay bent and fall outwards, one further than the other (see fallen)
   if (limp && f.slow === ROCK) { const r = seed < .5; J[RH] = mix(J[RH], -.15, limp); J[LH] = mix(J[LH], -.15, limp); J[RK] = mix(J[RK], r ? 1.5 : .55, limp); J[LK] = mix(J[LK], r ? .55 : 1.5, limp); }
 }
-function fells(e: number[], f: Fate, tick: number, over: number, seed: number, lies: Parameters<typeof buckles>[4], roof?: Roof, K = 1, board = false) { if (roof) braces(roof, tick, K, seed, lies, board); else bearing(e, f, tick, over, seed); buckles(f, tick, over, seed, lies); planted(e, f); halfTurned(e, f, tick, seed); maimed(f, tick); flails(f, tick); folded(f, tick); strewn(e, f, tick); }
+function fells(e: number[], f: Fate, tick: number, over: number, seed: number, lies: Parameters<typeof buckles>[4], roof?: Roof, K = 1, board = false) { if (roof) braces(roof, tick, K, seed, lies, board); else bearing(e, f, tick, over, seed); buckles(f, tick, over, seed, lies); planted(e, f); halfTurned(e, f, tick, seed); maimed(f, tick, e); flails(f, tick); folded(f, tick); strewn(e, f, tick); }
 /** Nothing holds the limbs any more: they trail after the body. */
 function sprawl(by: number, seed: number) { for (let i = 0; i < SPRAWL.length; i++) J[SPRAWL[i][0]] = mix(J[SPRAWL[i][0]], SPRAWL[i][1] * (.8 + .4 * hash(seed, i)), by); }
 /** How far the upper half jumps off the lower as the blade goes through, so that the cut is seen at once. */
@@ -829,7 +829,7 @@ const FOUND = .72;
 /** A man at a ladder. Hauling one down over a wall he sits back into it with bent knees. While he takes hold, the shield is
     as far round on to his back as the ladder's own count has it, which a jump or a rewind finds again. */
 function hauls(w: Walk, hold: Hold) {
-  const g = hold.pull; J[HY] -= .13 * g; J[TP] -= .22 * g; J[RH] -= .35 * g; J[LH] -= .15 * g; J[RK] += .6 * g; J[LK] += .45 * g;
+  const g = hold.pull; J[HY] -= .17 * g; J[TP] -= .3 * g; J[RH] -= .35 * g; J[LH] -= .15 * g; J[RK] += .6 * g; J[LK] += .45 * g;
   if (hold.taken < SLING && w.slung < 1) w.slung = hold.taken / SLING;
 }
 /** Where the shield is: before the body or, slung, on the back. Between them it goes round by the left side, never through the ribs. */
@@ -1509,6 +1509,11 @@ const long = (L: (typeof look)[string]) => L.bow ? -PI / 2 : L.right === 'axe' ?
 /** How far down what lands on them presses them: a rock all but to the ground. */
 const flatness = (f: Fate) => f.slow === ROCK ? Math.min(.82, f.flat! * 1.2) : f.flat!;
 const sided = (f: Fate, limb: 'legL' | 'legR' | 'armL' | 'armR', s: number) => f.slow === ROCK || limb.startsWith('leg') && f.broken![limb] === f.landed ? s : 0;
+/** Where a slung hammer is drawn: nowhere while both hands push an engine, at his belt, head up, while they hold a stone. Out here to keep draw small. */
+function stowedAt(right: string, slung: number, code: number, carries: string, lying: { old?: unknown } | null | undefined, arms: THREE.Matrix4) {
+  if (lying?.old) return null; const at = lying ? HR : arms;
+  return !slung || right !== 'hammer' ? at : code === ANIM.push ? null : code === ANIM.repair && carries ? joint(M3, PV, -.25, -.22, .02, -PI / 2) : at;
+}
 export class PeopleArt {
   readonly blood = new BloodHistory();
   private wheat = false;
@@ -2549,7 +2554,7 @@ export class PeopleArt {
       joint(M3, R0, 0, 0, 0, -1.31 + 1.56 * seg(prog,.32,.81), .25, .8, .85);
       M3.setPosition(O.setFromMatrixPosition(HR));
       this.put('sword', M3, null);
-    } else if (L.right && !(code === ANIM.crank)) { if (type === 'pikeman') pen.bite = biteOf(bentPike()); if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * tautness(code, P)); if (!(w.slung && L.right === 'hammer' && code === ANIM.repair && carries /* that one lies on the ground meanwhile, see holes.ts */) && !lying?.old) this.put(L.right, lying ? HR : arms, null); pen.bite = bite; }
+    } else if (L.right && !(code === ANIM.crank)) { if (type === 'pikeman') pen.bite = biteOf(bentPike()); if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * tautness(code, P)); const at = stowedAt(L.right, w.slung, code, carries, lying, arms); if (at) this.put(L.right, at, null); pen.bite = bite; }
     if (L.right === 'sword' && !halved) this.put('scabbard', sheath(M3, K, down ? Math.max(.01, undone) : 0, fate, floor), null);
     if (code === ANIM.capture && bell) {
       V1.setFromMatrixPosition(HR); V2.setFromMatrixPosition(HL);
