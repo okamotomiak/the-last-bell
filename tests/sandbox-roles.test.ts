@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
-import { fit, headcount, LIMIT, readSiege, SIEGE0, siegeScenario, TROOPS } from '../src/game/siege.ts';
+import { fit, headcount, LIMIT, maxGap, readSiege, setWaves, SIEGE0, siegeScenario, TROOPS } from '../src/game/siege.ts';
 import { ordersFor } from '../src/game/story.ts';
 import { plan } from '../src/sim/layout.ts';
 import { defenderCount, DORNAK_RIDERS, parseBlueprint, UNIT_SPEC, unitError, type Fighter } from '../src/sim/model.ts';
@@ -119,4 +119,29 @@ test('mounted bowmen belong to the correct team and leave IDs free for placed tr
 test('a sandbox battle can be set well past two minutes, up to ten', () => {
   assert.equal(readSiege({ ...SIEGE0, duration: 450 }).duration, 450);
   assert.equal(readSiege({ ...SIEGE0, duration: 9999 }).duration, 600);
+});
+
+test('waves can be minutes apart, and every wave still comes before the end', () => {
+  const two = readSiege({ ...SIEGE0, waves: 2, gap: 9999 }), three = readSiege({ ...SIEGE0, waves: 3, gap: 9999 });
+  assert.equal(two.gap, 540); assert.equal(three.gap, 270);
+  assert.equal(readSiege({ ...SIEGE0, waves: 2, gap: 12 }).gap, 12, 'older saves keep their timing');
+  for (const waves of [2, 3]) for (const gap of [4, 47, maxGap(waves)]) {
+    const x = readSiege({ ...SIEGE0, ...setWaves(SIEGE0, { waves, gap }) });
+    assert.equal(x.gap, gap); assert.ok(x.duration <= 600);
+    assert.ok(Math.max(...siegeScenario(x).groups.map(g => g.t)) <= x.duration - 55);
+  }
+  const wide = { ...SIEGE0, ...setWaves(SIEGE0, { waves: 2, gap: 540 }) };
+  assert.equal(setWaves(wide, { waves: 3 }).gap, 270, 'a third wave brings the others closer');
+  assert.equal(setWaves({ ...SIEGE0, duration: 600 }, { waves: 2, gap: 30 }).duration, 600, 'never shortens a battle');
+});
+
+test('a yard that beat the first wave waits for one that comes much later', t => {
+  const s = siegeScenario(readSiege({ ...SIEGE0, ...setWaves(SIEGE0, { waves: 2, gap: 120 }), people: { footman: 2 }, engines: [] }));
+  const sim = new Simulation(RAPIER, plan(s, [], null, [['knight', -1, 3], ['knight', 0, 3], ['knight', 1, 3]]), s);
+  t.after(() => sim.w.free());
+  let quiet = false;
+  while (!sim.result && sim.units.raiders.length < 2) {
+    sim.step(); quiet ||= sim.tick > 60 * 60 && sim.units.raiders.every(u => u.state === 'down' || u.state === 'retreat' || u.b.gone);
+  }
+  assert.equal(sim.result, null); assert.ok(quiet, 'the first wave was beaten long before'); assert.ok(sim.tick >= 120 * 60 - 1);
 });
