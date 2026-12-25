@@ -65,5 +65,5 @@ test('raiders take heart from big friends and kills, and lose it when friends ru
 test('a raider in a big band takes less fright than one with a single friend', () => { const g = stage(null, [['guard', 8, -8]]); try {
   const lone = g.us.recruit('footman', -8, 9); g.us.recruit('footman', -7, 9); const many = Array.from({ length: 8 }, (_, i) => g.us.recruit('footman', 6 + i % 4 * .8, 9 + Math.floor(i / 4))); g.step(25);
   assert.equal(lone.mem.crowd, 1); assert.equal(many[0].mem.crowd, 7);
-  lone.stress = 0; many[0].stress = 0; for (const o of [lone, many[0]]) g.us.scare([o.x, o.y, o.z], 0.5, 1); assert.ok(many[0].stress < lone.stress * 0.7, `${many[0].stress} ${lone.stress}`);
+  lone.stress = 0; many[0].stress = 0; for (const o of [lone, many[0]]) g.us.scare([o.x, o.y, o.z], 0.5, 1); assert.ok(many[0].stress < lone.stress * 0.9, `${many[0].stress} ${lone.stress}`);
 } finally { g.free(); } });

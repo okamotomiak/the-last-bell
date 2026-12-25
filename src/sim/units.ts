@@ -966,7 +966,7 @@ export class Units {
   }
   /** How hard a fright hits. A captain close by halves it. */
   private calm(u: Person) { const t = this.sim.tick; return (t - ((u.mem.led as number) ?? -999) < 60 ? 0.5 : 1) * (t - ((u.mem.big as number) ?? -999) < 60 ? 0.6 : 1)
-    * (1 - 0.07 * Math.min(5, Math.max(0, ((u.mem.crowd as number) ?? 0) - 2))); } /* numbers give courage: from the third friend within 5 m, up to 35% less */
+    * (1 - 0.05 * Math.min(4, Math.max(0, ((u.mem.crowd as number) ?? 0) - 4))); } /* numbers give courage: from the fifth friend within 5 m, up to 20% less */
   drown(b: Body) { const u = this.byBody.get(b); if (!u || u.state === 'down' || u.type === 'zombear') return; this.sim.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u)); const by = u.mem.flung ? u.mem.swept as string | undefined : undefined; this.hurt(u, 99, by ?? 'water', by ? `Swept into the water by ${label(by)}` : 'Fell into the moat'); }
   /** Adds to someone's fright and keeps count of what caused it. What has worn off since counts for less. */
   fright(u: Person, amount: number, why: Fear) {
