@@ -57,12 +57,23 @@ const takes = (n: SoundName) => FILES[n] ?? Array.from({ length: TAKES[n] }, (_,
 /** Call from a click: browsers only allow sound after one. */
 export function preload() { try { audio(); const { gore } = useGame.getState(); for (const n of Object.keys(TAKES) as SoundName[]) if (gore || !GORY.has(n)) for (const i of takes(n)) void load(`sfx/${n}-${i}`); } catch { /* sound is optional */ } }
 
+/** What is heard in a film that is made picture by picture. It is written down against the film's own clock and only mixed when the last picture is done. */
+export interface Tape { /** seconds of film so far */ at: number; /** how fast time runs in the picture: slow motion sounds deeper */ pace: number; hits: { file: string; at: number; vol: number; pan: number; rate: number }[]; air: Record<LoopName, [number, number][]> }
+let tape: Tape | null = null;
+export const record = (on: boolean) => { const last = tape; tape = on ? { at: 0, pace: 1, hits: [], air: { fire: [], rain: [], wind: [] } } : null; for (const n of Object.keys(lastAt) as SoundName[]) { delete lastAt[n]; delete lastVol[n]; } return tape ?? last; };
+/** Which take, so that the same one is never heard twice in a row. */
+const another = (n: SoundName) => { const all = takes(n), rest = all.length > 1 ? all.filter(i => i !== lastTake[n]) : all; return lastTake[n] = rest[(Math.random() * rest.length) | 0]; };
+
 /** vol 0..1, pan -1..1, rate below 1 is deeper and slower. */
 export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
   if (!useGame.getState().sound || vol < 0.02) return;
+  if (tape) {
+    const t = tape.at; let busy = 0; for (let i = tape.hits.length - 1; i >= 0 && tape.hits[i].at > t - .9; i--) busy++; if (busy > (SMALL.has(n) ? 14 : 28) || t - (lastAt[n] ?? -9) < (GAP[n] ?? .05) && vol < 4 * lastVol[n]!) return; lastAt[n] = t; lastVol[n] = vol;
+    tape.hits.push({ file: `sfx/${n}-${another(n)}`, at: t, vol: Math.min(1, vol), pan: Math.max(-.8, Math.min(.8, pan)), rate: rate * (n === 'bell' ? 1 : .93 + Math.random() * .14) * (.62 + .38 * tape.pace) }); return;
+  }
   try {
     const c = audio(), t = c.currentTime; if (voices > (SMALL.has(n) ? 14 : 28) || t - (lastAt[n] ?? -9) < (GAP[n] ?? 0.05) && vol < 4 * lastVol[n]!) return; lastAt[n] = t; lastVol[n] = vol; // the faint mail of a step does not swallow the clash of a blow
-    const all = takes(n), rest = all.length > 1 ? all.filter(i => i !== lastTake[n]) : all, pick = rest[(Math.random() * rest.length) | 0]; lastTake[n] = pick;
+    const pick = another(n);
     void load(`sfx/${n}-${pick}`).then(b => {
       if (!b || c.currentTime - t > 0.25) return; // still loading: a late bang is worse than none
       const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate * (n === 'bell' ? 1 : 0.93 + Math.random() * 0.14);
@@ -71,8 +82,33 @@ export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
   } catch { /* sound is optional */ }
 }
 
+/** Where in a song to begin, so that it is quieter before the great moment of a film and swells just after it. */
+export function cue(song: Float32Array, rate: number, secs: number, great: number) {
+  const n = Math.floor(song.length / rate * 2), loud = new Float32Array(n + 1); // every half second, added up from the start
+  for (let i = 0; i < n; i++) { let e = 0; for (let k = 0, at = i * rate >> 1; k < rate >> 1; k += 16) e += (song[at + k] ?? 0) ** 2; loud[i + 1] = loud[i] + Math.sqrt(e / (rate / 32)); }
+  const mean = (a: number, b: number) => { const x = Math.max(0, Math.round(a * 2)), y = Math.min(n, Math.round(b * 2)); return y > x ? (loud[y] - loud[x]) / (y - x) : 0; }, usual = mean(0, n / 2) || 1;
+  let best = 0, top = -1e9; for (let at = 0; at <= n / 2 - secs; at += .5) { const w = (mean(at + great, at + great + 8) - mean(at + great - 6, at + great)) / usual + .5 * mean(at + great, at + secs) / usual + (mean(at, at + 3) / usual < .15 ? -1 : 0); if (w > top) { top = w; best = at; } } return best;
+}
+/** Mixes what was written down with a song under it. `great` is the moment of the film that everything leads up to. */
+export async function mix(t: Tape, secs: number, great: number | null, song: string, level: number): Promise<AudioBuffer> {
+  const c = new OfflineAudioContext(2, Math.ceil(secs * 48000), 48000), squeeze = c.createDynamicsCompressor(), all = c.createGain(); all.gain.value = .8; squeeze.threshold.value = -16; squeeze.ratio.value = 6; const room = c.createGain(); room.gain.value = .84; all.connect(squeeze).connect(room).connect(c.destination);
+  all.gain.setValueAtTime(.8, Math.max(0, secs - 1.6)); all.gain.linearRampToValueAtTime(0, secs);
+  const got = new Map(await Promise.all([...new Set([...t.hits.map(h => h.file), 'sfx/fire-loop', 'sfx/rain-loop', 'sfx/wind-loop'])].map(async f => [f, await load(f)] as const)));
+  for (const h of t.hits) { const b = got.get(h.file); if (!b || h.at >= secs) continue; const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = h.rate; g.gain.value = h.vol; p.pan.value = h.pan; s.connect(g).connect(p).connect(all); s.start(h.at); }
+  for (const n of ['fire', 'rain', 'wind'] as const) { const b = got.get(`sfx/${n}-loop`), l = t.air[n]; if (!b || !l.length) continue; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; for (const [at, v] of l) g.gain.setTargetAtTime(v * .5, at, .4); s.connect(g).connect(all); s.start(); }
+  const b = level > 0 ? await load(`music/${song}`) : null; files.delete(`music/${song}`); // a whole song unpacked is large
+  if (b) {
+    const s = c.createBufferSource(), g = c.createGain(), from = cue(b.getChannelData(0), b.sampleRate, secs, great ?? secs * .6); s.buffer = b; s.loop = true; g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(level, 1.2);
+    // almost still before the great moment, and all of it afterwards
+    if (great !== null && great > 4) { g.gain.setValueAtTime(level, great - 2.4); g.gain.linearRampToValueAtTime(level * .12, great - .9); g.gain.setValueAtTime(level * .12, great); g.gain.linearRampToValueAtTime(level * 1.15, great + .7); }
+    g.gain.setValueAtTime(level, Math.max(great ? great + .8 : 1.3, secs - 3)); g.gain.linearRampToValueAtTime(level * .4, secs); s.connect(g).connect(all); s.start(0, from);
+  }
+  return c.startRendering();
+}
+
 /** A spoken line from public/voice. Waits for it to load, but drops it if it would come too late to mean anything. */
 export function speak(file: string, vol: number, pan = 0): Promise<{ stop: () => void; secs: number } | null> {
+  if (tape) return Promise.resolve(null);
   try {
     const c = audio(), t = c.currentTime;
     return load(`voice/${file}`).then(b => {
@@ -124,7 +160,8 @@ export async function reading(file: string) {
 
 /** Background level 0..1 per loop. Call as often as you like; it only acts on a change. */
 export function ambience(levels: Partial<Record<LoopName, number>>) {
-  const on = useGame.getState().sound; if (!ctx && !on) return;
+  const on = useGame.getState().sound && !tape; if (!ctx && !on && !tape) return;
+  if (tape && useGame.getState().sound) for (const n of ['fire', 'rain', 'wind'] as const) { const l = tape.air[n], v = Math.min(1, levels[n] ?? 0); if (Math.abs(v - (l.at(-1)?.[1] ?? 0)) > .02) l.push([tape.at, v]); }
   try {
     for (const n of ['fire', 'rain', 'wind'] as const) {
       const want = on ? Math.min(1, levels[n] ?? 0) : 0; let l = loops.get(n); if (!l && want < 0.01) continue;

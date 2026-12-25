@@ -22,7 +22,7 @@ function Whom() {
 }
 /** The small bar while the game has the camera. In a movie it goes away until the mouse moves. */
 export function CameraBar() {
-  const cam = useCam(), { playing, reel, filming } = usePick('playing', 'reel', 'filming'), [awake, wake] = useState(true), timer = useRef<ReturnType<typeof setTimeout>>(undefined), movie = cam === 'movie';
+  const cam = useCam(), { playing, reel, filming, filmed } = usePick('playing', 'reel', 'filming', 'filmed'), [awake, wake] = useState(true), timer = useRef<ReturnType<typeof setTimeout>>(undefined), movie = cam === 'movie';
   useEffect(() => {
     if (!movie) return; const stir = () => { wake(true); clearTimeout(timer.current); timer.current = setTimeout(() => wake(false), 2600); }; stir();
     window.addEventListener('pointermove', stir); window.addEventListener('keydown', stir); return () => { clearTimeout(timer.current); window.removeEventListener('pointermove', stir); window.removeEventListener('keydown', stir); };
@@ -30,10 +30,10 @@ export function CameraBar() {
   if (cam === 'free') return null;
   return <>
     {movie && <div className="letterbox" aria-hidden><i /><i /></div>}
-    <div className="panel cambar" role="toolbar" aria-label="Camera" data-asleep={movie && !awake && playing}>
-      {movie ? <><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} k="Space" go={toggle} /><span className="whom"><b>{filming ? 'Saving the highlights' : reel ? 'Highlights' : 'Movie camera'}</b><small>{filming ? 'Let it run to the end' : 'Click the picture to take over'}</small></span></>
+    <div className="panel cambar" role="toolbar" aria-label="Camera" data-asleep={movie && !awake && playing && !filming}>
+      {movie ? <>{!filming && <B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} k="Space" go={toggle} />}<span className="whom"><b>{filming ? 'Saving the highlights' : reel ? 'Highlights' : 'Movie camera'}</b><small>{filming ? filmed ? `${Math.floor(filmed * 100)}% done, picture by picture` : 'Getting ready' : 'Click the picture to take over'}</small></span></>
         : <><Whom /><B n="eye" label={cam === 'eyes' ? 'Back behind them' : 'Through their eyes'} text={cam === 'eyes' ? 'From behind' : 'First person'} on={cam === 'eyes'} go={() => shoot(cam === 'eyes' ? 'follow' : 'eyes')} /><B n="next" label="Next soldier, or whoever killed this one" text="Next" k="hop" go={() => hop()} /></>}
-      <B n="close" label={movie ? 'End the film' : 'Take the camera back'} k="Esc" go={() => shoot('free')} />
+      <B n="close" label={filming ? 'Stop without saving' : movie ? 'End the film' : 'Take the camera back'} k="Esc" go={() => shoot('free')} />
     </div>
   </>;
 }

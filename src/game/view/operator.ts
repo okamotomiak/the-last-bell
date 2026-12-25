@@ -27,7 +27,7 @@ const STRAIGHT = [0, 0], ROUND = [STRAIGHT, [.5, .15], [-.5, .15], [0, .4], [.9,
 export class Operator {
   private director = new Director(); private pic: Picture = { eye: [0, 0, 0], look: [0, 0, 0], fov: 40 }; private was: 'free' | 'follow' | 'eyes' | 'movie' = 'free'; private star: string | null = null; private sel: string | null = null; private rec: Recording | null = null;
   // the camera behind a soldier: round which way, how high, how far
-  private az = 0; private el = .3; private far = 4; private at = new THREE.Vector3(); private put = new THREE.Vector3(); private look = new THREE.Vector3(); private shy = 1; private idle = 9; private gone = 0; private t = 1; private from = new THREE.Vector3(); private aim = new THREE.Vector3(); private solid: Block[] = []; private count = 0; private round = STRAIGHT; private aside = 0; private over = 0;
+  private az = 0; private el = .3; private far = 4; private at = new THREE.Vector3(); private put = new THREE.Vector3(); private look = new THREE.Vector3(); private shy = 1; private idle = 9; private gone = 0; private t = 1; private from = new THREE.Vector3(); private aim = new THREE.Vector3(); private solid: Block[] = []; private count = 0; private shown = 0; private round = STRAIGHT; private aside = 0; private over = 0;
   // the one behind their eyes
   private yaw = 0; private pitch = 0; private off = new THREE.Vector3(); private fresh = true; private seen = -1;
   /** Turning the head with the mouse, in radians, and how long ago. */
@@ -39,8 +39,8 @@ export class Operator {
     const g = useGame.getState(), r = g.rec, cam = camOf(g), dt = min(raw, .1);
     if (cam === 'free' || !r) { if (g.cam !== 'free') g.set({ cam: 'free', reel: null }); if (this.was !== 'free') this.leave(camera, o); return false; }
     if (this.rec !== r) { this.rec = r; this.director = new Director(); this.star = null; }
-    const begun = this.was !== cam, tick = player.cursor; player.focus = null; if (begun) { if (cam !== 'movie') this.fresh = true; if (cam === 'movie') this.director = new Director(); this.sel = g.sel; live.soft.k = 0; }
-    const before = this.was; this.was = cam; live.eyes = null; live.clean = cam !== 'follow'; live.slow = g.phase === 'review' && !calm() && !g.reducedFX ? slowMotion(r, tick, cam === 'movie' ? null : g.star, cam === 'movie' ? this.director.ride : null) : 1;
+    const begun = this.was !== cam, tick = player.cursor; player.focus = null; if (begun) { if (cam !== 'movie') this.fresh = true; if (cam === 'movie') { this.director = new Director(); this.shown = 0; } this.sel = g.sel; live.soft.k = 0; }
+    const before = this.was; this.was = cam; live.eyes = null; live.clean = cam !== 'follow'; live.slow = g.phase === 'review' && !calm() && !g.reducedFX ? slowMotion(r, tick, cam === 'movie' ? null : g.star, cam === 'movie' ? this.director.ride : null, cam === 'movie' && g.reel ? g.reel[clipAt(g.reel, tick)] : null) : 1;
     if (cam === 'movie') { this.movie(s, camera, o, r, g.playing ? dt : 0, aspect); return this.was === 'movie'; }
     // whoever is picked is followed next
     if (g.sel !== this.sel) { this.sel = g.sel; const k = g.sel ? indexOf(r).liveSlot(g.sel, tick) : undefined; if (k !== undefined && r.bodies[k].kind === 'unit' && g.sel !== g.star) g.set({ star: g.sel }); }
@@ -53,7 +53,7 @@ export class Operator {
   /** Where the head was drawn, filled in by the painter. */
   private view = { id: '', m: new THREE.Matrix4(), on: false };
   private leave(camera: THREE.PerspectiveCamera, o: Orbit) { // the player goes on from the same place, looking the same way
-    this.was = 'free'; live.eyes = null; live.clean = false; live.slow = 1; live.soft.k = 0; o.enabled = !live.busy; o.minDistance = 2.5; this.star = null; camera.up.set(0, 1, 0);
+    this.was = 'free'; live.fade = 1; live.eyes = null; live.clean = false; live.slow = 1; live.soft.k = 0; o.enabled = !live.busy; o.minDistance = 2.5; this.star = null; camera.up.set(0, 1, 0);
     camera.getWorldDirection(P); const d = clamp(camera.position.distanceTo(o.target), 3, 14); o.target.copy(camera.position).addScaledVector(P, d); if (o.target.y < 0 && P.y < -.05) o.target.copy(camera.position).addScaledVector(P, max(2.6, -camera.position.y / P.y)); o.target.y = max(0, o.target.y); o.update();
   }
   private movie(s: Scenario, camera: THREE.PerspectiveCamera, o: Orbit, r: Recording, dt: number, aspect: number) {
@@ -65,7 +65,9 @@ export class Operator {
     o.enabled = false; const tall = clamp(WIDE / aspect, 1, 1.5);
     this.director.film(r, player.cursor, dt, player.jumped, { until: headTick(r) - 2, replay, home: this.home(), calm: calm(), aspect, ground: (x, z) => landHeight(s, x, z), clip, speed: g.speed }, this.pic);
     const { eye, look, fov } = this.pic; camera.up.set(0, 1, 0); camera.position.set(...eye); camera.lookAt(...look); o.target.set(...look); lens(camera, 2 * Math.atan(Math.tan(fov * PI / 360) * tall) * 180 / PI);
-    live.soft.at = hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]); live.soft.k = this.director.take?.kind === 'wide' ? .15 : 1;
+    live.soft.at = hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]); live.soft.k = live.soft.at > 12 ? .15 : 1;
+    // a film comes up out of the dark and goes back into it
+    if (clip) { this.shown += dt; live.fade = min(1, this.shown / .7, clip === reel!.at(-1) ? max(0, (clip.to - 2 - player.cursor) / HZ / live.slow / .9) : 1); }
   }
   private behind(s: Scenario, camera: THREE.PerspectiveCamera, o: Orbit, r: Recording, star: Star, dt: number, anew: boolean, first: boolean) {
     const big = star.tall, k = max(1, 1.2 / camera.aspect), yaw = star.yaw + PI; o.enabled = !live.busy; o.minDistance = max(1.4, big * .8); o.maxDistance = 40; S.set(star.at[0], star.at[1] + (star.down ? .5 : big * .82), star.at[2]);

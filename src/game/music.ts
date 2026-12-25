@@ -2,7 +2,7 @@ import { connectMusic } from './sound.ts';
 import { player, useGame, type Phase, type Screen } from './store.ts';
 
 // Match the recordings by loudness, leaving the warning horn and final bell in front.
-const levels = {
+export const levels = {
   'the-old-tower-inn': 0.9,
   'the-bards-tale': 0.9,
   battle: 0.48,
@@ -25,6 +25,8 @@ type Scene = {
   sid: string;
   playing: boolean;
   ledger: { left: number } | null;
+  /** the highlights are being shown */
+  reel?: unknown;
   rec: { scenario: { objective: boolean }; result: { tick: number; won: boolean } | null } | null;
   sv?: { wave: number } | null;
 };
@@ -32,6 +34,7 @@ type Scene = {
 export function scoreFor(s: Scene, cursor: number): Track | null {
   if (s.screen !== 'play') return 'the-old-tower-inn';
   if (s.phase === 'build') return 'the-bards-tale';
+  if (s.reel) return 'battle';
   const result = s.rec?.result;
   // The worker runs ahead of playback. Never announce a result before it is visible.
   if (result && s.rec?.scenario.objective && (s.phase === 'review' || cursor >= result.tick)) {
@@ -70,7 +73,7 @@ export function mountMusic() {
   function sync() {
     if (!bus) return;
     const s = useGame.getState();
-    let next = s.sound && s.music && !document.hidden ? scoreFor(s, player.cursor) : null;
+    let next = s.sound && s.music && !document.hidden && !s.filming /* a film is not made at the speed of a song */ ? scoreFor(s, player.cursor) : null;
     if (next && next !== last) { visits[next] = (visits[next] ?? 0) + 1; last = next; }
     const alt = next && TURNS[next]; if (alt && visits[next!]! % 2) next = alt;
     const story = s.screen === 'campaign' && (s.journey.screen === 'before' || s.journey.screen === 'after');

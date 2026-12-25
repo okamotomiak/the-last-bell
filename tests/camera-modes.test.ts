@@ -7,7 +7,7 @@ import type { Blueprint, V3 } from '../src/sim/model.ts';
 import { headTick, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { isDown } from '../src/game/story.ts';
 import { camOf } from '../src/game/store.ts';
-import { Director, blocksAt, clearRide, clearTo, highlights, rideAt, ridesOf, slowMotion, watching, type Picture, type Setting } from '../src/game/view/director.ts';
+import { Director, blocksAt, clearRide, clearTo, highlights, rideAt, ridesOf, slowMotion, thickest, watching, type Picture, type Setting } from '../src/game/view/director.ts';
 import { clipAt, starOf } from '../src/game/view/operator.ts';
 import { facing, killerOf, nextStar, starAt, turnTo } from '../src/game/view/soldier.ts';
 import { defense } from './campaign-designs.ts';
@@ -71,4 +71,11 @@ test('the soldier camera picks somebody alive, goes on to the next and to the ki
 });
 test('the game keeps the camera only where there is a battle to film', () => {
   const g = { cam: 'movie' as const, cinema: false, screen: 'play' as const, phase: 'run' as const, rec: bridge, leaving: null, ending: null }; assert.equal(camOf(g), 'movie'); assert.equal(camOf({ ...g, phase: 'build' }), 'free'); assert.equal(camOf({ ...g, cinema: true }), 'free'); assert.equal(camOf({ ...g, rec: null }), 'free'); assert.equal(camOf({ ...g, leaving: 'build' }), 'free');
+});
+test('the highlights open and close from the air, look down on the crowd once and slow down at most twice', () => {
+  for (const r of [bridge, ladders]) { const h = highlights(r); assert.equal(h[0].kind, 'arrive'); assert.equal(h.at(-1)!.kind, 'depart'); assert(h.filter(c => c.kind === 'above').length <= 1); assert(h.filter(c => c.hero).length <= 2); for (const c of h) { if (c.cut) assert(c.cut > c.from && c.cut < c.to); if (!c.hero && !c.ride && !c.pace) assert.equal(slowMotion(r, (c.from + c.to) / 2, null, null, c), 1); } }
+  assert(highlights(bridge).some(c => c.kind === 'above'), 'never from above');
+});
+test('the movie camera looks straight down on a battle now and then, live too', () => {
+  const crowd = thickest(bridge, 1500); assert(crowd && crowd.n > 6); const seen = cuts(shoot(bridge, true)).filter(s => s[0].kind === 'above'); assert(seen.length >= 1); for (const s of seen) for (const x of s) assert(x.p.eye[1] - x.p.look[1] > 1.5 * Math.hypot(x.p.eye[0] - x.p.look[0], x.p.eye[2] - x.p.look[2]), 'not from above');
 });

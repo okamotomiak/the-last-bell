@@ -6,6 +6,7 @@ import { chosen } from '../groups.ts';
 import { useGame } from '../store.ts';
 import type { V3 } from '../../sim/model.ts';
 import type { Matrix4 } from 'three';
+import type { RootState } from '@react-three/fiber';
 import type { Drill } from '../bands.ts';
 
 export const live = {
@@ -37,6 +38,16 @@ export const live = {
   clean: false,
   /** how fast a replay runs around a big moment, 1 the rest of the time */
   slow: 1,
+  /** how much light a film lets through: 0 is black */
+  fade: 1,
+  /** a film is being made picture by picture, so how long a picture takes says nothing about the computer */
+  studio: false,
+  /** when the sky and the air are ready to be filmed */
+  air: Promise.resolve() as Promise<unknown>,
+  /** when the models are in place */
+  kit: Promise.resolve() as Promise<unknown>,
+  /** the canvas, for whoever films it */
+  stage: null as (() => RootState) | null,
   /** what is in focus, in metres from the camera, and how soft the rest is, 0 to 1 */
   soft: { at: 10, k: 0 },
   /** whose eyes the camera sits behind. The painter fills in the head and leaves it out of the picture. */

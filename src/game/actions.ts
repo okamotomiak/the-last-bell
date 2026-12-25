@@ -16,7 +16,9 @@ import { nextStar } from './view/soldier.ts';
 import { call, clearSpeech, cueOfOrder } from './voice.ts';
 import { ARMS, HELP, priceText, short } from '../sim/village.ts';
 import { train } from './squad.ts';
-import { film, linkTo, linked, unpack } from './share.ts';
+import { linkTo, linked, unpack } from './share.ts';
+import { shootFilm, type Shoot } from './studio.ts';
+import { findCollapse } from './view/cinema.ts';
 import { foesToWatch, isDown, isFoe, marksOf, nextWave, ordersFor } from './story.ts';
 
 const G = () => useGame.getState(), isUnit = (t: string): t is UnitKind => t in ARMS;
@@ -103,24 +105,27 @@ export const hop = (back = false) => {
   const g = G(), r = g.rec, now = camOf(g); if (now !== 'follow' && now !== 'eyes') return shoot('follow'); if (!r) return;
   const id = nextStar(r, g.star, player.cursor, back); if (id) g.set({ star: id, ...(g.sel ? { sel: id } : {}) });
 };
+/** Films something that runs by itself in the yard and hands over the file. */
+async function makeFilm(shot: Shoot, over: () => boolean, done: string) {
+  G().set({ filming: true, filmed: 0 });
+  try { const f = await shootFilm(shot, over); if (f) { download(f, f.name); G().say(done); } else G().say('The film was not saved.'); } catch (e) { console.warn('No film', e); G().say('The film could not be saved.'); } finally { G().set({ filming: false }); }
+}
 /** Shows the best of the battle as a short film, and saves it as a video when asked to. Afterwards everything is as it was. */
 export function playReel(save = false) {
   const g = G(), r = g.rec; if (!r || g.filming) return; const reel = highlights(r); if (!reel.length) return g.say('Too little happened for a film.');
-  const at = player.cursor, { sel, speed, panel } = g; let stop: (() => Promise<File>) | null = null;
+  const at = player.cursor, { sel, speed, panel } = g; let over = false;
   g.set({ cinema: false, cam: 'movie', reel, sel: null, tool: 'select', speed: 1, playing: !save, filming: save }); seek(reel[0].from);
-  const off = useGame.subscribe(s => {
-    if (s.reel) return; off(); clearTimeout(late); live.reelDone = null; if (s.rec === r && s.phase === 'review') { s.set({ playing: false, sel, speed, panel }); seek(at); }
-    if (save) void (stop ? stop().then(f => { download(f, f.name); G().say('Highlights saved to your downloads.'); }) : Promise.resolve()).catch(() => G().say('The film could not be saved.')).finally(() => G().set({ filming: false }));
-  });
-  live.reelDone = () => G().set({ cam: 'free', reel: null });
-  // the picture grows to the whole window first, and only then is it filmed
-  const late = setTimeout(() => { if (!save) return; const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas'); try { stop = film(canvas!, 'highlights'); G().set({ playing: true }); } catch { G().set({ cam: 'free', reel: null }); G().say('This browser cannot save video.'); } }, 600);
+  const back = () => { const s = G(); if (s.rec === r && s.phase === 'review') { s.set({ playing: false, cam: 'free', sel, speed, panel }); seek(at); } };
+  const off = useGame.subscribe(s => { if (s.reel === reel) return; off(); live.reelDone = null; if (!save) back(); });
+  live.reelDone = () => { over = true; G().set({ cam: 'free', reel: null }); }; if (!save) return;
+  const long = reel.reduce((n, c) => n + c.to - c.from, 0), done = () => { let n = 0; for (const c of reel) n += Math.max(0, Math.min(player.cursor, c.to) - c.from); return n / long; };
+  void makeFilm({ name: 'highlights', width: 1920, height: 804, peeks: reel.map(c => c.from), begin: () => { seek(reel[0].from); G().set({ playing: true }); }, running: () => G().reel === reel && camOf(G()) === 'movie', progress: done, great: reel.find(c => c.hero)?.hero ?? null }, () => over, 'Highlights saved to your downloads.').finally(back);
 }
 export const SPEEDS = [0.25, 1, 2, 4];
 /** Runs fast to just before the next raiders come, or stops doing that. */
 export const rush = () => { const g = G(), t = g.rec && nextWave(g.rec, player.cursor, g.ledger); if (g.rush !== null || !t) return g.set({ rush: null }); g.set({ rush: t, playing: true }); };
 export const faster = (d: 1 | -1) => { const g = G(), i = SPEEDS.indexOf(g.speed); g.set({ speed: SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 1 : i) + d))] }); };
-export const toggle = () => { const g = G(), r = g.rec; if (g.playing && g.phase === 'run') g.done('pause'); if (!g.playing && r?.ended && player.cursor >= headTick(r) - 1) seek(0); g.set({ playing: !g.playing }); };
+export const toggle = () => { const g = G(), r = g.rec; if (g.filming) return; if (g.playing && g.phase === 'run') g.done('pause'); if (!g.playing && r?.ended && player.cursor >= headTick(r) - 1) seek(0); g.set({ playing: !g.playing }); };
 export const step = (d: number) => { G().set({ playing: false }); seek(Math.round(player.cursor / SAMPLE) * SAMPLE + d * SAMPLE); };
 export const again = () => { G().build(); G().start(); };
 
@@ -178,9 +183,8 @@ export async function openLink() {
 }
 /** Plays the film of the biggest collapse and saves it as a video when it ends. */
 export function saveFilm() {
-  const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas'); if (!canvas || G().filming) return; let stop: () => Promise<File>;
-  try { stop = film(canvas); } catch { return G().say('This browser cannot save video.'); }
-  G().set({ filming: true, cinema: true });
-  const off = useGame.subscribe(s => { if (s.cinema) return; off(); void stop().then(f => { download(f, f.name); G().say('Film saved to your downloads.'); }, () => G().say('The film could not be saved.')).finally(() => G().set({ filming: false })); });
+  const g = G(), r = g.rec; if (!r || g.filming) return; const c = findCollapse(r); let over = false, begun = false; g.set({ sel: null });
+  live.reelDone = () => { over = true; };
+  void makeFilm({ name: 'collapse', width: 1920, height: 1080, peeks: [c.fromTick], begin: () => { begun = true; G().set({ cinema: true }); seek(c.fromTick); G().set({ playing: true }); }, running: () => !over && (!begun || G().cinema) && G().rec === r && G().phase === 'review' && G().filming, progress: () => Math.max(0, (player.cursor - c.fromTick) / (c.toTick - c.fromTick)), great: null }, () => over, 'Film saved to your downloads.').finally(() => { live.reelDone = null; G().set({ cinema: false, playing: false }); });
 }
 export async function importFile(f: File | undefined) { if (!f) return; if (f.size > 4e6) return G().say('That file is too large to be a design.'); await G().importJson(await f.text()); }

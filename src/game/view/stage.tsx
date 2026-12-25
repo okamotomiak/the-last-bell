@@ -69,7 +69,7 @@ function landings(r: Recording, tick: number) {
 }
 export interface Still { bp: Blueprint; things: Thing[]; spots: ContactSpot[]; ties: PaintState['ties'] }
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
-  const { gl, scene, camera, size } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
+  const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
   const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), world = useMemo(() => new World(s, high, quality), [s, high, quality]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   useEffect(() => {
     let current = true;
@@ -87,27 +87,29 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     }).catch(error => console.warn('Using the built-in castle meshes', error));
     // Start all three downloads together. Apply the detailed equipment last,
     // even when a cached GLB finishes before its fallback.
-    Promise.all([loadKit(), people, castle]).then(([kit]) => {
+    live.kit = Promise.all([loadKit(), people, castle]).then(([kit]) => {
       if (current) { painter.installKit(kit); world.installKit(kit); }
     }).catch(error => console.warn('Using standard equipment', error));
     return () => { current = false; };
   }, [painter, world]);
   useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); }, [painter, fx, marks]);
+  useEffect(() => { live.stage = get; return () => { live.stage = null; }; }, [get]);
   const air = useRef<ReturnType<typeof atmosphere> | null>(null);
   useEffect(() => {
     const pass = atmosphere(gl, quality, 'all', undefined, true);
-    air.current = pass;
+    air.current = pass; live.air = pass.ready;
     return () => { air.current = null; pass.dispose(); };
-  }, [gl, world, quality]);
+  }, [gl, world, quality, filming]); // a film gets the full sky back, even when the yard has given some of it up to run smoothly
   // Render after all camera, particle and picking updates. The native draw
   // remains available while the sky textures load and on low-end hardware.
   useFrame((_, raw) => {
+    gl.toneMappingExposure = world.sky.exp * 1.04 * live.fade;
     if (!air.current) return gl.render(scene, camera);
-    air.current.observe(raw);
+    if (!live.studio) air.current.observe(raw);
     air.current.draw(scene, camera, world, rec && !building ? player.cursor / HZ : live.t, { battle: true, calm: calm(), wind: uniforms.uWind.value,
-      air: { flames: painter.flames, n: painter.nFlames, still: calm() || painter.reduced, hits: rec && !building ? landings(rec, player.cursor) : [], focus: live.soft.at, soft: live.soft.k, bars: useGame.getState().filming && useGame.getState().cam === 'movie' ? WIDE : 0 } });
+      air: { flames: painter.flames, n: painter.nFlames, still: calm() || painter.reduced, hits: rec && !building ? landings(rec, player.cursor) : [], focus: live.soft.at, soft: live.soft.k, bars: useGame.getState().filming && !live.studio && useGame.getState().cam === 'movie' ? WIDE : 0 } });
   }, 1);
-  useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; gl.toneMappingExposure = world.sky.exp * 1.04; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
+  useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (s.groups.some(g => g.type === 'golem')) painter.golems.warm(gl, scene as THREE.Scene, camera); }, [s, painter, gl, scene, camera, world]);
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);
   // Retain the complete build while the worker prepares its first frame.
@@ -132,7 +134,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
       onward(p.cursor, player.cursor, painter.people.noises, noises => { hear(r, p.cursor, player.cursor, camera); murmur(noises, camera, player.cursor, play, by => { live.shake = Math.max(live.shake, by); }); }); p.cursor = player.cursor; const now = performance.now(); if (now - p.hud > 90) { p.hud = now; window.dispatchEvent(new Event('lb-tick')); }
     }
     // slow for six seconds running: drop a level once, then the pixel ratio
-    const f = slow.current; if (raw < 0.5 && f.done < 2) { f.t += raw; if (++f.n && f.t > 2) { f.bad = f.t / f.n > 1 / 38 ? f.bad + 1 : 0; f.t = f.n = 0; if (f.bad > 2) { f.bad = 0; f.done++; if (g.quality !== 'low') { g.set({ quality: 'low' }); g.say('Detail lowered to keep the yard moving smoothly.'); } else { f.done = 2; setDpr(1); } } } }
+    const f = slow.current; if (raw < 0.5 && f.done < 2 && !live.studio) { f.t += raw; if (++f.n && f.t > 2) { f.bad = f.t / f.n > 1 / 38 ? f.bad + 1 : 0; f.t = f.n = 0; if (f.bad > 2) { f.bad = 0; f.done++; if (g.quality !== 'low') { g.set({ quality: 'low' }); g.say('Detail lowered to keep the yard moving smoothly.'); } else { f.done = 2; setDpr(1); } } } }
     live.t += dt * rate; const t = live.t, w = uniforms.uWind.value; uniforms.uTime.value = t % 1000;
     const village = r?.scenario.village ?? s.village;
     const rain = village ? world.season(village.seed, village.time + (r ? player.cursor / HZ : 0)) : s.weather?.rain ?? 0;
@@ -141,7 +143,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     world.tracks(r ? indexOf(r).marks : [], player.cursor);
     const yaw = Math.atan2(-w.z, w.x); if (ghostThings.current.of !== live.ghosts) ghostThings.current = { of: live.ghosts, list: live.ghosts.flatMap(x => { const k = x.error ? 2 : 1; return x.piece ? [pieceThing(x.piece, k)] : x.unit ? [unitThing(x.unit, k)] : []; }) };
     painter.reduced = painter.people.reduced = fx.reduced = g.reducedFX;
-    painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? waitingParts.length?(ghostThings.current.list.length?[...waitingParts,...ghostThings.current.list]:waitingParts):ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = live.clean || g.sel === g.star && camOf(g) === 'follow' ? null : g.sel; st.eyes = painter.people.eyes = live.eyes; st.target = r ? targetAt(r, player.cursor) : null; st.overlay = g.overlay && !!r; st.only = only; st.wind = yaw; st.lens = live.film === null && camOf(g) !== 'movie' ? null : camera.position; st.hide = live.hide; st.picked = picked; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null || live.clean ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position; painter.paint(st, world.column);
+    painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? waitingParts.length?(ghostThings.current.list.length?[...waitingParts,...ghostThings.current.list]:waitingParts):ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = live.clean || g.sel === g.star && camOf(g) === 'follow' ? null : g.sel; st.eyes = painter.people.eyes = live.eyes; st.target = r && !live.clean && live.film === null ? targetAt(r, player.cursor) : null; st.bare = camOf(g) === 'movie' || g.cinema; st.overlay = g.overlay && !!r && !live.clean; st.only = only; st.wind = yaw; st.lens = live.film === null && camOf(g) !== 'movie' ? null : camera.position; st.hide = live.hide; st.picked = picked; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null || live.clean ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position; painter.paint(st, world.column);
     const ft = r ? player.cursor / HZ : t;
     fx.begin(); if (r) { fx.play(r, player.cursor, only ? 0.84 : 0); fx.trodden(painter.people.trod, player.cursor); } if (world.sky.lamp > 0.5 || world.torches.length) fx.fires(world.torches, world.torches.length, t, w.x, w.z); fx.prints(painter.dornaks.prints, painter.dornaks.nPrints); fx.prints(painter.overWall.prints, painter.overWall.nPrints); fx.hearths(painter.puffs, painter.nPuffs, ft, w.x, w.z); fx.fires(painter.flames, painter.nFlames, ft, w.x, w.z); fx.end();
     world.country?.battle(r?.events ?? NONE, r ? player.cursor : 0);

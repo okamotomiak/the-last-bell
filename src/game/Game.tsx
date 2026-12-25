@@ -92,6 +92,7 @@ const HELD = new Set(['turn', 'raise', 'lower', 'tilt', 'frameback', 'framenext'
 function keys(e: KeyboardEvent) {
   if(useDesign.getState().request)return;
   const el = e.target as HTMLElement, g = useGame.getState(), alt = e.altKey && !e.getModifierState('AltGraph'), mod = (e.metaKey || e.ctrlKey) && !e.getModifierState('AltGraph'), k = e.key.toLowerCase();
+  if (g.filming && k !== 'escape') return; // a film in the making is only ever called off
   if (e.defaultPrevented || e.isComposing || k === 'tab' || (k !== 'escape' && onControl(el))) return;
   if (k === '?' && !mod && !alt && g.single && !g.leaving && (!g.dialog || g.dialog === 'keys') && !typing(el)) { e.preventDefault(); return g.set({ dialog: g.dialog ? null : 'keys', ...(g.phase === 'run' ? { playing: false } : {}) }); }
   if (g.screen !== 'play' || g.dialog || typing(el) || alt) return;
@@ -108,7 +109,7 @@ function keys(e: KeyboardEvent) {
 /** A button pressed with the mouse gives the keyboard back, so the next Space pauses the siege and does not press it again. */
 const letGo = (e: MouseEvent) => { const el = document.activeElement; if (e.detail > 0 && el instanceof HTMLElement && el.matches('button, summary') && !el.closest('dialog')) el.blur(); };
 export default function Game() {
-  const { entering, phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('entering', 'phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', cam = useCam(), scenario = useScenario(), play = screen === 'play';
+  const { entering, phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('entering', 'phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', cam = useCam(), filming = useGame(g => g.filming), scenario = useScenario(), play = screen === 'play';
   useEffect(() => { void boot().then(openLink); window.addEventListener('hashchange', () => linked() && location.reload()); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
@@ -116,7 +117,7 @@ export default function Game() {
   if(design)return <TrapDesigner request={design}/>;
   if (!loaded) return <div className="loading">Opening the yard</div>;
   return (
-    <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-cam={cam} data-mode={modeOf(sid)}>
+    <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-cam={cam} data-filming={filming} data-mode={modeOf(sid)}>
       {play && <Top />}
       {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /></>}</div>}
       {play && phase === 'review' && <Review />}

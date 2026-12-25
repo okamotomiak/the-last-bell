@@ -99,6 +99,8 @@ export interface PaintState {
   lens: THREE.Vector3 | null;
   /** whose eyes the camera sits behind */
   eyes?: { id: string; m: THREE.Matrix4; on: boolean } | null;
+  /** a film shows no rings that tell the sides apart */
+  bare?: boolean;
   /** where the selected barracks sends its soldiers */
   flag?: V3 | null;
 }
@@ -579,7 +581,7 @@ export class Painter {
       pen.scorch = Math.max(lit * this.stage * .42, Math.min(1, burnTime * 2.65));
     } else if ((b.kind === 'stone' || b.kind === 'wedge') && this.idx?.fires.size) pen.scorch = this.idx.soot(root, s.tick) * .7;
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
-    if (b.kind==='unit' && b.side && !pen.ghost && s.rec?.scenario.id==='sandbox' &&
+    if (b.kind==='unit' && b.side && !s.bare && !pen.ghost && s.rec?.scenario.id==='sandbox' &&
         Math.floor(aux+.001)!==ANIM.down && Math.floor(aux+.001)!==ANIM.hide) {
       const radius = b.type==='dornak' ? 1.6 : b.type==='golem' ? 1.1 : b.type==='troll' || b.type==='siegeGiant' || b.type==='zombear' || creature(b.type) && b.type!=='batSwarm' ? .76 : .45;
       const mark = b.side==='home' ? B.allyMark : B.raidMark;

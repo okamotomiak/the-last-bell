@@ -10,7 +10,7 @@ import { isDown } from '../story.ts';
 import { slowAt } from './response.ts';
 
 export interface Picture { eye: V3; look: V3; fov: number }
-type Kind = 'wide' | 'duel' | 'beast' | 'march' | 'archer' | 'engine' | 'break' | 'bell' | 'fall' | 'ride';
+type Kind = 'wide' | 'above' | 'arrive' | 'depart' | 'duel' | 'beast' | 'march' | 'archer' | 'engine' | 'break' | 'bell' | 'fall' | 'ride';
 /** Somewhere worth looking at. slots: the people and engines it is about. */
 export interface Spot { kind: Kind; p: V3; w: number; slots: number[]; size: number; heading?: number }
 
@@ -53,12 +53,23 @@ export function spotsAt(r: Recording, tick: number, until: number): Spot[] {
   return out.sort((a, b) => b.w - a.w);
 }
 
+/** Where the most people are at each other's throats, seen from above: the middle of them, how many, and how far they reach. */
+export function thickest(r: Recording, tick: number): { p: V3; n: number; far: number } | null {
+  const fi = frameAt(r, tick), folk: [number, number, number, boolean][] = []; let best: [number, number][] = [], most = 0, y = 0;
+  for (const b of r.bodies) if (b?.kind === 'unit' && alive(b, tick) && !isDown(r, b.id, tick) && pose(r, b.slot, tick, fi, buf)) folk.push([buf[0], buf[1], buf[2], b.side === 'raid']);
+  for (const [x, h, z] of folk) { const near = folk.filter(q => hypot(q[0] - x, q[2] - z) < 6.5), raid = near.filter(q => q[3]).length, n = min(raid, near.length - raid) * 2 + near.length * .5; if (n > most) { most = n; best = near.map(q => [q[0], q[2]]); y = h; } }
+  if (best.length < 5) return null; const cx = best.reduce((a, q) => a + q[0], 0) / best.length, cz = best.reduce((a, q) => a + q[1], 0) / best.length;
+  return { p: [cx, max(0, y - .9), cz], n: most, far: max(3, ...best.map(q => hypot(q[0] - cx, q[1] - cz))) };
+}
+
 // ---- what stands in the way ----
 export interface Block { c: V3; h: V3 }
 const SOLID = new Set(['log', 'board', 'stone', 'wedge', 'engine', 'building', 'gate', 'bridge', 'stairs']);
 /** Rock, castle and engines as upright boxes. Good enough to choose a place for a camera. */
 export function blocksAt(r: Recording, tick: number): Block[] {
-  const fi = frameAt(r, tick), out: Block[] = terrainAt(r, tick).map(b => ({ c: b.c, h: b.h }));
+  const fi = frameAt(r, tick), out: Block[] = terrainAt(r, tick).map(b => ({ c: b.c, h: b.h })), { bell, ring } = r.scenario;
+  // the flagpoles on both sides of the bell, and the little house it hangs in
+  if (!r.scenario.convoy) for (const x of [-1, 1]) out.push({ c: [bell[0] + x * (ring + .55), bell[1] + 1.8, bell[2] - ring - .1], h: [.12, 1.8, .12] }); out.push({ c: [bell[0], bell[1] + 1.4, bell[2]], h: [.6, 1.4, .6] });
   for (const b of r.bodies) {
     if (!b || !SOLID.has(b.kind) || !alive(b, tick) || !pose(r, b.slot, tick, fi, buf)) continue; const [x, y, z, w] = [buf[3], buf[4], buf[5], buf[6]], d = b.dims, h = b.kind === 'log' ? [d[0], d[1] / 2, d[0]] : [d[0] / 2, d[1] / 2, d[2] / 2]; if (max(h[0], h[1], h[2]) < .15) continue;
     if (b.kind === 'gate') { // the frame round a gate is much taller than its door, with a beam and a winch across it
@@ -121,8 +132,9 @@ export function clearRide(r: Recording, ride: Ride, ground: (x: number, z: numbe
 
 // ---- slow motion ----
 /** Slow around the biggest moments and while a shot is in the air, 1 the rest of the time. Only ever asked in a replay. */
-export function slowMotion(r: Recording, tick: number, star?: string | null, ride?: Ride | null) {
-  const { moments } = study(r); let k = 1; if (ride && tick <= ride.to + 20) { const secs = (ride.to - ride.from) / HZ; k = tick < ride.to - 3 ? clamp(secs / (ride.shot === undefined ? 2.6 : 1.7), .22, 1) : .3; }
+export function slowMotion(r: Recording, tick: number, star?: string | null, ride?: Ride | null, clip?: Clip | null) {
+  const { moments } = study(r); let k = clip?.pace ?? 1; if (ride && tick <= ride.to + 12) { const secs = (ride.to - ride.from) / HZ; k = tick < ride.to - 3 ? clamp(secs / (ride.shot === undefined ? 2.6 : 1.7), .22, 1) : .3; }
+  if (clip && !clip.hero) return k; // in a film only the biggest moments are worth it
   for (let i = since(moments, tick - 48); i < moments.length && moments[i].tick <= tick + 18; i++) { const m = moments[i]; if (m.big || star && m.fell && m.slots.some(s => r.bodies[s].id === star)) k = min(k, slowAt([m.tick], tick)); }
   return k;
 }
@@ -130,22 +142,50 @@ export function slowMotion(r: Recording, tick: number, star?: string | null, rid
 // ---- the best of a battle ----
 interface Moment { tick: number; w: number; p: V3; slots: number[]; /** slowed down */ big: boolean; /** somebody died of it */ fell?: boolean }
 /** One stretch of the highlights and what it is about. */
-export interface Clip { from: number; to: number; ride?: Ride; p: V3; slots: number[]; w: number }
+export interface Clip {
+  from: number; to: number; ride?: Ride; p: V3; slots: number[]; w: number;
+  /** how it is filmed, when that is settled already */
+  kind?: Kind;
+  /** here the film goes on from another side, closer: first who does it, then what comes of it */
+  cut?: number;
+  /** one of the biggest moments, the only ones that are slowed down */
+  hero?: number;
+  /** how fast it runs, 1 unless it says so */
+  pace?: number;
+  /** how far a crowd reaches */
+  far?: number;
+}
 /** How long a stretch takes to watch, slow motion included. */
-export function watching(r: Recording, c: Clip) { let n = 0; for (let t = c.from; t < c.to; t += 3) n += 3 / HZ / slowMotion(r, t, null, c.ride && t >= c.ride.from ? c.ride : null); return n; }
-/** The best 30 to 60 seconds, in the order they happened. A short or a quiet battle gives less. */
+export function watching(r: Recording, c: Clip) { let n = 0; for (let t = c.from; t < c.to; t += 3) n += min(3, c.to - t) / HZ / slowMotion(r, t, null, c.ride && t >= c.ride.from ? c.ride : null, c); return n; }
+/** The whole battle in a minute at most: the castle from the air, the raiders coming on, the best moments as they happened, and up into the air again at the end. */
 export function highlights(r: Recording): Clip[] {
-  const { moments, rides } = study(r), end = headTick(r), start = r.frames[0]?.tick ?? 0, all: Clip[] = [...moments.map(m => ({ from: m.tick - 2.2 * HZ, to: m.tick + 2.6 * HZ, p: m.p, slots: m.slots, w: m.w })), ...rides.map(q => ({ from: q.from - .6 * HZ, to: q.to + 1.3 * HZ, ride: q, p: [0, 0, 0] as V3, slots: [], w: q.w * .9 }))];
+  const { moments, rides } = study(r), end = headTick(r), start = r.frames[0]?.tick ?? 0, last = r.result?.tick ?? end, ix = indexOf(r), all: Clip[] = [];
+  for (const m of moments) { const two = m.w >= 4 && m.slots.length > 0; all.push({ from: m.tick - (two ? 3 : 2) * HZ, to: m.tick + 2.3 * HZ, cut: two ? Math.round(m.tick - .8 * HZ) : undefined, p: m.p, slots: m.slots, w: m.w, hero: m.big ? m.tick : undefined }); }
+  for (const q of rides) { const k = ix.slot.get(q.by); all.push({ from: q.from - 1.5 * HZ, to: q.to + 1.1 * HZ, ride: q, p: [0, 0, 0], slots: k === undefined ? [] : [k], w: q.w * .9 }); }
   // many things at once are worth more than one
-  for (const c of all) if (!c.ride) { const mid = (c.from + c.to) / 2; let more = 0; for (let i = since(moments, mid - HZ); i < moments.length && moments[i].tick < mid + HZ; i++) more += moments[i].w; c.w += min(6, (more - c.w) * .15); }
-  const got: Clip[] = []; let long = 0, rode = 0; all.sort((a, b) => b.w - a.w);
-  for (const c of all) {
-    if (long >= 42) break; if (c.ride && rode >= 3) continue; const from = Math.round(max(start, c.from)), to = Math.round(min(end, c.to)); if (to - from < HZ || got.some(g => from < g.to + 40 && to > g.from - 40)) continue;
-    const q = { ...c, from, to }, secs = watching(r, q); if (long + secs > 58) continue; got.push(q); long += secs; if (c.ride) rode++;
+  for (const c of all) if (!c.ride) { const mid = (c.from + c.to) / 2; let more = 0; for (let i = since(moments, mid - HZ); i < moments.length && moments[i].tick < mid + HZ; i++) more += moments[i].w; c.w += min(6, (more - c.w) * .15);
+    // stones that come down where nobody is are no story
+    const at = Math.round(c.cut ?? mid), fi = frameAt(r, at); let near = 0; for (const b of r.bodies) if (b?.kind === 'unit' && alive(b, at) && pose(r, b.slot, at, fi, buf) && hypot(buf[0] - c.p[0], buf[1] - c.p[1], buf[2] - c.p[2]) < 7) near++; c.w *= .2 + .8 * min(1, near / 3); if (!near) c.hero = undefined; }
+  const OPEN = 5 * HZ, CLOSE = 2.6 * HZ, first = min(start + OPEN, end * .2), got: Clip[] = [], room = (c: Pick<Clip, 'from' | 'to'>, gap = 30) => !got.some(g => c.from < g.to + gap && c.to > g.from - gap), heroes = () => got.filter(c => c.hero).length; let long = 0, rode = 0;
+  /** The same people or the same corner of the yard again are worth less each time. */
+  const worth = (c: Clip) => c.w * got.reduce((k, g) => k * (g.slots.some(x => c.slots.includes(x)) ? .4 : 1) * (!c.ride && !g.ride && hypot(g.p[0] - c.p[0], g.p[2] - c.p[2]) < 5 ? .55 : 1), 1);
+  while (long < 32) {
+    let pick: Clip | null = null, best = 0;
+    for (const c of all) { const v = worth(c); if (v <= best || c.ride && rode >= 2) continue; const bell = c.w >= 8 && c.to > last - HZ, from = Math.round(max(first, c.from)), to = Math.round(min(bell ? end : end - CLOSE, c.to)); if (to - from < 1.6 * HZ || !room({ from, to })) continue; pick = { ...c, from, to, hero: heroes() < 2 ? c.hero : undefined }; best = v; if (pick.cut && (pick.cut < from + .8 * HZ || pick.cut > to - .8 * HZ)) pick.cut = undefined; }
+    if (!pick || long > 17 && best < 1.6) break; const secs = watching(r, pick); if (long + secs > 40) { all.splice(all.findIndex(c => c.p === pick!.p && c.ride === pick!.ride && c.w === pick!.w), 1); continue; } got.push(pick); long += secs; if (pick.ride) rode++;
   }
+  /** A quiet place in the film for a look from somewhere else, as good as it gets. */
+  const between = (a: number, b: number, len: number, value: (t: number) => Clip | null) => { let best: Clip | null = null; for (let t = a; t + len <= b; t += HZ / 2) { const at = Math.round(t); if (!room({ from: at, to: at + len }, 0)) continue; const c = value(at); if (c && (!best || c.w > best.w)) best = c; } if (best) { got.push(best); long += watching(r, best); } };
+  const overhead = (t: number): Clip | null => { const c = thickest(r, t + 2 * HZ); return c && { from: t, to: t + 4 * HZ, p: c.p, slots: [], w: c.n, kind: 'above', far: c.far }; };
+  between(max(first, end * .25), end - CLOSE, 4 * HZ, overhead);
+  const lead = got.reduce((n, c) => min(n, c.from), end - CLOSE);
+  between(max(first, lead - 14 * HZ), lead, 3.4 * HZ, t => { const s = spotsAt(r, t + HZ, t + 3 * HZ).find(q => (q.kind === 'march' || q.kind === 'beast') && q.slots.some(k => r.bodies[k].side === 'raid')); return s ? { from: t, to: t + 3.4 * HZ, p: s.p, slots: s.slots, w: s.w, kind: s.kind } : null; });
   // a fight in which little broke and few fell: fill up with the busiest stretches
-  if (long < 30) { const quiet: Clip[] = []; for (let t = max(start, SETTLE); t < end - 4 * HZ; t += 3 * HZ) { const s = spotsAt(r, t + 2 * HZ, t + 3 * HZ)[0]; if (s) quiet.push({ from: t, to: t + 4 * HZ, p: s.p, slots: s.slots, w: s.w }); } quiet.sort((a, b) => b.w - a.w); for (const c of quiet) { if (long >= 32) break; if (got.some(g => c.from < g.to + 40 && c.to > g.from - 40)) continue; got.push(c); long += watching(r, c); } }
-  return got.sort((a, b) => a.from - b.from);
+  for (let i = 0; i < 8 && long < 24; i++) { const was = got.length; between(first, end - CLOSE, 4 * HZ, t => { const s = spotsAt(r, t + 2 * HZ, t + 3 * HZ).find(q => !got.some(g => g.kind !== 'above' && g.slots.some(x => q.slots.includes(x)))) ?? spotsAt(r, t + 2 * HZ, t + 3 * HZ)[0]; return s ? { from: t, to: t + 4 * HZ, p: s.p, slots: s.slots, w: s.w } : null; }); if (got.length === was) break; }
+  got.sort((a, b) => a.from - b.from); const early = got[0]?.from ?? end - CLOSE, late = got.at(-1)?.to ?? start, home = { p: r.scenario.bell, slots: [], w: 1 };
+  const open = Math.round(max(start, early - 9 * HZ)), shut = min(open + OPEN, early); if (shut - open > 1.5 * HZ) got.unshift({ ...home, from: open, to: shut, kind: 'arrive' });
+  const go = Math.round(max(late, end - 4 * HZ)); if (end - go > HZ) got.push({ ...home, from: go, to: end - 1, kind: 'depart', pace: clamp((end - go) / HZ / 5, .4, .75) });
+  return got;
 }
 
 // ---- one shot after another ----
@@ -154,6 +194,9 @@ interface Take { kind: Kind; spot: Spot; at: V3; len: number; az: number; spin: 
 type Recipe = { len: number; d: [number, number]; h: [number, number]; fov: [number, number]; spin: number; side?: number[]; still?: boolean };
 const RECIPES: Record<Exclude<Kind, 'ride'>, Recipe[]> = {
   wide: [{ len: 7, d: [.95, .8], h: [.52, .4], fov: [38, 36], spin: .05 }, { len: 6.5, d: [.74, .9], h: [.2, .45], fov: [42, 40], spin: .07 }],
+  above: [{ len: 5.5, d: [5.8, 4.2], h: [13, 10], fov: [44, 42], spin: .07 }, { len: 5, d: [3.4, 4.2], h: [10, 12], fov: [46, 46], spin: -.09 }],
+  arrive: [{ len: 5.6, d: [.42, .8], h: [.8, .3], fov: [42, 38], spin: .05 }],
+  depart: [{ len: 6, d: [.5, .3], h: [.36, .8], fov: [38, 42], spin: .07 }],
   duel: [{ len: 5.5, d: [5.4, 4.6], h: [1.2, 1.5], fov: [34, 31], spin: .17 }, { len: 4.5, d: [4.6, 4.9], h: [.45, .7], fov: [38, 38], spin: .07 }, { len: 4.5, d: [8, 5], h: [2, 1.3], fov: [32, 30], spin: .05 }],
   beast: [{ len: 6, d: [6.4, 5.6], h: [.7, 1.1], fov: [40, 38], spin: .12, side: [.6, 1.2, 0] }, { len: 5, d: [9, 6.4], h: [2.6, 1.4], fov: [36, 34], spin: .08 }],
   march: [{ len: 5.5, d: [6.4, 5.6], h: [1, 1.3], fov: [36, 34], spin: .05, side: [.5, .9] }, { len: 5, d: [7, 7], h: [.6, .6], fov: [38, 34], spin: 0, side: [.35, .7], still: true }, { len: 5, d: [6, 6.8], h: [2.4, 2.8], fov: [40, 40], spin: .04, side: [2.7, 3.1] }],
@@ -163,23 +206,31 @@ const RECIPES: Record<Exclude<Kind, 'ride'>, Recipe[]> = {
   bell: [{ len: 6, d: [7, 5.4], h: [1.8, 1.5], fov: [38, 35], spin: .1 }],
   fall: [{ len: 4, d: [5.4, 4.8], h: [.6, 1], fov: [36, 33], spin: .09 }, { len: 4, d: [6.6, 5.2], h: [2.4, 1.7], fov: [34, 32], spin: .07 }],
 };
+/** After how many ticks a stretch of watching is over. Live, nobody knows. */
+const later = (r: Recording, tick: number, secs: number, s: Setting) => { if (!s.replay) return tick; let t = tick; for (let n = 0; n < secs; n += .1) t += .1 * HZ * slowMotion(r, t, null, null, s.clip) * (s.speed ?? 1); return min(t, s.clip?.cut && tick < s.clip.cut ? s.clip.cut : s.clip?.to ?? Infinity, headTick(r) - 2); };
 export interface Setting { /** how far ahead the recording may be read, in ticks */ until: number; /** a replay: shots can be ridden */ replay: boolean; home: { look: V3; d: number }; calm: boolean; aspect: number; ground: (x: number, z: number) => number; clip?: Clip | null; speed?: number }
+/** Shots of a place and not of somebody: the camera does not follow, and nobody can step in the way. */
+const PLACE = new Set<Kind>(['wide', 'above', 'arrive', 'depart']);
+/** Wings reach much further than whoever they carry is tall. */
+const WINGED = new Set<string>(['wyvern', 'griffin', 'griffinKnight', 'giantEagle', 'harpy']);
+/** How high the camera may go to see over a crowd, in metres above where the recipe has it. */
+const LIFTS = [0, 1.1, 2.6];
 export class Director {
   take: Take | null = null; age = 0;
-  private was: Take[] = []; private at: V3 = [0, 0, 0]; private mid: V3 = [0, 0, 0]; private stand: V3 | null = null; private n = 0; private checked = 0; private blind = 0; private rode = -1e9; private clip: Clip | null = null; private jumps = -1;
+  private was: Take[] = []; private at: V3 = [0, 0, 0]; private mid: V3 = [0, 0, 0]; private stand: V3 | null = null; private n = 0; private checked = 0; private blind = 0; private rode = -1e9; private clip: Clip | null = null; private jumps = -1; private seen = -1;
   /** the ride it is on, for the slow motion */
   get ride() { return this.take?.ride ?? null; }
   /** Moves on by dt seconds of watching and says where the camera is. */
   film(r: Recording, tick: number, dt: number, jumps: number, s: Setting, out: Picture) {
-    const cut = !this.take || jumps !== this.jumps || (s.clip ?? null) !== this.clip || tick < this.take.from - 1; if (cut) this.checked = 0; this.jumps = jumps; this.age += dt; this.checked -= dt;
-    const t = this.take, over = !cut && t && (t.ride ? tick > t.ride.to + 1.1 * HZ : this.age >= t.len);
+    const other = s.clip?.cut !== undefined && this.seen < s.clip.cut && tick >= s.clip.cut, cut = other || !this.take || jumps !== this.jumps || (s.clip ?? null) !== this.clip || tick < this.take.from - 1; this.seen = tick; if (cut) this.checked = 0; this.jumps = jumps; this.age += dt; this.checked -= dt;
+    const t = this.take, last = !!s.clip && s.clip.to - tick < 1.5 * HZ /* no new angle for the last moment of a scene */, over = !cut && t && !last && (t.ride ? tick > t.ride.to + 1.1 * HZ : this.age >= t.len);
     let ride: Ride | undefined, next: Spot | undefined;
     if (s.clip?.ride && !this.take?.ride && tick >= s.clip.ride.from && tick < s.clip.ride.to - 4) ride = s.clip.ride;
     else if (s.replay && !s.clip && !this.take?.ride && (cut || this.age > 1.6) && tick - this.rode > 14 * HZ ) ride = ridesOf(r).find(q => q.from <= tick && q.from > tick - 5 && q.w >= 4);
     if (!ride && !cut && !over && !t!.ride && this.checked <= 0) { // a look round four times a second: has something bigger begun, or has something come in the way?
       this.checked = .25; const best = spotsAt(r, tick, min(s.until, tick + 1.2 * HZ))[0], now = this.at;
-      if (this.age > 2.2 && best && best.w > 6 && best.w > 2.4 * t!.spot.w && hypot(best.p[0] - now[0], best.p[2] - now[2]) > 3) next = best;
-      if (t!.kind !== 'wide') { const seen = clearTo(out.look, out.eye, blocksAt(r, tick)); this.blind = seen < .97 && seen > .12 ? this.blind + .25 : 0; if (this.blind >= .75 && this.age > 1.4) next ??= undefined, this.age = 1e9; }
+      if (!s.clip && this.age > 2.2 && best && best.w > 6 && best.w > 2.4 * t!.spot.w && hypot(best.p[0] - now[0], best.p[2] - now[2]) > 3) next = best;
+      if (!PLACE.has(t!.kind) && !last) { const seen = clearTo(out.look, out.eye, blocksAt(r, tick)); this.blind = seen < .97 && seen > .12 ? this.blind + .25 : 0; if (this.blind >= .75 && this.age > 1.4) next ??= undefined, this.age = 1e9; }
     }
     if (ride) { const open = clearRide(r, ride, s.ground); if (!open) this.rode = tick - 13 * HZ; ride = open ?? undefined; }
     if (ride) { this.begin({ kind: 'ride', spot: { kind: 'ride', p: [0, 0, 0], w: 9, slots: [], size: 1 }, at: [0, 0, 0], len: 99, az: 0, spin: 0, d: [0, 0], h: [0, 0], fov: [46, 46], aim: 0, still: false, ride, from: tick }, s); this.rode = tick; }
@@ -193,32 +244,53 @@ export class Director {
     return n ? [sum[0] / n, sum[1] / n, sum[2] / n] : [...t.at];
   }
   private plan(r: Recording, tick: number, s: Setting, forced?: Spot): Take {
-    const last = this.was.at(-1), spots = spotsAt(r, tick, min(s.until, tick + 6 * HZ)), wides = this.was.findLastIndex(t => t.kind === 'wide'), quiet = !spots.length || spots[0].w < 1.2, fresh = (q: Spot) => { let k = last?.spot.slots.some(x => q.slots.includes(x)) ? .5 : 1; for (const [i, w] of this.was.entries()) { const old = (i + 1) / this.was.length; if (w.kind === q.kind) k *= 1 - .22 * old; if (w.spot.slots.some(x => q.slots.includes(x))) k *= 1 - .45 * old; } return k; };
-    let spot = forced; if (!spot && s.clip && !s.clip.ride) spot = { kind: s.clip.slots.length > 1 ? 'duel' : s.clip.slots.length ? 'fall' : 'break', p: s.clip.p, w: 9, slots: s.clip.slots, size: s.clip.slots.reduce((n, k) => max(n, tallOf(r.bodies[k])), 1.7) };
-    if (!spot && !s.clip && (!this.was.length || quiet && this.was.length - wides > 3 || this.was.length - wides > 5 && spots[0].w < 9)) spot = { kind: 'wide', p: s.home.look, w: 1, slots: [], size: 1.7 };
-    spot ??= spots.reduce<Spot | undefined>((a, b) => !a || b.w * fresh(b) > a.w * fresh(a) ? b : a, undefined) ?? { kind: 'wide', p: s.home.look, w: 1, slots: [], size: 1.7 };
-    const kind = spot.kind as Exclude<Kind, 'ride'>, wide = kind === 'wide', recipes = RECIPES[kind], recipe = recipes[(this.n + Math.floor(hash(this.n, 7) * recipes.length)) % recipes.length], k = wide ? s.home.d : spot.size > 2.2 ? spot.size / 2.2 : 1, squeeze = max(1, 1.25 / s.aspect), at0 = { spot, at: [spot.p[0], max(0, spot.p[1] - (spot.slots.length ? .9 : 0)), spot.p[2]] as V3 }, at = wide ? [...spot.p] as V3 : this.middle(r, at0, tick);
-    const d = recipe.d.map(x => x * k * squeeze) as [number, number], h = recipe.h.map(x => x * k) as [number, number], aim = wide ? .9 : spot.size > 2.2 ? spot.size * .55 : kind === 'break' ? .5 : 1.05, blocks = blocksAt(r, tick), y = r.scenario.yard, fi = frameAt(r, tick), heads: [...V3, number][] = [];
-    for (const b of r.bodies) if (b?.kind === 'unit' && alive(b, tick) && !spot.slots.includes(b.slot) && pose(r, b.slot, tick, fi, buf)) heads.push([buf[0], buf[1], buf[2], (tallOf(b) * .4) ** 2]);
-    let az = 0, spin = 0, low = 1e9; const start = hash(this.n, 3) * PI * 2, turn = s.calm ? 0 : recipe.spin;
-    for (let i = 0; i < 24; i++) for (const way of turn ? [-1, 1] : [1]) {
-      const a = start + i / 24 * PI * 2; let bad = hash(i, this.n) * .3;
+    const last = this.was.at(-1), since = (kind: Kind) => this.was.length - this.was.findLastIndex(t => t.kind === kind), home: Spot = { kind: 'wide', p: s.home.look, w: 1, slots: [], size: 1.7 }, clip = s.clip;
+    const spots = clip ? [] : spotsAt(r, tick, min(s.until, tick + 6 * HZ)), quiet = !spots.length || spots[0].w < 1.2, sizeOf = (slots: number[]) => slots.reduce((n, k) => max(n, tallOf(r.bodies[k])), 1.7);
+    const fresh = (q: Spot) => { let k = last?.spot.slots.some(x => q.slots.includes(x)) ? .5 : 1; for (const [i, w] of this.was.entries()) { const old = (i + 1) / this.was.length; if (w.kind === q.kind) k *= 1 - .22 * old; if (w.spot.slots.some(x => q.slots.includes(x))) k *= 1 - .45 * old; } return k; };
+    let spot = forced, far = clip?.far ?? 0;
+    if (clip && clip.kind) spot = { kind: clip.kind, p: PLACE.has(clip.kind) && clip.kind !== 'above' ? s.home.look : clip.p, w: 9, slots: clip.slots, size: sizeOf(clip.slots) };
+    else if (clip?.ride) spot = { kind: clip.ride.shot === undefined ? 'engine' : 'archer', p: clip.p, w: 9, slots: clip.slots, size: sizeOf(clip.slots) };
+    else if (clip) { const close = clip.cut !== undefined && tick >= clip.cut, slots = close ? clip.slots.slice(0, 1) : clip.slots; spot = { kind: close || slots.length === 1 ? 'fall' : slots.length ? 'duel' : 'break', p: clip.p, w: 9, slots, size: sizeOf(slots) }; }
+    if (!spot && (!this.was.length || quiet && since('wide') > 4 || since('wide') > 8 && spots[0].w < 9)) spot = home;
+    if (!spot && since('above') > 5 && since('wide') > 2 && spots[0]?.w < 9) { const c = thickest(r, tick); if (c && c.n > 6) { spot = { kind: 'above', p: c.p, w: 5, slots: [], size: 1.7 }; far = c.far; } }
+    spot ??= spots.reduce<Spot | undefined>((a, b) => !a || b.w * fresh(b) > a.w * fresh(a) ? b : a, undefined) ?? home;
+
+    const kind = spot.kind as Exclude<Kind, 'ride'>, air = PLACE.has(kind), wide = air && kind !== 'above', recipes = RECIPES[kind], recipe = recipes[(this.n + Math.floor(hash(this.n, 7) * recipes.length)) % recipes.length], squeeze = max(1, 1.25 / s.aspect);
+    const k = wide ? s.home.d : kind === 'above' ? clamp(far / 5.5, .8, 1.5) : spot.size > 2.2 ? spot.size / 2.2 : 1, d = recipe.d.map(x => x * k * squeeze) as [number, number], h = recipe.h.map(x => x * k) as [number, number], aim = wide ? .9 : spot.size > 2.2 ? spot.size * .55 : kind === 'break' ? .5 : 1.05;
+    const at0 = { spot, at: [spot.p[0], max(0, spot.p[1] - (spot.slots.length ? .9 : 0)), spot.p[2]] as V3 }, at = air ? [...spot.p] as V3 : this.middle(r, at0, tick), y = r.scenario.yard, len = recipe.len * (.85 + .3 * hash(this.n, 5)) * (s.speed && s.speed > 1 ? .8 : 1);
+
+    // a replay knows where everybody will be, so the camera is chosen for the whole of the shot and not only for its first picture
+    const steps = (s.replay ? [0, .35, .7, 1] : [0, .5, 1]).map(u => {
+      const t = later(r, tick, len * u, s), fi = frameAt(r, t), people: V3[] = [], heads: [number, number, number, number][] = [];
+      if (!wide) for (const b of r.bodies) if (b?.kind === 'unit' && alive(b, t) && pose(r, b.slot, t, fi, buf)) { if (spot!.slots.includes(b.slot)) people.push([buf[0], buf[1], buf[2]]); else heads.push([buf[0], buf[1], buf[2], tallOf(b) * (WINGED.has(b.type ?? '') ? .75 : .4)]); }
+      return { u, at: air ? at : this.middle(r, at0, t), people, heads, blocks: null as Block[] | null, t };
+    });
+    const before = blocksAt(r, tick), after = steps.at(-1)!.t > tick + 20 ? blocksAt(r, steps.at(-1)!.t) : before; for (const x of steps) x.blocks = x.u < .5 ? before : after;
+    const pair = steps[0].people.length === 2 ? atan2(steps[0].people[1][0] - steps[0].people[0][0], steps[0].people[1][2] - steps[0].people[0][2]) : null;
+    let az = 0, spin = 0, lift = 0, low = 1e9; const start = hash(this.n, 3) * PI * 2, turn = s.calm ? 0 : recipe.spin;
+    for (const up of air ? [0] : LIFTS) for (let i = 0; i < 24; i++) for (const way of turn ? [-1, 1] : [1]) {
+      const a = start + i / 24 * PI * 2, rise = up * max(1, k * .7); let bad = hash(i, this.n) * .3 + up * .22;
       if (spot.heading !== undefined && recipe.side) { const off = Math.abs(wrap(a - spot.heading)); bad += min(...recipe.side.map(x => Math.abs(off - x))) * 1.6; }
+      if (pair !== null) bad += Math.abs(cos(a - pair)) * 1.1; // two people are seen side by side and not one behind the other
       if (wide) bad += (1 - cos(a)) * .7; // from the raiders' side the castle looks its best
-      if (last && last.kind !== 'ride' && !wide && hypot(last.at[0] - at[0], last.at[2] - at[2]) < 5 && Math.abs(wrap(last.az + last.spin * this.age - a)) < .55) bad += 2.5; // two shots of one thing from nearly the same place look like a mistake
-      for (const u of [0, .5, 1]) {
-        const g = a + way * turn * recipe.len * u, D = mix(d[0], d[1], u), eye: V3 = [at[0] + sin(g) * D, at[1] + mix(h[0], h[1], u), at[2] + cos(g) * D], ground = s.ground(eye[0], eye[2]) + .35; if (eye[1] < ground) { bad += (ground - eye[1]) * .8; eye[1] = ground; }
-        if (within(eye, blocks, .35)) bad += 5; else if (within(eye, blocks, 1)) bad += .8; if (eye[0] < y.x0 || eye[0] > y.x1 || eye[2] < y.z0) bad += wide ? .3 : 1.6; if (wide) continue;
-        const look: V3 = [at[0], at[1] + aim, at[2]], seen = clearTo(look, eye, blocks); bad += seen > .97 ? 0 : seen < .15 ? .7 : 2.4;
-        for (const p of heads) { const dx = p[0] - eye[0], dy = p[1] - eye[1], dz = p[2] - eye[2], lx = look[0] - eye[0], ly = look[1] - eye[1], lz = look[2] - eye[2], L = hypot(lx, ly, lz), m = (dx * lx + dy * ly + dz * lz) / L; if (m > .2 && m < L * .75 && hypot(dx, dy, dz) ** 2 - m * m < p[3]) bad += p[3] > 1 ? 1.2 : .5; }
+      if (last && last.kind !== 'ride' && !air && !PLACE.has(last.kind) && hypot(last.at[0] - at[0], last.at[2] - at[2]) < 5 && Math.abs(wrap(last.az + last.spin * this.age - a)) < .55) bad += 2.5; // two shots of one thing from nearly the same place look like a mistake
+      for (const { u, at: mid, people, heads, blocks } of steps) {
+        if (bad >= low) break;
+        const g = a + way * turn * len * u, D = mix(d[0], d[1], u), eye: V3 = [mid[0] + sin(g) * D, mid[1] + mix(h[0], h[1], u) + rise, mid[2] + cos(g) * D], ground = s.ground(eye[0], eye[2]) + .35; if (eye[1] < ground) { bad += (ground - eye[1]) * .8; eye[1] = ground; }
+        if (within(eye, blocks!, .35)) bad += 5; else if (within(eye, blocks!, 1)) bad += .8; if (eye[0] < y.x0 || eye[0] > y.x1 || eye[2] < y.z0) bad += wide ? .3 : kind === 'above' ? 0 : 1.6; if (wide) continue;
+        const look: V3 = [mid[0], mid[1] + aim, mid[2]], L = hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]), aims = people.length ? people : [look];
+        for (const [x, z, q, size] of heads) { // a stranger's back, or a wing across the lens
+          const dx = x - eye[0], dy = z - eye[1], dz = q - eye[2], m = (dx * (look[0] - eye[0]) + dy * (look[1] - eye[1]) + dz * (look[2] - eye[2])) / L, off = dx * dx + dy * dy + dz * dz; if (off < (size + 1.1) ** 2) bad += 2.2; else if (m > .2 && m < L * .8 && off - m * m < (size + .12) ** 2) bad += size > 1 ? 1.4 : .6; if (bad >= low) break;
+        }
+        for (const p of [look, ...aims]) { if (bad >= low) break; const seen = clearTo(p, eye, blocks!); bad += seen > .97 ? 0 : (seen < .15 && p === look ? .7 : 2.4) / (p === look ? 1 : aims.length); }
       }
-      if (bad < low) { low = bad; az = a; spin = way * turn; }
+      if (bad < low) { low = bad; az = a; spin = way * turn; lift = rise; }
     }
-    return { kind, spot, at, len: recipe.len * (.85 + .3 * hash(this.n, 5)) * (s.speed && s.speed > 1 ? .8 : 1), az, spin, d, h, fov: s.calm ? [recipe.fov[1], recipe.fov[1]] : recipe.fov, aim, still: !!recipe.still, from: tick };
+    return { kind, spot, at, len, az, spin, d, h: [h[0] + lift, h[1] + lift], fov: s.calm ? [recipe.fov[1], recipe.fov[1]] : recipe.fov, aim, still: !!recipe.still, from: tick };
   }
   private picture(r: Recording, tick: number, dt: number, s: Setting, out: Picture) {
     const t = this.take!; if (t.ride) { if (!rideAt(r, t.ride, tick, out)) this.age = 1e9; return; }
-    if (t.kind !== 'wide') { // eased twice and never faster than a rider, so nobody dying or joining makes it jerk
+    if (!PLACE.has(t.kind)) { // eased twice and never faster than a rider, so nobody dying or joining makes it jerk
       const goal = this.middle(r, t, tick), fast = max(1, s.speed ?? 1), near = 1 - Math.exp(-dt * 6 * fast), step: V3 = [0, 0, 0]; for (let i = 0; i < 3; i++) { this.mid[i] += (goal[i] - this.mid[i]) * near; step[i] = (this.mid[i] - this.at[i]) * near; }
       const cap = min(1, 9 * fast * dt / (hypot(...step) || 1)); for (let i = 0; i < 3; i++) this.at[i] += step[i] * cap;
     }
