@@ -2,7 +2,7 @@
 // They look when a raid ends, so whatever goes up after that is news to them. They never get more than the wave's allowance.
 import { SPEC, sizeOf, isBow, isTrap, trapDepletion, type EngineSpec, type Piece, type RaiderType, type Unit } from './model.ts';
 import { TROOP_COST, engineCost, type Army, type RaidBudget } from './armies.ts';
-import type { Intel } from './scouting.ts';
+import type { Grave, Intel } from './scouting.ts';
 import { hash } from './math.ts';
 
 export type Machine = EngineSpec['type'];
@@ -62,18 +62,28 @@ const COUNTER = {
 } as const;
 export const counter = (threat: Intel['threat'], army: Army): RaiderType => army === 'zombies' ? 'zombie' : COUNTER[army][threat];
 
-export type Style = 'engineer' | 'rider' | 'butcher' | 'pair';
+export type Style = 'engineer' | 'rider' | 'butcher' | 'pair' | 'wary';
 const ORDER: Style[] = ['engineer', 'rider', 'butcher'];
 export const STYLE: Record<Style, { /** of what engines usually get */ engines: number; likes: Weights }> = {
   engineer: { engines: 1.35, likes: { sapper: 1.7, powderGoblin: 1.6, siegeGiant: 1.6, shield: 1.3, trebuchet: 1.2, tower: 1.2 } },
   rider: { engines: .55, likes: { mountedArcher: 1.9, stealthGrappler: 1.7, batSwarm: 1.5, warg: 1.9, harpy: 1.6, wyvern: 1.4, ladder: 1.4, bowman: 1.3 } },
   butcher: { engines: .8, likes: { footman: 1.7, axeman: 1.7, orc: 1.7, torch: 1.3, necromancer: 1.5, ram: 1.6 } },
   pair: { engines: .8, likes: {} },
+  wary: { engines: 1, likes: { ladder: 1.6, axeman: 1.3, sapper: 1.5, orc: 1.4, harpy: 1.4, stealthGrappler: 1.4, bowman: 1.2 } },
 };
 /** The n-th to lead this siege. No two in a row are alike. */
-export const styleOf = (seed: number, n: number): Style => pairs(seed, n) ? 'pair' : ORDER[(Math.floor(hash(seed, 771) * 3) + n - 1) % 3];
+export const styleOf = (seed: number, n: number): Style => pairs(seed, n) ? 'pair' : wary(seed, n) ? 'wary' : ORDER[(Math.floor(hash(seed, 771) * 3) + n - 1) % 3];
 /** Never the first to lead a siege, and never two in a row. */
 const pairs = (seed: number, n: number): boolean => n > 1 && hash(seed ^ Math.imul(n, 557), 773) < .3 && !pairs(seed, n - 1);
+
+/** The same for the one who learns from places. */
+const wary = (seed: number, n: number): boolean => n > 1 && !pairs(seed, n) && hash(seed ^ Math.imul(n, 613), 775) < .4 && !wary(seed, n - 1);
+
+/** So many raids running have to die in one place. */
+export const TWICE = 2;
+/** Where this raid refuses to go, open or not. Only a wary commander minds. */
+export const shunned = (o: { army: Army; seed: number; chief: number; intel?: Intel }): Grave[] =>
+  o.army !== 'zombies' && styleOf(o.seed, o.chief) === 'wary' ? (o.intel?.graves ?? []).filter(g => g.times >= TWICE) : [];
 
 /** Two kinds of raider that make up for each other's weakness. */
 export interface Duo { a: RaiderType; b: RaiderType; /** of the money, for `a`, and the most of them */ share: number; most: number; /** how well they do against such a castle */ fit: (t: Traits) => number }
@@ -146,6 +156,8 @@ export function muster(raid: RaidBudget, o: Orders) {
     const k = can.reduce((a, b) => worth(a) * same ** have(a) >= worth(b) * same ** have(b) ? a : b), was = raid.engines.length;
     buy(k); if (raid.engines.length === was) break;
   }
+  // whoever refuses the open way brings the people who make another
+  if (shunned(o).length) for (const [k, n] of [['ladder', 4], ['axeman', 4], ['orc', 4]] as [RaiderType, number][]) if (o.ranks[k]) raid.recruit(k, n);
   // specialists: the two or three that suit this castle, for a third of what is left
   let share = raid.left / 3;
   const send = (k: RaiderType, most: number, part: number) => { const n = Math.min(most, Math.floor(part / TROOP_COST[k])); if (n > 0) { raid.recruit(k, n); share -= n * TROOP_COST[k]; } };
