@@ -4,7 +4,7 @@ import { isBow, label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { clamp, qo, wrap, yawQ } from './math.ts';
 import { isMount } from './roster.ts';
-import { beside, down, far, footing, hunting, soar } from './air.ts';
+import { down, far, footing, hunting, soar } from './air.ts';
 import { land } from './irregulars.ts';
 import { knock } from './golem.ts';
 import { sight } from './raiders.ts';
@@ -120,7 +120,12 @@ function lost(us: Units, g: Person): V3 | null {
   return out;
 }
 /** How far the landing is felt, how close it comes down on somebody, how long they lie stunned, and how long until it can do that again: sooner, it only shoves. */
-const SLAM = { r: 2.8, under: 1.1, stun: 3 * HZ, rest: 8 * HZ };
+const SLAM = { r: 2.8, under: 1.1, stun: 3 * HZ, rest: 10 * HZ };
+/** Their spear is as long as a pike: how far from the saddle it reaches, how far round it can be pointed, ticks from one thrust to the next at somebody standing
+ *  and at somebody on the ground, and what each does. Nobody who lies there can ward it off. */
+export const SPEAR = { reach: 3, round: 2, every: 60, low: 66, harm: 1, sure: .95, finish: 3 } as const;
+/** How far from their post they hunt: on their own, and around a place they were sent to. How far off somebody on the ground is still worth riding to. */
+const HUNT = { free: 26, sent: 14, called: 6, ride: 8 } as const;
 const beneath = (us: Units, g: Person, at: V3) => us.list.filter(o => o.side !== g.side && able(o) && o.mass < g.mass && !o.mem.hidden && o.mem.ride !== 'air' && Math.abs(us.feet(o) - at[1]) < 1.4 && Math.hypot(o.x - at[0], o.z - at[2]) < SLAM.r && !us.bears.busy(o) && !us.duels.busy(o) && !us.packs.busy(o));
 /** It comes down among them with its whole weight: they are thrown back off their feet and lie there stunned. */
 function slam(us: Units, u: Person, g: Person, at: V3) {
@@ -129,31 +134,69 @@ function slam(us: Units, u: Person, g: Person, at: V3) {
     if (fresh) o.mem.stunned = t + SLAM.stun; knock(us, u, o, x, z, (4 + 3 * n) * Math.min(1, 160 / o.mass), .8, fresh && d < SLAM.under ? 2 : 0, `Crushed under ${us.name(u)}'s griffin`, `Knocked flat when ${us.name(u)} landed`); }
   us.sim.emit('slam', g.id, `${us.name(u)} landed on ${hit.length === 1 ? us.name(hit[0]) : `${hit.length} of them`}`, at, { power: .6 });
 }
+const floored = (o: Person) => o.state === 'fallen' || o.state === 'recovering';
+/** Everyone the spear is meant for, on their feet or not. */
+const marks = (us: Units, u: Person, near: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && o.hp > 0 && !o.b.gone && o.state !== 'down' && o.state !== 'retreat' && !o.mem.hidden && !o.mem.caught && !o.b.animal && !isMount(o.type) && near(o));
+/** On the ground the griffin stands on. Whoever lies there has their middle at their feet. */
+const level = (us: Units, g: Person, o: Person) => floored(o) ? Math.abs(o.y - .3 - us.feet(g)) < .9 : Math.abs(us.feet((o.mem.ride && us.find(o.mem.ride as string)) || o) - us.feet(g)) < 1.1;
+/** One thrust after another at whoever is in reach, first of all at those who are down. */
+function spear(us: Units, u: Person, g: Person, all: Person[]): Person | null {
+  const S = us.sim, t = S.tick, can = (o: Person) => far(o, g) < SPEAR.reach && level(us, g, o) && Math.abs(wrap(Math.atan2(o.x - g.x, o.z - g.z) - g.yaw)) < SPEAR.round && S.shots.sees(us.eye(u), [o.x, o.y + (floored(o) ? .1 : .3), o.z]);
+  const was = u.mem.swung === t - 1 ? all.find(o => o.id === u.mem.foe && can(o)) : undefined, f = was ?? all.filter(can).sort((a, b) => +floored(b) - +floored(a) || far(a, g) - far(b, g))[0]; if (!was && Number(u.mem.swing) + .55 * Number(u.mem.every) > t) u.mem.swung = 0; /* somebody new: from the start */ u.mem.foe = f?.id ?? null; if (!f) return null;
+  const low = floored(f); u.face = us.at(f); u.yaw += wrap(Math.atan2(f.x - u.x, f.z - u.z) - u.yaw) * .16; us.note(u, 'fight', low ? `Spearing ${us.name(f)} on the ground` : `Fighting ${us.name(f)} with the spear`);
+  us.swing(u, low ? SPEAR.low : SPEAR.every, ANIM.strike, () => {
+    if (f.b.gone || f.state === 'down' || far(f, g) > SPEAR.reach + .3) return; const lies = floored(f), dir: V3 = [f.x - u.x, lies ? -1 : 0, f.z - u.z];
+    if (S.rand(t, u.i + 71) < (lies ? SPEAR.sure : .62 * us.combat(u).hit)) us.hurt(f, lies ? (f.mass > 112 ? SPEAR.finish - 1 : SPEAR.finish) : SPEAR.harm, u.id, lies ? `Speared on the ground by ${us.name(u)}` : `Struck by ${us.name(u)}’s spear`, 'cut', lies ? 'body' : undefined, dir); if (!lies && f.hp > 0) us.push(f, dir, 1.4, u.id);
+  }, f); return f;
+}
+/** Where to come down among them: on as many as it can, not in the thick of all the others, and not where another griffin is about to. */
+function swoop(us: Units, u: Person, g: Person, all: Person[]): boolean {
+  const up = all.filter(o => able(o) && !o.mem.ride && o.mass < g.mass), others = us.list.filter(o => o !== u && o.type === u.type && o.side === u.side && able(o) && o.mem.fx != null), n = (o: Person, r: number) => up.filter(k => far(k, o) < r && Math.abs(us.feet(k) - us.feet(o)) < 1.4).length, s = (o: Person) => 2 * n(o, 2.3) - .5 * n(o, 5.5) + +isBow(o.type) - .1 * far(o, g);
+  for (const [o] of up.map(o => [o, s(o)] as const).sort((a, b) => b[1] - a[1]).slice(0, 6)) { if (others.some(k => Math.hypot(+k.mem.fx! - o.x, +k.mem.fz! - o.z) < 3)) continue; const at = over(us, g, o); if (!at) continue; [u.mem.fx, u.mem.fy, u.mem.fz] = at; u.mem.hunts = o.id; u.mem.back = 0; return true; } return false;
+}
+/** The ground they will be on when it gets there, or right beside that. */
+function over(us: Units, g: Person, o: Person): V3 | null { const k = Math.min(2.5, far(o, g) / 6 + (g.mem.ride ? .1 : .7)), y = us.feet(o); for (const lead of [k, 0]) for (const [a, b] of [[0, 0], [0, 1.1], [1.1, 0], [-1.1, 0], [0, -1.1]]) { const x = o.x + o.vx * lead + a, z = o.z + o.vz * lead + b, h = us.sim.nav.cell(x, z) < 0 ? null : footing(us, g, x, z, y + 1); if (h !== null && Math.abs(h - y) < 1) return [x, h, z]; } return null; }
+/** It stands with them on its right hand, where the spear is clear of its own neck, and comes round to that. */
+const flanks = (us: Units, g: Person, f: Person) => { halt(us, g); const by = wrap(Math.atan2(f.x - g.x, f.z - g.z) + .6 - g.yaw); if (Math.abs(by) > .12) g.yaw = wrap(g.yaw + clamp(by, -.03, .03)); };
+/** Down among them, then round those who lie there with the spear, and up again when it has its breath back. What it cannot throw down it leaves alone, unless told `heavy`.
+ *  True while there is somebody to go for. */
+function prowl(us: Units, u: Person, g: Person, near: (o: Person) => boolean, heavy = false): boolean {
+  const S = us.sim, t = S.tick, w = u.mem, all = marks(us, u, near), f = spear(us, u, g, all), low = all.filter(o => floored(o) && far(o, g) < HUNT.ride && level(us, g, o)).sort((a, b) => far(a, g) - far(b, g))[0];
+  if (f) { w.sated = t; if (far(f, g) > 2.5 && !(low && !floored(f))) { send(us, g, f.x, f.z, 1.6, 'Closing in'); g.slow = .8; return true; } if (floored(f) || !low) { if (low || !(t >= Number(g.mem.rested ?? 0) && t >= Number(w.retry ?? 0) && (t + u.i) % 15 === 0 && swoop(us, u, g, all))) flanks(us, g, f); return true; } }
+  if (low) { send(us, g, low.x, low.z, 1.5, 'Closing in'); g.slow = 2.2; if (!f) { u.yaw += wrap(g.yaw - u.yaw) * .14; us.note(u, 'fight', `Riding to spear ${us.name(low)}`); } w.sated = t; return true; }
+  const walks = all.filter(o => able(o) && (heavy || o.mass < g.mass) && far(o, g) < HUNT.ride && level(us, g, o)).sort((a, b) => far(a, g) - far(b, g))[0];
+  if (t >= Number(w.retry ?? 0) && (!walks || t >= Number(g.mem.rested ?? 0))) { w.retry = t + 30; if (swoop(us, u, g, all)) { w.sated = t; return true; } }
+  if (!walks) return false; send(us, g, walks.x, walks.z, 1.6, 'Closing in'); g.slow = 1.6; u.yaw += wrap(g.yaw - u.yaw) * .14; us.note(u, 'fight', `Riding at ${us.name(walks)}`); return true;
+}
 function griffin(us: Units, u: Person, g: Person) {
   const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; w.sated ??= t; u.pose = SEATED.ride;
   if (w.order) { // sent somewhere, from the ground or in the middle of a flight: the nearest place to it with room to land that no other rider is making for
     w.order = 0; const x = +w.ox!, z = +w.oz!; let at: V3 | undefined;
     for (const r of [0, .8, 1.6, 2.4]) for (let k = 0; k < (r ? 12 : 1) && !at; k++) { const px = x + Math.sin(k * Math.PI / 6) * r, pz = z + Math.cos(k * Math.PI / 6) * r, y = footing(us, g, px, pz, +w.oy! + 1); if (y !== null && Math.abs(y - +w.oy!) < 1 && S.nav.cell(px, pz) >= 0 && !us.list.some(o => o !== u && o.type === u.type && able(o) && o.mem.fx != null && Math.hypot(+o.mem.fx - px, +o.mem.fz! - pz) < 2)) at = [px, y, pz]; }
-    if (at) { [w.fx, w.fy, w.fz] = at; w.back = 0; w.sent = w.ordered = 1; us.quit(u); } else S.emit('noway', u.id, 'No room for the griffin to land there', [x, +w.oy!, z]);
+    if (at) { [w.fx, w.fy, w.fz] = at; w.back = 0; w.hunts = null; w.sent = w.ordered = 1; us.quit(u); } else S.emit('noway', u.id, 'No room for the griffin to land there', [x, +w.oy!, z]);
   }
   if (w.fx !== undefined && w.fx !== null) {
-    u.yaw += wrap(g.yaw - u.yaw) * .2; us.note(u, 'return', w.back ? 'Turning back, no room to land' : w.ordered ? 'Flying to a new post' : 'Flying to the tower'); const at: V3 = [+w.fx, +w.fy!, +w.fz!]; if ((t + u.i) % 6 === 0) g.mem.stoop = far(g, { x: at[0], z: at[2] }) < 1.2 && beneath(us, g, at).length ? 1 : 0; const r = down(us, g, at); if (r !== false) g.mem.stoop = 0; if (r) slam(us, u, g, at);
-    if (r === null) { if (w.back) { w.fx = +w.fx + 1; w.fy = S.floor(+w.fx, +w.fz!); } else { w.back = 1; S.emit('noway', u.id, `${label(u.id)} found no room to land`, at); const [x, y, z] = u.home; [w.fx, w.fy, w.fz] = [x, y, z]; } }
-    else if (r) { if (!w.back) { u.home = at; w.moved = 1; S.emit('moved', u.id, `${label(u.id)} landed ${w.ordered ? 'at a new post' : 'on the tower'}`, at); } w.fx = null; w.back = 0; w.retry = t + 6 * HZ; if (u.side === 'raid' && !hunting(us, u)) dismount(us, u, g); }
+    const prey = w.hunts ? us.find(w.hunts as string) : undefined; if (prey && able(prey) && (t + u.i) % 10 === 0 && far(g, prey) > 2.5) { const at = over(us, g, prey); if (at) [w.fx, w.fy, w.fz] = at; } // they do not wait for it
+    u.yaw += wrap(g.yaw - u.yaw) * .2; if (w.hunts) us.note(u, 'fight', prey ? `Coming down on ${us.name(prey)}` : 'Coming down'); else us.note(u, 'return', w.back === 2 ? 'Flying back to the post' : w.back ? 'Turning back, no room to land' : w.ordered ? 'Flying to a new post' : 'Flying to the tower'); const at: V3 = [+w.fx, +w.fy!, +w.fz!]; if ((t + u.i) % 6 === 0) g.mem.stoop = far(g, { x: at[0], z: at[2] }) < 1.2 && beneath(us, g, at).length ? 1 : 0; const r = down(us, g, at); if (r !== false) g.mem.stoop = 0; if (r) slam(us, u, g, at);
+    if (r === null) { if (w.hunts && swoop(us, u, g, marks(us, u, reaches(us, u)))) return; if (w.back) { w.fx = +w.fx + 1; w.fy = S.floor(+w.fx, +w.fz!); } else { if (!w.hunts) S.emit('noway', u.id, `${label(u.id)} found no room to land`, at); w.back = w.hunts ? 2 : 1; w.hunts = null; const [x, y, z] = u.home; [w.fx, w.fy, w.fz] = [x, y, z]; } }
+    else if (r) { const hunts = !!w.hunts; if (!w.back && !hunts) { u.home = at; w.moved = 1; S.emit('moved', u.id, `${label(u.id)} landed ${w.ordered ? 'at a new post' : 'on the tower'}`, at); } w.fx = null; w.back = 0; w.hunts = null; w.retry = t + (hunts ? 1.5 : 6) * HZ; if (u.side === 'raid' && !hunts && !hunting(us, u)) dismount(us, u, g); }
     return;
   }
-  if (u.side === 'raid' && hunting(us, u)) { // people first, bows before blades: it flies from one to the next
-    if (hack(us, u, g)) { halt(us, g); w.sated = t; return; } const them = enemies(us, u), walk = them.filter(o => !o.mem.ride), /* riders only when nobody is on foot */ all = walk.length ? walk : them, low = (o: Person) => us.feet((o.mem.ride && us.find(o.mem.ride as string)) || o), s = (o: Person) => far(o, g) - (isBow(o.type) ? 8 : 0); all.sort((a, b) => s(a) - s(b));
-    const f = all.find(o => far(o, g) < 5 && Math.abs(low(o) - us.feet(g)) < 1); if (f && t < Number(w.retry ?? 0)) { send(us, g, f.x, f.z, 1.2, 'Closing in'); us.note(u, 'fight', `Riding at ${us.name(f)}`); return; }
-    if (t - Number(w.born) > 60 && t >= Number(w.retry ?? 0)) { w.retry = t + 60; for (const o of all.slice(0, 5)) { const at = beside(us, g, o.x, o.z, low(o), 1.9); if (at) { [w.fx, w.fy, w.fz] = at; w.sated = t; return; } } } halt(us, g); return;
+  if (u.side === 'raid') {
+    if (hunting(us, u)) { if (t - Number(w.born) > 60) { const walk = enemies(us, u).some(o => !o.mem.ride); /* riders only when nobody is on foot */ const near = (o: Person) => !walk || !o.mem.ride || far(o, g) < SPEAR.reach; if (prowl(us, u, g, near) || prowl(us, u, g, near, true)) return; } halt(us, g); return; }
+    const B = us.objective(u); if (t - Number(w.born) > 60 && t >= Number(w.retry ?? 0)) { w.retry = t + 90; for (const r of [3.4, 4.6, 6]) for (let k = 0; k < 10; k++) { const x = B[0] + Math.sin(k * .628) * r, z = B[2] + Math.cos(k * .628) * r, y = footing(us, g, x, z, 3); if (y !== null && y < .5 && S.nav.cell(x, z) >= 0) { [w.fx, w.fy, w.fz] = [x, y, z]; return; } } } halt(us, g); spear(us, u, g, marks(us, u, () => true)); return;
   }
-  if (u.side === 'raid') { const B = us.objective(u); if (t - Number(w.born) > 60 && t >= Number(w.retry ?? 0)) { w.retry = t + 90; for (const r of [3.4, 4.6, 6]) for (let k = 0; k < 10; k++) { const x = B[0] + Math.sin(k * .628) * r, z = B[2] + Math.cos(k * .628) * r, y = footing(us, g, x, z, 3); if (y !== null && y < .5 && S.nav.cell(x, z) >= 0) { [w.fx, w.fy, w.fz] = [x, y, z]; return; } } } halt(us, g); hack(us, u, g); return; }
-  const high = us.feet(g) > 1.2 && (!S.nav.tall || us.war.at(g) !== us.war.home);
-  if (!high && !w.ordered && !called(us, u) && t >= Number(w.retry ?? 0) && t > 100) { w.retry = t + 45; const at = lost(us, g); if (at) { [w.fx, w.fy, w.fz] = at; return; } }
-  if (hack(us, u, g)) { halt(us, g); return; } u.yaw += wrap(g.yaw - u.yaw) * .12; if (high) { halt(us, g); us.note(u, 'guard', 'Holding the tower'); return; }
-  const back = called(us, u), B = us.objective(u), [hx, , hz] = back ? [B[0] + 1.5, 0, B[2] + 1.5] : u.home, f = enemies(us, u).filter(o => !o.mem.ride && Math.abs(us.feet(o) - us.feet(g)) < 1 && Math.hypot(o.x - hx, o.z - hz) < (S.orders.sally && !back ? 30 : 6)).sort((a, b) => far(a, u) - far(b, u))[0];
-  if (f) { send(us, g, f.x, f.z, 1.2, 'Closing in'); us.note(u, 'fight', `Riding at ${us.name(f)}`); } else if (Math.hypot(hx - g.x, hz - g.z) > .8) { send(us, g, hx, hz, .5, 'Back to the post'); us.note(u, 'return', 'Going back to their post'); } else { halt(us, g); us.note(u, 'guard', 'Watching the towers'); }
+  const high = us.feet(g) > 1.2 && (!S.nav.tall || us.war.at(g) !== us.war.home), back = called(us, u);
+  if (high && w.ordered && !back) { halt(us, g); if (!spear(us, u, g, marks(us, u, () => true))) { u.yaw += wrap(g.yaw - u.yaw) * .12; us.note(u, 'guard', 'Holding the tower'); } return; } // told to hold it
+  if (t > 100 && prowl(us, u, g, reaches(us, u))) return; u.yaw += wrap(g.yaw - u.yaw) * .12;
+  if (!high && !w.ordered && !back && t >= Number(w.tower ?? 0) && t > 100) { w.tower = t + 45; const at = lost(us, g); if (at) { [w.fx, w.fy, w.fz] = at; return; } }
+  if (t > 100 && !high && prowl(us, u, g, reaches(us, u), true)) return;
+  const B = us.objective(u), [hx, hy, hz] = back ? [B[0] + 1.5, us.feet(g), B[2] + 1.5] : u.home, d = Math.hypot(hx - g.x, hz - g.z);
+  if (!back && t >= Number(w.retry ?? 0) && (d > 7 || Math.abs(hy - us.feet(g)) > 1)) { w.retry = t + 60; if (footing(us, g, hx, hz, hy + 1) !== null) { [w.fx, w.fy, w.fz] = u.home; w.back = 2; return; } }
+  if (high) { halt(us, g); us.note(u, 'guard', 'Holding the tower'); } else if (d > .8) { send(us, g, hx, hz, .5, 'Back to the post'); us.note(u, 'return', 'Going back to their post'); } else { halt(us, g); us.note(u, 'guard', 'Looking for raiders'); }
 }
+/** Whom a castle's griffin goes for: anybody near its post, and only those at the bell once told to fall back. A raider's goes for everyone. */
+function reaches(us: Units, u: Person) { if (u.side === 'raid') return () => true; const back = called(us, u), [x, , z] = back ? us.objective(u) : u.home, r = back ? HUNT.called : us.sim.orders.sally ? 40 : u.mem.ordered ? HUNT.sent : HUNT.free; return (o: Person) => Math.hypot(o.x - x, o.z - z) < r; }
 
 /** True for a mount, and for anyone in a saddle. */
 export function mounted(us: Units, u: Person): boolean {
@@ -163,10 +206,10 @@ export function mounted(us: Units, u: Person): boolean {
 
 // ---- calls for help ----
 export type Call = 'horn' | 'eagle';
-/** Blows the horn or whistles for the eagle, once for each one there is. A horn that nobody could ride in on is not used up. */
+/** Blows the horn or whistles for the two eagles, once for each one there is. A horn that nobody could ride in on is not used up. */
 export function call(us: Units, who: Call, paid = false): boolean {
   const S = us.sim, left = paid ? 1 : (S.s.calls?.[who] ?? 0) - us.calls[who], at = S.pos(S.bell); if (left <= 0) return false;
-  if (who === 'eagle') { if (us.list.some(o => o.type === 'giantEagle' && able(o))) return false; us.calls.eagle++; const y = S.s.yard, B = S.s.bell, u = us.summon('giantEagle', clamp(B[0] + 2, y.x0 + 1, y.x1 - 1), 7, y.z0 + .6); u.nerve = Infinity; soar(us, u, [B[0], 7, B[2]]); S.emit('order', 'bell', 'A giant eagle answers the call', at, { other: 'eagle' }); return true; }
+  if (who === 'eagle') { if (us.list.some(o => o.type === 'giantEagle' && able(o))) return false; us.calls.eagle++; const y = S.s.yard, B = S.s.bell; for (const x of [2, -2]) { const u = us.summon('giantEagle', clamp(B[0] + x, y.x0 + 1, y.x1 - 1), 7, y.z0 + .6); u.nerve = Infinity; soar(us, u, [B[0] + x / 2, 7, B[2]]); } S.emit('order', 'bell', 'Two giant eagles answer the call', at, { other: 'eagle' }); return true; }
   if (us.relief) return false; const n = S.nav, Y = S.s.yard, raid = us.list.filter(o => o.side === 'raid' && able(o) && !o.mem.ride), e = S.s.entry, to = raid.length ? raid.reduce((a, o) => [a[0] + o.x / raid.length, a[1] + o.z / raid.length], [0, 0]) : [(e.x0 + e.x1) / 2, e.z0]; let best = 1e9, pick: [number, number] | undefined;
   // from behind the raiders if the way in is open: that end of every yard runs on into flat country, so they are at full gallop when they get here
   const lane = [0, 1.5, -1.5, 3, -3].map(k => S.s.bell[0] + k).filter(x => [-1, 0, 1].every(k => { const c = n.cell(x + k * RELIEF.wide, Y.z1 - .7); return c >= 0 && !n.blocked[1][c]; }) && n.path(x, Y.z1 - .7, to[0], to[1], 1.6, 1, 1, { links: false }).ok).sort((a, b) => Math.abs(a - to[0]) - Math.abs(b - to[0]))[0];

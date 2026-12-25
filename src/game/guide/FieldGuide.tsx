@@ -14,54 +14,64 @@ import { Icon } from '../ui/icons.tsx';
 import { DEMOS } from './demos.ts';
 import { ENTRIES, GROUPS, entryOf, words, type Entry, type Group } from './entries.ts';
 import { ANSWERS, FOES, PAGES, SHELVES, TAGS, mark, search, setOf, tagged, type Tag } from './find.ts';
+import { closeup } from '../view/closeup.ts';
+import { MODELS, modelOf, modelView } from './models.ts';
 import { guidePicture } from '../portraits.ts';
 import { closeGuide, now, openGuide, view } from './open.tsx';
 
-type Mode = 'still' | 'play';
+type Mode = 'still' | 'model' | 'play';
 /** A second after the end, so the last thing that happened can be seen. */
 const REST = 1300;
 let runs = 0;
 
 const jump = (tick: number, playing: boolean) => { player.cursor = tick; player.jumped++; useGame.setState({ playing, speed: 1 }); };
 const reset = () => useGame.setState(g => ({ home: g.home + 1 }));
-const start = (id: string, mode: Mode) => jump(mode === 'play' ? SETTLE - 20 : tickOf(DEMOS[id].near?.[2] ?? 0), mode === 'play');
+const start = (id: string, mode: Mode) => (mode === 'model' ? jump(SETTLE, !calm()) : jump(mode === 'play' ? SETTLE - 20 : tickOf(DEMOS[id].near?.[2] ?? 0), mode === 'play'));
 /** Where the camera stands for each view. */
-const look = (id: string, mode: Mode) => { const d = DEMOS[id]; [view.eye, view.at] = (mode === 'still' && d.near) || [d.eye, d.at]; };
+const look = (id: string, mode: Mode) => { const d = DEMOS[id], m = mode === 'model' ? modelView(id) : null; [view.eye, view.at] = m ? [m.eye, m.at] : (mode === 'still' && d.near) || [d.eye, d.at]; view.model = closeup.on = !!m; };
+/** What is in the picture: the demo of a page, or its model. */
+const key = (id: string, mode: Mode) => (mode === 'model' ? `${id} model` : id);
+/** Puts a recording in the picture, with the camera where this view begins. */
+const present = (id: string, mode: Mode, rec: Recording) => { look(id, mode); useGame.setState({ rec, phase: 'review', sel: null }); start(id, mode); };
 
-/** Runs a demo from start to end in its own worker and shows it when it is complete. Returns the page the picture belongs to. */
+/** Shows the model of a page, or runs its demo from start to end in a worker and shows it when it is complete. Returns what is in the picture. */
 function useDemo(id: string, mode: Mode) {
-  const worker = useRef<Worker | null>(null), now = useRef(mode), [shown, setShown] = useState(''), [bad, setBad] = useState(false); useEffect(() => { now.current = mode; }, [mode]);
-  useEffect(() => () => { worker.current?.terminate(); worker.current = null; }, []);
+  const worker = useRef<Worker | null>(null), now = useRef(mode), ran = useRef<{ id: string; rec: Recording } | null>(null), [shown, setShown] = useState(''), [bad, setBad] = useState(false), model = mode === 'model'; useEffect(() => { now.current = mode; }, [mode]);
+  useEffect(() => () => { worker.current?.terminate(); worker.current = null; view.model = closeup.on = false; }, []);
   useEffect(() => {
-    setBad(false); const d = DEMOS[id], end = tickOf(d.end), w = (worker.current ??= new Worker(new URL('../../sim/worker.ts', import.meta.url), { type: 'module' })), run = --runs, r: Recording = newRecording(run, d.blueprint, d.scenario), say = (m: ToWorker) => w.postMessage(m); let live = true;
+    setBad(false); if (model) { present(id, 'model', modelOf(id)); reset(); setShown(key(id, 'model')); return; }
+    if (ran.current?.id === id) { present(id, now.current, ran.current.rec); setShown(id); return; }
+    const d = DEMOS[id], end = tickOf(d.end), w = (worker.current ??= new Worker(new URL('../../sim/worker.ts', import.meta.url), { type: 'module' })), run = --runs, r: Recording = newRecording(run, d.blueprint, d.scenario), say = (m: ToWorker) => w.postMessage(m); let live = true;
     const broken = () => { if (!live) return; setBad(true); worker.current?.terminate(); worker.current = null; };
     w.onerror = broken; w.onmessage = (e: MessageEvent<FromWorker>) => {
       const m = e.data; if (!live || m.t === 'saved' || m.run !== run) return; if (m.t === 'error') return broken();
       for (const b of m.bodies) r.bodies[b.slot] = b;
       r.frames.push(...m.frames); r.events.push(...m.events); r.notes.push(...m.notes); r.aims.push(...m.aims); r.shots.push(...m.shots); r.wounds!.push(...m.wounds); r.moods!.push(...m.moods); r.commands.push(...m.commands); r.result = m.result;
-      if (!m.ended && m.tick < end) return; r.ended = true; look(id, now.current); useGame.setState({ rec: r, phase: 'review', sel: null }); start(id, now.current); setShown(id);
+      if (!m.ended && m.tick < end) return; r.ended = true; ran.current = { id, rec: r }; present(id, now.current, r); setShown(id);
     };
     say({ t: 'start', run, blueprint: d.blueprint, scenario: d.scenario, options: d.options }); say({ t: 'advance', run, to: end }); return () => { live = false; };
-  }, [id]);
+  }, [id, model]);
   return { shown, bad };
 }
 function Progress() { useTick(); const r = useGame.getState().rec, p = r ? (player.cursor - SETTLE) / Math.max(1, headTick(r) - SETTLE) : 0; return <div className="g-line" aria-hidden><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, p))})` }} /></div>; }
 
 function Picture({ id, name }: { id: string; name: string }) {
-  const [mode, setMode] = useState<Mode>('still'), { shown, bad } = useDemo(id, mode), { playing, rec, sel } = usePick('playing', 'rec', 'sel');
+  const [want, setMode] = useState<Mode>('still'), has = MODELS.has(id), mode = want === 'model' && !has ? 'still' : want, { shown, bad } = useDemo(id, mode), { playing, rec, sel } = usePick('playing', 'rec', 'sel');
   useEffect(() => { if (sel) useGame.setState({ sel: null }); }, [sel]); // a press on the picture picks nothing here
   // plays again after a rest, unless motion is unwelcome or the player paused it
   useEffect(() => { if (mode !== 'play' || playing || !rec || player.cursor < headTick(rec) - 1 || calm()) return; const t = setTimeout(() => start(id, 'play'), REST); return () => clearTimeout(t); }, [mode, playing, rec, id]);
-  const go = (m: Mode) => { setMode(m); if (shown === id) { look(id, m); reset(); start(id, m); } }, over = () => !!rec && player.cursor >= headTick(rec) - 1;
+  useEffect(() => { if (mode !== 'model' || playing || !rec || player.cursor < headTick(rec) - 1 || calm()) return; start(id, 'model'); }, [mode, playing, rec, id]);
+  const go = (m: Mode) => { setMode(m); if (shown === key(id, m)) { look(id, m); reset(); start(id, m); } }, over = () => !!rec && player.cursor >= headTick(rec) - 1;
   return (
     <section className="g-view" aria-label={`${name} in the yard`}>
       {(!shown || bad) && <div className="g-cover" role="status">{bad ? 'This demo could not run here. The page below still tells you everything.' : 'Setting it up'}</div>}
       <div className="g-tools">
-        <Seg label="What the picture shows" value={mode} of={[['still', 'Up close'], ['play', <><Icon key="i" n="play" size={18} />See it work</>]]} go={go} />
+        <Seg label="What the picture shows" value={mode} of={[['still', 'Up close'], ...(has ? [['model', 'Full model'] as const] : []), ['play', <><Icon key="i" n="play" size={18} />See it work</>]]} go={go} />
         {mode === 'play' && <><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} go={() => (playing ? useGame.setState({ playing: false }) : over() ? start(id, 'play') : useGame.setState({ playing: true }))} /><B n="turn" label="From the start" go={() => start(id, 'play')} /></>}
         <B n="home" label="Reset the view" k="yard" go={reset} />
       </div>
       {mode === 'play' && <Progress />}
+      {mode === 'model' && <p className="g-hint">{coarse() ? 'Drag to turn it. Use two fingers to come closer or move it.' : 'Drag to turn it, scroll to come closer, right-drag to move it.'}</p>}
     </section>
   );
 }
@@ -139,14 +149,14 @@ export default function FieldGuide() {
   useEffect(() => { if (typed) return; const n = nav.current, b = n?.querySelector<HTMLElement>('li [aria-current]'); if (n && b && (b.offsetTop < n.scrollTop + 100 || b.offsetTop + b.offsetHeight > n.scrollTop + n.clientHeight)) n.scrollTop = b.offsetTop - n.clientHeight / 2; }, [id, list, open, typed]);
   useEffect(() => { if (typed) nav.current?.scrollTo(0, 0); }, [typed]);
   useEffect(() => { // heard before the yard's own keys
-    const key = (k: KeyboardEvent) => {
+    const pressed = (k: KeyboardEvent) => {
       const el = k.target as HTMLElement, g = useGame.getState(); if (k.metaKey || k.ctrlKey || k.altKey || g.dialog) return;
       if (el === box.current) { if (k.key === 'Escape') { k.stopPropagation(); if (typed) setTyped(''); else el.blur(); } return; }
       if (typing(el) || (k.key !== 'Escape' && el.matches('input, [role=slider]'))) return; const m = meaning(k, 'build', g.own, g.single);
       const did = k.key === 'ArrowRight' && e ? () => go(by(1).id) : k.key === 'ArrowLeft' && e ? () => go(by(-1).id) : k.key === 'Backspace' ? back : k.key === '/' && single ? () => { setList(true); setTimeout(() => box.current?.focus()); } : k.key === 'Escape' ? () => (list ? setList(false) : closeGuide()) : m === 'yard' ? reset : m === 'focus' ? () => {} : null;
       if (!did) return; k.stopPropagation(); if (k.key.startsWith('Arrow') || k.key === '/' || k.key === 'Backspace') k.preventDefault(); did();
     };
-    window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true);
+    window.addEventListener('keydown', pressed, true); return () => window.removeEventListener('keydown', pressed, true);
   });
   const line = (x: Entry, says?: string) => <li key={x.id}><button type="button" aria-current={x.id === id ? 'page' : undefined} onClick={() => go(x.id)}><Face e={x} size={30} /><span>{x.name}{says && <small>{words(says, coarse(), useGame.getState().own)}</small>}</span></button></li>;
   const set = e && setOf(e.id);

@@ -114,7 +114,7 @@ export interface Blueprint {
 }
 export interface Impact { t: number; from: V3; target: V3; mass: number; flight: number }
 /** A solid that never moves. `as` says what it is drawn as. Left out, it is rock. */
-export interface Box { c: V3; h: V3; as?: 'wall' | 'parapet' | 'tower' | 'keep' | 'court' | 'step' | 'house' | 'abbey' | 'spire' | 'arch'; roof?: string }
+export interface Box { c: V3; h: V3; as?: 'wall' | 'parapet' | 'tower' | 'keep' | 'court' | 'step' | 'house' | 'abbey' | 'spire' | 'arch' | 'tree'; roof?: string }
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Group<T extends Fighter = RaiderType> { t: number; count: number; type?: T; /** the side of the yard they come in on */ from?: 'left' | 'right'; /** whose name the first of them carries */ nameId?: string }
 // A mounted group enters together. Saved mounts can have fewer riders.
@@ -145,12 +145,16 @@ export interface Scenario {
   steep?: number;
   /** the raid is not shown before it comes */
   secret?: true;
+  /** Where earlier raids died, and these raiders will not go again. */
+  refused?: { x: number; z: number }[];
+  /** The first attack is only for show. From second t the others keep off its side. */
+  feint?: { t: number; side: 'left' | 'right' };
   /** Raiders run for an open bell when this many archers can see them. */
   rush?: number;
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
   bell: V3; ring: number; markY: number; // bell = ground point under the bell
   groups: Group<Fighter>[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
-  /** Help that can be sent for, and how many times: six relief knights, or the giant eagle. */
+  /** Help that can be sent for, and how many times: six relief knights, or two giant eagles. */
   calls?: { horn?: number; eagle?: number };
   /** set to false when driving every raider off should not end the run early */
   repel?: boolean;
@@ -183,7 +187,7 @@ export const SPEC: Record<Kind, Spec> = {
   post: { size: [0.4, POST_HEIGHTS[0], 0.4], cost: 4, name: 'Post', pitch: 0.775, mat: 'wood', shape: 'log', blurb: 'Upright log. Ties to the ground and to other wood.' },
   beam: { size: [2.5, 0.3, 0.3], cost: 3, name: 'Beam', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Lies across posts and ties them together.' },
   brace: { size: [2.5, 0.26, 0.26], cost: 3, name: 'Brace', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Slanted log that stops a wall from leaning. It leans on the side you click, so look from behind too.' },
-  merlon: { size: [0.76, 1.12, 0.34], cost: 3, name: 'Timber shield', pitch: 0.78, mat: 'wood', shape: 'board', blurb: 'Upright cover for a wall walk. Tie it down and leave a gap to shoot through.', mass: 40 }, // boards on a frame, not a solid block
+  merlon: { size: [0.76, 1.12, 0.34], cost: 3, name: 'Timber shield', pitch: 0.78, mat: 'wood', shape: 'board', blurb: 'Upright cover for the front edge of a wall walk. Tie it down, with a gap to shoot through and room to stand behind.', mass: 40 }, // boards on a frame, not a solid block
   plank: { size: [2.5, 0.14, 0.9], cost: 4, name: 'Deck', pitch: 2.52, mat: 'wood', shape: 'board', blurb: 'Flat boards for people and engines to stand on.' },
   stone: { size: [0.9, 0.5, 0.5], cost: 6, name: 'Stone', pitch: 0.92, mat: 'stone', shape: 'stone', blurb: 'Cut block. Holds by weight, or with mortar.' },
   block: { size: [1.4, 0.7, 0.7], cost: 14, name: 'Great stone', pitch: 1.42, mat: 'stone', shape: 'stone', blurb: 'Over a tonne. Hard to move and hard to crack.' },
@@ -195,7 +199,7 @@ export const SPEC: Record<Kind, Spec> = {
   ballista: { size: [0.9, 0.9, 1.3], cost: 30, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
   mangonel: { size: [1.1, 0.9, 1.6], cost: 39, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
   rocks: { size: [0.8, 0.45, 0.8], cost: 14, name: 'Rock pile', pitch: 0.9, mat: 'engine', shape: 'engine', blurb: 'Eight rocks for a guard to tip over the edge.' },
-  caltrops: { size: [1.6, 0.06, 1.2], cost: 8, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes. They stop a footman in one step and slow the rest.' },
+  caltrops: { size: [1.6, 0.06, 1.2], cost: 10, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes. They stop a footman in one step and slow the rest.' },
   pit: { size: [1.2, 0.06, 1.2], cost: 16, name: 'Covered pit', pitch: 1.25, mat: 'trap', shape: 'trap', blurb: 'Swallows the first two to step on it.' },
   snare: { size: [0.6, 0.06, 0.6], cost: 6, name: 'Snare', pitch: 0.7, mat: 'trap', shape: 'trap', blurb: 'Holds one raider fast for eight seconds.' },
   oil: { size: [1.8, 0.06, 1.8], cost: 14, name: 'Oil', pitch: 1.85, mat: 'trap', shape: 'trap', blurb: 'Slippery. A fire arrow sets it alight.' },
@@ -219,7 +223,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   crossbow: { cost: 18, name: 'Crossbow', hp: 3, blurb: 'Very slow to load, but well covered from the front by a standing shield. The bolt goes through shields and hits three times as hard as an arrow. Good against captains.' },
   knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
   pikeman: { cost: 16, name: 'Pikeman', hp: 4, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
-  griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Select it in battle and send it anywhere: it flies over walls. On its own it goes to hold a lost tower. It lands on top of raiders, throws them back and stuns them.' },
+  griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies at raiders, lands on top of them and knocks them flat, then goes round with a spear as long as a pike and finishes those who are down. Select it in battle to send it anywhere.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Works in the nearest building with a free place, and hides when raiders get in.' },
 };
 /** Pieces for every mode. Buildings belong to the Long Siege alone. */
@@ -236,7 +240,7 @@ export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';
 // Survival ground traps use the ordinary repair ledger. Full depletion
 // reaches the half-price repair cap. Partial uses cost a share of that cap.
-export const trapCapacity = (kind: Kind) => kind === 'caltrops' ? 10 : kind === 'pit' ? 2 : kind === 'snare' || kind === 'oil' ? 1 : 0;
+export const trapCapacity = (kind: Kind) => kind === 'caltrops' ? 5 : kind === 'pit' ? 2 : kind === 'snare' || kind === 'oil' ? 1 : 0;
 export const trapDepletion = (p: Piece) => {
   const capacity = trapCapacity(p.kind);
   return capacity ? Math.round(Math.min(1, (p.wear ?? 0) * 2) * capacity) / capacity : 0;
@@ -583,6 +587,8 @@ export function hooked(p: Piece, pieces: Piece[], terrain: Box[]) {
       pieces.some(q => rackSupport(q.kind) && !tilted(q) && bears(obb(q)));
   });
 }
+/** Nothing rests on top of a trunk, up in the crown. */
+const inTree = (o: OBB, s: Scenario) => s.terrain.some(t => t.as === 'tree' && overlaps(flat(o), flat(boxObb(t))));
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
 export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' = 'place'): string | null {
   const invalid = cutError(p) || gearIssue(p);
@@ -606,6 +612,7 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   if (trap && !p.mounted && (base > groundUnder(o, s.terrain) + 0.03 || (base > 0.5 && !s.fixed))) return 'Traps go on open ground';
   if (isStairs(p.kind) && base > groundUnder(o, s.terrain) + 0.03) return 'Stairs stand on the ground';
   for (const m of s.moats ?? []) if (overRect(m, o.c, h, 0.03) && !p.mounted && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';
+  if (inTree(o, s)) return 'A tree is in the way';
   for (const t of s.terrain) if (overlaps(o, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) {
     if (q.id === p.id) continue;
@@ -640,6 +647,7 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
   const body: OBB = s.id==='sandbox' && (size>=2 || u.kind==='warg' || u.kind==='zombear')
     ? { c:[u.x,u.y+hh+r+.05,u.z], h:[r,hh+r-.05,r], ax:WORLD }
     : { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };
+  if (inTree(body, s)) return 'A tree is in the way';
   for (const t of s.terrain) if (overlaps(body, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) if (!isTrap(q.kind) && overlaps(body, obb(q))) return `${label(q.id)} is in the way`;
   if (pieces.some(q => SPEC[q.kind].mat === 'engine' && Math.abs(q.y + aabbHalf(obb(q))[1] - u.y) < 0.1 && overlaps(flat(body), flat(obb(q))))) return 'Nobody can stand on an engine';
@@ -649,7 +657,7 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
 }
 const BUILT = (q: Piece) => !q.tree && !q.sling && !q.cargo && !isTrap(q.kind) && SPEC[q.kind].mat !== 'engine';
 /** Ground that came built with the yard counts as castle, except a courtyard floor. */
-const MADE = (t: Box) => !!t.as && t.as !== 'court';
+const MADE = (t: Box) => !!t.as && t.as !== 'court' && t.as !== 'tree';
 /** Defenders fight from the castle: archers on it, guards on it or by a gate, masons beside it. */
 function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
   const built = pieces.filter(BUILT), made = s.terrain.filter(MADE), floor = surfaceAt(u.x, u.z, [], s.terrain.filter(t => !MADE(t))), top = surfaceAt(u.x, u.z, built.filter(q => q.kind !== 'steps' && q.kind !== 'stairs'), s.terrain); // stairs are for climbing, not a post

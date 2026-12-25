@@ -21,6 +21,7 @@ import { zombearBrain } from './zombear.ts';
 import { awaken, golemBrain, heart, vast } from './golem.ts';
 import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
+import { behind, shelter, shows } from './cover.ts';
 import { bonus } from './veterans.ts';
 
 interface Tie { id: string; a: string | null; b: string; p: V3; kind: FastenKind }
@@ -114,21 +115,27 @@ const facing = (us: Units, u: Person, r: number, pick?: (o: Person) => boolean) 
 /** Raiders who could be walked up to: near their own level and not behind a wall. */
 const close = (us: Units, u: Person, r: number) => { const n = us.sim.nav, c = us.cell(u); return us.foe(u, r, o => o.state !== 'retreat' && (gap(o, u) < 1 || (c >= 0 && (n.clear(c, us.cell(o), u.size) || (o.mem.job === 'sack' && us.war.at(o) === us.war.at(u)))))); };
 
+/** At their post or a step from it with no orders to go elsewhere: free to look for cover there. */
+const free = (us: Units, u: Person) => !called(us, u) && !u.mem.march && Math.hypot(u.x - u.home[0], u.z - u.home[2]) < 1.2;
 // ---- archers ----
 function archer(us: Units, u: Person, due: boolean) {
   const S = us.sim, t = S.tick, near = facing(us, u, 1.35); if (near) { u.mem.mark = null; job(us, u, 'fight', 'fight', `Fighting off ${us.name(near)}`); return strike(us, u, near); }
   if (u.mem.march || (called(us, u) && !us.perched(u))) { if (due && post(us, u, 'On watch')) { u.mem.mark = null; return; } if (u.mem.job === 'post' && u.state === 'return') return; }
   if (due && (t + u.i * 7) % 30 < 6) mark(us, u);
+  if (u.type === 'crossbow' && typeof u.mem.wound === 'number' && free(us, u)) {
+    const o = us.find(u.mem.mark as string), kicks = t - Number(u.mem.loosed) < SPAN.aim * (SPAN.kick - .55) * HZ;
+    if (shelter(us, u, u.home, o?.id ?? '', o ? [o.x, heart(o) + 0.15, o.z] : null, true) && !kicks && !behind(u)) return job(us, u, 'shoot', 'shoot', 'Getting behind cover');
+  }
   if (u.type === 'crossbow' && reload(us, u)) { const o = us.find(u.mem.mark as string); if (o) u.face = [o.x, heart(o) + 0.15, o.z]; if (u.goal) us.go(u, null); return job(us, u, 'shoot', 'shoot', 'Winding the crossbow'); }
-  const m = u.mem.mark as string | null; if (!m) { if (due) { u.face = null; post(us, u, 'Watching the yard'); } return; }
+  const m = u.mem.mark as string | null; if (!m) { if (free(us, u) && shelter(us, u, u.home, '', null)) return job(us, u, 'post', 'guard', 'Keeping behind cover'); if (due) { u.face = null; post(us, u, 'Watching the yard'); } return; }
   const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? SPAN.aim : 2.88) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && u.type === 'archer' ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
-  if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, heart(f) + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
+  if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, heart(f) + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); if (!free(us, u) || !shelter(us, u, u.home, m, at)) us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
   us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))); if (us.loose(u, at, f && !f.climb ? f : null, (0.023 + d * 0.0003) * (1 - 0.06 * up), fire) && u.type === 'crossbow') loosed(us, u); });
 }
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);
 function mark(us: Units, u: Person) {
-  const S = us.sim, eye = us.eye(u), range = (REACH + (u.type === 'archer' ? bonus(u.career,2) : 0) + Math.min(4, Math.max(0, u.y - 0.9))) * (1 - 0.35 * S.weather.rain), list: { id: string; s: number; p: V3; why: string }[] = [];
+  const S = us.sim, eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = (REACH + (u.type === 'archer' ? bonus(u.career,2) : 0) + Math.min(4, Math.max(0, u.y - 0.9))) * (1 - 0.35 * S.weather.rain), list: { id: string; s: number; p: V3; why: string }[] = [];
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
     if ((o.type === 'captain' && u.type !== 'crossbow') || unseen(o, u)) continue;
@@ -146,9 +153,11 @@ function mark(us: Units, u: Person) {
 }
 
 // ---- guards ----
+/** A guard posted at a lever, a release cord or a rack of logs stays by it rather than step away to hide. */
+const tends = (us: Units, u: Person) => us.sim.machines.near(u.home) || us.sim.rigging.near(u.home) || us.sim.traps.near(u.home);
 function guard(us: Units, u: Person, due: boolean) {
   const S = us.sim, t = S.tick, back = called(us, u), perched = us.perched(u);
-  if (due) decide();
+  if (due) decide(); else if (u.mem.nook && u.mem.job === 'post' && free(us, u) && !tends(us, u)) shelter(us, u, u.home, '', null);
   const j = u.mem.job;
   if (j === 'fight') {
     const f = us.find(u.mem.foe as string);
@@ -188,7 +197,9 @@ function guard(us: Units, u: Person, due: boolean) {
         const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.1 && (fresh || !u.goal || gap(u.goal, { x: p[0], z: p[2] }) > 3.5)) { const c = us.war.beside(u, e.b, side(us, u, e.b), c => us.war.comp[c] === us.war.at(u)); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Sallying out', 0.5); else walk(us, u, q[0], q[2], 0.8, 'Sallying out', 0.5); } return;
       }
     }
-    if (!back && u.type !== 'zombie' && u.mem.form == null && man(us, u)) return; post(us, u, 'Holding this spot');
+    if (!back && u.type !== 'zombie' && u.mem.form == null && man(us, u)) return;
+    if (!u.engine && u.mem.form == null && free(us, u) && !tends(us, u) && shelter(us, u, u.home, '', null)) { if (u.goal) us.go(u, null); return job(us, u, 'post', 'guard', 'Keeping behind cover'); }
+    post(us, u, 'Holding this spot');
   }
 }
 /** The nearest free footing on their own side from which the top of a ladder can be pushed, or -1. */
