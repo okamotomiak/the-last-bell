@@ -1,7 +1,7 @@
 // How the reinforcements hold themselves: poses that nobody else in the game has. Each is worked out from the recorded act and the
 // moment in it, so a jump in the replay shows the same. setPose calls this once the ordinary pose is laid out.
 import { ANIM } from '../../sim/tune.ts';
-import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GE, GX, GY, GZ, GP, GW, GO, GR, GL, GS, GB, SX, SZ, WL, ST, PR, PL, RA, LA, sway } from './people.ts';
+import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GE, GX, GY, GZ, GP, GW, GO, GR, GL, GS, GB, SX, SZ, WL, ST, PR, PL, RA, LA, WR, sway } from './people.ts';
 import { hung, type Beset } from './wings.ts';
 import { IDLE } from './giant-data.ts';
 import { club, clubs, shoulders as bearsClub } from './clubwork.ts';
@@ -109,10 +109,12 @@ const pace = (gait: number, amp: number, long: number, bend: number) => { const 
 function entering(p: number) {
   if (Math.abs(p - .5) < .015) return grip(-.4, .72, .12, 1.42, 0, 0, 1, 0); // down on a knee at the rim, waiting: the pick head down at his side, as he will take it in
   const back = () => { PICK_HAFT[1] = .1; grip(-.4, .98 + J[HY], .12, 1.42, 0, 0, 1, 0); };
-  if (p > .975) { arm(false, 2.1, 1.7, .25); J[TP] = .5; J[HP] = .25; J[TY] = .35; return back(); } // out again: low, turned from the heat, a forearm over his eyes
-  if (p > .5) { // the first man: a hand on the rim, then over he goes, head first toward the wall, and his boots follow him in
-    const u = (p - .52) / .44, on = seg(u, 0, .22), dive = seg(u, .22, .62);
-    arm(false, .55 + 1.4 * dive, .5 - .3 * dive, .95 - .65 * dive); J[HY] = -.16 * on - .2 * dive; J[TP] = .3 * on + 1.25 * dive; J[HP] = .15 * on - .35 * dive; legs(mix(-.4 * on, .35, dive), mix(.9 * on, 1.5, dive), mix(-.6 * on, .65, dive), mix(1.1 * on, .9, dive)); return back();
+  if (p > .975) { const q = (p - .976) / .023, start = Math.sin(Math.PI * seg(q, 0, .45)) /* he starts back from it, then hunches under the arm */; arm(false, 2.1, 1.7 - .3 * start, .25 + .4 * start); J[TP] = .5 - .8 * start; J[HP] = .25 - .35 * start; J[TY] = .35; J[HY] = -.12 * seg(q, .2, .6); legs(-.45 * start, .5 * start + .25 * seg(q, .2, .6), .35 * start, .3 * start + .25 * seg(q, .2, .6)); return back(); } // out again: low, turned from the heat, a forearm over his eyes
+  if (p > .5) { // the first man: a hand on the rim and he takes his weight on it, lets his legs down, then the rest of him after: the hand stays on the rim as
+    // long as it can, so it comes up past his shoulder as he sinks, and his head and lamp are the last to go
+    const u = (p - .52) / .44, on = seg(u, 0, .22), low = seg(u, .27, .55), last = seg(u, .69, 1);
+    arm(false, .5 + .5 * low + .6 * last, .55 - .25 * low, .9 + .75 * low + .5 * last); J[TP] = .34 * on - .24 * low + .1 * last; J[HP] = .12 * on - .3 * last; J[TR] = .1 * on * (1 - last); J[HY] = -.14 * on;
+    legs(-.5 * on - .5 * low + .7 * last, .9 * on + .5 * low - .9 * last, -.3 * on - .2 * low + .2 * last, .5 * on + .9 * low - .6 * last); return back();
   }
   // the second: sits on the lip with his shins down the hole and a hand planted beside him, then slides off; the hand stays on the lip as he goes
   const u = (p - .02) / .44, sit = seg(u, .02, .21), other = seg(u, .06, .25), over = seg(u, .2, .4), drop = seg(u, .4, .85), step = (1 - sit) * Math.sin(u * 20);
@@ -131,6 +133,9 @@ function sapper(code: number, p: number, gait: number, amp: number) {
     legs(.3, .35 + .3 * low, -.5 - .2 * low, .5 + .35 * low); J[LA] = -J[LH] - J[LK]; J[RA] = -.8 * (J[RH] + J[RK]);
     return grip(-.3, 1.02 + .5 * up - .46 * low + .07 * heave, .36 - .03 * up + .16 * low, -.25 - 1.2 * up + 1.15 * low - .35 * heave, .12 * (1 - low));
   }
+  if (code === ANIM.capture) { // the wall is down: he punches the air, drawing the fist down to his shoulder and driving it up again, knees and all
+    const up = seg(p, .1, .42) * (1 - seg(p, .62, .95)); arm(false, 1.5 + 1.35 * up, 2 - 1.8 * up, .5); arm(true, 1.2 + .9 * up, 1.7 - 1.1 * up, .45); J[TP] = .12 - .26 * up; J[HP] = .05 - .25 * up; J[TY] = .25 * up - .1; J[HY] = -.14 * (1 - up); return legs(-.35 * (1 - up), .55 * (1 - up) + .1, -.2 * (1 - up), .45 * (1 - up) + .1);
+  }
   if (code !== ANIM.strike) return;
   // Feet wide, he takes the pick back past his right shoulder with a turn of the hips, and it comes round and down across him in one slanting arc: hips, then shoulders, then hands.
   // The point bites into the notch at his belt, springs back a little and sits; he works the haft up and down and wrenches it free with his back.
@@ -142,6 +147,13 @@ function sapper(code: number, p: number, gait: number, amp: number) {
   arcs(turn); const w = Math.max(stuck, 0); J[GX] = mix(-.02 - .2 * up, .05, w); J[GY] = mix(1.02 + .22 * up, biteAt() - .14, w) + .05 * tug - .05 * rock; J[GZ] = mix(.32 - .22 * up, far - .925, w) - .1 * tug + .045 * rock; J[GR] = J[GL] = 1;
   J[LA] = -J[LH] - J[LK]; J[RA] = -mix(.6, 1, up) * (J[RH] + J[RK]); // the lead boot flat; the rear heel goes down as he loads it, and he drives off the ball of that foot
   sway(lean);
+}
+// moment of the blow (see FILLING in sapping.ts, it lands at .7, and the eased arm is there by .75), right arm forward, elbow, trunk forward, to the right, head, wrist
+const DRIVE = [[0, .18, 1.3, .52, .12, .3, 1.15], [.12, 1.1, 1.2, .46, .06, .3, .5], [.4, 2.75, 1.25, .12, -.3, .42, -.2], [.54, 3, 1.3, .04, -.34, .45, -.35], [.7, .18, 1.3, .52, .12, .3, 1.15], [1, .18, 1.3, .52, .12, .3, 1.15]] as const;
+/** A mason drives a stone home: down on one knee, the free hand on the work, the hammer from over his head on to the top of it, where it stays a moment. */
+function drivesHome(p: number) {
+  const k = (i: number) => keys(DRIVE, p, i); J[TP] = k(3); J[TY] = k(4); J[HP] = k(5) - .2; J[TR] = 0; J[HW] = 0; J[HY] = -.3; J[ST] = -.07; J[WR] = k(6);
+  legs(-.05, 1.89, -1.55, 1.55); arm(true, k(1), k(2), .12 + .3 * seg(k(1), 1.2, 2.6)); arm(false, .75, .25, .22);
 }
 /** Running she drives with her arms, bent at the elbow, each against the leg of its side: what everybody's arms do, only much more of it. The shoulders go round with them, the face does not. */
 function drives(by: number) { for (const [x, e, z] of [[RX, RE, -.12], [LX, LE, .12]]) { const s = J[x] + .07; J[x] += (3.1 * s - .06) * by; J[e] += (-.25 + .9 * s) * by; J[x === RX ? RZ : LZ] = mix(J[x === RX ? RZ : LZ], z, by); } const turn = .2 * (J[LX] - J[RX]) * by; J[TY] += turn; J[HW] -= .8 * turn; }
@@ -229,7 +241,7 @@ export function ducks(b: Beset, code: number, time: number, seed: number, rides 
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);
   if (type === 'pikeman') pike(code, p, gait, amp, time, seed); else if (type === 'crossbow') crossbow(code, p, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
-  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
+  else if (type === 'mason') { if (code === ANIM.work) drivesHome(p); } else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
 }
 /** Reads a row of [moment, values…] at `p`, easing from one to the next. */
 const keys = (rows: readonly (readonly number[])[], p: number, i: number) => { let k = 0; while (k < rows.length - 2 && p > rows[k + 1][0]) k++; return mix(rows[k][i], rows[k + 1][i], seg(p, rows[k][0], rows[k + 1][0])); };

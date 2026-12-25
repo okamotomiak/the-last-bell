@@ -131,9 +131,9 @@ export class LadderGrips {
   // The collision ladder goes straight from chest height to its ground
   // pivot. Follow a carrier's shoulder through that handoff instead. Find
   // the last horizontal sample so replay seeks use the same arc.
-  private raise(r: Recording, slot: number, rails: Rails, tick: number, fi: number) {
+  private raise(r: Recording, idx: Index, slot: number, rails: Rails, tick: number, fi: number) {
     const o = slot * STRIDE, frames = r.frames;
-    for (let i = Math.min(fi + 1, frames.length - 1); i > 0 && tick - frames[i].tick < (r.scenario.moats?.length ? 250 : 120); i--) {
+    for (let i = Math.min(fi + 1, frames.length - 1); i > 0 && tick - frames[i].tick < (r.scenario.moats?.length ? 250 : 170); i--) {
       const a = frames[i - 1], b = frames[i];
       if (slot >= a.n || slot >= b.n) return;
       const change = b.xf[o + 1] - a.xf[o + 1];
@@ -145,7 +145,9 @@ export class LadderGrips {
       rotation.fromArray(sample, 3);
       normal.set(0, 1, 0).applyQuaternion(rotation);
       if (normal.y < .035 || normal.y > .12) return;
-      const u = (tick - a.tick) / 108;
+      // One just brought over a wall goes up in the time the sim takes over it.
+      const over = idx.raiders.some(m => idx.note(m.id, a.tick - 240)?.reason?.startsWith('Taking'));
+      const u = (tick - a.tick) / (over ? 150 : 108);
       if (u < 0 || u >= 1) return;
       // Feed the ladder forward over their heads before planting it.
       // Following the collision box directly would swing through the lead
@@ -164,6 +166,20 @@ export class LadderGrips {
       const half = rails.length / 2;
       foot.setFromMatrixPosition(rails.frame).addScaledVector(normal, -half);
       const pitch = Math.atan2(normal.y, normal.dot(facing));
+      // Just brought over a wall, its two stand clear to either side of it: it goes straight from their shoulders on to the
+      // wall, the heel coming down as the head goes up, and is never out of their reach.
+      if (over) {
+        // (as it will stand: the recorded one goes up past upright on the way)
+        const last = frameAt(r, a.tick + 180); pose(r, slot, r.frames[last].tick, last, sample);
+        normal.set(0, 1, 0).applyQuaternion(rotation.fromArray(sample, 3)); foot.fromArray(sample).addScaledVector(normal, -half);
+        center.addScaledVector(along, -half).lerp(foot, ease(u / .8));
+        along.lerp(normal, ease((u - .15) / .8)).normalize();
+        center.addScaledVector(along, half);
+        right.crossVectors(up, along).normalize();
+        rails.frame.makeBasis(right, along, normal.crossVectors(right, along)).setPosition(center);
+        rails.raising = true;
+        return;
+      }
       const slide = ease(u / .53), plant = ease((u - .38) / .54);
       const angle = pitch * ease((u - .29) / .64);
       along.lerp(facing, slide).normalize().multiplyScalar(Math.cos(angle)).setY(Math.sin(angle));
@@ -388,7 +404,7 @@ export class LadderGrips {
       rails.slope = 0;
       rails.raising = false;
       const planted = idx.impact(b.id, tick);
-      if (!b.parent && !planted) this.raise(r, b.slot, rails, tick, fi);
+      if (!b.parent && !planted) this.raise(r, idx, b.slot, rails, tick, fi);
       // The collision box keeps a slight pitch even over level water. Rest
       // both ends on the banks and use this same frame for the soles below.
       along.setFromMatrixColumn(rails.frame, 1);

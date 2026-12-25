@@ -1509,10 +1509,14 @@ const long = (L: (typeof look)[string]) => L.bow ? -PI / 2 : L.right === 'axe' ?
 /** How far down what lands on them presses them: a rock all but to the ground. */
 const flatness = (f: Fate) => f.slow === ROCK ? Math.min(.82, f.flat! * 1.2) : f.flat!;
 const sided = (f: Fate, limb: 'legL' | 'legR' | 'armL' | 'armR', s: number) => f.slow === ROCK || limb.startsWith('leg') && f.broken![limb] === f.landed ? s : 0;
+/** Where what he has in hand is: on its way to or from his back, or in the hand. A mason takes his hammer straight up in his hand. */
+function heldAt(type: string, L: Parameters<typeof onBack>[2], slung: number, code: number, hand: THREE.Matrix4, low: { drawn?(hand: THREE.Matrix4): THREE.Matrix4 | null | undefined } | null | undefined) {
+  return slung && code !== ANIM.repair && !(type === 'mason' && code === ANIM.work) ? onBack(M3, type, L, slung, hand) : low?.drawn?.(hand) ?? hand;
+}
 /** Where a slung hammer is drawn: nowhere while both hands push an engine, at his belt, head up, while they hold a stone. Out here to keep draw small. */
 function stowedAt(right: string, slung: number, code: number, carries: string, lying: { old?: unknown } | null | undefined, arms: THREE.Matrix4) {
   if (lying?.old) return null; const at = lying ? HR : arms;
-  return !slung || right !== 'hammer' ? at : code === ANIM.push ? null : code === ANIM.repair && carries ? joint(M3, PV, -.25, -.22, .02, -PI / 2) : at;
+  return !slung || right !== 'hammer' || code === ANIM.work ? at : code === ANIM.push ? null : code === ANIM.repair && carries ? joint(M3, PV, -.25, -.22, .02, -PI / 2) : at;
 }
 export class PeopleArt {
   readonly blood = new BloodHistory();
@@ -2007,9 +2011,9 @@ export class PeopleArt {
     const ticks = tick ? Math.abs(tick - w.seen) : dt * 60, secs = ticks / 60;
     if (this.recorded) feet = this.faces(feet, w, type, code, prog, ticks, flop, !lift && !bar && !job && !fate, !!duel);
     // whatever weighs on them, they go down before it and lie flat, and only then are they pressed
-    const squash = fate?.flat ? type === 'warg' ? 1 : clamp((1 - this.over / (LYING * scale)) / fate.flat, 0, 1) * ease((tick - (fate.pressed ?? -9)) / 9) : 0;
+    const squash = fate?.flat ? type === 'warg' ? 1 : clamp((1 - this.over / (LYING * scale)) / fate.flat, 0, 1) * ease((tick - (fate.pressed ?? -9)) / (fate.slow === ROCK ? 4 /* a rock gives him no time */ : 9)) : 0;
     if (fate && floor !== undefined && type !== 'warg') feet = fate.flat ? this.laid(feet, floor, fate, scale) : this.felled(feet, floor, fate, scale);
-    const root = feet; if (fate?.flat && floor !== undefined) { const on = tick - fate.tick - (fate.slow ?? 0); feet = this.pressed(feet, floor, squash * flatness(fate) * (ease(on / 10) + .16 * Math.sin(PI * clamp((on - 4) / 16, 0, 1)))); }
+    const root = feet; if (fate?.flat && floor !== undefined) { const on = tick - fate.tick - (fate.slow ?? 0); feet = this.pressed(feet, floor, squash * flatness(fate) * (ease(on / (fate.slow === ROCK ? 5 : 10)) + .16 * Math.sin(PI * clamp((on - 4) / 16, 0, 1)))); }
     this.mine = this.rehearsing ? '' : owner ?? '';
     this.blood.select(this.gore && !pen.ghost ? owner ?? '' : '',seed);
     this.torch = this.brand = null;
@@ -2546,7 +2550,7 @@ export class PeopleArt {
       O.setFromMatrixPosition(HR).sub(T.set(0, 0, L.right === 'spear' ? P[GS] : 0).applyMatrix4(GM));
       GM.setPosition(O.add(T.setFromMatrixPosition(GM)));
     }
-    const arms = w.slung && code !== ANIM.repair ? onBack(M3, type, L, w.slung, inGrip ? GM : HR) : this.low?.drawn?.(inGrip ? GM : HR) ?? (inGrip ? GM : HR);
+    const arms = heldAt(type, L, w.slung, code, inGrip ? GM : HR, this.low);
     if (this.lost) this.letGo(L.bow ? HL : arms, this.lost.fate, K, 71, 0, long(L), 0, this.lost.gone);
     if (cutting) {
       // A short descending stroke. Orient from the body, not the bent wrist,

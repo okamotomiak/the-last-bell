@@ -17,8 +17,8 @@ const HELP = .6, CREW = 2;
 /** In ticks. For how long before the ground gives way what stands over it sags and leans; and after, how long the diggers shy from it and then cheer. */
 const SAG = 40, SHY = 60, CHEER = 150;
 /** A mason at a hole, in ticks: each beat he lays down his hammer, takes a stone from behind him, turns and lays it in the break (`set`), then
- *  knocks it firm with a blow every `blow`. The view reads the same numbers. */
-export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24 } as const;
+ *  drives it home with two blows from over his head, each `blow` long and striking `lands` into it. The view reads the same numbers. */
+export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24, lands: 18 } as const;
 /** How far to the side the second man stands, how long after the first he follows, and how long before the fire is through they climb out,
  *  early enough to be running clear before the flames reach the mouth (see holes.ts). */
 const BESIDE = 1.15, FOLLOW = 36, OUT = 140;
@@ -85,7 +85,7 @@ export class Saps {
     const us = this.us, S = us.sim, t = S.tick, m = u.mem, h = m.hole ? this.list.find(k => k.id === m.hole) : undefined;
     const since = t - Number(m.fellAt ?? -1e9); if (since < CHEER && u.state !== 'retreat' && !us.foe(u, 1.5, o => o.state !== 'retreat' && !us.perched(o))) { // a forearm up while it comes down, then the pick in the air, and only then in
       const x = Number(m.clearX), z = Number(m.clearZ); if (gap(u, x, z) > .35 && since < SHY) { u.face = null; u.pose = 0; us.go(u, { x, z, r: .2, why: 'Getting clear of the fall' }, {}); return true; } // off the mouth first: nobody cheers on thin air
-      us.root(u); u.face = [Number(m.sawX), u.y, Number(m.sawZ)]; u.pose = since < SHY ? ANIM.repair : ANIM.capture /* both arms up */; u.poseT = .99; return true; }
+      us.root(u); u.face = [Number(m.sawX), u.y, Number(m.sawZ)]; u.pose = since < SHY ? ANIM.repair : ANIM.capture /* he pumps the air, each to his own time */; u.poseT = since < SHY ? .976 + .023 * since / SHY /* he starts back from it: see reinforcePoses.ts */ : (t + u.i * 17) % 40 / 40; return true; }
     if (m.hole && (!h || h.done)) { m.hole = null; m.dug = 1; return false; }
     if (!h) {
       if (m.dug || u.engine || t < Number(m.look ?? 0) || us.high(u)) return false; m.look = t + 60 + u.seed % 20;
@@ -125,7 +125,7 @@ export class Saps {
     // sideways on to the wall, so that neither his head nor his hammer is in it; for the next stone he turns his back to the wall
     const k = (t - Number(u.mem.fillFrom)) % FILLING.beat, dx = (h.to[0] - h.at[0]) / h.long, dz = (h.to[2] - h.at[2]) / h.long, pit: V3 = [u.x + dz, h.at[1], u.z - dx];
     u.pose = ANIM.repair; u.face = k < FILLING.turn ? [u.x + dx, h.at[1], u.z + dz] : pit;
-    if (k >= FILLING.set) { const j = (k - FILLING.set) % FILLING.blow, up = FILLING.blow - 8, swing = j < up ? .5 * j / up : .5 + .5 * (j - up) / 8; u.poseT = (swing + .5) % 1 / 2; } // slowly up, and down hard
+    if (k >= FILLING.set) { u.pose = ANIM.work; u.poseT = (k - FILLING.set) % FILLING.blow / FILLING.blow; } // hammering: see reinforcePoses.ts
     if (Math.floor(h.fill / 40) > Math.floor(was / 40)) this.tell(h, 'fill', u.id, '', gap(u, h.at[0], h.at[2]) < 1.6 ? h.at : [u.x + dz * .78, h.at[1], u.z - dx * .78] /* beside him, not under his boots */, {}, Math.max(0, 1 - h.fill / SAP.fill));
     if (h.fill < SAP.fill) return false; this.close(h, u.id, 'filled'); u.face = pit; u.pose = 0; u.mem.admire = t + 3 * HZ; /* he gets up and looks at it */ return true; }
   private beyond(h: Hole, i: number): [number, number] { const dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long, o = i % 2 ? .45 : -.45; return [h.at[0] + dx * 1.6 + dz * o, h.at[2] + dz * 1.6 - dx * o] /* clear of the flames at the mouth */; }
@@ -160,7 +160,7 @@ export class Saps {
         // in over the rim by stages (see ENTER), and only then along the gallery
         const since = t - Number(u.mem.went), y = h.at[1] + u.hh + u.r + .03, ease = (a: number, b: number) => { const q = Math.max(0, Math.min(1, (since - a) / (b - a))); return q * q * (3 - 2 * q); };
         if (since < SAP.down) {
-          if (u.mem.seatX === null) { const q = ease(ENTER.duck, SAP.down); u.b.rb.setTranslation({ x: h.at[0] + (h.to[0] - h.at[0]) / h.long * .25 * q /* head first toward the wall, not straight down like a lift */, y: y - ENTER.sunk - 1.1 * q, z: h.at[2] + (h.to[2] - h.at[2]) / h.long * .25 * q }, true); return; }
+          if (u.mem.seatX === null) { const q = .4 * ease(ENTER.duck, ENTER.duck + 12) + .6 * ease(ENTER.duck + 20, SAP.down) /* he lets himself down on to a rung, finds the next and goes */, on = ease(ENTER.duck, SAP.down); u.b.rb.setTranslation({ x: h.at[0] + (h.to[0] - h.at[0]) / h.long * .2 * on, y: y - ENTER.sunk - 1.1 * q, z: h.at[2] + (h.to[2] - h.at[2]) / h.long * .2 * on }, true); return; }
           const on = ease(0, ENTER.seat), slide = ease(ENTER.drop - 4, ENTER.drop + 12) /* off the lip first, */, q = Math.max(0, Math.min(1, (since - ENTER.drop) / (SAP.down - ENTER.drop))) /* and falling ever faster */, sx = Number(u.mem.seatX), sz = Number(u.mem.seatZ), x = Number(u.mem.fromX) + (sx - Number(u.mem.fromX)) * on, z = Number(u.mem.fromZ) + (sz - Number(u.mem.fromZ)) * on;
           u.b.rb.setTranslation({ x: x + (h.at[0] - sx) * slide, y: y - 1.15 * q * q, z: z + (h.at[2] - sz) * slide }, true); return;
         }

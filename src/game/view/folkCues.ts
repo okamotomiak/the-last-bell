@@ -66,11 +66,11 @@ export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
       if (!idx.raiders.some(x => x.type === 'crew' && x.slot < b.slot && alive(x, tick) && idx.note(x.id, tick)?.reason === note.reason)) { set('load', 60); act.u = u; } // one of them
     }
   } else if (type === 'mason') {
-    if (doing === ANIM.repair && note?.reason === 'Filling in the hole') {
+    if ((doing === ANIM.repair || doing === ANIM.work) && note?.reason === 'Filling in the hole') {
       const k = (tick - fillingSince(r, b.id, tick)) % FILLING.beat;
       // the clip's u: under .1 his hands are empty, at .1 they are on the stone where it lies, at .4 he stands with it. Laid the way it was lifted.
       if (k < FILLING.set) { set('stone', k, FILLING.set); act.u = k < 12 ? .09 * k / 12 : k < 18 ? .101 : k < 38 ? .1 + .34 * (k - 18) / 20 : k < 46 ? .44 : k < 58 ? .44 - .34 * (k - 46) / 12 : k < 64 ? .099 /* still bent, to take up the hammer */ : .099 * (FILLING.set - k) / 8; }
-      else act.since = 600; /* down on a knee with the hammer */ return; }
+      return; /* and then the hammer: see reinforcePoses.ts */ }
     if (doing === ANIM.repair && note?.state === 'repair') {
       // He looks his work over every second and is told the same again.
       const told = idx.notes.get(b.id)!; let k = told.indexOf(note), from = note.tick; while (k > 0 && (told[k - 1].reason === note.reason || told[k - 1].reason.startsWith('Going to repair') && told[k - 2]?.reason === note.reason)) if (told[--k].reason === note.reason) from = told[k].tick;

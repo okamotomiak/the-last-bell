@@ -132,8 +132,8 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     if (victim !== 'troll' && victim !== 'zombear' && w.part !== 'head' && !(by?.kind === 'boulder' && (f.off || f.burst))) f.flat = (deck ? 0.7 : 0.56) + (deck ? 0.12 : 0.2) * r(2);
     if (f.flat) f.slow = deck ? 0 : by?.kind === 'log' ? 6 : 2;
     if (!f.burst && r(3) < 0.4) f.neck = t;
-    // a rock on the head snaps it there and then. Under a weight it goes once the body is down, where it can be seen, and under a deck once that has them down
-    if (f.neck !== undefined) f.neck = t + (w.part === 'head' ? 1 /* as it strikes */ : deck ? 4 : 24);
+    // a rock on the head leaves him standing a moment before the neck gives. Under a weight it goes once the body is down, where it can be seen, and under a deck once that has them down
+    if (f.neck !== undefined) f.neck = t + (w.part === 'head' ? 36 /* he stays up on it, and then it gives: HELD in deaths.ts */ : deck ? 4 : 24);
     if (w.part !== 'head') snap(0.5);
   } else if (w.how === 'blow' && club) {
     f.flung = true;
@@ -184,8 +184,8 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   if (deck && f.flat) f.cues.push([t + 1, 'crush', 1.2, 0.62], [t + 3, 'bone', 0.9, 0.7], [t + 5, 'clash', 0.5, 0.55]);
   // a stump is heard as it pumps
   if (parted(f) && !f.half && !f.flat && !f.maul) f.cues.push(...pumps(f.tick));
-  // and once more at the last jerk of a head knocked over, where it is seen: see snapped in deaths.ts
-  if (f.neck !== undefined) { f.cues.push([f.neck, 'neck', w.part === 'head' ? 1 : 0.8]); if (w.part === 'head' && !f.maul) f.cues.push([f.neck, 'snap', 0.6, 1.5], [f.neck + 26, 'neck', 1, 0.88], [f.neck + 26, 'bone', 0.62, 1.35]); }
+  // and a knock on the head is heard apart from the neck that gives after it: see snapped in deaths.ts
+  if (f.neck !== undefined) { f.cues.push([f.neck, 'neck', w.part === 'head' ? 1 : 0.8]); if (w.part === 'head' && !f.maul) { f.cues.push([f.neck, 'snap', 0.6, 1.5]); if (f.neck > t + 20) f.cues.push([t, 'knock', 0.7, 0.9]); } }
   const n = Object.values(f.broken).filter(Number.isFinite).length; if (n && !f.maul && !f.flat && !f.hung /* the log is heard once for each of them */) f.cues.push([t + 9, 'bone', 0.75]); if (n > 2 && !f.flat && !f.hung) f.cues.push([t + 16, 'bone', 0.6, 0.86]);
   // they hold it up a while: all that is heard of the blow is wood on helmets and shields, and the rest comes when it has them down
   if (deck && f.flat) { f.falls = f.cues.map(([at, ...c]) => [at - t, ...c]); f.cues = [[t, 'slam', .5, .95], [t, 'knock', .8, .62], [t + 1, 'clash', .4, .7]]; if (f.neck !== undefined) f.neck = Infinity; }

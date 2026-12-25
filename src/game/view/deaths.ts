@@ -34,8 +34,7 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   const upright = weight * seg(Math.abs(e[5]), .03, .71); if (upright <= 0) return;
   // a knock to the head that has not broken the neck through yet: he stays up on it until the second crack, and only then drops
   if (skull === 'reels') { dying(e, Math.max(0, t - HELD), type, seed, w, weight, 'neck', held); stagger(t, upright * seg(t, 0, .03) * (1 - seg(t, HELD + .02, HELD + .14)));
-    // the second crack takes one leg first, so that he goes over on his side and does not fold into a crouch
-    const gone = upright * seg(t, HELD + .02, HELD + .14) * (1 - seg(t, HELD + .5, HELD + .9)); J[RK] += 1.2 * gone; J[RH] -= .55 * gone; J[LK] += .25 * gone; return; }
+    return; }
   const r = (i: number) => hash(Math.round(seed * 9973), i), part = w?.part ?? 'body', how = w?.how ?? 'cut', behind = skull !== 'under' && Math.cos(w?.yaw ?? Math.PI) > .35, arrow = how === 'arrow' || how === 'bolt';
   // how far it has tipped forwards already, and sideways
   const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), limp = (part === 'head' || skull === 'gone') && !hulk(type), dead = type === 'zombie';
@@ -90,15 +89,15 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
     ground with the shins behind them, and from there he goes over without a stop: the back bends and the head hangs, the shoulders go ahead of the slow capsule the way it is tipping, and
     the knees stay where they are until he is nearly down. `first` is the thigh in ROW that goes first, `late` how long the legs still lock. */
 /** Seconds he is still on his feet after such a knock: when the second crack is heard, see fateOf in gore.ts. */
-export const HELD = 26 / 60;
-/** Two heavy steps to catch himself, knees soft, a hand clapped to the neck and the other arm flung out. At the second crack everything jolts. */
+export const HELD = 36 / 60;
+/** He stands on it: the head is still upright, one foot steps back to catch him, and a hand comes up towards the side of his neck. It never gets there: the neck gives. */
 function stagger(t: number, k: number) {
-  if (k <= 0) return; const one = Math.sin(Math.PI * clamp((t - .02) / .19, 0, 1)), two = Math.sin(Math.PI * clamp((t - .22) / .19, 0, 1)), hand = seg(t, .08, .24), whip = Math.sin(Math.PI * clamp(t / .14, 0, 1)), jolt = seg(t, HELD - .02, HELD + .04);
+  if (k <= 0) return; const step = Math.sin(Math.PI * clamp((t - .03) / .24, 0, 1)), stood = seg(t, .03, .27), hand = seg(t, .14, HELD), rocked = Math.sin(Math.PI * clamp(t / .3, 0, 1)), dazed = Math.sin(Math.PI * clamp((t - .2) / (HELD - .2), 0, 1));
   const set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
-  set(HY, -.09 - .05 * (one + two)); set(TP, -.34 * whip + .2 * seg(t, .12, .3) - .3 * jolt); set(TR, .2 * Math.sin(t * 15) * (1 - jolt)); set(HP, .15 * hand);
-  set(LH, -.12 - .85 * one + .25 * two); set(LK, .25 + 1.15 * one); set(RH, -.12 - .85 * two + .25 * one); set(RK, .25 + 1.15 * two + .25 * jolt);
-  set(LX, mix(-.3, -1.6, hand)); set(LZ, mix(.5, -.06, hand) + .9 * jolt); set(LE, mix(-.5, -2.65, hand) + 2.2 * jolt); set(LY, -.95 * hand * (1 - jolt));
-  set(RX, -.55 - .5 * one + .4 * jolt); set(RZ, -1.15 + .3 * two - .3 * jolt); set(RE, -.45 - .4 * two); set(RY, 0);
+  set(HY, -.04 - .05 * rocked - .03 * dazed); set(TP, -.16 * rocked + .06 * dazed); set(TR, .09 * dazed); set(HP, -.12 * rocked);
+  set(LH, -.1); set(LK, .14 + .1 * rocked); set(RH, -.1 + .38 * stood - .2 * step); set(RK, .14 + .65 * step);
+  set(LX, mix(-.2, -.95, hand)); set(LZ, mix(.3, .12, hand)); set(LE, mix(-.35, -2.05, hand)); set(LY, -.8 * hand);
+  set(RX, -.2 - .3 * rocked); set(RZ, -.25 - .55 * rocked); set(RE, -.4); set(RY, 0);
 }
 function kneel(e: ArrayLike<number>, t: number, r: (i: number) => number, limp: boolean, late: number, first: number, upright: number) {
   const up = e[5] / Math.hypot(e[4], e[5], e[6]), low = 1 - seg(e[13], .3, UP) /* up on a wall he goes over the edge */; t -= late; if (low <= 0 || t <= 0) return;
@@ -178,7 +177,7 @@ export function buckles(f: Fate, tick: number, over: number, seed: number, lies:
   const way = seed < .5 ? -1 : 1, bow = (Math.cos(f.yaw) < 0 ? .6 : 1.25) * s, nod = 1.35 * s, set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
   set(TP, bow); set(HP, nod - .5 * bow); set(TR, way * .16 * s); set(TY, way * .3 * s); set(HW, way * .35 * s);
   // as deep as it takes to get the back of the neck under it, and no deeper than a crouch
-  const hips = clamp(over - .1 - .55 * Math.cos(bow) - .26 * Math.max(0, Math.cos(nod)), .27, STAND), bend = Math.acos(clamp((hips - .06) / (STAND - .06), 0, 1)); set(HY, hips - STAND);
+  const hips = clamp(over - .28 - .55 * Math.cos(bow) - .26 * Math.max(0, Math.cos(nod)), .27, STAND), bend = Math.acos(clamp((hips - .06) / (STAND - .06), 0, 1)); set(HY, hips - STAND);
   // one foot is further forward than the other, both on the ground, and the arms are thrown out to the sides
   for (const side of [-1, 1]) { const right = side < 0, fore = side === way ? 1.2 : .8; set(right ? RH : LH, -bend * fore); set(right ? RK : LK, 2 * bend); set(right ? RA : LA, bend * (fore - 2)); set(right ? RX : LX, -.5 * s); set(right ? RZ : LZ, side * (.2 + .9 * s)); set(right ? RE : LE, -.5 - .5 * s); }
 }
@@ -258,26 +257,26 @@ const HIPS = new Matrix4(), THIGH = new Matrix4(), SHIN = new Matrix4();
 /** With a broken neck they come to rest half turned. Whoever goes over on one side rolls on towards the back or the face, or an arm would be left up in the air with nothing under it. */
 export function halfTurned(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
   if (f.neck === undefined || f.neck === f.landed /* he comes to lie as he fell, and an arrow in his back stays where it is */) return;
-  if (!f.maul && f.cues.some(c => c[1] === 'snap')) slack(tick - f.neck, seed); const k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
+  if (!f.maul && f.cues.some(c => c[1] === 'snap')) slack(tick - f.neck, seed, e[9] > 0); const k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
   J[TY] += ((seed < .5 ? -1 : 1) * .35 * clamp(up * 1.5, -1, 1) * (1 - Math.abs(side)) + (f.flung ? 0 /* he turns over and over, and would flop from side to side */ : ROLL) * side * clamp(up * 6, -1, 1)) * seg(tick - f.neck, 10, 40);
 }
 const ROLL = 1.1;
-/** The neck went with the blow: the arms never catch him. They lie along the body, one of them under the chest, and at the second crack the whole of him jumps once. */
-function slack(n: number, seed: number) {
+/** The neck went with the blow: the arms never catch him. They lie along the body, one of them under the chest, and once he is down he sprawls. */
+function slack(n: number, seed: number, /** he lies on his back: nothing of him stays up in the air */ supine: boolean) {
   const k = seg(n, 6, 24), way = seed < .5 ? -1 : 1, set = (i: number, v: number, by = k) => { J[i] = mix(J[i], v, by); };
   // nothing lies straight: one arm folded under him and the other thrown out past his head, one knee drawn right up and the other leg trailing
-  const down = seg(n, HELD * 60 + 12, HELD * 60 + 36);
-  for (const s of [-1, 1]) { const right = s < 0, under = s === way; set(right ? RX : LX, under ? -.45 : mix(.12, -2.5, down)); set(right ? RZ : LZ, s * (under ? -.2 : .14 + .3 * down)); set(right ? RE : LE, under ? mix(-.6, -1.8, down) : mix(-.12, -.55, down)); set(right ? RY : LY, 0); set(right ? RH : LH, under ? .25 : -1.35, down); set(right ? RK : LK, under ? .3 : 1.9, down); }
-  set(TY, way * .35, down); set(TP, .25, down);
-  const jump = seg(n, 25, 28) * Math.exp(-Math.max(0, n - 28) / 7); J[RK] += .9 * jump; J[LK] += .45 * jump; J[RH] -= .35 * jump; J[TP] -= .2 * jump; J[way < 0 ? LX : RX] -= .7 * jump;
+  const down = seg(n, 22, 46);
+  for (const s of [-1, 1]) { const right = s < 0, under = s === way; if (supine) { set(right ? RX : LX, under ? -.15 : -.1, down); set(right ? RZ : LZ, s * (under ? .35 : 1.35), down); set(right ? RE : LE, under ? -.25 : -.7, down); set(right ? RY : LY, 0); set(right ? RH : LH, under ? .05 : -.12, down); set(right ? RK : LK, under ? .1 : .5, down); continue; }
+    set(right ? RX : LX, under ? -.45 : mix(.12, -2.5, down)); set(right ? RZ : LZ, s * (under ? -.2 : .14 + .3 * down)); set(right ? RE : LE, under ? mix(-.6, -1.8, down) : mix(-.12, -.55, down)); set(right ? RY : LY, 0); set(right ? RH : LH, under ? .25 : -1.35, down); set(right ? RK : LK, under ? .3 : 1.9, down); }
+  set(TY, way * .35, down); set(TP, supine ? .02 : .25, down);
 }
 const NECK = { by: 0, yaw: 0, roll: 0, turn: 0 };
-/** How a broken neck hangs: over on one shoulder, along the ground and not into it once the body lies, and where it is heard to crack again only half way until then. `chest` is where the trunk is. */
+/** How a broken neck hangs: over on one shoulder, along the ground and not into it once the body lies. `chest` is where the trunk is. */
 export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: number) {
-  const n = tick - f.neck!, twice = f.cues.some(c => c[1] === 'neck' && c[0] === f.neck! + 26), e = chest.elements, k = Math.hypot(e[8], e[9], e[10]), way = seed < .5 ? -1 : 1, by = clamp((n + 1) / 6, 0, 1), late = Math.max(0, n - (twice ? 26 : 0));
-  // Sideways onto the shoulder in a tenth of a second, and it stays there: through the fall and on the ground, with a jolt at each crack. Only a head that would be laid into the ground stops short of it
+  const n = tick - f.neck!, e = chest.elements, k = Math.hypot(e[8], e[9], e[10]), way = seed < .5 ? -1 : 1, by = clamp((n + 1) / 4, 0, 1), late = Math.max(0, n);
+  // Sideways onto the shoulder in a tenth of a second, and it stays there: through the fall and on the ground, with a jolt as it gives. Only a head that would be laid into the ground stops short of it
   const side = -way * e[1] / k, up = e[9] / k, low = Math.max(0, -side - .15) * Math.min(1, Math.hypot(e[1], e[9]) / k * 1.4), jolt = late && .16 * Math.sin(late * .5) * Math.exp(-late / 7);
-  NECK.by = by; NECK.yaw = 0; NECK.roll = by * way * (1.32 * (1 - .4 * low) + jolt); NECK.turn = by * way * .25 * (1 - up); return NECK;
+  NECK.by = by; NECK.yaw = 0; NECK.roll = by * way * ((1.32 + .35 * clamp(up, 0, 1) /* face up it lies in the plane of the ground, and can go right over */) * (1 - .4 * low) + jolt); NECK.turn = by * way * .25 * (1 - up); return NECK;
 }
 
 interface Rest { down: number; read: number; at?: number }
