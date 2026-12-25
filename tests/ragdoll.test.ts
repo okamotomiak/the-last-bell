@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Quaternion, Vector3 } from 'three';
-import { faller, falls, JOINTS, type Fall } from '../src/game/view/ragdoll.ts';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { dropper, faller, falls, JOINTS, type Drop, type Fall } from '../src/game/view/ragdoll.ts';
 
 const at = (name: typeof JOINTS[number]) => JOINTS.indexOf(name), flat = () => 0;
 interface Stand { /** hips' height */ hips?: number; lean?: number; tilt?: number; /** how far each thigh goes forward, and how far each knee is bent: right, left */ thigh?: [number, number]; knee?: [number, number]; /** each arm: forward, out, and the bend of its elbow */ armR?: [number, number, number]; armL?: [number, number, number]; yaw?: number; scale?: number; wide?: number }
@@ -52,6 +52,9 @@ export const STARTS: Record<string, Fall> = {
   'a battle, one leg far out in front': real([0, 794, 0, 67, 1209, 97, 83, 1347, 157, 371, 1263, 117, 494, 976, 73, 343, 1084, -161, -210, 1356, 93, -423, 1187, -69, -304, 1270, -329, 104, 797, -66, 183, 358, 111, 304, 115, 390, -101, 814, 69, -256, 640, -351, -276, 251, -359], [-3, -17, -20, -6, -13, -35, -6, -9, -42, -7, -12, -47, -14, -15, -48, -27, -31, -46, -7, -17, -38, 1, -32, -31, -7, -67, -44, -3, -16, -21, -2, -10, -7, 0, 0, 0, -2, -17, -20, 0, -23, -17, 0, -22, -35], [1.0, 0, 0.8], 1.1697),
   'a battle, down on one knee': real([0, 848, 0, 37, 1263, 114, 57, 1401, 173, 341, 1317, 111, 461, 1030, 57, 292, 1138, -164, -240, 1409, 131, -465, 1241, -13, -366, 1324, -282, 123, 851, 7, 129, 392, 148, 139, 115, 421, -122, 867, -3, -288, 590, -357, -200, 251, -186], [-18, -8, -10, -18, -4, -25, -17, 0, -33, -19, -3, -38, -27, -7, -37, -38, -22, -35, -19, -7, -27, -10, -23, -22, -19, -58, -34, -18, -8, -11, -7, -4, -4, 0, 0, 0, -18, -7, -9, -23, -2, -12, -42, -22, -50], [1.23, 0, -0.32], 1.1697),
   'a battle, twisted': real([0, 893, 0, 2, 1308, 120, 13, 1447, 181, 303, 1363, 163, 429, 1075, 129, 297, 1184, -116, -274, 1455, 94, -474, 1287, -83, -335, 1370, -334, 109, 896, 57, 79, 420, 105, 55, 115, 345, -110, 913, -53, -141, 537, -348, -214, 251, -94], [-20, 0, -7, -15, 4, -21, -14, 7, -29, -14, 4, -33, -22, 1, -35, -34, -15, -34, -16, 0, -24, -8, -16, -17, -15, -51, -30, -19, 1, -8, -8, 1, 0, 0, 0, 0, -20, 0, -5, -29, -1, -4, -35, -22, -32], [1.16, 0, -0.53], 1.1697),
+  'a battle, crouching with both legs under him': real([0, 544, 0, 74, 970, 0, 119, 1115, 7, 226, 1003, 267, 150, 739, 423, 313, 678, 180, 54, 1115, -282, 43, 899, -512, 323, 938, -416, 98, 547, 75, 180, 130, -147, -40, 189, 169, -96, 564, -75, 152, 285, -376, -30, 115, -77], [12, 1, -9, 18, 0, -19, 21, -1, -24, 26, 2, -25, 29, 2, -22, 20, 1, -28, 16, -2, -22, 27, -4, -20, 25, 7, -22, 12, 2, -10, 59, 18, -17, 54, -1, -17, 11, 1, -9, 4, -11, -3, 0, 0, 0], [-0.28, 0, 0.53], 1.17),
+  'a battle, crouching, struck low': real([0, 544, 0, 70, 970, -22, 116, 1115, -28, 291, 1003, 191, 262, 739, 362, 350, 678, 83, -29, 1115, -288, -103, 899, -505, 192, 937, -492, 117, 547, 39, 136, 130, -198, 22, 189, 170, -115, 564, -40, 32, 286, -402, -44, 115, -60], [9, 1, -11, 12, 0, -23, 14, -1, -28, 19, 2, -31, 22, 2, -29, 12, 1, -32, 10, -2, -25, 20, -4, -26, 19, 7, -28, 10, 2, -12, 51, 16, -29, 47, -1, -28, 9, 1, -11, 4, -10, -4, 0, 0, 0], [-0.15, 0, 0.58], 1.17),
+  'a battle, stepping round him': real([0, 795, 0, 71, 1162, 78, 101, 1285, 125, 332, 1208, 11, 425, 952, -52, 231, 1039, -210, -163, 1293, 152, -388, 1146, 78, -357, 1226, -172, 95, 797, -55, 114, 373, -44, 235, 102, 130, -91, 812, 57, -302, 520, -167, -231, 228, 3], [-14, -2, -11, -19, 2, -24, -21, 5, -31, -23, 3, -33, -26, 0, -28, -35, -14, -23, -21, 0, -26, -14, -10, -24, -20, -31, -31, -15, -1, -13, -2, 0, 2, 0, 0, 0, -14, -2, -11, -17, 8, -21, -29, -5, -40], [0.59, 0, 0.12], 1.04),
 };
 // His hips are one piece and his ribs another; between the two his waist bends.
 const BONES = [['chest', 'neck'], ['chest', 'shoulderR'], ['chest', 'shoulderL'], ['hipR', 'hipL'], ['pelvis', 'hipL'], ['shoulderR', 'shoulderL'], ['pelvis', 'hipR'], ['neck', 'shoulderR'], ['neck', 'shoulderL'], ...['R', 'L'].flatMap(s => [['shoulder', 'elbow'], ['elbow', 'hand'], ['hip', 'knee'], ['knee', 'ankle']].map(b => b.map(j => j + s)))].map(b => b.map(j => at(j as 'neck') * 3));
@@ -108,4 +111,46 @@ test('worked out a few ticks at a time it is the same fall', () => {
 test('the turns it gives are how his hips and his ribs have turned', () => {
   const f = STARTS['mid axe swing'], way = faller(f), v = (p: Float32Array, a: string, b: string) => new Vector3(...[0, 1, 2].map(c => p[at(b as 'neck') * 3 + c] - p[at(a as 'neck') * 3 + c]) as [number, number, number]); way.to(150);
   way.turns.forEach((q, t) => { for (const [i, a, b] of [[0, 'hipR', 'hipL'], [4, 'shoulderR', 'shoulderL'], [4, 'chest', 'neck']] as const) { const off = v(f.now, a, b).applyQuaternion(new Quaternion().fromArray(q, i)).distanceTo(v(way.all[t], a, b)); assert.ok(off < .002, `${a} to ${b} at ${t} is off by ${off}`); } });
+});
+const REAL = Object.entries(STARTS).filter(([name]) => /battle|staged/.test(name));
+test('he is never still from the cut until he lies, and his knees give early', () => {
+  for (const [name, f] of REAL) {
+    const all = falls(f, 90), down = all.findIndex(p => p[1] < .26 * f.scale); assert.ok(all[20][1] < Math.max(f.now[1], all[4][1]) - .06, `${name}: his hips are still up at 20`);
+    for (let t = 1; t < down; t++) { let sum = 0; for (let i = 0; i < 45; i += 3) sum += far(all[t], i, all[t + 3], i) / 15; assert.ok(sum > .025, `${name}: from ${t} on he moves ${sum}`); }
+    // his arms go slack one after the other: the free hand is well on its way down before the one that had the axe
+    const drop = (hand: 'handR' | 'handL', t: number) => f.now[at(hand) * 3 + 1] - all[t][at(hand) * 3 + 1]; assert.ok(drop('handL', 9) > .05 && drop('handL', 16) > .15, `${name}: his free arm stays out`);
+  }
+});
+test('his shoulders strike once, hard, and it says when and where', () => {
+  for (const [name, f] of REAL) {
+    const way = faller(f); way.to(20); assert.equal(way.hit, undefined); way.to(120); const hit = way.hit!; assert.ok(hit, name); assert.ok(hit.tick >= 36 && hit.tick <= 72 && hit.speed > 2, `${name}: ${hit.tick}, ${hit.speed}`);
+    const p = way.all[hit.tick], crown = (t: number) => ['chest', 'neck', 'shoulderR', 'shoulderL'].reduce((n, j) => n + way.all[t][at(j as 'neck') * 3 + 1] / 4, 0); assert.ok(Math.hypot(hit.x - p[at('chest') * 3], hit.z - p[at('chest') * 3 + 2]) < .001 && Math.abs(hit.y) < .001);
+    assert.ok(crown(hit.tick - 8) - crown(hit.tick) > .1, `${name}: he is not falling before it`); const after = Array.from({ length: 30 }, (_, i) => crown(hit.tick + i)); assert.ok(Math.max(...after) < crown(hit.tick) + .06, `${name}: he comes up again`);
+    const few = faller(f); for (let t = 1; t <= 120; t += 3) few.to(t); assert.deepEqual(few.hit, hit);
+  }
+});
+test('from whatever way he stood or crouched he ends long, his legs out and not over him', () => {
+  for (const [name, f] of REAL) {
+    const e = falls(f, 150)[150], flat = (a: string, b: string) => Math.hypot(...[0, 2].map(c => e[at(a as 'neck') * 3 + c] - e[at(b as 'neck') * 3 + c])) / f.scale;
+    const long = Math.max(flat('neck', 'ankleR'), flat('neck', 'ankleL')), knees = Math.max(...['kneeR', 'kneeL', 'ankleR', 'ankleL'].map(j => e[at(j as 'neck') * 3 + 1])) / f.scale;
+    assert.ok(long > 1.05, `${name}: only ${long} from neck to foot`); assert.ok(Math.min(flat('hipR', 'ankleR'), flat('hipL', 'ankleL')) > .4, `${name}: a leg is folded`); assert.ok(knees < .4, `${name}: a leg stands ${knees} high`);
+  }
+});
+/** An axe as it is in a dead hand: level but for a little, the edge down. */
+const axe = (o: Partial<Drop> & { high?: number; up?: number; yaw?: number; scale?: number } = {}): Drop => {
+  const { high = 1.05, up = .1, yaw = .4, scale = 1.05 } = o, m = (y: number) => new Matrix4().compose(new Vector3(0, y, 0), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -up)), new Vector3(scale, scale, scale)).elements; return { from: m(high), before: m(high + .01), ground: () => 0, slips: [Math.cos(yaw), -Math.sin(yaw)], ...o };
+};
+const IRON = [[0, -.27, .55], [0, -.27, .85], [0, 0, .79]], END = [0, 0, -.23], spot = (m: Float32Array, p: number[]) => new Vector3(...p as [number, number, number]).applyMatrix4(new Matrix4().fromArray(m));
+test('a dropped axe goes down iron first, jumps a little, and lies flat', () => {
+  for (const o of [axe(), axe({ high: .7 }), axe({ high: 1.2, up: .3, yaw: 2 }), axe({ high: 1, up: -.3 }), axe({ ground: (x, z) => .2 * x - .1 * z }), axe({ slips: [-.7, .7] })]) {
+    const way = dropper(o); way.to(90); const over = (t: number, p: number[]) => { const q = spot(way.all[t], p); return q.y - o.ground(q.x, q.z, q.y); }, iron = way.all.map((_, t) => Math.min(...IRON.map(p => over(t, p))));
+    const hit = way.hit!; assert.ok(hit.tick >= 8 && hit.tick <= 17 && hit.speed > 1.5, `the iron is down after ${hit.tick}, at ${hit.speed}`); assert.ok(over(hit.tick, END) > .05, 'the haft is down as soon as the iron');
+    way.all.forEach((m, t) => { for (const p of [...IRON, END]) assert.ok(over(t, p) > -.02, `${p} is ${over(t, p)} in the ground at ${t}`); if (t) assert.ok(spot(m, [0, 0, .3]).distanceTo(spot(way.all[t - 1], [0, 0, .3])) < .12, `it jerks at ${t}`); });
+    assert.ok(Math.max(...iron.slice(hit.tick)) < .22, `the iron flies up ${Math.max(...iron.slice(hit.tick))}`); const last = way.all[90]; for (const p of [...IRON, END]) { assert.ok(over(90, p) < .09, `${p} ends ${over(90, p)} up`); for (let t = 34; t < 90; t++) assert.ok(spot(way.all[t], p).distanceTo(spot(last, p)) < .05, `it still moves at ${t}`); }
+    assert.equal(way.all.length, 91); const few = dropper(o); for (let t = 1, n = 1; t < 90; n = n % 5 + 1) { t = Math.min(90, t + n); few.to(t); } assert.deepEqual(few.all, way.all); assert.deepEqual(few.hit, hit);
+  }
+});
+test('a dropped axe slips past a leg', () => {
+  const near = (clear?: Drop['clear']) => { const way = dropper(axe({ yaw: 0, slips: [1, 0], clear })); way.to(40); return Math.min(...way.all.slice(4).flatMap(m => [[0, 0, .3], [0, 0, .5], [0, 0, .7], [0, -.27, .7]].map(p => { const q = spot(m, p); return Math.hypot(q.x - .34, q.z - .65); }))); };
+  assert.ok(near() < .04); assert.ok(near(() => [[.34, 0, .65, .34, .9, .65, .08]]) > .07);
 });
