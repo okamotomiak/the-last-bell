@@ -102,13 +102,14 @@ export class Ladders {
     const h = l.haul; if (!h || h.stage === 'lean') { u.pose = ANIM.carry; return; }
     // over the wall: at their places they are ready for it. Their hands are drawn on it only once it is within reach.
     if (u.climb || (h.stage === 'over' && Math.hypot(u.vx, u.vz) > 0.3) || (u.x - h.in[0]) * h.dx + (u.z - h.in[2]) * h.dz <= 0) return;
-    // turned to the wall while they haul it and while they draw it back off
-    const k = h.stage === 'take' ? -0.3 : 0.15; u.face = [h.in[0] + h.dx * k, h.in[1], h.in[2] + h.dz * k]; u.pose = ANIM.carry;
+    // turned to the ladder while they haul it, both hands on the near rail. To the wall while they draw it back off.
+    const k = h.stage === 'take' ? -0.3 : 0.25; u.face = [h.in[0] + h.dx * k, h.in[1], h.in[2] + h.dz * k]; u.pose = ANIM.carry;
   }
   /** Where the one in front stands outside to lay it on the wall. */
   private foot(h: Haul): V3 { return [h.out[0] - h.dx * 1.2, 0, h.out[2] - h.dz * 1.2]; }
+  // They stand wide of the rails: the wall top is below their heads.
   /** Where each of the two stands inside: to haul, at the foot of the wall, one to each side of where it comes down. To take it up, one behind the other. */
-  private stance(h: Haul, i: number): V3 { const k = (i ? -1 : 1) * (h.stage === 'take' ? 0.48 : 0.5), d = h.stage === 'take' && i ? 2.1 : 0.42; return [h.in[0] + h.dx * d + h.dz * k, 0, h.in[2] + h.dz * d - h.dx * k]; }
+  private stance(h: Haul, i: number): V3 { const k = (i ? -1 : 1) * (h.stage === 'take' ? 0.55 : 0.6), d = h.stage === 'take' && i ? 1.9 : 0.42; return [h.in[0] + h.dx * d + h.dz * k, 0, h.in[2] + h.dz * d - h.dx * k]; }
   /** Anyone else who is inside where a ladder is being brought down gets out from under it, along the wall. */
   aside(u: Person): boolean {
     for (const l of this.list) {
@@ -157,7 +158,7 @@ export class Ladders {
     const [u, w] = over; if (!u) return this.drop(l); l.men = over.map(o => o.id); if (!w) this.us.root(u);
     // two, one behind the other, level it between them: it comes down off the wall the way it leans, without swinging round through them.
     // It stands until the second has stepped back from under it.
-    if (w && h.k < 2.5 && (w.x - h.in[0]) * h.dx + (w.z - h.in[2]) * h.dz < 1.5) { h.k += 1 / HZ; return; }
+    if (w && h.k < 2.5 && (w.x - h.in[0]) * h.dx + (w.z - h.in[2]) * h.dz < 1.1) { h.k += 1 / HZ; return; }
     const c = w ? { p: [(u.x + w.x) / 2, this.carried(l, u, w).p[1], (u.z + w.z) / 2] as V3, dx: h.dx, dz: h.dz } : this.carried(l, u, null), p = S.pos(l.b), far = dist(p, c.p), k = far < 0.01 ? 1 : Math.min(0.05, 0.035 / far); // their shoulders move about, so it follows them
     this.between(l, { p, q: S.rotation(l.b) }, { p: c.p, q: this.lay(c.dx, c.dz, 0) }, 0, k); h.k += 1 / HZ;
     if ((h.k >= 1.2 && far < 0.12 && (!w || Math.hypot(u.x - w.x, u.z - w.z) > 1.4)) || h.k > 3.5) {

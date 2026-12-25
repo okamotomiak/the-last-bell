@@ -73,6 +73,9 @@ class Rails {
   /** How far the middle is moved to that side to lie beside its bearers, and how much more for each metre along it. */ aside = 0; skew = 0;
 }
 
+/** Whether it is being drawn in: over a wall with the inner end a little raised. */
+const drawing = (rails: Rails, rise: number) => rails.hauled && rise > .04 && rise < .35;
+
 export class LadderGrips {
   private pool: Rails[] = [];
   private active = new Map<number, Rails>();
@@ -298,6 +301,7 @@ export class LadderGrips {
       const code = Math.floor(sample[8] + .001);
       if (code === ANIM.down) { this.holds.delete(id); continue; }
       if (code !== ANIM.move && code !== ANIM.carry && code !== ANIM.climb) slot = has;
+      const beat = (tick % TUG) / TUG;
       const fresh = !hold, tall = (b.dims[0] + b.dims[1]) * 2 / 1.74;
       if (!hold) this.holds.set(id, hold = new Hold());
       if (slot !== undefined) hold.slot = slot;
@@ -324,13 +328,14 @@ export class LadderGrips {
           hold.shoulder = rails.tuck; h.idle = rails.tuck > .25 && side * aside > (h.idle ? .3 : .5);
           // Now and then one hand lets the rail slide on a little and takes hold again, never both at once.
           const u = (tick / 210 + id * .37 + s * .5) % 1, slid = .07 * (ease(u / .9) - ease((u - .93) / .07)) - .035;
-          // Hauling, they go hand over hand: down the rail with it, then quickly up for more.
-          const v = (tick / TUG + s * .5) % 1, draw = rails.hauled ? (v < .72 ? .2 - .4 * ease(v / .72) : -.2 + .4 * ease((v - .72) / .28)) * Math.sign(along.y) : slid;
+          // Hauling, both hands travel with it through the pull, as far and as fast as the sim draws it. In the breath
+          // one after the other reaches back for more.
+          const draw = !drawing(rails, along.y) ? slid : beat < .6 ? -.17 + .175 * (1 - Math.cos(Math.PI * beat / .6)) : .18 - .35 * ease((beat - .6 - s * .2) / .2);
           const on = Math.max(-end, Math.min(end, goal.dot(along) + draw));
           goal.copy(center).addScaledVector(along, on).addScaledVector(right, h.rail * .24).sub(hold.foot).applyAxisAngle(up, -hold.yaw);
           // They can bend for it, but not grow. The sim brings a ladder on beside its bearers and then draws it to them: they keep an arm out to it,
           // but nobody runs with an arm twisted behind his back.
-          h.near = goal.z > (h.near ? -.17 : -.02) * tall && Math.hypot(goal.x - side * .22 * tall, Math.max(0, goal.y - 1.38 * tall), goal.z) < (tick < rails.born + 30 ? 1.4 : h.near ? .56 : .5) * tall;
+          h.near = goal.z > (h.near ? -.17 : -.02) * tall && Math.hypot(goal.x - side * .22 * tall, Math.max(0, goal.y - 1.38 * tall), goal.z) < (tick < rails.born + 30 ? 1.4 : rails.hauled ? .72 : h.near ? .56 : .5) * tall;
           // Once he lets go, the hand comes down from where it was. It does not follow a rail on behind him.
           if (h.near || !(h.part > 0) || goal.z > -.17 * tall) {
             if (h.part > 0 && tick >= b.born + 3 && goal.distanceTo(h.at) > .16) { h.from.multiplyScalar(1 - ease(h.age / TAKE)).add(h.at).sub(goal); h.age = 0; }
@@ -346,7 +351,7 @@ export class LadderGrips {
       }
       hold.taken = busy ? Math.min(SLING, hold.held + by) : 0; if (keep) hold.held = hold.taken;
       // While it is still being drawn in they heave together: back with the weight on each pull, up again between.
-      const beat = (tick % TUG) / TUG, level = !!rails && Math.abs(rails.frame.elements[5]) < .35, heave = level && beat < .6 ? Math.sin(Math.PI * beat / .6) : 0;
+      const level = !!rails && drawing(rails, rails.frame.elements[5]), heave = level && beat < .6 ? Math.sin(Math.PI * beat / .6) : 0;
       hold.busy = busy; hold.pull = rails?.hauled ? ease(Math.max(hold.hands[0].shown, hold.hands[1].shown)) * (level ? .3 + 1.1 * heave : .8) : 0;
       if (!busy && slot === undefined && Math.abs(hold.turn) < .01) this.holds.delete(id);
     }

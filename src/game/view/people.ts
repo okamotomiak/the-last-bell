@@ -829,7 +829,7 @@ const FOUND = .72;
 /** A man at a ladder. Hauling one down over a wall he sits back into it with bent knees. While he takes hold, the shield is
     as far round on to his back as the ladder's own count has it, which a jump or a rewind finds again. */
 function hauls(w: Walk, hold: Hold) {
-  const g = hold.pull; J[HY] -= .13 * g; J[TP] -= .46 * g; J[RH] -= .35 * g; J[LH] -= .15 * g; J[RK] += .6 * g; J[LK] += .45 * g;
+  const g = hold.pull; J[HY] -= .13 * g; J[TP] -= .22 * g; J[RH] -= .35 * g; J[LH] -= .15 * g; J[RK] += .6 * g; J[LK] += .45 * g;
   if (hold.taken < SLING && w.slung < 1) w.slung = hold.taken / SLING;
 }
 /** Where the shield is: before the body or, slung, on the back. Between them it goes round by the left side, never through the ribs. */

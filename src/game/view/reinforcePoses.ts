@@ -105,13 +105,29 @@ const legs = (rh: number, rk: number, lh: number, lk: number) => { J[RH] = rh; J
 /** Legs for those who walk in a pose of their own. */
 const pace = (gait: number, amp: number, long: number, bend: number) => { const s = Math.sin(gait) * amp, c = Math.cos(gait) * amp; legs(-bend * .55 - long * s, bend + .75 * Math.max(0, c) * long * 1.6, -bend * .55 + long * s, bend + .75 * Math.max(0, -c) * long * 1.6); };
 
+/** Down the hole (sapping.ts says how far in he is): the pick goes head down at his right side, in first, and the left hand is for the rim. */
+function entering(p: number) {
+  if (Math.abs(p - .5) < .015) return grip(-.16, .76, .2, -1.15, .3); // down on a knee at the rim, waiting
+  const back = () => { PICK_HAFT[1] = .1; grip(-.4, .98 + J[HY], .12, 1.42, 0, 0, 1, 0); };
+  if (p > .975) { arm(false, 2.1, 1.7, .25); J[TP] = .5; J[HP] = .25; J[TY] = .35; return back(); } // out again: low, turned from the heat, a forearm over his eyes
+  if (p > .5) { // the first man: a hand on the rim either side, then head down and under
+    const u = (p - .52) / .44, on = seg(u, 0, .25), duck = seg(u, .35, .7);
+    arm(false, .55 + .5 * duck, .5, .95 - .6 * duck); J[HY] = -.12 * on - .25 * duck; J[TP] = .3 * on + .75 * duck; J[HP] = .65 * duck; legs(-.4 * on, .9 * on, -.6 * on, 1.1 * on); return back();
+  }
+  // the second: down onto the rim, hands behind him; legs up and in over the edge; then he pushes off, ducks, and is gone
+  const u = (p - .02) / .44, sit = seg(u, .2, .46), swing = seg(u, .46, .68), duck = seg(u, .68, .92), step = (1 - sit) * Math.sin(u * 18);
+  J[HY] = -.7 * sit; J[TP] = .5 * sit * (1 - swing) - .22 * swing * (1 - duck) + .8 * duck; J[HP] = -.15 * swing + .7 * duck;
+  legs(mix(-.35 * step, mix(-2.05, -1.25, swing), sit), mix(.3, mix(2.2, .45, swing), sit), mix(.35 * step, mix(-1.8, -1.45, swing), sit), mix(.3, mix(1.9, .6, swing), sit));
+  arm(false, -.75 * sit + 2.2 * duck, .15 + .5 * duck, .45); J[LA] = J[RA] = 0; back();
+}
+
 function sapper(code: number, p: number, gait: number, amp: number) {
   PICK_HAFT[0] = -.24; PICK_HAFT[1] = .16; if (code === ANIM.move) return grip(-.05, 1.1 + .02 * Math.abs(Math.sin(gait)) * amp, .3, -.72 + .05 * Math.sin(gait) * amp, .7);
-  if (code === ANIM.repair) return grip(-.16, .76, .2, -1.15, .3); // going down the hole: the pick upright and close in, clear of the rim
+  if (code === ANIM.repair) return entering(p);
   if (code === ANIM.work) { // digging: both hands over his head and straight down between his feet, a heave to loosen it, and the earth goes back past his hip
     const up = seg(p, .04, .36) * (1 - seg(p, .43, .55)), low = seg(p, .43, .55) * (1 - seg(p, .8, .98)), heave = seg(p, .6, .7) * (1 - seg(p, .74, .84)), jar = Math.exp(-Math.max(0, p - .55) * 30) * (p > .55 ? 1 : 0);
     PICK_HAFT[0] = 0 /* at the butt the right arm folds away behind his back */; PICK_HAFT[1] = .22 + .16 * up; J[TP] = .22 - .3 * up + .75 * low - .16 * heave + .05 * jar; J[HP] = .12 * up - .12 * low; J[TY] = .16 * up + .22 * heave; J[HY] = -.05 - .24 * low;
-    legs(.3, .35 + .6 * low, -.5 - .3 * low, .5 + .7 * low); J[LA] = -J[LH] - J[LK]; J[RA] = -.8 * (J[RH] + J[RK]);
+    legs(.3, .35 + .3 * low, -.5 - .2 * low, .5 + .35 * low); J[LA] = -J[LH] - J[LK]; J[RA] = -.8 * (J[RH] + J[RK]);
     return grip(-.3, 1.02 + .5 * up - .46 * low + .07 * heave, .36 - .03 * up + .16 * low, -.25 - 1.2 * up + 1.15 * low - .35 * heave, .12 * (1 - low));
   }
   if (code !== ANIM.strike) return;
