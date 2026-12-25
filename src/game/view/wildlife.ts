@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { loader } from './gltf.ts';
+import { loader, Retry } from './gltf.ts';
 import { AnimalMotion,mouth } from './animalMotion.ts';
 import { animalModel,type AnimalModel,type Beast,type Body } from './beastRig.ts';
 import { bloodMaps,type BloodHistory } from './blood.ts';
@@ -56,7 +56,7 @@ export function coat(mat:T.MeshStandardMaterial,k:Beast,stamp:T.Vector4,own?:str
 type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4;cap?:ReturnType<typeof capMesh>};
 /** A limb or a head lying about: the hide with its raw end. */
 type Part={skin:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;end:T.Mesh};
-type Pack={base?:Body; pool:Instance[];used:number;cuts?:Cuts;/** stands in for one that is needed as it was at another moment */ still?:AnimalModel;parts:Part[];shown:number};
+type Pack={base?:Body; asked?:boolean; retry?:Retry; pool:Instance[];used:number;cuts?:Cuts;/** stands in for one that is needed as it was at another moment */ still?:AnimalModel;parts:Part[];shown:number};
 const was=new Float32Array(POSE),seen=new T.Vector3(),trunk=new T.Vector3();
 const herdAsked=new WeakSet<Recording>();
 export class Wildlife {
@@ -76,23 +76,28 @@ export class Wildlife {
     }
   }
   /** Fetches a model before the first one of its kind is in sight. */
-  preload(k:Beast){if(!this.packs.has(k))this.request(k)}
+  preload(k:Beast){this.request(k)}
   private request(k:Beast){
-    const pack:Pack={pool:[],used:0,parts:[],shown:0};
+    const known=this.packs.get(k), pack:Pack=known??{pool:[],used:0,parts:[],shown:0};
+    if(pack.base||pack.asked)return pack;
+    pack.asked=true;
     this.packs.set(k,pack);
-    if(this.packs.has('bear')&&this.packs.has('zombear'))loadFight().then(()=>this.redraw?.());
+    if(!known&&this.packs.has('bear')&&this.packs.has('zombear'))loadFight().then(()=>this.redraw?.());
     loader.loadAsync('/actors/'+k+'.glb').then(({scene})=>{
       const base=scene.children[0] as Body;
       if(!this.packs.has(k)||!base.userData.joints){this.free(base);return}
       pack.base=base;
       this.redraw?.();
-    }).catch(e=>console.warn('Using fallback quadruped',e));
+    }).catch(e=>{
+      console.warn('Using fallback quadruped until its model loads',e);
+      (pack.retry??=new Retry()).later(()=>{pack.asked=false;this.redraw?.()});
+    });
     return pack;
   }
   draw(k:Beast,b:BodyMeta,a:Float32Array,floor:number,tick:number,seed:number,
        ghost:number,heat:number,selected:boolean,r:Recording|null|undefined,idx:Index|null,
        ws:readonly Wound[],blood:BloodHistory,gore:boolean,jaws:Map<string,T.Matrix4>){
-    const pack=this.packs.get(k)??this.request(k);
+    const pack=this.request(k);
     if(!pack.base)return false;
     let item=pack.pool[pack.used++];
     if(!item){
