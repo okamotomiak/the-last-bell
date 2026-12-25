@@ -121,6 +121,15 @@ export const shapeRocks = (x: Siege): Box[] =>
 
 /** Longest sandbox battle. Every frame of the replay is kept in memory, so it is not unlimited. */
 export const MAX_SECONDS = 600;
+/** What the last wave always has left to fight in, so no wave is set to come after the end. */
+const LAST_WAVE = 60;
+/** Longest time between waves that still lets every wave come within the longest battle. */
+export const maxGap = (waves: number) => Math.floor((MAX_SECONDS - LAST_WAVE) / Math.max(1, waves - 1));
+/** Changes the waves, and lengthens the battle when the last one would come too late to fight. */
+export function setWaves(x: Siege, p: Partial<Pick<Siege, 'waves' | 'gap'>>): Pick<Siege, 'waves' | 'gap' | 'duration'> {
+  const waves = p.waves ?? x.waves, gap = Math.min(p.gap ?? x.gap, maxGap(waves));
+  return { waves, gap, duration: Math.max(x.duration, waves > 1 ? Math.ceil(((waves - 1) * gap + LAST_WAVE) / 5) * 5 : 0) };
+}
 const num = (v: unknown, lo: number, hi: number, def: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : def);
 const one = <T>(v: unknown, of: readonly T[], def: T) => (of.includes(v as T) ? (v as T) : def);
 const readStones = (v: unknown): Stones | null => { const s = v as Stones; return s && typeof s === 'object' && num(s.count, 0, 8, 0) >= 1 ? { count: Math.round(num(s.count, 0, 8, 2)), mass: num(s.mass, 20, 600, 180), first: num(s.first, 3, 30, 4), gap: num(s.gap, 1, 12, 5), aim: num(s.aim, -7, 7, 0), height: num(s.height, 0.2, 3, 0.8), speed: num(s.speed, 8, 30, 15) } : null; };
@@ -134,9 +143,10 @@ export function readSiege(raw: unknown): Siege {
   let room = LIMIT.people; const people = { ...SIEGE0.people }, w = x.weather;
   const engines = (Array.isArray(x.engines) ? x.engines : x.engines === undefined ? SIEGE0.engines : []).filter(e => e && ENEMY.includes(e.type)).slice(0, LIMIT.engines).map(e => ({ type: e.type, at: one(e.at, [-1, 0, 1] as const, 0) }));
   for (const e of engines) room -= CREW[e.type]; for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, Math.floor(Math.max(0, room) / heads(t)), x.people ? 0 : SIEGE0.people[t])); room -= people[t] * heads(t); }
+  const waves = Math.round(num(x.waves, 1, 3, 1));
   return {
     ...(x.location && x.location !== 'yard' && LOCATIONS.includes(x.location) ? { location: x.location } : {}),
-    people, engines, waves: Math.round(num(x.waves, 1, 3, 1)), gap: num(x.gap, 4, 30, 12), shape: one(x.shape, SHAPES, 'open'), rocks: readRocks(x.rocks, roomOf(x.large === true)), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, MAX_SECONDS, 60),
+    people, engines, waves, gap: num(x.gap, 4, maxGap(waves), 12), shape: one(x.shape, SHAPES, 'open'), rocks: readRocks(x.rocks, roomOf(x.large === true)), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, MAX_SECONDS, 60),
     weather: { rain: num(w?.rain, 0, 1, 0), wind: [num(w?.wind?.[0], -15, 15, 0), num(w?.wind?.[1], -15, 15, 0)], sky: one(w?.sky, SKIES, 'day') }, stones: readStones(x.stones),
   };
 }

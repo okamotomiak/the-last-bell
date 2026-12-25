@@ -6,7 +6,7 @@ import { painted, portrait } from '../portraits.ts';
 import { pickTool } from '../actions.ts';
 import { isUnitTool } from '../editing.ts';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
-import { LOCATIONS, locationName, CREW, ENEMY, LIMIT, SIEGE0, MAX_SECONDS, TROOPS, headcount, heads, type Siege } from '../siege.ts';
+import { LOCATIONS, locationName, CREW, ENEMY, LIMIT, SIEGE0, MAX_SECONDS, TROOPS, headcount, heads, maxGap, setWaves, type Siege } from '../siege.ts';
 import { keep, useGame, type Slot } from '../store.ts';
 import { ENEMIES, RAIDERS, dialWords, runSummary, sameDials } from '../story.ts';
 import { B, Check, Count, Seg, Slide, usePick } from './bits.tsx';
@@ -24,6 +24,12 @@ export function Dials() {
     </>
   );
 }
+const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** When the later waves come, and a warning if the player has since made the battle too short for them. */
+const arrivals = (x: Siege) => {
+  const at = Array.from({ length: x.waves - 1 }, (_, i) => (i + 1) * x.gap);
+  return `${at.length > 1 ? 'Later waves come' : 'The second wave comes'} at ${at.map(minutes).join(' and ')}. ${at.at(-1)! >= x.duration ? `The battle ends at ${minutes(x.duration)}, so raise Length under Ending.` : `The battle lasts ${minutes(x.duration)}.`}`;
+};
 const FAR: Record<string, readonly (readonly [-1 | 0 | 1, string])[]> = { all: [[-1, 'Left'], [0, 'Middle'], [1, 'Right']] };
 export function SiegeEditor({ sky = true }: { sky?: boolean }) {
   const { siege: x, setSiege: put, editGround, setLocation } = usePick('siege', 'setSiege', 'editGround', 'setLocation'), n = headcount(x), room = LIMIT.people - n, w = x.weather, st = x.stones, stone = (p: Partial<NonNullable<Siege['stones']>>) => put({ stones: { ...st!, ...p } });
@@ -70,7 +76,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
         })}
       </div>
       {!defending && <><details className="fold" open><summary>Attack timing</summary>
-        <div className="row"><span>Waves</span><Seg label="Waves" value={x.waves} of={[[1, '1'], [2, '2'], [3, '3']]} go={waves => put({ waves })} /></div>{x.waves > 1 && <Slide label="Time between waves" value={x.gap} min={4} max={30} step={1} unit="s" go={gap => put({ gap })} />}</details>
+        <div className="row"><span>Waves</span><Seg label="Waves" value={x.waves} of={[[1, '1'], [2, '2'], [3, '3']]} go={waves => put(setWaves(x, { waves }))} /></div>{x.waves > 1 && <Slide label="Time between waves" value={x.gap} min={4} max={maxGap(x.waves)} step={1} unit="s" help={arrivals(x)} go={gap => put(setWaves(x, { gap }))} />}</details>
       <details className="fold" open><summary>Engines</summary>{x.engines.map((e, i) => <div key={i} className="engine"><Icon n={e.type} size={22} /><span>{ENEMIES[e.type].name}</span><Seg label={`Place of ${ENEMIES[e.type].name}`} value={e.at} of={FAR.all} go={at => put({ engines: x.engines.map((o, j) => (j === i ? { ...o, at } : o)) })} /><B n="close" label={`Remove ${ENEMIES[e.type].name}`} go={() => put({ engines: x.engines.filter((_, j) => j !== i) })} /></div>)}
         <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < CREW[t]} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
       <button type="button" className="btn" onClick={() => put(SIEGE0)}>Restore siege defaults</button></>}
