@@ -1660,6 +1660,7 @@ export class PeopleArt {
   /** Arrows standing in a shield. */
   private caught(m: THREE.Matrix4, w0: number, h0: number) { pen.r = pen.g = pen.b = 1; for (const w of this.ws) { if (w.part !== 'shield' || w.tick > this.tick) continue; const k = w.tick * 13 + Math.round(w.yaw * 50), x = hash(k, 3) - 0.5, y = hash(k, 5) - 0.5; DV.set(-x * 0.5, Math.sin(w.pitch) + y * 0.3, -1).normalize(); QW.setFromUnitVectors(YUP, DV); PW.set(x * w0, y * h0, 0.02); this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); } }
   /** How far a body that has lain long enough has gone into the ground, and all that came off it. */ sink = 0;
+  /** Whoever is drawn now is not to be seen: see unseen in painter.ts. */ hidden = false;
   /** What was heard since the last picture. Whoever plays them empties it. */
   readonly noises: Noise[] = [];
   /** How far the legs of somebody who has just come off a wall still hang free. */ slack = 0; /** A troll or a giant with a pack of dogs at him. */ brawl?: import('./brawl.ts').Brawl;
@@ -1698,7 +1699,9 @@ export class PeopleArt {
   }
   /** Where a severed part is: thrown, or in the jaws that tore it off until they let it fall. */
   private severed(out: THREE.Matrix4, f: Fate, up: number, K: number) {
-    const m = f.maul; if (!m) return this.settles(this.thrown(out, f, up, K), f, up, K);
+    const m = f.maul; if (!m) { this.thrown(out, f, up, K);
+      if (f.seat) { const k = 1 - ease((this.tick - f.tick) / 20); if (k > 0) { /* off the neck it leaves as it sat on that */ out.decompose(V1, boardQ, SV); const a = tossed(f, f.tick, up, K).a; boardTurn.setFromAxisAngle(YUP, a).invert().multiply(QW.fromArray(f.seat.q)); boardQ.multiply(QW.identity().slerp(boardTurn, k)); out.compose(V1, boardQ, SV); } }
+      return this.settles(out, f, up, K); }
     const socket = m.dog ? this.dogJaws.get(m.by) : this.jaws.get(m.by);
     // it lies across the teeth by its middle and swings a little behind the head
     if (this.tick < m.drop && socket && !m.dog) {

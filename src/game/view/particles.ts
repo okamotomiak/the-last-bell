@@ -9,7 +9,7 @@ import { stirs as crumbles } from './holes.ts';
 import { SWIM } from '../../sim/zombear.ts';
 import { CHEST } from './dornakMotion.ts';
 import { Climbs } from './zombearMotion.ts';
-import { ARMED, BEATS, STUMPS, fateAt, closed, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
+import { ARMED, BEATS, LAIDS, STUMPS, fateAt, closed, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
 import { floorUnder, tornOff, type Loss } from './creatureLimbs.ts';
 import { jerked, maw, teeth } from './bites.ts';
 import { pulledDown, woundIn } from './brawl.ts';
@@ -22,7 +22,7 @@ import { treatment } from '../trials.ts';
 import { MOAT, inRect } from '../../sim/model.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { hash } from '../../sim/math.ts';
-import { POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
+import { POSE, alive, flops, frameAt, indexOf, joinKind, pose as recorded, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
 import { ROCK } from './deaths.ts';
@@ -156,7 +156,9 @@ function bark(r: Recording, e: { from: number; to: number; tick: number }, at: r
 /** Where each drop left a warg's teeth, by the bite and the tick. */
 const MOUTHS = new WeakMap<object, Map<number, [number, number, number]>>();
 /** Whoever a blade beheads stoops over his guard: his neck is a little ahead of him and lower. */
-const stooped = (f: Fate, p: number[]) => { if (f.swung && !f.flung && f.at) { p[0] += Math.sin(f.at[3]) * .24; p[1] -= .14; p[2] += Math.cos(f.at[3]) * .24; } return p; };
+/** Where the battle has a body, or where it is drawn if that is somewhere else. */
+const pose = (r: Recording, slot: number, tick: number, fi: number, out: Float32Array) => recorded(r, slot, tick, fi, out) && (LAIDS.get(r)?.get(slot)?.(tick, out), true);
+const stooped = (f: Fate, p: number[]) => { if (f.swung && !f.flung && f.at && !f.seat) { p[0] += Math.sin(f.at[3]) * .24; p[1] -= .14; p[2] += Math.cos(f.at[3]) * .24; } return p; };
 export class Particles {
   mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
@@ -572,7 +574,7 @@ export class Particles {
       } else if (age > 14) {
         const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
-          const fate = fateAt(r, w.id, tick), hit = fate?.fell && tick >= fate.landed! ? fate.landed : undefined /* from a height it all comes out where and when he hits the ground */, base = hit === undefined ? sole(p, b.dims) : fate!.fell![1], wood = !!fate?.falls && !fate.aside, u = wood ? Math.min(1, Math.max(0, squeezed(fate!, tick) * HZ) / 190) : Math.min(1, (hit === undefined ? fate?.flung ? Math.max(0, age - 70) /* nothing under him while he is in the air */ : age - 14 : fate?.flung ? tick - hit + 2 /* it spreads from where he strikes, it is not there already */ : tick - hit + 30) / (fate?.flung ? 75 : fate?.maul && fate.off ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : 1;
+          const fate = fateAt(r, w.id, tick), hit = fate?.fell && tick >= fate.landed! ? fate.landed : undefined /* from a height it all comes out where and when he hits the ground */, base = hit === undefined ? fate?.seat ? fate.at![1] : sole(p, b.dims) : fate!.fell![1], wood = !!fate?.falls && !fate.aside, u = wood ? Math.min(1, Math.max(0, squeezed(fate!, tick) * HZ) / 190) : Math.min(1, (hit === undefined ? fate?.flung ? Math.max(0, age - 70) /* nothing under him while he is in the air */ : age - 14 : fate?.flung ? tick - hit + 2 /* it spreads from where he strikes, it is not there already */ : tick - hit + 30) / (fate?.flung ? 75 : fate?.maul && fate.off ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : 1;
           if (!dry(fate, w)) mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * Math.max(wood ? .2 * Math.min(1, (age - 14) / 90) : 0, 1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
           // A heavy blow throws most of it the way it was going.
           const face = splashed(fate, w, p), far = w.how !== 'arrow';
@@ -582,7 +584,7 @@ export class Particles {
             else if (off) { const arm = off.startsWith('arm'), side = off.endsWith('L') ? 1 : off.endsWith('R') ? -1 : 0; BQ.set(p[3], p[4], p[5], p[6]); BV.set(side * (arm ? .26 : .11), off === 'head' ? .72 : arm ? .42 : -.5, 0).applyQuaternion(BQ);
               // under the raw end as it is drawn: that is up to a metre from where the battle has it while the body is still being dropped
               const raw = STUMPS.get(w.id), seen = raw && Math.abs(raw.tick - tick) < 2; mark(seen ? raw.x : p[0] + BV.x, base, seen ? raw.z : p[2] + BV.z, (.42 + .25 * hash(k, 4)) * grow, .92 * fade, hash(k, 5), true);
-              const K = fate.size ?? 1, end = tossed(fate, w.tick + 3000, partHeight(fate) * K, K), wait = Math.min(1, Math.max(0, age - end.T * HZ) / 120); if (!fate.maul && !fate.burst /* an empty helmet does not bleed */ && !end.wet && wait) mark(end.x, fate.size ? fate.at?.[1] ?? base : base, end.z, .3 * (fate.size ? 1.4 : 1) * (1 - (1 - wait) ** 3), .92 * fade, hash(k, 6), true); } }
+              const K = fate.size ?? fate.seat?.k ?? 1, end = tossed(fate, w.tick + 3000, partHeight(fate) * K, K), wait = Math.min(1, Math.max(0, age - end.T * HZ) / 120); if (!fate.maul && !fate.burst /* an empty helmet does not bleed */ && !end.wet && wait) mark(end.x, fate.size ? fate.at?.[1] ?? base : base, end.z, .3 * (fate.size ? 1.4 : 1) * (1 - (1 - wait) ** 3), .92 * fade, hash(k, 6), true); } }
           for (let i = 0; i < (dry(fate, w) ? 0 : far ? flat > 1 ? 17 : 11 : 5); i++) {
             const a = far && i > 2 ? Math.PI / 2 - face + (hash(k, i + 10) - .5) * 1.1 : hash(k, i + 10) * 6.283, q = .5 + hash(k, i + 20) * (far && i > 2 ? 1.7 : .6);
             mark(p[0] + Math.cos(a) * q, base, p[2] + Math.sin(a) * q,
@@ -593,6 +595,7 @@ export class Particles {
       if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
         const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off; let y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45); const v = w.how === 'arrow' ? 1 : 1.7;
         const near = hulk(b.type) ? woundIn(ix, slot, opens, w.part, (b.dims[0] + b.dims[1]) * 2 / 1.74) : undefined; if (near) { [q[0], y, q[2]] = near; }
+        if (fate?.seat && w.part === 'head') { BV.set(0, .62, 0).applyQuaternion(BQ.set(q[3], q[4], q[5], q[6])); q[0] += BV.x; y = q[1] + BV.y; q[2] += BV.z; } // out of the neck as it is drawn
         if (fate?.off === 'head') [q[0], y, q[2]] = stooped(fate, [q[0], y, q[2]]) as [number, number, number];
         if (big && fate?.flat && (fate.slow ?? 0) > 3) { if (!under) continue; /* a log only takes his feet away at first */ q[0] += Math.sin(yaw) * .6; q[2] += Math.cos(yaw) * .6; /* it bleeds at the shins it has gone over, which lie behind him by then */ }
         // it runs off whoever is up there and rains down
@@ -653,7 +656,7 @@ export class Particles {
         if (p) this.chips(p, (tick - t) / HZ, k + 60 + j, m.dog ? j ? 7 : 12 : 5 + j, cBLOOD, 0.9, m.dog ? 0.026 : 0.034, dx * on + dz * out * far, m.dog ? 0.5 : 1, dz * on - dx * out * far);
       }
       // what comes off leaves a trail, and so does what the beast runs off with
-      if (f.off && !m) { const up = partHeight(f), end = tossed(f, tick, up); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } }
+      if (f.off && !m) { const K = f.seat?.k ?? 1, up = partHeight(f) * K, end = tossed(f, tick, up, K); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up, K); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } }
       for (const [x, z, at, size] of f.wash ?? []) if (tick > at) this.splash([x, 0, z], (tick - at) / HZ, k + at, size);
       if (m?.torn) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { const p = tick > t + 60 ? undefined : this.mouth(r, f, t, tick); if (p) this.chips(p, (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); }
       // the crack of a neck throws a puff off the collar

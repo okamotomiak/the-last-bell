@@ -31,7 +31,7 @@ export interface Fate {
   /** when it hit the ground after a long drop */ landed?: number; /** sent flying by a club */ flung?: true; /** the club has him first: when it lets go of him and the arm goes its own way, and where he is by then */ gone?: number; tore?: [number, number, number, number]; /** by a log that hangs on its ropes and never comes down on them */ hung?: true; /** how many the same weight had killed before, so that no two in a row go down alike */ nth?: number; /** what came off goes on with the blade or the club */ swung?: number; /** a bolt that carries what it hits along */ driven?: true;
   /** x, floor, z and heading at that moment */ at?: [number, number, number, number]; /** and where a long drop ended */ fell?: [number, number, number, number];
   maul?: Maul; /** a deck over them is heard to creak */ groans?: true; /** the shield is still up against it, and has not been heard to fall */ board?: boolean; /** or it never was over them */ aside?: true;
-  /** how high a part of a beast on four legs was, and how much bigger than a person it came from */ up?: number; size?: number; /** and how far to the left of its middle and ahead of it that was */ from?: [number, number];
+  /** how high a part of a beast on four legs was, and how much bigger than a person it came from */ up?: number; size?: number; /** and how far to the left of its middle and ahead of it that was */ from?: [number, number]; /** a head that comes off where it was drawn: how it was turned, and how large he is. See headsman.ts */ seat?: { q: [number, number, number, number]; k: number };
   /** water that what comes off may land in */ moats?: Recording['scenario']['moats']; /** rock and masonry it may fly against */ walls?: Recording['scenario']['terrain']; /** the blocks of the wall they fall off */ stones?: Stone[]; /** and those beside someone on the ground, for what comes down on them */ on?: Stone[]; /** x, z, tick and size of the splash of everything that did */ wash?: [number, number, number, number][];
   /** what is heard once a deck has come all the way down, in ticks after that */ falls?: Cue[]; /** the same end as it is while they still hold the deck up: whole. And with all that comes off, from when it had them down */ whole?: Fate; late?: Fate;
   cues: Cue[];
@@ -85,6 +85,8 @@ export const HOLD = 12, WRING = 78, /** ticks after the blow until its teeth are
 const REACH = 1.3;
 /** Where the raw end was last drawn on whoever lost a part, and when. The blood comes from there. */
 export const STUMPS = new Map<string, { x: number; y: number; z: number; tick: number }>();
+/** Who falls otherwise than the battle has them, by slot: puts the body into a pose as it is drawn, middle and turn, so that its neck is where the neck is seen. */
+export const LAIDS = new WeakMap<Recording, Map<number, (tick: number, out: Float32Array) => void>>();
 /** Something came off, so the body has to be drawn in parts. */
 export const parted = (f?: Fate) => !!f && !!(f.off || f.burst || f.half);
 
@@ -324,7 +326,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
 
 const LAID = new Float32Array(POSE);
 /** The blocks of a wall within reach of whoever stands there, none if there are none. */
-function masonry(r: Recording, x: number, y: number, z: number, tick: number, any?: boolean /* loose stones too */) {
+export function masonry(r: Recording, x: number, y: number, z: number, tick: number, any?: boolean /* loose stones too */) {
   const out: Stone[] = [], fi = frameAt(r, tick);
   for (const b of r.bodies) if (b?.kind === 'stone' && (any || b.type === 'block') && tick >= b.born && tick < b.died && pose(r, b.slot, tick, fi, LAID) && LAID[1] < y + 1 && Math.hypot(LAID[0] - x, LAID[2] - z) < 1.8) out.push([LAID[0], LAID[1], LAID[2], b.dims[0] / 2, b.dims[1] / 2, b.dims[2] / 2, Math.atan2(2 * (LAID[3] * LAID[5] + LAID[6] * LAID[4]), 1 - 2 * (LAID[3] * LAID[3] + LAID[4] * LAID[4]))]);
   return out.length ? out : undefined;

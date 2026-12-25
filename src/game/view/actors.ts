@@ -11,7 +11,7 @@ import { LOOKS, ROLES, vary, type Role } from './variety.ts';
 import { WargRig } from './wargRig.ts';
 
 const identity = new T.Matrix4(), scratch = new T.Matrix4();
-const origin = new T.Vector3(), size = new T.Vector3(), turnA = new T.Quaternion(), turnB = new T.Quaternion(), to = new T.Vector3(), much = new T.Vector3(), BIND = (i: number) => i === 14 ? 5 : i === 15 ? 9 : i;
+const origin = new T.Vector3(), size = new T.Vector3(), turnA = new T.Quaternion(), turnB = new T.Quaternion(), to = new T.Vector3(), much = new T.Vector3(), BIND = (i: number) => i === 14 ? 5 : i === 15 ? 9 : i, /** and with the finer joints */ FINE = (i: number) => i < 16 ? BIND(i) : i < 18 ? (i === 16 ? 3 : 7) : i < 24 ? 0 : [3, 7, 5, 9][i - 24];
 const ankle = .333;
 // Each row ends in a reserved appearance slot after the last joint.
 const plain = 18 + 1;
@@ -395,6 +395,13 @@ export class ActorBatch extends Batch {
     const all = this.n, own = this.lies(n); this.n = n + 1;
     for (const [i, was] of bed.entries()) { const mine = own[i]; if (!was || !mine) continue; was.decompose(origin, turnA, size); mine.decompose(to, turnB, much); if (size.x > .5 * much.x) mine.compose(origin.lerp(to, k), turnA.slerp(turnB, k), size.lerp(much, k)); }
     for (const [i, m] of own.entries()) if (m && i !== 3 && i !== 7) this.bone(i, m, BIND(i)); this.elbow(true, own[3]!, 0, own[2]); this.elbow(false, own[7]!, 0, own[6]); this.n = all;
+  }
+  /** All the bones of the nth of those drawn, the finer ones too, and then that one put `1 - k` of the way back to how others lie. */
+  bones(n: number) { const data = this.poses.value.image.data as Float32Array; return Array.from({ length: this.joints - 1 }, (_, i) => new T.Matrix4().fromArray(data, (n * this.joints + i) * 16).multiply(scratch.copy(this.binds[FINE(i)]).invert())); }
+  eases(n: number, was: T.Matrix4[], k: number) {
+    const all = this.n, own = this.bones(n); this.n = n + 1;
+    for (const [i, m] of own.entries()) { was[i].decompose(origin, turnA, size); m.decompose(to, turnB, much); this.set(i, m.compose(origin.lerp(to, k), turnA.slerp(turnB, k), size.lerp(much, k)), FINE(i)); }
+    this.n = all;
   }
   /** The skinning matrix last written for a joint of the current instance. */
   joint(index: number, out: T.Matrix4) { return out.fromArray(this.poses.value.image.data as Float32Array, this.row + index * 16); }
