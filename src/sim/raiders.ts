@@ -354,6 +354,7 @@ function think(us: Units, W: War, u: Person) {
   if (u.type === 'sapper' && sap(us, u)) return;
   if (isBow(u.type) && shootFrom(us, W, u, open)) return;
   if (W.widening.think(u, open)) return;
+  if (open && u.type === 'ladder' && us.ladders.claim(u)) return; // pushed off, or dropped by those before them: up with it again
   if (open) return advance(us, W, u);
   if ((u.type === 'mason' || u.type === 'axeman' || u.type === 'sapper' || u.type === 'orc' || u.type === 'troll' || u.type === 'siegeGiant' || u.type === 'torch') && chop(us, W, u)) return;
   if (stepIn(us, W, u)) return;

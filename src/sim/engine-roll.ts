@@ -81,7 +81,7 @@ export class Roll {
     const S = this.S, p = S.pos(e.b), ram = e.type === 'ram', out: { b: Body; p: V3; s: number }[] = [], M = this.M(e);
     const all = this.E.throwing.standing();
     for (const b of all) {
-      const q = S.pos(b), D = Math.hypot(q[0] - p[0], q[2] - p[2]), turn = Math.abs(wrap(Math.atan2(q[0] - p[0], q[2] - p[2]) - this.yaw(e))); let s = D + turn * 4; if (c.gap) { const far = beside(c.gap, q); if (far === Infinity || b.shifted) continue; /* right beside the hole it would stand in front of it, so that comes last */ s = far + (far < 1.5 ? 5 : 0) + 2 * Math.abs((q[0] - p[0]) * c.gap.fz - (q[2] - p[2]) * c.gap.fx); }
+      const q = S.pos(b), D = Math.hypot(q[0] - p[0], q[2] - p[2]), turn = Math.abs(wrap(Math.atan2(q[0] - p[0], q[2] - p[2]) - this.yaw(e))); let s = D + turn * 4; if (c.gap) { const far = beside(c.gap, q); if (far === Infinity || b.shifted || this.S.units.ladders.on(q)) continue; /* right beside the hole it would stand in front of it, so that comes last */ s = far + (far < 1.5 ? 5 : 0) + 2 * Math.abs((q[0] - p[0]) * c.gap.fz - (q[2] - p[2]) * c.gap.fx); }
       const up = Math.abs(rot(S.rotation(b), [0, 1, 0])[1]), tall = b.kind === 'log' ? b.dims[1] / 2 * up + b.dims[0] : b.dims[1] / 2;
       if (ram) { if (q[1] - tall > 1.2 || q[1] + tall < 0.8) continue; s += b.kind === 'gate' ? -100 : isWooden(b) ? -b.wear * 4 : 12 - b.wear * 8; }
       else { const top = q[1] + tall; if (top < 2 || top > 4.6 || isRigid(b)) continue; }

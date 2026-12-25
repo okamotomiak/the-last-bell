@@ -6,11 +6,11 @@ import { isWooden, type Body, type Simulation } from './sim.ts';
 import { chopTime, nearest, type War } from './raiders.ts';
 import { hulk } from './roster.ts';
 import { reach } from './clubs.ts';
-import { CELL } from './nav.ts';
+import { CELL, WAIT, type Crush } from './nav.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** A way in that is too narrow: its middle, and the direction in. */
-export interface Gap { x: number; z: number; fx: number; fz: number }
+export interface Gap { x: number; z: number; fx: number; fz: number; /** the cells across it */ cells?: number[] }
 /** How far to either side they go on, and how far in front of or behind the gap a piece may stand to count as the same wall. */
 const ALONG = 7, DEEP = 1.7;
 /** Wider than this, in metres, nobody calls it a bottleneck. */
@@ -23,6 +23,8 @@ const QUEUE = 8;
 const LINGER = 6 * HZ;
 /** Axes at work at once, and at one piece. More would only join the crush. */
 const AXES = 4, PAIR = 2;
+/** Seconds each person ahead takes to get through a crowded gap. */
+const SQUEEZE = 0.4;
 const BREAKERS = new Set(['axeman', 'orc', 'mason', 'troll', 'siegeGiant']);
 
 /** How far along the wall from the gap something stands, or Infinity when it is not part of that wall. */
@@ -56,6 +58,13 @@ export class Widening {
       this.gap = g; this.last = t;
     } else if (this.gap && t - this.last > LINGER && !this.us.list.some(u => u.mem.wide && u.mem.job === 'chop')) { this.gap = null; this.seen = -1; }
   }
+  /** What the crowd in front of somebody at the gap costs them, so that a ladder beside it is worth the climb. Nothing while no ladder stands. */
+  crush(u: Person): Crush | null {
+    const g = this.gap; if (!g?.cells || !this.us.sim.nav.links.some(l => !l.crossing)) return null;
+    const d = Math.hypot(u.x - g.x, u.z - g.z); if ((u.x - g.x) * g.fx + (u.z - g.z) * g.fz > 0) return null;
+    const ahead = this.us.list.filter(o => o !== u && o.side === 'raid' && able(o) && !o.climb && !o.via && !o.engine && Math.hypot(o.x - g.x, o.z - g.z) < Math.min(d, NEAR + 2) && (o.x - g.x) * g.fx + (o.z - g.z) * g.fz < 0).length;
+    return ahead > 3 ? { cells: new Set(g.cells), each: ahead * SQUEEZE * WAIT / 2 } : null; // a route steps on two of them
+  }
   /** The narrow place most of them are waiting at. */
   private find(held: Person[]): Gap | null {
     let u = held[0], most = 0;
@@ -73,7 +82,7 @@ export class Widening {
     const a = Math.atan2(2 * xz, xx - zz) / 2; let fx = -Math.sin(a), fz = Math.cos(a);
     const near = way.reduce((k, c, i) => Math.hypot(n.x(c) - x, n.z(c) - z) < Math.hypot(n.x(way[k]) - x, n.z(way[k]) - z) ? i : k, 0), p = way[Math.max(0, near - 3)], q = way[Math.min(way.length - 1, near + 3)];
     if ((n.x(q) - n.x(p)) * fx + (n.z(q) - n.z(p)) * fz < 0) { fx = -fx; fz = -fz; }
-    return Math.hypot(x - B[0], z - B[2]) < 3 ? null : { x, z, fx, fz };
+    return Math.hypot(x - B[0], z - B[2]) < 3 ? null : { x, z, fx, fz, cells };
   }
 
   /** What still stands in that wall and can be cut down, with open ground behind it. A second gate comes before anything else. */
@@ -81,7 +90,7 @@ export class Widening {
     const S = this.us.sim, n = S.nav, W = this.W, big = hulk(u.type), out: { b: Body; s: number }[] = [];
     for (const b of S.engines.throwing.standing()) {
       if (b.shifted || b.fire > 0.3 || b.kind === 'bridge' || !(isWooden(b) || (big && b.kind === 'stone'))) continue;
-      const p = S.pos(b), far = beside(g, p); if (far === Infinity || foot(S, b) > n.height[Math.max(0, n.cell(p[0] - g.fx, p[2] - g.fz))] + 0.8) continue;
+      const p = S.pos(b), far = beside(g, p); if (far === Infinity || this.us.ladders.on(p) || foot(S, b) > n.height[Math.max(0, n.cell(p[0] - g.fx, p[2] - g.fz))] + 0.8) continue;
       const c = n.cell(p[0] + g.fx * 1.1, p[2] + g.fz * 1.1); if (c < 0 || !W.open[1][n.blocked[1][c] ? n.nearestFree(c, 1) : c]) continue;
       out.push({ b, s: far + chopTime(b) * 0.3 - (b.kind === 'gate' ? 6 : 0) + Math.hypot(p[0] - u.x, p[2] - u.z) * 0.3 });
     }
