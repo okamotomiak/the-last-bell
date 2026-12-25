@@ -451,11 +451,11 @@ unit('pikeman', [['Reach', '3 m, only straight ahead']], {
   good: ['A straight lane with walls on both sides', 'Horses, wargs, trolls and the Dornak'], bad: ['Bowmen, who never come within reach', 'Anyone who gets round the side', 'Boulders'], also: ['guard', 'warg', 'mountedArcher'],
   know: { text: 'In 1391 the lord of Milan ordered that a pike must be at least ten feet long. Pikes went on growing after that.', source: 'Wikipedia, Pike (weapon)', url: 'https://en.wikipedia.org/wiki/Pike_(weapon)' },
 });
-unit('griffinKnight', [['Flies to', 'Wherever you send them']], {
-  what: 'An elf knight on a griffin. They fly over any wall to wherever you send them.',
-  how: ['During a battle, select the knight and then press the ground or a deck. They fly there and hold it, and you can send them on in mid flight.', 'Without orders they wait on the ground until a tower or a high deck stands empty or has only raiders on it. Then they take off, land and stay there.', 'Send them into a crowd of raiders and the griffin drops on it with its whole weight. Raiders underneath are hurt. Everyone within three steps is thrown back and lies stunned for three seconds. It needs eight seconds before it can stun again.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
+unit('griffinKnight', [['Reach', '3 m, with a spear as long as a pike'], ['Flies to', 'Raiders, or wherever you send them']], {
+  what: 'An elf knight on a griffin, with a spear as long as a pike. They land on raiders, knock them flat and spear them where they lie.',
+  how: ['Without orders they go after raiders by themselves. The griffin drops on the thickest crowd with its whole weight. Raiders underneath are hurt. Everyone within three steps is thrown back and lies stunned for three seconds. It needs ten seconds before it can stun again.', 'Then they ride round and spear those who are down, whoever knocked them over. That kills most raiders at one thrust. Against somebody on his feet the same spear does much less.', 'During a battle, select the knight and then press the ground or a deck. They fly there, and you can send them on in mid flight. Sent to the ground they hunt around that place. Sent to a deck they stay on it.', 'When nobody is left to go for they fly back to their post. If there are only raiders too heavy to knock down, they look for a tower or a high deck that has been lost, and hold it.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
   steps: ['In Survival, hold wave 9. In The Long Siege, research High eyrie.', 'Place them in the open, where the wings have room.', 'Leave clear deck on top of your towers. They will not land on your own people, or on a giant.'],
-  good: ['Towers that are cut off', 'Breaking up a crowd of raiders', 'Taking back a deck'], bad: ['Bowmen, while they are coming in to land', 'Giants and golems, which are too heavy to land on'], also: ['watchtower', 'knight', 'griffin'],
+  good: ['Breaking up a crowd of raiders', 'Finishing raiders who are down', 'Towers that are cut off'], bad: ['Bowmen, while they are coming in to land', 'More raiders than it can land on at once', 'Giants and golems, which are too heavy to land on'], also: ['watchtower', 'knight', 'griffin'],
   know: { text: 'Greek and Roman writers believed that griffins lived in Central Asia, where they guarded gold. One-eyed people on horses were said to come and steal it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },
 });
 unit('villager', [], {
@@ -702,8 +702,8 @@ helper('bayHorse', [['Carries', 'A mounted archer']], {
   know: { text: 'A Mongol warrior took three to five horses to war and changed between them. His horse came when he whistled and followed him about like a dog.', source: 'Wikipedia, Mongol horse', url: 'https://en.wikipedia.org/wiki/Mongol_horse' },
 });
 helper('griffin', [['Carries', 'A griffin knight']], {
-  what: 'Eagle in front, lion behind. It takes a griffin knight wherever the stairs do not go.',
-  how: ['It jumps off with its hind legs, beats up over the wall and comes down with its claws out.', 'It needs clear space to land. If somebody takes the tower first, it turns back.'],
+  what: 'Eagle in front, lion behind. It carries a griffin knight over the walls and down on to the raiders.',
+  how: ['It jumps off with its hind legs, beats up over the wall and comes down with its claws out.', 'It needs level ground to land, and lands on raiders but never on your own people. If somebody takes a tower first, it turns back.'],
   steps: ['It crouches and leaps.', 'It tucks in its claws and flies.', 'It flares its wings and lands on all four feet.'],
   good: ['Reaching a tower with no way up'], bad: ['Arrows while it lands', 'A crowded deck'], also: ['griffinKnight', 'watchtower', 'bowman'],
   know: { text: 'A golden breastplate from a Scythian king’s grave shows griffins attacking a horse. Greek goldsmiths probably made it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },

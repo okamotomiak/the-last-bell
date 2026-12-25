@@ -223,7 +223,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   crossbow: { cost: 18, name: 'Crossbow', hp: 3, blurb: 'Very slow to load, but well covered from the front by a standing shield. The bolt goes through shields and hits three times as hard as an arrow. Good against captains.' },
   knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
   pikeman: { cost: 16, name: 'Pikeman', hp: 4, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
-  griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Select it in battle and send it anywhere: it flies over walls. On its own it goes to hold a lost tower. It lands on top of raiders, throws them back and stuns them.' },
+  griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies at raiders, lands on top of them and knocks them flat, then goes round with a spear as long as a pike and finishes those who are down. Select it in battle to send it anywhere.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Works in the nearest building with a free place, and hides when raiders get in.' },
 };
 /** Pieces for every mode. Buildings belong to the Long Siege alone. */

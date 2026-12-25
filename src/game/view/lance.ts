@@ -7,6 +7,8 @@ import { GO, GP, GR, GW, GX, GY, GZ, GL, HP, J, LE, LX, TP, TR, TY } from './peo
 import { seedOf } from './cast.ts';
 import { mountOf, riderOf } from './unhorsed.ts';
 import { tilts } from './clipRig.ts';
+import { floorUnder } from './creatureLimbs.ts';
+import { letGo, LIES } from './griffinSpear.ts';
 import { stateAt, still } from './mountRig.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -57,7 +59,7 @@ export function clears(r: Recording, horse: number, tick: number) { const b = ri
 /** How far the sword is out of its sheath, 0 to 1: the hand goes across to the hilt, the blade takes a third of a second to come out, and then it goes up. */
 export const swordOut = (l: Lance) => { const n = l.held ? 0 : l.gone; return n < 18 ? .34 * clamp((n - STUB) / (18 - STUB), 0, 1) : n < 38 ? mix(.34, .62, (n - 18) / 20) : mix(.62, 1, clamp((n - 38) / (DRAWN - 38), 0, 1)); };
 
-export type Part = 'lance' | 'lanceHead' | 'lanceButt' | 'pennon';
+export type Part = 'pike' | 'lance' | 'lanceHead' | 'lanceButt' | 'pennon';
 /** What has gone into the man is not seen any more: the guard stays at the hand and the point on him, by however much the horse has come nearer than the shaft is long. */
 export const shortens = (m: Matrix4, by: number) => m.scale(S.set(1, 1, 1 - by / REACH));
 /** The cloth behind the point: it streams back the way they came and beats, or hangs when they stand. m: the shaft, as thick as that is. */
@@ -70,9 +72,15 @@ export function streams(m: Matrix4, back: Vector3, run: number, time: number, pu
     const long = .17 * k, tall = k * (1 - .2 * i); put('pennon', M.makeBasis(S.crossVectors(Y, dir), Y, dir).scale(S.set(k, tall, k)).setPosition(p)); p.addScaledVector(dir, long);
   }
 }
+/** The spear of a griffin knight falls from where they were when they left the saddle, and lies there for a while. */
+function drops(r: Recording, b: BodyMeta, tick: number, put: (s: Part, m: Matrix4) => void) {
+  const from = letGo(r, b.id), n = from === undefined ? -1 : tick - from; if (n < 0 || n > LIES || !at(r, b.slot, from!, A)) return; const yaw = heading(A), y = A[1] + .25, x = A[0] - .4 * Math.cos(yaw), z = A[2] + .4 * Math.sin(yaw), floor = floorUnder(r, tick, x, z, A[1]) + .03, t = n / HZ, land = Math.sqrt(2 * Math.max(.01, y - floor) / 9.8), f = Math.min(1, t / land), on = .5 * Math.min(t, land);
+  M.compose(V.set(x - Math.cos(yaw) * on, mix(Math.max(floor, y - 4.9 * Math.min(t, land) ** 2), floor - .06, seg(n, LIES - 60, LIES)), z + Math.sin(yaw) * on), Q.setFromEuler(E.set(-1.2 * (1 - f * f), yaw + .5 * f, 0)), S.setScalar(SIZE)); put('pike', M);
+}
 /** What is left of the lances that have been ridden: the halves turn over in the air, fall, and stay where they lie for a while. */
 export function splinters(r: Recording, tick: number, put: (s: Part, m: Matrix4) => void) {
   for (const b of r.bodies) {
+    if (b?.type === 'griffinKnight' && b.slot >= 0 && b.born <= tick) drops(r, b, tick, put);
     if (b?.type !== 'reliefCavalry' || b.slot < 0 || b.born > tick) continue; const run = chargeOf(r, b), n = run ? tick - run.tick : -1; if (!run || n < 0 || n > 900 || !at(r, b.slot, run.tick, A) || !at(r, mountOf(r, b), run.tick, C)) continue;
     const yaw = heading(C), floor = A[1] - b.dims[0] - b.dims[1] - .68 + .04, broke = run.foe >= 0 && at(r, run.foe, run.tick, B), aim = broke ? Math.atan2(B[0] - A[0], B[2] - A[2]) : yaw, sx = Math.cos(yaw), sz = -Math.sin(yaw), t = n / HZ;
     const fly = (s: Part, x: number, y: number, z: number, vx: number, vy: number, vz: number, pitch: number, turns: number, size = 1, thick = size) => {

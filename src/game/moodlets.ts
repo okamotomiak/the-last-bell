@@ -105,7 +105,7 @@ const shaken: Record<Fear, string> = {
 /** What goes through the mind of a creature. It is the rider who worries. */
 const BEASTS: Record<string, [MoodIcon, string, string?]> = {
   warhorse: ['calm', 'It has done this before. It listens to the knees of its rider.'], bayHorse: ['calm', 'It keeps its stride and lets the archer do the work.'],
-  griffin: ['calm', 'It watches the towers and waits to be asked.'], giantEagle: ['calm', 'It owes the castle one favour, and it will go home after that.'],
+  griffin: ['calm', 'It watches the field for a crowd to land on.'], giantEagle: ['calm', 'It owes the castle one favour, and it will go home after that.'],
   batSwarm: ['zombie', 'All it wants is to be somewhere darker.'], harpy: ['zombie', 'It is looking for somebody who stands alone.'], wyvern: ['zombie', 'It is hungry, and people who work engines cannot run.'],
 };
 /** Read the same morale thresholds as combat, using only the selected replay tick. */
