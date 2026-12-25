@@ -31,7 +31,7 @@ export function holesOf(r: Recording) {
     const e: SimEvent = all[k.n], h = e.hole!; let d = k.map.get(h.id);
     if (!d) k.map.set(h.id, d = { at: h.at, to: h.to, long: Math.hypot(h.to[0] - h.at[0], h.to[2] - h.at[2]), from: e.tick, open: -1, lit: -1, end: Infinity, how: '', work: [], fills: [] });
     if (h.step === 'kept') { const w = h.was!; Object.assign(d, { from: w.from, open: w.open, lit: w.lit, end: w.end ?? Infinity, how: w.how ?? '', over: w.over, since: w.since, work: [[w.from - 60, h.dug, ''], [w.from - 30, h.dug, '']] }); }
-    else if (h.step === 'fill' && Math.hypot(e.pos[0] - d.at[0], e.pos[2] - d.at[2]) > .5) { d.over ??= e.pos; d.since ??= e.tick; (d.masons ??= new Set()).add(e.id); d.fills.push([e.tick, 1 - (h.dug ?? 1)]); } else if (h.step === 'stroke' || h.step === 'fill') d.work.push([e.tick, h.dug ?? 0, e.id]); else if (h.step === 'under') { d.open = e.tick; d.work.push([e.tick, 1, e.id]); } else if (h.step === 'lit') d.lit = e.tick; else if (h.step !== 'dig') { d.end = e.tick; d.how = h.step; if (h.step === 'crushed') d.hit = e.pos; }
+    else if (h.step === 'fill' && Math.hypot(e.pos[0] - d.at[0], e.pos[2] - d.at[2]) > .5) { d.over ??= e.pos; d.since ??= e.tick; (d.masons ??= new Set()).add(e.id); d.fills.push([e.tick, 1 - (h.dug ?? 1)]); } else if (h.step === 'stroke' || h.step === 'fill') d.work.push([e.tick, h.dug ?? 0, e.id]); else if (h.step === 'under') { d.open = e.tick; d.work.push([e.tick, 1, e.id]); } else if (h.step === 'lit') d.lit = e.tick; else if (h.step !== 'dig') { d.end = e.tick; d.how = h.step; if (h.step === 'crushed') d.hit = [e.pos[0], d.at[1], e.pos[2]]; }
   }
   return k.map.values();
 }
@@ -58,6 +58,7 @@ function shots(r: Recording, d: Dug, tick: number) { return d.open < 0 ? [] : r.
 export function standsIn(r: Recording, x: number, y: number, z: number, tick: number, rests: number) {
   for (const d of holesOf(r)) {
     if (tick < d.from || (tick >= d.end && (d.how === 'filled' || d.how === 'crushed'))) continue;
+    if (d.how === 'fall' && tick > d.end) { const on = 1 - seg(Math.hypot(d.to[0] - x, d.to[2] - z), .6, 1.5); if (on > 0) return -.34 * on * seg(tick, d.end + 30, d.end + 180); } // over the heap, not shin deep through it
     if (d.open >= 0 && tick >= d.open && rests > .4) { // once a man is under, the sim itself lowers whoever goes in or comes out
       // but his boots would hold the second man up, sitting on air: his seat goes down on to the lip, and his shins down the hole
       const t = d.work.find(w => w[1] >= 1 && w[0] > d.open)?.[0]; if (t !== undefined && tick >= t && tick < t + SAP.down && y > d.at[1] - .4 && Math.hypot(d.at[0] - x, d.at[2] - z) < 1.1) return SEATED * seg(tick, t + 4, t + ENTER.seat + 2);
@@ -107,7 +108,9 @@ export class HoleArt {
   /** The mangonel's stone on its way over, and where it ends: it drives down into the break, jumps once, rolls a little and lies half buried. */
   private shot(r: Recording, d: Dug, tick: number) {
     const gone = tick - d.end;
-    for (const b of shots(r, d, tick)) { if (!b || !pose(r, b.slot, tick, frameAt(r, tick), B)) continue;
+    for (const b of shots(r, d, tick)) { if (!b) continue;
+      if (!pose(r, b.slot, tick, frameAt(r, tick), B)) continue;
+      if (tick < d.end + 6) this.round.mesh.castShadow = false; // one shadow, the one under it that closes on it: the sun's lay off to one side
       const size = b.dims[0] * (1 + 1.5 * seg(tick, b.born, b.born + 40));
       let x = B[0], y = B[1] + (size - b.dims[0]) * (d.how === 'crushed' ? seg(tick, d.end - 6, d.end + 6) : 1) * (B[1] < d.at[1] + size ? 1 : 0), z = B[2], roll = 0;
       // the one that broke the gallery in stays where it struck (at the mouth the sim itself wedges it there)
@@ -148,7 +151,7 @@ export class HoleArt {
     if (hit >= 0) for (let i = 0; i < 12; i++) { const a = i * 2.4 + Math.floor(at / FILLING.blow), o = .18 + .42 * hit; this.lump(x + dz * HANDS + Math.sin(a) * o, y + .19 + .17 * full + 2 * hit * (1 - hit) * (.25 + .5 * hash(key + i, 34)), z - dx * HANDS + Math.cos(a) * o, .06 * (1 - .6 * hit), .05, key + 1400 + i, i % 2 ? PALE : EARTH[3]); }
   }
   draw(r: Recording | null, tick: number) {
-    this.n = this.nd = this.nw = this.nf = this.ns = this.nsh = 0; this.round.begin(); let key: number;
+    this.n = this.nd = this.nw = this.nf = this.ns = this.nsh = 0; this.round.begin(); this.round.mesh.castShadow = true; let key: number;
     if (r) for (const d of [...holesOf(r)].slice(-16)) { // the oldest grow over, and leave the lumps to the new
       key = hash(d.at[0] * 7.3 + d.at[2], 31) * 1e5 | 0; if (tick < d.from) continue; const [x, y, z] = d.at, dug = dugAt(d, tick), gone = tick - d.end, far2 = reaches(d), late = gone - far2 * RUNS /* at the mouth */, over = (d.how === 'filled' || d.how === 'crushed') && late >= 0 ? seg(late, 0, d.how === 'filled' ? 40 : 14) : 0, sx = (d.to[0] - x) / d.long, sz = (d.to[2] - z) / d.long;
       this.pit(d.at, (.42 + .24 * dug) /* open from the first spadeful: he is never shin deep in whole turf */ * (d.how === 'crushed' ? 1 - seg(late, 12, 34) : 1 - over) * seg(dug, 0, .1));

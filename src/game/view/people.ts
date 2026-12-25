@@ -50,7 +50,7 @@ import { flies, hews, spareSpear, stumbles } from './mauled.ts';
 import type { Roof } from './crush.ts';
 import { keeps, legsApart, scrambles, strolls, treads } from './footing.ts';
 import { boardOver, braces, down as crushedDown } from './underDeck.ts';
-import { ROCK, bearing, bitten, buckles, dying, lastBreath, settle, planted, halfTurned, strewn, rises, snapped, spent, type Last } from './deaths.ts';
+import { ROCK, bearing, bitten, buckles, dying, lastBreath, settle, planted, maimed, flails, folded, halfTurned, strewn, rises, snapped, spent, type Last } from './deaths.ts';
 import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
 import { SHIN, WRIST, backed, digs, faces, gripHeight, haul, haulIn, limbInto, muzzle, wring, type Hunt } from './bites.ts';
 
@@ -680,7 +680,7 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
   // a rock pins the chest: the knees stay bent and fall outwards, one further than the other (see fallen)
   if (limp && f.slow === ROCK) { const r = seed < .5; J[RH] = mix(J[RH], -.15, limp); J[LH] = mix(J[LH], -.15, limp); J[RK] = mix(J[RK], r ? 1.5 : .55, limp); J[LK] = mix(J[LK], r ? .55 : 1.5, limp); }
 }
-function fells(e: number[], f: Fate, tick: number, over: number, seed: number, lies: Parameters<typeof buckles>[4], roof?: Roof, K = 1, board = false) { if (roof) braces(roof, tick, K, seed, lies, board); else bearing(e, f, tick, over, seed); buckles(f, tick, over, seed, lies); planted(e, f); halfTurned(e, f, tick, seed); strewn(e, f, tick); }
+function fells(e: number[], f: Fate, tick: number, over: number, seed: number, lies: Parameters<typeof buckles>[4], roof?: Roof, K = 1, board = false) { if (roof) braces(roof, tick, K, seed, lies, board); else bearing(e, f, tick, over, seed); buckles(f, tick, over, seed, lies); planted(e, f); halfTurned(e, f, tick, seed); maimed(f, tick); flails(f, tick); folded(f, tick); strewn(e, f, tick); }
 /** Nothing holds the limbs any more: they trail after the body. */
 function sprawl(by: number, seed: number) { for (let i = 0; i < SPRAWL.length; i++) J[SPRAWL[i][0]] = mix(J[SPRAWL[i][0]], SPRAWL[i][1] * (.8 + .4 * hash(seed, i)), by); }
 /** How far the upper half jumps off the lower as the blade goes through, so that the cut is seen at once. */
@@ -1505,6 +1505,10 @@ function layFlat(hand: THREE.Matrix4, feet: THREE.Matrix4, floor: number, landed
 }
 /** Long things keep level as they fall, or they would stand on end halfway down. */
 const long = (L: (typeof look)[string]) => L.bow ? -PI / 2 : L.right === 'axe' ? PI / 2 : 0;
+/** Which side a break is bent to: a rock bends one knee and elbow the wrong way, plain to see. Out here to keep draw small. */
+/** How far down what lands on them presses them: a rock all but to the ground. */
+const flatness = (f: Fate) => f.slow === ROCK ? Math.min(.82, f.flat! * 1.2) : f.flat!;
+const sided = (f: Fate, limb: 'legL' | 'legR' | 'armL' | 'armR', s: number) => f.slow === ROCK || limb.startsWith('leg') && f.broken![limb] === f.landed ? s : 0;
 export class PeopleArt {
   readonly blood = new BloodHistory();
   private wheat = false;
@@ -2000,7 +2004,7 @@ export class PeopleArt {
     // whatever weighs on them, they go down before it and lie flat, and only then are they pressed
     const squash = fate?.flat ? type === 'warg' ? 1 : clamp((1 - this.over / (LYING * scale)) / fate.flat, 0, 1) * ease((tick - (fate.pressed ?? -9)) / 9) : 0;
     if (fate && floor !== undefined && type !== 'warg') feet = fate.flat ? this.laid(feet, floor, fate, scale) : this.felled(feet, floor, fate, scale);
-    const root = feet; if (fate?.flat && floor !== undefined) { const on = tick - fate.tick - (fate.slow ?? 0); feet = this.pressed(feet, floor, squash * fate.flat * (ease(on / 10) + .16 * Math.sin(PI * clamp((on - 4) / 16, 0, 1)))); }
+    const root = feet; if (fate?.flat && floor !== undefined) { const on = tick - fate.tick - (fate.slow ?? 0); feet = this.pressed(feet, floor, squash * flatness(fate) * (ease(on / 10) + .16 * Math.sin(PI * clamp((on - 4) / 16, 0, 1)))); }
     this.mine = this.rehearsing ? '' : owner ?? '';
     this.blood.select(this.gore && !pen.ghost ? owner ?? '' : '',seed);
     this.torch = this.brand = null;
@@ -2403,7 +2407,7 @@ export class PeopleArt {
       else if (actor) actor.bone(r ? 4 : 8, M1);
       else this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j);
       const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', shin = lost === leg || this.torn(leg), sleeve = lost === arm || this.torn(arm); if (solved && !grip) M2.copy(LEG[r ? 0 : 1].shin); else { joint(M2, M1, 0, -0.41, 0, knee); gait?.hang(M2, r ? 'shR' : 'shL', M1, r ? 'thR' : 'thL'); }
-      if (m?.part !== leg /* the teeth are in the shin */) this.marks(leg, 0, M1, -0.1, -0.34, 0.088); if (shin) { this.sever(M2, !!actor, leg); if (!actor && fate) this.severed(M2, fate!, 0.5 * K, K); } else if (fate && tick >= fate.broken[leg]!) this.snapped(M2, M1, tick - fate.broken[leg]!, fate.tick + s, fate.broken[leg] === fate.landed ? s : 0);
+      if (m?.part !== leg /* the teeth are in the shin */) this.marks(leg, 0, M1, -0.1, -0.34, 0.088); if (shin) { this.sever(M2, !!actor, leg); if (!actor && fate) this.severed(M2, fate!, 0.5 * K, K); } else if (fate && tick >= fate.broken[leg]!) this.snapped(M2, M1, tick - fate.broken[leg]!, fate.tick + s, sided(fate, leg, s));
       if ((down || flop > .01) && floor !== undefined && this.logs?.n && !halved && !shin) { pushOut(M1, M2, solved && !grip ? LEG[r ? 0 : 1] : undefined, this.logs, w.clear, r ? 0 : 1, K, Math.min(ticks, dt * 60), jumped, fate?.slow === 6 ? seg(tick - fate.tick, 2, 7) : 0 /* not from when it presses them: that is only known once it has */); if (actor) actor.bone(r ? 4 : 8, M1); }
       if (fate?.stones && !shin) offWall(M1, M2, solved && !grip ? LEG[r ? 0 : 1] : undefined, fate.stones, K);
       if (!r) { LEFT.copy(M1); CALF.set(0, -.2, 0).applyMatrix4(M2); }
@@ -2475,7 +2479,7 @@ export class PeopleArt {
       const bare = !!actor && sleeve; if (bare) { joint(M3, M1, 0, -0.02, 0).scale(SV.setScalar(1.5)); this.raw(M3, arm); M1.scale(SV.setScalar(1e-3)); }
       if (actor) actor.bone(r ? 2 : 6, M1);
       else this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j);
-      this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (share && swing) { swing.hang(M2, r ? 'faR' : 'faL', M1, r ? 'uaR' : 'uaL', share); if (settling === 1) w.arms[r ? 4 : 9] = bendOf(M1, M2); /* the next thing the hands do sets out from the elbow as drawn */ } if (sleeve && !bare) { this.sever(M2, false, arm); if (fate) this.severed(M2, fate, 1.15 * K, K); } else if (!bare && fate && tick >= fate.broken[arm]!) this.snapped(M2, M1, tick - fate.broken[arm]!, fate.tick + s + 7), fate.slow === ROCK || this.shard(M1, -.25, fate.tick + s + 7, s, fate);
+      this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (share && swing) { swing.hang(M2, r ? 'faR' : 'faL', M1, r ? 'uaR' : 'uaL', share); if (settling === 1) w.arms[r ? 4 : 9] = bendOf(M1, M2); /* the next thing the hands do sets out from the elbow as drawn */ } if (sleeve && !bare) { this.sever(M2, false, arm); if (fate) this.severed(M2, fate, 1.15 * K, K); } else if (!bare && fate && tick >= fate.broken[arm]!) this.snapped(M2, M1, tick - fate.broken[arm]!, fate.tick + s + 7, sided(fate, arm, s)), fate.slow === ROCK || this.shard(M1, -.25, fate.tick + s + 7, s, fate);
       if (actor) actor.elbow(r, M2, bend, swing && M1);
       else this.put(L.limbs?.[3] ?? 'fore', M2, L.bare ? FLESH : L.S, L.bare ? 1 : j);
       if (!actor && L.bare && !sleeve) this.put('cuff', M2, L.S, j);
@@ -2545,7 +2549,7 @@ export class PeopleArt {
       joint(M3, R0, 0, 0, 0, -1.31 + 1.56 * seg(prog,.32,.81), .25, .8, .85);
       M3.setPosition(O.setFromMatrixPosition(HR));
       this.put('sword', M3, null);
-    } else if (L.right && !(code === ANIM.crank)) { if (type === 'pikeman') pen.bite = biteOf(bentPike()); if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * tautness(code, P)); if ((!w.slung || L.right !== 'hammer' || code === ANIM.repair && !carries) && !lying?.old) this.put(L.right, lying ? HR : arms, null); pen.bite = bite; }
+    } else if (L.right && !(code === ANIM.crank)) { if (type === 'pikeman') pen.bite = biteOf(bentPike()); if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * tautness(code, P)); if (!(w.slung && L.right === 'hammer' && code === ANIM.repair && carries /* that one lies on the ground meanwhile, see holes.ts */) && !lying?.old) this.put(L.right, lying ? HR : arms, null); pen.bite = bite; }
     if (L.right === 'sword' && !halved) this.put('scabbard', sheath(M3, K, down ? Math.max(.01, undone) : 0, fate, floor), null);
     if (code === ANIM.capture && bell) {
       V1.setFromMatrixPosition(HR); V2.setFromMatrixPosition(HL);

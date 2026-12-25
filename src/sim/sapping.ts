@@ -14,6 +14,8 @@ export const SAP = { dig: 10 * HZ, prop: 5 * HZ, burn: 5 * HZ, fill: 4 * HZ, str
 /** Metres a second the gallery grows, how far out they start, how wide a stretch falls, and how near the mouth or the gallery a stone must land. */
 export const GALLERY = { pace: .5, out: 5, wide: 1.25, mouth: 1.3, roof: .8, deep: 1.9 } as const;
 const HELP = .6, CREW = 2;
+/** In ticks. For how long before the ground gives way what stands over it sags and leans; and after, how long the diggers shy from it and then cheer. */
+const SAG = 40, SHY = 60, CHEER = 150;
 /** A mason at a hole, in ticks: each beat he lays down his hammer, takes a stone from behind him, turns and lays it in the break (`set`), then
  *  knocks it firm with a blow every `blow`. The view reads the same numbers. */
 export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24 } as const;
@@ -22,7 +24,7 @@ export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24 } as const;
 const BESIDE = 1.15, FOLLOW = 36, OUT = 140;
 /** Going in, in ticks from when he is out of reach. The second man steps to the lip by `seat` and sits on it with his legs down the hole by
  *  `drop`, then slides off the lip and falls in, gone by SAP.down. The first, who is in his own hole to the hips already (`sunk` metres), braces on the rim until `duck`. */
-export const ENTER = { seat: 16, drop: 32, duck: 14, rim: .68, sunk: .8 } as const;
+export const ENTER = { seat: 11, drop: 22, duck: 14, rim: .68, sunk: .8 } as const;
 
 export interface Hole {
   id: string; /** the mouth */ at: V3; /** the foot of the wall */ to: V3; long: number; /** what stands there */ what: string;
@@ -81,6 +83,9 @@ export class Saps {
   work(u: Person): boolean {
     if (u.side !== 'raid') return false;
     const us = this.us, S = us.sim, t = S.tick, m = u.mem, h = m.hole ? this.list.find(k => k.id === m.hole) : undefined;
+    const since = t - Number(m.fellAt ?? -1e9); if (since < CHEER && u.state !== 'retreat' && !us.foe(u, 1.5, o => o.state !== 'retreat' && !us.perched(o))) { // a forearm up while it comes down, then the pick in the air, and only then in
+      const x = Number(m.clearX), z = Number(m.clearZ); if (gap(u, x, z) > .35 && since < SHY) { u.face = null; u.pose = 0; us.go(u, { x, z, r: .2, why: 'Getting clear of the fall' }, {}); return true; } // off the mouth first: nobody cheers on thin air
+      us.root(u); u.face = [Number(m.sawX), u.y, Number(m.sawZ)]; u.pose = since < SHY ? ANIM.repair : ANIM.capture /* both arms up */; u.poseT = .99; return true; }
     if (m.hole && (!h || h.done)) { m.hole = null; m.dug = 1; return false; }
     if (!h) {
       if (m.dug || u.engine || t < Number(m.look ?? 0) || us.high(u)) return false; m.look = t + 60 + u.seed % 20;
@@ -155,15 +160,23 @@ export class Saps {
         // in over the rim by stages (see ENTER), and only then along the gallery
         const since = t - Number(u.mem.went), y = h.at[1] + u.hh + u.r + .03, ease = (a: number, b: number) => { const q = Math.max(0, Math.min(1, (since - a) / (b - a))); return q * q * (3 - 2 * q); };
         if (since < SAP.down) {
-          if (u.mem.seatX === null) { const q = ease(ENTER.duck, SAP.down); u.b.rb.setTranslation({ x: h.at[0], y: y - ENTER.sunk - 1.1 * q, z: h.at[2] }, true); return; }
+          if (u.mem.seatX === null) { const q = ease(ENTER.duck, SAP.down); u.b.rb.setTranslation({ x: h.at[0] + (h.to[0] - h.at[0]) / h.long * .25 * q /* head first toward the wall, not straight down like a lift */, y: y - ENTER.sunk - 1.1 * q, z: h.at[2] + (h.to[2] - h.at[2]) / h.long * .25 * q }, true); return; }
           const on = ease(0, ENTER.seat), slide = ease(ENTER.drop - 4, ENTER.drop + 12) /* off the lip first, */, q = Math.max(0, Math.min(1, (since - ENTER.drop) / (SAP.down - ENTER.drop))) /* and falling ever faster */, sx = Number(u.mem.seatX), sz = Number(u.mem.seatZ), x = Number(u.mem.fromX) + (sx - Number(u.mem.fromX)) * on, z = Number(u.mem.fromZ) + (sz - Number(u.mem.fromZ)) * on;
           u.b.rb.setTranslation({ x: x + (h.at[0] - sx) * slide, y: y - 1.15 * q * q, z: z + (h.at[2] - sz) * slide }, true); return;
         }
         const a = Math.max(0, k * (1 - back) - i * .12); const step = (from: number, to: number, by: number) => from + Math.max(-by, Math.min(by, to - from));
         u.b.rb.setTranslation({ x: step(u.x, h.at[0] + (h.to[0] - h.at[0]) * a, .06), y: step(u.y, h.at[1] - GALLERY.deep + u.hh + u.r, .07), z: step(u.z, h.at[2] + (h.to[2] - h.at[2]) * a, .06) }, true); });
       if (h.lit < 0 && t >= lit) { h.lit = t; h.torch = men[0].id; h.men = men.map(u => u.id); this.tell(h, 'lit', men[0].id, `${label(men[0].id)} set fire to the props under ${label(h.what)}`, h.to, { other: h.what, inferred: 'When they burn through, the ground gives way' }); for (const u of men) us.note(u, 'hide', 'Crawling back while the props burn'); }
-      if (t >= fall) { h.done = true; men.forEach((u, i) => this.surface(u, h, i)); this.tell(h, 'fall', h.torch!, `The ground gave way under ${label(h.what)}`, h.to, { other: h.what, inferred: `Undermined by ${label(h.torch!)}` }); h.fell = t + 1; h.by = h.torch; }
+      if (h.lit >= 0 && t >= fall - SAG && t < fall) this.sag(h, men[0]?.id ?? h.torch!, t === fall - SAG);
+      if (t >= fall) { h.done = true; men.forEach((u, i) => this.surface(u, h, i)); const dx = (h.to[0] - h.at[0]) / h.long, dz = (h.to[2] - h.at[2]) / h.long; for (const u of this.us.list) { const n = h.men?.indexOf(u.id) ?? -1; if (n < 0 || !able(u)) continue; const side = n % 2 ? -1.5 : 1.5; Object.assign(u.mem, { fellAt: t, sawX: h.to[0], sawZ: h.to[2], clearX: h.at[0] + dx * .9 + dz * side, clearZ: h.at[2] + dz * .9 - dx * side }); } /* either side of the ridge, where they can see it */ this.tell(h, 'fall', h.torch!, `The ground gave way under ${label(h.what)}`, [h.to[0], h.to[1] - .5, h.to[2]], { other: h.what, inferred: `Undermined by ${label(h.torch!)}` }); h.fell = t + 1; h.by = h.torch; }
     }
+  }
+  /** The props are burning through: the joints crack, and what stands over the end of the gallery starts to lean out after it. */
+  private sag(h: Hole, by: string, first: boolean) {
+    const S = this.us.sim, dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long;
+    const over = new Set(S.bodies.filter(b => !b.gone && b.kind === 'stone' && (q => Math.hypot(q[0] - h.to[0], q[2] - h.to[2]) < GALLERY.wide && q[1] > h.to[1] + .5 && q[1] < h.to[1] + 9)(S.pos(b))));
+    if (first) for (const l of [...S.links]) if (l.kind === 'mortar' && (over.has(l.b) || (l.a && over.has(l.a)))) S.release(l, by, 0, 'The ground gave way under it');
+    for (const b of over) { const out = Math.min(.6, .18 * (S.pos(b)[1] - h.to[1])), l = b.rb.linvel(); b.rb.wakeUp(); b.shifted = true; b.rb.setLinvel({ x: dx * out, y: Math.min(l.y, 0), z: dz * out }, true); }
   }
   /** What stood on the gallery goes down with it: stones sink away and those above lose their bed, posts snap at the foot. */
   private fall(h: Hole, by: string, first: boolean) {
@@ -172,7 +185,7 @@ export class Saps {
     if (first) for (const l of [...S.links]) if (l.kind === 'mortar' && (above.has(l.b) || (l.a && above.has(l.a)))) S.release(l, by, 0, 'The ground gave way under it');
     const timber = (b: Body) => b.kind === 'log' || b.kind === 'board'; if (first) h.took = new Set(low.filter(b => b.kind !== 'stone' && b.kind !== 'wedge').map(b => rootId(b.id)));
     const stood = (b: Body) => timber(b) && !!h.took?.has(rootId(b.id)); // not what falls in from above
-    for (const b of low) if (b.kind === 'stone' || b.kind === 'wedge') { S.emit('fracture', b.id, `${label(b.id)} sank into the ground`, S.pos(b), { other: by, inferred: 'Undermined' }); S.remove(b); }
+    for (const b of low) if (b.kind === 'stone' || b.kind === 'wedge') { S.emit('fracture', b.id, `${label(b.id)} sank into the ground`, [S.pos(b)[0], h.to[1] - .55 /* its dust comes up from under, and does not hide the ones still falling */, S.pos(b)[2]], { other: by, inferred: 'Undermined' }); S.remove(b); }
       else if (!first && stood(b)) S.remove(b); // the stumps and boards go down after
       else if (first && (b.kind === 'log' || isRigid(b))) S.damage(b, 1, by, 'Undermined', [h.to[0], h.to[1] + .96, h.to[2]]); // where a pick would have cut it: at the very foot it stays standing on its stump
     for (const b of above) if (!b.gone) { b.rb.wakeUp(); const up = rot(S.rotation(b), [0, 1, 0])[1]; if (b.kind !== 'log' || up < .7) b.shifted = true;
@@ -194,7 +207,7 @@ export class Saps {
       if (h.done || h.open < 0 || Math.abs(p[1] - h.at[1]) > .8) continue; const k = grown(h, t), dx = (h.to[0] - h.at[0]) * k, dz = (h.to[2] - h.at[2]) * k, L = dx * dx + dz * dz, a = L ? Math.max(0, Math.min(1, ((p[0] - h.at[0]) * dx + (p[2] - h.at[2]) * dz) / L)) : 0;
       const mouth = Math.hypot(p[0] - h.at[0], p[2] - h.at[2]) < GALLERY.mouth;
       if (mouth || Math.hypot(p[0] - h.at[0] - dx * a, p[2] - h.at[2] - dz * a) < GALLERY.roof) S.later(() => {
-        if (h.done) return; this.close(h, b.parent ?? b.id, 'crushed', [p[0], h.at[1], p[2]]);
+        if (h.done) return; this.close(h, b.parent ?? b.id, 'crushed', [p[0], h.at[1] - .5 /* a short hard burst out of the ground, not a cloud over the stone */, p[2]]);
         if (mouth && !b.gone && b.kind === 'boulder') { h.wedge = { b, from: S.pos(b), t: S.tick }; b.rb.setBodyType(S.R.RigidBodyType.Fixed, true); }
       });
     }

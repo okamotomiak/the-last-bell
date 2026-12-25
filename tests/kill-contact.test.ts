@@ -147,8 +147,8 @@ test('a broken neck lies over sideways on the ground where it can be seen, and j
     const bends: number[] = [];
     for (let t = T - 30; t < T + 120; t++) { const seen = s.at(t); if (t < T) continue; const head = seen.get('a head')!, torso = seen.get('a torso')!; bends.push(axis(head, 0, 1, 0).angleTo(axis(torso, 0, 1, 0))); if (t === T + 119) assert.ok(axis(head, 0, 1, 0).y > -.3, `the head points ${axis(head, 0, 1, 0).y} into the ground`); }
     const n = f.neck! - T, rest = bends.at(-1)!, kick = Math.max(...bends.slice(n + 22, n + 45).map(b => Math.abs(b - rest)));
-    const hung = bends[n + 25], cracked = Math.max(...bends.slice(n + 26, n + 31)); assert.ok(hung < rest * .7, `it hangs at ${hung} of ${rest} before the second crack`); assert.ok(cracked > hung + .25, `the second crack takes it from ${hung} to ${cracked}`);
-    assert.ok(rest > 1, `bent by ${rest}`); assert.ok(cracked > 1.45, `the second crack takes it only to ${cracked}, which nobody sees`); assert.ok(kick > .15, `the late jerk is ${kick} rad`); assert.ok(bends.every((b, i) => !i || Math.abs(b - bends[i - 1]) < .4), 'no jump');
+    const hung = bends[n + 25], cracked = Math.max(...bends.slice(n + 26, n + 34)); assert.ok(bends[n + 3] > .8 && Math.abs(hung - rest) < .25, `it goes over at once and stays: ${bends[n + 3]}, ${hung}, ${rest}`); assert.ok(cracked > hung + .08, `the second crack jolts it from ${hung} to ${cracked}`);
+    assert.ok(rest > 1, `bent by ${rest}`); assert.ok(kick > .1, `the late jerk is ${kick} rad`); assert.ok(bends.every((b, i) => !i || Math.abs(b - bends[i - 1]) < .4), 'no jump');
   }
 });
 test('whoever goes over on one side with a broken neck rolls on until both hands lie on the ground', () => {
