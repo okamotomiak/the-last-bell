@@ -123,7 +123,7 @@ function archer(us: Units, u: Person, due: boolean) {
   const m = u.mem.mark as string | null; if (!m) { if (due) { u.face = null; post(us, u, 'Watching the yard'); } return; }
   const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? SPAN.aim : 2.88) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && u.type === 'archer' ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
   if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, heart(f) + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
-  us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))), move = f && !f.climb ? [f.vx, 0, f.vz] as V3 : [0, 0, 0] as V3; if (us.loose(u, at, move, (0.023 + d * 0.0003) * (1 - 0.06 * up), fire) && u.type === 'crossbow') loosed(us, u); });
+  us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))); if (us.loose(u, at, f && !f.climb ? f : null, (0.023 + d * 0.0003) * (1 - 0.06 * up), fire) && u.type === 'crossbow') loosed(us, u); });
 }
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);

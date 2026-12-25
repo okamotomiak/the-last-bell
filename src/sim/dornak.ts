@@ -128,7 +128,7 @@ export function ride(us: Units, o: Person) {
   if (!f) { if (o.state !== 'retreat') us.note(o, 'seek', 'Riding on the Dornak'); return; }
   us.note(o, 'shoot', `Shooting at ${us.name(f)} from the Dornak`);
   const d = Math.hypot(f.x - o.x, f.z - o.z);
-  us.swing(o, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(o, [f.x, f.y + .15, f.z], [f.vx, 0, f.vz], .021 + d * .001, o.side==='home' && S.orders.fire));
+  us.swing(o, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(o, [f.x, f.y + .15, f.z], f, .021 + d * .001, o.side==='home' && S.orders.fire));
 }
 /** Stones and engine bolts that pass where a rider stands. They weigh nothing up there, so nothing would run into them by itself. */
 export function sweep(us: Units, u: Person) {

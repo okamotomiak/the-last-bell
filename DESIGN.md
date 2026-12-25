@@ -30,7 +30,7 @@ Traps must be on open ground. Engines and rocks may sit on decks or stone.
 ## Defenders (`bp.units`, placed before the run, or ordered at a barracks in the Long Siege; they act alone until you send them somewhere)
 | Unit | Cost | Job |
 |---|---|---|
-| archer | 7 | 24 m range, better from height. Prefers the focus target, then threats: climbers, axemen, engine crews, captains. Needs line of sight and leads moving targets. Fire arrows when ordered or when the target is a wooden engine and the risk to own timber is low. One shot every 2.9 s |
+| archer | 7 | 24 m range, better from height. Prefers the focus target, then threats: climbers, axemen, engine crews, captains. Needs line of sight. Allows for a moving target's pace, but only guesses it (`judged` in `shots.ts`), and shoots wider at a rider the faster the horse goes (`evade` in `saddle.ts`). Fire arrows when ordered or when the target is a wooden engine and the risk to own timber is low. One shot every 2.9 s |
 | crossbow | 18 | 24 m range. The bolt goes through shields and hits twice as hard. Behind a shield as tall as his chest that stands by itself (`sim/shields.ts` `PAVISE`), he stands up to shoot and kneels to wind the string back: 8.4 s from bolt to bolt (`sim/spanning.ts`), and called away he goes on where he stopped. The shield stops nearly every arrow from straight ahead, few from the side and no blades, and is on his back while he walks |
 | guard | 9 | Holds a spot near where they were placed. Intercepts anyone inside, shoves ladders off walls, tips rocks from a `rocks` pile onto enemies below, sallies out on order |
 | mason | 8 | Re-ties released fastenings, props worn wood, puts out fires, never walks into obvious danger |
