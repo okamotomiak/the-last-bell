@@ -65,7 +65,7 @@ export const IDEAS: Idea[] = [
   { id: 'armour', name: 'Padded coats', branch: 'Soldiers', needs: [], price: { wood: 30, food: 60 }, secs: 45, line: 'Everyone who fights for you takes one more wound.' },
   { id: 'knights', name: 'Knights', branch: 'Soldiers', needs: ['armour'], price: { stone: 90, food: 140 }, secs: 70, gives: ['knight'], line: 'One knight holds a gap that needs three guards.' },
   { id: 'pikes', name: 'Pike drill', branch: 'Soldiers', needs: [], price: { wood: 60, food: 30 }, secs: 35, gives: ['pikeman'], line: 'Two ranks of pikes hold a straight lane against anything that charges.' },
-  { id: 'eyrie', name: 'High eyrie', branch: 'Soldiers', needs: ['knights'], price: { wood: 60, stone: 60, food: 160 }, secs: 70, gives: ['griffinKnight'], line: 'Griffin knights who fly to a tower you have lost, and an eagle that comes when called.' },
+  { id: 'eyrie', name: 'High eyrie', branch: 'Soldiers', needs: ['knights'], price: { wood: 60, stone: 60, food: 160 }, secs: 70, gives: ['griffinKnight'], line: 'Griffin knights who land on raiders and spear them where they lie, and an eagle that comes when called.' },
   { id: 'saws', name: 'Frame saws', branch: 'Village', needs: [], price: wood(50), secs: 30, line: 'Woodcutters bring in a third more wood.' },
   { id: 'picks', name: 'Steel picks', branch: 'Village', needs: ['saws'], price: { wood: 30, stone: 40 }, secs: 35, line: 'Stone yards bring in a third more stone.' },
   { id: 'crops', name: 'Crop rotation', branch: 'Village', needs: [], price: { wood: 20, food: 40 }, secs: 30, line: 'Farms bring in a third more food.' },
