@@ -75,7 +75,7 @@ export class Duels {
   }
 
   /** only: the one person to work out, when an earlier moment is walked through again for them alone. */
-  prepare(r: Recording, ix: Index, tick: number, fi: number, only = -1) {
+  prepare(r: Recording, ix: Index, tick: number, fi: number, only = -1, lead = LEAD) {
     this.active.clear();
     this.latest.clear();
     this.next.clear();
@@ -88,7 +88,7 @@ export class Duels {
     for (let i = since(events, tick - 105); i < events.length; i++) {
       const e = events[i];
       if (e.bear) continue;
-      if (e.tick > tick + LEAD) break;
+      if (e.tick > tick + lead) break;
       if (e.tick > tick) { if (e.result === 'windup' && e.tick < tick + 3) this.soon.add(e.from); if (e.result !== 'chop' && !this.next.has(e.from) && this.latest.get(e.from)?.result === 'windup') this.next.set(e.from, e); continue; }
       if (e.result === 'windup') this.began.set(e.from, e);
       if (e.result !== 'chop' && !(r.bodies[e.from]?.animal === 'dog' && clings(events, i, tick))) this.latest.set(e.from, e);

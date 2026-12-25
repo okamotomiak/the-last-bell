@@ -57,12 +57,15 @@ function yard(seed: number, groups: unknown[], ticks: number): Recording {
 interface Seen { b: Matrix4[]; w: Matrix4; loose?: Matrix4[]; taken: boolean }
 const at = (m: Matrix4, x = 0, y = 0, z = 0) => new Vector3(x, y, z).applyMatrix4(m), HAND = [0, -.255, 0] as const, JOINT = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 18];
 /** Both men and their weapons as they lie in the batches after each picture. */
-async function look(r: Recording, ids: string[], ticks: number[], ordinary = false) {
+async function look(r: Recording, ids: string[], ticks: number[], ordinary = false, before?: (tick: number) => void, model?: (m: any) => any) {
   const s = await studio(r), people = s.people, { draw } = people, last = new Map<string, any>(), out = new Map<number, Seen[]>(); if (ordinary) (s.painter as any).beheads = () => false;
+  if (model) { const { model: was } = people; people.model = function (...a: Parameters<typeof was>) { return model(was.apply(this, a)); }; }
   people.draw = function (...a: any[]) { const id = a[25], m = this.model(a[0], a[8]), n = m?.n, arm = this.gearing[a[0] === 'knight' ? 'longsword' : 'axe'], k = arm?.n, taken = !!this.brawl; draw.apply(this, a); if (!this.rehearsing && !this.hidden && ids.includes(id)) last.set(id, { m, n, arm, k, taken, two: m.n > n + 1 }); };
-  for (const t of ticks) { last.clear(); s.at(t); out.set(t, ids.map(id => { const x = last.get(id); return { b: x.m.bones(x.n), w: new Matrix4().fromArray(x.arm.mesh.instanceMatrix.array, x.k * 16), loose: x.two ? x.m.bones(x.n + 1) : undefined, taken: x.taken }; })); }
+  for (const t of ticks) { last.clear(); before?.(t); s.at(t); out.set(t, ids.map(id => { const x = last.get(id); return { b: x.m.bones(x.n), w: new Matrix4().fromArray(x.arm.mesh.instanceMatrix.array, x.k * 16), loose: x.two ? x.m.bones(x.n + 1) : undefined, taken: x.taken }; })); }
   s.painter.dispose(); return out;
 }
+/** The ball of a foot: the bone of a boot begins at the knee. */
+const ball = (m: Seen, i: number) => at(m.b[i], 0, -.418, .125), turned = (a: Matrix4, b: Matrix4) => { const [p, q] = [a, b].map(m => { const q = new Quaternion(); m.decompose(V(), q, V()); return q; }); return p.angleTo(q) / R; };
 const apart = (a: Seen, b: Seen) => Math.max(...JOINT.map(i => at(a.b[i]).distanceTo(at(b.b[i])))), upTo = (r: Recording, t: number): Recording => ({ ...r, frames: r.frames.filter(f => f.tick <= t), events: r.events.filter(e => e.tick <= t), wounds: r.wounds?.filter(e => e.tick <= t) });
 for (const [name, { make, dead }] of Object.entries(SCENES)) test(`${name}: the head comes off where the blade is, and nobody jumps before, in it or after`, async () => {
   const r = make(), ix = indexOf(r), d = ix.down.get(dead)!, knight = ix.wounds.get(dead)!.findLast(w => w.last)!.by, ids = [knight, dead], from = d - 30, film = await look(r, ids, Array.from({ length: 151 }, (_, i) => from + i)), [k, v] = film.get(d)!, neck = at(v.b[0], 0, .6, .01);
@@ -76,8 +79,36 @@ for (const [name, { make, dead }] of Object.entries(SCENES)) test(`${name}: the 
   }
   for (let t = d - 16; t <= d + 3; t++) { const [m, x] = film.get(t)!; for (const [who, p, z, hands] of [[ids[0], m, [0, -.14], 2], [ids[1], x, [-.16], 1]] as const) for (let i = 0; i < hands; i++) { const off = at(p.w, 0, 0, z[i]).distanceTo(at(p.b[i ? 7 : 3], ...HAND)); assert.ok(off < .03, `${who}'s hand ${i} is ${(off * 100).toFixed(1)} cm off his grip at ${t - d}`); } }
   // Through the cut his front foot stands.
-  const front = [14, 15].map(i => { const p = Array.from({ length: 5 }, (_, n) => at(film.get(d - 1 + n)![0].b[i], 0, -.085, .125)); return Math.max(...p.map(q => q.distanceTo(p[0]))); }); assert.ok(Math.min(...front) < .02, `his standing foot slides ${(Math.min(...front) * 100).toFixed(1)} cm`);
+  const front = [14, 15].map(i => { const p = Array.from({ length: 5 }, (_, n) => ball(film.get(d - 1 + n)![0], i)); return Math.max(...p.map(q => q.distanceTo(p[0]))); }); assert.ok(Math.min(...front) < .02, `his standing foot slides ${(Math.min(...front) * 100).toFixed(1)} cm`);
   // The same picture for whoever jumps there, and for whoever watches live. Before and after it the ordinary drawing depends on how one got there, so there it is only never worse than that.
-  for (const t of [-9, -6, -3, 0, 2, 4]) for (const [how, q] of [['jumped', r], ['live', upTo(r, d + t + 18)]] as const) { const o = (await look(q, ids, [d + t])).get(d + t)!; for (const w of [0, 1]) { const far = apart(o[w], film.get(d + t)![w]); assert.ok(far < .03, `${ids[w]} is ${(far * 100).toFixed(1)} cm elsewhere at ${t} for one who ${how}`); } }
-  for (const t of [10, 30, 100]) { const o = (await look(r, ids, [d + t])).get(d + t)!; assert.ok(apart(o[1], film.get(d + t)![1]) < .005, `the body lies elsewhere at ${t}`); }
+  for (const t of [-9, -6, -3, 0, 2, 4]) for (const [how, q] of [['jumped', { ...r }], ['live', upTo(r, d + t + 18)]] as const) { const o = (await look(q, ids, [d + t])).get(d + t)!; for (const w of [0, 1]) { const far = apart(o[w], film.get(d + t)![w]); assert.ok(far < .03, `${ids[w]} is ${(far * 100).toFixed(1)} cm elsewhere at ${t} for one who ${how}`); } }
+  for (const t of [10, 30, 100]) { const o = (await look({ ...r } /* nothing worked out yet: the whole fall at once */, ids, [d + t])).get(d + t)!; assert.ok(apart(o[1], film.get(d + t)![1]) < .005, `the body lies elsewhere at ${t}`); }
+});
+
+// Out of 50 of them in 32 battles, the ones that went wrong: a second head 34 ticks after the first, hands that went over by 171 degrees, a tipping victim, one that was drawn otherwise live, and the quickest wrists there are.
+const AXES = [{ t: 0, count: 12, type: 'axeman' }], MIX = [{ t: 0, count: 6, type: 'axeman' }, { t: 3, count: 3, type: 'footman' }, { t: 6, count: 5, type: 'axeman' }];
+for (const [name, groups, seed, dead, d] of [['two heads in a row', AXES, 8973, 'axeman-5', 445], ['hands that have far to go', AXES, 10589, 'axeman-12', 649], ['a cowering one', MIX, 9579, 'axeman-3', 443], ['one who is tipping over', undefined, 8771, 'axeman-1', 551], ['a quick next foe', MIX, 8670, 'axeman-3', 522], ['the quickest wrist', MIX, 9175, 'axeman-9', 813]] as const) test(`${name}: it starts in time, no weapon or hand flips, no foot slides, and live is as played`, async () => {
+  const r = groups ? yard(seed, groups, d + 90) : battle('duel-yard', d + 90, seed), ix = indexOf(r), knight = ix.wounds.get(dead)!.findLast(w => w.last)!.by, ids = [knight, dead], ticks = Array.from({ length: 131 }, (_, i) => d - 60 + i); assert.equal(ix.down.get(dead), d);
+  const film = await look(r, ids, ticks), plain = await look(r, ids, ticks, true), own = pairUp(...DRAWN[0])!; assert.ok(film.get(d - 16)!.every(m => m.taken) && !film.get(d - 17)![1].taken, 'it starts 16 ticks before the cut');
+  for (let t = -16; t <= 70; t++) for (const w of [0, 1]) {
+    const [a, b, p, q] = [film.get(d + t - 1)![w], film.get(d + t)![w], plain.get(d + t - 1)![w], plain.get(d + t)![w]]; if (!a.taken && !b.taken || w && t > 0) continue;
+    const pose = w ? victimPose : knightPose, [x, y] = [t - 1, t].map(t => pose(Math.max(FROM, t), own)), hand = (z: Posed, i: number) => new Matrix4().makeRotationFromQuaternion(new Quaternion().fromArray(z.row, i)), blow = turned(x.weapon, y.weapon);
+    // What the blow itself needs, or the battle, and 20 degrees for getting there. Two wrists in fifty take 2 more.
+    for (const [what, far, needs] of [['weapon', turned(a.w, b.w), Math.max(blow, turned(p.w, q.w))], ...([10, 11] as const).map((h, i) => [i ? 'left hand' : 'right hand', turned(a.b[h], b.b[h]), Math.max(w ? 0 : blow, turned(hand(x, i ? 61 : 57), hand(y, i ? 61 : 57)), turned(p.b[h], q.b[h]))] as const)] as [string, number, number][]) assert.ok(far <= needs + 22.5, `${ids[w]} turns his ${what} by ${far.toFixed(0)} degrees at ${t}, not ${needs.toFixed(0)}`);
+  }
+  // A foot that is down stays where it is, as far as the battle's own steps let it.
+  for (const [w, to] of [[0, 60], [1, 0]] as const) for (const i of [14, 15]) { let slid = 0; for (let t = -15; t <= to; t++) { const a = film.get(d + t - 1)![w], b = film.get(d + t)![w], [p, q, u, o] = [a, b, plain.get(d + t - 1)![w], plain.get(d + t)![w]].map(m => ball(m, i)); if (a.taken && b.taken && Math.max(p.y, q.y) < .028) slid += Math.max(0, Math.hypot(p.x - q.x, p.z - q.z) - Math.hypot(u.x - o.x, u.z - o.z)); } assert.ok(slid < .03, `${ids[w]} slides ${(slid * 100).toFixed(1)} cm`); }
+  // The battle comes in three ticks at a time, 18 ahead of the picture.
+  const live: Recording = { ...r, frames: [], events: [], wounds: [] }, seen = await look(live, ids, ticks, false, t => Object.assign(live, (({ frames, events, wounds }) => ({ frames, events, wounds }))(upTo(r, Math.floor((t + 18) / 3) * 3))));
+  for (let t = -9; t <= 4; t++) for (const w of [0, 1]) assert.ok(apart(seen.get(d + t)![w], film.get(d + t)![w]) < 1e-6, `${ids[w]} is elsewhere at ${t} for one who watches live`);
+});
+test('it is all the same for the one who loses his head if the knight goes down right after', async () => {
+  const r = staged(6), d = 180, ids = ['knight-7', 'axeman-6'], down = r.events.find(e => e.type === 'down' && e.id === ids[1])!, last = r.wounds!.find(w => w.id === ids[1] && w.last)!, by = (a: { tick: number }, b: { tick: number }) => a.tick - b.tick;
+  const dies: Recording = { ...r, events: [...r.events, { ...down, id: ids[0], tick: d + 5 }].sort(by), wounds: [...r.wounds!, { ...last, id: ids[0], tick: d + 5, part: 'body' as const, how: 'bolt' as const, by: '' }].sort(by) }, ticks = Array.from({ length: 71 }, (_, i) => d - 30 + i), film = await look(dies, ids, ticks), other = await look(r, ids, ticks);
+  for (let t = -16; t <= 40; t++) assert.ok(film.get(d + t)![1].taken && apart(film.get(d + t)![1], other.get(d + t)![1]) < 1e-6); assert.ok(film.get(d)![0].taken && !film.get(d + 5)![0].taken); for (const t of [-9, -4, 0, 2]) assert.ok(apart((await look(upTo(dies, d + t + 18), ids, [d + t])).get(d + t)![0], film.get(d + t)![0]) < 1e-6, `live he strikes otherwise at ${t}`);
+});
+test('a model that comes late changes nobody in the middle of it', async () => {
+  const r = staged(6), ids = ['knight-7', 'axeman-6'], ticks = Array.from({ length: 70 }, (_, i) => 150 + i); let t = 0;
+  const film = await look(r, ids, ticks, false, now => { t = now; }, m => m && t < 185 ? new Proxy(m, { get: (o, k) => k === 'fine' ? false : typeof o[k] === 'function' ? o[k].bind(o) : o[k], set: (o, k, v) => { o[k] = v; return true; } }) : m);
+  for (const t of ticks) assert.ok(film.get(t)!.every(m => !m.taken), `taken over at ${t - 180}`); assert.ok((await look(r, ids, [150, 170])).get(170)!.every(m => m.taken), 'the next time through he has it');
 });
