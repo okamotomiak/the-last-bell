@@ -4,6 +4,7 @@ import * as T from 'three';
 import { loader, Retry } from './gltf.ts';
 import { Batch, pen } from './batch.ts';
 import { GAIT_JOINTS, refine, RIDERS, TOES, TOE_Z, type Leg } from './gait.ts';
+import { affordable, closeup, DETAILED } from './closeup.ts';
 import { hangKilt } from './kilt.ts';
 import { depth, modelMaterial } from './material.ts';
 import { LOOKS, ROLES, vary, type Role } from './variety.ts';
@@ -69,6 +70,8 @@ function sole(g: T.BufferGeometry, bone: number, inverse: T.Matrix4) {
   return [...rim];
 }
 
+/** One mesh of somebody, with where its joints rest, the soles of its boots, its elbows and its picture. */
+type Wear = { geometry: T.BufferGeometry; binds: T.Matrix4[]; soles: T.Vector3[][]; hinges: T.Matrix4[]; map: T.Texture };
 export class ActorBatch extends Batch {
   private soles: T.Vector3[][] = [];
 
@@ -123,10 +126,10 @@ export class ActorBatch extends Batch {
   // Blending their stretched bind matrices flattens the sleeve during a
   // turn. Give the elbow its own unstretched frame, centred on the hinge.
   private hinges: T.Matrix4[] = [];
-  private sleeve(g: T.BufferGeometry, upper: number, slot: number) {
+  private sleeve(g: T.BufferGeometry, binds: T.Matrix4[], hinges: T.Matrix4[], upper: number, slot: number) {
     const { position, _bones: ids, _blend: weights } = g.attributes;
-    const arm = this.binds[upper].clone().invert();
-    const fore = this.binds[upper + 1].clone().invert();
+    const arm = binds[upper].clone().invert();
+    const fore = binds[upper + 1].clone().invert();
     // On steep A-poses the fitted elbow can sit almost at the shoulder.
     // Redistribute the length between the two links, keeping both sockets.
     const shoulder = new T.Vector3().setFromMatrixPosition(arm);
@@ -142,7 +145,7 @@ export class ActorBatch extends Batch {
         const dir = end.clone().sub(start), unit = new T.Vector3(0, -1, 0);
         const axial = dir.length() / (m === arm ? .27 : .255);
         m.compose(start, new T.Quaternion().setFromUnitVectors(unit,dir.normalize()), new T.Vector3(1/1.72, axial, 1/1.72));
-        this.binds[m === arm ? upper : upper+1].copy(m).invert();
+        binds[m === arm ? upper : upper+1].copy(m).invert();
       }
     }
     const p = new T.Vector3(), scale = new T.Vector3(), rotation = new T.Quaternion();
@@ -153,7 +156,7 @@ export class ActorBatch extends Batch {
     fore.decompose(p, rotation2, scale);
     rotation.slerp(rotation2, .5);
     const frame = new T.Matrix4().compose(origin, rotation, scale.setScalar(scale.x)).invert();
-    this.hinges[slot] = frame;
+    hinges[slot] = frame;
     for (let i = 0; i < position.count; i++) {
       const main = ids.getX(i);
       if ((main !== upper && main !== upper + 1) || weights.getW(i)) continue;
@@ -214,84 +217,120 @@ export class ActorBatch extends Batch {
     this.started = true;
     const generation = this.generation;
     try {
-      const { scene } = await loader.loadAsync('/actors/' + name + '.glb');
-      const part = scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
-      const g = part.geometry, map = part.material.map;
-      part.material.dispose();
-      if (generation !== this.generation) { g.dispose(); map?.dispose(); return; }
-      const inverse: number[][] = part.userData.inverseBind;
-      const count = name === 'warg' ? 44 : name === 'zombie' ? 12 : 14;
-      if (!map || !g.index || !g.attributes._bones || !g.attributes._blend || inverse?.length !== count) {
-        g.dispose();
-        map?.dispose();
-        throw new Error('Missing actor skin or texture');
-      }
-      const n = g.attributes.position.count;
-      g.setAttribute('aCol', new T.BufferAttribute(new Float32Array(3 * n).fill(1), 3));
-      // Dye only the smock or rags, in bind space. Leave faces, hands and
-      // boots untouched as the original per-person colours vary by seed.
-      const flags = new T.BufferAttribute(new Float32Array(4 * n), 4);
-      if (name === 'villager' || name === 'goodwife' || name === 'zombie') {
-        const pos = g.attributes.position;
-        for (let i = 0; i < n; i++) {
-          const y = pos.getY(i);
-          if (y > .43 && y < .81 && Math.abs(pos.getX(i)) < .135) flags.setZ(i, .79);
-        }
-      }
-      // Mark plausible regions in bind space, then reject coloured pixels
-      // in the fragment shader. Do not turn the white cross into steel.
-      const plate = ['knight','captain','guard','shield','footman'].includes(name);
-      const mail = ['axeman','crossbow','orc','troll','ladder'].includes(name);
-      const pos = g.attributes.position;
-      for (let i=0;i<n;i++) {
-        const y=pos.getY(i), x=Math.abs(pos.getX(i));
-        const helmet = plate && y > .88 && name !== 'captain';
-        const armour = (plate || mail) && (x > .128 && y > .54 && y < .84 || y > .13 && y < .32);
-        const boot = y < .235 && name !== 'warg' && name !== 'zombie';
-        const belt = y > .465 && y < .55 && x < .14 && name !== 'warg';
-        flags.setY(i,helmet || armour ? (plate ? -1 : -.7) : boot || belt ? .85 : 0);
-      }
-      g.setAttribute('aS', flags);
-      g.setAttribute('aOff', new T.BufferAttribute(new Float32Array(3 * n), 3));
-      g.addGroup(0, g.index!.count, 0);
-      this.dress(name, map);
-      this.binds = inverse.map(m => new T.Matrix4().fromArray(m));
-      if (name !== 'warg') this.soles = [5, 9].map(i => sole(g, i, this.binds[i]));
-      if (!['warg', 'goodwife', 'captain', 'zombie'].includes(name)) {
-        this.sleeve(g, 2, 0);
-        this.sleeve(g, 6, 1);
-      }
-      // Two unused palette slots become ankle pivots. Derive the cuff in
-      // shin space so the transition follows each model's proportions.
-      if (name !== 'warg') {
-        const {position,_bones,_blend} = g.attributes, v = new T.Vector3();
-        for(let i=0;i<n;i++){
-          const j = _bones.getX(i);
-          if ((j !== 5 && j !== 9) || _blend.getX(i) < .98) continue;
-          const y = v.fromBufferAttribute(position,i).applyMatrix4(this.binds[j]).y;
-          const f = T.MathUtils.smoothstep(-y, ankle-.07, ankle+.035);
-          if (f > 0) {
-            _bones.setXY(i,j,j===5?14:15);
-            _blend.setXYZW(i,1-f,f,0,0);
-          }
-        }
-      }
-      if (name === 'warg') {
-        this.beast = new WargRig(part.userData as ConstructorParameters<typeof WargRig>[0]); this.joints = count + 1;
-        this.poses.value.dispose(); this.poses.value = palette(16, this.joints);
-      } else {
-        if (name === 'siegeGiant') hangKilt(g);
-        refine(g, this.binds, plate);
-        this.joints = GAIT_JOINTS + 1;
-        this.poses.value.dispose();
-        this.poses.value = palette(16, this.joints);
-      }
-      this.install({ geometry:g, materials:[this.surface] });
-      g.dispose();
+      const skin = await this.ready(name, '/actors/' + name + '.glb', generation);
+      if (!skin) return;
+      this.dress(name, skin.map);
+      this.wear(skin);
     } catch (error) {
       console.warn('Using modular rig for ' + name, error);
       this.retry.later(() => { if (generation === this.generation) this.started = false; });
     }
+  }
+
+  private wear({ geometry, binds, soles, hinges, map }: Wear) {
+    this.surface.map = map; this.binds = binds; this.soles = soles; this.hinges = hinges;
+    this.install({ geometry, materials: [this.surface] }, true);
+  }
+
+  // The light mesh is kept while the detailed one is worn, and comes back as soon as nobody looks closely any more.
+  private light?: Wear;
+  private asked = false;
+  private async sharpen(name: string) {
+    this.asked = true;
+    const generation = this.generation;
+    try {
+      const skin = await this.ready(name, '/campaign/detail/' + name + '.glb', generation);
+      if (!skin) return;
+      if (!this.asked || this.light) { skin.geometry.dispose(); skin.map.dispose(); return; }
+      skin.map.anisotropy = 8;
+      this.light = { geometry: this.mesh.geometry, binds: this.binds, soles: this.soles, hinges: this.hinges, map: this.surface.map! };
+      this.wear(skin);
+    } catch (error) { console.warn('Keeping the light model of ' + name, error); }
+  }
+  private soften() {
+    this.asked = false;
+    if (!this.light) return;
+    const { map } = this.surface;
+    this.wear(this.light); // which drops the detailed mesh
+    this.light = undefined; map?.dispose();
+  }
+  override begin() {
+    if (this.asked && !(closeup.on && this.n)) this.soften();
+    super.begin();
+  }
+
+  /** The mesh of a file, ready for the yard's poses. Nothing if it is no longer wanted. */
+  private async ready(name: string, url: string, generation: number): Promise<Wear | undefined> {
+    const { scene } = await loader.loadAsync(url);
+    const part = scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
+    const g = part.geometry, map = part.material.map;
+    part.material.dispose();
+    if (generation !== this.generation) { g.dispose(); map?.dispose(); return; }
+    const inverse: number[][] = part.userData.inverseBind;
+    const count = name === 'warg' ? 44 : name === 'zombie' ? 12 : 14;
+    if (!map || !g.index || !g.attributes._bones || !g.attributes._blend || inverse?.length !== count) {
+      g.dispose();
+      map?.dispose();
+      throw new Error('Missing actor skin or texture');
+    }
+    const n = g.attributes.position.count;
+    g.setAttribute('aCol', new T.BufferAttribute(new Float32Array(3 * n).fill(1), 3));
+    // Dye only the smock or rags, in bind space. Leave faces, hands and
+    // boots untouched as the original per-person colours vary by seed.
+    const flags = new T.BufferAttribute(new Float32Array(4 * n), 4);
+    if (name === 'villager' || name === 'goodwife' || name === 'zombie') {
+      const pos = g.attributes.position;
+      for (let i = 0; i < n; i++) {
+        const y = pos.getY(i);
+        if (y > .43 && y < .81 && Math.abs(pos.getX(i)) < .135) flags.setZ(i, .79);
+      }
+    }
+    // Mark plausible regions in bind space, then reject coloured pixels
+    // in the fragment shader. Do not turn the white cross into steel.
+    const plate = ['knight','captain','guard','shield','footman'].includes(name);
+    const mail = ['axeman','crossbow','orc','troll','ladder'].includes(name);
+    const pos = g.attributes.position;
+    for (let i=0;i<n;i++) {
+      const y=pos.getY(i), x=Math.abs(pos.getX(i));
+      const helmet = plate && y > .88 && name !== 'captain';
+      const armour = (plate || mail) && (x > .128 && y > .54 && y < .84 || y > .13 && y < .32);
+      const boot = y < .235 && name !== 'warg' && name !== 'zombie';
+      const belt = y > .465 && y < .55 && x < .14 && name !== 'warg';
+      flags.setY(i,helmet || armour ? (plate ? -1 : -.7) : boot || belt ? .85 : 0);
+    }
+    g.setAttribute('aS', flags);
+    g.setAttribute('aOff', new T.BufferAttribute(new Float32Array(3 * n), 3));
+    g.addGroup(0, g.index!.count, 0);
+    const binds = inverse.map(m => new T.Matrix4().fromArray(m)), hinges: T.Matrix4[] = [];
+    const soles = name === 'warg' ? [] : [5, 9].map(i => sole(g, i, binds[i]));
+    if (!['warg', 'goodwife', 'captain', 'zombie'].includes(name)) {
+      this.sleeve(g, binds, hinges, 2, 0);
+      this.sleeve(g, binds, hinges, 6, 1);
+    }
+    // Two unused palette slots become ankle pivots. Derive the cuff in
+    // shin space so the transition follows each model's proportions.
+    if (name !== 'warg') {
+      const {position,_bones,_blend} = g.attributes, v = new T.Vector3();
+      for(let i=0;i<n;i++){
+        const j = _bones.getX(i);
+        if ((j !== 5 && j !== 9) || _blend.getX(i) < .98) continue;
+        const y = v.fromBufferAttribute(position,i).applyMatrix4(binds[j]).y;
+        const f = T.MathUtils.smoothstep(-y, ankle-.07, ankle+.035);
+        if (f > 0) {
+          _bones.setXY(i,j,j===5?14:15);
+          _blend.setXYZW(i,1-f,f,0,0);
+        }
+      }
+    }
+    let joints = count + 1;
+    if (name === 'warg') this.beast = new WargRig(part.userData as ConstructorParameters<typeof WargRig>[0]);
+    else {
+      if (name === 'siegeGiant') hangKilt(g);
+      refine(g, binds, plate);
+      joints = GAIT_JOINTS + 1;
+    }
+    if (this.joints !== joints) { this.joints = joints; this.poses.value.dispose(); this.poses.value = palette(16, joints); }
+    return { geometry: g, binds, soles, hinges, map };
   }
 
   private dress(name: string, map: T.Texture) {
@@ -319,6 +358,7 @@ export class ActorBatch extends Batch {
   start(name: string, dye?: T.Color, look = 0) {
     if (!this.started && typeof window !== 'undefined') void this.load(name);
     if (!this.binds.length) return;
+    if (closeup.on && !this.asked && DETAILED.has(name) && affordable()) void this.sharpen(name);
     const old = this.poses.value;
     if (this.n >= old.image.height) {
       const next = palette(old.image.height * 2, this.joints);
@@ -368,6 +408,7 @@ export class ActorBatch extends Batch {
     this.binds = [];
     this.soles = [];
     this.hinges = [];
+    if (this.light) { this.light.geometry.dispose(); this.light.map.dispose(); this.light = undefined; }
     if (!this.lent) this.surface.map?.dispose();
     this.surface.dispose();
     this.shadow.dispose();

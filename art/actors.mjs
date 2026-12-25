@@ -20,7 +20,8 @@ const names = process.argv.slice(3);
 const full = names[0] === '--cinematic';
 const output = full ? 'public/campaign/detail' : 'public/actors';
 if (full) {
-  names.splice(0, 1, 'footman', 'guard', 'villager', 'goodwife');
+  names.shift();
+  if (!names.length) names.push('footman', 'guard', 'villager', 'goodwife');
   fs.mkdirSync(output, { recursive: true });
 }
 if (!names.length)
