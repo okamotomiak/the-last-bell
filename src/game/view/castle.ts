@@ -55,11 +55,76 @@ export function house(k: Kit, t: Box, cols: string[], seed: number, lit: boolean
   k.box(0.7, Math.min(1.5, base + 0.3), 0.1, { ...tim, at: [x + (n > 1 ? 0 : a * 0.5), y0 + Math.min(1.5, base + 0.3) / 2, z + c + 0.1] }, 0.02);
   const h = (along ? c : a) * 1.25; gable(k, x, y0 + b * 2, z, a * 2 + 0.16, c * 2 + 0.16, h, t.roof ?? '#4f6473', along, seed); k.box(0.5, 1.2, 0.5, { s: 'stone', c: cols[(seed + 1) % cols.length], at: [x + a * 0.5, y0 + b * 2 + h * 0.75, z - c * 0.4] }, 0.04);
 }
-function arch(k: Kit, t: Box, cols: string[], seed: number) { // a gatehouse front: an arch between two towers, with a fighting gallery on top. The gate slides behind it
-  const [x, , z] = t.c, a = t.h[0], top = t.c[1] + t.h[1], r = a - 0.1, spring = 2.5, d = t.h[2] * 2, n = 12;
-  for (let i = 0; i < n; i++) { const p = (Math.PI * i) / n, q = (Math.PI * (i + 1)) / n, m = (p + q) / 2, R = r * 0.96 + 0.25; k.box(0.5, (R * Math.PI) / n - 0.03, d + 0.1, { s: 'stone', c: cols[(i + seed) % cols.length], at: [x + Math.cos(m) * R, Math.min(top - 0.3, spring + Math.sin(m) * R * 0.75), z], r: [0, 0, m] }, 0.03); const u0 = x + Math.cos(p) * R, u1 = x + Math.cos(q) * R, v = spring + Math.sin(m) * R * 0.75, w = Math.abs(u0 - u1); if (top - v > 0.2) k.box(w + 0.02, top - v, d, { s: 'stone', c: cols[(i * 3 + 1) % cols.length], at: [(u0 + u1) / 2, (v + top) / 2, z] }, 0.02); }
-  k.box(a * 2 + 0.2, 0.22, d + 0.5, { s: 'stone', c: cols[2], at: [x, top, z] }, 0.04); merlons(k, x - a, x + a, z + d / 2 - 0.05, z + d / 2 + 0.22, top + 0.1, cols, 0.62); for (const s of [-1, 1]) { const u = x + s * 0.55, P: P[] = [[u - 0.4, top - 0.1, z + d / 2 + 0.3], [u + 0.4, top - 0.1, z + d / 2 + 0.3], [u, top - 1.5, z + d / 2 + 0.34]]; k.raw(P.slice().reverse(), { c: COL.verd }); }
+/** The dressing of a gate arch. Its stones come from `archStones`. */
+function arch(k: Kit, t: Box, cols: string[]) {
+  const [x, , z] = t.c, a = t.h[0], d = t.h[2], top = t.c[1] + t.h[1], front = z + d;
+  for (let i = 0; i < 4; i++) k.box(a / 2 - 0.02, 0.16, d * 2 + 0.22, { s: 'stone', c: cols[i % cols.length], at: [x - a + ((i + 0.5) * a) / 2, top - 0.05, z + 0.06] }, 0.035);
+  // battlements in front, open at the back where people would stand
+  const n = 5, p = (a * 2) / n;
+  for (let i = 0; i < n; i++) k.box(p * 0.56 + 0.07, 0.08, 0.46, { s: 'stone', c: cols[0], at: [x - a + (i + 0.5) * p, top + 0.61, front - 0.13] }, 0.02);
+  for (const s of [-1, 1]) {
+    const u = x + s * 1.45, y = top - 0.22, w = 0.34, f = front + 0.1, P: P[] = [[u - w, y, f], [u - w, y - 0.95, f], [u, y - 0.72, f + 0.02], [u - w, y, f], [u, y - 0.72, f + 0.02], [u + w, y, f], [u, y - 0.72, f + 0.02], [u + w, y - 0.95, f], [u + w, y, f]];
+    k.raw(P, { c: COL.verd });
+    k.box(w * 2 + 0.16, 0.06, 0.06, { s: 'wood', c: COL.dark, at: [u, y + 0.02, f] }, 0.01);
+  }
 }
+/** A cut stone that belongs to a flight of stairs or a gate arch. These fall as one, so the stones need no bearings. */
+interface Dressed { c: V3; dims: V3; roll: number; key: number }
+/** Stairs as a mason lays them: courses with staggered joints, and a tread with a small nosing on every step. */
+export function stairStones(boxes: Box[]): Dressed[] {
+  const out: Dressed[] = [], put = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => out.push({ c: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], dims: [x1 - x0, y1 - y0, z1 - z0], roll: 0, key: out.length });
+  const first = boxes[0], along: 0 | 2 = boxes.length > 1 ? (Math.abs(boxes[1].c[0] - first.c[0]) > 0.01 ? 0 : 2) : first.h[0] < first.h[2] ? 0 : 2, across = along ? 0 : 2;
+  const base = first.c[1] - first.h[1], down = boxes.length > 1 ? Math.sign(first.c[along] - boxes[1].c[along]) : 0;
+  const tops = boxes.map(b => b.c[1] + b.h[1]), rows = tops.map(y => Math.max(1, Math.round((y - base) / 0.3)));
+  const lo = first.c[across] - first.h[across], wide = 2 * first.h[across], n = Math.max(1, Math.round(wide / 1.1));
+  const lay = (a0: number, a1: number, y0: number, y1: number, shift: boolean) => {
+    // joints across the flight, half a stone over in every other course
+    const cuts = [0, ...Array.from({ length: n }, (_, i) => (i + (shift ? 0.5 : 1)) / n).filter(v => v < 0.999), 1];
+    for (let i = 0; i < cuts.length - 1; i++) { const b0 = lo + wide * cuts[i], b1 = lo + wide * cuts[i + 1]; if (along) put(b0, b1, y0, y1, a0, a1); else put(a0, a1, y0, y1, b0, b1); }
+  };
+  boxes.forEach((b, i) => {
+    const rise = (tops[i] - base) / rows[i], a0 = b.c[along] - b.h[along], a1 = b.c[along] + b.h[along], low = tops[i] - rise, tread = 0.12;
+    lay(a0 - (down < 0 ? 0.05 : 0), a1 + (down > 0 ? 0.05 : 0), tops[i] - tread, tops[i], i % 2 === 1);
+    lay(a0, a1, low, tops[i] - tread, i % 2 === 0);
+  });
+  // Below the steps, courses as high as the ones in the walls: two rises each, or one where only one is left.
+  const rise = (tops[tops.length - 1] - base) / rows[rows.length - 1];
+  for (let r = 0; r < rows[rows.length - 1] - 1; r += 2) for (const high of [1, 2]) {
+    const mine = boxes.filter((_, i) => (high === 2 ? rows[i] >= r + 3 : rows[i] === r + 2)), odd = r % 4 === 2;
+    for (let i = 0; i < mine.length;) {
+      const take = Math.min(mine.length - i, odd ? 4 : 2), group = mine.slice(i, i + take);
+      lay(Math.min(...group.map(b => b.c[along] - b.h[along])), Math.max(...group.map(b => b.c[along] + b.h[along])), base + r * rise, base + (r + high) * rise, odd);
+      i += take;
+    }
+  }
+  return out;
+}
+/** A gate arch sprung from tower to tower. Only its shoulders, tight against the towers, come below the solid part that things can hit. */
+export function archStones(t: Box): Dressed[] {
+  const out: Dressed[] = [], [x, , z] = t.c, a = t.h[0], d = t.h[2] * 2, top = t.c[1] + t.h[1], crown = t.c[1] - t.h[1], foot = crown - 1.2, half = a - 0.1;
+  const put = (c: V3, dims: V3, roll = 0) => out.push({ c, dims, roll, key: out.length });
+  const rise = crown - foot, R = (half * half + rise * rise) / (2 * rise), cy = crown - R, ring = 0.52, span = Math.asin(half / R), n = 11;
+  for (let i = 0; i < n; i++) {
+    const m = -span + ((i + 0.5) * 2 * span) / n, mid = R + ring / 2, key = i === (n - 1) / 2;
+    // the keystone stands a little proud
+    put([x + Math.sin(m) * (mid + (key ? 0.05 : 0)), cy + Math.cos(m) * (mid + (key ? 0.05 : 0)), z + (i % 2 ? 0.05 : 0.06)], [((R + ring) * 2 * span) / n, ring + (key ? 0.1 : 0), d + (key ? 0.16 : 0.08)], -m);
+  }
+  const rows = Math.max(1, Math.round((top - crown - ring) / 0.5)), h = (top - crown - ring) / rows, end = a + 0.55;
+  for (let y1 = top, j = 0; y1 > foot + 0.05; y1 -= h, j++) {
+    const y0 = y1 - h, reach = y1 - cy, inner = y0 >= cy + R + ring - 0.01 ? 0 : Math.sqrt(Math.max(0, (R + ring) ** 2 - reach ** 2));
+    if (!inner) { const m = 6; for (let i = 0; i < m + (j % 2); i++) { const u0 = -end + Math.max(0, i - (j % 2) / 2) * (2 * end) / m, u1 = -end + Math.min(m, i + 1 - (j % 2) / 2) * (2 * end) / m; put([x + (u0 + u1) / 2, (y0 + y1) / 2, z], [u1 - u0, h, d]); } continue; }
+    for (const s of [-1, 1]) {
+      const w = end - inner; if (w < 0.12) continue;
+      const parts = w > 1.5 ? 2 : 1; for (let i = 0; i < parts; i++) put([x + s * (inner + ((i + 0.5) * w) / parts), (y0 + y1) / 2, z], [w / parts, h, d]);
+    }
+  }
+  // each foot rests on two corbels built into the tower
+  for (const s of [-1, 1]) for (const [w, y, tall] of [[0.95, foot - 0.13, 0.3], [0.72, foot - 0.4, 0.26]]) put([x + s * (a + 0.55 - w / 2), y, z + 0.02], [w, tall, d + 0.14 - (0.95 - w) * 0.3]);
+  const m = 5, p = (a * 2) / m;
+  for (let i = 0; i < m; i++) put([x - a + (i + 0.5) * p, top + 0.3, z + d / 2 - 0.13], [p * 0.56, 0.56, 0.38]);
+  return out;
+}
+const dressed = (b: Bay) => (b.kind === 'step' ? stairStones(b.boxes) : b.kind === 'arch' ? archStones(b.boxes[0]) : []);
 function spire(k: Kit, t: Box, cols: string[], core: string, lit: boolean) { // a bell tower that a lamp burns in, under a very tall roof
   const [x, y, z] = t.c, [a, b, c] = t.h, y0 = y - b, H = b * 0.62, body: Box = { c: [x, y0 + H / 2, z], h: [a, H / 2, c] }; shell(k, body, cols, core, 13);
   for (const s of [-1, 1]) for (const e of [-1, 1]) { k.box(0.6, H + 0.8, 0.6, { s: 'stone', c: cols[1], at: [x + s * a, y0 + H / 2, z + e * c] }, 0.05); cone(k, x + s * a, y0 + H + 0.4, z + e * c, 0.5, 2.6, t.roof!, 6); }
@@ -78,8 +143,8 @@ function draw(k: Kit, s: Scenario, t: Box, i: number, broken = false) {
         if (h > 0.1) k.box(w - 0.04, h, Math.min(0.6, t.h[2] * 1.8), { s: 'stone', c: cols[j % cols.length], at: [x0 + (j + 0.5) * w, top + h / 2, z1 - 0.3] }, 0.04);
       }
     }
-    else if (t.as === 'house') house(k, t, cols, i, lit); else if (t.as === 'arch') arch(k, t, cols, i); else if (t.as === 'spire') spire(k, t, cols, core, lit);
-    else { if (t.as === 'court' || t.as === 'wall') { k.box(t.h[0] * 2, t.h[1] * 2, t.h[2] * 2, { s: 'stone', c: core, at: t.c }, 0.01); courses(k, [x0, t.c[1] - t.h[1], z1], [1, 0], x1 - x0, t.h[1] * 2, cols, i); courses(k, [x1, t.c[1] - t.h[1], z1], [0, -1], z1 - z0, t.h[1] * 2, cols, i + 1); courses(k, [x0, t.c[1] - t.h[1], z0], [0, 1], z1 - z0, t.h[1] * 2, cols, i + 2); if (t.as === 'wall') courses(k, [x1, t.c[1] - t.h[1], z0], [-1, 0], x1 - x0, t.h[1] * 2, cols, i + 3); } else shell(k, t, cols, core, i); paved(k, t, cols, i, t.as === 'court' ? 1.5 : 1); if (t.as === 'parapet') merlons(k, x0, x1, z0, z1, top, cols, t.h[1] > 1 ? 0.62 : 0.3); }
+    else if (t.as === 'house') house(k, t, cols, i, lit); else if (t.as === 'arch') arch(k, t, cols); else if (t.as === 'step') return; else if (t.as === 'spire') spire(k, t, cols, core, lit);
+    else { if (t.as === 'court' || t.as === 'wall') { k.box(t.h[0] * 2, t.h[1] * 2, t.h[2] * 2, { s: 'stone', c: core, at: t.c }, 0.01); courses(k, [x0, t.c[1] - t.h[1], z1], [1, 0], x1 - x0, t.h[1] * 2, cols, i); courses(k, [x1, t.c[1] - t.h[1], z1], [0, -1], z1 - z0, t.h[1] * 2, cols, i + 1); courses(k, [x0, t.c[1] - t.h[1], z0], [0, 1], z1 - z0, t.h[1] * 2, cols, i + 2); if (t.as === 'wall' || land === 'sea') courses(k, [x1, t.c[1] - t.h[1], z0], [-1, 0], x1 - x0, t.h[1] * 2, cols, i + 3); } else shell(k, t, cols, core, i); paved(k, t, cols, i, t.as === 'court' ? 1.5 : 1); if (t.as === 'parapet') merlons(k, x0, x1, z0, z1, top, cols, t.h[1] > 1 ? 0.62 : 0.3); }
 }
 
 // Ornament is attached to the stone that carries it, never to an invisible
@@ -97,6 +162,8 @@ function details(k: Kit, s: Scenario, b: Bay, blocks: Ashlar[], roofLost: boolea
     if (b.kind === 'abbey') gable(k, x, b.crown, z, a * 2, d * 2, d * 1.3, t.roof, true, b.seed);
   }
   const roofEnd = k.vertices;
+  // a cornice where the abbey roof meets the wall
+  if (b.kind === 'abbey' && !roofLost && !gone.size) for (const s of [-1, 1]) k.box(a * 2 + 0.02, 0.34, 0.5, { s: 'stone', c: cols[b.index % 4], at: [x, b.crown - 0.02, z + s * (d - 0.08)] }, 0.03);
   const flag =
     !t.roof && (b.kind === 'tower' || (b.kind === 'keep' && b.index % 2 === 0))
       ? blocks.find((o) => o.role === 'merlon' && o.c[2] < z)
@@ -136,13 +203,13 @@ function details(k: Kit, s: Scenario, b: Bay, blocks: Ashlar[], roofLost: boolea
   return roofEnd;
 }
 
-const up = new THREE.Vector3(0, 1, 0);
+const up = new THREE.Vector3(0, 1, 0), ahead = new THREE.Vector3(0, 0, 1);
 export class CastleView {
   group = new THREE.Group();
   private s: Scenario;
   private high: boolean;
   private intact: Batch;
-  private spans: { start: number; end: number; roofEnd: number; bay: Bay; blocks: Ashlar[] }[] = [];
+  private spans: { start: number; end: number; roofEnd: number; bay: Bay; blocks: Ashlar[]; cut: Dressed[] }[] = [];
   private pieces = new Map<number, Batch>();
   private applied = new Map<number, SimEvent>();
   private last?: SimEvent;
@@ -150,6 +217,8 @@ export class CastleView {
   private coat?: THREE.Material;
   private rectangular = new Batch(stoneGeo(), { cap: 1024 });
   private radial = new Batch(ringStoneGeo(), { cap: 1024 });
+  /** Cut stones the battle knows nothing of one by one: stairs, arches, and the upper courses of tall piers. */
+  private trim = new Batch(stoneGeo(), { cap: 512 });
 
   constructor(s: Scenario, high: boolean) {
     this.s = s;
@@ -163,7 +232,7 @@ export class CastleView {
       let roofEnd = start;
       if (blocks.length) roofEnd = details(k, s, bay, blocks, false);
       else bay.boxes.forEach((t, i) => draw(k, s, t, bay.seed + i));
-      this.spans.push({ start, roofEnd, end: k.vertices, bay, blocks });
+      this.spans.push({ start, roofEnd, end: k.vertices, bay, blocks, cut: dressed(bay) });
     }
     const geo = k.done();
     geo.setIndex(
@@ -173,13 +242,14 @@ export class CastleView {
       ),
     );
     this.intact = Batch.still(geo, { cast: high });
-    this.radial.mesh.castShadow = this.rectangular.mesh.castShadow = high;
-    this.group.add(this.intact.mesh, this.rectangular.mesh, this.radial.mesh);
+    this.radial.mesh.castShadow = this.rectangular.mesh.castShadow = this.trim.mesh.castShadow = high;
+    this.group.add(this.intact.mesh, this.rectangular.mesh, this.radial.mesh, this.trim.mesh);
     this.stamp();
   }
 
   install(models: Stonewatch) {
     this.rectangular.install(models.Ashlar);
+    this.trim.install(models.Ashlar);
     this.radial.install(models.Wedge);
     this.clad(this.coat);
   }
@@ -187,14 +257,13 @@ export class CastleView {
   /** The bays that have lost stones, by index. A new map with every change. */
   get states(): ReadonlyMap<number, SimEvent> { return this.applied; }
   /** Another stone for all cut blocks. */
-  clad(coat?: THREE.Material) { this.coat = coat; if (coat) this.rectangular.mesh.material = coat; }
+  clad(coat?: THREE.Material) { this.coat = coat; if (coat) this.rectangular.mesh.material = this.radial.mesh.material = this.trim.mesh.material = coat; }
 
   installKit(kit: import('./retinue.ts').Retinue) {
     if (this.skins.size) return;
-    const radial = kit.get('body_ringStone');
-    if (radial) this.radial.install(radial);
-    for (const key of ['portal', 'arch', 'spire', 'step', 'house', 'abbey', 'roof', 'crenel']) {
-      const model = kit.get((key === 'crenel' ? 'body_' : 'castle_') + key);
+    // Towers and battlements keep the stone of the walls. Stairs and arches are laid stone by stone, see `dressed`.
+    for (const key of ['portal', 'spire', 'house', 'abbey', 'roof']) {
+      const model = kit.get('castle_' + key);
       if (!model) continue;
       const batch = new Batch(new THREE.BufferGeometry(), { cast: this.high });
       batch.install(model);
@@ -258,9 +327,10 @@ export class CastleView {
       tint = new THREE.Color();
     for (const part of this.skins.values()) part.begin();
     this.rectangular.begin();
+    this.trim.begin();
     this.radial.begin();
     pen.reset();
-    for (const { bay, blocks } of this.spans) {
+    for (const { bay, blocks, cut } of this.spans) {
       pen.reset();
       this.dress(bay);
       const state = this.applied.get(bay.index)?.masonry;
@@ -272,16 +342,25 @@ export class CastleView {
         pen.wear = wear.get(o.key) ?? 0;
         pen.tint(tint.set(stoneColor(this.s.land === 'sea', bay.index, o.key)), 1 - pen.wear * 0.56);
         m.compose(p.set(...o.c), q.setFromAxisAngle(up, o.yaw), d.set(...o.dims).addScalar(-joint));
-        (o.role === 'ring'
-          ? this.radial
-          : o.role === 'merlon'
-            ? (this.skins.get('crenel') ?? this.rectangular)
-            : this.rectangular
-        ).put(m);
+        if (o.role !== 'merlon' || o.dims[1] < 1) { (o.role === 'ring' ? this.radial : this.rectangular).put(m); continue; }
+        // the tall piers under a roof are built up in courses
+        const n = Math.round(o.dims[1] / 0.62), h = o.dims[1] / n;
+        for (let i = 0; i < n; i++) {
+          pen.seed = hash(bay.index + i * 17, o.key);
+          pen.tint(tint.set(stoneColor(this.s.land === 'sea', bay.index + i, o.key)), 1 - pen.wear * 0.56);
+          (i ? this.trim : this.rectangular).put(m.compose(p.set(o.c[0], o.c[1] + (i - (n - 1) / 2) * h, o.c[2]), q, d.set(o.dims[0], h, o.dims[2]).addScalar(-joint)));
+        }
+      }
+      if (cut.length && (!state || state.height >= bay.crown)) for (const o of cut) {
+        pen.seed = hash(bay.index, o.key + 300);
+        pen.wear = Math.min(1, state?.wear ?? 0);
+        pen.tint(tint.set(stoneColor(this.s.land === 'sea', bay.index, o.key)), 1 - pen.wear * 0.56);
+        this.trim.put(m.compose(p.set(...o.c), q.setFromAxisAngle(ahead, o.roll), d.set(...o.dims).addScalar(-joint)));
       }
     }
     for (const part of this.skins.values()) part.end();
     this.rectangular.end();
+    this.trim.end();
     this.radial.end();
     pen.reset();
   }
@@ -334,6 +413,7 @@ export class CastleView {
     this.intact.dispose();
     this.radial.dispose();
     this.rectangular.dispose();
+    this.trim.dispose();
     for (const part of this.pieces.values()) part.dispose();
   }
 }
