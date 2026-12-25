@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { MOAT, boxObb, inRect, placementError, restY, surfaceAt, unitError, type Piece } from '../src/sim/model.ts';
 import { Nav } from '../src/sim/nav.ts';
 import { scoreKey } from '../src/sim/armies.ts';
@@ -65,3 +66,4 @@ test('undergrowth keeps off the ground of every map', () => {
     }
   }
 });
+test('every ground has its picture for the map picker', () => { for (const g of GROUNDS) assert.ok(existsSync(new URL(`../public/ui/maps/${g.id}.webp`, import.meta.url)), g.id); });
