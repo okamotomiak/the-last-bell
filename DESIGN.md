@@ -66,6 +66,8 @@ A raider with no way in must do something sensible, never idle at the foot of a 
 9. One raider holds the bell. While someone does, the others fight whoever is near and take over if the holder falls.
 10. A troll is 3.5 m tall and knows it (`nav.giants`, the third body size): a low doorway is shut to him until he has smashed it. The same goes for a siege giant. It throws stone, takes up any loose timber of 1.3 to 5 m as a club (`clubs.ts`), and beats on walls with its fists when there is neither.
 11. Walls behind walls: with no whole way in, a ladder that ends nearer the bell is still climbed, as long as there is room inside (`war.room`). At most two ladders, and never more than half, go up at a wall with another one behind it. The other bearers take theirs over beside a standing ladder (`Ladder.haul`): it is leaned on the wall, drawn up and let down inside, then carried on.
+12. Rubble is not a wall (`clearing.ts`). When what shuts the only way in has already come down, people on foot drag it aside: one to three to a piece, topmost first, to a spot off the way. What still hangs by its ropes, such as a sprung chute, is hacked loose first. A piece that will not budge is left alone for 15 s. Archers, animals and zombies do not clear, and defenders do not either, since it could open their own barricade.
+13. One stone is not a wall either. People get over stone, or anything lying about, up to `SCALE` (0.75 m, one great stone) above the ground, unless it burns or is still falling. Two courses stop them. Trolls, golems, rams and towers cannot, so rubble still holds them up.
 `nav.danger` is a per-cell cost (Float32Array) rebuilt a few times a second by `units.ts`; modules add to it through `sim.hazards`.
 
 ## Enemy engines (visible, crewed, destroyable)

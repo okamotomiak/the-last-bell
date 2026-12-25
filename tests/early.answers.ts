@@ -11,7 +11,8 @@ const tied = (z: number): Put[] => [...row('post', 9, -3.1, 0.775, z), ...row('b
 const braced = (...i: number[]): Put[] => [...tied(-1), ...i.map((k): Put => ['brace', -3.1 + 0.775 * k, -2.14, -90, 45])];
 const palisade = (z: number) => row('post', 7, -2.325, 0.775, z), deck = (z: number) => row('plank', 2, -1.26, 2.52, z);
 const flat = (n: number, z: number) => row('stone', n, -0.54 * (n - 1), 1.08, z), end = (z: number) => row('stone', 8, -2.38, 0.68, z, 90);
-const door: Put[] = [['stone', -0.5, -3], ['stone', 0.5, -3]], logs = (n: number): Put[] => Array.from({ length: n * 6 }, (_, i): Put => ['beam', 0, +(-5.83 + (i % 6) * 0.31).toFixed(2)]);
+// two courses: anyone on foot gets over one
+const door: Put[] = [['stone', -0.5, -3], ['stone', 0.5, -3], ['stone', -0.5, -3], ['stone', 0.5, -3]], logs = (n: number): Put[] => Array.from({ length: n * 6 }, (_, i): Put => ['beam', 0, +(-5.83 + (i % 6) * 0.31).toFixed(2)]);
 
 export const DESIGNS: Record<string, { best: Design; other: Design; wrong: (Design & { why: string })[] }> = {
   timber: {
@@ -23,11 +24,12 @@ export const DESIGNS: Record<string, { best: Design; other: Design; wrong: (Desi
     ],
   },
   steps: {
-    best: { p: end(-3) },
-    other: { p: [...flat(5, -3), ...flat(4, -3)] },
+    best: { p: [...end(-3), ...flat(5, -3)] },
+    other: { p: [...flat(5, -3), ...flat(5, -3), ...flat(5, -3)] },
     wrong: [
-      { why: 'longways on the top step, still too light', p: flat(5, -3) },
-      { why: 'low on the stair, so later stones fly over it into the bell', p: end(-1.15) },
+      { why: 'one course on the top step: they climb over it', p: end(-3) },
+      { why: 'two courses longways, still too light', p: [...flat(5, -3), ...flat(5, -3)] },
+      { why: 'low on the stair, so later stones fly over it into the bell', p: [...end(-1.15), ...end(-1.15)] },
     ],
   },
   lean: {

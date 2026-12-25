@@ -276,7 +276,7 @@ test('challenges: every starter is legal and loses, every challenge has a three 
   const T = (z: number, n: number, dx: number) => row('stone', n, (-(n - 1) * dx) / 2, dx, z, 90);
   const answers = {
     timber: D('timber', [...row('post', 9, -3.1, 0.775, -2.4), ...row('beam', 2, -1.3, 2.6, -2.4)]),
-    steps: D('steps', T(-2.1, 8, 0.65)),
+    steps: D('steps', [...T(-2.1, 8, 0.65), ...row('stone', 5, -2.16, 1.08, -2.1)]), // two courses: people climb over one
     bell: D('bell', [...row('post', 9, -3.1, 0.775, -3.6), ...row('post', 7, -3, 1, -3)]),
   };
   for (const id of ['timber', 'steps', 'bell'] as const) {

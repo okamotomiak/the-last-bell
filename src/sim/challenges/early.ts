@@ -50,11 +50,11 @@ export const EARLY: Record<string, Scenario> = {
     name: 'The Stone Steps',
     lesson: 'Weight and friction',
     seed: 23,
-    brief: 'The bell stands at the top of three stone steps. Loose stone has no rope and no mortar, only its weight and its grip on whatever it rests against.',
-    budget: 120,
-    thrift: 54,
-    goal: { type: 'pieces', n: 8, many: 'stones' },
-    stoneSupply: 16,
+    brief: 'The bell stands at the top of three stone steps. Loose stone has no rope and no mortar, only its weight and its grip on whatever it rests against. A single course is no wall: they climb over that.',
+    budget: 150,
+    thrift: 84,
+    goal: { type: 'pieces', n: 13, many: 'stones' },
+    stoneSupply: 24,
     allowed: ['stone'],
     duration: 40,
     objective: true,
@@ -190,11 +190,11 @@ export const EARLY: Record<string, Scenario> = {
     name: 'The Stone Roof',
     lesson: 'Stones from straight above',
     seed: 11,
-    brief: 'The bell hangs in a narrow cleft, and their stones drop almost straight down into it. Two stones will shut the way in. The roof is the hard part.',
-    budget: 155,
-    thrift: 102,
+    brief: 'The bell hangs in a narrow cleft, and their stones drop almost straight down into it. Four stones, two high, will shut the way in. The roof is the hard part.',
+    budget: 170,
+    thrift: 114,
     goal: { type: 'without', kind: 'beam', many: 'beams' },
-    stoneSupply: 16,
+    stoneSupply: 18,
     allowed: ['wedge', 'stone', 'beam'],
     duration: 37,
     objective: true,
@@ -218,8 +218,8 @@ export const EARLY: Record<string, Scenario> = {
   },
 };
 EARLY.timber.starter = plan(EARLY.timber, row('post', 9, -3.1, 0.775, -2.4));
-EARLY.steps.starter = plan(EARLY.steps, row('stone', 5, -2.16, 1.08, -2.2));
+EARLY.steps.starter = plan(EARLY.steps, [...row('stone', 5, -2.16, 1.08, -2.2), ...row('stone', 5, -2.16, 1.08, -2.2)]);
 EARLY.lean.starter = plan(EARLY.lean, [...row('post', 9, -3.1, 0.775, -1), ...row('beam', 2, -1.3, 2.6, -1)]);
 EARLY.high.starter = plan(EARLY.high, row('post', 7, -2.325, 0.775, -1), 'rope', [-1.8, -0.6, 0.6, 1.8].map(x => ['archer', x, -1.8]));
 EARLY.ladders.starter = plan(EARLY.ladders, row('post', 7, -2.325, 0.775, -0.6));
-EARLY.arch.starter = plan(EARLY.arch, [['stone', -0.5, -3], ['stone', 0.5, -3], ...[-5.8, -5.45, -5.1, -4.75, -4.4].map((z): Put => ['beam', 0, z])]);
+EARLY.arch.starter = plan(EARLY.arch, [['stone', -0.5, -3], ['stone', 0.5, -3], ['stone', -0.5, -3], ['stone', 0.5, -3], ...[-5.8, -5.45, -5.1, -4.75, -4.4].map((z): Put => ['beam', 0, z])]);

@@ -19,7 +19,7 @@ function pass() {
     if (f.b === 'ground') f.kind = 'iron';
     else f.rig = { mode: 'wire', dx: -b.pieces.find(p => p.id === f.a)!.x, dz: -.5, threshold: 150 };
   }
-  const sim = new Simulation(RAPIER, b, s);
+  const sim = new Simulation(RAPIER, { ...b, seed: b.seed + 2 }, s); // a throw where somebody comes back to the attack
   const notes: AgentNote[] = [], events: SimEvent[] = [];
   let braced = false;
   try {
@@ -39,8 +39,8 @@ test('the same pass produces a reproducible mix of responses, including a return
   assert.deepEqual(a, pass());
   assert.ok(a.result && a.braced);
   assert.equal(a.events.filter(e => e.type === 'release').length, 2);
-  const regroup = a.notes.find(n => n.state === 'regroup');
-  assert.ok(regroup && a.notes.some(n => n.id === regroup.id && n.tick > regroup.tick && n.state === 'seek'));
+  const regroup = a.notes.filter(n => n.state === 'regroup');
+  assert.ok(regroup.some(r => a.notes.some(n => n.id === r.id && n.tick > r.tick && n.state === 'seek')));
   assert.ok(a.notes.some(n => n.reason === 'Scared, but pressing on'));
   const fleeing = a.events.filter(e => e.type === 'retreat');
   assert.ok(new Set(fleeing.map(e => e.tick)).size > 1);

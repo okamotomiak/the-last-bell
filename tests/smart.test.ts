@@ -54,7 +54,7 @@ test('a troll breaks a doorway he is too tall for', () => {
   assert.ok(r.events.some(e => e.type === 'chop' && e.id.startsWith('troll'))); assert.ok(r.events.some(e => e.type === 'captured'), r.result?.reason); r.sim.free();
 });
 test('a ram gets through a gate set back between its posts', () => {
-  const b = bp([...row('stone', 5, -3.6, 0.5, -2.4, 90), ...row('stone', 5, 1.6, 0.5, -2.4, 90), ['gate', 0, -2.4], ['post', -1.25, -1.6], ['post', 1.25, -1.6]]);
+  const side = [...row('stone', 5, -3.6, 0.5, -2.4, 90), ...row('stone', 5, 1.6, 0.5, -2.4, 90)], b = bp([...side, ...side, ['gate', 0, -2.4], ['post', -1.25, -1.6], ['post', 1.25, -1.6]]);
   const r = run(b, yard([G('footman', 4)], { duration: 90, engines: [{ id: 'ram-1', type: 'ram', x: 0, z: 8, t: 0 }] as never }), {}, undefined, 90), e = r.sim.engines.list[0], blows = r.events.filter(e => e.id === 'ram-1' && e.type === 'chop').length;
   assert.ok(blows >= e.shots - 2 && blows > 2, `${blows} blows of ${e.shots} swings`); assert.ok(r.events.some(e => e.type === 'breach' || e.type === 'captured'), r.result?.reason); r.sim.free();
 });

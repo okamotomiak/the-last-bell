@@ -8,7 +8,7 @@ import { SkyDuels } from './skyDuel.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
 import { raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, clamp, dist, hash, len, mul, qa, qo, sub, v, wrap, yawQ } from './math.ts';
-import { CELL, RADII, WAIT, type NavLink, type PathOptions } from './nav.ts';
+import { CELL, RADII, SCALE, STEP, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
 import { SHIELDS } from './shields.ts';
 import type { Blow, Body, Simulation } from './sim.ts';
@@ -55,7 +55,8 @@ export interface Person {
   size: number; r: number; hh: number; mass: number; seed: number; state: AgentState; reason: string; since: number;
   /** Where the brain wants to be. null means stay put, except raiders, who head for the bell. */
   goal: Goal | null; path: number[]; pi: number; ok: boolean; pathCost: number; pathOpt: PathOptions; plannedAt: number;
-  vault?: {start: number; duration: number; floor:number; rise:number; dx:number; dz:number};
+  /** over a rail, or over a stone, which ends `end` higher than it began */
+  vault?: {start: number; duration: number; floor:number; rise:number; dx:number; dz:number; end?:number};
   /** What a golem has committed to. */
   act?: { kind: Act; start: number; yaw: number; hit: boolean };
   /** The same for a Dornak. */
@@ -552,8 +553,10 @@ export class Units {
   private vaultRail(u: Person) {
     const a=u.vault!, rb=u.b.rb, p=rb.translation(), age=this.sim.tick-a.start;
     const phase=Math.min(1,age/a.duration);
-    const y=a.floor + a.rise * Math.sin(Math.PI*phase) ** 1.4;
-    const speed=HZ/a.duration;
+    const ease=(x:number)=>{ const c=clamp(x,0,1); return c*c*(3-2*c); };
+    const y=a.end===undefined ? a.floor + a.rise * Math.sin(Math.PI*phase) ** 1.4 : a.floor + a.rise*ease(phase/.35) - (a.rise-a.end)*ease((phase-.7)/.3);
+    // up beside the stone, across, and down behind it, so that nobody brushes it aside
+    const speed=HZ/a.duration * (a.end===undefined ? 1 : phase<.2 || phase>.8 ? 0 : 1/.6);
     rb.setTranslation({x:p.x,y,z:p.z},true);
     rb.setLinvel({x:a.dx*speed,y:0,z:a.dz*speed},true);
     u.yaw=Math.atan2(a.dx,a.dz);
@@ -563,6 +566,18 @@ export class Units {
       u.vault=undefined; u.next=this.sim.tick; u.plannedAt=-1;
       u.stamina=Math.max(0,u.stamina-.06);
     }
+  }
+
+  /** One stone in the way, or one more up a heap of rubble: over it by hand. True once they have started. */
+  private scramble(u: Person, feet: number): boolean {
+    const S = this.sim, n = S.nav, P = u.path, p = u.b.rb.translation(); if (u.size > 1 || u.b.animal || u.type === 'warg' || u.type === 'zombear' || isMount(u.type) || u.mem.wet) return false;
+    let k = u.pi; const last = Math.min(P.length - 1, u.pi + 3); while (k < last && n.height[P[k + 1]] - feet <= STEP) k++; if (k >= last || Math.abs(n.height[P[k]] - feet) > .2 || this.linkStep(u, k)) return false;
+    let top = n.height[P[k + 1]], j = k + 1; for (let i = k + 2; i < Math.min(P.length, k + 10); i++) { const h = n.height[P[i]]; if (this.linkStep(u, i - 1) || h > feet + SCALE) break; if (h > top) { top = h; j = i; } if (h < feet + .2) { j = i; break; } }
+    const over = n.height[P[j]] < feet + .2; if (!over) j = Math.min(P.length - 1, k + 2, j + 1); if (Math.abs(n.height[P[j]] - (over ? feet : top)) > .2) j = k + 1;
+    for (let i = k + 1; i <= j; i++) { const b = n.top[P[i]] < 0 ? undefined : S.body(n.names[n.top[P[i]]]); if (b && !b.gone && !b.rb.isSleeping() && len(arr(b.rb.linvel())) > .3) return false; } // not while it is still falling or in somebody's hands
+    const x = n.x(P[j]), z = n.z(P[j]), dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), ax = n.x(P[k + 1]) - p.x, az = n.z(P[k + 1]) - p.z; if (d > 2.6 || Math.hypot(ax, az) > .84) return false;
+    if (this.list.some(o => o !== u && o.vault?.end !== undefined && S.tick - o.vault.start < 24 && Math.hypot(o.x - p.x, o.z - p.z) < .8)) { this.root(u, 4); return true; } // one after another
+    u.vault = { start: S.tick, duration: Math.round(HZ * Math.max(1.1, d / 1.4) * (u.type === 'zombie' ? 1.8 : 1) / Math.max(.4, u.limp)), floor: p.y, rise: top - feet + .06, end: n.height[P[j]] - feet + .02, dx, dz }; this.vaultRail(u); return true;
   }
 
   private drive(u: Person) {
@@ -623,6 +638,7 @@ export class Units {
     else if (here < 0) { // outside the yard there are no routes: straight back to their engine, or in by the open side the raiders come from
       const Y = n.yard, e = u.engine ? S.engines.find(u.engine) : undefined, k = e ? e.crew.indexOf(u.id) : -1, mid = clamp(p.x, Y.x0 + 0.8, Y.x1 - 0.8), q = e && k >= 0 ? S.engines.seat(e, k) : p.z > Y.z1 + 0.5 || Math.abs(mid - p.x) < 0.8 ? [mid, 0, clamp(p.z, Y.z0 + 0.6, Y.z1 - 0.6)] : [p.x, 0, Y.z1 + 1.5], d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d > 0.1) { wx = (q[0] - p.x) / d; wz = (q[2] - p.z) / d; }
     }
+    if (hop && !u.seat && !u.hold && this.scramble(u, feet)) return;
     // tired legs slow down, and come back with rest
     const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
     const g = u.mem.job !== 'go' && S.tick - Number(u.mem.gt ?? -99) < 90 ? this.find(u.mem.guard as string) : undefined; if (g && able(g) && Math.hypot(g.x - p.x, g.z - p.z) < 4 && (g.x - p.x) * wx + (g.z - p.z) * wz < 0.5) sp *= 0.45; // a covered friend lets the shield get ahead, but not once a way in is open

@@ -82,7 +82,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 23,
     brief: 'The bell sits at the top of a short stair. Loose stone has no fastenings. Only weight and friction hold it.',
     budget: 96,
-    thrift: 66,
+    thrift: 78,
     stoneSupply: 16,
     allowed: ['stone'],
     duration: 40,
