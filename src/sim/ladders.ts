@@ -17,7 +17,7 @@ interface Haul {
 }
 export interface Ladder {
   b: Body; id: string; state: 'held' | 'raising' | 'up' | 'tipping' | 'loose' | 'over'; men: string[]; spot: Spot | null; /** 0..1 while going up, then the angle while being tipped over */ k: number; /** 0..1 while being pushed off */ shoved: number; pushedAt: number;
-  link: NavLink | null; looked: number; since: number; trail: V3[]; haul?: Haul; /** since when a standing ladder has led nowhere */ cut?: number;
+  link: NavLink | null; looked: number; since: number; trail: V3[]; haul?: Haul; /** since when a standing ladder has led nowhere */ cut?: number; /** until when others get out of the way of one just taken over a wall */ off?: number;
 }
 /** The highest wall a ladder reaches. Against a castle that was built before the level they bring longer ones. */
 export const TOP = 4.2, GREAT = 5.4, MOAT_MAX = 3.2, NOTHING = 0x00040000, WORLD = 0x0004fffe, RATE = 1.1;
@@ -94,15 +94,17 @@ export class Ladders {
   hold(u: Person) {
     const l = this.of(u); if (!l || (l.state !== 'held' && l.state !== 'raising' && l.state !== 'over')) return;
     const h = l.haul; if (!h || h.stage === 'lean') { u.pose = ANIM.carry; return; }
-    // over the wall: hands out to it, hauling it down hand over hand, then up on to their shoulders
-    if (u.climb || Math.hypot(u.vx, u.vz) > 0.3 || (u.x - h.in[0]) * h.dx + (u.z - h.in[2]) * h.dz <= 0) return;
-    u.face = [h.in[0] + h.dx * 0.15, h.in[1], h.in[2] + h.dz * 0.15]; if (h.stage === 'take') { u.pose = ANIM.carry; return; } u.pose = ANIM.pull; u.poseT = h.k > 0 ? (0.4 + h.k * 4) % 1 : 0.4;
+    // over the wall: at their places they are ready for it. Their hands are drawn on it only once it is within reach.
+    if (u.climb || (h.stage === 'over' && Math.hypot(u.vx, u.vz) > 0.3) || (u.x - h.in[0]) * h.dx + (u.z - h.in[2]) * h.dz <= 0) return;
+    // turned to it while they haul, and to each other with it between them
+    const k = h.stage === 'take' ? 0.42 : 0.15; u.face = [h.in[0] + h.dx * k, h.in[1], h.in[2] + h.dz * k]; u.pose = ANIM.carry;
   }
-  /** Where each of the two stands inside to haul: at the foot of the wall, one to each side of where it comes down. */
-  private stance(h: Haul, i: number): V3 { const k = i ? -0.5 : 0.5; return [h.in[0] + h.dx * 0.42 + h.dz * k, 0, h.in[2] + h.dz * 0.42 - h.dx * k]; }
+  /** Where each of the two stands inside: to haul, at the foot of the wall, one to each side of where it comes down. To take it up, one at each end. */
+  private stance(h: Haul, i: number): V3 { const k = (i ? -1 : 1) * (h.stage === 'take' ? 1.1 : 0.5); return [h.in[0] + h.dx * 0.42 + h.dz * k, 0, h.in[2] + h.dz * 0.42 - h.dx * k]; }
   /** Anyone else who is inside where a ladder is being brought down gets out from under it, along the wall. */
   aside(u: Person): boolean {
     for (const l of this.list) {
+      if (l.state === 'held' && this.sim.tick < (l.off ?? 0) && !l.men.includes(u.id) && this.under(l, u)) return true;
       const h = l.haul; if (!h || h.stage === 'lean' || l.men.includes(u.id)) continue;
       const rx = u.x - h.in[0], rz = u.z - h.in[2], d = rx * h.dx + rz * h.dz, side = rx * h.dz - rz * h.dx;
       if (d < 0 || d > 2.1 || Math.abs(side) > 2 || this.us.feet(u) > h.in[1] - 0.4) continue;
@@ -110,6 +112,12 @@ export class Ladders {
       this.us.war.job(u, 'aside', 'seek', 'Making room for the ladder'); u.face = null; this.us.go(u, { x: h.in[0] + h.dx * 2.3 + h.dz * k, z: h.in[2] + h.dz * 2.3 - h.dx * k, r: 0.3, why: 'Making room' }, {}); return true;
     }
     return false;
+  }
+  /** Somebody standing where a ladder just taken up is being carried off steps out to the side. */
+  private under(l: Ladder, u: Person): boolean {
+    const p = this.sim.pos(l.b), a = rot(this.sim.rotation(l.b), [0, 1, 0]), m = Math.hypot(a[0], a[2]) || 1, x = a[0] / m, z = a[2] / m, rx = u.x - p[0], rz = u.z - p[2], t = rx * x + rz * z, side = rx * z - rz * x, k = side < 0 ? -1.4 : 1.4;
+    if (Math.abs(t) > l.b.dims[1] / 2 + 0.6 || Math.abs(side) > 0.9 || Math.abs(this.us.feet(u) - (p[1] - 1.3)) > 1) return false;
+    this.us.war.job(u, 'aside', 'seek', 'Making room for the ladder'); u.face = null; this.us.go(u, { x: u.x + z * (k - side), z: u.z - x * (k - side), r: 0.3, why: 'Making room' }, {}); return true;
   }
   private haul(l: Ladder) {
     const S = this.sim, W = this.us.war, h = l.haul!, way = this.list.find(o => o.id === h.by && o.link);
@@ -132,11 +140,16 @@ export class Ladders {
       if (h.k >= 1 && ready.length) { l.men = over.map(u => u.id); h.stage = 'take'; h.k = 0; }
       return;
     }
-    const [u, w] = over; if (!u) return this.drop(l); l.men = over.map(o => o.id); for (const o of over) this.us.root(o);
+    const [u, w] = over; if (!u) return this.drop(l); l.men = over.map(o => o.id); if (!w) this.us.root(u);
     // two side by side take it up lengthways between them, along the wall and not into it
     const c = w ? { p: [(u.x + w.x) / 2, this.carried(l, u, w).p[1], (u.z + w.z) / 2] as V3, dx: h.dz, dz: -h.dx } : this.carried(l, u, null), p = S.pos(l.b), far = dist(p, c.p), k = far < 0.01 ? 1 : Math.min(0.12, 0.07 / far); // their shoulders move about, so it follows them
     this.between(l, { p, q: S.rotation(l.b) }, { p: c.p, q: this.lay(c.dx, c.dz, 0) }, 0, k); h.k += 1 / HZ;
-    if ((h.k >= 0.6 && far < 0.12) || h.k > 2) { for (const o of over) o.seat = null; l.state = 'held'; l.haul = undefined; l.trail = []; l.looked = -999; l.since = S.tick; }
+    if ((h.k >= 0.6 && far < 0.12 && (!w || Math.hypot(u.x - w.x, u.z - w.z) > 1.7)) || h.k > 2.5) {
+      for (const o of over) o.seat = null; l.state = 'held'; l.haul = undefined; l.looked = -999; l.since = S.tick; l.off = S.tick + 4 * HZ;
+      // whoever is nearer to where it goes leads, and the other follows from the first step
+      const to = this.halfway(W.at(u), l)[0]?.spot!.foot ?? S.s.bell, near = (o: Person) => Math.hypot(o.x - to[0], o.z - to[2]), pair = w && near(w) < near(u) ? [w, u] : over;
+      l.men = pair.map(o => o.id); l.trail = pair.map(o => [o.x, 0, o.z] as V3);
+    }
   }
   /** Where a ladder lies on the shoulders of one or two. */
   private carried(l: Ladder, u: Person, w: Person | null): { p: V3; dx: number; dz: number } {

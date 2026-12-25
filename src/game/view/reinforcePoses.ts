@@ -106,12 +106,13 @@ const legs = (rh: number, rk: number, lh: number, lk: number) => { J[RH] = rh; J
 const pace = (gait: number, amp: number, long: number, bend: number) => { const s = Math.sin(gait) * amp, c = Math.cos(gait) * amp; legs(-bend * .55 - long * s, bend + .75 * Math.max(0, c) * long * 1.6, -bend * .55 + long * s, bend + .75 * Math.max(0, -c) * long * 1.6); };
 
 function sapper(code: number, p: number, gait: number, amp: number) {
-  PICK_HAFT[1] = .16; if (code === ANIM.move) return grip(-.05, 1.1 + .02 * Math.abs(Math.sin(gait)) * amp, .3, -.72 + .05 * Math.sin(gait) * amp, .7);
+  PICK_HAFT[0] = -.24; PICK_HAFT[1] = .16; if (code === ANIM.move) return grip(-.05, 1.1 + .02 * Math.abs(Math.sin(gait)) * amp, .3, -.72 + .05 * Math.sin(gait) * amp, .7);
+  if (code === ANIM.repair) return grip(-.16, .76, .2, -1.15, .3); // going down the hole: the pick upright and close in, clear of the rim
   if (code === ANIM.work) { // digging: both hands over his head and straight down between his feet, a heave to loosen it, and the earth goes back past his hip
     const up = seg(p, .04, .36) * (1 - seg(p, .43, .55)), low = seg(p, .43, .55) * (1 - seg(p, .8, .98)), heave = seg(p, .6, .7) * (1 - seg(p, .74, .84)), jar = Math.exp(-Math.max(0, p - .55) * 30) * (p > .55 ? 1 : 0);
-    PICK_HAFT[1] = .16 + .22 * up - .12 * low; J[TP] = .22 - .3 * up + .55 * low - .16 * heave + .05 * jar; J[HP] = .12 * up - .12 * low; J[TY] = .16 * up + .22 * heave; J[HY] = -.05 - .13 * low;
+    PICK_HAFT[0] = 0 /* at the butt the right arm folds away behind his back */; PICK_HAFT[1] = .22 + .16 * up; J[TP] = .22 - .3 * up + .55 * low - .16 * heave + .05 * jar; J[HP] = .12 * up - .12 * low; J[TY] = .16 * up + .22 * heave; J[HY] = -.05 - .13 * low;
     legs(.3, .35 + .35 * low, -.5 - .2 * low, .5 + .45 * low); J[LA] = -J[LH] - J[LK]; J[RA] = -.8 * (J[RH] + J[RK]);
-    return grip(-.02, 1.02 + .5 * up - .3 * low + .07 * heave, .36 - .16 * up + .1 * low, -.25 - 1.45 * up + 1.0 * low - .35 * heave, .12 * (1 - low));
+    return grip(-.3, 1.02 + .5 * up - .3 * low + .07 * heave, .36 - .03 * up + .1 * low, -.25 - 1.2 * up + 1.0 * low - .35 * heave, .12 * (1 - low));
   }
   if (code !== ANIM.strike) return;
   // Feet wide, he takes the pick back past his right shoulder with a turn of the hips, and it comes round and down across him in one slanting arc: hips, then shoulders, then hands.

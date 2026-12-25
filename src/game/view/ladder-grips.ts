@@ -17,6 +17,8 @@ export interface Ascent { frame: Matrix4; length: number; distance: number; grip
 const LIFT = .9;
 /** Ticks for a hand to reach a rail or leave it. Hands set out that long before. */
 const TAKE = 18, WINDOW = TAKE * 10;
+/** Ticks for a shield to go round on to the back. */
+export const SLING = 28;
 /** How far a carried ladder moves in a tick at most, and how far it swings. The recorded one can be metres away at once. */
 const HEAVE = .1, SWING = .08;
 /** On the march the upper rail rests on one shoulder, on edge: how far it is to that side and below where it goes overhead, and ticks to get it there or up again. */
@@ -33,6 +35,8 @@ const LEANS = .5, tip = new Matrix4();
 class Hand { rail = 0; near = false; idle = false; at = new Vector3(); from = new Vector3(); age = TAKE; part = 0; seen = TAKE; shown = 0; }
 /** What a bearer has hold of. */
 export class Hold {
+  /** For how many ticks his hands have been about a ladder, as far as SLING. */ taken = 0; held = 0;
+  /** How hard he is hauling one down over a wall, 0..1. */ pull = 0;
   /** How far the ladder is off their heads and on one shoulder. */ shoulder = 0;
   /** How much higher the shoulders are at this moment of the stride than on average. */ rise = 0; tall = 1;
   /** The head leans away from the rail beside it. The rail rides on the shoulder of this trunk. */
@@ -62,6 +66,7 @@ class Rails {
   slope = 0;
   carried = false;
   raising = false;
+  /** Whether it is being drawn over a wall: it slopes, and was never set up. */ hauled = false;
   /** The way the bearer faces, how far it has come down on to one shoulder, which side of the ladder that is, and where that puts it. */
   yaw = 0; tuck = 0; side = 1; shown = new Matrix4();
   /** How far the middle is moved to that side to lie beside its bearers, and how much more for each metre along it. */ aside = 0; skew = 0;
@@ -271,7 +276,9 @@ export class LadderGrips {
       along.setFromMatrixColumn(m, 1); right.crossVectors(up, along).normalize();
       const dx = Math.sin(rails.yaw), dz = Math.cos(rails.yaw), lined = Math.abs(along.x * dx + along.z * dz), ahead = rails.side * (right.x * dx + right.z * dz);
       // It stays there when others take over: every time it comes up and down again, the hands have to change rails.
-      const rest = coming || rails.carried && !rails.raising && (!late || was.tuck) && (ahead > 0 || lined > (was.tuck ? .7 : .85)) ? 1 : 0;
+      // Just over a wall, among everybody's shields, they keep it up over their heads.
+      const high = rails.carried && idx.raiders.some(m => this.kept.get(m.slot) === rails.slot && !!idx.note(m.id, tick - 300)?.reason?.startsWith('Taking'));
+      const rest = coming || !high && rails.carried && !rails.raising && (!late || was.tuck) && (ahead > 0 || lined > (was.tuck ? .7 : .85)) ? 1 : 0;
       rails.tuck = fresh ? rest : Math.min(1, Math.max(0, was.tuck + (rest ? by : -by) / SHRUG));
       this.beside(r, idx, rails, tick, fi); const far = rails.length / 2;
       const set = tick < rails.born + 3 || !was.seen;
@@ -316,7 +323,9 @@ export class LadderGrips {
           hold.shoulder = rails.tuck; h.idle = rails.tuck > .25 && side * aside > (h.idle ? .3 : .5);
           // Now and then one hand lets the rail slide on a little and takes hold again, never both at once.
           const u = (tick / 210 + id * .37 + s * .5) % 1, slid = .07 * (ease(u / .9) - ease((u - .93) / .07)) - .035;
-          const on = Math.max(-end, Math.min(end, goal.dot(along) + slid));
+          // Hauling, they go hand over hand: down the rail with it, then quickly up for more.
+          const v = (tick / 48 + s * .5) % 1, draw = rails.hauled ? (v < .72 ? .2 - .4 * ease(v / .72) : -.2 + .4 * ease((v - .72) / .28)) * Math.sign(along.y) : slid;
+          const on = Math.max(-end, Math.min(end, goal.dot(along) + draw));
           goal.copy(center).addScaledVector(along, on).addScaledVector(right, h.rail * .24).sub(hold.foot).applyAxisAngle(up, -hold.yaw);
           // They can bend for it, but not grow. The sim brings a ladder on beside its bearers and then draws it to them: they keep an arm out to it,
           // but nobody runs with an arm twisted behind his back.
@@ -334,7 +343,8 @@ export class LadderGrips {
         busy ||= h.shown > 0;
         if (keep && rails) { const d = this.drawn.get(hold.slot)!; d.firm = Math.max(d.firm, ease(h.part)); }
       }
-      hold.busy = busy;
+      hold.taken = busy ? Math.min(SLING, hold.held + by) : 0; if (keep) hold.held = hold.taken;
+      hold.busy = busy; hold.pull = rails?.hauled ? ease(Math.max(hold.hands[0].shown, hold.hands[1].shown)) : 0;
       if (!busy && slot === undefined && Math.abs(hold.turn) < .01) this.holds.delete(id);
     }
   }
@@ -380,6 +390,7 @@ export class LadderGrips {
         normal.crossVectors(right, along);
         rails.frame.makeBasis(right, along, normal).setPosition(point.setY(planted.pos[1] - .12 + .04));
       }
+      rails.hauled = !planted && !rails.raising && !rails.bridge && Math.abs(along.setFromMatrixColumn(rails.frame, 1).y) > .04;
       this.active.set(b.slot, rails);
     }
     if (!this.active.size) return kept.clear();
@@ -397,16 +408,18 @@ export class LadderGrips {
       for (const rails of this.active.values()) {
         if (rails.bridge) continue;
         along.setFromMatrixColumn(rails.frame, 1);
-        if (carry ? !rails.raising && Math.abs(along.y) > .04 : along.y < .55) continue;
+        // Those who take one over a wall have their hands on it at whatever slope.
+        const haul = carry && rails.hauled && !!idx.note(b.id, tick)?.reason?.startsWith('Taking');
+        if (carry ? !haul && !rails.raising && Math.abs(along.y) > .04 : along.y < .55) continue;
         point.fromArray(sample).sub(center.setFromMatrixPosition(rails.frame));
         if (rails.raising && carry) point.y += .7;
         const t = point.dot(along);
         if (Math.abs(t) > rails.length / 2 + (rails.raising ? .45 : .15)) continue;
-        if (carry && !rails.raising && (point.y < -.7 || point.y > -.13)) continue;
+        if (carry && !haul && !rails.raising && (point.y < -.7 || point.y > -.13)) continue;
         const distance = point.addScaledVector(along, -t).lengthSq();
         // Among several ladders everybody keeps to his own.
         const choice = rails.slot === held ? distance * .2 : distance;
-        if (distance > (rails.raising ? .47 : .64) || choice >= best) continue;
+        if (distance > (haul ? 1.4 : rails.raising ? .47 : .64) || choice >= best) continue;
         best = choice; match = rails; station = t;
       }
       if (!match) continue;
@@ -420,7 +433,7 @@ export class LadderGrips {
           .multiply(this.grip.makeRotationZ(tilt))
           .multiply(this.grip.makeTranslation(0, match.length / 2, 0));
       }
-      if (!carry || match.raising) continue;
+      if (!carry || match.raising || match.hauled) continue;
       const height = sample[1] + (b.dims[0] + b.dims[1]) * LIFT;
       if (!match.carried) {
         match.carried = true;

@@ -4,11 +4,18 @@ import * as THREE from 'three';
 import { grown, SAP } from '../../sim/sapping.ts';
 import { HZ, type SimEvent } from '../../sim/tune.ts';
 import type { V3 } from '../../sim/model.ts';
-import { indexOf, type Recording } from '../recording.ts';
+import { frameAt, indexOf, pose, POSE, type Recording } from '../recording.ts';
 import { hash } from '../../sim/math.ts';
 
 /** How deep he stands in it by the time he goes under. */
 const SUNK = .8;
+/** A mason at a hole, in ticks: he sets a stone for the first `set` of each beat, and knocks it firm for the rest. */
+export const FILLING = { beat: 126, set: 66 } as const;
+/** He goes down by steps, each on the stroke that earns it, and settles into it: not a slide. */
+function sunk(d: Dug, tick: number) {
+  let y = 0; for (const th of [.36, .56, .8]) { const at = d.work.find(w => w[1] >= th)?.[0]; if (at !== undefined && tick >= at) y += SUNK / 3 * seg(tick, at, at + 9) + .08 * Math.sin(Math.PI * seg(tick, at + 3, at + 21)); }
+  return y;
+}
 export interface Dug { at: V3; to: V3; long: number; from: number; open: number; lit: number; end: number; how: string; /** strokes and spadefuls: the tick, how much of the hole there is after it, and who did it */ work: [number, number, string][]; /** how full the break into the gallery is, and since when */ fills: [number, number][]; /** where a mason breaks into the gallery from above, and since when */ over?: V3; since?: number }
 const known = new WeakMap<Recording, { n: number; map: Map<string, Dug> }>();
 export function holesOf(r: Recording) {
@@ -29,21 +36,21 @@ export const front = (d: Dug, tick: number) => tick < d.open || d.open < 0 ? 0 :
 export function standsIn(r: Recording, x: number, y: number, z: number, tick: number, rests: number) {
   for (const d of holesOf(r)) {
     if (tick < d.from || (tick >= d.end && (d.how === 'filled' || d.how === 'crushed'))) continue; const far = Math.hypot(d.at[0] - x, d.at[2] - z); if (far >= .9) continue;
-    return Math.max(0, SUNK * seg(dugAt(d, tick), .3, 1) * (1 - seg(far, .3, .9)) - Math.max(0, d.at[1] + rests - y)); // once he goes under, his body itself is down there
+    return Math.max(0, sunk(d, tick) * (1 - seg(far, .3, .9)) - Math.max(0, d.at[1] + rests - y)); // once he goes under, his body itself is down there
   }
   return 0;
 }
 
 const EARTH = ['#3f2f22', '#4b3929', '#574431', '#63503b'].map(c => new THREE.Color(c)), CAP = 2400, HOLES = 40;
-const ROCK = new THREE.Color('#8b8d8c'), FLAME = ['#ff5a14', '#ff8a1e', '#ffc23a'].map(c => new THREE.Color(c)), FIRE = 160;
+const BLOCKS = 160, B = new Float32Array(POSE), ROCK = new THREE.Color('#8b8d8c'), FLAME = ['#ff5a14', '#ff8a1e', '#ffc23a'].map(c => new THREE.Color(c)), FIRE = 160;
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 export class HoleArt {
-  group = new THREE.Group(); private lumps: THREE.InstancedMesh; private dark: THREE.InstancedMesh; private wood: THREE.InstancedMesh; private fire: THREE.InstancedMesh; private n = 0; private nd = 0; private nw = 0; private nf = 0;
+  group = new THREE.Group(); private lumps: THREE.InstancedMesh; private dark: THREE.InstancedMesh; private wood: THREE.InstancedMesh; private fire: THREE.InstancedMesh; private stone: THREE.InstancedMesh; private ns = 0; private n = 0; private nd = 0; private nw = 0; private nf = 0;
   constructor() {
     const g = new THREE.IcosahedronGeometry(1, 0), c = new THREE.CircleGeometry(1, 11).rotateX(-Math.PI / 2);
     this.lumps = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), CAP); this.dark = new THREE.InstancedMesh(c, new THREE.MeshBasicMaterial({ color: '#150e09' }), HOLES); this.wood = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#7d5b38', roughness: .9 }), HOLES * 2);
-    this.lumps.setColorAt(0, EARTH[0]); this.fire = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial({ toneMapped: false }), FIRE); this.fire.setColorAt(0, FLAME[0]);
-    for (const m of [this.lumps, this.dark, this.wood, this.fire]) { m.count = 0; m.frustumCulled = false; m.raycast = () => {}; m.receiveShadow = true; this.group.add(m); } this.lumps.castShadow = this.wood.castShadow = true;
+    this.lumps.setColorAt(0, EARTH[0]); this.fire = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial({ toneMapped: false }), FIRE); this.fire.setColorAt(0, FLAME[0]); this.stone = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: ROCK, roughness: 1, flatShading: true }), BLOCKS);
+    for (const m of [this.lumps, this.dark, this.wood, this.fire, this.stone]) { m.count = 0; m.frustumCulled = false; m.raycast = () => {}; m.receiveShadow = true; this.group.add(m); } this.lumps.castShadow = this.wood.castShadow = this.stone.castShadow = true;
   }
   private flame(x: number, y: number, z: number, w: number, h: number, key: number) { if (this.nf >= FIRE || w < .008) return; M.compose(P.set(x, y, z), Q.setFromEuler(E.set((hash(key, 2) - .5) * .5, hash(key, 3) * 6.28, (hash(key, 4) - .5) * .5)), S.set(w, h, w)); this.fire.setMatrixAt(this.nf, M); this.fire.setColorAt(this.nf++, FLAME[Math.floor(hash(key, 7) * 3)]); }
   /** Tongues of flame that leap and die, and sparks that go up from them. */
@@ -53,23 +60,36 @@ export class HoleArt {
   }
   private lump(x: number, y: number, z: number, w: number, h: number, key: number, color?: THREE.Color) { if (this.n >= CAP || w < .015 || h < .01) return; M.compose(P.set(x, y, z), Q.setFromEuler(E.set(0, hash(key, 3) * 6.28, 0)), S.set(w * (.85 + .4 * hash(key, 5)), h, w)); this.lumps.setMatrixAt(this.n, M); this.lumps.setColorAt(this.n++, color ?? EARTH[Math.floor(hash(key, 7) * 4)]); }
   private pit(at: V3, r: number, y = .024) { if (this.nd >= HOLES || r < .03) return; this.dark.setMatrixAt(this.nd++, M.compose(P.set(at[0], at[1] + y, at[2]), Q.identity(), S.set(r, 1, r))); }
+  /** The blocks the pit takes do not vanish: each drops from where it was last and lies in a heap in the gap. */
+  private rubble(r: Recording, d: Dug, tick: number) {
+    let i = 0; for (const b of r.bodies) {
+      if (!b || b.kind !== 'stone' || b.slot < 0 || b.died <= d.end || b.died > d.end + SAP.gulps * SAP.sink || b.died > tick || this.ns >= BLOCKS) continue;
+      if (!pose(r, b.slot, b.died - 1, frameAt(r, b.died - 1), B) || Math.hypot(B[0] - d.to[0], B[2] - d.to[2]) > 2.2) continue;
+      const k = b.slot * 13, age = (tick - b.died) / HZ, rest = d.to[1] + .12 + .28 * hash(k, 51) * (i++ % 3), y = Math.max(rest, B[1] - 4.9 * age * age), down = Math.max(0, Math.min(1, (B[1] - y) / Math.max(.05, B[1] - rest)));
+      M.compose(P.set(B[0] + (hash(k, 52) - .5) * .9 * down, y, B[2] + (hash(k, 53) - .5) * 1.5 * down), Q.setFromEuler(E.set((hash(k, 54) - .5) * 1.1 * down, hash(k, 55) * 6.28 * down, (hash(k, 56) - .5) * 1.1 * down)), S.set(b.dims[0] * .9, b.dims[1] * .9, b.dims[2] * .9)); this.stone.setMatrixAt(this.ns++, M);
+    }
+  }
   draw(r: Recording | null, tick: number) {
-    this.n = this.nd = this.nw = this.nf = 0; let key: number;
+    this.n = this.nd = this.nw = this.nf = this.ns = 0; let key: number;
     if (r) for (const d of [...holesOf(r)].slice(-16)) { // the oldest grow over, and leave the lumps to the new
       key = hash(d.at[0] * 7.3 + d.at[2], 31) * 1e5 | 0; if (tick < d.from) continue; const [x, y, z] = d.at, dug = dugAt(d, tick), gone = tick - d.end, over = gone >= 0 && (d.how === 'filled' || d.how === 'crushed') ? seg(gone, 0, d.how === 'filled' ? 40 : 14) : 0, sx = (d.to[0] - x) / d.long, sz = (d.to[2] - z) / d.long;
-      this.pit(d.at, (.2 + .44 * dug) * (d.how === 'crushed' ? 1 - .25 * over : 1 - over) * seg(dug, 0, .3));
+      this.pit(d.at, (.2 + .44 * dug) * (d.how === 'crushed' ? 1 - .35 * over : 1 - over) * seg(dug, 0, .3));
       // turf broken up where the picks land, before there is a hole to speak of
       if (dug < .8) for (let i = 0; i < 12; i++) { const a = i * 2.4, o = .1 * Math.sqrt(i), k = seg(dug, hash(key + i, 24) * .12, .04 + hash(key + i, 24) * .12) * (1 - seg(dug, .4, .8)); this.lump(x + Math.sin(a) * o, y + .02, z + Math.cos(a) * o, (.07 + .06 * hash(key + i, 25)) * k, .06 * k, key + 900 + i); }
       // the spoil lies in a ring, higher at his back and open toward the wall
-      for (let i = 0; i < 44; i++) { const a = i / 44 * 6.283 + .2 * hash(key + i, 1), ahead = Math.cos(a) * sz + Math.sin(a) * sx, high = 1 - .6 * Math.max(0, ahead), out = .7 + .42 * hash(key + i, 2), k = seg(dug * 26, hash(key + i, 4) * 18, 8 + hash(key + i, 4) * 18); this.lump(x + Math.sin(a) * out, y, z + Math.cos(a) * out, (.12 + .13 * hash(key + i, 6)) * k, (.07 + .17 * hash(key + i, 8)) * high * k * (1 - .5 * over), key + i); }
+      for (let i = 0; i < 44; i++) { const a = i / 44 * 6.283 + .2 * hash(key + i, 1), ahead = Math.cos(a) * sz + Math.sin(a) * sx, high = 1 - .6 * Math.max(0, ahead), out = .7 + .42 * hash(key + i, 2), k = seg(dug * 26, hash(key + i, 4) * 18, 8 + hash(key + i, 4) * 18); this.lump(x + Math.sin(a) * out, y, z + Math.cos(a) * out, (.12 + .13 * hash(key + i, 6)) * k, (.07 + .17 * hash(key + i, 8)) * high * k * (1 - (d.how === 'crushed' ? 0 : .5) * over), key + i); }
       if (d.how === 'crushed' && gone >= 0) { // the stone drives the earth out all round, and one small rock settles against it
         for (let i = 0; i < 26; i++) { const u = seg(gone, 0, 20 + 14 * hash(key + i, 26)), a = i * 2.4, o = .35 + (.55 + .65 * hash(key + i, 27)) * u, w = .05 + .08 * hash(key + i, 28); this.lump(x + Math.sin(a) * o, y + 4 * u * (1 - u) * (.25 + .5 * hash(key + i, 29)), z + Math.cos(a) * o, w, w * .8, key + 1000 + i); }
-        const u = seg(gone, 14, 44); if (gone > 14) this.lump(x + .42 - .12 * u, y + .3 * (1 - u * u), z + .2, .1, .1, key + 1100, ROCK);
+        const in_ = seg(gone, 9, 15), burst = seg(gone, 8, 22);
+        for (let i = 0; i < 20 && gone > 8; i++) { const a = i / 20 * 6.283, o = .45 + .75 * burst; this.lump(x + Math.sin(a) * o, y + .02, z + Math.cos(a) * o, .16 * (1 - .65 * burst), .2 * Math.sin(Math.PI * Math.min(.95, .15 + burst * .8)), key + 1100 + i); }
+        for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283 + hash(key + i, 30), o = .28 + .08 * hash(key + i, 31); this.lump(x + Math.sin(a) * o, y + .01, z + Math.cos(a) * o, (.14 + .07 * hash(key + i, 32)) * in_, (.14 + .1 * hash(key + i, 33)) * in_, key + 1120 + i, i % 3 ? ROCK : undefined); }
       }
       if (over && d.how !== 'crushed') for (let i = 0; i < 15; i++) { const a = i * 2.4, o = .16 * Math.sqrt(i); this.lump(x + Math.sin(a) * o, y, z + Math.cos(a) * o, .24 * over, .26 * over * (1 - i * .035), key + 40 + i); }
       if (d.over && tick >= d.since!) { const k = seg(tick, d.since!, d.since! + 60), shut = gone >= 0 ? seg(gone, 0, 30) : 0; this.pit(d.over, .55 * k * (1 - shut));
         // rubble and earth go back in: each stroke of work drops some, and the heap rises out of the break
-        let full = 0; for (const [t, by] of d.fills) { if (t > tick) break; full = by; const u = seg(tick, t, t + 16); for (let i = 0; i < 6; i++) { const j = Math.round(by * 100) * 7 + i, a = j * 2.4, o = .34 * Math.sqrt(hash(key + j, 31)); this.lump(d.over[0] + Math.sin(a) * o, d.over[1] + .03 + .22 * by + .7 * (1 - u * u), d.over[2] + Math.cos(a) * o, .09 + .06 * hash(key + j, 32), .08 + .06 * hash(key + j, 33), key + 1200 + j, i % 2 ? ROCK : undefined); } }
+        let full = 0; for (const [t, by] of d.fills) { if (t > tick) break; full = by; const u = seg(tick, t, t + 8); for (let i = 0; i < 6; i++) { const j = Math.round(by * 100) * 7 + i, a = j * 2.4, o = .34 * Math.sqrt(hash(key + j, 31)); this.lump(d.over[0] + Math.sin(a) * o, d.over[1] + .03 + .22 * by + .18 * (1 - u * u), d.over[2] + Math.cos(a) * o, .09 + .06 * hash(key + j, 32), .08 + .06 * hash(key + j, 33), key + 1200 + j, i % 2 ? ROCK : undefined); } }
+        const in_ = Math.floor(tick) % FILLING.beat - FILLING.set, hit = in_ < 0 ? -1 : (in_ % 30 - 12) / 14; // each knock of the mallet throws chips and dust
+        if (!shut && hit > 0 && hit < 1 && tick > d.since!) for (let i = 0; i < 9; i++) { const a = i * 2.4 + Math.floor(tick / 30), o = .1 + .42 * hit; this.lump(d.over[0] + Math.sin(a) * o, d.over[1] + .22 * full + .1 + 1.4 * hit * (1 - hit) * (.4 + hash(key + i, 34)), d.over[2] + Math.cos(a) * o, .045 * (1 - .5 * hit), .04, key + 1400 + i, i % 2 ? ROCK : EARTH[3]); }
         if (shut) for (let i = 0; i < 12; i++) { const a = i * 2.4, o = .12 * Math.sqrt(i); this.lump(d.over[0] + Math.sin(a) * o, d.over[1], d.over[2] + Math.cos(a) * o, .2 * shut, (.2 + .1 * full) * shut * (1 - i * .05), key + 1300 + i); }
         for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, o = (.5 + .25 * hash(key + i, 21)) * (1 - .55 * shut * (i % 2)); this.lump(d.over[0] + Math.sin(a) * o, d.over[1], d.over[2] + Math.cos(a) * o, (.09 + .09 * hash(key + i, 22)) * k, (.06 + .1 * hash(key + i, 23)) * k, key + 700 + i); } }
       if (d.open >= 0 && tick >= d.open) { // two poles of the ladder stand out of the mouth until it goes
@@ -79,19 +99,25 @@ export class HoleArt {
           this.lump(px, py + h * (up - 1) * .9 + jolt, pz, w * k, h * k * (1 - flat) + shake, key + i);
           // crumbs tumble off a clod as it breaks the ground
           const age = (far - s) / .3; if (i % 2 && far < d.long && age > 0 && age < 1) for (let j = 0; j < 2; j++) { const out = (j ? 1 : -1) * (.1 + .3 * age) * (.6 + hash(key + i + j, 15)); this.lump(px + sz * out, py + .02 + (h + .12) * (1 - age) + 1.1 * age * (1 - age) * hash(key + i + j, 16), pz - sx * out, .045, .04, key + i * 3 + j); } }
+        if (far > .9 && far < d.long && tick < d.end) { // every step of the digger below lifts the turf at the head and throws dirt
+          const k = (tick % 30) / 30, hx = x + sx * far, hz = z + sz * far, hy = y + (d.to[1] - y) * far / d.long, beat = Math.floor(tick / 30);
+          this.lump(hx, hy, hz, .42, .08 + .3 * Math.sin(Math.PI * Math.min(1, k * 2)), key + 1500 + beat);
+          for (let j = 0; j < 12 && k < .7; j++) { const a = j * 2.4 + beat, u = k / .7, o = .12 + .5 * u; this.lump(hx + Math.sin(a) * o, hy + .12 + 3.2 * u * (1 - u) * (.35 + .5 * hash(key + beat + j, 35)), hz + Math.cos(a) * o, .1 * (1 - .4 * u), .09, key + 1520 + j); }
+        }
         // the fire: at the mouth, and a glow that runs along under the ridge to the props
         if (d.lit >= 0 && tick >= d.lit && d.how !== 'filled' && d.how !== 'crushed' && tick < d.end + 2 * HZ) {
           const by = seg(tick, d.lit, d.lit + 30) * (1 - seg(gone, HZ, 2 * HZ)), run = seg(tick, d.lit, d.lit + SAP.burn - 30);
-          this.blaze(x, y + .02, z, .34, tick, key + 2000, by);
+          this.blaze(x, y + .02, z, .34, tick, key + 2000, by * (.3 + .7 * seg(tick, d.lit + SAP.burn - 10, d.lit + SAP.burn + 30))); // low until they are out
           const s = .6 + (d.long - .6) * run; this.blaze(x + sx * s, y + (d.to[1] - y) * s / d.long + .1, z + sz * s, .16 + .3 * run * run, tick, key + 2100, by * .85);
           for (let j = 0; j < 14; j++) { const o = s - j * .16, f = .6 + .4 * Math.sin(tick * .4 + j * 2); if (o > .6) this.flame(x + sx * o, y + (d.to[1] - y) * o / d.long + .12, z + sz * o, .05 * f * by, .12 * f * by, key + 2200 + j); }
         }
+        if (d.how === 'fall' && gone > 0) this.rubble(r, d, tick);
         if (d.how === 'fall' && gone > 0) { const k = seg(gone, 0, 45); this.pit(d.to, 1.15 * k, .02); for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, o = 1.1 + .35 * hash(key + i, 12); this.lump(d.to[0] + Math.sin(a) * o, d.to[1], d.to[2] + Math.cos(a) * o, (.15 + .13 * hash(key + i, 13)) * k, (.1 + .12 * hash(key + i, 14)) * k, key + 300 + i); } }
       }
     }
-    for (const [m, n] of [[this.lumps, this.n], [this.dark, this.nd], [this.wood, this.nw], [this.fire, this.nf]] as const) { m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+    for (const [m, n] of [[this.lumps, this.n], [this.dark, this.nd], [this.wood, this.nw], [this.fire, this.nf], [this.stone, this.ns]] as const) { m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
   }
-  dispose() { for (const m of [this.lumps, this.dark, this.wood, this.fire]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); } }
+  dispose() { for (const m of [this.lumps, this.dark, this.wood, this.fire, this.stone]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); } }
 }
 /** Puffs that belong to no event: earth that trickles off the head of the ridge, and the smoke of the props. */
 export function stirs(r: Recording, tick: number, puff: (p: V3, secs: number, key: number, what: 'earth' | 'smoke') => void) {
@@ -99,7 +125,7 @@ export function stirs(r: Recording, tick: number, puff: (p: V3, secs: number, ke
     key += 500; if (d.open < 0 || tick < d.open || tick > d.end + 3 * HZ) continue;
     for (let t = Math.floor(tick / 9) * 9; t > tick - 2 * HZ && t > d.open; t -= 9) {
       const far = front(d, t), p: V3 = [d.at[0] + (d.to[0] - d.at[0]) * far / d.long, d.at[1] + (d.to[1] - d.at[1]) * far / d.long + .1, d.at[2] + (d.to[2] - d.at[2]) * far / d.long];
-      if (far > .5 && far < d.long && t < d.end) { puff(p, (tick - t) / HZ, key + t, 'earth'); puff([p[0], p[1] + .08, p[2]], (tick - t) / HZ, key + t + 3, 'earth'); } if (d.lit >= 0 && t > d.lit && t < d.end + 40 && d.how !== 'crushed' && d.how !== 'filled') { for (let j = 0; j < 3; j++) puff([d.at[0] + (j - 1) * .15, d.at[1] + .3 * j, d.at[2]], (tick - t) / HZ, key + t + 10 + j, 'smoke'); puff(p, (tick - t) / HZ, key + t + 2, 'smoke'); }
+      if (far > 1.1 /* clear of the mouth, or it is a pale ball in the hole */ && far < d.long && t < d.end) { puff(p, (tick - t) / HZ, key + t, 'earth'); puff([p[0], p[1] + .08, p[2]], (tick - t) / HZ, key + t + 3, 'earth'); } if (d.lit >= 0 && t > d.lit && t < d.end + 40 && d.how !== 'crushed' && d.how !== 'filled') { for (let j = 0; j < 3; j++) puff([d.at[0] + (j - 1) * .15, d.at[1] + .3 * j, d.at[2]], (tick - t) / HZ, key + t + 10 + j, 'smoke'); puff(p, (tick - t) / HZ, key + t + 2, 'smoke'); }
     }
   }
 }

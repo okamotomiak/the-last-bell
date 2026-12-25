@@ -21,9 +21,9 @@ test('a second wall: they go over the first, take ladders along and climb the ne
     const b = bp([1.6, -3].flatMap(z => Array.from({ length: 3 }, () => row('stone', 40, -9.75, 0.5, z, 90)).flat())); b.seed = seed; let hauled = 0, step = 0, pulled = 0, caught = 0, alone = 0; const last = new Map<string, number[]>(), over = new Set<string>();
     const r = run(b, yard([G('ladder', 8), G('footman', 10), G('shield', 10)], { terrain: [], duration: 90 }), {}, s => {
       for (const l of s.units.ladders.list) { const p = s.pos(l.b), q = last.get(l.id); if (l.state === 'over') { hauled++; if (q) step = Math.max(step, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); } last.set(l.id, p); }
-      // while it is drawn over, whoever of its men is inside has his hands up to it
-      for (const l of s.units.ladders.list) if (l.haul?.stage === 'over' && l.haul.k > 0.05 && l.haul.k < 0.95 && !l.men.some(i => { const p = s.units.find(i)?.pose; return p === ANIM.pull || p === ANIM.carry; })) alone++;
-      for (const u of s.units.raiders) { if (u.pose === ANIM.pull) pulled++; if (u.pose === ANIM.carry && s.units.ladders.of(u)?.state === 'over' && s.units.ladders.of(u)!.haul!.stage === 'take') caught++; }
+      // while it is drawn over, its men inside are ready for it
+      for (const l of s.units.ladders.list) if (l.haul?.stage === 'over' && l.haul.k > 0.05 && l.haul.k < 0.95 && !l.men.some(i => s.units.find(i)?.pose === ANIM.carry)) alone++;
+      for (const u of s.units.raiders) { const h = s.units.ladders.of(u)?.haul; if (u.pose === ANIM.carry && h?.stage === 'over') pulled++; if (u.pose === ANIM.carry && h?.stage === 'take') caught++; }
       for (const u of s.units.raiders) if (u.climb && u.climb.link.via[0][2] < 1) over.add(u.type);
     });
     assert.ok(hauled > 0, `seed ${seed}: a ladder is taken over`); assert.ok(pulled > 30 && caught > 10, `they stand by while it moves: pulled ${pulled}, caught ${caught}`); assert.ok(alone < 30, `it moved ${alone} ticks with nobody's hands up to it`); assert.ok(step < 0.2, `it moved ${step.toFixed(2)} m in one tick`); assert.ok(over.has('shield') && over.has('footman'), [...over].join()); assert.ok(r.events.some(e => e.type === 'captured'), r.result?.reason); r.sim.free();

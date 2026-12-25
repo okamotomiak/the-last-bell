@@ -4,6 +4,7 @@ import type { BodyMeta } from '../../sim/tune.ts';
 import { ANIM, QP, QS, STRIDE } from '../../sim/tune.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { act, forget, type Cue } from './folkPoses.ts';
+import { FILLING } from './holes.ts';
 
 const KINDS = new Set(['orc', 'captain', 'shield', 'ladder', 'crew', 'mason', 'villager', 'powderGoblin', 'torch']);
 const at = new Float32Array(POSE), other = new Float32Array(POSE);
@@ -65,6 +66,7 @@ export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
       if (!idx.raiders.some(x => x.type === 'crew' && x.slot < b.slot && alive(x, tick) && idx.note(x.id, tick)?.reason === note.reason)) { set('load', 60); act.u = u; } // one of them
     }
   } else if (type === 'mason') {
+    if (doing === ANIM.repair && note?.reason === 'Filling in the hole') { const k = Math.floor(tick) % FILLING.beat; if (k < FILLING.set) set('stone', k, FILLING.set); else act.since = 600; /* down on a knee with the hammer */ return; }
     if (doing === ANIM.repair && note?.state === 'repair') {
       // He looks his work over every second and is told the same again.
       const told = idx.notes.get(b.id)!; let k = told.indexOf(note), from = note.tick; while (k > 0 && (told[k - 1].reason === note.reason || told[k - 1].reason.startsWith('Going to repair') && told[k - 2]?.reason === note.reason)) if (told[--k].reason === note.reason) from = told[k].tick;

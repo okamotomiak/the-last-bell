@@ -102,8 +102,8 @@ export class Saps {
   private under(u: Person, h: Hole) { u.mem.hidden = h.id; u.mem.went = this.us.sim.tick; u.mem.out = 0; u.path = []; u.goal = null; u.face = null; u.b.col.setEnabled(false); u.b.rb.setGravityScale(0, true); u.b.rb.setLinvel(v([0, 0, 0]), true); this.us.note(u, 'hide', 'Digging toward the wall under the ground'); }
   /** A mason throws the earth back in. */
   fill(h: Hole, u: Person, by: number) { const was = h.fill; h.fill += by;
-    // he tamps the earth down with big blows, sideways on to the wall so that neither his head nor his hammer is in it
-    u.pose = ANIM.strike; u.poseT = (this.us.sim.tick % 72) / 72; u.face = [u.x + (h.to[2] - h.at[2]), h.at[1], u.z - (h.to[0] - h.at[0])]; if (Math.floor(h.fill / 40) > Math.floor(was / 40)) this.tell(h, 'fill', u.id, '', gap(u, h.at[0], h.at[2]) < 1.6 ? h.at : [u.x + Math.sin(u.yaw) * .6, h.at[1], u.z + Math.cos(u.yaw) * .6], {}, Math.max(0, 1 - h.fill / SAP.fill)); if (h.fill < SAP.fill) return false; this.close(h, u.id, 'filled'); return true; }
+    // he stoops with stone after stone and knocks each firm, sideways on to the wall so that neither his head nor his hammer is in it
+    u.pose = ANIM.repair; u.face = [u.x + (h.to[2] - h.at[2]), h.at[1], u.z - (h.to[0] - h.at[0])]; if (Math.floor(h.fill / 40) > Math.floor(was / 40)) this.tell(h, 'fill', u.id, '', gap(u, h.at[0], h.at[2]) < 1.6 ? h.at : [u.x + Math.sin(u.yaw) * .78, h.at[1], u.z + Math.cos(u.yaw) * .78] /* beside him, not under his boots */, {}, Math.max(0, 1 - h.fill / SAP.fill)); if (h.fill < SAP.fill) return false; this.close(h, u.id, 'filled'); return true; }
   private beyond(h: Hole, i: number): [number, number] { const dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long, o = i % 2 ? .45 : -.45; return [h.at[0] + dx * 1.25 + dz * o, h.at[2] + dz * 1.25 - dx * o]; }
   /** Out at the mouth again. */
   private surface(u: Person, h: Hole, i: number) {
@@ -114,7 +114,7 @@ export class Saps {
     const us = this.us, S = us.sim, t = S.tick;
     for (const h of this.list) {
       // a stone that came down in the mouth sinks into it and stays
-      const w = h.wedge; if (w) { if (w.b.gone) h.wedge = undefined; else { const k = Math.min(1, (t - w.t) / 14), r = w.b.dims[0], at = [h.at[0], h.at[1] + r * .2, h.at[2]]; w.b.rb.setTranslation(v([0, 1, 2].map(i => w.from[i] + (at[i] - w.from[i]) * (i === 1 ? k * k : k * (2 - k))) as V3), true); if (k === 1) h.wedge = undefined; } }
+      const w = h.wedge; if (w) { if (w.b.gone) h.wedge = undefined; else { const q = t - w.t, k = Math.min(1, q / 9), r = w.b.dims[0], hop = q > 9 ? .26 * Math.abs(Math.sin((q - 9) / 9 * Math.PI)) * (1 - (q - 9) / 18) : 0, at = [h.at[0], h.at[1] + r * .2, h.at[2]]; /* slams in, jumps once and wedges */ w.b.rb.setTranslation(v([0, 1, 2].map(i => w.from[i] + (at[i] - w.from[i]) * (i === 1 ? k * k : k) + (i === 1 ? hop : 0)) as V3), true); if (q >= 27) h.wedge = undefined; } }
       // the pit swallows what stands over it a course at a time, so a wall goes down into the ground and leaves a gap
       if (h.fell !== undefined) { const k = t - h.fell; if (k % SAP.sink === 0 && k < SAP.gulps * SAP.sink) S.later(() => this.fall(h, h.by!, k === 0));
         // stones that wedge against their neighbours over the pit are dragged down, so that no arch is left hanging
@@ -133,9 +133,9 @@ export class Saps {
           u.mem.out = 1; if (w >= 40) { this.surface(u, h, n); return; } const [x, z] = this.beyond(h, n), q = w / 40, o = Math.max(0, q * 2 - 1), up = Math.min(1, q * 1.5);
           u.b.rb.setTranslation({ x: h.at[0] + (x - h.at[0]) * (.15 + .85 * o), y: h.at[1] + u.hh + u.r + .03 - 1.3 * (1 - up), z: h.at[2] + (z - h.at[2]) * (.15 + .85 * o) }, true); return;
         }
-        // he ducks in and then drops, and does not ride down like a lift
-        const a = Math.max(0, k * (1 - back) - i * .12), since = t - Number(u.mem.went), fall = Math.min(.06, Math.max(0, since - 10) * .005); const step = (from: number, to: number, by: number) => from + Math.max(-by, Math.min(by, to - from)), by = since < 10 ? .03 : .06;
-        u.b.rb.setTranslation({ x: step(u.x, h.at[0] + (h.to[0] - h.at[0]) * a, by), y: step(u.y, h.at[1] - GALLERY.deep + u.hh + u.r, fall), z: step(u.z, h.at[2] + (h.to[2] - h.at[2]) * a, by) }, true); });
+        // he hops in over the rim and then drops, and does not ride down like a lift
+        const a = Math.max(0, k * (1 - back) - i * .12), since = t - Number(u.mem.went), fall = Math.min(.07, Math.max(0, since - 14) * .008), rim = h.at[1] + u.hh + u.r + .03 + .3 * Math.sin(Math.PI * Math.min(1, since / 14)); const step = (from: number, to: number, by: number) => from + Math.max(-by, Math.min(by, to - from)), by = since < 14 ? .08 : .06;
+        u.b.rb.setTranslation({ x: step(u.x, h.at[0] + (h.to[0] - h.at[0]) * a, by), y: since < 14 ? rim : step(u.y, h.at[1] - GALLERY.deep + u.hh + u.r, fall), z: step(u.z, h.at[2] + (h.to[2] - h.at[2]) * a, by) }, true); });
       if (h.lit < 0 && t >= lit) { h.lit = t; h.torch = men[0].id; h.men = men.map(u => u.id); this.tell(h, 'lit', men[0].id, `${label(men[0].id)} set fire to the props under ${label(h.what)}`, h.to, { other: h.what, inferred: 'When they burn through, the ground gives way' }); for (const u of men) us.note(u, 'hide', 'Crawling back while the props burn'); }
       if (t >= fall) { h.done = true; men.forEach((u, i) => this.surface(u, h, i)); this.tell(h, 'fall', h.torch!, `The ground gave way under ${label(h.what)}`, h.to, { other: h.what, inferred: `Undermined by ${label(h.torch!)}` }); h.fell = t + 1; h.by = h.torch; }
     }

@@ -39,7 +39,7 @@ import { fx, fxCloth } from './material.ts';
 import * as aim from './shooting.ts';
 import { crankShape, paviseAt, paviseShape, PROP, propShape, stands, topples, WINDLASS, windlassShape } from './pavise.ts';
 import { bentPike, biteOf, brisk, hurry } from './pikework.ts';
-import type { Hold } from './ladder-grips.ts';
+import { SLING, type Hold } from './ladder-grips.ts';
 import type { Lost } from './bearPose.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { bared, liftOff, offWall, pushOut, rideOver, shunned, slideOff, stepOver, type Trunks } from './overlog.ts';
@@ -826,6 +826,12 @@ function sling(w: Walk, goal: number, ticks: number, slow: number) {
 }
 /** Slung further than this the shield lies on the back and the hand is on its way to it. Below that the hand has it, and pulls it round. */
 const FOUND = .72;
+/** A man at a ladder. Hauling one down over a wall he sits back into it with bent knees. While he takes hold, the shield is
+    as far round on to his back as the ladder's own count has it, which a jump or a rewind finds again. */
+function hauls(w: Walk, hold: Hold) {
+  const g = hold.pull; J[HY] -= .12 * g; J[TP] -= .3 * g; J[RH] -= .35 * g; J[LH] -= .15 * g; J[RK] += .6 * g; J[LK] += .45 * g;
+  if (hold.taken < SLING && w.slung < 1) w.slung = hold.taken / SLING;
+}
 /** Where the shield is: before the body or, slung, on the back. Between them it goes round by the left side, never through the ribs. */
 function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise: number, lock: Lock | null, swung: number, secs: number, anew: boolean) {
   const slung = w.slung, back = tower ? -.38 : -.28; if (slung === 1) { joint(SH, PV, .12, tower ? .16 : .26, back, 0, PI); return; }
@@ -2254,6 +2260,7 @@ export class PeopleArt {
     const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
     if (L.banner && !down) w.staff = jumped || !tick ? +(carries === 'pole') : clamp(w.staff + (carries === 'pole' ? ticks : -ticks) / 24, 0, 1);
     sling(w, ride?.lance ? 1 - swordOut(ride.lance) : over ? 1 - over.armed : flop > .01 && L.banner ? w.slung : +(stowed || carries !== '' || !!L.banner && code === ANIM.move && !act.armed), jumped || !tick || ride ? 99 : ticks, over ? 1 : .6);
+    if (this.grasp) hauls(w, this.grasp);
     if (this.rehearsing) { w.task = -1; w.spare.fill(0); shut(w, lock, secs, anew); return; }
     if (halved && fate) this.halve(fate, tick, pelvis, K);
     this.torch = this.brand = null;
@@ -2384,7 +2391,7 @@ export class PeopleArt {
     if (task !== w.task) { if (w.task > -2) w.busy = task < 0 || w.task < 0 ? 9 : 0; w.task = task; }
     if (jumped) w.busy = 9;
     // From where the arm was last towards where it belongs by now: the place may move meanwhile without throwing the arm round.
-    const been = cold ? 0 : ease(w.busy / TAKE), settling = been < 1 && follows ? (ease((w.busy += secs) / TAKE) - been) / (1 - been) : 1, taken = been < 1 && follows ? ease(w.busy / TAKE) : 1; if (follows || L.bow) TRUNK.setFromRotationMatrix(BA.extractRotation(PV));
+    const been = cold ? 0 : ease(w.busy / TAKE), /* hands on a carried ladder have their own way there, which a jump finds again */ settling = been < 1 && follows && !grasp ? (ease((w.busy += secs) / TAKE) - been) / (1 - been) : 1, taken = been < 1 && follows && !grasp ? ease(w.busy / TAKE) : 1; if (follows || L.bow) TRUNK.setFromRotationMatrix(BA.extractRotation(PV));
     const undone = !down ? -1 : m && apart ? tick - fate!.tick : prog * 60; // since they were killed, or torn loose
     for (const s of [-1, 1]) {
       const r = s < 0, hip = r ? P[RH] : P[LH]; let knee = r ? P[RK] : P[LK]; if (solved) M1.copy(LEG[r ? 0 : 1].thigh); else { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * (0.05 + this.splay + (m ? spare(m, r, tick) : 0))); gait?.ease(M1, r ? 'thR' : 'thL'); }
@@ -2413,7 +2420,8 @@ export class PeopleArt {
         bend = reach(M1, PV, s, T, shoulder);
       } else if (led && held > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);
         // On its way to a rail a hand swings out in front of the shoulder, not through it.
-        if (grasp) { T.copy(HELD).applyMatrix4(INV).sub(V1).multiplyScalar(there).add(V1); T.z += .22 * Math.sin(PI * there); T.x += s * .1 * Math.sin(PI * there); }
+        // To a carried ladder it sets out from where a hand hangs, not from the posed one, which a jump does not find again.
+        if (grasp) { V1.set(s * (shoulder + .05), .48 - UA - FA + .06, .05); T.copy(HELD).applyMatrix4(INV).sub(V1).multiplyScalar(there).add(V1); T.z += .22 * Math.sin(PI * there); T.x += s * .1 * Math.sin(PI * there); }
         else if (bar) {
           const rail = code === ANIM.carry || code === ANIM.climb;
           const step = ascent ? gripStep(ascent, r) : code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;

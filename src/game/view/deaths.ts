@@ -214,10 +214,17 @@ const HIPS = new Matrix4(), THIGH = new Matrix4(), SHIN = new Matrix4();
 
 /** With a broken neck they come to rest half turned. Whoever goes over on one side rolls on towards the back or the face, or an arm would be left up in the air with nothing under it. */
 export function halfTurned(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
-  if (f.neck === undefined || f.neck === f.landed /* he comes to lie as he fell, and an arrow in his back stays where it is */) return; const k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
+  if (f.neck === undefined || f.neck === f.landed /* he comes to lie as he fell, and an arrow in his back stays where it is */) return;
+  if (!f.maul && f.cues.some(c => c[1] === 'snap')) slack(tick - f.neck, seed); const k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
   J[TY] += ((seed < .5 ? -1 : 1) * .35 * clamp(up * 1.5, -1, 1) * (1 - Math.abs(side)) + (f.flung ? 0 /* he turns over and over, and would flop from side to side */ : ROLL) * side * clamp(up * 6, -1, 1)) * seg(tick - f.neck, 10, 40);
 }
 const ROLL = 1.1;
+/** The neck went with the blow: the arms never catch him. They lie along the body, one of them under the chest, and at the second crack the whole of him jumps once. */
+function slack(n: number, seed: number) {
+  const k = seg(n, 6, 24), way = seed < .5 ? -1 : 1, set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
+  for (const s of [-1, 1]) { const right = s < 0, under = s === way; set(right ? RX : LX, under ? -.45 : .12); set(right ? RZ : LZ, s * (under ? -.2 : .14)); set(right ? RE : LE, under ? -.6 : -.12); set(right ? RY : LY, 0); }
+  const jump = seg(n, 25, 28) * Math.exp(-Math.max(0, n - 28) / 7); J[RK] += .9 * jump; J[LK] += .45 * jump; J[RH] -= .35 * jump; J[TP] -= .2 * jump; J[way < 0 ? LX : RX] -= .7 * jump;
+}
 const NECK = { by: 0, yaw: 0, roll: 0, turn: 0 };
 /** How a broken neck hangs: over on one shoulder, along the ground and not into it once the body lies, and where it is heard to crack again only half way until then. `chest` is where the trunk is. */
 export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: number) {
