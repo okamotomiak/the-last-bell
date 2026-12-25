@@ -576,9 +576,9 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
   if (code === ANIM.sweep && type !== 'siegeGiant') {
     // Plant, load the back leg, then drive the club across chest height.
     // The blow lands at 55% of the recorded swing, as the near side of the club's head touches.
-    const load = seg(p, 0, .4), cross = seg(p, .44, .71), recover = seg(p, .82, 1), through = seg(p, .56, .74) * (1 - recover);
+    const load = seg(p, 0, .4), cross = .5 * seg(p, .49, .58) + .5 * seg(p, .59, .71) /* held back until it goes, then all at once, checked in him for a moment, and through */, recover = seg(p, .82, 1), through = seg(p, .56, .74) * (1 - recover);
     const weight = load * (1 - recover), turn = (2 * cross - 1) * weight;
-    const dip = seg(p, .33, .54) * (1 - seg(p, .65, .97));
+    const dip = seg(p, .43, .555) * (1 - seg(p, .65, .97)) /* it stays up where it is seen until the swing */;
     J[TY] = turn * (.84 + .36 * through); J[HW] = -turn * .65;
     J[TP] = .14 + .26 * dip; J[HP] = -.13 - .14 * dip;
     J[RH] = .11 - .32 * weight; J[RK] = .31 + .45 * weight;
@@ -1588,7 +1588,7 @@ export class PeopleArt {
       DV.set(Math.sin(w.yaw) * c, Math.sin(w.pitch), Math.cos(w.yaw) * c); pen.r = pen.g = pen.b = 1;
       if (w.old) { this.band(m, y, r, w.how === 'burn'); continue; } const stuck = w.how === 'arrow';
       if (stuck) { QW.setFromUnitVectors(YUP, DV); PW.copy(DV).multiplyScalar(-r * 0.25); PW.y += y; pen.r = pen.g = pen.b = 1; this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85 / Math.max(1, SV.setFromMatrixColumn(m, 0).length()) /* a big body does not make the arrow in it any longer */)))); }
-      if (w.how === 'burn') { pen.tint(CHAR); this.blot(m, y, r, 0.1); } else if (this.gore && part === 'head' && !stuck) this.gash(m, y, r, h); else if (this.gore) { pen.tint(age > 900 ? DRY : RED); this.blot(m, y, r, (stuck ? 0.06 : 0.1) + Math.min(0.05, age * 0.0002), deep); if (!stuck && age > 30) { y - 0.1 > y0 && this.blot(m, y - 0.08, r, 0.05, deep); } } else if (!stuck) this.band(m, y, r, false);
+      if (w.how === 'burn') { pen.tint(CHAR); this.blot(m, y, r, 0.1); } else if (this.gore && part === 'head' && !stuck) this.gash(m, y, r, h); else if (this.gore) { pen.tint(part !== 'body' ? CLOT /* bright, it lies on a thin limb as a flat red plate */ : age > 900 ? DRY : RED); this.blot(m, y, r, (stuck ? 0.06 : 0.1) + Math.min(0.05, age * 0.0002), deep); if (!stuck && age > 30) { y - 0.1 > y0 && this.blot(m, y - 0.08, r, 0.05, deep); } } else if (!stuck) this.band(m, y, r, false);
     }
   }
   private band(m: THREE.Matrix4, y: number, r: number, dark: boolean) { pen.r = pen.g = pen.b = dark ? 0.75 : 1; QW.identity(); this.b.band.put(M3.multiplyMatrices(m, M3.compose(PW.set(0, y, 0), QW, SV.set(r * 1.14, 0.105, r * 1.14)))); }
@@ -1808,7 +1808,7 @@ export class PeopleArt {
   private shard(upper: THREE.Matrix4, y: number, key: number, s: number, f: Fate) {
     // under a log it comes through one of the two legs and not out of both side by side
     if (y < -.3 && f.slow === 6 && s > 0 === hash(f.tick, 31) < .5 && f.broken.legL! + f.broken.legR! < Infinity) return;
-    bared(joint(M3, upper, 0, y, 0), s, (y < -.3 ? .6 : 1.2) + .2 * hash(key, 3)); if (this.logs?.n) shunned(M3, this.logs); this.put('shard', M3, null); }
+    bared(joint(M3, upper, 0, y, 0), s, (y < -.3 ? .6 : 1.2) + .2 * hash(key, 3)); M3.scale(SV.setScalar(.2 + .8 * ease((this.tick - f.tick) / 14))) /* it works its way out */; if (this.logs?.n) shunned(M3, this.logs); this.put('shard', M3, null); }
   /** What the next person drawn has of a ladder that is carried. */
   grasp: Hold | undefined;
   // What follows is kept out of draw: past a certain size a browser no longer speeds a function up, and draw is close to it.
@@ -2129,7 +2129,7 @@ export class PeopleArt {
     const k = code===ANIM.vault || flips ? 1 : over ? mix(follow, 1, over.into) : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
       : down ? mix(follow, 1, seg(prog, .02, .18)) : this.low ? mix(1, follow, this.low.loose ?? 0) : follow;
     if ((carries || HANDY.has(type)) && P[GR] + P[GL] > 0) alike(P, GP, J);
-    const right = P[GR], left = P[GL], struck = under(fate), limps = LIMP / struck;
+    const right = P[GR], left = P[GL], struck = under(fate), limps = fate?.flung && !fate.hung ? 3 /* a club gives him no time to sag */ : LIMP / struck;
     if (down && w.stance.seen && tick) { const by = ease(prog * 60 / limps), was = w.stance.pose; for (let i = 0; i < N; i++) P[i] = mix(was[i], J[i], by); if (halved) halfStands(P, was, prog); }
     else for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     if (type === 'pikeman') heft(w, ticks / 60, w.fresh);

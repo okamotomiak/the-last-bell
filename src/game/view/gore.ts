@@ -31,7 +31,7 @@ export interface Fate {
   /** x, floor, z and heading at that moment */ at?: [number, number, number, number]; /** and where a long drop ended */ fell?: [number, number, number, number];
   maul?: Maul; /** a deck over them is heard to creak */ groans?: true; /** the shield is still up against it, and has not been heard to fall */ board?: boolean; /** or it never was over them */ aside?: true;
   /** how high a part of a beast on four legs was, and how much bigger than a person it came from */ up?: number; size?: number; /** and how far to the left of its middle and ahead of it that was */ from?: [number, number];
-  /** water that what comes off may land in */ moats?: Recording['scenario']['moats']; /** rock and masonry it may fly against */ walls?: Recording['scenario']['terrain']; /** the blocks of the wall they fall off */ stones?: Stone[]; /** x, z, tick and size of the splash of everything that did */ wash?: [number, number, number, number][];
+  /** water that what comes off may land in */ moats?: Recording['scenario']['moats']; /** rock and masonry it may fly against */ walls?: Recording['scenario']['terrain']; /** the blocks of the wall they fall off */ stones?: Stone[]; /** and those beside someone on the ground, for what comes down on them */ on?: Stone[]; /** x, z, tick and size of the splash of everything that did */ wash?: [number, number, number, number][];
   /** what is heard once a deck has come all the way down, in ticks after that */ falls?: Cue[]; /** the same end as it is while they still hold the deck up: whole. And with all that comes off, from when it had them down */ whole?: Fate; late?: Fate;
   cues: Cue[];
 }
@@ -56,7 +56,7 @@ function ashore(moats: NonNullable<Fate['moats']>, x: number, z: number, dx: num
   return 1;
 }
 /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still, or gone under. `up` is the height it left from; `i` is 0 for a part of the body, 30 and up for what was in the hands: 33 leaves from the shield arm and the rest from the other, outwards and a little the way of the blow, clear of the body, or right along with the blade, the club or the bolt unless the body is in the way of that. A helmet squeezed off by a weight shoots out sideways from under it. */
-export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<Pick<Fate, 'burst' | 'flung' | 'flat' | 'swung' | 'driven' | 'off' | 'half' | 'hung' | 'maul' | 'walls' | 'from' | 'slow'>>, tick: number, up: number, K = 1, i = 0, push = 1): Toss {
+export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<Pick<Fate, 'burst' | 'flung' | 'flat' | 'swung' | 'driven' | 'off' | 'half' | 'hung' | 'maul' | 'walls' | 'from' | 'slow' | 'on'>>, tick: number, up: number, K = 1, i = 0, push = 1): Toss {
   let [x, g, z, face] = w.at ?? [0, -9, 0, 0]; const key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29 && i !== 57, /** a weapon, not a shield */ held = arms && i !== 33, out = i === 33 ? Math.PI / 2 : -Math.PI / 2, along = arms && !!w.hung /* the log is behind it */ || arms && !!(w.swung || w.driven || w.flung) && Math.sin(w.yaw) * Math.sin(out) > -.2, /** knocked out of the hand: away at the speed of the blow, it does not hang in the air beside him */ flies = held && !along && !w.maul, shot = !i && !!w.burst && !w.flung && !w.swung, a = face + (i === 33 && w.half && w.swung ? w.yaw - Math.sign(w.swung) * .55 /* round behind his legs, the way the cut goes */ : along && held && w.half && w.swung ? out - .5 * (Math.sin(w.yaw - out) < 0 ? -1 : 1) /* off to its own side: the chest comes along right behind it */ : along ? w.yaw + 0.5 * (hash(key, 6) - 0.5) + (held && w.driven ? .5 * Math.sign(Math.sin(out - w.yaw)) /* out to the side: the body flies the same way */ : 0) : shot ? w.yaw - 2.8 : arms && w.maul && !w.maul.dog ? w.maul.toward - face + (Math.sin(face + out - w.maul.toward) < 0 ? -1.9 : 1.9) /* clear of the beast */ : held && (w.burst || w.slow === 2) && !w.flung && Math.cos(w.yaw - out) > .5 ? out * .07 /* out in front: the rock comes down on that side of him */ : held && w.slow === 2 ? w.yaw + Math.PI + .7 * Math.sin(out - w.yaw - Math.PI) /* back where the rock came from */ : arms ? out + Math.sign(Math.sin(w.yaw - out) || 1) * (0.35 + 0.35 * hash(key, 6)) : w.yaw + (hash(key, 1) - 0.5) * (i ? (w.flat ? 6.2 : 1.7) : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, swung = !i && w.swung, fast = shot && !w.flat ? 1.9 + .4 * hash(key, 2) /* it stays near them */ : push * far * (i && !arms ? 0.5 + 3.4 * hash(key, 2) ** 1.6 : 1.5 + hash(key, 2) * 1.9) + (swung ? (w.flung ? w.off === 'head' ? 2 : 3.2 : 1.2) + (w.off === 'head' ? .8 : 0) : along ? w.driven ? 3 : w.flung ? 2 : 1 : shot ? 1.2 : flies ? 1.1 : 0), vy = (swung && w.flung ? 1.2 : 0) + push * (shot ? w.flat ? -.3 /* the deck is right over it */ : .25 : swung && w.off === 'head' ? w.flung ? .4 : .7 /* popped up off the blade: level, it hangs behind it like a balloon */ : swung ? .55 : 1) * (flies ? 0.2 + 0.5 * hash(key, 3) : arms ? (w.flat ? .2 + .5 * hash(key, 3) : 0.6 + 0.9 * hash(key, 3)) : i ? 1.7 * hash(key, 3) ** 1.5 : far * (1 + hash(key, 3) * 1.5)), rest = (i === 33 ? 0.095 + 0.02 * hash(key, 8) /* on its rims and the grip: any lower and the ground swallows it */ : i ? 0.045 : w.off === 'head' ? .12 : 0.085) * K;
   if (arms && !w.hung) { x += Math.sin(face + out) * 0.42 * K; z += Math.cos(face + out) * 0.42 * K; }
   if (!i && w.from) { const [left, ahead] = w.from; x += Math.cos(face) * left + Math.sin(face) * ahead; z += Math.cos(face) * ahead - Math.sin(face) * left; }
@@ -66,7 +66,10 @@ export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<
   const ex = x + Math.sin(a) * v * T, ez = z + Math.cos(a) * v * T, wet = !!w.moats?.some(m => ex > m.x0 && ex < m.x1 && ez > m.z0 && ez < m.z1); if (wet) T = air(MOAT.water);
   const s = Math.max(0, tick - w.tick) / HZ, head = !i && w.off === 'head' && !w.burst /* it hardly bounces, it rolls on */, hop = Math.min(1, Math.max(0, (s - T) / (head ? .5 : 0.26))), gone = v * (Math.min(s, T) + (wet ? 0 : (!i && w.flung && w.off ? 0.34 : 0.13) * hop * (2 - hop)));
   const p = [x + Math.sin(a) * gone, z + Math.cos(a) * gone]; if (w.walls && w.at) stopped(w.walls, [w.at[0], w.at[2]], p, (i === 33 ? 0.68 + 0.4 * hash(key, 9) : 0.2) * K);
-  return { x: p[0], y: s < T ? g + up + vy * s - 4.9 * s * s : wet ? MOAT.water - 0.9 * (s - T) : g + rest + (head ? .035 : 0.1) * Math.sin(Math.PI * hop), z: p[1], a, u: Math.min(1, s / T), T, wet, key, rolls: head && !wet ? 2 * Math.PI * Math.max(1, Math.round(v * (w.flung ? .34 : .13) / .82 /* once round */)) * (1 - hop) ** 2 : 0 };
+  const y = s < T ? g + up + vy * s - 4.9 * s * s : wet ? MOAT.water - 0.9 * (s - T) : g + rest + (head ? .035 : 0.1) * Math.sin(Math.PI * hop);
+  // it comes down on top of a block beside him, not inside it
+  const top = !i ? w.on?.find(([bx, , bz, hx, , hz, t]) => Math.abs((p[0] - bx) * Math.cos(t) - (p[1] - bz) * Math.sin(t)) < hx + .3 /* an arm is long */ && Math.abs((p[0] - bx) * Math.sin(t) + (p[1] - bz) * Math.cos(t)) < hz + .3) : undefined;
+  return { x: p[0], y: top && s >= T / 2 ? Math.max(y, top[1] + top[4] + rest) : y, z: p[1], a, u: Math.min(1, s / T), T, wet, key, rolls: head && !wet ? 2 * Math.PI * Math.max(1, Math.round(v * (w.flung ? .34 : .13) / .82 /* once round */)) * (1 - hop) ** 2 : 0 };
 }
 /** A club that takes the head leaves nobody to fly: he goes down where he stood and is flung along the ground, however high the battle throws the body. Not where a wall or a deck is in the way of that. */
 export const slumps = (f: Fate) => !!f.flung && !f.hung && f.off === 'head' && !!f.at && !f.walls?.some(w => Math.abs(w.c[0] - f.at![0]) < w.h[0] + 3.5 && Math.abs(w.c[2] - f.at![2]) < w.h[2] + 3.5);
@@ -162,7 +165,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   } else if (w.how === 'cut' && !/throwing knife/.test(why) || w.how === 'bolt') {
     const ballista = w.how === 'bolt' && by?.kind === 'engine';
     if (w.part === 'body') { if (!big && r(1) < (ballista ? 0.6 : CLEAVES.has(by?.type ?? '') ? 0.45 : 0)) f.half = true; if (ballista) f.driven = true; }
-    else if (w.part !== 'shield') { if (r(1) < (ballista ? 0.85 : !big ? 0.7 : CLEAVES.has(by?.type ?? '') ? .5 : 0)) f.off = w.part; else if (limb) f.broken[limb] = t; }
+    else if (w.part !== 'shield') { if (r(1) < (ballista ? 0.85 : !big ? limb?.startsWith('arm') && w.how === 'cut' ? .8 /* a blade through an arm seldom only breaks it */ : 0.7 : CLEAVES.has(by?.type ?? '') ? .5 : 0)) f.off = w.part; else if (limb) f.broken[limb] = t; }
   } else if (by?.kind === 'trap' && why.startsWith('Fell into')) {
     f.broken.legL = f.broken.legR = t; if (r(1) < 0.5) f.neck = t;
   }
@@ -281,6 +284,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
     // only what stands higher than the ground they are on, and near enough to be reached
     const walls = r.scenario.terrain?.filter(({ c, h }) => c[1] + h[1] > low + 0.6 && Math.abs(c[0] - P[0]) < h[0] + 8 && Math.abs(c[2] - P[2]) < h[2] + 8); if (walls?.length) f.walls = walls;
     if (low > 1 && !f.flung) f.stones = masonry(r, P[0], low, P[2], t);
+    if (low <= 1 && f.off?.startsWith('arm') && !f.flung) f.on = masonry(r, P[0], low, P[2], t, true); // what comes off may come down on a block beside them
     if (f.size && f.off && f.at) dropped(r, f, t);
     // or splashes
     const who = r.bodies[slot].type ?? '', lands = (i: number, up: number, push: number, from: number, size: number, dry?: [SoundName, number, number]) => {
@@ -315,9 +319,9 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
 
 const LAID = new Float32Array(POSE);
 /** The blocks of a wall within reach of whoever stands there, none if there are none. */
-function masonry(r: Recording, x: number, y: number, z: number, tick: number) {
+function masonry(r: Recording, x: number, y: number, z: number, tick: number, any?: boolean /* loose stones too */) {
   const out: Stone[] = [], fi = frameAt(r, tick);
-  for (const b of r.bodies) if (b?.kind === 'stone' && b.type === 'block' && tick >= b.born && tick < b.died && pose(r, b.slot, tick, fi, LAID) && LAID[1] < y + 1 && Math.hypot(LAID[0] - x, LAID[2] - z) < 1.8) out.push([LAID[0], LAID[1], LAID[2], b.dims[0] / 2, b.dims[1] / 2, b.dims[2] / 2, Math.atan2(2 * (LAID[3] * LAID[5] + LAID[6] * LAID[4]), 1 - 2 * (LAID[3] * LAID[3] + LAID[4] * LAID[4]))]);
+  for (const b of r.bodies) if (b?.kind === 'stone' && (any || b.type === 'block') && tick >= b.born && tick < b.died && pose(r, b.slot, tick, fi, LAID) && LAID[1] < y + 1 && Math.hypot(LAID[0] - x, LAID[2] - z) < 1.8) out.push([LAID[0], LAID[1], LAID[2], b.dims[0] / 2, b.dims[1] / 2, b.dims[2] / 2, Math.atan2(2 * (LAID[3] * LAID[5] + LAID[6] * LAID[4]), 1 - 2 * (LAID[3] * LAID[3] + LAID[4] * LAID[4]))]);
   return out.length ? out : undefined;
 }
 

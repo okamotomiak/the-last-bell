@@ -351,12 +351,14 @@ export function strewn(e: ArrayLike<number>, f: Fate, tick: number) {
   if (f.slow === 6) { const k = seg(tick - f.tick, 6, 28); for (const [i, v] of ROLLED()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v, k); return; }
   // who slid to a stop without a head lies with one arm bent by the shoulder and the other trailing along the hip
   if (f.flung && !f.hung && f.off === 'head') { const right = hash(f.tick, 34) < .5, s = right ? -1 : 1, k = seg(tick - f.tick, 18, 44); for (const [i, v] of [[right ? RX : LX, .3], [right ? RZ : LZ, s * .16], [right ? RE : LE, -.2], [right ? RY : LY, 0], [right ? LX : RX, -1.5], [right ? LZ : RZ, -s * .75], [right ? LE : RE, -1.35]]) J[i] = mix(J[i], v, k); }
+  // and whoever a club takes is folded round it on the tick it lands: trunk and head whip over it, arms and legs are left behind, stretched at it
+  if (f.flung && !f.hung && f.off !== 'head' && !f.burst) { const u = tick - f.tick, k = seg(u, -1, 1) * (1 - seg(u, 9, 26)), way = Math.cos(f.yaw) < 0 ? 1 : -1; for (const [i, v] of [[TP, .85 * way], [HP, .7 * way], [TR, .25], [RX, -1.7], [LX, -2.1], [RZ, -.5], [LZ, .8], [RE, -.3], [LE, -.6], [RH, -1.25], [LH, -.7], [RK, .5], [LK, 1.1]]) J[i] = mix(J[i], v, k); }
   if (!f.hung) return; const land = f.landed ?? f.tick + HURLED, k = seg(tick - f.tick, 1, 11) * (1 - seg(tick, land, land + 26)), lies = seg(tick, land - 6, land + 6) * (1 - seg(tick, land + 50, land + 90)), prone = -.3 * clamp(-e[9], 0, 1);
   for (const [i, v] of STREWN()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v + .12 * Math.sin(tick * .3 + i), .85 * k);
   for (const [thigh, shin] of [[RH, RK], [LH, LK]]) { J[thigh] = mix(J[thigh], prone + clamp(J[thigh], -.1, 0), lies); J[shin] = mix(J[shin], Math.min(J[shin], .12), lies); }
 }
 /** And whoever a hanging log sweeps off their feet leaves the ground, some higher than others. Metres. */
-export const lifted = (f: Fate, tick: number) => f.hung ? (.18 + .4 * hash(f.tick, 32)) * Math.sin(Math.PI * clamp((tick - f.tick) / HURLED, 0, 1)) : 0;
+export const lifted = (f: Fate, tick: number) => f.flung && !f.hung && f.landed !== undefined && tick > f.landed && tick < f.landed + 14 ? .2 * Math.sin(Math.PI * (tick - f.landed) / 14) /* hurled that far he comes off the ground once more */ : f.hung ? (.18 + .4 * hash(f.tick, 32)) * Math.sin(Math.PI * clamp((tick - f.tick) / HURLED, 0, 1)) : 0;
 const HEAD = new Vector3(), OVER = new Quaternion();
 /** Someone without a head who is struck away by a club: over he goes in the time it takes to fall, and slides on to where the battle has him. at is under his boots, half is half of him, way the direction he is sent. */
 export function flungLow(f: Fate, tick: number, at: THREE.Vector3, turned: THREE.Quaternion, half: number, way: number) {
