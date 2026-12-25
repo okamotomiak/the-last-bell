@@ -793,7 +793,7 @@ export class Units {
     if (!c || u.type === 'mason') return mood;
     return { time: mood.time * (1 - .05*bonus(c,1)),
       spread: mood.spread * (1 - .1*bonus(c,0)),
-      hit: mood.hit * (u.type === 'guard' ? 1+.07*bonus(c,2) : 1), hesitate: mood.hesitate };
+      hit: mood.hit * (u.type === 'guard' || u.type === 'pikeman' ? 1+.07*bonus(c,2) : 1), hesitate: mood.hesitate };
   }
 
   // Only between attacks. Reacquiring a target cannot keep restarting a flinch.
