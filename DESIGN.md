@@ -70,6 +70,9 @@ A raider with no way in must do something sensible, never idle at the foot of a 
 13. One stone is not a wall either. People get over stone, or anything lying about, up to `SCALE` (0.75 m, one great stone) above the ground, unless it burns or is still falling. Two courses stop them. Trolls, golems, rams and towers cannot, so rubble still holds them up.
 `nav.danger` is a per-cell cost (Float32Array) rebuilt a few times a second by `units.ts`; modules add to it through `sim.hazards`.
 
+### Who leads them (`commander.ts`)
+Scouts look at the castle when a raid ends; the commander scores everything they could bring against it and spends the wave's allowance, never more. `styleOf` says who leads: engineer, rider and butcher lean towards their favourites. **pair** (about three in ten, never the first, never two in a row) puts nine tenths of the money on two kinds that make up for each other's weakness (`DUOS`: shield bearers and axemen, sappers and footmen, trolls and bowmen, wargs and harpies) from wave `DUO_FROM` on, without a Dornak or golems. They choose the two that suit the castle, and after a clear loss (`Intel.sent.harm` under `POOR`) the other two. The player is told only that they trust two kinds of fighter. `fit` in `DUOS` is set from `tests/duo.lab.ts`.
+
 ## Enemy engines (visible, crewed, destroyable)
 | Type | Throws / does | Cadence |
 |---|---|---|

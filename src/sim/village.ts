@@ -13,7 +13,7 @@ import {
 } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver, type Supply } from './ammunition.ts';
-import { chief, muster, readCastle, type Castle } from './commander.ts';
+import { chief, committed, muster, readCastle, type Castle } from './commander.ts';
 import { readIntel, readObservations, type Intel, type Observations } from './scouting.ts';
 import { readCareer, readHeld } from './veterans.ts';
 import type { Call } from './saddle.ts';
@@ -139,8 +139,9 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
   const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0;
   if (army !== 'classic') return { n, people: creatures(army, n, level, true, intel, seed, castle, merciless), big, engines: [], tough: 0 };
   const raid = new RaidBudget(n, level, true), { people, engines } = raid;
-  raid.recruit('dornak', dornaksIn(n));
-  const planned = n >= 3 && !!(intel || castle), usual: EngineSpec['type'][] = [], picked = planned ? usual : engines;
+  const ranks = Object.fromEntries(POOL.filter(p => p.from <= n).map(p => [p.k, p.w])), known = specialists('classic', n, true), planned = n >= 3 && !!(intel || castle);
+  if (!planned || !committed({ n, army, seed, chief: chief(army, intel), castle, intel, ranks, special: known.special })) raid.recruit('dornak', dornaksIn(n));
+  const usual: EngineSpec['type'][] = [], picked = planned ? usual : engines;
   if (!planned) guests(raid, 'classic', n, true);
   function draw<K>(pool: Pick<K>[], available: (k: K) => boolean, have: (k: K) => number) {
     const can = pool.filter(p => p.from <= n && available(p.k) && have(p.k) + 1 <= Math.max(1, p.max(n)));
@@ -158,9 +159,8 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
     budget -= engineCost(type, true);
   }
   if (planned) {
-    const { special, debut } = specialists('classic', n, true);
-    muster(raid, { n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks: Object.fromEntries(POOL.filter(p => p.from <= n).map(p => [p.k, p.w])), engines: usual,
-      machines: ENGINES.filter(p => p.from <= n).map(p => p.k), slots: engineSlots, special, debut: [...debut, ...POOL.filter(p => p.from === n).map(p => p.k), ...(usual.length ? ENGINES.filter(p => p.from === n).map(p => p.k) : [])] });
+    muster(raid, { n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, engines: usual,
+      machines: ENGINES.filter(p => p.from <= n).map(p => p.k), slots: engineSlots, special: known.special, debut: [...known.debut, ...POOL.filter(p => p.from === n).map(p => p.k), ...(usual.length ? ENGINES.filter(p => p.from === n).map(p => p.k) : [])] });
     return { n, people, engines, big, tough: 0 };
   }
   const trained = POOL.filter(p => p.k !== 'footman');

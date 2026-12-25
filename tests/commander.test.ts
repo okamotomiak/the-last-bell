@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MACHINE_COST, TROOP_COST, engineCost, scoreKey, waveBudget, type Army } from '../src/sim/armies.ts';
-import { noticed, readCastle, scout, styleOf, type Castle } from '../src/sim/commander.ts';
-import { blame, credit, learn, observe, stopped } from '../src/sim/scouting.ts';
+import { DUOS, DUO_FROM, POOR, chief, noticed, readCastle, scout, styleOf, type Castle } from '../src/sim/commander.ts';
+import { blame, credit, learn, observe, readIntel, stopped, type Intel } from '../src/sim/scouting.ts';
 import { newSurvival, parseSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { newVillage, readLong, waveOf } from '../src/sim/village.ts';
 import { commandSays } from '../src/game/story.ts';
@@ -55,4 +55,28 @@ test('no two commanders in a row are alike, and the player hears a hint and neve
   assert.deepEqual(noticed(none), ['open']); assert.ok(noticed(stone).includes('high'));
   const said = commandSays({ seed: 3, army: 'classic', scouted: stone }).join(' '); assert.match(said, /how high your walls stand/); assert.doesNotMatch(said, /grappler|sapper|tower|ram\b|bowmen/i);
   assert.equal(survivalScenario({ ...newSurvival('normal', 3), wave: 4, scouted: stone }).secret, true);
+});
+
+test('one commander in a while puts nearly all the money on two kinds that suit each other', () => {
+  const led = (seed: number, army: Army, n: number) => styleOf(seed, chief(army, { waves: n - 1 } as Intel, army === 'classic' ? { n: 2 } : undefined)) === 'pair';
+  const come = (seed: number, army: Army, wave: number, scouted: Castle, more: Partial<Intel> = {}, merciless = false) => {
+    const intel: Intel = { returns: {}, best: 'footman', threat: 'arrows', side: 'left', waves: wave - 1, n: 2, ...more }, sc = survivalScenario({ ...newSurvival('normal', seed, army, merciless), wave, scouted, intel, ...(army === 'classic' && { rival: { n: 2 } }) }), people: Record<string, number> = {};
+    for (const g of sc.groups) people[g.type!] = (people[g.type!] ?? 0) + g.count; return { people, engines: sc.engines!.map(e => e.type) };
+  };
+  const duoIn = (army: 'classic' | 'fantasy', p: Record<string, number>) => { const cost = (k: string) => (p[k] ?? 0) * TROOP_COST[k as 'footman'], all = Object.keys(p).reduce((s, k) => s + cost(k), 0); return DUOS[army].find(d => p[d.a] && p[d.b] && cost(d.a) + cost(d.b) > .7 * all); };
+  let met = 0;
+  for (const army of ['classic', 'fantasy'] as const) for (let seed = 1; seed < 60; seed++) for (const n of [10, 13, 17, 24]) if (led(seed, army, n)) for (const c of [timber, stone, field, archers, traps]) {
+    const { people, engines } = come(seed, army, n, c), paid = Object.entries(people).reduce((s, [k, x]) => s + x * TROOP_COST[k as 'footman'], 0) + engines.reduce((s, k) => s + engineCost(k, false), 0), duo = duoIn(army, people); met++;
+    assert.ok(duo, `${army} wave ${n}: ${JSON.stringify(people)}`); assert.ok(paid <= waveBudget(n, 'normal', false)); assert.ok(!people.dornak && !people.golem && people.footman); if (army === 'classic') assert.ok(people.captain);
+    const other = duoIn(army, come(seed, army, n, c, { sent: { kinds: [duo.a, duo.b], harm: POOR / 2 } }).people), same = duoIn(army, come(seed, army, n, c, { sent: { kinds: [duo.a, duo.b], harm: POOR * 2 } }).people);
+    assert.notEqual(other, duo, 'a clear loss brings the other two'); assert.equal(same, duo, 'what worked comes again');
+  }
+  assert.ok(met > 20);
+  for (let seed = 1; seed < 200; seed++) assert.notEqual(styleOf(seed, 1), 'pair');
+  const early = [...Array(200).keys()].find(s => led(s, 'classic', DUO_FROM - 1))!; assert.ok(Object.keys(come(early, 'classic', DUO_FROM - 1, stone).people).length > 4, 'no money for it yet');
+});
+test('what most of the money went on is remembered with what it did, and forgotten with the captain', () => {
+  const o = observe(); o.entered = { troll: 5, bowman: 10, footman: 2 }; credit(o, 'troll', 40, 1); stopped(o, 'archer-1'); const i = learn(undefined, o)!;
+  assert.deepEqual(i.sent, { kinds: ['troll', 'bowman'], harm: 40 / 160 }); assert.deepEqual(readIntel(JSON.parse(JSON.stringify(i)))!.sent, i.sent);
+  assert.equal(readIntel({ ...i, sent: { kinds: ['nobody', 'troll'] as never, harm: 1 } })!.sent, undefined); o.fell = 1; assert.equal(learn(i, o)!.sent, undefined);
 });

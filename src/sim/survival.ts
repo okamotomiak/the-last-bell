@@ -7,7 +7,7 @@ import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionEr
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
 import { blame, readIntel, learn, type Intel } from './scouting.ts';
-import { chief, counter, isRig, muster, readCastle, scout, styleOf, type Asset, type Castle } from './commander.ts';
+import { chief, committed, counter, isRig, muster, readCastle, scout, styleOf, type Asset, type Castle, type Orders } from './commander.ts';
 import { survivalOnlyUnits, waveLock } from './unlocks.ts';
 import { fresh, readCareer, readHeld } from './veterans.ts';
 import type { Survey } from './sim.ts';
@@ -89,18 +89,20 @@ const machineHP: Record<Engine, number> = { ram: 12, tower: 16, trebuchet: 12, b
 // any other army on the specified machines, then the preferred formation.
 function classic(s: SurvivalState, w: Wave) {
   const raid = new RaidBudget(s.wave, s.difficulty, false);
-  raid.recruit('dornak', dornaksIn(s.wave));
   const omit = s.difficulty === 'easy' && w.engines.length > 2
     ? w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista') : -1;
   const usual = w.engines.filter((_, i) => i !== omit);
   if (s.scouted || s.intel) {
-    if (s.rival?.by) raid.recruit('captain'); // whoever learned something comes to see it used
     const { special, debut } = specialists('classic', s.wave, false), known = (Object.keys(since) as Asset[]).filter(k => since[k]! <= s.wave);
-    muster(raid, { n: s.wave, army: 'classic', seed: s.seed, chief: chief('classic', s.intel, s.rival), castle: s.scouted, intel: s.intel, threat: s.rival?.by, merciless: s.merciless,
+    const orders: Orders = { n: s.wave, army: 'classic', seed: s.seed, chief: chief('classic', s.intel, s.rival), castle: s.scouted, intel: s.intel, threat: s.rival?.by, merciless: s.merciless,
       ranks: w.people, engines: usual, machines: known.filter((k): k is Engine => Object.hasOwn(machineHP, k)), slots: ENGINE_LIMIT, front: 6, back: 5,
-      special, debut: [...debut, ...known.filter(k => since[k] === s.wave)] });
+      special, debut: [...debut, ...known.filter(k => since[k] === s.wave)] };
+    if (!committed(orders)) raid.recruit('dornak', dornaksIn(s.wave));
+    if (s.rival?.by) raid.recruit('captain'); // whoever learned something comes to see it used
+    muster(raid, orders);
     return raid;
   }
+  raid.recruit('dornak', dornaksIn(s.wave));
   for (const k of usual) raid.equip(k);
   guests(raid, 'classic', s.wave, false);
   raid.fill(w.people);

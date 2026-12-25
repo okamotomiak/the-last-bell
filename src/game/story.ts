@@ -267,7 +267,7 @@ export const sameDials = (a: Record<string, number>, b: Record<string, number>) 
 export const dialWords = (v: Record<string, number>) => PRESETS.find(p => sameDials(p.values, v))?.name ?? (DIALS.filter(d => (v[d.key] ?? d.def) !== d.def).slice(0, 3).map(d => `${d.label} ${+(v[d.key]).toFixed(2)}${d.unit && d.unit !== '×' ? ` ${d.unit}` : d.unit}`).join(', ') || 'Usual rules');
 
 const SAW: Record<Sight, string> = { stone: 'the stone in your walls', wood: 'how much of your castle is timber', high: 'how high your walls stand', gate: 'your gate', traps: 'your traps', bows: 'how many of your people carry bows', crowd: 'your archers standing close together', blades: 'your fighters on the ground', engines: 'your engines', open: 'how little wall there is' };
-const LIKES: Record<Style, string> = { engineer: 'would rather break a wall than climb it', rider: 'strikes fast and likes a way round', butcher: 'believes in numbers' };
+const LIKES: Record<Style, string> = { engineer: 'would rather break a wall than climb it', rider: 'strikes fast and likes a way round', butcher: 'believes in numbers', pair: 'puts all their faith in two kinds of fighter' };
 const LESSON = { arrows: 'arrows', blades: 'blades', traps: 'traps', walls: 'walls' } as const;
 /** What the player hears of the raiders' plans: who leads, what their scouts looked at and what they remember. Never whom they bring. */
 export function commandSays(s: { army?: Army; seed: number; intel?: Intel; scouted?: Castle; rival?: Rival; merciless?: true }): string[] {
