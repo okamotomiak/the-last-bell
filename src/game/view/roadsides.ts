@@ -2,7 +2,7 @@
 // grid and attack lanes need uninterrupted ground even on the lowest camera.
 import { Matrix4, Vector3, Mesh, Raycaster, type BufferGeometry } from 'three';
 import { chapter, roadZ } from '../../sim/campaign.ts';
-import { inRect, type Scenario } from '../../sim/model.ts';
+import { inRect, type Box, type Scenario } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
 import type { Tuft } from '../campaign/meadow.ts';
 import type { Planting } from '../campaign/foliage.ts';
@@ -28,18 +28,21 @@ export function wolfTrees(s: Scenario): Matrix4[] {
 
 // These are the same local coordinates as the ledges in World.installKit.
 // Sample only at construction, so vines follow the lip from every view.
-export function ledgeIvy(s: Scenario, crag: BufferGeometry): Planting[] {
+/** `crag` is the unit rock that every ledge is stretched from, or says where the front of each ledge is. */
+export function ledgeIvy(s: Scenario, crag: BufferGeometry | ((t: Box) => (x: number, y: number) => number)): Planting[] {
   const result: Planting[] = [];
-  const mesh = new Mesh(crag);
+  const own = typeof crag === 'function' ? crag : null;
+  const mesh = new Mesh(typeof crag === 'function' ? undefined : crag);
   const ray = new Raycaster();
-  for (const { c, h, as } of s.terrain) {
+  for (const t of s.terrain) {
+    const { c, h, as } = t;
     if (as || h[1] < 1.1 || h[1] > 3 || Math.abs(c[0]) < 4) continue;
-    const face = (x: number, y: number) => {
+    const face = own?.(t) ?? ((x: number, y: number) => {
       ray.ray.origin.set((x - c[0]) / (2 * h[0]), (y - c[1]) / (2 * h[1]), 1);
       ray.ray.direction.set(0, 0, -1);
       const hit = ray.intersectObject(mesh, false)[0];
       return c[2] + (hit?.point.z ?? 0.46) * 2 * h[2] + 0.035;
-    };
+    });
     const side = Math.sign(c[0]);
     for (const [tile, offset, width, rise] of [
       [1, -0.17, 0.89, 0.61],
@@ -54,7 +57,7 @@ export function ledgeIvy(s: Scenario, crag: BufferGeometry): Planting[] {
         h: rise * 2 * h[1],
         yaw: 0,
         face,
-        tint: 0xdbedac,
+        tint: own ? 0x9db07e : 0xdbedac,
       });
     }
   }

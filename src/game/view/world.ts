@@ -18,6 +18,7 @@ import { chapter } from '../../sim/campaign.ts';
 import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
 import { Landscape, hasLandscape, landscapeAir, landscapeHeight } from './landscapes/index.ts';
+import { GORGE, SHORE, cragFront, crags, shoreline } from './crags.ts';
 import { beyond, dressTrees, placeOf, roofAt, surroundings, taken, wheatField } from './places.ts';
 import type { Flame } from './painter.ts';
 
@@ -76,7 +77,7 @@ const pathX = (s: Scenario, z: number) => s.bell[0] + Math.sin((z - s.bell[2]) *
 function land(s: Scenario) {
   const y = s.yard, moats = s.moats ?? [], lines = (a: number, b: number, extra: number[]) => { const o = new Set<number>(extra); for (let v = a; v <= b + 0.01; v += 1) o.add(v); for (let v = a, d = 1; v > a - 130; v -= d, d *= 1.13) o.add(v); for (let v = b, d = 1; v < b + 130; v += d, d *= 1.13) o.add(v); const l = [...o].sort((p, q) => p - q); return l.filter((v, i) => extra.includes(v) || !((i && v - l[i - 1] < 0.25 && extra.includes(l[i - 1])) || (l[i + 1] - v < 0.25 && extra.includes(l[i + 1])))); };
   const cliff = [0.5, 0.95, 1.4, 1.85, 2.3, 2.8, 3.4], X = lines(y.x0 - 2, y.x1 + 2, [...moats.flatMap(m => [m.x0, m.x1]), ...cliff.flatMap(d => [y.x0 - d - 0.2, y.x1 + d + 0.2])]), Z = lines(y.z0 - 2, y.z1 + 6, [...moats.flatMap(m => [m.z0, m.z1]), ...cliff.map(d => y.z0 - d)]), k = new Kit(), pos: number[] = [], col: number[] = [], surf: number[] = [];
-  const sea = s.land === 'sea', snow = !!s.snow, grass = C(snow ? '#dfe6ec' : sea ? '#aa966c' : '#657b4b'), dry = C(snow ? '#c9d3dc' : sea ? '#b69b73' : '#858451'), dirt = C(snow ? '#b7bcc0' : '#a08962'), path = C(snow ? '#a39c93' : '#b39a72'), rock = C(snow ? '#737a83' : '#7f7d76'), warm = C(snow ? '#8b9098' : '#96897a'), mud = C(snow ? '#8d9196' : '#5d4c38'), c = new THREE.Color(), b = s.build, place = placeOf(s), gravel = C('#5c5a50');
+  const sea = s.land === 'sea', snow = !!s.snow, grass = C(snow ? '#dfe6ec' : sea ? '#aa966c' : '#657b4b'), dry = C(snow ? '#c9d3dc' : sea ? '#b69b73' : '#858451'), dirt = C(snow ? '#b7bcc0' : '#a08962'), path = C(snow ? '#a39c93' : '#b39a72'), rock = C(snow ? '#737a83' : sea ? SHORE.rock : '#7f7d76'), warm = C(snow ? '#8b9098' : sea ? SHORE.warm : '#96897a'), mud = C(snow ? '#8d9196' : '#5d4c38'), c = new THREE.Color(), b = s.build, place = placeOf(s), gravel = C('#5c5a50');
   for (const [k, v] of Object.entries(place?.tones ?? {})) ({ grass, dry, dirt, path, rock, warm, mud })[k as 'grass'].set(v!);
   const jit = (x: number, z: number): V3 => { const inY = (place?.river && z > place.river[0] - 0.9 && z < place.river[1] + 0.9) || x > y.x0 - 0.4 && x < y.x1 + 0.4 && z > y.z0 - 0.4 && z < y.z1 + 1; const jx = inY ? 0 : (hash(Math.round(x * 10), Math.round(z * 10)) - 0.5) * 0.55, jz = inY ? 0 : (hash(Math.round(z * 10), Math.round(x * 10) + 5) - 0.5) * 0.5; return [x + jx, groundHeight(s, x + jx, z + jz), z + jz]; };
   const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - sm(0.7, 2.2, d)); for (const r of moats) { const e = Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1); c.lerp(mud, (1 - sm(0.1, 1.2, e)) * 0.7); } for (const r of place?.wade ?? []) c.lerp(gravel, sm(-0.5, 0.4, -Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1)) * 0.85); return c; };
@@ -90,7 +91,7 @@ function land(s: Scenario) {
     return color.lerp(dirt, soil * .62).multiplyScalar(1 - soil * .54);
   }
   // Rock or grass is decided for the whole square to avoid a sawtooth edge.
-  const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : toeShadow(v, tone(v)); col.push(t.r, t.g, t.b); surf.push(cliff ? 7 : 10, 1, 0, 0); } };
+  const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : toeShadow(v, tone(v)); col.push(t.r, t.g, t.b); surf.push(cliff ? (sea ? 2 : 7) : 10, 1, 0, 0); } };
   for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { if (moats.some(m => inRect(m, (X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2))) continue; const p = jit(X[i], Z[j]), q = jit(X[i], Z[j + 1]), r = jit(X[i + 1], Z[j + 1]), t = jit(X[i + 1], Z[j]); const cut = (steep(p, q, r) + steep(p, r, t)) / 2 < (place && snow ? 0.6 : 0.74); if ((i + j) % 2) { tri(p, q, r, cut); tri(p, r, t, cut); } else { tri(p, q, t, cut); tri(q, r, t, cut); } }
   const banks = banksOf(moats), D = MOAT.depth;
   for (const { horizontal, start, end, line, side } of banks) {
@@ -239,7 +240,7 @@ export class World {
       });
       void Promise.all([foliageMap(),stone]).then(([map,face]) => {
         if (!active || !map) return;
-        const beds = [...roadsides(this.s, this.fullFoliage, face), ...(chapter(this.s.id) || !face ? [] : ledgeIvy(this.s, face)), ...yardEdges(this.s, this.fullFoliage)];
+        const beds = [...roadsides(this.s, this.fullFoliage, face), ...(chapter(this.s.id) ? [] : ledgeIvy(this.s, cragFront)), ...yardEdges(this.s, this.fullFoliage)];
         if (!beds.length) return;
         this.border = plantBeds(this.common, beds, map, this.fullFoliage);
       });
@@ -310,7 +311,7 @@ export class World {
     for (const [kind,at] of forms) stamp(reliefMesh(kind,true),at);
     const small = this.groundCover.get('rock');
     if (small && forms.size) small.mesh.visible = false;
-    if (this.column?.millTowers || this.s.land === 'sea') return;
+    if (this.column?.millTowers || this.s.land === 'sea' || !chapter(this.s.id)) return;
     const carved = chapter(this.s.id) === 6 ? this.s.terrain.filter(t => t.h[0] <= .5) : [];
     const platforms = this.s.terrain.filter(t => !t.as && !carved.includes(t));
     if (!platforms.length) return;
@@ -369,19 +370,23 @@ export class World {
     uniforms.uLamp.value = K.lamp; uniforms.uWet.value = Math.min(1, w.rain * 1.1); uniforms.uWind.value.set(w.wind[0], 0, w.wind[1]).multiplyScalar(1 / 9); if (uniforms.uWind.value.length() < 0.16) uniforms.uWind.value.set(0.15, 0, 0.06); air.uLight.value.set(K.light).lerp(C('#ffffff'), 0.55).multiplyScalar(K.power * 0.1).add(C(K.fill).multiplyScalar(K.amb * 0.16));
     g.add(this.common);
     const add = (b: Batch) => { this.common.add(b.mesh); this.junk.push(b); return b; }, seen = beyond(s), l = land(seen); const terrain = add(Batch.still(l.ground, { cast: high })); if (l.banks) add(Batch.still(l.banks)); if (s.fixed || (!this.column?.millTowers && s.terrain.some(t => t.as && t.as !== 'tree'))) { this.castle = new CastleView(s, high); g.add(this.castle.group); this.junk.push(this.castle); } const stone = s.terrain.filter(t=>!t.as);
-    const low = rocks(stone.filter(t=>t.h[1]<1.1)), ledges = stone.filter(t=>t.h[1]>=1.1);
+    // Outside the campaign tall rock is built at its real size, and only steps are cut stone.
+    const plain = !chapter(s.id), step = plain ? 0.5 : 1.1;
+    const low = rocks(stone.filter(t=>t.h[1]<step)), ledges = stone.filter(t=>t.h[1]>=step);
+    if(plain && ledges.length) {
+      const rock = fx.clone();
+      rock.onBeforeCompile = fx.onBeforeCompile;
+      rock.customProgramCacheKey = fx.customProgramCacheKey;
+      this.junk.push(rock);
+      add(Batch.still(crags(ledges, s.land === 'sea' ? SHORE : GORGE), { cast: high, mat: rock }));
+      if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) turfed(rock, turf); });
+    }
     if(low) this.shelves.push(add(Batch.still(low)));
-    const r=rocks(ledges);
+    const r=plain ? null : rocks(ledges);
     if(r) this.fallback.push(add(Batch.still(r)));
-    if (!this.column?.millTowers) for(const {c,h} of ledges) this.place(s.land==='sea'?'coast':'crag', ...c, 0, h[0]*2,h[1]*2,h[2]*2);
+    if (!plain && !this.column?.millTowers) for(const {c,h} of ledges) this.place(s.land==='sea'?'coast':'crag', ...c, 0, h[0]*2,h[1]*2,h[2]*2);
     // Coastal shelves sit below the court and outside the playable bounds.
-    if (s.land === 'sea')
-      for (const side of [-1, 1]) {
-        for (let z = y.z0; z < y.z1; z += 5.4) {
-          const x = side < 0 ? y.x0 : y.x1;
-          this.place('coast', x + side * 1.22, -1.22, z, side * 0.06, 3.4, 2.39, 5.75);
-        }
-      }
+    if (s.land === 'sea') add(Batch.still(crags(shoreline(y), SHORE, true), { cast: high }));
     this.scatter(add, high, l.ground);
     {
       const field = new GroundContacts(Math.max(58, y.x1 - y.x0 + 20, y.z1 - y.z0 + 20), high ? 1024 : 512, cx, cz);
@@ -581,7 +586,7 @@ export class World {
     }
   }
   private peaks() {
-    const place = placeOf(this.s), tall = place && place.back < 0.5 ? 0.42 : 1, K = this.sky, pos: number[] = [], col: number[] = [], a = C(K.peak), sn = C(K.snow), fg = this.fog.color, c = new THREE.Color();
+    const place = placeOf(this.s), tall = this.s.land === 'sea' ? 0.4 : place && place.back < 0.5 ? 0.42 : 1, K = this.sky, pos: number[] = [], col: number[] = [], a = C(K.peak), sn = C(K.snow), fg = this.fog.color, c = new THREE.Color();
     for (let ring = 1; ring >= 0; ring--) { const n = 72, R = ring ? 330 : 235, H = (i: number) => { const u = i % n, f = 1 - 0.45 * Math.max(0, Math.sin((i / n) * 6.283)); return (ring ? 52 : 26) * (0.5 + 1.1 * Math.abs(vn(u * 0.31 + ring * 9, 2, 3) - 0.5) * 2 + 0.5 * hash(u, ring)) * f * tall; }, P = (i: number, h: number, r: number): V3 => { const t = (i / n) * 6.283; return [Math.cos(t) * r, h - 14, Math.sin(t) * r]; };
       for (let i = 0; i < n; i++) { const h0 = H(i), h1 = H(i + 1), push = (p: V3, q: V3, r: V3, sh: number, hi: boolean) => { for (const v of [p, q, r]) { pos.push(...v); c.copy(hi ? sn : a).multiplyScalar(sh).lerp(fg, (ring ? 0.5 : 0.26) + 0.45 * clamp(1 - v[1] / 26, 0, 1)); col.push(c.r, c.g, c.b); } }; const b0 = P(i, 0, R - 34), b1 = P(i + 1, 0, R - 34), t0 = P(i, h0, R), t1 = P(i + 1, h1, R), L = ring ? 0.56 : 0.66, m0 = b0.map((v, k) => v + (t0[k] - v) * (L + 0.14 * hash(i % n, 5))) as V3, m1 = b1.map((v, k) => v + (t1[k] - v) * (L + 0.14 * hash((i + 1) % n, 5))) as V3, s1 = 0.86 + 0.2 * hash(i, 8), s2 = 0.95 + 0.2 * hash(i, 9); push(b0, m0, m1, s1, false); push(b0, m1, b1, s2, false); push(m0, t0, t1, s1, true); push(m0, t1, m1, s2, true); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }), o = new THREE.Mesh(g, m); o.raycast = () => {}; o.frustumCulled = false; o.renderOrder = -9; this.common.add(o); this.junk.push(g, m);
