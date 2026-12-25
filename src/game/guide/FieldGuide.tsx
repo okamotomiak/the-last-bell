@@ -14,6 +14,7 @@ import { Icon } from '../ui/icons.tsx';
 import { DEMOS } from './demos.ts';
 import { ENTRIES, GROUPS, entryOf, words, type Entry, type Group } from './entries.ts';
 import { ANSWERS, FOES, PAGES, SHELVES, TAGS, mark, search, setOf, tagged, type Tag } from './find.ts';
+import { closeup } from '../view/closeup.ts';
 import { MODELS, modelOf, modelView } from './models.ts';
 import { guidePicture } from '../portraits.ts';
 import { closeGuide, now, openGuide, view } from './open.tsx';
@@ -27,7 +28,7 @@ const jump = (tick: number, playing: boolean) => { player.cursor = tick; player.
 const reset = () => useGame.setState(g => ({ home: g.home + 1 }));
 const start = (id: string, mode: Mode) => (mode === 'model' ? jump(SETTLE, !calm()) : jump(mode === 'play' ? SETTLE - 20 : tickOf(DEMOS[id].near?.[2] ?? 0), mode === 'play'));
 /** Where the camera stands for each view. */
-const look = (id: string, mode: Mode) => { const d = DEMOS[id], m = mode === 'model' ? modelView(id) : null; [view.eye, view.at] = m ? [m.eye, m.at] : (mode === 'still' && d.near) || [d.eye, d.at]; view.model = !!m; };
+const look = (id: string, mode: Mode) => { const d = DEMOS[id], m = mode === 'model' ? modelView(id) : null; [view.eye, view.at] = m ? [m.eye, m.at] : (mode === 'still' && d.near) || [d.eye, d.at]; view.model = closeup.on = !!m; };
 /** What is in the picture: the demo of a page, or its model. */
 const key = (id: string, mode: Mode) => (mode === 'model' ? `${id} model` : id);
 /** Puts a recording in the picture, with the camera where this view begins. */
@@ -36,7 +37,7 @@ const present = (id: string, mode: Mode, rec: Recording) => { look(id, mode); us
 /** Shows the model of a page, or runs its demo from start to end in a worker and shows it when it is complete. Returns what is in the picture. */
 function useDemo(id: string, mode: Mode) {
   const worker = useRef<Worker | null>(null), now = useRef(mode), ran = useRef<{ id: string; rec: Recording } | null>(null), [shown, setShown] = useState(''), [bad, setBad] = useState(false), model = mode === 'model'; useEffect(() => { now.current = mode; }, [mode]);
-  useEffect(() => () => { worker.current?.terminate(); worker.current = null; view.model = false; }, []);
+  useEffect(() => () => { worker.current?.terminate(); worker.current = null; view.model = closeup.on = false; }, []);
   useEffect(() => {
     setBad(false); if (model) { present(id, 'model', modelOf(id)); reset(); setShown(key(id, 'model')); return; }
     if (ran.current?.id === id) { present(id, now.current, ran.current.rec); setShown(id); return; }
