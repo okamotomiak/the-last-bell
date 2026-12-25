@@ -62,15 +62,44 @@ const COUNTER = {
 } as const;
 export const counter = (threat: Intel['threat'], army: Army): RaiderType => army === 'zombies' ? 'zombie' : COUNTER[army][threat];
 
-export type Style = 'engineer' | 'rider' | 'butcher';
+export type Style = 'engineer' | 'rider' | 'butcher' | 'pair';
 const ORDER: Style[] = ['engineer', 'rider', 'butcher'];
 export const STYLE: Record<Style, { /** of what engines usually get */ engines: number; likes: Weights }> = {
   engineer: { engines: 1.35, likes: { sapper: 1.7, powderGoblin: 1.6, siegeGiant: 1.6, shield: 1.3, trebuchet: 1.2, tower: 1.2 } },
   rider: { engines: .55, likes: { mountedArcher: 1.9, stealthGrappler: 1.7, batSwarm: 1.5, warg: 1.9, harpy: 1.6, wyvern: 1.4, ladder: 1.4, bowman: 1.3 } },
   butcher: { engines: .8, likes: { footman: 1.7, axeman: 1.7, orc: 1.7, torch: 1.3, necromancer: 1.5, ram: 1.6 } },
+  pair: { engines: .8, likes: {} },
 };
 /** The n-th to lead this siege. No two in a row are alike. */
-export const styleOf = (seed: number, n: number): Style => ORDER[(Math.floor(hash(seed, 771) * 3) + n - 1) % 3];
+export const styleOf = (seed: number, n: number): Style => pairs(seed, n) ? 'pair' : ORDER[(Math.floor(hash(seed, 771) * 3) + n - 1) % 3];
+/** Never the first to lead a siege, and never two in a row. */
+const pairs = (seed: number, n: number): boolean => n > 1 && hash(seed ^ Math.imul(n, 557), 773) < .3 && !pairs(seed, n - 1);
+
+/** Two kinds of raider that make up for each other's weakness. */
+export interface Duo { a: RaiderType; b: RaiderType; /** of the money, for `a`, and the most of them */ share: number; most: number; /** how well they do against such a castle */ fit: (t: Traits) => number }
+export const DUOS: Record<'classic' | 'fantasy', Duo[]> = {
+  classic: [
+    { a: 'shield', b: 'axeman', share: .45, most: 60, fit: t => .6 + .5 * t.open + .6 * t.bows + .3 * t.wood },
+    { a: 'sapper', b: 'footman', share: .4, most: 12, fit: t => .6 + .9 * t.open + .7 * t.stone },
+  ],
+  fantasy: [
+    { a: 'troll', b: 'bowman', share: .64, most: 20, fit: t => .6 + .8 * t.open + 1.2 * t.wood + .4 * t.stone },
+    { a: 'warg', b: 'harpy', share: .55, most: 80, fit: t => .3 + 1.3 * t.open + .3 * t.wood + .2 * t.bows },
+  ],
+};
+/** From this wave on there is money enough to bring hardly anybody else. Until then they only lean towards the two. */
+export const DUO_FROM = 8;
+/** Below this much harm for its price, a raid was a clear loss. */
+export const POOR = .5;
+/** The two this commander would bring, or nothing for the other styles. After a clear loss it is the other two's turn. */
+export function duoOf(o: Pick<Orders, 'army' | 'seed' | 'chief' | 'castle' | 'intel' | 'ranks' | 'special'>): Duo | undefined {
+  if (o.army === 'zombies' || styleOf(o.seed, o.chief) !== 'pair') return;
+  const t = traits(o.castle), known = (k: RaiderType) => !!o.ranks[k] || o.special.some(s => s[0] === k), last = o.intel?.fresh ? undefined : o.intel?.sent, lost = (d: Duo) => !!last && last.harm < POOR && last.kinds.includes(d.a) && last.kinds.includes(d.b);
+  const worth = (d: Duo) => (t ? d.fit(t) : 1) * (lost(d) ? .3 : 1), can = DUOS[o.army].filter(d => known(d.a) && known(d.b));
+  return can.length ? can.reduce((x, y) => worth(y) > worth(x) ? y : x) : undefined;
+}
+/** The same, once they bring hardly anybody else. */
+export const committed = (o: Parameters<typeof duoOf>[0] & { n: number }) => o.n >= DUO_FROM ? duoOf(o) : undefined;
 /** How many have led it so far. A captain leads until they fall. The other armies have none, so a new warlord takes over every fifth wave. */
 export const chief = (army: Army, intel?: Intel, rival?: { n: number }) => rival?.n ?? (army === 'classic' ? intel?.n ?? 1 : 1 + Math.floor((intel?.waves ?? 0) / 5));
 
@@ -83,15 +112,27 @@ export interface Orders {
 }
 /** Scores everything they could bring. */
 export function values(o: Orders): (k: Asset) => number {
-  const t = traits(o.castle), likes = STYLE[styleOf(o.seed, o.chief)].likes, mem = o.intel?.fresh ? undefined : o.intel?.returns, best = Math.max(.01, ...Object.values(mem ?? {})), threat = o.threat ?? (o.intel?.fresh ? undefined : o.intel?.threat);
+  const t = traits(o.castle), duo = duoOf(o), likes: Weights = duo ? { [duo.a]: 1.8, [duo.b]: 1.8 } : STYLE[styleOf(o.seed, o.chief)].likes, mem = o.intel?.fresh ? undefined : o.intel?.returns, best = Math.max(.01, ...Object.values(mem ?? {})), threat = o.threat ?? (o.intel?.fresh ? undefined : o.intel?.threat);
   return k => (t ? WORTH[k]?.(t) ?? 1 : 1) * (likes[k] ?? 1) * (mem?.[k] === undefined ? 1.05 : .6 + .9 * mem[k]! / best) * (threat && o.army !== 'zombies' && counter(threat, o.army) === k ? 1.7 : 1);
 }
 /** A raid that fits the castle does more harm for its price, so a commander with mercy spends less of it.
  *  ponytail: one number for every level, set by fighting waves 5 and 8 on Normal. Split it by level if Easy or Hard feels off. */
 const THRIFT = .85;
+/** Nine tenths of the money on two kinds. The rest is a captain, whoever comes for the first time, and footmen. */
+function double(raid: RaidBudget, o: Orders, { a, b, share, most }: Duo) {
+  const isMachine = (k: Asset): k is Machine => !Object.hasOwn(TROOP_COST, k), debut = o.debut ?? [], purse = raid.left * .9;
+  for (const k of debut) if (isMachine(k)) raid.equip(k); else if (k !== 'captain') raid.recruit(k, o.ranks[k] ? 2 : 1);
+  if (o.ranks.captain && !raid.people.captain) raid.recruit('captain');
+  const pool = Math.min(raid.left, purse), first = Math.min(most, Math.floor(pool * share / TROOP_COST[a])); raid.recruit(a, first);
+  raid.recruit(b, Math.floor((pool - first * TROOP_COST[a]) / TROOP_COST[b]));
+  raid.fill({ footman: 1 });
+}
 /** Spends what is left of the raid's allowance. */
 export function muster(raid: RaidBudget, o: Orders) {
+  // two kinds of men without engines do less against a wall than a mixed raid, so that commander needs all of it
+  const duo = committed(o); if (duo && o.army === 'classic') return double(raid, o, duo);
   if (!o.merciless) raid.left = Math.round(raid.left * THRIFT);
+  if (duo) return double(raid, o, duo);
   const worth = values(o), mine = o.merciless ? 1 : 2 / 3, sharp = o.merciless ? 3 : 2, same = o.merciless ? .6 : .35, debut = o.debut ?? [], usual = o.engines ?? [], price = (k: Machine) => engineCost(k, raid.village);
   // engines, more of the same kind only when there is no mercy
   const machines = o.machines ?? [], have = (k: Machine) => raid.engines.filter(e => e === k).length;

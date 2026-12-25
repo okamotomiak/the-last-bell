@@ -11,16 +11,19 @@ export type Observations = {
   entered: Ranks; points: Ranks; stopped: Record<Threat,number>; left: number; right: number; /** their captain fell */ fell?: number;
 };
 export const observe = (): Observations => ({entered:{},points:{},stopped:{arrows:0,blades:0,traps:0,walls:0},left:0,right:0});
-export type Intel = { returns: Ranks; best: Asset; threat: Threat; side:'left'|'right'; waves:number; /** which captain leads, counted from 1 */ n?: number; /** the last one fell, and this one has yet to see a raid */ fresh?: true };
+export type Intel = { returns: Ranks; best: Asset; threat: Threat; side:'left'|'right'; waves:number; /** which captain leads, counted from 1 */ n?: number; /** the last one fell, and this one has yet to see a raid */ fresh?: true; /** what most of the last raid's money went on, and the harm those did for it */ sent?: { kinds: RaiderType[]; harm: number } };
 const valid = (n:unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1e8;
 function ranks(r?: Ranks) {
   const out: Ranks = {};
   for (const k of [...Object.keys(TROOP_COST), ...Object.keys(MACHINE_COST)] as Asset[]) if (valid(r?.[k])) out[k] = r[k];
   return out;
 }
+function readSent(s: Intel['sent']) {
+  return s && Array.isArray(s.kinds) && s.kinds.length === 2 && s.kinds.every(k => typeof k === 'string' && Object.hasOwn(TROOP_COST, k)) && valid(s.harm) ? {sent:{kinds:[...s.kinds],harm:s.harm}} : {};
+}
 export function readIntel(i?: Intel): Intel | undefined {
   if (!i || typeof i.best !== 'string' || !known(i.best) || !threats.includes(i.threat) || !valid(i.waves)) return;
-  return {returns:ranks(i.returns),best:i.best,threat:i.threat,side:i.side === 'left'?'left':'right',waves:i.waves,...(valid(i.n) && i.n >= 1 && {n:Math.floor(i.n)}),...(i.fresh === true && {fresh:true as const})};
+  return {returns:ranks(i.returns),best:i.best,threat:i.threat,side:i.side === 'left'?'left':'right',waves:i.waves,...(valid(i.n) && i.n >= 1 && {n:Math.floor(i.n)}),...(i.fresh === true && {fresh:true as const}),...(readSent(i.sent))};
 }
 export function readObservations(o?: Observations) {
   const result = observe();
@@ -49,9 +52,11 @@ export function learn(old: Intel | undefined, o: Observations): Intel | undefine
   const fell = !!o.fell, n = (old?.n ?? 1) + Number(fell), lead = {n, ...(fell && {fresh:true as const})};
   for (const k of Object.keys(old?.returns ?? {}) as Asset[]) returns[k] = old!.returns[k]! * .65;
   for (const k of types) returns[k] = (returns[k]??0) + (o.points[k]??0)/((o.entered[k]!+1)*(isMachine(k) ? MACHINE_COST[k] : bodyCost(k)));
+  const spent = (k: Asset) => isMachine(k) ? 0 : o.entered[k]! * bodyCost(k), two = types.filter((k): k is RaiderType => !isMachine(k)).sort((a,b)=>spent(b)-spent(a)).slice(0,2);
+  const sent = two.length === 2 && !fell ? {kinds:two,harm:two.reduce((s,k)=>s+(o.points[k]??0),0)/(spent(two[0])+spent(two[1]))} : undefined;
   const best = (Object.keys(returns) as Asset[]).reduce((a,b)=>returns[a]! >= returns[b]! ? a:b);
   const threat = threats.reduce((a,b)=>o.stopped[a]>=o.stopped[b]?a:b);
   if (!o.stopped[threat] && !old) return;
-  if (!o.stopped[threat] && old) return {...old,fresh:undefined,...lead,returns:fell?{}:returns,best,waves:old.waves+1};
-  return {...lead,returns:fell?{}:returns,best,threat,side:o.left>o.right?'left':'right',waves:(old?.waves??0)+1};
+  if (!o.stopped[threat] && old) return {...old,fresh:undefined,...lead,sent,returns:fell?{}:returns,best,waves:old.waves+1};
+  return {...lead,...(sent && {sent}),returns:fell?{}:returns,best,threat,side:o.left>o.right?'left':'right',waves:(old?.waves??0)+1};
 }
