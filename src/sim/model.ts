@@ -114,7 +114,7 @@ export interface Blueprint {
 }
 export interface Impact { t: number; from: V3; target: V3; mass: number; flight: number }
 /** A solid that never moves. `as` says what it is drawn as. Left out, it is rock. */
-export interface Box { c: V3; h: V3; as?: 'wall' | 'parapet' | 'tower' | 'keep' | 'court' | 'step' | 'house' | 'abbey' | 'spire' | 'arch' | 'tree'; roof?: string }
+export interface Box { c: V3; h: V3; as?: 'wall' | 'parapet' | 'tower' | 'keep' | 'court' | 'step' | 'house' | 'abbey' | 'spire' | 'arch' | 'tree'; roof?: string; /** natural ground that archers may be posted on, like a castle wall */ post?: true }
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Group<T extends Fighter = RaiderType> { t: number; count: number; type?: T; /** the side of the yard they come in on */ from?: 'left' | 'right'; /** whose name the first of them carries */ nameId?: string }
 // A mounted group enters together. Saved mounts can have fewer riders.
@@ -173,6 +173,10 @@ export interface Scenario {
   scenery?: Box[];
   /** the country around it: cliffs on both sides, or sea */
   land?: 'gorge' | 'sea';
+  /** snow lies on the ground and keeps falling */
+  snow?: true;
+  /** Soldiers can be sent about during the battle, alone or in formation. */
+  march?: true;
   /** where the camera starts */
   view?: { eye: V3; look: V3 };
   starter: Blueprint;
@@ -657,7 +661,7 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
 }
 const BUILT = (q: Piece) => !q.tree && !q.sling && !q.cargo && !isTrap(q.kind) && SPEC[q.kind].mat !== 'engine';
 /** Ground that came built with the yard counts as castle, except a courtyard floor. */
-const MADE = (t: Box) => !!t.as && t.as !== 'court' && t.as !== 'tree';
+const MADE = (t: Box) => !!t.post || (!!t.as && t.as !== 'court' && t.as !== 'tree');
 /** Defenders fight from the castle: archers on it, guards on it or by a gate, masons beside it. */
 function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
   const built = pieces.filter(BUILT), made = s.terrain.filter(MADE), floor = surfaceAt(u.x, u.z, [], s.terrain.filter(t => !MADE(t))), top = surfaceAt(u.x, u.z, built.filter(q => q.kind !== 'steps' && q.kind !== 'stairs'), s.terrain); // stairs are for climbing, not a post

@@ -1,6 +1,6 @@
 'use client';
 import { BattleCalls, RoadOrders } from '../campaign/BattleCalls.tsx';
-import { isMount } from '../../sim/roster.ts';
+import { CARD_TIME, cardOf, cardType, newcomer } from '../campaign/lessons.ts';
 import { carts } from '../../sim/campaign.ts';
 import { humanName, namesIn, rosterLabel } from '../names.ts';
 import { fellShort, goalOf, taskText } from '../../sim/goals.ts';
@@ -71,7 +71,7 @@ export function SquadControls({ kinds }: { kinds: string[] }) {
     </div>);
 }
 const Cmd = ({ i, n, text, on, title, reason, state }: { i: number; n: string; text: string; on?: boolean; title: string; reason?: string; state?: string }) =>
-  <button type="button" className="cmd" aria-pressed={on} disabled={!!reason} title={reason || title} onClick={() => command(i)}>
+  <button type="button" className="cmd" aria-pressed={on} data-order={i} disabled={!!reason} title={reason || title} onClick={() => command(i)}>
     <Icon n={n} size={23} /><span>{text}</span><Kbd k={`order${i}`} />
     {(reason || state) && <small>{reason || state}</small>}
   </button>;
@@ -157,10 +157,11 @@ export function Hint() { const { hint, phase } = usePick('hint', 'phase'), x = u
 /** The simulation is slower than the clock on weak devices. Say so instead of seeming stuck. */
 export function Catching() { useTick(); const n = useRef(0), g = useGame.getState(), r = g.rec; n.current = r && g.playing && !r.ended && player.cursor >= headTick(r) - 0.5 ? n.current + 1 : 0; return n.current > 5 ? <p className="panel catching" role="status">{r!.frames.length ? 'Catching up' : 'Getting the yard ready'}</p> : null; }
 export function Run() {
-  useTick(); const { rec: r, review, meet, coach, news, skipping, patient, set, tool } = usePick('rec', 'review', 'meet', 'coach', 'news', 'skipping', 'patient', 'set', 'tool'), c = player.cursor, over = r?.result && c >= r.result.tick ? r.result : null;
+  useTick(); const { rec: r, review, meet, news, seen, skipping, patient, set, tool } = usePick('rec', 'review', 'meet', 'news', 'seen', 'skipping', 'patient', 'set', 'tool'), c = player.cursor, over = r?.result && c >= r.result.tick ? r.result : null;
   useEffect(() => { let lock: { release(): Promise<void> } | undefined, off = false; void (navigator as { wakeLock?: { request(t: 'screen'): Promise<typeof lock & object> } }).wakeLock?.request('screen').then(l => { if (off) void l.release(); else lock = l; }).catch(() => {}); return () => { off = true; void lock?.release().catch(() => {}); }; }, []);
-  // each new kind of raider or engine is introduced once, after the tutorial
-  const fresh = r && coach < 0 && (!news || news.startsWith('raid:')) && c > SETTLE ? r.bodies.find(b => b?.side === 'raid' && b.type && ['unit', 'engine'].includes(b.kind) && b.type !== 'crew' && !isMount(b.type) && alive(b, c) && !useGame.getState().seen.includes(`raid:${b.type}`)) : null; useEffect(() => { if (fresh) meet(`raid:${fresh.type}`); }, [fresh, meet]);
+  // each new kind of raider or engine is introduced once. In the campaign a card is left up for a while before the next one takes its place.
+  const at = useRef(-Infinity), free = !news || (!!cardType(news) && (!r?.scenario.convoy || c - at.current > CARD_TIME || c < at.current)), fresh = r && !over && free ? newcomer(r, c, seen) : undefined;
+  useEffect(() => { if (fresh) { at.current = player.cursor; meet(cardOf(useGame.getState().rec!.scenario, fresh.type!)); } }, [fresh, meet]);
   return <><Hint />{r?.scenario.convoy&&!over&&!skipping&&<BattleCalls r={r} cursor={c}/>}{skipping && !over ? <div className="panel catching skip" role="status"><Icon n="next" size={18} /><span>{patient ? 'No way in' : 'No way in, skipping ahead'}</span><button type="button" className="btn" onClick={() => set({ patient: !patient })}>{patient ? 'Skip ahead' : 'Watch it'}</button></div> : <Catching />}<div className="above run">{over ? <div className="panel verdict rise" role="status">{r!.scenario.objective && <ResultBell won={over.won} />}<p className={over.won ? 'good' : 'bad'}>{over.won ? (r!.scenario.convoy ? over.reason : r!.scenario.objective ? 'The bell still stands' : 'Run complete') : r!.scenario.id==='edrun-ash' ? over.reason : 'The bell is lost'}</p><button type="button" className="go" onClick={review}>{over.won ? 'See how it went' : 'See why'}</button><B n="film" label="Watch the highlights" text="Highlights" go={() => { review(); playReel(); }} /></div> : tool !== 'select' ? <><Tip /><Adjust /></> : <Orders />}</div></>;
 }
 export const breaks = (r: Recording, tick: number) => r.events.filter(e => e.tick <= tick && isFailure(e) && e.type !== 'shift').length;

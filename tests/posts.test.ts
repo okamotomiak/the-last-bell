@@ -55,8 +55,8 @@ test('a guard beside the bell slows a hold to a third, where defenders need post
 });
 test('campaign: nobody holds open ground or bare rock without something built', async () => {
   const { CAMPAIGN } = await import('../src/sim/campaign.ts');
-  for (const c of Object.values(CAMPAIGN)) for (let x = Math.ceil(c.build.x0); x <= c.build.x1; x++) for (let z = Math.ceil(c.build.z0); z <= c.build.z1; z++) {
-    if (c.terrain.some(t => t.as && Math.abs(x - t.c[0]) <= t.h[0] + 0.3 && Math.abs(z - t.c[2]) <= t.h[2] + 0.3)) continue; // towers that come built
+  for (const c of Object.values(CAMPAIGN).filter(c => c.posts)) for (let x = Math.ceil(c.build.x0); x <= c.build.x1; x++) for (let z = Math.ceil(c.build.z0); z <= c.build.z1; z++) {
+    if (c.terrain.some(t => (t.as || t.post) && Math.abs(x - t.c[0]) <= t.h[0] + 0.3 && Math.abs(z - t.c[2]) <= t.h[2] + 0.3)) continue; // towers that come built
     for (const kind of ['archer', 'guard'] as const) assert.ok(unitError({ id: `${kind}-1`, kind, x, y: surfaceAt(x, z, [], c.terrain), z, yaw: 0 }, [], [], c), `${c.name} ${kind} at ${x}, ${z}`);
   }
 });

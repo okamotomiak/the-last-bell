@@ -17,6 +17,7 @@ import { survivalOnlyUnits, unlockAfter, waveLock } from '../../sim/unlocks.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { lockOf, tieLock } from '../../sim/village.ts';
 import { duplicate, liftable, pickTool, raise, regroup, remove, tilt, turn } from '../actions.ts';
+import { LESSONS, lessonKey } from '../campaign/lessons.ts';
 import { chosen, grouped } from '../groups.ts';
 import { handles } from '../triggers.ts';
 import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, standing, type Tool } from '../editing.ts';
@@ -268,6 +269,11 @@ export function Budget({ s, bp }: { s: Scenario; bp: Blueprint }) {
     <p><b>{spent} of {s.budget}</b> credits spent{ties > 0 && `, including ${ties} for ties`}</p>
   </div>;
 }
+/** What there is to learn at this stop, and how much of it is done. */
+function Learn({ s }: { s: Scenario }) {
+  const { taught, lessons } = usePick('taught', 'lessons'), list = (LESSONS[s.id] ?? []).filter(x => x.phase !== 'review' && x.id !== 'fix'); if (!lessons || !list.length) return null;
+  return <><h3>New here</h3><ol className="learn">{list.map(x => { const done = taught.includes(lessonKey(s.id, x.id)); return <li key={x.id} data-done={done}><Icon n={done ? 'check' : 'dot'} size={16} />{x.title}{done && <span className="sr-only">, done</span>}</li>; })}</ol></>;
+}
 function Brief({ s }: { s: Scenario }) {
   const bp = useGame(g => g.bp), not = PALETTE.filter(g => !g.kinds.some(k => allowed(k, s))).map(g => g.name.toLowerCase());
   if(s.convoy)return <>
@@ -275,7 +281,8 @@ function Brief({ s }: { s: Scenario }) {
     <h2>{s.lesson}</h2><p>{s.brief}</p>
     {s.roadOrders&&<p className="dim">Once each, Rally speeds attacks, Mend repairs standing defenses and Toll slows raiders for {s.tollUpgrade?8:4} seconds.</p>}
     {s.tollUpgrade&&<p className="good">Osk’s song also sounds halfway through the fight.</p>}
-    {chapter(s.id)===1&&<p className="dim">Choose Post and place two on each side. Ground ties are automatic. Keep the gate shut during the attack.</p>}
+    {s.march&&<p className="dim">You can move people during this battle. Select them, then choose where they go.</p>}
+    <Learn s={s}/>
     {s.budget!==CAMPAIGN[s.id].budget&&<p className="good">Hearth Abbey · +{bonus} credits included</p>}
     <Budget s={s} bp={bp}/><Coming s={s}/>
     {s.allowed.some(isStone)&&<p>Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;

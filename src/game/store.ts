@@ -1,6 +1,7 @@
 import { promote as choose, readCareer } from '../sim/veterans.ts';
 import { scoreKey, type Army } from '../sim/armies.ts';
 import { chapter } from '../sim/campaign.ts';
+import { cardType, skipAll } from './campaign/lessons.ts';
 import { JOURNEY_KEY, campaignYard, firstJourney, readJourney, reached, victory, type Journey } from './campaign/journey.ts';
 import { create } from 'zustand';
 import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
@@ -30,7 +31,6 @@ export type Cam = 'free' | 'follow' | 'eyes' | 'movie';
 export const camOf = (g: Pick<State, 'cam' | 'cinema' | 'screen' | 'phase' | 'rec' | 'leaving' | 'ending'>): Cam => g.cinema || g.screen !== 'play' || g.phase === 'build' || g.leaving || g.ending || !g.rec?.frames.length ? 'free' : g.cam;
 export type { Tool };
 export const modeOf = (sid: string): Mode => (sid === 'survival' || sid === 'long' || sid === 'sandbox' || sid === 'simulator' ? sid : 'challenge');
-const SILENT = -1;
 export const FIXED = 'The castle is already built. Place traps and soldiers.';
 /** Playback position. Mutated every frame, so it lives outside React state. */
 export const player = { cursor: 0, focus: null as V3 | { id: string; slot: number } | null, jumped: 0, /** where soldiers were last sent, and what came of it */ sent: null as { p: V3; ok: boolean | null; text: string; at: number } | null };
@@ -45,7 +45,7 @@ export interface Line { n: number; won: boolean; reason: string; stars: number; 
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, open: [] as string[] };
-const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single'] as const;
+const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single', 'lessons'] as const;
 
 interface State {
   screen: Screen;
@@ -76,6 +76,8 @@ interface State {
   best: Recording | null;
   /** recordings that can be watched again, oldest first */
   runs: Recording[];
+  /** the siege the player last came back from, also when they left before its aftermath was over */
+  last: Recording | null;
   log: Line[];
   playing: boolean;
   speed: number;
@@ -151,8 +153,14 @@ interface State {
   /** the side panel is open */
   panel: boolean;
   dialog: 'settings' | 'drafts' | 'help' | 'keys' | 'plans' | null;
-  /** tutorial step, -1 when it is over */
-  coach: number;
+  /** show the steps that teach something new at each campaign stop */
+  lessons: boolean;
+  /** steps that were done or skipped, see campaign/lessons.ts */
+  taught: string[];
+  /** small things done since the yard was opened that leave no other trace */
+  did: string[];
+  /** a yard was opened on this device before, so there is something to continue */
+  played: boolean;
   seen: string[];
   news: string | null;
   hint: { text: string; pos: V3; right: boolean } | null;
@@ -182,6 +190,11 @@ interface State {
   say: (m: string) => void;
   /** says what something is, the first time only */
   meet: (id: string) => void;
+  /** ticks off steps of a campaign stop, for good */
+  learn: (keys: string[]) => void;
+  /** every step and every card shows again */
+  relearn: () => void;
+  done: (what: 'look' | 'pause' | 'jump') => void;
   setLocation: (location: Location) => Promise<void>;
   setSiege: (p: Partial<Siege>) => void;
   /** while the player shapes the ground: the siege as it was, and which rock is picked */
@@ -306,9 +319,9 @@ export const useGame = create<State>((set, get) => {
     journey:firstJourney(), arrival:false,
     checkpoint: changes=>{const journey={...get().journey,...(changes.page!==undefined?{line:0}:{}),...changes};set({journey});keep(JOURNEY_KEY,journey)},
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [], adding: false,
-    rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, rush: null, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
+    rec: null, best: null, runs: [], last: null, log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, rush: null, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
     orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false, cam: 'free', star: null, reel: null,
-    quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, tag: null,
+    quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, lessons: true, taught: [], did: [], played: false, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
     scenario: () => {
@@ -316,13 +329,13 @@ export const useGame = create<State>((set, get) => {
       const x = m === 'simulator' ? { ...s.siege, weather: labWeather(s.dials, s.siege) } : s.siege; return steady(siegeScenario(x, s.bp.pieces.filter(p => p.kind === 'ballista').map(p => p.id)));
     },
     boot: async () => {
-      const [sid, prefs, coached, seen, bests, done, bell, longBests, campaign] = await Promise.all([load<string>('sid'), load<object>('prefs'), load<boolean>('coached'), load<string[]>('seen'), load<State['bests']>('bests'), load<State['progress']>('progress'), load<Blueprint>('bp:bell'), load<State['longBests']>('longBests'),load(JOURNEY_KEY)]);
+      const [sid, prefs, taught, seen, bests, done, bell, longBests, campaign] = await Promise.all([load<string>('sid'), load<object>('prefs'), load<string[]>('taught'), load<string[]>('seen'), load<State['bests']>('bests'), load<State['progress']>('progress'), load<Blueprint>('bp:bell'), load<State['longBests']>('longBests'),load(JOURNEY_KEY)]);
       const progress: State['progress'] = done && typeof done === 'object' ? done : {};
       if (!done) { for (const id of CHALLENGES) { const r = await load<Recording>(`best:${id}`); if (r?.result?.won) progress[id] = { stars: r.result.stars, cost: cost(r.blueprint), v: r.scenario?.version ?? 1 }; } if (Object.keys(progress).length) keep('progress', progress); }
       if (bell) try { // the old sixth yard is gone, its castle waits in the sandbox
         const d = readDesign(bell, SIEGE0), old = (await load<Draft[]>('drafts:sandbox')) ?? []; await save('drafts:sandbox', [...old, { name: RETIRED.bell, at: Date.now(), bp: d.bp }]); await forget('bp:bell');
       } catch { /* not readable, leave it alone */ }
-      const journey=readJourney(campaign); set({ journey, ...pick(prefs), seen: Array.isArray(seen) ? seen : [], bests: bests ?? {}, longBests: longBests ?? {}, progress, coach: coached ? SILENT : 0 });
+      const journey=readJourney(campaign); set({ journey, ...pick(prefs), seen: Array.isArray(seen) ? seen : [], bests: bests ?? {}, longBests: longBests ?? {}, progress, taught: Array.isArray(taught) ? taught : [], played: !!sid });
       const sure = sid && (!chapter(sid)||reached(journey,chapter(sid))) && (modeOf(sid) !== 'challenge' || Object.hasOwn(SCENARIOS, sid)) ? sid : 'timber'; await get().open(sure, has('bench')); set({ storageOk: storage.usable, loaded: true }); if (!storage.usable) get().say('This browser is not saving your castles. Export from the menu to keep one.');
     },
     edit: (f, tag) => {
@@ -370,7 +383,7 @@ export const useGame = create<State>((set, get) => {
       const v = SCENARIOS[home]?.version ?? 1, ok = (r?: Recording) => (r && r.scenario?.version === v && readable(r) ? r : null), a = ok(last), b = ok(best);
       // building the yard holds the page for a moment, so a cover is on screen before it starts and until it has been drawn
       const cover = show && get().loaded && !n; if (cover) { set({ entering: m === 'survival' ? 'Survival' : m === 'long' ? 'The Long Siege' : m === 'simulator' ? 'Simulator' : SCENARIOS[home]?.name ?? '' }); await painted(); if (mine !== opening) return; void (async () => { await painted(); await painted(); await painted(); if (mine === opening) set({ entering: null }); })(); }
-      row = ''; set({ sid: id, bp, sv, long, wall:{...get().wall, plan:undefined, swing:undefined, deadfall:undefined, tree:false, postHeight:undefined}, arrival: !!n && show && get().screen === 'campaign' && get().journey.screen === 'before', ledger: null, ideas: false, locked, leaving: null, siege: own, ground: null, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, tag: null, panel: !small(), screen: show ? 'play' : 'title' });
+      row = ''; set({ sid: id, bp, sv, long, wall:{...get().wall, plan:undefined, swing:undefined, deadfall:undefined, tree:false, postHeight:undefined}, arrival: !!n && show && get().screen === 'campaign' && get().journey.screen === 'before', ledger: null, ideas: false, locked, leaving: null, siege: own, ground: null, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, did: [], last: null, tag: null, panel: !small(), screen: show ? 'play' : 'title', ...(show ? { played: true } : {}) });
       if(show&&n){
         const {journey,checkpoint}=get()
         checkpoint({stop:n,screen:'yard',page:0,begun:journey.begun.includes(n)?journey.begun:[...journey.begun,n]})
@@ -401,7 +414,7 @@ export const useGame = create<State>((set, get) => {
       }
       runId++; send({ t: 'stop' }); const s = get(), id = s.sel ? rootId(s.sel) : null, live = modeOf(s.sid) === 'survival', left = live && s.phase === 'run' && !s.rec?.ended;
       if (live && s.sv?.over) return set({ screen: 'survival', phase: 'build', rec: null, cinema: false, isolate: false, sel: null, ending: null });
-      set({ phase: 'build', locked: left, leaving: null, rec: null, cinema: false, isolate: false, aiming: false, hint: null, ending: null, playing: true, panel: !small() || live, sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some(p => p.id === id) ? id : null });
+      set({ phase: 'build', locked: left, leaving: null, rec: null, last: s.rec?.result ? s.rec : s.last, cinema: false, isolate: false, aiming: false, hint: null, ending: null, playing: true, panel: !small() || live, sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some(p => p.id === id) ? id : null });
     },
     review: () => {
       const s = get(), r = s.rec; if (!r) return; const f = modeOf(s.sid) === 'long' ? whyFell(r)[0] : firstFailure(r), t0 = r.frames[0]?.tick ?? 0; player.cursor = Math.max(t0, f ? f.tick - HZ / 2 : SETTLE); player.jumped++; player.focus = f?.pos ?? null;
@@ -409,7 +422,10 @@ export const useGame = create<State>((set, get) => {
     },
     watch: r => { set({ rec: r }); get().review(); },
     say: m => { clearTimeout(toastT); set({ toast: m }); toastT = setTimeout(() => set({ toast: null }), 4200); },
-    meet: id => { const s = get(); if (s.seen.includes(id) || has('bench')) return; const seen = [...s.seen, id]; set({ seen, news: id }); keep('seen', seen); },
+    meet: id => { const s = get(); if (s.seen.includes(id) || has('bench')) return; const type = cardType(id), seen = [...new Set([...s.seen, id, ...(type ? ['raid:' + type] : [])])]; set({ seen, news: id }); keep('seen', seen); },
+    learn: keys => { const s = get(), taught = [...new Set([...s.taught, ...keys])]; if (taught.length === s.taught.length) return; set({ taught }); keep('taught', taught); },
+    relearn: () => { const seen = get().seen.filter(x => !x.startsWith('edrun:')); set({ taught: [], did: [], seen }); keep('taught', []); keep('seen', seen); },
+    done: what => { const { did } = get(); if (!did.includes(what)) set({ did: [...did, what] }); },
     setLocation: async location => {
       const s = get();
       if (s.phase !== 'build' || s.ground || (s.sid !== 'sandbox' && s.sid !== 'simulator') ||
@@ -586,18 +602,16 @@ function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey
   }
   useGame.setState(p);
 }
-// taps on a raider while an order is waiting for its target, and the tutorial, both follow what the player does
+// taps on a raider while an order is waiting for its target
 let pace = 1;
 useGame.subscribe((s, p) => {
   if (s.aiming !== p.aiming) { if (s.aiming) { pace = s.speed; s.set({ speed: Math.min(0.25, pace) }); } else if (s.phase === 'run' && s.speed === 0.25) s.set({ speed: pace }); return; }
   if (s.aiming && s.sel !== p.sel && s.sel && s.rec) { if (isFoe(s.rec, s.sel)) order({ type: 'target', id: s.sel }); else s.say('Pick a raider or one of their engines'); }
-  if (s.coach < 0 || s.sid !== 'timber' || s.screen !== 'play') return; let c = s.coach;
-  if (s.phase === 'build') { if (p.phase === 'review' && c >= 4) c = 5; else if (c === 5 && s.bp.pieces.length > p.bp.pieces.length) return endCoach(); if (c === 0 && s.bp.pieces.length > p.bp.pieces.length) c = 1; else if (c === 1 && s.bp.pieces.length > p.bp.pieces.length) c = 2; }
-  else if (c === 5) return; else if (s.phase === 'run') c = Math.max(c, 3); else c = Math.max(c, 4); if (c !== s.coach) s.set({ coach: c });
 });
 /** Stones used so far. */
 export const stones = (bp: Blueprint) => bp.pieces.reduce((n,p)=>n+stoneUnits(p),0);
-export const endCoach = () => { useGame.setState({ coach: SILENT }); keep('coached', true); };
+/** Every step of this campaign stop is put away. */
+export const skipLessons = () => useGame.getState().learn(skipAll(useGame.getState().sid));
 export { keep };
 // ?debug puts the store on the window for browser checks
 if (typeof location !== 'undefined' && location.search.includes('debug')) Object.assign(window, { lb: { useGame, player, order } });

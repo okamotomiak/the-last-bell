@@ -5,7 +5,7 @@ import { plantBeds } from './foliage.ts';
 import { meadow } from './meadow.ts';
 
 export function roadside(scene, key, heightAt, atlas, low) {
-  const winter = ['wolf', 'hut', 'stair'].includes(key);
+  const winter = ['wolf', 'hut', 'stair', 'eyrie', 'vigil'].includes(key);
   const wet = key === 'moor';
   const spring = key === 'spring';
   const span = key === 'bridge' || key === 'ropes';

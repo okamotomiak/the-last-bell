@@ -104,7 +104,7 @@ export const footing = (n: number, d: Drill): [x: number, z: number, yaw: number
 /** Reads the groups of this siege. Another siege has other people with the same names, so its seed is part of the key. */
 useGame.subscribe((s, p) => {
   if (s.sid !== p.sid || s.phase !== p.phase || s.rec?.id !== p.rec?.id) {
-    const mode = modeOf(s.sid), seed = s.long?.village.seed ?? s.sv?.blueprint.seed; if ((mode !== 'long' && mode !== 'survival') || seed === undefined || s.phase === 'review') return; const key = `bands:${s.sid}|${seed}`;
+    const mode = modeOf(s.sid), march = !!s.rec?.scenario.march, seed = s.long?.village.seed ?? s.sv?.blueprint.seed ?? (march ? s.bp.seed : undefined); if ((mode !== 'long' && mode !== 'survival' && !march) || seed === undefined || s.phase === 'review') return; const key = `bands:${s.sid}|${seed}`;
     const start = s.phase === 'run' && s.rec?.id !== p.rec?.id;
     if (useBands.getState().key !== key) { useBands.setState({ key, list: [], loose: null }); void load<{ key: string; list: Band[] }>(key.split('|')[0]).then(x => { if (useBands.getState().key !== key || useBands.getState().list.length) return; useBands.setState({ list: x?.key === key ? readBands(x.list) : [] }); if (start) resume(); }); }
     else if (start) resume();

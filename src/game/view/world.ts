@@ -13,13 +13,15 @@ import { woodland } from '../campaign/woodland.ts';
 import { canopyMap, foliageMap, plantBeds, turfMap } from '../campaign/foliage.ts';
 import { meadow } from '../campaign/meadow.ts';
 import { ledgeIvy, roadsides, wolfTrees, yardEdges, yardGrass } from './roadsides.ts';
-import { GroundContacts, outcropMap, reliefMesh, stoneFinish, turfed } from '../campaign/outcrops.ts';
+import { GroundContacts, outcropMap, reliefMesh, snowed, stoneFinish, turfed } from '../campaign/outcrops.ts';
 import { chapter } from '../../sim/campaign.ts';
 import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
+import { Landscape, hasLandscape, landscapeAir, landscapeHeight } from './landscapes/index.ts';
+import { beyond, dressTrees, placeOf, roofAt, surroundings, taken, wheatField } from './places.ts';
 import type { Flame } from './painter.ts';
 
-interface Sky { top: string; mid: string; low: string; sun: V3; light: string; power: number; fill: string; under: string; amb: number; near: number; far: number; lamp: number; exp: number; peak: string; snow: string; disc: string }
+export interface Sky { top: string; mid: string; low: string; sun: V3; light: string; power: number; fill: string; under: string; amb: number; near: number; far: number; lamp: number; exp: number; peak: string; snow: string; disc: string }
 export const SKY: Record<Weather['sky'], Sky> = {
   dawn: { top: '#4f6f95', mid: '#e0b49a', low: '#f6d3a6', sun: [-16, 9, 4], light: '#ffc58a', power: 3.3, fill: '#b9c4dc', under: '#7d6650', amb: 1.35, near: 34, far: 190, lamp: 1.1, exp: 1, peak: '#8b8798', snow: '#f6d9c4', disc: '#fff0cf' },
   day: { top: '#4d86b4', mid: '#a9c9d6', low: '#dfe6dc', sun: [-11, 16, 8], light: '#ffedcf', power: 3.5, fill: '#cfe2ee', under: '#7c7256', amb: 1.5, near: 42, far: 230, lamp: 0.25, exp: 1, peak: '#7c909c', snow: '#f1f4f2', disc: '#fffbe6' },
@@ -44,28 +46,40 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+const SNOW_V = /* glsl */ `
+attribute vec3 seed; uniform float uTime; uniform vec3 uWind, at; varying float vA;
+void main() { vec3 B = vec3(34.0, 16.0, 34.0), vel = vec3(uWind.x * 3.0, -1.5 - seed.x, uWind.z * 3.0), o = at - B * 0.5; vec3 p = mod(seed * B + vel * uTime + 0.35 * sin(uTime * (0.6 + seed.y) + seed.zxy * 40.0) - o, B) + o; vec4 m = viewMatrix * vec4(p, 1.0); vA = smoothstep(1.5, 5.0, -m.z) * step(0.0, p.y); gl_Position = projectionMatrix * m; gl_PointSize = clamp((26.0 + 30.0 * seed.z) / -m.z, 1.0, 7.0); }`;
 const RAIN_V = /* glsl */ `
 attribute vec3 seed; uniform float uTime; uniform vec3 uWind, at; varying float vA;
 void main() { vec3 B = vec3(34.0, 18.0, 34.0), vel = vec3(uWind.x * 5.0, -17.0, uWind.z * 5.0); vec3 o = at - B * 0.5; vec3 p = mod(seed * B + vel * uTime - o, B) + o; p -= normalize(vel) * position.y * 0.55; vA = 1.0 - position.y; vec4 m = viewMatrix * vec4(p, 1.0); vA *= smoothstep(1.0, 4.0, -m.z) * step(-0.4, p.y); gl_Position = projectionMatrix * m; }`;
 
+/** How low the camera may go: the land, or the roof of a building that stands on it. */
+export const landHeight = (s: Scenario, x: number, z: number) =>
+  landscapeHeight(s)?.(x, z) ?? Math.max(groundHeight(s, x, z), roofAt(s, x, z));
 /** Height of the land outside the flat yard. Open towards the raiders' end. */
-export function landHeight(s: Scenario, x: number, z: number) {
+export function groundHeight(s: Scenario, x: number, z: number) {
   if (s.land === 'sea') { const y = s.yard, out = Math.max(y.x0 - x, x - y.x1, y.z0 - z, (z - y.z1) * (Math.abs(x) < 11 ? 0 : 1)), far = z - y.z1 - 60; return out > 0 && far < 0 ? -sm(0, 5, out) * 2.6 + (vn(x * 0.3, z * 0.3, 1) - 0.5) * 0.3 * sm(0, 3, out) : sm(0, 40, far) * vn(x * 0.06, z * 0.06, 3) * 12; }
-  const tall = s.land === 'gorge' ? 3.2 : 1;
+  const tall = s.land === 'gorge' ? 3.2 : 1, place = placeOf(s), cliffs = place?.side ?? 1, behind = place?.back ?? 1;
   const y = s.yard, bank = s.build.x0 < y.x0, toe = bank ? 0.15 : 0.7, side = Math.max(y.x0 - toe - x, x - y.x1 - toe), back = y.z0 - 0.5 - z, front = z - y.z1, n = vn(x * 0.16, z * 0.16, 1), r = vn(x * 0.45, z * 0.45, 2), rise = bank ? 1.8 : 2.6; let h = 0; // where walls build into it the ledge starts at the yard's edge
-  if (side > 0) { const open = sm(26, -2, front); h = Math.max(h, sm(0, rise, side) * (1.3 + n * 2.4) * (0.3 + 0.7 * open) + sm(4, 34, side) * (2 + n * 7)); }
-  if (back > 0) h = Math.max(h, sm(0, 1.1, back) * (2.6 + n * 1.6) + sm(1.3, 2.6, back) * (1.2 + n * 2.6) + sm(4, 34, back) * (2 + n * 8));
+  if (side > 0) { const open = sm(26, -2, front); h = Math.max(h, cliffs * (sm(0, rise, side) * (1.3 + n * 2.4) * (0.3 + 0.7 * open) + sm(4, 34, side) * (2 + n * 7))); }
+  if (back > 0) h = Math.max(h, behind * (sm(0, 1.1, back) * (2.6 + n * 1.6) + sm(1.3, 2.6, back) * (1.2 + n * 2.6) + sm(4, 34, back) * (2 + n * 8)));
   if (front > 0) h = Math.max(h, sm(16, 60, front) * n * 3 + (side > -2 ? sm(-2, 5, side) * n * 1.2 : 0) + 0.12 * r * sm(0, 3, front));
-  h *= tall; return h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0);
+  h *= tall;
+  if (!place) return h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0);
+  // open country lies almost flat round the yard and rolls up into hills further out
+  const wide = Math.max(side, back, front - 14, 0), swell = sm(0.5, 9, wide) * vn(x * 0.09, z * 0.09, 7) * 0.9 + sm(16, 80, wide) * place.roll * (0.35 + 1.3 * vn(x * 0.035, z * 0.035, 8));
+  const river = place.river && (x < y.x0 || x > y.x1) ? sm(0.4, 7, Math.max(place.river[0] - z, z - place.river[1], 0)) : 1;
+  return river * (h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0) * Math.min(1, cliffs + behind) + swell);
 }
 const pathX = (s: Scenario, z: number) => s.bell[0] + Math.sin((z - s.bell[2]) * 0.22) * 0.9 * sm(0, 6, z - s.bell[2]);
 
 function land(s: Scenario) {
   const y = s.yard, moats = s.moats ?? [], lines = (a: number, b: number, extra: number[]) => { const o = new Set<number>(extra); for (let v = a; v <= b + 0.01; v += 1) o.add(v); for (let v = a, d = 1; v > a - 130; v -= d, d *= 1.13) o.add(v); for (let v = b, d = 1; v < b + 130; v += d, d *= 1.13) o.add(v); const l = [...o].sort((p, q) => p - q); return l.filter((v, i) => extra.includes(v) || !((i && v - l[i - 1] < 0.25 && extra.includes(l[i - 1])) || (l[i + 1] - v < 0.25 && extra.includes(l[i + 1])))); };
   const cliff = [0.5, 0.95, 1.4, 1.85, 2.3, 2.8, 3.4], X = lines(y.x0 - 2, y.x1 + 2, [...moats.flatMap(m => [m.x0, m.x1]), ...cliff.flatMap(d => [y.x0 - d - 0.2, y.x1 + d + 0.2])]), Z = lines(y.z0 - 2, y.z1 + 6, [...moats.flatMap(m => [m.z0, m.z1]), ...cliff.map(d => y.z0 - d)]), k = new Kit(), pos: number[] = [], col: number[] = [], surf: number[] = [];
-  const sea = s.land === 'sea', grass = C(sea ? '#aa966c' : '#657b4b'), dry = C(sea ? '#b69b73' : '#858451'), dirt = C('#a08962'), path = C('#b39a72'), rock = C('#7f7d76'), warm = C('#96897a'), mud = C('#5d4c38'), c = new THREE.Color(), b = s.build;
-  const jit = (x: number, z: number): V3 => { const inY = x > y.x0 - 0.4 && x < y.x1 + 0.4 && z > y.z0 - 0.4 && z < y.z1 + 1; const jx = inY ? 0 : (hash(Math.round(x * 10), Math.round(z * 10)) - 0.5) * 0.55, jz = inY ? 0 : (hash(Math.round(z * 10), Math.round(x * 10) + 5) - 0.5) * 0.5; return [x + jx, landHeight(s, x + jx, z + jz), z + jz]; };
-  const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - sm(0.7, 2.2, d)); for (const r of moats) { const e = Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1); c.lerp(mud, (1 - sm(0.1, 1.2, e)) * 0.7); } return c; };
+  const sea = s.land === 'sea', snow = !!s.snow, grass = C(snow ? '#dfe6ec' : sea ? '#aa966c' : '#657b4b'), dry = C(snow ? '#c9d3dc' : sea ? '#b69b73' : '#858451'), dirt = C(snow ? '#b7bcc0' : '#a08962'), path = C(snow ? '#a39c93' : '#b39a72'), rock = C(snow ? '#737a83' : '#7f7d76'), warm = C(snow ? '#8b9098' : '#96897a'), mud = C(snow ? '#8d9196' : '#5d4c38'), c = new THREE.Color(), b = s.build, place = placeOf(s), gravel = C('#5c5a50');
+  for (const [k, v] of Object.entries(place?.tones ?? {})) ({ grass, dry, dirt, path, rock, warm, mud })[k as 'grass'].set(v!);
+  const jit = (x: number, z: number): V3 => { const inY = (place?.river && z > place.river[0] - 0.9 && z < place.river[1] + 0.9) || x > y.x0 - 0.4 && x < y.x1 + 0.4 && z > y.z0 - 0.4 && z < y.z1 + 1; const jx = inY ? 0 : (hash(Math.round(x * 10), Math.round(z * 10)) - 0.5) * 0.55, jz = inY ? 0 : (hash(Math.round(z * 10), Math.round(x * 10) + 5) - 0.5) * 0.5; return [x + jx, groundHeight(s, x + jx, z + jz), z + jz]; };
+  const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - sm(0.7, 2.2, d)); for (const r of moats) { const e = Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1); c.lerp(mud, (1 - sm(0.1, 1.2, e)) * 0.7); } for (const r of place?.wade ?? []) c.lerp(gravel, sm(-0.5, 0.4, -Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1)) * 0.85); return c; };
   const a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), n3 = new THREE.Vector3();
   const steep = (p: V3, q: V3, r: V3) => { a3.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); b3.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]); return n3.crossVectors(a3, b3).normalize().y; };
   const ledges = s.terrain.filter(t => t.h[1] >= 1.1 && !t.as && t.c[1] - t.h[1] < .1);
@@ -77,12 +91,19 @@ function land(s: Scenario) {
   }
   // Rock or grass is decided for the whole square to avoid a sawtooth edge.
   const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : toeShadow(v, tone(v)); col.push(t.r, t.g, t.b); surf.push(cliff ? 7 : 10, 1, 0, 0); } };
-  for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { if (moats.some(m => inRect(m, (X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2))) continue; const p = jit(X[i], Z[j]), q = jit(X[i], Z[j + 1]), r = jit(X[i + 1], Z[j + 1]), t = jit(X[i + 1], Z[j]); const cut = (steep(p, q, r) + steep(p, r, t)) / 2 < 0.74; if ((i + j) % 2) { tri(p, q, r, cut); tri(p, r, t, cut); } else { tri(p, q, t, cut); tri(q, r, t, cut); } }
+  for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { if (moats.some(m => inRect(m, (X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2))) continue; const p = jit(X[i], Z[j]), q = jit(X[i], Z[j + 1]), r = jit(X[i + 1], Z[j + 1]), t = jit(X[i + 1], Z[j]); const cut = (steep(p, q, r) + steep(p, r, t)) / 2 < (place && snow ? 0.6 : 0.74); if ((i + j) % 2) { tri(p, q, r, cut); tri(p, r, t, cut); } else { tri(p, q, t, cut); tri(q, r, t, cut); } }
   const banks = banksOf(moats), D = MOAT.depth;
   for (const { horizontal, start, end, line, side } of banks) {
     const n = Math.max(1, Math.round((end - start) / .9)), size = (end - start) / n;
     for (let i = 0; i < n; i++) {
       const at = start + (i + .5) * size, edge = line + side * .14;
+      if (place?.wild) {
+        // an earth bank, broken into sods that lean over the water
+        const f = hash(i, Math.round(line * 7) + (horizontal ? 3 : 0)), out = .1 + .22 * f;
+        k.box(horizontal ? size + .14 : .34 + out, D + .02 * f, horizontal ? .34 + out : size + .14,
+          { s: 'ground', c: ['#4b3f30', '#554836', '#41372b'][Math.floor(f * 3)], r: [0, .16 * (f - .5), 0], at: [horizontal ? at : line - side * (out * .5 - .1), -D / 2 - .015 - .03 * f, horizontal ? line - side * (out * .5 - .1) : at] }, .1);
+        continue;
+      }
       const c = ['#8f8876', '#9b937f', '#857e6d'][(i + (side > 0 ? 1 : 0)) % 3];
       k.box(horizontal ? size - .02 : .3, D, horizontal ? .3 : size - .02,
         { s: 'stone', c, at: [horizontal ? at : edge, -D / 2 - .005, horizontal ? edge : at] }, .04);
@@ -143,7 +164,14 @@ export class World {
   water?: ReturnType<typeof waterSurface>;
   column?: Column;
   castle?: CastleView;
-  group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; p: V3 }[] = []; private w: Weather; s: Scenario;
+  /** A landscape made for this stop alone. It stands in for everything in `common`. */
+  country?: Landscape;
+  private readonly common = new THREE.Group();
+  /** A place is on its way or here. */
+  private own = false;
+  private spare?: import('./retinue.ts').Retinue;
+  private seen?: unknown;
+  group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | THREE.Points | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; h?: number; p: V3 }[] = []; private w: Weather; s: Scenario;
   // Fitted scenery reuses the exact placement transforms of its fallback.
   private scenery = new Map<string, THREE.Matrix4[]>();
   private fallback: Batch[] = [];
@@ -172,6 +200,8 @@ export class World {
     if (this.sceneryReady) return;
     this.castle?.installKit(kit);
     this.column?.installKit(kit);
+    this.spare = kit;
+    if (this.own) return this.fly(kit);
     for (const [key, b] of this.groundCover) {
       const model = kit.get('land_' + key);
       if (model) b.install(model);
@@ -179,7 +209,7 @@ export class World {
     // The objective and camps share one fallback draw. Replace it atomically.
     if (![...this.scenery.keys(), 'flag', 'raider'].every((key) => kit.has('land_' + key))) return;
     const add = (b: Batch) => {
-      this.group.add(b.mesh);
+      this.common.add(b.mesh);
       this.junk.push(b);
       return b;
     };
@@ -195,9 +225,7 @@ export class World {
       this.detailedGrass.install(kit.get('land_grass')!);
       this.groom(this.occupied);
     }
-    this.cloth.install(kit.get('land_flag')!);
-    this.raiderCloth = add(new Batch(new THREE.BufferGeometry()));
-    this.raiderCloth.install(kit.get('land_raider')!);
+    this.fly(kit);
     for (const b of this.fallback) b.mesh.visible = false;
     this.sceneryReady = true;
     if (typeof Image !== 'undefined') {
@@ -213,9 +241,47 @@ export class World {
         if (!active || !map) return;
         const beds = [...roadsides(this.s, this.fullFoliage, face), ...(chapter(this.s.id) || !face ? [] : ledgeIvy(this.s, face)), ...yardEdges(this.s, this.fullFoliage)];
         if (!beds.length) return;
-        this.border = plantBeds(this.group, beds, map, this.fullFoliage);
+        this.border = plantBeds(this.common, beds, map, this.fullFoliage);
       });
     }
+  }
+  private fly(kit: import('./retinue.ts').Retinue) {
+    const ours = kit.get('land_flag'), theirs = kit.get('land_raider');
+    if (!ours || !theirs || this.raiderCloth) return;
+    this.cloth.install(ours);
+    this.raiderCloth = new Batch(new THREE.BufferGeometry());
+    this.raiderCloth.install(theirs);
+    this.group.add(this.raiderCloth.mesh);
+    this.junk.push(this.raiderCloth);
+  }
+  /** Swaps in the landscape made for this stop. Without its files the usual hillside takes over. */
+  private async settle(high: boolean) {
+    let gone = false;
+    this.own = true;
+    this.common.visible = false;
+    this.column?.open(true);
+    this.junk.push({ dispose: () => { gone = true; this.country?.dispose(); } });
+    try {
+      const place = await Landscape.open(this.s, high);
+      if (gone) return place.dispose();
+      this.country = place;
+      this.group.add(place.group);
+      this.castle?.clad(place.cladding);
+      this.furnish(place);
+      place.groom(this.occupied);
+    } catch (error) {
+      if (gone) return;
+      console.warn('Using the usual hillside', error);
+      this.own = false;
+      this.common.visible = true;
+      this.column?.open(false);
+      if (this.spare) this.installKit(this.spare);
+    }
+  }
+  /** The fires and flags that still stand. */
+  private furnish(place: Landscape) {
+    this.torches = place.fires;
+    this.clothAt = place.flags.map(({ p, size, raid }) => ({ m: new THREE.Matrix4(), c: C(raid ? COL.ember : COL.verd), turn: raid, k: size, h: size, p }));
   }
   // Keep the authored mill towers and all collision boxes. Switch the
   // original scenery off only after the replacement texture is available.
@@ -228,7 +294,7 @@ export class World {
       group.name = shape.name;
       group.raycast = () => {};
       group.castShadow = group.receiveShadow = true;
-      this.group.add(group);
+      this.common.add(group);
       this.junk.push(shape, group);
     };
     const forms = new Map<'ridge'|'moss'|'shale'|'boulder',THREE.Matrix4[]>();
@@ -245,7 +311,8 @@ export class World {
     const small = this.groundCover.get('rock');
     if (small && forms.size) small.mesh.visible = false;
     if (this.column?.millTowers || this.s.land === 'sea') return;
-    const platforms = this.s.terrain.filter(t => !t.as);
+    const carved = chapter(this.s.id) === 6 ? this.s.terrain.filter(t => t.h[0] <= .5) : [];
+    const platforms = this.s.terrain.filter(t => !t.as && !carved.includes(t));
     if (!platforms.length) return;
     const face = reliefMesh('slab',false,true);
     const { yard } = this.s, top = new GroundContacts(Math.max(28, yard.x1 - yard.x0, yard.z1 - yard.z0), this.fullFoliage ? 512 : 256);
@@ -266,11 +333,15 @@ export class World {
           .scale(new THREE.Vector3(.85,side>0 ? 1.32 : 1.12,.46))
           .setPosition(x,c[1]+h[1]+(side>0?.59:.49),z);
       });
+      markers.push(...carved.map(({c,h}) => new THREE.Matrix4().makeScale(h[0]*2,h[1]*2.05,h[2]*2).setPosition(...c)));
       stamp(reliefMesh('rune'),markers);
       for(const m of wolfTrees(this.s)) top.stamp(m.elements[12],m.elements[14],.89,.89,0,.45);
     }
     const ledge = stoneFinish(atlas);
-    if (!chapter(this.s.id)) void turfMap().then((turf) => { if (turf) turfed(ledge, turf, true); });
+    const crag = placeOf(this.s)?.crag;
+    if (crag) { ledge.color.set(crag.tint); mat.color.set(crag.tint).lerp(C('#ffffff'), .35); }
+    if (this.s.snow) snowed(ledge);
+    if (crag ? crag.turf : !chapter(this.s.id)) void turfMap().then((turf) => { if (turf) turfed(ledge, turf, true); });
     this.junk.push(ledge,top.bind(ledge));
     stamp(face, platforms.map(({c,h},i) =>
       new THREE.Matrix4().makeRotationY(i%2 ? Math.PI : 0).scale(new THREE.Vector3(2*h[0],2*h[1],2*h[2])).setPosition(...c)),ledge);
@@ -288,13 +359,16 @@ export class World {
       this.group.add(this.column.group);
       this.junk.push(this.column);
     }
-    this.s = s; const w = (this.w = s.weather ?? { rain: 0, wind: [1.5, 0.5], sky: 'day' }), K = (this.sky = SKY[w.sky]), y = s.yard, g = this.group, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2; this.fog = new THREE.Fog(C(K.low).lerp(C(K.mid), 0.45), s.view ? K.near * 2 : K.near, s.view ? K.far * 1.8 : K.far);
+    this.s = s; const w = (this.w = s.weather ?? { rain: 0, wind: [1.5, 0.5], sky: 'day' }), place = placeOf(s), K = (this.sky = { ...SKY[w.sky], ...place?.light, ...landscapeAir(s) }), y = s.yard, g = this.group, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2; this.fog = new THREE.Fog(C(K.low).lerp(C(K.mid), 0.45), s.view ? K.near * 2 : K.near, s.view ? K.far * 1.8 : K.far);
     const dm = new THREE.ShaderMaterial({ vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }', fragmentShader: DOME_F, side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: C(K.top) }, mid: { value: C(K.mid) }, low: { value: C(K.low) }, disc: { value: C(K.disc) }, sun: { value: new THREE.Vector3(...K.sun).multiply(new THREE.Vector3(1, 0.62, -1)) }, stars: { value: w.sky === 'night' ? 0.9 : w.sky === 'dusk' ? 0.25 : 0 }, cloud: { value: w.sky === 'storm' ? 1 : Math.min(0.9, w.rain) }, uTime: uniforms.uTime } });
+    // The picture of clouds is left out where a flat, smoky sky of the place's own is wanted; the renderer keeps the plain dome for 'night'.
+    if (place?.overcast) this.w = { ...w, sky: 'night' };
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), dm); this.dome.frustumCulled = false; this.dome.renderOrder = -10; this.dome.raycast = () => {}; g.add(this.dome); this.junk.push(dm, this.dome.geometry);
-    const span = Math.max(y.x1 - y.x0, y.z1 - y.z0) / 2 + 3.5; this.sun.position.set(cx + K.sun[0] * (s.view ? 3.6 : 1.5), K.sun[1] * (s.view ? 3.6 : 1.5), cz + K.sun[2] * (s.view ? 3.6 : 1.5)); this.sun.target.position.set(cx, 0, cz); this.sun.color.set(K.light); this.sun.intensity = K.power; this.sun.castShadow = true; const sc = this.sun.shadow; sc.mapSize.setScalar(high ? 2048 : 1024); Object.assign(sc.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: s.view ? 170 : 80 }); sc.camera.updateProjectionMatrix(); sc.bias = -0.0005; sc.normalBias = 0.035; sc.radius = 2.2; g.add(this.sun, this.sun.target);
+    const span = Math.max(y.x1 - y.x0, y.z1 - y.z0) / 2 + (hasLandscape(s) ? 6 : 3.5); this.sun.position.set(cx + K.sun[0] * (s.view ? 3.6 : 1.5), K.sun[1] * (s.view ? 3.6 : 1.5), cz + K.sun[2] * (s.view ? 3.6 : 1.5)); this.sun.target.position.set(cx, 0, cz); this.sun.color.set(K.light); this.sun.intensity = K.power; this.sun.castShadow = true; const sc = this.sun.shadow; sc.mapSize.setScalar(high ? 2048 : 1024); Object.assign(sc.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: s.view ? 170 : 80 }); sc.camera.updateProjectionMatrix(); sc.bias = -0.0005; sc.normalBias = 0.035; sc.radius = 2.2; g.add(this.sun, this.sun.target);
     this.hemi.color.set(K.fill); this.hemi.groundColor.set(K.under); this.hemi.intensity = K.amb; g.add(this.hemi); for (let i = 0; i < 4; i++) { const p = new THREE.PointLight('#ff9a4a', 0, 11, 1.7); this.points.push(p); g.add(p); }
     uniforms.uLamp.value = K.lamp; uniforms.uWet.value = Math.min(1, w.rain * 1.1); uniforms.uWind.value.set(w.wind[0], 0, w.wind[1]).multiplyScalar(1 / 9); if (uniforms.uWind.value.length() < 0.16) uniforms.uWind.value.set(0.15, 0, 0.06); air.uLight.value.set(K.light).lerp(C('#ffffff'), 0.55).multiplyScalar(K.power * 0.1).add(C(K.fill).multiplyScalar(K.amb * 0.16));
-    const add = (b: Batch) => { g.add(b.mesh); this.junk.push(b); return b; }, l = land(s); const terrain = add(Batch.still(l.ground, { cast: high })); if (l.banks) add(Batch.still(l.banks)); if (s.fixed) { this.castle = new CastleView(s, high); g.add(this.castle.group); this.junk.push(this.castle); } const stone = s.terrain.filter(t=>!t.as);
+    g.add(this.common);
+    const add = (b: Batch) => { this.common.add(b.mesh); this.junk.push(b); return b; }, seen = beyond(s), l = land(seen); const terrain = add(Batch.still(l.ground, { cast: high })); if (l.banks) add(Batch.still(l.banks)); if (s.fixed || (!this.column?.millTowers && s.terrain.some(t => t.as && t.as !== 'tree'))) { this.castle = new CastleView(s, high); g.add(this.castle.group); this.junk.push(this.castle); } const stone = s.terrain.filter(t=>!t.as);
     const low = rocks(stone.filter(t=>t.h[1]<1.1)), ledges = stone.filter(t=>t.h[1]>=1.1);
     if(low) this.shelves.push(add(Batch.still(low)));
     const r=rocks(ledges);
@@ -316,22 +390,29 @@ export class World {
       for (const m of this.stones) {
         const [x, top, z] = m.elements.slice(12);
         size.setFromMatrixScale(m);
-        if (Math.abs(top - landHeight(s, x, z)) < size.y * 0.5) field.stamp(x, z, size.x, size.z, 0, 0.56);
+        if (Math.abs(top - groundHeight(s, x, z)) < size.y * 0.5) field.stamp(x, z, size.x, size.z, 0, 0.56);
       }
       const soil = fx.clone();
       soil.onBeforeCompile = fx.onBeforeCompile;
       soil.customProgramCacheKey = fx.customProgramCacheKey;
       this.junk.push(soil, field.bind(soil));
       terrain.mesh.material = soil;
-      if (typeof Image !== 'undefined') void turfMap().then((turf) => { if (turf) turfed(soil, turf); });
+      if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) turfed(soil, turf); });
     }
     this.peaks();
     if (s.moats?.length || s.land === 'sea') {
-      const water = this.water = waterSurface(s, l.edges, K, quality);
-      g.add(water.mesh);
+      const water = this.water = waterSurface(seen, l.edges, K, quality);
+      this.common.add(water.mesh);
       this.junk.push(water);
     }
     this.cloth = this.scene(add);
+    g.add(this.cloth.mesh);
+    const around = surroundings(s);
+    if (around) add(Batch.still(around, { cast: high }));
+    const field = wheatField(s, high, uniforms.uTime);
+    if (field) { this.common.add(field.mesh); this.junk.push(field); }
+    for (const [i, [x, y, z, size]] of (place?.fires ?? []).entries()) this.torches.push({ x, y, z, k: Math.min(1, size), r: size * 0.8, seed: hash(i, 19) });
+    if (hasLandscape(s) && typeof Image !== 'undefined') void this.settle(high);
     {
       const geo = new THREE.CircleGeometry(1, 13), pos = geo.attributes.position;
       for (let i = 1; i < pos.count; i++) { const k = 0.76 + hash(i % 13, 31) * 0.38; pos.setXY(i, pos.getX(i)*k, pos.getY(i)*k); }
@@ -344,14 +425,20 @@ export class World {
       this.scars.frustumCulled = false; this.scars.count = 0; this.scars.receiveShadow = true; this.scars.raycast = () => {};
       g.add(this.scars); this.junk.push(this.scars, geo, mat);
     }
+    if (s.snow) {
+      const n = high ? 1500 : 600, geometry = new THREE.BufferGeometry(), seeds = Float32Array.from({ length: n * 3 }, (_, i) => hash(i, 47));
+      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 3));
+      const material = new THREE.ShaderMaterial({ vertexShader: SNOW_V, fragmentShader: 'varying float vA; uniform vec3 tint; void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(tint, vA * 0.75 * (1.0 - smoothstep(0.2, 0.5, d))); }', transparent: true, depthWrite: false, uniforms: { uTime: uniforms.uTime, uWind: uniforms.uWind, at: { value: new THREE.Vector3() }, tint: { value: C(K.low).lerp(C('#ffffff'), 0.7) } } });
+      this.rain = new THREE.Points(geometry, material); this.rain.frustumCulled = false; this.rain.renderOrder = 8; this.rain.raycast = () => {}; g.add(this.rain); this.junk.push(geometry, material);
+    }
     if (w.rain > 0 || s.id === 'long') { const n = Math.round((high ? 2600 : 1100) * (s.id === 'long' ? 1 : Math.min(1, 0.35 + w.rain))), q = new Float32Array(n * 6), p = new Float32Array(n * 6); for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { for (let e = 0; e < 3; e++) q[(i * 2 + j) * 3 + e] = hash(i, e + 40); p[(i * 2 + j) * 3 + 1] = j; } const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(p, 3)); rg.setAttribute('seed', new THREE.BufferAttribute(q, 3)); const rm = new THREE.ShaderMaterial({ vertexShader: RAIN_V, fragmentShader: 'varying float vA; uniform vec3 tint; void main() { gl_FragColor = vec4(tint, vA * 0.4); }', transparent: true, depthWrite: false, uniforms: { uTime: uniforms.uTime, uWind: uniforms.uWind, at: { value: new THREE.Vector3() }, tint: { value: C(K.low).lerp(C('#ffffff'), 0.3) } } }); this.rain = new THREE.LineSegments(rg, rm); this.rain.frustumCulled = false; this.rain.renderOrder = 8; this.rain.raycast = () => {}; g.add(this.rain); this.junk.push(rg, rm); }
   }
   /** A tiny copy of the sky that metal can mirror. */
   bake(gl: THREE.WebGLRenderer) { const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); return t.texture; }
-  private clear(x: number, z: number, pad: number) { const s = this.s; return !s.terrain.some(t => Math.abs(x - t.c[0]) < t.h[0] + pad && Math.abs(z - t.c[2]) < t.h[2] + pad) && !(s.moats ?? []).some(m => inRect(m, x, z, pad)) && Math.hypot(x - s.bell[0], z - s.bell[2]) > s.ring + 0.5; }
+  private clear(x: number, z: number, pad: number) { const s = this.s; return !taken(s, x, z, pad) && !s.terrain.some(t => Math.abs(x - t.c[0]) < t.h[0] + pad && Math.abs(z - t.c[2]) < t.h[2] + pad) && !(s.moats ?? []).some(m => inRect(m, x, z, pad)) && Math.hypot(x - s.bell[0], z - s.bell[2]) > s.ring + 0.5; }
   private scatter(add: (b: Batch) => Batch, high: boolean, ground: THREE.BufferGeometry) {
-    const s = this.s, y = s.yard, M: THREE.Matrix4[] = [], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), k = new THREE.Vector3(), n = high ? 3400 : 900;
-    for (let i = 0; M.length < n && i < n * 5; i++) { const x = y.x0 - 7 + hash(i, 1) * (y.x1 - y.x0 + 14), z = y.z0 - 5 + hash(i, 2) * (y.z1 - y.z0 + 20), inside = inRect(y, x, z), h = landHeight(s, x, z), tuft = vn(x * 0.5, z * 0.5, 9); if (!this.clear(x, z, 0.15) || Math.abs(x - pathX(s, z)) < 1.1 + hash(i, 5) || tuft < (inRect(s.build, x, z, 0.4) ? 0.68 : inside ? 0.46 : 0.3)) continue; const hh = landHeight(s, x + 0.4, z), hz = landHeight(s, x, z + 0.4); if (Math.abs(hh - h) + Math.abs(hz - h) > 0.4) continue; const sc = 0.6 + hash(i, 3) * 0.8; M.push(new THREE.Matrix4().compose(v.set(x, h - 0.01, z), q.setFromEuler(e.set(0, hash(i, 4) * 6.28, 0)), k.set(sc, sc * (inside ? 0.75 : 1.15), sc))); }
+    const s = this.s, y = s.yard, M: THREE.Matrix4[] = [], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), k = new THREE.Vector3(), n = s.snow ? 0 : high ? 3400 : 900;
+    for (let i = 0; M.length < n && i < n * 5; i++) { const x = y.x0 - 7 + hash(i, 1) * (y.x1 - y.x0 + 14), z = y.z0 - 5 + hash(i, 2) * (y.z1 - y.z0 + 20), inside = inRect(y, x, z), h = groundHeight(s, x, z), tuft = vn(x * 0.5, z * 0.5, 9); if (!this.clear(x, z, 0.15) || Math.abs(x - pathX(s, z)) < 1.1 + hash(i, 5) || tuft < (inRect(s.build, x, z, 0.4) ? 0.68 : inside ? 0.46 : 0.3)) continue; const hh = groundHeight(s, x + 0.4, z), hz = groundHeight(s, x, z + 0.4); if (Math.abs(hh - h) + Math.abs(hz - h) > 0.4) continue; const sc = 0.6 + hash(i, 3) * 0.8; M.push(new THREE.Matrix4().compose(v.set(x, h - 0.01, z), q.setFromEuler(e.set(0, hash(i, 4) * 6.28, 0)), k.set(sc, sc * (inside ? 0.75 : 1.15), sc))); }
 
     // Sample the triangulated hillside once at placement. Its jittered vertices
     // can be well below the continuous height function on a steep slope.
@@ -374,6 +461,7 @@ export class World {
       return y === -Infinity ? null : { y, up };
     };
     const R: THREE.Matrix4[] = [], put = (x: number, z: number, r: number, i: number, sink = 0.35) => {
+      if (taken(s, x, z, r * .6)) return;
       const hit = hillAt(x, z);
       if (!hit || hit.up < .62) return;
       R.push(new THREE.Matrix4().compose(v.set(x, hit.y + r * (0.5 - sink), z),
@@ -392,14 +480,14 @@ export class World {
         const z = c[2] + (i % 4 < 2 ? h[2] * along : side * (h[2] + offset));
         if (!inRect(y, x, z) || !this.clear(x,z,.09)) continue;
         const size = .54 + hash(id, 37) * .73;
-        if (hash(id,43) > .2)
-          M.push(new THREE.Matrix4().compose(v.set(x, landHeight(s,x,z) - .018, z),
+        if (hash(id,43) > .2 && !s.snow)
+          M.push(new THREE.Matrix4().compose(v.set(x, groundHeight(s,x,z) - .018, z),
             q.setFromEuler(e.set(0, id * 2.4, 0)), k.set(size, size * .88, size)));
         if (!inRect(s.build, x, z, .23)) put(x,z,.08 + .21 * hash(id, 41),id,.47);
       }
     }
     {
-      this.meadow = meadow(this.group, yardGrass(s, high, (z) => pathX(s, z)), high, high ? 37 : 30);
+      this.meadow = meadow(this.common, yardGrass(s, high, (z) => pathX(s, z)), high, high ? 37 : 30);
       this.junk.push(this.meadow);
     }
     this.tufts = M;
@@ -418,7 +506,7 @@ export class World {
         R.push(new THREE.Matrix4().compose(v.set(x, cy + hy + .09 * r, z), q.setFromEuler(e.set(i, i * 2, j)), k.set(r, r * .9, r)));
       }
     }
-    for (let i = 0; i < 150; i++) { const x = y.x0 - 9 + hash(i, 61) * (y.x1 - y.x0 + 18), z = y.z0 - 7 + hash(i, 62) * (y.z1 - y.z0 + 26); if (inRect(y, x, z, 0.9) || Math.abs(landHeight(s, x + 0.5, z) - landHeight(s, x - 0.5, z)) + Math.abs(landHeight(s, x, z + 0.5) - landHeight(s, x, z - 0.5)) > 1.1 || (Math.abs(x - s.bell[0]) < 6 && z > y.z1)) continue; put(x, z, 0.16 + hash(i, 63) ** 3 * 1.5, i); } for (let i = 0; i < 46; i++) { const x = y.x0 + hash(i, 71) * (y.x1 - y.x0), z = y.z0 + hash(i, 72) * (y.z1 - y.z0); if (this.clear(x, z, 0.2) && !inRect(s.build, x, z)) put(x, z, 0.05 + hash(i, 73) * 0.09, i, 0.3); }
+    for (let i = 0; i < 150; i++) { const x = y.x0 - 9 + hash(i, 61) * (y.x1 - y.x0 + 18), z = y.z0 - 7 + hash(i, 62) * (y.z1 - y.z0 + 26); if (inRect(y, x, z, 0.9) || Math.abs(groundHeight(s, x + 0.5, z) - groundHeight(s, x - 0.5, z)) + Math.abs(groundHeight(s, x, z + 0.5) - groundHeight(s, x, z - 0.5)) > 1.1 || (Math.abs(x - s.bell[0]) < 6 && z > y.z1)) continue; put(x, z, 0.16 + hash(i, 63) ** 3 * 1.5, i); } for (let i = 0; i < 46; i++) { const x = y.x0 + hash(i, 71) * (y.x1 - y.x0), z = y.z0 + hash(i, 72) * (y.z1 - y.z0); if (this.clear(x, z, 0.2) && !inRect(s.build, x, z)) put(x, z, 0.05 + hash(i, 73) * 0.09, i, 0.3); }
     {
       this.stones = R.slice();
       // Dress the margins below the lip, never the deployment grid or
@@ -450,14 +538,15 @@ export class World {
     const rb = new Batch(rockGeo(), { cap: Math.max(1, R.length) }); pen.reset(); const tint = C('#8b877c'); R.forEach((m, i) => { pen.tint(tint, 0.82 + hash(i, 12) * 0.35); pen.seed = hash(i, 13); rb.put(m); }); rb.end(); this.groundCover.set('rock',add(rb));
     // Keep the same planting and scale in both the kit and the detailed forest.
     const trees: THREE.Matrix4[] = [];
-    for (let i = 0; i < 420 && trees.length < (high ? 150 : 60); i++) {
-      const a = hash(i, 81) * 6.283, r = 4 + hash(i, 82) * 42;
+    const wood = placeOf(s)?.trees, share = wood?.share ?? 1;
+    for (let i = 0; i < 420 * share && trees.length < (high ? 150 : 60) * share; i++) {
+      const a = hash(i, 81) * 6.283, r = (wood?.near ?? 4) + hash(i, 82) * 42;
       const x = (y.x0 + y.x1) / 2 + Math.cos(a) * ((y.x1 - y.x0) / 2 + r);
       const z = (y.z0 + y.z1) / 2 + Math.sin(a) * ((y.z1 - y.z0) / 2 + r);
-      if (inRect(y, x, z, 3) || (z > y.z1 - 2 && Math.abs(x) < (y.x1 - y.x0) / 2 + 9) || vn(x * 0.12, z * 0.12, 5) < 0.42) continue;
+      if (inRect(y, x, z, 3) || (z > y.z1 - 2 && Math.abs(x) < (y.x1 - y.x0) / 2 + 9) || vn(x * 0.12, z * 0.12, 5) < 0.42 || taken(s, x, z, 1.6)) continue;
       if (s.land === 'sea') continue;
-      let h = landHeight(s, x, z);
-      if (Math.abs(landHeight(s, x + 1, z) - h) + Math.abs(landHeight(s, x, z + 1) - h) > 1.5) continue;
+      let h = groundHeight(s, x, z);
+      if (Math.abs(groundHeight(s, x + 1, z) - h) + Math.abs(groundHeight(s, x, z + 1) - h) > 1.5) continue;
       // Seat the roots on the visible hillside, just like the rocks above.
       h = hillAt(x, z)?.y ?? h;
       const sc = 0.7 + hash(i, 83) * 0.9;
@@ -483,18 +572,19 @@ export class World {
         // Keep the outer ranks shorter as in the original hillside planting.
         const scale = new THREE.Vector3(0.86, 0.69, 0.86);
         const locations = trees.map((m, i) => i % 4 === 0 ? m : m.clone().scale(scale));
-        this.forest = woodland(this.group, locations, map, high);
-        if (standIn) { this.orchard = woodland(this.group, orchard, map, high, undefined, 'broadleaf'); standIn.mesh.visible = false; }
+        this.forest = woodland(this.common, locations, map, high, undefined, wood?.only);
+        if (wood) dressTrees(this.common, wood);
+        if (standIn) { this.orchard = woodland(this.common, orchard, map, high, undefined, 'broadleaf'); standIn.mesh.visible = false; }
         close.mesh.visible = false;
         if (distant) distant.mesh.visible = false;
       });
     }
   }
   private peaks() {
-    const K = this.sky, pos: number[] = [], col: number[] = [], a = C(K.peak), sn = C(K.snow), fg = this.fog.color, c = new THREE.Color();
-    for (let ring = 1; ring >= 0; ring--) { const n = 72, R = ring ? 330 : 235, H = (i: number) => { const u = i % n, f = 1 - 0.45 * Math.max(0, Math.sin((i / n) * 6.283)); return (ring ? 52 : 26) * (0.5 + 1.1 * Math.abs(vn(u * 0.31 + ring * 9, 2, 3) - 0.5) * 2 + 0.5 * hash(u, ring)) * f; }, P = (i: number, h: number, r: number): V3 => { const t = (i / n) * 6.283; return [Math.cos(t) * r, h - 14, Math.sin(t) * r]; };
+    const place = placeOf(this.s), tall = place && place.back < 0.5 ? 0.42 : 1, K = this.sky, pos: number[] = [], col: number[] = [], a = C(K.peak), sn = C(K.snow), fg = this.fog.color, c = new THREE.Color();
+    for (let ring = 1; ring >= 0; ring--) { const n = 72, R = ring ? 330 : 235, H = (i: number) => { const u = i % n, f = 1 - 0.45 * Math.max(0, Math.sin((i / n) * 6.283)); return (ring ? 52 : 26) * (0.5 + 1.1 * Math.abs(vn(u * 0.31 + ring * 9, 2, 3) - 0.5) * 2 + 0.5 * hash(u, ring)) * f * tall; }, P = (i: number, h: number, r: number): V3 => { const t = (i / n) * 6.283; return [Math.cos(t) * r, h - 14, Math.sin(t) * r]; };
       for (let i = 0; i < n; i++) { const h0 = H(i), h1 = H(i + 1), push = (p: V3, q: V3, r: V3, sh: number, hi: boolean) => { for (const v of [p, q, r]) { pos.push(...v); c.copy(hi ? sn : a).multiplyScalar(sh).lerp(fg, (ring ? 0.5 : 0.26) + 0.45 * clamp(1 - v[1] / 26, 0, 1)); col.push(c.r, c.g, c.b); } }; const b0 = P(i, 0, R - 34), b1 = P(i + 1, 0, R - 34), t0 = P(i, h0, R), t1 = P(i + 1, h1, R), L = ring ? 0.56 : 0.66, m0 = b0.map((v, k) => v + (t0[k] - v) * (L + 0.14 * hash(i % n, 5))) as V3, m1 = b1.map((v, k) => v + (t1[k] - v) * (L + 0.14 * hash((i + 1) % n, 5))) as V3, s1 = 0.86 + 0.2 * hash(i, 8), s2 = 0.95 + 0.2 * hash(i, 9); push(b0, m0, m1, s1, false); push(b0, m1, b1, s2, false); push(m0, t0, t1, s1, true); push(m0, t1, m1, s2, true); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }), o = new THREE.Mesh(g, m); o.raycast = () => {}; o.frustumCulled = false; o.renderOrder = -9; this.group.add(o); this.junk.push(g, m);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }), o = new THREE.Mesh(g, m); o.raycast = () => {}; o.frustumCulled = false; o.renderOrder = -9; this.common.add(o); this.junk.push(g, m);
   }
   private scene(add: (b: Batch) => Batch) {
     const s = this.s, y = s.yard, b = s.bell, k = new Kit(), fixed = new Kit(), W = (y.x1 - y.x0) / 2, cx = (y.x0 + y.x1) / 2, home = C(COL.verd), raid = C(COL.ember), chalk = C(COL.chalk);
@@ -506,11 +596,14 @@ export class World {
     const torch = (x: number, z: number, h: number, floor: number) => { this.place('brazier',x,floor,z,0,1,h+.17,1); k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).pole(0.11, 0.06, 0.2, 7, { s: 'iron', c: COL.iron, at: [x, floor + h + 0.06, z] }).ball(0.075, { s: 'lamp', c: '#ff9a3c', at: [x, floor + h + 0.17, z] }, 0); this.torches.push({ x, y: floor + h + 0.2, z, k: 0.4, r: 0.04, seed: hash(this.torches.length, 3) }); };
     const pole = (x: number, z: number, h: number, w: number, d: number, c: THREE.Color, floor = 0) => { fixed.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).ball(0.07, { s: 'bronze', c: COL.ochre, at: [x, floor + h + 0.04, z] }, 0); this.clothAt.push({ m: new THREE.Matrix4(), c, turn: c===raid, k: w, p: [x, floor + h - d / 2 - 0.08, z] }); };
     const lit = this.w.sky !== 'day'; for (const sx of [-1, 1]) { if (lit) torch(b[0] + sx * (s.ring + 0.35), b[2] - s.ring * 0.62, 1.7, b[1]); pole(b[0] + sx * (s.ring + 0.55), s.convoy ? -7.48 : b[2] - s.ring - 0.1, 3.6, 0.95, 0.7, home, b[1]); }
-    const back = y.z0 - 0.05; for (const x of [-2.9, 2.9]) { fixed.timber([b[0] + x - 0.62, b[1] + 3.3, back + 0.1], [b[0] + x + 0.62, b[1] + 3.3, back + 0.1], 0.09, { c: COL.dark }); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const X = (u: number) => b[0] + x + (u - 2) * 0.26, Y = (v: number) => b[1] + 3.26 - v * 0.46, Z = (u: number) => back + 0.14 + (u % 2) * 0.07, tail = (u: number, v: number) => (v === 5 ? (Math.abs(u - 2) === 2 ? 0 : Math.abs(u - 2) === 1 ? 0.16 : 0.34) : 0), P = (u: number, v: number) => [X(u), Y(v) + tail(u, v), Z(u)]; fixed.raw([P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i, j), P(i + 1, j + 1), P(i + 1, j)], { c: j === 0 || (j === 2 && (i === 1 || i === 2)) ? COL.chalk : i === 0 || i === 3 ? COL.verdD : COL.verd }); } }
-    for (const [i, x, z] of [[0, -W * 0.82, 2.3], [1, W * 0.86, 3.2], [2, -W * 1.12, 5.9], [3, W * 1.2, 7.2], [4, -W * 0.62, 8.4]] as const) { camp(k, cx + x, y.z1 + z, i); this.place('camp',cx+x,0,y.z1+z,hash(i,4)*.8-.4); }
-    for (const sx of [-1, 1]) { pole(cx + sx * W * 0.62, y.z1 + 0.5, 3.4, 1.15, 0.75, raid); pole(cx + sx * W * 0.95, y.z1 - 1.2, 2.9, 0.95, 0.65, sx > 0 ? raid : chalk); if (lit) { torch(cx + sx * W * 0.74, y.z1 - 0.1, 1.5, 0); torch(cx + sx * (W - 0.6), (y.z0 + y.z1) / 2 + 2.2, 1.6, 0); } }
+    const place = placeOf(s), open = place && place.back < 0.5, raiders = !place?.quiet;
+    const back = y.z0 - 0.05; for (const x of [-2.9, 2.9]) { if (open) for (const e of [-1, 1]) fixed.timber([b[0] + x + e * 0.66, 0, back + 0.1], [b[0] + x + e * 0.66, b[1] + 3.45, back + 0.1], 0.11, { s: 'wood', c: COL.dark }); fixed.timber([b[0] + x - 0.62, b[1] + 3.3, back + 0.1], [b[0] + x + 0.62, b[1] + 3.3, back + 0.1], 0.09, { c: COL.dark }); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const X = (u: number) => b[0] + x + (u - 2) * 0.26, Y = (v: number) => b[1] + 3.26 - v * 0.46, Z = (u: number) => back + 0.14 + (u % 2) * 0.07, tail = (u: number, v: number) => (v === 5 ? (Math.abs(u - 2) === 2 ? 0 : Math.abs(u - 2) === 1 ? 0.16 : 0.34) : 0), P = (u: number, v: number) => [X(u), Y(v) + tail(u, v), Z(u)]; fixed.raw([P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i, j), P(i + 1, j + 1), P(i + 1, j)], { c: j === 0 || (j === 2 && (i === 1 || i === 2)) ? COL.chalk : i === 0 || i === 3 ? COL.verdD : COL.verd }); } }
+    if (raiders) for (const [i, x, z] of [[0, -W * 0.82, 2.3], [1, W * 0.86, 3.2], [2, -W * 1.12, 5.9], [3, W * 1.2, 7.2], [4, -W * 0.62, 8.4]] as const) { camp(k, cx + x, y.z1 + z, i); this.place('camp',cx+x,0,y.z1+z,hash(i,4)*.8-.4); }
+    for (const sx of [-1, 1]) { if (raiders) { pole(cx + sx * W * 0.62, y.z1 + 0.5, 3.4, 1.15, 0.75, raid); pole(cx + sx * W * 0.95, y.z1 - 1.2, 2.9, 0.95, 0.65, sx > 0 ? raid : chalk); } if (lit) { if (raiders) torch(cx + sx * W * 0.74, y.z1 - 0.1, 1.5, 0); torch(cx + sx * (W - 0.6), (y.z0 + y.z1) / 2 + 2.2, 1.6, 0); } }
+    if (raiders) {
     const fx0 = cx - W * 0.5, fz = y.z1 + 4.6; this.place('firepit',fx0,0,fz); for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; k.ball(0.13, { s: 'stone', c: COL.boulder, at: [fx0 + Math.cos(a) * 0.5, 0.06, fz + Math.sin(a) * 0.5] }, 0, 0.3, i).bar([fx0 + Math.cos(a) * 0.4, 0.05, fz + Math.sin(a) * 0.4], [fx0, 0.34, fz], 0.05, { s: 'wood', c: COL.soot }); } this.torches.push({ x: fx0, y: 0.2, z: fz, k: 0.9, r: 0.4, seed: 0.4 });
     for (const [x, z] of [[W * 0.5, 2.2], [-W * 0.4, 2.0]]) { this.place('rack',cx+x,0,y.z1+z); for (let i = 0; i < 5; i++) k.bar([cx + x - 0.5 + i * 0.25, 0, y.z1 + z + 0.25], [cx + x - 0.45 + i * 0.23, 1.9, y.z1 + z - 0.12], 0.02, { s: 'wood', c: COL.sawn }).geo(new THREE.ConeGeometry(0.045, 0.2, 4), { s: 'iron', c: COL.ironL, at: [cx + x - 0.45 + i * 0.23, 1.98, y.z1 + z - 0.14] }); k.timber([cx + x - 0.7, 1.1, y.z1 + z + 0.05], [cx + x + 0.7, 1.1, y.z1 + z + 0.05], 0.06, { c: COL.dark }); }
+    }
     add(Batch.still(fixed.done(), { mat: fx })); this.fallback.push(add(Batch.still(k.done(), { mat: fx }))); const cl = new Kit(); cl.cloth(1, 0.72, { c: '#ffffff', tint: true }, 'tail'); const f = add(new Batch(cl.done(), { cap: 16, mat: fxCloth })); return f;
   }
   /** t is the view clock in seconds. Reduced motion keeps the sky from flashing. */
@@ -555,18 +648,28 @@ export class World {
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
   update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean, glows?: Flame[], nGlows = 0) {
+    if (this.country) {
+      this.country.update(t, calm);
+      const states = this.castle?.states;
+      if (states && states !== this.seen) {
+        this.seen = states;
+        this.country.standing((bay) => states.has(bay));
+        this.furnish(this.country);
+      }
+    }
     this.meadow?.tick(calm ? 0 : t, cam);
     this.forest?.tick(calm ? 0 : t); this.orchard?.tick(calm ? 0 : t);
     this.border?.tick(calm ? 0 : t);
     const K = this.sky; if (this.rain) ((this.rain.material as THREE.ShaderMaterial).uniforms.at.value as THREE.Vector3).copy(cam);
-    this.cloth.begin(); this.raiderCloth?.begin(); pen.reset(); for (const [i, c] of this.clothAt.entries()) { pen.seed = i * 0.19; pen.tint(c.c); c.m.makeRotationY(yaw + Math.sin(t * 0.7 + i) * 0.12).scale(V.set(c.k, 1, 1)).setPosition(c.p[0], c.p[1], c.p[2]); (c.turn && this.raiderCloth ? this.raiderCloth : this.cloth).put(c.m); } this.cloth.end(); this.raiderCloth?.end();
-    if (this.w.sky === 'storm') { const k = Math.floor(t / 7), a = t - k * 7 - hash(k, 2) * 5; this.flash = !calm && hash(k, 1) > 0.45 && a > 0 && a < 0.5 ? Math.max(0, Math.sin(a * 24)) * (1 - a * 2) : 0; this.hemi.intensity = K.amb + this.flash * 3.5; }
+    this.cloth.begin(); this.raiderCloth?.begin(); pen.reset(); for (const [i, c] of this.clothAt.entries()) { pen.seed = i * 0.19; pen.tint(c.c); c.m.makeRotationY(yaw + Math.sin(t * 0.7 + i) * 0.12).scale(V.set(c.k, c.h ?? 1, c.h ?? 1)).setPosition(c.p[0], c.p[1], c.p[2]); (c.turn && this.raiderCloth ? this.raiderCloth : this.cloth).put(c.m); } this.cloth.end(); this.raiderCloth?.end();
+    if (this.s.weather?.sky === 'storm' && this.w.rain > .3) { const k = Math.floor(t / 7), a = t - k * 7 - hash(k, 2) * 5; this.flash = !calm && hash(k, 1) > 0.45 && a > 0 && a < 0.5 ? Math.max(0, Math.sin(a * 24)) * (1 - a * 2) : 0; this.hemi.intensity = K.amb + this.flash * 3.5; }
     // four lamps follow whatever burns brightest: live fires first, then torches
     for (let i = 0; i < 4; i++) { const p = this.points[i], live = n > 0 && i < Math.min(3, n), f = live ? fires[Math.floor((i * n) / Math.min(3, n))] : this.torches[i - Math.min(3, n)]; const g = glows?.[3 - i]; if (g && 3 - i < Math.min(2, nGlows)) { p.color.set('#53ffca'); p.position.set(g.x, g.y, g.z); p.intensity = 1.9 * g.k; continue; } p.color.set('#ff9a4a'); if (!f) { p.intensity = 0; continue; } p.position.set(f.x, f.y + 0.5, f.z); p.intensity = (live ? (4.8 + K.lamp * 3) * (.24 + .76 * (f.stage ?? 1)) : K.lamp * 5.5) * f.k * (0.86 + 0.14 * Math.sin(t * 11 + i * 2) * Math.sin(t * 7.3 + i)); }
   }
   /** Redraws the grass without the tufts under anything that stands on the ground. */
   groom(pieces: Piece[]) {
     this.occupied = pieces;
+    this.country?.groom(pieces);
     this.detailedGrass?.begin();
     const g = this.grassB;
     if (!g) return;

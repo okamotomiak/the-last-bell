@@ -9,6 +9,8 @@ About 70 lines across 12 voices, plus 10 battle lines. New voices: Mary (Tam's d
 
 **How this act works.** Everything up to the Troll Bridge is shown the way the column sees it: the clans are monsters, and the player is clearly the good guy. The Troll Bridge shows the other side. To the clans, the column are invaders who dug up their dead. Neither side is innocent.
 
+Mission numbers here are those of the first twelve. Three stops were added later, so the numbers in the game are higher after the first of them. See [[campaign-world]].
+
 ## Mission 5: The Wolf Road
 
 > **Context.** The first night past the Greywater, on a forest road through the Thornwild. From here on, the act is told the way the column sees it: the clans are the monsters from Brannoc's stories, the wargs kill a carter, and pulling the carved stones off the road to build walls feels like plain good sense. The player should feel completely in the right. Nobody in the column knows those stones are clan graves until the Troll Bridge. Gameplay: night and fog, torches on posts.
@@ -154,6 +156,62 @@ About 70 lines across 12 voices, plus 10 battle lines. New voices: Mary (Tam's d
 *Up in the hall, Mardek speaks to a captain.*
 
 **Mardek:** Lieutenant, get 100 of our best men. Be discreet.
+
+## Later stop: The Eyrie (between Missions 6 and 7)
+
+> **Context.** A ridge above the moor road. Wyverns have come south because the Old Bell no longer rings, and one has torn an eagle's wing. His brother will not leave him, which is what makes Teodor stay, and what brings back the memory of Varen carrying him home. The whistle is why eagles answer him from here on. Gameplay: enemies that fly, and the eagle call.
+
+**Saying:** "What one wing cannot lift, two will carry."
+
+**Before**
+
+**Wenna:** The moor road runs under the eyrie. Walk softly, and keep the little ones close.
+
+**Mary:** Is that a nest? It's bigger than our house!
+
+**Wenna:** Two brothers. In an eagle's nest the elder kills the younger, nearly always. These two never did.
+
+**Teodor:** Why not?
+
+**Wenna:** Nobody knows. But nothing hunts on this ridge.
+
+*A shadow crosses the snow. One eagle drops to the rocks with a torn wing, and his brother lands beside him.*
+
+**Mary:** That one's hurt!
+
+**Brannoc:** Wyvern. I haven't seen one since I was a boy.
+
+**Wenna:** The old folk say your bell kept them in the north. They can't bear the sound of it.
+
+**Teodor:** It hasn't rung since my father died.
+
+**Brannoc:** The bird can't fly, and his brother won't leave him. We could be past before it's over.
+
+**Teodor:** No. We stand here until he can fly.
+
+**Brannoc:** For a bird, Highness?
+
+**Teodor:** For a brother who stayed.
+
+**After**
+
+*Both eagles lift off the shelf together.*
+
+**Mary:** They're flying! Both of them!
+
+**Wenna:** The strong one could have left whenever he liked. He'd have been safe.
+
+**Teodor:** He'd have been alone.
+
+**Wenna:** My husband carved this to call them. They never came for him. Try it.
+
+*Teodor blows the bone whistle. High over the ridge, both eagles turn.*
+
+**Brannoc:** Two eagles, over the gate at Rook Keep. I always thought it was only a carving.
+
+**Teodor:** When I was six I broke my leg at the river. Varen carried me home. Five miles. I had forgotten that.
+
+**Brannoc:** He hasn't.
 
 ## Mission 7: Sodden Moor
 

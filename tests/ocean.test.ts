@@ -10,7 +10,7 @@ import { SCENARIOS } from '../src/sim/scenarios.ts';
 
 test('the sea, tributaries and moat stay distinct at all three detail levels', () => {
   const wet = Object.values(SCENARIOS).filter(s => s.land === 'sea' || s.moats?.length);
-  assert.deepEqual(wet.map(s => s.id).sort(), ['column','edrun-bridge','edrun-ford','edrun-mill','gauntlet','lantern','ledge','moat']);
+  assert.deepEqual(wet.map(s => s.id).sort(), ['column','edrun-bridge','edrun-eyrie','edrun-ford','edrun-harl','edrun-keep','edrun-mill','edrun-moor','gauntlet','lantern','ledge','moat']);
   wet.push(siegeScenario({ ...SIEGE0, moat: true, large: true }));
   for (const s of wet) {
     let previous = Infinity;

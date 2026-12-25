@@ -1,5 +1,6 @@
 import { aerialPerspective } from './haze.ts';
 import * as T from 'three';
+import { sites, story } from '../../sim/campaign.ts';
 import { TerrainNS as Terrain, createSeededRandom } from 'three.terrain.js';
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z),
   C = (v) => new T.Color(v);
@@ -35,7 +36,8 @@ const millZ = 15,
   creek = (z) => -22 + sin((z - millZ) * 0.31) * 1.8,
   rift = (z) => 22 + sin((z - ridgeZ) * 0.29) * 1.3;
 export { creek, rift };
-// The first twelve stops follow the scripts. Optional visits come last.
+// Drawn first: the twelve stops of the first story, then the optional visits.
+// Rook Keep, The Eyrie and Harl's Ford came later. Read them through `places`.
 export const stops = [
   [-5, 21],
   [-22, 15],
@@ -52,7 +54,14 @@ export const stops = [
   [-39, 19],
   [-45, -20],
   [45, 12],
+  [-28, 3.5],
+  [-8.2, -33.4],
+  [36, -10.6],
 ];
+// Where each stop of the campaign stands, by its slot.
+export const places = [0, 1, 2, 3, 12, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17].map((i) => stops[i]);
+/** Where each defense stands, in the order the story reaches them. */
+export const defended = story.map((id) => places[sites.indexOf(id)]);
 const clearings = [
   [0, 15, 12, 10],
   [-22, 15, 9, 7],
@@ -63,6 +72,9 @@ const clearings = [
   [36, 6, 7, 6],
   [24, 16, 7, 6],
   [45, 12, 4, 4],
+  [-28, 3.5, 3.6, 3.2],
+  [-8.2, -33.4, 3.4, 3],
+  [36, -10.6, 3.2, 2.8],
 ];
 // Blend out the seeded relief before reaching any built footprint or road.
 export function wildness(x, z, d) {
@@ -292,6 +304,8 @@ export function heights() {
         [3, -33.1],
       ])
         h = lerp(h, 0.53, terrace(x, z, px, pz, 1.6, 1.46, 0.8));
+      h = lerp(h, 2.7, terrace(x, z, -28, 3.5, 2.7, 2.3, 0.55));
+      h = lerp(h, 2.3, terrace(x, z, 36, -10.6, 2.5, 2, 0.7));
       const coast = (h, delta, w = 3) => lerp(-1.15, h, ss(-0.92, w, delta));
       h = coast(h, bank, 2.9);
       if (z > r) h = coast(h, west, 1.65);
@@ -303,6 +317,8 @@ export function heights() {
         -0.163 + grain * 0.27,
         ss(2.05, 0.56, abs(x + 35 - sin((z - ford(-35)) * 0.47) * 0.55)) * ss(6.4, 2.75, abs(z - r)),
       );
+      // A flat shelf high over the sunken moor, where the eagles nest.
+      h = lerp(h, 6.6, terrace(x, z, -8.2, -33.4, 2.6, 2.1, 0.5));
       if (z < -29.21 && h > 4) h += ss(-29.21, -32, z) * (1.08 * noise(x * 0.63, z * 0.52) + 0.54 * noise(x * 1.35, z * 0.97));
       values[t] = h;
     }
