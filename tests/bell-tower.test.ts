@@ -21,7 +21,7 @@ test('no two signs overlap', () => {
   for (const [i, [a, p]] of all.entries()) for (const [b, q] of all.slice(i + 1)) assert.ok(Math.abs(p.x - q.x) >= (p.w + q.w) / 2 || Math.abs(p.y - q.y) >= (p.h + q.h) / 2, `${a} covers ${b}`);
 });
 test('one course of stone for each campaign yard held', () => {
-  assert.deepEqual([0, 1, 7, 12, 13, -1].map(courses), [0, 1, 7, COURSES, COURSES, 0]);
+  assert.deepEqual([0, 1, 7, 15, 16, -1].map(courses), [0, 1, 7, COURSES, COURSES, 0]);
 });
 test('a hard pull rings the bell several times, then it settles; a nudge does not ring it', () => {
   const run = (v: number, step: number) => { const p = { a: 0, v }; let n = 0; for (let t = 0; t < 40; t += step) n += sway(p, step); return { n, rest: Math.abs(p.a) }; };

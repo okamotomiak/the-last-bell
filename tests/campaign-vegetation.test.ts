@@ -66,7 +66,7 @@ test('Wildflowers leave the route clear and the fire only changes the fields', (
 
 test('Ledge ivy hugs the installed surface and the shared texture survives disposal', () => {
   const rock = new BoxGeometry();
-  const mission = CAMPAIGN[routes[0]];
+  const mission = CAMPAIGN['edrun-abbey'];
   const beds = roadsides(mission, true, rock).filter((b) => b.face);
   assert.ok(beds.length >= 2);
   const parent = new Group(),
@@ -79,7 +79,9 @@ test('Ledge ivy hugs the installed surface and the shared texture survives dispo
   assert.equal(parent.children.length, 1);
   const mesh = parent.children[0] as Mesh;
   const xyz = mesh.geometry.getAttribute('position');
-  for (let i = 0; i < xyz.count; i++) assert.ok(Math.abs(xyz.getZ(i) - 0.685) < 0.001);
+  // the front of the stone it grows on, plus the small gap that keeps the leaves clear of it
+  const fronts = mission.terrain.map(({ c, h }) => c[2] + h[2] + 0.035);
+  for (let i = 0; i < xyz.count; i++) assert.ok(fronts.some((z) => Math.abs(xyz.getZ(i) - z) < 0.001));
   const uv = mesh.geometry.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) assert.ok(uv.getX(i) > 0 && uv.getX(i) < 1 && uv.getY(i) > 0 && uv.getY(i) < 1);
   assert.deepEqual(new Raycaster().intersectObject(parent), []);

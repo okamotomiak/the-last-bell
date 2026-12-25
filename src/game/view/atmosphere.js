@@ -285,7 +285,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
       release();
       lastTier = tier;
     }
-    const wet = world.rivers ?? world.water;
+    const wet = world.country ? undefined : (world.rivers ?? world.water);
     const native = world.vault ?? world.dome;
     const vars = native?.material.uniforms;
     const rain = sky === 'storm' ? 1 : shot === 'moor' ? 0.85 : (vars?.cloud?.value ?? 0);

@@ -1,3 +1,4 @@
+import { routes } from '../../sim/campaign.ts';
 import { battleLines } from './calls.ts';
 import { after, before } from './script.ts';
 
@@ -28,7 +29,12 @@ export const yardLines = [
   ['Brannoc', 'Spread out. One stone can bring down half a wall.'],
   ['Teodor', 'Keep both paths clear. The brothers are still coming.'],
   ...[1,0,0,0].map(i=>battleLines[2][i]),...[0,0,0,6].map(i=>battleLines[3][i]),
+  ['Brannoc', "Raise the bridge when they're on it, not before."],
+  ['Wenna', 'Stand in pairs. They take whoever stands alone.'],
+  ['Maela', 'Pikes in front, bows behind. And hold your line.'],
 ];
+/** The line that greets the builder in a yard. */
+export const yardLine = (id: string) => yardLines[routes.indexOf(id)];
 export function sequence(stop: number, ending: boolean): Cue[] {
   return (ending ? after : before)[stop].flatMap((part, page) =>
     part.lines.map(([name, words], line) => {

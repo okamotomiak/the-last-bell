@@ -262,7 +262,7 @@ export class Units {
     const notice=(text:string)=>S.emit('order','bell',text,S.pos(S.bell));
     if(id==='edrun-stair' && t===mid){
       notice('The stair is down. Village archers have joined the defense.');
-      for(const side of [-1,1])this.join({id:'terrace-'+(side+2),kind:'archer',x:side*4.81,y:side<0?2.4:1.8,z:-.32,yaw:0});
+      for(const side of [-1,1])this.join({id:'terrace-'+(side+2),kind:'archer',x:side*4.81,y:side<0?1.2:1.8,z:-.32,yaw:0});
     }
     if(id==='edrun-moor' || id==='edrun-camp'){
       const moor=id==='edrun-moor';

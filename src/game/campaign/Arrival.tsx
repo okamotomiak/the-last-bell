@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
-import { chapter } from '../../sim/campaign.ts';
 import { reading } from '../sound.ts';
 import { useGame } from '../store.ts';
-import { voiceFile, yardLines } from './reel.ts';
+import { voiceFile, yardLine } from './reel.ts';
 
 // One last line over the playable yard. No modal, and it gets out of the way
 // as soon as the player picks a tool or inspects something.
@@ -11,7 +10,7 @@ export function Arrival() {
     s = useGame((g) => g.scenario());
   const show = useGame((g) => g.arrival && !g.dialog && !g.sel && g.tool === 'select');
   const volume = useGame((g) => (g.sound && !g.journey.muted ? g.voice / 100 : 0));
-  const [speaker, words] = yardLines[chapter(sid) - 1];
+  const [speaker, words] = yardLine(sid);
   useEffect(() => {
     const hide = () => useGame.setState({ arrival: false });
     if (!show) {
