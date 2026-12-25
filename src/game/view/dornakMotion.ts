@@ -7,7 +7,7 @@ import { BEHIND, BUCKLES, descent, DECK, DEED, DORNAK_POSE, DOWN, FALLS, KNEELS,
 import { ANIM, HZ, QP, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { frameAt, pose, POSE as NUMBERS, type Index, type Recording } from '../recording.ts';
-import { loader } from './gltf.ts';
+import { loader, Retry } from './gltf.ts';
 import { animalModel, BeastRig, newPose, type AnimalModel, type Body } from './beastRig.ts';
 import { PawTrack } from './beastGait.ts';
 import { add, carry, lift } from './beastPose.ts';
@@ -202,7 +202,7 @@ const WALLS = [[0, 2, RAIL[0], RAIL[2], RAIL[3]], [0, 2, -RAIL[0], RAIL[2], RAIL
 interface Board extends Under { at: T.Matrix4; x: number; z: number; floor: number; yaw: number; sunk: number }
 type Item = { mesh: AnimalModel; stamp: T.Vector4 };
 export class Dornaks {
-  private group: T.Group; private base?: Body; private asked = false; private pool: Item[] = []; private used = 0;
+  private group: T.Group; private base?: Body; private asked = false; private retry = new Retry(); private pool: Item[] = []; private used = 0;
   private rig?: BeastRig; private tracks = new Map<number, PawTrack>(); private told?: Recording;
   private boards: Board[] = []; private n = 0; private rides = new Map<string, { inv: T.Matrix4; yaw: number }>();
   /** Corners it can come to rest on. Head and tail give way instead. */
@@ -215,8 +215,8 @@ export class Dornaks {
   constructor(group: T.Group) { this.group = group; }
   begin() { for (let i = 0; i < this.used; i++) this.pool[i].mesh.visible = false; this.used = this.n = this.nPrints = 0; }
   request() {
-    if (this.asked) return; this.asked = true;
-    loader.loadAsync('/actors/dornak.glb').then(({ scene }) => { this.install(scene.children[0] as Body); this.redraw?.(); }).catch(e => console.warn('Drawing a plain Dornak', e));
+    if (this.asked || this.base) return; this.asked = true;
+    loader.loadAsync('/actors/dornak.glb').then(({ scene }) => { this.install(scene.children[0] as Body); this.redraw?.(); }).catch(e => { console.warn('Drawing a plain Dornak until its model loads', e); this.retry.later(() => { this.asked = false; this.redraw?.(); }); });
   }
   install(base: Body) {
     breakable(base); this.base = base; const { skinIndex, skinWeight } = base.geometry.attributes, { joints, support } = base.userData;

@@ -1,7 +1,7 @@
 // A whole textured character per instance. Each row of the palette contains
 // world-space joint transforms for one soldier, shared by both render passes.
 import * as T from 'three';
-import { loader } from './gltf.ts';
+import { loader, Retry } from './gltf.ts';
 import { Batch, pen } from './batch.ts';
 import { GAIT_JOINTS, refine, RIDERS, TOES, TOE_Z, type Leg } from './gait.ts';
 import { hangKilt } from './kilt.ts';
@@ -200,6 +200,7 @@ export class ActorBatch extends Batch {
   private poses = { value: palette(16, plain) };
   private started = false;
   private generation = 0;
+  private retry = new Retry();
   private surface = new T.MeshStandardMaterial();
   private shadow = new T.MeshDepthMaterial();
 
@@ -289,6 +290,7 @@ export class ActorBatch extends Batch {
       g.dispose();
     } catch (error) {
       console.warn('Using modular rig for ' + name, error);
+      this.retry.later(() => { if (generation === this.generation) this.started = false; });
     }
   }
 

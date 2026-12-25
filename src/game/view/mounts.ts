@@ -1,6 +1,6 @@
 // Draws the mounts and flyers with mountRig.ts, and tells the painter where a rider sits.
 import * as T from 'three';
-import { loader } from './gltf.ts';
+import { loader, Retry } from './gltf.ts';
 import { animalModel, type AnimalModel, type Beast, type Body } from './beastRig.ts';
 import { coat } from './wildlife.ts';
 import type { BloodHistory } from './blood.ts';
@@ -26,7 +26,7 @@ import { apart, beset, facedThen, flesh, flutter, frights, hangs, stance, starts
 import { CREATURES, lags, lastYaw, MountRig, stateAt, still, type Bones, type Creature, type State } from './mountRig.ts';
 
 type Item = { mesh: AnimalModel; stamp: T.Vector4; cap?: T.SkinnedMesh };
-type Pack = { base?: Body; rig?: MountRig | ClipRig | HorseRig | WyvernRig; pool: Item[]; used: number; /** posed for a moment that is not on the screen */ still?: AnimalModel };
+type Pack = { base?: Body; asked?: boolean; retry?: Retry; rig?: MountRig | ClipRig | HorseRig | WyvernRig; pool: Item[]; used: number; /** posed for a moment that is not on the screen */ still?: AnimalModel };
 /** Which parts of each hide take blood: head, forehand, legs. */
 const ZONES: Partial<Record<Creature, string>> = { warhorse: 'float head=smoothstep(1.,1.3,q.z); float fore=smoothstep(0.,.4,q.z); float leg=1.-smoothstep(.8,1.2,q.y);', griffin: 'float head=smoothstep(1.4,1.8,q.y)*(1.-smoothstep(.4,.6,abs(q.x))); float fore=smoothstep(0.,.4,q.z); float leg=1.-smoothstep(.6,1.,q.y);', wyvern: 'float head=smoothstep(.45,.7,q.z); float fore=smoothstep(0.,.2,q.z); float leg=1.-smoothstep(.4,.8,q.y);' };
 ZONES.bayHorse = ZONES.warhorse; const BIRD = 'float head=smoothstep(1.35,1.5,q.y); float fore=smoothstep(.9,1.1,q.y); float leg=1.-smoothstep(.4,.7,q.y);';
@@ -40,8 +40,8 @@ export class Mounts {
   constructor(group: T.Group) { this.group = group; this.ripped = new Ripped(group); }
   begin() { this.ripped.begin(); for (const p of this.packs.values()) { for (let i = 0; i < p.used; i++) p.pool[i].mesh.visible = false; p.used = 0; } this.seats.clear(); this.claws.length = this.bats.length = this.birds.length = this.landers.length = 0; }
   request(k: Creature) {
-    let p = this.packs.get(k); if (p) return p; this.packs.set(k, p = { pool: [], used: 0 });
-    loader.loadAsync(`/actors/${k}.glb`).then(({ scene }) => { this.install(k, scene.children[0] as Body); this.redraw?.(); }).catch(e => console.warn('No model for', k, e)); return p;
+    let p = this.packs.get(k); if (p?.base || p?.asked) return p; if (!p) this.packs.set(k, p = { pool: [], used: 0 }); const pack = p; pack.asked = true;
+    loader.loadAsync(`/actors/${k}.glb`).then(({ scene }) => { this.install(k, scene.children[0] as Body); this.redraw?.(); }).catch(e => { console.warn('No model yet for', k, e); (pack.retry ??= new Retry()).later(() => { pack.asked = false; this.redraw?.(); }); }); return p;
   }
   install(k: Creature, base: Body) { const p = this.packs.get(k) ?? { pool: [], used: 0 } as Pack; p.base = base; p.rig = base.userData.clips ? new ('Walk' in base.userData.clips ? HorseRig : 'Threat' in base.userData.clips ? WyvernRig : ClipRig)(base.userData as unknown as Clipped) : new MountRig(base.userData as unknown as Bones, k); const { joints, parents, rest } = base.userData; if (p.rig instanceof WyvernRig) { p.rig.flesh = flesh(base.geometry, joints, parents, joints.map((_, i) => new T.Vector3().fromArray(rest, i * 3))); gapes(base); } else if (p.rig instanceof ClipRig) p.rig.flesh = flesh(base.geometry, joints, parents, joints.map((_, i) => new T.Vector3().fromArray(rest, i * 3))); this.packs.set(k, p); if (FIGHTS.has(k) && this.packs.has('giantEagle') && (this.packs.has('wyvern') || this.packs.has('harpy'))) loadSky().then(() => this.redraw?.()); }
   /** True once it is drawn. Until the model is there the painter puts something plain in its place. */
