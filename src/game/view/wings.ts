@@ -41,13 +41,13 @@ const it = new Float32Array(POSE), seg = (x: number, a: number, b: number) => { 
 /** A wyvern lands close by the engines, closer than there is room for: it is drawn beside what stands in front of it, up to half a metre from where the battle has it, and turned to whoever it faces from there.
  *  Tells it whom it strikes at, too. Moves `at` and gives the turn. */
 export function stance(rig: WyvernRig, r: Recording, slot: number, tick: number, code: number, p: number, yaw: number, down: number, at: T.Vector3) {
-  const fi = frameAt(r, tick), sin = Math.sin(yaw), cos = Math.cos(yaw), x = at.x, z = at.z; let aside = 0;
-  for (const b of r.bodies) { if (b?.kind !== 'engine' || !alive(b, tick) || !pose(r, b.slot, tick, fi, it)) continue; const dx = it[0] - x, dz = it[2] - z, side = dx * cos - dz * sin, ahead = dx * sin + dz * cos, need = Math.min(.55, b.dims[0] / 2 + .5 - Math.abs(side)); if (need > 0) aside -= Math.min(1, Math.max(-1, side / .35)) * need * seg(ahead, -1.4, -.6) * (1 - seg(ahead, 1.7, 2.9)) * down; }
+  const fi = frameAt(r, tick), sin = Math.sin(yaw), cos = Math.cos(yaw), x = at.x, z = at.z; let aside = 0, under = false; /* standing on top of an engine, it stays over it and bites down at it */
+  for (const b of r.bodies) { if (b?.kind !== 'engine' || !alive(b, tick) || !pose(r, b.slot, tick, fi, it)) continue; const dx = it[0] - x, dz = it[2] - z; if (at.y > it[1] + b.dims[1] / 2 - .25) { if (Math.hypot(dx, dz) < .8) under = true; continue; } const side = dx * cos - dz * sin, ahead = dx * sin + dz * cos, need = Math.min(.55, b.dims[0] / 2 + .5 - Math.abs(side)); if (need > 0) aside -= Math.min(1, Math.max(-1, side / .35)) * need * seg(ahead, -1.4, -.6) * (1 - seg(ahead, 1.7, 2.9)) * down; }
   aside = Math.min(.55, Math.max(-.55, aside)); const by = -Math.atan2(aside, 2.2); at.x += cos * aside; at.z -= sin * aside; rig.prey = undefined; rig.tight = 0;
   if (code === ANIM.strike || code === ANIM.sweep) {
     const long = (code === ANIM.strike ? 80 : 96), blows = indexOf(r).exchanges, from = tick - p * long; let to = -1; for (let i = since(blows, from - 28); i < blows.length && blows[i].tick <= tick && to < 0; i++) if (blows[i].from === slot && blows[i].result === 'windup') to = blows[i].to;
-    for (const b of r.bodies) if (b?.kind === 'engine' && alive(b, from) && pose(r, b.slot, from, frameAt(r, from), it) && Math.hypot(it[0] - x, it[2] - z) < 2.6) rig.tight = (it[0] - at.x) * Math.cos(yaw + by) - (it[2] - at.z) * Math.sin(yaw + by) < 0 ? -1 : 1;
-    const when = Math.min(tick, from + long * .55); if (to >= 0 && pose(r, to, when, frameAt(r, when), it)) { const s = Math.sin(yaw + by), c = Math.cos(yaw + by), dx = it[0] - at.x, dz = it[2] - at.z; rig.prey = aim.set(dx * c - dz * s, it[1] + .45 - at.y, dx * s + dz * c); }
+    for (const b of r.bodies) if (!under && b?.kind === 'engine' && alive(b, from) && pose(r, b.slot, from, frameAt(r, from), it) && Math.hypot(it[0] - x, it[2] - z) < 2.6) rig.tight = (it[0] - at.x) * Math.cos(yaw + by) - (it[2] - at.z) * Math.sin(yaw + by) < 0 ? -1 : 1;
+    const when = Math.min(tick, from + long * .55); if (under) rig.prey = aim.set(0, -.1, .95); if (to >= 0 && pose(r, to, when, frameAt(r, when), it)) { const s = Math.sin(yaw + by), c = Math.cos(yaw + by), dx = it[0] - at.x, dz = it[2] - at.z; rig.prey = aim.set(dx * c - dz * s, it[1] + .45 - at.y, dx * s + dz * c); }
   }
   return by;
 }

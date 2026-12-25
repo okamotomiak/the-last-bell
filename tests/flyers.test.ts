@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { D, stones } from './people.lab.ts';
-import { stage } from './reinforce.lab.ts';
+import { stage, type Man } from './reinforce.lab.ts';
+import type { Put } from './designs.ts';
 import { BATS_STAY, FLOCK, dazed, lonely } from '../src/sim/air.ts';
 import type { Blueprint } from '../src/sim/model.ts';
 import { HZ } from '../src/sim/tune.ts';
@@ -46,6 +47,24 @@ test('a harpy goes for the archer first, though a guard alone is nearer', () => 
 test('a wyvern lands by the engine and tears it down before it hunts anybody', () => {
   const g = stage(D('timber', [['ballista', 0, -5]]) as Blueprint, [['guard', 4, 3]]); try { const guard = g.us.home[0]; guard.hp = guard.maxHp = 90; const u = g.us.recruit('wyvern', 0, 9); u.hp = u.maxHp = 90; const e = g.s.engines.list.find(e => e.type === 'ballista')!; assert.ok(g.step(500, () => !u.mem.ride && u.mem.idle), g.told()); const p = g.s.pos(e.b); assert.ok(Math.hypot(u.x - p[0], u.z - p[2]) < 4.5, g.told()); assert.ok(g.step(2400, () => !e.alive), `${e.hp} ${g.told()}`); } finally { g.free(); }
 });
+/** Great stones, so many by so many, three high, with a ballista on them. */
+const onTower = (w: number, d: number): Put[] => [...Array.from({ length: 3 * w * d }, (_, n): Put => ['block', (n % w - (w - 1) / 2) * 1.42, -3 + (Math.floor(n / w) % d - (d - 1) / 2) * .72]), ['ballista', 0, -3]];
+test('an engine up on a tower or a wall walk is torn down before anybody is hunted', () => {
+  for (const [w, d] of [[2, 3], [3, 5], [6, 2]]) {
+    const g = stage(D('timber', onTower(w, d), 'mortar') as Blueprint, [['guard', 4, 3], ['archer', -4, 2], ['archer', -4.8, 2]]); try {
+      for (const o of g.us.home) o.hp = o.maxHp = 60; const u = g.us.recruit('wyvern', 0, 9), e = g.s.engines.list.find(e => e.type === 'ballista')!; u.hp = u.maxHp = 500; assert.ok(g.s.pos(e.b)[1] > 2);
+      assert.ok(g.step(2400, () => !e.alive), `${w} by ${d}: ${e.hp} ${g.told()}`); assert.equal(g.log.filter(k => k.type === 'hurt' && k.other === u.id && g.us.home.some(o => o.id === k.id)).length, 0, `${w} by ${d}: bit somebody first`);
+    } finally { g.free(); }
+  }
+});
+test('guards beside an engine do not draw a wyvern off it, but a crowd round it keeps it from landing there', () => {
+  const round = (n: number) => Array.from({ length: n }, (_, i): Man => ['guard', +(Math.sin(i * 2 * Math.PI / n) * 2.6).toFixed(2), +(-5 + Math.cos(i * 2 * Math.PI / n) * 2.6).toFixed(2)]);
+  const g = stage(D('timber', [['mangonel', 0, -5]]) as Blueprint, round(2)), h = stage(D('timber', [['mangonel', 0, -5]]) as Blueprint, round(10)); try {
+    for (const k of [g, h]) for (const o of k.us.home) o.hp = o.maxHp = 60; const u = g.us.recruit('wyvern', 0, 9), v = h.us.recruit('wyvern', 0, 9), e = g.s.engines.list[0], f = h.s.engines.list[0]; u.hp = u.maxHp = v.hp = v.maxHp = 500;
+    assert.ok(g.step(2400, () => !e.alive), `${e.hp} ${g.told()}`); h.step(600); assert.equal(f.hp, f.maxHp, h.told()); assert.ok(h.log.some(k => k.type === 'hurt' && k.other === v.id), h.told());
+  } finally { g.free(); h.free(); }
+});
+
 test('nothing that flies takes the bell while somebody is left to fight', () => {
   for (const kind of ['wyvern', 'harpy', 'batSwarm', 'griffinKnight'] as const) { const g = stage(null, [['guard', -6, -6], ['archer', 6, 2]]); try { for (const o of g.us.home) o.hp = o.maxHp = 200; const u = g.us.recruit(kind as 'wyvern', 0, 9); u.hp = u.maxHp = 90; let held = 0; g.step(40 * HZ, () => { held = Math.max(held, ...g.us.list.filter(o => o.side === 'raid').map(o => o.cap)); return false; }); assert.equal(held, 0, `${kind} ${g.told()}`); if (kind !== 'batSwarm') assert.ok(g.log.some(e => e.type === 'hurt' && e.other?.startsWith(kind)), `${kind} hurt nobody ${g.told()}`); } finally { g.free(); } }
 });

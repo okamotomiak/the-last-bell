@@ -662,11 +662,11 @@ raider('harpy', [['Army', 'Fantasy'], ['Takes', 'Somebody who stands alone']], {
   know: { text: 'The name means snatcher. In ancient Greece, when somebody vanished without a trace, people said that the harpies had carried them off.', source: 'Wikipedia, Harpy', url: 'https://en.wikipedia.org/wiki/Harpy' },
 });
 raider('wyvern', [['Army', 'Fantasy'], ['Lands beside', 'Your engines']], {
-  what: 'A two-legged dragon that goes for the people who work your engines.',
-  how: ['It flies in over the wall and looks for clear ground next to a ballista or a mangonel. It cannot hurt anyone until it stands on its own feet.', 'On the ground it bites, and it sweeps the crew away with its shoulders. Once the crew is gone it tears at the engine until it breaks.'],
+  what: 'A two-legged dragon that goes for your engines before anybody else.',
+  how: ['It flies in over the wall to a ballista or a mangonel, on the ground or up on a tower. It lands beside the engine, or on top of it if there is no room. It cannot hurt anyone until it stands on its own feet.', 'It tears at the engine until it breaks, and sweeps away whoever stands close with its wings. Then it flies to the next engine. It hunts people once no engine is left.'],
   steps: ['A long shadow crosses the yard.', 'It lands beside an engine and folds its wings.', 'The crew runs, or wishes it had.'],
   good: ['A lone ballista with space around it', 'A crew without guards'],
-  bad: ['Call the eagles. Two of them usually bring it down', 'Fill the ground beside your engines with people or walls. It needs room to land', 'Guards and pikes once it is down', 'Ballista bolts while it flies in'], also: ['giantEagle', 'ballista', 'mangonel', 'pikeman'],
+  bad: ['Call the eagles. Two of them usually bring it down', 'Stand four people or more close around an engine. It will not land in a crowd, and has to fight them first', 'Guards and pikes once it is down', 'Ballista bolts while it flies in'], also: ['giantEagle', 'ballista', 'mangonel', 'pikeman'],
   know: { text: 'Count the legs. In heraldry a dragon has four, and a wyvern has only two, along with its wings and a pointed tail.', source: 'Wikipedia, Wyvern', url: 'https://en.wikipedia.org/wiki/Wyvern' },
 });
 
