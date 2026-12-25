@@ -8,7 +8,7 @@ import {
 import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
 import { MACHINE_COST } from '../sim/armies.ts';
-import { CASTLES } from '../sim/challenges/castles.ts';
+import { FORTS } from '../sim/challenges/castles.ts';
 import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
 import { cost, lockedCastle, UNIT_SPEC, raidBodies, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks, type Room } from './ground.ts';
@@ -26,9 +26,9 @@ export type Troop = (typeof TROOPS)[number];
 export type Enemy = (typeof ENEMY)[number];
 /** Stones that come from nowhere, as old sandbox saves had them. New sieges use engines. */
 export interface Stones { count: number; mass: number; first: number; gap: number; aim: number; height: number; speed: number }
-export const LOCATIONS = ['yard', 'narrows', 'lantern'] as const;
+export const LOCATIONS = ['yard', 'narrows', 'lantern', 'frost'] as const;
 export type Location = typeof LOCATIONS[number];
-export const locationName = (id: Location) => id === 'yard' ? 'Your yard' : CASTLES[id].name;
+export const locationName = (id: Location) => id === 'yard' ? 'Your yard' : FORTS[id].name;
 export interface Siege {
   location?: Location;
   people: Record<Troop, number>; waves: number; gap: number;
@@ -79,7 +79,7 @@ const BIG = {
 export const roomOf = (large: boolean): Room => (large ? BIG : SCENARIOS.sandbox);
 /** taken: piece ids, so an enemy ballista never shares a name with one of ours. */
 export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario {
-  const castle = x.location && x.location !== 'yard' ? CASTLES[x.location] : undefined;
+  const castle = x.location && x.location !== 'yard' ? FORTS[x.location] : undefined;
   const custom = x.shape === 'custom', room = roomOf(x.large);
   const terrain: Box[] = custom ? readRocks(x.rocks, room) : x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, room.yard.z0, 2.4, room.yard.x1), ...(x.shape === 'stair' ? stair : [])];
   const base = SCENARIOS.sandbox, big = x.large, ids = new Set(taken), used = new Set<string>();
@@ -102,7 +102,8 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
       pieces: castle.starter.pieces.map(({ fixed, ...p }) => p) };
     return {
       ...base, starter, seed: castle.seed, fixed: true, land: castle.land, view: castle.view,
-      terrain: castle.terrain, scenery: castle.scenery, bell: castle.bell, ring: castle.ring, markY: castle.markY,
+      terrain: castle.terrain, scenery: castle.scenery, ...(castle.moats && { moats: castle.moats }), ...(castle.snow && { snow: castle.snow }),
+      bell: castle.bell, ring: castle.ring, markY: castle.markY,
       yard: castle.yard, build: castle.build, entry: castle.entry,
       ...battle,
     };

@@ -171,8 +171,8 @@ export interface Scenario {
   fixed?: true;
   /** structures outside the build grid, including arches over the gates */
   scenery?: Box[];
-  /** the country around it: cliffs on both sides, or sea */
-  land?: 'gorge' | 'sea';
+  /** the country around it: cliffs on both sides, sea, or a glacier, where every stone is a block of ice */
+  land?: 'gorge' | 'sea' | 'ice';
   /** snow lies on the ground and keeps falling */
   snow?: true;
   /** Soldiers can be sent about during the battle, alone or in formation. */

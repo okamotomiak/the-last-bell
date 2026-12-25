@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { attackCost, CREW, defenseCost, headcount, ENEMY, readDesign, readSiege, SIEGE0, siegeScenario, TROOPS } from '../src/game/siege.ts';
 import { MACHINE_COST, TROOP_COST } from '../src/sim/armies.ts';
-import { CASTLES } from '../src/sim/challenges/castles.ts';
+import { FORTS } from '../src/sim/challenges/castles.ts';
 import { cost, defenderCount, lockedCastle, runError, unitError, UNIT_SPEC } from '../src/sim/model.ts';
 import { COMPANIES, HELPERS, isRaiderKind, sandboxPrice } from '../src/sim/roster.ts';
 import { Simulation } from '../src/sim/sim.ts';
@@ -37,9 +37,9 @@ test('Unrecognized locations fall back to the original yard', () => {
   assert.equal(siegeScenario(readSiege({location:'yard'})).fixed, undefined);
 });
 
-for (const location of ['narrows', 'lantern'] as const) {
+for (const location of ['narrows', 'lantern', 'frost'] as const) {
   test('Sandbox at ' + location + ' preserves the fort, custom siege and editable defenses', t => {
-    const original = CASTLES[location];
+    const original = FORTS[location];
     const siege = readSiege({ ...SIEGE0, location, people: { knight: 3 }, waves: 2, large:true, shape:'stair', moat:true });
     const s = siegeScenario(siege), b = s.starter;
     assert.equal(s.id, 'sandbox');
@@ -48,7 +48,7 @@ for (const location of ['narrows', 'lantern'] as const) {
     assert.equal(s.objective, false);
     assert.equal(s.terrain, original.terrain);
     assert.deepEqual(s.bell, original.bell);
-    assert.equal(s.moats?.length ?? 0, 0);
+    assert.equal(s.moats?.length ?? 0, original.moats?.length ?? 0);
     assert.equal(lockedCastle(s), false);
     assert.ok(lockedCastle(original) && original.starter.pieces.every(p => p.fixed));
     assert.ok(b.pieces.every(p => !p.fixed));
@@ -98,7 +98,7 @@ for (const location of ['yard', 'narrows', 'lantern'] as const) test('Relief kni
 });
 
 test('both castle rosters count mounted pairs and bat swarms by bodies but price them per purchase', () => {
-  for (const location of ['narrows', 'lantern'] as const) {
+  for (const location of ['narrows', 'lantern', 'frost'] as const) {
     const siege = readSiege({location, people: { griffinKnight: 2, mountedArcher: 2, batSwarm: 60 },
       waves: 3, engines: [{ type: 'catapult', at: 0 }] });
     // Four mounted pairs + two crew leave room for exactly 46 five-bat swarms.

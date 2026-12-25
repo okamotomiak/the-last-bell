@@ -1,7 +1,7 @@
 // The map, Rapier and replay use the same numbered stones. A bearing is the
 // fraction of the stone's bed resting on a particular stone in the row below.
 import { bottom, top, type Bay } from './masonry.ts';
-import type { Box, V3 } from './model.ts';
+import type { Box, Scenario, V3 } from './model.ts';
 import { hash } from './math.ts';
 
 export interface Ashlar {
@@ -145,10 +145,14 @@ export function stones(b: Bay): Ashlar[] {
   return out;
 }
 
-export const stoneColor = (sea: boolean, index: number, key: number) =>
-  (sea ? ['#c9b48f', '#bda782', '#d3c09c', '#b49e7b'] : ['#8e8d88', '#9a9890', '#84847f', '#a19d92'])[
-    Math.floor(hash(index * 31, key) * 4)
-  ];
+/** The colours of the cut stone in each country. */
+export const STONE: Record<NonNullable<Scenario['land']>, string[]> = {
+  gorge: ['#8e8d88', '#9a9890', '#84847f', '#a19d92'],
+  sea: ['#c9b48f', '#bda782', '#d3c09c', '#b49e7b'],
+  ice: ['#a9cfe2', '#93bfd8', '#bcdcea', '#83b2cf'],
+};
+export const stoneColor = (land: Scenario['land'], index: number, key: number) =>
+  STONE[land ?? 'gorge'][Math.floor(hash(index * 31, key) * 4)];
 
 export function stoneBox(o: Ashlar): Box {
   const [w, h, d] = o.dims,

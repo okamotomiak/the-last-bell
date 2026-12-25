@@ -164,7 +164,7 @@ export function roadsides(s: Scenario, high: boolean, crag?: BufferGeometry): Pl
 /** Undergrowth for every yard outside the campaign: along both sides, at the foot of its ledges and on its moat banks. */
 export function yardEdges(s: Scenario, high: boolean): Planting[] {
   const out: Planting[] = [], y = s.yard;
-  if (chapter(s.id) || s.land === 'sea') return out;
+  if (chapter(s.id) || s.land === 'sea' || s.land === 'ice') return out;
   let seed = 13;
   const rand = () => hash(s.seed, ++seed);
   const clump = (x: number, z: number, spread: number, count: number, size: number, species: number[]) => {
@@ -200,7 +200,7 @@ export function yardGrass(s: Scenario, high: boolean, path: (z: number) => numbe
   const n = chapter(s.id),
     out: Tuft[] = [];
   const blade = placeOf(s)?.blade;
-  if (s.land === 'sea') return out;
+  if (s.land === 'sea' || s.land === 'ice') return out;
   // Sow a wide castle yard more thinly, so it costs about the same as a small one.
   const step = (high ? 0.258 : 0.414) * Math.max(1, Math.sqrt(((s.yard.x1 - s.yard.x0) * (s.yard.z1 - s.yard.z0)) / 600));
   let seed = 100;

@@ -6,6 +6,7 @@ import { chapter } from '../../sim/campaign.ts';
 import { inRect, type Box, type Rect, type Scenario, type V3 } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
 import { cone, courses, gable, glow, house, merlons, paved, pennant, slit } from './castle.ts';
+import { FROSTHARBOR } from './glacier.ts';
 import { COL, Kit } from './shapes.ts';
 
 export interface Tones { grass: string; dry: string; dirt: string; path: string; rock: string; warm: string; mud: string }
@@ -266,7 +267,7 @@ const PLACES: Record<number, Place> = {
   },
 };
 
-export const placeOf = (s: Scenario): Place | undefined => PLACES[chapter(s.id)];
+export const placeOf = (s: Scenario): Place | undefined => (s.land === 'ice' ? FROSTHARBOR : PLACES[chapter(s.id)]);
 /** The yard with its river running on past both edges. Only for drawing. */
 export function beyond(s: Scenario): Scenario {
   const r = placeOf(s)?.river, y = s.yard; if (!r) return s;

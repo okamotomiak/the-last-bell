@@ -1,4 +1,11 @@
 import type { Rect } from '../sim/model.ts';
+import { hash } from '../sim/math.ts';
+
+/** Where the ice shelf before Frostharbor breaks off into the bay. */
+export function iceFront(x: number) {
+  const at = (w: number, s: number) => { const i = Math.floor(x / w), t = x / w - i, u = t * t * (3 - 2 * t); return hash(i, s) * (1 - u) + hash(i + 1, s) * u; };
+  return 47.5 + 7 * at(13, 5) + 2 * at(3.1, 6) + 0.05 * Math.abs(x);
+}
 
 /** Visual surf line, in metres from the rocky shelves. The raised approach
  * through the bay and the far headland interrupt the open coast. */

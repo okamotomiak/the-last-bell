@@ -4,12 +4,14 @@ import type { Box, Scenario, V3 } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
 import { bays, permanent, remaining, type Bay } from '../../sim/masonry.ts';
 import type { SimEvent } from '../../sim/tune.ts';
-import { stones, joint, stoneColor, type Ashlar } from '../../sim/ashlar.ts';
+import { STONE, stones, joint, stoneColor, type Ashlar } from '../../sim/ashlar.ts';
 import type { Stonewatch } from './stonewatch.ts';
 import { Batch, pen } from './batch.ts';
+import type { Surf } from './material.ts';
+import { frostHouse, frostRoof } from './frost.ts';
 import { COL, Kit, stoneGeo, ringStoneGeo } from './shapes.ts';
 
-const STONE = { gorge: ['#8e8d88', '#9a9890', '#84847f', '#a19d92'], sea: ['#c9b48f', '#bda782', '#d3c09c', '#b49e7b'] }, MORTAR = { gorge: '#5c5b57', sea: '#8b7757' };
+const MORTAR = { gorge: '#5c5b57', sea: '#8b7757', ice: '#5f93b3' };
 type P = number[];
 /** A wall of cut stones from corner o along u (w metres) and up h, facing the way u cross up points. */
 export function courses(k: Kit, o: V3, u: [number, number], w: number, h: number, cols: string[], seed: number, size = 1) {
@@ -33,8 +35,8 @@ export const merlons = (k: Kit, x0: number, x1: number, z0: number, z1: number, 
 };
 export const slit = (k: Kit, x: number, y: number, z: number, yaw: number, h = 0.9) => k.box(0.16, h, 0.12, { c: '#191613', at: [x, y, z], r: [0, yaw, 0] }, 0.01);
 export const glow = (k: Kit, x: number, y: number, z: number, w: number, h: number, d: number) => k.box(w, h, d, { s: 'lamp', c: '#ffb04a', at: [x, y, z] }, 0.01);
-export const cone = (k: Kit, x: number, y: number, z: number, r: number, h: number, c: string, n = 12) => {
-  const tiers = 6; for (let j = 0; j < tiers; j++) { const f = 1 - j / tiers, e = 1 - (j + 1) / tiers; k.geo(new THREE.CylinderGeometry(r * e + (e ? 0.02 : 0), r * f + 0.07, h / tiers, n, 1, true), { c: new THREE.Color(c).multiplyScalar(0.88 + (j % 2) * 0.16).getStyle(), at: [x, y + (h * (j + 0.5)) / tiers, z], r: [0, j * 0.26, 0] }); }
+export const cone = (k: Kit, x: number, y: number, z: number, r: number, h: number, c: string, n = 12, s: Surf = 'plain') => {
+  const tiers = 6; for (let j = 0; j < tiers; j++) { const f = 1 - j / tiers, e = 1 - (j + 1) / tiers; k.geo(new THREE.CylinderGeometry(r * e + (e ? 0.02 : 0), r * f + 0.07, h / tiers, n, 1, true), { s, c: new THREE.Color(c).multiplyScalar(0.88 + (j % 2) * 0.16).getStyle(), at: [x, y + (h * (j + 0.5)) / tiers, z], r: [0, j * 0.26, 0] }); }
   k.geo(new THREE.CircleGeometry(r, n).rotateX(Math.PI / 2), { c: '#2c2620', at: [x, y, z] }).ball(0.09, { s: 'bronze', c: COL.bronze, at: [x, y + h + 0.06, z] }, 0);
 };
 export const pennant = (k: Kit, x: number, y: number, z: number, h: number, c = COL.verd) => { k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, y + h / 2, z] }); for (const s of [1, -1]) { const p: P[] = [[x, y + h - 0.1, z], [x, y + h - 0.95, z], [x + 1.5, y + h - 0.5, z + 0.25]]; k.raw(s > 0 ? p : p.reverse(), { c }); } };
@@ -143,7 +145,7 @@ function draw(k: Kit, s: Scenario, t: Box, i: number, broken = false) {
         if (h > 0.1) k.box(w - 0.04, h, Math.min(0.6, t.h[2] * 1.8), { s: 'stone', c: cols[j % cols.length], at: [x0 + (j + 0.5) * w, top + h / 2, z1 - 0.3] }, 0.04);
       }
     }
-    else if (t.as === 'house') house(k, t, cols, i, lit); else if (t.as === 'arch') arch(k, t, cols); else if (t.as === 'step') return; else if (t.as === 'spire') spire(k, t, cols, core, lit);
+    else if (t.as === 'house') (land === 'ice' ? frostHouse(k, t, i) : house(k, t, cols, i, lit)); else if (t.as === 'arch') arch(k, t, cols); else if (t.as === 'step') return; else if (t.as === 'spire') spire(k, t, cols, core, lit);
     else { if (t.as === 'court' || t.as === 'wall') { k.box(t.h[0] * 2, t.h[1] * 2, t.h[2] * 2, { s: 'stone', c: core, at: t.c }, 0.01); courses(k, [x0, t.c[1] - t.h[1], z1], [1, 0], x1 - x0, t.h[1] * 2, cols, i); courses(k, [x1, t.c[1] - t.h[1], z1], [0, -1], z1 - z0, t.h[1] * 2, cols, i + 1); courses(k, [x0, t.c[1] - t.h[1], z0], [0, 1], z1 - z0, t.h[1] * 2, cols, i + 2); if (t.as === 'wall' || land === 'sea') courses(k, [x1, t.c[1] - t.h[1], z0], [-1, 0], x1 - x0, t.h[1] * 2, cols, i + 3); } else shell(k, t, cols, core, i); paved(k, t, cols, i, t.as === 'court' ? 1.5 : 1); if (t.as === 'parapet') merlons(k, x0, x1, z0, z1, top, cols, t.h[1] > 1 ? 0.62 : 0.3); }
 }
 
@@ -158,7 +160,7 @@ function details(k: Kit, s: Scenario, b: Bay, blocks: Ashlar[], roofLost: boolea
     first = b.source[0],
     sea = s.land === 'sea';
   if (t.roof && !roofLost) {
-    if (b.kind === 'tower') cone(k, x, b.crown + 1.84, z, a + 0.24, a * 2.35 + 1, t.roof);
+    if (b.kind === 'tower') s.land === 'ice' ? frostRoof(k, x, b.crown + 1.84, z, a + 0.24, a * 3.3 + 1, t.roof) : cone(k, x, b.crown + 1.84, z, a + 0.24, a * 2.35 + 1, t.roof);
     if (b.kind === 'abbey') gable(k, x, b.crown, z, a * 2, d * 2, d * 1.3, t.roof, true, b.seed);
   }
   const roofEnd = k.vertices;
@@ -260,7 +262,8 @@ export class CastleView {
   clad(coat?: THREE.Material) { this.coat = coat; if (coat) this.rectangular.mesh.material = this.radial.mesh.material = this.trim.mesh.material = coat; }
 
   installKit(kit: import('./retinue.ts').Retinue) {
-    if (this.skins.size) return;
+    // The timber and slate of the usual models do not belong on the ice, which has houses and roofs of its own.
+    if (this.skins.size || this.s.land === 'ice') return;
     // Towers and battlements keep the stone of the walls. Stairs and arches are laid stone by stone, see `dressed`.
     for (const key of ['portal', 'spire', 'house', 'abbey', 'roof']) {
       const model = kit.get('castle_' + key);
@@ -340,21 +343,21 @@ export class CastleView {
         if (loose.has(o.key) || (state && !state.loose && o.c[1] > state.height && state.height < bay.crown)) continue;
         pen.seed = hash(bay.index, o.key);
         pen.wear = wear.get(o.key) ?? 0;
-        pen.tint(tint.set(stoneColor(this.s.land === 'sea', bay.index, o.key)), 1 - pen.wear * 0.56);
+        pen.tint(tint.set(stoneColor(this.s.land, bay.index, o.key)), 1 - pen.wear * 0.56);
         m.compose(p.set(...o.c), q.setFromAxisAngle(up, o.yaw), d.set(...o.dims).addScalar(-joint));
         if (o.role !== 'merlon' || o.dims[1] < 1) { (o.role === 'ring' ? this.radial : this.rectangular).put(m); continue; }
         // the tall piers under a roof are built up in courses
         const n = Math.round(o.dims[1] / 0.62), h = o.dims[1] / n;
         for (let i = 0; i < n; i++) {
           pen.seed = hash(bay.index + i * 17, o.key);
-          pen.tint(tint.set(stoneColor(this.s.land === 'sea', bay.index + i, o.key)), 1 - pen.wear * 0.56);
+          pen.tint(tint.set(stoneColor(this.s.land, bay.index + i, o.key)), 1 - pen.wear * 0.56);
           (i ? this.trim : this.rectangular).put(m.compose(p.set(o.c[0], o.c[1] + (i - (n - 1) / 2) * h, o.c[2]), q, d.set(o.dims[0], h, o.dims[2]).addScalar(-joint)));
         }
       }
       if (cut.length && (!state || state.height >= bay.crown)) for (const o of cut) {
         pen.seed = hash(bay.index, o.key + 300);
         pen.wear = Math.min(1, state?.wear ?? 0);
-        pen.tint(tint.set(stoneColor(this.s.land === 'sea', bay.index, o.key)), 1 - pen.wear * 0.56);
+        pen.tint(tint.set(stoneColor(this.s.land, bay.index, o.key)), 1 - pen.wear * 0.56);
         this.trim.put(m.compose(p.set(...o.c), q.setFromAxisAngle(ahead, o.roll), d.set(...o.dims).addScalar(-joint)));
       }
     }

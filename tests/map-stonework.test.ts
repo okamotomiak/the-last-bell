@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CastleView, archStones, stairStones } from '../src/game/view/castle.ts';
 import { cragFront, crags } from '../src/game/view/crags.ts';
-import { CASTLES } from '../src/sim/challenges/castles.ts';
+import { FORTS } from '../src/sim/challenges/castles.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { bays } from '../src/sim/masonry.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
 
-for (const [id, s] of Object.entries(CASTLES)) {
+for (const [id, s] of Object.entries(FORTS)) {
   test(`${id}: every step is a level tread at the height people walk on, with stone below it down to the ground`, () => {
     const flights = bays(s).filter(b => b.kind === 'step'); assert.ok(flights.length);
     for (const b of flights) {
