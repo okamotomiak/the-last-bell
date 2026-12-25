@@ -1,7 +1,8 @@
 // Three beats of the fight of a bear and a warg (the clinch, the throw and the last hold) as they were packed have the two inside each other. Here is by how much each is moved and bent there, so that they
 // touch instead: the coats meet, a head goes past the other's neck, a paw lies on what it holds, and the one below lies on the grass. By row of the long fight, so the beats and their ticks stay as they are.
-import { Quaternion, Vector3 } from 'three';
+import { MathUtils, Quaternion, Vector3 } from 'three';
 
+const { smoothstep: s, clamp } = MathUtils;
 /** Rows between two sets of moves, how many numbers are in a set, how many of them are the warg's, and what the warg turns besides its whole body. */
 const EVERY = 3, ALL = 76, WARG = 54, BENT = ['spine1', 'pelvis', 'chest', 'neck1', 'neck2', 'head', 'upperL', 'foreL', 'upperR', 'foreR', 'thighL', 'shinL', 'hockL', 'thighR', 'shinR', 'hockR'];
 /** A set: for the warg where to and which way round it goes and what each of BENT is turned by; for the bear the same with hips, chest, neck and head, then its forepaws and the jaw. */
@@ -12,16 +13,37 @@ const BEATS: { from: number; to: number; n: number; moves: string; is?: Int8Arra
   { from: 1905, to: 2064, n: 36, moves: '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' },
 /* end */
 ];
-/** The same beats at the pace they are shown: the row to draw where the fight has come to one. Thrown down, the warg is swung round by the paw on its shoulder in twice the time.
+/** The same beats at the pace they are shown: the row to draw where the fight has come to one. It is thrown a little faster than it was, so that its shoulders strike the ground on the tick the blow lands, and then swung round by the paw on them in twice the time.
     At the end the jaws stay shut on it for a moment, and only then the bear lets go. What the fight itself reckons with is where it was at all blows, and at the end of each beat but for where the bear has its nose. */
-const PACE = [[1364, 1364, 1], [1368, 1367, .6], [1390, 1380.5, .55], [1398, 1385, .5], [1974.2, 1974.2, 1], [1979, 1976, .15], [1990, 1977.5, .35], [2018, 2018, 1]];
+const PACE = [[1343, 1343, 1], [1359, 1362.6, 1.3], [1363, 1364.9, .4], [1368, 1367, .6], [1390, 1380.5, .55], [1398, 1385, .5], [1974.2, 1974.2, 1], [1979, 1976, .15], [1990, 1977.5, .35], [2018, 2018, 1]];
 export function paced(row: number) {
-  const i = PACE.findIndex((p, i) => row >= p[0] && row < PACE[i + 1]?.[0]); if (i < 0 || i === 3) return row; const [x, a, m] = PACE[i], [y, b, n] = PACE[i + 1], w = y - x, u = (row - x) / w, v = u * u, z = v * u; return (2 * z - 3 * v + 1) * a + (z - 2 * v + u) * w * m + (3 * v - 2 * z) * b + (z - v) * w * n;
+  const i = PACE.findIndex((p, i) => row >= p[0] && row < PACE[i + 1]?.[0]); if (i < 0 || PACE[i][0] === 1398) return row; const [x, a, m] = PACE[i], [y, b, n] = PACE[i + 1], w = y - x, u = (row - x) / w, v = u * u, z = v * u; return (2 * z - 3 * v + 1) * a + (z - 2 * v + u) * w * m + (3 * v - 2 * z) * b + (z - v) * w * n;
 }
-/** How far the bear has its head swung aside with the warg in its teeth, in radians, where the fight has come to a row: right after the last bite, ever less. */
-export const shaken = (row: number) => { const u = (row - 1975.5) / 15.5; return u > 0 && u < 1 ? .34 * Math.sin(u * 2.5 * 2 * Math.PI) * Math.min(1, u * 6) * (1 - u * u) : 0; };
+/** How far the bear has its head swung aside with the warg in its teeth, in radians, where the fight has come to a row: right after each of the three bites of the last hold, ever less. From which row, for how many, how far and how often. */
+const SHAKES = [[1921.5, 9, .2, 1.5], [1946.5, 10.5, .28, 2], [1975.5, 15.5, .34, 2.5]];
+export const shaken = (row: number) => { for (const [from, n, far, times] of SHAKES) { const u = (row - from) / n; if (u > 0 && u < 1) return far * Math.sin(u * times * 2 * Math.PI) * Math.min(1, u * 6) * (1 - u * u); } return 0; };
+/** How far the bear bows its head besides, in radians: over the one it has thrown down, and back between the first bite and the second, to strike down with the teeth again. */
+const bowed = (row: number) => .55 * s(row, 1369, 1376) * +(row < 1398) - .6 * s(row, 1931, 1939) * (1 - s(row, 1942.5, 1946));
+/** Where the bear has it by the shoulders as it throws it, from the row it is off its feet to the one it lies at: the clip lets it fly round in a wide ring there. */
+const FROM = new Vector3(1.15, .63, -.154), TO = new Vector3(.773, .27, -.263), C = new Vector3(), P = new Vector3(), D = new Vector3();
+const whereIs = (j: number, parents: number[], link: Vector3[], place: Vector3, turns: Quaternion[], out: Vector3) => { out.set(0, 0, 0); for (; parents[j] >= 0; j = parents[j]) out.applyQuaternion(turns[j]).add(link[j]); return out.applyQuaternion(turns[0]).add(place); };
+/** Turns one joint and all beyond it by a turn seen from the yard. */
+const turnIn = (j: number, parents: number[], turns: Quaternion[], by: Quaternion) => { o.identity(); for (let i = parents[j]; i >= 0; i = parents[i]) o.premultiply(turns[i]); turns[j].premultiply(o).premultiply(by).premultiply(o.invert()); };
+/** The shoulders stay in the paws and the teeth of the bear and are slammed down, the haunches drag round over the grass after them. The hind legs and the tail stay as they were turned, or they would go into the ground. */
+function thrown(row: number, joints: string[], parents: number[], link: Vector3[], place: Vector3, turns: Quaternion[]) {
+  const k = s(row, 1350, 1355) * (1 - s(row, 1363.5, 1367)); if (!k) return; const down = Math.max(0, row - 1362.4), hop = Math.sin(Math.PI * Math.min(1, down / 2.6));
+  const where = (name: string, out: Vector3) => whereIs(joints.indexOf(name), parents, link, place, turns, out);
+  where('chest', C); D.lerpVectors(FROM, TO, s(row, 1352, 1363)); D.y = .63 + .12 * s(row, 1353, 1358) - .48 * clamp((row - 1359.4) / 3, 0, 1) ** 2 + .07 * hop; D.x += .2 * s(row, 1351, 1355) * (1 - s(row, 1356, 1361.5)) /* clear of the paw behind it */; place.addScaledVector(D.sub(C), k);
+  where('chest', C); where('pelvis', P).sub(C); const flat = Math.hypot(P.x, P.z), long = P.length(), low = .21 + .05 * hop - C.y; D.set(-P.z, 0, P.x).normalize(); q.setFromAxisAngle(D, (Math.atan2(P.y, flat) - Math.asin(clamp(low / long, -1, 1))) * -k); place.sub(C).applyQuaternion(q).add(C); turns[0].premultiply(q); q.invert();
+  for (const name of ['thighL', 'thighR', 'tail1']) turnIn(joints.indexOf(name), parents, turns, q);
+}
+/** On its back it holds its forelegs apart while the bear bites between them: straight up they would stand in the bear's face. */
+function parted(row: number, joints: string[], parents: number[], link: Vector3[], place: Vector3, turns: Quaternion[]) {
+  const k = s(row, 1914, 1920) * (1 - s(row, 1966, 1974)); if (!k) return; const at = (name: string, out: Vector3) => whereIs(joints.indexOf(name), parents, link, place, turns, out);
+  at('chest', C); D.copy(C).sub(at('pelvis', P)).normalize(); for (const [name, by] of [['upperL', .7], ['upperR', -.4]] as const) turnIn(joints.indexOf(name), parents, turns, q.setFromAxisAngle(D, by * k));
+}
 const unit = (c: number) => c < 3 || c >= WARG && c < WARG + 3 || c >= WARG + 15 && c < WARG + 21 ? .006 : c === WARG + 21 ? .012 : .014;
-const now = new Float64Array(ALL), q = new Quaternion(), r = new Quaternion(), o = new Quaternion(), v = new Vector3(), up = new Vector3(0, 1, 0);
+const now = new Float64Array(ALL), q = new Quaternion(), r = new Quaternion(), o = new Quaternion(), v = new Vector3(), up = new Vector3(0, 1, 0), side = new Vector3(1, 0, 0);
 /** The moves at a row, going smoothly from one set to the next, or nothing in the other beats. */
 function at(row: number) {
   const b = BEATS.find(b => row >= b.from && row < b.to); if (!b) return; const is = b.is ??= Int8Array.from(atob(b.moves), c => c.charCodeAt(0)), u = Math.min((row - b.from) / EVERY, b.n - 3) /* one that lies dead stays so */, i = Math.min(Math.floor(u), b.n - 4), f = u - i, g = 1 - f, w = [g * g * g / 6, (3 * f * f * f - 6 * f * f + 4) / 6, (-3 * f * f * f + 3 * f * f + 3 * f + 1) / 6, f * f * f / 6];
@@ -30,8 +52,8 @@ function at(row: number) {
 /** A turn told as an axis as long as its angle. */
 const turned = (m: Float64Array, c: number, out: Quaternion) => { const l = Math.hypot(m[c], m[c + 1], m[c + 2]), s = l ? Math.sin(l / 2) / l : 0; return out.set(m[c] * s, m[c + 1] * s, m[c + 2] * s, Math.cos(l / 2)); };
 /** Moves the warg of a row, before it is laid on its ground. */
-export function mendWarg(row: number, joints: string[], place: Vector3, turns: Quaternion[], swing = 0) {
-  const m = at(row); if (!m) return; place.x += m[0]; place.y += m[1]; place.z += m[2]; turns[0].premultiply(turned(m, 3, q)); BENT.forEach((name, k) => turns[joints.indexOf(name)].premultiply(turned(m, 6 + k * 3, q)));
+export function mendWarg(row: number, joints: string[], place: Vector3, turns: Quaternion[], swing: number, parents: number[], link: Vector3[]) {
+  const m = at(row); if (!m) return; place.x += m[0]; place.y += m[1]; place.z += m[2]; turns[0].premultiply(turned(m, 3, q)); BENT.forEach((name, k) => turns[joints.indexOf(name)].premultiply(turned(m, 6 + k * 3, q))); thrown(row, joints, parents, link, place, turns); parted(row, joints, parents, link, place, turns);
   // Shaken by the neck it swings about its own loins, and what hangs loose comes after.
   if (swing) { v.set(0, 0, -.47).applyQuaternion(turns[0]); place.add(v); q.setFromAxisAngle(up, swing * .85); place.sub(v.applyQuaternion(q)); turns[0].premultiply(q); }
 }
@@ -39,4 +61,5 @@ export function mendWarg(row: number, joints: string[], place: Vector3, turns: Q
 export function mendBear(row: number, a: Float64Array, swing = 0) {
   const m = at(row); if (!m) return; for (let c = 0; c < 3; c++) { a[c] += m[WARG + c]; a[20 + c] += m[WARG + 15 + c]; a[25 + c] += m[WARG + 18 + c]; } a[19] = Math.max(0, a[19] + m[WARG + 21]); q.identity();
   for (let k = 0; k < 4; k++) { q.multiply(turned(m, WARG + 3 + k * 3, r)); if (swing) q.premultiply(r.setFromAxisAngle(up, swing * [0, .35, .4, .35][k])); for (const c of k === 1 ? [7, 68, 72] : [3 + k * 4]) o.fromArray(a, c).premultiply(q).toArray(a, c); if (k === 1) for (const c of [40, 43]) v.fromArray(a, c).applyQuaternion(q).toArray(a, c); }
+  const bow = bowed(row); if (bow) for (const [c, w] of [[11, .5], [15, 1]]) o.fromArray(a, c).multiply(r.setFromAxisAngle(side, bow * w)).toArray(a, c);
 }

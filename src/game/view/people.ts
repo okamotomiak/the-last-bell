@@ -656,7 +656,7 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
   const buckle = f.maul || air || out ? 0 : Math.sin(PI * seg(t, 0, .42)), twitch = f.half ? 0 : Math.exp(-(((t - 1.05 - seed * .35) / .13) ** 2)) * Math.sin(t * 46);
   J[HY] -= .13 * buckle; { const has = f.flat ? 0 : 1 / 1.5, r = buckle * clamp(1 - J[RK] * has, 0, 1), l = buckle * clamp(1 - J[LK] * has, 0, 1); /* knees that are folded already fold no further */ J[RH] -= .62 * r; J[LH] -= .5 * l; J[RK] += 1.15 * r; J[LK] += .95 * l + .22 * twitch; } J[LH] -= .1 * twitch; J[RE] -= .3 * twitch;
   // thrown through the air they curl up and tumble. Whoever drops off a wall goes limp over the edge first
-  const fly = air ? 1 : f.landed === undefined ? 0 : a, tuck = fly * (f.flung ? (out ? .3 : 1) * seg(t, .06, .4) : .6 * seg(t, .35, .8));
+  const fly = air ? 1 : f.landed === undefined ? 0 : a, tuck = fly * (f.flung ? (out ? .3 : f.off ? .2 /* struck that hard he trails after his own hips */ : 1) * seg(t, .06, .4) : .6 * seg(t, .35, .8));
   // what hits him up there arches him before he goes
   if (drops) { const hit = seg(t, 0, .04) * (1 - seg(t, .12, .36)); /* on the very tick: chest thrown out, head snapped back, elbows flung */ J[TP] -= .85 * hit; J[HP] -= .7 * hit; J[RX] += 1.1 * hit; J[LX] += 1.1 * hit; J[RE] -= 1.2 * hit; J[LE] -= 1.2 * hit; }
   const wide = (1 - .55 * squash) * (1 - .5 * fly) * edge, limp = squash * seg(tick - f.tick, 0, 9);
@@ -829,7 +829,7 @@ function sling(w: Walk, goal: number, ticks: number, slow: number) {
 /** Slung further than this the shield lies on the back and the hand is on its way to it. Below that the hand has it, and pulls it round. */
 const FOUND = .72;
 /** Hauling a ladder down over a wall he sits back into it with bent knees. Set before the pose is taken from J. */
-function leans(g: number) { J[HY] -= .17 * g; J[TP] -= .3 * g; J[RH] -= .35 * g; J[LH] -= .15 * g; J[RK] += .6 * g; J[LK] += .45 * g; }
+function leans(g: number) { J[HY] -= .2 * g; J[TP] -= .42 * g; J[RH] -= .42 * g; J[LH] -= .15 * g; J[RK] += .7 * g; J[LK] += .5 * g; }
 /** While a man takes hold of a ladder, the shield is as far round on to his back as the ladder's own count has it, which a jump or a rewind finds again. */
 function hauls(w: Walk, hold: Hold) {
   if (hold.taken < SLING && w.slung < 1) w.slung = hold.taken / SLING;
@@ -1212,6 +1212,12 @@ export const buildOf = (type: string, seed: number, scale: number) => (((type ==
 const HATS = new Set<Shape>(['helm', 'kettle', 'greatHelm', 'plume', 'cap', 'straw']);
 const RED = new THREE.Color('#6d0f0d'), CLOT = new THREE.Color('#3d0706'), DRY = new THREE.Color('#5a0f0d'), CHAR = new THREE.Color('#2b211c');
 const DV = new THREE.Vector3(), PW = new THREE.Vector3(), SV = new THREE.Vector3(), QW = new THREE.Quaternion(), YUP = new THREE.Vector3(0, 1, 0), ZF = new THREE.Vector3(0, 0, 1), EW = new THREE.Euler(), NONE: readonly Wound[] = [];
+/** Somebody who came down off a wall in one piece. */
+const fell = (f: Fate) => f.landed !== undefined && !f.maul && !f.flung && !f.flat && !parted(f);
+/** A club gives him no time to sag, nor does what knocks him off a wall. */
+const sudden = (f: Fate) => f.flung && !f.hung || fell(f);
+/** How a round shield sits on the hand that holds it. */
+const STRAPPED = new THREE.Matrix4().compose(new THREE.Vector3(.06, .04, -.05), new THREE.Quaternion(.292, .795, .431, .312).normalize(), new THREE.Vector3(1, 1, 1));
 const R0 = new THREE.Matrix4(), PV = new THREE.Matrix4(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), HR = new THREE.Matrix4(), HL = new THREE.Matrix4(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), O = new THREE.Vector3();
 const SH = new THREE.Matrix4(), GM = new THREE.Matrix4(), INV = new THREE.Matrix4(), BA = new THREE.Matrix4(), BB = new THREE.Matrix4(), T = new THREE.Vector3(), H = new THREE.Vector3(), B1 = new THREE.Vector3(), B2 = new THREE.Vector3(), B3 = new THREE.Vector3(), XA = new THREE.Vector3(1, 0, 0), UA = 0.27, FA = 0.255, H1 = new THREE.Vector3(), BASE = new THREE.Vector3();
 /** Bends an arm so the hand gets to t, in the frame of the chest. s is the side. Writes the upper arm into out and returns the bend of the elbow. */
@@ -1672,7 +1678,7 @@ export class PeopleArt {
   }
   /** A head rolls on over the ground about its own middle, and an arm turns until its elbow bends along the ground: any other way the hand sticks up. */
   private settles(out: THREE.Matrix4, f: Fate, up: number, K: number) {
-    if (f.off?.startsWith('arm')) return out.multiply(M3.makeRotationY((f.off === 'armR' ? -PI : PI) / 2 * ease((this.tick - f.tick) / 36)));
+    if (f.off?.startsWith('arm')) return out.multiply(M3.makeRotationY((f.off === 'armR' ? -PI : PI) / 2 * ease((this.tick - (f.gone ?? f.tick)) / 36)));
     if (f.burst) return this.rocks(out, f, up, K);
     if (f.off !== 'head') return out; const { a, rolls } = tossed(f, this.tick, up, K); if (!rolls) return out;
     V1.set(0, .12, 0).applyMatrix4(out); return out.premultiply(M3.makeTranslation(-V1.x, -V1.y, -V1.z)).premultiply(M3.makeRotationAxis(V2.set(Math.cos(a), 0, -Math.sin(a)), -rolls)).premultiply(M3.makeTranslation(V1.x, V1.y, V1.z));
@@ -1713,7 +1719,7 @@ export class PeopleArt {
   private letGo(at: THREE.Matrix4, f: Fate, K: number, i: number, lay: number, roll: number, spin: number, gone = 1) {
     f = f.whole ?? f; // it left the hands at the blow, whatever came off later
     // whoever drops from a height keeps hold of it until they hit the ground
-    const falls = f.landed !== undefined && !f.maul && !f.flung && !f.flat && !parted(f); if (falls && this.tick < f.landed!) return;
+    const falls = fell(f); if (falls && this.tick < f.landed!) return;
     const reels = !falls && !f.maul && !f.flat && !f.flung && !parted(f) && f.neck! > f.tick + 20; if (reels && !f.gives) return; // nor does one who is still on his feet let go
     LET.tick = falls ? f.landed! : f.maul ? f.maul.from : reels ? f.neck! : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : reels ? f.gives : f.at; LET.moats = f.moats; LET.walls = f.walls; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung; LET.half = f.half; LET.hung = f.hung; LET.burst = f.burst; LET.slow = f.slow;
     // a warg's head comes in under the shield and knocks it up and out of its way
@@ -1725,9 +1731,9 @@ export class PeopleArt {
   }
   /** What was knocked out of his hand while he lives, and how much of it is still on the ground. */ lost?: Lost;
   /** What a dead man held falls beside him, unless he had lost it before. */
-  private disarmed(L: (typeof look)[string], fate: Fate, K: number) {
+  private disarmed(L: (typeof look)[string], fate: Fate, K: number, slung: number) {
     if (!this.lost) this.letGo(L.bow ? HL : HR, fate, K, 71, 0, long(L), 0);
-    if (L.shield) this.letGo(SH, fate, K, 33, PI / 2, 0, 1);
+    if (L.shield) { if (!slung && fell(fate)) SH.copy(HL).multiply(STRAPPED); /* it hangs on his forearm all the way down, wherever that goes */ this.letGo(SH, fate, K, 33, PI / 2, 0, 1); }
   }
   /** Bits of whoever it was, thrown wide and left lying. */
   private chunks(w: Fate, n: number, up = 1.1) {
@@ -2037,7 +2043,7 @@ export class PeopleArt {
       return;
     }
     const halved = apart && !!fate?.half;
-    this.ws = ws; const L = (type === 'villager' ? look[`folk${villagerIndex(seed)}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length && !fate, lost = !apart ? undefined : fate?.burst ? 'head' : fate?.off;
+    this.ws = ws; const L = (type === 'villager' ? look[`folk${villagerIndex(seed)}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length && !fate, lost = !apart || tick < fate!.gone! ? undefined : fate?.burst ? 'head' : fate?.off;
     const amp = clamp(speed / 1.6, 0, 1), K = (L.k ?? 1) * scale;
     if (code === ANIM.throw && type !== 'villager' && !lift) code = ANIM.move;
     const down = code === ANIM.down;
@@ -2150,7 +2156,7 @@ export class PeopleArt {
     const k = code===ANIM.vault || flips ? 1 : over ? mix(follow, 1, over.into) : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
       : down ? mix(follow, 1, seg(prog, .02, .18)) : this.low ? mix(1, follow, this.low.loose ?? 0) : follow;
     if ((carries || HANDY.has(type)) && P[GR] + P[GL] > 0) alike(P, GP, J);
-    const right = P[GR], left = P[GL], struck = under(fate), limps = fate?.flung && !fate.hung ? 3 /* a club gives him no time to sag */ : LIMP / struck;
+    const right = P[GR], left = P[GL], struck = under(fate), limps = fate && sudden(fate) ? 3 : LIMP / struck;
     if (down && w.stance.seen && tick) { const by = ease(prog * 60 / limps), was = w.stance.pose; for (let i = 0; i < N; i++) P[i] = mix(was[i], J[i], by); if (halved) halfStands(P, was, prog); }
     else for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     if (type === 'pikeman') heft(w, ticks / 60, w.fresh);
@@ -2546,7 +2552,7 @@ export class PeopleArt {
     if (lift?.held) this.inPalms(lift, prog, K);
     if (carries) this.lugs(carries, type, seed, w, K, j); else if (type === 'villager') this.tools(code, prog, seed, P, led && P[GL] > .4);
     if ((down || landed) && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, down ? landed : landed + landed * (1 - landed) * going(w, flop), (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K, down ? undefined : w.along);
-    if (fate && (apart || (m && tick >= m.from))) this.disarmed(L, fate, K);
+    if (fate && (apart || (m && tick >= m.from))) this.disarmed(L, fate, K, w.slung);
     const lying = this.maimed.find(l => l.off === 'armR'); if (lying && !fate) this.letGo(HR, lying, K, 71, 0, 0, 0); // its club goes with the arm
     const inGrip = led && P[GR] > (duel || down ? .001 : .4) && !free;
     if (inGrip && (P[GR] < .999 || w.gives) && FIGHTS.has(type) && L.right) {

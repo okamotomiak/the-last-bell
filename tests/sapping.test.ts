@@ -6,7 +6,7 @@ import { stage, type Man } from './reinforce.lab.ts';
 import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
 import { shoulders } from '../src/sim/layout.ts';
-import { SAP } from '../src/sim/sapping.ts';
+import { depth, ENTER, SAP } from '../src/sim/sapping.ts';
 
 const wall = (rows = 4) => D('timber', stones(rows, 0), 'mortar') as Blueprint;
 /** Rock on both sides, so that the wall closes the way. */
@@ -96,4 +96,12 @@ test('an engine they cannot hit does not keep them from the hole', () => {
 });
 test('they climb out of the mouth before the ground gives way, and the wall still falls', () => {
   const g = dig(wall(), [], 2); try { assert.ok(g.step(5000, () => g.men.every(u => u.mem.hidden)), g.told()); assert.ok(g.step(3000, () => g.men.every(u => !u.mem.hidden)), step(g)); assert.equal(step(g), 'dig under lit', 'out before the fall'); assert.ok(g.step(200, () => g.hole().done), step(g)); assert.match(step(g), /fall$/); } finally { g.free(); }
+});
+test('no stone is left hanging in the air over the pit', () => {
+  const g = dig(wall()); try { assert.ok(g.deep(), g.told()); const h = g.hole(); assert.ok(g.step(3000, () => h.fell !== undefined), step(g)); g.step(110);
+    const up = g.s.bodies.filter(b => b.kind === 'stone' && !b.gone && b.shifted && Math.hypot(g.s.pos(b)[0] - h.to[0], g.s.pos(b)[2] - h.to[2]) < 1.5 && g.s.pos(b)[1] > h.to[1] + 1.5); assert.equal(up.length, 0, up.map(b => b.id + ' ' + g.s.pos(b).map(k => k.toFixed(1))).join());
+  } finally { g.free(); }
+});
+test('the hole takes them in by steps and never lifts them', () => {
+  for (const first of [true, false]) { let was = depth(0, first); for (let t = 1; t <= (first ? SAP.down : ENTER.gone); t++) { const now = depth(t, first); assert.ok(now >= was - 1e-9 && now - was < .12, `${first} ${t}: ${was} to ${now}`); was = now; } assert.ok(was > 1.7, `${was}`); }
 });

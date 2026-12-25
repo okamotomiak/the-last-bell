@@ -176,7 +176,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   F[TR] = mix(F[TR], body[3] * .3 * coil, shows);
   F[HY] = low; F[HW] = -clamp((F[OW] + F[TY]) * .85, -1.15, 1.15); F[HP] = -F[TP] * .45;
   // Where it meets: the other's body, the face of the shield, or a blade half way.
-  const high = d.cleave ? d.cleave / k : (dog ? .56 : parried ? 1.36 : open ? d.foe === 'troll' ? 1.3 : spear ? 1.12 : 1.18 : shove ? 1.12 : 1.24) + d.height / k;
+  const high = d.cleave ? d.cleave / k : (dog ? .56 : parried ? 1.36 : open ? d.foe === 'troll' ? 1.3 : spear ? d.chop ? 1.32 /* the shoulder it takes the arm from */ : 1.12 : 1.18 : shove ? 1.12 : 1.24) + d.height / k;
   const goal = parried ? half : open ? 2 * half - (dog ? .3 : known?.result === 'evade' ? .34 : .06) : half + (shove ? 0 : .03);
   shoulder(met[1] * coil, bent(w, blow, met) + (spear ? 0 : .58 * dog), w.low + .05 + .19 * dog);
   let [pitch, yaw] = blow.lands; const past = w.board === 'tower' && blow.clip === 'thrust';
@@ -227,21 +227,12 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     else toward(back * (1 - seg(p, .8, 1)), -.42, 1.06, .02, -.75, .1, .3);
     return;
   }
-  if (spear && d.chop) {
-    // Up over the shoulder with the point behind him, held there a moment, and down through: the head of the spear is on the other's shoulder as the blow counts, and runs on past it
-    const up = seg(p, 0, .22), down = clamp((p - .42) / .13, 0, 1) ** 2 /* held up there, then down faster and faster */, reach = far - step + .04, past = seg(p, .55, .68), home = seg(p, .78, 1), top = 1.24 + d.height / k, hz = Math.max(.1, reach - .72), hy = top + .14;
-    const pt = mix(mix(mix(F[GP], -2.05, up), Math.atan2(hy - top, reach - hz), down), .85, past), x = mix(mix(F[GX], -.34, up), -.24, down), y = mix(mix(1.1, 1.8, up), mix(hy, 1.1, past), down), z = mix(mix(F[GZ], -.05, up), hz, down), sl = mix(F[GS], mix(.45, clamp(1.44 - Math.hypot(reach - hz, hy - top), .12, 1), down), up);
-    wield(x, y + Math.sin(pt) * sl, z - Math.cos(pt) * sl, pt, 0, 0); toward(home, F0[GX], F0[GY], F0[GZ], F0[GP], F0[GW], F0[GO]); F[GS] = mix(sl, F0[GS], home);
-    F[TP] += .35 * down * (1 - home) - .2 * up * (1 - down); F[HY] += .06 * down * (1 - home);
-    shield(shows * .8, .3, 1.02, .34, -.05, .6); // out of the way of the arm that swings
-    return;
-  }
   if (spear) {
     // The shaft runs through one line all the way: drawn back, driven in, drawn back out.
     const slide = clamp(1.44 - Math.hypot(hand[0], high - hand[1], far - step - hand[2]), .12, 1), drawn = back * (1 - go), driven = go * (1 - seg(p, .62, .82));
     const hx = mix(mix(F[GX], -.44, drawn), hand[0], driven), hy = mix(mix(1.03, 1.04, drawn), hand[1], driven), hz = mix(mix(.02, -.36, drawn), hand[2] + .08 * through, driven);
     // A shield stops the point short of him, but it still points at the man.
-    const eye = back * (1 - rest), pitchTo = clamp(-Math.atan2(high - hy, Math.max(.3, far - step - hz)), -.5, .4), yawTo = Math.atan2(-hx, Math.max(.2, (open ? far : 2 * half) - step - hz + .3 * (1 - driven)));
+    const eye = back * (1 - rest), pitchTo = clamp(-Math.atan2(high - hy, Math.max(.3, far - step - hz)), -.5, .4), yawTo = Math.atan2((d.chop ? -.23 : 0) - hx, Math.max(.2, (open ? far : 2 * half) - step - hz + .3 * (1 - driven)));
     const pt = mix(F[GP], pitchTo, eye), yw = mix(F[GW], yawTo, eye), sl = mix(F[GS], slide, eye);
     wield(hx - Math.sin(yw) * Math.cos(pt) * sl, hy + Math.sin(pt) * sl, hz - Math.cos(yw) * Math.cos(pt) * sl, pt, yw, 0); F[GS] = sl;
     shield(shows * .8, .24, 1 - .2 * dog, .42, -.05, .42); // low enough for the face to come forward over it

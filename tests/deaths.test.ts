@@ -17,7 +17,7 @@ const blow = (by: Partial<BodyMeta>, part: Wound['part']) => Array.from({ length
 
 test('a club and a rock are heard when they are seen to touch', () => {
   for (const f of blow({ kind: 'unit', type: 'troll' }, 'head')) { assert.deepEqual(cue(f, 'slam'), [0]); assert.equal(f.tick, 100); }
-  for (const f of blow({ kind: 'boulder' }, 'head')) { const all = cue(f, 'neck'); if (!all.length) continue; assert.deepEqual(all, [36], 'he stands on it, then the neck gives, once'); assert.ok(cue(f, 'knock').includes(0), 'and the knock on his head is heard as it lands'); }
+  for (const f of blow({ kind: 'boulder' }, 'head')) { const all = cue(f, 'neck'); if (!all.length) continue; assert.deepEqual(all, [42], 'he stands on it, then the neck gives, once'); assert.ok(cue(f, 'knock').includes(0), 'and the knock on his head is heard as it lands'); }
 });
 
 test('sword and shield leave on their own sides, along the blow', () => {

@@ -90,23 +90,23 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
     ground with the shins behind them, and from there he goes over without a stop: the back bends and the head hangs, the shoulders go ahead of the slow capsule the way it is tipping, and
     the knees stay where they are until he is nearly down. `first` is the thigh in ROW that goes first, `late` how long the legs still lock. */
 /** Seconds he is still on his feet after such a knock: when the second crack is heard, see fateOf in gore.ts. */
-export const HELD = 36 / 60;
+export const HELD = 42 / 60;
 /** How far such a knock has thrown him by then, in metres: off his feet at once, and caught in two steps. */
-export const reeled = (t: number) => .32 * (1 - Math.exp(-Math.max(0, t) * 11)) + .26 * seg(t, .2, .46);
+export const reeled = (t: number) => .32 * (1 - Math.exp(-Math.max(0, t) * 11)) + .26 * seg(t, .24, .58);
 /** Two steps: when the foot leaves the ground, when it is down again, and how far on that is. */
-const STEPS = [[.03, .2, .42], [.24, .44, .72]] as const;
+const STEPS = [[.03, .2, .42], [.3, .56, .72]] as const;
 /** The rock throws head and shoulders over away from it, `to` 1 for his left and -1 for his right, and he goes after them: the near foot catches him, the other comes past it, and there
     he stands and sways. A hand comes up to the side of his neck. It hardly gets there: the neck gives. */
 function stagger(t: number, k: number, to: number) {
-  if (k <= 0) return; const hit = seg(t, -.01, .05) * (1 - seg(t, .1, .36)), wild = seg(t, .02, .1) * (1 - seg(t, .26, .44)), hand = seg(t, .3, .5), sway = seg(t, .34, .46) * Math.sin((t - .34) * 9), gone = reeled(t);
+  if (k <= 0) return; const hit = seg(t, -.01, .05) * (1 - seg(t, .22, .6)), wild = seg(t, .02, .1) * (1 - seg(t, .26, .44)), hand = seg(t, .38, .6), sway = seg(t, .44, .56) * Math.sin((t - .44) * 9), gone = reeled(t);
   const set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
   set(TR, -to * (.62 * hit + .12 * wild + .09 * sway)); set(TY, to * (.55 * hit + .2 * wild)); set(TP, .3 * hit + .22 * wild + .05 * sway); set(HP, .1 * hit + .1 * hand); set(HW, 0);
   let dip = .05 * hit;
   STEPS.forEach(([up, down, at], i) => { const u = clamp((t - up) / (down - up), 0, 1), air = Math.sin(Math.PI * u), right = (to < 0) === !i, fore = clamp((at * u * u * (3 - 2 * u) - gone) / .84, -.6, .6), bend = .22 + 1.05 * air + .25 * wild;
     set(right ? RH : LH, -Math.asin(fore) - .5 * bend); set(right ? RK : LK, bend); set(right ? RA : LA, u < 1 ? .2 * air : clamp(Math.asin(fore) - .5 * bend, -.5, .5)); dip = Math.max(dip, .84 * (1 - Math.cos(fore)) * (1 - air) + .03); });
   set(HY, -dip);
-  // the free arm is flung up for balance, and only then feels for what hurts. What the other one holds swings out and down
-  set(LX, mix(-.2 - .9 * wild, -.95, hand)); set(LZ, mix(.3 + 1.15 * wild, .62, hand)); set(LE, mix(-.35, -2.3, hand)); set(LY, -.75 * hand);
+  // the free arm is thrown out low for balance, clear of what struck him, and only then feels for what hurts. What the other one holds swings out and down
+  set(LX, mix(.1 + .3 * wild, -.95, hand)); set(LZ, mix(.25 + .3 * wild, .62, hand)); set(LE, mix(-.35, -2.3, hand)); set(LY, -.75 * hand);
   set(RX, -.35 - .35 * wild); set(RZ, -.25 - .75 * wild); set(RE, -.45 - .3 * (1 - wild)); set(RY, 0);
 }
 function kneel(e: ArrayLike<number>, t: number, r: (i: number) => number, limp: boolean, late: number, first: number, upright: number) {
@@ -366,7 +366,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (type === 'necromancer' && !f?.flat && !f?.flung && !f?.half && !f?.maul) { for (const [s, name, vol, rate] of BELLMAN) { const at = e.tick + Math.round(s * HZ); if (at > a && at <= b) out.push({ e, name, vol, rate }); } continue; }
     const bare = bear && f?.off === 'head', at = f?.flat ? undefined : fallOf(r, who!, e.tick) ? e.tick + DOWN : lands(r, e.id, gore); if (at === undefined) continue;
     if (type === 'wyvern') { const down = wyvernDown(e.tick, at); if (down > a && down <= b) out.push({ e, name: 'beastfall', vol: 1.1, rate: 1 }); if (down + 10 > a && down + 10 <= b) out.push({ e, name: 'wingdrag', vol: .5, rate: 1 }); /* the upper wing slides down over it */ if (down + 20 > a && down + 20 <= b) out.push({ e, name: 'thud', vol: .22, rate: 1.15 }); /* the end of the tail comes down last */ continue; }
-    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it, of a man */ if (type === 'siegeGiant' && !mute) out.push({ e, name: 'topple', vol: 1.1 }, { e, name: 'beastfall', vol: .55, rate: .9 }); else out.push(type === 'siegeGiant' ? { e, name: 'topple', vol: 1.1 } : { e, name: fallOf(r, who!, e.tick) ? 'bodyfall' : big || mute || she || wild ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : type === 'batSwarm' ? .12 : .55, rate: big ? .7 : 1 }); }
+    if (at > a && at <= b && !(f?.fell && !f.flung && at > f.landed!) /* he has come down already, from a wall, and that was heard */) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at + HELD * HZ /* the knock had the wind out of him, even if the neck only gives as he lands */); /* the sound of a fall has a gasp in it, of a man */ if (type === 'siegeGiant' && !mute) out.push({ e, name: 'topple', vol: 1.1 }, { e, name: 'beastfall', vol: .55, rate: .9 }); else out.push(type === 'siegeGiant' ? { e, name: 'topple', vol: 1.1 } : { e, name: fallOf(r, who!, e.tick) ? 'bodyfall' : big || mute || she || wild ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : type === 'batSwarm' ? .12 : .55, rate: big ? .7 : 1 }); }
     const off = !f?.flat && fallOf(r, who!, e.tick); if (off) for (const [t, name, vol, rate] of [[13, 'whinny', .55, 1], [bowDown(off), 'bowdrop', type === 'mountedArcher' ? .4 : 0, 1], [100, 'snort', .42, 1]] as const) if (vol && e.tick + t > a && e.tick + t <= b) out.push({ e, name, vol, rate });
     if (bear && !bare && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
@@ -416,7 +416,7 @@ export function strewn(e: ArrayLike<number>, f: Fate, tick: number) {
   // and whoever a club takes is folded round it on the tick it lands: trunk and head whip over it, arms and legs are left behind, stretched at it
   if (f.flung && !f.hung && f.off !== 'head' && !f.burst) { const u = tick - f.tick, k = seg(u, -1, 1) * (1 - seg(u, 9, 26)), way = Math.cos(f.yaw) < 0 ? 1 : -1; for (const [i, v] of [[TP, .85 * way], [HP, .7 * way], [TR, .25], [RX, -1.7], [LX, -2.1], [RZ, -.5], [LZ, .8], [RE, -.3], [LE, -.6], [RH, -1.25], [LH, -.7], [RK, .5], [LK, 1.1]]) J[i] = mix(J[i], v, k); }
   // and whoever a club sent flying has nothing left that could hold a leg up off the ground: one lies out straight, the other is bent back under him the wrong way
-  if (f.flung && !f.hung && f.off !== 'head' && f.landed !== undefined) { const down = seg(tick - f.landed, 0, 8); if (down > 0) { J[RH] = mix(J[RH], -.15, down); J[RK] = mix(J[RK], .1, down); J[LH] = mix(J[LH], .05, down); J[LK] = mix(J[LK], -1.2, down); J[f.off === 'armR' ? LX : RX] = mix(J[f.off === 'armR' ? LX : RX], -2.5, down); J[f.off === 'armR' ? LZ : RZ] = mix(J[f.off === 'armR' ? LZ : RZ], f.off === 'armR' ? 1 : -1, down); } }
+  if (f.flung && !f.hung && f.off !== 'head' && f.landed !== undefined) { const down = seg(tick - f.landed, 0, 8); if (down > 0) { for (const [i, v] of [[TP, 0], [TR, .12], [HP, 0], [RH, -.04], [RK, .1], [LH, 0], [LK, -.3]]) J[i] = mix(J[i], v, down); J[f.off === 'armR' ? LX : RX] = mix(J[f.off === 'armR' ? LX : RX], -2.5, down); J[f.off === 'armR' ? LZ : RZ] = mix(J[f.off === 'armR' ? LZ : RZ], f.off === 'armR' ? 1 : -1, down); } }
   if (!f.hung) return; const land = f.landed ?? f.tick + HURLED, k = seg(tick - f.tick, 1, 11) * (1 - seg(tick, land, land + 26)), lies = seg(tick, land - 6, land + 6) * (1 - seg(tick, land + 50, land + 90)), prone = -.3 * clamp(-e[9], 0, 1);
   for (const [i, v] of STREWN()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v + .12 * Math.sin(tick * .3 + i), .85 * k);
   for (const [thigh, shin] of [[RH, RK], [LH, LK]]) { J[thigh] = mix(J[thigh], prone + clamp(J[thigh], -.1, 0), lies); J[shin] = mix(J[shin], Math.min(J[shin], .12), lies); }

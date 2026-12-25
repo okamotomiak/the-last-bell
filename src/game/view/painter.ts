@@ -292,7 +292,7 @@ export class Painter {
     const by = r.bodies[slot].type === 'pikeman' ? leaves(r, slot, tick) : 1; if (by < 1) { NEAR.copy(V); FACED.copy(Q); } faceOpponent(d, Q, V); if (by < 1) { V.lerp(NEAR, 1 - by); Q.slerp(FACED, 1 - by); } d.enters = by; if (this.idx) driven(r, this.idx, d, slot, tick, V);
     const hit = d.lands, comes = d.comes, cut = (e?: typeof hit) => this.people.gore && e ? cleft(fateAt(r, r.bodies[e.to].id, Math.max(tick, e.tick)), e.tick) : undefined;
     d.cleave = cut(hit); d.cut = d.since! < RUNS_ON && code !== ANIM.sweep && !THRUSTS.has(r.bodies[slot].type) ? cut(d.last) : undefined; d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
-    d.chop = !!hit && this.people.gore && r.bodies[slot].type === 'guard' && !!fateAt(r, r.bodies[hit.to].id, Math.max(tick, hit.tick))?.off?.startsWith('arm') && fateAt(r, r.bodies[hit.to].id, Math.max(tick, hit.tick))!.tick === hit.tick;
+    d.chop = !!hit && this.people.gore && r.bodies[slot].type === 'guard' && fateAt(r, r.bodies[hit.to].id, Math.max(tick, hit.tick))?.off === 'armL' /* the one across from his spear */ && fateAt(r, r.bodies[hit.to].id, Math.max(tick, hit.tick))!.tick === hit.tick;
     return d;
   }
   /** A hit nobody saw coming rocks whoever faces Q back on his heels for a moment. */
@@ -1113,7 +1113,7 @@ export class Painter {
     } else if (down) {
       const threw = s.rec && onset !== undefined && b.slot >= 0 && !!this.idx && unhorsed(s.rec, b, onset, s.tick, a, V, Q, tall / 2); if (threw && elapsed < 1.6) floor = Math.min(floor, tumble.floor);
       let upy = this.upright(Q); const f = this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined;
-      if (!threw && s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed - (f?.neck !== undefined && f.cues.some(c => c[1] === 'snap') ? HELD /* he stays on his feet until the second crack */ : 0), seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
+      if (!threw && s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed - (f?.neck !== undefined && f.cues.some(c => c[1] === 'snap') ? HELD /* he stays on his feet until the second crack */ : f?.fell && f.landed !== undefined ? (f.landed - f.tick) / 60 /* off a wall it is the ground that throws him over, not the time he spent in the air */ : 0), seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
       // Match the chest thickness rather than the radius of the upright capsule.
       V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy)) - .17 * this.people.slump; // shot on a Dornak's back he sinks onto the rail and goes over that
     } else if (gets) this.getting(b, a, s.tick);

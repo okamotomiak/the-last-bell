@@ -4,7 +4,7 @@ import type { BodyMeta } from '../../sim/tune.ts';
 import { ANIM, QP, QS, STRIDE } from '../../sim/tune.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { act, forget, type Cue } from './folkPoses.ts';
-import { FILLING, fillingSince } from './holes.ts';
+import { FILLING, fillingSince, holesOf } from './holes.ts';
 
 const KINDS = new Set(['orc', 'captain', 'shield', 'ladder', 'crew', 'mason', 'villager', 'powderGoblin', 'torch']);
 const at = new Float32Array(POSE), other = new Float32Array(POSE);
@@ -66,7 +66,7 @@ export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
       if (!idx.raiders.some(x => x.type === 'crew' && x.slot < b.slot && alive(x, tick) && idx.note(x.id, tick)?.reason === note.reason)) { set('load', 60); act.u = u; } // one of them
     }
   } else if (type === 'mason') {
-    if ((doing === ANIM.repair || doing === ANIM.work) && note?.reason === 'Filling in the hole') {
+    if ((doing === ANIM.repair || doing === ANIM.work) && note?.reason === 'Filling in the hole' && !holesOf(r).some(h => h.how === 'filled' && h.end <= tick && h.end >= note.tick && h.masons?.has(b.id)) /* done, and getting up from it */) {
       const k = (tick - fillingSince(r, b.id, tick)) % FILLING.beat;
       // the clip's u: under .1 his hands are empty, at .1 they are on the stone where it lies, at .4 he stands with it. Laid the way it was lifted.
       if (k < FILLING.set) { set('stone', k, FILLING.set); act.u = k < FILLING.rise + 2 ? .099 /* stooped, as he came up off his knee into it */ : k < 40 ? .1 + .34 * (k - FILLING.rise - 2) / (38 - FILLING.rise) : k < 42 ? .44 : k < 48 ? .44 - .26 * (k - 42) / 6 : k < FILLING.kneel ? Math.max(.128, .18 - .052 * (k - 48) / 6) /* bent right down with it, and a moment there before he lets go */ : .099; }

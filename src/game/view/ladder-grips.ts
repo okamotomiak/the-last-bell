@@ -399,7 +399,11 @@ export class LadderGrips {
 
   /** They heave together: the weight goes back first and the ladder comes after it, then up again for the next. Letting it down they sit back against it. */
   private effort(r: Recording, rails: Rails, tick: number) {
-    const steep = Math.abs(rails.frame.elements[5]); if (steep > .19) return .6 * ease((steep - .19) / .2) * (1 - ease((steep - .75) / .17));
+    const steep = Math.abs(rails.frame.elements[5]);
+    if (steep > .19) { // as its foot comes to the ground their knees give with the last of its weight, and they come up again once it stands
+      const down = steep > .8 && pose(r, rails.slot, tick - 14, frameAt(r, tick - 14), sample) ? steep - Math.abs(1 - 2 * (sample[3] ** 2 + sample[5] ** 2)) : 0;
+      return Math.max(.6 * ease((steep - .19) / .2) * (1 - ease((steep - .75) / .17)), .9 * ease((steep - .8) / .1) * ease(down / .05));
+    }
     const u = ((tick / TUG + .3) % 1) - .3, from = tick - u * TUG, a = frameAt(r, from), b = frameAt(r, from + 12); if (!pose(r, rails.slot, from, a, sample)) return 0;
     const x = sample[0], z = sample[2]; if (!pose(r, rails.slot, from + 12, b, sample) || Math.hypot(sample[0] - x, sample[2] - z) < .03) return 0;
     return ease((u + .25) / .28) * (1 - ease((u - .42) / .25));

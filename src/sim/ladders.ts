@@ -10,7 +10,7 @@ import { PACE, type Plan } from './raiders.ts';
 /** How far past the inner edge its middle is once it has been hauled in. */
 const SLID = 0.45;
 /** Laid flat on the wall it dips a little inwards. The two hang on that end and draw it down to DROOP by the time it is in. REST: how far past its landing, in hauls, before it is picked up. */
-const TILT = -0.05, DROOP = -0.17, REST = 1.1;
+const TILT = -0.05, DROOP = -0.17, REST = 1.05;
 /** Where each man's two hands are on it, from the end that comes in first: the one nearer the wall and the other. They stay there through
     the heaves, and run up the rail as it goes down past them. steep is the sine of how far it leans. */
 export const grips = (steep: number): [number, number] => [0.62 + 0.88 * step(steep, 0.25, 0.8), 0.34 + 0.88 * step(steep, 0.3, 0.88)];
@@ -20,9 +20,9 @@ const GRAB = 6;
 /** Where the two stand to take a ladder over a wall, from its inner edge: close by it, and how far the second steps back as it comes level. SIDE is to the side of it, so that each has the near rail in front of him. */
 const NEAR = 0.3, FAR = 1.9, SIDE = 0.55, BEHIND = 0.15, TAKEUP = 2;
 /** Ticks of one heave on a ladder hauled over a wall. The view leans the men back in time with it. */
-export const TUG = 48, YANK = 0.5; /** the part of a heave that is the pull itself */
+export const TUG = 60, YANK = 0.5; /** the part of a heave that is the pull itself */
 /** Ticks it stands with its foot on the ground before anybody lifts it again. */
-const PLANT = 36;
+const PLANT = 4;
 
 /** Where a ladder can go: feet at foot, resting on a wall top h up and D away, or flat across water. th is its final angle from level. */
 interface Spot { foot: V3; dx: number; dz: number; h: number; D: number; th: number; a: number; b: number; via: V3[]; cost: number; flat: boolean }
@@ -80,9 +80,9 @@ export class Ladders {
         // Just over a wall, they walk up under it and in past its foot, where it is low enough for them until it rests.
         const over = S.tick < (l.off ?? -1e9) + 6 * HZ, in_ = over ? Math.min(1, 1.5 * k) : 0;
         // (there they turn in to it, so that both hands reach the near rail)
-        men.forEach((o, i) => { const d = (i ? 1.6 - 1.85 * Math.min(1, 2 * k) : 0.1) - (i ? 0.45 : 0.8) * in_, side = i ? by : -by, ahead = over ? 0.35 - d : 3; o.face = [s.foot[0] + s.dx * ahead, 0, s.foot[2] + s.dz * ahead]; if (!s.flat && S.tick < (l.off ?? -1e9) + 6 * HZ) o.seat = [s.foot[0] - s.dx * d + s.dz * side, 0, s.foot[2] - s.dz * d - s.dx * side]; else this.us.root(o); });
+        men.forEach((o, i) => { const d = (i ? 1.6 - 1.85 * Math.min(1, 2 * k) : 0.1) - (i ? 0.45 : 0.8) * in_, side = (i ? by : -by) * (over && l.k > 1.2 && two && !i ? 1.75 : 1) /* it stands: he makes room for the first to climb */, ahead = over ? 0.35 - d : 3; o.face = [s.foot[0] + s.dx * ahead, 0, s.foot[2] + s.dz * ahead]; if (!s.flat && S.tick < (l.off ?? -1e9) + 6 * HZ) o.seat = [s.foot[0] - s.dx * d + s.dz * side, 0, s.foot[2] - s.dz * d - s.dx * side]; else this.us.root(o); });
         // their hands stay on it while it settles against the wall
-        if (l.k >= (over ? 1.25 : 1)) this.stand(l, men);
+        if (l.k >= (over ? (two ? 1.45 : 1.25) : 1)) this.stand(l, men);
       } else if (l.state === 'tipping') { // off the wall and past upright, after that it falls by itself
         l.shoved = Math.min(1.8, l.shoved + 2.6 / HZ); l.k += l.shoved / HZ; this.pose(l, l.k); if (l.k > 1.78) this.topple(l, -1);
       } else if (l.state === 'up') this.mind(l, S.tick);
@@ -108,7 +108,7 @@ export class Ladders {
   /** Where it is, k of the way over. It lies across the wall, its weight on the stone and its end poking in where hands can reach, is
       heaved in, then let down by hand about the inner edge until its foot is on the ground at k = 1. */
   private lean(h: Haul, k: number) {
-    const slide = clamp(k / 0.5, 0, 1), tip = step(k, 0.5, 1), start = -Math.hypot(h.in[0] - h.out[0], h.in[2] - h.out[2]) / 2;
+    const slide = clamp(k / 0.5, 0, 1), u = clamp(k / 0.5 - 1, 0, 1), tip = u * u * (1.7 - 0.7 * u) /* its foot comes down with some of its weight */, start = -0.8 * Math.hypot(h.in[0] - h.out[0], h.in[2] - h.out[2]);
     return { th: (TILT + (DROOP - TILT) * slide) * (1 - tip) - h.ph * tip, at: start + (SLID - start) * slide + (h.to - SLID) * tip };
   }
   private path(h: Haul, k: number): { p: V3; q: Q4 } {
@@ -225,6 +225,7 @@ export class Ladders {
   private stand(l: Ladder, men: Person[]) {
     const S = this.sim, s = l.spot!; l.state = 'up'; l.since = S.tick; l.shoved = 0;
     this.join(l); l.men = []; for (const u of men) { u.mem.job = ''; u.pace = 0.95; u.seat = null; }
+    if (men[1] && S.tick < (l.off ?? -1e9) + 7 * HZ) this.us.root(men[0], 100); // he stays clear until the other is on it
     S.emit('ladder-up', l.id, s.flat ? `${label(l.id)} was laid across the water` : `${label(l.id)} went up against the wall`, s.via[1], { other: men[0]?.id, crossing: s.flat });
   }
   private join(l: Ladder) { const s = l.spot!; let len = 0; for (let i = 1; i < s.via.length; i++) len += dist(s.via[i - 1], s.via[i]); l.link = { id: l.id, a: s.a, b: s.b, cost: (len / RATE / PACE) * 0.6 + 6, via: s.via, rate: RATE, crossing: s.flat }; this.sim.nav.links.push(l.link); }

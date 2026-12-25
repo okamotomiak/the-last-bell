@@ -25,7 +25,7 @@ type Data = NonNullable<ReturnType<typeof wargRows>>;
 function clip(d: Data, e: Exchange, tick: number, out: Pose) {
   const { rows, wide, joints } = d, x = rowOf(e, tick), i = Math.floor(x), f = x - i, u = i * wide, v = Math.min(i + 1, rows.length / wide - 1) * wide, g = placeOf(e); turn.setFromAxisAngle(up, -Math.PI / 2);
   out.at.set(...[0, 1, 2].map(c => rows[u + c] + (rows[v + c] - rows[u + c]) * f) as [number, number, number]).applyQuaternion(turn);
-  out.q.forEach((o, j) => { const c = 3 + j * 4; o.copy(a.fromArray(rows, u + c)); if (f) o.slerp(b.fromArray(rows, v + c), f); o.normalize(); if (!j) o.premultiply(turn); }); if (d === wargRows(PACK)) mendWarg(x, joints, out.at, out.q, swungBy(e, tick));
+  out.q.forEach((o, j) => { const c = 3 + j * 4; o.copy(a.fromArray(rows, u + c)); if (f) o.slerp(b.fromArray(rows, v + c), f); o.normalize(); if (!j) o.premultiply(turn); }); if (d === wargRows(PACK)) mendWarg(x, joints, out.at, out.q, swungBy(e, tick), d.parents, d.link);
   out.at.applyQuaternion(turn.setFromAxisAngle(up, g.yaw)); out.at.x += g.x; out.at.z += g.z; out.at.y += e.pos[1]; out.q[0].premultiply(turn); return out;
 }
 let met: Pose[] = [blank(0), blank(0)];

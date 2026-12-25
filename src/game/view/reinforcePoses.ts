@@ -114,29 +114,30 @@ const BUILD = bodyShape('sapper'), TALL = 1.74 / 2 / (BUILD.r + BUILD.hh);
 /** The free left hand on a spot, seen from his boots: shoulder and elbow worked out from how the trunk is held. */
 function leftTo(x: number, y: number, z: number) {
   const c = Math.cos(J[TP]), s = Math.sin(J[TP]), up = y - .84 - J[HY], dy = up * c + z * s - .48, dz = z * c - up * s, dx = x - .178, L = clamp(Math.hypot(dx, dy, dz), .16, .52), e = Math.acos(clamp((L * L - .27 ** 2 - .255 ** 2) / (2 * .27 * .255), -1, 1)), a = .27 + .255 * Math.cos(e), b = .255 * Math.sin(e);
-  J[LZ] = Math.asin(clamp(dx / L, -.9, .9)); J[LX] = Math.atan2(dz, dy) - Math.atan2(b, -a * Math.cos(J[LZ])); if (J[LX] > 1.2) J[LX] -= 2 * Math.PI; if (J[LX] < -5) J[LX] += 2 * Math.PI; J[LE] = -e; J[LY] = 0;
+  J[LZ] = Math.asin(clamp(dx / L, -.9, .9)); J[LX] = Math.atan2(dz, dy) - Math.atan2(b, -a * Math.cos(J[LZ])); if (J[LX] > 2.2 /* a hand behind him is behind him, not over his head */) J[LX] -= 2 * Math.PI; if (J[LX] < 2.2 - 2 * Math.PI) J[LX] += 2 * Math.PI; J[LE] = -e; J[LY] = 0;
 }
 /** The pose trails its goal by this many ticks (see `follow` in people.ts): hands that hold on to the rim have to be told where it will be by then. */
 const TRAILS = 2.3;
-/** Down the hole (sapping.ts says how far in he is). His hands have hold of something all the way: the pick laid across the mouth, or the lip. */
+/** Down the hole (sapping.ts says how far in he is). A hand of his has hold of the rim all the way until he lets himself drop. */
 function entering(p: number) {
   const back = () => { PICK_HAFT[1] = .1; grip(-.4, .98 + J[HY], .12, 1.42, 0, 0, 1, 0); };
   if (p > .975) { const q = (p - .976) / .023, start = Math.sin(Math.PI * seg(q, 0, .45)) /* he starts back from it, then hunches under the arm */; arm(false, 2.1, 1.7 - .3 * start, .25 + .4 * start); J[TP] = .5 - .8 * start; J[HP] = .25 - .35 * start; J[TY] = .35; J[HY] = -.12 * seg(q, .2, .6); legs(-.45 * start, .5 * start + .25 * seg(q, .2, .6), .35 * start, .3 * start + .25 * seg(q, .2, .6)); return back(); } // out again: low, turned from the heat, a forearm over his eyes
-  const first = p > .5, t = (p - (first ? .52 : .02)) / .44 * SAP.down, ground = depth(t + TRAILS, first) * TALL;
-  if (first) { // he lays the pick across the hole before him, hangs his weight on it and goes down from it: a boot finds a hold, he rests, and then all of him. It tips in after him
-    const lays = seg(t, 0, ENTER.lay), bears = seg(t, 13, 20), one = seg(t, 20, 34), all = seg(t, ENTER.duck, 66), tips = seg(t, 62, 76), bent = 1 - seg(t, 0, 14) /* he comes up out of his last stroke */; PICK_HAFT[0] = 0; PICK_HAFT[1] = .4;
-    J[TP] = .2 * lays - .1 * all + 1.05 * bent; J[HP] = .2 * lays - .3 * one - .25 * all + .2 * bent; J[HY] = -.16 * lays + .1 * bears - .06 * all - .42 * bent; J[TR] = .1 * one * (1 - all);
-    legs(-.25 * lays - .75 * one + .8 * all + .4 * bent, .5 * lays + .75 * one - 1 * all + 1.1 * bent, -.1 * lays - .1 * one - .5 * all - 1.05 * bent, .35 * lays + .1 * one + .5 * all + 1.3 * bent);
-    return grip(-.26, mix(.75, ground + .11 * TALL, lays) - .75 * tips - .4 * bent, mix(.42, .47, lays), .7 * (1 - lays) + .75 * tips, Math.PI / 2 * lays, Math.PI / 2 * lays);
+  const first = p > .5, t = (p - (first ? .52 : .02)) / .44 * (first ? SAP.down : ENTER.gone), ground = depth(t + TRAILS, first) * TALL;
+  if (first) { // he comes up out of his last stroke, takes the pick upright against his shoulder, leans on the rim with the free hand and climbs down: one foot finds a hold and takes his weight, then the other, and he drops from there
+    const tuck = seg(t, 0, ENTER.tuck), step = (from: number) => Math.sin(Math.PI * clamp((t - from) / 17, 0, 1)), one = step(ENTER.one - 3), two = step(ENTER.two - 3), drop = seg(t, ENTER.duck, ENTER.duck + 9), bent = 1 - tuck, leans = seg(t, 6, 18);
+    J[TP] = 1.05 * bent + .42 * leans - .3 * drop; J[HP] = .2 * bent + .25 * leans - .1 * (one + two) + .3 * drop; J[TR] = .16 * one - .16 * two; J[TY] = .14 * leans * (1 - drop); J[HY] = -.42 * bent - .05 * leans - .05 * (one + two) - .12 * drop;
+    legs(.4 * bent - .15 * leans - .75 * one, 1.1 * bent + .3 * leans + .8 * one + .3 * drop, -1.05 * bent - .1 * leans - .75 * two, 1.3 * bent + .3 * leans + .8 * two + .3 * drop);
+    PICK_HAFT[0] = .3 * tuck; PICK_HAFT[1] = .22; leftTo(mix(.3, .46, leans), mix(1, ground + .09 * TALL, leans) - .3 * drop, mix(.42, .46, leans) - .16 * drop);
+    return grip(mix(-.3, -.27, tuck), mix(.22, .72 + J[HY] * .6, tuck), mix(.52, .3, tuck), mix(.9, -1.5, tuck), 0, 0, 1, 1 - seg(t, 1, 7));
   }
   // the second: sits on the lip with his shins in the hole, lets the pick down before him hand under hand and drops it to his mate, plants a hand either side of him, lifts himself off and goes
-  const sit = seg(t, 1, ENTER.seat - 2), other = seg(t, 4, ENTER.seat + 2), lowers = seg(t, 10, 30), lets = Math.max(0, t - 31), plants = seg(t, 32, 42), right = seg(t, 38, 47), off = seg(t, 45, 53), drop = seg(t, ENTER.drop - 1, SAP.down - 4);
-  J[HY] = -.4 * sit + .36 * drop; J[TP] = .12 * sit + .4 * lowers * (1 - plants) + .22 * off * (1 - drop); J[HP] = -.22 + .3 * lowers * (1 - plants) /* he looks where he is going, which also keeps the lamp on its helmet under the flame */;
+  const sit = seg(t, 1, ENTER.seat - 2), other = seg(t, 4, ENTER.seat + 2), lowers = seg(t, 10, 30), lets = Math.max(0, t - 31), plants = seg(t, 32, 42), right = seg(t, 38, 47), off = seg(t, ENTER.slip - 5, ENTER.slip + 3), slid = seg(t, ENTER.slip, ENTER.slip + 12), sinks = seg(t, ENTER.slip + 10, ENTER.drop), drop = seg(t, ENTER.slip, ENTER.slip + 14) /* his legs under him */;
+  J[HY] = -.36 * sit + .34 * drop; J[TP] = .12 * sit + .4 * lowers * (1 - plants) + .22 * off * (1 - drop) + .18 * sinks; J[HP] = -.22 + .3 * lowers * (1 - plants) /* he looks where he is going, which also keeps the lamp on its helmet under the flame */;
   legs(mix(-1.45 * sit - .5 * Math.sin(Math.PI * sit), -.25, drop), mix(1.25 * sit + .5 * Math.sin(Math.PI * sit), .4, drop), mix(-1.4 * other - .5 * Math.sin(Math.PI * other), -.6, drop), mix(1.3 * other + .5 * Math.sin(Math.PI * other), .9, drop));
-  const lip = ground + .1 * TALL, tucks = seg(t, ENTER.drop, ENTER.drop + 7); // off the lip he brings his arms in before him, or they would be wrenched up behind his back
-  const hy = mix(mix(mix(1.02, ground + .3, lowers), lip, right), .92, tucks), hz = mix(mix(mix(.34, .44, lowers), -.02, right), .34, tucks), hx = mix(mix(-.06, -.34, right), -.2, tucks), fallen = (ticks: number) => Math.min(2.4, .5 * 9.8 * (Math.max(0, ticks) / 60) ** 2 * TALL), low = fallen(lets);
+  const lip = ground + .1 * TALL, tucks = seg(t, ENTER.drop, ENTER.drop + 7), behind = mix(-.02, -.3, slid); // off the lip he brings his arms in before him, or they would be wrenched up behind his back
+  const hy = mix(mix(mix(1.02, ground + .3, lowers), lip, right), .92, tucks), hz = mix(mix(mix(.34, .44, lowers), behind, right), .34, tucks), hx = mix(mix(-.06, -.34, right), -.2, tucks), fallen = (ticks: number) => Math.min(2.4, .5 * 9.8 * (Math.max(0, ticks) / 60) ** 2 * TALL), low = fallen(lets);
   PICK_HAFT[0] = mix(-.22, -.02, lowers); PICK_HAFT[1] = PICK_HAFT[0] + mix(.38, .16, lowers); const at = hy + PICK_HAFT[0]; if (lets > 0) PICK_HAFT[0] -= fallen(lets - TRAILS); // it drops out of his hands, which stay where they were
-  if (lets > 0) leftTo(mix(mix(.06, .34, plants), .2, tucks), mix(mix(hy - .1, lip, plants), .92, tucks), mix(mix(.44, -.02, plants), .34, tucks)); J[LA] = J[RA] = 0;
+  if (lets > 0) leftTo(mix(mix(.06, .34, plants), .2, tucks), mix(mix(hy - .1, lip, plants), .92, tucks), mix(mix(.44, behind, plants), .34, tucks)); J[LA] = J[RA] = 0;
   grip(hx, at - low, hz, mix(-.6, Math.PI / 2, seg(t, 0, 16)), 0, 0, 1, lets > 0 ? 0 : 1);
 }
 
@@ -168,21 +169,35 @@ function sapper(code: number, p: number, gait: number, amp: number, time: number
   sway(lean);
 }
 // moment of the blow (see FILLING in sapping.ts, it lands at .7, and the eased arm is there by .75), right arm forward, elbow, trunk forward, to the right, head, wrist
-const DRIVE = [[0, .18, 1.3, .52, .12, .3, 1.15], [.12, 1.1, 1.2, .46, .06, .3, .5], [.4, 2.2, 1.0, .16, -.12, .36, .1], [.58, 2.45, 1.05, .1, -.14, .38, 0], [.67, 1.55, .7, .3, 0, .34, .4] /* half way down, the arm long */, [.75, .14, 1.3, .55, .13, .3, 1.15] /* on the stone, with the chips */, [.83, .55, 1.3, .48, .1, .3, .85] /* it jumps off */, [.92, .18, 1.3, .52, .12, .3, 1.15], [1, .18, 1.3, .52, .12, .3, 1.15]] as const;
+const DRIVE = [[0, -.02, 1.3, .32, .12, .3, 1.15], [.12, 1.1, 1.2, .46, .06, .3, .5], [.4, 2.2, 1.0, .16, -.12, .36, .1], [.58, 2.45, 1.05, .1, -.14, .38, 0], [.67, 1.55, .7, .3, 0, .34, .4] /* half way down, the arm long */, [.75, -.15, 1.3, .35, .13, .3, 1.15] /* on the stone, with the chips */, [.83, .25, 1.3, .3, .1, .3, .85] /* it jumps off */, [.92, -.02, 1.3, .32, .12, .3, 1.15], [1, -.02, 1.3, .32, .12, .3, 1.15]] as const;
 /** A mason drives a stone home: down on one knee, the free hand on the work, the hammer from over his head on to the top of it, where it stays a moment. */
 /** The joints in the order of a row of a clip (BODY in folkPoses.ts). */
 const CLIPROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44, 46];
 /** The first quarter of `part` is the wiping of his brow once it is done, the second, backward, how far he is from kneeling toward stooped over a stone, the second half the blow. */
 function drivesHome(part: number) {
-  if (part >= .5) { hammers((part - .5) / .499); if (act.cue === '' && act.at >= FILLING.set + FILLING.blow) { const by = seg((part - .5) * 2, .3, .75); J[TP] += .16 * by; J[HY] -= .05 * by; } /* the stone is lower for the second blow */ return; }
+  if (part >= .5) { hammers((part - .5) / .499); if (act.cue === '' && act.at >= FILLING.set + FILLING.blow) { const by = seg((part - .5) * 2, .3, .75); J[TP] += .08 * by; J[HY] -= .04 * by; } /* the stone is lower for the second blow */ return; }
+  if (part >= .25 && act.cue !== 'stone') return stands((part - .25) * 4);
   hammers(0);
   if (part >= .25) { const q = seg((.5 - part) * 4, 0, 1), m = moment('mason.Stone_Lift', .2475) /* where folkCues.ts holds him before he takes it */; if (q > 0) CLIPROW.forEach((j, c) => J[j] = mix(J[j], m[c], q)); const to = Math.sin(Math.PI * q) ** .6; /* his hand goes by his belt, where the hammer hangs: see stowedAt */ J[RX] = mix(J[RX], .35, to); J[RE] = mix(J[RE], -1.15, to); J[RZ] = mix(J[RZ], -.3, to); J[RY] *= 1 - to; return; }
   const u = part * 4, w = seg(u, .1, .35) * (1 - seg(u, .72, .95)), drag = Math.sin(seg(u, .35, .72) * Math.PI * 3) * w;
-  J[TP] -= .3 * w; J[HP] -= .22 * w; J[TY] += .08 * drag; J[TP] += .035 * Math.sin(u * 19) * w /* blowing hard */; J[WR] += .22 * w /* the hammer's head let down to rest on the stone */; arm(false, mix(.75, 1.9, w), mix(.25, 2.35, w) + .12 * drag, mix(.22, -.12, w) + .2 * drag);
+  J[TP] -= .3 * w; J[HP] -= .22 * w; J[TY] += .08 * drag; J[TP] += .035 * Math.sin(u * 19) * w /* blowing hard */; J[WR] += .22 * w /* the hammer's head let down to rest on the stone */; arm(false, mix(-J[LX], 1.9, w), mix(-J[LE], 2.35, w) + .12 * drag, mix(J[LZ], -.12, w) + .2 * drag);
 }
 function hammers(p: number) {
   const k = (i: number) => keys(DRIVE, p, i); J[TP] = k(3); J[TY] = k(4); J[HP] = k(5) - .2; J[TR] = 0; J[HW] = 0; J[HY] = -.3; J[ST] = -.07; J[WR] = k(6);
-  legs(-.05, 1.89, -1.55, 1.55); arm(true, k(1), k(2), .12 + .3 * seg(k(1), 1.2, 2.6)); arm(false, .75, .25, .22);
+  legs(-.05, 1.89, -1.55, 1.55); arm(true, k(1), k(2), .12 + .3 * seg(k(1), 1.2, 2.6)); onKnee();
+}
+/** The left palm on the left knee, wherever that is. */
+function onKnee() { leftTo(.13, .85 + J[HY] - .41 * Math.cos(J[LH]) + .1, -.41 * Math.sin(J[LH]) - .02); }
+/** Hip and knee for a boot flat on the ground, so far ahead of the hip, and lifted so much. */
+function stepAt(z: number, lift = 0): [number, number] {
+  const h = .74 + J[HY] - lift, d = clamp(Math.hypot(z, h), .2, .74); return [-Math.atan2(z, h) - Math.acos((.41 ** 2 + d * d - .333 ** 2) / (2 * .41 * d)), Math.PI - Math.acos((.41 ** 2 + .333 ** 2 - d * d) / (2 * .41 * .333))];
+}
+/** Up off his knee: he leans out over the boot before him, a hand on that knee, gets the other boot under him, pushes himself up, and only then draws the front boot back and stands. */
+function stands(q: number) {
+  hammers(0); const lean = seg(q, 0, .24) * (1 - seg(q, .42, .85)), under = seg(q, .14, .36), back = seg(q, .6, .86), straight = seg(q, .4, .9), hangs = seg(q, .55, .85), rh = J[RH], rk = J[RK];
+  J[HY] = -.3 + .19 * seg(q, .24, .62) + .1 * seg(q, .64, .94); J[ST] *= 1 - straight; J[TP] = mix(J[TP], .04, straight) + .42 * lean; J[TY] *= 1 - straight; J[HP] = mix(J[HP], 0, straight) - .25 * lean;
+  const [lh, lk] = stepAt(mix(.4, .06, back), .06 * Math.sin(Math.PI * back)), [h, k] = stepAt(-.12, .05 * Math.sin(Math.PI * under)); legs(mix(rh, h, under), mix(rk, k, under), lh, lk); J[LA] = -lh - lk; J[RA] = -(h + k) * under + .25 * under * (1 - straight);
+  onKnee(); arm(false, mix(-J[LX], .02, hangs), mix(-J[LE], .22, hangs), mix(J[LZ], .1, hangs)); arm(true, mix(-J[RX], .05, straight), mix(-J[RE], .35, straight), .12); J[WR] *= 1 - straight;
 }
 /** Running she drives with her arms, bent at the elbow, each against the leg of its side: what everybody's arms do, only much more of it. The shoulders go round with them, the face does not. */
 function drives(by: number) { for (const [x, e, z] of [[RX, RE, -.12], [LX, LE, .12]]) { const s = J[x] + .07; J[x] += (3.1 * s - .06) * by; J[e] += (-.25 + .9 * s) * by; J[x === RX ? RZ : LZ] = mix(J[x === RX ? RZ : LZ], z, by); } const turn = .2 * (J[LX] - J[RX]) * by; J[TY] += turn; J[HW] -= .8 * turn; }

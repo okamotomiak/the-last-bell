@@ -22,16 +22,20 @@ export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24, lands: 18, /** 
 /** How far to the side the second man stands, how long after the first he comes up to the hole, a pace back until then, and how long before the fire
  *  is through they climb out, early enough to be running clear before the flames reach the mouth (see holes.ts). */
 const BESIDE = 1.65, FOLLOW = 52, OUT = 140;
-/** Going in, in ticks from when he is out of reach. The second man sits down on the lip with his legs in the hole by `seat`, lets his pick down
- *  before him, pushes off at `drop` and is gone by SAP.down. The first, who is in his own hole to the hips already (`sunk` metres), lays his pick
- *  across it by `lay` and lets himself down from that in two goes, the second from `duck`. */
-export const ENTER = { lay: 14, seat: 16, drop: 56, duck: 48, rim: .66, sunk: .8, sits: .42 } as const;
+/** Going in, in ticks from when he is out of reach. The first, who is in his own hole to the hips already (`sunk` metres), takes his pick upright to
+ *  his chest by `tuck`, a hand on the rim, and climbs down by steps: a foot down from `one`, the other from `two`, and lets go from `duck`. The second
+ *  sits down on the lip with his legs in the hole by `seat`, lets his pick down before him, slides off the lip from `slip` with his weight on his hands,
+ *  sinks between them, lets go at `drop` and is gone by `gone`. */
+export const ENTER = { tuck: 14, one: 18, two: 37, duck: 56, back: .24, seat: 18, slip: 50, drop: 74, gone: 92, rim: .7, sunk: .8, sits: .46 } as const;
 const eased = (x: number, a: number, b: number) => { const q = Math.max(0, Math.min(1, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
 /** How far down his boots are, so many ticks after he began to go in. The view keeps his hands on the rim by the same number. */
 export function depth(since: number, first: boolean) {
-  if (first) return ENTER.sunk - .05 * eased(since, 14, 21) + .47 * eased(since, 21, 35) + .75 * eased(since, ENTER.duck, 68);
-  const q = Math.max(0, Math.min(1, (since - ENTER.drop) / (SAP.down - ENTER.drop))); return ENTER.sits * eased(since, 1, ENTER.seat) - .06 * eased(since, 46, 53) + 1.65 * q * q;
+  const fell = (from: number, to: number) => Math.max(0, Math.min(1, (since - from) / (to - from))) ** 2;
+  if (first) return ENTER.sunk + .3 * eased(since, ENTER.one, ENTER.one + 13) + .3 * eased(since, ENTER.two, ENTER.two + 13) + .6 * fell(ENTER.duck, SAP.down);
+  return ENTER.sits * eased(since, 1, ENTER.seat) + .3 * eased(since, ENTER.slip, ENTER.slip + 10) + .34 * eased(since, ENTER.slip + 10, ENTER.drop) + .95 * fell(ENTER.drop, ENTER.gone);
 }
+/** How long going in takes the first man and the second. */
+const goes = (u: Person) => u.mem.seatX === null ? SAP.down : ENTER.gone;
 
 export interface Hole {
   id: string; /** the mouth */ at: V3; /** the foot of the wall */ to: V3; long: number; /** what stands there */ what: string;
@@ -91,9 +95,9 @@ export class Saps {
     if (u.side !== 'raid') return false;
     const us = this.us, S = us.sim, t = S.tick, m = u.mem, h = m.hole ? this.list.find(k => k.id === m.hole) : undefined;
     const since = t - Number(m.fellAt ?? -1e9); if (since < CHEER && u.state !== 'retreat' && !us.foe(u, 1.5, o => o.state !== 'retreat' && !us.perched(o))) { // a forearm up while it comes down, then the pick in the air, and only then in
-      // he starts back as the first stones go, then gets well clear, and only then cheers
-      const x = Number(m.clearX), z = Number(m.clearZ), shies = since >= FLINCH && since < SHY; if (!shies && gap(u, x, z) > .35 && since < SHY * 1.5) { u.face = null; u.pose = 0; us.go(u, { x, z, r: .2, why: 'Getting clear of the fall' }, {}); return true; } // off the mouth first: nobody cheers on thin air
+      const shies = since >= FLINCH && since < SHY; // he starts back as the first stones go, and cheers only when it is down
       us.root(u); u.face = [Number(m.sawX), u.y, Number(m.sawZ)]; u.pose = since < SHY ? ANIM.repair : ANIM.capture /* he pumps the air, each to his own time */; u.poseT = shies ? .976 + .023 * (since - FLINCH) / (SHY - FLINCH) /* see reinforcePoses.ts */ : since < SHY ? 0 : (t + u.i * 17) % 40 / 40; if (since < FLINCH) u.pose = 0; return true; }
+    const burns = m.waits ? this.list.find(k => k.id === m.waits && !k.done) : undefined; if (burns && u.state !== 'retreat' && !us.foe(u, 1.5, o => o.state !== 'retreat' && !us.perched(o))) { us.root(u); u.face = burns.to; u.pose = 0; return true; } // out again he keeps away from the fire and watches the wall
     if (m.hole && (!h || h.done)) { m.hole = null; m.dug = 1; return false; }
     if (!h) {
       if (m.dug || u.engine || t < Number(m.look ?? 0) || us.high(u)) return false; m.look = t + 60 + u.seed % 20;
@@ -101,13 +105,13 @@ export class Saps {
       const k = this.mark(u); if (!k) return false; const at = this.spot(u, k.p); if (!at) return false;
       const made: Hole = { id: `hole-${++this.n}`, at, to: k.p, long: Math.hypot(at[0] - k.p[0], at[2] - k.p[2]), what: k.what, work: 0, open: -1, lit: -1, fill: 0, done: false, idle: t }; this.list.push(made); m.hole = made.id; m.set = t; return true;
     }
-    m.job = 'own'; if (m.hidden === h.id) { const k = (t - Number(m.went)) / SAP.down; u.pose = m.out ? ANIM.repair : k < 1 ? ANIM.work /* the pick stays in his hands: see reinforcePoses.ts */ : ANIM.hide; u.poseT = m.out ? .99 /* climbing out, an arm before his face */ : (m.seatX === null ? .76 : .51) + .22 * Math.min(1, Math.max(0, k)) /* how far in he is: the view reads it */; return true; }
+    m.job = 'own'; if (m.hidden === h.id) { const k = (t - Number(m.went)) / goes(u); u.pose = m.out ? ANIM.repair : k < 1 ? ANIM.work /* the pick stays in his hands: see reinforcePoses.ts */ : ANIM.hide; u.poseT = m.out ? .99 /* climbing out, an arm before his face */ : (m.seatX === null ? .76 : .51) + .22 * Math.min(1, Math.max(0, k)) /* how far in he is: the view reads it */; return true; }
     // somebody is upon him: he turns round and fights, and the hole waits
     const foe = us.foe(u, 1.5, o => o.state !== 'retreat' && !us.perched(o)); if (foe) { m.job = ''; return false; }
     // the second man works beside the first, not behind him, or his pick goes through the other's head
-    const first = this.crew(h)[0] === u, sx = (h.to[2] - h.at[2]) / h.long, sz = (h.at[0] - h.to[0]) / h.long, x = h.at[0] + (first ? 0 : sx * BESIDE), z = h.at[2] + (first ? 0 : sz * BESIDE);
+    const first = this.crew(h)[0] === u, sx = (h.to[2] - h.at[2]) / h.long, sz = (h.at[0] - h.to[0]) / h.long, x = h.at[0] + (first ? sz * ENTER.back : sx * BESIDE), z = h.at[2] + (first ? -sx * ENTER.back : sz * BESIDE); // the first at the back of the hole, or his pick comes down beyond it
     if (h.open >= 0) { // the one at the mouth is under already: this one stands back and watches him go, then steps up to it and follows
-      if (t - h.open < FOLLOW) { us.root(u); u.face = h.at; u.pose = 0; return true; }
+      if (t - h.open < FOLLOW) { us.root(u); u.face = h.at; const k = (t - Number(m.swing)) / Number(m.every); if (k < 1) { u.pose = ANIM.work; u.poseT = k / 4; } else u.pose = 0; /* the stroke he is at he finishes */ return true; }
       if (gap(u, h.at[0], h.at[2]) > .95 && t - h.open < 5 * HZ) { u.face = null; u.pose = 0; /* or he walks with his pick frozen in the air */ us.go(u, { x: h.at[0], z: h.at[2], r: .85 /* stops at the rim, clear of the one going down */, why: 'Following him down' }, {}); return true; }
       us.root(u); this.under(u, h); this.tell(h, 'stroke', u.id, '', h.at, {}, 1); /* the earth he kicks up going in */ return true;
     }
@@ -125,7 +129,7 @@ export class Saps {
   private under(u: Person, h: Hole) {
     u.mem.hidden = h.id; u.mem.went = this.us.sim.tick; u.mem.out = 0; u.path = []; u.goal = null; u.face = null; u.b.col.setEnabled(false); u.b.rb.setGravityScale(0, true); u.b.rb.setLinvel(v([0, 0, 0]), true);
     const far = gap(u, h.at[0], h.at[2]), y = h.at[1] + u.hh + u.r + .03;
-    if (far > .3) { u.face = h.at; u.mem.fromX = u.x; u.mem.fromZ = u.z; u.mem.seatX = h.at[0] + (u.x - h.at[0]) / far * ENTER.rim; u.mem.seatZ = h.at[2] + (u.z - h.at[2]) / far * ENTER.rim; }
+    u.mem.fromX = u.x; u.mem.fromZ = u.z; if (far > .75) { u.face = h.at; u.mem.seatX = h.at[0] + (u.x - h.at[0]) / far * ENTER.rim; u.mem.seatZ = h.at[2] + (u.z - h.at[2]) / far * ENTER.rim; }
     else { u.mem.seatX = null; u.face = h.to; u.b.rb.setTranslation({ x: u.x, y: y - ENTER.sunk, z: u.z }, true); } // where he was drawn standing
     this.us.note(u, 'hide', 'Digging toward the wall under the ground');
   }
@@ -156,7 +160,7 @@ export class Saps {
       // the pit swallows what stands over it a course at a time, so a wall goes down into the ground and leaves a gap
       if (h.fell !== undefined) { const k = t - h.fell; if (k % SAP.sink === 0 && k < SAP.gulps * SAP.sink) S.later(() => this.fall(h, h.by!, k === 0));
         // stones that wedge against their neighbours over the pit are dragged down, so that no arch is left hanging
-        if (k > 6 && k < SAP.gulps * SAP.sink + 2 * HZ) for (const b of S.bodies) if (!b.gone && b.shifted && b.kind === 'stone') { const p = S.pos(b), l = b.rb.linvel(); if (l.y > -1.5 && p[1] > h.to[1] + .5 && Math.hypot(p[0] - h.to[0], p[2] - h.to[2]) < GALLERY.wide + .5) { b.rb.wakeUp(); b.rb.setLinvel({ x: l.x, y: -1.5, z: l.z }, true); const w = b.rb.angvel(), a = p[0] * 7.1 + p[1] * 3.3; if (Math.hypot(w.x, w.z) < .8) b.rb.setAngvel({ x: 1.6 * Math.sin(a), y: w.y, z: 1.6 * Math.cos(a) }, true); /* and tipped over, or a column of them comes down as one post */ } }
+        if (k > 6 && k < SAP.gulps * SAP.sink + 2 * HZ) for (const b of S.bodies) if (!b.gone && b.shifted && b.kind === 'stone') { const p = S.pos(b), l = b.rb.linvel(), off = Math.hypot(p[0] - h.to[0], p[2] - h.to[2]), jams = off > 1; if (l.y > -1.5 && p[1] > h.to[1] + .5 && off < GALLERY.wide + .5) { b.rb.wakeUp(); b.rb.setLinvel({ x: jams ? (h.to[0] - p[0]) / off * .9 : l.x, y: -1.5, z: jams ? (h.to[2] - p[2]) / off * .9 : l.z }, true); /* and in from the wall that stands, or it hangs there by a corner */ const w = b.rb.angvel(), a = p[0] * 7.1 + p[1] * 3.3; if (Math.hypot(w.x, w.z) < .8) b.rb.setAngvel({ x: 1.6 * Math.sin(a), y: w.y, z: 1.6 * Math.cos(a) }, true); /* and tipped over, or a column of them comes down as one post */ } }
         // posts set close jam against each other: they are drawn down all the while
         if (k > SAP.sink && k < SAP.gulps * SAP.sink && h.took?.size) for (const b of S.bodies) if (!b.gone && h.took.has(rootId(b.id)) && b.shifted) { const l = b.rb.linvel(); if (l.y > -1.4) b.rb.setLinvel({ x: l.x, y: -1.4, z: l.z }, true); } }
       if (h.done) continue; const under = this.inside(h);
@@ -168,21 +172,21 @@ export class Saps {
       men.forEach((u, i) => {
         const n = h.men?.indexOf(u.id) ?? -1, w = h.lit >= 0 ? t - (h.lit + SAP.burn - OUT) - n * 30 : -1; u.b.rb.setLinvel(v([0, 0, 0]), true);
         if (n >= 0 && w >= 0) { // up out of the mouth before the fire is through
-          u.mem.out = 1; if (w >= 40) { this.surface(u, h, n); return; } const [x, z] = this.beyond(h, n), q = w / 40, o = Math.max(0, q * 2 - 1), up = Math.min(1, q * 1.5);
+          u.mem.out = 1; if (w >= 40) { this.surface(u, h, n); u.mem.waits = h.id; return; } const [x, z] = this.beyond(h, n), q = w / 40, o = Math.max(0, q * 2 - 1), up = Math.min(1, q * 1.5);
           u.b.rb.setTranslation({ x: h.at[0] + (x - h.at[0]) * (.15 + .85 * o), y: h.at[1] + u.hh + u.r + .03 - 1.3 * (1 - up), z: h.at[2] + (z - h.at[2]) * (.15 + .85 * o) }, true); return;
         }
         // in over the rim by stages (see ENTER), and only then along the gallery
         const since = t - Number(u.mem.went), first = u.mem.seatX === null, y = h.at[1] + u.hh + u.r + .03 - depth(since, first);
-        if (since < SAP.down) {
-          if (first) { u.b.rb.setTranslation({ x: h.at[0], y, z: h.at[2] }, true); return; }
-          const on = eased(since, 0, ENTER.seat), slide = .72 * eased(since, ENTER.drop - 4, ENTER.drop + 10) /* off the lip and past it */, sx = Number(u.mem.seatX), sz = Number(u.mem.seatZ), x = Number(u.mem.fromX) + (sx - Number(u.mem.fromX)) * on, z = Number(u.mem.fromZ) + (sz - Number(u.mem.fromZ)) * on;
+        if (since < goes(u)) {
+          if (first) { const on = eased(since, 0, ENTER.tuck); u.b.rb.setTranslation({ x: Number(u.mem.fromX) + (h.at[0] - Number(u.mem.fromX)) * on, y, z: Number(u.mem.fromZ) + (h.at[2] - Number(u.mem.fromZ)) * on }, true); return; }
+          const on = eased(since, 0, ENTER.seat), slide = .5 * eased(since, ENTER.slip, ENTER.slip + 12) /* off the lip, his back along it */ + .4 * eased(since, ENTER.drop, ENTER.gone), sx = Number(u.mem.seatX), sz = Number(u.mem.seatZ), x = Number(u.mem.fromX) + (sx - Number(u.mem.fromX)) * on, z = Number(u.mem.fromZ) + (sz - Number(u.mem.fromZ)) * on;
           u.b.rb.setTranslation({ x: x + (h.at[0] - sx) * slide, y, z: z + (h.at[2] - sz) * slide }, true); return;
         }
         const a = Math.max(0, k * (1 - back) - i * .12); const step = (from: number, to: number, by: number) => from + Math.max(-by, Math.min(by, to - from));
         u.b.rb.setTranslation({ x: step(u.x, h.at[0] + (h.to[0] - h.at[0]) * a, .06), y: step(u.y, h.at[1] - GALLERY.deep + u.hh + u.r, .07), z: step(u.z, h.at[2] + (h.to[2] - h.at[2]) * a, .06) }, true); });
       if (h.lit < 0 && t >= lit) { h.lit = t; h.torch = men[0].id; h.men = men.map(u => u.id); this.tell(h, 'lit', men[0].id, `${label(men[0].id)} set fire to the props under ${label(h.what)}`, h.to, { other: h.what, inferred: 'When they burn through, the ground gives way' }); for (const u of men) us.note(u, 'hide', 'Crawling back while the props burn'); }
       if (h.lit >= 0 && t >= fall - SAG && t < fall) this.sag(h, men[0]?.id ?? h.torch!, t === fall - SAG);
-      if (t >= fall) { h.done = true; men.forEach((u, i) => this.surface(u, h, i)); const dx = (h.to[0] - h.at[0]) / h.long, dz = (h.to[2] - h.at[2]) / h.long; for (const u of this.us.list) { const n = h.men?.indexOf(u.id) ?? -1; if (n < 0 || !able(u)) continue; const side = n % 2 ? -1.5 : 1.5; Object.assign(u.mem, { fellAt: t, sawX: h.to[0], sawZ: h.to[2], clearX: h.at[0] + dx * .9 + dz * side, clearZ: h.at[2] + dz * .9 - dx * side }); } /* either side of the ridge, where they can see it */ this.tell(h, 'fall', h.torch!, `The ground gave way under ${label(h.what)}`, [h.to[0], h.to[1] - .5, h.to[2]], { other: h.what, inferred: `Undermined by ${label(h.torch!)}` }); h.fell = t + 1; h.by = h.torch; }
+      if (t >= fall) { h.done = true; men.forEach((u, i) => this.surface(u, h, i)); for (const u of this.us.list) if (h.men?.includes(u.id) && able(u)) Object.assign(u.mem, { fellAt: t, sawX: h.to[0], sawZ: h.to[2] }); this.tell(h, 'fall', h.torch!, `The ground gave way under ${label(h.what)}`, [h.to[0], h.to[1] - .5, h.to[2]], { other: h.what, inferred: `Undermined by ${label(h.torch!)}` }); h.fell = t + 1; h.by = h.torch; }
     }
   }
   /** The props are burning through: the joints crack, and what stands over the end of the gallery starts to lean out after it. */
