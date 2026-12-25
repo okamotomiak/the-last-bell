@@ -543,9 +543,14 @@ test('captain plate deflects regular and fire arrows, but bolts and melee still 
     assert.equal(c.wounds.length,0);
     assert.equal(f.hp,f.maxHp-2);
     s.units.arrow(c.b,[0,0,1],'crossbow-1','Hit by a bolt');
-    assert.equal(c.hp,c.maxHp-2);
-    s.units.hurt(c,1,'guard-1','Struck','cut');
     assert.equal(c.hp,c.maxHp-3);
+    s.units.hurt(c,1,'guard-1','Struck','cut');
+    assert.equal(c.state,'down');
+    // one bolt is enough for a footman, two for a shield bearer; a golem's bark still blunts them
+    const fresh = s.units.recruit('footman',-2,8), wall = s.units.recruit('shield',-4,8), g = s.units.recruit('golem',6,8);
+    for (const u of [fresh,wall,wall,g]) s.units.arrow(u.b,[0,0,1],'crossbow-1','Hit by a bolt');
+    assert.equal(fresh.state,'down'); assert.equal(wall.state,'down');
+    assert.ok(g.maxHp-g.hp < 1);
   } finally { s.free(); }
 });
 

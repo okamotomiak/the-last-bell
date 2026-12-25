@@ -416,8 +416,8 @@ unit('mason', [['Ties a joint in', sec(REPAIR / HZ)]], {
 });
 
 unit('crossbow', [['Reach', '24 m, farther from up high'], ['Reloads in', sec(RELOAD)]], {
-  what: 'A soldier with a heavy bow on a wooden stock and a tall shield that stands by itself. One shot does the work of two arrows.',
-  how: ['The bolt goes straight through a shield and hits twice as hard as an arrow.', 'Then he kneels behind his shield and winds the string back with a crank. That takes about three times as long as an archer needs.', 'The shield stops nearly every arrow from straight ahead. It does nothing against arrows from the side, against blades, or while he walks with it on his back.'],
+  what: 'A soldier with a heavy bow on a wooden stock and a tall shield that stands by itself. One shot does the work of three arrows.',
+  how: ['The bolt goes straight through a shield and hits three times as hard as an arrow. One is enough for a footman, two for a captain or a shield bearer.', 'Then he kneels behind his shield and winds the string back with a crank. That takes about three times as long as an archer needs.', 'The shield stops nearly every arrow from straight ahead. It does nothing against arrows from the side, against blades, or while he walks with it on his back.'],
   steps: ['In Survival, hold wave 10. In The Long Siege, research Better arrows and then Crossbows.', 'Set them high on a deck or behind a wall, with a clear view of the road.', 'Use Focus on a shield bearer or a captain.'],
   good: ['Shield bearers and captains', 'Crews hiding behind a ram', 'Bowmen straight ahead of him'], bad: ['A fast rush of many footmen', 'Arrows from the side', 'Rain, which shortens every bow', 'Being caught up close'], also: ['archer', 'shield', 'captain'],
   know: { text: 'In 1139 a council of the Church in Rome forbade the “murderous art” of crossbowmen and archers against other Christians. Armies went on hiring them all the same.', source: 'Papal Encyclicals Online, Second Lateran Council, canon 29', url: 'https://www.papalencyclicals.net/councils/ecum10.htm' },
