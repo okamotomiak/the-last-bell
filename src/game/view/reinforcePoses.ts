@@ -6,6 +6,7 @@ import { hung, type Beset } from './wings.ts';
 import { IDLE } from './giant-data.ts';
 import { club, clubs, shoulders as bearsClub } from './clubwork.ts';
 import { REST } from './grappler-data.ts';
+import { moment } from './folkPoses.ts';
 import { alights, flips, giantLoads, giantSwats, lights, rings, shelters, staffWalk, thrower } from './footPoses.ts';
 import { hauls } from './ropework.ts';
 import { casts, springs, waits } from './knifework.ts';
@@ -149,9 +150,19 @@ function sapper(code: number, p: number, gait: number, amp: number) {
   sway(lean);
 }
 // moment of the blow (see FILLING in sapping.ts, it lands at .7, and the eased arm is there by .75), right arm forward, elbow, trunk forward, to the right, head, wrist
-const DRIVE = [[0, .18, 1.3, .52, .12, .3, 1.15], [.12, 1.1, 1.2, .46, .06, .3, .5], [.4, 2.75, 1.25, .12, -.3, .42, -.2], [.54, 3, 1.3, .04, -.34, .45, -.35], [.7, .18, 1.3, .52, .12, .3, 1.15], [1, .18, 1.3, .52, .12, .3, 1.15]] as const;
+const DRIVE = [[0, .18, 1.3, .52, .12, .3, 1.15], [.12, 1.1, 1.2, .46, .06, .3, .5], [.4, 2.2, 1.0, .16, -.12, .36, .1], [.54, 2.4, 1.05, .1, -.14, .38, 0], [.7, .18, 1.3, .52, .12, .3, 1.15], [1, .18, 1.3, .52, .12, .3, 1.15]] as const;
 /** A mason drives a stone home: down on one knee, the free hand on the work, the hammer from over his head on to the top of it, where it stays a moment. */
-function drivesHome(p: number) {
+/** The joints in the order of a row of a clip (BODY in folkPoses.ts). */
+const CLIPROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44, 46];
+/** The first quarter of `part` is the wiping of his brow once it is done, the second, backward, how far he is from kneeling toward stooped over a stone, the second half the blow. */
+function drivesHome(part: number) {
+  if (part >= .5) return hammers((part - .5) / .499);
+  hammers(0);
+  if (part >= .25) { const q = seg((.5 - part) * 4, 0, 1), m = moment('mason.Stone_Lift', .2475) /* where folkCues.ts holds him before he takes it */; if (q > 0) CLIPROW.forEach((j, c) => J[j] = mix(J[j], m[c], q)); return; }
+  const u = part * 4, w = seg(u, .1, .35) * (1 - seg(u, .72, .95)), drag = Math.sin(seg(u, .35, .72) * Math.PI * 3) * w;
+  J[TP] -= .3 * w; J[HP] -= .22 * w; J[TY] += .08 * drag; arm(false, mix(.75, 1.9, w), mix(.25, 2.35, w) + .12 * drag, mix(.22, -.12, w) + .2 * drag);
+}
+function hammers(p: number) {
   const k = (i: number) => keys(DRIVE, p, i); J[TP] = k(3); J[TY] = k(4); J[HP] = k(5) - .2; J[TR] = 0; J[HW] = 0; J[HY] = -.3; J[ST] = -.07; J[WR] = k(6);
   legs(-.05, 1.89, -1.55, 1.55); arm(true, k(1), k(2), .12 + .3 * seg(k(1), 1.2, 2.6)); arm(false, .75, .25, .22);
 }

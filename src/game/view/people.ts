@@ -826,10 +826,10 @@ function sling(w: Walk, goal: number, ticks: number, slow: number) {
 }
 /** Slung further than this the shield lies on the back and the hand is on its way to it. Below that the hand has it, and pulls it round. */
 const FOUND = .72;
-/** A man at a ladder. Hauling one down over a wall he sits back into it with bent knees. While he takes hold, the shield is
-    as far round on to his back as the ladder's own count has it, which a jump or a rewind finds again. */
+/** Hauling a ladder down over a wall he sits back into it with bent knees. Set before the pose is taken from J. */
+function leans(g: number) { J[HY] -= .17 * g; J[TP] -= .3 * g; J[RH] -= .35 * g; J[LH] -= .15 * g; J[RK] += .6 * g; J[LK] += .45 * g; }
+/** While a man takes hold of a ladder, the shield is as far round on to his back as the ladder's own count has it, which a jump or a rewind finds again. */
 function hauls(w: Walk, hold: Hold) {
-  const g = hold.pull; J[HY] -= .17 * g; J[TP] -= .3 * g; J[RH] -= .35 * g; J[LH] -= .15 * g; J[RK] += .6 * g; J[LK] += .45 * g;
   if (hold.taken < SLING && w.slung < 1) w.slung = hold.taken / SLING;
 }
 /** Where the shield is: before the body or, slung, on the back. Between them it goes round by the left side, never through the ribs. */
@@ -2058,7 +2058,7 @@ export class PeopleArt {
     if (crossing) balance(crossing, K, seed);
     if (ascent) plantBoots(ascent, feet, K);
     if (code === ANIM.capture && bell) bar = ringing(tick, seed, feet, K);
-    if (this.grasp) { const [x, e, z] = CARRIED[type] ?? [-.1, -.35, -.05]; J[RX] = J[LX] = x; J[RE] = J[LE] = e; J[RZ] = z; J[LZ] = -z; }
+    if (this.grasp) { const [x, e, z] = CARRIED[type] ?? [-.1, -.35, -.05]; J[RX] = J[LX] = x; J[RE] = J[LE] = e; J[RZ] = z; J[LZ] = -z; leans(this.grasp.pull); }
     if (bar && code === ANIM.carry && type === 'ladder') {
       const lower = 1 - seg((bar.elements[13] - feet.elements[13]) / K, .86, 1.5);
       J[TP] += .34 * lower; J[HP] += .1 * lower;

@@ -69,7 +69,7 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
     else if (skull === 'neck') { const way = Math.abs(e[1]) > .06 ? Math.sign(e[1]) : seed < .5 ? -1 : 1, over = seg(t, .04, .3) * (1 - seg(s, .75, 1)); ROW[2] += way * .35 * over; ROW[3] += way * .55 * over; ROW[4] = mix(ROW[4], .1, over); }
   }
   else if (behind) { const thrown = seg(t, .02, .22) * (1 - seg(t, .34, .66)), up = r(3); ROW[1] = mix(ROW[1], -.34, thrown); ROW[4] = mix(ROW[4], -.55, thrown); const fling = e[13] > UP ? .3 : 1; /* up on a wall that would make a leap of it */ arm(true, (-1.5 - .7 * up) * fling, .75 * fling, -.4, 0, thrown); arm(false, (-2.1 + .7 * up) * fling, .75 * fling, -.5, 0, thrown); }
-  else if (part === 'armL' || part === 'armR') { const hurt = part === 'armR'; arm(!hurt, -.72, -.32, -1.45, 1, hold); arm(hurt, -.12, .1, -.75, .3, hold); }
+  else if (part === 'armL' || part === 'armR') { const hurt = part === 'armR'; arm(!hurt, -.4, -.34, -1.3, 1, hold) /* the hand to the other arm, below the face */; arm(hurt, -.12, .1, -.75, .3, hold); }
   else if (part === 'legL' || part === 'legR') {
     const right = part === 'legR', give = seg(t, .03, .3) * (1 - seg(s, .55, 1)); arm(right, -.62, .02, -.35, .2, hold); arm(!right, -1.1, .95, -.5, 0, hold);
     // the bad leg folds, the good one holds a little longer, and it turns them
@@ -276,7 +276,9 @@ export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: numbe
   const n = tick - f.neck!, e = chest.elements, k = Math.hypot(e[8], e[9], e[10]), way = seed < .5 ? -1 : 1, by = clamp((n + 1) / 4, 0, 1), late = Math.max(0, n);
   // Sideways onto the shoulder in a tenth of a second, and it stays there: through the fall and on the ground, with a jolt as it gives. Only a head that would be laid into the ground stops short of it
   const side = -way * e[1] / k, up = e[9] / k, low = Math.max(0, -side - .15) * Math.min(1, Math.hypot(e[1], e[9]) / k * 1.4), jolt = late && .16 * Math.sin(late * .5) * Math.exp(-late / 7);
-  NECK.by = by; NECK.yaw = 0; NECK.roll = by * way * ((1.32 + .35 * clamp(up, 0, 1) /* face up it lies in the plane of the ground, and can go right over */) * (1 - .4 * low) + jolt); NECK.turn = by * way * .25 * (1 - up); return NECK;
+  // Before that, a knock on the head from a rock throws it over the far shoulder and it comes back: the blow is seen to land on him
+  const q = tick - f.tick, whip = n < 0 && q >= 0 && f.cues.some(c => c[1] === 'snap') ? Math.sin(f.yaw) * (q < 2 ? .5 * (q + 1) : Math.exp(-(q - 1) / 7) * Math.cos((q - 1) * .22)) : 0;
+  NECK.by = by; NECK.yaw = 0; NECK.roll = whip * .95 + by * way * ((1.32 + .35 * clamp(up, 0, 1) /* face up it lies in the plane of the ground, and can go right over */) * (1 - .4 * low) + jolt); NECK.turn = by * way * .25 * (1 - up); return NECK;
 }
 
 interface Rest { down: number; read: number; at?: number }

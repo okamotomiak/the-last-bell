@@ -69,7 +69,7 @@ export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
     if ((doing === ANIM.repair || doing === ANIM.work) && note?.reason === 'Filling in the hole') {
       const k = (tick - fillingSince(r, b.id, tick)) % FILLING.beat;
       // the clip's u: under .1 his hands are empty, at .1 they are on the stone where it lies, at .4 he stands with it. Laid the way it was lifted.
-      if (k < FILLING.set) { set('stone', k, FILLING.set); act.u = k < 12 ? .09 * k / 12 : k < 18 ? .101 : k < 38 ? .1 + .34 * (k - 18) / 20 : k < 46 ? .44 : k < 58 ? .44 - .34 * (k - 46) / 12 : k < 64 ? .099 /* still bent, to take up the hammer */ : .099 * (FILLING.set - k) / 8; }
+      if (k < FILLING.set) { set('stone', k, FILLING.set); act.u = k < FILLING.rise + 2 ? .099 /* stooped, as he came up off his knee into it */ : k < 40 ? .1 + .34 * (k - FILLING.rise - 2) / (38 - FILLING.rise) : k < 46 ? .44 : k < FILLING.kneel ? .44 - .34 * (k - 46) / 12 : .099; }
       return; /* and then the hammer: see reinforcePoses.ts */ }
     if (doing === ANIM.repair && note?.state === 'repair') {
       // He looks his work over every second and is told the same again.

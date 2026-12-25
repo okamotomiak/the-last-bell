@@ -18,10 +18,10 @@ const HELP = .6, CREW = 2;
 const SAG = 40, SHY = 60, CHEER = 150;
 /** A mason at a hole, in ticks: each beat he lays down his hammer, takes a stone from behind him, turns and lays it in the break (`set`), then
  *  drives it home with two blows from over his head, each `blow` long and striking `lands` into it. The view reads the same numbers. */
-export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24, lands: 18 } as const;
+export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24, lands: 18, /** up off his knee to the heap by this tick, and down on it again from this one */ rise: 20, kneel: 58 } as const;
 /** How far to the side the second man stands, how long after the first he follows, and how long before the fire is through they climb out,
  *  early enough to be running clear before the flames reach the mouth (see holes.ts). */
-const BESIDE = 1.15, FOLLOW = 36, OUT = 140;
+const BESIDE = 1.4, FOLLOW = 36, OUT = 140;
 /** Going in, in ticks from when he is out of reach. The second man steps to the lip by `seat` and sits on it with his legs down the hole by
  *  `drop`, then slides off the lip and falls in, gone by SAP.down. The first, who is in his own hole to the hips already (`sunk` metres), braces on the rim until `duck`. */
 export const ENTER = { seat: 11, drop: 22, duck: 14, rim: .68, sunk: .8 } as const;
@@ -100,15 +100,15 @@ export class Saps {
     const first = this.crew(h)[0] === u, sx = (h.to[2] - h.at[2]) / h.long, sz = (h.at[0] - h.to[0]) / h.long, x = h.at[0] + (first ? 0 : sx * BESIDE), z = h.at[2] + (first ? 0 : sz * BESIDE);
     if (h.open >= 0) { // the one at the mouth is under already: this one steps up to it, lets him go and follows. He walks first and kneels after: up off his knee
       // to take a step, the pick was on his back one moment and in his fist the next
-      if (gap(u, h.at[0], h.at[2]) > .95 && t - h.open < 3 * HZ) { u.face = null; u.pose = 0; /* or he walks with his pick frozen in the air */ us.go(u, { x: h.at[0], z: h.at[2], r: .5, why: 'Following him down' }, {}); return true; }
+      if (gap(u, h.at[0], h.at[2]) > .95 && t - h.open < 3 * HZ) { u.face = null; u.pose = 0; /* or he walks with his pick frozen in the air */ us.go(u, { x: h.at[0], z: h.at[2], r: .85 /* stops at the rim, clear of the one going down */, why: 'Following him down' }, {}); return true; }
       if (t - h.open < FOLLOW) { us.root(u); u.face = h.at; u.pose = ANIM.repair; u.poseT = .5; /* down on a knee at the rim, ready to drop in */ return true; }
       us.root(u); this.under(u, h); this.tell(h, 'stroke', u.id, '', h.at, {}, 1); /* the earth he kicks up going in */ return true;
     }
     if (gap(u, x, z) > .4) { if (t - Number(m.set) > 40 * HZ && h.work === 0) { h.done = true; return false; } u.face = null; us.go(u, { x, z, r: .15, why: 'Going to where they dig' }, {}); us.note(u, 'breach', `Looking for soft ground before ${label(h.what)}`); return true; }
-    us.root(u); u.face = first ? h.to : [h.to[0] + sx * BESIDE, h.to[1], h.to[2] + sz * BESIDE];
+    us.root(u); u.face = first ? h.to : h.at; /* the second man faces the hole, a pick's reach off it, and breaks down its rim */
     us.note(u, 'breach', 'Digging a hole'); if (h.work === 0) this.tell(h, 'dig', u.id, `${label(u.id)} is digging a hole before ${label(h.what)}`, h.at, { other: h.what, inferred: 'He can be shot until he is down in it' });
     h.idle = t; h.work += first ? 1 : HELP;
-    us.swing(u, SAP.stroke, ANIM.work, () => this.tell(h, 'stroke', u.id, '', h.at, {}, Math.min(1, h.work / SAP.dig)));
+    us.swing(u, SAP.stroke + (first ? 0 : 11) /* not in step */, ANIM.work, () => this.tell(h, 'stroke', u.id, '', h.at, {}, Math.min(1, h.work / SAP.dig)));
     if (h.work >= SAP.dig) { h.open = t; this.under(u, h); this.tell(h, 'under', u.id, `${label(u.id)} went down the hole`, h.at, { other: h.what, inferred: 'Out of reach of every arrow. Fill the hole in, or drop a heavy stone on it' }); }
     return true;
   }
@@ -125,7 +125,11 @@ export class Saps {
     // sideways on to the wall, so that neither his head nor his hammer is in it; for the next stone he turns his back to the wall
     const k = (t - Number(u.mem.fillFrom)) % FILLING.beat, dx = (h.to[0] - h.at[0]) / h.long, dz = (h.to[2] - h.at[2]) / h.long, pit: V3 = [u.x + dz, h.at[1], u.z - dx];
     u.pose = ANIM.repair; u.face = k < FILLING.turn ? [u.x + dx, h.at[1], u.z + dz] : pit;
-    if (k >= FILLING.set) { u.pose = ANIM.work; u.poseT = (k - FILLING.set) % FILLING.blow / FILLING.blow; } // hammering: see reinforcePoses.ts
+    // on his knee he hammers, and goes down to it and gets up from it by stages, never in one: see reinforcePoses.ts, which reads the first quarter of
+    // poseT as wiping his brow when it is done, the second (backward) as how far from kneeling he is toward stooped, and the second half as the blow
+    if (k >= FILLING.set) { u.pose = ANIM.work; u.poseT = .5 + .499 * ((k - FILLING.set) % FILLING.blow) / FILLING.blow; }
+    else if (k >= FILLING.kneel) { u.pose = ANIM.work; u.poseT = .499 - .249 * (FILLING.set - k) / (FILLING.set - FILLING.kneel); }
+    else if (k < FILLING.rise && t - Number(u.mem.fillFrom) >= FILLING.beat) { u.pose = ANIM.work; u.poseT = .499 - .249 * (k + 1) / FILLING.rise; }
     if (Math.floor(h.fill / 40) > Math.floor(was / 40)) this.tell(h, 'fill', u.id, '', gap(u, h.at[0], h.at[2]) < 1.6 ? h.at : [u.x + dz * .78, h.at[1], u.z - dx * .78] /* beside him, not under his boots */, {}, Math.max(0, 1 - h.fill / SAP.fill));
     if (h.fill < SAP.fill) return false; this.close(h, u.id, 'filled'); u.face = pit; u.pose = 0; u.mem.admire = t + 3 * HZ; /* he gets up and looks at it */ return true; }
   private beyond(h: Hole, i: number): [number, number] { const dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long, o = i % 2 ? .45 : -.45; return [h.at[0] + dx * 1.6 + dz * o, h.at[2] + dz * 1.6 - dx * o] /* clear of the flames at the mouth */; }

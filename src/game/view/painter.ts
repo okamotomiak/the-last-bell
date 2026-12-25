@@ -292,6 +292,7 @@ export class Painter {
     const by = r.bodies[slot].type === 'pikeman' ? leaves(r, slot, tick) : 1; if (by < 1) { NEAR.copy(V); FACED.copy(Q); } faceOpponent(d, Q, V); if (by < 1) { V.lerp(NEAR, 1 - by); Q.slerp(FACED, 1 - by); } d.enters = by; if (this.idx) driven(r, this.idx, d, slot, tick, V);
     const hit = d.lands, comes = d.comes, cut = (e?: typeof hit) => this.people.gore && e ? cleft(fateAt(r, r.bodies[e.to].id, Math.max(tick, e.tick)), e.tick) : undefined;
     d.cleave = cut(hit); d.cut = d.since! < RUNS_ON && code !== ANIM.sweep && !THRUSTS.has(r.bodies[slot].type) ? cut(d.last) : undefined; d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
+    d.chop = !!hit && this.people.gore && r.bodies[slot].type === 'guard' && !!fateAt(r, r.bodies[hit.to].id, Math.max(tick, hit.tick))?.off?.startsWith('arm') && fateAt(r, r.bodies[hit.to].id, Math.max(tick, hit.tick))!.tick === hit.tick;
     return d;
   }
   /** A hit nobody saw coming rocks whoever faces Q back on his heels for a moment. */

@@ -9,7 +9,7 @@ export interface Duel { /** below 1 while a pikeman still comes out of the wall 
   swing?: Exchange;
   incoming?: Exchange;
   bite?: DogPose;
-  /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number; /** the same for the one it goes through */ cloven?: number;
+  /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number; /** a spear blow that takes an arm off: it comes down from overhead, a thrust would not do that */ chop?: boolean; /** the same for the one it goes through */ cloven?: number;
   /** the blow this wind-up ends in, once the recording has got that far */ lands?: Exchange;
   /** the same for the blow that is coming at them */ comes?: Exchange;
   /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number; /** that blow, and how high it cut something off, if it did and that is only just over */ last?: Exchange; cut?: number;
