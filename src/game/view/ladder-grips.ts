@@ -2,6 +2,7 @@
 // the carriers' heads, using the same transform for the ladder and palms.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { ANIM, QP, STRIDE } from '../../sim/tune.ts';
+import { TUG } from '../../sim/ladders.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 const sample = new Float32Array(POSE), point = new Vector3(), rotation = new Quaternion();
@@ -324,7 +325,7 @@ export class LadderGrips {
           // Now and then one hand lets the rail slide on a little and takes hold again, never both at once.
           const u = (tick / 210 + id * .37 + s * .5) % 1, slid = .07 * (ease(u / .9) - ease((u - .93) / .07)) - .035;
           // Hauling, they go hand over hand: down the rail with it, then quickly up for more.
-          const v = (tick / 48 + s * .5) % 1, draw = rails.hauled ? (v < .72 ? .2 - .4 * ease(v / .72) : -.2 + .4 * ease((v - .72) / .28)) * Math.sign(along.y) : slid;
+          const v = (tick / TUG + s * .5) % 1, draw = rails.hauled ? (v < .72 ? .2 - .4 * ease(v / .72) : -.2 + .4 * ease((v - .72) / .28)) * Math.sign(along.y) : slid;
           const on = Math.max(-end, Math.min(end, goal.dot(along) + draw));
           goal.copy(center).addScaledVector(along, on).addScaledVector(right, h.rail * .24).sub(hold.foot).applyAxisAngle(up, -hold.yaw);
           // They can bend for it, but not grow. The sim brings a ladder on beside its bearers and then draws it to them: they keep an arm out to it,
@@ -344,7 +345,9 @@ export class LadderGrips {
         if (keep && rails) { const d = this.drawn.get(hold.slot)!; d.firm = Math.max(d.firm, ease(h.part)); }
       }
       hold.taken = busy ? Math.min(SLING, hold.held + by) : 0; if (keep) hold.held = hold.taken;
-      hold.busy = busy; hold.pull = rails?.hauled ? ease(Math.max(hold.hands[0].shown, hold.hands[1].shown)) : 0;
+      // While it is still being drawn in they heave together: back with the weight on each pull, up again between.
+      const beat = (tick % TUG) / TUG, level = !!rails && Math.abs(rails.frame.elements[5]) < .35, heave = level && beat < .6 ? Math.sin(Math.PI * beat / .6) : 0;
+      hold.busy = busy; hold.pull = rails?.hauled ? ease(Math.max(hold.hands[0].shown, hold.hands[1].shown)) * (level ? .3 + 1.1 * heave : .8) : 0;
       if (!busy && slot === undefined && Math.abs(hold.turn) < .01) this.holds.delete(id);
     }
   }

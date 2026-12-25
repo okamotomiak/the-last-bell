@@ -18,7 +18,7 @@ const HELP = .6, CREW = 2;
  *  knocks it firm with a blow every `blow`. The view reads the same numbers. */
 export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24 } as const;
 /** How far to the side the second man stands, how long after the first he follows, and how long before the fire is through they climb out. */
-const BESIDE = 1.15, FOLLOW = 22, OUT = 80;
+const BESIDE = 1.15, FOLLOW = 36, OUT = 80;
 
 export interface Hole {
   id: string; /** the mouth */ at: V3; /** the foot of the wall */ to: V3; long: number; /** what stands there */ what: string;
@@ -111,7 +111,7 @@ export class Saps {
     u.pose = ANIM.repair; u.face = k < FILLING.turn ? [u.x + dx, h.at[1], u.z + dz] : pit;
     if (k >= FILLING.set) { const j = (k - FILLING.set) % FILLING.blow, up = FILLING.blow - 8, swing = j < up ? .5 * j / up : .5 + .5 * (j - up) / 8; u.poseT = (swing + .5) % 1 / 2; } // slowly up, and down hard
     if (Math.floor(h.fill / 40) > Math.floor(was / 40)) this.tell(h, 'fill', u.id, '', gap(u, h.at[0], h.at[2]) < 1.6 ? h.at : [u.x + dz * .78, h.at[1], u.z - dx * .78] /* beside him, not under his boots */, {}, Math.max(0, 1 - h.fill / SAP.fill));
-    if (h.fill < SAP.fill) return false; this.close(h, u.id, 'filled'); u.face = [u.x + dx, h.at[1], u.z + dz]; return true; }
+    if (h.fill < SAP.fill) return false; this.close(h, u.id, 'filled'); u.face = pit; u.pose = 0; u.mem.admire = t + 3 * HZ; /* he gets up and looks at it */ return true; }
   private beyond(h: Hole, i: number): [number, number] { const dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long, o = i % 2 ? .45 : -.45; return [h.at[0] + dx * 1.25 + dz * o, h.at[2] + dz * 1.25 - dx * o]; }
   /** Out at the mouth again. */
   private surface(u: Person, h: Hole, i: number) {
@@ -122,7 +122,7 @@ export class Saps {
     const us = this.us, S = us.sim, t = S.tick;
     for (const h of this.list) {
       // a stone that came down in the mouth sinks into it and stays
-      const w = h.wedge; if (w) { if (w.b.gone) h.wedge = undefined; else { const q = t - w.t, k = Math.min(1, q / 9), r = w.b.dims[0], hop = q > 9 ? .26 * Math.abs(Math.sin((q - 9) / 9 * Math.PI)) * (1 - (q - 9) / 18) : 0, at = [h.at[0], h.at[1] + r * .2, h.at[2]]; /* slams in, jumps once and wedges */ w.b.rb.setTranslation(v([0, 1, 2].map(i => w.from[i] + (at[i] - w.from[i]) * (i === 1 ? k * k : k) + (i === 1 ? hop : 0)) as V3), true); if (q >= 27) h.wedge = undefined; } }
+      const w = h.wedge; if (w) { if (w.b.gone) h.wedge = undefined; else { const q = t - w.t, k = Math.min(1, q / 9), r = w.b.dims[0], hop = q > 9 ? .26 * Math.abs(Math.sin((q - 9) / 9 * Math.PI)) * (1 - (q - 9) / 18) : 0, at = [h.at[0], h.at[1] - r * .2, h.at[2]]; /* slams in, jumps once and wedges */ w.b.rb.setTranslation(v([0, 1, 2].map(i => w.from[i] + (at[i] - w.from[i]) * (i === 1 ? k * k : k) + (i === 1 ? hop : 0)) as V3), true); if (q >= 27) h.wedge = undefined; } }
       // the pit swallows what stands over it a course at a time, so a wall goes down into the ground and leaves a gap
       if (h.fell !== undefined) { const k = t - h.fell; if (k % SAP.sink === 0 && k < SAP.gulps * SAP.sink) S.later(() => this.fall(h, h.by!, k === 0));
         // stones that wedge against their neighbours over the pit are dragged down, so that no arch is left hanging

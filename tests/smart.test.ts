@@ -23,7 +23,7 @@ test('a second wall: they go over the first, take ladders along and climb the ne
     const r = run(b, yard([G('ladder', 8), G('footman', 10), G('shield', 10)], { terrain: [], duration: 90 }), {}, s => {
       for (const l of s.units.ladders.list) { const p = s.pos(l.b), q = last.get(l.id); if (l.state === 'over') { hauled++; if (q) step = Math.max(step, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); } last.set(l.id, p); }
       // drawn over, it comes to stand with its foot on the ground inside
-      for (const l of s.units.ladders.list) if (l.haul?.stage === 'over' && l.haul.k > 1.2) { const p = s.pos(l.b), a = rot(s.rotation(l.b), [0, 1, 0]); foot = Math.min(foot, Math.abs(p[1] - (Math.sign(a[1]) * a[1] * l.b.dims[1]) / 2)); }
+      for (const l of s.units.ladders.list) if (l.haul?.stage === 'over' && l.haul.k >= 1.12) { const p = s.pos(l.b), a = rot(s.rotation(l.b), [0, 1, 0]); foot = Math.min(foot, Math.abs(p[1] - (Math.sign(a[1]) * a[1] * l.b.dims[1]) / 2)); }
       // while it is drawn over, its men inside are ready for it
       for (const l of s.units.ladders.list) if (l.haul?.stage === 'over' && l.haul.k > 0.05 && l.haul.k < 0.95 && !l.men.some(i => s.units.find(i)?.pose === ANIM.carry)) alone++;
       for (const u of s.units.raiders) { const h = s.units.ladders.of(u)?.haul; if (u.pose === ANIM.carry && h?.stage === 'over') pulled++; if (u.pose === ANIM.carry && h?.stage === 'take') caught++; }

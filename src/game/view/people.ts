@@ -658,7 +658,7 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
   // thrown through the air they curl up and tumble. Whoever drops off a wall goes limp over the edge first
   const fly = air ? 1 : f.landed === undefined ? 0 : a, tuck = fly * (f.flung ? (out ? .3 : 1) * seg(t, .06, .4) : .6 * seg(t, .35, .8));
   // what hits him up there arches him before he goes
-  if (drops) { const hit = Math.sin(PI * seg(t, 0, .3)); J[TP] -= .6 * hit; J[HP] -= .45 * hit; }
+  if (drops) { const hit = seg(t, 0, .04) * (1 - seg(t, .12, .36)); /* on the very tick: chest thrown out, head snapped back, elbows flung */ J[TP] -= .85 * hit; J[HP] -= .7 * hit; J[RX] += 1.1 * hit; J[LX] += 1.1 * hit; J[RE] -= 1.2 * hit; J[LE] -= 1.2 * hit; }
   const wide = (1 - .55 * squash) * (1 - .5 * fly) * edge, limp = squash * seg(tick - f.tick, 0, 9);
   // held fast it does not hang there spread out: one arm beats at the beast, the other fends for balance
   const beat = held ? 1 : 0;
@@ -829,7 +829,7 @@ const FOUND = .72;
 /** A man at a ladder. Hauling one down over a wall he sits back into it with bent knees. While he takes hold, the shield is
     as far round on to his back as the ladder's own count has it, which a jump or a rewind finds again. */
 function hauls(w: Walk, hold: Hold) {
-  const g = hold.pull; J[HY] -= .12 * g; J[TP] -= .3 * g; J[RH] -= .35 * g; J[LH] -= .15 * g; J[RK] += .6 * g; J[LK] += .45 * g;
+  const g = hold.pull; J[HY] -= .13 * g; J[TP] -= .46 * g; J[RH] -= .35 * g; J[LH] -= .15 * g; J[RK] += .6 * g; J[LK] += .45 * g;
   if (hold.taken < SLING && w.slung < 1) w.slung = hold.taken / SLING;
 }
 /** Where the shield is: before the body or, slung, on the back. Between them it goes round by the left side, never through the ribs. */
@@ -2024,7 +2024,7 @@ export class PeopleArt {
     const landed = down ? collapse(type, prog, root, seed) : lie(w, seg(flop, .3, 1), ticks, feet.elements), shoves = grip ? 1 - grip.fade : 1;
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
     if (down && this.mauled !== undefined) flies(this.mauled, seed);
-    else if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off || fate.falls) ? 'under' : skull, fate?.flat || m); lastBreath(root.elements, prog, seed, fate && (fate.falls || fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
+    else if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off || fate.falls) ? 'under' : skull === 'neck' && !m && !fate!.flung && fate!.cues.some(c => c[1] === 'snap') ? 'reels' : skull, fate?.flat || m); lastBreath(root.elements, prog, seed, fate && (fate.falls || fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
     if (this.slump) sprawl(this.slump, seed * 997);
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m || this.mauled !== undefined, root.elements[9] / scale);
     if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies, this.roof, scale, !!L.shield);

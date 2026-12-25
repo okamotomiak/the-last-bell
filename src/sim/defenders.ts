@@ -208,6 +208,7 @@ interface Work { id: string; b: Body; p: V3; kind: 'tie' | 'mend' | 'douse'; tie
 function mason(us: Units, u: Person, due: boolean) {
   const S = us.sim, n = S.nav, t = S.tick, foe = facing(us, u, 1.3, o => o.state !== 'retreat');
   if (foe) { job(us, u, 'fight', 'fight', `Fighting off ${us.name(foe)}`); u.mem.prog = 0; return strike(us, u, foe); }
+  if (t < Number(u.mem.admire ?? 0)) { us.root(u); u.pose = 0; return; }
   if (due) {
     const scared = close(us, u, 3.5) ?? us.foe(u, 6, o => o.type === 'zombear'), B = S.s.bell;
     if (scared && !us.perched(u)) { u.mem.work = null; us.quit(u); job(us, u, 'flee', 'return', `Keeping away from ${label(scared.id)}`); walk(us, u, B[0] + (u.x > B[0] ? 1.2 : -1.2), B[2] + 0.8, 0.4, 'Getting clear'); return; }

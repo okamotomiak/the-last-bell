@@ -30,8 +30,10 @@ const SLOTS = [0, 1, 3, 2, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16];
 const ROW = new Float32Array(SLOTS.length);
 
 /** Sinks to the knees, folds, sits down or drops like a sack, and gives way to the body lying down as it tips. `e` is the root of the body, t the seconds since the blow, `weight` less while they hang in the air. */
-export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1, /** the head is off, or the neck broken, or gone under a weight that drops them there and then */ skull?: 'gone' | 'neck' | 'under', /** something lies on them or has them in its jaws */ held?: unknown) {
+export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1, /** the head is off, or the neck broken, or gone under a weight that drops them there and then */ skull?: 'gone' | 'neck' | 'under' | 'reels', /** something lies on them or has them in its jaws */ held?: unknown) {
   const upright = weight * seg(Math.abs(e[5]), .03, .71); if (upright <= 0) return;
+  // a knock to the head that has not broken the neck through yet: he stays up on it until the second crack, and only then drops
+  if (skull === 'reels') { dying(e, Math.max(0, t - HELD), type, seed, w, weight, 'neck', held); stagger(t, upright * seg(t, 0, .07) * (1 - seg(t, HELD + .02, HELD + .2))); return; }
   const r = (i: number) => hash(Math.round(seed * 9973), i), part = w?.part ?? 'body', how = w?.how ?? 'cut', behind = skull !== 'under' && Math.cos(w?.yaw ?? Math.PI) > .35, arrow = how === 'arrow' || how === 'bolt';
   // how far it has tipped forwards already, and sideways
   const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), limp = (part === 'head' || skull === 'gone') && !hulk(type), dead = type === 'zombie';
@@ -85,6 +87,17 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
 /** The battle keeps some standing for a second after their death. Nobody waits for the fall crouched over his heels: the knees give, first the one and then the other, come down on the
     ground with the shins behind them, and from there he goes over without a stop: the back bends and the head hangs, the shoulders go ahead of the slow capsule the way it is tipping, and
     the knees stay where they are until he is nearly down. `first` is the thigh in ROW that goes first, `late` how long the legs still lock. */
+/** Seconds he is still on his feet after such a knock: when the second crack is heard, see fateOf in gore.ts. */
+const HELD = 26 / 60;
+/** Two heavy steps to catch himself, knees soft, a hand clapped to the neck and the other arm flung out. At the second crack everything jolts. */
+function stagger(t: number, k: number) {
+  if (k <= 0) return; const one = Math.sin(Math.PI * clamp((t - .02) / .19, 0, 1)), two = Math.sin(Math.PI * clamp((t - .22) / .19, 0, 1)), hand = seg(t, .08, .24), whip = Math.sin(Math.PI * clamp(t / .14, 0, 1)), jolt = seg(t, HELD - .02, HELD + .04);
+  const set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
+  set(HY, -.09 - .05 * (one + two)); set(TP, -.34 * whip + .2 * seg(t, .12, .3) - .3 * jolt); set(TR, .2 * Math.sin(t * 15) * (1 - jolt)); set(HP, .15 * hand);
+  set(LH, -.12 - .85 * one + .25 * two); set(LK, .25 + 1.15 * one); set(RH, -.12 - .85 * two + .25 * one); set(RK, .25 + 1.15 * two + .25 * jolt);
+  set(LX, mix(-.3, -1.6, hand)); set(LZ, mix(.5, -.06, hand) + .9 * jolt); set(LE, mix(-.5, -2.65, hand) + 2.2 * jolt); set(LY, -.95 * hand * (1 - jolt));
+  set(RX, -.55 - .5 * one + .4 * jolt); set(RZ, -1.15 + .3 * two - .3 * jolt); set(RE, -.45 - .4 * two); set(RY, 0);
+}
 function kneel(e: ArrayLike<number>, t: number, r: (i: number) => number, limp: boolean, late: number, first: number, upright: number) {
   const up = e[5] / Math.hypot(e[4], e[5], e[6]), low = 1 - seg(e[13], .3, UP) /* up on a wall he goes over the edge */; t -= late; if (low <= 0 || t <= 0) return;
   const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), tilt = Math.acos(clamp(up, -1, 1)), way = first === 11 ? -1 : 1, set = (i: number, v: number, by: number) => { ROW[i] = mix(ROW[i], v, by); };
