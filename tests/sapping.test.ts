@@ -94,3 +94,6 @@ test('an engine they cannot hit does not keep them from the hole', () => {
   const bp = deck(); bp.pieces.push({ id: 'mangonel-1', kind: 'mangonel', x: 0, y: .45, z: -8.5, yaw: 0 } as never); const g = dig(bp, [['guard', -.8, -10], ['guard', .8, -10]], 1, { terrain: [{ c: [0, 5, 10.2], h: [2.5, 5, .4] }], engines: [{ id: 'ballista-1', type: 'ballista', x: 0, z: 12 }] } as never);
   try { const e = g.s.engines.list.find(e => e.id === 'mangonel-1')!; assert.ok(g.step(5000, () => { e.next = g.s.tick + 60; return g.u.mem.hidden; }), g.told()); const from = g.log.length; g.step(1100, () => g.hole().done); assert.ok(g.log.slice(from).some(k => k.type === 'fired' && k.id === 'mangonel-1'), g.told()); } finally { g.free(); }
 });
+test('they climb out of the mouth before the ground gives way, and the wall still falls', () => {
+  const g = dig(wall(), [], 2); try { assert.ok(g.step(5000, () => g.men.every(u => u.mem.hidden)), g.told()); assert.ok(g.step(3000, () => g.men.every(u => !u.mem.hidden)), step(g)); assert.equal(step(g), 'dig under lit', 'out before the fall'); assert.ok(g.step(200, () => g.hole().done), step(g)); assert.match(step(g), /fall$/); } finally { g.free(); }
+});

@@ -298,7 +298,7 @@ function think(us: Units, W: War, u: Person) {
   if (melee(us, W, u)) return; if (u.mem.job === 'fight') { u.mem.job = ''; u.face = null; }
   if (u.mem.load) return flee(us, W, u); if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
   if ((S.tick + u.i) % 30 === 0 && (u.type === 'footman' || u.type === 'crew')) { const e = S.engines.ablaze([u.x, u.y, u.z], 8); if (e) return W.join(u, e); }
-  const open = W.reach(u); if (us.ladders.think(u, open)) return;
+  const open = W.reach(u); if (us.ladders.think(u, open) || us.ladders.aside(u)) return;
   if (S.s.posts && undermine(us, W, u)) return;
   if (u.type === 'zombie') {
     if (us.horde?.gather(u)) return;
