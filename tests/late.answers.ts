@@ -15,7 +15,9 @@ const alley = (n: number, from = 2.6): Put[] => Array.from({ length: n }, (_, i)
 const canyon = (n: number): Put[] => Array.from({ length: n }, (_, i) => ['caltrops', 4.25, 3.2 - i * 1.22]);
 const ledge: PutUnit[] = [['archer', 0.8, 1], ['archer', 2.9, 1]];
 
-const doorway: Put[] = [['gate', 0, -2.6], ...row('stone', 4, -3.1, 0.55, -2.6, 90), ...row('stone', 4, 1.45, 0.55, -2.6, 90)];
+/** Two courses of stone: anyone on foot gets over one. */
+const courses = (n: number, x: number, z: number): Put[] => [...row('stone', n, x, 0.55, z, 90), ...row('stone', n, x, 0.55, z, 90)];
+const doorway: Put[] = [['gate', 0, -2.6], ...courses(4, -3.1, -2.6), ...courses(4, 1.45, -2.6)];
 const lookout: Put[] = [['post', -1.1, 3.1], ['post', 1.1, 3.1], ['post', -1.1, 3.9], ['post', 1.1, 3.9], ['plank', 0, 3.5]];
 const watch: PutUnit[] = [['guard', -1, -3.6], ['guard', 0, -3.8], ['guard', 1, -3.6]];
 
@@ -31,11 +33,11 @@ const burn = at(8, { type: 'fire', on: true });
 /** An engine on a four post deck, and the same engine on a single trestle. */
 const four = (kind: Put[0], x: number, z: number): Put[] => [...[-1, 1].flatMap((s): Put[] => [['post', x - 1.05, z + s], ['post', x + 1.05, z + s]]), ['beam', x, z - 1], ['beam', x, z + 1], ...row('plank', 3, x - 0.92, 0.92, z, 90), [kind, x, z]];
 const trestle = (kind: Put[0], x: number, z: number): Put[] => [['post', x - 1.05, z], ['post', x + 1.05, z], ['beam', x, z], ['plank', x, z], [kind, x, z]];
-const plug = (z: number) => row('stone', 4, 2.9, 0.55, z, 90);
+const plug = (z: number) => courses(4, 2.9, z);
 
 /** The finale: something in each door, a fighting deck behind it, and archers on the middle rock. */
 const left = -2.35, right = 2.35;
-const low = (x: number) => row('stone', 6, x - 1.375, 0.55, -2.2, 90);
+const low = (x: number) => courses(6, x - 1.375, -2.2);
 const logs = (x: number) => row('post', 6, x - 1.3, 0.52, -2.2);
 const gatehouse: Put[] = [['gate', right, -2.2], ['post', right - 1.43, -2.2], ['post', right + 1.43, -2.2]];
 const gallery = (x: number): Put[] => [['post', x - 1.05, -3], ['post', x + 1.05, -3], ['post', x - 1.05, -3.6], ['post', x + 1.05, -3.6], ['plank', x, -3.3]];
@@ -88,7 +90,7 @@ export const LATE_ANSWERS: Record<string, Answer> = {
     ],
   },
   duel: {
-    best: plan(duel, [...four('ballista', 3.5, -0.4), ...plug(0.95)], 'rope', [['guard', 4.5, -0.4], ['archer', 2.5, -0.4]]),
+    best: plan(duel, [...plug(0.95), ...four('ballista', 3.5, -0.7)], 'rope', [['guard', 4.5, -0.7], ['archer', 2.5, -0.7]]),
     other: plan(duel, [...four('mangonel', 0, -0.5), ...plug(0.6)], 'rope', [['mason', 1, -0.5], ['archer', -1, -0.5]]),
     wrong: [
       { why: 'an engine on the ground cannot see past the crag', bp: plan(duel, [['mangonel', 0, -1], ...plug(0.6)], 'rope', [['mason', 1.1, -1], ['archer', -1.2, -1]]) },
@@ -112,3 +114,9 @@ export const LATE_ANSWERS: Record<string, Answer> = {
 LATE_ANSWERS.last.other.seed += 5;
 // Another close call: the second plan against the wind holds for about one seed in five, now that arrows no longer lead a man exactly.
 LATE_ANSWERS.fire.other.seed += 4;
+// The same the other way round: this one loses three times in four.
+LATE_ANSWERS.last.wrong[3].bp.seed += 1;
+// About half the seeds win here. From this one on, most of the next do too.
+LATE_ANSWERS.fire.best.seed += 8;
+// And the archers against the trebuchet win about half the time.
+LATE_ANSWERS.sally.other.seed += 2;

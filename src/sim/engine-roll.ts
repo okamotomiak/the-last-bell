@@ -142,8 +142,10 @@ export class Roll {
   }
   /** Nothing left in front of the log. Either the way is open and the ram backs off to let people by, or there is more to break. */
   private through(e: Engine, c: Course): boolean {
-    const S = this.S, yaw = this.yaw(e), n = this.nose(e, yaw), B = S.s.bell, r = S.nav.path(n[0] + Math.sin(yaw) * 0.5, n[2] + Math.cos(yaw) * 0.5, B[0], B[2], 1.05, 0, 1, { fear: 0 });
-    if (r.ok) { S.emit('breach', e.id, `${label(e.id)} broke through at ${label(c.who.replace(/[a-z]+$/, ''))}`, n, { other: c.who }); this.go(e, c, 'back'); } return r.ok;
+    const S = this.S, yaw = this.yaw(e), n = this.nose(e, yaw), B = S.s.bell, way = (x: number, z: number) => S.nav.path(x, z, B[0], B[2], 1.05, 0, 1, { fear: 0 }), r = way(n[0] + Math.sin(yaw) * 0.5, n[2] + Math.cos(yaw) * 0.5), u = S.units.find(e.crew[0]);
+    // a corner between the rubble and the ram itself, which rolls back out of it: ask from where the crew stands instead
+    const ok = r.ok || (r.cells.length < 4 && !!u && way(u.x, u.z).ok);
+    if (ok) { S.emit('breach', e.id, `${label(e.id)} broke through at ${label(c.who.replace(/[a-z]+$/, ''))}`, n, { other: c.who }); this.go(e, c, 'back'); } return ok;
   }
 
   // ---- the tower ----

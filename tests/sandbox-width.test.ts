@@ -23,7 +23,10 @@ for (const large of [false, true]) {
       // aimed at the bank, at the yard's edge, and a little short of it
       for (const [from, to] of [[-1.05, 1.05], [1, -1], [-1, 1], ...(tool === 'gate' ? [] : [[-0.96, 0.96], [0.93, -0.95]])]) {
         const line = ghosts({ ...post, tool }, aim(from * sc.yard.x1, tool), aim(to * sc.yard.x1, tool), empty, sc);
-        const built = place(line.filter(g => !g.error), sc)(empty), { bp } = readDesign({ ...built, siege }, SIEGE0), at = bp.pieces.map(p => p.x);
+        let built = place(line.filter(g => !g.error), sc)(empty);
+        // people climb over a single course, so stone gets a second one straight on top
+        if (tool === 'stone' || tool === 'block') built = { ...built, pieces: [...built.pieces, ...built.pieces.map((p, i) => ({ ...p, id: `${tool}-${built.pieces.length + i + 1}`, y: p.y * 3 }))] };
+        const { bp } = readDesign({ ...built, siege }, SIEGE0), at = bp.pieces.map(p => p.x);
         const slit = tool === 'post' || tool === 'stone' ? 0.01 : 0.45; // wide pieces may leave less than anyone can pass
         assert.ok(Math.min(...at) - half <= sc.yard.x0 + slit && Math.max(...at) + half >= sc.yard.x1 - slit, `${tool} ${from} ${to}`);
         const sim = new Simulation(RAPIER, bp, sc);

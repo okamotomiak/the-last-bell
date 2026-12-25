@@ -57,7 +57,7 @@ export const ANSWERS: Record<string, () => Rig> = {
   column: () => { const r = new Rig(), f = r.ramp(-1.8 - 1.9 * Math.cos(35 * Math.PI / 180) - 0.5, 1.2, 90, { r: 0.36, w: 5.1, roll: 35, len: 3.8, deckW: 5.1 }); r.trigger(-0.95, 1.2, [f]); r.trigger(0.95, 1.5, [f]); return guards(r); },
   shields: () => guards(new Rig().drop(0, 2.5, [-1.9, 2.4, 1.9, 2.4], 'grate', { h: 4.8, stones: 3, deck: [3.15, 0.14, 1.8], span: 1.9 })),
   ramway: () => { const r = new Rig(); for (let i = 0; i < 6; i++) r.post(+(-2 + i * 0.8).toFixed(2), -2.4, 2.4); r.trigger(0, 2.4, deck(r, 2.6, 2.1, 3.6, 1, 3, 0.3), 0, 'plate', { threshold: 700 }); return guards(r); },
-  oilroad: () => { const r = new Rig(), casks = [-0.6, 0.6].map(x => r.gear('pitch', x, -0.3)), bow = r.gear('bow', 0, -2.9, 0, { fireBolt: true, lowAim: true }); r.trigger(0, 2.2, casks); r.trigger(0, -1.3, [bow]); return guards(r); },
+  oilroad: () => { const r = new Rig(), casks = [-0.6, 0.6].map(x => r.gear('pitch', x, -0.3)), bow = r.gear('bow', 0, -2.9, 0, { fireBolt: true, lowAim: true }); r.trigger(0, 2.1, casks); r.trigger(0, -1.3, [bow]); return guards(r); },
   gauntlet: () => { const r = new Rig().swing(-1.3, 4.2, [-1.9, 6.9, 1.9, 6.9], 90, { ...arc(0.9, 2.5), log: [2.6, 0.45, 0.45], span: 1.65 }), casks = [-0.6, 0.6].map(x => r.gear('pitch', x, 0.1)), bow = r.gear('bow', 0, -4.1, 0, { fireBolt: true, lowAim: true }), ropes = deck(r, -1.9, 1.75, 3, 1.6, 2);
-    r.trigger(0, 2.1, casks, 0, 'plate', { threshold: 230 }); r.trigger(0, -1.3, [bow], 0, 'plate', { threshold: 70 }); r.trigger(0, -2.6, ropes, 0, 'plate', { threshold: 230 }); return guards(r); },
+    r.trigger(0, 2.1, casks, 0, 'plate', { threshold: 230 }); r.trigger(0, -1.2, [bow], 0, 'plate', { threshold: 70 }); r.trigger(0, -2.6, ropes, 0, 'plate', { threshold: 230 }); return guards(r); },
 };

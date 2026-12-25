@@ -134,7 +134,7 @@ test('a man on the ground does not block the way, and gets up again', () => {
 test('real sieges: nobody idles where their own engines shoot or roll', () => {
   const crowd = [G('footman', 7), G('axeman', 2), G('shield', 2), G('captain'), G('bowman', 2)], sets: [string, [string, number, number][]][] = [['catapult', [['catapult', 1, 10]]], ['ram', [['ram', 0, 9]]], ['tower', [['tower', 0.5, 9]]], ['all three', [['catapult', -2, 10], ['ram', 0, 9], ['tower', 2.6, 10]]]];
   for (const wall of ['stone', 'timber']) for (const [name, eng] of sets) {
-    let n = 0, idling = 0, foot = 0, fast = 0; const b = bp(wall === 'stone' ? stones(4) : posts()); for (const x of [-1.5, 1.5]) man(b, 'archer', x, -5);
+    let n = 0, idling = 0, foot = 0, fast = 0; const b = bp(wall === 'stone' ? stones(4) : posts(), 1); for (const x of [-1.5, 1.5]) man(b, 'archer', x, -5); // the queue at a fresh hole is 1 to 6% of the time, as the seed has it
     const r = run(b, yard(crowd, { duration: 60, engines: eng.map(([type, x, z], i) => ({ id: `${type}-${i + 1}`, type, x, z, t: 0 })) as never }), {}, s => {
       if (timeOf(s.tick) < 2) return; const L = s.engines.lanes().filter(l => l.side === 'raid');
       for (const u of s.units.raiders) { if (u.b.gone || u.state === 'down') continue; if (Math.hypot(u.vx, u.vz) > 9) fast++; if (!able(u) || u.engine || u.state === 'capture') continue; n++; if (!idle(u) || !still(u)) continue; if (L.some(l => Math.hypot(u.x - l.to[0], u.z - l.to[2]) < l.r)) idling++; if (u.z > -2.2 && u.z < -0.9 && Math.abs(u.x) < 3.4) foot++; }

@@ -18,7 +18,7 @@ export const reach = (u: Person) => u.type === 'troll' || armed(u) ? { out: 2.15
 
 /** Lies there for anybody to take. */
 const lies = (us: Units, b: Body) => {
-  const S = us.sim; if (b.kind !== 'log' || b.gone || b.frame || b.held || !b.shifted || b.fire > .1 || b.dims[1] < LONG[0] || b.dims[1] > LONG[1] || b.rb.mass() > HEAVY) return false;
+  const S = us.sim; if (b.kind !== 'log' || b.gone || b.frame || b.held || us.war.clearing.has(b) || !b.shifted || b.fire > .1 || b.dims[1] < LONG[0] || b.dims[1] > LONG[1] || b.rb.mass() > HEAVY) return false;
   const q = b.rb.linvel(), p = S.pos(b); return Math.hypot(q.x, q.y, q.z) < .6 && Math.abs(rot(S.rotation(b), [0, 1, 0])[1]) < .6 && p[1] < 1.1 + S.floor(p[0], p[2], .5) && !S.links.some(l => l.a === b || l.b === b) && !S.rigged(b);
 };
 /** The nearest pole he can walk up to that no other giant is after, and how far off it is. */

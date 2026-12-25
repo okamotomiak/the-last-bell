@@ -3,6 +3,8 @@ import type { Rect, V3 } from './model.ts';
 
 export const CELL = 0.25,
   STEP = 0.45,
+  /** One stone high, a great stone at most. People get over that much of stone or of anything that has come down, hands and all. */
+  SCALE = 0.75,
   HEADROOM = 1.95;
 /** No second level here. */
 const NONE = -99;
@@ -18,11 +20,15 @@ export interface Solid {
   moving: boolean;
   fixed: boolean;
   rail?: 'runner' | 'foot';
+  /** Stone, or something that lies about: see SCALE. */
+  low?: boolean;
 }
 
 /** A way across that is not walking: a ladder, a siege tower ramp. From cell a to cell b, one way. */
 /** What waiting for one person ahead is worth in path cost: a second, at the pace they walk. */
 export const WAIT = 2.2 / CELL;
+/** And what it costs to get over a stone. */
+const OVER = 0.7 * WAIT;
 export interface NavLink { /** A ladder laid across water. */ crossing?: boolean; id: string; a: number; b: number; cost: number; /** raiders on their way to it who have not started up yet */ queue?: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number }
 export interface PathOptions {
   /** Extra seconds-like cost to go through a blocker by name, or Infinity. Lets axemen plan a breach. */
@@ -53,15 +59,16 @@ export class Nav {
   homeDanger: Float32Array;
   /** Index into names of whatever gives a cell its height, -1 for bare ground. And what each name is made of. */
   top: Int32Array; stuff: number[] = [];
+  /** 1 where the top is stone or rubble that people get over by hand. */ low: Uint8Array;
   links: NavLink[] = [];
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
-  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot' }[][]; private fixedSolids: Solid[] = [];
+  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean }[][]; private fixedSolids: Solid[] = [];
   constructor(yard: Rect, moats: Rect[] = [], depth = 1.5) {
     this.yard = yard;
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
     this.d = Math.round((yard.z1 - yard.z0) / CELL);
     const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v), f2 = () => new Float32Array(n * 2).fill(NONE, n), i2 = (v = 0) => new Int32Array(n * 2).fill(v);
-    this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f2(); this.top = i2(-1); this.queue = i2();
+    this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f2(); this.top = i2(-1); this.low = new Uint8Array(n * 2); this.queue = i2();
     this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * 2).fill(1, n));
     this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
     this.spans = Array.from({ length: n }, () => []);
@@ -137,22 +144,22 @@ export class Nav {
         // Keep the track out of the floor height. Infantry negotiate runners
         // in the movement controller. Posts and the actual cart stay solid.
         if (!r && s.rail) return;
-        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail }));
+        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail, low: s.low }));
       });
     };
     fill(0);
     for (let c = 0; c < this.n; c++) {
-      let h = this.base[c], who = -1;
+      let h = this.base[c], who = -1, low = 0;
       const sp = this.spans[c];
       if (sp.length > 1) sp.sort((a, b) => a.lo - b.lo);
       for (const s of sp) {
         if (s.lo > h + HEADROOM) break;
-        if (s.hi > h) { h = s.hi; who = s.id; }
+        if (s.hi > h) { h = s.hi; who = s.id; low = +!!s.low; }
       }
-      this.height[c] = h; this.top[c] = who;
+      this.height[c] = h; this.top[c] = who; this.low[c] = low;
       if (!this.tall) continue;
-      let up = NONE, on = -1; for (const s of sp) { if (s.lo <= h + HEADROOM) continue; if (on >= 0 && s.lo > up + HEADROOM) break; if (s.hi > up) { up = s.hi; on = s.id; } }
-      this.height[c + this.n] = up; this.top[c + this.n] = on;
+      let up = NONE, on = -1; low = 0; for (const s of sp) { if (s.lo <= h + HEADROOM) continue; if (on >= 0 && s.lo > up + HEADROOM) break; if (s.hi > up) { up = s.hi; on = s.id; low = +!!s.low; } }
+      this.low[c + this.n] = low; this.height[c + this.n] = up; this.top[c + this.n] = on;
     }
     let changed = false;
     for (let k = 0; k < (this.colossi ? 4 : this.giants ? 3 : 2); k++) {
@@ -167,7 +174,7 @@ export class Nav {
         if (this.top[c] >= 0 && this.stuff[this.top[c]] >= ENGINE) { b = 1; who = this.top[c]; } // nobody walks about on an engine or a building
         for (const s of this.spans[c]) {
           if ((s.rail === 'runner' && k < 2) || s.lo > h + room || s.hi < h + 0.05) continue;
-          if (s.hi > h + STEP || s.mv) {
+          if (s.hi > h + (s.low && k < 2 && h <= this.base[c] + SCALE ? SCALE : STEP) || s.mv) {
             b = 1;
             who = s.id;
             if (this.stuff[who] !== SOFT) break; // where wood and stone overlap, the stone is what matters
@@ -185,14 +192,16 @@ export class Nav {
         if (k === 1) this.owner[c] = b ? who : -1;
         if (!this.tall) continue;
         const a = c + this.n, y = this.height[a]; let shut = y === NONE || this.stuff[this.top[a]] >= ENGINE ? 1 : 0;
-        if (!shut) for (const s of this.spans[c]) if ((s.rail !== 'runner' || k >= 2) && s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + STEP || s.mv)) { shut = 1; (k === 3 ? this.wide : this.lastBlocker)[a] = s.id; break; }
+        if (!shut) for (const s of this.spans[c]) if ((s.rail !== 'runner' || k >= 2) && s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + (s.low && k < 2 ? SCALE : STEP) || s.mv)) { shut = 1; (k === 3 ? this.wide : this.lastBlocker)[a] = s.id; break; }
         if (shut !== bl[a]) { changed = true; bl[a] = shut; }
       }
     }
     return changed;
   }
+  /** Whether someone of size k gets from one height to the other: a step, or over a stone. */
+  mounts(a: number, b: number, k: number) { const d = this.height[a] - this.height[b]; return d <= STEP && d >= -STEP || k < 2 && d <= SCALE && d >= -SCALE && !!this.low[d > 0 ? a : b]; }
   passable(a: number, b: number, k: number) {
-    return !this.blocked[k][b] && Math.abs(this.height[a] - this.height[b]) <= STEP;
+    return !this.blocked[k][b] && this.mounts(a, b, k);
   }
 
   /** Where the bell can be reached from, for small and for large people. raiders.ts keeps it fresh. */
@@ -208,7 +217,7 @@ export class Nav {
     const blocker = size === 3 ? this.wide : this.lastBlocker;
     const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < -0.3 || blocker[c] < 0 ? Infinity : through(this.names[blocker[c]])) : 0);
     // the top of a wall counts as the wall: going "through" it costs what its own piece costs
-    const rise = (a: number, m: number) => (this.height[m] > this.height[a] + STEP && this.top[m] >= 0 ? through!(this.names[this.top[m]]) : 0);
+    const rise = (a: number, m: number) => (this.height[m] > this.height[a] && !this.mounts(a, m, size) && this.top[m] >= 0 ? through!(this.names[this.top[m]]) : 0);
     const hop = links && this.links.length ? new Map<number, NavLink[]>() : null;
     if (hop) for (const l of this.links) hop.set(l.a, [...(hop.get(l.a) ?? []), l]);
     const run = ++this.run,
@@ -295,7 +304,7 @@ export class Nav {
           } else if (di && dj && (!this.passable(c, this.lift(c, j * this.w + ni), size) || !this.passable(c, this.lift(c, nj * this.w + i), size))) continue;
           // per-raider preference: stable noise on coarse tiles so similar routes split the crowd
           const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791), noise = ((tile >>> 0) % 997) / 997;
-          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[mb] * 0.5 + map[mb] * fear + (this.height[m] !== this.height[c] && !t ? 0.6 : 0)) + t);
+          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[mb] * 0.5 + map[mb] * fear + (this.height[m] !== this.height[c] && !t ? this.height[m] > this.height[c] + STEP ? OVER : 0.6 : 0)) + t);
         }
       if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.cost + (l.queue ?? 0) * WAIT);
     }
@@ -332,10 +341,10 @@ export class Nav {
   }
   /** Marks every cell someone of this size can walk or climb from to get within r of (x, z). With `from` it marks the cells they can get to from there. */
   flood(out: Uint8Array, x: number, z: number, r: number, size: number, from = false, steps?: Uint16Array) {
-    out.fill(0); const q = this.queue, b = this.blocked[size], w = this.w, H = this.height, k = Math.ceil(r / CELL) + 1, s = this.cell(x, z); let head = 0, tail = 0; if (s < 0) return;
+    out.fill(0); const q = this.queue, b = this.blocked[size], w = this.w, k = Math.ceil(r / CELL) + 1, s = this.cell(x, z); let head = 0, tail = 0; if (s < 0) return;
     let far = 0; const put = (c: number) => { if (!out[c]) { out[c] = 1; q[tail++] = c; if (steps) steps[c] = far; } };
     for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const i = (s % w) + di, j = ((s / w) | 0) + dj, c = j * w + i; if (i >= 0 && j >= 0 && i < w && j < this.d && !b[c] && Math.hypot(this.x(c) - x, this.z(c) - z) <= r) put(c); }
-    const ok = (a: number, m: number) => !b[m] && Math.abs(H[a] - H[m]) <= STEP;
+    const ok = (a: number, m: number) => !b[m] && this.mounts(a, m, size);
     while (this.tall && head < tail) { // the same on two levels
       const c = q[head++], i = c % w, o = c % this.n, j = (o / w) | 0; if (steps) far = steps[c] + 1; const at = (di: number, dj: number) => { if (i + di < 0 || i + di >= w || j + dj < 0 || j + dj >= this.d) return -1; const m = this.lift(c, o + dj * w + di); return ok(c, m) ? m : -1; }, l = at(-1, 0), e = at(1, 0), u = at(0, -1), d = at(0, 1);
       for (const m of [l, e, u, d, l >= 0 && u >= 0 ? at(-1, -1) : -1, e >= 0 && u >= 0 ? at(1, -1) : -1, l >= 0 && d >= 0 ? at(-1, 1) : -1, e >= 0 && d >= 0 ? at(1, 1) : -1]) if (m >= 0) put(m);

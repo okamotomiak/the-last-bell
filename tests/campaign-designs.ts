@@ -46,7 +46,7 @@ export const RAMPART: Record<string, [z: number, archers: number, braced?: boole
   'Sodden Moor': [-1.5, 10, true, true, true, true],
   'The Troll Bridge': [-1.5, 5, true, true, true, true], // archers behind shields, a gate before the bell, and two guards at it
   'Ashen Village': [1, 10],
-  'Varen’s Camp': [-1.5, 6],
+  'Varen’s Camp': [-2.1, 9],
   'The Two Gates': [-3, 10, false], // behind the rock; braces would reach the bells' rings
   'The Last Bell': [-0.5, 6],
 };
