@@ -118,6 +118,8 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
 export const shapeRocks = (x: Siege): Box[] =>
   (x.shape === 'custom' ? x.rocks : siegeScenario(x).terrain).map(b => ({ c: [...b.c], h: [...b.h] }));
 
+/** Longest sandbox battle. Every frame of the replay is kept in memory, so it is not unlimited. */
+export const MAX_SECONDS = 600;
 const num = (v: unknown, lo: number, hi: number, def: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : def);
 const one = <T>(v: unknown, of: readonly T[], def: T) => (of.includes(v as T) ? (v as T) : def);
 const readStones = (v: unknown): Stones | null => { const s = v as Stones; return s && typeof s === 'object' && num(s.count, 0, 8, 0) >= 1 ? { count: Math.round(num(s.count, 0, 8, 2)), mass: num(s.mass, 20, 600, 180), first: num(s.first, 3, 30, 4), gap: num(s.gap, 1, 12, 5), aim: num(s.aim, -7, 7, 0), height: num(s.height, 0.2, 3, 0.8), speed: num(s.speed, 8, 30, 15) } : null; };
@@ -126,14 +128,14 @@ export function readSiege(raw: unknown): Siege {
   const x = (raw && typeof raw === 'object' ? raw : {}) as Partial<Siege> & { raiders?: number; wave2?: number; boulders?: number };
   if (x.raiders !== undefined && !x.people) {
     const a = num(x.raiders, 0, 60, 8), b = num(x.wave2, 0, 60, 0);
-    return { ...SIEGE0, people: { ...SIEGE0.people, footman: Math.min(LIMIT.people, Math.round(a + b)) }, waves: b ? 2 : 1, engines: [], duration: num(x.duration, 10, 120, 45), stones: readStones({ ...x, count: x.boulders }) };
+    return { ...SIEGE0, people: { ...SIEGE0.people, footman: Math.min(LIMIT.people, Math.round(a + b)) }, waves: b ? 2 : 1, engines: [], duration: num(x.duration, 10, MAX_SECONDS, 45), stones: readStones({ ...x, count: x.boulders }) };
   }
   let room = LIMIT.people; const people = { ...SIEGE0.people }, w = x.weather;
   const engines = (Array.isArray(x.engines) ? x.engines : x.engines === undefined ? SIEGE0.engines : []).filter(e => e && ENEMY.includes(e.type)).slice(0, LIMIT.engines).map(e => ({ type: e.type, at: one(e.at, [-1, 0, 1] as const, 0) }));
   for (const e of engines) room -= CREW[e.type]; for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, Math.floor(Math.max(0, room) / heads(t)), x.people ? 0 : SIEGE0.people[t])); room -= people[t] * heads(t); }
   return {
     ...(x.location && x.location !== 'yard' && LOCATIONS.includes(x.location) ? { location: x.location } : {}),
-    people, engines, waves: Math.round(num(x.waves, 1, 3, 1)), gap: num(x.gap, 4, 30, 12), shape: one(x.shape, SHAPES, 'open'), rocks: readRocks(x.rocks, roomOf(x.large === true)), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, 120, 60),
+    people, engines, waves: Math.round(num(x.waves, 1, 3, 1)), gap: num(x.gap, 4, 30, 12), shape: one(x.shape, SHAPES, 'open'), rocks: readRocks(x.rocks, roomOf(x.large === true)), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, MAX_SECONDS, 60),
     weather: { rain: num(w?.rain, 0, 1, 0), wind: [num(w?.wind?.[0], -15, 15, 0), num(w?.wind?.[1], -15, 15, 0)], sky: one(w?.sky, SKIES, 'day') }, stones: readStones(x.stones),
   };
 }
