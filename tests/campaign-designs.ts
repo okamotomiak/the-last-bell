@@ -3,7 +3,7 @@ import { timber } from '../src/sim/fortifications.ts';
 import { surfaceAt, unitError, type Blueprint, type Scenario, type Unit } from '../src/sim/model.ts';
 
 /** Defenders need posts: a braced timber wall with a deck walk across every open stretch of the field at depth z, the ends closed with posts. Archers and two guards stand along the decks. */
-function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archers: number, braced = true, shields = false, gate = false, ringed = false) {
+function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archers: number, braced = true, shields = false, gate = false, ringed = 0) {
   // a gate before the bell with a guard each side catches whatever slips past the wall (wargs)
   if (gate) { pieces.push(['gate', s.bell[0], s.bell[2] + 2.05]); units.push(['guard', s.bell[0] - 1.6, s.bell[2] + 2.05], ['guard', s.bell[0] + 1.6, s.bell[2] + 2.05]); }
   const open = (x: number) => surfaceAt(x, z, [], s.terrain) < 0.05 && surfaceAt(x, z - 1.3, [], s.terrain) < 0.05, runs: [number, number][] = [];
@@ -29,7 +29,9 @@ function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archer
     }
   }
   if (shields) for (let i = 1; i < bows.length; i++) if (bows[i] - bows[i - 1] < 2) pieces.push(['merlon', (bows[i] + bows[i - 1]) / 2, z + .27]);
-  if (ringed) units.push(['guard', s.bell[0] - 0.6, s.bell[2] + 1.3], ['guard', s.bell[0] + 0.6, s.bell[2] + 1.3]); // and two at the bell itself
+  // and two or four at the bell itself
+  if (ringed) units.push(['guard', s.bell[0] - 0.6, s.bell[2] + 1.3], ['guard', s.bell[0] + 0.6, s.bell[2] + 1.3]);
+  if (ringed > 2) units.push(['guard', s.bell[0] - 1.2, s.bell[2] + 0.5], ['guard', s.bell[0] + 1.2, s.bell[2] + 0.5]);
   return seated(plan(s, pieces, 'rope', units), s);
 }
 /** Keep only the people who fit where they were put (a full deck turns the rest away). */
@@ -38,13 +40,13 @@ function seated(bp: Blueprint, s: Scenario): Blueprint {
   for (const u of bp.units) if (!unitError(u, bp.pieces, units, s)) units.push(u);
   return { ...bp, units };
 }
-export const RAMPART: Record<string, [z: number, archers: number, braced?: boolean, shields?: boolean, gate?: boolean, ringed?: boolean]> = {
+export const RAMPART: Record<string, [z: number, archers: number, braced?: boolean, shields?: boolean, gate?: boolean, ringed?: number]> = {
   'The Burning Fields': [-0.5, 13, true, true],
   'Greywater Ford': [-2.25, 7, false, true], // unbraced: braces would reach the starting stone pile
   'The Wolf Road': [-1.5, 16, true, true],
   'Stair Village': [-1.5, 16, true, true],
-  'Sodden Moor': [-1.5, 10, true, true, true, true],
-  'The Troll Bridge': [-1.5, 5, true, true, true, true], // archers behind shields, a gate before the bell, and two guards at it
+  'Sodden Moor': [-1.5, 10, true, true, true, 2],
+  'The Troll Bridge': [-1.5, 5, true, true, true, 4], // archers behind shields, a gate before the bell, and four guards at it: they cut the wall down beside the gate
   'Ashen Village': [1, 12],
   'Varen’s Camp': [-2.1, 9],
   'The Two Gates': [-3, 10, false], // behind the rock; braces would reach the bells' rings
