@@ -342,7 +342,7 @@ export class Painter {
     let last = -1, since = 0, climbed = -99;
     // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it. A pikeman's boots stay down for longer than that, and those of a grappler for as long as she has knives to throw from the wall.
     const rooted = b.type === 'pikeman' ? 900 : b.type === 'stealthGrappler' ? 600 : 0;
-    for (let t = Math.max(b.born, until - Math.max(REHEARSAL, rooted)), by = 1; t < until; t += by) {
+    for (let t = Math.max(b.born, until - (this.peeks ? 90 /* for a look at him in between: the whole walk takes too long for one picture */ : Math.max(REHEARSAL, rooted))), by = 1; t < until; t += by) {
       by = until - t > Math.max(60, rooted) ? 3 : 1;
       const fi = frameAt(r, t);
       if (!pose(r, b.slot, t, fi, at)) continue; faces(r, b, t, at); if (b.type === 'stealthGrappler') poised(r, b, t, at);

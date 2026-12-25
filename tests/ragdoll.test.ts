@@ -85,14 +85,39 @@ for (const [name, f] of Object.entries(STARTS)) test(`a body goes down as one: $
   // the blow does not lift him, and he comes down where he stood
   const lift = Math.max(...all.map(p => p[1])) - f.now[1], away = Math.max(...all.map(p => Math.hypot(p[0] - f.now[0], p[2] - f.now[2]))); assert.ok(lift < .04, `his hips go up by ${lift}`); assert.ok(away < .65 * f.scale, `his hips go ${away} away`);
   for (const j of ['handR', 'handL', 'ankleR', 'ankleL'] as const) assert.ok(rests(f, all[170], at(j)) < .22 * f.scale, `${j} hangs ${rests(f, all[170], at(j))} off anything`);
-  assert.ok(fastest < 8, `fastest joint ${fastest}`); assert.ok(hips >= 30 && hips <= 75, `hips down at ${hips}`);
+  assert.ok(fastest < 8, `fastest joint ${fastest}`); assert.ok(hips >= 14 && hips <= 45, `hips down at ${hips}`);
   for (const p of all.slice(hips + 12)) assert.ok(high(f, p) < .32 * f.scale, 'he gets up again');
   for (let t = 151; t <= 170; t++) for (let i = 0; i < 45; i += 3) assert.ok(far(all[t], i, all[150], i) < .0005, `${JOINTS[i / 3]} still moves at ${t}`);
   assert.deepEqual(falls(f, 170), all); assert.deepEqual(falls(f, 60), all.slice(0, 61));
 });
-test('he stands for a beat before his knees give', () => {
-  const f = STARTS['stands, struck from his left'], all = falls(f, 60), knee = (t: number) => Math.max(...['R', 'L'].map(s => flex(all[t], at(`hip${s}` as 'hipR') * 3, at(`knee${s}` as 'kneeR') * 3, at(`ankle${s}` as 'ankleR') * 3)));
-  assert.ok(all[5][1] > f.now[1] - .02 && knee(5) < .25); assert.ok(Math.max(...Array.from({ length: 30 }, (_, i) => knee(12 + i))) > 1);
+const REAL = Object.entries(STARTS).filter(([name]) => /battle|staged/.test(name));
+/** How far the line from his hips to his neck leans off upright, in degrees. */
+const leans = (p: Float32Array) => { const n = at('neck') * 3; return Math.atan2(Math.hypot(p[n] - p[0], p[n + 2] - p[2]), p[n + 1] - p[1]) * 180 / Math.PI; };
+/** The first tick at which one of his knees is on the ground. */
+const kneels = (f: Fall, all: Float32Array[]) => all.findIndex((p, t) => t > 0 && ['kneeR', 'kneeL'].some(k => p[at(k as 'kneeR') * 3 + 1] < .085 * f.scale));
+test('from standing his knees go at once, he drops straight down on them, and only then goes over', () => {
+  for (const [name, f] of Object.entries(STARTS).filter(([name]) => /battle|staged|stands/.test(name) && !/crouch/.test(name))) {
+    const way = faller(f); way.to(60); const { all } = way, down = kneels(f, all), hit = way.hit!, knee = (t: number, s: string) => flex(all[t], at(`hip${s}` as 'hipR') * 3, at(`knee${s}` as 'kneeR') * 3, at(`ankle${s}` as 'ankleR') * 3), sunk = (t: number) => f.now[1] - all[t][1];
+    for (const s of ['R', 'L']) assert.ok(knee(10, s) > .5, `${name}: his knee ${s} still holds him at 10: ${knee(10, s)}`);
+    assert.ok(sunk(10) > .1 && sunk(10) < .15, `${name}: ${sunk(10)} down at 10`); assert.ok(down >= 11 && down <= 24, `${name}: his knees strike at ${down}`); assert.ok(hit.tick - down >= 12, `${name}: knees at ${down}, shoulders at ${hit.tick}`);
+    const most = Math.max(...all.slice(0, down + 1).map(leans)); assert.ok(most < Math.max(25, leans(f.now) + 5), `${name}: he leans ${most} before his knees are down`);
+    // over he goes faster and faster, and never back
+    const third = Math.floor((hit.tick - down) / 3), turn = (a: number, b: number) => leans(all[b]) - leans(all[a]); assert.ok(turn(hit.tick - third, hit.tick) > turn(down, down + third) + 5, `${name}: he does not go over faster and faster`); for (let t = down + 2; t <= hit.tick; t++) assert.ok(turn(t - 1, t) > -.5, `${name}: he leans back at ${t}`);
+  }
+});
+test('from a crouch he goes over straight away', () => {
+  for (const [name, f] of REAL.filter(([name]) => /crouch/.test(name))) { const way = faller(f); way.to(60); assert.ok(way.hit!.tick >= 22 && way.hit!.tick <= 28, `${name}: ${way.hit!.tick}`); assert.ok(leans(way.all[16]) > leans(f.now) + 15, `${name}: he sits there`); assert.ok(way.all[0][1] - way.all[10][1] > .09, name); }
+});
+test('after the blow he comes up a little, once, and does not turn over', () => {
+  for (const [name, f] of REAL) {
+    const way = faller(f), front = (t: number, i: number) => new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(way.turns[t], i)); way.to(120); const { tick } = way.hit!;
+    for (const i of [0, 4]) for (let t = tick; t <= 120; t++) { const off = front(t, i).angleTo(front(tick, i)); assert.ok(off < .45, `${name}: ${i ? 'ribs' : 'hips'} turn on by ${off} at ${t}`); }
+    const joints = (t: number) => Math.max(...JOINTS.map((_, i) => far(way.all[t], i * 3, way.all[120], i * 3))); assert.ok(joints(tick + 14) < .01, `${name}: he still moves at ${tick + 14}: ${joints(tick + 14)}`);
+    for (const j of ['handR', 'handL', 'elbowR', 'elbowL', 'ankleR', 'ankleL'] as const) assert.ok(way.all[120][at(j) * 3 + 1] < .25 * f.scale, `${name}: his ${j} is up in the air`);
+  }
+});
+test('no two of them fall quite alike', () => {
+  const ends = REAL.map(([, f]) => { const e = falls(f, 90)[90], c = at('neck') * 3; return (Math.atan2(e[c] - e[0], e[c + 2] - e[2]) - Math.atan2(f.push[0], f.push[2])) * 180 / Math.PI; }).map(a => Math.round((a + 720) % 360)); assert.ok(new Set(ends).size > ends.length / 2, `${ends}`);
 });
 test('no knee folds forward', () => {
   for (const [name, f] of Object.entries(STARTS)) falls(f, 150).forEach((p, t) => {
@@ -112,7 +137,6 @@ test('the turns it gives are how his hips and his ribs have turned', () => {
   const f = STARTS['mid axe swing'], way = faller(f), v = (p: Float32Array, a: string, b: string) => new Vector3(...[0, 1, 2].map(c => p[at(b as 'neck') * 3 + c] - p[at(a as 'neck') * 3 + c]) as [number, number, number]); way.to(150);
   way.turns.forEach((q, t) => { for (const [i, a, b] of [[0, 'hipR', 'hipL'], [4, 'shoulderR', 'shoulderL'], [4, 'chest', 'neck']] as const) { const off = v(f.now, a, b).applyQuaternion(new Quaternion().fromArray(q, i)).distanceTo(v(way.all[t], a, b)); assert.ok(off < .002, `${a} to ${b} at ${t} is off by ${off}`); } });
 });
-const REAL = Object.entries(STARTS).filter(([name]) => /battle|staged/.test(name));
 test('he is never still from the cut until he lies, and his knees give early', () => {
   for (const [name, f] of REAL) {
     const all = falls(f, 90), down = all.findIndex(p => p[1] < .26 * f.scale); assert.ok(all[20][1] < Math.max(f.now[1], all[4][1]) - .06, `${name}: his hips are still up at 20`);
@@ -123,9 +147,9 @@ test('he is never still from the cut until he lies, and his knees give early', (
 });
 test('his shoulders strike once, hard, and it says when and where', () => {
   for (const [name, f] of REAL) {
-    const way = faller(f); way.to(20); assert.equal(way.hit, undefined); way.to(120); const hit = way.hit!; assert.ok(hit, name); assert.ok(hit.tick >= 36 && hit.tick <= 72 && hit.speed > 2, `${name}: ${hit.tick}, ${hit.speed}`);
+    const way = faller(f); way.to(20); assert.equal(way.hit, undefined); way.to(120); const hit = way.hit!; assert.ok(hit, name); assert.ok(hit.tick >= 22 && hit.tick <= 38 && hit.speed > 3, `${name}: ${hit.tick}, ${hit.speed}`);
     const p = way.all[hit.tick], crown = (t: number) => ['chest', 'neck', 'shoulderR', 'shoulderL'].reduce((n, j) => n + way.all[t][at(j as 'neck') * 3 + 1] / 4, 0); assert.ok(Math.hypot(hit.x - p[at('chest') * 3], hit.z - p[at('chest') * 3 + 2]) < .001 && Math.abs(hit.y) < .001);
-    assert.ok(crown(hit.tick - 8) - crown(hit.tick) > .1, `${name}: he is not falling before it`); const after = Array.from({ length: 30 }, (_, i) => crown(hit.tick + i)); assert.ok(Math.max(...after) < crown(hit.tick) + .06, `${name}: he comes up again`);
+    assert.ok(crown(hit.tick - 8) - crown(hit.tick) > .3, `${name}: he is not falling before it`); const after = Array.from({ length: 30 }, (_, i) => crown(hit.tick + i)); assert.ok(Math.max(...after) < crown(hit.tick) + .06, `${name}: he comes up again`);
     const few = faller(f); for (let t = 1; t <= 120; t += 3) few.to(t); assert.deepEqual(few.hit, hit);
   }
 });
