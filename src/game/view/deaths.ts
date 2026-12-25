@@ -266,7 +266,7 @@ function slack(n: number, seed: number, /** he lies on his back: nothing of him 
   const k = seg(n, 6, 24), way = seed < .5 ? -1 : 1, set = (i: number, v: number, by = k) => { J[i] = mix(J[i], v, by); };
   // nothing lies straight: one arm folded under him and the other thrown out past his head, one knee drawn right up and the other leg trailing
   const down = seg(n, 22, 46);
-  for (const s of [-1, 1]) { const right = s < 0, under = s === way; if (supine) { set(right ? RX : LX, under ? -.15 : -.1, down); set(right ? RZ : LZ, s * (under ? .35 : 1.35), down); set(right ? RE : LE, under ? -.25 : -.7, down); set(right ? RY : LY, 0); set(right ? RH : LH, under ? .05 : -.12, down); set(right ? RK : LK, under ? .1 : .5, down); continue; }
+  for (const s of [-1, 1]) { const right = s < 0, under = s === way; if (supine) { set(right ? RX : LX, under ? -.15 : -.1, down); set(right ? RZ : LZ, s * (under ? .35 : 1.35), down); set(right ? RE : LE, under ? -.25 : -.7, down); set(right ? RY : LY, 0); set(right ? RH : LH, under ? -.05 : -.75, down); set(right ? RK : LK, under ? .35 : 1.7, down) /* one knee stays drawn up and fallen over: two straight legs side by side look like sleep */; continue; }
     set(right ? RX : LX, under ? -.45 : mix(.12, -2.5, down)); set(right ? RZ : LZ, s * (under ? -.2 : .14 + .3 * down)); set(right ? RE : LE, under ? mix(-.6, -1.8, down) : mix(-.12, -.55, down)); set(right ? RY : LY, 0); set(right ? RH : LH, under ? .25 : -1.35, down); set(right ? RK : LK, under ? .3 : 1.9, down); }
   set(TY, way * .35, down); set(TP, supine ? .02 : .25, down);
 }
@@ -315,8 +315,8 @@ export function crash(at: number | undefined, tick: number) { const t = at === u
 /** A log rides up over each body it runs down. Metres. */
 export function bumped(r: Recording, id: string, tick: number) {
   let up = 0; const ws = r.wounds; if (!ws) return 0;
-  for (let i = since(ws, tick - 24); i < ws.length && ws[i].tick <= tick; i++) if (ws[i].by === id && ws[i].last) up = Math.max(up, Math.sin(Math.PI * seg(tick - ws[i].tick, 2, 24)));
-  return .13 * up;
+  for (let i = since(ws, tick - 24); i < ws.length && ws[i].tick <= tick; i++) if (ws[i].by === id && ws[i].last) up = Math.max(up, Math.sin(Math.PI * seg(tick - ws[i].tick, 7 /* once he is down: sooner, it sets him standing on the log */, 24)));
+  return .08 * up;
 }
 const LAIN = new Float32Array(POSE);
 /** How much someone lies in the way of a point put down at x, z: 0 to 1, from when they have come to rest. */
@@ -403,6 +403,8 @@ export function strewn(e: ArrayLike<number>, f: Fate, tick: number) {
   if (f.flung && !f.hung && f.off === 'head') { const right = hash(f.tick, 34) < .5, s = right ? -1 : 1, k = seg(tick - f.tick, 18, 44); for (const [i, v] of [[right ? RX : LX, .3], [right ? RZ : LZ, s * .16], [right ? RE : LE, -.2], [right ? RY : LY, 0], [right ? LX : RX, -1.5], [right ? LZ : RZ, -s * .75], [right ? LE : RE, -1.35]]) J[i] = mix(J[i], v, k); }
   // and whoever a club takes is folded round it on the tick it lands: trunk and head whip over it, arms and legs are left behind, stretched at it
   if (f.flung && !f.hung && f.off !== 'head' && !f.burst) { const u = tick - f.tick, k = seg(u, -1, 1) * (1 - seg(u, 9, 26)), way = Math.cos(f.yaw) < 0 ? 1 : -1; for (const [i, v] of [[TP, .85 * way], [HP, .7 * way], [TR, .25], [RX, -1.7], [LX, -2.1], [RZ, -.5], [LZ, .8], [RE, -.3], [LE, -.6], [RH, -1.25], [LH, -.7], [RK, .5], [LK, 1.1]]) J[i] = mix(J[i], v, k); }
+  // and whoever a club sent flying has nothing left that could hold a leg up off the ground: one lies out straight, the other is bent back under him the wrong way
+  if (f.flung && !f.hung && f.off !== 'head' && f.landed !== undefined) { const down = seg(tick - f.landed, 0, 8); if (down > 0) { J[RH] = mix(J[RH], -.15, down); J[RK] = mix(J[RK], .1, down); J[LH] = mix(J[LH], .05, down); J[LK] = mix(J[LK], -1.2, down); J[f.off === 'armR' ? LX : RX] = mix(J[f.off === 'armR' ? LX : RX], -2.5, down); J[f.off === 'armR' ? LZ : RZ] = mix(J[f.off === 'armR' ? LZ : RZ], f.off === 'armR' ? 1 : -1, down); } }
   if (!f.hung) return; const land = f.landed ?? f.tick + HURLED, k = seg(tick - f.tick, 1, 11) * (1 - seg(tick, land, land + 26)), lies = seg(tick, land - 6, land + 6) * (1 - seg(tick, land + 50, land + 90)), prone = -.3 * clamp(-e[9], 0, 1);
   for (const [i, v] of STREWN()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v + .12 * Math.sin(tick * .3 + i), .85 * k);
   for (const [thigh, shin] of [[RH, RK], [LH, LK]]) { J[thigh] = mix(J[thigh], prone + clamp(J[thigh], -.1, 0), lies); J[shin] = mix(J[shin], Math.min(J[shin], .12), lies); }

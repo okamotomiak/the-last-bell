@@ -133,7 +133,7 @@ export class LadderGrips {
   // the last horizontal sample so replay seeks use the same arc.
   private raise(r: Recording, idx: Index, slot: number, rails: Rails, tick: number, fi: number) {
     const o = slot * STRIDE, frames = r.frames;
-    for (let i = Math.min(fi + 1, frames.length - 1); i > 0 && tick - frames[i].tick < (r.scenario.moats?.length ? 250 : 170); i--) {
+    for (let i = Math.min(fi + 1, frames.length - 1); i > 0 && tick - frames[i].tick < (r.scenario.moats?.length ? 250 : 200); i--) {
       const a = frames[i - 1], b = frames[i];
       if (slot >= a.n || slot >= b.n) return;
       const change = b.xf[o + 1] - a.xf[o + 1];
@@ -146,9 +146,10 @@ export class LadderGrips {
       normal.set(0, 1, 0).applyQuaternion(rotation);
       if (normal.y < .035 || normal.y > .12) return;
       // One just brought over a wall goes up in the time the sim takes over it.
-      const over = idx.raiders.some(m => idx.note(m.id, a.tick - 240)?.reason?.startsWith('Taking'));
+      const over = idx.raiders.some(m => [240, 420].some(ago => idx.note(m.id, a.tick - ago)?.reason?.startsWith('Taking')));
       const u = (tick - a.tick) / (over ? 150 : 108);
-      if (u < 0 || u >= 1) return;
+      // (their hands stay on one from over a wall while it knocks and settles, as long as the sim has them hold it)
+      if (u < 0 || u >= (over ? 1.26 : 1)) return;
       // Feed the ladder forward over their heads before planting it.
       // Following the collision box directly would swing through the lead
       // bearer as the physics pivot switches ends.
@@ -172,8 +173,10 @@ export class LadderGrips {
         // (as it will stand: the recorded one goes up past upright on the way)
         const last = frameAt(r, a.tick + 180); pose(r, slot, r.frames[last].tick, last, sample);
         normal.set(0, 1, 0).applyQuaternion(rotation.fromArray(sample, 3)); foot.fromArray(sample).addScaledVector(normal, -half);
-        center.addScaledVector(along, -half).lerp(foot, ease(u / .8));
-        along.lerp(normal, ease((u - .15) / .8)).normalize();
+        // It falls on to the wall ever faster, knocks back off it once and settles. The foot hops as it lands.
+        const knock = Math.sin(Math.PI * Math.min(1, Math.max(0, (u - .88) / .12)));
+        center.addScaledVector(along, -half).lerp(foot, ease(u / .8)); center.y += .07 * Math.sin(Math.PI * Math.min(1, Math.max(0, (u - .8) / .12)));
+        along.lerp(normal, Math.min(1, Math.max(0, (u - .15) / .73)) ** 1.6 - .07 * knock).normalize();
         center.addScaledVector(along, half);
         right.crossVectors(up, along).normalize();
         rails.frame.makeBasis(right, along, normal.crossVectors(right, along)).setPosition(center);
@@ -333,7 +336,7 @@ export class LadderGrips {
       hold.foot.fromArray(sample).y -= b.dims[0] + b.dims[1]; hold.tall = tall;
       let busy = false;
       // Raising one they have just taken over a wall, they keep an arm out to it as they did there.
-      const again = !!rails?.raising && !!idx.note(b.id, tick - 300)?.reason?.startsWith('Taking');
+      const again = !!rails?.raising && [300, 480].some(ago => !!idx.note(b.id, tick - ago)?.reason?.startsWith('Taking'));
       for (const s of [0, 1]) {
         const h = hold.hands[s], side = s ? 1 : -1;
         if (rails) {

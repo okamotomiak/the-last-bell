@@ -7,7 +7,7 @@ import type { Blow, Body, Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
 import { PACE, type Plan } from './raiders.ts';
 
-export const POKE = 0.35, SLID = 0.05; /** how far its end shows over the wall when they take hold, and where its middle is from the inner edge when it has been hauled in */
+export const POKE = 0.35, SLID = 0.3; /** how far its end shows over the wall when they take hold, and where its middle is from the inner edge when it has been hauled in */
 const TILT = 0.14, REST = 1.13;
 /** Ticks their hands take to get to a ladder that leans inside, before anybody moves it. */
 const GRAB = 6;
@@ -62,7 +62,8 @@ export class Ladders {
       const [u, w] = men;
       if (l.state === 'held') {
         if (!l.trail.length || Math.hypot(l.trail[0][0] - u.x, l.trail[0][2] - u.z) > 0.2) { l.trail.unshift([u.x, 0, u.z]); if (l.trail.length > 20) l.trail.pop(); }
-        u.pace = w ? 0.86 : 0.6; if (w) { w.pace = 1.05; const q = this.heel(l) ?? l.trail.find(p => Math.hypot(p[0] - u.x, p[2] - u.z) > l.b.dims[1] * 0.45); w.seat = q && w.mem.job === 'ladder' && Math.hypot(q[0] - w.x, q[2] - w.z) < 1.15 ? q : null; } const at = this.carried(l, u, w ?? null, S.tick < (l.off ?? 0) ? 0.8 : 1.2); let { dx, dz } = at;
+        // just taken over a wall, they walk it to the next one under its weight
+        const heavy = S.tick < (l.off ?? -1e9) + 4 * HZ; u.pace = w && !heavy ? 0.86 : 0.6; if (w) { w.pace = heavy ? 0.75 : 1.05; const q = this.heel(l) ?? l.trail.find(p => Math.hypot(p[0] - u.x, p[2] - u.z) > l.b.dims[1] * 0.45); w.seat = q && w.mem.job === 'ladder' && Math.hypot(q[0] - w.x, q[2] - w.z) < 1.15 ? q : null; } const at = this.carried(l, u, w ?? null, S.tick < (l.off ?? 0) ? 0.8 : 1.2); let { dx, dz } = at;
         if (w) { const d = Math.hypot(u.x - w.x, u.z - w.z); if (d > l.b.dims[1] * 0.8 && u.mem.job === 'ladder') this.us.root(u); }
         const cur = rot(S.rotation(l.b), [0, 1, 0]), k = 0.12; dx = cur[0] * (1 - k) + dx * k; dz = cur[2] * (1 - k) + dz * k; const m = Math.hypot(dx, dz) || 1, q = this.lay(dx / m, dz / m, 0); l.b.rb.setNextKinematicTranslation(v(at.p)); l.b.rb.setNextKinematicRotation({ x: q[0], y: q[1], z: q[2], w: q[3] });
       } else if (l.state === 'raising') {
@@ -72,8 +73,10 @@ export class Ladders {
         const two = men[1], by = two && (two.x - s.foot[0]) * s.dz - (two.z - s.foot[2]) * s.dx < 0 ? -0.66 : 0.66;
         // Just over a wall, they walk up under it and in past its foot, where it is low enough for them until it rests.
         const over = S.tick < (l.off ?? -1e9) + 6 * HZ, in_ = over ? Math.min(1, 1.5 * k) : 0;
-        men.forEach((o, i) => { o.face = [s.foot[0] + s.dx * 3, 0, s.foot[2] + s.dz * 3]; const d = (i ? 1.6 - 1.85 * Math.min(1, 2 * k) : 0.1) - (i ? 0.45 : 0.8) * in_, side = i ? by : -by; if (!s.flat && S.tick < (l.off ?? -1e9) + 6 * HZ) o.seat = [s.foot[0] - s.dx * d + s.dz * side, 0, s.foot[2] - s.dz * d - s.dx * side]; else this.us.root(o); });
-        if (l.k >= 1) this.stand(l, men);
+        // (there they turn in to it, so that both hands reach the near rail)
+        men.forEach((o, i) => { const d = (i ? 1.6 - 1.85 * Math.min(1, 2 * k) : 0.1) - (i ? 0.45 : 0.8) * in_, side = i ? by : -by, ahead = over ? 0.35 - d : 3; o.face = [s.foot[0] + s.dx * ahead, 0, s.foot[2] + s.dz * ahead]; if (!s.flat && S.tick < (l.off ?? -1e9) + 6 * HZ) o.seat = [s.foot[0] - s.dx * d + s.dz * side, 0, s.foot[2] - s.dz * d - s.dx * side]; else this.us.root(o); });
+        // their hands stay on it while it settles against the wall
+        if (l.k >= (over ? 1.25 : 1)) this.stand(l, men);
       } else if (l.state === 'tipping') { // off the wall and past upright, after that it falls by itself
         l.shoved = Math.min(1.8, l.shoved + 2.6 / HZ); l.k += l.shoved / HZ; this.pose(l, l.k); if (l.k > 1.78) this.topple(l, -1);
       } else if (l.state === 'up') this.mind(l, S.tick);
@@ -124,7 +127,10 @@ export class Ladders {
   private foot(h: Haul): V3 { return [h.out[0] - h.dx * 1.2, 0, h.out[2] - h.dz * 1.2]; }
   // They stand wide of the rails: the wall top is below their heads.
   /** Where each of the two stands inside: one to each side of where it comes down. As it is lowered level the second steps back under its far end. */
-  private stance(h: Haul, i: number): V3 { const k = (i ? -1 : 1) * SIDE, d = i && h.stage === 'take' ? NEAR + (FAR - NEAR) * Math.min(1, h.k) : NEAR; return [h.in[0] + h.dx * d + h.dz * k, 0, h.in[2] + h.dz * d - h.dx * k]; }
+  private stance(h: Haul, i: number, L: number): V3 {
+    // While they heave they walk backwards with it, as far as it comes in, and follow it in again as its foot goes down.
+    const back = h.stage !== 'over' ? 0 : (SLID - POKE + L / 2) * (h.k < 0.5 ? h.k / 0.5 : 1 - clamp((h.k - 0.5) / 0.5, 0, 1));
+    const k = (i ? -1 : 1) * SIDE, d = i && h.stage === 'take' ? NEAR + (FAR - NEAR) * Math.min(1, h.k) : NEAR + back; return [h.in[0] + h.dx * d + h.dz * k, 0, h.in[2] + h.dz * d - h.dx * k]; }
   /** Anyone else who is inside where a ladder is being brought down gets out from under it, along the wall. */
   aside(u: Person): boolean {
     for (const l of this.list) {
@@ -149,7 +155,7 @@ export class Ladders {
     const inside = (u: Person) => !u.climb && able(u) && (u.x - h.in[0]) * h.dx + (u.z - h.in[2]) * h.dz > 0 && this.us.feet(u) < h.in[1] - 0.4;
     l.men = men.map(u => u.id); const over = men.filter(inside);
     // it moves only with hands on it: both at their places, or the one for whom no other can come
-    men.forEach((u, i) => { const q = this.stance(h, i); u.seat = h.stage !== 'lean' && u.mem.job === 'ladder' && inside(u) && Math.hypot(u.x - q[0], u.z - q[2]) < 1.15 ? q : null; });
+    men.forEach((u, i) => { const q = this.stance(h, i, l.b.dims[1]); u.seat = h.stage !== 'lean' && u.mem.job === 'ladder' && inside(u) && Math.hypot(u.x - q[0], u.z - q[2]) < 1.15 ? q : null; });
     const late = S.tick - l.since > 20 * HZ, ready = over.filter(u => late || (u.seat && Math.hypot(u.x - u.seat[0], u.z - u.seat[2]) < 0.3));
     const coming = men.filter(u => u.climb || inside(u) || (way && W.at(u) === W.comp[way.link!.a])), pull = ready.length > 0 && (late || ready.length >= coming.length);
     if (!men.length || S.tick - l.since > 40 * HZ) return this.drop(l);
@@ -263,7 +269,7 @@ export class Ladders {
     if (l.state === 'raising') { W.job(u, 'ladder', 'ladder', l.spot?.flat ? `Laying ${label(l.id)} across the water` : `Raising ${label(l.id)}`); return true; }
     if (l.state === 'over') {
       const h = l.haul!; if (h.stage !== 'lean') { u.pose = 0; u.face = null; } W.job(u, 'ladder', 'ladder', `Taking ${label(l.id)} over the wall`);
-      const inside = (u.x - h.in[0]) * h.dx + (u.z - h.in[2]) * h.dz > 0, q = this.stance(h, l.men.indexOf(u.id));
+      const inside = (u.x - h.in[0]) * h.dx + (u.z - h.in[2]) * h.dz > 0, q = this.stance(h, l.men.indexOf(u.id), l.b.dims[1]);
       if (h.stage === 'lean') { const f = this.foot(h); this.us.go(u, { x: f[0], z: f[2], r: 0.3, why: 'Over the wall' }, {}); return true; }
       if (!inside) this.us.go(u, { x: h.land[0], z: h.land[2], r: 0.5, why: 'Over the wall' }, {}); else this.us.go(u, { x: q[0], z: q[2], r: 0.2, why: 'Taking the ladder' }, {}); return true;
     }

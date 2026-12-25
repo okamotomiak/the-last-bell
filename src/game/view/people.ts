@@ -673,6 +673,8 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
   const k = air ? .4 : .24; J[RH] += a * k * Math.sin(w * .9) - .3 * jolt; J[LH] -= a * k * Math.sin(w * .9 + .6); J[RK] += a * k * (1 + Math.cos(w)) * .8; J[LK] += a * k * (1 + Math.cos(w + 2)) * .8 + .4 * jolt;
   // jaws on the throat hold it up
   if (held && (f.maul!.part === 'head' || f.maul!.part === 'body')) { const by = seg(tick - f.maul!.from, 0, 8); J[TP] *= 1 - .9 * by; J[TR] *= 1 - .7 * by; J[TY] *= 1 - .6 * by; J[HP] *= 1 - .6 * by; }
+  // one a club has sent up does not fly as one stiff thing: the legs kick past each other and the arm that is left wheels, until he strikes the ground
+  if (f.flung && !f.hung && f.off !== 'head') { const fly = seg(t, .08, .2) * (f.landed === undefined ? 1 - seg(t, .6, .9) : 1 - seg(tick - f.landed, -6, 2)), q = Math.sin(t * 14 + seed * 6), p = Math.sin(t * 14 + seed * 6 + 2.2); if (fly > 0) { J[RH] += fly * .7 * q; J[LH] -= fly * .7 * q; J[RK] += fly * .5 * (1 + p); J[LK] += fly * .5 * (1 - p); J[RX] += fly * 1.4 * p; J[LX] -= fly * 1.4 * p; J[TR] += fly * .45 * p; J[HP] += fly * .5 * q; } }
   // whoever is pressed flat lies spread out, with nothing left to prop them up
   // a log takes the legs out from under them
   if ((f.slow ?? 0) > 3) { const swept = Math.sin(PI * seg(tick - f.tick, -1, 16)), way = Math.cos(f.yaw); J[RH] -= .75 * way * swept; J[LH] -= .6 * way * swept; J[TR] += .5 * Math.sin(f.yaw) * swept; J[RK] += .4 * swept; J[LK] += .3 * swept; }

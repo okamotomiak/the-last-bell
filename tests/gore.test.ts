@@ -63,7 +63,7 @@ test('a body falling off a wall breaks its legs where it lands, live or on a rew
 });
 test('a blade goes through what it takes off, and jaws and rocks do not', () => {
   const cut = many({ kind: 'unit', type: 'knight' }, 'head', 'cut').find(f => f.off)!;
-  assert.equal(cleft(cut, cut.tick), 1.44); assert.equal(cleft(cut, cut.tick + 9), undefined);
+  assert.equal(cleft(cut, cut.tick), 1.32); assert.equal(cleft(cut, cut.tick + 9), undefined);
   const bit = many({ kind: 'unit', type: 'warg' }, 'head', 'cut').find(f => f.off)!; assert.equal(cleft(bit, bit.tick), undefined);
 });
 

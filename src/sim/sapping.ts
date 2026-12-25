@@ -15,13 +15,13 @@ export const SAP = { dig: 10 * HZ, prop: 5 * HZ, burn: 5 * HZ, fill: 4 * HZ, str
 export const GALLERY = { pace: .5, out: 5, wide: 1.25, mouth: 1.3, roof: .8, deep: 1.9 } as const;
 const HELP = .6, CREW = 2;
 /** In ticks. For how long before the ground gives way what stands over it sags and leans; and after, how long the diggers shy from it and then cheer. */
-const SAG = 40, SHY = 60, CHEER = 150;
+const SAG = 40, SHY = 60, FLINCH = 14, CHEER = 150;
 /** A mason at a hole, in ticks: each beat he lays down his hammer, takes a stone from behind him, turns and lays it in the break (`set`), then
  *  drives it home with two blows from over his head, each `blow` long and striking `lands` into it. The view reads the same numbers. */
 export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24, lands: 18, /** up off his knee to the heap by this tick, and down on it again from this one */ rise: 20, kneel: 58 } as const;
 /** How far to the side the second man stands, how long after the first he follows, and how long before the fire is through they climb out,
  *  early enough to be running clear before the flames reach the mouth (see holes.ts). */
-const BESIDE = 1.4, FOLLOW = 36, OUT = 140;
+const BESIDE = 1.65, FOLLOW = 36, OUT = 140;
 /** Going in, in ticks from when he is out of reach. The second man steps to the lip by `seat` and sits on it with his legs down the hole by
  *  `drop`, then slides off the lip and falls in, gone by SAP.down. The first, who is in his own hole to the hips already (`sunk` metres), braces on the rim until `duck`. */
 export const ENTER = { seat: 11, drop: 22, duck: 14, rim: .68, sunk: .8 } as const;
@@ -84,8 +84,9 @@ export class Saps {
     if (u.side !== 'raid') return false;
     const us = this.us, S = us.sim, t = S.tick, m = u.mem, h = m.hole ? this.list.find(k => k.id === m.hole) : undefined;
     const since = t - Number(m.fellAt ?? -1e9); if (since < CHEER && u.state !== 'retreat' && !us.foe(u, 1.5, o => o.state !== 'retreat' && !us.perched(o))) { // a forearm up while it comes down, then the pick in the air, and only then in
-      const x = Number(m.clearX), z = Number(m.clearZ); if (gap(u, x, z) > .35 && since < SHY) { u.face = null; u.pose = 0; us.go(u, { x, z, r: .2, why: 'Getting clear of the fall' }, {}); return true; } // off the mouth first: nobody cheers on thin air
-      us.root(u); u.face = [Number(m.sawX), u.y, Number(m.sawZ)]; u.pose = since < SHY ? ANIM.repair : ANIM.capture /* he pumps the air, each to his own time */; u.poseT = since < SHY ? .976 + .023 * since / SHY /* he starts back from it: see reinforcePoses.ts */ : (t + u.i * 17) % 40 / 40; return true; }
+      // he starts back as the first stones go, then gets well clear, and only then cheers
+      const x = Number(m.clearX), z = Number(m.clearZ), shies = since >= FLINCH && since < SHY; if (!shies && gap(u, x, z) > .35 && since < SHY * 1.5) { u.face = null; u.pose = 0; us.go(u, { x, z, r: .2, why: 'Getting clear of the fall' }, {}); return true; } // off the mouth first: nobody cheers on thin air
+      us.root(u); u.face = [Number(m.sawX), u.y, Number(m.sawZ)]; u.pose = since < SHY ? ANIM.repair : ANIM.capture /* he pumps the air, each to his own time */; u.poseT = shies ? .976 + .023 * (since - FLINCH) / (SHY - FLINCH) /* see reinforcePoses.ts */ : since < SHY ? 0 : (t + u.i * 17) % 40 / 40; if (since < FLINCH) u.pose = 0; return true; }
     if (m.hole && (!h || h.done)) { m.hole = null; m.dug = 1; return false; }
     if (!h) {
       if (m.dug || u.engine || t < Number(m.look ?? 0) || us.high(u)) return false; m.look = t + 60 + u.seed % 20;
@@ -108,7 +109,10 @@ export class Saps {
     us.root(u); u.face = first ? h.to : h.at; /* the second man faces the hole, a pick's reach off it, and breaks down its rim */
     us.note(u, 'breach', 'Digging a hole'); if (h.work === 0) this.tell(h, 'dig', u.id, `${label(u.id)} is digging a hole before ${label(h.what)}`, h.at, { other: h.what, inferred: 'He can be shot until he is down in it' });
     h.idle = t; h.work += first ? 1 : HELP;
-    us.swing(u, SAP.stroke + (first ? 0 : 11) /* not in step */, ANIM.work, () => this.tell(h, 'stroke', u.id, '', h.at, {}, Math.min(1, h.work / SAP.dig)));
+    // turn and turn about: the second waits with his pick low and begins when the first is half way through a stroke
+    const lead = this.crew(h)[0], every = Number(lead.mem.every);
+    if (!first && u.mem.swung !== t - 1 && Number(lead.mem.swung) >= t - 1 && (t - Number(lead.mem.swing)) % every !== every >> 1) { u.pose = ANIM.work; u.poseT = 0; }
+    else us.swing(u, SAP.stroke, ANIM.work, () => this.tell(h, 'stroke', u.id, '', h.at, {}, Math.min(1, h.work / SAP.dig)));
     if (h.work >= SAP.dig) { h.open = t; this.under(u, h); this.tell(h, 'under', u.id, `${label(u.id)} went down the hole`, h.at, { other: h.what, inferred: 'Out of reach of every arrow. Fill the hole in, or drop a heavy stone on it' }); }
     return true;
   }
@@ -132,7 +136,7 @@ export class Saps {
     else if (k < FILLING.rise && t - Number(u.mem.fillFrom) >= FILLING.beat) { u.pose = ANIM.work; u.poseT = .499 - .249 * (k + 1) / FILLING.rise; }
     if (Math.floor(h.fill / 40) > Math.floor(was / 40)) this.tell(h, 'fill', u.id, '', gap(u, h.at[0], h.at[2]) < 1.6 ? h.at : [u.x + dz * .78, h.at[1], u.z - dx * .78] /* beside him, not under his boots */, {}, Math.max(0, 1 - h.fill / SAP.fill));
     if (h.fill < SAP.fill) return false; this.close(h, u.id, 'filled'); u.face = pit; u.pose = 0; u.mem.admire = t + 3 * HZ; /* he gets up and looks at it */ return true; }
-  private beyond(h: Hole, i: number): [number, number] { const dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long, o = i % 2 ? .45 : -.45; return [h.at[0] + dx * 1.6 + dz * o, h.at[2] + dz * 1.6 - dx * o] /* clear of the flames at the mouth */; }
+  private beyond(h: Hole, i: number): [number, number] { const dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long, o = i % 2 ? .75 : -.75; return [h.at[0] + dx * 1.6 + dz * o, h.at[2] + dz * 1.6 - dx * o] /* clear of the flames at the mouth */; }
   /** Out at the mouth again. */
   private surface(u: Person, h: Hole, i: number) {
     const S = this.us.sim, [x, z] = this.beyond(h, i); u.mem.out = 0; u.mem.hidden = null; u.mem.hole = null; u.mem.dug = 1; u.mem.job = ''; u.pose = 0; u.b.rb.setTranslation({ x, y: S.floor(x, z, h.at[1]) + u.hh + u.r + .03, z }, true); u.b.rb.setLinvel(v([0, 0, 0]), true);
