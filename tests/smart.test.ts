@@ -1,3 +1,4 @@
+import { ANIM } from '../src/sim/tune.ts';
 // Slips in judgement that players noticed. Each of these once failed.
 import assert from 'node:assert/strict'; import { test } from 'node:test';
 import { D, man, posts, row, run, yard } from './people.lab.ts'; import type { Simulation } from '../src/sim/sim.ts';
@@ -17,12 +18,13 @@ test('two ladders up: nobody queues at one while the other stands idle', () => {
 });
 test('a second wall: they go over the first, take ladders along and climb the next', () => {
   for (const seed of [1, 2]) {
-    const b = bp([1.6, -3].flatMap(z => Array.from({ length: 3 }, () => row('stone', 40, -9.75, 0.5, z, 90)).flat())); b.seed = seed; let hauled = 0, step = 0; const last = new Map<string, number[]>(), over = new Set<string>();
+    const b = bp([1.6, -3].flatMap(z => Array.from({ length: 3 }, () => row('stone', 40, -9.75, 0.5, z, 90)).flat())); b.seed = seed; let hauled = 0, step = 0, pulled = 0, caught = 0; const last = new Map<string, number[]>(), over = new Set<string>();
     const r = run(b, yard([G('ladder', 8), G('footman', 10), G('shield', 10)], { terrain: [], duration: 90 }), {}, s => {
       for (const l of s.units.ladders.list) { const p = s.pos(l.b), q = last.get(l.id); if (l.state === 'over') { hauled++; if (q) step = Math.max(step, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); } last.set(l.id, p); }
+      for (const u of s.units.raiders) { if (u.pose === ANIM.pull) pulled++; if (u.pose === ANIM.carry && s.units.ladders.of(u)?.state === 'over' && s.units.ladders.of(u)!.haul!.stage === 'take') caught++; }
       for (const u of s.units.raiders) if (u.climb && u.climb.link.via[0][2] < 1) over.add(u.type);
     });
-    assert.ok(hauled > 0, `seed ${seed}: a ladder is taken over`); assert.ok(step < 0.2, `it moved ${step.toFixed(2)} m in one tick`); assert.ok(over.has('shield') && over.has('footman'), [...over].join()); assert.ok(r.events.some(e => e.type === 'captured'), r.result?.reason); r.sim.free();
+    assert.ok(hauled > 0, `seed ${seed}: a ladder is taken over`); assert.ok(pulled > 30 && caught > 10, `they stand by while it moves: pulled ${pulled}, caught ${caught}`); assert.ok(step < 0.2, `it moved ${step.toFixed(2)} m in one tick`); assert.ok(over.has('shield') && over.has('footman'), [...over].join()); assert.ok(r.events.some(e => e.type === 'captured'), r.result?.reason); r.sim.free();
   }
 });
 test('a carrier does not wait for ever beside a ladder that leads nowhere', () => {
@@ -33,6 +35,11 @@ test('a carrier does not wait for ever beside a ladder that leads nowhere', () =
     if (first && L.some(l => l.id !== first && (l.state === 'raising' || l.state === 'up'))) moved = true;
   });
   assert.ok(first, 'one goes up'); assert.ok(moved, 'the other goes up somewhere else'); r.sim.free();
+});
+test('a man with a ladder carries it on every tick, not one in six', () => {
+  const b = bp(Array.from({ length: 3 }, () => row('stone', 40, -9.75, 0.5, 0, 90)).flat()); b.seed = 1; let ticks = 0, carried = 0;
+  const r = run(b, yard([G('ladder', 4)], { terrain: [], duration: 20 }), {}, s => { for (const l of s.units.ladders.list) if (l.state === 'held' || l.state === 'raising') for (const id of l.men) { const u = s.units.find(id); if (u && u.state !== 'down') { ticks++; if (u.pose === ANIM.carry) carried++; } } });
+  assert.ok(ticks > 100 && carried > ticks * 0.9, `${carried} of ${ticks}`); r.sim.free();
 });
 test('nobody crowds into a gap between two walls that has no room', () => {
   const b = bp([1.6, 0.1].flatMap(z => Array.from({ length: 3 }, () => row('stone', 40, -9.75, 0.5, z, 90)).flat())); let most = 0;

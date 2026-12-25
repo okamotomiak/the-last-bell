@@ -90,6 +90,14 @@ export class Ladders {
     const s = a.q.reduce((n, x, i) => n + x * b.q[i], 0) < 0 ? -1 : 1, q = a.q.map((x, i) => x * (1 - e) + b.q[i] * s * e) as Q4, m = Math.hypot(...q) || 1;
     this.put(l, add(mul(a.p, 1 - e), mul(b.p, e)), q.map(x => x / m) as Q4);
   }
+  /** How a man with a ladder looks. Set on every tick: the pose is cleared on every tick, and he only thinks on every sixth. */
+  hold(u: Person) {
+    const l = this.of(u); if (!l || (l.state !== 'held' && l.state !== 'raising' && l.state !== 'over')) return;
+    const h = l.haul; if (!h || h.stage === 'lean') { u.pose = ANIM.carry; return; }
+    // over the wall: hauling hand over hand while it moves, arms up to take it as it comes down
+    if (u.climb || Math.hypot(u.vx, u.vz) > 0.3 || (u.x - h.in[0]) * h.dx + (u.z - h.in[2]) * h.dz <= 0) return;
+    u.face = [h.out[0], h.out[1], h.out[2]]; u.pose = h.stage === 'take' ? ANIM.carry : ANIM.pull; u.poseT = h.stage === 'take' ? 0 : (h.k * 3) % 1;
+  }
   private haul(l: Ladder) {
     const S = this.sim, W = this.us.war, h = l.haul!, way = this.list.find(o => o.id === h.by && o.link);
     const men = l.men.map(i => this.us.find(i)).filter((u): u is Person => !!u && !u.b.gone && u.hp > 0 && u.state !== 'down' && u.state !== 'retreat');

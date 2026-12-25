@@ -560,4 +560,5 @@ function act(us: Units, W: War, u: Person) {
   else if (j === 'shoot') { const f = us.find(u.mem.mark as string); if (f && !f.b.gone && f.state !== 'down') { us.root(u); u.face = [f.x, f.y, f.z]; const d = Math.hypot(f.x - u.x, f.z - u.z), up = Math.max(0, f.y - u.y); us.swing(u, (u.type === 'crossbow' ? SPAN.aim * HZ : u.type === 'archer' ? 2.88 * HZ : 190) / S.T.fireRate, ANIM.shoot, () => { if (us.loose(u, [f.x, f.y + 0.15, f.z], f, (0.021 + d * 0.001) * (1 + up * 0.15)) && u.type === 'crossbow') loosed(us, u); }); } }
   else if (j === 'screen') { if (Math.hypot(u.vx, u.vz) < 0.6) { u.pose = ANIM.shield; u.poseT = 0.5; } }
   else if (j === 'muster' && u.type === 'shield' && W.eyes.length) { u.pose = ANIM.shield; u.poseT = 0.5; u.face = us.eye(W.eyes[0]); }
+  if (j === 'ladder' || j === 'muster') us.ladders.hold(u);
 }
