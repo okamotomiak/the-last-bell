@@ -248,10 +248,10 @@ export class War {
 
   /** A free cell beside a piece, within reach of it, not taken by anyone else. `near` is where the route meets it. */
   beside(u: Person, b: Body, near: V3, side: (c: number) => boolean): number {
-    const S = this.sim, n = S.nav, s = n.cell(near[0], near[2]); let best = -1, bd = 1e9; const arm = u.mem.job === 'chop' ? reach(u) : null; if (s < 0) return -1;
+    const S = this.sim, n = S.nav, s = n.cell(near[0], near[2]); let best = -1, bd = 1e9; const arm = u.mem.job === 'chop' ? reach(u) : null, apart = u.mem.job === 'clear' ? 0.5 : 0.75; /* shoulder to shoulder at a stone, but nobody swings an axe that close */ if (s < 0) return -1;
     for (let dj = -7; dj <= 7; dj++) for (let di = -7; di <= 7; di++) {
       const i = (s % n.w) + di, j = ((s / n.w) | 0) + dj, c = j * n.w + i; if (i < 0 || j < 0 || i >= n.w || j >= n.d || n.blocked[u.size][c] || !side(c)) continue; const x = n.x(c), z = n.z(c), q = nearest(S, b, [x, n.height[c] + 0.8, z]), d = Math.hypot(q[0] - x, q[2] - z); if (d > (arm ? arm.out : 1.15) || q[1] - n.height[c] > (arm ? arm.up : 2.3)) continue;
-      if (this.us.list.some(o => o !== u && o.side === u.side && !o.b.gone && o.state !== 'down' && Math.hypot((o.mem.job === u.mem.job && o.goal ? o.goal.x : o.x) - x, (o.mem.job === u.mem.job && o.goal ? o.goal.z : o.z) - z) < 0.75)) continue;
+      if (this.us.list.some(o => o !== u && o.side === u.side && !o.b.gone && o.state !== 'down' && Math.hypot((o.mem.job === u.mem.job && o.goal ? o.goal.x : o.x) - x, (o.mem.job === u.mem.job && o.goal ? o.goal.z : o.z) - z) < apart)) continue;
       const k = Math.hypot(di, dj) * 0.25 + (arm ? 3 * Math.abs(d - arm.at) : d * 0.5) + this.hot[c] * 0.05; if (k < bd) { bd = k; best = c; }
     }
     return best;
@@ -298,7 +298,7 @@ function think(us: Units, W: War, u: Person) {
   if (melee(us, W, u)) return; if (u.mem.job === 'fight') { u.mem.job = ''; u.face = null; }
   if (u.mem.load) return flee(us, W, u); if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
   if ((S.tick + u.i) % 30 === 0 && (u.type === 'footman' || u.type === 'crew')) { const e = S.engines.ablaze([u.x, u.y, u.z], 8); if (e) return W.join(u, e); }
-  const open = W.reach(u); if (us.ladders.think(u, open)) return;
+  const open = W.reach(u); if (W.clearing.busy(u)) return; if (us.ladders.think(u, open)) return;
   if (S.s.posts && undermine(us, W, u)) return;
   if (u.type === 'zombie') {
     if (us.horde?.gather(u)) return;

@@ -508,7 +508,7 @@ export class Units {
     if (u.state === state && u.reason === reason && !route) return; u.state = state; u.reason = reason; let pts: number[] | null = null; const n = this.sim.nav;
     if (route) { pts = []; for (let i = u.pi; i < u.path.length; i += i + 3 < u.path.length ? 3 : 1) { const c = u.path[i]; pts.push(n.x(c), n.height[c] + 0.08, n.z(c)); } }
     this.sim.note({ tick: this.sim.tick, id: u.id, state, reason, route: pts,
-      ...(state === 'work' && u.pose === ANIM.work && typeof u.mem.at === 'string' ? {site: u.mem.at} : state === 'repair' && u.pose === ANIM.repair && typeof u.mem.mends === 'string' ? {site: u.mem.mends} : {}) });
+      ...(state === 'work' && u.pose === ANIM.work && typeof u.mem.at === 'string' ? {site: u.mem.at} : state === 'repair' && u.pose === ANIM.repair && typeof u.mem.mends === 'string' ? {site: u.mem.mends} : u.mem.hauls && typeof u.mem.piece === 'string' ? {site: u.mem.piece} : {}) });
   }
   /** Sends someone somewhere. Replans at once when the goal moved. */
   go(u: Person, goal: Goal | null, opt: PathOptions = {}) {
@@ -640,7 +640,7 @@ export class Units {
     }
     if (hop && !u.seat && !u.hold && this.scramble(u, feet)) return;
     // tired legs slow down, and come back with rest
-    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
+    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * (u.mem.laden ? Number(u.mem.laden) : 1) * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
     const g = u.mem.job !== 'go' && S.tick - Number(u.mem.gt ?? -99) < 90 ? this.find(u.mem.guard as string) : undefined; if (g && able(g) && Math.hypot(g.x - p.x, g.z - p.z) < 4 && (g.x - p.x) * wx + (g.z - p.z) * wz < 0.5) sp *= 0.45; // a covered friend lets the shield get ahead, but not once a way in is open
     if (S.cartTracks.length && u.type !== 'warg' && u.type !== 'zombear' && !tall(u)) {
       const crossing = railPose(S.cartTracks, p.x, feet, p.z, wx, wz, (u.hh+u.r)*2);
@@ -693,7 +693,7 @@ export class Units {
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
     const facingPrey = (u.b.animal === 'bear' || u.type === 'zombear') && (u.state === 'fight' || S.tick < Number(u.mem.rest));
-    const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak' && !mountish) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
+    const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || u.mem.hauls || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak' && !mountish) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
     rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
@@ -704,7 +704,7 @@ export class Units {
   /** Wedged between fallen timber: shoves it aside and scrambles over. */
   private wriggle(u: Person) {
     const S = this.sim; for (const id of S.touching(u.b)) { const b = S.body(id); if (!b || !b.shifted || b.frame || (b.kind !== 'log' && b.kind !== 'board')) continue; const p = b.rb.translation(), m = Math.min(90, b.rb.mass()) * 1.2, d = Math.hypot(p.x - u.x, p.z - u.z) || 1; b.rb.applyImpulse({ x: ((p.x - u.x) / d) * m, y: 0.3 * m, z: ((p.z - u.z) / d) * m }, true); }
-    if (vast(u)) return;
+    if (vast(u) || u.mem.hauls) return; // with his hands on a stone he does not jump
     const q = u.b.rb.linvel(); u.b.rb.setLinvel({ x: q.x, y: 2.1, z: q.z }, true);
   }
   /** Follows a ladder or ramp. Anything that takes the ladder away drops the climber. */

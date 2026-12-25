@@ -56,7 +56,7 @@ export const EARLY: Record<string, Scenario> = {
     goal: { type: 'pieces', n: 13, many: 'stones' },
     stoneSupply: 24,
     allowed: ['stone'],
-    duration: 40,
+    duration: 48,
     objective: true,
     terrain: steps,
     yard,
