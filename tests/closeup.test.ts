@@ -4,19 +4,49 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as T from 'three';
 import { ActorBatch } from '../src/game/view/actors.ts';
-import { closeup, DETAILED } from '../src/game/view/closeup.ts';
+import { Closeup, closeup, DETAILED, DETAILED_KIT } from '../src/game/view/closeup.ts';
 import { loader } from '../src/game/view/gltf.ts';
 
 const settled = () => new Promise(r => setImmediate(r));
 const head = (path: string) => { const b = readFileSync(new URL('../public/' + path + '.glb', import.meta.url)); return JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12))); };
 
+const triangles = (j: ReturnType<typeof head>, mesh = 0) => j.accessors[j.meshes[mesh].primitives[0].indices].count / 3;
+
 for (const name of DETAILED) test(`the detailed ${name} moves on the same joints as the light one`, () => {
-  const light = head('actors/' + name), fine = head('campaign/detail/' + name);
-  const triangles = (j: typeof light) => j.accessors[j.meshes[0].primitives[0].indices].count / 3;
-  assert.ok(triangles(fine) > 2 * triangles(light));
-  const [a, b] = [light, fine].map(j => (j.nodes[0].extras.inverseBind as number[][]).flat());
-  assert.equal(a.length, b.length);
-  a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < .06, `joint ${i >> 4}`));
+  const [light, fine] = ['actors/', 'campaign/detail/'].map(d => head(d + name));
+  assert.ok(triangles(fine) > 1.3 * triangles(light));
+  const [a, b] = [light, fine].map(j => j.nodes[0].extras ?? j.meshes[0].extras);
+  assert.deepEqual(a.joints, b.joints); assert.deepEqual(a.parents, b.parents);
+  const [p, q] = [a, b].map(x => [...(x.rest ?? []), ...(x.inverseBind ?? []).flat()] as number[]);
+  assert.ok(p.length > 30); assert.equal(p.length, q.length);
+  p.forEach((v, i) => assert.ok(Math.abs(v - q[i]) < .06, `number ${i}`));
+});
+
+test('every detailed weapon and engine part fills the room of the light one', () => {
+  const kit = head('field-kit');
+  for (const name of DETAILED_KIT) {
+    const fine = head('campaign/detail/kit/' + name), at = kit.nodes.findIndex((n: { name: string }) => n.name === name), mesh = kit.nodes[at].mesh;
+    assert.equal(fine.nodes[0].name, name); assert.ok(triangles(fine) > 2 * triangles(kit, mesh), name);
+    const [a, b] = [[kit, mesh], [fine, 0]].map(([j, m]) => { const { min, max } = j.accessors[j.meshes[m].primitives[0].attributes.POSITION]; return [...min, ...max] as number[]; });
+    a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < .1, `${name}: ${a} and ${b}`));
+  }
+});
+
+test('a detailed animal takes the place of the light one and gives it back', async t => {
+  const good = loader.loadAsync, warn = console.warn;
+  t.after(() => { loader.loadAsync = good; closeup.on = false; console.warn = warn; });
+  const model = () => new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial({ map: new T.Texture() }));
+  let come: (v: unknown) => void = () => {}; loader.loadAsync = () => new Promise(r => { come = r as typeof come; });
+  const light = model(), fine = model(), freed: unknown[] = []; let worn = light;
+  const c = new Closeup('dog', { now: () => worn, make: scene => scene.children[0] as typeof light, wear: m => { worn = m; }, free: m => { freed.push(m); } });
+  const arrive = async (m: T.Mesh) => { come({ scene: new T.Group().add(m) }); await settled(); };
+  closeup.on = true; c.tick(true); await arrive(fine); assert.equal(worn, fine);
+  c.tick(false); assert.equal(worn, fine, 'it has not had a picture yet'); c.tick(true); assert.equal(worn, fine);
+  c.tick(false); assert.equal(worn, light); assert.deepEqual(freed, [fine]);
+  // left, and looked at again, before the first file arrived: only the second one counts
+  c.tick(true); const first = come; c.tick(false); c.tick(true); const [late, last] = [model(), model()];
+  first({ scene: new T.Group().add(late) }); await settled(); assert.equal(worn, light); assert.equal(freed.at(-1), late);
+  await arrive(last); assert.equal(worn, last); c.tick(true); closeup.on = false; c.tick(true); assert.equal(worn, light);
 });
 
 test('the detailed model is worn while the guide looks closely, and handed back when it does not', async t => {

@@ -1,10 +1,12 @@
 // Individual Tripo meshes replace only the geometry of existing draw batches.
 // All transforms, damage state, selection, animation and physics remain live.
 import * as T from 'three';
+import { Closeup, DETAILED_KIT } from './closeup.ts';
 import { loader } from './gltf.ts';
 import { modelMaterial, S } from './material.ts';
 import type { Retinue } from './retinue.ts';
 import type { Batch } from './batch.ts';
+import type { Model } from './stonewatch.ts';
 
 // A few pegs and ribs reach the edge of these two models while the boards sit
 // well inside, so whatever rested on them looked afloat. Bring the boards out
@@ -94,10 +96,18 @@ export function prepareKit(scene: T.Object3D): Retinue {
   return kit;
 }
 
-export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Batch>) {
+export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Batch>, /** what else is done to a model of this kit */ looks?: (name: string, m: Model) => void) {
   for (const [key, batch] of Object.entries(batches)) {
-    const model = kit.get(prefix + '_' + key);
-    if (model) batch.install(model);
+    const name = prefix + '_' + key, model = kit.get(name);
+    if (!model) continue;
+    batch.install(model);
+    if (!DETAILED_KIT.has(name)) continue;
+    let worn = model;
+    batch.near = new Closeup<Model>('kit/' + name, {
+      now: () => worn, wear: m => batch.install(worn = m),
+      make: scene => { const fine = prepareKit(scene).get(name); if (!fine) throw Error('Missing ' + name); if (looks) looks(name, fine); return fine; },
+      free: m => { m.geometry.dispose(); for (const mat of m.materials) { (mat as T.MeshStandardMaterial).map?.dispose(); mat.dispose(); } },
+    });
   }
 }
 

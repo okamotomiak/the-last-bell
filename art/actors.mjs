@@ -218,7 +218,7 @@ async function wolf() {
 // Fit the shoulders, elbows, knees and grips to each body's own arm span.
 // Inverse binds scale the chains to meet the existing weapon and foot sockets.
 function man(name) {
-  if (name === 'griffinKnight') return elf(raw(name), rest, simplify);
+  if (name === 'griffinKnight') return elf(raw(name), rest, simplify, full ? 90000 : 9000);
   let { points, idx, uv, tex } = raw(name);
   const troll = name === 'troll',
     dead = name === 'zombie',
