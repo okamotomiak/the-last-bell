@@ -9,7 +9,7 @@ import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
 import { MACHINE_COST } from '../sim/armies.ts';
 import { CASTLES } from '../sim/challenges/castles.ts';
-import { FIGHTERS } from '../sim/roster.ts';
+import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
 import { cost, lockedCastle, UNIT_SPEC, raidBodies, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
@@ -51,11 +51,12 @@ export const heads = (t: Troop) => raidBodies(t);
 export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + (x.people[t] ?? 0) * heads(t), 0) + x.engines.reduce((n, e) => n + CREW[e.type], 0);
 
 // Waves split one roster. The three riders are in the Dornak's price already.
+// Raiders and engines are at Sandbox prices, so equal totals on the two sides are about equal in strength.
 // Use the actual lineup so a replay never borrows the current editor's costs.
 export function attackCost(s: Scenario) {
   const troops = s.groups.reduce((n, g) => n + g.count * UNIT_SPEC[g.type ?? 'footman'].cost, 0);
   const engines = (s.engines ?? []).reduce((n, e) =>
-    n + MACHINE_COST[e.type] + (e.crew ?? CREW[e.type]) * UNIT_SPEC.crew.cost, 0);
+    n + sandboxPrice(MACHINE_COST[e.type]) + (e.crew ?? CREW[e.type]) * UNIT_SPEC.crew.cost, 0);
   return { troops, engines, total: troops + engines };
 }
 
