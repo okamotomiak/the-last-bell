@@ -10,8 +10,8 @@ export function readArmy(value: unknown): Army {
   if (value === 'classic' || value === 'zombies' || value === 'fantasy') return value;
   throw new Error('Unknown attacking army.');
 }
-export function scoreKey(level: string, army: Army = 'classic', merciless = false) {
-  return (army === 'classic' ? level : army + '-' + level) + (merciless ? '-merciless' : '');
+export function scoreKey(level: string, army: Army = 'classic', merciless = false, map?: string) {
+  return (army === 'classic' ? level : army + '-' + level) + (merciless ? '-merciless' : '') + (map && map !== 'yard' ? '@' + map : '');
 }
 
 // Keep the cost of a crowded yard bounded. Later ranks wait off the field.
