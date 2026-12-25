@@ -1,8 +1,9 @@
-import { connectMusic } from './sound.ts';
-import { player, useGame, type Phase, type Screen } from './store.ts';
+import { Conductor, moodAt } from './score.ts';
+import { Score, connectMusic } from './sound.ts';
+import { camOf, player, useGame, type Phase, type Screen } from './store.ts';
 
 // Match the recordings by loudness, leaving the warning horn and final bell in front.
-export const levels = {
+const levels = {
   'the-old-tower-inn': 0.9,
   'the-bards-tale': 0.9,
   battle: 0.48,
@@ -25,16 +26,16 @@ type Scene = {
   sid: string;
   playing: boolean;
   ledger: { left: number } | null;
-  /** the highlights are being shown */
-  reel?: unknown;
   rec: { scenario: { objective: boolean }; result: { tick: number; won: boolean } | null } | null;
   sv?: { wave: number } | null;
 };
 
+/** The music carries a film, so it is louder there than under a siege that is being played. */
+export const filmVolume = (music: number) => Math.min(1, music / 100 * 2);
+
 export function scoreFor(s: Scene, cursor: number): Track | null {
   if (s.screen !== 'play') return 'the-old-tower-inn';
   if (s.phase === 'build') return 'the-bards-tale';
-  if (s.reel) return 'battle';
   const result = s.rec?.result;
   // The worker runs ahead of playback. Never announce a result before it is visible.
   if (result && s.rec?.scenario.objective && (s.phase === 'review' || cursor >= result.tick)) {
@@ -53,6 +54,7 @@ export function mountMusic() {
   let current: Track | null = null, wanted: Track | null = null;
   let volume = 0;
   let change: number | undefined;
+  const score = new Score(); let band: Conductor | null = null;
   // Sieges take turns between the two battle songs, the player's own first.
   // How often each song's place has come up. A pause or new orders do not count, only arriving there from another song.
   const visits: Partial<Record<Track, number>> = {}; let last: Track | null = null;
@@ -73,7 +75,11 @@ export function mountMusic() {
   function sync() {
     if (!bus) return;
     const s = useGame.getState();
-    let next = s.sound && s.music && !document.hidden && !s.filming /* a film is not made at the speed of a song */ ? scoreFor(s, player.cursor) : null;
+    const on = s.sound && s.music && !document.hidden && !s.filming; // a film is not made at the speed of a song
+    // the last piece of a film plays on under the result
+    const film = on && s.rec && (s.playing && (s.cinema || camOf(s) === 'movie') || band?.over && (s.phase === 'review' ? !s.playing : s.rec.result));
+    if (film) { score.volume(filmVolume(s.music)); band ??= new Conductor(); const q = band.over && !s.playing ? null : band.hear(moodAt(s.rec!, player.cursor), score.at); if (q) score.play(q); } else if (band) { score.stop(); band = null; }
+    let next = on && !film ? scoreFor(s, player.cursor) : null;
     if (next && next !== last) { visits[next] = (visits[next] ?? 0) + 1; last = next; }
     const alt = next && TURNS[next]; if (alt && visits[next!]! % 2) next = alt;
     const story = s.screen === 'campaign' && (s.journey.screen === 'before' || s.journey.screen === 'after');
@@ -116,6 +122,7 @@ export function mountMusic() {
     window.removeEventListener('lb-tick', sync);
     document.removeEventListener('visibilitychange', sync);
     window.clearTimeout(change);
+    score.stop();
     song.pause();
     song.removeAttribute('src');
     song.load();

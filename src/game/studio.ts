@@ -1,9 +1,10 @@
 // Makes a film of the yard one picture at a time. The clock of the battle waits for every picture, so the film runs smoothly however long each one takes to draw.
 import { DefaultLoadingManager } from 'three';
-import { levels } from './music.ts';
 import { mp4, type Chunk, type Track } from './mp4.ts';
 import { film } from './share.ts';
+import { Conductor, moodAt } from './score.ts';
 import { mix, record } from './sound.ts';
+import { filmVolume } from './music.ts';
 import { coarse, player, useGame } from './store.ts';
 import { live } from './view/live.ts';
 
@@ -73,7 +74,7 @@ export async function shootFilm(s: Shoot, over: () => boolean): Promise<File | n
   }
 }
 async function byPicture(s: Shoot, how: VideoEncoderConfig, fit: () => void, over: () => boolean): Promise<File | null> {
-  const get = live.stage!, chunks: Chunk[] = [], step = 1e6 / FPS, tape = record(true)!; let about = new Uint8Array(0), broken: unknown = null, n = 0, great: number | null = null, told = 0;
+  const get = live.stage!, chunks: Chunk[] = [], step = 1e6 / FPS, tape = record(true)!, band = new Conductor(); let about = new Uint8Array(0), broken: unknown = null, n = 0, great: number | null = null, told = 0;
   const e = new VideoEncoder({ output: (x, m) => { chunks.push(packed(x)); if (m?.decoderConfig?.description) about = bytes(m.decoderConfig.description); }, error: x => { broken = x; } });
   try {
     e.configure(how); get().setFrameloop('never'); s.begin(); await rest(200); fit(); const canvas = get().gl.domElement;
@@ -81,13 +82,14 @@ async function byPicture(s: Shoot, how: VideoEncoderConfig, fit: () => void, ove
     for (; s.running() && n < FPS * 180; n++) {
       if (!G().playing) G().set({ playing: true }); if (get().frameloop !== 'never') get().setFrameloop('never'); fit(); tape.at = n / FPS; tape.pace = live.film ?? live.slow;
       get().advance((n + 1) / FPS); if (!s.running()) break; if (great === null && s.great !== null && player.cursor >= s.great) great = tape.at;
+      const r = G().rec, q = r && band.hear(moodAt(r, player.cursor), tape.at); if (q) tape.cues.push(q);
       const f = new VideoFrame(canvas, { timestamp: Math.round(n * step), duration: Math.round(step) }); e.encode(f, { keyFrame: n % (FPS * 2) === 0 }); f.close();
       const now = performance.now(); if (now - told > 250) { told = now; G().set({ filmed: s.progress() }); } do await breathe(); while (e.encodeQueueSize > 4 && !broken); if (broken) throw broken;
     }
     if (!over()) return null; await e.flush(); if (broken) throw broken; if (!chunks.length || !about.length) throw new Error('nothing was filmed');
   } finally { record(false); if (e.state !== 'closed') e.close(); }
   const tracks: Track[] = [{ kind: 'video', codec: 'avc1', about, chunks, width: how.width, height: how.height }], g = G();
-  if (g.sound) try { const t = await voice(await mix(tape, n / FPS, great, 'siege-choir', levels['siege-choir'] * g.music / 100 * 1.6)); if (t) tracks.push(t); } catch (x) { console.warn('A film without sound', x); }
+  if (g.sound) try { const t = await voice(await mix(tape, n / FPS, great, filmVolume(g.music))); if (t) tracks.push(t); } catch (x) { console.warn('A film without sound', x); }
   return new File(mp4(tracks) as BlobPart[], `last-bell-${s.name}.mp4`, { type: 'video/mp4' });
 }
 /** For browsers that can only film what they show while they show it. The size is settled before the film begins: a picture that grows afterwards ruins the file. */

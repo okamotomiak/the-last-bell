@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mp4, type Chunk } from '../src/game/mp4.ts';
-import { cue } from '../src/game/sound.ts';
 
 const NEST = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'dinf', 'edts']);
 interface Box { name: string; at: number; body: DataView; in: Box[] }
@@ -23,7 +22,4 @@ test('every picture and every sound is where the file says it is', () => {
 test('pictures that are stored before they are shown keep their time', () => {
   const swapped = pictures.slice(0, 6); [swapped[1], swapped[2]] = [swapped[2], swapped[1]]; const top = boxes(whole(mp4([{ kind: 'video', codec: 'avc1', about: new Uint8Array(4), chunks: swapped, width: 8, height: 8 }]))), c = find(top, 'moov/trak/mdia/minf/stbl/ctts').body, off: number[] = []; for (let i = 0; i < c.getUint32(4); i++) for (let k = c.getUint32(8 + i * 8); k--;) off.push(c.getUint32(12 + i * 8));
   assert.deepEqual(off.map((x, i) => Math.round((x + i * 3000 - find(top, 'moov/trak/edts/elst').body.getUint32(12)) / 3000)), [0, 2, 1, 3, 4, 5]);
-});
-test('a song begins so that it swells after the great moment', () => {
-  const rate = 1000, song = new Float32Array(120 * rate).map((_, i) => (i > 70 * rate ? .8 : .2) * Math.sin(i)); const from = cue(song, rate, 40, 20); assert(Math.abs(from + 20 - 70) <= 1.5, `${from}`); assert.equal(cue(song.subarray(0, 10 * rate), rate, 40, 20), 0);
 });

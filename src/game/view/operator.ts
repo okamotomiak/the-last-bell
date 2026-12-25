@@ -6,8 +6,9 @@ import { clamp } from '../../sim/math.ts';
 import { HZ } from '../../sim/tune.ts';
 import { alive, headTick, indexOf, type Recording } from '../recording.ts';
 import { camOf, player, useGame } from '../store.ts';
+import { play } from '../sound.ts';
 import { isDown } from '../story.ts';
-import { Director, blocksAt, clearTo, slowMotion, spotsAt, type Block, type Picture, type Setting } from './director.ts';
+import { Director, blocksAt, clearTo, slowMotion, spotsAt, struck, type Block, type Picture, type Setting } from './director.ts';
 import { calm, live } from './live.ts';
 import { facing, headed, nextStar, starAt, turnTo, type Star } from './soldier.ts';
 import { landHeight } from './world.ts';
@@ -27,7 +28,7 @@ const STRAIGHT = [0, 0], ROUND = [STRAIGHT, [.5, .15], [-.5, .15], [0, .4], [.9,
 export class Operator {
   private director = new Director(); private pic: Picture = { eye: [0, 0, 0], look: [0, 0, 0], fov: 40 }; private was: 'free' | 'follow' | 'eyes' | 'movie' = 'free'; private star: string | null = null; private sel: string | null = null; private rec: Recording | null = null;
   // the camera behind a soldier: round which way, how high, how far
-  private az = 0; private el = .3; private far = 4; private at = new THREE.Vector3(); private put = new THREE.Vector3(); private look = new THREE.Vector3(); private shy = 1; private idle = 9; private gone = 0; private t = 1; private from = new THREE.Vector3(); private aim = new THREE.Vector3(); private solid: Block[] = []; private count = 0; private shown = 0; private round = STRAIGHT; private aside = 0; private over = 0;
+  private az = 0; private el = .3; private far = 4; private at = new THREE.Vector3(); private put = new THREE.Vector3(); private look = new THREE.Vector3(); private shy = 1; private idle = 9; private gone = 0; private t = 1; private from = new THREE.Vector3(); private aim = new THREE.Vector3(); private solid: Block[] = []; private count = 0; private shown = 0; /** up to where the big moments have had their beat of the drum */ private heard = 0; private round = STRAIGHT; private aside = 0; private over = 0;
   // the one behind their eyes
   private yaw = 0; private pitch = 0; private off = new THREE.Vector3(); private fresh = true; private seen = -1;
   /** Turning the head with the mouse, in radians, and how long ago. */
@@ -62,6 +63,7 @@ export class Operator {
       const i = clipAt(reel, player.cursor), c = reel[i]; if (!c) { live.reelDone?.(); return this.leave(camera, o); }
       if (player.cursor < c.from) { player.cursor = c.from; player.jumped++; } clip = c;
     } else if (over || replay && !g.playing && player.cursor >= headTick(r) - 1) { g.set({ cam: 'free' }); return this.leave(camera, o); }
+    if (this.heard < player.cursor && player.cursor - this.heard < HZ / 2 && struck(r, this.heard, player.cursor)) play('sting', min(1, g.music / 100 * 2)); this.heard = player.cursor;
     o.enabled = false; const tall = clamp(WIDE / aspect, 1, 1.5);
     this.director.film(r, player.cursor, dt, player.jumped, { until: headTick(r) - 2, replay, home: this.home(), calm: calm(), aspect, ground: (x, z) => landHeight(s, x, z), clip, speed: g.speed }, this.pic);
     const { eye, look, fov } = this.pic; camera.up.set(0, 1, 0); camera.position.set(...eye); camera.lookAt(...look); o.target.set(...look); lens(camera, 2 * Math.atan(Math.tan(fov * PI / 360) * tall) * 180 / PI);

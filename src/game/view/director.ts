@@ -19,7 +19,7 @@ const { sin, cos, max, min, hypot, atan2, PI } = Math, buf = new Float32Array(PO
 const GRAND: Record<string, number> = { golem: 3, dornak: 3, siegeGiant: 3, wyvern: 2.6, troll: 2.4, zombear: 2.2, giantEagle: 2, griffin: 1.8, reliefCavalry: 1.8, warhorse: 1.5, captain: 1.7, knight: 1.5, griffinKnight: 1.8, necromancer: 1.6, warg: 1.4, harpy: 1.4 };
 const grand = (b?: BodyMeta) => b?.animal === 'bear' ? 2 : GRAND[b?.type ?? ''] ?? 1;
 /** What a death, or a break, is worth. */
-const LOSS: Record<string, number> = { golem: 9, dornak: 9, siegeGiant: 9, wyvern: 8, troll: 7, zombear: 7, captain: 7, giantEagle: 6, necromancer: 6, griffinKnight: 5, reliefCavalry: 5, knight: 4 };
+export const LOSS: Record<string, number> = { golem: 9, dornak: 9, siegeGiant: 9, wyvern: 8, troll: 7, zombear: 7, captain: 7, giantEagle: 6, necromancer: 6, griffinKnight: 5, reliefCavalry: 5, knight: 4 };
 const EVENTS: Partial<Record<EvType, [Kind, number]>> = {
   'bell-fell': ['bell', 10], captured: ['bell', 9], 'bell-detached': ['bell', 8], 'capture-start': ['bell', 5], breach: ['break', 6], blast: ['break', 8], docked: ['engine', 5], wrecked: ['break', 6], part: ['break', 3], slam: ['beast', 3.5], bellow: ['beast', 2.5], grab: ['beast', 3],
   'ladder-up': ['march', 2.5], climb: ['march', 2], fired: ['engine', 2.5], split: ['break', 3], fracture: ['break', 3], release: ['break', 1], impact: ['break', 1.5], trap: ['break', 3], drop: ['archer', 2], splash: ['break', 1.5], ignite: ['break', 1.5], hurt: ['duel', .5], down: ['fall', 2], sally: ['march', 3], chop: ['engine', .4],
@@ -108,6 +108,8 @@ function study(r: Recording) {
   for (const e of ix.exchanges) if (e.bear && e.result === 'hit' || e.result === 'hit' && max(grand(r.bodies[e.from]), grand(r.bodies[e.to])) > 1.9) moments.push({ tick: e.tick, w: 3, p: e.pos, slots: [e.from, e.to], big: false });
   moments.sort((a, b) => a.tick - b.tick); const out = { n: r.events.length, rides, moments }; known.set(r, out); return out;
 }
+/** Whether something that deserves a beat of the drum happens between these ticks: a wall, an engine or a great beast falls, or the bell is seized. */
+export const struck = (r: Recording, from: number, to: number) => { const { moments } = study(r); for (let i = since(moments, from + 1); i < moments.length && moments[i].tick <= to; i++) if (moments[i].w >= 5) return true; return false; };
 /** Shots that are worth riding along with. Only a recording that has gone far enough knows where one ends. */
 export const ridesOf = (r: Recording) => study(r).rides;
 /** Where the camera is on a ride. It flies just behind, hangs back before the end and watches it strike. */

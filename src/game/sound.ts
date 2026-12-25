@@ -3,6 +3,7 @@ import type { SimEvent } from '../sim/tune.ts';
 import { useGame } from './store.ts';
 import { frameAt, type Recording } from './recording.ts';
 import { swingTurns } from './hungLoad.ts';
+import { FADE, LEAD, LEVEL, LOOP, type Cue } from './score.ts';
 
 /** name: number of takes in public/sfx. Repeats pick a different take and a slightly different pitch. The clean bell is reserved for a win. */
 const TAKES = {
@@ -13,7 +14,7 @@ const TAKES = {
   'golem-step': 2, 'golem-slam': 1, 'golem-wake': 1, 'golem-wind': 1,
   shove: 2, boulder: 2, thrash: 2, cry: 2, rumble: 2, claw: 2, gasp: 2, swing: 2, rake: 4, beast: 2, bound: 4, pound: 6, club: 4, skid: 4, land: 4, drag: 4, rend: 4, bawl: 4, bellow: 4, haul: 4, flex: 3, plod: 3, strain: 4, tear: 4, 'troll-step': 4, shriek: 4,
   hoof: 2, wingbeat: 2, bats: 2, whinny: 2, screech: 2, eagle: 2, fuse: 2, knell: 2, heft: 2, topple: 2,
-  jaws: 2, planks: 2, stir: 2, wrench: 1, scrape: 2, startle: 2, bang: 1,
+  sting: 3, jaws: 2, planks: 2, stir: 2, wrench: 1, scrape: 2, startle: 2, bang: 1,
   bodyfall: 2, bowdrop: 1, snort: 2, beastfall: 1, wingdrag: 1, flint: 1, earthstir: 1, ruffle: 1, beastbreath: 1,
 } as const;
 export type SoundName = keyof typeof TAKES;
@@ -23,7 +24,7 @@ const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] }
 /** Only heard, and only fetched, with blood on. */
 const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'snarl', 'maul', 'slam', 'rip', 'thrash', 'rend', 'bawl', 'bellow', 'strain', 'tear', 'shriek']);
 /** Shortest gap between two plays of the same sound, seconds. */
-const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, growl: 1.2, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.12, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, rake: 0.05, beast: 0.3, bound: 0.1, pound: 0.1, club: 0.25, skid: 0.4, land: 0.08, drag: 0.15, haul: 0.35, flex: 0.3, plod: 0.05, 'troll-step': 0.08, strain: 1, tear: 0.1, bawl: 0.8, shriek: 0.8, bellow: 0.8, swing: 0.5, boulder: 0.2, shove: 0.2 };
+const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, sting: 7, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, growl: 1.2, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.12, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, rake: 0.05, beast: 0.3, bound: 0.1, pound: 0.1, club: 0.25, skid: 0.4, land: 0.08, drag: 0.15, haul: 0.35, flex: 0.3, plod: 0.05, 'troll-step': 0.08, strain: 1, tear: 0.1, bawl: 0.8, shriek: 0.8, bellow: 0.8, swing: 0.5, boulder: 0.2, shove: 0.2 };
 /** The first to give way when much is going on. */
 const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort', 'flex', 'plod', 'hoof']);
 
@@ -58,9 +59,9 @@ const takes = (n: SoundName) => FILES[n] ?? Array.from({ length: TAKES[n] }, (_,
 export function preload() { try { audio(); const { gore } = useGame.getState(); for (const n of Object.keys(TAKES) as SoundName[]) if (gore || !GORY.has(n)) for (const i of takes(n)) void load(`sfx/${n}-${i}`); } catch { /* sound is optional */ } }
 
 /** What is heard in a film that is made picture by picture. It is written down against the film's own clock and only mixed when the last picture is done. */
-export interface Tape { /** seconds of film so far */ at: number; /** how fast time runs in the picture: slow motion sounds deeper */ pace: number; hits: { file: string; at: number; vol: number; pan: number; rate: number }[]; air: Record<LoopName, [number, number][]> }
+export interface Tape { /** seconds of film so far */ at: number; /** how fast time runs in the picture: slow motion sounds deeper */ pace: number; hits: { file: string; at: number; vol: number; pan: number; rate: number }[]; air: Record<LoopName, [number, number][]>; /** the music, in the order it changes */ cues: Cue[] }
 let tape: Tape | null = null;
-export const record = (on: boolean) => { const last = tape; tape = on ? { at: 0, pace: 1, hits: [], air: { fire: [], rain: [], wind: [] } } : null; for (const n of Object.keys(lastAt) as SoundName[]) { delete lastAt[n]; delete lastVol[n]; } return tape ?? last; };
+export const record = (on: boolean) => { const last = tape; tape = on ? { at: 0, pace: 1, hits: [], air: { fire: [], rain: [], wind: [] }, cues: [] } : null; for (const n of Object.keys(lastAt) as SoundName[]) { delete lastAt[n]; delete lastVol[n]; } return tape ?? last; };
 /** Which take, so that the same one is never heard twice in a row. */
 const another = (n: SoundName) => { const all = takes(n), rest = all.length > 1 ? all.filter(i => i !== lastTake[n]) : all; return lastTake[n] = rest[(Math.random() * rest.length) | 0]; };
 
@@ -82,26 +83,37 @@ export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
   } catch { /* sound is optional */ }
 }
 
-/** Where in a song to begin, so that it is quieter before the great moment of a film and swells just after it. */
-export function cue(song: Float32Array, rate: number, secs: number, great: number) {
-  const n = Math.floor(song.length / rate * 2), loud = new Float32Array(n + 1); // every half second, added up from the start
-  for (let i = 0; i < n; i++) { let e = 0; for (let k = 0, at = i * rate >> 1; k < rate >> 1; k += 16) e += (song[at + k] ?? 0) ** 2; loud[i + 1] = loud[i] + Math.sqrt(e / (rate / 32)); }
-  const mean = (a: number, b: number) => { const x = Math.max(0, Math.round(a * 2)), y = Math.min(n, Math.round(b * 2)); return y > x ? (loud[y] - loud[x]) / (y - x) : 0; }, usual = mean(0, n / 2) || 1;
-  let best = 0, top = -1e9; for (let at = 0; at <= n / 2 - secs; at += .5) { const w = (mean(at + great, at + great + 8) - mean(at + great - 6, at + great)) / usual + .5 * mean(at + great, at + secs) / usual + (mean(at, at + 3) / usual < .15 ? -1 : 0); if (w > top) { top = w; best = at; } } return best;
+/** Starts one piece of the film music and lets it swell. leave: when it gives way to the next. */
+function piece(c: BaseAudioContext, b: AudioBuffer, q: Cue, at: number, to: AudioNode) {
+  const s = c.createBufferSource(), g = c.createGain(), l = LEVEL[q.mood], swell = q.at === 0 ? 1.2 : FADE; s.buffer = b; s.loop = true; s.loopStart = LEAD; s.loopEnd = LEAD + LOOP[q.mood];
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(l, at + swell); s.connect(g).connect(to); s.start(at, LEAD + q.from);
+  return { leave(when: number) { const v = l * Math.min(1, Math.max(0, (when - at) / swell)); g.gain.cancelScheduledValues(when); g.gain.setValueAtTime(v, when); g.gain.linearRampToValueAtTime(0, when + FADE); s.stop(when + FADE); } };
 }
-/** Mixes what was written down with a song under it. `great` is the moment of the film that everything leads up to. */
-export async function mix(t: Tape, secs: number, great: number | null, song: string, level: number): Promise<AudioBuffer> {
+/** Plays the film music while the movie camera runs. Pieces are only fetched when they are first needed. */
+export class Score {
+  private room: GainNode | null = null; private on: ReturnType<typeof piece> | null = null; private n = 0; private began = 0; private used = new Set<string>();
+  /** seconds since it began */
+  get at() { return this.room ? this.room.context.currentTime - this.began : 0; }
+  volume(v: number) { const c = audio(); if (!this.room) { this.room = c.createGain(); this.room.gain.value = v; this.room.connect(out!); this.began = c.currentTime; } else this.room.gain.setTargetAtTime(v, c.currentTime, .15); }
+  play(q: Cue) {
+    const n = ++this.n, room = this.room, file = `music/film/${q.mood}`; this.used.add(file);
+    void load(file).then(b => { if (!b || !room || this.room !== room || n !== this.n) return; for (const f of this.used) if (f !== file) { files.delete(f); this.used.delete(f); } /* unpacked music is large, and the browser keeps the packed one */ const late = this.at - q.at + .03, when = this.began + q.at + late; this.on?.leave(when); this.on = piece(room.context, b, { ...q, from: (q.from + late) % LOOP[q.mood] }, when, room); });
+  }
+  stop() { const { room } = this; if (!room) return; const t = room.context.currentTime; room.gain.cancelScheduledValues(t); room.gain.setTargetAtTime(0, t, .12); this.on?.leave(t); setTimeout(() => room.disconnect(), 2500); this.room = this.on = null; for (const f of this.used) files.delete(f); this.used.clear(); }
+}
+/** Mixes what was written down with the film music under it. `great` is the moment of the film that everything leads up to. */
+export async function mix(t: Tape, secs: number, great: number | null, level: number): Promise<AudioBuffer> {
   const c = new OfflineAudioContext(2, Math.ceil(secs * 48000), 48000), squeeze = c.createDynamicsCompressor(), all = c.createGain(); all.gain.value = .8; squeeze.threshold.value = -16; squeeze.ratio.value = 6; const room = c.createGain(); room.gain.value = .84; all.connect(squeeze).connect(room).connect(c.destination);
   all.gain.setValueAtTime(.8, Math.max(0, secs - 1.6)); all.gain.linearRampToValueAtTime(0, secs);
   const got = new Map(await Promise.all([...new Set([...t.hits.map(h => h.file), 'sfx/fire-loop', 'sfx/rain-loop', 'sfx/wind-loop'])].map(async f => [f, await load(f)] as const)));
   for (const h of t.hits) { const b = got.get(h.file); if (!b || h.at >= secs) continue; const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = h.rate; g.gain.value = h.vol; p.pan.value = h.pan; s.connect(g).connect(p).connect(all); s.start(h.at); }
   for (const n of ['fire', 'rain', 'wind'] as const) { const b = got.get(`sfx/${n}-loop`), l = t.air[n]; if (!b || !l.length) continue; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; for (const [at, v] of l) g.gain.setTargetAtTime(v * .5, at, .4); s.connect(g).connect(all); s.start(); }
-  const b = level > 0 ? await load(`music/${song}`) : null; files.delete(`music/${song}`); // a whole song unpacked is large
-  if (b) {
-    const s = c.createBufferSource(), g = c.createGain(), from = cue(b.getChannelData(0), b.sampleRate, secs, great ?? secs * .6); s.buffer = b; s.loop = true; g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(level, 1.2);
+  if (level > 0 && t.cues.length) {
+    const g = c.createGain(); g.connect(all); g.gain.setValueAtTime(level, 0);
     // almost still before the great moment, and all of it afterwards
-    if (great !== null && great > 4) { g.gain.setValueAtTime(level, great - 2.4); g.gain.linearRampToValueAtTime(level * .12, great - .9); g.gain.setValueAtTime(level * .12, great); g.gain.linearRampToValueAtTime(level * 1.15, great + .7); }
-    g.gain.setValueAtTime(level, Math.max(great ? great + .8 : 1.3, secs - 3)); g.gain.linearRampToValueAtTime(level * .4, secs); s.connect(g).connect(all); s.start(0, from);
+    if (great !== null && great > 4) { g.gain.setValueAtTime(level, great - 2.4); g.gain.linearRampToValueAtTime(level * .12, great - .9); g.gain.setValueAtTime(level * .12, great); g.gain.linearRampToValueAtTime(level * 1.15, great + .7); g.gain.linearRampToValueAtTime(level, great + 3); }
+    for (const [i, q] of t.cues.entries()) { const b = await load(`music/film/${q.mood}`), end = t.cues[i + 1]?.at; if (b && q.at < secs) { const o = piece(c, b, q, q.at, g); if (end !== undefined) o.leave(end); } }
+    for (const q of t.cues) files.delete(`music/film/${q.mood}`); // unpacked music is large
   }
   return c.startRendering();
 }
