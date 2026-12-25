@@ -26,6 +26,7 @@ import { bodyKind, gripOf, isLimb, limpOf, lost, pickPart, woundText, type Harm,
 import { readCareer, bonus, gain, level, type Career } from './veterans.ts';
 import { credit, stopped } from './scouting.ts';
 import { isRig } from './commander.ts';
+import { aimed, DUCKS, leave, posed, tidy } from './cover.ts';
 import { spendShot } from './ammunition.ts';
 import { railPose } from './railCrossing.ts';
 import { SWIM, claw, ducked, footing, landing, regrip, room, stung, swims, wide, type ClawLink } from './zombear.ts';
@@ -485,7 +486,7 @@ export class Units {
         if (u.side === 'raid' && !u.sweep && !u.act && u.type !== 'dornak' && !u.mem.ride && !isMount(u.type)) this.grab(u);
         if (u.side === 'home' && u.type === 'warg' && S.s.id !== 'sandbox') this.ally(u);
         else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
-        this.cover(u);
+        tidy(this, u); this.cover(u);
       }
       if (S.tick >= u.next && !u.mem.ride) { if (u.state !== 'capture' && u.state !== 'hesitate' && (u.plannedAt < 0 || !u.path.length || S.tick - u.plannedAt > 150 || (u.plannedAt < S.navChangedAt && (S.tick - u.plannedAt > 50 || this.cut(u))))) this.plan(u); u.next = S.tick + u.decide; }
       this.show(u);
@@ -493,7 +494,7 @@ export class Units {
   }
   /** A big shield (bearers, guards; a footman's small round one stays at his side) under fire is held at the shooter: braced standing, raised on the move, or tipped over a friend's shield against archers up high, so a close group makes a roof. */
   private cover(u: Person) {
-    const S = this.sim, t = u.mem.st as number | undefined; if (!SHIELDS[u.type] || u.type === 'footman' || u.pose !== ANIM.move || t === undefined || S.tick - t > 6 * HZ || !able(u) || u.climb || u.seat || u.engine) return;
+    const S = this.sim, t = u.mem.st as number | undefined; if (!SHIELDS[u.type] || u.type === 'footman' || u.pose !== ANIM.move || t === undefined || S.tick - t > 6 * HZ || !able(u) || u.climb || (u.seat && !u.mem.nook) || u.engine) return;
     const sx = u.mem.sx as number, sz = u.mem.sz as number, dx = sx - u.x, dz = sz - u.z, d = Math.hypot(dx, dz) || 1;
     if (u.type === 'crossbow') { if (Math.hypot(u.vx, u.vz) < 0.6) { u.pose = ANIM.shield; u.poseT = 0.5; u.face = [sx, u.mem.sy as number, sz]; } return; } // his stands on the ground: he goes down behind it, or carries it on his back
     const roof = u.side === 'raid' && (u.mem.sy as number) - this.feet(u) > 1.5 && this.list.some(o => o !== u && o.side === u.side && SHIELDS[o.type] && o.type !== 'footman' && able(o) && Math.hypot(o.x - u.x, o.z - u.z) < 1.5 && ((o.x - u.x) * dx + (o.z - u.z) * dz) / d > 0.4);
@@ -501,7 +502,7 @@ export class Units {
     if (u.side !== 'raid' || u.mem.job === 'screen') return; let k: Person | null = null, kd = 5; for (const o of this.list) { const e = o !== u && o.side === 'raid' && SHIELDS[o.type] && o.type !== 'footman' && able(o) && (o.x - u.x) * u.vx + (o.z - u.z) * u.vz >= 0 ? Math.hypot(o.x - u.x, o.z - u.z) : 9; if (e < kd) { kd = e; k = o; } }
     if (k && kd > 1.1) { u.mem.kx = k.x; u.mem.kz = k.z; u.mem.kt = S.tick; } // close up on the nearest shield level or ahead: never hold back to wait
   }
-  private show(u: Person) { u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); u.b.aux = u.pose + clamp(u.poseT, 0, 0.99); const m = this.nerve(u); if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m), why: u.dread }); }
+  private show(u: Person) { u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); const pose = posed(u); u.b.aux = pose + (pose === u.pose ? clamp(u.poseT, 0, 0.99) : pose === ANIM.cower ? DUCKS : 0); const m = this.nerve(u); if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m), why: u.dread }); }
 
   // ---- routes ----
   note(u: Person, state: AgentState, reason: string, route = false) {
@@ -773,11 +774,8 @@ export class Units {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; // shields are tested before this, in the flight (shots.ts)
     const man = this.find(by)?.type === 'crossbow', bolt = man||this.sim.body(by)?.fitting?.gear?.kind==='bow', hits = man && u.type !== 'golem' ? 3 : 2; // the small crossbow in a trap hits softer, and bark blunts either (golem.ts soak)
     if (u.type === 'dornak' && at) return pricked(this, u, at, bolt ? hits : 1, by, bolt ? 'Hit by a crossbow bolt' : how, bolt ? 'bolt' : 'arrow', dir); if (bolt) return this.hurt(u, hits, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir); // straight through a shield
-    if (this.sim.s.posts && u.side === 'home' && dir[1] > -0.25 * len(dir) && this.crenel(u) && this.sim.rand(this.sim.tick * 17 + u.i, 73) < 0.7) return; // ducked behind a timber shield, unless the arrow falls steeply from above
     this.hurt(u, 1, by, how, /knife/.test(how) ? 'cut' : 'arrow', undefined, dir);
   }
-  /** Standing between timber shields that come up past their chest. */
-  crenel(u: Person) { const f = this.feet(u); return this.sim.bodies.some(b => !b.gone && b.id.startsWith('merlon') && Math.hypot(this.sim.pos(b)[0] - u.x, this.sim.pos(b)[2] - u.z) < 1.1 && this.sim.pos(b)[1] + b.dims[1] / 2 > f + 0.8); }
   // ---- fighting ----
   private nerve(u: Person) { return nerveLeft(u.stress, u.side === 'raid' ? u.nerve : 5); }
 
@@ -860,6 +858,7 @@ export class Units {
   /** Draws a bow on a point and lets go. When that is a person on the move, `f` says who, and the archer allows for the pace they seem to go at.
    * spread is the aiming error in radians. Returns false when out of range. */
   loose(u: Person, to: V3, f: Person | null, spread: number, fire = false): boolean {
+    if (f) to = aimed(this, u, f, to);
     const S = this.sim, from = this.eye(u), w = S.weather.wind; let vel0: V3 | null = null, t = dist(from, to) / ARROW.speed; const vel: V3 = f ? this.pace(f, S.rand(S.tick * 31 + u.i, 11), S.rand(S.tick * 31 + u.i, 12)) : [0, 0, 0], g = (k: number) => (S.rand(S.tick * 31 + u.i, k) + S.rand(S.tick * 31 + u.i, k + 1) + S.rand(S.tick * 31 + u.i, k + 2) - 1.5) * 2;
     for (let i = 0; i < 3; i++) { const k = 0.35 * ARROW.wind * t * t, q: V3 = [to[0] + vel[0] * t - w[0] * k, to[1], to[2] + vel[2] * t - w[1] * k]; vel0 = S.shots.solve(from, q); if (!vel0) return false; t = Math.hypot(q[0] - from[0], q[2] - from[2]) / Math.max(1, Math.hypot(vel0[0], vel0[2])); }
     if (u.side === 'home') {
@@ -1000,7 +999,7 @@ export class Units {
     const returning = r.routed;
     r.routed = true;
     r.reaction = undefined;
-    this.letGo(u);
+    this.letGo(u); leave(u);
     u.next = u.since = this.sim.tick;
     u.face = u.seat = null;
     u.path = [];
@@ -1012,7 +1011,7 @@ export class Units {
   }
   topple(u: Person, why: string, by: string | null, dead = false) {
     if (u.state === 'fallen' || u.state === 'down') return;
-    if (u.mem.ride) unseat(this, u);
+    leave(u); if (u.mem.ride) unseat(this, u);
     if (vast(u)) { // it staggers, and only death brings it down: the drawn fall needs an upright body
       if (!dead) return u.type === 'dornak' ? flinch(this, u, why) : stagger(this, u, why);
       if (u.cap > 0) this.letGo(u); u.act = undefined; u.path = []; u.goal = u.face = null; u.b.rb.setLinearDamping(4); if (u.type === 'dornak') expire(this, u); return;

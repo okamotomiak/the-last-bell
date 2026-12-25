@@ -58,7 +58,7 @@ export function react(us: Units, u: Person): boolean {
     const pressure = u.stress / u.nerve + .24 * (1 - u.hp / u.maxHp)
       + .4 * (.5 - hash(u.seed, 64)) - (ally ? .08 : 0) - (us.led(u) ? .22 : 0);
     const committed = u.state === 'fight' || u.state === 'capture' || u.state === 'breach';
-    const working = u.engine || u.seat || u.mem.load || us.ladders.of(u) || u.sweep;
+    const working = u.engine || (u.seat && !u.mem.nook) || u.mem.load || us.ladders.of(u) || u.sweep;
     if (t < r.retry || pressure >= 1.5 || u.type === 'warg' || (working && pressure >= 1.14)) {
       us.retreat(u);
       return false;

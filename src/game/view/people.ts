@@ -546,6 +546,8 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
   else if (code === ANIM.cower) { // the first half of it is how far he is down; the battle always gives him all the way down
     const a = Math.sin(time * 21 + seed * 30) * 0.02, k = type === 'zombie' ? 1 : clamp(p * 2, 0, 1), to = (i: number, v: number) => { J[i] += (v - J[i]) * k; };
     to(HY, -0.4); to(RH, -1.35 + a); to(LH, -1.5); to(RK, 1.95); to(LK, 1.95); to(TP, 0.62 + a); to(HP, 0.45); to(RX, -2.5); to(LX, -2.5); to(RE, -1.75); to(LE, -1.75); to(RZ, 0.2); to(LZ, -0.2);
+    // Behind cover between two shots: down on bent knees, the bow held low before him and his eyes on the wall.
+    if (p > .55 && p < .8) { J[TP] = .34; J[TR] = 0; J[HP] = -.12; J[RX] = -.62; J[RE] = -1.05; J[RZ] = -.12; J[LX] = -.85; J[LE] = -.62; J[LZ] = .12; }
     // Keep a tucked shield in front of the bent knees and out of the helmet.
     if (LOOK[type as UnitKind]?.shield) { to(SX, 0.2); to(SYY, big ? 0.63 : 0.47); to(SZ, 0.51); to(SR, 0.15); }
   }
