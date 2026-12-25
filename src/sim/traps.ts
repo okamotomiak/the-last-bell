@@ -28,6 +28,8 @@ export class Traps {
   private falling = new Map<Body, number>();
   private slip = new Map<Person, number>();
   private scorch = new Map<Person, number>();
+  /** Raiders who have already hurt a foot on caltrops. */
+  private pricked = new WeakSet<Person>();
   private previous = new Map<Person, V3>();
   private lines = 0;
   private operators = new Map<Person, Trap>();
@@ -254,8 +256,12 @@ export class Traps {
       // A new wave has new raider IDs, but still uses the remaining spikes.
       const capacity = trapCapacity(b.type);
       b.aux = (Math.round(b.aux * capacity) + 1) / capacity;
-      action = 'pricked';
-      S.units.hurt(u, 1, b.id, `Stepped on ${label(b.id)}`, 'spike', undefined, [0, 1, 0]);
+      // Only the first patch wounds. The rest slow and wear out, so rows of them can't kill on their own.
+      if (this.pricked.has(u)) action = 'slowed';
+      else {
+        this.pricked.add(u); action = 'pricked';
+        S.units.hurt(u, 1, b.id, `Stepped on ${label(b.id)}`, 'spike', undefined, [0, 1, 0]);
+      }
     } else if (b.type === 'pit') {
       if (S.tick < t.until) return;
       t.until = S.tick + HZ / 2;

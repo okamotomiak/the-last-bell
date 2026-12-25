@@ -80,11 +80,11 @@ test('a pit holds two, a snare one, and a log roll goes once', () => {
   const hit = logs.events.filter(e => (e.type === 'hurt' || e.type === 'down') && e.other === 'logroll-1').length, far = logs.sim.bodies.filter(b => b.parent === 'logroll-1').map(b => Math.hypot(logs.sim.pos(b)[0], logs.sim.pos(b)[2] + 1.5));
   assert.ok(hit >= 6, `${hit} hurt`); assert.ok(far.length === 3 && far.every(d => d > 10), `${far}`); logs.sim.free();
 });
-test('caltrops wear out after ten', () => {
+test('caltrops wear out after five', () => {
   // one way through and only one patch, so nobody can walk round it
   const d = demo('caltrops'), bp = { ...d.blueprint, pieces: [{ ...d.blueprint.pieces[0], x: 0 }] };
   const r = run(bp, { ...d.scenario, terrain: demo('pit').scenario.terrain, entry: demo('pit').scenario.entry, groups: [{ type: 'footman', count: 16, t: 0 }], duration: 30 }, {}, undefined, 30);
-  assert.equal(sprung(r, /pricked/).length, 10); r.sim.free();
+  assert.equal(sprung(r, /pricked/).length, 5); r.sim.free();
 });
 test('oil trips people again and again until it is lit, then burns for 14 seconds and is gone', () => {
   const d = demo('oil'), dry = run({ ...d.blueprint, units: [] }, { ...d.scenario, groups: [{ type: 'footman', count: 12, t: 0 }], duration: 15 }, {}, undefined, 15);

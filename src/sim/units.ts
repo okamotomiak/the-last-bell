@@ -529,7 +529,7 @@ export class Units {
     const g: { x: number; z: number; r: number; y?: number } = out ? { x: (e.x0 + e.x1) / 2 + ((u.seed % 5) - 2), z: e.z1 - 0.8, r: 0.8 } : (u.goal ?? { x: B[0], z: B[2], r: u.size === 3 ? 1.6 : 1.05 }), toBell = !out && !u.goal;
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
     for (let i = u.pi; i < old.length; i++) if (this.broken(u, i)) { blockedBy = n.names[n.lastBlocker[old[i]]] ?? 'debris'; break; }
-    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, n.tall ? { ...u.pathOpt, y0: p.y - u.hh - u.r, y1: g.y } : u.pathOpt); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
+    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...u.pathOpt, shun: !out && u.side === 'raid', ...(n.tall && { y0: p.y - u.hh - u.r, y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
     if (!toBell) { u.path = res.cells; u.pi = 0; u.ok = res.ok; return; }
     if (had && !blockedBy && res.ok && !first && old.length) {
       let left = 0; for (let i = u.pi + 1; i < old.length; i++) { const l = this.linkStep(u, i - 1); left += (l ? l.cost + (l.queue ?? 0) * WAIT : n.passable(old[i - 1], old[i], u.size) ? 1.2 : 99) + n.danger[old[i] % n.n]; }
@@ -913,7 +913,7 @@ export class Units {
     if (u.b.animal) return;
     if (who?.career && who.side === 'home') (u.contributors ??= new Map()).set(who,this.sim.tick);
     if (amount < u.hp) return;
-    stopped(study,by,isRig(this.sim.bp.pieces.find(p=>p.id===by.replace(/(\d)[a-z]+$/,'$1'))));
+    stopped(study,by,isRig(this.sim.bp.pieces.find(p=>p.id===by.replace(/(\d)[a-z]+$/,'$1'))), [u.x,u.z]);
     if (u.type === 'captain') study.fell = (study.fell ?? 0)+1;
     if (u.mem.raised) return; // the same body cannot be fought for twice
     const type = u.type as RaiderType, xp = bodyCost(type);

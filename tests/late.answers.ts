@@ -13,6 +13,7 @@ const { traps, sally, moat, fire, duel, last } = LATE;
 
 const alley = (n: number, from = 2.6): Put[] => Array.from({ length: n }, (_, i) => row('caltrops', 2, -3.558, 1.616, from - i * 1.22)).flat();
 const canyon = (n: number): Put[] => Array.from({ length: n }, (_, i) => ['caltrops', 4.25, 3.2 - i * 1.22]);
+const bows: PutUnit[] = [[0.8, 1], [2.9, 1], [-0.6, 1], [1.8, 0], [0.2, 0], [3, 0], [-0.8, 0]].map(([x, z]) => ['archer', x, z]);
 const ledge: PutUnit[] = [['archer', 0.8, 1], ['archer', 2.9, 1]];
 
 /** Two courses of stone: anyone on foot gets over one. */
@@ -49,8 +50,9 @@ const thrower: Put = ['mangonel', 2.2, 1.4], loader: PutUnit = ['mason', 2.2, 0.
 
 export const LATE_ANSWERS: Record<string, Answer> = {
   traps: {
-    best: plan(traps, [...alley(3), ...canyon(3)], null, ledge),
-    other: plan(traps, [...alley(1), ['logroll', -2.75, 1.4], ...row('caltrops', 2, -3.558, 1.616, 0.2), ...canyon(2)], null, [['archer', -0.6, 1], ['archer', 0.8, 1], ['archer', 2.9, 1]]),
+    // one row of spikes to slow them, one trap behind it to thin them out, and archers for the rest
+    best: plan(traps, [...alley(1), ...row('pit', 2, -3.4, 1.3, 1.3), ['caltrops', 4.25, 3], ['pit', 4.25, 1.7]], null, bows),
+    other: plan(traps, [...alley(1), ['logroll', -2.75, 0], ['caltrops', 4.25, 3], ['pit', 4.25, 1.7]], null, bows),
     wrong: [
       { why: 'every trap in the wide way, so they all take the narrow one', bp: plan(traps, alley(3), null, ledge) },
       { why: 'every trap in the narrow way', bp: plan(traps, canyon(5), null, ledge) },

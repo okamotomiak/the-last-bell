@@ -8,7 +8,7 @@ import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } fr
 import type { Rival } from '../sim/survival.ts';
 import type { Army } from '../sim/armies.ts';
 import type { Intel } from '../sim/scouting.ts';
-import { chief, noticed, styleOf, type Castle, type Sight, type Style } from '../sim/commander.ts';
+import { chief, noticed, shunned, styleOf, type Castle, type Sight, type Style } from '../sim/commander.ts';
 import { humanName } from './names.ts';
 import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
 
@@ -16,7 +16,7 @@ export interface Who { name: string; many: string; line: string }
 export const RAIDERS: Record<Fighter, Who> = {
   knight: { name: 'Knight', many: 'knights', line: 'Closes in under plate armour and strikes hard with a longsword.' },
   pikeman: { name: 'Pikeman', many: 'pikemen', line: 'Levels a long pike at whatever comes head on. Two ranks stop a charge. Get beside them or shoot them.' },
-  griffinKnight: { name: 'Griffin knight', many: 'griffin knights', line: 'Flies to a tower with nobody left on it and holds it. It lands hard: anyone near is thrown back and stunned. Shoot it on the way in.' },
+  griffinKnight: { name: 'Griffin knight', many: 'griffin knights', line: 'Lands in the middle of your people and throws them flat, then spears whoever is still on the ground. Shoot it on the way in, and do not stand close together.' },
   reliefCavalry: { name: 'Relief knight', many: 'relief knights', line: 'Rides in when the horn is blown, gallops into the raiders from behind, then stays and fights.' },
   giantEagle: { name: 'Giant eagle', many: 'giant eagles', line: 'Fights a harpy or a wyvern in the air, snatches a captive back, or strikes exposed engine crews. Then it flies home.' },
   warhorse: { name: 'Warhorse', many: 'warhorses', line: 'Carries a relief knight.' },
@@ -267,7 +267,7 @@ export const sameDials = (a: Record<string, number>, b: Record<string, number>) 
 export const dialWords = (v: Record<string, number>) => PRESETS.find(p => sameDials(p.values, v))?.name ?? (DIALS.filter(d => (v[d.key] ?? d.def) !== d.def).slice(0, 3).map(d => `${d.label} ${+(v[d.key]).toFixed(2)}${d.unit && d.unit !== '×' ? ` ${d.unit}` : d.unit}`).join(', ') || 'Usual rules');
 
 const SAW: Record<Sight, string> = { stone: 'the stone in your walls', wood: 'how much of your castle is timber', high: 'how high your walls stand', gate: 'your gate', traps: 'your traps', bows: 'how many of your people carry bows', crowd: 'your archers standing close together', blades: 'your fighters on the ground', engines: 'your engines', open: 'how little wall there is' };
-const LIKES: Record<Style, string> = { engineer: 'would rather break a wall than climb it', rider: 'strikes fast and likes a way round', butcher: 'believes in numbers' };
+const LIKES: Record<Style, string> = { engineer: 'would rather break a wall than climb it', rider: 'strikes fast and likes a way round', butcher: 'believes in numbers', pair: 'puts all their faith in two kinds of fighter', wary: 'never forgets where their people died', trickster: 'likes you to look the wrong way' };
 const LESSON = { arrows: 'arrows', blades: 'blades', traps: 'traps', walls: 'walls' } as const;
 /** What the player hears of the raiders' plans: who leads, what their scouts looked at and what they remember. Never whom they bring. */
 export function commandSays(s: { army?: Army; seed: number; intel?: Intel; scouted?: Castle; rival?: Rival; merciless?: true }): string[] {
@@ -280,6 +280,8 @@ export function commandSays(s: { army?: Army; seed: number; intel?: Intel; scout
   if (saw.length) out.push(`Their scouts took note of ${saw.map(k => SAW[k]).join(' and ')}.`);
   if (by) out.push(`They remember what your ${LESSON[by]} did to them${rival?.side ? `, and that your ${rival.side} side held` : ''}.`);
   else if (s.scouted?.thin) out.push(`They saw less standing on your ${s.scouted.thin}.`);
+  const no = shunned({ army, seed: s.seed, chief: n, intel })[0];
+  if (no) out.push(`Too many of them died ${no.x < -2.5 ? 'on your left' : no.x > 2.5 ? 'on your right' : 'in front of your bell'}. They will not go that way again, open or not.`);
   if (s.merciless) out.push('They hold nothing back.');
   return out;
 }

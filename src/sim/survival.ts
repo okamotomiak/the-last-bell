@@ -7,7 +7,7 @@ import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionEr
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
 import { blame, readIntel, learn, type Intel } from './scouting.ts';
-import { chief, counter, isRig, muster, readCastle, scout, styleOf, type Asset, type Castle } from './commander.ts';
+import { chief, committed, counter, decoys, FEINT, feints, isRig, muster, readCastle, scout, shunned, styleOf, type Asset, type Castle, type Orders } from './commander.ts';
 import { survivalOnlyUnits, waveLock } from './unlocks.ts';
 import { fresh, readCareer, readHeld } from './veterans.ts';
 import type { Survey } from './sim.ts';
@@ -89,18 +89,20 @@ const machineHP: Record<Engine, number> = { ram: 12, tower: 16, trebuchet: 12, b
 // any other army on the specified machines, then the preferred formation.
 function classic(s: SurvivalState, w: Wave) {
   const raid = new RaidBudget(s.wave, s.difficulty, false);
-  raid.recruit('dornak', dornaksIn(s.wave));
   const omit = s.difficulty === 'easy' && w.engines.length > 2
     ? w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista') : -1;
   const usual = w.engines.filter((_, i) => i !== omit);
   if (s.scouted || s.intel) {
-    if (s.rival?.by) raid.recruit('captain'); // whoever learned something comes to see it used
     const { special, debut } = specialists('classic', s.wave, false), known = (Object.keys(since) as Asset[]).filter(k => since[k]! <= s.wave);
-    muster(raid, { n: s.wave, army: 'classic', seed: s.seed, chief: chief('classic', s.intel, s.rival), castle: s.scouted, intel: s.intel, threat: s.rival?.by, merciless: s.merciless,
+    const orders: Orders = { n: s.wave, army: 'classic', seed: s.seed, chief: chief('classic', s.intel, s.rival), castle: s.scouted, intel: s.intel, threat: s.rival?.by, merciless: s.merciless,
       ranks: w.people, engines: usual, machines: known.filter((k): k is Engine => Object.hasOwn(machineHP, k)), slots: ENGINE_LIMIT, front: 6, back: 5,
-      special, debut: [...debut, ...known.filter(k => since[k] === s.wave)] });
+      special, debut: [...debut, ...known.filter(k => since[k] === s.wave)] };
+    if (!committed(orders)) raid.recruit('dornak', dornaksIn(s.wave));
+    if (s.rival?.by) raid.recruit('captain'); // whoever learned something comes to see it used
+    muster(raid, orders);
     return raid;
   }
+  raid.recruit('dornak', dornaksIn(s.wave));
   for (const k of usual) raid.equip(k);
   guests(raid, 'classic', s.wave, false);
   raid.fill(w.people);
@@ -203,7 +205,14 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
     walkers.from = s.intel.side === 'left' ? 'right' : 'left';
     walkers.t = s.intel.threat === 'traps' ? 4 : 1;
   }
-  return { ...(s.calls && { calls: { ...s.calls } }), supply:{credits:s.credits,rounds:cleanRounds(s.rounds),spent:0}, id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: raid?.people.dornak
+  const show = feints({ army, seed: s.seed, chief: chief(army, s.intel, s.rival), intel: s.intel });
+  if (show) {
+    const few = decoys(Object.fromEntries(groups.map(g => [g.type, g.count]))), loud = Object.entries(few) as [RaiderType, number][];
+    for (const g of groups) { g.count -= few[g.type!] ?? 0; g.t += FEINT.wait; g.from = show === 'left' ? 'right' : 'left'; }
+    groups.unshift(...loud.map(([type, count], i): Group => ({ type, count, t: i, from: show })), ...groups.splice(0).filter(g => g.count > 0));
+  }
+  const refused = shunned({ army, seed: s.seed, chief: chief(army, s.intel, s.rival), intel: s.intel });
+  return { ...(show && { feint: { t: FEINT.wait, side: show } }), ...(refused.length && { refused: refused.map(({ x, z }) => ({ x, z })) }), ...(s.calls && { calls: { ...s.calls } }), supply:{credits:s.credits,rounds:cleanRounds(s.rounds),spent:0}, id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: raid?.people.dornak
       ? (raid.people.dornak === 1 ? 'A Dornak carries three bowmen.' : 'Two Dornaks carry three bowmen each.') + ' Aim siege engines at the mount or bring down its riders to send it home.'
       : army === 'zombies' ? horde?.zombear ? 'Zombie bears climb walls, swim moats slowly and hunt the nearest person. Protect your archers.' : 'The dead climb over each other. Break the crowd at the foot of your wall.' :
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,

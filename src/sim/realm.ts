@@ -16,7 +16,7 @@ import { aboard } from './dornak.ts';
 import { march, standing } from './defenders.ts';
 import { bodyKind, limpOf, gripOf } from './wounds.ts';
 import { learn, observe } from './scouting.ts';
-import { scout } from './commander.ts';
+import { chief, decoys, FEINT, feints, scout, shunned } from './commander.ts';
 import { promote } from './veterans.ts';
 import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, HELP, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
@@ -27,7 +27,7 @@ const REFUND = 0.5, GRACE = 10 * HZ, ALARM = 4 * HZ;
 export class Realm {
   sim: Simulation; s: Village; places = new Map<string, Place>(); hiding = false;
   /** Tick something was bought, for a full refund while the paint is wet. */
-  private bought = new Map<string, number>(); private danger = -9999; private still = new Map<Body, number>(); private queue: { type: RaiderType; tough: number }[] = []; private coming: Wave; private since = 0;
+  private bought = new Map<string, number>(); private danger = -9999; private still = new Map<Body, number>(); private queue: { type: RaiderType; tough: number; /** waits for the second attack */ real?: true }[] = []; /** a wave that attacks twice: the side of the loud attack, and the tick of the other */ private show?: { side: 'left' | 'right'; at: number }; private coming: Wave; private since = 0;
   /** What changed in the yard since the last survey went out. */
   dirty = true; private sent = -99; private free: Person[] = [];
   jams = new Map<string, { debris: string; clearing: boolean }>();
@@ -490,7 +490,7 @@ export class Realm {
   // ---- every tick ----
   before() {
     const S = this.sim, s = this.s; if (S.result) return; s.time += 1 / HZ; s.next -= 1 / HZ; this.weather();
-    if (s.next <= 0) this.wave(); if (S.tick % 12 === 5 && this.pendingRaiders) this.admit();
+    if (s.next <= 0) this.wave(); if (this.show && S.tick === this.show.at) S.units.war.feint(this.show.side); if (S.tick % 12 === 5 && this.pendingRaiders) this.admit();
   }
   after() {
     const S = this.sim, t = S.tick, s = this.s; if (S.result) return;
@@ -638,6 +638,7 @@ export class Realm {
     if (s.wave) for (const u of S.units.home) if (u.type !== 'villager' && !u.b.gone && u.state !== 'down' && S.tick - (this.bought.get(u.id) ?? -1e9) > 30 * HZ) {
       u.mem.held = ((u.mem.held as number) ?? 0) + 1;
     }
+    S.units.war.refuse(shunned({ army: s.army ?? 'classic', seed: s.seed, chief: chief(s.army ?? 'classic', s.intel), intel: s.intel }).map(({ x, z }) => ({ x, z })));
     s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level, s.army,s.intel,s.scouted,s.merciless); if (!this.since) this.since = S.tick;
     let size = w.people.zombie ?? 0;
     if (s.army === 'zombies') {
@@ -657,6 +658,11 @@ export class Realm {
           size += raidBodies(e[0]);
         }
       }
+    }
+    const side = feints({ army: s.army ?? 'classic', seed: s.seed, chief: chief(s.army ?? 'classic', s.intel), intel: s.intel }); this.show = side && { side, at: S.tick + FEINT.wait * HZ };
+    if (side) {
+      const few = decoys(w.people); for (const q of this.queue) if (few[q.type]) few[q.type]!--; else q.real = true;
+      this.queue.sort((a, b) => Number(!!a.real) - Number(!!b.real));
     }
     // Keep a lane for each machine, even when the previous wave is still here.
     const live = S.engines.list.filter(e => e.side === 'raid' && e.alive);
@@ -708,11 +714,12 @@ export class Realm {
     let room = S.units.raidRoom();
     for (let k = 0; k < 3 && this.pendingRaiders && room; k++) {
       const type = this.queue[0]?.type ?? 'zombie';
+      const real = this.queue[0]?.real, half = this.show && type !== 'zombie' ? Number((this.show.side === 'right') !== !!real) : -1; if (real && this.show && S.tick < this.show.at) break;
       if (room < raidBodies(type)) break; // A mount and its riders arrive together.
       for (let i = 0; i < 12; i++) {
         const bias = type === 'zombie' && this.s.intel && i < 6 && S.rand(S.tick+k,61) < .30;
         const lane = S.rand(S.tick + k * 13,i);
-        const x = e.x0 + .6 + (bias ? (lane + Number(this.s.intel?.side === 'right'))/2 : lane) * (e.x1-e.x0-1.2);
+        const x = e.x0 + .6 + (half >= 0 ? (lane + half) / 2 : bias ? (lane + Number(this.s.intel?.side === 'right'))/2 : lane) * (e.x1-e.x0-1.2);
         const z = e.z0 + .6 + S.rand(S.tick + k * 13, i + 50) * (e.z1 - e.z0 - 1.2);
         if (!S.units.clearEntry(type, x, z)) continue;
         S.units.recruit(type, x, z);
