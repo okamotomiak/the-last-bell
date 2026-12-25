@@ -65,3 +65,11 @@ test('a pole in a giant\'s hands is not rubble', () => {
     b.held = true; const held = c.loose(b); b.held = undefined; assert.deepEqual([free, held], [true, false]); seen++;
   }); r.sim.free(); assert.equal(seen, 1);
 });
+
+test('a stone that breaks up in their hands leaves them free to go on', () => {
+  let broke = 0; const r = siege(mouth(heap()), [band('footman', 3)], 60, s => {
+    if (broke || s.tick % 7) return; const u = s.units.list.find(u => u.mem.hauls && /^Dragging /.test(u.reason)), b = u && s.body(u.mem.piece as string);
+    if (u && b) { broke = s.tick; assert.ok(s.units.war.clearing.busy(u)); s.discard(b); assert.ok(!s.units.war.clearing.busy(u)); }
+  }); r.sim.free();
+  assert.ok(broke, 'they had hold of one'); assert.ok(r.events.some(e => e.type === 'captured'), r.result?.reason);
+});

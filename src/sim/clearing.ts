@@ -102,7 +102,7 @@ export class Clearing {
     const S = this.us.sim, W = this.W, n = S.nav, t = S.tick; if (!HAULERS.has(u.type) && !(u.type === 'captain' && !this.us.list.some(o => this.willing(o)))) return false;
     if (W.plan.kind === 'chop' || W.plan.kind === 'ladder') return false; // quicker, and they are at it
     if (u.mem.job === 'clear') {
-      const b = S.body(u.mem.piece as string), held = b && this.hauls.get(b.id)?.by; if (held === u) return true;
+      const b = S.body(u.mem.piece as string), held = b && this.haul(b.id)?.by; if (held === u) return true;
       const g = u.goal, l = g && W.laneAt(g.x, g.z); if (l) { W.muster(u, `Standing off the rubble until ${label(l.id)} has shot`); u.mem.job = 'muster'; u.mem.sweep = t + 60; return true; }
       if (b && !held && this.movable(b) && (this.hauls.has(b.id) || t - (u.mem.chose as number) < 480)) return true; u.mem.job = '';
     }
@@ -111,7 +111,7 @@ export class Clearing {
     const list = [...new Set(r.breach.slice(0, 4).map(id => S.body(id)).filter((b): b is Body => !!b && this.movable(b)).map(b => this.top(b)))]
       .map((b, i) => { const on = this.hands(b, u), k = on.length, m = b.rb.mass(), pull = this.pull(on), short = pull < m; return { b, k, m, pull, s: i + (short && k ? -9 : k * 1.5) }; }).filter(e => e.k < HANDS && (this.tied(e.b) || e.m <= crew) && !(e.k && (this.light(e.b) || (!this.tied(e.b) && e.pull >= ENOUGH * e.m)))).sort((a, b) => a.s - b.s);
     for (const { b } of list) {
-      const p = S.pos(b); if (W.laneAt(p[0], p[2])) continue; const h = this.hauls.get(b.id), d = Math.hypot(u.x - p[0], u.z - p[2]) || 1, w = h && this.way(h), a = h && this.behind(h, u) ? -1 : 1, near: V3 = w ? [p[0] + w[0] * a, 0, p[2] + w[1] * a] : [p[0] + (u.x - p[0]) / d, 0, p[2] + (u.z - p[2]) / d];
+      const p = S.pos(b); if (W.laneAt(p[0], p[2])) continue; const h = this.haul(b.id), d = Math.hypot(u.x - p[0], u.z - p[2]) || 1, w = h && this.way(h), a = h && this.behind(h, u) ? -1 : 1, near: V3 = w ? [p[0] + w[0] * a, 0, p[2] + w[1] * a] : [p[0] + (u.x - p[0]) / d, 0, p[2] + (u.z - p[2]) / d];
       const was = u.mem.job; u.mem.job = 'clear'; const c = W.beside(u, b, near, k => W.comp[k] === comp); if (c < 0) { u.mem.job = was; continue; }
       u.mem.piece = b.id; u.mem.chose = t; this.us.go(u, { x: n.x(c), z: n.z(c), r: 0.2, why: `Going to clear ${label(b.id)}` }, {}); this.us.note(u, 'breach', `Going to clear ${label(b.id)} out of the way`);
       if (t - this.told > 900) { this.told = t; S.emit('muster', u.id, 'Raiders are clearing the rubble', p, { other: b.id, inferred: `${label(b.id)} lies in the only way in` }); }
@@ -120,9 +120,11 @@ export class Clearing {
     return false;
   }
 
+  /** What is being done with the piece of this name, unless it has just broken under their hands. */
+  private haul(id: string) { const h = this.hauls.get(id); return h && !h.b.gone ? h : undefined; }
   /** With his hands full. Even if the way has opened, a crew takes what it is dragging well aside before it lets go. */
   busy(u: Person) {
-    const h = u.mem.hauls && u.mem.job === 'clear' ? this.hauls.get(u.mem.piece as string) : undefined; if (!h) return false; if (h.by) return h.by === u;
+    const h = u.mem.hauls && u.mem.job === 'clear' ? this.haul(u.mem.piece as string) : undefined; if (!h) return false; if (h.by) return h.by === u;
     const p = this.us.sim.pos(h.b), t = this.us.sim.tick; return !!h.going && t - h.since < 20 * HZ && h.line.some(q => Math.hypot(q[0] - p[0], q[1] - p[2]) < 1.15);
   }
   /** Something one man picks up and carries off, and nobody has to help him with it. */
@@ -135,12 +137,12 @@ export class Clearing {
 
   // ---- doing ----
   act(u: Person) {
-    const S = this.us.sim, b = S.body(u.mem.piece as string); if (!b || b.gone) return; if (this.hauls.get(b.id)?.by === u) return this.carry(u, this.hauls.get(b.id)!); const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > 1.25) return;
+    const S = this.us.sim, b = S.body(u.mem.piece as string); if (!b || b.gone) return; if (this.haul(b.id)?.by === u) return this.carry(u, this.haul(b.id)!); const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > 1.25) return;
     if (this.tied(b)) {
       this.us.root(u); this.us.note(u, 'breach', `Hacking ${label(b.id)} loose`);
       this.us.swing(u, 58, ANIM.strike, () => { S.exchange({ tick: S.tick, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos: q }); S.damage(b, (0.45 / chopTime(b, 0)) * S.T.chopRate, u.id, 'Hacked loose', q); }); return;
     }
-    const h = this.hauls.get(b.id) ?? this.begin(u, b); if (!h) return; if (h.by === u) return this.carry(u, h); if (h.by) { u.mem.job = ''; return; }
+    const h = this.haul(b.id) ?? this.begin(u, b); if (!h) return; if (h.by === u) return this.carry(u, h); if (h.by) { u.mem.job = ''; return; }
     if (!u.mem.hauls) { const p = S.pos(b), w = this.way(h); u.mem.hauls = (u.x - p[0]) * w[0] + (u.z - p[2]) * w[1] < 0 ? 2 : 1; }
     // Everybody at it heaves together.
     const on = this.hands(b).filter(o => o.mem.hauls), m = b.rb.mass(), name = label(b.id); u.pose = ANIM.push; u.poseT = (S.tick % HEAVE) / HEAVE;
