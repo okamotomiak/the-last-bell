@@ -17,7 +17,7 @@ export const KEYS: Key[] = [
     ['turn', 'R', 'Turn, with Shift the other way'], ['raise', ['PageUp', 'E'], 'Raise 25 cm, with Shift 5 cm'], ['lower', ['PageDown', 'Z'], 'Lower 25 cm, with Shift 5 cm'], ['tilt', 'T', 'Tilt a brace or wedge, with Shift the other way'], ['snap', 'G', 'Snapping on and off'],
     ['copy', 'C', 'Copy the selected piece into your hand'], ['pick', 'V', 'Pick up the kind of piece under the mouse'], ['remove', ['Delete', 'Backspace'], 'Remove what is selected']]),
   ...of('Build', [...HAND, 'siege'], [['away', 'Q', 'Put the piece away, let go of the selection']]),
-  ...of('Siege', LIVE, [['order1', '1', 'Order: focus on one target'], ['order2', '2', 'Order: fall back or hold'], ['order3', '3', 'Order: sally out or return'], ['order4', '4', 'Order: fire arrows'], ['order5', '5', 'Order: open or shut the gates'], ['order6', 'U', 'Blow the relief horn'], ['order7', 'O', 'Call the eagle'],
+  ...of('Siege', LIVE, [['order1', '1', 'Order: focus on one target'], ['order2', '2', 'Order: fall back or hold'], ['order3', '3', 'Order: sally out or return'], ['order4', '4', 'Order: fire arrows'], ['order5', '5', 'Order: open or shut the gates'], ['order6', 'U', 'Blow the relief horn'], ['order7', 'O', 'Call the eagles'],
     ['band', 'M', 'Group the selected soldiers, or take the group apart'], ['shape', 'K', 'Next formation, with Shift turn it']]),
   ...of('Siege', ['long'], [['ideas', 'I', 'Ideas']]),
   ...of('Siege', RUN, [['threat', 'X', 'Look at the next threat'], ['slower', '-', 'Slower'], ['faster', '=', 'Faster'],

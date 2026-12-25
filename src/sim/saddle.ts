@@ -206,10 +206,10 @@ export function mounted(us: Units, u: Person): boolean {
 
 // ---- calls for help ----
 export type Call = 'horn' | 'eagle';
-/** Blows the horn or whistles for the eagle, once for each one there is. A horn that nobody could ride in on is not used up. */
+/** Blows the horn or whistles for the two eagles, once for each one there is. A horn that nobody could ride in on is not used up. */
 export function call(us: Units, who: Call, paid = false): boolean {
   const S = us.sim, left = paid ? 1 : (S.s.calls?.[who] ?? 0) - us.calls[who], at = S.pos(S.bell); if (left <= 0) return false;
-  if (who === 'eagle') { if (us.list.some(o => o.type === 'giantEagle' && able(o))) return false; us.calls.eagle++; const y = S.s.yard, B = S.s.bell, u = us.summon('giantEagle', clamp(B[0] + 2, y.x0 + 1, y.x1 - 1), 7, y.z0 + .6); u.nerve = Infinity; soar(us, u, [B[0], 7, B[2]]); S.emit('order', 'bell', 'A giant eagle answers the call', at, { other: 'eagle' }); return true; }
+  if (who === 'eagle') { if (us.list.some(o => o.type === 'giantEagle' && able(o))) return false; us.calls.eagle++; const y = S.s.yard, B = S.s.bell; for (const x of [2, -2]) { const u = us.summon('giantEagle', clamp(B[0] + x, y.x0 + 1, y.x1 - 1), 7, y.z0 + .6); u.nerve = Infinity; soar(us, u, [B[0] + x / 2, 7, B[2]]); } S.emit('order', 'bell', 'Two giant eagles answer the call', at, { other: 'eagle' }); return true; }
   if (us.relief) return false; const n = S.nav, Y = S.s.yard, raid = us.list.filter(o => o.side === 'raid' && able(o) && !o.mem.ride), e = S.s.entry, to = raid.length ? raid.reduce((a, o) => [a[0] + o.x / raid.length, a[1] + o.z / raid.length], [0, 0]) : [(e.x0 + e.x1) / 2, e.z0]; let best = 1e9, pick: [number, number] | undefined;
   // from behind the raiders if the way in is open: that end of every yard runs on into flat country, so they are at full gallop when they get here
   const lane = [0, 1.5, -1.5, 3, -3].map(k => S.s.bell[0] + k).filter(x => [-1, 0, 1].every(k => { const c = n.cell(x + k * RELIEF.wide, Y.z1 - .7); return c >= 0 && !n.blocked[1][c]; }) && n.path(x, Y.z1 - .7, to[0], to[1], 1.6, 1, 1, { links: false }).ok).sort((a, b) => Math.abs(a - to[0]) - Math.abs(b - to[0]))[0];

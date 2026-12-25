@@ -666,7 +666,7 @@ raider('wyvern', [['Army', 'Fantasy'], ['Lands beside', 'Your engines']], {
   how: ['It flies in over the wall and looks for clear ground next to a ballista or a mangonel. It cannot hurt anyone until it stands on its own feet.', 'On the ground it bites, and it sweeps the crew away with its shoulders. Once the crew is gone it tears at the engine until it breaks.'],
   steps: ['A long shadow crosses the yard.', 'It lands beside an engine and folds its wings.', 'The crew runs, or wishes it had.'],
   good: ['A lone ballista with space around it', 'A crew without guards'],
-  bad: ['Fill the ground beside your engines with people or walls. It needs room to land', 'Guards and pikes once it is down', 'Ballista bolts while it flies in'], also: ['ballista', 'mangonel', 'pikeman'],
+  bad: ['Call the eagles. Two of them usually bring it down', 'Fill the ground beside your engines with people or walls. It needs room to land', 'Guards and pikes once it is down', 'Ballista bolts while it flies in'], also: ['giantEagle', 'ballista', 'mangonel', 'pikeman'],
   know: { text: 'Count the legs. In heraldry a dragon has four, and a wyvern has only two, along with its wings and a pointed tail.', source: 'Wikipedia, Wyvern', url: 'https://en.wikipedia.org/wiki/Wyvern' },
 });
 
@@ -681,10 +681,10 @@ helper('reliefCavalry', calling('horn'), {
   know: { text: 'Vienna was saved by riders in 1683. About 18,000 horsemen came down the hills at once, the largest cavalry charge in history.', source: 'Wikipedia, Battle of Vienna', url: 'https://en.wikipedia.org/wiki/Battle_of_Vienna' },
 });
 helper('giantEagle', calling('eagle'), {
-  what: 'One eagle, one favour. It comes when called, does one job and flies home.',
-  how: ['If a harpy has carried somebody off, the eagle takes them back and sets them down on their feet.', 'If there is a harpy or a wyvern about, the two go for each other in the air. The eagle usually beats a harpy. Against a wyvern it is an even fight.', 'Otherwise it circles over the raiders and strikes at engine crews who have no cover.'],
-  steps: ['Buy an eagle call before a wave in Survival. In The Long Siege, research High eyrie.', 'Save it for a harpy, or for a catapult you cannot reach.', 'Press Call the eagle.'],
-  good: ['Bringing back a captive', 'Catapult crews in the open'], bad: ['Bowmen', 'Crews under a roof, like the ones in a ram'], also: ['harpy', 'wyvern', 'crew', 'griffinKnight'],
+  what: 'Two eagles, one favour. They come when called, do their job and fly home.',
+  how: ['If a harpy has carried somebody off, an eagle takes them back and sets them down on their feet.', 'They go for a wyvern together, one from the front and one from behind. The two of them usually win, but it may cost you one or both. If one falls, the other fights on alone, and then it is an even fight. One eagle is enough for a harpy most times.', 'Otherwise they circle over the raiders and strike at engine crews who have no cover, each at a different one.'],
+  steps: ['Buy an eagle call before a wave in Survival. In The Long Siege, research High eyrie.', 'Save it for a wyvern or a harpy, or for a catapult you cannot reach.', 'Press Call the eagles.'],
+  good: ['A wyvern in the air', 'Bringing back a captive', 'Catapult crews in the open'], bad: ['Bowmen', 'Crews under a roof, like the ones in a ram'], also: ['harpy', 'wyvern', 'crew', 'griffinKnight'],
   know: { text: 'A golden eagle in a dive can reach 240 to 320 kilometres an hour. That is as fast as a racing car.', source: 'Wikipedia, Golden eagle', url: 'https://en.wikipedia.org/wiki/Golden_eagle' },
 });
 helper('warhorse', [['Carries', 'A relief knight']], {
