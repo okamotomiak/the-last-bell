@@ -147,6 +147,8 @@ export interface Scenario {
   secret?: true;
   /** Where earlier raids died, and these raiders will not go again. */
   refused?: { x: number; z: number }[];
+  /** The first attack is only for show. From second t the others keep off its side. */
+  feint?: { t: number; side: 'left' | 'right' };
   /** Raiders run for an open bell when this many archers can see them. */
   rush?: number;
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;

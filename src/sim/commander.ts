@@ -62,7 +62,7 @@ const COUNTER = {
 } as const;
 export const counter = (threat: Intel['threat'], army: Army): RaiderType => army === 'zombies' ? 'zombie' : COUNTER[army][threat];
 
-export type Style = 'engineer' | 'rider' | 'butcher' | 'pair' | 'wary';
+export type Style = 'engineer' | 'rider' | 'butcher' | 'pair' | 'wary' | 'trickster';
 const ORDER: Style[] = ['engineer', 'rider', 'butcher'];
 export const STYLE: Record<Style, { /** of what engines usually get */ engines: number; likes: Weights }> = {
   engineer: { engines: 1.35, likes: { sapper: 1.7, powderGoblin: 1.6, siegeGiant: 1.6, shield: 1.3, trebuchet: 1.2, tower: 1.2 } },
@@ -70,14 +70,33 @@ export const STYLE: Record<Style, { /** of what engines usually get */ engines: 
   butcher: { engines: .8, likes: { footman: 1.7, axeman: 1.7, orc: 1.7, torch: 1.3, necromancer: 1.5, ram: 1.6 } },
   pair: { engines: .8, likes: {} },
   wary: { engines: 1, likes: { ladder: 1.6, axeman: 1.3, sapper: 1.5, orc: 1.4, harpy: 1.4, stealthGrappler: 1.4, bowman: 1.2 } },
+  trickster: { engines: .8, likes: { footman: 1.3, ladder: 1.4, axeman: 1.4, orc: 1.3, warg: 1.3, mountedArcher: 1.4, stealthGrappler: 1.3 } },
 };
 /** The n-th to lead this siege. No two in a row are alike. */
-export const styleOf = (seed: number, n: number): Style => pairs(seed, n) ? 'pair' : wary(seed, n) ? 'wary' : ORDER[(Math.floor(hash(seed, 771) * 3) + n - 1) % 3];
+export const styleOf = (seed: number, n: number): Style => pairs(seed, n) ? 'pair' : wary(seed, n) ? 'wary' : tricks(seed, n) ? 'trickster' : ORDER[(Math.floor(hash(seed, 771) * 3) + n - 1) % 3];
 /** Never the first to lead a siege, and never two in a row. */
 const pairs = (seed: number, n: number): boolean => n > 1 && hash(seed ^ Math.imul(n, 557), 773) < .3 && !pairs(seed, n - 1);
 
 /** The same for the one who learns from places. */
 const wary = (seed: number, n: number): boolean => n > 1 && !pairs(seed, n) && hash(seed ^ Math.imul(n, 613), 775) < .4 && !wary(seed, n - 1);
+
+/** And for the one who attacks twice. */
+const tricks = (seed: number, n: number): boolean => n > 1 && !pairs(seed, n) && !wary(seed, n) && hash(seed ^ Math.imul(n, 677), 777) < .45 && !tricks(seed, n - 1);
+
+/** Seconds between the loud attack and the real one, and what the loud one may cost of all the men. */
+export const FEINT = { wait: 20, share: .35 };
+/** The side of the loud attack, or nothing for the other commanders. It goes where raids have gone before, because that is where people will be looking. */
+export const feints = (o: { army: Army; seed: number; chief: number; intel?: Intel }): 'left' | 'right' | undefined =>
+  o.army !== 'zombies' && styleOf(o.seed, o.chief) === 'trickster' ? o.intel?.side ?? (hash(o.seed, 779) < .5 ? 'left' : 'right') : undefined;
+/** Who runs in the loud attack: the cheapest first, never the captain or people who open walls. */
+export function decoys(people: Partial<Record<RaiderType, number>>): Partial<Record<RaiderType, number>> {
+  const men = (Object.entries(people) as [RaiderType, number][]).filter(e => e[1] > 0), out: Partial<Record<RaiderType, number>> = {};
+  let purse = FEINT.share * men.reduce((s, [k, n]) => s + n * TROOP_COST[k], 0);
+  for (const [k, n] of men.filter(([k]) => ['footman', 'shield', 'bowman', 'warg', 'torch'].includes(k)).sort((a, b) => TROOP_COST[a[0]] - TROOP_COST[b[0]])) {
+    const m = Math.min(Math.ceil(n * .75), Math.floor(purse / TROOP_COST[k])); if (m > 0) { out[k] = m; purse -= m * TROOP_COST[k]; }
+  }
+  return out;
+}
 
 /** So many raids running have to die in one place. */
 export const TWICE = 2;
@@ -157,7 +176,7 @@ export function muster(raid: RaidBudget, o: Orders) {
     buy(k); if (raid.engines.length === was) break;
   }
   // whoever refuses the open way brings the people who make another
-  if (shunned(o).length) for (const [k, n] of [['ladder', 4], ['axeman', 4], ['orc', 4]] as [RaiderType, number][]) if (o.ranks[k]) raid.recruit(k, n);
+  if (shunned(o).length || feints(o)) for (const [k, n] of [['ladder', 4], ['axeman', 4], ['orc', 4]] as [RaiderType, number][]) if (o.ranks[k]) raid.recruit(k, n);
   // specialists: the two or three that suit this castle, for a third of what is left
   let share = raid.left / 3;
   const send = (k: RaiderType, most: number, part: number) => { const n = Math.min(most, Math.floor(part / TROOP_COST[k])); if (n > 0) { raid.recruit(k, n); share -= n * TROOP_COST[k]; } };
