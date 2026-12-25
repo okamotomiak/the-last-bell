@@ -5,9 +5,10 @@ import { first, run } from './lab.ts';
 import { DEMOS } from '../src/game/guide/demos.ts';
 import { ENTRIES, GROUPS, weight, words } from '../src/game/guide/entries.ts';
 import { ANSWERS, FOES, PAGES, SETS, TAGS, mark, search, tagged } from '../src/game/guide/find.ts';
+import { MODELS, modelOf, modelView } from '../src/game/guide/models.ts';
 import { guidePicture } from '../src/game/portraits.ts';
 import { FASTEN_COST, SPEC, UNIT_SPEC, isTrap, trapCapacity, riseShare, type Kind } from '../src/sim/model.ts';
-import { ENGINE, HZ } from '../src/sim/tune.ts';
+import { ENGINE, HZ, QP } from '../src/sim/tune.ts';
 import { CAPTAIN_RADIUS } from '../src/sim/morale.ts';
 import { FOLK } from '../src/sim/units.ts';
 import type { Wound } from '../src/sim/wounds.ts';
@@ -42,6 +43,14 @@ test('every page has a picture, one place in the list and a raider has a set', (
   for (const id of raiders) assert.ok((['classic', 'fantasy', 'zombies'] as const).some(t => tagged(id, t)), `${id} marches in no army`);
   for (const t of Object.values(TAGS)) for (const id of t.ids) assert.ok(raiders.includes(id), id);
   assert.equal(new Set(ENTRIES.map(e => e.name)).size, ENTRIES.length, 'two pages have the same name');
+});
+test('every unit and engine has a model to look at, and the camera keeps all of it in the picture', () => {
+  for (const e of ENTRIES) if (['people', 'raiders', 'siege', 'engines'].includes(e.group)) assert.ok(MODELS.has(e.id), e.id);
+  const yard = modelOf('guard').scenario; for (const id of MODELS) {
+    const r = modelOf(id), { eye, at } = modelView(id), far = Math.hypot(...eye.map((v, i) => v - at[i])), own = r.bodies.filter(b => b.kind !== 'bell' && !b.id.startsWith('frame-')); assert.equal(modelOf(id), r); assert.ok(own.length, `${id} shows nothing`); assert.equal(r.scenario, yard, 'one yard for all');
+    const xf = r.frames[0].xf, wide = xf.length / r.bodies.length, ends = [-1, 1].map(k => own.map(b => xf[b.slot * wide + 1] / QP + k * (b.kind === 'unit' ? b.dims[1] + b.dims[0] : b.dims[1] / 2))), low = Math.min(...ends[0]), high = Math.max(...ends[1]), up = far * Math.tan(20 * Math.PI / 180);
+    assert.ok(at[1] + up > high && at[1] - up < low, `${id} is cut off, give it a line in SIZE in models.ts`);
+  }
 });
 test('the chart says what the pages say', () => {
   for (const e of FOES) {

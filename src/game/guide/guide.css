@@ -45,6 +45,8 @@
 .g-view { grid-area: 2 / 2; position: relative; z-index: 3; min-width: 0; pointer-events: none; }
 .g-cover { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: var(--color-pitch2); color: var(--color-dim); }
 .g-tools { position: absolute; left: 10px; right: 10px; bottom: 14px; display: flex; justify-content: center; gap: 6px; } .g-tools > * { pointer-events: auto; } .g-tools > .btn { background: var(--color-pitch); } .g-tools .seg .btn { padding-inline: 14px; } .g-tools .seg { padding: 0 2px; }
+
+.g-hint { position: absolute; top: 12px; left: 0; right: 0; margin-inline: auto; width: fit-content; max-width: calc(100% - 20px); padding: 4px 12px; border-radius: 4px; background: rgb(17 24 27 / 0.72); color: var(--color-chalk); font-size: 0.92rem; text-align: center; }
 .g-line { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgb(17 24 27 / 0.6); } .g-line i { display: block; height: 100%; background: var(--color-ochre); transform-origin: 0 0; }
 
 .g-page { grid-area: 2 / 3; z-index: 4; padding: 26px calc(30px + var(--r)) calc(36px + var(--b)) 30px; background: var(--paper); color: var(--ink); font-size: 1.04rem; line-height: 1.5; scrollbar-color: var(--rule) transparent; box-shadow: inset 14px 0 18px -16px rgb(60 40 10 / 0.5); -webkit-user-select: text; user-select: text; outline: none; }
