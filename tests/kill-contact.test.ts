@@ -49,11 +49,11 @@ const cutDown = (type: BodyMeta['type'], part: Wound['part'], slow = 1) => (T: n
 ], { tick: T, part, how: 'cut' }, 'Struck', [{ tick: T - 40, from: 1, to: 0, bash: false, result: 'windup', pos: [0, .9, .4] }, { tick: T, from: 1, to: 0, bash: false, result: 'hit', pos: [0, .9, .4] }]);
 
 test('someone cut in half falls from the stance they were struck in, and the chest goes on with the blade', () => {
-  const { r, t: T, f } = when(cutDown('footman', 'body'), f => f.half), s = studio(r); let old: Matrix4 | undefined, far = 0, turn = 0, start = new Vector3(), end = start; const five: Matrix4[] = [];
+  const { r, t: T, f } = when(cutDown('footman', 'body'), f => f.half), s = studio(r); let old: Matrix4 | undefined, far = 0, turn = 0, start = new Vector3(), end = start, whole = 0; const five: Matrix4[] = [];
   for (let t = T - 90; t < T + 60; t++) {
     const seen = s.at(t), chest = seen.get('a torso')!; assert.ok(chest, [...seen.keys()].join());
     if (old && t > T - 3 && t < T + 12) { far = Math.max(far, spot(chest, 0, .3).distanceTo(spot(old, 0, .3))); turn = Math.max(turn, Math.abs(Math.atan2(Math.sin(heading(chest) - heading(old)), Math.cos(heading(chest) - heading(old))))); }
-    if (t === T) start = spot(chest); if (t === T + 5) five.push(chest); if (t === T + 8) assert.ok(spot(chest).y - start.y > .09, `nothing shows of the cut: ${spot(chest).y - start.y} m apart`); if (t === T + 10) assert.ok(new Vector3().setFromMatrixColumn(chest, 1).normalize().y < .87, 'the chest hangs upright in the air'); end = spot(chest); old = chest;
+    if (t === T - 1) whole = spot(chest).y; if (t === T) start = spot(chest); if (t === T + 5) five.push(chest); if (t === T + 8) assert.ok(spot(chest).y - whole > .09, `nothing shows of the cut: ${spot(chest).y - whole} m apart`); if (t === T + 10) assert.ok(new Vector3().setFromMatrixColumn(chest, 1).normalize().y < .87, 'the chest hangs upright in the air'); end = spot(chest); old = chest;
   }
   assert.ok(far < .09, `the chest jumps ${far} m in a tick`); assert.ok(turn < .16, `it turns ${turn} rad in a tick`);
   // the blade comes round from the knight's right, which is +x here
@@ -396,7 +396,7 @@ test('what a warg tore off does not jump as it is let go, and nobody flat on the
 test('whoever is shot off the wall in the gallery is heard to land as the head touches the ground, not after it sank in', () => {
   const { r, t: T, f } = when(T => scene([{ meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, [lean, y, z] = topple(s); return [0, y, z, AX(1, 0, 0, lean), s ? ANIM.down : 0]; } }], { tick: T, part: 'body', how: 'arrow', by: 'x' }, 'Shot'), f => f.landed), s = studio(r); let touch = 0, low = 9;
   for (let t = T - 30; t < T + 100; t++) { const y = spot(s.at(t).get('a head')!, 0, .25).y; if (t <= T) continue; low = Math.min(low, y); if (!touch && y < .05) touch = t; }
-  assert.ok(low > -.08, `the head goes ${low} m into the ground`); assert.ok(f.cues.some(c => c[0] === f.landed && c[1] === 'slam' && c[2] >= .9), 'the landing is the loudest of it'); assert.ok(Math.abs(f.landed! - touch) <= 1, `it touches at ${touch - T} and lands at ${f.landed! - T}`);
+  assert.ok(low > -.08, `the head goes ${low} m into the ground`); assert.ok(f.cues.some(c => c[0] === f.landed && c[1] === 'slam' && c[2] >= .9), 'the landing is the loudest of it'); assert.ok(Math.abs(f.landed! - touch) <= 2 /* his shins are down first */, `it touches at ${touch - T} and lands at ${f.landed! - T}`);
 });
 
 /** A deck strikes whoever stands under it, hangs a second on its ropes and only then comes down. The battle keeps them on their feet as long. */

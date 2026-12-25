@@ -686,10 +686,10 @@ function fells(e: number[], f: Fate, tick: number, over: number, seed: number, l
 /** Nothing holds the limbs any more: they trail after the body. */
 function sprawl(by: number, seed: number) { for (let i = 0; i < SPRAWL.length; i++) J[SPRAWL[i][0]] = mix(J[SPRAWL[i][0]], SPRAWL[i][1] * (.8 + .4 * hash(seed, i)), by); }
 /** How far the upper half jumps off the lower as the blade goes through, so that the cut is seen at once. */
-const PARTED = .14;
+const PARTED = .16;
 /** The upper half is off the legs in seven ticks, and from then on nothing holds it up: it falls as fast as anything does, whatever the battle still has of the body standing. */
 function dropped(f: Fate, y: number, tick: number, K: number) {
-  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease(t / 7) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 3) return up;
+  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease((t + 1) / 9.8) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 3) return up;
   return Math.min(up, Math.max(g + .2 * K, g + .92 * K - 6.8 * ((t - 3) / 60) ** 2));
 }
 /** Legs with nothing on them stand for so long, in seconds, before the knees give. The half above them does not wait. */
@@ -1518,6 +1518,10 @@ function heldAt(type: string, L: Parameters<typeof onBack>[2], slung: number, co
 /** Where a slung hammer is drawn: nowhere while both hands push an engine, at his belt, head up, while they hold a stone. Out here to keep draw small. */
 function stowedAt(right: string, slung: number, code: number, carries: string, lying: { old?: unknown } | null | undefined, arms: THREE.Matrix4) {
   if (lying?.old) return null; const at = lying ? HR : arms;
+  if (right === 'hammer' && act.cue === 'stone' && !carries && (code === ANIM.work || code === ANIM.repair)) { // at a hole he hangs it there and takes it back with his hand, a few frames each way
+    const w = act.at < 40 ? seg(act.at, 9, 17) : 1 - seg(act.at, 62, 71); if (w <= 0) return at; joint(M3, PV, -.25, -.22, .02, -PI / 2); if (w >= 1) return M3;
+    at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, V1); return M3.compose(O.lerp(T, w), boardQ.slerp(boardTurn, w), SV);
+  }
   return !slung || right !== 'hammer' || code === ANIM.work ? at : code === ANIM.push ? null : code === ANIM.repair && carries ? joint(M3, PV, -.25, -.22, .02, -PI / 2) : at;
 }
 export class PeopleArt {
@@ -1620,7 +1624,7 @@ export class PeopleArt {
     const all = this.killers.get(id); if (!all) return;
     // logs lie along any of their sides, and decks have one thin one
     const long = d.indexOf(Math.max(...d)), thin = d.indexOf(Math.min(...d)), s = (long + 1) % 3, u = (long + 2) % 3, flat = d[thin] * 2.5 < d[0] + d[1] + d[2] - d[long] - d[thin];
-    for (const w of all) { if (w.tick > tick) break; const f = fateAt(r, w.id, tick), from = !f?.flat ? w.tick : rock || f.falls ? f.pressed ?? Infinity : f.slow ? w.tick + 6 : w.tick; if (tick < from /* not before it is on them */ || w.part === 'head' && rock && closed(f)) continue; /* a neck broken without a wound leaves nothing on the stone */ const hit = this.touched(r, w, from), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED); if (rock && parted(f) && !f!.flat) sprayed(r, w, indexOf(r).slot.get(id)!, tick, d[0], m => this.b.stain.put(M3.compose(p, q, SV.setScalar(1)).multiply(m)));
+    for (const w of all) { if (w.tick > tick) break; const f = fateAt(r, w.id, tick), from = !f?.flat ? w.tick + (rock && f?.burst ? 3 : 0) /* a skull has to give first */ : rock || f.falls ? f.pressed ?? Infinity : f.slow ? w.tick + 6 : w.tick; if (tick < from /* not before it is on them */ || w.part === 'head' && rock && closed(f)) continue; /* a neck broken without a wound leaves nothing on the stone */ const hit = this.touched(r, w, from), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED); if (rock && parted(f) && !f!.flat) sprayed(r, w, indexOf(r).slot.get(id)!, tick, d[0], m => this.b.stain.put(M3.compose(p, q, SV.setScalar(1)).multiply(m)));
       for (let i = 0; i < (this.reduced ? 6 : rock ? 30 : 34); i++) {
         // one cluster of drops for each of them, thick in the middle
         const c0 = w.tick * 13 + Math.round(w.yaw * 50) + w.id.length, c = rock ? c0 + (i % 3) * 61 : c0, k = c0 + i * 7 + 1, far = hash(k, 3), a = turned + (hash(k, 1) - .5) * 6.28, y = clamp(part + (hash(k, 2) - .5) * .8 * far / d[long], -.46, .46), size = (.014 + .05 * (1 - far) * hash(k, 7)) * (rock ? 1.4 : 1.1);
@@ -1661,9 +1665,9 @@ export class PeopleArt {
   hunt?: Hunt; /** Whether this warg only waits for a way in. */ waits = false; /** How far somebody has looked up at a rock that comes down on him, 0 to 1. */ dread = 0; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** Ticks since the paw of a zombie bear struck him dead and threw him back. */ mauled?: number; /** 1 while a dying body drops through the air. */ air = 0; /** The same while it hangs limp over a rail and slides off it. */ slump = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The deck they hold up. */ roof?: Roof; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, back: 0, thick: false };
   /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still. `up` is the height it left from; `lay` turns its long side to the ground. */
   private thrown(out: THREE.Matrix4, w: Fate, up: number, K = 1, i = 0, lay = PI / 2, push = 1, roll = 0, spin = 1 + Math.floor(hash(w.tick * 17 + Math.round(w.yaw * 50) + i * 101, 4) * 2)) {
-    const { x, y, z, a, u, key: k } = tossed(w, this.tick, up, K, i, push);
+    const { x, y, z, a, u, key: k } = tossed(w, this.tick, up, K, i, push); const arm = !i && w.off?.startsWith('arm');
     // a shield a warg knocks up has turned over once by the middle of its way and comes down flat, or it would be seen to stand on its point
-    EW.set(spin ? (lay + PI * spin) * (i === 33 && (w.maul || w.flat) ? Math.min(1, u * 1.7) : u) : lay + (lay ? .75 : -.5) * Math.sin(PI * Math.min(1, u * 1.25)), spin ? a : a + (lay ? 2.4 : w.half && w.swung ? .9 * Math.sin(w.yaw) /* flat round him, it would go through him */ : roll < 0 || w.slow === 6 || w.half && w.driven ? 1.5 * PI /* a bow, or whatever a log knocked loose, comes to lie across: end on it would seem to stand upright */ : 2 * PI /* it ends pointing away from them */) * u, (hash(k, 5) - 0.5) * (1.4 * Math.sin(PI * u) + (i === 33 ? .16 * u : 0) /* no two in one plane */) + roll * u, 'YXZ');
+    EW.set(arm ? lay * Math.min(1, u * 2.2) /* swung out level and round, it never stands on end in the air */ : spin ? (lay + PI * spin) * (i === 33 && (w.maul || w.flat) ? Math.min(1, u * 1.7) : u) : lay + (lay ? .75 : -.5) * Math.sin(PI * Math.min(1, u * 1.25)), arm ? a + 2.6 * (1 - u) * (w.off === 'armR' ? 1 : -1) : spin ? a : a + (lay ? 2.4 : w.half && w.swung ? .9 * Math.sin(w.yaw) /* flat round him, it would go through him */ : roll < 0 || w.slow === 6 || w.half && w.driven ? 1.5 * PI /* a bow, or whatever a log knocked loose, comes to lie across: end on it would seem to stand upright */ : 2 * PI /* it ends pointing away from them */) * u, (hash(k, 5) - 0.5) * (1.4 * Math.sin(PI * u) + (i === 33 ? .16 * u : 0) /* no two in one plane */) + roll * u, 'YXZ');
     return out.makeRotationFromEuler(EW).scale(SV.setScalar(K)).setPosition(x, y - this.sink, z);
   }
   /** A head rolls on over the ground about its own middle, and an arm turns until its elbow bends along the ground: any other way the hand sticks up. */
@@ -1710,9 +1714,11 @@ export class PeopleArt {
     f = f.whole ?? f; // it left the hands at the blow, whatever came off later
     // whoever drops from a height keeps hold of it until they hit the ground
     const falls = f.landed !== undefined && !f.maul && !f.flung && !f.flat && !parted(f); if (falls && this.tick < f.landed!) return;
-    LET.tick = falls ? f.landed! : f.maul ? f.maul.from : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : f.at; LET.moats = f.moats; LET.walls = f.walls; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung; LET.half = f.half; LET.hung = f.hung; LET.burst = f.burst; LET.slow = f.slow;
+    const reels = !falls && !f.maul && !f.flat && !f.flung && !parted(f) && f.neck! > f.tick + 20; if (reels && !f.gives) return; // nor does one who is still on his feet let go
+    LET.tick = falls ? f.landed! : f.maul ? f.maul.from : reels ? f.neck! : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : reels ? f.gives : f.at; LET.moats = f.moats; LET.walls = f.walls; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung; LET.half = f.half; LET.hung = f.hung; LET.burst = f.burst; LET.slow = f.slow;
     // a warg's head comes in under the shield and knocks it up and out of its way
-    const butted = i === 33 && f.maul && !f.maul.dog, /* the shield of somebody cut in two drops: thrown up it would hang beside him through the whole of it */ drops = i === 33 && f.half, u = gone * ease((this.tick - LET.tick) / (butted ? 4 : i === 33 && f.driven ? 2 : f === this.lost?.fate ? 12 : 6)); this.thrown(M3, LET, (falls ? .25 : drops ? .3 : butted ? 1.05 : f === this.lost?.fate && f.up || .85) * K, K, i, lay, falls ? .8 : drops ? .85 : butted ? 1.7 : f === this.lost?.fate ? .4 : i === 71 && f.off === 'head' && !f.flung ? .3 /* nothing struck it: it drops beside him, not after the head */ : .85, roll, falls ? 0 : spin);
+    const butted = i === 33 && f.maul && !f.maul.dog, /* the shield of somebody cut in two drops: thrown up it would hang beside him through the whole of it */ drops = i === 33 && f.half, u = gone * ease((this.tick - LET.tick) / (butted ? 4 : i === 33 && f.driven ? 2.7 : f === this.lost?.fate ? 12 : 6)); this.thrown(M3, LET, (falls ? .25 : drops ? .3 : butted ? 1.05 : f === this.lost?.fate && f.up || .85) * K, K, i, lay, falls ? .8 : reels ? .3 : drops ? f.driven ? .4 /* short of where the chest comes down */ : .85 : butted ? 1.7 : f === this.lost?.fate ? .4 : i === 71 && f.off === 'head' && !f.flung ? .3 /* nothing struck it: it drops beside him, not after the head */ : .85, roll, falls ? 0 : spin);
+    if (reels) { const s = (this.tick - f.neck!) / 60, y = Math.max(0, .72 - 4.9 * s * s); M3.makeRotationFromEuler(EW.set(Math.min(.55, y), f.gives![3], roll, 'YXZ')).scale(SV.setScalar(K)).setPosition(f.gives![0], f.gives![1] - this.sink + .045 * K + y, f.gives![2]); } // it slips out of his fingers and falls where he held it, the heavy end first
     if (i === 33 && this.roof && boardOver(at, M3, this.roof, this.tick, f.at![1] - this.sink, f.at![3], K)) return;
     at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV); if (falls && i !== 33) slideOff(at, PV, T, K, u);
     if (i === 71 && this.logs?.n) liftOff(at, this.logs, .95 * K);
@@ -1733,7 +1739,7 @@ export class PeopleArt {
   /** Knocked over the way the weight was going, sooner than the battle tips them: a log sweeps the legs along with it, a deck comes straight down. It ends where the battle leaves them. */
   private laid(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
     const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, a = Math.atan2(e[8], e[10]) + f.yaw + (log ? PI : 0); if (this.roof) return this.driven(feet, floor, f, K, a, this.lies = crushedDown(this.roof, this.tick));
-    if (f.slow === ROCK && !f.burst && f.off !== 'head' && f.at) return this.driven(feet, floor, f, K, a, this.lies = Math.max(clamp((1.35 - this.over / K) / .95, 0, 1), ease((on - 6) / 44)));
+    if (f.slow === ROCK && !f.burst && f.off !== 'head' && f.at) return this.driven(feet, floor, f, K, a, this.lies = Math.max(clamp((1.35 - this.over / K) / .93, 0, 1) /* first he folds up over his boots */, ease((on - 6) / 44)));
     const by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? log ? ease((on - 2) / 32) : ease((on - 6) / 44) : ease((on - spent(f)) / 34))); // only the deck itself lays them down under it, unless they are past standing
     return this.tipped(feet, floor, K, a, by);
   }
@@ -1801,7 +1807,7 @@ export class PeopleArt {
   private sever(m: THREE.Matrix4, scanned: boolean, part?: string) { if (scanned) M3.copy(m).scale(SV.setScalar(1.3)); this.raw(scanned ? M3 : m, part); if (scanned) m.scale(SV.setScalar(1e-3)); }
   /** The part that came off is the same scanned body with everything else folded away. */
   private loosePart(fate: Fate, lost: string, name: string, cloth: THREE.Color | undefined, K: number) {
-    const actor = this.actors[name], m = fate.maul, up = fate.size ? partHeight(fate) : lost === 'head' ? 1.5 : lost === 'legL' || lost === 'legR' ? 0.5 : 1.35, r = lost === 'armR' || lost === 'legR';
+    const actor = this.actors[name], m = fate.maul, up = partHeight(fate), r = lost === 'armR' || lost === 'legR';
     // It no longer stands out as one of ours, and the blood has left it.
     const { r: red, g: green, b: blue, heat, ghost } = pen; pen.heat = 0; if (m && this.tick < m.drop) pen.ghost = Math.max(ghost, this.jaws.get(m.by)?.ghost ?? 0); pen.r *= 0.7; pen.g *= 0.62; pen.b *= 0.62;
     this.severed(LOOSE, fate, up * K, K); actor.start(name, cloth, this.look); actor.shut(LOOSE);
@@ -1969,10 +1975,10 @@ export class PeopleArt {
     else if (digs) this.put('mattock', GM, null);
   }
   /** The upper half of a body cut in two slides off the legs. R0 is where the feet are, PV the hips. */
-  private halve(fate: Fate, tick: number, pelvis: number, K: number) {
+  private halve(fate: Fate, tick: number, pelvis: number, K: number, sword: boolean, floor?: number) {
     // The legs hang from the feet and the chest from PV, so the cut is just PV leaving.
     const e = R0.elements, u = clamp((tick - fate.tick) / 32, 0, 1), a = (fate.at?.[3] ?? Math.atan2(e[8], e[10])) + fate.yaw, far = (fate.driven ? 2.1 : 1.15) * K * (1 - (1 - u) ** 2);
-    joint(M2, R0, 0, pelvis + 0.01, 0).scale(SV.set(1.08, 1, 0.84)); this.put('waist', M2, null);
+    joint(M2, R0, 0, pelvis + 0.01, 0).scale(SV.set(1.08, 1, 0.84)); this.put('waist', M2, null); if (sword) this.put('scabbard', sheath(M3, K, tick - fate.tick + .01, fate, floor), null); // the belt stays with the legs
     const p = PV.elements, x = p[12], y = p[13], z = p[14]; PV.premultiply(M3.makeRotationY((fate.yaw < 0 ? -1 : 1) * 1.25 * u)).setPosition(x + Math.sin(a) * far, dropped(fate, y, tick, K), z + Math.cos(a) * far);
     // it tips over the way it slides from the very first tick
     const tips = (fate.driven ? 1.05 : .68) * Math.sin(PI * Math.min(1, u * 1.35)); PV.multiply(M3.makeRotationX(tips * Math.cos(fate.yaw))); if (!fate.driven) PV.multiply(M3.makeRotationZ(-tips * Math.sin(fate.yaw)));
@@ -2277,7 +2283,7 @@ export class PeopleArt {
     sling(w, ride?.lance ? 1 - swordOut(ride.lance) : over ? 1 - over.armed : flop > .01 && L.banner ? w.slung : +(stowed || carries !== '' || !!L.banner && code === ANIM.move && !act.armed), jumped || !tick || ride ? 99 : ticks, over ? 1 : .6);
     if (this.grasp) hauls(w, this.grasp);
     if (this.rehearsing) { w.task = -1; w.spare.fill(0); shut(w, lock, secs, anew); return; }
-    if (halved && fate) this.halve(fate, tick, pelvis, K);
+    if (halved && fate) this.halve(fate, tick, pelvis, K, L.right === 'sword', floor);
     this.torch = this.brand = null;
     // Front and back panels follow the leading leg on each side of the belt.
     // The loose cut clears the first .2 radians. Pack centiradians into iB.z.

@@ -229,8 +229,8 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   }
   if (spear && d.chop) {
     // Up over the shoulder with the point behind him, held there a moment, and down through: the head of the spear is on the other's shoulder as the blow counts, and runs on past it
-    const up = seg(p, 0, .22), down = clamp((p - .44) / .11, 0, 1) /* held up there, then down in a tenth of a second */, reach = far - step - .24, past = seg(p, .55, .68), home = seg(p, .78, 1), top = 1.02 + d.height / k, hz = Math.max(.1, reach - .72), hy = top + .14;
-    const pt = mix(mix(mix(F[GP], -2.05, up), Math.atan2(hy - top, reach - hz), down), .85, past), x = mix(mix(F[GX], -.34, up), -.14, down), y = mix(mix(1.1, 1.8, up), mix(hy, 1.1, past), down), z = mix(mix(F[GZ], -.05, up), hz, down), sl = mix(F[GS], mix(.45, clamp(1.44 - Math.hypot(reach - hz, hy - top), .12, 1), down), up);
+    const up = seg(p, 0, .22), down = clamp((p - .42) / .13, 0, 1) ** 2 /* held up there, then down faster and faster */, reach = far - step + .04, past = seg(p, .55, .68), home = seg(p, .78, 1), top = 1.24 + d.height / k, hz = Math.max(.1, reach - .72), hy = top + .14;
+    const pt = mix(mix(mix(F[GP], -2.05, up), Math.atan2(hy - top, reach - hz), down), .85, past), x = mix(mix(F[GX], -.34, up), -.24, down), y = mix(mix(1.1, 1.8, up), mix(hy, 1.1, past), down), z = mix(mix(F[GZ], -.05, up), hz, down), sl = mix(F[GS], mix(.45, clamp(1.44 - Math.hypot(reach - hz, hy - top), .12, 1), down), up);
     wield(x, y + Math.sin(pt) * sl, z - Math.cos(pt) * sl, pt, 0, 0); toward(home, F0[GX], F0[GY], F0[GZ], F0[GP], F0[GW], F0[GO]); F[GS] = mix(sl, F0[GS], home);
     F[TP] += .35 * down * (1 - home) - .2 * up * (1 - down); F[HY] += .06 * down * (1 - home);
     shield(shows * .8, .3, 1.02, .34, -.05, .6); // out of the way of the arm that swings

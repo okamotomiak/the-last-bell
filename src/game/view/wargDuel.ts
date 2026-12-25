@@ -10,8 +10,9 @@ import { animalModel, type AnimalModel, type Body } from './beastRig.ts';
 import { bake, capMesh, Cuts, endOf, fly, raw, Shed } from './beastLimbs.ts';
 import { StainLayer } from './blood.ts';
 import { bit, PARTS, tornOff } from './creatureLimbs.ts';
-import { cues, doomed, flung, loadPack, rowOf, wargRows } from './duel.ts';
+import { cues, doomed, flung, loadPack, rowOf, swungBy, wargRows } from './duel.ts';
 import { fateAt, STUMPS, type Fate } from './gore.ts';
+import { mendWarg } from './wargMend.ts';
 
 const { smoothstep: s } = T.MathUtils, V = () => new T.Vector3(), Q = () => new T.Quaternion(), up = new T.Vector3(0, 1, 0);
 const p = V(), q = Q(), size = V(), at = V(), m = new T.Matrix4(), rests = new T.Matrix4(), hidden = new T.Matrix4(), turn = Q(), a = Q(), b = Q();
@@ -21,10 +22,11 @@ const blank = (n: number): Pose => ({ at: V(), q: Array.from({ length: n }, Q) }
 type Data = NonNullable<ReturnType<typeof wargRows>>;
 
 /** Where one row of the clips has them, on the ground a cue names. */
-function clip({ rows, wide }: Data, e: Exchange, tick: number, out: Pose) {
-  const x = rowOf(e, tick), i = Math.floor(x), f = x - i, u = i * wide, v = Math.min(i + 1, rows.length / wide - 1) * wide, g = placeOf(e); turn.setFromAxisAngle(up, g.yaw - Math.PI / 2);
-  out.at.set(...[0, 1, 2].map(c => rows[u + c] + (rows[v + c] - rows[u + c]) * f) as [number, number, number]).applyQuaternion(turn); out.at.x += g.x; out.at.z += g.z; out.at.y += e.pos[1];
-  out.q.forEach((o, j) => { const c = 3 + j * 4; o.copy(a.fromArray(rows, u + c)); if (f) o.slerp(b.fromArray(rows, v + c), f); o.normalize(); if (!j) o.premultiply(turn); }); return out;
+function clip(d: Data, e: Exchange, tick: number, out: Pose) {
+  const { rows, wide, joints } = d, x = rowOf(e, tick), i = Math.floor(x), f = x - i, u = i * wide, v = Math.min(i + 1, rows.length / wide - 1) * wide, g = placeOf(e); turn.setFromAxisAngle(up, -Math.PI / 2);
+  out.at.set(...[0, 1, 2].map(c => rows[u + c] + (rows[v + c] - rows[u + c]) * f) as [number, number, number]).applyQuaternion(turn);
+  out.q.forEach((o, j) => { const c = 3 + j * 4; o.copy(a.fromArray(rows, u + c)); if (f) o.slerp(b.fromArray(rows, v + c), f); o.normalize(); if (!j) o.premultiply(turn); }); if (d === wargRows(PACK)) mendWarg(x, joints, out.at, out.q, swungBy(e, tick));
+  out.at.applyQuaternion(turn.setFromAxisAngle(up, g.yaw)); out.at.x += g.x; out.at.z += g.z; out.at.y += e.pos[1]; out.q[0].premultiply(turn); return out;
 }
 let met: Pose[] = [blank(0), blank(0)];
 /** The warg of a fight at a tick, as the clips alone have it. */
