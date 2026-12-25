@@ -16,7 +16,7 @@ export interface Form { shape: Shape; yaw: number; wide?: number; /** given agai
 export interface Place { left: number; ahead: number; turn: number; rank: number }
 
 /** Steps between neighbours, and from one rank to the next. The pikes of a second rank reach past the first only this close. */
-const STEP: Record<Shape, [file: number, rank: number]> = { wall: [.85, .95], line: [1.1, 1.3], column: [1, 1.2], wedge: [1.05, 1], square: [.9, .95], loose: [2.2, 1.9] };
+export const STEP: Record<Shape, [file: number, rank: number]> = { wall: [.85, .95], line: [1.1, 1.3], column: [1, 1.2], wedge: [1.05, 1], square: [.9, .95], loose: [2.2, 1.9] };
 /** These stay put and let the enemy come to them. */
 const FIRM = new Set<Shape>(['wall', 'square']);
 export const MOST_WIDE = 30;

@@ -4,27 +4,30 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import type { OrbitControls } from 'three-stdlib';
 import type { Scenario, V3 } from '../../sim/model.ts';
-import { aside, modeOf, player, useGame } from '../store.ts';
+import { aside, player, useGame } from '../store.ts';
+import { faces, type Faces } from './faces.ts';
 import { calm, live } from '../view/live.ts';
 import './guide.css';
 
 const Pages = lazy(() => import('./FieldGuide.tsx'));
 export const Guide = () => <Suspense fallback={<div className="guide-wait loading">Opening the field guide</div>}><Pages /></Suspense>;
 
-const KEEP = ['screen', 'phase', 'rec', 'sel', 'tool', 'playing', 'speed', 'overlay', 'isolate', 'side', 'panel', 'dialog'] as const;
+const KEEP = ['screen', 'phase', 'rec', 'sel', 'tool', 'playing', 'speed', 'overlay', 'isolate', 'side', 'panel', 'dialog', 'cinema'] as const;
 type All = ReturnType<typeof useGame.getState>;
 let was: Pick<All, (typeof KEEP)[number]> | null = null, home: { sid: string; eye: V3; at: V3 } | null = null;
 /** Where the picture looks from. The page sets it before it shows a new recording. */
 export const view = { eye: [4, 3, 7] as V3, at: [0, 1, 0] as V3 };
 
-/** A siege needs both eyes, so only while building. The Long Siege has no other time, so it waits. */
-export const canRead = () => { const g = useGame.getState(); return g.phase === 'build' || (g.phase === 'run' && modeOf(g.sid) === 'long'); };
+/** Any time but while a film is being saved. A siege that runs is paused and waits. */
+export const canRead = () => { const g = useGame.getState(); return !g.filming && (g.phase !== 'run' || !!g.rec); };
+/** Who is coming, or who was just here, as it was when the guide was opened. */
+export const now: { faces: Faces | null } = { faces: null };
 let cursor = 0;
-/** Opens a page. */
-export function openGuide(page?: string) {
-  const g = useGame.getState(); if (g.screen === 'guide') return g.set({ guide: page ?? g.guide }); if (!canRead()) return;
+/** Opens a page, or the front page. */
+export function openGuide(page = '') {
+  const g = useGame.getState(); if (g.screen === 'guide') return g.set({ guide: page }); if (!canRead()) return;
   const o = live.orbit as OrbitControls | null; was = Object.fromEntries(KEEP.map(k => [k, g[k]])) as typeof was; was!.dialog = null; home = o && { sid: g.scenario().id, eye: o.object.position.toArray() as V3, at: o.target.toArray() as V3 };
-  aside.rec = g.phase === 'run' ? g.rec : null; cursor = player.cursor; player.focus = null; g.set({ screen: 'guide', guide: page ?? g.guide, dialog: null, sel: null, playing: false, speed: 1, overlay: false, isolate: false, side: false, toast: null });
+  aside.rec = g.phase === 'build' ? null : g.rec; now.faces = faces(g.phase === 'build' ? null : g.rec, g.phase, g.scenario(), player.cursor); cursor = player.cursor; player.focus = null; g.set({ screen: 'guide', guide: page, dialog: null, cinema: false, sel: null, playing: false, speed: 1, overlay: false, isolate: false, side: false, toast: null });
 }
 /** Puts everything back as it was: the yard first, then the screen, so nothing reacts to the demo. */
 export function closeGuide() { const g = useGame.getState(); if (!was || g.screen !== 'guide') return; const { screen, ...rest } = was; was = null; player.cursor = aside.rec ? cursor : 0; aside.rec = null; player.jumped++; player.focus = null; g.set(rest); g.set({ screen }); }

@@ -14,6 +14,9 @@ import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
+import { STEP, type Shape } from '../../sim/formations.ts';
+import { hardwareCost, weightOfGear, withGear } from '../../sim/fittings.ts';
+import { XP, grade } from '../../sim/veterans.ts';
 import { RELOAD } from '../../sim/spanning.ts';
 import { FOLK } from '../../sim/units.ts';
 import { CALLS } from '../../sim/survival.ts';
@@ -45,6 +48,7 @@ export const GROUPS = {
   people: { name: 'Your people', heads: ['Put them to work', 'Good for', 'What beats them'] },
   raiders: { name: 'Raiders', heads: ['What they do', 'Watch out for', 'How to stop them'] },
   siege: { name: 'Raider engines', heads: ['What it does', 'Watch out for', 'How to stop it'] },
+  lead: { name: 'Leading your people', heads: ['How to do it', 'Good for', 'Watch out for'] },
   nerve: { name: 'Wounds and morale', heads: ['What you will see', 'Make it work for you', 'Good to know'] },
 } as const;
 export type Group = keyof typeof GROUPS;
@@ -82,7 +86,7 @@ const raider = (k: RaiderType, more: Fact[], t: Text) => add('raiders', k === 'l
     ['Kill XP', k === 'dornak' ? `${bodyCost(k)} for the mount, ${bodyCost('bowman')} per rider` : String(bodyCost(k))],
     ...more,
   ], t);
-const siege = (k: EngineSpec['type'], id: string, more: Fact[], t: Text) => add('siege', id, ENEMIES[k].name, k, [
+const siege = (k: EngineSpec['type'], id: string, more: Fact[], t: Text) => add('siege', id, k === 'ballista' ? 'Raider ballista' : ENEMIES[k].name, k, [
   ['Weight', kg(ENGINE[k].mass)],
   ['Crew', k === 'ballista' ? '2 in Survival, 1 in The Long Siege' : String(HANDS[k])],
   ['With crew', k === 'ballista' ? `${engineCost(k,false)} points in Survival, ${engineCost(k,true)} in The Long Siege` : `${engineCost(k,false)} points`],
@@ -389,6 +393,17 @@ piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
   know: { text: 'Rolling things downhill is very old. In 401 BC, Xenophon’s Greek army was held up on a mountain road by tribesmen who rolled boulders down on it all night, some as big as a cartload.', source: 'Xenophon, Anabasis, Perseus Digital Library', url: 'https://cts.perseids.org/read/greekLit/tlg0032/tlg006/perseus-eng2/4.2.1-4.2.8' },
 });
 
+const hound = withGear({ id: 'plank-1', kind: 'plank', x: 0, y: 0, z: 0, yaw: 0 }, 'dog');
+add('traps', 'dog', 'War dogs', 'warg', [['Cost', price(hardwareCost(hound.gear))], ['Weight', kg(weightOfGear(hound))], ['Works', 'Until it falls or runs off'], ['Built in', 'The Trap designer']], {
+  what: 'A fast, lightly built hound in a pen. One dog is a gamble. Two or more are a pack.',
+  how: ['A dog stays in its pen until something opens it or breaks it. Alone, it goes for the nearest person it can reach, on either side, and runs away when nobody is near.', 'Two or more loose dogs close together hunt as a pack. They go for beasts first and spare your people.', 'Four dogs can get the better of a troll, and about half the time of a siege giant. Expect to lose some of them.'],
+  steps: ['Open Plans and choose War dog kennel for three dogs, or War dog pen for one. Both come with a gate and a tripwire.', 'Point the gate toward the raiders, with the tripwire where they will walk.', 'To build your own, open the Trap designer and look under Wild animals. Close the pen on every side.'],
+  good: ['Wargs, trolls and siege giants', 'A crowd that has just come through a gap', 'Two dogs or more, let out together'],
+  bad: ['A single dog near your own people', 'A pen with a gap in it', 'Keeping dogs apart, so they never form a pack'], also: ['warg', 'troll', 'siegeGiant'],
+  uses: { label: 'Once each raid', note: 'The gate opens once. In Survival you can reset the trap between waves.', own: 'A lone dog bites either side. A pack leaves your people alone.', safe: false },
+  know: { text: 'War dogs are first recorded around 600 BC, when Alyattes of Lydia sent them against the Cimmerians. They killed some of the invaders and drove others away.', source: 'Wikipedia, Dogs in warfare', url: 'https://en.wikipedia.org/wiki/Dogs_in_warfare' },
+});
+
 // ---- your people ----
 unit('archer', [['Range', `${m(REACH)}, more from high up`]], {
   what: 'Your long arm. Archers pick their own targets. They aim ahead of the ones that move, but they have to guess how fast.',
@@ -481,7 +496,7 @@ raider('warg', [['Army', 'Fantasy'], ['Leap', 'Half a post']], {
   how: ['Wargs get to your wall before the footmen. They can leap a metre of stone or spring at a defender.', 'A full wooden post stops them. Watch for a gap when a troll reaches the wall.', 'A war dog beats a warg about one time in four, a bear three times in four. The more life one has left, the better its chances.', 'Dogs do better together. Loose near each other they form a pack that hunts beasts first and spares your people. Two beat a warg about half the time, three about seven times in ten.'],
   steps: ['The warg runs up to the stones.', 'It tucks its paws under its belly.', 'It lands on the far side and keeps running.'],
   good: ['A low wall with room to land', 'Archers left alone in the open'],
-  bad: ['Build higher than half a post', 'Keep a guard between the pack and the bell'], also: ['post', 'orc', 'troll'],
+  bad: ['Build higher than half a post', 'Keep a guard between the pack and the bell', 'Let out two war dogs or more'], also: ['post', 'orc', 'troll', 'dog'],
   know: { text: 'Wargs are creatures of fantasy. Their real cousins, grey wolves, share an ancestor with the dogs in our homes.', source: 'Animal Diversity Web, Canis lupus', url: 'https://www.animaldiversity.org/accounts/Canis_lupus/' },
 });
 raider('orcbow', [['Army', 'Fantasy']], {
@@ -497,7 +512,7 @@ raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
   how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.'],
   steps: ['Watch the shoulders turn as the club comes up.', 'Each blow takes a big bite out of the post.', 'The troll steps through when the timber gives way.'],
   good: ['Timber walls without a second line', 'Defenders bunched together'],
-  bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot'], also: ['orc', 'snare', 'archer'],
+  bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot', 'Let out a pack of four war dogs'], also: ['orc', 'snare', 'archer', 'dog'],
   know: { text: 'In Norwegian tales the first sunlight can turn a troll to stone. The trolls in this yard walk in broad daylight.', source: 'Visit Norway, Mythical Norway', url: 'https://www.visitnorway.com/typically-norwegian/mythical-norway/' },
 });
 raider('golem', [['Army', 'Fantasy'], ['Height', 'Three times a footman']], {
@@ -627,7 +642,7 @@ raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying a
   how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'If a fallen post or beam lies nearer, it picks that up instead and keeps it as a club. The club breaks a wall about twice as fast as its fists do.', 'With nothing to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.'],
   steps: ['It walks to a fallen stone.', 'It lifts in stages: knees, lap, chest, and up.', 'The stone flies like one from a catapult.'],
   good: ['A field full of broken wall', 'Tall walls with no braces'],
-  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones'], also: ['catapult', 'brace', 'troll'],
+  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones', 'A pack of four war dogs, about half the time'], also: ['catapult', 'brace', 'troll', 'dog'],
   know: { text: 'The basalt columns of the Giant’s Causeway in Northern Ireland fit together so neatly that people said a giant, Finn McCool, had built them.', source: 'Wikipedia, Giant', url: 'https://en.wikipedia.org/wiki/Giant' },
 });
 raider('necromancer', [['Army', 'Fantasy'], ['Raises', 'Each of the fallen once']], {
@@ -743,6 +758,25 @@ add('siege', 'ladder', 'Ladder', 'ladder', [['Length', m(LADDER.length)], ['Wall
   good: ['The part of the wall where nobody stands', 'A second ladder while you deal with the first'],
   bad: ['One guard on top, close to where it lands', 'Archers along the wall', 'Rocks for the people at the foot', 'One more course of stone'], also: ['ladderman', 'guard', 'rocks'],
   know: { text: 'When the Plataeans planned to break out through the enemy’s siege wall in 428 BC, they counted its layers of bricks to work out how long their ladders had to be. Many people counted, in case some got it wrong.', source: 'Thucydides, book 3, Perseus Digital Library', url: 'https://cts.perseids.org/read/greekLit/tlg0003/tlg001/1st1K-eng1/3.20.1-3.20.4' },
+});
+
+// ---- what you can tell them ----
+const shapes = Object.keys(STEP) as Shape[];
+add('lead', 'formations', 'Groups and formations', 'group', [['Shapes', String(shapes.length)], ['Needs', 'Two or more soldiers'], ['Groups', 'Up to 9'], ['Works in', 'The Long Siege and Survival'], ['Pike wall ranks', m(STEP.wall[1]) + ' apart']], {
+  what: 'Put soldiers in a group, move them with one order, and choose the shape they stand in.',
+  how: ['Everyone in a formation has a place of their own. They walk there side by side, face the same way and close up when somebody falls. After a fight they come back to their place.', 'Pikes and big shields take the front, then swords, then bows. Masons stay at the back.', 'A wall and a square hold their ground and let the enemy come. The others step out to meet them.'],
+  steps: ['Select several soldiers. [Hold Shift and drag a box around them, or double click one to take everyone of that kind.|Tap one, then use the buttons on the card to take more of them.]', 'Press Group [({band})|] and they keep a number. [Shift and that number selects them again.|Its button selects them again.]', 'Choose a shape, or press Next formation [({shape})|]. The small picture shows where people will stand.', '[Click|Tap] the ground to send them there. [Drag with the right button to draw how wide the front should be.|Use the plus and minus buttons to change how wide they stand.]'],
+  good: ['Wall: two close ranks that hold a gap. With pikemen it is a pike wall', 'Line: one long rank for a wide front', 'Column: a narrow way or a gate', 'Wedge: pushing into a crowd', 'Square: raiders on every side', 'Loose: boulders and arrows, which then hit fewer people'],
+  bad: ['Powder goblins love a close rank. Spread out when one comes', 'Turn the front toward the enemy. A wall is weak from behind', 'Narrow ground makes the ranks shorter and deeper'], also: ['pikeman', 'guard', 'powderGoblin', 'promotions'],
+  know: { text: 'At Falkirk in 1298 William Wallace drew up his Scottish spearmen in a ring called a schiltron, behind stakes and ropes. It took archers and horsemen working together to break it.', source: 'Wikipedia, Schiltron', url: 'https://en.wikipedia.org/wiki/Schiltron' },
+});
+add('lead', 'promotions', 'Promotions', 'star', [['First promotion', `${XP[1]} XP`], ['Highest level', `${XP.length}, at ${XP.at(-1)} XP`], ['Ranks', [...new Set(XP.map((_, i) => grade(i + 1)))].slice(1).join(', ')], ['Works in', 'The Long Siege and Survival']], {
+  what: 'Soldiers who live through a fight learn from it. Each new level lets you choose what they get better at.',
+  how: ['XP comes from what somebody does: bringing raiders down, helping with it, and repairs for a mason. Bigger raiders give more, and their pages say how much.', 'Every kind of soldier has three paths. An archer can aim better, shoot faster or shoot farther. A guard can block more, strike faster or hit more often.', 'Taking the same path again makes it stronger. After the third time each step adds half as much.'],
+  steps: ['Open Company between waves, or while the Long Siege is paused.', 'Pick someone with a promotion waiting. They are at the top of the list.', 'Read what each path gives and choose one. The panel then goes on to the next defender.'],
+  good: ['Keeping a few people alive for a long time', 'Archers with a view of the whole field, who earn quickly', 'A guard who holds the gate every wave'],
+  bad: ['A soldier who falls takes everything learned along', 'Promotions wait until you choose them. Look before each wave'], also: ['archer', 'guard', 'mason', 'formations'],
+  know: { text: 'A knight took years to make. A boy could start as a page at seven or ten, became a squire at about fourteen, and was made a knight between eighteen and twenty-one.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/article/1240/how-to-become-a-medieval-knight' },
 });
 
 // ---- wounds and morale ----
