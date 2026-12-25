@@ -12,7 +12,7 @@ import { COL, Kit, stoneGeo, ringStoneGeo } from './shapes.ts';
 const STONE = { gorge: ['#8e8d88', '#9a9890', '#84847f', '#a19d92'], sea: ['#c9b48f', '#bda782', '#d3c09c', '#b49e7b'] }, MORTAR = { gorge: '#5c5b57', sea: '#8b7757' };
 type P = number[];
 /** A wall of cut stones from corner o along u (w metres) and up h, facing the way u cross up points. */
-function courses(k: Kit, o: V3, u: [number, number], w: number, h: number, cols: string[], seed: number, size = 1) {
+export function courses(k: Kit, o: V3, u: [number, number], w: number, h: number, cols: string[], seed: number, size = 1) {
   const H = 0.62 * size, rows = Math.max(1, Math.round(h / H)), rh = h / rows, n: V3 = [-u[1], 0, u[0]], at = (a: number, b: number, d = 0.03): P => [o[0] + u[0] * a + n[0] * d, o[1] + b, o[2] + u[1] * a + n[2] * d];
   for (let j = 0; j < rows; j++) for (let a = 0, i = 0; a < w - 0.01; i++) {
     const full = (i === 0 && j % 2 ? 0.6 : 1) * (0.95 + hash(i + seed * 31, j) * 0.55) * size, b = w - a - full < 0.4 * size ? w : a + full, g = 0.022, y0 = j * rh + g, y1 = (j + 1) * rh - g, d = 0.015 + hash(i + seed, j + 70) * 0.045;
@@ -24,29 +24,29 @@ const shell = (k: Kit, t: Box, cols: string[], core: string, seed: number, back 
   courses(k, [x - a, y0, z + c], [1, 0], a * 2, b * 2, cols, seed); courses(k, [x + a, y0, z + c], [0, -1], c * 2, b * 2, cols, seed + 1); courses(k, [x - a, y0, z - c], [0, 1], c * 2, b * 2, cols, seed + 2); if (back) courses(k, [x + a, y0, z - c], [-1, 0], a * 2, b * 2, cols, seed + 3);
 };
 /** Flat stones on top, for people to walk on. */
-const paved = (k: Kit, t: Box, cols: string[], seed: number, size = 1.1) => {
+export const paved = (k: Kit, t: Box, cols: string[], seed: number, size = 1.1) => {
   const y = t.c[1] + t.h[1] + 0.006, n = Math.max(1, Math.round((t.h[0] * 2) / size)), m = Math.max(1, Math.round((t.h[2] * 2) / size)), w = (t.h[0] * 2) / n, d = (t.h[2] * 2) / m, g = 0.02;
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const x0 = t.c[0] - t.h[0] + i * w + g, z0 = t.c[2] - t.h[2] + j * d + g, x1 = x0 + w - 2 * g, z1 = z0 + d - 2 * g; k.raw([[x0, y, z0], [x0, y, z1], [x1, y, z1], [x0, y, z0], [x1, y, z1], [x1, y, z0]], { s: 'stone', c: cols[Math.floor(hash(i + seed * 5, j + seed) * cols.length)] }); }
 };
-const merlons = (k: Kit, x0: number, x1: number, z0: number, z1: number, y: number, cols: string[], h = 0.6) => {
+export const merlons = (k: Kit, x0: number, x1: number, z0: number, z1: number, y: number, cols: string[], h = 0.6) => {
   const along = x1 - x0 > z1 - z0, L = along ? x1 - x0 : z1 - z0, n = Math.max(1, Math.round(L / 1.5)), p = L / n; for (let i = 0; i < n; i++) { const c = (i + 0.5) * p, at: V3 = along ? [x0 + c, y + h / 2, (z0 + z1) / 2] : [(x0 + x1) / 2, y + h / 2, z0 + c]; k.box(along ? p * 0.56 : x1 - x0, h, along ? z1 - z0 : p * 0.56, { s: 'stone', c: cols[i % cols.length], at }, 0.05); k.box((along ? p * 0.56 : x1 - x0) + 0.08, 0.09, (along ? z1 - z0 : p * 0.56) + 0.08, { s: 'stone', c: cols[0], at: [at[0], y + h + 0.04, at[2]] }, 0.02); }
 };
-const slit = (k: Kit, x: number, y: number, z: number, yaw: number, h = 0.9) => k.box(0.16, h, 0.12, { c: '#191613', at: [x, y, z], r: [0, yaw, 0] }, 0.01);
-const glow = (k: Kit, x: number, y: number, z: number, w: number, h: number, d: number) => k.box(w, h, d, { s: 'lamp', c: '#ffb04a', at: [x, y, z] }, 0.01);
-const cone = (k: Kit, x: number, y: number, z: number, r: number, h: number, c: string, n = 12) => {
+export const slit = (k: Kit, x: number, y: number, z: number, yaw: number, h = 0.9) => k.box(0.16, h, 0.12, { c: '#191613', at: [x, y, z], r: [0, yaw, 0] }, 0.01);
+export const glow = (k: Kit, x: number, y: number, z: number, w: number, h: number, d: number) => k.box(w, h, d, { s: 'lamp', c: '#ffb04a', at: [x, y, z] }, 0.01);
+export const cone = (k: Kit, x: number, y: number, z: number, r: number, h: number, c: string, n = 12) => {
   const tiers = 6; for (let j = 0; j < tiers; j++) { const f = 1 - j / tiers, e = 1 - (j + 1) / tiers; k.geo(new THREE.CylinderGeometry(r * e + (e ? 0.02 : 0), r * f + 0.07, h / tiers, n, 1, true), { c: new THREE.Color(c).multiplyScalar(0.88 + (j % 2) * 0.16).getStyle(), at: [x, y + (h * (j + 0.5)) / tiers, z], r: [0, j * 0.26, 0] }); }
   k.geo(new THREE.CircleGeometry(r, n).rotateX(Math.PI / 2), { c: '#2c2620', at: [x, y, z] }).ball(0.09, { s: 'bronze', c: COL.bronze, at: [x, y + h + 0.06, z] }, 0);
 };
-const pennant = (k: Kit, x: number, y: number, z: number, h: number, c = COL.verd) => { k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, y + h / 2, z] }); for (const s of [1, -1]) { const p: P[] = [[x, y + h - 0.1, z], [x, y + h - 0.95, z], [x + 1.5, y + h - 0.5, z + 0.25]]; k.raw(s > 0 ? p : p.reverse(), { c }); } };
+export const pennant = (k: Kit, x: number, y: number, z: number, h: number, c = COL.verd) => { k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, y + h / 2, z] }); for (const s of [1, -1]) { const p: P[] = [[x, y + h - 0.1, z], [x, y + h - 0.95, z], [x + 1.5, y + h - 0.5, z + 0.25]]; k.raw(s > 0 ? p : p.reverse(), { c }); } };
 
 /** A roof with its ridge along x or z. */
-function gable(k: Kit, x: number, y: number, z: number, w: number, d: number, h: number, c: string, along: boolean, seed: number) {
+export function gable(k: Kit, x: number, y: number, z: number, w: number, d: number, h: number, c: string, along: boolean, seed: number) {
   const L = (along ? w : d) / 2 + 0.22, W = (along ? d : w) / 2 + 0.28, at = (l: number, s: number, v: number): P => (along ? [x + l, y + v, z + s] : [x + s, y + v, z - l]), N = 5, M = Math.max(3, Math.round(L * 2.2)), lift = 0.1;
   for (const s of [-1, 1]) for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) { const a = -L + (i * 2 * L) / M, b = a + (2 * L) / M, u = j / N, v = (j + 1) / N, p = at(a, s * W * (1 - u), u * h + lift), q = at(b, s * W * (1 - u), u * h + lift), e = at(b, s * W * (1 - v), v * h), f = at(a, s * W * (1 - v), v * h), t = [p, q, e, p, e, f]; k.raw(s > 0 ? t : t.reverse(), { c: new THREE.Color(c).multiplyScalar(0.82 + hash(i + seed * 3, j + (s > 0 ? 9 : 0)) * 0.34).getStyle() }); }
   for (const s of [-1, 1]) { const t = [at(-L + 0.05, s * W, -0.03), at(L - 0.05, s * W, -0.03), at(L - 0.05, 0, h - 0.03), at(-L + 0.05, s * W, -0.03), at(L - 0.05, 0, h - 0.03), at(-L + 0.05, 0, h - 0.03)]; k.raw(s > 0 ? t : t.slice().reverse(), { c: '#3a3028' }); k.raw(s > 0 ? t.slice().reverse() : t, { c: '#3a3028' }); }
   for (const e of [-1, 1]) { const g = [at(e * (L - 0.2), -W + 0.26, 0), at(e * (L - 0.2), W - 0.26, 0), at(e * (L - 0.2), 0, h - 0.06)]; k.raw(e > 0 ? g.reverse() : g, { c: '#cbbb97' }); k.raw(e > 0 ? g.slice().reverse() : g.slice().reverse(), { c: '#cbbb97' }); }
 }
-function house(k: Kit, t: Box, cols: string[], seed: number, lit: boolean) {
+export function house(k: Kit, t: Box, cols: string[], seed: number, lit: boolean) {
   const [x, y, z] = t.c, [a, b, c] = t.h, y0 = y - b, along = hash(seed, 3) > 0.5, wall = ['#d9c8a0', '#e0d3b3', '#cdb88e', '#d6bfa0'][seed % 4], base = b * 0.7, tim = { s: 'wood' as const, c: COL.dark };
   k.box(a * 2, base, c * 2, { s: 'stone', c: cols[seed % cols.length], at: [x, y0 + base / 2, z] }, 0.04).box(a * 2 + 0.16, b * 2 - base, c * 2 + 0.16, { c: wall, at: [x, y0 + base + (b * 2 - base) / 2, z] }, 0.03);
   for (const s of [-1, 1]) for (const e of [-1, 1]) k.box(0.17, b * 2 - base, 0.17, { ...tim, at: [x + s * (a + 0.04), y0 + base + b - base / 2, z + e * (c + 0.04)] }, 0.02);
@@ -147,6 +147,7 @@ export class CastleView {
   private applied = new Map<number, SimEvent>();
   private last?: SimEvent;
   private skins = new Map<string, Batch>();
+  private coat?: THREE.Material;
   private rectangular = new Batch(stoneGeo(), { cap: 1024 });
   private radial = new Batch(ringStoneGeo(), { cap: 1024 });
 
@@ -180,7 +181,13 @@ export class CastleView {
   install(models: Stonewatch) {
     this.rectangular.install(models.Ashlar);
     this.radial.install(models.Wedge);
+    this.clad(this.coat);
   }
+
+  /** The bays that have lost stones, by index. A new map with every change. */
+  get states(): ReadonlyMap<number, SimEvent> { return this.applied; }
+  /** Another stone for all cut blocks. */
+  clad(coat?: THREE.Material) { this.coat = coat; if (coat) this.rectangular.mesh.material = coat; }
 
   installKit(kit: import('./retinue.ts').Retinue) {
     if (this.skins.size) return;

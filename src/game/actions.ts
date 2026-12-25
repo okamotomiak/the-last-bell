@@ -73,7 +73,7 @@ export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: b.p
 
 export const seek = (tick: number, focus?: V3) => { const r = G().rec; if (!r) return; clearSpeech(); player.cursor = Math.max(r.frames[0]?.tick ?? 0, Math.min(tick, headTick(r))); player.jumped++; player.focus = focus ?? null; window.dispatchEvent(new Event('lb-tick')); };
 /** Half a second before something happened, with the camera on it. */
-export const jump = (e: { tick: number; id: string; pos: V3 }) => { const g = G(); g.set({ sel: e.id === 'bell' ? null : e.id, playing: false, cinema: false, cam: 'free', reel: null, ...(g.coach === 4 ? { coach: 5 } : {}) }); seek(e.tick - 30, e.pos); };
+export const jump = (e: { tick: number; id: string; pos: V3 }) => { const g = G(); g.set({ sel: e.id === 'bell' ? null : e.id, playing: false, cinema: false, cam: 'free', reel: null }); g.done('jump'); seek(e.tick - 30, e.pos); };
 /** To the next or the previous big event of a replay. */
 export const leap = (d: 1 | -1) => { const r = G().rec, at = player.cursor + 30; if (!r) return; const list = marksOf(r), e = d > 0 ? list.find(x => x.tick > at + 1) : list.findLast(x => x.tick < at - 1); if (e) jump(e); };
 export const look = (pos: V3) => { G().set({ cinema: false, cam: 'free', reel: null }); player.focus = pos; };
@@ -120,7 +120,7 @@ export const SPEEDS = [0.25, 1, 2, 4];
 /** Runs fast to just before the next raiders come, or stops doing that. */
 export const rush = () => { const g = G(), t = g.rec && nextWave(g.rec, player.cursor, g.ledger); if (g.rush !== null || !t) return g.set({ rush: null }); g.set({ rush: t, playing: true }); };
 export const faster = (d: 1 | -1) => { const g = G(), i = SPEEDS.indexOf(g.speed); g.set({ speed: SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 1 : i) + d))] }); };
-export const toggle = () => { const g = G(), r = g.rec; if (!g.playing && r?.ended && player.cursor >= headTick(r) - 1) seek(0); g.set({ playing: !g.playing }); };
+export const toggle = () => { const g = G(), r = g.rec; if (g.playing && g.phase === 'run') g.done('pause'); if (!g.playing && r?.ended && player.cursor >= headTick(r) - 1) seek(0); g.set({ playing: !g.playing }); };
 export const step = (d: number) => { G().set({ playing: false }); seek(Math.round(player.cursor / SAMPLE) * SAMPLE + d * SAMPLE); };
 export const again = () => { G().build(); G().start(); };
 

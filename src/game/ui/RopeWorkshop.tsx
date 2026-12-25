@@ -29,7 +29,7 @@ import './ropeWorkshop.css';
 
 const workshop = create<{ active: boolean; id?: string }>(() => ({ active: false }));
 export function openRopes(id?: string) {
-  useGame.getState().set({ tool: 'fasten', sel: null, panel: false, coach: -1, tag: null, cinema: false });
+  useGame.getState().set({ tool: 'fasten', sel: null, panel: false, tag: null, cinema: false });
   workshop.setState({ active: true, id });
 }
 function close() {

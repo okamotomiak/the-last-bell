@@ -1,13 +1,13 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { CAMPAIGN, routes, sites as allSites, orderOf, slotOf, required, actOf } from '../../sim/campaign.ts';
+import { CAMPAIGN, sites as allSites, ACT, HOLD, FORGE, actEnds, orderOf, slotOf, required, actOf, story, visited } from '../../sim/campaign.ts';
 import { useGame } from '../store.ts';
 import { Icon } from '../ui/icons.tsx';
 import { usePick } from '../ui/bits.tsx';
 import CampaignFilm from './Feast.tsx';
 import { filmSource, sequence } from './reel.ts';
 import { usePlayback } from './playback.ts';
-import { bonus, held, nextStop, reached, visit } from './journey.ts';
+import { bonus, defenses, held, nextStop, reached, visit } from './journey.ts';
 import MapView from './Map.tsx';
 
 const sites = [
@@ -26,14 +26,17 @@ const sites = [
   ['tower', 'Kingsbell', 'Hold the stair until the Old Bell can ring.'],
   ['hut', 'The Thornwild', 'Clear the snow and mend a family’s roof. Unlock the mangonel.'],
   ['forge', 'The Ashen Reach', 'Learn the old song. A stronger toll will slow the dead.'],
+  ['keep', 'The Bellmarch', 'Hold the old castle until dawn, against a ram and a siege tower.'],
+  ['eyrie', 'The Thornwild', 'Shield the hurt eagle until the wyvern is driven off.'],
+  ['harl', 'The Ashen Reach', 'Hold the ford against Mardek’s hundred until the King’s Riders come.'],
 ];
 const actNames = ['', 'The Night of the Bell', 'The Wild Country', 'The Return'];
 const roman = ['', 'I', 'II', 'III'];
 const title = (stop: number) =>
-  CAMPAIGN[routes[stop - 1]]?.name ?? (stop === 14 ? 'Shepherd’s Hold' : 'The Bellfounder’s Forge');
+  CAMPAIGN[allSites[stop - 1]]?.name ?? (stop === HOLD ? 'Shepherd’s Hold' : 'The Bellfounder’s Forge');
 export default function Campaign() {
   const { journey: j, checkpoint, set, open, storageOk } = usePick('journey', 'checkpoint', 'set', 'open', 'storageOk');
-  const [view, setView] = useState<'road' | 'kingdom' | 'near'>('road');
+  const [view, setView] = useState<'road' | 'kingdom' | 'near'>(j.missed?.includes(j.stop) ? 'kingdom' : 'road');
   const [reset, recenter] = useState(0),
     [entering, enter] = useState(false);
   const [peek, select] = useState(j.stop);
@@ -55,11 +58,11 @@ export default function Campaign() {
   const last = index === reel.length - 1;
 
   const [shot, region, text] = sites[stop - 1];
-  const chapter = complete ? j.wins / 4 : actOf(stop),
-    side = stop > 13;
+  const chapter = complete ? j.wins / ACT : actOf(stop),
+    side = visited(stop);
   const report = ['', 'Beyond the Greywater', 'Across the gorge', 'The bells of Kingsbell'][chapter];
-  const endAct = end && orderOf(stop) === j.wins && [4, 8, 12].includes(j.wins);
-  const help = stop === 14 ? 'Clear snow and mend the roof' : 'Learn the song';
+  const endAct = end && orderOf(stop) === j.wins && actEnds(j.wins);
+  const help = stop === HOLD ? 'Clear snow and mend the roof' : 'Learn the song';
   const heading = cue ? cue.location : complete ? report : title(stop);
   // Opt into the live cut while reviewing changes ahead of the next movie bake.
   const preview = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('liveCloth') === '1';
@@ -69,9 +72,9 @@ export default function Campaign() {
       ? 'arrival'
       : cue.shot
     : complete
-      ? j.wins === 4
+      ? chapter === 1
         ? 'north'
-        : j.wins === 8
+        : chapter === 2
           ? 'ash'
           : 'city'
       : view === 'near'
@@ -80,7 +83,8 @@ export default function Campaign() {
   const goMap = (n = stop) => {
     march(!journal && end && orderOf(j.stop) === j.wins && n === nextStop(j));
     select(n);
-    setView('road');
+    // A stop the column has already passed lies outside the view of this act.
+    setView(j.missed?.includes(n) ? 'kingdom' : 'road');
     recenter((v) => v + 1);
     checkpoint({ stop: n, screen: 'map', page: 0, journal: undefined });
   };
@@ -92,7 +96,7 @@ export default function Campaign() {
   const build = () => {
     if (entering || !available) return;
     enter(true);
-    void open(routes[stop - 1]).finally(() => enter(false));
+    void open(allSites[stop - 1]).finally(() => enter(false));
   };
   const proceed = () => {
     if (journal) return goMap();
@@ -110,7 +114,8 @@ export default function Campaign() {
     if (last && (journal || end)) return;
     next();
   });
-  const silentAction = cue && ['1b1-1', '1b2-0', '1b4-2', '1e0-2'].includes(cue.id);
+  // The picture tells the action. These lines are only for a screen reader.
+  const silentAction = cue && (['1b1-1', '1b2-0', '1b4-2', '1e0-2'].includes(cue.id) || (!cue.speaker && j.stop > FORGE));
   const jump = journal
     ? 'Back to map'
     : end
@@ -140,9 +145,15 @@ export default function Campaign() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
+  // While the story plays, the land it leads to loads.
+  useEffect(() => {
+    if (storytelling && !end && !side)
+      void import('../view/landscapes/index.ts').then((l) => l.prepareLandscape(allSites[stop - 1])).catch(() => {});
+  }, [storytelling, end, side, stop]);
   const map = !complete && !storytelling;
   const again = done || j.begun.includes(stop);
-  const saved = routes.reduce((sum, id, i) => sum + (held(j, i + 1) ? CAMPAIGN[id].convoy! : 0), 0);
+  const saved = allSites.reduce((sum, id, i) => sum + (held(j, i + 1) ? (CAMPAIGN[id]?.convoy ?? 0) : 0), 0);
+  const passed = map ? j.missed?.find((n) => n !== stop && n !== nextStop(j)) : undefined;
   return (
     <section className="edrun" data-reading={!map} data-film={storytelling} data-show-controls={paused || last}>
       {!storytelling && (
@@ -162,7 +173,7 @@ export default function Campaign() {
               </span>
             )}
             <span className="num">
-              {j.wins} / 12 <span>held</span>
+              {defenses(j)} / {story.length} <span>held</span>
             </span>
           </div>
         </header>
@@ -187,7 +198,7 @@ export default function Campaign() {
                 key={id}
                 data-stop={n}
                 data-current={n === nextStop(j)}
-                data-pursuit={j.wins <= 4 && n === j.wins}
+                data-pursuit={j.wins > 0 && j.wins <= ACT && n === slotOf(j.wins)}
                 data-held={held(j, n)}
                 data-locked={!can}
                 aria-pressed={n === stop}
@@ -257,7 +268,7 @@ export default function Campaign() {
             <Icon n="bell" size={20} />
             The column
           </span>
-          {j.wins > 0 && j.wins <= 4 && (
+          {j.wins > 0 && j.wins <= ACT && (
             <span>
               <i />
               Varen’s army
@@ -332,9 +343,9 @@ export default function Campaign() {
                             ? 'Visit the abbey'
                             : 'Enter mission'}
             </button>
-            {[4, 8, 12].includes(j.wins) && stop === nextStop(j) ? (
+            {actEnds(j.wins) && stop === nextStop(j) ? (
               <button className="road-link" onClick={() => checkpoint({ screen: 'complete' })}>
-                Act {roman[j.wins / 4]} report
+                Act {roman[j.wins / ACT]} report
               </button>
             ) : (
               stop !== nextStop(j) && (
@@ -343,13 +354,13 @@ export default function Campaign() {
                 </button>
               )
             )}
-            {stop === 8 && !j.hold && available && (
-              <button className="road-link" onClick={() => goMap(14)}>
+            {(stop === 17 || stop === 8) && !j.hold && available && (
+              <button className="road-link" onClick={() => goMap(HOLD)}>
                 Visit Shepherd’s Hold
               </button>
             )}
             {stop === 11 && !j.forge && available && (
-              <button className="road-link" onClick={() => goMap(15)}>
+              <button className="road-link" onClick={() => goMap(FORGE)}>
                 Visit the forge
               </button>
             )}
@@ -364,6 +375,11 @@ export default function Campaign() {
                 Visit Hearth Abbey first
               </button>
             )}
+            {passed && (
+              <button className="road-link" onClick={() => goMap(passed)}>
+                New: {title(passed)}
+              </button>
+            )}
           </div>
         </footer>
       ) : complete ? (
@@ -374,16 +390,16 @@ export default function Campaign() {
             </small>
             <h2>{report}</h2>
             <p>
-              {j.wins === 4
+              {chapter === 1
                 ? 'The column has crossed the Greywater. The road north disappears into the pines.'
-                : j.wins === 8
+                : chapter === 2
                   ? 'Ungar lets the column pass. The East Road leads home through the Ashen Reach.'
                   : 'The brothers rang together. The dead are at rest and the road home is open.'}
             </p>
           </div>
           <div className="road-go">
             <button className="go" onClick={() => goMap(nextStop(j))}>
-              {j.wins === 12 ? 'Revisit Edrun' : 'Continue to Act ' + roman[chapter + 1]}
+              {j.wins === story.length ? 'Revisit Edrun' : 'Continue to Act ' + roman[chapter + 1]}
             </button>
             <button className="road-link" onClick={home}>
               Back to title

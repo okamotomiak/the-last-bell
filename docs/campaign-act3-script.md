@@ -8,6 +8,62 @@ About 85 lines across 11 voices, plus 12 battle lines. New voices: Lene (a widow
 
 **How this act works.** Act 2 asked who the monsters are. Act 3 answers that the dead walking over Edrun are both brothers' doing: Varen gave their father the cup, and Teodor carried off the bell that should have rung him to his grave. Teodor cannot fix that by winning. The Old Bell takes two ringers, so he has to win Varen back. Every mission puts Teodor's walls around someone who was his enemy.
 
+Mission numbers here are those of the first twelve. Three stops were added later, so the numbers in the game are higher after the first of them. See [[campaign-world]].
+
+## Later stop: Harl's Ford (first of Act 3)
+
+> **Context.** The king's old battlefield. The hundred men who burned Harrow Hollow hold the far bank with the beasts from the king's pens. Maela and the King's Riders come back to a man who will stand in the front rank. Teodor spares the lieutenant and sends his men to rebuild the village. The warning about six silent villages leads into Ashen Village. Gameplay: open ground, groups and formations, the horn.
+
+**Saying:** "Walk first into the hard place, and you will not walk alone."
+
+**Before**
+
+**Brannoc:** Harl's Ford. I never thought I'd see it again.
+
+**Teodor:** What did my father do here?
+
+**Brannoc:** He got down from his horse and stood in the front rank with a pike. So the riders came back.
+
+**Teodor:** Whose banners are those?
+
+**Brannoc:** Mardek's hundred. The men who burned Harrow Hollow. And he's given them the beasts from the king's pens.
+
+*A griffin lands behind the column. A rider climbs down.*
+
+**Maela:** Captain Brannoc. You got old.
+
+**Brannoc:** Maela. I heard Varen sent the King's Riders home.
+
+**Maela:** He did. We swore to a man who got off his horse, not to a chair.
+
+**Teodor:** I have nothing to pay you with.
+
+**Maela:** Neither did your father. Sound this when you need us, and don't sound it from the back.
+
+**Teodor:** Brannoc. Give me a pike.
+
+**After**
+
+**Lieutenant:** Do it quickly, then.
+
+**Teodor:** Did you burn Harrow Hollow?
+
+**Lieutenant:** Lord Mardek gave me the order. I gave it to the men.
+
+**Teodor:** Then you will go back there and build it again. Every house.
+
+**Lieutenant:** Ungar will kill us.
+
+**Teodor:** He may. Go with your hands open.
+
+**Maela:** Mardek would have hanged them.
+
+**Teodor:** Yes.
+
+*At the water's edge the lieutenant turns round.*
+
+**Lieutenant:** Highness. Stay off the East Road after dark. We sent to six villages for bread. Nobody came back.
+
 ## Mission 9: Ashen Village
 
 > **Context.** The East Road brings the column home through the Ashen Reach: the same farmland as the Bellmarch, now grey and silent. At dusk the dead come out of the fields, singing. The villagers are Varen's people and know Teodor only as the rebel who stole the bell; Lene lost her husband at Greywater Ford, to Teodor's archers. Teodor gets them out anyway, and learns from her why the dead are walking. Gameplay: escort villagers from their houses to the yard while the dead close in.

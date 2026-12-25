@@ -153,6 +153,23 @@ export function turfed(material: T.MeshStandardMaterial, turf: T.Texture, cap = 
   material.needsUpdate = true;
 }
 
+/** Snow lies on whatever faces up and leaves the steep sides bare. */
+export function snowed(material: T.MeshStandardMaterial) {
+  const previous = material.onBeforeCompile,
+    key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => key + '-snow';
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+        float laid=inverseTransformDirection(normal,viewMatrix).y;
+        diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.80,.86,.95),vec3(.80,.86,.92),smoothstep(.42,.74,laid));`,
+    );
+  };
+  material.needsUpdate = true;
+}
+
 // Build an occlusion field once in ground space. Sampling the receiver's own
 // shader keeps the contact on steep hills and avoids coplanar overlay flicker.
 export class GroundContacts {

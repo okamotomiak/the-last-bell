@@ -232,3 +232,23 @@
 /* A menu opened over a result: the paper steps back while it is open. */
 :is(.review, .ending > .panel).vellum { transition: filter 0.12s; }
 .shell:has(.top .menu[open]) :is(.review, .ending > .panel).vellum { filter: brightness(0.5); }
+
+/* The steps of a campaign stop. The list in the objective card shows what is already done. */
+.learn { display: grid; gap: 2px; }
+.learn li { display: flex; align-items: center; gap: 7px; line-height: 1.25; }
+.learn li[data-done='true'] { opacity: 0.62; }
+.learn .icon { flex: none; }
+.coach.ticked { color: #a9e0b0; animation: ticked 0.25s ease-out; }
+.coach.ticked h3 { color: inherit; }
+@keyframes ticked { from { scale: 1.04; } }
+html[data-calm='true'] .coach.ticked { animation: none; }
+/* Somebody who is selected does not hide the step that asked for it. */
+.stage .coach:is([data-lesson],.ticked):has(~ .picked) { display: flex; }
+.stage:has(.picked) .coach { bottom: auto; top: var(--gap); left: auto; right: var(--gap); max-width: min(30rem, 50%); }
+.stage:has(.coach) .news[data-step='true'] { display: none; }
+.news.raid-card em { display: block; margin-top: 4px; color: #2f6b3d; font-style: normal; font-weight: 700; }
+@media (max-height: 560px) {
+  .stage .coach[data-lesson] { padding: 12px 14px; max-height: calc(100% - var(--gap) * 2); overflow-y: auto; }
+  .coach[data-lesson] > .num { line-height: 1; }
+  .news.raid-card { max-width: min(400px, 48vw); }
+}

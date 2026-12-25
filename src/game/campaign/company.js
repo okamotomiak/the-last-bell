@@ -9,6 +9,7 @@ import { fitFace } from './face.js';
 // these modifications are applied to the battle rigs or map miniatures.
 const roles = {
   Mary:['goodwife',1.22,.89], Fenn:['villager',1.68,.88], Wenna:['goodwife',1.72,.89], Ungar:['orc',2.16,.84], Kael:['orc',1.85,.84], Lene:['goodwife',1.68,.89], Osk:['villager',1.74,.88],
+  Maela: ['goodwife', 1.78, 0.86], Lieutenant: ['footman', 1.84, 0.879],
 
   Aldwyn: ['axeman', 1.91, 0.891],
   Teodor: ['archer', 1.81, 0.887],
@@ -80,6 +81,19 @@ function costume(source, name, lip, measured) {
   if (!tailored && costumeColors[name]) material.color.setHex(costumeColors[name]);
   material.roughness = 0.76;
   const expression = tailored ? fitFace(material, marks) : null;
+  // Maela rides for the king. Only the red cloth of the horse archer turns green, not her skin.
+  if (name === 'Maela') {
+    material.customProgramCacheKey = () => name;
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 cloth=sampledDiffuseColor.rgb;
+        float dyed=smoothstep(3.6,5.,cloth.r/max(.002,cloth.g))*(1.-smoothstep(.26,.36,cloth.r));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.78,.6)*diffuseColor.r,dyed);`,
+      );
+    };
+  }
   // Age Aldwyn's hair and give Ilse a blue mantle. Work in bind space so
   // these details stay on the same parts as the actors turn.
   if (!tailored && (name === 'Aldwyn' || name === 'Ilse')) {
