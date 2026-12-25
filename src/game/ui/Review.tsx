@@ -29,6 +29,10 @@ import { B, Kbd, Rank, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
 import { attributedInjuries, engineAt, hitSource, injuriesAt, sourceName } from '../condition.ts';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
+import { entryOf } from '../guide/entries.ts';
+import { takerOf } from '../guide/faces.ts';
+import { canRead, openGuide } from '../guide/open.tsx';
+import { guidePicture } from '../portraits.ts';
 import { About, Budget } from './Build.tsx';
 import { Versus } from './Lab.tsx';
 import { EV, eventIcon, toneOf, SquadControls } from './Run.tsx';
@@ -45,6 +49,11 @@ function SandboxCredits({ r }: { r: Recording }) {
       <div><dt>Defenders</dt><dd>{d.total}</dd><dd className="dim">Troops {d.troops} · Construction {d.construction}</dd></div>
     </dl>
   </section>;
+}
+/** After a loss, straight to the page about whoever took the bell, or to everyone who was here. */
+function Learn({ r }: { r: Recording }) {
+  const id = useMemo(() => takerOf(r), [r]), src = id && guidePicture(id); if (!canRead()) return null;
+  return <button type="button" className="btn learn" onClick={() => openGuide(id)}>{src ? <img className="face" src={src} alt="" width={26} height={26} /> : <Icon n="eye" size={18} />} {id ? `How to stop the ${entryOf(id).name.toLowerCase()}` : 'Field guide: who you just faced'}</button>;
 }
 function Why({ r }: { r: Recording }) {
   const { sid, set, cinema, sv, filming, log } = usePick('sid', 'set', 'cinema', 'sv', 'filming', 'log'), m = modeOf(sid), won = !!r.result?.won, chain = useMemo(() => whyFell(r), [r]), first = useMemo(() => firsts(r), [r]), next = nextOf(sid);
@@ -65,6 +74,7 @@ function Why({ r }: { r: Recording }) {
       {h?.won && <p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits. {h.down} down, {h.wrecked} wrecked, {h.lost} {h.lost === 1 ? 'piece' : 'pieces'} lost.</p>}
       {m === 'simulator' && <Versus />}
       {chain.length > 0 ? <><h3>{fellShort(r.result?.reason) ? 'What was missing' : 'Why it was lost'}</h3><ol className="chain">{chain.map((s, i) => <li key={i}><StepRow r={r} s={s} /></li>)}</ol></> : <><h3>{won ? 'What gave way' : 'What happened first'}</h3>{first.broke ? <StepRow r={r} s={first.broke} lead="Broke first" /> : <p className="dim">Nothing broke.</p>}{first.moved && <StepRow r={r} s={first.moved} lead="Moved first" />}</>}
+      {!won && r.result && <Learn r={r} />}
       {!won && stars && <><h3>Stars</h3>{stars}</>}
       {first.broke && <button type="button" className="btn" aria-pressed={cinema} onClick={() => set({ cinema: !cinema })}><Icon n="film" size={18} /> Film of the biggest collapse</button>}{first.broke && canFilm() && <button type="button" className="btn" disabled={filming} onClick={saveFilm}><Icon n="lower" size={18} /> {filming ? 'Filming the collapse' : 'Save the film as a video'}</button>}
       {won && (next||r.scenario.convoy) && <button type="button" className="btn" data-again onClick={again}>Run it again <Kbd k="again" /></button>}

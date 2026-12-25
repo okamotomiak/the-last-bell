@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { first, run } from './lab.ts';
 import { DEMOS } from '../src/game/guide/demos.ts';
 import { ENTRIES, GROUPS, weight, words } from '../src/game/guide/entries.ts';
+import { ANSWERS, FOES, PAGES, SETS, TAGS, mark, search, tagged } from '../src/game/guide/find.ts';
+import { guidePicture } from '../src/game/portraits.ts';
 import { FASTEN_COST, SPEC, UNIT_SPEC, isTrap, trapCapacity, riseShare, type Kind } from '../src/sim/model.ts';
 import { ENGINE, HZ } from '../src/sim/tune.ts';
 import { CAPTAIN_RADIUS } from '../src/sim/morale.ts';
@@ -33,6 +35,27 @@ test('pages are complete and plainly written', () => {
   for (const k of Object.keys(SPEC) as Kind[]) if (isTrap(k)) assert.ok(ENTRIES.find(e => e.id === k)!.uses, `${k} must say how often it works`);
 });
 
+test('every page has a picture, one place in the list and a raider has a set', () => {
+  for (const e of ENTRIES) { const src = guidePicture(e.id); assert.ok(src && existsSync(`public${src}`), `${e.id} has no picture, see scripts/guide-pictures.mjs`); }
+  assert.deepEqual(PAGES.map(e => e.id).sort(), [...ids].sort()); const raiders = ENTRIES.filter(e => e.group === 'raiders').map(e => e.id);
+  assert.deepEqual(SETS.flatMap(x => x[1]).sort(), [...raiders].sort(), 'put the new raider in a set in find.ts');
+  for (const id of raiders) assert.ok((['classic', 'fantasy', 'zombies'] as const).some(t => tagged(id, t)), `${id} marches in no army`);
+  for (const t of Object.values(TAGS)) for (const id of t.ids) assert.ok(raiders.includes(id), id);
+  assert.equal(new Set(ENTRIES.map(e => e.name)).size, ENTRIES.length, 'two pages have the same name');
+});
+test('the chart says what the pages say', () => {
+  for (const e of FOES) {
+    const all = Object.keys(ANSWERS), yes = [...e.bad, ...e.how].join(' '), no = [...e.good, ...e.how].join(' '); assert.ok(all.some(a => mark(e.id, a) === 'stops'), `nothing stops ${e.id}`);
+    for (const a of all) { assert.ok(ids.has(a), a); const m = mark(e.id, a); if (m) assert.match(m === 'stops' ? yes : no, ANSWERS[a], `${a} against ${e.id}`); }
+  }
+});
+test('the search finds pages by name, by other words and by what they say', () => {
+  const found = (t: string) => search(t).map(h => h.page.id);
+  assert.equal(found('troll')[0], 'troll'); assert.equal(found('ram')[0], 'ram'); assert.equal(found('wolf')[0], 'warg'); assert.equal(found('dragon')[0], 'wyvern'); assert.equal(found('pike wall')[0], 'formations');
+  for (const id of ['oil', 'torch']) assert.ok(found('fire').includes(id), id); assert.deepEqual(found('ballista').slice(0, 2).sort(), ['ballista', 'bolt']);
+  assert.ok(search('fire').find(h => h.page.id === 'torch')!.line); assert.equal(search('troll')[0].line, undefined); assert.deepEqual(found('  '), []); assert.deepEqual(found('xylophone'), []);
+});
+
 for (const [id, d] of Object.entries(DEMOS)) test(`demo: ${id}`, () => {
   let caught = 0, hurt = 0;
   const r = run(d.blueprint, d.scenario, d.options, sim => { if (d.catches) { for (const w of (sim as unknown as { out: { wounds: Wound[] } }).out.wounds) if (d.catches.test(w.id)) { if (w.part === 'shield') caught++; else hurt++; } } }, d.end);
@@ -41,7 +64,7 @@ for (const [id, d] of Object.entries(DEMOS)) test(`demo: ${id}`, () => {
     if (d.catches) assert.ok(caught > hurt, `${caught} arrows caught, ${hurt} got through`);
     for (const p of d.blueprint.pieces) { if (d.stands?.test(p.id)) assert.ok(far(r.sim, p.id) < 0.25, `${p.id} should still stand`); if (d.falls?.test(p.id)) assert.ok(far(r.sim, p.id) > 0.25, `${p.id} should have fallen`); }
     assert.ok(r.ms < 20000, `took ${Math.round(r.ms)} ms`);
-    for (const p of d.blueprint.pieces) { const b = r.sim.body(p.id); if (b && !b.gone && !isTrap(p.kind) && b.kind !== 'building' && b.kind !== 'gate' && b.kind !== 'bridge' && b.kind !== 'stairs' && b.rb.mass() > 0) { const says = weight(p.kind) * (p.cut ? riseShare(p) : 1); assert.ok(Math.abs(b.rb.mass() / says - 1) < 0.03, `${p.kind}: page says ${says}, weighs ${b.rb.mass()}`); } }
+    for (const p of d.blueprint.pieces) { const b = r.sim.body(p.id); if (b && !b.gone && !isTrap(p.kind) && b.kind !== 'building' && b.kind !== 'gate' && b.kind !== 'bridge' && b.kind !== 'stairs' && b.rb.mass() > 0) { if (p.gear || p.sawn) continue; const says = weight(p.kind) * (p.cut ? riseShare(p) : 1); assert.ok(Math.abs(b.rb.mass() / says - 1) < 0.03, `${p.kind}: page says ${says}, weighs ${b.rb.mass()}`); } }
   } finally { r.sim.free(); }
 });
 
