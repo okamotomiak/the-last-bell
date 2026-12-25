@@ -3,11 +3,12 @@ import { inRect, label, type V3 } from './model.ts';
 import { add, arr, clamp, dist, qo, rot, sub, v, wrap, yawQ } from './math.ts';
 import { HZ, SETTLE } from './tune.ts';
 import { CELL, type NavLink } from './nav.ts';
-import { isRigid, isWooden, type Body } from './sim.ts';
+import { isPiece, isRigid, isWooden, type Body } from './sim.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
+import { beside, type Gap } from './widening.ts';
 
 /** Where it is going. `to` is the spot on the wall face, `land` where people come down behind it. */
-export interface Course { phase: 'idle' | 'turn' | 'go' | 'stuck' | 'work' | 'back' | 'done'; who: string; to: V3; yaw: number; top: number; land: V3 | null; since: number; told: string; left: number; lost: number }
+export interface Course { phase: 'idle' | 'turn' | 'go' | 'stuck' | 'work' | 'back' | 'done'; who: string; to: V3; yaw: number; top: number; land: V3 | null; since: number; told: string; left: number; lost: number; /** The hole a ram has made. It goes on to what stands beside it. */ gap?: Gap; /** Where it backs to, to come at the next piece square on. */ slip?: V3; /** the piece it has backed away for */ squared?: string }
 interface Hit { handle?: number; d: number; b: Body | null; name: string }
 /** half widths and heights checked ahead, stopping gap, metres a second */
 export const MOVE = { ram: { hw: 1.35, hi: 2, gap: 0.35, speed: 0.8, push: 1.3 }, tower: { hw: 1.15, hi: 5, gap: 0.6, speed: 0.6, push: 1.1 } };
@@ -27,14 +28,16 @@ export class Roll {
     const S = this.S, c = (e.course ??= still()), M = this.M(e); let speed = 0, turn = 0;
     if (S.tick > SETTLE && (e.rate || c.phase === 'back')) {
       if (c.phase === 'idle') { if (S.tick >= c.since) this.plan(e, c); }
-      else if (c.phase === 'turn') { const d = wrap(c.yaw - this.yaw(e)); if (Math.abs(d) < 0.015) this.go(e, c, 'go'); else turn = clamp(d * 4, -TURN, TURN) * e.rate; }
+      else if (c.phase === 'turn') { const d = wrap(c.yaw - this.yaw(e)); if (Math.abs(d) < 0.015) this.go(e, c, c.slip ? 'back' : 'go'); else turn = clamp(d * 4, -TURN, TURN) * e.rate; }
       else if (c.phase === 'go') { speed = M.speed * e.rate * (e.b.lost! & 4 ? 0.5 : 1); turn = clamp(wrap(c.yaw - this.yaw(e)) * 2, -0.2, 0.2); if (S.tick % 6 === 0) this.watch(e, c); if (c.phase !== 'go') speed = 0; else speed = Math.min(speed, 0.15 + c.left * 1.5); }
       else if (c.phase === 'stuck') { if (S.tick % 30 === 0) this.stuck(e, c); }
       else if (c.phase === 'work') { if (e.type === 'ram') this.swing(e, c); else this.lower(e, c); }
-      else if (c.phase === 'back') { speed = -0.6; if (S.tick - c.since > 210) { this.go(e, c, 'done'); e.need = 0; this.E.dismiss(e); } }
+      else if (c.phase === 'back') { speed = -0.6; const p = S.pos(e.b); if (c.slip ? S.tick - c.since > 900 || (c.slip[0] - p[0]) * Math.sin(c.yaw) + (c.slip[2] - p[2]) * Math.cos(c.yaw) > 0 : S.tick - c.since > 210) { c.slip = undefined; if (c.gap && S.units.war.widening.backed()) { this.go(e, c, 'idle'); c.lost = 0; } else this.leave(e, c); } }
     }
     this.push(e, speed, turn, c.phase === 'go' || c.phase === 'turn' || c.phase === 'back');
   }
+  /** The crew lets go and joins the attack. */
+  private leave(e: Engine, c: Course) { this.go(e, c, 'done'); e.need = 0; this.E.dismiss(e); }
   private go(_e: Engine, c: Course, phase: Course['phase']) { c.phase = phase; c.since = this.S.tick; }
   /** Wheels: free along, stiff across, braked when parked. Rapier keeps the old friction on a resting contact, so grip is done here, not by changing the collider.
    *  The shove is limited to what a crew can give, so it never bulldozes a wall. */
@@ -62,7 +65,9 @@ export class Roll {
     const M = this.M(e), n = this.nose(e, c.yaw), left = (c.to[0] - n[0]) * Math.sin(c.yaw) + (c.to[2] - n[2]) * Math.cos(c.yaw), h = this.look(e, this.yaw(e), Math.max(1, left + 1)), short = !!h && h.d < left - 0.9; c.left = short ? h!.d - 0.3 : Math.min(left, h?.d ?? 99) - M.gap;
     if (!h) { if (++c.lost > 5) { this.go(e, c, 'idle'); c.lost = 0; } return; } c.lost = 0;
     if (short) { if (h.d < 0.38 && !(h.b && !h.b.rb.isSleeping() && Math.hypot(...arr(h.b.rb.linvel())) > 0.5)) { this.go(e, c, 'stuck'); if (c.told !== h.name) { c.told = h.name; this.S.emit('blocked', e.id, `${label(e.id)} is stopped by ${h.name}`, this.S.pos(e.b), { other: h.b?.id, inferred: `It needs a clear, level path. ${h.name[0].toUpperCase() + h.name.slice(1)} lies in the way` }); } } return; }
-    if (h.d <= M.gap + 0.03) { this.go(e, c, 'work'); e.work = 0; }
+    // broken wood under the wheels holds it a hand's breadth off the next piece: the log reaches that far
+    const caught = !!c.gap && this.S.tick - c.since > 180 && Math.hypot(e.b.rb.linvel().x, e.b.rb.linvel().z) < 0.05 && h.d < REACH - 0.2;
+    if (caught || h.d <= M.gap + 0.03) { this.go(e, c, 'work'); e.work = 0; }
   }
   private stuck(e: Engine, c: Course) {
     const h = this.look(e, c.yaw, 1.2); if (!h || h.d > 0.9) { this.go(e, c, 'go'); return; }
@@ -72,10 +77,11 @@ export class Roll {
 
   // ---- choosing ----
   private plan(e: Engine, c: Course, again = false) {
+    if (c.gap && !this.S.units.war.widening.backed()) { this.leave(e, c); return; }
     const S = this.S, p = S.pos(e.b), ram = e.type === 'ram', out: { b: Body; p: V3; s: number }[] = [], M = this.M(e);
     const all = this.E.throwing.standing();
     for (const b of all) {
-      const q = S.pos(b), D = Math.hypot(q[0] - p[0], q[2] - p[2]), turn = Math.abs(wrap(Math.atan2(q[0] - p[0], q[2] - p[2]) - this.yaw(e))); let s = D + turn * 4;
+      const q = S.pos(b), D = Math.hypot(q[0] - p[0], q[2] - p[2]), turn = Math.abs(wrap(Math.atan2(q[0] - p[0], q[2] - p[2]) - this.yaw(e))); let s = D + turn * 4; if (c.gap) { const far = beside(c.gap, q); if (far === Infinity || b.shifted) continue; /* right beside the hole it would stand in front of it, so that comes last */ s = far + (far < 1.5 ? 5 : 0) + 2 * Math.abs((q[0] - p[0]) * c.gap.fz - (q[2] - p[2]) * c.gap.fx); }
       const up = Math.abs(rot(S.rotation(b), [0, 1, 0])[1]), tall = b.kind === 'log' ? b.dims[1] / 2 * up + b.dims[0] : b.dims[1] / 2;
       if (ram) { if (q[1] - tall > 1.2 || q[1] + tall < 0.8) continue; s += b.kind === 'gate' ? -100 : isWooden(b) ? -b.wear * 4 : 12 - b.wear * 8; }
       else { const top = q[1] + tall; if (top < 2 || top > 4.6 || isRigid(b)) continue; }
@@ -83,8 +89,15 @@ export class Roll {
     }
     out.sort((a, b) => a.s - b.s); let spare: Course | null = null, litter: Course | null = null;
     for (const t of out.slice(0, 24)) {
+      // at a gap it goes for the far side of the next gate, so as to stand less in the way of those going in
+      if (c.gap && t.b.kind === 'gate') { const g = c.gap, out = 0.6 * Math.sign((t.p[0] - g.x) * g.fz - (t.p[2] - g.z) * g.fx); t.p = [t.p[0] + g.fz * out, t.p[1], t.p[2] - g.fx * out]; }
+      const back = c.gap && c.squared !== t.b.id && this.slip(e, c.gap, t.p); if (back === 'none') continue;
       const yaw = Math.atan2(t.p[0] - p[0], t.p[2] - p[2]), n = this.nose(e, yaw), far = (t.p[0] - n[0]) * Math.sin(yaw) + (t.p[2] - n[2]) * Math.cos(yaw), h = this.look(e, yaw, far + 0.5); if (!h) continue;
-      const short = !h.b || h.b.kind === 'trap' || h.b.side === 'raid' || h.d < far - 1.1; if (short) { if (!again && h.b?.side !== 'raid' && h.name !== 'the rock') litter ??= { ...still(), phase: 'turn', who: t.b.id, to: [n[0] + Math.sin(yaw) * far, n[1], n[2] + Math.cos(yaw) * far], yaw, since: S.tick, left: far }; continue; }
+      const short = !h.b || h.b.kind === 'trap' || h.b.side === 'raid' || (h.d < far - 1.1 && !(c.gap && h.b === t.b));
+      // bits of the last one lie before the next: they are broken up first
+      if (short && c.gap && h.b?.shifted && isPiece(h.b) && beside(c.gap, S.pos(h.b)) < Infinity) { const k: Course = { ...still(), phase: 'turn', who: t.b.id, to: [n[0] + Math.sin(yaw) * h.d, n[1], n[2] + Math.cos(yaw) * h.d], yaw, since: S.tick, left: h.d - M.gap }; if (t.b.kind === 'gate') { Object.assign(c, k); this.said(e, c); return; } litter ??= k; }
+      if (short) { if (!again && !c.gap && h.b?.side !== 'raid' && h.name !== 'the rock') litter ??= { ...still(), phase: 'turn', who: t.b.id, to: [n[0] + Math.sin(yaw) * far, n[1], n[2] + Math.cos(yaw) * far], yaw, since: S.tick, left: far }; continue; }
+      if (back) { Object.assign(c, still(), { phase: 'turn', who: t.b.id, to: t.p, yaw: Math.atan2(p[0] - back[0], p[2] - back[2]), since: S.tick, told: c.told, slip: back, squared: t.b.id }); this.said(e, c); return; }
       const to: V3 = [n[0] + Math.sin(yaw) * h.d, n[1], n[2] + Math.cos(yaw) * h.d], k: Course = { ...still(), phase: 'turn', who: t.b.id, to, yaw, since: S.tick, told: c.told, left: h.d - M.gap };
       if (ram) { Object.assign(c, k); this.said(e, c); return; }
       const over = this.over(to, yaw); if (!over) continue; k.top = over.top; k.land = over.land; if (over.open) { Object.assign(c, k); this.said(e, c); return; } spare ??= k;
@@ -92,19 +105,28 @@ export class Roll {
     // A gate is still the first choice. A crew with a clear run to the
     // curtain wall can batter it, or dock a siege tower on its walk.
     if (S.fortress && !spare) for (const t of S.fortress.targets(p, false)) {
+      if (c.gap && beside(c.gap, t.p, 3) === Infinity) continue; // towers stand out from the wall between them
       const yaw = Math.atan2(t.p[0] - p[0], t.p[2] - p[2]), n = this.nose(e, yaw);
       const h = this.look(e, yaw, Math.hypot(t.p[0] - n[0], t.p[2] - n[2]) + 0.5);
-      if (!h || (h.name !== t.target && !(ram && h.name.startsWith('masonry-') && Math.abs(t.p[0]-p[0])<0.75))) continue;
+      // stones that fell out of the wall lie before the rest of it, and one blow each clears them away
+      const fallen = !!c.gap && !!h?.b?.parent?.startsWith('masonry-');
+      if (!h || (h.name !== t.target && !fallen && !(ram && h.name.startsWith('masonry-') && Math.abs(t.p[0]-p[0])<0.75))) continue;
       const to: V3 = [n[0] + Math.sin(yaw) * h.d, n[1], n[2] + Math.cos(yaw) * h.d];
       const over = ram ? null : this.over(to, yaw);
       if (!ram && !over) continue;
-      Object.assign(c, still(), { phase: 'turn', who: h.name, to, yaw, since: S.tick, left: h.d - M.gap, top: over?.top ?? 0, land: over?.land ?? null });
+      Object.assign(c, still(), { phase: 'turn', who: fallen ? t.target : h.name, to, yaw, since: S.tick, left: h.d - M.gap, top: over?.top ?? 0, land: over?.land ?? null });
       this.said(e, c); return;
     }
     spare ??= litter; // nothing clear: they set out all the same, and find out what stops them
     if (spare) { Object.assign(c, spare); this.said(e, c); return; }
     c.phase = 'idle'; c.since = S.tick + 60; c.lost++;
+    if (c.gap) { if (c.lost > 3) { S.emit('reroute', e.id, `${label(e.id)} has opened the wall as wide as it can`, p, { inferred: 'Its crew joins the attack' }); this.leave(e, c); } return; }
     if (c.lost > 10) this.giveUp(e, c, `${label(e.id)} has nothing to ${ram ? 'break' : 'climb'}`, ram ? 'No gate or wall it can get at' : 'No wall of the right height with a clear path to it and room behind');
+  }
+  /** A ram that came at the next piece from where it stands would lie across the hole it has made. Where to back to, so that it comes at it square on, or null when it is near enough in line already. 'none' when it has no room to. */
+  private slip(e: Engine, g: Gap, to: V3): V3 | 'none' | null {
+    const S = this.S, n = S.nav, p = S.pos(e.b), off = (to[0] - p[0]) * g.fz - (to[2] - p[2]) * g.fx, back = clamp(Math.abs(off) * 1.2, 1, 4); if (Math.abs(off) < 1.2) return null;
+    const q: V3 = [p[0] + g.fz * off - g.fx * back, p[1], p[2] - g.fx * off - g.fz * back], c = n.cell(q[0] - g.fx * 1.5, q[2] - g.fz * 1.5); return c < 0 || n.blocked[1][c] || Math.abs(n.height[c] - (p[1] - e.b.dims[1] / 2)) > 0.3 ? (Math.abs(off) > 2.2 ? 'none' : null) : q;
   }
   private said(e: Engine, c: Course) { c.lost = 0; this.S.emit('reroute', e.id, `${label(e.id)} is making for ${label(c.who)}`, this.S.pos(e.b), { other: c.who }); }
   /** Height of the wall at a face, and the first place behind it where someone can come down. */
@@ -126,7 +148,8 @@ export class Roll {
     const S = this.S, M = this.M(e); e.work += e.rate / (SWING * HZ); e.b.aux = clamp(e.work, 0, 1); if (e.work < 1) return; e.work = 0; e.b.aux = 0;
     const yaw = this.yaw(e), f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)], n = this.nose(e, yaw); let h = this.ahead(e, yaw, REACH, 0.3, 0.65, 1.35, false); e.shots++;
     // the log meets nothing, yet the frame is held up by what stands beside it: a gate set back between its posts
-    if (!h) { if (this.through(e, c)) return; h = this.ahead(e, yaw, M.gap + 0.3, M.hw, 0.13, M.hi, false); } if (!h) { this.go(e, c, 'idle'); return; }
+    if (!h) { if (!c.gap && this.through(e, c)) return; h = this.ahead(e, yaw, M.gap + 0.3, M.hw, 0.13, M.hi, false); } const fell = !!c.gap && this.fell(c.who); if (!h) { this.go(e, c, fell ? 'back' : 'idle'); return; }
+    if (fell && h.b?.shifted) { this.go(e, c, 'back'); return; } // what is left are bits on the ground, and the ram stands in the way
     const at: V3 = [n[0] + f[0] * h.d, n[1] + 1, n[2] + f[2] * h.d], power = 1300 * e.rate;
     if (!h.b) {
       if (h.handle === undefined || !S.fortress?.struckByRam(h.handle, at, power, e.id)) this.go(e, c, 'idle');
@@ -140,12 +163,14 @@ export class Roll {
       S.remove(b);
     } else if (b.kind === 'engine') { const o = this.E.find(b.id); if (o) this.E.damage(o, 0.5, e.id, 'Battered'); } else S.damage(b, (isRigid(b) ? 0.145 / S.T.woodStrength : isWooden(b) ? 0.34 / S.T.woodStrength : 0.14 / S.T.stoneStrength) * e.rate, e.id, 'Battered', at);
   }
+  /** What it went for no longer stands there. */
+  private fell(who: string) { const b = this.S.body(who); return b ? !!b.gone || b.shifted : !this.S.fortress?.targets([0, 0, 0], false).some(t => t.target === who); }
   /** Nothing left in front of the log. Either the way is open and the ram backs off to let people by, or there is more to break. */
   private through(e: Engine, c: Course): boolean {
     const S = this.S, yaw = this.yaw(e), n = this.nose(e, yaw), B = S.s.bell, way = (x: number, z: number) => S.nav.path(x, z, B[0], B[2], 1.05, 0, 1, { fear: 0 }), r = way(n[0] + Math.sin(yaw) * 0.5, n[2] + Math.cos(yaw) * 0.5), u = S.units.find(e.crew[0]);
     // a corner between the rubble and the ram itself, which rolls back out of it: ask from where the crew stands instead
     const ok = r.ok || (r.cells.length < 4 && !!u && way(u.x, u.z).ok);
-    if (ok) { S.emit('breach', e.id, `${label(e.id)} broke through at ${label(c.who.replace(/[a-z]+$/, ''))}`, n, { other: c.who }); this.go(e, c, 'back'); } return ok;
+    if (ok) { S.emit('breach', e.id, `${label(e.id)} broke through at ${label(c.who.replace(/[a-z]+$/, ''))}`, n, { other: c.who }); c.gap = { x: n[0] + Math.sin(yaw) * .5, z: n[2] + Math.cos(yaw) * .5, fx: Math.sin(yaw), fz: Math.cos(yaw) }; this.go(e, c, 'back'); } return ok;
   }
 
   // ---- the tower ----
@@ -176,6 +201,6 @@ export class Roll {
   }
   /** People keep out of the path of anything rolling. */
   lanes(): Lane[] {
-    return this.E.list.filter(e => e.alive && e.course?.phase === 'go').map(e => { const c = e.course!, M = this.M(e); return { id: e.id, side: e.side, from: this.S.pos(e.b), to: c.to, r: M.hw + 0.3, flat: true, eta: this.S.tick + Math.round((Math.max(0, c.left) / M.speed) * HZ) }; });
+    return this.E.list.filter(e => e.alive && e.course?.phase === 'go' && !e.course.gap).map(e => { const c = e.course!, M = this.M(e); return { id: e.id, side: e.side, from: this.S.pos(e.b), to: c.to, r: M.hw + 0.3, flat: true, eta: this.S.tick + Math.round((Math.max(0, c.left) / M.speed) * HZ) }; });
   }
 }

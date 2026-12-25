@@ -738,7 +738,7 @@ siege('ballista', 'bolt', thrown('ballista'), {
 siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)} a second`], ['Swings every', sec(SWING)]], {
   what: 'A tree trunk with an iron head, slung under a roof on wheels.',
   how: ['It rolls up to a gate if you have one, or else to a wooden wall, and beats on it. The roof keeps arrows off the people who push.', 'A gate breaks after about seven swings, a post after about three.', 'Stones break what they hit. Its roof shelters the crew, so once that is off your archers can reach them. Without its beam it cannot batter at all.'],
-  steps: ['Four people push it toward your gate.', 'It stops against the wood and starts to swing.', 'Everyone else waits close by for the door to break.'],
+  steps: ['Four people push it toward your gate.', 'It stops against the wood and starts to swing.', 'Everyone else waits close by for the door to break.', 'Once there is a way in, they back off and go on to the next gate or the wall beside it, for as long as others are still fighting.'],
   good: ['A gate with a clear road in front', 'A wooden wall without braces'],
   bad: ['Stone. A ram only goes for wood', 'A ballista or a mangonel while it rolls', 'A sally, or fire arrows', 'A moat'], also: ['gate', 'brace', 'ballista'],
   know: { text: 'On an Assyrian carving of the siege of Lachish in 701 BC, defenders throw torches at a battering ram. One of the crew leans out with a long ladle and pours water on it to keep it from burning.', source: 'British Museum, the Lachish reliefs', url: 'https://www.britishmuseum.org/collection/object/W_1856-0909-14_1' },

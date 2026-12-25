@@ -49,7 +49,7 @@ export const RAMPART: Record<string, [z: number, archers: number, braced?: boole
   'Greywater Ford': [-2.25, 7, false, true], // unbraced: braces would reach the starting stone pile
   'Sodden Moor': [-1.5, 10, true, true, true, true],
   'The Wolf Road': [-1.5, 8, true, true, true],
-  'The Eyrie': [-1.5, 6, true, true, false, false],
+  'The Eyrie': [-1.5, 6, true, true, true, true],
   'Ashen Village': [1, 12],
   'Varen’s Camp': [-2.1, 9],
   'The Two Gates': [-3, 10, false], // behind the rock; braces would reach the bells' rings

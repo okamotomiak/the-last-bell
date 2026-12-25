@@ -26,6 +26,7 @@ import { dornakBrain, ride } from './dornak.ts';
 import { HOT } from './fire.ts';
 import { GOODS } from './village.ts';
 import { Clearing } from './clearing.ts';
+import { Widening } from './widening.ts';
 
 /** A walking cell is worth about this many seconds. Turns times into path costs and back. */
 export const PACE = CELL / 2.2;
@@ -50,15 +51,15 @@ export class War {
   sight: Uint32Array; eyes: Person[] = []; stones: Stone[] = []; /** Flames, looked up a few times a second. */ private flames: { p: V3; r: number; heat: number }[] = []; /** Where stones came down lately. More may follow. */ private hits = new Map<string, { x: number; z: number; at: number }>();
   private tile: Int32Array; private tw: number; private td: number; private cursor = 0; private lanes = new Map<string, Seen>(); private seenNav = -1; private seenLinks = ''; private planAt = -999; private places = new Map<number, { at: number; list: Place[] }>();
   /** Cells in each piece of connected ground, and the raiders on it this tick. */ private size: number[] = []; private held = new Map<number, number>(); private tick = -1;
-  home = 1; private said = -9999; private saidKind = ''; private probed = 0; private crowd = 0; private hot: Float32Array; clearing: Clearing;
+  home = 1; private said = -9999; private saidKind = ''; private probed = 0; private crowd = 0; private hot: Float32Array; clearing: Clearing; widening: Widening;
   /** Places this raid refuses to go back to. */ graves: { x: number; z: number }[] = []; private refused = -1; private barred = false;
   constructor(sim: Simulation, us: Units) {
-    const n = sim.nav; this.sim = sim; this.us = us; if (sim.s.refused?.length) { this.graves = sim.s.refused; this.refused = 0; } this.clearing = new Clearing(us, this); this.open = [0, 1, 2, 3].map(() => new Uint8Array(n.n * 2)); this.comp = new Int32Array(n.n * 2); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
+    const n = sim.nav; this.sim = sim; this.us = us; if (sim.s.refused?.length) { this.graves = sim.s.refused; this.refused = 0; } this.clearing = new Clearing(us, this); this.widening = new Widening(us, this); this.open = [0, 1, 2, 3].map(() => new Uint8Array(n.n * 2)); this.comp = new Int32Array(n.n * 2); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
     this.tw = Math.ceil((n.w * CELL) / TILE); this.td = Math.ceil((n.d * CELL) / TILE); this.sight = new Uint32Array(this.tw * this.td); this.tile = new Int32Array(n.n);
     for (let c = 0; c < n.n; c++) this.tile[c] = Math.floor((((c / n.w) | 0) * CELL) / TILE) * this.tw + Math.floor(((c % n.w) * CELL) / TILE);
   }
   before() {
-    const S = this.sim, t = S.tick, links = S.nav.links.map(l => l.id).join(); this.clearing.before(); if (S.s.feint && t === tickOf(S.s.feint.t)) this.feint(S.s.feint.side);
+    const S = this.sim, t = S.tick, links = S.nav.links.map(l => l.id).join(); this.clearing.before(); this.widening.before(); if (S.s.feint && t === tickOf(S.s.feint.t)) this.feint(S.s.feint.side);
     if (S.navChangedAt !== this.seenNav || links !== this.seenLinks) { const fresh = this.seenNav < 0; this.seenNav = S.navChangedAt; this.seenLinks = links; this.survey(); if (!fresh) this.planAt = Math.min(this.planAt, t - (this.captain() ? 160 : 130)); }
     if (t % 6 === 0) for (const l of S.nav.links) l.queue = this.us.list.filter(u => u.side === 'raid' && able(u) && !u.climb && (u.mem.turn === l.id || ((u.mem.job === 'go' || u.mem.job === 'step') && u.via === l.id))).length;
     if (t % 4 === 0) this.watchStones(); this.look(40); if (t % 15 === 1) this.fear(); if (t % 20 === 7) this.steady();
@@ -160,7 +161,7 @@ export class War {
     }
     for (const u of this.us.list) if (u.seat && !u.mem.nook && u.side === 'raid' && !this.us.testudos.has(u)) n.splash(hot, u.x, u.z, 0.45, 3); // walk round people at work
     // nobody lingers in front of their own rolling engines
-    for (const e of S.engines.list) if (e.alive && e.side === 'raid' && (e.type === 'ram' || e.type === 'tower')) { const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), d = ENGINE[e.type].dims; n.streak(hot, p[0], p[2], p[0] + f[0] * (d[2] / 2 + 2.5), p[2] + f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); }
+    for (const e of S.engines.list) if (e.alive && e.side === 'raid' && (e.type === 'ram' || e.type === 'tower')) { const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), d = ENGINE[e.type].dims; n.streak(hot, p[0], p[2], p[0] + f[0] * (d[2] / 2 + 2.5), p[2] + f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); if (e.course?.phase === 'back') n.streak(hot, p[0], p[2], p[0] - f[0] * (d[2] / 2 + 2.5), p[2] - f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); }
     const lut = [0, 0.25, 0.45, 0.6, 0.7]; for (let c = 0; c < n.n; c++) D[c] = hot[c] + (this.eyes.length ? lut[Math.min(4, this.seen(c))] : 0);
   }
   /** Captains settle nerves around them. Everyone calms down slowly by themselves. */
@@ -335,7 +336,7 @@ function think(us: Units, W: War, u: Person) {
   if (melee(us, W, u)) return; if (u.mem.job === 'fight') { u.mem.job = ''; u.face = null; }
   if (u.mem.load) return flee(us, W, u); if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
   if ((S.tick + u.i) % 30 === 0 && (u.type === 'footman' || u.type === 'crew')) { const e = S.engines.ablaze([u.x, u.y, u.z], 8); if (e) return W.join(u, e); }
-  const open = W.reach(u); if (W.clearing.busy(u)) return; if (us.ladders.think(u, open)) return;
+  const open = W.reach(u); if (W.widening.wedged(u)) return; if (W.clearing.busy(u)) return; if (us.ladders.think(u, open)) return;
   if (S.s.posts && undermine(us, W, u)) return;
   if (u.type === 'zombie') {
     if (us.horde?.gather(u)) return;
@@ -352,6 +353,7 @@ function think(us: Units, W: War, u: Person) {
   if (S.realm && raze(us, W, u, open)) return;
   if (u.type === 'sapper' && sap(us, u)) return;
   if (isBow(u.type) && shootFrom(us, W, u, open)) return;
+  if (W.widening.think(u, open)) return;
   if (open) return advance(us, W, u);
   if ((u.type === 'mason' || u.type === 'axeman' || u.type === 'sapper' || u.type === 'orc' || u.type === 'troll' || u.type === 'siegeGiant' || u.type === 'torch') && chop(us, W, u)) return;
   if (stepIn(us, W, u)) return;

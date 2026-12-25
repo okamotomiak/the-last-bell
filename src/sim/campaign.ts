@@ -459,7 +459,7 @@ const eyrie = defense(
     [4, 2, 'batSwarm'],
     [12, 4, 'orc'],
     [14, 1, 'harpy'],
-    [20, 3, 'warg'],
+    [20, 2, 'warg'],
     [24, 1, 'wyvern'],
     [28, 5, 'orc'],
     [32, 1, 'harpy'],
