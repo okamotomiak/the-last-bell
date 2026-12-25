@@ -85,9 +85,14 @@ const duties: Record<RaiderType, string> = {
   reliefCavalry: 'Answers the horn.', giantEagle: 'Answers the call.', warhorse: 'Carries a knight.', bayHorse: 'Carries an archer.', griffin: 'Carries a knight through the air.',
   zombear: 'Charges at attackers. Unafraid of fire or fallen allies.',
 };
+/** What a point of a wave's budget is worth in Sandbox credits. Waves buy raiders for about two thirds of what a castle pays for the same strength,
+ *  so in Sandbox, where the two totals stand side by side, raiders and their engines cost more. Wave sizes and experience keep to TROOP_COST. */
+export const SANDBOX_RATE = 1.5;
+export const sandboxPrice = (points: number) => Math.round(points * SANDBOX_RATE);
 const roles: Partial<Record<RaiderType, string>> = { shield: 'Shield bearer', ladder: 'Ladder carrier', golem: 'Forest golem' };
+/** Raiders as Sandbox fields them, on either side. Nobody else can buy them one by one. */
 export const reserves = Object.fromEntries((Object.keys(FOLK) as RaiderType[]).map(k => [
-  k, { name: roles[k] ?? FOLK[k].name, hp: FOLK[k].hp, cost: TROOP_COST[k], blurb: duties[k] },
+  k, { name: roles[k] ?? FOLK[k].name, hp: FOLK[k].hp, cost: sandboxPrice(TROOP_COST[k]), blurb: duties[k] },
 ])) as Record<RaiderType, { name: string; hp: number; cost: number; blurb: string }>;
 /** The two that are built, walk, sound and fall alike. */
 export const hulk = (type?: string) => type === 'troll' || type === 'siegeGiant';

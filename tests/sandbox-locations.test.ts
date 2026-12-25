@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attackCost, defenseCost, headcount, ENEMY, readDesign, readSiege, SIEGE0, siegeScenario, TROOPS } from '../src/game/siege.ts';
-import { engineCost } from '../src/sim/armies.ts';
+import { attackCost, CREW, defenseCost, headcount, ENEMY, readDesign, readSiege, SIEGE0, siegeScenario, TROOPS } from '../src/game/siege.ts';
+import { MACHINE_COST, TROOP_COST } from '../src/sim/armies.ts';
 import { CASTLES } from '../src/sim/challenges/castles.ts';
 import { cost, defenderCount, lockedCastle, runError, unitError, UNIT_SPEC } from '../src/sim/model.ts';
-import { COMPANIES } from '../src/sim/roster.ts';
+import { COMPANIES, HELPERS, isRaiderKind, sandboxPrice } from '../src/sim/roster.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { HZ, SETTLE } from '../src/sim/tune.ts';
 import { RAPIER } from './lab.ts';
 
 test('Sandbox totals count the whole roster, including riders and crew exactly once', () => {
-  assert.deepEqual(attackCost(siegeScenario(SIEGE0)), { troops: 32, engines: 28, total: 60 });
+  assert.deepEqual(attackCost(siegeScenario(SIEGE0)), { troops: 48, engines: 42, total: 90 });
   const empty = readSiege({ people: {}, engines: [] });
   assert.equal(attackCost(siegeScenario(empty)).total, 0);
   for (const t of TROOPS) {
@@ -18,8 +18,18 @@ test('Sandbox totals count the whole roster, including riders and crew exactly o
     assert.equal(attackCost(siegeScenario(siege)).total, UNIT_SPEC[t].cost * 2, t);
   }
   const all = readSiege({ people: { dornak: 1, crew: 2 }, engines: ENEMY.map(type => ({type})) });
-  assert.equal(attackCost(siegeScenario(all)).total, 54 + ENEMY.reduce((n, type) => n + engineCost(type, false), 0));
+  assert.equal(attackCost(siegeScenario(all)).total, 75 + 2 * 3 + ENEMY.reduce((n, type) => n + sandboxPrice(MACHINE_COST[type]) + CREW[type] * 3, 0));
   assert.deepEqual(COMPANIES.filter(g => g.kinds.some(t => t === 'dornak')).map(g => g.name), ['Raiders']);
+});
+
+test('Sandbox raiders cost half as much again as in a wave, the same on either side, and castle fighters keep their price', () => {
+  for (const t of TROOPS) if (isRaiderKind(t) && !HELPERS.has(t)) assert.equal(UNIT_SPEC[t].cost, Math.round(TROOP_COST[t] * 1.5), t);
+  assert.deepEqual([UNIT_SPEC.archer.cost, UNIT_SPEC.orcbow.cost, UNIT_SPEC.knight.cost, UNIT_SPEC.troll.cost], [11, 11, 30, 30]);
+  assert.deepEqual([TROOP_COST.orcbow, TROOP_COST.troll], [7, 20], 'waves still buy them at the old price');
+  const s = siegeScenario(readSiege({ people: { orc: 1, guard: 1 }, engines: [] }));
+  const units = (['orc', 'guard'] as const).map(kind => ({ id: kind + '-1', kind, x: 0, y: 0, z: 0, yaw: 0 }));
+  assert.equal(attackCost(s).total, 9 + 14);
+  assert.equal(defenseCost({ ...s.starter, pieces: [], fastenings: [], units }).total, 9 + 14);
 });
 
 test('Unrecognized locations fall back to the original yard', () => {
