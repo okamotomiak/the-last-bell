@@ -23,12 +23,20 @@ export interface Ladder {
 export const TOP = 4.2, GREAT = 5.4, MOAT_MAX = 3.2, NOTHING = 0x00040000, WORLD = 0x0004fffe, RATE = 1.1;
 /** How far beside a standing ladder another one is taken over the wall. */
 const BESIDE = 0.65;
+/** A ladder let go of because there was no place for it stays where it is this long. */
+const AGAIN = 30 * HZ;
+/** With a way in already open, a ladder has to save them this many cells of walking round. */
+const ROUND = 2 / CELL;
+/** How far from the hole they like to put it, in metres. */
+const CLEAR = 2.8;
 /** How long a standing ladder may be shut off before others stop waiting for it. Rubble and bodies often block one for a few seconds. */
 const SHUT = 15 * HZ;
 
 export class Ladders {
   sim: Simulation; us: Units; list: Ladder[] = []; private n = 0;
   constructor(sim: Simulation, us: Units) { this.sim = sim; this.us = us; }
+  /** Whether a ladder leans here, or is going up. Nobody knocks down the wall under their own people. */
+  on(p: V3) { return this.list.some(l => (l.state === 'up' || l.state === 'raising') && !!l.spot && !l.spot.flat && Math.hypot(l.spot.via[1][0] - p[0], l.spot.via[1][2] - p[2]) < 0.8); }
   of(u: Person) { return this.list.find(l => l.men.includes(u.id)); }
   /** Two who arrive together share one. */
   issue(u: Person) {
@@ -120,7 +128,7 @@ export class Ladders {
   }
   private stand(l: Ladder, men: Person[]) {
     const S = this.sim, s = l.spot!; l.state = 'up'; l.since = S.tick; l.shoved = 0;
-    this.join(l); l.men = []; for (const u of men) { u.mem.job = ''; u.pace = 0.95; u.seat = null; }
+    this.join(l); l.men = []; for (const u of men) { u.mem.job = ''; u.mem.raised = l.id; u.pace = 0.95; u.seat = null; }
     S.emit('ladder-up', l.id, s.flat ? `${label(l.id)} was laid across the water` : `${label(l.id)} went up against the wall`, s.via[1], { other: men[0]?.id, crossing: s.flat });
   }
   private join(l: Ladder) { const s = l.spot!; let len = 0; for (let i = 1; i < s.via.length; i++) len += dist(s.via[i - 1], s.via[i]); l.link = { id: l.id, a: s.a, b: s.b, cost: (len / RATE / PACE) * 0.6 + 6, via: s.via, rate: RATE, crossing: s.flat }; this.sim.nav.links.push(l.link); }
@@ -163,7 +171,7 @@ export class Ladders {
   // ---- the people carrying it ----
   /** A spare raider picks up a ladder that lies about. */
   claim(u: Person): boolean {
-    const half = u.type === 'ladder' && this.list.find(l => l.state === 'held' && l.men.length === 1 && dist(this.sim.pos(l.b), [u.x, u.y, u.z]) < 12 && this.us.war.at(u) === this.us.war.ground(this.us.find(l.men[0])!.x, this.us.find(l.men[0])!.z)); if (half) { half.men.push(u.id); u.mem.fetch = null; return this.think(u, false); } // two carry better than one
+    const half = u.type === 'ladder' && this.list.find(l => l.state === 'held' && l.men.length === 1 && dist(this.sim.pos(l.b), [u.x, u.y, u.z]) < 12 && this.us.war.at(u) === this.us.war.ground(this.us.find(l.men[0])!.x, this.us.find(l.men[0])!.z)); if (half) { half.men.push(u.id); u.mem.fetch = null; return this.think(u, this.us.war.reach(u)); } // two carry better than one
     const S = this.sim, mine = this.list.find(l => l.state === 'loose' && u.mem.fetch === l.id); if (u.mem.fetch && !mine) { u.mem.fetch = null; u.mem.job = ''; return false; }
     const l = mine ?? this.list.find(l => l.state === 'loose' && S.tick - l.since > 100 && l.looked < S.tick && dist(S.pos(l.b), [u.x, u.y, u.z]) < 10 && !this.us.list.some(o => o !== u && o.mem.fetch === l.id && able(o))); if (!l) return false;
     const p = S.pos(l.b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (!mine) { const c = S.nav.cell(p[0], p[2]); if (c < 0 || this.us.war.ground(p[0], p[2]) !== this.us.war.at(u) || this.us.war.risk(p[0], p[2]) > 1) { l.looked = S.tick + 120; return false; } u.mem.fetch = l.id; }
@@ -180,8 +188,6 @@ export class Ladders {
       if (!inside || c < 0 || S.nav.blocked[1][c]) this.us.go(u, { x: h.land[0], z: h.land[2], r: 0.5, why: 'Over the wall' }, {}); else this.us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.3, why: 'Waiting for the ladder' }, {}); return true;
     }
     const lead = l.men[0] === u.id;
-    // the only way in may be one narrow ladder: a second is still worth raising when they are nearly there
-    const near = l.spot && S.nav.links.length && Math.hypot(u.x - l.spot.foot[0], u.z - l.spot.foot[2]) < 9; if (open && !near) { if (lead) { this.us.note(u, 'wait', 'No need for the ladder now'); this.drop(l); } u.mem.job = 'x'; return false; }
     if (!lead) { const a = this.us.find(l.men[0])!, b = l.trail.find(p => Math.hypot(p[0] - a.x, p[2] - a.z) > l.b.dims[1] * 0.45) ?? l.trail[l.trail.length - 1]; W.job(u, 'ladder', 'ladder', `Carrying ${label(l.id)} with ${label(a.id)}`); if (b && Math.hypot(b[0] - u.x, b[2] - u.z) > 0.4) this.us.go(u, { x: b[0], z: b[2], r: 0.2, why: 'Carrying' }, {}); else this.us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Carrying' }, {}); return true; }
     // A wall behind this one needs ladders too. Up to two go up here, never more than half, and the others are taken over.
     const mine = W.at(u), dead = (q: Spot) => !q.flat && !W.open[1][q.b] && W.comp[q.a] === mine;
@@ -195,7 +201,9 @@ export class Ladders {
         W.job(u, 'ladder', 'ladder', `Carrying ${label(l.id)} to the next wall`); this.us.go(u, { x: f[0] - o.spot!.dx * 1.2, z: f[2] - o.spot!.dz * 1.2, r: busy ? 2.5 : 0.4, why: 'To the ladder' }, {}); return true;
       }
     }
-    if (t - l.looked > (l.spot ? 120 : 75)) { l.looked = t; const was = l.spot, s = this.seek(u, l); if (!was || !s || s.cost < this.worth(u, was) * 0.75 || !this.fits(was)) l.spot = s; }
+    if (t - l.looked > (l.spot ? 120 : 75)) { l.looked = t; const was = l.spot, s = this.seek(u, l, open); if (!was || !s || s.cost < this.worth(u, was) * 0.75 || !this.fits(was)) l.spot = s; }
+    // One way in is soon crowded, so a hole in the wall does not stop them: theirs is one more. They let go only where no wall is left to put it against.
+    if (open && !l.spot) { this.us.note(u, 'wait', 'Nowhere to put the ladder'); this.drop(l); l.looked = t + AGAIN; u.mem.job = 'x'; return false; }
     const s = l.spot; if (!s) { u.face = null; W.muster(u, `Carrying ${label(l.id)}, no wall they can top yet`); return true; }
     const lane = W.laneAt(s.foot[0], s.foot[2]); if (lane && Math.hypot(u.x - s.foot[0], u.z - s.foot[2]) < 5) { W.muster(u, `Holding ${label(l.id)} back until ${label(lane.id)} has shot`); return true; }
     W.job(u, 'ladder', 'ladder', `Carrying ${label(l.id)} to ${s.flat ? 'the water' : 'a low place in the wall'}`); this.us.go(u, { x: s.foot[0], z: s.foot[2], r: 0.15, why: 'Placing the ladder' }, {}); u.face = [s.foot[0] + s.dx * 3, 0, s.foot[2] + s.dz * 3];
@@ -206,9 +214,9 @@ export class Ladders {
   /** What the band can expect from its ladders, for the shared plan. */
   outlook(): Plan | null { const l = this.list.find(l => (l.state === 'held' || l.state === 'raising') && l.spot); if (!l) return null; const u = this.us.find(l.men[0]), s = l.spot!; return u ? { kind: 'ladder', x: s.foot[0], z: s.foot[2], id: l.id, eta: this.worth(u, s) * PACE + 3, why: label(l.id) } : null; }
   /** Looks along the ground they can reach for a wall to lean on or water to bridge, with somewhere to get down behind. */
-  private seek(u: Person, me: Ladder): Spot | null {
+  private seek(u: Person, me: Ladder, open = false): Spot | null {
     const S = this.sim, n = S.nav, W = this.us.war, comp = W.at(u), B = S.s.bell, wet = !!S.s.moats?.length, out: Spot[] = []; if (!comp) return null;
-    const taken = this.list.filter(l => l !== me && l.spot).map(l => l.spot!);
+    const gap = open ? this.hole(u) : null, falling = open ? this.falling() : [], taken = this.list.filter(l => l !== me && l.spot).map(l => l.spot!);
     for (let c = 0; c < n.n; c++) {
       if (W.comp[c] !== comp || (!wet && (W.wall[c] > 2.4 || W.wall[c] < 0.4)) || (((c / n.w) | 0) + c) % 2) continue; const x = n.x(c), z = n.z(c), h0 = n.height[c], bx = B[0] - x, bz = B[2] - z, bl = Math.hypot(bx, bz) || 1;
       if (taken.some(t => Math.hypot(t.foot[0] - x, t.foot[2] - z) < 1.3)) continue;
@@ -220,16 +228,27 @@ export class Ladders {
           if (S.s.fixed && D >= 0 && H > h0 + STEP && H < h0 + h - 0.3 && !n.blocked[1][m]) { land = m; break; } // over the battlement onto the wall walk
           if (H > h0 + STEP) { if (water >= 0) break; if (D < 0) D = d - 0.125; far = d + 0.125; if (d - D > 2.2) break; for (const k of [-1, 0, 1]) { const q = n.cell(x + dx * d - dz * k * CELL, z + dz * d + dx * k * CELL); if (q >= 0) h = Math.max(h, n.height[q] - h0); } if (h > this.top) break; continue; }
           if (n.blocked[1][m] || (D < 0 && water < 0)) { if (D < 0 && water < 0 && d > 2.3) break; continue; }
-          if (W.comp[m] !== comp && Math.abs(H - h0) < 1.3) land = m; break;
+          if ((W.comp[m] !== comp || open) && Math.abs(H - h0) < 1.3) land = m; break;
         }
-        if (land < 0) continue; const flat = water >= 0, through = !!W.open[1][land], lx = n.x(land), lz = n.z(land); if (!through && Math.hypot(lx - B[0], lz - B[2]) > bl - 1) continue; // gets them no closer
+        if (land < 0) continue; const flat = water >= 0, through = !!W.open[1][land], lx = n.x(land), lz = n.z(land); if ((!through || open) && Math.hypot(lx - B[0], lz - B[2]) > bl - 1 || open && !through) continue; // gets them no closer
         const span = Math.hypot(lx - x, lz - z); if (flat ? span > me.b.dims[1] - 0.5 : D < Math.max(0.4, h * 0.26) || D > h * 0.75 + 0.25 || Math.hypot(D, h) + 0.15 > me.b.dims[1]) continue;
         const guards = this.us.list.filter(g => g.side === 'home' && isBlade(g.type) && able(g) && Math.hypot(g.x - lx, g.z - lz) < 3.5).length;
-        const cost = Math.hypot(x - u.x, z - u.z) / CELL + h * 3 + W.risk(x, z) * 3 + W.seen(c) * 4 + guards * 14 + (through ? 0 : 40) + (e > 3 ? 4 : 0), y = h0 + h + 0.05, f: V3 = [x, h0, z], g: V3 = [lx, n.height[land], lz];
+        const cost = Math.hypot(x - u.x, z - u.z) / CELL + h * 3 + W.risk(x, z) * 3 + W.seen(c) * 4 + guards * 14 + (through ? 0 : 40) + (e > 3 ? 4 : 0) + (gap ? 10 * Math.max(0, CLEAR - Math.hypot(x - gap[0], z - gap[1])) : 0) + (falling.some(p => Math.hypot(p[0] - x - dx * D, p[2] - z - dz * D) < 1.2) ? 20 : 0), y = h0 + h + 0.05, f: V3 = [x, h0, z], g: V3 = [lx, n.height[land], lz];
         out.push({ foot: f, dx, dz, h, D, th: flat ? 0.02 : Math.atan2(h, D), a: c, b: land, cost, flat, via: flat ? [f, [x + dx * 0.2, h0 + 0.12, z + dz * 0.2], [lx - dx * 0.2, g[1] + 0.12, lz - dz * 0.2], g] : [f, [x + dx * (D - 0.08), y, z + dz * (D - 0.08)], [x + dx * (far + 0.3), y, z + dz * (far + 0.3)], g] });
       }
     }
     out.sort((p, q) => p.cost - q.cost); // only the best few are worth looking along the top of the wall for
-    return out.slice(0, 8).find(s => s.flat || (S.shots.sees(add(s.via[1], [0, 0.9, 0]), add(s.via[2], [0, 0.9, 0])) && S.shots.sees(add(s.foot, [-s.dx * 0.2, 1.2, -s.dz * 0.2]), add(s.via[1], [-s.dx * 0.25, 0.9, -s.dz * 0.25])))) ?? null;
+    const round = (s: Spot) => { const r = n.path(s.foot[0], s.foot[2], s.via[3][0], s.via[3][2], 0.4, 1, 7, { fear: 0, links: false }); return !r.ok || r.cost > Math.hypot(s.via[3][0] - s.foot[0], s.via[3][2] - s.foot[2]) / CELL + ROUND; };
+    return out.slice(0, 8).find(s => (!open || round(s)) && (s.flat || (S.shots.sees(add(s.via[1], [0, 0.9, 0]), add(s.via[2], [0, 0.9, 0])) && S.shots.sees(add(s.foot, [-s.dx * 0.2, 1.2, -s.dz * 0.2]), add(s.via[1], [-s.dx * 0.25, 0.9, -s.dz * 0.25]))))) ?? null;
+  }
+  /** The narrowest place on the way in that is open. They keep out of the crowd and the fight there. */
+  private hole(u: Person): [number, number] | null {
+    const n = this.sim.nav, B = this.sim.s.bell, r = n.path(u.x, u.z, B[0], B[2], 1.05, 1, 7, { fear: 0, links: false }), way = r.cells.filter(c => Math.hypot(n.x(c) - B[0], n.z(c) - B[2]) > 3), at = r.ok ? n.narrows(way, B[0], B[2], 99, 3.6) : null;
+    return at?.length ? [at.reduce((k, c) => k + n.x(c), 0) / at.length, at.reduce((k, c) => k + n.z(c), 0) / at.length] : null;
+  }
+  /** What rams and axes are about to bring down. No place for a ladder. */
+  private falling(): V3[] {
+    const S = this.sim, ids = [...this.us.list.filter(o => o.side === 'raid' && o.mem.job === 'chop').map(o => o.mem.piece as string), ...S.engines.list.filter(e => e.side === 'raid' && e.alive && e.course && e.course.phase !== 'done').map(e => e.course!.who)];
+    return ids.map(i => S.body(i)).filter((b): b is Body => !!b && !b.gone).map(b => S.pos(b));
   }
 }

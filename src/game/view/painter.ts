@@ -687,7 +687,7 @@ export class Painter {
         if (b.id.startsWith('ashlar-')) {
           const [,section,key] = b.id.split('-');
           pen.seed = hash(+section, +key);
-          pen.tint(blockTint.set(stoneColor(s.rec?.scenario.land === 'sea', +section, +key)), 1 - pen.wear * 0.56);
+          pen.tint(blockTint.set(stoneColor(s.rec?.scenario.land, +section, +key)), 1 - pen.wear * 0.56);
           (b.ring ? B.ringStone : this.crowns.has(b.id) && this.fitted.has('crenel') ? B.crenel : B.stone).put(M.compose(P,Q,S.set(...d)));
           break;
         }

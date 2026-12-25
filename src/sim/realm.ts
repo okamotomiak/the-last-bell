@@ -738,7 +738,8 @@ export class Realm {
     const ok = out.map(o => plus(b.home, rot(q, o))).filter(p => { const c = n.cell(p[0], p[2]); return c >= 0 && !n.blocked[1][c] && S.units.war.comp[c] === home; }); if (ok.length) return ok[k % ok.length]; const c = n.nearestFree(Math.max(0, n.cell(b.home[0], b.home[2] + d / 2 + 0.5)), 1); return [n.x(c), 0, n.z(c)];
   }
   private goIn(u: Person, b: Body) { u.mem.hidden = b.id; u.b.col.setEnabled(false); u.b.rb.setGravityScale(0, true); u.b.rb.setTranslation({ x: b.home[0], y: u.hh + u.r, z: b.home[2] }, true); u.b.rb.setLinvel(v([0, 0, 0]), true); this.sim.units.go(u, null); this.sim.units.note(u, 'hide', `Hiding in ${label(b.id)}`); }
-  comeOut(u: Person) { const b = this.sim.body(u.mem.hidden as string), at = b ? this.door(b, u.i) : [u.x, 0, u.z]; u.mem.hidden = null; u.mem.job = ''; u.b.col.setEnabled(true); u.b.rb.setGravityScale(1, true); this.put(u, at[0], at[2]); this.sim.units.note(u, 'guard', 'Coming out again'); }
+  /** Someone who died in there stays dead: what is left of them lies by the door, or is gone already. */
+  comeOut(u: Person) { const b = this.sim.body(u.mem.hidden as string); u.mem.hidden = null; u.mem.job = ''; if (u.b.gone) return; const at = b ? this.door(b, u.i) : [u.x, 0, u.z]; u.b.col.setEnabled(true); u.b.rb.setGravityScale(1, true); this.put(u, at[0], at[2]); if (u.state !== 'down') this.sim.units.note(u, 'guard', 'Coming out again'); }
   /** One worker for each thing to clear or mend. */
   private dispatch() {
     const S = this.sim, repairs = this.s.repairs!;

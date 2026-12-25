@@ -42,7 +42,12 @@ export interface PathOptions {
   shun?: boolean;
   /** Danger map to weigh instead of the raiders' one. */
   map?: Float32Array;
+  /** A place so crowded that they would have to wait: what a step onto each of its cells costs on top. */
+  crush?: Crush | null;
+  /** The ladder they have just put up themselves. They go over that one. */
+  own?: string;
 }
+export interface Crush { cells: Set<number>; each: number }
 /** What a blocker is made of, read from its id. */
 export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4, ENGINE = 5, HOUSE = 6;
 const matter = (id: string) => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer|pile|barracks)-/.test(id) ? HOUSE : OTHER);
@@ -213,7 +218,7 @@ export class Nav {
   steps: Uint16Array[] | null = null; get great() { return this.n > 45000; }
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
   path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
-    const { through, fear = 1, links = true, map = this.danger, y0, y1 } = opt, no = opt.shun && size < 3 ? this.shun : null;
+    const { through, fear = 1, links = true, map = this.danger, y0, y1, crush, own } = opt, no = opt.shun && size < 3 ? this.shun : null;
     let s = y0 === undefined ? this.cell(sx, sz) : this.node(sx, sz, y0);
     if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
     if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
@@ -307,9 +312,9 @@ export class Nav {
           } else if (di && dj && (!this.passable(c, this.lift(c, j * this.w + ni), size) || !this.passable(c, this.lift(c, nj * this.w + i), size))) continue;
           // per-raider preference: stable noise on coarse tiles so similar routes split the crowd
           const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791), noise = ((tile >>> 0) % 997) / 997;
-          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[mb] * 0.5 + map[mb] * fear + (this.height[m] !== this.height[c] && !t ? this.height[m] > this.height[c] + STEP ? OVER : 0.6 : 0)) + t);
+          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[mb] * 0.5 + map[mb] * fear + (crush?.cells.has(mb) ? crush.each : 0) + (this.height[m] !== this.height[c] && !t ? this.height[m] > this.height[c] + STEP ? OVER : 0.6 : 0)) + t);
         }
-      if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.cost + (l.queue ?? 0) * WAIT);
+      if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.id === own ? 1 : l.cost + (l.queue ?? 0) * WAIT);
     }
     const end = goal < 0 ? best : goal, cells: number[] = [], breach: string[] = [];
     for (let c = end; c >= 0; c = this.from[c]) cells.push(c);

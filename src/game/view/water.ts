@@ -1,7 +1,7 @@
 // One plane and reflection pass per world. All movement here is visual.
 import { clouds } from './skylight.js';
 import { riverShader } from './river.ts';
-import { offshore } from '../coast.ts';
+import { iceFront, offshore } from '../coast.ts';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -33,7 +33,7 @@ export function banksOf(moats: Rect[]) {
 export type WaterQuality = 'low' | 'medium' | 'high';
 
 function surface(s: Scenario, banks: Bank[], quality: WaterQuality) {
-  const sea = s.land === 'sea';
+  const ice = s.land === 'ice', sea = s.land === 'sea' || ice;
   const parts = (sea ? [{ x0: -260, x1: 260, z0: -260, z1: 110 }] : s.moats!).map(m => {
     const w = m.x1 - m.x0, d = m.z1 - m.z0;
     const level = quality === 'high' ? 1 : quality === 'medium' ? .6 : .25;
@@ -46,6 +46,12 @@ function surface(s: Scenario, banks: Bank[], quality: WaterQuality) {
         const u = p.getX(i) / 260, v = (75 - p.getY(i)) / 185;
         const x = u * (76 + 184 * u ** 6), z = -11 + v * (78 + (v < 0 ? 171 : 43) * v ** 6);
         p.setXY(i, x, -z);
+        if (ice) {
+          // The canals and the bay share one plane. Between the quays the water is always deep and never breaks.
+          const canal = Math.max(...s.moats!.map(m => Math.min(x - m.x0, m.x1 - x, z - m.z0, m.z1 - z)));
+          edge[i] = canal > -.6 ? 2.4 + Math.max(0, canal) : z - iceFront(x);
+          continue;
+        }
         edge[i] = offshore(s.yard, x, z);
         continue;
       }
@@ -249,6 +255,10 @@ const fragmentShader = /* glsl */ `
       bed = mix(vec3(.126,.211,.139),vec3(.018,.067,.078),depth);
       bed *= mix(.58,1.,smoothstep(.0,.17,shore));
     #endif
+    #ifdef ICE
+      // milky green in the canals and along the ice, deep blue out in the bay
+      bed = mix(vec3(.022,.24,.27),vec3(.006,.035,.085),smoothstep(3.,13.,shore));
+    #endif
     bed *= light*(.9+.16*peak+.18*swell)*mix(.55,1.,shade);
     #ifndef SIMPLE
       float caustic = 1.-smoothstep(.0,.06,abs(layer.b+detail.b-1.21));
@@ -284,7 +294,7 @@ type Lighting = Pick<World['sky'], 'mid' | 'low' | 'power' | 'light' | 'sun'>;
 /** Both render paths use local XY with Z up, the plane expected by Reflector.
  * Only the shared shoreline attribute changes units (atlas bed depth vs bank distance). */
 export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'moat' | 'atlas',
-  sky: Lighting, quality: WaterQuality, time = { value: 0 }, mill = false) {
+  sky: Lighting, quality: WaterQuality, time = { value: 0 }, mill = false, ice = false) {
   const atlas = kind === 'atlas', high = quality === 'high', river = kind === 'river' || atlas;
   const program = river ? riverShader(impactRipples) : { vertexShader, fragmentShader };
   const shader = { name: river ? 'LakeRiverWater' : 'KingsbellWater', ...program, uniforms: {
@@ -302,6 +312,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
   if (quality === 'low') mat.defines.SIMPLE = 1;
   else if (!atlas) mat.defines.MIRROR = 1;
   if (kind === 'sea') mat.defines.SEA = 1;
+  if (ice) mat.defines.ICE = 1;
   if (river) {
     Object.assign(mat.uniforms, T.UniformsUtils.clone(T.ShaderLib.standard.uniforms));
     // The Millford defence faces upstream on the west road. Greywater
@@ -414,6 +425,6 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
 }
 
 export function waterSurface(s: Scenario, banks: Bank[], sky: Lighting, quality: WaterQuality) {
-  return waterMesh(surface(s, banks, quality), s.land === 'sea' ? 'sea' : s.convoy ? 'river' : 'moat',
-    sky, quality, undefined, s.id === 'edrun-mill');
+  return waterMesh(surface(s, banks, quality), s.land === 'sea' || s.land === 'ice' ? 'sea' : s.convoy ? 'river' : 'moat',
+    sky, quality, undefined, s.id === 'edrun-mill', s.land === 'ice');
 }

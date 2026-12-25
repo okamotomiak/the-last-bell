@@ -17,7 +17,7 @@ function noiseTexture() {
   return t;
 }
 export const uniforms = {
-  uN: { value: noiseTexture() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector3(0.3, 0, 0.1) }, uWet: { value: 0 }, uLamp: { value: 1 },
+  uN: { value: noiseTexture() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector3(0.3, 0, 0.1) }, uWet: { value: 0 }, /** 1 where every stone is a block of ice */ uIce: { value: 0 }, uLamp: { value: 1 },
 };
 /** Parts of a building carry -(stage + 2 * loss) in aS.w, and the building says how far along it is as bite = progress - 200.
  * A part drops into place at its stage. Loss 1 to 9 means it falls off past that many tenths of wear, 10 means it only stands while work goes on. */
@@ -75,11 +75,40 @@ vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS; vA = iA; vB = iB; vLN = norma
 vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
 vWY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;`;
 const FRAG_HEAD = /* glsl */ `
-uniform highp sampler3D uN; uniform float uTime, uWet, uLamp;
+uniform highp sampler3D uN; uniform float uTime, uWet, uLamp, uIce;
 varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
 float fRough, fMetal; vec3 fGlow;
 float bayer(vec2 p) { vec2 q = floor(mod(p, 4.0)); vec2 a = mod(q, 2.0), b = floor(q * 0.5); return (4.0 * (2.0 * abs(a.x - a.y) + a.y) + 2.0 * abs(b.x - b.y) + b.y + 0.5) / 16.0; }
 #include <common>`;
+// Clear blue ice with milky clouds and white cracks inside, and snow on whatever faces up. s is 2 for cut blocks, 7 for the glacier.
+const ICE = /* glsl */ `
+    float value = dot(c, vec3(.3, .59, .11)), up = vWN.y;
+    float fine = texture(uN, P * .75 + seed).r, cloud = texture(uN, P * .042 + seed * 2.).r;
+    float seam = texture(uN, P * vec3(.09, .06, .09) + seed + .5).r + (fine - .5) * .035;
+    float crack = 1. - smoothstep(.0, .012 + .05 * wear, abs(seam - .5));
+    #ifdef FLAT_SHADED
+      vec3 facing = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+    #else
+      vec3 facing = normalize(vNormal);
+    #endif
+    float rim = pow(1. - abs(dot(facing, normalize(vViewPosition))), 3.);
+    float hue = clamp(2.2 * (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) - .75, 0., 1.);
+    vec3 dye = c;
+    if (s == 7.) {
+      // melt water runs down a cliff, so its bands are upright
+      float flute = texture(uN, vec3(P.x * .17, P.y * .012, P.z * .17)).r, band = texture(uN, vec3(P.xz * .012, P.y * .075)).r;
+      c = mix(vec3(.012, .19, .40), vec3(.27, .68, .88), clamp(1.25 * flute * (.5 + .8 * band) + .7 * (value - .45), 0., 1.));
+      c = mix(c, vec3(.74, .90, .97), .42 * smoothstep(.68, .86, flute + .16 * fine));
+    } else {
+      c = mix(vec3(.05, .25, .43), vec3(.47, .70, .84), clamp(1.15 * value + .42 * (cloud - .5) + .3 * (n - .5), 0., 1.));
+      c = mix(c, vec3(.86, .94, .98), .35 * smoothstep(.58, .82, n));
+      c = mix(c, dye * (.8 + .5 * cloud + .3 * n), hue);
+    }
+    c = mix(c, vec3(.88, .96, 1.), crack * (.3 + .55 * min(1., wear * 2.)));
+    c += vec3(.10, .20, .25) * rim;
+    float laid = smoothstep(.62, .86, up + (n - .5) * .3);
+    c = mix(c, vec3(.80, .87, .93) * (.93 + .12 * fine), laid * (s == 7. ? .96 : .72));
+    fRough = mix(.2 + .32 * n, .95, laid);`;
 const FRAG = /* glsl */ `
 if (vBuild < 0.) discard;
 if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
@@ -90,6 +119,9 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   #endif
   vec3 P = vLocal; float s = floor(vS.x + .5), seed = vA.z, wear = vA.x; fRough = 0.92; fMetal = 0.0; fGlow = vec3(0.0);
   float n = texture(uN, P * 0.11 + seed).r;
+  bool ice = uIce > .5 && (s == 2. || s == 7.);
+  if (ice) {${ICE}
+  } else
   if (s == 1. || s == 13.) {
     vec3 Q = vS.y < 0.5 ? P.yzx : vS.y < 1.5 ? P.zxy : P.xyz, N = vS.y < 0.5 ? vLN.yzx : vS.y < 1.5 ? vLN.zxy : vLN.xyz;
     float g = texture(uN, vec3(Q.xy * 0.8, Q.z * 0.045) + seed).r, h = texture(uN, vec3(Q.xy * 0.3, Q.z * 0.03) + seed * 1.7).r;
@@ -138,10 +170,24 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     fRough = 1.0;
   } else if (s < 0.5) c *= 0.86 + 0.2 * n;
   #ifndef LB_MODEL
+  vec3 bare = c;
   ${FIELD_COLOR}
+  if (uIce > .5) {
+    // the pictures of rock and turf only lend their relief here, not their brown and green
+    const vec3 luma = vec3(.3, .59, .11);
+    if (ice) c = bare * clamp(mix(1., dot(c, luma) / max(.02, dot(bare, luma)), .55), .6, 1.25);
+    if (s == 10.) {
+      // blue shade in the hollows, and crevasses in the open ice
+      float open = max(smoothstep(20., 30., abs(P.x)), smoothstep(-40., -62., P.z)), veil = texture(uN, vec3(P.xz * .09, .4)).r, fine = texture(uN, vec3(P.xz * .6, .7)).r;
+      float way = texture(uN, vec3(P.xz * .0031, .3)).r + .035 * (texture(uN, vec3(P.xz * .03, .6)).r - .5) + .008 * (fine - .5);
+      float gap = (1. - smoothstep(.002, .0085, abs(way - .5))) * smoothstep(.44, .54, texture(uN, vec3(P.xz * .006, .85)).r) * open;
+      c = mix(vec3(.50, .69, .86), vec3(.84, .92, .985), clamp(1.5 * dot(bare, luma) - .32 + .3 * (veil - .5) + .12 * (fine - .5), 0., 1.));
+      c = mix(c, vec3(.02, .27, .47), .92 * gap);
+    }
+  }
   #endif
   c *= 0.74 + 0.26 * smoothstep(-0.05, 0.5, vWY);
-  if (s == 18. || s == 7.) {
+  if (!ice && (s == 18. || s == 7.)) {
     float ledge = smoothstep(.04,.78, vWN.y);
     float seam = texture(uN, P * vec3(.54,.62,.54)).r;
     float lichen = texture(uN, P * 2.61).r;
@@ -218,6 +264,7 @@ if (vS.x < .5) {
     roughnessFactor = .71+.12*grain;
   }
 } else if (abs(vS.x-1.) < .5) roughnessFactor = min(roughnessFactor,.81);
+if (uIce > .5 && abs(vS.x-2.) < .5) roughnessFactor = fRough;
 roughnessFactor *= 1.0-uWet*.39;
 `;
 // Textured meshes use the same shader effects as procedural pieces. Keep the

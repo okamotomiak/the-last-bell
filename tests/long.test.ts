@@ -46,6 +46,14 @@ test('a burning building stops paying and is gone in the end', () => {
 test('villagers hide while raiders are in and come out after', () => {
   const s = fresh(); run(s, 3); const u = s.units.recruit('footman', 4, -3); run(s, 6); assert.ok(s.realm!.hiding); assert.ok(s.realm!.villagers.some(v => v.mem.hidden || v.state === 'hide')); s.units.hurt(u, 99, 'guard-1', 'Struck', 'blow'); run(s, 9); assert.ok(!s.realm!.hiding); assert.ok(s.realm!.villagers.every(v => !v.mem.hidden)); s.free();
 });
+test('a villager who dies in hiding stays dead when the building is damaged, falls or is sold', () => {
+  for (const wait of [1, 400]) for (const end of ['damaged', 'falls', 'sold']) { // still lying there, and long since taken away
+    const s = fresh(); run(s, 3); s.units.recruit('footman', 4, -3); let i = 0; while (!s.realm!.villagers.some(v => v.mem.hidden) && i++ < 15 * HZ) s.step();
+    const u = s.realm!.villagers.find(v => v.mem.hidden)!, b = s.body(u.mem.hidden as string)!, why = `${end} after ${wait}`; s.units.hurt(u, 99, 'catapult-1', 'Cut by stone chips', 'blow'); for (let k = 0; k < wait; k++) s.step(); assert.equal(u.b.gone, wait > 300, why);
+    if (end === 'sold') s.command({ type: 'sell', id: b.id }); else s.damage(b, end === 'falls' ? 1 : 0.7, 'footman-1', 'Chopped'); run(s, 0.5);
+    assert.equal(u.state, 'down', why); assert.ok(!u.mem.hidden, why); assert.equal(b.gone, end !== 'damaged', why); s.free();
+  }
+});
 test('saving and carrying on keeps the village, and names are never used twice', () => {
   const s = fresh(); run(s, 2); put(s, [piece('farm-1', -8, -3), piece('post-1', 0, 3)]); run(s, 20); const r = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } }))), t = new Simulation(RAPIER, r.blueprint, longScenario(r.village)); run(t, 1);
   assert.ok(t.body('farm-1') && t.body('post-1') && t.units.find('guard-1')); for (const g of GOODS) assert.ok(Math.abs(t.realm!.s.stock[g] - s.realm!.s.stock[g]) < 3, g); assert.equal(t.realm!.people, s.realm!.people); assert.ok(Math.abs(t.realm!.s.next - s.realm!.s.next) < 1.5);

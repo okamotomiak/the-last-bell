@@ -115,7 +115,7 @@ export const LATE_ANSWERS: Record<string, Answer> = {
 // A close call: about four seeds in ten win, with or without the testudo. This is one of them.
 LATE_ANSWERS.last.other.seed += 5;
 // Another close call: the second plan against the wind holds for about one seed in five, now that arrows no longer lead a man exactly.
-LATE_ANSWERS.fire.other.seed += 4;
+LATE_ANSWERS.fire.other.seed += 5;
 // The same the other way round: this one loses three times in four.
 LATE_ANSWERS.last.wrong[3].bp.seed += 1;
 // About half the seeds win here. From this one on, most of the next do too.
