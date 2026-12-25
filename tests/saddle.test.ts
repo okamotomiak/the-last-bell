@@ -42,9 +42,17 @@ test('they come at a gallop from beyond the map, behind the raiders, and one lan
 test('when it is over they ride off the way they came, past the edge of the yard', () => {
   const g = stage(null, [['guard', 0, -7]], { calls: { horn: 1 } }); try { g.us.recruit('footman', 0, 4); g.us.recruit('footman', 6, 6).mem.hidden = 1; /* or the battle is over */ g.s.command(HORN); let far = 0; assert.ok(g.step(40 * HZ, () => { const c = g.of('reliefCavalry'); if (g.s.tick > 700) for (const u of c) far = Math.max(far, u.z); return g.s.tick > 300 && !c.length; }), g.told()); assert.ok(far > g.s.s.yard.z1 + 12, `${far}`); } finally { g.free(); }
 });
-test('with every way in walled off the horn is refused and not used up', () => {
-  const bp = D('timber', stones(4), 'mortar') as Blueprint, g = stage(bp, [['guard', 0, -5]], { calls: { horn: 1 } }); try {
-    const n = g.s.nav, was = n.path.bind(n); n.path = ((...a: Parameters<typeof was>) => ({ ...was(...a), ok: false })) as typeof n.path; g.s.command(HORN); g.step(60); assert.equal(g.of('reliefCavalry').length, 0); assert.equal(g.us.calls.horn, 0); assert.ok(g.said(/Every way in is blocked/)); n.path = was; g.s.command(HORN); g.step(60); assert.ok(g.of('reliefCavalry').length > 0);
+test('with the far edge shut the horn is refused and not used up', () => {
+  const g = stage(null, [['guard', 0, -5]], { calls: { horn: 1 } }); try {
+    g.us.recruit('footman', 0, 4); const n = g.s.nav, y = g.s.s.yard, edge = Array.from({ length: n.w }, (_, i) => n.cell(y.x0 + (i + .5) * .25, y.z1 - .7)), was = edge.map(c => n.blocked[1][c]);
+    for (const c of edge) n.blocked[1][c] = 1; g.s.command(HORN); g.step(2); assert.equal(g.of('reliefCavalry').length, 0); assert.equal(g.us.calls.horn, 0); assert.ok(g.said(/Every way in is blocked/));
+    edge.forEach((c, i) => { n.blocked[1][c] = was[i]; }); g.s.command(HORN); g.step(2); assert.equal(g.of('reliefCavalry').length, RELIEF.knights);
+  } finally { g.free(); }
+});
+test('where three abreast do not fit they still come from behind, one after another', () => {
+  const g = stage(null, [['guard', 0, -5]], { calls: { horn: 1 } }); try {
+    g.us.recruit('footman', 0, 4); const n = g.s.nav, y = g.s.s.yard; for (let i = 0; i < n.w; i++) { const x = y.x0 + (i + .5) * .25; if (Math.abs(x - 2) > .8) n.blocked[1][n.cell(x, y.z1 - .7)] = 1; }
+    g.s.command(HORN); g.step(2); const team = g.of('reliefCavalry'); assert.equal(team.length, RELIEF.knights); assert.ok(team.every(u => Math.abs(u.x - 2) < 1.2 && u.z > y.z1 + 15), g.told());
   } finally { g.free(); }
 });
 

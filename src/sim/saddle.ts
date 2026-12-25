@@ -20,7 +20,7 @@ export const SEAT = { bayHorse: .56, warhorse: .68, griffin: .72 } as const;
 export const saved = (u: Person) => !isMount(u.type) && !u.mem.flock && !(u.mem.ride && u.mem.post !== undefined && u.mem.post !== null);
 /** Codes on a rider that mean something else on foot. */
 export const SEATED = { ride: ANIM.leap, lance: ANIM.wall } as const;
-export const RELIEF = { knights: 6, apart: 26, waits: 12 * HZ, stays: 8 * HZ, /** metres beyond the open end of the yard they set off from, and between two abreast */ out: 22, wide: 2.6 } as const;
+export const RELIEF = { knights: 6, stays: 8 * HZ, /** metres beyond the open end of the yard they set off from, and between two abreast */ out: 22, wide: 2.6 } as const;
 /** How much faster than its trot a warhorse goes with the lance down. */
 const GALLOP = 2.1;
 const TURN: Record<string, number> = { bayHorse: .055, warhorse: .045, griffin: .06 };
@@ -210,20 +210,36 @@ export type Call = 'horn' | 'eagle';
 export function call(us: Units, who: Call, paid = false): boolean {
   const S = us.sim, left = paid ? 1 : (S.s.calls?.[who] ?? 0) - us.calls[who], at = S.pos(S.bell); if (left <= 0) return false;
   if (who === 'eagle') { if (us.list.some(o => o.type === 'giantEagle' && able(o))) return false; us.calls.eagle++; const y = S.s.yard, B = S.s.bell; for (const x of [2, -2]) { const u = us.summon('giantEagle', clamp(B[0] + x, y.x0 + 1, y.x1 - 1), 7, y.z0 + .6); u.nerve = Infinity; soar(us, u, [B[0] + x / 2, 7, B[2]]); } S.emit('order', 'bell', 'Two giant eagles answer the call', at, { other: 'eagle' }); return true; }
-  if (us.relief) return false; const n = S.nav, Y = S.s.yard, raid = us.list.filter(o => o.side === 'raid' && able(o) && !o.mem.ride), e = S.s.entry, to = raid.length ? raid.reduce((a, o) => [a[0] + o.x / raid.length, a[1] + o.z / raid.length], [0, 0]) : [(e.x0 + e.x1) / 2, e.z0]; let best = 1e9, pick: [number, number] | undefined;
-  // from behind the raiders if the way in is open: that end of every yard runs on into flat country, so they are at full gallop when they get here
-  const lane = [0, 1.5, -1.5, 3, -3].map(k => S.s.bell[0] + k).filter(x => [-1, 0, 1].every(k => { const c = n.cell(x + k * RELIEF.wide, Y.z1 - .7); return c >= 0 && !n.blocked[1][c]; }) && n.path(x, Y.z1 - .7, to[0], to[1], 1.6, 1, 1, { links: false }).ok).sort((a, b) => Math.abs(a - to[0]) - Math.abs(b - to[0]))[0];
-  if (lane !== undefined) { us.calls.horn++; us.relief = { x: lane, z: Y.z1 + RELIEF.out, left: RELIEF.knights, next: S.tick, until: S.tick + RELIEF.waits }; S.emit('order', 'bell', 'The horn sounds. Relief knights are riding in from behind them', at, { other: 'horn' }); return true; }
-  // otherwise on a flank, with room for a run at them if there is any
-  for (const near of [7, 3]) if (!pick) for (const x of [Y.x0 + .7, Y.x1 - .7]) for (let z = Math.min(e.z0, Y.z1 - 1); z > S.s.bell[2]; z -= 1.5) { const c = n.cell(x, z); if (c < 0 || n.blocked[1][c] || raid.some(o => Math.hypot(o.x - x, o.z - z) < near)) continue; const r = n.path(x, z, to[0], to[1], 1.6, 1, 1, { links: false }); if (r.ok && r.cost < best) { best = r.cost; pick = [x, z]; } }
-  if (!pick) { S.emit('noway', 'bell', 'Every way in is blocked. The relief knights cannot ride in', at); return false; }
-  us.calls.horn++; us.relief = { x: pick[0], z: pick[1], left: RELIEF.knights, next: S.tick, until: S.tick + RELIEF.waits }; S.emit('order', 'bell', `The horn sounds. Relief knights on the ${pick[0] < (Y.x0 + Y.x1) / 2 ? 'left' : 'right'} flank`, at, { other: 'horn' }); return true;
+  if (us.relief) return false;
+  // Always from behind the raiders: that end of every yard runs on into flat country, so they are at full gallop when they get here
+  const from = lane(us); if (typeof from === 'string') { S.emit('noway', 'bell', from, at); return false; }
+  us.calls.horn++; us.relief = { x: from.x, z: S.s.yard.z1 + RELIEF.out, abreast: from.abreast, left: RELIEF.knights }; S.emit('order', 'bell', 'The horn sounds. Relief knights are riding in from behind them', at, { other: 'horn' }); return true;
 }
-/** Two ranks of three from beyond the yard. On a flank one after another, each only when the last has cleared the way in. */
+/** Where on the far edge of the yard they can ride in and get at somebody, three abreast or else in single file. The reason if there is no such place. */
+function lane(us: Units): { x: number; abreast: 1 | 3 } | string {
+  const S = us.sim, n = S.nav, Y = S.s.yard, e = S.s.entry, edge = Y.z1 - .7, raid = us.list.filter(o => o.side === 'raid' && able(o) && !o.mem.ride && !o.mem.hidden);
+  const to = raid.length ? raid.reduce((a, o) => a + o.x / raid.length, 0) : (e.x0 + e.x1) / 2, comp = new Int32Array(n.n * 2); n.regions(comp, 1, null);
+  const grounds = new Set(raid.map(o => { const c = n.node(o.x, o.z, us.feet(o)); return c < 0 ? 0 : comp[c] || comp[n.nearestFree(c, 1)]; }).filter(Boolean)), beyond = raid.some(o => o.z > edge);
+  // engines and wrecks stand beyond the edge too, where there is no grid to go by
+  const parked = S.bodies.filter(b => !b.gone && b.kind === 'engine').map(b => ({ p: S.pos(b), r: Math.hypot(b.dims[0], b.dims[2]) / 2 })).filter(o => o.p[2] + o.r > edge);
+  const clear = (x: number) => { const c = n.cell(x, edge); return c >= 0 && !n.blocked[1][c] && !parked.some(o => Math.abs(o.p[0] - x) < o.r + .8); };
+  let open = false;
+  for (const abreast of [3, 1] as const) {
+    const side = abreast === 3 ? RELIEF.wide : 0, all: { x: number; off: number }[] = [];
+    for (let x = Y.x0 + .75 + side; x <= Y.x1 - .75 - side; x += .5) {
+      if (![-side, 0, side].every(d => clear(x + d))) continue; open = true; const c = n.cell(x, edge);
+      if (raid.length && !beyond && !grounds.has(comp[c])) continue;
+      all.push({ x, off: Math.abs(x - to) + (x < e.x0 || x > e.x1 ? 100 : 0) }); // where the raiders come in there is always a road
+    }
+    if (all.length) return { x: all.sort((a, b) => a.off - b.off)[0].x, abreast };
+  }
+  return open ? 'The raiders are where no horse can follow. The relief knights wait for another call' : 'Every way in is blocked. The relief knights cannot ride in';
+}
+/** All six set off at once from beyond the yard: two ranks of three, or one behind another where the way in is narrow. */
 export function ridingIn(us: Units) {
-  const r = us.relief, S = us.sim; if (!r) return; if (!r.left || S.tick > r.until) { if (r.left) S.emit('noway', 'bell', `${r.left} relief knights could not get in`, [r.x, 0, r.z]); us.relief = undefined; return; }
-  if (S.tick < r.next || us.list.filter(o => o.side === 'home' && !o.b.gone && o.state !== 'down').length > 150) return;
-  if (r.z > S.s.yard.z1) { while (r.left) { const k = RELIEF.knights - r.left--, x = r.x + (k % 3 - 1) * RELIEF.wide, z = r.z + (k % 3 === 1 ? 0 : 1.6) + (k > 2 ? 5.5 : 0), u = us.summon('reliefCavalry', x, 0, z, 180); u.mem.called = 1; u.mem.sx = r.x; u.mem.sz = r.z; u.nerve = Infinity; } us.relief = undefined; return; }
-  const c = S.nav.cell(r.x, r.z); if (c < 0 || S.nav.blocked[1][c] || us.list.some(o => !o.b.gone && o.state !== 'down' && Math.hypot(o.x - r.x, o.z - r.z) < 1.5)) return;
-  const u = us.summon('reliefCavalry', r.x, 0, r.z, r.x < (S.s.yard.x0 + S.s.yard.x1) / 2 ? 90 : -90); u.mem.called = 1; u.mem.sx = r.x; u.mem.sz = r.z; u.nerve = Infinity; r.left--; r.next = S.tick + RELIEF.apart; r.until = S.tick + RELIEF.waits;
+  // one who lost his horse walks back to the edge when it is over, and leaves there like the rest
+  const S = us.sim; if (S.tick % 30 === 0 && S.tick > us.lastArrival) for (const u of us.list) if (u.type === 'reliefCavalry' && u.mem.called && u.mem.sx !== undefined && !mountOf(us, u) && able(u) && u.z > S.s.yard.z1 - 1.8 && !enemies(us, u).length) S.later(() => S.remove(u.b));
+  const r = us.relief; if (!r || us.list.filter(o => o.side === 'home' && !o.b.gone && o.state !== 'down').length > 150) return;
+  for (let k = 0; k < r.left; k++) { const file = r.abreast === 1, x = file ? r.x : r.x + (k % 3 - 1) * RELIEF.wide, z = r.z + (file ? k * 3.4 : (k % 3 === 1 ? 0 : 1.6) + (k > 2 ? 5.5 : 0)), u = us.summon('reliefCavalry', x, 0, z, 180); u.mem.called = 1; u.mem.sx = r.x; u.mem.sz = r.z; u.nerve = Infinity; }
+  us.relief = undefined;
 }
