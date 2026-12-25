@@ -195,7 +195,7 @@ export const SPEC: Record<Kind, Spec> = {
   ballista: { size: [0.9, 0.9, 1.3], cost: 30, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
   mangonel: { size: [1.1, 0.9, 1.6], cost: 39, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
   rocks: { size: [0.8, 0.45, 0.8], cost: 14, name: 'Rock pile', pitch: 0.9, mat: 'engine', shape: 'engine', blurb: 'Eight rocks for a guard to tip over the edge.' },
-  caltrops: { size: [1.6, 0.06, 1.2], cost: 8, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes. They stop a footman in one step and slow the rest.' },
+  caltrops: { size: [1.6, 0.06, 1.2], cost: 10, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes. They stop a footman in one step and slow the rest.' },
   pit: { size: [1.2, 0.06, 1.2], cost: 16, name: 'Covered pit', pitch: 1.25, mat: 'trap', shape: 'trap', blurb: 'Swallows the first two to step on it.' },
   snare: { size: [0.6, 0.06, 0.6], cost: 6, name: 'Snare', pitch: 0.7, mat: 'trap', shape: 'trap', blurb: 'Holds one raider fast for eight seconds.' },
   oil: { size: [1.8, 0.06, 1.8], cost: 14, name: 'Oil', pitch: 1.85, mat: 'trap', shape: 'trap', blurb: 'Slippery. A fire arrow sets it alight.' },
@@ -236,7 +236,7 @@ export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';
 // Survival ground traps use the ordinary repair ledger. Full depletion
 // reaches the half-price repair cap. Partial uses cost a share of that cap.
-export const trapCapacity = (kind: Kind) => kind === 'caltrops' ? 10 : kind === 'pit' ? 2 : kind === 'snare' || kind === 'oil' ? 1 : 0;
+export const trapCapacity = (kind: Kind) => kind === 'caltrops' ? 5 : kind === 'pit' ? 2 : kind === 'snare' || kind === 'oil' ? 1 : 0;
 export const trapDepletion = (p: Piece) => {
   const capacity = trapCapacity(p.kind);
   return capacity ? Math.round(Math.min(1, (p.wear ?? 0) * 2) * capacity) / capacity : 0;

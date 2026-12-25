@@ -347,13 +347,13 @@ piece('engines', 'rocks', [['Rocks', String(ROCKS.n)], ['Each', kg(ROCKS.mass)],
 // ---- traps ----
 const lay = (name: string) => `Pick ${name} and point at open ground. Traps can go outside the build area, anywhere up to where the raiders come in.`;
 const unlit = 'Only raiders set it off. Your own people can cross it.';
-piece('traps', 'caltrops', [['Wound', '1 hit each'], ['Slows to', '40% speed'], ['Wears out after', '10 raiders']], {
+piece('traps', 'caltrops', [['Wound', '1 hit, once per raider'], ['Slows to', '40% speed'], ['Wears out after', '5 raiders']], {
   what: 'A scatter of iron spikes. However one falls, a point sticks up.',
-  how: ['Each raider who walks in is pricked once and slows to less than half speed for as long as he is on the spikes. A wounded foot then leaves him limping.', 'They seldom kill. They hold people still in front of your archers.'],
+  how: ['The first patch a raider steps on hurts his foot and leaves him limping. Every patch slows him to less than half speed while he is on it, but no other patch wounds him again.', 'They seldom kill, however many you lay. They hold people still in front of your archers.'],
   steps: [lay('Caltrops'), 'Look where the raiders will walk and cover the whole way. They go round if there is room.', 'Put archers where they can see the spot.'],
   good: ['Slowing a rush', 'The ground in front of a gate', 'Making archers count twice'],
   bad: ['Room to walk round, once they have seen it', 'Rams and towers roll straight over'],
-  uses: { label: 'Holds 10', note: 'Ten raiders use up the spikes. In Survival, unused spikes carry over. Repair replaces missing spikes for up to 4 credits.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],
+  uses: { label: 'Holds 5', note: 'Five raiders use up the spikes. In Survival, unused spikes carry over. Repair replaces missing spikes for up to 5 credits.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],
   know: { text: 'Archaeologists at Jamestown in Virginia have dug up seven iron caltrops from the early 1600s. Settlers had carried the old trap across the Atlantic.', source: 'Historic Jamestowne', url: 'https://historicjamestowne.org/collections/artifacts/caltrops/' },
 });
 piece('traps', 'pit', [['Wound', 'Out of the fight'], ['Holds', '2 raiders']], {
