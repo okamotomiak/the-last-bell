@@ -95,7 +95,7 @@ const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
 export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
-  readonly bears=new BearCombat(); readonly duels=new BearDuels(); readonly packs=new PackFights(); private skies=new SkyDuels();
+  readonly bears=new BearCombat(); readonly duels=new BearDuels(); readonly packs=new PackFights(); readonly skies=new SkyDuels();
   /** calls already used, and knights still on their way in */ calls = { horn: 0, eagle: 0 }; relief?: { x: number; z: number; left: number; next: number; until: number }; get lastArrival() { return this.lastWave; }
   horde?: Horde; saps = new Saps(this); testudos = new Testudos(this); ranks = new Formations(this);
   private captains: Person[] = [];

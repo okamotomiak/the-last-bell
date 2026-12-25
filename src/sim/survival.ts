@@ -431,7 +431,7 @@ export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string 
     loose: missingTies(after, s.loose ?? [], s.map) }, q.credits);
 }
 
-/** One battle's help each: six relief knights, or the eagle. The price, and the wave they can first be had for. */
+/** One battle's help each: six relief knights, or two eagles. The price, and the wave they can first be had for. */
 /** The horn brings six mounted knights, so it costs what six knights do. */
 export const CALLS: Record<Call, { price: number; from: number; name: string }> = { horn: { price: 180, from: 6, name: 'Relief horn' }, eagle: { price: 40, from: 5, name: 'Eagle call' } };
 /** Pays for a call, or takes the money back as long as it has not been used. */

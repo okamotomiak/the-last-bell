@@ -154,7 +154,7 @@ export interface Scenario {
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
   bell: V3; ring: number; markY: number; // bell = ground point under the bell
   groups: Group<Fighter>[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
-  /** Help that can be sent for, and how many times: six relief knights, or the giant eagle. */
+  /** Help that can be sent for, and how many times: six relief knights, or two giant eagles. */
   calls?: { horn?: number; eagle?: number };
   /** set to false when driving every raider off should not end the run early */
   repel?: boolean;

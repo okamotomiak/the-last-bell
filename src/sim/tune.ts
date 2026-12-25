@@ -81,7 +81,7 @@ export interface Shot { id: number; by: string; side: Side; born: number; end: n
 // Optional replay cues only. No new combat events in the player's log.
 export interface Exchange {
   bear?: 'rush'|'maul'|'rescue'|'release' | /** two beasts against each other, see bearDuel.ts and skyDuel.ts */ 'duel'|'blow'|'part'; start?:number;
-  /** One beat of such a fight: the row of the long one it comes in at, and how the ground of that lies. pos is where its origin is, `from` plays the first of the two. */ beat?: { at: number; yaw: number; /** of a fight with a warg */ warg?: true; /** and it is a dog that fights it, no bear */ dog?: true; /** one of a pack of dogs round a beast, see packFight.ts: which place in it `from` has. `to` is the beast */ pack?: number; /** and that is a troll or a siege giant */ hulk?: 'troll' | 'giant' };
+  /** One beat of such a fight: the row of the long one it comes in at, and how the ground of that lies. pos is where its origin is, `from` plays the first of the two. */ beat?: { at: number; yaw: number; /** `from` is the first (0) or the second (2) of two eagles against a wyvern, see skyDuel.ts */ pair?: 0 | 2; /** of a fight with a warg */ warg?: true; /** and it is a dog that fights it, no bear */ dog?: true; /** one of a pack of dogs round a beast, see packFight.ts: which place in it `from` has. `to` is the beast */ pack?: number; /** and that is a troll or a siege giant */ hulk?: 'troll' | 'giant' };
   tick: number; from: number; to: number;
   bash: boolean;
   result: 'windup' | 'hit' | 'block' | 'parry' | 'evade' | 'chop' | 'grapple';
