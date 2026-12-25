@@ -32,8 +32,8 @@ export function footing(us: Units, u: Person, x: number, z: number, from: number
   return us.list.some(o => o !== u && o.mem.ride !== u.id && !o.b.gone && o.state !== 'down' && !(u.type === 'griffin' && o.side !== u.side && o.mass < u.mass) && Math.abs(us.feet(o) - h.y) < 1.4 && Math.hypot(o.x - x, o.z - z) < alone) ? null : h.y;
 }
 /** Comes down at a spot. True once it stands there; the spot is looked at again on the way, and `null` says it is no longer any good. */
-export function down(us: Units, u: Person, at: V3, r = .55): boolean | null {
-  const d = soar(us, u, [at[0], at[1] + middle(u), at[2]], true); if (d < 2.6 && (us.sim.tick + u.i) % 6 === 0 && footing(us, u, at[0], at[2], at[1] + 1.2, r) === null) return null;
+export function down(us: Units, u: Person, at: V3, r = .55, alone = r + .7): boolean | null {
+  const d = soar(us, u, [at[0], at[1] + middle(u), at[2]], true); if (d < 2.6 && (us.sim.tick + u.i) % 6 === 0 && footing(us, u, at[0], at[2], at[1] + 1.2, r, alone) === null) return null;
   if (d > .16) return false; land(us, u); u.mem.over = undefined; return true;
 }
 /** Away, over the edge the raiders come from or behind the bell. */
@@ -131,24 +131,29 @@ function eagle(us: Units, u: Person) {
 
 // ---- wyvern ----
 /** Clear ground beside something, on whichever side the tail and wings have most room. */
-export function beside(us: Units, u: Person, x: number, z: number, y: number, r0: number): V3 | null {
-  let best = 1e9, out: V3 | null = null; for (const r of [r0, r0 + .8, r0 + 1.8]) for (let k = 0; k < 12; k++) { const px = x + Math.sin(k * Math.PI / 6) * r, pz = z + Math.cos(k * Math.PI / 6) * r, g = footing(us, u, px, pz, y + 2.4, .75, 1.5); if (g === null || Math.abs(g - y) > 1.2 || us.sim.nav.cell(px, pz) < 0) continue; const tail = [1.3, 2.4].filter(d => { const h = under(us, px + (px - x) / r * d, y + 2.4, pz + (pz - z) / r * d, 4); return !h || Math.abs(h.y - g) > .5; }).length, s = Math.hypot(px - u.x, pz - u.z) + r * 2 + tail * 5; if (s < best) { best = s; out = [px, g, pz]; } } return out;
+export function beside(us: Units, u: Person, x: number, z: number, y: number, r0: number, wide = .75, alone = 1.5, most = 1.8): V3 | null {
+  let best = 1e9, out: V3 | null = null; for (const r of [r0, r0 + .8, r0 + 1.8]) if (r <= r0 + most) for (let k = 0; k < 12; k++) { const px = x + Math.sin(k * Math.PI / 6) * r, pz = z + Math.cos(k * Math.PI / 6) * r, g = footing(us, u, px, pz, y + 2.4, wide, alone); if (g === null || Math.abs(g - y) > 1.2 || us.sim.nav.cell(px, pz) < 0) continue; const tail = [1.3, 2.4].filter(d => { const h = under(us, px + (px - x) / r * d, y + 2.4, pz + (pz - z) / r * d, 4); return !h || Math.abs(h.y - g) > .5; }).length, s = Math.hypot(px - u.x, pz - u.z) + r * 2 + tail * 5; if (s < best) { best = s; out = [px, g, pz]; } } return out;
 }
 function wyvern(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; m.sated ??= t; if (u.state === 'retreat') { leave(us, u, 'Flying off'); return true; }
   /** Waits for its next chance rather than walk to the bell. */
   const bides = () => { if (!hunting(us, u)) return false; us.root(u); m.job = 'own'; us.note(u, 'fight', 'Looking for prey'); return true; };
   if (!m.ride) { // on its feet: jaws and wings only now
-    const near = us.foe(u, 2.5, o => o.state !== 'retreat' && !flyer(o)); u.face = null;
-    if (near) {
+    const near = us.foe(u, 2.5, o => o.state !== 'retreat' && !flyer(o)), engine = within(us, u), swinging = m.swung === t - 1 && Number(m.swing) < t - 1; u.face = null;
+    // An engine it could get at from somewhere else is worth more than whoever stands before it: it bites once or twice, and is off.
+    if (near && !engine && !swinging && t >= Number(m.retry ?? 0)) { const at = engineSpot(us, u); if (at) { m.sated = t; aims(u, at); soar(us, u, [at.p[0], at.p[1] + 3, at.p[2]]); us.note(u, 'fight', 'Taking off'); return true; } m.retry = t + 2 * HZ; }
+    if (near && !engine) {
       m.idle = m.sated = t; m.stalk = undefined; m.job = 'own'; us.go(u, { x: u.x, z: u.z, r: .5, why: 'Standing over them' }); us.root(u); u.face = us.at(near); us.note(u, 'fight', `Snapping at ${us.name(near)}`); const shove = Math.floor((Number(m.blows ?? 0)) % 3) === 2;
       us.swing(u, shove ? 96 : 80, shove ? WING.shove : ANIM.strike, () => { m.blows = Number(m.blows ?? 0) + 1; for (const o of foes(us, u, o => far(o, u) < (shove ? 2.9 : 2.6) && Math.abs(us.feet(o) - us.feet(u)) < 1.2 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < (shove ? 1.4 : .5)).slice(0, shove ? 9 : 1)) { const d: V3 = [o.x - u.x, 0, o.z - u.z]; if (!shove) us.hurt(o, 2, u.id, 'Bitten by a wyvern', 'cut', undefined, d); us.quit(o); if (o.hp > 0 && !o.mem.ride) us.push(o, d, shove ? 4.4 : 2.4, u.id); } }, near); return true;
     }
-    // then the engine itself, until it is a wreck
-    const engine = targets(us, u).find(({ e, p }) => Math.hypot(p[0] - u.x, p[2] - u.z) < 2.9 + Math.max(e.b.dims[0], e.b.dims[2]) / 2 && Math.abs(p[1] - e.b.dims[1] / 2 - us.feet(u)) < 1.2);
+    // the engine before anybody, until it is a wreck. Every third blow is a sweep of its wings, if somebody stands close enough to get one
     if (engine) {
-      m.idle = m.sated = t; m.stalk = undefined; m.job = 'own'; us.go(u, { x: u.x, z: u.z, r: .5, why: 'Tearing at an engine' }); us.root(u); u.face = engine.p; us.note(u, 'work', `Tearing at ${label(engine.e.id)}`);
-      us.swing(u, 80, ANIM.strike, () => { if (Math.abs(wrap(Math.atan2(engine.p[0] - u.x, engine.p[2] - u.z) - u.yaw)) < .6) S.engines.harm(engine.e, .3, u.id, 'Torn apart by a wyvern'); }); return true;
+      const { e, p } = engine, on = Math.hypot(p[0] - u.x, p[2] - u.z) < .8, shove = !!near && Number(m.blows ?? 0) % 3 === 2 || swinging && u.pose === WING.shove;
+      m.idle = m.sated = t; m.stalk = undefined; m.job = 'own'; us.go(u, { x: u.x, z: u.z, r: .5, why: 'Tearing at an engine' }); us.root(u); if (!on) u.face = p; us.note(u, 'work', `Tearing at ${label(e.id)}`);
+      us.swing(u, shove ? 96 : 80, shove ? WING.shove : ANIM.strike, () => {
+        m.blows = Number(m.blows ?? 0) + 1; if (shove) { sweep(us, u); return; }
+        if (on || Math.abs(wrap(Math.atan2(p[0] - u.x, p[2] - u.z) - u.yaw)) < .6) S.engines.harm(e, .3, u.id, 'Torn apart by a wyvern');
+      }); return true;
     }
     // nobody within reach: it walks, on its hind feet and the knuckles of its wings, to whoever is closest
     const prey = targets(us, u).length ? undefined : us.foe(u, 8, o => o.state !== 'retreat' && !flyer(o) && !o.mem.ride && Math.abs(us.feet(o) - us.feet(u)) < 1.2);
@@ -157,19 +162,45 @@ function wyvern(us: Units, u: Person): boolean {
       else { m.stalk ??= t; m.sated = t; m.job = 'own'; us.go(u, { x: prey.x, z: prey.z, r: 1.9, why: `Stalking ${us.name(prey)}` }); us.note(u, 'fight', `Stalking ${us.name(prey)}`); return true; }
     }
     if (t - Number(m.idle ?? t) < 2.5 * HZ && m.idle !== undefined) { us.root(u); m.job = 'own'; return true; }
-    if (t < Number(m.retry ?? 0)) return bides(); const at = quarry(us, u); if (!at || Math.hypot(at[0] - u.x, at[2] - u.z) < 1.5) { m.retry = t + 3 * HZ; return bides(); } m.sated = t; [m.tx, m.ty, m.tz] = at;
-    soar(us, u, [at[0], at[1] + 3, at[2]]); us.note(u, 'fight', 'Taking off'); return true;
+    if (t < Number(m.retry ?? 0)) return bides(); const at = quarry(us, u), steps = at ? Math.hypot(at.p[0] - u.x, at.p[2] - u.z) : 0;
+    // knocked back a step or two from an engine: it walks up to it again
+    if (at && steps < 1.5 && steps > .3 && targets(us, u).length && Math.abs(at.p[1] - us.feet(u)) < .6 && t - Number(m.stalk ??= t) < 3 * HZ) { m.sated = t; m.job = 'own'; us.go(u, { x: at.p[0], z: at.p[2], r: .3, why: 'Stepping up to an engine' }); us.note(u, 'fight', 'Stepping up to an engine'); return true; }
+    m.stalk = undefined; if (!at || steps < 1.5) { m.retry = t + 3 * HZ; return bides(); } m.sated = t; aims(u, at);
+    soar(us, u, [at.p[0], at.p[1] + 3, at.p[2]]); us.note(u, 'fight', 'Taking off'); return true;
   }
-  if (!m.tx || (t + u.i) % 90 === 0) { const at = quarry(us, u); if (at) [m.tx, m.ty, m.tz] = at; else m.tx = null; }
+  if (!m.tx || Math.hypot(+m.tx - u.x, +m.tz! - u.z) > 6) m.stalled = m.tx ? undefined : m.stalled; else m.stalled ??= t;
+  if (!m.tx || (t + u.i) % 90 === 0) { const at = quarry(us, u); if (at) aims(u, at); else m.tx = null; }
   if (!m.tx) { const o = u.side === 'raid' ? foes(us, u, k => !flyer(k)).sort((a, b) => far(a, u) - far(b, u))[0] : undefined, c = u.side === 'home' ? u.home : o ? us.at(o) : us.objective(u), a = t * .016; soar(us, u, [c[0] + Math.sin(a) * 6, 6, c[2] + 3 + Math.cos(a) * 6]); us.note(u, 'seek', 'Looking for room to land'); return true; }
-  us.note(u, 'fight', 'Coming in to land'); const done = down(us, u, [+m.tx!, +m.ty!, +m.tz!], .75); if (done === null) m.tx = null; else if (done) { m.tx = null; m.idle = t; m.retry = t + 6 * HZ; us.root(u, 20); S.emit('slam', u.id, `${label(u.id)} landed`, us.at(u), { power: .4 }); } return true;
+  us.note(u, 'fight', 'Coming in to land'); const done = down(us, u, [+m.tx!, +m.ty!, +m.tz!], Number(m.wide), Number(m.alone)); if (done === null) m.tx = null; else if (done) { m.tx = null; m.stalled = undefined; m.idle = t; m.retry = t + 6 * HZ; us.root(u, 20); S.emit('slam', u.id, `${label(u.id)} landed`, us.at(u), { power: .4 }); } return true;
+}
+/** A sweep of its wings throws off whoever stands before it. */
+function sweep(us: Units, u: Person) {
+  for (const o of foes(us, u, o => far(o, u) < 2.9 && Math.abs(us.feet(o) - us.feet(u)) < 1.2 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < 1.4).slice(0, 9)) { us.quit(o); if (!o.mem.ride) us.push(o, [o.x - u.x, 0, o.z - u.z], 4.4, u.id); }
 }
 /** The engines it goes for, nearest first. */
 const targets = (us: Units, u: Person) => us.sim.engines.list.filter(e => e.side !== u.side && e.alive && (e.type === 'ballista' || e.type === 'mangonel' || u.side === 'home')).map(e => ({ e, p: us.sim.pos(e.b) })).sort((a, b) => Math.hypot(a.p[0] - u.x, a.p[2] - u.z) - Math.hypot(b.p[0] - u.x, b.p[2] - u.z));
-/** An engine and its crew first, then the thickest knot of people. */
-function quarry(us: Units, u: Person): V3 | null {
-  for (const { e: k, p } of targets(us, u)) { const at = beside(us, u, p[0], p[2], p[1] - k.b.dims[1] / 2, 2.3 + Math.max(k.b.dims[0], k.b.dims[2]) / 2); if (at) return at; }
-  const all = foes(us, u, o => !flyer(o) && !o.mem.ride && (u.side === 'raid' || far(o, u) < 16)), n = (o: Person) => all.filter(k => far(k, o) < 3).length * 2 - far(o, u) * .3; for (const o of all.sort((a, b) => n(b) - n(a)).slice(0, 5)) { const at = beside(us, u, o.x, o.z, us.feet(o), 2.2); if (at) return at; } return null;
+type Target = ReturnType<typeof targets>[number];
+/** The engine it can tear at from where it stands: beside it, or on top of it. */
+const within = (us: Units, u: Person) => targets(us, u).find(({ e, p }) => { const y = us.feet(u) - (p[1] - e.b.dims[1] / 2); return Math.hypot(p[0] - u.x, p[2] - u.z) < 2.9 + Math.max(e.b.dims[0], e.b.dims[2]) / 2 && y > -1.2 && y < e.b.dims[1] + .4; });
+/** Where it comes down, and how much room that takes: level ground so far to each side, and nobody nearer than `alone`. */
+type Spot = { p: V3; wide: number; alone: number };
+const aims = (u: Person, at: Spot) => { [u.mem.tx, u.mem.ty, u.mem.tz] = at.p; u.mem.wide = at.wide; u.mem.alone = at.alone; };
+/** So many people round an engine keep it from coming down there. */
+const CROWD = 4;
+/** Room at an engine: clear ground, or else a narrow place such as a wall walk, or else on top of the engine itself. If somebody on the ground
+ *  has kept moving to where it would land for some seconds, it goes for the top at once. */
+function perch(us: Units, u: Person, { e, p }: Target): Spot | null {
+  const half = Math.max(e.b.dims[0], e.b.dims[2]) / 2, y = p[1] - e.b.dims[1] / 2, hurry = us.sim.tick - Number(u.mem.stalled ?? us.sim.tick) > 2 * HZ, open = !hurry && beside(us, u, p[0], p[2], y, 2.3 + half, .75, 1.5, 0 /* any further off and it could not reach */); if (open) return { p: open, wide: .75, alone: 1.45 };
+  if (foes(us, u, o => far(o, { x: p[0], z: p[2] }) < 2.6 + half && Math.abs(us.feet(o) - y) < 1.2).length >= CROWD) return null;
+  const narrow = !hurry && beside(us, u, p[0], p[2], y, .9 + half, .45, 1.1, .8); if (narrow) return { p: narrow, wide: .45, alone: 1.1 };
+  const top = footing(us, u, p[0], p[2], y + e.b.dims[1] + 1.2, .25, .5); return top !== null && top - y < e.b.dims[1] + .4 ? { p: [p[0], top, p[2]], wide: .25, alone: .5 } : null;
+}
+function engineSpot(us: Units, u: Person): Spot | null { for (const k of targets(us, u)) { const at = perch(us, u, k); if (at) return at; } return null; }
+/** An engine first. If people keep it from every one of them, those who stand round the nearest; and with no engine left, the thickest knot of people. */
+function quarry(us: Units, u: Person): Spot | null {
+  const at = engineSpot(us, u); if (at) return at; const k = targets(us, u)[0], c = k && { x: k.p[0], z: k.p[2] };
+  const all = foes(us, u, o => !flyer(o) && !o.mem.ride && (u.side === 'raid' || far(o, u) < 16)), n = (o: Person) => all.filter(k => far(k, o) < 3).length * 2 - far(o, u) * .3 + (c && far(o, c) < 4 ? 40 : 0);
+  for (const o of all.sort((a, b) => n(b) - n(a)).slice(0, 5)) { const p = beside(us, u, o.x, o.z, us.feet(o), 2.2); if (p) return { p, wide: .75, alone: 1.45 }; } return null;
 }
 
 /** True while they are in the air, or carried through it. */

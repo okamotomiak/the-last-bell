@@ -81,7 +81,7 @@ const duties: Record<RaiderType, string> = {
   siegeGiant: 'Throws fallen stones, swings fallen posts, and beats on walls with its fists.',
   necromancer: 'Rings a cracked bell and raises the fallen as zombies.',
   harpy: 'Hunts archers, and carries off somebody who stands alone.',
-  wyvern: 'Lands beside an engine, scatters its crew and wrecks it.',
+  wyvern: 'Goes for your engines first, even up on a tower, and wrecks them one by one.',
   reliefCavalry: 'Answers the horn.', giantEagle: 'Answers the call.', warhorse: 'Carries a knight.', bayHorse: 'Carries an archer.', griffin: 'Carries a knight through the air.',
   zombear: 'Charges at attackers. Unafraid of fire or fallen allies.',
 };
