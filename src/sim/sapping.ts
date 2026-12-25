@@ -10,7 +10,7 @@ import { able, type Person, type Units } from './units.ts';
 import { pillar } from './irregulars.ts';
 
 /** Ticks of work for one man to dig the hole, to prop the gallery and for the props to burn through, and for a mason to fill it in. */
-export const SAP = { dig: 10 * HZ, prop: 5 * HZ, burn: 5 * HZ, fill: 4 * HZ, stroke: 48, down: 40, sink: 22, gulps: 12 } as const;
+export const SAP = { dig: 10 * HZ, prop: 5 * HZ, burn: 5 * HZ, fill: 4 * HZ, stroke: 48, down: 52, sink: 22, gulps: 12 } as const;
 /** Metres a second the gallery grows, how far out they start, how wide a stretch falls, and how near the mouth or the gallery a stone must land. */
 export const GALLERY = { pace: .5, out: 5, wide: 1.25, mouth: 1.3, roof: .8, deep: 1.9 } as const;
 const HELP = .6, CREW = 2;
@@ -20,9 +20,9 @@ export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24 } as const;
 /** How far to the side the second man stands, how long after the first he follows, and how long before the fire is through they climb out,
  *  early enough to be running clear before the flames reach the mouth (see holes.ts). */
 const BESIDE = 1.15, FOLLOW = 36, OUT = 140;
-/** Going in, in ticks from when he is out of reach. The second man steps to the rim by `seat`, has sat and swung his legs in by `drop`, and is
- *  down by SAP.down. The first, who is in his own hole to the hips already (`sunk` metres), braces on the rim until `duck`. */
-export const ENTER = { seat: 14, drop: 28, duck: 14, rim: .55, sunk: .8 } as const;
+/** Going in, in ticks from when he is out of reach. The second man steps to the lip by `seat` and sits on it with his legs down the hole by
+ *  `drop`, then slides off the lip and falls in, gone by SAP.down. The first, who is in his own hole to the hips already (`sunk` metres), braces on the rim until `duck`. */
+export const ENTER = { seat: 16, drop: 32, duck: 14, rim: .68, sunk: .8 } as const;
 
 export interface Hole {
   id: string; /** the mouth */ at: V3; /** the foot of the wall */ to: V3; long: number; /** what stands there */ what: string;
@@ -93,9 +93,10 @@ export class Saps {
     const foe = us.foe(u, 1.5, o => o.state !== 'retreat' && !us.perched(o)); if (foe) { m.job = ''; return false; }
     // the second man works beside the first, not behind him, or his pick goes through the other's head
     const first = this.crew(h)[0] === u, sx = (h.to[2] - h.at[2]) / h.long, sz = (h.at[0] - h.to[0]) / h.long, x = h.at[0] + (first ? 0 : sx * BESIDE), z = h.at[2] + (first ? 0 : sz * BESIDE);
-    if (h.open >= 0) { // the one at the mouth is under already: this one lets him go, steps up to it and follows
-      if (t - h.open < FOLLOW) { us.root(u); u.face = h.at; u.pose = ANIM.repair; u.poseT = .5; /* down on a knee at the rim, ready to drop in */ return true; }
+    if (h.open >= 0) { // the one at the mouth is under already: this one steps up to it, lets him go and follows. He walks first and kneels after: up off his knee
+      // to take a step, the pick was on his back one moment and in his fist the next
       if (gap(u, h.at[0], h.at[2]) > .95 && t - h.open < 3 * HZ) { u.face = null; u.pose = 0; /* or he walks with his pick frozen in the air */ us.go(u, { x: h.at[0], z: h.at[2], r: .5, why: 'Following him down' }, {}); return true; }
+      if (t - h.open < FOLLOW) { us.root(u); u.face = h.at; u.pose = ANIM.repair; u.poseT = .5; /* down on a knee at the rim, ready to drop in */ return true; }
       us.root(u); this.under(u, h); this.tell(h, 'stroke', u.id, '', h.at, {}, 1); /* the earth he kicks up going in */ return true;
     }
     if (gap(u, x, z) > .4) { if (t - Number(m.set) > 40 * HZ && h.work === 0) { h.done = true; return false; } u.face = null; us.go(u, { x, z, r: .15, why: 'Going to where they dig' }, {}); us.note(u, 'breach', `Looking for soft ground before ${label(h.what)}`); return true; }
@@ -155,8 +156,8 @@ export class Saps {
         const since = t - Number(u.mem.went), y = h.at[1] + u.hh + u.r + .03, ease = (a: number, b: number) => { const q = Math.max(0, Math.min(1, (since - a) / (b - a))); return q * q * (3 - 2 * q); };
         if (since < SAP.down) {
           if (u.mem.seatX === null) { const q = ease(ENTER.duck, SAP.down); u.b.rb.setTranslation({ x: h.at[0], y: y - ENTER.sunk - 1.1 * q, z: h.at[2] }, true); return; }
-          const on = ease(0, ENTER.seat), q = ease(ENTER.drop, SAP.down), sx = Number(u.mem.seatX), sz = Number(u.mem.seatZ), x = Number(u.mem.fromX) + (sx - Number(u.mem.fromX)) * on, z = Number(u.mem.fromZ) + (sz - Number(u.mem.fromZ)) * on;
-          u.b.rb.setTranslation({ x: x + (h.at[0] - sx) * q, y: y - 1.15 * q * q, z: z + (h.at[2] - sz) * q }, true); return;
+          const on = ease(0, ENTER.seat), slide = ease(ENTER.drop - 4, ENTER.drop + 12) /* off the lip first, */, q = Math.max(0, Math.min(1, (since - ENTER.drop) / (SAP.down - ENTER.drop))) /* and falling ever faster */, sx = Number(u.mem.seatX), sz = Number(u.mem.seatZ), x = Number(u.mem.fromX) + (sx - Number(u.mem.fromX)) * on, z = Number(u.mem.fromZ) + (sz - Number(u.mem.fromZ)) * on;
+          u.b.rb.setTranslation({ x: x + (h.at[0] - sx) * slide, y: y - 1.15 * q * q, z: z + (h.at[2] - sz) * slide }, true); return;
         }
         const a = Math.max(0, k * (1 - back) - i * .12); const step = (from: number, to: number, by: number) => from + Math.max(-by, Math.min(by, to - from));
         u.b.rb.setTranslation({ x: step(u.x, h.at[0] + (h.to[0] - h.at[0]) * a, .06), y: step(u.y, h.at[1] - GALLERY.deep + u.hh + u.r, .07), z: step(u.z, h.at[2] + (h.to[2] - h.at[2]) * a, .06) }, true); });

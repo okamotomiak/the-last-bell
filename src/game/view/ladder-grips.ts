@@ -337,7 +337,7 @@ export class LadderGrips {
           goal.copy(center).addScaledVector(along, on).addScaledVector(right, h.rail * .24).sub(hold.foot).applyAxisAngle(up, -hold.yaw);
           // They can bend for it, but not grow. The sim brings a ladder on beside its bearers and then draws it to them: they keep an arm out to it,
           // but nobody runs with an arm twisted behind his back.
-          h.near = goal.z > (h.near ? -.17 : -.02) * tall && Math.hypot(goal.x - side * .22 * tall, Math.max(0, goal.y - 1.38 * tall), goal.z) < (tick < rails.born + 30 ? 1.4 : rails.hauled ? .72 : h.near ? .56 : .5) * tall;
+          h.near = goal.z > (h.near ? -.17 : -.02) * tall && Math.hypot(goal.x - side * .22 * tall, Math.max(0, goal.y - 1.38 * tall), goal.z) < (tick < rails.born + 30 ? 1.4 : rails.hauled || rails.raising ? .72 : h.near ? .56 : .5) * tall;
           // Once he lets go, the hand comes down from where it was. It does not follow a rail on behind him.
           if (h.near || !(h.part > 0) || goal.z > -.17 * tall) {
             if (h.part > 0 && tick >= b.born + 3 && goal.distanceTo(h.at) > .16) { h.from.multiplyScalar(1 - ease(h.age / TAKE)).add(h.at).sub(goal); h.age = 0; }
@@ -354,7 +354,7 @@ export class LadderGrips {
       hold.taken = busy ? Math.min(SLING, hold.held + by) : 0; if (keep) hold.held = hold.taken;
       // While it is still being drawn in they heave together: back with the weight on each pull, up again between.
       const level = !!rails && drawing(rails, rails.frame.elements[5]), heave = level && beat < .6 ? Math.sin(Math.PI * beat / .6) : 0;
-      hold.busy = busy; hold.pull = rails?.hauled ? ease(Math.max(hold.hands[0].shown, hold.hands[1].shown)) * (level ? .3 + 1.1 * heave : .8) : 0;
+      hold.busy = busy; hold.pull = rails?.hauled ? ease(Math.max(hold.hands[0].shown, hold.hands[1].shown)) * (level ? .3 + 1.1 * heave : .3 + 1.1 * ease((Math.abs(rails.frame.elements[5]) - .35) / .5)) : 0;
       if (!busy && slot === undefined && Math.abs(hold.turn) < .01) this.holds.delete(id);
     }
   }
@@ -429,7 +429,7 @@ export class LadderGrips {
         const distance = point.addScaledVector(along, -t).lengthSq();
         // Among several ladders everybody keeps to his own.
         const choice = rails.slot === held ? distance * .2 : distance;
-        if (distance > (haul ? 1.4 : rails.raising ? .47 : .64) || choice >= best) continue;
+        if (distance > (haul ? 1.4 : rails.raising ? .8 : .64) || choice >= best) continue;
         best = choice; match = rails; station = t;
       }
       if (!match) continue;

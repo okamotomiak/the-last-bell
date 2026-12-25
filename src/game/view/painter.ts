@@ -59,7 +59,7 @@ import { loadBlood } from './blood.ts';
 import { roofOver, weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting, standOff } from './bites.ts';
 import { driven, struckBack } from './mauled.ts';
-import { dread, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
+import { HELD, dread, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { poised, takesKnife } from './knifework.ts';
@@ -1112,7 +1112,7 @@ export class Painter {
     } else if (down) {
       const threw = s.rec && onset !== undefined && b.slot >= 0 && !!this.idx && unhorsed(s.rec, b, onset, s.tick, a, V, Q, tall / 2); if (threw && elapsed < 1.6) floor = Math.min(floor, tumble.floor);
       let upy = this.upright(Q); const f = this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined;
-      if (!threw && s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed, seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
+      if (!threw && s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed - (f?.neck !== undefined && f.cues.some(c => c[1] === 'snap') ? HELD /* he stays on his feet until the second crack */ : 0), seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
       // Match the chest thickness rather than the radius of the upright capsule.
       V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy)) - .17 * this.people.slump; // shot on a Dornak's back he sinks onto the rail and goes over that
     } else if (gets) this.getting(b, a, s.tick);

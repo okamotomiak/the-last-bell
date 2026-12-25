@@ -7,7 +7,7 @@ import type { Blow, Body, Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
 import { PACE, type Plan } from './raiders.ts';
 
-const POKE = 0.25, TILT = 0.14, REST = 1.15;
+const POKE = 0.25, TILT = 0.14, REST = 1.45;
 /** How far from the wall the two stand under a ladder they have taken up, and how long taking it up lasts at least. */
 const NEAR = 0.42, FAR = 1.9, TAKEUP = 2.4;
 /** Ticks of one heave on a ladder hauled over a wall. The view leans the men back in time with it. */
@@ -57,12 +57,13 @@ export class Ladders {
       const [u, w] = men;
       if (l.state === 'held') {
         if (!l.trail.length || Math.hypot(l.trail[0][0] - u.x, l.trail[0][2] - u.z) > 0.2) { l.trail.unshift([u.x, 0, u.z]); if (l.trail.length > 20) l.trail.pop(); }
-        u.pace = w ? 0.86 : 0.6; if (w) { w.pace = 1.05; const q = l.trail.find(p => Math.hypot(p[0] - u.x, p[2] - u.z) > l.b.dims[1] * 0.45); w.seat = q && w.mem.job === 'ladder' && Math.hypot(q[0] - w.x, q[2] - w.z) < 1.15 ? q : null; } const at = this.carried(l, u, w ?? null); let { dx, dz } = at;
+        u.pace = w ? 0.86 : 0.6; if (w) { w.pace = 1.05; const q = this.heel(l) ?? l.trail.find(p => Math.hypot(p[0] - u.x, p[2] - u.z) > l.b.dims[1] * 0.45); w.seat = q && w.mem.job === 'ladder' && Math.hypot(q[0] - w.x, q[2] - w.z) < 1.15 ? q : null; } const at = this.carried(l, u, w ?? null, S.tick < (l.off ?? 0) ? 0.8 : 1.2); let { dx, dz } = at;
         if (w) { const d = Math.hypot(u.x - w.x, u.z - w.z); if (d > l.b.dims[1] * 0.8 && u.mem.job === 'ladder') this.us.root(u); }
         const cur = rot(S.rotation(l.b), [0, 1, 0]), k = 0.12; dx = cur[0] * (1 - k) + dx * k; dz = cur[2] * (1 - k) + dz * k; const m = Math.hypot(dx, dz) || 1, q = this.lay(dx / m, dz / m, 0); l.b.rb.setNextKinematicTranslation(v(at.p)); l.b.rb.setNextKinematicRotation({ x: q[0], y: q[1], z: q[2], w: q[3] });
       } else if (l.state === 'raising') {
         const s = l.spot!; l.k += 1 / HZ / (men.length > 1 ? 2.5 : 4); const e = Math.min(1, l.k), k = e * e * (3 - 2 * e), from = s.flat ? 1.75 : Math.PI - 0.05; this.pose(l, from + (s.th - from) * k);
-        for (const o of men) { this.us.root(o); o.face = [s.foot[0] + s.dx * 3, 0, s.foot[2] + s.dz * 3]; }
+        // one just taken over a wall is walked up: the second man comes in beside the first, who holds the foot, and puts his hands to it
+        men.forEach((o, i) => { o.face = [s.foot[0] + s.dx * 3, 0, s.foot[2] + s.dz * 3]; const j = Math.min(1, 2 * k), d = 1.6 - 1.85 * j, side = ((o.x - s.foot[0]) * s.dz - (o.z - s.foot[2]) * s.dx < 0 ? -0.5 : 0.5) * j; if (i && !s.flat && S.tick < (l.off ?? -1e9) + 6 * HZ) o.seat = [s.foot[0] - s.dx * d + s.dz * side, 0, s.foot[2] - s.dz * d - s.dx * side]; else this.us.root(o); });
         if (l.k >= 1) this.stand(l, men);
       } else if (l.state === 'tipping') { // off the wall and past upright, after that it falls by itself
         l.shoved = Math.min(1.8, l.shoved + 2.6 / HZ); l.k += l.shoved / HZ; this.pose(l, l.k); if (l.k > 1.78) this.topple(l, -1);
@@ -115,7 +116,7 @@ export class Ladders {
   /** Anyone else who is inside where a ladder is being brought down gets out from under it, along the wall. */
   aside(u: Person): boolean {
     for (const l of this.list) {
-      if (l.state === 'held' && this.sim.tick < (l.off ?? 0) && !l.men.includes(u.id) && this.under(l, u)) return true;
+      if ((l.state === 'held' || l.state === 'raising') && this.sim.tick < (l.off ?? 0) && !l.men.includes(u.id) && this.under(l, u)) return true;
       const h = l.haul; if (!h || h.stage === 'lean' || l.men.includes(u.id)) continue;
       const rx = u.x - h.in[0], rz = u.z - h.in[2], d = rx * h.dx + rz * h.dz, side = rx * h.dz - rz * h.dx;
       if (d < 0 || d > 3.2 || Math.abs(side) > 2 || this.us.feet(u) > h.in[1] - 0.4) continue;
@@ -126,7 +127,7 @@ export class Ladders {
   }
   /** Somebody standing where a ladder just taken up is being carried off steps out to the side. */
   private under(l: Ladder, u: Person): boolean {
-    const p = this.sim.pos(l.b), a = rot(this.sim.rotation(l.b), [0, 1, 0]), m = Math.hypot(a[0], a[2]) || 1, x = a[0] / m, z = a[2] / m, rx = u.x - p[0], rz = u.z - p[2], t = rx * x + rz * z, side = rx * z - rz * x, k = side < 0 ? -1.4 : 1.4;
+    const s = l.state === 'raising' ? l.spot : null, p: V3 = s ? [s.foot[0] - s.dx, 1.3, s.foot[2] - s.dz] : this.sim.pos(l.b), a = s ? [s.dx, 0, s.dz] : rot(this.sim.rotation(l.b), [0, 1, 0]), m = Math.hypot(a[0], a[2]) || 1, x = a[0] / m, z = a[2] / m, rx = u.x - p[0], rz = u.z - p[2], t = rx * x + rz * z, side = rx * z - rz * x, k = side < 0 ? -1.4 : 1.4;
     if (Math.abs(t) > l.b.dims[1] / 2 + 0.6 || Math.abs(side) > 0.9 || Math.abs(this.us.feet(u) - (p[1] - 1.3)) > 1) return false;
     this.us.war.job(u, 'aside', 'seek', 'Making room for the ladder'); u.face = null; this.us.go(u, { x: u.x + z * (k - side), z: u.z - x * (k - side), r: 0.3, why: 'Making room' }, {}); return true;
   }
@@ -187,9 +188,9 @@ export class Ladders {
     }
   }
   /** Where a ladder lies on the shoulders of one or two. */
-  private carried(l: Ladder, u: Person, w: Person | null): { p: V3; dx: number; dz: number } {
+  private carried(l: Ladder, u: Person, w: Person | null, apart = 1.2): { p: V3; dx: number; dz: number } {
     let dx = Math.sin(u.yaw), dz = Math.cos(u.yaw), x = u.x, z = u.z;
-    if (w) { const d = Math.hypot(u.x - w.x, u.z - w.z); if (d > 1.2 && d < 4.4) { dx = (u.x - w.x) / d; dz = (u.z - w.z) / d; x = (u.x + w.x) / 2; z = (u.z + w.z) / 2; } }
+    if (w) { const d = Math.hypot(u.x - w.x, u.z - w.z); if (d > apart && d < 4.4) { dx = (u.x - w.x) / d; dz = (u.z - w.z) / d; x = (u.x + w.x) / 2; z = (u.z + w.z) / 2; } }
     return { p: [x, this.sim.floor(x, z) < -0.2 ? 1.3 : Math.max(0, u.y - 0.87) + 1.3, z], dx, dz };
   }
   private stand(l: Ladder, men: Person[]) {
@@ -256,7 +257,7 @@ export class Ladders {
     const lead = l.men[0] === u.id;
     // the only way in may be one narrow ladder: a second is still worth raising when they are nearly there
     const near = l.spot && S.nav.links.length && Math.hypot(u.x - l.spot.foot[0], u.z - l.spot.foot[2]) < 9; if (open && !near) { if (lead) { this.us.note(u, 'wait', 'No need for the ladder now'); this.drop(l); } u.mem.job = 'x'; return false; }
-    if (!lead) { const a = this.us.find(l.men[0])!, b = l.trail.find(p => Math.hypot(p[0] - a.x, p[2] - a.z) > l.b.dims[1] * 0.45) ?? l.trail[l.trail.length - 1]; W.job(u, 'ladder', 'ladder', `Carrying ${label(l.id)} with ${label(a.id)}`); if (b && Math.hypot(b[0] - u.x, b[2] - u.z) > 0.4) this.us.go(u, { x: b[0], z: b[2], r: 0.2, why: 'Carrying' }, {}); else this.us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Carrying' }, {}); return true; }
+    if (!lead) { const a = this.us.find(l.men[0])!, b = this.heel(l) ?? l.trail.find(p => Math.hypot(p[0] - a.x, p[2] - a.z) > l.b.dims[1] * 0.45) ?? l.trail[l.trail.length - 1]; W.job(u, 'ladder', 'ladder', `Carrying ${label(l.id)} with ${label(a.id)}`); if (b && Math.hypot(b[0] - u.x, b[2] - u.z) > 0.4) this.us.go(u, { x: b[0], z: b[2], r: 0.2, why: 'Carrying' }, {}); else this.us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Carrying' }, {}); return true; }
     // A wall behind this one needs ladders too. Up to two go up here, never more than half, and the others are taken over.
     const mine = W.at(u), dead = (q: Spot) => !q.flat && !W.open[1][q.b] && W.comp[q.a] === mine;
     if (!open && (!l.spot || dead(l.spot))) {
@@ -273,8 +274,10 @@ export class Ladders {
     const s = l.spot; if (!s) { u.face = null; W.muster(u, `Carrying ${label(l.id)}, no wall they can top yet`); return true; }
     const lane = W.laneAt(s.foot[0], s.foot[2]); if (lane && Math.hypot(u.x - s.foot[0], u.z - s.foot[2]) < 5) { W.muster(u, `Holding ${label(l.id)} back until ${label(lane.id)} has shot`); return true; }
     W.job(u, 'ladder', 'ladder', `Carrying ${label(l.id)} to ${s.flat ? 'the water' : 'a low place in the wall'}`); this.us.go(u, { x: s.foot[0], z: s.foot[2], r: 0.15, why: 'Placing the ladder' }, {}); u.face = [s.foot[0] + s.dx * 3, 0, s.foot[2] + s.dz * 3];
-    if (Math.hypot(u.x - s.foot[0], u.z - s.foot[2]) < 0.4) { l.state = 'raising'; l.k = 0; l.since = t; } return true;
+    const h = this.heel(l), w = h && this.us.find(l.men[1])!; if (Math.hypot(u.x - s.foot[0], u.z - s.foot[2]) < 0.4 && !(w && Math.hypot(w.x - h![0], w.z - h![2]) > 0.45)) { l.state = 'raising'; l.k = 0; l.since = t; } return true;
   }
+  /** Just taken over a wall, the second man first gets under its far end, behind where the foot goes: he does not leave the other to raise it alone. */
+  private heel(l: Ladder): V3 | null { const s = l.spot; if (!s || l.men.length < 2 || this.sim.tick >= (l.off ?? 0)) return null; const u = this.us.find(l.men[0]), w = this.us.find(l.men[1]); return u && w && able(w) && Math.hypot(u.x - s.foot[0], u.z - s.foot[2]) < 0.6 ? [s.foot[0] - s.dx * 1.6, 0, s.foot[2] - s.dz * 1.6] : null; }
   private worth(u: Person, s: Spot) { return Math.hypot(u.x - s.foot[0], u.z - s.foot[2]) / CELL + s.h * 3; }
   private fits(s: Spot) { const n = this.sim.nav; return !n.blocked[1][s.a] && !n.blocked[1][s.b]; }
   /** What the band can expect from its ladders, for the shared plan. */

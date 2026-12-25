@@ -107,18 +107,19 @@ const pace = (gait: number, amp: number, long: number, bend: number) => { const 
 
 /** Down the hole (sapping.ts says how far in he is): the pick goes head down at his right side, in first, and the left hand is for the rim. */
 function entering(p: number) {
-  if (Math.abs(p - .5) < .015) return grip(-.16, .76, .2, -1.15, .3); // down on a knee at the rim, waiting
+  if (Math.abs(p - .5) < .015) return grip(-.4, .72, .12, 1.42, 0, 0, 1, 0); // down on a knee at the rim, waiting: the pick head down at his side, as he will take it in
   const back = () => { PICK_HAFT[1] = .1; grip(-.4, .98 + J[HY], .12, 1.42, 0, 0, 1, 0); };
   if (p > .975) { arm(false, 2.1, 1.7, .25); J[TP] = .5; J[HP] = .25; J[TY] = .35; return back(); } // out again: low, turned from the heat, a forearm over his eyes
   if (p > .5) { // the first man: a hand on the rim either side, then head down and under
     const u = (p - .52) / .44, on = seg(u, 0, .25), duck = seg(u, .35, .7); // he lets himself down upright, weight on the hand, and only tucks his chin: leaning over he lay across the hole
     arm(false, .55 + .25 * duck, .5 + .9 * duck, .95 - .25 * duck); J[HY] = -.12 * on - .3 * duck; J[TP] = .16 * on + .14 * duck; J[HP] = .55 * duck; legs(-.4 * on - .9 * duck, .9 * on + .8 * duck, -.6 * on - .8 * duck, 1.1 * on + .7 * duck); return back();
   }
-  // the second: down onto the rim, hands behind him; legs up and in over the edge; then he pushes off, ducks, and is gone
-  const u = (p - .02) / .44, sit = seg(u, .2, .46), swing = seg(u, .46, .68), duck = seg(u, .68, .92), step = (1 - sit) * Math.sin(u * 18);
-  J[HY] = -.7 * sit; J[TP] = .5 * sit * (1 - swing) - .22 * swing * (1 - duck) + .25 * duck; J[HP] = -.15 * swing + .6 * duck;
-  legs(mix(-.35 * step, mix(-2.05, -1.25, swing), sit), mix(.3, mix(2.2, .45, swing), sit), mix(.35 * step, mix(-1.8, -1.45, swing), sit), mix(.3, mix(1.9, .6, swing), sit));
-  arm(false, -.75 * sit + 2.2 * duck, .15 + .5 * duck, .45); J[LA] = J[RA] = 0; back();
+  // the second: sits on the lip with his shins down the hole and a hand planted beside him, then slides off; the hand stays on the lip as he goes
+  const u = (p - .02) / .44, sit = seg(u, .04, .3), other = seg(u, .12, .42), over = seg(u, .3, .58), drop = seg(u, .58, .92), step = (1 - sit) * Math.sin(u * 20);
+  J[HY] = -.72 * sit; J[TP] = .38 * sit * (1 - over) - .14 * over * (1 - drop) + .3 * drop; J[HP] = .4 * sit + .2 * drop;
+  const hip = (s: number, lead: number) => mix(mix(-.3 * step * lead, -1.55, s), -1.35, drop), knee = (s: number) => mix(mix(.3, mix(2.1, 1.45, over), s), 1.25, drop);
+  legs(hip(sit, 1), knee(sit), hip(other, -1), knee(other));
+  arm(false, -.62 * sit * (1 - drop) + 2.3 * drop, .12 + .3 * drop, .5); J[LA] = J[RA] = 0; back();
 }
 
 function sapper(code: number, p: number, gait: number, amp: number) {

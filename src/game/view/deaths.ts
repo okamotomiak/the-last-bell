@@ -90,7 +90,7 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
     ground with the shins behind them, and from there he goes over without a stop: the back bends and the head hangs, the shoulders go ahead of the slow capsule the way it is tipping, and
     the knees stay where they are until he is nearly down. `first` is the thigh in ROW that goes first, `late` how long the legs still lock. */
 /** Seconds he is still on his feet after such a knock: when the second crack is heard, see fateOf in gore.ts. */
-const HELD = 26 / 60;
+export const HELD = 26 / 60;
 /** Two heavy steps to catch himself, knees soft, a hand clapped to the neck and the other arm flung out. At the second crack everything jolts. */
 function stagger(t: number, k: number) {
   if (k <= 0) return; const one = Math.sin(Math.PI * clamp((t - .02) / .19, 0, 1)), two = Math.sin(Math.PI * clamp((t - .22) / .19, 0, 1)), hand = seg(t, .08, .24), whip = Math.sin(Math.PI * clamp(t / .14, 0, 1)), jolt = seg(t, HELD - .02, HELD + .04);
