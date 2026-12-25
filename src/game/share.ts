@@ -17,9 +17,9 @@ export const linkTo = async (text: string) => location.origin + location.pathnam
 const TYPES = ['video/mp4;codecs=avc1.4D0028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
 export const canFilm = () => typeof MediaRecorder !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype;
 /** Films the yard until the returned function is called. That gives back the finished file. */
-export function film(canvas: HTMLCanvasElement): () => Promise<File> {
+export function film(canvas: HTMLCanvasElement, name = 'collapse'): () => Promise<File> {
   const type = TYPES.find(t => MediaRecorder.isTypeSupported(t)), stream = canvas.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 }), parts: Blob[] = [];
   rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
   const ended = new Promise<void>(r => { rec.onstop = () => r(); rec.onerror = () => r(); }); rec.start();
-  return async () => { if (rec.state !== 'inactive') rec.stop(); await ended; stream.getTracks().forEach(t => t.stop()); const kind = (type ?? 'video/webm').split(';')[0]; if (!parts.length) throw new Error('nothing was filmed'); return new File(parts, `last-bell-collapse.${kind.slice(6)}`, { type: kind }); };
+  return async () => { if (rec.state !== 'inactive') rec.stop(); await ended; stream.getTracks().forEach(t => t.stop()); const kind = (type ?? 'video/webm').split(';')[0]; if (!parts.length) throw new Error('nothing was filmed'); return new File(parts, `last-bell-${name}.${kind.slice(6)}`, { type: kind }); };
 }

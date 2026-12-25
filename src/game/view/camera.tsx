@@ -13,6 +13,7 @@ import { alive, frameAt, placeAt, rootId, terrainAt } from '../recording.ts';
 import { findCollapse, shotAt, speedAt, type Cinema } from './cinema.ts';
 import { meaning, typing } from '../keys.ts';
 import { calm, live } from './live.ts';
+import { Operator, lens } from './operator.ts';
 import { landHeight } from './world.ts';
 
 // lets ?debug aim the camera from a script
@@ -31,15 +32,25 @@ export const onScreen = (p: V3): [number, number] | null => { const cam = (live.
 const WAY: Record<string, [number, number]> = { ahead: [0, 1], back: [0, -1], left: [-1, 0], right: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 export function CameraRig({ s }: { s: Scenario }) {
   const side = useGame(q => q.side), cinema = useGame(q => q.cinema), home0 = useGame(q => q.home), playing = useGame(q => q.screen === 'play'), ctl = useRef<Orbit>(null), { camera, size, gl } = useThree(), aspect = size.width / Math.max(1, size.height), home = useRef(30), off = useRef(new THREE.Vector3()), film = useRef<{ c: Cinema; eye: THREE.Vector3; look: THREE.Vector3 } | null>(null), out = useMemo(() => ({ eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: FOV }), []), shape = aspect < 0.9 ? 0 : aspect < 1.35 ? 1 : 2;
+  const framed = useRef(''), left = useRef(-1e9), wide = useRef<() => ReturnType<typeof frame>>(() => frame(s, aspect, false)), operator = useMemo(() => new Operator(() => wide.current()), []);
+  useEffect(() => { let was: ReturnType<typeof frame> | null = null; wide.current = () => was ??= frame(s, aspect, false); }, [s, aspect]);
+  useEffect(() => { // first person: a drag turns the head and the wheel narrows the view. In a film any touch gives the camera back
+    const el = gl.domElement, T = operator.turned; let held = -1, x = 0, y = 0;
+    const down = (e: PointerEvent) => { if (live.eyes) { held = e.pointerId; x = e.clientX; y = e.clientY; } }, up = () => { held = -1; };
+    const move = (e: PointerEvent) => { if (e.pointerId !== held || !live.eyes) return; const k = T.fov * Math.PI / 180 / Math.max(1, el.clientHeight) * 1.4; T.yaw = clamp(T.yaw + (e.clientX - x) * k, -2.7, 2.7); T.pitch = clamp(T.pitch + (e.clientY - y) * k, -1.2, 1.2); T.idle = 0; x = e.clientX; y = e.clientY; };
+    const wheel = (e: WheelEvent) => { const g = useGame.getState(); if (live.eyes) T.fov = clamp(T.fov * Math.exp(e.deltaY * 0.0008), 28, 78); else if (g.cam === 'movie') g.set({ cam: 'free', reel: null }); };
+    el.addEventListener('pointerdown', down); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); el.addEventListener('wheel', wheel, { passive: true });
+    return () => { el.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); el.removeEventListener('wheel', wheel); };
+  }, [gl, operator]);
   const framing = useRef({ panel: null as HTMLElement | null, width: 0, height: 0, inset: 0, away: false, big: false });
   useEffect(() => { player.focus = null; }, [home0, side]);
-  useEffect(() => { const f = frame(s, aspect, side), o = ctl.current; home.current = f.d; camera.position.set(...f.eye); if (camera instanceof THREE.PerspectiveCamera) { camera.fov = FOV; camera.updateProjectionMatrix(); } o?.target.set(...f.look); o?.update(); }, [side, s.id, s.land, shape, home0, playing]); // eslint-disable-line
+  useEffect(() => { const f = frame(s, aspect, side), o = ctl.current, key = [side, s.id, s.land, home0, playing].join(); home.current = f.d; const same = framed.current === key; framed.current = key; if (same && performance.now() - left.current < 1500) return; /* only the window changed shape around a film */ camera.position.set(...f.eye); if (camera instanceof THREE.PerspectiveCamera) { camera.fov = FOV; camera.updateProjectionMatrix(); } o?.target.set(...f.look); o?.update(); }, [side, s.id, s.land, shape, home0, playing]); // eslint-disable-line
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const g = useGame.getState(), el = e.target as HTMLElement, arrow = e.code.startsWith('Arrow'); if (e.defaultPrevented || e.isComposing || el.closest('button,summary,a') || typing(el) || e.metaKey || e.ctrlKey || e.altKey || g.dialog || g.leaving || g.ending || !['play', 'guide'].includes(g.screen) || el.closest('.menu[open]')) return;
-      if (g.cinema && e.code !== 'Space') g.set({ cinema: false }); const id = arrow ? e.key : meaning(e, 'build', g.own, g.single);
-      if (id && WAY[id] && !(arrow && (g.phase === 'review' || (g.phase === 'build' && g.sel) || isPlacing(g.tool) || el.matches('input,[role=slider]')))) { live.keys.set(e.code, WAY[id]); if (arrow) e.preventDefault(); }
-      if (id === 'focus') focusSelected(); if (id === 'yard') { const f = frame(s, aspect, g.side); camera.position.set(...f.eye); ctl.current?.target.set(...f.look); player.focus = null; }
+      if (g.cinema && e.code !== 'Space') g.set({ cinema: false }); const mine = () => { if (g.cam !== 'free') g.set({ cam: 'free', reel: null }); }, id = arrow ? e.key : meaning(e, 'build', g.own, g.single);
+      if (id && WAY[id] && !(arrow && (g.phase === 'review' || (g.phase === 'build' && g.sel) || isPlacing(g.tool) || el.matches('input,[role=slider]')))) { mine(); live.keys.set(e.code, WAY[id]); if (arrow) e.preventDefault(); }
+      if (id === 'focus') { mine(); focusSelected(); } if (id === 'yard') { mine(); const f = frame(s, aspect, g.side); camera.position.set(...f.eye); ctl.current?.target.set(...f.look); player.focus = null; }
     }, up = (e: KeyboardEvent) => live.keys.delete(e.code), blur = () => live.keys.clear();
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur); return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); live.keys.clear(); };
   }, [s, aspect, camera]);
@@ -48,9 +59,9 @@ export function CameraRig({ s }: { s: Scenario }) {
     return () => { const f = film.current; film.current = null; live.film = null; o.enabled = true; if (f) { camera.position.copy(f.eye); o.target.copy(f.look); if (camera instanceof THREE.PerspectiveCamera) { camera.fov = FOV; camera.updateProjectionMatrix(); } o.update(); } };
   }, [cinema, camera]);
   useFrame((_, raw) => {
-    const o = ctl.current, dt = Math.min(raw, 0.1), g = useGame.getState(); if (!o) return; live.orbit = o; camera.position.sub(off.current); off.current.set(0, 0, 0); const f = film.current;
+    const o = ctl.current, dt = Math.min(raw, 0.1), g = useGame.getState(); if (!o) return; live.orbit = o; camera.position.sub(off.current); off.current.set(0, 0, 0); const f = film.current, led = !f && operator.step(s, camera as THREE.PerspectiveCamera, o, raw, aspect); if (led) left.current = performance.now(); else if (!f) lens(camera as THREE.PerspectiveCamera, camera instanceof THREE.PerspectiveCamera ? FOV + (camera.fov - FOV) * Math.exp(-dt * 7) : FOV);
     if (f) { shotAt(f.c, player.cursor, calm(), out); camera.position.set(...out.eye); camera.position.y = Math.max(camera.position.y, landHeight(s, camera.position.x, camera.position.z) + 0.5); camera.lookAt(...out.look); if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - out.fov) > 0.01) { camera.fov = out.fov; camera.updateProjectionMatrix(); } live.film = speedAt(player.cursor, f.c.peak); if (player.cursor >= f.c.toTick - 0.5) g.set({ cinema: false, playing: false, speed: 1 }); }
-    else {
+    else if (!led) {
       o.enabled = !live.busy; if (live.keys.size) { let x = 0, z = 0; for (const k of live.keys.values()) { x += k[0]; z += k[1]; } camera.getWorldDirection(F); F.y = 0; F.normalize(); R.crossVectors(F, UP); const v = dt * Math.max(4, camera.position.distanceTo(o.target) * 0.8); P.set(0, 0, 0).addScaledVector(R, x * v).addScaledVector(F, z * v); o.target.add(P); camera.position.add(P); player.focus = null; }
       const z2 = live.pinch; if (z2.x || z2.y || z2.k !== 1) { // two fingers: the ground stays under them
         P.copy(camera.position).sub(o.target); const d = P.length(), n = clamp(d * z2.k, o.minDistance, home.current * 1.7), px = (2 * d * Math.tan((FOV * Math.PI) / 360)) / size.height; camera.getWorldDirection(F); const steep = Math.max(0.35, -F.y); F.y = 0; F.normalize(); R.crossVectors(F, UP); camera.position.copy(o.target).addScaledVector(P, n / d); P.set(0, 0, 0).addScaledVector(R, -z2.x * px).addScaledVector(F, (z2.y * px) / steep); camera.position.add(P); o.target.add(P); z2.x = z2.y = 0; z2.k = 1; player.focus = null;
@@ -92,6 +103,7 @@ export function CameraRig({ s }: { s: Scenario }) {
     if (live.shake > 0) { live.shake = Math.max(0, live.shake - dt); if (g.shake && g.playing && !calm()) { const k = live.shake * live.shake * 1.6, a = performance.now() / 1000; off.current.set(Math.sin(a * 61) * k, Math.sin(a * 73 + 1) * k, Math.sin(a * 57 + 2) * k); camera.position.add(off.current); } }
     live.eye[0] = camera.position.x; live.eye[1] = camera.position.y; live.eye[2] = camera.position.z;
   }, -2);
+  useFrame((_, raw) => { if (ctl.current && camera instanceof THREE.PerspectiveCamera) operator.through(camera, ctl.current, raw); }, -.5);
   return <OrbitControls ref={ctl} makeDefault maxPolarAngle={Math.PI / 2 - 0.03} minDistance={2.5} enableDamping={false}
     rotateSpeed={Math.min(.72, size.height / 1320)} onStart={() => { player.focus = null; }}
     zoomSpeed={0.8} mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} touches={{ ONE: THREE.TOUCH.ROTATE }} />;

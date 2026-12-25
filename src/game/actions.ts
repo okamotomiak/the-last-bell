@@ -8,7 +8,11 @@ import { SCENARIOS } from '../sim/scenarios.ts';
 import { attached, applyGhost, isPieceTool, isPlacing, removePiece, type Tool } from './editing.ts';
 import { chosen, group, grouped, removeAll, similar, turnedAll, ungroup } from './groups.ts';
 import { alive, frameAt, headTick, placeAt } from './recording.ts';
-import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
+import { FIXED, camOf, modeOf, open4work, order, player, useGame, type Cam } from './store.ts';
+import { highlights } from './view/director.ts';
+import { live } from './view/live.ts';
+import { starOf } from './view/operator.ts';
+import { nextStar } from './view/soldier.ts';
 import { call, clearSpeech, cueOfOrder } from './voice.ts';
 import { ARMS, HELP, priceText, short } from '../sim/village.ts';
 import { train } from './squad.ts';
@@ -69,21 +73,49 @@ export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: b.p
 
 export const seek = (tick: number, focus?: V3) => { const r = G().rec; if (!r) return; clearSpeech(); player.cursor = Math.max(r.frames[0]?.tick ?? 0, Math.min(tick, headTick(r))); player.jumped++; player.focus = focus ?? null; window.dispatchEvent(new Event('lb-tick')); };
 /** Half a second before something happened, with the camera on it. */
-export const jump = (e: { tick: number; id: string; pos: V3 }) => { const g = G(); g.set({ sel: e.id === 'bell' ? null : e.id, playing: false, cinema: false, ...(g.coach === 4 ? { coach: 5 } : {}) }); seek(e.tick - 30, e.pos); };
+export const jump = (e: { tick: number; id: string; pos: V3 }) => { const g = G(); g.set({ sel: e.id === 'bell' ? null : e.id, playing: false, cinema: false, cam: 'free', reel: null, ...(g.coach === 4 ? { coach: 5 } : {}) }); seek(e.tick - 30, e.pos); };
 /** To the next or the previous big event of a replay. */
 export const leap = (d: 1 | -1) => { const r = G().rec, at = player.cursor + 30; if (!r) return; const list = marksOf(r), e = d > 0 ? list.find(x => x.tick > at + 1) : list.findLast(x => x.tick < at - 1); if (e) jump(e); };
-export const look = (pos: V3) => { G().set({ cinema: false }); player.focus = pos; };
+export const look = (pos: V3) => { G().set({ cinema: false, cam: 'free', reel: null }); player.focus = pos; };
 /** Selects the next raider or engine that matters and looks at it. */
 let watched = '';
 export const nextThreat = () => {
   const g = G(), r = g.rec; if (!r) return; const ids = foesToWatch(r, player.cursor), id = ids[(ids.indexOf(watched) + 1) % ids.length]; if (!id) return g.say('No raiders in the yard.');
   const b = r.bodies.find(x => x?.id === id), p = b && placeAt(r, b.slot, frameAt(r, player.cursor)); watched = id;
+  if (['follow', 'eyes'].includes(camOf(g)) && b?.kind === 'unit') return g.set({ star: id, ...(g.sel ? { sel: id } : {}) });
   if (g.tool === 'select') g.set({ sel: id });
   if (p) {
     look(p);
     if (g.tool === 'select' && b.kind === 'unit') player.focus = { id, slot: b.slot };
   }
 };
+/** Hands the camera to the game, or takes it back when the game has it like that already. */
+export const shoot = (to: Cam) => {
+  const g = G(), r = g.rec, now = camOf(g), cam = now === to ? 'free' : to; if (cam === 'free') return g.set({ cam, reel: null }); if (!r?.frames.length || g.phase === 'build') return;
+  if (cam === 'movie') { if (g.phase === 'review') { if (player.cursor >= headTick(r) - 1) seek(0); g.set({ playing: true }); } return g.set({ cinema: false, cam, reel: null, tool: 'select' }); }
+  const star = now === 'follow' || now === 'eyes' ? g.star : starOf(r, g.sel, player.cursor); if (!star) return g.say('Nobody is in the yard to follow.');
+  g.set({ cinema: false, cam, star, reel: null });
+};
+/** Behind one soldier, then through their eyes, then back to the player. */
+export const followOn = () => { const now = camOf(G()); shoot(now === 'follow' ? 'eyes' : now === 'eyes' ? 'free' : 'follow'); };
+/** On to the next soldier, or to whoever just killed this one. */
+export const hop = (back = false) => {
+  const g = G(), r = g.rec, now = camOf(g); if (now !== 'follow' && now !== 'eyes') return shoot('follow'); if (!r) return;
+  const id = nextStar(r, g.star, player.cursor, back); if (id) g.set({ star: id, ...(g.sel ? { sel: id } : {}) });
+};
+/** Shows the best of the battle as a short film, and saves it as a video when asked to. Afterwards everything is as it was. */
+export function playReel(save = false) {
+  const g = G(), r = g.rec; if (!r || g.filming) return; const reel = highlights(r); if (!reel.length) return g.say('Too little happened for a film.');
+  const at = player.cursor, { sel, speed, panel } = g; let stop: (() => Promise<File>) | null = null;
+  g.set({ cinema: false, cam: 'movie', reel, sel: null, tool: 'select', speed: 1, playing: !save, filming: save }); seek(reel[0].from);
+  const off = useGame.subscribe(s => {
+    if (s.reel) return; off(); clearTimeout(late); live.reelDone = null; if (s.rec === r && s.phase === 'review') { s.set({ playing: false, sel, speed, panel }); seek(at); }
+    if (save) void (stop ? stop().then(f => { download(f, f.name); G().say('Highlights saved to your downloads.'); }) : Promise.resolve()).catch(() => G().say('The film could not be saved.')).finally(() => G().set({ filming: false }));
+  });
+  live.reelDone = () => G().set({ cam: 'free', reel: null });
+  // the picture grows to the whole window first, and only then is it filmed
+  const late = setTimeout(() => { if (!save) return; const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas'); try { stop = film(canvas!, 'highlights'); G().set({ playing: true }); } catch { G().set({ cam: 'free', reel: null }); G().say('This browser cannot save video.'); } }, 600);
+}
 export const SPEEDS = [0.25, 1, 2, 4];
 /** Runs fast to just before the next raiders come, or stops doing that. */
 export const rush = () => { const g = G(), t = g.rec && nextWave(g.rec, player.cursor, g.ledger); if (g.rush !== null || !t) return g.set({ rush: null }); g.set({ rush: t, playing: true }); };

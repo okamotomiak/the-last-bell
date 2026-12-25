@@ -144,7 +144,7 @@ export function Pointer({ s }: { s: Scenario }) {
       refresh();
     };
     const touchDown = (e: PointerEvent) => {
-      const g = G(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); over.current = false; if (g.cinema) g.set({ cinema: false });
+      const g = G(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); over.current = false; if (g.cinema) g.set({ cinema: false }); if (g.cam === 'movie') { g.set({ cam: 'free', reel: null }); }
       if (fingers.size > 1) { if (!many) undo(); many = live.busy = true; mid = spread(); return; } before = { aim: aim.current, pending: live.pending }; const d: Down = (down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }); if (!building()) return;
       d.plan = heldPlan();
       if (d.plan) {
@@ -185,7 +185,7 @@ export function Pointer({ s }: { s: Scenario }) {
 
     // ---- mouse and pen ----
     const onDown = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') { touchDown(e); return; } if (e.button !== 0 || !e.isPrimary) return; if (!heldPlan()) wait(false); const g = G(), r = rayFrom(e, el, camera); down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }; if (g.cinema) { g.set({ cinema: false }); return; } if (!building()) { if (e.shiftKey && canMove(g)) { live.busy = true; el.setPointerCapture(e.pointerId); } return; }
+      if (e.pointerType === 'touch') { touchDown(e); return; } if (e.button !== 0 || !e.isPrimary) return; if (!heldPlan()) wait(false); const g = G(), r = rayFrom(e, el, camera); down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }; if (g.cinema || g.cam === 'movie') { g.set({ cinema: false, cam: g.cam === 'movie' ? 'free' : g.cam, reel: null }); down.current.moved = true; return; } if (!building()) { if (e.shiftKey && canMove(g)) { live.busy = true; el.setPointerCapture(e.pointerId); } return; }
       down.current.plan = heldPlan();
       if (down.current.plan) { el.setPointerCapture(e.pointerId); return; }
       const h = pickBuild(r, g.bp, s); aim.current = h; over.current = true; live.trigger = triggerAt(e);
@@ -238,7 +238,7 @@ export function Pointer({ s }: { s: Scenario }) {
       if (!e.shiftKey || !liftable()) return; e.preventDefault(); e.stopImmediatePropagation(); const now = performance.now(), d = e.deltaY || e.deltaX; if (!d) return; if (now - rollAt > 250) rolled = Math.sign(d) * 60; else rolled += d; if (Math.abs(rolled) < 60 || (now - rollAt < 70)) return; rollAt = now; raise(rolled < 0 ? 0.25 : -0.25); rolled = 0;
     };
     el.addEventListener('wheel', wheel, { capture: true, passive: false });
-    const first = (e: PointerEvent) => { if (!groundDown(e, el, camera) && !frontDown(e)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null; }; // runs before the controls see the press
+    const first = (e: PointerEvent) => { if (!groundDown(e, el, camera) && !frontDown(e)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null && live.eyes === null; }; // runs before the controls see the press
     const moved = (e: PointerEvent) => {
       if (!groundMove(e, el, camera) && !frontMove(e)) onMove(e);
       // Keep a slightly shaky click from nudging the camera before placement.
