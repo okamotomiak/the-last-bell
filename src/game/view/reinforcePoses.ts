@@ -111,12 +111,12 @@ function entering(p: number) {
   const back = () => { PICK_HAFT[1] = .1; grip(-.4, .98 + J[HY], .12, 1.42, 0, 0, 1, 0); };
   if (p > .975) { arm(false, 2.1, 1.7, .25); J[TP] = .5; J[HP] = .25; J[TY] = .35; return back(); } // out again: low, turned from the heat, a forearm over his eyes
   if (p > .5) { // the first man: a hand on the rim either side, then head down and under
-    const u = (p - .52) / .44, on = seg(u, 0, .25), duck = seg(u, .35, .7);
-    arm(false, .55 + .5 * duck, .5, .95 - .6 * duck); J[HY] = -.12 * on - .25 * duck; J[TP] = .3 * on + .75 * duck; J[HP] = .65 * duck; legs(-.4 * on, .9 * on, -.6 * on, 1.1 * on); return back();
+    const u = (p - .52) / .44, on = seg(u, 0, .25), duck = seg(u, .35, .7); // he lets himself down upright, weight on the hand, and only tucks his chin: leaning over he lay across the hole
+    arm(false, .55 + .25 * duck, .5 + .9 * duck, .95 - .25 * duck); J[HY] = -.12 * on - .3 * duck; J[TP] = .16 * on + .14 * duck; J[HP] = .55 * duck; legs(-.4 * on - .9 * duck, .9 * on + .8 * duck, -.6 * on - .8 * duck, 1.1 * on + .7 * duck); return back();
   }
   // the second: down onto the rim, hands behind him; legs up and in over the edge; then he pushes off, ducks, and is gone
   const u = (p - .02) / .44, sit = seg(u, .2, .46), swing = seg(u, .46, .68), duck = seg(u, .68, .92), step = (1 - sit) * Math.sin(u * 18);
-  J[HY] = -.7 * sit; J[TP] = .5 * sit * (1 - swing) - .22 * swing * (1 - duck) + .8 * duck; J[HP] = -.15 * swing + .7 * duck;
+  J[HY] = -.7 * sit; J[TP] = .5 * sit * (1 - swing) - .22 * swing * (1 - duck) + .25 * duck; J[HP] = -.15 * swing + .6 * duck;
   legs(mix(-.35 * step, mix(-2.05, -1.25, swing), sit), mix(.3, mix(2.2, .45, swing), sit), mix(.35 * step, mix(-1.8, -1.45, swing), sit), mix(.3, mix(1.9, .6, swing), sit));
   arm(false, -.75 * sit + 2.2 * duck, .15 + .5 * duck, .45); J[LA] = J[RA] = 0; back();
 }

@@ -17,8 +17,9 @@ const HELP = .6, CREW = 2;
 /** A mason at a hole, in ticks: each beat he lays down his hammer, takes a stone from behind him, turns and lays it in the break (`set`), then
  *  knocks it firm with a blow every `blow`. The view reads the same numbers. */
 export const FILLING = { beat: 120, set: 72, turn: 28, blow: 24 } as const;
-/** How far to the side the second man stands, how long after the first he follows, and how long before the fire is through they climb out. */
-const BESIDE = 1.15, FOLLOW = 36, OUT = 80;
+/** How far to the side the second man stands, how long after the first he follows, and how long before the fire is through they climb out,
+ *  early enough to be running clear before the flames reach the mouth (see holes.ts). */
+const BESIDE = 1.15, FOLLOW = 36, OUT = 140;
 /** Going in, in ticks from when he is out of reach. The second man steps to the rim by `seat`, has sat and swung his legs in by `drop`, and is
  *  down by SAP.down. The first, who is in his own hole to the hips already (`sunk` metres), braces on the rim until `duck`. */
 export const ENTER = { seat: 14, drop: 28, duck: 14, rim: .55, sunk: .8 } as const;
@@ -121,7 +122,7 @@ export class Saps {
     if (k >= FILLING.set) { const j = (k - FILLING.set) % FILLING.blow, up = FILLING.blow - 8, swing = j < up ? .5 * j / up : .5 + .5 * (j - up) / 8; u.poseT = (swing + .5) % 1 / 2; } // slowly up, and down hard
     if (Math.floor(h.fill / 40) > Math.floor(was / 40)) this.tell(h, 'fill', u.id, '', gap(u, h.at[0], h.at[2]) < 1.6 ? h.at : [u.x + dz * .78, h.at[1], u.z - dx * .78] /* beside him, not under his boots */, {}, Math.max(0, 1 - h.fill / SAP.fill));
     if (h.fill < SAP.fill) return false; this.close(h, u.id, 'filled'); u.face = pit; u.pose = 0; u.mem.admire = t + 3 * HZ; /* he gets up and looks at it */ return true; }
-  private beyond(h: Hole, i: number): [number, number] { const dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long, o = i % 2 ? .45 : -.45; return [h.at[0] + dx * 1.25 + dz * o, h.at[2] + dz * 1.25 - dx * o]; }
+  private beyond(h: Hole, i: number): [number, number] { const dx = (h.at[0] - h.to[0]) / h.long, dz = (h.at[2] - h.to[2]) / h.long, o = i % 2 ? .45 : -.45; return [h.at[0] + dx * 1.6 + dz * o, h.at[2] + dz * 1.6 - dx * o] /* clear of the flames at the mouth */; }
   /** Out at the mouth again. */
   private surface(u: Person, h: Hole, i: number) {
     const S = this.us.sim, [x, z] = this.beyond(h, i); u.mem.out = 0; u.mem.hidden = null; u.mem.hole = null; u.mem.dug = 1; u.mem.job = ''; u.pose = 0; u.b.rb.setTranslation({ x, y: S.floor(x, z, h.at[1]) + u.hh + u.r + .03, z }, true); u.b.rb.setLinvel(v([0, 0, 0]), true);
@@ -180,9 +181,9 @@ export class Saps {
 
   // ---- the end of a hole ----
   /** Nobody comes out of it. */
-  close(h: Hole, by: string, how: 'filled' | 'crushed') {
+  close(h: Hole, by: string, how: 'filled' | 'crushed', /** where it was struck, if not at the mouth */ where: V3 = h.at) {
     if (h.done) return; h.done = true; const us = this.us, men = this.inside(h), why = how === 'filled' ? 'Buried when the hole was filled in' : 'Buried when the hole caved in';
-    this.tell(h, how, by, how === 'filled' ? `${label(by)} filled in the hole` : `${label(by)} caved in the hole`, h.at, { other: men[0]?.id, inferred: men.length ? `${men.map(u => label(u.id)).join(' and ')} did not get out` : 'Nobody was in it' });
+    this.tell(h, how, by, how === 'filled' ? `${label(by)} filled in the hole` : `${label(by)} caved in the hole`, where, { other: men[0]?.id, inferred: men.length ? `${men.map(u => label(u.id)).join(' and ')} did not get out` : 'Nobody was in it' });
     for (const u of men) { us.hurt(u, 99, by, why); u.b.rb.setLinvel(v([0, 0, 0]), true); u.b.rb.setAngvel(v([0, 0, 0]), true); }
   }
   /** A heavy stone came down on the ground. */
@@ -192,7 +193,7 @@ export class Saps {
       if (h.done || h.open < 0 || Math.abs(p[1] - h.at[1]) > .8) continue; const k = grown(h, t), dx = (h.to[0] - h.at[0]) * k, dz = (h.to[2] - h.at[2]) * k, L = dx * dx + dz * dz, a = L ? Math.max(0, Math.min(1, ((p[0] - h.at[0]) * dx + (p[2] - h.at[2]) * dz) / L)) : 0;
       const mouth = Math.hypot(p[0] - h.at[0], p[2] - h.at[2]) < GALLERY.mouth;
       if (mouth || Math.hypot(p[0] - h.at[0] - dx * a, p[2] - h.at[2] - dz * a) < GALLERY.roof) S.later(() => {
-        if (h.done) return; this.close(h, b.parent ?? b.id, 'crushed');
+        if (h.done) return; this.close(h, b.parent ?? b.id, 'crushed', [p[0], h.at[1], p[2]]);
         if (mouth && !b.gone && b.kind === 'boulder') { h.wedge = { b, from: S.pos(b), t: S.tick }; b.rb.setBodyType(S.R.RigidBodyType.Fixed, true); }
       });
     }

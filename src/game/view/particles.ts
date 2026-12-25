@@ -654,6 +654,8 @@ export class Particles {
       if (m?.torn) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { const p = tick > t + 60 ? undefined : this.mouth(r, f, t, tick); if (p) this.chips(p, (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); }
       // the crack of a neck throws a puff off the collar
       if (f.neck !== undefined && !f.flat && !open && tick >= f.neck && tick < f.neck + 40) { const p = at(f.neck, 0, .5); if (p) this.dust(p, (tick - f.neck) / HZ + .05, k + 31, 6, cPOWDER, .28, .15, .75, .2, .5); }
+      // off the side of a skull: chips and a flash of grit on the very tick they touch, gone in a fifth of a second
+      if (f.neck !== undefined && !f.flat && !f.maul && s >= 0 && s < .2 && f.cues.some(c => c[1] === 'snap')) { const p = at(f.tick, 0, .72); if (p) { this.sparks(p, s + .04, k + 41, 5, cMORTAR, 2.2, .08, 6); this.chips(p, s + .03, k + 42, 11, cSTONE, 3, .045); } }
       // a rock is dusty: it shows at the first touch, over the head it comes down on
       if (f.flat && f.slow === ROCK && s >= 0 && s < .5) { const p = at(f.tick, 0, 0.86); if (p) this.dust(p, s + 0.07, k + 13, 5, cSTONE, 0.5, 0.2, 0.45, 0.1, 0.4); /* a small puff off the blow itself, gone at once */ }
       if (f.flat && f.slow === ROCK && f.pressed !== undefined && tick >= f.pressed && tick < f.pressed + HZ) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? 0) + .03; /* out along the ground as it has him down: up in the air it would hang there with nothing to come from */ this.dust(p, (tick - f.pressed) / HZ + .07, k + 12, 6, cSTONE, 1.5, 0.19, 0.45, 0.05, 0.6); } }

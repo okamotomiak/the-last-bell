@@ -26,6 +26,8 @@ test('a second wall: they go over the first, take ladders along and climb the ne
       for (const l of s.units.ladders.list) if (l.haul?.stage === 'over' && l.haul.k >= 1.12) { const p = s.pos(l.b), a = rot(s.rotation(l.b), [0, 1, 0]); foot = Math.min(foot, Math.abs(p[1] - (Math.sign(a[1]) * a[1] * l.b.dims[1]) / 2)); }
       // while it is drawn over, its men inside are ready for it
       for (const l of s.units.ladders.list) if (l.haul?.stage === 'over' && l.haul.k > 0.05 && l.haul.k < 0.95 && !l.men.some(i => s.units.find(i)?.pose === ANIM.carry)) alone++;
+      // Taken up again, two have it between them all the way: neither lets go while the other lowers it.
+      for (const l of s.units.ladders.list) if (l.haul?.stage === 'take' && l.haul.k < 1 && l.men.length === 2 && !l.men.every(i => s.units.find(i)?.pose === ANIM.carry)) alone++;
       for (const u of s.units.raiders) { const h = s.units.ladders.of(u)?.haul; if (u.pose === ANIM.carry && h?.stage === 'over') pulled++; if (u.pose === ANIM.carry && h?.stage === 'take') caught++; }
       for (const u of s.units.raiders) if (u.climb && u.climb.link.via[0][2] < 1) over.add(u.type);
     });

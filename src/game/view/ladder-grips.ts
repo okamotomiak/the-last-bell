@@ -22,6 +22,8 @@ const TAKE = 18, WINDOW = TAKE * 10;
 export const SLING = 28;
 /** How far a carried ladder moves in a tick at most, and how far it swings. The recorded one can be metres away at once. */
 const HEAVE = .1, SWING = .08;
+/** Just taken up after a wall, it comes up over their heads no faster than this, for so long. */
+const RAISE = .012, SETTLING = 90;
 /** On the march the upper rail rests on one shoulder, on edge: how far it is to that side and below where it goes overhead, and ticks to get it there or up again. */
 const BESIDE = .22, BELOW = .64, SHRUG = 40;
 /** The sim has it up to half a metre off the man at one end. Drawn, it lies this far beside each of them, clear of the cap: how far one end is moved for that at most, and how much in a tick. */
@@ -84,7 +86,7 @@ export class LadderGrips {
   private crossing: Crossing = { distance: 0, length: 0 };
   // Who has which ladder now and a moment from now, and how far their hands and it have got. Rebuilt from the last ticks after a jump.
   private holds = new Map<number, Hold>();
-  private drawn = new Map<number, { at: Vector3; along: Vector3; late: boolean; firm: number; tuck: number; coming: boolean; aside: number; skew: number; seen: boolean }>();
+  private drawn = new Map<number, { at: Vector3; along: Vector3; late: boolean; firm: number; tuck: number; coming: boolean; aside: number; skew: number; seen: boolean; slow: number }>();
   private kept = new Map<number, number>();
   private soon = new Map<number, number>();
   /** The ladder somebody has or will have within a moment, and until when. */
@@ -255,14 +257,14 @@ export class LadderGrips {
       // Whoever comes on with it has it there from the first, though it takes the sim a moment to put it in his hands.
       const coming = !rails.carried && (tick < rails.born + 30 || !!was?.coming) && this.awaited(rails.slot, tick);
       const fresh = !was || tick < rails.born + 3 || coming || was.coming && rails.carried, m = rails.frame;
-      if (!was) this.drawn.set(rails.slot, was = { at: new Vector3(), along: new Vector3(), late: false, firm: 1, tuck: 0, coming, aside: 0, skew: 0, seen: false });
+      if (!was) this.drawn.set(rails.slot, was = { at: new Vector3(), along: new Vector3(), late: false, firm: 1, tuck: 0, coming, aside: 0, skew: 0, seen: false, slow: 0 });
       center.setFromMatrixPosition(m); along.setFromMatrixColumn(m, 1); if (coming) { center.y += BELOW - .08; m.setPosition(center); }
       // Whichever way round it was recorded, it looks the same.
       if (along.dot(was.along) < 0) along.negate();
       let late = false;
       if (!fresh && (rails.carried || was.late) && !rails.raising && !rails.loaded && !rails.bridge) {
         // It does not come up before somebody has a hand on it.
-        const lift = was.at.y + HEAVE * by * Math.max(.05, was.firm), low = center.y > lift;
+        const lift = was.at.y + (was.slow > 0 ? RAISE : HEAVE) * by * Math.max(.05, was.firm), low = center.y > lift;
         if (low) center.y = lift;
         const far = center.distanceTo(was.at), turn = along.angleTo(was.along);
         late = low || far > HEAVE * by || turn > SWING * by;
@@ -289,7 +291,7 @@ export class LadderGrips {
       rails.aside = set ? rails.aside : was.aside + Math.max(-SHIFT * by, Math.min(SHIFT * by, rails.aside - was.aside));
       rails.skew = set ? rails.skew : was.skew + Math.max(-SHIFT * by / far, Math.min(SHIFT * by / far, rails.skew - was.skew));
       this.tuck(rails);
-      if (keep) { was.at.setFromMatrixPosition(m); was.along.setFromMatrixColumn(m, 1); was.late = late; was.firm = 0; was.tuck = rails.tuck; was.coming = coming; was.aside = rails.aside; was.skew = rails.skew; was.seen = true; }
+      if (keep) { was.at.setFromMatrixPosition(m); was.along.setFromMatrixColumn(m, 1); was.late = late; was.firm = 0; was.tuck = rails.tuck; was.coming = coming; was.aside = rails.aside; was.skew = rails.skew; was.seen = true; was.slow = rails.hauled ? SETTLING : Math.max(0, was.slow - by); }
     }
     for (const b of idx.raiders) {
       const id = b.slot, has = this.kept.get(id), plan = this.plans.get(id);
