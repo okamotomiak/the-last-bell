@@ -145,6 +145,8 @@ export interface Scenario {
   steep?: number;
   /** the raid is not shown before it comes */
   secret?: true;
+  /** Where earlier raids died, and these raiders will not go again. */
+  refused?: { x: number; z: number }[];
   /** Raiders run for an open bell when this many archers can see them. */
   rush?: number;
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;

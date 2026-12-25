@@ -16,7 +16,7 @@ import { aboard } from './dornak.ts';
 import { march, standing } from './defenders.ts';
 import { bodyKind, limpOf, gripOf } from './wounds.ts';
 import { learn, observe } from './scouting.ts';
-import { scout } from './commander.ts';
+import { chief, scout, shunned } from './commander.ts';
 import { promote } from './veterans.ts';
 import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, HELP, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
@@ -638,6 +638,7 @@ export class Realm {
     if (s.wave) for (const u of S.units.home) if (u.type !== 'villager' && !u.b.gone && u.state !== 'down' && S.tick - (this.bought.get(u.id) ?? -1e9) > 30 * HZ) {
       u.mem.held = ((u.mem.held as number) ?? 0) + 1;
     }
+    S.units.war.refuse(shunned({ army: s.army ?? 'classic', seed: s.seed, chief: chief(s.army ?? 'classic', s.intel), intel: s.intel }).map(({ x, z }) => ({ x, z })));
     s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level, s.army,s.intel,s.scouted,s.merciless); if (!this.since) this.since = S.tick;
     let size = w.people.zombie ?? 0;
     if (s.army === 'zombies') {

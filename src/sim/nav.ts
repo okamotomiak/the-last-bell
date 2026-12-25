@@ -38,6 +38,8 @@ export interface PathOptions {
   links?: boolean;
   /** Height of the feet at the start and at the goal, where a place has two levels. */
   y0?: number; y1?: number;
+  /** Keeps off the ground raiders refuse to cross. */
+  shun?: boolean;
   /** Danger map to weigh instead of the raiders' one. */
   map?: Float32Array;
 }
@@ -61,6 +63,7 @@ export class Nav {
   top: Int32Array; stuff: number[] = [];
   /** 1 where the top is stone or rubble that people get over by hand. */ low: Uint8Array;
   links: NavLink[] = [];
+  /** 1 on ground a wary raid refuses to walk onto, open or not. Defenders and giants take no notice. */ shun: Uint8Array | null = null;
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
   private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean }[][]; private fixedSolids: Solid[] = [];
   constructor(yard: Rect, moats: Rect[] = [], depth = 1.5) {
@@ -210,7 +213,7 @@ export class Nav {
   steps: Uint16Array[] | null = null; get great() { return this.n > 45000; }
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
   path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
-    const { through, fear = 1, links = true, map = this.danger, y0, y1 } = opt;
+    const { through, fear = 1, links = true, map = this.danger, y0, y1 } = opt, no = opt.shun && size < 3 ? this.shun : null;
     let s = y0 === undefined ? this.cell(sx, sz) : this.node(sx, sz, y0);
     if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
     if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
@@ -295,7 +298,7 @@ export class Nav {
           const ni = i + di, nj = j + dj;
           if (ni < 0 || nj < 0 || ni >= this.w || nj >= this.d) continue;
           const mb = nj * this.w + ni, m = this.lift(c, mb);
-          if (this.closed[m] === run) continue;
+          if (this.closed[m] === run || no && no[mb] && !no[c % this.n]) continue;
           let t = 0;
           if (!this.passable(c, m, size) || tc) {
             if (!through || (di && dj)) continue;
@@ -315,7 +318,7 @@ export class Nav {
     return { cells, ok: goal >= 0, cost: this.g[end], breach };
   }
   /** Connected walking ground, ignoring ladders. A narrow lane may fit only small bodies. */
-  regions(out: Int32Array, size: number) {
+  regions(out: Int32Array, size: number, no = this.shun) {
     const q = this.queue, blocked = this.blocked[size], w = this.w;
     const count = this.tall ? this.n * 2 : this.n;
     out.fill(0);
@@ -332,7 +335,7 @@ export class Nav {
           const neighbor = e === 0 ? base - 1 : e === 1 ? base + 1 : e === 2 ? base - w : base + w;
           if (neighbor < 0 || neighbor >= this.n) continue;
           const m = this.lift(c, neighbor);
-          if (out[m] || !this.passable(c, m, size)) continue;
+          if (out[m] || !this.passable(c, m, size) || no && no[neighbor] !== no[base]) continue;
           out[m] = id;
           q[top++] = m;
         }
@@ -341,10 +344,10 @@ export class Nav {
   }
   /** Marks every cell someone of this size can walk or climb from to get within r of (x, z). With `from` it marks the cells they can get to from there. */
   flood(out: Uint8Array, x: number, z: number, r: number, size: number, from = false, steps?: Uint16Array) {
-    out.fill(0); const q = this.queue, b = this.blocked[size], w = this.w, k = Math.ceil(r / CELL) + 1, s = this.cell(x, z); let head = 0, tail = 0; if (s < 0) return;
+    const no = size < 3 ? this.shun : null; out.fill(0); const q = this.queue, b = this.blocked[size], w = this.w, k = Math.ceil(r / CELL) + 1, s = this.cell(x, z); let head = 0, tail = 0; if (s < 0) return;
     let far = 0; const put = (c: number) => { if (!out[c]) { out[c] = 1; q[tail++] = c; if (steps) steps[c] = far; } };
     for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const i = (s % w) + di, j = ((s / w) | 0) + dj, c = j * w + i; if (i >= 0 && j >= 0 && i < w && j < this.d && !b[c] && Math.hypot(this.x(c) - x, this.z(c) - z) <= r) put(c); }
-    const ok = (a: number, m: number) => !b[m] && this.mounts(a, m, size);
+    const ok = (a: number, m: number) => !b[m] && !(no && no[m % this.n]) && this.mounts(a, m, size);
     while (this.tall && head < tail) { // the same on two levels
       const c = q[head++], i = c % w, o = c % this.n, j = (o / w) | 0; if (steps) far = steps[c] + 1; const at = (di: number, dj: number) => { if (i + di < 0 || i + di >= w || j + dj < 0 || j + dj >= this.d) return -1; const m = this.lift(c, o + dj * w + di); return ok(c, m) ? m : -1; }, l = at(-1, 0), e = at(1, 0), u = at(0, -1), d = at(0, 1);
       for (const m of [l, e, u, d, l >= 0 && u >= 0 ? at(-1, -1) : -1, e >= 0 && u >= 0 ? at(1, -1) : -1, l >= 0 && d >= 0 ? at(-1, 1) : -1, e >= 0 && d >= 0 ? at(1, 1) : -1]) if (m >= 0) put(m);
@@ -373,6 +376,18 @@ export class Nav {
   streak(map: Float32Array, x0: number, z0: number, x1: number, z1: number, r: number, cost: number) {
     const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1; const i0 = Math.max(0, Math.floor((Math.min(x0, x1) - r - this.yard.x0) / CELL)), i1 = Math.min(this.w - 1, Math.floor((Math.max(x0, x1) + r - this.yard.x0) / CELL)), j0 = Math.max(0, Math.floor((Math.min(z0, z1) - r - this.yard.z0) / CELL)), j1 = Math.min(this.d - 1, Math.floor((Math.max(z0, z1) + r - this.yard.z0) / CELL));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * this.w + i, px = this.x(c) - x0, pz = this.z(c) - z0, t = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)); if (Math.hypot(px - dx * t, pz - dz * t) < r) map[c] += cost; }
+  }
+  /** The narrowest way through on a route, no further than r from a point: every cell across it, or nothing where the ground is open. */
+  narrows(route: number[], x: number, z: number, r: number, wide: number): number[] | null {
+    const shut = (px: number, pz: number) => { const c = this.cell(px, pz); return c < 0 || !!this.blocked[1][c]; }, across = (px: number, pz: number, dx: number, dz: number) => { let d = 0; while (d <= wide && !shut(px + dx * d, pz + dz * d)) d += CELL / 2; return d; };
+    let best: { x: number; z: number; dx: number; dz: number; a: number; b: number } | null = null, bs = 1e9;
+    for (const c of route) {
+      const px = this.x(c), pz = this.z(c), far = Math.hypot(px - x, pz - z); if (far > r) continue;
+      for (let k = 0; k < 12; k++) { const t = k * Math.PI / 12, dx = Math.cos(t), dz = Math.sin(t), a = across(px, pz, dx, dz), b = across(px, pz, -dx, -dz), s = a + b + far * 0.15; if (a + b <= wide && s < bs) { bs = s; best = { x: px, z: pz, dx, dz, a, b }; } }
+    }
+    if (!best) return null; const cells = new Set<number>(), { a, b, dx, dz } = best;
+    for (let d = -b - CELL; d <= a + CELL; d += CELL / 3) for (const e of [-CELL, -CELL / 2, 0, CELL / 2, CELL]) { const c = this.cell(best.x + dx * d - dz * e, best.z + dz * d + dx * e); if (c >= 0) cells.add(c); }
+    return [...cells];
   }
   /** On top of an engine, where no route starts. */
   onEngine(c: number) { return c >= 0 && this.top[c] >= 0 && this.stuff[this.top[c]] === ENGINE; }
