@@ -37,9 +37,9 @@ export const CASTLES: Record<string, Scenario> = {
     bell: [0, 3, -19], ring: 1.9, markY: 1.1, view: { eye: [18, 14, 35], look: [0, 3.5, -7] },
     groups: [
       { t: 0, count: 22, type: 'shield' }, { t: 0, count: 8, type: 'axeman' }, { t: 0, count: 10, type: 'bowman' },
-      { t: 16, count: 17 }, { t: 16, count: 10, type: 'ladder' },
-      { t: 50, count: 17, type: 'shield' }, { t: 50, count: 8, type: 'axeman' }, { t: 50, count: 1, type: 'captain' }, { t: 50, count: 7, type: 'ladder' },
-      { t: 90, count: 26 }, { t: 90, count: 12, type: 'shield' }, { t: 90, count: 10, type: 'bowman' }, { t: 90, count: 7, type: 'ladder' }, { t: 90, count: 1, type: 'captain' },
+      { t: 16, count: 17 }, { t: 16, count: 6, type: 'ladder' },
+      { t: 50, count: 17, type: 'shield' }, { t: 50, count: 8, type: 'axeman' }, { t: 50, count: 1, type: 'captain' }, { t: 50, count: 4, type: 'ladder' },
+      { t: 90, count: 26 }, { t: 90, count: 12, type: 'shield' }, { t: 90, count: 10, type: 'bowman' }, { t: 90, count: 4, type: 'ladder' }, { t: 90, count: 1, type: 'captain' },
     ],
     impacts: [], engines: [{ id: 'ram-1', type: 'ram', x: 7.4, z: 30, yaw: 180, t: 16 }, { id: 'catapult-1', type: 'catapult', x: -14, z: 27, t: 20, aim: 'high' }, { id: 'catapult-2', type: 'catapult', x: 14, z: 27, t: 42, aim: 'high' }],
     weather: { rain: 0.35, wind: [2, -2], sky: 'storm' }, starter: null!,

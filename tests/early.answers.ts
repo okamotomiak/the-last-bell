@@ -71,4 +71,4 @@ export const DESIGNS: Record<string, { best: Design; other: Design; wrong: (Desi
 export const EARLY_ANSWERS: Record<string, { best: Blueprint; other: Blueprint; wrong: { why: string; bp: Blueprint }[] }> = Object.fromEntries(
   Object.entries(DESIGNS).map(([id, d]) => [id, { best: build(id, d.best), other: build(id, d.other), wrong: d.wrong.map(w => ({ why: w.why, bp: build(id, w) })) }]));
 // A close call: about six seeds in ten win. This is one of them.
-EARLY_ANSWERS.ladders.other.seed += 5;
+EARLY_ANSWERS.ladders.other.seed += 6;
