@@ -9,7 +9,7 @@ export interface Bay {
   base: number; crown: number; supports: number[];
 }
 export interface MasonryState { index: number; height: number; wear: number; fallen?: Box; loose?: number[]; cracked?: [number, number][]; roofLost?: boolean }
-export const permanent = (b: Box) => !b.as || b.as === 'court';
+export const permanent = (b: Box) => !b.as || b.as === 'court' || b.as === 'tree';
 
 export function bays(s: Scenario): Bay[] {
   const all = [...s.terrain, ...(s.scenery ?? [])].filter(t => t.as), result: Bay[] = [];

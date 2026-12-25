@@ -114,7 +114,7 @@ export interface Blueprint {
 }
 export interface Impact { t: number; from: V3; target: V3; mass: number; flight: number }
 /** A solid that never moves. `as` says what it is drawn as. Left out, it is rock. */
-export interface Box { c: V3; h: V3; as?: 'wall' | 'parapet' | 'tower' | 'keep' | 'court' | 'step' | 'house' | 'abbey' | 'spire' | 'arch'; roof?: string }
+export interface Box { c: V3; h: V3; as?: 'wall' | 'parapet' | 'tower' | 'keep' | 'court' | 'step' | 'house' | 'abbey' | 'spire' | 'arch' | 'tree'; roof?: string }
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Group<T extends Fighter = RaiderType> { t: number; count: number; type?: T; /** the side of the yard they come in on */ from?: 'left' | 'right'; /** whose name the first of them carries */ nameId?: string }
 // A mounted group enters together. Saved mounts can have fewer riders.
@@ -587,6 +587,8 @@ export function hooked(p: Piece, pieces: Piece[], terrain: Box[]) {
       pieces.some(q => rackSupport(q.kind) && !tilted(q) && bears(obb(q)));
   });
 }
+/** Nothing rests on top of a trunk, up in the crown. */
+const inTree = (o: OBB, s: Scenario) => s.terrain.some(t => t.as === 'tree' && overlaps(flat(o), flat(boxObb(t))));
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
 export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' = 'place'): string | null {
   const invalid = cutError(p) || gearIssue(p);
@@ -610,6 +612,7 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   if (trap && !p.mounted && (base > groundUnder(o, s.terrain) + 0.03 || (base > 0.5 && !s.fixed))) return 'Traps go on open ground';
   if (isStairs(p.kind) && base > groundUnder(o, s.terrain) + 0.03) return 'Stairs stand on the ground';
   for (const m of s.moats ?? []) if (overRect(m, o.c, h, 0.03) && !p.mounted && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';
+  if (inTree(o, s)) return 'A tree is in the way';
   for (const t of s.terrain) if (overlaps(o, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) {
     if (q.id === p.id) continue;
@@ -644,6 +647,7 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
   const body: OBB = s.id==='sandbox' && (size>=2 || u.kind==='warg' || u.kind==='zombear')
     ? { c:[u.x,u.y+hh+r+.05,u.z], h:[r,hh+r-.05,r], ax:WORLD }
     : { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };
+  if (inTree(body, s)) return 'A tree is in the way';
   for (const t of s.terrain) if (overlaps(body, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) if (!isTrap(q.kind) && overlaps(body, obb(q))) return `${label(q.id)} is in the way`;
   if (pieces.some(q => SPEC[q.kind].mat === 'engine' && Math.abs(q.y + aabbHalf(obb(q))[1] - u.y) < 0.1 && overlaps(flat(body), flat(obb(q))))) return 'Nobody can stand on an engine';
@@ -653,7 +657,7 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
 }
 const BUILT = (q: Piece) => !q.tree && !q.sling && !q.cargo && !isTrap(q.kind) && SPEC[q.kind].mat !== 'engine';
 /** Ground that came built with the yard counts as castle, except a courtyard floor. */
-const MADE = (t: Box) => !!t.as && t.as !== 'court';
+const MADE = (t: Box) => !!t.as && t.as !== 'court' && t.as !== 'tree';
 /** Defenders fight from the castle: archers on it, guards on it or by a gate, masons beside it. */
 function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
   const built = pieces.filter(BUILT), made = s.terrain.filter(MADE), floor = surfaceAt(u.x, u.z, [], s.terrain.filter(t => !MADE(t))), top = surfaceAt(u.x, u.z, built.filter(q => q.kind !== 'steps' && q.kind !== 'stairs'), s.terrain); // stairs are for climbing, not a post

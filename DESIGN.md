@@ -98,7 +98,7 @@ Terrain holes with water 0.35 m below ground. Logs float, stones sink. People wh
 ## Modes
 - **2 great castles** already built at full size: place only traps and soldiers.
 - **12 challenges**, each teaching one idea, each with a tested three star answer and a starter that loses.
-- **Survival**: 10 waves with a trebuchet and tower finale, then endless. Easy, Normal, Hard. Damage stays. Between waves: earn credits, clear rubble for half price, repair, rebuild, no timer.
+- **Survival**: 10 waves with a trebuchet and tower finale, then endless. Nine grounds to choose from (src/sim/survivalMaps.ts), each with its own best score. Easy, Normal, Hard. Damage stays. Between waves: earn credits, clear rubble for half price, repair, rebuild, no timer.
 - **The Long Siege**: one village, time runs unless paused, waves on a timer that grow without end. Only buildings with villagers in them bring in wood, stone and food; kills and enemy wrecks pay nothing. Goods are carried by hand to the nearest stockpile or storehouse and count only once they arrive; what you own is spread over those piles, so a burnt pile loses its share and a raider can run off with an armful. A short walk is a better yield. Houses make room for people, food brings them, soldiers are ordered at a barracks: a villager walks in, puts on gear and comes out as a soldier who walks to the barracks flag. A workshop unlocks ideas one at a time. Raiders burn and wreck. About 30 minutes before it gets really hard on Normal. Saved every ten seconds with raiders, engine crews and the bell as they stood.
 - **Sandbox**: everything unlocked, siege set by the player.
 - **Simulator**: sliders for gravity, material strength, friction, crowd traits, wind, rain, fire, with A/B run comparison.

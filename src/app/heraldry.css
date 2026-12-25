@@ -248,6 +248,9 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
 .army-picker button:hover { background: #493c2b; }
 .army-picker button[aria-pressed="true"] { color: #fff0c6; background: #674026; border-color: #eab965; }
 .army-picker p { margin: .55rem 0; line-height: 1.35; color: #e6d8b8; }
+.map-picker > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.map-picker button { flex-direction: column; padding: .55rem .4rem; font-size: .85rem; line-height: 1.15; }
+.map-picker svg { width: 62px; height: 82px; }
 @media (max-width: 550px) {
   .army-picker button { flex: 1; justify-content: center; padding: .4rem; line-height: 1.1; }
   .army-picker button .icon { display: none; }
