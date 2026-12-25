@@ -111,7 +111,7 @@ export const LATE: Record<string, Scenario> = {
     markY: 1.1,
     groups: [
       { t: 0, count: 2, type: 'ladder' },
-      { t: 0, count: 6 },
+      { t: 0, count: 5 },
       { t: 0, count: 2, type: 'bowman' },
       { t: 24, count: 6 },
       { t: 24, count: 4, type: 'shield' },

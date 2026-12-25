@@ -140,7 +140,7 @@ export const EARLY: Record<string, Scenario> = {
     ring: 1.7,
     markY: 1.1,
     groups: [
-      { t: 0, type: 'shield', count: 5 },
+      { t: 0, type: 'shield', count: 4 },
       { t: 1, type: 'axeman', count: 3 },
       { t: 5, type: 'bowman', count: 2 },
       { t: 16, type: 'shield', count: 2 },
@@ -173,7 +173,7 @@ export const EARLY: Record<string, Scenario> = {
     ring: 1.7,
     markY: 1.1,
     groups: [
-      { t: 0, type: 'ladder', count: 4 },
+      { t: 0, type: 'ladder', count: 2 },
       { t: 2, count: 8 },
       { t: 6, type: 'captain', count: 1 },
       { t: 7, type: 'ladder', count: 4 },
