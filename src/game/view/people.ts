@@ -48,6 +48,7 @@ import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
 import { flies, hews, spareSpear, stumbles } from './mauled.ts';
 import type { Roof } from './crush.ts';
+import { hauls, heavily, palm } from './hauling.ts';
 import { keeps, legsApart, scrambles, strolls, treads } from './footing.ts';
 import { boardOver, braces, down as crushedDown } from './underDeck.ts';
 import { ROCK, bearing, bitten, buckles, dying, lastBreath, settle, planted, halfTurned, strewn, rises, snapped, spent, type Last } from './deaths.ts';
@@ -2032,7 +2033,7 @@ export class PeopleArt {
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
     if (this.whirl[1]) flail(this.whirl[0], this.whirl[1], seed, this.whirl[2]);
     if (this.dread) looksUp(this.dread, !!L.shield);
-    if (!down) scrambles(code, prog, flop, time, seed);
+    if (!down) hauls(seed, tick), scrambles(code, prog, flop, time, seed);
     if (!down && raise) shieldUp(type === 'shield', raise, lock);
     if (crossing) balance(crossing, K, seed);
     if (ascent) plantBoots(ascent, feet, K);
@@ -2198,7 +2199,7 @@ export class PeopleArt {
         w.sway[i] += (goal - w.sway[i]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
       }
       w.sway[3] += ((able ? clamp((w.pace - speed / K) * .9, 0, 1) : 0) - w.sway[3]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
-      carriage(type, seed, w.pace, w.sway[3], !walks || code !== ANIM.move || !!raise); this.low?.strides?.();
+      carriage(type, seed, w.pace, w.sway[3], !walks || code !== ANIM.move || !!raise); heavily(); this.low?.strides?.();
       if (w.striding) {
         gait = this.gait;
         gait.pose(R0, w.phase, w.pace, w.shares, stepOf(seed, type) * w.short, name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
@@ -2417,6 +2418,7 @@ export class PeopleArt {
           const step = ascent ? gripStep(ascent, r) : code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
           T.set(s * (ascent ? .165 : rail ? .24 : code === ANIM.capture ? .058 : code === ANIM.pull ? .106 : .17), step, 0).applyMatrix4(GM);
           if (cutting && r) T.y += .28 * (1 - seg(prog, .37, .73)) - .05;
+          if (palm(r, HELD)) T.copy(HELD);
           T.applyMatrix4(INV);
         }
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
