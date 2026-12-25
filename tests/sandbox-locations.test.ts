@@ -77,6 +77,26 @@ for (const location of ['narrows', 'lantern'] as const) {
   });
 }
 
+for (const location of ['yard', 'narrows', 'lantern'] as const) test('Relief knights at ' + location + ' come from behind the siege engines, not onto a flank or into the fort', t => {
+  const engines = [{ type: 'ram', at: 0 }, { type: 'trebuchet', at: 0 }, { type: 'catapult', at: 1 }, { type: 'tower', at: -1 }];
+  const s = siegeScenario(readSiege({ ...SIEGE0, location, large: true, people: { orc: 40, axeman: 10 }, waves: 1, engines }));
+  const sim = new Simulation(RAPIER, s.starter, s);
+  t.after(() => sim.free());
+  for (const at of [5, 15]) {
+    while (sim.tick < at * HZ) sim.step();
+    const had = new Set(sim.units.list.map(u => u.id));
+    sim.command({ type: 'summon', who: 'horn' });
+    for (let i = 0; i < 3; i++) sim.step();
+    const came = sim.units.list.filter(u => u.type === 'reliefCavalry' && !had.has(u.id));
+    assert.equal(came.length, 6);
+    for (const u of came) {
+      assert.ok(u.z > s.yard.z1 + 15, `${u.id} came in at ${u.x.toFixed(1)}, ${u.z.toFixed(1)}`);
+      // and nobody sets off straight at the back of a trebuchet
+      for (const e of sim.engines.list) if (!e.b.gone && sim.pos(e.b)[2] > s.yard.z1 - 3) assert.ok(Math.abs(sim.pos(e.b)[0] - u.x) > 1, `${u.id} behind ${e.id}`);
+    }
+  }
+});
+
 test('both castle rosters count mounted pairs and bat swarms by bodies but price them per purchase', () => {
   for (const location of ['narrows', 'lantern'] as const) {
     const siege = readSiege({location, people: { griffinKnight: 2, mountedArcher: 2, batSwarm: 60 },
