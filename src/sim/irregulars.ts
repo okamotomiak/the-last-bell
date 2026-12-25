@@ -9,6 +9,7 @@ import { isPiece, type Body, type Simulation } from './sim.ts';
 import { breakable } from './golem.ts';
 import { chopTime, nearest } from './raiders.ts';
 import { fallHurts } from './zombear.ts';
+import { armed, bears, CLUBS, grabs, letGo, pole, seek, shows } from './clubs.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What the recording shows them doing. The codes are free ones that mean something else on other people. */
@@ -231,6 +232,8 @@ export function unhand(us: Units, u: Person, vel?: V3) {
   const b = us.sim.body(u.mem.stone as string); if (b && !b.gone && u.mem.holds) { b.rb.setGravityScale(1, true); b.col.setCollisionGroups(Number(u.mem.groups)); b.rb.setLinvel(vel ? v(vel) : { x: 0, y: -.5, z: 0 }, true); if (vel) b.rb.setAngvel({ x: 2.5 * Math.cos(u.yaw), y: 0, z: -2.5 * Math.sin(u.yaw) }, true); b.shifted = true; }
   u.mem.holds = 0; u.mem.stone = null; u.mem.step = null;
 }
+/** At a wall that already gives under his blows. */
+const pounding = (us: Units, u: Person) => { const b = u.mem.job === 'chop' ? us.sim.body(u.mem.piece as string) : undefined; return !!b && u.mem.on === b.id; };
 export function quarry(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem, s = m.step, b = m.stone ? S.body(m.stone as string) : undefined;
   if (m.stone && (!b || b.gone)) { m.holds = 0; m.stone = m.step = null; } if (u.state === 'retreat') { unhand(us, u); return false; }
@@ -240,37 +243,40 @@ export function quarry(us: Units, u: Person): boolean {
     if (m.holds) carry(us, u, b, p); if (k >= TAKES.lift) step(us, u, 'aim'); return true;
   }
   if (s === 'aim' && b) {
-    busy(u); u.pose = DOES.hold; u.poseT = 0; carry(us, u, b, 1); us.root(u); const to = target(us, u); if (!to) { if (t - Number(m.from) > 300) unhand(us, u); us.note(u, 'breach', 'Looking for a wall to throw at'); return true; }
+    busy(u); u.pose = DOES.hold; u.poseT = 0; carry(us, u, b, 1); us.root(u); const to = target(us, u); if (!to) { if (t - Number(m.from) > 300) { unhand(us, u); m.spurns = t + 900; } us.note(u, 'breach', 'Looking for a wall to throw at'); return true; }
     [m.tx, m.ty, m.tz] = to; const by = wrap(Math.atan2(to[0] - u.x, to[2] - u.z) - u.yaw); u.face = to; us.note(u, 'breach', 'Taking aim'); if (Math.abs(by) < .12) step(us, u, 'hurl'); return true;
   }
   if (s === 'hurl' && (b || !m.holds)) {
     const k = deed(us, u, DOES.hurl, TAKES.hurl), p = k / TAKES.hurl; busy(u); us.root(u); u.face = [+m.tx!, 0, +m.tz!]; us.note(u, 'breach', 'Throwing a stone');
     if (b && m.holds) { carry(us, u, b, 1, p); if (k >= Math.round(TAKES.hurl * HIT)) { const a = S.pos(b), to: V3 = [+m.tx!, +m.ty!, +m.tz!], d = Math.hypot(to[0] - a[0], to[2] - a[2]); unhand(us, u, ballistic(a, to, Math.max(.45, d / 12), S.T.gravity)); m.step = 'hurl'; S.emit('fired', u.id, `${label(u.id)} threw ${label(b.id)}`, a, { other: b.id }); } }
-    if (k >= TAKES.hurl) { m.step = null; m.retry = t + 50; } return true;
+    if (k >= TAKES.hurl) { m.step = null; m.scour = t + 50; } return true;
   }
-  if (u.side === 'raid' ? u.mem.job === 'fight' : us.foe(u, 2.1, o => o.state !== 'retreat')) return stamp(us, u);
-  if (us.foe(u, 2, o => o.state !== 'retreat' && !o.mem.ride)) return stamp(us, u);
+  if (s === 'grab' && grabs(us, u)) return true; const near = armed(u) ? 2.6 : 2.1;
+  if (u.side === 'raid' ? u.mem.job === 'fight' : us.foe(u, near, o => o.state !== 'retreat')) return stamp(us, u);
+  if (us.foe(u, near - .1, o => o.state !== 'retreat' && !o.mem.ride)) return stamp(us, u);
   if (u.side === 'home' && !us.list.some(o => o.side === 'raid' && able(o) && far(o, u) < 26)) return false;
-  if (s !== 'fetch' && t >= Number(m.retry ?? 0)) {
-    m.retry = t + 40; let best = 13, f: Body | undefined; for (const k of S.bodies) { if (!loose(us, k) || claimed(us, u, k.id)) continue; const p = S.pos(k), d = Math.hypot(p[0] - u.x, p[2] - u.z) - Math.min(2, k.rb.mass() / 250); const c = S.nav.cell(p[0], p[2]); if (d < best && c >= 0 && (us.war.comp[S.nav.nearestFree(c, u.size)] === us.war.at(u) || d < 2.2)) { best = d; f = k; } }
-    if (f) { m.stone = f.id; step(us, u, 'fetch'); }
+  // Whatever lies nearest: a stone to throw or a pole to hit things with. With a pole in hand he wants nothing else, and once his fists have cracked the wall he sees that through.
+  if (!armed(u) && s !== 'fetch' && s !== 'pole' && t >= Number(m.scour ?? 0)) {
+    m.scour = t + 40; const club = pole(us, u); let best = Math.min(13, club ? club.d : 13), f: Body | undefined; const aim = !!target(us, u); if (t >= Number(m.spurns ?? 0) && !pounding(us, u)) for (const k of S.bodies) { if (!loose(us, k) || claimed(us, u, k.id)) continue; const p = S.pos(k), off = Math.hypot(p[0] - u.x, p[2] - u.z), d = off - Math.min(2, k.rb.mass() / 250); if (!aim && off < 3) continue; /* nothing to throw it at from here */ const c = S.nav.cell(p[0], p[2]); if (d < best && c >= 0 && (us.war.comp[S.nav.nearestFree(c, u.size)] === us.war.at(u) || d < 2.2)) { best = d; f = k; } }
+    if (f) { m.stone = f.id; step(us, u, 'fetch'); } else if (club) seek(us, u, club.b);
   }
+  if (grabs(us, u)) return true;
   if (m.step === 'fetch' && m.stone) {
-    const k = S.body(m.stone as string)!; if (!loose(us, k) || t - Number(m.from) > 900) { m.stone = m.step = null; return true; } busy(u); const p = S.pos(k), d = Math.hypot(p[0] - u.x, p[2] - u.z), a = Math.atan2(p[0] - u.x, p[2] - u.z); u.face = p; us.note(u, 'breach', `Going for ${label(k.id)}`);
+    const k = S.body(m.stone as string)!; if (!loose(us, k) || t - Number(m.from) > 900) { m.stone = m.step = null; m.scour = t + 60; return true; } busy(u); const p = S.pos(k), d = Math.hypot(p[0] - u.x, p[2] - u.z), a = Math.atan2(p[0] - u.x, p[2] - u.z); u.face = p; us.note(u, 'breach', `Going for ${label(k.id)}`);
     if (d > PALMS + .45) { us.go(u, { x: p[0] - Math.sin(a) * PALMS, z: p[2] - Math.cos(a) * PALMS, r: .35, why: `Going for ${label(k.id)}` }, {}); if (d < 1.9 && Math.hypot(u.vx, u.vz) < .1 && t - Number(m.from) > 60) u.seat = [p[0], 0, p[2]]; }
     else { u.seat = null; us.go(u, null); us.root(u); if (Math.abs(wrap(a - u.yaw)) < .2) step(us, u, 'lift'); } return true;
   }
   u.seat = null; return false;
 }
-/** Bare hands and feet for whoever comes too near. */
+/** Bare hands and feet, or the club, for whoever comes too near. */
 function stamp(us: Units, u: Person): boolean {
-  const f = us.foe(u, 2.1, o => o.state !== 'retreat' && !o.mem.ride); if (!f) return false; if (u.mem.stone) unhand(us, u); busy(u); us.root(u); u.face = us.at(f); us.note(u, 'fight', `Swatting at ${us.name(f)}`);
-  us.swing(u, 104, ANIM.strike, () => { for (const o of us.list) if (o.side !== u.side && able(o) && !o.mem.ride && far(o, u) < 2.3 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < .8) { us.hurt(o, 2, u.id, 'Swatted by a siege giant', 'blow', undefined, [o.x - u.x, 0, o.z - u.z], false, 500); if (o.hp > 0) us.push(o, [o.x - u.x, 0, o.z - u.z], 3.8, u.id); } }, f); return true;
+  const club = armed(u), arm = club ? 2.6 : 2.1, f = us.foe(u, arm, o => o.state !== 'retreat' && !o.mem.ride); if (!f) return false; if (u.mem.stone) unhand(us, u); busy(u); us.root(u); u.face = us.at(f); us.note(u, 'fight', `${club ? 'Swinging its club' : 'Swatting'} at ${us.name(f)}`);
+  us.swing(u, 104, club ? CLUBS.smash : ANIM.strike, () => { for (const o of us.list) if (o.side !== u.side && able(o) && !o.mem.ride && far(o, u) < arm + .2 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < (club ? .6 : .8)) { us.hurt(o, 2, u.id, club ? 'Clubbed by a siege giant' : 'Swatted by a siege giant', 'blow', undefined, [o.x - u.x, 0, o.z - u.z], false, 500); if (o.hp > 0) { us.push(o, [o.x - u.x, 0, o.z - u.z], club ? 4.6 : 3.8, u.id); if (club) us.topple(o, 'Knocked flat by a club', u.id); } } }, f); return true;
 }
 /** The nearest standing wall between it and the bell that it can get the height for, or a knot of people. */
 function target(us: Units, u: Person): V3 | null {
   const S = us.sim, B = us.objective(u); let best = 1e9, out: V3 | null = null;
-  if (u.side === 'raid') for (const b of S.bodies) { if (b.gone || b.frame || b.shifted || b.side === 'raid' || !(isPiece(b) || b.kind === 'gate')) continue; const p = S.pos(b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d < 4 || d > 19 || p[1] + Math.max(...b.dims) / 2 < .8) continue; const s = d + Math.hypot(p[0] - B[0], p[2] - B[2]) * .6 - p[1]; if (s < best) { best = s; out = p; } }
+  if (u.side === 'raid') for (const b of S.bodies) { if (b.gone || b.frame || b.shifted || b.side === 'raid' || !(isPiece(b) || b.kind === 'gate')) continue; const p = S.pos(b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d < 3 || d > 19 || p[1] + Math.max(...b.dims) / 2 < .8) continue; const s = d + Math.hypot(p[0] - B[0], p[2] - B[2]) * .6 - p[1]; if (s < best) { best = s; out = p; } }
   else for (const e of S.engines.list) if (e.side === 'raid' && e.alive) { const p = S.pos(e.b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d > 4 && d < 22 && d < best) { best = d; out = p; } }
   if (!out) for (const o of us.list) if (o.side !== u.side && able(o) && !o.mem.ride && !unseen(o, u)) { const d = far(o, u); if (d > 4 && d < 19 && d < best) { best = d; out = [o.x, o.y, o.z]; } }
   return out;
@@ -309,7 +315,7 @@ export function irregularsBefore(us: Units) {
   for (const u of us.list) {
     if (u.b.gone) continue; const m = u.mem;
     if (m.drop && (us.feet(u) < S.floor(u.x, u.z, .5) + .2 || t - Number(m.drop) > 200)) { const h = Number(m.high) - S.floor(u.x, u.z, .5); m.drop = 0; if (u.state !== 'down' && h > 1.5) us.hurt(u, fallHurts(h), 'ground', u.type === 'stealthGrappler' ? 'Fell from the rope' : 'Dropped from the air', 'blow', undefined, [0, -1, 0]); }
-    if (u.type === 'siegeGiant' && m.stone && !able(u)) unhand(us, u);
+    if (u.type === 'siegeGiant') { if (m.stone && !able(u)) unhand(us, u); bears(us, u); }
     if (u.type === 'necromancer' && m.step === 'ring' && !able(u)) { m.step = null; m.retry = t + 240; }
     if (u.type === 'powderGoblin' && m.step === 'fuse' && !able(u)) m.step = null;
     if (u.type !== 'stealthGrappler') continue; if (!able(u)) { m.sly = 0; m.throwing = null; }
@@ -321,12 +327,12 @@ export function irregularsBefore(us: Units) {
 }
 /** What a hit undoes: a giant drops its stone, a ring starts over, a fuse goes out. */
 export function jarred(us: Units, u: Person) {
-  const m = u.mem, t = us.sim.tick; if (u.type === 'siegeGiant' && m.step === 'lift') { unhand(us, u); m.retry = t + 90; us.note(u, 'breach', 'Lost its grip on the stone'); }
+  const m = u.mem, t = us.sim.tick; if (u.type === 'siegeGiant' && m.step === 'lift') { unhand(us, u); m.scour = t + 90; us.note(u, 'breach', 'Lost its grip on the stone'); }
   else if (u.type === 'necromancer' && m.step === 'ring') { m.step = null; m.retry = t + 240; us.note(u, 'wait', 'The ring was broken off'); }
   else if (u.type === 'powderGoblin' && m.step === 'fuse') { m.step = null; us.topple(u, 'Knocked down before the fuse ran out', null); }
 }
 /** Returns true while their own trade has them busy. */
 export function irregular(us: Units, u: Person): boolean {
-  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': return quarry(us, u); case 'necromancer': return toll(us, u); default: return false; }
+  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { const own = quarry(us, u); shows(u); return own; } case 'necromancer': return toll(us, u); default: return false; }
 }
 

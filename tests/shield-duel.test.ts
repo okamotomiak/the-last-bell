@@ -11,16 +11,16 @@ import { GP, GS, GW, GX, GY, GZ, OZ } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { watch } from './over-wall.lab.ts';
 
-let kept: Recording | undefined;
-function yard(): Recording {
-  if (kept) return kept;
-  const { id, bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
-  try { for (let i = 0; i < 960; i++) sim.step(); return kept = Object.assign(newRecording(1, bp, sc), sim.drain()); } finally { sim.free(); }
+const kept = new Map<number, Recording>();
+function yard(seed = 0): Recording {
+  const was = kept.get(seed); if (was) return was;
+  const { id, bp: plan, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, bp = seed ? { ...plan, seed } : plan, sim = new Simulation(RAPIER, bp, sc, {}), r = newRecording(1, bp, sc);
+  try { for (let i = 0; i < 960; i++) sim.step(); kept.set(seed, Object.assign(r, sim.drain())); return r; } finally { sim.free(); }
 }
 test('a shield bearer turns his hips and shoulders away behind the board and brings them round with the cut', async () => {
   const w = await watch(yard(), 'shield-2'), yaw = (m: Matrix4) => Math.atan2(m.elements[8], m.elements[10]) * 180 / Math.PI;
-  // The one at 561 is a cut, right shoulder in. The one at 701 is a shove with the board, which goes in with the left one.
-  for (const [lands, way] of [[561, 1], [701, -1]]) {
+  // The one at 561 is a cut, right shoulder in. The one at 706 is a shove with the board, which goes in with the left one.
+  for (const [lands, way] of [[561, 1], [706, -1]]) {
     let least = 180, there = 0;
     for (let t = lands - 60; t <= lands; t++) { const d = w.see(t)!; there = yaw(d.chest) * way; if (t > lands - 40) least = Math.min(least, there); }
     assert.ok(there - least > 50, `the blow at ${lands} turns him ${(there - least).toFixed(0)} degrees`);
@@ -39,13 +39,13 @@ test('knocked over by a shield he folds at the knees and lies down, and does not
   assert.ok(fold < .72, `boot to hips ${fold.toFixed(2)} m at the most folded`);
 });
 test('the cape of a man who lies on his face or his side lies on him and on the ground', async () => {
-  const w = await watch(yard(), 'captain-1'), people = w.painter.people, put = people['put'], at = new Matrix4(), v = new Vector3(), points = people['b'].cape.mesh.geometry.attributes.position;
+  const r = yard(12), died = indexOf(r).down.get('captain-1')!, w = await watch(r, 'captain-1'), people = w.painter.people, put = people['put'], at = new Matrix4(), v = new Vector3(), points = people['b'].cape.mesh.geometry.attributes.position;
   people['put'] = function (this: typeof people, ...a: Parameters<typeof put>) { if (a[0] === 'cape' && !this.rehearsing) at.copy(a[1]); return put.apply(this, a); };
-  for (let t = 790; t < 895; t++) {
-    w.see(t); if (t < 842) continue;
+  for (let t = died - 49; t < died + 66; t++) {
+    w.see(t); if (t < died + 40) continue; // by then he is down, on his side
     let mean = 0, top = -9; for (let i = 0; i < points.count; i++) { v.fromBufferAttribute(points as never, i).applyMatrix4(at); mean += v.y / points.count; top = Math.max(top, v.y); }
     assert.ok(mean < .5, `at ${t} the cape stands ${mean.toFixed(2)} m over the ground`);
-    if (t >= 884) assert.ok(top < .35, `at ${t} its edge stands up ${top.toFixed(2)} m`);
+    if (t >= died + 48) assert.ok(top < .35, `at ${t} its edge stands up ${top.toFixed(2)} m`);
   }
 });
 test('the blade that takes a head off runs on through, though the next blow is already asked for', async () => {

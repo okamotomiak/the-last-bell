@@ -16,12 +16,15 @@ const { narrows: N, lantern: L } = CASTLES, at = (t: number, ...cmds: Command[])
 const line = (kind: PutUnit[0], xs: number[], z: number): PutUnit[] => xs.map(x => [kind, x, z]), own = (s: Scenario): PutUnit[] => s.starter.units.map(u => [u.kind, u.x, u.z]);
 const wide = (a: number, b: number, n: number) => Array.from({ length: n }, (_, i) => +(a + ((b - a) * i) / (n - 1)).toFixed(2));
 
-// Hold the last staircase with the four archers formerly behind the gate battlements.
+// Hold the last staircase with the four archers formerly behind the gate battlements, and one from each end of the wall:
+// shots at people on the move go wider with distance, so more bows belong where everybody has to come.
 // Solid merlons now block their shots at the foot of the wall.
 const hillWatch = [
-  ...line('archer', [-16, -12.5], -1.2),
+  ...line('archer', [0.7], -28),
+  ...line('archer', [-12.5], -1.2),
   ...line('archer', [-7, -5.9, -4.8, -3.7], -28),
-  ...line('archer', [12.5, 16], -1.2),
+  ...line('archer', [12.5], -1.2),
+  ...line('archer', [1.8], -28),
   ...own(L).filter(([kind]) => kind === 'guard'),
 ];
 

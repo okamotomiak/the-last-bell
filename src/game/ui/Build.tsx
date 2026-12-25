@@ -45,6 +45,13 @@ export const allowed = (t: Tool, s: Scenario) => (isBuild(t) ? BUILDS[t].parts.e
 const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'Units', kinds: [...UNIT_KINDS,...survivalOnlyUnits,...FIGHTERS.filter(isRaiderKind)] }];
 /** Keeps the chosen tile in sight when a key chose it. */
 export const useInSight = (rail: RefObject<HTMLDivElement | null>, tool: Tool) => useEffect(() => { rail.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [rail, tool]);
+/** One button for a row that runs past its end: on to the next pieces, then back to the first. `shown` changes with what is in the row. */
+export function useFar(rail: RefObject<HTMLDivElement | null>, shown: unknown) {
+  const [far, setFar] = useState<'next' | 'back' | null>(null);
+  useEffect(() => { const r = rail.current; if (!r) return; const look = () => setFar(r.scrollWidth <= r.clientWidth + 2 ? null : r.scrollLeft + r.clientWidth < r.scrollWidth - 30 ? 'next' : 'back'), o = new ResizeObserver(look); o.observe(r); look(); r.addEventListener('scroll', look, { passive: true }); return () => { o.disconnect(); r.removeEventListener('scroll', look); }; }, [rail, shown]);
+  const more = () => { const r = rail.current!; r.scrollTo({ left: far === 'next' ? r.scrollLeft + r.clientWidth * 0.8 : 0, behavior: calm() ? 'auto' : 'smooth' }); };
+  return far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />;
+}
 const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
   post: ['Click to set one post. Drag to set a row.', 'Drag to aim, then press Place.'], beam: ['Point at a post to set a beam on top. Drag across posts for a row.', 'Aim at a post to set a beam on top.'], stone: ['Click for one block. Drag a rectangle for a course.', 'Drag to aim, then press Place.'],
   brace: ['Point at the side of a wall or post. The brace leans in from there.', 'Aim at the side of a wall. The brace leans in from there.'], arch: ['Point at the middle of the opening. Both feet need the same height.', 'Aim at the middle of the opening. Both feet need the same height.'],
@@ -76,8 +83,7 @@ function Tile({ t, left, wave }: { t: Tool; left: number; wave?:number }) {
 export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.detail && isPlacing(t)) toYard(); };
 export function Dock() {
   const drawing = useDrawing();
-  const { tool, bp, sv, sid, start } = usePick('tool', 'bp', 'sv', 'sid', 'start'), s = useScenario(), err = runError(bp, s), live = modeOf(sid) === 'survival', left = live ? (sv?.credits ?? 0) : s.budget === null ? Infinity : s.budget - cost(bp), rail = useRef<HTMLDivElement>(null), [far, setFar] = useState<'next' | 'back' | null>(null);
-  useEffect(() => { const r = rail.current; if (!r) return; const look = () => setFar(r.scrollWidth <= r.clientWidth + 2 ? null : r.scrollLeft + r.clientWidth < r.scrollWidth - 30 ? 'next' : 'back'), o = new ResizeObserver(look); o.observe(r); look(); r.addEventListener('scroll', look, { passive: true }); return () => { o.disconnect(); r.removeEventListener('scroll', look); }; }, [s]);
+  const { tool, bp, sv, sid, start } = usePick('tool', 'bp', 'sv', 'sid', 'start'), s = useScenario(), err = runError(bp, s), live = modeOf(sid) === 'survival', left = live ? (sv?.credits ?? 0) : s.budget === null ? Infinity : s.budget - cost(bp), rail = useRef<HTMLDivElement>(null), more = useFar(rail, s);
   const [recent, remember] = useState<Tool[]>([]);
   useEffect(() => useGame.subscribe((next, prev) => {
     if (prev.sid !== next.sid) return remember([]);
@@ -90,7 +96,7 @@ export function Dock() {
   const groups = PALETTE.map(g => ({
     ...g, kinds: g.kinds.filter(k => k !== 'gate' && k !== 'logroll' && (allowed(k, s) || (live && unlockAfter(k)>0))),
   })).filter(g => g.kinds.length);
-  useInSight(rail, tool); const more = () => { const r = rail.current!; r.scrollTo({ left: far === 'next' ? r.scrollLeft + r.clientWidth * 0.8 : 0, behavior: calm() ? 'auto' : 'smooth' }); };
+  useInSight(rail, tool);
   return (
     <section className="dock" aria-label="Pieces">
       <div className="fixed-tools" role="toolbar" aria-label="Tools">
@@ -105,7 +111,7 @@ export function Dock() {
         {showPlans && <TrapTile/>}
         {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} wave={live?sv?.wave:undefined} />)}</div></div>)}
       </div>
-      {far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />}
+      {more}
       <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>
     </section>
   );
@@ -249,7 +255,7 @@ export function Inspector() {
 }
 export function Coming({ s }: { s: Scenario }) {
   const list = coming(s), sky = weatherWords(s), { troops, crew, total } = raidCount(s);
-  return <><h3>What is coming</h3>{crew > 0 && <p><b>{total} raiders</b> · {troops} troops + {crew} crew</p>}{sky && <p className="sky">{sky}</p>}{list.length ? <ol className="coming">{list.map((c, i) => <li key={i}><span className="num">{Number(c.t.toFixed(1))} s</span>{portrait(c.icon) ? <img className="face" src={portrait(c.icon)!} alt="" width={22} height={22} /> : <Icon n={c.icon} size={20} />}<span>{c.text}</span></li>)}</ol> : <p className="dim">Nobody. The yard stays quiet.</p>}<p className="dim">{s.objective ? `Hold the bell for ${s.duration} seconds${s.repel === false ? '' : ', or drive everyone off'}.` : `The run lasts ${s.duration} seconds.`}</p></>;
+  return <><h3>What is coming</h3>{s.secret ? <>{sky && <p className="sky">{sky}</p>}<p className="dim">Nobody can say whom they will bring.</p></> : <>{crew > 0 && <p><b>{total} raiders</b> · {troops} troops + {crew} crew</p>}{sky && <p className="sky">{sky}</p>}{list.length ? <ol className="coming">{list.map((c, i) => <li key={i}><span className="num">{Number(c.t.toFixed(1))} s</span>{portrait(c.icon) ? <img className="face" src={portrait(c.icon)!} alt="" width={22} height={22} /> : <Icon n={c.icon} size={20} />}<span>{c.text}</span></li>)}</ol> : <p className="dim">Nobody. The yard stays quiet.</p>}</>}<p className="dim">{s.objective ? `Hold the bell for ${s.duration} seconds${s.repel === false ? '' : ', or drive everyone off'}.` : `The run lasts ${s.duration} seconds.`}</p></>;
 }
 /** Use the starting layout as the baseline, so removing starter pieces
  * also shows a credit and a fixed castle still costs nothing. */

@@ -23,12 +23,15 @@ async function longest(r: ReturnType<typeof battle>, id: string, from: number, t
   }
   w.painter.dispose(); return { most, when };
 }
-const yard = (name: string, ticks: number) => { const { id, bp, scenario } = JSON.parse(readFileSync(new URL(`./${name}.json`, import.meta.url), 'utf8')); return battle(bp, scenario ?? { ...SCENARIOS[id as 'ladders'], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, ticks); };
+const yard = (name: string, ticks: number, seed = 0) => { const { id, bp, scenario } = JSON.parse(readFileSync(new URL(`./${name}.json`, import.meta.url), 'utf8')); return battle(seed ? { ...bp, seed } : bp, scenario ?? { ...SCENARIOS[id as 'ladders'], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, ticks); };
 
 test('a hit that runs on under a blow he blocks does not throw his head across in one tick', async () => {
-  const { most, when } = await longest(yard('duel-yard', 640), 'shield-1', 590, 613, 'head');
-  if (process.env.SHOW) console.log(most, when);
-  assert.ok(most < .16, `his head goes ${most.toFixed(2)} m in tick ${when}`);
+  const r = yard('duel-yard', 720, 8);
+  for (const [from, to] of [[625, 652], [681, 708]]) { // hit at 635 and 691, and the next blow is on his shield at 648 and 704
+    const { most, when } = await longest(r, 'shield-1', from, to, 'head');
+    if (process.env.SHOW) console.log(most, when);
+    assert.ok(most < .16, `his head goes ${most.toFixed(2)} m in tick ${when}`);
+  }
 });
 test('whoever runs up and strikes leans back over some ticks, not in the one the blow begins', async () => {
   const { most, when } = await longest(yard('horde-yard', 360), 'zombie-7', 334, 344, 'head');

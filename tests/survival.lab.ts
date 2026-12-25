@@ -3,6 +3,7 @@
 import { run } from './lab.ts';
 import { autoFasten, isStone, nextId, placementError, restY, surfaceAt, unitError, type Blueprint, type FastenKind, type Piece, type Unit } from '../src/sim/model.ts';
 import { row, range, type Put, type PutUnit } from '../src/sim/layout.ts';
+import type { Army } from '../src/sim/armies.ts';
 import type { Command } from '../src/sim/tune.ts';
 import { applyResult, buy, heal, newSurvival, repairAll, salvageAll, survivalScenario, type Difficulty, type SurvivalState } from '../src/sim/survival.ts';
 
@@ -58,8 +59,8 @@ export function shop(s: SurvivalState, list: Item[]): SurvivalState {
   }
   return s;
 }
-export function play(d: Difficulty, seed: number, list: Item[], stop = 11, script?: { tick: number; cmd: Command }[]) {
-  let s = newSurvival(d, seed); const log: string[] = [];
+export function play(d: Difficulty, seed: number, list: Item[], stop = 11, script?: { tick: number; cmd: Command }[], army: Army = 'classic', merciless = false) {
+  let s = newSurvival(d, seed, army, merciless); const log: string[] = [];
   while (!s.over && s.wave < stop) {
     s = shop(heal(repairAll(salvageAll(s))), list); const sc = survivalScenario(s), bp = s.blueprint, r = run(bp, sc, { script }), survey = r.sim.survey(), wave = s.wave, left = s.credits;
     s = applyResult(s, { won: r.result!.won, reason: r.result!.reason, tick: r.result!.tick, events: r.events, survey, frameIntact: r.result!.frameIntact }); const h = s.history[s.history.length - 1];

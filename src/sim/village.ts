@@ -1,7 +1,7 @@
 import { isRaiderKind } from './roster.ts';
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost,contents } from './fittings.ts';
-import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, engineCost, creatures, dornaksIn, guests, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, engineCost, creatures, dornaksIn, guests, specialists, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
 import { ENGINE, HZ } from './tune.ts';
@@ -13,7 +13,8 @@ import {
 } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver, type Supply } from './ammunition.ts';
-import { adapt, readIntel, readObservations, type Intel, type Observations } from './scouting.ts';
+import { chief, muster, readCastle, type Castle } from './commander.ts';
+import { readIntel, readObservations, type Intel, type Observations } from './scouting.ts';
 import { readCareer, readHeld } from './veterans.ts';
 import type { Call } from './saddle.ts';
 
@@ -133,38 +134,40 @@ const POOL: Pick<RaiderType>[] = [
 ];
 const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: 7, w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: 9, w: 2, max: () => 1 }, { k: 'ballista', from: 11, w: 2, max: n => n / 9 }, { k: 'trebuchet', from: 13, w: 2, max: n => n / 12 }, { k: 'tower', from: 14, w: 2, max: n => n / 12 }];
 /** Every fifth wave is a large one. */
-export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic', intel?: Intel): Wave {
+export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic', intel?: Intel, castle?: Castle, merciless = false): Wave {
   let i = 0;
   const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0;
-  if (army !== 'classic') return { n, people: creatures(army, n, level, true, intel, seed), big, engines: [], tough: 0 };
+  if (army !== 'classic') return { n, people: creatures(army, n, level, true, intel, seed, castle, merciless), big, engines: [], tough: 0 };
   const raid = new RaidBudget(n, level, true), { people, engines } = raid;
   raid.recruit('dornak', dornaksIn(n));
-  guests(raid, 'classic', n, true);
+  const planned = n >= 3 && !!(intel || castle), usual: EngineSpec['type'][] = [], picked = planned ? usual : engines;
+  if (!planned) guests(raid, 'classic', n, true);
   function draw<K>(pool: Pick<K>[], available: (k: K) => boolean, have: (k: K) => number) {
     const can = pool.filter(p => p.from <= n && available(p.k) && have(p.k) + 1 <= Math.max(1, p.max(n)));
     let x = rand() * can.reduce((s, p) => s + p.w, 0);
     return can.find(p => (x -= p.w) <= 0) ?? can.at(-1);
   }
   const engineSlots = Math.min(ENGINE_LIMIT, 3 + Math.floor(Math.max(0, n - 15) / 5));
-  for (let budget = raid.left * .4; engines.length < engineSlots; ) {
+  for (let budget = raid.left * .4; picked.length < engineSlots; ) {
     if (n < 7 || (!big && n < 20 && rand() >= .65)) break;
     // Late surges may spend some of their infantry allowance on artillery.
-    const heavy = big && n >= 20 && engines.length === engineSlots - 1 && !engines.includes('trebuchet');
+    const heavy = big && n >= 20 && picked.length === engineSlots - 1 && !picked.includes('trebuchet');
     const type = heavy ? 'trebuchet' : draw(ENGINES, k => engineCost(k, true) <= budget,
-      k => engines.filter(e => e === k).length)?.k;
-    if (!type || !raid.equip(type)) break;
+      k => picked.filter(e => e === k).length)?.k;
+    if (!type || (planned ? !usual.push(type) : !raid.equip(type))) break;
     budget -= engineCost(type, true);
   }
-  if (intel && n >= 3) {
-    const roster = Object.fromEntries(POOL.filter(p=>p.from<=n).map(p=>[p.k,p.w]));
-    raid.fill(adapt(roster,intel,army,seed,n));
+  if (planned) {
+    const { special, debut } = specialists('classic', n, true);
+    muster(raid, { n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks: Object.fromEntries(POOL.filter(p => p.from <= n).map(p => [p.k, p.w])), engines: usual,
+      machines: ENGINES.filter(p => p.from <= n).map(p => p.k), slots: engineSlots, special, debut: [...debut, ...POOL.filter(p => p.from === n).map(p => p.k), ...(usual.length ? ENGINES.filter(p => p.from === n).map(p => p.k) : [])] });
     return { n, people, engines, big, tough: 0 };
   }
-  const specialists = POOL.filter(p => p.k !== 'footman');
+  const trained = POOL.filter(p => p.k !== 'footman');
   const have = (k: RaiderType) => people[k] ?? 0;
   const affordable = (k: RaiderType) => TROOP_COST[k] <= raid.left;
   for (let j = 0; raid.slots > 0; j++) {
-    const p = (j >= 20 && j % 3 !== 0 ? draw(specialists, affordable, have) : undefined)
+    const p = (j >= 20 && j % 3 !== 0 ? draw(trained, affordable, have) : undefined)
       ?? draw(POOL, affordable, have);
     if (!p) break;
     raid.recruit(p.k);
@@ -192,7 +195,7 @@ export interface Raider { type: RaiderType; x: number; z: number; hp: number; /*
 /** Seconds at the bell that lose a Long Siege. Longer than elsewhere, since help is often at work. */
 export const HOLD = 8;
 export interface Village {
-  rounds?: Quiver; empty?: Supply['empty']; intel?: Intel; scouting?: Observations;
+  rounds?: Quiver; empty?: Supply['empty']; intel?: Intel; scouting?: Observations; /** the castle as the scouts saw it when the last raid ended */ scouted?: Castle; /** the commander holds nothing back */ merciless?: true;
   army?: Army;
   v: 1; level: Level; seed: number;
   /** the last wave that came, and seconds until the next one */
@@ -239,10 +242,10 @@ export interface Ledger extends Village {
 }
 export const START: Record<Level, Stock> = { easy: { wood: 210, stone: 50, food: 80 }, normal: { wood: 170, stone: 35, food: 60 }, hard: { wood: 140, stone: 25, food: 45 } };
 export const FIRST = 95;
-export function newVillage(level: Level, seed: number, army: Army = 'classic'): { village: Village; blueprint: Blueprint } {
+export function newVillage(level: Level, seed: number, army: Army = 'classic', merciless = false): { village: Village; blueprint: Blueprint } {
   const man = (n: number, x: number, z: number): Unit => ({ id: `villager-${n}`, kind: 'villager', x, y: 0, z, yaw: 0 }), at = (kind: BuildingKind, x: number, z: number, yaw: number): Piece => ({ id: `${kind}-1`, kind, x, y: SPEC[kind].size[1] / 2, z, yaw });
   return {
-    village: { v: 1, army, level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, piles: true, sites: { 'pile-1': { done: 1, want: 0 }, 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1, pile: 1 } },
+    village: { v: 1, army, ...(merciless && army !== 'zombies' && { merciless: true as const }), level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, piles: true, sites: { 'pile-1': { done: 1, want: 0 }, 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1, pile: 1 } },
     blueprint: { version: 2, scenario: 'long', scenarioVersion: 1, seed, pieces: [at('house', -5, -8, 0), at('lumber', 5, -8, 0), at('pile', -2.7, -4.4, 0)], fastenings: [], units: [man(1, -1, -3), man(2, 2.4, -4.4), man(3, 1.4, -3.2), man(4, 3.2, -5.4), { id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -4.2, yaw: 0 }], rubble: [] },
   };
 }
@@ -316,5 +319,5 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   if (bodies > RAID_LIMIT) throw new Error('Too many active raiders.');
   const waiting = Array.isArray(v.waiting) ? v.waiting.filter(w => w && Object.hasOwn(RAID, w.type) && num(w.tough))
     .slice(0, Math.max(1200, MIXED_WAVE_LIMIT * v.wave)) : undefined;
-  return { village: { ...v, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
 }

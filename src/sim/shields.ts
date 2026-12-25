@@ -8,6 +8,8 @@ export const SHIELDS: Record<string, { h: V3; k: number }> = {
   footman: { h: [0.3, 0.3, 0.03], k: 1 },
   guard: { h: [0.24, 0.35, 0.03], k: 1.04 },
   shield: { h: [0.35, 0.63, 0.04], k: 1.04 },
+  /** stands on the ground before him on a leg of its own, with its peak cut off here */
+  crossbow: { h: [0.33, 0.62, 0.04], k: 1.01 },
 };
 type Hold = [left: number, up: number, ahead: number, turn: number, /** face tipped up by this, in radians */ tip?: number];
 /** Shields locked in a testudo (testudo.ts). Which way each is held rides on the progress of the wall and roof poses, which otherwise stays at a half. */
@@ -19,15 +21,17 @@ export const LOCKED: Record<Lock, Hold> = { front: [0.02, 1.24, 0.44, 0, 0.35], 
 // Where the drawn rig holds it, from the feet, before scaling. Small = round and heater, tall = tower.
 const SMALL: Record<'carry' | 'brace' | 'wall' | 'roof' | 'cower' | 'back', Hold> = { wall: [0.02, 1.18, 0.48, 0], roof: [0.05, 1.55, 0.45, 0], carry: [0.4, 1.1, 0.35, 0.75], brace: [0.02, 0.93, 0.56, 0], cower: [0.2, 0.97, 0.51, 0.15], back: [0.12, 1.1, -0.35, Math.PI] };
 const TALL: typeof SMALL = { wall: [0.02, 1.13, 0.57, 0], roof: [0.05, 1.55, 0.5, 0], carry: [0.25, 1.1, 0.56, 0.1], brace: [0.02, 0.86, 0.63, 0], cower: [0.2, 1.13, 0.51, 0.15], back: [0.12, 1.0, -0.42, Math.PI] };
+/** Where a crossbowman has set his down, and on his back when he goes somewhere. */
+export const PAVISE: Record<'stand' | 'back', Hold> = { stand: [-0.02, 0.625, 0.65, 0, 0.08], back: [0, 1.0, -0.3, Math.PI] };
 /** Work that needs both hands slings the shield on the back. */
 const BACK = new Set<number>([ANIM.pull, ANIM.climb, ANIM.push, ANIM.capture, ANIM.carry, ANIM.throw, ANIM.crank, ANIM.repair]);
 const hold = (pose: number) => (pose === ANIM.shield ? 'brace' : pose === ANIM.wall ? 'wall' : pose === ANIM.roof ? 'roof' : pose === ANIM.cower ? 'cower' : BACK.has(pose) ? 'back' : 'carry');
 
 export interface Board { c: V3; h: V3; ax: [V3, V3, V3] }
-/** The shield of someone of this type standing at x, z with their feet at y, facing yaw, in this pose. Null if they carry none. */
-export function board(type: string, pose: number, x: number, y: number, z: number, yaw: number, poseT = 0.5): Board | null {
+/** The shield of someone of this type standing at x, z with their feet at y, facing yaw, in this pose. walks: they are on their way somewhere. Null if they carry none. */
+export function board(type: string, pose: number, x: number, y: number, z: number, yaw: number, poseT = 0.5, walks = false): Board | null {
   const s = SHIELDS[type]; if (!s) return null;
-  const how = hold(pose), lock = type === 'shield' ? locked(pose, poseT) : null, [l, u, a, turn, tip = how === 'roof' ? -Math.PI / 6 : 0] = lock ? LOCKED[lock] : (type === 'shield' ? TALL : SMALL)[how], SA = Math.sin(tip), CA = Math.cos(tip), k = s.k, sn = Math.sin(yaw), cs = Math.cos(yaw), t = yaw + turn;
+  const how = hold(pose), lock = type === 'shield' ? locked(pose, poseT) : null, [l, u, a, turn, tip = how === 'roof' ? -Math.PI / 6 : 0] = type === 'crossbow' ? PAVISE[walks || BACK.has(pose) ? 'back' : 'stand'] : lock ? LOCKED[lock] : (type === 'shield' ? TALL : SMALL)[how], SA = Math.sin(tip), CA = Math.cos(tip), k = s.k, sn = Math.sin(yaw), cs = Math.cos(yaw), t = yaw + turn;
   return { c: [x + (l * cs + a * sn) * k, y + u * k, z + (-l * sn + a * cs) * k], h: [s.h[0] * k, s.h[1] * k, s.h[2]], ax: [[Math.cos(t), 0, -Math.sin(t)], [-Math.sin(t) * SA, CA, -Math.cos(t) * SA], [Math.sin(t) * CA, SA, Math.cos(t) * CA]] }; // held up before the face, top tipped 30 degrees forward over the shield in front
 }
 /** How far along the segment from p to p + d (0 to 1) it first enters the board, or null if it misses. */

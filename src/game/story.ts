@@ -5,7 +5,10 @@ import { canSally } from '../sim/roster.ts';
 import { isBow, raidBodies, DORNAK_RIDERS, HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
-import type { SurvivalState } from '../sim/survival.ts';
+import type { Rival } from '../sim/survival.ts';
+import type { Army } from '../sim/armies.ts';
+import type { Intel } from '../sim/scouting.ts';
+import { chief, noticed, styleOf, type Castle, type Sight, type Style } from '../sim/commander.ts';
 import { humanName } from './names.ts';
 import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
 
@@ -24,14 +27,14 @@ export const RAIDERS: Record<Fighter, Who> = {
   mountedArcher: { name: 'Mounted archer', many: 'mounted archers', line: 'Circles out in the open and shoots on the move. Narrow ground stops the horse.' },
   batSwarm: { name: 'Bat swarm', many: 'bat swarms', line: 'Flies in the faces of archers who stand close together and spoils a volley. It hardly hurts anyone.' },
   powderGoblin: { name: 'Powder goblin', many: 'powder goblins', line: 'Runs at a crowd or a weak wall with a keg on its back. One hit in time puts the fuse out.' },
-  siegeGiant: { name: 'Siege giant', many: 'siege giants', line: 'Picks up loose stone and throws it at the next wall. Hurt it while it lifts and it drops the stone. Clear the rubble.' },
+  siegeGiant: { name: 'Siege giant', many: 'siege giants', line: 'Picks up loose stone and throws it at the next wall. A fallen post becomes its club, and with nothing at hand it uses its fists. Clear the rubble.' },
   necromancer: { name: 'Necromancer', many: 'necromancers', line: 'Rings a cracked bell to raise the fallen of both sides, each once. Any hit breaks the ringing off.' },
   harpy: { name: 'Harpy', many: 'harpies', line: 'Hunts archers first and carries off whoever stands alone. Keep them in pairs.' },
   wyvern: { name: 'Wyvern', many: 'wyverns', line: 'Lands beside a ballista or mangonel, scatters its crew and tears it apart. It has to land to hurt anyone.' },
   archer: { name: 'Archer', many: 'archers', line: 'Finds a clear shot at your defenders and advances when the way is clear.' },
   guard: { name: 'Guard', many: 'guards', line: 'Advances behind a raised shield and fights for the bell.' },
   mason: { name: 'Mason', many: 'masons', line: 'Attacks the supports that block the way to the bell.' },
-  crossbow: { name: 'Crossbow', many: 'crossbowmen', line: 'Fires a heavy bolt through shields, then needs time to reload.' },
+  crossbow: { name: 'Crossbow', many: 'crossbowmen', line: 'Fires a heavy bolt through shields, then winds the bow back behind a tall shield of his own.' },
   zombie: { name: 'Zombie', many: 'zombies', line: 'Never retreats. A crowd can form a living ramp over your wall. Break the base to drop climbers.' },
   zombear: { name: 'Zombie bear', many: 'zombie bears', line: 'Fast and dead. Its claws take it over any wall, up to towers and down inside. It swims a moat too, but slowly. It hunts the nearest person, not the bell.' },
   orcbow: { name: 'Orc archer', many: 'orc archers', line: 'Hangs back and shoots your people who have no cover.' },
@@ -263,10 +266,20 @@ export const isFoe = (r: Recording, id: string | null) => !!id && r.bodies.some(
 export const sameDials = (a: Record<string, number>, b: Record<string, number>) => DIALS.every(d => (a[d.key] ?? d.def) === (b[d.key] ?? d.def));
 export const dialWords = (v: Record<string, number>) => PRESETS.find(p => sameDials(p.values, v))?.name ?? (DIALS.filter(d => (v[d.key] ?? d.def) !== d.def).slice(0, 3).map(d => `${d.label} ${+(v[d.key]).toFixed(2)}${d.unit && d.unit !== '×' ? ` ${d.unit}` : d.unit}`).join(', ') || 'Usual rules');
 
-const PLAN = { arrows: 'saw your archers do the work, so more shields come', blades: 'lost it hand to hand, so more bowmen come', traps: 'counted your traps, so footmen run ahead to spring them', walls: 'could not get past your walls, so more ladders come' } as const;
-/** What the raiders' captain has learned about this castle, or null while there is nothing to tell. */
-export function rivalSays(s: SurvivalState): string | null {
-  const r = s.rival; if (!r) return null; const name = `Captain ${humanName({ id: `captain-${r.n}` })}`;
-  if (!r.by) return r.n > 1 ? `${name} leads the raiders now. The last captain fell, and what they knew went with them.` : null;
-  return `${name} ${PLAN[r.by]}${r.side ? `${r.by === 'traps' ? ', and' : ''} from the ${r.side === 'left' ? 'right' : 'left'}, because your ${r.side} side held` : ''}. Bring the captain down and the next one starts from nothing.`;
+const SAW: Record<Sight, string> = { stone: 'the stone in your walls', wood: 'how much of your castle is timber', high: 'how high your walls stand', gate: 'your gate', traps: 'your traps', bows: 'how many of your people carry bows', crowd: 'your archers standing close together', blades: 'your fighters on the ground', engines: 'your engines', open: 'how little wall there is' };
+const LIKES: Record<Style, string> = { engineer: 'would rather break a wall than climb it', rider: 'strikes fast and likes a way round', butcher: 'believes in numbers' };
+const LESSON = { arrows: 'arrows', blades: 'blades', traps: 'traps', walls: 'walls' } as const;
+/** What the player hears of the raiders' plans: who leads, what their scouts looked at and what they remember. Never whom they bring. */
+export function commandSays(s: { army?: Army; seed: number; intel?: Intel; scouted?: Castle; rival?: Rival; merciless?: true }): string[] {
+  const army = s.army ?? 'classic', { intel, rival } = s, out: string[] = [];
+  if (army === 'zombies') return intel ? [`The dead got furthest on the ${intel.side}. They have no captain, they only follow each other.`] : [];
+  if (!intel && !s.scouted && !rival) return out;
+  const n = chief(army, intel, rival), name = army === 'classic' ? `Captain ${humanName({ id: `captain-${n}` })}` : 'Their warlord', fresh = rival ? !rival.by : intel?.fresh, by = rival ? rival.by : fresh ? undefined : intel?.threat, saw = noticed(s.scouted);
+  if (n > 1 && fresh) out.push(`${name} leads the raiders now. The last captain fell, and what they knew went with them.`);
+  out.push(`${name} ${LIKES[styleOf(s.seed, n)]}.`);
+  if (saw.length) out.push(`Their scouts took note of ${saw.map(k => SAW[k]).join(' and ')}.`);
+  if (by) out.push(`They remember what your ${LESSON[by]} did to them${rival?.side ? `, and that your ${rival.side} side held` : ''}.`);
+  else if (s.scouted?.thin) out.push(`They saw less standing on your ${s.scouted.thin}.`);
+  if (s.merciless) out.push('They hold nothing back.');
+  return out;
 }

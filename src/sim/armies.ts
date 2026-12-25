@@ -1,4 +1,5 @@
-import { adapt, type Intel } from './scouting.ts';
+import type { Intel } from './scouting.ts';
+import { chief, muster, type Castle } from './commander.ts';
 import { DORNAK_RIDERS, HANDS, raidBodies, type EngineSpec, type RaiderType } from './model.ts';
 
 export const ARMIES = ['classic', 'zombies', 'fantasy'] as const;
@@ -9,8 +10,8 @@ export function readArmy(value: unknown): Army {
   if (value === 'classic' || value === 'zombies' || value === 'fantasy') return value;
   throw new Error('Unknown attacking army.');
 }
-export function scoreKey(level: string, army: Army = 'classic') {
-  return army === 'classic' ? level : army + '-' + level;
+export function scoreKey(level: string, army: Army = 'classic', merciless = false) {
+  return (army === 'classic' ? level : army + '-' + level) + (merciless ? '-merciless' : '');
 }
 
 // Keep the cost of a crowded yard bounded. Later ranks wait off the field.
@@ -76,6 +77,12 @@ export function guests(raid: RaidBudget, army: 'classic' | 'fantasy', n: number,
   }
 }
 
+/** Specialists known by wave `n`, with the most of each a commander may send, and whether it is their first time. */
+export function specialists(army: 'classic' | 'fantasy', n: number, village: boolean) {
+  const known = GUESTS[army].map(([k, from, , most]) => [k, n - from - Number(village), most] as const).filter(g => g[1] >= 0);
+  return { special: known.map(([k, since, most]): [RaiderType, number] => [k, Math.min(most, 1 + Math.floor(since / 3))]), debut: known.filter(g => !g[1]).map(g => g[0]) };
+}
+
 /** No free escorts, difficulty multipliers or substitutions after purchase. */
 export class RaidBudget {
   readonly people: Ranks = {};
@@ -120,7 +127,7 @@ export class RaidBudget {
   }
 }
 
-export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Level, village: boolean, intel?: Intel, seed = 0) {
+export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Level, village: boolean, intel?: Intel, seed = 0, castle?: Castle, merciless = false) {
   const raid = new RaidBudget(n, level, village);
   if (army === 'zombies') {
     // Reserve the cost first but keep the walking dead at the front.
@@ -136,19 +143,22 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Leve
   const first = village ? 8 : 6;
   const surge = n % 10 === 0, milestone = surge && n >= 60;
   const giants = n >= first && (surge || n % (village ? 4 : 3) === 0 || n >= 20);
-  const ranks = Math.min(1, (n / 60) ** 1.65);
+  const might = Math.min(1, (n / 60) ** 1.65);
   const golems = !giants ? 0 : milestone ? 20 : Math.max(1,
-    Math.round(20 * ranks * (surge ? 1 : .55) * (level === 'easy' ? .75 : 1)));
+    Math.round(20 * might * (surge ? 1 : .55) * (level === 'easy' ? .75 : 1)));
   const trolls = n < (village ? 3 : 2) ? 0 : Math.min(10, 1 + Math.floor(n / 6));
   raid.recruit('golem', golems);
   if (trolls) raid.recruit('troll');
   // A supporting rank takes priority over a second troll in a small raid.
   if (n >= 2) raid.recruit('bowman');
   if (n >= 3) raid.recruit('shield');
-  if (trolls > 1) raid.recruit('troll', trolls - 1);
-  guests(raid, 'fantasy', n, village);
-  const elite = Math.min(5, Math.floor(n / 12));
-  raid.fill(adapt({ footman: 10 - elite, warg: 6, orc: 5 + elite,
-    ...(n >= 2 && { bowman: 5 }), ...(n >= 3 && { shield: 4 }) },intel,army,seed,n));
+  const led = !!(intel || castle);
+  if (trolls > 1 && !led) raid.recruit('troll', trolls - 1);
+  const elite = Math.min(5, Math.floor(n / 12)), ranks = { footman: 10 - elite, warg: 6, orc: 5 + elite, ...(n >= 2 && { bowman: 5 }), ...(n >= 3 && { shield: 4 }) };
+  if (led) {
+    const { special, debut } = specialists('fantasy', n, village);
+    muster(raid, { n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, special: trolls > 1 ? [...special, ['troll', trolls]] : special, debut });
+  }
+  else { guests(raid, 'fantasy', n, village); raid.fill(ranks); }
   return raid.people;
 }

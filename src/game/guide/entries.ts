@@ -14,6 +14,7 @@ import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
+import { RELOAD } from '../../sim/spanning.ts';
 import { FOLK } from '../../sim/units.ts';
 import { CALLS } from '../../sim/survival.ts';
 import { HELP, HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
@@ -414,11 +415,11 @@ unit('mason', [['Ties a joint in', sec(REPAIR / HZ)]], {
   know: { text: 'Building a castle took an army. In 1296 the men in charge of Beaumaris in Wales wrote that they needed 400 masons, 200 quarrymen and 2,000 labourers to go on.', source: 'Castles of Wales, the letter of 1296', url: 'https://castlewales.com/beau3.html' },
 });
 
-unit('crossbow', [['Reach', '24 m, farther from up high'], ['Reloads in', '4.2 s']], {
-  what: 'A soldier with a heavy bow on a wooden stock. One shot does the work of two arrows.',
-  how: ['The bolt goes straight through a shield and hits twice as hard as an arrow.', 'Then it has to be spanned and loaded again, which takes nearly twice as long as an archer needs. In that time somebody else must hold the line.'],
+unit('crossbow', [['Reach', '24 m, farther from up high'], ['Reloads in', sec(RELOAD)]], {
+  what: 'A soldier with a heavy bow on a wooden stock and a tall shield that stands by itself. One shot does the work of two arrows.',
+  how: ['The bolt goes straight through a shield and hits twice as hard as an arrow.', 'Then he kneels behind his shield and winds the string back with a crank. That takes about three times as long as an archer needs.', 'The shield stops nearly every arrow from straight ahead. It does nothing against arrows from the side, against blades, or while he walks with it on his back.'],
   steps: ['In Survival, hold wave 10. In The Long Siege, research Better arrows and then Crossbows.', 'Set them high on a deck or behind a wall, with a clear view of the road.', 'Use Focus on a shield bearer or a captain.'],
-  good: ['Shield bearers and captains', 'Crews hiding behind a ram'], bad: ['A fast rush of many footmen', 'Rain, which shortens every bow', 'Being caught up close'], also: ['archer', 'shield', 'captain'],
+  good: ['Shield bearers and captains', 'Crews hiding behind a ram', 'Bowmen straight ahead of him'], bad: ['A fast rush of many footmen', 'Arrows from the side', 'Rain, which shortens every bow', 'Being caught up close'], also: ['archer', 'shield', 'captain'],
   know: { text: 'In 1139 a council of the Church in Rome forbade the “murderous art” of crossbowmen and archers against other Christians. Armies went on hiring them all the same.', source: 'Papal Encyclicals Online, Second Lateran Council, canon 29', url: 'https://www.papalencyclicals.net/councils/ecum10.htm' },
 });
 unit('knight', [], {
@@ -431,7 +432,7 @@ unit('knight', [], {
 unit('pikeman', [['Reach', '3 m, only straight ahead']], {
   what: 'A soldier with a pike almost four metres long. Two ranks of them can stop a charge.',
   how: ['Pikemen plant their feet and turn to whatever comes straight at them. Horses, wargs and anything that runs at the points gets hurt the most.', 'A pike is slow to turn. From the side, or right up close, it is only a long stick.'],
-  steps: ['In Survival, hold wave 6. In The Long Siege, research Pike drill.', 'Set two or three side by side across a gate or a gap, and a second rank just behind them.', 'Put a guard on each flank.'],
+  steps: ['In Survival, hold wave 6. In The Long Siege, research Pike drill.', 'Set two or three side by side across a gate or a gap, and a second rank just behind them.', 'In a siege, select several and press Pike wall. They form two ranks and hold them. Press Group to give them a number, so you can call them back at once.', 'Put a guard on each flank.'],
   good: ['A straight lane with walls on both sides', 'Horses, wargs, trolls and the Dornak'], bad: ['Bowmen, who never come within reach', 'Anyone who gets round the side', 'Boulders'], also: ['guard', 'warg', 'mountedArcher'],
   know: { text: 'In 1391 the lord of Milan ordered that a pike must be at least ten feet long. Pikes went on growing after that.', source: 'Wikipedia, Pike (weapon)', url: 'https://en.wikipedia.org/wiki/Pike_(weapon)' },
 });
@@ -621,12 +622,12 @@ raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', '
   bad: ['Shoot it early. It has little health', 'Hit it once while the fuse burns', 'Leave a step of space between your people', 'Mend cracked stone before the next one comes'], also: ['archer', 'pikeman', 'caltrops'],
   know: { text: 'A petard was a small bomb for blowing in gates. To be hoist with your own petard means to be lifted into the air by your own bomb. Shakespeare used it in Hamlet.', source: 'Wikipedia, Petard', url: 'https://en.wikipedia.org/wiki/Petard' },
 });
-raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying about']], {
+raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying about'], ['Club', 'Any fallen post or beam']], {
   what: 'A mountain of a man who tidies up your rubble by throwing it at you.',
-  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'With no stones to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.'],
+  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'If a fallen post or beam lies nearer, it picks that up instead and keeps it as a club. The club breaks a wall about twice as fast as its fists do.', 'With nothing to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.'],
   steps: ['It walks to a fallen stone.', 'It lifts in stages: knees, lap, chest, and up.', 'The stone flies like one from a catapult.'],
   good: ['A field full of broken wall', 'Tall walls with no braces'],
-  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble between waves', 'Ballista bolts and mangonel stones'], also: ['catapult', 'brace', 'troll'],
+  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones'], also: ['catapult', 'brace', 'troll'],
   know: { text: 'The basalt columns of the Giant’s Causeway in Northern Ireland fit together so neatly that people said a giant, Finn McCool, had built them.', source: 'Wikipedia, Giant', url: 'https://en.wikipedia.org/wiki/Giant' },
 });
 raider('necromancer', [['Army', 'Fantasy'], ['Raises', 'Each of the fallen once']], {

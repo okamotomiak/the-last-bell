@@ -40,18 +40,18 @@ export function shoot(pose: Float32Array, slots: readonly number[], p: number, a
 export const GRAB = .085, NOCK = .235, LOOSE = .55;
 // Reach back over the shoulder, bring the arrow round and nock it with the bow held low. Raise and draw in one, chest
 // opening, elbow level behind the hand. The hand flies on behind the ear, the elbow still bent, stays a moment, sinks past the chest to the thigh and hangs
-// there, and the bow drops forward in loose fingers.
+// there, and the bow drops forward in loose fingers. How far he stands and turns away from the mark and how he bends over the nock is the village archer's own.
 const archer: Keys<typeof BOW[number]> = {
-  stance: -.78, turn: [0, -.62, .09, -.72, .235, -.66, .29, -.72, .42, -1.3, .54, -1.35, .575, -1.47, .68, -1.4, .84, -.72],
+  stance: -.9, turn: [0, -.76, .09, -.84, .235, -.8, .29, -.84, .42, -1.32, .54, -1.38, .575, -1.48, .68, -1.41, .84, -.84],
   look: [0, -.02, .09, -.12, .2, -.2, .28, 0, .7, .04, .84, -.06], nod: [0, .1, .09, .06, .19, .72, .235, .7, .3, .05, .42, .02, .55, .02, .7, -.05, .85, .12],
-  lean: [0, .05, .09, -.05, .2, .1, .28, .08, .42, -.06, .54, -.085, .57, -.1, .7, 0, .86, .06], side: [0, 0, .09, .07, .2, 0, .42, .03, .55, .03, .7, 0],
+  lean: [0, .05, .09, -.02, .2, .17, .28, .14, .42, -.03, .54, -.05, .57, -.06, .7, 0, .86, .05], side: [0, 0, .09, .07, .2, 0, .42, .03, .55, .03, .7, 0],
   // Up to meet the arrow, back on the rear leg with the draw, and forward again as it leaves.
-  sway: [0, 0, .09, -.03, .235, .07, .3, .08, .43, -.15, .55, -.2, .6, -.08, .7, .08, .9, 0],
+  sway: [0, 0, .09, -.03, .235, .08, .3, .09, .43, -.165, .55, -.22, .6, -.08, .7, .08, .9, 0],
   hipR: [0, .2, .28, .2, .43, .08, .55, .02, .62, .22, .86, .2], kneeR: [0, .14, .28, .12, .43, .5, .55, .62, .62, .1, .86, .14], hipL: [0, -.27, .28, -.34, .42, -.24, .55, -.23, .62, -.31, .86, -.27], kneeL: [0, .2, .28, .36, .42, .1, .55, .07, .62, .27, .86, .2],
-  x: [0, -.02, .1, .02, .235, -.07, .3, -.09, .42, -.14, .55, -.14, .7, -.13, .86, -.03], y: [0, 1, .1, .97, .235, 1.06, .28, 1.08, .42, 1.32, .55, 1.32, .6, 1.3, .7, 1.27, .87, 1.02],
+  x: [0, -.02, .1, .02, .235, -.07, .3, -.09, .42, -.14, .55, -.14, .7, -.13, .86, -.03], y: [0, 1, .1, .95, .235, 1.01, .28, 1.04, .42, 1.32, .55, 1.32, .6, 1.3, .7, 1.27, .87, 1.02],
   z: [0, .49, .1, .5, .235, .45, .29, .47, .42, .61, .54, .622, .565, .645, .65, .66, .73, .62, .87, .5], nose: [0, .42, .1, .5, .235, .3, .3, .2, .4, 0, .55, 0, .565, .03, .635, .62, .74, .5, .87, .42],
   // Leaning well over to the right, the bow keeps its string off the chest and the front leg.
-  cant: [0, .62, .1, .68, .235, .85, .29, .76, .42, .2, .55, .18, .575, .22, .65, .54, .87, .62], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .29, .5, .41, 1.4, .555, 1.4, .61, 1.2, .66, .9, .74, .3, .82, .12],
+  cant: [0, .62, .1, .74, .235, 1.12, .29, .95, .42, .2, .55, .18, .575, .22, .65, .54, .87, .62], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .29, .5, .41, 1.4, .555, 1.4, .61, 1.2, .66, .9, .74, .3, .82, .12],
   pull: [0, 0, .275, 0, .4, .37, .54, .54, .62, .54, .7, 0], nock: [0, 0, .16, 0, .222, 1, .55, 1, .59, 0],
   hx: [0, -.37, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .4, -.19, .552, -.2, .6, -.3, .66, -.24, .73, -.22, .81, -.28, .9, -.31],
   hy: [0, .5, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .4, .42, .55, .43, .6, .57, .66, .53, .73, .26, .82, -.01, .9, -.03], hz: [0, .1, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .4, .16, .55, .07, .6, -.05, .66, .06, .73, .25, .82, .17, .9, .16],
@@ -94,11 +94,35 @@ const rider: Keys<typeof BOW[number]> = { ...archer, stance: 0, sway: 0, pull: [
   hx: [0, -.33, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .47, -.17, .552, -.175, .578, -.34, .64, -.33, .73, -.19, .81, -.27, .9, -.31], hy: [0, .3, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .47, .5, .552, .54, .578, .6, .64, .5, .73, .22, .82, -.04, .9, -.06],
   hz: [0, .1, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .47, .16, .552, .07, .578, -.24, .64, -.16, .73, .26, .82, .2, .9, .16], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .29, .5, .48, 1.65, .555, 1.65, .585, 1.1, .66, .6, .74, .25, .82, .12],
 };
-export const ARCHER = track(BOW, archer), RIDER = track(BOW, rider), ORC = track(BOW, orc), SPAN = track(CROSSBOW, crossbow);
+/** The raider bowman does it all from bent knees, over boots that stand where the archer's do, with the bow that much lower. */
+function crouched(from: Float32Array, by: number) {
+  const out = from.slice(), n = BOW.length, thigh = .41, shin = .333, col = (name: typeof BOW[number]) => BOW.indexOf(name);
+  for (let o = 0; o < out.length; o += n) {
+    for (const [h, k] of [[col('hipR'), col('kneeR')], [col('hipL'), col('kneeL')]]) {
+      const hip = out[o + h], knee = out[o + k], ahead = thigh * Math.sin(hip) + shin * Math.sin(hip + knee), bent = knee + by * (1 - knee / 2);
+      out[o + k] = bent; out[o + h] = Math.asin(ahead / Math.hypot(thigh + shin * Math.cos(bent), shin * Math.sin(bent))) - Math.atan2(shin * Math.sin(bent), thigh + shin * Math.cos(bent));
+    }
+    out[o + col('y')] -= .05;
+    out[o + col('x')] += .03 * Math.exp(-(((o / (out.length - n) - .67) / .06) ** 2)); // the slack string swings clear of his knee
+  }
+  return out;
+}
+export const ARCHER = track(BOW, archer), BOWMAN = crouched(ARCHER, .5), RIDER = track(BOW, rider), ORC = track(BOW, orc), SPAN = track(CROSSBOW, crossbow);
 // The steel fights back: the last of the way his back, his head and his knees tremble, until it clicks.
 for (let i = 146; i < 164; i++) { const by = Math.sin((i - 145) / 19 * Math.PI) * Math.sin(i * 1.3); for (const [name, far] of [['side', .012], ['nod', .07], ['kneeR', .05], ['kneeL', .05]] as const) SPAN[i * CROSSBOW.length + CROSSBOW.indexOf(name)] += far * by; }
 /** Between these the bolt is in the hand. */
 export const BOLT = [.88, .956];
+/** On one knee behind his shield he winds the string back and then lays the bolt. Between the first two he winds, and from the third on he has a hand at the bolts. */
+export const WINDING = [.09, .72, .77] as const; const TURNS = 4;
+/** How far the cranks have come round by then, in radians from where the hands take them, how firmly the hands are on them, and how far the string is back. */
+export const cranked = (p: number) => TURNS * 2 * Math.PI * clamp((p - WINDING[0]) / (WINDING[1] - WINDING[0]));
+export const atCranks = (p: number) => ease((p - .045) / .04) * (1 - ease((p - WINDING[1] - .005) / .035));
+export const wound = (p: number) => Math.min(1, 1.02 * cranked(p) / (TURNS * 2 * Math.PI));
+/** Laying the bolt goes as at the end of a shot: which moment of that it is. */
+export const laying = (p: number) => .834 + .166 * clamp((p - WINDING[2]) / (1 - WINDING[2]));
+const clamp = (x: number) => Math.min(1, Math.max(0, x)), ease = (x: number) => { const u = clamp(x); return u * u * (3 - 2 * u); };
+/** The pawl at every half turn, and the nut at the last. */
+export const wheel = (was: number, now: number) => now < .05 || now < was ? undefined : was < WINDING[1] - .01 && now >= WINDING[1] - .01 ? 'latch' : Math.floor(cranked(was) / Math.PI) < Math.floor(cranked(now) / Math.PI) ? 'span' : undefined;
 /** What is heard of them at work, and when: the bow bends, the steel is hauled back, the string drops behind the nut. */
 const HEARD = { bow: [[.29, 'draw']], crossbow: [[.676, 'span'], [.812, 'latch']] } as const;
 export const heard = (crossbow: boolean, was: number, now: number) => HEARD[crossbow ? 'crossbow' : 'bow'].find(([at]) => was < at && now >= at && now < at + .1)?.[1];

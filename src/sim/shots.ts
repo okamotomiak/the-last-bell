@@ -4,6 +4,7 @@ import { add, len, mul, sub, v } from './math.ts';
 import { ANIM, HZ, type Shot } from './tune.ts';
 import { isWooden, type Simulation } from './sim.ts';
 import { board, through, SHIELDS } from './shields.ts';
+import { WINDS } from './spanning.ts';
 import { able, type Person } from './units.ts';
 
 export const ARROW = { speed: 34, wind: 0.22, life: 4 };
@@ -44,7 +45,7 @@ export class Shots {
     const mx = p[0] + d[0] / 2, mz = p[2] + d[2] / 2;
     for (const u of U.list) {
       if (u.side === s.side || !SHIELDS[u.type] || !able(u)) continue; const q = U.at(u); if (Math.hypot(q[0] - mx, q[2] - mz) > L / 2 + 1.5) continue;
-      const b = board(u.type, u.engine ? ANIM.crank : u.pose, q[0], U.feet(u), q[2], u.yaw, u.poseT), t = b && through(p, d, b); if (t !== null && t !== undefined && t < (best?.t ?? before)) best = { u, t };
+      const b = board(u.type, u.engine ? ANIM.crank : u.pose, q[0], U.feet(u), q[2], u.yaw, u.poseT, Math.hypot(u.vx, u.vz) > 0.6), t = b && through(p, d, b); if (t !== null && t !== undefined && t < (best?.t ?? before)) best = { u, t };
     }
     return best;
   }
@@ -59,7 +60,7 @@ export class Shots {
       const o = at(s, 0), crenel = S.s.posts && s.side === 'home'; // where defenders need posts, archers shoot out between their own shields
       const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.kind === 'trap' || b.kind === 'ladder' || this.over.get(s)?.has(b.id) || (b.kind === 'unit' && b.side === s.side) || (crenel && b.kind === 'board' && b.id.startsWith('merlon') && Math.hypot(S.pos(b)[0] - o[0], S.pos(b)[2] - o[2]) < 1.2))); });
       const low = h && S.bodyOf(h.collider)?.kind === 'unit' ? S.units.of(S.bodyOf(h.collider)!) : undefined;
-      if (low && SHIELDS[low.type] && (low.pose === ANIM.shield || low.pose === ANIM.cower) && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + 1.6 * (low.hh + low.r)) { (this.over.get(s) ?? this.over.set(s, new Set()).get(s)!).add(low.b.id); continue; } // over a crouched head
+      if (low && SHIELDS[low.type] && (low.pose === ANIM.shield || low.pose === ANIM.cower || low.type === 'crossbow' && low.pose === WINDS) && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + (low.type === 'crossbow' ? 1.4 /* on his knee */ : 1.6) * (low.hh + low.r)) { (this.over.get(s) ?? this.over.set(s, new Set()).get(s)!).add(low.b.id); continue; } // over a crouched head
       const sh = this.shield(s, p0, d, L, h ? h.timeOfImpact / L : 1);
       if (sh) { s.end = S.tick; s.hit = sh.u.b.id; S.shot(s); this.alert(s.side, s.from, add(p0, mul(d, sh.t))); S.later(() => S.units.blocked(sh.u, s.by, d)); continue; }
       if (s.side === 'home') S.units.whizz(p1, 1, S.s.posts ? 0.02 : 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);
