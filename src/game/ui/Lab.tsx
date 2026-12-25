@@ -6,7 +6,7 @@ import { painted, portrait } from '../portraits.ts';
 import { pickTool } from '../actions.ts';
 import { isUnitTool } from '../editing.ts';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
-import { LOCATIONS, locationName, CREW, ENEMY, LIMIT, SIEGE0, TROOPS, headcount, heads, type Siege } from '../siege.ts';
+import { LOCATIONS, locationName, CREW, ENEMY, LIMIT, SIEGE0, MAX_SECONDS, TROOPS, headcount, heads, type Siege } from '../siege.ts';
 import { keep, useGame, type Slot } from '../store.ts';
 import { ENEMIES, RAIDERS, dialWords, runSummary, sameDials } from '../story.ts';
 import { B, Check, Count, Seg, Slide, usePick } from './bits.tsx';
@@ -80,7 +80,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
         {x.shape === 'custom' && <div className="row"><span className="dim">{x.rocks.length} {x.rocks.length === 1 ? 'rock' : 'rocks'}</span><button type="button" className="btn" onClick={editGround}>Edit ground</button></div>}<Check on={x.moat} go={moat => put({ moat })}>A moat in front</Check><Check on={x.large} go={large => put({ large })}>Larger courtyard</Check></>}
         {sky && <><Slide label="Rain" value={w.rain} min={0} max={1} step={0.1} go={rain => put({ weather: { ...w, rain } })} /><Slide label="Wind to the right" value={w.wind[0]} min={-15} max={15} step={1} unit="m/s" go={v => put({ weather: { ...w, wind: [v, w.wind[1]] } })} /><Slide label="Wind from the bell" value={w.wind[1]} min={-15} max={15} step={1} unit="m/s" go={v => put({ weather: { ...w, wind: [w.wind[0], v] } })} /></>}
         <div className="chips" role="group" aria-label="Light">{([['dawn', 'Dawn'], ['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night'], ['storm', 'Storm']] as const).map(([k, name]) => <button type="button" key={k} className="btn" aria-pressed={w.sky === k} onClick={() => put({ weather: { ...w, sky: k } })}>{name}</button>)}</div></details>
-      <details className="fold"><summary>Ending</summary><Check on={x.bell} go={bell => put({ bell })}>The bell can be lost</Check><Slide label="Length" value={x.duration} min={10} max={120} step={5} unit="s" go={duration => put({ duration })} /></details>
+      <details className="fold"><summary>Ending</summary><Check on={x.bell} go={bell => put({ bell })}>The bell can be lost</Check><Slide label="Length" value={x.duration} min={10} max={MAX_SECONDS} step={5} unit="s" go={duration => put({ duration })} /></details>
       {st && <details className="fold" open><summary>Stones from nowhere</summary><p className="dim">From your older sandbox. New sieges use engines.</p><Slide label="Boulders" value={st.count} min={0} max={8} step={1} go={count => stone({ count })} /><Slide label="Mass" value={st.mass} min={20} max={600} step={10} unit="kg" go={mass => stone({ mass })} /><Slide label="Speed" value={st.speed} min={8} max={30} step={1} unit="m/s" go={speed => stone({ speed })} /><Slide label="First lands" value={st.first} min={3} max={30} step={1} unit="s" go={first => stone({ first })} /><Slide label="Time between" value={st.gap} min={1} max={12} step={1} unit="s" go={gap => stone({ gap })} /><Slide label="Aim left or right" value={st.aim} min={-7} max={7} step={0.5} unit="m" go={aim => stone({ aim })} /><Slide label="Aim height" value={st.height} min={0.2} max={3} step={0.1} unit="m" go={height => stone({ height })} /></details>}
     </>
   );

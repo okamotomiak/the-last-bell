@@ -156,6 +156,7 @@ export class World {
   private readonly fullFoliage: boolean;
   private meadow?: ReturnType<typeof meadow>;
   private forest?: ReturnType<typeof woodland>;
+  private orchard?: ReturnType<typeof woodland>;
   private border?: ReturnType<typeof plantBeds>;
   private occupied: Piece[] = [];
   private place(name: string, x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1) {
@@ -465,6 +466,10 @@ export class World {
       ));
     }
     trees.push(...wolfTrees(s));
+    // Broad crowns over the trunks people bump into. The firs stand in for them until the canopy picture is here.
+    const orchard = s.terrain.filter(t => t.as === 'tree').map(({ c }, i) => new THREE.Matrix4().makeRotationY(i * 2.4)
+      .scale(v.set(1.3, .72 + .12 * hash(i, 85), 1.3)).setPosition(c[0], -.05, c[2]));
+    const standIn = orchard.length ? add(Batch.still(fir(high), { cast: high, mat: fxCloth }, orchard)) : null;
     if (!trees.length) return;
     const near = trees.filter((_, i) => i % 4 === 0), far = trees.filter((_, i) => i % 4 !== 0);
     const distant = far.length ? add(Batch.still(fir(high), { cast: high, mat: fxCloth }, far)) : null;
@@ -472,13 +477,14 @@ export class World {
     this.groundCover.set('pine', close);
     if (typeof Image !== 'undefined') {
       let active = true;
-      this.junk.push({ dispose: () => { active = false; this.forest?.dispose(); } });
+      this.junk.push({ dispose: () => { active = false; this.forest?.dispose(); this.orchard?.dispose(); } });
       void canopyMap().then((map) => {
         if (!map || !active) return;
         // Keep the outer ranks shorter as in the original hillside planting.
         const scale = new THREE.Vector3(0.86, 0.69, 0.86);
         const locations = trees.map((m, i) => i % 4 === 0 ? m : m.clone().scale(scale));
         this.forest = woodland(this.group, locations, map, high);
+        if (standIn) { this.orchard = woodland(this.group, orchard, map, high, undefined, 'broadleaf'); standIn.mesh.visible = false; }
         close.mesh.visible = false;
         if (distant) distant.mesh.visible = false;
       });
@@ -550,7 +556,7 @@ export class World {
   }
   update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean, glows?: Flame[], nGlows = 0) {
     this.meadow?.tick(calm ? 0 : t, cam);
-    this.forest?.tick(calm ? 0 : t);
+    this.forest?.tick(calm ? 0 : t); this.orchard?.tick(calm ? 0 : t);
     this.border?.tick(calm ? 0 : t);
     const K = this.sky; if (this.rain) ((this.rain.material as THREE.ShaderMaterial).uniforms.at.value as THREE.Vector3).copy(cam);
     this.cloth.begin(); this.raiderCloth?.begin(); pen.reset(); for (const [i, c] of this.clothAt.entries()) { pen.seed = i * 0.19; pen.tint(c.c); c.m.makeRotationY(yaw + Math.sin(t * 0.7 + i) * 0.12).scale(V.set(c.k, 1, 1)).setPosition(c.p[0], c.p[1], c.p[2]); (c.turn && this.raiderCloth ? this.raiderCloth : this.cloth).put(c.m); } this.cloth.end(); this.raiderCloth?.end();

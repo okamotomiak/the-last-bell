@@ -23,6 +23,6 @@ for (const id of TRIAL_YARDS) {
 }
 test('a trial says what it takes, and a held bell without it is not called lost', () => {
   assert.equal(taskText(SCENARIOS.ledge.must), 'Hold the bell and let your traps bring down 3 raiders'); assert.equal(taskText(SCENARIOS.ramway.must), 'Hold the bell and wreck their engine'); assert.equal(taskText(), 'Hold the bell');
-  const s = SCENARIOS.shields, o = run(wall('shields', -3, 0.6).man('guard', -0.6, -3.8).man('guard', 0.6, -3.8).bp(s), s); try { assert(fellShort(o.result!.reason), o.result!.reason); assert.equal(o.result!.stars, 0); } finally { o.sim.free(); }
+  const s = SCENARIOS.shields, o = run(wall('shields', -3, 0.6).man('guard', -0.6, -3.8).man('guard', 0.6, -3.8).man('guard', 0, -5).bp(s), s); try { assert(fellShort(o.result!.reason), o.result!.reason); assert.equal(o.result!.stars, 0); } finally { o.sim.free(); }
   assert(!fellShort('Footman 01 captured the bell'));
 });

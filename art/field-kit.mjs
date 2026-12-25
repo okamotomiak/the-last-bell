@@ -1,4 +1,6 @@
 // Run from the game root with node art/field-kit.mjs /path/to/originals.
+// With --detail <socket ...> it writes those pieces for the field guide's full view instead, each to
+// public/campaign/detail/kit/<socket>.glb: the whole sculpt, up to 24,000 triangles, with a 1024 px picture.
 // Export only fitted pieces. Complete siege engines, castles and traps cannot
 // replace the moving or individually destructible parts of an assembly.
 import { expansion } from './expansion.mjs';
@@ -9,11 +11,12 @@ import sharp from 'sharp';
 import * as T from 'three';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 
-const src = process.argv[2];
+const src = process.argv[2],
+  detail = process.argv[3] === '--detail' ? process.argv.slice(4) : null;
 if (!src) throw Error('Expected Tripo source folder');
 await MeshoptSimplifier.ready;
 const V = (...xyz) => new T.Vector3(...xyz);
-const glb = {
+const empty = () => ({
   asset: { version: '2.0', generator: 'The Last Bell / field equipment' },
   scene: 0,
   scenes: [{ nodes: [] }],
@@ -25,8 +28,9 @@ const glb = {
   accessors: [],
   bufferViews: [],
   buffers: [{ byteLength: 0 }],
-};
-const bytes = [];
+});
+let glb = empty(),
+  bytes = [];
 function append(a) {
   const b = Buffer.isBuffer(a) ? a : Buffer.from(a.buffer, a.byteOffset, a.byteLength);
   const offset = glb.buffers[0].byteLength,
@@ -95,6 +99,10 @@ async function part(
   keep = null,
   shape = null,
 ) {
+  if (detail) {
+    if (!detail.includes(socket)) return;
+    [faces, res] = [24000, 1024];
+  }
   const source = read(path.join(src, file + '.glb'));
   if (source.length !== 1) throw Error(file + ' has multiple meshes');
   const { p, uv, tex } = source[0];
@@ -125,7 +133,7 @@ async function part(
   adjust?.(full);
   if (size) fit(full, size, V(...center));
   if (socket === 'person_quiver') for (const v of full) v.applyAxisAngle(Z, -0.45).add(V(0.104, 0.38, -0.2));
-  faces = Math.min(faces, idx.length / 3);
+  faces = Math.min(faces, Math.floor(idx.length / 3));
   let [simple] = MeshoptSimplifier.simplifyWithAttributes(
     idx,
     p,
@@ -221,6 +229,28 @@ async function part(
       .getSize(V())
       .toArray()
       .map((x) => x.toFixed(3)),
+  );
+  if (detail) {
+    fs.mkdirSync('public/campaign/detail/kit', { recursive: true });
+    write('public/campaign/detail/kit/' + socket + '.glb');
+    glb = empty();
+    bytes = [];
+    textures.clear();
+  }
+}
+function write(file) {
+  let json = Buffer.from(JSON.stringify(glb));
+  json = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 32)]);
+  const words = (...v) => Buffer.from(new Uint32Array(v).buffer),
+    len = glb.buffers[0].byteLength;
+  fs.writeFileSync(
+    file,
+    Buffer.concat([
+      words(0x46546c67, 2, 28 + len + json.length, json.length, 0x4e4f534a),
+      json,
+      words(len, 0x004e4942),
+      ...bytes,
+    ]),
   );
 }
 const rotate = (axis, r) => (pts) => {
@@ -343,16 +373,4 @@ await part('body_ashlar', 'stone', [1, 1, 1], undefined, null, 270, 384);
 await part('body_great', 'block', [1, 1, 1], undefined, null, 300, 384);
 await part('body_wedge', 'wedge', [0.799, 0.5, 0.5], undefined, null, 360, 384);
 await expansion(part);
-let json = Buffer.from(JSON.stringify(glb));
-json = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 32)]);
-const words = (...v) => Buffer.from(new Uint32Array(v).buffer),
-  len = glb.buffers[0].byteLength;
-fs.writeFileSync(
-  'public/field-kit.glb',
-  Buffer.concat([
-    words(0x46546c67, 2, 28 + len + json.length, json.length, 0x4e4f534a),
-    json,
-    words(len, 0x004e4942),
-    ...bytes,
-  ]),
-);
+if (!detail) write('public/field-kit.glb');

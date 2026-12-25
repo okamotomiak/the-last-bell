@@ -97,7 +97,7 @@ export function Orders() {
         {can.sally && <Cmd i={3} reason={limits[3]} n={o.sally ? 'hold' : 'sally'} text={o.sally ? 'Return' : 'Sally out'} on={o.sally} title={o.sally ? 'Call melee troops back' : 'Send melee troops out to fight attackers and wreck engines'} />}
         {can.fire && <Cmd i={4} reason={limits[4]} n="fire" text={o.fire ? 'Fire on' : 'Fire arrows'} on={o.fire} title="Archers light their arrows" />}
         {can.gates.length > 0 && <Cmd i={5} n="gate" text={all ? 'Shut gates' : 'Open gates'} on={can.gates.some(id=>o.open.includes(id))} title={all ? 'Shut every gate and raise every bridge' : 'Open every gate and lower every bridge'} />}
-        {helpers().map(h => <Cmd key={h.who} i={h.i} n={h.who === 'horn' ? 'reliefCavalry' : 'giantEagle'} text={h.who === 'horn' ? 'Blow the horn' : 'Call the eagle'} reason={h.reason} state={h.state} title={RAIDERS[h.who === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} />)}
+        {helpers().map(h => <Cmd key={h.who} i={h.i} n={h.who === 'horn' ? 'reliefCavalry' : 'giantEagle'} text={h.who === 'horn' ? 'Blow the horn' : 'Call the eagles'} reason={h.reason} state={h.state} title={RAIDERS[h.who === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} />)}
       </div>
     </div>
   );

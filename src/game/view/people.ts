@@ -48,6 +48,7 @@ import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
 import { flies, hews, spareSpear, stumbles } from './mauled.ts';
 import type { Roof } from './crush.ts';
+import { hauls, heavily, palm } from './hauling.ts';
 import { keeps, legsApart, scrambles, strolls, treads } from './footing.ts';
 import { boardOver, braces, down as crushedDown } from './underDeck.ts';
 import { ROCK, bearing, bitten, buckles, dying, lastBreath, settle, planted, maimed, flails, folded, halfTurned, strewn, rises, snapped, spent, type Last } from './deaths.ts';
@@ -545,6 +546,8 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
   else if (code === ANIM.cower) { // the first half of it is how far he is down; the battle always gives him all the way down
     const a = Math.sin(time * 21 + seed * 30) * 0.02, k = type === 'zombie' ? 1 : clamp(p * 2, 0, 1), to = (i: number, v: number) => { J[i] += (v - J[i]) * k; };
     to(HY, -0.4); to(RH, -1.35 + a); to(LH, -1.5); to(RK, 1.95); to(LK, 1.95); to(TP, 0.62 + a); to(HP, 0.45); to(RX, -2.5); to(LX, -2.5); to(RE, -1.75); to(LE, -1.75); to(RZ, 0.2); to(LZ, -0.2);
+    // Behind cover between two shots: down on bent knees, the bow held low before him and his eyes on the wall.
+    if (p > .55 && p < .8) { J[TP] = .34; J[TR] = 0; J[HP] = -.12; J[RX] = -.62; J[RE] = -1.05; J[RZ] = -.12; J[LX] = -.85; J[LE] = -.62; J[LZ] = .12; }
     // Keep a tucked shield in front of the bent knees and out of the helmet.
     if (LOOK[type as UnitKind]?.shield) { to(SX, 0.2); to(SYY, big ? 0.63 : 0.47); to(SZ, 0.51); to(SR, 0.15); }
   }
@@ -831,8 +834,13 @@ const FOUND = .72;
 /** Hauling a ladder down over a wall he sits back into it with bent knees. Set before the pose is taken from J. */
 function leans(g: number) { J[HY] -= .2 * g; J[TP] -= .42 * g; J[RH] -= .42 * g; J[LH] -= .15 * g; J[RK] += .7 * g; J[LK] += .5 * g; }
 /** While a man takes hold of a ladder, the shield is as far round on to his back as the ladder's own count has it, which a jump or a rewind finds again. */
-function hauls(w: Walk, hold: Hold) {
+function bearsDown(w: Walk, hold: Hold) {
   if (hold.taken < SLING && w.slung < 1) w.slung = hold.taken / SLING;
+}
+/** Where shield and weapon belong just now: on the back of whoever rides with a spear or needs both hands. */
+function slings(w: Walk, L: Look, ride: Astride | undefined, over: OverPose | undefined, flop: number, code: number, stowed: boolean, ticks: number, hold?: Hold) {
+  sling(w, ride?.spear ? 1 : ride?.lance ? 1 - swordOut(ride.lance) : over ? 1 - over.armed : flop > .01 && L.banner ? w.slung : +(stowed || !!L.banner && code === ANIM.move && !act.armed), ride ? 99 : ticks, over ? 1 : .6);
+  if (hold) bearsDown(w, hold);
 }
 /** Where the shield is: before the body or, slung, on the back. Between them it goes round by the left side, never through the ribs. */
 function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise: number, lock: Lock | null, swung: number, secs: number, anew: boolean) {
@@ -1552,6 +1560,7 @@ export class PeopleArt {
     const held = (s: Shape, m: THREE.Matrix4) => this.put(s, m, null);
     const l = this.astride?.lance; if (l?.held) { const bite = pen.bite; pen.bite = biteOf(l.bend); held('lance', shortens(joint(M3, GM, 0, -l.bend * Math.sin(.9 / 3.7 * PI), 0), l.slide)); pen.bite = bite; streams(joint(M3, M3, 0, .43 * l.bend, 0), V2.setFromMatrixColumn(feet0, 2).normalize().negate(), this.astride!.run, time + seed * 9, held); }
     else if (l?.broke && l.gone < STUB) held('lanceButt', GM);
+    else if (this.astride?.spear) { held('pike', joint(M3, GM, 0, 0, this.astride.spear.slide)); streams(M3, V2.setFromMatrixColumn(feet0, 2).normalize().negate(), this.astride.run, time + seed * 9, held, 2.55); }
     else if (type === 'necromancer') { // the bell hangs straight down from the crook and swings after every move
       const ring = code === ANIM.wall ? seg(prog, .16, .26) * (1 - .8 * seg(prog, .76, .96)) * (1 - seg(prog, .96, 1)) : 0, own = down ? this.low?.over : undefined, sway = own !== undefined ? 1.5 * own ** 3 + .4 * (1 - own) * Math.sin(time * 14) : .3 * amp * Math.sin(gait - .8) + .05 * Math.sin(time * 1.9 + seed * 9) + 1.35 * ring * Math.sin(prog * SWINGS - TOLLS); joint(M3, A, 0, -.074, .701); O.setFromMatrixPosition(M3);
       if (!down || own !== undefined) { B3.setFromMatrixColumn(own ? A : feet0, code === ANIM.wall ? 0 : 2).normalize(); V1.set(0, Math.cos(sway), 0).addScaledVector(B3, Math.sin(sway)); B1.crossVectors(B3, V1).normalize().negate(); B2.crossVectors(V1, B1); M3.makeBasis(B1, B2, V1).setPosition(O).scale(SV.setScalar(K)); } held('toll', M3);
@@ -1590,11 +1599,9 @@ export class PeopleArt {
     for (const [name,b] of Object.entries(this.b)) if (receivesBlood(name)) b.stain = new StainLayer(name,this.blood.stamp);
   }
   installKit(kit: import('./retinue.ts').Retinue) {
-    fitKit(kit, 'person', this.b);
-    for (const s of ['heater', 'round', 'tower'] as const) {
-      const m = (this.b[s].mesh.material as THREE.Material[])[0];
-      if (m?.name in SHIELDS && !m.userData.lbLooks) { m.userData.lbLooks = true; paintShield(m, SHIELDS[m.name]); }
-    }
+    const paint = (m?: THREE.Material) => { if (m && m.name in SHIELDS && !m.userData.lbLooks) { m.userData.lbLooks = true; paintShield(m, SHIELDS[m.name]); } };
+    fitKit(kit, 'person', this.b, (_, { materials }) => materials.forEach(paint));
+    for (const s of ['heater', 'round', 'tower'] as const) paint((this.b[s].mesh.material as THREE.Material[])[0]);
     this.wheat = kit.has('person_sheaf');
   }
   install(models: import('./retinue.ts').Retinue) {
@@ -2067,7 +2074,7 @@ export class PeopleArt {
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
     if (this.whirl[1]) flail(this.whirl[0], this.whirl[1], seed, this.whirl[2]);
     if (this.dread) looksUp(this.dread, !!L.shield);
-    if (!down) scrambles(code, prog, flop, time, seed);
+    if (!down) hauls(seed, tick), scrambles(code, prog, flop, time, seed);
     if (!down && raise) shieldUp(type === 'shield', raise, lock);
     if (crossing) balance(crossing, K, seed);
     if (ascent) plantBoots(ascent, feet, K);
@@ -2233,7 +2240,7 @@ export class PeopleArt {
         w.sway[i] += (goal - w.sway[i]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
       }
       w.sway[3] += ((able ? clamp((w.pace - speed / K) * .9, 0, 1) : 0) - w.sway[3]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
-      carriage(type, seed, w.pace, w.sway[3], !walks || code !== ANIM.move || !!raise); this.low?.strides?.();
+      carriage(type, seed, w.pace, w.sway[3], !walks || code !== ANIM.move || !!raise); heavily(); this.low?.strides?.();
       if (w.striding) {
         gait = this.gait;
         gait.pose(R0, w.phase, w.pace, w.shares, stepOf(seed, type) * w.short, name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
@@ -2286,8 +2293,7 @@ export class PeopleArt {
     if (!down) w.stance.hips = pelvis - HIP - P[HY];
     const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
     if (L.banner && !down) w.staff = jumped || !tick ? +(carries === 'pole') : clamp(w.staff + (carries === 'pole' ? ticks : -ticks) / 24, 0, 1);
-    sling(w, ride?.lance ? 1 - swordOut(ride.lance) : over ? 1 - over.armed : flop > .01 && L.banner ? w.slung : +(stowed || carries !== '' || !!L.banner && code === ANIM.move && !act.armed), jumped || !tick || ride ? 99 : ticks, over ? 1 : .6);
-    if (this.grasp) hauls(w, this.grasp);
+    slings(w, L, ride, over, flop, code, stowed || carries !== '', jumped || !tick ? 99 : ticks, this.grasp);
     if (this.rehearsing) { w.task = -1; w.spare.fill(0); shut(w, lock, secs, anew); return; }
     if (halved && fate) this.halve(fate, tick, pelvis, K, L.right === 'sword', floor);
     this.torch = this.brand = null;
@@ -2454,6 +2460,7 @@ export class PeopleArt {
           const step = ascent ? gripStep(ascent, r) : code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
           T.set(s * (ascent ? .165 : rail ? .24 : code === ANIM.capture ? .058 : code === ANIM.pull ? .106 : .17), step, 0).applyMatrix4(GM);
           if (cutting && r) T.y += .28 * (1 - seg(prog, .37, .73)) - .05;
+          if (palm(r, HELD)) T.copy(HELD);
           T.applyMatrix4(INV);
         }
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);

@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loader } from './gltf.ts';
+import { loader, Retry } from './gltf.ts';
 import { uniforms } from './material.ts';
 import { ACT, CONTACT, CRUMBLES, FALLS, GOLEM_POSE, type Act } from '../../sim/golem.ts';
 import { HZ } from '../../sim/tune.ts';
@@ -185,9 +185,16 @@ export const loadGolem = () => shared ??= loader.loadAsync('/actors/golem.glb').
 const UP = new T.Vector3(0, 1, 0);
 
 export class Golems {
-  private kit?: Kit; private asked = false; private pool: Golem[] = []; private used = 0; redraw?: () => void; private group: T.Group; private by = new Map<string, Golem>(); private limbs: Severed[] = []; private lying = 0;
+  private kit?: Kit; private asked = false; private retry = new Retry(); private pool: Golem[] = []; private used = 0; redraw?: () => void; private group: T.Group; private by = new Map<string, Golem>(); private limbs: Severed[] = []; private lying = 0;
   constructor(group: T.Group) { this.group = group; }
-  request() { if (this.asked) return; this.asked = true; loadGolem().then(k => { this.kit = k; this.redraw?.(); }).catch(e => console.warn('Using a troll for the golem', e)); }
+  /** A troll stands in until the model is here. A failed download is asked for again as long as there is a golem to draw. */
+  request() {
+    if (this.asked) return; this.asked = true;
+    loadGolem().then(k => { this.kit = k; this.redraw?.(); }, e => {
+      console.warn('Using a troll for the golem until its model loads', e);
+      this.retry.later(() => { this.asked = false; this.redraw?.(); });
+    });
+  }
   /** Gets the first one ready while the castle is still being built, so nothing halts the moment it rises. */
   warm(gl: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
     this.request(); loadGolem().then(k => {

@@ -31,21 +31,32 @@ test('traps are hidden, walkable sensors and defenders can stand on them', t => 
   assert.ok(!s.drain().events.some(e => e.type === 'trap'));
 });
 
-test('caltrops slow each crossing, hurt each raider once and wear out after ten', t => {
+test('caltrops slow each crossing, hurt each raider once and wear out after five', t => {
   const s = yard(t, [['caltrops', 0, 0]]), b = s.body('caltrops-1')!;
-  for (let i = 1; i <= 11; i++) {
+  for (let i = 1; i <= 6; i++) {
     const u = s.units.recruit('footman', 0, 0.45);
     s.step();
-    assert.equal(u.slow, i <= 10 ? 0.4 : 1);
+    assert.equal(u.slow, i <= 5 ? 0.4 : 1);
     advance(s, 14);
-    assert.equal(u.slow, i < 10 ? 0.4 : 1);
-    assert.equal(b.aux, Math.min(i / 10, 1));
-    assert.equal(s.traps.survives(b.id), i < 5);
-    assert.equal(s.traps.known().length, i < 10 ? 1 : 0);
+    assert.equal(u.slow, i < 5 ? 0.4 : 1);
+    assert.equal(b.aux, Math.min(i / 5, 1));
+    assert.equal(s.traps.survives(b.id), i < 3);
+    assert.equal(s.traps.known().length, i < 5 ? 1 : 0);
     advance(s, 105);
-    assert.equal(u.hp, u.maxHp - Number(i <= 10));
+    assert.equal(u.hp, u.maxHp - Number(i <= 5));
   }
-  assert.equal(s.drain().events.filter(e => e.type === 'trap').length, 10);
+  assert.equal(s.drain().events.filter(e => e.type === 'trap').length, 5);
+});
+
+test('rows of caltrops wound a raider only once, but each one slows him and wears', t => {
+  const s = yard(t, [['caltrops', 0, 0], ['caltrops', 0, 3]]), u = s.units.recruit('footman', 0, 3.45);
+  s.step();
+  assert.equal(u.slow, 0.4); assert.equal(u.hp, u.maxHp - 1);
+  u.b.rb.setTranslation({ ...u.b.rb.translation(), z: 0.45 }, true);
+  s.step();
+  assert.equal(u.slow, 0.4); assert.equal(u.hp, u.maxHp - 1);
+  for (const id of ['caltrops-1', 'caltrops-2']) assert.equal(s.body(id)!.aux, 0.2);
+  assert.deepEqual(s.drain().events.filter(e => e.type === 'trap').map(e => /pricked|slowed/.exec(e.observed)![0]), ['pricked', 'slowed']);
 });
 
 test('a pit takes two people half a second apart, stops their fall, then lets others through', t => {

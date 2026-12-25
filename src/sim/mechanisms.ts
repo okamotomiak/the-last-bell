@@ -154,6 +154,15 @@ export class Mechanisms {
     state.jam = undefined;
     this.report(m, 'gate', 'move', g.kind === 'cart' ? 'rolling' : open ? 'opening' : 'closing');
   }
+  /** Whether a lever that is still to be pulled stands in reach of somebody at `at`. */
+  near(at: V3) {
+    for (const m of this.parts.values()) {
+      if (m.g.kind !== 'lever' || m.state.used || m.p.inactive || m.b.gone) continue;
+      const p = this.sim.pos(m.b);
+      if (Math.hypot(p[0] - at[0], p[2] - at[2]) < 1.12) return true;
+    }
+    return false;
+  }
   /** A reachable lever is operated by one actual defender. */
   summon(id: string, cancel = false) {
     const s = this.sim,
@@ -177,7 +186,7 @@ export class Mechanisms {
         !able(u) ||
         !['guard', 'mason'].includes(u.type) ||
         u.engine ||
-        u.seat ||
+        (u.seat && !u.mem.nook) ||
         u.climb ||
         u.state === 'dodge' ||
         u.state === 'fight' ||

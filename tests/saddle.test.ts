@@ -50,10 +50,10 @@ test('with every way in walled off the horn is refused and not used up', () => {
 
 test('the griffin knight flies to a tower nobody holds, lands and stays; not to one that is taken', () => {
   const g = stage(TOWER(), [['griffinKnight', 0, -4]]), k = stage(TOWER(), [['griffinKnight', 0, -4], ['archer', 0, 3, 2.85]]); try {
-    for (const y of [g, k]) y.us.recruit('bowman', 3, 8); const u = g.us.home[0]; assert.ok(g.step(900, () => g.said(/landed on the tower/)), g.told()); g.step(300); assert.ok(g.us.feet(u) > 3 && u.mem.ride, g.told()); assert.ok(!k.step(900, () => k.said(/landed on the tower/)), k.told());
+    for (const y of [g, k]) y.us.recruit('siegeGiant', 3, 9).hold = 1e9; /* nobody it could knock down */ const u = g.us.home[0]; assert.ok(g.step(900, () => g.said(/landed on the tower/)), g.told()); g.step(300); assert.ok(g.us.feet(u) > 3 && u.mem.ride, g.told()); assert.ok(!k.step(900, () => k.said(/landed on the tower/)), k.told());
   } finally { g.free(); k.free(); }
 });
-test('if somebody takes the tower on the way there, it turns back', () => { const g = stage(TOWER(), [['griffinKnight', 0, -4]]); try { g.us.recruit('bowman', 3, 8); assert.ok(g.step(300, () => g.us.home[0].mem.fx), g.told()); g.us.enlist({ id: 'guard-9', kind: 'guard', x: 0, y: 2.85, z: 3, yaw: 0 }); assert.ok(g.step(600, () => g.said(/found no room to land/)), g.told()); g.step(500); assert.ok(g.us.feet(g.of('griffin')[0]) < .4, g.told()); } finally { g.free(); } });
+test('if somebody takes the tower on the way there, it turns back', () => { const g = stage(TOWER(), [['griffinKnight', 0, -4]]); try { g.us.recruit('siegeGiant', 3, 9).hold = 1e9; assert.ok(g.step(300, () => g.us.home[0].mem.fx), g.told()); g.us.enlist({ id: 'guard-9', kind: 'guard', x: 0, y: 2.85, z: 3, yaw: 0 }); assert.ok(g.step(600, () => g.said(/found no room to land/)), g.told()); g.step(500); assert.ok(g.us.feet(g.of('griffin')[0]) < .4, g.told()); } finally { g.free(); } });
 test('griffin and rider are lost separately', () => {
   const g = stage(null, [['griffinKnight', 0, -4]]), k = stage(null, [['griffinKnight', 0, -4]]); try {
     g.us.recruit('footman', 0, 9); k.us.recruit('footman', 0, 9); g.us.hurt(g.us.home[0], 99, 'x', 'Test', 'cut'); g.step(5); assert.equal(g.of('griffin')[0].state, 'retreat'); assert.ok(g.step(1200, () => !g.of('griffin').length), g.told());
@@ -71,8 +71,23 @@ test('a griffin knight flies wherever they are sent, over ground they could walk
 test('a griffin lands on a crowd, throws it back and stuns it; not on its own people, nor on a giant', () => {
   const run = (who: [string, number, number][], own = false) => { const g = stage(null, [['griffinKnight', 0, -6], ...(own ? [['guard', 0, 5]] as [UnitKind, number, number][] : [])]), S = g.s, foes = who.map(([t, x, z]) => g.us.recruit(t as never, x, z)); for (const o of foes) o.hold = 1e9; S.command({ type: 'move', ids: [g.us.home[0].id], x: 0, y: 0, z: 5 }); return { g, foes }; };
   const { g, foes } = run([['orc', 0, 5], ['orc', .9, 5.4], ['orc', -.9, 5.4], ['orc', 0, 6.6]]); try {
-    assert.ok(g.step(600, () => g.said(/landed on 4 of them/)), g.told()); assert.ok(Math.hypot(g.us.home[0].x, g.us.home[0].z - 5) < .6, 'where it was sent'); assert.ok(foes[0].hp < foes[0].maxHp, 'hurt underneath'); assert.equal(foes[3].hp, foes[3].maxHp, 'only thrown at the edge');
+    assert.ok(g.step(600, () => g.said(/landed on 4 of them/)), g.told()); assert.ok(Math.hypot(g.us.home[0].x, g.us.home[0].z - 5) < .6, 'where it was sent'); assert.ok(foes[0].hp < foes[0].maxHp, 'hurt underneath'); assert.equal(foes[3].hp, foes[3].maxHp, 'only thrown at the edge'); for (const o of foes) if (o.hp > 0) o.hp = o.maxHp = 60; /* the spear comes round to them next */
     const till = g.s.tick + 175; g.step(400, () => { if (g.s.tick < till) for (const o of foes) assert.ok(o.state === 'fallen' || o.state === 'down', `${o.id} ${o.state}`); return g.s.tick >= till; }); assert.ok(foes[3].z > 7.4, `thrown back: ${foes[3].z}`); assert.ok(g.step(600, () => able(foes[3])), 'and gets up again');
   } finally { g.free(); }
   for (const [who, own] of [[[['footman', 8, 9]], true], [[['siegeGiant', 0, 5]], false]] as [[string, number, number][], boolean][]) { const k = run(who, own); try { k.g.step(600, () => k.g.said(/landed/)); const u = k.g.us.home[0]; assert.ok(!k.g.said(/landed on /), k.g.told()); assert.ok(Math.hypot(u.x, u.z - 5) > .7, 'beside them'); } finally { k.g.free(); } }
+});
+test('left to itself a griffin knight goes after raiders: lands on them, spears those who are down, and flies home when nobody is left', () => {
+  for (const x of [0, .3]) { const g = stage(null, [['griffinKnight', x, -5]]); try {
+    const foes = [-1.6, -.5, .6, 1.7, .1].map((x, i) => g.us.recruit('footman', x, i > 3 ? 9.2 : 8)), u = g.us.home[0], speared = () => g.log.filter(e => e.type === 'down' && /^Speared on the ground/.test(e.inferred ?? '')); for (const o of foes) o.nerve = 1e9;
+    assert.ok(g.step(8 * HZ, () => g.said(/griffin landed on|landed on \d of them/)), g.told()); assert.ok(u.z > 0, `it went to them: ${u.z}`); assert.ok(g.step(6 * HZ, () => speared().length >= 2), g.told());
+    for (const o of foes) if (o.state !== 'down') g.us.hurt(o, 99, 'x', 'Test', 'cut'); g.us.recruit('footman', 20, 40).mem.hidden = 1; assert.ok(g.step(15 * HZ, () => Math.hypot(u.x - x, u.z + 5) < 1.2 && g.us.feet(g.of('griffin')[0]) < .3), g.told());
+  } finally { g.free(); } }
+});
+test('the spear reaches as far as a pike, and hurts somebody on the ground far more than somebody standing', () => {
+  const hits = (lies: boolean) => { const g = stage(null, [['griffinKnight', 0, -5]]); try { const o = g.us.recruit('footman', 0, -2.4), h = g.of('griffin')[0]; o.hp = o.maxHp = 60; o.hold = 1e9; o.nerve = 1e9; h.mem.rested = 1e9; if (lies) { g.us.topple(o, 'Test', null); o.mem.stunned = 1e9; } g.step(8 * HZ); return 60 - o.hp; } finally { g.free(); } };
+  const up = hits(false), down = hits(true); assert.ok(up > 0 && down > 3 * up, `${up} standing, ${down} on the ground`);
+});
+test('told to hold a deck a griffin knight stays there, whoever is about; told to fall back it keeps to the bell', () => {
+  const g = stage(TOWER(), [['griffinKnight', 0, -6]]); try { const u = g.us.home[0]; g.s.command({ type: 'move', ids: [u.id], x: 0, y: 3, z: 3 }); assert.ok(g.step(600, () => g.said(/landed at a new post/)), g.told()); for (const x of [-4, 4]) { const o = g.us.recruit('footman', x, 9); o.hold = 1e9; } g.step(10 * HZ); assert.ok(g.us.feet(u) > 2.5, g.told()); } finally { g.free(); }
+  const k = stage(null, [['griffinKnight', 0, -5]]); try { k.s.command({ type: 'stance', stance: 'back' } as never); const o = k.us.recruit('footman', 0, 9); o.hold = 1e9; k.step(10 * HZ); assert.ok(k.us.home[0].z < -2, k.told()); } finally { k.free(); }
 });

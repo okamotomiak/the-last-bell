@@ -11,6 +11,7 @@ The 13 units are in the game: pikeman, griffin knight, relief cavalry, giant eag
 
 ## Not checked
 
+- The fight of two eagles against a wyvern is packed by `scripts/pack-sky-fight.mjs --pair`. Its opening and ending clips (Duo_Open, Duo_End, Duo_WyvernAlone) are not used, and there is none against a harpy: one of the two fights her.
 - The relief horn and the eagle call were tested in battles, but their buttons were never clicked in the game.
 - The outside review of the animations (average 6.2 of 10; griffin and giant 8, wyvern 4) is older than the recorded clips of the eagle, horses, wyvern, giant, pikeman and grappler. They have not been scored again.
 

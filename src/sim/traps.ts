@@ -28,6 +28,8 @@ export class Traps {
   private falling = new Map<Body, number>();
   private slip = new Map<Person, number>();
   private scorch = new Map<Person, number>();
+  /** Raiders who have already hurt a foot on caltrops. */
+  private pricked = new WeakSet<Person>();
   private previous = new Map<Person, V3>();
   private lines = 0;
   private operators = new Map<Person, Trap>();
@@ -106,7 +108,7 @@ export class Traps {
     // can use the hanging cord only if it actually reaches their side.
     const handles = b.cord === undefined ? [point(0.55, -0.3)] : [point(RACK.cord, b.cord), point(0.88, -0.35)];
     const people = S.units.home.filter(u => !tried.has(u) && (u.type === 'guard' || u.type === 'mason') && able(u) &&
-      !this.operators.has(u) && !S.rigging.busy(u) && !S.machines.busy(u) && !u.engine && !u.seat && !u.climb && u.state !== 'fight' && u.state !== 'dodge');
+      !this.operators.has(u) && !S.rigging.busy(u) && !S.machines.busy(u) && !u.engine && (!u.seat || u.mem.nook) && !u.climb && u.state !== 'fight' && u.state !== 'dodge');
     let best = Infinity, task: Task | undefined;
     const opt = { links: false, fear: 0 };
     for (const u of people) for (const latch of handles) {
@@ -139,6 +141,11 @@ export class Traps {
     S.emit('order', id, label(u.id) + ' is going to the pull cord', b.home, { other: u.id, rack: 'walking' });
   }
 
+  /** Whether a rack of logs waits for somebody at `at` to release it. */
+  near(at: V3) {
+    for (const { b } of this.traps.values()) if (b.type === 'logroll' && !b.gone && !b.aux && Math.hypot(b.home[0] - at[0], b.home[2] - at[2]) < 1.6) return true;
+    return false;
+  }
   private reaches(u: Person, latch: V3, t: Trap) {
     const dx = u.x - latch[0], dz = u.z - latch[2];
     return Math.hypot(dx, dz) < 0.74 && dx * t.front[0] + dz * t.front[2] < 0.36 &&
@@ -249,8 +256,12 @@ export class Traps {
       // A new wave has new raider IDs, but still uses the remaining spikes.
       const capacity = trapCapacity(b.type);
       b.aux = (Math.round(b.aux * capacity) + 1) / capacity;
-      action = 'pricked';
-      S.units.hurt(u, 1, b.id, `Stepped on ${label(b.id)}`, 'spike', undefined, [0, 1, 0]);
+      // Only the first patch wounds. The rest slow and wear out, so rows of them can't kill on their own.
+      if (this.pricked.has(u)) action = 'slowed';
+      else {
+        this.pricked.add(u); action = 'pricked';
+        S.units.hurt(u, 1, b.id, `Stepped on ${label(b.id)}`, 'spike', undefined, [0, 1, 0]);
+      }
     } else if (b.type === 'pit') {
       if (S.tick < t.until) return;
       t.until = S.tick + HZ / 2;

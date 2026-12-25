@@ -20,7 +20,8 @@ const names = process.argv.slice(3);
 const full = names[0] === '--cinematic';
 const output = full ? 'public/campaign/detail' : 'public/actors';
 if (full) {
-  names.splice(0, 1, 'footman', 'guard', 'villager', 'goodwife');
+  names.shift();
+  if (!names.length) names.push('footman', 'guard', 'villager', 'goodwife');
   fs.mkdirSync(output, { recursive: true });
 }
 if (!names.length)
@@ -217,7 +218,7 @@ async function wolf() {
 // Fit the shoulders, elbows, knees and grips to each body's own arm span.
 // Inverse binds scale the chains to meet the existing weapon and foot sockets.
 function man(name) {
-  if (name === 'griffinKnight') return elf(raw(name), rest, simplify);
+  if (name === 'griffinKnight') return elf(raw(name), rest, simplify, full ? 90000 : 9000);
   let { points, idx, uv, tex } = raw(name);
   const troll = name === 'troll',
     dead = name === 'zombie',

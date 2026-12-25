@@ -26,6 +26,7 @@ import { bodyKind, gripOf, isLimb, limpOf, lost, pickPart, woundText, type Harm,
 import { readCareer, bonus, gain, level, type Career } from './veterans.ts';
 import { credit, stopped } from './scouting.ts';
 import { isRig } from './commander.ts';
+import { aimed, DUCKS, leave, posed, tidy } from './cover.ts';
 import { spendShot } from './ammunition.ts';
 import { railPose } from './railCrossing.ts';
 import { SWIM, claw, ducked, footing, landing, regrip, room, stung, swims, wide, type ClawLink } from './zombear.ts';
@@ -94,7 +95,7 @@ const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
 export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
-  readonly bears=new BearCombat(); readonly duels=new BearDuels(); readonly packs=new PackFights(); private skies=new SkyDuels();
+  readonly bears=new BearCombat(); readonly duels=new BearDuels(); readonly packs=new PackFights(); readonly skies=new SkyDuels();
   /** calls already used, and knights still on their way in */ calls = { horn: 0, eagle: 0 }; relief?: { x: number; z: number; left: number; next: number; until: number }; get lastArrival() { return this.lastWave; }
   horde?: Horde; saps = new Saps(this); testudos = new Testudos(this); ranks = new Formations(this);
   private captains: Person[] = [];
@@ -485,7 +486,7 @@ export class Units {
         if (u.side === 'raid' && !u.sweep && !u.act && u.type !== 'dornak' && !u.mem.ride && !isMount(u.type)) this.grab(u);
         if (u.side === 'home' && u.type === 'warg' && S.s.id !== 'sandbox') this.ally(u);
         else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
-        this.cover(u);
+        tidy(this, u); this.cover(u);
       }
       if (S.tick >= u.next && !u.mem.ride) { if (u.state !== 'capture' && u.state !== 'hesitate' && (u.plannedAt < 0 || !u.path.length || S.tick - u.plannedAt > 150 || (u.plannedAt < S.navChangedAt && (S.tick - u.plannedAt > 50 || this.cut(u))))) this.plan(u); u.next = S.tick + u.decide; }
       this.show(u);
@@ -493,7 +494,7 @@ export class Units {
   }
   /** A big shield (bearers, guards; a footman's small round one stays at his side) under fire is held at the shooter: braced standing, raised on the move, or tipped over a friend's shield against archers up high, so a close group makes a roof. */
   private cover(u: Person) {
-    const S = this.sim, t = u.mem.st as number | undefined; if (!SHIELDS[u.type] || u.type === 'footman' || u.pose !== ANIM.move || t === undefined || S.tick - t > 6 * HZ || !able(u) || u.climb || u.seat || u.engine) return;
+    const S = this.sim, t = u.mem.st as number | undefined; if (!SHIELDS[u.type] || u.type === 'footman' || u.pose !== ANIM.move || t === undefined || S.tick - t > 6 * HZ || !able(u) || u.climb || (u.seat && !u.mem.nook) || u.engine) return;
     const sx = u.mem.sx as number, sz = u.mem.sz as number, dx = sx - u.x, dz = sz - u.z, d = Math.hypot(dx, dz) || 1;
     if (u.type === 'crossbow') { if (Math.hypot(u.vx, u.vz) < 0.6) { u.pose = ANIM.shield; u.poseT = 0.5; u.face = [sx, u.mem.sy as number, sz]; } return; } // his stands on the ground: he goes down behind it, or carries it on his back
     const roof = u.side === 'raid' && (u.mem.sy as number) - this.feet(u) > 1.5 && this.list.some(o => o !== u && o.side === u.side && SHIELDS[o.type] && o.type !== 'footman' && able(o) && Math.hypot(o.x - u.x, o.z - u.z) < 1.5 && ((o.x - u.x) * dx + (o.z - u.z) * dz) / d > 0.4);
@@ -501,14 +502,14 @@ export class Units {
     if (u.side !== 'raid' || u.mem.job === 'screen') return; let k: Person | null = null, kd = 5; for (const o of this.list) { const e = o !== u && o.side === 'raid' && SHIELDS[o.type] && o.type !== 'footman' && able(o) && (o.x - u.x) * u.vx + (o.z - u.z) * u.vz >= 0 ? Math.hypot(o.x - u.x, o.z - u.z) : 9; if (e < kd) { kd = e; k = o; } }
     if (k && kd > 1.1) { u.mem.kx = k.x; u.mem.kz = k.z; u.mem.kt = S.tick; } // close up on the nearest shield level or ahead: never hold back to wait
   }
-  private show(u: Person) { u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); u.b.aux = u.pose + clamp(u.poseT, 0, 0.99); const m = this.nerve(u); if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m), why: u.dread }); }
+  private show(u: Person) { u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); const pose = posed(u); u.b.aux = pose + (pose === u.pose ? clamp(u.poseT, 0, 0.99) : pose === ANIM.cower ? DUCKS : 0); const m = this.nerve(u); if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m), why: u.dread }); }
 
   // ---- routes ----
   note(u: Person, state: AgentState, reason: string, route = false) {
     if (u.state === state && u.reason === reason && !route) return; u.state = state; u.reason = reason; let pts: number[] | null = null; const n = this.sim.nav;
     if (route) { pts = []; for (let i = u.pi; i < u.path.length; i += i + 3 < u.path.length ? 3 : 1) { const c = u.path[i]; pts.push(n.x(c), n.height[c] + 0.08, n.z(c)); } }
     this.sim.note({ tick: this.sim.tick, id: u.id, state, reason, route: pts,
-      ...(state === 'work' && u.pose === ANIM.work && typeof u.mem.at === 'string' ? {site: u.mem.at} : state === 'repair' && u.pose === ANIM.repair && typeof u.mem.mends === 'string' ? {site: u.mem.mends} : {}) });
+      ...(state === 'work' && u.pose === ANIM.work && typeof u.mem.at === 'string' ? {site: u.mem.at} : state === 'repair' && u.pose === ANIM.repair && typeof u.mem.mends === 'string' ? {site: u.mem.mends} : u.mem.hauls && typeof u.mem.piece === 'string' ? {site: u.mem.piece} : {}) });
   }
   /** Sends someone somewhere. Replans at once when the goal moved. */
   go(u: Person, goal: Goal | null, opt: PathOptions = {}) {
@@ -528,7 +529,7 @@ export class Units {
     const g: { x: number; z: number; r: number; y?: number } = out ? { x: (e.x0 + e.x1) / 2 + ((u.seed % 5) - 2), z: e.z1 - 0.8, r: 0.8 } : (u.goal ?? { x: B[0], z: B[2], r: u.size === 3 ? 1.6 : 1.05 }), toBell = !out && !u.goal;
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
     for (let i = u.pi; i < old.length; i++) if (this.broken(u, i)) { blockedBy = n.names[n.lastBlocker[old[i]]] ?? 'debris'; break; }
-    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, n.tall ? { ...u.pathOpt, y0: p.y - u.hh - u.r, y1: g.y } : u.pathOpt); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
+    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...u.pathOpt, shun: !out && u.side === 'raid', ...(n.tall && { y0: p.y - u.hh - u.r, y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
     if (!toBell) { u.path = res.cells; u.pi = 0; u.ok = res.ok; return; }
     if (had && !blockedBy && res.ok && !first && old.length) {
       let left = 0; for (let i = u.pi + 1; i < old.length; i++) { const l = this.linkStep(u, i - 1); left += (l ? l.cost + (l.queue ?? 0) * WAIT : n.passable(old[i - 1], old[i], u.size) ? 1.2 : 99) + n.danger[old[i] % n.n]; }
@@ -640,7 +641,7 @@ export class Units {
     }
     if (hop && !u.seat && !u.hold && this.scramble(u, feet)) return;
     // tired legs slow down, and come back with rest
-    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
+    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * (u.mem.laden ? Number(u.mem.laden) : 1) * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
     const g = u.mem.job !== 'go' && S.tick - Number(u.mem.gt ?? -99) < 90 ? this.find(u.mem.guard as string) : undefined; if (g && able(g) && Math.hypot(g.x - p.x, g.z - p.z) < 4 && (g.x - p.x) * wx + (g.z - p.z) * wz < 0.5) sp *= 0.45; // a covered friend lets the shield get ahead, but not once a way in is open
     if (S.cartTracks.length && u.type !== 'warg' && u.type !== 'zombear' && !tall(u)) {
       const crossing = railPose(S.cartTracks, p.x, feet, p.z, wx, wz, (u.hh+u.r)*2);
@@ -693,7 +694,7 @@ export class Units {
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
     const facingPrey = (u.b.animal === 'bear' || u.type === 'zombear') && (u.state === 'fight' || S.tick < Number(u.mem.rest));
-    const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak' && !mountish) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
+    const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || u.mem.hauls || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak' && !mountish) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
     rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
@@ -704,7 +705,7 @@ export class Units {
   /** Wedged between fallen timber: shoves it aside and scrambles over. */
   private wriggle(u: Person) {
     const S = this.sim; for (const id of S.touching(u.b)) { const b = S.body(id); if (!b || !b.shifted || b.frame || (b.kind !== 'log' && b.kind !== 'board')) continue; const p = b.rb.translation(), m = Math.min(90, b.rb.mass()) * 1.2, d = Math.hypot(p.x - u.x, p.z - u.z) || 1; b.rb.applyImpulse({ x: ((p.x - u.x) / d) * m, y: 0.3 * m, z: ((p.z - u.z) / d) * m }, true); }
-    if (vast(u)) return;
+    if (vast(u) || u.mem.hauls) return; // with his hands on a stone he does not jump
     const q = u.b.rb.linvel(); u.b.rb.setLinvel({ x: q.x, y: 2.1, z: q.z }, true);
   }
   /** Follows a ladder or ramp. Anything that takes the ladder away drops the climber. */
@@ -773,11 +774,8 @@ export class Units {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; // shields are tested before this, in the flight (shots.ts)
     const man = this.find(by)?.type === 'crossbow', bolt = man||this.sim.body(by)?.fitting?.gear?.kind==='bow', hits = man && u.type !== 'golem' ? 3 : 2; // the small crossbow in a trap hits softer, and bark blunts either (golem.ts soak)
     if (u.type === 'dornak' && at) return pricked(this, u, at, bolt ? hits : 1, by, bolt ? 'Hit by a crossbow bolt' : how, bolt ? 'bolt' : 'arrow', dir); if (bolt) return this.hurt(u, hits, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir); // straight through a shield
-    if (this.sim.s.posts && u.side === 'home' && dir[1] > -0.25 * len(dir) && this.crenel(u) && this.sim.rand(this.sim.tick * 17 + u.i, 73) < 0.7) return; // ducked behind a timber shield, unless the arrow falls steeply from above
     this.hurt(u, 1, by, how, /knife/.test(how) ? 'cut' : 'arrow', undefined, dir);
   }
-  /** Standing between timber shields that come up past their chest. */
-  crenel(u: Person) { const f = this.feet(u); return this.sim.bodies.some(b => !b.gone && b.id.startsWith('merlon') && Math.hypot(this.sim.pos(b)[0] - u.x, this.sim.pos(b)[2] - u.z) < 1.1 && this.sim.pos(b)[1] + b.dims[1] / 2 > f + 0.8); }
   // ---- fighting ----
   private nerve(u: Person) { return nerveLeft(u.stress, u.side === 'raid' ? u.nerve : 5); }
 
@@ -860,6 +858,7 @@ export class Units {
   /** Draws a bow on a point and lets go. When that is a person on the move, `f` says who, and the archer allows for the pace they seem to go at.
    * spread is the aiming error in radians. Returns false when out of range. */
   loose(u: Person, to: V3, f: Person | null, spread: number, fire = false): boolean {
+    if (f) to = aimed(this, u, f, to);
     const S = this.sim, from = this.eye(u), w = S.weather.wind; let vel0: V3 | null = null, t = dist(from, to) / ARROW.speed; const vel: V3 = f ? this.pace(f, S.rand(S.tick * 31 + u.i, 11), S.rand(S.tick * 31 + u.i, 12)) : [0, 0, 0], g = (k: number) => (S.rand(S.tick * 31 + u.i, k) + S.rand(S.tick * 31 + u.i, k + 1) + S.rand(S.tick * 31 + u.i, k + 2) - 1.5) * 2;
     for (let i = 0; i < 3; i++) { const k = 0.35 * ARROW.wind * t * t, q: V3 = [to[0] + vel[0] * t - w[0] * k, to[1], to[2] + vel[2] * t - w[1] * k]; vel0 = S.shots.solve(from, q); if (!vel0) return false; t = Math.hypot(q[0] - from[0], q[2] - from[2]) / Math.max(1, Math.hypot(vel0[0], vel0[2])); }
     if (u.side === 'home') {
@@ -914,7 +913,7 @@ export class Units {
     if (u.b.animal) return;
     if (who?.career && who.side === 'home') (u.contributors ??= new Map()).set(who,this.sim.tick);
     if (amount < u.hp) return;
-    stopped(study,by,isRig(this.sim.bp.pieces.find(p=>p.id===by.replace(/(\d)[a-z]+$/,'$1'))));
+    stopped(study,by,isRig(this.sim.bp.pieces.find(p=>p.id===by.replace(/(\d)[a-z]+$/,'$1'))), [u.x,u.z]);
     if (u.type === 'captain') study.fell = (study.fell ?? 0)+1;
     if (u.mem.raised) return; // the same body cannot be fought for twice
     const type = u.type as RaiderType, xp = bodyCost(type);
@@ -965,7 +964,8 @@ export class Units {
     if (large(u)) this.scare(p, 8, 1.2, 'others', u); else if (u.side === 'home' && u.type !== 'villager' && !u.b.animal) this.hearten(p, 6, 0.8);
   }
   /** How hard a fright hits. A captain close by halves it. */
-  private calm(u: Person) { const t = this.sim.tick; return (t - ((u.mem.led as number) ?? -999) < 60 ? 0.5 : 1) * (t - ((u.mem.big as number) ?? -999) < 60 ? 0.6 : 1); }
+  private calm(u: Person) { const t = this.sim.tick; return (t - ((u.mem.led as number) ?? -999) < 60 ? 0.5 : 1) * (t - ((u.mem.big as number) ?? -999) < 60 ? 0.6 : 1)
+    * (1 - 0.05 * Math.min(4, Math.max(0, ((u.mem.crowd as number) ?? 0) - 4))); } /* numbers give courage: from the fifth friend within 5 m, up to 20% less */
   drown(b: Body) { const u = this.byBody.get(b); if (!u || u.state === 'down' || u.type === 'zombear') return; this.sim.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u)); const by = u.mem.flung ? u.mem.swept as string | undefined : undefined; this.hurt(u, 99, by ?? 'water', by ? `Swept into the water by ${label(by)}` : 'Fell into the moat'); }
   /** Adds to someone's fright and keeps count of what caused it. What has worn off since counts for less. */
   fright(u: Person, amount: number, why: Fear) {
@@ -1000,7 +1000,7 @@ export class Units {
     const returning = r.routed;
     r.routed = true;
     r.reaction = undefined;
-    this.letGo(u);
+    this.letGo(u); leave(u);
     u.next = u.since = this.sim.tick;
     u.face = u.seat = null;
     u.path = [];
@@ -1012,7 +1012,7 @@ export class Units {
   }
   topple(u: Person, why: string, by: string | null, dead = false) {
     if (u.state === 'fallen' || u.state === 'down') return;
-    if (u.mem.ride) unseat(this, u);
+    leave(u); if (u.mem.ride) unseat(this, u);
     if (vast(u)) { // it staggers, and only death brings it down: the drawn fall needs an upright body
       if (!dead) return u.type === 'dornak' ? flinch(this, u, why) : stagger(this, u, why);
       if (u.cap > 0) this.letGo(u); u.act = undefined; u.path = []; u.goal = u.face = null; u.b.rb.setLinearDamping(4); if (u.type === 'dornak') expire(this, u); return;

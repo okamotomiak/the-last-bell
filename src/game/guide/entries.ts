@@ -153,9 +153,9 @@ piece('build', 'wedge', [strong(TUNE.splitBlock)], {
   know: { text: 'The Roman builders of the Pont du Gard in France cut marks into the arch stones for their level and position. The blocks are not interchangeable, which may be why. The arches have no mortar.', source: 'Electrum Magazine', url: 'https://www.electrummagazine.com/2018/12/pont-du-gard-why-did-roman-engineers-number-the-stones/' },
 });
 piece('build', 'merlon', [], {
-  what: SPEC.merlon.blurb, how: ['Each timber shield is one side of a firing gap. A broken tie can leave it loose.'],
+  what: SPEC.merlon.blurb, how: ['Archers keep behind it between shots and lean out to shoot. It covers what it hides: a taller or wider one covers more, and arrows from the side go past it.', 'Set it on the front edge of the deck and leave half a metre behind it to stand on. A broken tie can leave it loose.'],
   steps: ['Pick Wood crenels to place a matched pair on a deck.', 'Select either shield to move it or change its ties.'],
-  good: ['Cover on a narrow walk'], bad: ['Fire', 'A heavy stone to the front'], also: ['woodCrenels', 'plank'],
+  good: ['Cover on a narrow walk', 'Arrows from the front'], bad: ['Fire', 'A heavy stone to the front'], also: ['woodCrenels', 'plank'],
   know: all.find(e => e.id === 'plank')!.know,
 });
 for (const id of Object.keys(BUILDS) as Build[]) {
@@ -163,10 +163,10 @@ for (const id of Object.keys(BUILDS) as Build[]) {
   const title = tower ? 'Stone tower' : frame ? 'Timber wall' : wood ? 'Wooden crenellations' : 'Stone crenellations';
   add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
     what: line,
-    how: [frame ? 'The beam spreads a blow along every post under it. Braces behind push back when the front is struck.' : tower ? 'Each course turns its corners the other way over the joints below. The floor on top spreads an archer across all four walls.' : 'The raised ends are called merlons. The opening between them is a crenel.',
+    how: [frame ? 'The beam spreads a blow along every post under it. Braces behind push back when the front is struck.' : tower ? 'Each course turns its corners the other way over the joints below. The floor on top spreads an archer across all four walls.' : 'The raised ends are called merlons. The opening between them is a crenel. Archers keep behind a merlon between shots and lean out to shoot. Cut it taller or wider and it covers more. Arrows from the side still go past it.',
       'Every piece takes hits on its own. Losing the support below can bring down everything above.'],
     steps: [frame ? 'Set how many posts, then aim at level ground. Turn it so the braces face your side.' : 'Aim at a level surface. Turn the preview until the opening faces the raiders.', wood ? 'Tie the timber with rope or iron.' : 'Choose Dry for a cheaper build or Mortar for a stronger joint.',
-      frame ? 'Add a walkway on top to give archers a place to stand.' : tower ? 'Set an archer on the flat platform between the raised sides.' : 'Leave room for a soldier on the walk behind the opening.'],
+      frame ? 'Add a walkway on top to give archers a place to stand.' : tower ? 'Set an archer on the flat platform between the raised sides.' : 'Set them on the front edge and leave half a metre of floor behind them. With no room to step back, nobody can hide there.'],
     good: frame ? ['Building a long wall fast', 'Holding back a crowd'] : ['Sheltering archers', 'Covering a narrow approach'], bad: wood ? ['Fire', 'Axemen'] : ['High hits from a catapult', 'Loose stones on a narrow base'],
     also: [base, frame ? 'brace' : wood ? 'merlon' : 'mortar', frame ? 'beam' : 'archer'], know: all.find(e => e.id === base)!.know,
   });
@@ -347,13 +347,13 @@ piece('engines', 'rocks', [['Rocks', String(ROCKS.n)], ['Each', kg(ROCKS.mass)],
 // ---- traps ----
 const lay = (name: string) => `Pick ${name} and point at open ground. Traps can go outside the build area, anywhere up to where the raiders come in.`;
 const unlit = 'Only raiders set it off. Your own people can cross it.';
-piece('traps', 'caltrops', [['Wound', '1 hit each'], ['Slows to', '40% speed'], ['Wears out after', '10 raiders']], {
+piece('traps', 'caltrops', [['Wound', '1 hit, once per raider'], ['Slows to', '40% speed'], ['Wears out after', '5 raiders']], {
   what: 'A scatter of iron spikes. However one falls, a point sticks up.',
-  how: ['Each raider who walks in is pricked once and slows to less than half speed for as long as he is on the spikes. A wounded foot then leaves him limping.', 'They seldom kill. They hold people still in front of your archers.'],
+  how: ['The first patch a raider steps on hurts his foot and leaves him limping. Every patch slows him to less than half speed while he is on it, but no other patch wounds him again.', 'They seldom kill, however many you lay. They hold people still in front of your archers.'],
   steps: [lay('Caltrops'), 'Look where the raiders will walk and cover the whole way. They go round if there is room.', 'Put archers where they can see the spot.'],
   good: ['Slowing a rush', 'The ground in front of a gate', 'Making archers count twice'],
   bad: ['Room to walk round, once they have seen it', 'Rams and towers roll straight over'],
-  uses: { label: 'Holds 10', note: 'Ten raiders use up the spikes. In Survival, unused spikes carry over. Repair replaces missing spikes for up to 4 credits.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],
+  uses: { label: 'Holds 5', note: 'Five raiders use up the spikes. In Survival, unused spikes carry over. Repair replaces missing spikes for up to 5 credits.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],
   know: { text: 'Archaeologists at Jamestown in Virginia have dug up seven iron caltrops from the early 1600s. Settlers had carried the old trap across the Atlantic.', source: 'Historic Jamestowne', url: 'https://historicjamestowne.org/collections/artifacts/caltrops/' },
 });
 piece('traps', 'pit', [['Wound', 'Out of the fight'], ['Holds', '2 raiders']], {
@@ -408,7 +408,7 @@ add('traps', 'dog', 'War dogs', 'warg', [['Cost', price(hardwareCost(hound.gear)
 unit('archer', [['Range', `${m(REACH)}, more from high up`]], {
   what: 'Your long arm. Archers pick their own targets. They aim ahead of the ones that move, but they have to guess how fast.',
   how: ['They need to see what they shoot at. They target climbers, axemen, ladder carriers and engine crews. They skip captains because arrows bounce off their plate.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.', 'They shoot about once every three seconds. A row of archers alone will not stop a crowd, so slow it down for them.'],
-  steps: ['Pick Archer and point at the ground, a deck or the top of a wall.', 'Give them something solid in front. They have little health.', 'In the siege, use Focus [({order1})|] to choose a target and Fire arrows [({order4})|] against oil and wooden engines.'],
+  steps: ['Pick Archer and point at the ground, a deck or the top of a wall.', 'Give them something solid in front, chest high or more, with room to stand behind it. They hide there between shots.', 'In the siege, use Focus [({order1})|] to choose a target and Fire arrows [({order4})|] against oil and wooden engines.'],
   good: ['Anyone slowed down by a trap', 'Engine crews, who have no cover', 'Climbers on a ladder'],
   bad: ['Shield bearers coming straight at them', 'Bowmen', 'Anyone who reaches them'], also: ['plank', 'caltrops', 'shield'],
   know: { text: 'On Henry VIII’s ship the Mary Rose, divers found an archer with a twisted spine and worn finger bones. Boys began to train with the longbow at about seven, and it shaped their bodies.', source: 'Mary Rose Museum', url: 'https://maryrose.org/meet-the-crew/the-archer-royal' },
@@ -451,11 +451,11 @@ unit('pikeman', [['Reach', '3 m, only straight ahead']], {
   good: ['A straight lane with walls on both sides', 'Horses, wargs, trolls and the Dornak'], bad: ['Bowmen, who never come within reach', 'Anyone who gets round the side', 'Boulders'], also: ['guard', 'warg', 'mountedArcher'],
   know: { text: 'In 1391 the lord of Milan ordered that a pike must be at least ten feet long. Pikes went on growing after that.', source: 'Wikipedia, Pike (weapon)', url: 'https://en.wikipedia.org/wiki/Pike_(weapon)' },
 });
-unit('griffinKnight', [['Flies to', 'Wherever you send them']], {
-  what: 'An elf knight on a griffin. They fly over any wall to wherever you send them.',
-  how: ['During a battle, select the knight and then press the ground or a deck. They fly there and hold it, and you can send them on in mid flight.', 'Without orders they wait on the ground until a tower or a high deck stands empty or has only raiders on it. Then they take off, land and stay there.', 'Send them into a crowd of raiders and the griffin drops on it with its whole weight. Raiders underneath are hurt. Everyone within three steps is thrown back and lies stunned for three seconds. It needs eight seconds before it can stun again.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
+unit('griffinKnight', [['Reach', '3 m, with a spear as long as a pike'], ['Flies to', 'Raiders, or wherever you send them']], {
+  what: 'An elf knight on a griffin, with a spear as long as a pike. They land on raiders, knock them flat and spear them where they lie.',
+  how: ['Without orders they go after raiders by themselves. The griffin drops on the thickest crowd with its whole weight. Raiders underneath are hurt. Everyone within three steps is thrown back and lies stunned for three seconds. It needs ten seconds before it can stun again.', 'Then they ride round and spear those who are down, whoever knocked them over. That kills most raiders at one thrust. Against somebody on his feet the same spear does much less.', 'During a battle, select the knight and then press the ground or a deck. They fly there, and you can send them on in mid flight. Sent to the ground they hunt around that place. Sent to a deck they stay on it.', 'When nobody is left to go for they fly back to their post. If there are only raiders too heavy to knock down, they look for a tower or a high deck that has been lost, and hold it.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
   steps: ['In Survival, hold wave 9. In The Long Siege, research High eyrie.', 'Place them in the open, where the wings have room.', 'Leave clear deck on top of your towers. They will not land on your own people, or on a giant.'],
-  good: ['Towers that are cut off', 'Breaking up a crowd of raiders', 'Taking back a deck'], bad: ['Bowmen, while they are coming in to land', 'Giants and golems, which are too heavy to land on'], also: ['watchtower', 'knight', 'griffin'],
+  good: ['Breaking up a crowd of raiders', 'Finishing raiders who are down', 'Towers that are cut off'], bad: ['Bowmen, while they are coming in to land', 'More raiders than it can land on at once', 'Giants and golems, which are too heavy to land on'], also: ['watchtower', 'knight', 'griffin'],
   know: { text: 'Greek and Roman writers believed that griffins lived in Central Asia, where they guarded gold. One-eyed people on horses were said to come and steal it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },
 });
 unit('villager', [], {
@@ -501,10 +501,10 @@ raider('warg', [['Army', 'Fantasy'], ['Leap', 'Half a post']], {
 });
 raider('orcbow', [['Army', 'Fantasy']], {
   what: 'An orc with a bow. It hangs back and picks off your people who have no cover.',
-  how: ['Where your people must stand on what you built, it looks for anyone standing in the open: on a bare pile, a deck with nothing in front, or the ground.', 'Someone standing between two timber shields ducks most of its arrows.'],
+  how: ['Where your people must stand on what you built, it looks for anyone standing in the open: on a bare pile, a deck with nothing in front, or the ground.', 'Someone with solid cover in front shows only to shoot. Any timber or stone will do, and the bigger it is the fewer arrows find them.'],
   steps: ['It stops 7 to 17 metres away.', 'It shoots your archers first.', 'When the way to the bell is open it comes too.'],
   good: ['Archers on a bare pile of stones', 'A deck with no shields'],
-  bad: ['Timber shields along the wall walk', 'Your own archers, who outshoot it from behind cover'], also: ['bowman', 'merlon', 'archer'],
+  bad: ['Tall cover along the wall walk', 'Your own archers, who outshoot it from behind cover'], also: ['bowman', 'merlon', 'archer'],
   know: { text: 'Medieval crossbowmen and archers, above all at sieges, sheltered behind a pavise, a shield big enough to cover the whole body. They crouched behind it to reload.', source: 'Wikipedia, Pavise', url: 'https://en.wikipedia.org/wiki/Pavise' },
 });
 raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
@@ -666,7 +666,7 @@ raider('wyvern', [['Army', 'Fantasy'], ['Lands beside', 'Your engines']], {
   how: ['It flies in over the wall and looks for clear ground next to a ballista or a mangonel. It cannot hurt anyone until it stands on its own feet.', 'On the ground it bites, and it sweeps the crew away with its shoulders. Once the crew is gone it tears at the engine until it breaks.'],
   steps: ['A long shadow crosses the yard.', 'It lands beside an engine and folds its wings.', 'The crew runs, or wishes it had.'],
   good: ['A lone ballista with space around it', 'A crew without guards'],
-  bad: ['Fill the ground beside your engines with people or walls. It needs room to land', 'Guards and pikes once it is down', 'Ballista bolts while it flies in'], also: ['ballista', 'mangonel', 'pikeman'],
+  bad: ['Call the eagles. Two of them usually bring it down', 'Fill the ground beside your engines with people or walls. It needs room to land', 'Guards and pikes once it is down', 'Ballista bolts while it flies in'], also: ['giantEagle', 'ballista', 'mangonel', 'pikeman'],
   know: { text: 'Count the legs. In heraldry a dragon has four, and a wyvern has only two, along with its wings and a pointed tail.', source: 'Wikipedia, Wyvern', url: 'https://en.wikipedia.org/wiki/Wyvern' },
 });
 
@@ -681,10 +681,10 @@ helper('reliefCavalry', calling('horn'), {
   know: { text: 'Vienna was saved by riders in 1683. About 18,000 horsemen came down the hills at once, the largest cavalry charge in history.', source: 'Wikipedia, Battle of Vienna', url: 'https://en.wikipedia.org/wiki/Battle_of_Vienna' },
 });
 helper('giantEagle', calling('eagle'), {
-  what: 'One eagle, one favour. It comes when called, does one job and flies home.',
-  how: ['If a harpy has carried somebody off, the eagle takes them back and sets them down on their feet.', 'If there is a harpy or a wyvern about, the two go for each other in the air. The eagle usually beats a harpy. Against a wyvern it is an even fight.', 'Otherwise it circles over the raiders and strikes at engine crews who have no cover.'],
-  steps: ['Buy an eagle call before a wave in Survival. In The Long Siege, research High eyrie.', 'Save it for a harpy, or for a catapult you cannot reach.', 'Press Call the eagle.'],
-  good: ['Bringing back a captive', 'Catapult crews in the open'], bad: ['Bowmen', 'Crews under a roof, like the ones in a ram'], also: ['harpy', 'wyvern', 'crew', 'griffinKnight'],
+  what: 'Two eagles, one favour. They come when called, do their job and fly home.',
+  how: ['If a harpy has carried somebody off, an eagle takes them back and sets them down on their feet.', 'They go for a wyvern together, one from the front and one from behind. The two of them usually win, but it may cost you one or both. If one falls, the other fights on alone, and then it is an even fight. One eagle is enough for a harpy most times.', 'Otherwise they circle over the raiders and strike at engine crews who have no cover, each at a different one.'],
+  steps: ['Buy an eagle call before a wave in Survival. In The Long Siege, research High eyrie.', 'Save it for a wyvern or a harpy, or for a catapult you cannot reach.', 'Press Call the eagles.'],
+  good: ['A wyvern in the air', 'Bringing back a captive', 'Catapult crews in the open'], bad: ['Bowmen', 'Crews under a roof, like the ones in a ram'], also: ['harpy', 'wyvern', 'crew', 'griffinKnight'],
   know: { text: 'A golden eagle in a dive can reach 240 to 320 kilometres an hour. That is as fast as a racing car.', source: 'Wikipedia, Golden eagle', url: 'https://en.wikipedia.org/wiki/Golden_eagle' },
 });
 helper('warhorse', [['Carries', 'A relief knight']], {
@@ -702,8 +702,8 @@ helper('bayHorse', [['Carries', 'A mounted archer']], {
   know: { text: 'A Mongol warrior took three to five horses to war and changed between them. His horse came when he whistled and followed him about like a dog.', source: 'Wikipedia, Mongol horse', url: 'https://en.wikipedia.org/wiki/Mongol_horse' },
 });
 helper('griffin', [['Carries', 'A griffin knight']], {
-  what: 'Eagle in front, lion behind. It takes a griffin knight wherever the stairs do not go.',
-  how: ['It jumps off with its hind legs, beats up over the wall and comes down with its claws out.', 'It needs clear space to land. If somebody takes the tower first, it turns back.'],
+  what: 'Eagle in front, lion behind. It carries a griffin knight over the walls and down on to the raiders.',
+  how: ['It jumps off with its hind legs, beats up over the wall and comes down with its claws out.', 'It needs level ground to land, and lands on raiders but never on your own people. If somebody takes a tower first, it turns back.'],
   steps: ['It crouches and leaps.', 'It tucks in its claws and flies.', 'It flares its wings and lands on all four feet.'],
   good: ['Reaching a tower with no way up'], bad: ['Arrows while it lands', 'A crowded deck'], also: ['griffinKnight', 'watchtower', 'bowman'],
   know: { text: 'A golden breastplate from a Scythian king’s grave shows griffins attacking a horse. Greek goldsmiths probably made it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },

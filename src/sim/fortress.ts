@@ -9,7 +9,7 @@ import { hash, v } from './math.ts';
 interface Section extends Bay {
   stones?: Stonework; height: number; wear: number; solids: Solid[]; colliders: RAPIER.Collider[];
 }
-const name = { wall: 'Wall', tower: 'Tower', keep: 'Keep', arch: 'Gate arch', parapet: 'Battlement', house: 'House', abbey: 'Abbey', spire: 'Spire', step: 'Stairs', court: 'Court' };
+const name = { wall: 'Wall', tower: 'Tower', keep: 'Keep', arch: 'Gate arch', parapet: 'Battlement', house: 'House', abbey: 'Abbey', spire: 'Spire', step: 'Stairs', court: 'Court', tree: 'Tree' };
 const resistance: Partial<Record<Section['kind'], number>> = { arch: 2800, house: 1800, spire: 2700, step: 2150 };
 const solid = ({ c, h }: Box): Solid => ({ c, h, ax: [[1,0,0],[0,1,0],[0,0,1]], id: 'rock', moving: false, fixed: true });
 

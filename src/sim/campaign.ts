@@ -194,7 +194,7 @@ const ford = mission(
     ],
     groups: [
       { t: 0, count: 6 },
-      { t: 5, count: 2, type: 'shield' },
+      { t: 5, count: 1, type: 'shield' },
       { t: 9, count: 3, type: 'axeman' },
       { t: 11, count: 4 },
       { t: 17, count: 1, type: 'captain' },
@@ -346,7 +346,7 @@ const moor = defense(
   { sky: 'storm', wind: [4, 0.64], rain: 1 },
   [rock(-5.5, -1.1, 1.72, 2.44, 1.15), rock(5.5, -1.1, 1.72, 2.44, 1.15)],
   [
-    [0, 4, 'orc'],
+    [0, 3, 'orc'],
     [4, 4, 'warg'],
     [12, 5, 'orc'],
     [19, 5, 'orc'],
@@ -369,7 +369,7 @@ const bridge = defense(
   { sky: 'dusk', wind: [3.5, -0.6], rain: 0 },
   cliffs(5.22, 1.78),
   [
-    [0, 5, 'orc'],
+    [0, 4, 'orc'],
     [5, 4, 'warg'],
     [10, 1, 'troll'],
     [16, 6, 'orc'],

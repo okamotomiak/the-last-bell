@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
-import { fit, headcount, LIMIT, readSiege, siegeScenario, TROOPS } from '../src/game/siege.ts';
+import { fit, headcount, LIMIT, readSiege, SIEGE0, siegeScenario, TROOPS } from '../src/game/siege.ts';
 import { ordersFor } from '../src/game/story.ts';
 import { plan } from '../src/sim/layout.ts';
 import { defenderCount, DORNAK_RIDERS, parseBlueprint, UNIT_SPEC, unitError, type Fighter } from '../src/sim/model.ts';
@@ -114,4 +114,9 @@ test('mounted bowmen belong to the correct team and leave IDs free for placed tr
   assert.equal(riders.length,DORNAK_RIDERS);
   assert.ok(riders.every(r=>r.side==='home' && r.type==='bowman' && r.id!=='bowman-1'));
   assert.equal(sim.units.raiders.length,0);
+});
+
+test('a sandbox battle can be set well past two minutes, up to ten', () => {
+  assert.equal(readSiege({ ...SIEGE0, duration: 450 }).duration, 450);
+  assert.equal(readSiege({ ...SIEGE0, duration: 9999 }).duration, 600);
 });

@@ -32,14 +32,14 @@ test('Survival keeps remaining uses through a save, an unpaid wave and a second 
   assert.equal(repairCost(next, 'pit-1'), 4);
   assert.equal(repairCost(next, 'oil-1'), 0);
   const second = wave(t, next);
-  assert.equal(second.body('caltrops-1')!.aux, 0.1);
+  assert.equal(second.body('caltrops-1')!.aux, 0.2);
   const safe = second.units.recruit('footman', 0, 5);
   const trapped = second.units.recruit('footman', 3, 5);
   second.units.recruit('footman', -3, 5);
   second.step();
   assert.equal(safe.hold, 0);
   assert.equal(trapped.state, 'down');
-  assert.equal(second.body('caltrops-1')!.aux, 0.2);
+  assert.equal(second.body('caltrops-1')!.aux, 0.4);
   const later = finish(next, second);
   assert.equal(repairCost(later, 'pit-1'), 8);
   const third = wave(t, later);
@@ -72,7 +72,7 @@ test('A burning oil patch is spent even before burnout. A single repair and bulk
   assert.equal(wave(t, ready).traps.torch([0, 0, 8], 'archer-1'), true);
 });
 
-test('The last spike is used once and a full refill costs four credits, including in a saved rig', t => {
+test('The last spike is used once and a full refill costs five credits, including in a saved rig', t => {
   const s = yard();
   Object.assign(s.blueprint.pieces[0], { wear: .45, assembly: 'rig-1', designName: 'Spikes' });
   const first = wave(t, s);
@@ -80,12 +80,12 @@ test('The last spike is used once and a full refill costs four credits, includin
   first.step();
   assert.equal(first.body('caltrops-1')!.aux, 1);
   const next = finish(s, first);
-  assert.equal(repairCost(next), 4);
+  assert.equal(repairCost(next), 5);
   const second = wave(t, next);
   const safe = second.units.recruit('footman', -3, 5);
   second.step();
   assert.equal(safe.slow, 1);
   const ready = repairAll(next);
-  assert.equal(next.credits - ready.credits, 4);
+  assert.equal(next.credits - ready.credits, 5);
   assert.equal(wave(t, ready).body('caltrops-1')!.aux, 0);
 });

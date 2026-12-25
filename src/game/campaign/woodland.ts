@@ -183,7 +183,7 @@ function tree(habit: Habit, high: boolean, distant = false) {
   return g;
 }
 
-export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture, high: boolean, atlas?: T.IUniform<number>) {
+export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture, high: boolean, atlas?: T.IUniform<number>, only?: Habit) {
   const clock = { value: 0 };
   const mat = new T.MeshLambertMaterial({ map, alphaTest: 0.27, side: T.DoubleSide, vertexColors: true });
   mat.onBeforeCompile = (shader) => {
@@ -224,7 +224,7 @@ export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture,
     const x = matrix.elements[12],
       z = matrix.elements[14];
     const r = hash(x, z);
-    const habit = r < (atlas && z > -4 ? 0.78 : 0.18) && matrix.elements[13] < 4 ? 'broadleaf' : r > 0.57 ? 'spruce' : 'fir';
+    const habit = only ?? (r < (atlas && z > -4 ? 0.78 : 0.18) && matrix.elements[13] < 4 ? 'broadleaf' : r > 0.57 ? 'spruce' : 'fir');
     const key = atlas ? habit : habit + ':' + Math.floor(x / 32) + ':' + Math.floor(z / 32);
     let batch = batches.get(key);
     if (!batch) batches.set(key, (batch = { habit, at: [] }));

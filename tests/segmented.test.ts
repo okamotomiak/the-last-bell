@@ -281,7 +281,7 @@ test('the actual mason and troll sleeves rotate about an unstretched hinge with 
         const fore = 3 + j*4;
         const bind = () => actor['binds'][fore].clone().invert();
         const wrist = new Vector3(0,-.255,0).applyMatrix4(bind());
-        actor['sleeve'](mesh.geometry, fore-1, j);
+        actor['sleeve'](mesh.geometry, actor['binds'], actor['hinges'], fore-1, j);
         assert.ok(wrist.distanceTo(new Vector3(0,-.255,0).applyMatrix4(bind())) < 1e-5);
         const { _bones, _blend } = mesh.geometry.attributes;
         let supported = 0;

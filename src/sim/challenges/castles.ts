@@ -22,7 +22,7 @@ export const CASTLES: Record<string, Scenario> = {
   narrows: {
     id: 'narrows', version: 1, name: 'The Old Narrows', lesson: 'A great wall with one poor patch', seed: 211,
     brief: 'One wall shuts the whole gorge. Long ago a piece of it fell, and somebody filled the hole with timber. Heavy stones can bring down a tower or open a fresh breach. Keep soldiers in reserve. The castle is built, so all you can add is traps and soldiers.',
-    goal: { type: 'trapped', n: 60 }, budget: 450, thrift: 319, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 36, fixed: true, land: 'gorge',
+    goal: { type: 'trapped', n: 60 }, budget: 450, thrift: 323, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 36, fixed: true, land: 'gorge',
     duration: 170, objective: true,
     terrain: [
       solid(undefined, -24, -19, -6, 2.4, 9), solid(undefined, 19, 24, -6, 2.4, 8),
@@ -47,7 +47,7 @@ export const CASTLES: Record<string, Scenario> = {
   lantern: {
     id: 'lantern', version: 1, name: 'Lantern Hill', lesson: 'Three streets, three stands', seed: 223,
     brief: 'A town on a rock in the sea, three streets high, with the bell under its spire. The gate, walls and even the abbey can fall under bombardment. What matters is how many of them are left at the top of the stairs.',
-    goal: { type: 'lost', n: 16 }, budget: 520, thrift: 357, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 40, fixed: true, land: 'sea',
+    goal: { type: 'lost', n: 16 }, budget: 520, thrift: 369, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 40, fixed: true, land: 'sea',
     duration: 190, objective: true,
     terrain: [
       tower(-21.3, -1.2, 2.8, 6.4, SLATE), ...rampart(-18.4, -11.3, 0, 3.7), tower(-9.4, -0.8, 1.9, 5.6), ...rampart(-7.5, -5.9, 0, 3.7), tower(-4.2, 0.4, 1.7, 7.6, SLATE),
@@ -67,10 +67,10 @@ export const CASTLES: Record<string, Scenario> = {
     yard: { x0: -24, x1: 24, z0: -40, z1: 36 }, build: { x0: -20, x1: 20, z0: -34, z1: 4 }, entry: { x0: -15, x1: 15, z0: 26, z1: 35 },
     bell: [0, 6.3, -31.5], ring: 1.9, markY: 1.1, view: { eye: [22, 19, 40], look: [0, 6.5, -13] },
     groups: [
-      { t: 0, count: 22, type: 'shield' }, { t: 0, count: 10, type: 'axeman' }, { t: 0, count: 10, type: 'bowman' },
+      { t: 0, count: 21, type: 'shield' }, { t: 0, count: 10, type: 'axeman' }, { t: 0, count: 10, type: 'bowman' },
       { t: 20, count: 19 }, { t: 20, count: 10, type: 'ladder' },
       { t: 56, count: 17, type: 'shield' }, { t: 56, count: 10, type: 'axeman' }, { t: 56, count: 14 }, { t: 56, count: 1, type: 'captain' },
-      { t: 88, count: 34 }, { t: 88, count: 14, type: 'shield' }, { t: 88, count: 10, type: 'bowman' }, { t: 88, count: 10, type: 'ladder' }, { t: 88, count: 1, type: 'captain' },
+      { t: 88, count: 34 }, { t: 88, count: 13, type: 'shield' }, { t: 88, count: 10, type: 'bowman' }, { t: 88, count: 10, type: 'ladder' }, { t: 88, count: 1, type: 'captain' },
     ],
     impacts: [], engines: [{ id: 'ram-1', type: 'ram', x: 0, z: 30, yaw: 180, t: 12 }, { id: 'tower-1', type: 'tower', x: -13, z: 30, yaw: 180, t: 30 }, { id: 'catapult-1', type: 'catapult', x: -7, z: 27, t: 10, aim: 'high' }, { id: 'catapult-2', type: 'catapult', x: 12, z: 27, t: 24, aim: 'high' }],
     weather: { rain: 0, wind: [0, -1], sky: 'dusk' }, starter: null!,

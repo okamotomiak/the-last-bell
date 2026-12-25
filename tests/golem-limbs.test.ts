@@ -100,17 +100,31 @@ test('the chart and the notes say what is gone', () => {
 
 // ---- how it is drawn ----
 /** The real model, with blank pictures so that it loads without a browser. */
-async function drawn() {
+async function model() {
   const bytes = readFileSync(new URL('../public/actors/golem.glb', import.meta.url)), end = 20 + bytes.readUInt32LE(12), j = JSON.parse(bytes.toString('utf8', 20, end)), pictured = new Set<string>();
   j.materials.forEach((m: { name: string; pbrMetallicRoughness?: Record<string, unknown> }, i: number) => { m.name ||= `m${i}`; if (m.pbrMetallicRoughness?.baseColorTexture) pictured.add(m.name); for (const o of [m, m.pbrMetallicRoughness ?? {}] as Record<string, unknown>[]) for (const k of Object.keys(o)) if (/Texture$/.test(k)) delete o[k]; }); delete j.textures; delete j.images;
   bytes.write(JSON.stringify(j).padEnd(end - 20), 20, end - 20); const g = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
   g.scene.traverse(o => { const m = (o as T.Mesh).material as T.MeshStandardMaterial | undefined; if (m && pictured.has(m.name)) m.map = new T.Texture(); });
-  loader.loadAsync = async () => g; const group = new T.Group(), gs = new Golems(group); gs.request(); await new Promise(r => setTimeout(r, 20)); return { group, gs };
+  return g;
+}
+async function drawn() {
+  const g = await model(); loader.loadAsync = async () => g; const group = new T.Group(), gs = new Golems(group); gs.request(); await new Promise(r => setTimeout(r, 20)); return { group, gs };
 }
 const stage = await drawn(), bone = (n: string) => stage.group.children[0].getObjectByName(n)!.getWorldPosition(new T.Vector3());
 const off = (limbs: Limb[], age: number) => limbs.map(part => ({ part, age }));
 const show = (tick: number, z: number, o: Partial<Told>) => { stage.gs.begin(); assert.notEqual(stage.gs.draw(0, 0, z, 0, { speed: 0, walked: 0, seconds: tick / 60, aux: 0, ...o } as Told, 1, 0, 0, false, false, 'golem-1', tick), undefined); stage.group.updateMatrixWorld(true); };
 
+test('a golem whose model fails to load is asked for again, and stops looking like a troll', async t => {
+  const { Golems: Fresh, loadGolem } = await import('../src/game/view/golem.ts?retry' as '../src/game/view/golem.ts'), good = loader.loadAsync, warn = console.warn; let asks = 0, redrawn = 0;
+  t.mock.timers.enable({ apis: ['setTimeout'] }); console.warn = () => {}; t.after(() => { loader.loadAsync = good; console.warn = warn; });
+  const told = { speed: 0, walked: 0, seconds: 0, aux: 0 } as Told, gs = new Fresh(new T.Group()), draw = () => { gs.begin(); return gs.draw(0, 0, 0, 0, told, 1, 0, 0, false, false); }, settled = () => new Promise(r => setImmediate(r)); gs.redraw = () => { redrawn++; draw(); };
+  loader.loadAsync = async () => { asks++; throw new Error('offline'); };
+  draw(); await settled(); draw(); await settled(); assert.equal(asks, 1, 'not on every picture');
+  t.mock.timers.tick(2000); await settled(); assert.equal(asks, 2); assert.equal(redrawn, 1, 'also while the battle is paused');
+  t.mock.timers.tick(2000); await settled(); assert.equal(asks, 2, 'it waits longer the second time');
+  loader.loadAsync = async () => { asks++; return await model(); }; t.mock.timers.tick(2000); await settled(); await loadGolem(); await settled();
+  assert.equal(asks, 3); assert.notEqual(draw(), undefined);
+});
 test('hauling: a planted fist stays where it is while the bulk comes up to it', () => {
   for (const limbs of [['legL'], ['legR', 'armL']] as Limb[][]) {
     const path = [0]; for (let t = 1; t < 8 * HAUL; t++) { const p = t / HAUL % 1; path.push(path[t - 1] + (p < PLANT ? 0 : .5 / 60 * 2 / (1 - PLANT) * Math.sin((p - PLANT) / (1 - PLANT) * Math.PI) ** 2)); }

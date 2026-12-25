@@ -1,5 +1,5 @@
 import type { Intel } from './scouting.ts';
-import { chief, muster, type Castle } from './commander.ts';
+import { chief, committed, muster, type Castle } from './commander.ts';
 import { DORNAK_RIDERS, HANDS, raidBodies, type EngineSpec, type RaiderType } from './model.ts';
 
 export const ARMIES = ['classic', 'zombies', 'fantasy'] as const;
@@ -10,8 +10,8 @@ export function readArmy(value: unknown): Army {
   if (value === 'classic' || value === 'zombies' || value === 'fantasy') return value;
   throw new Error('Unknown attacking army.');
 }
-export function scoreKey(level: string, army: Army = 'classic', merciless = false) {
-  return (army === 'classic' ? level : army + '-' + level) + (merciless ? '-merciless' : '');
+export function scoreKey(level: string, army: Army = 'classic', merciless = false, map?: string) {
+  return (army === 'classic' ? level : army + '-' + level) + (merciless ? '-merciless' : '') + (map && map !== 'yard' ? '@' + map : '');
 }
 
 // Keep the cost of a crowded yard bounded. Later ranks wait off the field.
@@ -137,28 +137,29 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Leve
     return raid.people;
   }
 
+  const trolls = n < (village ? 3 : 2) ? 0 : Math.min(10, 1 + Math.floor(n / 6)), led = !!(intel || castle), milestone = n % 10 === 0 && n >= 60;
+  const elite = Math.min(5, Math.floor(n / 12)), ranks = { footman: 10 - elite, warg: 6, orc: 5 + elite, ...(n >= 2 && { bowman: 5 }), ...(n >= 3 && { shield: 4 }) };
+  const { special, debut } = specialists('fantasy', n, village);
+  const orders = { n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, special: trolls > 1 ? [...special, ['troll', trolls] as [RaiderType, number]] : special, debut };
+  // Whoever trusts only two kinds of fighter brings no escort and no giants.
+  if (led && !milestone && committed(orders)) { muster(raid, orders); return raid.people; }
+
   // Reserve the core formation before buying giants. On wave 60 even Easy
   // can afford all 30 giants and the escort from the ordinary wave budget.
   for (const type of ['footman', 'warg', 'orc'] as const) raid.recruit(type);
   const first = village ? 8 : 6;
-  const surge = n % 10 === 0, milestone = surge && n >= 60;
+  const surge = n % 10 === 0;
   const giants = n >= first && (surge || n % (village ? 4 : 3) === 0 || n >= 20);
   const might = Math.min(1, (n / 60) ** 1.65);
   const golems = !giants ? 0 : milestone ? 20 : Math.max(1,
     Math.round(20 * might * (surge ? 1 : .55) * (level === 'easy' ? .75 : 1)));
-  const trolls = n < (village ? 3 : 2) ? 0 : Math.min(10, 1 + Math.floor(n / 6));
   raid.recruit('golem', golems);
   if (trolls) raid.recruit('troll');
   // A supporting rank takes priority over a second troll in a small raid.
   if (n >= 2) raid.recruit('bowman');
   if (n >= 3) raid.recruit('shield');
-  const led = !!(intel || castle);
   if (trolls > 1 && !led) raid.recruit('troll', trolls - 1);
-  const elite = Math.min(5, Math.floor(n / 12)), ranks = { footman: 10 - elite, warg: 6, orc: 5 + elite, ...(n >= 2 && { bowman: 5 }), ...(n >= 3 && { shield: 4 }) };
-  if (led) {
-    const { special, debut } = specialists('fantasy', n, village);
-    muster(raid, { n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, special: trolls > 1 ? [...special, ['troll', trolls]] : special, debut });
-  }
+  if (led) muster(raid, orders);
   else { guests(raid, 'fantasy', n, village); raid.fill(ranks); }
   return raid.people;
 }

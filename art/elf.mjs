@@ -7,7 +7,7 @@ const ARM = { '-1': [V(-.085, .735, -.13), V(-.097, .69, .005), V(-.062, .695, .
 const LEG = { '-1': [V(-.06, .455, -.175), V(-.13, .255, -.185), V(-.195, .03, -.4)], 1: [V(.065, .455, -.12), V(.13, .3, -.02), V(.155, .004, -.025)] };
 const seg = (p, a, b) => { const d = b.clone().sub(a), t = T.MathUtils.clamp(p.clone().sub(a).dot(d) / d.lengthSq(), 0, 1); return [p.distanceTo(d.multiplyScalar(t).add(a)), t]; };
 
-export function elf({ points, idx, uv, tex }, rest, simplify) {
+export function elf({ points, idx, uv, tex }, rest, simplify, most = 9000) {
   // sword and guard, buckler
   const shield = V(.16, .615, .005), face = V(.47, .02, .88).normalize();
   const gear = q => { const p = V(...q), hand = ARM[-1][2];
@@ -39,7 +39,7 @@ export function elf({ points, idx, uv, tex }, rest, simplify) {
     }
     const sum = w.reduce((a, b) => a + b); return w.map(x => x / sum);
   };
-  const p = new Float32Array(kept.flat()), [inds] = simplify.simplifyWithAttributes(Uint32Array.from(ids), p, 3, uv, 2, [.07, .07], null, 3 * 9000, .03, ['Prune']);
+  const p = new Float32Array(kept.flat()), [inds] = simplify.simplifyWithAttributes(Uint32Array.from(ids), p, 3, uv, 2, [.07, .07], null, Math.min(3 * most, ids.length), .03, ['Prune']);
   const map = new Map(), verts = [], uvs = [], indices = [];
   for (const k of inds) { if (!map.has(k)) { map.set(k, verts.length); verts.push(kept[k]); uvs.push(uv[k * 2], uv[k * 2 + 1]); } indices.push(map.get(k)); }
   console.log('griffinKnight', inds.length / 3, 'triangles, cut', (idx.length - ids.length) / 3);

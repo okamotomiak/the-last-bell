@@ -5,9 +5,10 @@ import { first, run } from './lab.ts';
 import { DEMOS } from '../src/game/guide/demos.ts';
 import { ENTRIES, GROUPS, weight, words } from '../src/game/guide/entries.ts';
 import { ANSWERS, FOES, PAGES, SETS, TAGS, mark, search, tagged } from '../src/game/guide/find.ts';
+import { MODELS, modelOf, modelView } from '../src/game/guide/models.ts';
 import { guidePicture } from '../src/game/portraits.ts';
 import { FASTEN_COST, SPEC, UNIT_SPEC, isTrap, trapCapacity, riseShare, type Kind } from '../src/sim/model.ts';
-import { ENGINE, HZ } from '../src/sim/tune.ts';
+import { ENGINE, HZ, QP } from '../src/sim/tune.ts';
 import { CAPTAIN_RADIUS } from '../src/sim/morale.ts';
 import { FOLK } from '../src/sim/units.ts';
 import type { Wound } from '../src/sim/wounds.ts';
@@ -42,6 +43,14 @@ test('every page has a picture, one place in the list and a raider has a set', (
   for (const id of raiders) assert.ok((['classic', 'fantasy', 'zombies'] as const).some(t => tagged(id, t)), `${id} marches in no army`);
   for (const t of Object.values(TAGS)) for (const id of t.ids) assert.ok(raiders.includes(id), id);
   assert.equal(new Set(ENTRIES.map(e => e.name)).size, ENTRIES.length, 'two pages have the same name');
+});
+test('every unit and engine has a model to look at, and the camera keeps all of it in the picture', () => {
+  for (const e of ENTRIES) if (['people', 'raiders', 'siege', 'engines'].includes(e.group)) assert.ok(MODELS.has(e.id), e.id);
+  const yard = modelOf('guard').scenario; for (const id of MODELS) {
+    const r = modelOf(id), { eye, at } = modelView(id), far = Math.hypot(...eye.map((v, i) => v - at[i])), own = r.bodies.filter(b => b.kind !== 'bell' && !b.id.startsWith('frame-')); assert.equal(modelOf(id), r); assert.ok(own.length, `${id} shows nothing`); assert.equal(r.scenario, yard, 'one yard for all');
+    const xf = r.frames[0].xf, wide = xf.length / r.bodies.length, ends = [-1, 1].map(k => own.map(b => xf[b.slot * wide + 1] / QP + k * (b.kind === 'unit' ? b.dims[1] + b.dims[0] : b.dims[1] / 2))), low = Math.min(...ends[0]), high = Math.max(...ends[1]), up = far * Math.tan(20 * Math.PI / 180);
+    assert.ok(at[1] + up > high && at[1] - up < low, `${id} is cut off, give it a line in SIZE in models.ts`);
+  }
 });
 test('the chart says what the pages say', () => {
   for (const e of FOES) {
@@ -80,11 +89,11 @@ test('a pit holds two, a snare one, and a log roll goes once', () => {
   const hit = logs.events.filter(e => (e.type === 'hurt' || e.type === 'down') && e.other === 'logroll-1').length, far = logs.sim.bodies.filter(b => b.parent === 'logroll-1').map(b => Math.hypot(logs.sim.pos(b)[0], logs.sim.pos(b)[2] + 1.5));
   assert.ok(hit >= 6, `${hit} hurt`); assert.ok(far.length === 3 && far.every(d => d > 10), `${far}`); logs.sim.free();
 });
-test('caltrops wear out after ten', () => {
+test('caltrops wear out after five', () => {
   // one way through and only one patch, so nobody can walk round it
   const d = demo('caltrops'), bp = { ...d.blueprint, pieces: [{ ...d.blueprint.pieces[0], x: 0 }] };
   const r = run(bp, { ...d.scenario, terrain: demo('pit').scenario.terrain, entry: demo('pit').scenario.entry, groups: [{ type: 'footman', count: 16, t: 0 }], duration: 30 }, {}, undefined, 30);
-  assert.equal(sprung(r, /pricked/).length, 10); r.sim.free();
+  assert.equal(sprung(r, /pricked/).length, 5); r.sim.free();
 });
 test('oil trips people again and again until it is lit, then burns for 14 seconds and is gone', () => {
   const d = demo('oil'), dry = run({ ...d.blueprint, units: [] }, { ...d.scenario, groups: [{ type: 'footman', count: 12, t: 0 }], duration: 15 }, {}, undefined, 15);

@@ -2,7 +2,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; import * as T from 'three';
 import { D, RAPIER, Simulation } from './people.lab.ts'; import { SCENARIOS } from '../src/sim/scenarios.ts';
 import type { Blueprint } from '../src/sim/model.ts'; import type { BodyMeta } from '../src/sim/tune.ts'; import type { Body } from '../src/game/view/beastRig.ts';
-import { frameAt, newRecording, pose, POSE, type Recording } from '../src/game/recording.ts'; import { loader } from '../src/game/view/gltf.ts'; import { Mounts } from '../src/game/view/mounts.ts'; import { loadSky } from '../src/game/view/skyDuel.ts'; import { floorUnder, tornOff } from '../src/game/view/creatureLimbs.ts'; import { STUMPS } from '../src/game/view/gore.ts';
+import { frameAt, newRecording, pose, POSE, type Recording } from '../src/game/recording.ts'; import { loader } from '../src/game/view/gltf.ts'; import { Mounts } from '../src/game/view/mounts.ts'; import { loadPair, loadSky } from '../src/game/view/skyDuel.ts'; import { floorUnder, tornOff } from '../src/game/view/creatureLimbs.ts'; import { STUMPS } from '../src/game/view/gore.ts';
 
 function battle(seed: number): Recording {
   const bp = D('sandbox', []) as Blueprint; bp.seed = seed; bp.units = [['guard', -7], ['guard', 7]].map(([kind, x], i) => ({ id: `guard-${i + 1}`, kind, x, y: 0, z: -9, yaw: 0 })) as Blueprint['units'];
@@ -17,7 +17,7 @@ async function model(k: string) {
 }
 /** The real drawing of the two, without a screen. */
 async function sky(r: Recording) {
-  await loadSky(); const group = new T.Group(), m = new Mounts(group), a = new Float32Array(POSE), blood = { select() { }, stamp: new T.Vector4() }, two = r.bodies.filter((b, i, all) => (b.type === 'wyvern' || b.type === 'giantEagle') && all.findIndex(o => o.slot === b.slot) === i) as BodyMeta[]; for (const b of two) m.install(b.type as never, await model(b.type!));
+  await loadSky(); await loadPair(); const group = new T.Group(), m = new Mounts(group), a = new Float32Array(POSE), blood = { select() { }, stamp: new T.Vector4() }, two = r.bodies.filter((b, i, all) => (b.type === 'wyvern' || b.type === 'giantEagle') && all.findIndex(o => o.slot === b.slot) === i) as BodyMeta[]; for (const b of two) m.install(b.type as never, await model(b.type!));
   return (tick: number, gore = true) => {
     m.begin(); for (const b of two) if (pose(r, b.slot, tick, frameAt(r, tick), a)) m.draw(b, a, tick, .32, 0, 0, false, r, blood as never, gore);
     const shown = group.children.filter(o => o.visible) as T.Mesh[]; return { faces: shown.filter(o => o instanceof T.SkinnedMesh).map(o => o.geometry.index!.count), parts: shown.filter(o => !(o instanceof T.SkinnedMesh)).map(o => { o.updateMatrix(); return { at: o.position.clone(), turn: o.quaternion.clone(), box: new T.Box3().setFromBufferAttribute(o.geometry.clone().applyMatrix4(o.matrix).attributes.position as T.BufferAttribute) }; }) };

@@ -57,6 +57,12 @@ export class Rigging {
       previousRig: spot.f.rig ?? null,
     });
   }
+  /** Whether a release cord or lever is in reach of somebody at `at`. */
+  near(at: V3) {
+    for (const [l, c] of this.catches)
+      if (this.S.links.includes(l) && Math.hypot(c.at[0] - at[0], c.at[2] - at[2]) < 0.74) return true;
+    return false;
+  }
   busy(u: Person) {
     return this.work.has(u);
   }
@@ -108,7 +114,7 @@ export class Rigging {
         this.busy(u) ||
         s.traps.busy(u) || s.machines.busy(u) ||
         u.engine ||
-        u.seat ||
+        (u.seat && !u.mem.nook) ||
         u.climb ||
         u.state === 'fight' ||
         u.state === 'dodge'
