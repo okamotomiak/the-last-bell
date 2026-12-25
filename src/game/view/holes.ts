@@ -68,13 +68,15 @@ function onBlocks(r: Recording, ground: number, x: number, z: number, tick: numb
     const w = 1 - seg(Math.hypot(B[0] - x, B[2] - z), Math.min(b.dims[0], b.dims[2]) / 2, Math.min(b.dims[0], b.dims[2]) / 2 + .35), top = B[1] + b.dims[1] / 2 - ground; if (w > 0 && top < .9) up = Math.max(up, top * w); }
   return up;
 }
+/** His body is seen to go down between two records, a tick or two after he goes under: until it is there he is still drawn lower by the rest. */
+const LAGS = 4;
 /** How much lower than his body somebody is drawn who stands or lies in a hole. `rests` is how high his middle is on level ground. */
 export function standsIn(r: Recording, x: number, y: number, z: number, tick: number, rests: number) {
   for (const d of holesOf(r)) {
     if (tick < d.from || (tick >= d.end && (d.how === 'filled' || d.how === 'crushed'))) continue;
     if (d.how === 'fall' && tick > d.end) { const far = Math.hypot(d.to[0] - x, d.to[2] - z), on = 1 - seg(far, .6, 1.5); // over the heap and the blocks that rolled out of it, not through them
       const up = Math.max(on > 0 ? .45 * on * seg(tick, d.end + 30, d.end + 180) : 0, far < 4 ? onBlocks(r, d.to[1], x, z, tick) : 0); if (up > 0) return -up; }
-    if (d.open >= 0 && tick >= d.open && rests > .4) continue; // once a man is under, the sim itself lowers whoever goes in or comes out
+    if (d.open >= 0 && tick >= d.open + LAGS && rests > .4) continue; // once a man is under, the sim itself lowers whoever goes in or comes out
     const far = Math.hypot(d.at[0] - x, d.at[2] - z); if (far >= .9) continue;
     return Math.max(0, sunk(d, tick) * (1 - seg(far, .3, .9)) - Math.max(0, d.at[1] + rests - y)); // once he goes under, his body itself is down there
   }

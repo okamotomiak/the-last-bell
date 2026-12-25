@@ -1,12 +1,14 @@
 // Sappers dig: in the open while they do it, out of reach once they are down, and buried if the hole goes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { D, stones } from './people.lab.ts';
+import { D, RAPIER, Simulation, stones, yard as field } from './people.lab.ts';
 import { stage, type Man } from './reinforce.lab.ts';
 import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
 import { shoulders } from '../src/sim/layout.ts';
 import { depth, ENTER, SAP } from '../src/sim/sapping.ts';
+import { frameAt, newRecording, pose, POSE } from '../src/game/recording.ts';
+import { standsIn } from '../src/game/view/holes.ts';
 
 const wall = (rows = 4) => D('timber', stones(rows, 0), 'mortar') as Blueprint;
 /** Rock on both sides, so that the wall closes the way. */
@@ -104,4 +106,13 @@ test('no stone is left hanging in the air over the pit', () => {
 });
 test('the hole takes them in by steps and never lifts them', () => {
   for (const first of [true, false]) { let was = depth(0, first); for (let t = 1; t <= (first ? SAP.down : ENTER.gone); t++) { const now = depth(t, first); assert.ok(now >= was - 1e-9 && now - was < .12, `${first} ${t}: ${was} to ${now}`); was = now; } assert.ok(was > 1.7, `${was}`); }
+});
+test('drawn between two records he does not leap out of the hole as he goes under', () => {
+  const sc = field([{ t: 0, type: 'sapper', count: 1 }], shut), sim = new Simulation(RAPIER, wall(), sc, {}); try {
+    for (let i = 0; i < 6000 && !sim.units.saps.list.some(h => h.open >= 0); i++) sim.step(); const open = sim.units.saps.list[0]?.open; assert.ok(open > 0, 'he never went under'); for (let i = 0; i < 20; i++) sim.step();
+    const r = newRecording(1, wall(), sc), out = sim.drain(); for (const b of out.bodies) r.bodies[b.slot] = b; const { frames, events, notes, aims, shots, wounds } = out; Object.assign(r, { frames, events, notes, aims, shots, wounds });
+    const man = r.bodies.find(b => b?.type === 'sapper')!, P = new Float32Array(POSE), all = r.frames;
+    for (const kept of [true, false]) { r.frames = all.filter(f => kept || f.tick !== open); let was = NaN; // a record is made every other tick: it may or may not fall on the one he goes under at
+      for (let t = open - 6; t <= open + 10; t += .25) { pose(r, man.slot, t, frameAt(r, t), P); const y = P[1] - standsIn(r, P[0], P[1], P[2], t, man.dims[0] + man.dims[1]); assert.ok(!(Math.abs(y - was) > .1), `${kept} ${t - open}: ${was} to ${y}`); was = y; } }
+  } finally { sim.free(); }
 });
