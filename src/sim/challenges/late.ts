@@ -227,7 +227,7 @@ export const LATE: Record<string, Scenario> = {
       { t: 0, count: 1, type: 'ladder' },
       { t: 0, count: 2, type: 'axeman' },
       { t: 0, count: 3, type: 'shield' },
-      { t: 28, count: 2, type: 'ladder' },
+      { t: 28, count: 1, type: 'ladder' },
       { t: 28, count: 3, type: 'axeman' },
       { t: 28, count: 1, type: 'shield' },
       { t: 66, count: 4, type: 'shield' },
