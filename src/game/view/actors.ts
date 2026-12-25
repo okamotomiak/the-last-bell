@@ -323,7 +323,7 @@ export class ActorBatch extends Batch {
       }
     }
     let joints = count + 1;
-    if (name === 'warg') this.beast = new WargRig(part.userData as ConstructorParameters<typeof WargRig>[0]);
+    if (name === 'warg') this.beast ??= new WargRig(part.userData as ConstructorParameters<typeof WargRig>[0]);
     else {
       if (name === 'siegeGiant') hangKilt(g);
       refine(g, binds, plate);

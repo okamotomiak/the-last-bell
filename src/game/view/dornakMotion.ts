@@ -7,6 +7,7 @@ import { BEHIND, BUCKLES, descent, DECK, DEED, DORNAK_POSE, DOWN, FALLS, KNEELS,
 import { ANIM, HZ, QP, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { frameAt, pose, POSE as NUMBERS, type Index, type Recording } from '../recording.ts';
+import { Closeup } from './closeup.ts';
 import { loader, Retry } from './gltf.ts';
 import { animalModel, BeastRig, newPose, type AnimalModel, type Body } from './beastRig.ts';
 import { PawTrack } from './beastGait.ts';
@@ -213,7 +214,13 @@ export class Dornaks {
   prints: [number, number, number, number, number][] = []; nPrints = 0;
   redraw?: () => void;
   constructor(group: T.Group) { this.group = group; }
-  begin() { for (let i = 0; i < this.used; i++) this.pool[i].mesh.visible = false; this.used = this.n = this.nPrints = 0; }
+  private readonly near = new Closeup<Body>('dornak', {
+    now: () => this.base, make: scene => scene.children[0] as Body, free: m => { m.geometry.dispose(); m.material.map?.dispose(); m.material.normalMap?.dispose(); m.material.dispose(); },
+    wear: base => { this.clear(); this.install(base); this.redraw?.(); },
+  });
+  /** Lets go of everything drawn from the model, but not of the model itself. */
+  private clear() { for (const { mesh } of this.pool) { this.group.remove(mesh); mesh.skeleton.dispose(); mesh.material.dispose(); } this.pool.length = this.used = 0; }
+  begin() { this.near.tick(this.used > 0); for (let i = 0; i < this.used; i++) this.pool[i].mesh.visible = false; this.used = this.n = this.nPrints = 0; }
   request() {
     if (this.asked || this.base) return; this.asked = true;
     loader.loadAsync('/actors/dornak.glb').then(({ scene }) => { this.install(scene.children[0] as Body); this.redraw?.(); }).catch(e => { console.warn('Drawing a plain Dornak until its model loads', e); this.retry.later(() => { this.asked = false; this.redraw?.(); }); });
@@ -432,9 +439,9 @@ export class Dornaks {
   }
   private readonly hold = new WorkPose();
   dispose() {
-    for (const { mesh } of this.pool) { this.group.remove(mesh); mesh.skeleton.dispose(); mesh.material.dispose(); }
+    this.near.end(); this.clear();
     if (this.base) { this.base.geometry.dispose(); this.base.material.map?.dispose(); this.base.material.dispose(); }
-    this.pool.length = 0; this.base = undefined; this.asked = false;
+    this.base = undefined; this.asked = false;
   }
 }
 const O = new T.Vector3();

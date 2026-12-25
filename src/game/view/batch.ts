@@ -1,4 +1,5 @@
 // Instanced drawing without allocation: set the pen, then stamp a shape wherever it belongs.
+import type { Closeup } from './closeup.ts';
 import type { StainLayer } from './blood.ts';
 import * as THREE from 'three';
 import type { Model } from './stonewatch.ts';
@@ -39,7 +40,9 @@ export class Batch {
     this.mesh.geometry = geo;
     this.mesh.material = model.materials;
   }
-  begin() { this.n = 0; }
+  /** Has a detailed model for closeups. */
+  near?: Closeup<Model>;
+  begin() { this.near?.tick(this.n > 0); this.n = 0; }
   put(m: THREE.Matrix4) {
     if (this.n >= this.cap) this.grow(this.cap * 2);
     this.stain?.put(this.mesh, this.n);
@@ -57,5 +60,5 @@ export class Batch {
   static still(geo: THREE.BufferGeometry, o: ConstructorParameters<typeof Batch>[1] = {}, at: THREE.Matrix4[] = [new THREE.Matrix4()]) {
     const b = new Batch(geo, { cap: at.length, ...o }); pen.reset(); at.forEach((m, i) => { pen.seed = (i * 0.137) % 1; b.put(m); }); b.end(); return b;
   }
-  dispose() { this.stain?.dispose(); this.mesh.geometry.dispose(); this.mesh.dispose(); }
+  dispose() { this.near?.end(); this.stain?.dispose(); this.mesh.geometry.dispose(); this.mesh.dispose(); }
 }

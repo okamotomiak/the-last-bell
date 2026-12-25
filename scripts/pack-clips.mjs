@@ -6,7 +6,8 @@
 // Writes public/actors/<name>.glb from a rigged, animated animal: one lighter skinned mesh in metres, facing +z, with its joints
 // and its clips in the mesh's extras. A clip holds, frame by frame, how far every joint has turned from the bind pose (four 16-bit
 // parts, base64), and how the middle of the body and the four shoulders and hips move; for the eagle also where the neck and head sit on their parents, which stretch
-// a little. src/game/view/clipRig.ts plays them. The raiders' bay horse has no fall of its own: it borrows the warhorse's, each bone measured from where it stands in its own file.
+// a little. With --detail at the end it writes the model for the field guide's full view instead, public/campaign/detail/<name>.glb: some 90,000 triangles, a 2048 px picture and no clips.
+// src/game/view/clipRig.ts plays them. The raiders' bay horse has no fall of its own: it borrows the warhorse's, each bone measured from where it stands in its own file.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
@@ -21,13 +22,13 @@ const turned = a => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 
   wyvern: { SCALE: 4.8, TURN: turned(-Math.PI / 2), once: ['Land', 'TakeOff', 'Threat', 'Strike'], hub: 'hips', long: [], TRIS: 14000, CLIPS: { Flap: 24, Glide: 16, Hover: 24, Dive: 8, Strike: 18, Land: 40, Stand: 32, Threat: 40, TakeOff: 32 } },
   /* across: how far the sculpt stands off its middle, metres. shrink: metres in one unit of the mesh. */
   warg: { SCALE: .8, TURN: turned(0), once: ['Leap_Bite'], hub: 'body', long: [], slide: ['scapula_L', 'scapula_R', 'hips'], TRIS: 22000, across: -.085, shrink: 2.09, CLIPS: { Stand: 24, Howl: 36, Bark: 26, Stalk: 32, Walk: 28, Trot: 48, Gallop: 40, Leap_Bite: 46 } } };
-const NAME = process.argv[2], { SCALE, TURN, CLIPS, once, hub, long, slide = [], TRIS = 12000, across = 0, shrink = 1 } = KIND[NAME], PX = 1024;
+const DETAIL = process.argv.at(-1) === '--detail', NAME = process.argv[2], { SCALE, TURN, CLIPS, once, hub, long, slide = [], TRIS = 12000, across = 0, shrink = 1 } = KIND[NAME], PX = DETAIL ? 2048 : 1024, MOST = DETAIL ? 90000 : TRIS;
 await MeshoptSimplifier.ready;
 function open(file) { const buf = readFileSync(file), n0 = buf.readUInt32LE(12), j = JSON.parse(buf.toString('utf8', 20, 20 + n0)), bin = buf.subarray(28 + n0);
 const kept = new Map(), get = i => { if (!kept.has(i)) kept.set(i, fetch(i)); return kept.get(i); }, fetch = i => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], K = { 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }[a.componentType], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[a.type], from = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), step = v.byteStride ?? n * K.BYTES_PER_ELEMENT, out = new K(a.count * n);
   for (let k = 0; k < a.count; k++) out.set(new K(bin.buffer.slice(bin.byteOffset + from + k * step, bin.byteOffset + from + k * step + n * K.BYTES_PER_ELEMENT)), k * n); return a.normalized && K !== Float32Array ? Float32Array.from(out, x => x / { 5121: 255, 5122: 32767, 5123: 65535 }[a.componentType]) : out; };
   const up = new Map(); j.nodes.forEach((n, i) => n.children?.forEach(c => up.set(c, i))); return { j, bin, get, up }; }
-const files = process.argv.slice(3).map(open), { j, bin, get, up } = files[0];
+const files = process.argv.slice(3, DETAIL ? -1 : undefined).map(open), { j, bin, get, up } = files[0];
 
 // ---- the skeleton, parents first ----
 const skin = j.skins[0];
@@ -41,7 +42,7 @@ const sample = (get, s, t, quat) => { const x = get(s.input), y = get(s.output),
 // Where the bones of another file stand, for a clip that was made on a horse of another build.
 const restOf = f => { const s = f.j.skins[0], m = f.get(s.inverseBindMatrices), at = new Map(s.joints.map((n, i) => [f.j.nodes[n].name, pos(new T.Matrix4().fromArray(m, i * 16).invert()).applyQuaternion(TURN).multiplyScalar(SCALE)])); return joints.map((x, k) => at.get(x) ?? rest[k]); };
 const clips = {}; let worst = 0, worstAt = '';
-for (const [name, frames] of Object.entries(CLIPS)) {
+for (const [name, frames] of DETAIL ? [] : Object.entries(CLIPS)) {
   const file = files.find(f => f.j.animations.some(a => a.name === name)), { j, get, up } = file, stood = restOf(file), a = j.animations.find(a => a.name === name), node = joints.map(x => j.nodes.findIndex(n => n.name === x)), len = Math.max(...a.samplers.map(s => j.accessors[s.input].max[0])), loop = !once.includes(name), q = new Int16Array(frames * joints.length * 4), rise = [], move = [], neck = long.map(() => new T.Vector3());
   for (let f = 0; f < frames; f++) {
     const t = len * f / (loop ? frames : frames - 1), local = j.nodes.map(n => ({ t: new T.Vector3(...n.translation ?? [0, 0, 0]), r: new T.Quaternion(...n.rotation ?? [0, 0, 0, 1]), s: new T.Vector3(...n.scale ?? [1, 1, 1]) }));
@@ -57,20 +58,20 @@ for (const [name, frames] of Object.entries(CLIPS)) {
 // ---- the mesh ----
 const prim = j.meshes[0].primitives[0], A = prim.attributes, P = get(A.POSITION), N = get(A.NORMAL), UV = get(A.TEXCOORD_0), J = get(A.JOINTS_0), WT = get(A.WEIGHTS_0), idx = Uint32Array.from(get(prim.indices));
 const extra = new Float32Array(P.length / 3 * 5); for (let i = 0; i < P.length / 3; i++) extra.set([UV[i * 2], UV[i * 2 + 1], N[i * 3], N[i * 3 + 1], N[i * 3 + 2]], i * 5);
-const [ids] = MeshoptSimplifier.simplifyWithAttributes(idx, P, 3, extra, 5, [.05, .05, .02, .02, .02], null, TRIS * 3, .05, []), verts = [...new Set(ids)], index = new Map(verts.map((v, i) => [v, i])), n = verts.length, v = new T.Vector3();
+const [ids] = MeshoptSimplifier.simplifyWithAttributes(idx, P, 3, extra, 5, [.05, .05, .02, .02, .02], null, Math.min(MOST * 3, idx.length), .05, []), verts = [...new Set(ids)], index = new Map(verts.map((v, i) => [v, i])), n = verts.length, v = new T.Vector3();
 const position = new Float32Array(n * 3), normal = new Float32Array(n * 3), uv = new Float32Array(n * 2), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
 verts.forEach((o, i) => { v.fromArray(P, o * 3).applyQuaternion(TURN).multiplyScalar(SCALE).toArray(position, i * 3); v.fromArray(N, o * 3).applyQuaternion(TURN).normalize().toArray(normal, i * 3); uv.set([UV[o * 2], UV[o * 2 + 1]], i * 2); let left = 255; for (let k = 3; k >= 0; k--) { const w = k ? Math.round(WT[o * 4 + k] * 255) : left; si[i * 4 + k] = old.get(J[o * 4 + k]); sw[i * 4 + k] = w; left -= w; } });
 
 if (shrink !== 1) for (let i = 0; i < position.length; i++) position[i] = (position[i] - (i % 3 ? 0 : across)) / shrink;
 const chunks = [], bufferViews = [], accessors = []; let size = 0;
 const view = a => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = Buffer.alloc(-b.length & 3); chunks.push(b, pad); bufferViews.push({ buffer: 0, byteOffset: size, byteLength: b.length }); size += b.length + pad.length; return bufferViews.length - 1; };
-const accessor = (a, parts, more) => accessors.push({ bufferView: view(a), componentType: a instanceof Float32Array ? 5126 : a instanceof Uint16Array ? 5123 : 5121, count: a.length / parts, type: parts === 1 ? 'SCALAR' : 'VEC' + parts, ...more }) - 1, box = new T.Box3().setFromArray(position), flat = l => l.flatMap(x => x.toArray().map(y => +y.toFixed(4)));
-const primitive = { material: 0, attributes: { POSITION: accessor(position, 3, { min: box.min.toArray(), max: box.max.toArray() }), NORMAL: accessor(normal, 3), TEXCOORD_0: accessor(uv, 2), [shrink === 1 ? 'JOINTS_0' : '_BONES']: accessor(si, 4), [shrink === 1 ? 'WEIGHTS_0' : '_BLEND']: accessor(sw, 4, { normalized: true }) }, indices: accessor(Uint16Array.from(ids, x => index.get(x)), 1) };
+const accessor = (a, parts, more) => accessors.push({ bufferView: view(a), componentType: a instanceof Float32Array ? 5126 : a instanceof Uint16Array ? 5123 : a instanceof Uint32Array ? 5125 : 5121, count: a.length / parts, type: parts === 1 ? 'SCALAR' : 'VEC' + parts, ...more }) - 1, box = new T.Box3().setFromArray(position), flat = l => l.flatMap(x => x.toArray().map(y => +y.toFixed(4)));
+const primitive = { material: 0, attributes: { POSITION: accessor(position, 3, { min: box.min.toArray(), max: box.max.toArray() }), NORMAL: accessor(normal, 3), TEXCOORD_0: accessor(uv, 2), [shrink === 1 ? 'JOINTS_0' : '_BONES']: accessor(si, 4), [shrink === 1 ? 'WEIGHTS_0' : '_BLEND']: accessor(sw, 4, { normalized: true }) }, indices: accessor((n > 65535 ? Uint32Array : Uint16Array).from(ids, x => index.get(x)), 1) };
 const pic = j.bufferViews[j.images[0].bufferView], image = view(await sharp(bin.subarray(pic.byteOffset ?? 0, (pic.byteOffset ?? 0) + pic.byteLength)).resize(PX).jpeg({ quality: 87 }).toBuffer());
-const extras = { joints, parents, rest: flat(rest), clips, ...(shrink === 1 ? {} : { inverseBind: rest.map(p => [shrink, 0, 0, 0, 0, shrink, 0, 0, 0, 0, shrink, 0, ...new T.Vector3(across, 0, 0).sub(p).toArray().map(x => +x.toFixed(4)), 1]) }) };
+const extras = { joints, parents, rest: flat(rest), ...(DETAIL ? {} : { clips }), ...(shrink === 1 ? {} : { inverseBind: rest.map(p => [shrink, 0, 0, 0, 0, shrink, 0, 0, 0, 0, shrink, 0, ...new T.Vector3(across, 0, 0).sub(p).toArray().map(x => +x.toFixed(4)), 1]) }) };
 const out = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [shrink === 1 ? { mesh: 0 } : { mesh: 0, name: NAME, extras }], meshes: [{ primitives: [primitive], ...(shrink === 1 ? { extras } : {}) }], buffers: [{ byteLength: size }], bufferViews, accessors,
   images: [{ bufferView: image, mimeType: 'image/jpeg' }], textures: [{ source: 0 }], materials: [{ name: NAME, pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: .84 }, doubleSided: true }] };
-const json = Buffer.from(JSON.stringify(out)), pad = Buffer.alloc(-json.length & 3, 32), head = Buffer.alloc(20), tail = Buffer.alloc(8), dest = `public/actors/${NAME}.glb`;
+const json = Buffer.from(JSON.stringify(out)), pad = Buffer.alloc(-json.length & 3, 32), head = Buffer.alloc(20), tail = Buffer.alloc(8), dest = `public/${DETAIL ? 'campaign/detail' : 'actors'}/${NAME}.glb`;
 head.write('glTF'); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + json.length + pad.length + size, 8); head.writeUInt32LE(json.length + pad.length, 12); head.write('JSON', 16); tail.writeUInt32LE(size); tail.write('BIN\0', 4);
 writeFileSync(dest, Buffer.concat([head, json, pad, tail, ...chunks])); execFileSync(process.execPath, ['scripts/pack-models.mjs', dest], { stdio: 'inherit' });
 console.log(n, 'corners', ids.length / 3, 'triangles', joints.length, 'joints; worst joint', (worst * 1000).toFixed(1), 'mm off:', worstAt); console.log(joints.map((x, i) => x + ':' + rest[i].toArray().map(y => y.toFixed(2))).join(' ')); console.log(box.min, box.max);

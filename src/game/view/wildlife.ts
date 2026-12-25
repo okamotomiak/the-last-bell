@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { Closeup, DETAILED } from './closeup.ts';
 import { loader, Retry } from './gltf.ts';
 import { AnimalMotion,mouth } from './animalMotion.ts';
 import { animalModel,type AnimalModel,type Beast,type Body } from './beastRig.ts';
@@ -56,7 +57,7 @@ export function coat(mat:T.MeshStandardMaterial,k:Beast,stamp:T.Vector4,own?:str
 type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4;cap?:ReturnType<typeof capMesh>};
 /** A limb or a head lying about: the hide with its raw end. */
 type Part={skin:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;end:T.Mesh};
-type Pack={base?:Body; asked?:boolean; retry?:Retry; pool:Instance[];used:number;cuts?:Cuts;/** stands in for one that is needed as it was at another moment */ still?:AnimalModel;parts:Part[];shown:number};
+type Pack={base?:Body; near?:Closeup<Body>; asked?:boolean; retry?:Retry; pool:Instance[];used:number;cuts?:Cuts;/** stands in for one that is needed as it was at another moment */ still?:AnimalModel;parts:Part[];shown:number};
 const was=new Float32Array(POSE),seen=new T.Vector3(),trunk=new T.Vector3();
 const herdAsked=new WeakSet<Recording>();
 export class Wildlife {
@@ -70,6 +71,7 @@ export class Wildlife {
   constructor(group:T.Group){this.group=group}
   begin(){
     for(const pack of this.packs.values()){
+      pack.near?.tick(pack.used>0);
       for(let i=0;i<pack.used;i++)pack.pool[i].mesh.visible=false;
       for(let i=0;i<pack.shown;i++)pack.parts[i].skin.visible=false;
       pack.used=pack.shown=0;
@@ -82,6 +84,7 @@ export class Wildlife {
     if(pack.base||pack.asked)return pack;
     pack.asked=true;
     this.packs.set(k,pack);
+    if(DETAILED.has(k))pack.near??=new Closeup<Body>(k,{now:()=>pack.base,make:scene=>scene.children[0] as Body,free:m=>this.free(m),wear:base=>{this.clear(pack);pack.base=base;this.redraw?.()}});
     if(!known&&this.packs.has('bear')&&this.packs.has('zombear'))loadFight().then(()=>this.redraw?.());
     loader.loadAsync('/actors/'+k+'.glb').then(({scene})=>{
       const base=scene.children[0] as Body;
@@ -168,13 +171,19 @@ export class Wildlife {
     part.skin.visible=true; part.skin.geometry=q.skin; part.end.geometry=q.cap; part.end.material=k==='zombear'?raw.foul:raw.live;
     fly(f,tick,q,part.skin.position,part.skin.quaternion);
   }
-  private free(m:Body){m.geometry.dispose();m.material.map?.dispose();m.material.dispose()}
+  private free(m:Body){m.geometry.dispose();m.material.map?.dispose();m.material.normalMap?.dispose();m.material.dispose()}
+  /** Lets go of everything drawn from the model of a pack, but not of the model itself. */
+  private clear(pack:Pack){
+    pack.cuts?.dispose(); pack.still?.skeleton.dispose(); pack.still?.material.dispose(); pack.cuts=pack.still=undefined;
+    for(const {skin} of pack.parts)this.group.remove(skin);
+    for(const {mesh} of pack.pool){this.group.remove(mesh);mesh.skeleton.dispose();mesh.material.dispose()}
+    pack.parts.length=pack.pool.length=pack.used=pack.shown=0;
+  }
   dispose(){
     for(const pack of this.packs.values()){
+      pack.near?.end();
       if(pack.base)this.free(pack.base);
-      pack.cuts?.dispose(); pack.still?.skeleton.dispose(); pack.still?.material.dispose();
-      for(const {skin} of pack.parts)this.group.remove(skin);
-      for(const {mesh} of pack.pool){this.group.remove(mesh);mesh.skeleton.dispose();mesh.material.dispose()}
+      this.clear(pack);
     }
     this.packs.clear(); this.shed.clear();
   }

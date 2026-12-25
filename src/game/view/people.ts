@@ -1561,11 +1561,9 @@ export class PeopleArt {
     for (const [name,b] of Object.entries(this.b)) if (receivesBlood(name)) b.stain = new StainLayer(name,this.blood.stamp);
   }
   installKit(kit: import('./retinue.ts').Retinue) {
-    fitKit(kit, 'person', this.b);
-    for (const s of ['heater', 'round', 'tower'] as const) {
-      const m = (this.b[s].mesh.material as THREE.Material[])[0];
-      if (m?.name in SHIELDS && !m.userData.lbLooks) { m.userData.lbLooks = true; paintShield(m, SHIELDS[m.name]); }
-    }
+    const paint = (m?: THREE.Material) => { if (m && m.name in SHIELDS && !m.userData.lbLooks) { m.userData.lbLooks = true; paintShield(m, SHIELDS[m.name]); } };
+    fitKit(kit, 'person', this.b, (_, { materials }) => materials.forEach(paint));
+    for (const s of ['heater', 'round', 'tower'] as const) paint((this.b[s].mesh.material as THREE.Material[])[0]);
     this.wheat = kit.has('person_sheaf');
   }
   install(models: import('./retinue.ts').Retinue) {

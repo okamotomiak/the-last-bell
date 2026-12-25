@@ -1,6 +1,7 @@
 // node scripts/pack-beasts.mjs dog|bear|dornak|zombear source.glb
 // Fits the skeleton (rig-beasts.py in Blender, or fit-beasts.py for the two that were modelled in mid step) and writes public/actors/<kind>.glb: one skinned
 // mesh, its joints listed in the mesh's extras. No clips ship. src/game/view/beastRig.ts moves it.
+// With --detail at the end it writes the model for the field guide's full view instead, public/campaign/detail/<kind>.glb: every triangle of the source and a 2048 px picture.
 // The bear's shipped file is also its own source: node scripts/pack-beasts.mjs bear public/actors/bear.glb
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
-const [kind, source] = process.argv.slice(2), dog = kind === 'dog', fit = kind === 'dornak' || kind === 'zombear', dest = 'public/actors/' + kind + '.glb';
+const [kind, source, more] = process.argv.slice(2), detail = more === '--detail', dog = kind === 'dog', fit = kind === 'dornak' || kind === 'zombear', dest = (detail ? 'public/campaign/detail/' : 'public/actors/') + kind + '.glb';
 const BLENDER = process.env.BLENDER ?? '/Applications/Blender.app/Contents/MacOS/Blender';
 const file = readFileSync(source), end = 20 + file.readUInt32LE(12), doc = JSON.parse(file.toString('utf8', 20, end));
 // The pictures are copied as they are, so the loader need not decode them.
@@ -30,7 +31,7 @@ const rig = JSON.parse(readFileSync(fitted, 'utf8'));
 
 const shape = fit ? { p: rig.p, n: rig.n, uv: rig.uv } : { p: position.array, n: g.attributes.normal.array, uv: g.attributes.uv.array };
 let ids = fit ? rig.i : g.index.array;
-if (dog) [ids] = MeshoptSimplifier.simplify(Uint32Array.from(ids), position.array, 3, 14400 * 3, .004);
+if (dog && !detail) [ids] = MeshoptSimplifier.simplify(Uint32Array.from(ids), position.array, 3, 14400 * 3, .004);
 const verts = [...new Set(ids)], at = new Map(verts.map((v, i) => [v, i])), n = verts.length;
 const pick = (a, size) => Float32Array.from({ length: n * size }, (_, i) => a[verts[i / size | 0] * size + i % size]);
 const points = pick(shape.p, 3).map((v, i) => fit ? v : v * rig.grid + (i % 3 === 2 ? rig.shift : 0));
@@ -66,13 +67,13 @@ function view(a) {
   return bufferViews.length - 1;
 }
 function accessor(a, parts, more) {
-  return accessors.push({ bufferView: view(a), componentType: a instanceof Float32Array ? 5126 : a instanceof Uint16Array ? 5123 : 5121, count: a.length / parts, type: parts === 1 ? 'SCALAR' : 'VEC' + parts, ...more }) - 1;
+  return accessors.push({ bufferView: view(a), componentType: a instanceof Float32Array ? 5126 : a instanceof Uint16Array ? 5123 : a instanceof Uint32Array ? 5125 : 5121, count: a.length / parts, type: parts === 1 ? 'SCALAR' : 'VEC' + parts, ...more }) - 1;
 }
 const box = new T.Box3().setFromArray(points);
 const primitive = { material: 0, attributes: {
   POSITION: accessor(points, 3, { min: box.min.toArray(), max: box.max.toArray() }), NORMAL: accessor(pick(shape.n, 3), 3),
   TEXCOORD_0: accessor(pick(shape.uv, 2), 2), JOINTS_0: accessor(skin, 4), WEIGHTS_0: accessor(weight, 4, { normalized: true }) },
-  indices: accessor(Uint16Array.from(ids, v => at.get(v)), 1) };
+  indices: accessor((n > 65535 ? Uint32Array : Uint16Array).from(ids, v => at.get(v)), 1) };
 const [material] = doc.materials;
 if (fit) {
   // Colour and relief only. Neither animal is made of metal.
@@ -86,8 +87,8 @@ const images = [];
 for (const image of doc.images) {
   const v = doc.bufferViews[image.bufferView], from = end + 8 + (v.byteOffset ?? 0);
   let data = file.subarray(from, from + v.byteLength);
-  if (dog) data = await sharp(data).resize(1536).jpeg({ quality: 88 }).toBuffer();
-  if (fit) data = await sharp(data).resize(1024).jpeg({ quality: 86 }).toBuffer();
+  if (dog) data = await sharp(data).resize(detail ? 2048 : 1536).jpeg({ quality: 88 }).toBuffer();
+  if (fit) data = await sharp(data).resize(detail ? 2048 : 1024).jpeg({ quality: 86 }).toBuffer();
   images.push({ bufferView: view(data), mimeType: 'image/jpeg' });
 }
 if (dog) Object.assign(material, { name: 'Mastiff', pbrMetallicRoughness: { ...material.pbrMetallicRoughness, metallicFactor: 0, roughnessFactor: .86 } });
