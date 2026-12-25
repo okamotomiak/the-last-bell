@@ -5,7 +5,7 @@ import { isBlade, isBow, label, surfaceAt, type V3 } from './model.ts';
 import { hash, rot, v } from './math.ts';
 import { railPose } from './railCrossing.ts';
 import { CELL, type NavLink } from './nav.ts';
-import { ANIM, ENGINE, HZ, SETTLE, type AgentState } from './tune.ts';
+import { ANIM, ENGINE, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
 import { isPiece, isRigid, type Body, type Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
 import type { Engine, Lane } from './engines.ts';
@@ -57,7 +57,7 @@ export class War {
     for (let c = 0; c < n.n; c++) this.tile[c] = Math.floor((((c / n.w) | 0) * CELL) / TILE) * this.tw + Math.floor(((c % n.w) * CELL) / TILE);
   }
   before() {
-    const S = this.sim, t = S.tick, links = S.nav.links.map(l => l.id).join(); this.clearing.before();
+    const S = this.sim, t = S.tick, links = S.nav.links.map(l => l.id).join(); this.clearing.before(); if (S.s.feint && t === tickOf(S.s.feint.t)) this.feint(S.s.feint.side);
     if (S.navChangedAt !== this.seenNav || links !== this.seenLinks) { const fresh = this.seenNav < 0; this.seenNav = S.navChangedAt; this.seenLinks = links; this.survey(); if (!fresh) this.planAt = Math.min(this.planAt, t - (this.captain() ? 160 : 130)); }
     if (t % 6 === 0) for (const l of S.nav.links) l.queue = this.us.list.filter(u => u.side === 'raid' && able(u) && !u.climb && (u.mem.turn === l.id || ((u.mem.job === 'go' || u.mem.job === 'step') && u.via === l.id))).length;
     if (t % 4 === 0) this.watchStones(); this.look(40); if (t % 15 === 1) this.fear(); if (t % 20 === 7) this.steady();
@@ -71,7 +71,7 @@ export class War {
   // ---- places they will not go back to ----
   /** Closes the ways in where earlier raids died, for these raiders only. Out in the open they give the place a wide berth instead. */
   refuse(graves: { x: number; z: number }[]) {
-    if (!graves.length && !this.graves.length) return;
+    if (!graves.length && !this.graves.length && !this.sim.nav.shun) return;
     this.graves = graves; this.barred = false; this.refused = graves.length ? this.sim.tick : -1; this.sim.nav.shun = null; this.seenNav = -1; this.planAt = -999;
   }
   private bar() {
@@ -81,6 +81,17 @@ export class War {
       for (const c of n.narrows([...from.cells, ...to.cells], g.x, g.z, 6, 5) ?? []) { shut[c] = 1; any = true; }
     }
     if (any) n.shun = shut;
+  }
+  /** The real attack begins: it leaves every narrow way in on the side of the first one alone. */
+  feint(side: 'left' | 'right') {
+    const S = this.sim, n = S.nav, B = S.s.bell, e = S.s.entry, s = side === 'left' ? -1 : 1, shut = new Uint8Array(n.n); let any = false;
+    this.refuse([]);
+    for (let k = 0; k < 4; k++) {
+      n.shun = any ? shut : null; const r = n.path((e.x0 + e.x1) / 2 + s * (e.x1 - e.x0) / 4, (e.z0 + e.z1) / 2, B[0], B[2], 1.05, 1, 0, { fear: 0, links: false, shun: true }); if (!r.ok) break;
+      const way = n.narrows(r.cells.filter(c => (n.x(c) - B[0]) * s > 2.5 && n.z(c) > B[2] + 3), B[0], B[2], 99, 5); if (!way) break; for (const c of way) shut[c] = 1; any = true;
+    }
+    n.shun = any ? shut : null; this.seenNav = -1; this.planAt = -999; if (any) this.refused = S.tick;
+    S.emit('muster', 'bell', `The first attack was a feint. The rest are coming on your ${side === 'left' ? 'right' : 'left'}`, [B[0] - s * 7, 0, e.z0], { inferred: 'They hope your people have run to the other side' });
   }
   /** Nobody can open another way, or it takes too long: better the old way than none. */
   private relent() {
