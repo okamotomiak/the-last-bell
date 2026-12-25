@@ -5,6 +5,7 @@ import type { Handle, Moved } from '../triggers.ts';
 import { chosen } from '../groups.ts';
 import { useGame } from '../store.ts';
 import type { V3 } from '../../sim/model.ts';
+import type { Matrix4 } from 'three';
 import type { Drill } from '../bands.ts';
 
 export const live = {
@@ -32,6 +33,16 @@ export const live = {
   shake: 0,
   /** playback speed set by the replay film, or null */
   film: null as number | null,
+  /** the camera is filming: no marks and no names in the picture */
+  clean: false,
+  /** how fast a replay runs around a big moment, 1 the rest of the time */
+  slow: 1,
+  /** what is in focus, in metres from the camera, and how soft the rest is, 0 to 1 */
+  soft: { at: 10, k: 0 },
+  /** whose eyes the camera sits behind. The painter fills in the head and leaves it out of the picture. */
+  eyes: null as { id: string; m: Matrix4; on: boolean } | null,
+  /** what to do when the last highlight has been shown */
+  reelDone: null as (() => void) | null,
   /** view clock in seconds: follows playback speed and stops when paused */
   t: 0,
   eye: [0, 0, 0] as V3,

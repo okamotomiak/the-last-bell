@@ -5,6 +5,7 @@ import './long.css';
 import './heraldry.css';
 import './condition.css';
 import './polish.css';
+import './camera.css';
 import './campaign.css';
 import './hud.css';
 
