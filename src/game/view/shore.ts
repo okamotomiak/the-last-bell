@@ -37,7 +37,23 @@ export function nearest(marked: Uint8Array, w: number, h: number) {
 export interface Field { x: number; z: number; w: number; h: number; cell: number; /** distance to the cut, positive over water; then height */ data: Float32Array }
 /** An open coast: the ground slopes into the sea by itself, and holes may be dug besides. */
 export interface Coast { area: Rect; height: (x: number, z: number) => number }
-export function shoreField(rects: Rect[], coast?: Coast): Field {
+/** A river full to just under its banks, which runs shallow over stones where people cross, and winds outside the yard. */
+export interface Ford { level: number; yard: Rect; river: [z0: number, z1: number]; crossings: Rect[] }
+/** The middle of the river and half its width. Inside the yard it is as straight as the simulation has it. */
+function course(f: Ford, x: number): [middle: number, half: number] {
+  const out = Math.max(f.yard.x0 - x, x - f.yard.x1, 0), k = ease(0, 7, out), side = x < 0 ? 1 : -1, mid = (f.river[0] + f.river[1]) / 2, half = (f.river[1] - f.river[0]) / 2;
+  return [mid + side * k * (0.95 * Math.sin(out * 0.21) + 0.35 * Math.sin(out * 0.53)), half + k * 0.45 * (noise(x * 0.25, 3, 71) - 0.3)];
+}
+/** The stony bed people cross on, and how it falls away into the deep water beside it. */
+function bed(f: Ford, x: number, z: number) {
+  let h = -Infinity;
+  for (const c of f.crossings) {
+    const d = Math.hypot(Math.max(c.x0 - x, x - c.x1, 0), Math.max(c.z0 - z, z - c.z1, 0));
+    if (d < 2.5) h = Math.max(h, f.level - 0.1 - 0.1 * noise(x * 1.9, z * 1.9, 67) - 1.3 * ease(0.15 + 0.7 * noise(x * 0.9, z * 0.9, 68), 2.1, d));
+  }
+  return h;
+}
+export function shoreField(rects: Rect[], coast?: Coast, ford?: Ford): Field {
   const all = coast ? [...rects, coast.area] : rects;
   const x = Math.floor(Math.min(...all.map((r) => r.x0)) - ROOM), z = Math.floor(Math.min(...all.map((r) => r.z0)) - ROOM);
   const wide = Math.max(...all.map((r) => r.x1)) + ROOM - x, deep = Math.max(...all.map((r) => r.z1)) + ROOM - z;
@@ -50,6 +66,8 @@ export function shoreField(rects: Rect[], coast?: Coast): Field {
   }
   for (let i = 0; i < n; i++) dry[i] = 1 - wet[i];
   const toLand = nearest(dry, w, h), toWater = nearest(wet, w, h), data = new Float32Array(n * 2), inside = new Float32Array(n);
+  // everything but the river and its two arms
+  const dug = ford ? rects.filter((r) => r.z0 > ford.river[0] || r.z1 < ford.river[1]) : [];
   // the edge itself runs through the outermost wet cells
   for (let i = 0; i < n; i++) inside[i] = wet[i] ? (Math.sqrt(toLand[i]) - 1) * cell : -Math.sqrt(toWater[i]) * cell;
   // Square corners fill up with earth: keep only what a round spade of this size could reach.
@@ -57,11 +75,13 @@ export function shoreField(rects: Rect[], coast?: Coast): Field {
   for (let i = 0; i < n; i++) core[i] = +(inside[i] >= R - 1e-6);
   const toCore = nearest(core, w, h);
   for (let j = 0, i = 0; j < h; j++) for (let k = 0; k < w; k++, i++) {
-    const X = x + k * cell, Z = z + j * cell, cut = inside[i], round = Math.min(cut, cut >= R ? cut : R - Math.sqrt(toCore[i]) * cell);
+    const X = x + k * cell, Z = z + j * cell; let cut = inside[i], round = Math.min(cut, cut >= R ? cut : R - Math.sqrt(toCore[i]) * cell);
+    if (ford) { const [mid, half] = course(ford, X); let own = half - Math.abs(Z - mid); for (const r of dug) own = Math.max(own, Math.min(X - r.x0, r.x1 - X, Z - r.z0, r.z1 - Z)); cut = Math.min(cut, own); round = Math.min(round, own); }
     // a coast is water as far as the grid goes, so nothing there counts as out of reach
     data[i * 2] = Math.max(coast ? LAND + 0.1 : LAND, cut);
     if (cut <= 0) { if (coast) data[i * 2 + 1] = coast.height(X, Z); continue; }
     data[i * 2 + 1] = bank(round, cut, X, Z);
+    if (ford) data[i * 2 + 1] = Math.max(data[i * 2 + 1], Math.min(0, bed(ford, X, Z)));
   }
   return { x, z, w, h, cell, data };
 }
@@ -119,38 +139,71 @@ export function bankMesh(rects: Rect[], f: Field, look: Look) {
   return g;
 }
 /** Pebbles along the waterline and reeds in the shallows. Each depends only on its own spot, so digging elsewhere moves none of them. */
-export function dressing(rects: Rect[], f: Field, look: Look) {
-  const k = new Kit(), grid = 0.34, seen = new Set<string>();
+export function dressing(rects: Rect[], f: Field, look: Look, ford?: Ford) {
+  const k = new Kit(), grid = 0.34, seen = new Set<string>(), level = ford?.level ?? MOAT.water, near = (x: number, z: number, pad: number) => !!ford?.crossings.some((r) => inRect(r, x, z, pad));
   for (const r of rects) for (let i = Math.floor(r.x0 / grid); i <= r.x1 / grid; i++) for (let j = Math.floor(r.z0 / grid); j <= r.z1 / grid; j++) {
     const id = i + ',' + j; if (seen.has(id)) continue; seen.add(id);
     const x = (i + hash(i, j + 11)) * grid, z = (j + hash(i + 7, j)) * grid; if (!inRect(r, x, z, -0.02)) continue;
     const y = sample(f, x, z, 1), roll = hash(i + 31, j + 5), clump = noise(x * 0.55, z * 0.55, 64);
-    if (y < -0.07 && y > -0.52 && roll < 0.1 + 0.42 * ease(0.45, 0.75, clump)) {
+    if (y < -0.07 && y > level - 0.17 && !near(x, z, 0) && roll < 0.1 + 0.42 * ease(0.45, 0.75, clump)) {
       const size = 0.035 + 0.1 * hash(i, j + 3) ** 3 + 0.03 * clump;
       k.ball(size, { s: 'stone', c: look.stones[Math.floor(hash(i + 2, j) * look.stones.length)], at: [x, y + size * 0.12, z], r: [hash(i, 4) * 6, hash(j, 5) * 6, 0], k: [1.25, 0.62, 0.95] }, 1, 0.5, i * 7 + j);
     }
     const bed = noise(x * 0.42 + 9, z * 0.42, 65);
-    if (look.reeds && bed > 0.56 && y < -0.28 && y > -0.62 && roll > 0.35) for (let b = 0, n = 7 + Math.floor(6 * hash(i, j + 9)); b < n; b++) {
+    if (look.reeds && bed > 0.56 && y < level + 0.07 && y > level - 0.27 && !near(x, z, 0.9) && roll > 0.35) for (let b = 0, n = 7 + Math.floor(6 * hash(i, j + 9)); b < n; b++) {
       const a = hash(i * 13 + b, j) * 6.283, q = hash(j * 13 + b, i), out = 0.13 * Math.sqrt(hash(i + b * 3, j + 2)), tall = (0.16 + 0.42 * q) * (0.7 + 1.3 * (bed - 0.56)), lean = tall * (0.12 + 0.5 * hash(i + b, j * 3));
       const c = Math.cos(a), s = Math.sin(a), bx = x + Math.cos(a * 3) * out, bz = z + Math.sin(a * 3) * out, w = 0.011;
-      const p = (t: number, u: number): number[] => [bx + c * lean * t * t - s * w * u, y + (MOAT.water - y + tall) * t, bz + s * lean * t * t + c * w * u, 0, 0, 0, 0.16 * t * t];
+      const p = (t: number, u: number): number[] => [bx + c * lean * t * t - s * w * u, y + (level - y + tall) * t, bz + s * lean * t * t + c * w * u, 0, 0, 0, 0.16 * t * t];
       k.raw([p(0, -1), p(0, 1), p(0.6, 0.9), p(0, -1), p(0.6, 0.9), p(0.6, -0.9), p(0.6, -0.9), p(0.6, 0.9), p(1, 0)], { s: 'grass', c: ['#4f5f2c', '#66753a', '#7d7f45', '#465827'][Math.floor(q * 4)] });
     }
   }
   return k.vertices ? k.done() : null;
 }
+/** The ford itself: flat stones worn by the water, close enough to walk on, gravel between them, and boulders in the current. */
+export function fordStones(f: Field, look: Look, ford: Ford) {
+  const k = new Kit();
+  const put = (x: number, z: number, r: number, top: number, i: number, j: number, flat: number, detail: number, rough: number) => {
+    const long = 1 + 0.45 * hash(i, j + 21);
+    k.ball(r, { s: 'stone', c: look.stones[Math.floor(hash(i + 3, j + 22) * look.stones.length)], at: [x, top - r * flat * 0.93, z], r: [0.16 * (hash(i, j + 23) - 0.5), hash(i, j + 24) * 6.283, 0.16 * (hash(i, j + 25) - 0.5)], k: [long, flat, 1] }, detail, rough, i * 13 + j);
+  };
+  for (const c of ford.crossings) {
+    const over = 1.1, big = 0.6, small = 0.2;
+    for (let i = Math.floor((c.x0 - over) / big); i <= (c.x1 + over) / big; i++) for (let j = Math.floor((c.z0 - 0.1) / big); j <= (c.z1 + 0.1) / big; j++) {
+      const x = (i + (j % 2) / 2 + 0.2 + 0.5 * hash(i, j + 41)) * big, z = (j + 0.2 + 0.5 * hash(i + 9, j + 42)) * big, off = Math.max(c.x0 - x, x - c.x1, 0), high = hash(i + 5, j);
+      if (off > over * hash(i + 6, j + 44) + 0.15 || z < c.z0 + 0.05 || z > c.z1 - 0.05 || !inRect(ford.yard, x, z)) continue;
+      put(x, z, 0.17 + 0.19 * hash(i, j + 43), (high > 0.3 ? 0.02 - 0.09 * hash(i + 8, j) : ford.level + 0.01 - 0.09 * hash(i + 8, j)) - 0.3 * off * off, i, j, 0.5, 2, 0.13); // some dry, some with the water running over them
+    }
+    for (let i = Math.floor((c.x0 - 1) / small); i <= (c.x1 + 1) / small; i++) for (let j = Math.floor(c.z0 / small); j <= c.z1 / small; j++) {
+      const x = (i + hash(i, j + 51)) * small, z = (j + hash(i + 4, j + 52)) * small; if (!inRect(c, x, z, 0.9) || z < c.z0 + 0.1 || z > c.z1 - 0.1 || Math.min(z - c.z0, c.z1 - z) < 0.5 && hash(i + 2, j + 54) > 0.4) continue;
+      const r = 0.05 + 0.07 * hash(i, j + 53); put(x, z, r, sample(f, x, z, 1) + r * 0.7, i, j + 900, 0.7, r > 0.09 ? 1 : 0, 0.3);
+    }
+    // boulders where the bed falls away, never higher than a foot is set down
+    for (const side of [-1, 1]) for (let n = 0; n < 5; n++) {
+      const x = (side < 0 ? c.x0 : c.x1) + side * (0.45 + 0.75 * hash(n, side + 61 + c.x0)), z = c.z0 + 0.45 + (c.z1 - c.z0 - 0.9) * (n + 0.8 * hash(n + 3, side + 62 + c.x0)) / 5;
+      if (inRect(ford.yard, x, z, -0.3)) put(x, z, 0.26 + 0.24 * hash(n, side + 63 + c.x0), 0.03 - 0.1 * hash(n + 7, side + 64), n + Math.round(c.x0 * 7), side + 65, 0.8, 2, 0.28);
+    }
+  }
+  // out of everyone's way they may stand out of the water
+  for (const side of [-1, 1]) for (let n = 0; n < 26; n++) {
+    const x = (side < 0 ? ford.yard.x0 : ford.yard.x1) + side * (0.8 + 1.5 * n + hash(n, side + 71)), [mid, half] = course(ford, x), z = mid + half * (hash(n, side + 72) * 2 - 1) * 0.95, r = 0.2 + 0.55 * hash(n, side + 73) ** 2;
+    put(x, z, r, ford.level + r * (0.1 + 0.7 * hash(n, side + 74)), n, side + 75, 0.85, 2, 0.3);
+  }
+  return k.done();
+}
 
 /** Shared by the ground, the banks and the water of one yard. */
 export class Shore {
   field?: Field;
-  readonly uniforms = { shoreMap: { value: null as T.DataTexture | null }, shoreAt: { value: new T.Vector4() }, shoreMud: { value: new T.Color() }, shoreSilt: { value: new T.Color() } };
+  readonly uniforms = { shoreMap: { value: null as T.DataTexture | null }, shoreAt: { value: new T.Vector4() }, shoreLevel: { value: MOAT.water }, shoreFords: { value: Array.from({ length: 4 }, () => new T.Vector4()) }, shoreMud: { value: new T.Color() }, shoreSilt: { value: new T.Color() } };
   private blank = new T.DataTexture(new Uint16Array([T.DataUtils.toHalfFloat(LAND), 0]), 1, 1, T.RGFormat, T.HalfFloatType);
   private readonly coast?: Coast;
-  constructor(mud: string, silt: string, coast?: Coast) { this.coast = coast; this.uniforms.shoreMud.value.set(mud); this.uniforms.shoreSilt.value.set(silt); this.blank.needsUpdate = true; this.set([]); }
+  readonly ford?: Ford;
+  readonly level: number;
+  constructor(mud: string, silt: string, coast?: Coast, ford?: Ford) { this.coast = coast; this.ford = ford; this.level = this.uniforms.shoreLevel.value = ford?.level ?? MOAT.water; ford?.crossings.slice(0, 4).forEach((c, i) => this.uniforms.shoreFords.value[i].set(c.x0, c.x1, c.z0, c.z1)); this.uniforms.shoreMud.value.set(mud); this.uniforms.shoreSilt.value.set(silt); this.blank.needsUpdate = true; this.set([]); }
   set(rects: Rect[]) {
     const u = this.uniforms, old = u.shoreMap.value;
     if (rects.length || this.coast) {
-      const f = this.field = shoreField(rects, this.coast), tex = new T.DataTexture(Uint16Array.from(f.data, T.DataUtils.toHalfFloat), f.w, f.h, T.RGFormat, T.HalfFloatType);
+      const f = this.field = shoreField(rects, this.coast, this.ford), tex = new T.DataTexture(Uint16Array.from(f.data, T.DataUtils.toHalfFloat), f.w, f.h, T.RGFormat, T.HalfFloatType);
       tex.minFilter = tex.magFilter = T.LinearFilter; tex.needsUpdate = true; u.shoreMap.value = tex;
       // grid points are texel middles
       u.shoreAt.value.set(f.x - f.cell / 2, f.z - f.cell / 2, 1 / (f.w * f.cell), 1 / (f.h * f.cell));
@@ -173,7 +226,10 @@ export class Shore {
   dispose() { const t = this.uniforms.shoreMap.value; if (t !== this.blank) t?.dispose(); this.blank.dispose(); }
 }
 export const SHORE_HEAD = /* glsl */ `
-uniform highp sampler2D shoreMap; uniform vec4 shoreAt;
+uniform highp sampler2D shoreMap; uniform vec4 shoreAt; uniform float shoreLevel;
+#ifdef FORD
+  uniform vec4 shoreFords[4]; // x0, x1, z0, z1
+#endif
 // x: metres in from the edge of the hole, y: height of the ground
 vec2 shoreline(vec2 p) {
   vec2 uv = (p - shoreAt.xy) * shoreAt.zw;
@@ -185,13 +241,15 @@ const SHORE_GROUND = /* glsl */ `
   float inside = shoreline(shoreXZ).x;
   // aS.y tells the open ground from the banks
   if (vS.y > .5 && inside > .05) discard; // the turf hangs over the lip a little, so no gap can open between the two
+  if (vS.y < .5 && inside < -.1) discard; // dry land beside a winding river belongs to the ground
   if (inside > ${LAND + 0.5}) {
     vec3 at = vec3(shoreXZ.x, 0., shoreXZ.y);
     float broad = texture(uN, at.xzy * .045 + .3).r, fine = texture(uN, at.xzy * .31 + .6).r, grit = texture(uN, at.xzy * 1.3).r;
-    float above = vWY - (${MOAT.water});
+    float above = vWY - shoreLevel;
     // bare, trodden soil that frays out into the grass
     float worn = smoothstep(-.95, .02, inside + (broad - .5) * 1.5 + (fine - .5) * .5);
     float damp = 1. - smoothstep(.02, .27, above + (fine - .5) * .16 + (broad - .5) * .1);
+    damp *= smoothstep(-.32, .04, inside + (fine - .5) * .3); // where the water stands high, the land beside it stays dry
     float drowned = 1. - smoothstep(-.42, .03, above);
     const vec3 luma = vec3(.3, .59, .11);
     // keeps the grain the ground already has

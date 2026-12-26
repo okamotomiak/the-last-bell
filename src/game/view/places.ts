@@ -23,6 +23,8 @@ export interface Place {
   overcast?: boolean;
   /** A river that crosses the yard goes on past both sides of it, between these depths. */
   river?: [z0: number, z1: number];
+  /** The river runs shallow over stones wherever people can cross it, and winds once it is out of the yard. */
+  ford?: true;
   /** Ground inside the yard that lies under a hand of water. */
   wade?: Rect[];
   /** Earth banks with stones along them, where there is no mason to cut a kerb. */
@@ -278,21 +280,33 @@ function stump(k: Kit, b: Box, seed: number) {
 }
 /** The grounds of the Long Siege that do not look like the usual gorge. */
 const LONG_PLACES: Partial<Record<LongMap, Place>> = {
-  ford: { back: 0.25, side: 0.15, roll: 7, river: [9.5, 12.5], wild: true, trees: { only: 'broadleaf', tint: 'autumn', share: 1.3 }, blade: 0xb8a04e, plants: { mix: [7, 12, 15, 11] },
+  ford: { back: 0.25, side: 0.15, roll: 7, river: [9.5, 12.5], ford: true, wild: true, trees: { only: 'broadleaf', tint: 'autumn', share: 1.3 }, blade: 0xb8a04e, plants: { mix: [7, 12, 15, 11] },
     tones: { grass: '#8a8347', dry: '#b09a52', dirt: '#96794f', path: '#b89a6a' }, light: { low: '#ecdcb8', light: '#ffdfae', power: 3.6 }, solids: [] },
   keep: { back: 0.5, side: 0.35, roll: 9, blade: 0x6f7a48, tones: { grass: '#5f6f48', dry: '#7b7650', dirt: '#857762', path: '#998a74' }, light: { mid: '#b3c1c9', low: '#d8d9d2', light: '#fff0dc', power: 3 }, solids: KEEP.map((b) => foot(b, 1)),
     build: (k) => { for (const [i, b] of KEEP.entries()) stump(k, b, 90 + i); } },
 };
-export const placeOf = (s: Scenario): Place | undefined => (s.land === 'ice' ? FROSTHARBOR : s.id === 'long' ? LONG_PLACES[s.village?.map ?? 'pass'] : PLACES[chapter(s.id)]);
+/** The Ford of Survival: the usual yard between its rocks, which open where the river comes through. */
+const FORD: Place = { back: 1, side: 0.8, roll: 5, river: [9, 12], ford: true, wild: true, solids: [] };
+export const placeOf = (s: Scenario): Place | undefined => (s.land === 'ice' ? FROSTHARBOR : s.id === 'long' ? LONG_PLACES[s.village?.map ?? 'pass'] : s.ground === 'ford' ? FORD : PLACES[chapter(s.id)]);
+/** How far a river with fords strays to either side of its straight bed outside the yard. */
+export const WINDS = 1.8;
+/** The dry stretches of the river bed inside the yard, where people cross. */
+export function crossings(s: Scenario): Rect[] {
+  const p = placeOf(s), y = s.yard, out: Rect[] = []; if (!p?.ford) return out;
+  let x = y.x0; for (const m of [...s.moats!].sort((a, b) => a.x0 - b.x0)) { if (m.x0 > x) out.push({ x0: x, x1: m.x0, z0: p.river![0], z1: p.river![1] }); x = Math.max(x, m.x1); }
+  if (x < y.x1) out.push({ x0: x, x1: y.x1, z0: p.river![0], z1: p.river![1] });
+  return out;
+}
 /** The yard with its river running on past both edges. Only for drawing. */
 export function beyond(s: Scenario): Scenario {
   const r = placeOf(s)?.river, y = s.yard; if (!r) return s;
+  if (placeOf(s)!.ford) return { ...s, moats: [{ x0: y.x0 - 52, x1: y.x0, z0: r[0] - WINDS, z1: r[1] + WINDS }, { x0: y.x0, x1: y.x1, z0: r[0], z1: r[1] }, { x0: y.x1, x1: y.x1 + 52, z0: r[0] - WINDS, z1: r[1] + WINDS }] };
   const moats = s.moats!.map((m) => ({ ...m })); for (const i of SIDES) { const at = i < 0 ? y.x0 : y.x1, end = at + i * 52, m = moats.find((q) => (i < 0 ? q.x0 : q.x1) === at && q.z0 === r[0] && q.z1 === r[1]); if (m) { if (i < 0) m.x0 = end; else m.x1 = end; } else moats.push({ x0: Math.min(at, end), x1: Math.max(at, end), z0: r[0], z1: r[1] }); }
   return { ...s, moats };
 }
 /** Nothing may grow here: a building, or the river. */
 export function taken(s: Scenario, x: number, z: number, pad = 0) {
-  const p = placeOf(s); return !!p && (p.solids.some((r) => inRect(r, x, z, pad)) || (!!p.river && z > p.river[0] - pad && z < p.river[1] + pad));
+  const p = placeOf(s); if (p?.ford && (x < s.yard.x0 || x > s.yard.x1)) pad += WINDS; return !!p && (p.solids.some((r) => inRect(r, x, z, pad)) || (!!p.river && z > p.river[0] - pad && z < p.river[1] + pad));
 }
 /** The top of whatever building stands here, for the camera. */
 export function roofAt(s: Scenario, x: number, z: number) { let top = 0; for (const r of placeOf(s)?.solids ?? []) if (r.top > top && inRect(r, x, z, 0.4)) top = r.top; return top; }

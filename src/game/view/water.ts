@@ -214,7 +214,7 @@ const fragmentShader = /* glsl */ `
     #ifdef SHORE
       // The water really gets shallower towards the bank, and laps at it.
       vec2 bank = shoreline(p);
-      float fathom = bank.x > -2.99 ? -bank.y - (${-MOAT.water}) : 9.;
+      float fathom = bank.x > -2.99 ? shoreLevel - bank.y : 9.;
       #ifdef SEA
         fathom += wave.x*(1.-smoothstep(45.,95.,length(cameraPosition.xz-p)));
       #endif
@@ -343,7 +343,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     : new Reflector(geometry, { shader, textureWidth: high ? 640 : 320, textureHeight: high ? 384 : 192, multisample: 0 });
   mesh.name = 'Water • ' + kind;
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = atlas ? 0 : MOAT.water;
+  mesh.position.y = atlas ? 0 : shore?.level ?? MOAT.water;
   mesh.receiveShadow = true;
   mesh.raycast = () => {};
   const mat = mesh.material as T.ShaderMaterial;
@@ -354,6 +354,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
   if (ice) mat.defines.ICE = 1;
   if (shore) {
     mat.defines.SHORE = 1;
+    if (shore.ford) mat.defines.FORD = 1;
     mat.defines.SHORE_MURK = ice ? '3.' : '5.5';
     mat.transparent = true;
     // before the spray, the blood and everything else that lies on the water
@@ -363,7 +364,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     Object.assign(mat.uniforms, T.UniformsUtils.clone(T.ShaderLib.standard.uniforms));
     // The Millford defence faces upstream on the west road. Greywater
     // follows the slower eastbound current from the crossing in the film.
-    mat.uniforms.reach = { value: mill ? new T.Vector2(-.28, 1.05) : new T.Vector2(.11, .60) };
+    mat.uniforms.reach = { value: mill ? new T.Vector2(-.28, 1.05) : new T.Vector2(shore?.ford ? .42 : .11, .60) };
   }
   if (atlas) mat.defines.ATLAS = 1;
   const light = .14 + .86 * sky.power / 3.5;
@@ -471,7 +472,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
 }
 
 export function waterSurface(s: Scenario, banks: Bank[], sky: Lighting, quality: WaterQuality, shore?: Shore) {
-  return waterMesh(surface(s, banks, quality), s.land === 'sea' || s.land === 'ice' ? 'sea' : s.convoy ? 'river' : 'moat',
+  return waterMesh(surface(s, banks, quality), s.land === 'sea' || s.land === 'ice' ? 'sea' : s.convoy || shore?.ford ? 'river' : 'moat',
     sky, quality, undefined, s.id === 'edrun-mill', s.land === 'ice', shore);
 }
 

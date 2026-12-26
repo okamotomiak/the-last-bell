@@ -1,5 +1,10 @@
-import type { Rect } from '../sim/model.ts';
+import { MOAT, type Rect, type Scenario } from '../sim/model.ts';
 import { hash } from '../sim/math.ts';
+
+/** Rivers that run shallow over stones where people cross. */
+export const fords = (s: Pick<Scenario, 'id' | 'ground' | 'village'>) => s.ground === 'ford' || s.id === 'long' && s.village?.map === 'ford';
+/** Height of the drawn water. A river with fords is full to just under its banks. */
+export const waterline = (s: Pick<Scenario, 'id' | 'ground' | 'village'>) => fords(s) ? -0.12 : MOAT.water;
 
 /** Where the ice shelf before Frostharbor breaks off into the bay. */
 export function iceFront(x: number) {

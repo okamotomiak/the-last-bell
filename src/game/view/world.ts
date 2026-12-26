@@ -4,8 +4,9 @@ import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
 import { MOAT, aabbHalf, inRect, obb, type Box, type Piece, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
+import { waterline } from '../coast.ts';
 import { banksOf, sheets, waterSurface, type WaterQuality } from './water.ts';
-import { Shore, bankMesh, dressing, type Look } from './shore.ts';
+import { Shore, bankMesh, dressing, fordStones, type Look } from './shore.ts';
 import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air, snowbound } from './particles.ts';
@@ -22,7 +23,7 @@ import { Landscape, hasLandscape, landscapeAir, landscapeHeight } from './landsc
 import { STONE } from '../../sim/ashlar.ts';
 import { GLACIER, iceHeight } from './glacier.ts';
 import { GORGE, SHORE, cragFront, crags, shoreline } from './crags.ts';
-import { beyond, dressTrees, placeOf, roofAt, surroundings, taken, wheatField } from './places.ts';
+import { beyond, crossings, WINDS, dressTrees, placeOf, roofAt, surroundings, taken, wheatField } from './places.ts';
 import type { Flame } from './painter.ts';
 
 export interface Sky { top: string; mid: string; low: string; sun: V3; light: string; power: number; fill: string; under: string; amb: number; near: number; far: number; lamp: number; exp: number; peak: string; snow: string; disc: string }
@@ -73,7 +74,7 @@ export function groundHeight(s: Scenario, x: number, z: number) {
   if (!place) return h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0);
   // open country lies almost flat round the yard and rolls up into hills further out
   const wide = Math.max(side, back, front - 14, 0), swell = sm(0.5, 9, wide) * vn(x * 0.09, z * 0.09, 7) * 0.9 + sm(16, 80, wide) * place.roll * (0.35 + 1.3 * vn(x * 0.035, z * 0.035, 8));
-  const river = place.river && (x < y.x0 || x > y.x1) ? sm(0.4, 7, Math.max(place.river[0] - z, z - place.river[1], 0)) : 1;
+  const river = place.river && (x < y.x0 || x > y.x1) ? sm(0.4, 7, Math.max(place.river[0] - z, z - place.river[1], 0) - (place.ford ? WINDS : 0)) : 1;
   return river * (h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0) * Math.min(1, cliffs + behind) + swell);
 }
 const pathX = (s: Scenario, z: number) => s.land === 'ice' ? 0 : s.bell[0] + Math.sin((z - s.bell[2]) * 0.22) * 0.9 * sm(0, 6, z - s.bell[2]);
@@ -85,7 +86,7 @@ function land(s: Scenario) {
   const cliff = [0.5, 0.95, 1.4, 1.85, 2.3, 2.8, 3.4], X = lines(y.x0 - 2, y.x1 + 2, [...moats.flatMap(m => [m.x0, m.x1]), ...cliff.flatMap(d => [y.x0 - d - 0.2, y.x1 + d + 0.2])]), Z = lines(y.z0 - 2, y.z1 + 6, [...moats.flatMap(m => [m.z0, m.z1]), ...cliff.map(d => y.z0 - d)]), k = new Kit(), pos: number[] = [], col: number[] = [], surf: number[] = [];
   const sea = s.land === 'sea', snow = !!s.snow, grass = C(snow ? '#dfe6ec' : sea ? '#aa966c' : '#657b4b'), dry = C(snow ? '#c9d3dc' : sea ? '#b69b73' : '#858451'), dirt = C(snow ? '#b7bcc0' : '#a08962'), path = C(snow ? '#a39c93' : '#b39a72'), rock = C(snow ? '#737a83' : sea ? SHORE.rock : '#7f7d76'), warm = C(snow ? '#8b9098' : sea ? SHORE.warm : '#96897a'), mud = C(snow ? '#8d9196' : '#5d4c38'), c = new THREE.Color(), b = s.build, place = placeOf(s), gravel = C('#5c5a50');
   for (const [k, v] of Object.entries(place?.tones ?? {})) ({ grass, dry, dirt, path, rock, warm, mud })[k as 'grass'].set(v!);
-  const jit = (x: number, z: number): V3 => { const inY = (place?.river && z > place.river[0] - 0.9 && z < place.river[1] + 0.9) || x > y.x0 - 0.4 && x < y.x1 + 0.4 && z > y.z0 - 0.4 && z < y.z1 + 1; const jx = inY ? 0 : (hash(Math.round(x * 10), Math.round(z * 10)) - 0.5) * 0.55, jz = inY ? 0 : (hash(Math.round(z * 10), Math.round(x * 10) + 5) - 0.5) * 0.5; return [x + jx, groundHeight(s, x + jx, z + jz), z + jz]; };
+  const jit = (x: number, z: number): V3 => { const inY = (place?.river && z > place.river[0] - (place.ford ? 0.9 + WINDS : 0.9) && z < place.river[1] + (place.ford ? 0.9 + WINDS : 0.9)) || x > y.x0 - 0.4 && x < y.x1 + 0.4 && z > y.z0 - 0.4 && z < y.z1 + 1; const jx = inY ? 0 : (hash(Math.round(x * 10), Math.round(z * 10)) - 0.5) * 0.55, jz = inY ? 0 : (hash(Math.round(z * 10), Math.round(x * 10) + 5) - 0.5) * 0.5; return [x + jx, groundHeight(s, x + jx, z + jz), z + jz]; };
   const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - (s.land === 'ice' ? sm(1.3, 3.1, d) : sm(0.7, 2.2, d))); for (const r of place?.wade ?? []) c.lerp(gravel, sm(-0.5, 0.4, -Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1)) * 0.85); return c; };
   const a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), n3 = new THREE.Vector3();
   const steep = (p: V3, q: V3, r: V3) => { a3.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); b3.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]); return n3.crossVectors(a3, b3).normalize().y; };
@@ -112,7 +113,7 @@ function land(s: Scenario) {
   for (const m of moats) k.box(m.x1 - m.x0, .1, m.z1 - m.z0,
     { c: '#174a5c', at: [(m.x0 + m.x1) / 2, -D, (m.z0 + m.z1) / 2] }, .01);
   const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n); g.setAttribute('position', f(pos, 3)); g.setAttribute('aCol', f(col, 3)); g.setAttribute('aS', f(surf, 4)); g.setAttribute('aOff', f(pos.map(() => 0), 3)); g.computeVertexNormals();
-  return { ground: g, edges: banksOf(s.moats ?? []), banks: moats.length ? k.done() : null, look: { tone: (p: V3) => toeShadow(p, tone(p)), mud: `#${mud.getHexString()}`, silt: s.land === 'ice' ? '#1d6f8c' : sea ? '#8a7f5c' : snow ? '#39403c' : '#2f3320', stones: s.land === 'ice' ? ['#dfeaf2', '#b9d3e2', '#9cc3d8'] : snow ? ['#8d9196', '#767b81', '#a3a7ab'] : ['#7d7a70', '#8d8676', '#6b6a63', '#978f7d'], reeds: !snow && !sea } satisfies Look };
+  return { ground: g, edges: banksOf(s.moats ?? []), banks: moats.length ? k.done() : null, look: { tone: (p: V3) => toeShadow(p, tone(p)), mud: `#${mud.getHexString()}`, silt: s.land === 'ice' ? '#1d6f8c' : sea ? '#8a7f5c' : snow ? '#39403c' : place?.ford ? '#5f5842' : '#2f3320', stones: s.land === 'ice' ? ['#dfeaf2', '#b9d3e2', '#9cc3d8'] : snow ? ['#8d9196', '#767b81', '#a3a7ab'] : place?.ford ? ['#8b8778', '#77756c', '#9b9482', '#696861', '#8f7f69', '#a39d8c'] : ['#7d7a70', '#8d8676', '#6b6a63', '#978f7d'], reeds: !snow && !sea } satisfies Look };
 }
 /** Tall boxes become crags, low ones cut stone steps. Both keep the true outline people bump into. */
 function rocks(boxes: Box[]) {
@@ -171,6 +172,7 @@ export class World {
   private look!: Look;
   private fixedWater: Rect[] = [];
   private dug: Rect[] = [];
+  private fords: Rect[] = [];
   private bankParts: Batch[] = [];
   private bankSoil!: THREE.MeshStandardMaterial;
   private quality: WaterQuality;
@@ -413,7 +415,8 @@ export class World {
       const soil = fx.clone();
       soil.onBeforeCompile = fx.onBeforeCompile;
       soil.customProgramCacheKey = fx.customProgramCacheKey;
-      this.look = l.look; this.shore = new Shore(l.look.mud, l.look.silt, s.land === 'sea' ? { area: { x0: y.x0 - 9, x1: y.x1 + 9, z0: y.z0 - 9, z1: y.z1 + 12 }, height: (x, z) => groundHeight(s, x, z) } : undefined);
+      this.look = l.look; this.shore = new Shore(l.look.mud, l.look.silt, s.land === 'sea' ? { area: { x0: y.x0 - 9, x1: y.x1 + 9, z0: y.z0 - 9, z1: y.z1 + 12 }, height: (x, z) => groundHeight(s, x, z) } : undefined, place?.ford ? { level: waterline(s), yard: y, river: place.river!, crossings: crossings(s) } : undefined);
+      this.fords = this.shore.ford?.crossings ?? [];
       // the banks carry on the ground's own colours and grass, but round off smoothly
       const bank = this.bankSoil = fx.clone();
       bank.onBeforeCompile = fx.onBeforeCompile;
@@ -425,6 +428,7 @@ export class World {
       if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) { turfed(soil, turf); turfed(bank, turf); } });
       this.fixedWater = quays(s) ? [] : seen.moats ?? [];
       this.flood();
+      if (this.shore.ford) add(Batch.still(fordStones(this.shore.field!, this.look, this.shore.ford), { mat: fxCloth, cast: high })); // digging moves none of them
     }
     this.peaks();
     if (s.moats?.length || s.land === 'sea') { // the ice city has canals, and its bay shares their plane
@@ -487,7 +491,7 @@ export class World {
     const f = this.shore.field; if (!f || !all.length) return;
     const put = (b: Batch) => { this.common.add(b.mesh); this.bankParts.push(b); };
     put(Batch.still(bankMesh(all, f, this.look), { mat: this.bankSoil, cast: false }));
-    const stones = dressing(all, f, this.look); if (stones) put(Batch.still(stones, { mat: fxCloth, cast: this.fullFoliage }));
+    const stones = dressing(all, f, this.look, this.shore.ford); if (stones) put(Batch.still(stones, { mat: fxCloth, cast: this.fullFoliage }));
   }
   /** A tiny copy of the sky that metal can mirror. */
   bake(gl: THREE.WebGLRenderer) { const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); return t.texture; }
@@ -691,7 +695,7 @@ export class World {
     this.lastMark = marks[end-1]; mesh.count = 0;
     const m = new THREE.Matrix4();
     for (let i = Math.max(0,end-this.maxScars); i < end; i++) {
-      const { pos:[x,,z], observed } = marks[i]; if (this.dug.some(r => inRect(r, x, z, 0.3))) continue;
+      const { pos:[x,,z], observed } = marks[i]; if (this.dug.some(r => inRect(r, x, z, 0.3)) || this.fords.some(r => inRect(r, x, z, 0.3))) continue;
       const path = observed === 'path', ash = observed === 'ash', mud = observed === 'mud' || observed === 'rut';
       const radius = observed === 'rut' ? 0.6 : path ? 0.42 : ash ? 1.6 : mud ? 1.25 : 1.1;
       for (let k = 0; k < 3; k++) {
