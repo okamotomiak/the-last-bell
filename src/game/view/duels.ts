@@ -157,7 +157,7 @@ export class Duels {
       target.comes = !ready ? e : this.next.get(e.from)?.to === to ? this.next.get(e.from) : undefined;
       target.bite = bite; target.paw = bear;
       target.guard = strength;
-      target.reaction = ready ? 0 : bear ? smooth(age, -1, 4) * (1 - smooth(age, 9, 30)) : smooth(age, 0, 6) * strength;
+      target.reaction = ready ? 0 : bear ? smooth(age, -1, 4) * (1 - smooth(age, 9, 30)) : smooth(age, 0, 6) * strength * (foeOf(src) === 'zombie' && e.result === 'hit' ? .4 : 1); // the dead have hold of him
     }
     if (!target.swing && strength > target.focus) target.foe = foeOf(src);
     // In the middle of a blow nobody spins round to one behind them.

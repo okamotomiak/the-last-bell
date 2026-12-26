@@ -1,6 +1,6 @@
-// How one of the dead stands, claws, is struck and drops, played from the animated zombie (zombie-data.ts). How it walks and runs is in
+// How one of the dead stands, reaches, bites, claws, is struck and drops, played from the animated zombie (zombie-data.ts). How it walks and runs is in
 // gait.ts. Everything follows from who it is, the tick and what the battle has recorded, so a jump in the replay shows the same.
-import { CLAWS, DROPS, KNOCKED, SITS, SWAYS } from './zombie-data.ts';
+import { BITES, CLAWS, DROPS, GRABS, KNOCKED, SITS, SWAYS } from './zombie-data.ts';
 import { HP, HW, J, LA, LH, LK, OX, OZ, RA, RH, RK, TP, TY } from './people.ts';
 
 type Rows = readonly (readonly number[])[];
@@ -40,6 +40,18 @@ export function claws(p: number, right: boolean, both: boolean, own: number, sha
   const rears = seg(p, .06, .3) * (1 - seg(p, .36, .5)); m[0] += (.16 * own - .04) * rears; m[(right ? 5 : 9)] += (.7 * own - .2) * rears;
   m[0] += .36 * seg(p, 0, .1) * (1 - seg(p, .13, .32)); // it goes down a little before it comes up
   m[0] -= shallow * seg(p, .4, .56) * (1 - seg(p, .82, 1));
+  for (let c = 0; c < HIPS; c++) J[SLOTS[c]] = mix(J[SLOTS[c]], m[c], by); flat();
+}
+/** With somebody in reach both arms are out at him, pawing and closing by turns, and the head is thrust at him with the jaws first. by: how much of it shows. */
+export function gropes(seed: number, seconds: number, by: number) {
+  if (by <= 0) return; const m = moment(A, GRABS, (seconds * (.85 + .4 * (seed * 173 % 1)) / 2.4 + seed * 53.3) % 1, other(seed));
+  for (let c = 0; c < LEGS; c++) J[SLOTS[c]] = mix(J[SLOTS[c]], m[c], by);
+}
+/** The bite: hands out and on to his shoulders, a pull that brings chest to chest, and the teeth in the side of the neck at .55 of p. It worries at it and tears its head away.
+    right: which side of the neck. shallow: how much of the bow is held back, for want of room. */
+export function bites(p: number, right: boolean, own: number, shallow: number) {
+  const by = seg(p, 0, .12) * (1 - seg(p, .92, 1)), m = moment(A, BITES, p, !right), in_ = seg(p, .44, .56) * (1 - seg(p, .8, .88)), way = right ? 1 : -1;
+  m[0] -= shallow * seg(p, .3, .5) * (1 - seg(p, .8, .95)); m[3] += (.3 * own - .15) * in_; m[2] += way * (.16 * own - .06) * in_; m[1] += way * (.24 * (own * 7 % 1) - .12) * in_;
   for (let c = 0; c < HIPS; c++) J[SLOTS[c]] = mix(J[SLOTS[c]], m[c], by); flat();
 }
 /** Struck, it is knocked round like a sack on a string, and its eyes stay where they were. s: seconds since. from: 1 when the blow came from its right. */

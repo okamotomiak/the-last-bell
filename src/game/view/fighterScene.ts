@@ -23,7 +23,7 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
   else if (what === 'walk' || what === 'run') { const v = what === 'run' ? 2.6 : 1.15; put(-v * 3, 90, (t, a) => { a[0] += Math.max(0, t) * v; }); }
   else if (what === 'work' || what === 'light') { const every = EVERY[who] ?? 54, id = put(0, 0, (t, a) => { const u = t * HZ / every; if (u > 0) a[8] = (bow ? ANIM.shoot : ANIM.strike) + Math.min(.999, u % 1); }); if (what === 'light') g.notes.push({ id, tick: 0, state: 'breach', reason: 'Setting fire to it' } as Show['notes'][number]); }
   else {
-    const giant = who === 'troll', every = giant ? 92 : 54, foe = what === 'open' ? (side === 'home' ? 'axeman' : 'mason') : side === 'home' ? 'footman' : 'guard', gap = giant ? 1.5 : 1.15, blows = 4, first = 1, by = g.extra.length;
+    const giant = who === 'troll', every = giant ? 92 : 54, foe = what === 'open' ? (side === 'home' ? 'axeman' : 'mason') : side === 'home' ? 'footman' : 'guard', gap = giant ? 1.5 : who === 'zombie' ? 1 /* as near as the battle lets them come */ : 1.15, blows = 4, first = 1, by = g.extra.length;
     put(0, 0, (t, a) => { const u = (t - first) * HZ / every; if (u > 0 && u < blows) a[8] = (giant ? ANIM.sweep : ANIM.strike) + Math.min(.98, u % 1); });
     g.man(foe, side === 'home' ? 'raid' : 'home', x0, z0 + gap, 180);
     const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by, to: still + by + 1, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
