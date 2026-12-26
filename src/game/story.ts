@@ -18,7 +18,7 @@ export const RAIDERS: Record<Fighter, Who> = {
   pikeman: { name: 'Pikeman', many: 'pikemen', line: 'Levels a long pike at whatever comes head on. Two ranks stop a charge. Get beside them or shoot them.' },
   griffinKnight: { name: 'Griffin knight', many: 'griffin knights', line: 'Lands in the middle of your people and throws them flat, then spears whoever is still on the ground. Shoot it on the way in, and do not stand close together.' },
   vanguard: { name: 'Dwarven vanguard', many: 'dwarven vanguards', line: 'Fires steam cables into your giants, swings round them and takes their limbs off with two axes, or hangs on their backs until the head is off. Catch them on the ground while the boiler fills.' },
-  demolitionist: { name: 'Dwarven demolitionist', many: 'dwarven demolitionists', line: 'Swings over your engines and giants on steam cables, drops a barrel of powder and is gone before it blows up. He has only one for each wave.' },
+  demolitionist: { name: 'Dwarven demolitionist', many: 'dwarven demolitionists', line: 'Has his steam cables pull him in beside your engines and giants, sets down a barrel of powder and is gone before it blows up. He has only one for each wave.' },
   reliefCavalry: { name: 'Relief knight', many: 'relief knights', line: 'Rides in when the horn is blown, gallops into the raiders from behind, and charges them again and again.' },
   giantEagle: { name: 'Giant eagle', many: 'giant eagles', line: 'Two come at a call. They take on a wyvern together, fight a harpy, snatch a captive back or strike exposed raiders, engine crews first. They stay until the wave is over.' },
   warhorse: { name: 'Warhorse', many: 'warhorses', line: 'Carries a relief knight.' },

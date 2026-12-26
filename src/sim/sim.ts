@@ -709,6 +709,8 @@ export class Simulation {
       for (const joint of l.retainer.joints) if (joint.isValid()) this.w.removeImpulseJoint(joint, true);
     } else if (l.joint) this.w.removeImpulseJoint(l.joint, true);
   }
+  /** What never moves, for ropes that are tied to the ground or a wall. */
+  get anchorage() { return this.ground; }
   private attach(l: Link) {
     if (l.cable) {
       this.cables.add(l.cable);
