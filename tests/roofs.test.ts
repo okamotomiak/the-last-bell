@@ -1,4 +1,5 @@
 // Roofs and hoardings: how they are built, what they hold off, what breaks them, and finding the people under them.
+import { skinGeo } from '../src/game/view/roofSkins.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -116,3 +117,14 @@ test('The Long Siege: roofs come with their idea, slate with Stonecutting too', 
   known.splice(0, known.length, ...had.filter(k => k !== 'roofs')); assert.equal(build(0, false), 0, 'not known yet'); known.push('roofs'); assert.equal(build(0, false), 1); assert.ok(PRICE.roof.wood); s.free();
 });
 function canopyAt(x: number, slate: boolean, s: Scenario): Piece[] { return tries({ ...bare(), scenario: s.id }, 'roof', { x, z: 3, wall: { slate } }, s).map(g => g.piece!); }
+
+test('the painted coverings lie on the roof, face outwards and join from metre to metre', () => {
+  for (const deep of [1, 2, 3]) for (const slate of [false, true]) {
+    const [even, odd] = [false, true].map(o => skinGeo(deep, slate, o)), box = new THREE.Box3().setFromBufferAttribute(even.attributes.position as THREE.BufferAttribute);
+    assert.ok(Math.abs(box.min.x + 0.5) < 1e-6 && Math.abs(box.max.x - 0.5) < 1e-6 && box.max.z >= deep / 2 && box.max.z < deep / 2 + 0.25, `${deep} deep, slate ${slate}: ${JSON.stringify(box)}`);
+    const p = even.attributes.position, n = even.attributes.normal, at = even.index!, tri = [0, 1, 2].map(() => new THREE.Vector3()), face = new THREE.Vector3(), out = new THREE.Vector3();
+    for (let i = 0; i < at.count; i += 3) { tri.forEach((v, k) => v.fromBufferAttribute(p, at.getX(i + k))); face.subVectors(tri[1], tri[0]).cross(tri[2].clone().sub(tri[0])); assert.ok(face.dot(out.fromBufferAttribute(n, at.getX(i))) > 0, 'a face looks inwards'); }
+    const edge = (g: typeof even, x: number) => { const q = g.attributes.position, t = g.attributes.uv, all: string[] = []; for (let i = 0; i < q.count; i++) if (Math.abs(q.getX(i) - x) < 1e-6) all.push([q.getY(i), q.getZ(i), (((t.getX(i) + 1e-6) % 1) + 1) % 1, t.getY(i)].map(v => v.toFixed(3)).join()); return all.sort(); };
+    assert.deepEqual(edge(even, 0.5), edge(odd, -0.5)); assert.deepEqual(edge(odd, 0.5), edge(even, -0.5));
+  }
+});
