@@ -130,7 +130,7 @@ function belfry(k: Kit, x: number, z: number, w: number, h: number, cols: readon
 /** Kingsbell from outside its wall, the way the films show it: towers with slate roofs, the town climbing behind and the keep over it all. */
 function city(line: number, high: number, o: { lit: boolean; keep?: boolean; belfry?: boolean; flag: string }): Pick<Place, 'solids' | 'homes' | 'build'> {
   const walls = SIDES.map((i) => box(i * 24, line, 28, 1.9, high)), solids = walls.map((b) => foot(b, 1)), towers: [number, number][] = [];
-  for (const i of SIDES) for (const x of [11.4, 20.4, 30.4]) { towers.push([i * x, line]); solids.push({ x0: i * x - 2.2, x1: i * x + 2.2, z0: line - 2.2, z1: line + 2.2, top: high + 7 }); }
+  for (const i of SIDES) for (const x of [12.4, 20.4, 30.4]) { towers.push([i * x, line]); solids.push({ x0: i * x - 2.2, x1: i * x + 2.2, z0: line - 2.2, z1: line + 2.2, top: high + 7 }); }
   const homes: Box[] = []; for (let r = 0; r < 4; r++) for (let i = 0; i < 9; i++) { const n = r * 9 + i, x = (i - 4) * 6.6 + (r % 2) * 3.1 + (hash(n, 1) - 0.5) * 1.4, z = -14.6 - r * 5.6 - hash(n, 2) * 1.2; if (r > 1 && ((o.keep && Math.abs(x - 7) < 8) || (o.belfry && Math.abs(x + 6) < 6))) continue; homes.push(box(x, z, 3.3 + hash(n, 3) * 1.3, 3 + hash(n, 4), 2.9 + hash(n, 5) * 1.5 + r * 0.9, 0, pick([SLATE, '#5b4038', '#6f4a3a', '#4b5561'], n))); }
   solids.push(...homes.map((b) => foot(b, 2.6)));
   if (o.keep) solids.push({ x0: 1, x1: 13, z0: -40, z1: -28, top: 24 }); if (o.belfry) solids.push({ x0: -9.4, x1: -2.6, z0: -33.4, z1: -26.6, top: 26 });

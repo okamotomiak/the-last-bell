@@ -49,10 +49,11 @@ export function reliefMesh(name: Stone, coarse = false, platform = false) {
         edge.push(index);
         joins.set(key, edge);
         // Preserve the playable surface. Only the apron below the lip follows
-        // the photo scan. The upper ring rounds off over the outermost few cm.
+        // the photo scan, and never past the box, or walls built against it would
+        // vanish into it. The upper ring rounds off over the outermost few cm.
         if (platform) {
           const corner = Math.pow(Math.abs(x * z), 6);
-          const fit = 1 - corner * 0.043 - (1 - d) * (0.019 + 0.23 * (1 - y * y)) + 0.035 * (1 - y);
+          const fit = 1 - corner * 0.043 - (1 - d) * (0.019 + 0.23 * (1 - y * y));
           const edge = Math.max(Math.abs(x), Math.abs(z));
           const lip = y === 1 && edge === 1 ? 0.014 + 0.031 * (1 - d) + 0.025 * corner : 0;
           // Keep the penultimate row level even where the side scan recedes.

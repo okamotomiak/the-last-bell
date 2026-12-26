@@ -15,13 +15,16 @@ export interface Tones { rock: string; warm: string; grass: string; soil: string
 export const GORGE: Tones = { rock: '#7f7d76', warm: '#96897a', grass: '#657b4b', soil: '#8d8262' };
 export const SHORE: Tones = { rock: '#a3967e', warm: '#bba987', grass: '#968a6e', soil: '#8a7f6a' };
 
-/** How far the rock stands out from its box, `u` metres along the side and at height y. Never behind the box, so a wall that ends here meets rock. */
+/**
+ * How far the rock is cut back from its box, `u` metres along the side and at height y: 0 or less, never more. The box is what the
+ * battle and the building rules know, so rock drawn past it would swallow whatever is built against it.
+ */
 function relief(t: Box, u: number, y: number, seed: number) {
-  const tall = 2 * t.h[1], up = (y - t.c[1] + t.h[1]) / tall, size = Math.min(1, tall / 3.4);
-  // blocks split by upright cracks and level beds, each pushed out by its own amount
+  const tall = 2 * t.h[1], up = (y - t.c[1] + t.h[1]) / tall, size = Math.min(1, tall / 3.4, Math.min(t.h[0], t.h[2]) / 0.9);
+  // blocks split by upright cracks and level beds, each cut back by its own amount, and least at the foot
   const column = Math.floor(u / 1.25 + 0.7 * noise(y * 0.5, u * 0.2, seed)), bed = Math.floor(y / 0.95 + 3 * hash(column, seed));
   const block = hash(column + seed * 13, bed) * 0.24, rough = noise(u * 1.4, y * 1.4, seed + 3) * 0.16;
-  return size * (block + rough + 0.42 * (1 - up) ** 2) * (1 - 0.75 * smooth(0.86, 1, up));
+  return -size * (block + rough) * (1 - 0.6 * clamp(1 - up, 0, 1) ** 2) * (1 - 0.75 * smooth(0.86, 1, up));
 }
 const seedOf = (t: Box) => Math.round(Math.abs(t.c[0] * 7 + t.c[2] * 3)) % 40;
 

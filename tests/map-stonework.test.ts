@@ -5,6 +5,8 @@ import { CastleView, archStones, stairStones } from '../src/game/view/castle.ts'
 import { cragFront, crags } from '../src/game/view/crags.ts';
 import { FORTS } from '../src/sim/challenges/castles.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { GROUNDS } from '../src/sim/survivalMaps.ts';
+import { LONG } from '../src/sim/village.ts';
 import { bays } from '../src/sim/masonry.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
 
@@ -43,16 +45,16 @@ for (const [id, s] of Object.entries(FORTS)) {
   });
 }
 
-test('crags keep a level top and stand no further back than the rock people bump into', () => {
-  for (const s of Object.values(SCENARIOS)) for (const t of s.terrain.filter(b => !b.as && b.h[1] >= 0.5)) {
+test('crags keep a level top and fill the rock people bump into without standing out past it', () => {
+  for (const land of [...[...Object.values(SCENARIOS), ...Object.values(FORTS), LONG].map(s => s.terrain), ...GROUNDS.map(g => g.terrain())]) for (const t of land.filter(b => !b.as && b.h[1] >= 0.5)) {
     const g = crags([t]), p = g.attributes.position, [a, b, d] = t.h, top = t.c[1] + b;
     for (let i = 0; i < p.count; i++) {
       const x = Math.abs(p.getX(i) - t.c[0]) / a, y = p.getY(i), z = Math.abs(p.getZ(i) - t.c[2]) / d;
       assert.ok(Number.isFinite(x + y + z) && y <= top + 1e-4);
       if (x < 0.99 && z < 0.7 && y > top - 1e-4) assert.ok(Math.abs(y - top) < 1e-4);
-      assert.ok(Math.max((x - 1) * a, (z - 1) * d) < 0.95, 'and does not spill over the field');
+      assert.ok(Math.max((x - 1) * a, (z - 1) * d) < 0.01, 'nothing built against it ends up inside the picture of it');
     }
-    assert.ok(cragFront(t)(t.c[0], t.c[1]) >= t.c[2] + d);
+    const gap = t.c[2] + d - cragFront(t)(t.c[0], t.c[1]); assert.ok(gap < 0.4, `a wall that ends here still meets rock: ${gap}`);
     g.dispose();
   }
 });
