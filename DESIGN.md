@@ -90,6 +90,14 @@ Engines come first. With none it can get at, a wyvern looks at who holds a pike 
 - Fewer, no room, or still resting: it lands beside or behind them, never where two pikes point. After 10 s of finding no such place it goes through even one, and after 20 s through pikes too, and pays for it.
 - On the ground, once two set pikes cover it, it gets in a bite or so and is off again.
 
+### Relief knights (`charge` in saddle.ts)
+They look for raiders themselves and charge over and over (`CHARGE`). `mem.leg` says what a knight is doing: `charge`, `through` (on past the one he hit, trampling), `clear` (off to where the next run starts, and turning there) or `press` (hemmed in).
+- `runUp` picks the next start: 5.5 to 13 m of straight open ground, more people behind the first, not at pikes, over known traps or where another knight is heading. With no such place they close in and fight from the saddle.
+- At least 7 s from one blow to the next, 4 s after a run that was stopped. A lance does 3 and breaks two times in five; then it is the sword, which does 2. The `slam` event says which in `lance`, and lance.ts draws from that whether he still has it. While he strikes with the sword the whole lance stands in its rest at the stirrup.
+- Hemmed in means nobody could ride out: `gap` wants three sixteenths of the circle side by side clear of people and walls. They fight until there is one.
+- A raider within 3 m of the bell comes first: the three nearest knights go for him without a run-up. Nobody gallops there.
+`tests/relief-castle.lab.ts` plays the same hard waves against four castles with one horn.
+
 ### Who leads them (`commander.ts`)
 Scouts look at the castle when a raid ends; the commander scores everything they could bring against it and spends the wave's allowance, never more. `styleOf` says who leads: engineer, rider and butcher lean towards their favourites. **pair** (about three in ten, never the first, never two in a row) puts nine tenths of the money on two kinds that make up for each other's weakness (`DUOS`: shield bearers and axemen, sappers and footmen, trolls and bowmen, wargs and harpies) from wave `DUO_FROM` on, without a Dornak or golems. They choose the two that suit the castle, and after a clear loss (`Intel.sent.harm` under `POOR`) the other two. The player is told only that they trust two kinds of fighter. `fit` in `DUOS` is set from `tests/duo.lab.ts`.
 

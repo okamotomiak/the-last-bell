@@ -676,8 +676,8 @@ const helper = (k: RaiderType, more: Fact[], t: Text) => add('people', k, RAIDER
 const calling = (who: 'horn' | 'eagle'): Fact[] => [['In Survival', `${price(CALLS[who].price)}, for one battle`], ['In the Long Siege', `${priceText(HELP[who].price)}, again after ${HELP[who].rest} s`]];
 helper('reliefCavalry', calling('horn'), {
   what: 'Blow the horn, and six knights gallop in from behind the raiders.',
-  how: ['Each knight makes one charge with the lance. After that they draw swords and stay to fight.', 'They start far outside the field, so they arrive at full speed. The lance throws its man and knocks down those beside him.', 'They always come from behind the raiders, never inside your walls. If the way in there is blocked, or no raider can be reached on horseback, nobody comes and the horn is not used up.'],
-  steps: ['Buy a relief horn before a wave in Survival. In The Long Siege, research Knights.', 'Keep the open end of the field clear.', 'Wait until the raiders are bunched up in front of your wall, then press Blow the horn.'],
+  how: ['They look for raiders on their own and charge again and again, at least seven seconds from one blow to the next. After each charge they ride on through, get clear and turn round.', 'Two lances in five break on the man they hit. A knight whose lance has broken keeps charging with the sword, which hurts a little less.', 'If raiders close in all round a knight, he fights where he is until there is a gap to ride out through. When a raider reaches your bell, the nearest three knights go for him first.', 'They start far outside the field, so they arrive at full speed. The lance throws its man and knocks down those beside him.', 'They always come from behind the raiders, never inside your walls. If the way in there is blocked, or no raider can be reached on horseback, nobody comes and the horn is not used up.'],
+  steps: ['Buy a relief horn before a wave in Survival. In The Long Siege, research Knights.', 'Keep the open end of the field clear. The more open ground they have, the more they can charge.', 'Wait until the raiders are bunched up in front of your wall, then press Blow the horn.'],
   good: ['A crowd in the open', 'Engines with their crews'], bad: ['Pits and walls in their path', 'Pikes, and a narrow lane'], also: ['knight', 'warhorse', 'captain'],
   know: { text: 'Vienna was saved by riders in 1683. About 18,000 horsemen came down the hills at once, the largest cavalry charge in history.', source: 'Wikipedia, Battle of Vienna', url: 'https://en.wikipedia.org/wiki/Battle_of_Vienna' },
 });
@@ -691,7 +691,7 @@ helper('giantEagle', calling('eagle'), {
 helper('warhorse', [['Carries', 'A relief knight']], {
   what: 'The grey horse under a relief knight. It is trained to run at people.',
   how: ['It gathers speed over open ground and hits hardest at a gallop.', 'If its knight falls it carries on for a bit and then leaves. If the horse falls, the knight gets up and fights on foot.'],
-  steps: ['It comes galloping from beyond the field.', 'It charges once.', 'It stands and turns on the spot while the knight fights.'],
+  steps: ['It comes galloping from beyond the field.', 'It rides through the raiders and out the other side.', 'It turns round and does it again, as long as there is room.'],
   good: ['Open ground'], bad: ['Pikes', 'Pits, snares and spikes'], also: ['reliefCavalry', 'pikeman', 'pit'],
   know: { text: 'Knights did not ride giants. The Museum of London looked at bones, pictures and old texts, and most warhorses turned out to be 14 to 15 hands high, the size of a large pony.', source: 'Wikipedia, Destrier', url: 'https://en.wikipedia.org/wiki/Destrier' },
 });

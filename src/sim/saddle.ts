@@ -9,6 +9,7 @@ import { land } from './irregulars.ts';
 import { bowl, beneath, flatten, type Blow } from './slam.ts';
 import { sight } from './raiders.ts';
 import { called } from './duty.ts';
+import { pointed } from './pikes.ts';
 import { able, type Person, type Units } from './units.ts';
 
 export const MOUNTS = { mountedArcher: 'bayHorse', reliefCavalry: 'warhorse', griffinKnight: 'griffin' } as const;
@@ -58,6 +59,8 @@ function mount(us: Units, m: Person) {
 }
 /** Nobody rides flat out into their own bell. */
 const shy = (us: Units, o: Person) => { const B = us.sim.s.bell; return Math.hypot(o.x - B[0], o.z - B[2]) < 3; };
+/** They pull up in time when the way they are going leads into their own bell. */
+function reins(us: Units, m: Person) { const B = us.sim.s.bell, dx = B[0] - m.x, dz = B[2] - m.z, d = Math.hypot(dx, dz), hs = Math.hypot(m.vx, m.vz); if (d > 7.5 || hs < 1) return; const on = (dx * m.vx + dz * m.vz) / hs, off = Math.abs(dx * m.vz - dz * m.vx) / hs; if (on > 0 && off < 1.9) m.slow = Math.min(m.slow, d < 3.5 ? .5 : 1); }
 /** A blow from the saddle at whoever is beside the horse. */
 function hack(us: Units, u: Person, m: Person): boolean {
   const f = us.foe(u, 2.05, o => o.state !== 'retreat' && !isMount(o.type)); if (!f) return false; u.face = us.at(f); u.yaw += wrap(Math.atan2(f.x - u.x, f.z - u.z) - u.yaw) * .14; us.note(u, 'fight', `Fighting ${us.name(f)} from the saddle`);
@@ -84,26 +87,83 @@ function skirmish(us: Units, u: Person, m: Person) {
 }
 
 // ---- the relief knights ----
+/** One charge after another. `every` is the least time from one blow to the next, and `again` the wait after a run that came to nothing; `breaks` is the chance that a lance breaks on
+ *  the man it hits. What a lance does, and what a sword does once it is broken. `runs` is how far off they would like to start, the farthest first, and `patience` how long a run may take. */
+export const CHARGE = { every: 7 * HZ, again: 4 * HZ, breaks: .4, lance: 3, sword: 2, runs: [13, 10, 7.5, 5.5], patience: 9 * HZ, /** how near somebody has to be to be in the way */ close: 2.6, /** sixteenths of a circle side by side that a horse gets out through */ gap: 3 } as const;
+/** Somebody a horse can be ridden at: a rider only once nobody is left on foot, and nobody who sits up on a tower or in the air. */
+function quarries(us: Units, u: Person, all: Person[]) { const foot = all.filter(o => !o.mem.ride); return foot.length ? foot : all.filter(o => o.mem.ride !== 'air' && us.feet(o) - us.sim.floor(o.x, o.z) < 1.3); }
+/** Which sixteenths of the circle round the horse are open: ground to ride on, and nobody standing there. */
+function ways(us: Units, m: Person, all: Person[]): boolean[] {
+  const n = us.sim.nav, here = n.node(m.x, m.z, us.feet(m)), near = all.filter(o => far(o, m) < CHARGE.close && Math.abs(us.feet(o) - us.feet(m)) < 1.4);
+  return Array.from({ length: 16 }, (_, k) => { const x = Math.sin(k * Math.PI / 8), z = Math.cos(k * Math.PI / 8), c = n.node(m.x + x * 2.5, m.z + z * 2.5, us.feet(m)); if (here >= 0 && (c < 0 || !n.clear(here, c, m.size))) return false; return !near.some(o => { const dx = o.x - m.x, dz = o.z - m.z, s = dx * x + dz * z; return s > 0 && Math.abs(dx * z - dz * x) < o.r + .45; }); });
+}
+/** The middle of the widest gap in the ring round them, or null while there is none a horse gets through. */
+function gap(us: Units, m: Person, all: Person[]): number | null {
+  const open = ways(us, m, all); if (open.every(Boolean)) return m.yaw; let most = 0, at = 0; for (let k = 0; k < 16; k++) if (open[k] && !open[(k + 15) % 16]) { let l = 0; while (open[(k + l) % 16]) l++; if (l > most) { most = l; at = k + (l - 1) / 2; } } return most >= CHARGE.gap ? at * Math.PI / 8 : null;
+}
+/** Where to start the next run from: a straight clear way to somebody, with others behind him, away from pikes, traps and the other knights. */
+function runUp(us: Units, u: Person, m: Person, all: Person[]): { x: number; z: number; on: Person } | null {
+  const S = us.sim, n = S.nav, comp = us.war.at(m), mates = us.list.filter(o => o !== u && o.type === u.type && able(o) && o.mem.rx != null); let best = -1e9, out: { x: number; z: number; on: Person } | null = null;
+  for (const o of quarries(us, u, all).sort((a, b) => far(a, m) - far(b, m)).slice(0, 5)) {
+    const c = n.node(o.x, o.z, us.feet(o)); if (c < 0 || shy(us, o)) continue; const shared = mates.filter(k => k.mem.foe === o.id).length;
+    for (let k = 0; k < 16; k++) { const dx = Math.sin(k * Math.PI / 8), dz = Math.cos(k * Math.PI / 8); for (const r of CHARGE.runs) {
+      const x = o.x + dx * r, z = o.z + dz * r, from = n.node(x, z, us.feet(o)); if (from < 0 || n.blocked[m.size][from] || us.war.comp[from] !== comp || !n.clear(from, c, m.size)) continue;
+      if (mates.some(q => Math.hypot(+q.mem.rx! - x, +q.mem.rz! - z) < 2.4) || all.some(q => Math.hypot(q.x - x, q.z - z) < 3.5)) continue; let row = 0, fear = 0;
+      for (const q of all) { const s = (o.x - q.x) * dx + (o.z - q.z) * dz; if (s > -1 && s < 5 && Math.abs((q.x - o.x) * dz - (q.z - o.z) * dx) < 1.2) row++; } for (let s = 0; s < r; s += .8) { const d = n.cell(o.x + dx * s, o.z + dz * s); if (d >= 0) fear = Math.max(fear, n.homeDanger[d]); }
+      const pikes = pointed(us, m.side, o.x + dx * 2, o.z + dz * 2, us.feet(o)), s = Math.min(row, 4) * 1.5 + r * .35 - Math.hypot(x - m.x, z - m.z) * .3 - far(o, m) * .15 - shared * 2 - pikes * 4 - Math.min(fear, 20) * .3 + +(isBow(o.type) || !!o.engine) * 2; if (s > best) { best = s; out = { x, z, on: o }; } break;
+    } }
+  }
+  return out;
+}
+/** Nothing between here and there, and no trap known of: a horse can go straight at it rather than from cell to cell. */
+function open(us: Units, m: Person, x: number, z: number) { const n = us.sim.nav, a = n.node(m.x, m.z, us.feet(m)), b = n.node(x, z, us.feet(m)); if (a < 0 || b < 0 || !n.clear(a, b, m.size)) return false; for (let k = 0; k <= 1; k += .1) { const c = n.cell(m.x + (x - m.x) * k, m.z + (z - m.z) * k); if (c >= 0 && n.homeDanger[c] > 3) return false; } return true; }
+/** Whoever the horse runs into is thrown; somebody in a saddle only takes the blow. */
+const rams = (us: Units, u: Person, m: Person, o: Person, harm: number, why: string) => o.mem.ride ? us.hurt(o, harm, u.id, why, 'cut') : bowl(us, u, m, o, harm, why);
+/** Rides at them, on through them, clear of them, and round for the next run. Whoever is hemmed in fights where they stand until there is a gap to ride out through. */
 function charge(us: Units, u: Person, m: Person) {
-  const S = us.sim, t = S.tick, w = u.mem, Y = S.s.yard; w.born ??= t; m.mem.out = 0; const all = enemies(us, u), rest = us.list.filter(o => o !== m && isMount(o.type) && o.side === m.side && able(o)), taken = (o: Person) => far(o, u) + 2 * us.list.filter(k => k !== u && k.type === u.type && able(k) && k.mem.foe === o.id).length, near = all.filter(o => !o.mem.ride).sort((a, b) => taken(a) - taken(b))[0]; w.foe = near?.id ?? null;
-  if (!near) { w.quiet ??= t; if (+w.sz! > Y.z1 && !w.in) { const z = Math.min(S.s.entry.z0 - 3, Y.z1 - 4); if (m.z < z + 1 || t - Number(w.born) > 14 * HZ) w.in = 1; send(us, m, m.x, z, .8, 'Riding in'); us.note(u, 'sally', 'Riding in'); m.slow = GALLOP * .7; }
+  const S = us.sim, t = S.tick, w = u.mem, Y = S.s.yard; w.born ??= t; m.mem.out = 0; const all = enemies(us, u), comp = us.war.at(m), rest = us.list.filter(o => o !== m && isMount(o.type) && o.side === m.side && able(o));
+  // whoever can be got at before anyone who cannot, and not all at the same one
+  const taken = (o: Person) => far(o, u) + 2 * us.list.filter(k => k !== u && k.type === u.type && able(k) && k.mem.foe === o.id).length + (S.nav.cell(m.x, m.z) >= 0 && S.nav.cell(o.x, o.z) >= 0 && us.war.ground(o.x, o.z, us.feet(o)) !== comp ? 60 : 0), prey = quarries(us, u, all);
+  // somebody at the bell cannot wait for a run-up: the three nearest go for him where he stands, and stay on him
+  const thief = prey.filter(o => shy(us, o) && taken(o) < 60).sort((a, b) => far(a, m) - far(b, m))[0], saves = thief && us.list.filter(k => k !== u && k.type === u.type && able(k) && far(k, thief) < far(u, thief)).length < 3, held = w.leg === 'charge' && w.on ? prey.find(o => o.id === w.on) : undefined /* once they are on their way they do not change their mind */, near = saves ? thief : held ?? prey.map(o => [o, taken(o)] as const).sort((a, b) => a[1] - b[1])[0]?.[0]; w.foe = near?.id ?? null;
+  if (!near) { w.quiet ??= t; w.leg = w.leg ? 'clear' : null; w.rx = null; if (+w.sz! > Y.z1 && !w.in) { const z = Math.min(S.s.entry.z0 - 3, Y.z1 - 4); if (m.z < z + 1 || t - Number(w.born) > 14 * HZ) w.in = 1; send(us, m, m.x, z, .8, 'Riding in'); us.note(u, 'sally', 'Riding in'); m.slow = GALLOP * .7; }
     else if (w.called && t - Number(w.quiet) > RELIEF.stays && t > us.lastArrival) { send(us, m, +w.sx!, Math.min(+w.sz!, Y.z1 - .9), .8, 'Riding off'); m.mem.out = +(+w.sz! > Y.z1 && m.z > Y.z1 - 2.4); us.note(u, 'return', 'Riding off'); if (Math.hypot(m.x - +w.sx!, m.z - +w.sz!) < 1.6 || t - Number(w.quiet) > RELIEF.stays * 4) S.later(() => { S.remove(u.b); S.remove(m.b); }); } else { halt(us, m); us.note(u, 'guard', 'Waiting for more'); } u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .1; return; }
-  w.quiet = null; w.in = 1; const d = far(near, m), hs = Math.hypot(m.vx, m.vz);
-  if (!w.spent) {
-    // one run with the lance, along the line they came in on. Anything that takes the speed out of it breaks it
-    u.pose = SEATED.lance; u.poseT = clamp(1 - (d - 2) / 7, 0, .99); u.yaw += wrap(m.yaw - u.yaw) * .2; us.note(u, 'sally', 'Charging'); send(us, m, near.x + (near.x - m.x) / Math.max(d, .1) * 1.5, near.z + (near.z - m.z) / Math.max(d, .1) * 1.5, .3, 'Charging'); m.slow = shy(us, near) ? 1 : GALLOP;
-    if (hs > 2.6) w.fast = 1; const hit = all.find(o => !o.mem.ride && far(o, m) < 1.75 && Math.abs(us.feet(o) - us.feet(m)) < .8 && Math.abs(wrap(Math.atan2(o.x - m.x, o.z - m.z) - m.yaw)) < .8);
-    if (hit && hs > 2.4) { w.spent = 1; w.wheel = t + 50; const fast = clamp((hs - 2.4) / 6, 0, 1), near = all.filter(o => o !== hit && !o.mem.ride && far(o, hit) < 1 + .8 * fast && Math.abs(us.feet(o) - us.feet(m)) < .8).sort((a, b) => far(a, hit) - far(b, hit)).slice(0, 2);
-      S.emit('slam', u.id, `${label(u.id)} drove a lance home`, us.at(hit), { power: .3 + .4 * fast, other: hit.id }); bowl(us, u, m, hit, 3, 'Run down by a lance'); if (hs > 4) for (const o of near) bowl(us, u, m, o, 1, 'Bowled over by the charge');
+  w.quiet = null; w.in = 1; const d = far(near, m), hs = Math.hypot(m.vx, m.vz), leg = (to: string) => { w.leg = to; w.since = t; w.rx = w.way = null; }; if (!w.leg) { leg('charge'); w.fast = 0; w.on = null; }
+  const level = (o: Person) => Math.abs(us.feet((o.mem.ride && us.find(o.mem.ride as string)) || o) - us.feet(m)) < .8;
+  if (w.leg === 'charge') {
+    // with the lance down, or with the sword once that is gone, in a straight line. Anything that takes the speed out of it spoils it
+    if (w.sword) { u.pose = d < 6 ? ANIM.strike : SEATED.ride; u.poseT = clamp(.55 - (d - 1.6) / 9, .06, .54); } else { u.pose = SEATED.lance; u.poseT = clamp(1 - (d - 2) / 7, 0, .99); }
+    u.yaw += wrap(m.yaw - u.yaw) * .2; us.note(u, 'sally', 'Charging'); if (d < 9) w.on ??= near.id; const soon = Math.min(1, d / 9), dx = near.x + near.vx * soon - m.x, dz = near.z + near.vz * soon - m.z, by = Math.abs(wrap(Math.atan2(dx, dz) - m.yaw)); send(us, m, m.x + dx * (1 + 1.5 / Math.max(d, .1)), m.z + dz * (1 + 1.5 / Math.max(d, .1)), .3, 'Charging'); m.slow = shy(us, near) ? 1 : GALLOP; if (open(us, m, m.x + dx, m.z + dz)) { m.mem.ax = m.x + dx; m.mem.az = m.z + dz; m.mem.aims = t; }
+    if (hs > 2.6) w.fast = 1; const hit = all.filter(o => far(o, m) < 1.75 && level(o) && Math.abs(wrap(Math.atan2(o.x - m.x, o.z - m.z) - m.yaw)) < .8).sort((a, b) => far(a, m) - far(b, m))[0];
+    if (hit && hs > 2.4) {
+      leg('through'); w.wheel = t + 50; w.next = t + CHARGE.every; const fast = clamp((hs - 2.4) / 6, 0, 1), beside = all.filter(o => o !== hit && !o.mem.ride && far(o, hit) < 1 + .8 * fast && level(o)).sort((a, b) => far(a, hit) - far(b, hit)).slice(0, 2);
+      const lance = w.sword ? 'gone' : S.rand(t, u.i + 137) < CHARGE.breaks ? 'broke' : 'whole', what = w.sword ? 'rode them down, sword in hand' : lance === 'broke' ? 'drove a lance home, and it broke' : 'drove a lance home'; w.cut = +(lance === 'gone'); w.sword = +(lance !== 'whole');
+      S.emit('slam', u.id, `${label(u.id)} ${what}`, us.at(hit), { power: .3 + .4 * fast, other: hit.id, lance }); rams(us, u, m, hit, lance === 'gone' ? CHARGE.sword : CHARGE.lance, lance === 'gone' ? 'Cut down at the gallop' : 'Run down by a lance'); if (hs > 4) for (const o of beside) bowl(us, u, m, o, 1, 'Bowled over by the charge');
       // and on through them, as far as there is ground to ride on
-      const n = S.nav, fx = m.vx / hs, fz = m.vz / hs, B = S.s.bell; for (const r of [7, 5, 3]) { const x = m.x + fx * r, z = m.z + fz * r, c = n.cell(x, z); if (c >= 0 && !n.blocked[m.size][c] && Math.hypot(x - B[0], z - B[2]) > 3) { send(us, m, x, z, .6, 'Riding through'); break; } } }
-    else if ((w.fast && hs < 1) || t - Number(w.born) > 14 * HZ || (hit && hs <= 2.4)) { w.spent = 2; us.note(u, 'fight', 'The charge is broken'); }
+      const n = S.nav, fx = m.vx / hs, fz = m.vz / hs, B = S.s.bell; for (const r of [7, 5, 3]) { const x = m.x + fx * r, z = m.z + fz * r, c = n.cell(x, z); if (c >= 0 && !n.blocked[m.size][c] && [.3, .6, 1].every(k => Math.hypot(m.x + fx * r * k - B[0], m.z + fz * r * k - B[2]) > 3)) { send(us, m, x, z, .6, 'Riding through'); break; } }
+    } else if (w.fast && d < 6 && by > 1.3) { leg('clear'); w.next = t + HZ; } // he has got out of the way
+    else if ((w.fast && hs < 1) || t - Number(w.since) > (w.next ? CHARGE.patience : 14 * HZ) || (hit && hs <= 2.4)) { leg(d < CHARGE.close + 1 ? 'press' : 'clear'); w.next = t + CHARGE.again; us.note(u, 'fight', 'The charge is broken'); }
     return;
   }
+  if (w.leg === 'through') {
+    if (t < Number(w.wheel)) { const k = .55 + (t - Number(w.since)) / 62; if (w.cut && k < 1) { u.pose = ANIM.strike; u.poseT = k; } else u.pose = SEATED.ride; m.slow = GALLOP * .8; if (hs > 4) for (const o of all) if (!o.mem.ride && far(o, m) < 1.1 && level(o) && (o.x - m.x) * m.vx + (o.z - m.z) * m.vz > 0) bowl(us, u, m, o, 1, 'Trampled by a warhorse'); return; }
+    leg('clear');
+  }
   // two horses do not fit in one place: whoever is behind goes round
-  const jam = rest.some(o => far(o, m) < 1.9 && far(o, near) < d), k = jam ? (u.i % 2 ? 2.4 : -2.4) / Math.max(d, .1) : 0, gx = near.x + (near.z - m.z) * k, gz = near.z - (near.x - m.x) * k;
-  if (t < Number(w.wheel ?? 0)) { u.pose = SEATED.ride; m.slow = GALLOP * .8; if (hs > 4) for (const o of all) if (!o.mem.ride && far(o, m) < 1.1 && Math.abs(us.feet(o) - us.feet(m)) < .8 && (o.x - m.x) * m.vx + (o.z - m.z) * m.vz > 0) bowl(us, u, m, o, 1, 'Trampled by a warhorse'); return; } if (hack(us, u, m)) { if (d < 1.75) halt(us, m); else send(us, m, gx, gz, 1, 'Closing in'); m.slow = .5; return; }
-  u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .12; us.note(u, 'sally', `Riding at ${us.name(near)}`); send(us, m, gx, gz, 1, 'Closing in'); m.slow = shy(us, near) ? .4 : d < 4 ? .55 : .8;
+  const close = () => { const jam = rest.some(o => far(o, m) < 1.9 && far(o, near) < d), k = jam ? (u.i % 2 ? 2.4 : -2.4) / Math.max(d, .1) : 0, gx = near.x + (near.z - m.z) * k, gz = near.z - (near.x - m.x) * k; if (hack(us, u, m)) { if (d < 1.75) halt(us, m); else send(us, m, gx, gz, 1, 'Closing in'); m.slow = .5; return; } u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .12; us.note(u, 'sally', `Riding at ${us.name(near)}`); send(us, m, gx, gz, 1, 'Closing in'); m.slow = shy(us, near) ? .4 : d < 4 ? .55 : .8; };
+  if (saves && w.leg !== 'press') leg('press');
+  if (w.leg === 'press') { // hemmed in: they fight, and look for a gap
+    if (!saves && t - Number(w.since) > HZ && (t + u.i) % 10 === 0) { const way = gap(us, m, all); if (way !== null && runUp(us, u, m, all)) { leg('clear'); w.way = way; } }
+    close(); return;
+  }
+  // clear of them, to where the next run starts
+  if ((t + u.i) % (w.rx == null ? 12 : 45) === 0 || w.rx == null && t - Number(w.since) < 2) { const on = w.rx != null ? us.find(w.on as string) : undefined, at = on && able(on) && Math.hypot(on.x - +w.rx!, on.z - +w.rz!) > 5 && Math.hypot(on.x - +w.rx!, on.z - +w.rz!) < 15 && !all.some(o => Math.hypot(o.x - +w.rx!, o.z - +w.rz!) < 3) ? null : runUp(us, u, m, all); if (at) { w.rx = at.x; w.rz = at.z; w.on = at.on.id; w.ready = 0; } else if (!on || !able(on)) w.rx = null; }
+  if (w.rx == null) { close(); return; } // no room for a run anywhere: they go at them as they are
+  if (hs < 1 && t - Number(w.since) > HZ / 2 && all.some(o => far(o, m) < CHARGE.close && level(o)) && gap(us, m, all) === null) { leg('press'); return close(); }
+  const off = Math.hypot(+w.rx - m.x, +w.rz! - m.z), at = us.find(w.on as string) ?? near; if (off < 1.4) w.ready = 1;
+  if (!w.ready) { const out = w.way != null && t - Number(w.since) < .7 * HZ; if (out) send(us, m, m.x + Math.sin(+w.way!) * 3, m.z + Math.cos(+w.way!) * 3, .3, 'Breaking out'); else send(us, m, +w.rx, +w.rz!, .6, 'Riding clear'); if (!hack(us, u, m)) { u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .14; } us.note(u, 'sally', out ? 'Breaking out' : 'Riding clear for another charge'); m.slow = GALLOP * .75; }
+  else { halt(us, m); const by = wrap(Math.atan2(at.x - m.x, at.z - m.z) - m.yaw); m.yaw = wrap(m.yaw + clamp(by, -.045, .045)); if (!hack(us, u, m)) { u.pose = SEATED.ride; u.yaw += wrap(m.yaw - u.yaw) * .14; } us.note(u, 'sally', 'Turning for another charge');
+    if (Math.abs(by) < .25 && (t >= Number(w.next ?? 0) - 1.5 * HZ || d < 4.5 && t >= Number(w.next ?? 0) - 5 * HZ)) { leg('charge'); w.fast = 0; w.next ??= t; } else if (d < CHARGE.close) leg('clear'); }
 }
 
 // ---- the griffin knight ----
@@ -192,7 +252,7 @@ function reaches(us: Units, u: Person) { if (u.side === 'raid') return () => tru
 /** True for a mount, and for anyone in a saddle. */
 export function mounted(us: Units, u: Person): boolean {
   if (isMount(u.type)) { mount(us, u); return true; } const m = mountOf(us, u); if (!m) return false; u.pose = 0; u.poseT = 0; if (m.b.gone || !able(m)) return true;
-  if (u.type === 'mountedArcher') skirmish(us, u, m); else if (u.type === 'reliefCavalry') charge(us, u, m); else griffin(us, u, m); return true;
+  if (u.type === 'mountedArcher') skirmish(us, u, m); else if (u.type === 'reliefCavalry') { charge(us, u, m); reins(us, m); } else griffin(us, u, m); return true;
 }
 
 // ---- calls for help ----
