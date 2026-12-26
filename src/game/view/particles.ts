@@ -40,7 +40,7 @@ const dry = (f: Fate | undefined, w: Wound) => w.part === 'head' && closed(f);
 const falling = (f: Loss | Fate): Fate | undefined => 'held' in f ? f.drop : f;
 /** The great beasts: they tear at each other, and that is bloodier than a blade. */
 const FLYERS = new Set(['giantEagle', 'wyvern', 'harpy']), great = (b?: BodyMeta) => !!b && (b.animal === 'bear' || b.type === 'zombear' || b.type === 'warg' && !b.animal || FLYERS.has(b.type ?? ''));
-const BQ = new THREE.Quaternion(), BV = new THREE.Vector3();
+const BQ = new THREE.Quaternion(), BV = new THREE.Vector3(), BC = new THREE.Color();
 export const air = { uLight: { value: new THREE.Color('#fff') }, uPx: { value: 1 } };
 const VERT = /* glsl */ `
 attribute vec4 iP; attribute vec4 iV; attribute vec4 iC; attribute vec4 iT;
@@ -57,7 +57,7 @@ void main() {
   }
   if (iV.w > 0.0) { // a spark is never rolled: that says how much larger it is drawn from where the whole battle is seen, or it would be lost there, and then it is a little nearer too, over a collar or a beard
     float far = iT.x > 2.5 && iT.x < 3.5 ? iT.y : 0.0;
-    vec3 a = (viewMatrix * vec4(iV.xyz, 0.0)).xyz; float L = max(length(a.xy), 0.001); vec2 d = a.xy / L; q *= 1.0 + far * smoothstep(6.0, 16.0, -c.z); c.xyz *= 1.0 - min(0.5, 0.18 * far / max(0.1, length(c.xyz)));
+    vec3 a = (viewMatrix * vec4(iV.xyz, 0.0)).xyz; float L = max(length(a.xy), 0.001); vec2 d = a.xy / L; q *= 1.0 + max(far, -0.2 * far) * smoothstep(6.0, 16.0, -c.z); c.xyz *= 1.0 - min(0.5, 0.18 * far / max(0.1, length(c.xyz))); // below nothing it is as much further away, behind what it must not hide
     c.xy += (d * q.y * (iP.w + iV.w * L) + vec2(d.y, -d.x) * q.x * iP.w);
   } else { float s = sin(iT.y), k = cos(iT.y); c.xy += mat2(k, s, -s, k) * q * iP.w; }
   if (iT.x > 5.5) c.xyz *= 1.0 - min(0.5, (iT.x > 7.5 ? 0.7 : 0.15) * iP.w / max(0.1, length(c.xyz))); // a little nearer, so walls and ground do not slice it
@@ -128,7 +128,7 @@ function blob() {
 }
 /** Flames and smoke filmed from a fluid simulation: Unity Labs' free VFX image sequences (CC0), packed into one grey picture. */
 function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.flipY = false; t.format = THREE.RedFormat; t.unpackAlignment = 1; return t; }
-const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
+const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03, /** the light after a sword lies this far behind it, so that no head is ever under it: see far in VERT */ BEHIND = -8.5;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 export const cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')];
 const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cEARTH = ['#4d3a26', '#66503a', '#3b2d1e', '#4a3b28'].map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
@@ -550,7 +550,7 @@ export class Particles {
       }
       // at the edge of the moat a pool stays as small as the ground it has, it does not vanish as it grows
       for (let i = 0; large && y === null && i < 4; i++) y = stainHeight(r, tick, fi, x, base, z, size *= .75);
-      if (y !== null) this.put(kind, x, y + .012, z, size, this.tone, alpha, 0, seed * 6.283, seed);
+      if (y !== null) for (let i = whole ? 2 : 1; i--;) this.put(kind, x, y + .012, z, size, whole ? BC.copy(this.tone).multiplyScalar(.5) : this.tone, alpha, 0, seed * 6.283, seed); // deep enough to hide the grass
     };
     for (const w of r.wounds ?? []) {
       if (w.tick > tick) break;
@@ -579,12 +579,12 @@ export class Particles {
       } else if (age > 14) {
         const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
-          const fate = fateAt(r, w.id, tick), hit = fate?.fell && tick >= fate.landed! ? fate.landed : undefined /* from a height it all comes out where and when he hits the ground */, base = hit === undefined ? fate?.seat ? fate.at![1] : sole(p, b.dims) : fate!.fell![1], wood = !!fate?.falls && !fate.aside, u = wood ? Math.min(1, Math.max(0, squeezed(fate!, tick) * HZ) / 190) : Math.min(1, (hit === undefined ? fate?.flung ? Math.max(0, age - 70) /* nothing under him while he is in the air */ : age - 14 : fate?.flung ? tick - hit + 2 /* it spreads from where he strikes, it is not there already */ : tick - hit + 30) / (fate?.flung ? 75 : fate?.maul && fate.off ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : 1;
+          const fate = fateAt(r, w.id, tick), hit = fate?.fell && tick >= fate.landed! ? fate.landed : undefined /* from a height it all comes out where and when he hits the ground */, base = hit === undefined ? fate?.seat ? floorUnder(r, tick, p[0], p[2], fate.at![1] + .35) /* crouching the battle may have him 20 cm in the ground */ : sole(p, b.dims) : fate!.fell![1], wood = !!fate?.falls && !fate.aside, u = wood ? Math.min(1, Math.max(0, squeezed(fate!, tick) * HZ) / 190) : Math.min(1, (hit === undefined ? fate?.flung ? Math.max(0, age - 70) /* nothing under him while he is in the air */ : age - 14 : fate?.flung ? tick - hit + 2 /* it spreads from where he strikes, it is not there already */ : tick - hit + 30) / (fate?.flung ? 75 : fate?.maul && fate.off ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : 1;
           if (!dry(fate, w) && !fate?.seat /* all of it comes out of his neck */) mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * Math.max(wood ? .2 * Math.min(1, (age - 14) / 90) : 0, 1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
           // A heavy blow throws most of it the way it was going.
           const face = splashed(fate, w, p), far = w.how !== 'arrow';
           // whatever was opened empties itself where it lies: under the stump, under the other half, under the part
-          if (fate && parted(fate)) { const sat = !!fate.seat, grow = sat ? 1 - (1 - Math.min(1, Math.max(0, age - 30) / 260)) ** 2 : 1 - (1 - u) ** 3, off = fate.burst ? 'head' : fate.off;
+          if (fate && parted(fate)) { const sat = !!fate.seat, grow = sat ? 1 - (1 - Math.min(1, Math.max(0, age - 28) / 110)) ** 2 : 1 - (1 - u) ** 3, off = fate.burst ? 'head' : fate.off;
             if (fate.half) { const way = (fate.at?.[3] ?? 0) + fate.yaw, d = fate.driven ? 2.1 : 1.15; mark((fate.at?.[0] ?? p[0]) + Math.sin(way) * d, base, (fate.at?.[2] ?? p[2]) + Math.cos(way) * d, (.5 + .25 * hash(k, 4)) * grow, .92 * fade, hash(k, 5), true); }
             else if (off) { const arm = off.startsWith('arm'), side = off.endsWith('L') ? 1 : off.endsWith('R') ? -1 : 0; BQ.set(p[3], p[4], p[5], p[6]); BV.set(side * (arm ? .26 : .11), off === 'head' ? .72 : arm ? .42 : -.5, 0).applyQuaternion(BQ);
               // under the raw end as it is drawn: that is up to a metre from where the battle has it while the body is still being dropped
@@ -654,9 +654,11 @@ export class Particles {
   }
   /** What the worst deaths add: a wide burst, a pumping stump, and a splash where a falling body lands. */
   private spurts(r: Recording, tick: number) {
-    for (const { tick: at, pos, grinds = [pos], name } of KNOCKS.get(r) ?? []) { const s = (tick - at) / HZ, k = at * 23; if (s < 0 || s > 1.4) continue;
-      if (name === 'swing') { // light along the last hand of the blade, there for as long as the eye still has the cut: from where the whole battle is seen the sword itself is a hair
-        for (let i = 0; i < grinds.length * 4 - 4; i++) { const u = s * HZ - i / 4, [p, q] = [grinds[i >> 2], grinds[(i >> 2) + 1]], n = i % 4 / 4, d = [0, 1, 2].map(c => q[c] - p[c]); if (u >= 0 && u < 4) this.put(SPARK, p[0] + d[0] * n, p[1] + d[1] * n, p[2] + d[2] * n, .05 * (1 - u / 6), cMORTAR[0], .75 * (1 - u / 4), 0, 0, 0, d[0] * HZ, d[1] * HZ, d[2] * HZ, .012); } }
+    for (const { tick: at, pos, grinds = [pos], name } of KNOCKS.get(r) ?? []) { const s = (tick - at) / HZ, k = at * 23; if (s < (name === 'swing' ? -.1 : 0) || s > 1.4) continue;
+      if (name === 'swing') { // Light along the way the edge has just come, from where it is now: two and a half ticks of it, and nothing once the blade slows down or the head is on its way. From where the whole battle is seen the sword itself is a hair.
+        const now = s * HZ + 5 /* since the first of them */, shows = Math.min(1, Math.max(0, now)) * Math.min(1, Math.max(0, 9.5 - now) / 2.5), on = (i: number, k: number, c: number) => { const n = Math.min(grinds.length / 2 - 1, i), a = Math.floor(n) * 2, b = Math.min(grinds.length - 2, a + 2), f = n % 1, of = (j: number) => grinds[j][c] + (grinds[j + 1][c] - grinds[j][c]) * k; return of(a) * (1 - f) + of(b) * f; };
+        for (let n = 0; n < 10 && shows; n++) for (let j = 0; j < 14 && now * 4 - n >= 1; j++) { const i = now * 4 - n, p = [0, 1, 2].map(c => on(i, j / 13, c)), q = [0, 1, 2].map(c => on(i - 1, j / 13, c)), d = p.map((v, c) => v - q[c]), quick = Math.min(1, Math.hypot(...d) / .08);
+          this.put(SPARK, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, .08, cMORTAR[0], .24 * shows * quick * (1 - n / 10) * (.3 + .05 * j), 0, BEHIND, 0, d[0], d[1], d[2], .5); } }
       else if (name === 'clash') { grinds.forEach((p, i) => { const u = s - i / HZ; if (u >= 0) this.sparks(p, u + .01, k + i, this.reduced ? 3 : i ? 6 : 14, cMORTAR, 4, .055, 9, .4); }); const now = grinds[Math.round(s * HZ)]; if (now && !this.reduced) this.put(HALO, ...now, .11, cMORTAR[0], .55 * Math.exp(-s * 24), 1); } /* where the two cross for as long as they do, and gone before the cut */
       else { // The ground jumps out from under him, low and to all sides, pale over the earth it comes from: a ring that runs outwards, since puffs on top of him would be cut by his coat and hide him.
         const chest = name === 'thud', n = chest ? 9 : 6, out0 = chest ? .3 : .16, out = out0 + (chest ? .32 : .22) * (1 - Math.exp(-s / .13)); for (let i = 0; i < n; i++) { const a = (i + .6 * hash(k, i)) * 2 * Math.PI / n; this.dust([pos[0] + Math.cos(a) * out, pos[1] - .02, pos[2] + Math.sin(a) * out], s + .03, k + i, 2, cDUST, .3, chest ? .2 : .17, chest ? .7 : .6, .1, chest ? .55 : .45);

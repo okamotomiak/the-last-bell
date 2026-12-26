@@ -1,7 +1,7 @@
 // The knight who takes the head off an axeman (headsman.ts): how the two of them move, from the numbers alone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Line3, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, Line3, Matrix4, Quaternion, Vector3 } from 'three';
 import { readFileSync } from 'node:fs';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { Simulation } from '../src/sim/sim.ts';
@@ -255,6 +255,22 @@ for (const [groups, seed, dead, d] of [[MIX, 9478, 'axeman-8', 880], [MIX, 11498
   const breast = (t: number) => at(film.get(t)![1].b[0], 0, .3).y, low = Math.min(...Array.from({ length: 30 }, (_, i) => breast(d + 20 + i))), slap = when('chest'); assert.ok(breast(slap) - low < .03 && breast(slap - 4) - low > .05, `his chest is ${cm(breast(slap) - low)} over the ground as it is heard, and ${cm(breast(slap - 4) - low)} just before`);
   const thud = fateAt(r, dead, d + 60)!.cues.find(c => c[1] === 'thud' && c[2] === .34)![0]; assert.ok(thud <= slap, `his head lands at ${thud - d}, after his chest at ${slap - d}`);
 });
+/** How far from the middle of him the axe ends, in every kill below. */
+const AWAY: number[] = [];
+// The light after the sword hung loose behind it as a bar and lay over the head, the pool was a pale patch on the grass, and head and axe flew out of the picture.
+for (const [name, make, dead, d] of [['staged', () => staged(6), 'axeman-6', 180], ...REAL.map(([groups, seed, dead, d]) => [`${dead} of ${seed}`, () => groups ? yard(seed, groups, d + 125) : battle('duel-yard', d + 125, seed), dead, d])] as [string, () => Recording, string, number][]) test(`${name}: the light stays on the blade and behind the head, one dark pool grows from the neck, and head and axe stay near`, async () => {
+  const r = make(), knight = indexOf(r).wounds.get(dead)!.findLast(w => w.last)!.by, seen = new Map<number, number[][]>(); let now = 0;
+  const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), trails: new WeakMap(), tone: new Color(), losses() { }, dust() { }, chips() { }, sparks() { }, put(kind: number, x: number, y: number, z: number, size: number, c: Color, alpha: number, _glow = 0, rot = 0) { seen.get(now)!.push([kind, x, y, z, size, c.r, c.g, alpha, rot]); } }) as { blood(r: Recording, t: number): void };
+  const film = await look(r, [knight, dead], Array.from({ length: 130 }, (_, i) => d - 8 + i), false, t => { now = t - 1; seen.set(now, []); fx.blood(r, now); /* the picture before this one */ }), of = (t: number) => film.get(d + t)!, neck = (t: number) => at(of(t)[1].b[0], 0, .55), head = (t: number) => at(of(t)[1].loose![1], 0, .1);
+  const drawn = (t: number, kind: number) => seen.get(d + t)!.filter(a => a[0] === kind).map(a => ({ p: V(a[1], a[2], a[3]), size: a[4], r: a[5], g: a[6], alpha: a[7], far: a[8] })), light = (t: number) => drawn(t, 3).filter(a => a.g > .5 && a.p.distanceTo(at(of(0)[1].b[0], 0, .6)) < 2);
+  for (let t = -3; t <= 3; t++) { const all = light(t); if (t !== 1 /* it all but sticks there */) assert.ok(all.length > 20, `${all.length} of the light at ${t}`);
+    for (const { p, far } of all) { let off = Infinity; for (let n = 0; n <= 24; n++) { const u = t - n / 8, a = Math.floor(u), e = [.4, 1.02].map(z => at(of(a)[0].w, .042, 0, z).lerp(at(of(Math.min(t, a + 1))[0].w, .042, 0, z), u - a)); off = Math.min(off, near(p, p, e[0], e[1])); } assert.ok(off < .1, `light ${(off * 100).toFixed(0)} cm from where the edge has been at ${t}`); if (t > 0) assert.ok(-.18 * far > p.distanceTo(head(t)) + .1, `it can lie over the head at ${t}`); } }
+  for (const t of [4, 5]) for (const { p, far } of light(t)) assert.ok(-.18 * far > p.distanceTo(head(t)), `it can lie over the head at ${t}`); for (let t = 6; t < 20; t++) assert.equal(light(t).length, 0, `light at ${t}`);
+  const pool = (t: number) => { const all = drawn(t, 5).filter(a => a.size > .06 && Math.hypot(a.p.x - neck(t).x, a.p.z - neck(t).z) < .25), size = Math.max(0, ...all.map(a => a.size)), its = all.filter(a => a.size === size); return { size, thick: 1 - its.reduce((n, a) => n * (1 - .75 * a.alpha), 1), r: its[0]?.r }; }, pools = [42, 60, 100].map(pool);
+  assert.ok(pools[0].size < pools[1].size && pools[1].size < pools[2].size && pools[2].size > .4, `the pool is ${pools.map(p => p.size.toFixed(2))}`); assert.ok(pools[2].thick > .85 && pools[2].r < .6 * cBLOOD[0].r, `it is pale: ${pools[2].thick.toFixed(2)} thick, ${(pools[2].r / cBLOOD[0].r).toFixed(2)} as bright as blood`);
+  const flat = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z), way = flat(head(100), head(0)), axe = flat(at(of(100)[1].w, 0, 0, .54), at(of(100)[1].b[0], 0, .1)); assert.ok(way > 1.4 && way < 2.1, `the head lies ${way.toFixed(2)} m off`); assert.ok(axe < 1.85, `the axe lies ${axe.toFixed(2)} m off`); AWAY.push(axe);
+});
+test('on the whole the axe comes to rest an arm away from him, not off by itself', () => { const mean = AWAY.reduce((a, b) => a + b, 0) / AWAY.length; assert.ok(AWAY.length > 10 && mean < 1.3, `${mean.toFixed(2)} m off: ${AWAY.map(a => a.toFixed(2))}`); });
 test('the axe he drops goes the same way for one who jumps to it', async () => {
   const d = 907, r = yard(9175, MIX, d + 60), ids = ['knight-02', 'axeman-11'], film = await look(r, ids, Array.from({ length: 101 }, (_, i) => d - 60 + i));
   for (const t of [-5, 12, 33]) { const [p, q] = [film, await look({ ...r }, ids, [d + t])].map(f => f.get(d + t)![1]), far = Math.max(...[-.2, .8].map(z => at(p.w, 0, 0, z).distanceTo(at(q.w, 0, 0, z)))); assert.ok(p.taken && far < .001, `it is ${(far * 100).toFixed(1)} cm elsewhere at ${t}`); }
