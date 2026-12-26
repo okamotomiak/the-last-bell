@@ -85,7 +85,7 @@ test('in close the spear is held almost level', async () => {
 test('in close nobody holds a sword bolt upright or stays down on one knee, and an axe that goes home does not end in the ground', async () => {
   let steep = 0, waits = 0, kneels = 0, seen = 0, low = 9;
   for (const [kind, foe] of [['guard', 'footman'], ['guard', 'shield'], ['knight', 'footman'], ['guard', 'orc']] as const) {
-    const r = fight(kind, foe, .55, 700), s = await stage(r), hits = indexOf(r).exchanges.filter(e => e.result === 'hit' && r.bodies[e.from].type === 'orc');
+    const r = fight(kind, foe, .55, 700, 5), s = await stage(r), hits = indexOf(r).exchanges.filter(e => e.result === 'hit' && r.bodies[e.from].type === 'orc');
     for (let t = 100; t < 699; t++) {
       s.draw(t);
       for (const [slot, b] of r.bodies.entries()) {

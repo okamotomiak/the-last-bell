@@ -17,7 +17,7 @@ export const TUNE = {
   fastenStrength: 1,
   sustained: 0.6, sustainedTicks: 45, mortarShock: 1100, bellHook: 900, balance: 2.4, crush: 600, capture: 3,
   stoneFriction: 0.8, woodFriction: 0.75,
-  raiderSpeed: 2.3, nerve: 1, fireRate: 1, arrowPower: 1, chopRate: 1,
+  raiderSpeed: 2.3, nerve: 1, fireRate: 1, arrowPower: 1, chopRate: 1, /** how fast raiders close by wear out the castle's fighters, 0 for never */ tiring: 1,
 };
 export type Tune = typeof TUNE;
 

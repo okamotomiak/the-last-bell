@@ -10,6 +10,8 @@ export interface Wound { origin?: string; tick: number; id: string; part: Part |
 /** How firm someone stands, 0 to 1. One entry each time it changes. */
 /** why is what has frightened them most. Older recordings don't have it. */
 export interface Mood { tick: number; id: string; v: number; why?: Fear }
+/** How much wind a fighter of the castle has left, 1 for fresh, in tenths. One entry each time it changes. */
+export interface Wind { tick: number; id: string; v: number }
 
 /** How often a harm lands on the head, the body, an arm or a leg. */
 const ODDS: Record<Harm, [number, number, number, number]> = { arrow: [0.06, 0.32, 0.28, 0.34], bolt: [0.05, 0.75, 0.1, 0.1], cut: [0.08, 0.22, 0.45, 0.25], blow: [0.12, 0.28, 0.3, 0.3], burn: [0, 0.2, 0.4, 0.4], spike: [0, 0, 0, 1] };

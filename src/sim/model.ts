@@ -98,7 +98,7 @@ export function withWheels(c: Cable, path: Wheel[]): Cable {
 }
 export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
-export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: FieldKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
+export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: FieldKind; x: number; y: number; z: number; yaw: number; hp?: number; /** wind left in a saved Long Siege, missing when fresh */ wind?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
 export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
@@ -139,6 +139,8 @@ export interface Scenario {
   budget: number | null; thrift: number; stoneSupply: number; allowed: Kind[]; units?: FieldKind[];
   /** defenders need posts: archers on the castle, guards on it or by a gate, masons beside it */
   posts?: boolean;
+  /** how fast raiders wear the defenders out here, 1 when missing and 0 for not at all */
+  tiring?: number;
   /** most defenders who can be placed, when fewer than the usual 40 */
   crew?: number;
   /** How steeply the camera looks down at first. For yards whose roads hide behind rock. */

@@ -224,7 +224,7 @@ test('rejects malformed saves before they reach the simulation', () => {
 });
 
 test('simulator dials map to real settings and changing the hold time delays an undefended loss', () => {
-  assert.equal(new Set(DIALS.map(d => d.key)).size, 16);
+  assert.equal(new Set(DIALS.map(d => d.key)).size, 17);
   assert.deepEqual(PRESETS.map(p => p.name), ['Real yard', 'Low gravity', 'Ice storm', 'Wooden world burns', 'Glass stone', 'Iron nerves']);
   const defaults = dialsToOptions({});
   for (const [key, value] of Object.entries(defaults.tune)) assert.equal(value, TUNE[key as keyof typeof TUNE]);

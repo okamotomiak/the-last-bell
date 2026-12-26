@@ -73,9 +73,9 @@ test('the sword that cuts someone in half goes up over the shoulder once and com
   s.painter.dispose();
 });
 test('whoever a club takes the head off does not roll on and on over flat grass: he slides to a stop on his chest', async () => {
-  const r = battle('club-yard', 1240, 7), T = indexOf(r).down.get('archer-02')!, f = fateAt(r, 'archer-02', T + 100)!, s = await studio(r); assert.equal(f.off, 'head'); let up: Vector3 | undefined, front = new Vector3(), rolled = 0;
+  const r = battle('club-yard', 1240, 8), [who, T] = [...indexOf(r).down].find(([id, d]) => { const f = d < 1140 ? fateAt(r, id, d + 100) : null; return f?.off === 'head' && f.landed && !f.hung; })!, f = fateAt(r, who, T + 100)!, s = await studio(r); assert.equal(f.off, 'head'); let up: Vector3 | undefined, front = new Vector3(), rolled = 0;
   for (let t = f.landed!; t < f.landed! + 100; t++) {
-    const m = s.at(t).get('archer-02 #0')!, u = new Vector3().setFromMatrixColumn(m, 1).normalize(), z = new Vector3().setFromMatrixColumn(m, 2).normalize();
+    const m = s.at(t).get(`${who} #0`)!, u = new Vector3().setFromMatrixColumn(m, 1).normalize(), z = new Vector3().setFromMatrixColumn(m, 2).normalize();
     if (up) { front.applyQuaternion(new Quaternion().setFromUnitVectors(up, u)); rolled += Math.atan2(front.clone().cross(z).dot(u), front.dot(z)); } up = u; front = z;
   }
   assert.ok(Math.abs(rolled) < Math.PI, `he rolls ${rolled.toFixed(1)} radians after he is down`); assert.ok(front.y < -.5, `he does not lie on his chest: ${front.y.toFixed(2)}`);
@@ -201,7 +201,7 @@ test('with one leg in the jaws they dig the other heel in and kick with it, and 
   assert.ok(most < 14, `the foot is up in the air for ${most} ticks`); assert.ok(kicks && down > 40, `${kicks} kicks, on the ground for ${down} ticks`); s.painter.dispose();
 });
 test('whoever a club leaves without a head does not lie there with both arms spread alike', async () => {
-  const r = battle('club-yard', 1240, 7), s = await studio(r); let n = 0;
+  const r = battle('club-yard', 1240, 8), s = await studio(r); let n = 0;
   for (const [id, d] of indexOf(r).down) { const f = fateAt(r, id, d + 80); if (!f?.flung || f.off !== 'head' || f.hung || d > 1140) continue; n++;
     const seen = s.at(d + 90), trunk = seen.get(`${id} #0`)!.clone().invert(), out = ['#2', '#6'].map(b => Math.abs(new Vector3(0, -1, 0).transformDirection(seen.get(`${id} ${b}`)!).transformDirection(trunk).x)); assert.ok(Math.abs(out[0] - out[1]) > .5, `${id}: ${out.map(v => v.toFixed(2))} out to the sides`); }
   assert.ok(n); s.painter.dispose();

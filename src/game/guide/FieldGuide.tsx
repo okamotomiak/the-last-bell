@@ -46,7 +46,7 @@ function useDemo(id: string, mode: Mode) {
     w.onerror = broken; w.onmessage = (e: MessageEvent<FromWorker>) => {
       const m = e.data; if (!live || m.t === 'saved' || m.run !== run) return; if (m.t === 'error') return broken();
       for (const b of m.bodies) r.bodies[b.slot] = b;
-      r.frames.push(...m.frames); r.events.push(...m.events); r.notes.push(...m.notes); r.aims.push(...m.aims); r.shots.push(...m.shots); r.wounds!.push(...m.wounds); r.moods!.push(...m.moods); r.commands.push(...m.commands); r.result = m.result;
+      r.frames.push(...m.frames); r.events.push(...m.events); r.notes.push(...m.notes); r.aims.push(...m.aims); r.shots.push(...m.shots); r.wounds!.push(...m.wounds); r.moods!.push(...m.moods); r.winds?.push(...m.winds); r.commands.push(...m.commands); r.result = m.result;
       if (!m.ended && m.tick < end) return; r.ended = true; ran.current = { id, rec: r }; present(id, now.current, r); setShown(id);
     };
     say({ t: 'start', run, blueprint: d.blueprint, scenario: d.scenario, options: d.options }); say({ t: 'advance', run, to: end }); return () => { live = false; };

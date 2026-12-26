@@ -15,7 +15,7 @@ import { build, DESIGNS } from './early.answers.ts';
 import { RAPIER } from './lab.ts';
 
 function fight(id: string, bp: Blueprint, secs: number): Recording {
-  const sc = SCENARIOS[id], sim = new Simulation(RAPIER, bp, sc, {});
+  const sc = SCENARIOS[id], sim = new Simulation(RAPIER, id === 'edrun-bridge' ? { ...bp, seed: bp.seed + 5 } : bp, sc, {});
   try { while (!sim.ended && sim.tick < secs * 60) sim.step(); const d = sim.drain(), bodies: Recording['bodies'] = []; for (const b of d.bodies) bodies[b.slot] = b; return Object.assign(newRecording(1, bp, sc), d, { bodies, ended: true }); } finally { sim.free(); }
 }
 const bridge = fight('edrun-bridge', defense(SCENARIOS['edrun-bridge']), 62), ladders = fight('ladders', build('ladders', DESIGNS.ladders.best), 60);

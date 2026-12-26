@@ -1,8 +1,9 @@
 import { isBow } from '../sim/model.ts';
 import { CAPTAIN_RADIUS, closeToFire, combatMood, type Fear } from '../sim/morale.ts';
 import { HZ, QQ, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
+import { windOf } from '../sim/wind.ts';
 import { partName, type Wound } from '../sim/wounds.ts';
-import { alive, fearAt, fireLevel, frameAt, indexOf, moodAt, noteAt, placeAt, type Recording } from './recording.ts';
+import { alive, fearAt, fireLevel, frameAt, indexOf, moodAt, noteAt, placeAt, windAt, type Recording } from './recording.ts';
 import { injuriesAt } from './condition.ts';
 import { humanName } from './names.ts';
 
@@ -140,6 +141,7 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   else if (afraidOfFire) list.push(thought('fire', who + (state === 'retreat' ? ' wants to get away from the flames.' : ' struggles to fight near the flames.')));
   else if (state === 'hide') list.push(thought('hiding', who + ' wants four walls between here and the raiders.'));
   else if (state === 'fallen' || state === 'recovering') list.push(thought('dizzy', who + ' is seeing stars after that fall.'));
+  else if (windOf(windAt(r, b, tick) ?? 1) === 'spent') list.push(thought('dizzy', who + (b.type === 'pikeman' ? ' can hardly lift the pike. It will not stop a charge.' : ' can hardly lift an arm, and misses often.'), 'Exhausted'));
   const hurt = name && aches(wounds, who, b.type);
   if (hurt) list.push(hurt);
   if (nerve > .5 && state !== 'retreat' && !fire && !hurt && state !== 'hide' && state !== 'fallen' && state !== 'recovering') {

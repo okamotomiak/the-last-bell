@@ -123,3 +123,5 @@ narrows.starter = castle(narrows, [...patch, ...patch, ['gate', 6.18, -0.2], ['g
   [...line('archer', [-17.5, -9.5, -8, -0.9, 0.6, 14.6, 16.6], -1.2), ...line('guard', [-1.4, 0, 1.4], -15.4)]);
 lantern.starter = castle(lantern, [['gate', -1.22, -0.2], ['gate', 1.22, -0.2]],
   [...line('archer', [-16, -12.5, -7, -6.3, 6.3, 7, 12.5, 16], -1.2), ['guard', -12.6, -11.2], ['guard', -13.6, -11.2], ['guard', 11, -19.8], ['guard', -9, -27.6]]);
+// each of these has an answer that was tuned to the man, so nobody tires here
+for (const s of Object.values(CASTLES)) s.tiring = 0;

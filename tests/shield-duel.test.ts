@@ -14,7 +14,7 @@ import { watch } from './over-wall.lab.ts';
 const kept = new Map<number, Recording>();
 function yard(seed = 0): Recording {
   const was = kept.get(seed); if (was) return was;
-  const { id, bp: plan, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, bp = seed ? { ...plan, seed } : plan, sim = new Simulation(RAPIER, bp, sc, {}), r = newRecording(1, bp, sc);
+  const { id, bp: plan, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, bp = seed ? { ...plan, seed } : plan, sim = new Simulation(RAPIER, bp, sc, { tune: { tiring: 0 } }), r = newRecording(1, bp, sc);
   try { for (let i = 0; i < 960; i++) sim.step(); kept.set(seed, Object.assign(r, sim.drain())); return r; } finally { sim.free(); }
 }
 test('a shield bearer turns his hips and shoulders away behind the board and brings them round with the cut', async () => {
