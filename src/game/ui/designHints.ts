@@ -24,6 +24,7 @@ export const toolHelp: Record<Tool, string> = {
   pitch: 'Tip or break the cask to spill oil. A fire bolt can light the spill.',
   bow: 'Connect a trigger cord for one shot per raid. Turn the crossbow to aim along its guide.',
   select: 'Pick a part to inspect it. Drag to move it, or hold Shift to select several together.',
+  spikes: 'Pick a side of a part to set iron spikes on it. Pick it again to take them off.',
   erase: 'Pick a piece, line or tripwire to remove it. Undo brings it back.',
   joint: 'Tap a square where parts touch to cycle the joint. Pick a part with Move to choose a joint by name.',
   rope: 'Choose a point on each of two parts. The line pulls tight when its slack runs out.',

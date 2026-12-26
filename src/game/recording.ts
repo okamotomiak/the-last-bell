@@ -229,6 +229,26 @@ export class Index {
     return k !== undefined && alive(this.r.bodies[k], tick) ? k : undefined;
   }
   kids = new Map<number, number[]>();
+  /** Where the piece a rope was tied to is now. A broken one is followed down to
+   * the half with the knot, and `mid` is how far that half's middle lies from the
+   * middle of the whole piece, along `ax`. */
+  holder(id: string, tick: number, local: ArrayLike<number>) {
+    let k = this.slot.get(id);
+    while (k !== undefined && this.r.bodies[k].born > tick) k = this.priorSlot.get(k);
+    if (k === undefined) return;
+    let slot: number = k, b = this.r.bodies[slot], mid = 0;
+    const ax = b.kind === 'log' ? 1 : 0;
+    while (b.died <= tick) {
+      const [lo, hi]: (number | undefined)[] = this.kids.get(slot) ?? [];
+      if (lo === undefined || hi === undefined || this.r.bodies[lo].id !== b.id + 'a') return;
+      const low: number = this.r.bodies[lo].dims[ax], high = this.r.bodies[hi].dims[ax], L = b.dims[ax];
+      const first: boolean = local[ax] - mid < (low - high) / 2;
+      mid += first ? (low - L) / 2 : (L - high) / 2;
+      slot = first ? lo : hi;
+      b = this.r.bodies[slot];
+    }
+    return { slot, ax, mid };
+  }
   /** "a|b" of the original pieces → tick their fastening let go */
   released = new Map<string, number>();
   /** The same key → where it parted */

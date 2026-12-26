@@ -96,6 +96,7 @@ They look for raiders themselves and charge over and over (`CHARGE`). `mem.leg` 
 - At least 7 s from one blow to the next, 4 s after a run that was stopped. A lance does 3 and breaks two times in five; then it is the sword, which does 2. The `slam` event says which in `lance`, and lance.ts draws from that whether he still has it. While he strikes with the sword the whole lance stands in its rest at the stirrup.
 - Hemmed in means nobody could ride out: `gap` wants three sixteenths of the circle side by side clear of people and walls. They fight until there is one.
 - A raider within 3 m of the bell comes first: the three nearest knights go for him without a run-up. Nobody gallops there.
+The lance, its two halves and the chips are in `public/lance.glb`, built by `scripts/pack-lance.mjs` from a sheet of textures: ash shaft, forged point, guard and butt cap, leather grip. Its measures (hand at the origin, point at 2.66 m) are what lance.ts reckons with. The griffin knights' spear, `longSpear`, comes from the same sheet and file: hand at the origin, point at 2.94 m.
 `tests/relief-castle.lab.ts` plays the same hard waves against four castles with one horn.
 
 ### Who comes when (`ARRIVES` in `armies.ts`)

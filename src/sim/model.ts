@@ -1,9 +1,10 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
 import { bodyShape, reserves } from './roster.ts';
-import { animal, buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, type Gear, type GearState } from './fittings.ts';
+import { animal, buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, ring, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
 import { add, dot, mul, pieceQ, rot, sub } from './math.ts';
+import { spikeCost, spikeError } from './spikes.ts';
 
 export type Kind =
   | 'post' | 'beam' | 'brace' | 'plank' | 'merlon' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge' | 'steps' | 'stairs'
@@ -44,6 +45,8 @@ export interface Piece {
   round?: true;
   /** Raised sides on a deck, in metres above its top: its -x end, +x end, -z side and +z side, 0 where there is none. */
   rim?: [number, number, number, number];
+  /** Iron spikes, a bit for each face: -x, +x, -y, +y, -z and +z in its own frame. */
+  spikes?: number;
   cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
@@ -100,7 +103,7 @@ export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Ri
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: FieldKind; x: number; y: number; z: number; yaw: number; hp?: number; /** wind left in a saved Long Siege, missing when fresh */ wind?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
-export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
+export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; spikes?: number; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
  * transforms. These are runtime data, never part of a reusable trap plan. */
 export interface RigMotion {
@@ -343,11 +346,11 @@ export function volumeShare(p: Sizing) {
 /** What a cut part costs beside a standard one. Weight and stone follow the whole volume, but the
  * price of anything over the standard size climbs a quarter slower, so big parts are worth cutting. */
 export const priceShare = (p: Sizing) => { const s = riseShare(p); return p.cut && s > 1 ? 1 + .75 * (s - 1) : s; };
-export const pieceCost = (p: Sizing & Pick<Piece,'gear'>) => animal(p.gear?.kind) ? hardwareCost(p.gear) : hardwareCost(p.gear)+Math.max(1, Math.ceil(SPEC[p.kind].cost * priceShare(p) - 1e-9));
+export const pieceCost = (p: Sizing & Pick<Piece,'gear' | 'spikes'>) => animal(p.gear?.kind) ? hardwareCost(p.gear) : hardwareCost(p.gear)+spikeCost(p)+Math.max(1, Math.ceil(SPEC[p.kind].cost * priceShare(p) - 1e-9));
 export const canRound = (p: Pick<Piece, 'kind' | 'cargo' | 'sling'>) => (p.kind === 'stone' || p.kind === 'block') && !p.cargo && !p.sling;
 /** The same stone dressed to a ball, no heavier than the squared one, or squared again. */
 export function roundStone(p: Piece, round = true): Piece {
-  const { round: _, cut: __, ...rest } = p, [x, y, z] = sizeOf(p), foot = p.y - (p.round ? y / 2 : aabbHalf(obb(p))[1]);
+  const { round: _, cut: __, spikes: ___, ...rest } = p, [x, y, z] = sizeOf(p), foot = p.y - (p.round ? y / 2 : aabbHalf(obb(p))[1]);
   const d = +(Math.floor(Math.cbrt(x * y * z * 6 / Math.PI) * 20 + 1e-6) / 20).toFixed(2);
   const next: Piece = round ? { ...rest, cut: [d, d, d], round: true } : { ...rest, cut: [...SPEC[p.kind].size] };
   return { ...next, y: +(foot + aabbHalf(obb(next))[1]).toFixed(6) };
@@ -461,7 +464,7 @@ export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
   let y = groundUnder(o, terrain);
   if (p.kind !== 'brace' && p.kind !== 'wedge' && !isTrap(p.kind))
     for (const q of pieces) {
-      if (q.id === p.id || animal(q.gear?.kind) || isTrap(q.kind)) continue;
+      if (q.id === p.id || animal(q.gear?.kind) || ring(q.gear?.kind) || isTrap(q.kind)) continue;
       const b = obb(q);
       if ((p.cut || q.cut || (Math.abs(b.c[0] - o.c[0]) < 4 && Math.abs(b.c[2] - o.c[2]) < 4)) && overlaps(flat(o), flat(b))) y = Math.max(y, q.y + aabbHalf(b)[1]);
     }
@@ -506,7 +509,7 @@ export function railFrame(panel: Piece, pieces: Piece[]): Piece[] {
 }
 
 export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] | null {
-  if (!p.gear || p.inactive || p.gear.kind === 'contact' || liquid(p.gear.kind)) return null;
+  if (!p.gear || p.inactive || p.gear.kind === 'contact' || ring(p.gear.kind) || liquid(p.gear.kind)) return null;
   const shape = obb(p), base = shape.c[1] - aabbHalf(shape)[1];
   if (p.gear.drop || p.gear.endHeight || (p.gear.sections && trestles(p).length)) {
     if (base < (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0) - .025) return [];
@@ -536,7 +539,7 @@ export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[])
   const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };
   let y = groundUnder(o, terrain);
   for (const q of pieces) {
-    if (q.inactive || q.tree || animal(q.gear?.kind) || isTrap(q.kind) || (!q.cut && (Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2))) continue;
+    if (q.inactive || q.tree || animal(q.gear?.kind) || ring(q.gear?.kind) || isTrap(q.kind) || (!q.cut && (Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2))) continue;
     for (const b of solids(q)) if (overlaps(o, flat(b))) y = Math.max(y, b.c[1] + aabbHalf(b)[1]);
   }
   return y;
@@ -546,7 +549,7 @@ export interface ContactSpot { a: string; b: string; p: V3 }
 export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
   const out: ContactSpot[] = [], bs = pieces.map(obb), hs = bs.map(aabbHalf);
   for (let i = 0; i < pieces.length; i++) {
-    if (animal(pieces[i].gear?.kind) || isTrap(pieces[i].kind) || pieces[i].tree || pieces[i].cargo || pieces[i].round) continue;
+    if (animal(pieces[i].gear?.kind) || ring(pieces[i].gear?.kind) || isTrap(pieces[i].kind) || pieces[i].tree || pieces[i].cargo || pieces[i].round) continue;
     // The trigger is a removable hold-back, independent of both load-bearing lines.
     if (pieces[i].sling) {
       out.push({ a: pieces[i].id, b: 'ground', p: [...bs[i].c] });
@@ -555,7 +558,7 @@ export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
     const base = bs[i].c[1] - hs[i][1];
     if (Math.abs(base - groundUnder(bs[i], terrain)) < TOUCH) out.push({ a: pieces[i].id, b: 'ground', p: usesEdgeFoot(pieces[i]) ? groundSeat(bs[i]) : [bs[i].c[0], base, bs[i].c[2]] });
     for (let j = i + 1; j < pieces.length; j++) {
-      if (animal(pieces[j].gear?.kind) || pieces[j].tree || pieces[j].cargo || pieces[j].round || pieces[j].sling || isTrap(pieces[j].kind) || [0, 1, 2].some(k => Math.abs(bs[i].c[k] - bs[j].c[k]) > hs[i][k] + hs[j][k] + TOUCH)) continue;
+      if (animal(pieces[j].gear?.kind) || ring(pieces[j].gear?.kind) || pieces[j].tree || pieces[j].cargo || pieces[j].round || pieces[j].sling || isTrap(pieces[j].kind) || [0, 1, 2].some(k => Math.abs(bs[i].c[k] - bs[j].c[k]) > hs[i][k] + hs[j][k] + TOUCH)) continue;
       const p = touch(bs[i], bs[j]);
       if (p) out.push({ a: pieces[i].id, b: pieces[j].id, p });
     }
@@ -609,6 +612,8 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
   const outside = zoneError(p, s, h), e = s.entry;
   if (outside) return outside;
+  // A rope join hangs in its lines, so nothing but the ground is in its way.
+  if (ring(p.gear?.kind)) return p.y - h[1] < -0.02 ? 'Below the ground' : s.terrain.some(t => t.as !== 'tree' && overlaps(o, boxObb(t))) ? 'The rope join is inside a wall or rock' : null;
   if (p.tree && (p.kind !== 'post' || p.sling || tilted(p) || Math.abs(p.y - 2.4 - groundUnder(o, s.terrain)) > .04)) return 'Tree anchors need bare ground';
   if (p.mounted && (p.kind !== 'logroll' || !hooked(p, pieces, s.terrain))) return 'Rest both hooks on a level wall edge';
   if (!p.cut && p.y + h[1] > (p.mounted ? 9.1 : 8)) return 'Too high';
@@ -626,7 +631,7 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   if (inTree(o, s)) return 'A tree is in the way';
   for (const t of s.terrain) if (overlaps(o, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) {
-    if (q.id === p.id) continue;
+    if (q.id === p.id || ring(q.gear?.kind)) continue;
     const b = obb(q), t = trap ? p : isTrap(q.kind) ? q : null;
     if (!p.cut && !q.cut && (Math.abs(b.c[0] - o.c[0]) > 4 || Math.abs(b.c[2] - o.c[2]) > 4)) continue;
     if (t && !t.mounted ? (t === p ? q.y - aabbHalf(b)[1] : base) < t.y + 1.8 && overlaps(flat(o), flat(b)) : overlaps(o, b)) return `Overlaps ${label(q.id)}`;
@@ -660,7 +665,7 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
     : { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };
   if (inTree(body, s)) return 'A tree is in the way';
   for (const t of s.terrain) if (overlaps(body, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
-  for (const q of pieces) if (!isTrap(q.kind) && overlaps(body, obb(q))) return `${label(q.id)} is in the way`;
+  for (const q of pieces) if (!isTrap(q.kind) && !ring(q.gear?.kind) && overlaps(body, obb(q))) return `${label(q.id)} is in the way`;
   if (pieces.some(q => SPEC[q.kind].mat === 'engine' && Math.abs(q.y + aabbHalf(obb(q))[1] - u.y) < 0.1 && overlaps(flat(body), flat(obb(q))))) return 'Nobody can stand on an engine';
   if (units.some(v => v.id !== u.id && Math.abs(v.y - u.y) < 1.5 && Math.hypot(v.x - u.x, v.z - u.z) < (s.id==='sandbox' ? Math.max(.6, r + bodyShape(v.kind).r) : .6))) return 'Someone already stands there';
   if (s.posts && u.kind !== 'villager') { const why = postError(u, pieces, s); if (why) return why; }
@@ -725,6 +730,7 @@ export function cableError(f: Fastening, pieces: Piece[]): string | null {
   for (const {id,point} of knots) {
     const p = pieces.find(q=>q.id===id);
     if (!p || !cableHost(p)) return 'Attach the rope to timber or stone';
+    if (ring(p.gear?.kind) && wheels(c).some(w=>w.id===id)) return 'Put the pulley on a part, not on a rope join';
     const dims=sizeOf(p);
     if(!Array.isArray(point) || point.length!==3 || !point.every((n,i)=>Number.isFinite(n)&&Math.abs(n)<=dims[i]/2+.002))
       return 'Keep the knot on the part';
@@ -770,12 +776,13 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!s.allowed.includes(required)) fail(`${SPEC[required].name}s are not available in this challenge`);
     if (!num(p.x, p.y, p.z, p.yaw, p.pitch ?? 0, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
-    const badCut = cutError(p) || gearIssue(p) || rimError(p);
+    const badCut = cutError(p) || gearIssue(p) || rimError(p) || spikeError(p);
     if (badCut) fail(badCut);
     if (p.cut) q.cut = [...p.cut];
     if (p.sawn) q.sawn = true;
     if (p.round) q.round = true;
     if (p.rim) q.rim = [...p.rim];
+    if (p.spikes) q.spikes = p.spikes;
     if(p.gear) q.gear=structuredClone(p.gear);
     if(typeof p.assembly==='string' && /^rig-\d{1,10}$/.test(p.assembly)){
       q.assembly=p.assembly;
