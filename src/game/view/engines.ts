@@ -310,12 +310,12 @@ export class EngineArt {
   /** The ten bows, their strings and bolts, drawn over the cart one by one: each has a moment of its own to go off. */
   private bows:Bow[]=[]; private seat=new THREE.Matrix4();
   private volley(pack:SiegeBatch|undefined,base:THREE.Matrix4,w:number,lost:number,travel:{distance:number;yaw:number}|undefined,head?:Playhead,dead=false){
-    const {m,seat}=this, lever=volleyState(w,head,this.bows);
-    pack?.draw(base,Math.min(1,w/CART.wound),lost,travel,lever,undefined,head,dead);
+    const {m,seat}=this, lever=volleyState(w,head,this.bows), tilt=head?.idx.tilt(head.body.id,head.tick)??0, lift=.08*Math.abs(Math.sin(tilt));
+    pack?.draw(base,Math.min(1,w/CART.wound),lost,travel,lever,tilt,head,dead);
     if(dead||lost&1)return;
     this.bows.forEach((b,k)=>{
       const long=k%5%2===0, [prod,nut,wide]=long?CART.long:CART.short, a=CART.bend[0]+(CART.bend[1]-CART.bend[0])*b.draw;
-      joint(seat,base,CART.x[k%5],CART.seat[k<5?0:1],CART.z,-CART.pitch);
+      joint(seat,base,CART.x[k%5],CART.seat[k<5?0:1]+lift,CART.z,-tilt);
       pen.tint(white);
       for(const s of [-1,1]){
         joint(m,seat,s*.03,.026,prod,0,s>0?a:PI-a,0); m.scale(SC.set(wide,1,1)); this.p.prod.put(m);

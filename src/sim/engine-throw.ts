@@ -248,11 +248,11 @@ export class Throw {
   }
   /** The lever runs along the triggers, so the ten crossbows go off one after another within half a second. */
   private ripple(e: Engine, K: Kit) {
-    const S = this.S, B = e.burst!; if (S.tick < B.next) return; const p = S.pos(e.b), q = S.rotation(e.b), f = rot(q, [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), turn = wrap(Math.atan2(B.to[0] - p[0], B.to[2] - p[2]) - yaw);
+    const S = this.S, B = e.burst!; if (S.tick < B.next) return; const p = S.pos(e.b), q = S.rotation(e.b), f = rot(q, [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), turn = wrap(Math.atan2(B.to[0] - p[0], B.to[2] - p[2]) - yaw), far = Math.hypot(B.to[0] - p[0], B.to[2] - p[2]), up = clamp(Math.atan2(B.to[1] - p[1] - 1 + 4.9 * (far / K.speed) ** 2, far), -.6, .6);
     if (!B.n) { e.shots++; S.emit(e.side === 'home' ? 'fired' : 'impact', e.id, `${label(e.id)} loosed a volley`, p, { power: FAN.bows }); e.kick = { n: 8, j: [-f[0] * 20, 0, -f[2] * 20] }; }
     if (B.n === 4) this.halt(e, B.to);
     if (!B.n || e.side === 'raid' || spendShot(S, 'bolts', e.id)) {
-      const from = add(p, rot(q, bowAt(order[B.n], turn))), r = (k: number) => S.rand(e.i * 101 + 7, e.shots * 64 + B.n * 5 + k), at = this.laid(e, K, B.to, B.n, r), D = dist(from, at), wide = FAN.near + FAN.far * D, side = (a: number) => (r(a) + r(a + 1) - 1) * wide;
+      const from = add(p, rot(q, bowAt(order[B.n], turn, up))), r = (k: number) => S.rand(e.i * 101 + 7, e.shots * 64 + B.n * 5 + k), at = this.laid(e, K, B.to, B.n, r), D = dist(from, at), wide = FAN.near + FAN.far * D, side = (a: number) => (r(a) + r(a + 1) - 1) * wide;
       const w = this.wind(), T = D / K.speed, k = 0.5 * T * T * (ARROW.wind / WIND) * 0.6, goal: V3 = [at[0] + side(0) - w[0] * k, at[1] + side(1) * 0.45, at[2] + side(2) - w[2] * k], vel = S.shots.solve(from, goal, K.speed); if (vel) S.shots.loose(e.id, e.side, from, vel);
     }
     B.next = S.tick + FAN.gap; if (++B.n < FAN.bows) return; e.burst = null; e.pick = null; e.work = 0; e.b.aux = 0; e.next = S.tick + 30;
