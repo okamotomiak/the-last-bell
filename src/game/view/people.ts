@@ -1701,7 +1701,7 @@ export class PeopleArt {
   private severed(out: THREE.Matrix4, f: Fate, up: number, K: number) {
     const m = f.maul; if (!m) { this.thrown(out, f, up, K);
       if (f.seat) { // off a neck it leaves as it sat on that and goes over once in the air about its own middle, face up in the end: about its neck it would bob up and down and seem to hang there
-        const { x, y, z, a, u, rolls } = tossed(f, this.tick, up, K), round = (4.5 * PI - rolls) * u; QW.fromArray(f.seat.q); V1.set(0, .12 * K, 0).applyQuaternion(QW).multiplyScalar(1 - u); boardTurn.setFromAxisAngle(YUP, a + PI).invert().multiply(QW);
+        const { x, y, z, a, u, rolls } = tossed(f, this.tick, up, K), round = (2.5 * PI - rolls) * u; QW.fromArray(f.seat.q); V1.set(0, .12 * K, 0).applyQuaternion(QW).multiplyScalar(1 - u); boardTurn.setFromAxisAngle(YUP, a + PI).invert().multiply(QW);
         boardQ.setFromEuler(EW.set(-round, a + PI, 0, 'YXZ')).multiply(QW.identity().slerp(boardTurn, 1 - ease(u))); return out.compose(V1.add(V2.set(x, y - this.sink, z)), boardQ, SV.setScalar(K)).multiply(M3.makeTranslation(0, -.12, 0)); }
       return this.settles(out, f, up, K); }
     const socket = m.dog ? this.dogJaws.get(m.by) : this.jaws.get(m.by);

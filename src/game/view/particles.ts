@@ -137,7 +137,7 @@ type Cols = THREE.Color[];
 const cFOUL = [lin('#1f0f0c'), lin('#150b0a'), lin('#2c1510')];
 const cCLOD = [lin('#5a4630'), lin('#6e573b'), lin('#46362a')];
 const cFOAM = [lin('#f4fafa'), lin('#dcebed')];
-const cSPRAY = [lin('#a3130d'), lin('#6d0c0b'), lin('#c41c12'), lin('#e22d1c')], cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
+const cSPRAY = [lin('#a3130d'), lin('#6d0c0b'), lin('#c41c12')], cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
 
 /** Which way the blood of a wound goes: on with the blade or the club, like what it took off. */
 export const splashed = (f: Fate | undefined, w: Wound, p: Float32Array) => f?.maul?.toward /* what is torn off bleeds after the beast that has it */ || f?.seat?.way /* or after the head */ || (f?.swung && f.at ? f.at[3] + f.swung : Math.atan2(2 * (p[4] * p[6] + p[3] * p[5]), 1 - 2 * (p[3] * p[3] + p[4] * p[4]))) + w.yaw;
@@ -643,12 +643,12 @@ export class Particles {
     if (raw.tick === tick && tick - t < 2 && !at.has(t)) at.set(t, [raw.x, raw.y, raw.z]);
     return at.get(t) ?? guess;
   }
-  /** What leaves a neck as a sword goes through it, on the side where that comes out. First a thin bright spray that is out there already as the edge bites, straight on with the blade; and from half a tick later on, while that sticks in the neck, the burst: single drops of every size, dark and bright, to all sides of that way, which fall like water. */
+  /** What leaves a neck as a sword goes through it, on the side where that comes out: next to nothing on the edge itself, and as the head parts from it, streaks that are torn off one after the other, each on a way of its own round that of the blade, up and out, quick at its tip and slow where it lets go. Every third drop flies by itself. All of it falls like water. */
   private sprays(p: readonly number[], s: number, key: number, way: number) {
-    const cut = [Math.sin(way), Math.cos(way)]; for (let i = 0; i < (this.reduced ? 40 : 190); i++) {
-      const h = (n: number) => hash(key, i * 9 + n), first = i % 4 === 0, born = first ? .02 * h(0) - .022 : .006 + .034 * h(0), t = s - born, L = first ? .1 + .1 * h(1) : .2 + .36 * h(1); if (t < 0 || t > L) continue;
-      const thick = first ? 0 : h(2) ** 3, v = first ? 4 + 7 * h(3) : (.8 + 5.4 * h(3) ** 1.6) * (1 - .4 * thick), a = way + (h(4) + h(5) - 1) * (first ? .22 : 1), slow = v * Math.exp(-t / .2), out = .05 + (v - slow) * .2, vy = first ? .2 + 1.4 * h(6) : -.3 + 3.2 * h(6) ** 1.4, side = (h(7) - .5) * .09;
-      this.put(SPARK, p[0] + cut[1] * side + Math.sin(a) * out, p[1] + (h(8) - .5) * .04 + vy * t - 4.9 * t * t, p[2] - cut[0] * side + Math.cos(a) * out, first ? .008 + .008 * h(2) : .01 + .03 * thick, cSPRAY[first ? 2 + i / 4 % 2 : i % 3], Math.min(1, (L - t) * 12), 0, 0, 0, Math.sin(a) * slow, vy - 9.8 * t, Math.cos(a) * slow, first ? .016 : .003 + .007 * h(7) ** 2);
+    const cut = [Math.sin(way), Math.cos(way)]; for (let i = 0; i < (this.reduced ? 40 : 200); i++) {
+      const h = (n: number) => hash(key, i * 9 + n), j = i % 7, of = (n: number) => hash(key + 7, j * 5 + n), lone = i % 3 === 0, back = h(0) /* from the tip of its streak, 0, to the end of it */, born = i < 6 ? -.004 : lone ? .008 + .034 * h(1) : (.004 + .003 * j + .024 * back), t = s - born, L = lone ? .2 + .36 * h(1) : .17 + .2 * of(3) + .1 * h(1); if (t < 0 || t > L) continue;
+      const thick = h(2) ** 3, v = lone ? (.8 + 5.4 * h(3) ** 1.6) * (1 - .4 * thick) : (5 + 4 * of(0)) * (1 - .75 * back), a = way + (lone ? h(4) + h(5) - 1 : (j / 6 - .5) * 1.3 + .2 * (of(1) - .5) + (h(4) - .5) * (.04 + .16 * back)), slow = v * Math.exp(-t / .2), out = .04 + (v - slow) * .2, vy = lone ? -.3 + 3.2 * h(6) ** 1.4 : -.5 + 3.1 * of(2) * (1 - .35 * back) + .3 * (h(6) - .5), side = ((lone ? h(7) : of(4)) - .5) * .09;
+      this.put(SPARK, p[0] + cut[1] * side + Math.sin(a) * out, p[1] + (h(8) - .5) * .04 + vy * t - 4.9 * t * t, p[2] - cut[0] * side + Math.cos(a) * out, lone ? .01 + .03 * thick : .013 + .016 * (1 - back) * (.4 + .6 * h(2)), cSPRAY[lone ? i % 3 : (j + (i % 5 ? 0 : 1)) % 3], Math.min(1, (L - t) * 12), 0, 0, 0, Math.sin(a) * slow, vy - 9.8 * t, Math.cos(a) * slow, lone ? .003 + .007 * h(7) ** 2 : .012);
     }
   }
   /** What the worst deaths add: a wide burst, a pumping stump, and a splash where a falling body lands. */

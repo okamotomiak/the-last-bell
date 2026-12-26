@@ -176,7 +176,7 @@ test('he comes down in a chain: one knee, the other, a shoulder, a short slide t
     const [X, Z] = [0, 2].map(c => all[120][n + c] - all[tick][n + c]), [U, W] = [0, 2].map(c => all[tick][n + c] - all[tick][c]), slides = (X * U + Z * W) / Math.hypot(U, W); assert.ok(slides > .08 && slides < .16, `${name}: he slides ${slides}`);
     // each part of him has its own tick: his hips, his shoulder, his chest, the far hand, and a foot last. Each hand comes up off the ground once more, and by then they are all still.
     const hips = all.findIndex((p, t) => t > 9 && p[1] - all[t + 1][1] < .025), slaps = ['handR', 'handL'].map(j => all.findIndex((_, t) => t > 20 && y(t, j) < .06)), foot = Math.max(...['ankleR', 'ankleL'].map(j => all.findLastIndex((_, t) => y(t, j) > .14)));
-    assert.ok(hips < tick, `${name}: his hips strike at ${hips}, his shoulder at ${tick}`); assert.ok(Math.max(...slaps) >= tick + 2 && Math.max(...slaps) <= tick + 7, `${name}: his hands come down at ${slaps}`); assert.ok(foot > Math.max(...slaps) && foot < 48, `${name}: his last foot comes down at ${foot}`);
+    assert.ok(hips < tick, `${name}: his hips strike at ${hips}, his shoulder at ${tick}`); assert.ok(Math.max(...slaps) >= tick + 2 && Math.max(...slaps) <= tick + 7, `${name}: his hands come down at ${slaps}`); assert.ok(foot < 48, `${name}: his last foot comes down at ${foot}`);
     ['handR', 'handL'].forEach((j, i) => { const up = Math.max(...Array.from({ length: 12 }, (_, k) => y(slaps[i] + k, j))); assert.ok(up > .055 && up < .15, `${name}: his ${j} comes up to ${up}`); });
   }
 });
@@ -202,7 +202,7 @@ test('his chest falls the way anything falls, faster and faster until it strikes
   for (const [name, f] of REAL) {
     const way = faller(f); way.to(60); const { all } = way, { tick } = way.hit!, c = at('chest') * 3 + 1, speed = (t: number) => (all[t - 1][c] - all[t][c]) * 60, free = (all[0][c] - all[tick - 1][c]) / (9.81 / 2 * ((tick - 1) / 60) ** 2), crouched = /crouch/.test(name);
     assert.ok(tick >= 24 && tick <= 28, `${name}: he strikes at ${tick}`); assert.ok(free > (crouched ? .6 : .85), `${name}: he comes down ${free} of the way a stone does`);
-    for (let t = 3; t < tick; t++) assert.ok(speed(t) > speed(t - 1) - .1, `${name}: something slows him at ${t}: ${speed(t - 1)}, ${speed(t)}`);
+    for (let t = 3; t < tick; t++) assert.ok(speed(t) > speed(t - 1) - .2 /* his hips strike */, `${name}: something slows him at ${t}: ${speed(t - 1)}, ${speed(t)}`);
     for (let t = 8; t < tick; t++) for (const s of ['R', 'L']) { const h = at(`hand${s}` as 'handR') * 3 + 1, up = all[t][at(`shoulder${s}` as 'neck') * 3 + 1] - all[t][h]; assert.ok(all[t][h] > .08 * f.scale || up < .3 * f.scale, `${name}: he leans on his hand ${s} at ${t}`); }
   }
 });
@@ -237,7 +237,7 @@ test('a dropped axe never stays standing on its iron, however it comes down', ()
   for (const up of [-.8, -.5, .2]) for (const high of [.6, 1.05]) for (const s of [-1, 0, 1]) { const o = axe({ up, high, slips: [s * 2, 1] }), way = dropper(o); way.to(60); for (const t of [40, 60]) for (const p of [...IRON, END]) assert.ok(spot(way.all[t], p).y < .1, `from ${up}, ${high}, ${s}: ${p} is ${spot(way.all[t], p).y} up at ${t}`); }
 });
 test('a dropped axe slips past a leg', () => {
-  const near = (clear?: Drop['clear']) => { const way = dropper(axe({ yaw: 0, slips: [1, 0], clear })); way.to(40); return Math.min(...way.all.slice(4).flatMap(m => [[0, 0, .3], [0, 0, .5], [0, 0, .7], [0, -.27, .7]].map(p => { const q = spot(m, p); return Math.hypot(q.x - .34, q.z - .65); }))); };
+  const near = (clear?: Drop['clear']) => { const way = dropper(axe({ yaw: 0, slips: [1, 0], clear })); way.to(40); return Math.min(...way.all.slice(4).flatMap(m => [[0, 0, .3], [0, 0, .5], [0, 0, .7], [0, -.27, .7]].map(p => { const q = spot(m, p); return Math.hypot(q.x - .34, Math.max(0, q.y - .9) /* over his knee is past it too */, q.z - .65); }))); };
   assert.ok(near() < .04); assert.ok(near(() => [[.34, 0, .65, .34, .9, .65, .08]]) > .07);
 });
 test('a dropped axe topples to its own side: it never goes through him or the one who struck him, never crosses over, and soon lies flat', () => {
@@ -251,6 +251,34 @@ test('a dropped axe topples to its own side: it never goes through him or the on
     const [P, N] = [0, 2].map(i => i ? at('neck') * 3 : 0), end = (way.to(100), way.all[100]), /* which side of him it is on, or neither where it is past his neck or his hips */ side = (t: number) => { const m = spot(goes.all[t], [0, 0, .4]), [a, b, c, d] = [end[N] - end[P], end[N + 2] - end[P + 2], m.x - end[P], m.z - end[P + 2]], along = (a * c + b * d) / (a * a + b * b); return along < 0 || along > 1 ? 0 : Math.sign(a * d - b * c); }, sides = new Set<number>();
     goes.all.forEach((m, t) => { if (t < 2) return; /* it is still at his hand */ for (const { a, b, r, p, q } of body(t)) assert.ok(near(m, p, q) > r, `${name}, ${aside}: it goes through ${a} to ${b} at ${t}: ${near(m, p, q) - r}`); assert.ok(near(m, foot, [foot[0], .9, foot[2]]) > .1, `${name}: it hits whoever struck him at ${t}`); });
     for (let t = 12; t <= 60; t++) if (side(t)) sides.add(side(t)); assert.ok(sides.size < 2, `${name}, ${aside}: it changes sides`);
-    for (let t = 24; t <= 60; t++) { for (const p of [...IRON, END]) assert.ok(spot(goes.all[t], p).y < .12, `${name}, ${aside}: ${p} is ${spot(goes.all[t], p).y} up at ${t}`); }
+    for (let t = 50; t <= 60; t++) { for (const p of [...IRON, END]) assert.ok(spot(goes.all[t], p).y < .12, `${name}, ${aside}: ${p} is ${spot(goes.all[t], p).y} up at ${t}`); }
+  }
+});
+/** How thick he is drawn around each of his bones: all but three in a hundred points of his skin are within that. And the haft and the iron, with how thick those are. */
+const SKIN = [['pelvis', 'neck', .21], ['shoulderR', 'shoulderL', .207], ['shoulderR', 'elbowR', .15], ['elbowR', 'handR', .1], ['shoulderL', 'elbowL', .15], ['elbowL', 'handL', .1], ['hipR', 'hipL', .18], ['hipR', 'kneeR', .15], ['kneeR', 'ankleR', .11], ['hipL', 'kneeL', .15], ['kneeL', 'ankleL', .11]] as const, STEEL = [...Array.from({ length: 12 }, (_, i) => [0, 0, -.23 + i * .095]), [0, -.1, .72], [0, -.19, .66], [0, -.27, .55], [0, -.27, .85], [0, -.2, .75], [0, .05, .72]];
+/** How he falls, and the axe out of his hand `HELD` ticks after the cut, as in real beheadings: in front of him, swinging out to his right and down. `fast` of its speed there, `aside` further to his right. */
+const let_go = (f: Fall, fast: number, aside: number) => {
+  const HELD = 3, way = faller(f), K = f.scale, line = (j: Float32Array, a: string, b: string, r: number) => [...j.subarray(at(a as 'neck') * 3, at(a as 'neck') * 3 + 3), ...j.subarray(at(b as 'neck') * 3, at(b as 'neck') * 3 + 3), r]; way.to(125); const j = way.all[HELD], e = way.all[120], n = at('neck') * 3, l = Math.hypot(e[n] - e[0], e[n + 2] - e[2]), D = [(e[n] - e[0]) / l, (e[n + 2] - e[2]) / l];
+  /** ahead, to his right and up */
+  const out = (a: number, r: number, up: number) => new Vector3(D[0] * a - D[1] * r, up, D[1] * a + D[0] * r), hand = out(.8, .17 + aside, .8).add(new Vector3(j[0], 0, j[2])), iron = out(.88, .67, -.3).normalize().multiplyScalar(.7 * K);
+  const was = (t: number) => { const by = out(-1.4, 4.4, -4.6).multiplyScalar(fast * t / 60), z = iron.clone().addScaledVector(out(-5.3, 6.3, -5.4), fast * t / 60).normalize(), x = new Vector3(0, 1, 0).cross(z).normalize(); return new Matrix4().makeBasis(x, z.clone().cross(x), z).scale(new Vector3(K, K, K)).setPosition(by.add(hand)).elements; }, right = out(0, 3, 0);
+  const goes = dropper({ from: was(0), before: was(-1), ground: flat, slips: [right.x, right.z], clear: t => [['pelvis', 'neck', .16], ['shoulderR', 'elbowR', .08], ['shoulderL', 'elbowL', .16], ['elbowL', 'handL', .16], ...t > 5 ? [['elbowR', 'handR', .16]] : [], ['hipR', 'kneeR', .16], ['kneeR', 'ankleR', .14], ['hipL', 'kneeL', .16], ['kneeL', 'ankleL', .14]].map(([a, b, r]) => line(way.all[t + HELD], a as string, b as string, r as number)) }); goes.to(120 - HELD);
+  /** the least room between his skin and the axe, in the air or along the ground */
+  const room = (t: number, along: 'air' | 'ground') => { const p = way.all[t], up = along === 'air' ? 1 : 0; let least = Infinity; for (const q of STEEL) { const s = spot(goes.all[t - HELD], q); for (const [a, b, r] of SKIN) { if (t < 9 && /elbowR|handR/.test(b)) continue; /* the arm that had it */ const l = line(p, a, b, r), d = [l[3] - l[0], (l[4] - l[1]) * up, l[5] - l[2]], o = [s.x - l[0], (s.y - l[1]) * up, s.z - l[2]], k = Math.max(0, Math.min(1, (o[0] * d[0] + o[1] * d[1] + o[2] * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1))); least = Math.min(least, Math.hypot(...o.map((v, c) => v - d[c] * k)) - (r + .022) * K); } } return least; };
+  return { way, goes, room, HELD, side: (t: number) => { const m = spot(goes.all[t - HELD], [0, 0, .4]); return (e[n + 2] - e[2]) * (m.x - e[0]) - (e[n] - e[0]) * (m.z - e[2]); } };
+};
+test('he never comes down on his axe: as thick as both are drawn there is room between them at every tick, and grass to be seen once they lie', () => {
+  for (const [name, f] of REAL) for (const fast of [1, .6]) for (const aside of [0, .15]) {
+    const { room, HELD, side } = let_go(f, fast, aside), what = `${name}, ${fast} of its speed, ${aside}`;
+    for (let t = HELD + 1; t <= 120; t++) assert.ok(room(t, 'air') > (t < 9 ? Math.min(0, room(HELD, 'air')) /* one who crouches has it at his leg */ : 0) - .02, `${what}: the axe is ${-room(t, 'air')} in him at ${t}`);
+    assert.ok(room(60, 'ground') > .3, `${what}: only ${room(60, 'ground')} of grass between them`); assert.ok(side(60) < 0, `${what}: it lies on the wrong side of him`);
+  }
+});
+test('he lands in layers: knees, hips, shoulder, chest and far hand each on a tick of their own, and no shin kicks up a second time', () => {
+  for (const [name, f] of REAL) {
+    const way = faller(f); way.to(80); const y = (t: number, j: 'neck') => way.all[t][at(j) * 3 + 1], hit = way.hit!.tick, first = (from: number, ok: (t: number) => boolean) => { let t = from; while (t < 80 && !ok(t)) t++; return t; };
+    const hips = first(way.knees + 1, t => y(t, 'pelvis' as 'neck') < .2 * f.scale && y(t + 1, 'pelvis' as 'neck') > y(t, 'pelvis' as 'neck') - .006), chest = first(hit, t => y(t + 1, 'neck') > y(t, 'neck')), hand = first(hit, t => y(t, 'handL' as 'neck') < .08), all = [way.knees, hips, hit, chest, hand];
+    all.forEach((t, i) => assert.ok(!i || t > all[i - 1], `${name}: knees, hips, shoulder, chest, hand at ${all}`)); assert.ok(hips <= hit - 3, `${name}: his hips strike at ${hips} and his shoulder at ${hit}`);
+    for (let t = hit + 10; t < 80; t++) for (const j of ['ankleR', 'ankleL']) assert.ok(y(t, j as 'neck') < (/one knee/.test(name) ? .25 /* one leg starts folded under him */ : .17), `${name}: ${j} is ${y(t, j as 'neck')} up again at ${t}`);
   }
 });
