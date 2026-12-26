@@ -595,15 +595,20 @@ export function hooked(p: Piece, pieces: Piece[], terrain: Box[]) {
 }
 /** Nothing rests on top of a trunk, up in the crown. */
 const inTree = (o: OBB, s: Scenario) => s.terrain.some(t => t.as === 'tree' && overlaps(flat(o), flat(boxObb(t))));
+/** Whether a piece reaches past the ground it may be built on. */
+export function zoneError(p: Piece, s: Scenario, h = aabbHalf(obb(p))): string | null {
+  const trap = isTrap(p.kind), zone = trap ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build;
+  return p.x - h[0] < zone.x0 - 0.01 || p.x + h[0] > zone.x1 + 0.01 || p.z - h[2] < zone.z0 - 0.01 || p.z + h[2] > zone.z1 + 0.01
+    ? trap ? 'Outside the yard' : 'Outside the build area' : null;
+}
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
 export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' = 'place'): string | null {
   const invalid = cutError(p) || gearIssue(p);
   if (invalid) return invalid;
   if (p.postHeight !== undefined && (p.kind !== 'post' || p.tree || !POST_HEIGHTS.some(h => h === p.postHeight))) return 'Invalid post height';
   const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
-  const zone = trap ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build, e = s.entry;
-  if (p.x - h[0] < zone.x0 - 0.01 || p.x + h[0] > zone.x1 + 0.01 || p.z - h[2] < zone.z0 - 0.01 || p.z + h[2] > zone.z1 + 0.01)
-    return trap ? 'Outside the yard' : 'Outside the build area';
+  const outside = zoneError(p, s, h), e = s.entry;
+  if (outside) return outside;
   if (p.tree && (p.kind !== 'post' || p.sling || tilted(p) || Math.abs(p.y - 2.4 - groundUnder(o, s.terrain)) > .04)) return 'Tree anchors need bare ground';
   if (p.mounted && (p.kind !== 'logroll' || !hooked(p, pieces, s.terrain))) return 'Rest both hooks on a level wall edge';
   if (!p.cut && p.y + h[1] > (p.mounted ? 9.1 : 8)) return 'Too high';

@@ -1,7 +1,7 @@
 'use client';
 import { cuttingList } from '../assembly.ts';
 import { starterPlans } from '../starterPlans.ts';
-import { clearStart, nearbyFit, testSite, workCentre, yardFit, type Centre } from '../designYard.ts';
+import { buildArea, clearStart, nearbyFit, outsideError, testSite, workCentre, yardFit, type Centre } from '../designYard.ts';
 import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { meaning, typing, onControl } from '../keys.ts';
 import { brushPart, shiftParts, tiltPart, turnPart, mirror, type Change } from '../workshopEdits.ts';
@@ -162,6 +162,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const floor=fitHere?.floor ?? 0;
   const yard=useMemo(()=>showYard ? {sc:yardSc!,bp:yardBP!,centre:centre!,floor,conflict:fitHere?.conflict} : undefined,
     [showYard, yardSc,yardBP,centre,floor,fitHere?.conflict]);
+  const area=useMemo(()=>buildArea(yard),[yard]);
   const price = supplies && priceOf(bp);
   const wallet = useGame((g) => (modeOf(g.sid) === 'survival' ? g.sv : null));
   const have = yardSc && !lesson ? purse(yardBP!, yardSc, wallet) : undefined;
@@ -281,6 +282,11 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       return false;
     }
     if (testing) return false;
+    const outside = next !== bp && !fromList && outsideError(bp, next, yard);
+    if (outside) {
+      warn(outside);
+      return false;
+    }
     if (next !== bp) {
       if (!fromList) trace(undefined);
       undoStack.current.push({ bp, selected, group, progress });
@@ -469,6 +475,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     const place = yard ?? film?.site?.yard;
     const clash = place && yardFit(bp, place.bp, { ...place.sc, allowed: bench.allowed, budget: null, stoneSupply: Infinity }, place.centre).error;
     if (clash) return warn(clash + '. Move the trap, or hide the yard to test on open ground.');
+    if (!place && outsideError(blank(), bp)) return warn('Part of this trap is past the open grid. Show the yard to test it there, or move it back.');
     const site = place && testSite(bp, place);
     let start = scout;
     if (site && raider) {
@@ -707,8 +714,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             <NumberStep
               label={view.view === 'Side' ? 'Across' : 'Depth'}
               value={plane}
-              min={view.view === 'Side' ? -10 : -7}
-              max={view.view === 'Side' ? 10 : 7}
+              min={view.view === 'Side' ? area.x0 : area.z0}
+              max={view.view === 'Side' ? area.x1 : area.z1}
               change={depth}
             />
           )}
@@ -1172,7 +1179,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             <small>Rewind to inspect this rope before it broke.</small>
           ) : (
             <Selection
-              {...{ bp, film, edit, activate, remove, copy, ids, multi, addMore, apply }}
+              {...{ bp, film, edit, activate, remove, copy, ids, multi, addMore, apply, area }}
               reflect={() => reflectAt(mirrorAt === undefined ? 0 : undefined)}
               piece={part}
               rope={version}
