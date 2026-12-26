@@ -8,7 +8,7 @@ import type { Castle } from '../src/sim/commander.ts';
 import type { Intel } from '../src/sim/scouting.ts';
 
 type Led = Exclude<Army, 'zombies'>;
-const ENGINE = new Set(['catapult', 'ballista', 'ram', 'trebuchet', 'tower', 'volley']), BEAST = new Set(['warg', 'troll', 'golem', 'siegeGiant', 'wyvern', 'dornak']);
+const ENGINE = new Set(['catapult', 'ballista', 'ram', 'trebuchet', 'tower', 'bastion', 'volley']), BEAST = new Set(['warg', 'troll', 'golem', 'siegeGiant', 'wyvern', 'dornak']);
 const castle: Castle = { wood: 20, stone: 10, high: 3, gates: 1, traps: 3, bows: 5, blades: 3, engines: 1, crowd: 3 };
 const intel = (waves: number, threat: Intel['threat']): Intel => ({ returns: {}, best: 'footman', threat, side: 'left', waves, n: 1 + waves % 3 });
 /** Everybody in one wave. */

@@ -58,6 +58,7 @@ export const labels: Record<Tool, string> = {
   plank: 'Deck',
   stone: 'Stone',
   block: 'Great stone',
+  sand: 'Sand bed',
   brace: 'Brace',
   merlon: 'Panel',
   rope: 'Rope',
@@ -577,7 +578,7 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
     <div className="bench-stack">
       {!p.tree && !fit && (
         <b>
-          {p.kind !== 'gate' && p.kind !== 'logroll' && mass(p) + ' kg · '}{pieceCost(p)+feet} credits{feet ? ' with posts' : ''}
+          {p.kind !== 'gate' && p.kind !== 'logroll' && p.kind !== 'sand' && mass(p) + ' kg · '}{pieceCost(p)+feet} credits{feet ? ' with posts' : ''}
           {foot && (stock === 'post' || stock === 'brace') ? ' + ' + FASTEN_COST[footKind] + ' foot' : ''}
         </b>
       )}
@@ -618,6 +619,7 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
           ? 'Pick two supports or a post and the ground. Drag either end later with Move.'
           : stock === 'gate' ? 'Opens and shuts on order. Keep the space above it clear. Choose Rail gate for custom travel.'
           : stock === 'logroll' ? 'Trip on the ground, or place this rack alone on a wall edge in the yard for a guard to release.'
+          : stock === 'sand' ? 'Put it on the ground right under a hanging stone. It wears down with each landing and is cheap to top up.'
           : stock === 'sawn'
             ? 'A flat face for a crossbeam or track. Use Log for a round piece that rolls.'
             : stock === 'beam'
@@ -835,7 +837,7 @@ export function Selection({
   return (
     <div className="bench-stack">
       <b>
-        {isJoin(p) ? pieceLabel(p.id, p) : label(p.id)} · {p.tree ? 'Rooted' : (p.kind === 'gate' || p.kind === 'logroll' ? '' : mass(p) + ' kg · ') + pieceCost(p) + ' credits'}
+        {isJoin(p) ? pieceLabel(p.id, p) : label(p.id)} · {p.tree ? 'Rooted' : (p.kind === 'gate' || p.kind === 'logroll' || p.kind === 'sand' ? '' : mass(p) + ' kg · ') + pieceCost(p) + ' credits'}
       </b>
       {!film && (
         <>

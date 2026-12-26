@@ -165,6 +165,14 @@ const make: Record<string, () => Example> = {
     b.trigger('trip', 0, 0.8, [b.line(beam, block, [0, -0.2, 0], [0, 0.45, 0], { material: 'chain' })]);
     return { plan: b.plan('Great stone drop'), hint: 'A rope would snap under this stone. The iron chain holds it until the line is crossed.', opponent: 'scout' };
   },
+  sand: () => {
+    const b = new Build(), posts = [-1.7, 1.7].map((x) => b.post(x, 0, 3.8)), beam = b.add('beam', 0, 4, 0, { sawn: true, cut: [3.8, 0.4, 0.4] });
+    for (const p of posts) b.join(p, beam);
+    const stone = b.add('stone', 0, 2.8, 0);
+    b.add('sand', 0, 0.15, 0);
+    b.trigger('trip', 0, 0.95, [b.line(beam, stone, [0, -0.2, 0], [0, 0.25, 0])]);
+    return { plan: b.plan('Stone over sand'), hint: 'The stone hits the raider first and then sinks into the sand. It stays whole, so it can be hung up again.', opponent: 'scout' };
+  },
   pulley: () => {
     const b = new Build(), posts = [-2.4, 2.4].map((x) => b.post(x, 0, 4, 0.5)), beam = b.add('beam', 0, 4.25, 0, { sawn: true, cut: [5.2, 0.5, 0.5] });
     for (const p of posts) b.join(p, beam);

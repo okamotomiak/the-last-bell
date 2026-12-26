@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { MOAT, boxObb, inRect, placementError, restY, surfaceAt, unitError, type Piece } from '../src/sim/model.ts';
 import { Nav } from '../src/sim/nav.ts';
 import { scoreKey } from '../src/sim/armies.ts';
-import { applyResult, buy, newSurvival, parseSurvival, survivalScenario } from '../src/sim/survival.ts';
+import { applyResult, buy, newSurvival, parseSurvival, startingCredits, survivalScenario } from '../src/sim/survival.ts';
 import { GROUNDS, groundOf, type SurvivalMap } from '../src/sim/survivalMaps.ts';
 import { yardEdges, yardGrass } from '../src/game/view/roadsides.ts';
 
@@ -67,3 +67,12 @@ test('undergrowth keeps off the ground of every map', () => {
   }
 });
 test('every ground has its picture for the map picker', () => { for (const g of GROUNDS) assert.ok(existsSync(new URL(`../public/ui/maps/${g.id}.webp`, import.meta.url)), g.id); });
+test('open grounds start with more credits, narrow ones with less, but Hard never starts with less than usual', () => {
+  assert.deepEqual((['easy', 'normal', 'hard'] as const).map(d => newSurvival(d, 1).credits), [360, 280, 210]);
+  assert.ok(newSurvival('normal', 1, 'classic', false, 'orchard').credits > 280 && newSurvival('normal', 1, 'classic', false, 'lake').credits < 280);
+  for (const { id } of GROUNDS) {
+    const [easy, normal, hard] = (['easy', 'normal', 'hard'] as const).map(d => newSurvival(d, 1, 'classic', false, id).credits);
+    assert.ok(easy > normal && normal > hard && hard >= 210, id); assert.equal(startingCredits('normal', id), normal);
+    assert.equal(parseSurvival(JSON.stringify(newSurvival('hard', 1, 'classic', false, id))).credits, hard);
+  }
+});

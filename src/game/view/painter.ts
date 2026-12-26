@@ -9,6 +9,7 @@ import { leaves, pikeOf, takesPike } from './pikework.ts';
 import { standsBack, takesPost } from './sapwork.ts';
 import { HoleArt, standsIn } from './holes.ts';
 import { lays } from './aslide.ts';
+import { drawnAt, fits, follows, laidAt, type Hands, takesWork, workOf } from './crewWork.ts';
 import { haulBar, haulOf, takesHaul } from './hauling.ts';
 import { flingsAway, footingOf, takesFooting, type Footing } from './footing.ts';
 import { aimOf } from './horseArcher.ts';
@@ -53,6 +54,7 @@ import { fxSmooth, fxCloth } from './material.ts';
 import { Launch } from './launch.ts';
 import { LadderGrips } from './ladder-grips.ts';
 import { tempo } from './shooting.ts';
+import { handsOn } from './bastion.ts';
 import { TowerCrossing, landingAt, CrewGrips, EngineArt, joint, WheelTrack } from './engines.ts';
 import { BuildingArt } from './buildings.ts';
 import { RUNS_ON } from './combat.ts';
@@ -264,7 +266,7 @@ export class Painter {
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), bent: new Batch(G.scrapGeo('#3d3935'), { cap: 16 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
-    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
+    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), sand: new Batch(G.sandGeo(), { cap: 8 }), sandBags: new Batch(G.sandBagsGeo(), { cap: 8 }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
   private bits = new Bits(this.b);
@@ -796,7 +798,7 @@ export class Painter {
           }
         }
         let travel: WheelTrack | undefined;
-        const rolling = b.type === 'tower' || b.type === 'ram';
+        const rolling = b.type === 'tower' || b.type === 'ram' || b.type === 'bastion';
         if (s.rec && b.slot >= 0 && (rolling || b.type === 'catapult')) {
           travel = this.tracks.get(b.slot);
           if (!travel) this.tracks.set(b.slot, travel = new WheelTrack());
@@ -816,11 +818,11 @@ export class Painter {
           }
         }
         pen.fire *= lit * .5;
-        const launch = this.idx && s.rec && !rolling && b.type !== 'rocks' ? this.launch.at(b, s.rec, this.idx, s.tick, aux % 2) : undefined;
-        this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, launch?.progress ?? aux % 2, s.time, s.wind,
+        const launch = this.idx && s.rec && !rolling && b.type !== 'rocks' ? this.launch.at(b, s.rec, this.idx, s.tick, drawnAt(b.type, aux % 2)) : undefined;
+        this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, launch?.progress ?? drawnAt(b.type, aux % 2), s.time, s.wind,
           rolling || b.type === 'rocks' ? 0 : turn, a[10] || 0,
-          this.idx && b.type === 'rocks' ? this.rocks.remaining.get(b.slot) : undefined, travel, ramStop, launch?.loaded,
-          this.idx && b.type === 'tower' ? landingAt(this.idx, b.id, M.elements[13], s.tick) : undefined,
+          this.idx && b.type === 'rocks' ? this.rocks.remaining.get(b.slot) : undefined, travel, ramStop, launch?.loaded ?? laidAt(b.type, aux % 2),
+          this.idx && (b.type === 'tower' || b.type === 'bastion') ? landingAt(this.idx, b.id, M.elements[13], s.tick, b.type) : undefined,
           s.rec && this.idx && b.slot>=0 ? {body:b,r:s.rec,idx:this.idx,tick:s.tick}:undefined);
         if (lit) this.blaze(b.id, lit, d, seed); break;
       }
@@ -983,6 +985,7 @@ export class Painter {
       } else if (this.fitted.has('noose')) { B.snarePost.put(M); B.noose.put(M); }
       else B.snare.put(M);
     }
+    else if (b.type === 'sand') { B.sandBags.put(M); B.sand.put(M2.copy(M).scale(S.set(1, 1 - 0.65 * Math.min(1, aux), 1))); }
     else if (b.type === 'oil') { pen.tint(up && !lit ? BURNT : OIL); (b.id.startsWith('slick-') ? B.spill : B.oil).put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.36, (seed + i * 0.13) % 1); } }
     else {
       B.rack.put(M);
@@ -1142,7 +1145,7 @@ export class Painter {
     const recorded = Math.floor(a[8] + 1e-3);
     // A crew member can have a walking frame between decisions while still
     // assigned to push. Never replace a dodge, attack or fall.
-    const pushing = recorded === ANIM.push || (recorded === ANIM.move && b.type === 'crew' && this.idx?.note(b.id, s.tick)?.state === 'push');
+    const pushing = recorded === ANIM.push || (recorded === ANIM.move && (b.type === 'crew' || b.type === 'siegeGiant' || b.type === 'troll') && this.idx?.note(b.id, s.tick)?.state === 'push');
     let code = pushing ? ANIM.push : recorded;
     // From the moment a hand goes to a ladder until it is back they carry, and nobody carries one that is out of reach.
     const hold = b.slot >= 0 && s.rec && b.side !== 'home' && (code === ANIM.move || code === ANIM.carry || (code === ANIM.climb && !this.rails.holding(b.slot))) ? this.rails.hold(b.slot) : undefined;
@@ -1193,11 +1196,8 @@ export class Painter {
     } else if (gets) this.getting(b, a, s.tick);
     else V.y -= flop * .1;
     if (s.rec && this.idx && b.slot >= 0 && !down) cues(s.rec, this.idx, b, s.tick); else forget();
-    if(b.type==='crew' && s.rec && this.idx && !flop && doing.cue !== 'load' &&
-        (code===ANIM.crank || (code===ANIM.move && speed<.18 && this.idx.note(b.id,s.tick)?.state==='crew'))) {
-      const handle=this.engines.haul(s.rec,this.idx,s.tick,V,Q);
-      if(handle){bar=handle;code=ANIM.crank;}
-    }
+    const work = s.rec && this.idx && b.slot >= 0 && !down && !flop && !haul && !hulk(b.type) && (code === ANIM.crank || code === ANIM.push || code === ANIM.move && speed < .18 && this.idx.note(b.id, s.tick)?.state === 'crew') ? workOf(s.rec, this.idx, b, a, V, s.tick, tall, seed) : undefined;
+    this.mans(b.slot, work, V, Q, tall / 1.74); takesWork(work); if (work) { bar = work.bar; if (code === ANIM.move) code = ANIM.crank; }
     const span = code === ANIM.climb && this.idx ? this.rails.across(this.idx, b.id, s.tick, V, Q) : undefined;
     if (!span && code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
     this.overWall.slack = 0;
@@ -1273,6 +1273,7 @@ export class Painter {
     this.people.look = lookOf(b.nameId ?? rootId(b.id), b.type ?? 'footman', this.s.blueprint.seed);
     const bed = gets ? this.beds.get(b.id) : undefined, mine = bed && this.people.model(b.type!, seed), nth = mine?.n ?? 0;
     const brawl = this.people.brawl = hulk(b.type) && this.idx && b.slot >= 0 && s.rec ? brawlAt(s.rec, this.idx, b, s.tick, tall / 1.74, headingOf([Q.x, Q.y, Q.z, Q.w], 0), this.people.sink) : undefined, lies = brawl?.lies; for (const l of this.people.maimed) { const from = s.rec && !l.from && woundIn(this.idx!, b.slot, l.tick, l.off, tall / 1.74); if (from && l.at) flung(this.idx!, b.slot, l, U.fromArray(from), S.fromArray(l.at)); } if (brawl) { speed *= 1 - brawl.w; bar = this.people.lost = undefined; /* whoever is seized drops what he holds, but he does not */ if (!seat && !hung) at.compose(V, Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), brawl.turn)), S.set(1, 1, 1)); } if (lies) { code = ANIM.move; flop = 0; this.people.low = this.people.mauled = this.people.last = undefined; } // he lies as the clip leaves him, and not as the battle tips him over
+    this.people.leansOn = pushing && !down && s.rec && this.idx ? handsOn(s.rec, this.idx, b.type, V, code, s.tick) : undefined;
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', at, code, down && !lies ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, !lies && (down || flop || w.lies) ? floor : undefined, job ?? climb ?? lame ?? over, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
@@ -1283,6 +1284,19 @@ export class Painter {
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, b.type && OWN_GLOW.has(b.type) ? this.people.glow : code === ANIM.shoot ? .045 : .14, 0, seed);
     const t = this.people.brand; if (t && pen.ghost < .3 && flop < .8) this.flame(t.x, t.y, t.z, .039, 0, seed);
+  }
+  /** How far those at an engine are drawn from where the battle has them, which way round, and when that was. */
+  private posts = new Map<number, Hands & { x: number; z: number; yaw: number; tick: number; idle: boolean }>();
+  private posted = [-1e4, -1e4];
+  /** Takes somebody to where his work at an engine is, a step at a time, and back when he leaves it. */
+  private mans(slot: number, work: ReturnType<typeof workOf>, at: THREE.Vector3, facing: THREE.Quaternion, K: number) {
+    const tick = this.s.tick, p = this.posted; if (p[1] !== tick) { p[0] = p[1]; p[1] = tick; }
+    let o = this.posts.get(slot); if (!work && !o) return; const own = 2 * Math.atan2(facing.y, facing.w), wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
+    const x = work ? work.at.x - at.x : 0, z = work ? work.at.z - at.z : 0, yaw = work ? wrap(work.yaw - own) : 0; if (!o) this.posts.set(slot, o = { x: 0, z: 0, yaw: 0, tick: p[0], idle: true, right: new THREE.Vector3(), left: new THREE.Vector3(), on: [0, 0] });
+    const ticks = tick - o.tick, snap = ticks < 0 || ticks > 40; o.tick = tick;
+    if (snap) { o.x = x; o.z = z; o.yaw = yaw; } else { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), k = d ? Math.min(1, .034 * ticks / d) : 1, turn = wrap(yaw - o.yaw); o.x += dx * k; o.z += dz * k; o.yaw = wrap(o.yaw + THREE.MathUtils.clamp(turn, -.085 * ticks, .085 * ticks)); }
+    if (!work && Math.hypot(o.x, o.z) < .001 && Math.abs(o.yaw) < .001) { this.posts.delete(slot); return; }
+    at.x += o.x; at.z += o.z; facing.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), o.yaw)); if (work) { follows(work, o, ticks, snap, o.idle); fits(work, at, own + o.yaw, K); this.engines.props(work.props, work.n); } o.idle = !work;
   }
   private upright(q: THREE.Quaternion) { return 1 - 2 * (q.x * q.x + q.z * q.z); }
   /** Hooks with their ropes, and knives, from the hand to wherever they stick. */

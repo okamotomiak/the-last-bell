@@ -14,7 +14,7 @@ const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b 
 /** What the painter knows about whoever is drawn next. All in ticks. It is used up by one drawing. */
 export interface Act { /** 1 with the sword put away */ slung: number; /** how far they stand on guard against somebody, or 1 while a bear has struck the weapon from their hand: that has poses of its own, see combat.ts */ armed: number; /** since this act began, and which one it was before */ since: number; was: number; /** how much of the way they go they run */ run: number; /** since they set off, or since they stopped */ off: number; still: number; /** since something last struck them */ hit: number; /** the tick of the replay, or -1 where there is none */ now: number;
   /** what they are about that the act does not tell, and for how long */ cue: Cue | ''; at: number; /** for a cue that has an end: how far it has got */ u: number }
-export type Cue = 'roar' | 'rally' | 'lower' | 'turn' | 'about' | 'stone' | 'dig' | 'high' | 'tap' | 'reset' | 'load' | 'lap' | 'shoulder' | 'lapped' | 'shouldered' | 'light' | 'plant' | 'foot' | 'wave' | 'log' | 'sack' | 'ram' | 'shove';
+export type Cue = 'roar' | 'rally' | 'lower' | 'turn' | 'about' | 'stone' | 'dig' | 'high' | 'tap' | 'reset' | 'lap' | 'shoulder' | 'lapped' | 'shouldered' | 'light' | 'plant' | 'foot' | 'wave' | 'log' | 'sack' | 'shove';
 const NOTHING: Act = { slung: 1, armed: 0, run: 0, since: 1e4, was: 0, off: 1e4, still: 1e4, hit: 1e4, now: -1, cue: '', at: 0, u: 0 };
 export const act: Act = { ...NOTHING };
 export const forget = () => Object.assign(act, NOTHING);
@@ -113,11 +113,9 @@ export function raising() {
 const WINCH = ['crew.Winch_Crank', 'crew.Winch_Crank', 'crew.Winch_Strain'] as const;
 function crew(code: number, p: number, go: number, time: number, seed: number) {
   if (code === ANIM.move && !act.cue) lay('crew.Idle', loop('crew.Idle', time, seed), 1 - go);
-  else if (code === ANIM.crank && act.cue !== 'load') { const [name] = turns(WINCH, 4, time, seed); lay(name, p, .8); }
-  else if (code === ANIM.push) { if (act.cue === 'ram') lay('crew.Ram_Swing', act.u, 1); else lay('crew.Ram_Push', loop('crew.Ram_Push', time, seed), .8, .8 * (1 - go)); }
+  else if (code === ANIM.crank) { const [name] = turns(WINCH, 4, time, seed); lay(name, p, .8); }
+  else if (code === ANIM.push) lay('crew.Ram_Push', loop('crew.Ram_Push', time, seed), .8, .8 * (1 - go));
   else if (code === ANIM.strike) { const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)); lay('mason.Overhead_Split', struck('mason.Overhead_Split', p), by, by, 0); }
-  const { cue, u, at } = act, into = seg(at, 0, 10);
-  if (cue === 'load') { burden.what = u < .5 ? 'stone' : ''; burden.wide = .19; lay('crew.Load_Stone', u, seg(u, 0, .06) * (1 - seg(u, .9, 1))); if (u > .5) J[GR] = J[GL] = 0; }
 }
 /** Whoever helps himself to what lies there. */
 function loots(go: number, time: number, seed: number) {

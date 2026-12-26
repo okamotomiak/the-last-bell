@@ -66,7 +66,7 @@ export function pricked(us: Units, u: Person, at: V3, amount: number, by: string
 }
 
 // ---- those on its back ----
-export const aboard = (us: Units, u: Person) => us.list.filter(o => o.mem.ride === u.id);
+export const aboard = (us: Units, u: { id: string }) => us.list.filter(o => o.mem.ride === u.id);
 /** It comes with its crew, or with as many as a save says were left. */
 export function harness(us: Units, u: Person, crew = POSTS.length) {
   u.nerve = Infinity; shape(us, u);
@@ -131,7 +131,7 @@ export function ride(us: Units, o: Person) {
   us.swing(o, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(o, [f.x, f.y + .15, f.z], f, .021 + d * .001, o.side==='home' && S.orders.fire));
 }
 /** Stones and engine bolts that pass where a rider stands. They weigh nothing up there, so nothing would run into them by itself. */
-export function sweep(us: Units, u: Person) {
+export function sweep(us: Units, u: { id: string; side: Person['side'] }) {
   const S = us.sim, crew = aboard(us, u); if (!crew.length) return;
   for (const b of S.bodies) {
     if (b.gone || (b.kind !== 'boulder' && b.kind !== 'bolt') || b.side === u.side) continue;

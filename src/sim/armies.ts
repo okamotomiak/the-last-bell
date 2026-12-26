@@ -1,6 +1,6 @@
 import type { Intel } from './scouting.ts';
 import { chief, committed, muster, type Castle } from './commander.ts';
-import { DORNAK_RIDERS, HANDS, raidBodies, type EngineSpec, type RaiderType } from './model.ts';
+import { bodiesWith, DORNAK_RIDERS, GARRISON, HANDS, raidBodies, type EngineSpec, type RaiderType } from './model.ts';
 
 export const ARMIES = ['classic', 'zombies', 'fantasy'] as const;
 export type Army = typeof ARMIES[number];
@@ -36,7 +36,7 @@ export function bodyCost(type: RaiderType) {
 export const dornaksIn = (n: number) => n < 9 || n % 3 ? 0 : n < 24 ? 1 : 2;
 export const bearsIn = (n: number) => n < 4 ? 0 : Math.min(5, 1 + Math.floor((n - 4) / 3));
 export const MACHINE_COST = {
-  ballista: 18, ram: 20, volley: 24, catapult: 24, tower: 32, trebuchet: 38,
+  ballista: 18, ram: 20, volley: 24, catapult: 24, tower: 32, trebuchet: 38, bastion: 38,
 } as const satisfies Record<Machine, number>;
 
 // Survival fields a second ballista hand. Crew are paid exactly once.
@@ -44,6 +44,7 @@ export function crewFor(type: Machine, village: boolean) {
   return !village && (type === 'ballista' || type === 'volley') ? 2 : HANDS[type];
 }
 export function engineCost(type: Machine, village: boolean) {
+  if (type === 'bastion') return MACHINE_COST.bastion + TROOP_COST.siegeGiant + GARRISON * TROOP_COST.orcbow; // he who pushes it, and those inside
   return MACHINE_COST[type] + crewFor(type, village) * TROOP_COST.crew;
 }
 
@@ -69,7 +70,7 @@ export const LAST_WAVE = 15;
 export const ARRIVES: Record<'classic' | 'fantasy', Partial<Record<RaiderType | Machine, readonly [survival: number, long: number]>>> = {
   classic: { footman: [1, 1], shield: [2, 4], catapult: [2, 7], axeman: [3, 2], torch: [Infinity, 3], ladder: [4, 6], bowman: [5, 5], ballista: [5, 11], ram: [6, 10], captain: [7, 8], sapper: [8, 10],
     dornak: [9, 9], trebuchet: [10, 13], stealthGrappler: [11, 11], volley: [11, 12], mountedArcher: [12, 12], batSwarm: [13, 7], tower: [14, 14] },
-  fantasy: { footman: [1, 1], orc: [2, 2], warg: [3, 3], bowman: [4, 4], shield: [5, 5], troll: [6, 6], powderGoblin: [7, 7], harpy: [8, 9], golem: [9, 8], necromancer: [10, 10], siegeGiant: [12, 12], wyvern: [14, 14] },
+  fantasy: { footman: [1, 1], orc: [2, 2], warg: [3, 3], bowman: [4, 4], shield: [5, 5], troll: [6, 6], powderGoblin: [7, 7], harpy: [8, 9], golem: [9, 8], necromancer: [10, 10], siegeGiant: [12, 12], bastion: [13, 15], wyvern: [14, 14] },
 };
 export const arrives = (army: 'classic' | 'fantasy', k: RaiderType | Machine, village: boolean) => ARRIVES[army][k]?.[Number(village)] ?? Infinity;
 /** Who comes for the first time in wave `n`. */
@@ -77,7 +78,7 @@ export const newcomers = (army: Army, n: number, village: boolean): (RaiderType 
   : (Object.keys(ARRIVES[army]) as (RaiderType | Machine)[]).filter(k => arrives(army, k, village) === n);
 
 const NEW: Partial<Record<RaiderType | Machine, string>> = { shield: 'shield bearers', catapult: 'catapults', axeman: 'axemen', torch: 'torchbearers', ladder: 'ladder carriers', ballista: 'ballistas', bowman: 'bowmen', ram: 'rams', captain: 'a captain', sapper: 'sappers',
-  stealthGrappler: 'grapplers', trebuchet: 'trebuchets', mountedArcher: 'mounted archers', tower: 'siege towers', volley: 'volley carts', dornak: 'a Dornak', batSwarm: 'bats', orc: 'orcs', warg: 'wargs', troll: 'trolls', powderGoblin: 'powder goblins', golem: 'a forest golem',
+  stealthGrappler: 'grapplers', trebuchet: 'trebuchets', mountedArcher: 'mounted archers', tower: 'siege towers', bastion: 'a stone siege tower pushed by a giant', volley: 'volley carts', dornak: 'a Dornak', batSwarm: 'bats', orc: 'orcs', warg: 'wargs', troll: 'trolls', powderGoblin: 'powder goblins', golem: 'a forest golem',
   harpy: 'harpies', necromancer: 'a necromancer', siegeGiant: 'siege giants', wyvern: 'a wyvern', zombear: 'zombie bears' };
 /** For the player: who joins the raiders in wave `n`, or nothing. */
 export function joining(army: Army, n: number, village: boolean) {
@@ -119,7 +120,7 @@ export class RaidBudget {
     this.left = waveBudget(n, level, village);
   }
   equip(type: Machine) {
-    const cost = engineCost(type, this.village), crew = crewFor(type, this.village);
+    const cost = engineCost(type, this.village), crew = Math.max(crewFor(type, this.village), bodiesWith(type));
     if (this.engines.length >= ENGINE_LIMIT || cost > this.left || crew > this.slots) return false;
     this.engines.push(type);
     this.left -= cost;
@@ -151,25 +152,32 @@ export class RaidBudget {
   }
 }
 
-export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Level, village: boolean, intel?: Intel, seed = 0, castle?: Castle, merciless = false) {
-  const raid = new RaidBudget(n, level, village);
+/** The people of such a raid. */
+export const creatures = (...of: Parameters<typeof horde>) => horde(...of).people;
+/** Every tenth wave from the sixtieth has all the giants there are. */
+const great = (n: number) => n % 10 === 0 && n >= 60;
+/** The one engine of the Fantasy army comes on every third wave from its first, but not among all the giants. */
+const towers = (n: number, village: boolean): Machine[] => { const since = n - arrives('fantasy', 'bastion', village); return since >= 0 && since % 3 === 0 && !great(n) ? ['bastion'] : []; };
+export function horde(army: Exclude<Army, 'classic'>, n: number, level: Level, village: boolean, intel?: Intel, seed = 0, castle?: Castle, merciless = false): { people: Ranks; engines: Machine[] } {
+  const raid = new RaidBudget(n, level, village), engines = army === 'fantasy' ? towers(n, village) : [];
   if (army === 'zombies') {
     // Reserve the cost first but keep the walking dead at the front.
     const bears = Math.min(bearsIn(n), Math.max(0, Math.floor((raid.left - 5 * TROOP_COST.zombie) / TROOP_COST.zombear)));
     raid.recruit('zombie', Math.floor((raid.left - bears * TROOP_COST.zombear) / TROOP_COST.zombie));
     raid.recruit('zombear', bears);
-    return raid.people;
+    return raid;
   }
 
   const here = (k: RaiderType) => n >= arrives('fantasy', k, village);
-  const trolls = !here('troll') ? 0 : Math.min(10, 1 + Math.floor(n / 6)), led = !!(intel || castle), milestone = n % 10 === 0 && n >= 60;
+  const trolls = !here('troll') ? 0 : Math.min(10, 1 + Math.floor(n / 6)), led = !!(intel || castle), milestone = great(n);
   const elite = Math.min(5, Math.floor(n / 12)), ranks = { footman: 10 - elite, ...(here('warg') && { warg: 6 }), ...(here('orc') && { orc: 5 + elite }), ...(here('bowman') && { bowman: 5 }), ...(here('shield') && { shield: 4 }) };
   const { special, debut } = specialists('fantasy', n, village), finale = !village && n === LAST_WAVE;
-  const orders = { finale, n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, special: trolls > 1 ? [...special, ['troll', trolls] as [RaiderType, number]] : special,
-    debut: [...debut, ...newcomers('fantasy', n, village).filter(k => Object.hasOwn(ranks, k))] as RaiderType[] };
+  const orders = { finale, n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, engines, machines: n >= arrives('fantasy', 'bastion', village) ? ['bastion'] as Machine[] : [], slots: 1, special: trolls > 1 ? [...special, ['troll', trolls] as [RaiderType, number]] : special,
+    debut: [...debut, ...newcomers('fantasy', n, village).filter(k => Object.hasOwn(ranks, k) || k === 'bastion')] as (RaiderType | Machine)[] };
   // Whoever trusts only two kinds of fighter brings no escort and no giants, except the first golem.
-  if (led && !milestone && n !== arrives('fantasy', 'golem', village) && committed(orders)) { muster(raid, orders); return raid.people; }
+  if (led && !milestone && n !== arrives('fantasy', 'golem', village) && committed(orders)) { muster(raid, orders); return raid; }
 
+  if (!led || n === arrives('fantasy', 'bastion', village)) for (const k of engines) raid.equip(k);
   // Reserve the core formation before buying giants. On wave 60 even Easy
   // can afford all 30 giants and the escort from the ordinary wave budget.
   for (const type of ['footman', 'warg', 'orc'] as const) if (here(type)) raid.recruit(type);
@@ -186,5 +194,5 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Leve
   if (!led && !debut.length) raid.recruit('troll', trolls - 1); // else whoever is new gets the money first
   if (led) muster(raid, orders);
   else { guests(raid, 'fantasy', n, village); if (debut.length) raid.recruit('troll', trolls - 1); raid.fill(ranks); }
-  return raid.people;
+  return raid;
 }

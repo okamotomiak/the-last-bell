@@ -8,7 +8,7 @@ import { add as plus, axisQ, dist, qmul, rot, v } from './math.ts';
 import { rebuildBatches } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
 import { call, saved, type Call } from './saddle.ts';
-import { lockedCastle, raidBodies, HANDS, cleanRig, knotAt } from './model.ts';
+import { lockedCastle, raidBodies, bodiesWith, GARRISON, rolls, cleanRig, knotAt } from './model.ts';
 import { cableFor } from './cablePhysics.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, type Person } from './units.ts';
@@ -62,7 +62,7 @@ export class Realm {
     if(this.s.raidPattern)this.raidIds=new Set(this.s.raidPattern.pieces.map(p=>p.id));
     for (const p of this.places.values()) this.resize(p.b);
     for (const r of this.s.raid) { const u = S.units.recruit(r.type, r.x, r.z, undefined, r.crew); u.hp = Math.max(1, Math.min(u.maxHp, r.hp)); if (r.cap) { u.cap = r.cap; u.pose = ANIM.capture; } }
-    for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); e.b.hp = e.hp / e.maxHp; S.engines.missing(e, m.lost ?? 0); } this.s.raid = []; this.s.machines = [];
+    for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew, m.garrison); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); e.b.hp = e.hp / e.maxHp; S.engines.missing(e, m.lost ?? 0); } this.s.raid = []; this.s.machines = [];
     if (this.s.scouting) { S.study = this.s.scouting; delete this.s.scouting; }
     for (const u of S.units.home) if (u.type !== 'villager' && this.knows('armour')) { const hp = u.hp; this.pad(u); u.hp = hp; } // what was saved already counts the coat
   }
@@ -378,7 +378,7 @@ export class Realm {
     if(original?.cut) return b.wear > .02 ? times(materialPrice(original),b.wear*.6) : {};
     return PRICE[k] && b.wear > 0.02 ? times(PRICE[k], b.wear * 0.6 * (k === 'post' ? postShare(b.dims[1]) : 1)) : {}; }
   private mend(id: string | null) {
-    const S = this.sim, list = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind !== 'unit' && b.kind !== 'ladder' && b.kind !== 'trap' && !b.parent && !isWreck(b.id) && !this.s.repairs![b.id] && b.wear > 0.02 && b.fire < 0.05 && (!id || b.id === id)).sort((a, b) => b.wear - a.wear); let n = 0;
+    const S = this.sim, list = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind !== 'unit' && b.kind !== 'ladder' && (b.kind !== 'trap' || b.type === 'sand') && !b.parent && !isWreck(b.id) && !this.s.repairs![b.id] && b.wear > 0.02 && b.fire < 0.05 && (!id || b.id === id)).sort((a, b) => b.wear - a.wear); let n = 0;
     for (const b of list) { const p = this.costToMend(b); if (short(this.s.stock, p)) { if (!n) this.no(`Not enough ${short(this.s.stock, p)}`); break; } this.pay(p); this.s.repairs![b.id] = b.wear; n++; }
     if (n) { this.dispatch(); S.emit('repair', id ?? 'bell', `${n} repair${n > 1 ? 's' : ''} ordered`, S.pos(list[0])); }
   }
@@ -590,8 +590,10 @@ export class Realm {
     // Keep existing external contacts if both their hosts survive.
     const adjacent=S.bp.fastenings.filter(f=>!lines.has(f.id)&&
       fasteningMembers(f).some(id=>ids.has(id))&&S.links.some(l=>l.id===f.id));
+    // Sand scattered by the raid stays scattered until somebody tops it up.
+    const beds=new Map(plan.pieces.map(p=>[p.id,S.traps.sand.wear(p.id)]));
     S.withdrawTrap(ids,lines);
-    const parts=resetPieces(plan.pieces,waiting),live=parts.filter(p=>!p.inactive);
+    const parts=resetPieces(plan.pieces,waiting).map(p=>beds.get(p.id)===undefined?p:{...p,wear:beds.get(p.id)||undefined}),live=parts.filter(p=>!p.inactive);
     for(const p of parts){
       this.bought.delete(p.id);delete this.s.repairs![p.id];this.jams.delete(p.id);
       if(p.inactive)S.bp.pieces.push(p);else S.raise(p);
@@ -674,17 +676,17 @@ export class Realm {
     let room = S.units.raidRoom();
     const lanes = Array.from({length: ENGINE_LIMIT}, (_,i) => (i - (ENGINE_LIMIT - 1) / 2) * 3.15);
     w.engines.forEach((type, i) => {
-      if (occupied.length >= ENGINE_LIMIT || room < HANDS[type]) return;
+      if (occupied.length >= ENGINE_LIMIT || room < bodiesWith(type)) return;
       const desired = (i - (w.engines.length - 1) / 2) * Math.min(5.5, 22 / Math.max(1, w.engines.length - 1));
       const x = (live.length ? lanes : [desired]).filter(x => occupied.every(at => Math.abs(at - x) >= 3))
         .sort((a,b) => Math.abs(a - desired) - Math.abs(b - desired))[0];
       if (x === undefined) return;
       occupied.push(x);
-      room -= HANDS[type];
+      room -= bodiesWith(type);
       // Rolling engines start with the troops. Leave artillery room to
       // reach the old defenses even when the new field is empty.
       const z = type === 'trebuchet' ? S.s.entry.z1 + 5
-        : type === 'ram' || type === 'tower' ? S.s.entry.z1 - 2 : S.s.build.z1 + 5.2;
+        : rolls(type) ? S.s.entry.z1 - 2 : S.s.build.z1 + 5.2;
       S.engines.bring(type, x, z, true);
     });
     if(!s.raidPattern){
@@ -790,6 +792,7 @@ export class Realm {
       const paid = this.s.repairs!, was = b.wear, amount = Math.min(paid[b.id] ?? 0, was, 0.14 / HZ);
       b.wear = Math.max(0, was - amount); paid[b.id] -= amount;
       if (b.kind === 'building') this.stage(b, was);
+      if (b.type === 'sand') S.traps.sand.level(b);
       const e = S.engines.find(b.id); if (e) { b.hp = 1 - b.wear; e.hp = b.hp * e.maxHp; }
       if (b.wear > 0 && paid[b.id] > 1e-6) return true;
       if (e && b.wear < 0.02) S.engines.mended(b);
@@ -887,6 +890,6 @@ export class Realm {
     s.blocked = Object.fromEntries([...this.jams].map(([gate, j]) => [gate, { open: S.gateOpen(gate), clearing: j.clearing }])); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && saved(u) && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined, ...(u.type === 'dornak' && { crew: aboard(S.units, u).length }) }));
     if (this.queue.length) s.waiting = structuredClone(this.queue);
     if (s.raidPattern) s.raidPattern.released = [...S.openedCatches];
-    s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), hp: e.hp, lost: e.b.lost, crew: e.came ? e.crew.length : e.need }; }); return s;
+    s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), hp: e.hp, lost: e.b.lost, ...(e.type === 'bastion' && { garrison: e.came ? aboard(S.units, e).length : GARRISON }), crew: e.came ? e.crew.length : e.need }; }); return s;
   }
 }

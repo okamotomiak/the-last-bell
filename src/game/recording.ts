@@ -6,7 +6,7 @@ import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wind, Wound } from '../sim/wounds.ts';
 import { tires } from '../sim/wind.ts';
 import { CRAWL, GOLEM_POSE, PLANT } from '../sim/golem.ts';
-import { MOAT, cost, inRect, isBlade, isStone, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
+import { MOAT, cost, inRect, isBlade, isStone, isWreck, label, rolls, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -333,7 +333,7 @@ export class Index {
   ladders: BodyMeta[] = [];
   raiders: BodyMeta[] = [];
   carts: BodyMeta[] = [];
-  throwers: BodyMeta[] = [];
+  /** Every engine that takes hands to work. The stone tower has its giant. */ manned: BodyMeta[] = [];
   rockPiles: BodyMeta[] = [];
   guards: BodyMeta[] = [];
   rockDrops: SimEvent[] = [];
@@ -370,8 +370,8 @@ export class Index {
       this.slot.set(b.id, b.slot);
       if (b.kind === 'ladder') this.ladders.push(b);
       if (b.kind === 'unit' && b.side === 'raid' && b.type !== 'zombie' && b.type !== 'warg' && b.type !== 'zombear') this.raiders.push(b);
-      if (b.kind === 'engine' && (b.type === 'catapult' || b.type === 'trebuchet')) this.throwers.push(b);
-      if (b.kind === 'engine' && (b.type === 'ram' || b.type === 'tower')) this.carts.push(b);
+      if (b.kind === 'engine' && b.type !== 'rocks' && b.type !== 'bastion') this.manned.push(b);
+      if (b.kind === 'engine' && rolls(b.type)) this.carts.push(b);
       if (b.kind === 'engine' && b.type === 'rocks') this.rockPiles.push(b);
       if (b.kind === 'unit' && isBlade(b.type)) this.guards.push(b);
       if (b.type === 'golem') this.golems.push({ b, walked: 0 });

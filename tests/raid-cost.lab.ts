@@ -38,12 +38,13 @@ for (const seed of seeds) for (const yard of maps) for (const type of types) {
   // Keep breach support for every variant. Swap a ~50 point contingent, spend
   // the change on footmen. A captain normally leads a group, never a whole army of captains.
   const sc = survivalScenario({...sv, credits:80, wave:1});
-  const budget = 64 + 8 * (seed % 4);
   const machine = Object.hasOwn(MACHINE_COST, type);
   const price = trial[type] ?? (machine ? engineCost(type as Machine,false) : TROOP_COST[type as RaiderType]);
   assert.ok(Number.isSafeInteger(price) && price > 0);
   const support = TROOP_COST.ladder + TROOP_COST.axeman;
-  const count = Math.min(type === 'captain' ? 2 : Infinity, Math.max(1, Math.floor(50 / price)));
+  // The stone siege tower alone costs more than the usual purse. RAID_BUDGET=160 gives every kind one it fits in.
+  const purse = Number(process.env.RAID_BUDGET || 0), budget = purse || Math.max(64 + 8 * (seed % 4), price + support);
+  const count = Math.min(type === 'captain' ? 2 : Infinity, Math.max(1, Math.floor((purse ? purse * .7 : 50) / price)));
   const escort = Math.floor((budget - count * price - support) / TROOP_COST.footman);
   const spent = count * price + support + escort * TROOP_COST.footman;
   assert.ok(escort >= 0 && spent <= budget && budget - spent < TROOP_COST.footman);

@@ -8,7 +8,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState, type ReactNode } from 'react';
 import { goalText, taskText } from '../../sim/goals.ts';
 import { CHALLENGES, SCENARIOS, TRIAL_YARDS } from '../../sim/scenarios.ts';
-import type { Difficulty, SurvivalState } from '../../sim/survival.ts';
+import { startingCredits, type Difficulty, type SurvivalState } from '../../sim/survival.ts';
 import { raidCount } from '../story.ts';
 import { AgainCards, useAgain } from './Again.tsx';
 import { load } from '../storage.ts';
@@ -79,7 +79,7 @@ function Challenges() {
     </Page>
   );
 }
-const LEVELS: [Difficulty, string, string, string][] = [['easy', 'Easy', '360 credits to start', 'Fewer raiders and better pay'], ['normal', 'Normal', '280 credits to start', 'The siege as it was meant'], ['hard', 'Hard', '210 credits to start', 'More raiders and less to spend']];
+const LEVELS: [Difficulty, string, string][] = [['easy', 'Easy', 'Fewer raiders and better pay'], ['normal', 'Normal', 'The siege as it was meant'], ['hard', 'Hard', 'More raiders and less to spend']];
 function SurvivalMenu() {
   const [army, setArmy] = useState<Army>('classic'), [map, setMap] = useState<SurvivalMap>('yard'), [mercy, setMercy] = useState(true), cruel = !mercy && army !== 'zombies';
   const { bests, begin, open } = usePick('bests', 'begin', 'open'), [last, setLast] = useState<SurvivalState | null>(null), old = last?.over ? null : last, again = useAgain('survival', last?.seed, last?.over), lost = again.first || again.wave ? last : null, [ask, setAsk] = useState<Difficulty | null>(null);
@@ -91,7 +91,7 @@ function SurvivalMenu() {
       <MapPicker grounds={GROUNDS} map={map} choose={v => { setMap(v); setAsk(null); }} />
       <ArmyPicker army={army} choose={v => { setArmy(v); setAsk(null); }} />
       <NoMercy army={army} on={cruel} set={v => { setMercy(!v); setAsk(null); }} />
-      <ul className="cards three">{LEVELS.map(([d, name, purse, text]) => <li key={d}><button type="button" className="card" onClick={() => (old || lost ? setAsk(d) : begin(d, army, cruel, map))}><Icon n={{ easy: 'post', normal: 'hold', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{purse}</small><small>{text}</small><span className="foot"><span>{bests[scoreKey(d, army, cruel, map)] ? `Best ${bests[scoreKey(d, army, cruel, map)]!.score}, ${bests[scoreKey(d, army, cruel, map)]!.wave} ${bests[scoreKey(d, army, cruel, map)]!.wave === 1 ? 'wave' : 'waves'} held` : 'No score yet'}</span></span></button></li>)}</ul>
+      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old || lost ? setAsk(d) : begin(d, army, cruel, map))}><Icon n={{ easy: 'post', normal: 'hold', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{startingCredits(d, map)} credits to start</small><small>{text}</small><span className="foot"><span>{bests[scoreKey(d, army, cruel, map)] ? `Best ${bests[scoreKey(d, army, cruel, map)]!.score}, ${bests[scoreKey(d, army, cruel, map)]!.wave} ${bests[scoreKey(d, army, cruel, map)]!.wave === 1 ? 'wave' : 'waves'} held` : 'No score yet'}</span></span></button></li>)}</ul>
       {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>{old ? `A new siege replaces the one waiting at wave ${old.wave}.` : 'A new siege replaces the castle you can retry with.'}</p><button type="button" className="btn danger" autoFocus onClick={() => begin(ask, army, cruel, map)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
     </Page>
   );

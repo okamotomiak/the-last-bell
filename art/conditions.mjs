@@ -12,6 +12,7 @@ import { prepareRetinue } from '../src/game/view/retinue.ts';
 import { pen } from '../src/game/view/batch.ts';
 import { PARTS } from '../src/sim/wounds.ts';
 import { engineChart } from '../src/game/condition.ts';
+import { bastionParts } from '../src/game/view/bastion.ts';
 import { CART } from '../src/game/view/volley.ts';
 
 globalThis.self = globalThis;
@@ -124,6 +125,22 @@ function machine(art, name, wind) {
     }
   }
   return meshes;
+}
+
+/** The stone siege tower has a model of its own, with a number on every point for the part it moves with. */
+async function bastion(wind) {
+  const mesh = (await load('siege/bastion')).children[0], { position, normal, _bones } = mesh.geometry.attributes, { groups } = mesh.userData;
+  const rig = new Map(groups.map((g) => [g.label, new T.Matrix4()])), v = new T.Vector3(), regions = [];
+  bastionParts(rig, new T.Matrix4(), wind);
+  for (let i = 0; i < position.count; i++) {
+    const { label, bit } = groups[_bones.getX(i)], at = rig.get(label);
+    regions.push(bit ? 1 + Math.log2(bit) : 0);
+    v.fromBufferAttribute(position, i).applyMatrix4(at);
+    position.setXYZ(i, v.x, v.y, v.z);
+    v.fromBufferAttribute(normal, i).transformDirection(at);
+    normal.setXYZ(i, v.x, v.y, v.z);
+  }
+  return [{ geo: mesh.geometry, mat: mesh.material, transform: new T.Matrix4(), regions }];
 }
 
 // An orthographic z-buffer also works on headless machines without WebGL.
@@ -305,6 +322,7 @@ for (const [name, yaw, pitch, wind] of [
   ['trebuchet', 1.14, 0.24, 0.4],
   ['ram', 1.03, 0.23, 0],
   ['tower', 0.59, 0.28, 0.38],
+  ['bastion', 0.59, 0.28, 0.5],
   ['ballista', 0.26, 0.94, 0.32],
   ['rocks', 0.56, 0.56, 0],
   ['volley', 0.75, 0.42, 1],
@@ -312,9 +330,9 @@ for (const [name, yaw, pitch, wind] of [
   if (only.length && !only.includes(name)) continue;
   await plate(
     name,
-    name === 'volley' ? await cart(art) : machine(art, name, wind),
+    name === 'bastion' ? await bastion(wind) : name === 'volley' ? await cart(art) : machine(art, name, wind),
     engineChart(name, 0).rows.length,
-    ...(name === 'tower' ? [288, 368] : [320, 256]),
+    ...(['tower', 'bastion'].includes(name) ? [288, 368] : [320, 256]),
     yaw,
     pitch,
   );

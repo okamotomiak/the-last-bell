@@ -29,7 +29,7 @@ export interface Solid {
 export const WAIT = 2.2 / CELL;
 /** And what it costs to get over a stone. */
 const OVER = 0.7 * WAIT;
-export interface NavLink { /** A ladder laid across water. */ crossing?: boolean; id: string; a: number; b: number; cost: number; /** raiders on their way to it who have not started up yet */ queue?: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number }
+export interface NavLink { /** A ladder laid across water. */ crossing?: boolean; id: string; a: number; b: number; cost: number; /** raiders on their way to it who have not started up yet */ queue?: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number; /** the largest size of body that fits through */ most?: number }
 export interface PathOptions {
   /** Extra seconds-like cost to go through a blocker by name, or Infinity. Lets axemen plan a breach. */
   through?: (blocker: string) => number;
@@ -227,7 +227,7 @@ export class Nav {
     // the top of a wall counts as the wall: going "through" it costs what its own piece costs
     const rise = (a: number, m: number) => (this.height[m] > this.height[a] && !this.mounts(a, m, size) && this.top[m] >= 0 ? through!(this.names[this.top[m]]) : 0);
     const hop = links && this.links.length ? new Map<number, NavLink[]>() : null;
-    if (hop) for (const l of this.links) hop.set(l.a, [...(hop.get(l.a) ?? []), l]);
+    if (hop) for (const l of this.links) if (size <= (l.most ?? 3)) hop.set(l.a, [...(hop.get(l.a) ?? []), l]);
     const run = ++this.run,
       heap: number[] = [],
       key: number[] = [];
@@ -356,13 +356,13 @@ export class Nav {
     while (this.tall && head < tail) { // the same on two levels
       const c = q[head++], i = c % w, o = c % this.n, j = (o / w) | 0; if (steps) far = steps[c] + 1; const at = (di: number, dj: number) => { if (i + di < 0 || i + di >= w || j + dj < 0 || j + dj >= this.d) return -1; const m = this.lift(c, o + dj * w + di); return ok(c, m) ? m : -1; }, l = at(-1, 0), e = at(1, 0), u = at(0, -1), d = at(0, 1);
       for (const m of [l, e, u, d, l >= 0 && u >= 0 ? at(-1, -1) : -1, e >= 0 && u >= 0 ? at(1, -1) : -1, l >= 0 && d >= 0 ? at(-1, 1) : -1, e >= 0 && d >= 0 ? at(1, 1) : -1]) if (m >= 0) put(m);
-      for (const n of this.links) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
+      for (const n of this.links) if (size <= (n.most ?? 3)) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
     }
     while (head < tail) {
       const c = q[head++], i = c % w, j = (c / w) | 0; if (steps) far = steps[c] + 1; const l = i > 0 && ok(c, c - 1), e = i < w - 1 && ok(c, c + 1), u = j > 0 && ok(c, c - w), d = j < this.d - 1 && ok(c, c + w);
       if (l) put(c - 1); if (e) put(c + 1); if (u) put(c - w); if (d) put(c + w);
       if (l && u && ok(c, c - w - 1)) put(c - w - 1); if (e && u && ok(c, c - w + 1)) put(c - w + 1); if (l && d && ok(c, c + w - 1)) put(c + w - 1); if (e && d && ok(c, c + w + 1)) put(c + w + 1);
-      for (const n of this.links) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
+      for (const n of this.links) if (size <= (n.most ?? 3)) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
     }
   }
   /** Distance in metres from every cell to the nearest standing wall the defender built. */

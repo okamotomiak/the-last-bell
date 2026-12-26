@@ -18,7 +18,7 @@ test('Sandbox totals count the whole roster, including riders and crew exactly o
     assert.equal(attackCost(siegeScenario(siege)).total, UNIT_SPEC[t].cost * 2, t);
   }
   // no more than five engines fit in one siege, so they are counted in two groups
-  for (const kinds of [ENEMY.slice(0, 3), ENEMY.slice(3)]) assert.equal(attackCost(siegeScenario(readSiege({ people: { dornak: 1, crew: 2 }, engines: kinds.map(type => ({type})) }))).total, 75 + 2 * 3 + kinds.reduce((n, type) => n + sandboxPrice(MACHINE_COST[type]) + CREW[type] * 3, 0));
+  for (const kinds of [ENEMY.slice(0, 3), ENEMY.slice(3)]) assert.equal(attackCost(siegeScenario(readSiege({ people: { dornak: 1, crew: 2 }, engines: kinds.map(type => ({type})) }))).total, 75 + 2 * 3 + kinds.reduce((n, type) => n + sandboxPrice(MACHINE_COST[type]) + (type === 'bastion' ? UNIT_SPEC.siegeGiant.cost + 6 * UNIT_SPEC.orcbow.cost : CREW[type] * 3), 0));
   assert.deepEqual(COMPANIES.filter(g => g.kinds.some(t => t === 'dornak')).map(g => g.name), ['Raiders']);
 });
 

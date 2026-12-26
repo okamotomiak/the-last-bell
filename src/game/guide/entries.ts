@@ -6,10 +6,11 @@ import { hint, type Own } from '../keys.ts';
 import { BUILDS, buildCost, partStock, type Build } from '../../sim/fortifications.ts';
 import { REACH, REPAIR } from '../../sim/defenders.ts';
 import { HOME_BALLISTA, KIT } from '../../sim/engine-throw.ts';
+import { RISE } from '../../sim/bastion-plan.ts';
 import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
-import { isStairs, riseShare, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost } from '../../sim/model.ts';
+import { isStairs, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { LASTS, NEAR, REST } from '../../sim/wind.ts';
@@ -92,7 +93,7 @@ const raider = (k: RaiderType, more: Fact[], t: Text) => add('raiders', k === 'l
   ], t);
 const siege = (k: EngineSpec['type'], id: string, more: Fact[], t: Text) => add('siege', id, k === 'ballista' ? 'Raider ballista' : k === 'volley' ? 'Raider volley cart' : ENEMIES[k].name, k, [
   ['Weight', kg(ENGINE[k].mass)],
-  ['Crew', k === 'ballista' || k === 'volley' ? '2 in Survival, 1 in The Long Siege' : String(HANDS[k])],
+  ['Crew', k === 'ballista' || k === 'volley' ? '2 in Survival, 1 in The Long Siege' : k === 'bastion' ? `A siege giant, ${GARRISON} orc archers` : String(HANDS[k])],
   ['With crew', k === 'ballista' || k === 'volley' ? `${engineCost(k,false)} points in Survival, ${engineCost(k,true)} in The Long Siege` : `${engineCost(k,false)} points`],
   ['Breaks after', `${Math.ceil(TOUGH[k])} hits of a 60 kg stone`], ...more,
 ], t);
@@ -555,6 +556,15 @@ gear('ring', 'Joined ropes', 'rope', [['Joins', 'Ropes and chains'], ['Each stre
   uses: { label: spent, note: `The first stretch lets go once. ${reset}`, own: 'The log hits anyone who stands there.', safe: false },
   know: { text: 'The Inca kept their tax lists and store counts on cords. Knotted strings hung from a main cord, and more strings were tied on to those, sometimes four deep.', source: 'Smarthistory, The Inka khipu', url: 'https://smarthistory.org/?p=62478' },
 });
+add('mechanisms', 'sand', SPEC.sand.name, 'sand', [['Cost', price(SPEC.sand.cost)], ['A new stone', price(SPEC.stone.cost)], ['Lasts', `${trapCapacity('sand')} landings`], ['Size', size('sand')], ...long('sand')], {
+  what: 'A low heap of sand to put under a hanging weight. The stone lands softly and stays whole, so you do not have to buy a new one.',
+  how: ['Hard ground stops a stone almost at once, and a stone that falls from half a metre or more cracks. Sand gives way. It stops the stone over a hand’s breadth instead, so the force is much smaller.', 'It has a limit. A stone that falls flat is safe from about six metres, and one that falls at an angle from about three. A log or a deck lands more softly too.', 'Raiders get no help from it. The stone hits them before it reaches the sand, and it hurts them as much as before. They wade through the bed and take no notice of it.', 'Each landing throws some sand out. A very hard one counts double. When most of it is gone, the bed is thin and stones may crack again.'],
+  steps: ['Choose Sand bed next to the stones, in the Trap designer or in the yard.', 'Put it on the ground right under the weight. Top view helps you to set it in the middle.', 'Test the trap and look at where the stone comes down. If it swings or bounces off a raider, put a second bed there.', 'After a raid pick the bed to see how many landings are left, and top it up. In The Long Siege the Repair button does it.'],
+  good: ['Stones that drop onto a path', 'Counterweights that come down hard', 'Traps that go off in every raid'],
+  bad: ['Putting it beside the place where the stone lands', 'A drop from a very high wall', 'Never topping it up', 'Expecting it to stop raiders'], also: ['stone', 'chain', 'wire', 'plate'],
+  uses: { label: `${trapCapacity('sand')} landings`, note: 'It stays where it is after the raid. Topping up costs less than a new bed, and less than a stone.', own: 'It hurts nobody.', safe: true },
+  know: { text: 'Physicists dropped a steel ball into a box of tiny glass beads and measured how it stopped. One part of the force depends on how fast the ball is going, the other on how deep it is. The sand in this game follows the same rule.', source: 'H. Katsuragi and D. J. Durian, Unified force law for granular impact cratering', url: 'https://arxiv.org/abs/cond-mat/0703072' },
+});
 add('mechanisms', 'spikes', 'Spikes', 'caltrops', [['Cost', '3 credits a square metre'], ['Fit on', 'Posts, logs, decks, walls and stones'], ['Hurt', 'More, the faster they hit']], {
   what: 'Iron points on any side of a part. They go with it wherever it falls or swings.',
   how: ['Speed does the damage. A raider who walks into standing spikes gets one wound in the whole raid. One who is hit by a falling deck with spikes under it can die at once.', 'The example is a deck so thin that it would only knock a footman over. With spikes underneath it kills. Take them off and test it again to see the difference.', 'They make a part no heavier, so the ropes hold as before.'],
@@ -937,6 +947,14 @@ siege('tower', 'tower', [['Speed', `${m(MOVE.tower.speed)} a second`], ['Wall he
   good: ['A long stone wall with nobody on it', 'A flat road right up to the wall'],
   bad: ['A moat, or a ditch of rubble', 'Archers at the ones who push, so nobody is left to beat out a fire', 'Fire arrows from many archers at once', 'Guards at the place where the ramp lands', 'A wall higher than it can reach'], also: ['ladder', 'guard', 'archer'],
   know: { text: 'Demetrius brought a siege tower more than 30 metres high against Rhodes in 305 BC, and failed. The people of Rhodes sold what he left behind and used the money for a giant statue, the Colossus.', source: 'National Geographic', url: 'https://www.nationalgeographic.com/history/history-magazine/article/colossus-of-rhodes-ancient-greece-statue' },
+});
+siege('bastion', 'bastion', [['Speed', `${m(MOVE.bastion.speed)} a second`], ['Wall height', `${RISE[0]} to ${m(RISE[1])}`], ['Fire arrows', 'About 1 in 100 takes hold']], {
+  what: 'The great siege tower of the Fantasy army. Its walls are stone, archers ride inside, and a siege giant pushes it.',
+  how: ['It is bigger than the wooden tower, takes more than twice the beating and reaches higher walls. Six orc archers stand under its roof and shoot over the parapet all the way.', 'Fire is nearly useless. Hardly any fire arrow takes hold on the stone, and if one does, the fire creeps along slowly.', 'Everything depends on the giant. When he falls the tower stands still, until another siege giant takes his place, or a troll, who is slower. The archers go on shooting from where it stopped.', 'The giant is too big for the way through. Once the ramp is down he lets go and fights in front of the wall, with his club or with stones.'],
+  steps: ['A siege giant leans into the back of it and pushes. It is slower than a wooden tower.', 'The archers shoot at whoever they can see on your wall.', 'The ramp comes down on the wall, and raiders climb up inside and walk across.', 'When the archers have nobody left to shoot at, they come over the ramp as well.'],
+  good: ['A high wall that a wooden tower cannot reach', 'Archers on a wall without cover', 'A castle that counts on fire'],
+  bad: ['Anything that brings the giant down: a ballista, a mangonel, dogs', 'Heavy stones at the front wheels. It then goes at half its speed', 'Stones at the roof. The ramp goes with it', 'A moat, or a ditch of rubble'], also: ['siegeGiant', 'tower', 'ballista'],
+  know: { text: 'At Masada, in the war of 66 to 73, the Romans raised a tower about 27 metres high and covered all of it with iron. The darts and stones that flew from it soon drove the defenders off their wall.', source: 'Josephus, The Jewish War, book 7', url: 'https://lexundria.com/j_bj/7.309/wst' },
 });
 add('siege', 'ladder', 'Ladder', 'ladder', [['Length', m(LADDER.length)], ['Wall height', `up to ${m(TOP)}, or ${m(GREAT)} at a great castle`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {
   what: 'The simplest siege engine. It turns any low wall into a staircase.',

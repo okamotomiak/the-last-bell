@@ -25,7 +25,7 @@ export const NAMES: Partial<Record<Asset, readonly [string, string]>> = {
   footman: ['Footman', 'Footmen'], axeman: ['Axeman', 'Axemen'], shield: ['Shield bearer', 'Shield bearers'], ladder: ['Ladder carrier', 'Ladder carriers'], bowman: ['Bowman', 'Bowmen'], captain: ['Captain', 'Captains'], torch: ['Torchbearer', 'Torchbearers'],
   sapper: ['Sapper', 'Sappers'], stealthGrappler: ['Grappler', 'Grapplers'], mountedArcher: ['Mounted archer', 'Mounted archers'], batSwarm: ['Bat swarm', 'Bat swarms'], dornak: ['Dornak', 'Dornaks'],
   orc: ['Orc', 'Orcs'], warg: ['Warg', 'Wargs'], troll: ['Troll', 'Trolls'], golem: ['Forest golem', 'Forest golems'], powderGoblin: ['Powder goblin', 'Powder goblins'], harpy: ['Harpy', 'Harpies'], necromancer: ['Necromancer', 'Necromancers'], siegeGiant: ['Siege giant', 'Siege giants'], wyvern: ['Wyvern', 'Wyverns'],
-  catapult: ['Catapult', 'Catapults'], ballista: ['Ballista', 'Ballistas'], volley: ['Volley cart', 'Volley carts'], ram: ['Ram', 'Rams'], trebuchet: ['Trebuchet', 'Trebuchets'], tower: ['Siege tower', 'Siege towers'],
+  catapult: ['Catapult', 'Catapults'], ballista: ['Ballista', 'Ballistas'], volley: ['Volley cart', 'Volley carts'], ram: ['Ram', 'Rams'], trebuchet: ['Trebuchet', 'Trebuchets'], tower: ['Siege tower', 'Siege towers'], bastion: ['Stone siege tower', 'Stone siege towers'],
 };
 export const called = (k: Asset, n: number) => NAMES[k]![n === 1 ? 0 : 1];
 export const isEngine = (k: Asset): k is Machine => !Object.hasOwn(TROOP_COST, k);
@@ -82,7 +82,7 @@ export function plan(p: Plan): Raid {
 /** How well a raider does against a castle for its price, before anybody's taste or memory. */
 export const fitOf = (c: Castle, k: Asset) => values({ n: 9, army: 'classic', seed: 1, chief: 1, castle: c, ranks: {}, special: [] })(k) / (STYLE[styleOf(1, 1)].likes[k] ?? 1) / 1.05;
 export const FITS: { name: string; of: Asset[] }[] = [
-  { name: 'Foot soldiers', of: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'orc', 'warg'] }, { name: 'Specialists and beasts', of: ['sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm', 'troll', 'powderGoblin', 'harpy', 'necromancer', 'siegeGiant', 'wyvern'] }, { name: 'Engines', of: ['catapult', 'ballista', 'volley', 'ram', 'trebuchet', 'tower'] },
+  { name: 'Foot soldiers', of: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'orc', 'warg'] }, { name: 'Specialists and beasts', of: ['sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm', 'troll', 'powderGoblin', 'harpy', 'necromancer', 'siegeGiant', 'wyvern'] }, { name: 'Engines', of: ['catapult', 'ballista', 'volley', 'ram', 'trebuchet', 'tower', 'bastion'] },
 ];
 export interface Leader { style: Style; name: string; face: Asset; /** as the word from the road puts it */ heard: string; what: string; likes: Asset[]; answer: string }
 export const LEADERS: Leader[] = [
