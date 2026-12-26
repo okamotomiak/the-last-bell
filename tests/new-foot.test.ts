@@ -79,11 +79,11 @@ test('the necromancer folds over the wound and goes down one way, on to his knee
   };
   const off = (h: Vector3, s: ReturnType<typeof at>) => h.clone().sub(s.foot).cross(s.pole).length(), heels = (t: number) => { at(t); return [[J[LH], J[LK]], [J[RH], J[RK]]].map(([h, k]) => -.41 * Math.sin(h) - .333 * Math.sin(h + k)); };
   for (let t = .03; t < .5; t += .03) { const a = at(t), b = at(t + .03), feet = heels(t); assert.ok(b.hips.z > a.hips.z - .005 && b.head.z > a.head.z - .005, `he goes backwards at ${t.toFixed(2)}`); assert.ok(Math.min(...feet) < .08, `he sits on nothing at ${t.toFixed(2)}: his feet are ${feet.map(z => z.toFixed(2))} before his hips`); }
-  assert.ok(off(at(.12).hands[0], at(.12)) < .12, 'he holds the staff as he is hit'); for (const t of [.5, .8, 1.2, 2.4]) { const s = at(t); assert.ok(off(s.hands[0], s) > .15 && off(s.hands[1], s) > .15, `a hand is still on the staff at ${t}`); }
-  assert.ok(at(.55).hips.y < .5 && at(.55).pole.y > .9, 'on his knees, and the staff still stands'); assert.ok(at(1.1).head.y < .4, 'and he lies a second after the arrow');
+  assert.ok(off(at(.12).hands[0], at(.12)) < .12, 'he holds the staff as he is hit'); for (const t of [.7, 1, 1.5, 2.5]) { const s = at(t); assert.ok(off(s.hands[0], s) > .15 && off(s.hands[1], s) > .15, `a hand is still on the staff at ${t}`); }
+  assert.ok(at(.6).pole.y > .9, 'the staff still stands as he lets go of it'); assert.ok(at(1.05).hips.y < .52, 'on his knees'); assert.ok(at(2.1).head.y < .4, 'and he lies two seconds after the arrow');
   const lies = at(2.4); assert.ok(lies.head.y < .4 && Math.abs(lies.pole.y) < .1, 'both lie'); assert.ok(at(.6).foot.distanceTo(at(.3).foot) < .02 && lies.foot.distanceTo(at(.3).foot) > .2, 'its foot stands until it leans too far, and slides away');
   let was = at(.02); for (let t = 1 / 30; t < 2.4; t += 1 / 60) { const now = at(t); assert.ok(now.head.distanceTo(was.head) < .13 && now.hips.distanceTo(was.hips) < .08, `jumps at ${t.toFixed(2)}`); was = now; }
-  const r = record('necromancer', 60, 330); assert.ok(deathSounds(r, 120, 135).some(s => s.name === 'knell')); assert.equal(deathSounds(r, 100, 330).filter(s => s.name === 'fall').length, 1);
+  const r = record('necromancer', 60, 330); assert.ok(deathSounds(r, 132, 145).some(s => s.name === 'knell')); assert.equal(deathSounds(r, 100, 330).filter(s => s.name === 'fall').length, 1);
 });
 test('the dead get up by their hands and a knee, on their feet by the time they turn, whichever way they lay', async () => {
   const { Rises, RISE } = await import('../src/game/view/rises.ts');
@@ -95,7 +95,7 @@ test('the dead get up by their hands and a knee, on their feet by the time they 
 });
 test('each act is heard once, when it happens', async () => {
   const { actSounds } = await import('../src/game/view/acts.ts'), r = record('siegeGiant', 9999, 300), all = (type: string, code: number) => { r.bodies[0]!.type = type as never; for (const f of r.frames) f.xf[8] = f.tick < 60 || f.tick > 160 ? 0 : (code + (f.tick - 60) / 101) * 1500; const out = []; for (let t = 0; t < 300; t += 2) out.push(...actSounds(r, t, t + 2)); return out.map(s => s.name); };
-  assert.deepEqual(all('siegeGiant', ANIM.wall), ['heft', 'boulder', 'heft']); assert.deepEqual(all('powderGoblin', ANIM.wall).slice(0, 2), ['whoosh', 'fuse']); assert.equal(all('necromancer', ANIM.wall).filter(n => n === 'knell').length, 5); assert.deepEqual(all('orc', ANIM.strike), []);
+  assert.deepEqual(all('siegeGiant', ANIM.wall), ['heft', 'boulder', 'heft']); assert.deepEqual(all('powderGoblin', ANIM.wall).slice(0, 2), ['whoosh', 'fuse']); assert.equal(all('necromancer', ANIM.wall).filter(n => n === 'knell').length, 4); assert.deepEqual(all('orc', ANIM.strike), []);
 });
 test('her head goes round with her back, and stays on her shoulders', () => {
   for (let p = 0; p < 1; p += .01) { act('stealthGrappler', ANIM.leap, p); const bent = J[HP] - J[TP] * .5; assert.ok(Math.abs(bent) < 1.5, `the neck is bent ${bent.toFixed(2)} at ${p.toFixed(2)}`); }

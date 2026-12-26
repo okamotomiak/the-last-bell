@@ -8,16 +8,17 @@ import { uniforms } from './material.ts';
 import { ACT, CONTACT, CRUMBLES, FALLS, GOLEM_POSE, type Act } from '../../sim/golem.ts';
 import { HZ } from '../../sim/tune.ts';
 import type { Limb } from '../../sim/wounds.ts';
+import { readMoves, type Moves } from './golemMoves.ts';
 import { Bent, Severed, act, jointOf, legless, part, stump, type Loss, type Past, type Prey } from './golemLimbs.ts';
 
 /** The model is 2.85 m tall and the golem 4.7 m. */
 export const SCALE = 1.65;
 /** Metres walked in one turn of the walk clip, which covers 2.24 at the model's own size. */
 export const STRIDE_M = 2.24 * SCALE;
-const CLIPS = ['Idle', 'Awaken', 'Walk', 'Strike', 'StrikeL', 'Stagger', 'Quake', 'Fall'] as const;
+const CLIPS = ['Idle', 'Awaken', 'Walk', 'Strike', 'StrikeL', 'Stagger', 'Quake', 'Fall', 'Stamp', 'Barge', 'Arm_Torn', 'Arm_TornR'] as const;
 type Clip = typeof CLIPS[number];
-const LENGTH: Record<Clip, number> = { Idle: 3.5, Awaken: 4, Walk: 3, Strike: 3, StrikeL: 3, Stagger: 1.5, Quake: 5, Fall: 2.5 };
-const OF: Record<Act, Clip> = { awaken: 'Awaken', strike: 'Strike', quake: 'Quake', stagger: 'Stagger', torn: 'Stagger', crash: 'Fall', grab: 'Idle', stamp: 'Idle', barge: 'Idle' };
+const LENGTH: Record<Clip, number> = { Idle: 3.5, Awaken: 4, Walk: 3, Strike: 3, StrikeL: 3, Stagger: 1.5, Quake: 5, Fall: 2.5, Stamp: 2.2, Barge: 2.3, Arm_Torn: 2.2, Arm_TornR: 2.2 };
+const OF: Record<Act, Clip> = { awaken: 'Awaken', strike: 'Strike', quake: 'Quake', stagger: 'Stagger', torn: 'Arm_Torn', crash: 'Fall', /* on the ground, see golemLimbs.ts */ grab: 'Idle', stamp: 'Stamp', barge: 'Barge' };
 const smooth = T.MathUtils.smoothstep;
 
 export interface Pose { clip: Clip; time: number; weight: number }
@@ -32,14 +33,14 @@ export function poses(o: Told): Pose[] {
     { clip: 'Walk', time: (o.walked / STRIDE_M % 1) * LENGTH.Walk, weight: stride },
     { clip: 'Idle', time: o.seconds % LENGTH.Idle, weight: 1 - stride }]; }, rest = gait(o.speed);
   const kind = act(o.aux), down = o.fell !== undefined;
-  // the clip swings the right arm, so without that one it is played in a mirror
-  const of = (a: Act): Clip => a === 'strike' && o.off?.some(l => l.part === 'armR') ? 'StrikeL' : OF[a], when = (a: Act, u: number) => a === 'crash' ? Math.min(1, u / CONTACT.crash * .7) * LENGTH.Fall : u * LENGTH[OF[a]];
+  // the clip swings the right arm, so without that one it is played in a mirror, and so is the one that loses the left
+  const last = o.off?.reduce<Loss | undefined>((a, l) => l.part.startsWith('arm') && !(a && a.age <= l.age) ? l : a, undefined), of = (a: Act): Clip => a === 'strike' && o.off?.some(l => l.part === 'armR') ? 'StrikeL' : a === 'torn' && last?.part === 'armR' ? 'Arm_TornR' : OF[a], when = (a: Act, u: number) => a === 'crash' ? Math.min(1, u / CONTACT.crash * .7) * LENGTH.Fall : u * LENGTH[OF[a]];
   if (!kind && !down) return rest.filter(p => p.weight > 0);
   // an act cut short carries straight on into the next one from where it stood
   const cut = o.before === undefined ? undefined : act(o.before), under: Pose[] = cut ? [{ clip: of(cut), time: when(cut, part(o.before!)), weight: 1 }] : gait(o.pace ?? o.speed); // stopped in mid stride, its legs are still where that stride had them
   const age = down ? o.fell! : part(o.aux) * ACT[kind!] / HZ, left = down ? 9 : (1 - part(o.aux)) * ACT[kind!] / HZ;
   // one that has lost an arm is back in its stride early, so that its feet come down where that stride wants them
-  const torn = kind === 'torn' && !down, w = smooth(age, 0, kind === 'awaken' ? .01 : .28) * (torn ? smooth(left, .44, .8) : smooth(left, 0, .3)), from = torn && left < .8 ? gait(o.next ?? o.speed) : left < .3 ? rest : under;
+  const torn = kind === 'torn' && !down, w = smooth(age, 0, kind === 'awaken' ? .01 : torn ? .14 : .28) * (torn ? smooth(left, .44, .8) : smooth(left, 0, .3)), from = torn && left < .8 ? gait(o.next ?? o.speed) : left < .3 ? rest : under;
   return [{ clip: down ? 'Fall' : of(kind!), time: down ? Math.min(LENGTH.Fall, age * .8 * LENGTH.Fall * HZ / FALLS) : when(kind!, part(o.aux)), weight: w },
     ...from.map(p => ({ ...p, weight: p.weight * (1 - w) }))].filter(p => p.weight > 0);
 }
@@ -82,7 +83,7 @@ function sway(m: T.MeshStandardMaterial, stir: { value: number }) {
   m.customProgramCacheKey = () => 'golem-moss';
 }
 
-interface Kit { root: T.Object3D; levels: T.BufferGeometry[]; clips: T.AnimationClip[]; mats: T.MeshStandardMaterial[]; skeleton: T.Skeleton; bind: T.Matrix4; limbs: Map<Limb, T.BufferGeometry>; joints: Map<Limb, T.Vector3> }
+interface Kit { root: T.Object3D; levels: T.BufferGeometry[]; clips: T.AnimationClip[]; mats: T.MeshStandardMaterial[]; skeleton: T.Skeleton; bind: T.Matrix4; moves: Moves; limbs: Map<Limb, T.BufferGeometry>; joints: Map<Limb, T.Vector3> }
 const NAMES = ['position', 'normal', 'uv', 'color', 'skinIndex', 'skinWeight'];
 /** Every part as a skinned piece in the same space, so a whole golem is four draws rather than twenty five. */
 function pieces(root: T.Object3D) {
@@ -142,12 +143,12 @@ function build(scene: T.Object3D, clips: T.AnimationClip[]): Kit {
   for (const p of out) p.g.dispose(); for (const g of by) g.dispose();
   // only the bones are copied for each golem
   const gone: T.Object3D[] = []; scene.traverse(o => { if ((o as T.Mesh).isMesh) gone.push(o); }); for (const o of gone) o.removeFromParent();
-  return { root: scene, levels, clips: [...clips, mirror(clips.find(c => c.name === 'Strike')!)], mats: order, skeleton, bind, limbs: new Map(), joints: new Map((['armL', 'armR', 'legL', 'legR'] as const).map(l => [l, jointOf(skeleton, l)])) };
+  return { root: scene, levels, clips: [...clips, mirror(clips, 'Strike', 'StrikeL'), mirror(clips, 'Arm_Torn', 'Arm_TornR')], moves: readMoves(scene, clips), mats: order, skeleton, bind, limbs: new Map(), joints: new Map((['armL', 'armR', 'legL', 'legR'] as const).map(l => [l, jointOf(skeleton, l)])) };
 }
-/** The same swing with the other arm. */
-function mirror(c: T.AnimationClip) {
-  const swap = (n: string) => n.replace(/^[LR](?=[A-Z])/, x => x === 'L' ? 'R' : 'L');
-  return new T.AnimationClip('StrikeL', c.duration, c.tracks.map(t => {
+/** The same move with left for right. */
+function mirror(clips: T.AnimationClip[], from: string, to: string) {
+  const c = clips.find(c => c.name === from)!, swap = (n: string) => n.replace(/^[LR](?=[A-Z])/, x => x === 'L' ? 'R' : 'L');
+  return new T.AnimationClip(to, c.duration, c.tracks.map(t => {
     const k = t.clone(), size = k.getValueSize(), turn = size === 4; k.name = swap(k.name);
     for (let i = 0; i < k.values.length; i += size) if (turn) { k.values[i + 1] *= -1; k.values[i + 2] *= -1; } else if (!k.name.endsWith('scale')) k.values[i] *= -1;
     return k;
@@ -164,7 +165,7 @@ class Golem {
       const s = new T.SkinnedMesh(g, i ? this.mats.slice(0, 3) : this.mats); s.bind(skeleton, kit.bind); s.boundingSphere = g.boundingSphere!.clone();
       s.castShadow = s.receiveShadow = true; s.raycast = () => {}; this.skins.push(s); this.lod.addLevel(s, [0, 17, 36][i], .06);
     });
-    this.bent = new Bent(this.root); this.root.add(this.lod); this.mixer = new T.AnimationMixer(this.root);
+    this.bent = new Bent(this.root, kit.moves); this.root.add(this.lod); this.mixer = new T.AnimationMixer(this.root);
     for (const c of CLIPS) { const a = this.mixer.clipAction(kit.clips.find(x => x.name === c)!); a.setLoop(T.LoopOnce, 1); a.clampWhenFinished = true; this.actions.set(c, a); }
   }
   show(list: Pose[], power: number, hp: number, stir: number, near: number) {

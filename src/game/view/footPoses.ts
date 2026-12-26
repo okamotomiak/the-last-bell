@@ -1,9 +1,10 @@
-// What the giant, the grappler, the goblin and the necromancer do with their whole body, written as rows of moments. The hands and
+// What the giant, the grappler and the goblin do with their whole body, written as rows of moments. The hands and
 // the feet are told by where they are and the joints follow, so that a foot that stands is seen to stand.
 import * as THREE from 'three';
 import { clamp, wrap } from '../../sim/math.ts';
 import { joint } from './engines.ts';
 import { ANIM } from '../../sim/tune.ts';
+import { astride } from './necromancer.ts';
 import { GL, GO, GP, GR, GW, GX, GY, GZ, HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, reach } from './people.ts';
 
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -129,35 +130,5 @@ export function heaves(gait: number, amp: number) {
   const up = amp * (.07 * Math.sin(gait * 2 - 1.5) + .07 * Math.sin(gait - 2)), over = amp * Math.sin(gait - 1.5); return [.07 * over, .3 + up, -.1 - 2 * up, .3 * over, .6 * over];
 }
 
-// The necromancer. The staff stands on its spot while he walks past it. LONG is from his hand to the foot of it.
-const LONG = 1.0;
-/** Radians of one swing of the bell to a whole act of ringing: he throws his shoulders from side to side and the bell comes after. */
-export const SWINGS = 24;
-/** How far the bell is behind the hand that swings it. */
-export const TOLLS = 1.45;
-/** From side to side: slowly off, faster and faster, and stopped short at the end. */
-const whips = (at: number) => Math.sin(at + .3 * Math.sin(2 * at - 2.14));
-/** How far it is through standing and going forward, for whoever was posed last. It comes down with his left boot. */
-export const cane = { u: 1 };
-export function staffWalk(gait: number, amp: number, stride: number) {
-  const quick = seg(amp, .3, .55); /* it is down before he has stopped */ amp = seg(amp, .05, .35); const u = ((gait / (2 * Math.PI) + .32) % 1 + 1) % 1, on = u < .6, v = on ? 0 : (u - .6) / .4, e = v * v * (3 - 2 * v), far = .3 + .2 * amp /* so that he does not walk up to his own hand */, z = far + amp * stride * (on ? .3 - u : mix(-.3, .3, e)), lift = on ? 0 : .17 * Math.sin(v * Math.PI) * quick, hz = far + .02 + .35 * (z - far), lean = clamp((hz - z) / LONG, -.6, .6); cane.u = u;
-  return { y: LONG * Math.sqrt(1 - lean * lean) + lift, z: hz, pitch: -Math.acos(lean) };
-}
-const RING: Rows = [[0, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0], [.12, .68, -.02, .34, 0, 0, .2, -.14, 0, .16, 0], [.2, .75, .02, .06, 0, 0, -.1, -.14, 0, .18, 0], [.5, .73, .02, .16, 0, 0, .05, -.14, 0, .18, 0], [.72, .7, .02, .24, 0, 0, .15, -.14, 0, .18, 0], [.82, .68, .04, .38, 0, 0, .3, -.14, 0, .18, 0], [.92, .75, .03, .24, 0, 0, .2, -.12, 0, .16, 0], [1, .82, 0, .1, 0, 0, .1, -.08, 0, .1, 0]];
-/** No two swings alike: he heaves it one way and it is only half let go the other, and the last ones are tired. */
-const HEAVE: Rows = [[0, 1], [.2, .85], [.33, 1.12], [.46, .92], [.59, 1.1], [.72, .7], [1, .6]];
-/** How far each leg is out to its side while he rings, and while the giant has a stone over his head. */
-export const astraddle = (type: string, code: number, p: number) => type === 'siegeGiant' && code === ANIM.roof ? .15 * seg(p, .05, .15) * (1 - seg(p, .88, 1)) : type === 'necromancer' && code === ANIM.wall ? .16 * seg(p, .05, .14) * (1 - seg(p, .9, 1)) : 0;
-/** How far below his right hand the left one has the staff. */
-export const SPREAD = -.27;
-const TILT = new THREE.Matrix4(), TURN = new THREE.Matrix4();
-/** He takes the staff off the ground in both hands and throws the head of it from side to side, sets it down, hangs on it with both hands for a breath, and stands up. */
-export function rings(p: number) {
-  const by = seg(p, .13, .23) * (1 - seg(p, .73, .81)), far = by * rowAt(HEAVE, p)[0], hip = whips(p * SWINGS + .4) * far, s = whips(p * SWINGS - .1) * far, staff = whips(p * SWINGS - .3) * far /* the hips go first, the shoulders after them and the staff last */, up = seg(p, .06, .18) * (1 - seg(p, .74, .84)), r = stance(RING, p), dip = by * s * s;
-  stand(r[0] - .07 * dip, r[1], r[2] + .08 * dip, r[3] + .52 * s, r[4] - .16 * s, r[5], r[6], .07 * Math.max(0, hip), r[8], .07 * Math.max(0, -hip)); J[RA] = -(J[RH] + J[RK]); J[LA] = -(J[LH] + J[LK]); J[OX] = .08 * hip; J[HW] = -.4 * s;
-  const back = .03 + .08 * by, g = { x: -.3 + .315 * by + .12 * staff, y: LONG + .2 * up, z: .32 + .12 * up - .03 * by + .02 * Math.max(0, staff), left: seg(p, .02, .14) * (1 - seg(p, .9, .98)) };
-  // the euler angles of a pole that stands nearly upright flip over there: take the ones that go on from how he carries it
-  E.setFromRotationMatrix(TILT.makeRotationZ(.2 * by - .5 * staff).multiply(TURN.makeRotationX(-Math.PI / 2 - back))); const pitch = -Math.PI - E.x, yaw = wrap(E.y + Math.PI), roll = wrap(E.z + Math.PI);
-  arm(false, .5 * up, .3 + .6 * up, .12 + .55 * up); H.set(0, 0, 1).transformDirection(TILT); // the way the pole points: the left hand has it well below the right
-  handTo(J, false, H.multiplyScalar(SPREAD).add(T.set(g.x, g.y, g.z)), g.left, r[0] - .07 * dip); return { ...g, pitch, yaw, roll };
-}
+/** How far each leg is out to its side while the giant has a stone over his head, and while the necromancer rings. */
+export const astraddle = (type: string, code: number, p: number) => type === 'siegeGiant' && code === ANIM.roof ? .15 * seg(p, .05, .15) * (1 - seg(p, .88, 1)) : type === 'necromancer' && code === ANIM.wall ? astride(p) : 0;

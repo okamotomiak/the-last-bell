@@ -5,14 +5,14 @@ import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recor
 import { behind, combat, hunger } from '../src/game/view/combat.ts';
 import { cleft, fateAt } from '../src/game/view/gore.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LE, LX, OW, OZ, RA, RE, RH, RK, RX, TP, TY, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LE, LX, OW, OZ, RA, RE, RH, RK, RX, ST, TP, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { D } from './designs.ts';
 import { RAPIER } from './lab.ts';
 
-function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'troll' | 'shield' | 'orc', ticks = 420, z = .55, second = false, seed = 2) {
+function fight(kind: 'guard' | 'knight' | 'mason', foe: 'footman' | 'zombie' | 'troll' | 'shield' | 'orc', ticks = 420, z = .55, second = false, seed = 2) {
   const bp = D('sandbox', []);
   bp.seed = seed;
   bp.units = [{ id: kind + '-1', kind, x: 0, y: 0, z: -.6, yaw: 0 }];
@@ -82,26 +82,23 @@ test('claws stop at a shield that stops them, and the shield jumps', () => {
 test('no two arms of the dead go up together: one claw is cocked, the other gropes ahead of him lower down', () => {
   // How high a hand is over its shoulder, in arms' lengths, from the angles of the shoulder and the elbow.
   const over = (x: number, e: number) => { const up = -(J[x] + J[TP]); return -(Math.cos(up) + Math.cos(up - J[e])) / 2; }, cocked: number[] = [];
-  for (let i = 0; i < 60; i++) { const p = .32;
-    hunger(p, i / 60 + .003, 400, 0, 0); const [low, high] = [over(RX, RE), over(LX, LE)].sort((a, b) => a - b);
+  for (let i = 0; i < 60; i++) { const p = .32, seed = (5 * i + 4.5) / 389; // these claw, the rest bite
+    hunger(p, seed, 400, 0, 0); const [low, high] = [over(RX, RE), over(LX, LE)].sort((a, b) => a - b);
     assert.ok(high > .1 && low < .15 && high - low > .25, `the ${i}th at ${p}: ${low.toFixed(2)} and ${high.toFixed(2)}`); cocked.push(high);
   }
-  assert.ok(Math.max(...cocked) - Math.min(...cocked) > .2, 'all of them the same');
+  assert.ok(Math.max(...cocked) - Math.min(...cocked) > .15, `all of them the same: ${(Math.max(...cocked) - Math.min(...cocked)).toFixed(2)}`);
 });
 
-test('the dead rear up with a claw beside the head and throw it and themselves at whoever they bite', () => {
-  const r = fight('guard', 'zombie', 900, 4), s = stage(r), bite = blows(r).find(e => r.bodies[e.from].type === 'zombie')!;
-  assert.ok(bite, 'a bite is on record');
-  const top = new Vector3(0, 0, 9), far = new Vector3(0, 9, 0);
-  for (let t = 92; t < bite.tick + 8; t++) {
-    s.at(t);
-    if (s.folk.get('zombie')?.code !== ANIM.strike) continue;
-    const a = s.hand('zombie', 3), b = s.hand('zombie', 7), high = a.y > b.y ? a : b, out = a.z > b.z ? a : b;
-    if (t < bite.tick - 4 && high.y > .95 && high.z < top.z) top.copy(high); // where it is drawn back the furthest
-    if (t >= bite.tick && out.z > far.z) far.copy(out);
+test('the dead reach out for whoever they bite, close their hands on him and put their mouth to his neck', () => {
+  let near = 0; const r = fight('mason', 'zombie', 900, 4), s = stage(r), all = blows(r).filter(e => r.bodies[e.from].type === 'zombie' && e.result === 'hit');
+  assert.ok(all.length, 'a bite is on record');
+  for (const bite of all) {
+    s.at(bite.tick - 22); if (s.folk.get('zombie')?.code !== ANIM.strike) continue; const a = s.hand('zombie', 3), b = s.hand('zombie', 7);
+    s.at(bite.tick); if (!s.folk.get('mason') || !s.folk.get('zombie')) continue; const mouth = on(s, 'zombie', 1, 0), neck = on(s, 'mason', 1, 0), off = Math.hypot(mouth.x - neck.x, mouth.z - neck.z);
+    if (process.env.SHOW) console.log('bite', bite.tick, a.toArray().map(v => v.toFixed(2)), b.toArray().map(v => v.toFixed(2)), off.toFixed(2), (mouth.y - neck.y).toFixed(2));
+    if (Math.min(a.y, b.y) > .95 && Math.min(a.z, b.z) > .3 && off < .42 && Math.abs(mouth.y - neck.y) < .3) near++;
   }
-  if (process.env.SHOW) console.log('claw', top.toArray(), far.toArray());
-  assert.ok(top.y > 1.42 && top.y < 1.7 && far.z - top.z > .6, `the claw went from ${top.toArray().map(v => v.toFixed(2))} to ${far.toArray().map(v => v.toFixed(2))}`);
+  assert.ok(near >= all.length * .6, `only ${near} of ${all.length} blows were bites`);
   s.p.dispose();
 });
 
@@ -206,16 +203,14 @@ test('a shield knocked aside does not pull its hand into the chest', () => {
 test('one of the dead throws his shoulders into a blow, and the other hand comes down after the first', () => {
   const swing = (seed: number, take: () => number) => Array.from({ length: 101 }, (_, i) => { hunger(i / 100, seed, 0, 0, 0); return take(); }), wide = (v: number[]) => Math.max(...v) - Math.min(...v);
   const top = (v: number[]) => v.indexOf(Math.min(...v));
-  const chest = wide(swing(.41, () => J[TY])), right = top(swing(.13, () => J[RX])), left = top(swing(.13, () => J[LX])); // .13 comes with both hands
+  const chest = wide(swing(.41, () => J[TY])), right = top(swing(.14, () => J[RX])), left = top(swing(.14, () => J[LX])); // .14 claws with both hands
   assert.ok(chest > .95, `the chest turns ${chest}`);
   assert.ok(Math.abs(right - left) >= 8, `the hands are highest at ${right} and ${left} hundredths`);
 });
 
-test('the dead go for him in three ways: with one arm ahead of the other, with the teeth, and with both hands, and no arm stands out behind the back', () => {
-  const at = (seed: number) => { hunger(.62, seed, 0, 0, 0); return { near: Math.min(J[RX], J[LX]), far: Math.max(J[RX], J[LX]), head: J[HP] + J[TP] }; }, all = Array.from({ length: 40 }, (_, i) => at(i / 40 + .003));
-  const lone = all.filter(a => a.near < -1 && a.far - a.near > .3), both = all.filter(a => a.far - a.near < .3), heads = all.map(a => a.head), wide = Math.max(...heads) - Math.min(...heads);
-  assert.ok(lone.length > 7 && both.length > 7, `${lone.length} with one arm and ${both.length} with both of ${all.length}`);
-  assert.ok(wide > .4, `the heads are only ${wide} apart`);
+test('four of the dead in five go for him with the teeth and both hands, the fifth claws, and no arm stands out behind the back', () => {
+  const at = (n: number) => { hunger(.36, (n + .5) / 389, 0, 0, 0); return Math.abs(J[RX] - J[LX]); }, all = Array.from({ length: 40 }, (_, n) => at(n));
+  all.forEach((apart, n) => assert.ok(n % 5 === 4 ? apart > .4 : apart < .4, `the ${n}th has its arms ${apart.toFixed(2)} apart`));
   for (let i = 0; i < 40; i++) for (let p = 0; p < 1; p += .05) { hunger(p, i / 40 + .003, 0, 0, 0); const behind = Math.max(J[RX], J[LX]) + J[TP]; assert.ok(behind < .3, `an arm ${behind.toFixed(2)} behind the back at ${p.toFixed(2)}`); }
 });
 
@@ -260,10 +255,21 @@ test("the troll's club is not stopped before his shin: its weight takes it and h
   const r = fight('guard', 'troll', 900, 4), s = stage(r), blow = blows(r).find(e => r.bodies[e.from].type === 'troll' && (e.result === 'hit' || e.result === 'evade'))!;
   assert.ok(blow, 'a swing is on record');
   let round = -9, chest = -9;
-  for (let t = 92; t < blow.tick + 34; t++) { s.at(t); if (t < blow.tick) continue; const P = s.p['walks'].get(blow.from)!.pose; round = Math.max(round, P[GW] + P[OW]); chest = Math.max(chest, P[TY] + P[OW]); }
+  for (let t = 92; t < blow.tick + 34; t++) { s.at(t); if (t < blow.tick) continue; const P = s.p['walks'].get(blow.from)!.pose; round = Math.max(round, P[GW] + P[OW]); chest = Math.max(chest, P[TY] + P[OW] + P[ST]); }
   if (process.env.SHOW) console.log('troll', round, chest);
   assert.ok(round > 2.3 && chest > .8, `the club gets round to ${round.toFixed(2)}, the chest to ${chest.toFixed(2)}`);
   s.p.dispose();
+});
+
+test('the troll takes the club in both hands and sweeps it level through everybody, at the height of a chest, and to one who jumps there in the replay it looks the same', () => {
+  const r = fight('guard', 'troll', 900, 4), s = stage(r), cold = stage(r), blow = blows(r).find(e => r.bodies[e.from].type === 'troll' && (e.result === 'hit' || e.result === 'evade'))!, end = new Vector3(0, 0, .6);
+  const tip = [-6, 0, 6].map(d => { for (let t = blow.tick + (d === -6 ? -70 : d - 5); t <= blow.tick + d; t++) s.at(t); return s.held('troll', 'club', end.clone()); }), [before, hit, past] = tip;
+  assert.ok(tip.every(v => v.y > 1.15 && v.y < 1.7), `the thick end is at ${tip.map(v => v.y.toFixed(2)).join(', ')} m`);
+  assert.ok(before.x < -1.2 && Math.abs(hit.x) < .5 && past.x > 1.2 && hit.z > 1.6, `it goes from ${before.x.toFixed(2)} over ${hit.x.toFixed(2)} to ${past.x.toFixed(2)} m beside him`);
+  const foot = s.held('troll', 'club', new Vector3(0, 0, -.25)), along = end.clone().copy(past).sub(foot).normalize();
+  for (const b of [3, 7] as const) { const v = s.hand('troll', b).sub(foot), off = v.addScaledVector(along, -v.dot(along)).length(); assert.ok(off < .06, `hand ${b} is ${off.toFixed(2)} m off the club`); }
+  cold.at(blow.tick + 6); const jumped = cold.held('troll', 'club', end.clone()); assert.ok(jumped.distanceTo(past) < .35, `after a jump the club is ${jumped.distanceTo(past).toFixed(2)} m from where it was played to`);
+  s.p.dispose(); cold.p.dispose();
 });
 
 test('struck while he draws back, a knight keeps his point off the ground, and a long sword gathers way before it lands', () => {
