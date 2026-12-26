@@ -7,7 +7,7 @@ import { add, dot, mul, pieceQ, rot, sub } from './math.ts';
 
 export type Kind =
   | 'post' | 'beam' | 'brace' | 'plank' | 'merlon' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge' | 'steps' | 'stairs'
-  | 'ballista' | 'mangonel' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll'
+  | 'ballista' | 'mangonel' | 'volley' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll'
   | BuildingKind;
 /** Buildings of the Long Siege. Villagers work in them. */
 export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer' | 'pile' | 'barracks';
@@ -20,7 +20,7 @@ export type Helper = 'reliefCavalry' | 'giantEagle' | 'warhorse' | 'bayHorse' | 
 /** Sandbox allegiance belongs to the instance, not the species or profession. */
 export type Fighter = RaiderType | Exclude<UnitKind, 'villager'>;
 export type FieldKind = Fighter | 'villager';
-export type EngineType = 'catapult' | 'trebuchet' | 'ballista' | 'mangonel' | 'ram' | 'tower' | 'rocks';
+export type EngineType = 'catapult' | 'trebuchet' | 'ballista' | 'mangonel' | 'volley' | 'ram' | 'tower' | 'rocks';
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
 
@@ -121,9 +121,9 @@ export interface Group<T extends Fighter = RaiderType> { t: number; count: numbe
 export const DORNAK_RIDERS = 3;
 export const raidBodies = (type?: FieldKind) => type === 'dornak' ? 1 + DORNAK_RIDERS : type === 'batSwarm' ? 5 : type === 'mountedArcher' || type === 'griffinKnight' || type === 'reliefCavalry' ? 2 : 1;
 /** Default raider crews, shared by the simulation, briefing and headcount. */
-export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, rocks: 0, ram: 4, tower: 4 };
+export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, volley: 1, rocks: 0, ram: 4, tower: 4 };
 export interface EngineSpec {
-  id: string; type: Exclude<EngineType, 'rocks' | 'mangonel'>; x: number; z: number; yaw?: number;
+  id: string; type: Exclude<EngineType, 'rocks' | 'mangonel' | 'volley'>; x: number; z: number; yaw?: number;
   /** second at which crew arrive or a ram or tower starts to roll */
   t?: number; crew?: number;
   /** scripted shots for repeatable puzzles. t is the landing time */
@@ -204,6 +204,7 @@ export const SPEC: Record<Kind, Spec> = {
   stairs: { size: [1.2, 2.4, 2.4], cost: 9, name: 'Stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Fit themselves to the wall or deck they are aimed at, 0.8 to 4 m, or take as many steps as you set. Raiders can use them too.' },
   ballista: { size: [0.9, 0.9, 1.3], cost: 30, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
   mangonel: { size: [1.1, 0.9, 1.6], cost: 39, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
+  volley: { size: [1.9, 1.3, 2.3], cost: 54, name: 'Volley cart', pitch: 2.4, mat: 'engine', shape: 'engine', blurb: 'Ten crossbows on a cart that go off together. Terrible for a crowd, and very slow to wind again.' },
   rocks: { size: [0.8, 0.45, 0.8], cost: 14, name: 'Rock pile', pitch: 0.9, mat: 'engine', shape: 'engine', blurb: 'Eight rocks for a guard to tip over the edge.' },
   caltrops: { size: [1.6, 0.06, 1.2], cost: 10, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes. They stop a footman in one step and slow the rest.' },
   pit: { size: [1.2, 0.06, 1.2], cost: 16, name: 'Covered pit', pitch: 1.25, mat: 'trap', shape: 'trap', blurb: 'Swallows the first two to step on it.' },
@@ -262,7 +263,7 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + fasteningCost(f,b.pieces), 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', griffinKnight: 'Griffin knight', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+const SPOKEN: Record<string, string> = { volley: 'Volley cart', stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', griffinKnight: 'Griffin knight', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function pieceLabel(id: string, piece?: Piece) {

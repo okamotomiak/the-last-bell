@@ -245,7 +245,7 @@ function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t
   for (const x of s.secret ? [] : s.engines ?? []) { if (x.shots?.length) continue; const dx = b[0] - x.x, dz = b[2] - x.z, L = Math.hypot(dx, dz) || 1; if (x.type === 'ram' || x.type === 'tower') for (let i = 0; i < 6; i++) { const k = 2.4 + i * 0.8 + ((t * 0.4) % 0.8); m.chevron(x.x + (dx / L) * k, 0.05, x.z + (dz / L) * k, dx / L, dz / L, 0.35, 0.06, TONE.ember); } if (!live.ghosts.length) tag(x.x, x.type === 'tower' || x.type === 'trebuchet' ? 4.6 : 2.4, x.z, label(x.id), 'danger'); }
   const p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); const many = !live.hide && picked.size > 1;
   if (many) { const b = boundsOf(g.bp.pieces.filter(x => picked.has(x.id))); m.brackets(b, 0.08, 0.04, TONE.ochre); tag(b.c[0], b.c[1] + b.h[1] + 0.5, b.c[2], `${picked.size} pieces`); }
-  if (p && !live.hide) { if (!many) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + sizeOf(p)[1] / 2 + 0.5, p.z, pieceLabel(p.id,p)); } if (p.kind === 'ballista' || p.kind === 'mangonel') reach(m, tag, p.x, p.y, p.z, p.kind === 'ballista' ? 2 : 9, p.kind === 'ballista' ? 26 : 24, p.yaw, p.kind === 'ballista' ? 50 : 45); if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
+  if (p && !live.hide) { if (!many) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + sizeOf(p)[1] / 2 + 0.5, p.z, pieceLabel(p.id,p)); } if (RANGE[p.kind]) { const [lo, hi, half] = RANGE[p.kind]; reach(m, tag, p.x, p.y, p.z, lo, hi, p.yaw, half); } if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
   if (u && !live.hide) { put.c = [u.x, u.y + 0.9, u.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, humanName(u) ?? label(u.id)); if (u.kind === 'archer') reach(m, tag, u.x, u.y, u.z, 0, (24 + Math.min(4, Math.max(0, u.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); }
   if (g.tool === 'select' && !live.hide) triggerMarks(m, tag, g.bp, s, picked);
   handMarks(m, tag, s, q);
@@ -256,7 +256,7 @@ function triggerMarks(m: Marks, tag: Tag, bp: Blueprint, s: Scenario, picked: Re
   if (hot && to) { const c = to.error ? TONE.ember : TONE.verd; if (to.line) m.dashes(to.line, 0.07, c, 0.3, 0.08); grip(to, hot.lift, 0.34, c); if (to.error) tag(to.at[0], to.at[1] + 0.9, to.at[2], to.error, 'danger', true); return; }
   for (const h of handles(bp, s)) { const on = h.key === hot?.key; if (!on && !picked.has(h.p)) continue; grip(h, h.lift, on ? 0.36 : 0.26, on ? TONE.verd : TONE.ochre); if (on && h.line) m.dashes(h.line, 0.07, TONE.verd, 0.3, 0.08); if (on) tag(h.at[0], h.at[1] + 0.6, h.at[2], 'Drag to move', 'good', true); }
 }
-const RANGE: Record<string, [lo: number, hi: number, half: number]> = { ballista: [2, 26, 50], mangonel: [9, 24, 45] };
+const RANGE: Record<string, [lo: number, hi: number, half: number]> = { ballista: [2, 26, 50], mangonel: [9, 24, 45], volley: [3, 24, 25] };
 /** What goes with the thing in hand: its price, how far it reaches, and the joints. */
 function handMarks(m: Marks, tag: Tag, s: Scenario, q: Still) {
   const g = useGame.getState(), gh = live.ghosts; if (gh.length) guides(m, gh.length === 1 ? gh[0].piece : undefined, g.bp.pieces, s, g.snap); if (gh.length) { const bad = gh.find(x => x.error), a = bad ?? gh[gh.length - 1], o = a.piece ?? a.unit!;

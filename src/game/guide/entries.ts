@@ -6,6 +6,7 @@ import { hint, type Own } from '../keys.ts';
 import { BUILDS, buildCost, partStock, type Build } from '../../sim/fortifications.ts';
 import { REACH, REPAIR } from '../../sim/defenders.ts';
 import { HOME_BALLISTA, KIT } from '../../sim/engine-throw.ts';
+import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
 import { isStairs, riseShare, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind } from '../../sim/model.ts';
@@ -334,6 +335,14 @@ piece('engines', 'mangonel', [['Range', reach(KIT.mangonel!)], ['Throws every', 
   good: ['Engines that stand still', 'Groups waiting outside the wall'],
   bad: ['Anyone who gets close. It cannot shoot near its own feet', 'A weak deck under it', 'Someone walking alone. The stone comes down behind them', 'Raiders see a stone coming and step aside'], also: ['ballista', 'catapult', 'iron'],
   know: { text: 'A song from the siege of Toulouse in 1218 says the stone thrower that killed the crusade leader Simon de Montfort was worked by noblewomen, girls and wives of the town.', source: 'Medievalists.net', url: 'https://www.medievalists.net/2015/06/hero-or-villain-two-views-on-simon-de-montfort-crusade-leader/' },
+});
+piece('engines', 'volley', [['Range', reach(KIT.volley!)], ['Shoots every', sec(KIT.volley!.cad)], ['Turns', `${KIT.volley!.arc}° each way`], ['Bolts', String(FAN.bows)]], {
+  what: 'Ten crossbows on a cart, all let off with one lever.',
+  how: ['The bows go off one after another, in less than a second, and the bolts spread out over a group. A bolt goes straight through a shield.', 'Afterwards somebody has to wind all ten back with the windlass and lay in new bolts. That takes a long time. The cart starts the siege wound and loaded.', 'It only shoots at people and animals. Bolts do nothing to an engine or a wall.'],
+  steps: ['Pick Volley cart and set it behind a gap or a gate, with open ground in front of it. Select it to see its reach.', 'Turn it [with {turn}|] to face the way they will come. It covers a narrow strip.', worked, 'Keep fighters close by for the time it takes to wind.'],
+  good: ['A crowd coming through a gap', 'Shield bearers'],
+  bad: ['A wall in front of it', 'One raider alone. Most of the bolts miss', 'Engines, and big beasts that need heavier blows', 'A second group that comes while it is being wound'], also: ['crossbow', 'ballista', 'shield'],
+  know: { text: 'Around the year 950 the Chinese writer Tao Gu described war crossbows that were joined together. When one trigger was released, as many as twelve of them went off.', source: 'Wikipedia, History of crossbows', url: 'https://en.wikipedia.org/wiki/History_of_crossbows' },
 });
 piece('engines', 'rocks', [['Rocks', String(ROCKS.n)], ['Each', kg(ROCKS.mass)], ['Between rocks', sec(ROCKS.gap / HZ)]], {
   what: 'A heap of rocks on the edge of a wall, waiting for someone to push them over.',

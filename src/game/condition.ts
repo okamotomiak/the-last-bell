@@ -86,7 +86,7 @@ export function bodyChart(list: readonly Injury[], bow: boolean, kind: BodyKind 
 // Ordered like the lost-part bits in sim/engines and the masks in each plate.
 const components: Record<EngineType, string[]> = {
   ram: ['Roof', 'Beam', 'Wheel pair'], tower: ['Top floor & ramp', 'Front hides', 'Wheel pair'],
-  ballista: ['Bow'], catapult: ['Throwing arm'], mangonel: ['Throwing arm'], trebuchet: ['Throwing arm'], rocks: [],
+  ballista: ['Bow'], catapult: ['Throwing arm'], mangonel: ['Throwing arm'], volley: ['Crossbows'], trebuchet: ['Throwing arm'], rocks: [],
 };
 export function engineChart(type: EngineType, lost: number) {
   const rows = components[type].map((name, i): Region => {

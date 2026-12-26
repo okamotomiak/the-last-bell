@@ -99,6 +99,7 @@ const make: Record<string, Make> = {
   // ---- your engines ----
   ballista: { puts: [['ballista', 0, -2]], units: [['guard', 0, -3.2]], engines: [engine('catapult', 1, 12, { aim: 'bell' })], end: 16, eye: [3.2, 3.2, -7.5], at: [0.4, 1, 1.5], near: [[3, 1.8, 0.4], [0, 0.7, -2.4]], key: { type: 'hurt', id: /^catapult/ } },
   mangonel: { puts: [['mangonel', 0, -2]], units: [['guard', 0, -3.2]], engines: [engine('catapult', 1, 12, { aim: 'bell' })], end: 20, eye: [3.2, 3.6, -7.5], at: [0.4, 1.2, 1.5], near: [[3, 2, 0.6], [0, 0.7, -2.3]], key: { type: 'hurt', id: /^catapult/ } },
+  volley: { puts: [['volley', 0, -3]], units: [['guard', 0, -4.7]], raid: [['footman', 9]], from: 13, wide: 1.6, end: 10, eye: [4.6, 3.6, -6.6], at: [0, 1, 3], near: [[-2.6, 2.6, -.4], [.1, 1.2, -3]], key: { type: 'hurt', id: /^footman/, words: /bolt/i } },
   rocks: { puts: [...row('post', 4, -1.1625, 0.775, 0.7), ...row('post', 2, -1.1, 2.2, -0.7), ['beam', 0, 0.7], ['beam', 0, -0.7], ...row('plank', 3, -0.92, 0.92, 0, 90), ['rocks', 0, 1]], units: [['guard', 0, -0.1]], raid: [['axeman', 3]], from: 5, yard: pass(1.4, 0.7), end: 10, eye: [4, 3.6, 6], at: [0, 1.6, 0.6], near: [[2.6, 3.8, 3.8], [0, 2.9, 0.5]], key: { type: 'hurt', id: /^axeman/, words: /rock/i } },
   // ---- traps ----
   caltrops: { puts: [['caltrops', -0.8, 0.5], ['caltrops', 0.8, 0.5]], raid: [['footman', 3]], from: 5, end: 7, eye: [3.4, 2.4, 4.6], at: [0, 0.6, 0.6], near: [[1.6, 1.7, 3.2], [0, 0, 0.5]], key: { type: 'trap', words: /pricked/ } },

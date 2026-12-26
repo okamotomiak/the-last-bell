@@ -31,6 +31,8 @@ export interface Engine {
   last: string | null; baffled: number;
   /** The last target as it was when the shot was chosen. */
   mark: { p: V3; wear: number; shots: number } | null;
+  /** A volley on its way out: how many crossbows have shot, and the heading they were laid on. */
+  burst: { n: number; to: V3; next: number } | null;
   /** Recoil still to be passed on, spread over a few ticks. */
   kick: { n: number; j: V3 } | null;
   course: Course | null;
@@ -44,10 +46,10 @@ export interface Engine {
   hits: number[];
 }
 /** Hits from a 60 kg stone it stands, roughly. Also how many posts' worth of chopping it takes. */
-export const TOUGH: Record<EngineType, number> = { catapult: 2.6, trebuchet: 4.5, ballista: 1.6, mangonel: 2.2, rocks: 1.5, ram: 3.5, tower: 5.5 };
+export const TOUGH: Record<EngineType, number> = { catapult: 2.6, trebuchet: 4.5, ballista: 1.6, mangonel: 2.2, volley: 2, rocks: 1.5, ram: 3.5, tower: 5.5 };
 export { HANDS };
 /** What can break off, one bit each: 1, 2, 4. A part goes when hits on it add up to BREAK of the engine's strength. */
-export const PARTS: Record<EngineType, string[]> = { tower: ['its top floor and ramp', 'the hides on its front', 'two wheels'], ram: ['its roof', 'its beam', 'two wheels'], catapult: ['its arm'], trebuchet: ['its arm'], ballista: ['its bow'], mangonel: ['its arm'], rocks: [] };
+export const PARTS: Record<EngineType, string[]> = { tower: ['its top floor and ramp', 'the hides on its front', 'two wheels'], ram: ['its roof', 'its beam', 'two wheels'], catapult: ['its arm'], trebuchet: ['its arm'], ballista: ['its bow'], mangonel: ['its arm'], volley: ['its crossbows'], rocks: [] };
 const BREAK = 0.5, /** an arm is all an engine has, so it holds longer */ ARM = 0.7;
 const HIT = 470, SHOT = 1.5; // N s that count as one hit; a stone or bolt striking an engine square does half again what its push alone would
 export const ROCKS = { n: 8, mass: 28, reach: 2.2, drop: 1.2, gap: 72 };
@@ -86,7 +88,7 @@ export class Engines {
     const [w, h, d] = ENGINE[type].dims, y = -h / 2, x = w / 2 + 0.42, z = -d / 2 - 0.45, maxHp = TOUGH[type] * (spec?.hp ?? 1), i = this.list.length;
     const spots: V3[] = side === 'home' ? [[0, y, z]] : ({ catapult: [[x, y, -0.6], [-x, y, -0.6]], trebuchet: [[x, y, -0.9], [-x, y, -0.9], [0, y, z]], ballista: [[0, y, z]], ram: [[x, y, -0.1], [-x, y, -0.1], [x, y, -1.15], [-x, y, -1.15]], tower: [[0.5, y, z], [-0.5, y, z], [0.5, y, z - 0.75], [-0.5, y, z - 0.75]] } as Partial<Record<EngineType, V3[]>>)[type]!;
     const e: Engine = { id: b.id, b, type, side, hp: maxHp * (1 - b.wear), maxHp, alive: true, need: HANDS[type], crew: [], i, spec, spots, due: !spec || spec.shots?.length ? 0 : tickOf(spec.t ?? 0), came: !spec, rate: 0, idle: -1,
-      work: spec ? 0.25 + this.sim.rand(i * 31 + 5, 1) * 0.3 : 0.5, pick: null, next: 0, shots: 0, near: null, ranged: 0, held: 0, avoid: null, told: -9999, last: null, baffled: 0, mark: null, kick: null, course: null, used: 0, tipped: -999, tilt: 0, drop: 0, hits: [0, 0, 0] };
+      work: spec ? 0.25 + this.sim.rand(i * 31 + 5, 1) * 0.3 : type === 'volley' ? 0.9 /* wound and loaded before the battle */ : 0.5, pick: null, next: 0, shots: 0, near: null, ranged: 0, held: 0, avoid: null, told: -9999, last: null, baffled: 0, mark: null, burst: null, kick: null, course: null, used: 0, tipped: -999, tilt: 0, drop: 0, hits: [0, 0, 0] };
     b.lost ??= 0;
     b.hp = e.hp / maxHp; this.list.push(e); this.byBody.set(b, e); return e;
   }
@@ -138,7 +140,7 @@ export class Engines {
   }
   /** Decks are narrow: the gunner stands behind, or on whichever side has floor and room. */
   private homeSpot(e: Engine) {
-    const S = this.sim, [w, h, d] = e.b.dims, y = -h / 2, all: V3[] = [[0, y, -d / 2 - 0.45], [w / 2 + 0.42, y, -0.1], [-w / 2 - 0.42, y, -0.1], [0, y, d / 2 + 0.45]], p = S.pos(e.b), q = S.rotation(e.b), solid = (c: Parameters<Simulation['bodyOf']>[0]) => S.bodyOf(c)?.kind !== 'unit';
+    const S = this.sim, [w, h, d] = e.b.dims, y = -h / 2, all: V3[] = [[0, y, -d / 2 - (e.type === 'volley' ? 0.32 : 0.45)], [w / 2 + 0.42, y, -0.1], [-w / 2 - 0.42, y, -0.1], [0, y, d / 2 + 0.45]], p = S.pos(e.b), q = S.rotation(e.b), solid = (c: Parameters<Simulation['bodyOf']>[0]) => S.bodyOf(c)?.kind !== 'unit';
     const ok = all.find(s => {
       const a = add(p, rot(q, s)), floor = [1, 1.22].every(k => { const o = add(p, rot(q, [s[0] * k, s[1], s[2] * k])), hit = S.w.castRay(new S.R.Ray({ x: o[0], y: o[1] + 0.4, z: o[2] }, { x: 0, y: -1, z: 0 }), 0.75, true, undefined, undefined, undefined, e.b.rb, solid); return !!hit && hit.timeOfImpact > 0.05; });
       return floor && !S.w.intersectionWithShape({ x: a[0], y: a[1] + 1.05, z: a[2] }, { x: 0, y: 0, z: 0, w: 1 }, new S.R.Capsule(0.6, 0.25), undefined, undefined, undefined, e.b.rb, solid);

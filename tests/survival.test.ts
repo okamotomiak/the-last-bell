@@ -34,7 +34,7 @@ function checkWave(s: Scenario) {
 
 test('both sizes of raider can reach the bell by the front and either flank', () => {
   const s = survivalScenario(start), nav = new Nav(s.yard);
-  assert.deepEqual(s.allowed,KINDS.filter(k=>!['rocks','pit','oil','ballista','mangonel'].includes(k)));
+  assert.deepEqual(s.allowed,KINDS.filter(k=>!['rocks','pit','oil','ballista','mangonel','volley'].includes(k)));
   assert.deepEqual(s.units, UNIT_KINDS);
   nav.setFixed(s.terrain.map(t => ({ ...boxObb(t), id: 'rock', fixed: true, moving: false })));
   nav.rebuild([], 0);
@@ -340,7 +340,7 @@ test('each wave unlock is automatic across armies, persistent and still paid for
     for(let wave=1;wave<=11;wave++){
       const sc=survivalScenario(state);
       assert.ok(sc.allowed.includes('logroll') && sc.allowed.includes('snare') && sc.allowed.includes('caltrops'));
-      for(const [kind,after] of [['rocks',1],['pit',2],['oil',3],['ballista',4],['mangonel',7]] as const){
+      for(const [kind,after] of [['rocks',1],['pit',2],['oil',3],['ballista',4],['mangonel',7],['volley',8]] as const){
         assert.equal(sc.allowed.includes(kind),wave>after);
         const p={...post(1,0),id:kind+'-1',kind,y:.45};
         const quote=spend(state,{...state.blueprint,pieces:[p]});

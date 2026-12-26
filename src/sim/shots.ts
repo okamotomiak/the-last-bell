@@ -26,6 +26,8 @@ export class Shots {
     if (q < 0 || h < 0.1) return null; const a = Math.atan((s2 + (lob ? 1 : -1) * Math.sqrt(q)) / (g * h)), c = Math.cos(a) * speed;
     return [(d[0] / h) * c, Math.sin(a) * speed, (d[2] / h) * c];
   }
+  /** Small crossbows that nobody holds: the one in a trap, and the ten on a volley cart. */
+  bolted(by: string) { return this.sim.body(by)?.fitting?.gear?.kind === 'bow' || this.sim.engines.find(by)?.type === 'volley'; }
   /** Each arrow is recorded twice: at launch with end = Infinity, and again when it lands. Same id, the later one wins. */
   /** People an arrow has already passed over, crouched behind a shield. */
   private over = new Map<Shot, Set<string>>();
@@ -42,7 +44,7 @@ export class Shots {
   }
   /** Crews keep the shield on their back between turns of the crank. The first shield of the other side this step of the flight meets before `before` (0 to 1), if any. Crossbow bolts go through shields. */
   private shield(s: Shot, p: V3, d: V3, L: number, before: number): { u: Person; t: number } | null {
-    const S = this.sim, U = S.units; if (U.find(s.by)?.type === 'crossbow'||S.body(s.by)?.fitting?.gear?.kind==='bow') return null; let best: { u: Person; t: number } | null = null;
+    const S = this.sim, U = S.units; if (U.find(s.by)?.type === 'crossbow'||this.bolted(s.by)) return null; let best: { u: Person; t: number } | null = null;
     const mx = p[0] + d[0] / 2, mz = p[2] + d[2] / 2;
     for (const u of U.list) {
       if (u.side === s.side || !SHIELDS[u.type] || !able(u)) continue; const q = U.at(u); if (Math.hypot(q[0] - mx, q[2] - mz) > L / 2 + 1.5) continue;

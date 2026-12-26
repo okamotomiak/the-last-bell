@@ -3,6 +3,7 @@ export { WheelTrack } from './axles.ts';
 import { LONG, PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { SiegeBatch, type Playhead, type SiegeKind } from './siege.ts';
 import { fitKit } from './field-kit.ts';
+import { CART, limbKit, quarrelKit, volleyKit, volleyState, type Bow } from './volley.ts';
 // Siege engines: a still frame plus moving parts posed from how far the arm is wound (0 at rest, 1 fully drawn).
 import * as THREE from 'three';
 import type { EngineType, Kind } from '../../sim/model.ts';
@@ -63,6 +64,7 @@ const frames: Record<string, () => THREE.BufferGeometry> = {
     for (const z of [-0.72, 0.72]) k.box(1.06, 0.14, 0.14, { s: 'wood', ax: 0, c: COL.dark, at: [0, 0.1, z] }, 0.02); k.box(1.1, 0.16, 0.16, { s: 'wood', ax: 0, c: COL.dark, at: [0, 1.08, 0.22] }, 0.02).pole(0.11, 0.11, 0.46, 8, { c: COL.chalk, at: [0, 1.08, 0.15], r: [0, 0, PI / 2] }).pole(0.1, 0.1, 0.84, 9, { s: 'rope', c: COL.rope, at: [0, 0.28, -0.05], r: [0, 0, PI / 2] });
     for (const x of [-1, 1]) k.box(0.05, 0.5, 0.62, { c: '#ffffff', tint: true, at: [x * 0.555, 0.5, 0.42] }, 0.02).box(0.06, 0.3, 0.09, { c: COL.chalk, at: [x * 0.56, 0.5, 0.42] }, 0.01).box(0.06, 0.09, 0.32, { c: COL.chalk, at: [x * 0.56, 0.55, 0.42] }, 0.01);
   }),
+  volley: () => kit(volleyKit),
   ram: () => kit(k => {
     for (const x of [-0.58, 0.58]) for (const z of [-1.445, 0, 1.453]) ferrule(k, x, 0.45, z, 0.168, 0.2, .084);
     for (const side of [-1, 1]) for (const z of RAM_BARS) {
@@ -117,6 +119,7 @@ const parts = {
   weight: () => kit(k => { for (const x of [-0.5, 0.5]) k.box(0.07, 0.62, 0.1, { s: 'iron', c: COL.iron, at: [x * 0.5, -0.28, 0] }, 0.01); k.box(1.05, 0.85, 0.9, { s: 'wood', ax: 0, c: COL.dark, at: [0, -0.95, 0] }, 0.03); for (const y of [-0.65, -1.22]) k.box(1.1, 0.1, 0.95, { s: 'iron', c: COL.iron, at: [0, y, 0] }, 0.012); for (let i = 0; i < 7; i++) k.ball(0.17, { s: 'stone', c: COL.boulder, at: [(hash(i, 1) - 0.5) * 0.75, -0.52, (hash(i, 2) - 0.5) * 0.6] }, 0, 0.2, i); }),
   pouch: () => kit(k => k.geo(new THREE.SphereGeometry(0.34, 8, 4, 0, PI * 2, PI * 0.5, PI * 0.4), { s: 'hide', c: COL.hide })),
   limb: () => kit(k => k.box(0.62, 0.075, 0.075, { s: 'wood', ax: 0, c: COL.cutWood, at: [0.29, 0, 0] }, 0.015).box(0.06, 0.11, 0.1, { s: 'iron', c: COL.iron, at: [0.58, 0, 0] }, 0.01)),
+  prod: () => kit(limbKit), quarrel: () => kit(quarrelKit),
   ramLog: () => kit(k => { k.pole(0.2, 0.22, 3.5, 10, { s: 'wood', ax: 2, c: COL.bark, r: [PI / 2, 0, 0] }); for (const z of [-1.1, 0.2, 1.2]) k.pole(0.235, 0.235, 0.1, 10, { s: 'iron', c: COL.iron, at: [0, 0, z], r: [PI / 2, 0, 0] }); k.pole(0.2, 0.28, 0.34, 8, { s: 'iron', c: COL.ironL, at: [0, 0, 1.83], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(0.2, 0.2, 8), { s: 'iron', c: COL.iron, at: [0, 0, 2.08], r: [PI / 2, 0, 0] }); for (const s of [-1, 1]) k.geo(new THREE.TorusGeometry(0.13, 0.035, 5, 8, PI * 1.2), { s: 'iron', c: COL.ironL, at: [s * 0.2, 0.06, 1.8], r: [0, PI / 2, 0] }); }),
   ramp: () => kit(k => { for (let i = 0; i < 6; i++) k.box(0.31, 2.05, 0.07, { s: 'wood', c: i % 2 ? COL.sawn : COL.cutWood, at: [(i - 2.5) * 0.32, 1.02, 0] }, 0.012); for (const y of [0.25, 1.0, 1.75]) k.box(1.92, 0.11, 0.07, { s: 'wood', ax: 0, c: COL.dark, at: [0, y, -0.06] }, 0.012); for (const x of [-0.7, 0, 0.7]) k.geo(new THREE.ConeGeometry(0.06, 0.26, 4), { s: 'iron', c: COL.ironL, at: [x, 2.14, 0] }); k.box(0.62, 0.62, 0.02, { c: COL.ember, at: [0, 1.28, 0.05], r: [0, 0, 0.785] }, 0.005).box(0.3, 0.3, 0.02, { c: COL.soot, at: [0, 1.28, 0.065], r: [0, 0, 0.785] }, 0.005); }),
   tray: () => kit(k => { k.box(0.8, 0.07, 0.8, { s: 'wood', ax: 0, c: COL.sawnB, at: [0, 0.035, 0] }, 0.012); for (const s of [-1, 1]) k.box(0.07, 0.13, 0.8, { s: 'wood', ax: 2, c: COL.dark, at: [s * 0.37, 0.1, 0] }, 0.012).box(0.8, 0.13, 0.07, { s: 'wood', ax: 0, c: COL.dark, at: [0, 0.1, s * 0.37] }, 0.012); }),
@@ -170,7 +173,7 @@ const identity=new THREE.Matrix4();
 export class EngineArt {
   private packs = {
     catapult:new SiegeBatch('catapult'),trebuchet:new SiegeBatch('trebuchet'),
-    ram:new SiegeBatch('ram'),tower:new SiegeBatch('tower'),
+    ram:new SiegeBatch('ram'),tower:new SiegeBatch('tower'),volley:new SiegeBatch('volley'),
   };
   private links = new Batch(kit(k=>k.geo(new THREE.TorusGeometry(.034,.008,4,8),{s:'iron',c:COL.iron})),{cap:96});
   private fittings = new Batch(kit(k=>k.pole(1,1,1,8,{s:'wood',c:COL.dark})),{cap:64});
@@ -255,6 +258,7 @@ export class EngineArt {
   private mechanism(pack:SiegeBatch,base:THREE.Matrix4,w:number,lost:number,travel:WheelTrack|undefined,
     stop:number,landing:number|undefined,loaded:boolean|undefined,head?:Playhead,dead=false){
     const type=pack.type, tower=type==='tower',ram=type==='ram',cat=type==='catapult';
+    if(type==='volley'){this.volley(pack,base,w,lost,travel,head,dead);return;}
     const rig=pack.draw(base,w,lost,travel,stop,landing,head,dead);
     if(type==='trebuchet'&&(dead||lost&1)&&head){
       const e=head.idx.engineDamage.get(head.body.id)?.findLast(e=>e.tick<=head.tick&&e.type==='part')
@@ -314,6 +318,26 @@ export class EngineArt {
       }
     }
   }
+  /** The ten bows, their strings and bolts, drawn over the cart one by one: each has a moment of its own to go off. */
+  private bows:Bow[]=[]; private seat=new THREE.Matrix4();
+  private volley(pack:SiegeBatch|undefined,base:THREE.Matrix4,w:number,lost:number,travel:{distance:number;yaw:number}|undefined,head?:Playhead,dead=false){
+    const {m,seat}=this, lever=volleyState(w,head,this.bows);
+    pack?.draw(base,Math.min(1,w/CART.wound),lost,travel,lever,undefined,head,dead);
+    if(dead||lost&1)return;
+    this.bows.forEach((b,k)=>{
+      const long=k%5%2===0, [prod,nut,wide]=long?CART.long:CART.short, a=CART.bend[0]+(CART.bend[1]-CART.bend[0])*b.draw;
+      joint(seat,base,CART.x[k%5],CART.seat[k<5?0:1],CART.z,-CART.pitch);
+      pen.tint(white);
+      for(const s of [-1,1]){
+        joint(m,seat,s*.03,.026,prod,0,s>0?a:PI-a,0); m.scale(SC.set(wide,1,1)); this.p.prod.put(m);
+        at(s>0?A:B,m,CART.tip[0],0,s*CART.tip[1]);
+      }
+      at(C,seat,0,.058,prod+CART.string[0]+(CART.string[1]-CART.string[0])*b.draw);
+      this.line(A,C,.0042);this.line(B,C,.0042);
+      if(b.hook>0){at(A,seat,0,.062,-.46);this.line(A,C,.0042);}
+      if(b.loaded){joint(m,seat,0,.064,nut+.005+.12*(1-b.loaded)); this.p.quarrel.put(m);}
+    });
+  }
   wreck(head:Playhead){
     const {body:b}=head,pack=this.packs[b.type as SiegeKind];
     if(!pack?.ready())return;
@@ -353,6 +377,11 @@ export class EngineArt {
       else joint(base, base, 0.04, -0.2, 0, 0.06, 0, 0.025);
     }
     if (!fitted && this.f[type]) this.f[type].put(base);
+    if (type === 'volley') { // the wheels turn against each other as the cart is slewed round
+      this.volley(fitted ? pack : undefined, base, w, lost, { distance: 0, yaw: turn }, head);
+      if (home) { const P = CART.flag; this.line(at(A, base, P[0], 1.2, P[1]), at(B, base, P[0], 2.75, P[1]), .015); A.setFromMatrixPosition(joint(n, base, P[0], 2.6, P[1])); n.makeRotationY(windYaw).setPosition(A); pen.tint(team); p.flag.put(n); }
+      return true;
+    }
     const flag = (x: number, y: number, z: number, k = 1) => { A.setFromMatrixPosition(joint(n, base, x, y, z)); n.makeRotationY(windYaw).scale(SC.set(k, k, k)).setPosition(A); pen.tint(team); p.flag.put(n); };
     if (fitted) {
       this.mechanism(pack,base,w,lost,travel,ramStop,landing,loaded,head);
