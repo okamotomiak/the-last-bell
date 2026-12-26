@@ -33,7 +33,7 @@ import { aimed, DUCKS, leave, posed, tidy } from './cover.ts';
 import { spendShot } from './ammunition.ts';
 import { railPose } from './railCrossing.ts';
 import { SWIM, claw, ducked, footing, landing, regrip, room, stung, swims, wide, type ClawLink, letOut } from './zombear.ts';
-import { battered, collapse, crawls, CRUMBLES, haul, maim, partAt, rattle, SPARED, soak, stagger, touch, vast, wrench, type Act } from './golem.ts';
+import { battered, clear, collapse, crawls, CRUMBLES, haul, lies, ROOM, maim, partAt, rattle, SPARED, soak, stagger, touch, vast, wrench, type Act } from './golem.ts';
 import { thrown } from './bastion.ts';
 import { caught, torn } from './limbs.ts';
 import { expire, flinch, harness, hide, LIES, perish, pricked, sore, steer, unseat, type Deed } from './dornak.ts';
@@ -672,15 +672,18 @@ export class Units {
       } else if (crossing) sp *= 1 - crossing.weight * (crossing.duck ? .41 : .36);
     }
     if (u.type === 'zombear') sp *= footing(this, u, here); // at full speed it would run over the edge
-    u.slow = 1; let pressure = 0;
+    u.slow = 1; let pressure = 0, bx = 0, bz = 0;
     const thin = S.tick < ((u.mem.thin as number) ?? 0);
     if (!u.seat && !thin) for (const o of this.list) {
-      if (o === u || o.b.gone || o.state === 'down' || o.state === 'fallen' || (vast(u) && !vast(o)) || o.mem.ride) continue; const dx = p.x - o.x, dz = p.z - o.z; if (dx > 1.5 || dx < -1.5 || dz > 1.5 || dz < -1.5) continue; const d = Math.hypot(dx, dz), min = u.r + o.r + 0.22; if (d > 1.5 || d < 1e-3 || Math.abs(tall(u) || tall(o) ? feet - this.feet(o) : p.y - o.y) > 1.2) continue;
+      if (o === u || o.b.gone || o.state === 'down' || o.state === 'fallen' || (vast(u) && !vast(o)) || o.mem.ride) continue;
+      if (lies(o)) { const c = clear(o, p.x, p.z); if (c.d < ROOM && Math.abs(feet - this.feet(o)) < 1.2) { const f = 6 * (ROOM - c.d) / c.d; bx += c.x * f; bz += c.z * f; } continue; }
+      const dx = p.x - o.x, dz = p.z - o.z; if (dx > 1.5 || dx < -1.5 || dz > 1.5 || dz < -1.5) continue; const d = Math.hypot(dx, dz), min = u.r + o.r + 0.22; if (d > 1.5 || d < 1e-3 || Math.abs(tall(u) || tall(o) ? feet - this.feet(o) : p.y - o.y) > 1.2) continue;
       if (d < min) { const f = (min - d) / min; pressure += f; ax += (dx / d) * f * 2.2; az += (dz / d) * f * 2.2; }
       const ahead = -(dx * wx + dz * wz) / d; if (ahead > 0.75 && d < 1 && o.id !== u.mem.ward) { const lead = o.vx * wx + o.vz * wz, x = dx * wz - dz * wx; sp = Math.min(sp, Math.max(0.5, lead + (d - min) * 2)); if (lead < 0.4) { const s = (Math.abs(x) < 0.06 ? u.lean : Math.sign(x)) * 1.1; ax += wz * s; az -= wx * s; } } // round someone who stands still
     }
     if (S.tick - Number(u.mem.kt ?? -9) <= 1) { const dx = (u.mem.kx as number) - p.x, dz = (u.mem.kz as number) - p.z, d = Math.hypot(dx, dz) || 1, side = (dx * wz - dz * wx) / d; ax += wz * side * 0.9; az -= wx * side * 0.9; } // under fire, shields close up sideways, never faster (cover)
     if (this.high(u) || (u.side === 'home' && !u.path.length)) { ax = 0; az = 0; } // nobody gets nudged off a wall
+    if (bx || bz) { const f = Math.min(1, 3 / Math.hypot(bx, bz)); ax += bx * f; az += bz * f; } // out from under a golem
     if (u.type === 'zombear') { const [x, z] = room(this, u); ax += x; az += z; }
     if (u.stuck > 0 && !thin) { u.stuck--; const t = wx; wx = wx * 0.4 - wz * u.lean * 0.9; wz = wz * 0.4 + t * u.lean * 0.9; }
     // Give way under pressure. A wet step or a landing takes a moment to regain traction.

@@ -18,7 +18,7 @@ import { pikeBrain } from './pikes.ts';
 import { Formations, SHAPES, type Form } from './formations.ts';
 import { loosed, reload, SPAN } from './spanning.ts';
 import { zombearBrain } from './zombear.ts';
-import { awaken, golemBrain, heart, vast } from './golem.ts';
+import { awaken, clear, golemBrain, heart, lies, ROOM, SKIRT, vast } from './golem.ts';
 import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
 import { behind, shelter, shows } from './cover.ts';
@@ -162,7 +162,7 @@ function guard(us: Units, u: Person, due: boolean) {
   const j = u.mem.job;
   if (j === 'fight') {
     const f = us.find(u.mem.foe as string);
-    if (f && !f.b.gone && f.state !== 'down' && gap(f, u) < (vast(f) ? 1.95 : f.type === 'troll' || f.type === 'zombear' ? 1.66 : 1.35) && Math.abs(f.y - u.y) < 1.6) {
+    if (f && !f.b.gone && f.state !== 'down' && (lies(f) ? clear(f, u.x, u.z).d < SKIRT : gap(f, u) < (vast(f) ? 1.95 : f.type === 'troll' || f.type === 'zombear' ? 1.66 : 1.35)) && Math.abs(f.y - u.y) < 1.6) {
       // Leave room for the giant's shoulders and club during the wind-up.
       if (f.type === 'troll' && gap(f, u) < 1.5) us.root(u);
       if (isRaiderKind(u.type)) raiderStrike(us, u, f); else strike(us, u, f);
@@ -186,7 +186,7 @@ function guard(us: Units, u: Person, due: boolean) {
     if (!f && !perched && !crew) { const p = back ? { x: us.objective(u)[0], z: us.objective(u)[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, 5); if (o && (gap(o, p as Person) < (back ? 3.2 : Formations.firm(u) ? 1.8 : 5.5) || (sally && gap(o, u) < 2.5))) f = o; }
     const mark = sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && !mark.mem.hidden && able(mark) && mark.state !== 'retreat' && !us.perched(mark) && us.war.at(mark) === us.war.at(u)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${us.name(f)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
     if (!f && u.type === 'reliefCavalry') f = us.list.filter(o => o.side === 'raid' && able(o) && o.state !== 'retreat' && !o.mem.hidden && !isMount(o.type) && !us.perched(o) && us.war.at(o) === us.war.at(u)).sort((a, b) => gap(a, u) - gap(b, u))[0] ?? null; // thrown from the saddle, they go after them on foot
-    if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${us.name(f)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (gap(f, u) > 1.1) { us.quit(u); walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); } else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
+    if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${us.name(f)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (lies(f) ? clear(f, u.x, u.z).d > ROOM + .1 : gap(f, u) > 1.1) { us.quit(u); walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); } else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
     u.face = null;
     const pile = S.engines.list.find(e => e.type === 'rocks' && e.side === 'home' && e.alive && e.used < ROCKS.n && dist(S.pos(e.b), [u.x, u.y - 0.6, u.z]) < 1.6);
     // somebody on the move may be within reach by the time the rock is up

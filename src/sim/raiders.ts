@@ -22,7 +22,7 @@ import { irregular, sap, unseen } from './irregulars.ts';
 import { covers, pikeBrain } from './pikes.ts';
 import { loosed, reload, SPAN } from './spanning.ts';
 import { zombearBrain } from './zombear.ts';
-import { awaken, golemBrain } from './golem.ts';
+import { awaken, clear, golemBrain, lies, SKIRT } from './golem.ts';
 import { dornakBrain, ride } from './dornak.ts';
 import { gallery, takesOver } from './bastion.ts';
 import { HOT } from './fire.ts';
@@ -561,7 +561,7 @@ function act(us: Units, W: War, u: Person) {
       if (gap <= 2.14) sweep(us, u, f);
       return;
     }
-    if (gap >= 1.35) return;
+    if (lies(f) ? clear(f, u.x, u.z).d > SKIRT : gap >= 1.35) return;
     if (isBlade(u.type) || u.type === 'mason') strike(us, u, f);
     else raiderStrike(us, u, f);
   } else if (j === 'batter') {
