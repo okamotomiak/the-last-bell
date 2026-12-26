@@ -2,7 +2,7 @@
 // gets over. Whoever is to spare heaps up on both sides of it, which gives more ways up. Take a body out and what lay on it
 // slides down, while the rest stays and the crowd fills the hole. Its routes belong only to those at its foot, so neither
 // defenders nor distant zombies can use it as a ladder.
-import { label, type Q4, type V3 } from './model.ts';
+import { label, rampart, type Q4, type V3 } from './model.ts';
 import type { NavLink } from './nav.ts';
 import { CELL } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
@@ -49,21 +49,24 @@ export class Horde {
   private find(lead: Person, available: number, region: number, piles: Pile[], corner = false): Pile | undefined {
     const S = this.us.sim, n = S.nav, W = this.us.war, B = S.s.bell;
     let best: Pile | undefined, score = Infinity;
+    const walls = S.s.terrain.filter(rampart);
     for (let x = S.s.build.x0; x <= S.s.build.x1; x += CELL) {
       // Separate the queues far enough for defenders to attack each base.
       if (piles.some(p => Math.abs(n.x(p.wall) - (x + CELL / 2)) < 3.5)) continue;
       for (let z = Math.min(lead.z + .5, S.s.build.z1 + 2); z > B[2] + .5; z -= CELL) {
         const a = n.cell(x, z), c = n.cell(x, z - CELL);
         if (a < 0 || c < 0 || n.top[c] < 0 || n.height[c] - n.height[a] < .65) continue;
-        const id = n.names[n.top[c]], wall = S.body(id);
-        if (!wall || wall.frame || !['log', 'gate', 'board', 'stone'].includes(wall.kind)) continue;
-        const X = n.x(c), Z = n.z(c), ground = n.height[a];
+        const id = n.names[n.top[c]], wall = S.body(id), X = n.x(c), Z = n.z(c), ground = n.height[a];
+        // What the player built, or the walls of a castle that was there before.
+        if (wall ? wall.frame || !['log', 'gate', 'board', 'stone'].includes(wall.kind)
+          : !walls.some(t => Math.abs(X - t.c[0]) <= t.h[0] + CELL && Math.abs(Z - t.c[2]) <= t.h[2] + CELL)) continue;
         let top = n.height[c], back = -1;
         for (let j = 1; j <= 14; j++) {
           const m = n.cell(X, Z - CELL * j);
           if (m < 0) break;
           top = Math.max(top, n.height[m]);
-          if (!n.blocked[0][m] && Math.abs(n.height[m] - ground) < .45) { back = m; break; }
+          // Down on the ground behind it, or on the walk of a castle wall that has a way down to the bell. Fallen timber is not one.
+          if (!n.blocked[0][m] && (Math.abs(n.height[m] - ground) < .45 || n.height[m] > ground + .45 && W.open[0][m] && !S.body(n.names[n.top[m]]))) { back = m; break; }
         }
         const height = top - ground;
         if (back < 0 || ground < -.15) continue;

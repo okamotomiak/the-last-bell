@@ -2,12 +2,15 @@
 import { forecast, SCAR_LIMIT } from '../../sim/village.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
-import { MOAT, aabbHalf, inRect, obb, type Box, type Piece, type Scenario, type V3, type Weather } from '../../sim/model.ts';
+import { MOAT, aabbHalf, inRect, obb, type Box, type Piece, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
-import { banksOf, waterSurface, type WaterQuality } from './water.ts';
+import { waterline } from '../coast.ts';
+import { banksOf, sheets, waterSurface, type WaterQuality } from './water.ts';
+import { Shore, bankMesh, dressing, fordStones, type Look } from './shore.ts';
 import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air, snowbound } from './particles.ts';
+import { Clods, earth, Patches } from './earth.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
 import { woodland } from '../campaign/woodland.ts';
 import { canopyMap, foliageMap, plantBeds, turfMap } from '../campaign/foliage.ts';
@@ -21,7 +24,7 @@ import { Landscape, hasLandscape, landscapeAir, landscapeHeight } from './landsc
 import { STONE } from '../../sim/ashlar.ts';
 import { GLACIER, iceHeight } from './glacier.ts';
 import { GORGE, SHORE, cragFront, crags, shoreline } from './crags.ts';
-import { beyond, dressTrees, placeOf, roofAt, surroundings, taken, wheatField } from './places.ts';
+import { beyond, crossings, WINDS, dressTrees, placeOf, roofAt, surroundings, taken, wheatField } from './places.ts';
 import type { Flame } from './painter.ts';
 
 export interface Sky { top: string; mid: string; low: string; sun: V3; light: string; power: number; fill: string; under: string; amb: number; near: number; far: number; lamp: number; exp: number; peak: string; snow: string; disc: string }
@@ -62,7 +65,7 @@ export const landHeight = (s: Scenario, x: number, z: number) =>
 /** Height of the land outside the flat yard. Open towards the raiders' end. */
 export function groundHeight(s: Scenario, x: number, z: number) {
   if (s.land === 'ice') return iceHeight(s, x, z);
-  if (s.land === 'sea') { const y = s.yard, out = Math.max(y.x0 - x, x - y.x1, y.z0 - z, (z - y.z1) * (Math.abs(x) < 11 ? 0 : 1)), far = z - y.z1 - 60; return out > 0 && far < 0 ? -sm(0, 5, out) * 2.6 + (vn(x * 0.3, z * 0.3, 1) - 0.5) * 0.3 * sm(0, 3, out) : sm(0, 40, far) * vn(x * 0.06, z * 0.06, 3) * 12; }
+  if (s.land === 'sea') { const y = s.yard, edge = Math.max(y.x0 - x, x - y.x1, y.z0 - z, (z - y.z1) * (Math.abs(x) < 11 ? 0 : 1)), far = z - y.z1 - 60, out = edge > 0 ? edge + sm(0, 1.2, edge) * 3.4 * (vn(x * 0.21, z * 0.21, 12) - 0.5) : edge; return out > 0 && far < 0 ? -sm(0, 5, out) * 2.6 + (vn(x * 0.3, z * 0.3, 1) - 0.5) * 0.3 * sm(0, 3, out) : sm(0, 40, far) * vn(x * 0.06, z * 0.06, 3) * 12; }
   const tall = s.land === 'gorge' ? 3.2 : 1, place = placeOf(s), cliffs = place?.side ?? 1, behind = place?.back ?? 1;
   const y = s.yard, bank = s.build.x0 < y.x0, toe = bank ? 0.15 : 0.7, side = Math.max(y.x0 - toe - x, x - y.x1 - toe), back = y.z0 - 0.5 - z, front = z - y.z1, n = vn(x * 0.16, z * 0.16, 1), r = vn(x * 0.45, z * 0.45, 2), rise = bank ? 1.8 : 2.6; let h = 0; // where walls build into it the ledge starts at the yard's edge
   if (side > 0) { const open = sm(26, -2, front); h = Math.max(h, cliffs * (sm(0, rise, side) * (1.3 + n * 2.4) * (0.3 + 0.7 * open) + sm(4, 34, side) * (2 + n * 7))); }
@@ -72,18 +75,20 @@ export function groundHeight(s: Scenario, x: number, z: number) {
   if (!place) return h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0);
   // open country lies almost flat round the yard and rolls up into hills further out
   const wide = Math.max(side, back, front - 14, 0), swell = sm(0.5, 9, wide) * vn(x * 0.09, z * 0.09, 7) * 0.9 + sm(16, 80, wide) * place.roll * (0.35 + 1.3 * vn(x * 0.035, z * 0.035, 8));
-  const river = place.river && (x < y.x0 || x > y.x1) ? sm(0.4, 7, Math.max(place.river[0] - z, z - place.river[1], 0)) : 1;
+  const river = place.river && (x < y.x0 || x > y.x1) ? sm(0.4, 7, Math.max(place.river[0] - z, z - place.river[1], 0) - (place.ford ? WINDS : 0)) : 1;
   return river * (h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0) * Math.min(1, cliffs + behind) + swell);
 }
 const pathX = (s: Scenario, z: number) => s.land === 'ice' ? 0 : s.bell[0] + Math.sin((z - s.bell[2]) * 0.22) * 0.9 * sm(0, 6, z - s.bell[2]);
 
+/** The canals of the ice city run between cut quays. All other water lies between natural banks. */
+const quays = (s: Scenario) => s.land === 'ice' && s.id !== 'long';
 function land(s: Scenario) {
-  const y = s.yard, moats = s.moats ?? [], lines = (a: number, b: number, extra: number[]) => { const o = new Set<number>(extra); for (let v = a; v <= b + 0.01; v += 1) o.add(v); for (let v = a, d = 1; v > a - 130; v -= d, d *= 1.13) o.add(v); for (let v = b, d = 1; v < b + 130; v += d, d *= 1.13) o.add(v); const l = [...o].sort((p, q) => p - q); return l.filter((v, i) => extra.includes(v) || !((i && v - l[i - 1] < 0.25 && extra.includes(l[i - 1])) || (l[i + 1] - v < 0.25 && extra.includes(l[i + 1])))); };
+  const y = s.yard, moats = quays(s) ? s.moats ?? [] : [], lines = (a: number, b: number, extra: number[]) => { const o = new Set<number>(extra); for (let v = a; v <= b + 0.01; v += 1) o.add(v); for (let v = a, d = 1; v > a - 130; v -= d, d *= 1.13) o.add(v); for (let v = b, d = 1; v < b + 130; v += d, d *= 1.13) o.add(v); const l = [...o].sort((p, q) => p - q); return l.filter((v, i) => extra.includes(v) || !((i && v - l[i - 1] < 0.25 && extra.includes(l[i - 1])) || (l[i + 1] - v < 0.25 && extra.includes(l[i + 1])))); };
   const cliff = [0.5, 0.95, 1.4, 1.85, 2.3, 2.8, 3.4], X = lines(y.x0 - 2, y.x1 + 2, [...moats.flatMap(m => [m.x0, m.x1]), ...cliff.flatMap(d => [y.x0 - d - 0.2, y.x1 + d + 0.2])]), Z = lines(y.z0 - 2, y.z1 + 6, [...moats.flatMap(m => [m.z0, m.z1]), ...cliff.map(d => y.z0 - d)]), k = new Kit(), pos: number[] = [], col: number[] = [], surf: number[] = [];
   const sea = s.land === 'sea', snow = !!s.snow, grass = C(snow ? '#dfe6ec' : sea ? '#aa966c' : '#657b4b'), dry = C(snow ? '#c9d3dc' : sea ? '#b69b73' : '#858451'), dirt = C(snow ? '#b7bcc0' : '#a08962'), path = C(snow ? '#a39c93' : '#b39a72'), rock = C(snow ? '#737a83' : sea ? SHORE.rock : '#7f7d76'), warm = C(snow ? '#8b9098' : sea ? SHORE.warm : '#96897a'), mud = C(snow ? '#8d9196' : '#5d4c38'), c = new THREE.Color(), b = s.build, place = placeOf(s), gravel = C('#5c5a50');
   for (const [k, v] of Object.entries(place?.tones ?? {})) ({ grass, dry, dirt, path, rock, warm, mud })[k as 'grass'].set(v!);
-  const jit = (x: number, z: number): V3 => { const inY = (place?.river && z > place.river[0] - 0.9 && z < place.river[1] + 0.9) || x > y.x0 - 0.4 && x < y.x1 + 0.4 && z > y.z0 - 0.4 && z < y.z1 + 1; const jx = inY ? 0 : (hash(Math.round(x * 10), Math.round(z * 10)) - 0.5) * 0.55, jz = inY ? 0 : (hash(Math.round(z * 10), Math.round(x * 10) + 5) - 0.5) * 0.5; return [x + jx, groundHeight(s, x + jx, z + jz), z + jz]; };
-  const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - (s.land === 'ice' ? sm(1.3, 3.1, d) : sm(0.7, 2.2, d))); for (const r of moats) { const e = Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1); c.lerp(mud, (1 - sm(0.1, 1.2, e)) * 0.7); } for (const r of place?.wade ?? []) c.lerp(gravel, sm(-0.5, 0.4, -Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1)) * 0.85); return c; };
+  const jit = (x: number, z: number): V3 => { const inY = (place?.river && z > place.river[0] - (place.ford ? 0.9 + WINDS : 0.9) && z < place.river[1] + (place.ford ? 0.9 + WINDS : 0.9)) || x > y.x0 - 0.4 && x < y.x1 + 0.4 && z > y.z0 - 0.4 && z < y.z1 + 1; const jx = inY ? 0 : (hash(Math.round(x * 10), Math.round(z * 10)) - 0.5) * 0.55, jz = inY ? 0 : (hash(Math.round(z * 10), Math.round(x * 10) + 5) - 0.5) * 0.5; return [x + jx, groundHeight(s, x + jx, z + jz), z + jz]; };
+  const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - (s.land === 'ice' ? sm(1.3, 3.1, d) : sm(0.7, 2.2, d))); for (const r of place?.wade ?? []) c.lerp(gravel, sm(-0.5, 0.4, -Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1)) * 0.85); return c; };
   const a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), n3 = new THREE.Vector3();
   const steep = (p: V3, q: V3, r: V3) => { a3.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); b3.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]); return n3.crossVectors(a3, b3).normalize().y; };
   const ledges = s.terrain.filter(t => t.h[1] >= 1.1 && !t.as && t.c[1] - t.h[1] < .1);
@@ -96,27 +101,20 @@ function land(s: Scenario) {
   // Rock or grass is decided for the whole square to avoid a sawtooth edge.
   const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : toeShadow(v, tone(v)); col.push(t.r, t.g, t.b); surf.push(cliff ? (sea ? 2 : 7) : 10, 1, 0, 0); } };
   for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { if (moats.some(m => inRect(m, (X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2))) continue; const p = jit(X[i], Z[j]), q = jit(X[i], Z[j + 1]), r = jit(X[i + 1], Z[j + 1]), t = jit(X[i + 1], Z[j]); const cut = (steep(p, q, r) + steep(p, r, t)) / 2 < (place && snow ? 0.6 : 0.74); if ((i + j) % 2) { tri(p, q, r, cut); tri(p, r, t, cut); } else { tri(p, q, t, cut); tri(q, r, t, cut); } }
-  const banks = banksOf(moats), D = MOAT.depth;
-  for (const { horizontal, start, end, line, side } of banks) {
+  const D = MOAT.depth;
+  for (const { horizontal, start, end, line, side } of banksOf(moats)) {
     const n = Math.max(1, Math.round((end - start) / .9)), size = (end - start) / n;
     for (let i = 0; i < n; i++) {
       const at = start + (i + .5) * size, edge = line + side * .14;
-      if (place?.wild) {
-        // an earth bank, broken into sods that lean over the water
-        const f = hash(i, Math.round(line * 7) + (horizontal ? 3 : 0)), out = .1 + .22 * f;
-        k.box(horizontal ? size + .14 : .34 + out, D + .02 * f, horizontal ? .34 + out : size + .14,
-          { s: 'ground', c: ['#4b3f30', '#554836', '#41372b'][Math.floor(f * 3)], r: [0, .16 * (f - .5), 0], at: [horizontal ? at : line - side * (out * .5 - .1), -D / 2 - .015 - .03 * f, horizontal ? line - side * (out * .5 - .1) : at] }, .1);
-        continue;
-      }
-      const c = (s.land === 'ice' ? STONE.ice : ['#8f8876', '#9b937f', '#857e6d'])[(i + (side > 0 ? 1 : 0)) % 3];
+      const c = STONE.ice[(i + (side > 0 ? 1 : 0)) % 3];
       k.box(horizontal ? size - .02 : .3, D, horizontal ? .3 : size - .02,
         { s: 'stone', c, at: [horizontal ? at : edge, -D / 2 - .005, horizontal ? edge : at] }, .04);
     }
   }
   for (const m of moats) k.box(m.x1 - m.x0, .1, m.z1 - m.z0,
-    { c: s.land === 'ice' ? '#174a5c' : '#3a3226', at: [(m.x0 + m.x1) / 2, -D, (m.z0 + m.z1) / 2] }, .01);
+    { c: '#174a5c', at: [(m.x0 + m.x1) / 2, -D, (m.z0 + m.z1) / 2] }, .01);
   const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n); g.setAttribute('position', f(pos, 3)); g.setAttribute('aCol', f(col, 3)); g.setAttribute('aS', f(surf, 4)); g.setAttribute('aOff', f(pos.map(() => 0), 3)); g.computeVertexNormals();
-  return { ground: g, edges: banks, banks: moats.length ? k.done() : null };
+  return { ground: g, edges: banksOf(s.moats ?? []), banks: moats.length ? k.done() : null, look: { tone: (p: V3) => toeShadow(p, tone(p)), mud: `#${mud.getHexString()}`, silt: s.land === 'ice' ? '#1d6f8c' : sea ? '#8a7f5c' : snow ? '#39403c' : place?.ford ? '#5f5842' : '#2f3320', stones: s.land === 'ice' ? ['#dfeaf2', '#b9d3e2', '#9cc3d8'] : snow ? ['#8d9196', '#767b81', '#a3a7ab'] : place?.ford ? ['#8b8778', '#77756c', '#9b9482', '#696861', '#8f7f69', '#a39d8c'] : ['#7d7a70', '#8d8676', '#6b6a63', '#978f7d'], reeds: !snow && !sea } satisfies Look };
 }
 /** Tall boxes become crags, low ones cut stone steps. Both keep the true outline people bump into. */
 function rocks(boxes: Box[]) {
@@ -170,6 +168,15 @@ let iceOf: World | undefined;
 const SLUSH = ['#b9cad5', '#a3b8c6', '#8ea6b6'];
 export class World {
   water?: ReturnType<typeof waterSurface>;
+  /** Everything that turns a square hole into a bank with water in it. */
+  private shore!: Shore;
+  private look!: Look;
+  private fixedWater: Rect[] = [];
+  private dug: Rect[] = [];
+  private fords: Rect[] = [];
+  private bankParts: Batch[] = [];
+  private bankSoil!: THREE.MeshStandardMaterial;
+  private quality: WaterQuality;
   column?: Column;
   castle?: CastleView;
   /** A landscape made for this stop alone. It stands in for everything in `common`. */
@@ -358,10 +365,12 @@ export class World {
   }
   private scars?: THREE.InstancedMesh;
   private lastMark?: SimEvent;
+  /** Craters and burnt ground, and the clods thrown out of them. The middle and the radius of each crater are kept for the grass. */
+  private craters?: Patches; private thrown?: Clods; private hollows: V3[] = []; private mouths: readonly V3[] = [];
   private get maxScars() { return this.s.id === 'long' ? SCAR_LIMIT : !this.fullFoliage ? 90 : 280; }
   private palette = new THREE.Color();
   constructor(s: Scenario, high: boolean, quality: WaterQuality = high ? 'high' : 'low') {
-    this.fullFoliage = high;
+    this.fullFoliage = high; this.quality = quality;
     if (s.convoy) {
       this.column = new Column(s);
       this.group.add(this.column.group);
@@ -409,13 +418,24 @@ export class World {
       const soil = fx.clone();
       soil.onBeforeCompile = fx.onBeforeCompile;
       soil.customProgramCacheKey = fx.customProgramCacheKey;
-      this.junk.push(soil, field.bind(soil));
+      this.look = l.look; this.shore = new Shore(l.look.mud, l.look.silt, s.land === 'sea' ? { area: { x0: y.x0 - 9, x1: y.x1 + 9, z0: y.z0 - 9, z1: y.z1 + 12 }, height: (x, z) => groundHeight(s, x, z) } : undefined, place?.ford ? { level: waterline(s), yard: y, river: place.river!, crossings: crossings(s) } : undefined);
+      this.fords = this.shore.ford?.crossings ?? [];
+      // the banks carry on the ground's own colours and grass, but round off smoothly
+      const bank = this.bankSoil = fx.clone();
+      bank.onBeforeCompile = fx.onBeforeCompile;
+      bank.customProgramCacheKey = fx.customProgramCacheKey;
+      bank.flatShading = false;
+      this.shore.bind(soil); this.shore.bind(bank);
+      this.junk.push(soil, bank, field.bind(soil), field.bind(bank), this.shore);
       terrain.mesh.material = soil;
-      if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) turfed(soil, turf); });
+      if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) { turfed(soil, turf); turfed(bank, turf); } });
+      this.fixedWater = quays(s) ? [] : seen.moats ?? [];
+      this.flood();
+      if (this.shore.ford) add(Batch.still(fordStones(this.shore.field!, this.look, this.shore.ford), { mat: fxCloth, cast: high })); // digging moves none of them
     }
     this.peaks();
     if (s.moats?.length || s.land === 'sea') { // the ice city has canals, and its bay shares their plane
-      const water = this.water = waterSurface(seen, l.edges, K, quality);
+      const water = this.water = waterSurface(seen, l.edges, K, quality, quays(s) ? undefined : this.shore);
       this.common.add(water.mesh);
       this.junk.push(water);
     }
@@ -437,7 +457,8 @@ export class World {
       const mat = new THREE.MeshStandardMaterial({ alphaMap: soft, transparent:true, opacity: s.id === 'long' ? 0.72 : 0.6, depthWrite:false, roughness: 1 - 0.6 * Math.min(1, w.rain * 1.2) });
       this.scars = new THREE.InstancedMesh(geo, mat, this.maxScars * 3);
       this.scars.frustumCulled = false; this.scars.count = 0; this.scars.receiveShadow = true; this.scars.raycast = () => {};
-      g.add(this.scars); this.junk.push(this.scars, geo, mat);
+      const n = Math.min(this.maxScars, high ? 140 : 60); this.craters = new Patches(n); this.thrown = new Clods({ heaps: 1, clods: n * 9, crumbs: n * 16 }); earth.earthSnow.value = Number(!!s.snow || icy);
+      g.add(this.scars, this.craters.mesh, this.thrown.group); this.junk.push(this.scars, geo, mat, this.craters, this.thrown);
     }
     if (s.snow) {
       const n = Math.round((high ? 1500 : 600) * (icy ? 0.4 + 2.2 * w.rain : 1)), geometry = new THREE.BufferGeometry(), seeds = Float32Array.from({ length: n * 3 }, (_, i) => hash(i, 47));
@@ -446,6 +467,35 @@ export class World {
       this.rain = new THREE.Points(geometry, material); this.rain.frustumCulled = false; this.rain.renderOrder = 8; this.rain.raycast = () => {}; g.add(this.rain); this.junk.push(geometry, material);
     }
     if ((w.rain > 0 && !icy) || s.id === 'long') { const n = Math.round((high ? 2600 : 1100) * (s.id === 'long' ? 1 : Math.min(1, 0.35 + w.rain))), q = new Float32Array(n * 6), p = new Float32Array(n * 6); for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { for (let e = 0; e < 3; e++) q[(i * 2 + j) * 3 + e] = hash(i, e + 40); p[(i * 2 + j) * 3 + 1] = j; } const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(p, 3)); rg.setAttribute('seed', new THREE.BufferAttribute(q, 3)); const rm = new THREE.ShaderMaterial({ vertexShader: RAIN_V, fragmentShader: 'varying float vA; uniform vec3 tint; void main() { gl_FragColor = vec4(tint, vA * 0.4); }', transparent: true, depthWrite: false, uniforms: { uTime: uniforms.uTime, uWind: uniforms.uWind, at: { value: new THREE.Vector3() }, tint: { value: C(K.low).lerp(C('#ffffff'), 0.3) } } }); this.rain = new THREE.LineSegments(rg, rm); this.rain.frustumCulled = false; this.rain.renderOrder = 8; this.rain.raycast = () => {}; g.add(this.rain); this.junk.push(rg, rm); }
+  }
+  /** Shows the moat sections that are open at this moment: the whole list every time, an empty one when there are none. Nothing happens while it stays the same. */
+  dig(rects: readonly Rect[]) {
+    if (rects.length === this.dug.length && rects.every((r, i) => { const o = this.dug[i]; return r.x0 === o.x0 && r.x1 === o.x1 && r.z0 === o.z0 && r.z1 === o.z1; })) return;
+    this.dug = rects.map((r) => ({ ...r }));
+    this.flood();
+    const s = this.s, all = [...this.fixedWater, ...this.dug];
+    if (!this.pool) {
+      if (!all.length) return;
+      // Water that is already on the map is the same sheet, only larger. Quays and the open sea keep their own.
+      const own = this.water && !quays(s) && s.land !== 'sea' ? this.water : undefined;
+      this.pool = own ?? waterSurface({ ...s, land: undefined, moats: all }, banksOf(all), this.sky, this.quality, this.shore);
+      if (!own) { this.common.add(this.pool.mesh); this.junk.push(this.pool); this.water ??= this.pool; }
+    }
+    const mesh = this.pool.mesh;
+    mesh.geometry.dispose(); mesh.geometry = sheets(all); mesh.visible = all.length > 0;
+    this.lastMark = undefined;
+    this.groom(this.occupied);
+  }
+  private pool?: ReturnType<typeof waterSurface>;
+  /** Cuts the banks anew. */
+  private flood() {
+    for (const b of this.bankParts) { this.common.remove(b.mesh); b.dispose(); }
+    this.bankParts = [];
+    const all = [...this.fixedWater, ...this.dug]; this.shore.set(all);
+    const f = this.shore.field; if (!f || !all.length) return;
+    const put = (b: Batch) => { this.common.add(b.mesh); this.bankParts.push(b); };
+    put(Batch.still(bankMesh(all, f, this.look), { mat: this.bankSoil, cast: false }));
+    const stones = dressing(all, f, this.look, this.shore.ford); if (stones) put(Batch.still(stones, { mat: fxCloth, cast: this.fullFoliage }));
   }
   /** A tiny copy of the sky that metal can mirror. */
   bake(gl: THREE.WebGLRenderer) { const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); return t.texture; }
@@ -646,20 +696,35 @@ export class World {
     const wet = this.s.id === 'long' || this.s.land === 'ice' ? 0 : Math.min(1, (this.s.weather?.rain ?? 0) * 1.1); if (wet) uniforms.uWet.value = wet * (0.35 + 0.65 * Math.min(1, tick / 3600));
     let end = marks.length; while (end && marks[end-1].tick > tick) end--;
     if (this.lastMark === marks[end-1]) return;
-    this.lastMark = marks[end-1]; mesh.count = 0;
-    const m = new THREE.Matrix4();
+    this.lastMark = marks[end-1]; mesh.count = 0; this.craters?.begin(); this.thrown?.begin(); const hollows: V3[] = [];
+    const m = new THREE.Matrix4(), hole = (e: SimEvent) => e.observed === 'dent' || e.observed === 'ash';
+    let old = marks.slice(Math.max(0, end - this.maxScars), end).filter(hole).length - (this.craters?.cap ?? 0); // the oldest give way
     for (let i = Math.max(0,end-this.maxScars); i < end; i++) {
-      const { pos:[x,,z], observed } = marks[i], path = observed === 'path', ash = observed === 'ash', mud = observed === 'mud' || observed === 'rut';
-      const radius = observed === 'rut' ? 0.6 : path ? 0.42 : ash ? 1.6 : mud ? 1.25 : 1.1;
+      const { pos:[x,,z], observed } = marks[i]; if (this.dug.some(r => inRect(r, x, z, 0.3)) || this.fords.some(r => inRect(r, x, z, 0.3))) continue;
+      if (hole(marks[i])) { if (old-- <= 0) this.crater(marks[i], hollows); continue; }
+      const path = observed === 'path';
+      const radius = observed === 'rut' ? 0.6 : path ? 0.42 : 1.25;
       for (let k = 0; k < 3; k++) {
         const angle = hash(x*17 + k,z*19)*6.28, size = radius * [1, 0.68, 0.33][k];
         m.makeScale(size, 1, size*0.77).premultiply(new THREE.Matrix4().makeRotationY(angle));
         m.setPosition(x+radius*k*0.34*Math.cos(angle),0.019+k*0.002,z+radius*k*0.34*Math.sin(angle));
         mesh.setMatrixAt(mesh.count, m);
-        mesh.setColorAt(mesh.count++, this.palette.set(ash ? '#312a21' : this.s.land === 'ice' ? SLUSH[path ? 0 : k ? 2 : 1] : path ? '#94724d' : mud ? k ? '#463c2f' : '#54483a' : k === 0 ? '#69492e' : '#48362a'));
+        mesh.setColorAt(mesh.count++, this.palette.set(this.s.land === 'ice' ? SLUSH[path ? 0 : k ? 2 : 1] : path ? '#94724d' : k ? '#463c2f' : '#54483a'));
       }
     }
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.craters?.end(); this.thrown?.end();
+    if (hollows.length !== this.hollows.length || hollows.some((h, i) => h.some((v, k) => v !== this.hollows[i][k]))) { this.hollows = hollows; this.mow(); }
+  }
+  /** Where a stone or a keg of powder struck, and where something burnt. */
+  private crater({ pos: [x, , z], observed, power }: SimEvent, hollows: V3[]) {
+    const key = Math.round(x * 171 + z * 1931), seed = hash(key, 71), burnt = observed === 'ash';
+    if (burnt && !power) return this.craters?.put('scorch', x, .02, z, 1.05 + .25 * seed, 0, seed);
+    const r = power ?? .6 + .25 * seed; this.craters?.put(burnt ? 'burst' : 'crater', x, .021 + .003 * seed, z, r, .24 * r, seed); hollows.push([x, r * 1.12, z]);
+    for (let i = 0; i < 25; i++) { // most of what it threw out lies at the rim, the small bits fly farther
+      const small = i > 8, a = hash(key + i, 72) * 6.283, out = r * (.86 + (small ? 1.1 : .5) * hash(key + i, 73) ** 1.6), on = Math.max(0, 1 - Math.abs(out / r - 1.05) / .4) * .07 * r;
+      this.thrown?.clod(x + Math.cos(a) * out, .02 + on, z + Math.sin(a) * out, small ? .012 + .028 * hash(key + i, 74) : (.045 + .075 * hash(key + i, 74) ** 2) * (.6 + .5 * r), key + i);
+    }
   }
   update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean, glows?: Flame[], nGlows = 0) {
     if (this.country) {
@@ -684,6 +749,13 @@ export class World {
   groom(pieces: Piece[]) {
     this.occupied = pieces;
     this.country?.groom(pieces);
+    this.mow();
+  }
+  /** Where sappers have dug: middle, radius, middle. */
+  bare(mouths: readonly V3[]) { if (mouths !== this.mouths) { this.mouths = mouths; this.mow(); } }
+  private mow() {
+    const pieces = this.occupied, bare = [...this.hollows, ...this.mouths];
+    this.meadow?.clear(bare);
     this.detailedGrass?.begin();
     const g = this.grassB;
     if (!g) return;
@@ -694,6 +766,8 @@ export class World {
       const x = m.elements[12],
         z = m.elements[14];
       for (const { p, h } of low) if (Math.abs(x - p.x) < h[0] + 0.12 && Math.abs(z - p.z) < h[2] + 0.12) return;
+      for (const r of this.dug) if (inRect(r, x, z, 0.1)) return;
+      for (const [a, r, b] of bare) if ((x - a) ** 2 + (z - b) ** 2 < r * r) return;
       pen.tint(TONES[Math.floor(hash(i, 8) * 4)], 0.8 + hash(i, 9) * 0.4);
       pen.seed = hash(i, 6);
       if (this.detailedGrass && i % 40 === 0) this.detailedGrass.put(m);
@@ -702,6 +776,6 @@ export class World {
     g.end();
     this.detailedGrass?.end();
   }
-  dispose() { if (iceOf === this) { uniforms.uIce.value = 0; snowbound(false); } for (const j of this.junk) j.dispose(); this.sun.dispose(); }
+  dispose() { for (const b of this.bankParts) b.dispose(); if (iceOf === this) { uniforms.uIce.value = 0; snowbound(false); } for (const j of this.junk) j.dispose(); this.sun.dispose(); }
 }
 const V = new THREE.Vector3(), TONES = ['#748443', '#898745', '#667939', '#988453'].map(C);

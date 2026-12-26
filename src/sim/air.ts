@@ -7,6 +7,7 @@ import { clamp, qo, wrap, yawQ } from './math.ts';
 import { land, lift, under, unseen } from './irregulars.ts';
 import { covers, braced, pointed } from './pikes.ts';
 import { bowl } from './slam.ts';
+import { carry } from './golemGrip.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What the recording shows a flyer doing. On the ground it uses the ordinary codes. */
@@ -60,6 +61,7 @@ export function airBefore(us: Units) {
   for (const o of us.list) if (o.mem.caught && !o.b.gone) {
     const by = us.find(o.mem.caught as string); if (o.state === 'down' || o.state === 'fallen') { if (by) by.mem.prey = null; o.mem.caught = null; continue; }
     if (!by || by.b.gone || !able(by) || by.mem.prey !== o.id) { letDown(us, o, by ? `Dropped by ${us.name(by)}` : 'Dropped'); continue; }
+    if (by.type === 'golem') { carry(us, by, o); continue; }
     const p = by.b.rb.translation(), l = by.b.rb.linvel(); o.b.rb.setTranslation({ x: p.x - l.x * .045, y: p.y - by.hh - by.r - o.hh - o.r + GRIP, z: p.z - l.z * .045 }, true); o.b.rb.setLinvel(l, true); o.b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true); o.yaw = by.yaw; o.b.rb.setRotation(qo(yawQ(o.yaw)), true);
   }
 }
@@ -254,7 +256,7 @@ function sweep(us: Units, u: Person) {
   for (const o of foes(us, u, o => far(o, u) < 2.9 && Math.abs(us.feet(o) - us.feet(u)) < 1.2 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < 1.4).slice(0, 9)) { us.quit(o); if (!o.mem.ride) us.push(o, [o.x - u.x, 0, o.z - u.z], 4.4, u.id); }
 }
 /** The engines it goes for, nearest first. */
-const targets = (us: Units, u: Person) => us.sim.engines.list.filter(e => e.side !== u.side && e.alive && (e.type === 'ballista' || e.type === 'mangonel' || u.side === 'home')).map(e => ({ e, p: us.sim.pos(e.b) })).sort((a, b) => Math.hypot(a.p[0] - u.x, a.p[2] - u.z) - Math.hypot(b.p[0] - u.x, b.p[2] - u.z));
+const targets = (us: Units, u: Person) => us.sim.engines.list.filter(e => e.side !== u.side && e.alive && (e.type === 'ballista' || e.type === 'mangonel' || e.type === 'volley' || u.side === 'home')).map(e => ({ e, p: us.sim.pos(e.b) })).sort((a, b) => Math.hypot(a.p[0] - u.x, a.p[2] - u.z) - Math.hypot(b.p[0] - u.x, b.p[2] - u.z));
 type Target = ReturnType<typeof targets>[number];
 /** The engine it can tear at from where it stands: beside it, or on top of it. */
 const within = (us: Units, u: Person) => targets(us, u).find(({ e, p }) => { const y = us.feet(u) - (p[1] - e.b.dims[1] / 2); return Math.hypot(p[0] - u.x, p[2] - u.z) < 2.9 + Math.max(e.b.dims[0], e.b.dims[2]) / 2 && y > -1.2 && y < e.b.dims[1] + .4; });

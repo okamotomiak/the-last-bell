@@ -12,6 +12,8 @@ import { prepareRetinue } from '../src/game/view/retinue.ts';
 import { pen } from '../src/game/view/batch.ts';
 import { PARTS } from '../src/sim/wounds.ts';
 import { engineChart } from '../src/game/condition.ts';
+import { bastionParts } from '../src/game/view/bastion.ts';
+import { CART } from '../src/game/view/volley.ts';
 
 globalThis.self = globalThis;
 globalThis.createImageBitmap = async (blob) => {
@@ -80,11 +82,28 @@ const components = {
   trebuchet: [['tArm', 'weight', 'pouch']],
   ballista: [['limb']],
   rocks: [],
+  volley: [['bow', 'prod', 'quarrel', 'cord']],
 };
+/** The volley cart has a model of its own. Its bows, bolts and strings are drawn over it by EngineArt. */
+async function cart(art) {
+  const root = await load('siege/volley'), { groups } = JSON.parse(JSON.stringify(root.children[0].userData));
+  const geo = root.children[0].geometry, { position } = geo.attributes, bone = geo.attributes._bones, regions = [], v = new T.Vector3();
+  const at = { wheelL: [-CART.wheel[0], ...CART.wheel.slice(1)], wheelR: [...CART.wheel], drum: [0, ...CART.axle], lever: [...CART.lever] };
+  for (let i = 0; i < position.count; i++) {
+    const { label, bit } = groups[bone.getX(i)], to = at[label];
+    regions.push(bit ? 1 : 0);
+    if (label === 'raid') position.setXYZ(i, 0, 0.6, 0); // the raiders' boards are not on the castle's cart
+    if (to) { v.fromBufferAttribute(position, i); position.setXYZ(i, v.x + to[0], v.y + to[1], v.z + to[2]); }
+  }
+  // the last cord is the pole of the pennant, which has no place on the plate
+  const over = machine(art, 'volley', 1).filter((m) => m.key !== 'volley' && m.key !== 'flag');
+  over.splice(over.findLastIndex((m) => m.key === 'cord'), 1);
+  return [{ geo, mat: root.children[0].material, transform: new T.Matrix4(), regions }, ...over];
+}
 function machine(art, name, wind) {
   for (const b of art.all) b.begin();
   pen.reset();
-  art.draw(name, ['ballista', 'mangonel', 'rocks'].includes(name), new T.Matrix4(), wind, 0, 0.35);
+  art.draw(name, ['ballista', 'mangonel', 'rocks', 'volley'].includes(name), new T.Matrix4(), wind, 0, 0.35);
   const meshes = [];
   for (const [key, b] of Object.entries({ ...art.f, ...art.p, cord: art.cord })) {
     // The floating pennants have no anchor on the fitted artillery frames.
@@ -96,6 +115,7 @@ function machine(art, name, wind) {
         m = b.mesh;
       m.getMatrixAt(i, transform);
       meshes.push({
+        key,
         geo: m.geometry,
         mat: Array.isArray(m.material) ? m.material[0] : m.material,
         transform,
@@ -105,6 +125,22 @@ function machine(art, name, wind) {
     }
   }
   return meshes;
+}
+
+/** The stone siege tower has a model of its own, with a number on every point for the part it moves with. */
+async function bastion(wind) {
+  const mesh = (await load('siege/bastion')).children[0], { position, normal, _bones } = mesh.geometry.attributes, { groups } = mesh.userData;
+  const rig = new Map(groups.map((g) => [g.label, new T.Matrix4()])), v = new T.Vector3(), regions = [];
+  bastionParts(rig, new T.Matrix4(), wind);
+  for (let i = 0; i < position.count; i++) {
+    const { label, bit } = groups[_bones.getX(i)], at = rig.get(label);
+    regions.push(bit ? 1 + Math.log2(bit) : 0);
+    v.fromBufferAttribute(position, i).applyMatrix4(at);
+    position.setXYZ(i, v.x, v.y, v.z);
+    v.fromBufferAttribute(normal, i).transformDirection(at);
+    normal.setXYZ(i, v.x, v.y, v.z);
+  }
+  return [{ geo: mesh.geometry, mat: mesh.material, transform: new T.Matrix4(), regions }];
 }
 
 // An orthographic z-buffer also works on headless machines without WebGL.
@@ -277,7 +313,6 @@ for (const file of (await readdir('public/actors')).filter((f) => f.endsWith('.g
     ...(['warg', 'griffin', 'warhorse', 'bayHorse'].includes(name) ? [384, 240, -0.96, 0.24] : ['batSwarm', 'giantEagle', 'harpy', 'wyvern'].includes(name) ? [384, 240, 0, 0.12] : [name === 'troll' || name === 'siegeGiant' ? 304 : 240, 384]),
   );
 }
-if (only.length) process.exit(0);
 const art = new EngineArt();
 art.install(prepareRetinue(await load('retinue')));
 art.installKit(prepareKit(await load('field-kit')));
@@ -287,14 +322,17 @@ for (const [name, yaw, pitch, wind] of [
   ['trebuchet', 1.14, 0.24, 0.4],
   ['ram', 1.03, 0.23, 0],
   ['tower', 0.59, 0.28, 0.38],
+  ['bastion', 0.59, 0.28, 0.5],
   ['ballista', 0.26, 0.94, 0.32],
   ['rocks', 0.56, 0.56, 0],
+  ['volley', 0.75, 0.42, 1],
 ]) {
+  if (only.length && !only.includes(name)) continue;
   await plate(
     name,
-    machine(art, name, wind),
+    name === 'bastion' ? await bastion(wind) : name === 'volley' ? await cart(art) : machine(art, name, wind),
     engineChart(name, 0).rows.length,
-    ...(name === 'tower' ? [288, 368] : [320, 256]),
+    ...(['tower', 'bastion'].includes(name) ? [288, 368] : [320, 256]),
     yaw,
     pitch,
   );

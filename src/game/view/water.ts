@@ -1,6 +1,7 @@
 // One plane and reflection pass per world. All movement here is visual.
 import { clouds } from './skylight.js';
 import { riverShader } from './river.ts';
+import { SHORE_HEAD, type Shore } from './shore.ts';
 import { iceFront, offshore } from '../coast.ts';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
@@ -157,6 +158,9 @@ const fragmentShader = /* glsl */ `
   #ifdef SEA
     varying vec3 wave;
   #endif
+  #ifdef SHORE
+    ${SHORE_HEAD}
+  #endif
   float rand2(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
     q += dot(q, q.yzx + 33.33);
@@ -207,6 +211,15 @@ const fragmentShader = /* glsl */ `
     float rough = clamp((micro-.58006)/.41994,0.,1.)*.30056;
     vec2 sn = slope * strength * (.18+.56*fine);
     float depth, band, peak, foam;
+    #ifdef SHORE
+      // The water really gets shallower towards the bank, and laps at it.
+      vec2 bank = shoreline(p);
+      float fathom = bank.x > -2.99 ? shoreLevel - bank.y : 9.;
+      #ifdef SEA
+        fathom += wave.x*(1.-smoothstep(45.,95.,length(cameraPosition.xz-p)));
+      #endif
+      fathom += .014*sin(1.7*t+5.*swell+p.x*.9) + .010*sin(2.6*t+p.y*1.7+3.*micro);
+    #endif
     #ifdef SEA
       sn += wave.yz * .62 * (1.-smoothstep(22.,72.,distanceToEye));
       peak = clamp(.5+wave.x*2.75,0.,1.);
@@ -216,6 +229,18 @@ const fragmentShader = /* glsl */ `
       float cap = 1.-smoothstep(.01,.83,abs(retreat-.19));
       float roll = 1.-smoothstep(.045,.34,abs(band-1.1-.39*sin(t*1.8+p.y*.69+swell)));
       foam = cap*.7+roll*.32+.025*pow(peak,8.)*smoothstep(.58,.94,swell);
+      #ifdef SHORE
+        // the last of every wave runs up the sand and breaks into lace
+        float swash = .055+.05*sin(1.3*t+.7*p.x+.9*p.y+4.*swell);
+        foam = max(foam,.75*(1.-smoothstep(.02,.15,abs(fathom-swash))));
+      #endif
+    #elif defined(SHORE)
+      sn *= .62;
+      peak = micro;
+      band = fathom;
+      depth = 1.-exp(-3.4*max(0.,fathom));
+      // a broken line of scum, only here and there
+      foam = .34*(1.-smoothstep(.0,.075,abs(fathom-.03)))*smoothstep(.42,.72,noise2(p*.8+vec2(.02*t,0.)));
     #else
       sn *= .49;
       peak = micro;
@@ -254,6 +279,10 @@ const fragmentShader = /* glsl */ `
     #ifndef SEA
       bed = mix(vec3(.126,.211,.139),vec3(.018,.067,.078),depth);
       bed *= mix(.58,1.,smoothstep(.0,.17,shore));
+      #ifdef SHORE
+        // still water between earth banks is murky, olive where the bottom shows through
+        bed = mix(vec3(.092,.090,.042),vec3(.011,.032,.028),depth);
+      #endif
     #endif
     #ifdef ICE
       // milky green in the canals and along the ice, deep blue out in the bay
@@ -282,7 +311,17 @@ const fragmentShader = /* glsl */ `
       float ring = abs(length(fract(cell) - center) - age * .32);
       water += horizon * (.25 * uWet * (1.-age) * (1.-smoothstep(.01,.052,ring)) * closeUp);
     }
-    gl_FragColor = vec4(water, 1.);
+    float cover = 1.;
+    #ifdef SHORE
+      // Clear at the very edge, so that the wet bank shows through and no line is drawn where they meet.
+      {
+        float clear = exp(-SHORE_MURK*max(0.,fathom)), seen = (1.-reflectivity)*clear;
+        cover = max(lace,1.-seen)*smoothstep(.0,.035,fathom);
+        water = max(vec3(0.),water-bed*seen*(1.-lace))/max(.05,1.-seen*(1.-lace));
+        if (cover < .004) discard;
+      }
+    #endif
+    gl_FragColor = vec4(water, cover);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -294,7 +333,7 @@ type Lighting = Pick<World['sky'], 'mid' | 'low' | 'power' | 'light' | 'sun'>;
 /** Both render paths use local XY with Z up, the plane expected by Reflector.
  * Only the shared shoreline attribute changes units (atlas bed depth vs bank distance). */
 export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'moat' | 'atlas',
-  sky: Lighting, quality: WaterQuality, time = { value: 0 }, mill = false, ice = false) {
+  sky: Lighting, quality: WaterQuality, time = { value: 0 }, mill = false, ice = false, shore?: Shore) {
   const atlas = kind === 'atlas', high = quality === 'high', river = kind === 'river' || atlas;
   const program = river ? riverShader(impactRipples) : { vertexShader, fragmentShader };
   const shader = { name: river ? 'LakeRiverWater' : 'KingsbellWater', ...program, uniforms: {
@@ -304,7 +343,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     : new Reflector(geometry, { shader, textureWidth: high ? 640 : 320, textureHeight: high ? 384 : 192, multisample: 0 });
   mesh.name = 'Water • ' + kind;
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = atlas ? 0 : MOAT.water;
+  mesh.position.y = atlas ? 0 : shore?.level ?? MOAT.water;
   mesh.receiveShadow = true;
   mesh.raycast = () => {};
   const mat = mesh.material as T.ShaderMaterial;
@@ -313,11 +352,19 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
   else if (!atlas) mat.defines.MIRROR = 1;
   if (kind === 'sea') mat.defines.SEA = 1;
   if (ice) mat.defines.ICE = 1;
+  if (shore) {
+    mat.defines.SHORE = 1;
+    if (shore.ford) mat.defines.FORD = 1;
+    mat.defines.SHORE_MURK = ice ? '3.' : '5.5';
+    mat.transparent = true;
+    // before the spray, the blood and everything else that lies on the water
+    mesh.renderOrder = -1;
+  }
   if (river) {
     Object.assign(mat.uniforms, T.UniformsUtils.clone(T.ShaderLib.standard.uniforms));
     // The Millford defence faces upstream on the west road. Greywater
     // follows the slower eastbound current from the crossing in the film.
-    mat.uniforms.reach = { value: mill ? new T.Vector2(-.28, 1.05) : new T.Vector2(.11, .60) };
+    mat.uniforms.reach = { value: mill ? new T.Vector2(-.28, 1.05) : new T.Vector2(shore?.ford ? .42 : .11, .60) };
   }
   if (atlas) mat.defines.ATLAS = 1;
   const light = .14 + .86 * sky.power / 3.5;
@@ -329,7 +376,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     sky: { value: new T.Color(sky.mid) }, horizon: { value: new T.Color(sky.low) },
     sunC: { value: new T.Color(sky.light).multiplyScalar(light) }, sunD: { value: new T.Vector3(...sky.sun) },
     light: { value: light }, surfMap: { value: null }, baked: { value: 0 },
-  });
+  }, shore?.uniforms);
   // The yard already has a plane. Only the atlas needs a new reflector,
   // allocated on the first river close-up, never for a distant map view.
   let projected: Reflector | undefined;
@@ -418,13 +465,30 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     projected?.dispose();
     disposed = true;
     texture?.dispose();
-    geometry.dispose();
+    mesh.geometry.dispose();
     if (mesh instanceof Reflector) mesh.dispose();
     else mesh.material.dispose();
   } };
 }
 
-export function waterSurface(s: Scenario, banks: Bank[], sky: Lighting, quality: WaterQuality) {
-  return waterMesh(surface(s, banks, quality), s.land === 'sea' || s.land === 'ice' ? 'sea' : s.convoy ? 'river' : 'moat',
-    sky, quality, undefined, s.id === 'edrun-mill', s.land === 'ice');
+export function waterSurface(s: Scenario, banks: Bank[], sky: Lighting, quality: WaterQuality, shore?: Shore) {
+  return waterMesh(surface(s, banks, quality), s.land === 'sea' || s.land === 'ice' ? 'sea' : s.convoy || shore?.ford ? 'river' : 'moat',
+    sky, quality, undefined, s.id === 'edrun-mill', s.land === 'ice', shore);
+}
+
+/** Plain sheets over holes dug during play. Their shape at the bank comes from the shore, not from the corners. */
+export function sheets(rects: Rect[]) {
+  const pos: number[] = [], index: number[] = [];
+  for (const { x0, x1, z0, z1 } of rects) {
+    const n = pos.length / 3;
+    pos.push(x0, -z1, 0, x1, -z1, 0, x1, -z0, 0, x0, -z0, 0);
+    index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  const g = new T.BufferGeometry(), count = pos.length / 3;
+  g.setIndex(index);
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(Array.from({ length: count }, () => [0, 0, 1]).flat(), 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(count * 2), 2));
+  g.setAttribute('bank', new T.Float32BufferAttribute(new Float32Array(count).fill(1), 1));
+  return g;
 }

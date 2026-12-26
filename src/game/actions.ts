@@ -6,7 +6,7 @@ import { isBow, isTrap, type UnitKind, type V3 } from '../sim/model.ts';
 import { isBuild } from '../sim/fortifications.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { attached, applyGhost, isPieceTool, isPlacing, removePiece, type Tool } from './editing.ts';
-import { chosen, group, grouped, removeAll, similar, turnedAll, ungroup } from './groups.ts';
+import { chosen, group, grouped, isPerson, pickedToo, removeAll, similar, turnedAll, ungroup } from './groups.ts';
 import { alive, frameAt, headTick, placeAt } from './recording.ts';
 import { FIXED, camOf, modeOf, open4work, order, player, useGame, type Cam } from './store.ts';
 import { highlights } from './view/director.ts';
@@ -33,12 +33,8 @@ export const liftable = () => { const g = G(), p = g.phase === 'build' && g.tool
 export const raise = (d: number) => { const g = G(); if (liftable() && !change({ lift: d })) g.set({ lift: g.lift < 0 ? (d > 0 ? 0 : -1) : g.lift === 0 && d < 0 ? -1 : Math.max(0, +(g.lift + d).toFixed(2)) }); }; // lowering from the bottom goes under, -1 stands for that
 export const tilt = (d = 15) => { const g = G(); if (!change({ roll: d })) g.set({ roll: ((g.roll ?? (g.tool === 'brace' ? 45 : 0)) + d + 360) % 360 }); };
 export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); const all = chosen(g); g.edit(all.length > 1 ? removeAll(all, g.scenario()) : removePiece(g.sel, g.scenario())); g.set({ sel: null }); };
-/** Adds pieces to the selection. One that is in already goes out, with its group. */
-export const pickToo = (...ids: string[]) => {
-  const g = G(), loose = ids.filter(i => g.bp.pieces.some(p => p.id === i && !p.fixed)), was = g.sel && g.bp.pieces.some(p => p.id === g.sel) ? chosen(g) : []; if (!loose.length) return;
-  const off = loose.length === 1 && was.includes(loose[0]) ? chosen({ sel: loose[0], squad: [], bp: g.bp }) : [], now = off.length ? was.filter(i => !off.includes(i)) : [...new Set([...was, ...loose])];
-  g.set({ squad: now, sel: off.length ? now[0] ?? null : loose[0] });
-};
+/** Adds pieces or people to the selection. One that is in already goes out, with its group. */
+export const pickToo = (...ids: string[]) => { const g = G(), now = pickedToo(g, ids); if (now) g.set(now); };
 let tapped = { id: '', at: 0 };
 /** A click that adds to the selection. The second one in a row brings in everything similar. */
 export const pickMore = (id: string) => {
@@ -47,7 +43,7 @@ export const pickMore = (id: string) => {
 };
 /** Makes one group of what is selected, or takes that group apart. */
 export const regroup = () => {
-  const g = G(), all = g.phase === 'build' && g.tool === 'select' ? chosen(g) : []; if (all.length < 2) return g.say('Select two or more pieces first. Hold Shift and click to add one.');
+  const g = G(), all = g.phase === 'build' && g.tool === 'select' ? chosen(g) : []; if (all.some(i => isPerson(i, g.bp))) return g.say('Only pieces can be grouped here. Selected people already move together.'); if (all.length < 2) return g.say('Select two or more pieces first. Hold Shift and click to add one.');
   if (grouped(all, g.bp)) { g.edit(ungroup(all)); g.set({ squad: [] }); } else g.edit(group(all));
 };
 // Letting go of the selection lets go of all of it.

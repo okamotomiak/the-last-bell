@@ -19,10 +19,11 @@ import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
+import { waterline } from '../coast.ts';
 import { MOAT, inRect } from '../../sim/model.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { hash } from '../../sim/math.ts';
-import { POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
+import { blowWay, POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
 import { ROCK } from './deaths.ts';
@@ -130,7 +131,7 @@ function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.
 const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
 const EARTH = ['#4d3a26', '#66503a', '#3b2d1e', '#4a3b28'], WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 export const cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')];
-const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cEARTH = EARTH.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
+const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSAND = [lin('#d8bd84'), lin('#c4a76e'), lin('#e3cd9b')], cEARTH = EARTH.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
 const SHARDS = ['#d3e9f3', '#a9d2e6', '#7fb9d6'], POWDER = ['#e4edf2', '#d3e0e8', '#f0f5f8'], SLUSH = ['#9fb6c4', '#c3d3dc', '#879fae', '#b3c6d1'];
 /** In the ice land walls burst into shards, feet kick up snow and spades turn slush. Everything else keeps its colours. */
@@ -215,6 +216,7 @@ export class Particles {
       this.ripples.set([afloat[0], afloat[2], (tick - at) / HZ, .62], 4 * this.rippleCount++);
     }
   }
+  private level?: number;
   private splash(p: readonly number[], age: number, key: number, power: number) {
     if (age > 1.6) return;
     if (!this.reduced && age < 1.3 && this.rippleCount < 4) {
@@ -224,7 +226,7 @@ export class Particles {
       this.ripples[offset+2] = age;
       this.ripples[offset+3] = power;
     }
-    const water = MOAT.water + .009;
+    const water = (this.level ?? MOAT.water) + .009;
     for (let i = 0; i < 3; i++) {
       const t = age - i * .135;
       if (t < 0) break;
@@ -278,7 +280,9 @@ export class Particles {
   }
   /** What held the join that is breaking now. Lines and catches have none. */
   private kind?: string;
+  private readonly way = { x: 0, y: 0, z: 0 };
   private event(e: SimEvent, s: number, k: number) {
+    const way = this.way, gust = 1.3 * (1 - Math.exp(-s * 3)); // dust goes the way of the blow and slows
     const p = e.pos, stone = /^(stone|block|wedge)/.test(e.id), w = Math.min(1.6, 0.8 + (e.power ?? 0) * 0.0002);
     switch (e.type) {
       case 'strain':
@@ -296,8 +300,8 @@ export class Particles {
         this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
       case 'ruin': this.dust(p, s, k, 18, cDUST, 1.9, 0.86, 0.6); this.chips(p, s, k, 18, cWOOD, 3.6, 0.08); break;
       case 'split':
-        this.dust(p, s, k, 9, cDUST, .6, .4, .4, .3, .8);
-        this.chips(p, s, k, (treatment(4) ? 12 : 6) * w, cWOOD, 2.4, .05, 0, -.7);
+        this.dust(p, s, k, 12, cDUST, .8, .5, .42, .4, 1.1); this.dust([p[0] + way.x * gust, p[1], p[2] + way.z * gust], s, k + 3, 7, cDUST, .7, .6, .3, .4, 1.3);
+        this.chips(p, s, k, (treatment(4) ? 12 : 6) * w, cWOOD, 2.6, .05, way.x * 1.8, -.4, way.z * 1.8);
         break;
       case 'fracture':
         if (e.masonry?.fallen) {
@@ -309,7 +313,7 @@ export class Particles {
             if (age > 0) this.dust([c[0], y, c[2]], age, k + 77 * j, 15, cDUST, span, 2.6, 0.64, 1.3, 1.8);
           }
         }
-        this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.chips(p, s, k, 9 * w, cSTONE, 2.3, .057, 0, -.75); this.sparks(p, s, k, 8, cMORTAR, 3); break;
+        this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.dust([p[0] + way.x * gust, p[1], p[2] + way.z * gust], s, k + 3, 7, cSTONE, .8, .8, .36, .4, 1.3); this.chips(p, s, k, 15 * w, cSTONE, 2.7, .068, way.x * 1.8, -.5, way.z * 1.8); this.sparks(p, s, k, 8, cMORTAR, 3); break;
       case 'release':
         if (this.kind) {
           if (!this.reduced && s < .2) this.put(HALO, p[0], p[1], p[2], .3 + 2.4 * s, cGLOW[0], .75 * (1 - s / .2) ** 2, .9);
@@ -340,7 +344,7 @@ export class Particles {
       case 'doused': this.dust(p, s, k, 12, cSTEAM, 0.6, 0.6, 0.45, 2.2, 1.9); break;
       case 'part': if (e.id.startsWith('golem')) break; this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
       case 'wrecked': this.dust(p, s, k, 22, cDUST, 2.2, 1.2, 0.5, 0.9, 2.4); this.chips(p, s, k, 40, cWOOD, 5, 0.09); break;
-      case 'trap': this.dust(p, s, k, 9, cDUST, 0.9, 0.5, 0.4); break;
+      case 'trap': if (e.device === 'sand') { const low = [p[0], .2, p[2]]; this.dust(low, s, k, 14, cSAND, 1.5, .5, .4, .5, 1.3); this.chips(low, s, k, 34, cSAND, 3, .035, 0, 1.6); break; } this.dust(p, s, k, 9, cDUST, 0.9, 0.5, 0.4); break;
       case 'down': if (e.id.startsWith('wyvern')) { if (p[1] < 1.6 && (s -= 52 / 60) > 0) this.heap(p, s, k); break; } if (e.id.startsWith('dornak')) { if ((s -= CHEST) > 0) { const low = [p[0], Math.max(.1, p[1] - .95), p[2]]; this.dust(low, s, k, 18, cDUST, 2.6, .95, .6, .6, 1.6); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); } } else if (p[1] > 0 && !e.id.startsWith('zombear') /* it is still on its feet, and gets its own dust as it lands */) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
       case 'ignite': this.sparks(p, s, k, 14, cGLOW, 2.4, 0.8, 1); break;
       case 'repair': this.sparks(p, s, k, 6, cMORTAR, 1.8, 0.4); break;
@@ -722,13 +726,14 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
+    this.level = waterline(r.scenario);
     crumbles(r, tick, (p, s, k, what) => what === 'smoke' ? this.dust(p, s, k, 3, cSMOKE, .3, .42, .42, 1.5, 1.7) : this.dust(p, s, k, 2, cDUST, .32, .22, .4, .25, .8));
     if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 20 * by, cEARTH, 2.1 * by, .032, vx, 1, vz); this.dust(p, s, k + 3, 7 * by, cDUST, .6, .55, .62 * by, .55, .9); });
     this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
     if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);
-    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); if (e.type === 'splash' && e.power === SWIM.leave && e.id.startsWith('zombear')) this.runoff(r, e.id, e.tick, tick); }
+    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; if (e.type === 'split' || e.type === 'fracture') blowWay(r, ix, e, this.way); this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); if (e.type === 'splash' && e.power === SWIM.leave && e.id.startsWith('zombear')) this.runoff(r, e.id, e.tick, tick); }
     // about to give way: grit runs out of the joint before it goes
     if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {
       const e = ix.loud[i], s = (tick + LEAD - e.tick) / HZ;

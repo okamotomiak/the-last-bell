@@ -207,7 +207,7 @@ export const LATE: Record<string, Scenario> = {
     budget: 437,
     thrift: 341,
     stoneSupply: 44,
-    allowed: ['post', 'beam', 'brace', 'plank', 'merlon', 'stone', 'block', 'wedge', 'gate', 'ballista', 'mangonel', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll'],
+    allowed: ['post', 'beam', 'brace', 'plank', 'merlon', 'stone', 'block', 'wedge', 'gate', 'ballista', 'mangonel', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand'],
     units: ['archer', 'guard', 'mason'],
     crew: 12,
     duration: 105,

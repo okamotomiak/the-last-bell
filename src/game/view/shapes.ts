@@ -151,7 +151,7 @@ export const footIronGeo = () => kit(k => { band(k, 0.14, 0.018, { s: 'iron', c:
 export const strandGeo = () => kit(k => k.pole(0.5, 0.5, 1, 6, { s: 'rope', c: '#ffffff', tint: true }));
 /** A sliver of torn wood, pointed at both ends. */
 export const sliverGeo = () => kit(k => k.pole(0.12, 0.5, 0.55, 4, { s: 'wood', c: '#ffffff', tint: true, at: [0, 0.225, 0] }).pole(0.5, 0.06, 0.45, 4, { s: 'wood', c: '#ffffff', tint: true, at: [0, -0.275, 0] }));
-export const scrapGeo = () => kit(k => k.box(1, 1, 1, { s: 'iron', c: '#66717a' }, 0.002));
+export const scrapGeo = (c = '#66717a') => kit(k => k.box(1, 1, 1, { s: 'iron', c }, 0.002));
 /** Ring of loose earth where a post goes into the ground. */
 export const moundGeo = () => kit(k => { const n = 9, q = (i: number, e: number) => { const a = (i / n) * PI * 2, w = 0.15 + 0.07 * hash(i % n, 3); return e ? [Math.cos(a), 0, Math.sin(a), Math.cos(a) * w, -0.02, Math.sin(a) * w] : [Math.cos(a) * 0.9, 0, Math.sin(a) * 0.9, 0, 0.07, 0]; }; for (let i = 0; i < n; i++) k.raw([q(i, 1), q(i, 0), q(i + 1, 0), q(i, 1), q(i + 1, 0), q(i + 1, 1)], { s: 'ground', c: '#7d6a4b' }); });
 export const hingeGeo = () => kit(k => {
@@ -244,6 +244,50 @@ export const snareGeo = (sprung: boolean, loop = true) => kit(k => {
     ...rope, at: [-.5, .65 + j * .031, -.3], r: [PI / 2, 0, .08],
   });
   if (sprung) k.geo(new THREE.TorusGeometry(0.2, 0.03, 5, 10), { ...rope, at: [-0.2, 1.05, -0.04], r: [0.3, 0.4, 0] }).bar(tip, [-0.2, 1.25, -0.05], 0.02, rope, 4); else { if (loop) k.geo(new THREE.TorusGeometry(0.42, 0.032, 5, 16), { ...rope, at: [0.1, 0.04, 0.08], r: [PI / 2, 0, 0] }); k.bar(tip, [0.1, 0.05, -0.34], 0.02, rope, 4); for (let i = 0; i < 4; i++) k.bar([0.1 + Math.cos(i * 1.57 + 0.6) * 0.48, 0, 0.08 + Math.sin(i * 1.57 + 0.6) * 0.48], [0.1 + Math.cos(i * 1.57 + 0.6) * 0.5, 0.16, 0.08 + Math.sin(i * 1.57 + 0.6) * 0.5], 0.026, { s: 'wood', c: COL.cutWood }); }
+});
+/** A bundle of brushwood tied in three places. Unit radius and height, like a log. */
+export const fascineGeo = () => kit(k => {
+  const n = 19;
+  for (let i = 0; i < n; i++) {
+    const ring = i ? (i < 7 ? 0.42 : 0.8) : 0, a = i < 7 ? (i * PI) / 3 : ((i - 7) * PI) / 6 + 0.2, at = (y: number, w: number): P3 => [Math.cos(a) * ring * w + (hash(i, 1) - 0.5) * 0.12, y, Math.sin(a) * ring * w + (hash(i, 2) - 0.5) * 0.12];
+    const thick = 0.15 + hash(i, 3) * 0.1, lo = -0.42 - hash(i, 4) * 0.12, hi = 0.42 + hash(i, 5) * 0.14, c = ['#7a5f3f', '#8a6c48', '#66503a', '#94784f'][i % 4], put = { s: 'bark', c } as const;
+    k.bar(at(lo, 1.16), at(-0.02, 0.94), thick, put, 5).bar(at(-0.02, 0.94), at(hi, 1.2), thick * 0.92, put, 5);
+    if (i > 6 && i % 2) k.bar(at(hi * 0.7, 1.05), at(hi + 0.09, 1.7), thick * 0.4, put, 4); // a twig that would not lie down
+  }
+  for (const y of [-0.3, 0.02, 0.32]) k.geo(new THREE.CylinderGeometry(1.03, 1.03, 0.035, 12, 1, true), { s: 'rope', c: COL.rope, at: [0, y, 0] });
+});
+/** What a filled section of moat looks like on top: trodden earth, and the brushwood that shows through it. */
+export const causewayGeo = () => kit(k => {
+  const n = 9, h = (i: number, j: number) => i === 0 || j === 0 || i === n || j === n ? -0.03 : 0.03 + (hash(i, j) - 0.5) * 0.03, at = (i: number, j: number) => [(i / n - 0.5) * 2.04, h(i, j), (j / n - 0.5) * 2.04];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) k.raw([at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i + 1, j)], { s: 'ground', c: ['#6f5a3b', '#745e3e', '#6a5638', '#786240'][Math.floor(hash(i, j + 7) * 4)] });
+});
+export const treadGeo = () => kit(k => {
+  for (let i = 0; i < 46; i++) { const x = (hash(i, 11) - 0.5) * 1.72, z = (hash(i, 12) - 0.5) * 1.72, a = (hash(i, 13) - 0.5) * 0.6 + (i % 4 ? 0 : 1.4), l = 0.25 + hash(i, 14) * 0.4; k.bar([x - Math.cos(a) * l, 0.036, z - Math.sin(a) * l], [x + Math.cos(a) * l, 0.04 + hash(i, 15) * 0.02, z + Math.sin(a) * l], 0.026 + hash(i, 16) * 0.014, { s: 'bark', c: ['#8a6c48', '#6f573a', '#5c4830'][i % 3] }, 6); }
+});
+/** Where a section would be dug, and the edge of one that is picked. */
+export const moatPlanGeo = () => kit(k => { k.box(1.9, 0.03, 1.9, { s: 'plain', c: '#4d8296', at: [0, 0.03, 0] }, 0); for (const s of [-1, 1]) { k.box(2, 0.07, 0.07, { s: 'ground', c: '#8b7350', at: [0, 0.04, s * 0.965] }, 0.01); k.box(0.07, 0.07, 1.86, { s: 'ground', c: '#8b7350', at: [s * 0.965, 0.04, 0] }, 0.01); } });
+/** A low heap of sand, with soft edges and wind ripples. The bags are apart, because only the heap gets lower. */
+export const sandGeo = () => kit(k => {
+  const n = 40, rings = 12;
+  const heap = (r0: number, r1: number, top: (x: number, z: number, r: number) => number, c: string) => {
+    const g = new THREE.RingGeometry(r0, r1, n, rings).rotateX(-PI / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i), w = p.getZ(i), r = Math.hypot(u, w), a = Math.atan2(w, u), q = Math.pow(Math.pow(Math.abs(Math.cos(a)), 3.4) + Math.pow(Math.abs(Math.sin(a)), 3.4), -1 / 3.4), rim = q * (0.97 + 0.025 * Math.sin(a * 5 + 1) + 0.02 * Math.sin(a * 9 + 2));
+      const x = u * rim * 0.95, z = w * rim * 0.75; p.setXYZ(i, x, top(x, z, r), z);
+    }
+    k.geo(g, { s: 'ground', c });
+  };
+  // some of it always lies about on the grass round the heap
+  heap(0.9, 1.13, (x, z, r) => 0.013 - 0.03 * THREE.MathUtils.smoothstep(r, 1.0, 1.13) * (0.6 + Math.sin(x * 21) * Math.cos(z * 19)), '#a8956a');
+  heap(0.001, 1, (x, z, r) => 0.012 + (1 - THREE.MathUtils.smoothstep(r, 0.5, 1)) * (0.285 + 0.014 * Math.sin(x * 4.1 + 0.6) * Math.cos(z * 3.7) + 0.008 * Math.sin(z * 27 + 2.2 * Math.sin(x * 3.3))), '#dcc28a');
+});
+export const sandBagsGeo = () => kit(k => {
+  const bag = (x: number, y: number, z: number, yaw: number, c: string) => {
+    const g = new THREE.SphereGeometry(1, 24, 14), p = g.attributes.position, f = (v: number, e: number) => Math.sign(v) * Math.pow(Math.abs(v), e);
+    for (let i = 0; i < p.count; i++) { const u = f(p.getX(i), 0.7), sag = 1 - 0.18 * Math.pow(Math.abs(u), 4); p.setXYZ(i, u * 0.24, f(p.getY(i), 0.7) * 0.072 * sag, f(p.getZ(i), 0.75) * 0.13 * sag); }
+    k.group(x, y, z, yaw, () => { k.geo(g, { s: 'wool', c }); k.box(0.012, 0.05, 0.15, { s: 'wool', c: '#5f5136', at: [0.215, 0, 0] }, 0.004); k.box(0.05, 0.05, 0.13, { s: 'wool', c, at: [0.25, 0, 0] }, 0.012); });
+  };
+  bag(-0.78, 0.062, 0.66, 0.3, '#c0a472'); bag(-0.34, 0.062, 0.76, 0.06, '#ae9362'); bag(-0.57, 0.185, 0.71, 0.18, '#cbb07e'); bag(0.86, 0.062, -0.6, -0.7, '#b69a68');
 });
 export const oilGeo = (jars = true) => kit(k => { const n = 16, p = (i: number, r: number) => { const a = (i / n) * PI * 2, w = r * (0.8 + 0.2 * hash(i % n, 2)); return [Math.cos(a) * w, 0.016, Math.sin(a) * w]; }; for (let i = 0; i < n; i++) k.raw([[0, 0.018, 0], p(i + 1, 0.82), p(i, 0.82)], { c: '#ffffff', tint: true, s: 'iron' }), k.raw([p(i, 0.82), p(i + 1, 0.82), p(i + 1, 0.95), p(i, 0.82), p(i + 1, 0.95), p(i, 0.95)], { c: '#4b3c27', s: 'ground' }); // a soaked edge, then light lying on the surface
   for (const [r, a0, m, w, c] of [[0.56, 2.1, 5, 0.07, '#8d8468'], [0.33, 2.5, 4, 0.05, '#6c6350'], [0.6, 5.5, 3, 0.04, '#5d5b62']] as [number, number, number, number, string][]) for (let i = 0; i < m; i++) { const q = (j: number, d: number) => { const a = a0 + j * 0.22, e = Math.sin((j / m) * PI) * w; return [Math.cos(a) * (r + d * e), 0.021, Math.sin(a) * (r + d * e)]; }; k.raw([q(i, -1), q(i + 1, -1), q(i + 1, 1), q(i, -1), q(i + 1, 1), q(i, 1)], { c }); }

@@ -2,10 +2,11 @@
 // generate mipmaps per tile, so the bark never bleeds onto the plaster.
 import * as THREE from 'three';
 
-const side = 512, layers = 12;
-async function sheet(name: string) {
+const side = 512;
+/** A picture with square tiles one below the other, as one texture with a layer for each. */
+export async function sheet(src: string, layers: number) {
   const image = new Image();
-  image.src = '/field-' + name + '.jpg';
+  image.src = src;
   await image.decode();
   if (image.naturalWidth !== side || image.naturalHeight !== layers * side)
     throw new Error('Unexpected field sheet dimensions');
@@ -33,7 +34,7 @@ export const field = {
 };
 let pending: Promise<void> | undefined;
 export function loadField() {
-  return pending ??= Promise.all([sheet('colors'), sheet('detail')]).then(([color, detail]) => {
+  return pending ??= Promise.all([sheet('/field-colors.jpg', 12), sheet('/field-detail.jpg', 12)]).then(([color, detail]) => {
     field.fieldColor.value = color;
     field.fieldDetail.value = detail;
     field.fieldReady.value = true;

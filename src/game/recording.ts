@@ -1,12 +1,12 @@
 import {bowAt,type Bow} from '../sim/timber.ts';
-import { offshore } from './coast.ts';
+import { offshore, waterline } from './coast.ts';
 import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
 import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wind, Wound } from '../sim/wounds.ts';
 import { tires } from '../sim/wind.ts';
 import { CRAWL, GOLEM_POSE, PLANT } from '../sim/golem.ts';
-import { MOAT, cost, inRect, isBlade, isStone, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
+import { SPEC, flooded, naturalWater, type Dug, type Rect, cost, inRect, isBlade, isStone, isWreck, label, rolls, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -104,7 +104,7 @@ export function ropeReleased(log: readonly SimEvent[] | undefined, from: number,
 export const newRecording = (id: number, blueprint: Blueprint, scenario: Scenario): Recording => ({
   id,
   blueprint,
-  scenario,
+  scenario: { ...flooded(scenario, blueprint?.pieces ?? []) }, // its own, because the water in it changes while it plays, see `flow`
   bodies: [],
   frames: [],
   events: [],
@@ -127,6 +127,21 @@ export function creditsAt(r: Pick<Recording, 'scenario' | 'events'>, tick: numbe
   return Math.max(0, Math.floor((r.scenario.supply?.credits ?? 0) - ammoSpentAt(r, tick)));
 }
 
+const beds = new WeakMap<BodyMeta[], { n: number; of: BodyMeta[] }>();
+/** The water at a moment: what came with the yard, and every section dug and not filled up by then. */
+export function waterAt(r: Recording, tick: number): Rect[] | undefined {
+  let k = beds.get(r.bodies); if (!k || k.n > r.bodies.length) beds.set(r.bodies, k = { n: 0, of: [] });
+  for (; k.n < r.bodies.length; k.n++) { const b = r.bodies[k.n]; if (!b) break; if (b.type === 'moat') k.of.push(b); }
+  if (!k.of.length || !r.frames.length) return r.scenario.moats;
+  const out: Rect[] = naturalWater(r.scenario), f = r.frames[frameAt(r, tick)], h = SPEC.moat.size[0] / 2, m = (v: number) => Math.round(v / QP * 100) / 100;
+  for (const b of k.of) { const o = b.slot * STRIDE; if (!alive(b, tick) || b.slot >= f.n || f.xf[o + 8] >= QS) continue; const x = m(f.xf[o]), z = m(f.xf[o + 2]), d: Dug = { x0: x - h, x1: x + h, z0: z - h, z1: z + h, id: b.id }; out.push(d); }
+  return out;
+}
+/** Everything that is drawn asks the scenario where the water is, so it is told whenever that changes. */
+export function flow(r: Recording, tick: number) {
+  const now = waterAt(r, tick), was = r.scenario.moats; if (now === was || now?.length === (was?.length ?? 0) && now!.every((m, i) => m.x0 === was![i].x0 && m.z0 === was![i].z0 && m.x1 === was![i].x1)) return;
+  r.scenario.moats = now?.length ? now : undefined;
+}
 export const headTick = (r: Recording) => (r.frames.length ? r.frames[r.frames.length - 1].tick : 0);
 
 export function frameAt(r: Recording, tick: number): number {
@@ -292,10 +307,10 @@ export class Index {
   private sooty = new Map<string, Set<string>>();
   soot(id: string, tick: number) { let s = 0; for (const x of this.sooty.get(id) ?? []) s = Math.max(s, this.scorch(x, tick)); return s; }
   /** Churned earth, ash and dents an ordinary siege leaves behind, kept in order of time. The Long Siege records its own. */
-  private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud' | 'rut') {
-    if (this.r.scenario.village || y > 1.5 || y < 0 && this.r.scenario.moats?.some(m => inRect(m, x, z)) || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
+  private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud' | 'rut', /** metres from the middle to the rim of the crater, if there is one */ power?: number) {
+    if (this.r.scenario.village || y > 1.5 || y < 0 && this.water?.some(m => inRect(m, x, z)) || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
     let i = this.marks.length; while (i && this.marks[i - 1].tick > tick) i--;
-    this.marks.splice(i, 0, { tick, type: 'scar', id: 'ground', observed, contacts: [], pos: [x, 0, z] });
+    this.marks.splice(i, 0, { tick, type: 'scar', id: 'ground', observed, contacts: [], pos: [x, 0, z], power });
   }
   masonry: SimEvent[] = [];
   notes = new Map<string, AgentNote[]>();
@@ -333,7 +348,7 @@ export class Index {
   ladders: BodyMeta[] = [];
   raiders: BodyMeta[] = [];
   carts: BodyMeta[] = [];
-  throwers: BodyMeta[] = [];
+  /** Every engine that takes hands to work. The stone tower has its giant. */ manned: BodyMeta[] = [];
   rockPiles: BodyMeta[] = [];
   guards: BodyMeta[] = [];
   rockDrops: SimEvent[] = [];
@@ -370,8 +385,8 @@ export class Index {
       this.slot.set(b.id, b.slot);
       if (b.kind === 'ladder') this.ladders.push(b);
       if (b.kind === 'unit' && b.side === 'raid' && b.type !== 'zombie' && b.type !== 'warg' && b.type !== 'zombear') this.raiders.push(b);
-      if (b.kind === 'engine' && (b.type === 'catapult' || b.type === 'trebuchet')) this.throwers.push(b);
-      if (b.kind === 'engine' && (b.type === 'ram' || b.type === 'tower')) this.carts.push(b);
+      if (b.kind === 'engine' && b.type !== 'rocks' && b.type !== 'bastion') this.manned.push(b);
+      if (b.kind === 'engine' && rolls(b.type)) this.carts.push(b);
       if (b.kind === 'engine' && b.type === 'rocks') this.rockPiles.push(b);
       if (b.kind === 'unit' && isBlade(b.type)) this.guards.push(b);
       if (b.type === 'golem') this.golems.push({ b, walked: 0 });
@@ -446,7 +461,8 @@ export class Index {
       if (e.type === 'chop' && e.id.startsWith('siegeGiant')) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
       if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
       if (e.hole) this.mines.push(e);
-      if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash'); }
+      if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash', 1); }
+      if (e.type === 'slam' && e.power === 1 && e.id.startsWith('golem')) this.dirty(e.tick, e.pos, 'dent', .95);
       if (e.type === 'drop' && !e.other) this.unhooked.set(e.id, [...(this.unhooked.get(e.id) ?? []), e.tick]);
       if (e.masonry) this.masonry.push(e);
       if (LOUD.has(e.type)) this.loud.push(e);
@@ -477,11 +493,14 @@ export class Index {
     return this;
   }
   /** Falling or flying things that stop between two frames. */
+  /** where the water is at the frame being looked at */
+  private water: Rect[] | undefined;
   private scan(i: number) {
     const r = this.r,
       [a, b, c] = [r.frames[i - 1], r.frames[i], r.frames[i + 1]],
       d1 = (b.tick - a.tick) / HZ,
       d2 = (c.tick - b.tick) / HZ;
+    this.water = waterAt(r, b.tick);
     if (d1 <= 0 || d2 <= 0) return;
     // the walk is drawn from the ground covered, so a foot lands every half stride of it
     for (const g of this.golems) {
@@ -508,8 +527,8 @@ export class Index {
       g.walked += d; if (Math.floor(g.walked / PACE) === half || was === 0 || Math.floor(b.xf[o + 8] / QS + 1e-3) % 5) continue;
       if (this.treads.findLast(t => t.slot === s && t.tick <= b.tick)?.tick! > b.tick - 30) continue; // it has only just set that foot down, coming out of a deed
       const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), side = half % 2 ? -1.05 : 1.05, x = b.xf[o] / QP + Math.sin(yaw) * .85 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * .85 - Math.sin(yaw) * side;
-      const wet = !!r.scenario.moats?.some(m => inRect(m, x, z)) || r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0;
-      this.treads.push({ tick: b.tick, p: [x, wet ? MOAT.water : b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 1, slot: s, stone: false, water: wet });
+      const wet = !!this.water?.some(m => inRect(m, x, z)) || r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0;
+      this.treads.push({ tick: b.tick, p: [x, wet ? waterline(r.scenario) : b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 1, slot: s, stone: false, water: wet });
       if (!wet) this.dirty(b.tick, [x, 0, z], 'rut');
     }
     // twice a second: ground that enough boots have crossed turns to mud
@@ -542,13 +561,13 @@ export class Index {
       if (sp < 2.2) continue;
       // First fast crossing of the surface, even when water slows the
       // stone gradually. A submerged impact must not kick up dry dust.
-      const waterline = (MOAT.water + (m.kind === 'boulder' ? m.dims[0] : 0)) * QP;
-      if ((r.scenario.moats?.length || r.scenario.land === 'sea') && b.xf[o + 1] <= waterline) {
+      const level = waterline(r.scenario), surface = (level + (m.kind === 'boulder' ? m.dims[0] : 0)) * QP;
+      if ((this.water?.length || r.scenario.land === 'sea') && b.xf[o + 1] <= surface) {
         const x = b.xf[o] / QP, z = b.xf[o + 2] / QP;
-        if (r.scenario.moats?.some(rect => inRect(rect, x, z)) ||
+        if (this.water?.some(rect => inRect(rect, x, z)) ||
             (r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0)) {
-          if (vy < -1 && a.xf[o + 1] > waterline) {
-            this.thumps.push({ tick: b.tick, p: [x, MOAT.water, z], v: [vx, vy, vz],
+          if (vy < -1 && a.xf[o + 1] > surface) {
+            this.thumps.push({ tick: b.tick, p: [x, level, z], v: [vx, vy, vz],
               power: Math.min(1.25, .35 - vy * .12), slot: s, stone: false, water: true });
           }
           continue;
@@ -556,16 +575,16 @@ export class Index {
       }
       const jump = Math.hypot((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
         heavy = m.kind === 'boulder';
-      if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent');
+      if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent', Math.min(1.1, .22 + m.dims[0] * .85 + jump * .017));
       if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });
     }
   }
   private drowned = new Set<string>();
   /** Someone already dead who rolls or slides into the moat. Whoever falls in alive has a splash of the battle's own. */
   private sunk(m: BodyMeta, s: number, a: Frame, b: Frame) {
-    const down = this.down.get(m.id), o = s * STRIDE, low = ({ xf }: Frame) => xf[o + 1] / QP - m.dims[0] - m.dims[1] * Math.abs(1 - 2 * ((xf[o + 3] / QQ) ** 2 + (xf[o + 5] / QQ) ** 2)); if (down === undefined || down > a.tick - 6 || low(b) > MOAT.water || this.drowned.has(m.id)) return;
-    const x = b.xf[o] / QP, z = b.xf[o + 2] / QP; if (!this.r.scenario.moats?.some(rect => inRect(rect, x, z))) return; this.drowned.add(m.id);
-    if (!this.r.events.some(e => e.type === 'splash' && e.id === m.id)) this.thumps.push({ tick: b.tick, p: [x, MOAT.water, z], v: [0, -1, 0], power: 1.1, slot: s, stone: false, water: true });
+    const down = this.down.get(m.id), o = s * STRIDE, low = ({ xf }: Frame) => xf[o + 1] / QP - m.dims[0] - m.dims[1] * Math.abs(1 - 2 * ((xf[o + 3] / QQ) ** 2 + (xf[o + 5] / QQ) ** 2)); if (down === undefined || down > a.tick - 6 || low(b) > waterline(this.r.scenario) || this.drowned.has(m.id)) return;
+    const x = b.xf[o] / QP, z = b.xf[o + 2] / QP; if (!this.water?.some(rect => inRect(rect, x, z))) return; this.drowned.add(m.id);
+    if (!this.r.events.some(e => e.type === 'splash' && e.id === m.id)) this.thumps.push({ tick: b.tick, p: [x, waterline(this.r.scenario), z], v: [0, -1, 0], power: 1.1, slot: s, stone: false, water: true });
   }
   golemsAt(tick: number) { return this.golems.map(g => g.b).filter(b => tick >= b.born && tick < b.died + 2 * HZ); }
   /** How far an engine standing at x, z and facing yaw has turned toward its target, in radians. */
@@ -573,6 +592,13 @@ export class Index {
     const l = this.aims.get(id); if (!l) return 0; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--; if (i < 0) return 0;
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), to = (n?: AimNote) => (n ? wrap(Math.atan2(n.target[0] - x, n.target[2] - z) - yaw) : 0), a = to(l[i - 1]), k = Math.min(1, (tick - l[i].tick) / 45);
     return a + wrap(to(l[i]) - a) * k * k * (3 - 2 * k);
+  }
+  /** How far up an engine that shoots flat points, in radians. It is laid within 45 ticks, and level again for the winding. */
+  tilt(id: string, tick: number): number {
+    const l = this.aims.get(id); if (!l) return 0; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--; if (i < 0) return 0;
+    const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+    const up = (n?: AimNote) => (n ? Math.max(-.6, Math.min(.6, Math.atan2(n.target[1] - n.from[1] + 4.9 * n.flight ** 2, Math.hypot(n.target[0] - n.from[0], n.target[2] - n.from[2])))) * (1 - ease((tick - n.fireAt - 60) / 60)) : 0);
+    const a = up(l[i - 1]); return a + (up(l[i]) - a) * ease((tick - l[i].tick) / 45);
   }
   private lit = new Map<string, [number, [number, number, number]]>();
   /** Where on an engine its latest fire began, in the engine's own frame. */
@@ -786,4 +812,12 @@ export function clubAt(r: Recording, i: number) {
   const x = indexOf(r), w = x.exchanges[i]; let at = w.tick + 43;
   for (let j = i + 1; j < x.exchanges.length && x.exchanges[j].tick < w.tick + 90; j++) if (x.exchanges[j].from === w.from) { if (x.exchanges[j].result !== 'windup') at = x.exchanges[j].tick - 14; break; }
   return x.down.get(r.bodies[w.from]?.id)! <= at ? -1 : at;
+}
+const struckFrom = new Float32Array(POSE);
+/** The way a blow drove what it broke: a unit vector along the ground, or nothing for what fell or burned by itself. */
+export function blowWay<V extends { x: number; y: number; z: number }>(r: Recording, idx: Index, e: SimEvent, to: V): V {
+  to.x = to.y = to.z = 0;
+  const slot = e.other === undefined || /^(Burn|Fell|Crushed|Broke)/.test(e.inferred ?? '') ? undefined : idx.slot.get(e.other);
+  if (slot === undefined || !pose(r, slot, e.tick, frameAt(r, e.tick), struckFrom)) return to;
+  const x = e.pos[0] - struckFrom[0], z = e.pos[2] - struckFrom[2], d = Math.hypot(x, z); if (d > .1) { to.x = x / d; to.z = z / d; } return to;
 }

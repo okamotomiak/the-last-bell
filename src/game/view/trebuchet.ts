@@ -8,7 +8,7 @@ import { CAST, HAUL, LOAD, SWING, WINCH } from './trebuchet-data.ts';
 export const TRIPS = 36;
 /** The pivot above the ground, the long arm and the short one, in metres. */
 export const PIVOT = 3.02, LONG = 3.46, SHORT = 1.02;
-const PACE = 60 / 15, SWINGS = (SWING.length - 1) * PACE, LOADS = .84, STONE = .93;
+const PACE = 60 / 15, SWINGS = (SWING.length - 1) * PACE, LOADS = .84, STONE = .93, /** the crew has the stone in the pouch, see crewWork.ts */ LAID = .884, /** the winch for one winding: two turns, see windlass.ts */ DRUM = 4 * Math.PI;
 export type Swing = {
   /** The arm from upright and the weight from plumb. */ arm: number; box: number; drum: number;
   /** From the tip of the arm, ahead and up. */ pouch: [number, number]; end: [number, number];
@@ -29,7 +29,7 @@ export function swing(w: number, left = Infinity, age = Infinity): Swing {
   else if (gone) { read(SWING, age / SWINGS, then); mix = 1 - MathUtils.smoothstep(age, 140, SWINGS); }
   if (mix) for (let c = 0; c < 6; c++) now[c] = MathUtils.lerp(now[c], then[c], mix);
   out.arm = now[0]; out.box = now[1]; out.pouch[0] = now[2]; out.pouch[1] = now[3]; out.end[0] = now[4]; out.end[1] = now[5];
-  out.drum = -7.35 * (cast ? w : gone ? Math.max(w, 1 - MathUtils.smoothstep(age, 0, 40)) : w); out.loaded = cast || age > 1 && w > STONE; out.held = !cast && w > .14;
+  out.drum = -DRUM * Math.min(1, (gone ? Math.max(w, 1 - MathUtils.smoothstep(age, 0, 40)) : w) / LOADS); out.loaded = cast || age > 1 && w > LAID; out.held = !cast && w > .14;
   return out;
 }
 /** The same for a trebuchet of the recording. */

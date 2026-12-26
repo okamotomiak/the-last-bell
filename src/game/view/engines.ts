@@ -1,15 +1,22 @@
+import type { Prop } from './crewWork.ts';
+import { CRANK, spoke, spun, WINDLASS } from './windlass.ts';
 import { suspension, WheelTrack } from './axles.ts';
 export { WheelTrack } from './axles.ts';
 import { LONG, PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { SiegeBatch, type Playhead, type SiegeKind } from './siege.ts';
 import { fitKit } from './field-kit.ts';
+import { bastionKit, bastionPitch, bastionRampAt, bastionRoof, FORT, LADDERS, through } from './bastion.ts';
+import { BACK, LINTEL, SILL } from '../../sim/bastion-plan.ts';
+import type { RailPose } from '../../sim/railCrossing.ts';
+import type { Ascent } from './ladder-grips.ts';
+import { CART, limbKit, quarrelKit, volleyKit, volleyState, type Bow } from './volley.ts';
 // Siege engines: a still frame plus moving parts posed from how far the arm is wound (0 at rest, 1 fully drawn).
 import * as THREE from 'three';
 import type { EngineType, Kind } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
 import { alive, frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
-import { Kit, COL, cordGeo } from './shapes.ts';
+import { Kit, COL, cordGeo, LADDER_RUNGS } from './shapes.ts';
 import { fxCloth } from './material.ts';
 
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI;
@@ -55,7 +62,7 @@ const frames: Record<string, () => THREE.BufferGeometry> = {
     for (const x of [0]) for (const z of [-0.65, -0.31, 0.71]) ferrule(k, x, 0.83, z, 0.26, 0.18, .084);
     k.box(0.24, 0.17, 1.75, { s: 'wood', ax: 2, c: COL.sawn, at: [0, 0.83, -0.03] }, 0.025).box(0.09, 0.05, 1.7, { s: 'iron', c: COL.iron, at: [0, 0.935, -0.03] }, 0.008); for (const y of [0.64, 1.2]) k.box(1.0, 0.09, 0.22, { s: 'wood', ax: 0, c: COL.dark, at: [0, y, 0.45] }, 0.02);
     for (const x of [-0.45, -0.17, 0.17, 0.45]) k.box(0.06, 0.6, 0.2, { s: 'wood', c: '#ffffff', tint: true, at: [x, 0.92, 0.45] }, 0.012); for (const x of [-0.31, 0.31]) { k.pole(0.085, 0.085, 0.6, 9, { s: 'rope', c: COL.rope, at: [x, 0.92, 0.45] }); for (const y of [0.6, 1.25]) k.pole(0.11, 0.11, 0.05, 9, { s: 'iron', c: COL.ironL, at: [x, y, 0.45] }); }
-    k.pole(0.05, 0.05, 0.4, 7, { s: 'wood', c: COL.dark, at: [0, 0.83, -0.8], r: [0, 0, PI / 2] }); for (const x of [-0.22, 0.22]) for (const a of [0.3, 1.87]) k.box(0.025, 0.42, 0.035, { s: 'wood', c: COL.cutWood, at: [x, 0.83, -0.8], r: [a, 0, 0] }, 0.005);
+    k.pole(0.05, 0.05, 0.4, 7, { s: 'wood', c: COL.dark, at: [0, 0.83, -0.8], r: [0, 0, PI / 2] });
   }),
   mangonel: () => kit(k => {
     for (const x of [-0.46, 0.46]) for (const z of [-0.71, 0.12, 0.7]) ferrule(k, x, 0.1, z, 0.166, 0.184, .084);
@@ -63,6 +70,7 @@ const frames: Record<string, () => THREE.BufferGeometry> = {
     for (const z of [-0.72, 0.72]) k.box(1.06, 0.14, 0.14, { s: 'wood', ax: 0, c: COL.dark, at: [0, 0.1, z] }, 0.02); k.box(1.1, 0.16, 0.16, { s: 'wood', ax: 0, c: COL.dark, at: [0, 1.08, 0.22] }, 0.02).pole(0.11, 0.11, 0.46, 8, { c: COL.chalk, at: [0, 1.08, 0.15], r: [0, 0, PI / 2] }).pole(0.1, 0.1, 0.84, 9, { s: 'rope', c: COL.rope, at: [0, 0.28, -0.05], r: [0, 0, PI / 2] });
     for (const x of [-1, 1]) k.box(0.05, 0.5, 0.62, { c: '#ffffff', tint: true, at: [x * 0.555, 0.5, 0.42] }, 0.02).box(0.06, 0.3, 0.09, { c: COL.chalk, at: [x * 0.56, 0.5, 0.42] }, 0.01).box(0.06, 0.09, 0.32, { c: COL.chalk, at: [x * 0.56, 0.55, 0.42] }, 0.01);
   }),
+  volley: () => kit(volleyKit),
   ram: () => kit(k => {
     for (const x of [-0.58, 0.58]) for (const z of [-1.445, 0, 1.453]) ferrule(k, x, 0.45, z, 0.168, 0.2, .084);
     for (const side of [-1, 1]) for (const z of RAM_BARS) {
@@ -109,6 +117,7 @@ const frames: Record<string, () => THREE.BufferGeometry> = {
     }
     for (let r = 0; r < 4; r++) for (let i = 0; i < 3; i++) k.box(0.78, 0.86, 0.05, { s: 'hide', c: [COL.hide, COL.hideB, '#6b4a30'][(i + r * 2) % 3], at: [(i - 1) * 0.72, 0.95 + r * 0.72, 1.2 + (r + i) % 2 * 0.02], r: [-0.05, 0, (hash(i, r) - 0.5) * 0.1] }, 0.02);
   }),
+  bastion: () => kit(bastionKit), bastionTop: () => kit(bastionRoof),
   towerWheels: () => kit(k => k.wheel(.4, .15)),
 };
 const parts = {
@@ -117,6 +126,7 @@ const parts = {
   weight: () => kit(k => { for (const x of [-0.5, 0.5]) k.box(0.07, 0.62, 0.1, { s: 'iron', c: COL.iron, at: [x * 0.5, -0.28, 0] }, 0.01); k.box(1.05, 0.85, 0.9, { s: 'wood', ax: 0, c: COL.dark, at: [0, -0.95, 0] }, 0.03); for (const y of [-0.65, -1.22]) k.box(1.1, 0.1, 0.95, { s: 'iron', c: COL.iron, at: [0, y, 0] }, 0.012); for (let i = 0; i < 7; i++) k.ball(0.17, { s: 'stone', c: COL.boulder, at: [(hash(i, 1) - 0.5) * 0.75, -0.52, (hash(i, 2) - 0.5) * 0.6] }, 0, 0.2, i); }),
   pouch: () => kit(k => k.geo(new THREE.SphereGeometry(0.34, 8, 4, 0, PI * 2, PI * 0.5, PI * 0.4), { s: 'hide', c: COL.hide })),
   limb: () => kit(k => k.box(0.62, 0.075, 0.075, { s: 'wood', ax: 0, c: COL.cutWood, at: [0.29, 0, 0] }, 0.015).box(0.06, 0.11, 0.1, { s: 'iron', c: COL.iron, at: [0.58, 0, 0] }, 0.01)),
+  prod: () => kit(limbKit), quarrel: () => kit(quarrelKit),
   ramLog: () => kit(k => { k.pole(0.2, 0.22, 3.5, 10, { s: 'wood', ax: 2, c: COL.bark, r: [PI / 2, 0, 0] }); for (const z of [-1.1, 0.2, 1.2]) k.pole(0.235, 0.235, 0.1, 10, { s: 'iron', c: COL.iron, at: [0, 0, z], r: [PI / 2, 0, 0] }); k.pole(0.2, 0.28, 0.34, 8, { s: 'iron', c: COL.ironL, at: [0, 0, 1.83], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(0.2, 0.2, 8), { s: 'iron', c: COL.iron, at: [0, 0, 2.08], r: [PI / 2, 0, 0] }); for (const s of [-1, 1]) k.geo(new THREE.TorusGeometry(0.13, 0.035, 5, 8, PI * 1.2), { s: 'iron', c: COL.ironL, at: [s * 0.2, 0.06, 1.8], r: [0, PI / 2, 0] }); }),
   ramp: () => kit(k => { for (let i = 0; i < 6; i++) k.box(0.31, 2.05, 0.07, { s: 'wood', c: i % 2 ? COL.sawn : COL.cutWood, at: [(i - 2.5) * 0.32, 1.02, 0] }, 0.012); for (const y of [0.25, 1.0, 1.75]) k.box(1.92, 0.11, 0.07, { s: 'wood', ax: 0, c: COL.dark, at: [0, y, -0.06] }, 0.012); for (const x of [-0.7, 0, 0.7]) k.geo(new THREE.ConeGeometry(0.06, 0.26, 4), { s: 'iron', c: COL.ironL, at: [x, 2.14, 0] }); k.box(0.62, 0.62, 0.02, { c: COL.ember, at: [0, 1.28, 0.05], r: [0, 0, 0.785] }, 0.005).box(0.3, 0.3, 0.02, { c: COL.soot, at: [0, 1.28, 0.065], r: [0, 0, 0.785] }, 0.005); }),
   tray: () => kit(k => { k.box(0.8, 0.07, 0.8, { s: 'wood', ax: 0, c: COL.sawnB, at: [0, 0.035, 0] }, 0.012); for (const s of [-1, 1]) k.box(0.07, 0.13, 0.8, { s: 'wood', ax: 2, c: COL.dark, at: [s * 0.37, 0.1, 0] }, 0.012).box(0.8, 0.13, 0.07, { s: 'wood', ax: 0, c: COL.dark, at: [0, 0.1, s * 0.37] }, 0.012); }),
@@ -139,7 +149,7 @@ export class CrewGrips {
   at(r: Recording, idx: Index, worker: Float32Array, tick: number) {
     const fi = frameAt(r, tick);
     for (const cart of idx.carts) {
-      if (!alive(cart, tick) || !pose(r, cart.slot, tick, fi, sample)) continue;
+      if (cart.type === 'bastion' || !alive(cart, tick) || !pose(r, cart.slot, tick, fi, sample)) continue; // a giant leans on that one, see giant() in reinforcePoses.ts
       this.center.fromArray(sample);
       this.rotation.fromArray(sample, 3).invert();
       const q = this.point.fromArray(worker).sub(this.center).applyQuaternion(this.rotation);
@@ -170,7 +180,7 @@ const identity=new THREE.Matrix4();
 export class EngineArt {
   private packs = {
     catapult:new SiegeBatch('catapult'),trebuchet:new SiegeBatch('trebuchet'),
-    ram:new SiegeBatch('ram'),tower:new SiegeBatch('tower'),
+    ram:new SiegeBatch('ram'),tower:new SiegeBatch('tower'),bastion:new SiegeBatch('bastion'),volley:new SiegeBatch('volley'),
   };
   private links = new Batch(kit(k=>k.geo(new THREE.TorusGeometry(.034,.008,4,8),{s:'iron',c:COL.iron})),{cap:96});
   private fittings = new Batch(kit(k=>k.pole(1,1,1,8,{s:'wood',c:COL.dark})),{cap:64});
@@ -184,45 +194,17 @@ export class EngineArt {
       this.line(bend,C,r);bend.copy(C);
     }
   }
-  private chain(a:THREE.Vector3,b:THREE.Vector3) {
+  private chain(a:THREE.Vector3,b:THREE.Vector3,k=1) {
     const {from,to}=this;
     from.copy(a); to.copy(b);
-    const length=a.distanceTo(b), count=Math.max(1,Math.round(length/.053));
+    const length=a.distanceTo(b), count=Math.max(1,Math.round(length/.053/k));
     Q.setFromUnitVectors(UP,D.subVectors(to,from).normalize());
     for(let i=0;i<count;i++){
       const t=(i+.5)/count;
-      this.m.compose(C.lerpVectors(from,to,t),Q,SC.set(.74,length/count/.053,1));
+      this.m.compose(C.lerpVectors(from,to,t),Q,SC.set(.74*k,length/count/.053,k));
       if(i%2)this.m.multiply(L.makeRotationY(PI/2));
       this.links.put(this.m);
     }
-  }
-  private handwheel = new THREE.Matrix4();
-  private anchor = new THREE.Vector3();
-  // A winding handle oscillates on a short hauling rope. Use its world
-  // matrix for both palms. Never infer a grip for ordinary passing troops.
-  haul(r: Recording, idx: Index, tick: number, feet: THREE.Vector3, facing: THREE.Quaternion) {
-    let nearest=2.55;
-    const fi=frameAt(r,tick);
-    for(const b of idx.throwers){
-      if(!alive(b,tick)||!pose(r,b.slot,tick,fi,sample)||sample[10]&1) continue;
-      const distance=feet.distanceTo(A.fromArray(sample));
-      if(distance>=nearest)continue;
-      const cat=b.type==='catapult';
-      if(!this.packs[cat?'catapult':'trebuchet'].ready())continue;
-      nearest=distance;
-      Q.fromArray(sample,3);
-      C.copy(feet).sub(A).applyQuaternion(Q.invert());
-      this.anchor.set(Math.sign(C.x)*(cat?.42:.72),(cat?.591:.64)-b.dims[1]/2,cat?-1.223:-1.36)
-        .applyQuaternion(Q.invert()).add(A);
-    }
-    if(nearest===2.55)return;
-    const a=tick*PI/40, m=this.handwheel;
-    m.makeRotationFromQuaternion(facing);
-    C.set(0,1.08+.095*Math.cos(a),.51+.086*Math.sin(a)).applyQuaternion(facing).add(feet);
-    m.setPosition(C);
-    span(this.fittings,at(A,m,-.223,0,0),at(B,m,.223,0,0),.025);
-    this.line(this.anchor,C,.018);
-    return m;
   }
   /** The inserted segmented arm is the visual replacement for this one
    * loose timber. Keep the original physics body and selection overlay. */
@@ -230,6 +212,14 @@ export class EngineArt {
     return (type==='catapult'||type==='trebuchet')&&this.packs[type].ready();
   }
   view?:THREE.Vector3;
+  /** The two that hold the ramp of the stone siege tower. */
+  private chains(base:THREE.Matrix4,ramp:THREE.Matrix4){
+    const {post,eye}=FORT, near=this.near(base);
+    for(const s of [-1,1]){
+      at(A,base,s*post[0],post[1],post[2]);at(B,ramp,s*eye[0],eye[1],eye[2]);
+      if(near)this.chain(A,B,1.9);else this.line(A,B,.03);
+    }
+  }
   private near(m:THREE.Matrix4) {
     return !this.view || this.view.distanceToSquared(this.bend.setFromMatrixPosition(m))<28*28;
   }
@@ -255,6 +245,12 @@ export class EngineArt {
   private mechanism(pack:SiegeBatch,base:THREE.Matrix4,w:number,lost:number,travel:WheelTrack|undefined,
     stop:number,landing:number|undefined,loaded:boolean|undefined,head?:Playhead,dead=false){
     const type=pack.type, tower=type==='tower',ram=type==='ram',cat=type==='catapult';
+    if(type==='bastion'){
+      const rig=pack.draw(base,w,lost,travel,stop,landing,head,dead);
+      if(!dead&&!(lost&1))this.chains(base,rig.get('bridge')!);
+      return;
+    }
+    if(type==='volley'){this.volley(pack,base,w,lost,travel,head,dead);return;}
     const rig=pack.draw(base,w,lost,travel,stop,landing,head,dead);
     if(type==='trebuchet'&&(dead||lost&1)&&head){
       const e=head.idx.engineDamage.get(head.body.id)?.findLast(e=>e.tick<=head.tick&&e.type==='part')
@@ -271,7 +267,7 @@ export class EngineArt {
     }
     if(cat){
       timber(-.66,.56,-.02,.66,.56,-.02,.11);
-      timber(-.65,.591,-1.223,.38,.591,-1.223,.055);
+      this.windlass(base,'catapult',w);
       for(const x of [-.32,.32])timber(x,.32,-.98,x,.591,-1.223);
       if(lost&1)return;
       const arm=rig.get('arm')!;
@@ -279,7 +275,7 @@ export class EngineArt {
       if(w>.03)this.curved(at(A,arm,0,1.45,-.053),at(B,base,0,.591,-1.223),.018+.14*(1-w));
     } else if(type==='trebuchet'){
       timber(-.82,3.02,0,.82,3.02,0,.105);
-      timber(-.83,.64,-1.36,.98,.64,-1.36,.064);
+      this.windlass(base,'trebuchet',head?-swingAt(head.r,head.idx,head.body.id,head.tick,w).drum:-swing(w).drum);
       for(const x of [-.67,.67])timber(x,.15,-1.36,x,.64,-1.36,.07);
       if(lost&1)return;
       const arm=rig.get('tip')!,chest=rig.get('box2')!;
@@ -314,12 +310,52 @@ export class EngineArt {
       }
     }
   }
+  /** The ten bows, their strings and bolts, drawn over the cart one by one: each has a moment of its own to go off. */
+  private bows:Bow[]=[]; private seat=new THREE.Matrix4();
+  private volley(pack:SiegeBatch|undefined,base:THREE.Matrix4,w:number,lost:number,travel:{distance:number;yaw:number}|undefined,head?:Playhead,dead=false){
+    const {m,seat}=this, lever=volleyState(w,head,this.bows), tilt=head?.idx.tilt(head.body.id,head.tick)??0, lift=.08*Math.abs(Math.sin(tilt));
+    pack?.draw(base,Math.min(1,w/CART.wound),lost,travel,lever,tilt,head,dead);
+    if(dead||lost&1)return;
+    this.bows.forEach((b,k)=>{
+      const long=k%5%2===0, [prod,nut,wide]=long?CART.long:CART.short, a=CART.bend[0]+(CART.bend[1]-CART.bend[0])*b.draw;
+      joint(seat,base,CART.x[k%5],CART.seat[k<5?0:1]+lift,CART.z,-tilt);
+      pen.tint(white);
+      for(const s of [-1,1]){
+        joint(m,seat,s*.03,.026,prod,0,s>0?a:PI-a,0); m.scale(SC.set(wide,1,1)); this.p.prod.put(m);
+        at(s>0?A:B,m,CART.tip[0],0,s*CART.tip[1]);
+      }
+      at(C,seat,0,.058,prod+CART.string[0]+(CART.string[1]-CART.string[0])*b.draw);
+      this.line(A,C,.0042);this.line(B,C,.0042);
+      if(b.hook>0){at(A,seat,0,.062,-.46);this.line(A,C,.0042);}
+      if(b.loaded){joint(m,seat,0,.064,nut+.005+.12*(1-b.loaded)); this.p.quarrel.put(m);}
+    });
+  }
+  /** The axle of a windlass and four handspikes at either end of it. `w`: how far the arm is drawn, or how far round it is. */
+  private windlass(base:THREE.Matrix4,type:'catapult'|'trebuchet',w:number){
+    const W=WINDLASS[type],turned=type==='catapult'?spun(type,w):w,far=W.x+.05;
+    span(this.fittings,at(A,base,-far,W.y,W.z),at(B,base,far,W.y,W.z),.055);
+    for(const s of [-1,1])for(let i=0;i<2;i++){
+      const a=spoke(turned)+i*PI/2,y=Math.sin(a)*W.R,z=Math.cos(a)*W.R,x=s*W.x;
+      span(this.fittings,at(A,base,x,W.y-y,W.z-z),at(B,base,x,W.y+y,W.z+z),.026);
+    }
+  }
+  /** What the hands at an engine hold: ropes, poles, and the stone or bolt on its way in. */
+  props(list:readonly Prop[],n:number){
+    for(let i=0;i<n;i++){
+      const q=list[i];
+      if(q.kind==='rope')this.curved(q.a,q.b,q.k,.013);
+      else if(q.kind==='pole')span(this.fittings,q.a,q.b,q.k);
+      else if(q.kind==='stone'){pen.tint(stone);this.p.rock.put(this.m.makeScale(q.k,q.k,q.k).setPosition(q.a));}
+      else if(q.k===1&&this.bolt){pen.tint(white);Q.setFromUnitVectors(UP,q.b);this.bolt.put(this.m.compose(q.a,Q,SC.set(.05,1.3,.05)));}
+      else{pen.tint(white);Q.setFromUnitVectors(D.set(0,0,1),q.b);this.p.quarrel.put(this.m.compose(q.a,Q,SC.set(1,1,1)));}
+    }
+  }
   wreck(head:Playhead){
     const {body:b}=head,pack=this.packs[b.type as SiegeKind];
     if(!pack?.ready())return;
     pen.reset();pen.wear=.65;pen.scorch=head.idx.scorch(b.id,head.tick);
-    this.mechanism(pack,identity,0,7,undefined,.28,
-      b.type==='tower'?landingAt(head.idx,b.id,0,head.tick):undefined,false,head,true);
+    this.mechanism(pack,identity,0,7,undefined,b.type==='bastion'?0:.28,
+      b.type==='tower'||b.type==='bastion'?landingAt(head.idx,b.id,0,head.tick,b.type):undefined,false,head,true);
   }
 
   bolt?: Batch;
@@ -349,13 +385,18 @@ export class EngineArt {
     const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn);
     const pack=this.packs[type as SiegeKind],fitted=pack?.ready();
     if (lost & 4) {
-      if (fitted) base.multiply(suspension(type === 'tower', head?.r, head?.body.slot, head?.tick));
+      if (fitted) base.multiply(suspension(type === 'bastion' ? type : type === 'tower', head?.r, head?.body.slot, head?.tick));
       else joint(base, base, 0.04, -0.2, 0, 0.06, 0, 0.025);
     }
     if (!fitted && this.f[type]) this.f[type].put(base);
+    if (type === 'volley') { // the wheels turn against each other as the cart is slewed round
+      this.volley(fitted ? pack : undefined, base, w, lost, { distance: 0, yaw: turn }, head);
+      { const P = CART.flag; this.line(at(A, base, P[0], 1.2, P[1]), at(B, base, P[0], 2.75, P[1]), .015); A.setFromMatrixPosition(joint(n, base, P[0], 2.6, P[1])); n.makeRotationY(windYaw).setPosition(A); pen.tint(team); p.flag.put(n); }
+      return true;
+    }
     const flag = (x: number, y: number, z: number, k = 1) => { A.setFromMatrixPosition(joint(n, base, x, y, z)); n.makeRotationY(windYaw).scale(SC.set(k, k, k)).setPosition(A); pen.tint(team); p.flag.put(n); };
     if (fitted) {
-      this.mechanism(pack,base,w,lost,travel,ramStop,landing,loaded,head);
+      this.mechanism(pack,base,w,lost,travel,type==='bastion'?time:ramStop,landing,loaded,head);
       if(type==='tower' && !(lost&1))for(const x of [-.94,.94])flag(x,6,-1.02,1.5);
       if(type==='ram' || type==='trebuchet'){
         const ram=type==='ram',x=ram?0:.7,z=ram?-1.46:0;
@@ -364,6 +405,7 @@ export class EngineArt {
       }
       return true;
     }
+    if (type === 'bastion') { if (!(lost & 1)) { f.bastionTop.put(base); pen.tint(white); p.ramp.put(joint(m, base, 0, FORT.hinge[0], FORT.hinge[1], bastionPitch(w, landing) + PI / 2, 0, 0, 1.15)); this.chains(base, joint(m, base, 0, FORT.hinge[0], FORT.hinge[1], bastionPitch(w, landing))); } return true; }
     if ((type === 'ram' || type === 'tower' || type === 'catapult') && !(lost & 4)) {
       const tower = type === 'tower', ram = type === 'ram';
       const wheels = tower ? f.towerWheels : ram ? f.ramWheels : f.catapultWheels;
@@ -390,6 +432,10 @@ export class EngineArt {
       this.sling(m, base, sw);
       flag(0.7, 4.0, 0, 1.3); this.line(at(A, base, 0.7, 3.1, 0), at(B, base, 0.7, 4.24, 0), 0.02);
     } else if (type === 'ballista') {
+      { // two cranks, one arm up while the other is down
+        const C0 = CRANK; span(this.fittings, at(A, base, -C0.x, C0.y, C0.z), at(B, base, C0.x, C0.y, C0.z), .03);
+        for (const s of [-1, 1]) { const q = 2 * PI * C0.turns * w + (s < 0 ? 0 : PI), y = C0.y + C0.R * Math.sin(q), z = C0.z + C0.R * Math.cos(q); span(this.fittings, at(A, base, s * C0.x, C0.y, C0.z), at(B, base, s * C0.x, y, z), .02); span(this.fittings, at(A, base, s * (C0.x - .015), y, z), at(B, base, s * (C0.x + C0.grip), y, z), .018); }
+      }
       const a = 0.12 + 0.95 * w; pen.tint(white); for (const s of [-1, 1]) { joint(m, base, s * 0.31, 0.95, 0.45, 0, s > 0 ? a : PI - a, 0); p.limb.put(m); at(s > 0 ? A : B, m, 0.58, 0, 0); } at(C, base, 0, 0.98, 0.22 - 0.72 * w); this.line(A, C, 0.011); this.line(B, C, 0.011);
       if (loaded ?? (w > 0.6)) {
         pen.tint(white);
@@ -419,13 +465,14 @@ function rampAngle(landing?: number) {
   return landing === undefined ? PI / 2 + .08 : Math.acos(clamp((landing - TOWER_HINGE[0]) / RAMP_LENGTH, -.9, .9));
 }
 /** How far the ramp reaches ahead of the tower's middle once it lies on a wall, how much of that is ramp, and how steep it is. */
-export function rampAt(landing: number) {
+export function rampAt(landing: number, type?: string) {
+  if (type === 'bastion') return bastionRampAt(landing);
   const long = RAMP_LENGTH * Math.sin(rampAngle(landing)); return { tip: TOWER_HINGE[1] + long, long, slope: (TOWER_HINGE[0] - landing) / long };
 }
 
 // A nav link crosses at one constant wall height. The timber deck stays
 // at a fixed height on the wagon, so its last planks slope to the landing.
-export function landingAt(idx: Index, id: string, floor: number, tick: number) {
+export function landingAt(idx: Index, id: string, floor: number, tick: number, type?: string) {
   const events = idx.impacts.get(id);
   if (!events) return;
   for (let i = events.length - 1; i >= 0; i--) {
@@ -433,30 +480,56 @@ export function landingAt(idx: Index, id: string, floor: number, tick: number) {
     if (e.type !== 'docked' || e.tick > tick + 15) continue;
     // Live play normally queues 18 ticks. Blend the landing angle
     // only inside that window so replay and a growing stream agree.
-    const neutral = TOWER_HINGE[0] + RAMP_LENGTH * Math.cos(PI / 2 + .08);
+    const neutral = type === 'bastion' ? FORT.hinge[0] - FORT.ramp * Math.sin(FORT.flat) : TOWER_HINGE[0] + RAMP_LENGTH * Math.cos(PI / 2 + .08);
     return THREE.MathUtils.lerp(neutral, e.pos[1] - floor, THREE.MathUtils.smoothstep(tick, e.tick - 15, e.tick));
   }
 }
 
+const BENT: RailPose = { track: undefined as never, bay: 0, across: 0, along: 0, vault: false, duck: true, weight: 1, height: 1, phase: 0, spacing: .8, transverse: 0 };
 export class TowerCrossing {
   private grip = new THREE.Matrix4();
   private anchor = new THREE.Vector3();
+  private hold = new THREE.Matrix4();
+  private lean = new THREE.Matrix4();
   rail?: THREE.Matrix4;
+  /** The ladder of the stone tower, for the hands and boots of whoever is on it. */
+  readonly ascent: Ascent = { frame: new THREE.Matrix4(), length: 1, distance: 0, grip: 0 };
+  /** He is bent double under the edge of the way in. */
+  low?: RailPose;
   private a = new Float32Array(POSE);
   private local = new THREE.Vector3();
   private rotation = new THREE.Quaternion();
 
+  /** Whether somebody is at the back of the tower in `a` or on the ladder inside. */
+  private behind(feet: THREE.Vector3) {
+    const { a, local } = this; local.set(feet.x - a[0], 0, feet.z - a[2]).applyQuaternion(this.rotation.fromArray(a, 3).invert());
+    return Math.abs(local.x) < 1.05 && local.z > BACK - .5 && local.z < 0;
+  }
   // Return true only when the climber has reached walking height.
   step(r: Recording, idx: Index, feet: THREE.Vector3, tick: number) {
-    this.rail = undefined;
+    this.rail = this.ascent.poles = this.low = undefined;
     const { a, local, rotation } = this;
     for (const cart of idx.carts) {
-      if (cart.type !== 'tower' || !alive(cart, tick) || !pose(r, cart.slot, tick, frameAt(r, tick), a)) continue;
-      if (a[8] % 2 < .99 || a[10] & 1) continue;
-      const floor = a[1] - cart.dims[1] / 2;
-      const landing = landingAt(idx, cart.id, floor, tick);
+      if ((cart.type !== 'tower' && cart.type !== 'bastion') || !alive(cart, tick) || !pose(r, cart.slot, tick, frameAt(r, tick), a)) continue;
+      const floor = a[1] - cart.dims[1] / 2, inside = cart.type === 'bastion' && this.behind(feet); // its archers climb down before the ramp is, too
+      if (!inside && (a[8] % 2 < .99 || a[10] & 1)) continue;
+      const landing = landingAt(idx, cart.id, floor, tick, cart.type) ?? (inside ? FORT.hinge[0] : undefined);
       if (landing === undefined) continue;
       local.set(feet.x - a[0], feet.y - floor, feet.z - a[2]).applyQuaternion(rotation.fromArray(a, 3).invert());
+      if (cart.type === 'bastion') {
+        if (Math.abs(local.x) > 1.05 || local.z < BACK - .5 || local.z > rampAt(landing, cart.type).tip) continue;
+        this.anchor.copy(local); const { walks, on, low } = through(local, landing);
+        rotation.invert(); feet.add(this.anchor.subVectors(local, this.anchor).applyQuaternion(rotation));
+        if (low) this.low = Object.assign(BENT, { weight: low, height: LINTEL - SILL });
+        if (on) {
+          const l = LADDERS[on], up = this.ascent, long = up.length = l.step * LADDER_RUNGS, cos = Math.cos(l.tilt), along = (y: number) => (y - l.low) / cos;
+          up.poles = l.poles; up.distance = along(local.y); up.grip = clamp(along(local.y + 1.32), .05, long - .05);
+          this.grip.makeRotationFromQuaternion(rotation).multiply(this.lean.makeRotationX(l.tilt));
+          const at = (m: THREE.Matrix4, y: number) => m.copy(this.grip).setPosition(this.anchor.set(-local.x, y - local.y, l.z(y) - local.z).applyQuaternion(rotation).add(feet));
+          at(up.frame, l.low + long / 2 * cos); this.rail = at(this.hold, l.low + up.grip * cos);
+        }
+        return walks;
+      }
       if (Math.abs(local.x) > 1.05 || local.z < -1.25 || local.z > TOWER_HINGE[1] + RAMP_LENGTH) continue;
       // The navigation link cuts diagonally through the solid floor.
       // Follow its height on the rear ladder and ease onto the deck only

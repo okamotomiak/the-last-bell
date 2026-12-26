@@ -100,6 +100,7 @@
 .g-tools > .btn, .road-tools .btn { padding-inline: 13px; }
 .g-page { background: var(--parchment) url('/ui/parchment.webp') center / 320px; }
 .yards button, .chain .step, .mode { padding-inline: 20px; }
+.btn.wide { padding: 12px 26px; } .btn.wide small { display: block; }
 .go.wide { padding: 12px 26px; }
 .orders .cmds .cmd { border: 0; background: none; box-shadow: none; border-image: var(--art-tile); }
 .orders .cmds .cmd:not(:disabled, [aria-pressed='true']):hover { border-image: var(--art-tile-hv); }

@@ -7,7 +7,8 @@ import { plan } from '../src/sim/layout.ts';
 import { FOLK } from '../src/sim/units.ts';
 import { SPEC, HANDS, type RaiderType } from '../src/sim/model.ts';
 import { sweep } from '../src/sim/fantasy.ts';
-import { arrives, scoreKey, waveBudget, MACHINE_COST, TROOP_COST, ARMIES } from '../src/sim/armies.ts';
+import { arrives, scoreKey, waveBudget, MACHINE_COST, engineCost, TROOP_COST, ARMIES } from '../src/sim/armies.ts';
+import { FORTS } from '../src/sim/challenges/castles.ts';
 import { ANIM, HZ } from '../src/sim/tune.ts';
 
 test('both campaigns keep classic saves and separate scores by army', () => {
@@ -424,7 +425,7 @@ function cliffPocket(x: number, spacing: number, outside = false) {
 test('Survival zombies enter from outside and turn onto a compact pile to clear the second wall', () => {
   const s = cliffPocket(-9.8, 2, true);
   try {
-    const entered = new Set<string>(), turned = new Set<string>();
+    const entered = new Set<string>(), turned = new Set<string>(); let bent = false;
     for (let i = 0; i < HZ * 30; i++) {
       s.step();
       for (const u of s.units.raiders) {
@@ -434,10 +435,12 @@ test('Survival zombies enter from outside and turn onto a compact pile to clear 
           if (!entered.has(u.id) || s.nav.z(b) >= .25) continue;
           const [foot, low, high] = via;
           const dot = (low[0] - foot[0]) * (high[0] - low[0]) + (low[2] - foot[2]) * (high[2] - low[2]);
-          assert.ok(Math.abs(dot) < .01, 'the queue should turn onto the lower step');
+          // Once the outer wall is down there is room for a straight run at the second.
+          if (s.nav.height[s.nav.cell(foot[0], 2.25)] > 1) { assert.ok(Math.abs(dot) < .01, 'the queue should turn onto the lower step'); bent = true; }
           assert.ok(s.units.raiders.filter(o => o.state === 'climb' && !o.climb && o.hp > 0).length >= 3);
           turned.add(u.id);
         } else if (turned.has(u.id) && u.z < -.42) {
+          assert.ok(bent, 'nobody ever queued between the walls');
           assert.equal(s.nav.links.length, 0);
           assert.ok(s.bp.pieces.slice(0, 3).every(p => !s.body(p.id)?.gone));
           return;
@@ -654,7 +657,7 @@ test('all armies spend the same allowance on actual troops, machines and their c
           assert.ok(Number.isInteger(count) && count > 0);
           spent += count * TROOP_COST[type as RaiderType];
         }
-        for (const e of engines) spent += MACHINE_COST[e.type] + e.crew! * TROOP_COST.crew;
+        for (const e of engines) spent += e.type === 'bastion' ? engineCost(e.type, long) : MACHINE_COST[e.type] + e.crew! * TROOP_COST.crew; // a siege giant and archers come with the stone tower
         const cheapest = army === 'zombies' ? TROOP_COST.zombie : TROOP_COST.footman;
         // the dead get over any wall, so from the second wave on they come at seven tenths of their number
         const kept = army === 'zombies' && n > 1 ? .3 * (budget - people.reduce((sum, [type, count]) => sum + (type === 'zombear' ? count * TROOP_COST.zombear : 0), 0)) : 0;
@@ -667,4 +670,14 @@ test('all armies spend the same allowance on actual troops, machines and their c
       }
     }
   }
+});
+
+test('a horde heaps up against the wall of a ready-made castle when its gateway is bricked up', () => {
+  const f = FORTS.frost, row = (z: number, x0: number) => Array.from({ length: 30 }, (_, i) => ({ id: `stone-${z}-${i}`, kind: 'stone' as const, x: x0 + .92 * (i % 5), y: .25 + .5 * Math.floor(i / 5), z, yaw: 0 }));
+  const s = new Simulation(RAPIER, { ...f.starter, units: [], pieces: [...f.starter.pieces, ...row(-1, -1.64), ...row(1.75, -2.04)] }, { ...f, objective: false, duration: 60, groups: [{ t: 0, type: 'zombie', count: 50 }] }, {});
+  try {
+    const over = () => s.units.raiders.some(u => !u.climb && u.hp > 0 && u.z < -.6 && s.units.feet(u) > 3.5);
+    for (let i = 0; i < HZ * 45 && !over(); i++) s.step();
+    assert.ok(over(), 'nobody got up on the wall walk');
+  } finally { s.free(); }
 });

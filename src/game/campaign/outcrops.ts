@@ -148,7 +148,14 @@ export function turfed(material: T.MeshStandardMaterial, turf: T.Texture, cap = 
           mix(vec3(.075,.105,.034),vec3(.165,.175,.060),clamp(worn*1.5,0.,1.))*lush,smoothstep(.52,.80,level+(cover-.4)*.5));`)
       : shader.fragmentShader.replace('#include <opaque_fragment>', `${sample}
         float green=smoothstep(-.03,.03,diffuseColor.g-diffuseColor.r);
-        outgoingLight*=mix(.86+.55*cover,(.66+.55*worn)*lush,green);
+        #ifdef BARE_SOIL
+          green*=1.-BARE_SOIL;
+        #endif
+        float laidTurf=mix(.86+.55*cover,(.66+.55*worn)*lush,green);
+        #ifdef BARE_SOIL
+          laidTurf=mix(laidTurf,1.,.85*BARE_SOIL);
+        #endif
+        outgoingLight*=laidTurf;
         #include <opaque_fragment>`));
   };
   material.needsUpdate = true;

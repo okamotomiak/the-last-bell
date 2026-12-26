@@ -72,7 +72,7 @@ class Walls {
           }
           if (H[m] < -.3 || k > 1 && n.height[m - dx - dz * n.w] < -.3) break; // the other side of a ditch too narrow for it
           if (H[m] > H[c]) c = m;
-          if (!B[m]) {
+          if (!B[m] && !this.lip(m, dx, dz)) {
             if (H[c] < roof - 1) { // nothing overhead in the way
               if (H[c] > H[m] + STEP && H[c] > H[a] + STEP) put({ a, b: m, c, dir: d }); // over a parapet, or a wall too thin to stand on
               else if (H[m] > H[a] + STEP) { put({ a, b: m, c: m, dir: d }); put({ a: m, b: a, c: m, dir: d ^ 1 }); }
@@ -84,6 +84,15 @@ class Walls {
       }
     }
     return this.from;
+  }
+  /** The top of a battlement: at most three cells from edge to edge, with a walkway a short drop behind it. Its teeth leave a bear no room to stand, so it goes over. */
+  private lip(c: number, dx: number, dz: number) {
+    const n = this.n, h = n.height, i = c % n.w, j = (c / n.w) | 0; let wide = 1, low = Infinity;
+    for (const s of [-1, 1]) for (let k = 1; ; k++) {
+      const x = i + dx * k * s, z = j + dz * k * s; if (x < 0 || z < 0 || x >= n.w || z >= n.d) return false;
+      const drop = h[c] - h[z * n.w + x]; if (drop < -STEP) return false; if (drop > STEP) { low = Math.min(low, drop); break; } if (++wide > 3) return false;
+    }
+    return low < 1;
   }
   /** Looks where it can swim: water with water all round it. */
   private pools() {
@@ -235,7 +244,7 @@ function track(us: Units, u: Person) {
   const n = S.nav, { H } = wallsOf(us), C = r.cells, leap = (k: number) => k + 1 < C.length && (Math.abs(H[C[k]] - H[C[k + 1]]) > STEP || Math.hypot(n.x(C[k]) - n.x(C[k + 1]), n.z(C[k]) - n.z(C[k + 1])) > CELL * 1.6) ? r.faces.get(C[k])?.find(f => f.b === C[k + 1]) : undefined;
   let k = 0, f: Face | undefined; while (k < C.length && !(f = leap(k))) k++;
   m.prey = r.prey?.id ?? null; m.lost = r.ok ? 0 : 1; u.path = f ? C.slice(0, k + 1) : C; u.pi = 0; u.ok = r.ok || !!f; u.plannedAt = S.tick;
-  const o = r.prey; us.go(u, o ? { x: o.x, z: o.z, y: us.feet(o), r: .5, why: 'Hunting' } : null); u.plannedAt = S.tick;
+  const o = r.prey; us.go(u, o ? { x: o.x, z: o.z, y: us.feet(o), r: .5, why: 'Hunting' } : u.side === 'home' ? u.goal : null); /* one of the castle's keeps walking to its post: dropping the goal would drop the way there too */ u.plannedAt = S.tick;
   if (!f) return;
   let g: Face | undefined; if (f.c === f.b) for (let q = k + 1; q <= k + 5 && !g; q++) g = leap(q); // up one side: down the other in the same go when it is close
   u.route = claws(us, f, g?.c === g?.a && g ? g : null);
@@ -265,8 +274,24 @@ export function zombearBrain(us: Units, u: Person) {
       us.root(u, 4); u.face = R.via[1]; return us.note(u, 'wait', 'Waiting for room on the wall'); }
     u.climb = { link: R, d: 0, x: u.x, z: u.z }; u.route = undefined; u.b.col.setCollisionGroups(0x0002fffe); us.note(u, 'climb', R.slide ? 'Going into the water' : banks(R) ? 'Climbing out of the water' : prey ? `Climbing after ${us.name(prey)}` : u.side === 'home' ? 'Returning to its post' : 'Climbing to the bell'); regrip(us, u); return;
   }
+  if (scramble(us, u)) return;
   if (m.wet) us.note(u, 'seek', 'Swimming across');
   else if (prey) us.note(u, 'seek', `Hunting ${us.name(prey)}`); else us.note(u, m.lost ? 'wait' : 'seek', m.lost ? 'Finds no way in, prowling outside' : 'Nobody it can reach, going for the bell');
+}
+/** Teeth and corners of old masonry are too fine for the paths to know. A bear that got nowhere on foot for four seconds heaves itself over what is in front of it. */
+function scramble(us: Units, u: Person) {
+  const m = u.mem, t = us.sim.tick, n = us.sim.nav, { H } = wallsOf(us);
+  if (m.wet || u.hold > 0 || u.path.length < 2 || m.lost || Math.hypot(u.x - Number(m.fromX ?? 1e6), u.z - Number(m.fromZ ?? 0)) > .5) { m.fromX = u.x; m.fromZ = u.z; m.fromT = t; return false; }
+  if (t - Number(m.fromT) < 4 * HZ || t % HZ) return false;
+  const y = us.feet(u), to = u.path.find((c, k) => k >= u.pi && !n.blocked[1][c] && Math.abs(H[c] - y) < 1 && Math.hypot(n.x(c) - u.x, n.z(c) - u.z) > .8); if (to === undefined) { m.scan = 0; return false; }
+  const a: V3 = [u.x, y, u.z], b: V3 = [n.x(to), H[to], n.z(to)], link: ClawLink = { id: 'scramble', a: to, b: to, cost: 0, rate: CLAWS.over, via: [a, [(a[0] + b[0]) / 2, Math.max(y, b[1]) + .55, (a[2] + b[2]) / 2], b], legs: ['over', 'over'], yaw: Math.atan2(b[0] - a[0], b[2] - a[2]), tops: [], slide: true };
+  u.climb = { link, d: 0, x: u.x, z: u.z }; u.route = undefined; u.b.col.setCollisionGroups(0x0002fffe); us.note(u, 'climb', 'Scrambling over the stones'); m.fromT = t; return true;
+}
+/** Shaken off a wall it may land in the hollow of a tower, or too close to the foot of the wall to get up. After a while it is let out at the nearest place to stand. */
+export function letOut(us: Units, u: Person) {
+  const S = us.sim, n = S.nav, y = us.feet(u), c = n.cell(u.x, u.z); if (S.tick - u.since < 8 * HZ || (S.tick + u.i) % HZ || c < 0) return;
+  const on = n.node(u.x, u.z, u.y); if (on >= 0 && !n.blocked[1][on] && Math.abs(n.height[on] - y) < 1) return; // it can get up by itself
+  const to = n.nearestFree(c, 1); if (to < 0) return; u.b.rb.setTranslation({ x: n.x(to), y: n.height[to] + u.hh + u.r + .05, z: n.z(to) }, true); u.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.mem.high = n.height[to];
 }
 /** The climb as the replay needs it. Told again when a new recording starts halfway up. */
 export function regrip(us: Units, u: Person) { const l = u.climb!.link as ClawLink; if (!l.slide) us.sim.emit('climb', u.id, `${label(u.id)} ${banks(l) ? 'climbed out of the water' : `went ${l.legs.includes('up') ? 'up' : 'down'} the wall with its claws`}`, us.at(u), { claws: { via: l.via, legs: l.legs, yaw: l.yaw } }); }

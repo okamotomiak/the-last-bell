@@ -11,7 +11,7 @@ import { CAMPAIGN, chapter, orderOf, actOf } from '../../sim/campaign.ts';
 import { humanName } from '../names.ts';
 import { useMemo, useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
-import { lockedCastle, pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
+import { lockedCastle, pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario, type Unit } from '../../sim/model.ts';
 import { goalText, taskText } from '../../sim/goals.ts';
 import { survivalOnlyUnits, unlockAfter, waveLock } from '../../sim/unlocks.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
@@ -19,6 +19,7 @@ import { lockOf, tieLock } from '../../sim/village.ts';
 import { duplicate, liftable, pickTool, raise, regroup, remove, tilt, turn } from '../actions.ts';
 import { LESSONS, lessonKey } from '../campaign/lessons.ts';
 import { chosen, grouped } from '../groups.ts';
+import { MANY } from '../squad.ts';
 import { handles } from '../triggers.ts';
 import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, standing, type Tool } from '../editing.ts';
 import { thumb } from '../view/thumbs.ts';
@@ -158,8 +159,7 @@ export function Adjust() {
       {wood && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
       {(tool === 'stone' || tool === 'block') && <Seg label="Stone shape" value={!!wall.round} of={[[false, 'Squared'], [true, 'Round']]} go={round => size({ round })} />}
       {(tool === 'stone' || tool === 'block') && !wall.round && <div className="wall-size"><Count label="Wide" n={wall.wide} min={1} max={8} go={wide => size({ wide })} /><Count label="High" n={wall.high} min={1} max={6} go={high => size({ high })} />
-        <Seg label="Wall size" value={`${wall.wide}x${wall.high}`} of={[['1x1', '1×1'], ['1x3', 'Stack of 3'], ['4x3', '4×3']]} go={v => { const [wide, high] = v.split('x').map(Number); size({ wide, high }); }} />
-        {wall.high > 1 && wall.wide > 1 && <Seg label="Courses" value={wall.stagger} of={[[true, 'Staggered'], [false, 'Stacked']]} go={stagger => size({ stagger })} />}</div>}
+        <Seg label="Wall size" value={`${wall.wide}x${wall.high}`} of={[['1x1', '1×1'], ['1x3', 'Stack of 3'], ['4x3', '4×3']]} go={v => { const [wide, high] = v.split('x').map(Number); size({ wide, high }); }} /></div>}
       {tool === 'timberWall' && <div className="wall-size"><Count label="Posts" n={wall.posts} min={2} max={8} go={posts => size({ posts })} /><Seg label="Braces" value={wall.braces} of={[[true, 'Braces behind'], [false, 'No braces']]} go={braces => size({ braces })} />{s.allowed.includes('plank') && <Seg label="Walkway" value={wall.deck} of={[[false, 'No walkway'], [true, 'Walkway on top']]} go={deck => size({ deck })} />}</div>}
       {tool === 'stairs' && <div className="wall-size"><Seg label="Height" value={wall.steps > 0} of={[[false, 'Fit the wall'], [true, 'Set steps']]} go={set => size({ steps: set ? 6 : 0 })} />{wall.steps > 0 && <Count label={`Steps, ${(wall.steps * 0.4).toFixed(1)} m`} n={wall.steps} min={2} max={10} go={steps => size({ steps })} />}</div>}
       {stone && !wall.round && <Seg label="Set new stone" value={fastenWith === 'mortar' ? 'mortar' : 'rope'} of={[['rope', 'Dry'], ['mortar', 'Mortar']]} go={v => set({ fastenWith: v })} />}
@@ -197,10 +197,21 @@ function Together({ all }: { all: string[] }) {
     {adding ? <small className="dim">{touch ? 'Tap' : 'Click'} pieces to add them, or to take them out again. {touch ? 'Double tap' : 'Double-click'} for everything similar.</small> : handles(bp, s).some(h => all.includes(h.p)) ? <small className="dim">Drag a ringed tripwire, plate or lever to move only that.</small> : !touch && all.length < 2 && <small className="dim">Or hold Shift and click, to group pieces.</small>}
   </div>;
 }
+/** Several people selected together. */
+function Crowd({ ids }: { ids: string[] }) {
+  const { bp, set, adding } = usePick('bp', 'set', 'adding'), n = new Map<Unit['kind'], number>(); for (const u of bp.units) if (ids.includes(u.id)) n.set(u.kind, (n.get(u.kind) ?? 0) + 1);
+  return <aside className="panel inspect vellum" aria-label="Selected people">
+    <header><Icon n="people" /><b>{ids.length} people</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header>
+    <p>{[...n].map(([k, v]) => `${v} ${v === 1 ? about(k)!.name.toLowerCase() : (MANY as Record<string, string>)[k] ?? about(k)!.name.toLowerCase()}`).join(', ')}</p>
+    <div className="tools"><B n="turn" label="Turn" k="turn" go={() => turn()} /><B n="more" label="Select more people" on={adding} go={() => set({ adding: !adding })} /><B n="eye" label="Look closer" k="focus" go={focusSelected} /><B n="erase" label={`Remove all ${ids.length}`} k="remove" go={remove} /></div>
+    <small className="dim">{coarse() ? 'Drag one and the others come along.' : 'Drag one and the others come along. Arrow keys move them 25 cm, with Shift 5 cm.'}</small>
+  </aside>;
+}
 export function Inspector() {
   const squad = useGame(g => g.squad);
   const { sel, bp, sv, sid, edit, mend, heal, set, tool } = usePick('sel', 'bp', 'sv', 'sid', 'edit', 'mend', 'heal', 'set', 'tool'), s = useScenario(); if (!sel || tool !== 'select') return null;
   const p = bp.pieces.find(x => x.id === sel), u = bp.units.find(x => x.id === sel), r = bp.rubble.find(x => x.id === sel), live = modeOf(sid) === 'survival', kind = p?.kind ?? u?.kind; if (r) return <aside className="panel inspect vellum" aria-label="Selected"><header><Icon n="broken" /><b>Rubble</b><B n="close" label="Close" go={() => set({ sel: null })} /></header><p className="dim">What is left of a {SPEC[r.from].name.toLowerCase()}. It blocks building.</p>{live && <button type="button" className="btn" onClick={remove}>Clear for {salvageValue(r) < 1 ? "under 1" : Math.round(salvageValue(r))} credits</button>}</aside>;
+  if (u && squad.length > 1 && squad.includes(u.id)) return <Crowd ids={chosen({ sel, squad, bp })} />;
   if (!kind) return null; const name = u && humanName(u), a = about(kind)!, joints = p ? bp.fastenings.filter(f => f.a === sel || f.b === sel) : [], wood = p && isWood(p.kind), fix = live && sv && p ? repairCost(sv, p.id) : 0;
   const capacity = live && p ? trapCapacity(p.kind) : 0;
   const left = capacity && p ? Math.round(capacity * (1 - trapDepletion(p))) : 0;
@@ -234,13 +245,13 @@ export function Inspector() {
       {touches > 0 && p && !p.fixed && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
       {p && SPEC[p.kind].shape === 'engine'
         ? <EngineCondition key={p.id} type={p.kind as EngineType} hp={1 - (p.wear ?? 0)} />
-        : capacity > 0 ? <p>{!left ? <strong className="bad">Spent. Rearm before the next wave.</strong> : p?.kind === 'oil' ? 'Ready to ignite' : left + ' of ' + capacity + ' uses left'}</p>
+        : capacity > 0 ? <p>{!left ? <strong className="bad">{p?.kind === 'sand' ? 'Most of the sand is gone. Top it up.' : p?.kind === 'moat' ? 'Filled up. Raiders can walk across. Dig it out.' : 'Spent. Rearm before the next wave.'}</strong> : p?.kind === 'sand' ? left + ' of ' + capacity + ' landings left' : p?.kind === 'moat' ? (left < capacity ? 'Partly filled. It takes ' + left + ' more bundles to fill it.' : 'Clear water. It takes ' + capacity + ' bundles of brushwood to fill it.') : p?.kind === 'oil' ? 'Ready to ignite' : left + ' of ' + capacity + ' uses left'}</p>
         : p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
       {u && <PersonCondition key={u.id} id={u.id} type={u.kind} hp={(u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp}
         list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
       {u && !isRaiderKind(u.kind) && (u.career ? <Company initial={u.id}/> : <Rank held={u.held} kind={u.kind} />)}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
-      {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> {capacity ? 'Rearm' : 'Repair'} for {fix}</button>}
+      {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> {p?.kind === 'sand' ? 'Top up' : p?.kind === 'moat' ? 'Dig out' : capacity ? 'Rearm' : 'Repair'} for {fix}</button>}
       {p?.fixed ? <p>Built into the castle. It can break in battle.</p> : stuck ? null : <><div className="pad" role="group" aria-label="Move 5 cm"><span>Move 5 cm</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Shift and arrow key" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>{!coarse() && <small className="dim">Arrow keys move it 25 cm, with Shift 5 cm.</small>}{p && !many && !isTrap(p.kind) && <p className="stands">{standing(p, bp.pieces, s)}</p>}</>}
       {!many && tools}
     </aside>

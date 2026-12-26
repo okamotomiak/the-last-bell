@@ -13,6 +13,7 @@ import { loader } from '../src/game/view/gltf.ts';
 import { Golems, type Told } from '../src/game/view/golem.ts';
 import { golemScene } from '../src/game/view/golemScene.ts';
 import { CATCH, FLUNG } from '../src/game/view/golemLimbs.ts';
+import { BEND, HAND, REST, THUMB } from '../src/game/view/golemHands.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { Show } from '../src/game/view/show.ts';
 import { tickOf } from '../src/game/view/types.ts';
@@ -300,16 +301,33 @@ test('from the touch to the throw its palm or forearm lies against the trunk of 
   const at = (slot: number, t: number) => { pose(r, slot, t, frameAt(r, t), a); return a; }, trunk = (t: number, up: number, out: T.Vector3) => { at(man.slot, t); return out.set(0, up, 0).applyQuaternion(q.set(a[3], a[4], a[5], a[6])).add(new T.Vector3(a[0], a[1], a[2])); };
   let most = 0, when = 0, up = 0; const v = new T.Vector3(), w = new T.Vector3();
   for (let t = hit; t < hit + ACT.grab * .2; t += 2) {
-    const { 2: z, 8: aux } = at(golem.slot, t); show(t, z, { off: off(['legR'], 9), aux, prey: (ago, _, out) => !!trunk(t - ago, .28, out) }); const arm = stones(/RElbow|RFist/); let near = 9;
+    const { 2: z, 8: aux } = at(golem.slot, t); show(t, z, { off: off(['legR'], 9), aux, prey: (ago, _, out) => !!trunk(t - ago, .28, out) }); const arm = stones(/RElbow|RFist|R(Index|Middle|Ring|Thumb)/); let near = 9;
     for (const h of [.12, .22, .31, .4, .5]) { trunk(t, h, v); for (const s of arm) near = Math.min(near, s.closestPointToPoint(v, w).distanceTo(v)); }
     if (near > most) { most = near; when = t - hit; } up = Math.max(up, at(man.slot, t)[1] - .87);
   }
   if (process.env.SHOW) console.log('trunk to stone', most.toFixed(3), 'at', when, 'lifted', up.toFixed(2)); assert.ok(most < .18 + .05, `${((most - .18) * 100).toFixed(0)} cm of air between the stone and his coat, ${when} ticks after the touch`); assert.ok(up > .5, `it lifts him ${up.toFixed(2)} m`);
 });
+/** The lowest point of one hand. */
+const under = (k: 'L' | 'R') => stones(new RegExp(`^${k}(Fist|Index|Middle|Ring|Thumb)`)).reduce((n, t) => Math.min(n, t.a.y, t.b.y, t.c.y), 9);
+/** How far the joints of its fingers are bent in all, from straight. */
+const shut = (k: 'L' | 'R', f = 'Middle') => [1, 2, 3].reduce((n, i) => n + REST[i - 1] + 2 * Math.asin(new T.Vector3().copy(stage.group.children[0].getObjectByName(`${k}${f}${i}`)!.quaternion as unknown as T.Vector3).dot(new T.Vector3(BEND.x, BEND.y * (k === 'R' ? 1 : -1), BEND.z * (k === 'R' ? 1 : -1)))), 0);
+test('it has two hands of three fingers and a thumb, and nothing but a hand moves with them', () => {
+  show(1, 0, {}); const root = stage.group.children[0]; for (const s of ['L', 'R']) for (const n of HAND) { const b = root.getObjectByName(s + n)!; assert.ok(b, s + n); assert.equal(b.parent!.name, /1$/.test(n) ? `${s}Fist` : s + n.slice(0, -1) + (+n.slice(-1) - 1)); assert.ok(stones(new RegExp(`^${s}${n}$`)).length > 60, `${s}${n} is made of stone`); }
+  // a finger bends square to its own length, about the line that scripts/golem-hands.mjs built it round
+  for (const [n, axis] of [['Middle2', BEND], ['Middle3', BEND], ['Thumb2', THUMB]] as const) assert.ok(Math.abs(root.getObjectByName(`R${n}`)!.position.clone().normalize().dot(axis)) < .02, n);
+});
+test('a hand is open before it takes hold, shut on whoever it has, open again to let go, and a fist when it strikes', () => {
+  const grab = (u: number) => { show(500, 0, { off: off(['legL'], 20), aux: GOLEM_POSE.grab + u }); return shut('R'); }, strike = (u: number) => { show(500, 0, { aux: GOLEM_POSE.strike + u }); return shut('R'); };
+  const out = grab(CONTACT.grab - .06), held = grab(.66), gone = grab(.77); assert.ok(out < 1 && held > 1.9 && gone < 1, [out, held, gone].map(x => x.toFixed(2)).join(', ')); assert.ok(strike(.3) < 2 && strike(CONTACT.strike) > 3.5);
+});
+test('no hand goes into the ground, and the ones it leans on or slams down rest on it', () => {
+  for (let u = 0; u < 1; u += .04) for (const k of ['grab', 'stagger', 'crash'] as const) { show(500, 0, { off: off(['legL'], k === 'crash' ? u * ACT.crash / 60 : 20), aux: GOLEM_POSE[k] + u }); for (const s of ['L', 'R'] as const) assert.ok(under(s) > -.1, `${k} at ${u.toFixed(2)}: ${s} is ${under(s).toFixed(2)} m`); }
+  for (const [o, s] of [[{ off: off(['legL'], 20), aux: CRAWL + .02 }, 'L'], [{ off: off(['legL'], 20), aux: GOLEM_POSE.grab + .5 }, 'L'], [{ aux: GOLEM_POSE.quake + .6 }, 'R']] as const) { show(500, 0, o); assert.ok(Math.abs(under(s)) < .08, `${under(s).toFixed(2)} m`); }
+});
 test('it falls on its hands: its fists stay where they come down, and its face stops over the ground', () => {
   const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'trap').make(), hit = r.events.find(e => e.type === 'part')!.tick, golem = r.bodies.find(b => b!.type === 'golem')!, a = new Float32Array(12); let low = 9, slid = 0; const down: Record<string, T.Vector3 | undefined> = {};
   for (let t = hit; t < hit + 100; t += 2) {
-    pose(r, golem.slot, t, frameAt(r, t), a); show(t, a[2], { off: off(['legL'], (t - hit) / 60), aux: a[8] }); const v = new T.Vector3(); for (const s of stones(/Brow|Fist/)) for (const p of [s.a, s.b, s.c]) low = Math.min(low, p.y);
+    pose(r, golem.slot, t, frameAt(r, t), a); show(t, a[2], { off: off(['legL'], (t - hit) / 60), aux: a[8] }); const v = new T.Vector3(); for (const s of stones(/Brow|Fist|Index|Middle|Ring|Thumb/)) for (const p of [s.a, s.b, s.c]) low = Math.min(low, p.y);
     for (const k of ['LFist', 'RFist']) { const p = bone(k); if (t - hit > (k === 'LFist' ? 42 : 56)) { down[k] ??= p.clone(); slid = Math.max(slid, v.subVectors(p, down[k]!).length()); } }
   }
   if (process.env.SHOW) console.log('lowest', low.toFixed(2), 'slid', slid.toFixed(2)); assert.ok(low > -.2, `its face or fists go ${(-low).toFixed(2)} m into the ground`); assert.ok(slid < .06, `a fist slides ${slid.toFixed(2)} m after it has come down`);

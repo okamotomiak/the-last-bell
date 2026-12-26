@@ -148,6 +148,7 @@ export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range:
   }
   const models = new Map<Grass, T.BufferGeometry>();
   const batches: T.InstancedMesh[] = [];
+  const beds: { mesh: T.InstancedMesh; list: Tuft[]; gone: Uint8Array }[] = [];
   const m = new T.Matrix4(),
     c = new T.Color();
   for (const list of groups.values()) {
@@ -174,6 +175,7 @@ export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range:
     mesh.computeBoundingSphere();
     parent.add(mesh);
     batches.push(mesh);
+    beds.push({ mesh, list, gone: new Uint8Array(list.length) });
   }
   return {
     tick(seconds: number, cam: T.Vector3) {
@@ -181,6 +183,25 @@ export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range:
       for (const b of batches) {
         const s = b.boundingSphere!;
         b.visible = s.center.distanceToSquared(cam) < (range + s.radius) ** 2;
+      }
+    },
+    /** Nothing grows in these: middle, radius, middle. The rest stands again. */
+    clear(holes: readonly (readonly [number, number, number])[]) {
+      for (const { mesh, list, gone } of beds) {
+        const s = mesh.boundingSphere!,
+          near = holes.filter(([x, r, z]) => Math.hypot(x - s.center.x, z - s.center.z) < s.radius + r);
+        let changed = false;
+        list.forEach((t, i) => {
+          const now = +near.some(([x, r, z]) => (t.x - x) ** 2 + (t.z - z) ** 2 < r * r);
+          if (now === gone[i]) return;
+          gone[i] = now;
+          changed = true;
+          mesh.getMatrixAt(i, m);
+          m.elements[5] = now ? 0 : t.height;
+          m.elements[13] = t.y - (now ? 0.3 : 0.006);
+          mesh.setMatrixAt(i, m);
+        });
+        if (changed) mesh.instanceMatrix.needsUpdate = true;
       }
     },
     dispose() {

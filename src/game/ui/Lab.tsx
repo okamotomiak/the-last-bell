@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
+import { bodiesWith, defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
 import { COMPANIES } from '../../sim/roster.ts';
 import { painted, portrait } from '../portraits.ts';
 import { pickTool } from '../actions.ts';
@@ -78,7 +78,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
       {!defending && <><details className="fold" open><summary>Attack timing</summary>
         <div className="row"><span>Waves</span><Seg label="Waves" value={x.waves} of={[[1, '1'], [2, '2'], [3, '3']]} go={waves => put(setWaves(x, { waves }))} /></div>{x.waves > 1 && <Slide label="Time between waves" value={x.gap} min={4} max={maxGap(x.waves)} step={1} unit="s" help={arrivals(x)} go={gap => put(setWaves(x, { gap }))} />}</details>
       <details className="fold" open><summary>Engines</summary>{x.engines.map((e, i) => <div key={i} className="engine"><Icon n={e.type} size={22} /><span>{ENEMIES[e.type].name}</span><Seg label={`Place of ${ENEMIES[e.type].name}`} value={e.at} of={FAR.all} go={at => put({ engines: x.engines.map((o, j) => (j === i ? { ...o, at } : o)) })} /><B n="close" label={`Remove ${ENEMIES[e.type].name}`} go={() => put({ engines: x.engines.filter((_, j) => j !== i) })} /></div>)}
-        <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < CREW[t]} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
+        <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < (t === 'bastion' ? bodiesWith(t) : CREW[t])} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
       <button type="button" className="btn" onClick={() => put(SIEGE0)}>Restore siege defaults</button></>}
       <details className="fold"><summary>{x.location ? 'Castle' : 'Ground'}{sky ? ' and weather' : ''}</summary>
         {x.location ? <p className="dim">The walls can fall in battle. Edit the gates, traps and garrison here. Choose Your yard to shape the ground.</p> : <>

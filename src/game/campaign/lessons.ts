@@ -185,6 +185,7 @@ export const COUNTER: Record<string, string> = {
   stealthGrappler: 'Post somebody on every stretch of wall.',
   ram: 'It only goes for wood. Tip rocks on it, or sally out.',
   tower: 'Shoot the people who push it, and keep guards where the ramp lands.',
+  bastion: 'Bring down the giant who pushes it. Fire is wasted on its stone.',
   catapult: 'Spread out, and send a ballista bolt at its crew.',
   trebuchet: 'Do not bunch up. Focus on the crew, or sally out while they load.',
   ballista: 'Stay out of its line, and shoot the crew.',

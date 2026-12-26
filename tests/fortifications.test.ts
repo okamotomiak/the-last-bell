@@ -244,10 +244,11 @@ for (const tool of tools) {
   });
 }
 
-test('a sized stone wall goes down in staggered courses and stands; a timber wall follows its post count', () => {
+test('a sized stone wall goes down with every stone square on the one below and stands; a timber wall follows its post count', () => {
   const s = SCENARIOS.sandbox, bp = { ...s.starter, pieces: [], fastenings: [], units: [] }, at = { x: 0, z: 0, yaw: 0, roll: 0 };
   const wall = ghosts({ tool: 'stone', yaw: 0, roll: null, lift: 0, fastenWith: 'mortar', wall: { ...WALL, wide: 4, high: 3 } }, at, at, bp, s);
-  assert.equal(wall.length, 4 + 3 + 4); assert.ok(wall.every(g => !g.error));
+  assert.equal(wall.length, 4 * 3); assert.ok(wall.every(g => !g.error));
+  for (const g of wall.slice(4)) assert.ok(wall.slice(0, 4).some(f => f.piece!.x === g.piece!.x && f.piece!.z === g.piece!.z), g.piece!.id);
   assert.deepEqual([...new Set(wall.map(g => g.piece!.y))].length, 3);
   const after = place(wall, s, 'mortar')(bp), sim = new Simulation(RAPIER, after, { ...s, groups: [], impacts: [] });
   try { advance(sim, 210); for (const p of after.pieces) { const b = sim.body(p.id)!; assert.ok(!b.shifted && Math.abs(sim.pos(b)[1] - p.y) < 0.05, p.id); } } finally { sim.free(); }

@@ -9,6 +9,7 @@ export const toolHelp: Record<Tool, string> = {
   merlon: 'An upright barrier. Select it after placing to fit sliding rails or an axle.',
   stone: 'A compact weight. Drop it from a platform or hang it as a counterweight.',
   block: 'A heavier stone puts more strain on ropes and supports. Check Stress before releasing it.',
+  sand: 'Soft ground for a falling weight. A stone that lands in it stops gently and can be used again.',
   gate: 'A lifting gate. Order it alone or with all gates. Keep the opening clear of debris.',
   logroll: 'Triggers on the ground. Place the rack alone on a wall edge for a guard or mason to release.',
   slide: 'A gate that travels along a rail. Choose its direction, travel and how it opens in Settings.',

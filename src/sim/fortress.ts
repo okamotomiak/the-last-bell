@@ -211,9 +211,14 @@ export class Fortress {
   footing(x: number, z: number): string | undefined {
     return this.sections.find((b) => b.stones && b.height > b.base && b.base < 1 && b.solids.some((s) => Math.abs(s.c[0] - x) < s.h[0] + 0.1 && Math.abs(s.c[2] - z) < s.h[2] + 0.1))?.id;
   }
+  kind(id: string) { return this.sections.find((b) => b.id === id)?.kind; }
   /** The ground gives way: the lowest stones over it come out, and what lay on them follows. */
   undermine(p: V3, wide: number, by: string) {
     for (const b of this.sections) {
+      // stairs built against the wall lean on it, and go with it
+      if (b.kind === 'step' && b.height > b.base && b.base < p[1] + 0.5 && b.boxes.some((t) => Math.hypot(Math.max(0, Math.abs(t.c[0] - p[0]) - t.h[0]), Math.max(0, Math.abs(t.c[2] - p[2]) - t.h[2])) < wide + 0.3)) {
+        this.collapse(b, p, 0, by); this.nav(); continue;
+      }
       const beds = b.stones?.blocks.filter((o) => !o.loose && o.c[1] - o.dims[1] / 2 < p[1] + 0.5 && Math.hypot(o.c[0] - p[0], o.c[2] - p[2]) < wide + Math.max(o.dims[0], o.dims[2]) / 2) ?? [];
       for (const o of beds) if (!o.loose) this.strike(b, o.c, 1700, by, o.col.handle);
     }

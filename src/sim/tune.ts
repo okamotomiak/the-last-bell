@@ -27,8 +27,15 @@ export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 
 /** Collision box per engine, base on the ground. Local +z is the way it faces. Arms and ramps reach outside the box. */
 export const ENGINE: Record<EngineType, { dims: V3; mass: number; name: string }> = {
   catapult: { dims: [1.6, 1.3, 2.4], mass: 700, name: 'Catapult' }, trebuchet: { dims: [2.4, 3.2, 3.6], mass: 2200, name: 'Trebuchet' }, ballista: { dims: [1.1, 1.2, 1.7], mass: 320, name: 'Ballista' },
-  mangonel: { dims: SPEC.mangonel.size, mass: 380, name: 'Mangonel' }, rocks: { dims: SPEC.rocks.size, mass: 240, name: 'Rock pile' }, ram: { dims: [1.4, 1.9, 3.4], mass: 900, name: 'Ram' }, tower: { dims: [2.2, 5.2, 2.4], mass: 2400, name: 'Siege tower' },
+  mangonel: { dims: SPEC.mangonel.size, mass: 380, name: 'Mangonel' }, volley: { dims: SPEC.volley.size, mass: 420, name: 'Volley cart' }, rocks: { dims: SPEC.rocks.size, mass: 240, name: 'Rock pile' }, ram: { dims: [1.4, 1.9, 3.4], mass: 900, name: 'Ram' }, tower: { dims: [2.2, 5.2, 2.4], mass: 2400, name: 'Siege tower' },
+  bastion: { dims: [3.3, 5.3, 3.2], mass: 9000, name: 'Stone siege tower' },
 };
+/** Where the hands at an engine stand, from the middle of it. At one of the castle's it is one of these, whichever has floor and room. */
+export function SEATS(type: EngineType, side: 'raid' | 'home'): V3[] {
+  const [w, h, d] = ENGINE[type].dims, y = -h / 2, x = w / 2 + 0.42, z = -d / 2 - 0.45;
+  if (side === 'home') return [[0, y, type === 'volley' ? -d / 2 - 0.32 : z], [x, y, -0.1], [-x, y, -0.1], [0, y, d / 2 + 0.45]];
+  return ({ catapult: [[x, y, -0.6], [-x, y, -0.6]], trebuchet: [[x, y, -0.9], [-x, y, -0.9], [0, y, z]], ballista: [[0, y, z]], volley: [[0, y, -d / 2 - 0.32], [0.8, y, -d / 2 - 0.5]], ram: [[x, y, -0.1], [-x, y, -0.1], [x, y, -1.15], [-x, y, -1.15]], tower: [[0.5, y, z], [-0.5, y, z], [0.5, y, z - 0.75], [-0.5, y, z - 0.75]] } as Partial<Record<EngineType, V3[]>>)[type] ?? [];
+}
 /** Ladder: local y runs up the ladder. */
 export const LADDER = { width: 0.55, thick: 0.1, length: 4.8 };
 
@@ -37,7 +44,8 @@ export type Side = 'raid' | 'home';
 export interface BodyMeta {
   animal?: import('./fittings.ts').Animal;
   fitting?:Piece;
-  wreckPart?:'bow'|'stave';
+  /** one of the bits a mount, a cask, a gate or a drawbridge broke into */
+  wreckPart?:'bow'|'stave'|import('./wreckage.ts').BitName;
   /** a dressed ball, or a piece broken off one */
   round?: true;
   /** raised sides on a deck, see Piece.rim */
@@ -49,7 +57,7 @@ export interface BodyMeta {
   slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;
   frame: boolean; cut: [boolean, boolean];
   /** raider or defender type, engine type, trap kind, or the piece kind for pieces */
-  type?: RaiderType | UnitKind | EngineType | Kind | 'ladder';
+  type?: RaiderType | UnitKind | EngineType | Kind | 'ladder' | /** a bundle of brushwood for a moat */ 'fascine';
   side?: Side; ring?: true; cord?: number; size?: number; mass?: number;
 }
 export type EvType =
@@ -73,7 +81,7 @@ export interface SimEvent {
   rupture?: { material: 'rope' | 'chain'; ratio: number };
   /** The whole climb of a zombie bear, told as it takes hold of the wall. */
   claws?: import('./zombear.ts').Climb;
-  device?:'walk'|'cancel'|'cut'|'move'|'stop'|'jam'|'trip'|'alarm'|'bolt'|'water'|'slick'|'reset'; mechanism?:import('./fittings.ts').GearState; replaced?: boolean; previousRig?: import('./model.ts').Rig | null; pulleyOpen?: boolean; tie?: string; rope?: 'paid' | 'walking' | 'cutting' | 'pulling' | 'reinforcing' | 'cancelled' | 'reinforced' | 'ready'; /** Horizontal ladder deployment or traversal. */ crossing?: boolean; rack?: 'ready' | 'walking' | 'pulling' | 'spent' | 'lost'; masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
+  device?:'walk'|'cancel'|'cut'|'move'|'stop'|'jam'|'trip'|'alarm'|'bolt'|'water'|'slick'|'reset'|'sand'; mechanism?:import('./fittings.ts').GearState; replaced?: boolean; previousRig?: import('./model.ts').Rig | null; pulleyOpen?: boolean; tie?: string; rope?: 'paid' | 'walking' | 'cutting' | 'pulling' | 'reinforcing' | 'cancelled' | 'reinforced' | 'ready'; /** Horizontal ladder deployment or traversal. */ crossing?: boolean; rack?: 'ready' | 'walking' | 'pulling' | 'spent' | 'lost'; masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
 export type AgentState =
   | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'hesitate' | 'regroup' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
   | 'guard' | 'sally' | 'repair' | 'return' | 'dodge' | 'work' | 'hide';
@@ -118,7 +126,7 @@ export type Command =
   | { type: 'rig'; id: string; rig?: import('./model.ts').Rig }
   | { type: 'releaseLogs'; id: string; cancel?: boolean }
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
-  | /** own soldiers to a new post, in the Long Siege and Survival. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number; /** in this formation, with the middle of its front there */ form?: import('./formations.ts').Form }
+  | /** own soldiers to a new post, in the Long Siege, Survival and the Sandbox. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number; /** in this formation, with the middle of its front there */ form?: import('./formations.ts').Form }
   | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
   | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' } | {type:'fundTrap'; id:string}

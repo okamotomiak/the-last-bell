@@ -339,7 +339,11 @@ export function quarry(us: Units, u: Person): boolean {
   }
   if (grabs(us, u)) return true;
   if (m.step === 'fetch' && m.stone) {
-    const k = S.body(m.stone as string)!; if (!loose(us, k) || t - Number(m.from) > 900) { m.stone = m.step = null; m.scour = t + 60; return true; } busy(u); const p = S.pos(k), d = Math.hypot(p[0] - u.x, p[2] - u.z), a = Math.atan2(p[0] - u.x, p[2] - u.z); u.face = p; us.note(u, 'breach', `Going for ${label(k.id)}`);
+    const k = S.body(m.stone as string)!;
+    // no way to it, though it lay near: he forgets about stones for a while and sees to the wall
+    if (!u.ok && !u.seat && t - Number(m.from) > 2 * HZ && Math.hypot(u.vx, u.vz) < .1) { m.stone = m.step = null; m.scour = t + 15 * HZ; return true; }
+    if (!loose(us, k) || t - Number(m.from) > 900) { m.stone = m.step = null; m.scour = t + 60; return true; }
+    busy(u); const p = S.pos(k), d = Math.hypot(p[0] - u.x, p[2] - u.z), a = Math.atan2(p[0] - u.x, p[2] - u.z); u.face = p; us.note(u, 'breach', `Going for ${label(k.id)}`);
     if (d > PALMS + .45) { us.go(u, { x: p[0] - Math.sin(a) * PALMS, z: p[2] - Math.cos(a) * PALMS, r: .35, why: `Going for ${label(k.id)}` }, {}); if (d < 1.9 && Math.hypot(u.vx, u.vz) < .1 && t - Number(m.from) > 60) u.seat = [p[0], 0, p[2]]; }
     else { u.seat = null; us.go(u, null); us.root(u); if (Math.abs(wrap(a - u.yaw)) < .2) step(us, u, 'lift'); } return true;
   }
@@ -417,6 +421,6 @@ export function jarred(us: Units, u: Person) {
 }
 /** Returns true while their own trade has them busy. */
 export function irregular(us: Units, u: Person): boolean {
-  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { const own = quarry(us, u); shows(u); return own; } case 'necromancer': return toll(us, u); default: return false; }
+  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const own = quarry(us, u); shows(u); return own; } case 'necromancer': return toll(us, u); default: return false; }
 }
 
