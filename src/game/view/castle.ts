@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import type { Box, Scenario, V3 } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
-import { bays, permanent, remaining, type Bay } from '../../sim/masonry.ts';
+import { bays, permanent, remaining, roofOf, type Bay } from '../../sim/masonry.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import { STONE, stones, joint, stoneColor, type Ashlar } from '../../sim/ashlar.ts';
 import type { Stonewatch } from './stonewatch.ts';
+import { alive, frameAt, pose, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import type { Surf } from './material.ts';
 import { frostHouse, frostRoof } from './frost.ts';
@@ -160,7 +161,7 @@ function details(k: Kit, s: Scenario, b: Bay, blocks: Ashlar[], roofLost: boolea
     first = b.source[0],
     sea = s.land === 'sea';
   if (t.roof && !roofLost) {
-    if (b.kind === 'tower') s.land === 'ice' ? frostRoof(k, x, b.crown + 1.84, z, a + 0.24, a * 3.3 + 1, t.roof) : cone(k, x, b.crown + 1.84, z, a + 0.24, a * 2.35 + 1, t.roof);
+    if (b.kind === 'tower') capped(k, s.land, a, t.roof, [x, b.crown + 1.84, z]);
     if (b.kind === 'abbey') gable(k, x, b.crown, z, a * 2, d * 2, d * 1.3, t.roof, true, b.seed);
   }
   const roofEnd = k.vertices;
@@ -205,6 +206,12 @@ function details(k: Kit, s: Scenario, b: Bay, blocks: Ashlar[], roofLost: boolea
   return roofEnd;
 }
 
+/** The pointed roof of a tower `a` from its middle to its face, standing on `at`. */
+function capped(k: Kit, land: Scenario['land'], a: number, c: string, at: V3) {
+  const { r, h } = roofOf(a, land);
+  (land === 'ice' ? frostRoof : cone)(k, ...at, r, h, c);
+}
+
 const up = new THREE.Vector3(0, 1, 0), ahead = new THREE.Vector3(0, 0, 1);
 export class CastleView {
   group = new THREE.Group();
@@ -215,6 +222,9 @@ export class CastleView {
   private pieces = new Map<number, Batch>();
   private applied = new Map<number, SimEvent>();
   private last?: SimEvent;
+  /** The roofs that are falling with their towers: slate ones share a batch, the rest are cut to measure. */
+  private slate?: Batch;
+  private falling = new Map<string, Batch>();
   private skins = new Map<string, Batch>();
   private coat?: THREE.Material;
   private rectangular = new Batch(stoneGeo(), { cap: 1024 });
@@ -272,6 +282,10 @@ export class CastleView {
       batch.install(model);
       this.group.add(batch.mesh);
       this.skins.set(key, batch);
+      if (key !== 'roof') continue;
+      this.slate = new Batch(new THREE.BufferGeometry(), { cast: this.high });
+      this.slate.install(model);
+      this.group.add(this.slate.mesh);
     }
     // A save or replay can be partway through a collapse when assets arrive.
     const active = [...this.applied.values()],
@@ -305,10 +319,10 @@ export class CastleView {
       [a, , d] = t.h;
     if (t.roof && !state?.roofLost && (!state || state.height >= b.crown)) {
       if (b.kind === 'tower') {
-        const height = a * 2.35 + 1;
+        const { r, h: height } = roofOf(a, this.s.land);
         this.skins
           .get('roof')
-          ?.put(m.makeScale(2 * a + 0.48, height, 2 * a + 0.48).setPosition(x, b.crown + 1.84 + height / 2, z));
+          ?.put(m.makeScale(2 * r, height, 2 * r).setPosition(x, b.crown + 1.84 + height / 2, z));
       } else if (b.kind === 'abbey') {
         const height = d * 1.3;
         this.skins.get('abbey')?.put(m.makeScale(2 * a, height, 2 * d + 0.24).setPosition(x, b.crown + height / 2, z));
@@ -375,6 +389,29 @@ export class CastleView {
     this.last = events[n - 1];
     this.refresh(events, n);
   }
+  /** Roofs that have left their towers go where the recording says, until they break up. */
+  fall(r: Recording | null, tick: number) {
+    const roofs = r?.frames.length ? r.bodies.filter((b) => b?.id.startsWith('roof-') && alive(b, tick)) : [];
+    for (const [id, part] of this.falling) part.mesh.visible = roofs.some((b) => b.id === id);
+    if (r && roofs.length) {
+      const fi = frameAt(r, tick), at = new Float32Array(12), m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), d = new THREE.Vector3();
+      for (const b of roofs) {
+        const bay = this.spans.find((o) => o.bay.index === +b.id.slice(5))?.bay;
+        if (!bay || !pose(r, b.slot, tick, fi, at)) continue;
+        p.set(at[0], at[1], at[2]); q.set(at[3], at[4], at[5], at[6]);
+        if (this.slate) { this.slate.put(m.compose(p, q, d.set(b.dims[0], b.dims[1], b.dims[2]))); continue; }
+        let part = this.falling.get(b.id);
+        if (!part) {
+          const k = new Kit(), t = bay.boxes[0];
+          capped(k, this.s.land, t.h[0], t.roof!, [0, -b.dims[1] / 2, 0]);
+          this.falling.set(b.id, (part = Batch.still(k.done(), { cast: this.high })));
+          this.group.add(part.mesh);
+        }
+        part.mesh.position.copy(p); part.mesh.quaternion.copy(q); part.mesh.updateMatrix(); part.mesh.updateMatrixWorld(true);
+      }
+    }
+    this.slate?.end();
+  }
   private refresh(events: SimEvent[], n: number) {
     const states = new Map<number, SimEvent>();
     for (let i = 0; i < n; i++) states.set(events[i].masonry!.index, events[i]);
@@ -412,6 +449,8 @@ export class CastleView {
     this.stamp();
   }
   dispose() {
+    this.slate?.dispose();
+    for (const part of this.falling.values()) part.dispose();
     for (const part of this.skins.values()) part.dispose();
     this.intact.dispose();
     this.radial.dispose();

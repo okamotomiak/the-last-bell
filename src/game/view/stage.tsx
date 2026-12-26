@@ -142,7 +142,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     const village = r?.scenario.village ?? s.village;
     const rain = village ? world.season(village.seed, village.time + (r ? player.cursor / HZ : 0)) : s.weather?.rain ?? 0;
     world.column?.update(r ? Math.max(0, timeOf(Math.min(player.cursor, r.result?.tick ?? Infinity))) : 0);
-    world.castle?.update(r ? indexOf(r).masonry : [], player.cursor);
+    world.castle?.update(r ? indexOf(r).masonry : [], player.cursor); world.castle?.fall(r, player.cursor);
     world.tracks(r ? indexOf(r).marks : [], player.cursor); world.bare(painter.holes.mouths);
     const yaw = Math.atan2(-w.z, w.x); if (ghostThings.current.of !== live.ghosts) ghostThings.current = { of: live.ghosts, list: live.ghosts.flatMap(x => { const k = x.error ? 2 : 1; return x.piece ? [pieceThing(x.piece, k)] : x.unit ? [unitThing(x.unit, k)] : []; }) };
     if (r) flow(r, player.cursor);

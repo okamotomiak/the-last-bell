@@ -872,7 +872,7 @@ export class Simulation {
     const s = this.s;
     for (const c of this.script) if (c.tick === this.tick) this.command(c.cmd);
     s.impacts.forEach((im, i) => { if (tickOf(im.t - im.flight) === this.tick) this.launch(im, i); });
-    this.realm?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moats.before(); this.moveGates(); if(this.machines.active)this.machines.before(); this.float();
+    this.realm?.before(); this.fortress?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moats.before(); this.moveGates(); if(this.machines.active)this.machines.before(); this.float();
     if(this.fibres.length)this.fibres=this.fibres.filter(f=>bridgeSplit(this,f));
     if (this.cables.size) {
       for(const l of this.links)if(l.cable)flexAnchor(l);
@@ -1013,7 +1013,7 @@ export class Simulation {
       if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
       if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? (sand.blow(b) ? 'Went right through the sand and broke on the ground' : 'Fell and broke on the ground') : sand.wear(f.by) !== undefined ? 'Fell too hard even for the sand' : `Struck by ${label(f.by)}`));
       else if (f && J > lim * 0.45 && f.by !== 'ground' && sand.wear(f.by) === undefined) b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12); // a hard knock that holds still leaves a mark
-      else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; const why = hung ? 'Broke under the weight hanging from it' : `Crushed under sustained load (${label(by)} in contact)`; if (!this.split(b, at, by, F, why) && !b.parent) this.crumble(b, why, by); }); }
+      else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; const why = hung ? 'Broke under the weight hanging from it' : `Crushed under sustained load (${label(by)} in contact)`; if (this.split(b, at, by, F, why)) return; if (b.parent) b.sustain = -3 * HZ; /* a piece too small to break holds on, and is asked again later, not every tick */ else this.crumble(b, why, by); }); }
     }
   }
   private contactAt(x: Body, y: Body | undefined): V3 {
@@ -1156,6 +1156,7 @@ export class Simulation {
   /** Retire the body, spawn two matching halves, carry motion across and move surviving joints to the correct half. */
   split(b: Body, at: V3, by: string, power: number, why: string, buckle = false, kick = 0): boolean {
     if (b.gone) return false;
+    if (this.fortress?.shatter(b)) return true;
     if (b.fitting?.gear?.kind==='bow' || liquid(b.fitting?.gear?.kind)) return this.wreck(b,by,why,power);
     if (bitOf(b.wreckPart)) return false; // broken small enough already
     const ax = grain(b.kind), L = b.dims[ax], p = this.pos(b), q = this.rotation(b), local = rot(qinv(q), sub(at, p))[ax], wood = b.kind === 'log' || b.kind === 'board';

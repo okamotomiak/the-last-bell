@@ -7,6 +7,8 @@ import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
 import { shoulders } from '../src/sim/layout.ts';
 import { SAP } from '../src/sim/sapping.ts';
+import { bays } from '../src/sim/masonry.ts';
+import { stones as masonryStones } from '../src/sim/ashlar.ts';
 
 const wall = (rows = 4) => D('timber', stones(rows, 0), 'mortar') as Blueprint;
 /** Rock on both sides, so that the wall closes the way. */
@@ -109,5 +111,18 @@ test('at a castle of cut stone they go for the walls, each at another place, and
     let way = false; for (let i = 0; i < 4500 && !way; i++) { s.step(); s.drain(); way = s.units.saps.list.length > 0 && s.units.saps.list.every(h => h.done) && men.some(u => s.units.war.reach(u)); }
     const L = s.units.saps.list; assert.equal(L.length, 4); for (const h of L) { assert.match(s.fortress!.kind(h.what) ?? h.what, /^(wall|parapet)$/); for (const o of L) assert.ok(o === h || Math.hypot(o.to[0] - h.to[0], o.to[2] - h.to[2]) > 3, 'two at one place'); }
     assert.ok(way, 'the walls went down and there is still no way in'); assert.ok(s.bodies.some(b => /^gate-/.test(b.id) && !b.gone), 'the gates went too');
+  } finally { s.free(); }
+});
+test('a tower with its foot dug away goes over, roof, crew and all, and one that keeps enough of it stands', async () => {
+  const { FORTS } = await import('../src/sim/challenges/castles.ts'), { Simulation } = await import('../src/sim/sim.ts'), { RAPIER } = await import('./lab.ts');
+  const sc = { ...structuredClone(FORTS.frost), duration: 200 } as Scenario, bp = structuredClone(sc.starter); bp.units = []; const s = new Simulation(RAPIER, bp, sc);
+  try {
+    const at: [number, number, number] = [4.2, 0, .4], id = s.fortress!.footing(at[0], at[2])!, bay = bays(sc).find(b => b.id === id)!;
+    const left = () => s.bodies.filter(b => b.id.startsWith('ashlar-' + bay.index + '-')).length, all = masonryStones(bay).length; assert.equal(s.fortress!.kind(id), 'tower');
+    const man = s.units.recruit('archer', at[0] - .4, at[2]); s.step(); man.b.rb.setTranslation({ x: at[0] - .4, y: bay.crown + 1, z: at[2] }, true); for (let i = 0; i < 60; i++) s.step(); assert.ok(s.units.feet(man) > bay.crown - .5, `he is not on the tower, ${s.units.feet(man)}`);
+    s.fortress!.undermine([at[0] - 3, 0, at[2]], .9, 'sapper-1'); assert.ok(left() < all / 4, 'a nibble at the edge brought it down'); assert.ok(!s.bodies.some(b => b.id.startsWith('roof-')));
+    s.fortress!.undermine([at[0] - .6, 0, at[2] - .1], 1.25, 'sapper-1'); assert.ok(left() > all * .8, `${left()} of ${all} stones came loose`); assert.ok(s.bodies.some(b => b.id === 'roof-' + bay.index && !b.gone), 'its roof stays in the air');
+    for (let i = 0; i < 420; i++) s.step(); assert.ok(!s.bodies.some(b => b.id.startsWith('roof-') && !b.gone), 'the roof is still whole'); assert.ok(man.b.gone || s.units.feet(man) < 2.5, 'he is still up there');
+    const high = Math.max(...s.bodies.filter(b => !b.gone && b.parent === id).map(b => s.pos(b)[1])); assert.ok(high < bay.crown / 2, `stones hang ${high.toFixed(1)} m up`);
   } finally { s.free(); }
 });

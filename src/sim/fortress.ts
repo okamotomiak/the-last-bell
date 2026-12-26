@@ -2,9 +2,9 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Box, V3 } from './model.ts';
 import type { Solid } from './nav.ts';
 import type { Body, RB, Simulation } from './sim.ts';
-import { bays, permanent, remaining, top, type Bay } from './masonry.ts';
+import { bays, permanent, remaining, roofOf, top, type Bay, type MasonryState } from './masonry.ts';
 import { Stonework } from './stonework.ts';
-import { hash, v } from './math.ts';
+import { hash, rot, v } from './math.ts';
 
 interface Section extends Bay {
   stones?: Stonework; height: number; wear: number; solids: Solid[]; colliders: RAPIER.Collider[];
@@ -21,6 +21,10 @@ export class Fortress {
   private byHandle = new Map<number, Section>();
   private rubble: Body[] = [];
   private serial = 0;
+  /** the towers whose stones have not come to rest yet */
+  private falls: { until: number; settle(): void }[] = [];
+  /** the roofs that are on their way down */
+  private roofs: { b: Body; since: number }[] = [];
 
   constructor(S: Simulation, ground: RB) {
     this.S = S;
@@ -116,33 +120,7 @@ export class Fortress {
     if (b.stones) {
       const S = this.S,
         change = b.stones.strike(S, b, handle, p, j, by);
-      if (!change) return;
-      const { state, released } = change;
-      b.wear = state.wear;
-      b.height = state.height;
-      const count = released.length;
-      const line = !count ? ' mortar cracked' : count === 1 ? ' lost a stone' : ' lost ' + count + ' stones';
-      S.emit(count ? 'fracture' : 'strain', b.id, name[b.kind] + line, p, { power: j, other: by, masonry: state });
-      if (!count) return;
-      for (const o of released) this.byHandle.delete(o.col.handle);
-      b.solids = b.stones.solids();
-      if (state.roofLost) {
-        for (const col of b.colliders) {
-          this.byHandle.delete(col.handle);
-          S.w.removeCollider(col, true);
-        }
-        b.colliders = [];
-      }
-      for (const o of this.sections)
-        if (o.height > o.base && o.supports.includes(b.index)) {
-          const seats = b.stones.blocks.filter((q) =>
-            o.kind === 'spire'
-              ? q.c[1] > b.crown - 0.65
-              : Math.abs(q.c[1] - o.base) < 0.7 && Math.abs(q.c[0] - o.boxes[0].c[0]) < o.boxes[0].h[0] + 0.8,
-          );
-          if (seats.length && seats.filter((q) => q.loose).length >= seats.length * 0.5) this.collapse(o, o.boxes[0].c, 0, b.id);
-        }
-      this.nav();
+      if (change) this.lost(b, change, p, j, by);
       return;
     }
     if (b.height <= b.base || (p[1] > b.height + 0.8 && b.height < b.crown)) return;
@@ -158,6 +136,35 @@ export class Fortress {
     }
     // Only auxiliary structures (stairs, houses, arches and spires) use a single piece.
     this.collapse(b, p, j, by);
+    this.nav();
+  }
+  /** What a blow or a pit has done to a section of single stones: told, taken off the map, and passed on to what rested on it. */
+  private lost(b: Section, { state, released }: { state: MasonryState; released: { col: RAPIER.Collider }[] }, p: V3, j: number, by: string, falls?: Box) {
+    const S = this.S;
+    b.wear = state.wear;
+    b.height = state.height;
+    const count = released.length;
+    const line = falls ? ' toppled' : !count ? ' mortar cracked' : count === 1 ? ' lost a stone' : ' lost ' + count + ' stones';
+    S.emit(count ? 'fracture' : 'strain', b.id, name[b.kind] + line, p, { power: j, other: by, masonry: falls ? { ...state, fallen: falls } : state });
+    if (!count) return;
+    for (const o of released) this.byHandle.delete(o.col.handle);
+    b.solids = b.stones!.solids();
+    if (state.roofLost) {
+      for (const col of b.colliders) {
+        this.byHandle.delete(col.handle);
+        S.w.removeCollider(col, true);
+      }
+      b.colliders = [];
+    }
+    for (const o of this.sections)
+      if (o.height > o.base && o.supports.includes(b.index)) {
+        const seats = b.stones!.blocks.filter((q) =>
+          o.kind === 'spire'
+            ? q.c[1] > b.crown - 0.65
+            : Math.abs(q.c[1] - o.base) < 0.7 && Math.abs(q.c[0] - o.boxes[0].c[0]) < o.boxes[0].h[0] + 0.8,
+        );
+        if (seats.length && seats.filter((q) => q.loose).length >= seats.length * 0.5) this.collapse(o, o.boxes[0].c, 0, b.id);
+      }
     this.nav();
   }
   private collapse(b: Section, p: V3, j: number, by: string) {
@@ -221,7 +228,55 @@ export class Fortress {
       }
       const beds = b.stones?.blocks.filter((o) => !o.loose && o.c[1] - o.dims[1] / 2 < p[1] + 0.5 && Math.hypot(o.c[0] - p[0], o.c[2] - p[2]) < wide + Math.max(o.dims[0], o.dims[2]) / 2) ?? [];
       for (const o of beds) if (!o.loose) this.strike(b, o.c, 1700, by, o.col.handle);
+      const way = b.kind === 'tower' && beds.length ? b.stones!.leans(b) : null;
+      if (way) this.topple(b, way, p, by);
     }
+  }
+  /** A tower with too little foot left goes over, roof and all. */
+  private topple(b: Section, way: V3, p: V3, by: string) {
+    const S = this.S, t = b.boxes[0], [x, , z] = t.c, a = t.h[0], up = b.crown - b.base;
+    const whole = !b.stones!.roofLost && !!t.roof;
+    const fall = b.stones!.topple(S, b, way);
+    this.falls.push({ until: S.tick + 180, settle: fall.settle });
+    this.lost(b, fall, p, 0, by, { as: 'tower', roof: t.roof, c: [x, b.base + up / 2, z], h: [a, up / 2, a] });
+    if (!whole) return;
+    const { r, h } = roofOf(a, S.s.land), at: V3 = [x, b.crown + 1.84 + h / 2, z];
+    const roof = S.make('roof-' + b.index, b.id, 'stone', [2 * r, h, 2 * r], at, [0, 0, 0, 1], false, { shape: S.R.ColliderDesc.cone(h / 2, r).setDensity(160).setFriction(0.6) });
+    roof.shifted = true;
+    roof.rb.setLinvel(v([way[0] * 0.42 * (at[1] - b.base), 0, way[2] * 0.42 * (at[1] - b.base)]), true);
+    roof.rb.setAngvel(v([way[2] * 0.42, 0, -way[0] * 0.42]), true);
+    this.roofs.push({ b: roof, since: S.tick });
+  }
+  /** A roof on its way down breaks up where it lands, or once it has come to rest on something. */
+  before() {
+    const S = this.S;
+    for (const o of this.falls) if (S.tick >= o.until) o.settle();
+    this.falls = this.falls.filter((o) => S.tick < o.until);
+    for (const { b, since } of [...this.roofs]) {
+      const age = S.tick - since, l = b.rb.linvel(), p = S.pos(b), [w, h] = b.dims, up = rot(S.rotation(b), [0, 1, 0])[1];
+      const low = p[1] - Math.max((Math.abs(up) * h) / 2, (up * h) / 2 + (Math.sqrt(Math.max(0, 1 - up * up)) * w) / 2);
+      if (b.gone || age >= 300 || low < S.floor(p[0], p[2], 0) + 0.5 || (age > 90 && Math.hypot(l.x, l.y, l.z) < 0.8)) this.shatter(b);
+    }
+  }
+  /** Breaks a fallen roof into slabs. False if this is not one. */
+  shatter(b: Body): boolean {
+    const S = this.S, at = this.roofs.findIndex((o) => o.b === b);
+    if (at < 0) return false;
+    this.roofs.splice(at, 1);
+    if (b.gone) return true;
+    const p = S.pos(b), q = S.rotation(b), l = b.rb.linvel(), [w, h] = b.dims;
+    S.emit('fracture', b.id, 'The roof broke up', p, { other: b.parent ?? undefined, inferred: 'It fell with its tower' });
+    S.remove(b);
+    for (let i = 0; i < 8; i++) {
+      const id = ++this.serial, turn = (i * Math.PI) / 4, y = (i % 2 ? 0.05 : -0.3) * h, r = (w / 2) * (0.5 - y / h) * 0.7;
+      const off = rot(q, [Math.sin(turn) * r, y, Math.cos(turn) * r]);
+      const slab = S.make('rubble-' + id, b.parent, 'stone', [0.75 + 0.3 * S.rand(id, 1), 0.16, 0.6 + 0.3 * S.rand(id, 2)], [p[0] + off[0], Math.max(0.3, p[1] + off[1]), p[2] + off[2]], q, false, { wear: 0.6 });
+      slab.shifted = true;
+      slab.rb.setLinvel(v([l.x * 0.4 + off[0], Math.max(-3, l.y * 0.3), l.z * 0.4 + off[2]]), true);
+      this.rubble.push(slab);
+      if (this.rubble.length > 64) S.remove(this.rubble.shift()!);
+    }
+    return true;
   }
 
   targets(from: V3, deep: boolean) {

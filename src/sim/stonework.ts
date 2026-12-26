@@ -6,6 +6,9 @@ import type { V3 } from './model.ts';
 import type { Solid } from './nav.ts';
 import type { RB, Simulation } from './sim.ts';
 
+/** How well the stones of a falling tower hold on to anything, until they lie. */
+const SLIP = 0.12;
+
 interface Block extends Ashlar {
   rb: RB;
   col: RAPIER.Collider;
@@ -164,6 +167,43 @@ export class Stonework {
       const at = add(o.c, mul(arm, k));
       o.rb.applyImpulseAtPoint(v(mul(dir, (direction * power * 0.72 * weight(o)) / total)), v(at), true);
     }
+    return { state: this.state(b), released };
+  }
+  /** Whether what is left of the foot of a tower no longer holds the middle of it: the way it will go over, if so. */
+  leans(b: Bay): V3 | null {
+    const [x, , z] = b.boxes[0].c, foot = this.blocks.filter((o) => o.role === 'ring' && !o.bearing.length), stand = foot.filter((o) => !o.loose);
+    if (!foot.length || stand.length === foot.length) return null;
+    const around = stand.map((o) => Math.atan2(o.c[0] - x, o.c[2] - z)).sort((p, q) => p - q);
+    // it stands as long as no side of it as wide as half the ring is without a stone
+    let wide = 0, way = 0;
+    around.forEach((a, i) => {
+      const next = i + 1 < around.length ? around[i + 1] : around[0] + 2 * Math.PI;
+      if (next - a > wide) { wide = next - a; way = (a + next) / 2; }
+    });
+    if (!around.length) return [0, 0, 0];
+    return wide > Math.PI ? [Math.sin(way), 0, Math.cos(way)] : null;
+  }
+  /** The whole tower goes over, away from the stones of the foot that still stand. Those stay as a stump. */
+  topple(S: Simulation, b: Bay, way: V3) {
+    const [x, , z] = b.boxes[0].c, a = b.boxes[0].h[0], released: Block[] = [], held: (() => void)[] = [], stump = b.base + 1.3, spin = 0.42;
+    for (const o of this.blocks) {
+      if (o.loose || (o.c[1] < stump && Math.hypot(...way))) continue;
+      o.loose = true; released.push(o);
+      o.col.setShape(shapeOf(S.R, o, joint).shape);
+      S.freeStone(o.rb, o.col, 'ashlar-' + b.index + '-' + o.key, b.id, o.dims.map((d) => d - joint) as V3, Math.min(0.75, o.wear), o.role === 'ring');
+      // it turns as one piece about its far edge to begin with, and comes apart on the way down
+      const up = o.c[1] - b.base, ahead = (o.c[0] - x) * way[0] + (o.c[2] - z) * way[2] + a;
+      o.rb.setLinvel(v([way[0] * spin * up, -spin * ahead * Math.hypot(...way), way[2] * spin * up]), true);
+      o.rb.setAngvel(v([way[2] * spin, 0, -way[0] * spin]), true);
+      // the mortar is dust now: between two walls they would jam and stay up as a column otherwise
+      const grip = o.col.friction(), rule = o.col.frictionCombineRule();
+      o.col.setFriction(SLIP); o.col.setFrictionCombineRule(S.R.CoefficientCombineRule.Min);
+      held.push(() => { if (o.col.isValid()) { o.col.setFriction(grip); o.col.setFrictionCombineRule(rule); } });
+    }
+    if (b.boxes[0].roof) this.roofLost = true;
+    return { state: this.state(b), released, settle: () => held.forEach((f) => f()) };
+  }
+  private state(b: Bay): MasonryState {
     const loose: number[] = [],
       cracked: [number, number][] = [];
     let height = b.base;
@@ -179,7 +219,6 @@ export class Stonework {
       if (rim.filter((o) => o.loose).length > rim.length * 0.4) this.roofLost = true;
     }
     const wear = clamp(loose.length / this.blocks.length + Math.max(0, ...cracked.map((c) => c[1])) * 0.35, 0, 1);
-    const state: MasonryState = { index: b.index, height, wear, loose, cracked, roofLost: this.roofLost };
-    return { state, released };
+    return { index: b.index, height, wear, loose, cracked, roofLost: this.roofLost };
   }
 }
