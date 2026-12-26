@@ -10,6 +10,7 @@ import { goalOf, shortOf, TELLING, type Goal } from './goals.ts';
 import { PinLoad } from './pinLoad.ts';
 import { catchDeck } from './deadfall.ts';
 import { cableFor, solveCables, type Cable } from './cablePhysics.ts';
+import { isJoin, joined } from './ropeJoins.ts';
 import { suspend, linesFor, retainerFor } from './suspension.ts';
 import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
@@ -28,7 +29,7 @@ import { call } from './saddle.ts';
 import { Units } from './units.ts';
 import { Engines } from './engines.ts';
 import {Mechanisms} from './mechanisms.ts';
-import {weightOfGear,triggers,movingGear,liquid} from './fittings.ts';
+import {weightOfGear,triggers,movingGear,liquid,ring} from './fittings.ts';
 import { Rigging } from './rigging.ts';
 import { Traps } from './traps.ts';
 import { Fire } from './fire.ts';
@@ -280,7 +281,7 @@ export class Simulation {
     const S = SPEC[p.kind], q = pieceQ(p), at: V3 = [p.x, p.y, p.z], o: MakeOptions = { type: p.kind, wear: p.wear };
     if(p.gear){
       const kind=p.gear.kind,d=sizeOf(p),mass=weightOfGear(p);
-      const sensor=triggers(kind),fluid=liquid(kind);
+      const sensor=triggers(kind)||ring(kind),fluid=liquid(kind);
       const shape=fluid?this.R.ColliderDesc.cylinder(d[1]/2,d[0]/2).setFriction(.76):this.R.ColliderDesc.cuboid(d[0]/2,d[1]/2,d[2]/2).setSensor(sensor);
       // Wheels are guided by the rail joint. Leave a little clearance at
       // ground level so deck grip doesn't also act as a brake on the wheels.
@@ -290,8 +291,10 @@ export class Simulation {
         (shape.shape as RAPIER.Cuboid).halfExtents.y-=clearance/2;
       }
       const b=this.make(p.id,null,sensor?'trap':movingGear(kind)?'gate':'board',d,at,q,false,
-        {...o,mode:fluid?'dynamic':'kinematic',shape:shape.setMass(mass),mass,fitting:p});
-      this.machines.mount(p,b);
+        {...o,mode:fluid||ring(kind)?'dynamic':'kinematic',shape:shape.setMass(mass),mass,fitting:p});
+      // It carries its ropes and nothing else, so it needs no mechanism.
+      if(ring(kind))b.rb.lockRotations(true,true);
+      else this.machines.mount(p,b);
       return b;
     }
     if (p.cargo) {
@@ -630,6 +633,8 @@ export class Simulation {
   }
   private detach(l: Link) {
     if (l.cable) this.cables.delete(l.cable);
+    // A rope join with nothing left to hold it is gone too.
+    for (const b of [l.a, l.b]) if (isJoin(b) && !b.gone) this.later(() => { if (!b.gone && !this.links.some(k => k.a === b || k.b === b || k.cable?.guides.some(g => g.body === b))) this.remove(b); });
     // Releasing a deck clears every rope in this step, leaving only the
     // independent chute pivots. A broken anchor may already be gone.
     if (l.retainer?.joints) {
@@ -640,7 +645,8 @@ export class Simulation {
     if (l.cable) {
       this.cables.add(l.cable);
       // A redirect has one shared length, solved before each world step.
-      if (l.cable.via) return;
+      // Lines that meet at a rope join are solved there too.
+      if (l.cable.via || joined(l.cable)) return;
       const rope = this.R.JointData.rope(l.cable.length, v(l.pa), v(l.pb));
       l.joint = this.w.createImpulseJoint(rope, l.cable.b.body.rb, l.cable.a.body.rb, true);
       return;

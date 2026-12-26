@@ -22,7 +22,7 @@ import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
 import { weight } from '../guide/entries.ts';
-import { knots, rehang, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
+import { isJoin, knots, rehang, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
 import { Icon } from './icons.tsx';
 import { toolHelp } from './designHints.ts';
 import { jointHelp, jointHint, jointOptions, jointValue } from './jointHelp.ts';
@@ -436,6 +436,7 @@ function GearSettings({ p, update, braked }: { p: Piece; update: (gear: Gear) =>
     trip: 'A raider crossing this span pulls every connected cord.',
     lever: 'Call a guard or mason to pull this lever during a raid.',
     contact: 'The first moving gate or cart to touch this switch pulls the cord.',
+    ring: 'Ropes tied here share the load. A stretch that holds up several of them carries all of their weight.',
     dog: 'Fast bite · 3 health. Alone it bites either side or runs away. Two or more together hunt as a pack and spare your people.',
     bear: 'Heavy swipe · 9 health. Pen it behind a gate. It attacks either side or flees if nobody is in reach.',
     alarm: 'Connect a trigger to ring the bell and raise its flag.',
@@ -815,11 +816,12 @@ export function Selection({
   const contacts = joints(bp).filter((j) => j.a === p.id || j.b === p.id);
   const update = (g?: Gear) => edit(configureGear(bp, p, g), p.id);
   const move = (next: Piece) => apply(turnPart(bp, next), p.id);
+  const nameOf = (id: string) => { const q = bp.pieces.find((q) => q.id === id); return isJoin(q) ? pieceLabel(id, q) : label(id); };
   const ties = bp.fastenings.filter((f) => f.cable && knots(f).some((k) => k.id === p.id));
   return (
     <div className="bench-stack">
       <b>
-        {label(p.id)} · {p.tree ? 'Rooted' : (p.kind === 'gate' || p.kind === 'logroll' ? '' : mass(p) + ' kg · ') + pieceCost(p) + ' credits'}
+        {isJoin(p) ? pieceLabel(p.id, p) : label(p.id)} · {p.tree ? 'Rooted' : (p.kind === 'gate' || p.kind === 'logroll' ? '' : mass(p) + ' kg · ') + pieceCost(p) + ' credits'}
       </b>
       {!film && (
         <>
@@ -827,9 +829,9 @@ export function Selection({
             <button className="btn" aria-pressed={multi} onClick={() => addMore(!multi)}>
               {ids.length > 1 ? ids.length + ' selected' : 'Select several'}
             </button>
-            <button className="btn" onClick={reflect}>
+            {!isJoin(p) && <button className="btn" onClick={reflect}>
               Mirror
-            </button>
+            </button>}
           </div>
           {ids.length > 1 && <small>Move together. Size edits apply to matching parts.</small>}
           {p.gear && triggers(p.gear.kind) && <SignalSettings {...{ p, bp, activate, update, area }} />}
@@ -849,7 +851,7 @@ export function Selection({
               Return to panel
             </button>
           )}
-          <Dimensions p={p} change={(i, n) => apply(resizeParts(bp, ids, i, n), p.id)} />
+          {!isJoin(p) && <Dimensions p={p} change={(i, n) => apply(resizeParts(bp, ids, i, n), p.id)} />}
           {p.kind === 'plank' && !p.gear && <DeckSides p={p} set={(rim) => apply(raiseSides(bp, ids, rim), p.id)} />}
           {canRound(p) && !p.gear && <StoneShape round={!!p.round} set={(round) => apply(dressStones(bp, ids, round), p.id)} />}
           {(['x', 'y', 'z'] as const).map((key, i) =>
@@ -869,7 +871,7 @@ export function Selection({
               />
             ),
           )}
-          {!p.tree && (
+          {!p.tree && !isJoin(p) && (
             <NumberStep
               label="Turn"
               value={p.yaw}
@@ -932,13 +934,13 @@ export function Selection({
           {ties.map((f) => (
             <button key={f.id} className="btn" onClick={() => activate('select', f.id)}>
               {f.rig?.wire ? 'Linked ' : ''}
-              {f.cable?.material === 'chain' ? 'Chain' : 'Rope'} · {label(p.id === f.a ? f.b : f.a)}
+              {f.cable?.material === 'chain' ? 'Chain' : 'Rope'} · {nameOf(p.id === f.a ? f.b : f.a)}
             </button>
           ))}
           <div className="bench-row">
-            <button className="btn" onClick={() => copy(p)}>
+            {!isJoin(p) && <button className="btn" onClick={() => copy(p)}>
               Copy
-            </button>
+            </button>}
             <button className="btn" onClick={() => remove(p.id)}>
               Remove
             </button>

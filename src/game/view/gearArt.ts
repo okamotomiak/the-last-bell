@@ -92,6 +92,10 @@ export const hardware = () => ({
     k.cloth(0.72, 0.435, { at: [0, 0.14, 0], s: 'wool', c: C.ember }, 'tail', 0.7);
     k.cloth(0.69, 0.062, { at: [0, 0.14, 0.008], s: 'wool', c: C.cutWood }, 'tail', 0.7);
   }, true),
+  // The iron ring that ropes are tied to when they meet in the air.
+  ring: batch((k) => {
+    for (const r of [[0, 0, 0], [0, H, 0], [H, 0, 0]] as V3[]) k.geo(new T.TorusGeometry(0.085, 0.024, 6, 14), { ...iron, r });
+  }),
   stave: batch((k) => k.box(0.94, 0.065, 0.27, { ...timber }, 0.008)),
   cask: batch((k) => {
     for (let i = 0; i < 16; i++) {
@@ -209,7 +213,8 @@ export function drawGear(
     span(B.line, V.fromArray(a).applyMatrix4(parent), W.fromArray(c).applyMatrix4(parent), r);
   }
   if (original.inactive) pen.ghost = Math.max(0.55, pen.ghost);
-  if (kind === 'slide' || kind === 'cart') {
+  if (kind === 'ring') B.ring.put(D);
+  else if (kind === 'slide' || kind === 'cart') {
     const cart = kind === 'cart',
       gap = cart ? Math.min(0.29, h * 0.23) : 0;
     if (flatbed(g)) {

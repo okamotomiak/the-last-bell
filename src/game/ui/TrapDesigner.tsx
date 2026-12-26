@@ -18,7 +18,7 @@ import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
 import { testLimit, type Opponent } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
 import { removePiece } from '../editing.ts';
-import { lengthOf } from '../ropeEditor.ts';
+import { isJoin, lengthOf, tidyJoins, untieJoin } from '../ropeEditor.ts';
 import { alike } from '../groups.ts';
 import { deleteTrapPlan, planIssue, validTrapPlan, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
 
@@ -276,12 +276,15 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       message('Assembly complete. Select any part to change it, or test your build.');
     }
   }
-  function edit(next: Blueprint | string, id?: string, fromList = false) {
-    if (typeof next === 'string') {
-      warn(next);
+  function edit(change: Blueprint | string, id?: string, fromList = false) {
+    if (typeof change === 'string') {
+      warn(change);
       return false;
     }
     if (testing) return false;
+    const next = change === bp || fromList ? change : tidyJoins(change);
+    // Tidying a rope join can fold the chosen rope into its other half.
+    if (next !== change && ![...next.pieces, ...next.fastenings].some((q) => q.id === id)) id = undefined;
     const outside = next !== bp && !fromList && outsideError(bp, next, yard);
     if (outside) {
       warn(outside);
@@ -298,8 +301,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       id &&
       bp.pieces.some((p) => p.id === id) &&
       bp.fastenings.some((f) => !f.cable && (f.a === id || f.b === id) && !remaining.some((n) => n.id === f.id));
-    if (next.pieces.some((p) => p.gear?.cords?.length)) next = { ...next, pieces: pruneCords(next.pieces, next.fastenings) };
-    set({ bp: next, progress: fromList ? progress + 1 : 0, selected: id, group: id && ids.includes(id) ? ids : undefined });
+    const tidy = next.pieces.some((p) => p.gear?.cords?.length) ? { ...next, pieces: pruneCords(next.pieces, next.fastenings) } : next;
+    set({ bp: tidy, progress: fromList ? progress + 1 : 0, selected: id, group: id && ids.includes(id) ? ids : undefined });
     markLimit(undefined);
     reflectAt(undefined);
     if (freed) warn('A joint came loose. Use Join to fasten touching parts again, or Undo.');
@@ -334,13 +337,14 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     message('');
   }
   function remove(id: string) {
-    if (bp.pieces.some((p) => p.id === id)) edit((ids.includes(id) ? ids : [id]).reduce((draft, k) => removePiece(k)(draft), bp));
+    if (bp.pieces.some((p) => p.id === id)) edit((ids.includes(id) ? ids : [id]).reduce((draft, k) => isJoin(draft.pieces.find((p) => p.id === k)) ? untieJoin(draft, k) : removePiece(k)(draft), bp));
     else edit({ ...bp, fastenings: bp.fastenings.filter((f) => f.id !== id) });
     setPending({});
     if (tool !== 'erase') pick('select');
     inspect(false);
   }
   function copy(p: Piece) {
+    if (p.gear?.kind === 'ring') return warn('Tie a rope to another rope to make a join.');
     const k = p.gear?.kind ?? (p.tree ? 'tree' : p.sawn ? 'sawn' : (p.kind as Stock));
     activate(k);
     configure({

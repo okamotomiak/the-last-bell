@@ -14,7 +14,7 @@ import { sizeOf, runError, type Blueprint, type Piece } from '../src/sim/model.t
 import { type Fitting, type Gear, cordId, weightOfGear } from '../src/sim/fittings.ts';
 import { testBuild } from '../src/sim/stress.ts';
 await R.init();
-function part(bp: Blueprint, k: Fitting, x: number, z: number, opt: Partial<Gear> = {}, y?: number) {
+function part(bp: Blueprint, k: Exclude<Fitting, 'ring'>, x: number, z: number, opt: Partial<Gear> = {}, y?: number) {
   const p = stock(bp, k);
   Object.assign(p.gear!, opt);
   Object.assign(p, { x, z, y: y ?? sizeOf(p)[1] / 2 });
