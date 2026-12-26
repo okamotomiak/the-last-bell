@@ -99,7 +99,7 @@ function Tile({ t, L, call }: { t: Tool; L: Ledger; /** the first steps ask for 
 }
 /** What it costs to mend everything that is worn, read off the recording. */
 function mending(r: Recording, L: Ledger, only?: string): Price {
-  let p: Price = {}; for (const b of r.bodies) { if (!b || L.repairs?.[b.id] || isWreck(b.id) || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) { const cut=r.blueprint.pieces.find(part=>part.id===b.id && part.cut); p = add(p, cut ? priceOf({pieces:[cut]}) : PRICE[b.type], wear * 0.6 * (!cut && b.type === 'post' ? postShare(b.dims[1]) : 1)); } } return p;
+  let p: Price = {}; for (const b of r.bodies) { if (!b || L.repairs?.[b.id] || isWreck(b.id) || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap' && b.type !== 'sand') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) { const cut=r.blueprint.pieces.find(part=>part.id===b.id && part.cut); p = add(p, cut ? priceOf({pieces:[cut]}) : PRICE[b.type], wear * 0.6 * (!cut && b.type === 'post' ? postShare(b.dims[1]) : 1)); } } return p;
 }
 export function LongDock() {
   const drawing = useDrawing();
