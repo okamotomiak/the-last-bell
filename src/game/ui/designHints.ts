@@ -2,7 +2,6 @@ import type { Tool } from './DesignBoard.tsx';
 
 export const toolHelp: Record<Tool, string> = {
   post: 'Stand a support upright. Fix its foot to the ground and add braces if it starts to bend.',
-  tree: 'A rooted anchor for ropes. Unlike a post, it stays still under load.',
   beam: 'Round timber rolls downhill. Hang it from two lines for a swinging log.',
   sawn: 'Flat timber stays put more readily than a round log. Lay it across posts to carry a load.',
   brace: 'Pick two supports, or a support and the ground. The diagonal brace fits between them and fastens both ends.',
@@ -118,7 +117,7 @@ const buttons: Record<string, string> = {
   Cut: 'Pause, then choose a rope or tripwire to cut in this test.',
   Restart: 'Run the same test again from the starting positions.',
   'Parts & tools': 'Browse building materials, mechanisms and connection tools.',
-  Materials: 'Choose timber, stone, platforms or a rooted tree.',
+  Materials: 'Choose timber, stone or platforms.',
   Mechanisms: 'Choose triggers, devices or wild animals. Connect a cord to the gate to release animals.',
   Inspect: 'Pick a part or line to see how it works and change its settings.',
   Adjust: 'Edit the size, position and connections of the selected part.',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RAPIER } from './lab.ts';
-import { blank, half, openDesign, stock, designPlan, bench } from '../src/game/designer.ts';
+import { blank, half, openDesign, stock, designPlan, bench, parts } from '../src/game/designer.ts';
 import { brushPart, tiltPart, turnPart } from '../src/game/workshopEdits.ts';
 import { bridgeHoist, counterweightBridge } from '../src/game/hoist.ts';
 import { yardFit } from '../src/game/designYard.ts';
@@ -28,10 +28,21 @@ test('Tilt seats solid stock, round trips through saved plans, and leaves dedica
     assert.ok(tiltPart(bp,p,181).reason);
   }
   for(const kind of ['tree','cart','lever','slide'] as const) {
-    const p = stock(blank(),kind);
+    const p = kind === 'tree' ? {...stock(blank(),'post'),postHeight:undefined,tree:true as const} : stock(blank(),kind);
     assert.equal(canTilt(p),false);
     assert.throws(()=>parseBlueprint({...blank(),pieces:[{...p,roll:35}]},{[bench.id]:bench}));
   }
+});
+
+test('Trees are no longer offered as parts, but older plans that hold one still open unchanged', () => {
+  assert.ok(!(parts as readonly string[]).includes('tree'));
+  const bp = blank();
+  bp.pieces.push({id:'post-1',kind:'post',tree:true,x:0,y:2.4,z:0,yaw:0});
+  const saved = openDesign(designPlan(bp,'Old tree'));
+  if (typeof saved === 'string') assert.fail(saved);
+  assert.equal(saved.pieces[0].tree,true);
+  assert.equal(sizeOf(saved.pieces[0])[1],4.8);
+  assert.equal(saved.pieces[0].y,2.4);
 });
 
 test('stock wall braces keep the original lever arm while custom braces use the actual foot', () => {

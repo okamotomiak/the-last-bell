@@ -33,7 +33,7 @@ import { drawWire, setLine, wireShift, type Knot } from './ropeEditor.ts';
 import type { TrapPlan } from './trapPlans.ts';
 
 import { ring, trestles, fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
-export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
+export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block'] as const;
 export const mechanismParts = ['gate', 'logroll', ...fittingTools] as const;
 export const parts = [...timberParts, ...mechanismParts] as const;
 export type Stock = (typeof parts)[number];
@@ -87,7 +87,7 @@ export function stock(bp: Blueprint, k: Stock, yaw = 0, postHeight = 3.6, roll =
     const piece=withGear(stock(bp,fittings[type].kind,yaw),type);
     return piece;
   }
-  const kind = k === 'tree' ? 'post' : k === 'sawn' ? 'beam' : k as Piece['kind'];
+  const kind = k === 'sawn' ? 'beam' : k as Piece['kind'];
   return {
     id: freshId(kind, bp.pieces),
     kind,
@@ -95,7 +95,7 @@ export function stock(bp: Blueprint, k: Stock, yaw = 0, postHeight = 3.6, roll =
     y: 0,
     z: 0,
     yaw,
-    ...(k === 'sawn' ? {sawn:true, cut:[2.5,.3,.3] as V3} : k === 'tree' ? { tree: true } : k === 'post' ? { postHeight } : k === 'brace' ? { roll } : {}),
+    ...(k === 'sawn' ? {sawn:true, cut:[2.5,.3,.3] as V3} : k === 'post' ? { postHeight } : k === 'brace' ? { roll } : {}),
   };
 }
 

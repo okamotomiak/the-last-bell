@@ -345,7 +345,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   }
   function copy(p: Piece) {
     if (p.gear?.kind === 'ring') return warn('Tie a rope to another rope to make a join.');
-    const k = p.gear?.kind ?? (p.tree ? 'tree' : p.sawn ? 'sawn' : (p.kind as Stock));
+    const k = p.gear?.kind ?? (p.sawn ? 'sawn' : (p.kind as Stock));
     activate(k);
     configure({
       ...brush,
@@ -566,7 +566,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         else if (stock && canTilt(brushPart(bp, brush))) configure({ ...brush, tilt: tilt(brush.tilt ?? 0) });
         else if (!stock && part && canTilt(part)) apply(tiltPart(bp, part, tilt(part.roll ?? 0)), part.id);
       } else if (action === 'remove' && selected) remove(selected);
-      else if (action === 'copy' && part) copy(part);
+      else if (action === 'copy' && part && !part.tree) copy(part);
       else if (action === 'snap') latch(!snap);
       else if (action === 'raise' || action === 'lower') lift((e.shiftKey ? 0.05 : 0.25) * (action === 'raise' ? 1 : -1));
       else if ((e.key === 'Enter' && onControl(e.target as HTMLElement)) || !commands.current?.(action ?? e.key, e.shiftKey))
