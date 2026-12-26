@@ -18,16 +18,19 @@ import {
   FASTEN_COST, cost,
   pieceCost,pieceQ,pieceLabel,
   sizeOf,
+  inRect,
   isWood,
   knotAt,
   wirePoints,
   type Blueprint,
   type Fastening,
   type Piece,
+  type Rect,
   type V3,
 } from '../../sim/model.ts';
 import {
   bench,
+  blank,
   centre,
   groupAt,
   half,
@@ -36,13 +39,13 @@ import {
   linkWire,
   locate,
   parts,
+  room,
   round,
   scoutError,
   setPart,
   type Stock,
 } from '../designer.ts';
 import { addPulley, connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
-import { bench as stressSite } from '../designer.ts';
 import { BenchHelp } from './BenchHelp.tsx';
 import { jointHelp, jointHint, jointValue, jointOptions } from './jointHelp.ts';
 import { StressScale } from './Ropes.tsx';
@@ -52,7 +55,7 @@ import type { StressMode } from '../stressRead.ts';
 import type { Stress } from '../../sim/stress.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import type { Yard, Centre } from '../designYard.ts';
-import { clearStart, landAt, landUnder, testSite, yardFit } from '../designYard.ts';
+import { buildArea, clearStart, landAt, landUnder, outsideError, testSite, yardFit } from '../designYard.ts';
 import { DesignScene, YardLayer, linesAt, type Film } from './DesignScene.tsx';
 import {
   drawingSpace,
@@ -145,26 +148,26 @@ type Drag = {
 const fixed = (n: number) => (Math.abs(n) < 0.005 ? '0' : Number(n.toFixed(2)).toString());
 const line = (a: XY, b: XY) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
 const dots = (a: XY[]) => a.map((p) => p.x + ',' + p.y).join(' ');
-function Grid({ space, view, plane }: { space: Space; view: Viewpoint; plane: number }) {
+function Grid({ space, view, plane, area }: { space: Space; view: Viewpoint; plane: number; area: Rect }) {
   const lines = [],
     s = space.screen,
     side = view === 'Side',
     flat = space.axis === 1;
-  const x = side ? 7 : 10,
-    y = flat ? 7 : Math.max(8, Math.ceil(space.world({ x: 0, y: 0 }, plane)[1]));
-  const bottom = flat ? -7 : Math.max(0, Math.floor(space.world({ x: 0, y: space.h }, plane)[1]) - 1);
+  const [left, right] = side ? [area.z0, area.z1] : [area.x0, area.x1];
+  const y = flat ? area.z1 : Math.max(8, Math.ceil(space.world({ x: 0, y: 0 }, plane)[1]));
+  const bottom = flat ? area.z0 : Math.max(0, Math.floor(space.world({ x: 0, y: space.h }, plane)[1]) - 1);
   const to = (u: number, v: number) => s(flat ? [u, 0, v] : side ? [plane, v, u] : [u, v, plane]);
   const stride = Math.max(1, Math.ceil((y - bottom) / 35));
   const step = space.scale > 58 ? 1 : space.scale > 28 ? 2 : 4;
-  const start = Math.floor(bottom / stride) * stride;
-  for (let i = -x * 4; i <= x * 4; i += step)
+  const start = flat ? Math.ceil(bottom * 4 / step) * step / 4 : Math.floor(bottom / stride) * stride;
+  for (let i = Math.ceil(left * 4 / step) * step; i <= right * 4; i += step)
     lines.push(
-      <line key={'x' + i} {...line(to(i / 4, flat ? -y : 0), to(i / 4, y))} className={i % 4 ? 'fine' : i ? 'major' : 'axis'} />,
+      <line key={'x' + i} {...line(to(i / 4, flat ? bottom : 0), to(i / 4, y))} className={i % 4 ? 'fine' : i ? 'major' : 'axis'} />,
     );
   for (let j = start * 4; j <= y * 4 && j + step * stride > j; j += step * stride)
-    lines.push(<line key={'y' + j} {...line(to(-x, j / 4), to(x, j / 4))} className={j % 4 ? 'fine' : j ? 'major' : 'axis'} />);
+    lines.push(<line key={'y' + j} {...line(to(left, j / 4), to(right, j / 4))} className={j % 4 ? 'fine' : j ? 'major' : 'axis'} />);
   if (view !== 'Angle')
-    for (let i = -x; i <= x; i++) {
+    for (let i = Math.ceil(left); i <= right; i++) {
       const p = to(i, 0);
       if (i % (space.scale > 42 ? 1 : space.scale >= 16 ? 2 : space.scale >= 8 ? 5 : 10) === 0)
         lines.push(
@@ -227,7 +230,7 @@ export function DesignBoard(props: DesignBoardProps) {
           worker?.terminate();
         };
         worker.onerror = () => warn('Load preview unavailable. Try a test instead.');
-        worker.postMessage({ bp, scenario: stressSite, path: targets ? targets.split('|') : undefined });
+        worker.postMessage({ bp, scenario: outsideError(blank(), bp) ? room : bench, path: targets ? targets.split('|') : undefined });
       } catch {
         warn('Load preview unavailable. Try a test instead.');
       }
@@ -251,6 +254,12 @@ export function DesignBoard(props: DesignBoardProps) {
   const frame = useMemo(() => (site ? drawingSpace(dim.w, dim.h, { ...view, focus: add(view.focus, site.at) }, top) : bench0), [bench0, site]);
   const { world, screen, hit, axis } = frame;
   const yard = props.yard;
+  const area = useMemo(() => buildArea(yard), [yard]);
+  // Refuse an edit that would take a part out of the ground shown here.
+  const kept = <T extends Change>(change: T): T => {
+    const reason = change.reason || change.bp === bp ? undefined : outsideError(bp, change.bp, yard);
+    return reason ? { ...change, bp, reason } : change;
+  };
   const showAll = !!props.pickArea;
   function fitArea() {
     if (!yard) return;
@@ -377,12 +386,13 @@ export function DesignBoard(props: DesignBoardProps) {
   function movePart(g: Drag, pt: XY) {
     const p = g.part!;
     const ids = props.ids.includes(p.id) ? props.ids : [p.id];
-    const change = shiftParts(bp, ids, sub(centre(getPiece(pt, g)!), centre(p)));
+    const change = kept(shiftParts(bp, ids, sub(centre(getPiece(pt, g)!), centre(p))));
     if (!props.autoJoin || !canSnapDrag(g) || change.reason || change.bp === bp) return {...change, marks: []};
     return {...change, ...joinFrame(change.bp, p.id, props.autoJoin)};
   }
   function propose(p: Piece) {
-    const next = setPart(bp, p, brush.foot, props.autoJoin);
+    const set = setPart(bp, p, brush.foot, props.autoJoin);
+    const next = typeof set === 'string' ? set : outsideError(bp, set, yard) ?? set;
     if (!props.autoJoin || typeof next === 'string' || fitting) return {bp: next, marks: []};
     return joinFrame(next, p.id, props.autoJoin);
   }
@@ -407,8 +417,11 @@ export function DesignBoard(props: DesignBoardProps) {
   const moving = drag?.part && cursor && moved && !film ? movePart(drag, cursor) : undefined;
   const chosen = !film && !props.guide && tool === 'select' ? props.ids.map((id) => bp.pieces.find((p) => p.id === id)!).filter(Boolean) : [];
   const hub: V3 | undefined = chosen.length ? (chosen.map(centre).reduce(add).map((n) => n / chosen.length) as V3) : undefined;
-  const shape = (o: Op, at?: XY) => (hub ? working(o, at, { bp, ids: props.ids, hub, space: frame, view: view.view, snap }) : undefined);
-  const doing = useMemo(() => op && shape(op, cursor), [op, cursor, bp, frame, snap]);
+  const shape = (o: Op, at?: XY) => {
+    const result = hub && working(o, at, { bp, ids: props.ids, hub, space: frame, view: view.view, snap });
+    return result && { ...result, change: kept(result.change) };
+  };
+  const doing = useMemo(() => op && shape(op, cursor), [op, cursor, bp, frame, snap, yard]);
   const grips = useMemo(
     () => (hub && !op && !moving ? handles(frame, chosen, hub, props.grips) : []),
     [bp, frame, !!op, !!moving, props.ids.join('|'), props.grips, tool, !!film],
@@ -674,7 +687,7 @@ export function DesignBoard(props: DesignBoardProps) {
     }
     if (tool === 'entry') {
       const at = stake(pt), loc: V3 = [at[0], 0, at[2]];
-      if (Math.abs(loc[0]) > 10 || Math.abs(loc[2]) > 7) return warn('Choose a spot inside the grid.');
+      if (!yard && !inRect(area, loc[0], loc[2], 0.01)) return warn('Choose a spot inside the grid.');
       const spot = yard && clearStart(testSite(bp, yard), loc);
       const issue = yard ? (spot && spot[0] === loc[0] && spot[2] === loc[2] ? null : 'Pick clear ground for the raider. That spot is blocked, raised or in water.') : scoutError(bp, loc);
       if (issue) return warn(issue);
@@ -703,7 +716,7 @@ export function DesignBoard(props: DesignBoardProps) {
       if (!pulled) return;
       const k = near(pt);
       if (!k) return warn('Drop this knot onto a different point on a part.');
-      edit(setLine(bp, bench, rehang(bp, focus.f, g.grip, k)), selected);
+      edit(setLine(bp, room, rehang(bp, focus.f, g.grip, k)), selected);
       return;
     }
     if (g.stake !== undefined && focus?.wire) {
@@ -753,7 +766,7 @@ export function DesignBoard(props: DesignBoardProps) {
     if (tool === 'pulley' && focus) {
       const k = near(pt);
       if (!k) return warn('Choose a point on a support or a moving load.');
-      if (edit(setLine(bp, bench, addPulley(focus.f, k)), selected)) activate('select', selected);
+      if (edit(setLine(bp, room, addPulley(focus.f, k)), selected)) activate('select', selected);
       return;
     }
     if (lineTool) {
@@ -776,7 +789,7 @@ export function DesignBoard(props: DesignBoardProps) {
       }
       const f = connect(bp, a, b);
       f.cable!.material = tool === 'chain' ? 'chain' : 'rope';
-      if (edit(setLine(bp, bench, f), f.id)) setPending({});
+      if (edit(setLine(bp, room, f), f.id)) setPending({});
     }
   }
   const start = pending.stake ?? (wireMode && drag?.wasMoved ? stake(drag.start) : undefined);
@@ -844,7 +857,7 @@ export function DesignBoard(props: DesignBoardProps) {
         }
       >
         {props.yard && <YardLayer space={frame} yard={props.yard}/>}
-        <Grid space={bench0} view={view.view} plane={plane} />
+        <Grid space={bench0} view={view.view} plane={plane} area={area} />
         <DesignScene
           space={frame}
           heat={heat}

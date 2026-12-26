@@ -1,7 +1,7 @@
-import { groundUnder, obb, pieceLabel, surfaceAt, TOUCH, unitError, type Blueprint, type Scenario, type V3 } from '../sim/model.ts';
+import { groundUnder, inRect, obb, pieceLabel, surfaceAt, TOUCH, unitError, zoneError, type Blueprint, type Fastening, type Piece, type Rect, type Scenario, type V3 } from '../sim/model.ts';
 import type { BuildingSupplies } from '../sim/village.ts';
 import { previewTrap, trapFoot } from './trapPlans.ts';
-import { round } from './designer.ts';
+import { bench, round } from './designer.ts';
 
 export type Centre = { x: number; z: number };
 export interface Yard {
@@ -10,6 +10,31 @@ export interface Yard {
   centre: Centre;
   floor: number;
   conflict?: number[];
+}
+
+/** The ground parts may stand on, in the bench's own coordinates: the yard's build area when it is shown, else the open grid. */
+export function buildArea(yard?: Pick<Yard, 'sc' | 'centre'>): Rect {
+  if (!yard) return bench.build;
+  const { sc: { build: b }, centre: c } = yard;
+  return { x0: round(b.x0 - c.x), x1: round(b.x1 - c.x), z0: round(b.z0 - c.z), z1: round(b.z1 - c.z) };
+}
+/** Why an edit takes something out of that ground, or null. What was already outside may still be moved, so it can be brought back. */
+export function outsideError(was: Blueprint, next: Blueprint, yard?: Pick<Yard, 'sc' | 'centre'>): string | null {
+  const area = buildArea(yard), sc = yard?.sc ?? bench, c = yard?.centre ?? { x: 0, z: 0 };
+  const strays = (p: Piece) => zoneError({ ...p, x: p.x + c.x, z: p.z + c.z }, sc);
+  const before = new Map(was.pieces.map((p) => [p.id, p])), ties = new Map(was.fastenings.map((f) => [f.id, f]));
+  for (const p of next.pieces) {
+    const old = before.get(p.id), issue = old === p ? null : strays(p);
+    if (issue && !(old && strays(old))) return issue;
+  }
+  const loose = (f: Fastening | undefined, p: Piece | undefined) => {
+    const w = p && f?.rig?.wire;
+    return !!w && [0, 2].some((i) => !inRect(area, p.x + w[i], p.z + w[i + 1], 0.01));
+  };
+  const now = new Map(next.pieces.map((p) => [p.id, p]));
+  for (const f of next.fastenings)
+    if (loose(f, now.get(f.a)) && !loose(ties.get(f.id), before.get(f.a))) return 'Keep both ends inside the build area';
+  return null;
 }
 
 type Land = { sc: Pick<Scenario, 'terrain'>; centre: Centre; floor: number };

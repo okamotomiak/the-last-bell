@@ -12,11 +12,12 @@ import {
   type Blueprint,
   type Fastening,
   type Piece,
+  type Rect,
   type V3,
 } from '../../sim/model.ts';
 import { canRound, canTilt, RIM, SPEC, spillAngle } from '../../sim/model.ts';
 import { brushPart, dressStones, raiseSides, groundHinged, leanPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
-import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
+import { blank, room, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
@@ -497,7 +498,9 @@ function SignalSettings({
   p,
   update,
   activate,
+  area,
 }: {
+  area: Rect;
   bp: Blueprint;
   p: Piece;
   update: (g: Gear) => void;
@@ -533,8 +536,8 @@ function SignalSettings({
                   key={i}
                   label={['Bend across', 'Bend height', 'Bend depth'][i]}
                   value={round(via[i] + from[i])}
-                  min={[-10, 0.05, -7][i]}
-                  max={[10, Infinity, 7][i]}
+                  min={[Math.min(area.x0, via[0] + from[0]), 0.05, Math.min(area.z0, via[2] + from[2])][i]}
+                  max={[Math.max(area.x1, via[0] + from[0]), Infinity, Math.max(area.z1, via[2] + from[2])][i]}
                   change={(n) => {
                     const next: V3 = [...via];
                     next[i] = round(n - from[i]);
@@ -619,6 +622,8 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
 }
 
 type Inspector = {
+  /** The ground parts may stand on. */
+  area: Rect;
   bp: Blueprint;
   piece?: Piece;
   rope?: Fastening;
@@ -635,6 +640,7 @@ type Inspector = {
   reflect: () => void;
 };
 export function Selection({
+  area,
   bp,
   piece: p,
   rope: f,
@@ -672,7 +678,7 @@ export function Selection({
               ? 'Heavy pull'
               : 'Light pull';
     const c = f.cable;
-    const change = (next: Fastening) => edit(setLine(bp, bench, next), f.id);
+    const change = (next: Fastening) => edit(setLine(bp, room, next), f.id);
     const connected = groupAt(bp, f);
     const path = linePath(f, bp.pieces);
     const ceiling = MAX_SLACK - (f.rig?.payout ?? 0);
@@ -826,7 +832,7 @@ export function Selection({
             </button>
           </div>
           {ids.length > 1 && <small>Move together. Size edits apply to matching parts.</small>}
-          {p.gear && triggers(p.gear.kind) && <SignalSettings {...{ p, bp, activate, update }} />}
+          {p.gear && triggers(p.gear.kind) && <SignalSettings {...{ p, bp, activate, update, area }} />}
           {p.gear && <GearSettings p={p} update={update} braked={cartBrake(p.id, bp.pieces)} />}
           {!p.gear && p.kind === 'merlon' && (
             <div className="bench-row">
@@ -852,8 +858,8 @@ export function Selection({
                 key={key}
                 label={['Across', 'Height', 'Depth'][i]}
                 value={p[key]}
-                min={[-10, half(p)[1], -7][i]}
-                max={[10, Infinity, 7][i]}
+                min={[Math.min(area.x0, p.x), half(p)[1], Math.min(area.z0, p.z)][i]}
+                max={[Math.max(area.x1, p.x), Infinity, Math.max(area.z1, p.z)][i]}
                 step={step}
                 change={(value) => {
                   const d: V3 = [0, 0, 0];

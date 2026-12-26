@@ -29,7 +29,7 @@ import {
 import { add, anglesOf, axisQ, dot, len, mul, qinv, qmul, rot, sub } from '../sim/math.ts';
 import { hingeSeat } from '../sim/hinge.ts';
 import { startHeight, firstRun } from '../sim/rail.ts';
-import { bench, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
+import { room, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
 import { knots, lengthOf, wireShift, type Knot } from './ropeEditor.ts';
 
 type Axis = 0 | 1 | 2;
@@ -204,7 +204,7 @@ export function fitBrace(bp: Blueprint, a: Knot, b: Knot, thickness: number, pre
   if (length < 0.1) return 'Leave more space between the supports.';
   const [x, y, z] = add(A, mul(dir, left + length / 2)).map(round);
   const p: Piece = { ...facing, x, y, z, cut: [round(length), thickness, thickness] };
-  const issue = placementError(p, bp.pieces, bench);
+  const issue = placementError(p, bp.pieces, room);
   if (issue) return issue;
   const touching = contacts([p, ...supports.filter((p): p is Piece => !!p)], []);
   if (![a, b].every((k) => touching.some((c) => pairKey(c.a, c.b) === pairKey(k.id, p.id))))
@@ -373,12 +373,12 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
       f.cable.slack = round(Math.max(0, spare));
       if (!f.cable.slack) delete f.cable.slack;
     }
-    const issue = cableError(f, pieces) || (f.rig && wireError(map.get(f.a)!, bench, f.rig));
+    const issue = cableError(f, pieces) || (f.rig && wireError(map.get(f.a)!, room, f.rig));
     if (issue) return problem(bp, issue, f.id);
   }
   for (const id of moving) {
     const p = map.get(id)!;
-    const issue = placementError(p, pieces, bench);
+    const issue = placementError(p, pieces, room);
     if (issue) return problem(bp, issue, id);
   }
   for (const p of pieces)
@@ -675,14 +675,14 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
   const issue =
     all.length > workLimit
       ? 'The copy would fill the bench.'
-      : copy.map((p) => placementError(p, all, bench)).find(Boolean) ||
+      : copy.map((p) => placementError(p, all, room)).find(Boolean) ||
         links
           .map(
             (f) =>
               f.rig &&
               wireError(
                 copy.find((p) => p.id === f.a)!,
-                bench,
+                room,
                 f.rig,
               ),
           )
@@ -694,7 +694,7 @@ export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint |
   if (gear && tilted(p)) return 'Set Tilt and Lean to 0° before fitting a track.';
   const next = { ...p, gear },
     pieces = bp.pieces.map((q) => (q.id === p.id ? next : q));
-  const why = cordIssue(pieces, bp.fastenings) ?? placementError(next, pieces, bench);
+  const why = cordIssue(pieces, bp.fastenings) ?? placementError(next, pieces, room);
   if (why) return why;
   if (gear?.drop !== undefined && p.gear?.drop !== undefined &&
       (gear.sections!==p.gear.sections || firstRun(gear)!==firstRun(p.gear) ||
@@ -705,7 +705,7 @@ export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint |
           contacts(bp.pieces,[]).some(c=>c.b!=='ground' && (c.a===p.id || c.b===p.id)))
         return 'Unload the cart and free its joints before raising or lowering the start.';
       next.y=round(p.y+lift);
-      const bad=placementError(next,pieces,bench);
+      const bad=placementError(next,pieces,room);
       if(bad) return bad;
     }
     return refitTrack(bp,p,next);

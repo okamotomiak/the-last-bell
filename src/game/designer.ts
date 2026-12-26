@@ -50,6 +50,16 @@ export const bench: Scenario = {
   objective: false,
   repel: false,
 };
+// Edits are checked against ground wide enough for any yard, seen from any
+// spot in it. Where a part may really go depends on whether the yard is
+// shown: outsideError in designYard.ts decides that.
+export const room: Scenario = {
+  ...bench,
+  yard: { x0: -50, x1: 50, z0: -80, z1: 80 },
+  build: { x0: -50, x1: 50, z0: -50, z1: 50 },
+  entry: { x0: -1, x1: 1, z0: 78, z1: 80 },
+  bell: [0, 0, -70],
+};
 export function scoutError(bp: Blueprint, p: V3) {
   const why = unitError({ id: 'scout', kind: 'guard', x: p[0], y: 0, z: p[2], yaw: 0 }, bp.pieces, [], bench);
   return why ? 'Raider start is blocked. Pick clear ground with Raider start.' : null;
@@ -169,14 +179,14 @@ export function setPart(bp: Blueprint, p: Piece, foot = true, footKind: "iron" |
   const previous = bp.pieces.find((q) => q.id === p.id);
   if (!previous && bp.pieces.length >= workLimit) return 'The bench holds ' + workLimit + ' pieces.';
   if (!previous && (p.gear?.drop || p.gear?.endHeight || p.gear?.sections)) {
-    const bad = placementError(p, bp.pieces, bench);
+    const bad = placementError(p, bp.pieces, room);
     if (bad) return bad;
     const fitted=addLegs(bp,p,trestles(p));
     if (typeof fitted==='string') return fitted;
     bp=fitted;
     if (bp.pieces.length >= workLimit) return 'Make room for the rail supports.';
   }
-  const issue = placementError(p, bp.pieces, bench) || footError(p,bp.pieces,[]);
+  const issue = placementError(p, bp.pieces, room) || footError(p,bp.pieces,[]);
   if (issue) return issue;
   const pieces = previous ? bp.pieces.map((q) => (q === previous ? p : q)) : [...bp.pieces, p];
   const ties: Fastening[] = [];
@@ -185,7 +195,7 @@ export function setPart(bp: Blueprint, p: Piece, foot = true, footKind: "iron" |
     let tie = f;
     if (f.a === p.id && previous && f.rig?.wire) {
       const rig = wireShift(f.rig, previous.x - p.x, previous.z - p.z);
-      const error = wireError(p, bench, rig);
+      const error = wireError(p, room, rig);
       if (error) return error;
       tie = { ...f, rig };
     }
@@ -257,7 +267,7 @@ export function groupAt(bp: Blueprint, target: Fastening): Fastening[] {
   const ends = (f: Fastening) =>
     wirePoints(
       bp.pieces.find((q) => q.id === f.a)!,
-      bench,
+      room,
       f.rig!,
     );
   const [a, b] = ends(target);
@@ -274,7 +284,7 @@ export function linkWire(bp: Blueprint, lines: Fastening[], a: V3, b: V3): Bluep
   for (const l of lines) {
     const host = bp.pieces.find((q) => q.id === l.a);
     if (!host || !l.cable) return 'Pick a rope to link.';
-    const result = setLine(next, bench, drawWire(host, l, a, b));
+    const result = setLine(next, room, drawWire(host, l, a, b));
     if (typeof result === 'string') return result;
     next = result;
   }
@@ -291,7 +301,7 @@ export function designPlan(bp: Blueprint, name: string): TrapPlan {
         points.push(
           ...wirePoints(
             bp.pieces.find((p) => p.id === f.a)!,
-            bench,
+            room,
             f.rig,
           ).map((pt) => pt[axis]),
         );
@@ -309,7 +319,7 @@ export function designPlan(bp: Blueprint, name: string): TrapPlan {
 export function openDesign(saved: TrapPlan): Blueprint | string {
   if (!canOpen(saved)) return 'Use this older plan from the yard’s Blueprints list.';
   try {
-    return parseBlueprint({ ...blank(), pieces: saved.pieces, fastenings: saved.fastenings }, { [bench.id]: bench });
+    return parseBlueprint({ ...blank(), pieces: saved.pieces, fastenings: saved.fastenings }, { [room.id]: room });
   } catch (e) {
     return e instanceof Error ? e.message : 'Unable to read the design.';
   }

@@ -2,7 +2,7 @@
 // workshop validators, costs and undo history. No recipe survives into physics.
 import { animal, fitGear } from '../sim/fittings.ts';
 import { knotAt, sizeOf, wheels, wirePoints, type Blueprint, type Piece, type V3 } from '../sim/model.ts';
-import { blank, bench, centre, join, joints, linkWire, setPart, stock, timberParts, type Stock } from './designer.ts';
+import { blank, room, centre, join, joints, linkWire, setPart, stock, timberParts, type Stock } from './designer.ts';
 import { addPulley, connect, knotWorld, setLine } from './ropeEditor.ts';
 import { configureGear, signal } from './workshopEdits.ts';
 import type { TrapPlan } from './trapPlans.ts';
@@ -65,14 +65,14 @@ export function cuttingList(plan: TrapPlan): AssemblyStep[] {
         link.id=f.id;
         if (c.material) link.cable!.material=c.material;
         if (c.slack) link.cable!.slack=c.slack;
-        return setLine(bp,bench,link);
+        return setLine(bp,room,link);
       }});
     for (const wheel of wheels(c)) {
       steps.push({tool:'pulley',detail:'Route the line over this support',targets:[knotWorld(plan.pieces,wheel)],
-        build:bp=>setLine(bp,bench,addPulley(lineOf(bp,f.id),wheel))});
+        build:bp=>setLine(bp,room,addPulley(lineOf(bp,f.id),wheel))});
     }
     if (f.rig?.wire) {
-      const ends=wirePoints(part(f.a),bench,f.rig);
+      const ends=wirePoints(part(f.a),room,f.rig);
       const key=JSON.stringify(ends);
       const group=wires.get(key) ?? {ends,ids:[]};
       group.ids.push(f.id);
