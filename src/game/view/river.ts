@@ -2,7 +2,6 @@
 // cast, banks and water share the director's shadows and exposure.
 import { aerialPerspective } from '../campaign/haze.ts';
 import { ShaderLib } from 'three';
-import { MOAT } from '../../sim/model.ts';
 import { SHORE_HEAD } from './shore.ts';
 
 const varyings = /* glsl */ `
@@ -98,7 +97,7 @@ const color = /* glsl */ `
       // the real depth over the drawn bank, with the current lapping at it
       vec2 brink = shoreline(p);
       deep = vec3(.010,.027,.018); tint = vec3(.60,.70,.58);
-      float fathom = -brink.y-(${-MOAT.water})+.030*(field.z-.45)+.010*sin(2.1*uTime+p.x*1.7);
+      float fathom = shoreLevel-brink.y+.030*(field.z-.45)+.010*sin(2.1*uTime+p.x*1.7);
       float d = max(0.,fathom)*reach.y;
       float contact = 1.-smoothstep(.0,.10,abs(fathom-.035));
     #else
@@ -109,10 +108,25 @@ const color = /* glsl */ `
   #endif
   vec2 slope = field.xy * (.23+.77*detailFade);
   float h = field.z;
+  float riffle = 0.;
+  #ifdef FORD
+    // quick, broken water over the stones, trailing off downstream
+    for (int i=0; i<4; i++) {
+      vec4 f = shoreFords[i];
+      if (f.y > f.x) riffle = max(riffle,smoothstep(f.x-.7,f.x+.3,p.x)*(1.-smoothstep(f.y-.2,f.y+2.4,p.x)));
+    }
+    slope *= 1.+1.3*riffle;
+  #endif
   vec2 sn = amp*slope;
   float foam = .065*contact*smoothstep(.25,.72,h);
   #ifdef SHORE
     foam += .30*contact*smoothstep(.42,.62,h);
+    #ifdef FORD
+      vec3 chop = currentField(p*vec2(.8,1.7)+3.7,reach.x*1.5,3.1);
+      foam += riffle*.72*smoothstep(.42,.66,.55*h+.45*chop.z+.25*chop.x)*(1.-smoothstep(.25,.95,fathom));
+      // long threads of froth carried by the current
+      foam += .26*smoothstep(.50,.70,currentField(p*vec2(.35,1.5),reach.x*.35,5.).z)*(1.-contact);
+    #endif
   #endif
   #ifdef ATLAS
     // Curl a short broken line of froth around the mill stones. Use

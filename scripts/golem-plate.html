@@ -20,7 +20,7 @@ const c = new T.OrthographicCamera(-h, h, h, -h, .01, 50); c.position.copy(at).a
 const cell = i => { r.setViewport(i * N, 0, N, N); r.setScissor(i * N, 0, N, N); r.render(world, c); };
 cell(0);
 if (!bust) {
-  const slot = n => n === 'Brow' ? 1 : /^L(Upper|Elbow|Fist)/.test(n) ? 3 : /^R(Upper|Elbow|Fist)/.test(n) ? 4 : /^L/.test(n) ? 5 : /^R/.test(n) && n !== 'Ribcage' ? 6 : 2;
+  const slot = n => n === 'Brow' ? 1 : /^L(Upper|Elbow|Fist|Index|Middle|Ring|Thumb)/.test(n) ? 3 : /^R(Upper|Elbow|Fist|Index|Middle|Ring|Thumb)/.test(n) ? 4 : /^L/.test(n) ? 5 : /^R/.test(n) && n !== 'Ribcage' ? 6 : 2;
   const pick = { value: 0 }, m = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
   m.onBeforeCompile = s => { s.uniforms.pick = pick; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float pick;\nvoid main() {').replace(/}\s*$/, 'gl_FragColor = abs(vColor.r * 8. - pick) < .5 ? vec4(1.) : vec4(0.);\n}'); };
   const meshes = []; scene.traverse(o => { if (o.isMesh) meshes.push(o); });

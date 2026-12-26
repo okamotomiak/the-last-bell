@@ -10,7 +10,7 @@ import { type V3, SPEC, sizeOf, obb, canFasten, contacts, stoneUnits, isStone, p
 import { GRID, applyGhost, cycleFastening, ghosts, isPlacing, place, removePiece, spotFor, standing, type Aim, type Brush, type Spot } from '../editing.ts';
 import { alive, frameAt, placeAt, type Recording } from '../recording.ts';
 import { liftable, pickMore, pickToo, raise } from '../actions.ts';
-import { chosen, draggedAll, members, nudgedAll } from '../groups.ts';
+import { chosen, draggedAll, isPerson, members, nudgedAll } from '../groups.ts';
 import { handles, moveTrigger, type Handle } from '../triggers.ts';
 import { onControl } from '../keys.ts';
 import { play } from '../sound.ts';
@@ -77,7 +77,7 @@ export function Pointer({ s }: { s: Scenario }) {
     const under = (e: { clientX: number; clientY: number }) => { const g = G(), r = rayFrom(e, el, camera), id = g.phase === 'run' && g.rec ? pickBody(r, g.rec, player.cursor) : pickBuild(r, g.bp, s)?.id; return id && !(g.phase === 'run' && g.rec?.bodies.some(b => b?.id === id && b.side === 'raid')) ? id : null; };
     /** Puts down what can stand. True when something was built. */
     const build = () => { const g = G(), list = live.ghosts, ok = list.filter(x => !x.error), stones = g.bp.pieces.reduce((n,p)=>n+stoneUnits(p),0), more = ok.reduce((n,x)=>n+(x.piece?stoneUnits(x.piece):0),0); if (!ok.length) { if (list[0]?.error) g.say(list[0].error); return false; } if (more && stones + more > s.stoneSupply) { g.say(`Only ${s.stoneSupply} stones in supply`); return false; } g.edit(place(ok, s, tieFor(g))); play('place', 0.6); return true; };
-    const drag = (e: { clientX: number; clientY: number }, id: string) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), r = rayFrom(e, el, camera); if (p?.fixed) return; let a: Aim | null; const single = members(id, g.bp).length < 2; if (p && (p.kind !== 'logroll' || !single)) { const at = r.intersectPlane(F.set(P.set(0, 1, 0), -(p.y - sizeOf(p)[1] / 2)), new THREE.Vector3()); a = at && { x: at.x, y: at.y, z: at.z, n: [0, 1, 0], id: null }; } else a = pickBuild(r, g.bp, s, id); if (!a) return; const ids = chosen(g), all = ids.includes(id) ? ids : [id], m = draggedAll(id, all, a, g.bp, s, !g.snap); if (m) { live.hide = new Set(m.map(x => (x.piece ?? x.unit)!.id)); show(m); } };
+    const drag = (e: { clientX: number; clientY: number }, id: string) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), r = rayFrom(e, el, camera); if (p?.fixed) return; let a: Aim | null; const single = members(id, g.bp).length < 2; if (p && (p.kind !== 'logroll' || !single)) { const at = r.intersectPlane(F.set(P.set(0, 1, 0), -(p.y - sizeOf(p)[1] / 2)), new THREE.Vector3()); a = at && { x: at.x, y: at.y, z: at.z, n: [0, 1, 0], id: null }; } else a = pickBuild(r, isPerson(id, g.bp) ? { ...g.bp, units: [] } : g.bp, s, id); /* nobody is lifted onto the others */ if (!a) return; const ids = chosen(g), all = ids.includes(id) ? ids : [id], m = draggedAll(id, all, a, g.bp, s, !g.snap); if (m) { live.hide = new Set(m.map(x => (x.piece ?? x.unit)!.id)); show(m); } };
     /** The trigger under a press. Those of the selected trap can be taken hold of through whatever stands in front. */
     const triggerAt = (e: PointerEvent): Handle | null => {
       const g = G(), touch = e.pointerType === 'touch'; if (g.tool !== 'select' || g.phase !== 'build' || g.adding || e.shiftKey) return null;
@@ -214,7 +214,7 @@ export function Pointer({ s }: { s: Scenario }) {
       if (d.trigger) { release(); return; }
       // Shift adds pieces, one by one or with a box. A plain click on one of them goes back to that one.
       if (g.tool === 'select' && (e.shiftKey || g.adding || box)) {
-        if (box) { frameTo(null); pickToo(...g.bp.pieces.filter(p => { const [x, y] = project(p.x, p.y, p.z); return !p.fixed && x >= Math.min(d.x, e.clientX) && x <= Math.max(d.x, e.clientX) && y >= Math.min(d.y, e.clientY) && y <= Math.max(d.y, e.clientY); }).map(p => p.id)); }
+        if (box) { frameTo(null); const within = (px: number, py: number, pz: number) => { const [x, y] = project(px, py, pz); return P.z < 1 && x >= Math.min(d.x, e.clientX) && x <= Math.max(d.x, e.clientX) && y >= Math.min(d.y, e.clientY) && y <= Math.max(d.y, e.clientY); }; pickToo(...(g.bp.units ?? []).filter(u => within(u.x, u.y + .9, u.z)).map(u => u.id), ...g.bp.pieces.filter(p => !p.fixed && within(p.x, p.y, p.z)).map(p => p.id)); }
         else if (!d.moved) { const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (h?.id) pickMore(h.id); }
         return;
       }

@@ -1,12 +1,12 @@
 import {bowAt,type Bow} from '../sim/timber.ts';
-import { offshore } from './coast.ts';
+import { offshore, waterline } from './coast.ts';
 import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
 import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wind, Wound } from '../sim/wounds.ts';
 import { tires } from '../sim/wind.ts';
 import { CRAWL, GOLEM_POSE, PLANT } from '../sim/golem.ts';
-import { MOAT, SPEC, flooded, naturalWater, type Dug, type Rect, cost, inRect, isBlade, isStone, isWreck, label, rolls, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
+import { SPEC, flooded, naturalWater, type Dug, type Rect, cost, inRect, isBlade, isStone, isWreck, label, rolls, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -527,7 +527,7 @@ export class Index {
       if (this.treads.findLast(t => t.slot === s && t.tick <= b.tick)?.tick! > b.tick - 30) continue; // it has only just set that foot down, coming out of a deed
       const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), side = half % 2 ? -1.05 : 1.05, x = b.xf[o] / QP + Math.sin(yaw) * .85 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * .85 - Math.sin(yaw) * side;
       const wet = !!this.water?.some(m => inRect(m, x, z)) || r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0;
-      this.treads.push({ tick: b.tick, p: [x, wet ? MOAT.water : b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 1, slot: s, stone: false, water: wet });
+      this.treads.push({ tick: b.tick, p: [x, wet ? waterline(r.scenario) : b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 1, slot: s, stone: false, water: wet });
       if (!wet) this.dirty(b.tick, [x, 0, z], 'rut');
     }
     // twice a second: ground that enough boots have crossed turns to mud
@@ -560,13 +560,13 @@ export class Index {
       if (sp < 2.2) continue;
       // First fast crossing of the surface, even when water slows the
       // stone gradually. A submerged impact must not kick up dry dust.
-      const waterline = (MOAT.water + (m.kind === 'boulder' ? m.dims[0] : 0)) * QP;
-      if ((this.water?.length || r.scenario.land === 'sea') && b.xf[o + 1] <= waterline) {
+      const level = waterline(r.scenario), surface = (level + (m.kind === 'boulder' ? m.dims[0] : 0)) * QP;
+      if ((this.water?.length || r.scenario.land === 'sea') && b.xf[o + 1] <= surface) {
         const x = b.xf[o] / QP, z = b.xf[o + 2] / QP;
         if (this.water?.some(rect => inRect(rect, x, z)) ||
             (r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0)) {
-          if (vy < -1 && a.xf[o + 1] > waterline) {
-            this.thumps.push({ tick: b.tick, p: [x, MOAT.water, z], v: [vx, vy, vz],
+          if (vy < -1 && a.xf[o + 1] > surface) {
+            this.thumps.push({ tick: b.tick, p: [x, level, z], v: [vx, vy, vz],
               power: Math.min(1.25, .35 - vy * .12), slot: s, stone: false, water: true });
           }
           continue;
@@ -581,9 +581,9 @@ export class Index {
   private drowned = new Set<string>();
   /** Someone already dead who rolls or slides into the moat. Whoever falls in alive has a splash of the battle's own. */
   private sunk(m: BodyMeta, s: number, a: Frame, b: Frame) {
-    const down = this.down.get(m.id), o = s * STRIDE, low = ({ xf }: Frame) => xf[o + 1] / QP - m.dims[0] - m.dims[1] * Math.abs(1 - 2 * ((xf[o + 3] / QQ) ** 2 + (xf[o + 5] / QQ) ** 2)); if (down === undefined || down > a.tick - 6 || low(b) > MOAT.water || this.drowned.has(m.id)) return;
+    const down = this.down.get(m.id), o = s * STRIDE, low = ({ xf }: Frame) => xf[o + 1] / QP - m.dims[0] - m.dims[1] * Math.abs(1 - 2 * ((xf[o + 3] / QQ) ** 2 + (xf[o + 5] / QQ) ** 2)); if (down === undefined || down > a.tick - 6 || low(b) > waterline(this.r.scenario) || this.drowned.has(m.id)) return;
     const x = b.xf[o] / QP, z = b.xf[o + 2] / QP; if (!this.water?.some(rect => inRect(rect, x, z))) return; this.drowned.add(m.id);
-    if (!this.r.events.some(e => e.type === 'splash' && e.id === m.id)) this.thumps.push({ tick: b.tick, p: [x, MOAT.water, z], v: [0, -1, 0], power: 1.1, slot: s, stone: false, water: true });
+    if (!this.r.events.some(e => e.type === 'splash' && e.id === m.id)) this.thumps.push({ tick: b.tick, p: [x, waterline(this.r.scenario), z], v: [0, -1, 0], power: 1.1, slot: s, stone: false, water: true });
   }
   golemsAt(tick: number) { return this.golems.map(g => g.b).filter(b => tick >= b.born && tick < b.died + 2 * HZ); }
   /** How far an engine standing at x, z and facing yaw has turned toward its target, in radians. */

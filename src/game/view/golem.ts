@@ -9,6 +9,7 @@ import { ACT, CONTACT, CRUMBLES, FALLS, GOLEM_POSE, type Act } from '../../sim/g
 import { HZ } from '../../sim/tune.ts';
 import type { Limb } from '../../sim/wounds.ts';
 import { readMoves, type Moves } from './golemMoves.ts';
+import { Hands, HAND, type Handed } from './golemHands.ts';
 import { Bent, Severed, act, jointOf, legless, part, stump, type Loss, type Past, type Prey } from './golemLimbs.ts';
 
 /** The model is 2.85 m tall and the golem 4.7 m. */
@@ -43,6 +44,11 @@ export function poses(o: Told): Pose[] {
   const torn = kind === 'torn' && !down, w = smooth(age, 0, kind === 'awaken' ? .01 : torn ? .14 : .28) * (torn ? smooth(left, .44, .8) : smooth(left, 0, .3)), from = torn && left < .8 ? gait(o.next ?? o.speed) : left < .3 ? rest : under;
   return [{ clip: down ? 'Fall' : of(kind!), time: down ? Math.min(LENGTH.Fall, age * .8 * LENGTH.Fall * HZ / FALLS) : when(kind!, part(o.aux)), weight: w },
     ...from.map(p => ({ ...p, weight: p.weight * (1 - w) }))].filter(p => p.weight > 0);
+}
+/** What its hands go by: which arm does the work is settled the same way as for the rest of it. */
+function handed(o: Told, aux: number): Handed {
+  const off = o.off ?? [], gone = (l: Limb) => off.some(x => x.part === l), kind = act(aux), low = legless(off, o.fell) > 0;
+  return { kind, u: part(aux), aux, low, lead: gone('armR') ? 'L' : 'R', one: gone('armL') || gone('armR'), seconds: o.seconds };
 }
 /** How bright the runes burn: 0 dark, 1 at rest, about 2 at the top of a slam. */
 export function runes(o: Told, hp: number) {
@@ -114,7 +120,7 @@ function pieces(root: T.Object3D) {
 }
 /** The model's own weights tie the forearms to the hips and the sides of the chest to the forearms, only because they hang so close to each other: with an arm up, the stone between them was drawn out into a sheet. Each keeps to the bones it belongs to. The corner under each elbow hung from the hip alone. */
 function untie(g: T.BufferGeometry, bones: T.Bone[]) {
-  const at = g.attributes.position, ix = g.attributes.skinIndex, w = g.attributes.skinWeight, elbow = (left: boolean) => bones.findIndex(b => b.name === (left ? 'LElbow' : 'RElbow')), kind = bones.map(b => /Elbow|Fist/.test(b.name) ? 2 : /Upper/.test(b.name) ? 1 : /Rib|Brow/.test(b.name) ? 3 : 4), sum = [0, 0, 0, 0, 0];
+  const at = g.attributes.position, ix = g.attributes.skinIndex, w = g.attributes.skinWeight, elbow = (left: boolean) => bones.findIndex(b => b.name === (left ? 'LElbow' : 'RElbow')), kind = bones.map(b => /Elbow|Fist/.test(b.name) || HAND.includes(b.name.slice(1)) ? 2 : /Upper/.test(b.name) ? 1 : /Rib|Brow/.test(b.name) ? 3 : 4), sum = [0, 0, 0, 0, 0];
   for (let i = 0; i < ix.count; i++) {
     sum.fill(0); for (let k = 0; k < 4; k++) sum[kind[ix.getComponent(i, k)]] += w.getComponent(i, k);
     if (Math.abs(at.getX(i)) > .8 && at.getY(i) > 1.2 && sum[1] + sum[2] < .5) { ix.setX(i, elbow(at.getX(i) > 0)); w.setXYZW(i, 1, 0, 0, 0); continue; }
@@ -157,7 +163,7 @@ function mirror(clips: T.AnimationClip[], from: string, to: string) {
 
 class Golem {
   root: T.Object3D; private mixer: T.AnimationMixer; private actions = new Map<Clip, T.AnimationAction>(); private mats: T.MeshStandardMaterial[];
-  private hurt = { value: 0 }; private power = { value: 1 }; private stir = { value: .004 }; private skins: T.SkinnedMesh[] = []; lod = new T.LOD(); bent: Bent;
+  private hurt = { value: 0 }; private power = { value: 1 }; private stir = { value: .004 }; private skins: T.SkinnedMesh[] = []; lod = new T.LOD(); bent: Bent; hands: Hands;
   constructor(kit: Kit) {
     this.root = clone(kit.root); const bones = kit.skeleton.bones.map(b => this.root.getObjectByName(b.name) as T.Bone), skeleton = new T.Skeleton(bones, kit.skeleton.boneInverses);
     this.mats = kit.mats.map(m => m.clone()); crack(this.mats[0], this.hurt, this.power); sway(this.mats[2], this.stir);
@@ -165,7 +171,7 @@ class Golem {
       const s = new T.SkinnedMesh(g, i ? this.mats.slice(0, 3) : this.mats); s.bind(skeleton, kit.bind); s.boundingSphere = g.boundingSphere!.clone();
       s.castShadow = s.receiveShadow = true; s.raycast = () => {}; this.skins.push(s); this.lod.addLevel(s, [0, 17, 36][i], .06);
     });
-    this.bent = new Bent(this.root, kit.moves); this.root.add(this.lod); this.mixer = new T.AnimationMixer(this.root);
+    this.bent = new Bent(this.root, kit.moves); this.hands = new Hands(this.root); this.root.add(this.lod); this.mixer = new T.AnimationMixer(this.root);
     for (const c of CLIPS) { const a = this.mixer.clipAction(kit.clips.find(x => x.name === c)!); a.setLoop(T.LoopOnce, 1); a.clampWhenFinished = true; this.actions.set(c, a); }
   }
   show(list: Pose[], power: number, hp: number, stir: number, near: number) {
@@ -214,7 +220,8 @@ export class Golems {
     const power = runes(o, hp), early = legless(o.off ?? [], o.fell) ? 0 : .3, sink = o.fell === undefined ? 0 : early * smooth(o.fell, 1.2, 2.3) + (1 - early) * smooth(o.fell, (CRUMBLES - 40) / HZ, CRUMBLES / HZ); // its weight presses it into the earth, and then it falls apart
     g.root.visible = true; g.root.position.set(x, floor - .02 - sink * 1.4, z); g.root.quaternion.setFromAxisAngle(UP, yaw); g.root.scale.setScalar(SCALE);
     g.show(poses(o), power, hp, reduced ? 0 : .004 + .009 * smooth(o.speed, .1, 1) + (act(o.aux) ? .01 : 0), reduced ? .5 : 1); g.tint(ghost, heat, sel); this.by.set(id, g);
-    g.bent.apply({ off: o.off ?? [], aux: o.aux, walked: o.walked, seconds: o.seconds, fell: o.fell, past: o.past, prey: o.prey, tick }, stump, power);
+    g.hands.pose(handed(o, o.aux), o.before === undefined ? undefined : handed(o, o.before), o.fell);
+    g.bent.apply({ off: o.off ?? [], aux: o.aux, walked: o.walked, seconds: o.seconds, fell: o.fell, past: o.past, prey: o.prey, tick }, stump, power); g.hands.settle(floor - sink * 1.4, SCALE);
     return power;
   }
   /** A limb that came off. False while the model is on its way. */

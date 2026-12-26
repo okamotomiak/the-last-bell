@@ -5,6 +5,9 @@ import { bankMesh, dressing, nearest, sample, shoreField, type Look } from '../s
 import { sheets } from '../src/game/view/water.ts';
 import { World, groundHeight } from '../src/game/view/world.ts';
 import { MOAT, inRect, type Rect } from '../src/sim/model.ts';
+import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
+import { crossings } from '../src/game/view/places.ts';
+import { waterline } from '../src/game/coast.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 
 const look: Look = { tone: () => new T.Color('#657b4b'), mud: '#5d4c38', silt: '#2f3320', stones: ['#7d7a70'], reeds: true };
@@ -61,4 +64,23 @@ test('the yard digs, changes and fills its moat, and leaves fixed water alone', 
 test('the coast wanders but never into the yard', () => {
   const s = SCENARIOS.lantern, y = s.yard;
   for (let z = y.z0; z < y.z1; z += 0.7) { assert.equal(groundHeight(s, y.x1 - 0.1, z), 0); assert.ok(groundHeight(s, y.x1 + 5.5, z) < MOAT.water); }
+});
+
+test('the Ford is one river with stones to cross on, and a moat can still be dug beside it', () => {
+  const s = survivalScenario(newSurvival('normal', 1, 'classic', false, 'ford')) as Parameters<typeof crossings>[0], level = waterline(s), over = crossings(s);
+  assert.ok(level > MOAT.water && level < 0);
+  assert.deepEqual(over.map((r) => [r.x0, r.x1]), [[-9.25, -6.75], [-1.75, 1.75], [6.75, 9.25]]);
+  const w = new World(s, true, 'low'), f = (w as unknown as { shore: { field: Parameters<typeof sample>[0] } }).shore.field;
+  // water everywhere along the middle, shallow where people cross and deep where they drown
+  for (let x = -30; x <= 30; x += 0.25) {
+    if (Math.abs(x) > 14) continue;
+    const y = sample(f, x, 10.5, 1), dry = over.some((r) => inRect(r, x, 10.5));
+    assert.ok(y < level); if (dry) assert.ok(y > level - 0.25); else if (!over.some((r) => inRect(r, x, 10.5, 2))) assert.ok(y < level - 0.8);
+  }
+  // the yard on both banks is level, also beside the wider arms outside
+  for (let x = s.yard.x0 + 0.1; x < s.yard.x1; x += 0.4) for (const z of [7.5, 8.8, 12.2, 13.5]) assert.equal(sample(f, x, z, 1), 0);
+  w.dig([at(-4, 3)]);
+  const g = (w as unknown as { shore: { field: Parameters<typeof sample>[0] } }).shore.field;
+  assert.ok(sample(g, -3, 4, 1) < level - 0.5); assert.ok(sample(g, -3, 4, 0) > 0.8);
+  w.dig([]); w.dispose();
 });
