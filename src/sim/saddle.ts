@@ -8,6 +8,7 @@ import { down, far, footing, hunting, soar } from './air.ts';
 import { land } from './irregulars.ts';
 import { bowl, beneath, flatten, type Blow } from './slam.ts';
 import { sight } from './raiders.ts';
+import { aimError } from './ranges.ts';
 import { called } from './duty.ts';
 import { pointed } from './pikes.ts';
 import { able, type Person, type Units } from './units.ts';
@@ -83,7 +84,7 @@ function skirmish(us: Units, u: Person, m: Person) {
   if (!f) { u.yaw += wrap(m.yaw - u.yaw) * .1; u.pose = SEATED.ride; us.note(u, 'seek', w.tight ? 'No room to turn, falling back' : 'Riding round'); return; }
   // the horse keeps its line, only the archer turns. An arrow flies where `loose` sends it, whatever the horse is doing
   u.yaw += wrap(Math.atan2(f.x - u.x, f.z - u.z) - u.yaw) * .14; us.note(u, 'shoot', `Shooting at ${us.name(f)} from the saddle`); const d = far(f, u);
-  us.swing(u, 224 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + .15, f.z], f, .03 + d * .0012, u.side === 'home' && S.orders.fire)); if (u.pose !== ANIM.shoot) u.pose = SEATED.ride;
+  us.swing(u, 224 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + .15, f.z], f, aimError('saddle', d), u.side === 'home' && S.orders.fire)); if (u.pose !== ANIM.shoot) u.pose = SEATED.ride;
 }
 
 // ---- the relief knights ----

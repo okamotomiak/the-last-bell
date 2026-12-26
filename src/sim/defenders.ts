@@ -23,11 +23,12 @@ import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
 import { behind, shelter, shows } from './cover.ts';
 import { bonus } from './veterans.ts';
+import { aimError, bowReach } from './ranges.ts';
 
 interface Tie { id: string; a: string | null; b: string; p: V3; kind: FastenKind }
 /** Every fastening as it was tied, so a mason can tie it again. */
 const ties = new WeakMap<Simulation, Tie[]>();
-export const REPAIR = 5 * HZ, REACH = 24;
+export const REPAIR = 5 * HZ;
 
 export const remember = (S: Simulation, l: Link) => { if (!l.retainer) ties.get(S)?.push(asTie(S, l)); };
 export const forget = (S: Simulation, id: string) => { const t = ties.get(S); if (t) ties.set(S, t.filter(x => x.id !== id)); };
@@ -130,12 +131,12 @@ function archer(us: Units, u: Person, due: boolean) {
   const m = u.mem.mark as string | null; if (!m) { if (free(us, u) && shelter(us, u, u.home, '', null)) return job(us, u, 'post', 'guard', 'Keeping behind cover'); if (due) { u.face = null; post(us, u, 'Watching the yard'); } return; }
   const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? SPAN.aim : 2.88) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && u.type === 'archer' ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
   if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, heart(f) + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); if (!free(us, u) || !shelter(us, u, u.home, m, at)) us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
-  us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))); if (us.loose(u, at, f && !f.climb ? f : null, (0.023 + d * 0.0003) * (1 - 0.06 * up), fire) && u.type === 'crossbow') loosed(us, u); });
+  us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))); if (us.loose(u, at, f && !f.climb ? f : null, aimError('post', d) * (1 - 0.06 * up), fire) && u.type === 'crossbow') loosed(us, u); });
 }
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);
 function mark(us: Units, u: Person) {
-  const S = us.sim, eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = (REACH + (u.type === 'archer' ? bonus(u.career,2) : 0) + Math.min(4, Math.max(0, u.y - 0.9))) * (1 - 0.35 * S.weather.rain), list: { id: string; s: number; p: V3; why: string }[] = [];
+  const S = us.sim, eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = bowReach(u.type, u.y - 0.9, S.weather.rain, u.career), list: { id: string; s: number; p: V3; why: string }[] = [];
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
     if ((o.type === 'captain' && u.type !== 'crossbow') || unseen(o, u)) continue;

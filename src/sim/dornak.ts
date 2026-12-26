@@ -9,6 +9,7 @@ import { ANIM, HZ } from './tune.ts';
 import { add, arr, clamp, hash, len, mul, qo, rot, sub, v, wrap, yawQ } from './math.ts';
 import { breakable, knock, partAt, smash, standing } from './golem.ts';
 import { chopTime, nearest, sight } from './raiders.ts';
+import { aimError } from './ranges.ts';
 
 export type Deed = 'ram' | /** a sweep of the tusks at whoever stands in its face */ 'toss' | /** the tail, at whoever comes up behind it */ 'tail' | /** up on its hind legs and down with both forefeet, on a crowd */ 'stomp' | /** hurt */ 'bellow' | /** its last rider is gone */ 'settle' | 'kneel' | 'rise';
 /** Length of each deed in ticks. The drawn movement stretches to fit. */
@@ -128,7 +129,7 @@ export function ride(us: Units, o: Person) {
   if (!f) { if (o.state !== 'retreat') us.note(o, 'seek', 'Riding on the Dornak'); return; }
   us.note(o, 'shoot', `Shooting at ${us.name(f)} from the Dornak`);
   const d = Math.hypot(f.x - o.x, f.z - o.z);
-  us.swing(o, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(o, [f.x, f.y + .15, f.z], f, .021 + d * .001, o.side==='home' && S.orders.fire));
+  us.swing(o, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(o, [f.x, f.y + .15, f.z], f, aimError('raid', d), o.side==='home' && S.orders.fire));
 }
 /** Stones and engine bolts that pass where a rider stands. They weigh nothing up there, so nothing would run into them by itself. */
 export function sweep(us: Units, u: { id: string; side: Person['side'] }) {

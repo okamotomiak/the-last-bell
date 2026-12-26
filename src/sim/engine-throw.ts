@@ -30,6 +30,8 @@ export const KIT: Partial<Record<EngineType, Kit>> = {
 /** The raiders swing theirs right round by the shafts. */
 const RAID_VOLLEY: Kit = { ...KIT.volley!, arc: 180 };
 export const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, lead: 25, speed: 34, max: 26, arc: 50, wide: 0.28 };
+/** What an engine of this side throws, how far and how far round. Nothing for one that does not throw. */
+export const kitOf = (type: string, side?: 'raid' | 'home') => side !== 'raid' && type === 'ballista' ? HOME_BALLISTA : side === 'raid' && type === 'volley' ? RAID_VOLLEY : KIT[type as EngineType];
 /** Shots without effect before a crew tries something else. */
 const FUTILE = 3;
 /** Wind pushes stones far less than arrows. Crews learn to allow for it. */
@@ -52,7 +54,7 @@ export class Throw {
   private duds = new Map<string, number>(); private beaten = new Set<string>();
   constructor(E: Engines) { this.E = E; }
   private get S() { return this.E.sim; }
-  kit(e: Engine) { return e.side === 'home' && e.type === 'ballista' ? HOME_BALLISTA : e.side === 'raid' && e.type === 'volley' ? RAID_VOLLEY : KIT[e.type]!; }
+  kit(e: Engine) { return kitOf(e.type, e.side)!; }
   private wind(): V3 { const w = this.S.weather.wind; return [w[0] * WIND, 0, w[1] * WIND]; }
 
   // ---- the working cycle ----
