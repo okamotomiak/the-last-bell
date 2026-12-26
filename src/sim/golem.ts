@@ -10,6 +10,8 @@ import { add, along, arr, axisQ, clamp, dist, dot, len, mul, qmul, qo, rot, sub,
 import { isPiece, isRigid } from './sim.ts';
 import { chopTime, nearest } from './raiders.ts';
 import { flesh, sweep } from './dornak.ts';
+import { TOUCH } from './golemLine.ts';
+import { PICKS, hold, holds, pick } from './golemGrip.ts';
 
 /** Too heavy for a shove or a fall, and met by the body that is drawn, not by the capsule it walks with. */
 export const vast = (u: { type?: string }) => u.type === 'golem' || u.type === 'dornak';
@@ -17,7 +19,7 @@ export type Act = 'awaken' | 'strike' | 'quake' | 'stagger' | /** reeling as an 
 /** Length of each act in ticks. The drawn clips stretch to fit. */
 export const ACT: Record<Act, number> = { awaken: 240, strike: 150, quake: 276, stagger: 90, torn: 132, crash: 168, grab: 156, stamp: 132, barge: 138 };
 /** The part of an act at which the blow arrives. Taken from the clips. */
-export const CONTACT = { strike: .57, quake: .52, crash: .4, grab: .56, stamp: .56, barge: .54 };
+export const CONTACT = { strike: .57, quake: .52, crash: .4, grab: TOUCH, stamp: .56, barge: .54 };
 /** A golem never climbs, shoots or works, so those codes are free for what it does do. */
 export const GOLEM_POSE: Record<Act, number> = { awaken: ANIM.work, strike: ANIM.sweep, quake: ANIM.leap, stagger: ANIM.cower, torn: ANIM.pull, crash: ANIM.carry, grab: ANIM.repair, stamp: ANIM.wall, barge: ANIM.water };
 /** Ticks from its death to the ground, and to the heap of stone it leaves. */
@@ -65,6 +67,13 @@ const SWUNG: Line = { r: .47, at: [[1.35, 3.5, -.2], [1.25, 3, .3], [.85, 2.8, 1
 export const crawls = (u: Person) => u.type === 'golem' && legsLeft(u.wounds) < 2;
 /** Down on the ground. It is still upright while it falls. */
 export const lies = (u: Person) => crawls(u) && !(u.act?.kind === 'crash' && !u.act.hit);
+/** How far people on foot keep from the middle line of one that lies there, so that nobody stands inside the stone, and how near they are to it when their blades reach. */
+export const ROOM = 1.4, SKIRT = 1.85;
+/** The way from that line to someone, and how long it is. */
+export function clear(u: Person, x: number, z: number) {
+  const sn = Math.sin(u.yaw), cs = Math.cos(u.yaw), k = clamp((x - u.x) * sn + (z - u.z) * cs, -.8, 1.3), dx = x - u.x - k * sn, dz = z - u.z - k * cs;
+  return { x: dx, z: dz, d: Math.hypot(dx, dz) || 1e-3 };
+}
 /** Every stretch of stone it still has. */
 function* stone(u: Person): Generator<[Part, V3, V3, number]> {
   if (u.type === 'dornak') return yield* flesh();
@@ -192,20 +201,23 @@ export function knock(us: Units, u: Person, o: Person, x: number, z: number, spe
 }
 export const standing = (o: Person) => !o.b.gone && !o.mem.ride && !o.mem.hidden && o.hp > 0 && o.state !== 'down' && o.state !== 'fallen' && o.state !== 'recovering';
 
-/** Reach, seconds of axe work, harm, how high it gets, and the height it comes in at. */
-interface Swing { reach: number; force: number; harm: number; high: number; at: number }
+/** Reach, how far it gets at people if that is further, seconds of axe work, harm, how high it gets, and the height it comes in at. */
+interface Swing { reach: number; far?: number; force: number; harm: number; high: number; at: number }
 const BOTH: Swing = { reach: REACH, force: 17, harm: 3, high: 3.1, at: 1.3 }, ONE: Swing = { reach: 2.9, force: 10, harm: 2, high: 3.1, at: 1.3 };
-const GRAB: Swing = { reach: 2.7, force: 8, harm: 2, high: 1, at: .7 }, BARGE: Swing = { reach: 2, force: 5, harm: 1, high: 2.6, at: 1.3 };
+const GRAB: Swing = { reach: 2.7, far: 3.3, force: 8, harm: 2, high: 1, at: .7 }, BARGE: Swing = { reach: 2, force: 5, harm: 1, high: 2.6, at: 1.3 };
 const swing = (u: Person, kind: Act): Swing => kind === 'grab' ? GRAB : kind === 'barge' ? BARGE : armsLeft(u.wounds) < 2 ? ONE : BOTH;
 /** One arm across the front. Everyone and everything in the arc takes it. */
 function strike(us: Units, u: Person) {
   const S = us.sim, { yaw, kind } = u.act!, w = swing(u, kind), soft = w.force / BOTH.force, x = Math.sin(yaw), z = Math.cos(yaw), feet = us.feet(u), eye: V3 = [u.x, feet + Math.min(2.9, w.high), u.z];
+  let got: Person | undefined;
   for (const o of [...us.list]) {
     if (o.side === u.side || !standing(o)) continue;
     const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz) || 1, up = us.feet(o) - feet;
-    if (d > w.reach || dx * x + dz * z < .25 * d || up < -.9 || up > w.high || !S.shots.sees(eye, [o.x, o.y + .3, o.z])) continue;
+    if (d > (w.far ?? w.reach) || dx * x + dz * z < .25 * d || up < -.9 || up > w.high || !S.shots.sees(eye, [o.x, o.y + .3, o.z])) continue;
+    if (kind === 'grab' && u.mem.mark === o.id && holds(o)) { got = o; continue; } // the hand closes on this one, see golemGrip.ts
     knock(us, u, o, dx / d, dz / d, 3 + 4.5 * soft, 2 + 2.6 * soft, w.harm, 'Struck down by a golem');
   }
+  if (got) hold(us, u, got);
   const P: V3 = [u.x + x * .6 * w.reach, feet + w.at, u.z + z * .6 * w.reach];
   for (const b of S.bodies.filter(u.side === 'home' ? hostileEngine : breakable)) {
     // the fist comes through at every height from knee to chest
@@ -244,7 +256,7 @@ export function golemBrain(us: Units, u: Person) {
   if (a) {
     const p = (t - a.start) / (ACT[a.kind] * (a.kind === 'strike' ? (1 + (u.grip - 1) * .4) * (armsLeft(u.wounds) < 2 ? 1.15 : 1) : 1));
     if (p >= 1) { u.act = undefined; u.mem.job = ''; u.pose = 0; u.next = t; u.plannedAt = -1; u.path = []; return; }
-    us.root(u); u.pose = GOLEM_POSE[a.kind]; u.poseT = p;
+    us.root(u); u.pose = GOLEM_POSE[a.kind]; u.poseT = p; if (a.kind === 'grab' && t - a.start === Math.round(PICKS * ACT.grab)) pick(us, u);
     if (!a.hit && LANDS[a.kind] && p >= CONTACT[a.kind as keyof typeof CONTACT]) { a.hit = true; LANDS[a.kind]!(us, u); }
     return;
   }
@@ -257,7 +269,7 @@ export function golemBrain(us: Units, u: Person) {
   if (foes.length) {
     const low = foes.filter(o => us.feet(o) - feet < .6), f = foes.reduce((a, b) => Math.hypot(a.x - u.x, a.z - u.z) <= Math.hypot(b.x - u.x, b.z - u.z) ? a : b);
     if (ready && low.length >= 3) return slam(aim(low.reduce((s, o) => s + o.x, 0) / low.length, low.reduce((s, o) => s + o.z, 0) / low.length), 'Raising both fists');
-    if (Math.hypot(f.x - u.x, f.z - u.z) < (w === BOTH ? 2.9 : w.reach - .2)) { const foot = blow === 'barge' && us.feet(f) - feet < .6; begin(us, u, foot ? 'stamp' : blow, aim(f.x, f.z), f); return us.note(u, 'fight', foot ? `Stamping on ${us.name(f)}` : `Swinging at ${us.name(f)}`); }
+    if (Math.hypot(f.x - u.x, f.z - u.z) < (w === BOTH ? 2.9 : (w.far ?? w.reach) - .2)) { const foot = blow === 'barge' && us.feet(f) - feet < .6; begin(us, u, foot ? 'stamp' : blow, aim(f.x, f.z), f); return us.note(u, 'fight', foot ? `Stamping on ${us.name(f)}` : `Swinging at ${us.name(f)}`); }
   }
   if (u.side === 'home') {
     const e = S.bodies.find(b => hostileEngine(b) && dist(nearest(S, b, eye), eye) < w.reach - .1);

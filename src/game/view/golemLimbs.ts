@@ -3,6 +3,7 @@
 // Everything comes from the recording clock and where the golem was, so rewinding works.
 import * as T from 'three';
 import { ACT, CONTACT, CRAWL, GOLEM_POSE, HANGS, HAUL, PLANT, type Act } from '../../sim/golem.ts';
+import { FLUNG, astray, grasp as line, hangs } from '../../sim/golemLine.ts';
 import { LIMBS, type Limb, type Wound } from '../../sim/wounds.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import type { Recording } from '../recording.ts';
@@ -39,16 +40,9 @@ const OUT = 1.12, FIST = .42, REST = 1.08, AHEAD = 1.32;
 const V = new T.Vector3(), W = new T.Vector3(), U = new T.Vector3(), D = new T.Vector3(), P = new T.Vector3(), E = new T.Euler(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), past = new Float32Array(5), now = new Float32Array(5);
 /** How far through reeling from a lost arm the foot that catches it is down behind it. The step is heard then too, see recording.ts. */
 export const CATCH = .13;
-/** The act has let go of him by here. */
-export const FLUNG = .75;
-/** One arm grabs and throws while the other stands planted. Where its fist is, in metres: how far along the act, how far out to its own side, how high, how far ahead. It is drawn back wide and low, rakes round along the ground behind him, drags him in, whips him up, across and away, lets go at arm's length, reaches on after him the same way, and only then comes down where it started. The clip Grab was animated along this very line. */
-const GRASP = [[0, 1.85, .69, 1.78], [.12, 2.15, .92, 1.6], [.31, 2.45, .74, .8], [.45, 2.05, .68, 2], [CONTACT.grab, .5, .85, 2.72], [.62, .8, 1.05, 2.52], [.66, .95, 1.2, 2.36], [.7, .66, 1.45, 2.45], [FLUNG, .1, 1.8, 2.8], [.8, -.72, 2.1, 3.15], [.86, -.4, 1.95, 2.85], [.96, 1.85, .69, 1.78], [1, 1.85, .69, 1.78]] as const;
-/** Where that fist is at one moment of the act, in one curve through all of it. */
-export function grasp(u: number, out: T.Vector3) {
-  let i = 1; while (i < GRASP.length - 1 && u > GRASP[i][0]) i++; const a = GRASP[i - 1], b = GRASP[i], c = GRASP[Math.max(0, i - 2)], d = GRASP[Math.min(GRASP.length - 1, i + 1)], w = b[0] - a[0], s = T.MathUtils.clamp((u - a[0]) / w, 0, 1), s2 = s * s, s3 = s2 * s;
-  const at = (k: 1 | 2 | 3) => { const m = b[0] === .96 ? k === 2 ? -30 : 0 : (d[k] - a[k]) / (d[0] - a[0]), n = a[0] === .96 || !a[0] ? 0 : (b[k] - c[k]) / (b[0] - c[0]); return (2 * s3 - 3 * s2 + 1) * a[k] + (s3 - 2 * s2 + s) * w * n + (3 * s2 - 2 * s3) * b[k] + (s3 - s2) * w * m; }; // it falls the last stretch and stops dead
-  return out.set(at(1), at(2), at(3));
-}
+export { FLUNG };
+/** Where the fist that grabs is at one moment of the act. The line it takes is the one the battle carries him along, see golemLine.ts. */
+export const grasp = (u: number, out: T.Vector3) => out.fromArray(line(u));
 /** The open hand, in metres: from the wrist to the hollow of the palm, how much lower than the wrist that is with the thumb up, and from the middle of the palm's stone to the middle of a man's trunk held against it. */
 const PALM = [.52, .12, .36] as const;
 /** How far round behind him the palm is, from straight beside him. */
@@ -58,9 +52,9 @@ const tipped = (u: number) => .05 + .25 * smooth(u, CONTACT.grab - .08, CONTACT.
 /** How much of its turn is that of a hand about to hold, whether or not there is anyone. */
 const ready = (u: number) => smooth(u, .08, .32) * (1 - smooth(u, FLUNG, FLUNG + .1));
 /** Brings the open hand to whoever it goes for: the palm meets him from the side, fingers and thumb go round him, and he stays in them until they let him go. `at` is where the act alone would take the wrist, `was` and `to` are him at the touch and now, from between the golem's feet. He is let go as soon as he is not carried along. */
-function clasp(u: number, at: T.Vector3, was: T.Vector3, to: T.Vector3, first: T.Vector3) {
+function clasp(u: number, at: T.Vector3, was: T.Vector3, to: T.Vector3) {
   const a = round(u), nx = Math.cos(a), nz = Math.sin(a), tip = tipped(u), along = PALM[0] * Math.cos(tip);
-  const lost = u < CONTACT.grab ? 0 : H0.copy(to).sub(at).sub(was).add(first).length(), w = smooth(u, .42, CONTACT.grab - .015) * (1 - smooth(lost, .6, 1.2)) * (1 - smooth(u, FLUNG, FLUNG + .06));
+  const lost = u < CONTACT.grab ? 0 : H0.fromArray(hangs(CONTACT.grab)).sub(was).multiplyScalar(astray(u)).sub(H3.fromArray(hangs(u))).add(to).length(), w = smooth(u, .42, CONTACT.grab - .015) * (1 - smooth(lost, .6, 1.2)) * (1 - smooth(u, FLUNG, FLUNG + .06));
   at.lerp(H0.set(to.x + PALM[2] * nx + along * nz, to.y + PALM[1] + PALM[0] * Math.sin(tip), to.z + PALM[2] * nz - along * nx), w);
 }
 /** How the hand is turned as it holds him: thumb up, palm to him, fingers ahead and round. `s` is 1 for the left hand. */
@@ -220,7 +214,7 @@ export class Bent {
   private hold(o: Broken, ago: number, u: number, s: number) {
     const near = (v: T.Vector3) => { const x = v.x - now[0], z = v.z - now[2], sn = Math.sin(now[3]), cs = Math.cos(now[3]); return v.set(s * (x * cs - z * sn), v.y - now[1], x * sn + z * cs); };
     if (!o.prey?.(ago, u, H2)) return; near(H2); H1.copy(H2); if (u > CONTACT.grab && !(o.prey(ago + (u - CONTACT.grab) * ACT.grab, CONTACT.grab, H1) && near(H1))) return;
-    clasp(u, G0, H1, H2, grasp(CONTACT.grab, H3));
+    clasp(u, G0, H1, H2);
   }
   /** Flat out, hauled along by the fists. */
   private crawl(o: Broken, gone: (l: Limb) => boolean, w: number) {

@@ -7,6 +7,7 @@ import { clamp, qo, wrap, yawQ } from './math.ts';
 import { land, lift, under, unseen } from './irregulars.ts';
 import { covers, braced, pointed } from './pikes.ts';
 import { bowl } from './slam.ts';
+import { carry } from './golemGrip.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What the recording shows a flyer doing. On the ground it uses the ordinary codes. */
@@ -60,6 +61,7 @@ export function airBefore(us: Units) {
   for (const o of us.list) if (o.mem.caught && !o.b.gone) {
     const by = us.find(o.mem.caught as string); if (o.state === 'down' || o.state === 'fallen') { if (by) by.mem.prey = null; o.mem.caught = null; continue; }
     if (!by || by.b.gone || !able(by) || by.mem.prey !== o.id) { letDown(us, o, by ? `Dropped by ${us.name(by)}` : 'Dropped'); continue; }
+    if (by.type === 'golem') { carry(us, by, o); continue; }
     const p = by.b.rb.translation(), l = by.b.rb.linvel(); o.b.rb.setTranslation({ x: p.x - l.x * .045, y: p.y - by.hh - by.r - o.hh - o.r + GRIP, z: p.z - l.z * .045 }, true); o.b.rb.setLinvel(l, true); o.b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true); o.yaw = by.yaw; o.b.rb.setRotation(qo(yawQ(o.yaw)), true);
   }
 }
