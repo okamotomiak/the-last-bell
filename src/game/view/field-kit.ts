@@ -3,10 +3,11 @@
 import * as T from 'three';
 import { Closeup, DETAILED_KIT } from './closeup.ts';
 import { loader } from './gltf.ts';
-import { modelMaterial, S } from './material.ts';
+import { cutMaterial, modelMaterial, S } from './material.ts';
+import { blockGeo, loadCut } from './cutStone.ts';
 import type { Retinue } from './retinue.ts';
 import type { Batch } from './batch.ts';
-import type { Model } from './stonewatch.ts';
+import { LIMESTONE, stoneModel, type Model } from './stonewatch.ts';
 
 // A few pegs and ribs reach the edge of these two models while the boards sit
 // well inside, so whatever rested on them looked afloat. Bring the boards out
@@ -28,6 +29,14 @@ function fillOut(name: string, geo: T.BufferGeometry) {
   }
 }
 
+// Cut stone keeps nothing of these models but the shape of the two that are no plain blocks.
+const CUT: Record<string, { color: T.Color; tint?: number; block?: true }> = {
+  body_ashlar: { color: new T.Color(0.64, 0.76, 0.96), block: true },
+  body_great: { color: new T.Color(1.12, 1.04, 0.86), block: true },
+  body_wedge: { color: new T.Color(0.96, 0.92, 0.86) },
+  // as the castles they fall from
+  body_crenel: { ...LIMESTONE, block: true }, body_ringStone: { ...LIMESTONE },
+};
 export function prepareKit(scene: T.Object3D): Retinue {
   const kit: Retinue = new Map();
   const patched = new Set<T.MeshStandardMaterial>();
@@ -38,6 +47,12 @@ export function prepareKit(scene: T.Object3D): Retinue {
       mat = mesh.material;
     if (!geo.index || !mat.map || !geo.attributes.uv || kit.has(mesh.name))
       throw Error('Invalid equipment slot ' + mesh.name);
+    const stone = CUT[mesh.name];
+    if (stone) {
+      kit.set(mesh.name, stoneModel(stone.block ? blockGeo() : geo, cutMaterial(mat.name, stone.color), stone.tint ?? 0));
+      mat.map.dispose(); mat.dispose();
+      continue;
+    }
     if (!patched.has(mat)) {
       modelMaterial(mat);
       patched.add(mat);
@@ -45,7 +60,7 @@ export function prepareKit(scene: T.Object3D): Retinue {
     fillOut(mesh.name, geo);
     const n = geo.attributes.position.count;
     const flags = new T.BufferAttribute(new Float32Array(n * 4), 4);
-    const kind = ['boulder', 'throw-stone', 'stone', 'block', 'wedge'].includes(mat.name)
+    const kind = ['boulder', 'throw-stone'].includes(mat.name)
       ? S.stone
       : ['ram-log', 'plank', 'merlon', 'post', 'beam', 'brace', 'gate-leaf', 'bridge-leaf'].includes(mat.name)
         ? S.wood
@@ -79,7 +94,7 @@ export function prepareKit(scene: T.Object3D): Retinue {
               : 0;
       const surface =
         mesh.name === 'land_crag' || mesh.name === 'land_coast' ? S.cliff :
-        grass || pine ? S.grass : ['ring', 'stone-crenel', 'rubble'].includes(mat.name) ? S.stone : kind;
+        grass || pine ? S.grass : mat.name === 'rubble' ? S.stone : kind;
       if (building && box) {
         const height = (y - box.min.y) / (box.max.y - box.min.y);
         flags.setXYZW(i, S.plain, 1, 0, -32 - height);
@@ -119,7 +134,7 @@ let pending: Promise<Retinue> | undefined;
 export function loadKit() {
   return (pending ??= loader
     .loadAsync('/field-kit.glb')
-    .then((gltf) => prepareKit(gltf.scene))
+    .then(async (gltf) => { await loadCut(); return prepareKit(gltf.scene); })
     .catch((error) => {
       pending = undefined;
       throw error;

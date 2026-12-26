@@ -17,7 +17,7 @@ import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, dugOf, waterOf, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, ROOF, gable, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rect, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, dugOf, waterOf, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, ROOF, HIGHEST, gable, groundUnder, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rect, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v, len } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
@@ -81,7 +81,7 @@ export interface Link { hinge?: true; pivot?: true; retainer?: Retainer; cable?:
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   animal?: BodyMeta['animal'];
-  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; round?: true; rim?: BodyMeta['rim']; spikes?: number; slate?: true; hot?: true;
+  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; round?: true; rim?: BodyMeta['rim']; spikes?: number; slate?: true; hot?: true; /** Stairs: how far the steps end over what they stand on. A floor may sway and give, the stairs do not, and must not wedge it. */ off?: number;
   cut?: [boolean, boolean]; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
@@ -91,8 +91,8 @@ export interface Survey { supply?: Supply; study?: Observations; held?:string[];
 export const isPiece = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge';
 /** A whole roof, not what is left of one. */
 export const isRoof = (b: Pick<Body, 'type' | 'parent'>) => b.type === 'roof' && !b.parent;
-/** The blow that breaks a roof, N s. */
-const ROOF_HOLDS = 400;
+/** The blow that breaks a roof, N s, under wet hides and under slate. */
+const ROOF_HOLDS = { hides: 400, slate: 800 };
 /** The pegs in the floor of a hoarding: N per m of slack, N per m/s, and the most they push with, N. */
 const PEG = { k: 110000, c: 4000, max: 8000 };
 /** Wooden things that stand where they were put until they break. */
@@ -345,6 +345,7 @@ export class Simulation {
     if (shapeOfPart(p) === 'log') {
       const upright = p.kind === 'post', radius = dims[upright ? 0 : 1]/2;
       const log=this.make(p.id, null, 'log', [radius, dims[upright ? 1 : 0], radius], at, upright ? q : qmul(q, ZUP), false, o);
+      if (upright && radius === 0.2 && p.y - dims[1] / 2 > groundUnder(obb(p), this.s.terrain) + 2.6) log.rb.setAdditionalSolverIterations(6); // it stands on another storey. Many more shake a tall frame apart, none let it creep
       if (p.cut) {
         const axis = upright ? 0 : 1;
         log.timberSection = (dims[axis] / S.size[axis]) ** 2;
@@ -360,14 +361,14 @@ export class Simulation {
       b.aux = open;
       this.movers.push({ b, kind: S.shape, open, want: 0, p: at, q, hinge: add(at, rot(q, [0, 0, -S.size[2] / 2])) }); this.poseMover(this.movers[this.movers.length - 1], true); return b;
     }
-    if (S.shape === 'stairs') return this.make(p.id, null, 'stairs', sizeOf(p), at, q, false, { ...o, mode: 'kinematic' });
+    if (S.shape === 'stairs') { const up = p.y - dims[1] / 2 > groundUnder(obb(p), this.s.terrain) + 0.03, b = this.make(p.id, null, 'stairs', sizeOf(p), at, q, false, { ...o, mode: 'kinematic', ...(up && { off: 0.03 }) }); if (up) this.flights.push(b); return b; }
     if (S.shape === 'engine') return this.make(p.id, null, 'engine', S.size, at, q, false, { ...o, side: 'home', mass: ENGINE[p.kind as 'ballista'].mass, friction: this.grip(1) });
     if (S.shape === 'building') return this.make(p.id, null, 'building', S.size, at, q, false, { ...o, side: 'home', mode: 'kinematic' });
     if (p.kind === 'roof') {
       const mass = S.mass! * riseShare(p), shape = this.R.ColliderDesc.convexHull(new Float32Array(gable(dims).flat()))!.setMass(mass).setFriction(this.grip(this.T.woodFriction));
       const roof = this.make(p.id, null, 'board', dims, at, q, false, { ...o, mass, shape, slate: p.slate }); this.roofs.push(roof); return roof;
     }
-    const body = this.make(p.id, null, shapeOfPart(p) as BodyKind, dims, at, q, false, S.mass ? { ...o, mass: S.mass * riseShare(p) } : { ...o, round: p.round, rim: p.rim });
+    const body = this.make(p.id, null, shapeOfPart(p) as BodyKind, dims, at, q, false, S.mass ? { ...o, mass: S.mass * riseShare(p) } : { ...o, round: p.round, rim: p.rim, slate: p.slate });
     if (p.cut) lookAhead(body);
     if (p.cut && body.kind === 'board') {
       const axis = p.kind === 'merlon' ? 0 : 1;
@@ -376,17 +377,33 @@ export class Simulation {
     restoreBend(body,p.warp);
     return body;
   }
+  /** Stairs that start on a floor instead of the ground. They come down with it. */
+  private flights: Body[] = [];
+  private holdStairs() {
+    if (!this.flights.length || this.tick % 15) return; this.flights = this.flights.filter(b => !b.gone);
+    for (const b of this.flights) {
+      const p = this.pos(b), q = this.rotation(b); let held = 0;
+      for (const i of [-0.7, 0.7]) for (const k of [-0.85, 0, 0.85]) {
+        const o = add(p, rot(q, [i * b.dims[0] / 2, 0.02 - b.dims[1] / 2, k * b.dims[2] / 2]));
+        if (this.w.castRay(new this.R.Ray(v(o), { x: 0, y: -1, z: 0 }), 0.17, true, undefined, undefined, undefined, b.rb, c => { const u = this.byCol.get(c.handle); return !u || (u.kind !== 'unit' && u.kind !== 'trap' && u.kind !== 'bolt' && u.kind !== 'ladder'); })) held++;
+      }
+      if (held < 4) this.shatter(b, 'The floor under it gave way', 'ground');
+    }
+  }
   private readonly roofs: Body[] = [];
   /** The roof over a point, if there is one. Nothing that flies comes at anybody through it. `pad` counts a little more than the roof itself. */
   roofOver(x: number, y: number, z: number, pad = 0): Body | undefined {
     return this.roofs.find(b => { if (b.gone) return false; const l = rot(qinv(this.rotation(b)), sub([x, y, z], this.pos(b))); return l[1] < 0 && Math.abs(l[0]) < b.dims[0] / 2 + pad && Math.abs(l[2]) < b.dims[2] / 2 + pad; });
   }
   make(id: string, parent: string | null, kind: BodyKind, dims: V3, p: V3, q: Q4, frame: boolean, opt: MakeOptions = {}): Body {
-    const R = this.R, d = (opt.mode === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic()).setTranslation(...p).setRotation(qo(q)).setAngularDamping(kind === 'log' || kind === 'board' ? 0.35 : opt.round ? 0.7 : 0.1).setLinearDamping(0.02);
+    const R = this.R, d = (opt.mode === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic()).setTranslation(...p).setRotation(qo(q)).setAngularDamping(kind === 'log' || kind === 'board' ? 0.35 : opt.round ? 0.7 : 0.1).setLinearDamping(0.02); if (opt.slate && kind === 'stone') d.setAdditionalSolverIterations(8); // storeys of stone on thin slabs: without it their joints wring themselves loose
     if (kind === 'boulder' || kind === 'bolt' || opt.round) d.setCcdEnabled(true);
+    const steps = kind === 'stairs' ? treads(dims) : []; if (opt.off) for (const t of steps) { t.c[1] += opt.off / 2; t.h[1] -= opt.off / 2; }
     const rb = this.w.createRigidBody(d), wood = this.grip(this.T.woodFriction), stone = this.grip(this.T.stoneFriction); let c: RAPIER.ColliderDesc;
     if (opt.shape) c = opt.shape;
     else if (kind === 'log') c = R.ColliderDesc.cylinder(dims[1] / 2, dims[0]).setDensity(600).setFriction(wood);
+    // A loose wheel rolls: its axle runs along x.
+    else if (opt.wreckPart === 'wheel') c = R.ColliderDesc.cylinder(dims[0] / 2, dims[1] / 2).setRotation(qo([0, 0, Math.SQRT1_2, Math.SQRT1_2])).setDensity(600).setFriction(wood);
     else if (kind === 'board') c = R.ColliderDesc.cuboid(dims[0] / 2, dims[1] / 2, dims[2] / 2)[opt.mass ? 'setMass' : 'setDensity'](opt.mass ?? 600).setFriction(wood);
     else if (kind === 'stone' && opt.round && dims[0] === dims[1] && dims[1] === dims[2]) c = R.ColliderDesc.ball(dims[0] / 2).setDensity(2100).setFriction(stone);
     else if (kind === 'stone') c = R.ColliderDesc.cuboid(dims[0] / 2, dims[1] / 2, dims[2] / 2).setDensity(2100).setFriction(stone);
@@ -397,7 +414,7 @@ export class Simulation {
     else if (kind === 'bolt') c = R.ColliderDesc.capsule(dims[1] / 2, dims[0]).setMass(opt.mass ?? 18).setFriction(0.6);
     else if (kind === 'bell') c = R.ColliderDesc.cylinder(dims[1] / 2, dims[0]).setMass(90).setFriction(0.4);
     else if (kind === 'unit') c = R.ColliderDesc.capsule(dims[1], dims[0]).setMass(opt.mass ?? 80).setFriction(0).setFrictionCombineRule(R.CoefficientCombineRule.Min);
-    else if (kind === 'stairs') { const t = treads(dims).pop()!; c = R.ColliderDesc.cuboid(...t.h).setTranslation(...t.c).setFriction(wood); }
+    else if (kind === 'stairs') { const t = steps.pop()!; c = R.ColliderDesc.cuboid(...t.h).setTranslation(...t.c).setFriction(wood); }
     else c = R.ColliderDesc.cuboid(dims[0] / 2, dims[1] / 2, dims[2] / 2).setMass(opt.mass ?? 300).setFriction(wood);
     if (opt.friction !== undefined) c.setFriction(opt.friction);
     c.setRestitution(0).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250);
@@ -405,7 +422,7 @@ export class Simulation {
     const b = this.register(rb, col, id, parent, kind, dims, p, q, frame, opt);
     // The last tread owns the primary collider. Every other tread must
     // resolve back to this same body for contact, damage and navigation.
-    if (kind === 'stairs') for (const t of treads(dims).slice(0, -1)) {
+    if (kind === 'stairs') for (const t of steps) {
       const tread = R.ColliderDesc.cuboid(...t.h).setTranslation(...t.c).setFriction(wood).setRestitution(0)
         .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250);
       this.byCol.set(this.w.createCollider(tread, rb).handle, b);
@@ -543,13 +560,13 @@ export class Simulation {
 
   // ---- building while it runs ----
   /** Puts a piece up in the middle of everything. Only call between physics steps. */
-  raise(p: Piece) { this.bp.pieces = this.bp.pieces.filter(q => q.id !== p.id); this.bp.pieces.push(p); if (animal(p.gear?.kind)) this.units.release(p); else if (isTrap(p.kind)) { this.traps.lay(p); if (p.kind === 'moat') this.moats.opened(); } else { const b = this.place(p); if (p.sling) suspend(this,p); if (b.kind === 'engine') this.engines.mount(b); if (p.pegged) this.peg(p); else if (b.kind === 'stone') for (const q of this.bp.pieces) if (q.pegged) this.peg(q, p); } this.forceFrame = true; }
+  raise(p: Piece) { this.tracksLeft = this.tracksLeft.filter(t => t.id !== p.id); this.bp.pieces = this.bp.pieces.filter(q => q.id !== p.id); this.bp.pieces.push(p); if (animal(p.gear?.kind)) this.units.release(p); else if (isTrap(p.kind)) { this.traps.lay(p); if (p.kind === 'moat') this.moats.opened(); } else { const b = this.place(p); if (p.sling) suspend(this,p); if (b.kind === 'engine') this.engines.mount(b); if (p.pegged) this.peg(p); else if (b.kind === 'stone') for (const q of this.bp.pieces) if (q.pegged) this.peg(q, p); } this.forceFrame = true; }
   private pegs: { b: Body; on: Body; off: V3 }[] = [];
-  /** Iron pegs hold the floor of a hoarding to the stones it lies on, so that it does not creep off them under the feet of whoever is on it. */
+  /** Iron pegs hold the floor of a hoarding to the stones it lies on, so that it does not creep off them under the feet of whoever is on it. A post is dowelled into the stone under its foot. */
   private peg(p: Piece, only?: Piece) {
     const b = this.byId.get(p.id); if (!b || this.pegs.some(k => k.b === b && !k.on.gone)) return;
     const [at] = (only ? [only] : this.bp.pieces).filter(q => SPEC[q.kind].mat === 'stone' && !q.round && !q.inactive && this.byId.has(q.id) && Math.hypot(q.x - p.x, q.z - p.z) < 5).flatMap(q => contacts([p, q], []).filter(c => c.b === q.id)).sort((m, n) => dist(m.p, [p.x, m.p[1], p.z]) - dist(n.p, [p.x, n.p[1], p.z]));
-    const on = at && this.byId.get(at.b); if (on) this.pegs.push({ b, on, off: sub(this.pos(b), this.pos(on)) });
+    const on = at && this.byId.get(at.b); if (on && b.kind === 'log') { if (!this.links.some(l => l.id === 'peg-' + p.id)) this.link('peg-' + p.id, on, b, at.p, 'iron'); } else if (on) this.pegs.push({ b, on, off: sub(this.pos(b), this.pos(on)) });
   }
   /** They push the floor back along the wall, no harder than a peg can, and shear off when it has moved a hand's breadth. */
   private holdPegs() {
@@ -641,6 +658,8 @@ export class Simulation {
       return this.link(f.id, b, a, seat.at, 'iron', undefined, true, seat.frame);
     }
     const l = this.link(f.id, b, a, at, f.kind, undefined, f.kind === 'iron' && !!f.pivot);
+    // A light shield on boards that posts bear down on: the joint shows several times the turn of the boards, which is no load on the shield.
+    if (b && f.kind !== 'mortar' && this.bp.pieces.some(p => p.kind === 'merlon' && p.cut && p.y - p.cut[1] / 2 > 2.6 && (p.id === f.a || p.id === f.b))) l.limit *= 2;
     // Clamped by one edge, a leaning board has half the grip: a light one stands, a loaded ramp wants a prop.
     if (stock && !l.pivot && usesEdgeFoot(stock) && shapeOfPart(stock) === 'board') l.limit /= 2;
     return l;
@@ -709,6 +728,8 @@ export class Simulation {
       for (const joint of l.retainer.joints) if (joint.isValid()) this.w.removeImpulseJoint(joint, true);
     } else if (l.joint) this.w.removeImpulseJoint(l.joint, true);
   }
+  /** What never moves, for ropes that are tied to the ground or a wall. */
+  get anchorage() { return this.ground; }
   private attach(l: Link) {
     if (l.cable) {
       this.cables.add(l.cable);
@@ -911,7 +932,7 @@ export class Simulation {
     this.holdPegs(); this.sampleLoads(); this.pins?.sample(this);
     this.w.step(this.eq); this.tick++;
     this.readContacts(); this.readLinks(); this.trackStress(); this.shots.step(); this.fire.step();
-    const broke = this.breaks.length > 0; for (let i = 0; i < this.breaks.length; i++) this.breaks[i](); this.breaks.length = 0;
+    const broke = this.breaks.length > 0; for (let i = 0; i < this.breaks.length; i++) this.breaks[i](); this.breaks.length = 0; this.holdStairs();
     if (this.tick % 12 === 0 || broke) this.rebuildNav();
     if (this.study && !this.result && this.tick % 60 === 0) {
       for (const u of this.units.list) {
@@ -1142,6 +1163,7 @@ export class Simulation {
     const x = p[0] - from[0], z = p[2] - from[2], d = Math.hypot(x, z), k = (/^Chop/.test(why) ? 2.2 : 3.4) / d; return d < 0.05 ? [0, 0, 0] : [x * k, 0, z * k];
   }
   private shatter(b: Body, why: string, by: string) {
+    if (b.fitting?.gear?.kind === 'cart') return void this.wreckCart(b, by, why, 0); // it moves like a gate but is not built like one
     const p = this.pos(b), q = this.rotation(b), fire = b.fire, away = this.drive(p, by, why), near = this.touching(b), stairs = b.kind === 'stairs', high = b.dims[1] / 2; let n = 0;
     this.emit('split', b.id, `${label(b.id)} broke apart`, p, { other: by, contacts: near, inferred: why }); this.remove(b);
     /** `loose`: how much of the blow it takes, the more the nearer to where a blow lands */
@@ -1160,7 +1182,7 @@ export class Simulation {
   }
   /** A blow on a roof. Arrows and what a person can throw only mark it. A stone from an engine goes through. */
   private batter(b: Body, weak: number) {
-    const f = b.fresh, J = f ? f.J : 0, lim = ROOF_HOLDS * this.T.woodStrength * weak; b.load = Math.max(b.load, J / lim); if (!f || this.tick < 20) return;
+    const f = b.fresh, J = f ? f.J : 0, lim = ROOF_HOLDS[b.slate ? 'slate' : 'hides'] * this.T.woodStrength * weak; b.load = Math.max(b.load, J / lim); if (!f || this.tick < 20) return;
     if (J > lim) this.breaks.push(() => this.split(b, f.at, f.by, J, f.by === 'ground' ? 'Fell and broke on the ground' : `Struck by ${label(f.by)}`));
     else if (J > lim * 0.45 && f.by !== 'ground') b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12);
   }
@@ -1204,14 +1226,37 @@ export class Simulation {
     this.units.scare(p,3,0.5,'breaking');
     return true;
   }
+  /** The bed snaps into planks and the wheels come off and roll. The track was never part of the cart, so it stays. */
+  private wreckCart(b: Body, by: string, why: string, power: number) {
+    const g = b.fitting!.gear!, p = this.pos(b), q = this.rotation(b), [w, h, d] = b.dims, flat = g.drop !== undefined, away = this.drive(p, by, why);
+    const speed = arr(b.rb.linvel()), foot = -h / 2, sx = w / 1.088, sy = h / (flat ? .45 : 1.3743), long = flat ? d : d + .9, bed = flat ? h - .05 : .444 * sy;
+    this.emit('split', b.id, pieceLabel(b.id, b.fitting) + ' broke apart', p, { other: by, contacts: this.touching(b), power, inferred: why });
+    if (flat) this.tracksLeft.push(trackFor(b.fitting!, b.dims, this.machines.state(b.id)?.brokenRails));
+    this.remove(b); let n = 0;
+    const throwOff = (dims: V3, at: V3, cut: [boolean, boolean], wheel = false, turn: Q4 = [0, 0, 0, 1]) => {
+      const i = n++, r = (j: number) => this.rand(this.tick, i * 3 + j) - .5, off = rot(q, at), k = this.make(b.id + 'abcdefghijklmnopqrstuvwxyz'[i], b.id, 'board', dims, add(p, off), qmul(q, turn), false, { cut, type: 'plank', wear: .35, wreckPart: wheel ? 'wheel' : 'deck' });
+      const out = add(add(speed, mul(away, wheel ? .7 : .45)), [off[0] * 1.6 + r(0) * .6, .5 + r(1) * .5, off[2] * 1.6 + r(2) * .6]);
+      k.shifted = true; k.fire = b.fire; k.rb.setLinvel(v(out), true); k.rb.setAngvel(v(wheel ? [out[2] / dims[1] * 2, r(0) * 2, -out[0] / dims[1] * 2] : [r(0) * 3, r(1) * 2, r(2) * 3]), true);
+    };
+    /** One plank across the cart, snapped where it says. */
+    const plank = (y: number, z: number, wide: number, snap: number, turn?: Q4) => { const c = snap * w; for (const [a, e] of [[-w / 2, c], [c, w / 2]]) throwOff([e - a, .06, wide], [(a + e) / 2, y, z], [a > -w / 2, e < w / 2], false, turn); };
+    [.08, -.16, .2, -.06, .14].forEach((snap, i) => plank(foot + bed, (i - 2) * long / 5, long / 5 - .01, snap));
+    if (!flat) [-.12, .1, -.05].forEach((snap, i) => plank(foot + bed + (i + .5) * (h - bed) / 3, 0, (h - bed) / 3 - .02, snap, axisQ([1, 0, 0], Math.PI / 2)));
+    for (const s of [-1, 1]) {
+      throwOff([.1, .33 * sy, .33 * sy], [s * .3977 * sx, foot + .165 * sy, 0], [false, false], true);
+      throwOff([.07, .2174 * sy, .2174 * sy], [0, foot + .1087 * sy, s * .42 * long], [false, false], true);
+    }
+    this.units.scare(p, 3, .5, 'breaking');
+    return true;
+  }
   /** Retire the body, spawn two matching halves, carry motion across and move surviving joints to the correct half. */
   split(b: Body, at: V3, by: string, power: number, why: string, buckle = false, kick = 0): boolean {
     if (b.gone) return false;
     if (this.fortress?.shatter(b)) return true;
     if (b.fitting?.gear?.kind==='bow' || liquid(b.fitting?.gear?.kind)) return this.wreck(b,by,why,power);
     if (isRoof(b)) { this.cave(b, by, power, why); return true; }
-    if (bitOf(b.wreckPart)) return false; // broken small enough already
-    const ax = grain(b.kind), L = b.dims[ax], p = this.pos(b), q = this.rotation(b), local = rot(qinv(q), sub(at, p))[ax], wood = b.kind === 'log' || b.kind === 'board';
+    if (b.wreckPart === 'wheel' || bitOf(b.wreckPart)) return false; // broken small enough already
+    const ax = b.kind === 'stone' && b.dims[1] >= 2 && b.dims[1] > 2 * b.dims[0] ? 1 : grain(b.kind), /* a tall pillar breaks across */ L = b.dims[ax], p = this.pos(b), q = this.rotation(b), local = rot(qinv(q), sub(at, p))[ax], wood = b.kind === 'log' || b.kind === 'board';
     const zones = b.kind === 'wedge' ? [] : wood ? (L > 1.9 ? [0.12, 0.4, 0.6, 0.88] : L > 0.9 ? [0.5] : []) : L > 0.8 ? [0.3, 0.5, 0.7] : L > 0.5 ? [0.5] : [];
     if (!zones.length) return false;
     let cut = zones[0] * L - L / 2; for (const z of zones) { const c = z * L - L / 2; if (Math.abs(c - local) < Math.abs(cut - local)) cut = c; }
@@ -1235,7 +1280,7 @@ export class Simulation {
     this.remove(b);
     const half = (lo: number, hi: number, tag: string, cutEnds: [boolean, boolean]): [Body, number] => {
       const mid = (lo + hi) / 2, off: V3 = ax === 1 ? [0, mid, 0] : [mid, 0, 0], o = rot(q, off), dims = [...b.dims] as V3; dims[ax] = hi - lo;
-      const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, type: b.type, round: b.round, rim: b.rim && ax === 0 ? [cutEnds[0] ? 0 : b.rim[0], cutEnds[1] ? 0 : b.rim[1], b.rim[2], b.rim[3]] : undefined, spikes: halfSpikes(b.spikes, ax, cutEnds), wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
+      const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, type: b.type, round: b.round, slate: b.slate, rim: b.rim && ax === 0 ? [cutEnds[0] ? 0 : b.rim[0], cutEnds[1] ? 0 : b.rim[1], b.rim[2], b.rim[3]] : undefined, spikes: halfSpikes(b.spikes, ax, cutEnds), wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
       if (b.timberSection !== undefined) n.timberSection = b.timberSection;
       n.rb.setLinvel({ x: lv[0] + wv[1] * o[2] - wv[2] * o[1], y: lv[1] + wv[2] * o[0] - wv[0] * o[2], z: lv[2] + wv[0] * o[1] - wv[1] * o[0] }, true); n.rb.setAngvel(v(wv), true); return [n, mid];
     };
@@ -1348,8 +1393,10 @@ export class Simulation {
 
   // ---- navigation ----
   readonly cartTracks: Track[] = [];
+  /** Tracks still standing after their cart broke. People step over and under them as before, but nobody has to clear them. */
+  private tracksLeft: Track[] = [];
   private rebuildNav() {
-    this.cartTracks.length = 0;
+    this.cartTracks.length = 0; this.cartTracks.push(...this.tracksLeft);
     const solids: Solid[] = [], n = this.nav;
     for (const b of this.bodies) {
       if (b.gone || b.held || b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'trap' || b.kind === 'bolt') continue;
@@ -1358,13 +1405,13 @@ export class Simulation {
         this.cartTracks.push(t);
         for (const strip of t.solids) solids.push(strip);
       }
-      const p = this.pos(b); if (p[1] > 9 || p[1] < -3) continue;
+      const p = this.pos(b); if (p[1] > HIGHEST + 1 || p[1] < -3) continue;
       const q = this.rotation(b), lv = b.rb.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z), d = b.dims, h: V3 = b.kind === 'log' || b.kind === 'bell' ? [d[0] * 0.9, d[1] / 2, d[0] * 0.9] : b.kind === 'boulder' ? [d[0] * 0.8, d[0] * 0.8, d[0] * 0.8] : [d[0] / 2, d[1] / 2, d[2] / 2];
       if (b.kind === 'building' && b.wear >= 0.55) {
         h[1] = b.col.halfExtents()!.y; p[1] += h[1] - d[1]/2;
       }
       if (b.kind === 'stairs') { n.tall = true; const T = treads(d), last = T[T.length - 1]; last.c[2] += 0.06; last.h[2] += 0.06; /* over the crack between the top step and the wall */ for (const t of T) solids.push({ c: add(p, rot(q, t.c)), h: t.h, ax: [rot(q, [1, 0, 0]), rot(q, [0, 1, 0]), rot(q, [0, 0, 1])], id: b.id, moving: false, fixed: false }); continue; }
-      solids.push({ c: p, h, ax: [rot(q, [1, 0, 0]), rot(q, [0, 1, 0]), rot(q, [0, 0, 1])], id: b.id, moving: b.kind !== 'bell' && sp > 0.8, fixed: false, roof: isRoof(b), low: b.fire < 0.05 && !isRoof(b) && (b.kind === 'stone' || b.kind === 'wedge' || b.kind === 'boulder' || (b.shifted && isPiece(b))) });
+      solids.push({ c: p, h, ax: [rot(q, [1, 0, 0]), rot(q, [0, 1, 0]), rot(q, [0, 0, 1])], id: b.id, moving: b.kind !== 'bell' && sp > 0.8, fixed: false, roof: isRoof(b), laid: b.kind === 'board' && b.type === 'plank' && !b.shifted && d[1] < 0.2, low: b.fire < 0.05 && !isRoof(b) && (b.kind === 'stone' || b.kind === 'wedge' || b.kind === 'boulder' || (b.shifted && isPiece(b))) });
     }
     n.crowd.fill(0);
     for (const r of this.units.list) { if (r.b.gone || r.state === 'down') continue; const p = r.b.rb.translation(), c = n.cell(p.x, p.z); if (c < 0) continue; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const m = c + dj * n.w + di; if (m >= 0 && m < n.n) n.crowd[m] += 0.35; } }

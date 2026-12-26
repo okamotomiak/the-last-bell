@@ -5,6 +5,8 @@ import { plan, range, row, shoulders, type Put, type PutUnit } from '../../sim/l
 import { LONG, SITE, newVillage, type Village } from '../../sim/village.ts';
 import { CALM, type Blueprint, type BuildingKind, type EngineSpec, type FastenKind, type Group, type Impact, type RaiderType, type Scenario, type V3 } from '../../sim/model.ts';
 import { SCENARIOS } from '../../sim/scenarios.ts';
+import { STOREY } from '../../sim/storeys.ts';
+import { WALL, ghosts, place, type Spot } from '../editing.ts';
 import { XP, fresh, type Career } from '../../sim/veterans.ts';
 import { EXAMPLES } from '../mechanismPlans.ts';
 import type { TrapPlan } from '../trapPlans.ts';
@@ -68,6 +70,15 @@ const engine = (type: EngineSpec['type'], x: number, z: number, o: Partial<Engin
 const courses = (n: number, z: number, long = 7): Put[] => range(n, i => i as never).flatMap((_, j) => row('stone', j % 2 ? long - 1 : long, -0.46 * (long - 1) + (j % 2 ? 0.46 : 0), 0.92, z));
 /** A platform 2.8 m up on four posts. */
 const deck = (z = 0): Put[] => [['post', -1.05, z + 0.8], ['post', 1.05, z + 0.8], ['post', -1.05, z - 0.8], ['post', 1.05, z - 0.8], ['beam', 0, z + 0.8], ['beam', 0, z - 0.8], ...row('plank', 3, -0.92, 0.92, z, 90)];
+/** Two storeys as they are dragged out in the yard: a floor of stone and a smaller one of wood on it. */
+const castle = (): TrapPlan => {
+  const sc = { ...BASE, terrain: [], budget: null, stoneSupply: 999 }; let bp: Blueprint = { ...BASE.starter, pieces: [], units: [], fastenings: [], rubble: [] };
+  for (const [x, y, z, x1, z1, stone, yaw] of [[-3.5, 0, 0, 1.5, -5, true, 0], [-3.5, 2.84, 0, 1.5, -5, false, 180]] as const) {
+    const wall = { ...WALL, storey: { ...STOREY, stone } }, at = (x: number, z: number): Spot => ({ x, y, z, yaw, roll: 0 }), kind = stone ? 'mortar' : 'rope';
+    bp = place(ghosts({ tool: 'platform', yaw, roll: null, lift: 0, fastenWith: kind, wall }, at(x, z), at(x1, z1), bp, sc), sc, kind)(bp);
+  }
+  return { name: 'Castle', pieces: bp.pieces, fastenings: bp.fastenings };
+};
 /** Rock on both sides, so the only way on is through the middle. */
 const pass = (half: number, front = 1.5, back = -3) => ({ terrain: shoulders(half, front, back, 1.5) });
 
@@ -93,6 +104,7 @@ const make: Record<string, Make> = {
   merlon: { puts: [['plank', 0, 0], ['merlon', -0.85, 0.23]], hits: [hit(1.5, -0.85, 0.8, 42)], end: 5, eye: [3, 2, 4], at: [0, 0.7, 0], key: { type: 'impact' } },
   roof: { puts: [...shed(-1.7), ...shed(1.7, true)], hits: [[-1.7, 30, 6], [1.7, 30, 6], [-1.7, 140, 11], [1.7, 30, 6]].map(([x, mass, y], i) => ({ t: 1 + i * 1.3, from: [x, y, 0.6] as V3, target: [x, 2.6, 0.3] as V3, mass, flight: 0.9 })), end: 8, eye: [4.6, 4.4, 7], at: [0, 1.4, 0], key: { type: 'split', id: /^roof-1/ }, stands: /^roof-2/ },
   hoarding: { puts: [...[0, 1, 2, 3].flatMap(() => row('stone', 5, -1.84, 0.92, 0)), ...gallery(3, 2).map((p): Put => [p.kind, p.x, p.z + 0.31, p.yaw, 0, p.cut, { ...(p.span && { span: p.span }), ...(p.pegged && { pegged: true as const }) }]), ['rocks', 0, 0.85]], mortar: true, units: [['archer', -1, 0.6], ['archer', 1, 0.6], ['guard', 0, 0]], raid: [['footman', 4]], from: 7, end: 16, eye: [5.6, 4.6, 7], at: [0, 1.9, 0.6], key: { type: 'hurt', id: /^footman/ }, stands: /^(stone|plank|roof)/ },
+  platform: { trap: castle(), units: [['archer', 2.6, -3], ['archer', 2.6, -4]], raid: [['footman', 3]], village: { stock: { wood: 0, stone: 0, food: 0 }, raid: [{ type: 'footman', x: -0.4, z: 14, hp: 3 }, { type: 'footman', x: 0.8, z: 15, hp: 3 }] }, orders: [[0.5, { type: 'move', ids: ['archer-1'], x: -1, y: 5.68, z: -0.8 }], [0.5, { type: 'move', ids: ['archer-2'], x: -1, y: 2.84, z: -1 }]], end: 18, eye: [8.5, 7.5, 6.5], at: [-1, 2.6, -2.5], key: { type: 'hurt', id: /^footman/ }, stands: /^(post|beam|plank|stairs)/ },
   timberWall: { puts: BUILDS.timberWall.parts, hits: [hit(1.5, 0.35, 1.6, 110)], end: 5, eye: [4, 2.6, 6], at: [0, 1.2, 0], key: { type: 'impact' }, stands: /^post/ },
   woodCrenels: { puts: BUILDS.woodCrenels.parts, hits: [hit(1.5, 0.85, 0.8, 70)], end: 5, eye: [2.8, 2, 4], at: [0, 0.7, 0], key: { type: 'impact' } },
   stoneCrenels: { puts: BUILDS.stoneCrenels.parts, hits: [hit(1.5, 0.55, 0.6, 120)], end: 5, eye: [2.4, 1.7, 3.4], at: [0, 0.5, 0], key: { type: 'impact' } },
@@ -105,7 +117,7 @@ const make: Record<string, Make> = {
   gate: { puts: [...row('post', 2, -2.325, 0.775, 0), ...row('post', 2, 1.55, 0.775, 0), ['gate', 0, 0]], raid: [['footman', 3]], from: 6, yard: pass(2.7), orders: [[0.5, { type: 'gate', id: null, open: true }], [2, { type: 'gate', id: null, open: false }]], end: 9, eye: [5, 3.4, 7], at: [0, 1.2, 0], key: { type: 'gate', words: /closing/ } },
   bridge: { puts: [['bridge', 0, 1.4]], raid: [['footman', 5]], from: 6.5, yard: { moats: [{ x0: -10, x1: 10, z0: 0, z1: 2.6 }] }, orders: [[0.2, { type: 'gate', id: null, open: true }], [5.2, { type: 'gate', id: null, open: false }]], end: 11, eye: [6, 4, 6.5], at: [0, 0.6, 1.3], key: { type: 'splash' } },
   steps: { puts: [...row('block', 5, -1.41 * 2, 1.41, 0), ...row('block', 5, -1.41 * 2, 1.41, 0), ['steps', 0, -0.95]], units: [['archer', 0.6, -3.6], ['archer', -0.6, -3.6]], village: { stock: { wood: 0, stone: 0, food: 0 }, raid: [{ type: 'footman', x: -0.4, z: 11, hp: 3 }, { type: 'footman', x: 0.8, z: 12, hp: 3 }] }, orders: [[0.5, { type: 'move', ids: ['archer-1', 'archer-2'], x: 0, y: 1.42, z: 0 }]], end: 10, eye: [4.2, 3.4, -5.6], at: [0, 1, -0.4], near: [[2.6, 2.8, -4], [0, 1.3, -0.6], 4], key: { type: 'hurt', id: /^footman/ }, stands: /^(block|steps)/ },
-  stairs: { puts: [...deck(), ['stairs', 0, -2.31]], units: [['archer', 0.4, -5]], village: { stock: { wood: 0, stone: 0, food: 0 }, raid: [{ type: 'footman', x: -0.4, z: 12, hp: 3 }, { type: 'footman', x: 0.8, z: 13, hp: 3 }] }, orders: [[0.5, { type: 'move', ids: ['archer-1'], x: 0, y: 2.9, z: 0 }]], end: 11, eye: [5.4, 4, -5.6], at: [0, 1.6, -1], near: [[3.2, 3.4, -4.6], [0, 2, -1.4], 4], key: { type: 'hurt', id: /^footman/ }, stands: /^(post|beam|plank|stairs)/ },
+  stairs: { puts: [...deck(), ['stairs', 0, -2.45]], units: [['archer', 0.4, -5]], village: { stock: { wood: 0, stone: 0, food: 0 }, raid: [{ type: 'footman', x: -0.4, z: 12, hp: 3 }, { type: 'footman', x: 0.8, z: 13, hp: 3 }] }, orders: [[0.5, { type: 'move', ids: ['archer-1'], x: 0, y: 2.9, z: 0 }]], end: 11, eye: [5.4, 4, -5.6], at: [0, 1.6, -1], near: [[3.2, 3.4, -4.6], [0, 2, -1.4], 4], key: { type: 'hurt', id: /^footman/ }, stands: /^(post|beam|plank|stairs)/ },
   // ---- your engines ----
   ballista: { puts: [['ballista', 0, -2]], units: [['guard', 0, -3.2]], engines: [engine('catapult', 1, 12, { aim: 'bell' })], end: 16, eye: [3.2, 3.2, -7.5], at: [0.4, 1, 1.5], near: [[3, 1.8, 0.4], [0, 0.7, -2.4]], key: { type: 'hurt', id: /^catapult/ } },
   mangonel: { puts: [['mangonel', 0, -2]], units: [['guard', 0, -3.2]], engines: [engine('catapult', 1, 12, { aim: 'bell' })], end: 20, eye: [3.2, 3.6, -7.5], at: [0.4, 1.2, 1.5], near: [[3, 2, 0.6], [0, 0.7, -2.3]], key: { type: 'hurt', id: /^catapult/ } },

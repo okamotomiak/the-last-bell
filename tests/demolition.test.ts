@@ -9,11 +9,14 @@ import { hooks } from '../src/game/view/cables.ts';
 import { loadAt } from '../src/game/view/demolitionRig.ts';
 import { tossed } from '../src/game/view/toss.ts';
 import { HULK } from '../src/game/view/duel.ts';
-import { deck, loaded, rearm, waves } from '../src/sim/demolition.ts';
-import { charges, FUSE, heldAt, NOTICE, POWDER, STANCE, TOSS } from '../src/sim/fuse.ts';
-import { CABLE, REELS } from '../src/sim/vanguard.ts';
+import { loaded, rearm, waves } from '../src/sim/demolition.ts';
+import { charges, explode, FUSE, heldAt, NOTICE, POWDER, STANCE, TOSS } from '../src/sim/fuse.ts';
+import { G, hookOf, speed, WINCH } from '../src/sim/flight.ts';
+import { nearest } from '../src/sim/raiders.ts';
+import { bays } from '../src/sim/masonry.ts';
+import { CABLE, REEL, REELS } from '../src/sim/vanguard.ts';
 import { HZ, type SimEvent } from '../src/sim/tune.ts';
-import type { Blueprint, UnitKind } from '../src/sim/model.ts';
+import type { Blueprint, Scenario, UnitKind } from '../src/sim/model.ts';
 
 const HIM = 'demolitionist' as UnitKind, find = (log: SimEvent[], type: string) => log.filter(e => e.type === type);
 /** Runs that with giants who always see the barrel, or never. */
@@ -21,12 +24,37 @@ function watching(sees: number, run: () => void) { const n = NOTICE as unknown a
 
 test('he keeps his barrel until he is shown a target, and then puts it on the engine and is gone before it blows up', () => {
   const g = stage(null, [[HIM, 0, -4]]); try {
-    const u = g.of(HIM)[0], e = g.s.engines.bring('catapult', 0, 7, false), hp = e.hp; g.step(8 * HZ); assert.equal(find(g.log, 'cable').length, 0, 'he went without being told'); assert.ok(loaded(u));
-    g.s.command({ type: 'blast', ids: [u.id], id: e.id }); assert.ok(g.step(20 * HZ, () => find(g.log, 'plant').length), g.told()); assert.ok(!loaded(u)); assert.ok(g.us.feet(u) > .8, 'he does not hang over it');
-    assert.ok(g.step(HZ, () => charges(g.us)[0]?.off), 'the barrel does not lie on the engine'); const p = g.s.pos(e.b), top = p[1] + deck(e)[1]; assert.ok(Math.abs(charges(g.us)[0].at[1] - top) < .1);
+    const u = g.of(HIM)[0], e = g.s.engines.bring('catapult', 0, 7, false), hp = e.hp; g.step(2 * HZ); assert.equal(find(g.log, 'cable').length, 0, 'he went without being told'); assert.ok(loaded(u));
+    g.s.command({ type: 'blast', ids: [u.id], id: e.id }); assert.ok(g.step(20 * HZ, () => find(g.log, 'plant').length), g.told()); assert.ok(!loaded(u)); assert.ok(Math.abs(g.us.feet(u)) < .05 && speed(u) < .2, 'he does not stand still as he sets it down');
+    g.step(4); const at = charges(g.us)[0].at; assert.ok(at[1] < .25, `it is ${at[1].toFixed(2)} m up`); assert.ok(Math.hypot(...nearest(g.s, e.b, at).map((x, i) => x - at[i])) < 1, 'it does not stand by the engine');
     assert.ok(g.step(5 * HZ, () => find(g.log, 'blast').length), g.told()); const plant = find(g.log, 'plant')[0], blast = find(g.log, 'blast')[0]; assert.equal(blast.tick - plant.tick, FUSE * HZ);
     assert.ok(Math.hypot(u.x - blast.pos[0], u.z - blast.pos[2]) > POWDER.reach, `he is ${Math.hypot(u.x - blast.pos[0], u.z - blast.pos[2]).toFixed(1)} m from it`); g.step(2 * HZ); assert.ok(!g.log.some(k => k.id === u.id && /^Blown up/.test(k.inferred ?? '')), 'his own barrel hurt him'); assert.ok(!e.alive || e.hp < hp * .5, `${e.hp} of ${hp} left`);
   } finally { g.free(); }
+});
+for (const what of ['troll', 'ram', 'footman'] as const) test(`on his way to a ${what} and back nothing moves him but his legs, his weight and a taut cable`, () => {
+  const g = stage(null, [[HIM, .4, -4]]); try {
+    const u = g.of(HIM)[0], id = what === 'ram' ? g.s.engines.bring('ram', 0, 7, false).id : g.us.recruit(what, 0, 8).id; u.hp = u.maxHp = 90; g.step(6); g.s.command({ type: 'blast', ids: [u.id], id });
+    let was = u.b.rb.linvel(), hook = hookOf(u), low = true, pulls = 0, falls = 0, leaps = 0;
+    g.step(25 * HZ, () => {
+      const v = u.b.rb.linvel(), up = g.us.feet(u) - g.s.floor(u.x, u.z, g.us.feet(u) + .3) > .06, a = [(v.x - was.x) * HZ, (v.y - was.y) * HZ + G, (v.z - was.z) * HZ], size = Math.hypot(...a);
+      if (up && !low) {
+        assert.equal(u.pose, REEL.fly, `off the ground in the middle of ${u.mem.step}`);
+        if (!hook) { falls++; assert.ok(size < .4, `${size.toFixed(1)} m/s² from nowhere`); }
+        else { const h = [hook[0] - u.x, hook[1] - u.y, hook[2] - u.z], L = Math.hypot(...h), along = (a[0] * h[0] + a[1] * h[1] + a[2] * h[2]) / L; pulls++; assert.ok(along > -4 && along < WINCH.most + 4, `the cable gives ${along.toFixed(1)} m/s²`); assert.ok(Math.sqrt(Math.max(0, size ** 2 - along ** 2)) < 5, 'something pushes him sideways'); }
+      }
+      if (up && low) leaps++; if (up) assert.ok(Math.hypot(v.x, v.y, v.z) < 11, 'too fast to come down on his feet'); low = !up; was = v; hook = hookOf(u); return find(g.log, 'blast').length;
+    });
+    assert.equal(find(g.log, 'blast').length, 1, g.told()); assert.equal(leaps, 2); assert.ok(pulls > 15 && falls > 8, `${pulls} ticks on the cable, ${falls} in the air`);
+  } finally { g.free(); }
+});
+test('two barrels at its foot bring down a tower of cut stone, one does not', async () => {
+  const { FORTS } = await import('../src/sim/challenges/castles.ts'), { Simulation } = await import('../src/sim/sim.ts'), { RAPIER } = await import('./lab.ts');
+  const sc = { ...structuredClone(FORTS.frost), duration: 200, engines: [], groups: [] } as Scenario, bp = structuredClone(sc.starter); bp.units = []; const s = new Simulation(RAPIER, bp, sc);
+  try {
+    for (let i = 0; i < 20; i++) s.step(); const F = s.fortress!, bay = bays(sc).find(b => b.id === F.footing(4.2, .4))!, fell = () => s.bodies.some(b => b.id === 'roof-' + bay.index);
+    const put = () => { const hit = s.w.castRay(new RAPIER.Ray({ x: 4.2, y: .3, z: 9 }, { x: 0, y: 0, z: -1 }), 9, true, undefined, undefined, undefined, undefined, c => F.section(c.handle) === bay.id); explode(s.units, [4.2, .17, hit ? 9 - hit.timeOfImpact + .3 : .5], 'demolitionist-1', 'home'); for (let i = 0; i < 60; i++) s.step(); };
+    put(); assert.ok(!fell(), 'one is enough'); put(); assert.ok(fell(), 'it stands after two');
+  } finally { s.free(); }
 });
 test('he has one barrel a wave, and none for a second target until the next one', () => {
   const g = stage(null, [[HIM, 0, -4]]); try {
@@ -39,7 +67,7 @@ test('he has one barrel a wave, and none for a second target until the next one'
 });
 test('it takes down a crowd, and his own side when they stand too close', () => {
   const g = stage(null, [[HIM, 0, -4], ['guard', 0, 5]]); try {
-    const u = g.of(HIM)[0], own = g.of('guard')[0], foes = [-.8, 0, .8].map(x => g.us.recruit('footman', x, 7)); foes.forEach(o => { o.hp = o.maxHp = 12; }); own.hp = own.maxHp = 90;
+    const u = g.of(HIM)[0], own = g.of('guard')[0], foes = [-.8, 0, .8].map(x => g.us.recruit('footman', x, 7)); foes.forEach(o => { o.hp = o.maxHp = 10; }); own.hp = own.maxHp = 90;
     g.s.command({ type: 'blast', ids: [u.id], id: foes[1].id }); assert.ok(g.step(25 * HZ, () => find(g.log, 'blast').length), g.told()); const at = find(g.log, 'blast')[0].pos; g.step(5);
     assert.ok(foes.filter(o => o.hp <= 0).length >= 2, g.told()); assert.ok(Math.hypot(own.x - at[0], own.z - at[2]) < POWDER.reach && own.hp <= 90 - POWDER.harm[1], `the guard has ${own.hp} of 90`);
   } finally { g.free(); }
@@ -78,5 +106,5 @@ test('he is drawn with the barrel until he lets go of it, on cables both ways, a
   const plant = find(r.events, 'plant')[0], shots = find(r.events, 'cable'); assert.ok(plant && shots.length >= 2, 'he never put it down'); const slot = r.bodies.findIndex(b => b?.id === 'demolitionist-1'), left = new Vector3(), right = new Vector3();
   assert.ok(loadAt(r, slot, 60).laden && loadAt(r, slot, plant.tick - 3).laden); assert.ok(!loadAt(r, slot, plant.tick + 3).laden); assert.deepEqual(loadAt(r, slot, plant.tick + 5 * HZ), { laden: false, drawn: true });
   for (const s of shots.slice(0, 2)) assert.ok(hooks(r, 'demolitionist-1', s.tick + 20, left, right), `no cables after ${s.tick}`); assert.ok(shots[1].tick - shots[0].tick < CABLE.reach * HZ);
-  const d = await drawn(r, 'demolitionist-1'), feet = (tick: number) => { let low = 99; d.draw(tick); d.skin(v => { low = Math.min(low, v.y); }, 5); return low; }; assert.ok(Math.abs(feet(60)) < .08, `he stands at ${feet(60).toFixed(2)} m`); assert.ok(feet(plant.tick) > .4, 'he is not drawn in the air');
+  const d = await drawn(r, 'demolitionist-1'), feet = (tick: number) => { let low = 99; d.draw(tick); d.skin(v => { low = Math.min(low, v.y); }, 5); return low; }; assert.ok(Math.abs(feet(60)) < .08, `he stands at ${feet(60).toFixed(2)} m`); for (const k of [-10, 0, 20]) assert.ok(Math.abs(feet(plant.tick + k)) < .1, `his boots are at ${feet(plant.tick + k).toFixed(2)} m as he sets it down`);
 });

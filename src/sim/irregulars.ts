@@ -100,7 +100,7 @@ export function wayIn(us: Units, u: Person, start: number, outer: number): { a: 
     for (const [m, w] of [[l, 10], [r, 10], [f, 10], [k, 10], [l >= 0 && f >= 0 ? at(-1, -1) : -1, 14], [r >= 0 && f >= 0 ? at(1, -1) : -1, 14], [l >= 0 && k >= 0 ? at(-1, 1) : -1, 14], [r >= 0 && k >= 0 ? at(1, 1) : -1, 14]]) if (m >= 0 && (W.comp[m] !== outer || open[m])) put(c, m, w);
     if (!edge) continue;
     for (let e = 0; e < 16; e++) for (let d = CELL * 2; d <= REACH; d += CELL / 2) {
-      const b = n.cell(n.x(c) + Math.sin(e * Math.PI / 8) * d, n.z(c) + Math.cos(e * Math.PI / 8) * d); if (b < 0) break; const levels = n.tall ? [b + n.n, b] : [b];
+      const b = n.cell(n.x(c) + Math.sin(e * Math.PI / 8) * d, n.z(c) + Math.cos(e * Math.PI / 8) * d); if (b < 0) break; const levels = Array.from({ length: n.levels }, (_, l) => b + (n.levels - 1 - l) * n.n);
       if (levels.some(m => H[m] > H[c] + .1 && H[m] < H[c] + HEADROOM)) break; const m = levels.find(m => H[m] <= H[c] + .1 && H[m] > -.3)!; if (m === undefined || H[c] - H[m] <= STEP || H[c] - H[m] > DROP || shut[m]) continue;
       if ((W.comp[m] !== outer || open[m]) && !taken(m)) put(c, m, 20 + Math.round(Math.abs(Math.hypot(n.x(m) - n.x(c), n.z(m) - n.z(c)) - CLEAR) * 80)); // far enough out not to scrape down the face of the wall
     }

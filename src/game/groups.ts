@@ -4,7 +4,7 @@ import {
   type Blueprint, type Fastening, type OBB, type Piece, type Scenario, type Unit, type V3,
 } from '../sim/model.ts';
 import { remapGear } from '../sim/fittings.ts';
-import { NO_HOLD, attached, dragged, hangs, nudged, removePiece, seat, snapped, tie, turned, type Aim, type Ghost } from './editing.ts';
+import { NO_HOLD, attached, dragged, foothold, hangs, nudged, removePiece, seat, snapped, tie, turned, type Aim, type Ghost } from './editing.ts';
 
 type Edit = (b: Blueprint) => Blueprint;
 const r3 = (v: number) => +v.toFixed(3) + 0;
@@ -118,7 +118,7 @@ export function shift(ids: string[], by: Step, bp: Blueprint, sc: Scenario): Gho
   if ((by.lift ?? 0) > 0 && !error && low + dy - Math.max(...rise) > 0.05 && !hangs(moved.filter((_, i) => feet[i]), rest, [...kept, ...ties])) error = NO_HOLD;
 
   // Defenders on top come along.
-  const riders = (bp.units ?? []).filter(u => { const y = surfaceAt(u.x, u.z, bp.pieces, sc.terrain); return Math.abs(y - u.y) < 0.05 && surfaceAt(u.x, u.z, rest, sc.terrain) < y - 0.05; })
+  const riders = (bp.units ?? []).filter(u => { const y = surfaceAt(u.x, u.z, bp.pieces, sc.terrain, 0.12, u.y + 0.05); return Math.abs(y - u.y) < 0.05 && surfaceAt(u.x, u.z, rest, sc.terrain, 0.12, u.y + 0.05) < y - 0.05; })
     .map((u): Unit => ({ ...u, ...at(u.x, u.z), y: r3(u.y + dy), yaw: (u.yaw + yaw + 360) % 360 }));
   for (const u of riders) error ??= unitError(u, pieces, (bp.units ?? []).filter(v => !riders.some(w => w.id === v.id)), sc);
   const ghosts: Ghost[] = [...moved.map(piece => ({ piece, error })), ...riders.map(unit => ({ unit, error }))];
@@ -129,7 +129,7 @@ export function shift(ids: string[], by: Step, bp: Blueprint, sc: Scenario): Gho
 function shiftPeople(ids: string[], by: Step, bp: Blueprint, sc: Scenario): Ghost[] {
   const mine = bp.units.filter(u => ids.includes(u.id)), a = ((by.yaw ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
   const mid = (k: 'x' | 'z') => { const v = mine.map(u => u[k]); return (Math.min(...v) + Math.max(...v)) / 2; }, [mx, mz] = [mid('x'), mid('z')];
-  const moved = new Map(mine.map(u => { const dx = u.x - mx, dz = u.z - mz, x = r3(mx + dx * c + dz * s + (by.dx ?? 0)), z = r3(mz + dz * c - dx * s + (by.dz ?? 0)); return [u.id, { ...u, x, z, y: r3(surfaceAt(x, z, bp.pieces, sc.terrain)), yaw: (u.yaw + (by.yaw ?? 0) + 360) % 360 }] as const; }));
+  const moved = new Map(mine.map(u => { const dx = u.x - mx, dz = u.z - mz, x = r3(mx + dx * c + dz * s + (by.dx ?? 0)), z = r3(mz + dz * c - dx * s + (by.dz ?? 0)); return [u.id, { ...u, x, z, y: foothold(u, x, z, bp, sc), yaw: (u.yaw + (by.yaw ?? 0) + 360) % 360 }] as const; }));
   const units = bp.units.map(u => moved.get(u.id) ?? u), ghosts: Ghost[] = [...moved.values()].map(unit => ({ unit, error: unitError(unit, bp.pieces, units, sc) }));
   if (!ghosts.some(g => g.error)) ghosts[0].assembly = { base: bp, next: { ...bp, units } };
   // Nobody goes when somebody cannot, and the reason is the first thing in the list.

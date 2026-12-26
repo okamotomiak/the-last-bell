@@ -33,6 +33,8 @@ import { meaning, nameOf, onControl, shown, typing, type Where } from './keys.ts
 import { chooseBand, nextShape, regroupSoldiers, wheelAbout } from './bands.ts';
 import { canMove } from './squad.ts';
 import { cancelPending, nudgeKey, underMouse } from './view/editor.tsx';
+import { Floors } from './ui/Floors.tsx';
+import { nextFloor } from './floors.ts';
 import { CameraBar, useCam } from './ui/Camera.tsx';
 import { Choose } from './ui/Choose.tsx';
 import { LongDock, LongEnding, LongRun, LongStatus, onLongBar } from './ui/Long.tsx';
@@ -77,7 +79,7 @@ function escape() {
 const order = (n: number) => { const g = useGame.getState(); if (g.tool === 'select') command(n); else g.say('Put away what is in your hand first, then give orders.'); };
 const DO: Record<string, (e: KeyboardEvent) => void> = {
   bell: () => look(useGame.getState().scenario().bell), last: () => take(lastUsed()), turn: e => turn(e.shiftKey ? -45 : 45), raise: e => raise(e.shiftKey ? 0.05 : 0.25), lower: e => raise(e.shiftKey ? -0.05 : -0.25), tilt: e => tilt(e.shiftKey ? -15 : 15),
-  snap: () => { const g = useGame.getState(); g.pref({ snap: !g.snap }); }, stress: () => { const g = useGame.getState(); g.pref({ overlay: !g.overlay }); }, copy: duplicate, pick: () => { const id = underMouse(); if (id) copy(id); else useGame.getState().say('Point at something to copy it.'); }, away: () => useGame.getState().set({ tool: 'select', sel: null, isolate: false }),
+  floor: () => { const g = useGame.getState(); g.set({ up: nextFloor(g.bp, g.up) }); }, snap: () => { const g = useGame.getState(); g.pref({ snap: !g.snap }); }, stress: () => { const g = useGame.getState(); g.pref({ overlay: !g.overlay }); }, copy: duplicate, pick: () => { const id = underMouse(); if (id) copy(id); else useGame.getState().say('Point at something to copy it.'); }, away: () => useGame.getState().set({ tool: 'select', sel: null, isolate: false }),
   remove: e => { // only what is seen to be selected, and never while a button has the keyboard
     const g = useGame.getState(); if (g.tool !== 'select' || !g.sel || onControl(e.target as HTMLElement)) return;
     if (g.phase === 'run' && isBuilding(g.sel.split('-')[0]) && sure !== g.sel) { sure = g.sel; return g.say(`Press ${shown(nameOf(e))} again to take ${label(g.sel)} down.`); } sure = null; remove(); // there is no undo for an old building
@@ -119,7 +121,7 @@ export default function Game() {
   return (
     <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-cam={cam} data-filming={filming} data-mode={modeOf(sid)}>
       {play && <Top />}
-      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /></>}</div>}
+      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /><Floors /></>}</div>}
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
       {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}{entering !== null && <div className="entering" role="status"><div className="vellum"><b>{entering}</b><span>Preparing the yard</span></div></div>}<Toast /><Bench />

@@ -1,8 +1,9 @@
 // Local x goes along the wall, positive z faces out. Layouts contain only
 // ordinary blueprint pieces, so a breach never needs a special tower rule.
+import { rows, storey, STOREY } from './storeys.ts';
 import { ROOF, pieceCost, roofing, sizeOf, type Kind, type Piece, type V3 } from './model.ts';
 
-export type Part = [kind: Kind, x: number, z: number, yaw?: number, roll?: number, cut?: V3, roof?: Pick<Piece, 'span' | 'slate' | 'pegged'>];
+export type Part = [kind: Kind, x: number, z: number, yaw?: number, roll?: number, cut?: V3, roof?: Pick<Piece, 'span' | 'slate' | 'pegged' | 'rise'>];
 /** A part as a piece's size and kind, for prices and weights. */
 export const partStock = ([kind, , , , , cut, roof]: Part) => ({ kind, ...(cut && { cut }), ...roof });
 /** Posts in groups of up to four under one beam, braces leaning on each group's end posts from behind, a deck on each beam if asked. Feet first. */
@@ -41,7 +42,7 @@ for (const side of [-1, 1]) {
   woodCrenels.push(['merlon', side * 0.85, 0.23]);
 }
 /** A piece of timberwork, its middle in metres from the middle of the whole at the height it stands on. */
-export type Timberwork = Pick<Piece, 'kind' | 'x' | 'y' | 'z' | 'cut' | 'span' | 'slate' | 'pegged'> & { yaw?: number };
+export type Timberwork = Pick<Piece, 'kind' | 'x' | 'y' | 'z' | 'cut' | 'span' | 'slate' | 'pegged' | 'rise'> & { yaw?: number };
 /** How thick the posts under a roof are, how high the boards along the front of a hoarding, and the thickness of its floor. */
 export const PROP = 0.22, GUARD = 1, FLOOR = 0.14, LEG = 0.3;
 /** Four posts just inside the corners of a roof and the roof on them. `drop` is how much lower each one stands than the highest, in the order of `corners`. */
@@ -62,7 +63,9 @@ export function gallery(wide: number, deep: number, slate?: boolean, legs: [numb
   return out;
 }
 const hoarding = gallery(2, 2).map(({ kind, x, z, yaw, cut, span, slate }): Part => [kind, x, z, yaw, 0, cut, { ...(span && { span }), ...(slate && { slate }) }]);
+const LONE = rows(-1.51, 1.51), platform = storey({ xs: LONE, zs: LONE, drop: () => 0, clear: () => true, joined: () => false, beyond: () => null, reach: () => 1 }, STOREY).parts.map(({ kind, x, z, yaw, cut, rise }): Part => [kind, x, z, yaw, 0, cut, rise ? { rise } : undefined]);
 export const BUILDS = {
+  platform: { name: 'Platform', line: 'A floor on posts or stone pillars, as large as you drag it, with battlements and stairs. Drag another one on top for the next level of your castle.', parts: platform, base: 'post', feet: 4 },
   woodCrenels: { name: 'Wood crenels', line: 'Wooden crenellations. A deck with two timber shields and a firing gap. Turn the shields toward the attack.', parts: woodCrenels, base: 'plank', feet: 1 },
   stoneCrenels: { name: 'Stone crenels', line: 'Two thin stones stood on end with a gap to shoot through. Set them on a wall top or level ground.', parts: stoneCrenels, base: 'stone', feet: 2 },
   timberWall: { name: 'Timber wall', line: 'Posts with a beam across the top and braces leaning on them from behind, tied as they go up. Set the number of posts before you place it.', parts: wall.parts, base: 'post', feet: wall.feet },

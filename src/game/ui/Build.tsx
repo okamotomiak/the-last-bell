@@ -15,13 +15,14 @@ import { ROOF, spanOf, lockedCastle, pieceLabel, trapCapacity, trapDepletion, pi
 import { goalText, taskText } from '../../sim/goals.ts';
 import { survivalOnlyUnits, unlockAfter, waveLock } from '../../sim/unlocks.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
-import { lockOf, tieLock } from '../../sim/village.ts';
+import { stoneFloors, tieLock } from '../../sim/village.ts';
+import { HEIGHTS, STOREY, type Storey } from '../../sim/storeys.ts';
 import { duplicate, liftable, pickTool, raise, regroup, remove, tilt, turn } from '../actions.ts';
 import { LESSONS, lessonKey } from '../campaign/lessons.ts';
 import { chosen, grouped } from '../groups.ts';
 import { MANY } from '../squad.ts';
 import { handles } from '../triggers.ts';
-import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, reroof, spanFor, standing, type Tool } from '../editing.ts';
+import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, reroof, floorOf, spanFor, standing, type Tool } from '../editing.ts';
 import { thumb } from '../view/thumbs.ts';
 import { weight } from '../guide/entries.ts';
 import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
@@ -57,6 +58,7 @@ export function useFar(rail: RefObject<HTMLDivElement | null>, shown: unknown) {
 const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
   post: ['Click to set one post. Drag to set a row.', 'Drag to aim, then press Place.'], beam: ['Point at a post to set a beam on top. Drag across posts for a row.', 'Aim at a post to set a beam on top.'], stone: ['Click for one block. Drag a rectangle for a course.', 'Drag to aim, then press Place.'],
   brace: ['Point at the side of a wall or post. The brace leans in from there.', 'Aim at the side of a wall. The brace leans in from there.'], arch: ['Point at the middle of the opening. Both feet need the same height.', 'Aim at the middle of the opening. Both feet need the same height.'],
+  platform: ['Press at one corner and drag to the opposite one. Drag on top of a platform to build the next floor. Turn it to move the stairs.', 'Drag from corner to corner, then press Place. Drag on top of a platform to build the next floor.'],
   roof: ['Click to set a roof on its own posts. Point at a post or a beam to lay it on what stands there. Drag for a row.', 'Aim at the ground for a roof on its own posts, or at a post to lay it on top.'], hoarding: ['Point at the top of a wall. It hangs out over the front. Turn it to change the side. Drag for a row.', 'Aim at the top of a wall. It hangs out over the front.'],
   fasten: ['Click a joint. Each click steps through rope, iron or mortar, and none.', 'Tap a joint. Each tap steps through rope, iron or mortar, and none.'], erase: ['Click anything to take it away for a full refund.', 'Tap anything to take it away for a full refund.'],
 };
@@ -132,7 +134,7 @@ export function Tip() {
   if (!tag && tool==='logroll' && wall.swing) return <p className="tip panel">Place both trees together. Select the hanging load to adjust its release.</p>;
   if (tag?.error) return <p className="tip panel blocked" role="status"><b>× {tag.error}</b>{tag.n > 0 && <span> · {tag.n} valid</span>}</p>;
   if (tag && tag.base !== undefined) return <aside className="tip panel quote" aria-label="Placement details" role="status">
-    <header><b>{tool==='logroll' && wall.plan ? wall.plan.name : tool==='logroll' && wall.deadfall ? dropTitle(wall.deadfall) : tool==='logroll' && wall.swing ? 'Swinging '+(wall.swing==='beam'?'log':SPEC[wall.swing].name.toLowerCase()) : <>{a?.name}{tag.n > 1 ? ' × ' + tag.n : ''}</>}</b>
+    <header><b>{tool==='logroll' && wall.plan ? wall.plan.name : tool==='logroll' && wall.deadfall ? dropTitle(wall.deadfall) : tool==='logroll' && wall.swing ? 'Swinging '+(wall.swing==='beam'?'log':SPEC[wall.swing].name.toLowerCase()) : <>{a?.name}{tool === 'platform' ? `, ${tag.n} pieces` : tag.n > 1 ? ' × ' + tag.n : ''}</>}</b>
       {tag.left !== null && <strong className={tag.left < 0 ? 'bad' : ''}>{Math.abs(tag.left)} {tag.left < 0 ? 'over' : 'left'}</strong>}
     </header>
     {!treatment(0) && <p>{tag.base} base{tag.fees > 0 && <> + {tag.fees} for ties</>}{tag.compare && <em>{tag.compare}</em>}</p>}
@@ -150,14 +152,19 @@ const Count = ({ label, n, min, max, go }: { label: string; n: number; min: numb
 export const FastenMore = () => <div className="adjust fasten-more"><span>Click where two pieces meet to tie them.</span>
   <button type="button" className="btn ico" onClick={() => openRopes()}><img src="/ui/icons/rope.webp" alt="" width={22} height={22} draggable={false} /><span>Draw ropes, pulleys and tripwires</span></button></div>;
 export function Adjust() {
-  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall, phase, playing } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall', 'phase', 'playing'), s = useScenario(), drawing = useDrawing(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }), span = spanFor(tool, wall); if (tool === 'fasten') return drawing || lockedCastle(s) || (phase === 'run' && playing) ? null : <FastenMore />;
-    if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron'), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
+  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall, phase, playing } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall', 'phase', 'playing'), s = useScenario(), drawing = useDrawing(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }), floor = floorOf(wall, ledger), shape = (w: Partial<Storey>) => size({ storey: { ...(wall.storey ?? STOREY), ...w } }), span = spanFor(tool, wall); if (tool === 'fasten') return drawing || lockedCastle(s) || (phase === 'run' && playing) ? null : <FastenMore />;
+    if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron') && !(tool === 'platform' && floor.stone), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
   return (
     <div className="adjust">
       {tool === 'logroll' && <TrapPicker/>}
       {tool === 'post' && !lockedCastle(s) &&
         <Seg label="Post height" value={wall.postHeight ?? SPEC.post.size[1]}
           of={POST_HEIGHTS.map(h => [h, h + ' m'] as const)} go={postHeight => size({postHeight})} />}
+      {tool === 'platform' && s.allowed.includes('stone') && (!ledger || stoneFloors(ledger.known)) && <Seg label="Built of" value={floor.stone} of={[[false, 'Wood'], [true, 'Stone, slate deck']]} go={stone => shape({ stone })} />}
+      {tool === 'platform' && <div className="wall-size"><Seg label="Height" value={floor.height} of={HEIGHTS.map(h => [h, h.toFixed(1) + ' m'] as const)} go={height => shape({ height })} />
+        <Seg label="Below the floor" value={floor.walled} of={[[false, 'Open below'], [true, 'Walls below']]} go={walled => shape({ walled })} />
+        <Seg label="Battlements" value={floor.battlements} of={[[true, 'Battlements'], [false, 'Bare edge']]} go={battlements => shape({ battlements })} />
+        <Seg label="Stairs" value={floor.stairs} of={[[true, 'Stairs'], [false, 'No stairs']]} go={stairs => shape({ stairs })} /></div>}
       {wood && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
       {(tool === 'stone' || tool === 'block') && <Seg label="Stone shape" value={!!wall.round} of={[[false, 'Squared'], [true, 'Round']]} go={round => size({ round })} />}
       {(tool === 'stone' || tool === 'block') && !wall.round && <div className="wall-size"><Count label="Wide" n={wall.wide} min={1} max={8} go={wide => size({ wide })} /><Count label="High" n={wall.high} min={1} max={6} go={high => size({ high })} />

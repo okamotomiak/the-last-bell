@@ -364,6 +364,8 @@ export class Index {
   boots = new Map<string, SimEvent[]>();
   /** Every time a vanguard hooked on to a back, by him and by whose back it was. */
   rides = new Map<string, Ride[]>();
+  /** When somebody small got hold of them and began to climb to their neck. */
+  grabs = new Map<string, number[]>();
   /** Where giants went at a wall, by giant. */
   pounds = new Map<string, SimEvent[]>();
   /** What it last did to that log, or he to any log, by this tick. */
@@ -419,6 +421,7 @@ export class Index {
       }
       if (e.type === 'split') this.splits.push(e);
       if (e.type === 'latch' && e.other) { const ride: Ride = { by: e.id, on: e.other, from: e.tick, to: Infinity }; for (const id of [e.id, e.other]) { const l = this.rides.get(id); if (l) l.push(ride); else this.rides.set(id, [ride]); } }
+      else if (e.type === 'grab' && e.other) { const l = this.grabs.get(e.other); if (l) l.push(e.tick); else this.grabs.set(e.other, [e.tick]); }
       else if (e.type === 'unlatch') { const ride = this.rides.get(e.id)?.at(-1); if (ride && ride.to === Infinity) { ride.to = e.tick; ride.how = e.inferred as Ride['how']; } }
       if (e.type === 'release' && e.tie) { this.released.set('hinge:' + e.tie, e.tick); this.breaks.set('hinge:' + e.tie, e.pos); }
       if (e.type === 'release' && !e.device && e.other) { const key = [rootId(e.id), rootId(e.other)].sort().join('|'); this.released.set(key, e.tick); this.breaks.set(key, e.pos); }

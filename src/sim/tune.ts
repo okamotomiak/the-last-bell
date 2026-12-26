@@ -45,7 +45,7 @@ export interface BodyMeta {
   animal?: import('./fittings.ts').Animal;
   fitting?:Piece;
   /** one of the bits a mount, a cask, a gate or a drawbridge broke into */
-  wreckPart?:'bow'|'stave'|import('./wreckage.ts').BitName;
+  wreckPart?:'bow'|'stave'|'wheel'|'deck'|import('./wreckage.ts').BitName;
   /** a dressed ball, or a piece broken off one */
   round?: true;
   /** raised sides on a deck, see Piece.rim */
@@ -68,7 +68,7 @@ export type EvType =
   | 'rank' | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | /** a giant takes up a pole or drops it */ 'grab' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
-  | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | /** a vanguard's steam cables go into something, `other` if it is somebody */ 'cable' | 'noway' | /** a vanguard hooks on to the back of `other`, and how he comes off it again */ 'latch' | 'unlatch' | /** a demolitionist lets go of his barrel, the fuse burning, on or beside `other` */ 'plant' | /** a giant has seen that barrel and is about to send it back: `inferred` says how */ 'boot' | 'order' | 'dodge' | /** a Dornak in pain or in anger, and one that lets its riders down */ 'bellow' | 'kneel' | /** a keg or a barrel of powder */ 'blast' | /** a sapper's hole */ 'mine' | /** a golem's blow, slam or fall. power is how far it shakes the ground */ 'slam';
+  | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | /** a vanguard's steam cables go into something, `other` if it is somebody */ 'cable' | /** he comes down and skids to a stop */ 'skid' | 'noway' | /** a vanguard hooks on to the back of `other`, and how he comes off it again */ 'latch' | 'unlatch' | /** a demolitionist lets go of his barrel, the fuse burning, on or beside `other` */ 'plant' | /** a giant has seen that barrel and is about to send it back: `inferred` says how */ 'boot' | 'order' | 'dodge' | /** a Dornak in pain or in anger, and one that lets its riders down */ 'bellow' | 'kneel' | /** a keg or a barrel of powder */ 'blast' | /** a sapper's hole */ 'mine' | /** a golem's blow, slam or fall. power is how far it shakes the ground */ 'slam';
 export interface SimEvent {
   /** What a giant does with the log in `other`. */
   club?: 'takes' | 'drops';

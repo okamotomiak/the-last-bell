@@ -129,6 +129,11 @@ export const deckGeo = (n: number) => kit(k => {
   for (let i = 0; i < n; i++) k.box(1, n > 1 ? 0.66 : 1, 1 / n, { at: [0, n > 1 ? 0.17 : 0, (i + 0.5) / n - 0.5], s: 'wood', ax: 0, tint: true, c: ['#ffffff', '#e2d6c8', '#f3ebdf', '#d5c8b6'][i % 4] }, 0.012, true);
   if (n > 1) for (const x of [-0.36, 0.36]) { k.box(0.07, 0.36, 0.96, { at: [x, -0.32, 0], s: 'wood', ax: 2, tint: true, c: '#a58a70' }, 0.006, true); for (let i = 0; i < n; i++) k.box(0.016, 0.1, 0.034, { at: [x, 0.5, (i + 0.5) / n - 0.5], s: 'iron', c: COL.iron }, 0.002, true); }
 });
+/** A square metre of a floor laid with slates in rows, each a little out of line with the next. The box is 1 x 1 x 1 and stretched to the slab. */
+export const slateFloorGeo = () => kit(k => {
+  k.box(1, 0.8, 1, { s: 'stone', c: '#454f59', at: [0, -0.1, 0] }, 0.004);
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 2; i++) { const q = r * 2 + i, cut = r % 2 ? 0.58 : 0.42, w = i ? 1 - cut : cut; k.box(w - 0.012, 0.3, 1 / 3 - 0.012, { s: 'stone', c: ['#5d6b78', '#6c7884', '#525e6b', '#747d85', '#616b73', '#68747c'][q], at: [i ? cut / 2 : (cut - 1) / 2, 0.33 + 0.02 * hash(q, 2), (r + 0.5) / 3 - 0.5] }, 0.008); }
+});
 /** One metre of a gabled roof, its ridge along x and its middle at the origin: rafters and purlins, under wet hides laced down with cord or under rows of slates. `bare`: only the timber and the ridge, the covering comes from roofSkins.ts. */
 export const roofGeo = (deep: number, slate: boolean, bare = false) => kit(k => {
   const rise = roofRise(deep), low = -(rise + ROOF.eave) / 2, foot = low + ROOF.eave, half = deep / 2, run = Math.hypot(half, rise), a = Math.atan2(rise, half);

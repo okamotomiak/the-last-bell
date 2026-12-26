@@ -49,9 +49,9 @@ export interface Piece {
   spikes?: number;
   /** Roofs only: whole metres along the ridge and across it. Omitted on the standard size. */
   span?: [number, number];
-  /** A roof covered with slates in place of wet hides. */
+  /** A roof covered with slates in place of wet hides, or a cut stone split thin for a floor. */
   slate?: true;
-  cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; /** a deck held to the stones under it with iron pegs, as the floor of a hoarding is */ pegged?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
+  cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; /** a deck or a post held to the stones under it with iron pegs, as the floor of a hoarding is */ pegged?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
   mode: 'cord' | 'lever' | 'wire' | 'plate' | 'weak';
@@ -107,7 +107,7 @@ export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Ri
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: FieldKind; x: number; y: number; z: number; yaw: number; hp?: number; /** wind left in a saved Long Siege, missing when fresh */ wind?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
-export interface Rubble { wreckPart?:'bow'|'stave'|import('./wreckage.ts').BitName; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; spikes?: number; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
+export interface Rubble { wreckPart?:'bow'|'stave'|'wheel'|'deck'|import('./wreckage.ts').BitName; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; spikes?: number; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
  * transforms. These are runtime data, never part of a reusable trap plan. */
 export interface RigMotion {
@@ -250,8 +250,8 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
   pikeman: { cost: 16, name: 'Pikeman', hp: 4, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
   griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies at raiders, lands on top of them and knocks them flat, then goes round with a spear as long as a pike and finishes those who are down. Select it in battle to send it anywhere.' },
-  vanguard: { cost: 40, name: 'Dwarven vanguard', hp: 6, blurb: 'Hunts trolls, giants and golems. Fires two steam cables into them, swings round and comes down on them with both axes, which takes limbs off, or hooks on to their backs and hacks at the neck until the head is off. Then the boiler needs six seconds to fill. Cables take the vanguard up walls too.' },
-  demolitionist: { cost: 45, name: 'Dwarven demolitionist', hp: 6, blurb: 'Carries one barrel of powder for each wave. Select him in battle and press a siege engine or a raider: he swings over it on steam cables, drops the barrel with the fuse burning, and swings away before it blows up. The blast hurts your own people and walls as well. Afterwards he only has a hand axe.' },
+  vanguard: { cost: 40, name: 'Dwarven vanguard', hp: 6, blurb: 'Hunts trolls, giants and golems. Fires two steam cables into them, leaps up them on the winches and lands on them with both axes, which takes limbs off, or climbs round to their backs and hacks at the neck until the head is off. Then the boiler needs six seconds to fill. Cables take the vanguard up walls too.' },
+  demolitionist: { cost: 45, name: 'Dwarven demolitionist', hp: 6, blurb: 'Carries one barrel of powder for each wave. Select him in battle and press a siege engine or a raider: his steam cables pull him in beside it, he sets the barrel down with the fuse burning, and the cables drag him clear before it blows up. The blast hurts your own people and walls as well. Afterwards he only has a hand axe.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Works in the nearest building with a free place, and hides when raiders get in.' },
 };
 /** Pieces for every mode. Buildings belong to the Long Siege alone. */
@@ -361,9 +361,12 @@ export const roofRise = (deep: number) => +(0.3 + 0.2 * deep).toFixed(2);
 export const spanOf = (p: Pick<Piece, 'span'>): [number, number] => p.span ?? [SPEC.roof.size[0], SPEC.roof.size[2]];
 /** The fields of a roof of this size and covering, none for the standard one. */
 export const roofing = (wide: number, deep: number, slate?: boolean): Pick<Piece, 'span' | 'slate'> => ({ ...((wide !== SPEC.roof.size[0] || deep !== SPEC.roof.size[2]) && { span: [wide, deep] as [number, number] }), ...(slate && { slate: true as const }) });
-export function roofError(p: Pick<Piece, 'kind' | 'span' | 'slate'>) {
+/** The thickest a slab of slate is split, m. */
+export const FLAG = 0.2;
+export function roofError(p: Pick<Piece, 'kind' | 'span' | 'slate' | 'cut'>) {
   if (p.span === undefined && p.slate === undefined) return null;
   const s = p.span, fits = (n: number, most: number) => Number.isInteger(n) && n >= 1 && n <= most;
+  if (p.kind === 'stone') return s === undefined && p.slate === true && p.cut && p.cut[1] <= FLAG ? null : 'Slate comes in thin slabs';
   return p.kind === 'roof' && (p.slate === undefined || p.slate === true) && (s === undefined || (Array.isArray(s) && s.length === 2 && fits(s[0], ROOF.wide) && fits(s[1], ROOF.deep))) ? null : 'Invalid roof';
 }
 /** The corners of a roof in its own frame: flat below, so that it lies steady on posts, and a ridge along x that stones roll off. */
@@ -597,13 +600,13 @@ export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] 
 }
 export const footError = (p: Piece, pieces: Piece[], terrain: Box[]) =>
   fixtureFeet(p,pieces,terrain)?.length === 0 ? (p.gear?.drop || p.gear?.endHeight || p.gear?.sections) ? 'Restore the posts under the sloped rails' : 'Rest the ' + fittings[p.gear!.kind].label.toLowerCase() + ' on ground or a support' : null;
-/** Height of the top surface at a point, for placing people. They stand under a roof, not on it. */
-export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[], r = 0.12): number {
+/** Height of the top surface at a point, for placing people. They stand under a roof, not on it. With `under`, only what lies no higher than that. */
+export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[], r = 0.12, under = Infinity): number {
   const o: OBB = { c: [x, 0, z], h: [r, 1, r], ax: WORLD };
   let y = groundUnder(o, terrain);
   for (const q of pieces) {
     if (q.inactive || q.tree || animal(q.gear?.kind) || ring(q.gear?.kind) || isTrap(q.kind) || q.kind === 'roof' || (!q.cut && (Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2))) continue;
-    for (const b of solids(q)) if (overlaps(o, flat(b))) y = Math.max(y, b.c[1] + aabbHalf(b)[1]);
+    for (const b of solids(q)) { const top = b.c[1] + aabbHalf(b)[1]; if (top > y && top <= under && overlaps(o, flat(b))) y = top; }
   }
   return y;
 }
@@ -678,8 +681,18 @@ export function zoneError(p: Piece, s: Scenario, h = aabbHalf(obb(p))): string |
   return p.x - h[0] < zone.x0 - 0.01 || p.x + h[0] > zone.x1 + 0.01 || p.z - h[2] < zone.z0 - 0.01 || p.z + h[2] > zone.z1 + 0.01
     ? trap && p.kind !== 'moat' ? 'Outside the yard' : 'Outside the build area' : null;
 }
+/** Three floors with battlements on them. Hooks on a wall may hang a little higher. */
+export const HIGHEST = 10;
+/** Whether something level is under the whole foot of a flight of stairs that does not start on the ground. */
+export function footing(p: Piece, pieces: Piece[], terrain: Box[]): boolean {
+  const o = obb(p), base = o.c[1] - aabbHalf(o)[1], under = pieces.filter(q => q.id !== p.id && !q.inactive && !isTrap(q.kind) && q.kind !== 'roof' && !isStairs(q.kind) && SPEC[q.kind].mat !== 'engine' && Math.abs(q.y + aabbHalf(obb(q))[1] - base) < 0.04);
+  return [-0.8, 0, 0.8].every(i => [-0.9, -0.45, 0, 0.45, 0.9].every(k => {
+    const c = add(o.c, rot(pieceQ(p), [i * o.h[0], 0, k * o.h[2]])), at: OBB = { c: [c[0], 0, c[2]], h: [0.08, 1, 0.08], ax: WORLD };
+    return Math.abs(groundUnder(at, terrain) - base) < 0.04 || under.some(q => overlaps(at, flat(obb(q))));
+  }));
+}
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
-export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' = 'place'): string | null {
+export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' | 'load' = 'place'): string | null {
   const invalid = cutError(p) || gearIssue(p) || roofError(p);
   if (invalid) return invalid;
   if (p.postHeight !== undefined && (p.kind !== 'post' || p.tree || !POST_HEIGHTS.some(h => h === p.postHeight))) return 'Invalid post height';
@@ -690,17 +703,18 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   if (ring(p.gear?.kind)) return p.y - h[1] < -0.02 ? 'Below the ground' : s.terrain.some(t => t.as !== 'tree' && overlaps(o, boxObb(t))) ? 'The rope join is inside a wall or rock' : null;
   if (p.tree && (p.kind !== 'post' || p.sling || tilted(p) || Math.abs(p.y - 2.4 - groundUnder(o, s.terrain)) > .04)) return 'Tree anchors need bare ground';
   if (p.mounted && (p.kind !== 'logroll' || !hooked(p, pieces, s.terrain))) return 'Rest both hooks on a level wall edge';
-  if (!p.cut && p.y + h[1] > (p.mounted ? 9.1 : 8)) return 'Too high';
+  if (!p.cut && p.y + h[1] > (p.mounted ? HIGHEST + 1.1 : HIGHEST)) return 'Too high';
   const base = p.y - h[1];
   if (base < s.bell[1] + 2.4 && ringClear(s, o)) return 'Keep the capture ring clear';
   if (overRect(e, o.c, h)) return 'Keep the raider entry clear';
   if (base < -0.02) return 'Below the ground';
   // Existing saves may contain elevated houses. Preserve them on load,
   // but require a real foundation for every new placement and drag.
-  if (mode === 'place' && p.kind === 'house' && base > groundUnder(o, s.terrain) + .03)
+  if (mode !== 'restore' && p.kind === 'house' && base > groundUnder(o, s.terrain) + .03)
     return 'Houses need ground. Select a house to upgrade it.';
   if (trap && !p.mounted && p.kind !== 'moat' && (base > groundUnder(o, s.terrain) + 0.03 || (base > 0.5 && !s.fixed))) return 'Traps go on open ground';
-  if (isStairs(p.kind) && base > groundUnder(o, s.terrain) + 0.03) return 'Stairs stand on the ground';
+  // A saved list may name the stairs before the floor they stand on. In battle they fall if nothing holds them.
+  if (isStairs(p.kind) && base > groundUnder(o, s.terrain) + 0.03 && (p.kind === 'steps' || (mode === 'place' && !footing(p, pieces, s.terrain)))) return 'Stairs stand on the ground or on a level floor';
   if (p.kind === 'moat') {
     if (p.yaw % 90 || tilted(p)) return 'A moat runs straight along the yard';
     if (Math.abs(base) > 0.03 || !diggable(p, s.terrain)) return 'Dig a moat in level ground';
@@ -757,7 +771,7 @@ const BUILT = (q: Piece) => !q.tree && !q.sling && !q.cargo && !isTrap(q.kind) &
 const MADE = (t: Box) => !!t.post || (!!t.as && t.as !== 'court' && t.as !== 'tree');
 /** Defenders fight from the castle: archers on it, guards on it or by a gate, masons beside it. */
 function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
-  const built = pieces.filter(BUILT), made = s.terrain.filter(MADE), floor = surfaceAt(u.x, u.z, [], s.terrain.filter(t => !MADE(t))), top = surfaceAt(u.x, u.z, built.filter(q => q.kind !== 'steps' && q.kind !== 'stairs'), s.terrain); // stairs are for climbing, not a post
+  const built = pieces.filter(BUILT), made = s.terrain.filter(MADE), floor = surfaceAt(u.x, u.z, [], s.terrain.filter(t => !MADE(t))), top = surfaceAt(u.x, u.z, built.filter(q => q.kind !== 'steps' && q.kind !== 'stairs'), s.terrain, 0.12, u.y + 0.05); // stairs are for climbing, not a post
   const up = u.y - floor, onTop = up >= 0.95 && Math.abs(top - u.y) < 0.05;
   // ponytail: a piece is "near" by centre distance less its longest half side, close enough for 2 m
   const near = (q: Piece, m: number) => { const h = aabbHalf(obb(q)); return Math.hypot(q.x - u.x, q.z - u.z) - Math.max(h[0], h[2]) <= m; };
@@ -874,7 +888,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     }
     if (typeof p.group === 'string' && /^(set-\d{1,10})?$/.test(p.group)) q.group = p.group;
     if (p.mounted === true) q.mounted = true;
-    if (p.pegged === true && p.kind === 'plank') q.pegged = true;
+    if (p.pegged === true && (p.kind === 'plank' || p.kind === 'post')) q.pegged = true;
     if (p.postHeight !== undefined) q.postHeight = p.postHeight;
     if (p.tree === true) {
       if (lockedCastle(s) || !s.allowed.includes('logroll') || p.kind !== 'post') fail('Tree anchors are unavailable here');
@@ -907,7 +921,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       q.warp=[...p.warp];
     }
     if (p.wear) q.wear = Math.min(0.95, Math.max(0, p.wear));
-    const err = placementError(q, pieces, s);
+    const err = placementError(q, pieces, s, [], 'load');
     if (err) fail(`${label(p.id)}: ${err}`);
     ids.set(p.id, p.kind);
     pieces.push(q);

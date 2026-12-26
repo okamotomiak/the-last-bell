@@ -85,6 +85,10 @@ test('a rock somebody tips breaks no roof, a stone from an engine goes through a
     const made = newSurvival('normal', 17), s = { ...made, blueprint: { ...made.blueprint, pieces: put(bare(), 'roof', { wall: { slate } }).pieces } }, next = parseSurvival(JSON.parse(JSON.stringify(applyResult(s, { won: true, reason: '', tick: heavy.sim.tick, events: heavy.events, survey: heavy.sim.survey() })))); assert.ok(next!.blueprint.rubble.length > 0, 'and it survives a save'); assert.ok(survivalScenario(next!));
   }
 });
+test('slate holds a blow that breaks hides, but not the stone of a catapult', () => {
+  const hit = (slate: boolean, mass: number, R: number) => !!run(put(bare(), 'roof', { wall: { span: [3, 2], slate } }), { ...S, duration: 4.5, impacts: [{ t: 1, from: [0.3, 1.4, R], target: [0.3, 2.75, 0.25], mass, flight: Math.sqrt((2 * (R * 1.19 - 1.35)) / 9.81) }] }).sim.body('roof-1');
+  assert.ok(!hit(false, 60, 13), 'a mangonel breaks hides'); assert.ok(hit(true, 60, 13), 'slate holds'); assert.ok(!hit(true, 140, 9) && !hit(true, 140, 24), 'a catapult breaks slate');
+});
 test('fire seldom takes on wet hides and never on slate, but burns the posts', () => {
   const caught = (slate: boolean) => { let n = 0; for (let k = 0; k < 40; k++) { const sim = new Simulation(RAPIER, { ...put(bare(), 'roof', { wall: { slate } }), seed: k + 1 }, S); for (let i = 0; i < k + 5; i++) sim.step(); const f = (sim as unknown as { fire: { ignite(b: unknown, by: string): void } }).fire; f.ignite(sim.body('roof-1')!, 'torch-1'); if (sim.body('roof-1')!.fire) n++; f.ignite(sim.body('post-1')!, 'torch-1'); assert.ok(sim.body('post-1')!.fire); sim.free(); } return n; };
   const hides = caught(false); assert.ok(hides > 0 && hides < 16, `${hides} of 40`); assert.equal(caught(true), 0);

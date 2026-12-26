@@ -71,7 +71,7 @@ export const IDEAS: Idea[] = [
   { id: 'pikes', name: 'Pike drill', branch: 'Soldiers', needs: [], price: { wood: 60, food: 30 }, secs: 35, gives: ['pikeman'], line: 'Two ranks of pikes hold a straight lane against anything that charges.' },
   { id: 'eyrie', name: 'High eyrie', branch: 'Soldiers', needs: ['knights'], price: { wood: 60, stone: 60, food: 160 }, secs: 70, gives: ['griffinKnight'], line: 'Griffin knights who land on raiders and spear them where they lie, and two eagles that come when called.' },
   { id: 'steam', name: 'Steam cable gear', branch: 'Soldiers', needs: ['knights'], price: { wood: 40, stone: 120, food: 130 }, secs: 70, gives: ['vanguard'], line: 'Dwarves who swing at trolls, giants and golems on steam cables and cut their limbs off.' },
-  { id: 'powder', name: 'Black powder', branch: 'Soldiers', needs: ['steam'], price: { wood: 60, stone: 100, food: 140 }, secs: 70, gives: ['demolitionist'], line: 'Dwarves who swing over an engine or a giant, leave a barrel of powder there and swing away.' },
+  { id: 'powder', name: 'Black powder', branch: 'Soldiers', needs: ['steam'], price: { wood: 60, stone: 100, food: 140 }, secs: 70, gives: ['demolitionist'], line: 'Dwarves whose steam cables pull them up to an engine or a giant, where they set down a barrel of powder, and away again.' },
   { id: 'saws', name: 'Frame saws', branch: 'Village', needs: [], price: wood(50), secs: 30, line: 'Woodcutters bring in a third more wood.' },
   { id: 'picks', name: 'Steel picks', branch: 'Village', needs: ['saws'], price: { wood: 30, stone: 40 }, secs: 35, line: 'Stone yards bring in a third more stone.' },
   { id: 'crops', name: 'Crop rotation', branch: 'Village', needs: [], price: { wood: 20, food: 40 }, secs: 30, line: 'Farms bring in a third more food.' },
@@ -82,6 +82,8 @@ export const BRANCHES = ['Walls', 'Traps', 'Engines', 'Soldiers', 'Village'] as 
 const LOCKED = new Map<string, string>(IDEAS.flatMap(i => (i.gives ?? []).map(k => [k, i.id] as const)));
 /** What has to be worked out first, or null when anyone can build it. */
 export const lockOf = (k: string, known: readonly string[]): Idea | null => { const id = LOCKED.get(k); return id && !known.includes(id) ? IDEAS.find(i => i.id === id)! : null; };
+/** A storey of stone needs squared stones and mortar to bed them in. */
+export const stoneFloors = (known: readonly string[]) => !lockOf('stone', known) && !tieLock('mortar', known);
 export const tieLock = (k: FastenKind, known: readonly string[]): Idea | null => (k === 'iron' && !known.includes('iron') ? IDEAS.find(i => i.id === 'iron')! : k === 'mortar' && !known.includes('mortar') && !known.includes('arches') ? IDEAS.find(i => i.id === 'mortar')! : null);
 export const open = (i: Idea, known: readonly string[]) => !known.includes(i.id) && i.needs.every(n => known.includes(n));
 

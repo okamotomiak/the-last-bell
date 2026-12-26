@@ -342,6 +342,7 @@ export class Particles {
       case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
       case 'slam': if (e.id.startsWith('siegeGiant') || e.id.startsWith('troll')) break; /* his fall raises its own dust */ if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } if (e.id.startsWith('reliefCavalry')) { const low = [p[0], .15, p[2]]; this.dust(low, s, k, 7, cDUST, 2.2, .5, .3, .3, 1); this.chips(low, s, k, this.reduced ? 3 : 16, cDUST, 4.2, .06); break; } /* turf and a little dust, so the men who are thrown can be seen */ this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
       case 'blast': this.blast(p, s, k); if ((e.power ?? 1) > 1.2) { const wide = .9; for (let i = 0; i < 3; i++) { const a = i * 2.1 + k; this.blast([p[0] + Math.cos(a) * wide, p[1] + .25 * i, p[2] + Math.sin(a) * wide], s - .03 * (i + 1), k + 31 * (i + 1)); } } break; // a whole barrel of it
+      case 'skid': this.dust(p, s, k, (e.power ?? 0) < .05 ? 4 : this.reduced ? 5 : 14, cDUST, .9, .3, .5, .35, 1); break;
       case 'boot': if (!e.inferred) { this.dust(p, s, k, 9, cDUST, .8, .4, .5, .3, 1); this.chips(p, s, k, this.reduced ? 1 : 4, cWOOD, 2.2, .03); } break;
       case 'cable': this.dust(p, s, k, 6, cSTONE, .5, .4, .4, .2, .8); this.chips(p, s, k, this.reduced ? 2 : 9, cSTONE, 2.4, .04); this.sparks(p, s, k, this.reduced ? 2 : 7, cGLOW, 2.6, .35); break;
       case 'mine': { const step = e.hole!.step, low = [p[0], p[1] + .1, p[2]];
@@ -396,7 +397,7 @@ export class Particles {
   /** White steam from the engine on a vanguard's back: a burst as he fires, a trail as he swings, and what is left in the pipes as he lands. It stays where it came out. */
   private steams(r: Recording, b: BodyMeta, tick: number) {
     const q = this.buf, every = this.reduced ? 6 : 2; for (let at = Math.ceil(Math.max(b.born, tick - 66) / every) * every; at <= tick && at < b.died; at += every) {
-      if (!pose(r, b.slot, at, frameAt(r, at), q)) continue; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, blows = code === REEL.aim ? p > .5 ? 1 : 0 : code === REEL.fly ? 1 - .5 * p : code === REEL.flip ? p < .35 ? 1 : .25 : code === REEL.alight ? p < .5 ? .5 : 0 : 0; if (code === REEL.aim && p > .99 || hash(at, b.slot) > blows) continue;
+      if (!pose(r, b.slot, at, frameAt(r, at), q)) continue; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, blows = code === REEL.aim ? p > .5 ? 1 : 0 : code === REEL.fly ? 1 - .5 * p : code === REEL.flip ? p < .35 ? 1 : .25 : code === REEL.alight || code === REEL.slide ? p < .5 ? .5 : 0 : 0; if (code === REEL.aim && p > .99 || hash(at, b.slot) > blows) continue;
       const f = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), side = at / every % 2 ? .16 : -.16; this.dust([q[0] - Math.sin(f) * .34 + Math.cos(f) * side, q[1] + .12, q[2] - Math.cos(f) * .34 - Math.sin(f) * side], (tick - at) / HZ, at * 3 + b.slot, 2, cSTEAM, .3, .3, .5, .5, 1.05);
     }
   }
