@@ -301,7 +301,7 @@ export class Painter {
   /** A hit nobody saw coming rocks whoever faces Q back on his heels for a moment. */
   private flinches(b: BodyMeta, duel: ReturnType<Painter['onGuard']>, code: number, flop: number, tick: number) {
     const hurts = code === ANIM.sweep || duel?.incoming?.result === 'hit' || duel?.hurt ? undefined : this.idx?.hurts.get(b.id);
-    if (hurts) for (const t of hurts) { const u = (tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : b.type === 'necromancer' ? -.08 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    if (hurts) for (const t of hurts) { const u = (tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : b.type === 'necromancer' ? -.03 /* the rest is in his clip */ : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
   }
   /** Puts whoever stands at V, facing Q, down on a deck that has gone from under him. Whether it did. */
   private lain(foot: Footing | undefined, flop: number, tall: number, w: Walk) {

@@ -64,7 +64,8 @@ export function reinforceScene(g: Show, only: string) {
       if (act === 'fuse' && n) { a[9] = 0; return fall(1, -1.5, hh)(t, a); }
       const T = act === 'strike' ? k[1] : TAKES[act as keyof typeof TAKES] ?? k[1]; a[8] = p < T ? k[0] + clamp(p / T) : 0;
     });
-    if (act === 'die') g.wound(1, id, 'body', 'cut', { last: true }); if (act === 'fuse') { g.at(1, 'blast', id, [0, .6, 0], 1); g.at(1, 'down', id, [0, .6, 0]); g.wound(1, id, 'body', 'burn', { last: true }); }
+    if (act === 'hit') for (let i = 0; i < 3; i++) g.at(1 + 1.5 * i, 'hurt', id, [.2, .4, .3], 1);
+    if (act === 'die') { g.wound(1, id, 'body', 'cut', { last: true }); if (folk === 'necromancer') g.at(1, 'down', id, [0, .6, 0]); } if (act === 'fuse') { g.at(1, 'blast', id, [0, .6, 0], 1); g.at(1, 'down', id, [0, .6, 0]); g.wound(1, id, 'body', 'burn', { last: true }); }
     const toss = (what: Shot['what'], t: number, to: [number, number, number], T: number) => g.shots.push({ id: g.shots.length + 1, by: id, side: 'raid', born: tickOf(t), end: tickOf(t + T), from: [0, 1.45, 0], vel: [to[0] / T, (to[1] - 1.45) / T + 4.9 * T, to[2] / T], acc: [0, -9.8, 0], fire: false, hit: null, what });
     if (act === 'cast') for (let i = 0; i < 5; i++) toss('hook', (k[1] * i + TAKES.cast * .55) / HZ, [0, 3, 1.4], .7); if (act === 'knife') for (let i = 0; i < 3; i++) toss('knife', (k[1] * i + TAKES.knife * .55) / HZ, [0, 1, 6], .4);
     if (act === 'climb') toss('hook', -1, [0, 6, .35], .7);

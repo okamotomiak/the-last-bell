@@ -230,8 +230,8 @@ export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: numbe
 
 interface Rest { down: number; read: number; at?: number }
 const rests = new WeakMap<Recording, Map<string, Rest>>();
-/** The necromancer, in seconds after the blow: a knee strikes, he goes over (from before that), he lies, and his staff lies with the bell. staffFall.ts draws it. */
-export const KNEELS = .48, TIPS = .3, LIES = 1.04, CLANKS = 1.12;
+/** The necromancer, in seconds after the blow: one knee strikes and then the other, his staff lies with the bell, and he lies. staffFall.ts draws it. */
+export const KNEELS = .98, BOTH = 1.28, CLANKS = 1.3, LIES = 2.02;
 /** Ticks from his death until the siege giant's knee strikes the ground, see giantFall.ts. */
 export const STRIKES = 60;
 /** Ticks from its death until the drawn zombie bear lies on the ground. */
@@ -309,7 +309,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
   return out;
 }
 /** His knees, the length of him, his staff, and the cracked bell on the ground. */
-const BELLMAN: readonly (readonly [number, SoundName, number, number])[] = [[KNEELS, 'thud', .35, 1.15], [LIES, 'fall', .5, 1], [CLANKS, 'stick', .6, .7], [CLANKS, 'knell', .5, 1.12]];
+const BELLMAN: readonly (readonly [number, SoundName, number, number])[] = [[KNEELS, 'thud', .35, 1.15], [BOTH, 'thud', .25, 1.05], [LIES, 'fall', .5, 1], [CLANKS, 'stick', .6, .7], [CLANKS, 'knell', .5, 1.12]];
 /** How the beasts among the reinforcements cry out, where a person would: which sound, how loud, how high. */
 const BEASTS: Record<string, readonly [SoundName, number, number] | undefined> = { wyvern: ['screech', 1, .72], griffin: ['eagle', .9, .7], giantEagle: ['eagle', .75, .9], harpy: ['screech', .6, 1.2], batSwarm: ['screech', .12, 2], warhorse: ['roar', .7, .85], bayHorse: ['roar', .6, .95] };
 /** When its chest strikes the ground, see WyvernRig.fall: it stands a while before it goes over. */

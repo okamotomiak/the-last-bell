@@ -6,7 +6,8 @@ import { hung, type Beset } from './wings.ts';
 import { IDLE } from './giant-data.ts';
 import { club, clubs, shoulders as bearsClub } from './clubwork.ts';
 import { REST } from './grappler-data.ts';
-import { alights, flips, giantLoads, giantSwats, lights, rings, shelters, staffWalk, thrower } from './footPoses.ts';
+import { alights, flips, giantLoads, giantSwats, lights, shelters, thrower } from './footPoses.ts';
+import { tolls } from './necromancer.ts';
 import { hauls } from './ropework.ts';
 import { casts, springs, waits } from './knifework.ts';
 import { roundTo, type Aim } from './horseArcher.ts';
@@ -170,18 +171,6 @@ function giant(code: number, p: number, gait: number, amp: number, time: number,
   const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), hold = lifting ? seg(p, .1, .26) : 1 - clamp((u - .59) / .08, 0, 1), after = clamp((u - .54) / .1, 0, 1), under = .09 * seg(u, .2, .42); // the palms are behind and under it as it goes, and go out after it
   grip(-J[OX], (mix(mix(.42, 1.15, lap), 2.35, chest) + 2.15 * up - .3 * out) / K - under - .45 * after ** 3, (1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out) / K - under + .55 * after - J[OZ], 0, 0, 0, hold, hold);
 }
-/** What a full stride of his covers, in lengths of his body. */
-const STAFF = 1.3;
-function necromancer(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
-  const br = Math.sin(time * 1.3 + seed * 20);
-  if (code === ANIM.wall) { // sets his feet, throws the bell from side to side, then holds it out over the dead
-    J.fill(0); const g = rings(p); return grip(g.x, g.y, g.z, g.pitch, g.yaw, g.roll, 1, g.left);
-  }
-  if (code === ANIM.strike) { const wind = seg(p, 0, .42) * (1 - seg(p, .44, .56)), hit = seg(p, .44, .56) * (1 - seg(p, .68, .98)); J[TP] = .08 - .12 * wind + .3 * hit; J[TY] = -.5 * wind + .4 * hit; J[LH] = -.3 - .2 * hit; J[LK] = .3 + .2 * hit; J[RH] = .15; J[RK] = .2; return grip(-.24, 1.12 + .3 * wind - .06 * hit, .3 - .1 * wind + .2 * hit, -1.5 - .5 * wind + 1.55 * hit, .15 * wind, 0, 1, 0); }
-  if (code === ANIM.down) return;
-  // stands on the ground for as long as he passes it, then goes forward with the other foot
-  const g = staffWalk(gait, amp, STAFF); J[TP] += .07; J[HP] += .08; grip(-.3, g.y + .006 * br * (1 - amp), g.z, g.pitch, 0, 0, 1, 0);
-}
 /** Hung up by the shoulders: one hand has hold of the leg above it and the other claws at it, the knees are drawn up, one more than the other, and now one leg and now the other kicks out; they writhe from side to side, and the head goes from the ground to what has them. */
 function dangle(time: number, seed: number) {
   const u = time * .72 + seed * 7, turn = Math.floor(u), f = u - turn, kick = .8 * Math.sin(Math.PI * clamp(f / .42, 0, 1)) ** 2, left = turn % 2 === 0, a = time * 2.9 + seed * 20, sw = Math.sin(a), late = Math.sin(a - .7), later = Math.sin(a - 1.5); J.fill(0);
@@ -212,7 +201,7 @@ export function ducks(b: Beset, code: number, time: number, seed: number, rides 
 export function special(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (code === ANIM.cower && p > .8) return dangle(time, seed);
   if (type === 'pikeman') pike(code, p, gait, amp, time, seed); else if (type === 'crossbow') crossbow(code, p, amp, time, seed); else if (type === 'sapper') sapper(code, p, gait, amp); else if (type === 'stealthGrappler') grappler(code, p, gait, amp, time, seed);
-  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') necromancer(code, p, gait, amp, time, seed); else if (type === 'reliefCavalry') onFoot(code, p);
+  else if (type === 'powderGoblin') goblin(code, p, gait, amp, time, seed); else if (type === 'siegeGiant') giant(code, p, gait, amp, time, seed); else if (type === 'necromancer') { if (code !== ANIM.down) tolls(code, p, gait, amp, time, seed); } else if (type === 'reliefCavalry') onFoot(code, p);
 }
 /** Reads a row of [moment, values…] at `p`, easing from one to the next. */
 const keys = (rows: readonly (readonly number[])[], p: number, i: number) => { let k = 0; while (k < rows.length - 2 && p > rows[k + 1][0]) k++; return mix(rows[k][i], rows[k + 1][i], seg(p, rows[k][0], rows[k + 1][0])); };
