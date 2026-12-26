@@ -1,3 +1,4 @@
+import { bitMiddle, bitOf, bitSize, bitsOf, UPRIGHT, type BitKind } from './wreckage.ts';
 import { hulk } from './roster.ts';
 import { observe, credit, type Observations } from './scouting.ts';
 import type { Machine } from './commander.ts';
@@ -17,7 +18,7 @@ import { outcome } from './campaign.ts';
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { ARCH, CALM, MOAT, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
-import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
+import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v, len } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
 import { trackFor, type Track } from './railCrossing.ts';
@@ -1085,9 +1086,27 @@ export class Simulation {
   }
   /** Too small to split any further: it falls to pieces. */
   private crumble(b: Body, why: string, by: string) { this.emit(b.kind === 'log' || b.kind === 'board' ? 'split' : 'fracture', b.id, `${label(b.id)} fell to pieces`, this.pos(b), { other: by, inferred: why }); this.remove(b); }
+  /** Which way a blow drives what it breaks, and how fast: away from whoever struck it. Fire only lets it fall. */
+  private drive(p: V3, by: string, why: string): V3 {
+    const u = this.units.find(by), o = u ? undefined : this.body(by), from = u ? [u.x, 0, u.z] : o && !o.gone ? this.pos(o) : null; if (!from || /^Burn/.test(why)) return [0, 0, 0];
+    const x = p[0] - from[0], z = p[2] - from[2], d = Math.hypot(x, z), k = (/^Chop/.test(why) ? 2.2 : 3.4) / d; return d < 0.05 ? [0, 0, 0] : [x * k, 0, z * k];
+  }
   private shatter(b: Body, why: string, by: string) {
-    const p = this.pos(b), q = this.rotation(b), flat = b.kind === 'bridge', rise = b.kind === 'stairs' ? treads(b.dims) : null, n = rise?.length ?? 4, w = b.dims[0] / n; this.emit('split', b.id, `${label(b.id)} broke apart`, p, { other: by, contacts: this.touching(b), inferred: why }); const fire = b.fire; this.remove(b);
-    for (let i = 0; i < n; i++) { const s = rise?.[i], o = rot(q, s ? [0, s.c[1] + s.h[1] - 0.06, s.c[2]] : [(i - (n - 1) / 2) * w, 0, 0]), turn: Q4 = s ? q : qmul(q, axisQ([0, flat ? 1 : 0, flat ? 0 : 1], Math.PI / 2)), k = this.make(b.id + 'abcd'[i], b.id, 'board', s ? [b.dims[0], 0.1, 0.38] : [flat ? b.dims[2] : b.dims[1], flat ? b.dims[1] : w * 0.96, flat ? w * 0.96 : b.dims[2]], add(p, o), turn, false, { cut: [true, true], type: 'plank', wear: 0.4 }); k.shifted = true; k.fire = fire; k.rb.setLinvel({ x: (this.rand(this.tick, i) - 0.5) * 1.5, y: 0, z: (this.rand(this.tick, i + 9) - 0.7) * 1.5 }, true); }
+    const p = this.pos(b), q = this.rotation(b), fire = b.fire, away = this.drive(p, by, why), near = this.touching(b), stairs = b.kind === 'stairs', high = b.dims[1] / 2; let n = 0;
+    this.emit('split', b.id, `${label(b.id)} broke apart`, p, { other: by, contacts: near, inferred: why }); this.remove(b);
+    /** `loose`: how much of the blow it takes, the more the nearer to where a blow lands */
+    const throwOff = (kind: 'board' | 'log', dims: V3, at: V3, turn: Q4, cut: [boolean, boolean], loose: number, wreckPart?: Body['wreckPart']) => {
+      const i = n++, k = this.make(b.id + 'abcdefghijklmnopqrstuvwxyz'[i], b.id, kind, dims, add(p, rot(q, at)), qmul(q, turn), false, { cut, type: kind === 'log' ? undefined : 'plank', wear: 0.4, wreckPart }), r = (j: number) => this.rand(this.tick, i * 3 + j) - 0.5, f = loose * (0.7 + 0.6 * (r(0) + 0.5));
+      k.shifted = true; k.fire = fire; k.rb.setLinvel(v([away[0] * f + r(1) * 0.9, loose * len(away) * 0.25, away[2] * f + r(2) * 0.9]), true); k.rb.setAngvel(v([away[2] * f * 0.9, r(1) * 1.6, -away[0] * f * 0.9]), true);
+    };
+    if (stairs) {
+      for (const s of treads(b.dims)) throwOff('board', [b.dims[0], 0.1, 0.38], [0, s.c[1] + s.h[1] - 0.06, s.c[2]], [0, 0, 0, 1], [false, false], 0.4 + 0.6 * Math.max(0, s.c[1] / high));
+      // the two sloping strings under them, each snapped in the middle
+      const L = Math.hypot(b.dims[1], b.dims[2]) - 0.15, tip = Math.atan2(b.dims[2], b.dims[1]), turn = axisQ([1, 0, 0], tip);
+      if (L > 1) for (const x of [-1, 1]) for (const e of [-1, 1]) throwOff('log', [0.085, L / 2, 0.085], add([x * (b.dims[0] / 2 - 0.12), -0.2, -0.05], rot(turn, [0, e * L / 4, 0])), turn, [e > 0, e < 0], 0.5);
+      // the posts under the high end, broken off at the foot
+      for (const x of [-1, 1]) throwOff('log', [0.09, b.dims[1] - 0.4, 0.09], [x * (b.dims[0] / 2 - 0.12), 0.1, b.dims[2] / 2 - 0.1], [0, 0, 0, 1], [true, false], 0.8);
+    } else bitsOf(b.kind)!.forEach((bit, i) => { const at = bitMiddle(bit); throwOff('board', bitSize(bit), at, bit.upright ? UPRIGHT : [0, 0, 0, 1], bit.torn, bit.torn[0] || bit.torn[1] ? 1 - Math.min(0.6, Math.abs(at[0]) * 0.5) : 0.6, `${b.kind as BitKind}-${i}`); });
   }
   /** Break the mount into its legs and a dislodged bow, or a cask
    * into staves. Children use small colliders and ordinary debris rules. */
@@ -1119,6 +1138,7 @@ export class Simulation {
   split(b: Body, at: V3, by: string, power: number, why: string, buckle = false, kick = 0): boolean {
     if (b.gone) return false;
     if (b.fitting?.gear?.kind==='bow' || liquid(b.fitting?.gear?.kind)) return this.wreck(b,by,why,power);
+    if (bitOf(b.wreckPart)) return false; // broken small enough already
     const ax = grain(b.kind), L = b.dims[ax], p = this.pos(b), q = this.rotation(b), local = rot(qinv(q), sub(at, p))[ax], wood = b.kind === 'log' || b.kind === 'board';
     const zones = b.kind === 'wedge' ? [] : wood ? (L > 1.9 ? [0.12, 0.4, 0.6, 0.88] : L > 0.9 ? [0.5] : []) : L > 0.8 ? [0.3, 0.5, 0.7] : L > 0.5 ? [0.5] : [];
     if (!zones.length) return false;

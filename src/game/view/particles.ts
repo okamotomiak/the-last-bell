@@ -22,7 +22,7 @@ import { treatment } from '../trials.ts';
 import { MOAT, inRect } from '../../sim/model.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { hash } from '../../sim/math.ts';
-import { POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
+import { blowWay, POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
 import { ROCK } from './deaths.ts';
@@ -278,7 +278,9 @@ export class Particles {
   }
   /** What held the join that is breaking now. Lines and catches have none. */
   private kind?: string;
+  private readonly way = { x: 0, y: 0, z: 0 };
   private event(e: SimEvent, s: number, k: number) {
+    const way = this.way, gust = 1.3 * (1 - Math.exp(-s * 3)); // dust goes the way of the blow and slows
     const p = e.pos, stone = /^(stone|block|wedge)/.test(e.id), w = Math.min(1.6, 0.8 + (e.power ?? 0) * 0.0002);
     switch (e.type) {
       case 'strain':
@@ -296,8 +298,8 @@ export class Particles {
         this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
       case 'ruin': this.dust(p, s, k, 18, cDUST, 1.9, 0.86, 0.6); this.chips(p, s, k, 18, cWOOD, 3.6, 0.08); break;
       case 'split':
-        this.dust(p, s, k, 9, cDUST, .6, .4, .4, .3, .8);
-        this.chips(p, s, k, (treatment(4) ? 12 : 6) * w, cWOOD, 2.4, .05, 0, -.7);
+        this.dust(p, s, k, 12, cDUST, .8, .5, .42, .4, 1.1); this.dust([p[0] + way.x * gust, p[1], p[2] + way.z * gust], s, k + 3, 7, cDUST, .7, .6, .3, .4, 1.3);
+        this.chips(p, s, k, (treatment(4) ? 12 : 6) * w, cWOOD, 2.6, .05, way.x * 1.8, -.4, way.z * 1.8);
         break;
       case 'fracture':
         if (e.masonry?.fallen) {
@@ -309,7 +311,7 @@ export class Particles {
             if (age > 0) this.dust([c[0], y, c[2]], age, k + 77 * j, 15, cDUST, span, 2.6, 0.64, 1.3, 1.8);
           }
         }
-        this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.chips(p, s, k, 9 * w, cSTONE, 2.3, .057, 0, -.75); this.sparks(p, s, k, 8, cMORTAR, 3); break;
+        this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.dust([p[0] + way.x * gust, p[1], p[2] + way.z * gust], s, k + 3, 7, cSTONE, .8, .8, .36, .4, 1.3); this.chips(p, s, k, 15 * w, cSTONE, 2.7, .068, way.x * 1.8, -.5, way.z * 1.8); this.sparks(p, s, k, 8, cMORTAR, 3); break;
       case 'release':
         if (this.kind) {
           if (!this.reduced && s < .2) this.put(HALO, p[0], p[1], p[2], .3 + 2.4 * s, cGLOW[0], .75 * (1 - s / .2) ** 2, .9);
@@ -728,7 +730,7 @@ export class Particles {
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
     if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);
-    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); if (e.type === 'splash' && e.power === SWIM.leave && e.id.startsWith('zombear')) this.runoff(r, e.id, e.tick, tick); }
+    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; if (e.type === 'split' || e.type === 'fracture') blowWay(r, ix, e, this.way); this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); if (e.type === 'splash' && e.power === SWIM.leave && e.id.startsWith('zombear')) this.runoff(r, e.id, e.tick, tick); }
     // about to give way: grit runs out of the joint before it goes
     if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {
       const e = ix.loud[i], s = (tick + LEAD - e.tick) / HZ;

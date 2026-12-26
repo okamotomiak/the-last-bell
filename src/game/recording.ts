@@ -787,3 +787,11 @@ export function clubAt(r: Recording, i: number) {
   for (let j = i + 1; j < x.exchanges.length && x.exchanges[j].tick < w.tick + 90; j++) if (x.exchanges[j].from === w.from) { if (x.exchanges[j].result !== 'windup') at = x.exchanges[j].tick - 14; break; }
   return x.down.get(r.bodies[w.from]?.id)! <= at ? -1 : at;
 }
+const struckFrom = new Float32Array(POSE);
+/** The way a blow drove what it broke: a unit vector along the ground, or nothing for what fell or burned by itself. */
+export function blowWay<V extends { x: number; y: number; z: number }>(r: Recording, idx: Index, e: SimEvent, to: V): V {
+  to.x = to.y = to.z = 0;
+  const slot = e.other === undefined || /^(Burn|Fell|Crushed|Broke)/.test(e.inferred ?? '') ? undefined : idx.slot.get(e.other);
+  if (slot === undefined || !pose(r, slot, e.tick, frameAt(r, e.tick), struckFrom)) return to;
+  const x = e.pos[0] - struckFrom[0], z = e.pos[2] - struckFrom[2], d = Math.hypot(x, z); if (d > .1) { to.x = x / d; to.z = z / d; } return to;
+}

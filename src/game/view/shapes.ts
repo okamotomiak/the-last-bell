@@ -151,7 +151,7 @@ export const footIronGeo = () => kit(k => { band(k, 0.14, 0.018, { s: 'iron', c:
 export const strandGeo = () => kit(k => k.pole(0.5, 0.5, 1, 6, { s: 'rope', c: '#ffffff', tint: true }));
 /** A sliver of torn wood, pointed at both ends. */
 export const sliverGeo = () => kit(k => k.pole(0.12, 0.5, 0.55, 4, { s: 'wood', c: '#ffffff', tint: true, at: [0, 0.225, 0] }).pole(0.5, 0.06, 0.45, 4, { s: 'wood', c: '#ffffff', tint: true, at: [0, -0.275, 0] }));
-export const scrapGeo = () => kit(k => k.box(1, 1, 1, { s: 'iron', c: '#66717a' }, 0.002));
+export const scrapGeo = (c = '#66717a') => kit(k => k.box(1, 1, 1, { s: 'iron', c }, 0.002));
 /** Ring of loose earth where a post goes into the ground. */
 export const moundGeo = () => kit(k => { const n = 9, q = (i: number, e: number) => { const a = (i / n) * PI * 2, w = 0.15 + 0.07 * hash(i % n, 3); return e ? [Math.cos(a), 0, Math.sin(a), Math.cos(a) * w, -0.02, Math.sin(a) * w] : [Math.cos(a) * 0.9, 0, Math.sin(a) * 0.9, 0, 0.07, 0]; }; for (let i = 0; i < n; i++) k.raw([q(i, 1), q(i, 0), q(i + 1, 0), q(i, 1), q(i + 1, 0), q(i + 1, 1)], { s: 'ground', c: '#7d6a4b' }); });
 export const hingeGeo = () => kit(k => {
