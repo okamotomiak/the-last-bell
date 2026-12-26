@@ -569,7 +569,7 @@ export function hunger(p: number, seed: number, tick: number, amp: number, strid
   const lame = (seed * 13 % 1) < .5 ? .07 : -.07, step = p < 0 ? 0 : seg(p, .16, .28) * (1 - seg(p, .7, .88)), push = .15 + .45 * fall;
   // It falls into a long step and pulls the other foot up after it.
   // Between bites it treads on the spot and shoves, first off one foot, then off the other.
-  const tread = .1 * way * Math.sin(t * 2.4 + seed * 31) * still * (1 - step), ahead = .13 + (board ? .14 : .3) * step + lame - F[OZ] + tread, behind = -.15 - (SHIELDED.has(d.foe) ? .17 : 0) + lame - F[OZ] - tread; // a shield takes some pushing: the foot behind is set well back
+  const tread = .1 * way * Math.sin(t * 2.4 + seed * 31) * still * (1 - step), ahead = .13 + (board ? .2 : .3) * step + lame - F[OZ] + tread, behind = -.15 - (SHIELDED.has(d.foe) ? .2 : 0) + lame - F[OZ] - tread; // a shield takes some pushing: the foot behind is set well back
   leg(true, (right ? behind : ahead) - (right ? .13 : 0) * gives, F[HY], right ? push : 0); leg(false, (right ? ahead : behind) - (right ? 0 : .13) * gives, F[HY], right ? 0 : push);
   stand(still);
 }

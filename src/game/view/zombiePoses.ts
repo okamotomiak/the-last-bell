@@ -38,7 +38,7 @@ export function claws(p: number, right: boolean, both: boolean, own: number, sha
   if (both) { const late = moment(B, CLAWS, p < .55 ? p * .8 : p - .11, right), k = seg(p, .36, .5) * (1 - seg(p, .8, 1)); for (let c = idle; c < idle + 4; c++) m[c] = mix(m[c], late[c], k); }
   // none rears as high as the next, or cocks the arm quite so
   const rears = seg(p, .06, .3) * (1 - seg(p, .36, .5)); m[0] += (.16 * own - .04) * rears; m[(right ? 5 : 9)] += (.7 * own - .2) * rears;
-  m[0] += .2 * seg(p, 0, .1) * (1 - seg(p, .1, .3)); // it goes down a little before it comes up
+  m[0] += .36 * seg(p, 0, .1) * (1 - seg(p, .13, .32)); // it goes down a little before it comes up
   m[0] -= shallow * seg(p, .4, .56) * (1 - seg(p, .82, 1));
   for (let c = 0; c < HIPS; c++) J[SLOTS[c]] = mix(J[SLOTS[c]], m[c], by); flat();
 }
