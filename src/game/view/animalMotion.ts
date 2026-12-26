@@ -11,6 +11,7 @@ import { inRect } from '../../sim/model.ts';
 import { sole } from './contact.ts';
 import { BEAR_HEAVES, BEAR_LANDS } from './deaths.ts';
 import { Ground } from './zombearGround.ts';
+import { drop, rolled } from './zombearClips.ts';
 import { PawTrack, type Steps } from './beastGait.ts';
 import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
@@ -130,6 +131,7 @@ export class AnimalMotion {
     const down = live ? idx.down.get(b.id) : undefined;
     const dead = down !== undefined && tick >= down;
     const since1 = dead ? (tick - down) / HZ : 0, bare = dead && !dog && this.bare(r!, b, tick, gore), age = undead && dead && !bare ? this.late(r!, b, down!, since1) : since1;
+    const /** it dies as its clip has it: with a head and at least three legs */ own = undead && dead && !bare && low === 1;
     // The forehand gives way first, the weight goes over sideways, then the legs come to rest.
     const collapse = dead ? ease(0, dog ? .33 : .46, age) : 0;
     const roll = dead ? ease(.17, dog ? .72 : 1.02, age) : 0;
@@ -290,7 +292,7 @@ export class AnimalMotion {
       const by = clamp(gap0 - 1.42, -.56, .06);
       for (let i = 0; i < 4; i++) { const at = [.1, .02, .06, .14][i]; const w = step(phase, at, at + .13) * (1 - step(phase, .66 + at, .66 + at + .15)); if (i < 2) { move(i, by * w, Math.min(.1, Math.abs(by) * .5)); continue; }
         // It rears up over its hind paws: they step in under it first, from wherever its walk left them.
-        const h = rig.home[i], q = travel.paw[i], v = shift[i], ex = x + sin * (by + h.z) + cos * h.x - q.x, ez = z + cos * (by + h.z) - sin * h.x - q.z; v[0] += ex * w * active; v[2] += ez * w * active; v[1] += 4 * w * (1 - w) * Math.min(.1, Math.hypot(ex, ez) * .5) * active; v[3] = Math.max(v[3], w * active); air = 0; }
+        const h = rig.home[i], q = travel.paw[i], v = shift[i], hz = by + h.z + (i === 2 ? .14 : -.04) /* one before the other, or it would fall over backwards */, ex = x + sin * hz + cos * h.x - q.x, ez = z + cos * hz - sin * h.x - q.z; v[0] += ex * w * active; v[2] += ez * w * active; v[1] += 4 * w * (1 - w) * Math.min(.1, Math.hypot(ex, ez) * .5) * active; v[3] = Math.max(v[3], w * active); air = 0; }
     }
     if (action) {
       const elapsed = tick - action.tick, fade = grip?.fade ?? 1, lunge = s(phase, .31, .55);
@@ -319,7 +321,7 @@ export class AnimalMotion {
     const busy = Math.min(1, attack + pull + held * .5), wet = undead && live ? this.wet(r!, b, a) * (1 - fold) : 0;
     const at = (mx: number, mz: number, thrash = 1) => {
       this.clock = tick / HZ + seed * 3; carry(p, rig, travel, mx, mz, face, tick, seed, busy, shift);
-      if (undead) { rot(p, rig, travel, tick, seed, Math.max(busy, fold)); if (age < since1 && low === 1 && !this.climbs.hung(r!, b, down!)) linger(p, rig, since1); if (live && !rest) flail(p, rig, tick, this.falling(r!, b.slot, tick) * (1 - wet)); paddle(p, rig, tick, seed, wet, wet && this.sinking(r!, b, a, tick)); }
+      if (undead) { rot(p, rig, travel, tick, seed, Math.max(busy, fold)); if (since1 && age < since1 && !own && low === 1 && !this.climbs.hung(r!, b, down!)) linger(p, rig, since1); if (live && !rest) flail(p, rig, tick, this.falling(r!, b.slot, tick) * (1 - wet)); paddle(p, rig, tick, seed, wet, wet && this.sinking(r!, b, a, tick)); }
       if (last && active > .5) {
         // The hurt leg is held up at rest. On the move it is snatched off the ground and the head jerks as it lands.
         const i = LEGS.indexOf(last.part as typeof LEGS[number]), q = travel.paw[i], front = i < 2, on = s(travel.speed, .06, .5);
@@ -340,7 +342,7 @@ export class AnimalMotion {
       else this.swipe(rig, phase, active, striker(gone, last?.part === 'armL' ? -1 : last?.part === 'armR' ? 1 : side));
       const loose = Math.max(flop, s(travel.speed, 5.5, 10));
       if (loose && !dead) for (let i = 0; i < 4; i++) lift(p, rig, i, i < 2 ? [.02, .05, .02, .7, .6] : [.02, .05, -.04, .5, .5], loose);
-      if (fold) this.fall(rig, dog, fold, rest, dead, age, roll, side, bare, low);
+      if (own) drop(p, rig, this.dying(r!, b, down!, since1), side); else if (fold) this.fall(rig, dog, fold, rest, dead, age, roll, side, bare, low);
     };
     if (dog && pounce) {
       // Bring the muzzle to the leg it bites, with the paws already where they are. The body goes only part of the way against the shaking of the head.
@@ -414,7 +416,8 @@ export class AnimalMotion {
     const side = dead && k === 'zombear' ? this.over(r!, b, down!, seed) : seed < .5 ? 1 : -1;
     const hung = dead && live && k === 'zombear' ? this.climbs.hung(r!, b, down!) : undefined;
     const quick = k === 'zombear' ? .6 : 1; // nothing in it tries to stay up
-    const roll = dead ? ease(.17 * quick, (dog ? .72 : 1.02) * quick, age) : 0, rest = dead ? ease(.34 * quick, (dog ? .88 : 1.22) * quick, age) : 0;
+    const lost = live && !dog ? missing(tornOff(r!, b.id, tick)) : 0, own = dead && k === 'zombear' && !bare && !(lost & lost - 1), over = own ? rolled(this.dying(r!, b, down!, (tick - down!) / HZ)) : 0;
+    const roll = own ? Math.min(1, over / 1.52) : dead ? ease(.17 * quick, (dog ? .72 : 1.02) * quick, age) : 0, rest = dead ? ease(.34 * quick, (dog ? .88 : 1.22) * quick, age) : 0;
     const fold = dead ? 1 : live ? .63 * clamp((.85 - (1 - 2 * (a[3] ** 2 + a[5] ** 2))) / .35, 0, 1) : 0;
     const way = k === 'zombear' && live ? this.climbs.find(r!, b.id, b.slot, tick) : undefined;
     if (way) this.climbs.thumps(r!, b, tick, (x, y, z, at, front) => { const last = this.struck.get(b.slot) ?? -9; if (tick - at < 4 && (last < at - 4 || last > tick)) { this.struck.set(b.slot, at); this.noises.push({ what: front ? 'step' : 'land', type: k, x, y, z, speed: 4 }); } });
@@ -465,13 +468,13 @@ export class AnimalMotion {
     const bout = live && !dead ? boutAt(idx!, rig, b.slot, tick, acts) : undefined; if (bout) rig.bends = { w: s(bout.w, 0, 1), to: bendsOf(bout.shape, now[2], told) };
     else if (last && tick < down! + 30) rig.bends = { w: s(last.w, 0, 1) * (1 - s(tick, down!, down! + 30)), to: bendsOf(last.shape, now[2], told) };
     if (hung) now[2] = hung.yaw;
-    const turn = side * -(roll * 1.52 + .07 * Math.sin(Math.PI * rest));
-    if (dead && roll < .9) {
+    const turn = side * -(own ? over : roll * 1.52 + .07 * Math.sin(Math.PI * rest));
+    if (dead && roll < .9 && !own) {
       // It tips over the two paws on the low side, and both of them keep the ground.
       const i = side > 0 ? 0 : 1, q = p.paw[i], v = p.paw[i + 2], tilt = Math.tan(turn) * (1 - s(roll, .4, .9)), w = ease(0, .3, age) * (1 - s(roll, .5, .9)), low = Math.max(q[0] * tilt, v[0] * tilt);
       q[1] += (low - q[0] * tilt - q[1]) * w + (dog ? .09 * s(roll, 0, .12) * (1 - s(roll, .5, .9)) : 0); v[1] += (low - v[0] * tilt - v[1]) * w * (this.undead ? 1 - s(roll, 0, .2) : 1);
     }
-    if (dead && this.undead) limp(p, rig, turn, roll);
+    if (dead && this.undead && !own) limp(p, rig, turn, roll);
     rig.solve(p);
     const above = rig.at[rig.id.pelvis].y - hip;
     if (above > 0) { p.y -= above; rig.solve(p); }
@@ -484,7 +487,7 @@ export class AnimalMotion {
     if (dead && age <= 0) return stamp; // it has not noticed yet
     if (dead || fold) {
       // The hind leg it rolls over is squashed under it: it does not prop it up.
-      const sn = Math.sin(turn), cs = Math.cos(turn), under = side > 0 ? 2 : 3, soft = dead && this.undead && !bare ? rig.hip * .35 * tucked(roll) : 0;
+      const sn = Math.sin(turn), cs = Math.cos(turn), under = side > 0 ? 2 : 3, soft = dead && this.undead && !bare && !own ? rig.hip * .35 * tucked(roll) : 0;
       let low = Infinity;
       for (const i of mesh.userData.support) {
         mesh.getVertexPosition(i, point);
@@ -517,6 +520,8 @@ export class AnimalMotion {
   private bare(r: Recording, b: BodyMeta, tick: number, gore: boolean) { return gore && fateAt(r, b.id, tick)?.off === 'head'; }
   /** The zombie bear goes on for a moment after it is dead. Off a wall it falls at once, and settles as it reaches the ground. */
   private late(r: Recording, b: BodyMeta, down: number, age: number) { const h = this.climbs.hung(r, b, down); return h ? Math.max(1e-3, age - Math.max(0, h.long - .2)) : pose(r, b.slot, down - 3, frameAt(r, down - 3), self) && Math.floor(self[8] + .001) === ANIM.climb ? age : Math.max(0, age - LATE); }
+  /** Seconds into the clip of its death. Off a wall it falls slack, and the clip takes over as it strikes the ground. */
+  private dying(r: Recording, b: BodyMeta, down: number, age: number) { const h = this.climbs.hung(r, b, down); return h ? .5 + Math.max(0, age - h.long + .06) : age; }
   /** Which side a dying bear goes over to: 1 its left. The one with nobody standing in the way, if there is one. */
   private over(r: Recording, b: BodyMeta, down: number, seed: number) {
     const fi = frameAt(r, down), own = seed < .5 ? 1 : -1; if (!pose(r, b.slot, down, fi, self)) return own;

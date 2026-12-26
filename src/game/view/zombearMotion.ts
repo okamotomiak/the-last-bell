@@ -10,81 +10,23 @@ import { frameAt, pose, POSE, type Recording } from '../recording.ts';
 import { CH, newPose, type AnimalModel, type BeastRig, type Pose } from './beastRig.ts';
 import type { Steps } from './beastGait.ts';
 import { add, lift } from './beastPose.ts';
+import { gape, heave, strike, tread } from './zombearClips.ts';
 
 const { clamp, lerp, smoothstep: s } = T.MathUtils, TAU = Math.PI * 2;
-type Shape = NonNullable<Parameters<typeof add>[2]>; type Blow = Shape & Required<Pick<Shape, 'near' | 'off'>>;
+type Shape = NonNullable<Parameters<typeof add>[2]>;
 
 // ---- on the ground ----
-const BITE: Blow[] = [ // lopsided: one paw comes over the top and hooks down across him while the jaws close
-  /* wind */ { y: .26, z: -.06, pitch: -1.02, yaw: .2, flex: .12, bend: .34, twist: .28, roll: .2, neck: .16, head: -.02, headYaw: .1, headRoll: .36, ears: 1, near: [.4, 1.5, .06, .7, .5], off: [.1, .85, .42, .6, .4] },
-  /* strike */ { y: .22, pitch: -.9, yaw: -.16, flex: -.2, bend: -.26, twist: -.24, roll: -.08, neck: .24, head: .1, headYaw: .16, headRoll: -.3, ears: 1, near: [-.16, 1.4, .74, .2, .1], off: [-.06, 1.26, .66, .2, .1] }, // both paws clap on to him at the height of his chest
-  /* follow */ { y: .16, z: -.06, pitch: -.72, yaw: -.2, flex: .1, bend: -.2, twist: -.12, neck: .16, head: .14, headYaw: .2, headRoll: -.3, ears: 1, near: [-.2, 1.15, .74, .3, .2], off: [-.02, 1.05, .66, .3, .2] },
-];
-const SWIPE: Blow[] = [
-  /* wind */ { y: .28, z: -.08, pitch: -1.06, yaw: .55, bend: .3, twist: .6, roll: -.16, neck: .3, head: .1, headYaw: -.45, headRoll: .3, near: [.62, 1.7, -.1, .7, .5], off: [.1, 1.05, .42, .7, .5] },
-  /* reach */ { y: .28, pitch: -1.02, yaw: .3, bend: .16, twist: .3, roll: -.08, neck: .22, head: .02, headYaw: -.24, headRoll: .2, near: [.66, 1.6, .5, .1, 0], off: [.12, .95, .6, .3, .2] },
-  /* strike */ { y: .24, pitch: -.92, yaw: -.46, bend: -.24, twist: -.5, roll: .1, neck: .16, head: -.04, headYaw: .46, headRoll: -.16, near: [-.28, 1.4, .8, .15, .1], off: [.12, 1.1, .5, .4, .3] },
-  /* across */ { y: .2, z: -.04, pitch: -.8, yaw: -.75, bend: -.36, twist: -.6, roll: .16, neck: .12, head: -.02, headYaw: .65, headRoll: -.24, near: [-.92, 1.2, .6, .35, .3], off: [.14, 1, .46, .3, .2] },
-  /* follow */ { y: .1, z: -.08, pitch: -.6, yaw: -.65, bend: -.38, twist: -.5, roll: .2, neck: .02, head: .06, headYaw: .55, headRoll: -.26, near: [-.6, .85, .6, .5, .4], off: [.03, .8, .5, .3, .2] },
-];
-/** The other paw comes over the top: it rears higher, the hips stay behind while the shoulders wind up over them, and it hacks down across him to the ground. */
-const HACK: Blow[] = [
-  /* wind */ { y: .34, z: -.1, pitch: -1.12, yaw: -.06, bend: -.12, twist: .82, roll: -.3, neck: .5, head: .2, headYaw: -.2, headRoll: .1, near: [.34, 2.15, .1, 1.1, .8], off: [.2, 1.2, .7, .5, .3] },
-  /* reach */ { y: .36, z: -.06, pitch: -1.14, yaw: .1, bend: 0, twist: .34, roll: -.22, neck: .4, head: .1, headYaw: -.12, headRoll: .06, near: [.26, 2.1, .46, .5, .2], off: [.22, 1.05, .64, .3, .2] },
-  /* strike */ { y: .22, pitch: -.88, yaw: -.2, bend: -.1, twist: -.46, roll: .24, neck: .1, head: 0, headYaw: .26, headRoll: -.2, near: [-.22, 1.4, .8, .2, .1], off: [.24, .8, .48, .5, .4] },
-  /* across */ { y: .1, z: -.02, pitch: -.62, yaw: -.4, bend: -.3, twist: -.76, roll: .34, neck: .02, head: .04, headYaw: .4, headRoll: -.3, near: [-.5, .8, .72, .3, .2], off: [.2, .6, .46, .5, .4] },
-  /* follow */ { y: 0, z: -.06, pitch: -.36, yaw: -.36, bend: -.34, twist: -.5, roll: .3, neck: 0, head: .1, headYaw: .36, headRoll: -.26, near: [-.46, .4, .5, .5, .4], off: [.1, .5, .5, .3, .2] },
-];
-/** Both paws at once, flat against his shield: it comes up only half way, draws them in to its chest and throws its whole weight after them. */
-const SHOVE: Blow[] = [
-  /* wind */ { y: .2, z: -.2, pitch: -.9, flex: .3, neck: -.1, head: .1, near: [.12, 1.05, .1, 1, .8], off: [.12, 1.05, .1, 1, .8] },
-  /* reach */ { y: .22, z: -.1, pitch: -.92, flex: .1, neck: -.02, head: .02, near: [.06, 1.2, .4, .6, .1], off: [.06, 1.2, .4, .6, .1] },
-  /* strike */ { y: .15, z: .02, pitch: -.8, flex: -.2, neck: .02, head: .04, headRoll: .14, near: [0, 1.2, .8, .05, -.3], off: [0, 1.2, .8, .05, -.3] },
-  /* across */ { y: .13, z: .08, pitch: -.72, flex: -.26, neck: 0, head: .06, headRoll: .2, near: [.02, .95, .9, .05, -.2], off: [.02, .95, .9, .05, -.2] },
-  /* follow */ { y: .06, z: .02, pitch: -.46, flex: -.1, neck: 0, head: .08, headRoll: .14, near: [.04, .42, .6, .3, .2], off: [.04, .36, .6, .3, .2] },
-];
-const PAWS = ['near', 'off'] as const, blend: Blow = { near: [0, 0, 0, 0, 0], off: [0, 0, 0, 0, 0] };
-/** The pose `v` of the way along a row of them. A paw goes straight from one place to the next instead of dipping to the ground between them. */
-function between(row: Blow[], v: number) {
-  const i = Math.min(Math.floor(v), row.length - 2), w = v - i, a = row[i], b = row[i + 1];
-  for (const k of CH) blend[k] = lerp(a[k] ?? 0, b[k] ?? 0, w);
-  for (const k of PAWS) for (let j = 0; j < 5; j++) blend[k][j] = lerp(a[k][j], b[k][j], w);
-  return blend;
-}
 /** The nth blow of its life: down with the right forepaw, round with the left, a shove with both, the right again, and every fifth time the jaws. */
 export const picks = (n: number) => n % 5 === 4 ? n & 1 ? .85 : .95 : [.6, .2, BOTH, .6][n % 5];
 /** Both forepaws at once. */
 export const BOTH = .5;
 /** The jaws, or a forepaw, and which: 1 the left, -1 the right. */
 const jaws = (pick: number) => pick > .8, which = (pick: number) => pick > .9 || pick > .4 && pick <= .8 ? -1 : 1;
-/** Down on its haunches before it goes up. */
-const COIL: Shape = { y: -.3, z: -.3, pitch: -.24, flex: .5, neck: .1, head: .02 };
 /** The part of a blow at which both forepaws are on the ground again. Until then its weight is on the hind paws alone. */
 export const SLAM = .8;
-const from: number[] = [];
-/** One blow, `u` from 0 to 1. It lands at .55 whichever it is: a paw from the left, a paw from the right, or the jaws. */
+/** One blow, `u` from 0 to 1. It lands at .55 whichever it is: a paw from the left, a paw from the right, both, or the jaws. */
 export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: number) {
-  if (!u) return;
-  const give = s(u, SLAM - .03, SLAM + .04) * (1 - s(u, SLAM + .05, .99)) * active; p.y -= .07 * give; p.pitch += .05 * give; p.head -= .17 * give; p.neck -= .26 * give; // its weight comes down through the elbows
-  add(p, rig, COIL, s(u, 0, .13) * (1 - s(u, .19, .36)) * active);
-  const load = s(u, .1, .45), high = s(u, .4, .49), hit = s(u, .46, .55), through = s(u, .6, .72), home = clamp((u - .59) / (SLAM - .59), 0, 1) ** 1.1, side = which(pick);
-  const last = side > 0 ? 1 : 0; from.splice(0, 7, ...p.paw[last]);
-  if (jaws(pick)) {
-    // It pulls up, throws itself in, and once it has hold it tears from side to side with its whole forehand.
-    const lunge = s(u, .4, .54), shake = Math.sin((u - .56) * 44) * s(u, .56, .61) * (1 - s(u, .78, .94));
-    add(p, rig, between(BITE, lunge + through), (load - home) * active, side);
-    p.headYaw += .42 * shake * active; p.neckYaw += .3 * shake * active; p.headRoll += .3 * shake * active; p.bend += .16 * shake * active; p.roll += .08 * shake * active;
-    for (let i = 0; i < 2; i++) p.paw[i][1] += .1 * Math.sin(Math.PI * home) * active; // both forepaws step back under it
-    p.jaw += (1.1 * load * (1 - s(u, .53, .58)) + .12 - p.jaw) * active * (load - home);
-  } else {
-    // At the height of his chest the paw goes on through and out on the other side. Only then does the forehand come down.
-    const past = s(u, .55, .64), sunk = s(u, .64, .77), i = side > 0 ? 0 : 1;
-    add(p, rig, between(pick === BOTH ? SHOVE : side > 0 ? SWIPE : HACK, high + hit + past + sunk), (load - home) * active, side);
-    if (pick !== BOTH) p.paw[i][0] -= .1 * (hit - past) * active; // a shield is on his left arm
-    p.jaw += active * load * (1 - home) * (.95 - p.jaw);
-  }
-  // The paw it strikes with leaves the ground first. It heaves itself up off the other one.
-  if (u < .45) { const w = s(u, .3, .45) / Math.max(load, .001); for (let j = 0; j < 7; j++) p.paw[last][j] = from[j] + (p.paw[last][j] - from[j]) * w; }
+  if (u) strike(p, rig, jaws(pick) ? 'BITE' : pick === BOTH ? 'SHOVE' : which(pick) > 0 ? 'HOOK' : 'MAUL', u, active, jaws(pick) && which(pick) > 0);
 }
 /** Nose ahead of the middle of the body as it stands. */
 const NOSE = 1.36, tip = new T.Vector3();
@@ -101,34 +43,19 @@ export function thrown(rig: BeastRig, gap: number, skin: number, u: number, pick
 /** From the ball of a forepaw to the points of its claws. */
 const CLAW = .16;
 
-/** Lays the dead way of moving over the steps of a bear: the bare foreleg gives under it, the head hangs and swings late, the jaw never rests. */
+/** What the clips leave to chance: no two strides quite alike, a twitch now and then, a jaw that chews on nothing, and how each paw is picked up. */
 export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number, busy: number) {
-  const t = tick / HZ + seed * 40, go = s(q.speed, .15, 1.2), run = s(q.gait, 1, 2), free = 1 - busy, H = rig.hip;
-  // The left foreleg, bared to the bone, folds a moment after it takes the weight. The shoulder drops into it and is thrown up again.
-  const bad = q.paw[0], air = bad.air < 0 ? 1 : 1 - s(bad.air, 0, .35), on = bad.air < 0 ? bad.stand : bad.left, sag = Math.sin(Math.PI * clamp(on * 1.25, 0, 1)) ** 2 * air, kick = s(on, .72, 1) * air;
-  p.y -= H * (.05 + .07 * sag * go) * free; p.pitch += (.05 + .1 * sag - .05 * kick) * go * free;
-  p.roll += (.11 * sag - .05 * kick) * go * free; p.twist += .12 * sag * go * free; p.yaw += .05 * Math.sin(TAU * q.phase) * go * free;
-  if (bad.air >= 0) { const w = Math.sin(Math.PI * bad.air) * go * free; p.paw[0][0] += .1 * w; p.paw[0][1] *= 1 - .45 * w; p.paw[0][3] += .35 * w; p.paw[0][4] += .4 * w; }
-  // Running, the whole back closes over the hind paws and is thrown open again.
-  const gather = TAU * (q.phase - .95); p.flex += (.68 * Math.cos(gather) - .04) * run * go * free; p.pitch += .11 * Math.sin(gather) * run * go * free; p.y -= H * .07 * Math.cos(gather) * run * go * free;
+  const t = tick / HZ + seed * 40, go = s(q.speed, .15, 1.2), run = s(q.gait, 1, 2), free = 1 - busy;
+  tread(p, rig, q, tick, seed, free);
   // It never finds an even beat: some strides lurch, some hang.
   const n = Math.floor(t * .8), u = t * .8 - n, odd = lerp(hash(n, 71), hash(n + 1, 71), s(u, 0, 1)) - .5;
-  p.x += .06 * odd * go * free; p.roll += .1 * odd * go * free; p.bend += .14 * odd * free;
-  // Head low and lolling, a beat behind the shoulders.
-  const loll = Math.sin(TAU * (q.phase - .22)) * go + (1 - go) * (Math.sin(t * .8) * .7 + Math.sin(t * 1.9) * .3), hang = .7 + .3 * Math.sin(t * .47);
-  p.neck += (.24 + .12 * sag * go - .1 * run) * free; p.head += (.2 * hang + .06 * loll - .12 * run) * free;
-  p.headRoll += (.2 + .17 * loll) * free; p.headYaw = p.headYaw * .6 + .13 * loll * free; p.neckYaw += .08 * loll * free;
-  // Standing, it sways from paw to paw and now and then twitches all over.
-  let breath = 0; const beat = t / 2.3, i = Math.floor(beat), jolt = Math.exp(-(((beat - i - .5) / .03) ** 2)) * (hash(i, 5) > .45 ? 1 : .2) * (1 - go) * free;
-  { // the weight goes over to one side, a paw of the other is picked up and set down again, and the head swings after
-    const still = (1 - go) * free, sway = Math.sin(t * 1.3), m = Math.floor(t * 1.3 / Math.PI), w = t * 1.3 / Math.PI - m, lift = Math.sin(Math.PI * clamp((w - .3) / .4, 0, 1)) * still, k = (m & 1 ? 0 : 1) + (hash(m, 9) > .5 ? 2 : 0);
-    p.x += .11 * sway * still; p.roll += .05 * sway * still; p.headYaw += .34 * Math.sin(t * 1.3 - .7) * still; p.neckYaw += .24 * Math.sin(t * 1.3 - .4) * still; p.head += .12 * Math.sin(t * .8) * still;
-    const heave = Math.sin(t * 2.4); p.y += .022 * heave * still; p.pitch -= .025 * heave * still; breath = .035 * heave * still; p.paw[k][1] += .1 * lift; p.paw[k][3] += .4 * lift; p.paw[k][4] += .3 * lift;
-  }
+  p.x += .05 * odd * go * free; p.roll += .08 * odd * go * free; p.bend += .12 * odd * free; p.headYaw += .16 * odd * free;
+  // Standing, it now and then twitches all over.
+  const beat = t / 2.3, i = Math.floor(beat), jolt = Math.exp(-(((beat - i - .5) / .03) ** 2)) * (hash(i, 5) > .45 ? 1 : .2) * (1 - go) * free;
   p.headYaw += .3 * jolt * (hash(i, 6) - .5) * 2; p.roll += .05 * jolt;
   // The jaw chews on nothing, in fits.
   const fit = s(Math.sin(t * .9), -.4, .5), chew = .5 + .5 * Math.sin(t * 7.3 + 2 * Math.sin(t * 2.1));
-  p.jaw += (lerp(.32 + .5 * fit * chew, .5 + .38 * Math.cos(TAU * (q.phase - .6)), run) - p.jaw) * free; p.ears = .6; p.tail -= .2; p.breath = breath;
+  p.jaw = gape() + .34 * fit * chew * (1 - run) * free; p.ears = .6; p.breath = .03 * Math.sin(t * 2.4) * (1 - go) * free;
 }
 /** Just after the blow that ends it, in seconds: its forelegs go from under it at once, and only then does the rest follow. */
 export const LATE = .2;
@@ -372,17 +299,17 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /**
   const low = Math.min(...f.y), dip = low + (a > 0 ? .12 + 1.1 * sa - .6 * ca : .2 - 1.25 * sa - .75 * ca) - place.y; place.y += .5 * (dip + Math.sqrt(dip * dip + .01)) * Math.abs(sa);
   for (const k of CH) p[k] = 0;
   const steep = Math.abs(sa), beat = Math.sin(Math.PI * n) * (W.lead ? -1 : 1), slip = Math.exp(-((((n / 5 + seed) % 1 - .5) / .04) ** 2)), now = tick / HZ + seed * 40;
-  // Each heave comes up out of the bent hind legs: the rump sinks away from the stone between two of them and is driven up and in with the next.
-  const low1 = .5 + .5 * Math.cos(TAU * n), haul = a > 0 ? s(steep, .3, .8) : 0, hang = haul * low1 * s(place.y - low, .95, 1.35); p.z = -.1 * haul * low1 - .2 * hang; p.pitch = .1 * hang - (W.up ? .2 - .1 * s(d, W.up[1] - .8, W.up[1] - .4) : .1) * haul * (1 - low1);
-  // Hanging, it is out at arm's length with its hips away from the stone. The heave slams it in against the wall.
-  p.y = PRESS * (.45 + .55 * steep) + .1 * clear - .12 * haul * (1 - low1) + .1 * hang; p.slide = rig.hip * .07;
-  // The shoulder of the reaching paw goes up with it, the hips swing the other way.
-  p.x = -.05 * beat; p.yaw = .07 * beat; p.bend = -.2 * beat; p.roll = .07 * beat; p.twist = .12 * beat; p.flex = .17 * Math.cos(TAU * n) + haul * (.16 * low1 - .12 * (1 - low1)) + .45 * clear - .1 * s(nook, 0, 1);
-  p.neck = -.2 - .3 * hang + .16 * haul * (1 - low1) - .34 * s(nook, .2, 1) + .25 * clear * Math.sign(a); p.head = -.14 - .3 * s(nook, .2, 1) + .5 * Math.max(0, -sa) * -1;
+  // How it hauls itself up is the clip. Over the top and on the way down only the shoulders go from side to side with the paws.
+  const haul = a > 0 ? s(steep, .3, .8) : 0, side = 1 - haul, c = heave(n, W.lead);
+  p.z = haul * c[2]; p.pitch = haul * (c[3] - (W.up ? .1 - .1 * s(d, W.up[1] - .8, W.up[1] - .4) : 0));
+  p.y = PRESS * (.45 + .55 * steep) + .1 * clear + haul * c[1]; p.slide = rig.hip * .07;
+  p.x = -.05 * beat * side + haul * c[0]; p.yaw = .07 * beat * side + haul * c[4]; p.bend = -.2 * beat * side + haul * c[7]; p.roll = .07 * beat * side + haul * c[5]; p.twist = .12 * beat * side + haul * c[8];
+  p.flex = .17 * Math.cos(TAU * n) * side + haul * c[6] + .45 * clear - .1 * s(nook, 0, 1);
+  p.neck = -.2 * side + haul * (c[9] - .08) - .34 * s(nook, .2, 1) + .25 * clear * Math.sign(a); p.head = -.14 * side + haul * (c[11] - .03) - .3 * s(nook, .2, 1) + .5 * Math.max(0, -sa) * -1;
   // On the way up its eyes are on the edge it grips: above it at first, and level with it as the chest comes over.
   const eyes = f.edge.length && a > 0 ? s(steep, .2, .6) * (1 - s(nook, .1, .5)) : 0;
-  if (eyes) { on(W, f.edge[0], spot); const far = Math.max(.4, (spot.x - fore.x) * W.sin + (spot.z - fore.z) * W.cos), aim = clamp(a - Math.atan2(spot.y - fore.y - Y.y * .5 - Z.y * .3, far), 0, 1.3); p.neck += .5 * aim * eyes; p.head += .5 * aim * eyes; } p.headRoll = .2 + .14 * Math.sin(now * 1.7); p.headYaw = .16 * beat; p.neckYaw = .08 * beat;
-  p.jaw = .25 + .55 * s(Math.sin(now * 6.1), -.6, .8) + .2 * slip; p.ears = .8; p.tail = -.2; p.tailYaw = .2 * beat;
+  if (eyes) { on(W, f.edge[0], spot); const far = Math.max(.4, (spot.x - fore.x) * W.sin + (spot.z - fore.z) * W.cos), aim = clamp(a - Math.atan2(spot.y - fore.y - Y.y * .5 - Z.y * .3, far), 0, 1.3); p.neck += .5 * aim * eyes; p.head += .5 * aim * eyes; } p.headRoll = .2 * side + haul * c[13] + .08 * Math.sin(now * 1.7); p.headYaw = .16 * beat * side + haul * c[12]; p.neckYaw = .08 * beat * side + haul * c[10];
+  p.jaw = (.25 + .35 * s(Math.sin(now * 6.1), -.6, .8)) * (1 - .5 * haul) + haul * c[14] * .7 + .2 * slip; p.ears = .8; p.tail = -.2; p.tailYaw = .2 * beat;
   if (leap) { const g = s(landed, -leap.air - GATHER, -leap.air); p.y -= .26 * g; p.z -= .18 * g; p.flex += .42 * g; p.pitch -= .2 * g; p.neck += .16 * g; const on = .3 * s(landed, -leap.air - .32, -leap.air); place.x += W.sin * on; place.z += W.cos * on; }
   paws(W, d); reined = up > 0 ? 1 : 0;
   if (leap && W.up) { // the hind leg that still hangs below the edge comes over it before it gathers itself on the top

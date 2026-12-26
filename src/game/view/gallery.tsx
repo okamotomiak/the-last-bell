@@ -1,6 +1,6 @@
 'use client';
 // ?gallery shows every body and state from a made-up recording, without the simulator.
-// Options: row=0..10 (folk: one kind through one swing), scene=pieces|engines|people|folk|fighters|beasts|gore|golem|dornak|zombear|torn|village|traps|castle|load, only= (fighters: <kind>-stand|walk|run|work|light|duel|open; gore, golem: armshot|mangonel|trap|crawl|death, dornak: approach|attack|unloading|leaving|death, zombear: approach|attack|climb|hunt|death), state=build|worn|many (village, n of them), sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
+// Options: row=0..10 (folk: one kind through one swing), scene=pieces|engines|people|folk|fighters|beasts|gore|golem|dornak|zombear|torn|village|traps|castle|load, only= (fighters: <kind>-stand|walk|run|work|light|duel|open; gore, golem: armshot|mangonel|trap|crawl|death, dornak: approach|attack|unloading|leaving|death, zombear: stand|walk|approach|attack|climb|hunt|death), state=build|worn|many (village, n of them), sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -76,7 +76,7 @@ function beasts(o: Partial<Scenario>, only: string | null) {
   }
   return g;
 }
-/** One zombie bear. only=approach, attack, climb, hunt (over the wall, along the top and down after somebody) or death (one in the run, one on a wall). */
+/** One zombie bear. only=stand, walk, approach, attack, climb, hunt (over the wall, along the top and down after somebody) or death (one in the run, one on a wall). */
 function zombears(o: Partial<Scenario>, only: string) {
   const g = new Show(o), feet = .77, face = .45, rows = 6;
   const wall = (x0: number, n: number, z = 0) => { const k = g.pieces.length; for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) g.put('stone', x0 + i * .91, z, 0, { y: .25 + j * .502 }); g.tie('mortar', g.pieces.slice(k).map(p => p.id)); };
@@ -116,7 +116,9 @@ function zombears(o: Partial<Scenario>, only: string) {
     b.climb({ via: [[1.6, top, .1], [1.6, top, -face - HANG], [1.6, 0, -face - HANG], [1.6, 0, -1.2]], legs: ['off', 'down', 'away'], yaw: Math.PI }).run(2.8, -3.1).blow(foe, true); end = b.now() - 28 / HZ; b.wait(300);
   } else if (only === 'death') {
     bear(-3, 9, Math.PI).run(-3, .6).die(); wall(1, 5); bear(2.8, 8, Math.PI).run(2.8, 1.1).climb(over(2.8, 1.1), HEAVE * 3.6).die(true);
-  } else bear(-4, 11, Math.PI).run(-4, 5).run(1.5, 1).wait(300);
+  } else if (only === 'stand') bear(0, 0, Math.PI).wait(600);
+  else if (only === 'walk') bear(-6, 1, Math.PI / 2).run(6, 1, 1.2).wait(200);
+  else bear(-4, 11, Math.PI).run(-4, 5).run(1.5, 1).wait(300);
   const first = g.make().bodies.length - g.extra.length; for (const e of g.blows) { e.from += first; e.to += first; }
   return g;
 }
