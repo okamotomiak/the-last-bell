@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { loader } from './gltf.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { S, modelMaterial } from './material.ts';
+import { S, cutMaterial, modelMaterial } from './material.ts';
+import { BLOCK, blockGeo, loadCut } from './cutStone.ts';
 
 const names = ['Ashlar', 'Wedge', 'Gate', 'WestPost', 'EastPost', 'Lintel', 'Bell', 'Clapper'] as const;
 export type Model = { geometry: THREE.BufferGeometry; materials: THREE.MeshStandardMaterial[] };
@@ -19,10 +20,22 @@ const surfaces: Record<string, number> = {
   'Cast bronze': S.bronze,
 };
 
+/** A model of cut stone. `tint`: its colour comes from whoever draws it, on top of the colour of the material. */
+export function stoneModel(geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial, tint: number): Model {
+  const n = geometry.attributes.position.count, put = (k: string, a: Float32Array, size: number) => geometry.setAttribute(k, new THREE.BufferAttribute(a, size));
+  const block = !!geometry.attributes.aOff, flags = new Float32Array(n * 4); for (let i = 0; i < n; i++) flags.set([S.stone, block ? BLOCK : 1, tint ? 1 : 0, 0], i * 4);
+  put('aS', flags, 4); put('aCol', new Float32Array(n * 3).fill(tint || 1), 3); if (!block) put('aOff', new Float32Array(n * 3), 3);
+  geometry.clearGroups(); geometry.addGroup(0, geometry.index!.count, 0); return { geometry, materials: [material] };
+}
+/** The stone of the ready-made castles, tinted by the land they stand on. */
+export const LIMESTONE = { color: new THREE.Color(0.25, 0.295, 0.325), tint: 8 };
+
 // Keep material groups on a single instanced mesh so every surface follows
 // the same transforms and the same wear, selection and fire attributes.
 export function prepareModels(scene: THREE.Object3D): Stonewatch {
-  return prepareParts(scene, names);
+  const models = prepareParts(scene, names), stone = cutMaterial('Weathered limestone', LIMESTONE.color);
+  models.Ashlar = stoneModel(blockGeo(), stone, LIMESTONE.tint); models.Wedge = stoneModel(models.Wedge.geometry, stone, LIMESTONE.tint);
+  return models;
 }
 function prepareParts<K extends string>(scene: THREE.Object3D, names: readonly K[]) {
   const result = {} as Record<K,Model>;
@@ -108,7 +121,7 @@ export function loadCart() {
 
 let pack: Promise<Stonewatch> | undefined;
 export function loadStonewatch() {
-  return pack ??= loader.loadAsync('/stonewatch.glb').then(gltf => prepareModels(gltf.scene)).catch(error => {
+  return pack ??= Promise.all([loader.loadAsync('/stonewatch.glb'), loadCut()]).then(([gltf]) => prepareModels(gltf.scene)).catch(error => {
     pack = undefined;
     throw error;
   });
