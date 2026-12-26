@@ -247,7 +247,7 @@ export class World {
       });
       void Promise.all([foliageMap(),stone]).then(([map,face]) => {
         if (!active || !map) return;
-        const beds = [...roadsides(this.s, this.fullFoliage, face), ...(chapter(this.s.id) ? [] : ledgeIvy(this.s, cragFront)), ...yardEdges(this.s, this.fullFoliage)];
+        const beds = [...roadsides(this.s, this.fullFoliage, face), ...(chapter(this.s.id) || this.s.land === 'ice' ? [] : ledgeIvy(this.s, cragFront)), ...yardEdges(this.s, this.fullFoliage)];
         if (!beds.length) return;
         this.border = plantBeds(this.common, beds, map, this.fullFoliage);
       });
@@ -587,8 +587,8 @@ export class World {
         const scale = new THREE.Vector3(0.86, 0.69, 0.86);
         const locations = trees.map((m, i) => i % 4 === 0 ? m : m.clone().scale(scale));
         this.forest = woodland(this.common, locations, map, high, undefined, wood?.only);
-        if (wood) dressTrees(this.common, wood);
         if (standIn) { this.orchard = woodland(this.common, orchard, map, high, undefined, 'broadleaf'); standIn.mesh.visible = false; }
+        if (wood) dressTrees(this.common, wood);
         close.mesh.visible = false;
         if (distant) distant.mesh.visible = false;
       });

@@ -3,7 +3,7 @@ import './designerEntry.css';
 import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
 import { ArmyPicker, NoMercy } from './ArmyPicker.tsx';
 import { MapPicker } from './MapPicker.tsx';
-import { groundOf, type SurvivalMap } from '../../sim/survivalMaps.ts';
+import { GROUNDS, groundOf, type SurvivalMap } from '../../sim/survivalMaps.ts';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState, type ReactNode } from 'react';
 import { goalText, taskText } from '../../sim/goals.ts';
@@ -86,7 +86,7 @@ function SurvivalMenu() {
   return (
     <Page title="Survival" note="Your castle keeps its scars. Earn credits, mend what broke, and hold ten waves.">
       {old && <button type="button" className="go wide" onClick={() => void open('survival')}>Continue {armyName[old.army ?? 'classic']} at wave {old.wave}<small>{groundOf(old.map).name}, {old.merciless ? 'No mercy, ' : ''}{LEVELS.find(l => l[0] === old.difficulty)?.[1]}, {Math.floor(old.credits)} credits</small></button>}
-      <MapPicker map={map} choose={v => { setMap(v); setAsk(null); }} />
+      <MapPicker grounds={GROUNDS} map={map} choose={v => { setMap(v); setAsk(null); }} />
       <ArmyPicker army={army} choose={v => { setArmy(v); setAsk(null); }} />
       <NoMercy army={army} on={cruel} set={v => { setMercy(!v); setAsk(null); }} />
       <ul className="cards three">{LEVELS.map(([d, name, purse, text]) => <li key={d}><button type="button" className="card" onClick={() => (old ? setAsk(d) : begin(d, army, cruel, map))}><Icon n={{ easy: 'post', normal: 'hold', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{purse}</small><small>{text}</small><span className="foot"><span>{bests[scoreKey(d, army, cruel, map)] ? `Best ${bests[scoreKey(d, army, cruel, map)]!.score}, ${bests[scoreKey(d, army, cruel, map)]!.wave} ${bests[scoreKey(d, army, cruel, map)]!.wave === 1 ? 'wave' : 'waves'} held` : 'No score yet'}</span></span></button></li>)}</ul>
