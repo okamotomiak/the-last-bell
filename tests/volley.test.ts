@@ -7,8 +7,10 @@ import { SCENARIOS } from './yards.ts';
 import { KINDS, type Blueprint, type RaiderType, type Scenario } from '../src/sim/model.ts';
 import type { SimEvent } from '../src/sim/sim.ts';
 import { KIT } from '../src/sim/engine-throw.ts';
-import { FAN, HOLD, order } from '../src/sim/volley.ts';
-import { volleyState, type Bow } from '../src/game/view/volley.ts';
+import { Matrix4, Vector3 } from 'three';
+import { FAN, HOLD, bowAt, order } from '../src/sim/volley.ts';
+import { Index, newRecording } from '../src/game/recording.ts';
+import { CART, tilted, volleyState, type Bow } from '../src/game/view/volley.ts';
 import { fateOf } from '../src/game/view/gore.ts';
 import type { Playhead } from '../src/game/view/siege.ts';
 
@@ -72,4 +74,22 @@ test('drawn, loaded, let off in turn, and wound again', () => {
   const mid = at(0, 100 + FAN.gap * 5 + 1, 100); assert.ok(mid.lever < -.3, 'the lever is down');
   order.forEach((k, i) => assert.equal(mid.bows[k].loaded, i <= 5 && 5 * FAN.gap + 1 - i * FAN.gap > 0 ? 0 : 1, `bow ${k}`));
   assert.ok(at(.4, 900, 100).bows.every(b => b.draw > .3 && b.draw < .8 && b.hook === 1 && b.loaded === 0));
+});
+
+test('the crossbows are laid on somebody up on a wall before they go off, and lie level again for the winding', () => {
+  const aim = (y: number) => { const r = newRecording(1, empty, SCENARIOS.sandbox); r.aims = [{ tick: 100, id: 'cart-1', fireAt: 170, from: [0, 1.6, 0], target: [0, y, 8], flight: .2, side: 'raid' }]; const x = new Index(r); x.update(); return (tick: number) => x.tilt('cart-1', tick); };
+  const up = aim(6), down = aim(-2); assert.equal(up(99), 0); assert.ok(up(120) > 0 && up(120) < up(150)); assert.ok(Math.abs(up(170) - Math.atan2(4.6, 8)) < .1, `${up(170)}`); assert.equal(up(210), up(170), 'held for the whole volley'); assert.equal(up(290), 0);
+  assert.ok(down(170) < -.3); assert.ok(Math.abs(aim(1.4)(170)) < .03, 'level on the level'); assert.equal(up(170) <= .6 && aim(60)(170) === .6, true, 'no further than the ropes reach');
+});
+
+test('a bolt leaves from the nose of its tilted crossbow, and the ropes go along with the stocks', () => {
+  for (const a of [-.5, 0, .3, .6]) {
+    const p = new Vector3(), q = new Vector3();
+    for (const [k, line] of [[2, 'line1in'], [0, 'line1out'], [7, 'line0in'], [9, 'line0out']] as const) {
+      const seat = CART.seat[k < 5 ? 0 : 1], eye = [CART.x[k % 5], seat + CART.butt[0], CART.z + CART.butt[1]] as const;
+      p.set(...eye).applyMatrix4(tilted(`bow${k}`, a, new Matrix4())); q.set(...eye).applyMatrix4(tilted(line, a, new Matrix4())); assert.ok(p.distanceTo(q) < .01, `${line} at ${a}: ${p.distanceTo(q)}`);
+      const foot = line.endsWith('out') ? .71 : CART.axle[0] + .035; q.set(.3, foot, -.9).applyMatrix4(tilted(line, a, new Matrix4())); assert.ok(q.distanceTo(new Vector3(.3, foot, -.9)) < 1e-6, 'made fast below');
+    }
+    const n = bowAt(2, 0, a), m = bowAt(2, 0); assert.ok(Math.sign(n[1] - m[1]) === Math.sign(a) && n[2] <= m[2] + 1e-9);
+  }
 });

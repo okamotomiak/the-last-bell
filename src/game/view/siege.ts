@@ -13,7 +13,7 @@ import { PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { hash } from '../../sim/math.ts';
 import { bastionFalls, bastionParts } from './bastion.ts';
 import { spun } from './windlass.ts';
-import { CART } from './volley.ts';
+import { CART, tilted } from './volley.ts';
 
 export type SiegeKind = 'catapult' | 'trebuchet' | 'tower' | 'ram' | 'bastion' | 'volley';
 type Motion = { distance: number; yaw: number };
@@ -67,6 +67,7 @@ export function articulate(
       if (name === 'wheelL' || name === 'wheelR') mount(m, root, name === 'wheelL' ? -wheel[0] : wheel[0], wheel[1], wheel[2], travel ? (travel.distance + (name === 'wheelL' ? 1 : -1) * wheel[0] * travel.yaw) / wheel[1] : 0);
       else if (name === 'drum') mount(m, root, 0, axle[0], axle[1], -w * CART.turns);
       else if (name === 'lever') mount(m, root, CART.lever[0], CART.lever[1], CART.lever[2], stop);
+      else if (landing && /^(bow|line|tie)/.test(name)) m.multiplyMatrices(root, tilted(name, landing, local));
       else m.copy(root);
       continue;
     }
@@ -241,7 +242,7 @@ export class SiegeBatch extends Batch {
     // wheel angle and support pose at the event, never the last screen frame.
     if (previous & 4) base.multiply(suspension(this.type === 'bastion' ? 'bastion' : this.type === 'tower', r, b.slot, t));
     const roll = this.type === 'trebuchet' ? undefined : new WheelTrack().at(r, b.slot, t);
-    articulate(this.type, initial, base, track[8] % 2, roll, this.type === 'bastion' ? t / HZ : this.type === 'volley' ? 0 : b.dims[2] / 2 + 0.35 - 2.18, landing,
+    articulate(this.type, initial, base, track[8] % 2, roll, this.type === 'bastion' ? t / HZ : this.type === 'volley' ? 0 : b.dims[2] / 2 + 0.35 - 2.18, this.type === 'volley' ? idx.tilt(b.id, t) : landing,
       this.type === 'trebuchet' ? swingAt(r, head.idx, b.id, t, track[8] % 2) : undefined);
     const falling: Fragment[] = [];
     for (const [i, part] of this.segments.entries()) {

@@ -8,7 +8,8 @@ import { COL, type Kit } from './shapes.ts';
 /** Places on the cart in metres above the ground and ahead of its middle, the same as in art/volley/cart.py. */
 export const CART = {
   wheel: [.86, .56, .44], axle: [.885, -.76], lever: [.0275, 1.055, -.448], /** the windlass goes round this far for one winding, in radians */ turns: 13.8,
-  x: [-.84, -.42, 0, .42, .84], /** upper row, lower row */ seat: [1.852, 1.387], z: .38, /** level, because the bolts leave level */ pitch: 0,
+  /** the eye at the end of a stock, from the middle of its beam */ butt: [.005, -.522],
+  x: [-.84, -.42, 0, .42, .84], /** upper row, lower row */ seat: [1.852, 1.387], z: .38,
   /** where the bow sits on the stock, where the nut is, and how wide the bow is */ long: [.47, .164, 1.24], short: [.19, -.116, 1.06],
   /** angle of a limb slack and drawn, its tip, and the string behind the bow slack and drawn */ bend: [0, .245], tip: [.299, -.056], string: [-.091, -.306],
   /** share of the work that is winding. Then the bolts go in */ wound: .74, flag: [-.975, .38],
@@ -17,6 +18,14 @@ export interface Bow { /** 0 slack, 1 drawn */ draw: number; /** how far its bol
 const clamp = (x: number) => Math.max(0, Math.min(1, x)), ease = (x: number) => { const k = clamp(x); return k * k * (3 - 2 * k); };
 const place = order.map((_, k) => order.indexOf(k)), PULL = 14;
 
+/** Lays the crossbows higher or lower, each about the beam it lies on, and takes the ropes and chains at their butts along. They stay where they are at the windlass and the rails. */
+export function tilted(name: string, tilt: number, m: THREE.Matrix4) {
+  const s = Math.sin(tilt), c = Math.cos(tilt), lift = .08 * Math.abs(s);
+  if (name.startsWith('bow')) { const y = CART.seat[+name.slice(3) < 5 ? 0 : 1], z = CART.z; return m.set(1, 0, 0, 0, 0, c, s, y + lift - c * y - s * z, 0, -s, c, z + s * y - c * z, 0, 0, 0, 1); }
+  const tie = name === 'tie', top = (name[4] === '1' ? CART.seat[0] : CART.seat[1]) + (tie ? -.04 : .005), foot = tie ? 1.08 : name.endsWith('out') ? .71 : CART.axle[0] + .035, h = top - foot;
+  const [y, z] = CART.butt, dy = (y * c + z * s + lift - y) / h, dz = (z * c - y * s - z) / h;
+  return m.set(1, 0, 0, 0, 0, 1 + dy, 0, -dy * foot, 0, dz, 1, -dz * foot, 0, 0, 0, 1);
+}
 /** How far over the release lever is, in radians. */
 export function leverAt(head: Pick<Playhead, 'idx' | 'body' | 'tick'>) {
   for (const e of head.idx.impacts.get(head.body.id) ?? []) { const age = head.tick - e.tick; if (e.type === (head.body.side === 'raid' ? 'impact' : 'fired') && e.power === FAN.bows && age >= -PULL && age < 80) return -.42 * ease((age + PULL) / PULL) * (1 - ease((age - 55) / 25)); }
@@ -60,6 +69,5 @@ export const volleyKit = (k: Kit) => {
   for (const y of CART.seat) k.timber([-1.16, y - .127, .38], [1.16, y - .127, .38], .15, { c: COL.sawnB });
   for (const z of [.82, .38, -.42, -.97]) k.timber([-.56, .7, z], [.56, .7, z], .1, { c: COL.dark });
   k.bar([-.62, .885, -.76], [.62, .885, -.76], .032, { s: 'wood', c: COL.dark }).bar([-.86, .56, .44], [.86, .56, .44], .035, { s: 'iron', c: COL.iron });
-  const c = Math.cos(CART.pitch), s = Math.sin(CART.pitch);
-  CART.seat.forEach(y => CART.x.forEach((x, i) => { const nose = i % 2 ? .2 : .48; k.timber([x, y - .47 * s, CART.z - .47 * c], [x, y + nose * s, CART.z + nose * c], .08, { c: '#7a4326' }); }));
+  CART.seat.forEach(y => CART.x.forEach((x, i) => { const nose = i % 2 ? .2 : .48; k.timber([x, y, CART.z - .47], [x, y, CART.z + nose], .08, { c: '#7a4326' }); }));
 };

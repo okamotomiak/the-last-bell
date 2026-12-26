@@ -574,6 +574,13 @@ export class Index {
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), to = (n?: AimNote) => (n ? wrap(Math.atan2(n.target[0] - x, n.target[2] - z) - yaw) : 0), a = to(l[i - 1]), k = Math.min(1, (tick - l[i].tick) / 45);
     return a + wrap(to(l[i]) - a) * k * k * (3 - 2 * k);
   }
+  /** How far up an engine that shoots flat points, in radians. It is laid within 45 ticks, and level again for the winding. */
+  tilt(id: string, tick: number): number {
+    const l = this.aims.get(id); if (!l) return 0; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--; if (i < 0) return 0;
+    const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+    const up = (n?: AimNote) => (n ? Math.max(-.6, Math.min(.6, Math.atan2(n.target[1] - n.from[1] + 4.9 * n.flight ** 2, Math.hypot(n.target[0] - n.from[0], n.target[2] - n.from[2])))) * (1 - ease((tick - n.fireAt - 60) / 60)) : 0);
+    const a = up(l[i - 1]); return a + (up(l[i]) - a) * ease((tick - l[i].tick) / 45);
+  }
   private lit = new Map<string, [number, [number, number, number]]>();
   /** Where on an engine its latest fire began, in the engine's own frame. */
   source(id: string, tick: number): [number, number, number] | null {

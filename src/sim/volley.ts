@@ -10,11 +10,11 @@ export const HOLD = { near: 16, many: 4, last: 7, through: 1 };
 /** From one side to the other. Every second crossbow is shorter, so that the bows clear each other. */
 export const BOWS_X = [-0.84, -0.42, 0, 0.42, 0.84];
 /** Top of the lower and the upper beam above the ground, how far the bolts lie ahead of the middle, and how high the box around the cart is. */
-export const RACK = { low: 1.45, high: 1.915, z: 0.77, box: 1.3 };
+export const RACK = { low: 1.45, high: 1.915, z: 0.77, box: 1.3, /** the beams they tilt about */ beam: .38 };
 /** The bow that goes off first, second and so on: 0 to 4 are the upper row from left to right, 5 to 9 the lower. */
 export const order = [0, 9, 2, 7, 4, 5, 1, 8, 3, 6];
-/** Where bow k lets its bolt go, from the middle of the engine's box, once the cart has turned that far. */
-export function bowAt(k: number, turn: number): V3 {
-  const x = BOWS_X[k % 5], y = (k < 5 ? RACK.high : RACK.low) - RACK.box / 2, z = RACK.z, c = Math.cos(turn), s = Math.sin(turn);
+/** Where bow k lets its bolt go, from the middle of the engine's box, once the cart has turned that far and the bow is laid that far up. */
+export function bowAt(k: number, turn: number, up = 0): V3 {
+  const x = BOWS_X[k % 5], nose = RACK.z - RACK.beam, y = (k < 5 ? RACK.high : RACK.low) - RACK.box / 2 + nose * Math.sin(up), z = RACK.beam + nose * Math.cos(up), c = Math.cos(turn), s = Math.sin(turn);
   return [x * c + z * s, y, -x * s + z * c];
 }
