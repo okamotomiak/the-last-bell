@@ -101,7 +101,7 @@ export class Fortress {
     const b = this.byHandle.get(handle);
     if (!b) return false;
     this.S.emit('chop', by, 'Ram struck the ' + name[b.kind].toLowerCase(), point, { other: b.id, power });
-    this.S.later(() => this.strike(b, point, power * 0.46, by, handle));
+    this.S.later(() => this.batter(b, point, power * 0.46, by, handle));
     return true;
   }
   section(handle: number) {
@@ -114,7 +114,23 @@ export class Fortress {
     if (!b || impulse < 380 || (body.kind !== 'boulder' && body.kind !== 'stone')) return;
     const p = this.S.pos(body),
       j = body.kind === 'stone' ? Math.min(1200, impulse * (body.parent?.startsWith('masonry-') ? 0.055 : 0.26)) : impulse;
-    if (j >= 380) this.S.later(() => this.strike(b, p, j, body.id, handle));
+    if (j >= 380) this.S.later(() => this.batter(b, p, j, body.id, handle));
+  }
+  /** A blow at a point, by a thing with no body of its own to measure. False if that is not masonry. */
+  blow(handle: number, p: V3, power: number, by: string) {
+    const b = this.byHandle.get(handle);
+    if (b) this.S.later(() => this.batter(b, p, power, by, handle));
+    return !!b;
+  }
+  /** A blow from outside. It may be the one that brings a tower down. */
+  private batter(b: Section, p: V3, j: number, by: string, handle: number) {
+    this.strike(b, p, j, by, handle);
+    this.tip(b, p, by);
+  }
+  /** A tower with too little left of any of its rings goes over from there up. */
+  private tip(b: Section, p: V3, by: string) {
+    const lean = b.kind === 'tower' && b.height > b.base ? b.stones?.leans(b) : null;
+    if (lean) this.topple(b, lean.way, lean.from, p, by);
   }
   private strike(b: Section, p: V3, j: number, by: string, handle: number) {
     if (b.stones) {
@@ -228,22 +244,22 @@ export class Fortress {
       }
       const beds = b.stones?.blocks.filter((o) => !o.loose && o.c[1] - o.dims[1] / 2 < p[1] + 0.5 && Math.hypot(o.c[0] - p[0], o.c[2] - p[2]) < wide + Math.max(o.dims[0], o.dims[2]) / 2) ?? [];
       for (const o of beds) if (!o.loose) this.strike(b, o.c, 1700, by, o.col.handle);
-      const way = b.kind === 'tower' && beds.length ? b.stones!.leans(b) : null;
-      if (way) this.topple(b, way, p, by);
+      if (beds.length) this.tip(b, p, by);
     }
   }
-  /** A tower with too little foot left goes over, roof and all. */
-  private topple(b: Section, way: V3, p: V3, by: string) {
-    const S = this.S, t = b.boxes[0], [x, , z] = t.c, a = t.h[0], up = b.crown - b.base;
+  /** What stands of a tower over the height `from` goes over, roof and all. */
+  private topple(b: Section, way: V3, from: number, p: V3, by: string) {
+    const S = this.S, t = b.boxes[0], [x, , z] = t.c, a = t.h[0], up = b.crown - from;
     const whole = !b.stones!.roofLost && !!t.roof;
-    const fall = b.stones!.topple(S, b, way);
+    const fall = b.stones!.topple(S, b, way, from);
+    if (!fall.released.length) return;
     this.falls.push({ until: S.tick + 180, settle: fall.settle });
-    this.lost(b, fall, p, 0, by, { as: 'tower', roof: t.roof, c: [x, b.base + up / 2, z], h: [a, up / 2, a] });
+    this.lost(b, fall, p, 0, by, { as: 'tower', roof: t.roof, c: [x, from + up / 2, z], h: [a, up / 2, a] });
     if (!whole) return;
     const { r, h } = roofOf(a, S.s.land), at: V3 = [x, b.crown + 1.84 + h / 2, z];
     const roof = S.make('roof-' + b.index, b.id, 'stone', [2 * r, h, 2 * r], at, [0, 0, 0, 1], false, { shape: S.R.ColliderDesc.cone(h / 2, r).setDensity(160).setFriction(0.6) });
     roof.shifted = true;
-    roof.rb.setLinvel(v([way[0] * 0.42 * (at[1] - b.base), 0, way[2] * 0.42 * (at[1] - b.base)]), true);
+    roof.rb.setLinvel(v([way[0] * 0.42 * (at[1] - from), 0, way[2] * 0.42 * (at[1] - from)]), true);
     roof.rb.setAngvel(v([way[2] * 0.42, 0, -way[0] * 0.42]), true);
     this.roofs.push({ b: roof, since: S.tick });
   }
