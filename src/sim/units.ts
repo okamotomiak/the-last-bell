@@ -1088,6 +1088,15 @@ export class Units {
     }
   }
   capturedBy(): Body | null { return this.list.find(u => u.cap >= this.sim.T.capture - 1e-6)?.b ?? null; }
+  /** The tick the next raiders are due, or have been due since. Infinity once everybody has come. */
+  nextArrival(): number {
+    const S = this.sim, survival = S.s.id === 'survival'; let due = Infinity;
+    for (const [i, g] of S.s.groups.entries()) {
+      const at = tickOf(g.t), more = survival ? (this.admittedByGroup[i] ?? 0) < g.count : S.tick < at + Math.ceil(g.count / 3) * 24;
+      if (more) due = Math.min(due, Math.max(at, S.tick));
+    }
+    return due;
+  }
   /** Every raider has come, and none is left who could still win. */
   done() { return this.sim.tick > this.lastWave && (this.sim.s.id !== 'survival' || this.sim.s.groups.every((g,i) => this.admittedByGroup[i] === g.count)) && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
   survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down' && !u.mem.raised && !u.mem.called && !u.mem.flock).map(u => ({ ...orig.get(u.id)!, wind: this.sim.realm && tires(u) && u.stamina < .95 ? +u.stamina.toFixed(2) : undefined, ...(u.career && {career: structuredClone(u.career)}), ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2], ...(u.mem.form != null ? { yaw: +(wrap(Number(u.mem.form)) * 180 / Math.PI).toFixed(1) } : null) } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }

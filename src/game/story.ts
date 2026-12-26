@@ -18,7 +18,7 @@ export const RAIDERS: Record<Fighter, Who> = {
   pikeman: { name: 'Pikeman', many: 'pikemen', line: 'Levels a long pike at whatever comes head on. Two ranks stop a charge. Get beside them or shoot them.' },
   griffinKnight: { name: 'Griffin knight', many: 'griffin knights', line: 'Lands in the middle of your people and throws them flat, then spears whoever is still on the ground. Shoot it on the way in, and do not stand close together.' },
   reliefCavalry: { name: 'Relief knight', many: 'relief knights', line: 'Rides in when the horn is blown, gallops into the raiders from behind, then stays and fights.' },
-  giantEagle: { name: 'Giant eagle', many: 'giant eagles', line: 'Two come at a call. They take on a wyvern together, fight a harpy, snatch a captive back or strike exposed engine crews. Then they fly home.' },
+  giantEagle: { name: 'Giant eagle', many: 'giant eagles', line: 'Two come at a call. They take on a wyvern together, fight a harpy, snatch a captive back or strike exposed raiders, engine crews first. They stay until the wave is over.' },
   warhorse: { name: 'Warhorse', many: 'warhorses', line: 'Carries a relief knight.' },
   bayHorse: { name: 'Bay horse', many: 'bay horses', line: 'Carries a mounted archer.' },
   griffin: { name: 'Griffin', many: 'griffins', line: 'Carries a griffin knight.' },

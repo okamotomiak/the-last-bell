@@ -7,6 +7,7 @@ import { TROOP_COST, waveBudget } from '../src/sim/armies.ts';
 import { bespeak, CALLS, newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { HELP, longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
 import { humanName } from '../src/game/names.ts';
+import { HZ } from '../src/sim/tune.ts';
 import type { RaiderType } from '../src/sim/model.ts';
 
 await RAPIER.init();
@@ -43,4 +44,16 @@ const kept = readLong(JSON.parse(JSON.stringify({ village: R.s, blueprint: n.blu
 });
 test('nobody who had a name got a new one', () => {
   assert.deepEqual(['guard-1', 'archer-2', 'knight-3', 'footman-4'].map(id => humanName({ id } as never)), ['Johnny Lumberbutt', 'Kit Oatcake', 'Bran Bramble', 'Robin Longjohns']);
+});
+
+test('in the Long Siege the eagles stay for one wave: the next one ends it, and a call just before a wave is for that one', () => {
+  for (const eve of [false, true]) { const n = newVillage('normal', 3), s = new Simulation(RAPIER, n.blueprint, longScenario(n.village)), R = s.realm!, step = (secs: number) => { for (let i = 0; i < secs * HZ; i++) s.step(); }, up = () => s.units.list.filter(u => u.type === 'giantEagle' && !u.b.gone && u.reason !== 'Flying home').length; try {
+    R.s.known = ['eyrie']; R.s.stock.food = 100; step(1); const foe = s.units.recruit('shield', 0, 12); foe.hp = foe.maxHp = 999; R.s.next = eve ? 10 : 40; /* they leave a shield bearer alone */
+    s.command({ type: 'summon', who: 'eagle' }); step(8); assert.equal(up(), 2); const wave = R.s.wave; while (R.s.wave === wave) s.step(); step(2); assert.equal(up(), eve ? 2 : 0, `called ${eve ? 'on the eve' : 'during'} of it`);
+  } finally { s.free(); } }
+});
+test('in the Long Siege eagles called in a quiet moment wait for the wave', () => {
+  const n = newVillage('normal', 3), s = new Simulation(RAPIER, n.blueprint, longScenario(n.village)), R = s.realm!, up = () => s.units.list.filter(u => u.type === 'giantEagle' && !u.b.gone).length; try {
+    R.s.known = ['eyrie']; R.s.stock.food = 100; s.step(); R.s.next = 40; s.command({ type: 'summon', who: 'eagle' }); for (let i = 0; i < 38 * HZ; i++) s.step(); assert.equal(up(), 2);
+  } finally { s.free(); }
 });

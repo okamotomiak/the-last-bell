@@ -114,16 +114,24 @@ function harpy(us: Units, u: Person) {
   const o = foes(us, u, k => u.side === 'raid' || far(k, u) < 24).sort((a, b) => far(a, u) - far(b, u) + 60 * (+isBow(b.type) - +isBow(a.type)))[0]; if (o && t - Number(m.born) > 6 * HZ) { rake(us, u, o, 1, 'Raked by a harpy'); return; }
   const c = u.side === 'home' ? u.home : o ? [o.x, 0, o.z] : us.objective(u), a = t * .02 + u.i; us.note(u, u.side === 'home' ? 'guard' : 'seek', 'Looking for somebody alone'); soar(us, u, [c[0] + Math.sin(a) * 3.5, 4.4, c[2] + Math.cos(a) * 3.5]);
 }
-/** They come two at a time. Each stays so long, or until it has struck so often. */
-export const EAGLE = { stays: 24 * HZ, strikes: 3 };
+/** They come two at a time and stay until the wave they were called for is over: nobody left for `quiet`, and nobody due within `lull`, for a longer wait is a
+ *  wave of its own. In the Long Siege the next wave ends it too, unless it was less than `eve` seconds off when they were called. */
+export const EAGLE = { quiet: 3 * HZ, lull: 20 * HZ, eve: 15 } as const;
+function waveOver(us: Units, u: Person): boolean {
+  const S = us.sim, t = S.tick, m = u.mem, raid = S.realm?.raid(), foes = us.list.some(o => o.side !== u.side && !o.b.gone && o.state !== 'down' && o.state !== 'retreat') || S.engines.threat();
+  if (raid) { m.wave ??= (foes || raid.pending) && raid.next > EAGLE.eve ? raid.n : raid.n + 1; if (raid.n !== m.wave) return raid.n > Number(m.wave); }
+  if (foes || raid?.pending) { m.met = 1; m.calm = null; return false; } // called before anyone was there, they wait for the first to come
+  const due = raid ? Infinity : us.nextArrival(); if (due - t < EAGLE.lull || (!m.met && due < Infinity)) { m.calm = null; return false; }
+  m.calm ??= t; return t - Number(m.calm) >= EAGLE.quiet;
+}
 function eagle(us: Units, u: Person) {
-  const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; const held = m.prey ? us.find(m.prey as string) : undefined, mate = us.list.find(o => o !== u && o.type === 'giantEagle' && o.side === u.side && able(o));
+  const S = us.sim, t = S.tick, m = u.mem, held = m.prey ? us.find(m.prey as string) : undefined, mate = us.list.find(o => o !== u && o.type === 'giantEagle' && o.side === u.side && able(o));
   if (held?.mem.caught === u.id && !held.b.gone) { // somebody who died of their wounds on the way is let go
     if (!m.tx) { const B = us.objective(u), tries: V3[] = [[held.home[0], held.home[1], held.home[2]]]; for (const r of [2, 3.2, 4.4]) for (let k = 0; k < 8; k++) tries.push([B[0] + Math.sin(k * .785) * r, 0, B[2] + Math.cos(k * .785) * r]); for (const p of tries) { const y = footing(us, held, p[0], p[2], p[1] + 2.5, .35, .7); if (y !== null) { [m.tx, m.ty, m.tz] = [p[0], y, p[2]]; break; } } }
     if (!m.tx) { [m.tx, m.ty, m.tz] = [u.x, S.floor(u.x, u.z), u.z]; } const at: V3 = [+m.tx!, +m.ty! + 2 * (held.hh + held.r) + .02 - GRIP + middle(u), +m.tz!]; const d = soar(us, u, at, true, .7); u.pose = WING.clutch; u.poseT = .9; us.note(u, 'fight', `Bringing ${us.name(held)} back`);
-    if (d < .25 || (Math.hypot(at[0] - u.x, at[2] - u.z) < .3 && us.feet(held) < +m.ty! + .15)) { setDown(us, held); m.saved = 1; S.emit('recover', held.id, `${label(u.id)} set ${us.name(held)} down`, us.at(held)); } return;
+    if (d < .25 || (Math.hypot(at[0] - u.x, at[2] - u.z) < .3 && us.feet(held) < +m.ty! + .15)) { setDown(us, held); S.emit('recover', held.id, `${label(u.id)} set ${us.name(held)} down`, us.at(held)); } return;
   }
-  m.prey = null; if (m.saved || Number(m.hits ?? 0) >= EAGLE.strikes || t - Number(m.born) > EAGLE.stays) return leave(us, u, 'Flying home');
+  m.prey = null; if (m.off || waveOver(us, u)) { m.off = 1; return leave(us, u, 'Flying home'); }
   const thief = us.list.find(o => o.side !== u.side && o.mem.prey && able(o)), prey = thief && us.find(thief.mem.prey as string);
   if (prey) { const d = soar(us, u, [prey.x + prey.vx * .45, prey.y + prey.hh + prey.r + middle(u) + .02 - GRIP, prey.z + prey.vz * .45], true, 1.3); u.pose = WING.dive; u.poseT = clamp(1 - d / 6, 0, .99); us.note(u, 'fight', `After ${us.name(thief!)}`); if (Math.hypot(prey.x - u.x, prey.z - u.z) < .8 && Math.abs(prey.y + prey.hh + prey.r + middle(u) - u.y) < .9) { const from = thief!; seize(us, u, prey); m.tx = null; from.mem.ready = t + 2 * HZ; S.emit('climb', u.id, `${label(u.id)} took ${us.name(prey)} back from ${us.name(from)}`, us.at(prey), { other: from.id }); us.note(prey, 'hesitate', 'Caught by the eagle'); } return; }
   // whoever stands about without a shield over them, engine crews before anyone
