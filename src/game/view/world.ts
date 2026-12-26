@@ -10,6 +10,7 @@ import { Shore, bankMesh, dressing, fordStones, type Look } from './shore.ts';
 import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air, snowbound } from './particles.ts';
+import { Clods, earth, Patches } from './earth.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
 import { woodland } from '../campaign/woodland.ts';
 import { canopyMap, foliageMap, plantBeds, turfMap } from '../campaign/foliage.ts';
@@ -364,6 +365,8 @@ export class World {
   }
   private scars?: THREE.InstancedMesh;
   private lastMark?: SimEvent;
+  /** Craters and burnt ground, and the clods thrown out of them. The middle and the radius of each crater are kept for the grass. */
+  private craters?: Patches; private thrown?: Clods; private hollows: V3[] = []; private mouths: readonly V3[] = [];
   private get maxScars() { return this.s.id === 'long' ? SCAR_LIMIT : !this.fullFoliage ? 90 : 280; }
   private palette = new THREE.Color();
   constructor(s: Scenario, high: boolean, quality: WaterQuality = high ? 'high' : 'low') {
@@ -454,7 +457,8 @@ export class World {
       const mat = new THREE.MeshStandardMaterial({ alphaMap: soft, transparent:true, opacity: s.id === 'long' ? 0.72 : 0.6, depthWrite:false, roughness: 1 - 0.6 * Math.min(1, w.rain * 1.2) });
       this.scars = new THREE.InstancedMesh(geo, mat, this.maxScars * 3);
       this.scars.frustumCulled = false; this.scars.count = 0; this.scars.receiveShadow = true; this.scars.raycast = () => {};
-      g.add(this.scars); this.junk.push(this.scars, geo, mat);
+      const n = Math.min(this.maxScars, high ? 140 : 60); this.craters = new Patches(n); this.thrown = new Clods({ heaps: 1, clods: n * 9, crumbs: n * 16 }); earth.earthSnow.value = Number(!!s.snow || icy);
+      g.add(this.scars, this.craters.mesh, this.thrown.group); this.junk.push(this.scars, geo, mat, this.craters, this.thrown);
     }
     if (s.snow) {
       const n = Math.round((high ? 1500 : 600) * (icy ? 0.4 + 2.2 * w.rain : 1)), geometry = new THREE.BufferGeometry(), seeds = Float32Array.from({ length: n * 3 }, (_, i) => hash(i, 47));
@@ -692,21 +696,35 @@ export class World {
     const wet = this.s.id === 'long' || this.s.land === 'ice' ? 0 : Math.min(1, (this.s.weather?.rain ?? 0) * 1.1); if (wet) uniforms.uWet.value = wet * (0.35 + 0.65 * Math.min(1, tick / 3600));
     let end = marks.length; while (end && marks[end-1].tick > tick) end--;
     if (this.lastMark === marks[end-1]) return;
-    this.lastMark = marks[end-1]; mesh.count = 0;
-    const m = new THREE.Matrix4();
+    this.lastMark = marks[end-1]; mesh.count = 0; this.craters?.begin(); this.thrown?.begin(); const hollows: V3[] = [];
+    const m = new THREE.Matrix4(), hole = (e: SimEvent) => e.observed === 'dent' || e.observed === 'ash';
+    let old = marks.slice(Math.max(0, end - this.maxScars), end).filter(hole).length - (this.craters?.cap ?? 0); // the oldest give way
     for (let i = Math.max(0,end-this.maxScars); i < end; i++) {
       const { pos:[x,,z], observed } = marks[i]; if (this.dug.some(r => inRect(r, x, z, 0.3)) || this.fords.some(r => inRect(r, x, z, 0.3))) continue;
-      const path = observed === 'path', ash = observed === 'ash', mud = observed === 'mud' || observed === 'rut';
-      const radius = observed === 'rut' ? 0.6 : path ? 0.42 : ash ? 1.6 : mud ? 1.25 : 1.1;
+      if (hole(marks[i])) { if (old-- <= 0) this.crater(marks[i], hollows); continue; }
+      const path = observed === 'path';
+      const radius = observed === 'rut' ? 0.6 : path ? 0.42 : 1.25;
       for (let k = 0; k < 3; k++) {
         const angle = hash(x*17 + k,z*19)*6.28, size = radius * [1, 0.68, 0.33][k];
         m.makeScale(size, 1, size*0.77).premultiply(new THREE.Matrix4().makeRotationY(angle));
         m.setPosition(x+radius*k*0.34*Math.cos(angle),0.019+k*0.002,z+radius*k*0.34*Math.sin(angle));
         mesh.setMatrixAt(mesh.count, m);
-        mesh.setColorAt(mesh.count++, this.palette.set(ash ? '#312a21' : this.s.land === 'ice' ? SLUSH[path ? 0 : k ? 2 : 1] : path ? '#94724d' : mud ? k ? '#463c2f' : '#54483a' : k === 0 ? '#69492e' : '#48362a'));
+        mesh.setColorAt(mesh.count++, this.palette.set(this.s.land === 'ice' ? SLUSH[path ? 0 : k ? 2 : 1] : path ? '#94724d' : k ? '#463c2f' : '#54483a'));
       }
     }
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.craters?.end(); this.thrown?.end();
+    if (hollows.length !== this.hollows.length || hollows.some((h, i) => h.some((v, k) => v !== this.hollows[i][k]))) { this.hollows = hollows; this.mow(); }
+  }
+  /** Where a stone or a keg of powder struck, and where something burnt. */
+  private crater({ pos: [x, , z], observed, power }: SimEvent, hollows: V3[]) {
+    const key = Math.round(x * 171 + z * 1931), seed = hash(key, 71), burnt = observed === 'ash';
+    if (burnt && !power) return this.craters?.put('scorch', x, .02, z, 1.05 + .25 * seed, 0, seed);
+    const r = power ?? .6 + .25 * seed; this.craters?.put(burnt ? 'burst' : 'crater', x, .021 + .003 * seed, z, r, .24 * r, seed); hollows.push([x, r * 1.12, z]);
+    for (let i = 0; i < 25; i++) { // most of what it threw out lies at the rim, the small bits fly farther
+      const small = i > 8, a = hash(key + i, 72) * 6.283, out = r * (.86 + (small ? 1.1 : .5) * hash(key + i, 73) ** 1.6), on = Math.max(0, 1 - Math.abs(out / r - 1.05) / .4) * .07 * r;
+      this.thrown?.clod(x + Math.cos(a) * out, .02 + on, z + Math.sin(a) * out, small ? .012 + .028 * hash(key + i, 74) : (.045 + .075 * hash(key + i, 74) ** 2) * (.6 + .5 * r), key + i);
+    }
   }
   update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean, glows?: Flame[], nGlows = 0) {
     if (this.country) {
@@ -731,6 +749,13 @@ export class World {
   groom(pieces: Piece[]) {
     this.occupied = pieces;
     this.country?.groom(pieces);
+    this.mow();
+  }
+  /** Where sappers have dug: middle, radius, middle. */
+  bare(mouths: readonly V3[]) { if (mouths !== this.mouths) { this.mouths = mouths; this.mow(); } }
+  private mow() {
+    const pieces = this.occupied, bare = [...this.hollows, ...this.mouths];
+    this.meadow?.clear(bare);
     this.detailedGrass?.begin();
     const g = this.grassB;
     if (!g) return;
@@ -742,6 +767,7 @@ export class World {
         z = m.elements[14];
       for (const { p, h } of low) if (Math.abs(x - p.x) < h[0] + 0.12 && Math.abs(z - p.z) < h[2] + 0.12) return;
       for (const r of this.dug) if (inRect(r, x, z, 0.1)) return;
+      for (const [a, r, b] of bare) if ((x - a) ** 2 + (z - b) ** 2 < r * r) return;
       pen.tint(TONES[Math.floor(hash(i, 8) * 4)], 0.8 + hash(i, 9) * 0.4);
       pen.seed = hash(i, 6);
       if (this.detailedGrass && i % 40 === 0) this.detailedGrass.put(m);
