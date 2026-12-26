@@ -44,10 +44,11 @@ export function linesAt(bp: Blueprint, rec: Recording | null, tick: number, sc: 
     const ends = route.path;
     if (rec && !release)
       for (const end of ends) {
-        const i = idx!.liveSlot(end.piece.id, tick);
-        if (i === undefined || !alive(rec.bodies[i], tick) || !pose(rec, i, tick, frame, xf)) return [];
-        const offset=anchorShift(rec,i,tick,frame,end.local.toArray());
-        end.pos.copy(end.local);
+        const local = end.local.toArray(), host = idx!.holder(end.piece.id, tick, local);
+        if (!host || !alive(rec.bodies[host.slot], tick) || !pose(rec, host.slot, tick, frame, xf)) return [];
+        local[host.ax] -= host.mid;
+        const offset=anchorShift(rec,host.slot,tick,frame,local);
+        end.pos.fromArray(local);
         if(offset)end.pos.add(pt.fromArray(offset));
         end.pos.applyQuaternion(rot.fromArray(xf, 3)).add(pt.fromArray(xf));
       }

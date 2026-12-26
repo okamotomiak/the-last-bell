@@ -1397,4 +1397,9 @@ polygon.bench-stencil {
 .deck-plan .e0 { left: -6px; } .deck-plan .e1 { right: -6px; }
 .deck-plan .e2, .deck-plan .e3 { left: 0; right: 0; height: 12px; }
 .deck-plan .e2 { top: -6px; } .deck-plan .e3 { bottom: -6px; }
+/* Spikes: a button for each side of the part. */
+.spike-sides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.spike-sides small { grid-column: 1 / -1; }
+.spike-sides .btn { min-width: 0; padding-inline: 4px; font-size: .82rem; }
+.spike-face { fill: #f6c1672e; stroke: #ffdc8d; stroke-width: 1.5; }
 @media (prefers-reduced-motion: reduce) { .deck-plan { transition: none; } }

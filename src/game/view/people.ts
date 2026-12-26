@@ -7,7 +7,7 @@ import { clips } from './stride-data.ts';
 import { cranks, ducks, PICK_HAFT, sit, special, type Astride } from './reinforcePoses.ts';
 import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
-import { shortens, stands as rests, streams, swordOut, STUB, type Part } from './lance.ts';
+import { shortens, stands as rests, swordOut, STUB, type Part } from './lance.ts';
 import { blows as clubbing, clenched, club, onClub } from './clubwork.ts';
 import { act, alike, burden, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
@@ -167,8 +167,8 @@ const shapes = {
   lanceHead: () => kit(k => k.pole(.018, .025, 1.1, 7, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, -.7], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.034, .22, 4).scale(1, 1, .6), { c: '#a9b6bd', s: 'iron', at: [0, 0, -.1], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.024, .22, 5), { c: '#cdb98d', s: 'wood', at: [.006, 0, -1.34], r: [-PI / 2, 0, 0] })),
   lanceButt: () => kit(k => k.pole(.027, .034, 1.05, 7, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, -.02], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.11, .09, 12), { c: COL.ironL, s: 'iron', at: [0, 0, .14], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.026, .3, 5), { c: '#cdb98d', s: 'wood', at: [-.006, 0, .64], r: [PI / 2, 0, 0] })),
   lanceChip: () => kit(k => k.geo(new THREE.ConeGeometry(.034, 1, 5), { c: '#cdb98d', s: 'wood', r: [PI / 2, 0, 0] })),
-  /** A length of the pennant on a griffin knight's spear: it flies along +z. */
-  pennon: () => kit(k => k.box(.012, .3, .18, { c: '#148574', at: [0, 0, .085] }, .003)),
+  /** A griffin knight's, as long as a pike: out of the same file. */
+  longSpear: () => shapes.pike(),
   spear: () => kit(k => k.pole(0.018, 0.02, 2.0, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.2], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(0.048, 0.26, 4).scale(1, 1, 0.45), { c: '#a9b6bd', s: 'iron', at: [0, 0, 1.31], r: [PI / 2, 0, 0] }).box(0.12, 0.02, 0.03, { c: COL.ochre, s: 'bronze', at: [0, 0, 1.16] }, 0.005)),
   hammer: () => kit(k => k.pole(0.018, 0.022, 0.46, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.14], r: [PI / 2, 0, 0] }).box(0.085, 0.2, 0.09, { c: COL.ironL, s: 'iron', at: [0, 0, 0.36] }, 0.014)),
   bow: () => kit(k => { const p = (i: number): [number, number, number] => { const a = (i / 8) * 2 - 1; return [0, -0.07 + a * a * 0.2, a * 0.66]; }; for (let i = 0; i < 8; i++) k.bar(p(i), p(i + 1), 0.018 - Math.abs(i - 3.5) * 0.0018, { c: i === 3 || i === 4 ? COL.dark : COL.sawn, s: 'wood', ax: 2 }, 5); }),
@@ -1525,7 +1525,7 @@ export class PeopleArt {
     const held = (s: Shape, m: THREE.Matrix4) => this.put(s, m, null);
     const l = this.astride?.lance; if (l?.held) { const bite = pen.bite; pen.bite = biteOf(l.bend); held('lance', shortens(joint(M3, rests(feet0, GM, l.rest, M3), 0, -l.bend * Math.sin(.9 / 3.7 * PI), 0), l.slide)); pen.bite = bite; }
     else if (l?.broke && l.gone < STUB) held('lanceButt', GM);
-    else if (this.astride?.spear) { held('pike', joint(M3, GM, 0, 0, this.astride.spear.slide)); streams(M3, V2.setFromMatrixColumn(feet0, 2).normalize().negate(), this.astride.run, time + seed * 9, held, 2.55); }
+    else if (this.astride?.spear) held('longSpear', joint(M3, GM, 0, 0, this.astride.spear.slide));
     else if (type === 'necromancer') { // the bell hangs straight down from the crook and swings after every move
       const ring = code === ANIM.wall ? seg(prog, .16, .26) * (1 - .8 * seg(prog, .76, .96)) * (1 - seg(prog, .96, 1)) : 0, own = down ? this.low?.over : undefined, sway = own !== undefined ? 1.5 * own ** 3 + .4 * (1 - own) * Math.sin(time * 14) : .3 * amp * Math.sin(gait - .8) + .05 * Math.sin(time * 1.9 + seed * 9) + 1.35 * ring * Math.sin(prog * SWINGS - TOLLS); joint(M3, A, 0, -.074, .701); O.setFromMatrixPosition(M3);
       if (!down || own !== undefined) { B3.setFromMatrixColumn(own ? A : feet0, code === ANIM.wall ? 0 : 2).normalize(); V1.set(0, Math.cos(sway), 0).addScaledVector(B3, Math.sin(sway)); B1.crossVectors(B3, V1).normalize().negate(); B2.crossVectors(V1, B1); M3.makeBasis(B1, B2, V1).setPosition(O).scale(SV.setScalar(K)); } held('toll', M3);

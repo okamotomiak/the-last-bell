@@ -1,5 +1,5 @@
 // node scripts/pack-lance.mjs <lance texture sheet, 1024 x 1024>
-// Builds the war lance of the relief knights and the pieces it breaks into, and writes public/lance.glb. The shaft lies along z, the
+// Builds the war lance of the relief knights with the pieces it breaks into, and the long spear of the griffin knights, and writes public/lance.glb. The shaft lies along z, the
 // point ahead, the hand at the origin. Every surface is a piece of the sheet: ash, forged point, guard and butt cap, leather and splintered wood.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -43,6 +43,7 @@ const lift = (f, k) => (u, v) => f(u, v).map(c => 255 * (c / 255) ** k);
 const ASH = paint(6, 6, 1012, 200, grain(planks(14, 73, 228, 202, 5))), TORN = paint(6, 218, 500, 120, planks(782, 74, 228, 50, 2, [1.25, 1.2, 1.1])),
   WRAP = paint(6, 350, 300, 250, round((u, v) => raw(13 + u * 230, 559 + v * 198))), STUDS = paint(318, 350, 380, 190, (u, v) => raw(543.5 + ((u * 2) % 1) * 191.3, 562 + v * 190)),
   GUARD = paint(518, 552, 400, 400, lift(cutout(544, 321, 192, 192, (x, y) => Math.abs(Math.hypot(x - 96, y - 96) - 80) < 6), .82)), POINT = paint(6, 612, 130, 400, lift(cutout(95, 319, 66, 196), .78)), CAP = paint(150, 612, 180, 400, lift(cutout(857, 568, 85, 182), .8)),
+  /** cord, seen from the front only: the back is the same the other way round */ CORD = paint(342, 612, 160, 390, (u, v) => raw(357 + (u < .5 ? u * 2 : 2 - u * 2) * 55, 584 + v * 142)),
   IRON = paint(518, 218, 300, 60, round((u, v) => raw(816 + u * 60, 398 + v * 46).map(c => 255 * (c / 255) ** .8)));
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
@@ -56,9 +57,11 @@ class Piece {
     if (closed && !flat) for (let j = 0; j <= rows; j++) { const N = G.attributes.normal, a = j * n, b = a + cols, s = V(N.getX(a) + N.getX(b), N.getY(a) + N.getY(b), N.getZ(a) + N.getZ(b)).normalize(); N.setXYZ(a, s.x, s.y, s.z); N.setXYZ(b, s.x, s.y, s.z); }
     return this.add(G);
   }
-  add(g) { const o = this.pos.length / 3; this.pos.push(...g.attributes.position.array); this.nor.push(...g.attributes.normal.array); this.uv.push(...g.attributes.uv.array); const n = g.attributes.position.count; this.idx.push(...(g.index ? g.index.array : Array.from({ length: n }, (_, i) => i)).map?.(i => i + o) ?? []); return this; }
+  add(g) { const o = this.last = this.pos.length / 3; this.pos.push(...g.attributes.position.array); this.nor.push(...g.attributes.normal.array); this.uv.push(...g.attributes.uv.array); const n = g.attributes.position.count; this.idx.push(...(g.index ? g.index.array : Array.from({ length: n }, (_, i) => i)).map?.(i => i + o) ?? []); return this; }
   /** Turned on a lathe: [z, radius] from the butt on. */
   turned(line, map, cols = 10, flat = false) { return this.sheet(cols, line.length - 1, (u, v) => { const [z, r] = line[Math.round(v * (line.length - 1))], a = u * Math.PI * 2; return V(Math.cos(a) * r, Math.sin(a) * r, z); }, (u, v) => map(u, v, line[Math.round(v * (line.length - 1))]), true, flat); }
+  /** The last thing turned, laid across the shaft at z, to one side or the other. */
+  tilt(s, z) { for (let i = this.last * 3; i < this.pos.length; i += 3) for (const a of [this.pos, this.nor]) { const [x, y, d] = a.slice(i, i + 3); a[i] = s * d + (a === this.pos ? s * .012 : 0); a[i + 1] = y; a[i + 2] = -s * x + (a === this.pos ? z + Math.max(0, d) * .35 : 0); } return this; }
   shift(z) { for (let i = 2; i < this.pos.length; i += 3) this.pos[i] += z; return this; }
 }
 /** The shaft from the guard to the socket: thickest just ahead of the hand. */
@@ -76,13 +79,13 @@ function hilt(k) {
   return k.turned([[.13, .037], [.131, .0415], [.158, .0415], [.17, .0375], [.171, .034]], (u, v) => IRON(u, v));
 }
 /** The forged point: a socket that the shaft goes into, a blade with a ridge, and two iron straps back along the shaft, held by a ring. */
-function point(k) {
-  const L = .3, z0 = TIP - L, half = v => { const w = [[0, .0165], [.3, .0165], [.4, .019], [.62, .0385], [.66, .0385], [.8, .029], [.92, .0145], [1, .0005]]; for (let i = 1; i < w.length; i++) if (v <= w[i][0]) return mix(w[i - 1][1], w[i][1], (v - w[i - 1][0]) / (w[i][0] - w[i - 1][0])); return 0; };
+function point(k, tip = TIP, L = .3, thick_ = thick) {
+  const z0 = tip - L, half = v => { const w = [[0, .0165], [.3, .0165], [.4, .019], [.62, .0385], [.66, .0385], [.8, .029], [.92, .0145], [1, .0005]]; for (let i = 1; i < w.length; i++) if (v <= w[i][0]) return mix(w[i - 1][1], w[i][1], (v - w[i - 1][0]) / (w[i][0] - w[i - 1][0])); return 0; };
   const deep = v => v < .3 ? .0195 : v < .62 ? mix(.0195, .012, (v - .3) / .32) : mix(.012, .0004, (v - .62) / .38), at = [0, .15, .3, .4, .5, .62, .66, .73, .8, .92, 1];
   k.sheet(8, at.length - 1, (u, w) => { const v = at[Math.round(w * (at.length - 1))], a = u * Math.PI * 2, sharp = ease((v - .3) / .32), c = Math.cos(a), s = Math.sin(a), q = 1 / (Math.abs(c) + Math.abs(s)), h = half(v) * (v < .3 ? 1.18 : mix(1.18, 1, sharp)); return V(mix(c, c * q, sharp) * h, mix(s, s * q, sharp) * deep(v), z0 + v * L); },
     (u, w) => { const v = at[Math.round(w * (at.length - 1))], a = u * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), sharp = ease((v - .3) / .32), q = mix(1, 1 / (Math.abs(c) + Math.abs(s)), sharp); return POINT(.5 + c * q * half(v) / .0385 * .44, 1 - v * .985); });
   k.turned([[z0 - .004, .017], [z0 - .003, .0225], [z0 + .016, .0225], [z0 + .017, .019]], (u, v) => IRON(u, v)); const ring = z0 - .235; k.turned([[ring, .018], [ring + .001, .0238], [ring + .02, .0238], [ring + .021, .018]], (u, v) => IRON(u, v));
-  for (const s of [1, -1]) k.sheet(3, 3, (u, v) => { const z = mix(ring + .01, z0 + .008, v), a = (.5 - u) * 1.1, r = thick(z) + (u === 0 || u === 1 ? -.001 : .0035); return V(Math.sin(a) * r * s, Math.cos(a) * r * s, z); }, (u, v) => IRON(u * .25 + (s > 0 ? 0 : .5), v), false);
+  for (const s of [1, -1]) k.sheet(3, 3, (u, v) => { const z = mix(ring + .01, z0 + .008, v), a = (.5 - u) * 1.1, r = thick_(z) + (u === 0 || u === 1 ? -.001 : .0035); return V(Math.sin(a) * r * s, Math.cos(a) * r * s, z); }, (u, v) => IRON(u * .25 + (s > 0 ? 0 : .5), v), false);
   return k;
 }
 /** Where it broke: long slivers of torn ash round a hollow, from z on in the direction d. */
@@ -92,7 +95,18 @@ function torn(k, z, r, d, seed) {
     k.sheet(4, 3, (u, v) => { const t = d > 0 ? v : 1 - v, q = u * Math.PI * 2 + a, wide = w * (1 - t) ** .8 * (t < .2 ? 1 : .92); return V(X * (1 + t * lean * 8) + Math.cos(q) * wide, Y * (1 + t * lean * 8) + Math.sin(q) * wide * .6, z + d * (t * l - .03 * (1 - t))); }, (u, v) => TORN(u0 + v * .5, u)); }
   return k;
 }
+/** As long as a pike and no guard on it, for it runs back and forth through the hand: from .5 m behind the origin to 1.75 m ahead. Cord where it is carried, leather further on, and two lugs that keep it from going in too deep. */
+function spear(k) {
+  const END = 2.94, L = .32, slim = z => z < 0 ? mix(.0215, .019, -z / .9) : mix(.0215, .0168, (z / (END - L)) ** 1.2), ash = (u, v, [z]) => ASH((z + .96) / 3.7, u), band = (z, r) => k.turned([[z - .011, r - .003], [z - .01, r + .003], [z + .01, r + .003], [z + .011, r - .003]], (u, v) => IRON(u, v), 8);
+  k.turned([[-.99, .001], [-.93, .0265], [-.905, .019], [-.875, .0185], [-.874, .0235], [-.86, .0235], [-.859, .017]], (u, v, [z, r]) => CAP(.5 + Math.cos(u * Math.PI * 2) * r / .06, (-.86 - z) / .13), 8, true);
+  k.turned(Array.from({ length: 19 }, (_, i) => { const z = mix(-.87, END - L + .01, i / 18); return [z, slim(z)]; }), ash, 9);
+  const wrap = (a, b, map) => { const at = [a, a + .008, (a + b) / 2, b - .008, b]; k.turned(at.map((z, i) => [z, slim(z) + (i % 4 ? .0032 : -.001)]), (u, v, [z]) => map(u, (z - a) / (b - a)), 9); };
+  wrap(-.22, .22, (u, v) => CORD(u, v)); wrap(.95, 1.25, (u, v) => WRAP(u, v)); band(.94, slim(.94)); band(1.26, slim(1.26)); wrap(2.27, 2.36, (u, v) => STUDS(u, v));
+  for (const s of [1, -1]) k.turned([[0, .0105], [.03, .0085], [.055, .0095], [.066, .001]], (u, v) => IRON(u * .3, v), 6).tilt(s, END - L + .045);
+  return point(k, END, L, slim);
+}
 const parts = {
+  longSpear: spear(new Piece()),
   lance: point(hilt(new Piece()).turned(steps(.13, NECK, 14), wood)),
   /** The end that stays in the hand, */
   lanceButt: torn(hilt(new Piece()).turned(steps(.13, .5, 3), wood), .5, thick(.5), 1, 11),

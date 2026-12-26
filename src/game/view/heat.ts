@@ -3,6 +3,7 @@ import { bays, remaining } from '../../sim/masonry.ts';
 import { stones } from '../../sim/ashlar.ts';
 import { ZUP, qmul, yawQ } from '../../sim/math.ts';
 import { wheels, horizontalLog, pieceQ, sizeOf, shapeOfPart, type Blueprint, type Scenario, type V3, type Q4 } from '../../sim/model.ts';
+import { ring } from '../../sim/fittings.ts';
 import type { Stress } from '../../sim/stress.ts';
 import { timberAt, frameAt, indexOf, POSE, pose, since, type Recording } from '../recording.ts';
 import { readStress, spanLoad, type StressMode } from '../stressRead.ts';
@@ -71,7 +72,7 @@ export function loadLayer(bp: Blueprint, s: Scenario) {
   const pieces = bp.pieces
     .filter(
       (p) =>
-        !p.tree && ['post', 'brace', 'beam', 'plank', 'stone', 'merlon', 'block', 'gate', 'bridge', 'wedge'].includes(p.kind),
+        !p.tree && !ring(p.gear?.kind) && ['post', 'brace', 'beam', 'plank', 'stone', 'merlon', 'block', 'gate', 'bridge', 'wedge'].includes(p.kind),
     )
     .map((p) => {
       const log = shapeOfPart(p) === 'log',

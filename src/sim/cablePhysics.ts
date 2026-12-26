@@ -2,6 +2,7 @@ import { ZUP, add, arr, dist, dot, len, mul, qinv, rot, sub, v } from './math.ts
 import { wheels, horizontalLog, cableError, knotAt, type Fastening, type V3 } from './model.ts';
 import type { Body, Simulation } from './sim.ts';
 import { HZ } from './tune.ts';
+import { joined, joinedLines, solveJoined } from './ropeJoins.ts';
 
 interface Anchor {
   travelling?: boolean;
@@ -161,7 +162,9 @@ function turn(delta: V3, axis: V3, speed: V3) {
  * its host, so a load can carry one or several moving pulleys. */
 export function solveCables(sim: Simulation, cables: Set<Cable>) {
   const rows: Row[] = [];
+  const blocks = joinedLines(cables), tied = new Set(blocks.flat());
   for (const cable of cables) {
+    if (tied.has(cable)) continue;
     if (!cable.via) {
       cable.tension = directLoad(sim, cable, cables);
       continue;
@@ -205,4 +208,5 @@ export function solveCables(sim: Simulation, cables: Set<Cable>) {
     }
   }
   for (const row of rows) row.cable.tension = row.impulse * HZ;
+  for (const block of blocks) solveJoined(sim, block, (a) => point(sim, a), turn);
 }

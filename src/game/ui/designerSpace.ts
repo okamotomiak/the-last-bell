@@ -5,7 +5,8 @@ import { add, rot } from '../../sim/math.ts';
 import type { Q4 } from '../../sim/model.ts';
 import type { Knot } from '../ropeEditor.ts';
 import { railProfile } from '../../sim/rail.ts';
-import { flatbed, triggers } from '../../sim/fittings.ts';
+import { SPIKE } from '../../sim/spikes.ts';
+import { flatbed, ring, triggers } from '../../sim/fittings.ts';
 
 export type Viewpoint = 'Angle' | 'Front' | 'Side' | 'Top';
 export type XY = { x: number; y: number };
@@ -23,6 +24,26 @@ export const gap = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y);
 export function onSegment(p: XY, a: XY, b: XY) {
   const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (gap(a, b) ** 2 || 1)));
   return gap(p, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+}
+
+/** The outline round some points on the screen, for an SVG polygon. */
+export function hull(corners: XY[]) {
+  const side = (pts: XY[]) => {
+    const side: XY[] = [];
+    for (const p of pts) {
+      while (side.length > 1) {
+        const a = side.at(-2)!,
+          b = side.at(-1)!;
+        if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0) break;
+        side.pop();
+      }
+      side.push(p);
+    }
+    side.pop();
+    return side;
+  };
+  corners.sort((a, b) => a.x - b.x || a.y - b.y);
+  return [...side(corners), ...side(corners.reverse())].map((p) => p.x + ',' + p.y).join(' ');
 }
 
 export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
@@ -78,13 +99,43 @@ export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
     }
     return best;
   };
+  /** The face of a part under the pointer. Seen square on, a tap near an edge means the side that edge belongs to. */
+  const faceAt = (pt: XY, p: Piece) => {
+    const inv = new Quaternion(...pieceQ(p)).invert(), r = ray(pt), h = sizeOf(p).map((n) => n / 2);
+    const from = r.origin.sub(new Vector3(...centre(p))).applyQuaternion(inv).toArray(), v = r.direction.applyQuaternion(inv).toArray();
+    let near = -Infinity, k = 0;
+    for (const i of [0, 1, 2]) {
+      if (Math.abs(v[i]) < 1e-6) continue;
+      const d = (-Math.sign(v[i]) * h[i] - from[i]) / v[i];
+      if (d > near) [near, k] = [d, i];
+    }
+    if (view !== 'Angle') {
+      const edges = [0, 1, 2].filter((i) => i !== k).map((i) => {
+        const at = from[i] + near * v[i];
+        return { i, at, left: (h[i] - Math.abs(at)) * scale };
+      }).filter((e) => e.left < Math.min(12, (h[e.i] * scale * 2) / 3)).sort((a, b) => a.left - b.left);
+      if (edges[0]) return 2 * edges[0].i + (edges[0].at > 0 ? 1 : 0);
+    }
+    return 2 * k + (v[k] < 0 ? 1 : 0);
+  };
+  /** That face, drawn out. An edge-on face gets a band as wide as its spikes are long. */
+  const facePlan = (p: Piece, face: number) => {
+    const k = face >> 1, s = face & 1 ? 1 : -1, [i, j] = [0, 1, 2].filter((n) => n !== k), h = sizeOf(p).map((n) => n / 2);
+    return [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].map(([a, b, out]) => {
+      const at: V3 = [0, 0, 0];
+      at[k] = s * (h[k] + out * SPIKE.long);
+      at[i] = a * h[i];
+      at[j] = b * h[j];
+      return screen(knotAt(p, at));
+    });
+  };
   const grips = (parts: Piece[]) => parts.flatMap((p) => eyes(p).map((k) => ({ ...screen(knotAt(p, k.point)), k })));
   const knot = (pt: XY, parts: Piece[], snap: boolean): Knot | undefined => {
     const body = hit(pt, parts);
     const targets = body ? [body] : parts;
     let best: Knot | undefined,
       d = body ? Infinity : 22;
-    if (!snap && body) {
+    if (!snap && body && !ring(body.gear?.kind)) {
       // Select a continuous point on the centre plane of the most visible
       // face. The inverse rotation also handles diagonals and turned beams.
       const inv = new Quaternion(...pieceQ(body)).invert(),
@@ -135,22 +186,7 @@ export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
           const local: V3 = [x * dims[0], y * dims[1], z * dims[2]];
           corners.push(screen(at && q ? add(at, rot(q, local)) : knotAt(p, local)));
         }
-    const side = (pts: XY[]) => {
-      const side: XY[] = [];
-      for (const p of pts) {
-        while (side.length > 1) {
-          const a = side.at(-2)!,
-            b = side.at(-1)!;
-          if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0) break;
-          side.pop();
-        }
-        side.push(p);
-      }
-      side.pop();
-      return side;
-    };
-    corners.sort((a, b) => a.x - b.x || a.y - b.y);
-    return [...side(corners), ...side(corners.reverse())].map((p) => p.x + ',' + p.y).join(' ');
+    return hull(corners);
   };
   // A contact switch sits above a gate in plan view. The first click
   // must find the switch, the second must reach the leaf underneath.
@@ -159,7 +195,7 @@ export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
       pt,
       objects.filter((p) => p.gear && triggers(p.gear.kind) !== destination),
     );
-  return { w, h, scale, axis, camera, screen, world, hit, signalHit, grips, knot, outline };
+  return { w, h, scale, axis, camera, screen, world, hit, faceAt, facePlan, signalHit, grips, knot, outline };
 }
 export type Space = ReturnType<typeof drawingSpace>;
 export function fitView(state: ViewState, parts: Piece[], w: number, h: number): ViewState {

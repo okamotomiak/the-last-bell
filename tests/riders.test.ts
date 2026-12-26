@@ -8,12 +8,12 @@ import { D, yard, Simulation } from './people.lab.ts';
 import { frameAt, newRecording, pose, type Recording } from '../src/game/recording.ts';
 import type { Rider } from '../src/sim/saddle.ts';
 import { ANIM, HZ } from '../src/sim/tune.ts';
-import { lanceOf, STUB } from '../src/game/view/lance.ts';
+import { lanceOf, splinters, STUB } from '../src/game/view/lance.ts';
 import { J, TR } from '../src/game/view/people.ts';
 import { sit } from '../src/game/view/reinforcePoses.ts';
 import { deathSounds } from '../src/game/view/deaths.ts';
 
-const { watch } = await import('./over-wall.lab.ts');
+const { watch } = await import('./over-wall.lab.ts'), { model } = await import('./wings.lab.ts');
 /** The horses as they are in the game, but for their skin. */
 const horses = (p: Awaited<ReturnType<typeof watch>>['painter']) => { for (const k of ['warhorse', 'bayHorse'] as const) { const f = readFileSync(`public/actors/${k}.glb`), mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial()); mesh.userData = JSON.parse(f.toString('utf8', 20, 20 + f.readUInt32LE(12))).meshes[0].extras; p.mounts.install(k, mesh as never); } };
 /** One rider against a guard who does not die, killed in the saddle at tick 330. */
@@ -161,8 +161,17 @@ test('the lance is a real one, of ash, steel and leather, and as long as the rec
   const part = (name: string) => { const p = json.meshes[json.nodes.find(n => n.name === 'person_' + name)!.mesh].primitives[0]; assert.ok(p.attributes.TEXCOORD_0 !== undefined && json.images.length === 1, `${name} has no texture`); return { ...json.accessors[p.attributes.POSITION], tris: json.accessors[p.indices].count / 3 }; };
   const [lance, head, butt, chip] = ['lance', 'lanceHead', 'lanceButt', 'lanceChip'].map(part); assert.ok(f.length < 250_000 && lance.tris < 2000 && chip.tris < 80, `${f.length} bytes, ${lance.tris} and ${chip.tris} triangles`);
   assert.ok(Math.abs(lance.max[2] - 2.66) < .02 && Math.abs(head.max[2]) < .02 && butt.max[2] < .85 && lance.min[2] > -.7, 'the point is where the blow is reckoned from');
+  const spear = part('longSpear'); assert.ok(Math.abs(spear.max[2] - 2.94) < .02 && spear.min[2] > -1.05 && spear.tris < 1500, `the griffin knight's spear goes from ${spear.min[2]} to ${spear.max[2]} m`);
 });
 test('no cloth flies from the lance of a relief knight', async () => {
   const { r, u, hit } = joust(0, 'whole'), { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put, seen = new Set<string>(); horses(painter);
   people.put = function (n, m, ...rest) { seen.add(n); put.call(this, n, m, ...rest); }; for (let t = hit.tick - 60; t < hit.tick + 60; t++) see(t); assert.ok(seen.has('lance') && !seen.has('pennon'), [...seen].join());
+});
+test('a griffin knight carries the long spear with no cloth on it, and it is the same one that falls', async () => {
+  const plan = D('timber', []); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
+  for (let i = 0; i < 100; i++) s.step(); const u = us.summon('griffinKnight', 0, 0, 8, 0)!; for (let i = 100; i < 200; i++) s.step(); us.hurt(u, 99, us.home[0].id, 'Test', 'arrow'); for (let i = 200; i < 320; i++) s.step();
+  const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording; s.free();
+  const { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put, seen = new Set<string>(), fell = new Set<string>(); painter.mounts.install('griffin', await model('griffin') as never);
+  people.put = function (n, m, ...rest) { seen.add(n); put.call(this, n, m, ...rest); }; for (let t = 140; t < 200; t++) see(t); assert.ok(seen.has('longSpear') && !seen.has('pennon'), [...seen].join());
+  splinters(r, 190, n => fell.add(n)); assert.equal(fell.size, 0, 'he still has it'); splinters(r, 300, n => fell.add(n)); assert.deepEqual([...fell], ['longSpear']);
 });

@@ -79,23 +79,13 @@ export const swordOut = (l: Lance) => { if (l.held) return l.rest; const n = l.g
 /** Where it is on its way into the rest beside the right stirrup, the point up and a little back, and out of it again. m: the ground he is over; hand: where he holds it when he has nothing else in his hand. */
 export function stands(m: Matrix4, hand: Matrix4, rest: number, out: Matrix4) { if (rest <= 0) return out.copy(hand); return out.copy(m).multiply(M.compose(V.set(-.34 - .08 * rest, mix(1.1, .72, rest), mix(.22, .1, rest)), Q.setFromEuler(E.set(mix(-1.36, -Math.PI / 2 - .1, rest), 0, 0)), S.setScalar(1))); }
 
-export type Part = 'pike' | 'lance' | 'lanceHead' | 'lanceButt' | 'lanceChip' | 'pennon';
+export type Part = 'longSpear' | 'lance' | 'lanceHead' | 'lanceButt' | 'lanceChip';
 /** What has gone into the man is not seen any more: the guard stays at the hand and the point on him, by however much the horse has come nearer than the shaft is long. */
 export const shortens = (m: Matrix4, by: number) => m.scale(S.set(1, 1, 1 - by / REACH));
-/** The cloth behind the point: it streams back the way they came and beats, or hangs when they stand. m: the shaft, as thick as that is. */
-export function streams(m: Matrix4, back: Vector3, run: number, time: number, put: (s: Part, m: Matrix4) => void, along: number) {
-  const k = V.setFromMatrixColumn(m, 0).length(), X = new Vector3(), Y = new Vector3(), Z = new Vector3().setFromMatrixColumn(m, 2).normalize(), p = new Vector3(0, 0, along).applyMatrix4(m), blow = seg(run, .05, .8);
-  for (let i = 0; i < 4; i++) {
-    const beat = Math.sin(time * (7 + 6 * blow) - i * 1.35), dir = X.copy(back).multiplyScalar(1.3 * blow).add(W.set(0, -1 + .62 * blow, 0)); dir.y += .2 * blow * Math.sin(time * 5.1 - i); dir.normalize();
-    // as tall as the shaft it is tied to, turned out of the way it streams
-    Y.copy(Z).addScaledVector(dir, -Z.dot(dir)); if (Y.lengthSq() < .5) Y.lerp(W.set(0, 1, 0).addScaledVector(dir, -dir.y), .8); Y.normalize(); const side = S.crossVectors(dir, Y).normalize(); dir.addScaledVector(side, (.1 + .5 * blow) * beat * (.35 + .22 * i)).normalize(); Y.addScaledVector(dir, -Y.dot(dir)).normalize();
-    const long = .17 * k, tall = k * (1 - .2 * i); put('pennon', M.makeBasis(S.crossVectors(Y, dir), Y, dir).scale(S.set(k, tall, k)).setPosition(p)); p.addScaledVector(dir, long);
-  }
-}
 /** The spear of a griffin knight falls from where they were when they left the saddle, and lies there for a while. */
 function drops(r: Recording, b: BodyMeta, tick: number, put: (s: Part, m: Matrix4) => void) {
   const from = letGo(r, b.id), n = from === undefined ? -1 : tick - from; if (n < 0 || n > LIES || !at(r, b.slot, from!, A)) return; const yaw = heading(A), y = A[1] + .25, x = A[0] - .4 * Math.cos(yaw), z = A[2] + .4 * Math.sin(yaw), floor = floorUnder(r, tick, x, z, A[1]) + .03, t = n / HZ, land = Math.sqrt(2 * Math.max(.01, y - floor) / 9.8), f = Math.min(1, t / land), on = .5 * Math.min(t, land);
-  M.compose(V.set(x - Math.cos(yaw) * on, mix(Math.max(floor, y - 4.9 * Math.min(t, land) ** 2), floor - .06, seg(n, LIES - 60, LIES)), z + Math.sin(yaw) * on), Q.setFromEuler(E.set(-1.2 * (1 - f * f), yaw + .5 * f, 0)), S.setScalar(SIZE)); put('pike', M);
+  M.compose(V.set(x - Math.cos(yaw) * on, mix(Math.max(floor, y - 4.9 * Math.min(t, land) ** 2), floor - .06, seg(n, LIES - 60, LIES)), z + Math.sin(yaw) * on), Q.setFromEuler(E.set(-1.2 * (1 - f * f), yaw + .5 * f, 0)), S.setScalar(SIZE)); put('longSpear', M);
 }
 /** What is left of the lances that have been ridden: the halves turn over in the air, fall, and stay where they lie for a while. */
 export function splinters(r: Recording, tick: number, put: (s: Part, m: Matrix4) => void) {
