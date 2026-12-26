@@ -480,7 +480,7 @@ export class Painter {
       for (const e of this.idx!.masonry) {
         if (e.tick > s.tick) break;
         const fallen = e.masonry!.fallen;
-        if (fallen && s.tick - e.tick < HZ * 3) this.facing(fallen, (s.tick - e.tick) / HZ, e.tick + e.masonry!.index);
+        if (fallen && !e.masonry!.loose /* those stones fall by themselves */ && s.tick - e.tick < HZ * 3) this.facing(fallen, (s.tick - e.tick) / HZ, e.tick + e.masonry!.index);
       }
       this.bellCord.set(Infinity, 0, 0); this.eastCord.set(Infinity,0,0);
       this.rails.prepare(r, this.idx!, s.tick, fi);
@@ -708,6 +708,7 @@ export class Painter {
           B.boulder.put(M.compose(P, Q, S.set(...d).multiplyScalar(.5)));
           break;
         }
+        if (b.id.startsWith('roof-')) break; // drawn with the castle
         if (b.id.startsWith('ashlar-')) {
           const [,section,key] = b.id.split('-');
           pen.seed = hash(+section, +key);

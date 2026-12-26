@@ -11,6 +11,9 @@ export interface Bay {
 export interface MasonryState { index: number; height: number; wear: number; fallen?: Box; loose?: number[]; cracked?: [number, number][]; roofLost?: boolean }
 export const permanent = (b: Box) => !b.as || b.as === 'court' || b.as === 'tree';
 
+/** The roof over a tower that is `a` from its middle to its face: how far it reaches, and how tall it is. */
+export const roofOf = (a: number, land: Scenario['land']) => ({ r: a + 0.24, h: a * (land === 'ice' ? 3.3 : 2.35) + 1 });
+
 export function bays(s: Scenario): Bay[] {
   const all = [...s.terrain, ...(s.scenery ?? [])].filter(t => t.as), result: Bay[] = [];
   for (let i = 0; i < all.length; i++) {
