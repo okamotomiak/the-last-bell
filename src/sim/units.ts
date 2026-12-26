@@ -43,6 +43,7 @@ export const crushing = (kg: number, speed: number, joules: number) => Math.floo
 import { fearless, large } from './morale.ts';
 import { airBefore, dazed, flock, flyer, hunting } from './air.ts';
 import { evade, mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
+import { loaded, scorched } from './demolition.ts';
 import { awaited, irregularsBefore, jarred, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
@@ -138,7 +139,7 @@ export class Units {
     // Capsule height drives both the physics body and the rendered rig.
     const beast = wild?.gear?.kind;
     const hh = wild ? wild.cut![1] / 2 - r : height;
-    const mass = wild ? weightOfGear(wild) : type === 'golem' ? 2400 : type === 'siegeGiant' ? 520 : type === 'wyvern' ? 420 : type === 'griffin' ? 380 : type === 'warhorse' ? 230 : type === 'bayHorse' ? 200 : type === 'powderGoblin' ? 45 : type === 'batSwarm' ? 2 : type === 'dornak' ? 4000 : type === 'troll' ? 295 : type === 'zombear' ? 235 : type === 'warg' ? 65 : type === 'vanguard' ? 125 : big ? 112 : 78;
+    const mass = wild ? weightOfGear(wild) : type === 'golem' ? 2400 : type === 'siegeGiant' ? 520 : type === 'wyvern' ? 420 : type === 'griffin' ? 380 : type === 'warhorse' ? 230 : type === 'bayHorse' ? 200 : type === 'powderGoblin' ? 45 : type === 'batSwarm' ? 2 : type === 'dornak' ? 4000 : type === 'troll' ? 295 : type === 'zombear' ? 235 : type === 'warg' ? 65 : type === 'vanguard' || type === 'demolitionist' ? 125 : big ? 112 : 78;
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size: Math.min(size, 1), type, side: wild ? undefined : side, nameId, ...(animal(beast) && {animal:beast}) });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
@@ -513,7 +514,7 @@ export class Units {
     if (u.side !== 'raid' || u.mem.job === 'screen') return; let k: Person | null = null, kd = 5; for (const o of this.list) { const e = o !== u && o.side === 'raid' && SHIELDS[o.type] && o.type !== 'footman' && able(o) && (o.x - u.x) * u.vx + (o.z - u.z) * u.vz >= 0 ? Math.hypot(o.x - u.x, o.z - u.z) : 9; if (e < kd) { kd = e; k = o; } }
     if (k && kd > 1.1) { u.mem.kx = k.x; u.mem.kz = k.z; u.mem.kt = S.tick; } // close up on the nearest shield level or ahead: never hold back to wait
   }
-  private show(u: Person) { u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); const pose = posed(u); u.b.aux = pose + (pose === u.pose ? clamp(u.poseT, 0, 0.99) : pose === ANIM.cower ? DUCKS : 0); const m = this.nerve(u); if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m), why: u.dread }); }
+  private show(u: Person) { if (!u.pose && loaded(u)) { u.pose = ANIM.carry; u.poseT = 0; } u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); const pose = posed(u); u.b.aux = pose + (pose === u.pose ? clamp(u.poseT, 0, 0.99) : pose === ANIM.cower ? DUCKS : 0); const m = this.nerve(u); if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m), why: u.dread }); }
 
   // ---- routes ----
   note(u: Person, state: AgentState, reason: string, route = false) {
@@ -979,7 +980,7 @@ export class Units {
       this.scar(u, { ...w, origin: woundOrigin(by, source, S.bp) }); says = woundText(w, bodyKind(u.type)).toLowerCase();
       S.wound({ tick: S.tick, id: u.id, ...w, by, ...this.way(u, dir ?? (from ? [p[0] - from[0], 0, p[2] - from[2]] : [0, 0, -1])), ...(u.hp > 0 ? null : { last: true as const }) });
     }
-    if (u.hp > 0) jarred(this, u);
+    if (kind === 'burn') scorched(u); if (u.hp > 0) jarred(this, u);
     this.fright(u, 0.5 * this.calm(u), 'hurt'); this.scare(p, 2.5, 0.15, 'others', u);
     if (u.type === 'golem' && u.hp > 0) rattle(this, u, amount); if (u.type === 'dornak' && u.hp > 0) sore(this, u, amount, by);
     if (u.hp > 0) { S.emit('hurt', u.id, action ?? `${name} was hurt${says ? `: ${says}` : ''}`, p, { other: by, inferred: how }); if (u.type === 'zombear') stung(this, u, by, kind); this.waver(u); return; }

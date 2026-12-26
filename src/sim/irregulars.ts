@@ -5,7 +5,7 @@ import type { V3 } from './model.ts';
 import { label, SPEC } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { ballistic, clamp, qinv, qo, rot, v, wrap, yawQ } from './math.ts';
-import { isPiece, type Body, type Simulation } from './sim.ts';
+import { isPiece, isRoof, type Body, type Simulation } from './sim.ts';
 import { breakable } from './golem.ts';
 import { chopTime, nearest } from './raiders.ts';
 import { fallHurts } from './zombear.ts';
@@ -13,6 +13,8 @@ import { mow } from './fantasy.ts';
 import { armed, bears, CLUBS, crowd, grabs, letGo, pole, seek, shows, SMASH, SWEEPS } from './clubs.ts';
 import { able, type Person, type Units } from './units.ts';
 import { vanguard } from './vanguard.ts';
+import { demolition, demolitionBefore } from './demolition.ts';
+import { chargesBefore } from './fuse.ts';
 import { CELL, HEADROOM, STEP } from './nav.ts';
 
 /** What the recording shows them doing. The codes are free ones that mean something else on other people. */
@@ -111,7 +113,7 @@ function hold(us: Units, u: Person): { hook: V3; foot: V3 } | null {
   for (const o of us.list) if (o.side !== u.side && able(o) && upThere(us, o) && far(o, u) < 24) marks.push([o.x, us.feet(o), o.z]);
   marks.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)); marks.length = Math.min(marks.length, 6);
   // the top of any wall in the way will do too, the nearest first
-  const tops: V3[] = []; if (!us.war.reach(u)) for (const b of S.bodies) if (!b.gone && !b.frame && !b.shifted && b.side !== 'raid' && (b.kind === 'board' || b.kind === 'stone')) { const p = S.pos(b), y = p[1] + Math.min(...b.dims) / 2; if (y > 1.3 && y < 6.5 && Math.hypot(p[0] - u.x, p[2] - u.z) < 20 && Math.abs((under(us, p[0], y + .5, p[2], .6)?.y ?? 99) - y) < .06) tops.push([p[0], y, p[2]]); }
+  const tops: V3[] = []; if (!us.war.reach(u)) for (const b of S.bodies) if (!b.gone && !b.frame && !b.shifted && b.side !== 'raid' && !isRoof(b) && (b.kind === 'board' || b.kind === 'stone')) { const p = S.pos(b), y = p[1] + Math.min(...b.dims) / 2; if (y > 1.3 && y < 6.5 && Math.hypot(p[0] - u.x, p[2] - u.z) < 20 && Math.abs((under(us, p[0], y + .5, p[2], .6)?.y ?? 99) - y) < .06) tops.push([p[0], y, p[2]]); }
   marks.push(...tops.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)).slice(0, 10));
   // farther along the same wall as well: right beside a sentry is no place to come up
   for (const m of [...marks]) for (let k = 0; k < 8; k++) for (const d of [1.5, 2.6]) { const x = m[0] + Math.sin(k * Math.PI / 4) * d, z = m[2] + Math.cos(k * Math.PI / 4) * d, h = under(us, x, m[1] + .6, z, 1.1); if (h && Math.abs(h.y - m[1]) < .3) marks.push([x, h.y, z]); }
@@ -287,10 +289,11 @@ const loose = (us: Units, b: Body) => { const S = us.sim; if (b.gone || b.frame 
 const claimed = (us: Units, u: Person, id: string) => us.list.some(o => o !== u && o.type === 'siegeGiant' && o.mem.stone === id && !o.b.gone && o.state !== 'down');
 /** A keg pushes on every face it can see. A joint takes its share of the push before it lets go, so a loose stone flies, a mortared one spends
  *  most of the push on cracking free, and what stands behind is only hit by what is thrown at it. */
-export function burst(S: Simulation, p: V3, by: string) {
-  const hit = S.bodies.filter(b => !b.gone && !b.frame && !['unit', 'trap', 'bell'].includes(b.kind)).flatMap(b => {
-    const q = nearest(S, b, p), d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d > BREACH || !S.shots.sees(p, q, [b.id])) return [];
-    const c = S.pos(b), l = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) || 1, dir: V3 = [(c[0] - p[0]) / l, (c[1] - p[1]) / l, (c[2] - p[2]) / l], [x, y, z] = b.dims, n = (1 - d / BREACH) ** 2;
+export function burst(S: Simulation, p: V3, by: string, /** how many kegs' worth */ kegs = 1, /** a side whose own walls it spares */ spares?: 'raid' | 'home') {
+  const BREACHES = BREACH * Math.sqrt(kegs);
+  const hit = S.bodies.filter(b => !b.gone && !b.frame && !['unit', 'trap', 'bell'].includes(b.kind) && !(kegs !== 1 && b.kind === 'engine') && !(spares && b.side !== 'raid' && b.kind !== 'boulder' && !b.shifted)).flatMap(b => {
+    const q = nearest(S, b, p), d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d > BREACHES || !S.shots.sees(p, q, [b.id])) return [];
+    const c = S.pos(b), l = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) || 1, dir: V3 = [(c[0] - p[0]) / l, (c[1] - p[1]) / l, (c[2] - p[2]) / l], [x, y, z] = b.dims, n = (1 - d / BREACHES) ** 2 * kegs;
     const f = rot(qinv(S.rotation(b)), dir).map(Math.abs), face = Math.min(1.2, f[0] * y * z + f[1] * x * z + f[2] * x * y); return [{ b, q, dir, n, J: PUSH * n * face }];
   });
   for (const { b, q, dir, n, J } of hit) { if (b.gone) continue; let left = J;
@@ -372,7 +375,7 @@ function target(us: Units, u: Person): V3 | null {
 }
 
 // ---- the necromancer ----
-const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
+const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
 const RING = 8, CALLS = 3;
 /** A body that can still get up: somebody who was a person, once, and once only. */
 export const fallenFew = (o: Person) => o.state === 'down' && !o.b.gone && FLESH.has(o.type) && !o.mem.raised && !o.b.animal;
@@ -400,7 +403,7 @@ export function toll(us: Units, u: Person): boolean {
 
 /** Everything that must happen each tick, whoever's turn it is to think. */
 export function irregularsBefore(us: Units) {
-  const S = us.sim, t = S.tick;
+  const S = us.sim, t = S.tick; demolitionBefore(us); chargesBefore(us);
   for (const u of us.list) {
     if (u.b.gone) continue; const m = u.mem;
     if (m.drop && (us.feet(u) < S.floor(u.x, u.z, .5) + .2 || t - Number(m.drop) > 200)) { const h = Number(m.high) - S.floor(u.x, u.z, .5); m.drop = 0; if (u.state !== 'down' && h > 1.5) us.hurt(u, fallHurts(h), 'ground', u.type === 'stealthGrappler' ? 'Fell from the rope' : 'Dropped from the air', 'blow', undefined, [0, -1, 0]); }
@@ -422,6 +425,6 @@ export function jarred(us: Units, u: Person) {
 }
 /** Returns true while their own trade has them busy. */
 export function irregular(us: Units, u: Person): boolean {
-  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const own = quarry(us, u); shows(u); return own; } case 'necromancer': return toll(us, u); case 'vanguard': return vanguard(us, u); default: return false; }
+  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const own = quarry(us, u); shows(u); return own; } case 'necromancer': return toll(us, u); case 'vanguard': return vanguard(us, u); case 'demolitionist': return demolition(us, u); default: return false; }
 }
 

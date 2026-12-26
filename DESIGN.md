@@ -22,9 +22,12 @@ Frames are sampled every 3 ticks as quantised Int16 (`tune.ts`: STRIDE, QP, QQ, 
 Arrows are not bodies. They are `Shot`s with an analytic path: `p = from + vel t + acc t²/2` until `end`, then stuck for 4 s.
 
 ## Pieces (`SPEC` in model.ts)
-post, beam, brace (tilted log), plank (deck), stone, block (big stone), wedge (arch stone, placed 7 at a time by the Arch tool), gate, bridge (drawbridge), steps (short stairs, 0.8 to 1.6 m), stairs (2 to 2.8 m), ballista, mangonel, volley (ten crossbows on a cart), rocks (a pile to tip over walls), and traps: caltrops, pit, snare, oil, logroll, and sand (a sand bed, which is no trap to anybody).
+post, beam, brace (tilted log), plank (deck), roof (wet hides or slate, whole metres), stone, block (big stone), wedge (arch stone, placed 7 at a time by the Arch tool), gate, bridge (drawbridge), steps (short stairs, 0.8 to 1.6 m), stairs (2 to 2.8 m), ballista, mangonel, volley (ten crossbows on a cart), rocks (a pile to tip over walls), and traps: caltrops, pit, snare, oil, logroll, and sand (a sand bed, which is no trap to anybody).
 Fastenings: rope, iron (wood to wood, wood to ground), mortar (stone to stone, stone to ground; stiff, brittle).
 Stairs stand on the ground with the high end against a wall or deck. Both sides walk up them, so a flight outside the wall helps the raiders.
+Roof (`roof`): `span` is metres along the ridge and across it, 1 to 4 by 1 to 3, 2 x 2 when left out, and `slate` its covering, at twice the price and weight. The tool puts it on four posts cut to reach the ground under each (`canopy` in `fortifications.ts`), or on the posts and beams it is aimed at. Nobody stands on it, and the walk grid goes on under it. It breaks (`cave` in `sim.ts`) at a blow of `ROOF_HOLDS`: a tipped rock is about half of that, a mangonel's stone several times as much. Wet hides catch fire about one time in seven (`HIDES`), slate never. Whoever flies takes no aim at people under one (`sheltered` in `air.ts`).
+Hoarding (`gallery` in `fortifications.ts`): a floor across the top of a wall that hangs out over the front, boards 1 m high, posts and a roof. Too thin a wall gets posts behind it as well. Guards heave rocks over the boards. It is drawn as bare timber with a painted skin over it (`roofSkins.ts`, maps in `public/roofs`), hides ragged along the eaves and slates in steps; until the maps have loaded the plain modelled covering stands in.
+Finding people under a roof (the owner asked for this): a press goes to the person or engine under it first and then to the roof, orders and new pieces go to the floor under it, Remove always takes the roof itself (`Roofs` in `pick.ts`). It is drawn see-through while it hides somebody and while people are selected (`unveil` in `painter.ts`), never in films.
 Sand bed (`sand.ts`): lies under a hanging weight so that a stone lands whole and can be used again. The sand pushes back with the square of the speed plus the depth (granular drag), as an impulse before each step, so the stop is spread over the way the stone sinks. A stock stone is safe from about 6 m flat and 3 m tilted. Six landings, a very hard one counts twice, then the bed is thin until it is topped up. Nobody is hurt or slowed by it, and it hides nothing: raiders and their commanders take no notice. People are soft too: a stone that falls on somebody is not cracked by them (`FLESH` in sim.ts), only a golem is hard enough.
 Traps must be on open ground. Engines and rocks may sit on decks or stone.
 
@@ -111,6 +114,23 @@ Small and heavy, with two axes, two winders of steel cable and a boiler. `mem.st
 - The recording has the `cable` event when he fires, with the one it went into in `other`. `cables.ts` draws both cables from that and from his winders. Poses use the codes in `REEL`; `REELS` holds how long each takes and must stay as long as the clips.
 His model is `public/actors/vanguard.glb`, packed by `scripts/pack-clips.mjs`.
 `tests/vanguard.lab.ts` measures him against the same money in others.
+
+### Steam cables (`flight.ts`)
+A dwarf on his cables is a body in the engine like any other, with gravity on. Only his legs, once, and a taut cable move him; `tests/demolition.test.ts` checks every tick of it.
+- The cable is a rope joint, as in the traps, between him and whatever the hooks sit in: the body of a giant or an engine, or the ground. Shortening the rope itself moves a body without giving it any speed, so the winch is the motor of that joint. It asks for the speed that `pull` would give him this tick, and it can only pull.
+- `plan` finds the flight beforehand by trying jumps (`LEGS`) and pulls (`WINCH`) with the same sums until one ends where he wants to be, no faster than 9 m/s. Where none does, he walks nearer first. High places are out of reach that way, as they should be.
+- While the cable is taut he can correct for a target that moves, by at most `TRIM`. Then he lets go, falls, and his boots skid to a stop (`SKID`).
+
+### Dwarven demolitionist (`demolition.ts`, `fuse.ts`)
+The vanguard's cables with a barrel of powder in place of the axes, one barrel a wave (`mem.spent`, filled again by `rearm`).
+- He waits for a `blast` command with the ones to go and the target (`mem.prey`). `PICKS` can be turned to let him choose, `WORTH` is his order of choice then.
+- `mem.step` runs `sling`, `over`, `brake`, `set`, `turn`, `leave`, `down`: a pull in, a skid to a stop, the barrel set down before his boots, a turn while new cables go into a wall or the ground, a pull out. For somebody on the move he aims 2 s ahead (`LEAD`), since the fuse takes 3 s.
+- The barrel in the air or on the ground is a kinematic body of type `barrel` with nothing to collide with. `chargesBefore` moves it: it falls, lies on the ground, is held or flies. It always stands on the ground beside an engine, never on its deck. `explode` hurts people, engines and walls of both sides (`POWDER.own`). `crack` wears the castle's own masonry: two barrels at its foot bring down a tower.
+- Troll, siege giant and golem have one chance to see it (`NOTICE`): often from the front, less when busy, seldom behind their backs. Then they step up to it (`STANCE`) and send it toward the castle (`TOSS`, `castleward`): a kick, a throw from over the head, a fist. A siege giant with a post in its fists kicks.
+- Arrows only wound him. A burn sets the barrel off in his arms (`scorched`).
+- The recording has `cable` (twice), `plant` when the barrel leaves him, `boot` when a giant starts on it (`inferred` says how) and again when it is hit, and `blast`. Whether he still has it follows from his poses: `ANIM.carry` means that he does (`loadAt`).
+- `view/demolitionRig.ts` is the vanguard's rig with a second set of clips for his arms full, `view/kegs.ts` draws the loose barrel out of his own model, `view/toss.ts` has the giants' moves.
+`tests/demolition.lab.ts` tries the barrel on anything: `tests/demolition.lab.ts troll 8 tell`.
 
 ### Who comes when (`ARRIVES` in `armies.ts`)
 Raiders are met one step at a time. Footmen come alone first; after that a wave brings at most one new kind of fighter and one new engine or beast beside it. One table holds the first wave of everybody for Survival and the Long Siege, and nothing else decides it: standard waves, the endless mix, specialists and commanders all read it.

@@ -180,7 +180,7 @@ function groupsFor(people: RaidBudget['people']): Group[] {
 const countStone = (bp: Blueprint) => bp.pieces.reduce((sum,p)=>sum+stoneUnits(p),0);
 /** Defenders the yard can feed on the first day. Room for one more every second wave. A save from before the limit keeps everyone it has. */
 const CREW = { easy: 12, normal: 8, hard: 8 };
-const pieceValue = (p: Piece) => p.cut ? pieceCost(p) : SPEC[p.kind].cost * (p.postHeight ? riseShare(p) : 1);
+const pieceValue = (p: Piece) => p.cut || p.kind === 'roof' ? pieceCost(p) : SPEC[p.kind].cost * (p.postHeight ? riseShare(p) : 1);
 /** How many the walls give shelter to: a few sleep by the bell, the rest need a castle around them. `more` is what the next place costs in castle, or null when the yard feeds no more. */
 export function lodging(s: SurvivalState): { room: number; more: number | null } {
   const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (p.inactive || p.gear || ['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : pieceValue(p)), 0), room = { easy: 6, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
@@ -412,7 +412,7 @@ function quote(s: SurvivalState, after: Blueprint) {
   let credits = s.credits + cost(s.blueprint) - cost(after), stones = s.stones + countStone(s.blueprint) - countStone(after);
   for (const p of s.blueprint.pieces) {
     if (keep.has(p.id) || (!old.has(p.id) && !p.wear)) continue;
-    credits -= p.cut ? pieceCost(p) / 2 : SPEC[p.kind].cost * (p.tree || p.sling || p.postHeight ? riseShare(p) : 1) / 2 + spikeCost(p) / 2;
+    credits -= p.cut || p.kind === 'roof' ? pieceCost(p) / 2 : SPEC[p.kind].cost * (p.tree || p.sling || p.postHeight ? riseShare(p) : 1) / 2 + spikeCost(p) / 2;
     stones -= stoneUnits(p);
   }
   // a hurt defender is worth what is left of them, so leaving and coming back fresh is not a free cure

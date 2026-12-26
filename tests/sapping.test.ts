@@ -126,3 +126,21 @@ test('a tower with its foot dug away goes over, roof, crew and all, and one that
     const high = Math.max(...s.bodies.filter(b => !b.gone && b.parent === id).map(b => s.pos(b)[1])); assert.ok(high < bay.crown / 2, `stones hang ${high.toFixed(1)} m up`);
   } finally { s.free(); }
 });
+test('a ram or a catapult brings a tower down once half of any ring is gone, and not with the first few blows', async () => {
+  const { FORTS } = await import('../src/sim/challenges/castles.ts'), { Simulation } = await import('../src/sim/sim.ts'), { RAPIER } = await import('./lab.ts');
+  for (const [by, y, power] of [['ram-1', 1, 1300], ['boulder-1', 2.8, 1300]] as const) {
+    const sc = { ...structuredClone(FORTS.frost), duration: 200, engines: [], groups: [] } as Scenario, bp = structuredClone(sc.starter); bp.units = []; const s = new Simulation(RAPIER, bp, sc);
+    try {
+      for (let i = 0; i < 20; i++) s.step(); const F = s.fortress!, bay = bays(sc).find(b => b.id === F.footing(4.2, .4))!, fell = () => s.bodies.some(b => b.id === 'roof-' + bay.index);
+      let blows = 0;
+      while (!fell() && blows < 20) {
+        const x = [0, .6, -.6, 1.1, -1.1].map(d => 4.2 + d), seen = x.map(x => s.w.castRay(new RAPIER.Ray({ x, y, z: 9 }, { x: 0, y: 0, z: -1 }), 9, true, undefined, undefined, undefined, undefined, c => F.section(c.handle) === bay.id)), k = seen.findIndex(Boolean), face = seen[k];
+        assert.ok(face, `nothing left to hit after ${blows}`); const p: [number, number, number] = [x[k], y, 9 - face.timeOfImpact];
+        if (by === 'ram-1') F.struckByRam(face.collider.handle, p, power, by); else F.blow(face.collider.handle, p, power, by);
+        blows++; for (let i = 0; i < 40; i++) s.step();
+      }
+      assert.ok(fell(), `${by}: it stands after ${blows}`); assert.ok(blows >= 4 && blows <= 10, `${by}: ${blows} blows`);
+      for (let i = 0; i < 360; i++) s.step(); const lie = s.bodies.filter(b => !b.gone && b.parent === bay.id).map(b => s.pos(b)[1]), up = lie.filter(y => y > 4).length; assert.ok(up < lie.length * .2, `${up} of ${lie.length} stones are still up`);
+    } finally { s.free(); }
+  }
+});

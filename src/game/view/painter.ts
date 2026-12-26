@@ -36,13 +36,13 @@ import { fitKit, loadGear, loadLances } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import { lookOf } from './variety.ts';
 import * as THREE from 'three';
-import { sizeOf, shapeOfPart, RACK, SPEC, trapDepletion, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, rimBoxes, tilted, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { sizeOf, shapeOfPart, RACK, SPEC, trapDepletion, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, rimBoxes, tilted, treads, type Blueprint, type Box, type BuildingKind, type OBB, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, QS, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
 import { ANIM, QQ, SAMPLE } from '../../sim/tune.ts';
-import { ZUP, hash, qmul } from '../../sim/math.ts';
+import { ZUP, hash, qmul, rot } from '../../sim/math.ts';
 import { bodySpikes, spikeSpots } from '../../sim/spikes.ts';
 import { sole } from './contact.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
@@ -61,6 +61,7 @@ import { RUNS_ON } from './combat.ts';
 import { Duels, faceOpponent } from './duels.ts';
 import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
+import { loadSkins, type Skins } from './roofSkins.ts';
 import { roofOver, weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting, standOff } from './bites.ts';
 import { driven, struckBack } from './mauled.ts';
@@ -78,6 +79,7 @@ import { PickFall } from './sapperMoves.ts';
 import { GiantFall } from './giantFall.ts';
 import { brawlAt, woundIn } from './brawl.ts';
 import { GOES, rideOf, shaking, struggleAt, type Backs } from './riding.ts';
+import { swatAt, tossAt } from './toss.ts';
 import { flung, headingOf } from './duel.ts';
 import { kneels, tornOff, WHOLE } from './creatureLimbs.ts';
 import { missing } from './beastLame.ts';
@@ -96,6 +98,8 @@ import { Bits } from './bits.ts';
 import { BITS, bitMiddle, bitOf, type BitKind } from '../../sim/wreckage.ts';
 import { burstBand, burstRope, crumble, facing, kick, thrown, type Seat } from './joinBreak.ts';
 
+/** How see-through a roof goes, 1 being gone. */
+const CLEAR = 0.74;
 /** A body at rest: something in the blueprint, a ghost under the cursor, or a gallery exhibit. */
 export interface Thing { meta: BodyMeta & { cargo?: string; grate?: boolean }; pose: Float32Array; wear?: number; tone?: number }
 /** tone: 0 normal, 1 allowed, 2 not allowed */
@@ -130,7 +134,7 @@ export function pieceThing(p: Piece, tone = 0): Thing {
   if(p.gear)return {meta:{...meta(p.id,'board',dims,p.kind),fitting:p},pose:at([p.x,p.y,p.z],q),wear:p.wear,tone};
   if (p.cargo) return { meta: { ...meta(p.id, 'stone', dims, p.kind), cargo: p.cargo }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
   if (p.sling?.deadfall === 'grate') return { meta: { ...meta(p.id, 'board', dims, p.kind), grate: true }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
-  return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined, round: p.round, rim: p.rim, spikes: bodySpikes(p) }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : trapDepletion(p)), wear: p.wear, tone };
+  return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined, round: p.round, slate: p.slate, rim: p.rim, spikes: bodySpikes(p) }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : trapDepletion(p)), wear: p.wear, tone };
 }
 const tilt = new THREE.Quaternion();
 export const unitThing = (u: Unit, tone = 0): Thing => { const {r,hh} = bodyShape(u.kind); const t = { meta: meta(u.id, 'unit', [r,hh,r], u.kind), pose: at([u.x, u.y + r + hh + .02, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
@@ -198,6 +202,9 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
       parts.push({ host: a.id, shape: 'mortar', along: l.x, local: box });
     } else for (const h of b ? [a, b] : [a]) {
       const shape = shapeOfPart(h); if ((shape !== 'log' && shape !== 'board') || h.id === deck) continue; const m = frame(h), l = P.clone().applyMatrix4(m.clone().invert()), s = sizeOf(h);
+      // round the beam under a roof that the post stands against, not round the whole roof
+      if (h.kind === 'roof') { parts.push({ host: h.id, shape: iron ? 'loopIron' : 'loopRope', along: l.x, local: new THREE.Matrix4().compose(new THREE.Vector3(THREE.MathUtils.clamp(l.x, 0.12 - s[0] / 2, s[0] / 2 - 0.12), 0.06 - s[1] / 2, l.z), new THREE.Quaternion(), new THREE.Vector3(1, 0.13, 0.2)) }); continue; }
+      if (h.kind === 'merlon' && b && (h === a ? b : a).kind !== 'plank' && Math.abs(l.y) < s[1] / 2 - 0.05) continue; // side by side: the post has the rope round it
       if (shape === 'board') { const edge = Math.max(0,s[0]/2-.1), x = THREE.MathUtils.clamp(l.x, -edge, edge); parts.push({ host: h.id, shape: iron ? 'loopIron' : 'loopRope', along: x, local: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, 0), new THREE.Quaternion(), new THREE.Vector3(1, s[1], s[2])) }); continue; }
       const post = h.kind === 'post', L = post ? s[1] : s[0], r = post ? s[0] / 2 : s[1] / 2, up = new THREE.Vector3(0, 1, 0).transformDirection(m).y, foot = !b && !f.hinge && !f.pivot && Math.abs(up) > 0.3, y = foot ? (up > 0 ? -L / 2 : L / 2) : THREE.MathUtils.clamp(l.y, -L / 2 + 0.14, L / 2 - 0.14);
       const turn = new THREE.Quaternion(); if (foot && up < 0) turn.set(1, 0, 0, 0); const local = new THREE.Matrix4().compose(new THREE.Vector3(0, y, 0), turn, new THREE.Vector3(r * 1.01, 1, r * 1.01));
@@ -243,6 +250,8 @@ const LIE = 720;
 const REHEARSAL = 240;
 const UNIT = new THREE.Matrix4(), BENT = new THREE.Matrix4(), TORN = new THREE.Quaternion(), OUT_HIGH = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2), OUT_LOW = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2), QUARTER = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
 const LATELY = new Float32Array(POSE), HAND = new THREE.Vector3(), HOOK = new THREE.Vector3();
+/** Roofs without their covering, and the coverings, empty until roofSkins.ts has the pictures. */
+const roofSkins = () => { const at = [1, 2, 3].flatMap(d => [...[false, true].map(slate => [`${slate ? 'slates' : 'hides'}Bare${d}`, G.roofGeo(d, slate, true)] as const), ...['hide', 'slate'].flatMap(k => ['a', 'b'].map(o => [`${k}${d}${o}`, new THREE.BufferGeometry()] as const))]); return Object.fromEntries([...at, ['rag', new THREE.BufferGeometry()] as const].map(([k, g]) => [k, new Batch(g, { cap: 8 })])) as Record<keyof Skins['skins'] | `${'hides' | 'slates'}Bare${1 | 2 | 3}` | 'rag', Batch>; };
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); holes = new HoleArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group); private wargs: WargDuels;
@@ -269,6 +278,8 @@ export class Painter {
     ashlar: new Batch(new THREE.BufferGeometry()), great: new Batch(new THREE.BufferGeometry()),
     west: new Batch(new THREE.BufferGeometry()), east: new Batch(new THREE.BufferGeometry()), lintel: new Batch(new THREE.BufferGeometry()),
     log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), spike: new Batch(G.spikeGeo(), { cap: 64 }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
+    ...roofSkins(),
+    hides1: new Batch(G.roofGeo(1, false), { cap: 8 }), hides2: new Batch(G.roofGeo(2, false), { cap: 8 }), hides3: new Batch(G.roofGeo(3, false), { cap: 8 }), slates1: new Batch(G.roofGeo(1, true), { cap: 8 }), slates2: new Batch(G.roofGeo(2, true), { cap: 8 }), slates3: new Batch(G.roofGeo(3, true), { cap: 8 }),
     merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), lump: new Batch(G.boulderGeo(), { cap: 24 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), bent: new Batch(G.scrapGeo('#3d3935'), { cap: 16 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
@@ -419,6 +430,7 @@ export class Painter {
       this.b.cartCaster.install(Caster);
       redraw?.();
     }).catch(error => console.warn('Using built-in wheel cart', error));
+    loadSkins().then(({ skins, rag }) => { if (!active()) return; for (const k of Object.keys(skins) as (keyof Skins['skins'])[]) this.b[k].install(skins[k]); this.b.rag.install(rag); this.skins = true; redraw?.(); }).catch(e => console.warn('Drawing plain roofs', e));
     loadWorkshop((name,model)=>{
       if (!active()) return;
       const batch=name==='Bow'?this.b.bowHead:name==='Wheel'?this.b.wheel:this.b.cask;
@@ -468,7 +480,7 @@ export class Painter {
         this.cartTracks.push(trackFor(b.fitting,b.dims,indexOf(s.rec).mechanismAt(b,s.tick)?.mechanism?.brokenRails));
     }
     this.holes.draw(s.rec ?? null, s.tick);
-    this.s = s; this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
+    this.unveil(s); this.s = s; this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
       this.crowns.clear();
@@ -696,6 +708,14 @@ export class Painter {
         this.burnAlong(lit, 1, length, d[0], seed); break;
       }
       case 'board': {
+        if (b.type === 'roof' && !b.parent) {
+          pen.ghost = Math.max(pen.ghost, tone ? 0 : this.clear(b.id)); const n = Math.round(d[0]), deep = Math.round(d[2]) as 1 | 2 | 3;
+          for (let i = 0; i < n; i++) {
+            M.compose(V.set((i + 0.5 - n / 2) * (d[0] / n), 0, 0).applyQuaternion(Q).add(P), Q, S.set(d[0] / n, 1, 1)); B[`${b.slate ? 'slates' : 'hides'}${this.skins ? 'Bare' : ''}${deep}`].put(M);
+            if (this.skins) B[`${b.slate ? 'slate' : 'hide'}${deep}${i % 2 ? 'b' : 'a'}`].put(M);
+          }
+          this.burnAlong(lit, 0, d[0], 0.3, seed); break;
+        }
         if (!b.grate && (tone || piece?.sling?.deadfall !== 'grate')) {
           const inset=Math.min(d[0]*.14,d[1]*.32);
           const lo=b.cut[0]?inset:0,hi=b.cut[1]?inset:0,L=d[0]-lo-hi;
@@ -703,6 +723,7 @@ export class Painter {
           M.compose(P,Q,S.set(L,d[1],d[2])); pen.tint(b.wreckPart==='deck' ? DECK : C.sawn,j);
           this.timber.put(b.type==='merlon'&&!b.parent ? B.merlon : d[2]>.7 ? B.deck:B.slab,M,0,
             s.rec&&!tone?this.bowed(b):piece?.warp);
+          if (this.skins && b.parent && this.map.get(b.parent)?.kind === 'roof' && !this.map.get(b.parent)!.slate) B.rag.put(M2.compose(V.set(0, d[1] / 2 + 0.012, 0).applyQuaternion(Q).add(P), Q, S.set(L + 0.04, 1, d[2] + 0.05)));
           if (b.rim) for (const r of rimBoxes(d, b.rim))
             B.slab.put(M2.compose(V.set(...r.c).applyQuaternion(Q).add(U.set(a[0], a[1], a[2])), Q, S.set(2 * r.h[0], 2 * r.h[1], 2 * r.h[2])));
           for(let k=0;k<2;k++)if(b.cut[k]){
@@ -749,6 +770,7 @@ export class Painter {
       case 'bolt':
         if (s.rec && this.idx && b.parent && this.inLimb(b, s.rec, s.tick)) break; // drawn with the arm it stuck in
         if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);
+        if (b.type === 'barrel' && this.mounts.barrel(P, Q)) break;
         if (b.type === 'fascine') { B.fascine.put(M.compose(P, Q, S.set(d[0], d[1], d[0]))); break; }
         B.bolt.put(M.compose(P, Q, S.set(Math.max(0.035, d[0]), d[1], Math.max(0.035, d[0])))); break;
       case 'bell': {
@@ -1106,7 +1128,7 @@ export class Painter {
     }
     this.whose = b;
     const yaw = 2 * Math.atan2(a[4], a[6]), floor = a[1] - b.dims[0] - b.dims[1], hp = fell === undefined ? a[9] : 0;
-    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, pace, next, off, past: off.length ? this.past : undefined, prey: r && off.length ? this.prey : undefined, shakes: ride ? shaking(this.idx!, b, s.tick) : undefined }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
+    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, pace, next, off, past: off.length ? this.past : undefined, prey: r && off.length ? this.prey : undefined, shakes: ride && shaking(this.idx!, b, s.tick) || (this.idx ? swatAt(this.idx, b.id, s.tick) : undefined) }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
     if (power === undefined) return false;
     if (ride) this.golems.back(b.id, this.backs);
     if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7 - 1.5 * lying(off, fell), a[2] + Math.cos(yaw) * 1.5, power, 0, seed);
@@ -1139,6 +1161,24 @@ export class Painter {
     if (tick - b.born < TURNED) { V.set(a[0], sole(a, b.dims), a[2]); Q.setFromAxisAngle(Z.set(0, 1, 0), face); } // once it is round it stands and turns like anybody, and only limps
   }
   /** The bones of the dead one it was, as they lay when the bell called: it gets up out of that very pose. */
+  private skins = false; // whether the painted roof coverings have loaded
+  private readonly veil = new Map<string, number>(); private veiled = false;
+  private clear = (id: string) => this.veil.get(id) ?? 0;
+  /** A roof goes see-through while somebody under it is hidden behind it, and all of them do while people are in hand who may be sent there. Not in films. */
+  private unveil(s: PaintState) {
+    const eye = this.engines.view, roofs: { id: string; box: OBB }[] = [], heads: V3[] = []; let sending = s.ghosts.some(g => g.meta.kind === 'unit');
+    const look = (b: BodyMeta, a: ArrayLike<number>) => {
+      if (b.type === 'roof' && b.kind === 'board' && !b.parent) roofs.push({ id: b.id, box: { c: [a[0], a[1], a[2]], h: [b.dims[0] / 2, b.dims[1] / 2, b.dims[2] / 2], ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(v => rot([a[3], a[4], a[5], a[6]], v as V3)) as OBB['ax'] } });
+      else if (b.kind === 'unit' || b.kind === 'engine') { heads.push([a[0], a[1], a[2]]); if (b.kind === 'unit' && b.side !== 'raid' && (s.sel === b.id || s.picked?.has(b.id))) sending = true; }
+    };
+    if (eye && !s.bare && !s.lens) { if (s.rec) { const fi = frameAt(s.rec, s.tick); for (const b of s.rec.bodies) if (b && (b.type === 'roof' || b.kind === 'unit' || b.kind === 'engine') && alive(b, s.tick) && pose(s.rec, b.slot, s.tick, fi, this.earlier)) look(b, this.earlier); } else for (const t of s.still) look(t.meta, t.pose); }
+    const dt = this.veiled ? Math.min(0.1, s.dt) : 1; this.veiled = true; // frame time, so that it works while the game is paused
+    for (const { id, box } of roofs) {
+      const up = eye!.y > box.c[1], hides = up && (sending || heads.some(p => { if (p[1] > box.c[1]) return false; const d: V3 = [p[0] - eye!.x, p[1] - eye!.y, p[2] - eye!.z]; let t0 = 0, t1 = 1; for (let k = 0; k < 3; k++) { const x = box.ax[k], h = box.h[k] + 0.15, o = (eye!.x - box.c[0]) * x[0] + (eye!.y - box.c[1]) * x[1] + (eye!.z - box.c[2]) * x[2], v = d[0] * x[0] + d[1] * x[1] + d[2] * x[2]; if (Math.abs(v) < 1e-6) { if (Math.abs(o) > h) return false; continue; } const a = (-h - o) / v, b = (h - o) / v; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); if (t0 > t1) return false; } return true; }));
+      const was = this.veil.get(id) ?? 0, to = hides ? CLEAR : 0; this.veil.set(id, this.reduced ? to : was + Math.max(-dt * 3, Math.min(dt * 3, to - was)));
+    }
+    if (!roofs.length && this.veil.size) this.veil.clear();
+  }
   private fades = 0; private readonly beds = new Map<string, (THREE.Matrix4 | undefined)[]>();
   private wakes(r: Recording, b: BodyMeta) {
     const t = this.s.tick - b.born, a = new Float32Array(POSE); if (t < 0 || t > WAKES || b.born <= 0 || this.beds.has(b.id)) return;
@@ -1306,7 +1346,7 @@ export class Painter {
     if (b.type === 'stealthGrappler') this.people.knives = takesKnife(s.rec, this.idx, b.id, b.slot, s.tick, a); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);
     this.people.look = lookOf(b.nameId ?? rootId(b.id), b.type ?? 'footman', this.s.blueprint.seed);
     const bed = gets ? this.beds.get(b.id) : undefined, mine = bed && this.people.model(b.type!, seed), nth = mine?.n ?? 0;
-    const brawl = this.people.brawl = hulk(b.type) && this.idx && b.slot >= 0 && s.rec ? brawlAt(s.rec, this.idx, b, s.tick, tall / 1.74, headingOf([Q.x, Q.y, Q.z, Q.w], 0), this.people.sink) ?? struggleAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) : undefined, lies = brawl?.lies; for (const l of this.people.maimed) { const from = s.rec && !l.from && woundIn(this.idx!, b.slot, l.tick, l.off, tall / 1.74); if (from && l.at) flung(this.idx!, b.slot, l, U.fromArray(from), S.fromArray(l.at)); } if (brawl) { speed *= 1 - brawl.w; bar = this.people.lost = undefined; /* whoever is seized drops what he holds, but he does not */ if (!seat && !hung) at.compose(V, Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), brawl.turn)), S.set(1, 1, 1)); } if (lies) { code = ANIM.move; flop = 0; this.people.low = this.people.mauled = this.people.last = undefined; } // he lies as the clip leaves him, and not as the battle tips him over
+    const brawl = this.people.brawl = hulk(b.type) && this.idx && b.slot >= 0 && s.rec ? brawlAt(s.rec, this.idx, b, s.tick, tall / 1.74, headingOf([Q.x, Q.y, Q.z, Q.w], 0), this.people.sink) ?? tossAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) ?? struggleAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) : undefined, lies = brawl?.lies; for (const l of this.people.maimed) { const from = s.rec && !l.from && woundIn(this.idx!, b.slot, l.tick, l.off, tall / 1.74); if (from && l.at) flung(this.idx!, b.slot, l, U.fromArray(from), S.fromArray(l.at)); } if (brawl) { speed *= 1 - brawl.w; bar = this.people.lost = undefined; /* whoever is seized drops what he holds, but he does not */ if (!seat && !hung) at.compose(V, Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), brawl.turn)), S.set(1, 1, 1)); } if (lies) { code = ANIM.move; flop = 0; this.people.low = this.people.mauled = this.people.last = undefined; } // he lies as the clip leaves him, and not as the battle tips him over
     this.people.leansOn = pushing && !down && s.rec && this.idx ? handsOn(s.rec, this.idx, b.type, V, code, s.tick) : undefined;
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', at, code, down && !lies ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, !lies && (down || flop || w.lies) ? floor : undefined, job ?? climb ?? lame ?? over, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
@@ -1500,7 +1540,7 @@ export class Painter {
     const s = this.s; let shift = 0, id = t.host, ax = 1;
     if (r) { const on = this.host(t, r, s.tick, fi); if (!on) return; id = on; shift = this.shift; ax = this.ax; }
     else { const h = this.at.get(t.host); if (!h) return; M.compose(P.set(h[0], h[1], h[2]), Q.set(h[3], h[4], h[5], h[6]), S.set(1, 1, 1)); }
-    pen.reset(); const root = rootId(id); pen.seed = seedOf(root); pen.ghost = s.only && !s.only.has(root) ? 0.84 : 0; pen.scorch = this.idx?.fires.size ? this.idx.scorch(id, s.tick) : 0; pen.sel = s.sel === root || s.sel === id ? 0.6 : 0;
+    pen.reset(); const root = rootId(id); pen.seed = seedOf(root); pen.ghost = s.only && !s.only.has(root) ? 0.84 : this.clear(root); pen.scorch = this.idx?.fires.size ? this.idx.scorch(id, s.tick) : 0; pen.sel = s.sel === root || s.sel === id ? 0.6 : 0;
     if (s.rec?.scenario.village && (t.shape === 'rope' || t.shape === 'footRope' || t.shape === 'loopRope')) {
       const stress = this.buf[7];
       if (stress > 0.52) {

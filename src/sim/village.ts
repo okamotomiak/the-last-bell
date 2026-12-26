@@ -10,8 +10,7 @@ import type { OilSpill } from './traps.ts';
 import {
   DORNAK_RIDERS, raidBodies, parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
-  suspensionError, priceShare, fasteningCost,
-} from './model.ts';
+  suspensionError, priceShare, fasteningCost, spanOf } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver, type Supply } from './ammunition.ts';
 import { chief, committed, muster, readCastle, type Castle } from './commander.ts';
@@ -32,17 +31,17 @@ export const SITE: Record<BuildingKind, { hands: number; makes?: Good; rate: num
   store: { hands: 0, rate: 0, build: 12 }, study: { hands: 2, rate: 0.5, build: 12 }, healer: { hands: 1, rate: 0, build: 12 }, pile: { hands: 0, rate: 0, build: 4 }, barracks: { hands: 0, rate: 0, build: 10 },
 };
 /** Seconds in a barracks before a villager comes out as a soldier, and how many can wait. */
-export const ARMS: Partial<Record<UnitKind, number>> = { archer: 6, mason: 6, guard: 8, crossbow: 10, knight: 16, pikeman: 9, griffinKnight: 20, vanguard: 20 }, LINE = 8;
+export const ARMS: Partial<Record<UnitKind, number>> = { archer: 6, mason: 6, guard: 8, crossbow: 10, knight: 16, pikeman: 9, griffinKnight: 20, vanguard: 20, demolitionist: 22 }, LINE = 8;
 export const BASE = { room: 4, house: 3, /** what a stockpile holds of each, what a storehouse adds, and what fits beside the bell when there is neither */ pile: 250, store: 150, bare: 60, /** what one person carries, and what a raider grabs */ load: 8, grab: 10, /** food a new villager asks for, and seconds between two */ grow: 8, every: 9 };
 const wood = (n: number): Price => ({ wood: n });
 export const HOUSE_UPGRADE = { places: 2, price: wood(16) };
 export const houseRoom = (site: Site, lofts: boolean) =>
   BASE.house + (site.expanded ? HOUSE_UPGRADE.places : 0) + (lofts ? 1 : 0);
 export const PRICE: Record<Kind | UnitKind, Price> = {
-  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), merlon: wood(3), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18), steps: wood(5), stairs: wood(9),
+  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), merlon: wood(3), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18), steps: wood(5), stairs: wood(9), roof: wood(6),
   ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, volley: { wood: 44, stone: 20 }, rocks: { stone: 16 }, caltrops: { stone: 10 }, pit: wood(12), snare: wood(6), oil: { wood: 6, food: 16 }, logroll: wood(40), sand: { stone: 2 }, moat: { wood: 8, food: 4 },
   house: wood(22), lumber: wood(16), quarry: wood(22), farm: wood(16), store: { wood: 30, stone: 10 }, pile: wood(10), study: wood(26), barracks: wood(20), healer: { wood: 24, stone: 14 },
-  archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, pikeman: { food: 20, wood: 14 }, griffinKnight: { food: 70, stone: 24 }, vanguard: { food: 60, stone: 40 }, villager: {},
+  archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, pikeman: { food: 20, wood: 14 }, griffinKnight: { food: 70, stone: 24 }, vanguard: { food: 60, stone: 40 }, demolitionist: { food: 60, wood: 20, stone: 40 }, villager: {},
 };
 export const TIE: Record<FastenKind, Price> = { rope: {}, iron: { stone: 1 }, mortar: { stone: 1 } };
 
@@ -54,6 +53,7 @@ export const IDEAS: Idea[] = [
   { id: 'mortar', name: 'Mortar', branch: 'Walls', needs: ['masonry'], price: { stone: 45 }, secs: 35, line: 'Beds stones onto each other so a knock does not shift them.' },
   { id: 'arches', name: 'Arches', branch: 'Walls', needs: ['mortar'], price: { stone: 50 }, secs: 35, gives: ['wedge'], line: 'Openings in stone that hold up what is above them.' },
   { id: 'great', name: 'Great stones', branch: 'Walls', needs: ['mortar'], price: { stone: 90, food: 30 }, secs: 50, gives: ['block'], line: 'Blocks of more than a tonne, for walls that meet trebuchets.' },
+  { id: 'roofs', name: 'Roofs and hoardings', branch: 'Walls', needs: [], price: wood(30), secs: 25, gives: ['roof'], line: 'Cover from arrows and from anything that flies, on posts or hung out over a wall. Slates need Stonecutting as well.' },
   { id: 'spikes', name: 'Spikes and snares', branch: 'Traps', needs: [], price: { wood: 15, stone: 15 }, secs: 20, gives: ['caltrops', 'snare'], line: 'Cheap ways to slow a rush or hold one raider fast.' },
   { id: 'pits', name: 'Covered pits', branch: 'Traps', needs: ['spikes'], price: wood(45), secs: 30, gives: ['pit'], line: 'Swallow whoever steps on them.' },
   { id: 'moats', name: 'Moats', branch: 'Traps', needs: ['pits'], price: { wood: 40, food: 30 }, secs: 35, gives: ['moat'], line: 'Deep water in front of the wall. Raiders must bridge it or fill it.' },
@@ -71,6 +71,7 @@ export const IDEAS: Idea[] = [
   { id: 'pikes', name: 'Pike drill', branch: 'Soldiers', needs: [], price: { wood: 60, food: 30 }, secs: 35, gives: ['pikeman'], line: 'Two ranks of pikes hold a straight lane against anything that charges.' },
   { id: 'eyrie', name: 'High eyrie', branch: 'Soldiers', needs: ['knights'], price: { wood: 60, stone: 60, food: 160 }, secs: 70, gives: ['griffinKnight'], line: 'Griffin knights who land on raiders and spear them where they lie, and two eagles that come when called.' },
   { id: 'steam', name: 'Steam cable gear', branch: 'Soldiers', needs: ['knights'], price: { wood: 40, stone: 120, food: 130 }, secs: 70, gives: ['vanguard'], line: 'Dwarves who swing at trolls, giants and golems on steam cables and cut their limbs off.' },
+  { id: 'powder', name: 'Black powder', branch: 'Soldiers', needs: ['steam'], price: { wood: 60, stone: 100, food: 140 }, secs: 70, gives: ['demolitionist'], line: 'Dwarves whose steam cables pull them up to an engine or a giant, where they set down a barrel of powder, and away again.' },
   { id: 'saws', name: 'Frame saws', branch: 'Village', needs: [], price: wood(50), secs: 30, line: 'Woodcutters bring in a third more wood.' },
   { id: 'picks', name: 'Steel picks', branch: 'Village', needs: ['saws'], price: { wood: 30, stone: 40 }, secs: 35, line: 'Stone yards bring in a third more stone.' },
   { id: 'crops', name: 'Crop rotation', branch: 'Village', needs: [], price: { wood: 20, food: 40 }, secs: 30, line: 'Farms bring in a third more food.' },
@@ -89,7 +90,7 @@ export type BuildingSupplies = { known: readonly string[]; stock: Stock };
 type Parts = { pieces: Piece[]; fastenings: Fastening[] };
 export function buildLock({pieces, fastenings}: Parts, known: readonly string[]) {
   for (const p of pieces) {
-    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : p.spikes ? lockOf('caltrops', known) : null);
+    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : p.spikes ? lockOf('caltrops', known) : p.slate ? lockOf('stone', known) : null);
     if (lock) return lock;
   }
   for (const f of fastenings) {
@@ -111,6 +112,7 @@ export const times = (a: Price, k: number): Price => add({}, a, k);
 export const short = (have: Stock, p: Price): Good | null => GOODS.find(g => (p[g] ?? 0) > have[g] + 1e-6) ?? null;
 export function materialPrice(p: Piece) {
   if (animal(p.gear?.kind)) return { food: hardwareCost(p.gear) } as Price;
+  if (p.kind === 'roof') { const [w, d] = spanOf(p), area = w * d; return p.slate ? { wood: Math.ceil(area), stone: 2 * area } : { wood: Math.ceil(area * 1.5) }; } // rafters are the same under either
   const result=times(PRICE[p.kind],priceShare(p));
   if (p.cut) for (const good of GOODS) if(result[good]) result[good]=Math.max(1,Math.ceil(result[good]!-1e-9));
   if (p.spikes) return add(result,{stone:Math.ceil(spikeCost(p)/2)});
@@ -280,7 +282,7 @@ export function newVillage(level: Level, seed: number, army: Army = 'classic', m
 const buildFront = 19, camp = buildFront + 12;
 export const LONG: Scenario = {
   id: 'long', version: 1, name: 'The Long Siege', lesson: 'Build while they come', brief: 'Raiders keep coming and never stop. Your village feeds the fight, so build it, guard it and hold the bell.', seed: 1,
-  budget: null, thrift: 0, stoneSupply: Infinity, allowed: [...KINDS.filter(k => k !== 'bridge'), ...BUILDINGS], units: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'villager'],
+  budget: null, thrift: 0, stoneSupply: Infinity, allowed: [...KINDS.filter(k => k !== 'bridge'), ...BUILDINGS], units: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'villager'],
   duration: Infinity, objective: true, repel: false, rush: 5, terrain: longGround().terrain(),
   yard: { x0: -18, x1: 18, z0: -15, z1: camp }, build: { x0: -15, x1: 15, z0: -13.5, z1: buildFront }, entry: { x0: -12, x1: 12, z0: camp - 3.5, z1: camp },
   bell: [0, 0, -7], ring: 1.7, markY: 1.1, groups: [], impacts: [], engines: [], weather: { sky: 'day', rain: 0, wind: [1.5, -1] }, starter: null!,

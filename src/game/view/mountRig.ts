@@ -5,10 +5,11 @@ import * as T from 'three';
 import { ANIM, HZ, QP, QQ, QS, STRIDE } from '../../sim/tune.ts';
 import { WING } from '../../sim/air.ts';
 import { dwarfStride } from './vanguardRig.ts';
+import { powderStride } from './demolitionRig.ts';
 import { frameAt, type Recording } from '../recording.ts';
 import { floorUnder } from './creatureLimbs.ts';
 
-export const CREATURES = { warhorse: 1, bayHorse: 1, griffin: 1, wyvern: 1, giantEagle: 1, harpy: 1, batSwarm: 1, vanguard: 1 } as const;
+export const CREATURES = { warhorse: 1, bayHorse: 1, griffin: 1, wyvern: 1, giantEagle: 1, harpy: 1, batSwarm: 1, vanguard: 1, demolitionist: 1 } as const;
 export type Creature = keyof typeof CREATURES;
 export const creature = (type?: string): type is Creature => !!type && type in CREATURES;
 export type Bones = { joints: string[]; parents: number[]; rest: number[]; tips: number[]; hang?: number[] };
@@ -21,7 +22,7 @@ const FLIGHT: Record<string, { beat: number; busy: number; rise: number; wide: n
   harpy: { beat: 2.3, busy: .65, rise: .4, wide: .78, lift: .1 }, batSwarm: { beat: 5.4, busy: .8, rise: .55, wide: .78, lift: .1 } };
 const winged = (t: string) => t in FLIGHT, perched = (t: string) => t === 'griffin' || t === 'wyvern', horse = (t: string) => t === 'warhorse' || t === 'bayHorse';
 /** Metres to a full stride. */
-export const strideOf = (t: string, v: number) => t === 'vanguard' ? dwarfStride(v) : t === 'wyvern' ? wyvernStride(v) : t === 'griffin' ? 1.08 + .38 * v : horseStride(v, t === 'bayHorse');
+export const strideOf = (t: string, v: number) => t === 'vanguard' ? dwarfStride(v) : t === 'demolitionist' ? powderStride(v) : t === 'wyvern' ? wyvernStride(v) : t === 'griffin' ? 1.08 + .38 * v : horseStride(v, t === 'bayHorse');
 /** Strides a second that a griffin takes to turn round where it stands. */
 export const treads = (v: number, turn: number) => min(1.6, abs(turn) * 1.1) * (1 - seg(abs(v), .3, 1.2));
 

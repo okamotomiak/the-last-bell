@@ -25,6 +25,7 @@ import { zombearBrain } from './zombear.ts';
 import { awaken, clear, golemBrain, lies, SKIRT } from './golem.ts';
 import { dornakBrain, ride } from './dornak.ts';
 import { ridden } from './neck.ts';
+import { tossing } from './fuse.ts';
 import { gallery, takesOver } from './bastion.ts';
 import { HOT } from './fire.ts';
 import { GOODS } from './village.ts';
@@ -180,7 +181,7 @@ export class War {
   /** What an axeman pays, in path cost, to go through a piece. Two on one post is good, more get in each other's way. */
   toll(u: Person | null) {
     const S = this.sim, n = new Map<string, number>(), memo = new Map<string, number>(); for (const o of this.us.list) if (o !== u && o.mem.job === 'chop' && able(o)) n.set(o.mem.piece as string, (n.get(o.mem.piece as string) ?? 0) + 1);
-    return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = /^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)/.test(id) || (hulk(u?.type) && /^(stone|block|wedge)/.test(id)) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
+    return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = /^(post|beam|brace|plank|merlon|roof|gate|bridge|stairs|steps)/.test(id) || (hulk(u?.type) && /^(stone|block|wedge)/.test(id)) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
   }
   private replan() {
     const S = this.sim, n = S.nav, B = S.s.bell, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && u.type !== 'golem' && u.type !== 'dornak' && u.type !== 'zombear' && !u.mem.ride && !this.reach(u)), was = this.plan;
@@ -325,7 +326,7 @@ export function nearest(S: Simulation, b: Body, p: V3): V3 {
 export function raiderInit(us: Units, u: Person) { if (u.type === 'ladder') us.ladders.issue(u); else if (u.type === 'golem') awaken(us, u); }
 
 export function raiderBrain(us: Units, u: Person) {
-  if (mounted(us, u) || airborne(us, u) || ridden(us, u)) return;
+  if (mounted(us, u) || airborne(us, u) || ridden(us, u) || tossing(us, u)) return;
   if (u.type === 'golem') return golemBrain(us, u); if (u.type === 'dornak') return dornakBrain(us, u); if (u.mem.ride === 'air') { irregular(us, u); return; } if (u.mem.ride) { const e = us.sim.engines.find(u.mem.ride as string); return e ? gallery(us, u, e) : ride(us, u); }
   if (u.type === 'zombear') return zombearBrain(us, u);
   const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;

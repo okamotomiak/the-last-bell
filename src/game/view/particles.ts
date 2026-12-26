@@ -22,6 +22,8 @@ import { treatment } from '../trials.ts';
 import { waterline } from '../coast.ts';
 import { MOAT, inRect } from '../../sim/model.ts';
 import { REEL } from '../../sim/vanguard.ts';
+import { FUSE } from '../../sim/fuse.ts';
+import { FUSE_TIP, LAID } from './kegs.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { hash } from '../../sim/math.ts';
 import { blowWay, POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
@@ -42,6 +44,7 @@ const dry = (f: Fate | undefined, w: Wound) => w.part === 'head' && closed(f);
 const falling = (f: Loss | Fate): Fate | undefined => 'held' in f ? f.drop : f;
 /** The great beasts: they tear at each other, and that is bloodier than a blade. */
 const FLYERS = new Set(['giantEagle', 'wyvern', 'harpy']), great = (b?: BodyMeta) => !!b && (b.animal === 'bear' || b.type === 'zombear' || b.type === 'warg' && !b.animal || FLYERS.has(b.type ?? ''));
+const keg = new THREE.Quaternion(), fuse = new THREE.Vector3();
 const BQ = new THREE.Quaternion(), BV = new THREE.Vector3();
 export const air = { uLight: { value: new THREE.Color('#fff') }, uPx: { value: 1 } };
 const VERT = /* glsl */ `
@@ -279,6 +282,11 @@ export class Particles {
     for (let j = 0; j < (this.reduced ? 3 : n); j++) { const c = time / .24 + j / n, id = Math.floor(c), t = (c - id) * .24, a = hash(id, j) * 6.283, v = .5 + .8 * hash(id, j + 31), up = 1.5 * hash(id, j + 57); this.put(SPARK, f.x + Math.cos(a) * v * t, f.y + (up - 4.9 * t) * t, f.z + Math.sin(a) * v * t, .017, cMORTAR[j % 2], 1 - t / .24, 1, 0, 0, v * Math.cos(a), up - 9.8 * t, v * Math.sin(a), .022); }
     for (let j = 0; j < (this.reduced ? 1 : 4); j++) { const u = (time * 1.3 + j / 4) % 1; this.put(PUFF, f.x + .08 * Math.sin(j * 2 + time), f.y + .05 + .55 * u, f.z, .03 + .08 * u, cPOWDER[j % 3], .3 * (1 - u), 0, u * 2, j / 4); }
   }
+  /** The fuse of a demolitionist's barrel: it burns down toward the bung while the barrel falls, lies there or flies. */
+  private lit(b: BodyMeta, r: Recording, tick: number) {
+    const q = this.buf; if (tick < b.born || tick >= b.died || !pose(r, b.slot, tick, frameAt(r, tick), q)) return; const at = keg.fromArray(q, 3).multiply(LAID), left = 1 - .35 * Math.min(1, (tick - b.born) / HZ / FUSE);
+    const tip = fuse.copy(FUSE_TIP).multiplyScalar(left).applyQuaternion(at); tip.x += q[0]; tip.y += q[1]; tip.z += q[2]; this.spits(tip, tick / HZ + b.slot);
+  }
   /** What held the join that is breaking now. Lines and catches have none. */
   private kind?: string;
   private readonly way = { x: 0, y: 0, z: 0 };
@@ -333,7 +341,9 @@ export class Particles {
         break;
       case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
       case 'slam': if (e.id.startsWith('siegeGiant') || e.id.startsWith('troll')) break; /* his fall raises its own dust */ if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } if (e.id.startsWith('reliefCavalry')) { const low = [p[0], .15, p[2]]; this.dust(low, s, k, 7, cDUST, 2.2, .5, .3, .3, 1); this.chips(low, s, k, this.reduced ? 3 : 16, cDUST, 4.2, .06); break; } /* turf and a little dust, so the men who are thrown can be seen */ this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
-      case 'blast': this.blast(p, s, k); break;
+      case 'blast': this.blast(p, s, k); if ((e.power ?? 1) > 1.2) { const wide = .9; for (let i = 0; i < 3; i++) { const a = i * 2.1 + k; this.blast([p[0] + Math.cos(a) * wide, p[1] + .25 * i, p[2] + Math.sin(a) * wide], s - .03 * (i + 1), k + 31 * (i + 1)); } } break; // a whole barrel of it
+      case 'skid': this.dust(p, s, k, (e.power ?? 0) < .05 ? 4 : this.reduced ? 5 : 14, cDUST, .9, .3, .5, .35, 1); break;
+      case 'boot': if (!e.inferred) { this.dust(p, s, k, 9, cDUST, .8, .4, .5, .3, 1); this.chips(p, s, k, this.reduced ? 1 : 4, cWOOD, 2.2, .03); } break;
       case 'cable': this.dust(p, s, k, 6, cSTONE, .5, .4, .4, .2, .8); this.chips(p, s, k, this.reduced ? 2 : 9, cSTONE, 2.4, .04); this.sparks(p, s, k, this.reduced ? 2 : 7, cGLOW, 2.6, .35); break;
       case 'mine': { const step = e.hole!.step, low = [p[0], p[1] + .1, p[2]];
         if (step === 'stroke') { this.chips(low, s, k, 9, cEARTH, 2.2, .045, 0, 1.6); this.dust(low, s, k, 3, cDUST, .5, .3, .35, .3, .7); }
@@ -739,7 +749,7 @@ export class Particles {
     this.level = waterline(r.scenario);
     crumbles(r, tick, (p, s, k, what) => what === 'smoke' ? this.dust(p, s, k, 3, cSMOKE, .3, .42, .42, 1.5, 1.7) : this.dust(p, s, k, 2, cDUST, .32, .22, .4, .25, .8));
     if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 20 * by, cEARTH, 2.1 * by, .032, vx, 1, vz); this.dust(p, s, k + 3, 7 * by, cDUST, .6, .55, .62 * by, .55, .9); });
-    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'vanguard') this.steams(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
+    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'vanguard' || b?.type === 'demolitionist') this.steams(r, b, tick); else if (b?.type === 'barrel') this.lit(b, r, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
     if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);

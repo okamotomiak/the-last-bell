@@ -49,7 +49,7 @@ export function credit(o: Observations, t: Asset, n: number, x: number) {
 }
 /** What gets the blame when `by` brings a raider down. `rig`: that piece belongs to a trap, whatever it is made of. */
 export const blame = (by: string, rig = false): Threat => /^(archer|crossbow|ballista|mangonel|volley)-/.test(by) ? 'arrows' :
-  /^(guard|knight|mason|pikeman|griffinKnight|vanguard|griffin|reliefCavalry|giantEagle|warhorse)-/.test(by) ? 'blades' : rig || /^(pit|snare|caltrops|oil|logroll|gear|trap|bow|pitch|cart|swing)/.test(by) ? 'traps' : 'walls';
+  /^(guard|knight|mason|pikeman|griffinKnight|vanguard|demolitionist|griffin|reliefCavalry|giantEagle|warhorse)-/.test(by) ? 'blades' : rig || /^(pit|snare|caltrops|oil|logroll|gear|trap|bow|pitch|cart|swing)/.test(by) ? 'traps' : 'walls';
 export function stopped(o: Observations, by: string, rig = false, at?: [number,number]) {
   o.stopped[blame(by, rig)]++;
   if (at && (o.falls ??= []).length < FALLS) o.falls.push([+at[0].toFixed(1),+at[1].toFixed(1)]);

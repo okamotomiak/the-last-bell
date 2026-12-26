@@ -5,6 +5,7 @@
 // node scripts/pack-clips.mjs harpy art/harpy/harpy-animated.glb   her fight with the eagle counts on the order of her first 16 joints
 // node scripts/pack-clips.mjs warg <warg-animated.glb>   drawn with the people (actors.ts, wargRig.ts), so its mesh is kept in the small frame the coats are painted in
 // node scripts/pack-clips.mjs vanguard <dwarven-vanguard-animated.glb>
+// node scripts/pack-clips.mjs demolitionist <dwarven-demolitionist-animated.glb>   the game puts the barrel into his hands itself (view/demolitionRig.ts)
 // node scripts/pack-clips.mjs batSwarm <bat-animated.glb>   its mesh is the packed one already, so it is kept as it is
 // Writes public/actors/<name>.glb from a rigged, animated animal: one lighter skinned mesh in metres, facing +z, with its joints
 // and its clips in the mesh's extras. A clip holds, frame by frame, how far every joint has turned from the bind pose (four 16-bit
@@ -28,6 +29,8 @@ const turned = a => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 
     CLIPS: { Flap: 26, Hover: 26, Glide: 30, Dive: 19, Grab: 25, Carry: 34, Rake: 22, Robbed: 31, Death_Fall: 30, Death_Land: 37 } },
   vanguard: { SCALE: 1, TURN: turned(0), once: ['Cut_R', 'Cut_L', 'Cross', 'Hit', 'Aim', 'Launch', 'Latch', 'Smash', 'Flip', 'Land', 'Death', 'Cheer'], hub: 'pelvis', long: [], TRIS: 18000, light: 1.25,
     CLIPS: { Idle: 36, Walk: 20, Run: 18, Cut_R: 16, Cut_L: 16, Cross: 20, Hit: 12, Aim: 12, Launch: 10, Swing: 16, Latch: 14, Hack: 48, Smash: 24, Flip: 24, Land: 20, Fall: 16, Death: 30, Cheer: 24 } },
+  demolitionist: { SCALE: 1, TURN: turned(0), once: ['Haul_Hit', 'Haul_Aim', 'Haul_Launch', 'Plant', 'Haul_Land', 'Cut_R', 'Back', 'Hit', 'Aim', 'Launch', 'Flip', 'Land', 'Death', 'Cheer'], hub: 'pelvis', long: [], TRIS: 18000, light: 1.25,
+    CLIPS: { Haul: 36, Haul_Walk: 20, Haul_Run: 18, Haul_Hit: 12, Haul_Aim: 12, Haul_Launch: 10, Haul_Swing: 16, Plant: 24, Haul_Land: 20, Haul_Fall: 16, Idle: 36, Walk: 20, Run: 18, Cut_R: 16, Back: 18, Hit: 12, Aim: 12, Launch: 10, Swing: 16, Flip: 24, Land: 20, Fall: 16, Death: 30, Cheer: 24 } },
   /* light: how much its darks are lifted, for steel that has no shine of its own here; what is bright stays as it is. across: how far the sculpt stands off its middle, metres. shrink: metres in one unit of the mesh. */
   warg: { SCALE: .8, TURN: turned(0), once: ['Leap_Bite'], hub: 'body', long: [], slide: ['scapula_L', 'scapula_R', 'hips'], TRIS: 22000, across: -.085, shrink: 2.09, CLIPS: { Stand: 24, Howl: 36, Bark: 26, Stalk: 32, Walk: 28, Trot: 48, Gallop: 40, Leap_Bite: 46 } } };
 const DETAIL = process.argv.at(-1) === '--detail', NAME = process.argv[2], { SCALE, TURN, CLIPS, once, hub, long, order: wanted, slide = [], TRIS = 12000, across = 0, shrink = 1, light = 1, SIDE = 1024 } = KIND[NAME], PX = DETAIL ? 2048 : SIDE, MOST = DETAIL ? 90000 : TRIS;

@@ -50,12 +50,14 @@ const lead = (n: number, seed: number) => (Math.floor(n / ROUND.all) + (seed & 1
 function smart(n: number) { const k = n % ROUND.all; let s = 0; for (const c of ROUND.chops) { const t = k - c; if (t >= 0) s += smooth(t, 0, 3) * Math.exp(-t / 7); } return s; }
 
 const E = new T.Euler(), Q = new T.Quaternion(), P = new T.Quaternion(), R = new T.Quaternion(), A = new T.Vector3(), B = new T.Vector3(), C = new T.Vector3(), D = new T.Vector3(), H = new T.Vector3(), X = new T.Vector3(), Y = new T.Vector3(), Z = new T.Vector3(), M = new T.Matrix4(), UPWARD = new T.Vector3(0, 1, 0);
-const CHEST = new T.Vector3(), AT = { pelvis: 9, spine1: 13, spine2: 17, chest: 21, neck: 25, head: 29, clavR: 33, clavL: 37, uaR: 41, uaL: 45, faR: 49, faL: 53, haR: 57, haL: 61, thR: 65, thL: 69, ftR: 73, ftL: 77, toR: 81, toL: 85 };
+const CHEST = new T.Vector3();
+/** Where the turns of each part are in a row. */
+export const AT = { pelvis: 9, spine1: 13, spine2: 17, chest: 21, neck: 25, head: 29, clavR: 33, clavL: 37, uaR: 41, uaL: 45, faR: 49, faL: 53, haR: 57, haL: 61, thR: 65, thL: 69, ftR: 73, ftL: 77, toR: 81, toL: 85 };
 const UA = .27, FA = .255;
 /** A joint whose bone points along `d` and that bends about `x`. */
 const along = (d: T.Vector3, x: T.Vector3, out: T.Quaternion) => { Y.copy(d).negate(); X.copy(x).addScaledVector(Y, -x.dot(Y)).normalize(); return out.setFromRotationMatrix(M.makeBasis(X, Y, Z.crossVectors(X, Y))); };
 /** One arm: `p` holds where the wrist is and where the elbow points, as seen from the chest. */
-function arm(row: Float32Array, right: boolean, chest: T.Quaternion, p: Float32Array, wrist: number, pole: number, m: number) {
+export function arm(row: Float32Array, right: boolean, chest: T.Quaternion, p: ArrayLike<number>, wrist: number, pole: number, m: number) {
   const s = right ? -1 : 1; H.set(p[wrist] * m, p[wrist + 1], p[wrist + 2]); D.set(p[pole] * m, p[pole + 1], p[pole + 2]).normalize();
   // the shoulder goes up with the arm, and back with it
   const up = smooth(H.y, -.1, .4), back = smooth(-H.z, 0, .25) * up; Q.setFromEuler(E.set(0, s * (.35 * back), s * .5 * up, 'YXZ')); R.copy(chest).multiply(Q).toArray(row, right ? AT.clavR : AT.clavL);

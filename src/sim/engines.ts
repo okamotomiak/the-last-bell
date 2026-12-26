@@ -196,6 +196,8 @@ export class Engines {
     const why = by === 'fire' ? 'Burnt through' : `${how} by ${label(by)}`; if (this.harm(e, amount, by, why)) return true;
     this.weaken(e, PARTS[e.type].length < 3 ? 0 : by === 'fire' ? 1 : 2, PARTS[e.type].length < 3 || (by === 'fire' && !docks(e.type)) ? 0 : amount, by, why, this.sim.pos(e.b)); return false; // fire takes a tower's hides, axes the wheels
   }
+  /** A barrel of powder went up beside it, or on top. */
+  blown(e: Engine, amount: number, by: string, how: string, at: V3) { if (!this.harm(e, amount, by, how)) this.weaken(e, this.partAt(e, at), amount, by, how, at); }
   /** Which part a point in the world belongs to, or -1. */
   partAt(e: Engine, at: V3): number {
     const b = e.b, q = this.sim.rotation(b), [, y, z] = rot([-q[0], -q[1], -q[2], q[3]], sub(at, this.sim.pos(b))), [, h, d] = b.dims; if (e.type === 'rocks') return -1;
@@ -265,9 +267,12 @@ export class Engines {
   tip(e: Engine, at: V3, by: string): boolean {
     const S = this.sim; if (!e.alive || e.type !== 'rocks' || e.used >= ROCKS.n || S.tick - e.tipped < ROCKS.gap) return false;
     const p = S.pos(e.b), dx = at[0] - p[0], dz = at[2] - p[2], D = Math.hypot(dx, dz), base = p[1] - e.b.dims[1] / 2; if (D > ROCKS.reach + 0.05 || base - at[1] < ROCKS.drop) return false;
-    // heaved from chest height, so it clears the edge of whatever the pile stands on
-    const k = D > 0.1 ? 0.3 / D : 0, from: V3 = [p[0] + dx * k, base + 1.35, p[2] + dz * k], T = Math.sqrt((2 * (from[1] - at[1])) / S.T.gravity), vel: V3 = [(at[0] - from[0]) / T, 0, (at[2] - from[2]) / T];
-    const hit = this.throwing.obstacle(from, vel, [0, 0, 0], T * 0.9, 0.17, e); if (hit && (!hit.b || hit.b.side !== 'raid')) return false;
+    // heaved from chest height, so it clears the edge of whatever the pile stands on, and over a parapet or the boards of a hoarding if they are in the way
+    const heave = (out: number) => {
+      const k = D > 0.1 ? out / D : 0, from: V3 = [p[0] + dx * k, base + 1.35, p[2] + dz * k], T = Math.sqrt((2 * (from[1] - at[1])) / S.T.gravity), vel: V3 = [(at[0] - from[0]) / T, 0, (at[2] - from[2]) / T], bars = (o: V3, v: V3, t: number) => { const hit = this.throwing.obstacle(o, v, [0, 0, 0], t, 0.17, e); return hit && (!hit.b || hit.b.side !== 'raid'); };
+      return bars(from, vel, T * 0.9) || (out > 0.3 && bars([p[0], from[1], p[2]], [(from[0] - p[0]) / 0.1, 0, (from[2] - p[2]) / 0.1], 0.1)) ? null : { from, vel };
+    };
+    const way = heave(0.3) ?? [0.55, 0.75, 0.95].filter(out => out < D).map(heave).find(w => w); if (!way) return false; const { from, vel } = way;
     if (e.side === 'home' && !spendShot(S,'stones',by)) return false;
     e.tipped = S.tick; e.used++; e.b.aux = e.used / ROCKS.n;
     const b = S.boulder(from, vel, ROCKS.mass, 'home', e.id); this.throwing.track(b, by, [0, 0, 0]); S.emit('drop', by, `${label(by)} tipped a rock over the edge`, from, { other: b.id, power: ROCKS.mass }); return true;

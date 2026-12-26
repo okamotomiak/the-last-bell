@@ -235,6 +235,8 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
       if (type === 'dornak') return (e.power ?? 1) < .5 ? ['whoosh', .9, .5] : e.power! < .7 ? ['ram', 1, .7] : ['thud', 1.1, .5];
       return (e.power ?? 1) < .5 ? ['golem-step', .9, .85] : ['golem-slam', 1, e.power === 1 ? 1 : .8];
     case 'cable': return ['stick', .7, .8];
+    case 'skid': return (e.power ?? 0) < .05 ? null : ['thud', .5, 1.1];
+    case 'boot': return e.inferred ? ['grunt', .6, .55] : ['thud', .9, .9];
     case 'climb': return type === 'giantEagle' ? ['eagle', .8] : type === 'harpy' ? ['screech', .6, 1.15] : null;
     case 'fracture': return ['crack', 0.8];
     case 'release':

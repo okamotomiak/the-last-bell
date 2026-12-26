@@ -26,6 +26,8 @@ export interface Solid {
   rail?: 'runner' | 'foot';
   /** Stone, or something that lies about: see SCALE. */
   low?: boolean;
+  /** A roof: nobody walks on it, only under it. */
+  roof?: boolean;
 }
 
 /** A way across that is not walking: a ladder, a siege tower ramp. From cell a to cell b, one way. */
@@ -56,7 +58,7 @@ export interface PathOptions {
 export interface Crush { cells: Set<number>; each: number }
 /** What a blocker is made of, read from its id. */
 export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4, ENGINE = 5, HOUSE = 6;
-const matter = (id: string) => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|volley|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer|pile|barracks)-/.test(id) ? HOUSE : OTHER);
+const matter = (id: string) => (/^(post|beam|brace|plank|merlon|roof|gate|bridge|stairs|steps)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|volley|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer|pile|barracks)-/.test(id) ? HOUSE : OTHER);
 export interface PathResult { cells: number[]; ok: boolean; cost: number; /** blockers the path goes through, in order */ breach: string[] }
 
 export class Nav {
@@ -77,7 +79,7 @@ export class Nav {
   /** 1 on ground a wary raid refuses to walk onto, open or not. Defenders and giants take no notice. */ shun: Uint8Array | null = null;
   /** For each size, 1 where the rock along the sides and the back of the yard leaves no room to stand. Men and bears squeeze by. And 1 on every cell with a moat or a river in it or beside it. */ private bank: Uint8Array[]; private shore: Uint8Array;
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
-  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean }[][]; private fixedSolids: Solid[] = [];
+  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean; roof?: boolean }[][]; private fixedSolids: Solid[] = [];
   constructor(yard: Rect, moats: Rect[] = [], depth = 1.5) {
     this.yard = yard;
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
@@ -165,7 +167,7 @@ export class Nav {
         // Keep the track out of the floor height. Infantry negotiate runners
         // in the movement controller. Posts and the actual cart stay solid.
         if (!r && s.rail) return;
-        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail, low: s.low }));
+        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail, low: s.low, roof: s.roof }));
       });
     };
     fill(0); this.closeSeams(all, ids);
@@ -179,7 +181,7 @@ export class Nav {
       }
       this.height[c] = h; this.top[c] = who; this.low[c] = low;
       if (!this.tall) continue;
-      let up = NONE, on = -1; low = 0; for (const s of sp) { if (s.lo <= h + HEADROOM) continue; if (on >= 0 && s.lo > up + HEADROOM) break; if (s.hi > up) { up = s.hi; on = s.id; low = +!!s.low; } }
+      let up = NONE, on = -1; low = 0; for (const s of sp) { if (s.roof || s.lo <= h + HEADROOM) continue; if (on >= 0 && s.lo > up + HEADROOM) break; if (s.hi > up) { up = s.hi; on = s.id; low = +!!s.low; } }
       this.low[c + this.n] = low; this.height[c + this.n] = up; this.top[c + this.n] = on;
     }
     let changed = false;
