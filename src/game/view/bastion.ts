@@ -1,7 +1,7 @@
 // The stone siege tower as it is drawn. The masonry is one model, /siege/bastion.glb. The ramp, its two chains and the grate at the back
 // move with how far it has let its ramp down.
 import * as T from 'three';
-import { GALLERY, HATCH, SILL } from '../../sim/bastion-plan.ts';
+import { BACK, GALLERY, HATCH, INNER, LADDER, LOFT, SILL } from '../../sim/bastion-plan.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { alive, frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import { COL, type Kit } from './shapes.ts';
@@ -49,13 +49,23 @@ export function bastionFalls(label: string, root: T.Matrix4, by: number) {
   return { velocity: out.clone().multiplyScalar(high * (1.1 + .5 * by)).setY(-.1), spin: new T.Vector3(out.z * (.5 + .5 * by), .3 * (by - .5), -out.x * (.5 + .5 * by)) };
 }
 
-/** Where somebody on the way through it is drawn, seen from the tower: up the rungs at the back, in where the grate was, up the ladder and over the ramp. Tells how high his feet are, and where the rung is that he holds. */
-export function through(p: T.Vector3, landing: number): { walks: boolean; rung?: number } {
+/** Where the ladder at the back is at a height, and where its poles are. */
+const leans = (y: number) => LADDER.foot + LADDER.lean * y, RISER = (GALLERY - SILL) / LOFT.steps;
+/** The two ladders as people climb them: 13 rungs each. Those above the last real one are where the hands go on the poles, from `from` metres along it, `x` out from the middle and further out by `spread`. No boot goes higher than `top`. */
+export const LADDERS = {
+  back: { step: LADDER.step, low: LADDER.step / 2, z: leans, tilt: Math.atan(LADDER.lean), poles: { from: SILL - .1, x: .338, spread: .04, top: SILL - LADDER.step / 2 } },
+  loft: { step: RISER, low: SILL - RISER / 2, z: () => LOFT.z, tilt: 0, poles: { from: GALLERY - SILL + RISER / 2 - .06, x: .34, spread: 0, top: GALLERY - SILL + RISER / 2 } },
+} as const;
+/** Where somebody on the way through it is drawn, seen from the tower: up the ladder at the back, bent double in where the grate was, up the next one and over the ramp. Tells how high his feet are, which ladder he is on, and how low he has to bend. */
+export function through(p: T.Vector3, landing: number): { walks: boolean; on?: keyof typeof LADDERS; low?: number } {
   const { hinge } = FORT, ramp = bastionRampAt(landing);
   if (p.z > hinge[1] - .3 && p.z < ramp.tip) p.y = Math.max(p.y, lerp(GALLERY, hinge[0] - ramp.slope * Math.max(0, p.z - hinge[1]), smooth(p.z, hinge[1] - .3, hinge[1])));
   if (p.y > GALLERY - .05 || p.z > 0) return { walks: true };
-  if (p.y > SILL - .03 && p.y < SILL + .03) return { walks: true };
-  return { walks: false, rung: p.z < -1 ? -1.72 : -.02 };
+  const inn = p.z > BACK + .03 && Math.abs(p.y - SILL) < .1; // over the sill and across the landing
+  if (p.z < BACK + .3) p.z = Math.max(p.z, leans(p.y) - .3); // at arm's length all the way up
+  const low = smooth(p.z, BACK + .1, BACK + .3) * (1 - smooth(p.z, INNER - .3, INNER - .05));
+  if (inn) { p.y = SILL; return { walks: true, low }; }
+  return { walks: false, on: p.z < -1.4 ? 'back' : 'loft' };
 }
 
 /** What stands in for it until the model is there. */
@@ -73,7 +83,7 @@ export function handsOn(r: Recording, idx: Index, type: string | undefined, at: 
   for (const cart of idx.carts) {
     if (cart.type !== 'bastion' || !alive(cart, tick) || !pose(r, cart.slot, tick, frameAt(r, tick), tower) || Math.hypot(tower[0] - at.x, tower[2] - at.z) > 4.6) continue;
     const y = (type === 'troll' ? 1.75 : 2.74) - cart.dims[1] / 2; turn.fromArray(tower, 3);
-    palms[0].set(-.42, y + .06, -1.52); palms[1].set(1.29, y, -1.64); for (const p of palms) { p.applyQuaternion(turn); p.x += tower[0]; p.y += tower[1]; p.z += tower[2]; }
+    palms[0].set(-.64, y + .06, -1.52); palms[1].set(1.29, y, -1.64); for (const p of palms) { p.applyQuaternion(turn); p.x += tower[0]; p.y += tower[1]; p.z += tower[2]; }
     return palms;
   }
 }

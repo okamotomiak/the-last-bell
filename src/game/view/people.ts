@@ -822,6 +822,10 @@ function gripStep(a: Ascent, right: boolean) {
   const pitch = a.length / LADDER_RUNGS;
   return clamp(a.grip + rungOffset(a.grip, pitch, right), pitch / 2, a.length - pitch / 2) - a.grip;
 }
+/** How far from the middle of the ladder a hand is: on a rung, or on the pole beside the way in. */
+function gripWide(a: Ascent, right: boolean) {
+  if (!a.poles) return .165; const y = a.grip + gripStep(a, right) - a.poles.from; return mix(.165, a.poles.x + a.poles.spread * Math.max(0, y), seg(y, -.16, .02));
+}
 
 /** A hand on its way from the ladder in GM to the edge of the wall in T. */
 function fromRung(over: OverPose, a: Ascent, right: boolean, scale: number) {
@@ -947,7 +951,7 @@ function plantBoots(a: Ascent, feet: THREE.Matrix4, scale: number) {
   J[HP] -= .17 + .3 * seg(a.distance / a.length, .3, .6);
   const distance = a.distance + .21 * scale;
   for (const left of [false, true]) {
-    const target = clamp(distance + rungOffset(distance, pitch, left), pitch / 2, a.length - pitch / 2);
+    const target = clamp(distance + rungOffset(distance, pitch, left), pitch / 2, a.poles?.top ?? a.length - pitch / 2);
     V1.set(0, target - a.length / 2, 0).applyMatrix4(toBoot);
     const y = HIP - V1.y / scale - .09, z = V1.z / scale - .11;
     const knee = Math.acos(clamp((y*y + z*z - .41**2 - .333**2) / (2 * .41 * .333), -.83, .99));
@@ -2433,7 +2437,7 @@ export class PeopleArt {
         else if (bar) {
           const rail = code === ANIM.carry || code === ANIM.climb;
           const step = ascent ? gripStep(ascent, r) : code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
-          T.set(s * (ascent ? .165 : rail ? .24 : code === ANIM.capture ? .058 : code === ANIM.pull ? .106 : .17), step, 0).applyMatrix4(GM);
+          T.set(s * (ascent ? gripWide(ascent, r) : rail ? .24 : code === ANIM.capture ? .058 : code === ANIM.pull ? .106 : .17), step, 0).applyMatrix4(GM);
           if (cutting && r) T.y += .28 * (1 - seg(prog, .37, .73)) - .05;
           if (palm(r, HELD) || atWork(r, HELD)) T.copy(HELD);
           T.applyMatrix4(INV);

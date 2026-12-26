@@ -12,7 +12,7 @@ function ease(value: number) {
   return t * t * (3 - 2 * t);
 }
 export interface Crossing { distance: number; length: number; }
-export interface Ascent { frame: Matrix4; length: number; distance: number; grip: number; }
+export interface Ascent { frame: Matrix4; length: number; distance: number; grip: number; /** from here up there are no rungs but a pole on either side, this far from the middle, and further out with every metre. Boots stop at the top */ poles?: { from: number; x: number; spread: number; top: number }; }
 /** Just clear of a bowed head, so that the elbows stay bent under the weight. */
 const LIFT = .9;
 /** Ticks for a hand to reach a rail or leave it. Hands set out that long before. */

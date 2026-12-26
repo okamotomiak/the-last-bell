@@ -188,6 +188,12 @@ def build(hi=True):
     for f in 'LRFB':
         for lo, hi_ in ((.86, 2.27), (2.44, 4.05)):
             a, b = wide(f, lo) - .17, wide(f, hi_) - .17
+            if f == 'B' and lo > 2: # the hole they climb in through stays clear: short braces across its corners
+                for s in (-1, 1):
+                    for u, v, p, q in ((a, 3.12, .66, lo + .02), (b, 3.44, .66, hi_ + .02)):
+                        timber('wallB', at(on(f, s*u, v, .115)), at(on(f, s*p, q, .115)), .145, .085, up=on(f, 0, lo)[:3, 2], name='brace', bev=.014); d = np.arctan2(q - v, s*(p - u)); m = .82
+                        crossing.setdefault('shoeB', []).append(on(f, s*(u*m + p*(1 - m)), v*m + q*(1 - m), .160) @ T(rz=d))
+                continue
             for s in (-1, 1): timber('wall' + f, at(on(f, -s*a, lo, .115 + .03*(s > 0))), at(on(f, s*b, hi_, .115 + .03*(s > 0))), .155, .085, up=on(f, 0, lo)[:3, 2], name='brace', bev=.014)
             y = (lo + hi_)/2 - .02; M = on(f, 0, y, .185) @ T(rz=pi/4); crossing.setdefault('wall' + f, []).append(M)
             for s in (-1, 1): # iron shoes where the braces meet the posts
@@ -196,7 +202,7 @@ def build(hi=True):
             e = wide(f, y) + ext; timber(part, at(on(f, -e, y, out + (.0 if f in 'FB' else .0))), at(on(f, e, y, out)), w, h, up=(0, 1, 0), bev=.02)
             m = int(2*wide(f, y)/.30)
             for i in range(m): # a row of points along it
-                u = (i + .5)/m*2 - 1; spikes['roof' if name == 'roof' else 'gallery' if name == 'gallery' else 'wall' + f] = spikes.get('roof' if name == 'roof' else 'gallery' if name == 'gallery' else 'wall' + f, []); q = on(f, u*(wide(f, y) - .16), y - .01, out + w/2 - .006); (spikes['roof' if name == 'roof' else 'gallery' if name == 'gallery' else 'wall' + f]).append(q @ T(rx=.12))
+                u = (i + .5)/m*2 - 1; spikes['roof' if name == 'roof' else 'gallery' if name == 'gallery' else 'wall' + f] = spikes.get('roof' if name == 'roof' else 'gallery' if name == 'gallery' else 'wall' + f, []); q = on(f, u*(wide(f, y) - .16), y - .01, out + w/2 - .006); clear = f == 'B' and (name == 'mid' and abs(q[0, 3]) < .44 or name == 'gallery' and abs(abs(q[0, 3]) - .42) < .09); clear or (spikes['roof' if name == 'roof' else 'gallery' if name == 'gallery' else 'wall' + f]).append(q @ T(rx=.12))
             for s in (-1, 1): # beams end in heads, those of the roof in iron points
                 M = on(f, s*(e - .05), y, out) @ T(ry=s*pi/2)
                 if name == 'gallery': heads['gallery'].append(M @ T(z=.03, k=1.15))
@@ -210,7 +216,7 @@ def build(hi=True):
         timber('base', (-1.50, .66, sz*1.50), (1.50, .66, sz*1.50), .22, .22); timber('base', (-1.46, WHEEL['r'], sz*WHEEL['z']), (1.46, WHEEL['r'], sz*WHEEL['z']), .20, .18)
         put('axle', 'base', rod((-1.80, WHEEL['r'], sz*WHEEL['z']), (1.80, WHEEL['r'], sz*WHEEL['z']), .05, 10 if hi else 6, IR))
         for sx in (-1, 1): spikes['base'].append(between((sx*1.5, .66, sz*1.50), (sx*2, .66, sz*1.50)) @ np.diag([2., 2., 1.6, 1])); put('cap', 'base', beam((sx*1.42, .66, sz*1.50), (sx*1.50, .66, sz*1.50), .235, .235, IR, IRON, k=1, bev=.01))
-        for u in (-1.12, -.84, -.42, 0, .42, .84, 1.12): spikes['base'].append(between((u, .655, sz*1.61), (u, .655, sz*2)) @ np.diag([1.5, 1.5, 1.35, 1]))
+        for u in (-1.12, -.84, -.42, 0, .42, .84, 1.12): sz < 0 and abs(u) < .5 or spikes['base'].append(between((u, .655, sz*1.61), (u, .655, sz*2)) @ np.diag([1.5, 1.5, 1.35, 1]))
     under = [beam((x, .80, -1.4), (x, .80, 1.4), .30, .05, tone(BLACK), k=1) for x in np.linspace(-1.05, 1.05, 7)]; put('boards', 'base', join(under[:1])); [put('boards', 'base', g) for g in under[1:]]
     put('wheel', 'wheel', wheel(hi), [T(s*WHEEL['x'], WHEEL['r'], z*WHEEL['z'], ry=0 if s > 0 else pi) for s in (-1, 1) for z in (1, -1)])
     # ---- the gallery: a floor with a hatch, parapets of spiked iron at the sides and front, shields at the back ----
@@ -269,8 +275,22 @@ def build(hi=True):
     bars += [spike(hi, .024, .10).moved(T(x, g1 + .03, 0, rx=-pi/2)) for x in np.linspace(-gw + .05, gw - .05, 10)]; put('grate', 'grate', join(bars), [T(0, 0, -hz(3.25) - .03, ry=pi)])
     for s in (-1, 1): put('frame', 'wallB', beam(at(on('B', s*(gw + .015), g0 - .02, .015)), at(on('B', s*(gw + .015), g1 + .02, .015)), .075, .10, IR, IRON, up=(0, 0, 1), k=1, bev=.01))
     put('frame', 'wallB', beam(at(on('B', -gw - .05, g0 - .01, .03)), at(on('B', gw + .05, g0 - .01, .03)), .13, .07, IR, IRON, k=1, bev=.01))
-    ladder = [beam((s*.24, .85, -.78), (s*.24, FLOOR + .02, -.66), .07, .06, BLACK, up=(0, 0, 1), k=1) for s in (-1, 1)] + [rod((-.25, y, -.78 + .12*(y-.85)/3.35), (.25, y, -.78 + .12*(y-.85)/3.35), .02, 6 if hi else 4, BEAM, WOOD) for y in np.arange(1.1, 4.1, .31)]; put('ladder', 'floor', join(ladder))
-    rungs = [beam((-.22, y, -hz(y) - .13), (.22, y, -hz(y) - .13), .035, .035, IR, IRON, k=1, bev=.006) for y in np.arange(.98, 2.2, .24)] + [beam((s*.22, y, -hz(y) - .14), (s*.22, y, -hz(y) + .02), .035, .035, IR, IRON, k=1, bev=.006) for s in (-1, 1) for y in np.arange(.98, 2.2, .24)]; put('rungs', 'wallB', join(rungs))
+    # ---- the way in: a ladder on the back up to the hole, with two poles to hold on to beside the hole, a landing behind it and a ladder on to the gallery.
+    # Heights as in LADDER and LOFT of src/sim/bastion-plan.ts, which count from the ground: the wheels lift all of this by `up_` ----
+    up_ = WHEEL['r']*.16; lz = lambda y: -1.865 + .055*y; OLD = (.44, .32, .20)
+    for s in (-1, 1): put('ladder', 'wallB', beam((s*.27, .13 - up_, lz(.13)), (s*.27, 2.78 - up_, lz(2.78)), .062, .072, tone(OLD), up=(0, 0, 1), k=k, seg=sg, bev=.012, rough=.003 if hi else 0))
+    for i in range(1, 10): y = .27*i; put('rung', 'wallB', rod((-.335 - r.uniform(0, .03), y - up_, lz(y)), (.335 + r.uniform(0, .03), y - up_, lz(y)), .026, 9 if hi else 5, tone((.52, .39, .25)), WOOD))
+    def bind(p, q, rad=.013): # rope round a stile of the ladder where a rung crosses it
+        n = 2; m = 24 if hi else 5; put('lash', 'wallB', rope([np.array([p + cos(t)*(.031 + rad*1.3)*1.12, q - up_ + (t/(4*pi) - .5)*.075 + .022*np.sin(t), lz(q) + sin(t)*(.036 + rad*1.3)*1.12]) for t in np.linspace(0, 2*pi*n, m + 1)], rad, 6 if hi else 3))
+    for s in (-1, 1):
+        for i in range(1, 10) if hi else range(1, 10, 2): bind(s*.27, .27*i)
+        put('pole', 'wallB', beam((s*.335, 2.20 - up_, lz(2.2) + .004), (s*.42, 4.30 - up_, -1.652), .056, .060, tone(OLD), up=(0, 0, 1), k=k, seg=sg, bev=.012, rough=.003 if hi else 0))
+        for y in (2.29, 2.66): put('lash', 'wallB', rope([np.array([s*.305 + cos(t)*.088, y - up_ + (t/(6*pi) - .5)*.10, lz(y) + sin(t)*.056]) for t in np.linspace(0, 6*pi, 49 if hi else 12)], .014, 6 if hi else 3))
+        for y, z in ((.66, -1.58), (2.355, -1.60))[:2 if hi else 1]: put('bracket', 'wallB', join([beam((s*.27, y, z), (s*.27, y, lz(y) - .045), .05, .016, IR, IRON, k=1, bev=.004), beam((s*.27 - .05, y, lz(y + up_) - .045), (s*.27 + .05, y, lz(y + up_) - .045), .05, .014, IR, IRON, k=1, bev=.004)]))
+        put('strap', 'wallB', beam((s*.42 - .05, 4.13, -1.690), (s*.42 + .05, 4.13, -1.690), .05, .014, IR, IRON, k=1, bev=.004))
+    for x in np.linspace(-.62, .62, 6): put('board', 'floor', beam((x, 2.70 - up_ - .03, -1.36), (x, 2.70 - up_ - .03, -.52), .235, .055, tone(BLACK, .3), k=1, bev=.008))
+    for s in (-1, 1): put('ladder', 'floor', beam((s*.34, 2.62 - up_, -.48), (s*.34, FLOOR + .86, -.48), .062, .062, tone(OLD), up=(0, 0, 1), k=1, bev=.010))
+    put('ladder', 'floor', join([rod((-.36, 2.7 + i*1.6/6 - up_, -.48), (.36, 2.7 + i*1.6/6 - up_, -.48), .024, 8 if hi else 5, (.36, .27, .18), WOOD) for i in range(1, 6)]))
     # ---- the ramp, drawn about its hinge as it lies when it is down: +z away from the tower, hides below ----
     n = 7; pl = []
     for i in range(n): x = -HALF + (i + .5)*2*HALF/n; put('board', 'bridge', beam((x, .0, .02), (x, .0, RAMP + r.uniform(-.05, .03)), 2*HALF/n - .010, .062, tone(BLACK, .35), k=k, seg=sg, bev=.010, rough=.004))

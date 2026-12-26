@@ -632,7 +632,7 @@ export class Units {
       for (let k = u.pi, e = Math.min(stopAt, u.pi + 24); k <= e; k++) { const d = Math.hypot(n.x(u.path[k]) - p.x, n.z(u.path[k]) - p.z); if (d < near - 1e-6) { near = d; u.pi = k; } }
       const link = u.pi === stopAt ? this.linkStep(u, u.pi) : null;
       if (link) {
-        if (near < 0.35 && !this.list.some(o => o.climb && o.climb.link.id === link.id && o.climb.d < 1.1)) {
+        if (near < 0.35 && !this.list.some(o => o.climb && o.climb.link.id === link.id && o.climb.d < (link.apart ?? 1.1))) {
           u.climb = { link, d: 0, x: p.x, z: p.z }; u.mem.was = u.state;
           this.note(u, 'climb', link.crossing ? 'Crossing the moat' : 'Climbing');
           S.emit('climb', u.id, link.crossing ? `${label(u.id)} started across the moat on ${label(link.id)}` : `${label(u.id)} started up ${label(link.id)}`,
@@ -726,7 +726,7 @@ export class Units {
     if (!pile && !S.nav.links.some(l => l.id === c.link.id)) { u.climb = null; return this.topple(u, `${label(c.link.id)} went down under them`, c.link.id); }
     c.d += (c.link.rate * u.limp) / HZ; let d = c.d, k = 0; while (k < via.length - 2 && d > dist(via[k], via[k + 1])) { d -= dist(via[k], via[k + 1]); k++; }
     const a = via[k], b = via[k + 1], L = Math.max(0.01, dist(a, b)), t = Math.min(1, d / L), q = add(a, [(b[0] - a[0]) * t, (b[1] - a[1]) * t, (b[2] - a[2]) * t]), dir = sub(b, a), on = Math.max(0, 1 - c.d / 0.4); q[0] += (c.x - via[0][0]) * on; q[2] += (c.z - via[0][2]) * on; // the first step is a step, not a jump
-    rb.setTranslation({ x: q[0], y: q[1] + u.hh + u.r + 0.02, z: q[2] }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.pose = ANIM.climb; u.poseT = (c.d * 0.8) % 1; if (Math.hypot(dir[0], dir[2]) > 0.1) u.yaw = Math.atan2(dir[0], dir[2]); rb.setRotation(qo(yawQ(u.yaw)), true);
+    rb.setTranslation({ x: q[0], y: q[1] + u.hh + u.r + 0.02, z: q[2] }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.pose = ANIM.climb; u.poseT = (c.d * 0.8) % 1; if (c.link.yaw !== undefined) u.yaw = c.link.yaw; else if (Math.hypot(dir[0], dir[2]) > 0.1) u.yaw = Math.atan2(dir[0], dir[2]); rb.setRotation(qo(yawQ(u.yaw)), true);
     // The last segment of a pile is a drop, not a ladder on the far
     // side. Release over clear ground and let gravity and fall damage act.
     if (pile && k >= via.length - 3) u.pose = ANIM.move;
