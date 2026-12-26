@@ -10,8 +10,8 @@ import { marchInForm, type Drill } from './bands.ts';
 
 type Game = ReturnType<typeof useGame.getState>;
 const G = () => useGame.getState();
-/** Soldiers can be sent about in the sieges that go on, and where a campaign stop allows it. Elsewhere only griffin knights can: they fly. */
-const roams = (r: Recording | null, sid: Game['sid']) => ['long', 'survival'].includes(modeOf(sid)) || !!r?.scenario.march;
+/** Soldiers can be sent about in the sieges that go on, in the Sandbox, and where a campaign stop allows it. Elsewhere only griffin knights can: they fly. */
+const roams = (r: Recording | null, sid: Game['sid']) => ['long', 'survival', 'sandbox'].includes(modeOf(sid)) || !!r?.scenario.march;
 export const canMove = (g: Pick<Game, 'phase' | 'sid' | 'rec'>) => g.phase === 'run' && !!g.rec && !g.rec.result && (roams(g.rec, g.sid) || soldiers(g.rec).length > 0);
 /** Everyone who takes orders right now. */
 export const soldiers = (r: Recording) => r.bodies.filter(b => b?.kind === 'unit' && !b.animal && b.side !== 'raid' && b.type !== 'villager' && (b.type === 'griffinKnight' || roams(r, G().sid)) && alive(b, player.cursor) && !isDown(r, b.id, player.cursor));

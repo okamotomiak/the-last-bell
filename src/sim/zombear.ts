@@ -244,7 +244,7 @@ function track(us: Units, u: Person) {
   const n = S.nav, { H } = wallsOf(us), C = r.cells, leap = (k: number) => k + 1 < C.length && (Math.abs(H[C[k]] - H[C[k + 1]]) > STEP || Math.hypot(n.x(C[k]) - n.x(C[k + 1]), n.z(C[k]) - n.z(C[k + 1])) > CELL * 1.6) ? r.faces.get(C[k])?.find(f => f.b === C[k + 1]) : undefined;
   let k = 0, f: Face | undefined; while (k < C.length && !(f = leap(k))) k++;
   m.prey = r.prey?.id ?? null; m.lost = r.ok ? 0 : 1; u.path = f ? C.slice(0, k + 1) : C; u.pi = 0; u.ok = r.ok || !!f; u.plannedAt = S.tick;
-  const o = r.prey; us.go(u, o ? { x: o.x, z: o.z, y: us.feet(o), r: .5, why: 'Hunting' } : null); u.plannedAt = S.tick;
+  const o = r.prey; us.go(u, o ? { x: o.x, z: o.z, y: us.feet(o), r: .5, why: 'Hunting' } : u.side === 'home' ? u.goal : null); /* one of the castle's keeps walking to its post: dropping the goal would drop the way there too */ u.plannedAt = S.tick;
   if (!f) return;
   let g: Face | undefined; if (f.c === f.b) for (let q = k + 1; q <= k + 5 && !g; q++) g = leap(q); // up one side: down the other in the same go when it is close
   u.route = claws(us, f, g?.c === g?.a && g ? g : null);

@@ -7,6 +7,7 @@ import { SPEC, placementError, surfaceAt, type Piece, type Unit, type UnitKind }
 import { HZ, type Command } from '../src/sim/tune.ts';
 import { longScenario, newVillage, readLong } from '../src/sim/village.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { spotFor } from '../src/game/editing.ts';
 import { layout } from './yards.ts';
 
@@ -44,9 +45,9 @@ test('raiders use stairs too', () => {
   const go = (stairs: Piece[]) => { const n = newVillage('normal', 5); n.blueprint.pieces.push(...wall, ...stairs); n.blueprint.units = []; const s = new Simulation(RAPIER, n.blueprint, longScenario(n.village)); run(s, 1); const u = s.units.recruit('footman', 0, 8); run(s, 0.5); const open = s.units.war.reach(u); if (open) for (let i = 0; i < 25 && u.z > -2.5; i++) run(s, 1); const z = u.z; s.free(); return [open, z] as const; };
   const st = (id: string, z: number, yaw: number): Piece => ({ id, kind: 'steps', x: 0.5, y: 0.6, z, yaw }); assert.equal(go([])[0], false); const [open, z] = go([st('steps-1', 0.0, 180), st('steps-2', -2.0, 0)]); assert.ok(open); assert.ok(z < -2, `${z}`);
 });
-test('only the Long Siege and Survival take orders to move', () => {
+test('the Long Siege, Survival and the Sandbox take orders to move, a challenge does not', () => {
   const v = newSurvival('normal', 5), b = { ...v.blueprint, units: [unit('archer-1', 2, 0)] }, sc = survivalScenario({ ...v, blueprint: b }), go = (id: string) => { const s = new Simulation(RAPIER, b, { ...sc, id }); run(s, 0.2); s.command({ type: 'move', ids: ['archer-1'], x: -3, y: 0, z: 0 }); run(s, 4); const x = s.units.find('archer-1')!.x, u = s.survey().units[0].x; s.free(); return [x, u]; };
-  const [x, u] = go('survival'); assert.ok(x < -2 && u < -2, `${x} ${u}`); assert.ok(go('timber')[0] > 1);
+  const [x, u] = go('survival'); assert.ok(x < -2 && u < -2, `${x} ${u}`); assert.ok(go('sandbox')[0] < -2); assert.ok(go('timber')[0] > 1);
 });
 test('replaying recorded orders gives the same fight', () => {
   const units = [unit('archer-1', 3, -2), unit('guard-2', 4, -2)], s = yard([STAIRS], units); run(s, 1); s.command({ type: 'move', ids: ['archer-1', 'guard-2'], x: 0, y: TOP, z: 3.4 }); run(s, 6); const script = s.drains().flatMap(o => o.commands); assert.equal(script.length, 1);
@@ -56,4 +57,11 @@ test('stairs find the edge of a deck, stand on the ground and have steps', () =>
   const sc = longScenario(newVillage('normal', 5).village), spot = spotFor({ tool: 'stairs', yaw: 0, roll: null, lift: 0, fastenWith: 'rope' }, { x: 0, y: TOP, z: 2.7, n: [0, 1, 0], id: 'plank-1' }, DECK, sc);
   assert.ok(Math.abs(spot.z - 1.34) < 0.05 && Math.abs(spot.x) < 0.1 && spot.yaw === 0, JSON.stringify(spot)); assert.equal(placementError(STAIRS, DECK.pieces, sc), null); assert.match(placementError({ ...STAIRS, y: TOP + 1.2, z: 3.4 }, DECK.pieces, sc)!, /ground/);
   assert.ok(Math.abs(surfaceAt(0, 0.3, [STAIRS], []) - 0.4) < 0.01); assert.ok(Math.abs(surfaceAt(0, 2.4, [STAIRS], []) - SPEC.stairs.size[1]) < 0.01);
+});
+test('in the Sandbox raiders who fight for the castle take orders too, a zombie bear among them', () => {
+  const sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [] };
+  for (const kind of ['guard', 'orcbow', 'troll', 'warg', 'zombear'] as UnitKind[]) {
+    const s = new Simulation(RAPIER, { ...sc.starter, pieces: [], fastenings: [], units: [unit(`${kind}-1`, 5, -2)] }, sc); run(s, 0.5); s.command({ type: 'move', ids: [`${kind}-1`], x: -3, y: 0, z: 2 }); run(s, 11);
+    const at = s.units.find(`${kind}-1`)!; assert.ok(Math.hypot(at.x + 3, at.z - 2) < 1, `${kind} stands at ${at.x.toFixed(1)}, ${at.z.toFixed(1)}`); s.free();
+  }
 });
