@@ -5,7 +5,7 @@ import { add, rot } from '../../sim/math.ts';
 import type { Q4 } from '../../sim/model.ts';
 import type { Knot } from '../ropeEditor.ts';
 import { railProfile } from '../../sim/rail.ts';
-import { flatbed, triggers } from '../../sim/fittings.ts';
+import { flatbed, ring, triggers } from '../../sim/fittings.ts';
 
 export type Viewpoint = 'Angle' | 'Front' | 'Side' | 'Top';
 export type XY = { x: number; y: number };
@@ -84,7 +84,7 @@ export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
     const targets = body ? [body] : parts;
     let best: Knot | undefined,
       d = body ? Infinity : 22;
-    if (!snap && body) {
+    if (!snap && body && !ring(body.gear?.kind)) {
       // Select a continuous point on the centre plane of the most visible
       // face. The inverse rotation also handles diagonals and turned beams.
       const inv = new Quaternion(...pieceQ(body)).invert(),

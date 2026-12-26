@@ -32,7 +32,7 @@ import { SIEGE0, siegeScenario } from './siege.ts';
 import { drawWire, setLine, wireShift, type Knot } from './ropeEditor.ts';
 import type { TrapPlan } from './trapPlans.ts';
 
-import { trestles, fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
+import { ring, trestles, fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
 export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block'] as const;
 export const mechanismParts = ['gate', 'logroll', ...fittingTools] as const;
 export const parts = [...timberParts, ...mechanismParts] as const;
@@ -245,6 +245,7 @@ export function join(bp: Blueprint, spot: ContactSpot, choice: JointChoice): Blu
 // centre line which would make it impossible to control roll.
 export function eyes(p: Piece): Knot[] {
   if (p.kind === 'gate' || p.kind === 'logroll') return [];
+  if (ring(p.gear?.kind)) return [{ id: p.id, point: [0, 0, 0] }];
   const dims = sizeOf(p),
     axis = dims[1] > dims[0] ? 1 : 0;
   if (p.round) {
