@@ -251,3 +251,5 @@ LATE.duel.starter = plan(LATE.duel, [['post', -1.05, 0], ['post', 1.05, 0], ['be
 LATE.fire.starter = plan(LATE.fire, [...row('post', 11, -2.4, 0.48, -2.2), ...row('oil', 3, -1.8, 1.8, -1.1)], 'rope', [['archer', -2.97, -0.6], ['archer', -2.97, -1.4]]);
 LATE.last.starter = plan(LATE.last, [...row('post', 6, -3.65, 0.52, -2.2), ...row('post', 6, 1.05, 0.52, -2.2)], 'rope', [['archer', 0, -1.8], ['archer', 0, -2.6], ['archer', -2, -3.3], ['archer', 2, -3.3], ['guard', -1.6, -4.2], ['guard', 1.6, -4.2]]);
 LATE.last.starter.seed += 3; // a throw where the logs hold the road, and the stones bring the bell down all the same
+// each of these has an answer that was tuned to the man, so nobody tires here
+for (const s of Object.values(LATE)) s.tiring = 0;

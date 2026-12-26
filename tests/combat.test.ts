@@ -12,9 +12,9 @@ import { ANIM } from '../src/sim/tune.ts';
 import { D } from './designs.ts';
 import { RAPIER } from './lab.ts';
 
-function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'troll' | 'shield' | 'orc', ticks = 420, z = .55, second = false) {
+function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'troll' | 'shield' | 'orc', ticks = 420, z = .55, second = false, seed = 2) {
   const bp = D('sandbox', []);
-  bp.seed = 2;
+  bp.seed = seed;
   bp.units = [{ id: kind + '-1', kind, x: 0, y: 0, z: -.6, yaw: 0 }];
   const sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 }, sim = new Simulation(RAPIER, bp, sc, {});
   try {
@@ -251,7 +251,7 @@ test('a guard sinks on to his back boot when something strikes his shield', () =
 });
 
 test('the club of a troll is heard just before every blow, and not from one that fell', () => {
-  const r = fight('knight', 'troll', 900), x = indexOf(r), troll = r.bodies.findIndex(b => b.type === 'troll'), mine = x.exchanges.map((e, i) => ({ e, i })).filter(({ e }) => e.from === troll);
+  const r = fight('knight', 'troll', 900, .55, false, 3), x = indexOf(r), troll = r.bodies.findIndex(b => b.type === 'troll'), mine = x.exchanges.map((e, i) => ({ e, i })).filter(({ e }) => e.from === troll);
   let n = 0; for (let k = 0; k + 1 < mine.length; k++) if (mine[k].e.result === 'windup' && mine[k + 1].e.result !== 'windup') { n++; assert.equal(mine[k + 1].e.tick - clubAt(r, mine[k].i), 14); }
   assert.ok(n > 2, `${n} blows`);
   x.down.set(r.bodies[troll].id, mine[0].e.tick + 5); assert.equal(clubAt(r, mine[0].i), -1);

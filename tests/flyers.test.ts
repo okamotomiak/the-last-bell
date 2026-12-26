@@ -33,6 +33,8 @@ test('the eagle takes a captive back, sets them down unhurt and flies home; a pa
   } finally { g.free(); }
 });
 test('an eagle shot down with someone in its claws drops them alive', () => { const g = stage(null, [['guard', 0, 0]], { calls: { eagle: 1 } }); try { const a = g.us.home[0], u = g.us.recruit('harpy', 0, 9); u.hp = 50; g.step(700, () => a.mem.caught); g.s.command({ type: 'summon', who: 'eagle' }); u.mem.from = g.s.tick + 600; assert.ok(g.step(600, () => String(a.mem.caught).startsWith('giantEagle')), g.told()); g.us.hurt(g.us.find(a.mem.caught as string)!, 99, 'x', 'Test', 'arrow'); g.step(300); assert.ok(!a.mem.caught && !a.mem.ride && a.hp > 0, g.told()); } finally { g.free(); } });
+test('an eagle whose captive is gone from the field flies on', () => { const g = stage(null, [['guard', 0, 0]], { calls: { eagle: 1 } }); try { const a = g.us.home[0], u = g.us.recruit('harpy', 0, 9); u.hp = u.maxHp = 50; assert.ok(g.step(700, () => a.mem.caught === u.id), g.told()); u.mem.from = g.s.tick + 600; g.s.command({ type: 'summon', who: 'eagle' });
+  assert.ok(g.step(600, () => String(a.mem.caught).startsWith('giantEagle')), g.told()); g.s.remove(a.b); g.step(120); } finally { g.free(); } });
 
 test('the wyvern hurts nobody until it stands on the ground, and not on ground somebody holds', () => {
   const g = stage(null, [['guard', 0, 0], ['archer', 1.2, 0]]); try {

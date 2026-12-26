@@ -56,3 +56,5 @@ export const TRIALS: Record<string, Scenario> = {
   },
 };
 for (const s of Object.values(TRIALS)) s.starter = plan(s, [], null, [['guard', -1, -5], ['guard', 1, -5]]);
+// each of these has an answer that was tuned to the man, so nobody tires here
+for (const s of Object.values(TRIALS)) s.tiring = 0;

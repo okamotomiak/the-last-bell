@@ -33,7 +33,7 @@ import { Rigging } from './rigging.ts';
 import { Traps } from './traps.ts';
 import { Fire } from './fire.ts';
 import { Shots } from './shots.ts';
-import type { Mood, Wound } from './wounds.ts';
+import type { Mood, Wind, Wound } from './wounds.ts';
 import { Realm } from './realm.ts';
 import { forget, march, remember } from './defenders.ts';
 import { HOLD, type Ledger } from './village.ts';
@@ -182,7 +182,7 @@ export class Simulation {
     }
     this.rebuildNav(); if (s.village) { this.realm = new Realm(this, s.village); this.realm.wake(); } this.frame();
   }
-  private blank(): Out { return { bodies: [] as BodyMeta[], frames: [] as Frame[], events: [] as SimEvent[], notes: [] as AgentNote[], aims: [] as AimNote[], shots: [] as Shot[], wounds: [] as Wound[], moods: [] as Mood[], commands: [] as { tick: number; cmd: Command }[], built: [] }; }
+  private blank(): Out { return { bodies: [] as BodyMeta[], frames: [] as Frame[], events: [] as SimEvent[], notes: [] as AgentNote[], aims: [] as AimNote[], shots: [] as Shot[], wounds: [] as Wound[], moods: [] as Mood[], winds: [] as Wind[], commands: [] as { tick: number; cmd: Command }[], built: [] }; }
 
   // ---- shared services for the other modules ----
   /** Seeded, order independent noise in 0..1. */
@@ -218,6 +218,7 @@ export class Simulation {
   shot(s: Shot) { this.out.shots.push(s); }
   wound(w: Wound) { this.out.wounds.push(w); }
   mood(m: Mood) { this.out.moods.push(m); }
+  wind(w: Wind) { this.out.winds.push(w); }
   /** Runs after the physics step, when it is safe to add or remove bodies. */
   later(f: () => void) { this.breaks.push(f); }
   touching(b: Body): string[] {
@@ -1374,7 +1375,7 @@ export class Simulation {
 }
 /** Everything recorded since the last drain. */
 export interface Out {
-  bodies: BodyMeta[]; frames: Frame[]; events: SimEvent[]; notes: AgentNote[]; aims: AimNote[]; shots: Shot[]; wounds: Wound[]; moods: Mood[]; commands: { tick: number; cmd: Command }[];
+  bodies: BodyMeta[]; frames: Frame[]; events: SimEvent[]; notes: AgentNote[]; aims: AimNote[]; shots: Shot[]; wounds: Wound[]; moods: Mood[]; winds: Wind[]; commands: { tick: number; cmd: Command }[];
   /** the Long Siege: what was put up or untied by the player */
   built: { tick?: number; pieces: Piece[]; fastenings: Fastening[]; untied: string[] }[];
   /** set when a new recording starts here */

@@ -116,7 +116,7 @@ function harpy(us: Units, u: Person) {
 export const EAGLE = { stays: 24 * HZ, strikes: 3 };
 function eagle(us: Units, u: Person) {
   const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; const held = m.prey ? us.find(m.prey as string) : undefined, mate = us.list.find(o => o !== u && o.type === 'giantEagle' && o.side === u.side && able(o));
-  if (held?.mem.caught === u.id) {
+  if (held?.mem.caught === u.id && !held.b.gone) { // somebody who died of their wounds on the way is let go
     if (!m.tx) { const B = us.objective(u), tries: V3[] = [[held.home[0], held.home[1], held.home[2]]]; for (const r of [2, 3.2, 4.4]) for (let k = 0; k < 8; k++) tries.push([B[0] + Math.sin(k * .785) * r, 0, B[2] + Math.cos(k * .785) * r]); for (const p of tries) { const y = footing(us, held, p[0], p[2], p[1] + 2.5, .35, .7); if (y !== null) { [m.tx, m.ty, m.tz] = [p[0], y, p[2]]; break; } } }
     if (!m.tx) { [m.tx, m.ty, m.tz] = [u.x, S.floor(u.x, u.z), u.z]; } const at: V3 = [+m.tx!, +m.ty! + 2 * (held.hh + held.r) + .02 - GRIP + middle(u), +m.tz!]; const d = soar(us, u, at, true, .7); u.pose = WING.clutch; u.poseT = .9; us.note(u, 'fight', `Bringing ${us.name(held)} back`);
     if (d < .25 || (Math.hypot(at[0] - u.x, at[2] - u.z) < .3 && us.feet(held) < +m.ty! + .15)) { setDown(us, held); m.saved = 1; S.emit('recover', held.id, `${label(u.id)} set ${us.name(held)} down`, us.at(held)); } return;

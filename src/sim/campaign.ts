@@ -529,9 +529,9 @@ const bridge = defense(
     [16, 6, 'orc'],
     [23, 4, 'warg'],
     [27, 1, 'golem'],
-    [32, 4, 'orc'],
+    [32, 2, 'orc'],
     [36, 1, 'troll'],
-    [40, 3, 'warg'],
+    [40, 2, 'warg'],
   ],
   [
     ['gate', 0, -0.65],

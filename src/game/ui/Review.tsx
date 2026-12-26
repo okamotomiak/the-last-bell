@@ -18,7 +18,7 @@ import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts
 import { again, jump, saveFilm, shoot } from '../actions.ts';
 import { Highlights } from './Camera.tsx';
 import { canFilm } from '../share.ts';
-import { alive, ammoSpentAt, ropeReleased, diff, frameAt, noteAt, rootId, deeds, isFailure, logsSpent, hpAt, summarize, placeAt, type Recording } from '../recording.ts';
+import { alive, ammoSpentAt, ropeReleased, diff, frameAt, noteAt, rootId, deeds, isFailure, logsSpent, hpAt, summarize, placeAt, windAt, type Recording } from '../recording.ts';
 import { summarizeEvents } from '../../sim/simulator.ts';
 import { treatment } from '../trials.ts';
 import { MANY, squadOf } from '../squad.ts';
@@ -26,6 +26,7 @@ import { clockAt, coarse, keep, modeOf, order, player, small, useGame } from '..
 import { about, clock, firsts, isDown, raidersAt, starsOf, trapEvents, whyFell, type Step } from '../story.ts';
 import { focusSelected, onScreen } from '../view/camera.tsx';
 import { level, grade } from '../../sim/veterans.ts';
+import { Stamina, windOfBand } from './Bands.tsx';
 import { B, Kbd, Rank, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
 import { attributedInjuries, engineAt, hitSource, injuriesAt, sourceName } from '../condition.ts';
@@ -162,7 +163,7 @@ export function Picked({ children }: { children?: ReactNode }) {
   const away = useMemo(() => { const m = small() && r?.bodies.find(x => x?.id === sel), p = m && placeAt(r!, m.slot, frameAt(r!, player.cursor)), at = p && onScreen(p); return !!at && (innerWidth > innerHeight ? at[0] < 0.5 : at[1] > 0.45); }, [sel, r]);
   if (!sel || !r) return null; const squad = phase === 'run' ? squadOf(useGame.getState()) : [];
   if (squad.length > 1) { const n = new Map<string, number>(); for (const i of squad) { const k = i.split('-')[0]; n.set(k, (n.get(k) ?? 0) + 1); } return (
-    <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected soldiers"><header><Icon n="people" /><b>{squad.length} soldiers</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header><p>{[...n].map(([k, v]) => `${v} ${v === 1 ? k : MANY[k as UnitKind] ?? k}`).join(', ')}</p><Squad kinds={[...n.keys()]} many /></aside>); }
+    <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected soldiers"><header><Icon n="people" /><b>{squad.length} soldiers</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header><p>{[...n].map(([k, v]) => `${v} ${v === 1 ? k : MANY[k as UnitKind] ?? k}`).join(', ')}</p><Stamina v={windOfBand(r, squad, player.cursor)} /><Squad kinds={[...n.keys()]} many /></aside>); }
   if (phase === 'review' && panel && expanded !== sel && !isolate) {
     return <button type="button" className="btn panel tab inspect-tab" onClick={() => expand(sel)}>
       <Icon n="eye" size={20} /> Inspect {namesIn(pieceLabel(sel, r.blueprint.pieces.find(p => p.id === sel)), r)}
@@ -256,6 +257,7 @@ function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
     </ul>}
     <PersonCondition type={b.type} id={b.nameId ?? b.id} hp={hp} out={out} list={attributed} bow={isBow(b.type)}
       describesLeg={thoughts.some(t => t.icon === 'limp' || t.icon === 'legs')} />
+    {!out && <Stamina v={windAt(r, b, c)} />}
   </>;
 }
 type Tab = 'why' | 'events' | 'minds' | 'runs';

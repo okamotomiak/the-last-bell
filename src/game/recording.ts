@@ -3,7 +3,8 @@ import { offshore } from './coast.ts';
 import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
 import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
-import type { Mood, Wound } from '../sim/wounds.ts';
+import type { Mood, Wind, Wound } from '../sim/wounds.ts';
+import { tires } from '../sim/wind.ts';
 import { CRAWL, GOLEM_POSE, PLANT } from '../sim/golem.ts';
 import { MOAT, cost, inRect, isBlade, isStone, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
@@ -30,6 +31,8 @@ export interface Recording {
   /** Not in saves from before people had wounds. */
   wounds?: Wound[];
   moods?: Mood[];
+  /** older recordings have none */
+  winds?: Wind[];
   /** The Long Siege records in stretches: what each defender did in the earlier ones. */
   before?: Record<string, Deeds>;
   /** Previous routes at accepted Long Siege edits. A missing route means the cable was new. */
@@ -110,6 +113,7 @@ export const newRecording = (id: number, blueprint: Blueprint, scenario: Scenari
   shots: [],
   wounds: [],
   moods: [],
+  winds: [],
   commands: [],
   result: null,
   ended: false,
@@ -316,6 +320,7 @@ export class Index {
   drops = new Map<string, SimEvent>();
   dropsByGuard = new Map<string, SimEvent[]>();
   moods = new Map<string, Mood[]>();
+  winds = new Map<string, Wind[]>();
   /** Every pole a giant took up or dropped, by giant and by log. */
   clubs = new Map<string, SimEvent[]>();
   /** Where giants went at a wall, by giant. */
@@ -324,6 +329,7 @@ export class Index {
   clubbed(id: string, tick: number) { return this.clubs.get(id)?.findLast(e => e.tick <= tick); }
   private nw = 0;
   private nm = 0;
+  private nv = 0;
   private nb = 0;
   private ne = 0;
   private ns = 0;
@@ -442,6 +448,7 @@ export class Index {
     for (; this.na < r.aims.length; this.na++) { const n = r.aims[this.na], l = this.aims.get(n.id); if (l) l.push(n); else this.aims.set(n.id, [n]); }
     for (const l = r.wounds ?? []; this.nw < l.length; this.nw++) { const w = l[this.nw], m = this.wounds.get(w.id); if (m) m.push(w); else this.wounds.set(w.id, [w]); }
     for (const l = r.moods ?? []; this.nm < l.length; this.nm++) { const w = l[this.nm], m = this.moods.get(w.id); if (m) m.push(w); else this.moods.set(w.id, [w]); }
+    for (const l = r.winds ?? []; this.nv < l.length; this.nv++) { const w = l[this.nv], m = this.winds.get(w.id); if (m) m.push(w); else this.winds.set(w.id, [w]); }
     for (; this.cueFrame < r.frames.length; this.cueFrame++) {
       const cues = r.frames[this.cueFrame].exchanges;
       if (cues) { this.exchanges.push(...cues); for (const e of cues) if (e.bear === 'duel' || e.bear === 'part') this.duels.push(e); }
@@ -724,6 +731,12 @@ const upTo = <T extends { tick: number }>(l: T[] | undefined, tick: number) => l
 export const woundsAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).wounds.get(id), tick);
 /** 1 is calm, 0 is about to run. */
 export const moodAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).moods.get(id), tick).at(-1)?.v ?? 1;
+/** Wind left, 1 for fresh. Null for whoever does not tire from fighting, and in recordings from before anybody did. */
+export function windAt(r: Recording, b: BodyMeta, tick: number): number | null {
+  if (!r.winds || r.scenario.tiring === 0 || b.kind !== 'unit' || !tires(b)) return null;
+  const l = indexOf(r).winds.get(b.id) ?? []; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--;
+  return l[i]?.v ?? 1;
+}
 /** What has frightened them most, if the recording knows. */
 export const fearAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).moods.get(id), tick).at(-1)?.why;
 /** Share of health left. */

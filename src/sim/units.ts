@@ -17,6 +17,7 @@ import { War, prey, raiderBrain, raiderInit } from './raiders.ts';
 import { defenderBrain, defenderInit, defendersBefore } from './defenders.ts';
 import { ARROW, judged } from './shots.ts';
 import { CAPTAIN_RADIUS, COMBAT, combatMood, nerveLeft, type Fear } from './morale.ts';
+import { tire, tires, weary } from './wind.ts';
 import { react, shaken, type Resolve } from './panic.ts';
 import { Horde } from './horde.ts';
 import { Testudos } from './testudo.ts';
@@ -147,6 +148,7 @@ export class Units {
     const big = folk ? hash(this.sim.bp.seed + this.born * 17, 1) < folk.big : isBlade(d.kind);
     const u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? spec.hp, spec.hp, big, d.yaw * Math.PI / 180, d.nameId);
     u.nerve = 9; u.mem.held = d.held;
+    if (this.sim.s.village && typeof d.wind === 'number' && Number.isFinite(d.wind)) u.stamina = clamp(d.wind, 0, 1);
     if (folk) {
       u.pace = folk.pace;
       if (fearless(u.type)) u.nerve = Infinity;
@@ -696,7 +698,7 @@ export class Units {
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
     const facingPrey = (u.b.animal === 'bear' || u.type === 'zombear') && (u.state === 'fight' || S.tick < Number(u.mem.rest));
     const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || u.mem.hauls || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak' && !mountish) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
-    rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
+    rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); tire(this, u, hs);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
     if (!vast(u) && S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < (u.limp < .5 ? .2 : 0.7)) { u.mem.thin = S.tick + (S.realm ? 42 : 180); u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }
@@ -778,7 +780,8 @@ export class Units {
     this.hurt(u, 1, by, how, /knife/.test(how) ? 'cut' : 'arrow', undefined, dir);
   }
   // ---- fighting ----
-  private nerve(u: Person) { return nerveLeft(u.stress, u.side === 'raid' ? u.nerve : 5); }
+  /** Only raiders have nerves to lose. The castle's people have nowhere to run and fight on, and tire instead. */
+  private nerve(u: Person) { return u.side === 'raid' ? nerveLeft(u.stress, u.nerve) : 1; }
 
   led(u: Person) {
     return !u.b.animal && this.captains.some(k => k !== u && k.side === u.side && able(k) && k.state !== 'retreat' && k.state !== 'hesitate' && k.state !== 'regroup' &&
@@ -788,11 +791,11 @@ export class Units {
   combat(u: Person) {
     if (u.type === 'zombie' || u.type === 'zombear') return COMBAT.steady;
     const mood = COMBAT[combatMood(this.nerve(u), u.side === 'raid', this.sim.fire.frightens(u.x, u.y, u.z), this.led(u))];
-    const c = u.career;
-    if (!c || u.type === 'mason') return mood;
-    return { time: mood.time * (1 - .05*bonus(c,1)),
-      spread: mood.spread * (1 - .1*bonus(c,0)),
-      hit: mood.hit * (u.type === 'guard' || u.type === 'pikeman' ? 1+.07*bonus(c,2) : 1), hesitate: mood.hesitate };
+    const c = u.career, w = weary(this, u);
+    if (!c || u.type === 'mason') return w.time === 1 ? mood : { time: mood.time * w.time, spread: mood.spread * w.spread, hit: mood.hit * w.hit, hesitate: mood.hesitate };
+    return { time: mood.time * w.time * (1 - .05*bonus(c,1)),
+      spread: mood.spread * w.spread * (1 - .1*bonus(c,0)),
+      hit: mood.hit * w.hit * (u.type === 'guard' || u.type === 'pikeman' ? 1+.07*bonus(c,2) : 1), hesitate: mood.hesitate };
   }
 
   // Only between attacks. Reacquiring a target cannot keep restarting a flinch.
@@ -1087,5 +1090,5 @@ export class Units {
   capturedBy(): Body | null { return this.list.find(u => u.cap >= this.sim.T.capture - 1e-6)?.b ?? null; }
   /** Every raider has come, and none is left who could still win. */
   done() { return this.sim.tick > this.lastWave && (this.sim.s.id !== 'survival' || this.sim.s.groups.every((g,i) => this.admittedByGroup[i] === g.count)) && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
-  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down' && !u.mem.raised && !u.mem.called && !u.mem.flock).map(u => ({ ...orig.get(u.id)!, ...(u.career && {career: structuredClone(u.career)}), ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2], ...(u.mem.form != null ? { yaw: +(wrap(Number(u.mem.form)) * 180 / Math.PI).toFixed(1) } : null) } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }
+  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down' && !u.mem.raised && !u.mem.called && !u.mem.flock).map(u => ({ ...orig.get(u.id)!, wind: this.sim.realm && tires(u) && u.stamina < .95 ? +u.stamina.toFixed(2) : undefined, ...(u.career && {career: structuredClone(u.career)}), ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2], ...(u.mem.form != null ? { yaw: +(wrap(Number(u.mem.form)) * 180 / Math.PI).toFixed(1) } : null) } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }
 }

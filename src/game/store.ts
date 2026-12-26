@@ -545,6 +545,7 @@ function receive(m: FromWorker) {
   for (const x of m.shots) r.shots.push(x);
   for (const x of m.wounds) r.wounds!.push(x);
   for (const x of m.moods) r.moods!.push(x);
+  for (const x of m.winds) r.winds?.push(x);
   for (const c of m.commands) {
     r.commands.push(c);
     const cmd = c.cmd;

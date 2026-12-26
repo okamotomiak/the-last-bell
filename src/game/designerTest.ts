@@ -108,5 +108,6 @@ export function applyTest(rec: Recording, { data }: Feedback, yard = false) {
   rec.shots.push(...data.shots);
   rec.wounds!.push(...data.wounds);
   rec.moods!.push(...data.moods);
+  rec.winds?.push(...data.winds);
   addBuilt(rec, data.built);
 }

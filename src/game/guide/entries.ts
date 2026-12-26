@@ -11,6 +11,7 @@ import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
 import { isStairs, riseShare, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
+import { LASTS, NEAR, REST } from '../../sim/wind.ts';
 import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
@@ -788,13 +789,21 @@ add('nerve', 'wounds', 'Wounds', 'people', [['One bad leg', `${100 * limpOf([bad
   bad: ['In Survival your people keep their wounds until you pay to heal them', 'In the Long Siege wounds heal slowly, and faster near a healer. In all other yards everyone starts fresh'], also: ['caltrops', 'archer', 'morale'],
   know: { text: 'In 1403 the future Henry V, aged sixteen, was hit in the face by an arrow that went in about 15 centimetres. The surgeon John Bradmore designed a special tool to draw out the head, and the prince lived.', source: 'Folger Shakespeare Library', url: 'https://www.folger.edu/blogs/shakespeare-and-beyond/saving-prince-henry/' },
 });
-add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within ' + CAPTAIN_RADIUS + ' m'], ['Your people', 'never run']], {
+add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within ' + CAPTAIN_RADIUS + ' m'], ['Your people', 'keep their nerve']], {
   what: 'Select someone to see their moodlets. A wound, a close call or a nearby fire can change how they feel. Frighten raiders enough and they turn and run.',
-  how: ['Wounds, falls and close calls shake a fighter’s nerve. Worried fighters attack a little slower and miss more often. Scared fighters also hesitate before attacking. Nearby flames can scare them too.', 'Some fighters duck, some regroup with a nearby ally and others press on. Wounds and isolation make a retreat more likely. Zombies feel no fear.'],
+  how: ['Wounds, falls and close calls shake a fighter’s nerve. Worried fighters attack a little slower and miss more often. Scared fighters also hesitate before attacking. Nearby flames can scare them too.', 'Some fighters duck, some regroup with a nearby ally and others press on. Wounds and isolation make a retreat more likely. Zombies feel no fear. Your own people have nowhere to run, so they fight on: only fire close by puts them off, and tiredness.'],
   steps: ['The first raiders turn round while others still come on.', 'Watch for raiders who regroup and come back. Another shock can send them running for good.', 'A nearby captain helps raiders recover. Once Inspired, they attack faster and aim better. Fear takes away that bonus.'],
   good: ['Let many things happen at once: a log roll, then arrows', 'Take out the captain first', 'Light the oil when they are close together'],
   bad: ['You do not have to kill everyone. In most yards driving them off wins as well', 'One frightening moment does more than a slow trickle'], also: ['captain', 'logroll', 'oil'],
   know: { text: 'At Hastings in 1066 a rumour went round that Duke William was dead, and his men began to run. He pushed back his helmet to show his face, and they turned and fought on.', source: 'English Heritage', url: 'https://www.english-heritage.org.uk/learn/1066-and-the-norman-conquest/what-happened-battle-hastings/' },
+});
+add('nerve', 'tiring', 'Tiring', 'hold', [['Pikeman', `${LASTS.pikeman} s with one raider close`], ['Guard', `${LASTS.guard} s`], ['Knight', `${LASTS.knight} s`], ['Full rest', `${REST} s away from raiders`]], {
+  what: 'Raiders lose heart, but your own people never run. What wears them down is raiders close by. A thin line gives way under steady pressure, and a deep one lasts.',
+  how: ['Stamina falls while raiders are within ' + NEAR.close + ' m, and faster with two or three at once. Below half they are winded: slower, and they miss a little more. Below a quarter they are spent. Then they strike far slower, miss often and leave themselves open, and a spent pikeman cannot stop a charge.', 'They get their breath back with no raider within ' + NEAR.rest + ' m. A wall or a shut gate between them counts as away. Shooting, repairs and walking cost nothing. In a formation the back ranks catch their breath behind the front, slowly.'],
+  steps: ['Select somebody. The ring at their feet empties as they tire. It goes from green to yellow to red.', 'A group shows the same as a small bar on its button.', '[Click|Tap] one person to read their stamina.'],
+  good: ['Stand pikes three or four deep where most raiders come', 'Pull a tired group back before the bar is red, once a fresh one stands in the gap', 'Slow the raid with traps and arrows so that fewer reach the line at once'],
+  bad: ['Knights hit hardest and tire soonest', 'One or two ranks in a gap hold a small raid, not a long one', 'Raiders do not tire this way. Break their morale instead', 'In the Long Siege everyone lasts twice as long, and in the challenges nobody tires'], also: ['pikeman', 'formations', 'morale'],
+  know: { text: 'In 2011 researchers put people in copies of 15th century armour on a treadmill. Walking and running took more than twice as much energy as without it, partly because the legs carry their own share of the steel.', source: 'University of Leeds', url: 'https://www.leeds.ac.uk/news/article/2259/heavy-metal-hardens-battle' },
 });
 
 export const ENTRIES: readonly Entry[] = all;

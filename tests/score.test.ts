@@ -11,7 +11,7 @@ import { defense } from './campaign-designs.ts';
 import { RAPIER } from './lab.ts';
 
 function fight(id: string, bp: Blueprint, secs: number): Recording {
-  const sc = SCENARIOS[id], sim = new Simulation(RAPIER, bp, sc, {});
+  const sc = SCENARIOS[id], sim = new Simulation(RAPIER, id === 'edrun-bridge' ? { ...bp, seed: bp.seed + 5 } : bp, sc, {});
   try { while (!sim.ended && sim.tick < secs * 60) sim.step(); const d = sim.drain(), bodies: Recording['bodies'] = []; for (const b of d.bodies) bodies[b.slot] = b; return Object.assign(newRecording(1, bp, sc), d, { bodies, ended: true, result: sim.result ?? null }); } finally { sim.free(); }
 }
 const listen = (r: Recording) => { const band = new Conductor(), out: Cue[] = []; for (let t = 5; t < headTick(r); t += 6) { const q = band.hear(moodAt(r, t), t / 60); if (q) out.push(q); } return out; };

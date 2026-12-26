@@ -53,7 +53,7 @@ export const RAMPART: Record<string, [z: number, archers: number, braced?: boole
   'Ashen Village': [1, 12],
   'Varen’s Camp': [-2.1, 9],
   'The Two Gates': [-3, 10, false], // behind the rock; braces would reach the bells' rings
-  'The Last Bell': [-0.5, 8],
+  'The Last Bell': [-0.5, 8, true, false, true, true],
 };
 
 /** What the known defense does while the battle runs: a call for help at the right second. */

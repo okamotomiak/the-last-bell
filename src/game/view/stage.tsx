@@ -13,11 +13,12 @@ import * as THREE from 'three';
 import { SPEC, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { timeOf, type SimEvent } from '../../sim/tune.ts';
 import { hulk } from '../../sim/roster.ts';
+import { windOf } from '../../sim/wind.ts';
 import { ballistic, hash } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
-import { clubAt, placeAt, POSE, alive, capLeader, flops, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, type Recording } from '../recording.ts';
+import { clubAt, placeAt, POSE, alive, capLeader, flops, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, windAt, type Recording } from '../recording.ts';
 import { onward, ambience, play, preload, soundOf, strainSound } from '../sound.ts';
 import { heard, yell } from '../voice.ts';
 import { camOf, advance, open4work, player, turnOver, useGame } from '../store.ts';
@@ -305,6 +306,11 @@ function reach(m: Marks, tag: Tag, x: number, y: number, z: number, lo: number, 
 const R0: V3[] = [];
 /** Labels of a Dornak stand clear of the heads of its riders. */
 const HEADS = 3.6;
+/** The ring at the feet of someone selected is as full as they have wind left: green, then yellow once winded, then red once spent. */
+function windRing(m: Marks, r: Recording, b: Recording['bodies'][number], tick: number) {
+  const n = 20, wind = windAt(r, b, tick) ?? 1, full = Math.max(1, Math.ceil(wind * n)), w = windOf(wind), c = w === 'fresh' ? TONE.verd : w === 'winded' ? TONE.ochre : TONE.ember, [x, y, z] = [buf[0], buf[1] - 0.8, buf[2]];
+  for (let i = 0; i < n; i++) { const on = i < full, a = i / n * 6.2832 - 1.57, e = (i + 1) / n * 6.2832 - 1.57; m.bar(x + Math.cos(a) * .42, y, z + Math.sin(a) * .42, x + Math.cos(e) * .42, y, z + Math.sin(e) * .42, on ? .06 : .025, on ? c : TONE.dim); }
+}
 function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | null) {
   if (live.replayMark) {
     const [x,y,z] = live.replayMark;
@@ -325,7 +331,7 @@ function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | 
   const band = squadOf(useGame.getState()), plan = live.drill, form = plan ?? drillOf(band);
   // the arrow shows which way the front looks, and while it is dragged out everyone's place is shown as well
   if (form) { const [x, y, z] = form.at, s = Math.sin(form.yaw), c = Math.cos(form.yaw), k = plan ? 1.5 : 1.1; m.chevron(x + s * k, y + .08, z + c * k, s, c, plan ? .42 : .28, .08, plan ? TONE.chalk : TONE.verd); if (plan) for (const [px, pz, yaw] of footing(band.length, plan)) { m.ring(px, y + .07, pz, .3, .05, TONE.chalk, 0, 14); m.chevron(px + Math.sin(yaw) * .5, y + .07, pz + Math.cos(yaw) * .5, Math.sin(yaw), Math.cos(yaw), .13, .04, TONE.chalk); } }
-  for (const id of band) { const k = ix.slot.get(id); if (k !== undefined && pose(r, k, tick, fi, buf)) m.ring(buf[0], buf[1] - 0.8, buf[2], 0.42, 0.05, TONE.verd, 0, 20); }
+  for (const id of band) { const k = ix.slot.get(id); if (k !== undefined && pose(r, k, tick, fi, buf)) windRing(m, r, r.bodies[k], tick); }
   if (!sel) return; let o: (typeof r.bodies)[number] | undefined; for (const x of r.bodies) if (x && alive(x, tick) && (x.id === sel || (!o && rootId(x.id) === sel))) { o = x; if (x.id === sel) break; } if (!o || !pose(r, o.slot, tick, fi, buf)) return;
   const unit = o.kind === 'unit', huge = o.type === 'dornak', d = o.dims; Q.set(buf[3], buf[4], buf[5], buf[6]); put.c = [buf[0], buf[1], buf[2]]; put.h = huge ? [1.2, 1.4, 2.7] : unit ? [0.34, d[1] + d[0], 0.34] : o.kind === 'log' ? [d[0], d[1] / 2, d[0]] : o.kind === 'boulder' ? [d[0], d[0], d[0]] : [d[0] / 2, d[1] / 2, d[2] / 2]; for (let k = 0; k < 3; k++) put.ax[k] = V.set(...AX[k]).applyQuaternion(Q).toArray() as V3; if (huge) { put.c[0] -= put.ax[2][0] * .5; put.c[1] += .35; put.c[2] -= put.ax[2][2] * .5; } m.brackets(put, 0.06, 0.032, TONE.ochre); tag(buf[0], buf[1] + (huge ? HEADS : unit ? 1.35 : 0.75), buf[2], unit && !o.animal ? humanName(o) ?? label(o.id) : pieceLabel(o.id,o.fitting??r.blueprint.pieces.find(p=>p.id===sel)));
   if (!unit) return; const note = ix.note(o.id, tick, true), now = ix.note(o.id, tick); if (!note?.route || !now || ['fallen', 'recovering', 'down'].includes(now.state)) return; const R = note.route; let k = 0, best = 1e9; for (let i = 0; i < R.length; i += 3) { const e = Math.hypot(R[i] - buf[0], R[i + 2] - buf[2], (R[i + 1] - buf[1] + 0.87) * 0.5); if (e < best) { best = e; k = i; } }

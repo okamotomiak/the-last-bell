@@ -1,4 +1,5 @@
 // A sword or club keeps the same cadence, reach and impact when its owner changes teams.
+import { weary } from './wind.ts';
 import { isBlade, label } from './model.ts';
 import { ANIM } from './tune.ts';
 import { able, type Person, type Units } from './units.ts';
@@ -13,7 +14,7 @@ export function raiderStrike(us: Units, u: Person, f: Person) {
   u.face = [f.x, f.y, f.z];
   const blunt = u.type === 'zombie' || u.type === 'crew' || u.type === 'ladder';
   us.swing(u, u.type === 'warg' ? 49 : u.type === 'orc' ? 62 : 72, ANIM.strike, () => {
-    const vsBlade = u.type === 'axeman' || u.type === 'orc' ? .42 : .34;
+    const vsBlade = (u.type === 'axeman' || u.type === 'orc' ? .42 : .34) + weary(us, f).open;
     const hit = S.rand(t, u.i) < (isBlade(f.type) && able(f) ? vsBlade : .6) * us.combat(u).hit;
     if (hit) us.hurt(f, 1, u.id, `Struck by ${label(u.id)}`, blunt ? 'blow' : 'cut');
     us.push(f, [f.x - u.x, 0, f.z - u.z], .7, u.id);

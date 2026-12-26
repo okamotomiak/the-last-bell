@@ -37,7 +37,7 @@ test('fear takes priority over inspiration, without stacking fire or affecting z
   assert.equal(combatMood(.25, true, true, true), 'terrified');
   zombie.stress = archer.stress = 200;
   assert.equal(effect(zombie), COMBAT.steady);
-  assert.equal(effect(archer), COMBAT.scared);
+  assert.equal(effect(archer), COMBAT.steady, 'the castle keeps its nerve');
   s.free();
 });
 

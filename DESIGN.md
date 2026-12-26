@@ -55,6 +55,16 @@ Home engines need one unit within 2.5 m to work (guards and masons will crew the
 | captain | 4 | Steadies nerves within 6 m, picks the breach point |
 | crew | 2 | Works engines, pushes rams and towers, joins the attack when their engine is wrecked |
 
+### Tiring (`wind.ts`, the owner asked for this)
+
+Raiders have morale to break. The castle's people have nowhere to run, so they have none: hurts and scares never slow them, only fire close by does. Pressure wears them out instead. Only `side: 'home'` tires, and only the types in `LASTS` (seconds from full to empty with one raider close: pikeman 30, guard 20, knight 15). Shooters, villagers, animals and the horn's riders do not.
+
+- Raiders within 3.4 m drain it, two or three at once faster, whether anyone strikes or not. A wall, a shut gate or 2 m of height between them does not count. A charge caught on a pike takes 4% more.
+- Away from raiders it takes 33 s from empty to full, standing or walking. Nobody rests with one within 7 m in sight, except in the back ranks of a formation, at a quarter of the speed; there only a raider within 2.2 m tires them.
+- Under half they are winded (blows 10% slower, 5% fewer hits), under a quarter spent (40% slower, 30% fewer hits, easier to hit, and a pike stops no charge).
+- Meant to feel like: a pike wall two deep in a 6.8 m gap falls to a footman every 1.5 s in two or three minutes, and one three deep holds. Men changing places with those behind was tried and lost walls sooner.
+- `out.winds` records it in tenths for the ring at the feet, the bar on a group's button and the reading in the panel. In the Long Siege they tire at half the speed, since a few guards hold the bell for a long time there. A saved Long Siege keeps it; Survival starts every wave rested. In the twenty challenges nobody tires (`Scenario.tiring`), because each has an answer tuned to the man. The simulator dial `tiring` scales it, 0 is off.
+
 ### Raider thinking (the owner asked for this explicitly)
 A raider with no way in must do something sensible, never idle at the foot of a wall in a fire lane.
 1. If a route exists, go. Weigh danger as well as distance.
