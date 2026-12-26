@@ -17,11 +17,12 @@ const seg = (x: number, l: number, h: number) => { const u = Math.min(1, Math.ma
 export function reach(code: number, p: number, leaves = false): number {
   if (leaves && code === REEL.smash) return 0; // a demolitionist stands on his own feet by then, and fires them again to get away
   if (code === REEL.aim) return seg(p, FIRES, .92); if (code === REEL.fly || code === REEL.latch || code === REEL.cling) return 1;
+  if (code === REEL.slide) return 1 - seg(p, .52, .9); // he hangs on to them for the next pull
   const after = code === REEL.smash ? (p - HIT) * REELS.smash : code === REEL.flip ? 10 + p * REELS.flip : code === REEL.alight ? p * REELS.alight : Infinity; return 1 - seg(after, 1, 16);
 }
 /** Where the hooks are at a tick: they stay in whatever they went into, as it moves. False when none were fired. */
 export function hooks(r: Recording, id: string, tick: number, left: T.Vector3, right: T.Vector3): boolean {
-  let i = since(r.events, tick + 20) - 1; while (i >= 0 && !(r.events[i].type === 'cable' && r.events[i].id === id)) { if (r.events[i].tick < tick - 240) return false; i--; } if (i < 0) return false;
+  let i = since(r.events, tick + 20) - 1; while (i >= 0 && !(r.events[i].type === 'cable' && r.events[i].id === id)) { if (r.events[i].tick < tick - 480) return false; i--; } if (i < 0) return false;
   const e = r.events[i], slot = e.other ? indexOf(r).slot.get(e.other) : undefined, own = indexOf(r).slot.get(id); o.fromArray(e.pos);
   if (slot !== undefined && pose(r, slot, e.tick, frameAt(r, e.tick), was) && pose(r, slot, tick, frameAt(r, tick), now)) o.sub(a.fromArray(was)).applyQuaternion(q.fromArray(was, 3).invert()).applyQuaternion(q.fromArray(now, 3)).add(a.fromArray(now));
   if (own === undefined || !pose(r, own, e.tick, frameAt(r, e.tick), was)) return false;
@@ -39,7 +40,9 @@ export class Cables {
   begin() { this.n = this.ends = 0; this.links.count = this.barbs.count = 0; }
   /** `from`: where the cable on each side leaves him. `held`: where the hooks are if he is on somebody's back. */
   draw(r: Recording, b0: BodyMeta, tick: number, code: number, p: number, from: readonly [T.Vector3, T.Vector3], held?: readonly [T.Vector3, T.Vector3]) {
-    const out = reach(code, p, b0.type === 'demolitionist'); if (out < .02 || this.ends + 2 > MOST * 2) return; if (held) { this.left.copy(held[0]); this.right.copy(held[1]); } else if (!hooks(r, b0.id, tick, this.left, this.right)) return;
+    const out = reach(code, p, b0.type === 'demolitionist'); if (out < .02 || this.ends + 2 > MOST * 2) return; const lit = tick - Math.ceil(p * REELS.alight) - 2;
+    if (code === REEL.alight && pose(r, b0.slot, lit, frameAt(r, lit), was) && Math.floor(was[8] + 1e-3) === REEL.flip) return; // they were in long before he came down
+    if (held) { this.left.copy(held[0]); this.right.copy(held[1]); } else if (!hooks(r, b0.id, tick, this.left, this.right)) return;
     if (!this.links.parent) this.group.add(this.links, this.barbs);
     const taut = code === REEL.aim ? seg(p, .9, 1) : code === REEL.fly || code === REEL.smash && p < HIT ? 1 : 0;
     from.forEach((s, side) => {

@@ -397,7 +397,7 @@ export class Particles {
   /** White steam from the engine on a vanguard's back: a burst as he fires, a trail as he swings, and what is left in the pipes as he lands. It stays where it came out. */
   private steams(r: Recording, b: BodyMeta, tick: number) {
     const q = this.buf, every = this.reduced ? 6 : 2; for (let at = Math.ceil(Math.max(b.born, tick - 66) / every) * every; at <= tick && at < b.died; at += every) {
-      if (!pose(r, b.slot, at, frameAt(r, at), q)) continue; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, blows = code === REEL.aim ? p > .5 ? 1 : 0 : code === REEL.fly ? 1 - .5 * p : code === REEL.flip ? p < .35 ? 1 : .25 : code === REEL.alight ? p < .5 ? .5 : 0 : 0; if (code === REEL.aim && p > .99 || hash(at, b.slot) > blows) continue;
+      if (!pose(r, b.slot, at, frameAt(r, at), q)) continue; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, blows = code === REEL.aim ? p > .5 ? 1 : 0 : code === REEL.fly ? 1 - .5 * p : code === REEL.flip ? p < .35 ? 1 : .25 : code === REEL.alight || code === REEL.slide ? p < .5 ? .5 : 0 : 0; if (code === REEL.aim && p > .99 || hash(at, b.slot) > blows) continue;
       const f = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), side = at / every % 2 ? .16 : -.16; this.dust([q[0] - Math.sin(f) * .34 + Math.cos(f) * side, q[1] + .12, q[2] - Math.cos(f) * .34 - Math.sin(f) * side], (tick - at) / HZ, at * 3 + b.slot, 2, cSTEAM, .3, .3, .5, .5, 1.05);
     }
   }

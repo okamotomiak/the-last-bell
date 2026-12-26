@@ -4,10 +4,9 @@
 import { label, type V3 } from './model.ts';
 import { HZ } from './tune.ts';
 import { clamp, qo, rot, wrap, yawQ } from './math.ts';
-import { footing } from './air.ts';
 import { heart, vast } from './golem.ts';
 import { charges, explode, HALF, letGo, POWDER } from './fuse.ts';
-import { haul, launch, loose, plan, SKID, speed, tied, type Flight } from './flight.ts';
+import { haul, launch, loose, skid, skids, speed, tied } from './flight.ts';
 import { land, unseen } from './irregulars.ts';
 import { nearest } from './raiders.ts';
 import { BOILER, CABLE, face, HIT, isHuge, middle, REEL, REELS, swatted, thrown, vanguard } from './vanguard.ts';
@@ -53,23 +52,6 @@ function place(us: Units, m: Mark, from: V3): V3 {
 }
 /** Where he stands to set it down there. */
 const beside = (rest: V3, from: V3): [number, number] => { const L = Math.hypot(from[0] - rest[0], from[2] - rest[2]) || 1; return [rest[0] + (from[0] - rest[0]) / L * AHEAD, rest[2] + (from[2] - rest[2]) / L * AHEAD]; };
-/** A leap that ends in a skid at x, z: where his boots touch, and how he gets there. */
-function skids(us: Units, u: Person, a: V3, to: readonly [number, number], hook: V3, legs: number): { f: Flight; c: V3 } | null {
-  const S = us.sim, d = Math.hypot(to[0] - a[0], to[1] - a[2]) || 1, X = (to[0] - a[0]) / d, Z = (to[1] - a[2]) / d, h = footing(us, u, to[0], to[1], a[1] + .6, .15, 0); if (h === null) return null; let out: { f: Flight; c: V3 } | null = null;
-  for (const part of [.25, .4, .55]) { let slide = d * part; for (let i = 0; i < 4; i++) {
-    const x = to[0] - X * slide, z = to[1] - Z * slide, y = footing(us, u, x, z, a[1] + .6, .15, 0); if (y === null || Math.abs(y - h) > .3) break; const c: V3 = [x, y + middle(u), z];
-    const f = plan(a, c, hook, { legs, fast: 9, free: way => way.every((p, k) => !k || S.shots.sees(way[k - 1], p) && (k === way.length - 1 || p[1] > S.floor(p[0], p[2], p[1]) + middle(u) - .08)) }); if (!f) break;
-    out = { f, c }; const slid = Math.hypot(f.end[0], f.end[2]) ** 2 / (2 * SKID); if (Math.abs(slid - slide) < .25) break; slide = Math.min(slid, d * .6);
-  } if (out) return out; }
-  return null;
-}
-/** Boots on the ground and still going: they stop him by the time he is at `gx`, `gz`. */
-function skid(us: Units, u: Person): boolean {
-  const m = u.mem, v = speed(u); if (v < .15) return false; const left = (+m.gx! - u.x) * u.vx / v + (+m.gz! - u.z) * u.vz / v, a = Math.min(v * HZ, clamp(v * v / (2 * Math.max(.05, left)), SKID * .7, SKID * 1.5)) * u.mass / HZ;
-  if (us.sim.tick % 6 === 0 && v > 2) us.sim.emit('skid', u.id, '', [u.x, us.feet(u), u.z], { power: .02 });
-  u.b.rb.applyImpulse({ x: -u.vx / v * a, y: 0, z: -u.vz / v * a }, true); return true;
-}
-
 /** An order to blow something up, or null to call it off. */
 export function blast(us: Units, ids: string[], id: string | null): string | null {
   const who = us.home.filter(u => ids.includes(u.id) && loaded(u) && able(u)); if (!who.length) return null; const m = markOf(us, id, 'home'); if (id && !m) return null;
@@ -171,8 +153,9 @@ export function scorched(u: Person) { if (FIRE_LIGHTS && loaded(u)) u.mem.boom =
 /** Ticks at which another wave of a battle in the Sandbox sets out. */
 export const waves = (groups: readonly { t: number; type?: string }[]) => { const seen = new Set<string | undefined>(), out: number[] = []; for (const g of [...groups].sort((a, b) => a.t - b.t)) { if (seen.has(g.type)) { seen.clear(); out.push(Math.round(g.t * HZ)); } seen.add(g.type); } return out; }; // the same kind coming again means another wave
 /** Every tick: the barrel in burning arms goes up, and the Sandbox hands out new ones with each wave. */
+const HANGS = new Set(['over', 'leave', 'fly', 'bound', 'slide', 'wall']);
 export function demolitionBefore(us: Units) {
-  const S = us.sim; for (const u of us.home) if (tied(u) && u.mem.step !== 'over' && u.mem.step !== 'leave') loose(us, u);
+  const S = us.sim; for (const u of us.home) if (tied(u) && !HANGS.has(u.mem.step as string)) loose(us, u);
   if (S.s.id === 'sandbox' && us.home.some(demolishes) && waves(S.s.groups).includes(S.tick)) rearm(us);
   for (const u of us.home) if (u.mem.boom && loaded(u) && !u.b.gone) { u.mem.spent = 1; u.mem.boom = 0; const p: V3 = [u.x, u.y, u.z]; if (u.mem.ride === 'air') land(us, u); explode(us, p, u.id, u.side); us.hurt(u, 99, u.id, 'Blown up with the barrel in his arms', 'burn'); }
 }

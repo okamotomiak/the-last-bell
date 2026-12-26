@@ -29,7 +29,7 @@ export const bare = (us: Units, u: Person, o: Person) => !!NECK[o.type] && able(
 
 /** He has it by the neck. */
 export function latch(us: Units, u: Person, o: Person) {
-  const S = us.sim; o.mem.rider = u.id; o.mem.rode = S.tick; o.mem.set = o.yaw; if (o.engine) us.quit(o); if (o.cap > 0) us.letGo(o); us.duels.quit(us, o); if (o.type === 'siegeGiant') { letGo(us, o); o.mem.stone = o.mem.step = null; }
+  const S = us.sim; o.mem.climber = null; o.mem.rider = u.id; o.mem.rode = S.tick; o.mem.set = o.yaw; if (o.engine) us.quit(o); if (o.cap > 0) us.letGo(o); us.duels.quit(us, o); if (o.type === 'siegeGiant') { letGo(us, o); o.mem.stone = o.mem.step = null; }
   if (vast(o)) begin(us, o, 'stagger'); else { o.path = []; o.goal = null; }
   S.emit('latch', u.id, `${label(u.id)} hooked on to the back of ${us.name(o)}`, us.at(u), { other: o.id });
 }
@@ -39,9 +39,17 @@ export function unlatch(us: Units, u: Person, o: Person | undefined, how: 'throw
 }
 /** It has its hands free again, and goes back to what it was about. */
 function rid(us: Units, o: Person) { o.mem.rider = null; if (!able(o)) return; o.plannedAt = -1; o.next = us.sim.tick; if (o.state === 'hesitate') { o.state = 'wait'; o.reason = ''; } if (!vast(o)) o.mem.job = ''; }
+/** In the middle of a blow, which it carries through. */
+export const striking = (us: Units, o: Person) => !!o.sweep || !!o.act && us.sim.tick - o.act.start < 80;
+/** He has got hold of it and climbs round to its neck: it stops in its tracks and lets go of whatever it was about. */
+export function grabbed(us: Units, u: Person, o: Person) { o.mem.climber = u.id; o.mem.calm = null; if (o.engine) us.quit(o); if (o.cap > 0) us.letGo(o); us.duels.quit(us, o); }
+function climbed(us: Units, o: Person): boolean {
+  const u = us.find(o.mem.climber as string); if (!u || !able(u) || u.mem.step !== 'scale' || u.mem.at !== o.id) { o.mem.climber = null; if (!o.mem.rider) rid(us, o); return false; }
+  us.root(o); o.goal = o.face = null; o.path = []; us.note(o, 'hesitate', `${us.name(u)} is climbing on it`); if (striking(us, o)) return false; if (!o.mem.calm) { o.mem.calm = 1; us.sim.emit('grab', u.id, `${label(u.id)} got hold of ${us.name(o)}`, us.at(u), { other: o.id }); } o.act = undefined; if (!vast(o)) o.pose = o.poseT = 0; return true;
+}
 /** Everything it can do with him up there: turn on the spot and try to get at him. True while that keeps it busy. */
 export function ridden(us: Units, o: Person): boolean {
-  if (!o.mem.rider) return false; const u = us.find(o.mem.rider as string); if (!u || !able(u) || u.mem.step !== 'cling' || u.mem.at !== o.id) { rid(us, o); return false; }
+  if (o.mem.climber && !o.mem.rider) return climbed(us, o); if (!o.mem.rider) return false; const u = us.find(o.mem.rider as string); if (!u || !able(u) || u.mem.step !== 'cling' || u.mem.at !== o.id) { rid(us, o); return false; }
   const n = us.sim.tick - Number(o.mem.rode); us.root(o); o.goal = o.face = null; o.path = []; o.sweep = undefined; us.note(o, 'hesitate', `Trying to get ${us.name(u)} off its back`);
   o.yaw = wrap(Number(o.mem.set) + turned(n, o.b.slot) * NECK[o.type]!.turn); if (o.act && us.sim.tick - o.act.start < 80) return false; o.act = undefined; o.pose = o.poseT = 0; return true;
 }
