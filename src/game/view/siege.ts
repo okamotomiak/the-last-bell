@@ -239,7 +239,7 @@ export class SiegeBatch extends Batch {
       this.type === 'trebuchet' ? swingAt(r, head.idx, b.id, t, track[8] % 2) : undefined);
     const falling: Fragment[] = [];
     for (const [i, part] of this.segments.entries()) {
-      if (gone ? !!(part.bit & previous) : !(part.bit & bit)) continue;
+      if ((gone ? !!(part.bit & previous) : !(part.bit & bit)) || (part.label === 'raid' && b.side !== 'raid')) continue; // only the raiders nail boards to the front of their volley cart
       const primary = ['arm', 'log', 'bridge', 'tip'].includes(part.label);
       const delay = primary
         ? 0
@@ -273,7 +273,7 @@ export class SiegeBatch extends Batch {
     const rig = this.matrices;
     articulate(this.type, rig, root, w, travel, stop, landing,
       this.type === 'trebuchet' && head ? swingAt(head.r, head.idx, head.body.id, head.tick, w) : undefined);
-    for (const s of this.segments) if (dead || s.bit & lost) rig.get(s.label)!.copy(none);
+    for (const s of this.segments) if (dead || s.bit & lost || (s.label === 'raid' && head?.body.side !== 'raid')) rig.get(s.label)!.copy(none);
     if (head) {
       const { r, idx, body, tick } = head;
       if (this.record !== r) {

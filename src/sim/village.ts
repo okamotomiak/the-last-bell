@@ -61,7 +61,7 @@ export const IDEAS: Idea[] = [
   { id: 'rocks', name: 'Rock piles', branch: 'Engines', needs: [], price: { stone: 30 }, secs: 20, gives: ['rocks'], line: 'Guards tip rocks on whoever stands below.' },
   { id: 'ballista', name: 'Ballista', branch: 'Engines', needs: ['rocks'], price: { wood: 80, stone: 40 }, secs: 50, gives: ['ballista'], line: 'Flat bolts for engines and crowds.' },
   { id: 'mangonel', name: 'Mangonel', branch: 'Engines', needs: ['ballista'], price: { wood: 120, stone: 90 }, secs: 60, gives: ['mangonel'], line: 'Throws stones back at their engines.' },
-  { id: 'volley', name: 'Volley cart', branch: 'Engines', needs: ['ballista'], price: { wood: 140, stone: 60 }, secs: 60, gives: ['volley'], line: 'Ten crossbows on wheels that shoot together into a crowd.' },
+  { id: 'volley', name: 'Volley cart', branch: 'Engines', needs: ['ballista'], price: { wood: 140, stone: 60 }, secs: 60, gives: ['volley'], line: 'Ten crossbows on wheels. One volley stops a charge.' },
   { id: 'masons', name: 'Masons', branch: 'Soldiers', needs: [], price: { food: 35 }, secs: 25, gives: ['mason'], line: 'They retie joints, shore up walls and put out fires by themselves.' },
   { id: 'fletching', name: 'Better arrows', branch: 'Soldiers', needs: [], price: { wood: 50, food: 25 }, secs: 35, line: 'Archers shoot a quarter faster.' },
   { id: 'crossbows', name: 'Crossbows', branch: 'Soldiers', needs: ['fletching'], price: { wood: 80, stone: 40, food: 40 }, secs: 50, gives: ['crossbow'], line: 'Bolts that go through shields.' },
@@ -138,7 +138,7 @@ const POOL: Pick<RaiderType>[] = [
   { k: 'footman', from: from('footman'), w: 5, max: () => MIXED_WAVE_LIMIT }, { k: 'axeman', from: from('axeman'), w: 2.5, max: n => 1 + n / 3 + Math.max(0, n - 20) * .65 }, { k: 'shield', from: from('shield'), w: 2, max: n => n / 2.5 + Math.max(0, n - 20) * .8 }, { k: 'torch', from: from('torch'), w: 1.6, max: n => 1 + n / 5 },
   { k: 'bowman', from: from('bowman'), w: 2, max: n => n / 2.5 }, { k: 'ladder', from: from('ladder'), w: 1.6, max: n => n / 3 }, { k: 'captain', from: from('captain'), w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 },
 ];
-const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: from('catapult'), w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: from('ram'), w: 2, max: () => 1 }, { k: 'ballista', from: from('ballista'), w: 2, max: n => n / 9 }, { k: 'trebuchet', from: from('trebuchet'), w: 2, max: n => n / 12 }, { k: 'tower', from: from('tower'), w: 2, max: n => n / 12 }];
+const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: from('catapult'), w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: from('ram'), w: 2, max: () => 1 }, { k: 'ballista', from: from('ballista'), w: 2, max: n => n / 9 }, { k: 'volley', from: from('volley'), w: 1.5, max: n => n / 12 }, { k: 'trebuchet', from: from('trebuchet'), w: 2, max: n => n / 12 }, { k: 'tower', from: from('tower'), w: 2, max: n => n / 12 }];
 /** Every fifth wave is a large one. */
 export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic', intel?: Intel, castle?: Castle, merciless = false): Wave {
   let i = 0;
@@ -230,6 +230,7 @@ export interface Village {
   scars?: Scar[];
   /** when each kind of help can be sent for again, on the clock of `time` */ called?: Partial<Record<Call, number>>;
   /** goods are carried to a stockpile. Missing in sieges from before there was one */ piles?: true;
+  /** begun again at the wave that was lost, so it never counts as a best */ practice?: true;
   /** who was in the yard when it was saved */
   raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number; lost?: number }[];
   /** highest number used so far for each kind, so names never repeat */
@@ -254,6 +255,12 @@ export interface Ledger extends Village {
 }
 export const START: Record<Level, Stock> = { easy: { wood: 210, stone: 50, food: 80 }, normal: { wood: 170, stone: 35, food: 60 }, hard: { wood: 140, stone: 25, food: 45 } };
 export const FIRST = 95;
+/** Seconds before the raid that a siege tried again starts with. */
+export const BREATH = 20;
+/** A siege as it stood when a raid set out, with a moment to look around. The clock goes back as far, so trying again never adds to the time held. */
+export const rewound = <T extends { village: Village }>(l: T): T => ({ ...l, village: { ...l.village, next: BREATH, time: Math.max(0, l.village.time - BREATH) } });
+/** The same for a later wave, to practice it. Whoever was left of the raid before is gone, so that no siege starts again already lost. */
+export const practiced = <T extends { village: Village }>(l: T): T => { const { waiting: _, zombieReserve: __, ...v } = l.village; return rewound({ ...l, village: { ...v, raid: [], machines: [], practice: true as const } }); };
 export function newVillage(level: Level, seed: number, army: Army = 'classic', merciless = false, map?: LongMap): { village: Village; blueprint: Blueprint } {
   const ground = readLongMap(map);
   const man = (n: number, x: number, z: number): Unit => ({ id: `villager-${n}`, kind: 'villager', x, y: 0, z, yaw: 0 }), at = (kind: BuildingKind, x: number, z: number, yaw: number): Piece => ({ id: `${kind}-1`, kind, x, y: SPEC[kind].size[1] / 2, z, yaw });
@@ -338,5 +345,5 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   if (bodies > RAID_LIMIT) throw new Error('Too many active raiders.');
   const waiting = Array.isArray(v.waiting) ? v.waiting.filter(w => w && Object.hasOwn(RAID, w.type) && num(w.tough))
     .slice(0, Math.max(1200, MIXED_WAVE_LIMIT * v.wave)) : undefined;
-  return { village: { ...v, map, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, map, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), practice: v.practice === true ? true : undefined, scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
 }

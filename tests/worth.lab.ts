@@ -5,7 +5,7 @@ import { appendFileSync } from 'node:fs';
 const { PLANS, shop } = await import('./survival.lab.ts'), S = await import('../src/sim/survival.ts'), A = await import('../src/sim/armies.ts'), { run } = await import('./lab.ts');
 const part = +process.argv[2], out = process.argv[3];
 const guards = Array.from({ length: 9 }, (_, i) => ({ unit: ['guard', -3 + i * .8, -3 - (i % 2)] }));
-const plans = { timber: PLANS.timber, stone: PLANS.stone, mixed: PLANS.mixed, field: PLANS.field, guards }, K = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'batSwarm', 'sapper', 'stealthGrappler', 'mountedArcher', 'orc', 'warg', 'troll', 'powderGoblin', 'harpy', 'necromancer', 'siegeGiant', 'wyvern', 'ram', 'tower', 'trebuchet', 'catapult', 'ballista'];
+const plans = { timber: PLANS.timber, stone: PLANS.stone, mixed: PLANS.mixed, field: PLANS.field, guards }, K = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'batSwarm', 'sapper', 'stealthGrappler', 'mountedArcher', 'orc', 'warg', 'troll', 'powderGoblin', 'harpy', 'necromancer', 'siegeGiant', 'wyvern', 'ram', 'tower', 'trebuchet', 'catapult', 'ballista', 'volley'];
 const jobs = []; for (const seed of (process.env.SEEDS ?? '1,2').split(',').map(Number)) for (const plan in plans) for (const k of K) jobs.push([seed, plan, k]);
 const base = {};
 for (let j = part; j < jobs.length; j += 3) {

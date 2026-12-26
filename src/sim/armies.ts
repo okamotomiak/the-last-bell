@@ -36,12 +36,12 @@ export function bodyCost(type: RaiderType) {
 export const dornaksIn = (n: number) => n < 9 || n % 3 ? 0 : n < 24 ? 1 : 2;
 export const bearsIn = (n: number) => n < 4 ? 0 : Math.min(5, 1 + Math.floor((n - 4) / 3));
 export const MACHINE_COST = {
-  ballista: 18, ram: 20, catapult: 24, tower: 32, trebuchet: 38,
+  ballista: 18, ram: 20, volley: 24, catapult: 24, tower: 32, trebuchet: 38,
 } as const satisfies Record<Machine, number>;
 
 // Survival fields a second ballista hand. Crew are paid exactly once.
 export function crewFor(type: Machine, village: boolean) {
-  return !village && type === 'ballista' ? 2 : HANDS[type];
+  return !village && (type === 'ballista' || type === 'volley') ? 2 : HANDS[type];
 }
 export function engineCost(type: Machine, village: boolean) {
   return MACHINE_COST[type] + crewFor(type, village) * TROOP_COST.crew;
@@ -68,7 +68,7 @@ export const LAST_WAVE = 15;
  *  Footmen come alone first. After that a wave brings at most one new kind of fighter, and one new engine or beast beside it. Both have met everybody by wave 14. Survival ends with the finale one wave later. */
 export const ARRIVES: Record<'classic' | 'fantasy', Partial<Record<RaiderType | Machine, readonly [survival: number, long: number]>>> = {
   classic: { footman: [1, 1], shield: [2, 4], catapult: [2, 7], axeman: [3, 2], torch: [Infinity, 3], ladder: [4, 6], bowman: [5, 5], ballista: [5, 11], ram: [6, 10], captain: [7, 8], sapper: [8, 10],
-    dornak: [9, 9], trebuchet: [10, 13], stealthGrappler: [11, 11], mountedArcher: [12, 12], batSwarm: [13, 7], tower: [14, 14] },
+    dornak: [9, 9], trebuchet: [10, 13], stealthGrappler: [11, 11], volley: [11, 12], mountedArcher: [12, 12], batSwarm: [13, 7], tower: [14, 14] },
   fantasy: { footman: [1, 1], orc: [2, 2], warg: [3, 3], bowman: [4, 4], shield: [5, 5], troll: [6, 6], powderGoblin: [7, 7], harpy: [8, 9], golem: [9, 8], necromancer: [10, 10], siegeGiant: [12, 12], wyvern: [14, 14] },
 };
 export const arrives = (army: 'classic' | 'fantasy', k: RaiderType | Machine, village: boolean) => ARRIVES[army][k]?.[Number(village)] ?? Infinity;
@@ -77,7 +77,7 @@ export const newcomers = (army: Army, n: number, village: boolean): (RaiderType 
   : (Object.keys(ARRIVES[army]) as (RaiderType | Machine)[]).filter(k => arrives(army, k, village) === n);
 
 const NEW: Partial<Record<RaiderType | Machine, string>> = { shield: 'shield bearers', catapult: 'catapults', axeman: 'axemen', torch: 'torchbearers', ladder: 'ladder carriers', ballista: 'ballistas', bowman: 'bowmen', ram: 'rams', captain: 'a captain', sapper: 'sappers',
-  stealthGrappler: 'grapplers', trebuchet: 'trebuchets', mountedArcher: 'mounted archers', tower: 'siege towers', dornak: 'a Dornak', batSwarm: 'bats', orc: 'orcs', warg: 'wargs', troll: 'trolls', powderGoblin: 'powder goblins', golem: 'a forest golem',
+  stealthGrappler: 'grapplers', trebuchet: 'trebuchets', mountedArcher: 'mounted archers', tower: 'siege towers', volley: 'volley carts', dornak: 'a Dornak', batSwarm: 'bats', orc: 'orcs', warg: 'wargs', troll: 'trolls', powderGoblin: 'powder goblins', golem: 'a forest golem',
   harpy: 'harpies', necromancer: 'a necromancer', siegeGiant: 'siege giants', wyvern: 'a wyvern', zombear: 'zombie bears' };
 /** For the player: who joins the raiders in wave `n`, or nothing. */
 export function joining(army: Army, n: number, village: boolean) {

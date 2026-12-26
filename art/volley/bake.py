@@ -84,9 +84,12 @@ ph = M('ADD', M('MULTIPLY', gx, 3.), M('MULTIPLY', gz, M('DIVIDE', 1.05*2*pi, M(
 rop = mix(ramp(st, .0, .55), (.13, .085, .042), C); rop = mix(M('MULTIPLY', M('SUBTRACT', fz, .35), .9), rop, (.50, .39, .25))
 pale = mix(ramp(noise(G, (260., 260., 40.), 2.), .3, .7), C, (.36, .32, .26))
 steelish = is_(IRON); col = mix(is_(IRON), wood, iro); col = mix(is_(ROPE), col, rop); col = mix(is_(PALE), col, pale)
+fur = noise(G, (70., 16., 70.), 5., .7); hide = mix(ramp(fur, .3, .72), VM('MULTIPLY', C, (.42, .40, .38)), VM('MULTIPLY', C, (1.55, 1.5, 1.45))); hide = mix(M('MULTIPLY', ramp(noise(G, (5., 5., 5.), 3.), .50, .66), .7), hide, VM('ADD', VM('MULTIPLY', C, (.6, .6, .6)), (.10, .085, .065))); col = mix(is_(HIDE), col, hide)
+weave = M('MULTIPLY', M('SINE', M('MULTIPLY', gx, 900.)), M('SINE', M('MULTIPLY', gy, 900.))); stain = noise(G, (7., 4., 7.), 4.); cloth = mix(ramp(stain, .35, .7), C, VM('MULTIPLY', C, (.38, .42, .5))); cloth = mix(M('ADD', .5, M('MULTIPLY', weave, .18)), VM('MULTIPLY', cloth, (.72, .72, .72)), VM('MULTIPLY', cloth, (1.3, 1.3, 1.3))); col = mix(is_(CLOTH), col, cloth)
 dirt = M('MULTIPLY', M('SUBTRACT', 1., ramp(crev, .25, .85)), .72); col = mix(dirt, col, (.028, .020, .014))
 rough = M('ADD', M('MULTIPLY', is_(IRON), M('ADD', -.36, M('MULTIPLY', spot, .3))), .86); rough = M('SUBTRACT', rough, M('MULTIPLY', M('MULTIPLY', edge, is_(IRON)), .12)); metal = M('MULTIPLY', is_(IRON), M('SUBTRACT', .85, M('MULTIPLY', ramp(spot, .53, .74), .6)))
 hgt = M('ADD', M('MULTIPLY', M('SUBTRACT', M('ADD', M('MULTIPLY', fib, .35), M('MULTIPLY', M('ADD', fib2, lum(oak)), .6)), crack), .0016), 0.); hgt = M('MULTIPLY', hgt, M('COMPARE', K, 0., .1)); hgt = M('ADD', hgt, M('MULTIPLY', is_(IRON), M('MULTIPLY', M('ADD', spot, noise(TC, (90., 90., 90.), 3.)), .0011))); hgt = M('ADD', hgt, M('MULTIPLY', is_(ROPE), M('MULTIPLY', st, .0022)))
+hgt = M('ADD', hgt, M('MULTIPLY', is_(HIDE), M('MULTIPLY', fur, .006))); hgt = M('ADD', hgt, M('MULTIPLY', is_(CLOTH), M('MULTIPLY', weave, .0006)))
 bump = nd('Bump'); bump.inputs['Strength'].default_value = 1; bump.inputs['Distance'].default_value = 1; L.new(hgt, bump.inputs['Height']); L.new(bv.outputs[0], bump.inputs['Normal'])
 em = nd('Emission'); df = nd('BsdfDiffuse'); L.new(bump.outputs[0], df.inputs['Normal']); out = nd('OutputMaterial'); orm = nd('CombineColor'); L.new(ao, orm.inputs[0]); L.new(rough, orm.inputs[1]); L.new(metal, orm.inputs[2])
 im = nd('TexImage'); me.materials.append(mt); B.data.materials.append(bpy.data.materials.new('plain')); N.active = im

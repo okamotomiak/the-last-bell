@@ -24,6 +24,7 @@ export interface SurvivalState {
   /** the ground it is fought on, the old yard when left out */ map?: SurvivalMap;
   /** the castle as the scouts saw it when the last wave ended */ scouted?: Castle;
   /** the commander holds nothing back */ merciless?: true;
+  /** begun again at the wave that was lost, so it never counts as a best */ practice?: true;
   version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; stones: number; blueprint: Blueprint;
   score: number; best: number; over: boolean; won: boolean;
   history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; bearsDown?: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number }[];
@@ -77,10 +78,10 @@ const waves: Wave[] = [
     weather: { sky: 'night', rain: 0.9, wind: [-3, 2] }, warning: 'Sappers go for the foot of your walls. Night rain makes stone slippery and cuts bow range.' },
   { people: { footman: 8, axeman: 7, ladder: 5, bowman: 5, shield: 8, captain: 2 }, engines: ['catapult', 'ballista', 'catapult'], warning: 'Heavy stones will fly all day.' },
   { people: { footman: 8, axeman: 9, shield: 10, captain: 2, ladder: 6 }, engines: ['catapult', 'trebuchet', 'catapult'], warning: 'The first trebuchet arrives. It throws heavy stones from behind the camp.' },
-  { people: { shield: 10, bowman: 8, footman: 5, axeman: 8, captain: 2 }, engines: ['ram', 'ballista', 'catapult'], warning: 'Grapplers climb where nobody is looking. Keep eyes on every wall.' },
+  { people: { shield: 10, bowman: 8, footman: 5, axeman: 8, captain: 2 }, engines: ['ram', 'volley', 'catapult'], warning: 'Grapplers climb where nobody is looking, and a volley cart knocks people off their feet ten bolts at a time.' },
   { people: { footman: 8, axeman: 7, ladder: 5, bowman: 5, shield: 8, captain: 2 }, engines: ['catapult', 'trebuchet', 'catapult'],
     weather: { sky: 'dusk', rain: 0, wind: [7, -4] }, warning: 'Heavy stones will fly all evening, and dry winds carry fire across timber.' },
-  { people: { shield: 8, bowman: 8, footman: 6, axeman: 6, captain: 2 }, engines: ['ballista', 'ram', 'trebuchet', 'catapult'], warning: 'Bats go for your people while the engines work on your walls.' },
+  { people: { shield: 8, bowman: 8, footman: 6, axeman: 6, captain: 2 }, engines: ['volley', 'ram', 'trebuchet', 'catapult'], warning: 'Bats go for your people while the engines work on your walls.' },
   { people: { shield: 10, bowman: 8, footman: 5, axeman: 8, captain: 2 }, engines: ['tower', 'ballista', 'catapult'], warning: 'A siege tower can drop a ramp onto your wall.' },
   // The finale: nobody new, everything at once.
   { people: { shield: 8, captain: 2, axeman: 5, ladder: 4, bowman: 4, footman: 4 }, engines: ['tower', 'ram', 'tower', 'trebuchet', 'trebuchet'],
@@ -88,14 +89,14 @@ const waves: Wave[] = [
 ];
 /** Someone the player has not met comes in this wave, or the weather is the story. */
 const lesson = (n: number) => n >= LAST_WAVE || newcomers('classic', n, false).length > 0;
-const machineHP: Record<Engine, number> = { ram: 12, tower: 16, trebuchet: 12, ballista: 6, catapult: 8 };
+const machineHP: Record<Engine, number> = { ram: 12, tower: 16, trebuchet: 12, ballista: 6, catapult: 8, volley: 6 };
 
 // The opening orders above are mix weights. Spend the same allowance as
 // any other army on the specified machines, then the preferred formation.
 function classic(s: SurvivalState, w: Wave) {
   const raid = new RaidBudget(s.wave, s.difficulty, false);
   const omit = s.difficulty === 'easy' && w.engines.length > 2
-    ? w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista') : -1;
+    ? w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista' || k === 'volley') : -1;
   const usual = w.engines.filter((_, i) => i !== omit);
   if (s.scouted || s.intel) {
     const { special, debut } = specialists('classic', s.wave, false), here = (k: Asset) => s.wave >= arrives('classic', k as Troop, false);
@@ -157,7 +158,7 @@ export function deployment(types: Engine[], s: SurvivalState): EngineSpec[] {
     const id = type + '-' + n; ids.add(id);
     return { type, id, x, z: far ? camp + 6 : buildFront + (rolling ? 3 : 4.2), t: i * 1.5,
       crew: crewFor(type, false), hp: machineHP[type],
-      aim: type === 'ram' ? 'gate' : type === 'ballista' ? 'unit' : far ? 'high' : 'wall' };
+      aim: type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : far ? 'high' : 'wall' };
   });
 }
 
@@ -594,6 +595,6 @@ export function parseSurvival(raw: unknown): SurvivalState {
   const r = s.rival, rival: Rival | undefined = r && whole(r.n, 1e5) && r.n ? { n: r.n, ...((r.side === 'left' || r.side === 'right') && { side: r.side }), ...(typeof r.by === 'string' && /^(arrows|blades|traps|walls)$/.test(r.by) && { by: r.by }) } : undefined;
   const scouted = readCastle(s.scouted);
   const calls = s.calls && typeof s.calls === 'object' ? Object.fromEntries((Object.keys(CALLS) as Call[]).filter(k => s.calls![k] === 1).map(k => [k, 1])) as SurvivalState['calls'] : undefined;
-  return { ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ...(scouted && {scouted}), ...(s.merciless === true && {merciless:true as const}), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), ...(map && {map}), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
+  return { ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ...(scouted && {scouted}), ...(s.merciless === true && {merciless:true as const}), ...(s.practice === true && {practice:true as const}), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), ...(map && {map}), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
     best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing, ...readBroken(s.broken, bp, scenario) };
 }

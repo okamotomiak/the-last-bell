@@ -379,7 +379,7 @@ export class EngineArt {
     if (!fitted && this.f[type]) this.f[type].put(base);
     if (type === 'volley') { // the wheels turn against each other as the cart is slewed round
       this.volley(fitted ? pack : undefined, base, w, lost, { distance: 0, yaw: turn }, head);
-      if (home) { const P = CART.flag; this.line(at(A, base, P[0], 1.2, P[1]), at(B, base, P[0], 2.75, P[1]), .015); A.setFromMatrixPosition(joint(n, base, P[0], 2.6, P[1])); n.makeRotationY(windYaw).setPosition(A); pen.tint(team); p.flag.put(n); }
+      { const P = CART.flag; this.line(at(A, base, P[0], 1.2, P[1]), at(B, base, P[0], 2.75, P[1]), .015); A.setFromMatrixPosition(joint(n, base, P[0], 2.6, P[1])); n.makeRotationY(windYaw).setPosition(A); pen.tint(team); p.flag.put(n); }
       return true;
     }
     const flag = (x: number, y: number, z: number, k = 1) => { A.setFromMatrixPosition(joint(n, base, x, y, z)); n.makeRotationY(windYaw).scale(SC.set(k, k, k)).setPosition(A); pen.tint(team); p.flag.put(n); };

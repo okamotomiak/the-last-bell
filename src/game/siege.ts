@@ -19,7 +19,7 @@ import { SCENARIOS, banked } from '../sim/scenarios.ts';
 // the occupied groups only, so a lone knight arrives at the opening bell.
 const original: Fighter[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'golem', 'dornak', 'zombear'];
 export const TROOPS = [...original, ...FIGHTERS.filter(t => !original.includes(t))];
-export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower'] as const;
+export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower', 'volley'] as const;
 export const SHAPES = ['open', 'mouth', 'stair', 'custom'] as const;
 export const SKIES = ['dawn', 'day', 'dusk', 'night', 'storm'] as const;
 export type Troop = (typeof TROOPS)[number];
@@ -40,7 +40,7 @@ export interface Siege {
   bell: boolean; duration: number; weather: Weather; stones: Stones | null;
 }
 export const LIMIT = { people: SANDBOX_TEAM_LIMIT, engines: 5, pieces: 400 };
-export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4 };
+export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4, volley: 2 };
 export const SIEGE0: Siege = {
   people: Object.fromEntries(TROOPS.map(t => [t, t === 'footman' ? 8 : 0])) as Siege['people'], waves: 1, gap: 12,
   engines: [{ type: 'catapult', at: 0 }], shape: 'open', rocks: [], moat: false, large: false, bell: false, duration: 60,
@@ -68,7 +68,7 @@ export function defenseCost(bp: Blueprint) {
 
 const stair: Box[] = [0, 1, 2].map(i => ({ c: [0, 0.15 * (i + 1), -4.25 - i * 0.9], h: [2.7, 0.15 * (i + 1), 4.45] }));
 /** Rams and towers, throwers beside them, trebuchets behind. */
-const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, catapult: 1, ballista: 1, trebuchet: 2 };
+const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, catapult: 1, ballista: 1, volley: 1, trebuchet: 2 };
 const largeYard = { x0: -14, x1: 14, z0: -11, z1: 18 };
 const BIG = {
   yard: largeYard,
@@ -88,7 +88,7 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
   const engines = x.engines.map((e, i): EngineSpec => {
     const row = ROW[e.type], at = [e.at, 0, -1, 1].find(k => !used.has(`${row}|${k}`)) ?? e.at; used.add(`${row}|${at}`);
     let n = 1; while (ids.has(`${e.type}-${n}`)) n++; ids.add(`${e.type}-${n}`);
-    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row], t: i * 1.5, crew: CREW[e.type], aim: e.type === 'ram' ? 'gate' : e.type === 'ballista' ? 'unit' : e.type === 'trebuchet' ? 'high' : 'wall' };
+    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row], t: i * 1.5, crew: CREW[e.type], aim: e.type === 'ram' ? 'gate' : e.type === 'ballista' || e.type === 'volley' ? 'unit' : e.type === 'trebuchet' ? 'high' : 'wall' };
   });
   const active = TROOPS.filter(t => x.people[t] > 0);
   const order = active.some(t => !original.includes(t)) ? active : original;

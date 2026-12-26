@@ -7,8 +7,9 @@ import { SCENARIOS } from './yards.ts';
 import { KINDS, type Blueprint, type RaiderType, type Scenario } from '../src/sim/model.ts';
 import type { SimEvent } from '../src/sim/sim.ts';
 import { KIT } from '../src/sim/engine-throw.ts';
-import { FAN, order } from '../src/sim/volley.ts';
+import { FAN, HOLD, order } from '../src/sim/volley.ts';
 import { volleyState, type Bow } from '../src/game/view/volley.ts';
+import { fateOf } from '../src/game/view/gore.ts';
 import type { Playhead } from '../src/game/view/siege.ts';
 
 const empty = D('sandbox', []), K = KIT.volley!;
@@ -40,8 +41,32 @@ test('bolts go through the shields of a block', () => {
   let n = 0; for (let seed = 1; seed <= 3; seed++) n += hits(run({ ...cart(), seed }, field('shield', 8), {}, undefined, 14).events).length; assert.ok(n >= 4, `${n} bolts got through`);
 });
 
+test('the crew holds its bolts until a crowd is close', () => {
+  let near = Infinity; const r = run(cart(), field('footman', 12), {}, sim => { if (near < Infinity || !(sim.shots as unknown as { live: { by: string }[] }).live.some(s => s.by === 'volley-1')) return; near = Math.min(...sim.units.list.filter(u => u.side === 'raid').map(u => Math.hypot(u.x, u.z + 3))); }, 14);
+  assert.ok(shots(r.events).length, 'it shot'); assert.ok(near <= HOLD.near, `the nearest was ${near.toFixed(1)} m away`);
+});
+
+test('whoever is struck goes down and those around them duck, but not a troll', () => {
+  let down = 0, low = 0; const see = (type: RaiderType, n: number) => { down = low = 0; run(cart(), field(type, n), {}, sim => { const L = sim.units.list.filter(u => u.side === 'raid'); down = Math.max(down, L.filter(u => u.hp > 0 && Number(u.mem.stunned ?? 0) > sim.tick).length); low = Math.max(low, L.filter(u => u.hp > 0 && u.resolve?.reaction?.kind === 'hesitate').length); }, 14); };
+  see('footman', 14); assert.ok(down >= 2, `${down} on the ground`); assert.ok(low >= 2, `${low} ducked`); see('troll', 2); assert.equal(down, 0);
+});
+
+test('the raiders bring one too: it finds people, shoots them down and leaves its own alone', () => {
+  let hurt = 0, own = 0, down = 0; const line = [-1.5, -.5, .5, 1.5].map((x, i) => ({ id: `home-${i + 1}`, kind: x < 0 ? 'archer' : 'guard', x, y: 0, z: -3, yaw: 0 })) as Blueprint['units'];
+  for (let seed = 1; seed <= 3; seed++) {
+    const r = run({ ...empty, seed, units: line }, field('footman', 6, { entry: { x0: -4, x1: 4, z0: 3, z1: 6 }, engines: [{ id: 'cart-1', type: 'volley', x: 0, z: 14, crew: 2, aim: 'unit' }] }), {}, sim => { down = Math.max(down, sim.units.list.filter(u => u.side === 'home' && u.hp > 0 && Number(u.mem.stunned ?? 0) > sim.tick).length); }, 14);
+    for (const e of r.events) if ((e.type === 'hurt' || e.type === 'down') && e.other === 'cart-1') { if (/^home/.test(e.id)) hurt++; else own++; }
+  }
+  assert.ok(hurt >= 3, `${hurt} bolts struck the castle's people`); assert.ok(down >= 1); assert.ok(own <= hurt, `${own} struck its own`);
+});
+
+test('its small bolts tear nobody in half, as those of a ballista do', () => {
+  const halves = (type: 'ballista' | 'volley') => { let n = 0; for (let key = 0; key < 200; key++) if (fateOf({ tick: 60, part: 'body', how: 'bolt', yaw: 0 }, { kind: 'engine', type }, 'Hit by a crossbow bolt', 'axeman', key).half) n++; return n; };
+  assert.equal(halves('volley'), 0); assert.ok(halves('ballista') > 60);
+});
+
 test('drawn, loaded, let off in turn, and wound again', () => {
-  const at = (w: number, tick: number, fired?: number) => { const bows: Bow[] = [], ev = fired === undefined ? [] : [{ type: 'fired', id: 'volley-1', tick: fired }]; const lever = volleyState(w, { idx: { impacts: new Map([['volley-1', ev]]) }, body: { id: 'volley-1' }, tick } as unknown as Playhead, bows); return { bows, lever }; };
+  const at = (w: number, tick: number, fired?: number) => { const bows: Bow[] = [], ev = fired === undefined ? [] : [{ type: 'fired', id: 'volley-1', tick: fired, power: FAN.bows }]; const lever = volleyState(w, { idx: { impacts: new Map([['volley-1', ev]]) }, body: { id: 'volley-1', side: 'home' }, tick } as unknown as Playhead, bows); return { bows, lever }; };
   const all = (b: Bow[], draw: number, loaded: number) => assert.ok(b.length === FAN.bows && b.every(x => Math.abs(x.draw - draw) < .01 && Math.abs(x.loaded - loaded) < .01), JSON.stringify(b));
   all(at(1, 100).bows, 1, 1); all(at(0, 100).bows, 0, 0);
   const mid = at(0, 100 + FAN.gap * 5 + 1, 100); assert.ok(mid.lever < -.3, 'the lever is down');

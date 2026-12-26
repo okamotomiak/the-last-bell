@@ -91,6 +91,7 @@ async function cart(art) {
   for (let i = 0; i < position.count; i++) {
     const { label, bit } = groups[bone.getX(i)], to = at[label];
     regions.push(bit ? 1 : 0);
+    if (label === 'raid') position.setXYZ(i, 0, 0.6, 0); // the raiders' boards are not on the castle's cart
     if (to) { v.fromBufferAttribute(position, i); position.setXYZ(i, v.x + to[0], v.y + to[1], v.z + to[2]); }
   }
   // the last cord is the pole of the pennant, which has no place on the plate

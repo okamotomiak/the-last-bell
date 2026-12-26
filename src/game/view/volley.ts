@@ -8,7 +8,7 @@ import { COL, type Kit } from './shapes.ts';
 /** Places on the cart in metres above the ground and ahead of its middle, the same as in art/volley/cart.py. */
 export const CART = {
   wheel: [.86, .56, .44], axle: [.885, -.76], lever: [.0275, 1.055, -.448], /** the windlass goes round this far for one winding, in radians */ turns: 13.8,
-  x: [-.84, -.42, 0, .42, .84], /** upper row, lower row */ seat: [1.852, 1.387], z: .38, pitch: 14 * Math.PI / 180,
+  x: [-.84, -.42, 0, .42, .84], /** upper row, lower row */ seat: [1.852, 1.387], z: .38, /** level, because the bolts leave level */ pitch: 0,
   /** where the bow sits on the stock, where the nut is, and how wide the bow is */ long: [.47, .164, 1.24], short: [.19, -.116, 1.06],
   /** angle of a limb slack and drawn, its tip, and the string behind the bow slack and drawn */ bend: [0, .245], tip: [.299, -.056], string: [-.091, -.306],
   /** share of the work that is winding. Then the bolts go in */ wound: .74, flag: [-.975, .38],
@@ -21,7 +21,7 @@ const place = order.map((_, k) => order.indexOf(k)), PULL = 14;
 export function volleyState(w: number, head: Pick<Playhead, 'idx' | 'body' | 'tick'> | undefined, out: Bow[]): number {
   const drawn = clamp(w / CART.wound); let since = Infinity, lever = 0;
   if (head) for (const e of head.idx.impacts.get(head.body.id) ?? []) {
-    if (e.type !== 'fired') continue; const age = head.tick - e.tick; if (age < -PULL) break;
+    if (e.type !== (head.body.side === 'raid' ? 'impact' : 'fired') || e.power !== FAN.bows) continue; const age = head.tick - e.tick; if (age < -PULL) break;
     since = age; lever = -.42 * ease((age + PULL) / PULL) * (1 - ease((age - 55) / 25));
   }
   for (let k = 0; k < FAN.bows; k++) {
