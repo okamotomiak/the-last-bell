@@ -9,12 +9,13 @@ import { footing } from './air.ts';
 import { LIMBS, lost, type Limb } from './wounds.ts';
 import { heart, lies, vast } from './golem.ts';
 import { land, lift, unseen } from './irregulars.ts';
+import { bare, chop, GOES, latch, nape, NECK, ROUND, throws, unlatch } from './neck.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What the recording shows him doing. The codes are free ones that mean something else on other people. */
-export const REEL = { aim: ANIM.crank, fly: ANIM.leap, smash: ANIM.sweep, flip: ANIM.vault, alight: ANIM.work } as const;
+export const REEL = { aim: ANIM.crank, fly: ANIM.leap, smash: ANIM.sweep, flip: ANIM.vault, alight: ANIM.work, /** coming down behind a neck and hooking on */ latch: ANIM.roof, /** one round up there, see ROUND in neck.ts */ cling: ANIM.pull } as const;
 /** Ticks each move takes, those of his clips. Both axes land at `HIT` of the smash. */
-export const REELS = { aim: 33, smash: 60, flip: 57, alight: 54 } as const;
+export const REELS = { aim: 33, smash: 60, flip: 57, alight: 54, latch: 36, /** ROUND.all in neck.ts, which cannot be asked while these files are still loading each other */ cling: 110 } as const;
 export const HIT = .55;
 /** Metres the cables reach, and how far from his post he goes after something. */
 export const CABLE = { reach: 14, near: 1.6, hop: 17, post: 19, back: 7 } as const;
@@ -92,14 +93,21 @@ function clearing(us: Units, u: Person, from: V3, o: Person | undefined): V3 | n
   return out;
 }
 
+/** Off he goes, whoever or whatever did it. */
+function thrown(us: Units, u: Person, o: Person, how: string, fast = 3.6) {
+  const m = u.mem, why = `${how} by ${us.name(o)}`; if (m.step === 'cling') unlatch(us, u, o, 'thrown'); m.latch = null; begin(us, u, null); m.steam = us.sim.tick + BOILER.full * HZ; if (m.ride) { land(us, u); m.high = us.feet(u); m.drop = us.sim.tick; }
+  us.hurt(u, SWAT.harm, o.id, why, 'blow', undefined, [u.x - o.x, 0, u.z - o.z]); if (u.hp <= 0) return;
+  us.topple(u, why, o.id); u.b.rb.setAngularDamping(3); m.flung = 1; const d = Math.hypot(u.x - o.x, u.z - o.z) || 1; u.b.rb.setLinvel({ x: (u.x - o.x) / d * fast, y: fast / 3, z: (u.z - o.z) / d * fast }, true);
+}
+/** Whether it swats him before he gets there. */
+function swatted(us: Units, u: Person, o: Person) {
+  const facing = Math.cos(wrap(Math.atan2(u.x - o.x, u.z - o.z) - o.yaw)) > .3 && o.mem.job !== 'stagger' && o.mem.job !== 'torn' && o.mem.job !== 'crash';
+  return us.sim.rand(us.sim.tick, u.i + 211) < (facing ? SWAT.front : SWAT.else);
+}
 /** Both axes at once, with all the weight he has gathered. */
 function smash(us: Units, u: Person, o: Person) {
   const S = us.sim, m = u.mem, at = weakness(us, o), dir: V3 = [at[0] - u.x, -.8, at[2] - u.z], how = `Smashed by ${label(u.id)}'s axes`;
-  const facing = Math.cos(wrap(Math.atan2(u.x - o.x, u.z - o.z) - o.yaw)) > .3 && o.mem.job !== 'stagger' && o.mem.job !== 'torn' && o.mem.job !== 'crash';
-  if (S.rand(S.tick, u.i + 211) < (facing ? SWAT.front : SWAT.else)) {
-    us.hurt(u, SWAT.harm, o.id, `Swatted out of the air by ${us.name(o)}`, 'blow', undefined, [u.x - o.x, 0, u.z - o.z]); begin(us, u, null); m.steam = S.tick + BOILER.full * HZ; if (u.hp <= 0) return;
-    us.topple(u, `Swatted out of the air by ${us.name(o)}`, o.id); u.b.rb.setAngularDamping(3); m.flung = 1; const d = Math.hypot(u.x - o.x, u.z - o.z) || 1; u.b.rb.setLinvel({ x: (u.x - o.x) / d * 3.6, y: 1.2, z: (u.z - o.z) / d * 3.6 }, true); return;
-  }
+  if (swatted(us, u, o)) return thrown(us, u, o, 'Swatted out of the air', 3.6);
   S.emit('slam', u.id, `${label(u.id)} smashed into ${us.name(o)}`, at, { power: .42, other: o.id }); m.struck = Number(m.struck ?? 0) + 1;
   if (o.type === 'golem') us.batter(o, WRECK.harm, u.id, how, 'blow', at, dir, WRECK.force, `${u.id}/${m.struck}`);
   else { const limb = S.rand(S.tick, u.i + 223); us.hurt(o, WRECK.harm, u.id, how, 'blow', limb < WRECK.limb ? LIMBS[Math.floor(limb / WRECK.limb * 4)] : undefined, dir, false, WRECK.force); if (o.hp > 0) us.push(o, dir, 2.4, u.id); }
@@ -130,23 +138,28 @@ export function vanguard(us: Units, u: Person): boolean {
   const k = t - Number(m.from ?? t), o = m.at ? us.find(m.at as string) : undefined, there = !!o && able(o) && !o.mem.ride;
   if (m.step === 'aim') {
     m.job = 'own'; us.root(u); const at: V3 = o ? weakness(us, o) : [+m.gx!, +m.gy!, +m.gz!]; u.face = at; u.pose = REEL.aim; u.poseT = Math.min(.99, k / REELS.aim); if (k === Math.round(REELS.aim * HIT)) S.emit('cable', u.id, `${label(u.id)} fired his steam cables`, at, o ? { other: o.id } : {}); if (k < REELS.aim) return true;
-    const a = us.at(u); if (o) { if (!there || far(o, u) > CABLE.reach + 2) { begin(us, u, null); m.steam = t + 1.5 * HZ; return false; } const c = contact(us, u, o, a), turn = Math.sin(wrap(Math.atan2(a[0] - o.x, a[2] - o.z) - o.yaw)) > 0 ? -1 : 1, way = route(us, a, c, turn); if (!way) { begin(us, u, null); m.steam = t + 2 * HZ; return false; } [m.gx, m.gy, m.gz] = c; [m.bulge, m.high] = way; }
+    const a = us.at(u); if (o) { if (!there || far(o, u) > CABLE.reach + 2) { begin(us, u, null); m.steam = t + 1.5 * HZ; return false; } m.latch = goes(us, u, o) ? 1 : null; let c = m.latch ? nape(us, o) : contact(us, u, o, a); const turn = Math.sin(wrap(Math.atan2(a[0] - o.x, a[2] - o.z) - o.yaw)) > 0 ? -1 : 1, first = route(us, a, c, turn); let way = first; if (!way && m.latch) { m.latch = null; c = contact(us, u, o, a); way = route(us, a, c, turn); } if (!way) { begin(us, u, null); m.steam = t + 2 * HZ; return false; } [m.gx, m.gy, m.gz] = c; [m.bulge, m.high] = way; }
     [m.ax, m.ay, m.az] = a; const c: V3 = [+m.gx!, +m.gy!, +m.gz!], long = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]) + Math.abs(+m.bulge!) + Number(m.high); m.take = Math.round(clamp(long / SPEED, .85, 1.7) * HZ);
     lift(u); u.path = []; m.job = 'own'; begin(us, u, 'fly'); us.note(u, 'fight', o ? `Swinging at ${us.name(o)}` : 'Swinging up on the cables'); return true;
   }
   if (m.step === 'fly') {
-    const n = Number(m.take), a: V3 = [+m.ax!, +m.ay!, +m.az!]; if (there && k < n) { const c = contact(us, u, o!, a); m.gx = +m.gx! + (c[0] - +m.gx!) * .18; m.gy = +m.gy! + (c[1] - +m.gy!) * .18; m.gz = +m.gz! + (c[2] - +m.gz!) * .18; }
-    const c: V3 = [+m.gx!, +m.gy!, +m.gz!], s = Math.min(1, k / n), left = n - k, late = Math.round(REELS.smash * HIT); m.job = 'own';
+    const n = Number(m.take), a: V3 = [+m.ax!, +m.ay!, +m.az!]; if (there && k < n) { const c = m.latch ? nape(us, o!) : contact(us, u, o!, a); m.gx = +m.gx! + (c[0] - +m.gx!) * .18; m.gy = +m.gy! + (c[1] - +m.gy!) * .18; m.gz = +m.gz! + (c[2] - +m.gz!) * .18; }
+    const c: V3 = [+m.gx!, +m.gy!, +m.gz!], s = Math.min(1, k / n), left = n - k, late = m.latch ? REELS.latch : Math.round(REELS.smash * HIT); m.job = 'own';
     if (k <= n) hang(u, arc(a, c, +m.bulge!, +m.high!, o ? .5 * s + .5 * s * s : s * (1.5 - .5 * s)));
-    const w = there ? weakness(us, o!) : c, ahead = arc(a, c, +m.bulge!, +m.high!, Math.min(1, s + .15)); if (s < .55) face(u, ahead[0], ahead[2], .14); else face(u, w[0], w[2], .16); u.b.rb.setRotation(qo(yawQ(u.yaw)), true);
+    const w: V3 = !there ? c : m.latch ? [o!.x, c[1], o!.z] : weakness(us, o!), ahead = arc(a, c, +m.bulge!, +m.high!, Math.min(1, s + .15)); if (s < .55) face(u, ahead[0], ahead[2], .14); else face(u, w[0], w[2], .16); u.b.rb.setRotation(qo(yawQ(u.yaw)), true);
     if (!o) { u.pose = REEL.fly; u.poseT = Math.min(.99, s); if (k >= n) touchdown(us, u); return true; }
     if (left > late) { u.pose = REEL.fly; u.poseT = Math.min(.99, k / (n - late)); us.note(u, 'fight', `Swinging at ${us.name(o)}`); }
-    else { u.pose = REEL.smash; u.poseT = clamp((late - left) / REELS.smash, 0, .99); }
+    else { u.pose = m.latch ? REEL.latch : REEL.smash; u.poseT = clamp((late - left) / (m.latch ? REELS.latch : REELS.smash), 0, .99); }
+    if (k >= n && m.latch) { if (there && bare(us, u, o)) { if (swatted(us, u, o)) { thrown(us, u, o, 'Swatted out of the air'); return true; } latch(us, u, o); begin(us, u, 'cling'); } else { m.latch = null; clear(us, u, there ? o : undefined); } return true; }
     if (k === n && there) { smash(us, u, o); if (m.step !== 'fly') return true; }
     if (k < n + 10) return true;
-    const from: V3 = [u.x, u.y, u.z], to = clearing(us, u, from, there ? o : undefined) ?? (footing(us, u, a[0], a[2], a[1] + 1, .3, .6) !== null ? a : null);
-    if (!to) { m.steam = t + BOILER.full * HZ; begin(us, u, null); m.high = us.feet(u); m.drop = t; land(us, u); us.topple(u, 'Found nowhere to come down', null); return true; }
-    [m.ax, m.ay, m.az] = from; [m.gx, m.gy, m.gz] = to; begin(us, u, 'flip'); return true;
+    clear(us, u, there ? o : undefined); return true;
+  }
+  if (m.step === 'cling') {
+    m.job = 'own'; const r = k % ROUND.all; u.pose = REEL.cling; u.poseT = r / ROUND.all; if (!there || lies(o)) { unlatch(us, u, o, 'clear'); clear(us, u, there ? o : undefined); return true; }
+    const p = nape(us, o); hang(u, [u.x + (p[0] - u.x) * .4, u.y + (p[1] - u.y) * .4, u.z + (p[2] - u.z) * .4]); u.yaw = wrap(u.yaw + clamp(wrap(o.yaw - u.yaw), -.2, .2)); u.b.rb.setRotation(qo(yawQ(u.yaw)), true); us.note(u, 'fight', `Hacking at the neck of ${us.name(o)}`);
+    if (r === ROUND.heave && throws(us, u, o)) { thrown(us, u, o, 'Thrown off', 5.4); return true; }
+    if ((ROUND.chops as readonly number[]).includes(r) && chop(us, u, o)) { unlatch(us, u, o, 'done'); clear(us, u, undefined); } return true;
   }
   if (m.step === 'flip') {
     const T = REELS.flip / HZ, s = Math.min(1, k / REELS.flip), g = 11, dy = +m.gy! - +m.ay!, e = s * T; m.job = 'own'; u.pose = REEL.flip; u.poseT = Math.min(.99, s); us.note(u, 'fight', 'Swinging clear');
@@ -155,6 +168,14 @@ export function vanguard(us: Units, u: Person): boolean {
   }
   if (m.step === 'alight') { m.job = 'own'; us.root(u); u.pose = REEL.alight; u.poseT = Math.min(.99, k / REELS.alight); if (k < REELS.alight) return true; begin(us, u, null); m.at = null; m.job = ''; }
   return idle(us, u);
+}
+/** Whether he goes for its neck this time. */
+const goes = (us: Units, u: Person, o: Person) => bare(us, u, o) && (Number(o.mem.neck ?? 0) > 0 || us.sim.rand(us.sim.tick, u.i + 219) < GOES);
+/** Kicks himself off, over backwards, to somewhere clear of it. */
+function clear(us: Units, u: Person, o: Person | undefined) {
+  const m = u.mem, from: V3 = [u.x, u.y, u.z], a: V3 = [+m.ax!, +m.ay!, +m.az!], to = clearing(us, u, from, o) ?? (footing(us, u, a[0], a[2], a[1] + 1, .3, .6) !== null ? a : null); m.latch = null;
+  if (!to) { m.steam = us.sim.tick + BOILER.full * HZ; begin(us, u, null); m.high = us.feet(u); m.drop = us.sim.tick; land(us, u); us.topple(u, 'Found nowhere to come down', null); return; }
+  [m.ax, m.ay, m.az] = from; [m.gx, m.gy, m.gz] = to; begin(us, u, 'flip');
 }
 function touchdown(us: Units, u: Person) {
   const m = u.mem, by = !m.at; land(us, u); m.job = 'own'; begin(us, u, 'alight'); u.pose = REEL.alight; u.poseT = 0; m.steam = us.sim.tick + (by ? BOILER.hop : BOILER.full) * HZ;

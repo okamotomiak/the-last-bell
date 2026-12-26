@@ -50,7 +50,7 @@ export function haul(us: Units, u: Person) {
   return p < PLANT ? 0 : 2 / (1 - PLANT) * Math.sin((p - PLANT) / (1 - PLANT) * Math.PI) ** 2;
 }
 /** Middle of a limb as it hangs, from between the feet: out to its side, up and forward. Then how far it leans out. */
-export const HANGS = { arm: [1.72, 2.92, -.1, .55], leg: [.85, 1.15, -.25, .28] } as const;
+export const HANGS = { arm: [1.72, 2.92, -.1, .55], leg: [.85, 1.15, -.25, .28], head: [0, 4.05, .7, 0] } as const;
 type Line = { r: number; at: V3[] };
 interface Frame { head: Line; body: Line; arm: Line; leg: Line }
 /**
@@ -160,7 +160,7 @@ export function flank(u: Person): V3 {
 /** Where to aim at someone: the middle of what there is to hit. */
 export const heart = (u: Person) => u.type === 'dornak' ? u.y + .45 : lies(u) ? u.y - u.hh - u.r + LYING / 2 : u.y;
 
-function begin(us: Units, u: Person, kind: Act, yaw = u.yaw, to = u) {
+export function begin(us: Units, u: Person, kind: Act, yaw = u.yaw, to = u) {
   u.act = { kind, start: us.sim.tick, yaw, hit: false }; u.mem.job = kind; u.mem.jam = 0;
   if (kind === 'strike' || kind === 'quake') us.sim.exchange({ tick: us.sim.tick, from: u.b.slot, to: to.b.slot, bash: false, result: 'windup', pos: us.at(to) });
 }

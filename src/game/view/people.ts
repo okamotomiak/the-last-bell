@@ -1972,6 +1972,8 @@ export class PeopleArt {
     const tips = (fate.driven ? 1.05 : .68) * Math.sin(PI * Math.min(1, u * 1.35)); PV.multiply(M3.makeRotationX(tips * Math.cos(fate.yaw))); if (!fate.driven) PV.multiply(M3.makeRotationZ(-tips * Math.sin(fate.yaw)));
     joint(M2, PV, 0, -0.05, 0, PI).scale(SV.set(1.02, 1, 0.8)); this.put('waist', M2, null); this.chunks(fate, 9, 0.95 * K);
   }
+  /** Where the neck is of whoever was just drawn out of a row, and how the back is turned. */
+  back(id: string, backs: import('./riding.ts').Backs) { const { chest, neck } = this.gait.w; backs.set(id, { neck: new THREE.Vector3().setFromMatrixPosition(neck), turn: new THREE.Quaternion().setFromRotationMatrix(M1.extractRotation(chest)) }); }
   // These two stand outside draw, which must stay small enough for the browser to speed up.
   private faces(feet: THREE.Matrix4, w: Walk, type: string, code: number, prog: number, ticks: number, flop: number, free: boolean, fences: boolean) {
     // They may be told to face another way from one moment to the next. Let the body come round, unless it holds on to
