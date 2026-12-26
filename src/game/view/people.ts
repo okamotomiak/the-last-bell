@@ -9,10 +9,10 @@ import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
 import { shortens, streams, swordOut, STUB, type Part } from './lance.ts';
 import { blows as clubbing, clenched, club, onClub } from './clubwork.ts';
-import { act, alike, burden, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
+import { act, alike, burden, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { CAUGHT, SPREAD, SWINGS, TOLLS, WICK, astraddle, cane, heaves, thrower, thrownDown, underStone } from './footPoses.ts';
-import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, stepOf, tread, type Foot, type Noise } from './gait.ts';
+import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, footholds, stepOf, tread, type Foot, type Noise } from './gait.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
 import * as THREE from 'three';
@@ -339,7 +339,7 @@ function stand(p: number, time: number, seed: number) {
 }
 /** The people who lead with what is in their hands. The arms follow, see reach. */
 /** Where along an axe or a club the right and the left hand are, from the point it is posed by. Near the butt, so that the head swings. */
-export const HAFT = [-.16, .1] as const, PIKE_HAFT = [-.36, .24], haft = (type: string) => type === 'pikeman' ? PIKE_HAFT : type === 'sapper' ? PICK_HAFT : HAFT;
+export const HAFT = [-.16, .1] as const, PIKE_HAFT = [-.36, .24], haft = (type: string) => type === 'pikeman' ? PIKE_HAFT : type === 'sapper' ? PICK_HAFT : type === 'troll' ? CLUB_HAFT : HAFT;
 const usesShaft = (type: string) => type === 'pikeman' || type === 'sapper' || type === 'axeman' || type === 'orc' || type === 'troll';
 /** 1 where the point of a long sword would come to stand in someone who lies there. */
 export let shouldered = 0;
@@ -488,7 +488,7 @@ let seated = false, /** borne through the air, where a lean is no fall */ borne 
 /** Whoever is posed next works at a bench. */
 let busy = false;
 function setPose(type: string, code: number, p: number, gait: number, stride: number, amp: number, time: number, seed: number, hurt: boolean, flop: number) {
-  J.fill(0); const s = Math.sin(gait), c = Math.cos(gait), br = Math.sin(time * 1.7 + seed * 20), big = type === 'shield', two = usesShaft(type);
+  J.fill(0); footholds.length = 0; const s = Math.sin(gait), c = Math.cos(gait), br = Math.sin(time * 1.7 + seed * 20), big = type === 'shield', two = usesShaft(type);
   J[RH] = -s * 0.62 * amp; J[LH] = s * 0.62 * amp; J[RK] = Math.max(0, c) * 0.95 * amp + 0.04; J[LK] = Math.max(0, -c) * 0.95 * amp + 0.04; J[HY] = -Math.abs(s) * 0.035 * amp; J[TP] = 0.04 + 0.13 * amp; J[TY] = s * 0.1 * amp; J[TR] = hurt ? 0.08 + s * 0.07 * amp : 0; J[HP] = -0.04 - 0.08 * amp; J[HW] = Math.sin(time * 0.6 + seed * 30) * 0.35 * (1 - amp);
   J[RX] = s * 0.45 * amp - 0.12; J[LX] = -s * 0.45 * amp - 0.12; J[RE] = -0.5 - 0.3 * amp + br * 0.03; J[LE] = -0.5 - 0.3 * amp; J[RZ] = -0.14; J[LZ] = 0.14;
   J[SX] = 0.4; J[SYY] = 0.255; J[SZ] = 0.35; J[SR] = 0.75; // shield at the side

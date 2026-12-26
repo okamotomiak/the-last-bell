@@ -5,7 +5,7 @@ import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recor
 import { behind, combat, hunger } from '../src/game/view/combat.ts';
 import { cleft, fateAt } from '../src/game/view/gore.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LE, LX, OW, OZ, RA, RE, RH, RK, RX, TP, TY, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, HP, J, LE, LX, OW, OZ, RA, RE, RH, RK, RX, ST, TP, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -260,10 +260,21 @@ test("the troll's club is not stopped before his shin: its weight takes it and h
   const r = fight('guard', 'troll', 900, 4), s = stage(r), blow = blows(r).find(e => r.bodies[e.from].type === 'troll' && (e.result === 'hit' || e.result === 'evade'))!;
   assert.ok(blow, 'a swing is on record');
   let round = -9, chest = -9;
-  for (let t = 92; t < blow.tick + 34; t++) { s.at(t); if (t < blow.tick) continue; const P = s.p['walks'].get(blow.from)!.pose; round = Math.max(round, P[GW] + P[OW]); chest = Math.max(chest, P[TY] + P[OW]); }
+  for (let t = 92; t < blow.tick + 34; t++) { s.at(t); if (t < blow.tick) continue; const P = s.p['walks'].get(blow.from)!.pose; round = Math.max(round, P[GW] + P[OW]); chest = Math.max(chest, P[TY] + P[OW] + P[ST]); }
   if (process.env.SHOW) console.log('troll', round, chest);
   assert.ok(round > 2.3 && chest > .8, `the club gets round to ${round.toFixed(2)}, the chest to ${chest.toFixed(2)}`);
   s.p.dispose();
+});
+
+test('the troll takes the club in both hands and sweeps it level through everybody, at the height of a chest, and to one who jumps there in the replay it looks the same', () => {
+  const r = fight('guard', 'troll', 900, 4), s = stage(r), cold = stage(r), blow = blows(r).find(e => r.bodies[e.from].type === 'troll' && (e.result === 'hit' || e.result === 'evade'))!, end = new Vector3(0, 0, .6);
+  const tip = [-6, 0, 6].map(d => { for (let t = blow.tick + (d === -6 ? -70 : d - 5); t <= blow.tick + d; t++) s.at(t); return s.held('troll', 'club', end.clone()); }), [before, hit, past] = tip;
+  assert.ok(tip.every(v => v.y > 1.15 && v.y < 1.7), `the thick end is at ${tip.map(v => v.y.toFixed(2)).join(', ')} m`);
+  assert.ok(before.x < -1.2 && Math.abs(hit.x) < .5 && past.x > 1.2 && hit.z > 1.6, `it goes from ${before.x.toFixed(2)} over ${hit.x.toFixed(2)} to ${past.x.toFixed(2)} m beside him`);
+  const foot = s.held('troll', 'club', new Vector3(0, 0, -.25)), along = end.clone().copy(past).sub(foot).normalize();
+  for (const b of [3, 7] as const) { const v = s.hand('troll', b).sub(foot), off = v.addScaledVector(along, -v.dot(along)).length(); assert.ok(off < .06, `hand ${b} is ${off.toFixed(2)} m off the club`); }
+  cold.at(blow.tick + 6); const jumped = cold.held('troll', 'club', end.clone()); assert.ok(jumped.distanceTo(past) < .35, `after a jump the club is ${jumped.distanceTo(past).toFixed(2)} m from where it was played to`);
+  s.p.dispose(); cold.p.dispose();
 });
 
 test('struck while he draws back, a knight keeps his point off the ground, and a long sword gathers way before it lands', () => {

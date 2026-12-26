@@ -311,12 +311,15 @@ export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' 
 export interface Foot { /** Ticks since it last stood. */ air: number; /** How far it is kept off the ground because it still travels. */ up: number; x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; step: number; idle: number; fx: number; fz: number; fyaw: number }
 export const newFoot = (): Foot => ({ air: 0, up: 0, x: NaN, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, step: 0, idle: 0, fx: 0, fz: 0, fyaw: 0 });
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** Where the pose wants the boots of whoever is drawn next, seen from where his legs alone would put them, in metres of a person of ordinary size: how far to his left, how far ahead, and how much further
+    round to the left it points. Three for the right one, then three for the other. Hips that turn over standing boots leave them behind like that. Used up by one drawing. */
+export const footholds: number[] = [];
 /** A standing boot keeps its spot on the ground while the body turns or shifts above it, and is picked up and put down again once it is
     left too far behind. under: how far it is below the ground. down: how firmly it stands, and prop the other one. ticks: since the last picture. vx, vz: where the body is going, per tick. */
 export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, down: number, prop: number, striding: number, ticks: number, vx: number, vz: number, anew: boolean) {
   O2.set(0, TOE_Y - SHIN, TOE_Z).applyMatrix4(leg.heel);
   const wasX = f.x, wasZ = f.z;
-  const e = leg.heel.elements, yaw = Math.atan2(e[8], e[10]), x = O2.x, z = O2.z;
+  const e = leg.heel.elements, wide = k / (Math.hypot(e[0], e[2]) || 1), left = (footholds.shift() ?? 0) * wide, on = (footholds.shift() ?? 0) * wide, round = footholds.shift() ?? 0, x = O2.x + left * e[0] - on * e[2], z = O2.z + left * e[2] + on * e[0], yaw = Math.atan2(e[8], e[10]) + round;
   if (anew || !(Math.hypot(f.x - x, f.z - z) < .8 * k)) { f.ox = f.oz = f.oyaw = f.step = 0; }
   else if (f.step) {
     f.step = Math.min(1, f.step + ticks / (15 - 6 * striding));
@@ -348,13 +351,13 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     + .035 * T.MathUtils.smoothstep(pace, 1.2, 3.5) * (1 - striding)); // stepping into a blow, whatever the other boot does
   if (anew) f.up = 0; else if (ticks) f.up += (Math.max(0, clear + Math.min(0, under) * (1 - down)) - f.up) * (1 - Math.exp(-ticks * (.35 + .6 * down)));
   const up = f.up + (under < 0 ? under * down : under) + (f.step ? (.08 + .06 * Math.min(1, Math.abs(wrap(f.fyaw - yaw)))) * k * Math.sin(Math.PI * f.step) ** (.7 + .3 * striding) : 0);
-  if (Math.abs(f.ox) + Math.abs(f.oz) + Math.abs(f.oyaw) + Math.abs(up) < 1e-5) return;
+  if (Math.abs(f.ox) + Math.abs(f.oz) + Math.abs(f.oyaw) + Math.abs(up) + Math.abs(x - O2.x) + Math.abs(z - O2.z) + Math.abs(round) < 1e-5) return;
   // Turn the boot about its ball and bring it to its spot, then bend the leg to wherever that puts the ankle.
-  M2.makeRotationY(f.oyaw).setPosition(f.x, O2.y + up, f.z);
-  shift(M2, -x, -O2.y, -z);
+  M2.makeRotationY(f.oyaw + round).setPosition(f.x, O2.y + up, f.z);
+  shift(M2, -O2.x, -O2.y, -O2.z);
   O2.set(0, -SHIN, 0).applyMatrix4(leg.heel).applyMatrix4(M2);
   D.copy(O2);
-  X.setFromMatrixColumn(leg.thigh, 0).applyAxisAngle(UP, f.oyaw * .6);
+  X.setFromMatrixColumn(leg.thigh, 0).applyAxisAngle(UP, (f.oyaw + round) * .6);
   twoBone(leg.thigh, leg.shin, S2.setFromMatrixPosition(leg.thigh), O2, k);
   M2.elements[12] += O2.x - D.x; M2.elements[13] += O2.y - D.y; M2.elements[14] += O2.z - D.z;
   leg.heel.premultiply(M2); leg.toe.premultiply(M2);

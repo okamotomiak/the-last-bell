@@ -4,6 +4,7 @@
 import type { Duel } from './duels.ts';
 import { BLOWS as OLD, STEPS } from './blows-data.ts';
 import { BLOWS as NEW } from './folk-data.ts';
+import { clubSweep } from './clubSweep.ts';
 import { moment, rowsOf, type Pose } from './folkPoses.ts';
 import { J, HY, TP, TR, TY, HP, RX, RZ, RE, RY, LX, LZ, LE, LY, RH, RK, LH, LK, WR, WL, HW, GX, GY, GZ, GP, GW, GO, GR, GL, GS, GE, RA, LA, BX, BY, BZ, BP, BW, BO, OX, OZ, OW, ST, HAFT } from './people.ts';
 
@@ -283,37 +284,6 @@ function onward(d: Duel, p: number, k: number) {
   return by;
 }
 
-/** The great club: dragged back and down behind the hip, then hips, trunk and arms unwind in turn and it comes round low and wide,
-    clear of the legs, through whoever stands there at 55%. Its weight takes the giant a step along. */
-function heave(p: number, d: Duel | undefined, k: number) {
-  p += .02 * seg(p, .34, .46) * (1 - seg(p, .6, .76)); // what is drawn trails what is asked for by two ticks at this pace, and the club has to be at them when it counts
-  const back = seg(p, 0, .37), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .25, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .68, 1), shows = seg(p, 0, .15) * (1 - seg(p, .69, .92)); // the trunk comes back first, then the club, the free arm last
-  recorded(body, 'two', p);
-  // The arms take the club round behind. The trunk goes only so far that the eyes stay on the victim.
-  F[OW] = mix(F[OW], body[0] * .25, shows); F[TY] = mix(F[TY], body[1] * .36 - body[0] * .25 - .22 * back * (1 - u), shows);
-  F[TP] = mix(F[TP], .24 - .06 * back * (1 - u) + .24 * go * (1 - on * .5), shows); F[TR] = mix(F[TR], body[3] * .35, shows);
-  F[HY] = .12 + .06 * back * (1 - rest) + .03 * go * (1 - rest); F[HW] = -clamp(F[OW] + F[TY], -1.15, 1.15); F[HP] = -.3 - .25 * back * (1 - go);
-  // The victim is only as tall as his hip. For a head he lifts hands and club to where it is, so that the whole length of it comes round there.
-  const far = d?.swing ? clamp(d.gap / k, .7, 1.7) : 1.15, head = (d?.cleave ?? 0) > 1.4, high = head ? d!.cleave! / k + .14 : .8 + (d?.height ?? 0) / k, hold = head ? high + .02 : .96, rise = head ? seg(p, .28, .46) : go; // for a head it is up there before it comes round, not on the way
-  F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + (.15 * seg(far, .7, .85) + clamp(far - .95, 0, .2)) * go + .33 * on, shows); F[OX] *= 1 - shows;
-  toward(back, -.43, .88, -.14, .3, -2.75, 1.1);
-  const reach = Math.max(.3, clamp(far - F[OZ] - .62, .3, .52));
-  wield(mix(F[GX], -.1, go), mix(F[GY], hold, rise), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((hold - high) / .6, -.3, .5)), rise), mix(F[GW], .22, u * go), mix(F[GO], 1.5, go)); // turned a little past him: the drawn club trails the pose by a tick or two
-  // Nothing stops that much wood: it drags arms, shoulders and hips on round with it, and he has to catch himself with a step.
-  toward(on, .42, head ? 1.1 : .92, .06, head ? -.2 : .2, 3, 1.6); // level where it takes a head, else it sinks low
-  // Its head drags low along the ground before he has it up again.
-  if (!head) { const sag = Math.sin(PI * clamp((p - .64) / .36, 0, 1)); F[GY] -= .1 * sag; F[GP] += .5 * sag; F[TP] += .12 * sag; }
-  const drag = on * shows; F[TY] += .42 * drag; F[OW] += .3 * drag; F[TP] += .16 * Math.sin(PI * v) * shows; F[HY] += .05 * Math.sin(PI * v);
-  toward(rest, F0[GX], F0[GY], F0[GZ], F0[GP], F0[GW], F0[GO]);
-  // One hand is enough for him. The free arm goes ahead of the chest as the club goes back, is flung down and behind as it comes round,
-  // under its path, and swings back last of all.
-  const fling = seg(p, .4, .6), free = seg(p, .02, .2), home = seg(p, .72, 1);
-  J[LX] = mix(J[LX], mix(mix(-1.15 * back, .8, fling), -.3, home), free); J[LZ] = mix(J[LZ], mix(mix(.2, .5, fling), .25, home), free); J[LE] = mix(J[LE], mix(mix(-.75, -.35, fling), -.6, home), free); J[LY] *= 1 - free;
-  F[GL] = 0; F[GE] = .55 * shows;
-  // The front boot goes far out ahead as the hips turn in, and is down before the club gets there.
-  catches = .36 * seg(p, .3, .42) * (1 - seg(p, .84, 1));
-}
-
 /** What the last hit still does to him. It runs its course under whatever comes at him next. */
 function flinch(w: Arms, d: Duel) {
   const give = d.hurt!, hard = d.hard!, side = SIDE[d.from! % 3];
@@ -483,7 +453,7 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
   const w = ARMS[type], ready = d.ready; if (!w || !(ready > 0) && !sweep) return;
   const t = tick / 60 * (.92 + .16 * seed) + seed * 40, half = Math.max(.3, d.gap * .5 / k), swing = sweep || !!d.swing;
   stance(type, w, t, half); F0.set(F); gives = catches = 0;
-  if (sweep) heave(p, d, k); else if (d.swing) strike(type, w, p, d, half, k);
+  if (d.swing && !sweep) strike(type, w, p, d, half, k);
   if (d.incoming && !d.bite) ward(type, w, d, half, k, swing ? seg(p, .3, .5) * (1 - seg(p, .57, .7)) : 0, tick);
   if (d.hurt && !d.bite && !d.paw) flinch(w, d);
   // The blow after it may be a killing one too. Only while the first is still drawn itself is there nothing to add.
@@ -506,6 +476,7 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
   }
   footwork(w, d.swing && !sweep ? p : 0, half, d.incoming && !d.bite ? d.reaction * (d.comes?.result === 'hit' ? 1 : .7) : 0, Math.max(runs, d.swing && d.cleave ? upright(p) : 0), t, calm);
   settle(sweep ? 1 : ready, (sweep ? 1 : ready) * (1 - walk * (d.paw ? 1 - d.guard : 1)), true); // shoved back he skids on bent legs, he does not walk
+  if (sweep) clubSweep(p, d, k, 1 - walk);
 }
 
 /** Now and then an arm that hangs reaches out, each in its own time. */
