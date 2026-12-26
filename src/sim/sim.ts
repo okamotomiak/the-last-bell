@@ -106,6 +106,8 @@ const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 /** The last blow of a sapper's pick knocks the post off its own stump, load and all, m/s. */
 const KICK = 7;
 /** The most a body can pass on to a stone that falls on it, N s in one tick. A head gives way at some tens of kilonewtons. */
+/** What a loose stone of a castle wall bears before it is crushed, N per square metre of its bed. */
+const GRIND = 100_000;
 const FLESH = 600;
 /** How near a break a knot lets go, in metres: about half the width of its lashing and the splinters round it. */
 const KNOT = 0.12;
@@ -436,6 +438,8 @@ export class Simulation {
     return b;
   }
   // Bonded stones already own a Rapier body. Start recording it only once it moves.
+  /** What hits this collider hits that body, while it is part of something bigger. */
+  lend(col: RAPIER.Collider, b?: Body) { if (b) this.byCol.set(col.handle, b); else this.byCol.delete(col.handle); }
   freeStone(rb: RB, col: RAPIER.Collider, id: string, parent: string, dims: V3, wear: number, ring: boolean) {
     rb.setBodyType(this.R.RigidBodyType.Dynamic, true);
     col.setActiveEvents(this.R.ActiveEvents.CONTACT_FORCE_EVENTS);
@@ -1052,6 +1056,9 @@ export class Simulation {
           this.later(() => {
             if (!b.gone) this.crumble(b, 'Shattered by another impact', f.by);
           });
+        // what a great piece of a wall comes to rest on is ground to rubble under it
+        else if (b.shifted && b.crush > GRIND * this.T.stoneStrength * Math.max(0.3, b.dims[0] * b.dims[2])) { if (++b.sustain > 8) this.later(() => { if (!b.gone) this.crumble(b, 'Crushed by the masonry over it', b.parent!); }); }
+        else b.sustain = 0;
         continue;
       }
       if (!isPiece(b)) continue;
@@ -1156,7 +1163,7 @@ export class Simulation {
     return true;
   }
   /** Too small to split any further: it falls to pieces. */
-  private crumble(b: Body, why: string, by: string) { this.emit(b.kind === 'log' || b.kind === 'board' ? 'split' : 'fracture', b.id, `${label(b.id)} fell to pieces`, this.pos(b), { other: by, inferred: why }); this.remove(b); }
+  crumble(b: Body, why: string, by: string) { this.emit(b.kind === 'log' || b.kind === 'board' ? 'split' : 'fracture', b.id, `${label(b.id)} fell to pieces`, this.pos(b), { other: by, inferred: why }); this.remove(b); }
   /** Which way a blow drives what it breaks, and how fast: away from whoever struck it. Fire only lets it fall. */
   private drive(p: V3, by: string, why: string): V3 {
     const u = this.units.find(by), o = u ? undefined : this.body(by), from = u ? [u.x, 0, u.z] : o && !o.gone ? this.pos(o) : null; if (!from || /^Burn/.test(why)) return [0, 0, 0];
