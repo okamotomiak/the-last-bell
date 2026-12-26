@@ -5,7 +5,7 @@ import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { cost, parseBlueprint, surfaceAt, type Blueprint, type Scenario } from '../src/sim/model.ts';
 import { WALL, applyGhost, ghosts, place, type Brush, type Spot } from '../src/game/editing.ts';
-import { chosen, draggedAll, group, grouped, members, nudgedAll, removeAll, similar, turnedAll, ungroup } from '../src/game/groups.ts';
+import { chosen, draggedAll, group, grouped, members, nudgedAll, pickedToo, removeAll, similar, turnedAll, ungroup } from '../src/game/groups.ts';
 import { starterPlans } from '../src/game/starterPlans.ts';
 
 const sc: Scenario = { ...SCENARIOS.sandbox, terrain: [], impacts: [], groups: [], engines: [] };
@@ -87,4 +87,23 @@ test('everything similar: loose stones find loose stones, a tower finds the othe
   assert.equal(loose.length, 3); assert.deepEqual(similar(loose[0], b), loose);
   const towers = similar('stone-1', b); assert.equal(towers.length, b.pieces.length - 4); assert.ok(!towers.some(i => loose.includes(i)));
   assert.equal(similar(b.pieces.at(-1)!.id, b).length, 1); assert.deepEqual(similar('nothing', b), []);
+});
+
+test('a box takes the people in it, and they move, turn and leave together', () => {
+  let b = put(put(empty, 'post', 0, 0), 'stone', 5, 3);
+  const who = (id: string, kind: 'archer' | 'guard', x: number, z: number) => ({ id, kind, x, y: 0, z, yaw: 0 });
+  b = { ...b, units: [who('archer-1', 'archer', 1.5, 0), who('archer-2', 'archer', 3, 0), who('guard-1', 'guard', 1.5, 2)] };
+  const none = { sel: null, squad: [], bp: b }, box = pickedToo(none, ['archer-1', 'guard-1', 'post-1'])!;
+  assert.deepEqual(box.squad, ['archer-1', 'guard-1']);
+  assert.deepEqual(pickedToo({ ...box, bp: b }, ['archer-2'])!.squad, ['archer-1', 'guard-1', 'archer-2']); // more join
+  assert.deepEqual(pickedToo({ ...box, bp: b }, ['guard-1'])!.squad, ['archer-1']); // one goes out again
+  assert.deepEqual(pickedToo({ sel: 'stone-1', squad: [], bp: b }, ['post-1', 'archer-1'])!.squad, ['stone-1', 'post-1']); // pieces first when pieces were picked
+  assert.deepEqual(pickedToo({ sel: 'stone-1', squad: [], bp: b }, ['archer-1'])!.squad, ['archer-1']);
+  assert.equal(pickedToo(none, []), null); assert.deepEqual(similar('archer-1', b), ['archer-1', 'archer-2']);
+  const spots = (c: Blueprint) => c.units.map(u => [u.x, u.z]);
+  let c = go(b, nudgedAll(box.squad, 1, -1, b, sc)); assert.deepEqual(spots(c), [[2.5, -1], [3, 0], [2.5, 1]]); assert.deepEqual(c.pieces, b.pieces);
+  c = go(b, draggedAll('archer-1', box.squad, { x: 1.5, y: 0, z: -3, n: [0, 1, 0], id: null }, b, sc)); assert.equal(c.units[2].z - c.units[0].z, 2); assert.ok(c.units[0].z < -2);
+  c = go(b, turnedAll(box.squad, { yaw: 180 }, b, sc)); assert.deepEqual(spots(c), [[1.5, 2], [3, 0], [1.5, 0]]); assert.equal(c.units[0].yaw, 180);
+  assert.ok(nudgedAll(box.squad, 500, 0, b, sc)![0].error); assert.equal(turnedAll(box.squad, { lift: 1 }, b, sc), null);
+  c = removeAll(box.squad, sc)(b); assert.deepEqual(c.units.map(u => u.id), ['archer-2']); assert.equal(c.pieces.length, 2);
 });
