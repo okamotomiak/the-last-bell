@@ -22,7 +22,7 @@ export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === '
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
-export interface Wall { /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; tree?: boolean; postHeight?: number; wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
+export interface Wall { /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
 export const WALL: Wall = { wide: 1, high: 1, stagger: true, posts: 4, braces: true, deck: false, steps: 0 };
 /** Steps for stairs: as chosen, or as many as reach a top this high, or a standard flight. */
 const stepsFor = (b: Brush, top?: number) => b.wall?.steps || (top === undefined ? 6 : Math.min(RISE.max, Math.max(RISE.min, Math.round(top / RISE.step))));
@@ -105,7 +105,7 @@ function rackSpot(a: Aim, hit: Piece | undefined, bp: Blueprint, sc: Scenario, y
 }
 /** Where the tool lands for a cursor position, after snapping. */
 export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): Spot {
-  if ((b.tool === 'logroll' && (b.wall?.swing || b.wall?.plan || b.wall?.deadfall)) || (b.tool === 'post' && b.wall?.tree))
+  if (b.tool === 'logroll' && (b.wall?.swing || b.wall?.plan || b.wall?.deadfall))
     return {x: b.free ? a.x : grid(a.x, GRID), z: b.free ? a.z : grid(a.z, GRID), yaw:b.yaw, roll:0};
   const hit = a.id ? bp.pieces.find(p => p.id === a.id && p.id !== skip) : undefined, side = Math.abs(a.n[1]) < 0.5, roll = b.roll ?? 0;
   if (isUnitTool(b.tool)) return { x: r3(grid(a.x + (side ? a.n[0] * 0.35 : 0))), z: r3(grid(a.z + (side ? a.n[2] * 0.35 : 0))), yaw: b.yaw, roll: 0, y: side ? undefined : r3(a.y) };
@@ -164,17 +164,17 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
     const load = deadfallParts(b.wall.deadfall, posts[0], posts[1], all, b.wall.stones);
     return suspensionPreview([...posts, ...load], bp, sc);
   }
-  if ((b.tool === 'logroll' && b.wall?.swing) || (b.tool === 'post' && b.wall?.tree)) {
-    const kind = b.tool === 'logroll' ? b.wall.swing : undefined;
+  if (b.tool === 'logroll' && b.wall?.swing) {
+    const kind = b.wall.swing;
     const all = [...bp.pieces], a = rad(from.yaw);
-    const trees = (kind ? [-2.45, 2.45] : [0]).map(offset => {
+    const trees = [-2.45, 2.45].map(offset => {
       const tree: Piece = {id:nextId('post',all),kind:'post',tree:true,yaw:from.yaw,y:0,
         x:r3(from.x + Math.cos(a)*offset), z:r3(from.z - Math.sin(a)*offset)};
       tree.y = r3(restY(tree,[],sc.terrain));
       all.push(tree);
       return tree;
     });
-    if (kind) trees.push(hungPiece(nextId(kind,all),kind,trees[0],trees[1],62,.94,sc.terrain));
+    trees.push(hungPiece(nextId(kind,all),kind,trees[0],trees[1],62,.94,sc.terrain));
     return suspensionPreview(trees,bp,sc);
   }
   const under = b.lift < 0; if (under) b = { ...b, lift: 0 };

@@ -49,7 +49,6 @@ export const labels: Record<Tool, string> = {
   ...(Object.fromEntries(Object.entries(fittings).map(([k, v]) => [k, v.label])) as Record<Fitting, string>),
   signal: 'Cord',
   post: 'Post',
-  tree: 'Tree',
   gate: 'Gate',
   logroll: 'Log rack',
   beam: 'Log',
@@ -579,7 +578,7 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
           <input type="checkbox" checked={foot} onChange={(e) => set({ ...brush, foot: e.target.checked })} /> Fix foot with {footKind}
         </label>
       )}
-      {!fit && stock !== 'tree' && (
+      {!fit && (
         <button className="btn" onClick={() => set({ ...brush, yaw: (yaw + 90) % 360 })}>
           <Icon n="turn" size={20} /> Turn · {yaw}°
         </button>
@@ -605,8 +604,6 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
             ? 'A flat face for a crossbeam or track. Use Log for a round piece that rolls.'
             : stock === 'beam'
               ? 'Round timber. Rolls freely on a slope.'
-              : stock === 'tree'
-                ? 'Rooted all the way down. A tree won’t move under load.'
                 : stock === 'post' || stock === 'brace'
                   ? 'Fix the foot to anchor it. Use Join to change a connection.'
                   : stock === 'plank'
@@ -936,9 +933,11 @@ export function Selection({
             </button>
           ))}
           <div className="bench-row">
-            <button className="btn" onClick={() => copy(p)}>
-              Copy
-            </button>
+            {!p.tree && (
+              <button className="btn" onClick={() => copy(p)}>
+                Copy
+              </button>
+            )}
             <button className="btn" onClick={() => remove(p.id)}>
               Remove
             </button>
