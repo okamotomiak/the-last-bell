@@ -14,6 +14,9 @@ export const GOES = 26;
 /** The last ride somebody had, or gave. */
 export function rideOf(idx: Index, id: string, tick: number): Ride | undefined { const l = idx.rides.get(id); if (l) for (let i = l.length; i--;) if (l[i].from <= tick) return l[i]; }
 
+/** How much of its guard is left while a dwarf climbs to its neck: it lets that go before he hooks on, and takes it up again if he never does. */
+export function guardLeft(idx: Index, id: string, tick: number): number { const l = idx.grabs.get(id); if (l) for (let i = l.length; i--;) if (l[i] <= tick) return 1 - smooth(tick, l[i], l[i] + 24) * (1 - smooth(tick, l[i] + 240, l[i] + 264)); return 1; }
+
 // ---- how it holds itself ----
 /** Turns are yaw, pitch and roll. The hands are where the wrists are, as seen from the chest of a man of ordinary size, `near` the one that reaches back first in this round. */
 interface Pose { hips: number[]; trunk: number[]; head: number[]; near: number[]; far: number[]; /** where those elbows point */ nearElbow: number[]; farElbow: number[]; knees: number }

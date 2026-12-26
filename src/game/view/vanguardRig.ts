@@ -15,7 +15,7 @@ export type Move = { code: number; p: number; since: number; turn: number };
 export type Does = { now: Move; was: Move; mix: number; hurt: number; proud: number };
 const move = (): Move => ({ code: 0, p: 0, since: 9, turn: 0 }), none = (): Does => ({ now: move(), was: move(), mix: 1, hurt: 9, proud: 9 });
 /** Seconds one move takes to become the next. */
-const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06, [REEL.latch]: .16, [REEL.cling]: .03 };
+const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06, [REEL.slide]: .06, [REEL.latch]: .16, [REEL.cling]: .03 };
 const BIG = /^(troll|siegeGiant|golem|dornak)/;
 
 /** Reads it off the last seconds of the recording. */
@@ -52,7 +52,7 @@ export class VanguardRig extends Clips {
       case REEL.cling: this.add('Hack', m.p, w); return true;
       case REEL.smash: this.add('Smash', m.p, w); return true;
       case REEL.flip: this.add('Flip', m.p, w); return true;
-      case REEL.alight: this.add('Land', m.p, w); return true;
+      case REEL.alight: case REEL.slide: this.add('Land', m.p, w); return true;
       case ANIM.strike: this.add((['Cut_R', 'Cut_L', 'Cut_R', 'Cross', 'Cut_L'] as Name[])[m.turn], m.p, w); return true;
       case ANIM.throw: this.add('Cross', m.p, w); return true;
       case ANIM.push: this.add('Aim', .4 + .2 * m.p, w); return true;
