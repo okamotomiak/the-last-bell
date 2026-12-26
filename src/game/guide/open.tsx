@@ -10,6 +10,7 @@ import { aside, player, useGame } from '../store.ts';
 import { faces, type Faces } from './faces.ts';
 import { calm, live } from '../view/live.ts';
 import './guide.css';
+import './commander.css';
 
 const Pages = lazy(() => import('./FieldGuide.tsx'));
 export const Guide = () => <Suspense fallback={<div className="guide-wait loading">Opening the field guide</div>}><Pages /></Suspense>;
@@ -38,6 +39,8 @@ export function openGuide(page = '') {
 }
 /** From the Trap designer to a page, with the design set aside. */
 export function openFromBench(page: string, design: SetAside) { if (!canRead()) return false; bench = design; exitDesigner(); openGuide(page); return true; }
+/** Whether the guide was opened from a yard, and not from the title. */
+export const fromYard = () => was?.screen === 'play';
 /** Why an example cannot be opened in the Trap designer just now, or null. */
 export function benchShut(): string | null {
   const g = useGame.getState(); if (was && was.phase !== 'build' && !(was.phase === 'run' && g.ledger)) return 'Leave this battle to open the example in the Trap designer.';

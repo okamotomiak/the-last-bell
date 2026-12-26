@@ -11,6 +11,7 @@ import { Closeup } from './closeup.ts';
 import { loader, Retry } from './gltf.ts';
 import { animalModel, BeastRig, newPose, type AnimalModel, type Body } from './beastRig.ts';
 import { PawTrack } from './beastGait.ts';
+import { play, roam, tread, type ClipName } from './dornakClips.ts';
 import { add, carry, lift } from './beastPose.ts';
 import { BOARD, breakable, HIGH, PARTS } from './dornakDeck.ts';
 import { brace, over as climbing, postAt, RAIL, RUNGS, rungs, sway, type Under } from './dornakCrew.ts';
@@ -27,12 +28,8 @@ const swell = (t: number, a: number, b: number, c: number, d: number) => s(t, a,
 const NAME = new Map(Object.entries(DORNAK_POSE).map(([k, v]) => [v, k as keyof typeof DORNAK_POSE]));
 type Shape = NonNullable<Parameters<typeof add>[2]>;
 /** Named poses. The snout is `jaw`: above 0 it curls in under the head, below 0 it is raised. */
-const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinch', Shape> = {
-  back: { y: -.36, z: -1.2, pitch: -.36, flex: .3, neck: .42, head: .46, jaw: 1.5, ears: .8, tail: -.84 },
-  drive: { y: -.12, z: .56, pitch: .075, flex: -.16, neck: .13, head: .2, jaw: 1.7, ears: 1, tail: .5 },
+const POSE: Record<'low' | 'graze' | 'flinch', Shape> = {
   low: { y: -.08, pitch: .02, neck: .26, head: .3, jaw: 1.1, ears: .8 },
-  high: { y: .03, z: .1, pitch: -.05, neck: -.2, head: -.36, jaw: .5, ears: .8 },
-  roar: { y: .02, z: -.12, pitch: -.07, flex: -.08, neck: -.24, head: -.42, jaw: -2.1, ears: .6, tail: .3 },
   graze: { y: -.05, z: .04, pitch: .035, neck: .34, head: .3, jaw: .1 },
   flinch: { y: -.05, z: -.06, x: .05, bend: -.1, neck: .1, headYaw: -.22, headRoll: .1, jaw: .8, ears: 1 },
 };
@@ -49,7 +46,8 @@ const KNELT: [number, number, number, number, number] = [.03, .3, -.3, 2.3, .3];
 
 /** So many ticks after he lets go of the scales a rider has his bow in his hand again and his arm down. */
 const FETCH = 50;
-const still = [0, 1, 2, 3].map(() => new Float64Array(4)), shift = still.map(v => v.slice());
+/** What a fight does to its feet, for `carry`: its clips do that. */
+const unmoved = [0, 1, 2, 3].map(() => new Float64Array(4));
 const p = newPose(), up = new T.Vector3(0, 1, 0), point = new T.Vector3(), one = new T.Vector3(1, 1, 1), turnQ = new T.Quaternion(), tiltQ = new T.Quaternion(), ahead = new T.Vector3(0, 0, 1), right = new T.Vector3(1, 0, 0), dir = new T.Quaternion(), M = new T.Matrix4(), M2 = new T.Matrix4(), M3 = new T.Matrix4(), euler = new T.Euler();
 const codeAt = (r: Recording, i: number, slot: number) => { const f = r.frames[i]; return f && slot < f.n ? f.xf[slot * STRIDE + 8] * 2 / QS : -1; };
 const deedOf = (aux: number): Deed | undefined => { const k = NAME.get(Math.floor(aux + 1e-3)); return k && k in DEED ? k as Deed : undefined; };
@@ -59,61 +57,15 @@ const bent = (aux: number) => { const k = deedOf(aux), u = clamp(aux - Math.floo
 /** How far its neck is driven back into its shoulders by a blow of its head. */
 let jammed = 0;
 function jam(rig: BeastRig) { if (jammed > .001) (['neck1', 'neck2', 'head', 'jaw', 'earL', 'earR'] as const).forEach((n, i) => { rig.at[rig.id[n]].addScaledVector(ahead, -jammed * [.13, .28, .4, .4, .4, .4][i]); }); }
-/** How far its front end is off the ground in a stomp. It goes up slowly and comes down in a sixth of a second. */
-const reared = (u: number) => s(u, .14, .38) * (1 - clamp((u - .43) / (LANDS - .44), 0, 1) ** 2);
+/** What it does, by the clip that shows it. */
+const CLIP: Partial<Record<Deed, ClipName>> = { ram: 'Ram', toss: 'Toss', tail: 'Tail', stomp: 'Stomp', bellow: 'Bellow', kneel: 'Kneel', rise: 'Rise' };
 /** One deed, `u` of the way through, showing as `w`. */
 function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
-  const t = u * DEED[k] / HZ;
-  if (k === 'ram') {
-    // Back over the hind legs, head down, then through the forelegs. The blow runs back along the body and rocks the platform.
-    // It is fastest as it strikes: the wall stops it, not its own legs.
-    const surge = clamp((u - .37) / (LANDS - .37), 0, 1) ** 2.3;
-    add(p, rig, POSE.back, w * (.8 * s(u, .03, .28) + .2 * s(u, .2, .4)) * (1 - surge)); add(p, rig, POSE.drive, w * surge * (1 - s(u, .68, .92)));
-    // It goes through the body from behind: the haunches heave up first, then the back opens, and the brow stays down: the horns go in, not the nose.
-    const heave = w * swell(u, .35, .45, .46, LANDS), whip = w * swell(u, .42, .505, .51, LANDS); p.pitch += .22 * heave; p.flex += .16 * heave - .18 * whip; p.neck -= .06 * whip; p.head += .06 * whip; p.tail += .1 * heave;
-    const q = t - LANDS * DEED.ram / HZ;
-    if (q > 0) {
-      const ring = (late: number, fast: number, dies: number) => q < late ? 0 : Math.exp(-(q - late) * dies) * Math.sin((q - late) * fast);
-      // First the skull stops and all that is behind it comes on: the neck is driven back between the shoulders with the brow still down, the chest sinks between the forelegs, and the hump and the rump ride up over it.
-      const crush = w * s(q, 0, .06) * (1 - s(q, .1, .38)); jammed = crush; p.z += .24 * crush; p.y -= .06 * crush; p.flex += .34 * crush; p.pitch += .18 * crush; p.neck -= .62 * crush; p.head += .3 * crush; p.neckYaw += side * .2 * crush; p.headYaw -= side * .22 * crush; p.headRoll += side * .26 * crush; p.tail -= .25 * crush;
-      p.z -= w * (.3 * ring(.08, 13, 5) + .34 * swell(q, .1, .26, .5, 1)); p.breath += w * .045 * (swell(q, .3, .5, .55, .8) - swell(q, .6, .8, .85, 1)); p.neck -= w * .34 * ring(.07, 13, 5); p.head -= w * .3 * ring(.1, 13, 5);
-      p.flex += w * .26 * ring(.05, 16, 5); p.pitch += w * .1 * ring(.03, 15, 4.5); p.y += w * .1 * ring(.05, 19, 5);
-      // then it shakes the blow out of its skull, slower and slower
-      const shake = w * swell(q, .38, .55, .62, 1.02) * Math.sin((q - .38) * 19); p.headRoll += .3 * shake; p.headYaw += .16 * shake; p.neckYaw += .09 * shake; p.jaw += .3 * shake;
-      // The tail comes on after everything else and whips, up and round, the tip last.
-      p.tail -= w * .7 * ring(.05, 11, 4); p.curl -= w * .4 * ring(.13, 11, 4); { const whip = w * side * (1 - s(u, .8, 1)); p.tailYaw += whip * .85 * ring(.08, 9, 2.4); rig.lash += whip * .55 * ring(.24, 9, 2.2); }
-    }
-  } else if (k === 'toss') {
-    // Down to one side, up and across with the whole neck behind it.
-    const load = swell(u, .04, .34, .4, LANDS), through = swell(u, .42, .62, .7, .96), a = side * (load - through);
-    add(p, rig, POSE.low, w * load); add(p, rig, POSE.high, w * through);
-    p.headYaw += w * .5 * a; p.neckYaw += w * .34 * a; p.headRoll -= w * .3 * a; p.bend += w * .13 * a; p.roll += w * .035 * a; p.x -= w * .08 * a; p.tailYaw -= w * .5 * a;
-  } else if (k === 'tail') {
-    // Its hips and its head go one way as the tail is drawn the other, then it all comes round at once, the tip last. It swings back past the middle and settles.
-    const load = swell(u, .04, .3, .4, .52), through = swell(u, .42, .6, .68, .9), a = w * side * (load - through), b = w * side * (swell(u, .08, .34, .44, .55) - swell(u, .47, .63, .7, .94)), q = u < .72 ? 0 : (u - .72) * 14, ebb = w * side * Math.exp(-q * .7) * Math.sin(q);
-    p.y -= .06 * w * (load + through); p.x += .12 * a; p.bend -= .2 * a; p.twist += .05 * a; p.roll += .05 * a; p.headYaw += .34 * a; p.neckYaw += .24 * a; p.jaw += .5 * w * through;
-    p.tailYaw += 1.45 * b - .3 * ebb; rig.lash += .8 * b - .2 * ebb; p.tail += .14 * w * (load + through); p.curl -= .2 * w * through;
-  } else if (k === 'stomp') {
-    // It sinks, throws its whole front end up over the hind legs, hangs there a moment and comes down with all of it.
-    const crouch = swell(u, .02, .12, .16, .28), up = reared(u), q = t - LANDS * DEED.stomp / HZ, ring = q < 0 ? 0 : Math.exp(-q * 6) * Math.sin(q * 17), sink = q < 0 ? 0 : Math.exp(-(((q - .05) / .09) ** 2));
-    p.y += w * (.17 * up - .09 * crouch - .1 * sink); p.z -= w * .3 * up; p.pitch -= w * (.33 * up - .05 * crouch); p.flex -= w * .1 * up;
-    p.neck -= w * (.24 * up - .2 * crouch - .3 * ring); p.head -= w * (.12 * up - .1 * crouch - .3 * ring); p.jaw += w * (.9 * up - .6 * ring); p.ears += w * .7 * up; p.tail -= w * (.3 * up + .4 * ring); p.curl -= w * .25 * ring; p.pitch += w * .05 * ring;
-  } else if (k === 'bellow') {
-    const breath = swell(u, 0, .16, .18, .3), cry = swell(u, .14, .3, .7, .97), shake = cry * Math.sin(t * 15);
-    p.breath += w * .035 * breath; p.head += w * .16 * breath; p.neck += w * .12 * breath;
-    add(p, rig, POSE.roar, w * cry); p.headYaw += w * .07 * shake; p.headRoll += w * .05 * shake; p.jaw += w * .25 * cry * Math.sin(t * 19); p.breath -= w * .02 * cry;
-  } else if (k === 'settle') {
-    // It shakes itself from the head back, blows out its breath and lets its head sink.
-    const wave = (late: number) => swell(t, late, late + .15, .7 + late, 1.15 + late) * Math.sin((t - late) * 21);
-    p.headRoll += w * .3 * wave(.1); p.headYaw += w * .1 * wave(.1); p.twist += w * .07 * wave(.24); p.roll += w * .035 * wave(.28); p.tailYaw += w * .7 * wave(.42);
-    add(p, rig, POSE.graze, w * .75 * swell(u, .52, .74, .84, 1)); p.jaw += w * .5 * swell(u, .5, .7, .8, 1) * (1 + .4 * Math.sin(t * 30)); p.breath -= w * .03 * swell(u, .5, .62, .7, .95);
-  } else {
-    // Down: one front knee, the other, and only then the haunches, with the platform tipping after them. Up is the same way back: the haunches heave first.
-    const v = k === 'rise' ? 1 - u : u, e = v * v * (3 - 2 * v), knee = [s(v, .04, .27), s(v, .2, .45)], front = (knee[0] + knee[1]) / 2, hind = s(v, .47, .93), ahead = front - hind, heave = k === 'rise' ? swell(u, 0, .12, .3, .5) + swell(u, .5, .68, .75, .97) : 0;
-    p.y -= w * KNEELS * (front + hind) / 2; p.pitch += w * .3 * ahead; p.roll += w * .11 * (knee[0] - knee[1]) * rig.limbs[0].side; p.z -= w * .1 * e;
-    p.neck += w * (.12 * e - .2 * ahead - .1 * heave); p.head += w * (.1 * e - .16 * ahead - .06 * heave); p.jaw += w * 1.3 * e * e * e; p.breath += w * .03 * heave; p.tail += w * (.25 * ahead - .1 * heave); // the snout is tucked in, clear of what stands before it
-    for (let i = 0; i < 2; i++) { lift(p, rig, i, KNELT, w * knee[i]); p.paw[i][1] += w * .16 * Math.sin(Math.PI * knee[i]); }
-  }
+  const name = CLIP[k]; if (name) { jammed = Math.max(jammed, play(p, rig, name, u, w, side)); return; }
+  // Its last rider is gone. It shakes itself from the head back, blows out its breath and lets its head sink.
+  const t = u * DEED[k] / HZ, wave = (late: number) => swell(t, late, late + .15, .7 + late, 1.15 + late) * Math.sin((t - late) * 21);
+  p.headRoll += w * .3 * wave(.1); p.headYaw += w * .1 * wave(.1); p.twist += w * .07 * wave(.24); p.roll += w * .035 * wave(.28); p.tailYaw += w * .7 * wave(.42);
+  add(p, rig, POSE.graze, w * .75 * swell(u, .52, .74, .84, 1)); p.jaw += w * .5 * swell(u, .5, .7, .8, 1) * (1 + .4 * Math.sin(t * 30)); p.breath -= w * .03 * swell(u, .5, .62, .7, .95);
 }
 /** Down on its knees it waits: the ribs go slowly out and in, the head sinks with each breath out, and now and then head and tail are laid another way. */
 function rest(w: number, time: number) {
@@ -136,7 +88,7 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   const try1 = swell(t, b * .9, b * 1.5, b * 1.6, f * .72);
   p.y -= .5 * front + .42 * hind - .1 * try1; p.pitch += .2 * front - .2 * hind - .05 * try1; p.neck += .04 * front - .18 * try1; p.head += .02 * front - .3 * try1;
   p.z += .16 * front; p.jaw += .7 * front - 1.1 * flat;
-  for (let i = 0; i < 2; i++) { const late = rig.limbs[i].side === side ? 0 : .13; lift(p, rig, i, KNELT, s(t, late, DROPS + late)); }
+  for (let i = 0; i < 2; i++) { const late = rig.limbs[i].side === side ? 0 : .15; lift(p, rig, i, KNELT, s(t, late, DROPS + late)); }
   // For a moment three legs hold it, then two: the weight lurches over each that has gone.
   const lurch = swell(t, .04, .3, .4, .75) + .7 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66); p.roll -= side * .07 * lurch; p.x += side * .1 * lurch; p.twist -= side * .1 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66);
   // Over: the back goes out to the low side and down until the shoulder and the platform meet the ground.
@@ -256,39 +208,25 @@ export class Dornaks {
     }
     const still = (t: number) => s(t, 0, .25); // whatever its walk had its head and tail do dies away, and is not gone from one tick to the next
     const busy = Math.max(cutW, kind ? kind === 'kneel' ? still(u * DEED.kneel / HZ) : kind === 'rise' ? 1 - s(u, .8, 1) : swell(u, 0, .15, .85, 1) : 0, dead ? still(age) : 0), pace = steps.speed, on = s(pace, .06, .5), time = tick / HZ;
-    // Going into a ram a hind foot is set back to push from and then the forefoot across from it stamps forward to take the weight. Both are taken back after it.
-    for (const v of shift) v.fill(0);
-    if (kind === 'ram' && !dead) { const i = side > 0 ? 0 : 1, step = (n: number, far: number, out: number, home: number) => { const by = far * (out - home), v = shift[n]; v[0] = sin * by; v[2] = cos * by; v[1] = .2 * (Math.sin(Math.PI * out) + .7 * Math.sin(Math.PI * home)); };
-      step(i, .34, s(u, .36, .52), s(u, LANDS + .06, LANDS + .15)); step(1 - i, -.3, s(u, LANDS + .15, LANDS + .24), s(u, .86, .97)); // thrown back, it catches itself with one forefoot and then the other
-       step(3 - i, -.36, s(u, .05, .21), s(u, .86, .99)); }
-    if (kind === 'stomp' && !dead) for (const i of [0, 1]) shift[i][1] = .84 * reared(Math.max(0, u - (i === (side > 0 ? 0 : 1) ? .008 : 0)));
+    const run = clamp(steps.gait, 0, 1);
     steps.gait = 0;
-    carry(p, rig, steps, x, z, yaw, tick, seed, busy, shift);
-    // Of the bear's walk it keeps the order of things. Its own is stiffer: feet barely lifted, and a weight that lands on every step.
-    for (const k of ['roll', 'twist', 'x', 'headYaw', 'neckYaw', 'headRoll', 'bend', 'yaw'] as const) p[k] *= .75;
-    p.slide = .1; p.neck -= .04; p.jaw = 0;
-    for (let i = 0; i < 4; i++) {
-      const w = steps.paw[i], paw = p.paw[i]; if (w.air >= 0) paw[1] *= .8;
-      const sink = w.air < 0 ? Math.exp(-(((w.since - .1) / .09) ** 2)) * on : 0; p.y -= .06 * sink; p.pitch += (i < 2 ? .032 : -.026) * sink;
-      // the shoulder or the hip over that foot drops, and the other end of the body hardly knows of it
-      const low = rig.limbs[i].side * .11 * sink; p.roll -= low / 2; p.twist -= i < 2 ? low : -low;
-    }
-    const wave = (n: number, at: number) => Math.cos(TAU * n * (steps.phase - at)), calm = (1 - on) * (1 - busy), wary = clamp(charge, 0, 1);
-    const beat = on * (1 - busy); // the whole head and neck go down with each forefoot and the tail comes up against them
-    p.head += beat * .22 * wave(2, .74); p.neck += beat * .2 * wave(2, .66); p.tailYaw -= on * .72 * wave(1, .16); p.tail -= beat * .2 * wave(2, .7); p.curl += on * .09 * wave(2, .4);
+    carry(p, rig, steps, x, z, yaw, tick, seed, busy, unmoved);
+    for (const k of ['roll', 'twist', 'x', 'headYaw', 'neckYaw', 'headRoll', 'bend', 'yaw'] as const) p[k] *= .75; // it looks about and leans less than a bear
+    const calm = (1 - on) * (1 - busy), beat = on * (1 - busy), wave = (n: number, at: number) => Math.cos(TAU * n * (steps.phase - at)), wary = clamp(charge, 0, 1);
+    p.slide = .1; p.neck -= .04; p.jaw = 0; rig.whip.fill(0); tread(p, steps, on, run); roam(p, rig, steps.phase, beat, run);
     // The snout feels about as it goes. Left in peace it plucks a mouthful of grass now and then.
-    p.jaw += (1 - wary) * (1 - busy) * (.18 * Math.sin(time * 1.3 + seed * 20) + .12 * Math.sin(time * 2.9 + seed * 7)) + on * .12 * wave(2, .9);
+    p.jaw += (1 - wary) * (1 - busy) * (.18 * Math.sin(time * 1.3 + seed * 20) + .12 * Math.sin(time * 2.9 + seed * 7));
     const bite = time / 7.5 + seed * 5, m = Math.floor(bite), v = bite - m, eat = hash(m + Math.floor(seed * 997), 4) < .6 ? calm : 0, down = eat * swell(v, .12, .34, .66, .84);
     add(p, rig, POSE.graze, down); const pluck = down * Math.sin(clamp((v - .36) / .28, 0, 1) * TAU * 2); p.jaw += .9 * Math.max(0, pluck) - .35 * Math.max(0, -pluck); p.head -= .05 * Math.max(0, -pluck); p.jaw += eat * 1.5 * swell(v, .76, .84, .92, 1);
     p.neck += .05 * stroll * on; p.head += .05 * stroll * on; p.tailYaw += .25 * stroll * on * wave(1, .66);
-    add(p, rig, POSE.low, wary * .8);
+    add(p, rig, POSE.low, wary * .8 * (1 - beat * run));
     // The more it has taken, the lower its head and the shorter its breath.
     const weak = (1 - s(hp, .15, .7)) * (dead ? 1 - still(age) : 1); p.neck += .12 * weak; p.head += .08 * weak; p.y -= .04 * weak; p.breath += weak * .02 * Math.sin(time * TAU * .8);
     const lame = ws.findLast(w => w.tick <= tick && (w.part.startsWith('arm') || w.part.startsWith('leg')));
     if (lame && !dead) { const i = ['armL', 'armR', 'legL', 'legR'].indexOf(lame.part), w = steps.paw[i], load = w.air < 0 ? Math.sin(Math.PI * Math.min(1, w.stand * 1.3)) * on : 0; p.y -= .035 * load; p.x -= rig.limbs[i].side * .05 * (load + calm); if (i < 2) { p.neck -= .1 * load; p.head -= .05 * load; } }
     const hit = live && !dead ? idx.hurts.get(b.id)?.findLast(t => t <= tick) : undefined;
     if (hit !== undefined) add(p, rig, POSE.flinch, swell(tick - hit, 0, 7, 9, 34) * (1 - .7 * busy), hash(hit, 3) < .5 ? 1 : -1);
-    rig.tip = jammed = 0; rig.lash = on * .5 * wave(1, .42);
+    rig.tip = jammed = 0; rig.lash = 0;
     if (cut && cutW) act(rig, cut, cutAt, cutW, side);
     if (kind) act(rig, kind, u, 1, side);
     { const w = kind === 'kneel' ? s(u, .75, 1) : kind === 'rise' ? 1 - s(u, 0, .25) : cut === 'kneel' ? cutW * s(cutAt, .75, 1) : 0; if (w) rest(w, time + seed * 40); }

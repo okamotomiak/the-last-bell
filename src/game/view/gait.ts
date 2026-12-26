@@ -7,7 +7,10 @@ import { STRIDE } from './giant-data.ts';
 import { MARCHING } from './pike-data.ts';
 import { LEVELLING, LOPING } from './crossbow-data.ts';
 import { DASHING, STALKING } from './grappler-data.ts';
-import { STRIDES } from './folk-data.ts';
+import { STRIDES as OTHERS } from './folk-data.ts';
+import { GUARD_STRIDES } from './guard-data.ts';
+import { PICK_RUN, PICK_WALK } from './sapper-data.ts';
+import { TOLLING } from './necromancer-data.ts';
 import { actorName } from './cast.ts';
 
 const STEPS = 32, ROW = 89;
@@ -87,11 +90,12 @@ type Joint = keyof typeof Qs | 'shR' | 'shL';
 const JOINTS = [...Object.keys(Qs), 'shR', 'shL'] as Joint[], ARMLESS = JOINTS.filter(s => !/^(clav|ua|fa|ha)/.test(s));
 const WAS = Object.fromEntries(JOINTS.map(s => [s, new T.Matrix4()])) as Record<Joint, T.Matrix4>;
 
+const STRIDES = { ...OTHERS, ...GUARD_STRIDES };
 type Folk = keyof typeof STRIDES;
-type Take = Folk | 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant' | 'pike' | 'stalk' | 'level' | 'dash' | 'lope';
+type Take = Folk | 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant' | 'pike' | 'stalk' | 'level' | 'dash' | 'lope' | 'picks' | 'pickRun' | 'toll';
 interface Clip { /** how high the hips ride on average */ hips: number; stride: number; speed: number; /** how far its steps may be drawn out */ most: number; data: Float32Array; /** how firmly each boot stands at each step, right then left */ down: Float32Array }
 /** Strides out of the animated models of those who have one of their own. */
-const OWN: Partial<Record<Take, typeof STRIDE>> = { giant: STRIDE, pike: MARCHING, stalk: STALKING, dash: DASHING, level: LEVELLING, lope: LOPING, ...STRIDES };
+const OWN: Partial<Record<Take, typeof STRIDE>> = { giant: STRIDE, pike: MARCHING, stalk: STALKING, dash: DASHING, level: LEVELLING, lope: LOPING, picks: PICK_WALK, pickRun: PICK_RUN, toll: TOLLING, ...STRIDES };
 const runs = (name: string) => /^(jog|dash|lope)$|Run$/.test(name);
 function clip(name: Take, most: number): Clip {
   const take = OWN[name] ?? TAKES[name.toUpperCase() as keyof typeof TAKES], { stride, speed } = take, data = read(take), down = new Float32Array(STEPS * 2), soft = runs(name) ? 1 : 2;
@@ -125,8 +129,8 @@ function mirror(c: Clip): Clip {
 // A shamble goes no further than this, or with the long steps of the dead the hips would sink to the knees at every one.
 const shamble = clip('shamble', 1.1), limp = clip('limp', 1.6);
 const FOLK = Object.keys(STRIDES) as Folk[], MOST: Partial<Record<Folk, number>> = { 'shield.Shield_Walk': 1.9, 'ladder.Pair_Carry_Front': 1.6, 'ladder.Pair_Carry_Rear': 1.6 };
-const NAMES = ['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble', , 'limp', , 'giant', 'pike', 'stalk', 'level', 'dash', 'lope', ...FOLK] as (Take | undefined)[];
-const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp), clip('giant', 1.5), clip('pike', 1.2), clip('stalk', 1.2), clip('level', 1.35), clip('dash', 1), clip('lope', 1), ...FOLK.map(n => clip(n, runs(n) ? 1.06 : MOST[n] ?? 1.35))];
+const NAMES = ['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble', , 'limp', , 'giant', 'pike', 'stalk', 'level', 'dash', 'lope', 'toll', ...FOLK, 'picks', 'pickRun'] as (Take | undefined)[];
+const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp), clip('giant', 1.5), clip('pike', 1.2), clip('stalk', 1.2), clip('level', 1.35), clip('dash', 1), clip('lope', 1), clip('toll', 1.35), ...FOLK.map(n => clip(n, runs(n) ? 1.06 : MOST[n] ?? 1.35)), clip('picks', 1.3), clip('pickRun', 1.15)];
 const HURT = 4, SHAMBLE = 5, LIMP = 7;
 type Shares = Partial<Record<Take, number>>;
 /** How a kind of person moves: at a walk, at a jog, where one turns into the other, and what the trunk and arms keep of another walk. */
@@ -139,19 +143,22 @@ const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, 
 const pike = manner({ pike: 1 }, { jog: 1 }, 2.75); // his own march, with the pike across his body: he hurries in long steps and does not trot under four metres of ash
 const sly = manner({ stalk: 1 }, { dash: 1 }, 1.66); // her own walk and run
 const bolts = manner({ level: 1 }, { lope: 1 }, 1.66); // his own, with the crossbow level before him
+const digs = manner({ picks: 1 }, { pickRun: 1 }, 1.66); // his own, low and with the pick in his right hand
 const giant = manner({ giant: 1 }, { giant: 1 }, 9); // his own walk, and he never runs
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
 /** Those with strides of their own out of the animated sets: how they walk, how they run and where one turns into the other, and how they go when slow. */
 const own1 = (walk: Folk, run: Folk, at: number, slow?: Folk, under = 0) => manner({ [walk]: 1 }, { [run]: 1 }, at, undefined, 0, slow && { [slow]: 1 }, under);
 const orc = own1('orc.Walk', 'orc.Run', 1.72), crew = own1('crew.Walk', 'crew.Run', 1.75), house = (stroll: Folk) => own1(stroll, 'villager.Run', 1.75, 'villager.Walk', .66);
 const lugs = (walk: Folk, run: Folk = 'villager.Run') => own1(walk, run, 1.95);
+/** The necromancer has a walk of his own, and never runs. */
+const tolling = manner({ toll: 1 }, { toll: 1 }, 9);
 /** By kind, and after it what they are about. A plus is for every other one, who has another way of going about it. */
 const manners: Record<string, Manner | undefined> = {
   'orc:strike': own1('orc.Advance', 'orc.Run', 1.72), 'shield:wall': own1('shield.Shield_Walk', 'shield.Run', 1.9), 'crew:loot': lugs('crew.Shoulder_Carry', 'crew.Run'), 'crew+:loot': lugs('crew.Shoulder_Carry_2', 'crew.Run'),
   'ladder:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Front', 1.05), 'ladder+:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Rear', 1.05), mason: own1('mason.Walk', 'mason.Run', 1.75), crew, villager: house('villager.Walk_Brisk'),
   goodwife: house('villager.Walk_Brisk'), 'goodwife+': house('villager.Strut'), man: house('farmer.Walk_Axe'), 'man+': house('farmer.Strut'), 'goodwife:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3), 'man:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3),
   'goodwife:carry': lugs('villager.Carry_Sheaf'), 'goodwife:water': lugs('villager.Carry_Bucket'), 'man:carry': lugs('farmer.Carry_Sack'), 'man:water': lugs('villager.Carry_Bucket'),
-  guard: soldier, footman: manner({ 'footman.Walk': .55, walk: .15, march: .3 }, { 'footman.Run': .25, jog: .75 }, 1.66), captain: own1('captain.March', 'captain.Run', 1.66), knight: own1('knight.Walk', 'knight.Run', 1.6), crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: own1('axeman.Walk', 'axeman.Run', 1.72), 'axeman:strike': own1('axeman.Advance', 'axeman.Run', 1.72), archer: own1('archer.Walk', 'archer.Run', 1.75), bowman: own1('bowman.Walk', 'bowman.Run', 1.75, 'bowman.Stalk', .8), torch: own1('torch.Chase', 'torch.Run', 2, 'torch.Walk', .95), orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, powderGoblin: own1('goblin.Sneak', 'goblin.Torch_Run', 1.6), necromancer: burdened, troll: own1('troll.Walk', 'troll.Run', 1.9), zombie: dead };
+  guard: own1('guard.Walk', 'guard.Run', 1.66), footman: manner({ 'footman.Walk': .55, walk: .15, march: .3 }, { 'footman.Run': .25, jog: .75 }, 1.66), captain: own1('captain.March', 'captain.Run', 1.66), knight: own1('knight.Walk', 'knight.Run', 1.6), crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: own1('axeman.Walk', 'axeman.Run', 1.72), 'axeman:strike': own1('axeman.Advance', 'axeman.Run', 1.72), archer: own1('archer.Walk', 'archer.Run', 1.75), bowman: own1('bowman.Walk', 'bowman.Run', 1.75, 'bowman.Stalk', .8), torch: own1('torch.Chase', 'torch.Run', 2, 'torch.Walk', .95), orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: digs, siegeGiant: giant, powderGoblin: own1('goblin.Sneak', 'goblin.Torch_Run', 1.6), necromancer: tolling, troll: own1('troll.Walk', 'troll.Run', 1.9), zombie: dead };
 
 const found = new Map<string, Manner | undefined>();
 /** The nearest thing on the list: their own way at this act, anybody's of their kind, or just how their kind walks. */
@@ -311,12 +318,15 @@ export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' 
 export interface Foot { /** Ticks since it last stood. */ air: number; /** How far it is kept off the ground because it still travels. */ up: number; x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; step: number; idle: number; fx: number; fz: number; fyaw: number }
 export const newFoot = (): Foot => ({ air: 0, up: 0, x: NaN, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, step: 0, idle: 0, fx: 0, fz: 0, fyaw: 0 });
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** Where the pose wants the boots of whoever is drawn next, seen from where his legs alone would put them, in metres of a person of ordinary size: how far to his left, how far ahead, and how much further
+    round to the left it points. Three for the right one, then three for the other. Hips that turn over standing boots leave them behind like that. Used up by one drawing. */
+export const footholds: number[] = [];
 /** A standing boot keeps its spot on the ground while the body turns or shifts above it, and is picked up and put down again once it is
     left too far behind. under: how far it is below the ground. down: how firmly it stands, and prop the other one. ticks: since the last picture. vx, vz: where the body is going, per tick. */
 export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, down: number, prop: number, striding: number, ticks: number, vx: number, vz: number, anew: boolean) {
   O2.set(0, TOE_Y - SHIN, TOE_Z).applyMatrix4(leg.heel);
   const wasX = f.x, wasZ = f.z;
-  const e = leg.heel.elements, yaw = Math.atan2(e[8], e[10]), x = O2.x, z = O2.z;
+  const e = leg.heel.elements, wide = k / (Math.hypot(e[0], e[2]) || 1), left = (footholds.shift() ?? 0) * wide, on = (footholds.shift() ?? 0) * wide, round = footholds.shift() ?? 0, x = O2.x + left * e[0] - on * e[2], z = O2.z + left * e[2] + on * e[0], yaw = Math.atan2(e[8], e[10]) + round;
   if (anew || !(Math.hypot(f.x - x, f.z - z) < .8 * k)) { f.ox = f.oz = f.oyaw = f.step = 0; }
   else if (f.step) {
     f.step = Math.min(1, f.step + ticks / (15 - 6 * striding));
@@ -348,13 +358,13 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     + .035 * T.MathUtils.smoothstep(pace, 1.2, 3.5) * (1 - striding)); // stepping into a blow, whatever the other boot does
   if (anew) f.up = 0; else if (ticks) f.up += (Math.max(0, clear + Math.min(0, under) * (1 - down)) - f.up) * (1 - Math.exp(-ticks * (.35 + .6 * down)));
   const up = f.up + (under < 0 ? under * down : under) + (f.step ? (.08 + .06 * Math.min(1, Math.abs(wrap(f.fyaw - yaw)))) * k * Math.sin(Math.PI * f.step) ** (.7 + .3 * striding) : 0);
-  if (Math.abs(f.ox) + Math.abs(f.oz) + Math.abs(f.oyaw) + Math.abs(up) < 1e-5) return;
+  if (Math.abs(f.ox) + Math.abs(f.oz) + Math.abs(f.oyaw) + Math.abs(up) + Math.abs(x - O2.x) + Math.abs(z - O2.z) + Math.abs(round) < 1e-5) return;
   // Turn the boot about its ball and bring it to its spot, then bend the leg to wherever that puts the ankle.
-  M2.makeRotationY(f.oyaw).setPosition(f.x, O2.y + up, f.z);
-  shift(M2, -x, -O2.y, -z);
+  M2.makeRotationY(f.oyaw + round).setPosition(f.x, O2.y + up, f.z);
+  shift(M2, -O2.x, -O2.y, -O2.z);
   O2.set(0, -SHIN, 0).applyMatrix4(leg.heel).applyMatrix4(M2);
   D.copy(O2);
-  X.setFromMatrixColumn(leg.thigh, 0).applyAxisAngle(UP, f.oyaw * .6);
+  X.setFromMatrixColumn(leg.thigh, 0).applyAxisAngle(UP, (f.oyaw + round) * .6);
   twoBone(leg.thigh, leg.shin, S2.setFromMatrixPosition(leg.thigh), O2, k);
   M2.elements[12] += O2.x - D.x; M2.elements[13] += O2.y - D.y; M2.elements[14] += O2.z - D.z;
   leg.heel.premultiply(M2); leg.toe.premultiply(M2);

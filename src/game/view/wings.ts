@@ -103,11 +103,11 @@ export function apart(r: Recording, slot: number, type: string, tick: number, s:
   if (had) at.y += rise; return had;
 }
 const from = new T.Vector3();
-/** She was hit as she lost them: she is thrown off ahead of it and to the side, wings and legs every way, turns right over and drops before her wings bite again. */
+/** She was hit as she lost them: she is thrown off ahead of it and to the side, wings and legs every way, and drops before her wings bite again. That she turns right over is in her clip (harpyRig.ts). */
 function robbed(r: Recording, slot: number, tick: number, s: State, at: T.Vector3) {
   const when = Math.max(0, tick - s.lost * 60 - 2), fi = frameAt(r, when); if (!pose(r, slot, when, fi, it)) return; const x = it[0], y = it[1], z = it[2];
   for (const b of r.bodies) if (b?.type === 'giantEagle' && pose(r, b.slot, when, fi, it) && Math.hypot(it[0] - x, it[2] - z, (it[1] - y) * .6) < 1.9) {
-    const yaw = 2 * Math.atan2(it[4], it[6]), t = s.lost, out = seg(t, .04, .32) * (1 - seg(t, 1.4, 3)), limp = seg(t, 0, .08) * (1 - seg(t, .7, 1.25)); at.x += (1.9 * Math.sin(yaw) - 1.4 * Math.cos(yaw)) * out; at.z += (1.9 * Math.cos(yaw) + 1.4 * Math.sin(yaw)) * out; at.y -= 1.05 * seg(t, .03, .2) * Math.sin(Math.PI * Math.min(1, t / 1.7)); if (t < 1.2) s.bank += 2 * Math.PI * seg(t, -.15, 1.2); s.reel = limp; s.flap *= 1 - .75 * limp; s.dive *= seg(t, 1.1, 2.6); return;
+    const yaw = 2 * Math.atan2(it[4], it[6]), t = s.lost, out = seg(t, .04, .32) * (1 - seg(t, 1.4, 3)), limp = seg(t, 0, .12) * (1 - seg(t, .84, 1.1)); at.x += (1.9 * Math.sin(yaw) - 1.4 * Math.cos(yaw)) * out; at.z += (1.9 * Math.cos(yaw) + 1.4 * Math.sin(yaw)) * out; at.y -= 1.05 * seg(t, .03, .2) * Math.sin(Math.PI * Math.min(1, t / 1.7)); s.reel = limp; s.flap *= 1 - .75 * limp; s.dive *= seg(t, 1.1, 2.6); return;
   }
 }
 
@@ -155,7 +155,7 @@ const p0 = new T.Vector3(), p1 = new T.Vector3(), p2 = new T.Vector3();
 export function flutter(r: Recording, slot: number, tick: number, s: State, yaw: number, at: T.Vector3): number {
   const by = s.dead > 0 ? 1 - seg(s.dead, 0, .35) : 1; if (by <= 0) return yaw; if (s.dead > 0) tick = Math.max(r.bodies[slot].born, Math.ceil(tick - s.dead * 60) - 1); const all = crowd(r, tick); flits(r, slot, tick, all, p0); pose(r, slot, tick, frameAt(r, tick), it); clear(r, tick, it[1], p0); at.x += (p0.x - it[0]) * by; at.y += (p0.y - it[1]) * by; at.z += (p0.z - it[2]) * by;
   const { n, u } = dart(slot, tick); spot(r, slot, n, p0); spot(r, slot, n - 1, p1); spot(r, slot, n + 1, p2);
-  /* it swings round to where it goes as it sets out, and leans into that */ const was = Math.atan2(p0.x - p1.x, p0.z - p1.z), turn = wrap(Math.atan2(p2.x - p0.x, p2.z - p0.z) - was); s.bank += (-Math.max(-.72, Math.min(.72, turn)) * Math.sin(Math.PI * seg(u, 0, 16)) - s.bank) * by; s.nose = .68 - 1.05 * seg(u, -1, 5) * (1 - seg(u, 5, 12)) + .16 * seg(u, 7, 12) * (1 - seg(u, 13, 20)); return yaw + wrap(was + turn * seg(u, -2, 9) - yaw) * by;
+  /* it swings round to where it goes as it sets out, and leans into that */ const was = Math.atan2(p0.x - p1.x, p0.z - p1.z), turn = wrap(Math.atan2(p2.x - p0.x, p2.z - p0.z) - was); s.bank += (-Math.max(-.72, Math.min(.72, turn)) * Math.sin(Math.PI * seg(u, 0, 16)) - s.bank) * by; s.dart = u / (20 + slot * 3 % 8); s.nose = .68 - 1.05 * seg(u, -1, 5) * (1 - seg(u, 5, 12)) + .16 * seg(u, 7, 12) * (1 - seg(u, 13, 20)); return yaw + wrap(was + turn * seg(u, -2, 9) - yaw) * by;
 }
 /** Bats in somebody's face: how close, from which side (left is above 0) and from how far in front. Undefined when there are none. */
 export type Beset = { by: number; side: number; front: number; /** how nearly its claws are on them */ close?: number; /** it is a bigger thing that comes down on them from above */ over?: boolean; /** it lands beside them */ lands?: boolean; /** they hold a bow */ bow?: boolean };

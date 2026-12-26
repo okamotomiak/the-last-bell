@@ -2,21 +2,23 @@
 import { ANIM } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, since, type Recording } from '../recording.ts';
 import type { SoundName } from '../sound.ts';
-import { CAUGHT, SWINGS, TOLLS } from './footPoses.ts';
+import { CAUGHT } from './footPoses.ts';
+import { TOLLS } from './necromancer.ts';
 import { CLUBS } from '../../sim/clubs.ts';
 import { riseOf } from './rope.ts';
 import { ropeSounds } from './ropework.ts';
 
 /** How far the act is when it is heard, what, how loud, how high, and how hard the ground shakes. */
 type Cue = readonly [number, SoundName, number, number, number?];
-const swings = (n: number): Cue => [((n + .5) * Math.PI + TOLLS) / SWINGS, 'knell', n % 2 ? .65 : .75, n % 2 ? .66 : .72];
+/** Every heave rings louder than the one before, and the dead rise with the last. */
+const swings = (at: number, n: number): Cue => [at, 'knell', [.5, .6, .65, .9][n], n % 2 ? .66 : .72];
 const ACTS: Record<string, Record<number, readonly Cue[]>> = {
   siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.4, 'swing', .9, .85], [.56, 'thud', .7, .7, .25], [.56, 'boulder', .6, .8]],
     [CLUBS.grab]: [[.3, 'heft', .5, .95], [.44, 'effort', .4, .5]], [CLUBS.smash]: [[.16, 'grunt', .5, .55], [.45, 'whoosh', .9, .5], [.56, 'thud', .9, .6, .3]], [CLUBS.sweep]: [[.18, 'grunt', .55, .52], [.44, 'whoosh', 1, .48], [.56, 'thud', .8, .7, .3], [.6, 'whoosh', .4, .6]], [CLUBS.breach]: [[.2, 'grunt', .5, .55], [.44, 'whoosh', .9, .55], [.56, 'thud', .9, .6, .25], [.56, 'boulder', .4, .8]], [CLUBS.pound]: [[.3, 'grunt', .35, .6], [.56, 'thud', .8, .65, .2], [.56, 'boulder', .4, .85]] },
   stealthGrappler: { [ANIM.work]: [[.927, 'scuff', .3, 1]] /* the second boot on the top of the wall */, [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.53, 'land', .5, .95], [.56, 'scuff', .2, 1.1]], [ANIM.crank]: [[.46, 'effort', .16, 1.35], [.5, 'whoosh', .28, 1.7]] },
   sapper: { [ANIM.strike]: [[.4, 'effort', .2, .9], [.86, 'wrench', .32, 1]] },
   powderGoblin: { [ANIM.wall]: [[.06, 'whoosh', .2, 1.5], [CAUGHT, 'fuse', .8, 1], [.62, 'whoosh', .4, 1.2]] },
-  necromancer: { [ANIM.wall]: [1, 2, 3, 4, 5].map(swings) },
+  necromancer: { [ANIM.wall]: TOLLS.map(swings) },
 };
 /** Ticks after one of the dead is called: the earth stirs under its fingers, it growls low, and scrapes a leg in under it. */
 const WAKES: readonly (readonly [number, SoundName, number, number])[] = [[2, 'earthstir', .5, 1], [3, 'stir', .6, 1], [20, 'growl', .4, .62], [42, 'stir', .7, .85], [70, 'groan', .3, .8]];
