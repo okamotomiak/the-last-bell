@@ -510,7 +510,7 @@ raider('orcbow', [['Army', 'Fantasy']], {
 });
 raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
   what: 'One sweep of the club can send several defenders flying. Knights take less damage and land closer.',
-  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.', 'A troll who falls onto a rank of pikes knocks it open.'],
+  how: ['Trolls join Fantasy in wave four of Survival and wave six of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.', 'A troll who falls onto a rank of pikes knocks it open.'],
   steps: ['Watch the shoulders turn as the club comes up.', 'Each blow takes a big bite out of the post.', 'The troll steps through when the timber gives way.'],
   good: ['Timber walls without a second line', 'Defenders bunched together'],
   bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot', 'Let out a pack of four war dogs'], also: ['orc', 'snare', 'archer', 'dog'],

@@ -1,5 +1,5 @@
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
-import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RaidBudget, crewFor, creatures, guests, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
 import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
@@ -67,9 +67,9 @@ const waves: Wave[] = [
   { people: { footman: 8 }, engines: [], warning: 'Footmen can slip through either side passage.' },
   { people: { footman: 8, shield: 3 }, engines: ['catapult'], warning: 'A catapult can throw stones over your front wall.' },
   { people: { footman: 9, axeman: 3, shield: 2 }, engines: ['catapult'], warning: 'Axemen will cut through exposed timber.' },
-  { people: { footman: 5, ladder: 6, bowman: 4, shield: 4, axeman: 3 }, engines: ['catapult', 'ballista'], warning: 'Ladder carriers can get over low walls.' },
-  { people: { shield: 8, captain: 1, footman: 8, axeman: 5, bowman: 3 }, engines: ['ram', 'catapult'], warning: 'Shields cover the ram and a captain keeps the raiders steady.' },
-  { people: { shield: 7, bowman: 6, ladder: 4, footman: 8, captain: 1 }, engines: ['ballista', 'ram', 'ballista'], warning: 'Bowmen and two ballistas can reach defenders in the open.' },
+  { people: { footman: 7, ladder: 6, shield: 4, axeman: 4 }, engines: ['catapult', 'ballista'], warning: 'Ladder carriers can get over low walls.' },
+  { people: { shield: 8, footman: 8, axeman: 5, bowman: 4 }, engines: ['ram', 'catapult'], warning: 'Shields cover the ram, and bowmen can reach defenders in the open.' },
+  { people: { shield: 7, bowman: 6, ladder: 4, footman: 8, captain: 1 }, engines: ['ballista', 'ram', 'ballista'], warning: 'A captain keeps the raiders steady, and sappers go for the foot of your walls.' },
   { people: { footman: 8, axeman: 9, shield: 10, captain: 2, ladder: 6 }, engines: ['catapult', 'trebuchet', 'catapult'],
     weather: { sky: 'night', rain: 0.9, wind: [-3, 2] }, warning: 'The first trebuchet arrives. Night rain makes stone slippery and cuts bow range.' },
   { people: { shield: 10, bowman: 8, footman: 5, axeman: 8, captain: 2 }, engines: ['tower', 'ballista', 'catapult'],
@@ -78,13 +78,10 @@ const waves: Wave[] = [
   { people: { footman: 8, axeman: 7, ladder: 5, bowman: 5, shield: 8, captain: 2 }, engines: ['catapult', 'trebuchet', 'catapult'],
     weather: { sky: 'dusk', rain: 0, wind: [7, -4] }, warning: 'Heavy stones will fly all evening, and dry winds carry fire across timber.' },
   { people: { shield: 8, captain: 2, axeman: 5, ladder: 4, bowman: 4, footman: 4 }, engines: ['tower', 'ram', 'tower', 'trebuchet', 'trebuchet'],
-    warning: 'Two towers and a ram advance together under heavy fire.' },
+    warning: 'Two towers and a ram advance together under heavy fire, and bats go for your people.' },
 ];
-/** The wave each of them first comes in. */
-const since: Partial<Record<Asset, number>> = {};
-waves.forEach((w, i) => { for (const k of [...Object.keys(w.people), ...w.engines] as Asset[]) since[k] ??= i + 1; });
 /** Someone the player has not met comes in this wave, or the weather is the story. */
-const lesson = (n: number) => n > 10 || n === 9 || Object.values(since).includes(n);
+const lesson = (n: number) => n > 10 || newcomers('classic', n, false).length > 0;
 const machineHP: Record<Engine, number> = { ram: 12, tower: 16, trebuchet: 12, ballista: 6, catapult: 8 };
 
 // The opening orders above are mix weights. Spend the same allowance as
@@ -95,12 +92,14 @@ function classic(s: SurvivalState, w: Wave) {
     ? w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista') : -1;
   const usual = w.engines.filter((_, i) => i !== omit);
   if (s.scouted || s.intel) {
-    const { special, debut } = specialists('classic', s.wave, false), known = (Object.keys(since) as Asset[]).filter(k => since[k]! <= s.wave);
+    const { special, debut } = specialists('classic', s.wave, false), here = (k: Asset) => s.wave >= arrives('classic', k as Troop, false);
+    // Everybody met so far is there to choose from, though those the wave is not known for come in smaller numbers.
+    const met = Object.fromEntries((['footman', 'shield', 'axeman', 'ladder', 'bowman'] as const).filter(here).map(k => [k, 1]));
     const orders: Orders = { n: s.wave, army: 'classic', seed: s.seed, chief: chief('classic', s.intel, s.rival), castle: s.scouted, intel: s.intel, threat: s.rival?.by, merciless: s.merciless,
-      ranks: w.people, engines: usual, machines: known.filter((k): k is Engine => Object.hasOwn(machineHP, k)), slots: ENGINE_LIMIT, front: 6, back: 5,
-      special, debut: [...debut, ...known.filter(k => since[k] === s.wave)] };
-    if (!committed(orders)) raid.recruit('dornak', dornaksIn(s.wave));
-    if (s.rival?.by) raid.recruit('captain'); // whoever learned something comes to see it used
+      ranks: { ...met, ...w.people }, engines: usual, machines: (Object.keys(machineHP) as Engine[]).filter(here), slots: ENGINE_LIMIT, front: 6, back: 5,
+      special, debut: [...debut, ...newcomers('classic', s.wave, false).filter(k => Object.hasOwn(w.people, k) || Object.hasOwn(machineHP, k))] };
+    if (!committed(orders) || s.wave === arrives('classic', 'dornak', false)) raid.recruit('dornak', dornaksIn(s.wave));
+    if (s.rival?.by && here('captain')) raid.recruit('captain'); // whoever learned something comes to see it used
     muster(raid, orders);
     return raid;
   }
@@ -210,7 +209,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
   return { ...(show && { feint: { t: FEINT.wait, side: show } }), ...(refused.length && { refused: refused.map(({ x, z }) => ({ x, z })) }), ...(s.calls && { calls: { ...s.calls } }), supply:{credits:s.credits,rounds:cleanRounds(s.rounds),spent:0}, id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: raid?.people.dornak
       ? (raid.people.dornak === 1 ? 'A Dornak carries three bowmen.' : 'Two Dornaks carry three bowmen each.') + ' Aim siege engines at the mount or bring down its riders to send it home.'
       : army === 'zombies' ? horde?.zombear ? 'Zombie bears climb walls, swim moats slowly and hunt the nearest person. Protect your archers.' : 'The dead climb over each other. Break the crowd at the foot of your wall.' :
-      army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
+      army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
     units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: ground.terrain(), ...(ground.moats && { moats: ground.moats() }),
@@ -232,7 +231,7 @@ export function preview(s: SurvivalState) {
     const name = names[type] ?? type;
     return n + ' ' + (n === 1 ? name : name.endsWith('man') ? name.slice(0, -3) + 'men' : name + 's');
   });
-  return { list, warning: brief };
+  return { list, warning: brief, joining: joining(s.army ?? 'classic', s.wave, false) };
 }
 
 function balance(s: SurvivalState, credits: number): SurvivalState {

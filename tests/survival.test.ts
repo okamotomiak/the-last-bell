@@ -76,8 +76,8 @@ test('the first ten waves introduce the promised threats and the endless mix dep
   assert.deepEqual(wave(1).groups.map(g => g.type), ['footman']);
   assert.deepEqual(types(1), []);
   assert.deepEqual(types(2), ['catapult']);
-  for (const [i, type] of ['axeman', 'ladder', 'shield', 'bowman'].entries()) assert.ok(wave(i + 3).groups.some(g => g.type === type));
-  assert.ok(types(5).includes('ram') && wave(5).groups.some(g => g.type === 'captain'));
+  for (const [i, type] of ['shield', 'axeman', 'ladder', 'bowman', 'captain'].entries()) assert.ok(wave(i + 2).groups.some(g => g.type === type));
+  assert.ok(types(5).includes('ram') && !wave(5).groups.some(g => g.type === 'captain'));
   assert.ok(types(6).includes('ballista'));
   assert.ok(wave(7).weather!.rain && wave(7).weather!.sky === 'night' && types(7).includes('trebuchet'));
   assert.ok(types(8).includes('tower'));
@@ -85,7 +85,7 @@ test('the first ten waves introduce the promised threats and the endless mix dep
   assert.equal(wave(9).groups.find(g => g.type === 'dornak')?.count, 1);
   assert.ok(!wave(9).weather!.rain && Math.hypot(...wave(9).weather!.wind) > 4);
   assert.deepEqual(types(10), ['ram', 'tower', 'tower', 'trebuchet', 'trebuchet']);
-  assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'bowman', 'captain', 'footman', 'ladder', 'sapper', 'shield', 'stealthGrappler']);
+  assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'batSwarm', 'bowman', 'captain', 'footman', 'ladder', 'sapper', 'shield', 'stealthGrappler']);
   const hard = survivalScenario({ ...start, difficulty: 'hard', wave: 2 });
   assert.equal(hard.engines![0].hp, wave(2).engines![0].hp!);
   assert.equal(count(hard), 14); // 102 points, including the crewed catapult

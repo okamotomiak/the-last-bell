@@ -175,12 +175,13 @@ export function muster(raid: RaidBudget, o: Orders) {
     const k = can.reduce((a, b) => worth(a) * same ** have(a) >= worth(b) * same ** have(b) ? a : b), was = raid.engines.length;
     buy(k); if (raid.engines.length === was) break;
   }
+  // somebody new comes whatever they cost
+  for (const [k] of o.special) if (debut.includes(k)) raid.recruit(k, 1);
   // whoever refuses the open way brings the people who make another
   if (shunned(o).length || feints(o)) for (const [k, n] of [['ladder', 4], ['axeman', 4], ['orc', 4]] as [RaiderType, number][]) if (o.ranks[k]) raid.recruit(k, n);
   // specialists: the two or three that suit this castle, for a third of what is left
   let share = raid.left / 3;
   const send = (k: RaiderType, most: number, part: number) => { const n = Math.min(most, Math.floor(part / TROOP_COST[k])); if (n > 0) { raid.recruit(k, n); share -= n * TROOP_COST[k]; } };
-  for (const [k] of o.special) if (debut.includes(k)) send(k, 1, share);
   const chosen = o.special.filter(([k]) => worth(k) > 1).sort((a, b) => worth(b[0]) - worth(a[0])).slice(0, o.merciless ? 3 : 2);
   chosen.forEach(([k, most], i) => send(k, most - (raid.people[k] ?? 0), i === chosen.length - 1 ? share : share * .6));
   // ranks: a third as usual, the rest as they see fit

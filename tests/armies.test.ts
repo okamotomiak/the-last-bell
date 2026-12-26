@@ -7,7 +7,7 @@ import { plan } from '../src/sim/layout.ts';
 import { FOLK } from '../src/sim/units.ts';
 import { SPEC, HANDS, type RaiderType } from '../src/sim/model.ts';
 import { sweep } from '../src/sim/fantasy.ts';
-import { scoreKey, waveBudget, MACHINE_COST, TROOP_COST, ARMIES } from '../src/sim/armies.ts';
+import { arrives, scoreKey, waveBudget, MACHINE_COST, TROOP_COST, ARMIES } from '../src/sim/armies.ts';
 import { ANIM, HZ } from '../src/sim/tune.ts';
 
 test('both campaigns keep classic saves and separate scores by army', () => {
@@ -45,9 +45,10 @@ test('zombies stay exclusive and mixed fantasy ranks scale through endless waves
         } else {
           assert.equal(village.tough, 0);
           if (wave === 80) assert.ok(Object.values(people).reduce((a, b) => a + b, 0) > 60);
-          assert.ok(people.warg && people.orc && people.footman && !people.zombie);
-          if (wave >= 3) {
-            assert.ok(people.troll);
+          const long = people === village.people, here = (k: 'warg' | 'orc' | 'troll') => wave >= arrives('fantasy', k, long);
+          assert.ok(people.footman && !people.zombie);
+          for (const k of ['warg', 'orc', 'troll'] as const) assert.equal(!!people[k], here(k), `${k} in wave ${wave}`);
+          if (wave >= 5) {
             const room = waveBudget(wave,d,people === village.people) - (people.golem ?? 0)*40;
             if (room >= 49) assert.ok(people.shield && people.bowman);
           }
@@ -152,7 +153,7 @@ test('removing a live support collapses the pile and drops the climber', () => {
 
 for (const army of ['zombies', 'fantasy'] as const) test('Long Siege spawns and restores ' + army, () => {
   const { village, blueprint } = newVillage('normal', 29, army);
-  village.wave = 3; village.next = .1;
+  village.wave = army === 'zombies' ? 3 : 5; village.next = .1;
   const s = new Simulation(RAPIER, blueprint, longScenario(village));
   try {
     for (let i = 0; i < 205; i++) s.step();
@@ -165,7 +166,7 @@ for (const army of ['zombies', 'fantasy'] as const) test('Long Siege spawns and 
     }
     const save = readLong({ village: s.realm!.save(), blueprint });
     assert.equal(save.village.army, army);
-    assert.equal(save.village.wave, 4);
+    assert.equal(save.village.wave, village.wave + 1);
     assert.deepEqual(save.village.raid.map(u => u.type), types);
     const loaded = new Simulation(RAPIER, save.blueprint, longScenario(save.village));
     try { assert.deepEqual(loaded.units.raiders.map(u => u.type), types); } finally { loaded.free(); }

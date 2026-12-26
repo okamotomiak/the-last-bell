@@ -98,8 +98,30 @@ They look for raiders themselves and charge over and over (`CHARGE`). `mem.leg` 
 - A raider within 3 m of the bell comes first: the three nearest knights go for him without a run-up. Nobody gallops there.
 `tests/relief-castle.lab.ts` plays the same hard waves against four castles with one horn.
 
+### Who comes when (`ARRIVES` in `armies.ts`)
+Raiders are met one step at a time. Footmen come alone first; after that a wave brings at most one new kind of fighter and one new engine or beast beside it, and only the captain comes on top. One table holds the first wave of everybody for Survival and the Long Siege, and nothing else decides it: standard waves, the endless mix, specialists and commanders all read it.
+
+| Wave | Classic, Survival | Classic, Long Siege | Fantasy, Survival | Fantasy, Long Siege |
+|---|---|---|---|---|
+| 1 | footmen | footmen | footmen | footmen |
+| 2 | shield bearers, catapult | axemen | orcs, wargs | orcs |
+| 3 | axemen | torchbearers | bowmen | wargs |
+| 4 | ladder carriers, ballista | shield bearers | shield bearers, troll | bowmen |
+| 5 | bowmen, ram | bowmen | powder goblins | shield bearers |
+| 6 | captain, sappers | ladder carriers | golem | trolls |
+| 7 | grapplers, trebuchet | bats, catapult | harpies | powder goblins |
+| 8 | mounted archers, siege tower | captain | necromancer | golem |
+| 9 | Dornak | Dornak | siege giant | harpies |
+| 10 | bats | sappers, ram | wyvern | necromancer |
+| 11 | | grapplers, ballista | | |
+| 12 | | mounted archers | | siege giant |
+| 13 | | trebuchet | | |
+| 14 | | siege tower | | wyvern |
+
+Whoever is new always comes on their wave, whoever leads and however poor the raid (`newcomers`), and the player is told (`joining`). From then on the commander may choose them. In Survival that means every rank met so far, not only those the wave is written with. Zombies stay as they were: walkers, and bears from wave four.
+
 ### Who leads them (`commander.ts`)
-Scouts look at the castle when a raid ends; the commander scores everything they could bring against it and spends the wave's allowance, never more. `styleOf` says who leads: engineer, rider and butcher lean towards their favourites. **pair** (about three in ten, never the first, never two in a row) puts nine tenths of the money on two kinds that make up for each other's weakness (`DUOS`: shield bearers and axemen, sappers and footmen, trolls and bowmen, wargs and harpies) from wave `DUO_FROM` on, without a Dornak or golems. They choose the two that suit the castle, and after a clear loss (`Intel.sent.harm` under `POOR`) the other two. The player is told only that they trust two kinds of fighter. `fit` in `DUOS` is set from `tests/duo.lab.ts`.
+Scouts look at the castle when a raid ends; the commander scores everything they could bring against it and spends the wave's allowance, never more. `styleOf` says who leads: engineer, rider and butcher lean towards their favourites. **pair** (about three in ten, never the first, never two in a row) puts nine tenths of the money on two kinds that make up for each other's weakness (`DUOS`: shield bearers and axemen, sappers and footmen, trolls and bowmen, wargs and harpies) from wave `DUO_FROM` on, without a Dornak or golems unless it is the first one. They choose the two that suit the castle, and after a clear loss (`Intel.sent.harm` under `POOR`) the other two. The player is told only that they trust two kinds of fighter. `fit` in `DUOS` is set from `tests/duo.lab.ts`.
 
 **wary** (from the second leader on, never two in a row) learns from places. After every raid `bury` looks for a spot where at least half of the raiders fell (`Intel.graves`). Survivors tell of it, so it outlives a captain, but only a wary commander acts on it, once it has happened `TWICE` running. Then `War.refuse` finds the narrowest way through near that spot (`Nav.narrows`) and closes it for this raid alone (`Nav.shun`): paths, waiting places, ladders and axes all treat it as wall, though it stands open. Defenders and giants take no notice. Where there is no narrow way they give the place a wide berth. They bring ladders, axemen or orcs to get in elsewhere. If nothing they have opens another way within 20 s, or it takes over a minute, they take the old way after all. Three raids that stay clear of a place wipe it out, so a player can quieten a gap and bait it again. The scouting report warns before the first such raid. `tests/wary.lab.ts` fights one with a spiked passage.
 
