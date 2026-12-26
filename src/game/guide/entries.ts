@@ -977,7 +977,7 @@ add('siege', 'ladder', 'Ladder', 'ladder', [['Length', m(LADDER.length)], ['Wall
 
 // ---- what you can tell them ----
 const shapes = Object.keys(STEP) as Shape[];
-add('lead', 'formations', 'Groups and formations', 'group', [['Shapes', String(shapes.length)], ['Needs', 'Two or more soldiers'], ['Groups', 'Up to 9'], ['Works in', 'The Long Siege and Survival'], ['Pike wall ranks', m(STEP.wall[1]) + ' apart']], {
+add('lead', 'formations', 'Groups and formations', 'group', [['Shapes', String(shapes.length)], ['Needs', 'Two or more soldiers'], ['Groups', 'Up to 9'], ['Works in', 'The Long Siege, Survival and the Sandbox'], ['Pike wall ranks', m(STEP.wall[1]) + ' apart']], {
   what: 'Put soldiers in a group, move them with one order, and choose the shape they stand in.',
   how: ['Everyone in a formation has a place of their own. They walk there side by side, face the same way and close up when somebody falls. After a fight they come back to their place.', 'Pikes and big shields take the front, then swords, then bows. Masons stay at the back.', 'A wall and a square hold their ground and let the enemy come. The others step out to meet them.'],
   steps: ['Select several soldiers. [Hold Shift and drag a box around them, or double click one to take everyone of that kind.|Tap one, then use the buttons on the card to take more of them.]', 'Press Group [({band})|] and they keep a number. [Shift and that number selects them again.|Its button selects them again.]', 'Choose a shape, or press Next formation [({shape})|]. The small picture shows where people will stand.', '[Click|Tap] the ground to send them there. [Drag with the right button to draw how wide the front should be.|Use the plus and minus buttons to change how wide they stand.]'],
