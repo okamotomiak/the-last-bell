@@ -12,6 +12,7 @@ import { HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { hash } from '../../sim/math.ts';
 import { bastionFalls, bastionParts } from './bastion.ts';
+import { spun } from './windlass.ts';
 import { CART } from './volley.ts';
 
 export type SiegeKind = 'catapult' | 'trebuchet' | 'tower' | 'ram' | 'bastion' | 'volley';
@@ -80,7 +81,7 @@ export function articulate(
       m.setPosition(point.set(-x, -y, -z).applyMatrix4(m));
     } else if (name === 'arm') mount(m, root, 0, 0.56, -0.02, 0.14 - 1.52 * w);
     else if (name === 'drum') {
-      if (type === 'catapult') mount(m, root, 0, 0.591, -1.223, -5.1 * w);
+      if (type === 'catapult') mount(m, root, 0, 0.591, -1.223, -spun('catapult', w));
       else mount(m, root, 0, 0.64, -1.36, sw!.drum);
     } else if (name === 'bridge') mount(m, root, 0, 3.62, 1.2, bridgePitch(w, landing));
     else if (name === 'log') {

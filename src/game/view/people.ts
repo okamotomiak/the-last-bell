@@ -52,6 +52,7 @@ import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
 import { flies, hews, spareSpear, stumbles } from './mauled.ts';
 import type { Roof } from './crush.ts';
+import { atWork, gripped, works } from './crewWork.ts';
 import { hauls, heavily, palm } from './hauling.ts';
 import { keeps, legsApart, scrambles, strolls, treads } from './footing.ts';
 import { boardOver, braces, down as crushedDown } from './underDeck.ts';
@@ -1837,7 +1838,7 @@ export class PeopleArt {
   slung = 0;
   set fetching(by: number) { fetching = by; }
   /** A bow in the left hand or across the back, its string, and the arrow while a hand has it. */
-  private drawBow(dyed: THREE.Color, P: Float32Array, free: boolean, shooting: boolean, led: boolean, prog: number, K: number, fireArrow: boolean) {
+  private drawBow(dyed: THREE.Color, P: Float32Array, free: boolean, shooting: boolean, led: boolean, prog: number, K: number, fireArrow: boolean, over = 0) {
     const bite = pen.bite, nocked = shooting && prog >= aim.NOCK && prog < aim.LOOSE;
     // Carry by the wrapped centre, which sits 7 cm off the mesh origin.
     // Sling across the back outside the quiver when both hands are busy.
@@ -1849,7 +1850,7 @@ export class PeopleArt {
         M3.decompose(O, boardQ, SV); GM.decompose(O, boardTurn, SV); boardQ.slerp(boardTurn, seg(P[GL], 0, 1));
         M3.compose(V1.setFromMatrixPosition(HL).add(O.set(0, .07, 0).multiplyScalar(K).applyQuaternion(boardQ)), boardQ, SV);
       }
-      if (this.slung) { M3.decompose(V1, boardQ, SV); bowOnBack().decompose(O, boardTurn, SV); M3.compose(V1.lerp(O, this.slung), boardQ.slerp(boardTurn, this.slung), SV); }
+      const back = Math.max(this.slung, over); if (back) { M3.decompose(V1, boardQ, SV); bowOnBack().decompose(O, boardTurn, SV); M3.compose(V1.lerp(O, back), boardQ.slerp(boardTurn, back), SV); }
     }
     const B = GM.copy(M3), age = prog - aim.LOOSE;
     if (nocked) V3.setFromMatrixPosition(HR); else V3.set(0, .13 + (shooting && age >= 0 ? .067 * Math.sin(age * 118) * Math.exp(-age * 24) : 0), 0).applyMatrix4(B);
@@ -2049,7 +2050,7 @@ export class PeopleArt {
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
     if (this.whirl[1]) flail(this.whirl[0], this.whirl[1], seed, this.whirl[2]);
     if (this.dread) looksUp(this.dread, !!L.shield);
-    if (!down) hauls(seed, tick), scrambles(code, prog, flop, time, seed);
+    if (!down) hauls(seed, tick), works(seed, tick, amp), scrambles(code, prog, flop, time, seed);
     if (!down && raise) shieldUp(type === 'shield', raise, lock);
     if (crossing) balance(crossing, K, seed);
     if (ascent) plantBoots(ascent, feet, K);
@@ -2421,7 +2422,7 @@ export class PeopleArt {
       else if (actor) actor.shin(r, M2, r ? P[RA] : P[LA], solved && !grip && !shin ? LEG[r ? 0 : 1] : undefined);
       else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
       if (!shin) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
-      joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE], nod = 0; const there = grasp ? grasp.grasp(r ? 0 : 1, HELD) : 1, held = job ? 1 : grasp ? Math.min(1, there * 5) : bar ? (code === ANIM.pull ? seg(prog, .02, .34) : 1) : r ? P[GR] : P[GL];
+      joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE], nod = 0; const there = grasp ? grasp.grasp(r ? 0 : 1, HELD) : 1, held = job ? 1 : grasp ? Math.min(1, there * 5) : bar ? (code === ANIM.pull ? seg(prog, .02, .34) : gripped(r)) : r ? P[GR] : P[GL];
       const taking = (!!L.bow || !!grasp || !down) && !job && led && held > .01 && held < .99; let solvedBend = bend;
       if (job) {
         T.copy(r ? job.right : job.left).applyMatrix4(R0); if (over && bar && ascent) fromRung(over, ascent, r, K);
@@ -2434,7 +2435,7 @@ export class PeopleArt {
           const step = ascent ? gripStep(ascent, r) : code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
           T.set(s * (ascent ? .165 : rail ? .24 : code === ANIM.capture ? .058 : code === ANIM.pull ? .106 : .17), step, 0).applyMatrix4(GM);
           if (cutting && r) T.y += .28 * (1 - seg(prog, .37, .73)) - .05;
-          if (palm(r, HELD)) T.copy(HELD);
+          if (palm(r, HELD) || atWork(r, HELD)) T.copy(HELD);
           T.applyMatrix4(INV);
         }
         else if (against) this.onto(against, r);
@@ -2578,7 +2579,7 @@ export class PeopleArt {
       if (this.ws.length) this.caught(SH, tower ? 0.5 : 0.32, tower ? 1 : 0.36);
     }
     if (L.bow) { lets(HL);
-      this.drawBow(L.T, P, free, code === ANIM.shoot && led, led, prog, K, fireArrow);
+      this.drawBow(L.T, P, free, code === ANIM.shoot && led, led, prog, K, fireArrow, code === ANIM.shoot ? 0 : w.slung);
     }
     if (L.cape) {
       const sweep = duel ? .16 * duel.reaction + .1 * Math.abs(P[TY]) : 0;

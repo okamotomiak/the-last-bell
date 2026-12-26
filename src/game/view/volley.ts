@@ -17,6 +17,11 @@ export interface Bow { /** 0 slack, 1 drawn */ draw: number; /** how far its bol
 const clamp = (x: number) => Math.max(0, Math.min(1, x)), ease = (x: number) => { const k = clamp(x); return k * k * (3 - 2 * k); };
 const place = order.map((_, k) => order.indexOf(k)), PULL = 14;
 
+/** How far over the release lever is, in radians. */
+export function leverAt(head: Pick<Playhead, 'idx' | 'body' | 'tick'>) {
+  for (const e of head.idx.impacts.get(head.body.id) ?? []) { const age = head.tick - e.tick; if (e.type === (head.body.side === 'raid' ? 'impact' : 'fired') && e.power === FAN.bows && age >= -PULL && age < 80) return -.42 * ease((age + PULL) / PULL) * (1 - ease((age - 55) / 25)); }
+  return 0;
+}
 /** Where every bow is at this moment, and how far over the release lever is. w is how far the engine is wound, 0 to 1. */
 export function volleyState(w: number, head: Pick<Playhead, 'idx' | 'body' | 'tick'> | undefined, out: Bow[]): number {
   const drawn = clamp(w / CART.wound); let since = Infinity, lever = 0;

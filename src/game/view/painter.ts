@@ -9,6 +9,7 @@ import { leaves, pikeOf, takesPike } from './pikework.ts';
 import { standsBack, takesPost } from './sapwork.ts';
 import { HoleArt, standsIn } from './holes.ts';
 import { lays } from './aslide.ts';
+import { drawnAt, fits, follows, laidAt, type Hands, takesWork, workOf } from './crewWork.ts';
 import { haulBar, haulOf, takesHaul } from './hauling.ts';
 import { flingsAway, footingOf, takesFooting, type Footing } from './footing.ts';
 import { aimOf } from './horseArcher.ts';
@@ -804,10 +805,10 @@ export class Painter {
           }
         }
         pen.fire *= lit * .5;
-        const launch = this.idx && s.rec && !rolling && b.type !== 'rocks' ? this.launch.at(b, s.rec, this.idx, s.tick, aux % 2) : undefined;
-        this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, launch?.progress ?? aux % 2, s.time, s.wind,
+        const launch = this.idx && s.rec && !rolling && b.type !== 'rocks' ? this.launch.at(b, s.rec, this.idx, s.tick, drawnAt(b.type, aux % 2)) : undefined;
+        this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, launch?.progress ?? drawnAt(b.type, aux % 2), s.time, s.wind,
           rolling || b.type === 'rocks' ? 0 : turn, a[10] || 0,
-          this.idx && b.type === 'rocks' ? this.rocks.remaining.get(b.slot) : undefined, travel, ramStop, launch?.loaded,
+          this.idx && b.type === 'rocks' ? this.rocks.remaining.get(b.slot) : undefined, travel, ramStop, launch?.loaded ?? laidAt(b.type, aux % 2),
           this.idx && (b.type === 'tower' || b.type === 'bastion') ? landingAt(this.idx, b.id, M.elements[13], s.tick, b.type) : undefined,
           s.rec && this.idx && b.slot>=0 ? {body:b,r:s.rec,idx:this.idx,tick:s.tick}:undefined);
         if (lit) this.blaze(b.id, lit, d, seed); break;
@@ -1131,11 +1132,8 @@ export class Painter {
     } else if (gets) this.getting(b, a, s.tick);
     else V.y -= flop * .1;
     if (s.rec && this.idx && b.slot >= 0 && !down) cues(s.rec, this.idx, b, s.tick); else forget();
-    if(b.type==='crew' && s.rec && this.idx && !flop && doing.cue !== 'load' &&
-        (code===ANIM.crank || (code===ANIM.move && speed<.18 && this.idx.note(b.id,s.tick)?.state==='crew'))) {
-      const handle=this.engines.haul(s.rec,this.idx,s.tick,V,Q);
-      if(handle){bar=handle;code=ANIM.crank;}
-    }
+    const work = s.rec && this.idx && b.slot >= 0 && !down && !flop && !haul && !hulk(b.type) && (code === ANIM.crank || code === ANIM.push || code === ANIM.move && speed < .18 && this.idx.note(b.id, s.tick)?.state === 'crew') ? workOf(s.rec, this.idx, b, a, V, s.tick, tall, seed) : undefined;
+    this.mans(b.slot, work, V, Q, tall / 1.74); takesWork(work); if (work) { bar = work.bar; if (code === ANIM.move) code = ANIM.crank; }
     const span = code === ANIM.climb && this.idx ? this.rails.across(this.idx, b.id, s.tick, V, Q) : undefined;
     if (!span && code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
     this.overWall.slack = 0;
@@ -1222,6 +1220,19 @@ export class Painter {
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, b.type && OWN_GLOW.has(b.type) ? this.people.glow : code === ANIM.shoot ? .045 : .14, 0, seed);
     const t = this.people.brand; if (t && pen.ghost < .3 && flop < .8) this.flame(t.x, t.y, t.z, .039, 0, seed);
+  }
+  /** How far those at an engine are drawn from where the battle has them, which way round, and when that was. */
+  private posts = new Map<number, Hands & { x: number; z: number; yaw: number; tick: number; idle: boolean }>();
+  private posted = [-1e4, -1e4];
+  /** Takes somebody to where his work at an engine is, a step at a time, and back when he leaves it. */
+  private mans(slot: number, work: ReturnType<typeof workOf>, at: THREE.Vector3, facing: THREE.Quaternion, K: number) {
+    const tick = this.s.tick, p = this.posted; if (p[1] !== tick) { p[0] = p[1]; p[1] = tick; }
+    let o = this.posts.get(slot); if (!work && !o) return; const own = 2 * Math.atan2(facing.y, facing.w), wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
+    const x = work ? work.at.x - at.x : 0, z = work ? work.at.z - at.z : 0, yaw = work ? wrap(work.yaw - own) : 0; if (!o) this.posts.set(slot, o = { x: 0, z: 0, yaw: 0, tick: p[0], idle: true, right: new THREE.Vector3(), left: new THREE.Vector3(), on: [0, 0] });
+    const ticks = tick - o.tick, snap = ticks < 0 || ticks > 40; o.tick = tick;
+    if (snap) { o.x = x; o.z = z; o.yaw = yaw; } else { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), k = d ? Math.min(1, .034 * ticks / d) : 1, turn = wrap(yaw - o.yaw); o.x += dx * k; o.z += dz * k; o.yaw = wrap(o.yaw + THREE.MathUtils.clamp(turn, -.085 * ticks, .085 * ticks)); }
+    if (!work && Math.hypot(o.x, o.z) < .001 && Math.abs(o.yaw) < .001) { this.posts.delete(slot); return; }
+    at.x += o.x; at.z += o.z; facing.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), o.yaw)); if (work) { follows(work, o, ticks, snap, o.idle); fits(work, at, own + o.yaw, K); this.engines.props(work.props, work.n); } o.idle = !work;
   }
   private upright(q: THREE.Quaternion) { return 1 - 2 * (q.x * q.x + q.z * q.z); }
   /** Hooks with their ropes, and knives, from the hand to wherever they stick. */

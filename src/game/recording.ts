@@ -333,7 +333,7 @@ export class Index {
   ladders: BodyMeta[] = [];
   raiders: BodyMeta[] = [];
   carts: BodyMeta[] = [];
-  throwers: BodyMeta[] = [];
+  /** Every engine that takes hands to work. The stone tower has its giant. */ manned: BodyMeta[] = [];
   rockPiles: BodyMeta[] = [];
   guards: BodyMeta[] = [];
   rockDrops: SimEvent[] = [];
@@ -370,7 +370,7 @@ export class Index {
       this.slot.set(b.id, b.slot);
       if (b.kind === 'ladder') this.ladders.push(b);
       if (b.kind === 'unit' && b.side === 'raid' && b.type !== 'zombie' && b.type !== 'warg' && b.type !== 'zombear') this.raiders.push(b);
-      if (b.kind === 'engine' && (b.type === 'catapult' || b.type === 'trebuchet')) this.throwers.push(b);
+      if (b.kind === 'engine' && b.type !== 'rocks' && b.type !== 'bastion') this.manned.push(b);
       if (b.kind === 'engine' && rolls(b.type)) this.carts.push(b);
       if (b.kind === 'engine' && b.type === 'rocks') this.rockPiles.push(b);
       if (b.kind === 'unit' && isBlade(b.type)) this.guards.push(b);
