@@ -79,11 +79,11 @@ export const swordOut = (l: Lance) => { if (l.held) return l.rest; const n = l.g
 /** Where it is on its way into the rest beside the right stirrup, the point up and a little back, and out of it again. m: the ground he is over; hand: where he holds it when he has nothing else in his hand. */
 export function stands(m: Matrix4, hand: Matrix4, rest: number, out: Matrix4) { if (rest <= 0) return out.copy(hand); return out.copy(m).multiply(M.compose(V.set(-.34 - .08 * rest, mix(1.1, .72, rest), mix(.22, .1, rest)), Q.setFromEuler(E.set(mix(-1.36, -Math.PI / 2 - .1, rest), 0, 0)), S.setScalar(1))); }
 
-export type Part = 'pike' | 'lance' | 'lanceHead' | 'lanceButt' | 'pennon';
+export type Part = 'pike' | 'lance' | 'lanceHead' | 'lanceButt' | 'lanceChip' | 'pennon';
 /** What has gone into the man is not seen any more: the guard stays at the hand and the point on him, by however much the horse has come nearer than the shaft is long. */
 export const shortens = (m: Matrix4, by: number) => m.scale(S.set(1, 1, 1 - by / REACH));
 /** The cloth behind the point: it streams back the way they came and beats, or hangs when they stand. m: the shaft, as thick as that is. */
-export function streams(m: Matrix4, back: Vector3, run: number, time: number, put: (s: Part, m: Matrix4) => void, along = 2.28) {
+export function streams(m: Matrix4, back: Vector3, run: number, time: number, put: (s: Part, m: Matrix4) => void, along: number) {
   const k = V.setFromMatrixColumn(m, 0).length(), X = new Vector3(), Y = new Vector3(), Z = new Vector3().setFromMatrixColumn(m, 2).normalize(), p = new Vector3(0, 0, along).applyMatrix4(m), blow = seg(run, .05, .8);
   for (let i = 0; i < 4; i++) {
     const beat = Math.sin(time * (7 + 6 * blow) - i * 1.35), dir = X.copy(back).multiplyScalar(1.3 * blow).add(W.set(0, -1 + .62 * blow, 0)); dir.y += .2 * blow * Math.sin(time * 5.1 - i); dir.normalize();
@@ -111,7 +111,7 @@ export function splinters(r: Recording, tick: number, put: (s: Part, m: Matrix4)
     if (!broke) { fly('lance', hx, hy, hz, .5 * go * Math.sin(yaw) - 1.1 * sx, .4, .5 * go * Math.cos(yaw) - 1.1 * sz, -.5, 0); continue; }
     const fx = Math.sin(aim), fz = Math.cos(aim), px = B[0] - .15 * fx, pz = B[2] - .15 * fz, py = B[1] + .25;
     fly('lanceHead', px, py, pz, 3 * fx + 2 * fz, 2.6, 3 * fz - 2 * fx, .1, -1);
-    if (n < 80) for (let i = 0; i < 11; i++) { const a = i * 2.4 + b.slot, v = 1.4 + i % 3 * .9; fly('lanceButt', hx + .9 * fx, hy, hz + .9 * fz, 2.4 * fx - sx + v * Math.cos(a), 1.2 + i % 4 * .9, 2.4 * fz - sz + v * Math.sin(a), a, i % 2 ? 2 : -2, .16 + .05 * (i % 3), .4); }
+    if (n < 80) for (let i = 0; i < 11; i++) { const a = i * 2.4 + b.slot, v = 1.4 + i % 3 * .9; fly('lanceChip', hx + .9 * fx, hy, hz + .9 * fz, 2.4 * fx - sx + v * Math.cos(a), 1.2 + i % 4 * .9, 2.4 * fz - sz + v * Math.sin(a), a, i % 2 ? 2 : -2, .16 + .05 * (i % 3), .4); }
     if (n >= STUB && at(r, b.slot, run.tick + STUB, B)) { // it drops where he lets go of it, and goes on a little the way he rides
       const t0 = STUB / HZ, vx = .7 * (B[0] - A[0]) / t0 - .9 * sx, vz = .7 * (B[2] - A[2]) / t0 - .9 * sz, leans = tilts(stateAt(r, mountOf(r, b), 'warhorse', run.tick + STUB, seedOf(r.bodies[mountOf(r, b)]?.id ?? ''), ridden ??= still('warhorse'))); at(r, mountOf(r, b), run.tick + STUB, C); const way = heading(C);
       // out of the very hand that held it: up in the saddle, and leaning with the horse

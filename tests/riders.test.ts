@@ -156,3 +156,13 @@ test('having shot past its tail he comes round again the way he went, however th
   for (let t = 60; t < 1100; t++) { const d = see(t); if (!d || d.code !== ANIM.shoot) { was = undefined; continue; } const now = d.hands.map(h => h.clone().sub(d.hips)); back = Math.max(back, Math.abs(painter.people.astride?.aim?.turn ?? 0)); if (was) now.forEach((h, i) => { const x = h.distanceTo(was![i]); if (x > most) { most = x; at = t; } }); was = now; }
   assert.ok(back > 3.2, `${back.toFixed(2)}: never`); assert.ok(most < .25, `a hand goes ${most.toFixed(2)} m in the tick ${at}`);
 });
+test('the lance is a real one, of ash, steel and leather, and as long as the reckoning says', async () => {
+  const f = readFileSync('public/lance.glb'), json = JSON.parse(f.toString('utf8', 20, 20 + f.readUInt32LE(12))) as { nodes: { name: string; mesh: number }[]; meshes: { primitives: { indices: number; attributes: Record<string, number> }[] }[]; accessors: { count: number; min: number[]; max: number[] }[]; images: unknown[] };
+  const part = (name: string) => { const p = json.meshes[json.nodes.find(n => n.name === 'person_' + name)!.mesh].primitives[0]; assert.ok(p.attributes.TEXCOORD_0 !== undefined && json.images.length === 1, `${name} has no texture`); return { ...json.accessors[p.attributes.POSITION], tris: json.accessors[p.indices].count / 3 }; };
+  const [lance, head, butt, chip] = ['lance', 'lanceHead', 'lanceButt', 'lanceChip'].map(part); assert.ok(f.length < 250_000 && lance.tris < 2000 && chip.tris < 80, `${f.length} bytes, ${lance.tris} and ${chip.tris} triangles`);
+  assert.ok(Math.abs(lance.max[2] - 2.66) < .02 && Math.abs(head.max[2]) < .02 && butt.max[2] < .85 && lance.min[2] > -.7, 'the point is where the blow is reckoned from');
+});
+test('no cloth flies from the lance of a relief knight', async () => {
+  const { r, u, hit } = joust(0, 'whole'), { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put, seen = new Set<string>(); horses(painter);
+  people.put = function (n, m, ...rest) { seen.add(n); put.call(this, n, m, ...rest); }; for (let t = hit.tick - 60; t < hit.tick + 60; t++) see(t); assert.ok(seen.has('lance') && !seen.has('pennon'), [...seen].join());
+});

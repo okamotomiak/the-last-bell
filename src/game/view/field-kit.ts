@@ -50,7 +50,7 @@ export function prepareKit(scene: T.Object3D): Retinue {
       : ['ram-log', 'plank', 'merlon', 'post', 'beam', 'brace', 'gate-leaf', 'bridge-leaf'].includes(mat.name)
         ? S.wood
         : S.plain;
-    const metal = ['sword','longsword','spear','axe','hammer','mattock','chain','gear','caltrops','saw','heater','round','pavise','bolt','arrow','quarrel'].includes(mat.name);
+    const metal = ['lance','sword','longsword','spear','axe','hammer','mattock','chain','gear','caltrops','saw','heater','round','pavise','bolt','arrow','quarrel'].includes(mat.name);
     const leather = ['strap','quiver','boltcase','bag','flask','sling'].includes(mat.name);
     const timber = ['wheel','ramp','ladder-long','load','crate','barrel','winch','bow','mallet','club','arm','pulley','logroll','scaffold'].includes(mat.name);
     const pos = geo.attributes.position;
@@ -113,6 +113,8 @@ export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Bat
 
 /** What only the reinforcements carry. Fetched when the first of them is drawn, see scripts/pack-props.mjs. */
 export const loadGear = () => gear ??= loader.loadAsync('/reinforce-kit.glb').then(gltf => prepareKit(gltf.scene)); let gear: Promise<Retinue> | undefined;
+/** The lances of the relief knights and what they break into. Fetched when the first of them comes, see scripts/pack-lance.mjs. */
+export const loadLances = () => lances ??= loader.loadAsync('/lance.glb').then(gltf => prepareKit(gltf.scene)).catch(error => { lances = undefined; throw error; }); let lances: Promise<Retinue> | undefined;
 let pending: Promise<Retinue> | undefined;
 export function loadKit() {
   return (pending ??= loader
