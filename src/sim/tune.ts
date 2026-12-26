@@ -30,6 +30,12 @@ export const ENGINE: Record<EngineType, { dims: V3; mass: number; name: string }
   mangonel: { dims: SPEC.mangonel.size, mass: 380, name: 'Mangonel' }, volley: { dims: SPEC.volley.size, mass: 420, name: 'Volley cart' }, rocks: { dims: SPEC.rocks.size, mass: 240, name: 'Rock pile' }, ram: { dims: [1.4, 1.9, 3.4], mass: 900, name: 'Ram' }, tower: { dims: [2.2, 5.2, 2.4], mass: 2400, name: 'Siege tower' },
   bastion: { dims: [3.3, 5.3, 3.2], mass: 9000, name: 'Stone siege tower' },
 };
+/** Where the hands at an engine stand, from the middle of it. At one of the castle's it is one of these, whichever has floor and room. */
+export function SEATS(type: EngineType, side: 'raid' | 'home'): V3[] {
+  const [w, h, d] = ENGINE[type].dims, y = -h / 2, x = w / 2 + 0.42, z = -d / 2 - 0.45;
+  if (side === 'home') return [[0, y, type === 'volley' ? -d / 2 - 0.32 : z], [x, y, -0.1], [-x, y, -0.1], [0, y, d / 2 + 0.45]];
+  return ({ catapult: [[x, y, -0.6], [-x, y, -0.6]], trebuchet: [[x, y, -0.9], [-x, y, -0.9], [0, y, z]], ballista: [[0, y, z]], volley: [[0, y, -d / 2 - 0.32], [0.8, y, -d / 2 - 0.5]], ram: [[x, y, -0.1], [-x, y, -0.1], [x, y, -1.15], [-x, y, -1.15]], tower: [[0.5, y, z], [-0.5, y, z], [0.5, y, z - 0.75], [-0.5, y, z - 0.75]] } as Partial<Record<EngineType, V3[]>>)[type] ?? [];
+}
 /** Ladder: local y runs up the ladder. */
 export const LADDER = { width: 0.55, thick: 0.1, length: 4.8 };
 

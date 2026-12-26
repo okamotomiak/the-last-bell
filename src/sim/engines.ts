@@ -4,7 +4,7 @@ import { spendShot } from './ammunition.ts';
 import { HOT } from './fire.ts';
 import { HANDS, boxObb, docks, rolls, groundUnder, isBow, label, type EngineSpec, type EngineType, type Q4, type V3 } from './model.ts';
 import { ZUP, add, axisQ, dist, qmul, rot, sub, v, yawQ } from './math.ts';
-import { ENGINE, HZ, SETTLE, tickOf, timeOf } from './tune.ts';
+import { ENGINE, HZ, SEATS, SETTLE, tickOf, timeOf } from './tune.ts';
 import { able, type Person } from './units.ts';
 import type { Blow, Body, Simulation } from './sim.ts';
 import { Throw, type Pick } from './engine-throw.ts';
@@ -91,8 +91,8 @@ export class Engines {
     return e;
   }
   private enlist(b: Body, type: EngineType, side: 'raid' | 'home', spec: EngineSpec | null): Engine {
-    const [w, h, d] = ENGINE[type].dims, y = -h / 2, x = w / 2 + 0.42, z = -d / 2 - 0.45, maxHp = TOUGH[type] * (spec?.hp ?? 1), i = this.list.length;
-    const spots: V3[] = side === 'home' ? [[0, y, z]] : ({ catapult: [[x, y, -0.6], [-x, y, -0.6]], trebuchet: [[x, y, -0.9], [-x, y, -0.9], [0, y, z]], ballista: [[0, y, z]], volley: [[0, y, -d / 2 - .32], [.8, y, -d / 2 - .5]], ram: [[x, y, -0.1], [-x, y, -0.1], [x, y, -1.15], [-x, y, -1.15]], tower: [[0.5, y, z], [-0.5, y, z], [0.5, y, z - 0.75], [-0.5, y, z - 0.75]], bastion: [[SHOVE[0], y, SHOVE[1]]] } as Partial<Record<EngineType, V3[]>>)[type]!;
+    const [, h, d] = ENGINE[type].dims, maxHp = TOUGH[type] * (spec?.hp ?? 1), i = this.list.length;
+    const spots: V3[] = side === 'home' ? [[0, -h / 2, -d / 2 - 0.45]] : type === 'bastion' ? [[SHOVE[0], -h / 2, SHOVE[1]]] : SEATS(type, side);
     const e: Engine = { id: b.id, b, type, side, hp: maxHp * (1 - b.wear), maxHp, alive: true, need: HANDS[type], crew: [], i, spec, spots, due: !spec || spec.shots?.length ? 0 : tickOf(spec.t ?? 0), came: !spec, rate: 0, idle: -1,
       work: spec ? 0.25 + this.sim.rand(i * 31 + 5, 1) * 0.3 : type === 'volley' ? 0.9 /* wound and loaded before the battle */ : 0.5, pick: null, next: 0, shots: 0, near: null, ranged: 0, held: 0, avoid: null, told: -9999, last: null, baffled: 0, mark: null, burst: null, kick: null, course: null, used: 0, tipped: -999, tilt: 0, drop: 0, hits: [0, 0, 0] };
     b.lost ??= 0;
@@ -148,7 +148,7 @@ export class Engines {
   }
   /** Decks are narrow: the gunner stands behind, or on whichever side has floor and room. */
   private homeSpot(e: Engine) {
-    const S = this.sim, [w, h, d] = e.b.dims, y = -h / 2, all: V3[] = [[0, y, -d / 2 - (e.type === 'volley' ? 0.32 : 0.45)], [w / 2 + 0.42, y, -0.1], [-w / 2 - 0.42, y, -0.1], [0, y, d / 2 + 0.45]], p = S.pos(e.b), q = S.rotation(e.b), solid = (c: Parameters<Simulation['bodyOf']>[0]) => S.bodyOf(c)?.kind !== 'unit';
+    const S = this.sim, all = SEATS(e.type, 'home'), p = S.pos(e.b), q = S.rotation(e.b), solid = (c: Parameters<Simulation['bodyOf']>[0]) => S.bodyOf(c)?.kind !== 'unit';
     const ok = all.find(s => {
       const a = add(p, rot(q, s)), floor = [1, 1.22].every(k => { const o = add(p, rot(q, [s[0] * k, s[1], s[2] * k])), hit = S.w.castRay(new S.R.Ray({ x: o[0], y: o[1] + 0.4, z: o[2] }, { x: 0, y: -1, z: 0 }), 0.75, true, undefined, undefined, undefined, e.b.rb, solid); return !!hit && hit.timeOfImpact > 0.05; });
       return floor && !S.w.intersectionWithShape({ x: a[0], y: a[1] + 1.05, z: a[2] }, { x: 0, y: 0, z: 0, w: 1 }, new S.R.Capsule(0.6, 0.25), undefined, undefined, undefined, e.b.rb, solid);

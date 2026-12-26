@@ -47,13 +47,13 @@ export const haulBar = (h?: Haul) => !h || (h.role === 'strain' && h.on < .3) ||
 export function palm(right: boolean, out: Vector3) { if (now) out.copy(right ? now.right : now.left); return !!now; }
 
 /** Bent knees with the boots flat under him, one ahead of the other. */
-function crouch(drop: number, apart: number) {
+export function crouch(drop: number, apart: number) {
   const k = 2 * Math.acos(clamp(1 - drop / .82, .3, 1)); J[RK] = k + .15 * apart; J[LK] = k + .3 * apart; J[RH] = -k / 2 - .42 * apart; J[LH] = -k / 2 + .4 * apart; J[RA] = clamp(-J[RH] - J[RK], -.8, .5); J[LA] = clamp(-J[LH] - J[LK], -.8, .5);
 }
 /** How far his hips have to come down, and he has to bend, for his arms to get there. */
 const HIPS = .84, TRUNK = .48;
-function bends(high: number, far: number, arm: number, least: number) {
-  let best = least, off = 9; for (let t = least; t < 1.3; t += .03) { const drop = .04 + .27 * seg(t, .1, 1.2), y = HIPS - drop + TRUNK * Math.cos(t), z = TRUNK * Math.sin(t) - .1 * seg(t, .3, 1.1), d = Math.hypot(y - high, far - z); if (d < arm) return t; if (d < off - .01) { off = d; best = t; } }
+export function bends(high: number, far: number, arm: number, least: number, sink = .27) {
+  let best = least, off = 9; for (let t = least; t < 1.3; t += .03) { const drop = .04 + sink * seg(t, .1, 1.2), y = HIPS - drop + TRUNK * Math.cos(t), z = TRUNK * Math.sin(t) - .1 * seg(t, .3, 1.1), d = Math.hypot(y - high, far - z); if (d < arm) return t; if (d < off - .01) { off = d; best = t; } }
   return best; // out of reach: as near as he gets
 }
 let low = 0;

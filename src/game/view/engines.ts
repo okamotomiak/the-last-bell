@@ -1,3 +1,5 @@
+import type { Prop } from './crewWork.ts';
+import { CRANK, spoke, spun, WINDLASS } from './windlass.ts';
 import { suspension, WheelTrack } from './axles.ts';
 export { WheelTrack } from './axles.ts';
 import { LONG, PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
@@ -57,7 +59,7 @@ const frames: Record<string, () => THREE.BufferGeometry> = {
     for (const x of [0]) for (const z of [-0.65, -0.31, 0.71]) ferrule(k, x, 0.83, z, 0.26, 0.18, .084);
     k.box(0.24, 0.17, 1.75, { s: 'wood', ax: 2, c: COL.sawn, at: [0, 0.83, -0.03] }, 0.025).box(0.09, 0.05, 1.7, { s: 'iron', c: COL.iron, at: [0, 0.935, -0.03] }, 0.008); for (const y of [0.64, 1.2]) k.box(1.0, 0.09, 0.22, { s: 'wood', ax: 0, c: COL.dark, at: [0, y, 0.45] }, 0.02);
     for (const x of [-0.45, -0.17, 0.17, 0.45]) k.box(0.06, 0.6, 0.2, { s: 'wood', c: '#ffffff', tint: true, at: [x, 0.92, 0.45] }, 0.012); for (const x of [-0.31, 0.31]) { k.pole(0.085, 0.085, 0.6, 9, { s: 'rope', c: COL.rope, at: [x, 0.92, 0.45] }); for (const y of [0.6, 1.25]) k.pole(0.11, 0.11, 0.05, 9, { s: 'iron', c: COL.ironL, at: [x, y, 0.45] }); }
-    k.pole(0.05, 0.05, 0.4, 7, { s: 'wood', c: COL.dark, at: [0, 0.83, -0.8], r: [0, 0, PI / 2] }); for (const x of [-0.22, 0.22]) for (const a of [0.3, 1.87]) k.box(0.025, 0.42, 0.035, { s: 'wood', c: COL.cutWood, at: [x, 0.83, -0.8], r: [a, 0, 0] }, 0.005);
+    k.pole(0.05, 0.05, 0.4, 7, { s: 'wood', c: COL.dark, at: [0, 0.83, -0.8], r: [0, 0, PI / 2] });
   }),
   mangonel: () => kit(k => {
     for (const x of [-0.46, 0.46]) for (const z of [-0.71, 0.12, 0.7]) ferrule(k, x, 0.1, z, 0.166, 0.184, .084);
@@ -201,34 +203,6 @@ export class EngineArt {
       this.links.put(this.m);
     }
   }
-  private handwheel = new THREE.Matrix4();
-  private anchor = new THREE.Vector3();
-  // A winding handle oscillates on a short hauling rope. Use its world
-  // matrix for both palms. Never infer a grip for ordinary passing troops.
-  haul(r: Recording, idx: Index, tick: number, feet: THREE.Vector3, facing: THREE.Quaternion) {
-    let nearest=2.55;
-    const fi=frameAt(r,tick);
-    for(const b of idx.throwers){
-      if(!alive(b,tick)||!pose(r,b.slot,tick,fi,sample)||sample[10]&1) continue;
-      const distance=feet.distanceTo(A.fromArray(sample));
-      if(distance>=nearest)continue;
-      const cat=b.type==='catapult';
-      if(!this.packs[cat?'catapult':'trebuchet'].ready())continue;
-      nearest=distance;
-      Q.fromArray(sample,3);
-      C.copy(feet).sub(A).applyQuaternion(Q.invert());
-      this.anchor.set(Math.sign(C.x)*(cat?.42:.72),(cat?.591:.64)-b.dims[1]/2,cat?-1.223:-1.36)
-        .applyQuaternion(Q.invert()).add(A);
-    }
-    if(nearest===2.55)return;
-    const a=tick*PI/40, m=this.handwheel;
-    m.makeRotationFromQuaternion(facing);
-    C.set(0,1.08+.095*Math.cos(a),.51+.086*Math.sin(a)).applyQuaternion(facing).add(feet);
-    m.setPosition(C);
-    span(this.fittings,at(A,m,-.223,0,0),at(B,m,.223,0,0),.025);
-    this.line(this.anchor,C,.018);
-    return m;
-  }
   /** The inserted segmented arm is the visual replacement for this one
    * loose timber. Keep the original physics body and selection overlay. */
   replacesArm(type:string|undefined) {
@@ -290,7 +264,7 @@ export class EngineArt {
     }
     if(cat){
       timber(-.66,.56,-.02,.66,.56,-.02,.11);
-      timber(-.65,.591,-1.223,.38,.591,-1.223,.055);
+      this.windlass(base,'catapult',w);
       for(const x of [-.32,.32])timber(x,.32,-.98,x,.591,-1.223);
       if(lost&1)return;
       const arm=rig.get('arm')!;
@@ -298,7 +272,7 @@ export class EngineArt {
       if(w>.03)this.curved(at(A,arm,0,1.45,-.053),at(B,base,0,.591,-1.223),.018+.14*(1-w));
     } else if(type==='trebuchet'){
       timber(-.82,3.02,0,.82,3.02,0,.105);
-      timber(-.83,.64,-1.36,.98,.64,-1.36,.064);
+      this.windlass(base,'trebuchet',head?-swingAt(head.r,head.idx,head.body.id,head.tick,w).drum:-swing(w).drum);
       for(const x of [-.67,.67])timber(x,.15,-1.36,x,.64,-1.36,.07);
       if(lost&1)return;
       const arm=rig.get('tip')!,chest=rig.get('box2')!;
@@ -352,6 +326,26 @@ export class EngineArt {
       if(b.hook>0){at(A,seat,0,.062,-.46);this.line(A,C,.0042);}
       if(b.loaded){joint(m,seat,0,.064,nut+.005+.12*(1-b.loaded)); this.p.quarrel.put(m);}
     });
+  }
+  /** The axle of a windlass and four handspikes at either end of it. `w`: how far the arm is drawn, or how far round it is. */
+  private windlass(base:THREE.Matrix4,type:'catapult'|'trebuchet',w:number){
+    const W=WINDLASS[type],turned=type==='catapult'?spun(type,w):w,far=W.x+.05;
+    span(this.fittings,at(A,base,-far,W.y,W.z),at(B,base,far,W.y,W.z),.055);
+    for(const s of [-1,1])for(let i=0;i<2;i++){
+      const a=spoke(turned)+i*PI/2,y=Math.sin(a)*W.R,z=Math.cos(a)*W.R,x=s*W.x;
+      span(this.fittings,at(A,base,x,W.y-y,W.z-z),at(B,base,x,W.y+y,W.z+z),.026);
+    }
+  }
+  /** What the hands at an engine hold: ropes, poles, and the stone or bolt on its way in. */
+  props(list:readonly Prop[],n:number){
+    for(let i=0;i<n;i++){
+      const q=list[i];
+      if(q.kind==='rope')this.curved(q.a,q.b,q.k,.013);
+      else if(q.kind==='pole')span(this.fittings,q.a,q.b,q.k);
+      else if(q.kind==='stone'){pen.tint(stone);this.p.rock.put(this.m.makeScale(q.k,q.k,q.k).setPosition(q.a));}
+      else if(q.k===1&&this.bolt){pen.tint(white);Q.setFromUnitVectors(UP,q.b);this.bolt.put(this.m.compose(q.a,Q,SC.set(.05,1.3,.05)));}
+      else{pen.tint(white);Q.setFromUnitVectors(D.set(0,0,1),q.b);this.p.quarrel.put(this.m.compose(q.a,Q,SC.set(1,1,1)));}
+    }
   }
   wreck(head:Playhead){
     const {body:b}=head,pack=this.packs[b.type as SiegeKind];
@@ -435,6 +429,10 @@ export class EngineArt {
       this.sling(m, base, sw);
       flag(0.7, 4.0, 0, 1.3); this.line(at(A, base, 0.7, 3.1, 0), at(B, base, 0.7, 4.24, 0), 0.02);
     } else if (type === 'ballista') {
+      { // two cranks, one arm up while the other is down
+        const C0 = CRANK; span(this.fittings, at(A, base, -C0.x, C0.y, C0.z), at(B, base, C0.x, C0.y, C0.z), .03);
+        for (const s of [-1, 1]) { const q = 2 * PI * C0.turns * w + (s < 0 ? 0 : PI), y = C0.y + C0.R * Math.sin(q), z = C0.z + C0.R * Math.cos(q); span(this.fittings, at(A, base, s * C0.x, C0.y, C0.z), at(B, base, s * C0.x, y, z), .02); span(this.fittings, at(A, base, s * (C0.x - .015), y, z), at(B, base, s * (C0.x + C0.grip), y, z), .018); }
+      }
       const a = 0.12 + 0.95 * w; pen.tint(white); for (const s of [-1, 1]) { joint(m, base, s * 0.31, 0.95, 0.45, 0, s > 0 ? a : PI - a, 0); p.limb.put(m); at(s > 0 ? A : B, m, 0.58, 0, 0); } at(C, base, 0, 0.98, 0.22 - 0.72 * w); this.line(A, C, 0.011); this.line(B, C, 0.011);
       if (loaded ?? (w > 0.6)) {
         pen.tint(white);
