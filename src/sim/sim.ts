@@ -91,8 +91,8 @@ export interface Survey { supply?: Supply; study?: Observations; held?:string[];
 export const isPiece = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge';
 /** A whole roof, not what is left of one. */
 export const isRoof = (b: Pick<Body, 'type' | 'parent'>) => b.type === 'roof' && !b.parent;
-/** The blow that breaks a roof, N s. */
-const ROOF_HOLDS = 400;
+/** The blow that breaks a roof, N s, under wet hides and under slate. */
+const ROOF_HOLDS = { hides: 400, slate: 800 };
 /** The pegs in the floor of a hoarding: N per m of slack, N per m/s, and the most they push with, N. */
 const PEG = { k: 110000, c: 4000, max: 8000 };
 /** Wooden things that stand where they were put until they break. */
@@ -1179,7 +1179,7 @@ export class Simulation {
   }
   /** A blow on a roof. Arrows and what a person can throw only mark it. A stone from an engine goes through. */
   private batter(b: Body, weak: number) {
-    const f = b.fresh, J = f ? f.J : 0, lim = ROOF_HOLDS * this.T.woodStrength * weak; b.load = Math.max(b.load, J / lim); if (!f || this.tick < 20) return;
+    const f = b.fresh, J = f ? f.J : 0, lim = ROOF_HOLDS[b.slate ? 'slate' : 'hides'] * this.T.woodStrength * weak; b.load = Math.max(b.load, J / lim); if (!f || this.tick < 20) return;
     if (J > lim) this.breaks.push(() => this.split(b, f.at, f.by, J, f.by === 'ground' ? 'Fell and broke on the ground' : `Struck by ${label(f.by)}`));
     else if (J > lim * 0.45 && f.by !== 'ground') b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12);
   }
