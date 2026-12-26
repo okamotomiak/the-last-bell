@@ -1,4 +1,4 @@
-// How a body goes down once nobody holds it up any more: a shock goes through his shoulders, both knees go, his hips drop straight down until the knees strike, and his trunk pitches over from there, faster and faster, onto a shoulder and his chest. That much of it is acted: his trunk goes the way that is written here, from however he stood, and his limbs hang on it. From the hit on he is only fifteen joints on fixed bones, and whatever is under and around him. Only for the eye: the battle knows nothing of it.
+// How a body goes down once nobody holds it up any more: a shock goes through his shoulders, both knees go, and he tips over sideways as he drops, never up and hardly round, his chest as fast as anything falls, onto a shoulder. There he stops dead, jumps once and rolls onto his chest. That much of it is acted: his trunk goes the way that is written here, from however he stood, and his limbs hang on it. From the hit on he is only fifteen joints on fixed bones, and whatever is under and around him. Only for the eye: the battle knows nothing of it.
 // No clock and no chance in it: the same start always falls the same way, worked out in one go or a few ticks at a time.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 export const JOINTS = ['pelvis', 'chest', 'neck', 'shoulderR', 'elbowR', 'handR', 'shoulderL', 'elbowL', 'handL', 'hipR', 'kneeR', 'ankleR', 'hipL', 'kneeL', 'ankleL'] as const;
@@ -18,7 +18,7 @@ export interface Falling {
   /** the tick his knees strike */ knees: number;
   /** works out all ticks up to that one which are not there yet */ to(tick: number): void;
 }
-const HZ = 60, STEPS = 6, ROUNDS = 4, H = 1 / HZ / STEPS, G = 9.81, FASTEST = 7, /** the tick his hips begin to drop at */ GIVES = .4, /** how long his trunk is off the ground again after the hit, how long it goes on sliding and turning onto his chest, and how far that takes him */ HOPS = 8, SETTLES = 14, SLIDES = .13;
+const HZ = 60, STEPS = 6, ROUNDS = 4, H = 1 / HZ / STEPS, G = 9.81, FASTEST = 7, /** the tick his hips begin to drop at */ GIVES = .4, /** how much of his weight his legs no longer hold, and the tick he begins to roll at */ FOLDING = .95, ROLLS = 6, /** how much lower his chest strikes than his hips */ DIVES = .04, /** how long his trunk is off the ground again after the hit, how long it goes on sliding and turning onto his chest, and how far that takes him */ HOPS = 7, SETTLES = 14, SLIDES = .13;
 const KILOS = [6, 8, 3, 4, 2.6, 1.8, 4, 2.6, 1.8, 5, 7, 4.5, 5, 7, 4.5, 4, 2.5, 2.5, 1.5, 1.5], WEIGHS = KILOS.map(m => 1 / m);
 /** How thick he is around each joint, the waist the last. */
 const THICK = [.115, .125, .07, .085, .045, .04, .085, .045, .04, .09, .065, .065, .09, .065, .065, .11], SOLE = .107;
@@ -146,48 +146,61 @@ export function faller(f: Fall): Falling {
     const [low, high] = [LOW, HIGH].map(o => turn(V(o.D).negate(), V(o.F))), front = heading([LOW.F[0] + HIGH.F[0], 0, LOW.F[2] + HIGH.F[2]]), /** no two of them alike */ odd = Math.sin(front * 5 + x[HAR * 3 + 1] * 9), hip = spot(PELVIS), floor = f.ground(hip.x, hip.z);
     // He goes over the way the blow sends him and on from there away from whoever struck it, but never flat on his back, and not into a wall, or over a block or a step.
     const sent = off(heading(f.push) - front), side = Math.sign(sent) || 1, free = (a: number) => [-.3, .4, .8, 1.1].every(d => { const X = hip.x + Math.sin(a) * d * K, Z = hip.z + Math.cos(a) * d * K; return Math.abs(f.ground(X, Z) - floor) < (.15 + Math.abs(d) * .3) * K && f.solids.every((_, m) => out(m, X, floor + .3 * K, Z) > .2 * K); });
-    const goes = side * Math.min(Math.hypot(f.push[0], f.push[2]) > .01 ? Math.abs(sent) + .55 + .1 * odd : 1.2, 2.6 + .1 * odd), over = [goes, goes - side * .6, goes - side * 1.2, -goes, side * .6 - goes, 0, side * 2.2, -side * 2.2, Math.PI].map(a => front + a).find(free) ?? front + goes, D = way1(over), P = way1(over - side * Math.PI / 2);
-    const h0 = hip.y - floor, kneels = Math.min(h0, .43 * K), drop = Math.sqrt(2 * (h0 - kneels) / G) * HZ, knees = GIVES + drop, down = knees + 20.5 - 2 * clamp(drop / 18, 0, 1);
+    const goes = side * (Math.hypot(f.push[0], f.push[2]) > .01 ? Math.max(Math.abs(sent) - .9, Math.min(Math.abs(sent) + .55, 1.95) + .1 * odd) : 1.2), over = [goes, goes - side * .6, goes - side * 1.2, -goes, side * .6 - goes, 0, side * 2.2, -side * 2.2, Math.PI].map(a => front + a).find(free) ?? front + goes, D = way1(over), P = way1(over - side * Math.PI / 2);
+    const h0 = hip.y - floor, kneels = Math.min(h0, .43 * K);
     const on = (p: Vector3, up: number) => p.setY(f.ground(p.x, p.z) + up * K), go = V(Array.from({ length: 3 }, (_, c) => c === 1 ? 0 : (x[c] - was[c]) * HZ * .06)), lies = hip.clone().add(go).addScaledVector(D, .36 * K), along = on(lies.clone().addScaledVector(D, .5 * K), 0).sub(on(lies, 0)).normalize(), bank = new Vector3().crossVectors(along, P).multiplyScalar(Math.sign(new Vector3().crossVectors(along, P).y));
-    // On his knees he hangs over the side he falls to. From there he comes down on that shoulder, his hips still a little up, and lies on his chest in the end: how far on his side, hips and ribs.
-    const faces = [LOW, HIGH].map(o => way1(over - side * (Math.PI / 2 + (Math.abs(off(over - heading(o.F))) - Math.PI / 2) * .4))), lain = (dives: number, rolls: number[]) => rolls.map(a => turn(along.clone().addScaledVector(UP, -dives), P.clone().multiplyScalar(Math.sin(a)).addScaledVector(bank, -Math.cos(a))));
-    const [lowK, highK] = [.4, .36].map((lean, i) => turn(UP.clone().addScaledVector(D, lean), faces[i])), [lowS, highS] = lain(.14, [.42 + .06 * odd, .5 + .06 * odd]), [lowL, highL] = lain(0, [.13, .12 + .05 * odd]);
-    const at = hip.clone(), a = new Quaternion(), b = new Quaternion(), p = new Vector3(), w = new Vector3(), shapes = [...HIPS.map(i => ({ i, of: 0, p: spot(i).sub(hip) })), ...RIBS.filter(i => i !== WAIST).map(i => ({ i, of: 1, p: spot(i).sub(spot(WAIST)) }))], waist = spot(WAIST).sub(hip), bow = new Vector3(f.push[2], 0, -f.push[0]).normalize(), sag = new Vector3().crossVectors(UP, D), jar = new Quaternion(), start = [low.clone().invert(), high.clone().invert()];
+    /** Lying that way, with his chest that much lower than his hips and that far on his side. */
+    const lain = (dives: number, roll: number) => turn(along.clone().addScaledVector(UP, -dives), P.clone().multiplyScalar(Math.sin(roll)).addScaledVector(bank, -Math.cos(roll)));
+    // He tips over as he is, the way a post does, and rolls towards his chest on the way: his hips and his ribs each from the way they pointed. He strikes on that shoulder, still well on his side.
+    const tips = [low, high].map((q, i) => {
+      const from = UP.clone().applyQuaternion(q), to = along.clone().addScaledVector(UP, -DIVES).normalize(), over = new Quaternion().setFromUnitVectors(from, to).multiply(q), f = V([0, 0, 1]).applyQuaternion(over), on = clamp(Math.abs(off(Math.atan2(f.dot(P), -f.dot(bank)))), .42 + .06 * odd, i ? .5 : .5), ends = lain(DIVES, on), g = V([0, 0, 1]).applyQuaternion(ends);
+      return { q, from, ends, roll: Math.atan2(new Vector3().crossVectors(f, g).dot(to), f.dot(g)), full: new Quaternion().setFromUnitVectors(from, to) };
+    }), none = new Quaternion(), [lowS, highS] = tips.map(t => t.ends), [lowL, highL] = [lain(0, .13), lain(0, .12 + .05 * odd)];
+    const at = hip.clone(), a = new Quaternion(), b = new Quaternion(), p = new Vector3(), w = new Vector3(), shapes = [...HIPS.map(i => ({ i, of: 0, p: spot(i).sub(hip) })), ...RIBS.filter(i => i !== WAIST).map(i => ({ i, of: 1, p: spot(i).sub(spot(WAIST)) }))], waist = spot(WAIST).sub(hip), bow = new Vector3(f.push[2], 0, -f.push[0]).normalize(), jar = new Quaternion(), start = [low.clone().invert(), high.clone().invert()]; let tipped = 0;
     /** How high his hips are when the thickest of him just touches the ground there, turned as a and b say. */
     const rests = (at: Vector3) => { w.copy(waist).applyQuaternion(a); let least = -Infinity; for (const { i, of, p: q } of shapes) if (i < THICK.length) { p.copy(q).applyQuaternion(of ? b : a); if (of) p.add(w); least = Math.max(least, f.ground(at.x + p.x, at.z + p.z) + THICK[i] * K - p.y); } return least; };
-    a.copy(lowS).multiply(start[0]); b.copy(highS).multiply(start[1]); const strikes = rests(lies); a.copy(lowL).multiply(start[0]); b.copy(highL).multiply(start[1]); lies.addScaledVector(D, SLIDES * K); lies.y = rests(lies);
+    a.copy(lowS).multiply(start[0]); b.copy(highS).multiply(start[1]); const strikes = rests(lies);
+    // His chest comes down as fast as anything falls, from the first tick to the one it strikes at: `down`.
+    const breast = spot(CHEST).sub(spot(WAIST)), chest0 = x[CHEST * 3 + 1], under = strikes + waist.clone().applyQuaternion(a).y + breast.clone().applyQuaternion(b).y, down = Math.floor(clamp(Math.sqrt(2 * Math.max(0, chest0 - under) / G) * HZ, 25, 27.9)) + 5 / 6, g = 2 * (chest0 - under) / down / down, folds = FOLDING * g, knees = GIVES + Math.sqrt(2 * (h0 - kneels) / folds), sits = floor + kneels - strikes, slows = Math.min(sits, .5 * folds * (knees - GIVES) * (down - knees)); a.copy(lowL).multiply(start[0]); b.copy(highL).multiply(start[1]); lies.addScaledVector(D, SLIDES * K); lies.y = rests(lies);
     const legs = [HIR, HIL].map((h, i) => { const from = spot(h).sub(hip).applyQuaternion(a).add(lies), /* the knee on the side he faces is drawn up a little */ bend = (from.x - lies.x) * P.x + (from.z - lies.z) * P.z > 0 ? .34 + .12 * odd : .06, knee = on(from.clone().addScaledVector(D, -bones[4 + i * 2] * Math.cos(bend)).addScaledVector(P, bones[4 + i * 2] * Math.sin(bend)), .075), ankle = on(knee.clone().addScaledVector(D, -bones[5 + i * 2] * Math.cos(bend * .6)).addScaledVector(P, -bones[5 + i * 2] * Math.sin(bend * .6)), .08); return [[h + 1, knee], [h + 2, ankle]] as const; });
     const ribs = waist.clone().applyQuaternion(a).add(lies), chest = (i: number) => spot(i).sub(spot(WAIST)).applyQuaternion(b).add(ribs), [shR, shL] = [chest(SHR), chest(SHL)];
     // The arm he lies on is thrown out past his shoulder, or out in front of him if it had the axe: that lies further on. The other one falls down in front of him, a little after the rest.
     const arms = [[SHR, shR, shL], [SHL, shL, shR]].map(([i, own, other], n) => { const under = (own as Vector3).y < (other as Vector3).y, [d, q, e, r] = under ? n ? [.8, .6, .35 + .3 * odd, .93] : [-.2, .98, -.3, .95] : [-.35, .93, .5, .86 + .1 * odd], elbow = on((own as Vector3).clone().addScaledVector(D, d * bones[n * 2]).addScaledVector(P, q * bones[n * 2]), .06), hand = on(elbow.clone().addScaledVector(D, e * bones[n * 2 + 1]).addScaledVector(P, r * bones[n * 2 + 1]), .05); return { under, to: [[i as number + 1, elbow], [i as number + 2, hand]] as const }; });
-    const first = side > 0 ? KNL : KNR, loose = arms[0].under ? 1 : 0, top = loose ? SHL : SHR, slack = [new Vector3(), new Vector3()];
-    return { knees, down, first, legs: legs.flat(), near: arms.filter(a => a.under).flatMap(a => a.to), far: arms.filter(a => !a.under).flatMap(a => a.to), /** the other arm trails behind as he goes over, and slaps down once he is there */ flung: () => slack.map((p, i) => [top + 1 + i, on(p.copy(spot(top)).addScaledVector(P, .85 * (bones[loose * 2] + i * bones[loose * 2 + 1])), .3).setY(Math.max(p.y, x[top * 3 + 1] - (.09 + .13 * i) * K))] as const), to(t: number) {
-      const u = clamp((t - knees) / (down - knees), 0, 1), e = clamp(t / Math.max(knees, 11), 0, 1), fell = Math.max(0, Math.min(t, knees) - GIVES) / HZ, pitch = (u: number) => .3 * u + .7 * u * u, on = Math.max(0, t - down), flat = s(on, 0, SETTLES * .7), jars = s(t, knees, knees + 3) * (1 - s(t, knees + 3, knees + 10));
+    const first = side > 0 ? KNL : KNR, trails = arms.flatMap(({ under, to }, n) => to.map(([j, p], i) => ({ j, sh: n ? SHL : SHR, long: bones[n * 2] + i * bones[n * 2 + 1], way: under ? p.clone().sub(n ? shL : shR).setY(0).normalize() : P, p: new Vector3() })));
+    return { knees, down, first, legs: legs.flat(), arms: arms.flatMap(a => a.to), /** Neither arm holds him up. As he comes down on them they give way outward, the hands always higher than what they would lean on, and slap down once he is there. */ gives: () => trails.map(({ j, sh, long, way, p }) => { const y = x[sh * 3 + 1], low = Math.min(.95, .7 * Math.max(0, y - f.ground(x[sh * 3], x[sh * 3 + 2]) - .1 * K) / (bones[0] + bones[1])); p.copy(way).multiplyScalar(long * Math.sqrt(1 - low * low)).add(spot(sh)).y -= long * low; return [j, p] as const; }), to(t: number) {
+      const u = clamp((t - knees) / (down - knees), 0, 1), e = clamp(t / Math.max(knees, 11), 0, 1), fell = Math.max(0, Math.min(t, knees) - GIVES), on = Math.max(0, t - down), flat = s(on, 2, SETTLES), rolls = s(t, ROLLS, down + 6) / s(down, ROLLS, down + 6), jolt = s(t, 0, 5) * (1 - s(t, 7, down));
       at.copy(hip).addScaledVector(go, 1 - Math.exp(-t / 8)).addScaledVector(D, .08 * K * e * e + .28 * K * u * (.7 + .3 * u) + SLIDES * K * (1 - Math.exp(-on / 5)));
-      a.copy(low).slerp(lowK, e ** 1.5).slerp(lowS, pitch(u)).slerp(lowL, flat).multiply(start[0]); b.copy(high).slerp(highK, e ** 1.5).slerp(highS, pitch(Math.min(1, u * 1.04))).slerp(highL, flat);
-      // The blow takes his shoulders along and turns them. As his knees strike, all that is above them sags over.
-      const jolt = s(t, 0, 5) * (1 - s(t, 7, 30)); b.premultiply(jar.setFromAxisAngle(bow, .38 * jolt)).premultiply(jar.setFromAxisAngle(UP, .34 * side * jolt)).premultiply(jar.setFromAxisAngle(sag, .2 * jars)).multiply(start[1]);
-      const hop = clamp(on / HOPS, 0, 1); at.y = on ? rests(at) + .11 * K * hop * (1 - hop) : u ? floor + kneels + (strikes - floor - kneels) * u * (1.25 - .25 * u) - .03 * K * jars : hip.y - G * fell * fell / 2;
+      at.y = u ? floor + kneels - slows * u - (sits - slows) * u * u : hip.y - folds * fell * fell / 2;
+      // The blow takes his shoulders along and turns them a little.
+      const tip = (k: number) => {
+        [a, b].forEach((o, i) => { const { q, from, full, roll } = tips[i]; p.copy(from); o.copy(none).slerp(full, k); p.applyQuaternion(o); o.multiply(q).premultiply(jar.setFromAxisAngle(p, roll * rolls)); });
+        b.premultiply(jar.setFromAxisAngle(bow, .3 * jolt)).premultiply(jar.setFromAxisAngle(UP, .3 * side * jolt)); a.multiply(start[0]); b.multiply(start[1]); return at.y + w.copy(waist).applyQuaternion(a).y + p.copy(breast).applyQuaternion(b).y;
+      };
+      if (on) { a.copy(lowS).slerp(lowL, flat).multiply(start[0]); b.copy(highS).slerp(highL, flat).multiply(start[1]); }
+      else { const want = chest0 - g * t * t / 2; let hi = 1; for (let k = tipped, n = 0; n < 12; n++) { const mid = (k + hi) / 2; if (tip(mid) > want) k = mid; else hi = mid; } tip(tipped = hi); }
+      const hop = clamp(on / HOPS, 0, 1); if (on) at.y = rests(at) + .18 * K * hop * (1 - hop);
       w.copy(waist).applyQuaternion(a).add(at); for (const { i, of, p: q } of shapes) { p.copy(q).applyQuaternion(of ? b : a).add(of ? w : at); p.toArray(x, i * 3); }
     } };
   })(); way.knees = Math.ceil(acts.knees);
   const tall = () => { let e = 0; for (let i = 0; i < ALL; i++) e += KILOS[i] * G * x[i * 3 + 1]; return e; }, energy = () => { let e = tall(); for (let i = 0; i < ALL * 3; i++) e += KILOS[i / 3 | 0] * v[i] * v[i] / 2; return e; };
   /** How fast the upper half of him comes down, and the most of that so far. */
   const sinks = () => { let by = 0; for (const j of CROWN) by -= v[j * 3 + 1] / CROWN.length; return by; }; let most = 0;
+  const lifts = [KNR, KNL].map(j => Math.max(0, x[j * 3 + 1] - f.ground(x[j * 3], x[j * 3 + 2]) - THICK[j] * K)), pins: (number[] | undefined)[] = [KNR, KNL].map((j, i) => lifts[i] < .2 * K ? [...x.subarray(j * 3, j * 3 + 3)] : undefined);
   function step() {
     // The trunk is acted until it strikes, and let go at once when something is in its way; his limbs are slack from the first ticks on.
     const { knees, down } = acts, end = way.hit?.tick ?? (blocked ? 80 : down + 20), odd = 1 - s(tick, 6, 45), rest = 1 - s(tick, end + 11, end + 19); limp = s(tick, 4, knees);
     for (const h of hits) { const to = h.t.r; h.r += clamp(to - h.r, -.002, .003); }
     const loose = [s(tick, 0, 7), s(tick, 1, 8), /* the free arm goes at once, the one that had the axe as the hand opens */ s(tick, 3, 9), s(tick, 0, 5), s(tick, 3, knees)], keeps = [4, 4, 2, 2, 260];
     for (let i = 0; i < PULLS.length; i++) { const { limb } = PULLS[i], k = 1 - loose[limb]; softs[i] = 1 / ((limb === 4 ? 1.2e4 : 6e4) * k * k * k + keeps[limb] + (limb === 4 ? 60 : 3)) / H / H; }
-    // an arm that lets go drops from the shoulder
-    for (const [t, e, h] of [[2, ELL, HAL], [5, ELR, HAR]]) if (tick === t) { v[e * 3 + 1] = Math.min(0, v[e * 3 + 1]) - .6; v[h * 3 + 1] = Math.min(0, v[h * 3 + 1]) - 1.5; }
     for (let n = 0; n < STEPS; n++) {
-      const t = tick - 1 + (n + 1) / STEPS, acted = !blocked, legs = acted ? .12 * s(t, knees, down) : 0, near = acted ? .05 * s(t, down - 7, down + 2) : 0, far = acted ? .12 * s(t, down - 9, down - 2) : 0, hangs = blocked ? 0 : .03 * s(t, 3, 10) * (1 - s(t, down - 9, down - 4)); for (const j of TORSO) light[j] = WEIGHS[j] * (acted ? .03 : 1);
+      const t = tick - 1 + (n + 1) / STEPS, acted = !blocked, legs = acted ? .12 * s(t, (knees + down) / 2, down + 3) : 0, arms = acted ? t < down + 1 ? .12 * s(t, 5, 16) : .45 : 0, hangs = blocked ? 0 : .03 * s(t, 3, 8) * (1 - s(t, 8, 14)); for (const j of TORSO) light[j] = WEIGHS[j] * (acted ? .03 : 1);
       was.set(x); const had = energy(); for (let i = 0; i < ALL; i++) { v[i * 3 + 1] -= G * H; for (let c = 0; c < 3; c++) x[i * 3 + c] += v[i * 3 + c] * H; } pulled.fill(0); for (const h of hits) { h.pressed = 0; if (h.t.a === h.t.b) h.fast = v[h.t.a * 3 + 1]; }
-      if (acted) acts.to(t); for (const [k, limbs] of [[legs, acts.legs], [near, acts.near], [far, t < down + 1 ? acts.flung() : acts.far]] as const) if (k) for (const [j, p] of limbs) { x[j * 3] += (p.x - x[j * 3]) * k; x[j * 3 + 1] += (p.y - x[j * 3 + 1]) * k * .5; x[j * 3 + 2] += (p.z - x[j * 3 + 2]) * k; }
-      // his knees go down in front of him, the one on the side he falls to first
-      if (acted) for (const j of [KNR, KNL]) x[j * 3 + 1] += (f.ground(x[j * 3], x[j * 3 + 2]) + (THICK[j] + (j === acts.first ? 0 : .24 * (1 - s(t, knees, knees + 6)))) * K - x[j * 3 + 1]) * .08 * s(t, knees - 6, knees - 1);
+      if (acted) acts.to(t); for (const [k, limbs] of [[legs, acts.legs], [arms, t < down + 1 ? acts.gives() : acts.arms]] as const) if (k) for (const [j, p] of limbs) { const wide = Math.min(k, .12); x[j * 3] += (p.x - x[j * 3]) * wide; x[j * 3 + 1] += (p.y - x[j * 3 + 1]) * k * .5; x[j * 3 + 2] += (p.z - x[j * 3 + 2]) * wide; }
+      // his knees go down in front of him, the one on the side he falls to first, and stay where they strike, or where they were if he was on them already, until he pulls them over
+      if (acted) for (const [i, j] of [KNR, KNL].entries()) {
+        const floor = f.ground(x[j * 3], x[j * 3 + 2]) + THICK[j] * K, on = pins[i]; x[j * 3 + 1] += (floor + (j === acts.first ? 0 : Math.min(.24 * K, lifts[i]) * (1 - s(t, knees, knees + 5))) - x[j * 3 + 1]) * .08 * s(t, knees - 6, knees - 1);
+        if (on) for (const c of [0, 2]) x[j * 3 + c] += (on[c] - x[j * 3 + c]) * (on[1] ? .1 : .25) * (1 - s(t, (knees + down) / 2, down)); else if (x[j * 3 + 1] < floor + .02 * K) pins[i] = [x[j * 3], 0, x[j * 3 + 2]];
+      }
       if (hangs) for (const [h, i] of [[SHR, 0], [SHL, 2]]) { let drop = 0; for (const j of [h + 1, h + 2]) { drop += bones[j - h - 1 + i]; for (let c = 0; c < 3; c++) x[j * 3 + c] += (x[h * 3 + c] - (c === 1 ? drop * .97 : 0) - x[j * 3 + c]) * hangs; } }
       for (let round = 0; round < ROUNDS; round++) {
         for (let i = 0; i < PULLS.length; i++) pulled[i] += span(PULLS[i].a, PULLS[i].b, pulls[i], softs[i], pulled[i]);
@@ -243,9 +256,9 @@ export function dropper(f: Drop): Dropping {
   w[0] = R[8] / flat * down; w[2] = -R[6] / flat * down; const roll = 6.5 * Math.sign(R[0] * f.slips[0] + R[2] * f.slips[1] || 1); cross(u, w, r); for (let c = 0; c < 3; c++) { p[c] = f.from[12 + c] + r[c]; v[c] = clamp((f.from[12 + c] - f.before[12 + c]) * HZ, -1.5, 1.5) + u[c] + (c === 1 ? 0 : f.slips[c / 2]); w[c] += R[6 + c] * roll; }
   const way: Dropping = { all, to(end) { for (let tick = all.length; tick <= end; tick++) {
     if (still >= 4) { all.push(all[tick - 1]); continue; }
-    // never where he will lie, nor through the legs of whoever stands there: it slips past them. He is down by 34; where he is on his way there would only push it back under him
+    // never where he will lie, nor through the legs of whoever stands there: it slips past them, and past him on the side it is going to. He is down by 34; where he is on his way there would only push it back under him
     if (tick < 40) for (const l of f.clear?.(Math.max(tick, 34)) ?? []) { let far = Infinity; const out = [0, 0]; for (const q of ALONG) { place(r, q); const e = [0, 1, 2].map(c => p[c] + r[c]), d = [0, 1, 2].map(c => l[3 + c] - l[c]), t = clamp((d[0] * (e[0] - l[0]) + d[1] * (e[1] - l[1]) + d[2] * (e[2] - l[2])) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1), 0, 1), g = [0, 1, 2].map(c => e[c] - l[c] - d[c] * t), a = long(g[0], g[1], g[2]) - l[6]; if (a < far) { far = a; out[0] = g[0]; out[1] = g[2]; } }
-      if (far < .06) { const a = Math.hypot(out[0], out[1]) || 1, by = Math.min(2, (.06 - far) * 20) - (v[0] * out[0] + v[2] * out[1]) / a; if (by > 0) { v[0] += out[0] / a * by; v[2] += out[1] / a * by; } } }
+      if (far < .06) { if (Math.max(l[1], l[4]) < p[1] && out[0] * f.slips[0] + out[1] * f.slips[1] < 0) { out[0] *= -1; out[1] *= -1; } const a = Math.hypot(out[0], out[1]) || 1, by = Math.min(2, (.06 - far) * 20) - (v[0] * out[0] + v[2] * out[1]) / a; if (by > 0) { v[0] += out[0] / a * by; v[2] += out[1] / a * by; } } }
     for (let i = 0; i < n; i++) {
       v[1] -= G * h; for (let c = 0; c < 3; c++) p[c] += v[c] * h; turn(); let lift = 0;
       for (let round = 0; round < 3; round++) for (let j = 0; j < ENDS.length; j++) {
@@ -253,7 +266,7 @@ export function dropper(f: Drop): Dropping {
         if (!way.hit && j > 1) way.hit = { tick, x: p[0] + r[0], y: p[1] + r[1], z: p[2] + r[2], speed: -u[1] };
         const by = -u[1] * (u[1] < -.5 ? 1.15 : 1) * heavy(r, [0, 1, 0]), l = Math.hypot(u[0], u[2]), drag = l ? Math.min(.3 * by, l * heavy(r, [u[0] / l, 0, u[2] / l])) / l : 0; shove(r, [-u[0] * drag, by, -u[2] * drag]);
       }
-      p[1] += Math.min(lift, .004) * .5; if (lift) for (let c = 0; c < 3; c++) { w[c] *= 1 - 12 * h; v[c] *= 1 - 4 * h; }
+      p[1] += Math.min(lift, .004) * .5; if (lift) { /* The haft drops freely round the iron, and iron that stands on its edge or its back tips over: only what lies flat is held by the grass. */ const up = Math.abs(R[4]), hold = 1 - (Math.max(Math.abs(R[7]), up) > .3 ? 4 : 12) * h, tips = up > .3 ? (R[4] * R[1] < 0 ? -40 : 40) * h : 0; for (let c = 0; c < 3; c++) { w[c] = w[c] * hold + R[6 + c] * tips; v[c] *= 1 - 4 * h; } }
     }
     place(r, HEFT); const now = Float32Array.from(all[0]), last = all[tick - 1]; for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) now[a * 4 + c] = R[a * 3 + c] * K; for (let c = 0; c < 3; c++) now[12 + c] = p[c] - r[c];
     let stir = 0; for (let i = 0; i < 16; i++) stir = Math.max(stir, Math.abs(now[i] - last[i])); still = way.hit && stir < .002 ? still + 1 : 0; all.push(now);

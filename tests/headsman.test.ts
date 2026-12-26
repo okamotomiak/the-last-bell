@@ -102,8 +102,12 @@ function headFlies(film: Map<number, Seen[]>, d: number) {
 }
 /** Both hands from his breastbone and the bend of both wrists, tick by tick, of every kill below: the last test looks at them all together. */
 const ARCS: Map<number, number[]>[] = [];
+/** And not through the one who lies there. */
+function clears(film: Map<number, Seen[]>, d: number) {
+  for (let t = 14; t <= 60 && film.has(d + t); t++) { const [k, v] = film.get(d + t)!; if (!k.taken) continue; const blade = Math.min(...[trunk(v), ...limbs(v, [2, 6], -.255), ...limbs(v, [4, 8], -.33)].map(([a, b]) => near(at(k.w, 0, 0, .15), at(k.w, 0, 0, 1.08), a, b))); assert.ok(blade > .25, `the sword is ${(blade * 100).toFixed(0)} cm from the body at ${t}`); }
+}
 /** He parries over the other's head, and the head he takes leaves the shoulders, arms and back it came from. The sword goes round him and never through him, also on its way back. */
-function sweeps(film: Map<number, Seen[]>, d: number) {
+function sweeps(film: Map<number, Seen[]>, d: number) { clears(film, d);
   const cm = (n: number) => `${(n * 100).toFixed(0)} cm`, least = (h: Vector3, of: Vector3[][]) => Math.min(...of.map(([a, b]) => near(h, h, a, b))), arc = new Map<number, number[]>(); ARCS.push(arc);
   for (let t = BEAT; t <= -7; t++) { const [k, v] = film.get(d + t)!, far = near(at(v.b[0], 0, .6, .01), at(v.b[1], 0, .1), at(k.w, 0, 0, .15), at(k.w, 0, 0, 1.08)); assert.ok(far > .15, `the sword is ${cm(far)} from the head it has yet to take at ${t}`); }
   for (let t = 3; t <= 34; t++) {
@@ -124,7 +128,6 @@ for (const [name, { make, dead }] of Object.entries(SCENES)) test(`${name}: the 
     const [k, v] = film.get(d + t)!, haft = [at(v.w, 0, 0, -.2), at(v.w, 0, 0, .84)], his = [trunk(k), ...limbs(k, [2, 6], -.255), ...limbs(k, [4, 8], -.33)], axe = Math.min(...his.map(([a, b]) => near(haft[0], haft[1], a, b))); assert.ok(axe > .2, `the axe is ${cm(axe)} from him at ${t}`);
     if (t >= -6 && t <= 10) { const free = Math.min(...limbs(k, [2, 6], -.255).map(([a, b]) => near(at(v.b[7], 0, -.255), at(v.b[7], 0, -.32), a, b))); assert.ok(free > .15, `the free hand is ${cm(free)} from his arms at ${t}`); }
     if (t >= 6) { const [a, b] = trunk(v), h = at(v.loose![1], 0, .1), far = near(h, h, a, b); assert.ok(far > .55, `the head is ${cm(far)} from the trunk at ${t}`); }
-    if (t >= 14 && k.taken) { const blade = Math.min(...[trunk(v), ...limbs(v, [2, 6], -.255), ...limbs(v, [4, 8], -.33)].map(([a, b]) => near(at(k.w, 0, 0, .15), at(k.w, 0, 0, 1.08), a, b))); assert.ok(blade > .2, `the sword is ${cm(blade)} from the body at ${t}`); }
   }
 });
 
@@ -163,6 +166,18 @@ for (const [groups, seed, dead, d] of [[MIX, 11498, 'axeman-5', 502], [MIX, 9579
   // At every beat of his heart some of it leaves the very neck that is drawn, on its way down as well; the head drips too, further off.
   const off = (n: number) => fresh.filter(p => p[0] === n).map(p => V().fromArray(p, 1).distanceTo(at(film.get(d + n)![1].b[0], 0, .62, 0))); for (const n of [6, 9, 18, 21, 31, 34]) assert.ok(Math.min(9, ...off(n)) < .1, `at ${n} the nearest blood is ${off(n)} from the neck`); assert.ok(!fresh.some(([n]) => n > 6 && off(n).some(far => far > .1 && far < .5)), 'and none hangs where the neck was');
 });
+test('the axe goes over slowly and then faster, the axeman moves until the blade is there, and the sword goes round him in one arc that dies away', () => {
+  const p = pairUp(...DRAWN[0])!, by = (pose: typeof knightPose, t: number) => { const [a, b] = [pose(t - 1, p), pose(t, p)]; return { turns: turned(a.weapon, b.weapon), goes: Math.max(...Array.from({ length: 9 }, (_, i) => joint(a, i).distanceTo(joint(b, i)))) }; };
+  const axe = [-7, -5, -3, 0].map(t => by(victimPose, t).turns); assert.ok(axe[0] < 9 && axe.every((x, i) => !i || x > axe[i - 1]), `the axe turns by ${axe.map(x => x.toFixed(0))}`);
+  for (let t = -7; t <= 0; t++) assert.ok(by(victimPose, t).goes > .03, `he stands still at ${t}`);
+  const arc = Array.from({ length: 20 }, (_, i) => by(knightPose, i + 1).turns); assert.ok(Math.max(...arc) < 19, `the sword turns by ${arc.map(x => x.toFixed(0))}`); assert.ok(arc[12] < arc[8] && arc[16] < arc[12] && arc[19] < 5, `it stops dead: ${arc.map(x => x.toFixed(0))}`);
+  const [r, l] = [11, 14].map(i => joint(knightPose(19, p), i)); assert.ok(Math.hypot(r.x - l.x, r.z - l.z) > .35, 'his feet are close together as he ends it');
+});
+test('the blood starts small at the edge and opens out to all sides', () => {
+  const at = (s: number) => { const drops: number[][] = []; (Object.assign(Object.create(Particles.prototype), { put: (_k: number, ...a: number[]) => drops.push(a) }) as any).sprays([0, 0, 0], s, 90, .4); return drops; }, far = (d: number[][]) => Math.max(0, ...d.map(a => Math.hypot(a[0], a[1], a[2]))), [a, b, c] = [0, 1, 4].map(t => at(t / 60));
+  assert.ok(a.length < 12 && far(a) < .15 && b.length > a.length && c.length > 60, `${[a, b, c].map(x => x.length)} drops, the first as far as ${far(a)}`);
+  const across = (n: (a: number[]) => number) => { const v = c.map(n); return Math.max(...v) - Math.min(...v); }; assert.ok(across(a => a[1]) > .1 && across(a => a[0] * Math.cos(.4) - a[2] * Math.sin(.4)) > .1, 'it is flat');
+});
 test('he cuts through with long arms and a straight wrist, and comes back through a low guard', () => {
   const mid = (t: number) => { const of = ARCS.flatMap(a => a.get(t) ?? []); return [0, 1, 2, 3].map(i => { const v = of.filter((_, n) => n % 4 === i).sort((a, b) => a - b); return v[v.length >> 1]; }); }, says = (t: number) => `at ${t}: ${mid(t).map(x => x.toFixed(2))}`; assert.ok(ARCS.length >= 15);
   for (let t = 3; t <= 18; t++) { const [right, bend, left] = mid(t); assert.ok(right > .5 && left > .4 && (t < 10 || bend < 40), says(t)); }
@@ -176,10 +191,13 @@ test('the axe he drops goes the same way for one who jumps to it', async () => {
   const d = 907, r = yard(9175, MIX, d + 60), ids = ['knight-02', 'axeman-11'], film = await look(r, ids, Array.from({ length: 101 }, (_, i) => d - 60 + i));
   for (const t of [-5, 12, 33]) { const [p, q] = [film, await look({ ...r }, ids, [d + t])].map(f => f.get(d + t)![1]), far = Math.max(...[-.2, .8].map(z => at(p.w, 0, 0, z).distanceTo(at(q.w, 0, 0, z)))); assert.ok(p.taken && far < .001, `it is ${(far * 100).toFixed(1)} cm elsewhere at ${t}`); }
 });
-test('it is all the same for the one who loses his head if the knight goes down right after', async () => {
-  const r = staged(6), d = 180, ids = ['knight-7', 'axeman-6'], down = r.events.find(e => e.type === 'down' && e.id === ids[1])!, last = r.wounds!.find(w => w.id === ids[1] && w.last)!, by = (a: { tick: number }, b: { tick: number }) => a.tick - b.tick;
-  const dies: Recording = { ...r, events: [...r.events, { ...down, id: ids[0], tick: d + 5 }].sort(by), wounds: [...r.wounds!, { ...last, id: ids[0], tick: d + 5, part: 'body' as const, how: 'bolt' as const, by: '' }].sort(by) }, ticks = Array.from({ length: 71 }, (_, i) => d - 30 + i), film = await look(dies, ids, ticks), other = await look(r, ids, ticks);
-  for (let t = -16; t <= 40; t++) assert.ok(film.get(d + t)![1].taken && apart(film.get(d + t)![1], other.get(d + t)![1]) < 1e-6); assert.ok(film.get(d)![0].taken && !film.get(d + 5)![0].taken); for (const t of [-9, -4, 0, 2]) assert.ok(apart((await look(upTo(dies, d + t + 18), ids, [d + t])).get(d + t)![0], film.get(d + t)![0]) < 1e-6, `live he strikes otherwise at ${t}`);
+for (const [name, make, d, ids, after] of [['staged', () => staged(6), 180, ['knight-7', 'axeman-6'], 5], ['in a battle', () => battle('duel-yard', 650, 8771), 551, ['knight-05', 'axeman-1'], 4]] as const) test(`${name}: it is all the same for the one who loses his head if the knight goes down right after`, async () => {
+  const r = make(), down = r.events.find(e => e.type === 'down' && e.id === ids[1])!, last = r.wounds!.find(w => w.id === ids[1] && w.last)!, by = (a: { tick: number }, b: { tick: number }) => a.tick - b.tick;
+  const dies: Recording = { ...r, events: [...r.events, { ...down, id: ids[0], tick: d + after }].sort(by), wounds: [...r.wounds!, { ...last, id: ids[0], tick: d + after, part: 'body' as const, how: 'bolt' as const, by: '' }].sort(by) }, ticks = Array.from({ length: 71 }, (_, i) => d - 30 + i), film = await look(dies, [...ids], ticks), other = await look(r, [...ids], ticks);
+  for (let t = -16; t <= 40; t++) assert.ok(film.get(d + t)![1].taken && apart(film.get(d + t)![1], other.get(d + t)![1]) < 1e-6); assert.ok(film.get(d)![0].taken && !film.get(d + 18)![0].taken);
+  // He goes over into his own death as he falls: let go of on the tick he dies, he jumped by 68 cm.
+  for (let t = 1; t <= 40; t++) { const far = apart(film.get(d + t - 1)![0], film.get(d + t)![0]); assert.ok(far < .3, `he jumps ${(far * 100).toFixed(0)} cm as he dies, at ${t}`); }
+  for (const t of [-9, -4, 0, 2]) assert.ok(apart((await look(upTo(dies, d + t + 18), [...ids], [d + t])).get(d + t)![0], film.get(d + t)![0]) < 1e-6, `live he strikes otherwise at ${t}`);
 });
 test('a model that comes late changes nobody in the middle of it', async () => {
   const r = staged(6), ids = ['knight-7', 'axeman-6'], ticks = Array.from({ length: 70 }, (_, i) => 150 + i); let t = 0;
