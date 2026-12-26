@@ -6,7 +6,7 @@ import { MOAT, boxObb, inRect, placementError } from '../src/sim/model.ts';
 import { Nav } from '../src/sim/nav.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { scoreKey } from '../src/sim/armies.ts';
-import { LONG, longScenario, newVillage, readLong } from '../src/sim/village.ts';
+import { BASE, GOODS, LONG, START, longScenario, newVillage, readLong, startingStock } from '../src/sim/village.ts';
 import { LONG_GROUNDS, longGround, readLongMap, type LongMap } from '../src/sim/longMaps.ts';
 import { yardEdges, yardGrass } from '../src/game/view/roadsides.ts';
 
@@ -48,6 +48,13 @@ test('nothing can be built in a rock, in water or in a wall that is on the map',
     const s = longScenario(fresh(id).village), post = (x: number, z: number) => placementError({ id: 'post-1', kind: 'post', x, y: 1.2, z, yaw: 0 }, [], s);
     for (const t of s.terrain) if (inRect(s.build, t.c[0], t.c[2])) assert.ok(post(t.c[0], t.c[2]), id);
     for (const m of s.moats ?? []) { const x = Math.max(-14, Math.min(14, (m.x0 + m.x1) / 2)); assert.ok(post(x, (m.z0 + m.z1) / 2), id); }
+  }
+});
+test('hard grounds start with more goods and the easy one with less, never more than the stockpile holds', () => {
+  assert.deepEqual(fresh().village.stock, START.normal);
+  assert.ok(fresh('keep').village.stock.wood > START.normal.wood && fresh('frost').village.stock.wood < START.normal.wood);
+  for (const { id } of LONG_GROUNDS) for (const level of ['easy', 'normal', 'hard'] as const) for (const good of GOODS) {
+    const n = startingStock(level, id)[good]; if (level === 'hard') assert.ok(n <= startingStock('normal', id)[good]); assert.ok(n >= 15 && n <= BASE.pile, `${id} ${level} ${good} ${n}`);
   }
 });
 test('every ground has its picture for the map picker', () => { for (const g of LONG_GROUNDS) assert.ok(existsSync(new URL(`../public/ui/maps/long/${g.id}.webp`, import.meta.url)), g.id); });

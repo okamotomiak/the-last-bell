@@ -3,8 +3,8 @@
 import { RAPIER } from './lab.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { autoFasten, isTrap, nextId, placementError, restY, type FastenKind, type Kind, type Piece, type Unit, type UnitKind } from '../src/sim/model.ts';
-import { PRICE, IDEAS, SITE, lockOf, longScenario, newVillage, open, short, tieLock, type Ledger, type Level } from '../src/sim/village.ts';
-import type { LongMap } from '../src/sim/longMaps.ts';
+import { PRICE, IDEAS, SITE, lockOf, longScenario, newVillage, open, short, tieLock, type Ledger, type Level, type Village } from '../src/sim/village.ts';
+import { LONG_GROUNDS, longGround, type LongMap } from '../src/sim/longMaps.ts';
 
 type Item = [Kind | UnitKind, number, number, number?];
 const line = (k: Kind, x0: number, x1: number, n: number, z: number): Item[] => Array.from({ length: n }, (_, i): Item => [k, x0 + ((x1 - x0) * i) / (n - 1), z]);
@@ -20,11 +20,25 @@ export const PLANS: Record<string, { list: Item[]; ideas: string[] }> = {
   people: { list: weave([START], chunk(troops(40), 3), chunk(LATER, 1)), ideas: ['armour', 'crops', 'fletching', 'crossbows', 'masons', 'knights', 'healing', 'lofts', 'saws', 'picks'] },
   timber: { list: weave([START], [wall('post', 12, 6)], chunk(troops(40), 3), chunk(LATER, 1), chunk([...ENGINES, ...TRAPS], 1), [[], [], [], wall('post', 12, 6, 4.4)]), ideas: ['masons', 'fletching', 'spikes', 'saws', 'crops', 'armour', 'rocks', 'ballista', 'crossbows', 'healing', 'gates', 'iron', 'pits', 'mangonel', 'knights', 'oil', 'lofts', 'picks', 'logs'] },
   stone: { list: weave([START], chunk(LATER, 1).slice(0, 2), [[], [], wall('stone', 10, 5)], chunk(troops(40), 3), [[], [], [], wall('stone', 10, 5)], chunk(LATER, 1).slice(2), chunk([...ENGINES, ...TRAPS], 1)), ideas: ['masonry', 'masons', 'fletching', 'mortar', 'picks', 'saws', 'armour', 'crops', 'rocks', 'ballista', 'crossbows', 'healing', 'mangonel', 'knights', 'spikes', 'pits', 'lofts'] },
+  line: { list: [], ideas: ['masons', 'fletching', 'spikes', 'saws', 'crops', 'armour', 'rocks', 'ballista', 'crossbows', 'healing', 'pits', 'mangonel', 'knights', 'lofts', 'picks'] }, // the wall and the posts follow the map, see `lined`
   idle: { list: [['barracks', 13, -8], ['guard', 0, -3.5], ['guard', 1, -3.5]], ideas: [] },
 };
+/** The timber plan with its wall where this ground is narrowest, and the soldiers right behind it. */
+function lined(map?: LongMap): Item[] {
+  const g = longGround(map), rocks = g.terrain().filter(t => t.as !== 'tree' && t.as !== 'step' && t.h[1] * 2 > 1.5), wet = g.moats?.() ?? [], M = 0.25;
+  const at = (z: number) => {
+    const shut = [...rocks.filter(t => Math.abs(t.c[2] - z) < t.h[2] + 0.1).map(t => [t.c[0] - t.h[0], t.c[0] + t.h[0]]), ...wet.filter(m => z > m.z0 - M && z < m.z1 + M).map(m => [m.x0 - M, m.x1 + M])].sort((a, b) => a[0] - b[0]), xs: number[] = []; let from = -15;
+    for (const [a, b] of [...shut, [15, 99]]) { const w = Math.min(a, 15) - from; if (w > 0.45) { const n = Math.max(1, Math.ceil((w - 0.42) / 0.775) + 1); for (let i = 0; i < n; i++) xs.push(+(n === 1 ? from + w / 2 : from + 0.21 + (i * (w - 0.42)) / (n - 1)).toFixed(3)); } from = Math.max(from, b); }
+    return xs;
+  };
+  let z = 6, xs = at(6); for (let k = 3; k <= 12; k += 0.5) if (at(k).length < xs.length) { z = k; xs = at(k); }
+  const posts = (dz: number): Item[] => [...xs].sort((a, b) => Math.abs(a) - Math.abs(b)).map(x => ['post', x, z + dz]);
+  const men = troops(40).map(([k, , ], i): Item => [k, xs[Math.floor((((i * 7) % 16) + 0.5) / 16 * xs.length)], z - 2.6 - (i % 3) * 0.8]);
+  return weave([START], [posts(0)], chunk(men, 3), chunk(LATER, 1), chunk([['ballista', 0, z - 4], ['mangonel', 3, z - 4.4], ['caltrops', xs[0], z + 2], ['caltrops', 0, z + 2], ['caltrops', xs[xs.length - 1], z + 2], ['ballista', -4, z - 4]], 1), [[], [], [], posts(-1.6)]);
+}
 const near = (a: Piece | Unit, x: number, z: number) => Math.hypot(a.x - x, a.z - z) < 0.35;
-export function play(level: Level, seed: number, plan: string, minutes = 60, say = false, map?: LongMap) {
-  const { village, blueprint } = newVillage(level, seed, 'classic', false, map), land = longScenario(village), s = new Simulation(RAPIER, blueprint, land), { list, ideas } = PLANS[plan], log: string[] = [], why: Record<string, number> = {}, t0 = performance.now(); let L: Ledger = s.realm!.report(true)!.ledger, worst = 0, waits = '', posted = new Set(['guard-1']), lost = 0, raised = 0, told = -1, peakB = 0;
+export function play(level: Level, seed: number, plan: string, minutes = 60, say = false, map?: LongMap, start?: Partial<Village['stock']>) {
+  const { village, blueprint } = newVillage(level, seed, 'classic', false, map); Object.assign(village.stock, start); const land = longScenario(village), s = new Simulation(RAPIER, blueprint, land), { ideas } = PLANS[plan], list = plan === 'line' ? lined(map) : PLANS[plan].list, log: string[] = [], why: Record<string, number> = {}, t0 = performance.now(); let L: Ledger = s.realm!.report(true)!.ledger, worst = 0, waits = '', posted = new Set(['guard-1']), lost = 0, raised = 0, told = -1, peakB = 0;
   while (!s.ended && s.tick < minutes * 3600) {
     if (s.tick % 120 === 1) {
       const bp = s.survey(), k = L.known, have = L.stock; waits = ''; const gone = new Set<string>();
