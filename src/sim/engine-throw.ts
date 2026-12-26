@@ -27,8 +27,8 @@ export const KIT: Partial<Record<EngineType, Kit>> = {
   mangonel: { cad: 9, mass: 60, lead: 45, pitch: [50, 60, 42, 68], speed: 0, min: 9, max: 24, arc: 45, wide: 0.55, up: 1, r: 1.3 },
   volley: { cad: 15, mass: 1, lead: 70, pitch: [], speed: ARROW.speed, min: 3, max: 24, arc: 25, wide: 0.5, up: 0.5, r: 1.6 },
 };
-/** The raiders swing theirs right round by the shafts. */
-const RAID_VOLLEY: Kit = { ...KIT.volley!, arc: 180 };
+/** The raiders swing theirs right round by the shafts, and shoot from beyond the reach of archers. */
+export const RAID_VOLLEY: Kit = { ...KIT.volley!, arc: 180, max: 36 };
 export const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, lead: 25, speed: 34, max: 26, arc: 50, wide: 0.28 };
 /** What an engine of this side throws, how far and how far round. Nothing for one that does not throw. */
 export const kitOf = (type: string, side?: 'raid' | 'home') => side !== 'raid' && type === 'ballista' ? HOME_BALLISTA : side === 'raid' && type === 'volley' ? RAID_VOLLEY : KIT[type as EngineType];

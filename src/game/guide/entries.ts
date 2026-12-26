@@ -6,7 +6,7 @@ import { hint, type Own } from '../keys.ts';
 import { BUILDS, buildCost, partStock, type Build } from '../../sim/fortifications.ts';
 import { REPAIR } from '../../sim/defenders.ts';
 import { REACH } from '../../sim/ranges.ts';
-import { HOME_BALLISTA, KIT } from '../../sim/engine-throw.ts';
+import { HOME_BALLISTA, KIT, RAID_VOLLEY } from '../../sim/engine-throw.ts';
 import { RISE } from '../../sim/bastion-plan.ts';
 import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
@@ -925,12 +925,12 @@ siege('ballista', 'bolt', thrown('ballista'), {
   bad: ['One arrow at the one who works it', 'Great stones in the line of fire', 'Your own ballista, which can shoot back'], also: ['ballista', 'block', 'archer'],
   know: { text: 'The Roman engineer Vitruvius wrote that the two rope springs of a ballista had to be tuned by ear. If both gave the same note when struck, it would shoot straight.', source: 'Vitruvius, On Architecture, book 10', url: 'https://lexundria.com/vitr/10.12/mg' },
 });
-siege('volley', 'raidVolley', [['Range', reach(KIT.volley!)], ['Shoots every', sec(KIT.volley!.cad)], ['Bolts', String(FAN.bows)]], {
+siege('volley', 'raidVolley', [['Range', reach(RAID_VOLLEY)], ['Shoots every', sec(RAID_VOLLEY.cad)], ['Bolts', String(FAN.bows)]], {
   what: 'The raiders’ volley cart. They nail spiked boards and hides to the front, so arrows do not reach the wheels or the windlass.',
-  how: ['It shoots at people and nothing else, and picks the place where most of them stand together.', 'Whoever is hit goes down. Everybody close by keeps their head down for a few seconds, and that is when the others put up their ladders.', 'It comes in wave eleven of Survival and wave twelve of The Long Siege.'],
+  how: ['It shoots at people and nothing else, up on a wall too, and picks the place where most of them stand together. It shoots from farther off than your archers can.', 'Whoever is hit goes down. Everybody close by keeps their head down for a few seconds, and that is when the others put up their ladders.', 'It comes in wave eleven of Survival and wave twelve of The Long Siege.'],
   steps: ['They set it up in the open, facing your people.', 'All ten bows go off within a second.', 'Then one of the crew winds for a quarter of a minute. That is your chance.'],
   good: ['Archers shoulder to shoulder', 'Your people in front of the wall'],
-  bad: ['People who stand apart', 'A wall or timber shields in front of you. A bolt does not go through them', 'A mangonel, which outranges nobody but breaks a cart that stands still', 'A sally while it is being wound'], also: ['volley', 'mangonel', 'merlon'],
+  bad: ['People who stand apart', 'A wall or timber shields in front of you. A bolt does not go through them', 'A mangonel, if the cart stands within its reach', 'A sally while it is being wound'], also: ['volley', 'mangonel', 'merlon'],
   know: { text: 'Around 1480 Leonardo da Vinci drew a large wheel that turned and shot four crossbows, one after another.', source: 'Getty Images, caption of the drawing', url: 'https://gettyimages.ca/detail/news-photo/large-wheel-which-is-resolved-and-fires-four-crossbows-in-news-photo/624168506' },
 });
 siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)} a second`], ['Swings every', sec(SWING)]], {
