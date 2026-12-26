@@ -11,7 +11,7 @@ import { RISE } from '../../sim/bastion-plan.ts';
 import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
-import { isStairs, MOAT, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
+import { isStairs, MOAT, ROOF, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { LASTS, NEAR, REST } from '../../sim/wind.ts';
@@ -164,7 +164,15 @@ piece('build', 'merlon', [], {
   good: ['Cover on a narrow walk', 'Arrows from the front'], bad: ['Fire', 'A heavy stone to the front'], also: ['woodCrenels', 'plank'],
   know: all.find(e => e.id === 'plank')!.know,
 });
-for (const id of Object.keys(BUILDS) as Build[]) {
+const HIDES_FACT = { text: 'Besiegers and defenders both feared fire. A siege tower might be covered in animal skins soaked in water, or in metal plates, so that it would not burn.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/article/1230/siege-warfare-in-medieval-europe' };
+piece('build', 'roof', [['Sizes', `1×1 to ${ROOF.wide}×${ROOF.deep} m`], ['In slate', `${ROOF.slate} times the price and weight`]], {
+  what: 'A ridged roof on posts. It keeps off arrows, tipped rocks and anything that dives out of the sky, for whoever stands under it.',
+  how: ['Bats, harpies and the rest cannot come down on people under a roof. The sides are open, so what flies low or lands beside it still can get at them, and so can anybody on foot.', 'Wet hides seldom catch fire. Slate never does, but the posts under it are wood and still burn.', 'A stone from a mangonel or a catapult goes straight through, and the pieces come down on whoever is there.', 'It turns see-through when somebody under it is hidden from you, and whenever you have people selected.'],
+  steps: ['Pick Roof and choose the covering, how wide and how deep.', '[Click|Aim] at the ground for a roof on four posts of its own. Point at a post or a beam, or choose Roof only, to lay it on what stands there.', '[Drag for a row of them.|Place the next one beside it. They line up.]', 'To pick somebody under it, [click|tap] on them as if the roof were not there. [Click|Tap] any other part of the roof to select the roof.'],
+  good: ['Archers and masons when there are bats or harpies about', 'Crews and people waiting behind the wall', 'Bowmen who shoot down from a height'], bad: ['Any stone from an engine', 'Axes and fire at the posts', 'An engine of yours that throws high. It hits the roof over it'], also: ['hoarding', 'post', 'harpy'],
+  know: HIDES_FACT,
+});
+for (const id of (Object.keys(BUILDS) as Build[]).filter(id => id !== 'hoarding')) {
   const { parts, base, line } = BUILDS[id], wood = id === 'woodCrenels' || id === 'timberWall', tower = id === 'watchtower', frame = id === 'timberWall';
   const title = tower ? 'Stone tower' : frame ? 'Timber wall' : wood ? 'Wooden crenellations' : 'Stone crenellations';
   add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
@@ -177,6 +185,13 @@ for (const id of Object.keys(BUILDS) as Build[]) {
     also: [base, frame ? 'brace' : wood ? 'merlon' : 'mortar', frame ? 'beam' : 'archer'], know: all.find(e => e.id === base)!.know,
   });
 }
+add('build', 'hoarding', 'Hoarding', 'hoarding', [['Sizes', `1×2 to ${ROOF.wide}×${ROOF.deep} m`], ['Before ties', `${price(buildCost('hoarding'))} for 2×2 m`], ['Weight', kg(BUILDS.hoarding.parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
+  what: BUILDS.hoarding.line,
+  how: ['Boards a metre high hide whoever stands behind them, and the roof stops what comes from above. The gap between the two is for bows.', 'It hangs out over the front, so a guard with a pile of rocks can heave them over the boards on to whoever is at the foot of the wall.', 'It is held down by the wall and by posts behind it. When either goes, the whole gallery goes.'],
+  steps: ['Build a wall about two metres high or more.', 'Pick Hoarding, choose the size and the covering, and point at the top of the wall. Turn it if it hangs out on the wrong side.', 'Put archers behind the boards, or a rock pile at the front with a guard behind it.', 'Lean a flight of stairs against the back, so that others can get up to it.'],
+  good: ['Raiders at the foot of the wall', 'Archers under fire', 'Bats and harpies'], bad: ['A stone from a mangonel or a catapult', 'Fire at the posts behind it', 'A wall that is knocked away under it'], also: ['roof', 'rocks', 'archer'],
+  know: all.find(e => e.id === 'plank')!.know,
+});
 add('build', 'arch', 'Arch', 'arch', [['Cost', price(ARCH.n * SPEC.wedge.cost)], ['Weight', kg(ARCH.n * weight('wedge'))], ['Opening', `${m(ARCH.inner * 2)} wide`], ['Stones', String(ARCH.n)]], {
   what: 'Seven arch stones in a half circle. It makes an opening in a stone wall and carries what is built on top.',
   how: ['Weight on an arch does not bend it. Each stone passes the push to the next, round the curve and down into the two feet.', 'In the demo the arch carries a great stone, then a 120 kg boulder lands on that. Nothing moves. A hard hit from the side is another matter.'],

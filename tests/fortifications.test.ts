@@ -197,7 +197,8 @@ test('raise and lower work on assembled fortifications without lifting units or 
   } finally { useGame.setState(before); }
 });
 
-for (const tool of tools) {
+// a hoarding needs a wall under it: see roofs.test.ts
+for (const tool of tools.filter(t => t !== 'hoarding')) {
   const brush = { tool, yaw: 45, roll: null, lift: 0, fastenWith: 'rope' as const };
   const origin = { x: 0, z: 0, yaw: 45, roll: 0 };
   test(tool + ' makes a stable, editable, round-trippable assembly and rejects partial builds', () => {

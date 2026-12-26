@@ -50,6 +50,8 @@ export interface BodyMeta {
   round?: true;
   /** raised sides on a deck, see Piece.rim */
   rim?: [number, number, number, number];
+  /** a roof covered with slates */
+  slate?: true;
   /** iron spikes, a bit for each face in the body's own frame, see spikes.ts */
   spikes?: number;
   /** Stable identity for the inspector when a villager changes roles. */

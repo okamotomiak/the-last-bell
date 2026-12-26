@@ -8,6 +8,7 @@ import { land, lift, under, unseen } from './irregulars.ts';
 import { covers, braced, pointed } from './pikes.ts';
 import { bowl } from './slam.ts';
 import { carry } from './golemGrip.ts';
+import { isRoof } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What the recording shows a flyer doing. On the ground it uses the ordinary codes. */
@@ -16,7 +17,9 @@ export const FLOCK = 5, BATS_STAY = 20 * HZ, DAZED = 55, LONELY = 2.4;
 const SPEED: Record<string, number> = { batSwarm: 6, harpy: 5.4, wyvern: 6, giantEagle: 8.5, griffin: 6 }, ROOM: Record<string, number> = { batSwarm: 1.1, harpy: 2, wyvern: 2.2, giantEagle: 2.4, griffin: 1.8 };
 export const flyer = (u: { type: string }) => u.type in SPEED;
 export const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const middle = (u: Person) => u.hh + u.r + .03, foes = (us: Units, u: Person, pick: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && !o.mem.hidden && o.state !== 'retreat' && !unseen(o, u) && pick(o));
+const middle = (u: Person) => u.hh + u.r + .03, foes = (us: Units, u: Person, pick: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && !o.mem.hidden && o.state !== 'retreat' && !unseen(o, u) && !(u.mem.ride && sheltered(us, o)) && pick(o));
+/** Under a roof: out of reach of anything that comes down at them. */
+export const sheltered = (us: Units, o: Person) => !!us.sim.roofOver(o.x, o.y, o.z, .06);
 
 /** Steers through the air towards the middle of `to`, over anything in between. Returns how far there is to go. `touch` allows it down to the height asked for. */
 export function soar(us: Units, u: Person, to: V3, touch = false, k = 1): number {
@@ -31,7 +34,7 @@ export function soar(us: Units, u: Person, to: V3, touch = false, k = 1): number
 /** Footing that somebody of this size can come down on: level, solid, and with nobody standing there. The height of it, or null. A griffin
  *  comes down on top of its enemies all the same (slam.ts), unless they weigh more than it does. */
 export function footing(us: Units, u: Person, x: number, z: number, from: number, r = .55, alone = r + .7): number | null {
-  const h = under(us, x, from, z); if (!h || h.y < -.05) return null; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const k = under(us, x + a, h.y + 1, z + b, 1.6); if (!k || Math.abs(k.y - h.y) > .28) return null; }
+  const h = under(us, x, from, z); if (!h || h.y < -.05 || (h.b && isRoof(h.b)) || us.sim.roofOver(x, h.y, z, r)) return null; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const k = under(us, x + a, h.y + 1, z + b, 1.6); if (!k || Math.abs(k.y - h.y) > .28) return null; }
   return us.list.some(o => o !== u && o.mem.ride !== u.id && !o.b.gone && o.state !== 'down' && !(u.type === 'griffin' && o.side !== u.side && o.mass < u.mass) && Math.abs(us.feet(o) - h.y) < 1.4 && Math.hypot(o.x - x, o.z - z) < alone) ? null : h.y;
 }
 /** Comes down at a spot. True once it stands there; the spot is looked at again on the way, and `null` says it is no longer any good. */
@@ -96,6 +99,7 @@ const over = (u: Person, f: Person) => Math.hypot(f.x - u.x, f.y + f.hh + f.r + 
 /** Stoops on someone and rakes them. True on the tick it strikes. */
 function rake(us: Units, u: Person, f: Person, harm: number, why: string): boolean {
   const S = us.sim, t = S.tick, m = u.mem; if (t < Number(m.ready ?? 0)) { const a = t * .02 + u.i; soar(us, u, [f.x + Math.sin(a) * 3.4, f.y + 3.6, f.z + Math.cos(a) * 3.4]); return false; }
+  if (sheltered(us, f)) { m.mark = null; m.ready = t + HZ; return false; }
   const d = soar(us, u, [f.x + f.vx * .4, f.y + f.hh + f.r + u.hh, f.z + f.vz * .4], true, 1.25), k = Math.min(d, over(u, f)); u.pose = k < 1.6 ? ANIM.strike : WING.dive; u.poseT = k < 1.6 ? .55 : .5; us.note(u, 'fight', `Diving at ${us.name(f)}`); if (k > .75) return false;
   m.ready = t + 130; m.hits = Number(m.hits ?? 0) + 1; const l = u.b.rb.linvel(); us.hurt(f, harm, u.id, why, 'cut', undefined, [l.x, -1, l.z]); if (f.hp > 0 && !f.mem.ride && f.mass < 200) us.topple(f, why, u.id); return true;
 }
@@ -109,7 +113,7 @@ function harpy(us: Units, u: Person) {
   m.prey = null; if (((t + u.i) % 20 === 0 || !m.mark) && t >= Number(m.retry ?? 0)) { const all = foes(us, u, light), bows = all.filter(o => isBow(o.type)); m.mark = (bows.length ? bows : all).filter(o => lonely(us, o)).sort((a, b) => far(a, u) - far(b, u))[0]?.id ?? null; } // archers before anybody else
   const f = m.mark ? us.find(m.mark as string) : undefined;
   if (f && able(f) && light(f) && t >= Number(m.retry ?? 0)) {
-    if (!lonely(us, f)) { m.mark = null; m.retry = t + HZ; return; }
+    if (!lonely(us, f) || sheltered(us, f)) { m.mark = null; m.retry = t + HZ; return; }
     const d = soar(us, u, [f.x, f.y + f.hh + f.r + u.hh + u.r + .02 - GRIP, f.z], far(f, u) < 3.4, 1.15); if (d < 2.4) { u.pose = WING.dive; u.poseT = clamp(1 - d / 2.4, 0, .99); } us.note(u, 'fight', `Coming for ${us.name(f)}`);
     if (d < .42) { seize(us, u, f); m.from = t; m.fz = f.z; m.mark = null; S.emit('climb', u.id, `${label(u.id)} carried off ${us.name(f)}`, us.at(f), { other: f.id }); us.note(f, 'hesitate', 'Carried off by a harpy'); } return;
   }
