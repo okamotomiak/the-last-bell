@@ -84,6 +84,12 @@ A raider with no way in must do something sensible, never idle at the foot of a 
 15. A breach does not make ladders useless. Bearers go on to a wall that saves at least 2 m of walking round, about 2.8 m clear of the hole and not where a ram or an axe is at work, and rams and axes leave the wall under a standing ladder alone. Whoever raised it goes up it. The others weigh it against the crush: with a ladder standing, each person ahead of them at a crowded gap counts for 0.4 s (`Widening.crush`). A ladder that is pushed off is picked up again. They let go only when no wall is left to put it against. `tests/breach-ladders.lab.ts` times it.
 `nav.danger` is a per-cell cost (Float32Array) rebuilt a few times a second by `units.ts`; modules add to it through `sim.hazards`.
 
+### Wyverns and people (`air.ts`, `slam.ts`)
+Engines come first. With none it can get at, a wyvern looks at who holds a pike and where it points (`pointed` in pikes.ts).
+- Three or more close together: it flies over them and drops straight down (`SMASH`). Whoever is lighter is thrown flat, stunned for 1.5 s, and has to set the pike again. The same blow as a griffin's (`SLAM`) with less reach, harm and force, and 14 s of rest instead of 10. The people round an engine it wants are left out, so a crowd still protects it.
+- Fewer: it lands beside or behind them, never where two pikes point. After 10 s of finding no such place it drops on them all the same.
+- On the ground, once two set pikes cover it, it gets in a bite or so and is off again.
+
 ### Who leads them (`commander.ts`)
 Scouts look at the castle when a raid ends; the commander scores everything they could bring against it and spends the wave's allowance, never more. `styleOf` says who leads: engineer, rider and butcher lean towards their favourites. **pair** (about three in ten, never the first, never two in a row) puts nine tenths of the money on two kinds that make up for each other's weakness (`DUOS`: shield bearers and axemen, sappers and footmen, trolls and bowmen, wargs and harpies) from wave `DUO_FROM` on, without a Dornak or golems. They choose the two that suit the castle, and after a clear loss (`Intel.sent.harm` under `POOR`) the other two. The player is told only that they trust two kinds of fighter. `fit` in `DUOS` is set from `tests/duo.lab.ts`.
 
