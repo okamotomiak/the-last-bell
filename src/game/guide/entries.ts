@@ -135,7 +135,7 @@ piece('build', 'plank', [], {
 piece('build', 'stone', [strong(TUNE.splitStone)], {
   what: 'A cut block. Stones stay put because they are heavy and because they grip each other.',
   how: ['Axes do nothing to stone and fire does not spread through it. A wall one stone thick shrugs off blows that would fell a post.', 'Set dry, the stones can shift. The bottom courses are held down by the weight above, so the top course is always the weakest.', 'One course is a step, not a wall. People climb over it, so build at least two high. Rubble you leave lying in a gap gets dragged aside.'],
-  steps: ['Pick Stone. [Click for one, or drag a rectangle for a whole course.|Drag to aim, then press Place.]', 'Set each course half a stone over from the one below, like bricks.', 'Choose Dry or Mortar before you place them, or select a stone later and change it.'],
+  steps: ['Pick Stone. [Click for one, or drag a rectangle for a whole course.|Drag to aim, then press Place.]', 'Point at a stone to set the next one square on top of it, or choose how wide and how high and place a whole wall.', 'Choose Dry or Mortar before you place them, or select a stone later and change it.'],
   good: ['Walls where axemen are coming', 'A fire break. A gap of one metre stops flames', 'Height, once it is wide enough'],
   bad: ['Trebuchets', 'Boulders at the top course', 'Rain, which makes stone slippery'], also: ['mortar', 'block', 'trebuchet'],
   know: { text: 'The broch of Mousa in Shetland is a round tower of stones laid without any mortar. It is thought to have been built around 300 BC and still stands about 13 metres high.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/mousa-broch/' },

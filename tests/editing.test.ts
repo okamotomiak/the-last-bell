@@ -17,6 +17,21 @@ test('a brace leans on a wall and is tied to it', () => {
   let bp = put(empty, 'stone', aim(-1, 0, 0), aim(1, 0, 0)); for (let i = 0; i < 3; i++) bp = put(bp, 'stone', aim(-1, 0.5, 0), aim(1, 0.5, 0)); const wall = bp.pieces.find(p => p.y > 0.7 && Math.abs(p.x) < 0.5)!;
   bp = put(bp, 'brace', aim(wall.x, wall.y, wall.z + 0.25, [0, 0, 1], wall.id)); const b = bp.pieces.at(-1)!; assert.equal(b.kind, 'brace'); assert(b.z > 0.5 && b.z < 2, `stands in front, ${b.z}`); assert(bp.fastenings.some(f => f.a === b.id || f.b === b.id));
 });
+test('a stone set on another of its kind goes square on top, wherever the pointer is', () => {
+  for (const kind of ['stone', 'block'] as const) for (const yaw of [0, 90]) {
+    const k = { ...brush(kind), yaw }, end = yaw ? aim(0, 0, 2) : aim(2, 0, 0), row = ghosts(k, spotFor(k, aim(0, 0, 0), empty, s), spotFor(k, end, empty, s), empty, s), bp = place(row, s)(empty), top = bp.pieces[0].y * 2; assert(bp.pieces.length > 1);
+    for (let t = -0.3; t < 2; t += 0.05) { const a = yaw ? aim(0.1, top, t) : aim(t, top, 0.1), at = spotFor(k, a, bp, s); assert(bp.pieces.some(p => Math.abs(p.x - at.x) < 0.02 && Math.abs(p.z - at.z) < 0.02), `${kind} ${yaw} at ${t.toFixed(2)}: ${at.x}, ${at.z}`); }
+  }
+});
+test('a whole wall set on another stands square on it, whatever its width', () => {
+  const on = (wide: number, yaw: number) => ({ ...brush('stone'), yaw, wall: { ...WALL, wide, high: 2 } });
+  for (const yaw of [0, 90]) { const base = on(4, yaw), at = spotFor(base, aim(0, 0, 0), empty, s), bp = place(ghosts(base, at, at, empty, s), s)(empty);
+    for (const wide of [2, 3, 4]) for (let t = -1.4; t < 1.4; t += 0.2) {
+      const k = on(wide, yaw), to = spotFor(k, yaw ? aim(0, 1, t) : aim(t, 1, 0), bp, s), g = ghosts(k, to, to, bp, s).map(x => x.piece!).filter(p => p.y > 1);
+      for (const p of g) assert(bp.pieces.some(q => Math.abs(q.x - p.x) < 0.05 && Math.abs(q.z - p.z) < 0.05) || bp.pieces.every(q => Math.hypot(q.x - p.x, q.z - p.z) > 0.85), `${wide} wide, yaw ${yaw}, at ${t.toFixed(1)}: ${p.x}, ${p.z}`);
+      if (wide === 4 && Math.abs(t) < 0.7) assert(g.length === 8, 'it rests on the wall');
+    } }
+});
 test('an arch comes as seven stones and a drawbridge finds the moat', () => { assert.equal(put(empty, 'arch', aim(0, 0, 0)).pieces.length, 7); const b = put(empty, 'bridge', aim(0.4, 0, 4.4)).pieces[0]; assert.equal(b.z, 5); });
 test('an archer drops to the ground when the deck goes', () => { let bp = put(empty, 'block', aim(0, 0, 0)); const top = bp.pieces[0].y * 2; bp = put(bp, 'archer', aim(0, top, 0)); assert(bp.units![0].y > 0.5); bp = removePiece(bp.pieces[0].id, s)(bp); assert(bp.units![0].y < 0.05); });
 test('the film finds the busiest moment and stays finite', () => {
