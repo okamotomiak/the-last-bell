@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ARCH, RACK, SPEC } from '../../sim/model.ts';
 import { taper } from '../../sim/ashlar.ts';
+import { SPIKE } from '../../sim/spikes.ts';
 import { hash } from '../../sim/math.ts';
 import { S, type Surf } from './material.ts';
 
@@ -232,6 +233,8 @@ export const bridgeGeo = () => kit(k => {
 /** Two winch posts beside the hinge, origin at the hinge. */
 export const bridgeFrameGeo = () => kit(k => { for (const x of [-1, 1]) { k.box(0.2, 2.9, 0.22, { s: 'wood', c: COL.frame, at: [x * 1.36, 1.35, -0.12] }, 0.03).box(0.26, 0.12, 0.28, { s: 'bronze', c: COL.ochre, at: [x * 1.36, 2.84, -0.12] }, 0.02).pole(0.1, 0.1, 0.1, 9, { s: 'iron', c: COL.ironL, at: [x * 1.22, 2.6, -0.02], r: [0, 0, PI / 2] }); } k.pole(0.06, 0.06, 2.9, 7, { s: 'iron', c: COL.iron, at: [0, -0.02, 0], r: [0, 0, PI / 2] }); });
 const spike = (k: Kit, x: number, z: number, i: number) => { for (let j = 0; j < 4; j++) { const a = hash(i, j) * 6, up = j ? -0.3 : 1.2; k.geo(new THREE.ConeGeometry(0.018, 0.14, 4).translate(0, 0.07, 0), { s: 'iron', c: j ? COL.ironL : '#a9b3b8', at: [x, 0.05, z], r: [j ? 1.75 * Math.cos(a + j * 2.1) : 0.1, a, j ? 1.75 * Math.sin(a + j * 2.1) : up * 0.1] }); } };
+/** One iron spike on its base plate, standing on y = 0 and pointing up. */
+export const spikeGeo = () => kit(k => { k.box(.085, .014, .085, { s: 'iron', c: COL.iron, at: [0, .004, 0] }, .004).pole(.002, .03, SPIKE.long, 6, { s: 'iron', c: COL.ironL, at: [0, SPIKE.long / 2, 0] }); });
 export const caltropsGeo = () => kit(k => { for (let i = 0; i < 24; i++) spike(k, (((i % 6) + 0.5) / 6 - 0.5) * 1.5 + (hash(i, 1) - 0.5) * 0.16, ((Math.floor(i / 6) + 0.5) / 4 - 0.5) * 1.1 + (hash(i, 2) - 0.5) * 0.16, i); });
 export const pitLidGeo = () => kit(k => { for (let i = 0; i < 9; i++) k.bar([(hash(i, 1) - 0.5) * 0.3 - 0.6, 0.03 + 0.02 * (i % 2), (i / 8 - 0.5) * 1.1], [0.6, 0.03, (i / 8 - 0.5) * 1.1 + (hash(i, 2) - 0.5) * 0.3], 0.018, { s: 'wood', c: COL.sawnB }, 4); for (let i = 0; i < 46; i++) { const x = (hash(i, 3) - 0.5) * 1.15, z = (hash(i, 4) - 0.5) * 1.15, a = hash(i, 5) * 6, r = 0.1 + hash(i, 6) * 0.07; k.geo(new THREE.CircleGeometry(r, 4).scale(1, 0.55, 1).rotateX(-PI / 2 + (hash(i, 7) - 0.5) * 0.5).rotateY(a), { c: ['#6d7a3c', '#8a7a3e', '#59662f', '#9a6f35'][i % 4], at: [x, 0.065 + hash(i, 8) * 0.03, z] }); } });
 export const pitHoleGeo = () => kit(k => { k.geo(new THREE.PlaneGeometry(1.12, 1.12).rotateX(-PI / 2), { c: '#0a0908', at: [0, 0.012, 0] }); for (let e = 0; e < 4; e++) { const a = (e * PI) / 2; for (let i = 0; i < 4; i++) k.box(0.3, 0.07 + hash(e, i) * 0.05, 0.1, { s: 'ground', c: '#6d5a3e', at: [Math.cos(a) * 0.6 + Math.sin(a) * (i - 1.5) * 0.3, 0.03, Math.sin(a) * 0.6 - Math.cos(a) * (i - 1.5) * 0.3], r: [0, a + PI / 2 + (hash(i, e + 5) - 0.5) * 0.3, 0] }); } for (let i = 0; i < 5; i++) k.geo(new THREE.ConeGeometry(0.04, 0.3, 5), { s: 'wood', c: COL.cutWood, at: [(hash(i, 1) - 0.5) * 0.7, 0.1, (hash(i, 2) - 0.5) * 0.7], r: [(hash(i, 3) - 0.5) * 0.5, 0, (hash(i, 4) - 0.5) * 0.5] }); for (let i = 0; i < 6; i++) k.bar([(i / 5 - 0.5) * 1.1, 0.06, -0.62], [(i / 5 - 0.5) * 1.1 + (hash(i, 9) - 0.5) * 0.3, 0.02, -0.3 + hash(i, 8) * 0.2], 0.018, { s: 'wood', c: COL.sawnB }, 4); });

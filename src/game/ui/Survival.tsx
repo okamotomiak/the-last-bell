@@ -1,7 +1,7 @@
 'use client';
 import { trapCapacity, trapDepletion } from '../../sim/model.ts';
 import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
-import { scoreKey } from '../../sim/armies.ts';
+import { LAST_WAVE, scoreKey } from '../../sim/armies.ts';
 import type { Call } from '../../sim/saddle.ts';
 import { CALLS, brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
 import { Company, Scouts } from './Promotions.tsx';
@@ -51,11 +51,12 @@ export function Between() {
         <small className="dim">Select one thing in the yard to mend, heal or clear it alone.</small>
       </div>}
       <p className="room"><Icon n="people" size={18} /> {here} of {Math.max(room, here)} defenders. {more === null ? 'That is all the yard can feed this wave.' : `Your walls shelter ${room}. Add ${more} credits of wood or stone to make room for one more.`}</p>
+      {next.joining && <p className="warm">{next.joining}.</p>}
       <p className="warning"><Icon n="warn" size={18} /> {next.warning}</p>
       <div className="chores">{(Object.keys(CALLS) as Call[]).filter(k => sv.wave >= CALLS[k].from || sv.calls?.[k]).map(k => { const had = !!sv.calls?.[k], { name, price } = CALLS[k];
         return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><Icon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>
       <Coming s={s} />
-      <p className="dim">Score {Math.round(sv.score)}. {sv.wave <= 10 ? `${10 - sv.wave + 1} to go.` : 'Past the tenth wave, every wave counts for your best.'}</p>
+      <p className="dim">Score {Math.round(sv.score)}. {sv.won ? 'The siege is won. Every wave from here counts for your best.' : sv.wave === LAST_WAVE ? 'This is the last wave.' : `${LAST_WAVE - sv.wave + 1} waves to go.`}</p>
     </>
   );
 }
@@ -63,9 +64,9 @@ export function Between() {
 export function Ending() {
   const { ending, sv, set, build, bests, phase } = usePick('ending', 'sv', 'set', 'build', 'bests', 'phase'); if (!ending || !sv || phase !== 'review') return null; const held = sv.history.filter(h => h.won).length, down = sv.history.reduce((n, h) => n + h.down, 0), wrecked = sv.history.reduce((n, h) => n + h.wrecked, 0), best = bests[scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)];
   return (
-    <div className="ending"><div className="panel rise vellum" role="dialog" aria-label={ending === 'won' ? 'You held ten waves' : 'The siege is over'}>
+    <div className="ending"><div className="panel rise vellum" role="dialog" aria-label={ending === 'won' ? 'You held fifteen waves' : 'The siege is over'}>
       <ResultBell won={ending === 'won'} /><h2>{ending === 'won' ? 'The last bell still rings' : 'The bell is lost'}</h2>
-      <p>{ending === 'won' ? 'Ten waves broke on your walls. The raiders have gone home, and the yard is yours.' : `${held ? `Your castle held ${s1(held, 'wave')}.` : 'The first wave broke through.'} Look at what gave way, then build a better one.`}</p>
+      <p>{ending === 'won' ? 'Fifteen waves broke on your walls. The raiders have gone home, and the yard is yours.' : `${held ? `Your castle held ${s1(held, 'wave')}.` : 'The first wave broke through.'} Look at what gave way, then build a better one.`}</p>
       <p>Wave {sv.history.at(-1)?.wave} ammo cost · <b className="num">{s1(sv.ammoSpent ?? 0, 'credit')}</b></p>
       <dl><div><dt>Score</dt><dd className="num">{Math.round(sv.score)}</dd></div><div><dt>Raiders down</dt><dd className="num">{down}</dd></div><div><dt>Engines wrecked</dt><dd className="num">{wrecked}</dd></div><div><dt>Best</dt><dd className="num">{best?.score ?? 0}</dd></div></dl>
       <div className="row2">{ending === 'won' ? <><button type="button" className="go" autoFocus onClick={build}>Keep going</button><button type="button" className="btn" onClick={() => set({ ending: null })}>Watch the last wave</button></> : <><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><button type="button" className="btn" onClick={() => { build(); useGame.setState({ screen: 'survival' }); }}>New siege</button></>}</div>

@@ -96,10 +96,35 @@ They look for raiders themselves and charge over and over (`CHARGE`). `mem.leg` 
 - At least 7 s from one blow to the next, 4 s after a run that was stopped. A lance does 3 and breaks two times in five; then it is the sword, which does 2. The `slam` event says which in `lance`, and lance.ts draws from that whether he still has it. While he strikes with the sword the whole lance stands in its rest at the stirrup.
 - Hemmed in means nobody could ride out: `gap` wants three sixteenths of the circle side by side clear of people and walls. They fight until there is one.
 - A raider within 3 m of the bell comes first: the three nearest knights go for him without a run-up. Nobody gallops there.
+The lance, its two halves and the chips are in `public/lance.glb`, built by `scripts/pack-lance.mjs` from a sheet of textures: ash shaft, forged point, guard and butt cap, leather grip. Its measures (hand at the origin, point at 2.66 m) are what lance.ts reckons with. The griffin knights' spear, `longSpear`, comes from the same sheet and file: hand at the origin, point at 2.94 m.
 `tests/relief-castle.lab.ts` plays the same hard waves against four castles with one horn.
 
+### Who comes when (`ARRIVES` in `armies.ts`)
+Raiders are met one step at a time. Footmen come alone first; after that a wave brings at most one new kind of fighter and one new engine or beast beside it. One table holds the first wave of everybody for Survival and the Long Siege, and nothing else decides it: standard waves, the endless mix, specialists and commanders all read it.
+
+| Wave | Classic, Survival | Classic, Long Siege | Fantasy, Survival | Fantasy, Long Siege |
+|---|---|---|---|---|
+| 1 | footmen | footmen | footmen | footmen |
+| 2 | shield bearers, catapult | axemen | orcs | orcs |
+| 3 | axemen | torchbearers | wargs | wargs |
+| 4 | ladder carriers | shield bearers | bowmen | bowmen |
+| 5 | bowmen, ballista | bowmen | shield bearers | shield bearers |
+| 6 | ram | ladder carriers | trolls | trolls |
+| 7 | captain | bats, catapult | powder goblins | powder goblins |
+| 8 | sappers | captain | harpies | golem |
+| 9 | Dornak | Dornak | golem | harpies |
+| 10 | trebuchet | sappers, ram | necromancer | necromancer |
+| 11 | grapplers | grapplers, ballista | | |
+| 12 | mounted archers | mounted archers | siege giant | siege giant |
+| 13 | bats | trebuchet | | |
+| 14 | siege tower | siege tower | wyvern | wyvern |
+
+Wave 15 is the finale of Survival: nobody new, everything at once. The two towers, the ram and both trebuchets (or the golem, a siege giant and a wyvern) always come, and no commander settles for two kinds of fighter there.
+
+Whoever is new always comes on their wave, whoever leads and however poor the raid (`newcomers`), and the player is told (`joining`). From then on the commander may choose them. In Survival that means every rank met so far, not only those the wave is written with. Zombies stay as they were: walkers, and bears from wave four.
+
 ### Who leads them (`commander.ts`)
-Scouts look at the castle when a raid ends; the commander scores everything they could bring against it and spends the wave's allowance, never more. `styleOf` says who leads: engineer, rider and butcher lean towards their favourites. **pair** (about three in ten, never the first, never two in a row) puts nine tenths of the money on two kinds that make up for each other's weakness (`DUOS`: shield bearers and axemen, sappers and footmen, trolls and bowmen, wargs and harpies) from wave `DUO_FROM` on, without a Dornak or golems. They choose the two that suit the castle, and after a clear loss (`Intel.sent.harm` under `POOR`) the other two. The player is told only that they trust two kinds of fighter. `fit` in `DUOS` is set from `tests/duo.lab.ts`.
+Scouts look at the castle when a raid ends; the commander scores everything they could bring against it and spends the wave's allowance, never more. `styleOf` says who leads: engineer, rider and butcher lean towards their favourites. **pair** (about three in ten, never the first, never two in a row) puts nine tenths of the money on two kinds that make up for each other's weakness (`DUOS`: shield bearers and axemen, sappers and footmen, trolls and bowmen, wargs and harpies) from wave `DUO_FROM` on, without a Dornak or golems unless it is the first one. They choose the two that suit the castle, and after a clear loss (`Intel.sent.harm` under `POOR`) the other two. The player is told only that they trust two kinds of fighter. `fit` in `DUOS` is set from `tests/duo.lab.ts`.
 
 **wary** (from the second leader on, never two in a row) learns from places. After every raid `bury` looks for a spot where at least half of the raiders fell (`Intel.graves`). Survivors tell of it, so it outlives a captain, but only a wary commander acts on it, once it has happened `TWICE` running. Then `War.refuse` finds the narrowest way through near that spot (`Nav.narrows`) and closes it for this raid alone (`Nav.shun`): paths, waiting places, ladders and axes all treat it as wall, though it stands open. Defenders and giants take no notice. Where there is no narrow way they give the place a wide berth. They bring ladders, axemen or orcs to get in elsewhere. If nothing they have opens another way within 20 s, or it takes over a minute, they take the old way after all. Three raids that stay clear of a place wipe it out, so a player can quieten a gap and bait it again. The scouting report warns before the first such raid. `tests/wary.lab.ts` fights one with a spiked passage.
 
@@ -124,7 +149,7 @@ Terrain holes with water 0.35 m below ground. Logs float, stones sink. People wh
 ## Modes
 - **2 great castles** already built at full size: place only traps and soldiers.
 - **12 challenges**, each teaching one idea, each with a tested three star answer and a starter that loses.
-- **Survival**: 10 waves with a trebuchet and tower finale, then endless. Nine grounds to choose from (src/sim/survivalMaps.ts), each with its own best score. Easy, Normal, Hard. Damage stays. Between waves: earn credits, clear rubble for half price, repair, rebuild, no timer.
+- **Survival**: 15 waves (`LAST_WAVE`) with a trebuchet and tower finale, then endless. Nine grounds to choose from (src/sim/survivalMaps.ts), each with its own best score. Easy, Normal, Hard. Damage stays. Between waves: earn credits, clear rubble for half price, repair, rebuild, no timer.
 - **The Long Siege**: one village, time runs unless paused, waves on a timer that grow without end. Only buildings with villagers in them bring in wood, stone and food; kills and enemy wrecks pay nothing. Goods are carried by hand to the nearest stockpile or storehouse and count only once they arrive; what you own is spread over those piles, so a burnt pile loses its share and a raider can run off with an armful. A short walk is a better yield. Houses make room for people, food brings them, soldiers are ordered at a barracks: a villager walks in, puts on gear and comes out as a soldier who walks to the barracks flag. A workshop unlocks ideas one at a time. Raiders burn and wreck. About 30 minutes before it gets really hard on Normal. Saved every ten seconds with raiders, engine crews and the bell as they stood.
 - **Sandbox**: everything unlocked, siege set by the player.
 - **Simulator**: sliders for gravity, material strength, friction, crowd traits, wind, rain, fire, with A/B run comparison.

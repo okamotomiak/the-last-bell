@@ -29,6 +29,7 @@ import {
 import { add, anglesOf, axisQ, dot, len, mul, qinv, qmul, rot, sub } from '../sim/math.ts';
 import { hingeSeat } from '../sim/hinge.ts';
 import { startHeight, firstRun } from '../sim/rail.ts';
+import { canSpike } from '../sim/spikes.ts';
 import { room, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
 import { knots, lengthOf, wireShift, type Knot } from './ropeEditor.ts';
 
@@ -96,6 +97,8 @@ export type StockBrush = {
   lift?: number;
   /** stones only: dress them to a ball */
   round?: boolean;
+  /** faces to set with spikes, for each kind of part */
+  spikes?: Partial<Record<Stock, number>>;
 };
 export function brushPart(bp: Blueprint, b: StockBrush): Piece {
   const p = stock(bp, b.stock, b.yaw, b.postHeight, b.roll);
@@ -106,6 +109,8 @@ export function brushPart(bp: Blueprint, b: StockBrush): Piece {
   if (canTilt(p) && p.kind !== 'brace' && b.tilt) p.roll = b.tilt;
   if (canTilt(p) && b.lean) p.pitch = b.lean;
   delete p.postHeight;
+  const spikes = b.spikes?.[b.stock];
+  if (spikes && canSpike(p)) p.spikes = spikes;
   return p;
 }
 export type Change = { bp: Blueprint; reason?: string; limit?: string };
@@ -485,6 +490,15 @@ export function raiseSides(bp: Blueprint, ids: string[], rim: number[]): Change 
   if (!moving.size) return { bp };
   return constrain(bp, bp.pieces.map((p) => (moving.has(p.id) ? { ...p, rim: next && [...next] as Piece['rim'] } : p)), bp.fastenings, true, moving);
 }
+/** Sets spikes on one face of the chosen parts, or takes them off. Parts that can't hold spikes stay as they are. */
+export function spikeFace(bp: Blueprint, ids: string[], face: number, on: boolean): Change {
+  const pieces = bp.pieces.map((p) => {
+    if (!ids.includes(p.id) || !canSpike(p)) return p;
+    const { spikes: had = 0, ...bare } = p, spikes = on ? had | (1 << face) : had & ~(1 << face);
+    return spikes ? { ...bare, spikes } : bare;
+  });
+  return { bp: { ...bp, pieces } };
+}
 // Rotate about the low edge, going through flat when swapping ends.
 export function tiltDeck(bp: Blueprint, p: Piece, roll: number) {
   const raised = (angle: number) => {
@@ -614,6 +628,8 @@ export function turnPart(bp: Blueprint, p: Piece) {
 export type Reflection = { copy: Piece[]; links: Fastening[]; outside: number; issue?: string };
 // A mirrored deck's ends trade places; its sides don't.
 const mirrorRim = (r: Piece['rim']) => r && { rim: [r[1], r[0], r[2], r[3]] as Piece['rim'] };
+// The left and right faces trade places too.
+const mirrorSpikes = (s?: number) => s && { spikes: (s & ~3) | ((s & 1) << 1) | ((s >> 1) & 1) };
 export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection {
   const src = bp.pieces.filter((p) => ids.includes(p.id)),
     map = new Map<string, string>(),
@@ -625,7 +641,7 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
     const id = label + '-' + n;
     map.set(p.id, id);
     used.add(id);
-    return { ...p, id, x: round(2 * plane - p.x), yaw: -p.yaw, ...(p.roll && { roll: -p.roll }), ...mirrorRim(p.rim) };
+    return { ...p, id, x: round(2 * plane - p.x), yaw: -p.yaw, ...(p.roll && { roll: -p.roll }), ...mirrorRim(p.rim), ...mirrorSpikes(p.spikes) };
   });
   const links: Fastening[] = [];
   const joints = new Map<string, string>();
@@ -692,7 +708,8 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
 
 export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint | string {
   if (gear && tilted(p)) return 'Set Tilt and Lean to 0° before fitting a track.';
-  const next = { ...p, gear },
+  const { spikes, ...bare } = p;
+  const next: Piece = { ...bare, gear, ...(!gear && spikes && { spikes }) },
     pieces = bp.pieces.map((q) => (q.id === p.id ? next : q));
   const why = cordIssue(pieces, bp.fastenings) ?? placementError(next, pieces, room);
   if (why) return why;

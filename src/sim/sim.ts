@@ -10,6 +10,7 @@ import { goalOf, shortOf, TELLING, type Goal } from './goals.ts';
 import { PinLoad } from './pinLoad.ts';
 import { catchDeck } from './deadfall.ts';
 import { cableFor, solveCables, type Cable } from './cablePhysics.ts';
+import { isJoin, joined } from './ropeJoins.ts';
 import { suspend, linesFor, retainerFor } from './suspension.ts';
 import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
@@ -28,7 +29,7 @@ import { call } from './saddle.ts';
 import { Units } from './units.ts';
 import { Engines } from './engines.ts';
 import {Mechanisms} from './mechanisms.ts';
-import {weightOfGear,triggers,movingGear,liquid} from './fittings.ts';
+import {weightOfGear,triggers,movingGear,liquid,ring} from './fittings.ts';
 import { Rigging } from './rigging.ts';
 import { Traps } from './traps.ts';
 import { Fire } from './fire.ts';
@@ -36,6 +37,8 @@ import { Shots } from './shots.ts';
 import type { Mood, Wind, Wound } from './wounds.ts';
 import { Realm } from './realm.ts';
 import { forget, march, remember } from './defenders.ts';
+import { bodySpikes, halfSpikes } from './spikes.ts';
+import { jab } from './spikeHits.ts';
 import { HOLD, type Ledger } from './village.ts';
 
 export * from './tune.ts';
@@ -75,7 +78,7 @@ export interface Link { hinge?: true; pivot?: true; retainer?: Retainer; cable?:
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   animal?: BodyMeta['animal'];
-  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; round?: true; rim?: BodyMeta['rim'];
+  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; round?: true; rim?: BodyMeta['rim']; spikes?: number;
   cut?: [boolean, boolean]; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
@@ -93,10 +96,14 @@ const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
 /** The last blow of a sapper's pick knocks the post off its own stump, load and all, m/s. */
 const KICK = 7;
+/** How near a break a knot lets go, in metres: about half the width of its lashing and the splinters round it. */
+const KNOT = 0.12;
 export class Simulation {
   tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; fortress?: Fortress; result: Result | null = null; ended = false;
   R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; watch?: Body; private watchHook?: Link | null; bellLost: string | null = null;
   machines:Mechanisms;
+  /** Something here has spikes on it. */
+  private spiked = false;
   units: Units; engines: Engines; traps: Traps; rigging: Rigging; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
   /** Standing orders, changed only through command(). */
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false };
@@ -138,7 +145,7 @@ export class Simulation {
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (!p.inactive && !animal(p.gear?.kind) && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) {
-      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, rim:r.rim, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:undefined });
+      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, rim:r.rim, spikes:r.spikes, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:undefined });
       b.shifted=true; b.origin=r.recovered??r.fragmentOf; b.salvaged=!!r.recovered;
     }
     for (const p of bp.pieces) if (!p.inactive && p.sling) suspend(this, p);
@@ -277,10 +284,10 @@ export class Simulation {
   /** Part of a workshop trap: hung, carried, rigged or roped into an assembly. */
   rigged(b: Body) { const p = this.bp.pieces.find(q => q.id === b.id); return !!(p && (p.sling || p.cargo || p.assembly)) || [...this.cables].some(c => c.a.body === b || c.b.body === b); }
   private place(p: Piece) {
-    const S = SPEC[p.kind], q = pieceQ(p), at: V3 = [p.x, p.y, p.z], o: MakeOptions = { type: p.kind, wear: p.wear };
+    const S = SPEC[p.kind], q = pieceQ(p), at: V3 = [p.x, p.y, p.z], o: MakeOptions = { type: p.kind, wear: p.wear, spikes: bodySpikes(p) };
     if(p.gear){
       const kind=p.gear.kind,d=sizeOf(p),mass=weightOfGear(p);
-      const sensor=triggers(kind),fluid=liquid(kind);
+      const sensor=triggers(kind)||ring(kind),fluid=liquid(kind);
       const shape=fluid?this.R.ColliderDesc.cylinder(d[1]/2,d[0]/2).setFriction(.76):this.R.ColliderDesc.cuboid(d[0]/2,d[1]/2,d[2]/2).setSensor(sensor);
       // Wheels are guided by the rail joint. Leave a little clearance at
       // ground level so deck grip doesn't also act as a brake on the wheels.
@@ -290,8 +297,10 @@ export class Simulation {
         (shape.shape as RAPIER.Cuboid).halfExtents.y-=clearance/2;
       }
       const b=this.make(p.id,null,sensor?'trap':movingGear(kind)?'gate':'board',d,at,q,false,
-        {...o,mode:fluid?'dynamic':'kinematic',shape:shape.setMass(mass),mass,fitting:p});
-      this.machines.mount(p,b);
+        {...o,mode:fluid||ring(kind)?'dynamic':'kinematic',shape:shape.setMass(mass),mass,fitting:p});
+      // It carries its ropes and nothing else, so it needs no mechanism.
+      if(ring(kind))b.rb.lockRotations(true,true);
+      else this.machines.mount(p,b);
       return b;
     }
     if (p.cargo) {
@@ -403,6 +412,7 @@ export class Simulation {
     frame: boolean,
     opt: MakeOptions,
   ) {
+    if (opt.spikes) this.spiked = true;
     const b: Body = {
       slot: this.bodies.length,
       id,
@@ -418,7 +428,7 @@ export class Simulation {
       cord: opt.cord,
       type: opt.type,
       side: opt.side,
-      animal:opt.animal, nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round, rim:opt.rim,
+      animal:opt.animal, nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round, rim:opt.rim, spikes:opt.spikes,
       mass: opt.mass,
       rb,
       col,
@@ -460,14 +470,14 @@ export class Simulation {
       cord: b.cord,
       type: b.type,
       side: b.side,
-      animal:b.animal, nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round, rim:b.rim,
+      animal:b.animal, nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round, rim:b.rim, spikes:b.spikes,
       mass: b.mass,
     };
   }
   /** Takes a body out of the world. Its joints go with it unless the caller saved them first. */
   private loseSupport(b: Body) {
-    // Unlike a contact fastening, a cable has no trustworthy replacement
-    // attachment after a host splits. Clear it before any fragments inherit it.
+    // A split carries its lines over to the halves before it comes here.
+    // Whatever is still tied has nothing left to hold on to.
     if (this.cables.size) for (const l of [...this.links]) {
       if (l.cable && (l.a === b || l.b === b || l.cable.guides.some(g=>g.body===b)))
         this.release(l, b.id, l.cable.tension, label(b.id) + ' no longer supports the ' + (l.cable.material==='chain'?'chain':'rope'));
@@ -475,6 +485,21 @@ export class Simulation {
     if (!this.hanging.size || b.type !== 'post') return;
     for (const l of [...this.links]) if (l.retainer?.supports.some(s => s.body === b))
       this.release(l, b.id, 0, label(b.id) + ' broke away before the trigger');
+  }
+  /** Takes the lines off a piece about to break at `cut`, for its halves to carry
+   * on holding. A knot right at the break has nothing left around it and lets go. */
+  private unhitch(b: Body, ax: 0 | 1, cut: number, crushed: number): Link[] {
+    const kept: Link[] = [];
+    if (this.cables.size) for (const l of [...this.links]) {
+      const knots = l.cable?.path.filter(p => p.body === b);
+      if (!knots?.length) continue;
+      if (knots.some(p => Math.abs((p.rest ?? p.local)[ax] - cut) < crushed + KNOT)) {
+        this.release(l, b.id, l.cable!.tension, label(b.id) + ' broke where the ' + (l.cable!.material === 'chain' ? 'chain' : 'rope') + ' was tied');
+        continue;
+      }
+      this.links.splice(this.links.indexOf(l), 1); this.detach(l); kept.push(l);
+    }
+    return kept;
   }
   remove(b: Body) {
     if (b.gone) return;
@@ -546,6 +571,9 @@ export class Simulation {
   refresh() { this.rebuildNav(); this.units.war.before(); this.forceFrame = true; }
   /** Closes the recording so far and opens a new one that starts with what is here now. Keeps hours of siege from filling the memory. */
   restart() {
+    // Broken pieces are plain rubble from here on, and rubble has no lines.
+    for (const l of [...this.links]) if (l.cable?.path.some(p => p.body.parent && isPiece(p.body)))
+      this.release(l, null, l.cable.tension, 'The broken piece was cleared from the line');
     Object.assign(this.bp, this.survey('record')); this.frame(); this.past.push(this.out); this.out = this.blank(); this.out.fresh = structuredClone(this.bp);
     this.bodies = this.bodies.filter(b => !b.gone); this.bodies.forEach((b, i) => { if(b.fitting)b.fitting={...b.fitting,motion:this.machines.state(b.id)}; b.slot = i; b.rest.clear(); this.out.bodies.push(this.meta(b)); }); this.last = null;
     this.units.again(); this.units.saps.again(); this.traps.resume(); this.rigging.resume(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); this.realm?.repeatScars(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
@@ -630,6 +658,8 @@ export class Simulation {
   }
   private detach(l: Link) {
     if (l.cable) this.cables.delete(l.cable);
+    // A rope join with nothing left to hold it is gone too.
+    for (const b of [l.a, l.b]) if (isJoin(b) && !b.gone) this.later(() => { if (!b.gone && !this.links.some(k => k.a === b || k.b === b || k.cable?.guides.some(g => g.body === b))) this.remove(b); });
     // Releasing a deck clears every rope in this step, leaving only the
     // independent chute pivots. A broken anchor may already be gone.
     if (l.retainer?.joints) {
@@ -640,7 +670,8 @@ export class Simulation {
     if (l.cable) {
       this.cables.add(l.cable);
       // A redirect has one shared length, solved before each world step.
-      if (l.cable.via) return;
+      // Lines that meet at a rope join are solved there too.
+      if (l.cable.via || joined(l.cable)) return;
       const rope = this.R.JointData.rope(l.cable.length, v(l.pa), v(l.pb));
       l.joint = this.w.createImpulseJoint(rope, l.cable.b.body.rb, l.cable.a.body.rb, true);
       return;
@@ -851,7 +882,7 @@ export class Simulation {
         }
       }
     }
-    this.traps.after(); this.rigging.after();if(this.machines.active)this.machines.after(); this.engines.after(); this.units.after(); this.realm?.after();
+    this.traps.after(); if (this.spiked) jab(this); this.rigging.after();if(this.machines.active)this.machines.after(); this.engines.after(); this.units.after(); this.realm?.after();
     if (this.tick % SAMPLE === 0) this.watchShifts();
     this.judge();
     if (this.tick % SAMPLE === 0 || this.forceFrame) { this.frame(); this.forceFrame = false; }
@@ -1097,6 +1128,10 @@ export class Simulation {
     const yielding=wood && !b.frame && !b.parent && (b.timberSection!==undefined ||
       this.links.some(l=>l.cable&&(l.a===b||l.b===b||l.cable.guides.some(g=>g.body===b))));
     if(yielding&&b.timber&&Math.abs(local)<L*.075)cut=0;
+    // A crushed section loses its bearing surface. A clean cut would
+    // immediately re-seat the two cylinders and lock them by friction.
+    const crushed = buckle ? Math.min(b.dims[0]*.82, L*.03) : 0;
+    const kept = this.unhitch(b, ax, cut, crushed);
     this.loseSupport(b);
     // A destroyed load cannot leave a fragment pinned to its release point.
     if (this.hanging.has(b.id)) {
@@ -1108,13 +1143,10 @@ export class Simulation {
     this.remove(b);
     const half = (lo: number, hi: number, tag: string, cutEnds: [boolean, boolean]): [Body, number] => {
       const mid = (lo + hi) / 2, off: V3 = ax === 1 ? [0, mid, 0] : [mid, 0, 0], o = rot(q, off), dims = [...b.dims] as V3; dims[ax] = hi - lo;
-      const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, type: b.type, round: b.round, rim: b.rim && ax === 0 ? [cutEnds[0] ? 0 : b.rim[0], cutEnds[1] ? 0 : b.rim[1], b.rim[2], b.rim[3]] : undefined, wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
+      const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, type: b.type, round: b.round, rim: b.rim && ax === 0 ? [cutEnds[0] ? 0 : b.rim[0], cutEnds[1] ? 0 : b.rim[1], b.rim[2], b.rim[3]] : undefined, spikes: halfSpikes(b.spikes, ax, cutEnds), wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
       if (b.timberSection !== undefined) n.timberSection = b.timberSection;
       n.rb.setLinvel({ x: lv[0] + wv[1] * o[2] - wv[2] * o[1], y: lv[1] + wv[2] * o[0] - wv[0] * o[2], z: lv[2] + wv[0] * o[1] - wv[1] * o[0] }, true); n.rb.setAngvel(v(wv), true); return [n, mid];
     };
-    // A crushed section loses its bearing surface. A clean cut would
-    // immediately re-seat the two cylinders and lock them by friction.
-    const crushed = buckle ? Math.min(b.dims[0]*.82, L*.03) : 0;
     const [lo, ml] = half(-L / 2, cut-crushed, 'a', [b.cut[0], true]), [hi, mh] = half(cut+crushed, L / 2, 'b', [true, b.cut[1]]);
     if(yielding&&b.timber) {
       const lift=rot(q,mul(b.timber.bend,bowAt(cut/L)));
@@ -1138,6 +1170,17 @@ export class Simulation {
     for (const l of mine) {
       const isA = l.a === b, anchor = isA ? l.pa : l.pb, low = anchor[ax] < cut, n = low ? lo : hi, moved = [...anchor] as V3; moved[ax] -= low ? ml : mh;
       if (isA) { l.a = n; l.pa = moved; } else { l.b = n; l.pb = moved; }
+      this.attach(l); this.links.push(l);
+    }
+    for (const l of kept) {
+      const c = l.cable!;
+      for (const end of c.path) if (end.body === b) {
+        const at = [...(end.rest ?? end.local)] as V3, low = at[ax] < cut;
+        at[ax] -= low ? ml : mh;
+        end.body = low ? lo : hi; end.local = at; delete end.rest;
+      }
+      // The rope runs from Link.b, the end picked first in the designer, to Link.a.
+      l.b = c.a.body; l.pb = c.a.local; l.a = c.b.body; l.pa = c.b.local;
       this.attach(l); this.links.push(l);
     }
     if (buckle) {
@@ -1309,7 +1352,7 @@ export class Simulation {
       else if (isPiece(b) && p[1] > -0.3) {
         const owner=b.origin??b.parent??b.id;
         const managed=orig.get(owner)?.assembly||this.realm?.ownsTrapPart(owner);
-        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), ...(b.round && {round:true as const}), ...(b.rim && {rim:b.rim}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
+        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), ...(b.round && {round:true as const}), ...(b.rim && {rim:b.rim}), ...(b.spikes && {spikes:b.spikes}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
       }
     }
     const reserved=new Set<string>();

@@ -1,7 +1,8 @@
+import { spikeCost } from './spikes.ts';
 import { isRaiderKind } from './roster.ts';
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost,contents } from './fittings.ts';
-import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, engineCost, creatures, dornaksIn, guests, specialists, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, engineCost, creatures, dornaksIn, arrives, guests, specialists, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
 import { ENGINE, HZ } from './tune.ts';
@@ -85,7 +86,7 @@ export type BuildingSupplies = { known: readonly string[]; stock: Stock };
 type Parts = { pieces: Piece[]; fastenings: Fastening[] };
 export function buildLock({pieces, fastenings}: Parts, known: readonly string[]) {
   for (const p of pieces) {
-    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : null);
+    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : p.spikes ? lockOf('caltrops', known) : null);
     if (lock) return lock;
   }
   for (const f of fastenings) {
@@ -109,6 +110,7 @@ export function materialPrice(p: Piece) {
   if (animal(p.gear?.kind)) return { food: hardwareCost(p.gear) } as Price;
   const result=times(PRICE[p.kind],priceShare(p));
   if (p.cut) for (const good of GOODS) if(result[good]) result[good]=Math.max(1,Math.ceil(result[good]!-1e-9));
+  if (p.spikes) return add(result,{stone:Math.ceil(spikeCost(p)/2)});
   return p.gear?add(add(result,{wood:hardwareCost(p.gear)}),contents(p.gear.kind)):result;
 }
 export function tiePrice(f: Fastening,pieces: Piece[]): Price {
@@ -128,12 +130,14 @@ export const wayTo = (pieces: { kind: string; x: number; z: number }[], x: numbe
 
 // ---- who comes ----
 export interface Wave { n: number; people: Partial<Record<RaiderType, number>>; engines: EngineSpec['type'][]; big: boolean; /** Legacy wave reports. New waves always use base health. */ tough: 0 }
+/** When they first come is in ARRIVES. */
 type Pick<K> = { k: K; from: number; w: number; max: (n: number) => number };
+const from = (k: RaiderType | EngineSpec['type']) => arrives('classic', k, true);
 const POOL: Pick<RaiderType>[] = [
-  { k: 'footman', from: 1, w: 5, max: () => MIXED_WAVE_LIMIT }, { k: 'axeman', from: 2, w: 2.5, max: n => 1 + n / 3 + Math.max(0, n - 20) * .65 }, { k: 'shield', from: 4, w: 2, max: n => n / 2.5 + Math.max(0, n - 20) * .8 }, { k: 'torch', from: 3, w: 1.6, max: n => 1 + n / 5 },
-  { k: 'bowman', from: 5, w: 2, max: n => n / 2.5 }, { k: 'ladder', from: 6, w: 1.6, max: n => n / 3 }, { k: 'captain', from: 8, w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 },
+  { k: 'footman', from: from('footman'), w: 5, max: () => MIXED_WAVE_LIMIT }, { k: 'axeman', from: from('axeman'), w: 2.5, max: n => 1 + n / 3 + Math.max(0, n - 20) * .65 }, { k: 'shield', from: from('shield'), w: 2, max: n => n / 2.5 + Math.max(0, n - 20) * .8 }, { k: 'torch', from: from('torch'), w: 1.6, max: n => 1 + n / 5 },
+  { k: 'bowman', from: from('bowman'), w: 2, max: n => n / 2.5 }, { k: 'ladder', from: from('ladder'), w: 1.6, max: n => n / 3 }, { k: 'captain', from: from('captain'), w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 },
 ];
-const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: 7, w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: 9, w: 2, max: () => 1 }, { k: 'ballista', from: 11, w: 2, max: n => n / 9 }, { k: 'trebuchet', from: 13, w: 2, max: n => n / 12 }, { k: 'tower', from: 14, w: 2, max: n => n / 12 }];
+const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: from('catapult'), w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: from('ram'), w: 2, max: () => 1 }, { k: 'ballista', from: from('ballista'), w: 2, max: n => n / 9 }, { k: 'trebuchet', from: from('trebuchet'), w: 2, max: n => n / 12 }, { k: 'tower', from: from('tower'), w: 2, max: n => n / 12 }];
 /** Every fifth wave is a large one. */
 export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic', intel?: Intel, castle?: Castle, merciless = false): Wave {
   let i = 0;
@@ -141,7 +145,7 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
   if (army !== 'classic') return { n, people: creatures(army, n, level, true, intel, seed, castle, merciless), big, engines: [], tough: 0 };
   const raid = new RaidBudget(n, level, true), { people, engines } = raid;
   const ranks = Object.fromEntries(POOL.filter(p => p.from <= n).map(p => [p.k, p.w])), known = specialists('classic', n, true), planned = n >= 3 && !!(intel || castle);
-  if (!planned || !committed({ n, army, seed, chief: chief(army, intel), castle, intel, ranks, special: known.special })) raid.recruit('dornak', dornaksIn(n));
+  if (!planned || n === from('dornak') || !committed({ n, army, seed, chief: chief(army, intel), castle, intel, ranks, special: known.special })) raid.recruit('dornak', dornaksIn(n));
   const usual: EngineSpec['type'][] = [], picked = planned ? usual : engines;
   if (!planned) guests(raid, 'classic', n, true);
   function draw<K>(pool: Pick<K>[], available: (k: K) => boolean, have: (k: K) => number) {
@@ -150,8 +154,12 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
     return can.find(p => (x -= p.w) <= 0) ?? can.at(-1);
   }
   const engineSlots = Math.min(ENGINE_LIMIT, 3 + Math.floor(Math.max(0, n - 15) / 5));
-  for (let budget = raid.left * .4; picked.length < engineSlots; ) {
-    if (n < 7 || (!big && n < 20 && rand() >= .65)) break;
+  let budget = raid.left * .4;
+  // An engine that comes for the first time is there, whatever the draw says.
+  const fresh = ENGINES.find(p => p.from === n && engineCost(p.k, true) <= raid.left * .6)?.k;
+  if (fresh && (planned ? usual.push(fresh) : raid.equip(fresh))) budget -= engineCost(fresh, true);
+  while (picked.length < engineSlots) {
+    if (n < from('catapult') || (!big && n < 20 && rand() >= .65)) break;
     // Late surges may spend some of their infantry allowance on artillery.
     const heavy = big && n >= 20 && picked.length === engineSlots - 1 && !picked.includes('trebuchet');
     const type = heavy ? 'trebuchet' : draw(ENGINES, k => engineCost(k, true) <= budget,
@@ -164,6 +172,7 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
       machines: ENGINES.filter(p => p.from <= n).map(p => p.k), slots: engineSlots, special: known.special, debut: [...known.debut, ...POOL.filter(p => p.from === n).map(p => p.k), ...(usual.length ? ENGINES.filter(p => p.from === n).map(p => p.k) : [])] });
     return { n, people, engines, big, tough: 0 };
   }
+  for (const p of POOL) if (p.from === n && n > 1) raid.recruit(p.k);
   const trained = POOL.filter(p => p.k !== 'footman');
   const have = (k: RaiderType) => people[k] ?? 0;
   const affordable = (k: RaiderType) => TROOP_COST[k] <= raid.left;
