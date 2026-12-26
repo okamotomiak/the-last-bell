@@ -1506,6 +1506,8 @@ function layFlat(hand: THREE.Matrix4, feet: THREE.Matrix4, floor: number, landed
   const limit = reach > clearance ? 1 - clamp(clearance / Math.max(.001, reach), 0, 1) : 0;
   hand.compose(O, boardQ.slerp(boardTurn, along !== undefined ? landed : Math.max(landed, Math.sqrt(limit))), SV);
 }
+/** On its way to a rail a hand swings out in front of the shoulder, not through it. */
+function toRail(there: number, s: number) { T.copy(HELD).applyMatrix4(INV).sub(V1).multiplyScalar(there).add(V1); T.z += .22 * Math.sin(PI * there); T.x += s * .1 * Math.sin(PI * there); }
 /** Long things keep level as they fall, or they would stand on end halfway down. */
 const long = (L: (typeof look)[string]) => L.bow ? -PI / 2 : L.right === 'axe' ? PI / 2 : 0;
 export class PeopleArt {
@@ -1906,6 +1908,10 @@ export class PeopleArt {
       if (P[SX] > .01) T.lerp(O.set(-.02, .075, .2).applyMatrix4(GM).applyMatrix4(INV), Math.min(1, P[SX]));
     } else if (LOOK[type as UnitKind]?.bow && P[GS] < .999) T.lerp(O.set(P[SYY], P[SZ], P[SR]), 1 - Math.max(0, P[GS]));
   }
+  /** Where the right and the left hand of whoever is drawn next are on something he pushes. */
+  leansOn?: readonly [THREE.Vector3, THREE.Vector3];
+  private leaning(P: Float32Array, busy: unknown) { const on = busy ? undefined : this.leansOn; this.leansOn = undefined; if (on) P[GR] = P[GL] = 1; return on; }
+  private onto(on: readonly [THREE.Vector3, THREE.Vector3], right: boolean) { T.copy(on[right ? 0 : 1]).applyMatrix4(INV); }
   /** A stone in somebody's hands, for the painter to draw with the others. */
   stone?: THREE.Matrix4;
   /** Where the shaft in somebody's hands was as they were last drawn. */
@@ -2347,6 +2353,7 @@ export class PeopleArt {
       }
     }
     const grasp = this.grasp; this.grasp = undefined;
+    const against = this.leaning(P, down || job || bar);
     const led = !job && (!!bar || !!grasp || !!carries || P[GR] > 0.01 || P[GL] > 0.01);
     if (bar) {
       GM.copy(bar);
@@ -2389,7 +2396,7 @@ export class PeopleArt {
     if (led && P[GR] > .3 && (duel || code === ANIM.sweep || hewing(type, code))) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS], duel ? 0 : .12, P[GR]);
     if (duel && led && (L.right === 'sword' || L.right === 'longsword' || L.right === 'axe')) meet(duel, prog, tick, L.right === 'sword' ? shoulder : 0, K);
     // Hands that start or leave a job, a load or a ladder go there in a moment instead of being there at once.
-    const task = down || fate ? -1 : job ? over ? 2 + code : 1 : grasp ? L.right ? 1 : 0 : bar ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && (!L.bow || !!job) && task >= 0, cold = w.task === -2;
+    const task = down || fate ? -1 : job ? over ? 2 + code : 1 : grasp ? L.right ? 1 : 0 : bar || against ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && (!L.bow || !!job) && task >= 0, cold = w.task === -2;
     if (task !== w.task) { if (w.task > -2) w.busy = task < 0 || w.task < 0 ? 9 : 0; w.task = task; }
     if (jumped) w.busy = 9;
     // From where the arm was last towards where it belongs by now: the place may move meanwhile without throwing the arm round.
@@ -2421,8 +2428,7 @@ export class PeopleArt {
         T.applyMatrix4(INV.copy(PV).invert());
         bend = reach(M1, PV, s, T, shoulder);
       } else if (led && held > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);
-        // On its way to a rail a hand swings out in front of the shoulder, not through it.
-        if (grasp) { T.copy(HELD).applyMatrix4(INV).sub(V1).multiplyScalar(there).add(V1); T.z += .22 * Math.sin(PI * there); T.x += s * .1 * Math.sin(PI * there); }
+        if (grasp) toRail(there, s);
         else if (bar) {
           const rail = code === ANIM.carry || code === ANIM.climb;
           const step = ascent ? gripStep(ascent, r) : code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
@@ -2431,6 +2437,7 @@ export class PeopleArt {
           if (palm(r, HELD)) T.copy(HELD);
           T.applyMatrix4(INV);
         }
+        else if (against) this.onto(against, r);
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
         else if (carries) this.onLoad(s, P);
         else this.held(type, r, code, P, slide);

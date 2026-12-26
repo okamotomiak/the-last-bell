@@ -62,8 +62,9 @@ export class Shots {
   step() {
     const S = this.sim;
     for (const s of this.live) {
+      const own = S.units.find(s.by)?.mem.ride; // the tower they shoot from
       const t = (S.tick - s.born) / HZ, p0 = at(s, Math.max(0, t - 1 / HZ)), p1 = at(s, t), d = sub(p1, p0), L = len(d);
-      const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.kind === 'trap' || b.kind === 'ladder' || this.over.get(s)?.has(b.id) || (b.kind === 'unit' && b.side === s.side))); });
+      const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.id === own || b.kind === 'trap' || b.kind === 'ladder' || this.over.get(s)?.has(b.id) || (b.kind === 'unit' && b.side === s.side))); });
       const low = h && S.bodyOf(h.collider)?.kind === 'unit' ? S.units.of(S.bodyOf(h.collider)!) : undefined;
       if (low && (low.mem.low && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + CROUCH || SHIELDS[low.type] && (low.pose === ANIM.shield || low.pose === ANIM.cower || low.type === 'crossbow' && low.pose === WINDS) && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + (low.type === 'crossbow' ? 1.4 /* on his knee */ : 1.6) * (low.hh + low.r))) { (this.over.get(s) ?? this.over.set(s, new Set()).get(s)!).add(low.b.id); continue; } // over a crouched head
       const sh = this.shield(s, p0, d, L, h ? h.timeOfImpact / L : 1);

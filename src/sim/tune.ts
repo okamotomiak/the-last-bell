@@ -28,6 +28,7 @@ export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 
 export const ENGINE: Record<EngineType, { dims: V3; mass: number; name: string }> = {
   catapult: { dims: [1.6, 1.3, 2.4], mass: 700, name: 'Catapult' }, trebuchet: { dims: [2.4, 3.2, 3.6], mass: 2200, name: 'Trebuchet' }, ballista: { dims: [1.1, 1.2, 1.7], mass: 320, name: 'Ballista' },
   mangonel: { dims: SPEC.mangonel.size, mass: 380, name: 'Mangonel' }, volley: { dims: SPEC.volley.size, mass: 420, name: 'Volley cart' }, rocks: { dims: SPEC.rocks.size, mass: 240, name: 'Rock pile' }, ram: { dims: [1.4, 1.9, 3.4], mass: 900, name: 'Ram' }, tower: { dims: [2.2, 5.2, 2.4], mass: 2400, name: 'Siege tower' },
+  bastion: { dims: [3.3, 5.3, 3.2], mass: 9000, name: 'Stone siege tower' },
 };
 /** Ladder: local y runs up the ladder. */
 export const LADDER = { width: 0.55, thick: 0.1, length: 4.8 };

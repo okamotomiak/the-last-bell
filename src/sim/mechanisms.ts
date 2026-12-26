@@ -5,7 +5,7 @@ import { spendShot } from './ammunition.ts';
 import type { ImpulseJoint } from '@dimforge/rapier3d-compat';
 import { trackFor } from './railCrossing.ts';
 import { railPoint, railProfile, railRun, type RailPoint } from './rail.ts';
-import { label, pieceLabel, pieceQ, obb, overlaps, railFrame, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
+import { label, pieceLabel, pieceQ, obb, overlaps, railFrame, rolls, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
 import { len, arr, add, mul, sub, dot, dist, rot, qinv, v, qo, clamp } from './math.ts';
 import { able, type Person } from './units.ts';
 import { ANIM, HZ, SETTLE, type SimEvent } from './tune.ts';
@@ -684,7 +684,7 @@ export class Mechanisms {
         inv = qinv(pieceQ(p));
       // A ram or a tower rolling over it counts with its whole weight.
       const roller = s.engines.list.find(e => {
-        if (e.side !== 'raid' || !e.alive || (e.type !== 'ram' && e.type !== 'tower')) return false;
+        if (e.side !== 'raid' || !e.alive || !rolls(e.type)) return false;
         const [x, y, z] = rot(qinv(s.rotation(e.b)), sub(b.home, s.pos(e.b)));
         return Math.abs(x) < e.b.dims[0] / 2 && Math.abs(z) < e.b.dims[2] / 2 && Math.abs(y + e.b.dims[1] / 2) < 0.38;
       });

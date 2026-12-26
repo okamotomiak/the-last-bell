@@ -91,7 +91,7 @@ export class Breakaway {
     const w = (this.world = new R.World({ x: 0, y: -9.81, z: 0 }));
     // Towers can land on crews in a narrow strip between gate and wall.
     // Use two shorter steps there with the same total solver iterations.
-    this.substeps = context?.source.type === 'tower' ? 2 : 1;
+    this.substeps = context?.source.type === 'tower' || context?.source.type === 'bastion' ? 2 : 1;
     w.timestep = 1 / (60 * this.substeps);
     w.numSolverIterations = 6 / this.substeps;
     w.createCollider(
@@ -135,7 +135,7 @@ export class Breakaway {
       { center, size, hull, label } = f.part;
     if (!w) return;
     const wheel = label.startsWith('wheel'),
-      stone = label.startsWith('stone'),
+      stone = label.startsWith('stone') || label.startsWith('wall'),
       beam = label === 'log';
     const origin = center.clone().applyMatrix4(f.initial),
       dir = origin.clone().sub(this.strike);

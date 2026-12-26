@@ -1,5 +1,5 @@
 import { humanName } from './names.ts';
-import { label, woundOrigin, UNIT_SPEC, type UnitKind, type RaiderType, type EngineType } from '../sim/model.ts';
+import { docks, label, woundOrigin, UNIT_SPEC, type UnitKind, type RaiderType, type EngineType } from '../sim/model.ts';
 import { LOST, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
 import { FOLK } from '../sim/roster.ts';
 import { PARTS, effects, fourLegs, partName, wearsHelmet, type BodyKind, type Part, type Wound } from '../sim/wounds.ts';
@@ -85,7 +85,7 @@ export function bodyChart(list: readonly Injury[], bow: boolean, kind: BodyKind 
 
 // Ordered like the lost-part bits in sim/engines and the masks in each plate.
 const components: Record<EngineType, string[]> = {
-  ram: ['Roof', 'Beam', 'Wheel pair'], tower: ['Top floor & ramp', 'Front hides', 'Wheel pair'],
+  ram: ['Roof', 'Beam', 'Wheel pair'], tower: ['Top floor & ramp', 'Front hides', 'Wheel pair'], bastion: ['Roof & ramp', 'Front stone', 'Wheel pair'],
   ballista: ['Bow'], catapult: ['Throwing arm'], mangonel: ['Throwing arm'], volley: ['Crossbows'], trebuchet: ['Throwing arm'], rocks: [],
 };
 export function engineChart(type: EngineType, lost: number) {
@@ -94,7 +94,7 @@ export function engineChart(type: EngineType, lost: number) {
     return { name, slot: i + 1, detail: gone ? (i === 2 ? 'Lost · half speed' : 'Lost') : 'In place', state: gone ? 'hurt' : 'sound' };
   });
   const disabled = type === 'ram' ? lost & 2 : lost & 1;
-  const penalty = !disabled ? '' : type === 'ram' ? 'Cannot batter' : type === 'tower' ? 'Cannot dock' : 'Cannot fire';
+  const penalty = !disabled ? '' : type === 'ram' ? 'Cannot batter' : docks(type) ? 'Cannot dock' : 'Cannot fire';
   return { rows, penalty };
 }
 

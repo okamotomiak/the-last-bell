@@ -2,13 +2,15 @@ import { spendShot } from './ammunition.ts';
 // Siege engines on both sides: their bodies, hands, harm and wreckage.
 // Aiming and throwing live in engine-throw.ts, rams and towers in engine-roll.ts.
 import { HOT } from './fire.ts';
-import { HANDS, boxObb, groundUnder, isBow, label, type EngineSpec, type EngineType, type Q4, type V3 } from './model.ts';
+import { HANDS, boxObb, docks, rolls, groundUnder, isBow, label, type EngineSpec, type EngineType, type Q4, type V3 } from './model.ts';
 import { ZUP, add, axisQ, dist, qmul, rot, sub, v, yawQ } from './math.ts';
 import { ENGINE, HZ, SETTLE, tickOf, timeOf } from './tune.ts';
 import { able, type Person } from './units.ts';
 import type { Blow, Body, Simulation } from './sim.ts';
 import { Throw, type Pick } from './engine-throw.ts';
 import { pelted, vast } from './golem.ts';
+import { carry, garrison, spill, strength } from './bastion.ts';
+import { NEARER, SHOVE } from './bastion-plan.ts';
 import { Roll, type Course } from './engine-roll.ts';
 
 /** Ground a loaded engine is about to hit. `eta` is the landing tick. People keep `r` clear of `to`, and of the line for flat shots. */
@@ -46,10 +48,10 @@ export interface Engine {
   hits: number[];
 }
 /** Hits from a 60 kg stone it stands, roughly. Also how many posts' worth of chopping it takes. */
-export const TOUGH: Record<EngineType, number> = { catapult: 2.6, trebuchet: 4.5, ballista: 1.6, mangonel: 2.2, volley: 2, rocks: 1.5, ram: 3.5, tower: 5.5 };
+export const TOUGH: Record<EngineType, number> = { catapult: 2.6, trebuchet: 4.5, ballista: 1.6, mangonel: 2.2, volley: 2, rocks: 1.5, ram: 3.5, tower: 5.5, bastion: 12 };
 export { HANDS };
 /** What can break off, one bit each: 1, 2, 4. A part goes when hits on it add up to BREAK of the engine's strength. */
-export const PARTS: Record<EngineType, string[]> = { tower: ['its top floor and ramp', 'the hides on its front', 'two wheels'], ram: ['its roof', 'its beam', 'two wheels'], catapult: ['its arm'], trebuchet: ['its arm'], ballista: ['its bow'], mangonel: ['its arm'], volley: ['its crossbows'], rocks: [] };
+export const PARTS: Record<EngineType, string[]> = { tower: ['its top floor and ramp', 'the hides on its front', 'two wheels'], bastion: ['its roof and ramp', 'the stone on its front', 'two wheels'], ram: ['its roof', 'its beam', 'two wheels'], catapult: ['its arm'], trebuchet: ['its arm'], ballista: ['its bow'], mangonel: ['its arm'], volley: ['its crossbows'], rocks: [] };
 const BREAK = 0.5, /** an arm is all an engine has, so it holds longer */ ARM = 0.7;
 const HIT = 470, SHOT = 1.5; // N s that count as one hit; a stone or bolt striking an engine square does half again what its push alone would
 export const ROCKS = { n: 8, mass: 28, reach: 2.2, drop: 1.2, gap: 72 };
@@ -65,8 +67,8 @@ export class Engines {
   mount(b: Body) { this.enlist(b, b.type as EngineType, 'home', null); }
   private brought = 0;
   /** Another one for the raiders. They haul it in from the road, or it stands there already. */
-  bring(type: EngineSpec['type'], x: number, z: number, haul: boolean, crew = HANDS[type]): Engine {
-    const S = this.sim, e = this.raise({ id: `${type}-${100 + ++this.brought}`, type, x, z: haul ? z + 15 : z, yaw: 180, t: timeOf(S.tick), aim: type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : type === 'trebuchet' ? 'high' : 'wall', crew });
+  bring(type: EngineSpec['type'], x: number, z: number, haul: boolean, crew = HANDS[type], garrison?: number): Engine {
+    const S = this.sim, e = this.raise({ id: `${type}-${100 + ++this.brought}`, type, x, z: haul ? z + 15 : z, yaw: 180, t: timeOf(S.tick), aim: type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : type === 'trebuchet' ? 'high' : 'wall', crew, garrison });
     if (haul) e.haul = z; return e;
   }
   private roll(e: Engine) { const S = this.sim, rb = e.b.rb, p = rb.translation(), q = rb.linvel(), z = p.z - 1.5 / HZ; if (z <= e.haul!) { e.haul = undefined; return; } rb.setTranslation({ x: p.x, y: p.y, z }, true); rb.setLinvel({ x: 0, y: Math.min(0, q.y), z: 0 }, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true); e.work = Math.min(e.work, 0.3); e.b.home = S.pos(e.b); }
@@ -75,18 +77,22 @@ export class Engines {
     // a home ballista may already carry the same name
     let id = s.id, n = +(s.id.split('-')[1] ?? 1); while (S.body(id)) id = `${s.type}-${++n}`;
     const y = groundUnder(boxObb({ c: [s.x, 0, s.z], h: [d[0] / 2, 1, d[2] / 2] }), S.s.terrain) + d[1] / 2;
-    const wheels = s.type === 'ram' || s.type === 'tower', b = S.make(id, null, 'engine', d, [s.x, y, s.z], yawQ(yaw), false, { mass: E.mass, type: s.type, side: 'raid', friction: wheels ? 0.02 : undefined }), e = this.enlist(b, s.type, 'raid', s);
+    const wheels = rolls(s.type), b = S.make(id, null, 'engine', d, [s.x, y, s.z], yawQ(yaw), false, { mass: E.mass, type: s.type, side: 'raid', friction: wheels ? 0.02 : undefined }), e = this.enlist(b, s.type, 'raid', s);
     if (wheels) b.col.setFrictionCombineRule(S.R.CoefficientCombineRule.Min);
     if (S.study) S.study.entered[s.type] = (S.study.entered[s.type] ?? 0) + 1;
     if (s.type === 'ram') { // a roof wide enough to shelter the hands beside it
       const R = S.R, c = S.w.createCollider(R.ColliderDesc.cuboid(1.45, 0.05, d[2] / 2).setTranslation(0, d[1] / 2 + 0.17, 0).setDensity(0).setFriction(0.5).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250), b.rb);
       S['byCol'].set(c.handle, b); this.roofs.set(e, c.handle);
     }
+    if (s.type === 'bastion') { // the spiked roof. Between it and the parapet the gallery is open
+      const R = S.R, c = S.w.createCollider(R.ColliderDesc.cuboid(1.4, 0.5, 1.5).setTranslation(0, 7.05 - d[1] / 2, 0).setDensity(0).setFriction(0.5).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250), b.rb);
+      S['byCol'].set(c.handle, b); this.roofs.set(e, c.handle);
+    }
     return e;
   }
   private enlist(b: Body, type: EngineType, side: 'raid' | 'home', spec: EngineSpec | null): Engine {
     const [w, h, d] = ENGINE[type].dims, y = -h / 2, x = w / 2 + 0.42, z = -d / 2 - 0.45, maxHp = TOUGH[type] * (spec?.hp ?? 1), i = this.list.length;
-    const spots: V3[] = side === 'home' ? [[0, y, z]] : ({ catapult: [[x, y, -0.6], [-x, y, -0.6]], trebuchet: [[x, y, -0.9], [-x, y, -0.9], [0, y, z]], ballista: [[0, y, z]], volley: [[0, y, -d / 2 - .32], [.8, y, -d / 2 - .5]], ram: [[x, y, -0.1], [-x, y, -0.1], [x, y, -1.15], [-x, y, -1.15]], tower: [[0.5, y, z], [-0.5, y, z], [0.5, y, z - 0.75], [-0.5, y, z - 0.75]] } as Partial<Record<EngineType, V3[]>>)[type]!;
+    const spots: V3[] = side === 'home' ? [[0, y, z]] : ({ catapult: [[x, y, -0.6], [-x, y, -0.6]], trebuchet: [[x, y, -0.9], [-x, y, -0.9], [0, y, z]], ballista: [[0, y, z]], volley: [[0, y, -d / 2 - .32], [.8, y, -d / 2 - .5]], ram: [[x, y, -0.1], [-x, y, -0.1], [x, y, -1.15], [-x, y, -1.15]], tower: [[0.5, y, z], [-0.5, y, z], [0.5, y, z - 0.75], [-0.5, y, z - 0.75]], bastion: [[SHOVE[0], y, SHOVE[1]]] } as Partial<Record<EngineType, V3[]>>)[type]!;
     const e: Engine = { id: b.id, b, type, side, hp: maxHp * (1 - b.wear), maxHp, alive: true, need: HANDS[type], crew: [], i, spec, spots, due: !spec || spec.shots?.length ? 0 : tickOf(spec.t ?? 0), came: !spec, rate: 0, idle: -1,
       work: spec ? 0.25 + this.sim.rand(i * 31 + 5, 1) * 0.3 : type === 'volley' ? 0.9 /* wound and loaded before the battle */ : 0.5, pick: null, next: 0, shots: 0, near: null, ranged: 0, held: 0, avoid: null, told: -9999, last: null, baffled: 0, mark: null, burst: null, kick: null, course: null, used: 0, tipped: -999, tilt: 0, drop: 0, hits: [0, 0, 0] };
     b.lost ??= 0;
@@ -100,8 +106,9 @@ export class Engines {
       if (!e.alive) continue; e.drop = e.b.rb.linvel().y; this.hands(e);
       if (e.haul !== undefined) { this.roll(e); continue; }
       if (e.kick) { e.b.rb.applyImpulse(v(e.kick.j), true); if (--e.kick.n <= 0) e.kick = null; }
-      if (e.type === 'ram' || e.type === 'tower') this.rolling.drive(e); else if (e.type !== 'rocks') this.throwing.work(e);
+      if (rolls(e.type)) this.rolling.drive(e); else if (e.type !== 'rocks') this.throwing.work(e);
     }
+    for (const e of this.list) if (e.type === 'bastion' && e.alive) carry(S.units, e);
     this.throwing.fly(); this.lead();
     for (const u of S.units.list) if (vast(u)) pelted(S.units, u);
   }
@@ -109,7 +116,7 @@ export class Engines {
     this.throwing.land();
     for (const e of this.list) {
       if (!e.alive) continue; const up = rot(this.sim.rotation(e.b), [0, 1, 0])[1];
-      if (e.type === 'tower') this.rolling.keepLink(e);
+      if (docks(e.type)) this.rolling.keepLink(e);
       e.tilt = up < 0.6 ? e.tilt + 1 : 0; if (e.tilt > 25) { const by = e.b.fresh?.by; this.wreck(e, by && by !== 'ground' ? by : null, 'Lost its footing and tipped over'); }
     }
   }
@@ -118,12 +125,13 @@ export class Engines {
   /** Where hand number i stands, in world space, following the engine as it rolls. */
   seat(e: Engine, i: number): V3 {
     const s = e.spots[i] ?? [((i % 3) - 1) * 0.7, -e.b.dims[1] / 2, -e.b.dims[2] / 2 - 1.2 - 0.7 * Math.floor(i / 3)] as V3;
-    return e.b.gone ? add(e.b.home, s) : add(this.sim.pos(e.b), rot(this.sim.rotation(e.b), s));
+    const at: V3 = e.type === 'bastion' && !i && this.sim.units.find(e.crew[0])?.type === 'troll' ? [s[0], s[1], s[2] + NEARER] : s;
+    return e.b.gone ? add(e.b.home, at) : add(this.sim.pos(e.b), rot(this.sim.rotation(e.b), at));
   }
   private near(e: Engine, i: number, p: V3, feet: number) { const s = this.seat(e, i); return Math.hypot(s[0] - p[0], s[2] - p[2]) < 0.7 && Math.abs(s[1] - feet) < 0.8; }
   private hands(e: Engine) {
     const S = this.sim, U = S.units; if (!e.need) { e.rate = 0; if (e.crew.length) e.crew = e.crew.filter(id => { const u = U.find(id); return !!u && !u.b.gone && u.engine === e.id && able(u) && u.state !== 'retreat'; }); return; }
-    if (!e.came && S.tick >= e.due) { e.came = true; for (let k = 0; k < (e.spec!.crew ?? e.need); k++) { const p = this.seat(e, k), u = U.recruit('crew', p[0], p[2]); u.engine = e.id; u.seat = p; e.crew.push(u.id); } }
+    if (!e.came && S.tick >= e.due) { e.came = true; for (let k = 0; k < (e.spec!.crew ?? e.need); k++) { const p = this.seat(e, k), u = U.recruit(e.type === 'bastion' ? 'siegeGiant' : 'crew', p[0], p[2]); u.engine = e.id; u.seat = p; e.crew.push(u.id); } if (e.type === 'bastion') garrison(U, e, e.spec!.garrison); }
     // someone who is down, gone or called away leaves a gap. The last in line fills it, so the others keep their places
     for (let k = e.crew.length - 1; k >= 0; k--) { const u = U.find(e.crew[k]); if (u && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && u.engine === e.id) continue; const last = e.crew.pop()!; if (k < e.crew.length) e.crew[k] = last; }
     if (S.tick % 10 === e.i % 10) for (const u of U.list) if (u.engine === e.id && u.side === e.side && able(u) && u.state !== 'retreat' && !e.crew.includes(u.id)) e.crew.push(u.id);
@@ -134,9 +142,9 @@ export class Engines {
       if (!n && U.list.some(u => u.side === 'home' && !isBow(u.type) && u.type !== 'villager' && able(u) && this.near(e, 0, U.at(u), U.feet(u)))) n = 1;
     }
     if (this.beater(e)) n--;
-    e.rate = n * 2 >= e.need ? Math.min(1, n / e.need) : 0;
+    e.rate = n * 2 >= e.need ? Math.min(1, n / e.need) : 0; if (e.rate && e.type === 'bastion') e.rate = strength(U, e);
     if (e.rate) { if (e.idle >= 60 && e.came && S.tick > SETTLE + 60) S.emit('manned', e.id, `${label(e.id)} is manned again`, S.pos(e.b)); e.idle = 0; }
-    else if (e.came && e.idle >= 0 && ++e.idle === 60 && e.side === 'raid' && !this.throwing.spent(e)) S.emit('manned', e.id, `${label(e.id)} stands idle, too few hands`, S.pos(e.b));
+    else if (e.came && e.idle >= 0 && ++e.idle === 60 && e.side === 'raid' && !this.throwing.spent(e)) S.emit('manned', e.id, `${label(e.id)} stands idle, ${e.type === 'bastion' ? 'nobody strong enough to push it' : 'too few hands'}`, S.pos(e.b));
   }
   /** Decks are narrow: the gunner stands behind, or on whichever side has floor and room. */
   private homeSpot(e: Engine) {
@@ -163,8 +171,8 @@ export class Engines {
   beater(e: Engine): string | null { return e.b.fire > 0.02 && e.b.fire < HOT && (e.crew.length > 1 || !e.need) ? e.crew.findLast(id => this.sim.units.find(id)?.seat) ?? null : null; }
   dismiss(e: Engine) { for (const id of e.crew) { const u = this.sim.units.find(id); if (u && u.engine === e.id) { u.engine = null; u.seat = null; u.pose = 0; u.plannedAt = -1; u.next = this.sim.tick + 1; if (u.b.gone || u.side !== 'raid') continue; const p = this.sim.units.at(u); if (this.sim.nav.cell(p[0], p[2]) < 0) this.strays.push({ u, at: [p[0], p[2]], side: 0 }); } } e.crew = []; e.rate = 0; }
   /** Nearest live engine of that side short of hands within `range` of p. */
-  vacancy(side: 'raid' | 'home', p: V3, range: number): Engine | null {
-    let best: Engine | null = null, bd = range; for (const e of this.list) { if (!e.alive || e.side !== side || !e.came || e.crew.length >= e.need || this.throwing.spent(e)) continue; const d = dist(this.sim.pos(e.b), p); if (d <= bd) { bd = d; best = e; } } return best;
+  vacancy(side: 'raid' | 'home', p: V3, range: number, type?: 'bastion'): Engine | null {
+    let best: Engine | null = null, bd = range; for (const e of this.list) { if (!e.alive || e.side !== side || (e.type === 'bastion') !== !!type || !e.came || e.crew.length >= e.need || this.throwing.spent(e)) continue; const d = dist(this.sim.pos(e.b), p); if (d <= bd) { bd = d; best = e; } } return best;
   }
   lanes(): Lane[] { return [...this.throwing.lanes(), ...this.rolling.lanes()]; }
   /** Whether an enemy engine could still do harm. */
@@ -186,12 +194,12 @@ export class Engines {
   damage(e: Engine, amount: number, by: string, how: string): boolean {
     // flames work on the whole frame at once, so size matters less to them
     const why = by === 'fire' ? 'Burnt through' : `${how} by ${label(by)}`; if (this.harm(e, amount, by, why)) return true;
-    this.weaken(e, PARTS[e.type].length < 3 ? 0 : by === 'fire' ? 1 : 2, PARTS[e.type].length < 3 || (by === 'fire' && e.type !== 'tower') ? 0 : amount, by, why, this.sim.pos(e.b)); return false; // fire takes a tower's hides, axes the wheels
+    this.weaken(e, PARTS[e.type].length < 3 ? 0 : by === 'fire' ? 1 : 2, PARTS[e.type].length < 3 || (by === 'fire' && !docks(e.type)) ? 0 : amount, by, why, this.sim.pos(e.b)); return false; // fire takes a tower's hides, axes the wheels
   }
   /** Which part a point in the world belongs to, or -1. */
   partAt(e: Engine, at: V3): number {
     const b = e.b, q = this.sim.rotation(b), [, y, z] = rot([-q[0], -q[1], -q[2], q[3]], sub(at, this.sim.pos(b))), [, h, d] = b.dims; if (e.type === 'rocks') return -1;
-    if (e.type === 'tower') return y > h * 0.2 ? 0 : y < -h * 0.3 ? 2 : z > 0 ? 1 : -1; if (e.type === 'ram') return y > h * 0.2 ? 0 : z > d * 0.3 ? 1 : y < -h * 0.1 ? 2 : 0; return y > -h * 0.1 ? 0 : -1;
+    if (docks(e.type)) return y > h * 0.2 ? 0 : y < -h * 0.3 ? 2 : z > 0 ? 1 : -1; if (e.type === 'ram') return y > h * 0.2 ? 0 : z > d * 0.3 ? 1 : y < -h * 0.1 ? 2 : 0; return y > -h * 0.1 ? 0 : -1;
   }
   /** An engine that can no longer do what it came for. */
   lame(e: Engine) { const l = e.b.lost ?? 0; return !!(l & (e.type === 'ram' ? 2 : 1)); }
@@ -202,7 +210,7 @@ export class Engines {
   private weaken(e: Engine, k: number, amount: number, by: string, how: string, at: V3) {
     const S = this.sim, bit = 1 << k; if (k < 0 || !PARTS[e.type][k] || e.b.lost! & bit || (e.hits[k] += amount) < e.maxHp * (PARTS[e.type].length < 2 ? ARM : BREAK)) return; e.b.lost! |= bit;
     S.emit('part', e.id, `${label(e.id)} lost ${PARTS[e.type][k]}`, at, { other: by, inferred: how });
-    if (e.type === 'tower' && !k) { this.rolling.unlink(e); this.rolling.giveUp(e, e.course, `${label(e.id)} is too low now`, 'Its ramp is gone'); }
+    if (docks(e.type) && !k) { this.rolling.unlink(e); this.rolling.giveUp(e, e.course, `${label(e.id)} is too low now`, 'Its ramp is gone'); }
     else if (e.type === 'ram' && k === 1) this.rolling.giveUp(e, e.course, `${label(e.id)} has nothing to swing`, 'Its beam is gone');
     else if (this.lame(e) && e.side === 'raid') { e.need = 0; this.dismiss(e); } e.pick = this.lame(e) ? null : e.pick;
     S.later(() => this.shed(e, k, at));
@@ -212,20 +220,22 @@ export class Engines {
     const S = this.sim, b = e.b, [w, h, d] = b.dims; if (b.gone) return; const p = S.pos(b), q = S.rotation(b), lv = b.rb.linvel(), flat = axisQ([1, 0, 0], Math.PI / 2), up: Q4 = [0, 0, 0, 1]; let n = 0;
     const drop = (kind: 'log' | 'board', dims: V3, where: V3, turn: Q4) => { const s = Math.sign(where[0]) || 1, r = (m: number) => S.rand(e.i * 61 + k * 7 + n, m) - 0.5, o = S.make(this.rubble(e) + 'hijklmnopqrs'[k * 4 + n++], e.id, kind, dims, add(p, rot(q, where)), qmul(q, turn), false, { cut: [true, true], type: kind === 'log' ? 'post' : 'plank', wear: 0.5 }); o.shifted = true; const out = rot(q, [s * 1.6, 0, r(1) * 2]); o.rb.setLinvel({ x: lv.x + out[0], y: 1 + r(2), z: lv.z + out[2] }, true); o.rb.setAngvel({ x: r(3) * 4, y: r(4) * 3, z: -s * 2 }, true); o.rb.setAngularDamping(1.5); o.rb.setLinearDamping(0.8); // a round arm would roll on and on
     };
-    if (e.type === 'tower' && !k) { // what is left is lower, for stones and arrows too
+    if (e.type === 'bastion' && !k) { this.unroof(e); for (const s of [-1, 1]) { drop('board', [0.9, 0.1, 1.6], [s * (w / 2 + 0.6), h / 2 + 1.4, 0], up); drop('log', [0.16, 1.8, 0.16], [s * (w / 2 + 0.5), h / 2 + 0.6, 0.9], up); } }
+    else if (e.type === 'tower' && !k) { // what is left is lower, for stones and arrows too
       b.col.setHalfExtents({ x: w / 2, y: h * 0.35, z: d / 2 }); b.col.setTranslationWrtParent({ x: 0, y: -h * 0.15, z: 0 }); const y = h * 0.36;
       for (const s of [-1, 1]) { drop('board', [0.9, 0.1, 1.4], [s * (w / 2 + 0.6), y, 0], up); drop('log', [0.12, 1.4, 0.12], [s * (w / 2 + 0.5), y - 0.3, 0.9], up); }
     } else if (k === 2) for (const s of [-1, 1]) drop('board', [0.12, 0.7, 0.7], [s * (w / 2 + 0.3), -h / 2 + 0.45, d * 0.3], up);
-    else if (e.type === 'tower') for (const s of [-1, 1]) drop('board', [0.9, 1.2, 0.07], [s * 0.5, 0, d / 2 + 0.25], up);
-    else if (e.type === 'ram' && !k) { const c = this.roofs.get(e), roof = c === undefined ? null : S.w.getCollider(c); if (roof) { S['byCol'].delete(c!); S.w.removeCollider(roof, true); this.roofs.delete(e); } for (const s of [-1, 1]) for (const z of [-0.8, 0.8]) drop('board', [0.9, 0.07, 1.3], [s * 1.2, h / 2 + 0.35, z], up); }
+    else if (docks(e.type)) for (const s of [-1, 1]) drop('board', [0.9, 1.2, 0.07], [s * 0.5, 0, d / 2 + 0.25], up);
+    else if (e.type === 'ram' && !k) { this.unroof(e); for (const s of [-1, 1]) for (const z of [-0.8, 0.8]) drop('board', [0.9, 0.07, 1.3], [s * 1.2, h / 2 + 0.35, z], up); }
     else if (e.type === 'ram') drop('log', [0.2, 2.6, 0.2], [0, -h / 2 + 0.3, d / 2 + 1.5], flat);
     else { const L = e.type === 'trebuchet' ? 3 : e.type === 'catapult' ? 1.7 : 1.1; const side = rot([-q[0], -q[1], -q[2], q[3]], sub(at, p))[0] > 0 ? -1 : 1; drop('log', [0.1, L, 0.1], [side * (w / 2 + 0.3), h / 2, 0], flat); } // away from the stone that broke it
   }
+  private unroof(e: Engine) { const S = this.sim, c = this.roofs.get(e), roof = c === undefined ? null : S.w.getCollider(c); if (roof) { S['byCol'].delete(c!); S.w.removeCollider(roof, true); this.roofs.delete(e); } }
   harm(e: Engine, amount: number, by: string, how: string): boolean {
     if (!e.alive || !(amount > 0)) return false; e.hp = Math.max(0, e.hp - amount); e.b.hp = e.hp / e.maxHp; e.b.wear = 1 - e.b.hp; if (e.hp > 1e-6) return false; this.wreck(e, by, how); return true;
   }
   wreck(e: Engine, by: string | null, how: string) {
-    if (!e.alive) return; const S = this.sim; e.alive = false; e.hp = 0; e.b.hp = 0; e.pick = null; this.dismiss(e); this.rolling.unlink(e);
+    if (!e.alive) return; const S = this.sim; e.alive = false; e.hp = 0; e.b.hp = 0; e.pick = null; this.dismiss(e); this.rolling.unlink(e); if (e.type === 'bastion') spill(this.sim.units, e);
     S.emit('wrecked', e.id, `${label(e.id)} was wrecked`, S.pos(e.b), { other: by ?? undefined, inferred: how }); S.units.scare(S.pos(e.b), 5, 0.4, 'engine');
     S.later(() => this.scatter(e));
   }
@@ -242,7 +252,8 @@ export class Engines {
     const x = w / 2 - 0.16, z = d / 2 - 0.16, flat: Q4 = axisQ([1, 0, 0], Math.PI / 2);
     if (h > 2.5) { // tall frames: four corner posts and the floors between them
       const L = Math.min(3, h * 0.8); [[x, z], [-x, z], [x, -z], [-x, -z]].forEach((c, n) => put(n, 'log', [0.14, L, 0.14], [c[0], (n % 2 ? 1 : -1) * (h - L) * 0.45, c[1]], [0, 0, 0, 1]));
-      for (let n = 0; n < (e.type === 'tower' ? 3 : 2); n++) put(4 + n, 'board', [w - 0.7, 0.12, Math.min(0.9, d - 0.8)], [0, (n - 0.7) * h * 0.3, 0], [0, 0, 0, 1]);
+      for (let n = 0; n < (docks(e.type) ? 3 : 2); n++) put(4 + n, 'board', [w - 0.7, 0.12, Math.min(0.9, d - 0.8)], [0, (n - 0.7) * h * 0.3, 0], [0, 0, 0, 1]);
+      if (e.type === 'bastion') for (let n = 0; n < 6; n++) S.boulder(add(p, rot(q, [(n % 2 - 0.5) * 1.7, (n / 5 - 0.6) * h * 0.6, (n % 3 - 1) * 0.9])), [lv.x, lv.y, lv.z], 60, 'raid', e.id); // its stones
     } else { // low frames: long rails, a crossbar and the bed
       const L = Math.min(2.6, d - 0.1), y = h / 2 - 0.14; [[x, -y], [-x, -y], [x, y], [-x, y]].forEach((c, n) => put(n, 'log', [0.12, L, 0.12], [c[0], c[1], 0], flat));
       if (w > 1) put(4, 'log', [0.1, w - 0.55, 0.1], [0, y * 0.4, -z * 0.5], ZUP); put(5, 'board', [Math.max(0.3, w - 0.6), 0.1, Math.min(1.2, d - 0.4)], [0, -y * 0.4, 0], [0, 0, 0, 1]);

@@ -1,10 +1,10 @@
 import { spikeCost } from './spikes.ts';
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
-import { ENGINE_LIMIT, LAST_WAVE, MIXED_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, LAST_WAVE, MIXED_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, horde as fielded, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
 import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
-  type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+  type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather, GARRISON, rolls } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
 import { blame, readIntel, learn, type Intel } from './scouting.ts';
@@ -88,7 +88,9 @@ const waves: Wave[] = [
 ];
 /** Someone the player has not met comes in this wave, or the weather is the story. */
 const lesson = (n: number) => n >= LAST_WAVE || newcomers('classic', n, false).length > 0;
-const machineHP: Record<Engine, number> = { ram: 12, tower: 16, trebuchet: 12, ballista: 6, catapult: 8, volley: 6 };
+const machineHP: Record<Engine, number> = { ram: 12, tower: 16, trebuchet: 12, ballista: 6, catapult: 8, bastion: 12, volley: 6 };
+/** Those the Classic army has. */
+const THEIRS = (Object.keys(machineHP) as Engine[]).filter(k => arrives('classic', k, false) < Infinity);
 
 // The opening orders above are mix weights. Spend the same allowance as
 // any other army on the specified machines, then the preferred formation.
@@ -103,7 +105,7 @@ function classic(s: SurvivalState, w: Wave) {
     const met = Object.fromEntries((['footman', 'shield', 'axeman', 'ladder', 'bowman'] as const).filter(here).map(k => [k, 1]));
     const finale = s.wave === LAST_WAVE;
     const orders: Orders = { finale, n: s.wave, army: 'classic', seed: s.seed, chief: chief('classic', s.intel, s.rival), castle: s.scouted, intel: s.intel, threat: s.rival?.by, merciless: s.merciless,
-      ranks: { ...met, ...w.people }, engines: finale ? [] : usual, machines: (Object.keys(machineHP) as Engine[]).filter(here), slots: ENGINE_LIMIT, front: 6, back: 5,
+      ranks: { ...met, ...w.people }, engines: finale ? [] : usual, machines: THEIRS.filter(here), slots: ENGINE_LIMIT, front: 6, back: 5,
       special, debut: [...debut, ...newcomers('classic', s.wave, false).filter(k => Object.hasOwn(w.people, k) || Object.hasOwn(machineHP, k))] };
     if (!committed(orders) || s.wave === arrives('classic', 'dornak', false)) raid.recruit('dornak', dornaksIn(s.wave));
     if (s.rival?.by && here('captain')) raid.recruit('captain'); // whoever learned something comes to see it used
@@ -127,7 +129,7 @@ function endless(seed: number, wave: number): Wave {
   for (let j = 0; j < target; j++) {
     // Six machines fit ahead of the camp. Trebuchets have their own back row.
     const back = engines.filter(k => k === 'trebuchet').length;
-    engines.push(pick((Object.keys(machineHP) as Engine[]).filter(k => k === 'trebuchet' ? back < 5 : j - back < 6)));
+    engines.push(pick(THEIRS.filter(k => k === 'trebuchet' ? back < 5 : j - back < 6)));
   }
   const elite = Math.min(8, Math.floor((wave - LAST_WAVE - 1) / 6));
   const people = {
@@ -150,7 +152,7 @@ export function deployment(types: Engine[], s: SurvivalState): EngineSpec[] {
   const ids = new Set(s.blueprint.pieces.map(p => p.id));
   let a = 0, b = 0;
   return types.map((type, i) => {
-    const far = type === 'trebuchet', rolling = type === 'tower' || type === 'ram';
+    const far = type === 'trebuchet', rolling = rolls(type);
     const x = (front === 6 && !far ? 3.6 : 3.7) * (far ? b++ - (back - 1) / 2 : a++ - (front - 1) / 2);
     let n = 1;
     while (ids.has(type + '-' + n)) n++;
@@ -183,8 +185,8 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
   const w = waves[s.wave - 1] ?? endless(s.seed, s.wave);
   const army = s.army ?? 'classic';
   const raid = army === 'classic' ? classic(s, w) : null;
-  const horde = army === 'classic' ? null : creatures(army, s.wave, s.difficulty, false, s.intel, s.seed, s.scouted, s.merciless);
-  const engines = deployment(raid?.engines ?? [], s);
+  const beasts = army === 'classic' ? null : fielded(army, s.wave, s.difficulty, false, s.intel, s.seed, s.scouted, s.merciless);
+  const horde = beasts?.people, engines = deployment((raid ?? beasts!).engines, s);
   // Give the slower trolls a head start. Stagger the ranks so they
   // converge at the defence instead of arriving as separate waves.
   const groups: Group[] = horde ? Object.entries(horde)
@@ -231,10 +233,11 @@ export function preview(s: SurvivalState) {
   for (const g of groups) counts.set(g.type!, (counts.get(g.type!)??0) + g.count);
   for (const e of engines!) {
     counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
-    counts.set('crew member', (counts.get('crew member') ?? 0) + e.crew!);
+    const hands = e.type === 'bastion' ? 'siegeGiant' : 'crew member'; counts.set(hands, (counts.get(hands) ?? 0) + e.crew!);
+    if (e.type === 'bastion') counts.set('orc archer', (counts.get('orc archer') ?? 0) + GARRISON);
   }
   if (counts.has('dornak')) counts.set('rider', DORNAK_RIDERS * counts.get('dornak')!);
-  const names: Record<string, string> = { dornak: 'Dornak', zombear: 'zombie bear', golem: 'forest golem', ladder: 'ladder carrier', tower: 'siege tower', shield: 'shield bearer', stealthGrappler: 'grappler', mountedArcher: 'mounted archer', batSwarm: 'bat swarm', powderGoblin: 'powder goblin', siegeGiant: 'siege giant' };
+  const names: Record<string, string> = { dornak: 'Dornak', zombear: 'zombie bear', golem: 'forest golem', ladder: 'ladder carrier', tower: 'siege tower', bastion: 'stone siege tower', shield: 'shield bearer', stealthGrappler: 'grappler', mountedArcher: 'mounted archer', batSwarm: 'bat swarm', powderGoblin: 'powder goblin', siegeGiant: 'siege giant' };
   const list = Array.from(counts, ([type, n]) => {
     const name = names[type] ?? type;
     return n + ' ' + (n === 1 ? name : name.endsWith('man') ? name.slice(0, -3) + 'men' : name + 's');

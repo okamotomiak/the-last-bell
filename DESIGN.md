@@ -117,8 +117,9 @@ Raiders are met one step at a time. Footmen come alone first; after that a wave 
 | 10 | trebuchet | sappers, ram | necromancer | necromancer |
 | 11 | grapplers, volley cart | grapplers, ballista | | |
 | 12 | mounted archers | mounted archers, volley cart | siege giant | siege giant |
-| 13 | bats | trebuchet | | |
+| 13 | bats | trebuchet | stone siege tower | |
 | 14 | siege tower | siege tower | wyvern | wyvern |
+| 15 | | | | stone siege tower |
 
 Wave 15 is the finale of Survival: nobody new, everything at once. The two towers, the ram and both trebuchets (or the golem, a siege giant and a wyvern) always come, and no commander settles for two kinds of fighter there.
 
@@ -140,8 +141,11 @@ Scouts look at the castle when a raid ends; the commander scores everything they
 | volley | Ten light bolts at people, flat, in 0.6 s. Knocks down and pins | 15 s |
 | ram | Pushed by 4 crew to a gate or wall, swings every 2 s, then widens the gap | |
 | tower | Siege tower, 4 crew, rolls to a wall, drops a ramp at the top | |
+| bastion | Stone siege tower of the Fantasy army, pushed by a siege giant, six orc archers inside, ramp for walls of 2 to 5.6 m | |
 Scripted shots (`engine.shots`) keep puzzle challenges repeatable. Without shots an engine aims for itself with `aim`, seeded scatter that tightens as it ranges in, and wind correction. Engines stop when their crew is gone (nearby raiders may take over), when wrecked by impact, fire or a sally, or when their footing fails. A wrecked engine falls apart into logs.
 The volley cart fights on both sides, and is there for one thing: to stop a rush at a broken gate. One person works it, two in Survival's raids. It starts wound and loaded, lets ten light bolts go one after another in 0.6 s (`src/sim/volley.ts`), then takes 15 s to wind, which is the time to go for it. It shoots only at people, the thicker the group the better, 3 to 24 m away. The castle's turns 25 degrees to each side and holds its bolts until a crowd is within 16 m (`HOLD`); the raiders' turns all the way and shoots as soon as it sees people. The bolts are those of a crossbow trap: soft, but straight through a shield and on into one person behind. Whoever is struck goes down for 4 s unless they weigh more than 160 kg, and everybody else around ducks (`HALT`, `Panic.duck`). `tests/breach.lab.ts` fights it at a gap against a mangonel, crossbowmen, archers and guards, `tests/volley.lab.ts` in the open.
+
+The stone siege tower (`src/sim/bastion.ts`, measures in `bastion-plan.ts`) is paid for with everybody who comes with it, and comes on every third wave from its first. The siege giant pushes it at 0.45 m a second. If he falls, the nearest siege giant takes over, or a troll at 60%, and otherwise it stands. The archers ride as those on a Dornak do: they have no weight up there, shoot over the parapet, and climb down inside once there is nobody left to shoot at. When it docks the giant lets go and fights on foot, since the way through is too narrow for him. Fire arrows light it about one time in a hundred, and it then burns at a third of the pace of wood.
 
 ## Fire and weather
 Burning wood gains wear (about 28 s from lit to failing), lights wood within 0.55 m, is put out by masons, rain and water. Rain: stone friction 0.8 → 0.5, fire spreads and lasts much less, bowstrings lose range. Wind: pushes arrows strongly, stones a little, and biases fire spread.
