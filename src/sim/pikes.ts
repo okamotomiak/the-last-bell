@@ -28,10 +28,10 @@ const behind = (us: Units, u: Person) => us.list.some(o => { if (!shoulder(us, u
 /** On the point of his pike, and not past it. */
 export const covers = (us: Units, u: Person, o: Person, far = POINT) => { const [f, a] = along(u, o); return f > INSIDE && f < far + o.r && Math.abs(a) < Math.max(.3, f * ARC) + o.r * .5 && Math.abs(o.y - o.hh - (u.y - u.hh)) < 1.6 && us.sim.shots.sees(us.eye(u), [o.x, o.y, o.z]); };
 
-/** How many enemy pikes point at a place, or would with half a step and a small turn. Above the points, behind the men and at their sides there are none. */
-export const pointed = (us: Units, side: string, x: number, z: number, y: number) => us.list.filter(k => {
-  if (k.type !== 'pikeman' || k.side === side || !able(k) || k.climb || k.mem.hidden || Math.abs(us.feet(k) - y) > 1.6) return false;
-  const [f, a] = along(k, { x, z }); return f > 0 && f < PIKE + .6 && Math.abs(a) < Math.max(.9, f * .7);
+/** How many enemy pikes point at a place, or would with half a step and a small turn. Above the points, behind the men and at their sides there are none. With `set`, only those that are braced already and on it as they are. */
+export const pointed = (us: Units, side: string, x: number, z: number, y: number, set = false) => us.list.filter(k => {
+  if (set && !braced(us, k)) return false; if (k.type !== 'pikeman' || k.side === side || !able(k) || k.climb || k.mem.hidden || Math.abs(us.feet(k) - y) > 1.6) return false;
+  const [f, a] = along(k, { x, z }); return set ? f > INSIDE && f < PIKE + .6 && Math.abs(a) < Math.max(.5, f * .42) : f > 0 && f < PIKE + .6 && Math.abs(a) < Math.max(.9, f * .7);
 }).length;
 
 /** Runs before everyone moves: whatever comes at speed onto set points meets them, whoever's turn it is to think. */

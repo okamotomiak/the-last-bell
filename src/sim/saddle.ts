@@ -6,7 +6,7 @@ import { clamp, qo, wrap, yawQ } from './math.ts';
 import { isMount } from './roster.ts';
 import { down, far, footing, hunting, soar } from './air.ts';
 import { land } from './irregulars.ts';
-import { beneath, flatten, type Blow } from './slam.ts';
+import { bowl, beneath, flatten, type Blow } from './slam.ts';
 import { sight } from './raiders.ts';
 import { called } from './duty.ts';
 import { able, type Person, type Units } from './units.ts';
@@ -84,11 +84,6 @@ function skirmish(us: Units, u: Person, m: Person) {
 }
 
 // ---- the relief knights ----
-/** Ridden down: thrown the way the horse goes, and out of its path. What is heavier than the horse only gives a step. */
-function bowl(us: Units, u: Person, m: Person, o: Person, harm: number, why: string) {
-  const hs = Math.hypot(m.vx, m.vz) || 1, fx = m.vx / hs, fz = m.vz / hs, out = (o.x - m.x) * fz - (o.z - m.z) * fx, k = clamp(out, -.8, .8) * hs, v: V3 = [m.vx + fz * k, 0, m.vz - fx * k];
-  us.hurt(o, harm, u.id, why, harm > 1 ? 'cut' : 'blow', undefined, v, false, 50 * hs); if (o.mass >= m.mass) { us.push(o, v, 3.6, u.id); return; } if (o.hp > 0) us.topple(o, why, u.id); us.fling(o, v, m.mass);
-}
 function charge(us: Units, u: Person, m: Person) {
   const S = us.sim, t = S.tick, w = u.mem, Y = S.s.yard; w.born ??= t; m.mem.out = 0; const all = enemies(us, u), rest = us.list.filter(o => o !== m && isMount(o.type) && o.side === m.side && able(o)), taken = (o: Person) => far(o, u) + 2 * us.list.filter(k => k !== u && k.type === u.type && able(k) && k.mem.foe === o.id).length, near = all.filter(o => !o.mem.ride).sort((a, b) => taken(a) - taken(b))[0]; w.foe = near?.id ?? null;
   if (!near) { w.quiet ??= t; if (+w.sz! > Y.z1 && !w.in) { const z = Math.min(S.s.entry.z0 - 3, Y.z1 - 4); if (m.z < z + 1 || t - Number(w.born) > 14 * HZ) w.in = 1; send(us, m, m.x, z, .8, 'Riding in'); us.note(u, 'sally', 'Riding in'); m.slow = GALLOP * .7; }
@@ -119,7 +114,6 @@ function lost(us: Units, g: Person): V3 | null {
     if (n.tall && us.war.ground(p[0], p[2], y) === us.war.home) continue; if (us.list.some(o => o.side === g.side && o !== g && o.mem.ride !== g.id && able(o) && Math.hypot(o.x - p[0], o.z - p[2]) < 2 && Math.abs(us.feet(o) - y) < .8)) continue; const h = footing(us, g, p[0], p[2], y + 1); if (h === null || Math.abs(h - y) > .3) continue; best = s; out = [p[0], h, p[2]]; }
   return out;
 }
-/** The wyvern's, in air.ts, is weaker. */
 export const SLAM: Blow = { r: 2.8, under: 1.1, harm: 2, stun: 3 * HZ, rest: 10 * HZ, speed: 4, more: 3 };
 /** Their spear is as long as a pike: how far from the saddle it reaches, how far round it can be pointed, ticks from one thrust to the next at somebody standing
  *  and at somebody on the ground, and what each does. Nobody who lies there can ward it off. */

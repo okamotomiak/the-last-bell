@@ -1,5 +1,6 @@
-// Something with wings comes down on people with its whole weight. The griffin and the wyvern both do it, each with a blow of its own size.
+// People knocked off their feet by something far heavier. A griffin lands on them; a horse at the gallop and a wyvern gliding low go through them.
 import type { V3 } from './model.ts';
+import { clamp } from './math.ts';
 import { knock } from './golem.ts';
 import { able, type Person, type Units } from './units.ts';
 
@@ -17,4 +18,10 @@ export function flatten(us: Units, by: Person, beast: Person, at: V3, w: Blow, c
     knock(us, by, o, x, z, (w.speed + w.more * n) * Math.min(1, 160 / o.mass), .8, fresh && d < w.under ? w.harm : 0, crushed, thrown);
   }
   return hit;
+}
+/** Ridden down by `m`, or by a wyvern: thrown the way it goes, and out of its path. What is heavier than it only gives a step. `by` gets the credit, and `k` is how
+ *  much of the speed goes into the throw. A pike has to be set again after that. */
+export function bowl(us: Units, by: Person, m: Person, o: Person, harm: number, why: string, k = 1) {
+  const hs = Math.hypot(m.vx, m.vz) || 1, fx = m.vx / hs, fz = m.vz / hs, out = (o.x - m.x) * fz - (o.z - m.z) * fx, side = clamp(out, -.8, .8) * hs, v: V3 = [(m.vx + fz * side) * k, 0, (m.vz - fx * side) * k];
+  if (harm) us.hurt(o, harm, by.id, why, harm > 1 ? 'cut' : 'blow', undefined, v, false, 50 * hs); if (o.mass >= m.mass) { us.push(o, v, 3.6, by.id); return; } if (o.hp > 0) us.topple(o, why, by.id); us.fling(o, v, m.mass); o.mem.set = undefined;
 }
