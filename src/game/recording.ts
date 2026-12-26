@@ -232,6 +232,8 @@ export const placeAt = (r: Recording, slot: number, fi: number): V3 | null => {
 export interface Thump { water?: boolean; tick: number; p: V3; v: V3; power: number; slot: number; stone: boolean }
 /** Whether what came down is a whole deck, near enough the ground to be seen and heard as one. */
 export const flops = (r: Recording, t: Thump) => { const b = r.bodies[t.slot]; return !t.water && b?.kind === 'board' && b.dims[0] * b.dims[2] > 2 && t.p[1] < 1.2; };
+/** A vanguard on a back: who, whose, from when to when, and how he came off it. */
+export interface Ride { by: string; on: string; from: number; to: number; how?: 'thrown' | 'done' | 'clear' }
 /** Lookups over a growing recording. Each call only reads what arrived since the last one. */
 export class Index {
   /** id → slot, and slot → slots of the parts it broke into, low end first. */
@@ -358,6 +360,8 @@ export class Index {
   winds = new Map<string, Wind[]>();
   /** Every pole a giant took up or dropped, by giant and by log. */
   clubs = new Map<string, SimEvent[]>();
+  /** Every time a vanguard hooked on to a back, by him and by whose back it was. */
+  rides = new Map<string, Ride[]>();
   /** Where giants went at a wall, by giant. */
   pounds = new Map<string, SimEvent[]>();
   /** What it last did to that log, or he to any log, by this tick. */
@@ -412,6 +416,8 @@ export class Index {
         if (events) events.push(e); else this.ties.set(e.tie, [e]);
       }
       if (e.type === 'split') this.splits.push(e);
+      if (e.type === 'latch' && e.other) { const ride: Ride = { by: e.id, on: e.other, from: e.tick, to: Infinity }; for (const id of [e.id, e.other]) { const l = this.rides.get(id); if (l) l.push(ride); else this.rides.set(id, [ride]); } }
+      else if (e.type === 'unlatch') { const ride = this.rides.get(e.id)?.at(-1); if (ride && ride.to === Infinity) { ride.to = e.tick; ride.how = e.inferred as Ride['how']; } }
       if (e.type === 'release' && e.tie) { this.released.set('hinge:' + e.tie, e.tick); this.breaks.set('hinge:' + e.tie, e.pos); }
       if (e.type === 'release' && !e.device && e.other) { const key = [rootId(e.id), rootId(e.other)].sort().join('|'); this.released.set(key, e.tick); this.breaks.set(key, e.pos); }
       else if (e.type === 'ignite') {

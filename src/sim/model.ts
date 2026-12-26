@@ -245,7 +245,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
   pikeman: { cost: 16, name: 'Pikeman', hp: 4, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
   griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies at raiders, lands on top of them and knocks them flat, then goes round with a spear as long as a pike and finishes those who are down. Select it in battle to send it anywhere.' },
-  vanguard: { cost: 40, name: 'Dwarven vanguard', hp: 6, blurb: 'Hunts trolls, giants and golems. Fires two steam cables into them, swings round and comes down on them with both axes, which takes limbs off. Then the boiler needs six seconds to fill. Cables take the vanguard up walls too.' },
+  vanguard: { cost: 40, name: 'Dwarven vanguard', hp: 6, blurb: 'Hunts trolls, giants and golems. Fires two steam cables into them, swings round and comes down on them with both axes, which takes limbs off, or hooks on to their backs and hacks at the neck until the head is off. Then the boiler needs six seconds to fill. Cables take the vanguard up walls too.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Works in the nearest building with a free place, and hides when raiders get in.' },
 };
 /** Pieces for every mode. Buildings belong to the Long Siege alone. */

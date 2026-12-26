@@ -101,8 +101,10 @@ The lance, its two halves and the chips are in `public/lance.glb`, built by `scr
 `tests/relief-castle.lab.ts` plays the same hard waves against four castles with one horn.
 
 ### Dwarven vanguard (`vanguard.ts`)
-Small and heavy, with two axes, two winders of steel cable and a boiler. `mem.step` says what the cables are doing with him: `aim`, `fly`, `flip`, `alight`.
+Small and heavy, with two axes, two winders of steel cable and a boiler. `mem.step` says what the cables are doing with him: `aim`, `fly`, `cling`, `flip`, `alight`.
 - He goes for the big ones only (`HUGE`), within 14 m, in plain sight and with a free way through the air (`route` tries five swings). The blow is `WRECK`: 3 harm, and force enough for about half a golem's limb or a whole one of a troll. He goes for the most cracked limb of a golem, arms first.
+- For the neck of a troll, a siege giant or a golem (`NECK` in `neck.ts`) he goes three times in five (`GOES`), and always when it is cut already (`mem.neck` of the giant). `latch` hangs him on its back, and from then on everything runs on one clock of rounds (`ROUND`): two blows, then it rears up and may throw him (`off`). `ridden` keeps the giant busy with him and turns it on the spot. When the blows are through, `behead` ends it. A golem's head is a boulder of its own after that (`limb-head-…`).
+- The recording has `latch`, `chop` and `unlatch` (`thrown`, `done` or `clear` in `inferred`). `view/riding.ts` draws the struggle from the same clock: a row of hips, heels and turns for those on two legs, bent arms and back for the golem. He himself is set on the back as it is drawn, last of all (`Mounts.settle`).
 - The big one may swat him out of the air (`SWAT`), a third of the time when it looks his way. Two of them take turns, so that they do not land in the same place at once.
 - Then the boiler fills for 6 s. Until it is full he keeps 5 m away from the big ones and fights the small ones on foot, like a guard. Crowds and bowmen beat him.
 - An order to a place with no way up is a jump by cable (`sendUp`, `hop`), up to 17 m, and so is his way home from it.

@@ -15,7 +15,7 @@ type Move = { code: number; p: number; since: number; turn: number };
 export type Does = { now: Move; was: Move; mix: number; hurt: number; proud: number };
 const move = (): Move => ({ code: 0, p: 0, since: 9, turn: 0 }), none = (): Does => ({ now: move(), was: move(), mix: 1, hurt: 9, proud: 9 });
 /** Seconds one move takes to become the next. */
-const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06 };
+const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06, [REEL.latch]: .16, [REEL.cling]: .03 };
 const BIG = /^(troll|siegeGiant|golem|dornak)/;
 
 /** Reads it off the last seconds of the recording. */
@@ -48,6 +48,8 @@ export class VanguardRig extends Clips {
     const s = m.since; switch (m.code) {
       case REEL.aim: if (s > .8) return false; /* that is somebody at the winch of an engine */ this.add('Aim', m.p, w); return true;
       case REEL.fly: { const up = 1 - seg(s, .22, .5); this.add('Launch', s / .4, w * up); this.add('Swing', s / 1.2, w * (1 - up)); return true; }
+      case REEL.latch: this.add('Latch', m.p, w); return true;
+      case REEL.cling: this.add('Hack', m.p, w); return true;
       case REEL.smash: this.add('Smash', m.p, w); return true;
       case REEL.flip: this.add('Flip', m.p, w); return true;
       case REEL.alight: this.add('Land', m.p, w); return true;

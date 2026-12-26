@@ -11,6 +11,7 @@ import { strike, raiderStrike } from './melee.ts';
 import { isMount, isRaiderKind } from './roster.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { dornakBrain, ride } from './dornak.ts';
+import { ridden } from './neck.ts';
 import { airborne } from './air.ts';
 import { mounted, mountOf } from './saddle.ts';
 import { irregular, sawRope, unseen } from './irregulars.ts';
@@ -41,7 +42,7 @@ export function defendersBefore(us: Units) {
 }
 
 export function defenderBrain(us: Units, u: Person) {
-  if (mounted(us, u) || airborne(us, u)) return;
+  if (mounted(us, u) || airborne(us, u) || ridden(us, u)) return;
   if (u.mem.ride === 'air') { irregular(us, u); return; }
   if (u.mem.ride) return ride(us, u);
   if (u.type === 'dornak') return dornakBrain(us, u);

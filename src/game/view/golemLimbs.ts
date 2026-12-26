@@ -8,11 +8,15 @@ import { LIMBS, type Limb, type Wound } from '../../sim/wounds.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import type { Recording } from '../recording.ts';
 import { hash } from '../../sim/math.ts';
+import type { Shakes } from './riding.ts';
 import { HZ } from '../../sim/tune.ts';
 import { ARM, ARM_SIZE, POSED, SETS, carry, type Moves } from './golemMoves.ts';
 
 /** A limb that is gone, and for how many seconds. */
-export interface Loss { part: Limb; age: number }
+export interface Loss { part: Piece; age: number }
+/** What comes off it: an arm, a leg, or its head. */
+export type Piece = Limb | 'head';
+const PIECES: readonly Piece[] = [...LIMBS, 'head'];
 const ACTS = new Map((Object.keys(ACT) as Act[]).map(a => [GOLEM_POSE[a], a])), code = (aux: number) => Math.floor(aux + 1e-3);
 /** The act a recorded pose stands for, and how far through it is. */
 export const act = (aux: number) => ACTS.get(code(aux)), part = (aux: number) => Math.max(0, aux - code(aux));
@@ -21,10 +25,10 @@ export const isHaul = (aux: number) => code(aux) === CRAWL;
 export type Past = (ago: number, out: Float32Array) => boolean;
 /** Writes the middle of the trunk of the one it grabs at, that many ticks ago and so far through the act. */
 export type Prey = (ago: number, u: number, out: T.Vector3) => boolean;
-export interface Broken { off: readonly Loss[]; aux: number; walked: number; seconds: number; fell?: number; past?: Past; prey?: Prey; tick: number }
+export interface Broken { off: readonly Loss[]; aux: number; walked: number; seconds: number; fell?: number; past?: Past; prey?: Prey; tick: number; /** somebody hangs on its back */ shakes?: Shakes }
 
 const smooth = T.MathUtils.smoothstep, lerp = T.MathUtils.lerp, S = 1.65;
-const ROOT: Record<Limb, Name> = { armL: 'LUpper', armR: 'RUpper', legL: 'LHip', legR: 'RHip' };
+const ROOT: Record<Piece, Name> = { head: 'Brow', armL: 'LUpper', armR: 'RUpper', legL: 'LHip', legR: 'RHip' };
 const BONES = ['Pelvis', 'Ribcage', 'Brow', 'LUpper', 'LElbow', 'LFist', 'RUpper', 'RElbow', 'RFist', 'LHip', 'LKnee', 'LSole', 'RHip', 'RKnee', 'RSole'] as const;
 type Name = typeof BONES[number];
 const age = (o: Broken, leg: boolean) => o.off.reduce((a, l) => l.part.startsWith('leg') === leg ? Math.max(a, l.age) : a, -1);
@@ -35,6 +39,8 @@ export const lying = (off: readonly Loss[], fell?: number) => smooth(legless(off
 /** Fist on the ground, in the model's own size: how far out, how high its middle, and how far ahead when resting and when freshly planted. */
 /** Where its right sole is as it stands still, in the model's own metres. */
 const STOOD = [1.08 / S, .32 / S, -.21 / S];
+/** From the middle of its ribs: the hollow behind its neck, and the middle its fists are measured from. */
+const NAPE = new T.Vector3(0, 1.15, -.45), MIDST = new T.Vector3(0, .28, 0);
 const OUT = 1.12, FIST = .42, REST = 1.08, AHEAD = 1.32;
 
 const V = new T.Vector3(), W = new T.Vector3(), U = new T.Vector3(), D = new T.Vector3(), P = new T.Vector3(), E = new T.Euler(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), past = new Float32Array(5), now = new Float32Array(5);
@@ -73,12 +79,13 @@ const SET = new Float32Array(SETS), WAS = new Float32Array(SETS), IS = new Float
 export class Bent {
   private b = {} as Record<Name, T.Bone>;
   /** Where each limb would be if it were still there. The piece that flew off starts from here. */
-  readonly was = new Map<Limb, T.Matrix4>(); private home = new Map<Limb, T.Matrix4>(); private stumps = new Map<Limb, T.Mesh>(); private glow?: T.MeshStandardMaterial;
+  readonly was = new Map<Piece, T.Matrix4>(); private home = new Map<Piece, T.Matrix4>(); private stumps = new Map<Piece, T.Mesh>(); private ribs = new T.Quaternion(); private glow?: T.MeshStandardMaterial;
   private root: T.Object3D; private moves: Moves;
   constructor(root: T.Object3D, moves: Moves) {
     this.root = root; this.moves = moves; root.updateMatrixWorld(true); const top = root.matrixWorld.clone().invert();
     for (const n of BONES) this.b[n] = root.getObjectByName(n) as T.Bone;
-    for (const l of LIMBS) { this.was.set(l, new T.Matrix4()); this.home.set(l, top.clone().multiply(this.b[ROOT[l]].matrixWorld).invert()); }
+    top.decompose(V, Q, W); this.ribs.copy(Q).multiply(this.b.Ribcage.getWorldQuaternion(Q2)).invert();
+    for (const l of PIECES) { this.was.set(l, new T.Matrix4()); this.home.set(l, top.clone().multiply(this.b[ROOT[l]].matrixWorld).invert()); }
   }
   private kept = BONES.map(() => ({ p: new T.Vector3(), q: new T.Quaternion() })); private bent = false;
   /** The mixer skips a bone whose clip has not moved, so what was bent last time is first put straight. */
@@ -101,9 +108,9 @@ export class Bent {
   private level(n: Name, w: number, pitch = 0) { this.face(n, w, P2.setFromAxisAngle(X, pitch)); }
   /** Turns a bone as seen from the golem as a whole. */
   private face(n: Name, w: number, q: T.Quaternion) { const b = this.b[n]; b.parent!.getWorldQuaternion(Q2).invert(); Q.copy(this.root.quaternion).multiply(q).premultiply(Q2); b.quaternion.slerp(Q, w); }
-  apply(o: Broken, stump: (l: Limb) => T.Mesh, power: number) {
+  apply(o: Broken, stump: (l: Piece) => T.Mesh, power: number) {
     const gone = (l: Limb) => o.off.some(x => x.part === l), low = lying(o.off, o.fell);
-    for (const l of LIMBS) this.b[ROOT[l]].scale.setScalar(1); // what the last picture hid must not be measured in this one
+    for (const l of PIECES) this.b[ROOT[l]].scale.setScalar(1); // what the last picture hid must not be measured in this one
     if (o.off.length) {
       this.keep();
       if (low < 1) { this.stand(o, gone, 1 - low); if (legless(o.off, o.fell)) this.drop(o, gone); }
@@ -111,8 +118,9 @@ export class Bent {
       if (legless(o.off, o.fell) && low < 1) this.land(o, gone, low);
       this.root.updateMatrixWorld(true);
     }
+    if (o.shakes && low < 1) { if (!o.off.length) this.keep(); this.shake(o.shakes, gone, 1 - low); this.root.updateMatrixWorld(true); }
     let flare = 0;
-    for (const l of LIMBS) {
+    for (const l of PIECES) {
       const bone = this.b[ROOT[l]], loss = o.off.find(x => x.part === l); let s = this.stumps.get(l);
       if (loss) {
         this.was.get(l)!.copy(bone.matrixWorld).multiply(this.home.get(l)!); flare = Math.max(flare, Math.exp(-loss.age * .9));
@@ -125,6 +133,17 @@ export class Bent {
     // the broken runes spit bright, then only smoulder
     if (this.glow) this.glow.emissiveIntensity = power * (.75 + .25 * Math.sin(o.seconds * 5.3) + 3 * flare * (.6 + .4 * Math.sin(o.seconds * 41) * Math.sin(o.seconds * 23)));
   }
+  /** Its neck, and how its back is turned from how it was built. */
+  back(neck: T.Vector3, turn: T.Quaternion) { this.b.Ribcage.getWorldQuaternion(turn).multiply(this.ribs); neck.copy(NAPE).multiplyScalar(S).applyQuaternion(turn).add(V.setFromMatrixPosition(this.b.Ribcage.matrixWorld)); }
+  /** With a dwarf on its back: it stoops and rears over feet that stay where they are, and its fists go back over its shoulders for him. */
+  private shake(k: Shakes, gone: (l: Limb) => boolean, on: number) {
+    const w = k.w * on, feet = this.feet(true); this.b.Pelvis.position.y += k.hips * w; this.root.updateMatrixWorld(true);
+    P2.setFromEuler(k.ribs); this.b.Ribcage.quaternion.premultiply(Q.identity().slerp(P2, w)); P2.setFromEuler(k.head); this.b.Brow.quaternion.premultiply(Q.identity().slerp(P2, w)); this.root.updateMatrixWorld(true);
+    for (const [i, s] of [1, -1].entries()) { const c = s > 0 ? 'L' : 'R'; if (gone(`arm${c}`)) continue; const high = smooth(k.fists[i].y, -.3, .5);
+      P.copy(k.fists[i]).add(MIDST).applyQuaternion(this.back0(Q2)).multiplyScalar(S).add(W.setFromMatrixPosition(this.b.Ribcage.matrixWorld)); this.reach(`${c}Upper`, `${c}Elbow`, `${c}Fist`, P, W0.set(s, .2 + .5 * high, -.6 + .9 * high).applyQuaternion(this.root.quaternion), w); }
+    this.plant(feet, w, ['L', 'R'], SOLES);
+  }
+  private back0(out: T.Quaternion) { return this.b.Ribcage.getWorldQuaternion(out).multiply(this.ribs); }
   /** On its feet with an arm or both gone. */
   private stand(o: Broken, gone: (l: Limb) => boolean, w: number) {
     const L = gone('armL'), R = gone('armR'), u = part(o.aux), kind = act(o.aux); if (!L && !R) return; if (kind === 'torn') this.feet(true);
@@ -261,14 +280,14 @@ function rubble(r: number, out: T.Vector3, seed: number) {
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * move[i], p.getY(i) * move[i], p.getZ(i) * move[i]);
   g.setAttribute('edge', new T.BufferAttribute(edge, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, HOT); m.castShadow = m.receiveShadow = true; m.raycast = () => {}; return m;
 }
-const stubs = new Map<Limb, T.Mesh>();
-export function stump(l: Limb) {
-  let g = stubs.get(l); if (!g) { const s = l.endsWith('L') ? 1 : -1, arm = l.startsWith('arm'); stubs.set(l, g = rubble(arm ? .31 : .3, arm ? V.set(s, .1, 0) : V.set(s * .35, -1, 0), LIMBS.indexOf(l) + 3)); }
+const stubs = new Map<Piece, T.Mesh>();
+export function stump(l: Piece) {
+  let g = stubs.get(l); if (!g) { const s = l.endsWith('L') ? 1 : -1, arm = l.startsWith('arm'); stubs.set(l, g = l === 'head' ? rubble(.24, V.set(0, 1, .3), 11) : rubble(arm ? .31 : .3, arm ? V.set(s, .1, 0) : V.set(s * .35, -1, 0), LIMBS.indexOf(l) + 3)); }
   return g.clone();
 }
 
 /** The very triangles of one limb, cut from the golem's own body and still in its place. */
-function cut(body: T.BufferGeometry, bones: T.Bone[], bind: T.Matrix4, l: Limb) {
+function cut(body: T.BufferGeometry, bones: T.Bone[], bind: T.Matrix4, l: Piece) {
   const mine = new Set<number>(), root = bones.find(b => b.name === ROOT[l])!; root.traverse(o => { const i = bones.indexOf(o as T.Bone); if (i >= 0) mine.add(i); });
   const ix = body.attributes.skinIndex, w = body.attributes.skinWeight, names = ['position', 'normal', 'uv', 'color'], out = new T.BufferGeometry(), keep: number[] = [];
   const on = (i: number) => { let n = 0; for (let k = 0; k < 4; k++) if (mine.has(ix.getComponent(i, k))) n += w.getComponent(i, k); return n > .5; };
@@ -285,17 +304,17 @@ export function lodged(r: Recording, wounds: readonly Wound[] | undefined, l: Li
 }
 /** One limb lying in the yard. The middle of its body is the middle of the limb as it hung. */
 export class Severed {
-  readonly root = new T.Group(); private mats: T.MeshStandardMaterial[]; private glow: T.MeshStandardMaterial; private rest = new T.Matrix4(); private part?: Limb; private mesh = new T.Mesh(); private end?: T.Mesh; private end0?: T.MeshStandardMaterial;
-  private kit: { levels: T.BufferGeometry[]; mats: T.MeshStandardMaterial[]; skeleton: T.Skeleton; bind: T.Matrix4; limbs: Map<Limb, T.BufferGeometry>; joints: Map<Limb, T.Vector3> };
+  readonly root = new T.Group(); private mats: T.MeshStandardMaterial[]; private glow: T.MeshStandardMaterial; private rest = new T.Matrix4(); private part?: Piece; private mesh = new T.Mesh(); private end?: T.Mesh; private end0?: T.MeshStandardMaterial;
+  private kit: { levels: T.BufferGeometry[]; mats: T.MeshStandardMaterial[]; skeleton: T.Skeleton; bind: T.Matrix4; limbs: Map<Piece, T.BufferGeometry>; joints: Map<Piece, T.Vector3> };
   constructor(kit: Severed['kit'], dress: (m: T.MeshStandardMaterial[], power: { value: number }) => void) {
     this.kit = kit; this.mats = kit.mats.map(m => m.clone()); this.glow = this.mats[1]; dress(this.mats, this.power); this.root.matrixAutoUpdate = false; this.root.add(this.mesh); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.raycast = () => {}; this.mesh.material = this.mats;
   }
   private power = { value: 1 };
-  draw(l: Limb, at: T.Vector3, q: T.Quaternion, seconds: number, from: T.Matrix4 | undefined, ghost: number, mark: number) {
+  draw(l: Piece, at: T.Vector3, q: T.Quaternion, seconds: number, from: T.Matrix4 | undefined, ghost: number, mark: number) {
     if (this.part !== l) {
       this.part = l; let g = this.kit.limbs.get(l); if (!g) this.kit.limbs.set(l, g = cut(this.kit.levels[0], this.kit.skeleton.bones, this.kit.bind, l)); this.mesh.geometry = g;
-      if (this.end) this.root.remove(this.end); const s = l.endsWith('L') ? 1 : -1, arm = l.startsWith('arm'), h = HANGS[arm ? 'arm' : 'leg'];
-      this.root.add(this.end = rubble(arm ? .27 : .25, V.set(-s, arm ? .5 : 2, 0), LIMBS.indexOf(l) + 9)); this.end.position.copy(this.kit.joints.get(l)!).lerp(V.set(s * h[0] / S, h[1] / S, h[2] / S), .22);
+      if (this.end) this.root.remove(this.end); const s = l.endsWith('L') ? 1 : -1, arm = l.startsWith('arm'), h = HANGS[l === 'head' ? l : arm ? 'arm' : 'leg'];
+      this.root.add(this.end = rubble(arm ? .27 : .25, l === 'head' ? V.set(0, -1, -.4) : V.set(-s, arm ? .5 : 2, 0), LIMBS.indexOf(l as Limb) + 9)); this.end.position.copy(this.kit.joints.get(l)!).lerp(V.set(s * h[0] / S, h[1] / S, h[2] / S), .22);
       this.end0?.dispose(); this.end.material = this.end0 = hotStone();
       this.rest.makeRotationZ(-s * h[3]).scale(V.set(S, S, S)).multiply(M.makeTranslation(-s * h[0] / S, -h[1] / S, -h[2] / S));
     }
@@ -316,5 +335,5 @@ export class Severed {
   dispose() { for (const m of this.mats) m.dispose(); this.end0?.dispose(); }
 }
 /** Which limb a recorded body is, if it is one. */
-export const limbOf = (id: string) => LIMBS.find(l => id.startsWith(`limb-${l}-`));
-export const jointOf = (skeleton: T.Skeleton, l: Limb) => new T.Vector3().setFromMatrixPosition(skeleton.bones.find(b => b.name === ROOT[l])!.matrixWorld);
+export const limbOf = (id: string) => PIECES.find(l => id.startsWith(`limb-${l}-`));
+export const jointOf = (skeleton: T.Skeleton, l: Piece) => new T.Vector3().setFromMatrixPosition(skeleton.bones.find(b => b.name === ROOT[l])!.matrixWorld);
