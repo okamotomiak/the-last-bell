@@ -16,8 +16,10 @@ import { ENTRIES, GROUPS, entryOf, words, type Entry, type Group } from './entri
 import { ANSWERS, FOES, PAGES, SHELVES, TAGS, mark, search, setOf, tagged, type Tag } from './find.ts';
 import { closeup } from '../view/closeup.ts';
 import { MODELS, modelOf, modelView } from './models.ts';
+import { cost } from '../../sim/model.ts';
+import { EXAMPLES } from '../mechanismPlans.ts';
 import { guidePicture } from '../portraits.ts';
-import { closeGuide, now, openGuide, view } from './open.tsx';
+import { benchShut, closeGuide, now, openGuide, tryExample, view } from './open.tsx';
 
 type Mode = 'still' | 'model' | 'play';
 /** A second after the end, so the last thing that happened can be seen. */
@@ -81,7 +83,7 @@ function Picture({ id, name }: { id: string; name: string }) {
 function Face({ e, size }: { e: Entry; size: number }) { const src = guidePicture(e.id); return src ? <img className="g-face" src={src} alt="" width={size} height={size} loading="lazy" /> : <Icon n={e.icon} size={size} />; }
 const CHART = 'chart', isPage = (id: string) => ENTRIES.some(e => e.id === id), nameOf = (id: string) => (id === CHART ? 'What beats what' : isPage(id) ? entryOf(id).name : 'Front page');
 type Go = (to: string, spot?: string) => void;
-const HAS = { stop: 'g-stop', how: 'g-how', steps: 'g-steps', good: 'g-good', bad: 'g-bad', also: 'g-also' } as const;
+const HAS = { example: 'g-example', stop: 'g-stop', how: 'g-how', steps: 'g-steps', good: 'g-good', bad: 'g-bad', also: 'g-also' } as const;
 
 function Tags({ tag, set }: { tag: Tag | null; set: (t: Tag | null) => void }) {
   return <div className="g-tags" role="group" aria-label="Show only some raiders">{(Object.keys(TAGS) as Tag[]).map(t => <button type="button" key={t} aria-pressed={tag === t} onClick={() => set(tag === t ? null : t)}>{TAGS[t].name}</button>)}</div>;
@@ -114,17 +116,25 @@ function Chart({ go, tag, setTag }: { go: Go; tag: Tag | null; setTag: (t: Tag |
     </article>
   );
 }
+/** The example trap of a page about the Trap designer: the same one the picture shows. */
+function Example({ id }: { id: string }) {
+  const { plan, hint, opponent } = EXAMPLES[id], shut = benchShut(), open = (build?: boolean) => tryExample({ plan: structuredClone(plan), opponent, build });
+  return <section className="g-example" id="g-example"><h3>Example: {plan.name}</h3><p>{hint}</p>
+    <div><button type="button" onClick={() => open()} disabled={!!shut}><b>Open it</b>See every part, change it and test it</button><button type="button" onClick={() => open(true)} disabled={!!shut}><b>Build it step by step</b>Start empty, one part at a time</button></div>
+    <small>{shut ?? `${plan.pieces.length} parts, ${cost(plan)} credits. Opens in the Trap designer. Your yard is not changed.`}</small></section>;
+}
 /** The words about one thing. For raiders, how to stop them comes first. */
 function Words({ e, go, spot }: { e: Entry; go: Go; spot: { current: string | undefined } }) {
   const id = e.id, g = GROUPS[e.group as Group], foe = e.group === 'raiders' || e.group === 'siege', touch = coarse(), own = useGame(q => q.own), say = (t: string) => words(t, touch, own), page = useRef<HTMLElement>(null), title = useRef<HTMLHeadingElement>(null);
   const jumpTo = (to: string, soft = true) => page.current?.querySelector(`#${to}`)?.scrollIntoView({ block: 'start', behavior: soft && !calm() ? 'smooth' : 'auto' });
   useEffect(() => { page.current?.scrollTo(0, 0); title.current?.focus({ preventScroll: true }); const to = spot.current as keyof typeof HAS | undefined; spot.current = undefined; if (to && !(to === 'stop' && foe)) jumpTo(HAS[to], false); }, [id]); // eslint-disable-line
-  const parts: [string, string][] = [...(foe ? [[HAS.stop, g.heads[2]] as [string, string]] : []), [HAS.how, 'How it works'], [HAS.steps, g.heads[0]], [HAS.good, g.heads[1]], ...(foe ? [] : [[HAS.bad, g.heads[2]] as [string, string]]), ...(e.also ? [[HAS.also, 'See also'] as [string, string]] : [])];
+  const parts: [string, string][] = [...(foe ? [[HAS.stop, g.heads[2]] as [string, string]] : []), ...(EXAMPLES[id] ? [[HAS.example, 'Example trap'] as [string, string]] : []), [HAS.how, 'How it works'], [HAS.steps, g.heads[0]], [HAS.good, g.heads[1]], ...(foe ? [] : [[HAS.bad, g.heads[2]] as [string, string]]), ...(e.also ? [[HAS.also, 'See also'] as [string, string]] : [])];
   return (
     <article ref={page} className="g-page scroll" aria-labelledby="g-name" tabIndex={-1}>
       <header><Face e={e} size={64} /><div><p>{setOf(id) ?? g.name}</p><h2 id="g-name" ref={title} tabIndex={-1}>{e.name}</h2></div></header>
       <p className="g-lead">{say(e.what)}</p>
       <nav className="g-jump" aria-label="On this page">{parts.map(([to, name]) => <button type="button" key={to} onClick={() => jumpTo(to)}>{name}</button>)}</nav>
+      {EXAMPLES[id] && <Example id={id} />}
       {foe && <section className="g-answer" id={HAS.stop}><h3>{g.heads[2]}</h3><ul>{e.bad.map(t => <li key={t}>{say(t)}</li>)}</ul></section>}
       {e.uses && <div className="g-uses"><p data-often={!/once/i.test(e.uses.label)}><b>{e.uses.label}</b>{e.uses.note}</p><p data-safe={e.uses.safe}><b>{e.uses.safe ? 'Safe for your people' : 'Can hurt your people'}</b>{e.uses.own}</p></div>}
       <dl className="g-facts">{e.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

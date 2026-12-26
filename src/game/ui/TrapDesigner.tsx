@@ -17,6 +17,8 @@ import { bench, blank, canOpen, designPlan, openDesign, scoutError, parts, timbe
 import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
 import { testLimit, type Opponent } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
+import { openFromBench } from '../guide/open.tsx';
+import { EXAMPLES } from '../mechanismPlans.ts';
 import { removePiece } from '../editing.ts';
 import { isJoin, lengthOf, tidyJoins, untieJoin } from '../ropeEditor.ts';
 import { alike } from '../groups.ts';
@@ -68,15 +70,15 @@ function Sheet({ children, title, close }: { children: ReactNode; title: string;
   );
 }
 export default function TrapDesigner({ request }: { request: DesignRequest }) {
-  const [initial] = useState(() => (request.plan ? openDesign(request.plan) : blank()));
+  const [initial] = useState(() => request.aside?.bp ?? (request.plan ? openDesign(request.plan) : blank()));
   const startError = typeof initial === 'string' ? initial : '';
   const [{ bp, selected, group, progress = 0 }, set] = useState<Draft>(() => ({ bp: typeof initial === 'string' ? blank() : initial }));
-  const undoStack = useRef<Draft[]>([]),
-    redoStack = useRef<Draft[]>([]);
+  const undoStack = useRef<Draft[]>(request.aside?.undo ?? []),
+    redoStack = useRef<Draft[]>(request.aside?.redo ?? []);
   const [saved, remember] = useState<{ bp: Blueprint; plan: TrapPlan } | undefined>(
-    !startError && request.plan ? { bp, plan: request.plan } : undefined,
+    request.aside ? request.aside.saved : !startError && request.plan ? { bp, plan: request.plan } : undefined,
   );
-  const [name, rename] = useState(startError ? '' : (request.plan?.name ?? '')),
+  const [name, rename] = useState(startError ? '' : (request.aside?.name ?? request.plan?.name ?? '')),
     [plans, catalog] = useState<TrapPlan[]>([]);
   const [busy, lock] = useState(false),
     [replace, overwrite] = useState(false),
@@ -98,7 +100,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const [brush, configure] = useState<Brush>(defaults),
     [snap, latch] = useState(true),
     [autoJoin, setAutoJoin] = useState(true);
-  const [view, camera] = useState(() => viewpoint('Front')),
+  const [view, camera] = useState(() => viewpoint(request.example ? 'Angle' : request.aside?.view ?? 'Front')),
     [plane, depth] = useState(0);
   const [limit, markLimit] = useState<string>();
   const [multi, addMore] = useState(false);
@@ -107,7 +109,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const modal = useRef<((e: KeyboardEvent, fresh: boolean) => boolean) | null>(null);
   // Small screens start with the arrows alone, so a thumb has room.
   const [grips, hold] = useState<Grip[]>(() => (typeof matchMedia === 'function' && matchMedia('(max-width: 860px), (max-height: 570px)').matches ? ['move'] : ['move', 'turn']));
-  const [fit, refit] = useState(request.plan ? 1 : 0),
+  const [fit, refit] = useState(!request.example && (request.plan || request.aside) ? 1 : 0),
     [scout, setScout] = useState<V3>(spawn);
   const [opponent, send] = useState<Opponent>('scout');
   const [cutting, scissors] = useState(false),
@@ -125,7 +127,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     { film } = test,
     testing = !!film || test.busy;
   const finished = !!film && film.end >= testLimit;
-  const [mechanisms, switchRack] = useState(false);
+  const [mechanisms, switchRack] = useState(!!request.aside?.mechanisms);
   const stock = parts.some((k) => k === tool);
   const part = bp.pieces.find((p) => p.id === selected);
   const ids = part ? [part.id, ...(group ?? []).filter((id) => id !== part.id && bp.pieces.some((p) => p.id === id))] : [];
@@ -406,6 +408,32 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     }
     after.current = action;
     show('discard');
+  }
+  /** Starts empty with a list of steps, and puts the plan together one part at a time. */
+  function assemble(p: TrapPlan) {
+    restore(undefined, undefined, 'Angle');
+    setYardVisible(false);
+    trace(p);
+    rename(p.name);
+    refit((i) => i + 1);
+  }
+  // An example from the field guide. The design that was on the bench is asked about first.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!request.example || asked.current) return;
+    asked.current = true;
+    const { plan, opponent: against, build } = request.example;
+    leave(() => {
+      if (build) assemble(plan);
+      else restore(plan, undefined, 'Angle');
+      send(against);
+    });
+  });
+  /** Reads about the mechanisms in the field guide. This design comes back when the guide closes. */
+  function readGuide() {
+    const page = tool !== 'select' && EXAMPLES[tool] ? tool : part?.gear?.kind ?? (part?.spikes ? 'spikes' : 'trip');
+    if (!openFromBench(page, { bp, saved, name, undo: undoStack.current, redo: redoStack.current, mechanisms, view: view.view }))
+      warn('The field guide cannot be opened right now.');
   }
   function back() {
     leave(exitDesigner);
@@ -1036,6 +1064,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 Mechanisms
               </button>
             </div>
+            {mechanisms && !lesson && <button type="button" className="btn bench-guide" onClick={readGuide}><Icon n="eye" size={18} />How these work</button>}
             <div className="bench-parts">{(mechanisms ? mechanismParts.filter(k=>k!=='gate' && k!=='logroll' && k!=='dog' && k!=='bear') : timberParts).map(toolButton)}</div>
             {mechanisms && <><h2>Wild animals</h2><div className="bench-parts">{toolButton('dog')}{toolButton('bear')}</div>
               <small>Pen them behind a gate. They attack either side.</small></>}
@@ -1277,13 +1306,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                     <small className="bench-quote">{reason || (supplies ? priceText(priceOf(p)) : cost(p) + ' credits')}</small>
                   </div>
                   <button className="btn" aria-label={'Build ' + p.name} disabled={sealed} title="Start empty and assemble one part at a time"
-                    onClick={()=>leave(()=>{
-                      restore(undefined,undefined,'Angle');
-                      setYardVisible(false);
-                      trace(p);
-                      rename(p.name);
-                      refit(i=>i+1);
-                    })}>Build</button>
+                    onClick={()=>leave(()=>assemble(p))}>Build</button>
                   <button className="btn" aria-label={'Edit ' + p.name} disabled={sealed} onClick={() => leave(() => restore(structuredClone(p), undefined, 'Angle'))}>Edit</button>
                   <button className="btn bench-strong" aria-label={'Place ' + p.name} disabled={busy || !!reason}
                     onClick={() => leave(() => void place(structuredClone(p)))}>Place</button>
@@ -1381,6 +1404,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   );
                 })}
               </div>
+              <button className="btn free-build" onClick={readGuide}><Icon n="eye" size={18} />How every mechanism works, with example traps</button>
               <button className="btn free-build" onClick={close}>
                 {lesson ? 'Resume lesson' : built ? 'Keep editing' : 'Free build'}
               </button>

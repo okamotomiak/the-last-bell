@@ -73,7 +73,7 @@ for (const [id, d] of Object.entries(DEMOS)) test(`demo: ${id}`, () => {
     if (d.catches) assert.ok(caught > hurt, `${caught} arrows caught, ${hurt} got through`);
     for (const p of d.blueprint.pieces) { if (d.stands?.test(p.id)) assert.ok(far(r.sim, p.id) < 0.25, `${p.id} should still stand`); if (d.falls?.test(p.id)) assert.ok(far(r.sim, p.id) > 0.25, `${p.id} should have fallen`); }
     assert.ok(r.ms < 20000, `took ${Math.round(r.ms)} ms`);
-    for (const p of d.blueprint.pieces) { const b = r.sim.body(p.id); if (b && !b.gone && !isTrap(p.kind) && b.kind !== 'building' && b.kind !== 'gate' && b.kind !== 'bridge' && b.kind !== 'stairs' && b.rb.mass() > 0) { if (p.gear || p.sawn) continue; const says = weight(p.kind) * (p.cut ? riseShare(p) : 1); assert.ok(Math.abs(b.rb.mass() / says - 1) < 0.03, `${p.kind}: page says ${says}, weighs ${b.rb.mass()}`); } }
+    for (const p of d.blueprint.pieces) { const b = r.sim.body(p.id); if (b && !b.gone && !isTrap(p.kind) && b.kind !== 'building' && b.kind !== 'gate' && b.kind !== 'bridge' && b.kind !== 'stairs' && b.rb.mass() > 0) { if (p.gear || p.sawn) continue; const says = weight(p.kind) * (p.cut || p.postHeight ? riseShare(p) : 1); assert.ok(Math.abs(b.rb.mass() / says - 1) < 0.03, `${p.kind}: page says ${says}, weighs ${b.rb.mass()}`); } }
   } finally { r.sim.free(); }
 });
 

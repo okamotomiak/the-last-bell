@@ -810,7 +810,7 @@
     flex: 1;
     padding-inline: 8px;
   }
-  .bench-rack[data-detail] :is(h2, .bench-parts, .bench-tools),
+  .bench-rack[data-detail] :is(h2, .bench-guide, .bench-parts, .bench-tools),
   .bench-rack:not([data-detail]):not([data-test]) .bench-detail {
     display: none;
   }
@@ -1247,6 +1247,10 @@
 .bench-lessons .btn small {
   color: #f3eedf;
   margin-top: 3px;
+}
+.bench-guide {
+  margin-bottom: 6px;
+  width: 100%;
 }
 .free-build {
   margin-top: 14px;
