@@ -22,9 +22,10 @@ Frames are sampled every 3 ticks as quantised Int16 (`tune.ts`: STRIDE, QP, QQ, 
 Arrows are not bodies. They are `Shot`s with an analytic path: `p = from + vel t + acc t²/2` until `end`, then stuck for 4 s.
 
 ## Pieces (`SPEC` in model.ts)
-post, beam, brace (tilted log), plank (deck), stone, block (big stone), wedge (arch stone, placed 7 at a time by the Arch tool), gate, bridge (drawbridge), steps (short stairs, 0.8 to 1.6 m), stairs (2 to 2.8 m), ballista, mangonel, volley (ten crossbows on a cart), rocks (a pile to tip over walls), and traps: caltrops, pit, snare, oil, logroll.
+post, beam, brace (tilted log), plank (deck), stone, block (big stone), wedge (arch stone, placed 7 at a time by the Arch tool), gate, bridge (drawbridge), steps (short stairs, 0.8 to 1.6 m), stairs (2 to 2.8 m), ballista, mangonel, volley (ten crossbows on a cart), rocks (a pile to tip over walls), and traps: caltrops, pit, snare, oil, logroll, and sand (a sand bed, which is no trap to anybody).
 Fastenings: rope, iron (wood to wood, wood to ground), mortar (stone to stone, stone to ground; stiff, brittle).
 Stairs stand on the ground with the high end against a wall or deck. Both sides walk up them, so a flight outside the wall helps the raiders.
+Sand bed (`sand.ts`): lies under a hanging weight so that a stone lands whole and can be used again. The sand pushes back with the square of the speed plus the depth (granular drag), as an impulse before each step, so the stop is spread over the way the stone sinks. A stock stone is safe from about 6 m flat and 3 m tilted. Six landings, a very hard one counts twice, then the bed is thin until it is topped up. Nobody is hurt or slowed by it, and it hides nothing: raiders and their commanders take no notice. People are soft too: a stone that falls on somebody is not cracked by them (`FLESH` in sim.ts), only a golem is hard enough.
 Traps must be on open ground. Engines and rocks may sit on decks or stone.
 
 ## Defenders (`bp.units`, placed before the run, or ordered at a barracks in the Long Siege; they act alone until you send them somewhere)

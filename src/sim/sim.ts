@@ -96,6 +96,8 @@ const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
 /** The last blow of a sapper's pick knocks the post off its own stump, load and all, m/s. */
 const KICK = 7;
+/** The most a body can pass on to a stone that falls on it, N s in one tick. A head gives way at some tens of kilonewtons. */
+const FLESH = 600;
 /** How near a break a knot lets go, in metres: about half the width of its lashing and the splinters round it. */
 const KNOT = 0.12;
 export class Simulation {
@@ -952,10 +954,17 @@ export class Simulation {
           const incoming = add(motion.linear, [wy * rz - wz * ry, wz * rx - wx * rz, wx * ry - wy * rx]);
           if (Math.abs(dot(incoming, dir)) >= 0.9) this.pieceHits.set(x, { J, perp, at, by: y.id, incoming });
         }
-        if (!x.fresh || J * perp > x.fresh.J * x.fresh.perp) x.fresh = { J, perp, at: this.contactAt(x, y), by: y ? y.id : 'ground' };
+        // Whoever a falling stone lands on gives way long before the stone does. Only a golem is as hard as it is.
+        const soft = y?.kind === 'unit' && y.type !== 'golem' && x.kind === 'stone' && this.loads.has(x), felt = soft ? Math.min(J, FLESH) : J;
+        if (!x.fresh || felt * perp > x.fresh.J * x.fresh.perp) x.fresh = { J: felt, perp, at: this.contactAt(x, y), by: y ? y.id : 'ground' };
       };
       const up = dir[1] > 0; hit(a, b, e.collider2(), up ? 1 : 0); hit(b, a, e.collider1(), up ? 0 : 1);
     });
+    const sand = this.traps.sand;
+    if (sand.any) for (const b of this.bodies) {
+      const s = b.gone ? undefined : sand.blow(b); // the sand pushes back like anything else that is hit, only for longer
+      if (s && (!b.fresh || s.J > b.fresh.J * b.fresh.perp)) b.fresh = { ...s, perp: 1 };
+    }
     const own = (id: string) => this.units.find(id)?.side === 'home'; // people do no harm to their own gates and houses by brushing past
     for (const b of this.bodies) {
       if (b.gone) continue; const f = b.fresh;
@@ -991,8 +1000,8 @@ export class Simulation {
       const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
       if (this.tick < 20) continue;
       if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
-      if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? 'Fell and broke on the ground' : `Struck by ${label(f.by)}`));
-      else if (f && J > lim * 0.45 && f.by !== 'ground') b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12); // a hard knock that holds still leaves a mark
+      if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? (sand.blow(b) ? 'Went right through the sand and broke on the ground' : 'Fell and broke on the ground') : sand.wear(f.by) !== undefined ? 'Fell too hard even for the sand' : `Struck by ${label(f.by)}`));
+      else if (f && J > lim * 0.45 && f.by !== 'ground' && sand.wear(f.by) === undefined) b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12); // a hard knock that holds still leaves a mark
       else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; const why = hung ? 'Broke under the weight hanging from it' : `Crushed under sustained load (${label(by)} in contact)`; if (!this.split(b, at, by, F, why) && !b.parent) this.crumble(b, why, by); }); }
     }
   }
@@ -1344,7 +1353,7 @@ export class Simulation {
         }
         pieces.push({...o,motion,wear:b.wear||undefined});ok.add(b.id);
       }
-      else if (o && this.s.id === 'survival' && trapCapacity(o.kind)) {
+      else if (o && (this.s.id === 'survival' || o.kind === 'sand') && trapCapacity(o.kind)) {
         pieces.push({ ...o, wear: this.traps.repairWear(o.id) || undefined });
         ok.add(o.id);
       }

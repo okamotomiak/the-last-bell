@@ -38,7 +38,7 @@ const axes = [0, 1, 2] as const;
 import { animal, triggers, movingGear, remapGear, cordId, cordIssue, type Fitting, type Gear, type Cord } from '../sim/fittings.ts';
 export type Measure = [label: string, axis: Axis, step: number];
 export function measures(p: Piece): Measure[] {
-  if (p.tree || p.kind === 'gate' || p.kind === 'logroll') return [];
+  if (p.tree || p.kind === 'gate' || p.kind === 'logroll' || p.kind === 'sand') return [];
   if (p.gear?.drop !== undefined) return (p.gear.drop || p.gear.endHeight || p.gear.sections) ? [] : [['Bed width', 0, .1], ['Bed length', 2, .1]];
   if (p.gear && !movingGear(p.gear.kind))
     return p.gear.kind === 'trip'
@@ -102,7 +102,7 @@ export type StockBrush = {
 };
 export function brushPart(bp: Blueprint, b: StockBrush): Piece {
   const p = stock(bp, b.stock, b.yaw, b.postHeight, b.roll);
-  if (p.tree || p.kind === 'gate' || p.kind === 'logroll') return p;
+  if (p.tree || p.kind === 'gate' || p.kind === 'logroll' || p.kind === 'sand') return p;
   if (p.gear) p.gear = b.settings?.[p.gear.kind] ?? p.gear;
   p.cut = [...(b.cuts?.[b.stock] ?? sizeOf(p))];
   if (b.round && canRound(p)) return p.cut.every((n) => n === p.cut![0]) ? { ...p, round: true } : roundStone(p);

@@ -149,7 +149,7 @@ export function handles(space: Space, parts: Piece[], hub: V3, show: Grip[]): Ha
     metre = reach / space.scale,
     { viewer } = basis(space),
     o = space.screen(hub);
-  const rooted = parts.some((q) => q.tree || q.kind === 'gate' || q.kind === 'logroll');
+  const rooted = parts.some((q) => q.tree || q.kind === 'gate' || q.kind === 'logroll' || q.kind === 'sand');
   const point = (dir: V3, k: number) => space.screen(add(hub, mul(dir, metre * k)));
   for (const i of [0, 1, 2]) {
     if (show.includes('move') && !(i === 2 && rooted) && gap(point(AXES[i], 1), o) > reach * 0.3)

@@ -130,6 +130,7 @@ const make: Record<string, Make> = {
   pulley: { ...tried('pulley'), end: 8, eye: [5.6, 3.2, 6], at: [0.8, 2, 0], near: [[4.8, 3, 5.4], [1.1, 2.4, 0]], key: { type: 'down', id: /^footman/ } },
   hinge: { ...tried('hinge'), end: 8, eye: [4.6, 2.8, 5], at: [-0.6, 1.1, 0], key: { type: 'fall', id: /^footman/ } },
   ring: { ...tried('ring'), end: 8, eye: [5.4, 3.6, 4.6], at: [0, 1.4, -1.6], near: [[1, 4.6, -5.7], [0, 2.25, -2.9]], key: { type: 'down', id: /^footman/ } },
+  sand: { ...tried('sand'), end: 8, eye: [4.4, 2.8, 5.2], at: [0, 1.2, 0], near: [[2.2, 1.3, 2.8], [0, 0.4, 0]], key: { type: 'trap', id: /^sand/, words: /landed in/ } },
   spikes: { ...tried('spikes'), end: 8, eye: [4.6, 2, 5.4], at: [0, 1.6, 0.4], near: [[1.6, 1.7, 3], [0.3, 2.7, 0.5]], key: { type: 'down', id: /^footman/ } },
   bear: { ...tried('bear'), end: 16, eye: [5.6, 4.4, 6.4], at: [0, 0.8, 0], near: [[2.8, 3, -3.4], [0, 0.6, -1]], key: { type: 'hurt', id: /^footman/ } },
   dog: { trap: EXAMPLES.dog.plan, raid: [['troll', 1]], from: 6, wide: .2, end: 24, eye: [5.6, 4.2, 6.6], at: [0, .8, .6], near: [[2.7, 2.9, -2.6], [0, .4, -2]], key: { type: 'hurt', id: /^troll/, words: /dog/i } },

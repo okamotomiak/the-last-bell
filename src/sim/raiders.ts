@@ -154,6 +154,7 @@ export class War {
     for (const k of S.traps.known()) n.splash(hot, k.x, k.z, k.r, k.cost);
     for (const b of S.bodies) {
       if (b.gone || b.frame || b.held) continue;
+      if (b.type === 'sand') continue; // soft ground is no danger to anyone
       if (b.kind === 'trap') { const p = b.rb.translation(); n.splash(H, p.x, p.z, Math.max(b.dims[0], b.dims[2]) / 2 + 0.3, 12); continue; }
       if (!b.shifted || !isPiece(b) || b.rb.isSleeping() || this.clearing.has(b)) continue; const p = b.rb.translation(); if (p.y < 0.7) continue;
       const up = rot(S.rotation(b), [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2], q = b.rb.linvel(); if (tilt > 0.985 && Math.hypot(q.x, q.y, q.z) < 0.5) continue;

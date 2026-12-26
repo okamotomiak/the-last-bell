@@ -276,7 +276,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'burnt': return ['snap', 0.5, 0.8];
     case 'doused': return ['splash', 0.3, 1.4];
     case 'splash': return ['splash', 0.7 * (type === 'zombear' ? e.power ?? 1 : 1)];
-    case 'trap': return e.device==='alarm'?['toll',.92,1.85]:['trap', 0.8];
+    case 'trap': return e.device==='sand'?['thud',.75,.7]:e.device==='alarm'?['toll',.92,1.85]:['trap', 0.8];
     case 'repair': return ['hammer', 0.5];
     case 'drop': return ['thud', 0.6];
     case 'gate': return ['gate', 0.6];

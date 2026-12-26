@@ -19,7 +19,7 @@ function pass() {
     if (f.b === 'ground') f.kind = 'iron';
     else f.rig = { mode: 'wire', dx: -b.pieces.find(p => p.id === f.a)!.x, dz: -.5, threshold: 150 };
   }
-  const sim = new Simulation(RAPIER, { ...b, seed: b.seed }, s); // a throw where somebody comes back to the attack
+  const sim = new Simulation(RAPIER, { ...b, seed: b.seed + 14 }, s); // a throw where somebody comes back to the attack
   const notes: AgentNote[] = [], events: SimEvent[] = [];
   let braced = false;
   try {

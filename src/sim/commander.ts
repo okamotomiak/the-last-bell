@@ -11,7 +11,7 @@ type Weights = Partial<Record<Asset, number>>;
 /** What scouts can count from the road. */
 export interface Castle { wood: number; stone: number; high: number; gates: number; traps: number; bows: number; blades: number; engines: number; crowd: number; /** the side with far less on it */ thin?: 'left' | 'right' }
 const COUNTS = ['wood', 'stone', 'high', 'gates', 'traps', 'bows', 'blades', 'engines', 'crowd'] as const;
-export const isRig = (p: Piece | undefined) => !!p && !!(p.assembly || p.gear || p.sling || isTrap(p.kind));
+export const isRig = (p: Piece | undefined) => !!p && !!(p.assembly || p.gear || p.sling || (isTrap(p.kind) && p.kind !== 'sand')); // sand hurts nobody
 
 export function scout(pieces: Piece[], units: Unit[]): Castle {
   const c: Castle = { wood: 0, stone: 0, high: 0, gates: 0, traps: 0, bows: 0, blades: 0, engines: 0, crowd: 0 }, rigs = new Set<string>(); let left = 0, right = 0;
