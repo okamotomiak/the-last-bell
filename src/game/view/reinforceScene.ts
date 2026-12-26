@@ -9,6 +9,8 @@ import { RELOAD, SPAN, WINDS } from '../../sim/spanning.ts';
 import { MOUNTS, SEAT, SEATED, type Rider } from '../../sim/saddle.ts';
 import { HZ, tickOf, type Shot } from '../../sim/tune.ts';
 
+/** How high the wall is that the grappler climbs over here. */
+const EDGE = 2.5;
 const clamp = (x: number) => Math.max(0, Math.min(.999, x));
 /** Down to the ground on his back or face from time t on. */
 const fall = (at: number, lean = -1.5, drop = .6): Anim => (t, a) => { const s = Math.max(0, t - at), u = Math.min(1, s * s * 2.6 + s * .8); if (s > 0) { tip(a, [1, 0, 0], lean * u); a[1] -= drop * u; a[8] = ANIM.down; a[9] = 0; } };
@@ -54,13 +56,15 @@ export function reinforceScene(g: Show, only: string) {
   // People: <name>-go walks, <name>-<act> does that one thing over and over, <name>-die falls. Riders: -go, -shoot, -charge, -strike.
   const folk = ({ sapper: 'sapper', grappler: 'stealthGrappler', goblin: 'powderGoblin', giant: 'siegeGiant', necro: 'necromancer' } as const)[who];
   if (folk) {
-    const { r, hh } = bodyShape(folk), y = r + hh, ACTS: Record<string, [number, number]> = { strike: [ANIM.strike, 70], crawl: [DOES.crawl, 60], cast: [DOES.cast, TAKES.cast + 30], climb: [DOES.rope, 90], over: [DOES.rope, 60], knife: [DOES.knife, TAKES.knife + 20], fuse: [DOES.fuse, TAKES.fuse], lift: [DOES.lift, TAKES.lift + TAKES.hurl + 40], ring: [DOES.ring, TAKES.ring + 20] }, k = ACTS[act];
+    const { r, hh } = bodyShape(folk), y = r + hh, ACTS: Record<string, [number, number]> = { strike: [ANIM.strike, 70], crawl: [DOES.crawl, 60], cast: [DOES.cast, TAKES.cast + 30], climb: [DOES.rope, 90], over: [DOES.rope, 240], knife: [DOES.knife, TAKES.knife + 20], fuse: [DOES.fuse, TAKES.fuse], lift: [DOES.lift, TAKES.lift + TAKES.hurl + 40], ring: [DOES.ring, TAKES.ring + 20] }, k = ACTS[act];
     const id = g.body('unit', folk, 'raid', [r, hh, r], [0, y, 0], act === 'go' ? 90 : 0, (t, a) => {
-      if (act === 'go' || act === 'crawl') { const v = act === 'crawl' ? .7 : folk === 'powderGoblin' ? 3.6 : folk === 'siegeGiant' ? 1.1 : folk === 'necromancer' ? 1 : 1.5; a[act === 'go' ? 0 : 2] += Math.max(0, t) * v - 3; if (act === 'crawl') a[8] = DOES.crawl; return; }
+      if (act === 'go' || act === 'crawl') { const v = act === 'crawl' ? .7 : folk === 'powderGoblin' ? 3.6 : folk === 'siegeGiant' ? 1.1 : folk === 'necromancer' ? 1 : 1.5; a[act === 'go' ? 0 : 2] += Math.max(0, t) * v - 3; if (act === 'crawl' && t > 0) a[8] = DOES.crawl; return; }
       if (act === 'die') return fall(1, 1.5, hh)(t, a); if (!k || t < 0) return;
       const n = Math.floor(t * HZ / k[1]), p = t * HZ % k[1];
       if (act === 'lift') { a[8] = p < TAKES.lift ? DOES.lift + clamp(p / TAKES.lift) : p < TAKES.lift + 25 ? DOES.hold : DOES.hurl + clamp((p - TAKES.lift - 25) / TAKES.hurl); return; }
-      if (act === 'climb') { a[1] += .4 + n * .5 + p / k[1] * .5; a[8] = DOES.rope + a[1] * .62 % 1 * .78; return; } if (act === 'over') { a[1] += 1.4; a[2] += p / k[1] * .5; a[8] = DOES.rope + .8 + .19 * p / k[1]; return; }
+      if (act === 'climb') { a[1] += .4 + n * .5 + p / k[1] * .5; a[8] = DOES.rope + a[1] * .62 % 1 * .78; return; } if (act === 'over') { // up the last of a rope and in over the edge of a wall, as irregulars.ts takes her there
+        const s = p / HZ, up = Math.min(EDGE + y + .03, EDGE + y - 1.5 + 1.1 * s), rise = EDGE + y + .03 - up, on = Math.max(0, s - 1.53 / 1.1) * .9; a[1] = up; a[2] = Math.min(1.2, .3 + on); a[8] = on >= .9 ? 0 : DOES.rope + (rise > 0 ? .8 + .099 * (1 - rise / 1.45) : .9 + .09 * Math.min(1, on / .9)); return;
+      }
       if (act === 'fuse' && n) { a[9] = 0; return fall(1, -1.5, hh)(t, a); }
       const T = act === 'strike' ? k[1] : TAKES[act as keyof typeof TAKES] ?? k[1]; a[8] = p < T ? k[0] + clamp(p / T) : 0;
     });
@@ -68,6 +72,7 @@ export function reinforceScene(g: Show, only: string) {
     const toss = (what: Shot['what'], t: number, to: [number, number, number], T: number) => g.shots.push({ id: g.shots.length + 1, by: id, side: 'raid', born: tickOf(t), end: tickOf(t + T), from: [0, 1.45, 0], vel: [to[0] / T, (to[1] - 1.45) / T + 4.9 * T, to[2] / T], acc: [0, -9.8, 0], fire: false, hit: null, what });
     if (act === 'cast') for (let i = 0; i < 5; i++) toss('hook', (k[1] * i + TAKES.cast * .55) / HZ, [0, 3, 1.4], .7); if (act === 'knife') for (let i = 0; i < 3; i++) toss('knife', (k[1] * i + TAKES.knife * .55) / HZ, [0, 1, 6], .4);
     if (act === 'climb') toss('hook', -1, [0, 6, .35], .7);
+    if (act === 'over') { const n = g.pieces.length; for (let j = 0; j < EDGE * 2; j++) for (let i = 0; i < 5; i++) g.put('stone', (i - 2) * .91, 1, 0, { y: .25 + j * .5 }); g.tie('mortar', g.pieces.slice(n).map(p => p.id)); toss('hook', -1, [0, EDGE, .85], .7); }
     if (act === 'lift') g.body('boulder', undefined, 'raid', [.42, .42, .42], [0, .42, 1.15], 0, (t, a) => { const u = Math.max(0, t * HZ) % k[1], p = Math.min(1, u / TAKES.lift), q = Math.max(0, u - TAKES.lift - 25) / TAKES.hurl, e = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); }, lap = e((p - .3) / .3), chest = e((p - .62) / .3), up = e(q / .42), out = e((q - .42) / .13), s = Math.max(0, q - .55) * TAKES.hurl / HZ; a[1] = .47 + .68 * lap + 1.2 * chest + 2.15 * up - .3 * out - 4.9 * s * s; a[2] = 1.05 + .1 * (1 - lap) - .15 * chest - .75 * up * (1 - out) + .55 * out + 9 * s; if (a[1] < .42) a[1] = .42; });
   }
   // The crossbowman: crossbow-drill shoots, winds and shoots again; -go carries his shield there and sets it down; -die falls behind it.

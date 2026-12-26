@@ -17,7 +17,7 @@ The 13 units are in the game: pikeman, griffin knight, relief cavalry, giant eag
 
 ## Without recorded clips of their own
 
-Griffin knight, sapper, bat swarm, powder goblin, necromancer and harpy still move on poses written by hand. The grappler's hook throw, her crawl and the way she gets up on to the top of a wall are written by hand too.
+Griffin knight, sapper, bat swarm, powder goblin, necromancer and harpy still move on poses written by hand. The grappler's crawl, the throw of her hook and the way she gets up on to the top of a wall come from her animated model (`node scripts/pack-grappler-moves.mjs <grappler-animated.glb>` writes `src/game/view/grappler-moves.ts`).
 
 ## Clips that came with the models and are not used
 

@@ -66,6 +66,7 @@ import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { poised, takesKnife } from './knifework.ts';
 import { gripOf, riseOf, ropeOver } from './rope.ts';
+import { threw } from './grapplePoses.ts';
 import { club, clubPose, inHands, takesClub } from './clubwork.ts';
 import { holdsAt } from './ropework.ts';
 import { StaffFall } from './staffFall.ts';
@@ -227,7 +228,7 @@ function vibration(age: number, frequency = .31, decay = 14) {
 const LIE = 720;
 /** Ticks walked again after a seek. */
 const REHEARSAL = 240;
-const LATELY = new Float32Array(POSE);
+const LATELY = new Float32Array(POSE), HAND = new THREE.Vector3(), HOOK = new THREE.Vector3();
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); holes = new HoleArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group); private wargs: WargDuels;
@@ -1224,13 +1225,18 @@ export class Painter {
       if (s.what === 'knife') { if (tick > s.end + 240 || tick - s.born > 900 || stuck && s.hit && r.bodies[ix.slot.get(s.hit) ?? -1]?.kind === 'unit') continue; Q.setFromAxisAngle(U.set(0, 1, 0), yaw).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? .25 : t * 26)); this.people.hurled('dagger', M.compose(V, Q, S.setScalar(1))); continue; }
       const next = ix.tossed.some(i => { const o = ix.shots.get(i)!; return o !== s && o.what === 'hook' && o.by === s.by && o.born > s.born && o.born <= tick; }); if (next || ix.unhooked.get(s.by)?.some(d => d > s.born && d <= tick)) continue;
       const slot = ix.slot.get(s.by), b = slot === undefined ? undefined : r.bodies[slot]; if (!b || stuck && b.died < tick - 180) continue;
+      // the battle throws it from the middle of her: it is drawn from where it left her, and the rope from her hand
+      const flies = !stuck && pose(r, b.slot, tick, frameAt(r, tick), this.cast); if (flies) {
+        const c = this.cast, feet = c[1] - b.dims[0] - b.dims[1], by = Math.max(0, 1 - t / .45); threw(Math.floor(c[8] + 1e-3) === ANIM.roof ? c[8] % 1 : 1, HAND, HOOK); HAND.applyAxisAngle(U.set(0, 1, 0), yaw).add(U.set(c[0], feet, c[2]));
+        V.addScaledVector(HOOK.applyAxisAngle(U.set(0, 1, 0), yaw).add(U.set(c[0] - s.from[0], feet - s.from[1], c[2] - s.from[2])), by * by);
+      }
       // caught by a claw over the edge, the shank hanging down outside; in the air it turns over once
       Q.setFromAxisAngle(U.set(0, 1, 0), yaw + Math.PI).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? -Math.PI / 2 - .25 : t * 9)); this.people.hurled('hook', M.compose(stuck ? V.addScaledVector(U.set(Math.sin(yaw), 0, Math.cos(yaw)), -.09).setY(V.y - .14) : V, Q, S.setScalar(1)));
       if (stuck) { // over the edge, and while somebody hangs on it, taut through their hands
         const c = tick < b.died && pose(r, b.slot, tick, frameAt(r, tick), this.cast) ? this.cast : undefined, held = c && Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9, g = gripOf(r, s); let on = false;
         for (const [out, h, left] of ropeOver(V.y, g.deep, s.from[1] - 1.45, held ? c[1] : undefined, held ? holdsAt(riseOf(s, c[1]) / .96) : undefined, this.s.time)) { U.set(V.x + g.x * out - g.z * left, h, V.z + g.z * out + g.x * left); if (on) this.people.line(Z, U); Z.copy(U); on = true; } continue;
       }
-      if (pose(r, b.slot, tick, frameAt(r, tick), this.cast)) { U.set(this.cast[0], this.cast[1] + .55, this.cast[2]); Z.copy(U).lerp(V, .5); Z.y -= .25; this.people.line(U, Z); this.people.line(Z, V); }
+      if (flies) { Z.copy(HAND).lerp(V, .5); Z.y -= Math.min(.25, .12 * HAND.distanceTo(V)); this.people.line(HAND, Z); this.people.line(Z, V); }
     }
   }
   private cast = new Float32Array(POSE); private geared = false;

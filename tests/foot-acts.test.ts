@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
-import { GL, GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { GL, GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk, OR, OL, UR, UL } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { TOUCHES, astraddle, thrower, underStone } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
@@ -233,8 +233,11 @@ test('the necromancer\'s boots lie on the ground as he goes over: they neither s
 test('over the edge the grappler brings knees and shins up outside the stone, and lets go of it only when she stands on it with both boots', () => {
   let worst = 0, when = '', slip = 0; for (const near of [.286, .35, .26]) for (let t = 0; t < 89; t++) {
     const edge = Math.max(0, .85 - t * .0182), up = Math.max(0, (t - 47) / 42), face = near - .61 * up; Object.assign(thrower, { rise: edge * .96, face }); act('stealthGrappler', ANIM.work, .9 + .09 * up); const feet: number[] = [];
-    for (const [side, hip, knee] of [['right', J[RH], J[RK]], ['left', J[LH], J[LK]]] as const) { let y = hips() - edge, z = J[OZ] - face; const thick = (r: number) => { const off = z > 0 ? y : y > 0 ? Math.hypot(y, z) : -z; if (r - off > worst) { worst = r - off; when = `${side} at ${t}, ${z.toFixed(2)} in, ${y.toFixed(2)} up`; } };
-      for (let i = 0; i < 10; i++) { y -= .041 * Math.cos(hip); z -= .041 * Math.sin(hip); thick(.06); } for (let i = 0; i < 10; i++) { y -= .0333 * Math.cos(hip + knee); z -= .0333 * Math.sin(hip + knee); if (i < 8) thick(.05); } feet.push(y - .067, z); }
+    for (const [side, x, hip, turn, out, knee] of [['right', -1, J[RH], J[UR], J[OR], J[RK]], ['left', 1, J[LH], J[UL], J[OL], J[LK]]] as const) {
+      const thigh = joint(new Matrix4(), new Matrix4(), J[OX] + x * .105, hips() + .01, J[OZ], hip, turn, x * .05 + out), shin = joint(new Matrix4(), thigh, 0, -.41, 0, knee), p = new Vector3();
+      const thick = (m: Matrix4, down: number, r: number) => { p.set(0, -down, 0).applyMatrix4(m); const y = p.y - edge, z = p.z - face, off = z > 0 ? y : y > 0 ? Math.hypot(y, z) : -z; if (r - off > worst) { worst = r - off; when = `${side} at ${t}, ${z.toFixed(2)} in, ${y.toFixed(2)} up`; } };
+      for (let i = 1; i <= 10; i++) thick(thigh, i * .041, .06); for (let i = 1; i <= 8; i++) thick(shin, i * .0333, .05); p.set(0, -.333, 0).applyMatrix4(shin); feet.push(p.y - edge - .067, p.z - face);
+    }
     if (t < 58) for (const right of [true, false]) { const h = hand(right); slip = Math.max(slip, Math.abs(h.y - edge - .07) - .04, -(h.z - face - .06)); }
     if (t > 60) for (const [y, z] of [feet.slice(0, 2), feet.slice(2)]) assert.ok(Math.abs(y - .04) < .02 && z > .07 && z < .35, `a boot ${z.toFixed(2)} in and ${y.toFixed(2)} up at ${t}`);
   } Object.assign(thrower, { rise: undefined, face: undefined }); assert.ok(worst < .03, `${worst.toFixed(2)} of a leg in the stone: ${when}`); assert.ok(slip < .03, `a palm is ${slip.toFixed(2)} off the stone`);
