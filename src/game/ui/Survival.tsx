@@ -7,6 +7,7 @@ import { CALLS, brokenCount, heal as healed, healCost, rebuild, lodging, preview
 import { Company, Scouts } from './Promotions.tsx';
 import { RAIDERS } from '../story.ts';
 import { useGame } from '../store.ts';
+import { AgainButtons } from './Again.tsx';
 import { usePick, useScenario } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
 import {TrapResets} from './TrapResets.tsx';
@@ -26,6 +27,7 @@ export function Between() {
   return (
     <>
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
+      {sv.practice && <p className="warm">Practice. This siege does not count for your best.</p>}
       {gained && <p className="warm"><Icon n={gained[0]} size={22}/> Now available · {unlockName(gained[0])}</p>}
       <details className="wave-path">
         <summary>{nextTool?'After wave '+nextTool[1]+' · '+unlockName(nextTool[0]):'All equipment unlocked'}</summary>
@@ -56,7 +58,7 @@ export function Between() {
       <div className="chores">{(Object.keys(CALLS) as Call[]).filter(k => sv.wave >= CALLS[k].from || sv.calls?.[k]).map(k => { const had = !!sv.calls?.[k], { name, price } = CALLS[k];
         return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><Icon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>
       <Coming s={s} />
-      <p className="dim">Score {Math.round(sv.score)}. {sv.won ? 'The siege is won. Every wave from here counts for your best.' : sv.wave === LAST_WAVE ? 'This is the last wave.' : `${LAST_WAVE - sv.wave + 1} waves to go.`}</p>
+      <p className="dim">Score {Math.round(sv.score)}. {sv.won ? `The siege is won.${sv.practice ? '' : ' Every wave from here counts for your best.'}` : sv.wave === LAST_WAVE ? 'This is the last wave.' : `${LAST_WAVE - sv.wave + 1} waves to go.`}</p>
     </>
   );
 }
@@ -68,8 +70,9 @@ export function Ending() {
       <ResultBell won={ending === 'won'} /><h2>{ending === 'won' ? 'The last bell still rings' : 'The bell is lost'}</h2>
       <p>{ending === 'won' ? 'Fifteen waves broke on your walls. The raiders have gone home, and the yard is yours.' : `${held ? `Your castle held ${s1(held, 'wave')}.` : 'The first wave broke through.'} Look at what gave way, then build a better one.`}</p>
       <p>Wave {sv.history.at(-1)?.wave} ammo cost · <b className="num">{s1(sv.ammoSpent ?? 0, 'credit')}</b></p>
+      {sv.practice && <p className="dim">Practice. This siege does not count for your best.</p>}
       <dl><div><dt>Score</dt><dd className="num">{Math.round(sv.score)}</dd></div><div><dt>Raiders down</dt><dd className="num">{down}</dd></div><div><dt>Engines wrecked</dt><dd className="num">{wrecked}</dd></div><div><dt>Best</dt><dd className="num">{best?.score ?? 0}</dd></div></dl>
-      <div className="row2">{ending === 'won' ? <><button type="button" className="go" autoFocus onClick={build}>Keep going</button><button type="button" className="btn" onClick={() => set({ ending: null })}>Watch the last wave</button></> : <><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><button type="button" className="btn" onClick={() => { build(); useGame.setState({ screen: 'survival' }); }}>New siege</button></>}</div>
+      <div className="row2">{ending === 'won' ? <><button type="button" className="go" autoFocus onClick={build}>Keep going</button><button type="button" className="btn" onClick={() => set({ ending: null })}>Watch the last wave</button></> : <><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><AgainButtons mode="survival" seed={sv.seed} /><button type="button" className="btn" onClick={() => { build(); useGame.setState({ screen: 'survival' }); }}>New siege</button></>}</div>
     </div></div>
   );
 }

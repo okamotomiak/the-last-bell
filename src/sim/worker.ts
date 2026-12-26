@@ -26,7 +26,7 @@ export type Batch = Out & {
   live?: Survey;
   heard?: number;
 };
-export type FromWorker = Batch | { t: 'saved'; village: Village; blueprint: Blueprint } | { t: 'error'; run: number; message: string };
+export type FromWorker = Batch | { t: 'saved'; village: Village; blueprint: Blueprint; /** as it stood when a raid set out, to try again from there */ dawn?: true } | { t: 'error'; run: number; message: string };
 
 const ready = RAPIER.init();
 let sim: Simulation | null = null,
@@ -44,7 +44,7 @@ function pump() {
   try {
     const t0 = performance.now(),
       from = sim.tick;
-    while (!sim.ended && sim.tick < target && performance.now() - t0 < 12) sim.step();
+    while (!sim.ended && sim.tick < target && performance.now() - t0 < 12) { if (sim.realm?.dawn()) keep(true); sim.step(); }
     // Review stops requesting ticks. Finish the post-battle physics in normal
     // time slices and deliver the verdict together with the surviving yard.
     const settling = sim.s.id === 'survival' && !sim.ended ? sim.result : null;
@@ -85,10 +85,10 @@ function pump() {
   }
 }
 let kept = 0;
-function keep() {
+function keep(dawn?: true) {
   if (!sim?.realm || sim.result) return;
   kept = sim.tick;
-  post({ t: 'saved', village: sim.realm.save(), blueprint: { ...sim.bp, ...sim.survey() } });
+  post({ t: 'saved', village: sim.realm.save(), blueprint: { ...sim.bp, ...sim.survey() }, ...(dawn && { dawn }) });
 }
 self.onmessage = async (e: MessageEvent<ToWorker>) => {
   const m = e.data;

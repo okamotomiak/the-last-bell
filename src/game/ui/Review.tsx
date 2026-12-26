@@ -15,6 +15,7 @@ import { cost, isBow, isTrap, isKind, label, pieceLabel, type EngineType, type U
 import { fellShort } from '../../sim/goals.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
 import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
+import { AgainButtons } from './Again.tsx';
 import { again, jump, saveFilm, shoot } from '../actions.ts';
 import { Highlights } from './Camera.tsx';
 import { canFilm } from '../share.ts';
@@ -270,7 +271,7 @@ export function Review() {
       <header><div aria-live="polite"><h2 className={won ? 'good' : 'bad'}>{title}</h2><p className="dim">{won ? (m === 'challenge' ? `You held with ${paid} credits.` : r.scenario.objective ? `${r.result!.reason === title ? 'You held it' : r.result!.reason}, after ${clock(clockAt(r.result!.tick))}.` : `The siege ran its full ${r.scenario.duration} seconds.`) : `${r.result?.reason ?? 'Stopped'}, after ${clock(clockAt(r.result?.tick ?? 0))}.`}</p></div><B n="close" label="Hide this panel" go={() => set({ panel: false })} /></header>
       <Seg<Tab> label="Review" value={tab} of={[['why', 'Why'], ['events', 'Events'], ['minds', 'Raiders'], ['runs', 'Runs']]} go={setTab} />
       <div ref={body} className="scroll body">{tab === 'why' ? <Why r={r} /> : tab === 'events' ? <Events r={r} /> : tab === 'minds' ? <Minds r={r} /> : <Runs r={r} />}</div>
-      <footer>{won && r.scenario.convoy?<><button type="button" className="go" onClick={()=>toRoad(true)}>Continue story</button><button type="button" className="btn" onClick={build}>Rebuild <Kbd k="rebuild" /></button></>:won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" onClick={build}>Rebuild <Kbd k="rebuild" /></button></> : <><button type="button" className="go" onClick={build}>{m === 'long' || (m === 'survival' && sv?.over) ? 'New siege' : m === 'survival' ? 'To the yard' : 'Rebuild'} <Kbd k="rebuild" /></button>{m !== 'survival' && m !== 'long' && <button type="button" className="btn" data-again onClick={again}>Try again <Kbd k="again" /></button>}</>}</footer>
+      <footer>{won && r.scenario.convoy?<><button type="button" className="go" onClick={()=>toRoad(true)}>Continue story</button><button type="button" className="btn" onClick={build}>Rebuild <Kbd k="rebuild" /></button></>:won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" onClick={build}>Rebuild <Kbd k="rebuild" /></button></> : <><button type="button" className="go" onClick={build}>{m === 'long' || (m === 'survival' && sv?.over) ? 'New siege' : m === 'survival' ? 'To the yard' : 'Rebuild'} <Kbd k="rebuild" /></button>{m === 'long' ? <AgainButtons mode="long" seed={r.scenario.seed} /> : m === 'survival' && <AgainButtons mode="survival" seed={sv?.seed} over={!!sv?.over} />}{m !== 'survival' && m !== 'long' && <button type="button" className="btn" data-again onClick={again}>Try again <Kbd k="again" /></button>}</>}</footer>
     </aside>
   );
 }
