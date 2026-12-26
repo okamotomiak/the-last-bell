@@ -42,22 +42,35 @@ test('he sinks out of the saddle and strikes with shoulder and hip, his bow fall
     if (at !== 330) continue; for (let t = at + 90; t < at + 138; t++) see(t); const rig = (painter.mounts as unknown as { packs: Map<string, { rig: { reach: Float32Array } }> }).packs.get('bayHorse')!.rig, off = Math.max(...Array.from(rig.reach, Math.abs)); assert.ok(off < .1, `a hoof stands ${off.toFixed(2)} m off, ${horse}`);
   }
 });
+/** A relief knight's first charge at a footman who stands to one side by x, in a battle where the lance breaks, or where it does not. */
+function joust(x: number, lance: 'broke' | 'whole' = 'broke', ticks = 260) {
+  for (let seed = 1; ; seed++) {
+    const plan = D('timber', []); plan.seed = seed; plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
+    for (let i = 0; i < 100; i++) s.step(); const foe = us.recruit('footman', x, 4); foe.hp = foe.maxHp = 50; foe.nerve = Infinity; const u = us.summon('reliefCavalry', 0, 0, -3, 0) as { id: string }; for (let i = 0; i < ticks; i++) s.step();
+    const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording, hit = r.events.find(e => e.type === 'slam' && e.id === u.id)!; s.free(); if (hit.lance === lance) return { r, u, hit }; assert.ok(seed < 30);
+  }
+}
 /** Where everything of one shape was put when this tick was painted. */
 type Put = { put(s: string, m: Matrix4, ...rest: unknown[]): void };
 test('the lance is on the chest of the man it hits, goes, and only then is the sword drawn from the hip', async () => {
-  const plan = D('timber', []); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
-  for (let i = 0; i < 100; i++) s.step(); const foe = us.recruit('footman', 0, 4); foe.hp = foe.maxHp = 50; const u = us.summon('reliefCavalry', 0, 0, -3, 0) as { id: string }; for (let i = 0; i < 260; i++) s.step();
-  const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording, hit = r.events.find(e => e.type === 'slam' && e.id === u.id)!, slot = r.bodies.find(b => b?.id === hit.other)!.slot, { see, painter } = await watch(r, u.id), a = new Float32Array(16), people = painter.people as unknown as Put, put = people.put; let at: Record<string, Matrix4> = {}; horses(painter);
+  const { r, u, hit } = joust(0), slot = r.bodies.find(b => b?.id === hit.other)!.slot, { see, painter } = await watch(r, u.id), a = new Float32Array(16), people = painter.people as unknown as Put, put = people.put; let at: Record<string, Matrix4> = {}; horses(painter);
   people.put = function (n, m, ...rest) { at[n] = m.clone(); put.call(this, n, m, ...rest); }; const look = (t: number) => { at = {}; return see(t)!; }; let guard = 0; for (let t = hit.tick - 60; t < hit.tick - 1; t++) { const d = look(t); if (t > hit.tick - 40) guard = Math.max(guard, new Vector3().setFromMatrixPosition(at.lance).distanceTo(d.hands[0])); } assert.ok(guard < .2, `the guard slides ${guard.toFixed(2)} m from his hand`);
   look(hit.tick - 1); pose(r, slot, hit.tick - 1, frameAt(r, hit.tick - 1), a); const point = new Vector3(0, 0, 2.6).applyMatrix4(at.lance), off = Math.hypot(point.x - a[0], point.y - a[1] - .25, point.z - a[2]); assert.ok(off < .4, `the point is ${off.toFixed(2)} m from his chest`);
   for (let t = hit.tick; t < hit.tick + 6; t++) look(t); let d = look(hit.tick + 6); assert.ok(!at.lance && at.lanceButt, 'it broke'); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hips) < .4, 'the sword is still at his hip');
   let laid = 9; for (let t = hit.tick + 7; t < hit.tick + 48; t++) { d = look(t); laid = Math.min(laid, Math.atan2(d.head.z - d.hips.z, d.head.y - d.hips.y) * 57.3 * Math.sign(d.head.y)); } assert.ok(laid > -20, `the shock lays him ${(-laid).toFixed(0)} degrees back`); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hands[0]) < .15, 'and then in his hand');
 });
+test('a lance that holds stays in his hand for the next charge, and stands at his stirrup while he uses the sword', async () => {
+  const { r, u, hit } = joust(0, 'whole', 1500), { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let at: Record<string, Matrix4> = {}; horses(painter);
+  people.put = function (n, m, ...rest) { at[n] = m.clone(); put.call(this, n, m, ...rest); }; const look = (t: number) => { at = {}; return see(t)!; }, body = r.bodies.find(b => b?.id === u.id)!; const spot = new Vector3(), was = new Vector3();
+  const broke = r.events.find(e => e.type === 'slam' && e.id === u.id && e.lance === 'broke')?.tick ?? 1500, a = new Float32Array(16); let fought = 0, most = 0, stood = 0;
+  for (let t = hit.tick - 30; t < Math.min(broke, 1500) - 1; t++) { const d = look(t), rest = lanceOf(r, body, t).rest; pose(r, body.slot, t, frameAt(r, t), a); const code = Math.floor(a[8] + .001); if (code === ANIM.down || code === ANIM.move) break;
+    assert.ok(at.lance && !at.lanceButt && !at.lanceHead, `no lance ${t - hit.tick} ticks after the blow`); spot.setFromMatrixPosition(at.lance).sub(d.hips); if (t > hit.tick - 30) most = Math.max(most, spot.distanceTo(was)); was.copy(spot);
+    if (rest > .99) { fought++; const up = new Vector3().setFromMatrixColumn(at.lance, 2).normalize().y; stood += +(up > .9); assert.ok(new Vector3().setFromMatrixPosition(at.sword).distanceTo(d.hands[0]) < .2, 'the sword is in his hand'); } }
+  assert.ok(most < .35, `it jumps ${most.toFixed(2)} m in a tick`); assert.ok(fought > 20 && stood === fought, `${stood} of ${fought} ticks upright`);
+});
 test('the couched lance lies outside his shoulder, whichever side the man stands on', async () => {
   for (const x of [-1, 1]) {
-    const plan = D('timber', []); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
-    for (let i = 0; i < 100; i++) s.step(); const foe = us.recruit('footman', x, 4); foe.hp = foe.maxHp = 50; const u = us.summon('reliefCavalry', 0, 0, -3, 0) as { id: string }; for (let i = 0; i < 260; i++) s.step();
-    const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording, hit = r.events.find(e => e.type === 'slam' && e.id === u.id)!, { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let shaft = new Matrix4(), least = 9; horses(painter);
+    const { r, u, hit } = joust(x), { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let shaft = new Matrix4(), least = 9; horses(painter);
     people.put = function (n, m, ...rest) { if (n === 'lance') shaft = m.clone(); put.call(this, n, m, ...rest); };
     for (let t = hit.tick - 60; t < hit.tick; t++) { const d = see(t); if (!d) continue; const way = new Vector3().setFromMatrixColumn(shaft, 2).normalize(), off = d.arms[0].clone().sub(new Vector3().setFromMatrixPosition(shaft)); if (t > hit.tick - 40) least = Math.min(least, off.addScaledVector(way, -off.dot(way)).length()); }
     for (let t = hit.tick - 60; t < hit.tick; t++) assert.ok(lanceOf(r, r.bodies.find(b => b?.id === u.id)!, t).bend < .08, 'the shaft is ash, not rubber');
@@ -109,9 +122,7 @@ test('at a gallop he keeps his seat whatever the horse does under him, and nocks
 });
 test('the broken lance leaves his hand from where and how he held it, and the other hand stays down at the reins', async () => {
   for (const x of [-1.5, 1.5]) {
-    const plan = D('timber', []); plan.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -5, yaw: 0 }]; const sc = yard([], { duration: 400, units: ['guard'] }), s = new Simulation(RAPIER, plan, sc), us = s.units;
-    for (let i = 0; i < 100; i++) s.step(); const foe = us.recruit('footman', x, 4); foe.hp = foe.maxHp = 50; const u = us.summon('reliefCavalry', 0, 0, -3, 0) as { id: string }; for (let i = 0; i < 260; i++) s.step();
-    const r = Object.assign(newRecording(1, plan, sc), s.drain()) as Recording, hit = r.events.find(e => e.type === 'slam' && e.id === u.id)!, { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let butt = new Matrix4(), high = 0; horses(painter);
+    const { r, u, hit } = joust(x), { see, painter } = await watch(r, u.id), people = painter.people as unknown as Put, put = people.put; let butt = new Matrix4(), high = 0; horses(painter);
     people.put = function (n, m, ...rest) { if (n === 'lanceButt' && new Vector3().setFromMatrixScale(m).z > .6) butt = m.clone(); put.call(this, n, m, ...rest); };
     for (let t = hit.tick - 40; t < hit.tick + STUB; t++) see(t); const was = butt; see(hit.tick + STUB); const far = new Vector3().setFromMatrixPosition(was).distanceTo(new Vector3().setFromMatrixPosition(butt)), turned = new Vector3().setFromMatrixColumn(was, 2).angleTo(new Vector3().setFromMatrixColumn(butt, 2));
     assert.ok(was !== butt && far < .2 && turned < .25, `it is ${far.toFixed(2)} m and ${turned.toFixed(2)} from where he held it a tick before`);

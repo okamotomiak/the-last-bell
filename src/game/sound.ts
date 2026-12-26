@@ -231,7 +231,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'mine': switch (e.hole!.step) { case 'stroke': return ['dig', .55]; case 'fill': return ['dig', .4, .8]; case 'under': return ['scuff', .5, .8]; case 'lit': return ['ignite', .4, .8]; case 'fall': return ['collapse', 1, .8]; case 'crushed': return ['collapse', .8, 1.1]; case 'filled': return ['thud', .5, .7]; default: return null; }
     case 'bellow': return ['roar', 1, .5];
     case 'kneel': return ['creak', .5, .7];
-    case 'slam': if (type === 'reliefCavalry') return ['snap', .9, .75]; if (type === 'wyvern') return ['topple', .75, 1.25];
+    case 'slam': if (type === 'reliefCavalry') return e.lance === 'whole' ? ['thud', .9, 1.1] : e.lance === 'gone' ? ['thud', .7, 1.3] : ['snap', .9, .75]; if (type === 'wyvern') return ['topple', .75, 1.25];
       if (type === 'dornak') return (e.power ?? 1) < .5 ? ['whoosh', .9, .5] : e.power! < .7 ? ['ram', 1, .7] : ['thud', 1.1, .5];
       return (e.power ?? 1) < .5 ? ['golem-step', .9, .85] : ['golem-slam', 1, e.power === 1 ? 1 : .8];
     case 'climb': return type === 'giantEagle' ? ['eagle', .8] : type === 'harpy' ? ['screech', .6, 1.15] : null;

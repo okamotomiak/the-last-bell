@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stage, TOWER } from './reinforce.lab.ts';
 import { D, stones } from './people.lab.ts';
-import { RELIEF } from '../src/sim/saddle.ts';
+import { CHARGE, RELIEF } from '../src/sim/saddle.ts';
 import type { Blueprint, UnitKind } from '../src/sim/model.ts';
-import { HZ } from '../src/sim/tune.ts';
+import { HZ, type SimEvent } from '../src/sim/tune.ts';
 
 test('a horse archer circles in the open and shoots while the horse keeps its line', () => {
   const g = stage(null, [['guard', 0, 0]]); try {
@@ -25,11 +25,35 @@ test('losing the rider sends the horse away, and losing the horse puts the rider
 });
 
 const HORN = { type: 'summon', who: 'horn' } as const;
-test('one horn brings six knights, one charge each, who stay and fight; more blowing brings nobody', () => {
+test('one horn brings six knights, who charge again and again; more blowing brings nobody', () => {
   const g = stage(null, [['guard', 0, -5]], { calls: { horn: 1 } }); try {
-    const foes = Array.from({ length: 10 }, (_, i) => g.us.recruit('footman', (i % 5) - 2, 5 + (i > 4 ? 1.2 : 0))); for (const f of foes) f.hp = f.maxHp = 12; for (let i = 0; i < 5; i++) g.s.command(HORN); const came = new Set<string>(); let near = 9;
-    g.step(26 * HZ, () => { const c = g.of('reliefCavalry'); for (const u of c) came.add(u.id); if (c.length === 6) for (const a of c) for (const b of c) if (a !== b && a.mem.ride && b.mem.ride && !a.mem.spent && !b.mem.spent) near = Math.min(near, Math.hypot(a.x - b.x, a.z - b.z)); return false; });
-    assert.equal(came.size, RELIEF.knights, g.told()); const lances = new Map<string, number>(); for (const e of g.log) if (/drove a lance home/.test(e.observed)) lances.set(e.id, (lances.get(e.id) ?? 0) + 1); assert.ok(lances.size >= 3, `${lances.size} hits`); assert.ok([...lances.values()].every(n => n === 1)); assert.ok(g.log.some(e => e.type === 'hurt' && /Struck by Relief/.test(e.inferred ?? '')), 'close fighting after the charge');
+    g.us.home[0].hp = 900; const foes = Array.from({ length: 10 }, (_, i) => g.us.recruit('footman', (i % 5) - 2, 5 + (i > 4 ? 1.2 : 0))); for (const f of foes) { f.hp = f.maxHp = 60; f.nerve = Infinity; f.pace = .1; } for (let i = 0; i < 5; i++) g.s.command(HORN); const came = new Set<string>();
+    g.step(45 * HZ, () => { for (const u of g.of('reliefCavalry')) came.add(u.id); return false; });
+    assert.equal(came.size, RELIEF.knights, g.told()); const runs = new Map<string, SimEvent[]>(); for (const e of g.log) if (e.type === 'slam' && e.lance) runs.set(e.id, [...runs.get(e.id) ?? [], e]); const all = [...runs.values()]; assert.ok(all.length >= 4 && all.filter(l => l.length > 1).length >= 3, `${all.map(l => l.length)} charges`);
+    for (const l of all) { for (let i = 1; i < l.length; i++) assert.ok(l[i].tick - l[i - 1].tick > 5 * HZ, `${l[i].tick - l[i - 1].tick} ticks apart`); const broke = l.findIndex(e => e.lance === 'broke'); assert.ok(l.every((e, i) => e.lance === (broke < 0 || i < broke ? 'whole' : i === broke ? 'broke' : 'gone')), l.map(e => e.lance).join()); }
+  } finally { g.free(); }
+});
+test('two lances in five break on the man they hit', () => {
+  let broke = 0, n = 0; for (let k = 0; k < 14; k++) { const g = stage(null, [['guard', 0, -7]], { calls: { horn: 1 } }); g.s.bp.seed = 40 + k; try { for (let i = 0; i < 12; i++) g.us.recruit('footman', (i % 6) * 1.2 - 3, 3 + Math.floor(i / 6)); g.s.command(HORN); g.step(6 * HZ); for (const e of g.log) if (e.type === 'slam' && (e.lance === 'broke' || e.lance === 'whole')) { n++; broke += +(e.lance === 'broke'); } } finally { g.free(); } }
+  console.log(`# ${broke} of ${n}`); assert.equal(CHARGE.breaks, .4); assert.ok(n > 40 && Math.abs(broke / n - .4) < .16, `${broke} of ${n}`);
+});
+test('a knight with people all round him fights where he is, and rides out as soon as there is a gap', () => {
+  const g = stage(null, [['guard', 0, -8]]); try {
+    const u = g.us.summon('reliefCavalry', 0, 0, 3, 0), ring = Array.from({ length: 9 }, (_, i) => g.us.recruit('footman', Math.sin(i * .698) * 1.45, 3 + Math.cos(i * .698) * 1.45)); u.nerve = Infinity; u.hp = u.maxHp = 90; const m = g.us.find(u.mem.ride as string)!; m.hp = m.maxHp = 90; for (const f of ring) { f.hp = f.maxHp = 90; f.nerve = Infinity; }
+    const at = ring.map(f => [f.x, f.z]), pin = () => ring.forEach((f, i) => { if (!f.b.gone) { const p = f.b.rb.translation(); f.b.rb.setTranslation({ x: at[i][0], y: p.y, z: at[i][1] }, true); f.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); } }); let struck = 0; g.step(6 * HZ, () => { pin(); struck += +/Fighting/.test(u.reason); return false; });
+    assert.equal(u.mem.leg, 'press', g.told()); assert.ok(struck > 60, `${struck} ticks of fighting`); assert.ok(Math.hypot(u.x, u.z - 3) < 1.2); for (const f of ring.slice(0, 5)) g.s.remove(f.b); at.length = 0; for (const f of ring) at.push([f.x, f.z]);
+    assert.ok(g.step(4 * HZ, () => { pin(); return Math.hypot(u.x, u.z - 3) > 4; }), g.told()); assert.ok(g.step(14 * HZ, () => { pin(); return g.log.some(e => e.type === 'slam' && e.id === u.id); }), `no charge after he got out\n${g.told()}`);
+  } finally { g.free(); }
+});
+test('they go and look for raiders wherever they are, and stop one at the bell before anything else', () => {
+  const g = stage(null, [['guard', 0, -8]]), k = stage(null, [['guard', 6, 6]]); try {
+    const u = g.us.summon('reliefCavalry', -8, 0, 0, 90); u.nerve = Infinity; const f = g.us.recruit('bowman', 7, 9); f.nerve = Infinity; f.pace = 0; f.hp = f.maxHp = 30; assert.ok(g.step(12 * HZ, () => g.log.some(e => e.type === 'slam' && e.other === f.id)), g.told());
+    const v = k.us.summon('reliefCavalry', 2, 0, 0, 0), B = k.s.s.bell, crowd = [0, 1, 2].map(i => k.us.recruit('footman', i - 1, 9)), thief = k.us.recruit('footman', B[0] + .5, B[2] + 1); for (const o of [...crowd, thief]) { o.nerve = Infinity; o.hp = o.maxHp = 40; } k.step(6 * HZ); assert.ok(Math.hypot(v.x - B[0], v.z - B[2]) < 4.5, k.told()); assert.ok(k.log.some(e => e.type === 'hurt' && e.id === thief.id), 'nobody touched him');
+  } finally { g.free(); k.free(); }
+});
+test('a relief knight who lost the horse goes after the raiders on foot', () => {
+  const g = stage(null, [['guard', 0, -8]]); try {
+    const u = g.us.summon('reliefCavalry', -6, 0, 0, 0), f = g.us.recruit('footman', 5, 8); u.hp = u.maxHp = 40; f.nerve = Infinity; f.hp = f.maxHp = 40; f.pace = .05; g.step(5); g.us.hurt(g.us.find(u.mem.ride as string)!, 99, 'x', 'Test', 'arrow'); assert.ok(g.step(25 * HZ, () => !u.mem.ride && Math.hypot(u.x - f.x, u.z - f.z) < 1.4), g.told());
   } finally { g.free(); }
 });
 test('they come at a gallop from beyond the map, behind the raiders, and one lance throws more than one man', () => {

@@ -247,7 +247,7 @@ export function sit(type: string, code: number, p: number, a: Astride, time: num
     if (a.aim) { const high = clamp(a.aim.up, -.5 * seg(Math.abs(turn), .35, 1.15) /* its own neck is in the way */, .7) * on; J[GP] -= high; J[GY] += .3 * Math.sin(high); J[TP] -= .45 * high * c; J[TR] += .45 * high * s; J[HP] -= .4 * high; } }
   if (shoot || strike) return;
   if (a.spear) { wields(a.spear, post, a.run, a.rise); arm(false, .62 + .14 * post, .95 - .1 * post, .06); return; }
-  if (a.lance?.held) { const u = code === ANIM.wall ? clamp(p / .8, 0, 1) * FAST : 0, i = Math.min(Math.floor(u), FAST - 1), low = seg(u / FAST, 0, .85); J[TP] += .24 * low; grip(-.34 - .03 * low, 1.1 - .05 * low + .012 * post, .22 + .08 * low, -(1.42 - .2 * a.run) * mix(LOWER[i], LOWER[i + 1], u - i) - .06 * post * (1 - .6 * low), .02 - .12 * low, 0, 1, 0); levels(a.lance, low); arm(false, .72, .8, .05); return; }
+  if (a.lance?.held) { const u = code === ANIM.wall ? clamp(p / .8, 0, 1) * FAST : 0, i = Math.min(Math.floor(u), FAST - 1), low = seg(u / FAST, 0, .85); J[TP] += .24 * low; grip(-.34 - .03 * low, 1.1 - .05 * low + .012 * post, .22 + .08 * low, -(1.42 - .2 * a.run) * mix(LOWER[i], LOWER[i + 1], u - i) - .06 * post * (1 - .6 * low), .02 - .12 * low, 0, 1, 0); levels(a.lance, low); arm(false, .72, .8, .05); rocked(a.lance); return; }
   // the reins in the left hand, low over the withers
   arm(false, .62 + .14 * post, .95 - .1 * post, .06); if (bow) arm(true, .04 + .05 * post, .22, .3); else arm(true, .15 + .06 * post + .5 * a.rise, .75 + .2 * a.rise, .28 - .2 * a.rise); if (a.lance) rocked(a.lance);
 }
