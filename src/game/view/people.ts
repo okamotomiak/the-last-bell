@@ -1415,7 +1415,7 @@ const aloof = (type: string, code: number, p: number) => type === 'stealthGrappl
     After a blow that went home the weight comes back over about a third of a second. */
 const keen = (code: number, p: number, d: Duel) => (d.enters ?? 1) < 1 ? 13 : (p = d.after ?? p, 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + (d.cut ? 60 * (1 - seg(d.since!, 9, 21)) : 0) + 60 * stumbles(d) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' && !d.paw ? 0 : 1 - (d.hurt ?? 0)) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0));
 /** How much of the recorded swing somebody's arm has: the dead each their own share, and the giant's and the grappler's go as reinforcePoses.ts has them. */
-const recorded = (type: string, seed: number, r: boolean) => type === 'zombie' ? .1 + .5 * (seed * (r ? 311 : 173) % 1) : type === 'siegeGiant' || type === 'stealthGrappler' ? .1 : 1;
+const recorded = (type: string, seed: number, r: boolean) => type === 'zombie' ? .6 + .4 * (seed * (r ? 311 : 173) % 1) : type === 'siegeGiant' || type === 'stealthGrappler' ? .1 : 1;
 /** The siege giant gives at the knees under his own weight as each foot takes it, a hand or so and up again, and the goblin a little under its keg. */
 const sinks = (type: string, low: number, phase: number, weight: number) => { if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .1 : .15) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
 /** The same for everybody who does not fence. The giant's hand is where its blow lands, and all that weight takes its time to come back. */
@@ -1985,6 +1985,7 @@ export class PeopleArt {
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string, cutting = false, rail?: RailPose, fate?: Fate, grip?: ReturnType<typeof import('./bearPose.ts').struggle>) {
     const brawl = this.brawl; if (type === 'siegeGiant' || brawl) duel = undefined; // he does not fence: his blows are his own
+    if (type === 'zombie' && tick) time = tick / 60; // by the clock of the battle, so that a jump shows it as it was
     this.tick = tick; const m = fate?.maul, apart = !!fate && tick >= fate.tick;
     if (m?.dog && fate) { const pull = 0.24 * ease((tick - m.from) / TUG), side = apart ? 0 : 0.11 * worry(fate, tick); feet = TUGGED.makeTranslation(Math.sin(m.toward) * pull + Math.cos(m.toward) * side, 0, Math.cos(m.toward) * pull - Math.sin(m.toward) * side).multiply(feet); }
     // Seconds since the last picture of this person, by the clock of the battle where there is one, so that neither the

@@ -1,0 +1,65 @@
+// How one of the dead stands, claws, is struck and drops, played from the animated zombie (zombie-data.ts). How it walks and runs is in
+// gait.ts. Everything follows from who it is, the tick and what the battle has recorded, so a jump in the replay shows the same.
+import { CLAWS, DROPS, KNOCKED, SITS, SWAYS } from './zombie-data.ts';
+import { HP, HW, J, LA, LH, LK, OX, OZ, RA, RH, RK, TP, TY } from './people.ts';
+
+type Rows = readonly (readonly number[])[];
+const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+/** The columns in slots of people.ts, written out since that file loads this one first: TP TY TR HP HW, right arm RX RY RZ RE, left arm, RH RK LH LK, OX OZ, HY. */
+const SLOTS = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44, 0], ARMS = 5, LEGS = 13, HIPS = 17;
+/** In a mirror the other side does it: which column each one is taken from, and which change their sign. */
+const OTHER = SLOTS.map((_, c) => c < ARMS || c >= HIPS ? c : c < LEGS ? (c < 9 ? c + 4 : c - 4) : c < 15 ? c + 2 : c - 2), TURNS = new Set([1, 2, 4, 6, 7, 10, 11, 17]);
+
+/** One moment of a clip, u from 0 to 1, in radians and metres. */
+function moment(out: Float32Array, rows: Rows, u: number, mirror: boolean) {
+  const x = clamp(u, 0, 1) * (rows.length - 1.001), i = Math.floor(x), a = rows[i], b = rows[i + 1];
+  for (let c = 0; c < a.length; c++) { const o = mirror ? OTHER[c] : c; out[c] = mix(a[o], b[o], x - i) / 100 * (mirror && TURNS.has(c) ? -1 : 1); }
+  return out;
+}
+const A = new Float32Array(SLOTS.length), B = new Float32Array(SLOTS.length);
+/** Which of its legs is the bad one, and with it which shoulder hangs. The same as in tread() of gait.ts. */
+export const other = (seed: number) => seed * 997 % 1 > .5;
+
+/** The soles on the ground, whatever hips and knees do. */
+const flat = () => { J[RA] = -J[RH] - J[RK]; J[LA] = -J[LH] - J[LK]; };
+
+/** Standing, it sways over its feet with the head hanging and one shoulder low. Each at its own pace, and never two in step. */
+export function sways(seed: number, seconds: number, /** 1 on its feet, 0 as it goes */ still: number) {
+  const m = moment(A, SWAYS, (seconds * (.82 + .36 * (seed * 29 % 1)) / 4 + seed * 41.7) % 1, other(seed));
+  for (let c = 0; c < HIPS; c++) J[SLOTS[c]] = m[c];
+  J[TP] += .3 * (seed * 607 % 1) - .04; J[HP] += .3 * (seed * 311 % 1) - .15; // one stoops more than the next
+  J[OX] = m[17] * still; J[OZ] = m[18] * still; flat();
+}
+/** The claw: up on its hind foot with the hand beside the head, and down on its man with all it weighs. Lands at .55 of p.
+    right: which hand. both: the other hand comes down too, a little later. shallow: how much of the bow is held back, for want of room. */
+export function claws(p: number, right: boolean, both: boolean, own: number, shallow: number) {
+  const by = seg(p, 0, .08) * (1 - seg(p, .9, 1)), m = moment(A, CLAWS, p, !right), idle = right ? 9 : 5;
+  if (both) { const late = moment(B, CLAWS, p < .55 ? p * .8 : p - .11, right), k = seg(p, .36, .5) * (1 - seg(p, .8, 1)); for (let c = idle; c < idle + 4; c++) m[c] = mix(m[c], late[c], k); }
+  // none rears as high as the next, or cocks the arm quite so
+  const rears = seg(p, .06, .3) * (1 - seg(p, .36, .5)); m[0] += (.16 * own - .04) * rears; m[(right ? 5 : 9)] += (.7 * own - .2) * rears;
+  m[0] += .2 * seg(p, 0, .1) * (1 - seg(p, .1, .3)); // it goes down a little before it comes up
+  m[0] -= shallow * seg(p, .4, .56) * (1 - seg(p, .82, 1));
+  for (let c = 0; c < HIPS; c++) J[SLOTS[c]] = mix(J[SLOTS[c]], m[c], by); flat();
+}
+/** Struck, it is knocked round like a sack on a string, and its eyes stay where they were. s: seconds since. from: 1 when the blow came from its right. */
+export function knocked(s: number, by: number, from: number) {
+  if (s < 0 || s >= .5 || by <= 0) return; const m = moment(A, KNOCKED, s / .5, from < 0), rest = moment(B, KNOCKED, 0, from < 0);
+  for (let c = 0; c < LEGS; c++) J[SLOTS[c]] += (m[c] - rest[c]) * by;
+  const looks = by * seg(s, 0, .06) * (1 - seg(s, .3, .5)); J[HP] = mix(J[HP], above(J[TP] + J[HP], .12) - J[TP], looks); J[HW] = mix(J[HW], clamp(-J[TY], -1.1, 1.1), looks); // whatever the chest does, it looks at its man
+}
+/** How far a boot has been dragged back by that blow, 0 to 1. */
+export const reels = (s: number) => seg(s, .03, .13) * (1 - seg(s, .26, .5));
+/** No less than `least`, and coming gently up against it. */
+export const above = (x: number, least: number, soft = .15) => x > least + soft ? x : least + soft * Math.exp((x - least - soft) / soft);
+/** Dead for good it drops as if somebody had let go of it: knees, hips, chest and face, or down on its heels and over on its back. `J` holds the way the others fall.
+    s: seconds since the blow. face: how much it goes on its face. pitch: how far the battle has tipped it already, which the clip has in the joints. by: how much of this shows. */
+export function drops(s: number, seed: number, face: number, pitch: number, by: number) {
+  if (by <= 0) return; const mirror = seed * 83 % 1 > .5, u = s / 1.05 / (.86 + .28 * (seed * 173 % 1)), m = moment(A, DROPS, u, mirror); if (face < 1) { const back = moment(B, SITS, u, mirror); for (let c = 0; c < m.length; c++) m[c] = mix(back[c], m[c], face); }
+  // the side it gives way on, more or less of it
+  const way = mirror ? -1 : 1, twist = Math.sin(Math.PI * clamp(u, 0, 1)); m[2] -= way * (.1 + .3 * (seed * 311 % 1)) * twist; m[1] += way * .5 * (seed * 607 % 1) * twist;
+  // a shin along the ground has the foot stretched out behind it, and one that still stands has it flat under it
+  for (const [hip, ankle] of [[13, RA], [15, LA]]) { const shin = m[hip] + m[hip + 1]; J[ankle] = mix(J[ankle], mix(clamp(-shin, -.6, .5), 1.15, seg(shin, 1.25, 1.5)), by); }
+  m[0] -= pitch; m[13] -= pitch; m[15] -= pitch;
+  for (let c = 0; c < SLOTS.length; c++) J[SLOTS[c]] = mix(J[SLOTS[c]], m[c], by);
+}

@@ -1,4 +1,5 @@
 import { act } from './folkPoses.ts';
+import { above, other } from './zombiePoses.ts';
 // How each person carries themself on the move, on top of the recorded stride: the lean, the shoulders against the hips, what the arms
 // do with their load, and what is wrong with the legs of the dead. A function of who they are, their eased speed and the stride alone.
 import { own } from './gait.ts';
@@ -25,12 +26,9 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.pitch += (.06 + .12 * a) * go; own.nod = .62 * own.pitch; own.dip += .025 * b * go - .015 * run; own.wide = (.05 + .02 * c) * go + .02 * run;
     own.wind = (.08 + .12 * d) * go; own.rock = (.02 + .06 * b) * go;
   } else if (type === 'zombie') {
-    own.bad = seed * 997 % 1 > .5 ? 1 : 0; // the same as in tread
-    // One drags a leg, the next keeps it stiff and swings it round, and some do a little of both.
-    own.drag = (.5 + .4 * b) * go; own.stiff = (.03 + (1 - b) * .07) * go; own.warp = (.24 + .16 * c) * go * (own.bad ? 1 : -1);
-    own.drop = (.1 + .05 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = 1 * go;
-    own.pitch += mix(.04, .52, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.09 + .16 * trait(seed, 7)) * go; own.rock = .1 * go;
-    own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.24 + .4 * trait(seed, 9)); own.limp = .3 + .18 * trait(seed, 12); own.nod = mix(-.3, .3, trait(seed, 10));
+    // Which leg it drags and how it throws itself about is in its walk, see gait.ts. Here is only what makes this one another than the next: how far it stoops, to which side it hangs, and how loose its neck is.
+    own.bad = +other(seed); own.pitch += mix(-.1, .34, trait(seed, 6)) * go; own.roll = (other(seed) ? -1 : 1) * .12 * trait(seed, 7) * go; own.wind = .12 * trait(seed, 5) * go;
+    own.loll = (trait(seed, 8) < .5 ? -1 : 1) * .4 * trait(seed, 9); own.limp = .32 + .12 * trait(seed, 12); own.nod = mix(-.15, .3, trait(seed, 10));
   } else if (type === 'siegeGiant') {
     // All that weight goes over on to each foot in turn, the knee gives under it, and the head comes after.
     own.pitch += .1 * go; own.nod = .3 * own.pitch; own.dip += .07 * go; own.wide = .07 * go; own.wind = .42 * go; own.rock = .66 * go; own.limp = .14 * go; own.loose = .75 * seg(pace, .1, .4);
@@ -72,12 +70,14 @@ export function carry(type: string, code: number, seed: number, amp: number, gai
     for (let i = 0; i < 2; i++) {
       // Each arm has its own trouble: it hangs dead, it is held half up, or it reaches.
       // The one on the side of the bad leg always hangs, and none of them pumps to and fro as a runner's do.
-      const how = i === +(seed * 997 % 1 > .5) ? 0 : trait(seed, 14 + i), limp = how < .25 ? 1 : 0, s = i ? 1 : -1, X = i ? LX : RX, E = i ? LE : RE, Z = i ? LZ : RZ;
+      const how = i === +other(seed) ? 0 : trait(seed, 14 + i), limp = how < .25 ? 1 : 0, s = i ? 1 : -1, X = i ? LX : RX, E = i ? LE : RE, Z = i ? LZ : RZ;
       const up = limp ? -.25 + .3 * trait(seed, 16 + i) : how < .65 ? .55 + .35 * trait(seed, 16 + i) : 1.15 + .3 * trait(seed, 16 + i);
       J[X] = mix(J[X], -up + (limp ? .24 : .08) * Math.sin(gait - .9 - i * .8) * s + .07 * Math.sin(t + i * 2), go);
       J[E] = mix(J[E], limp ? -.42 - .2 * trait(seed, 18 + i) + .5 * Math.sin(gait - 2 - i * .8) * s : how < .65 ? -1.15 : -.35, go); J[Z] = mix(J[Z], s * (.08 + .22 * trait(seed, 20 + i)), go);
       J[i ? LY : RY] = 0; J[i ? WL : WR] = mix(J[i ? WL : WR], limp ? .1 : .7, go);
     }
     J[HP] += .06 * Math.sin(t) * go; J[TR] += .04 * Math.sin(t * .7) * go;
+    // However a step throws it, it never comes upright, and never looks at the sky.
+    const lean = above(J[TP], mix(.27, .42, act.run)); J[HP] = mix(J[HP], above(J[TP] + J[HP], .16) - lean, go); J[TP] = mix(J[TP], lean, go);
   }
 }

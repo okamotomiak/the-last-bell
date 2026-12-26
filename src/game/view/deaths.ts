@@ -20,6 +20,7 @@ import { woman } from './cast.ts';
 import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 import { giantAct } from './reinforcePoses.ts';
 import { REELS } from './giantFall.ts';
+import { drops } from './zombiePoses.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -80,6 +81,7 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   ROW[1] -= pitch; ROW[3] -= .7 * side; ROW[11] -= pitch; ROW[13] -= pitch;
   const k = upright * seg(t, 0, .2); for (let n = 0; n < SLOTS.length; n++) J[SLOTS[n]] = mix(J[SLOTS[n]], ROW[n], k);
   J[HW] *= 1 - k;
+  if (dead && !skull && !held) drops(t, seed, face, pitch, upright * seg(t, 0, .08) * (1 - seg(e[13], .3, UP)));
 }
 
 /** The battle keeps some standing for a second after their death. Nobody waits for the fall crouched over his heels: the knees give, first the one and then the other, come down on the

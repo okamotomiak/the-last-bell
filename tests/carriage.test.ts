@@ -199,7 +199,7 @@ test('one of the dead goes almost upright, another bent double, and they limp mo
     const h = m.map(x => x.hips), off = (T: number) => mean(h.slice(0, 80).map((x, i) => Math.abs(x - h[i + T]))); let T = 30; for (let n = 30; n < 88; n++) if (off(n) < off(T)) T = n;
     const half = T >> 1, pair = h.slice(0, T).map((x, i) => [x + h[i + half], x - h[i + half]]); return [wide(pair.map(x => x[0])) / 2, wide(pair.map(x => x[1])) / 2];
   }), bounce = mean(parts.map(x => x[0])), limp = mean(parts.map(x => x[1]));
-  assert.ok(wide(leans) > 15, `leans ${leans}`); assert.ok(limp > .12 && bounce < .04, `limps ${limp} and bounces ${bounce}`);
+  assert.ok(wide(leans) > 15, `leans ${leans}`); assert.ok(limp > .12 && bounce < .07 && limp > 2 * bounce, `limps ${limp} and bounces ${bounce}`);
 });
 test('shields locked together stay edge to edge while the bearers walk: the board does not turn with the chest', () => {
   for (const lock of ['front', 'left', 'right'] as const) {
