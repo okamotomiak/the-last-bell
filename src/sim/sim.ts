@@ -10,6 +10,7 @@ import { goalOf, shortOf, TELLING, type Goal } from './goals.ts';
 import { PinLoad } from './pinLoad.ts';
 import { catchDeck } from './deadfall.ts';
 import { cableFor, solveCables, type Cable } from './cablePhysics.ts';
+import { isJoin, joined } from './ropeJoins.ts';
 import { suspend, linesFor, retainerFor } from './suspension.ts';
 import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
@@ -28,7 +29,7 @@ import { call } from './saddle.ts';
 import { Units } from './units.ts';
 import { Engines } from './engines.ts';
 import {Mechanisms} from './mechanisms.ts';
-import {weightOfGear,triggers,movingGear,liquid} from './fittings.ts';
+import {weightOfGear,triggers,movingGear,liquid,ring} from './fittings.ts';
 import { Rigging } from './rigging.ts';
 import { Traps } from './traps.ts';
 import { Fire } from './fire.ts';
@@ -95,6 +96,8 @@ const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
 /** The last blow of a sapper's pick knocks the post off its own stump, load and all, m/s. */
 const KICK = 7;
+/** How near a break a knot lets go, in metres: about half the width of its lashing and the splinters round it. */
+const KNOT = 0.12;
 export class Simulation {
   tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; fortress?: Fortress; result: Result | null = null; ended = false;
   R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; watch?: Body; private watchHook?: Link | null; bellLost: string | null = null;
@@ -284,7 +287,7 @@ export class Simulation {
     const S = SPEC[p.kind], q = pieceQ(p), at: V3 = [p.x, p.y, p.z], o: MakeOptions = { type: p.kind, wear: p.wear, spikes: bodySpikes(p) };
     if(p.gear){
       const kind=p.gear.kind,d=sizeOf(p),mass=weightOfGear(p);
-      const sensor=triggers(kind),fluid=liquid(kind);
+      const sensor=triggers(kind)||ring(kind),fluid=liquid(kind);
       const shape=fluid?this.R.ColliderDesc.cylinder(d[1]/2,d[0]/2).setFriction(.76):this.R.ColliderDesc.cuboid(d[0]/2,d[1]/2,d[2]/2).setSensor(sensor);
       // Wheels are guided by the rail joint. Leave a little clearance at
       // ground level so deck grip doesn't also act as a brake on the wheels.
@@ -294,8 +297,10 @@ export class Simulation {
         (shape.shape as RAPIER.Cuboid).halfExtents.y-=clearance/2;
       }
       const b=this.make(p.id,null,sensor?'trap':movingGear(kind)?'gate':'board',d,at,q,false,
-        {...o,mode:fluid?'dynamic':'kinematic',shape:shape.setMass(mass),mass,fitting:p});
-      this.machines.mount(p,b);
+        {...o,mode:fluid||ring(kind)?'dynamic':'kinematic',shape:shape.setMass(mass),mass,fitting:p});
+      // It carries its ropes and nothing else, so it needs no mechanism.
+      if(ring(kind))b.rb.lockRotations(true,true);
+      else this.machines.mount(p,b);
       return b;
     }
     if (p.cargo) {
@@ -471,8 +476,8 @@ export class Simulation {
   }
   /** Takes a body out of the world. Its joints go with it unless the caller saved them first. */
   private loseSupport(b: Body) {
-    // Unlike a contact fastening, a cable has no trustworthy replacement
-    // attachment after a host splits. Clear it before any fragments inherit it.
+    // A split carries its lines over to the halves before it comes here.
+    // Whatever is still tied has nothing left to hold on to.
     if (this.cables.size) for (const l of [...this.links]) {
       if (l.cable && (l.a === b || l.b === b || l.cable.guides.some(g=>g.body===b)))
         this.release(l, b.id, l.cable.tension, label(b.id) + ' no longer supports the ' + (l.cable.material==='chain'?'chain':'rope'));
@@ -480,6 +485,21 @@ export class Simulation {
     if (!this.hanging.size || b.type !== 'post') return;
     for (const l of [...this.links]) if (l.retainer?.supports.some(s => s.body === b))
       this.release(l, b.id, 0, label(b.id) + ' broke away before the trigger');
+  }
+  /** Takes the lines off a piece about to break at `cut`, for its halves to carry
+   * on holding. A knot right at the break has nothing left around it and lets go. */
+  private unhitch(b: Body, ax: 0 | 1, cut: number, crushed: number): Link[] {
+    const kept: Link[] = [];
+    if (this.cables.size) for (const l of [...this.links]) {
+      const knots = l.cable?.path.filter(p => p.body === b);
+      if (!knots?.length) continue;
+      if (knots.some(p => Math.abs((p.rest ?? p.local)[ax] - cut) < crushed + KNOT)) {
+        this.release(l, b.id, l.cable!.tension, label(b.id) + ' broke where the ' + (l.cable!.material === 'chain' ? 'chain' : 'rope') + ' was tied');
+        continue;
+      }
+      this.links.splice(this.links.indexOf(l), 1); this.detach(l); kept.push(l);
+    }
+    return kept;
   }
   remove(b: Body) {
     if (b.gone) return;
@@ -551,6 +571,9 @@ export class Simulation {
   refresh() { this.rebuildNav(); this.units.war.before(); this.forceFrame = true; }
   /** Closes the recording so far and opens a new one that starts with what is here now. Keeps hours of siege from filling the memory. */
   restart() {
+    // Broken pieces are plain rubble from here on, and rubble has no lines.
+    for (const l of [...this.links]) if (l.cable?.path.some(p => p.body.parent && isPiece(p.body)))
+      this.release(l, null, l.cable.tension, 'The broken piece was cleared from the line');
     Object.assign(this.bp, this.survey('record')); this.frame(); this.past.push(this.out); this.out = this.blank(); this.out.fresh = structuredClone(this.bp);
     this.bodies = this.bodies.filter(b => !b.gone); this.bodies.forEach((b, i) => { if(b.fitting)b.fitting={...b.fitting,motion:this.machines.state(b.id)}; b.slot = i; b.rest.clear(); this.out.bodies.push(this.meta(b)); }); this.last = null;
     this.units.again(); this.units.saps.again(); this.traps.resume(); this.rigging.resume(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); this.realm?.repeatScars(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
@@ -635,6 +658,8 @@ export class Simulation {
   }
   private detach(l: Link) {
     if (l.cable) this.cables.delete(l.cable);
+    // A rope join with nothing left to hold it is gone too.
+    for (const b of [l.a, l.b]) if (isJoin(b) && !b.gone) this.later(() => { if (!b.gone && !this.links.some(k => k.a === b || k.b === b || k.cable?.guides.some(g => g.body === b))) this.remove(b); });
     // Releasing a deck clears every rope in this step, leaving only the
     // independent chute pivots. A broken anchor may already be gone.
     if (l.retainer?.joints) {
@@ -645,7 +670,8 @@ export class Simulation {
     if (l.cable) {
       this.cables.add(l.cable);
       // A redirect has one shared length, solved before each world step.
-      if (l.cable.via) return;
+      // Lines that meet at a rope join are solved there too.
+      if (l.cable.via || joined(l.cable)) return;
       const rope = this.R.JointData.rope(l.cable.length, v(l.pa), v(l.pb));
       l.joint = this.w.createImpulseJoint(rope, l.cable.b.body.rb, l.cable.a.body.rb, true);
       return;
@@ -1102,6 +1128,10 @@ export class Simulation {
     const yielding=wood && !b.frame && !b.parent && (b.timberSection!==undefined ||
       this.links.some(l=>l.cable&&(l.a===b||l.b===b||l.cable.guides.some(g=>g.body===b))));
     if(yielding&&b.timber&&Math.abs(local)<L*.075)cut=0;
+    // A crushed section loses its bearing surface. A clean cut would
+    // immediately re-seat the two cylinders and lock them by friction.
+    const crushed = buckle ? Math.min(b.dims[0]*.82, L*.03) : 0;
+    const kept = this.unhitch(b, ax, cut, crushed);
     this.loseSupport(b);
     // A destroyed load cannot leave a fragment pinned to its release point.
     if (this.hanging.has(b.id)) {
@@ -1117,9 +1147,6 @@ export class Simulation {
       if (b.timberSection !== undefined) n.timberSection = b.timberSection;
       n.rb.setLinvel({ x: lv[0] + wv[1] * o[2] - wv[2] * o[1], y: lv[1] + wv[2] * o[0] - wv[0] * o[2], z: lv[2] + wv[0] * o[1] - wv[1] * o[0] }, true); n.rb.setAngvel(v(wv), true); return [n, mid];
     };
-    // A crushed section loses its bearing surface. A clean cut would
-    // immediately re-seat the two cylinders and lock them by friction.
-    const crushed = buckle ? Math.min(b.dims[0]*.82, L*.03) : 0;
     const [lo, ml] = half(-L / 2, cut-crushed, 'a', [b.cut[0], true]), [hi, mh] = half(cut+crushed, L / 2, 'b', [true, b.cut[1]]);
     if(yielding&&b.timber) {
       const lift=rot(q,mul(b.timber.bend,bowAt(cut/L)));
@@ -1143,6 +1170,17 @@ export class Simulation {
     for (const l of mine) {
       const isA = l.a === b, anchor = isA ? l.pa : l.pb, low = anchor[ax] < cut, n = low ? lo : hi, moved = [...anchor] as V3; moved[ax] -= low ? ml : mh;
       if (isA) { l.a = n; l.pa = moved; } else { l.b = n; l.pb = moved; }
+      this.attach(l); this.links.push(l);
+    }
+    for (const l of kept) {
+      const c = l.cable!;
+      for (const end of c.path) if (end.body === b) {
+        const at = [...(end.rest ?? end.local)] as V3, low = at[ax] < cut;
+        at[ax] -= low ? ml : mh;
+        end.body = low ? lo : hi; end.local = at; delete end.rest;
+      }
+      // The rope runs from Link.b, the end picked first in the designer, to Link.a.
+      l.b = c.a.body; l.pb = c.a.local; l.a = c.b.body; l.pa = c.b.local;
       this.attach(l); this.links.push(l);
     }
     if (buckle) {

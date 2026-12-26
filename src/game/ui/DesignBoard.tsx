@@ -45,7 +45,7 @@ import {
   setPart,
   type Stock,
 } from '../designer.ts';
-import { addPulley, connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
+import { addPulley, connect, isJoin, knotWorld, knots, onLine, rehang, setLine, splitLine, type End, type Hold, type Knot, type LineSpot } from '../ropeEditor.ts';
 import { BenchHelp } from './BenchHelp.tsx';
 import { jointHelp, jointHint, jointValue, jointOptions } from './jointHelp.ts';
 import { StressScale } from './Ropes.tsx';
@@ -77,12 +77,32 @@ import { Icon } from './icons.tsx';
 import { boltAngle, triggers, cordEnd, cordStart } from '../../sim/fittings.ts';
 import { signal, spikeFace } from '../workshopEdits.ts';
 import { canSpike, faceNames } from '../../sim/spikes.ts';
+const joinedUp = 'Tied together. The ropes now share the load where they meet.';
+type DrawnLine = { f: Fastening; ends: XY[] };
+/** The point on a rope under the pointer, clear of the rope's own ends. With snap it favours the quarter points. */
+function ropeSpot(pt: XY, lines: DrawnLine[], snap: boolean, skip?: string) {
+  let best: { spot: LineSpot; distance: number } | undefined;
+  for (const { f, ends } of lines) {
+    if (f.id === skip) continue;
+    ends.slice(1).forEach((b, leg) => {
+      const a = ends[leg], long = gap(a, b);
+      if (long < 30) return;
+      let t = ((pt.x - a.x) * (b.x - a.x) + (pt.y - a.y) * (b.y - a.y)) / long ** 2;
+      const distance = onSegment(pt, a, b);
+      if (distance > 15 || distance >= (best?.distance ?? Infinity) || Math.min(t, 1 - t) * long < 14) return;
+      const quarter = Math.round(t * 4) / 4;
+      if (snap && quarter > 0 && quarter < 1 && Math.abs(quarter - t) * long < 12) t = quarter;
+      best = { spot: { id: f.id, leg, t }, distance };
+    });
+  }
+  return best;
+}
 // Join tags stand clear of the join, so its hardware stays in view.
 const tag = (p: XY): XY => ({ x: p.x + 26, y: p.y - 26 });
 export type Tool =
   'signal' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'spikes' | 'erase' | 'pan' | 'entry';
 export type Brush = StockBrush;
-export type Pending = { knot?: Knot; stake?: V3; brace?: Knot };
+export type Pending = { knot?: Hold; stake?: V3; brace?: Knot };
 export type BenchCommand = (key: string, fine: boolean) => boolean;
 export type DesignBoardProps = {
   guide?: { parts: Piece[]; preview?: Piece; points: V3[]; target: number; place: () => void };
@@ -141,7 +161,7 @@ type Drag = {
   orbit?: boolean;
   grip?: End;
   stake?: number;
-  knot?: Knot;
+  knot?: Hold;
   wire?: boolean;
   wasMoved?: boolean;
   handle?: Handle;
@@ -327,14 +347,21 @@ export function DesignBoard(props: DesignBoardProps) {
   const from = pending.knot ?? drag?.knot;
   const allowed = bp.pieces.filter((p) =>
     fitting || editingSocket
-      ? isWood(p.kind) && !p.tree && (!editingSocket || p !== timber)
+      ? isWood(p.kind) && !isJoin(p) && !p.tree && (!editingSocket || p !== timber)
       : drag?.grip || (tool === 'pulley' && focus)
-        ? true
-                  : p.id !== from?.id,
+        ? tool !== 'pulley' || !isJoin(p)
+        : p.id !== from?.id,
   );
   const near = (pt: XY) => frame.knot(pt, allowed, snap);
-  const knot = cursor && cableMode ? near(cursor) : undefined;
-  const screenKnot = (k: Knot) => screen(socketAt(bp, k));
+  const screenKnot = (k: Hold) => screen(k.line ? k.point : socketAt(bp, k));
+  // An end can be tied to a part, or to any point along another rope.
+  const tieAt = (pt: XY, skip?: string): Hold | undefined => {
+    const part = near(pt), rope = ropeSpot(pt, lines, snap, skip);
+    if (!rope || (part && (rope.distance > 8 || gap(screenKnot(part), pt) < 14))) return part;
+    return onLine(bp, rope.spot);
+  };
+  const tieEnd = drag?.grip === 'a' || drag?.grip === 'b';
+  const knot = cursor && cableMode ? (tieEnd ? tieAt(cursor, selected) : lineTool ? tieAt(cursor, from?.line?.id) : near(cursor)) : undefined;
   const local = (e: { clientX: number; clientY: number }): XY => {
     const rect = host.current!.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -562,13 +589,14 @@ export function DesignBoard(props: DesignBoardProps) {
           if (j !== undefined && j >= 0) g.stake = j;
         }
       }
-      if (lineTool && !pending.knot) g.knot = near(start);
+      if (lineTool && !pending.knot) g.knot = tieAt(start);
       if (g.socket === undefined && !g.extend) g.handle = grabHandle(grips, start, e.pointerType === 'touch' ? 21 : 10);
       if (g.handle) setOp({ kind: g.handle.kind, axis: [g.handle.axis], local: g.handle.kind === 'size', typed: '', start, handle: true });
       if ((tool === 'select' || tool === 'erase') && !g.handle && !g.grip && g.stake === undefined && g.socket === undefined) {
         const target = lineAt(start);
         g.part = hit(start, bp.pieces);
-        if (target && (!g.part || (!g.extend && target.distance < 5 && g.part.id !== selected))) {
+        // A join always has ropes over it, so it has to win or it could never be picked.
+        if (target && (!g.part || (!isJoin(g.part) && !g.extend && target.distance < 5 && g.part.id !== selected))) {
           g.line = target.line;
           g.wire = target.wire;
           g.part = undefined;
@@ -726,10 +754,18 @@ export function DesignBoard(props: DesignBoardProps) {
       return;
     }
     if (g.grip && focus) {
-      if (!pulled) return;
-      const k = near(pt);
-      if (!k) return warn('Drop this knot onto a different point on a part.');
-      edit(setLine(bp, room, rehang(bp, focus.f, g.grip, k)), selected);
+      if (!pulled) {
+        // The end of the chosen rope covers the join it is tied to.
+        const under = hit(pt, bp.pieces.filter(isJoin));
+        if (under) select(under.id);
+        return;
+      }
+      const end = g.grip === 'a' || g.grip === 'b';
+      const k: Hold | undefined = end ? tieAt(pt, focus.f.id) : near(pt);
+      if (!k) return warn(end ? 'Drop this knot onto a part or another rope.' : 'Drop this knot onto a different point on a part.');
+      const tied = k.line ? splitLine(bp, k.line) : { bp, knot: k };
+      if (typeof tied === 'string') return warn(tied);
+      if (edit(setLine(tied.bp, room, rehang(tied.bp, focus.f, g.grip, tied.knot)), selected) && k.line) props.message(joinedUp);
       return;
     }
     if (g.stake !== undefined && focus?.wire) {
@@ -786,23 +822,31 @@ export function DesignBoard(props: DesignBoardProps) {
       const there = pulled ? undefined : tapped(pt);
       if (there) return activate('select', there.id);
       const a = pending.knot ?? g.knot;
-      if (!a) return warn('Start the rope on a part.');
+      if (!a) return warn('Start the rope on a part or another rope.');
       if (!pending.knot && !pulled) {
         setPending({ knot: a });
         return;
       }
-      const b = frame.knot(
-        pt,
-        bp.pieces.filter((q) => q.id !== a.id),
-        snap,
-      );
-      if (!b) {
+      const b = tieAt(pt, a.line?.id);
+      if (!b || b.id === a.id && !b.line) {
         setPending({ knot: a });
-        return warn('Finish the rope on a different part.');
+        return warn('Finish the rope on a different part or rope.');
       }
-      const f = connect(bp, a, b);
+      // Each end that lands on a rope puts a join there first.
+      let draft = bp;
+      const ends: Knot[] = [];
+      for (const k of [a, b]) {
+        const tied = k.line ? splitLine(draft, k.line) : { bp: draft, knot: k };
+        if (typeof tied === 'string') return warn(tied);
+        draft = tied.bp;
+        ends.push(tied.knot);
+      }
+      const f = connect(draft, ends[0], ends[1]);
       f.cable!.material = tool === 'chain' ? 'chain' : 'rope';
-      if (edit(setLine(bp, room, f), f.id)) setPending({});
+      if (edit(setLine(draft, room, f), f.id)) {
+        setPending({});
+        if (a.line || b.line) props.message(joinedUp);
+      }
     }
   }
   const start = pending.stake ?? (wireMode && drag?.wasMoved ? stake(drag.start) : undefined);
