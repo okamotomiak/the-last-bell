@@ -62,7 +62,7 @@ test('suspension pivots follow the top of a tall post and invalid heights are re
   const lines = linesFor(load, [a, b, load]);
   assert.equal(lines.length, 2);
   assert.ok(lines.every((l) => Math.abs(l.pivot[1] - 4.66) < 1e-6));
-  assert.equal(placementError({ ...a, y: 6 }, [], yard), 'Too high');
+  assert.equal(placementError({ ...a, y: 8 }, [], yard), 'Too high');
   for (const invalid of [
     { ...a, tree: true as const },
     { ...a, kind: 'beam' as const, id: 'beam-1' },

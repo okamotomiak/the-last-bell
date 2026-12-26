@@ -82,6 +82,8 @@ export const BRANCHES = ['Walls', 'Traps', 'Engines', 'Soldiers', 'Village'] as 
 const LOCKED = new Map<string, string>(IDEAS.flatMap(i => (i.gives ?? []).map(k => [k, i.id] as const)));
 /** What has to be worked out first, or null when anyone can build it. */
 export const lockOf = (k: string, known: readonly string[]): Idea | null => { const id = LOCKED.get(k); return id && !known.includes(id) ? IDEAS.find(i => i.id === id)! : null; };
+/** A storey of stone needs squared stones and mortar to bed them in. */
+export const stoneFloors = (known: readonly string[]) => !lockOf('stone', known) && !tieLock('mortar', known);
 export const tieLock = (k: FastenKind, known: readonly string[]): Idea | null => (k === 'iron' && !known.includes('iron') ? IDEAS.find(i => i.id === 'iron')! : k === 'mortar' && !known.includes('mortar') && !known.includes('arches') ? IDEAS.find(i => i.id === 'mortar')! : null);
 export const open = (i: Idea, known: readonly string[]) => !known.includes(i.id) && i.needs.every(n => known.includes(n));
 

@@ -3,7 +3,7 @@
 // Its climbs are its own: nobody else can use them, and the paths, piles and plans of the other raiders never hear of them.
 import { called, post } from './duty.ts';
 import { inRect, label, type V3 } from './model.ts';
-import { CELL, STEP, type Nav, type NavLink } from './nav.ts';
+import { CELL, LEVELS, STEP, type Nav, type NavLink } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
 import { add, clamp, dist, mul, qo, sub, v, wrap, yawQ } from './math.ts';
 import type { Person, Units } from './units.ts';
@@ -53,15 +53,15 @@ class Walls {
   /** Cells with something solid less than half a metre off. It is broad and long, so it goes round a corner with room to spare. */ tight: Uint8Array;
   /** Open water with room for it to swim, and how high its feet are everywhere, there too. */ swim: Uint8Array; H: Float32Array;
   g: Float32Array; prev: Int32Array; seen: Int32Array; shut: Int32Array; mark: Int32Array; run = 0;
-  constructor(n: Nav) { this.n = n; const k = n.n * 2; this.g = new Float32Array(k); this.prev = new Int32Array(k); this.seen = new Int32Array(k); this.shut = new Int32Array(k); this.mark = new Int32Array(k); this.tight = new Uint8Array(k); this.swim = new Uint8Array(k); this.H = n.height; }
+  constructor(n: Nav) { this.n = n; const k = n.n * LEVELS; this.g = new Float32Array(k); this.prev = new Int32Array(k); this.seen = new Int32Array(k); this.shut = new Int32Array(k); this.mark = new Int32Array(k); this.tight = new Uint8Array(k); this.swim = new Uint8Array(k); this.H = n.height; }
   faces(tick: number) {
     if (tick === this.at) return this.from;
     this.at = tick; this.from.clear(); const n = this.n, wet = this.pools(), H = this.H, B = n.blocked[1], put = (f: Face) => { const l = this.from.get(f.a); if (l) l.push(f); else this.from.set(f.a, [f]); };
-    for (let a = 0; a < n.n * (n.tall ? 2 : 1); a++) {
+    for (let a = 0; a < n.n * n.levels; a++) {
       this.tight[a] = 0; if (B[a]) continue; const o = a % n.n, i = o % n.w, j = (o / n.w) | 0;
       for (const [x, z] of ROUND) { const q = i + x, w = j + z; if (q >= 0 && w >= 0 && q < n.w && w < n.d) { const m = n.lift(a, w * n.w + q); if (B[m] && H[m] > -.3) { this.tight[a] = 1; break; } } }
       for (let d = 0; d < 4; d++) {
-        const [dx, dz] = DIRS[d]; let c = a, roof = a < n.n && n.tall && H[a + n.n] > -9 ? H[a + n.n] : 99;
+        const [dx, dz] = DIRS[d]; let c = a, roof = a < n.n * (n.levels - 1) && H[a + n.n] > -9 ? H[a + n.n] : 99;
         for (let k = 1; k <= 7; k++) {
           const x = i + dx * k, z = j + dz * k; if (x < 0 || z < 0 || x >= n.w || z >= n.d) break; const m = z * n.w + x;
           if (n.aloft(m)) break; // the roof of a house or an engine
@@ -146,7 +146,7 @@ function search(us: Units, u: Person) {
   mark.fill(0); const people = us.list.filter(o => quarry(us, u, o)), around = (x: number, z: number, y: number, r: number, id: number) => {
     const k = Math.ceil(r / CELL), c = n.cell(x, z); if (c < 0) return; const ci = c % n.w, cj = (c / n.w) | 0;
     for (let j = Math.max(0, cj - k); j <= Math.min(n.d - 1, cj + k); j++) for (let i = Math.max(0, ci - k); i <= Math.min(n.w - 1, ci + k); i++) {
-      const m = j * n.w + i; if (Math.hypot(n.x(m) - x, n.z(m) - z) > r) continue; for (const q of n.tall ? [m, m + n.n] : [m]) if (!B[q] && Math.abs(H[q] - y) < .8 && !mark[q]) mark[q] = id;
+      const m = j * n.w + i; if (Math.hypot(n.x(m) - x, n.z(m) - z) > r) continue; for (let q = m; q < n.n * n.levels; q += n.n) if (!B[q] && Math.abs(H[q] - y) < .8 && !mark[q]) mark[q] = id;
     }
   };
   // whoever it hunts now is marked first, so that a friend at their side does not hide them

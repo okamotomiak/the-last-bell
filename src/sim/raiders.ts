@@ -5,7 +5,7 @@ import { isBlade, isBow, label, rolls, surfaceAt, type V3 } from './model.ts';
 import { hash, rot, v } from './math.ts';
 import { railPose } from './railCrossing.ts';
 import { shelter, shows } from './cover.ts';
-import { CELL, type NavLink } from './nav.ts';
+import { CELL, LEVELS, type NavLink } from './nav.ts';
 import { ANIM, ENGINE, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
 import { isPiece, isRigid, type Body, type Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
@@ -59,7 +59,7 @@ export class War {
   home = 1; private said = -9999; private saidKind = ''; private probed = 0; private crowd = 0; private hot: Float32Array; clearing: Clearing; widening: Widening; filling: Filling;
   /** Places this raid refuses to go back to. */ graves: { x: number; z: number }[] = []; private refused = -1; private barred = false;
   constructor(sim: Simulation, us: Units) {
-    const n = sim.nav; this.sim = sim; this.us = us; if (sim.s.refused?.length) { this.graves = sim.s.refused; this.refused = 0; } this.clearing = new Clearing(us, this); this.widening = new Widening(us, this); this.filling = new Filling(us, this); this.open = [0, 1, 2, 3].map(() => new Uint8Array(n.n * 2)); this.comp = new Int32Array(n.n * 2); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
+    const n = sim.nav; this.sim = sim; this.us = us; if (sim.s.refused?.length) { this.graves = sim.s.refused; this.refused = 0; } this.clearing = new Clearing(us, this); this.widening = new Widening(us, this); this.filling = new Filling(us, this); this.open = [0, 1, 2, 3].map(() => new Uint8Array(n.n * LEVELS)); this.comp = new Int32Array(n.n * LEVELS); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
     this.tw = Math.ceil((n.w * CELL) / TILE); this.td = Math.ceil((n.d * CELL) / TILE); this.sight = new Uint32Array(this.tw * this.td); this.tile = new Int32Array(n.n);
     for (let c = 0; c < n.n; c++) this.tile[c] = Math.floor((((c / n.w) | 0) * CELL) / TILE) * this.tw + Math.floor(((c % n.w) * CELL) / TILE);
   }
@@ -109,7 +109,7 @@ export class War {
   }
   /** After the world changed: who can reach what. */
   private survey() {
-    const n = this.sim.nav, B = this.sim.s.bell; if (this.graves.length && !this.barred) this.bar(); n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [0, 1, 2, 3].map(() => new Uint16Array(n.n * 2)); n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); if (n.giants) n.flood(this.open[2], B[0], B[2], 1.05, 2, false, n.steps?.[2]); if (n.colossi) n.flood(this.open[3], B[0], B[2], 1.6, 3, false, n.steps?.[3]); n.wallDistance(this.wall);
+    const n = this.sim.nav, B = this.sim.s.bell; if (this.graves.length && !this.barred) this.bar(); n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [0, 1, 2, 3].map(() => new Uint16Array(n.n * LEVELS)); n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); if (n.giants) n.flood(this.open[2], B[0], B[2], 1.05, 2, false, n.steps?.[2]); if (n.colossi) n.flood(this.open[3], B[0], B[2], 1.6, 3, false, n.steps?.[3]); n.wallDistance(this.wall);
     // connected ground for the larger body size
     n.regions(this.comp, 1); this.size.length = 0; for (const c of this.comp) this.size[c] = (this.size[c] ?? 0) + 1;
     this.home = this.ground(B[0], B[2] + 0.9); this.places.clear();

@@ -4,6 +4,7 @@
 // Numbers that could change belong in `facts`, where they are read from the game's own tables.
 import { hint, type Own } from '../keys.ts';
 import { BUILDS, buildCost, partStock, type Build } from '../../sim/fortifications.ts';
+import { HEIGHTS, OVER } from '../../sim/storeys.ts';
 import { REPAIR } from '../../sim/defenders.ts';
 import { REACH } from '../../sim/ranges.ts';
 import { HOME_BALLISTA, KIT, RAID_VOLLEY } from '../../sim/engine-throw.ts';
@@ -11,7 +12,7 @@ import { RISE } from '../../sim/bastion-plan.ts';
 import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
-import { isStairs, MOAT, ROOF, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
+import { isStairs, MOAT, ROOF, HIGHEST, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { LASTS, NEAR, REST } from '../../sim/wind.ts';
@@ -172,7 +173,7 @@ piece('build', 'roof', [['Sizes', `1×1 to ${ROOF.wide}×${ROOF.deep} m`], ['In 
   good: ['Archers and masons when there are bats or harpies about', 'Crews and people waiting behind the wall', 'Bowmen who shoot down from a height'], bad: ['Any stone from an engine', 'Axes and fire at the posts', 'An engine of yours that throws high. It hits the roof over it'], also: ['hoarding', 'post', 'harpy'],
   know: HIDES_FACT,
 });
-for (const id of (Object.keys(BUILDS) as Build[]).filter(id => id !== 'hoarding')) {
+for (const id of (Object.keys(BUILDS) as Build[]).filter(id => id !== 'hoarding' && id !== 'platform')) {
   const { parts, base, line } = BUILDS[id], wood = id === 'woodCrenels' || id === 'timberWall', tower = id === 'watchtower', frame = id === 'timberWall';
   const title = tower ? 'Stone tower' : frame ? 'Timber wall' : wood ? 'Wooden crenellations' : 'Stone crenellations';
   add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
@@ -185,6 +186,13 @@ for (const id of (Object.keys(BUILDS) as Build[]).filter(id => id !== 'hoarding'
     also: [base, frame ? 'brace' : wood ? 'merlon' : 'mortar', frame ? 'beam' : 'archer'], know: all.find(e => e.id === base)!.know,
   });
 }
+add('build', 'platform', 'Platform', 'platform', [['Sizes', 'From 2×2 m, as large as you drag it'], ['Floor at', HEIGHTS.map(h => `${+(h + OVER).toFixed(1)} m`).join(' or ')], ['Before ties', `${price(buildCost('platform'))} for 3×3 m in wood`], ['Highest floor', `about ${Math.floor(HIGHEST - 1.1)} m`]], {
+  what: BUILDS.platform.line,
+  how: ['It is built of ordinary pieces: posts, beams, boards, shields and stairs, or stone pillars, stone beams and slate. You can take any of them away, move them, and build on with whatever you like.', 'In stone it does not burn and axes cannot touch it. It costs more, and stone cannot stand on a wooden floor. Wood on stone is fine.', 'Everything above hangs on the posts below. Three floors high is a lot of weight to come down when a corner is knocked away.', 'People find their way up and down by themselves, also over several floors. Raiders do as well, once they are at the foot of the stairs.'],
+  steps: ['Pick Platform and choose wood or stone, how high the floor is, walls or an open space below it, battlements and stairs.', '[Press at one corner and drag to the opposite one.|Drag from corner to corner, then press Place.] The price moves along with it.', 'Drag on top of the floor for the next one. It lines up with the posts below, and can be smaller, so that a terrace is left in front.', 'Turn it to have the stairs on another side. Without room beside the platform they go up through a hole in the floor.', 'The Floors buttons at the edge of the picture hide what is above a floor, to build on it, pick people on it or send somebody there.'],
+  good: ['Several rows of archers over one gate', 'A last place to hold when the wall is lost', 'Raising engines and lookouts'], bad: ['Heavy stones at the pillars', 'Fire and axes, when it is of wood', 'Raiders who find the stairs unguarded'], also: ['stairs', 'post', 'woodCrenels', 'roof'],
+  know: all.find(e => e.id === 'plank')!.know,
+});
 add('build', 'hoarding', 'Hoarding', 'hoarding', [['Sizes', `1×2 to ${ROOF.wide}×${ROOF.deep} m`], ['Before ties', `${price(buildCost('hoarding'))} for 2×2 m`], ['Weight', kg(BUILDS.hoarding.parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
   what: BUILDS.hoarding.line,
   how: ['Boards a metre high hide whoever stands behind them, and the roof stops what comes from above. The gap between the two is for bows.', 'It hangs out over the front, so a guard with a pile of rocks can heave them over the boards on to whoever is at the foot of the wall.', 'It is held down by the wall and by posts behind it. When either goes, the whole gallery goes.'],
