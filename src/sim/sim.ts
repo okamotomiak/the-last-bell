@@ -1284,8 +1284,10 @@ export class Simulation {
   private float() {
     const moats = this.s.moats; if (!moats?.length) return;
     for (const b of this.bodies) {
-      if (b.gone || isRigid(b) || b.kind === 'trap') continue; const p = b.rb.translation(); if (p.y > MOAT.water || !moats.some(m => inRect(m, p.x, p.z))) continue;
-      const lv = b.rb.linvel(), m = b.rb.mass(), wood = isWooden(b), deep = Math.min(1, (MOAT.water - p.y) / 0.25); if (b.fire) b.fire = 0; if (b.type === 'zombear' && this.units.of(b)!.hp > 0) continue; // it swims
+      if (b.gone || isRigid(b) || b.kind === 'trap') continue; const p = b.rb.translation(), u = b.kind === 'unit' ? this.units.of(b) : undefined;
+      // somebody big stands on the bottom with his head and shoulders out, so for him it is his feet that count
+      if ((u && u.size > 1 ? this.units.sole(u) > MOAT.sunk : p.y > MOAT.water) || !moats.some(m => inRect(m, p.x, p.z))) continue;
+      const lv = b.rb.linvel(), m = b.rb.mass(), wood = isWooden(b), deep = Math.min(1, (MOAT.water - p.y) / 0.25); if (b.fire) b.fire = 0; if (b.type === 'zombear' && u!.hp > 0) continue; // it swims
       b.rb.applyImpulse({ x: -lv.x * m * 0.04, y: (wood ? m * this.T.gravity * 1.7 * deep : m * this.T.gravity * 0.4) / HZ - lv.y * m * 0.06, z: -lv.z * m * 0.04 }, true);
       if (b.kind === 'unit') this.units.drown(b);
     }
