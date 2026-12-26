@@ -33,7 +33,7 @@ Keep the bell safe until the last cart passes. The carts follow the siege clock 
 
 The game saves story pages, victories and each yard design in this browser. A defense restarts from the saved build. **Read opening** and **Read ending** revisit previous scenes. Challenge stars stay separate.
 
-The Field guide, on the title screen and in the menu, has a page with a moving scene for every piece, trap, person and engine. Search it, look up a raider in What beats what, or open it in the middle of a siege, which waits.
+The Field guide, on the title screen and in the menu, has a page with a moving scene for every piece, trap, person and engine. Search it, look up a raider in What beats what, or open it in the middle of a siege, which waits. Its Trap designer pages explain every mechanism with an example trap to open or build step by step.
 
 Every keyboard shortcut is listed in the game under How to play.
 

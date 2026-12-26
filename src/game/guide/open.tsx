@@ -5,6 +5,7 @@ import { Suspense, lazy, useEffect, useRef } from 'react';
 import { Vector3 } from 'three';
 import type { OrbitControls } from 'three-stdlib';
 import type { Scenario, V3 } from '../../sim/model.ts';
+import { exitDesigner, openDesigner, type ExampleRequest, type SetAside } from '../designMode.ts';
 import { aside, player, useGame } from '../store.ts';
 import { faces, type Faces } from './faces.ts';
 import { calm, live } from '../view/live.ts';
@@ -27,14 +28,25 @@ export const canRead = () => { const g = useGame.getState(); return !g.filming &
 /** Who is coming, or who was just here, as it was when the guide was opened. */
 export const now: { faces: Faces | null } = { faces: null };
 let cursor = 0;
+/** The design that was open in the Trap designer when the guide was opened from there. It comes back when the guide closes. */
+let bench: SetAside | null = null;
 /** Opens a page, or the front page. */
 export function openGuide(page = '') {
   const g = useGame.getState(); if (g.screen === 'guide') return g.set({ guide: page }); if (!canRead()) return;
   const o = live.orbit as OrbitControls | null; was = Object.fromEntries(KEEP.map(k => [k, g[k]])) as typeof was; was!.dialog = null; home = o && { sid: g.scenario().id, eye: o.object.position.toArray() as V3, at: o.target.toArray() as V3 };
   aside.rec = g.phase === 'build' ? null : g.rec; now.faces = faces(g.phase === 'build' ? null : g.rec, g.phase, g.scenario(), player.cursor); cursor = player.cursor; player.focus = null; g.set({ screen: 'guide', guide: page, dialog: null, cinema: false, sel: null, playing: false, speed: 1, overlay: false, isolate: false, side: false, toast: null });
 }
+/** From the Trap designer to a page, with the design set aside. */
+export function openFromBench(page: string, design: SetAside) { if (!canRead()) return false; bench = design; exitDesigner(); openGuide(page); return true; }
+/** Why an example cannot be opened in the Trap designer just now, or null. */
+export function benchShut(): string | null {
+  const g = useGame.getState(); if (was && was.phase !== 'build' && !(was.phase === 'run' && g.ledger)) return 'Leave this battle to open the example in the Trap designer.';
+  const sc = was?.screen === 'play' ? g.scenario() : null; return sc?.must && !g.progress[sc.id] ? 'Win this yard once with a trap of your own to open the examples.' : null;
+}
+/** Closes the guide and opens an example in the Trap designer. A design set aside is asked about first. */
+export function tryExample(example: ExampleRequest) { if (benchShut()) return; const design = bench ?? undefined; bench = null; closeGuide(); openDesigner({ example, aside: design }); }
 /** Puts everything back as it was: the yard first, then the screen, so nothing reacts to the demo. */
-export function closeGuide() { const g = useGame.getState(); if (!was || g.screen !== 'guide') return; const { screen, ...rest } = was; was = null; player.cursor = aside.rec ? cursor : 0; aside.rec = null; player.jumped++; player.focus = null; g.set(rest); g.set({ screen }); }
+export function closeGuide() { const g = useGame.getState(); if (!was || g.screen !== 'guide') return; const { screen, ...rest } = was; was = null; player.cursor = aside.rec ? cursor : 0; aside.rec = null; player.jumped++; player.focus = null; g.set(rest); g.set({ screen }); if (bench) { const design = bench; bench = null; openDesigner({ aside: design }); } }
 
 /** Aims the camera at the demo, and hands it back when the guide closes. Sits after the yard's own camera, so its word is last. */
 export function GuideRig({ s }: { s: Scenario }) {

@@ -8,7 +8,7 @@ import { REACH, REPAIR } from '../../sim/defenders.ts';
 import { HOME_BALLISTA, KIT } from '../../sim/engine-throw.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
-import { isStairs, riseShare, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind } from '../../sim/model.ts';
+import { isStairs, riseShare, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { LASTS, NEAR, REST } from '../../sim/wind.ts';
@@ -16,7 +16,8 @@ import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
 import { STEP, type Shape } from '../../sim/formations.ts';
-import { hardwareCost, weightOfGear, withGear } from '../../sim/fittings.ts';
+import { fitGear, fittings, hardwareCost, weightOfGear, withGear, type Fitting } from '../../sim/fittings.ts';
+import { lineRating } from '../../sim/cablePhysics.ts';
 import { XP, grade } from '../../sim/veterans.ts';
 import { RELOAD } from '../../sim/spanning.ts';
 import { FOLK } from '../../sim/units.ts';
@@ -46,6 +47,7 @@ export const GROUPS = {
   village: { name: 'The village', heads: ['Set it up', 'Good for', 'What beats it'] },
   engines: { name: 'Your engines', heads: ['Set it up', 'Good for', 'What beats it'] },
   traps: { name: 'Traps', heads: ['Set it up', 'Good for', 'What beats it'] },
+  mechanisms: { name: 'Trap designer', heads: ['Set it up', 'Good for', 'Common mistakes'] },
   people: { name: 'Your people', heads: ['Put them to work', 'Good for', 'What beats them'] },
   raiders: { name: 'Raiders', heads: ['What they do', 'Watch out for', 'How to stop them'] },
   siege: { name: 'Raider engines', heads: ['What it does', 'Watch out for', 'How to stop it'] },
@@ -64,7 +66,7 @@ export function weight(k: Kind): number {
   return x * y * z * (s.mat === 'stone' ? STONE : WOOD);
 }
 const n = (v: number) => String(+v.toFixed(1)), kg = (v: number) => (v >= 1000 ? `${n(v / 1000)} tonnes` : `${v >= 100 ? Math.round(v / 10) * 10 : Math.round(v)} kg`), m = (v: number) => `${n(v)} m`, sec = (v: number) => `${n(v)} s`, price = (v: number) => `${v} ${v === 1 ? 'credit' : 'credits'}`;
-const pull = (k: FastenKind) => `${n((TUNE[k].limit) / TUNE.gravity / 1000)} tonnes`;
+const pull = (k: FastenKind, limit: number = TUNE[k].limit) => `${n(limit / TUNE.gravity / 1000)} tonnes`;
 const size = (k: Kind) => { const [x, y, z] = SPEC[k].size; return isFlat(k) ? `${n(x)} by ${m(z)}` : SPEC[k].shape === 'log' ? m(Math.max(x, y)) + ' long' : `${n(x)} by ${n(y)} by ${m(z)}`; };
 /** How long one axeman needs for a fresh piece. */
 const chop = (kind: 'log' | 'gate') => `about ${Math.round(chopTime({ kind, dims: SPEC.post.size, wear: 0 } as unknown as Body) / TUNE.chopRate)} s`;
@@ -394,13 +396,180 @@ piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
   know: { text: 'Rolling things downhill is very old. In 401 BC, Xenophon’s Greek army was held up on a mountain road by tribesmen who rolled boulders down on it all night, some as big as a cartload.', source: 'Xenophon, Anabasis, Perseus Digital Library', url: 'https://cts.perseids.org/read/greekLit/tlg0032/tlg006/perseus-eng2/4.2.1-4.2.8' },
 });
 
-const hound = withGear({ id: 'plank-1', kind: 'plank', x: 0, y: 0, z: 0, yaw: 0 }, 'dog');
-add('traps', 'dog', 'War dogs', 'warg', [['Cost', price(hardwareCost(hound.gear))], ['Weight', kg(weightOfGear(hound))], ['Works', 'Until it falls or runs off'], ['Built in', 'The Trap designer']], {
+// ---- the Trap designer: every trigger, device and line, with an example trap from mechanismPlans.ts ----
+/** A page about something under Mechanisms. Its name there comes first in the facts when the page is called something else. */
+function gear(k: Fitting, name: string, icon: string, facts: Fact[], text: Text) {
+  const p = withGear({ id: 'plank-1', kind: 'plank', x: 0, y: 0, z: 0, yaw: 0 }, k);
+  add('mechanisms', k, name, icon, [['Cost', price(pieceCost(p))], ['Weight', kg(weightOfGear(p))], ...facts], text);
+}
+const spent = 'Once each raid', reset = 'In Survival you can reset the trap between waves.';
+gear('trip', 'Trip line', 'trap', [['Set off by', 'Any raider, ram or siege tower']], {
+  what: 'A low line across the path. The first raider over it pulls every cord you have tied to it.',
+  how: ['The line does nothing by itself. It is a trigger. Trigger cords run from it to whatever should happen: a rope that lets go, a crossbow, a gate, a cask, a bell.', 'It goes off for any raider, however light. If you want to let small ones pass, use a pressure plate. Your own people can step over it.', 'The trap needs a moment to move. In the example the line lies about a metre and a half in front of the spot where the log hits.'],
+  steps: ['Build the part that does the damage first. Here it is a log on two ropes, pulled back and held by two more. Hold it above head height, or raiders see it and walk round.', 'Under Mechanisms choose Trip line and put it across the path, on the side the raiders come from.', 'Under Tools choose Cord. [Click|Tap] the trip line, then each rope that should let go.', 'Press Test with raider. If the trap comes down behind the raider, move the line further out. If it comes down in front, move it closer.'],
+  good: ['A narrow way in, where nobody can walk round it', 'Setting off several things with one step', 'Swinging logs and falling loads'],
+  bad: ['Leaving out the cord. A line with no cord does nothing', 'Putting the line right under the load, so it falls behind the raider', 'Leaving room at the ends to walk past'], also: ['signal', 'wire', 'plate', 'rope'],
+  uses: { label: spent, note: `The first one over it sets it off. ${reset}`, own: 'The falling part hits anyone who stands there.', safe: false },
+  know: { text: 'Spring-guns were set off by a tripped string in the same way. In the 18th century they guarded graveyards against body snatchers. Setting one to harm people has been against the law in England since 1827.', source: 'Wikipedia, Spring-gun', url: 'https://en.wikipedia.org/wiki/Spring-gun' },
+});
+gear('plate', 'Pressure plate', 'trap', [['Goes off at', `${fitGear('plate').threshold} kg, or what you choose`]], {
+  what: 'A board that feels weight. It goes off only when enough stands on it, so you choose who sets off the trap.',
+  how: ['Trip load is the weight that sets it off. All raiders on it count together. Your own people do not count.', `A footman weighs about 80 kg and a troll close to 300 kg. At ${fitGear('plate').threshold} kg one footman is enough. At 250 kg a single footman walks over it and nothing happens.`, 'When it goes off it pulls all of its cords at the same moment.'],
+  steps: ['Under Mechanisms choose Plate and lay it flat where raiders will step.', 'Select it and set Trip load.', 'Choose Cord, then the plate, then each rope or device it should work. The example has two cords, one for each rope that holds up the deck.', 'Test with a raider, then with a squad or a troll, to see who sets it off.'],
+  good: ['Keeping a trap for the heavy ones', 'A path where raiders walk in a file', 'Dropping a load that hangs from more than one rope'],
+  bad: ['A trip load of more than one raider weighs, when you want to stop a scout', 'Tying only one of two ropes, so the deck tips and hangs there', 'A plate so small that they step past it'], also: ['alarm', 'trip', 'signal', 'plank'],
+  uses: { label: spent, note: `It goes off at the first load that is heavy enough. ${reset}`, own: 'The stones fall on anyone who stands there.', safe: false },
+  know: { text: 'Nearly 2,000 years ago Hero of Alexandria described a machine that sold holy water. A coin fell on a pan, its weight tipped a lever, and the lever opened a valve until the coin slid off.', source: 'Wikipedia, Hero of Alexandria', url: 'https://en.wikipedia.org/wiki/Hero_of_Alexandria' },
+});
+gear('lever', 'Lever', 'fasten', [['Pulled by', 'A guard or a mason']], {
+  what: 'A trigger for your own people. The trap waits until you say so.',
+  how: ['In a raid you pick the lever and call somebody. The nearest guard or mason who can walk there goes and pulls it.', 'Give them time. They walk to it first, and then need a moment to pull.', 'In a test run nobody has to walk. Pause and press the button that pulls it.'],
+  steps: ['Build the load on its ropes. The example is the same deck of stones as on the page about the pressure plate.', 'Under Mechanisms choose Lever. Put it behind your line, where you can see the path and raiders cannot reach it.', 'Choose Cord, then the lever, then every rope it should let go.', 'Press Test with raider, wait until the raider is under the deck, pause, and press Pull lever.'],
+  good: ['Waiting until the whole crowd is under the load', 'Saving water or oil for the right moment', 'Places where your own people walk too'],
+  bad: ['A lever out in front, where nobody can get to it alive', 'Having archers only. They do not pull levers', 'Calling somebody when the raiders are already past'], also: ['guard', 'mason', 'plate', 'water', 'plank'],
+  uses: { label: spent, note: `One pull lets go of everything on its cords. ${reset}`, own: 'You choose the moment, so you can wait until your people are clear.', safe: true },
+  know: { text: 'Archimedes wrote down the law of the lever in the third century BC. Two weights balance when their distances from the turning point are in the opposite ratio to the weights.', source: 'Encyclopedia.com, Archimedes and the Simple Machines That Moved the World', url: 'https://encyclopedia.com/science/encyclopedias-almanacs-transcripts-and-maps/archimedes-and-simple-machines-moved-world' },
+});
+gear('contact', 'Contact switch', 'trap', [['Set off by', 'A moving gate or cart']], {
+  what: 'A small switch that goes off when a gate or a cart runs into it. It lets one machine start the next.',
+  how: ['Raiders do not set it off. Only the moving part of a rail gate or a wheel cart does.', 'A cart needs time to get there, so the distance is a delay you can choose. In the example the trip line lets the cart go, and the crossbow at the side shoots about a second and a half later, just as the raider walks past it.', 'Its cords then work like those of any other trigger.'],
+  steps: ['Place a Wheel cart, and a Trip line with a cord to the cart. That starts the chain.', 'Put the Contact at the far end of the track, at the height of the cart, just before the end stop.', 'Run a Cord from the contact to the next device.', 'Test, and move the contact along the track until the timing is right.'],
+  good: ['A delay between the trigger and the blow', 'Traps that go off one after another', 'Ringing a bell when a gate has opened all the way'],
+  bad: ['Placing it past the end stop, where the cart never arrives', 'Placing it too high or too low, so the cart passes it', 'Expecting a raider to press it'], also: ['cart', 'slide', 'bow', 'signal'],
+  uses: { label: spent, note: `It goes off at the first touch. ${reset}`, own: 'The bolt hits whoever is in its way.', safe: false },
+  know: { text: 'Machines in which each step sets off the next are named after the cartoonist Rube Goldberg. His name went into the dictionary in 1966 as a word for doing something simple in a very roundabout way.', source: 'Wikipedia, Rube Goldberg machine', url: 'https://en.wikipedia.org/wiki/Rube_Goldberg_machine' },
+});
+add('mechanisms', 'signal', 'Trigger cord', 'rope', [['Cost', '1 credit each'], ['Runs from', 'A trigger'], ['Runs to', 'A rope or a device'], ['Holds up', 'Nothing']], {
+  what: 'The thin cord that joins a trigger to what it sets off. Without one, no trap goes off.',
+  how: ['A cord always starts at a trigger: a trip line, a pressure plate, a lever or a contact switch.', 'It ends at a rope or chain, which then lets go, or at a device: a gate, a cart, a crossbow, a cask or the alarm.', 'One trigger can have many cords. In the example one step swings the log, rings the bell and looses the bolt together.', 'A cord carries no weight. Fire can burn through it, and a falling part can cut it.'],
+  steps: ['Place the trigger and the thing it should work.', 'Under Tools choose Cord, [click|tap] the trigger, then [click|tap] the rope or device.', 'Do it again from the same trigger for each further thing.', 'If the cord runs through the danger, select the trigger and use Reroute to lead it round.'],
+  good: ['Making one step do several things', 'Hiding the working parts far from the trigger', 'Letting go of two ropes at the same moment'],
+  bad: ['Using a rope where you need a cord. A rope pulls, a cord only gives the signal', 'Leading a cord through burning oil', 'Starting at the device. The trigger comes first'], also: ['trip', 'plate', 'lever', 'contact', 'rope'],
+  know: { text: 'Hero of Alexandria built a mechanical play almost ten minutes long. It ran by itself on ropes, knots and simple machines, with no one to help it along.', source: 'Wikipedia, Hero of Alexandria', url: 'https://en.wikipedia.org/wiki/Hero_of_Alexandria' },
+});
+gear('bow', 'Fixed crossbow', 'archer', [['Shots', 'One each raid'], ['Settings', 'Fire bolt, Aim low']], {
+  what: 'A crossbow on a stand that shoots by itself when its cord is pulled. It shoots straight ahead, once.',
+  how: ['Nobody aims it. It shoots along its guide, so turn it until it points down the path.', 'A second bow from the side makes it hard to be in the wrong place. The example has one straight ahead and one at the side.', 'Fire bolt lights wood or spilled oil. Aim low sends the bolt into the ground about five metres away, which is what you want for oil.'],
+  steps: ['Under Mechanisms choose Crossbow and place it behind the spot you want to hit.', 'Turn it toward the path. Top view shows best where it points.', 'Put a Trip line where the raider should stand when the bolt comes, and run a Cord from the line to each bow.', 'Test. A miss usually means that the line is not where the bolts cross.'],
+  good: ['A narrow path, with the bow at its end', 'Hurting trolls and other big raiders', 'Lighting oil, with Fire bolt and Aim low'],
+  bad: ['Expecting a second shot in the same raid', 'Turning it at your own people. The bolt does not care', 'A wall, a post or a shield bearer in the way'], also: ['pitch', 'trip', 'crossbow', 'shield'],
+  uses: { label: 'One shot each raid', note: `The bolt is loaded again for free when the trap is reset.`, own: 'The bolt hits whoever is in its way.', safe: false },
+  know: { text: 'The historian Sima Qian wrote around 94 BC that craftsmen set crossbows to shoot anyone who broke into the tomb of the First Emperor of China. The tomb itself has never been opened, so nobody has found them.', source: 'Discover Magazine, The Booby Traps of Qin Shi Huang’s Tomb', url: 'https://www.discovermagazine.com/the-booby-traps-of-qin-shi-huangs-tomb-fact-fiction-or-something-even-better-44580' },
+});
+gear('slide', 'Rail gate', 'gate', [['Slides', 'Up, left or right'], ['Settings', 'Rail, end stop, winch, latch']], {
+  what: 'A heavy panel on rails. It slides up like a castle gate, or sideways, and takes away whatever it was holding.',
+  how: ['Rail sets which way it goes and End stop how far. The winch moves it and the latch keeps it open.', 'With a cord it opens when the trigger goes off, and stays open for the rest of the raid. Without one it opens on your order, or together with the other gates if you turn on Follow gate orders.', 'In the example the gate is a prop. A heavy deck leans on it, on a hinge at its foot. When the gate slides out sideways, the deck comes down across the path.', 'It moves about a metre and a half in a second, so put the trip line well out in front. In the example it is four metres.'],
+  steps: ['Under Mechanisms choose Rail gate. Make it as high and wide as you need under Settings.', 'Choose Up, Left or Right, and set the End stop so that it clears the opening.', 'Place what it should hold back or hold up. The two may touch but not overlap.', 'Run a Cord from a trigger to the gate and test it. If something is in its way, it stops there.'],
+  good: ['Holding dogs or a bear in a pen', 'Holding up a wall that should fall', 'A gate of your own size'],
+  bad: ['An end stop so short that the gate stays under the load', 'Something in the way of the rail. The gate stops and jams', 'Leaving out the latch, so it closes again by itself'], also: ['gate', 'dog', 'bear', 'contact', 'hinge'],
+  uses: { label: spent, note: `A gate opened by a trigger stays open. ${reset}`, own: 'What it lets go falls on anyone.', safe: false },
+  know: { text: 'A portcullis was lifted with a winch and chains or ropes, but a single guard could drop it in a moment. Castles with two of them could shut attackers in between. Monk Bar in York and the Tower of London still have working ones.', source: 'Wikipedia, Portcullis', url: 'https://en.wikipedia.org/wiki/Portcullis' },
+});
+gear('cart', 'Wheel cart', 'tower', [['Runs', 'Downhill on its track'], ['Settings', 'Track, rail drop, end stop, armor']], {
+  what: 'A flat cart on a track. Raise one end and it runs downhill, with whatever you have put on it.',
+  how: ['Rail drop raises the start above the end. The more drop, the faster it goes. The posts under the track come with it.', 'A trigger cord holds the brake. Without a cord it rolls off as soon as the raid begins.', 'Weight helps. In the example there is a stone on the bed, and the cart knocks a footman flat. He may well get up again, so have somebody ready.'],
+  steps: ['Under Mechanisms choose Wheel cart. Set Track for its length and Rail drop for the height of the start.', 'Turn it so that the track crosses the path or runs along it.', 'Put a stone on the bed if you like. Top view helps you to set it in the middle.', 'Add a Trip line and a Cord to the cart, and test. The cart needs about a second to pick up speed, so put the line two or three metres out.'],
+  good: ['Knocking down a file of raiders on a narrow path', 'Setting off a contact switch after a delay', 'Carrying a load to where it should fall'],
+  bad: ['No cord, so it is gone before the raiders come', 'Too little drop', 'Taking away the posts under the track'], also: ['contact', 'trip', 'stone', 'logroll'],
+  uses: { label: spent, note: `It runs once and stays at the end stop. ${reset}`, own: 'It runs down anyone on the track.', safe: false },
+  know: { text: 'From about 600 BC the Greeks hauled boats overland at Corinth on wheeled carts that ran in grooves cut in the stone. The track was between six and eight and a half kilometres long and was used for some 650 years.', source: 'Wikipedia, Diolkos', url: 'https://en.wikipedia.org/wiki/Diolkos' },
+});
+gear('pitch', 'Oil cask', 'oil', [['Spills', 'A slick of oil'], ['Lit by', 'A fire bolt or any flame']], {
+  what: 'A barrel of oil. Tip it and the ground is slippery. Light it and the ground burns.',
+  how: ['A cord gives the cask a tipping stand. When it is pulled, the cask falls forward and spills in front of itself.', 'Raiders slip on the oil and fall. It does not burn until something lights it.', 'The example has two trip lines. The first spills both casks. The second, a metre on, sends a burning bolt from the side into the oil.'],
+  steps: ['Under Mechanisms choose Oil cask. Turn it so that it falls toward the path, and leave room in front.', 'Add a Trip line and a Cord to each cask.', 'Place a Crossbow to one side, about five metres off. Turn on Fire bolt and Aim low.', 'Give the bow a trip line of its own, a little nearer to the bell, so the oil is on the ground before the flame arrives.'],
+  good: ['A crowd in a narrow place', 'Slowing raiders under your archers, even unlit', 'Closing a gap with fire for a while'],
+  bad: ['The flame coming before the oil', 'Wooden posts of your own beside it. They burn too', 'No room in front, so the cask cannot tip over'], also: ['oil', 'bow', 'water', 'trip'],
+  uses: { label: spent, note: `It spills once. ${reset}`, own: 'The fire burns your people and your timber as well.', safe: false },
+  know: { text: 'In the fourth century BC Aeneas the Tactician told defenders to pour pitch on the enemy’s shelters and drop tow and sulphur after it. For fires of their own he advised vinegar.', source: 'Aeneas Tacticus, How to Survive Under Siege, chapters 33 to 35', url: 'https://www.aeneastacticus.net/public_html/x_33to35.htm' },
+});
+gear('water', 'Water cask', 'pit', [['Puts out', 'Fire within about 3 m']], {
+  what: 'A barrel of water that puts out every fire close to where it spills.',
+  how: ['It tips on a cord like the oil cask, or breaks when something hits it. Both spill the water.', 'All the water comes at once. What burns within about three metres goes out: timber, casks and burning oil.', 'In the example the oil trap sets the fence behind it on fire. A lever tips two water casks and saves it. Let the test run without the lever and the whole fence burns.'],
+  steps: ['Under Mechanisms choose Water cask. Put it about a metre and a half behind the timber you want to save.', 'Turn it so that it falls toward the fire. It is a metre tall, so leave more than that in front.', 'Give it a Lever, not a trip line, so that you choose when.', 'Test with a squad, let the fence catch fire, then pause and pull the lever.'],
+  good: ['Oil traps near your own walls', 'Wooden gates and towers when torchbearers come', 'Putting out burning oil, so your people can go on'],
+  bad: ['Tipping it before anything burns. The water is gone', 'Too close to the wall, so it leans there and does not spill', 'Too far away. A fire five metres off burns on'], also: ['pitch', 'lever', 'torch', 'post'],
+  uses: { label: spent, note: `It spills once. ${reset}`, own: 'Water hurts nobody.', safe: true },
+  know: { text: 'The holes above a castle gate were used more often for pouring water on fires than for pouring anything on people. Boiling oil was hardly ever used, because it cost too much.', source: 'English Heritage, 10 Things You Might Not Know About Sieges', url: 'https://www.english-heritage.org.uk/visit/inspire-me/10-things-sieges/' },
+});
+gear('alarm', 'Alarm bell', 'bell', [['Does', 'Rings and raises a red flag']], {
+  what: 'A bell with a red flag. It hurts nobody. It tells you that something has reached a place you cannot watch.',
+  how: ['Any trigger can ring it. The flag stays up, so you can see later that it has gone off.', 'With a pressure plate you decide what is worth a bell. The example rings at 250 kg. A single soldier crosses in silence, a troll rings it and gets two bolts as well.', 'The plate feels all raiders on it together, so a tight crowd of soldiers can ring it too.'],
+  steps: ['Under Mechanisms choose Alarm and put it where you will see the flag.', 'Add a trigger on the path. For big raiders use a Plate and raise Trip load.', 'Run a Cord from the trigger to the alarm, and further cords to anything else.', 'Test with a soldier and then with a troll.'],
+  good: ['A second way in, behind the hill', 'Telling a troll from a scout', 'Learning whether a trap has gone off'],
+  bad: ['Expecting it to stop anyone', 'A trip load so low that the first scout uses it up', 'Forgetting that it rings only once'], also: ['plate', 'signal', 'bow', 'troll'],
+  uses: { label: spent, note: `It rings once and the flag stays up. ${reset}`, own: 'It hurts nobody.', safe: true },
+  know: { text: 'The floors of Nijō Castle in Kyoto chirp like birds when somebody walks on them. The story says they were made to warn of intruders, but the sound comes from nails rubbing in their clamps and was probably never planned.', source: 'Wikipedia, Nightingale floor', url: 'https://en.wikipedia.org/wiki/Nightingale_floor' },
+});
+add('mechanisms', 'wire', 'Tripwire', 'trap', [['Cost', price(FASTEN_COST.rope) + ' for each rope on it'], ['Works on', 'Ropes and chains'], ['Setting', 'Let out']], {
+  what: 'A red wire that is tied to a rope. When a raider crosses it, the rope gets longer. It does not come off.',
+  how: ['Let out is how much rope is added when the wire trips. Both ends of the rope stay tied, so the load drops and then hangs.', 'A trip line with a cord does it the other way. There the rope lets go for good.', 'One wire can work several ropes. In the example it lets out both ropes of the platform, so it comes down level.'],
+  steps: ['Hang the load on its ropes first.', 'Under Tools choose Tripwire, [click|tap] a rope, then set the two ends of the wire across the path. Top view is best.', 'Select the rope and set Let out. It should be at least as long as the drop.', 'Press Link another rope for each further rope that should go with it.'],
+  good: ['Dropping a deck level, on all of its ropes at once', 'A load that should stay on its ropes', 'Ropes only. For a crossbow or a gate use a trip line'],
+  bad: ['Let out too short, so the load stops above their heads', 'Linking one rope of two, so it tips', 'Looking for a cord. A tripwire needs none'], also: ['trip', 'rope', 'plank', 'pulley'],
+  uses: { label: spent, note: `One crossing lets out every rope on the wire. ${reset}`, own: 'The load falls on anyone under it.', safe: false },
+  know: { text: 'Hunters have long set deadfalls, a heavy slab or log propped up by a small stick with bait on it. The animal moves the stick and brings the weight down on itself.', source: 'Texas Beyond History, Trapping', url: 'https://www.texasbeyondhistory.net/kids/hunting/trap.html' },
+});
+add('mechanisms', 'chain', 'Chain', 'mortar', [['Holds', pull('rope', lineRating('chain'))], ['A rope holds', pull('rope')], ['Cost', '1.5 credits a metre']], {
+  what: 'An iron line for the loads a rope cannot hold.',
+  how: ['A chain holds two and a half times as much as a rope. It costs more, and you pay by the metre.', 'It ties, runs over pulleys and lets go on a cord just as a rope does.', 'The great stone in the example weighs about two tonnes. Try it: select the chain, press Rope, and test. The rope snaps before anyone comes.'],
+  steps: ['Build two posts and lay a Beam across them. Join the beam to both.', 'Under Tools choose Chain, [click|tap] the underside of the beam, then the top of the stone.', 'Put a Trip line just in front and run a Cord from it to the chain.', 'Test, pause, and select the chain. It shows how hard it is pulled.'],
+  good: ['Great stones and loaded decks', 'A load that swings, which pulls much harder than one that hangs still', 'Ropes that keep turning red under Stress'],
+  bad: ['A strong chain on a weak beam. Then the beam breaks', 'Chains everywhere, when most ropes are strong enough', 'A long drop onto a chain. The jerk can break it'], also: ['rope', 'pulley', 'block', 'signal'],
+  uses: { label: spent, note: `The cord opens the catch. The chain itself is not spent. ${reset}`, own: 'The stone falls on anyone under it.', safe: false },
+  know: { text: 'Constantinople closed its harbour, the Golden Horn, with a great iron chain across the water. Pieces of such chains can still be seen in the museums of Istanbul.', source: 'The Byzantine Legacy, Chain of the Golden Horn', url: 'https://www.thebyzantinelegacy.com/chain' },
+});
+add('mechanisms', 'pulley', 'Pulley', 'rope', [['Cost', 'Free, you pay for the rope'], ['Goes on', 'Any rope or chain'], ['Mounts on', 'Posts, beams and decks']], {
+  what: 'A wheel that a rope runs over, so it can turn a corner. You pull in one place and something moves in another.',
+  how: ['The rope keeps one length. When one side gets shorter, the other gets longer.', 'In the example the stone hangs over the path, but its rope runs up over two wheels and down to a low post at the side. That is where it is held, away from the raiders.', 'A pulley on something that moves goes along with it.'],
+  steps: ['Tie the rope first, from the load to the place where it should be held.', 'Under Tools choose Pulley, [click|tap] the rope, then the point on the beam where it should turn. Do it once for each corner.', 'Drag the numbered wheels to move them.', 'Add a trigger and a Cord to the rope. Test, and look at the pull on the rope.'],
+  good: ['Holding a load from the side', 'A counterweight that lifts a bridge or a gate', 'Keeping the catch out of reach'],
+  bad: ['Choosing Pulley before there is a rope', 'A post that is too thin. The rope pulls on it from both sides', 'Forgetting that slack on one side is used up by the other'], also: ['rope', 'chain', 'bridge', 'signal'],
+  uses: { label: spent, note: `The rope lets go once. ${reset}`, own: 'The stone falls on anyone under it.', safe: false },
+  know: { text: 'The story goes that Archimedes sat on the beach and pulled a loaded ship out of the water by himself, with a set of pulleys, to show the king what they can do.', source: 'Encyclopedia.com, Archimedes and the Simple Machines That Moved the World', url: 'https://encyclopedia.com/science/encyclopedias-almanacs-transcripts-and-maps/archimedes-and-simple-machines-moved-world' },
+});
+add('mechanisms', 'hinge', 'Hinge and swivel', 'gate', [['Cost', price(FASTEN_COST.iron)], ['Hinge', 'Swings up and down'], ['Swivel', 'Turns every way']], {
+  what: 'Joints that hold two parts together and still let them move. They turn a plain deck into a falling wall or a drawbridge.',
+  how: ['An iron bracket holds an angle. A hinge lets the part swing like a door on one axle. A swivel lets it turn in every direction.', 'In the example a deck stands almost upright on a hinge at its foot. A rope holds it back. When the rope lets go, the whole deck slams down on the path.', 'A deck on a hinge always falls the way it leans, so it is easy to aim.'],
+  steps: ['Place a Deck and set Tilt, so that it leans over the path.', 'Under Tools choose Join and [click|tap] the square where the deck meets the ground, until it says Hinge.', 'Set a Post behind it and tie a Rope from the post to the top of the deck.', 'Add a Trip line and run a Cord from it to the rope. Test, and move the line until the deck lands on the raider.'],
+  good: ['Falling walls and drawbridges', 'Shelves that drop their stones', 'Aiming a heavy blow'],
+  bad: ['An iron bracket where you want a hinge. Nothing moves', 'A swivel for a platform. It flops over sideways', 'A deck that stands straight up. Lean it, or it may stay there'], also: ['iron', 'plank', 'bridge', 'rope'],
+  uses: { label: spent, note: `The deck falls once. ${reset}`, own: 'It crushes anyone under it.', safe: false },
+  know: { text: 'A door found under a car park in Zürich is about 5,000 years old, one of the oldest in Europe. Its hinges are still in good shape.', source: 'CBS News, Swiss archaeologists unearth 5,000-year-old door', url: 'https://www.cbsnews.com/news/swiss-archaeologists-unearth-5000-year-old-door' },
+});
+gear('ring', 'Joined ropes', 'rope', [['Joins', 'Ropes and chains'], ['Each stretch', 'Can snap by itself']], {
+  what: 'A rope tied to the middle of another rope. One rope can fork and hold a load in two places.',
+  how: ['Ropes that meet at a join share the load. The stretch they all hang from pulls hardest, so make that one a chain if the load is heavy.', 'When the first stretch lets go, everything below it comes loose. In the example one rope forks to both ends of the log, so the trip line needs only one cord. On the page about the trip line, the same log has two ropes and needs two.', 'If one of the other stretches snaps, the rest still hold.'],
+  steps: ['Tie the first Rope as usual. In the example it runs from the post at the back to one end of the log.', 'Choose Rope again. Start at the other end of the log and drop the second end anywhere along the first rope. A join appears there.', 'Put a Trip line in front and run a Cord from it to the stretch between the post and the join.', 'Test, then switch on Stress to see which stretch pulls hardest.'],
+  good: ['Letting go of a long load with one cord', 'Holding a deck or a log at both ends from one post', 'A chain above and ropes below'],
+  bad: ['Leading the cord to a stretch below the join. Then only one end comes loose', 'One thin rope above two heavy loads', 'Tying it right at the end of the rope. Tie to the part instead'], also: ['rope', 'chain', 'signal', 'trip'],
+  uses: { label: spent, note: `The first stretch lets go once. ${reset}`, own: 'The log hits anyone who stands there.', safe: false },
+  know: { text: 'The Inca kept their tax lists and store counts on cords. Knotted strings hung from a main cord, and more strings were tied on to those, sometimes four deep.', source: 'Smarthistory, The Inka khipu', url: 'https://smarthistory.org/?p=62478' },
+});
+add('mechanisms', 'spikes', 'Spikes', 'caltrops', [['Cost', '3 credits a square metre'], ['Fit on', 'Posts, logs, decks, walls and stones'], ['Hurt', 'More, the faster they hit']], {
+  what: 'Iron points on any side of a part. They go with it wherever it falls or swings.',
+  how: ['Speed does the damage. A raider who walks into standing spikes gets one wound in the whole raid. One who is hit by a falling deck with spikes under it can die at once.', 'The example is a deck so thin that it would only knock a footman over. With spikes underneath it kills. Take them off and test it again to see the difference.', 'They make a part no heavier, so the ropes hold as before.'],
+  steps: ['Build the part that falls or swings, and test it once without spikes.', 'Under Tools choose Spikes and [click|tap] the side that will hit the raider. Pick it again to take them off.', 'You can also select a part and pick its sides by name. That is the easy way to reach the bottom of a deck.', 'Test again. The report says who was driven onto the spikes.'],
+  good: ['Under a falling deck', 'On the front of a swinging log', 'Making a light load do the work of a heavy one'],
+  bad: ['Putting them on the wrong side. Points that look away do nothing', 'Expecting a spiked wall to stop a raid by itself', 'Round stones and parts on rails. They hold no spikes'], also: ['plank', 'beam', 'trip', 'hinge', 'caltrops'],
+  uses: { label: 'Works again and again', note: 'The points stay on the part for as long as it is whole. When it breaks, each half keeps its own.', own: 'Your people step round standing spikes, but a falling part drives them into anyone.', safe: false },
+  know: { text: 'At Alesia in 52 BC Caesar’s men sank stakes a foot long in the ground in front of their lines, with iron hooks fixed to them. The soldiers called them spurs.', source: 'Caesar, Gallic War, Perseus Digital Library', url: 'https://cts.perseids.org/read/latinLit/phi0448/phi001/perseus-eng2/7.71-7.80' },
+});
+gear('bear', 'Bear', 'troll', [['Health', '9, a footman has 3'], ['Works', 'Until it falls or runs off']], {
+  what: 'A brown bear in a pen. Slow, heavy and on nobody’s side.',
+  how: ['It stays in its pen until something opens or breaks it. Then it goes for the nearest person it can reach.', 'When nobody is near it runs away. So do not open the pen too early.', 'It goes for your people as gladly as for theirs.'],
+  steps: ['Open Plans and choose Bear pen, or open the example below. It comes with walls, a gate and a trip line.', 'Turn the gate toward the raiders and put the line where they will walk.', 'To build your own, look for Wild animals under Mechanisms. Close the pen on every side with posts and use a Rail gate as the door.', 'Run a Cord from the trigger to the gate and test with a squad.'],
+  good: ['A squad that has just come through a gap', 'A yard where your own people stay on the walls', 'Buying time when the wall is down'],
+  bad: ['Guards beside the gate', 'A pen of thin posts with a gap in it', 'Letting it out when nobody is near. It runs away'], also: ['dog', 'slide', 'trip', 'zombear'],
+  uses: { label: spent, note: `The gate opens once. ${reset}`, own: 'It attacks your people too.', safe: false },
+  know: { text: 'Bears have lived at Český Krumlov castle in Bohemia since the 16th century. The first written record of them in the moat, four of them, is from 1707, and there are bears in it today.', source: 'Amusing Planet, The Bear Moat of Český Krumlov Castle', url: 'https://www.amusingplanet.com/2017/02/the-bear-moat-of-cesky-krumlov-castle.html' },
+});
+gear('dog', 'War dogs', 'warg', [['Works', 'Until it falls or runs off']], {
   what: 'A fast, lightly built hound in a pen. One dog is a gamble. Two or more are a pack.',
   how: ['A dog stays in its pen until something opens it or breaks it. Alone, it goes for the nearest person it can reach, on either side, and runs away when nobody is near.', 'Two or more loose dogs close together hunt as a pack. They go for beasts first and spare your people.', 'Four dogs can get the better of a troll, and about half the time of a siege giant. Expect to lose some of them.'],
   steps: ['Open Plans and choose War dog kennel for three dogs, or War dog pen for one. Both come with a gate and a tripwire.', 'Point the gate toward the raiders, with the tripwire where they will walk.', 'To build your own, open the Trap designer and look under Wild animals. Close the pen on every side.'],
   good: ['Wargs, trolls and siege giants', 'A crowd that has just come through a gap', 'Two dogs or more, let out together'],
-  bad: ['A single dog near your own people', 'A pen with a gap in it', 'Keeping dogs apart, so they never form a pack'], also: ['warg', 'troll', 'siegeGiant'],
+  bad: ['A single dog near your own people', 'A pen with a gap in it', 'Keeping dogs apart, so they never form a pack'], also: ['bear', 'slide', 'warg', 'troll', 'siegeGiant'],
   uses: { label: 'Once each raid', note: 'The gate opens once. In Survival you can reset the trap between waves.', own: 'A lone dog bites either side. A pack leaves your people alone.', safe: false },
   know: { text: 'War dogs are first recorded around 600 BC, when Alyattes of Lydia sent them against the Cimmerians. They killed some of the invaders and drove others away.', source: 'Wikipedia, Dogs in warfare', url: 'https://en.wikipedia.org/wiki/Dogs_in_warfare' },
 });
@@ -608,10 +777,10 @@ raider('sapper', [['Army', 'Classic'], ['Looks for', 'Walls first, then the post
 });
 raider('stealthGrappler', [['Army', 'Classic'], ['Carries', 'One hook, three knives'], ['Climbs', 'Where nobody stands watch']], {
   what: 'A masked climber who crawls through the grass and comes over the wall on a rope.',
-  how: ['Nobody shoots at a grappler who lies low, unless they come close.', 'They pick a stretch of wall that nobody is guarding, throw a hook and climb hand over hand. On top they throw three knives, and then they fight with a short blade.'],
+  how: ['Nobody shoots at a grappler who lies low, unless they come close.', 'They pick a stretch of wall that nobody is guarding, throw a hook and climb hand over hand. On top they throw three knives, and then they fight with a short blade.', 'With their knives gone they drop down inside. Four stones is as deep as they jump, and lower walls or ledges on the way make several small drops of a big one. From there they open a shut gate for the others, or run for the bell.', 'Where every way down is deeper than that, they climb back down the rope.'],
   steps: ['Watch for something dark in the grass.', 'The hook swings twice and flies.', 'On the wall the knives come out, one after another.'],
   good: ['A long wall with one guard on it', 'Archers with their backs turned'],
-  bad: ['Stand a guard on every stretch of wall. They cut the rope', 'Hit them on the rope. The fall does the rest'], also: ['ladderman', 'guard', 'archer'],
+  bad: ['Stand a guard on every stretch of wall. They cut the rope', 'Build the wall five stones high, with no ledge inside', 'Hit them on the rope. The fall does the rest'], also: ['ladderman', 'guard', 'archer'],
   know: { text: 'The grappling hook is about as old as the Roman navy. It was invented around 260 BC, to catch hold of enemy ships.', source: 'Wikipedia, Grappling hook', url: 'https://en.wikipedia.org/wiki/Grappling_hook' },
 });
 raider('mountedArcher', [['Army', 'Classic'], ['Needs', 'Open ground to turn in']], {

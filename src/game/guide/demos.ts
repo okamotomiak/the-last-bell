@@ -6,7 +6,7 @@ import { LONG, SITE, newVillage, type Village } from '../../sim/village.ts';
 import { CALM, type Blueprint, type BuildingKind, type EngineSpec, type FastenKind, type Group, type Impact, type RaiderType, type Scenario, type V3 } from '../../sim/model.ts';
 import { SCENARIOS } from '../../sim/scenarios.ts';
 import { XP, fresh, type Career } from '../../sim/veterans.ts';
-import { starterPlans } from '../starterPlans.ts';
+import { EXAMPLES } from '../mechanismPlans.ts';
 import type { TrapPlan } from '../trapPlans.ts';
 import { tickOf, type Command, type EvType, type SimOptions } from '../../sim/tune.ts';
 
@@ -72,6 +72,12 @@ const pass = (half: number, front = 1.5, back = -3) => ({ terrain: shoulders(hal
 /** One building nearly finished, with the people it needs standing by. */
 const site = (kind: BuildingKind, hands: number): Omit<Make, 'key'> => ({ puts: [[kind, 0, 0]], units: Array.from({ length: hands }, (_, i): PutUnit => ['villager', -2.2 + i * 4.4, 1.8]), village: { sites: { [`${kind}-1`]: { done: 0.85, want: SITE[kind].hands } } }, end: 10, eye: [4.2, 3.2, 5.4], at: [0, 0.8, 0], near: [[3.4, 2.5, 4.2], [0, 0.8, 0], 8] });
 
+/** An example trap and the raiders the Trap designer sends against it, at the same start. */
+const tried = (id: string): Pick<Make, 'trap' | 'raid' | 'from' | 'wide'> => {
+  const { plan, opponent } = EXAMPLES[id];
+  return { trap: plan, raid: opponent === 'squad' ? [['footman', 3], ['footman', 5, 0.5]] : [[opponent === 'troll' ? 'troll' : 'footman', 1]], from: 4.5, wide: opponent === 'squad' ? 1 : 0.05 };
+};
+
 const make: Record<string, Make> = {
   // ---- wood and stone ----
   post: { puts: row('post', 7, -2.325, 0.775, 0), hits: [hit(1.5, 0, 1.4, 160)], end: 6, eye: [4.5, 2.8, 6.5], at: [0, 1.1, 0], key: { type: 'release', id: /^post-4/ }, stands: /^post-[^4]$/, falls: /^post-4$/ },
@@ -106,7 +112,26 @@ const make: Record<string, Make> = {
   snare: { puts: [['snare', 0, 1]], units: [['archer', 0, -4]], raid: [['footman', 1]], from: 5, wide: 0.1, end: 9, eye: [3, 2.2, 4.6], at: [0, 0.8, 0.6], near: [[1.3, 1.3, 3.1], [0, 0.35, 1]], key: { type: 'trap', words: /caught/ } },
   oil: { puts: [['oil', 0, 1]], units: [['archer', 0, -4.5]], raid: [['footman', 4], ['footman', 2, 2]], from: 5, orders: [[0.1, { type: 'fire', on: true }]], end: 10, eye: [4.2, 3, 5], at: [0, 0.6, 0.6], near: [[1.8, 2, 3.8], [0, 0, 1]], key: { type: 'trap', words: /alight/ } },
   logroll: { puts: [['logroll', 0, -1.5]], raid: [['footman', 4]], from: 5, end: 6, eye: [5.4, 3.2, 3.2], at: [0, 0.6, 0.6], near: [[3.8, 2.2, 1.8], [0, 0.4, -0.8]], key: { type: 'down', id: /^footman/ } },
-  dog: { trap: starterPlans().find(p => p.plan.name === 'War dog kennel')!.plan, raid: [['troll', 1]], from: 6, wide: .2, end: 24, eye: [5.6, 4.2, 6.6], at: [0, .8, .6], near: [[2.7, 2.9, -2.6], [0, .4, -2]], key: { type: 'hurt', id: /^troll/, words: /dog/i } },
+  // ---- the Trap designer: the example trap of each page, against whoever it was made for ----
+  trip: { ...tried('trip'), end: 8, eye: [5.4, 3.2, 5.4], at: [0, 1.2, -0.6], key: { type: 'down', id: /^footman/ } },
+  plate: { ...tried('plate'), end: 7, eye: [5.2, 3.4, 5.6], at: [0, 1.5, 0.6], key: { type: 'hurt', id: /^footman/ } },
+  lever: { ...tried('lever'), units: [['guard', 1.3, -3.9]], orders: [[0.2, { type: 'lever', id: 'plank-2' }]], end: 9, eye: [5.6, 3.6, -5.6], at: [0.3, 1.2, -0.6], key: { type: 'trap', words: /pulled/ } },
+  contact: { ...tried('contact'), end: 9, eye: [-5.2, 3.8, 4.8], at: [-0.4, 0.6, -1], key: { type: 'hurt', id: /^footman/ } },
+  signal: { ...tried('signal'), end: 8, eye: [5.6, 3.6, 5.6], at: [0.4, 1.1, -0.4], key: { type: 'trap', words: /rang/ } },
+  bow: { ...tried('bow'), end: 7, eye: [3.8, 2.8, 4.8], at: [-0.6, 0.7, -0.8], near: [[1.7, 1.4, -2.4], [0, 0.55, -4]], key: { type: 'hurt', id: /^footman/ } },
+  slide: { ...tried('slide'), end: 9, eye: [4.8, 3, 4], at: [-0.5, 1, -0.6], key: { type: 'fall', id: /^footman/ } },
+  cart: { ...tried('cart'), end: 9, eye: [3.4, 3.2, 6], at: [-1.4, 0.9, 0.2], near: [[-1.6, 2.8, 3.4], [-3.8, 1.5, 0]], key: { type: 'fall', id: /^footman/ } },
+  pitch: { ...tried('pitch'), end: 13, eye: [5, 3.6, 5.6], at: [-0.8, 0.5, 0.2], near: [[2.2, 1.7, 2.6], [0.7, 0.5, -0.1]], key: { type: 'trap', words: /alight/ } },
+  water: { ...tried('water'), raid: [['footman', 3]], units: [['mason', 2.9, -5.6], ['guard', -0.7, -6.4], ['guard', 0.7, -6.4]], orders: [[7.1, { type: 'lever', id: 'plank-7' }]], end: 15, eye: [5.6, 4.4, -7], at: [0, 0.8, -1.4], near: [[0.6, 1.8, -5.8], [-1.2, 0.8, -2.6]], key: { type: 'doused', id: /^post/ } },
+  alarm: { ...tried('alarm'), end: 9, eye: [6, 3.6, 6.4], at: [0.8, 1, 0], near: [[4.4, 1.6, 3.8], [3, 0.75, 1.5]], key: { type: 'trap', words: /rang/ } },
+  wire: { ...tried('wire'), end: 8, eye: [5.2, 3.4, 5.4], at: [0, 1.4, 0], key: { type: 'down', id: /^footman/ } },
+  chain: { ...tried('chain'), end: 8, eye: [4.6, 3, 5.6], at: [0, 1.9, 0], near: [[2.6, 3.2, 3.4], [0, 3.3, 0]], key: { type: 'down', id: /^footman/ } },
+  pulley: { ...tried('pulley'), end: 8, eye: [5.6, 3.2, 6], at: [0.8, 2, 0], near: [[4.8, 3, 5.4], [1.1, 2.4, 0]], key: { type: 'down', id: /^footman/ } },
+  hinge: { ...tried('hinge'), end: 8, eye: [4.6, 2.8, 5], at: [-0.6, 1.1, 0], key: { type: 'fall', id: /^footman/ } },
+  ring: { ...tried('ring'), end: 8, eye: [5.4, 3.6, 4.6], at: [0, 1.4, -1.6], near: [[1, 4.6, -5.7], [0, 2.25, -2.9]], key: { type: 'down', id: /^footman/ } },
+  spikes: { ...tried('spikes'), end: 8, eye: [4.6, 2, 5.4], at: [0, 1.6, 0.4], near: [[1.6, 1.7, 3], [0.3, 2.7, 0.5]], key: { type: 'down', id: /^footman/ } },
+  bear: { ...tried('bear'), end: 16, eye: [5.6, 4.4, 6.4], at: [0, 0.8, 0], near: [[2.8, 3, -3.4], [0, 0.6, -1]], key: { type: 'hurt', id: /^footman/ } },
+  dog: { trap: EXAMPLES.dog.plan, raid: [['troll', 1]], from: 6, wide: .2, end: 24, eye: [5.6, 4.2, 6.6], at: [0, .8, .6], near: [[2.7, 2.9, -2.6], [0, .4, -2]], key: { type: 'hurt', id: /^troll/, words: /dog/i } },
   // ---- your people ----
   archer: { puts: deck(), units: [['archer', 0, 0.3]], raid: [['footman', 2]], from: 8, end: 9, eye: [4.5, 4.2, -5.5], at: [0, 2, 2], near: [[2.2, 4.2, 3], [0, 3.4, 0.3]], key: { type: 'hurt', id: /^footman/ } },
   guard: { puts: [...row('post', 2, -1.9, 0.775, 0), ...row('post', 2, 1.125, 0.775, 0)], units: [['guard', 0, -0.6]], raid: [['footman', 2]], from: 5, yard: pass(2.3), end: 11, eye: [3.4, 2.8, 4.6], at: [0, 0.9, 0], near: [[1.7, 1.6, 2.4], [0, 0.95, -0.6]], key: { type: 'down', id: /^footman/ } },
