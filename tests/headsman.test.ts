@@ -100,10 +100,23 @@ const limbs = (m: Seen, of: number[], low: number) => of.flatMap(i => [[at(m.b[i
 function headFlies(film: Map<number, Seen[]>, d: number) {
   for (let t = 3; t <= 45; t++) { const [k, v] = film.get(d + t)!, h = at(v.loose![1], 0, .1), his = Math.min(...[trunk(k), ...limbs(k, [2, 6], -.3), ...limbs(k, [4, 8], -.4)].map(([a, b]) => near(h, h, a, b))); if (k.taken) assert.ok(his > .35, `the head is ${(his * 100).toFixed(0)} cm from the knight at ${t}`); if (t >= 6) { const [a, b] = trunk(v), far = near(h, h, a, b); assert.ok(far > .5, `the head is ${(far * 100).toFixed(0)} cm from the trunk at ${t}`); } }
 }
+/** Both hands from his breastbone and the bend of both wrists, tick by tick, of every kill below: the last test looks at them all together. */
+const ARCS: Map<number, number[]>[] = [];
+/** He parries over the other's head, and the head he takes leaves the shoulders, arms and back it came from. The sword goes round him and never through him, also on its way back. */
+function sweeps(film: Map<number, Seen[]>, d: number) {
+  const cm = (n: number) => `${(n * 100).toFixed(0)} cm`, least = (h: Vector3, of: Vector3[][]) => Math.min(...of.map(([a, b]) => near(h, h, a, b))), arc = new Map<number, number[]>(); ARCS.push(arc);
+  for (let t = BEAT; t <= -7; t++) { const [k, v] = film.get(d + t)!, far = near(at(v.b[0], 0, .6, .01), at(v.b[1], 0, .1), at(k.w, 0, 0, .15), at(k.w, 0, 0, 1.08)); assert.ok(far > .15, `the sword is ${cm(far)} from the head it has yet to take at ${t}`); }
+  for (let t = 3; t <= 34; t++) {
+    const [k, v] = film.get(d + t)!, h = at(v.loose![1], 0, .1), own = least(h, [[at(v.b[2]), at(v.b[6])], [at(v.b[0], 0, .1, -.12), at(v.b[0], 0, .5, -.12)], ...limbs(v, [2, 6], -.255)]);
+    if (t === 4) assert.ok(own > .4, `the head is ${cm(own)} from his own shoulders, arms or back at ${t}`); if (!k.taken) continue;
+    const self = Math.min(...[trunk(k), ...limbs(k, [4, 8], -.33)].map(([a, b]) => near(at(k.w, 0, 0, .3), at(k.w, 0, 0, 1.08), a, b))); assert.ok(self > .15, `his sword is ${cm(self)} from himself at ${t}`);
+    const way = at(k.w, 0, 0, 1).sub(at(k.w)), chest = [[at(k.b[0], 0, .15), at(k.b[0], 0, .5)]]; arc.set(t, [3, 7].flatMap(i => { const hand = at(k.b[i], ...HAND); return [least(hand, chest), hand.clone().sub(at(k.b[i])).angleTo(way) / R]; }));
+  }
+}
 for (const [name, { make, dead }] of Object.entries(SCENES)) test(`${name}: the axe is beaten aside, all of it misses the one who strikes, and the head and the sword go clear of the body`, async () => {
   const r = make(), ix = indexOf(r), d = ix.down.get(dead)!, knight = ix.wounds.get(dead)!.findLast(w => w.last)!.by, film = await look(r, [knight, dead], Array.from({ length: 121 }, (_, i) => d - 20 + i)), cm = (n: number) => `${(n * 100).toFixed(0)} cm`;
   const [k, v] = film.get(d + BEAT)!, touch = near(at(k.w, .03, 0, .1), at(k.w, .03, 0, 1.05), at(v.w), at(v.w, 0, 0, .84)); assert.ok(touch < .06, `the edge of the sword is ${cm(touch)} from the haft`);
-  for (let t = BEAT + 1; t <= BEAT + LEANS; t++) { const [k, v] = film.get(d + t)!, off = near(at(k.w, .03, 0, .1), at(k.w, .03, 0, 1.05), at(v.w), at(v.w, 0, 0, .84)); assert.ok(off < .08, `it does not stay on the haft: ${cm(off)} at ${t}`); } headFlies(film, d);
+  for (let t = BEAT + 1; t <= BEAT + LEANS; t++) { const [k, v] = film.get(d + t)!, off = near(at(k.w, .03, 0, .1), at(k.w, .03, 0, 1.05), at(v.w), at(v.w, 0, 0, .84)); assert.ok(off < .08, `it does not stay on the haft: ${cm(off)} at ${t}`); } headFlies(film, d); sweeps(film, d);
   const all = KNOCKS.get(r)!, [clash, thud] = (['clash', 'thud'] as const).map(n => all.filter(x => x.name === n)); assert.ok(clash.length === 1 && clash[0].tick === d + BEAT && near(V(...clash[0].pos), V(...clash[0].pos), at(k.w), at(k.w, 0, 0, 1.08)) < .1, 'it rings once, where they touch');
   // He lands heavily once, and it is heard then for whoever jumps to just before it, too.
   assert.ok(thud.length === 1 && thud[0].tick > d + 25 && thud[0].tick < d + 75, `he lands at ${thud.map(x => x.tick - d)}`); const there = thud[0].tick, other = { ...r }; await look(other, [knight, dead], [there - 1]); assert.ok(goreCues(other, there - 1, there).some(c => c.name === 'thud' && Math.abs(c.vol - thud[0].vol) < .01));
@@ -117,9 +130,9 @@ for (const [name, { make, dead }] of Object.entries(SCENES)) test(`${name}: the 
 
 // Out of 50 of them in 32 battles, the ones that went wrong: a second head 34 ticks after the first, hands that went over by 171 degrees, a tipping victim, one that was drawn otherwise live, and the quickest wrists there are.
 const AXES = [{ t: 0, count: 12, type: 'axeman' }], MIX = [{ t: 0, count: 6, type: 'axeman' }, { t: 3, count: 3, type: 'footman' }, { t: 6, count: 5, type: 'axeman' }];
-for (const [name, groups, seed, dead, d] of [['two heads in a row', AXES, 8973, 'axeman-5', 445], ['hands that have far to go', AXES, 10589, 'axeman-12', 649], ['a cowering one', MIX, 9579, 'axeman-3', 443], ['one who is tipping over', undefined, 8771, 'axeman-1', 551], ['a quick next foe', MIX, 8670, 'axeman-3', 522], ['the quickest wrist', MIX, 9175, 'axeman-9', 813]] as const) test(`${name}: it starts in time, no weapon or hand flips, no foot slides, and live is as played`, async () => {
+for (const [name, groups, seed, dead, d] of [['two heads in a row', AXES, 8973, 'axeman-5', 445], ['hands that have far to go', AXES, 10589, 'axeman-12', 649], ['a cowering one', MIX, 9579, 'axeman-3', 443], ['one who is tipping over', undefined, 8771, 'axeman-1', 551], ['a quick next foe', MIX, 8670, 'axeman-3', 522], ['the quickest wrist', MIX, 9175, 'axeman-9', 813], ['hands that go back a long way', MIX, 11599, 'axeman-10', 878], ['a sword that has far to go', AXES, 11801, 'axeman-4', 476]] as const) test(`${name}: it starts in time, no weapon or hand flips, no foot slides, and live is as played`, async () => {
   const r = groups ? yard(seed, groups, d + 90) : battle('duel-yard', d + 90, seed), ix = indexOf(r), knight = ix.wounds.get(dead)!.findLast(w => w.last)!.by, ids = [knight, dead], ticks = Array.from({ length: 131 }, (_, i) => d - 60 + i); assert.equal(ix.down.get(dead), d);
-  const film = await look(r, ids, ticks), plain = await look(r, ids, ticks, true), own = pairUp(...DRAWN[0])!; assert.ok(film.get(d - 16)!.every(m => m.taken) && !film.get(d - 17)![1].taken, 'it starts 16 ticks before the cut'); headFlies(film, d);
+  const film = await look(r, ids, ticks), plain = await look(r, ids, ticks, true), own = pairUp(...DRAWN[0])!; assert.ok(film.get(d - 16)!.every(m => m.taken) && !film.get(d - 17)![1].taken, 'it starts 16 ticks before the cut'); headFlies(film, d); sweeps(film, d);
   for (let t = -16; t <= 70; t++) for (const w of [0, 1]) {
     const [a, b, p, q] = [film.get(d + t - 1)![w], film.get(d + t)![w], plain.get(d + t - 1)![w], plain.get(d + t)![w]]; if (!a.taken && !b.taken || w && t > 0) continue;
     const pose = w ? victimPose : knightPose, [x, y] = [t - 1, t].map(t => pose(Math.max(FROM, t), own)), hand = (z: Posed, i: number) => new Matrix4().makeRotationFromQuaternion(new Quaternion().fromArray(z.row, i)), blow = turned(x.weapon, y.weapon);
@@ -135,20 +148,33 @@ for (const [name, groups, seed, dead, d] of [['two heads in a row', AXES, 8973, 
 // An axe that points right away from the sword, one that is only reached by its head, and one who is cowering, whose hand went over by 74 degrees as he died and who then came down on his axe.
 for (const [name, groups, seed, dead, d] of [['an axe that points away', MIX, 9579, 'axeman-11', 945], ['an axe out of reach', MIX, 11498, 'axeman-9', 870], ['a hand along the haft', AXES, 9781, 'axeman-7', 741]] as const) test(`${name}: the sword meets it, it misses the knight, it turns with the hand and lies clear of the body`, async () => {
   const r = yard(seed, groups, d + 120), ix = indexOf(r), knight = ix.wounds.get(dead)!.findLast(w => w.last)!.by, film = await look(r, [knight, dead], Array.from({ length: 131 }, (_, i) => d - 20 + i)), haft = (m: Seen) => [at(m.w, 0, 0, -.2), at(m.w, 0, 0, .84)] as const, all = (m: Seen, low: number) => [trunk(m), ...limbs(m, [2, 6], -.255), ...limbs(m, [4, 8], low)], cm = (n: number) => `${(n * 100).toFixed(0)} cm`;
-  headFlies(film, d); const [k, v] = film.get(d + BEAT)!, touch = near(at(k.w, .03, 0, .1), at(k.w, .03, 0, 1.05), ...haft(v)); assert.ok(touch < .06, `the edge of the sword is ${cm(touch)} from the axe`);
+  headFlies(film, d); sweeps(film, d); const [k, v] = film.get(d + BEAT)!, touch = near(at(k.w, .03, 0, .1), at(k.w, .03, 0, 1.05), ...haft(v)); assert.ok(touch < .06, `the edge of the sword is ${cm(touch)} from the axe`);
   for (let t = -9; t <= 60; t++) { const [k, v] = film.get(d + t)!, axe = Math.min(...all(k, -.33).map(([a, b]) => near(...haft(v), a, b))); assert.ok(axe > .2, `the axe is ${cm(axe)} from him at ${t}`); }
   for (let t = -6; t <= 0; t++) { const far = turned(film.get(d + t - 1)![1].b[10], film.get(d + t)![1].b[10]); assert.ok(far < 45, `his hand turns by ${far.toFixed(0)} degrees in the tick at ${t}`); }
   const end = film.get(d + 110)![1], rest = Math.min(...all(end, -.33).map(([a, b]) => near(...haft(end), a, b))); assert.ok(rest > .1, `the axe lies ${cm(rest)} from the middle of a limb`);
 });
 // The three in 50 where his rear leg, which comes round in front of him after the cut, went through the legs that fold up there: 5, 7 and 8 cm from bone to bone.
 for (const [groups, seed, dead, d] of [[MIX, 11498, 'axeman-5', 502], [MIX, 9579, 'axeman-11', 945], [AXES, 12003, 'axeman-12', 576]] as const) test(`${dead} of ${seed}: the knight steps clear of the falling body, which bleeds from the neck as it is drawn and gives off dust only where it lands`, async () => {
-  const r = yard(seed, groups, d + 90), ix = indexOf(r), knight = ix.wounds.get(dead)!.findLast(w => w.last)!.by, film = await look(r, [knight, dead], Array.from({ length: 101 }, (_, i) => d - 20 + i)), slot = ix.slot.get(dead)!;
+  const r = yard(seed, groups, d + 90), ix = indexOf(r), knight = ix.wounds.get(dead)!.findLast(w => w.last)!.by, film = await look(r, [knight, dead], Array.from({ length: 101 }, (_, i) => d - 20 + i)), slot = ix.slot.get(dead)!; sweeps(film, d);
   for (let t = 2; t <= 24; t++) { const [k, v] = film.get(d + t)!; if (!k.taken) break; const far = Math.min(...limbs(k, [4, 8], -.36).flatMap(([a, b]) => [trunk(v), ...limbs(v, [4, 8], -.36)].map(([c, e]) => near(a, b, c, e)))); assert.ok(far > .14, `a leg of his is ${(far * 100).toFixed(0)} cm from the body at ${t}`); }
   const fresh: number[][] = [], puffs: number[] = []; let t = 0; const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, sparks() { }, chips(p: number[], s: number, _k: number, _n: number, c: unknown) { if (c === cBLOOD && s >= 0 && s < .5 / 60) fresh.push([t, ...p]); }, dust(_p: number[], s: number) { if (s >= 0 && s < .04) puffs.push(t); } }) as { spurts(r: Recording, t: number): void; acted(r: Recording, t: { tick: number; slot: number }): boolean };
   const lands = KNOCKS.get(r)!.find(n => n.name === 'thud' && n.tick > d && n.tick < d + 60)!.tick - d; for (t = 1; t <= 60; t++) fx.spurts(r, d + t);
   assert.ok(fx.acted(r, { tick: d + 1, slot }) && !fx.acted(r, { tick: d - 1, slot })); assert.ok(puffs.includes(lands), `no dust at ${lands}: ${puffs}`);
   // At every beat of his heart some of it leaves the very neck that is drawn, on its way down as well; the head drips too, further off.
   const off = (n: number) => fresh.filter(p => p[0] === n).map(p => V().fromArray(p, 1).distanceTo(at(film.get(d + n)![1].b[0], 0, .62, 0))); for (const n of [6, 9, 18, 21, 31, 34]) assert.ok(Math.min(9, ...off(n)) < .1, `at ${n} the nearest blood is ${off(n)} from the neck`); assert.ok(!fresh.some(([n]) => n > 6 && off(n).some(far => far > .1 && far < .5)), 'and none hangs where the neck was');
+});
+test('he cuts through with long arms and a straight wrist, and comes back through a low guard', () => {
+  const mid = (t: number) => { const of = ARCS.flatMap(a => a.get(t) ?? []); return [0, 1, 2, 3].map(i => { const v = of.filter((_, n) => n % 4 === i).sort((a, b) => a - b); return v[v.length >> 1]; }); }, says = (t: number) => `at ${t}: ${mid(t).map(x => x.toFixed(2))}`; assert.ok(ARCS.length >= 15);
+  for (let t = 3; t <= 18; t++) { const [right, bend, left] = mid(t); assert.ok(right > .5 && left > .4 && (t < 10 || bend < 40), says(t)); }
+  // The left wrist bends more, for the hands lie one behind the other on the grip. Later many are on their way to the next foe already.
+  for (let t = 19; t <= 34; t++) { const [right, bend, left] = mid(t); assert.ok(right > .25 && left > .2 && bend < 60, says(t)); }
+  for (const a of ARCS) for (let t = 3; t <= 8; t++) { const [right, , left] = a.get(t)!; assert.ok(right > .4 && left > .25, `one of them at ${t}: ${right.toFixed(2)} and ${left.toFixed(2)}`); }
+});
+
+// How the two stand as it begins once hung on the picture that asked: he breathed by its clock, and the axe that rolls away made 4 cm of that.
+test('the axe he drops goes the same way for one who jumps to it', async () => {
+  const d = 907, r = yard(9175, MIX, d + 60), ids = ['knight-02', 'axeman-11'], film = await look(r, ids, Array.from({ length: 101 }, (_, i) => d - 60 + i));
+  for (const t of [-5, 12, 33]) { const [p, q] = [film, await look({ ...r }, ids, [d + t])].map(f => f.get(d + t)![1]), far = Math.max(...[-.2, .8].map(z => at(p.w, 0, 0, z).distanceTo(at(q.w, 0, 0, z)))); assert.ok(p.taken && far < .001, `it is ${(far * 100).toFixed(1)} cm elsewhere at ${t}`); }
 });
 test('it is all the same for the one who loses his head if the knight goes down right after', async () => {
   const r = staged(6), d = 180, ids = ['knight-7', 'axeman-6'], down = r.events.find(e => e.type === 'down' && e.id === ids[1])!, last = r.wounds!.find(w => w.id === ids[1] && w.last)!, by = (a: { tick: number }, b: { tick: number }) => a.tick - b.tick;

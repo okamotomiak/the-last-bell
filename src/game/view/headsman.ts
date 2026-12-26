@@ -12,7 +12,7 @@ import { dropper, faller, JOINTS, type Dropping, type Falling } from './ragdoll.
 const { degToRad: rad, smoothstep, clamp, lerp } = T.MathUtils, V = () => new T.Vector3(), Q = () => new T.Quaternion(), M = () => new T.Matrix4(), X = new T.Vector3(1, 0, 0), UP = new T.Vector3(0, 1, 0);
 export const ROW = 89, /** when the two are taken over, seen from the cut */ FROM = -16, /** by when he is on guard again */ TO = 70, /** and how long he stays so if nothing calls him, and until when he then goes back to how he stands anyway */ HOLD = 240, LAST = 270;
 /** When he beats the axe out of his way: the edge is on the haft then, leans on it for so long, and the cut comes off that. */
-export const BEAT = -11, LEANS = 2;
+export const BEAT = -11, LEANS = 3;
 /** How far below the hand of a longsword the other one holds it, half the width of its blade, and from where to where that cuts. */
 const OTHER = -.14, EDGE = .042, CUTS = [.2, 1.02];
 const THIGH = .41, SHIN = .333, UA = .27, FA = .255, /** ankle over the ground on a flat sole, and the ball of the foot from there */ ANKLE = .098, BALL = [-.085, .125], /** how far from the boots of the other one he puts his rear foot down after the cut */ ROOM = .5;
@@ -21,7 +21,7 @@ const THIGH = .41, SHIN = .333, UA = .27, FA = .255, /** ankle over the ground o
 export interface Man { x: number; y: number; z: number; yaw: number; tall: number; /** how low he crouches, 0 to 1 */ low?: number; boots?: ArrayLike<number>; leaves?: ArrayLike<number> }
 /** What people.brawl and people.low.drawn need: the ground he stands on, turned and as large as he is, his row on it, and his weapon in the world. */
 export interface Posed { feet: T.Matrix4; row: Float32Array; weapon: T.Matrix4 }
-export interface Pair { knight: Man; victim: Man; /** what the blade goes through at 0, in the world */ neck: T.Vector3; /** which way and how far up the blade has to point at 0 */ aim: [number, number]; /** how much higher or lower than usual the cut is, and how much nearer, in lengths of the knight */ high: number; near: number; /** how far he goes in for it, or stays back, and how far to his left */ inn: number; by: number; /** how the axe is turned on the victim's ground at BEAT, when the sword meets it, and at each tick for as long as that leans on it */ axe?: T.Quaternion[]; /** whether the knight has a long way to go for that, 0 to 1 */ far?: number; /** how far ahead of him the nearer boot of the victim stands */ room?: number }
+export interface Pair { knight: Man; victim: Man; /** what the blade goes through at 0, in the world */ neck: T.Vector3; /** which way and how far up the blade has to point at 0 */ aim: [number, number]; /** how much higher or lower than usual the cut is, and how much nearer, in lengths of the knight */ high: number; near: number; /** how far he goes in for it, or stays back, and how far to his left */ inn: number; by: number; /** how the axe is turned on the victim's ground at BEAT, when the sword meets it, and at each tick for as long as that leans on it */ axe?: T.Quaternion[]; /** how much flatter than he would the knight has to hold his sword to get to that, 0 to 1, and how much further round, from there on */ flat?: number; /** how much nearer to himself, for his hands to stay clear of it */ back?: number; /** whether the knight has a long way to go for that, 0 to 1 */ far?: number; /** how far ahead of him the nearer boot of the victim stands */ room?: number }
 
 /** A smooth curve through every key: [tick, ...values]. It bends evenly, so nothing on it jerks. */
 function curve(keys: number[][]) {
@@ -40,29 +40,29 @@ function curve(keys: number[][]) {
 // Both are seen from where they stand with the other one straight ahead: x to their own left, y up, z towards him. Turns are in degrees: round to the left, bent forward, leaning to the right.
 /** The knight's hips: where, and how turned. They go first, from the rear foot, and stop first. */
 const HIPS = curve([// tick, x y z, turn bend lean
-  [-16, -.03, .765, -.04, -36, 4, 0], [-14.2, -.045, .742, -.055, -35, 6, 1], [-11, -.02, .722, .02, -14, 9, 0], [-9, -.005, .714, .055, -5, 11, 0], [-7, -.03, .710, .02, -18, 8, 1], [-5, -.05, .694, 0, -28, 7, 4], [-4, -.04, .700, .02, -22, 7, 2], [-2, .01, .728, .112, 7, 9, -3], [0, .05, .735, .21, 35, 9, -5], [3, .06, .72, .265, 46, 10, -5], [6, .07, .71, .31, 59, 10, -4],
-  [10, .07, .704, .35, 76, 9, -2], [14, .06, .714, .355, 84, 8, 0], [19, .05, .73, .335, 80, 6, 1], [26, .035, .745, .26, 56, 5, 1], [34, .015, .752, .16, 24, 4, 1], [42, -.005, .752, .07, -4, 4, 1], [52, -.02, .75, .02, -24, 4, 0], [70, -.02, .75, 0, -28, 4, 0]]);
+  [-16, -.03, .765, -.04, -36, 4, 0], [-14.2, -.045, .742, -.055, -35, 6, 1], [-11, -.04, .724, -.02, -24, 8, 1], [-8, -.03, .712, .045, -12, 11, -1], [-6, -.035, .708, .032, -18, 9, 1], [-4.6, -.05, .696, .01, -26, 7, 4], [-3.8, -.04, .700, .025, -22, 7, 2], [-2, .01, .728, .112, 7, 9, -3], [0, .05, .735, .21, 35, 9, -5], [3, .065, .72, .265, 48, 9, -5], [6, .085, .71, .31, 64, 8, -4],
+  [10, .10, .70, .345, 90, 7, -2], [14, .105, .688, .355, 107, 9, 0], [19, .10, .69, .345, 118, 10, 1], [26, .07, .722, .28, 96, 7, 1], [34, .03, .75, .175, 42, 4, 1], [42, 0, .752, .08, 6, 4, 1], [52, -.02, .75, .02, -20, 4, 0], [70, -.02, .75, 0, -28, 4, 0]]);
 /** His chest: wound up while the hips already turn, past them by the end of the cut and pulled on by the sword. */
 const CHEST = curve([// tick, turn bend lean
-  [-16, -50, 3, 2], [-14.2, -47, 3, 3], [-12.6, -30, 6, 0], [-11, -13, 8, -2], [-9, 0, 12, -3], [-7, -19, 8, 0], [-5, -33, 6, 5], [-4, -29, 6, 4], [-2, -11, 9, -2], [0, 13, 9, -4], [2, 29, 9, -4], [4, 50, 9, -4], [7, 80, 10, -4], [10, 98, 10, -3], [14, 108, 10, 0], [19, 102, 9, 1], [26, 74, 8, 2], [34, 34, 6, 1], [42, 2, 5, 1], [52, -22, 5, 1], [70, -28, 5, 1]]);
+  [-16, -50, 3, 2], [-14.2, -47, 3, 3], [-12.6, -34, 5, 1], [-11, -26, 6, 1], [-9.5, -17, 10, -1], [-8, -9, 13, -2], [-6.3, -17, 10, 0], [-4.8, -28, 7, 4], [-3.8, -26, 6, 4], [-2, -11, 9, -2], [0, 13, 9, -4], [2, 30, 9, -4], [4, 53, 9, -5], [7, 86, 8, -6], [10, 114, 7, -6], [14, 138, 9, -5], [18, 151, 13, -4], [22, 152, 14, -2], [27, 128, 10, 0], [34, 66, 6, 1], [42, 18, 5, 1], [52, -17, 5, 1], [70, -28, 5, 1]]);
 /** His right hand, seen from his trunk, and how high he carries his elbows. */
 const GRIP = curve([// tick, x y z, elbows
-  [-16, -.13, .50, .29, .5], [-14.2, -.135, .52, .30, .6], [-11, -.06, .54, .40, .8], [-9, -.03, .54, .44, .8], [-7, -.075, .56, .395, .8], [-5, -.115, .58, .36, .85], [-4, -.12, .585, .355, .85], [-2, -.09, .58, .40, .8], [0, -.055, .575, .43, .8], [3, -.02, .565, .45, .8], [7, .02, .54, .455, .75], [11, .04, .54, .45, .65], [15, .04, .52, .44, .55], [20, .03, .45, .41, .4], [27, .01, .30, .36, .2], [35, -.02, .22, .33, .1], [43, -.04, .16, .30, .1], [54, -.09, .07, .27, .1], [70, -.09, .06, .27, .1]]);
-/** The sword: which way it points, round to the left, and how far up. It meets the axe at BEAT, leans on it and shoves it off, goes back as far as there is time for, bites at 0, where both are what the neck asks for, drags for three ticks and then goes on level and round over his shoulder. He brings it back held high, since in front of him somebody is still falling, and lets it sink once that one lies. */
-const BLADE = curve([[-16, -104, 48], [-14, -84, 38], [-12.4, -33, 24], [-11, 2, 14], [-9, 10, 12], [-7.4, -15, 17], [-5.2, -49, 23], [-4.1, -55, 20], [-2.3, -38, 9], [-.7, -11, 1.5], [0, 0, 0], [1, 6, 0], [2, 14, 0], [3, 26, 1], [5, 58, 3], [8, 104, 6], [12, 138, 12], [17, 152, 18], [22, 148, 26], [27, 128, 40], [32, 96, 55], [37, 54, 57], [42, 14, 38], [48, -20, 8], [55, -42, -16], [63, -52, -30], [70, -52, -32]]);
+  [-16, -.13, .50, .29, .5], [-14.2, -.135, .52, .30, .6], [-11, -.09, .53, .38, .5], [-8, -.07, .605, .375, .45], [-6.3, -.09, .60, .37, .45], [-4.8, -.115, .585, .355, .7], [-3.8, -.12, .585, .36, .85], [-2, -.09, .58, .40, .8], [0, -.055, .575, .43, .8], [3, -.03, .56, .46, .55], [6, -.02, .53, .50, .3], [10, -.02, .49, .50, .15], [14, -.01, .44, .49, .1], [18, -.01, .38, .48, .1], [22, -.01, .34, .47, .1], [28, -.02, .26, .43, .1], [35, -.04, .17, .39, .1], [43, -.05, .11, .36, .1], [54, -.08, .08, .33, .1], [70, -.09, .07, .32, .1]]);
+/** The sword: which way it points, round to the left, and how far up. It meets the axe at BEAT, steep, or it would go through the head of the one behind that, leans on it and shoves it off, goes back over him as far as there is time for, bites at 0, where both are what the neck asks for, drags for three ticks and then goes on round, level and then down past his far side, no further than his arms take it. He brings it back in front of him over the one who lies there, and lets it sink. */
+const BLADE = curve([[-16, -104, 48], [-14, -80, 52], [-12.4, -36, 53], [-11, -16, 44], [-9.5, -8, 53], [-8, 3, 59], [-6.8, -6, 63], [-5.2, -38, 45], [-4, -54, 22], [-2.3, -38, 9], [-.7, -11, 1.5], [0, 0, 0], [1, 6, 0], [2, 14, 0], [3, 26, 0], [5, 58, 0], [8, 110, 0], [11, 147, -2], [14, 163, -8], [18, 173, -19], [22, 171, -27], [27, 143, -20], [32, 95, 0], [38, 50, 18], [44, 16, 25], [50, -18, 10], [56, -41, -12], [63, -52, -27], [70, -52, -30]]);
 /** What he looks at: the neck, then the body going down and lying there (0 to 1), his sword, and then whoever is next. */
 const EYES = curve([[-16, 0, 0, 0], [3, 0, 0, 0], [9, 1, 0, 0], [18, 1, 0, 0], [36, 1, 0, 0], [45, .8, 0, .2], [57, .1, 0, .9], [66, 0, 0, 1]]);
 /** The axeman's hips and chest. He has his weight on the axe, and the blow on that throws his chest and his head back over the rear foot, which leaves his neck open. */
 const SHRINK = curve([// tick, x y z, turn bend lean, chest turn bend lean
-  [-16, 0, .75, 0, 0, 5, 0, 0, 10, 0], [-12, 0, .745, .012, 0, 6, 0, 0, 12, 0], [-11, 0, .742, .01, 0, 6, 0, 0, 12, 0], [-9, -.012, .735, -.02, -2, 3, 1, -5, 5, 2], [-6.5, -.035, .745, -.085, -6, -5, 4, -20, -12, 8], [-4, -.045, .752, -.125, -8, -9, 4, -26, -21, 8], [-2, -.05, .76, -.14, -7, -11, 4, -23, -23, 8], [0, -.05, .77, -.14, -7, -11, 4, -21, -23, 8]]);
+  [-16, 0, .75, 0, 0, 5, 0, 0, 10, 0], [-12, 0, .745, .012, 0, 6, 0, 0, 12, 0], [-11, 0, .742, .01, 0, 6, 0, 0, 12, 0], [-8, -.012, .735, -.02, -3, 3, 1, -7, 5, 2], [-5.5, -.035, .745, -.085, -6, -5, 4, -20, -12, 8], [-3.4, -.045, .752, -.125, -8, -9, 4, -26, -21, 8], [-1.6, -.05, .76, -.14, -7, -11, 4, -23, -23, 8], [0, -.05, .77, -.14, -7, -11, 4, -21, -23, 8]]);
 /** His head: turned to the sword, chin up, then away from it with the chin pulled in. */
-const FACE = curve([[-16, 0, 6, 0], [-13, 8, 5, 0], [-11, 16, 2, 0], [-9, 12, -2, 2], [-6.5, -8, -20, 8], [-4, -10, -16, 14], [-2, -6, -6, 18], [0, -4, 0, 20]]);
+const FACE = curve([[-16, 0, 6, 0], [-13, 8, 5, 0], [-11, 16, 2, 0], [-8, 12, -2, 2], [-5.5, -8, -20, 8], [-3.6, -10, -16, 14], [-1.8, -6, -6, 18], [0, -4, 0, 20]]);
 /** His right hand from his trunk, his left one once that is off the axe, low and out of the way of the blade, and how much it is. The axe itself is held up against the sword and then knocked round, as KNOCKED has it: to his own right and behind him. */
-const ARMS = curve([[-16, -.05, .12, .21, .08, .28, .34, 0], [-12, -.03, .17, .26, .08, .30, .36, 0], [-11, -.02, .20, .27, .10, .31, .35, 0], [-9, -.05, .23, .21, .09, .33, .30, .2], [-7, -.175, .26, .18, .16, .29, .25, .85], [-5, -.285, .275, .13, .23, .23, .20, 1], [-3, -.37, .26, .08, .30, .17, .14, 1], [-2, -.42, .24, .04, .32, .14, .12, 1], [0, -.41, .20, .02, .34, .11, .10, 1]]);
+const ARMS = curve([[-16, -.05, .12, .21, .08, .28, .34, 0], [-12, -.03, .25, .28, .08, .38, .37, 0], [-11, -.02, .29, .29, .10, .41, .36, 0], [-8, -.05, .32, .18, .09, .42, .29, .2], [-6, -.145, .30, .16, .16, .33, .25, .8], [-4.2, -.27, .28, .13, .23, .23, .20, 1], [-2.6, -.37, .26, .08, .30, .17, .14, 1], [-1.6, -.42, .24, .04, .32, .14, .12, 1], [0, -.41, .20, .02, .34, .11, .10, 1]]);
 /** The same for one who is down on his haunches already: he gets no higher, sinks back from it behind his arm, and looks up only once. */
-const COWER = { hips: curve([[-16, 0, .50, 0, 0, 18, 0, 0, 34, 0], [-11, 0, .49, -.02, 0, 17, 0, -2, 31, 1], [-9, 0, .48, -.05, -1, 13, 1, -5, 26, 3], [-6, -.03, .475, -.09, -4, 8, 3, -14, 17, 7], [0, -.05, .465, -.13, -6, 4, 4, -16, 15, 9]]),
-  face: curve([[-16, 0, 26, 0], [-11, 10, 6, 0], [-9, 10, 2, 2], [-6, -4, -8, 8], [-3, -6, 6, 14], [0, -8, 18, 18]]),
-  arms: curve([[-16, -.16, .30, .26, .16, .52, .34, 1], [-11, -.10, .38, .26, .19, .44, .30, 1], [-9, -.13, .38, .19, .21, .40, .26, 1], [-7, -.215, .37, .20, .24, .32, .21, 1], [-4, -.34, .325, .12, .30, .21, .14, 1], [0, -.38, .25, .06, .32, .16, .11, 1]]) };
+const COWER = { hips: curve([[-16, 0, .50, 0, 0, 18, 0, 0, 34, 0], [-11, 0, .49, -.02, 0, 17, 0, -2, 31, 1], [-8, 0, .48, -.05, -1, 13, 1, -5, 26, 3], [-5.2, -.03, .475, -.09, -4, 8, 3, -14, 17, 7], [0, -.05, .465, -.13, -6, 4, 4, -16, 15, 9]]),
+  face: curve([[-16, 0, 26, 0], [-11, 10, 6, 0], [-8, 10, 2, 2], [-5.2, -4, -8, 8], [-2.6, -6, 6, 14], [0, -8, 18, 18]]),
+  arms: curve([[-16, -.16, .30, .26, .16, .52, .34, 1], [-11, -.10, .38, .26, .19, .44, .30, 1], [-8, -.13, .38, .19, .21, .40, .26, 1], [-6, -.215, .37, .20, .24, .32, .21, 1], [-3.4, -.34, .325, .12, .30, .21, .14, 1], [0, -.38, .25, .06, .32, .16, .11, 1]]) };
 const mixes = (a: number[], b: number[], k: number) => a.map((x, i) => lerp(x, b[i], k));
 
 const Qs = { pelvis: 9, spine1: 13, spine2: 17, chest: 21, neck: 25, head: 29, clavR: 33, clavL: 37, uaR: 41, uaL: 45, faR: 49, faL: 53, haR: 57, haL: 61, thR: 65, thL: 69, ftR: 73, ftL: 77, toR: 81, toL: 85 };
@@ -106,14 +106,14 @@ function stand(hips: number[], chest: T.Quaternion, head: T.Quaternion, feet: [B
     b[`th${s}`].q.copy(axes(x, V().subVectors(hip, knee).normalize())); b[`sh${s}`].p.copy(knee); b[`sh${s}`].q.copy(axes(x, V().subVectors(knee, ankles[i]).normalize())); b[`ft${s}`].p.copy(ankles[i]); of(`ft${s}`, 0, BALL[0], BALL[1], b[`to${s}`].p);
   }
 }
-/** Brings one hand to a point. The shoulder goes a little after it. `along`: what the fist is closed round, and how much. `steady`: how firmly the back of the hand stays with the forearm where that comes to lie along the weapon, or it would flip over there. */
-function arm(s: 'R' | 'L', to: T.Vector3, along: T.Vector3, round: number, elbow: number, steady = 0) {
+/** Brings one hand to a point. The shoulder goes a little after it. `along`: what the fist is closed round, and how much. `steady`: how firmly the back of the hand stays with the forearm where that comes to lie along the weapon, or it would flip over there, and `over`: how much of that goes by way of his palm, or it rolls right round in one tick. */
+function arm(s: 'R' | 'L', to: T.Vector3, along: T.Vector3, round: number, elbow: number, steady = 0, over = 0) {
   const b = bones, side = s === 'R' ? -1 : 1, clav = b[`clav${s}`]; of('chest', side * .035, .08, .01, clav.p); const rest = V().set(side, 0, 0).applyQuaternion(b.chest.q), want = V().subVectors(to, clav.p).normalize();
-  clav.q.copy(b.chest.q).premultiply(Q().slerp(Q().setFromUnitVectors(rest, want), .2)); const upper = of(`clav${s}`, side * .215, .03, -.01, b[`ua${s}`].p);
+  clav.q.copy(b.chest.q).premultiply(Q().slerp(Q().setFromUnitVectors(rest, want), .2 * smoothstep(rest.dot(want), -1, -.6) /* right across his chest it could go either way round */)); const upper = of(`clav${s}`, side * .215, .03, -.01, b[`ua${s}`].p);
   const trunk = M().compose(V().set(-side * .25, -.48, 0).applyQuaternion(b.chest.q).add(upper), b.chest.q, V().set(1, 1, 1)), seen = V().copy(to).applyMatrix4(M().copy(trunk).invert()), out = M(), bend = reach(out, trunk, side, seen, .25, 0, elbow, 1);
   b[`ua${s}`].q.setFromRotationMatrix(out); b[`fa${s}`].q.copy(b[`ua${s}`].q).multiply(Q().setFromAxisAngle(X, bend)); of(`ua${s}`, 0, -UA, 0, b[`fa${s}`].p); of(`fa${s}`, 0, -FA, 0, b[`ha${s}`].p);
   // A fist holds along its own z, square to the forearm. A wrist gives about 60 degrees, and the hand slides round the handle for the rest.
-  const fore = b[`fa${s}`].q, y = V().set(0, 1, 0).applyQuaternion(fore), z = V().copy(along).addScaledVector(y, -.55 * along.dot(y)).normalize(), x = V().crossVectors(y, along).add(V().set(steady, 0, 0).applyQuaternion(fore)); x.addScaledVector(z, -x.dot(z)).normalize(); const full = Q().setFromRotationMatrix(M().makeBasis(x, V().crossVectors(z, x), z));
+  const fore = b[`fa${s}`].q, y = V().set(0, 1, 0).applyQuaternion(fore), z = V().copy(along).addScaledVector(y, -.55 * along.dot(y)).normalize(), x = V().crossVectors(y, along).add(V().set(steady, 0, -side * over).applyQuaternion(fore)); x.addScaledVector(z, -x.dot(z)).normalize(); const full = Q().setFromRotationMatrix(M().makeBasis(x, V().crossVectors(z, x), z));
   b[`ha${s}`].q.copy(fore).slerp(full, round);
 }
 function written(row = new Float32Array(ROW)) {
@@ -134,7 +134,7 @@ export function victimPose(t: number, { knight: k, victim: v, axe: until }: Pick
   both[1 - front] = step(f, t, BEAT + LEANS, -2, f.x, f.z - .2 * (1 - .5 * low), f.yaw, .06); const mid = [(right.x + left.x) / 2, (right.z + left.z) / 2];
   // He turns his chest and his face to the one with the sword, his hips stay where his feet are.
   stand([s[0] + mid[0], s[1], s[2] + mid[1], s[3] + off0, s[4], s[5]], turned(s[6] + off0 * lerp(1, .55, smoothstep(t, -14, -3)), s[7], s[8]), turned(face[0], face[1], face[2]), both);
-  const lean = clamp(t - BEAT, 0, LEANS), n = Math.min(LEANS - 1, Math.floor(lean)), q = until ? until[n].clone().slerp(until[n + 1], lean - n) : upright(GUARD), axe = V().set(0, 0, 1).applyQuaternion(q), was = axe.clone(); q.slerp(Q().setFromUnitVectors(axe, KNOCKED).multiply(q), 1 - (1 - clamp((t - BEAT - LEANS) / 8, 0, 1)) ** 2 /* fast off the blow */); axe.set(0, 0, 1).applyQuaternion(q); const hand = trunk(a[0], a[1], a[2]), held = V().copy(hand).addScaledVector(was /* it is torn out of his left hand, which stays behind where that had it */, HAFT[1] - HAFT[0]), free = smoothstep(a[6], 0, 1);
+  const lean = clamp(t - BEAT, 0, LEANS), n = Math.min(LEANS - 1, Math.floor(lean)), q = until ? until[n].clone().slerp(until[n + 1], lean - n) : upright(GUARD), axe = V().set(0, 0, 1).applyQuaternion(q), was = axe.clone(); q.slerp(Q().setFromUnitVectors(axe, KNOCKED).multiply(q), 1 - (1 - clamp((t - BEAT - LEANS) / 8, 0, 1)) ** 1.45 /* fast off the blow, and his arm and chest are dragged after it */); axe.set(0, 0, 1).applyQuaternion(q); const hand = trunk(a[0], a[1], a[2]), held = V().copy(hand).addScaledVector(was /* it is torn out of his left hand, which stays behind where that had it */, HAFT[1] - HAFT[0]), free = smoothstep(a[6], 0, 1);
   // The higher he stands, the more steeply the blade comes up at him: his hand stays under it.
   const above = clamp(.2 + (v.y - k.y) / .5, 0, 1);
   arm('R', hand, axe, 1, .1, .6); arm('L', held.lerp(trunk(a[3], a[4] - .2 * above, a[5]), free), was, 1 - .8 * Math.max(low, smoothstep(t, BEAT, -1)), .25, .6);
@@ -147,9 +147,10 @@ export const neckOf = (p: Posed) => { const c = Q().fromArray(p.row, Qs.chest), 
 const leaving = ({ knight: k, victim: v }: Pair) => { if (!k.leaves) return 0; const a = Math.atan2(v.x - k.x, v.z - k.z), b = k.leaves; return clamp(off(Math.atan2(Math.sin(b[2]) + Math.sin(b[5]), Math.cos(b[2]) + Math.cos(b[5])), a) + 30, -110, 110); };
 /** The sword in the frame of the knight, once the rest of him stands: where his right hand is, and which way it points. */
 function sword(t: number, p: Pair) {
-  const g = GRIP(t), [yaw, up] = BLADE(t), near = Math.exp(-((t / 9) ** 2)), level = Math.exp(-((t / 14) ** 2)), at = trunk(g[0] - p.near * .12 * near, g[1] + p.high * (p.high < 0 ? .8 : .3) * near, g[2] - p.near * .16 * near), way = pointing(yaw + p.aim[0] * level + leaving(p) * smoothstep(t, 30, 42), up + p.aim[1] * near);
-  // Both hands have to get there.
-  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const from = trunk(s * .25, .48, 0), hand = V().copy(at).addScaledVector(way, s < 0 ? 0 : OTHER).sub(from), far = hand.length(); if (far > .518) at.addScaledVector(hand, .518 / far - 1); }
+  const { flat = 0 } = p, g = GRIP(t), [yaw, up] = BLADE(t), near = Math.exp(-((t / 9) ** 2)), level = Math.exp(-((t / 14) ** 2)), beat = smoothstep(t, -14, BEAT) * (1 - smoothstep(t, -8.5, -2.5)), at = trunk(g[0] - p.near * .12 * near, g[1] + p.high * (p.high < 0 ? .8 : .3) * near, g[2] - Math.max(.16 * p.near * near, soft(.34 * p.near + (p.back ?? 0), .28) /* never into his chest */ * beat)), way = pointing(yaw + 40 * Math.max(0, flat - 1) * beat + p.aim[0] * level + leaving(p) * smoothstep(t, 30, 42), up + p.aim[1] * near - 40 * Math.min(1, flat) * beat);
+  // Both hands have to get there. After the cut the sword pulls his shoulders forward and his arms straight.
+  const most = .518 + .025 * smoothstep(t, 0, 5) * (1 - smoothstep(t, 22, 34));
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const from = trunk(s * .25, .48, 0), hand = V().copy(at).addScaledVector(way, s < 0 ? 0 : OTHER).sub(from), far = hand.length(); if (far > most) at.addScaledVector(hand, most / far - 1); }
   return { at, way, elbow: g[3] };
 }
 function body(t: number, p: Pair) {
@@ -157,20 +158,20 @@ function body(t: number, p: Pair) {
   // He goes over from how he stands to under where the blow needs him: first the rear foot, then the front one steps in, and he turns on the ball of the rear one until the sword takes it off the ground and round in front of him.
   const { inn, by } = p, rear: Boot = { x: by - .16, z: -.16, yaw: -52, up: 0, heel: 0 }, fore: Boot = { x: by + .1, z: .1, yaw: -8, up: 0, heel: 0 }, r0 = boot(k, to, 0, rear), l0 = boot(k, to, 3, fore), r1 = boot(k, to, 0, { ...rear, z: -.28 }, 'leaves'), l1 = boot(k, to, 3, { ...fore, z: -.04 } /* a step clear of whoever lies there */, 'leaves');
   const drive = smoothstep(t, -10, -1), hold = rear.z + inn; let r = Math.hypot(r0.x - rear.x, r0.z - hold) > .06 ? step(r0, t, FROM, -8, rear.x, hold, rear.yaw, .05) : r0; r = { ...r, yaw: r.yaw + 46 * drive, heel: r.heel + 58 * drive };
-  const past = Math.min(.44 + inn - p.near * .24, (p.room ?? 9) - ROOM) /* short of the legs that fold up in front of him */; r = step(r, t, .5, 12, by - .05, past, 40, .07); let l = step(l0, t, -11, -2, by + .13, .22 + inn, 4, .05); l = { ...l, yaw: l.yaw + 16 * smoothstep(t, 1, 10) }; r = step(r, t, 24, 35, r1.x, r1.z, r1.yaw, .06); l = step(l, t, 39, 50, l1.x, l1.z, l1.yaw, .04);
+  const past = Math.min(.44 + inn - p.near * .24, (p.room ?? 9) - ROOM) /* short of the legs that fold up in front of him */; r = step(r, t, .5, 12, by - .05, past, 92, .07); let l = step(l0, t, -11, -2, by + .13, .22 + inn, 4, .05); l = { ...l, yaw: l.yaw + 55 * smoothstep(t, 1, 14) }; r = step(r, t, 24, 35, r1.x, r1.z, r1.yaw, .06); l = step(l, t, 39, 50, l1.x, l1.z, l1.yaw, .04);
   // His weight starts over the boots he came with and ends over those he leaves with, turned as they are.
   const there = smoothstep(t, FROM, -4), gone = smoothstep(t, 24, 52), over = (c: 'x' | 'z', a: Boot, b: Boot) => (a[c] + b[c] - rear[c] - fore[c]) / 2, sx = by + lerp(over('x', r0, l0) * (1 - there), over('x', r1, l1), gone), sz = lerp(lerp(over('z', r0, l0), inn, there), over('z', r1, l1), gone), go = leaving(p) * gone;
-  const idle = smoothstep(t, 26, 40), air = Math.sin((t - 30) / 12) * idle /* he is out of breath */, sway = (1 - Math.cos((t - 30) / 30)) * idle /* and shifts his weight from one leg to the other */, deep = Math.min(0, p.high), chest = turned(c[0] + come * left0 * .7 + go + 3 * sway, c[1] + 3.6 * air - deep * 34 * near - Math.max(0, p.high) * 14 * near, c[2] - 2 * sway), hips = [h[0] + sx - .045 * sway, h[1] + deep * .16 * near + .008 * air - .006 * sway, h[2] + sz, h[3] + come * left0 + go, h[4] - deep * 10 * near, h[5] + 2 * sway];
-  const looks = (x: number, y: number, z: number) => V().set(x, y, z), gap = Math.hypot(v.x - k.x, v.z - k.z) / k.tall, neck = V().copy(p.neck).applyMatrix4(ground(k, to).invert()), fallen = looks(-.05, (v.y - k.y) / k.tall + .15, gap + .35), next = looks(4 * Math.sin(rad(go)), 1.25, 4 * Math.cos(rad(go))), [turn, up] = BLADE(t), steel = looks(hips[0], hips[1] + .25, hips[2] + .1).addScaledVector(pointing(turn, up), .75);
+  const round = 16 * Math.sin((t - 56) / 17) * smoothstep(t, 56, 72) /* he looks round for more of them, his chest after his eyes */, idle = smoothstep(t, 26, 40), air = Math.sin((t - 30) / 12) * idle /* he is out of breath */, sway = (1 - Math.cos((t - 30) / 24)) * idle /* and shifts his weight from one leg to the other */, deep = Math.min(0, p.high), chest = turned(c[0] + come * left0 * .7 + go + round + 3 * sway, c[1] + 6.8 * air - deep * 34 * near - Math.max(0, p.high) * 14 * near, c[2] - 2 * sway), hips = [h[0] + sx - .06 * sway, h[1] + deep * .16 * near + .018 * air - .008 * sway, h[2] + sz, h[3] + come * left0 + go, h[4] - deep * 10 * near, h[5] + 2 * sway];
+  const looks = (x: number, y: number, z: number) => V().set(x, y, z), gap = Math.hypot(v.x - k.x, v.z - k.z) / k.tall, neck = V().copy(p.neck).applyMatrix4(ground(k, to).invert()), fallen = looks(-.05, (v.y - k.y) / k.tall + .15, gap + .35), about = go + 3 * round, next = looks(4 * Math.sin(rad(about)), 1.25, 4 * Math.cos(rad(about))), [turn, up] = BLADE(t), steel = looks(hips[0], hips[1] + .25, hips[2] + .1).addScaledVector(pointing(turn, up), .75);
   const target = neck.lerp(fallen, clamp(e[0], 0, 1)).lerp(steel, clamp(e[1], 0, 1)).lerp(next, clamp(e[2], 0, 1)), eyes = V().set(hips[0], hips[1] + .66, hips[2] + .05), d = target.sub(eyes), yaw = Math.atan2(d.x, d.z) * T.MathUtils.RAD2DEG, down = Math.atan2(-d.y, Math.hypot(d.x, d.z)) * T.MathUtils.RAD2DEG;
-  stand(hips, chest, turned(c[0] + go + soft(off(rad(yaw), rad(c[0] + go)), 62), soft(down, 38) + 3, c[2] * .4), [r, l]); return to;
+  stand(hips, chest, turned(c[0] + go + soft(off(rad(yaw), rad(c[0] + go)), 62), soft(down, 28) + 3, c[2] * .4), [r, l]); return to;
 }
 /** The knight. */
 export function knightPose(t: number, p: Pair): Posed {
   t = clamp(t, FROM, LAST); body(t, p); const w = sword(t, p), before = (body(t - .25, p), sword(t - .25, p)), after = (body(t + .25, p), sword(t + .25, p)), to = body(t, p), feet = ground(p.knight, to);
   // The edge leads: the blade is turned the way that its middle moves for as long as it is quick, and otherwise the way it would swing to his left.
   const quick = smoothstep(t, -4.5, -1.5) * (1 - smoothstep(t, 6, 14)), moves = V().copy(after.at).addScaledVector(after.way, .7).sub(before.at).addScaledVector(before.way, -.7), edge = V().crossVectors(UP, w.way).normalize(); moves.addScaledVector(w.way, -moves.dot(w.way)).normalize(); edge.lerp(moves, quick).addScaledVector(w.way, -edge.dot(w.way)).normalize();
-  const firm = .4 * smoothstep(t, 1, 6) /* his wrist does not roll over as the sword comes round past his arm */; arm('R', w.at, w.way, 1, w.elbow, firm); arm('L', V().copy(w.at).addScaledVector(w.way, OTHER), w.way, 1, w.elbow, firm);
+  const firm = .4 * smoothstep(t, 1, 6) /* his wrist does not roll over as the sword comes round past his arm */; arm('R', w.at, w.way, 1, w.elbow, firm, .8 * firm); arm('L', V().copy(w.at).addScaledVector(w.way, OTHER), w.way, 1, w.elbow, firm, .8 * firm);
   return { feet, row: written(), weapon: M().makeBasis(edge, V().crossVectors(w.way, edge), w.way).setPosition(w.at).premultiply(feet) };
 }
 /** Makes the two ready, or nothing if they stand in a way this was not written for. `neck`: where his neck is drawn at 0, if not where victimPose has it. */
@@ -179,17 +180,26 @@ export function pairUp(knight: Man, victim: Man, neck = neckOf(victimPose(0, { k
   const at = V().copy(neck).applyMatrix4(ground(knight, to).invert()), p: Pair = { knight, victim, neck: V().copy(neck), aim: [0, 0], high: clamp(at.y - 1.24, -.7, .7), near: 1 - smoothstep(at.z, .5, .95), inn: 0, by: clamp(at.x, -.32, .32), room: Math.min(...([0, 3] as const).map(s => boot({ ...knight, boots: victim.boots }, to, s, { x: 0, z: gap / knight.tall - .2, up: 0, yaw: 0, heel: 0 }).z)) }; p.inn = Math.max(0, at.z - 1.25) - clamp(1 - at.z, 0, .36); if (p.inn > .5) return;
   // The leading edge is in the middle of the neck at 0. What still misses is taken out of the aim.
   let z0 = 0; for (let i = 0; i < 12; i++) { const m = knightPose(0, p).weapon, inv = M().copy(m).invert(), hit = V().copy(neck).applyMatrix4(inv); z0 = hit.z; const goal = V().copy(neck).addScaledVector(V().setFromMatrixColumn(m, 0), -EDGE).applyMatrix4(ground(knight, to).invert()).sub(V().setFromMatrixPosition(m).applyMatrix4(ground(knight, to).invert())); p.aim = [Math.atan2(goal.x, goal.z) * T.MathUtils.RAD2DEG, Math.atan2(goal.y, Math.hypot(goal.x, goal.z)) * T.MathUtils.RAD2DEG]; }
-  p.axe = leant(upright(GUARD), t => [knightPose(t, p).weapon, victimPose(t, { knight, victim })]).axe; return z0 < CUTS[0] || z0 > CUTS[1] || Math.abs(p.aim[0]) > 48 ? undefined : p;
+  p.axe = leant(p, upright(GUARD), t => [knightPose(t, p).weapon, victimPose(t, { knight, victim })]).axe; return z0 < CUTS[0] || z0 > CUTS[1] || Math.abs(p.aim[0]) > 48 ? undefined : p;
 }
 /** How the axe has to be turned for its haft to lie on the edge of the sword, by the least turn from how it `was`, and where the two touch. It is the haft that meets it, not the hand and not the head. */
-function met(sword: T.Matrix4, v: Pick<Posed, 'feet' | 'weapon'>, was: T.Quaternion): { axe: T.Quaternion; at?: T.Vector3 } {
-  const inv = M().copy(v.feet).invert(), hand = V().set(0, 0, HAFT[0]).applyMatrix4(v.weapon).applyMatrix4(inv), had = V().set(0, 0, 1).applyQuaternion(was), to = GUARD.clone(); let best = 9, touch: T.Vector3 | undefined;
-  for (let z = .3; z < 1; z += .02) { const at = V().set(EDGE + .02, 0, z).applyMatrix4(sword), d = V().copy(at).applyMatrix4(inv).sub(hand), far = d.length(), turn = had.angleTo(d.divideScalar(far)) + 40 * Math.max(0, far - .74) /* the head, when no haft gets there */; if (far > .22 && far < .9 && turn < best) { best = turn; to.copy(d); touch = at; } }
-  return { axe: Q().setFromUnitVectors(had, to).multiply(was), at: touch };
+function met(sword: T.Matrix4, v: Pick<Posed, 'feet' | 'weapon'>, was: T.Quaternion): { axe: T.Quaternion; at?: T.Vector3; /** how far up the haft */ far: number } {
+  const inv = M().copy(v.feet).invert(), hand = V().set(0, 0, HAFT[0]).applyMatrix4(v.weapon).applyMatrix4(inv), had = V().set(0, 0, 1).applyQuaternion(was), to = GUARD.clone(); let best = 9, up = 9, touch: T.Vector3 | undefined;
+  for (let z = .44; z < 1; z += .02) { const at = V().set(EDGE + .02, 0, z).applyMatrix4(sword), d = V().copy(at).applyMatrix4(inv).sub(hand), far = d.length(), turn = had.angleTo(d.divideScalar(far)) + 40 * Math.max(0, far - .74) /* the head, when no haft gets there */; if (far > .22 && far < .9 && turn < best) { best = turn; up = far; to.copy(d); touch = at; } }
+  return { axe: Q().setFromUnitVectors(had, to).multiply(was), at: touch, far: up };
 }
-/** The same for as long as the sword leans on the axe, and where the two meet first. */
-function leant(was: T.Quaternion, both: (t: number) => [T.Matrix4, Pick<Posed, 'feet' | 'weapon'>]) {
-  const axe: T.Quaternion[] = []; let at: T.Vector3 | undefined; for (let i = 0; i <= LEANS; i++) { const m = met(...both(BEAT + i), was); if (!i) was = m.axe; else if (m.at) was = was.clone().rotateTowards(m.axe, .35 /* no wrench at his hands */); axe.push(was); if (!i) at = m.at; } return { axe, at };
+/** The same for as long as the sword leans on the axe, and where the two touch. He holds his sword as steep as the haft of that lets him: over the head of the one behind it, but not over the axe of one who crouches or stands far off. */
+function leant(p: Pair, was: T.Quaternion, both: (t: number) => [T.Matrix4, Pick<Posed, 'feet' | 'weapon'>]) {
+  const tries = (flat: number, back: number) => {
+    p.flat = flat; p.back = back; const axe: T.Quaternion[] = [], at: T.Vector3[] = []; let now = was, far = .79 /* near enough */, clear = 9;
+    for (let i = 0; i <= LEANS; i++) {
+      const [sword, v] = both(BEAT + i), m = met(sword, v, now); if (!i) now = m.axe; else if (m.at) now = now.clone().rotateTowards(m.axe, .35 /* no wrench at his hands */); axe.push(now); if (m.at) at.push(m.at); far = Math.max(far, m.far);
+      const way = V().set(0, 0, 1).applyQuaternion(now).transformDirection(v.feet), rel = V().setFromMatrixPosition(sword).sub(V().set(0, 0, HAFT[0]).applyMatrix4(v.weapon)); clear = Math.min(clear, rel.addScaledVector(way, -clamp(rel.dot(way), -.35, .7)).length());
+    }
+    return { axe, at, far, clear };
+  };
+  let hit = tries(0, 0), flat = 0; for (let f = .2; hit.far > .79 && f < 2.5; f += .2) { const h = tries(f, 0); if (h.far < hit.far) { hit = h; flat = f; } }
+  p.flat = flat; for (let b = .05; hit.clear < .315 && b < .36; b += .05) hit = tries(flat, b); return hit;
 }
 /** The joints of such a pose in the world, in the order of JOINTS in ragdoll.ts: hips, chest, neck, then shoulder, elbow, hand right and left, then hip, knee, ankle right and left. */
 export function jointsOf({ feet, row }: Pick<Posed, 'feet' | 'row'>, out = new Float32Array(45)) {
@@ -228,13 +238,13 @@ function swings(a: T.Quaternion, b: T.Quaternion, k: number, way = Q()) {
 }
 /** Half as sudden in the middle as smoothstep. */
 const softly = (t: number, a: number, b: number) => (smoothstep(t, a, b) + clamp((t - a) / (b - a), 0, 1)) / 2;
-/** Part of the way from one row to another on the same ground. A foot that has to go somewhere else is lifted there. `feet`: how much of its step each has behind it, right and left, and `eyes` how far the head is, if not as far as the rest. */
-function between(a: ArrayLike<number>, b: ArrayLike<number>, k: number, feet?: number[], eyes = k) {
+/** Part of the way from one row to another on the same ground. A foot that has to go somewhere else is lifted there. `feet`: how much of its step each has behind it, right and left, `eyes` how far the head is, if not as far as the rest, and `round` which way round his hips turn, or he would whip about as the two come to face apart. */
+function between(a: ArrayLike<number>, b: ArrayLike<number>, k: number, feet?: number[], eyes = k, round?: T.Quaternion) {
   const row = new Float32Array(ROW), p = Q(), q = Q(); const gone = feet?.map(u => smoothstep(u, .1, .84)) /* it goes nowhere before it is up, nor once it is down */ ?? [k, k], at = (i: number) => i < 3 ? k : i < 6 || i === Qs.ftR || i === Qs.toR ? gone[0] : i < 9 || i === Qs.ftL || i === Qs.toL ? gone[1] : i === Qs.head || i === Qs.neck ? eyes : k; for (let i = 0; i < 9; i++) row[i] = lerp(a[i], b[i], at(i));
   feet?.forEach((u, n) => { const i = 3 + n * 3; row[i + 1] += Math.min(.07, .8 * Math.hypot(a[i] - b[i], a[i + 2] - b[i + 2])) * Math.sin(Math.PI * clamp(u, 0, 1)); });
   // His trunk goes as it sits on his hips and his arms as they hang on his chest: seen from the ground they can be more than half a turn apart, and would whip round the other way.
   const blend = (from: number, to: number, on?: number) => { const [x, y, z] = [a, b, row].map(r => on ? Q().fromArray(r, on) : Q()); x.invert(); y.invert(); for (let i = from; i < to; i += 4) p.fromArray(a, i).premultiply(x).slerp(q.fromArray(b, i).premultiply(y), at(i)).premultiply(z).toArray(row, i); };
-  blend(Qs.pelvis, Qs.spine1); blend(Qs.spine1, Qs.clavR, Qs.pelvis); blend(Qs.clavR, Qs.thR, Qs.chest); blend(Qs.thR, ROW); return row;
+  if (round) swings(Q().fromArray(a, Qs.pelvis), Q().fromArray(b, Qs.pelvis), k, round).toArray(row, Qs.pelvis); else blend(Qs.pelvis, Qs.spine1); blend(Qs.spine1, Qs.clavR, Qs.pelvis); blend(Qs.clavR, Qs.thR, Qs.chest); blend(Qs.thR, Qs.ftR, round && Qs.pelvis); blend(Qs.ftR, ROW); return row;
 }
 const handOf = (p: Pick<Posed, 'feet' | 'row'>, s: 'R' | 'L') => { const j = jointsOf(p), at = V().fromArray(j, s === 'R' ? 15 : 24), q = Q(); p.feet.decompose(V(), q, V()); return M().compose(at, q.multiply(Q().fromArray(p.row, Qs[`ha${s}`])), V().set(1, 1, 1)); };
 
@@ -271,18 +281,19 @@ function* lying(start: Posed, way: Falling, floor: (x: number, z: number) => num
   }
 }
 /** The dead man from 0 on, as far as it is worked out: his rows, where his axe is, and what works them out up to a tick. */
-interface Body { rows: Float32Array[]; axe: T.Matrix4[]; to(tick: number): void }
-/** Which way round the weapon turns between two ways to stand, and the right hand and the left one on it. */
-type Ways = [T.Quaternion, T.Quaternion, T.Quaternion];
+interface Body { rows: Float32Array[]; axe: T.Matrix4[]; /** works out a few ticks of the fall alone. Whether that is far enough for his axe to miss where he will lie */ falls(): boolean; to(tick: number): void }
+/** Which way round the weapon turns between two ways to stand, the right hand and the left one on it, and his hips. */
+type Ways = [T.Quaternion, T.Quaternion, T.Quaternion, T.Quaternion];
 const fist = (d: Posed, s: 'R' | 'L') => turnOf(d.weapon).invert().multiply(turnOf(handOf(d, s)));
+const chestOf = (d: Pick<Posed, 'feet' | 'row'>) => turnOf(d.feet).multiply(Q().fromArray(d.row, Qs.chest)), /** the weapon seen from his chest */ borne = (d: Posed) => chestOf(d).invert().multiply(turnOf(d.weapon));
 /** The ways that never turn him fast, out of how he stands and a few of the poses he goes to, with how far the weapon and the hands are by then. */
-function waysOf(was: Posed, all: [is: Posed, weapon: number, hands: number][]): Ways {
+function waysOf(was: Posed, all: [is: Posed, weapon: number, hands: number][], leaves = false): Ways {
   const mid = all[all.length >> 1][0], pick = (of: (d: Posed) => T.Quaternion, n: 1 | 2, on?: T.Quaternion[]) => {
     const from = of(was), way = Q().copy(from).invert().multiply(of(mid)), [a, b] = [way, Q().set(-way.x, -way.y, -way.z, -way.w)].map(way => { const path = all.map((p, i) => { const q = swings(from, of(p[0]), p[n], way); return on ? q.premultiply(on[i]) : q; }); return { way, path, worst: Math.max(...path.slice(1).map((q, i) => q.angleTo(path[i]))) }; }); return a.worst < b.worst ? a : b;
-  }, w = pick(d => turnOf(d.weapon), 1); return [w.way, pick(d => fist(d, 'R'), 2, w.path).way, pick(d => fist(d, 'L'), 2, w.path).way];
+  }, w = pick(d => leaves ? borne(d) : turnOf(d.weapon), 1); return [w.way, pick(d => fist(d, 'R'), 2, w.path).way, pick(d => fist(d, 'L'), 2, w.path).way, pick(d => turnOf(d.feet).multiply(Q().fromArray(d.row, Qs.pelvis)), 1).way];
 }
 /** How far he is in it at a tick of the start, his weapon and how the hands have that. The one who dies has his axe out of the way first, and lets go of it only then. */
-const joins = (t: number, dies: boolean): [number, number] => dies ? [softly(t, FROM, BEAT), softly(t, FROM, BEAT)] : [softly(t, FROM, BEAT), softly(t, FROM, -3)];
+const joins = (t: number, dies: boolean): [number, number] => dies ? [(softly(t, FROM, BEAT) + clamp((t - FROM) / (BEAT - FROM), 0, 1)) / 2 /* it may have to go a long way round to the sword */, softly(t, FROM, BEAT)] : [softly(t, FROM, BEAT), softly(t, FROM, -3)];
 /** How far all the rest of him is, and each of his feet. `far`: one who has a long way to go has to be quicker, or his sword does not get to the axe. */
 const into = (t: number, dies: boolean, far = 0) => softly(t, FROM, dies ? -6 : -6 - 3 * far), stepped = (t: number) => [clamp((t - FROM) / 9, 0, 1), clamp((t - FROM) / 9, 0, 1)];
 /** One such death: who, when, and what has been worked out about it. */
@@ -307,11 +318,11 @@ function prepared(r: Recording, idx: Index, id: string, peek: Peek): Kill | null
   for (const s of [by, slot]) for (const t of [from, T0 - 8]) { pose(r, s, t, frameAt(r, t), pos); const code = Math.floor(pos[8] + 1e-3); if (code !== ANIM.move && code !== ANIM.strike && code !== ANIM.shield && code !== ANIM.cower || 1 - 2 * (pos[3] ** 2 + pos[5] ** 2) < .85) return no(); }
   const k = glance(r, by, T0, peek), v = glance(r, slot, T0, peek); if (!k || !v) { late.add(f); return no(); } // decided once: a model that comes later changes nobody in the middle of it
   const pair = pairUp({ ...a, yaw: yawOf(k), tall: tallOf(k), boots: bootsOf(k) }, { ...b, yaw: yawOf(v), tall: tallOf(v), low: 1 - smoothstep((V().setFromMatrixPosition(v.bones[SLOT.pelvis]).y - b.y) / tallOf(v), .54, .68), boots: bootsOf(v) }); if (!pair) return no();
-  const way = (n: number) => waysOf([k, v][n], [-16, -13, -10, -7, -4, -1].map(t => [(n ? victimPose : knightPose)(t, pair), ...joins(t, !!n)])), kill: Kill = { f, at: T0, slots: [by, slot], pair, feet: victimPose(0, pair).feet, stood: [k, v], ways: [undefined, undefined] }; all.set(f, kill); severs(r, kill);
+  const way = (n: number) => waysOf([k, v][n], [-16, -13, -10, -7, -4, -1].map(t => [(n ? victimPose : knightPose)(t, pair), ...joins(t, !!n)])), kill: Kill = { f, at: T0, slots: [by, slot], pair, feet: victimPose(0, pair).feet, stood: [k, v], ways: [way(0), way(1)] }; all.set(f, kill); severs(r, kill);
   // Where the two weapons meet is taken from both as they are drawn then: on their way into it neither is quite where this has him.
-  kill.meets = () => { kill.meets = undefined; kill.ways = [way(0), way(1)]; const hips = ({ row, feet }: Posed) => V().fromArray(row, 0).applyMatrix4(feet); pair.far = smoothstep(hips(k).distanceTo(hips(knightPose(BEAT, pair))), .3, .5);
-    const then = (t: number, n: number) => joined(kill.stood[n], (n ? victimPose : knightPose)(t, pair), true, !!n, into(t, !!n, pair.far), ...joins(t, !!n), stepped(t), kill.ways[n]).p, hit = leant(turnOf(kill.feet).invert().multiply(turnOf(v.weapon)), t => [then(t, 0).weapon, then(t, 1)]);
-    pair.axe = hit.axe; kill.ways[1] = way(1); if (hit.at) knocks(r, { tick: T0 + BEAT, pos: hit.at.toArray(), name: 'clash', vol: .6, rate: 1.3 }); };
+  kill.meets = () => { kill.meets = () => { kill.meets = undefined; kill.ways[1] = way(1); }; const hips = ({ row, feet }: Posed) => V().fromArray(row, 0).applyMatrix4(feet); pair.far = smoothstep(hips(k).distanceTo(hips(knightPose(BEAT, pair))), .3, .5);
+    const then = (t: number, n: number) => joined(kill.stood[n], (n ? victimPose : knightPose)(t, pair), true, !!n, into(t, !!n, pair.far), ...joins(t, !!n), stepped(t), kill.ways[n]).p, hangs: Posed[] = [], hit = leant(pair, turnOf(kill.feet).invert().multiply(turnOf(v.weapon)), t => [then(t, 0).weapon, hangs[t - BEAT] ??= then(t, 1)]);
+    pair.axe = hit.axe; if (hit.at.length) knocks(r, { tick: T0 + BEAT, pos: hit.at[0].toArray(), grinds: hit.at.map(p => p.toArray()), name: 'clash', vol: .6, rate: 1.3 }); };
   let laid = LAIDS.get(r); if (!laid) LAIDS.set(r, laid = new Map()); laid.set(slot, (tick, out) => { if (tick < T0) return; const p = fallen(r, kill, tick - T0), q = Q(), neck = neckOf(p); p.feet.decompose(V(), q, V()); q.multiply(Q().fromArray(p.row, Qs.chest)).toArray(out, 3); neck.addScaledVector(V().set(0, 1, 0).applyQuaternion(q), -.62).toArray(out, 0); });
   return kill;
 }
@@ -319,8 +330,8 @@ function prepared(r: Recording, idx: Index, id: string, peek: Peek): Kill | null
 function severs(r: Recording, { f, at, pair }: Kill) {
   const p = victimPose(0, pair), K = pair.victim.tall, head = V().set(0, .08, .01).applyQuaternion(Q().fromArray(p.row, Qs.neck)).multiplyScalar(K), turn = Q(); p.feet.decompose(V(), turn, V()); head.applyQuaternion(turn).add(V().copy(neckOf(p)).add(V().set(0, -.1, 0).applyQuaternion(Q().copy(turn).multiply(Q().fromArray(p.row, Qs.chest))).multiplyScalar(K)));
   const [x, g, z, face] = f.at!, dx = head.x - x, dz = head.z - z, thud = f.cues.find(c => c[1] === 'thud' && c[2] === .34); f.up = (head.y - g) / K; f.from = [dx * Math.cos(face) - dz * Math.sin(face), dx * Math.sin(face) + dz * Math.cos(face)];
-  // It goes with the blade, half on across and half away from the one who struck it: straight across it would fly past his chest and hands, seen from most sides.
-  const { knight: a, victim: b } = pair, way = Math.atan2(b.x - a.x, b.z - a.z) + .75; f.seat = { way, q: turn.multiply(Q().fromArray(p.row, Qs.head)).toArray() as [number, number, number, number], k: K };
+  // It goes with the blade, but more away from the one who struck it than across: straight across it would fly past his chest and hands, and it would come down where the body does.
+  const { knight: a, victim: b } = pair, way = Math.atan2(b.x - a.x, b.z - a.z) + .7; f.seat = { way, q: turn.multiply(Q().fromArray(p.row, Qs.head)).toArray() as [number, number, number, number], k: K };
   if (thud) thud[0] = at + Math.ceil(tossed(f, at, f.up * K, K).T * 60 - .5);
 }
 /** Gets the fall ready. It always comes out the same, however many ticks of it are worked out at once. */
@@ -334,13 +345,14 @@ function falling(r: Recording, { at, pair, f }: Pick<Kill, 'at' | 'pair'> & { f?
   const to = Math.atan2(v.x - knight.x, v.z - knight.z), side = Math.sin(to + Math.PI / 2), ahead = Math.cos(to + Math.PI / 2), push: [number, number, number] = [side * .45 + Math.sin(to) * .4, 0, ahead * .45 + Math.cos(to) * .4], low = V();
   const way = faller({ now: jointsOf(start), before: jointsOf(victimPose(-1, pair)), scale: v.tall, push, at: JOINTS.indexOf('neck'), ground, solids }), lies = lying(start, way, (x, z) => { low.set(x, 0, z).applyMatrix4(start.feet); return (ground(low.x, low.z) - high) / v.tall; });
   // The axe hangs in the hand until that opens.
-  const rows = [start.row], axe: T.Matrix4[] = [], rel = handOf(start, 'R').invert().multiply(start.weapon), K = V().setScalar(v.tall); let goes: Dropping | undefined, fell = false, rang = false;
+  const rows = [start.row], axe: T.Matrix4[] = [], rel = handOf(start, 'R').invert().multiply(start.weapon), K = V().setScalar(v.tall); let goes: Dropping | undefined, knelt = false, fell = false, rang = false;
   // It misses him as he goes down, and the legs of the one who struck him.
-  const legs = jointsOf(knightPose(6, pair)), line = (j: Float32Array, a: number, b: number, wide: number) => [...j.subarray(a * 3, a * 3 + 3), ...j.subarray(b * 3, b * 3 + 3), wide], clear = (t: number) => { way.to(t + HOLDS); const j = way.all[t + HOLDS]; return [line(j, 0, 2, .16), line(j, 3, 4, .08), line(j, 9, 10, .1), line(j, 10, 11, .08), line(j, 12, 13, .1), line(j, 13, 14, .08), line(legs, 9, 10, .1), line(legs, 10, 11, .09), line(legs, 12, 13, .1), line(legs, 13, 14, .09)]; };
-  return { rows, axe, to(tick) {
+  const legs = jointsOf(knightPose(6, pair)), line = (j: Float32Array, a: number, b: number, wide: number) => [...j.subarray(a * 3, a * 3 + 3), ...j.subarray(b * 3, b * 3 + 3), wide], clear = (t: number) => { way.to(t + HOLDS); const j = way.all[t + HOLDS]; return [line(j, 0, 2, .16), line(j, 3, 4, .08), line(j, 6, 7, .16), line(j, 7, 8, .16), ...t > 5 ? [line(j, 4, 5, .16)] : [] /* the hand it left */, line(j, 9, 10, .16), line(j, 10, 11, .14), line(j, 12, 13, .16), line(j, 13, 14, .14), line(legs, 9, 10, .1), line(legs, 10, 11, .09), line(legs, 12, 13, .1), line(legs, 13, 14, .09)]; };
+  return { rows, axe, falls() { if (way.all.length > 34 + HOLDS) return true; way.to(way.all.length + 5); return false; }, to(tick) {
     while (rows.length <= Math.min(tick, FALLS)) rows.push(lies.next().value);
-    for (let i = axe.length; i <= Math.min(tick, HOLDS + DROPS); i++) if (i > HOLDS) { goes ??= dropper({ from: axe[HOLDS].elements, before: axe[HOLDS - 1].elements, ground: upon, slips: [Math.sin(to) * 2.8 - side * 1.4, Math.cos(to) * 2.8 - ahead * 1.4] /* away from the knight and off the side he falls to: he would come down on it */, clear }); goes.to(i - HOLDS); axe.push(M().fromArray(goes.all[i - HOLDS])); }
+    for (let i = axe.length; i <= Math.min(tick, HOLDS + DROPS); i++) if (i > HOLDS) { goes ??= dropper({ from: axe[HOLDS].elements, before: axe[HOLDS - 1].elements, ground: upon, slips: [Math.sin(to) * 2.8 - side * 2, Math.cos(to) * 2.8 - ahead * 2] /* away from the knight and off the side he falls to: he would come down on it */, clear }); goes.to(i - HOLDS); axe.push(M().fromArray(goes.all[i - HOLDS])); }
       else { const p = V(), q = Q(); handOf({ feet: start.feet, row: rows[i] }, 'R').multiply(rel).decompose(p, q, V()); axe.push(M().compose(p, q, K)); }
+    if (f && !knelt && way.all.length > way.knees) { knelt = true; const j = way.all[way.knees], k = [JOINTS.indexOf('kneeR'), JOINTS.indexOf('kneeL')].sort((a, b) => j[a * 3 + 1] - j[b * 3 + 1])[0] * 3; knocks(r, { tick: at + way.knees, pos: [j[k], ground(j[k], j[k + 2]), j[k + 2]], name: 'knees', vol: .3, rate: 1.15 }); }
     if (f && way.hit && !fell) { fell = true; const { tick, x, y, z, speed } = way.hit; knocks(r, { tick: at + tick, pos: [x, y, z], name: 'thud', vol: clamp(.22 * speed, .4, .9), rate: .8 }); }
     if (f && goes?.hit && !rang) { rang = true; const iron = f.cues.find(c => c[1] === 'clash'); if (iron) iron[0] = at + HOLDS + goes.hit.tick; }
   } };
@@ -354,6 +366,8 @@ function fallen(r: Recording, k: Kill, t: number): Posed {
   const b = r.bodies[k.slots[1]], tick = Math.min(k.at + t, b.died - 1); if (t > 60 && pose(r, b.slot, tick, frameAt(r, tick), pos)) { const deep = V().fromArray(p.row, 0).applyMatrix4(p.feet).y - pos[1] - .35; if (deep > 0) { p.feet = p.feet.clone(); p.feet.elements[13] -= deep * smoothstep(t, 60, 80); p.weapon.elements[13] -= deep * smoothstep(t, 60, 80); } }
   return p;
 }
+/** How far on he is in it at a tick when he leaves from `a` on: he comes to rest there and goes straight to what is next. If he brought his sword back first, that would go one way round and his chest the other. */
+const rests = (t: number, a: number) => t < a ? t : a + soft(t - a, 4);
 /** From when to when he goes back to what the battle has him do: at his leisure, or as soon as that cannot wait. Every reason is known a dozen ticks before it counts, live as well. */
 function leavesAt(r: Recording, idx: Index, { at, slots: [me], pair: { knight: k } }: Kill, tick: number): [number, number] {
   let from = at + HOLD, to = at + LAST; const give = (a: number, b: number, least = 8) => { a = Math.max(a, at + least); if (a < from) { from = a; to = Math.max(b, a + 18); } }, until = Math.min(to, tick + 18), turns = (t: number, i: number) => pose(r, me, t, i, pos) ? Math.atan2(2 * (pos[3] * pos[5] + pos[6] * pos[4]), 1 - 2 * (pos[3] ** 2 + pos[4] ** 2)) : 0, faced = turns(at, frameAt(r, at));
@@ -380,17 +394,18 @@ export function readies(r: Recording, idx: Index, tick: number, peek: Peek) {
   for (const w of r.wounds ?? []) {
     if (w.tick > tick - FROM + 2 || w.tick > r.frames[r.frames.length - 1].tick /* live, how they stood then is not here yet */) break; if (!w.last || w.part !== 'head' || w.how !== 'cut' || r.bodies[idx.slot.get(w.id) ?? -1]?.type !== 'axeman' || idx.down.get(w.id) !== w.tick) continue;
     if (w.tick > tick - FROM) { const s = idx.slot.get(w.tick > tick - FROM + 1 ? w.by ?? '' : w.id); if (s !== undefined && r.bodies[s].type !== 'axeman' === w.tick > tick - FROM + 1) glance(r, s, w.tick, peek); continue; } // one of them a picture, since it takes a while
-    const n = all.size, k = prepared(r, idx, w.id, peek), t = tick - w.tick; if (!k) continue; if (k.meets && t > FROM) { k.meets(); if (t < FROM + 2) continue; }
-    if (t > 0 && t < LAST) { const [a, b] = leavesAt(r, idx, k, tick), half = Math.round((a + b) / 2); if (tick > a - 4 && k.back?.at !== half) { const d = peek(k.slots[0], half, w.tick, a + 12); k.back = { at: half, ways: d && waysOf(d, [0, .2, .4, .6, .8, 1].map(u => [knightPose(lerp(a, b, u) - w.tick, k.pair), 1 - softly(u, 0, 1), 1 - softly(u, 0, 1)])) }; continue; } }
+    const n = all.size, k = prepared(r, idx, w.id, peek), t = tick - w.tick; if (!k) continue; while (k.meets && t > FROM) { k.meets(); if (t < FROM + 3) break; } if (t < FROM + 3) continue;
+    if (t > 0 && t < LAST) { const [a, b] = leavesAt(r, idx, k, tick), half = Math.round((a + b) / 2); if (tick > a - 4 && k.back?.at !== half) { const d = peek(k.slots[0], half, w.tick, a + 12); k.back = { at: half, ways: d && waysOf(d, [0, .2, .4, .6, .8, 1].map(u => [knightPose(rests(lerp(a, b, u) - w.tick, a - w.tick), k.pair), 1 - softly(u, 0, 1), 1 - softly(u, 0, 1)]), true) }; continue; } }
     // The fall is worked out a few ticks a picture from the start on, so that none waits for it.
-    if (n === all.size && t < FALLS) if (k.body) k.body.to(k.body.rows.length + 3); else k.body = falling(r, k);
+    if (n === all.size && t < FALLS) if (k.body) { if (t > -4 || k.body.falls()) k.body.to(k.body.rows.length + 3); } else k.body = falling(r, k);
   }
 }
 /** Part of the way from how he was drawn to how he is to be, weapon, hands and all. */
 function joined(was: Posed, is: Posed, starts: boolean, dies: boolean, w: number, turn: number, grips: number, steps: number[], way?: Ways): { p: Posed; from: Posed } {
-  const from = { feet: is.feet, row: seenFrom(was, is.feet), weapon: was.weapon }, p: Posed = { feet: is.feet, row: between(from.row, is.row, w, steps, starts ? w : 1 - (1 - w) ** 2 /* his eyes stay on what lies there while he turns */), weapon: M().compose(V(), swings(turnOf(was.weapon), turnOf(is.weapon), turn, way?.[0]), V().setFromMatrixScale(was.weapon)) }, held = HELD[dies ? 'axeman' : 'knight'], grip = (m: T.Matrix4, i: 0 | 1) => V().set(0, 0, held[i]).applyMatrix4(m), hand = (d: Posed, s: 'R' | 'L') => V().setFromMatrixPosition(handOf(d, s));
+  const from = { feet: is.feet, row: seenFrom(was, is.feet), weapon: was.weapon }, p: Posed = { feet: is.feet, row: between(from.row, is.row, w, steps, starts ? w : 1 - (1 - w) ** 2 /* his eyes stay on what lies there while he turns */, starts ? undefined : way?.[3]), weapon: M() }, held = HELD[dies ? 'axeman' : 'knight'], grip = (m: T.Matrix4, i: 0 | 1) => V().set(0, 0, held[i]).applyMatrix4(m), hand = (d: Posed, s: 'R' | 'L') => V().setFromMatrixPosition(handOf(d, s));
   // The weapon goes with the right hand, and the left one stays on it if it was there and is to be there. Each of the two turns as one with it.
-  p.weapon.setPosition(hand(p, 'R').sub(grip(p.weapon, 0)));
+  // When he leaves he carries it round with his chest, or the one could go to his left and the other to his right, and the blade through him.
+  p.weapon.compose(V(), starts ? swings(turnOf(was.weapon), turnOf(is.weapon), turn, way?.[0]) : chestOf(p).multiply(swings(borne(from), borne(is), turn, way?.[0])), V().setFromMatrixScale(was.weapon)); p.weapon.setPosition(hand(p, 'R').sub(grip(p.weapon, 0)));
   const on = (d: Posed) => 1 - smoothstep(hand(d, 'L').distanceTo(grip(d.weapon, 1)), .03, .2), both = lerp(on(from), on(is), w); if (both > 0) reaches(p, 'L', hand(p, 'L').lerp(grip(p.weapon, 1), both));
   const ground = turnOf(p.feet).invert().multiply(turnOf(p.weapon)); for (const [s, i] of [['R', 1], ['L', 2]] as const) ground.clone().multiply(swings(fist(from, s), fist(is, s), grips, way?.[i])).toArray(p.row, Qs[`ha${s}`]);
   return { p, from };
@@ -401,11 +416,11 @@ export function beheading(r: Recording, idx: Index, slot: number, tick: number, 
   const all = kills.get(r)?.all, me = r.bodies[slot], down = idx.down.get(me.id) ?? Infinity; if (!all) return; let k: Kill | null | undefined;
   if (me.type === 'axeman') { if (tick < down + FROM || before <= down) return; const f = fateAt(r, me.id, Math.max(tick, down)); k = f && all.get(f); }
   else for (let i = since(r.events, tick - LAST); i < r.events.length && r.events[i].tick <= tick - FROM; i++) { const e = r.events[i], f = e.type === 'down' && e.tick < before && idx.down.get(e.id) === e.tick && fateAt(r, e.id, e.tick), next = f && all.get(f); if (next && next.slots[0] === slot) k = next; }
-  if (!k) return; const t = tick - k.at, dies = slot === k.slots[1], n = dies ? 1 : 0; let is: Posed, w = into(t, dies, k.pair.far), [turn, grips] = joins(t, dies), way: Ways | undefined = k.ways[n], steps = stepped(t);
+  if (!k) return; const t = tick - k.at, dies = slot === k.slots[1], n = dies ? 1 : 0; let is: Posed, on = t, w = into(t, dies, k.pair.far), [turn, grips] = joins(t, dies), way: Ways | undefined = k.ways[n], steps = stepped(t);
   if (dies) is = t < 0 ? victimPose(t, k.pair) : fallen(r, k, t);
   else {
     if (t >= LAST || tick >= down) return;
-    if (t > 0) { const [a, b] = leavesAt(r, idx, k, tick), u = clamp((tick - a) / (b - a), 0, 1); if (u >= 1) return; w = turn = 1 - softly(u, 0, 1); grips = 1 - softly(u, 0, .8) /* his hands are back on it as they were before the sword is all the way round, or they would turn twice as fast */; way = k.back?.ways; steps = [clamp(1 - u / .6, 0, 1), clamp((1 - u) / .6, 0, 1)]; /* one foot after the other */ } is = knightPose(t, k.pair);
+    if (t > 0) { const [a, b] = leavesAt(r, idx, k, tick), u = clamp((tick - a) / (b - a), 0, 1); if (u >= 1) return; w = turn = 1 - softly(u, 0, 1); grips = 1 - softly(u, 0, .8) /* his hands are back on it as they were before the sword is all the way round, or they would turn twice as fast */; way = k.back?.ways; steps = [clamp(1 - u / .6, 0, 1), clamp((1 - u) / .6, 0, 1)]; /* one foot after the other */ on = rests(t, a - k.at); } is = knightPose(on, k.pair);
   }
   const fate = dies && t >= 0 ? k.f : undefined; if (w >= 1 && grips >= 1) return { ...is, w, fate, k: 1, at: k.at };
   let was = bare(k.at); if (!was) return;

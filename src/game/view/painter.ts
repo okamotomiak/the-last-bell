@@ -1047,7 +1047,7 @@ export class Painter {
   private readonly peek = (slot: number, tick: number, before: number, known: number): Drawn | undefined => {
     const r = this.s.rec!, b = r.bodies[slot], a = new Float32Array(POSE), at = frameAt(r, tick); if (!pose(r, slot, tick, at, a) || !this.people.model(b.type!, seedOf(rootId(b.id)))?.fine) return;
     const { s, fi, facingCount, nFlames, nPuffs } = this, was = this.walks.get(slot), look = { ...pen }, heard = this.people.noises.length;
-    this.s = { ...s, tick }; this.fi = at; this.walks.delete(slot); this.duels.prepare(r, this.idx!, tick, at, -1, known - tick); P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); this.peeks = true; this.heads = before; this.known = known;
+    this.s = { ...s, tick, time: tick / HZ, dt: 1 / HZ /* he breathes by that tick too, not by the picture that asks */ }; this.fi = at; this.walks.delete(slot); this.duels.prepare(r, this.idx!, tick, at, -1, known - tick); P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); this.peeks = true; this.heads = before; this.known = known;
     this.person(b, a, this.speed(r, slot, at), seedOf(rootId(b.id))); const d = this.peeks as Drawn | true | undefined; this.peeks = undefined;
     if (was) this.walks.set(slot, was); else this.walks.delete(slot); this.people.noises.length = heard; this.s = s; this.fi = fi; Object.assign(pen, look); Object.assign(this, { facingCount, nFlames, nPuffs });
     return d === true ? undefined : d;

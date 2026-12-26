@@ -137,7 +137,7 @@ type Cols = THREE.Color[];
 const cFOUL = [lin('#1f0f0c'), lin('#150b0a'), lin('#2c1510')];
 const cCLOD = [lin('#5a4630'), lin('#6e573b'), lin('#46362a')];
 const cFOAM = [lin('#f4fafa'), lin('#dcebed')];
-const cSPRAY = [lin('#a8160f'), lin('#8a100b'), lin('#bb1f15')], cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
+const cSPRAY = [lin('#d41d12'), lin('#a8140e'), lin('#e8362a')], cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
 
 /** Which way the blood of a wound goes: on with the blade or the club, like what it took off. */
 export const splashed = (f: Fate | undefined, w: Wound, p: Float32Array) => f?.maul?.toward /* what is torn off bleeds after the beast that has it */ || f?.seat?.way /* or after the head */ || (f?.swung && f.at ? f.at[3] + f.swung : Math.atan2(2 * (p[4] * p[6] + p[3] * p[5]), 1 - 2 * (p[3] * p[3] + p[4] * p[4]))) + w.yaw;
@@ -643,18 +643,20 @@ export class Particles {
     if (raw.tick === tick && tick - t < 2 && !at.has(t)) at.set(t, [raw.x, raw.y, raw.z]);
     return at.get(t) ?? guess;
   }
-  /** What leaves the edge of a sword as it goes through a neck: thin streaks, flat along the cut, narrow, dark and gone in a quarter of a second: the head has to be seen leaving. */
+  /** What leaves the edge of a sword as it goes through a neck: streaks, flat along the cut, narrow, bright, and gone in a tenth of a second: it has to be seen from far off, and so has the head leaving. They begin a little way off, where the blade comes out: the gap stays open. */
   private sprays(p: readonly number[], s: number, key: number, way: number) {
-    for (let i = 0; i < (this.reduced ? 12 : 40); i++) {
-      const h = (n: number) => hash(key, i * 5 + n), t = s + .012, L = .1 + .16 * h(0); if (t > L) continue; const a = way + (h(1) - .5) * (.2 + .5 * h(2)), v = 2.2 + 7 * h(2), out = v * .16 * (1 - Math.exp(-t / .16)) /* the air stops drops as fine as that */, slow = v * Math.exp(-t / .16), vy = .2 + 2.6 * h(3) ** 2;
-      this.put(SPARK, p[0] + Math.sin(a) * out, p[1] + vy * t - 4.9 * t * t, p[2] + Math.cos(a) * out, .012 + .022 * h(4) ** 2, cSPRAY[i % 3], .95 * Math.min(1, (L - t) * 14), 0, 0, 0, Math.sin(a) * slow, vy - 9.8 * t, Math.cos(a) * slow, .034);
+    for (let i = 0; i < (this.reduced ? 14 : 60); i++) {
+      const h = (n: number) => hash(key, i * 5 + n), t = s + .012, L = .06 + .07 * h(0); if (t > L) continue; const a = way + (h(1) - .5) * (.2 + .5 * h(2)), v = 3 + 9 * h(2), out = .1 + v * .16 * (1 - Math.exp(-t / .16)) /* the air stops drops as fine as that */, slow = v * Math.exp(-t / .16), vy = .2 + 2.6 * h(3) ** 2;
+      this.put(SPARK, p[0] + Math.sin(a) * out, p[1] + vy * t - 4.9 * t * t, p[2] + Math.cos(a) * out, .014 + .03 * h(4) ** 2, cSPRAY[i % 3], Math.min(1, (L - t) * 25), 0, 0, 0, Math.sin(a) * slow, vy - 9.8 * t, Math.cos(a) * slow, .034);
     }
   }
   /** What the worst deaths add: a wide burst, a pumping stump, and a splash where a falling body lands. */
   private spurts(r: Recording, tick: number) {
-    for (const { tick: at, pos, name } of KNOCKS.get(r) ?? []) { const s = (tick - at) / HZ, k = at * 23; if (s < 0 || s > 1.4) continue;
-      if (name === 'clash') this.sparks(pos, s + .01, k, 9, cMORTAR, 3, .08, 9); /* gone before the cut */
-      else { for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; this.dust([pos[0] + Math.cos(a) * .68, pos[1] + .02, pos[2] + Math.sin(a) * .68], s + .03, k + i, 2, cDUST, .9, .28, .55, .08, .8); /* low and round about him: puffs on top of him would be cut by his coat */ } this.chips([pos[0], pos[1] + .05, pos[2]], s, k + 11, this.reduced ? 3 : 18, cDUST, 2.1, .04); } }
+    for (const { tick: at, pos, grinds = [pos], name } of KNOCKS.get(r) ?? []) { const s = (tick - at) / HZ, k = at * 23; if (s < 0 || s > 1.4) continue;
+      if (name === 'clash') { grinds.forEach((p, i) => { const u = s - i / HZ; if (u >= 0) this.sparks(p, u + .01, k + i, this.reduced ? 3 : i ? 6 : 14, cMORTAR, 4, .055, 9); }); const now = grinds[Math.round(s * HZ)]; if (now && !this.reduced) this.put(HALO, ...now, .11, cMORTAR[0], .55 * Math.exp(-s * 24), 1); } /* where the two cross for as long as they do, and gone before the cut */
+      else { // The ground jumps out from under him, low and to all sides, pale over the earth it comes from: a ring that runs outwards, since puffs on top of him would be cut by his coat and hide him.
+        const chest = name === 'thud', n = chest ? 14 : 6, out0 = chest ? .5 : .16, out = out0 + (chest ? .6 : .22) * (1 - Math.exp(-s / .13)); for (let i = 0; i < n; i++) { const a = (i + .6 * hash(k, i)) * 2 * Math.PI / n; this.dust([pos[0] + Math.cos(a) * out, pos[1] - .02, pos[2] + Math.sin(a) * out], s + .03, k + i, 2, cDUST, .3, chest ? .3 : .17, chest ? .9 : .65, .1, chest ? .75 : .45);
+          if (!this.reduced && (chest || i % 2)) this.chips([pos[0] + Math.cos(a) * out0, pos[1] + .03, pos[2] + Math.sin(a) * out0], s, k + 40 + i, chest ? 2 : 1, cDUST, .7, .02, Math.cos(a) * 1.1, chest ? .7 : .3, Math.sin(a) * 1.1); } } }
     const ix = indexOf(r);
     for (let i = since(r.events, tick - 6 * HZ); i < r.events.length && r.events[i].tick <= tick; i++) {
       const e = r.events[i], f = e.type === 'down' ? fateAt(r, e.id, tick) : undefined, slot = ix.slot.get(e.id); if (!f || slot === undefined) continue;
@@ -687,7 +689,7 @@ export class Particles {
       // a deck strikes the head first. What runs out along the ground comes once the body has folded up under it
       const under = f.flat ? squeezed(f, tick) : -1;
       if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; if ((f.slow ?? 0) > 3) { p[0] += dx * .6; p[2] += dz * .6; } /* a log drives it out ahead of itself */ if (f.slow) this.chips(p, under, k, 64, cBLOOD, 2.6, 0.05, dx * 3, 1.1, dz * 3); else this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 4, cMIST, 1.1, 0.24, 0.4, -0.1, 0.6); /* a deck that hung first drives it out from under its edges, a rock would only veil whoever it lies on */ if (f.whole && f.pressed! - f.whole.tick > 40) { /* low, so that it is seen to come from under there */ this.dust(p, under, k + 9, 20, cDUST, 3.4, 0.6, 0.8, 0.12, 1.3); this.chips(p, under, k + 11, 26, cDUST, 5, 0.04, 0, -1); } else this.dust(p, under, k + 9, 3, cDUST, 2.4, 0.22, 0.3, 0.05, 0.6); } }
-      if (!(m && f.off) && !(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { if (off === 'head') stooped(f, p); if (f.seat) { /* little of it, off the far side with the blade, which goes more to the side than the head does. What makes the red cloud is the neck itself, a moment later */ const a = way + .4; this.sprays(p, s, k + 90, a); this.chips(p, s, k + 31, 16, cBLOOD, .5, .034, Math.sin(a) * 4.6, .4, Math.cos(a) * 4.6); } if (f.half) { p[0] += dx * .1; p[1] += .04; p[2] += dz * .1; /* a sheet of it flies off with the blade, out of the gap as that opens */ this.chips(p, s, k + 21, 50, cBLOOD, 1.5, 0.05, dx * 4.2, 1.1, dz * 4.2); /* and it wells out where the blade went in */ this.chips([p[0] - dx * .14, p[1], p[2] - dz * .14], s, k + 22, 34, cBLOOD, 1.6, 0.05, -dx * 1.4, 1.1, -dz * 1.4); } if (!f.seat) { this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 4, cMIST, 0.3, 0.2, 0.45, -0.5, 0.35); } } }
+      if (!(m && f.off) && !(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { if (off === 'head') stooped(f, p); if (f.seat) { /* off the far side with the blade. What makes the red cloud is the neck itself, a moment later */ const a = way + .6, x = Math.sin(a), z = Math.cos(a); this.sprays(p, s, k + 90, a); for (const [i, v] of [1.4, 2.8, 4.6].entries()) this.chips(p, s, k + 31 + i, 6, cBLOOD, .9 + .3 * i, .032, x * v, .3, z * v); /* some drops further than others, or they fly off as one lump */ } if (f.half) { p[0] += dx * .1; p[1] += .04; p[2] += dz * .1; /* a sheet of it flies off with the blade, out of the gap as that opens */ this.chips(p, s, k + 21, 50, cBLOOD, 1.5, 0.05, dx * 4.2, 1.1, dz * 4.2); /* and it wells out where the blade went in */ this.chips([p[0] - dx * .14, p[1], p[2] - dz * .14], s, k + 22, 34, cBLOOD, 1.6, 0.05, -dx * 1.4, 1.1, -dz * 1.4); } if (!f.seat) { this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 4, cMIST, 0.3, 0.2, 0.45, -0.5, 0.35); } } }
       // the body is not drawn exactly where the battle has it, least of all while it flies: the blood comes from the end that is seen
       const raw = open && !f.half ? STUMPS.get(e.id) : undefined, from = raw && Math.abs(raw.tick - tick) < 2 ? at(tick, sx, sy) : null, ox = from ? raw!.x - from[0] : 0, oy = from ? raw!.y - from[1] : 0, oz = from ? raw!.z - from[2] : 0;
       if (m && f.off && s >= 0 && s < 1.6) this.parts(r, f, tick, k, t => { const p = at(t, sx, sy); if (p) { p[0] += ox; p[1] = Math.max(p[1] + oy, (f.at?.[1] ?? 0) + .06); p[2] += oz; } return p; }, dx, dz);
