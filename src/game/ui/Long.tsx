@@ -1,7 +1,7 @@
 'use client';
 import { Company, Scouts } from './Promotions.tsx';
 import { namesIn } from '../names.ts';
-import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
+import { armyName, joining, scoreKey, type Army } from '../../sim/armies.ts';
 import { ArmyPicker, NoMercy } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -58,6 +58,7 @@ export function LongStatus() {
       <p title={`${L.villagers} villagers, ${L.idle} without work. Room for ${L.room}. Build or upgrade houses to make room.`}><Icon n="people" size={18} /><b className={`num ${full ? 'warm' : ''}`}>{L.people}/{L.room}</b>{L.hiding ? <small className="bad">hiding</small> : L.idle > 0 ? <small className="warm">{L.idle} idle</small> : null}</p>
       <Menu n="timer" label={`Wave ${L.coming.n} in ${span(L.next)}`} className="next" face={<><span className="dim">Wave {L.coming.n}</span><b className={`num ${L.next < 10 ? 'bad' : ''}`}>{span(L.next)}</b></>}>
         <h3>Wave {L.coming.n}{L.coming.big ? ', a large one' : ''}</h3>{L.wave ? <Scouts of={L}/> : <p className="dim">Nobody can say whom they will bring.</p>}
+        {joining(L.army ?? 'classic', L.coming.n, true) && <p className="warm">{joining(L.army ?? 'classic', L.coming.n, true)}.</p>}
         <button type="button" className="btn" data-shut disabled={L.next <= 5} onClick={() => order({ type: 'call' })}>Let them come now</button>
       </Menu>
       {L.army === 'zombies' || !!L.reserves ? <p title={`${L.left} ${L.army === 'zombies' ? 'zombies' : 'raiders'} left, including reinforcements`}><Icon n="footman" size={18} /><b className="num">{L.left - (L.reserves ?? 0)}</b><span className="dim">active</span>{!!L.reserves && <><b className="num warm">+{L.reserves}</b><span className="dim">waiting</span></>}</p>

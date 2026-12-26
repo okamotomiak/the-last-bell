@@ -486,7 +486,7 @@ raider('zombear', [['Army', 'Zombie horde'], ['Climbs', 'Any wall'], ['Swims', '
 });
 raider('orc', [['Army', 'Fantasy']], {
   what: 'A quick fighter with tusks and an axe. Human soldiers follow close behind.',
-  how: ['Orcs fight alongside footmen from the first Fantasy wave. If they find a way in, they take it.', 'Close every path and they turn their axes on your timber.'],
+  how: ['Orcs join the footmen in the second Fantasy wave. If they find a way in, they take it.', 'Close every path and they turn their axes on your timber.'],
   steps: ['Look for the crest on the helmet.', 'Watch the axe bite into the post.', 'Once a gap opens, the whole band can use it.'],
   good: ['A single row of posts', 'An isolated guard'],
   bad: ['Slow the front rank with caltrops', 'Cover the gap with archers'], also: ['footman', 'troll', 'caltrops'],
@@ -510,7 +510,7 @@ raider('orcbow', [['Army', 'Fantasy']], {
 });
 raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
   what: 'One sweep of the club can send several defenders flying. Knights take less damage and land closer.',
-  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.', 'A troll who falls onto a rank of pikes knocks it open.'],
+  how: ['Trolls join Fantasy in wave six.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.', 'A troll who falls onto a rank of pikes knocks it open.'],
   steps: ['Watch the shoulders turn as the club comes up.', 'Each blow takes a big bite out of the post.', 'The troll steps through when the timber gives way.'],
   good: ['Timber walls without a second line', 'Defenders bunched together'],
   bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot', 'Let out a pack of four war dogs'], also: ['orc', 'snare', 'archer', 'dog'],
@@ -518,7 +518,7 @@ raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
 });
 raider('golem', [['Army', 'Fantasy'], ['Height', 'Three times a footman']], {
   what: 'A guardian of moss and stone, woken by the war. It is slow, and very hard to stop.',
-  how: ['A golem joins Fantasy in wave six of Survival and wave eight of The Long Siege, and comes back every few waves after that.', 'It sweeps an arm through everyone in front of it and hits walls, gates and towers with the same blow.', 'Its carved runes burn bright before each attack. When it lifts both fists, the ground is about to jump.'],
+  how: ['A golem joins Fantasy in wave nine of Survival and wave eight of The Long Siege, and comes back every few waves after that.', 'It sweeps an arm through everyone in front of it and hits walls, gates and towers with the same blow.', 'Its carved runes burn bright before each attack. When it lifts both fists, the ground is about to jump.'],
   steps: ['The runes flare and both arms go up. Get your people away from its feet.', 'The slam knocks down everyone close by and shakes loose whatever is nearby and badly held.', 'Cracks spread as it takes damage. A hard enough hit makes it stagger, and the slam is lost.', 'About two solid hits from a siege engine on the same arm or leg, or one very heavy load, break it off. With one arm its reach is shorter and there is no slam. Without a leg it crashes down and drags itself on by its fists.'],
   good: ['Arrows and swords alone, which hardly mark it', 'Guards packed tightly behind a gate'],
   bad: ['Several mangonels and ballistas firing at it together', 'A heavy trap, such as a swinging log or a falling load, that catches an arm or a leg', 'Slowing it with two or three walls while the engines reload', 'Stone tied with mortar, which lasts longer than timber'], also: ['troll', 'mangonel', 'ballista', 'mortar'],

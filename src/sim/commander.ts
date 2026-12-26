@@ -128,11 +128,12 @@ export function duoOf(o: Pick<Orders, 'army' | 'seed' | 'chief' | 'castle' | 'in
   return can.length ? can.reduce((x, y) => worth(y) > worth(x) ? y : x) : undefined;
 }
 /** The same, once they bring hardly anybody else. */
-export const committed = (o: Parameters<typeof duoOf>[0] & { n: number }) => o.n >= DUO_FROM ? duoOf(o) : undefined;
+export const committed = (o: Parameters<typeof duoOf>[0] & { n: number; finale?: boolean }) => o.n >= DUO_FROM && !o.finale ? duoOf(o) : undefined;
 /** How many have led it so far. A captain leads until they fall. The other armies have none, so a new warlord takes over every fifth wave. */
 export const chief = (army: Army, intel?: Intel, rival?: { n: number }) => rival?.n ?? (army === 'classic' ? intel?.n ?? 1 : 1 + Math.floor((intel?.waves ?? 0) / 5));
 
 export interface Orders {
+  /** the last wave of Survival: everybody comes, so nobody settles for two kinds of fighter */ finale?: boolean;
   n: number; army: Army; seed: number; chief: number; castle?: Castle; intel?: Intel; /** what they blame, unless `intel` knows */ threat?: Intel['threat']; merciless?: boolean;
   /** the ranks and engines of the usual wave, which stay a third of it */ ranks: Weights; engines?: Machine[];
   /** engines known by now, and how many there is room for */ machines?: Machine[]; slots?: number; front?: number; back?: number;
@@ -175,12 +176,13 @@ export function muster(raid: RaidBudget, o: Orders) {
     const k = can.reduce((a, b) => worth(a) * same ** have(a) >= worth(b) * same ** have(b) ? a : b), was = raid.engines.length;
     buy(k); if (raid.engines.length === was) break;
   }
+  // somebody new comes whatever they cost
+  for (const [k] of o.special) if (debut.includes(k)) raid.recruit(k, 1);
   // whoever refuses the open way brings the people who make another
   if (shunned(o).length || feints(o)) for (const [k, n] of [['ladder', 4], ['axeman', 4], ['orc', 4]] as [RaiderType, number][]) if (o.ranks[k]) raid.recruit(k, n);
   // specialists: the two or three that suit this castle, for a third of what is left
   let share = raid.left / 3;
   const send = (k: RaiderType, most: number, part: number) => { const n = Math.min(most, Math.floor(part / TROOP_COST[k])); if (n > 0) { raid.recruit(k, n); share -= n * TROOP_COST[k]; } };
-  for (const [k] of o.special) if (debut.includes(k)) send(k, 1, share);
   const chosen = o.special.filter(([k]) => worth(k) > 1).sort((a, b) => worth(b[0]) - worth(a[0])).slice(0, o.merciless ? 3 : 2);
   chosen.forEach(([k, most], i) => send(k, most - (raid.people[k] ?? 0), i === chosen.length - 1 ? share : share * .6));
   // ranks: a third as usual, the rest as they see fit

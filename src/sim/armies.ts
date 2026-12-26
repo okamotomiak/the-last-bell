@@ -61,25 +61,49 @@ export function waveBudget(n: number, level: Level, village: boolean) {
   return Math.max(n >= 3 ? 35 : 15, Math.round(base * scale));
 }
 
-/** Who else comes, one lesson at a time: from which wave, how often after that, and at most how many. They are paid for like anybody else, so a raid with them has fewer footmen. */
-type Guest = [type: RaiderType, from: number, every: number, most: number];
-const GUESTS: Record<'classic' | 'fantasy', Guest[]> = {
-  classic: [['batSwarm', 5, 4, 3], ['sapper', 6, 2, 4], ['stealthGrappler', 7, 3, 4], ['mountedArcher', 8, 4, 4]],
-  fantasy: [['powderGoblin', 4, 2, 5], ['harpy', 5, 3, 3], ['necromancer', 7, 4, 2], ['siegeGiant', 9, 3, 3], ['wyvern', 11, 4, 2]],
+/** Holding this wave wins Survival. After it the raids never stop. */
+export const LAST_WAVE = 15;
+
+/** The wave each of them first comes in, in Survival and in the Long Siege. From then on the commander may choose them.
+ *  Footmen come alone first. After that a wave brings at most one new kind of fighter, and one new engine or beast beside it. Both have met everybody by wave 14. Survival ends with the finale one wave later. */
+export const ARRIVES: Record<'classic' | 'fantasy', Partial<Record<RaiderType | Machine, readonly [survival: number, long: number]>>> = {
+  classic: { footman: [1, 1], shield: [2, 4], catapult: [2, 7], axeman: [3, 2], torch: [Infinity, 3], ladder: [4, 6], bowman: [5, 5], ballista: [5, 11], ram: [6, 10], captain: [7, 8], sapper: [8, 10],
+    dornak: [9, 9], trebuchet: [10, 13], stealthGrappler: [11, 11], mountedArcher: [12, 12], batSwarm: [13, 7], tower: [14, 14] },
+  fantasy: { footman: [1, 1], orc: [2, 2], warg: [3, 3], bowman: [4, 4], shield: [5, 5], troll: [6, 6], powderGoblin: [7, 7], harpy: [8, 9], golem: [9, 8], necromancer: [10, 10], siegeGiant: [12, 12], wyvern: [14, 14] },
 };
-/** Never more than a third of what a raid can spend, so that the ranks everybody knows still make up most of it. */
+export const arrives = (army: 'classic' | 'fantasy', k: RaiderType | Machine, village: boolean) => ARRIVES[army][k]?.[Number(village)] ?? Infinity;
+/** Who comes for the first time in wave `n`. */
+export const newcomers = (army: Army, n: number, village: boolean): (RaiderType | Machine)[] => army === 'zombies' ? (n === 1 ? ['zombie'] : bearsIn(n) && !bearsIn(n - 1) ? ['zombear'] : [])
+  : (Object.keys(ARRIVES[army]) as (RaiderType | Machine)[]).filter(k => arrives(army, k, village) === n);
+
+const NEW: Partial<Record<RaiderType | Machine, string>> = { shield: 'shield bearers', catapult: 'catapults', axeman: 'axemen', torch: 'torchbearers', ladder: 'ladder carriers', ballista: 'ballistas', bowman: 'bowmen', ram: 'rams', captain: 'a captain', sapper: 'sappers',
+  stealthGrappler: 'grapplers', trebuchet: 'trebuchets', mountedArcher: 'mounted archers', tower: 'siege towers', dornak: 'a Dornak', batSwarm: 'bats', orc: 'orcs', warg: 'wargs', troll: 'trolls', powderGoblin: 'powder goblins', golem: 'a forest golem',
+  harpy: 'harpies', necromancer: 'a necromancer', siegeGiant: 'siege giants', wyvern: 'a wyvern', zombear: 'zombie bears' };
+/** For the player: who joins the raiders in wave `n`, or nothing. */
+export function joining(army: Army, n: number, village: boolean) {
+  const names = newcomers(army, n, village).flatMap(k => NEW[k] ?? []);
+  return names.length ? `New among them: ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0]}` : '';
+}
+
+/** Who else comes, how often after their first wave, and at most how many. They are paid for like anybody else, so a raid with them has fewer footmen. */
+type Guest = [type: RaiderType, every: number, most: number];
+const GUESTS: Record<'classic' | 'fantasy', Guest[]> = {
+  classic: [['batSwarm', 4, 3], ['sapper', 2, 4], ['stealthGrappler', 3, 4], ['mountedArcher', 4, 4]],
+  fantasy: [['powderGoblin', 2, 5], ['harpy', 3, 3], ['necromancer', 4, 2], ['siegeGiant', 3, 3], ['wyvern', 4, 2]],
+};
+/** Never more than a third of what a raid can spend, so that the ranks everybody knows still make up most of it. Only somebody new may cost more, or a poor raid would never bring them. */
 export function guests(raid: RaidBudget, army: 'classic' | 'fantasy', n: number, village: boolean) {
   let share = raid.left / 3;
-  for (const [type, from, every, most] of GUESTS[army]) {
-    const since = n - from - (village ? 1 : 0); if (since < 0 || since % every) continue;
-    const count = Math.min(most, 1 + Math.floor(since / 8), Math.floor(share / TROOP_COST[type]));
+  for (const [type, every, most] of GUESTS[army]) {
+    const since = n - arrives(army, type, village); if (since < 0 || since % every) continue;
+    const count = Math.min(most, 1 + Math.floor(since / 8), Math.max(since ? 0 : 1, Math.floor(share / TROOP_COST[type])));
     if (count > 0) { raid.recruit(type, count); share -= count * TROOP_COST[type]; }
   }
 }
 
 /** Specialists known by wave `n`, with the most of each a commander may send, and whether it is their first time. */
 export function specialists(army: 'classic' | 'fantasy', n: number, village: boolean) {
-  const known = GUESTS[army].map(([k, from, , most]) => [k, n - from - Number(village), most] as const).filter(g => g[1] >= 0);
+  const known = GUESTS[army].map(([k, , most]) => [k, n - arrives(army, k, village), most] as const).filter(g => g[1] >= 0);
   return { special: known.map(([k, since, most]): [RaiderType, number] => [k, Math.min(most, 1 + Math.floor(since / 3))]), debut: known.filter(g => !g[1]).map(g => g[0]) };
 }
 
@@ -137,29 +161,30 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Leve
     return raid.people;
   }
 
-  const trolls = n < (village ? 3 : 2) ? 0 : Math.min(10, 1 + Math.floor(n / 6)), led = !!(intel || castle), milestone = n % 10 === 0 && n >= 60;
-  const elite = Math.min(5, Math.floor(n / 12)), ranks = { footman: 10 - elite, warg: 6, orc: 5 + elite, ...(n >= 2 && { bowman: 5 }), ...(n >= 3 && { shield: 4 }) };
-  const { special, debut } = specialists('fantasy', n, village);
-  const orders = { n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, special: trolls > 1 ? [...special, ['troll', trolls] as [RaiderType, number]] : special, debut };
-  // Whoever trusts only two kinds of fighter brings no escort and no giants.
-  if (led && !milestone && committed(orders)) { muster(raid, orders); return raid.people; }
+  const here = (k: RaiderType) => n >= arrives('fantasy', k, village);
+  const trolls = !here('troll') ? 0 : Math.min(10, 1 + Math.floor(n / 6)), led = !!(intel || castle), milestone = n % 10 === 0 && n >= 60;
+  const elite = Math.min(5, Math.floor(n / 12)), ranks = { footman: 10 - elite, ...(here('warg') && { warg: 6 }), ...(here('orc') && { orc: 5 + elite }), ...(here('bowman') && { bowman: 5 }), ...(here('shield') && { shield: 4 }) };
+  const { special, debut } = specialists('fantasy', n, village), finale = !village && n === LAST_WAVE;
+  const orders = { finale, n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, special: trolls > 1 ? [...special, ['troll', trolls] as [RaiderType, number]] : special,
+    debut: [...debut, ...newcomers('fantasy', n, village).filter(k => Object.hasOwn(ranks, k))] as RaiderType[] };
+  // Whoever trusts only two kinds of fighter brings no escort and no giants, except the first golem.
+  if (led && !milestone && n !== arrives('fantasy', 'golem', village) && committed(orders)) { muster(raid, orders); return raid.people; }
 
   // Reserve the core formation before buying giants. On wave 60 even Easy
   // can afford all 30 giants and the escort from the ordinary wave budget.
-  for (const type of ['footman', 'warg', 'orc'] as const) raid.recruit(type);
-  const first = village ? 8 : 6;
+  for (const type of ['footman', 'warg', 'orc'] as const) if (here(type)) raid.recruit(type);
   const surge = n % 10 === 0;
-  const giants = n >= first && (surge || n % (village ? 4 : 3) === 0 || n >= 20);
+  const giants = here('golem') && (surge || n % (village ? 4 : 3) === 0 || n >= 20);
   const might = Math.min(1, (n / 60) ** 1.65);
   const golems = !giants ? 0 : milestone ? 20 : Math.max(1,
     Math.round(20 * might * (surge ? 1 : .55) * (level === 'easy' ? .75 : 1)));
   raid.recruit('golem', golems);
   if (trolls) raid.recruit('troll');
+  if (finale) for (const type of ['siegeGiant', 'wyvern'] as const) raid.recruit(type);
   // A supporting rank takes priority over a second troll in a small raid.
-  if (n >= 2) raid.recruit('bowman');
-  if (n >= 3) raid.recruit('shield');
-  if (trolls > 1 && !led) raid.recruit('troll', trolls - 1);
+  for (const type of ['bowman', 'shield'] as const) if (here(type)) raid.recruit(type);
+  if (!led && !debut.length) raid.recruit('troll', trolls - 1); // else whoever is new gets the money first
   if (led) muster(raid, orders);
-  else { guests(raid, 'fantasy', n, village); raid.fill(ranks); }
+  else { guests(raid, 'fantasy', n, village); if (debut.length) raid.recruit('troll', trolls - 1); raid.fill(ranks); }
   return raid.people;
 }
