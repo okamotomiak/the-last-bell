@@ -13,7 +13,7 @@ export type Kind =
 /** Buildings of the Long Siege. Villagers work in them. */
 export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer' | 'pile' | 'barracks';
 export type FastenKind = 'rope' | 'iron' | 'mortar';
-export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'griffinKnight' | 'villager';
+export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'griffinKnight' | 'vanguard' | 'villager';
 export type RaiderType = 'warg' | 'zombie' | 'zombear' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'dornak' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew' | 'torch'
   | 'sapper' | 'stealthGrappler' | 'mountedArcher' | 'batSwarm' | 'powderGoblin' | 'siegeGiant' | 'necromancer' | 'harpy' | 'wyvern' | Helper;
 /** They come with somebody else or answer a call, and are never placed or hired by themselves. */
@@ -245,6 +245,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
   pikeman: { cost: 16, name: 'Pikeman', hp: 4, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
   griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies at raiders, lands on top of them and knocks them flat, then goes round with a spear as long as a pike and finishes those who are down. Select it in battle to send it anywhere.' },
+  vanguard: { cost: 40, name: 'Dwarven vanguard', hp: 6, blurb: 'Hunts trolls, giants and golems. Fires two steam cables into them, swings round and comes down on them with both axes, which takes limbs off. Then the boiler needs six seconds to fill. Cables take the vanguard up walls too.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Works in the nearest building with a free place, and hides when raiders get in.' },
 };
 /** Pieces for every mode. Buildings belong to the Long Siege alone. */
@@ -256,7 +257,7 @@ export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
 /** Shoots from a distance. */
 export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman' || k === 'orcbow' || k === 'mountedArcher';
 /** Holds a gap and fights hand to hand. */
-export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight';
+export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight' || k === 'vanguard';
 export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn(SPEC, k);
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';
 // Survival ground traps use the ordinary repair ledger. Full depletion
@@ -306,7 +307,7 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + fasteningCost(f,b.pieces), 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { volley: 'Volley cart', stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', bastion: 'Stone siege tower', griffinKnight: 'Griffin knight', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', sand: 'Sand bed', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+const SPOKEN: Record<string, string> = { volley: 'Volley cart', stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', bastion: 'Stone siege tower', griffinKnight: 'Griffin knight', vanguard: 'Dwarven vanguard', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', sand: 'Sand bed', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function pieceLabel(id: string, piece?: Piece) {
@@ -741,7 +742,7 @@ function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
   const near = (q: Piece, m: number) => { const h = aabbHalf(obb(q)); return Math.hypot(q.x - u.x, q.z - u.z) - Math.max(h[0], h[2]) <= m; };
   const nearBox = (t: Box, m: number) => Math.hypot(Math.max(0, Math.abs(u.x - t.c[0]) - t.h[0]), Math.max(0, Math.abs(u.z - t.c[2]) - t.h[2])) <= m;
   if (u.kind === 'archer' || u.kind === 'crossbow') return onTop ? null : 'Archers shoot from the castle. Put them on a deck, wall or tower.';
-  if (u.kind === 'guard' || u.kind === 'knight') return onTop || (up < 0.05 && built.some(q => canLift(q) && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
+  if (u.kind === 'guard' || u.kind === 'knight' || u.kind === 'vanguard') return onTop || (up < 0.05 && built.some(q => canLift(q) && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
   if (u.kind === 'pikeman') return onTop || (up < .05 && built.some(q => near(q, 3.5))) ? null : 'Pikemen hold the ways into the castle. Put them within a few steps of a wall or a gate.';
   return built.some(q => near(q, 2)) || made.some(t => nearBox(t, 2)) ? null : 'Masons work beside the castle. Put them next to something you built.';
 }

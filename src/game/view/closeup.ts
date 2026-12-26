@@ -7,7 +7,7 @@ export const closeup = { on: false };
 /** Who has one, in public/campaign/detail/. People come from art/actors.mjs --cinematic, animals from scripts/pack-clips.mjs and scripts/pack-beasts.mjs
  * with --detail: the same sculpts as the light models, on the same joints. */
 export const DETAILED: ReadonlySet<string> = new Set(['archer', 'axeman', 'bowman', 'captain', 'crew', 'crossbow', 'footman', 'goodwife', 'guard', 'knight', 'ladder', 'mason', 'orc', 'shield', 'torch', 'troll', 'villager',
-  'griffinKnight', 'mountedArcher', 'pikeman', 'powderGoblin', 'reliefCavalry', 'siegeGiant', 'stealthGrappler', 'warg',
+  'griffinKnight', 'mountedArcher', 'pikeman', 'powderGoblin', 'reliefCavalry', 'siegeGiant', 'stealthGrappler', 'vanguard', 'warg',
   'bayHorse', 'dog', 'dornak', 'giantEagle', 'warhorse', 'wyvern', 'zombear']);
 /** Weapons, shields and parts of engines that have one, in public/campaign/detail/kit/. Made by art/field-kit.mjs --detail. */
 export const DETAILED_KIT: ReadonlySet<string> = new Set([
