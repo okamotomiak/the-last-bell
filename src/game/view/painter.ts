@@ -91,7 +91,7 @@ import { headed } from './soldier.ts';
 import { activeWounds } from '../condition.ts';
 import { isLimb, type Wound } from '../../sim/wounds.ts';
 import * as G from './shapes.ts';
-import { hardware,drawGear } from './gearArt.ts';
+import { hardware,drawGear,trackLeft } from './gearArt.ts';
 import { Bits } from './bits.ts';
 import { BITS, bitMiddle, bitOf, type BitKind } from '../../sim/wreckage.ts';
 import { burstBand, burstRope, crumble, facing, kick, thrown, type Seat } from './joinBreak.ts';
@@ -113,6 +113,8 @@ export interface PaintState {
   flag?: V3 | null;
 }
 const blockTint = new THREE.Color();
+/** The bed of a wheel cart is older and darker than fresh planks. */
+const DECK = new THREE.Color('#74503b');
 /** Whoever lay where one of the risen came from, with `at` left as he lay then. */
 function corpseOf(r: Recording, z: BodyMeta, at: Float32Array) {
   const f = frameAt(r, z.born), o = pose(r, z.slot, z.born + 2, frameAt(r, z.born + 2), at) ? [at[0], at[2]] : undefined; let near = 1, best: BodyMeta | undefined; if (!o) return;
@@ -462,7 +464,7 @@ export class Painter {
     this.timber.begin();
     this.cartTracks.length = 0;
     if (s.rec) for (const b of s.rec.bodies) {
-      if (b?.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined && alive(b,s.tick))
+      if (b?.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined && (alive(b,s.tick) || trackLeft(s.rec,b,s.tick)))
         this.cartTracks.push(trackFor(b.fitting,b.dims,indexOf(s.rec).mechanismAt(b,s.tick)?.mechanism?.brokenRails));
     }
     this.holes.draw(s.rec ?? null, s.tick);
@@ -507,6 +509,7 @@ export class Painter {
         if (b.parent && s.tick - b.born < 13 && b.id === b.parent + 'a' && (b.kind === 'log' || b.kind === 'board'))
           this.tornFibres(b, r, fi, s.tick);
       }
+      for (const b of r.bodies) if (b?.fitting?.gear?.kind === 'cart' && trackLeft(r, b, s.tick)) { const f = b.fitting; drawGear(this.b, b, P.set(f.x, f.y, f.z), Q.identity(), s, this.idx, this.flame, true); }
       // With blood on the dead are left lying a while after the battle is done with them, then go into the ground.
       // One who has been called up goes pale within a moment, and gets up from where he lay.
       for (const b of r.bodies) if (b && b.kind === 'unit' && b.type !== 'golem' && b.type !== 'dornak' && s.tick >= b.died && s.tick < b.died + (this.people.gore ? LIE : PALES)) {
@@ -629,7 +632,13 @@ export class Painter {
       if (lit) this.blaze(b.id, lit, d, seed);
       return;
     }
-    if (b.wreckPart) {
+    if (b.wreckPart === 'wheel') {
+      const own = Array.isArray(B.cartWheel.mesh.material), kind = !own ? B.wheel : d[1] < .27 ? B.cartCaster : B.cartWheel;
+      kind.put(M.compose(P, Q, S.setScalar(d[1] / 2 / (!own ? .28 : d[1] < .27 ? .1087 : .16505))));
+      if (lit) this.blaze(b.id, lit, d, seed);
+      return;
+    }
+    if (b.wreckPart && b.wreckPart !== 'deck') {
       (b.wreckPart==='bow'?B.bowHead:B.stave).put(M.compose(P,Q,S.setScalar(1)));
       if(lit)this.blaze(b.id,lit,d,seed);
       return;
@@ -691,7 +700,7 @@ export class Painter {
           const inset=Math.min(d[0]*.14,d[1]*.32);
           const lo=b.cut[0]?inset:0,hi=b.cut[1]?inset:0,L=d[0]-lo-hi;
           P.add(V.set((lo-hi)*.5,0,0).applyQuaternion(Q));
-          M.compose(P,Q,S.set(L,d[1],d[2])); pen.tint(C.sawn,j);
+          M.compose(P,Q,S.set(L,d[1],d[2])); pen.tint(b.wreckPart==='deck' ? DECK : C.sawn,j);
           this.timber.put(b.type==='merlon'&&!b.parent ? B.merlon : d[2]>.7 ? B.deck:B.slab,M,0,
             s.rec&&!tone?this.bowed(b):piece?.warp);
           if (b.rim) for (const r of rimBoxes(d, b.rim))

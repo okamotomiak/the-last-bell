@@ -6,6 +6,7 @@ import { Batch, pen } from './batch.ts';
 import { joint, span } from './engines.ts';
 import { fxCloth } from './material.ts';
 import { HZ, type BodyMeta } from '../../sim/tune.ts';
+import type { Recording } from '../recording.ts';
 import type { V3 } from '../../sim/model.ts';
 import {bayAt,firstRun,railPoint,railDeck,railSizes} from '../../sim/rail.ts';
 import { boltAngle, cordId, cordEnd, cordStart, journey, flatbed } from '../../sim/fittings.ts';
@@ -172,6 +173,8 @@ const cordColor = new T.Color('#e0a447'),
   water = new T.Color('#75b8c8'),
   pitch = new T.Color('#352320'),
   string = new T.Color('#eee3bc');
+/** Whether a cart broke apart and only its track is left standing: its pieces are lying about and nothing new stands there. */
+export const trackLeft = (r: Recording, b: BodyMeta, tick: number) => b.died <= tick && r.bodies.some(c => c?.parent === b.id && c.wreckPart === 'wheel') && !r.bodies.some(c => c && c !== b && c.id === b.id && c.born >= b.died && c.born <= tick);
 export function drawGear(
   B: Art,
   b: BodyMeta,
@@ -180,6 +183,7 @@ export function drawGear(
   s: PaintState,
   idx: Index | null,
   flame: (x: number, y: number, z: number, k: number, r: number, seed: number) => void,
+  trackOnly = false,
 ) {
   const original = b.fitting!,
     g = original.gear!,
@@ -193,6 +197,7 @@ export function drawGear(
     .sub(O.set(original.x, original.y, original.z))
     .dot(W.fromArray(journey(original))) / W.lengthSq();
   D.compose(p, turn, one);
+  if (trackOnly) D.scale(scale.setScalar(0)); // the cart hangs off D, its track off A
   A.compose(O, q.setFromAxisAngle(W.set(0, 1, 0), (original.yaw * PI) / 180), one);
   function box(
     parent: T.Matrix4,
