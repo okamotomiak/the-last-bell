@@ -61,6 +61,7 @@ import { RUNS_ON } from './combat.ts';
 import { Duels, faceOpponent } from './duels.ts';
 import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
+import { loadSkins, type Skins } from './roofSkins.ts';
 import { roofOver, weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting, standOff } from './bites.ts';
 import { driven, struckBack } from './mauled.ts';
@@ -247,6 +248,8 @@ const LIE = 720;
 const REHEARSAL = 240;
 const UNIT = new THREE.Matrix4(), BENT = new THREE.Matrix4(), TORN = new THREE.Quaternion(), OUT_HIGH = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2), OUT_LOW = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2), QUARTER = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
 const LATELY = new Float32Array(POSE), HAND = new THREE.Vector3(), HOOK = new THREE.Vector3();
+/** Roofs without their covering, and the coverings, empty until roofSkins.ts has the pictures. */
+const roofSkins = () => { const at = [1, 2, 3].flatMap(d => [...[false, true].map(slate => [`${slate ? 'slates' : 'hides'}Bare${d}`, G.roofGeo(d, slate, true)] as const), ...['hide', 'slate'].flatMap(k => ['a', 'b'].map(o => [`${k}${d}${o}`, new THREE.BufferGeometry()] as const))]); return Object.fromEntries([...at, ['rag', new THREE.BufferGeometry()] as const].map(([k, g]) => [k, new Batch(g, { cap: 8 })])) as Record<keyof Skins['skins'] | `${'hides' | 'slates'}Bare${1 | 2 | 3}` | 'rag', Batch>; };
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); holes = new HoleArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group); private wargs: WargDuels;
@@ -273,6 +276,7 @@ export class Painter {
     ashlar: new Batch(new THREE.BufferGeometry()), great: new Batch(new THREE.BufferGeometry()),
     west: new Batch(new THREE.BufferGeometry()), east: new Batch(new THREE.BufferGeometry()), lintel: new Batch(new THREE.BufferGeometry()),
     log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), spike: new Batch(G.spikeGeo(), { cap: 64 }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
+    ...roofSkins(),
     hides1: new Batch(G.roofGeo(1, false), { cap: 8 }), hides2: new Batch(G.roofGeo(2, false), { cap: 8 }), hides3: new Batch(G.roofGeo(3, false), { cap: 8 }), slates1: new Batch(G.roofGeo(1, true), { cap: 8 }), slates2: new Batch(G.roofGeo(2, true), { cap: 8 }), slates3: new Batch(G.roofGeo(3, true), { cap: 8 }),
     merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), lump: new Batch(G.boulderGeo(), { cap: 24 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), bent: new Batch(G.scrapGeo('#3d3935'), { cap: 16 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
@@ -424,6 +428,7 @@ export class Painter {
       this.b.cartCaster.install(Caster);
       redraw?.();
     }).catch(error => console.warn('Using built-in wheel cart', error));
+    loadSkins().then(({ skins, rag }) => { if (!active()) return; for (const k of Object.keys(skins) as (keyof Skins['skins'])[]) this.b[k].install(skins[k]); this.b.rag.install(rag); this.skins = true; redraw?.(); }).catch(e => console.warn('Drawing plain roofs', e));
     loadWorkshop((name,model)=>{
       if (!active()) return;
       const batch=name==='Bow'?this.b.bowHead:name==='Wheel'?this.b.wheel:this.b.cask;
@@ -696,7 +701,10 @@ export class Painter {
       case 'board': {
         if (b.type === 'roof' && !b.parent) {
           pen.ghost = Math.max(pen.ghost, tone ? 0 : this.clear(b.id)); const n = Math.round(d[0]), deep = Math.round(d[2]) as 1 | 2 | 3;
-          for (let i = 0; i < n; i++) B[`${b.slate ? 'slates' : 'hides'}${deep}`].put(M.compose(V.set((i + 0.5 - n / 2) * (d[0] / n), 0, 0).applyQuaternion(Q).add(P), Q, S.set(d[0] / n, 1, 1)));
+          for (let i = 0; i < n; i++) {
+            M.compose(V.set((i + 0.5 - n / 2) * (d[0] / n), 0, 0).applyQuaternion(Q).add(P), Q, S.set(d[0] / n, 1, 1)); B[`${b.slate ? 'slates' : 'hides'}${this.skins ? 'Bare' : ''}${deep}`].put(M);
+            if (this.skins) B[`${b.slate ? 'slate' : 'hide'}${deep}${i % 2 ? 'b' : 'a'}`].put(M);
+          }
           this.burnAlong(lit, 0, d[0], 0.3, seed); break;
         }
         if (!b.grate && (tone || piece?.sling?.deadfall !== 'grate')) {
@@ -706,6 +714,7 @@ export class Painter {
           M.compose(P,Q,S.set(L,d[1],d[2])); pen.tint(C.sawn,j);
           this.timber.put(b.type==='merlon'&&!b.parent ? B.merlon : d[2]>.7 ? B.deck:B.slab,M,0,
             s.rec&&!tone?this.bowed(b):piece?.warp);
+          if (this.skins && b.parent && this.map.get(b.parent)?.kind === 'roof' && !this.map.get(b.parent)!.slate) B.rag.put(M2.compose(V.set(0, d[1] / 2 + 0.012, 0).applyQuaternion(Q).add(P), Q, S.set(L + 0.04, 1, d[2] + 0.05)));
           if (b.rim) for (const r of rimBoxes(d, b.rim))
             B.slab.put(M2.compose(V.set(...r.c).applyQuaternion(Q).add(U.set(a[0], a[1], a[2])), Q, S.set(2 * r.h[0], 2 * r.h[1], 2 * r.h[2])));
           for(let k=0;k<2;k++)if(b.cut[k]){
@@ -1143,6 +1152,7 @@ export class Painter {
     if (tick - b.born < TURNED) { V.set(a[0], sole(a, b.dims), a[2]); Q.setFromAxisAngle(Z.set(0, 1, 0), face); } // once it is round it stands and turns like anybody, and only limps
   }
   /** The bones of the dead one it was, as they lay when the bell called: it gets up out of that very pose. */
+  private skins = false; // whether the painted roof coverings have loaded
   private readonly veil = new Map<string, number>(); private veiled = false;
   private clear = (id: string) => this.veil.get(id) ?? 0;
   /** A roof goes see-through while somebody under it is hidden behind it, and all of them do while people are in hand who may be sent there. Not in films. */

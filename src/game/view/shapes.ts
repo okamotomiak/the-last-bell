@@ -129,8 +129,8 @@ export const deckGeo = (n: number) => kit(k => {
   for (let i = 0; i < n; i++) k.box(1, n > 1 ? 0.66 : 1, 1 / n, { at: [0, n > 1 ? 0.17 : 0, (i + 0.5) / n - 0.5], s: 'wood', ax: 0, tint: true, c: ['#ffffff', '#e2d6c8', '#f3ebdf', '#d5c8b6'][i % 4] }, 0.012, true);
   if (n > 1) for (const x of [-0.36, 0.36]) { k.box(0.07, 0.36, 0.96, { at: [x, -0.32, 0], s: 'wood', ax: 2, tint: true, c: '#a58a70' }, 0.006, true); for (let i = 0; i < n; i++) k.box(0.016, 0.1, 0.034, { at: [x, 0.5, (i + 0.5) / n - 0.5], s: 'iron', c: COL.iron }, 0.002, true); }
 });
-/** One metre of a gabled roof, its ridge along x and its middle at the origin: rafters and purlins, under wet hides laced down with cord or under rows of slates. */
-export const roofGeo = (deep: number, slate: boolean) => kit(k => {
+/** One metre of a gabled roof, its ridge along x and its middle at the origin: rafters and purlins, under wet hides laced down with cord or under rows of slates. `bare`: only the timber and the ridge, the covering comes from roofSkins.ts. */
+export const roofGeo = (deep: number, slate: boolean, bare = false) => kit(k => {
   const rise = roofRise(deep), low = -(rise + ROOF.eave) / 2, foot = low + ROOF.eave, half = deep / 2, run = Math.hypot(half, rise), a = Math.atan2(rise, half);
   // from the ridge down to the eaves: `u` metres down the slope, `up` metres off it
   const on = (s: number, x: number, u: number, up: number): P3 => [x, foot + rise - Math.sin(a) * u + Math.cos(a) * up, s * (Math.cos(a) * u + Math.sin(a) * up)], lie = (s: number): P3 => [s * a, 0, 0];
@@ -140,11 +140,12 @@ export const roofGeo = (deep: number, slate: boolean) => kit(k => {
     const rows = Math.round(run / 0.24), w = 1 / 3;
     for (const s of [-1, 1]) {
       k.box(1, 0.02, run, { s: 'wood', c: COL.dark, ax: 2, at: on(s, 0, run / 2, -0.015), r: lie(s) }, 0.004);
-      for (let r = 0; r < rows; r++) for (let i = 0; i < 3; i++) { const q = r * 3 + i + (s > 0 ? 50 : 0), off = r % 2 ? 0.045 : -0.045; k.box(w - 0.014, 0.022, 0.31, { s: 'stone', c: ['#5d6b78', '#6c7884', '#525e6b', '#747d85'][Math.floor(hash(q, 5) * 4)], at: on(s, (i - 1) * w + off, (r + 0.55) * (run / rows), 0.018 + 0.012 * hash(q, 2)), r: [s * (a - 0.07), 0, (hash(q, 3) - 0.5) * 0.03] }, 0.006); }
+      if (!bare) for (let r = 0; r < rows; r++) for (let i = 0; i < 3; i++) { const q = r * 3 + i + (s > 0 ? 50 : 0), off = r % 2 ? 0.045 : -0.045; k.box(w - 0.014, 0.022, 0.31, { s: 'stone', c: ['#5d6b78', '#6c7884', '#525e6b', '#747d85'][Math.floor(hash(q, 5) * 4)], at: on(s, (i - 1) * w + off, (r + 0.55) * (run / rows), 0.018 + 0.012 * hash(q, 2)), r: [s * (a - 0.07), 0, (hash(q, 3) - 0.5) * 0.03] }, 0.006); }
       k.box(1, 0.035, 0.2, { s: 'stone', c: '#4d5863', at: on(s, 0, 0.07, 0.05), r: lie(s) }, 0.008);
     }
   } else for (const s of [-1, 1]) {
     k.box(1, 0.03, run, { s: 'hide', c: COL.hide, ax: 2, at: on(s, 0, run / 2, 0), r: lie(s) }, 0.01);
+    if (bare) continue;
     for (const [i, x] of [-0.25, 0.25].entries()) { const q = i + (s > 0 ? 9 : 0) + deep * 3; k.box(0.54, 0.03, run + 0.05 + 0.06 * hash(q, 1), { s: 'hide', c: [COL.hide, COL.hideB, '#6b4b30'][Math.floor(hash(q, 4) * 3)], ax: 2, at: on(s, x, run / 2 + 0.04, 0.022 + i * 0.012), r: [s * a, 0, (hash(q, 6) - 0.5) * 0.03] }, 0.014); }
     k.bar(on(s, -0.02, 0, 0.055), on(s, -0.02, run + 0.05, 0.055), 0.012, { s: 'rope', c: COL.rope }, 5); k.bar(on(s, -0.5, run * 0.62, 0.055), on(s, 0.5, run * 0.62, 0.055), 0.012, { s: 'rope', c: COL.rope }, 5);
   }
