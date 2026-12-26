@@ -5,6 +5,7 @@ import { ANIM } from '../../sim/tune.ts';
 import { actorName } from './cast.ts';
 import { J, HY, TP, TY, HP, HW, LX, LZ, LE, RX, RZ, RE, RH, RK, LH, LK, GX, GZ, GP, GW, GO, GR, GL, SX, SZ, OX, OZ, ST, PR, PL, shouldered, RA, LA, GY } from './people.ts';
 import { POSES } from './folk-data.ts';
+import { post } from './guardMoves.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t, round = (x: number) => x - Math.floor(x);
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -241,6 +242,7 @@ export function folk(type: string, code: number, p: number, gait: number, amp: n
   else if (type === 'captain') captain(code, gait, go, time, seed); else if (type === 'shield') shield(code, p, gait, go, time, seed); else if (type === 'ladder') ladder(code, go, time, seed);
   else if (type === 'crew') crew(code, p, go, time, seed); else if (type === 'mason') mason(code, p, go, time, seed); else if (type === 'villager') villager(code, p, go, time, seed); else if (type === 'powderGoblin') goblin(code, p, gait, go, time, seed);
   else if (type === 'axeman') axeman(code, p, gait, go, time, seed); else if (type === 'troll') troll(code, p, gait, go, time, seed); else if (type === 'footman') footman(code, p, gait, go); else if (type === 'knight') knight(code, p, gait, go, time, seed);
+  else if (type === 'guard') post(code, gait, go, act.run, time, seed, act.armed);
   else if (type === 'archer' || type === 'bowman') archer(type, code, gait, go, time, seed); else if (type === 'torch') torch(code, p, gait, go, time, seed);
 }
 /** Those whose blows are all their own already. */

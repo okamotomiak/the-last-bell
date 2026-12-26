@@ -1,5 +1,5 @@
 // One kind of fighter by itself, for filming: ?gallery&scene=fighters&only=<kind>-<what>. Made up by hand, like the rest of the gallery.
-// what: stand, walk, run, work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), duel (against a man with a shield) or open (against one without).
+// what: stand, walk, run, work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not).
 import type { Anim, Show } from './show.ts';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM, HZ, tickOf, type Exchange } from '../../sim/tune.ts';
@@ -21,10 +21,10 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
   else if (what === 'walk' || what === 'run') { const v = what === 'run' ? 2.6 : 1.15; put(-v * 3, 90, (t, a) => { a[0] += Math.max(0, t) * v; }); }
   else if (what === 'work' || what === 'light') { const every = EVERY[who] ?? 54, id = put(0, 0, (t, a) => { const u = t * HZ / every; if (u > 0) a[8] = (bow ? ANIM.shoot : ANIM.strike) + Math.min(.999, u % 1); }); if (what === 'light') g.notes.push({ id, tick: 0, state: 'breach', reason: 'Setting fire to it' } as Show['notes'][number]); }
   else {
-    const giant = who === 'troll', every = giant ? 92 : 54, foe = what === 'open' ? (side === 'home' ? 'axeman' : 'mason') : side === 'home' ? 'footman' : 'guard', gap = giant ? 1.5 : 1.15, blows = 4, first = 1, by = g.extra.length;
-    put(0, 0, (t, a) => { const u = (t - first) * HZ / every; if (u > 0 && u < blows) a[8] = (giant ? ANIM.sweep : ANIM.strike) + Math.min(.999, u % 1); });
-    g.man(foe, side === 'home' ? 'raid' : 'home', x0, z0 + gap, 180);
-    const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by, to: still + by + 1, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
-    for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' ? 'hit' : 'block'); }
+    const giant = who === 'troll', every = giant ? 92 : 54, taken = what === 'block' || what === 'hit', foe = what === 'open' ? (side === 'home' ? 'axeman' : 'mason') : side === 'home' ? 'footman' : 'guard', gap = giant ? 1.5 : 1.15, blows = 4, first = 1, by = g.extra.length;
+    const swings: Anim = (t, a) => { const u = (t - first) * HZ / every; if (u > 0 && u < blows) a[8] = (giant ? ANIM.sweep : ANIM.strike) + Math.min(.999, u % 1); };
+    put(0, 0, taken ? undefined : swings); g.man(foe, side === 'home' ? 'raid' : 'home', x0, z0 + gap, 180, taken ? swings : undefined);
+    const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by + +taken, to: still + by + +!taken, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
+    for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' || what === 'hit' ? 'hit' : 'block'); }
   }
 }

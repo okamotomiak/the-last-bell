@@ -39,6 +39,9 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.pitch += .08 * go; own.nod = .7 * own.pitch; own.wide = .04 * go; own.rock = .2 * go; own.quick = .5 * run;
   } else if (type === 'stealthGrappler') {
     own.pitch += .1 * go + .16 * run; own.nod = .8 * own.pitch; own.wind = .2 * go + .25 * run; own.rock = .05 * go; own.push = .3 * run;
+  } else if (type === 'guard') {
+    // His clips have the shoulders already as both hands leave them, with a spear in one and a board on the other. Only the man differs.
+    own.pitch += (.01 + .04 * a) * go + .04 * b * run; own.nod = .7 * own.pitch; own.roll = (c - .5) * .05 * go; own.rock = .03 * b * go; own.swing = 0; own.loll = (trait(seed, 5) - .5) * .12 * go;
   } else if (TRAINED.has(type)) {
     // Four metres of ash are carried upright: whoever leans has the point in the ground.
     own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run - (type === 'pikeman' ? .17 * go : 0); own.dip -= (type === 'footman' ? .04 : .025) * run; if (type === 'footman') own.pitch -= .06 * run; /* his own run is bent and low enough */ own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;

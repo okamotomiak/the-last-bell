@@ -2105,7 +2105,7 @@ export class PeopleArt {
       w.code = code;
     } else if (w.code !== code || (J[GR] > 0 && P[GR] < .001)) {
       for (let i = GX; i <= GE; i++) P[i] = J[i];
-      if (type === 'footman' && code === ANIM.move) P[GR] = 0; // as he sets off, his arm goes over to the clip bit by bit
+      if (type === 'footman' && code === ANIM.move || type === 'guard' && w.lies > 0) P[GR] = 0; // as he sets off, his arm goes over to the clip bit by bit. So it does as he gets up
       w.code = code;
     }
     if (!J[GR] && !J[GL] && P[GR] > .01) {
@@ -2130,7 +2130,7 @@ export class PeopleArt {
     if (duel) keepBehind(P, type, duel, K, w, 1 - k, dt * 60); else w.aside = 0;
     if (P[OX] || P[OZ] || P[OW]) joint(R0, R0, P[OX], 0, P[OZ], 0, P[OW]);
     // Hands go to a bow and leave it at an even pace instead of snatching at it.
-    if (L.bow && !w.fresh) { P[GR] = clamp(J[GR], right - dt * 4.2, right + dt * 4.2); P[GL] = clamp(J[GL], left - dt * 5, left + dt * 5); }
+    if (L.bow && !w.fresh) { P[GR] = clamp(J[GR], right - dt * 4.2, right + dt * 4.2); P[GL] = clamp(J[GL], left - dt * 5, left + dt * 5); } else if (type === 'guard' && !w.fresh) P[GR] = Math.min(P[GR], right + dt * 3.5);
     SQUARE.copy(R0); if (Math.abs(P[ST]) > .001 && !lift) R0.multiply(M3.makeRotationY(P[ST]));
     // A replay stepping backwards also arrives fresh, but the person has hardly moved: keep easing.
     // Someone drawn without a clock has always been doing this.
@@ -2520,7 +2520,7 @@ export class PeopleArt {
     if ((down || landed) && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, down ? landed : landed + landed * (1 - landed) * going(w, flop), (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K, down ? undefined : w.along);
     if (fate && (apart || (m && tick >= m.from))) this.disarmed(L, fate, K);
     const lying = this.maimed.find(l => l.off === 'armR'); if (lying && !fate) this.letGo(HR, lying, K, 71, 0, 0, 0); // its club goes with the arm
-    const inGrip = led && P[GR] > (duel || down ? .001 : .4) && !free;
+    const inGrip = led && P[GR] > (duel || down || type === 'guard' ? .001 : .4) && !free;
     if (inGrip && (P[GR] < .999 || w.gives) && FIGHTS.has(type) && L.right) {
       // Coming on guard: from hanging in the fist to pointing where the pose has it.
       comeRound(ease(P[GR]) * (down ? 1 : (1 - flop * going(w, flop)) * (1 - .5 * w.gives)), !down);

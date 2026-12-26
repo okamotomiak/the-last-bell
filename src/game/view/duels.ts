@@ -17,7 +17,7 @@ export interface Duel { /** below 1 while a pikeman still comes out of the wall 
   /** what comes is the paw of a great beast, with its whole weight behind it */ paw?: boolean;
   guard: number;
   reaction: number;
-  /** how much of the last hit he still feels, whatever comes at him next, from which side it was, and how hard */ hurt?: number; from?: number; hard?: number;
+  /** how much of the last hit he still feels, whatever comes at him next, from which side it was, and how hard */ hurt?: number; from?: number; hard?: number; /** ticks since */ felt?: number;
   facing: number;
   /** between the two as drawn, a little more than as recorded */ gap: number;
   height: number;
@@ -151,7 +151,7 @@ export class Duels {
     }
     if (b[8] >= ANIM.down && b[8] < ANIM.down + 1 || strength <= 0) return;
     const target = this.member(to);
-    if (felt && !bear && !bite) { const give = smooth(age, 0, 6) * strength; if (give >= (target.hurt ?? 0)) { target.hurt = give; target.from = kind; target.hard = e.bash ? 1.35 : 1; } }
+    if (felt && !bear && !bite) { const give = smooth(age, 0, 6) * strength; if (give >= (target.hurt ?? 0)) { target.hurt = give; target.from = kind; target.hard = e.bash ? 1.35 : 1; target.felt = age; } }
     if (strength >= target.guard) {
       target.incoming = e; target.theirs = kind;
       target.comes = !ready ? e : this.next.get(e.from)?.to === to ? this.next.get(e.from) : undefined;
