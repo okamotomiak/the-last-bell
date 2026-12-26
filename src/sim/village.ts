@@ -18,6 +18,7 @@ import { chief, committed, muster, readCastle, type Castle } from './commander.t
 import { readIntel, readObservations, type Intel, type Observations } from './scouting.ts';
 import { readCareer, readHeld } from './veterans.ts';
 import type { Call } from './saddle.ts';
+import { longGround, readLongMap, type LongMap } from './longMaps.ts';
 
 export type Good = 'wood' | 'stone' | 'food';
 export const GOODS: Good[] = ['wood', 'stone', 'food'];
@@ -206,6 +207,7 @@ export const HOLD = 8;
 export interface Village {
   rounds?: Quiver; empty?: Supply['empty']; intel?: Intel; scouting?: Observations; /** the castle as the scouts saw it when the last raid ended */ scouted?: Castle; /** the commander holds nothing back */ merciless?: true;
   army?: Army;
+  /** the ground it is fought on, the pass when left out */ map?: LongMap;
   v: 1; level: Level; seed: number;
   /** the last wave that came, and seconds until the next one */
   wave: number; next: number;
@@ -251,38 +253,45 @@ export interface Ledger extends Village {
 }
 export const START: Record<Level, Stock> = { easy: { wood: 210, stone: 50, food: 80 }, normal: { wood: 170, stone: 35, food: 60 }, hard: { wood: 140, stone: 25, food: 45 } };
 export const FIRST = 95;
-export function newVillage(level: Level, seed: number, army: Army = 'classic', merciless = false): { village: Village; blueprint: Blueprint } {
+export function newVillage(level: Level, seed: number, army: Army = 'classic', merciless = false, map?: LongMap): { village: Village; blueprint: Blueprint } {
+  const ground = readLongMap(map);
   const man = (n: number, x: number, z: number): Unit => ({ id: `villager-${n}`, kind: 'villager', x, y: 0, z, yaw: 0 }), at = (kind: BuildingKind, x: number, z: number, yaw: number): Piece => ({ id: `${kind}-1`, kind, x, y: SPEC[kind].size[1] / 2, z, yaw });
   return {
-    village: { v: 1, army, ...(merciless && army !== 'zombies' && { merciless: true as const }), level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, piles: true, sites: { 'pile-1': { done: 1, want: 0 }, 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1, pile: 1 } },
+    village: { v: 1, army, ...(ground && { map: ground }), ...(merciless && army !== 'zombies' && { merciless: true as const }), level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, piles: true, sites: { 'pile-1': { done: 1, want: 0 }, 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1, pile: 1 } },
     blueprint: { version: 2, scenario: 'long', scenarioVersion: 1, seed, pieces: [at('house', -5, -8, 0), at('lumber', 5, -8, 0), at('pile', -2.7, -4.4, 0)], fastenings: [], units: [man(1, -1, -3), man(2, 2.4, -4.4), man(3, 1.4, -3.2), man(4, 3.2, -5.4), { id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -4.2, yaw: 0 }], rubble: [] },
   };
 }
-const terrain = (): Box[] => [-1, 1].flatMap((s): Box[] => [{ c: [s * 15.2, 2, 6], h: [2.8, 2, 1.7] }, { c: [s * 16.6, 1.4, 9.4], h: [1.4, 1.4, 1.7] }, { c: [s * 6.2, 1.5, 6], h: [1.5, 1.5, 1.3] }]);
 const buildFront = 19, camp = buildFront + 12;
 export const LONG: Scenario = {
   id: 'long', version: 1, name: 'The Long Siege', lesson: 'Build while they come', brief: 'Raiders keep coming and never stop. Your village feeds the fight, so build it, guard it and hold the bell.', seed: 1,
   budget: null, thrift: 0, stoneSupply: Infinity, allowed: [...KINDS.filter(k => k !== 'bridge'), ...BUILDINGS], units: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'villager'],
-  duration: Infinity, objective: true, repel: false, rush: 5, terrain: terrain(),
+  duration: Infinity, objective: true, repel: false, rush: 5, terrain: longGround().terrain(),
   yard: { x0: -18, x1: 18, z0: -15, z1: camp }, build: { x0: -15, x1: 15, z0: -13.5, z1: buildFront }, entry: { x0: -12, x1: 12, z0: camp - 3.5, z1: camp },
   bell: [0, 0, -7], ring: 1.7, markY: 1.1, groups: [], impacts: [], engines: [], weather: { sky: 'day', rain: 0, wind: [1.5, -1] }, starter: null!,
 };
 LONG.starter = newVillage('normal', 1).blueprint;
-export const longScenario = (v: Village): Scenario => ({ ...LONG, seed: v.seed, village: v });
+const LANDS = new Map<LongMap, Scenario>();
+/** The Long Siege on the ground a village stands on. */
+const landOf = (map?: LongMap): Scenario => {
+  const g = longGround(map); if (g.id === 'pass') return LONG;
+  let s = LANDS.get(g.id); if (!s) LANDS.set(g.id, s = { ...LONG, terrain: g.terrain(), ...(g.moats && { moats: g.moats() }), ...(g.land && { land: g.land }), ...(g.snow && { snow: g.snow }) }); return s;
+};
+export const longScenario = (v: Village): Scenario => ({ ...landOf(v.map), seed: v.seed, village: v });
 
 /** A saved siege. Throws when it cannot be used. One bad piece only costs that piece. */
 const RAID: Record<RaiderType, 1> = { warg: 1, zombie: 1, zombear: 1, orc: 1, orcbow: 1, troll: 1, golem: 1, dornak: 1, footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, crew: 1, torch: 1, sapper: 1, stealthGrappler: 1, mountedArcher: 1, batSwarm: 1, powderGoblin: 1, siegeGiant: 1, necromancer: 1, harpy: 1, wyvern: 1, reliefCavalry: 1, giantEagle: 1, warhorse: 1, bayHorse: 1, griffin: 1 };
 export function readLong(raw: unknown): { village: Village; blueprint: Blueprint } {
   const r = raw as { village: Village; blueprint: Blueprint }, v = r?.village, b = r?.blueprint, num = (n: unknown, lo = 0, hi = 1e7): n is number => typeof n === 'number' && n >= lo && n <= hi;
   if (!v || v.v !== 1 || !b || !Array.isArray(b.pieces) || !Array.isArray(b.units) || !Array.isArray(b.fastenings) || !Array.isArray(b.rubble) || !['easy', 'normal', 'hard'].includes(v.level) || !num(v.wave, 0, 1e4) || !num(v.next, 0, 1e4) || !num(v.time) || !GOODS.every(g => num(v.stock?.[g])) || !Array.isArray(v.known) || !v.sites || !v.used) throw new Error('Not a Long Siege save');
+  const map = readLongMap(v.map), land = landOf(map);
   const here = <T extends { type: string; x: number; z: number; hp: number }>(l: T[], kinds: object): T[] => (Array.isArray(l) ? l : []).filter(r => r && Object.hasOwn(kinds, r.type) && num(r.x, -40, 40) && num(r.z, -40, 60) && num(r.hp, 0, 1e4));
-  const pieces: Piece[] = [], seen = new Set<string>(); for (const p of b.pieces) { if (!p || !Object.hasOwn(SPEC, p.kind) || seen.has(p.id) || ![p.x, p.y, p.z, p.yaw].every(Number.isFinite) || placementError(p, pieces, LONG, [], 'restore')) continue; seen.add(p.id); pieces.push(p); }
+  const pieces: Piece[] = [], seen = new Set<string>(); for (const p of b.pieces) { if (!p || !Object.hasOwn(SPEC, p.kind) || seen.has(p.id) || ![p.x, p.y, p.z, p.yaw].every(Number.isFinite) || placementError(p, pieces, land, [], 'restore')) continue; seen.add(p.id); pieces.push(p); }
   const unsupported = suspensionError(pieces);
   if (unsupported) throw new Error(unsupported);
-  const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)).map(f => f.rig ? {...f, rig: f.kind === 'rope' ? cleanRig(f.rig) : undefined} : f), LONG.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 300).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } const held = readHeld(u.held, v.wave);
+  const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)).map(f => f.rig ? {...f, rig: f.kind === 'rope' ? cleanRig(f.rig) : undefined} : f), land.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 300).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } const held = readHeld(u.held, v.wave);
     return { ...u, wounds, held, career:u.kind === 'villager' ? undefined : readCareer(u.career,held) }; });
   const used = { ...v.used }; if (!v.piles && !pieces.some(p => p.kind === 'pile')) { // a siege from before stockpiles gets one for free, if there is room near the bell
-    const [bx, , bz] = LONG.bell; for (let i = 0; i < 400; i++) { const r = 3.2 + i * 0.02, p: Piece = { id: `pile-${(used.pile = (used.pile ?? 0) + (i ? 0 : 1))}`, kind: 'pile', x: +(bx + Math.sin(i * 2.4) * r).toFixed(2), y: SPEC.pile.size[1] / 2, z: +(bz + Math.cos(i * 2.4) * r).toFixed(2), yaw: 0 }; if (placementError(p, pieces, LONG, b.rubble)) continue; pieces.push(p); break; } }
+    const [bx, , bz] = land.bell; for (let i = 0; i < 400; i++) { const r = 3.2 + i * 0.02, p: Piece = { id: `pile-${(used.pile = (used.pile ?? 0) + (i ? 0 : 1))}`, kind: 'pile', x: +(bx + Math.sin(i * 2.4) * r).toFixed(2), y: SPEC.pile.size[1] / 2, z: +(bz + Math.cos(i * 2.4) * r).toFixed(2), yaw: 0 }; if (placementError(p, pieces, land, b.rubble)) continue; pieces.push(p); break; } }
   const armed = (o?: Site): Partial<Site> => { const queue = (Array.isArray(o?.queue) ? o.queue : []).filter(k => Object.hasOwn(ARMS, k)).slice(0, LINE), flag = Array.isArray(o?.flag) && o.flag.length === 3 && o.flag.every(n => num(n, -60, 60)) ? o.flag : undefined; return { queue, flag, left: queue.length && num(o?.left, 0, 60) ? o.left : undefined }; };
   const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { ...(p.kind === 'house' && v.sites[p.id]?.expanded === true ? { expanded: true } : {}), ...(p.kind === 'barracks' ? armed(v.sites[p.id]) : {}), waiting: num(v.sites[p.id]?.waiting ?? -1, 0, 99) ? v.sites[p.id].waiting : 0, done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, 9) ? v.sites[p.id].want : SITE[p.kind as BuildingKind].hands }]));
   const blocked = Object.fromEntries(Object.entries(v.blocked ?? {}).filter(([id,j]) => seen.has(id) && j && num(j.open,0,1) && typeof j.clearing === 'boolean'));
@@ -293,8 +302,8 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   let raidPattern:RaidPattern|undefined;
   if(v.raidPattern){
     const saved=v.raidPattern;
-    const plan=parseBlueprint({version:2,scenario:LONG.id,scenarioVersion:LONG.version,seed:v.seed,
-      pieces:saved.pieces,fastenings:saved.fastenings}, {[LONG.id]:LONG});
+    const plan=parseBlueprint({version:2,scenario:land.id,scenarioVersion:land.version,seed:v.seed,
+      pieces:saved.pieces,fastenings:saved.fastenings}, {[land.id]:land});
     if(plan.pieces.some(p=>!p.assembly))throw Error('Invalid pre-raid pattern.');
     for(const [i,p] of plan.pieces.entries()){
       const before=saved.pieces[i];
@@ -328,5 +337,5 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   if (bodies > RAID_LIMIT) throw new Error('Too many active raiders.');
   const waiting = Array.isArray(v.waiting) ? v.waiting.filter(w => w && Object.hasOwn(RAID, w.type) && num(w.tough))
     .slice(0, Math.max(1200, MIXED_WAVE_LIMIT * v.wave)) : undefined;
-  return { village: { ...v, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, map, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
 }

@@ -3,6 +3,7 @@
 // All of it lies outside the yard. Nothing here is solid, and nothing here reaches the simulation.
 import * as THREE from 'three';
 import { chapter } from '../../sim/campaign.ts';
+import type { LongMap } from '../../sim/longMaps.ts';
 import { inRect, type Box, type Rect, type Scenario, type V3 } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
 import { cone, courses, gable, glow, house, merlons, paved, pennant, slit } from './castle.ts';
@@ -267,7 +268,22 @@ const PLACES: Record<number, Place> = {
   },
 };
 
-export const placeOf = (s: Scenario): Place | undefined => (s.land === 'ice' ? FROSTHARBOR : PLACES[chapter(s.id)]);
+/** Stumps of the keep's other towers, outside the yard. */
+const KEEP = [[-21.6, 6.4, 3.4, 3.4, 5.4], [21.6, 6.4, 3.4, 3.4, 3.2], [-9.5, -18.6, 8, 2.2, 3.4], [6, -18.6, 6, 2.2, 2.4], [13, -18.4, 3, 3, 6.2]].map(([x, z, w, d, h]) => box(x, z, w, d, h));
+/** A piece of wall that came down from the top, step by step, with its stones round the foot. */
+function stump(k: Kit, b: Box, seed: number) {
+  const n = Math.max(3, Math.round((2 * b.h[0]) / 1.2)), w = (2 * b.h[0]) / n, x0 = b.c[0] - b.h[0], cols = ['#a39b86', '#928b79', '#b0a892', '#857f70'];
+  for (let i = 0; i < n; i++) block(k, box(x0 + (i + 0.5) * w, b.c[2], w, 2 * b.h[2], 2 * b.h[1] * (0.42 + 0.58 * hash(i, seed))), cols, seed + i * 5, 0.8);
+  for (let i = 0; i < 9; i++) { const s = 0.3 + 0.35 * hash(i, seed + 1); k.box(s * 1.5, s, s, { s: 'stone', c: pick(cols, i, seed), at: [x0 + 2 * b.h[0] * hash(i, seed + 2), s * 0.35, b.c[2] + b.h[2] + 0.3 + 1.1 * hash(i, seed + 3)], r: [0.3 * hash(i, 4), 3 * hash(i, 5), 0.3 * hash(i, 6)] }, 0.04); }
+}
+/** The grounds of the Long Siege that do not look like the usual gorge. */
+const LONG_PLACES: Partial<Record<LongMap, Place>> = {
+  ford: { back: 0.25, side: 0.15, roll: 7, river: [9.5, 12.5], wild: true, trees: { only: 'broadleaf', tint: 'autumn', share: 1.3 }, blade: 0xb8a04e, plants: { mix: [7, 12, 15, 11] },
+    tones: { grass: '#8a8347', dry: '#b09a52', dirt: '#96794f', path: '#b89a6a' }, light: { low: '#ecdcb8', light: '#ffdfae', power: 3.6 }, solids: [] },
+  keep: { back: 0.5, side: 0.35, roll: 9, blade: 0x6f7a48, tones: { grass: '#5f6f48', dry: '#7b7650', dirt: '#857762', path: '#998a74' }, light: { mid: '#b3c1c9', low: '#d8d9d2', light: '#fff0dc', power: 3 }, solids: KEEP.map((b) => foot(b, 1)),
+    build: (k) => { for (const [i, b] of KEEP.entries()) stump(k, b, 90 + i); } },
+};
+export const placeOf = (s: Scenario): Place | undefined => (s.land === 'ice' ? FROSTHARBOR : s.id === 'long' ? LONG_PLACES[s.village?.map ?? 'pass'] : PLACES[chapter(s.id)]);
 /** The yard with its river running on past both edges. Only for drawing. */
 export function beyond(s: Scenario): Scenario {
   const r = placeOf(s)?.river, y = s.yard; if (!r) return s;

@@ -6,6 +6,7 @@ import { cragFront, crags } from '../src/game/view/crags.ts';
 import { FORTS } from '../src/sim/challenges/castles.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { GROUNDS } from '../src/sim/survivalMaps.ts';
+import { LONG_GROUNDS } from '../src/sim/longMaps.ts';
 import { LONG } from '../src/sim/village.ts';
 import { bays } from '../src/sim/masonry.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
@@ -46,7 +47,7 @@ for (const [id, s] of Object.entries(FORTS)) {
 }
 
 test('crags keep a level top and fill the rock people bump into without standing out past it', () => {
-  for (const land of [...[...Object.values(SCENARIOS), ...Object.values(FORTS), LONG].map(s => s.terrain), ...GROUNDS.map(g => g.terrain())]) for (const t of land.filter(b => !b.as && b.h[1] >= 0.5)) {
+  for (const land of [...[...Object.values(SCENARIOS), ...Object.values(FORTS), LONG].map(s => s.terrain), ...[...GROUNDS, ...LONG_GROUNDS].map(g => g.terrain())]) for (const t of land.filter(b => !b.as && b.h[1] >= 0.5)) {
     const g = crags([t]), p = g.attributes.position, [a, b, d] = t.h, top = t.c[1] + b;
     for (let i = 0; i < p.count; i++) {
       const x = Math.abs(p.getX(i) - t.c[0]) / a, y = p.getY(i), z = Math.abs(p.getZ(i) - t.c[2]) / d;

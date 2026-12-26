@@ -79,10 +79,10 @@ function cliffs(k: Kit, s: Scenario) {
     if (i % 3 === 0 && hash(i, 60) > 0.45) { const [x, z] = foot[i], r = 0.5 + 1.5 * hash(i, 61) ** 2, o = 1.8 + 1.6 * hash(i, 62); const px = x - m[0] * o, pz = z - m[1] * o; if (!homes(s).some((b) => Math.abs(b.c[0] - px) < b.h[0] + r && Math.abs(b.c[2] - pz) < b.h[2] + r)) k.ball(r, { s: 'rock', c: cols[i % 4], at: [px, street(s, px, pz) + r * 0.25, pz] }, 1, 0.5, i); }
   }
 }
-let town: Box[] | undefined;
+const towns = new Map<string, Box[]>();
 /** The quarters on both sides of the yard, in rows that follow the terraces. */
 function homes(s: Scenario) {
-  if (town) return town;
+  const built = towns.get(s.id); if (built) return built;
   const out: Box[] = [];
   for (const i of SIDES) for (let row = 0; row < 7; row++) for (let j = 0; j < 14; j++) {
     const key = row * 20 + j + (i > 0 ? 300 : 0), x = i * (26 + row * 3.7 + 0.7 * hash(key, 1)), z = -2.5 - j * 4.3 - (row % 2) * 1.8 - 1.1 * hash(key, 2), w = 2.3 + 1.1 * hash(key, 3), d = 2.2 + 0.9 * hash(key, 4), h = 2 + 1.5 * hash(key, 5);
@@ -91,7 +91,7 @@ function homes(s: Scenario) {
     const at = [-1, 1].flatMap((a) => [-1, 1].map((b) => street(s, x + (a * w) / 2, z + (b * d) / 2))), low = Math.min(...at), high = Math.max(...at);
     out.push({ c: [x, (low + high + h) / 2, z], h: [w / 2, (high - low + h) / 2, d / 2], roof: hash(key, 7) > 0.52 ? AZURE : SNOW });
   }
-  return (town = out);
+  towns.set(s.id, out); return out;
 }
 /** A round tower of ice blocks with a gold band and a tall roof. */
 function turret(k: Kit, x: number, y: number, z: number, r: number, h: number, seed: number, roof = r * 3.4 + 1) {
@@ -153,7 +153,7 @@ function bridges(k: Kit) {
   }
 }
 function build(k: Kit, s: Scenario) {
-  cliffs(k, s); palace(k); floes(k); edge(k); bridges(k);
+  cliffs(k, s); palace(k); floes(k); edge(k); if (s.id === 'frost') bridges(k);
   homes(s).forEach((b, i) => frostHouse(k, b, i + 3));
   for (const i of SIDES) for (const [x, z, h] of [[29, -34, 9], [36, -14, 8]]) turret(k, i * x, street(s, i * x, z), z, 1.3, h, x + i);
   for (let i = 0; i < 90; i++) {

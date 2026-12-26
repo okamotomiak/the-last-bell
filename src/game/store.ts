@@ -10,6 +10,7 @@ import { SETTLE, HZ, timeOf, ropeKey, type Command, type RopeEdit } from '../sim
 import { dialsToOptions } from '../sim/simulator.ts';
 import type { Call } from '../sim/saddle.ts';
 import type { SurvivalMap } from '../sim/survivalMaps.ts';
+import type { LongMap } from '../sim/longMaps.ts';
 import { applyResult, bespeak, fundTrap, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
 import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
@@ -208,7 +209,7 @@ interface State {
   /** Puts the ground back as it was. */
   groundCancel: () => void;
   begin: (d: Difficulty, army?: Army, merciless?: boolean, map?: SurvivalMap) => void;
-  beginLong: (d: Level, army?: Army, merciless?: boolean) => void;
+  beginLong: (d: Level, army?: Army, merciless?: boolean, map?: LongMap) => void;
   promote: (id:string,path:number,at:number) => void;
   bespeak: (who: Call) => void;
   mend: (id?: string) => void;
@@ -327,7 +328,7 @@ export const useGame = create<State>((set, get) => {
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
     scenario: () => {
-      const s = get(), m = modeOf(s.sid); if (chapter(s.sid)) return campaignYard(s.sid,s.journey); if (m === 'challenge') return SCENARIOS[s.sid]; if (m === 'survival') return s.sv ? steady(survivalScenario(s.sv)) : SCENARIOS.timber; if (m === 'long') return s.rec?.scenario ?? LONG;
+      const s = get(), m = modeOf(s.sid); if (chapter(s.sid)) return campaignYard(s.sid,s.journey); if (m === 'challenge') return SCENARIOS[s.sid]; if (m === 'survival') return s.sv ? steady(survivalScenario(s.sv)) : SCENARIOS.timber; if (m === 'long') return s.rec?.scenario ?? (s.long ? longScenario(s.long.village) : LONG);
       const x = m === 'simulator' ? { ...s.siege, weather: labWeather(s.dials, s.siege) } : s.siege; return steady(siegeScenario(x, s.bp.pieces.filter(p => p.kind === 'ballista').map(p => p.id)));
     },
     boot: async () => {
@@ -461,7 +462,7 @@ export const useGame = create<State>((set, get) => {
     },
     groundCancel: () => { const g = get().ground; if (g) set({ siege: g.was, ground: null }); },
     begin: (d, army, merciless, map) => { const sv = newSurvival(d, (Date.now() % 1e6) + 1, army, merciless, map); void (async () => { await save('survival', sv); await forget('survival:run'); await forget('log:survival'); await forget('last:survival'); await get().open('survival'); if (!storage.usable) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); })(); },
-    beginLong: (level, army, merciless) => { const long = newVillage(level, (Date.now() % 1e6) + 1, army, merciless); void (async () => { send({ t: 'stop' }); runId++; set({ long }); await save('long', long); await forget('log:long'); await get().open('long'); if (!storage.usable && get().phase !== 'run') { set({ sid: 'long', long, bp: wholeYard(long.blueprint), screen: 'play', phase: 'build', tool: 'select', sel: null }); get().start(); } })(); },
+    beginLong: (level, army, merciless, map) => { const long = newVillage(level, (Date.now() % 1e6) + 1, army, merciless, map); void (async () => { send({ t: 'stop' }); runId++; set({ long }); await save('long', long); await forget('log:long'); await get().open('long'); if (!storage.usable && get().phase !== 'run') { set({ sid: 'long', long, bp: wholeYard(long.blueprint), screen: 'play', phase: 'build', tool: 'select', sel: null }); get().start(); } })(); },
     heal: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = heal(s.sv, id); if (sv === s.sv) return s.say('Not enough credits to heal them'); remember({ sv, bp: sv.blueprint }); },
     promote: (id,path,at) => {
       const s = get();
@@ -590,7 +591,7 @@ function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey
   if (m === 'survival' && res && r.scenario.supply) {
     line.ammoSpent = r.ammoSpent = survey?.supply?.spent ?? ammoSpentAt(r, res.tick);
   }
-  if (m === 'long') { const v = s.ledger, old = v && s.longBests[scoreKey(v.level, v.army, v.merciless)]; if (v) { line.wave = v.wave; line.seconds = Math.round(v.time); if (!old || v.time / 60 > old.minutes) { p.longBests = { ...s.longBests, [scoreKey(v.level, v.army, v.merciless)]: { minutes: +(v.time / 60).toFixed(1), wave: v.wave } }; keep('longBests', p.longBests); } } p.long = null; p.ending = 'lost'; void forget('long'); r.n = line.n; p.log = [...s.log, line].slice(-30); keep('log:long', p.log); useGame.setState(p); return; }
+  if (m === 'long') { const v = s.ledger, old = v && s.longBests[scoreKey(v.level, v.army, v.merciless, v.map)]; if (v) { line.wave = v.wave; line.seconds = Math.round(v.time); if (!old || v.time / 60 > old.minutes) { p.longBests = { ...s.longBests, [scoreKey(v.level, v.army, v.merciless, v.map)]: { minutes: +(v.time / 60).toFixed(1), wave: v.wave } }; keep('longBests', p.longBests); } } p.long = null; p.ending = 'lost'; void forget('long'); r.n = line.n; p.log = [...s.log, line].slice(-30); keep('log:long', p.log); useGame.setState(p); return; }
   r.n = line.n; p.log = [...s.log, line].slice(-30); keep(`log:${s.sid}`, p.log); keep(`last:${s.sid}`, r);
   // ponytail: six recordings in memory, the summary lines go back further
   p.runs = [...s.runs, r].filter((x, i, a) => x === best || i >= a.length - (small() ? 3 : 6));
