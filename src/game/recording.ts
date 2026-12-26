@@ -307,10 +307,10 @@ export class Index {
   private sooty = new Map<string, Set<string>>();
   soot(id: string, tick: number) { let s = 0; for (const x of this.sooty.get(id) ?? []) s = Math.max(s, this.scorch(x, tick)); return s; }
   /** Churned earth, ash and dents an ordinary siege leaves behind, kept in order of time. The Long Siege records its own. */
-  private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud' | 'rut') {
+  private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud' | 'rut', /** metres from the middle to the rim of the crater, if there is one */ power?: number) {
     if (this.r.scenario.village || y > 1.5 || y < 0 && this.water?.some(m => inRect(m, x, z)) || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
     let i = this.marks.length; while (i && this.marks[i - 1].tick > tick) i--;
-    this.marks.splice(i, 0, { tick, type: 'scar', id: 'ground', observed, contacts: [], pos: [x, 0, z] });
+    this.marks.splice(i, 0, { tick, type: 'scar', id: 'ground', observed, contacts: [], pos: [x, 0, z], power });
   }
   masonry: SimEvent[] = [];
   notes = new Map<string, AgentNote[]>();
@@ -461,7 +461,8 @@ export class Index {
       if (e.type === 'chop' && e.id.startsWith('siegeGiant')) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
       if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
       if (e.hole) this.mines.push(e);
-      if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash'); }
+      if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash', 1); }
+      if (e.type === 'slam' && e.power === 1 && e.id.startsWith('golem')) this.dirty(e.tick, e.pos, 'dent', .95);
       if (e.type === 'drop' && !e.other) this.unhooked.set(e.id, [...(this.unhooked.get(e.id) ?? []), e.tick]);
       if (e.masonry) this.masonry.push(e);
       if (LOUD.has(e.type)) this.loud.push(e);
@@ -574,7 +575,7 @@ export class Index {
       }
       const jump = Math.hypot((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
         heavy = m.kind === 'boulder';
-      if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent');
+      if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent', Math.min(1.1, .22 + m.dims[0] * .85 + jump * .017));
       if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });
     }
   }
