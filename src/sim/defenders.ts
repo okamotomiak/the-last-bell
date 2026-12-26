@@ -14,6 +14,7 @@ import { dornakBrain, ride } from './dornak.ts';
 import { airborne } from './air.ts';
 import { mounted, mountOf } from './saddle.ts';
 import { irregular, sawRope, unseen } from './irregulars.ts';
+import { sendUp } from './vanguard.ts';
 import { pikeBrain } from './pikes.ts';
 import { Formations, SHAPES, type Form } from './formations.ts';
 import { loosed, reload, SPAN } from './spanning.ts';
@@ -96,6 +97,9 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
   const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
   if (fly.length) { who = who.filter(u => !fly.includes(u)); if (!who.length) return; }
   if (at < 0) return no('Nobody can stand there');
+  // where no stairs lead a vanguard goes by cable
+  const up = who.filter(u => u.type === 'vanguard' && W.at(u) !== W.comp[at]); for (const [i, u] of up.entries()) sendUp(u, x + Math.ceil(i / 2) * .9 * (i % 2 ? 1 : -1), y, z);
+  if (up.length) { S.emit('moved', 'bell', `Order: ${up.length === 1 ? label(up[0].id) : `${up.length} vanguards`} to go by cable`, here); who = who.filter(u => !up.includes(u)); if (!who.length) return; }
   const go = who.filter(u => W.at(u) === W.comp[at]), taken = us.home.filter(u => !ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down').map(u => u.home); if (!go.length) return no(n.height[at] > us.feet(who[0]) + 0.6 ? 'No way up. Build stairs' : us.high(who[0]) ? 'No way down. Build stairs' : 'No way there');
   if (form && SHAPES.includes(form.shape) && Number.isFinite(form.yaw)) {
     const got = us.ranks.form(go, [x, n.height[at], z], form); if (!got.length) return no('No room there');

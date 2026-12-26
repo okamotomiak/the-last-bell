@@ -12,6 +12,7 @@ import { fallHurts } from './zombear.ts';
 import { mow } from './fantasy.ts';
 import { armed, bears, CLUBS, crowd, grabs, letGo, pole, seek, shows, SMASH, SWEEPS } from './clubs.ts';
 import { able, type Person, type Units } from './units.ts';
+import { vanguard } from './vanguard.ts';
 import { CELL, HEADROOM, STEP } from './nav.ts';
 
 /** What the recording shows them doing. The codes are free ones that mean something else on other people. */
@@ -371,7 +372,7 @@ function target(us: Units, u: Person): V3 | null {
 }
 
 // ---- the necromancer ----
-const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
+const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
 const RING = 8, CALLS = 3;
 /** A body that can still get up: somebody who was a person, once, and once only. */
 export const fallenFew = (o: Person) => o.state === 'down' && !o.b.gone && FLESH.has(o.type) && !o.mem.raised && !o.b.animal;
@@ -421,6 +422,6 @@ export function jarred(us: Units, u: Person) {
 }
 /** Returns true while their own trade has them busy. */
 export function irregular(us: Units, u: Person): boolean {
-  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const own = quarry(us, u); shows(u); return own; } case 'necromancer': return toll(us, u); default: return false; }
+  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const own = quarry(us, u); shows(u); return own; } case 'necromancer': return toll(us, u); case 'vanguard': return vanguard(us, u); default: return false; }
 }
 
