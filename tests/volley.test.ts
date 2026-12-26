@@ -6,7 +6,7 @@ import { D } from './designs.ts';
 import { SCENARIOS } from './yards.ts';
 import { KINDS, type Blueprint, type RaiderType, type Scenario } from '../src/sim/model.ts';
 import type { SimEvent } from '../src/sim/sim.ts';
-import { KIT } from '../src/sim/engine-throw.ts';
+import { KIT, RAID_VOLLEY } from '../src/sim/engine-throw.ts';
 import { Matrix4, Vector3 } from 'three';
 import { FAN, HOLD, bowAt, order } from '../src/sim/volley.ts';
 import { Index, newRecording } from '../src/game/recording.ts';
@@ -92,4 +92,10 @@ test('a bolt leaves from the nose of its tilted crossbow, and the ropes go along
     }
     const n = bowAt(2, 0, a), m = bowAt(2, 0); assert.ok(Math.sign(n[1] - m[1]) === Math.sign(a) && n[2] <= m[2] + 1e-9);
   }
+});
+
+test("the raiders' cart shoots from farther off than the castle's", () => {
+  const line = [-1.2, -.4, .4, 1.2].map((x, i) => ({ id: `home-${i + 1}`, kind: 'guard', x, y: 0, z: 0, yaw: 0 })) as Blueprint['units'];
+  const at = (z: number) => { let struck = 0; for (let seed = 1; seed <= 2; seed++) { const s = field('footman', 1, { groups: [{ type: 'footman', count: 1, t: 30 }], yard: { ...SCENARIOS.sandbox.yard, z1: 48 }, engines: [{ id: 'cart-1', type: 'volley', x: 0, z, crew: 2, aim: 'unit' }] }); struck += run({ ...empty, seed, units: line }, s, {}, undefined, 14).events.filter(e => e.type === 'hurt' && e.other === 'cart-1').length; } return struck; };
+  assert.ok(RAID_VOLLEY.max > K.max); assert.ok(at(K.max + 8) >= 2, 'it hits from there'); assert.equal(at(RAID_VOLLEY.max + 5), 0, 'but not from anywhere');
 });
