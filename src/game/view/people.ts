@@ -879,7 +879,7 @@ function laidPole(floor: number, K: number, lies: number) {
 const atHip = (out: THREE.Matrix4, bare = 0) => joint(out, PV, .2, .1 + .5 * bare, .1 + .34 * bare, 2.17, -.1, 0);
 /** The empty sheath of the dead comes to lie along the leg as they go over: hung the way it is on the living it would stand up out of whoever lies on his face. */
 function fallenSheath(out: THREE.Matrix4, K: number, since: number, fate?: Fate) {
-  const over = 1 - seg(PV.elements[5] / K, .1, .9), e = joint(out, PV, .2, .1, .1 - .08 * over, 2.17 - .6 * over, -.1, 0).elements, l = LEFT.elements, p = PV.elements, by = fate?.flat ? .16 : fate?.stones ? .08 : 0; if (!by) return out;
+  const over = 1 - seg(PV.elements[5] / K, .1, .9), e = joint(out, PV, .2, .1, .1 - .08 * over, 2.17 - .6 * over, -.1, 0).elements, l = LEFT.elements, p = PV.elements, by = fate?.flat ? .16 : fate?.stones || fate?.bleeds /* he falls over it (shorn.ts) */ ? .08 : 0; if (!by) return out;
   // head over heels or pressed flat it goes beside the leg, a little outwards, wherever that is by now, but never held up in the air on the side that is uppermost
   V1.set(e[8], e[9], e[10]).normalize();
   V2.set(CALF.x - l[12] + by * p[0], CALF.y - l[13] + by * Math.min(p[1], 0), CALF.z - l[14] + by * p[2]).normalize(); V2.lerp(V1, 1 - ease(since / 14)).normalize(); T.setFromMatrixPosition(out);
@@ -889,7 +889,7 @@ function fallenSheath(out: THREE.Matrix4, K: number, since: number, fate?: Fate)
 const LEFT = new THREE.Matrix4(), CALF = new THREE.Vector3();
 /** The empty sheath. Of a man on his knees it swings up at the hip rather than into the ground under him. */
 function sheath(out: THREE.Matrix4, K: number, dead = 0, fate?: Fate, /** the feet of whoever falls head first are far above the ground */ floor = Infinity) {
-  if (dead > 0) fallenSheath(out, K, dead, fate); else atHip(out); const e = out.elements, dip = Math.min(R0.elements[13], floor) + .03 * K - (e[13] + .72 * e[9]); if (dip <= 0) return out;
+  if (!dead && fate?.bleeds) dead = 14 * (1 - seg(PV.elements[5] / K, .1, .9)); /* headsman.ts has him go down: as far as he is over */ if (dead > 0) fallenSheath(out, K, dead, fate); else atHip(out); const e = out.elements, dip = Math.min(R0.elements[13], floor) + .03 * K - (e[13] + .72 * e[9]); if (dip <= 0) return out;
   V1.set(e[8], e[9], e[10]).normalize(); V2.copy(V1); V2.y = clamp(V1.y + dip / (.72 * K), -1, .95); const flat = Math.hypot(V1.x, V1.z) || 1, k = Math.sqrt(1 - V2.y * V2.y) / flat; V2.x *= k; V2.z *= k;
   T.setFromMatrixPosition(out); out.premultiply(M2.makeRotationFromQuaternion(drawn.setFromUnitVectors(V1, V2))); return out.setPosition(T);
 }

@@ -80,7 +80,7 @@ import { slumps, WRING, cleft, fateAt } from './gore.ts';
 import { faces, swats } from './swarmed.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
 import { wargStride } from './wargRig.ts';
-import { beheading, drawnAs, readies, shutsLeft, type Drawn } from './headsman.ts';
+import { beheading, drawnAs, endOf, readies, shutsLeft, type Drawn } from './headsman.ts';
 import { PeopleArt, buildOf, newWalk, shoulderSword, type Walk } from './people.ts';
 import { headed } from './soldier.ts';
 import { activeWounds } from '../condition.ts';
@@ -1053,20 +1053,22 @@ export class Painter {
     return d === true ? undefined : d;
   };
   private unseen(b: BodyMeta, how: Parameters<PeopleArt['draw']>, before: number): Drawn | undefined {
-    const { people } = this, model = people.model(how[0], how[8]), arm = people.gearing[how[0] === 'knight' ? 'longsword' : 'axe'], look = { ...pen }, n = this.list.map(b => b.n), i = model?.n ?? 0, k = arm.n; if (!model?.fine) return;
-    const was = people.hidden; people.hidden = true; if (!this.beheads(b, how, before)) people.draw(...how); people.hidden = was; const d = model.n > i && arm.n > k ? drawnAs(model.bones(i), new THREE.Matrix4().fromArray(arm.mesh.instanceMatrix.array, k * 16), [1, how[5].pose[31]]) : undefined;
+    const { people } = this, model = people.model(how[0], how[8]), { tool = 'longsword', shield } = endOf(b.type) ?? {}, arm = people.gearing[tool], look = { ...pen }, n = this.list.map(b => b.n), i = model?.n ?? 0, k = arm.n, board = shield && new THREE.Matrix4(), at = shield && people.gearing[shield].n; if (!model?.fine) return;
+    const was = people.hidden; people.hidden = true; if (!this.beheads(b, how, before)) people.draw(...how); people.hidden = was; const d = model.n > i && arm.n > k ? drawnAs(model.bones(i), new THREE.Matrix4().fromArray(arm.mesh.instanceMatrix.array, k * 16), [1, how[5].pose[31]]) : undefined; if (d && board && people.gearing[shield!].n > at!) d.shield = board.fromArray(people.gearing[shield!].mesh.instanceMatrix.array, at! * 16);
     this.list.forEach((b, i) => { b.n = n[i]; }); Object.assign(pen, look); return d;
   }
-  /** A knight who takes the head off an axeman, and the axeman: both drawn from headsman.ts, out of the way they stand here and back into it. */
+  /** A knight who takes the head off an axeman or the arm off a footman, and whoever loses it: both drawn from headsman.ts, out of the way they stand here and back into it. */
   private beheads(b: BodyMeta, how: Parameters<PeopleArt['draw']>, before?: number) {
-    const { people, s } = this; if (b.type !== 'knight' && b.type !== 'axeman' || !people.gore || !s.rec || !this.idx || b.slot < 0 || !people.model(b.type, how[8])?.fine) return false;
+    const { people, s } = this, end = endOf(b.type); if (!b.type || b.type !== 'knight' && !end || !people.gore || !s.rec || !this.idx || b.slot < 0 || !people.model(b.type, how[8])?.fine) return false;
     let plain: Drawn | undefined, drew = false; const heard = people.noises.length, now = [...how] as typeof how; now[1] = how[1].clone(); const { low, mauled, last, lost } = people, bare = (at: number) => { if (!drew) { drew = true; Object.assign(people, { low, mauled, last, lost }); plain = this.unseen(b, now, at); } return plain; };
     const is = beheading(s.rec, this.idx, b.slot, s.tick, bare, before); if (!is) { if (!drew) return false; people.noises.length = heard; Object.assign(people, { low, mauled, last, lost }); how[1] = now[1]; return false; }
     if (b.type === 'knight') bare(is.at); /* so that his steps go on unseen */ if (is.w > .5) people.noises.length = heard;
-    const model = people.model(b.type, how[8])!, n = model.n, feet = is.feet.clone(), arm = is.weapon; feet.elements[13] -= people.sink; arm.elements[13] -= people.sink;
+    const model = people.model(b.type, how[8])!, n = model.n, feet = is.feet.clone(), arm = is.weapon; for (const m of [feet, arm, is.shield, ...is.arm ?? []]) if (m) m.elements[13] -= people.sink;
     people.brawl = { feet, row: is.row, w: 1, lies: true, turn: 0 }; people.low = { apply() {}, drawn: () => arm }; people.mauled = people.lost = undefined; people.last = is.fate ? last : undefined; now[1] = feet.clone().scale(S.setScalar(1 / S.setFromMatrixScale(feet).x));
-    now[2] = ANIM.move; now[3] = now[4] = now[10] = 0; now[5] = newWalk(); now[15] = now[16] = now[17] = now[18] = now[19] = now[20] = now[21] = now[23] = now[27] = now[29] = undefined; now[28] = is.fate; const tool = people.gearing[b.type === 'knight' ? 'longsword' : 'axe'], nth = tool.n; people.draw(...now);
-    model.eases(n, shutsLeft(model.bones(n), arm, b.type === 'knight'), 0);
+    now[2] = ANIM.move; now[3] = now[4] = now[10] = 0; now[5] = newWalk(); now[15] = now[16] = now[17] = now[18] = now[19] = now[20] = now[21] = now[23] = now[27] = now[29] = undefined; now[28] = is.fate; const tool = people.gearing[end?.tool ?? 'longsword'], nth = tool.n, board = end?.shield && people.gearing[end.shield], held = board && board.n; people.draw(...now);
+    // The arm with his shield, on him or off, and its raw end: PeopleArt has each of them go its own way.
+    if (board && is.shield && is.arm) { const off = is.fate?.off === 'armL', root = people.gearing.stump; if (!off || model.n > n + 1) model.arm(off ? n + 1 : n, is.arm, off); if (board.n > held!) is.shield.toArray(board.mesh.instanceMatrix.array, held! * 16); if (off && root.n) is.arm[0].clone().multiply(M.makeRotationZ(Math.PI)).scale(S.setScalar(1.45)).toArray(root.mesh.instanceMatrix.array, (root.n - 1) * 16); }
+    model.eases(n, shutsLeft(model.bones(n), arm, b.type), 0);
     if (is.bones && is.k < 1) { model.eases(n, is.bones, is.k); /* and the weapon stays in the hand */ S.set(0, -.255, 0).applyMatrix4(model.bones(n)[3]); U.set(0, 0, is.grip!).applyMatrix4(arm); arm.setPosition(V.setFromMatrixPosition(arm).add(S).sub(U)).toArray(tool.mesh.instanceMatrix.array, nth * 16); } people.brawl = people.low = undefined; return true;
   }
   private person(b: BodyMeta, a: Float32Array, speed: number, seed: number) {

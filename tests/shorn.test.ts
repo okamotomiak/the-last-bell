@@ -1,0 +1,59 @@
+// What falls when a knight has taken the shield arm off a footman (shorn.ts): the arm, the shield, his sword, his body and his blood, in real battles.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Color, Matrix4, Vector3 } from 'three';
+import { readFileSync } from 'node:fs';
+import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { fateAt, KNOCKS } from '../src/game/view/gore.ts';
+import { Particles } from '../src/game/view/particles.ts';
+import { SWORD } from '../src/game/view/shorn.ts';
+import { Simulation } from '../src/sim/sim.ts';
+import { studio } from './gore.lab.ts';
+import { RAPIER } from './lab.ts';
+
+const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), at = (m: Matrix4, x = 0, y = 0, z = 0) => V(x, y, z).applyMatrix4(m), RIM = Array.from({ length: 16 }, (_, i) => [.31 * Math.cos(i * Math.PI / 8), .31 * Math.sin(i * Math.PI / 8)]);
+const SHIN = -.333, [TRUNK, UPPER, FORE, THIGH, SHINS] = [0, [2, 6], [3, 7], [4, 8], [5, 9]] as const;
+/** How far two lines are from each other. */
+const apart = (a: Vector3, b: Vector3, c: Vector3, d: Vector3) => { let least = Infinity; const e = d.clone().sub(c), l = e.lengthSq(); for (let i = 0; i <= 16; i++) { const p = a.clone().lerp(b, i / 16), t = Math.max(0, Math.min(1, p.clone().sub(c).dot(e) / l)); least = Math.min(least, p.distanceTo(c.clone().addScaledVector(e, t))); } return least; };
+/** The trunk and the legs. */
+const limbs = (b: Matrix4[]) => [[at(b[TRUNK]), at(b[THIGH[0]]), .1], [at(b[TRUNK]), at(b[THIGH[1]]), .1], ...[0, 1].flatMap(i => [[at(b[THIGH[i]]), at(b[SHINS[i]]), .07], [at(b[SHINS[i]]), at(b[SHINS[i]], 0, SHIN), .045]])] as [Vector3, Vector3, number][];
+
+for (const [seed, who, mixed] of [[10387, 'footman-6', true], [11397, 'footman-3', false], [12306, 'footman-7', true]] as const) test(`${who} of battle ${seed}: his arm, his shield, his sword and he go down and lie apart, and he bleeds where he lost it`, async () => {
+  const { bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), units = [-3, -1.5, 0, 1.5, 3].map((x, i) => ({ id: `knight-0${i + 1}`, kind: 'knight', x, y: 0, z: -2 - i % 2, yaw: 0 })), b = { ...bp, seed, units }, sc = { ...scenario, seed, groups: mixed ? [{ t: 0, count: 6, type: 'footman' }, { t: 3, count: 4, type: 'axeman' }, { t: 6, count: 4, type: 'footman' }] : [{ t: 0, count: 12, type: 'footman' }] }, sim = new Simulation(RAPIER, b, sc, {});
+  for (let i = 0; i < 800 && !sim.ended; i++) sim.step(); const r = Object.assign(newRecording(1, b, sc), sim.drain()); sim.free();
+  const d = indexOf(r).down.get(who)!; type Seen = { b: Matrix4[]; loose: Matrix4[]; w: Matrix4; s: Matrix4; taken: boolean };
+  const look = async (q: Recording, ticks: number[]) => {
+    const s = await studio(q), people = s.people, { draw } = people; let last: any;
+    people.draw = function (...a: any[]) { const m = this.model(a[0], a[8]), n = m?.n ?? 0, { sword, round } = this.gearing, k = sword.n, h = round.n, taken = !!this.brawl; draw.apply(this, a); if (!this.rehearsing && !this.hidden && a[25] === who) last = { m, n, two: m.n > n + 1, w: [sword, k], s: [round, h], taken }; };
+    const all = ticks.map(t => { s.at(d + t); const { m, n, two, w, s: board, taken } = last, of = ([g, i]: any) => new Matrix4().fromArray(g.mesh.instanceMatrix.array, i * 16); return { b: m.bones(n), loose: two && m.bones(n + 1), w: of(w), s: of(board), taken } as Seen; }); s.painter.dispose(); return all;
+  };
+  const film = await look(r, Array.from({ length: 111 }, (_, t) => t)), f = fateAt(r, who, d + 110)!, floor = f.at![1]; assert.ok(film[50].taken, 'this is one of them');
+  // The same picture and the same blood for whoever jumps there, and for whoever watches live and knows 18 ticks more.
+  for (const t of [2, 12, 22, 40, 70]) for (const [how, q] of [['jumped', { ...r }], ['live', { ...r, frames: r.frames.filter(f => f.tick <= d + t + 18), events: r.events.filter(e => e.tick <= d + t + 18), wounds: r.wounds!.filter(w => w.tick <= d + t + 18) }]] as [string, Recording][]) {
+    const [now] = await look(q, [t]), was = film[t]; for (const [what, a, b] of [['body', now.b, was.b], ['arm', now.loose, was.loose], ['sword', [now.w], [was.w]], ['shield', [now.s], [was.s]]] as const) a.forEach((m, i) => assert.ok(at(m).distanceTo(at(b[i])) < 1e-5 && at(m, 0, 0, 1).distanceTo(at(b[i], 0, 0, 1)) < 1e-5, `the ${what} is elsewhere at ${t} for one who ${how}`));
+    assert.deepEqual(fateAt(q, who, d + t)!.bleeds!(d + t).drops.filter(o => o.at <= d + t), f.bleeds!(d + 110).drops.filter(o => o.at <= d + t), `other blood at ${t} for one who ${how}`);
+  }
+  const arm = (t: number) => { const { loose: l } = film[t]; return [at(l[6]), at(l[7]), at(l[11])]; }, cm = (x: number) => (100 * x).toFixed(1) + ' cm';
+  // The arm
+  for (let t = 9; t <= 110; t++) for (const [p, q, wide] of limbs(film[t].b)) { const [a, b, c] = arm(t), least = Math.min(apart(a, b, p, q), apart(b, c, p, q)) - wide; assert.ok(least > -.02, `the arm is ${cm(-least)} inside him at ${t}`); }
+  const c = at(film[110].s), over = Math.min(...arm(110).slice(0, 2).map(p => Math.hypot(p.x - c.x, p.z - c.z))); assert.ok(over > .32, `the arm lies under the shield, ${cm(over)} from the middle of it`);
+  const high = (t: number) => { const [a, b, c] = arm(t); return (a.y + 2 * b.y + c.y) / 4 - floor; }; let hangs = 0; for (let t = 5; t <= 60; t++) if (high(t) > .14 && high(t - 1) - high(t) < .005) hangs++; assert.ok(hangs <= 3, `the arm hangs in the air for ${hangs} ticks`);
+  // The shield
+  assert.ok(at(film[110].s, 0, 0, .1).y < at(film[110].s).y, 'it fell over on its face, away from the arm'); for (let t = 1; t <= 110; t++) { const low = Math.min(...RIM.map(([x, y]) => at(film[t].s, x, y).y)) - floor; assert.ok(low > -.05, `the rim is ${cm(-low)} in the ground at ${t}`); }
+  // His sword
+  for (let t = 1; t <= 110; t++) { const [p, q] = [at(film[t].w, 0, 0, .05), at(film[t].w, 0, 0, .7)]; for (const [i, [a, b, wide]] of limbs(film[t].b).entries()) { const least = apart(p, q, a, b) - wide * .7; assert.ok(least > -.01, `the sword goes ${cm(-least)} through him at ${t}, part ${i}`); } if (t > SWORD.holds + 1) { const far = at(film[t].w, 0, 0, .3).distanceTo(at(film[t - 1].w, 0, 0, .3)); assert.ok(far < .25, `it jumps ${cm(far)} at ${t}`); } }
+  // His legs give way under him, and nothing kicks.
+  for (let t = 1; t <= 13; t++) for (const i of [0, 1]) { const up = at(film[t].b[SHINS[i]], 0, SHIN).y - floor; assert.ok(up < .33, `his foot is ${cm(up)} up at ${t}`); }
+  // Still, soon
+  for (let t = 60; t <= 110; t++) for (const [what, p, q] of [['arm', film[t - 1].loose[6], film[t].loose[6]], ['shield', film[t - 1].s, film[t].s], ['sword', film[t - 1].w, film[t].w], ['body', film[t - 1].b[0], film[t].b[0]]] as const) assert.ok(at(p).distanceTo(at(q)) < 1e-3, `the ${what} still moves at ${t}`);
+  // What is heard is heard as it strikes: the rim, the arm, the flat of the shield.
+  const low = (t: number) => Math.min(...RIM.map(([x, y]) => at(film[t].s, x, y).y)) - floor, knocks = f.cues.filter(c => c[1] === 'knock').map(c => c[0] - d), [first, second] = knocks; assert.equal(knocks.length, 2); assert.ok(low(first) < .045 && low(first - 3) > low(first) + .03, `the shield is heard at ${first}, ${cm(low(first))} up`);
+  const tilt = (t: number) => Math.abs(at(film[t].s, 0, 0, 1).sub(at(film[t].s)).normalize().y); assert.ok(tilt(second) > .9 && tilt(second - 4) < tilt(second) - .02, `it claps down at ${second}`); const thud = f.cues.find(c => c[1] === 'thud')![0] - d, down = (t: number) => Math.min(...arm(t).slice(0, 2).map(p => p.y)) - floor; assert.ok(down(thud) < .1 && down(thud - 3) > down(thud) + .02, `the arm is heard at ${thud}, ${cm(down(thud))} up`); assert.ok(KNOCKS.get(r)!.some(k => k.name === 'limb' && k.tick === d + thud), 'and the dust is there then');
+  // Blood: every drop leaves the raw end where it is drawn, in weaker and weaker pulses, and marks only what it falls on.
+  const { drops, pools } = f.bleeds!(d + 110); assert.ok(drops.length > 60, `${drops.length} drops`); for (const o of drops) { const t = o.at - d, [n, u] = [Math.floor(t), t % 1], near = Math.min(...(['b', 'loose'] as const).map(k => at(film[n][k][6]).lerp(at(film[n + 1][k][6]), u).distanceTo(V(...o.p)))); assert.ok(near < .12, `a drop starts ${cm(near)} from both raw ends at ${t.toFixed(1)}`); assert.ok(o.lands > o.at && Math.abs(o.on[1] - floor) < .3); }
+  const pulse = (a: number, b: number) => drops.filter(o => o.at - d >= a && o.at - d < b).length; assert.ok(pulse(0, 9) > pulse(10, 19) && pulse(10, 19) > pulse(20, 30) && pulse(20, 30) > pulse(33, 43) && pulse(20, 30) > 1.3 * pulse(28, 33), `${[pulse(0, 9), pulse(10, 19), pulse(20, 30), pulse(28, 33), pulse(33, 43)]}`); const sizes = drops.map(o => o.size); assert.ok(Math.max(...sizes) > 3 * Math.min(...sizes)); const ways = drops.map(o => Math.atan2(o.v[0], o.v[2])); assert.ok(new Set(ways.map(a => Math.floor(a / 1.0472))).size === 6, 'to all sides');
+  const seen = (t: number) => { const marks: number[][] = [], air: number[][] = []; const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), trails: new WeakMap(), tone: new Color(), losses() { }, dust() { }, sparks() { }, chips() { /* of others too */ }, put(_k: number, x: number, y: number, z: number, size: number) { (y - floor < .05 && marks || air).push([x, y, z, size]); } }); const { wounds, events } = r; r.wounds = wounds!.filter(w => w.id === who && w.last); r.events = events.filter(e => 'id' in e && e.id === who); try { fx.blood(r, d + t); } finally { r.wounds = wounds; r.events = events; } return { marks, air }; };
+  for (const t of [6, 16, 30, 60, 110]) for (const [x, , z, wide] of seen(t).marks) assert.ok(drops.some(o => o.lands < d + t && Math.hypot(o.on[0] - x, o.on[2] - z) < .02) || drops.some(o => o.lands > d + t && Math.hypot(o.p[0] + o.v[0] * (t + d - o.at) / 60 - x, o.p[2] + o.v[2] * (t + d - o.at) / 60 - z) < .02) || pools.some(p => Math.hypot(p[0] - x, p[2] - z) < .02), `a mark of ${cm(wide)} at ${t} where nothing fell`);
+  assert.equal(pools.length, 2); const [mine] = pools, stump = at(film[110].b[6]); assert.ok(Math.hypot(mine[0] - stump.x, mine[2] - stump.z) < .2, 'the pool is under the shoulder'); assert.ok(mine[3] > .3 && !f.bleeds!(d + 20).pools.length, 'and grows once he lies');
+  assert.ok(seen(12).air.length > 5); assert.equal(seen(100).air.length, 0, 'nothing is left in the air');
+});

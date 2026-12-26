@@ -9,7 +9,7 @@ import { stirs as crumbles } from './holes.ts';
 import { SWIM } from '../../sim/zombear.ts';
 import { CHEST } from './dornakMotion.ts';
 import { Climbs } from './zombearMotion.ts';
-import { ARMED, BEATS, LAIDS, STUMPS, fateAt, closed, KNOCKS, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
+import { ARMED, BEATS, DROPS_FALL, LAIDS, STUMPS, fateAt, closed, KNOCKS, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
 import { floorUnder, tornOff, type Loss } from './creatureLimbs.ts';
 import { jerked, maw, teeth } from './bites.ts';
 import { pulledDown, woundIn } from './brawl.ts';
@@ -450,7 +450,7 @@ export class Particles {
     }
   }
   /** Whether his fall is acted (headsman.ts): what the ground gives off is then in KNOCKS, not where the battle has the body. */
-  private acted(r: Recording, t: { tick: number; slot: number }) { const b = r.bodies[t.slot]; return this.gore && b?.type === 'axeman' && !!fateAt(r, b.id, t.tick)?.seat; }
+  private acted(r: Recording, t: { tick: number; slot: number }) { const b = r.bodies[t.slot]; return this.gore && !!b && !!fateAt(r, b.id, t.tick)?.acted; }
   private thump(t: Thump, s: number, k: number, limb = false, /** somebody lies dead where it lands: more than a wisp would hide him */ veils = false) {
     if (t.water) return this.splash(t.p, s, k, t.power);
     if (limb) return this.slam([t.p[0], 0, t.p[2]].map((v, i) => i === 1 ? Math.max(0, t.p[1] - .42) : v), s, k, this.reduced ? .3 : .55, true); // a golem's arm or leg weighs what a man and his horse do
@@ -576,6 +576,10 @@ export class Particles {
             (.07 + .1 * hash(k, i + 80)) * (torn ? 1.7 : 1), .85 * fade, hash(k, i), i === 0 && (w.how === 'blow' || w.how === 'cut' || !!gone));
         }
         if (gone) this.under(gone, tick, k, fade, mark);
+      } else if (fateAt(r, w.id, tick)?.bleeds) { // drawn drop by drop: a mark where each of the larger ones came down, from then on, and a pool where the wound lies
+        const { drops, pools } = fateAt(r, w.id, tick)!.bleeds!(tick); for (const [i, [x, y, z, wide]] of pools.entries()) mark(x, y, z, wide, .92 * fade, hash(k, 3 + i), true, true); let few = 0;
+        for (const [i, d] of drops.entries()) { if (d.size < .017 || few >= 34) continue; few++; if (d.lands < tick) mark(d.on[0], d.on[1], d.on[2], (1.6 + 1.6 * hash(k, i)) * d.size, .85 * fade * Math.min(1, (tick - d.lands) / 2), hash(k, i + 9)); }
+        continue;
       } else if (age > 14) {
         const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
@@ -654,7 +658,7 @@ export class Particles {
   }
   /** What the worst deaths add: a wide burst, a pumping stump, and a splash where a falling body lands. */
   private spurts(r: Recording, tick: number) {
-    for (const { tick: at, pos, grinds = [pos], name } of KNOCKS.get(r) ?? []) { const s = (tick - at) / HZ, k = at * 23; if (s < (name === 'swing' ? -.1 : 0) || s > 1.4) continue;
+    for (const { tick: at, pos, grinds = [pos], name, rate } of KNOCKS.get(r) ?? []) { const s = (tick - at) / HZ, k = at * 23; if (s < (name === 'swing' ? -.1 : 0) || s > 1.4) continue;
       if (name === 'swing') { // Light along the way the edge has just come, from where it is now: two and a half ticks of it, and nothing once the blade slows down or the head is on its way. From where the whole battle is seen the sword itself is a hair.
         const now = s * HZ + 5 /* since the first of them */, shows = Math.min(1, Math.max(0, now)) * Math.min(1, Math.max(0, 9.5 - now) / 2.5), on = (i: number, k: number, c: number) => { const n = Math.min(grinds.length / 2 - 1, i), a = Math.floor(n) * 2, b = Math.min(grinds.length - 2, a + 2), f = n % 1, of = (j: number) => grinds[j][c] + (grinds[j + 1][c] - grinds[j][c]) * k; return of(a) * (1 - f) + of(b) * f; };
         for (let n = 0; n < 10 && shows; n++) for (let j = 0; j < 14 && now * 4 - n >= 1; j++) { const i = now * 4 - n, p = [0, 1, 2].map(c => on(i, j / 13, c)), q = [0, 1, 2].map(c => on(i - 1, j / 13, c)), d = p.map((v, c) => v - q[c]), quick = Math.min(1, Math.hypot(...d) / .08);
@@ -662,7 +666,7 @@ export class Particles {
         // Drawn larger from far off that light is a puff of mist. There it is one line instead, on the way the end of the edge has come in three ticks, that runs out at both ends.
         const long = Math.min(12, Math.floor(now * 4)); for (let n = 0; n < long && shows; n++) { const i = now * 4 - n, p = [0, 1, 2].map(c => on(i, .85, c)), q = [0, 1, 2].map(c => on(i - 1, .85, c)), d = p.map((v, c) => v - q[c]), wide = Math.sin(Math.PI * ((n + .5) / long) ** .7);
           this.put(SPARK, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, .049 * wide, WHITE, shows * wide * Math.min(1, Math.hypot(...d) / .08), .7, LINE, 0, d[0], d[1], d[2], 1); } }
-      else if (name === 'clash') { grinds.forEach((p, i) => { const u = s - i / HZ; if (u >= 0) this.sparks(p, u + .01, k + i, this.reduced ? 3 : i ? 6 : 14, cMORTAR, 4, .055, 9, .4); }); const now = grinds[Math.round(s * HZ)]; if (now && !this.reduced) this.put(HALO, ...now, .11, cMORTAR[0], .55 * Math.exp(-s * 24), 1); } /* where the two cross for as long as they do, and gone before the cut */
+      else if (name === 'clash') { const wood = rate < 1 /* the rim of a shield: less light, and splinters off it */; if (wood) this.chips(pos, s, k + 9, this.reduced ? 5 : 16, cWOOD, 2.6, .034, 0, .8); grinds.forEach((p, i) => { const u = s - i / HZ; if (u >= 0) this.sparks(p, u + .01, k + i, this.reduced ? 3 : (i ? 6 : 14) >> +wood, cMORTAR, 4, .055, 9, .4); }); const now = grinds[Math.round(s * HZ)]; if (now && !this.reduced) this.put(HALO, ...now, .11, cMORTAR[0], .55 * Math.exp(-s * 24), 1); } /* where the two cross for as long as they do, and gone before the cut */
       else { // The ground jumps out from under him, low and to all sides, pale over the earth it comes from: a ring that runs outwards, since puffs on top of him would be cut by his coat and hide him.
         const chest = name === 'thud', n = chest ? 9 : 6, out0 = chest ? .3 : .16, out = out0 + (chest ? .32 : .22) * (1 - Math.exp(-s / .13)); for (let i = 0; i < n; i++) { const a = (i + .6 * hash(k, i)) * 2 * Math.PI / n; this.dust([pos[0] + Math.cos(a) * out, pos[1] - .02, pos[2] + Math.sin(a) * out], s + .03, k + i, 2, cDUST, .3, chest ? .2 : .17, chest ? .7 : .6, .1, chest ? .55 : .45);
           if (!this.reduced && (chest || i % 2)) this.chips([pos[0] + Math.cos(a) * out0, pos[1] + .03, pos[2] + Math.sin(a) * out0], s, k + 40 + i, chest ? 2 : 1, cDUST, .7, .02, Math.cos(a) * 1.1, chest ? .7 : .3, Math.sin(a) * 1.1); } } }
@@ -670,6 +674,7 @@ export class Particles {
     for (let i = since(r.events, tick - 6 * HZ); i < r.events.length && r.events[i].tick <= tick; i++) {
       const e = r.events[i], f = e.type === 'down' ? fateAt(r, e.id, tick) : undefined, slot = ix.slot.get(e.id); if (!f || slot === undefined) continue;
       if (f.size && parted(f)) { this.gush(r, f, slot, e.id, tick); continue; }
+      if (f.bleeds) { this.fine = true; for (const [n, d] of f.bleeds(tick).drops.entries()) { const t = (tick - d.at) / HZ; if (t < 0 || tick > d.lands || this.reduced && n % 2) continue; const [x, y, z] = d.p, [vx, vy, vz] = d.v; this.put(SPARK, x + vx * t, y + vy * t - DROPS_FALL / 2 * t * t, z + vz * t, d.size, cSPRAY[n % 3], Math.min(1, (d.lands - tick) / 1.5 + .3), 0, .6, 0, vx, vy - DROPS_FALL * t, vz, .006); } continue; } // see bleeds in headsman.ts
       // `side` and `up` are measured on the body itself, so a stump is found however it lies
       const at = (t: number, side: number, up: number, lift = 0) => { if (!pose(r, slot, t, frameAt(r, t), this.buf)) return null; const b = this.buf; BQ.set(b[3], b[4], b[5], b[6]); BV.set(side, up, 0).applyQuaternion(BQ); return [b[0] + BV.x, b[1] + BV.y + lift, b[2] + BV.z]; };
       const s = (tick - f.tick) / HZ, k = f.tick * 37 + slot, open = parted(f), m = f.maul, off = f.burst ? 'head' : f.off, side = off === 'armL' || off === 'legL' ? 1 : off === 'armR' || off === 'legR' ? -1 : 0, arm = off === 'armL' || off === 'armR';
