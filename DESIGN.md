@@ -115,11 +115,17 @@ Small and heavy, with two axes, two winders of steel cable and a boiler. `mem.st
 His model is `public/actors/vanguard.glb`, packed by `scripts/pack-clips.mjs`.
 `tests/vanguard.lab.ts` measures him against the same money in others.
 
+### Steam cables (`flight.ts`)
+A dwarf on his cables is a body in the engine like any other, with gravity on. Only his legs, once, and a taut cable move him; `tests/demolition.test.ts` checks every tick of it.
+- The cable is a rope joint, as in the traps, between him and whatever the hooks sit in: the body of a giant or an engine, or the ground. Shortening the rope itself moves a body without giving it any speed, so the winch is the motor of that joint. It asks for the speed that `pull` would give him this tick, and it can only pull.
+- `plan` finds the flight beforehand by trying jumps (`LEGS`) and pulls (`WINCH`) with the same sums until one ends where he wants to be, no faster than 9 m/s. Where none does, he walks nearer first. High places are out of reach that way, as they should be.
+- While the cable is taut he can correct for a target that moves, by at most `TRIM`. Then he lets go, falls, and his boots skid to a stop (`SKID`).
+
 ### Dwarven demolitionist (`demolition.ts`, `fuse.ts`)
 The vanguard's cables with a barrel of powder in place of the axes, one barrel a wave (`mem.spent`, filled again by `rearm`).
 - He waits for a `blast` command with the ones to go and the target (`mem.prey`). `PICKS` can be turned to let him choose, `WORTH` is his order of choice then.
-- `mem.step` runs `sling`, `over`, `leave`, `alight`: two swings with the drop between them. For somebody on the move he aims 2 s ahead (`LEAD`), since the fuse takes 3 s.
-- The barrel in the air or on the ground is a kinematic body of type `barrel` with nothing to collide with. `chargesBefore` moves it: it falls, lies on the ground or rides on the deck of an engine (`DECK`), is held or flies. `explode` hurts people, engines and walls of both sides (`POWDER.own`).
+- `mem.step` runs `sling`, `over`, `brake`, `set`, `turn`, `leave`, `down`: a pull in, a skid to a stop, the barrel set down before his boots, a turn while new cables go into a wall or the ground, a pull out. For somebody on the move he aims 2 s ahead (`LEAD`), since the fuse takes 3 s.
+- The barrel in the air or on the ground is a kinematic body of type `barrel` with nothing to collide with. `chargesBefore` moves it: it falls, lies on the ground, is held or flies. It always stands on the ground beside an engine, never on its deck. `explode` hurts people, engines and walls of both sides (`POWDER.own`). `crack` wears the castle's own masonry: two barrels at its foot bring down a tower.
 - Troll, siege giant and golem have one chance to see it (`NOTICE`): often from the front, less when busy, seldom behind their backs. Then they step up to it (`STANCE`) and send it toward the castle (`TOSS`, `castleward`): a kick, a throw from over the head, a fist. A siege giant with a post in its fists kicks.
 - Arrows only wound him. A burn sets the barrel off in his arms (`scorched`).
 - The recording has `cable` (twice), `plant` when the barrel leaves him, `boot` when a giant starts on it (`inferred` says how) and again when it is hit, and `blast`. Whether he still has it follows from his poses: `ANIM.carry` means that he does (`loadAt`).

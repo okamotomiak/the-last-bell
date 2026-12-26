@@ -342,6 +342,7 @@ export class Particles {
       case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
       case 'slam': if (e.id.startsWith('siegeGiant') || e.id.startsWith('troll')) break; /* his fall raises its own dust */ if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } if (e.id.startsWith('reliefCavalry')) { const low = [p[0], .15, p[2]]; this.dust(low, s, k, 7, cDUST, 2.2, .5, .3, .3, 1); this.chips(low, s, k, this.reduced ? 3 : 16, cDUST, 4.2, .06); break; } /* turf and a little dust, so the men who are thrown can be seen */ this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
       case 'blast': this.blast(p, s, k); if ((e.power ?? 1) > 1.2) { const wide = .9; for (let i = 0; i < 3; i++) { const a = i * 2.1 + k; this.blast([p[0] + Math.cos(a) * wide, p[1] + .25 * i, p[2] + Math.sin(a) * wide], s - .03 * (i + 1), k + 31 * (i + 1)); } } break; // a whole barrel of it
+      case 'skid': this.dust(p, s, k, (e.power ?? 0) < .05 ? 4 : this.reduced ? 5 : 14, cDUST, .9, .3, .5, .35, 1); break;
       case 'boot': if (!e.inferred) { this.dust(p, s, k, 9, cDUST, .8, .4, .5, .3, 1); this.chips(p, s, k, this.reduced ? 1 : 4, cWOOD, 2.2, .03); } break;
       case 'cable': this.dust(p, s, k, 6, cSTONE, .5, .4, .4, .2, .8); this.chips(p, s, k, this.reduced ? 2 : 9, cSTONE, 2.4, .04); this.sparks(p, s, k, this.reduced ? 2 : 7, cGLOW, 2.6, .35); break;
       case 'mine': { const step = e.hole!.step, low = [p[0], p[1] + .1, p[2]];
