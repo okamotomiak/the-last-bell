@@ -26,7 +26,7 @@ test('a hit in mid swing stops the sapper before the blow lands', () => {
 
 const wall = () => D('timber', stones(4, 0), 'mortar') as Blueprint;
 const top = () => stage(wall());
-function climb(men: Man[], from: [number, number] = [0, 9]) { const g = stage(D('timber', stones(4), 'mortar') as Blueprint, men); const u = g.us.recruit('stealthGrappler', ...from); return { ...g, u }; }
+function climb(men: Man[], from: [number, number] = [0, 9], courses = 4) { const g = stage(D('timber', stones(courses), 'mortar') as Blueprint, men); const u = g.us.recruit('stealthGrappler', ...from); return { ...g, u }; }
 test('the grappler creeps unseen, throws a hook, climbs, throws three knives and never a fourth', () => {
   const g = climb([['guard', -2.6, -2.4, 2.0], ['guard', 2.6, -2.4, 2.0]]); try {
     let hid = 0; const u = g.u; assert.ok(g.step(2600, () => { hid += +(u.mem.sly === 1); return u.mem.step === 'top'; }), g.told()); assert.ok(hid > 60, `hidden for ${hid} ticks`);
@@ -90,7 +90,7 @@ test('the last blow of the pick brings the deck down, and she stops where the wa
   const g = climb([['guard', 0, -5]]); try { assert.ok(g.step(2600, () => g.u.mem.step === 'top'), g.told()); g.step(20); assert.ok(g.us.feet(g.u) > 1.5, `still up there: ${g.told()}`); } finally { g.free(); }
 });
 test('with nobody left to throw at she lets go of the wall, turns over backwards once and lands clear of it', () => {
-  const g = climb([['guard', 0, -5]]); try {
+  const g = climb([['guard', 0, -5]], [0, 9], 5); try { // five courses: too deep to drop inside
     const u = g.u; assert.ok(g.step(2600, () => u.mem.step === 'top'), g.told()); g.us.hurt(g.us.home[0], 99, 'x', 'Test', 'cut');
     assert.ok(g.step(900, () => u.mem.step === 'flip'), g.told()); const from = g.us.feet(u); let last = 0, back = false, top = 0;
     assert.ok(g.step(120, () => { if (u.mem.step === 'flip') { assert.equal(u.pose, ANIM.leap); back ||= u.poseT! < last; last = u.poseT!; top = Math.max(top, g.us.feet(u)); } return u.mem.step === 'alight'; }), g.told());

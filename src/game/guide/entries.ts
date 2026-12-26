@@ -777,10 +777,10 @@ raider('sapper', [['Army', 'Classic'], ['Looks for', 'Walls first, then the post
 });
 raider('stealthGrappler', [['Army', 'Classic'], ['Carries', 'One hook, three knives'], ['Climbs', 'Where nobody stands watch']], {
   what: 'A masked climber who crawls through the grass and comes over the wall on a rope.',
-  how: ['Nobody shoots at a grappler who lies low, unless they come close.', 'They pick a stretch of wall that nobody is guarding, throw a hook and climb hand over hand. On top they throw three knives, and then they fight with a short blade.'],
+  how: ['Nobody shoots at a grappler who lies low, unless they come close.', 'They pick a stretch of wall that nobody is guarding, throw a hook and climb hand over hand. On top they throw three knives, and then they fight with a short blade.', 'With their knives gone they drop down inside. Four stones is as deep as they jump, and lower walls or ledges on the way make several small drops of a big one. From there they open a shut gate for the others, or run for the bell.', 'Where every way down is deeper than that, they climb back down the rope.'],
   steps: ['Watch for something dark in the grass.', 'The hook swings twice and flies.', 'On the wall the knives come out, one after another.'],
   good: ['A long wall with one guard on it', 'Archers with their backs turned'],
-  bad: ['Stand a guard on every stretch of wall. They cut the rope', 'Hit them on the rope. The fall does the rest'], also: ['ladderman', 'guard', 'archer'],
+  bad: ['Stand a guard on every stretch of wall. They cut the rope', 'Build the wall five stones high, with no ledge inside', 'Hit them on the rope. The fall does the rest'], also: ['ladderman', 'guard', 'archer'],
   know: { text: 'The grappling hook is about as old as the Roman navy. It was invented around 260 BC, to catch hold of enemy ships.', source: 'Wikipedia, Grappling hook', url: 'https://en.wikipedia.org/wiki/Grappling_hook' },
 });
 raider('mountedArcher', [['Army', 'Classic'], ['Needs', 'Open ground to turn in']], {
