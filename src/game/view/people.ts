@@ -269,7 +269,7 @@ const shapes = {
 type Shape = keyof typeof shapes;
 interface Look { tunic: string; sleeve: string; leg: string; head: Shape; headC?: string; extra: [Shape, string?][]; right?: Shape; shield?: Shape; shieldC?: string; bow?: boolean; banner?: boolean; cape?: string; k?: number; torso?: Shape; limbs?: readonly [Shape, Shape, Shape, Shape]; /** bare arms below a rolled sleeve */ bare?: boolean; skirt?: string; hair?: string; under?: Shape[] }
 /** Drawn as animals, see mountRig.ts. */
-type Flown = 'batSwarm' | 'harpy' | 'wyvern' | 'giantEagle' | 'warhorse' | 'bayHorse' | 'griffin';
+type Flown = 'batSwarm' | 'harpy' | 'wyvern' | 'giantEagle' | 'warhorse' | 'bayHorse' | 'griffin' | 'vanguard';
 const LOOK: Record<Exclude<RaiderType, 'warg' | 'golem' | 'dornak' | 'zombear' | Flown> | Exclude<UnitKind, Flown>, Look> = {
   zombie: { torso: 'rags', tunic: '#776751', sleeve: '#839273', leg: '#47483c', head: 'deadHead', extra: [], limbs: ['thigh', 'shin', 'upper', 'claws'] },
   orc: { tunic: '#853e28', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['pauldron']], right: 'axe', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
@@ -376,7 +376,7 @@ function setGrip(type: string, code: number, p: number, gait: number, amp: numbe
       grip(-.045 - .11 * wind, 1.11 + .48 * wind - .16 * chop, .34 + .15 * chop,
         -.68 - 1.41 * wind + 1.18 * chop, .64 - .52 * wind - .54 * chop);
     }
-  } else if (LOOK[type as UnitKind]?.bow) {
+  } else if (LOOK[type as keyof typeof LOOK]?.bow) {
     if (code === ANIM.shoot) {
       aim.shoot(J, SHOTS, p, seated ? aim.RIDER : type === 'bowman' ? aim.BOWMAN : type === 'orcbow' ? aim.ORC : aim.ARCHER); stand(p, time, seed); J[GR] = J[GL] = 1;
       J[GP] -= PI / 2;
@@ -467,7 +467,7 @@ function stridePose(type: string, phase: number, stance: number, weight: number,
     J[i ? LA : RA] = clamp(-J[hip]-J[knee] + .24 * seg(t,.33,stance), -.85,.58)
       * weight * (1 - swing) * (1 - seg(t, stance, stance+.1) + seg(t,.87,1));
     if (!free || usesShaft(type) || type === 'zombie' || type === 'ladder' ||
-        (i ? LOOK[type as UnitKind]?.shield || LOOK[type as UnitKind]?.bow : type === 'guard' || type === 'torch')) continue;
+        (i ? LOOK[type as keyof typeof LOOK]?.shield || LOOK[type as keyof typeof LOOK]?.bow : type === 'guard' || type === 'torch')) continue;
     const arm = i ? LX : RX;
     J[arm] = mix(J[arm], take[k] - .055, blend);
     J[arm+2] = mix(J[arm+2], take[k+1], blend * (civilian ? .96 : .42));
@@ -500,11 +500,11 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
   J[RH] = -s * 0.62 * amp; J[LH] = s * 0.62 * amp; J[RK] = Math.max(0, c) * 0.95 * amp + 0.04; J[LK] = Math.max(0, -c) * 0.95 * amp + 0.04; J[HY] = -Math.abs(s) * 0.035 * amp; J[TP] = 0.04 + 0.13 * amp; J[TY] = s * 0.1 * amp; J[TR] = hurt ? 0.08 + s * 0.07 * amp : 0; J[HP] = -0.04 - 0.08 * amp; J[HW] = Math.sin(time * 0.6 + seed * 30) * 0.35 * (1 - amp);
   J[RX] = s * 0.45 * amp - 0.12; J[LX] = -s * 0.45 * amp - 0.12; J[RE] = -0.5 - 0.3 * amp + br * 0.03; J[LE] = -0.5 - 0.3 * amp; J[RZ] = -0.14; J[LZ] = 0.14;
   J[SX] = 0.4; J[SYY] = 0.255; J[SZ] = 0.35; J[SR] = 0.75; // shield at the side
-  if (LOOK[type as UnitKind]?.shield) { J[LX] = -0.55; J[LE] = -1.1; J[LZ] = 0.2; }
+  if (LOOK[type as keyof typeof LOOK]?.shield) { J[LX] = -0.55; J[LE] = -1.1; J[LZ] = 0.2; }
   if (big) { J[SX] = 0.25; J[SYY] = 0.26; J[SZ] = 0.56; J[SR] = 0.1; J[LX] = -0.8; J[LE] = -0.9; J[LZ] = -0.05; J[TP] += 0.08; }
   if (two) { J[RX] = -0.45 + s * 0.12 * amp; J[RE] = -1.15; J[RZ] = -0.05; J[LX] = -0.75; J[LE] = -0.9; J[LZ] = -0.35; J[WR] = 0.45; }
   if (type === 'guard') { J[RX] = -0.35; J[RE] = -1.15; J[RZ] = -0.22; J[WR] = -0.02; }
-  if (LOOK[type as UnitKind]?.bow) { J[LX] = -0.3 - s * 0.2 * amp; J[LE] = -0.7; J[WL] = 0.5; }
+  if (LOOK[type as keyof typeof LOOK]?.bow) { J[LX] = -0.3 - s * 0.2 * amp; J[LE] = -0.7; J[WL] = 0.5; }
   if (type === 'torch') { J[RX] = -0.75 + s * 0.12 * amp; J[RE] = -1.15; J[RZ] = -0.2; J[WR] = 0.2 - J[TP]; }
   if (type === 'captain' || type === 'footman') { J[RX] -= 0.15; J[RE] = -0.95; J[WR] = -0.35; }
   if (code === ANIM.strike) {
@@ -557,7 +557,7 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
     // Behind cover between two shots: down on bent knees, the bow held low before him and his eyes on the wall.
     if (p > .55 && p < .8) { J[TP] = .34; J[TR] = 0; J[HP] = -.12; J[RX] = -.62; J[RE] = -1.05; J[RZ] = -.12; J[LX] = -.85; J[LE] = -.62; J[LZ] = .12; }
     // Keep a tucked shield in front of the bent knees and out of the helmet.
-    if (LOOK[type as UnitKind]?.shield) { to(SX, 0.2); to(SYY, big ? 0.63 : 0.47); to(SZ, 0.51); to(SR, 0.15); }
+    if (LOOK[type as keyof typeof LOOK]?.shield) { to(SX, 0.2); to(SYY, big ? 0.63 : 0.47); to(SZ, 0.51); to(SR, 0.15); }
   }
   if (code === ANIM.move && amp < .25 && flop < .01) {
     const rest = 1 - seg(amp, 0, .25);
@@ -581,7 +581,7 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
     stridePose(type, phase, stance, weight, !loaded, amp);
   }
   if (type === 'crossbow') J[SX] = J[SYY] = J[SZ] = J[SR] = 0;
-  else if (LOOK[type as UnitKind]?.bow) { J[SX] = 0; J[SYY] = -.36; J[SZ] = .3; J[SR] = .15; }
+  else if (LOOK[type as keyof typeof LOOK]?.bow) { J[SX] = 0; J[SYY] = -.36; J[SZ] = .3; J[SR] = .15; }
   setGrip(type, code, p, gait, amp, time, seed); special(type, code, p, gait, amp, time, seed); burden.what = '';
   if (!OWN_BLOWS.has(type)) actionPose(type, code, p); if (flop < .01 && !busy) folk(type, code, p, gait, amp, time, seed);
   if (code === ANIM.sweep && type !== 'siegeGiant') {
@@ -1087,7 +1087,7 @@ function strain(type: string, code: number, p: number, right: boolean, left: boo
     return;
   }
   if (code !== ANIM.move && code !== ANIM.strike && code !== ANIM.shield && code !== ANIM.work) return;
-  if (left && LOOK[type as UnitKind]?.shield) {
+  if (left && LOOK[type as keyof typeof LOOK]?.shield) {
     J[SYY] -= type === 'shield' ? 0.055 : code === ANIM.shield ? 0.09 : 0.19;
     J[SR] += 0.3;
     J[LX] += 0.45;
@@ -1100,7 +1100,7 @@ function strain(type: string, code: number, p: number, right: boolean, left: boo
       J[RE] = -0.32; J[RZ] = -0.09;
       J[WR] = type === 'guard' ? 0.54 : 0.81;
     }
-    if (left && !LOOK[type as UnitKind]?.shield) { J[LX] = -0.08; J[LE] = -0.34; J[LZ] = 0.07; }
+    if (left && !LOOK[type as keyof typeof LOOK]?.shield) { J[LX] = -0.08; J[LE] = -0.34; J[LZ] = 0.07; }
     if (usesShaft(type)) {
       J[GY] -= .13; J[GP] += .39; J[GW] += .12 * side;
     }
@@ -1177,7 +1177,7 @@ function ail(type: string, code: number, p: number, ws: readonly Wound[], tick: 
       if (code === ANIM.move) J[WR] += clamp(pitch, -0.68, 0.38 + J[HY]) - pitch;
       else J[WR] -= seg(p, 0.61, 0.72) * Math.max(0, pitch - 0.38);
     }
-    if (code === ANIM.move && armR && LOOK[type as UnitKind]?.right === 'sword') {
+    if (code === ANIM.move && armR && LOOK[type as keyof typeof LOOK]?.right === 'sword') {
       const limit = 0.64 + J[HY];
       J[WR] = Math.min(J[WR], limit - J[TP] - J[RX] - J[RE]);
     }
@@ -1901,17 +1901,17 @@ export class PeopleArt {
     if (type === 'crossbow') crossbowGrip(T, s, code, P);
     else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14);
     else if (type === 'guard') T.set(0, 0, P[GS]);
-    else if (LOOK[type as UnitKind]?.right === 'sword' || type === 'torch') T.set(0, 0, 0); else if (type === 'necromancer') T.set(0, 0, r ? 0 : P[PL]); else if (type === 'siegeGiant') club.on ? onClub(T, r, P[PR], P[PL]) : underStone(T, r, P[GY]);
+    else if (LOOK[type as keyof typeof LOOK]?.right === 'sword' || type === 'torch') T.set(0, 0, 0); else if (type === 'necromancer') T.set(0, 0, r ? 0 : P[PL]); else if (type === 'siegeGiant') club.on ? onClub(T, r, P[PR], P[PL]) : underStone(T, r, P[GY]);
     else if (usesShaft(type)) T.set(0, 0, haft(type)[r ? 0 : 1]);
     else if (code === ANIM.carry) T.set(-.045, -.09, .19);
     else if (code === ANIM.throw || code === ANIM.water) T.set(s * .175, .035, 0);
-    else if (LOOK[type as UnitKind]?.bow) T.set(r ? -.012 : 0, r ? .13 + P[SX] : -.07, r ? .065 : 0); else T.set(0, 0, r ? .12 - slide : -.28 - .3 * slide);
+    else if (LOOK[type as keyof typeof LOOK]?.bow) T.set(r ? -.012 : 0, r ? .13 + P[SX] : -.07, r ? .065 : 0); else T.set(0, 0, r ? .12 - slide : -.28 - .3 * slide);
     T.applyMatrix4(GM).applyMatrix4(INV);
     if (!r) return;
     if (type === 'crossbow') {
       if (P[GB] > .01) { const by = Math.min(1, P[GB]); T.lerp(O.set(-.216, .127, .014), by); if (code === ANIM.wall) { T.x -= .16 * Math.sin(PI * by); T.z += .06 * Math.sin(PI * by); } }
       if (P[SX] > .01) T.lerp(O.set(-.02, .075, .2).applyMatrix4(GM).applyMatrix4(INV), Math.min(1, P[SX]));
-    } else if (LOOK[type as UnitKind]?.bow && P[GS] < .999) T.lerp(O.set(P[SYY], P[SZ], P[SR]), 1 - Math.max(0, P[GS]));
+    } else if (LOOK[type as keyof typeof LOOK]?.bow && P[GS] < .999) T.lerp(O.set(P[SYY], P[SZ], P[SR]), 1 - Math.max(0, P[GS]));
   }
   /** Where the right and the left hand of whoever is drawn next are on something he pushes. */
   leansOn?: readonly [THREE.Vector3, THREE.Vector3];

@@ -100,6 +100,16 @@ They look for raiders themselves and charge over and over (`CHARGE`). `mem.leg` 
 The lance, its two halves and the chips are in `public/lance.glb`, built by `scripts/pack-lance.mjs` from a sheet of textures: ash shaft, forged point, guard and butt cap, leather grip. Its measures (hand at the origin, point at 2.66 m) are what lance.ts reckons with. The griffin knights' spear, `longSpear`, comes from the same sheet and file: hand at the origin, point at 2.94 m.
 `tests/relief-castle.lab.ts` plays the same hard waves against four castles with one horn.
 
+### Dwarven vanguard (`vanguard.ts`)
+Small and heavy, with two axes, two winders of steel cable and a boiler. `mem.step` says what the cables are doing with him: `aim`, `fly`, `flip`, `alight`.
+- He goes for the big ones only (`HUGE`), within 14 m, in plain sight and with a free way through the air (`route` tries five swings). The blow is `WRECK`: 3 harm, and force enough for about half a golem's limb or a whole one of a troll. He goes for the most cracked limb of a golem, arms first.
+- The big one may swat him out of the air (`SWAT`), a third of the time when it looks his way. Two of them take turns, so that they do not land in the same place at once.
+- Then the boiler fills for 6 s. Until it is full he keeps 5 m away from the big ones and fights the small ones on foot, like a guard. Crowds and bowmen beat him.
+- An order to a place with no way up is a jump by cable (`sendUp`, `hop`), up to 17 m, and so is his way home from it.
+- The recording has the `cable` event when he fires, with the one it went into in `other`. `cables.ts` draws both cables from that and from his winders. Poses use the codes in `REEL`; `REELS` holds how long each takes and must stay as long as the clips.
+His model is `public/actors/vanguard.glb`, packed by `scripts/pack-clips.mjs`.
+`tests/vanguard.lab.ts` measures him against the same money in others.
+
 ### Who comes when (`ARRIVES` in `armies.ts`)
 Raiders are met one step at a time. Footmen come alone first; after that a wave brings at most one new kind of fighter and one new engine or beast beside it. One table holds the first wave of everybody for Survival and the Long Siege, and nothing else decides it: standard waves, the endless mix, specialists and commanders all read it.
 

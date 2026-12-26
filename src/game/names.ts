@@ -5,7 +5,7 @@ import { actorName, villagerSeed } from './view/cast.ts';
 // These are the ID prefixes, not the engine or equipment types. In particular
 // ladder-1 is a piece of wood. The fellow carrying it is ladderman-1.
 const roles = ['guard', 'archer', 'mason', 'crossbow', 'knight', 'villager', 'footman',
-  'axeman', 'shield', 'ladderman', 'bowman', 'orcbow', 'captain', 'crew', 'torch', 'pikeman', 'griffinKnight', 'sapper', 'stealthGrappler', 'mountedArcher', 'reliefCavalry'];
+  'axeman', 'shield', 'ladderman', 'bowman', 'orcbow', 'captain', 'crew', 'torch', 'pikeman', 'griffinKnight', 'vanguard', 'sapper', 'stealthGrappler', 'mountedArcher', 'reliefCavalry'];
 const OLD = 15;
 const first = [
   'Johnny', 'Alf', 'Wilf', 'Ned', 'Toby', 'Hugh', 'Giles', 'Pip',
@@ -34,7 +34,7 @@ export type Identity = { id: string; nameId?: string; career?: {title?: string} 
 /** Stateless so a replay, an undo or a saved game always gives back the same
  * name. Two reversible shuffles keep fellow soldiers from sharing full names. */
 export function humanName({ id, nameId, career }: Identity) {
-  const key = typeof nameId === 'string' && /^(villager|guard|archer|mason|crossbow|knight|pikeman|griffinKnight|captain)-\d+$/.test(nameId) ? nameId : id;
+  const key = typeof nameId === 'string' && /^(villager|guard|archer|mason|crossbow|knight|pikeman|griffinKnight|vanguard|captain)-\d+$/.test(nameId) ? nameId : id;
   const m = /^([a-zA-Z]+)-(\d+)$/.exec(key);
   if (!m) return null;
   const role = roles.indexOf(m[1]);

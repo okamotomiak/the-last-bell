@@ -21,6 +21,7 @@ import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
 import { waterline } from '../coast.ts';
 import { MOAT, inRect } from '../../sim/model.ts';
+import { REEL } from '../../sim/vanguard.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { hash } from '../../sim/math.ts';
 import { blowWay, POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
@@ -332,6 +333,7 @@ export class Particles {
       case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
       case 'slam': if (e.id.startsWith('siegeGiant') || e.id.startsWith('troll')) break; /* his fall raises its own dust */ if (e.id.startsWith('wyvern')) { this.heap(p, s, k); break; } if (e.id.startsWith('reliefCavalry')) { const low = [p[0], .15, p[2]]; this.dust(low, s, k, 7, cDUST, 2.2, .5, .3, .3, 1); this.chips(low, s, k, this.reduced ? 3 : 16, cDUST, 4.2, .06); break; } /* turf and a little dust, so the men who are thrown can be seen */ this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
       case 'blast': this.blast(p, s, k); break;
+      case 'cable': this.dust(p, s, k, 6, cSTONE, .5, .4, .4, .2, .8); this.chips(p, s, k, this.reduced ? 2 : 9, cSTONE, 2.4, .04); this.sparks(p, s, k, this.reduced ? 2 : 7, cGLOW, 2.6, .35); break;
       case 'mine': { const step = e.hole!.step, low = [p[0], p[1] + .1, p[2]];
         if (step === 'stroke') { this.chips(low, s, k, 9, cEARTH, 2.2, .045, 0, 1.6); this.dust(low, s, k, 3, cDUST, .5, .3, .35, .3, .7); }
         else if (step === 'fill') { this.chips([p[0], p[1] + .7, p[2]], s, k, 10, cEARTH, 1.1, .05, 0, -.4); this.dust(low, s, k, 3, cDUST, .5, .3, .3, .3, .8); }
@@ -380,6 +382,13 @@ export class Particles {
     const s = (p - (swat ? .5 : .57)) * (swat ? 104 : 76) / HZ; if (s < 0 || s > 1.2) return; const at = Math.round(tick - s * HZ), yaw = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), n = this.reduced ? 4 : 14, y = Math.max(.06, q[1] - 2);
     for (let i = 0; i < n; i++) { const late = s - .012 * i; if (late < 0) continue; const w = yaw + (swat ? .9 - 1.9 * i / n : (hash(at, i) - .5) * 5), d = (swat ? 1.9 : .8) + .5 * hash(at, i + 20) + .9 * (1 - Math.exp(-3 * late)); this.dust([q[0] + Math.sin(w) * d, y, q[2] + Math.cos(w) * d], late, at + i, 1, cDUST, .5, .7, .55, .5, 1.1); }
     if (swat) this.chips([q[0] + Math.sin(yaw) * 2, y + .1, q[2] + Math.cos(yaw) * 2], s, at, this.reduced ? 3 : 14, cDUST, 3.5, .05);
+  }
+  /** White steam from the engine on a vanguard's back: a burst as he fires, a trail as he swings, and what is left in the pipes as he lands. It stays where it came out. */
+  private steams(r: Recording, b: BodyMeta, tick: number) {
+    const q = this.buf, every = this.reduced ? 6 : 2; for (let at = Math.ceil(Math.max(b.born, tick - 66) / every) * every; at <= tick && at < b.died; at += every) {
+      if (!pose(r, b.slot, at, frameAt(r, at), q)) continue; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, blows = code === REEL.aim ? p > .5 ? 1 : 0 : code === REEL.fly ? 1 - .5 * p : code === REEL.flip ? p < .35 ? 1 : .25 : code === REEL.alight ? p < .5 ? .5 : 0 : 0; if (code === REEL.aim && p > .99 || hash(at, b.slot) > blows) continue;
+      const f = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), side = at / every % 2 ? .16 : -.16; this.dust([q[0] - Math.sin(f) * .34 + Math.cos(f) * side, q[1] + .12, q[2] - Math.cos(f) * .34 - Math.sin(f) * side], (tick - at) / HZ, at * 3 + b.slot, 2, cSTEAM, .3, .3, .5, .5, 1.05);
+    }
   }
   /** The grappler comes down off the wall: a puff from under her boots as they strike. */
   private alights(r: Recording, b: BodyMeta, tick: number) {
@@ -729,7 +738,7 @@ export class Particles {
     this.level = waterline(r.scenario);
     crumbles(r, tick, (p, s, k, what) => what === 'smoke' ? this.dust(p, s, k, 3, cSMOKE, .3, .42, .42, 1.5, 1.7) : this.dust(p, s, k, 2, cDUST, .32, .22, .4, .25, .8));
     if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 20 * by, cEARTH, 2.1 * by, .032, vx, 1, vz); this.dust(p, s, k + 3, 7 * by, cDUST, .6, .55, .62 * by, .55, .9); });
-    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
+    this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'vanguard') this.steams(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
     if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);

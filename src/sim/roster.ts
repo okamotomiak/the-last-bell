@@ -37,7 +37,7 @@ export const isRaiderKind = (type: string): type is RaiderType => Object.hasOwn(
 export const RADII = [0.25, 0.34, 0.34, 0.72]; // normal, heavy, troll, colossus
 /** Keep the placement ghost, clearance check and live physics capsule in step. */
 /** Bodies that are not built like a person: size on the walk grid, radius, half height. */
-const BUILT: Partial<Record<FieldKind, [number, number, number]>> = { batSwarm: [0, .2, .06], harpy: [0, .3, .5], giantEagle: [0, .34, .22], wyvern: [2, .5, .42], griffin: [1, .5, .34], warhorse: [1, .42, .42], bayHorse: [1, .4, .36] };
+const BUILT: Partial<Record<FieldKind, [number, number, number]>> = { batSwarm: [0, .2, .06], harpy: [0, .3, .5], giantEagle: [0, .34, .22], wyvern: [2, .5, .42], griffin: [1, .5, .34], vanguard: [1, .34, .34], warhorse: [1, .42, .42], bayHorse: [1, .4, .36] };
 export function bodyShape(type:FieldKind, big = isRaiderKind(type) ? FOLK[type].big >= .5 : type==='guard'||type==='knight') {
   const own = BUILT[type]; if (own) return { size: own[0], r: own[1], hh: own[2] };
   const size = type === 'golem' || type === 'dornak' ? 3 : type === 'troll' || type === 'siegeGiant' ? 2 : big ? 1 : 0;
@@ -47,10 +47,10 @@ export function bodyShape(type:FieldKind, big = isRaiderKind(type) ? FOLK[type].
   return {size, r, hh};
 }
 
-export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='knight' || kind==='pikeman' ||
+export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='knight' || kind==='pikeman' || kind==='vanguard' ||
   (isRaiderKind(kind) && kind!=='bowman' && kind!=='orcbow'));
 export const COMPANIES = [
-  { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight'] },
+  { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard'] },
   { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'torch', 'crew', 'dornak', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm'] },
   { name: 'Fantasy', kinds: ['orc', 'orcbow', 'warg', 'troll', 'golem', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern'] },
   { name: 'Undead', kinds: ['zombie', 'zombear'] },
