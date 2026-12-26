@@ -14,10 +14,12 @@ import { DesignTest } from '../src/game/designerTest.ts';
 await R.init();
 const near = (a: number, b: number, e = 1e-4) => assert.ok(Math.abs(a - b) < e, `${a} is not ${b}`);
 const nearV = (a: V3, b: V3, e?: number) => a.forEach((n, i) => near(n, b[i], e));
-function bench(...parts: [Parameters<typeof brushPart>[1]['stock'], V3][]): Blueprint {
+/** 'tree' stands for the rooted anchor older plans can still hold. */
+function bench(...parts: [Parameters<typeof brushPart>[1]['stock'] | 'tree', V3][]): Blueprint {
   const bp = blank();
   for (const [stock, at] of parts) {
-    const p = brushPart(bp, { stock, yaw: 0, roll: 0, postHeight: 2.4, foot: false });
+    const p = brushPart(bp, { stock: stock === 'tree' ? 'post' : stock, yaw: 0, roll: 0, postHeight: 2.4, foot: false });
+    if (stock === 'tree') { p.tree = true; delete p.postHeight; }
     [p.x, p.y, p.z] = at;
     bp.pieces.push(p);
   }
