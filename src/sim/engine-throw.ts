@@ -165,9 +165,9 @@ export class Throw {
     for (const o of this.standing()) if (o !== b && o.type === b.type && o.kind === b.kind && (all || dist(this.S.pos(o), p) < 2.2)) this.duds.set(o.id, Math.max(this.duds.get(o.id) ?? 0, all ? FUTILE : FUTILE - 1));
     this.S.emit('reroute', e.id, `${label(e.id)} gives up on ${label(b.id)}`, this.S.pos(e.b), { other: b.id, inferred: 'Shot after shot and it has not moved. The crew looks for something weaker' });
   }
-  /** A bow is laid by eye, so its own crew must see the mark. A stone may go over a wall, if anybody on their side sees where to. Raiders can see a wall well enough. */
+  /** A bow is laid by eye, so its own crew must see the mark. A stone may go over a wall, if anybody on their side sees where to. Raiders can see a wall well enough, and a trebuchet lobs into the castle whatever stands in it. */
   private known(e: Engine, K: Kit, p: V3, aim: Body | null) {
-    const S = this.S, U = S.units, skip = aim ? [e.id, aim.id] : [e.id]; if (e.type === 'volley' || (e.side === 'raid' && (K.flat || !aim || isPiece(aim) || aim.frame || aim.kind === 'gate'))) return true;
+    const S = this.S, U = S.units, skip = aim ? [e.id, aim.id] : [e.id]; if (e.type === 'volley' || (e.side === 'raid' && (K.flat || e.type === 'trebuchet' || !aim || isPiece(aim) || aim.frame || aim.kind === 'gate'))) return true;
     if (K.flat) return S.shots.sees(add(S.pos(e.b), [0, e.b.dims[1] / 2 + K.up, 0]), p, skip); const mark: V3 = [p[0], p[1] + 0.3, p[2]];
     return U.list.some(u => u.side === e.side && able(u) && u.state !== 'retreat' && S.shots.sees(U.eye(u), mark, skip));
   }
@@ -331,7 +331,7 @@ export class Throw {
   /** Burning wood and balls of tar instead of one stone. It comes apart in the air. */
   private litter(e: Engine, ball: Body, from: V3, vel: V3) {
     const S = this.S; ball.aux = 1; this.air[this.air.length - 1].hot = true;
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 5; i++) {
       const r = (k: number) => S.rand(e.i * 101 + 7, e.shots * 64 + i * 5 + k) - 0.5, at = add(from, [r(0) * 0.7, r(1) * 0.7, r(2) * 0.7]), go = add(vel, [r(3) * 2.6, r(4) * 2, r(0) * 2.6]); let b: Body;
       if (i % 2) { b = S.boulder(at, go, TAR, e.side, e.id); b.aux = 1; }
       else { b = S.make(`ember-${++this.bolts}`, e.id, 'log', [0.1, 1 + r(2) * 0.5, 0.1], at, [0.7071, 0, 0, 0.7071], false, { cut: [true, true], type: 'post', wear: 0.2 }); b.shifted = true; b.fire = 0.75; b.rb.setLinvel(v(go), true); b.rb.setAngvel({ x: r(1) * 14, y: r(3) * 6, z: r(4) * 14 }, true); }
