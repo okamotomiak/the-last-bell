@@ -228,7 +228,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : horde?.orc ? 'Orcs take more blows than footmen. Meet them from behind a wall.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
     units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
-    duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: ground.terrain(), ...(ground.moats && { moats: ground.moats() }),
+    duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: ground.terrain(), ...(ground.id !== 'yard' && { ground: ground.id }), ...(ground.moats && { moats: ground.moats() }),
     yard: { x0: -14, x1: 14, z0: -11, z1: camp }, build: { ...ground.build, z0: -6, z1: buildFront },
     entry: { x0: -11, x1: 11, z0: camp - 3.5, z1: camp }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
     groups, impacts: [], engines, weather: structuredClone(w.weather ?? { sky: 'day', rain: 0, wind: [0, 0] }), starter: s.blueprint };

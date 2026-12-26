@@ -19,6 +19,7 @@ import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
+import { waterline } from '../coast.ts';
 import { MOAT, inRect } from '../../sim/model.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { hash } from '../../sim/math.ts';
@@ -215,6 +216,7 @@ export class Particles {
       this.ripples.set([afloat[0], afloat[2], (tick - at) / HZ, .62], 4 * this.rippleCount++);
     }
   }
+  private level?: number;
   private splash(p: readonly number[], age: number, key: number, power: number) {
     if (age > 1.6) return;
     if (!this.reduced && age < 1.3 && this.rippleCount < 4) {
@@ -224,7 +226,7 @@ export class Particles {
       this.ripples[offset+2] = age;
       this.ripples[offset+3] = power;
     }
-    const water = MOAT.water + .009;
+    const water = (this.level ?? MOAT.water) + .009;
     for (let i = 0; i < 3; i++) {
       const t = age - i * .135;
       if (t < 0) break;
@@ -724,6 +726,7 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
+    this.level = waterline(r.scenario);
     crumbles(r, tick, (p, s, k, what) => what === 'smoke' ? this.dust(p, s, k, 3, cSMOKE, .3, .42, .42, 1.5, 1.7) : this.dust(p, s, k, 2, cDUST, .32, .22, .4, .25, .8));
     if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 20 * by, cEARTH, 2.1 * by, .032, vx, 1, vz); this.dust(p, s, k + 3, 7 * by, cDUST, .6, .55, .62 * by, .55, .9); });
     this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
