@@ -664,10 +664,10 @@ raider('harpy', [['Army', 'Fantasy'], ['Takes', 'Somebody who stands alone']], {
 });
 raider('wyvern', [['Army', 'Fantasy'], ['Lands beside', 'Your engines']], {
   what: 'A two-legged dragon that goes for your engines before anybody else.',
-  how: ['It flies in over the wall to a ballista or a mangonel, on the ground or up on a tower. It lands beside the engine, or on top of it if there is no room. It cannot hurt anyone until it stands on its own feet.', 'It tears at the engine until it breaks, and sweeps away whoever stands close with its wings. Then it flies to the next engine. It hunts people once no engine is left.'],
+  how: ['It flies in over the wall to a ballista or a mangonel, on the ground or up on a tower. It lands beside the engine, or on top of it if there is no room. It cannot hurt anyone until it stands on its own feet.', 'It tears at the engine until it breaks, and sweeps away whoever stands close with its wings. Then it flies to the next engine. It hunts people once no engine is left.', 'It does not fly onto the points of a wall of pikes. Where three or more people stand close together it comes down on them from above and knocks them flat, much as a griffin does but with less force. Otherwise it lands at their side or behind them. When the pikes come round to it, it flies off and tries again.'],
   steps: ['A long shadow crosses the yard.', 'It lands beside an engine and folds its wings.', 'The crew runs, or wishes it had.'],
   good: ['A lone ballista with space around it', 'A crew without guards'],
-  bad: ['Call the eagles. Two of them usually bring it down', 'Stand four people or more close around an engine. It will not land in a crowd, and has to fight them first', 'Guards and pikes once it is down', 'Ballista bolts while it flies in'], also: ['giantEagle', 'ballista', 'mangonel', 'pikeman'],
+  bad: ['Call the eagles. Two of them usually bring it down', 'Stand four people or more close around an engine. It will not land in a crowd, and has to fight them first', 'Guards and pikes once it is down. Archers behind the pikes hurt it most', 'Leave space between your people if you have no engine to draw it', 'Ballista bolts while it flies in'], also: ['giantEagle', 'ballista', 'mangonel', 'pikeman'],
   know: { text: 'Count the legs. In heraldry a dragon has four, and a wyvern has only two, along with its wings and a pointed tail.', source: 'Wikipedia, Wyvern', url: 'https://en.wikipedia.org/wiki/Wyvern' },
 });
 

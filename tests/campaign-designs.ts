@@ -35,7 +35,8 @@ function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archer
   if (s.name === 'The Eyrie') { // two on the nest rock, two on the low one, and an engine for the wyvern to come down on, with its crew
     for (const [kind, x, y] of [['crossbow', 4.4, -2.4], ['archer', 5.2, -1.1], ['archer', -4, -1.6], ['archer', -5, -1.6]] as const) units.push([kind, x, y]);
   }
-  if (ringed) units.push(['guard', s.bell[0] - 0.6, s.bell[2] + 1.3], ['guard', s.bell[0] + 0.6, s.bell[2] + 1.3]); // and two at the bell itself
+  const apart = s.name === 'The Eyrie' ? 1.5 : 0.6; // a wyvern drops on three who stand close together
+  if (ringed) units.push(['guard', s.bell[0] - apart, s.bell[2] + 1.3], ['guard', s.bell[0] + apart, s.bell[2] + 1.3]); // and two at the bell itself
   return seated(plan(s, pieces, 'rope', units), s);
 }
 /** Keep only the people who fit where they were put (a full deck turns the rest away). */
