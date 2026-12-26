@@ -270,7 +270,7 @@ const shapes = {
 type Shape = keyof typeof shapes;
 interface Look { tunic: string; sleeve: string; leg: string; head: Shape; headC?: string; extra: [Shape, string?][]; right?: Shape; shield?: Shape; shieldC?: string; bow?: boolean; banner?: boolean; cape?: string; k?: number; torso?: Shape; limbs?: readonly [Shape, Shape, Shape, Shape]; /** bare arms below a rolled sleeve */ bare?: boolean; skirt?: string; hair?: string; under?: Shape[] }
 /** Drawn as animals, see mountRig.ts. */
-type Flown = 'batSwarm' | 'harpy' | 'wyvern' | 'giantEagle' | 'warhorse' | 'bayHorse' | 'griffin' | 'vanguard';
+type Flown = 'batSwarm' | 'harpy' | 'wyvern' | 'giantEagle' | 'warhorse' | 'bayHorse' | 'griffin' | 'vanguard' | 'demolitionist';
 const LOOK: Record<Exclude<RaiderType, 'warg' | 'golem' | 'dornak' | 'zombear' | Flown> | Exclude<UnitKind, Flown>, Look> = {
   zombie: { torso: 'rags', tunic: '#776751', sleeve: '#839273', leg: '#47483c', head: 'deadHead', extra: [], limbs: ['thigh', 'shin', 'upper', 'claws'] },
   orc: { tunic: '#853e28', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['pauldron']], right: 'axe', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },

@@ -6,6 +6,8 @@ import { answer } from './voice.ts';
 import { alive, type Recording } from './recording.ts';
 import { modeOf, order, player, useGame } from './store.ts';
 import { isDown } from './story.ts';
+import { label } from '../sim/model.ts';
+import { loadAt } from './view/demolitionRig.ts';
 import { marchInForm, type Drill } from './bands.ts';
 
 type Game = ReturnType<typeof useGame.getState>;
@@ -24,7 +26,7 @@ export const choose = (ids: string[]) => { if (ids.length) G().set({ squad: ids,
 export const toggleOne = (id: string) => { const was = squadOf(G()), now = was.includes(id) ? was.filter(i => i !== id) : [...was, id]; if (now.length) choose(now); else G().set({ sel: null, squad: [] }); };
 /** Everyone of a kind, or every soldier there is. */
 export const chooseAll = (kind?: string) => { const r = G().rec; if (r) choose(soldiers(r).filter(b => !kind || b.type === kind).map(b => b.id)); };
-export const MANY: Partial<Record<UnitKind, string>> = { archer: 'archers', guard: 'guards', mason: 'masons', crossbow: 'crossbows', knight: 'knights', pikeman: 'pikemen', griffinKnight: 'griffin knights', vanguard: 'vanguards' };
+export const MANY: Partial<Record<UnitKind, string>> = { archer: 'archers', guard: 'guards', mason: 'masons', crossbow: 'crossbows', knight: 'knights', pikeman: 'pikemen', griffinKnight: 'griffin knights', vanguard: 'vanguards', demolitionist: 'demolitionists' };
 /** The barracks that is selected, if one is. Its flag goes wherever the next press lands. */
 export const hallOf = (g: Pick<Game, 'sel' | 'ledger' | 'phase'>) => (g.phase === 'run' && g.sel?.startsWith('barracks-') && g.ledger?.sites[g.sel] ? g.sel : null);
 /** Every barracks there is, the one with the shortest line first. */
@@ -33,5 +35,9 @@ export const halls = (L: Ledger) => Object.keys(L.sites).filter(i => i.startsWit
 export const train = (kind: UnitKind) => { const g = G(), id = hallOf(g) ?? (g.ledger && halls(g.ledger)[0]); if (!id) return g.say('Build a barracks first'); if (order({ type: 'train', id, kind })) play('knock', 0.3); };
 /** Sends whoever is selected, or moves the flag of the selected barracks. Soldiers in formation go in formation. */
 export const march = (p: V3, drill?: Partial<Drill>) => { const ids = squadOf(G()), hall = hallOf(G()), [x, y, z] = p; if (ids.length ? marchInForm(ids, p, drill) || order({ type: 'move', ids, x, y, z }) : hall && order({ type: 'flag', id: hall, x, y, z })) { player.sent = { p, ok: null, text: '', at: performance.now() }; if (ids.length) answer(ids.length > 1 ? 'together' : 'go', ids[0]); } };
+/** Those among the selected who still have their barrel of powder. */
+export const kegs = (g: Pick<Game, 'phase' | 'sid' | 'rec' | 'sel' | 'squad'>): string[] => { const r = g.rec; return r ? squadOf(g).filter(i => { const b = i.startsWith('demolitionist') && r.bodies.find(b => b?.id === i); return b && loadAt(r, b.slot, player.cursor).laden; }) : []; };
+/** Sends them to blow somebody or something up. */
+export const blowUp = (id: string) => { const g = G(), ids = kegs(g); if (!ids.length || !order({ type: 'blast', ids, id })) return false; answer('go', ids[0]); g.say(`${ids.length > 1 ? `${ids.length} barrels` : 'The barrel'} for ${label(id)}`); return true; };
 // a soldier answers when picked, the whole group once when several are
 useGame.subscribe((s, p) => { if (s.sel === p.sel || !s.sel) return; const ids = squadOf(s); if (ids.includes(s.sel)) answer(ids.length > 1 ? 'ready' : 'yes', s.sel); });

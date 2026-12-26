@@ -10,7 +10,7 @@ import type { State } from './mountRig.ts';
 const { min, max, acos, floor } = Math, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), v = new T.Vector3();
 /** One thing he does: its code, how far along it is, seconds since it began, and which swing of the axes it is. */
-type Move = { code: number; p: number; since: number; turn: number };
+export type Move = { code: number; p: number; since: number; turn: number };
 /** What he does, what he did just before, how much of the new shows, and seconds since he was hurt and since he brought down something huge. */
 export type Does = { now: Move; was: Move; mix: number; hurt: number; proud: number };
 const move = (): Move => ({ code: 0, p: 0, since: 9, turn: 0 }), none = (): Does => ({ now: move(), was: move(), mix: 1, hurt: 9, proud: 9 });
@@ -44,7 +44,7 @@ export class VanguardRig extends Clips {
   readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0;
   sees(r: Recording | null | undefined, slot: number, tick: number) { if (r) doing(r, slot, tick, this.does); else Object.assign(this.does, none()); }
   /** One move at weight w. Walking, standing and falling are left to the last. */
-  private act(m: Move, w: number): boolean {
+  protected act(m: Move, w: number): boolean {
     const s = m.since; switch (m.code) {
       case REEL.aim: if (s > .8) return false; /* that is somebody at the winch of an engine */ this.add('Aim', m.p, w); return true;
       case REEL.fly: { const up = 1 - seg(s, .22, .5); this.add('Launch', s / .4, w * up); this.add('Swing', s / 1.2, w * (1 - up)); return true; }

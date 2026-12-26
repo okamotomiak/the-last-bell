@@ -31,11 +31,11 @@ const CLEAR = 5.2, WAIT = 10, SPEED = 11.5;
 const HUGE: ReadonlySet<string> = new Set(['troll', 'siegeGiant', 'golem', 'dornak', 'zombear', 'wyvern']);
 export const isHuge = (o: { type?: string }) => !!o.type && HUGE.has(o.type);
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const middle = (u: Person) => u.hh + u.r + .02;
+export const middle = (u: Person) => u.hh + u.r + .02;
 const begin = (us: Units, u: Person, step: string | null) => { u.mem.step = step; u.mem.from = us.sim.tick; };
-const face = (u: Person, x: number, z: number, most = .2) => { if (Math.hypot(x - u.x, z - u.z) > .05) u.yaw = wrap(u.yaw + clamp(wrap(Math.atan2(x - u.x, z - u.z) - u.yaw), -most, most)); };
+export const face = (u: Person, x: number, z: number, most = .2) => { if (Math.hypot(x - u.x, z - u.z) > .05) u.yaw = wrap(u.yaw + clamp(wrap(Math.atan2(x - u.x, z - u.z) - u.yaw), -most, most)); };
 /** Holds him where the cables have him. */
-function hang(u: Person, p: V3) {
+export function hang(u: Person, p: V3) {
   const rb = u.b.rb; rb.setTranslation({ x: p[0], y: p[1], z: p[2] }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true); rb.setRotation(qo(yawQ(u.yaw)), true);
   u.x = p[0]; u.y = p[1]; u.z = p[2]; u.vx = u.vz = 0;
 }
@@ -64,7 +64,7 @@ function open(us: Units, a: V3, c: V3, bulge: number, high: number) {
   let was = a; for (let i = 1; i <= 7; i++) { const p = arc(a, c, bulge, high, i / 7); if (!us.sim.shots.sees(was, p)) return false; was = p; } return true;
 }
 /** A way there: which side he swings out to and how high, or null. `turn` is the side that comes round behind it. */
-function route(us: Units, a: V3, c: V3, turn: number): [number, number] | null {
+export function route(us: Units, a: V3, c: V3, turn: number): [number, number] | null {
   const d = Math.hypot(c[0] - a[0], c[2] - a[2]), wide = clamp(d * .3, .4, 3.2);
   for (const [b, h] of [[wide * turn, 1.2], [-wide * turn, 1.2], [wide * turn * .4, 2.2], [-wide * turn * .4, 2.2], [0, 3.2]]) if (open(us, a, c, b, h)) return [b, h];
   return null;
@@ -94,13 +94,13 @@ function clearing(us: Units, u: Person, from: V3, o: Person | undefined): V3 | n
 }
 
 /** Off he goes, whoever or whatever did it. */
-function thrown(us: Units, u: Person, o: Person, how: string, fast = 3.6) {
+export function thrown(us: Units, u: Person, o: Person, how: string, fast = 3.6) {
   const m = u.mem, why = `${how} by ${us.name(o)}`; if (m.step === 'cling') unlatch(us, u, o, 'thrown'); m.latch = null; begin(us, u, null); m.steam = us.sim.tick + BOILER.full * HZ; if (m.ride) { land(us, u); m.high = us.feet(u); m.drop = us.sim.tick; }
   us.hurt(u, SWAT.harm, o.id, why, 'blow', undefined, [u.x - o.x, 0, u.z - o.z]); if (u.hp <= 0) return;
   us.topple(u, why, o.id); u.b.rb.setAngularDamping(3); m.flung = 1; const d = Math.hypot(u.x - o.x, u.z - o.z) || 1; u.b.rb.setLinvel({ x: (u.x - o.x) / d * fast, y: fast / 3, z: (u.z - o.z) / d * fast }, true);
 }
 /** Whether it swats him before he gets there. */
-function swatted(us: Units, u: Person, o: Person) {
+export function swatted(us: Units, u: Person, o: Person) {
   const facing = Math.cos(wrap(Math.atan2(u.x - o.x, u.z - o.z) - o.yaw)) > .3 && o.mem.job !== 'stagger' && o.mem.job !== 'torn' && o.mem.job !== 'crash';
   return us.sim.rand(us.sim.tick, u.i + 211) < (facing ? SWAT.front : SWAT.else);
 }
@@ -183,25 +183,26 @@ function touchdown(us: Units, u: Person) {
 }
 /** On his feet: the next jump, or out of the way until there is steam for it. */
 function idle(us: Units, u: Person): boolean {
-  const S = us.sim, t = S.tick, m = u.mem, ready = t >= Number(m.steam ?? 0); if (us.sim.tick < Number(m.stunned ?? 0) || u.cap > 0 || u.engine) return false;
+  const S = us.sim, t = S.tick, m = u.mem, ready = t >= Number(m.steam ?? 0), hunts = u.type === 'vanguard' /* a demolitionist has the same cables, but no axes to jump at anybody with */; if (us.sim.tick < Number(m.stunned ?? 0) || u.cap > 0 || u.engine) return false;
   if ((t + u.i) % 6 === 0 || m.job === 'clear') {
     if (ready) {
-      const to = stranded(us, u), f = m.hopx != null ? null : prey(us, u);
+      const to = stranded(us, u), f = m.hopx != null || !hunts ? null : prey(us, u);
       // one after the other, not both into the same place at once
       if (f && us.list.some(o => o !== u && o.type === 'vanguard' && o.mem.at === f.id && (o.mem.step === 'aim' || o.mem.step === 'fly' && t - Number(o.mem.from) < 20))) return false;
       if (f) { m.at = f.id; aim(us, u, weakness(us, f), `Taking aim at ${us.name(f)}`); return true; }
       if (to) { if (hop(us, u, to)) return true; m.steam = t + HZ; if (m.hopx != null && (m.tries = Number(m.tries ?? 0) + 1) > 4) { m.hopx = null; u.home = [u.x, us.feet(u), u.z]; S.emit('noway', u.id, 'The cables do not reach there', to); } }
-    } else if (!us.perched(u) && u.side === 'home') {
+    }
+    if (!(ready && hunts) && !us.perched(u) && u.side === 'home') {
       const big = us.list.filter(o => o.side !== u.side && isHuge(o) && able(o) && !o.mem.ride && o.state !== 'retreat' && far(o, u) < WAIT && Math.abs(us.feet(o) - us.feet(u)) < 2).sort((a, b) => far(a, u) - far(b, u))[0];
       if (big && !us.foe(u, 1.35, o => !isHuge(o))) {
         const near = far(big, u) < CLEAR; if (near && (m.job !== 'clear' || t >= Number(m.pick ?? 0))) { const at = away(us, u, big); if (!at) return false; m.pick = t + 40; us.go(u, { x: at[0], z: at[1], r: .4, why: 'Getting clear' }, {}); }
         if (!near && (u.goal ? Math.hypot(u.goal.x - u.x, u.goal.z - u.z) < .5 : m.job !== 'clear')) { us.go(u, null); us.root(u, 7); }
-        m.job = 'clear'; u.face = u.goal ? null : us.at(big); us.note(u, 'fight', `Keeping clear of ${us.name(big)} until there is steam`); return true;
+        m.job = 'clear'; u.face = u.goal ? null : us.at(big); us.note(u, 'fight', `Keeping clear of ${us.name(big)}${hunts ? ' until there is steam' : ''}`); return true;
       }
       if (m.job === 'clear') { m.job = ''; us.go(u, null); }
     }
   }
-  return m.job === 'clear' && !ready;
+  return m.job === 'clear' && !(ready && hunts);
 }
 function away(us: Units, u: Person, o: Person): [number, number] | null {
   const n = us.sim.nav, mine = us.war.at(u); let best = Infinity, out: [number, number] | null = null;

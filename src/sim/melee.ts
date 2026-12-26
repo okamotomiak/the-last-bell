@@ -2,11 +2,12 @@
 import { weary } from './wind.ts';
 import { isBlade, label } from './model.ts';
 import { ANIM } from './tune.ts';
+import { AFTER } from './demolition.ts';
 import { able, type Person, type Units } from './units.ts';
 
 export function strike(us: Units, u: Person, f: Person) {
   const S = us.sim, g = isBlade(u.type), big = u.type === 'knight'; u.face = [f.x, f.y, f.z];
-  us.swing(u, g ? (big ? 50 : 56) : 84, ANIM.strike, () => { const n = (u.mem.blows = ((u.mem.blows as number) ?? 0) + 1), hit = S.rand(S.tick, u.i + 50) < (g ? 0.66 : 0.3) * us.combat(u).hit; if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut'); if (f.state !== 'down') us.push(f, [f.x - u.x, 0, f.z - u.z], g ? (n % 4 === 0 ? 3.4 : 1.5) : 0.6, u.id); }, f);
+  us.swing(u, g ? (big ? 50 : 56) : 84, ANIM.strike, () => { const n = (u.mem.blows = ((u.mem.blows as number) ?? 0) + 1), hit = S.rand(S.tick, u.i + 50) < (g ? 0.66 : 0.3) * (u.type === 'demolitionist' ? AFTER.hits : 1) * us.combat(u).hit; if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut'); if (f.state !== 'down') us.push(f, [f.x - u.x, 0, f.z - u.z], g ? (n % 4 === 0 ? 3.4 : 1.5) : 0.6, u.id); }, f);
 }
 
 export function raiderStrike(us: Units, u: Person, f: Person) {

@@ -1,6 +1,7 @@
 import { ENGINE_LIMIT, joining } from './armies.ts';
 // The Long Siege while it runs: stores, villagers, buildings, ideas and the waves that never stop.
 // It also keeps a long run light, by carting rubble away and by starting a fresh recording now and then.
+import { rearm } from './demolition.ts';
 import { captureTraps, assessTraps, selectRigs, resetPieces, resetTotal, type Pattern, type ResetBill } from './trapRestoration.ts';
 import { canLift, cordIssue,pruneCords } from './fittings.ts';
 import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
@@ -713,7 +714,7 @@ export class Realm {
     });
     s.castle = { pieces, ties };
     const fresh = joining(s.army ?? 'classic', w.n, true);
-    S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}${fresh && '. ' + fresh}`, [0, 0, S.s.entry.z0], { power: size });
+    rearm(S.units); S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}${fresh && '. ' + fresh}`, [0, 0, S.s.entry.z0], { power: size });
   }
   private get pendingRaiders() { return this.queue.length + (this.s.zombieReserve ?? 0); }
   private admit() {
