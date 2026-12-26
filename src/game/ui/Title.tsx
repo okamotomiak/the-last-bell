@@ -84,7 +84,7 @@ function SurvivalMenu() {
   const { bests, begin, open } = usePick('bests', 'begin', 'open'), [old, setOld] = useState<SurvivalState | null>(null), [ask, setAsk] = useState<Difficulty | null>(null);
   useEffect(() => { void load<SurvivalState>('survival').then(s => setOld(s?.wave && !s.over ? s : null)); }, []);
   return (
-    <Page title="Survival" note="Your castle keeps its scars. Earn credits, mend what broke, and hold ten waves.">
+    <Page title="Survival" note="Your castle keeps its scars. Earn credits, mend what broke, and hold fifteen waves.">
       {old && <button type="button" className="go wide" onClick={() => void open('survival')}>Continue {armyName[old.army ?? 'classic']} at wave {old.wave}<small>{groundOf(old.map).name}, {old.merciless ? 'No mercy, ' : ''}{LEVELS.find(l => l[0] === old.difficulty)?.[1]}, {Math.floor(old.credits)} credits</small></button>}
       <MapPicker map={map} choose={v => { setMap(v); setAsk(null); }} />
       <ArmyPicker army={army} choose={v => { setArmy(v); setAsk(null); }} />

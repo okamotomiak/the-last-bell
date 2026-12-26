@@ -61,13 +61,15 @@ export function waveBudget(n: number, level: Level, village: boolean) {
   return Math.max(n >= 3 ? 35 : 15, Math.round(base * scale));
 }
 
+/** Holding this wave wins Survival. After it the raids never stop. */
+export const LAST_WAVE = 15;
+
 /** The wave each of them first comes in, in Survival and in the Long Siege. From then on the commander may choose them.
- *  Footmen come alone first. After that a wave brings at most one new kind of fighter, and one new engine or beast beside it. Only the captain comes on top.
- *  Survival has met everybody by its tenth wave. The Long Siege has no end, so it takes longer. */
+ *  Footmen come alone first. After that a wave brings at most one new kind of fighter, and one new engine or beast beside it. Both have met everybody by wave 14. Survival ends with the finale one wave later. */
 export const ARRIVES: Record<'classic' | 'fantasy', Partial<Record<RaiderType | Machine, readonly [survival: number, long: number]>>> = {
-  classic: { footman: [1, 1], shield: [2, 4], catapult: [2, 7], axeman: [3, 2], torch: [Infinity, 3], ladder: [4, 6], ballista: [4, 11], bowman: [5, 5], ram: [5, 10], captain: [6, 8], sapper: [6, 10],
-    stealthGrappler: [7, 11], trebuchet: [7, 13], mountedArcher: [8, 12], tower: [8, 14], dornak: [9, 9], batSwarm: [10, 7] },
-  fantasy: { footman: [1, 1], orc: [2, 2], warg: [2, 3], bowman: [3, 4], shield: [4, 5], troll: [4, 6], powderGoblin: [5, 7], golem: [6, 8], harpy: [7, 9], necromancer: [8, 10], siegeGiant: [9, 12], wyvern: [10, 14] },
+  classic: { footman: [1, 1], shield: [2, 4], catapult: [2, 7], axeman: [3, 2], torch: [Infinity, 3], ladder: [4, 6], bowman: [5, 5], ballista: [5, 11], ram: [6, 10], captain: [7, 8], sapper: [8, 10],
+    dornak: [9, 9], trebuchet: [10, 13], stealthGrappler: [11, 11], mountedArcher: [12, 12], batSwarm: [13, 7], tower: [14, 14] },
+  fantasy: { footman: [1, 1], orc: [2, 2], warg: [3, 3], bowman: [4, 4], shield: [5, 5], troll: [6, 6], powderGoblin: [7, 7], harpy: [8, 9], golem: [9, 8], necromancer: [10, 10], siegeGiant: [12, 12], wyvern: [14, 14] },
 };
 export const arrives = (army: 'classic' | 'fantasy', k: RaiderType | Machine, village: boolean) => ARRIVES[army][k]?.[Number(village)] ?? Infinity;
 /** Who comes for the first time in wave `n`. */
@@ -162,8 +164,8 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Leve
   const here = (k: RaiderType) => n >= arrives('fantasy', k, village);
   const trolls = !here('troll') ? 0 : Math.min(10, 1 + Math.floor(n / 6)), led = !!(intel || castle), milestone = n % 10 === 0 && n >= 60;
   const elite = Math.min(5, Math.floor(n / 12)), ranks = { footman: 10 - elite, ...(here('warg') && { warg: 6 }), ...(here('orc') && { orc: 5 + elite }), ...(here('bowman') && { bowman: 5 }), ...(here('shield') && { shield: 4 }) };
-  const { special, debut } = specialists('fantasy', n, village);
-  const orders = { n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, special: trolls > 1 ? [...special, ['troll', trolls] as [RaiderType, number]] : special,
+  const { special, debut } = specialists('fantasy', n, village), finale = !village && n === LAST_WAVE;
+  const orders = { finale, n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, special: trolls > 1 ? [...special, ['troll', trolls] as [RaiderType, number]] : special,
     debut: [...debut, ...newcomers('fantasy', n, village).filter(k => Object.hasOwn(ranks, k))] as RaiderType[] };
   // Whoever trusts only two kinds of fighter brings no escort and no giants, except the first golem.
   if (led && !milestone && n !== arrives('fantasy', 'golem', village) && committed(orders)) { muster(raid, orders); return raid.people; }
@@ -178,6 +180,7 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Leve
     Math.round(20 * might * (surge ? 1 : .55) * (level === 'easy' ? .75 : 1)));
   raid.recruit('golem', golems);
   if (trolls) raid.recruit('troll');
+  if (finale) for (const type of ['siegeGiant', 'wyvern'] as const) raid.recruit(type);
   // A supporting rank takes priority over a second troll in a small raid.
   for (const type of ['bowman', 'shield'] as const) if (here(type)) raid.recruit(type);
   if (!led && !debut.length) raid.recruit('troll', trolls - 1); // else whoever is new gets the money first

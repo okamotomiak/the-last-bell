@@ -18,9 +18,9 @@ const total = (wave: number, c: Castle, k: string, m = false, army: Army = 'clas
 
 test('the commander answers the castle its scouts saw', () => {
   for (const [k, yes, no] of [['axeman', stone, field], ['ladder', timber, stone], ['sapper', stone, field], ['shield', archers, field], ['bowman', field, archers], ['footman', field, stone], ['stealthGrappler', stone, field], ['ram', stone, field]] as const)
-    assert.ok(total(14, yes, k) > total(14, no, k), `${k}: ${total(14, yes, k)} against ${total(14, no, k)}`);
-  assert.ok(total(14, { ...timber, engines: 4 }, 'wyvern', true, 'fantasy') > total(14, field, 'wyvern', true, 'fantasy'));
-  assert.ok(total(14, field, 'bowman', true) > total(14, field, 'bowman'), 'no mercy goes further');
+    assert.ok(total(17, yes, k) > total(17, no, k), `${k}: ${total(17, yes, k)} against ${total(17, no, k)}`);
+  assert.ok(total(17, { ...timber, engines: 4 }, 'wyvern', true, 'fantasy') > total(17, field, 'wyvern', true, 'fantasy'));
+  assert.ok(total(17, field, 'bowman', true) > total(17, field, 'bowman'), 'no mercy goes further');
 });
 test('no commander gets a coin more than the wave allows, and everybody still comes in their turn', () => {
   for (const c of [timber, stone, field, archers, traps]) for (const m of [false, true]) for (let n = 2; n < 40; n++) {
@@ -31,8 +31,8 @@ test('no commander gets a coin more than the wave allows, and everybody still co
     assert.ok(owed <= waveBudget(n, 'normal', true), `village wave ${n} pays ${owed}`);
   }
   for (const c of [timber, stone, field]) {
-    for (const [n, k] of [[3, 'axeman'], [4, 'ladder'], [5, 'bowman'], [6, 'captain'], [6, 'sapper'], [7, 'stealthGrappler']] as const) { assert.ok(raid(3, n, c, true).people[k], `${k} in wave ${n}`); assert.ok(!raid(3, n - 1, c, true).people[k]); }
-    for (const [n, k] of [[2, 'catapult'], [5, 'ram'], [7, 'trebuchet'], [8, 'tower']] as const) assert.ok(raid(3, n, c).engines.includes(k), `${k} in wave ${n}`);
+    for (const [n, k] of [[3, 'axeman'], [4, 'ladder'], [5, 'bowman'], [7, 'captain'], [8, 'sapper'], [11, 'stealthGrappler'], [12, 'mountedArcher'], [13, 'batSwarm']] as const) { assert.ok(raid(3, n, c, true).people[k], `${k} in wave ${n}`); assert.ok(!raid(3, n - 1, c, true).people[k]); }
+    for (const [n, k] of [[2, 'catapult'], [5, 'ballista'], [6, 'ram'], [10, 'trebuchet'], [14, 'tower']] as const) assert.ok(raid(3, n, c).engines.includes(k), `${k} in wave ${n}`);
   }
 });
 test('scouts count what stands, tell a trap from a wall, and a save keeps it', () => {
@@ -65,7 +65,7 @@ test('one commander in a while puts nearly all the money on two kinds that suit 
   };
   const duoIn = (army: 'classic' | 'fantasy', p: Record<string, number>) => { const cost = (k: string) => (p[k] ?? 0) * TROOP_COST[k as 'footman'], all = Object.keys(p).reduce((s, k) => s + cost(k), 0); return DUOS[army].find(d => p[d.a] && p[d.b] && cost(d.a) + cost(d.b) > .7 * all); };
   let met = 0;
-  for (const army of ['classic', 'fantasy'] as const) for (let seed = 1; seed < 60; seed++) for (const n of [10, 13, 17, 24]) if (led(seed, army, n)) for (const c of [timber, stone, field, archers, traps]) {
+  for (const army of ['classic', 'fantasy'] as const) for (let seed = 1; seed < 60; seed++) for (const n of [11, 13, 17, 24]) if (led(seed, army, n)) for (const c of [timber, stone, field, archers, traps]) {
     const { people, engines } = come(seed, army, n, c), paid = Object.entries(people).reduce((s, [k, x]) => s + x * TROOP_COST[k as 'footman'], 0) + engines.reduce((s, k) => s + engineCost(k, false), 0), duo = duoIn(army, people); met++;
     assert.ok(duo, `${army} wave ${n}: ${JSON.stringify(people)}`); assert.ok(paid <= waveBudget(n, 'normal', false)); assert.ok(!people.dornak && !people.golem && (people.footman || people.wyvern)); if (army === 'classic') assert.ok(people.captain);
     const other = duoIn(army, come(seed, army, n, c, { sent: { kinds: [duo.a, duo.b], harm: POOR / 2 } }).people), same = duoIn(army, come(seed, army, n, c, { sent: { kinds: [duo.a, duo.b], harm: POOR * 2 } }).people);

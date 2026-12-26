@@ -23,10 +23,10 @@ test('footmen come alone first, and then never more than one new fighter with on
   for (const army of ['classic', 'fantasy'] as const) for (const long of [false, true]) {
     assert.deepEqual(newcomers(army, 1, long), ['footman']);
     for (let n = 2; n <= 14; n++) {
-      const fresh = newcomers(army, n, long).filter(k => k !== 'captain');
+      const fresh = newcomers(army, n, long).filter(k => k !== 'captain' || !long);
       assert.ok(fresh.filter(k => !ENGINE.has(k) && !BEAST.has(k)).length <= 1, `${army} ${n}: ${fresh}`);
       assert.ok(fresh.filter(k => ENGINE.has(k) || BEAST.has(k)).length <= 1, `${army} ${n}: ${fresh}`);
-      if (!long && n <= 10) assert.ok(fresh.length, `nobody new in ${army} wave ${n}`);
+      if (army === 'classic' && !long) assert.ok(fresh.length, `nobody new in ${army} wave ${n}`);
     }
   }
 });
@@ -40,14 +40,14 @@ test('nobody comes before their wave, whoever leads, and everybody new is there 
 });
 
 test('a commander in Survival can choose any rank met so far', () => {
-  const seen = new Set<string>(); // the sixth wave as written has no axemen
-  for (let seed = 1; seed < 30; seed++) for (const k of come('classic', 6, false, 'normal', seed, 1)) seen.add(k);
+  const seen = new Set<string>(); // the seventh wave as written has no axemen
+  for (let seed = 1; seed < 30; seed++) for (const k of come('classic', 8, false, 'normal', seed, 1)) seen.add(k);
   for (const k of ['footman', 'shield', 'axeman', 'ladder', 'bowman', 'captain', 'sapper']) assert.ok(seen.has(k), k);
 });
 
 test('the player is told who is new', () => {
   assert.equal(joining('classic', 1, false), ''); assert.equal(joining('classic', 2, false), 'New among them: shield bearers and catapults');
   assert.equal(joining('zombies', 4, true), 'New among them: zombie bears'); assert.equal(joining('zombies', 5, true), '');
-  assert.equal(preview({ ...newSurvival('normal', 1, 'fantasy'), wave: 4 }).joining, 'New among them: shield bearers and trolls');
+  assert.equal(preview({ ...newSurvival('normal', 1, 'fantasy'), wave: 6 }).joining, 'New among them: trolls');
   for (const army of ['classic', 'fantasy'] as const) for (const k of Object.keys(ARRIVES[army])) for (const long of [false, true]) { const n = arrives(army, k as 'footman', long); if (n > 1 && n < 99) assert.match(joining(army, n, long), /^New among them: \w/); }
 });

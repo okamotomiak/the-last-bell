@@ -18,7 +18,7 @@ It plays with a mouse and keyboard, or by touch on tablets and phones held sidew
 |---|---|
 | Campaign | Act I follows the column from Kingsbell to the Greywater through four defenses and an optional stop at Hearth Abbey |
 | Challenges | Twelve yards, each with one new idea, then two great castles that are already built |
-| Survival | One castle on one of nine maps, ten waves, then endless. Easy, Normal and Hard |
+| Survival | One castle on one of nine maps, fifteen waves, then endless. Easy, Normal and Hard |
 | The Long Siege | Run a village while waves never stop. Villagers make the wood, stone and food, a workshop unlocks ideas, and it saves itself |
 | Sandbox | Everything unlocked, and you set the siege |
 | Simulator | Change gravity, materials and the crowd, then compare two runs |

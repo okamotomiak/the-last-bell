@@ -99,24 +99,26 @@ They look for raiders themselves and charge over and over (`CHARGE`). `mem.leg` 
 `tests/relief-castle.lab.ts` plays the same hard waves against four castles with one horn.
 
 ### Who comes when (`ARRIVES` in `armies.ts`)
-Raiders are met one step at a time. Footmen come alone first; after that a wave brings at most one new kind of fighter and one new engine or beast beside it, and only the captain comes on top. One table holds the first wave of everybody for Survival and the Long Siege, and nothing else decides it: standard waves, the endless mix, specialists and commanders all read it.
+Raiders are met one step at a time. Footmen come alone first; after that a wave brings at most one new kind of fighter and one new engine or beast beside it. One table holds the first wave of everybody for Survival and the Long Siege, and nothing else decides it: standard waves, the endless mix, specialists and commanders all read it.
 
 | Wave | Classic, Survival | Classic, Long Siege | Fantasy, Survival | Fantasy, Long Siege |
 |---|---|---|---|---|
 | 1 | footmen | footmen | footmen | footmen |
-| 2 | shield bearers, catapult | axemen | orcs, wargs | orcs |
-| 3 | axemen | torchbearers | bowmen | wargs |
-| 4 | ladder carriers, ballista | shield bearers | shield bearers, troll | bowmen |
-| 5 | bowmen, ram | bowmen | powder goblins | shield bearers |
-| 6 | captain, sappers | ladder carriers | golem | trolls |
-| 7 | grapplers, trebuchet | bats, catapult | harpies | powder goblins |
-| 8 | mounted archers, siege tower | captain | necromancer | golem |
-| 9 | Dornak | Dornak | siege giant | harpies |
-| 10 | bats | sappers, ram | wyvern | necromancer |
-| 11 | | grapplers, ballista | | |
-| 12 | | mounted archers | | siege giant |
-| 13 | | trebuchet | | |
-| 14 | | siege tower | | wyvern |
+| 2 | shield bearers, catapult | axemen | orcs | orcs |
+| 3 | axemen | torchbearers | wargs | wargs |
+| 4 | ladder carriers | shield bearers | bowmen | bowmen |
+| 5 | bowmen, ballista | bowmen | shield bearers | shield bearers |
+| 6 | ram | ladder carriers | trolls | trolls |
+| 7 | captain | bats, catapult | powder goblins | powder goblins |
+| 8 | sappers | captain | harpies | golem |
+| 9 | Dornak | Dornak | golem | harpies |
+| 10 | trebuchet | sappers, ram | necromancer | necromancer |
+| 11 | grapplers | grapplers, ballista | | |
+| 12 | mounted archers | mounted archers | siege giant | siege giant |
+| 13 | bats | trebuchet | | |
+| 14 | siege tower | siege tower | wyvern | wyvern |
+
+Wave 15 is the finale of Survival: nobody new, everything at once. The two towers, the ram and both trebuchets (or the golem, a siege giant and a wyvern) always come, and no commander settles for two kinds of fighter there.
 
 Whoever is new always comes on their wave, whoever leads and however poor the raid (`newcomers`), and the player is told (`joining`). From then on the commander may choose them. In Survival that means every rank met so far, not only those the wave is written with. Zombies stay as they were: walkers, and bears from wave four.
 
@@ -146,7 +148,7 @@ Terrain holes with water 0.35 m below ground. Logs float, stones sink. People wh
 ## Modes
 - **2 great castles** already built at full size: place only traps and soldiers.
 - **12 challenges**, each teaching one idea, each with a tested three star answer and a starter that loses.
-- **Survival**: 10 waves with a trebuchet and tower finale, then endless. Nine grounds to choose from (src/sim/survivalMaps.ts), each with its own best score. Easy, Normal, Hard. Damage stays. Between waves: earn credits, clear rubble for half price, repair, rebuild, no timer.
+- **Survival**: 15 waves (`LAST_WAVE`) with a trebuchet and tower finale, then endless. Nine grounds to choose from (src/sim/survivalMaps.ts), each with its own best score. Easy, Normal, Hard. Damage stays. Between waves: earn credits, clear rubble for half price, repair, rebuild, no timer.
 - **The Long Siege**: one village, time runs unless paused, waves on a timer that grow without end. Only buildings with villagers in them bring in wood, stone and food; kills and enemy wrecks pay nothing. Goods are carried by hand to the nearest stockpile or storehouse and count only once they arrive; what you own is spread over those piles, so a burnt pile loses its share and a raider can run off with an armful. A short walk is a better yield. Houses make room for people, food brings them, soldiers are ordered at a barracks: a villager walks in, puts on gear and comes out as a soldier who walks to the barracks flag. A workshop unlocks ideas one at a time. Raiders burn and wreck. About 30 minutes before it gets really hard on Normal. Saved every ten seconds with raiders, engine crews and the bell as they stood.
 - **Sandbox**: everything unlocked, siege set by the player.
 - **Simulator**: sliders for gravity, material strength, friction, crowd traits, wind, rain, fire, with A/B run comparison.

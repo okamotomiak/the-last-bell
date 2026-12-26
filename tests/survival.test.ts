@@ -70,28 +70,32 @@ for (const difficulty of ['easy', 'normal', 'hard'] as const) {
   });
 }
 
-test('the first ten waves introduce the promised threats and the endless mix depends on the seed', () => {
+test('the first fifteen waves introduce the promised threats, end in the finale, and the endless mix depends on the seed', () => {
   const wave = (wave: number) => survivalScenario({ ...start, wave });
   const types = (n: number) => wave(n).engines!.map(e => e.type).sort();
   assert.deepEqual(wave(1).groups.map(g => g.type), ['footman']);
   assert.deepEqual(types(1), []);
   assert.deepEqual(types(2), ['catapult']);
-  for (const [i, type] of ['shield', 'axeman', 'ladder', 'bowman', 'captain'].entries()) assert.ok(wave(i + 2).groups.some(g => g.type === type));
-  assert.ok(types(5).includes('ram') && !wave(5).groups.some(g => g.type === 'captain'));
-  assert.ok(types(6).includes('ballista'));
-  assert.ok(wave(7).weather!.rain && wave(7).weather!.sky === 'night' && types(7).includes('trebuchet'));
-  assert.ok(types(8).includes('tower'));
-  assert.deepEqual(types(9), ['catapult', 'catapult', 'trebuchet'], 'the second trebuchet stays home to pay for the Dornak');
+  for (const [i, type] of ['shield', 'axeman', 'ladder', 'bowman'].entries()) assert.ok(wave(i + 2).groups.some(g => g.type === type));
+  assert.ok(types(5).includes('ballista') && types(6).includes('ram'));
+  assert.ok(wave(7).groups.some(g => g.type === 'captain') && !wave(6).groups.some(g => g.type === 'captain'));
+  assert.ok(wave(8).weather!.rain && wave(8).weather!.sky === 'night');
+  assert.ok(types(10).includes('trebuchet') && types(14).includes('tower') && !types(13).includes('tower'));
   assert.equal(wave(9).groups.find(g => g.type === 'dornak')?.count, 1);
-  assert.ok(!wave(9).weather!.rain && Math.hypot(...wave(9).weather!.wind) > 4);
-  assert.deepEqual(types(10), ['ram', 'tower', 'tower', 'trebuchet', 'trebuchet']);
-  assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'batSwarm', 'bowman', 'captain', 'footman', 'ladder', 'sapper', 'shield', 'stealthGrappler']);
+  assert.ok(!wave(12).weather!.rain && Math.hypot(...wave(12).weather!.wind) > 4);
+  assert.deepEqual(types(15), ['ram', 'tower', 'tower', 'trebuchet', 'trebuchet']);
+  const castle = { wood: 20, stone: 10, high: 3, gates: 1, traps: 3, bows: 5, blades: 3, engines: 1, crowd: 3 };
+  for (let seed = 1; seed < 40; seed++) for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+    const last = (army: 'classic' | 'fantasy') => survivalScenario({ ...newSurvival(difficulty, seed, army), wave: 15, scouted: castle, intel: { returns: {}, best: 'footman', threat: 'arrows', side: 'left', waves: 14, n: 1 + seed % 3 } });
+    assert.deepEqual(last('classic').engines!.map(e => e.type).sort(), ['ram', 'tower', 'tower', ...(difficulty === 'easy' ? [] : ['trebuchet']), 'trebuchet'], 'whoever leads the finale brings the engines');
+    for (const k of ['golem', 'siegeGiant', 'wyvern']) assert.ok(last('fantasy').groups.some(g => g.type === k), `${k} in the finale, seed ${seed}`);
+  }
   const hard = survivalScenario({ ...start, difficulty: 'hard', wave: 2 });
   assert.equal(hard.engines![0].hp, wave(2).engines![0].hp!);
   assert.equal(count(hard), 14); // 102 points, including the crewed catapult
   assert.equal(count(survivalScenario({ ...start, difficulty: 'easy' })), 8, '32 Easy opening points buy eight footmen');
-  assert.notDeepEqual(wave(11).groups, survivalScenario({ ...newSurvival('normal', 2), wave: 11 }).groups);
-  for (let n = 11; n < 200; n++) checkWave(wave(n));
+  assert.notDeepEqual(wave(16).groups, survivalScenario({ ...newSurvival('normal', 2), wave: 16 }).groups);
+  for (let n = 16; n < 200; n++) checkWave(wave(n));
 });
 
 function purchased(s: SurvivalState, bp: Blueprint) {
@@ -191,13 +195,18 @@ test('earnings count raiders and enemy engines once, the finale allows endless p
     event('release', 'frame-beam-1')]);
   assert.equal(s.history[1].earned, Math.round(1.4 * (58 + 10 + 4 + 10)));
   assert.equal(s.score, 200 + 10 + 40);
-  for (let n = 3; n <= 10; n++) {
+  for (let n = 3; n <= 15; n++) {
     assert.equal(s.won, false);
+    assert.deepEqual(parseSurvival(JSON.stringify(s)).wave, n);
     s = clear(s);
   }
-  assert.ok(s.won && !s.over && s.wave === 11);
+  assert.ok(s.won && !s.over && s.wave === 16);
   s = clear(s);
-  assert.ok(s.won && !s.over && s.wave === 12);
+  assert.ok(s.won && !s.over && s.wave === 17);
+  // Ten waves used to win. Such a siege is still won, and one won too early is not a save.
+  const old = (wave: number) => JSON.stringify({ ...s, wave, stones: 60, history: s.history.slice(0, wave - 1) });
+  for (const n of [11, 13, 15]) { const back = parseSurvival(old(n)); assert.ok(back.won && !clear(back).over && clear(back).won); }
+  assert.throws(() => parseSurvival(old(10)));
   const lost = applyResult({ ...s, best: s.score + 100 }, { won: false, reason: 'The bell fell', tick: tickOf(13), events: [], survey: empty });
   assert.ok(lost.over && lost.won);
   assert.equal(lost.best, s.score + 100);
