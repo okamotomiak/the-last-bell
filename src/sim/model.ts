@@ -7,7 +7,7 @@ import { add, dot, mul, pieceQ, rot, sub } from './math.ts';
 import { spikeCost, spikeError } from './spikes.ts';
 
 export type Kind =
-  | 'post' | 'beam' | 'brace' | 'plank' | 'merlon' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge' | 'steps' | 'stairs'
+  | 'post' | 'beam' | 'brace' | 'plank' | 'merlon' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge' | 'steps' | 'stairs' | 'roof'
   | 'ballista' | 'mangonel' | 'volley' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll' | 'sand' | 'moat'
   | BuildingKind;
 /** Buildings of the Long Siege. Villagers work in them. */
@@ -47,7 +47,11 @@ export interface Piece {
   rim?: [number, number, number, number];
   /** Iron spikes, a bit for each face: -x, +x, -y, +y, -z and +z in its own frame. */
   spikes?: number;
-  cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
+  /** Roofs only: whole metres along the ridge and across it. Omitted on the standard size. */
+  span?: [number, number];
+  /** A roof covered with slates in place of wet hides. */
+  slate?: true;
+  cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; /** a deck held to the stones under it with iron pegs, as the floor of a hoarding is */ pegged?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
   mode: 'cord' | 'lever' | 'wire' | 'plate' | 'weak';
@@ -214,6 +218,7 @@ export const SPEC: Record<Kind, Spec> = {
   bridge: { size: [2.4, 0.2, 3], cost: 18, name: 'Drawbridge', pitch: 2.42, mat: 'wood', shape: 'bridge', blurb: 'Crosses a moat. Raise it on your order.' },
   steps: { size: [1.2, 1.2, 1.2], cost: 5, name: 'Short stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Up to a low wall, 0.8 to 1.6 m. Raiders can use them too.' },
   stairs: { size: [1.2, 2.4, 2.4], cost: 9, name: 'Stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Fit themselves to the wall or deck they are aimed at, 0.8 to 4 m, or take as many steps as you set. Raiders can use them too.' },
+  roof: { size: [2, 0.7, 2], cost: 8, name: 'Roof', pitch: 2.02, mat: 'wood', shape: 'board', blurb: 'Keeps arrows and flying raiders off whoever stands under it. Heavy stones break it. Nobody can walk on it.', mass: 140 }, // boards and rafters, not a solid block
   ballista: { size: [0.9, 0.9, 1.3], cost: 30, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
   mangonel: { size: [1.1, 0.9, 1.6], cost: 39, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
   volley: { size: [1.9, 1.3, 2.3], cost: 54, name: 'Volley cart', pitch: 2.4, mat: 'engine', shape: 'engine', blurb: 'Ten crossbows that go off together. A volley knocks people down and stops a charge. Very slow to wind again.' },
@@ -349,7 +354,20 @@ export const tilted = (p: Pick<Piece, 'pitch' | 'roll'>) => !!(p.pitch || p.roll
 export { pieceQ };
 /** Stairs come in any number of 0.4 m steps. */
 export const RISE = { min: 2, max: 10, step: 0.4 } as const;
-type Sizing = Pick<Piece, 'cut' | 'sawn' | 'round' | 'rim' | 'cargo' | 'kind' | 'rise' | 'tree' | 'sling' | 'postHeight'>;
+/** Roofs, in whole metres: along the ridge and across it. */
+export const ROOF = { wide: 4, deep: 3, /** what slates weigh and cost beside wet hides */ slate: 2, /** room for the tallest helmet under one */ clear: 2.1, /** its upright edge along the eaves */ eave: 0.12 } as const;
+export const roofRise = (deep: number) => +(0.3 + 0.2 * deep).toFixed(2);
+export const spanOf = (p: Pick<Piece, 'span'>): [number, number] => p.span ?? [SPEC.roof.size[0], SPEC.roof.size[2]];
+/** The fields of a roof of this size and covering, none for the standard one. */
+export const roofing = (wide: number, deep: number, slate?: boolean): Pick<Piece, 'span' | 'slate'> => ({ ...((wide !== SPEC.roof.size[0] || deep !== SPEC.roof.size[2]) && { span: [wide, deep] as [number, number] }), ...(slate && { slate: true as const }) });
+export function roofError(p: Pick<Piece, 'kind' | 'span' | 'slate'>) {
+  if (p.span === undefined && p.slate === undefined) return null;
+  const s = p.span, fits = (n: number, most: number) => Number.isInteger(n) && n >= 1 && n <= most;
+  return p.kind === 'roof' && (p.slate === undefined || p.slate === true) && (s === undefined || (Array.isArray(s) && s.length === 2 && fits(s[0], ROOF.wide) && fits(s[1], ROOF.deep))) ? null : 'Invalid roof';
+}
+/** The corners of a roof in its own frame: flat below, so that it lies steady on posts, and a ridge along x that stones roll off. */
+export const gable = ([w, h, d]: V3): V3[] => [-w / 2, w / 2].flatMap(x => [[x, -h / 2, -d / 2], [x, -h / 2, d / 2], [x, ROOF.eave - h / 2, -d / 2], [x, ROOF.eave - h / 2, d / 2], [x, h / 2, 0]] as V3[]);
+type Sizing = Pick<Piece, 'span' | 'slate' | 'cut' | 'sawn' | 'round' | 'rim' | 'cargo' | 'kind' | 'rise' | 'tree' | 'sling' | 'postHeight'>;
 export const cutKinds = ['post','beam','brace','plank','merlon','stone','block'] as const;
 export function cutError(p: Sizing) {
   if (p.sawn !== undefined && (p.sawn !== true || p.kind !== 'beam' || !p.cut)) return 'Invalid beam shape';
@@ -426,11 +444,13 @@ const rimShare = (p: Sizing) => p.rim ? rimBoxes(sizeOf(p), p.rim).reduce((n, b)
 export const riseShare = (p: Sizing) => rimShare(p) + (
   p.cut ? volumeShare(p) : p.tree ? 2 : p.sling && p.kind === 'beam' ? 3 :
   p.kind === 'post' && p.postHeight ? postShare(p.postHeight) :
-  p.kind === 'stairs' && p.rise ? p.rise / 6 : 1);
+  p.kind === 'stairs' && p.rise ? p.rise / 6 :
+  p.kind === 'roof' ? spanOf(p)[0] * spanOf(p)[1] / 4 * (p.slate ? ROOF.slate : 1) : 1);
 export const sizeOf = (p: Sizing): V3 =>
   p.cut ?? (p.cargo ? [.54, .54, .54] : p.tree ? [.46, 4.8, .46] : p.sling && p.kind === 'beam' ? [3.2, .62, .62] :
   p.kind === 'post' && p.postHeight ? [SPEC.post.size[0], p.postHeight, SPEC.post.size[2]] :
-  p.kind === 'stairs' && p.rise ? [1.2, p.rise * RISE.step, p.rise * RISE.step] : SPEC[p.kind].size);
+  p.kind === 'stairs' && p.rise ? [1.2, p.rise * RISE.step, p.rise * RISE.step] :
+  p.kind === 'roof' && p.span ? [p.span[0], roofRise(p.span[1]), p.span[1]] : SPEC[p.kind].size);
 export function obb(p: Sizing & Pick<Piece, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll'>): OBB {
   const s = sizeOf(p), q: Q4 = p.round ? [0, 0, 0, 1] : pieceQ(p); // a ball is as tall whichever way it is turned
   return { c: [p.x, p.y, p.z], h: [s[0] / 2, s[1] / 2, s[2] / 2], ax: [rot(q, WORLD[0]), rot(q, WORLD[1]), rot(q, WORLD[2])] };
@@ -500,13 +520,13 @@ const flat = (o: OBB): OBB => {
   const h = aabbHalf(o);
   return { c: [o.c[0], 0, o.c[2]], h: [h[0], 1, h[2]], ax: WORLD };
 };
-/** Resting height (centre y) for a piece dropped at x,z: on the ground or on whatever lies beneath. Braces lean from the ground. */
+/** Resting height (centre y) for a piece dropped at x,z: on the ground or on whatever lies beneath. Braces lean from the ground. Nothing rests on a roof: it goes under it. */
 export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
   const o = obb(p), half = aabbHalf(o)[1];
   let y = groundUnder(o, terrain);
   if (p.kind !== 'brace' && p.kind !== 'wedge' && !isTrap(p.kind))
     for (const q of pieces) {
-      if (q.id === p.id || animal(q.gear?.kind) || ring(q.gear?.kind) || isTrap(q.kind)) continue;
+      if (q.id === p.id || animal(q.gear?.kind) || ring(q.gear?.kind) || isTrap(q.kind) || q.kind === 'roof') continue;
       const b = obb(q);
       if ((p.cut || q.cut || (Math.abs(b.c[0] - o.c[0]) < 4 && Math.abs(b.c[2] - o.c[2]) < 4)) && overlaps(flat(o), flat(b))) y = Math.max(y, q.y + aabbHalf(b)[1]);
     }
@@ -576,12 +596,12 @@ export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] 
 }
 export const footError = (p: Piece, pieces: Piece[], terrain: Box[]) =>
   fixtureFeet(p,pieces,terrain)?.length === 0 ? (p.gear?.drop || p.gear?.endHeight || p.gear?.sections) ? 'Restore the posts under the sloped rails' : 'Rest the ' + fittings[p.gear!.kind].label.toLowerCase() + ' on ground or a support' : null;
-/** Height of the top surface at a point, for placing people. */
-export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[]): number {
-  const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };
+/** Height of the top surface at a point, for placing people. They stand under a roof, not on it. */
+export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[], r = 0.12): number {
+  const o: OBB = { c: [x, 0, z], h: [r, 1, r], ax: WORLD };
   let y = groundUnder(o, terrain);
   for (const q of pieces) {
-    if (q.inactive || q.tree || animal(q.gear?.kind) || ring(q.gear?.kind) || isTrap(q.kind) || (!q.cut && (Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2))) continue;
+    if (q.inactive || q.tree || animal(q.gear?.kind) || ring(q.gear?.kind) || isTrap(q.kind) || q.kind === 'roof' || (!q.cut && (Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2))) continue;
     for (const b of solids(q)) if (overlaps(o, flat(b))) y = Math.max(y, b.c[1] + aabbHalf(b)[1]);
   }
   return y;
@@ -659,7 +679,7 @@ export function zoneError(p: Piece, s: Scenario, h = aabbHalf(obb(p))): string |
 }
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
 export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' = 'place'): string | null {
-  const invalid = cutError(p) || gearIssue(p);
+  const invalid = cutError(p) || gearIssue(p) || roofError(p);
   if (invalid) return invalid;
   if (p.postHeight !== undefined && (p.kind !== 'post' || p.tree || !POST_HEIGHTS.some(h => h === p.postHeight))) return 'Invalid post height';
   const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
@@ -836,13 +856,15 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!s.allowed.includes(required)) fail(`${SPEC[required].name}s are not available in this challenge`);
     if (!num(p.x, p.y, p.z, p.yaw, p.pitch ?? 0, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
-    const badCut = cutError(p) || gearIssue(p) || rimError(p) || spikeError(p);
+    const badCut = cutError(p) || gearIssue(p) || rimError(p) || spikeError(p) || roofError(p);
     if (badCut) fail(badCut);
     if (p.cut) q.cut = [...p.cut];
     if (p.sawn) q.sawn = true;
     if (p.round) q.round = true;
     if (p.rim) q.rim = [...p.rim];
     if (p.spikes) q.spikes = p.spikes;
+    if (p.span) q.span = [...p.span];
+    if (p.slate) q.slate = true;
     if(p.gear) q.gear=structuredClone(p.gear);
     if(typeof p.assembly==='string' && /^rig-\d{1,10}$/.test(p.assembly)){
       q.assembly=p.assembly;
@@ -851,6 +873,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     }
     if (typeof p.group === 'string' && /^(set-\d{1,10})?$/.test(p.group)) q.group = p.group;
     if (p.mounted === true) q.mounted = true;
+    if (p.pegged === true && p.kind === 'plank') q.pegged = true;
     if (p.postHeight !== undefined) q.postHeight = p.postHeight;
     if (p.tree === true) {
       if (lockedCastle(s) || !s.allowed.includes('logroll') || p.kind !== 'post') fail('Tree anchors are unavailable here');

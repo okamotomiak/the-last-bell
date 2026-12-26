@@ -41,7 +41,7 @@ export class Filling {
     const S = this.S, n = S.nav, t = S.tick; if (!S.moats.any || !comp) return null; const had = this.ways.get(comp); if (had && t - had.at < 90) return had.line.length ? had : null;
     const out: Way = { at: t, line: [], cost: 0 }, c = n.cell(u.x, u.z), s = c < 0 ? c : n.nearestFree(c, 1); this.ways.set(comp, out); if (s < 0) return null;
     const wade = (c: number) => { const r = S.moats.at(n.x(c), n.z(c)); return r ? 2 + S.moats.room(r.id) * 2.5 : Infinity; };
-    const r = n.path(n.x(s), n.z(s), S.s.bell[0], S.s.bell[2], 1.05, 1, 7, { fear: 0, shun: true, wade, through: id => /^(gate|bridge)/.test(id) ? 40 : /^(post|beam|brace|plank|merlon|stairs|steps)/.test(id) ? 60 : /^(stone|block|wedge|ashlar|masonry)/.test(id) ? 120 : /^(boulder|rubble|wreck)/.test(id) ? 25 : Infinity });
+    const r = n.path(n.x(s), n.z(s), S.s.bell[0], S.s.bell[2], 1.05, 1, 7, { fear: 0, shun: true, wade, through: id => /^(gate|bridge)/.test(id) ? 40 : /^(post|beam|brace|plank|merlon|roof|stairs|steps)/.test(id) ? 60 : /^(stone|block|wedge|ashlar|masonry)/.test(id) ? 120 : /^(boulder|rubble|wreck)/.test(id) ? 25 : Infinity });
     if (!r.ok) return null;
     // whatever has to be broken down first is somebody else's work
     let on = false; for (const c of r.cells) { const k = S.moats.at(n.x(c), n.z(c)); if (k) { on = true; if (!out.line.includes(k)) out.line.push(k); } else if (on && !n.blocked[1][c]) break; else if (n.blocked[1][c]) break; }
