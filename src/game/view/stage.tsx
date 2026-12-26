@@ -39,6 +39,7 @@ import { uniforms } from './material.ts';
 import { Painter, makeTies, pieceThing, stillThings, unitThing, type PaintState, type Thing } from './painter.ts';
 import { Particles, planted } from './particles.ts';
 import { knocks } from './pikework.ts';
+import { rideOf } from './riding.ts';
 import { LEAD, slowAt } from './response.ts';
 import { HZ, tickOf } from './types.ts';
 import { WIDE } from './operator.ts';
@@ -304,13 +305,16 @@ function guides(m: Marks, p: Piece | undefined, all: Piece[], s: Scenario, snap:
   if (!p || !snap) return; const R = 1.75, b = s.build, x0 = Math.round(p.x / 0.5) * 0.5, z0 = Math.round(p.z / 0.5) * 0.5; for (let x = x0 - R; x <= x0 + R; x += 0.5) for (let z = z0 - R; z <= z0 + R; z += 0.5) { const gx = Math.round(x / 0.5) * 0.5, gz = Math.round(z / 0.5) * 0.5; if (gx > b.x0 && gx < b.x1 && gz > b.z0 && gz < b.z1) m.bar(gx - 0.035, 0.03, gz, gx + 0.035, 0.03, gz, 0.07, TONE.chalk, 0.8); }
   for (const i of [0, 2] as const) { let best: Piece | null = null, d = 6; for (const q of all) { if (live.hide?.has(q.id)) continue; const a = [p.x, 0, p.z], c = [q.x, 0, q.z], n = Math.abs(a[2 - i] - c[2 - i]); if (Math.abs(a[i] - c[i]) < 0.006 && n > 0.3 && n < d) { d = n; best = q; } } if (best) { const y = Math.max(0.08, Math.min(p.y, best.y)); m.dashes([[p.x, y, p.z], [best.x, y, best.z]], 0.045, TONE.verd, 0.2, 0.1); } }
 }
-const R0: V3[] = [];
+const R0: V3[] = [], under = new Float32Array(POSE);
 /** Labels of a Dornak stand clear of the heads of its riders. */
 const HEADS = 3.6;
 /** The ring at the feet of someone selected is as full as they have wind left: green, then yellow once winded, then red once spent. */
 function windRing(m: Marks, r: Recording, b: Recording['bodies'][number], tick: number) {
-  const n = 20, wind = windAt(r, b, tick) ?? 1, full = Math.max(1, Math.ceil(wind * n)), w = windOf(wind), c = w === 'fresh' ? TONE.verd : w === 'winded' ? TONE.ochre : TONE.ember, [x, y, z] = [buf[0], buf[1] - 0.8, buf[2]];
-  for (let i = 0; i < n; i++) { const on = i < full, a = i / n * 6.2832 - 1.57, e = (i + 1) / n * 6.2832 - 1.57; m.bar(x + Math.cos(a) * .42, y, z + Math.sin(a) * .42, x + Math.cos(e) * .42, y, z + Math.sin(e) * .42, on ? .06 : .025, on ? c : TONE.dim); }
+  const n = 20, wind = windAt(r, b, tick) ?? 1, full = Math.max(1, Math.ceil(wind * n)), w = windOf(wind), c = w === 'fresh' ? TONE.verd : w === 'winded' ? TONE.ochre : TONE.ember, on = rideOf(indexOf(r), b.id, tick), mount = on && tick < on.to ? r.bodies[indexOf(r).slot.get(on.on)!] : undefined;
+  let [x, y, z] = [buf[0], buf[1] - 0.8, buf[2]], R = .42;
+  // that of a vanguard on somebody's back lies round the feet of whoever carries them
+  if (mount && pose(r, mount.slot, tick, frameAt(r, tick), under)) { [x, y, z] = [under[0], under[1] - mount.dims[0] - mount.dims[1] + .06, under[2]]; R = mount.dims[0] * 1.5; }
+  for (let i = 0; i < n; i++) { const on = i < full, a = i / n * 6.2832 - 1.57, e = (i + 1) / n * 6.2832 - 1.57; m.bar(x + Math.cos(a) * R, y, z + Math.sin(a) * R, x + Math.cos(e) * R, y, z + Math.sin(e) * R, on ? .06 : .025, on ? c : TONE.dim); }
 }
 function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | null) {
   if (live.replayMark) {

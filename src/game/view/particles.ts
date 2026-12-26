@@ -325,6 +325,7 @@ export class Particles {
         }
         if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, treatment(4) ? 5 : 2, cROPE, 1.9, .035, 0, -.5); break;
       case 'chop':
+        if (e.id.startsWith('vanguard')) { if (e.other?.startsWith('golem')) { this.chips(p, s, k, this.reduced ? 3 : 10, cSTONE, 2.4, .045); this.sparks(p, s, k, this.reduced ? 2 : 6, cGLOW, 2.4, .35); } break; } // a neck is no wood
         if (e.power) {
           this.chips(p, s, k, 13, cWOOD, 3, .055);
           this.dust(p, s, k, 7, cDUST, .48, .4, .42, .68, .65);

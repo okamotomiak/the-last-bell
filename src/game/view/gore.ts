@@ -162,12 +162,12 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   } else if (w.how === 'cut' && !/throwing knife/.test(why) || w.how === 'bolt') {
     const ballista = w.how === 'bolt' && by?.kind === 'engine' && by.type !== 'volley'; // the volley cart's are no bigger than a crossbow's
     if (w.part === 'body') { if (!big && r(1) < (ballista ? 0.6 : CLEAVES.has(by?.type ?? '') ? 0.45 : 0)) f.half = true; if (ballista) f.driven = true; }
-    else if (w.part !== 'shield') { if (r(1) < (ballista ? 0.85 : !big ? 0.7 : CLEAVES.has(by?.type ?? '') ? .5 : 0)) f.off = w.part; else if (limb) f.broken[limb] = t; }
+    else if (why.startsWith('Beheaded by')) f.off = 'head'; else if (w.part !== 'shield') { if (r(1) < (ballista ? 0.85 : !big ? 0.7 : CLEAVES.has(by?.type ?? '') ? .5 : 0)) f.off = w.part; else if (limb) f.broken[limb] = t; }
   } else if (by?.kind === 'trap' && why.startsWith('Fell into')) {
     f.broken.legL = f.broken.legR = t; if (r(1) < 0.5) f.neck = t;
   }
-  // engines and falling masonry can take a limb off a giant. Nothing takes its head
-  if (giant && (f.burst || f.half || f.off === 'head' || f.off && !heavy(w.how, by, why) && by?.kind !== 'engine')) { f.burst = f.half = undefined; f.off = undefined; f.tick = t; }
+  // engines and falling masonry can take a limb off a giant. Nothing takes its head but a vanguard on its back
+  if (giant && !why.startsWith('Beheaded by') && (f.burst || f.half || f.off === 'head' || f.off && !heavy(w.how, by, why) && by?.kind !== 'engine')) { f.burst = f.half = undefined; f.off = undefined; f.tick = t; }
   if (parted(f) && !f.maul && by?.kind === 'unit' && !by.animal && (club || w.how === 'cut' && CLEAVES.has(by.type ?? ''))) f.yaw += f.swung = f.off === 'head' ? HEADLONG : club ? CLUBBED : ROUNDHOUSE;
   if (f.burst) { f.cues.push([f.tick, 'burst', 0.9]); if (!f.flung && ARMED.has(victim ?? '')) f.cues.push([f.tick, 'clash', 0.7, 1.6]); }
   if ((f.off || f.half) && !f.maul) f.cues.push([f.tick, 'sever', 0.85, f.half ? 0.82 : 1]);

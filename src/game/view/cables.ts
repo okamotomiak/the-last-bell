@@ -15,7 +15,7 @@ const seg = (x: number, l: number, h: number) => { const u = Math.min(1, Math.ma
 
 /** How much of the way to the hooks the cables reach: out as he fires, back in once the axes have landed or he stands somewhere. */
 export function reach(code: number, p: number): number {
-  if (code === REEL.aim) return seg(p, FIRES, .92); if (code === REEL.fly) return 1;
+  if (code === REEL.aim) return seg(p, FIRES, .92); if (code === REEL.fly || code === REEL.latch || code === REEL.cling) return 1;
   const after = code === REEL.smash ? (p - HIT) * REELS.smash : code === REEL.flip ? 10 + p * REELS.flip : code === REEL.alight ? p * REELS.alight : Infinity; return 1 - seg(after, 1, 16);
 }
 /** Where the hooks are at a tick: they stay in whatever they went into, as it moves. False when none were fired. */
@@ -36,9 +36,9 @@ export class Cables {
     for (const m of [this.links, this.barbs]) { m.frustumCulled = false; m.castShadow = true; m.count = 0; }
   }
   begin() { this.n = this.ends = 0; this.links.count = this.barbs.count = 0; }
-  /** `from`: where the cable on each side leaves him. */
-  draw(r: Recording, b0: BodyMeta, tick: number, code: number, p: number, from: readonly [T.Vector3, T.Vector3]) {
-    const out = reach(code, p); if (out < .02 || this.ends + 2 > MOST * 2 || !hooks(r, b0.id, tick, this.left, this.right)) return;
+  /** `from`: where the cable on each side leaves him. `held`: where the hooks are if he is on somebody's back. */
+  draw(r: Recording, b0: BodyMeta, tick: number, code: number, p: number, from: readonly [T.Vector3, T.Vector3], held?: readonly [T.Vector3, T.Vector3]) {
+    const out = reach(code, p); if (out < .02 || this.ends + 2 > MOST * 2) return; if (held) { this.left.copy(held[0]); this.right.copy(held[1]); } else if (!hooks(r, b0.id, tick, this.left, this.right)) return;
     if (!this.links.parent) this.group.add(this.links, this.barbs);
     const taut = code === REEL.aim ? seg(p, .9, 1) : code === REEL.fly || code === REEL.smash && p < HIT ? 1 : 0;
     from.forEach((s, side) => {

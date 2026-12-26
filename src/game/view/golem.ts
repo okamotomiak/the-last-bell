@@ -9,8 +9,9 @@ import { ACT, CONTACT, CRUMBLES, FALLS, GOLEM_POSE, type Act } from '../../sim/g
 import { HZ } from '../../sim/tune.ts';
 import type { Limb } from '../../sim/wounds.ts';
 import { readMoves, type Moves } from './golemMoves.ts';
+import type { Backs, Shakes } from './riding.ts';
 import { Hands, HAND, type Handed } from './golemHands.ts';
-import { Bent, Severed, act, jointOf, legless, part, stump, type Loss, type Past, type Prey } from './golemLimbs.ts';
+import { Bent, Severed, act, jointOf, legless, part, stump, type Loss, type Past, type Piece, type Prey } from './golemLimbs.ts';
 
 /** The model is 2.85 m tall and the golem 4.7 m. */
 export const SCALE = 1.65;
@@ -24,7 +25,7 @@ const smooth = T.MathUtils.smoothstep;
 
 export interface Pose { clip: Clip; time: number; weight: number }
 /** What the recording says about one golem at one moment. `before` is the pose code and progress just ahead of the current act. */
-export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number; /** how fast it walked just ahead of it */ pace?: number; /** and how fast it walks on after it */ next?: number; /** limbs it has lost */ off?: readonly Loss[]; past?: Past; prey?: Prey }
+export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number; /** how fast it walked just ahead of it */ pace?: number; /** and how fast it walks on after it */ next?: number; /** limbs it has lost */ off?: readonly Loss[]; past?: Past; prey?: Prey; shakes?: Shakes }
 
 /** Which clips to show, where in them, and how much of each. Weights add up to one. */
 export function poses(o: Told): Pose[] {
@@ -89,7 +90,7 @@ function sway(m: T.MeshStandardMaterial, stir: { value: number }) {
   m.customProgramCacheKey = () => 'golem-moss';
 }
 
-interface Kit { root: T.Object3D; levels: T.BufferGeometry[]; clips: T.AnimationClip[]; mats: T.MeshStandardMaterial[]; skeleton: T.Skeleton; bind: T.Matrix4; moves: Moves; limbs: Map<Limb, T.BufferGeometry>; joints: Map<Limb, T.Vector3> }
+interface Kit { root: T.Object3D; levels: T.BufferGeometry[]; clips: T.AnimationClip[]; mats: T.MeshStandardMaterial[]; skeleton: T.Skeleton; bind: T.Matrix4; moves: Moves; limbs: Map<Piece, T.BufferGeometry>; joints: Map<Piece, T.Vector3> }
 const NAMES = ['position', 'normal', 'uv', 'color', 'skinIndex', 'skinWeight'];
 /** Every part as a skinned piece in the same space, so a whole golem is four draws rather than twenty five. */
 function pieces(root: T.Object3D) {
@@ -149,7 +150,7 @@ function build(scene: T.Object3D, clips: T.AnimationClip[]): Kit {
   for (const p of out) p.g.dispose(); for (const g of by) g.dispose();
   // only the bones are copied for each golem
   const gone: T.Object3D[] = []; scene.traverse(o => { if ((o as T.Mesh).isMesh) gone.push(o); }); for (const o of gone) o.removeFromParent();
-  return { root: scene, levels, clips: [...clips, mirror(clips, 'Strike', 'StrikeL'), mirror(clips, 'Arm_Torn', 'Arm_TornR')], moves: readMoves(scene, clips), mats: order, skeleton, bind, limbs: new Map(), joints: new Map((['armL', 'armR', 'legL', 'legR'] as const).map(l => [l, jointOf(skeleton, l)])) };
+  return { root: scene, levels, clips: [...clips, mirror(clips, 'Strike', 'StrikeL'), mirror(clips, 'Arm_Torn', 'Arm_TornR')], moves: readMoves(scene, clips), mats: order, skeleton, bind, limbs: new Map(), joints: new Map((['armL', 'armR', 'legL', 'legR', 'head'] as const).map(l => [l, jointOf(skeleton, l)])) };
 }
 /** The same move with left for right. */
 function mirror(clips: T.AnimationClip[], from: string, to: string) {
@@ -221,11 +222,13 @@ export class Golems {
     g.root.visible = true; g.root.position.set(x, floor - .02 - sink * 1.4, z); g.root.quaternion.setFromAxisAngle(UP, yaw); g.root.scale.setScalar(SCALE);
     g.show(poses(o), power, hp, reduced ? 0 : .004 + .009 * smooth(o.speed, .1, 1) + (act(o.aux) ? .01 : 0), reduced ? .5 : 1); g.tint(ghost, heat, sel); this.by.set(id, g);
     g.hands.pose(handed(o, o.aux), o.before === undefined ? undefined : handed(o, o.before), o.fell);
-    g.bent.apply({ off: o.off ?? [], aux: o.aux, walked: o.walked, seconds: o.seconds, fell: o.fell, past: o.past, prey: o.prey, tick }, stump, power); g.hands.settle(floor - sink * 1.4, SCALE);
+    g.bent.apply({ off: o.off ?? [], aux: o.aux, walked: o.walked, seconds: o.seconds, fell: o.fell, past: o.past, prey: o.prey, tick, shakes: o.shakes }, stump, power); g.hands.settle(floor - sink * 1.4, SCALE);
     return power;
   }
+  /** Where its neck is as it was drawn last. */
+  back(id: string, backs: Backs) { const g = this.by.get(id); if (g) { const b = { neck: new T.Vector3(), turn: new T.Quaternion() }; g.bent.back(b.neck, b.turn); backs.set(id, b); } }
   /** A limb that came off. False while the model is on its way. */
-  limb(l: Limb, from: string, at: T.Vector3, q: T.Quaternion, seconds: number, ghost: number, mark: number) {
+  limb(l: Piece, from: string, at: T.Vector3, q: T.Quaternion, seconds: number, ghost: number, mark: number) {
     if (!this.kit) { this.request(); return false; }
     let m = this.limbs[this.lying++]; if (!m) { this.limbs.push(m = new Severed(this.kit, (mats, power) => { crack(mats[0], { value: .75 }, power); sway(mats[2], { value: 0 }); })); this.group.add(m.root); }
     m.root.visible = true; m.draw(l, at, q, seconds, this.by.get(from)?.bent.was.get(l), ghost, mark); return true;

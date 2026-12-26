@@ -378,7 +378,7 @@ export function stepTo(leg: Leg, by: T.Vector3, k: number) {
 
 export const TOES = [TOE_R, TOE_L];
 export class Gait {
-  private w = Object.fromEntries(JOINTS.map(k => [k, new T.Matrix4()])) as Record<Joint, T.Matrix4>;
+  readonly w = Object.fromEntries(JOINTS.map(k => [k, new T.Matrix4()])) as Record<Joint, T.Matrix4>;
   /** How much of the recording shows, in the legs and above them. */
   private weight = 0;
   high = 0;

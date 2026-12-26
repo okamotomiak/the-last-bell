@@ -266,7 +266,8 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'recovered': return ['knock', 0.4, 1.4];
     case 'salvage': return ['knock', 0.35, 0.8];
     case 'order': return ['horn', 0.4, 1.3];
-    case 'chop': return type === 'ram' ? ['ram', .78] : ['chop', .5];
+    case 'chop': if (type === 'vanguard') return e.other?.startsWith('golem') ? ['crack', .55, 1.25] : ['thud', .7, 1.35];
+      return type === 'ram' ? ['ram', .78] : ['chop', .5];
     case 'breach': return ['collapse', 0.5];
     case 'ladder-up': case 'ladder-down': return ['knock', 0.7];
     case 'docked': return type === 'bastion' ? ['ram', 1, .7] : ['ram', 0.7];
