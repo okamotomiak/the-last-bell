@@ -6,6 +6,7 @@ import { bodyShape } from '../../sim/roster.ts';
 import { CLUBS, GRAB, GRIPS, POUND, SMASH } from '../../sim/clubs.ts';
 import { DOES, TAKES } from '../../sim/irregulars.ts';
 import { RELOAD, SPAN, WINDS } from '../../sim/spanning.ts';
+import { sapperScene } from './sapperScene.ts';
 import { MOUNTS, SEAT, SEATED, type Rider } from '../../sim/saddle.ts';
 import { HZ, tickOf, type Shot } from '../../sim/tune.ts';
 
@@ -51,6 +52,7 @@ export function reinforceScene(g: Show, only: string) {
     if (armed) { const log = g.body('log', 'post', 'home', [.2, 2.4, .2], [.1, .2, wall - near - 2.2], 0, (_, a) => tip(a, [0, 0, 1], 1.45)), e = g.events.length; g.at(.6 + GRAB * GRIPS / HZ, 'grab', id, [0, .2, 1.8], 1500, log); g.events[e].club = 'takes'; }
     if (rows) for (let i = 0; i < 6; i++) g.at(begins + (i + .55) * T / HZ, 'chop', id, [0, rows > 2 ? 2 : .9, wall], 1500, g.pieces[k].id); return g;
   }
+  if (who === 'sapper' && sapperScene(g, act)) return g;
   // People: <name>-go walks, <name>-<act> does that one thing over and over, <name>-die falls. Riders: -go, -shoot, -charge, -strike.
   const folk = ({ sapper: 'sapper', grappler: 'stealthGrappler', goblin: 'powderGoblin', giant: 'siegeGiant', necro: 'necromancer' } as const)[who];
   if (folk) {
@@ -64,7 +66,7 @@ export function reinforceScene(g: Show, only: string) {
       if (act === 'fuse' && n) { a[9] = 0; return fall(1, -1.5, hh)(t, a); }
       const T = act === 'strike' ? k[1] : TAKES[act as keyof typeof TAKES] ?? k[1]; a[8] = p < T ? k[0] + clamp(p / T) : 0;
     });
-    if (act === 'die') g.wound(1, id, 'body', 'cut', { last: true }); if (act === 'fuse') { g.at(1, 'blast', id, [0, .6, 0], 1); g.at(1, 'down', id, [0, .6, 0]); g.wound(1, id, 'body', 'burn', { last: true }); }
+    if (act === 'die') { g.wound(1, id, 'body', 'cut', { last: true }); if (folk === 'sapper') g.at(1, 'down', id, [0, y, 0]); } if (act === 'fuse') { g.at(1, 'blast', id, [0, .6, 0], 1); g.at(1, 'down', id, [0, .6, 0]); g.wound(1, id, 'body', 'burn', { last: true }); }
     const toss = (what: Shot['what'], t: number, to: [number, number, number], T: number) => g.shots.push({ id: g.shots.length + 1, by: id, side: 'raid', born: tickOf(t), end: tickOf(t + T), from: [0, 1.45, 0], vel: [to[0] / T, (to[1] - 1.45) / T + 4.9 * T, to[2] / T], acc: [0, -9.8, 0], fire: false, hit: null, what });
     if (act === 'cast') for (let i = 0; i < 5; i++) toss('hook', (k[1] * i + TAKES.cast * .55) / HZ, [0, 3, 1.4], .7); if (act === 'knife') for (let i = 0; i < 3; i++) toss('knife', (k[1] * i + TAKES.knife * .55) / HZ, [0, 1, 6], .4);
     if (act === 'climb') toss('hook', -1, [0, 6, .35], .7);

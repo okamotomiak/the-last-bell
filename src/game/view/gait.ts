@@ -8,6 +8,7 @@ import { MARCHING } from './pike-data.ts';
 import { LEVELLING, LOPING } from './crossbow-data.ts';
 import { DASHING, STALKING } from './grappler-data.ts';
 import { STRIDES } from './folk-data.ts';
+import { PICK_RUN, PICK_WALK } from './sapper-data.ts';
 import { actorName } from './cast.ts';
 
 const STEPS = 32, ROW = 89;
@@ -88,10 +89,10 @@ const JOINTS = [...Object.keys(Qs), 'shR', 'shL'] as Joint[], ARMLESS = JOINTS.f
 const WAS = Object.fromEntries(JOINTS.map(s => [s, new T.Matrix4()])) as Record<Joint, T.Matrix4>;
 
 type Folk = keyof typeof STRIDES;
-type Take = Folk | 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant' | 'pike' | 'stalk' | 'level' | 'dash' | 'lope';
+type Take = Folk | 'walk' | 'jog' | 'march' | 'heavy' | 'shamble' | 'limp' | 'hurt' | 'giant' | 'pike' | 'stalk' | 'level' | 'dash' | 'lope' | 'picks' | 'pickRun';
 interface Clip { /** how high the hips ride on average */ hips: number; stride: number; speed: number; /** how far its steps may be drawn out */ most: number; data: Float32Array; /** how firmly each boot stands at each step, right then left */ down: Float32Array }
 /** Strides out of the animated models of those who have one of their own. */
-const OWN: Partial<Record<Take, typeof STRIDE>> = { giant: STRIDE, pike: MARCHING, stalk: STALKING, dash: DASHING, level: LEVELLING, lope: LOPING, ...STRIDES };
+const OWN: Partial<Record<Take, typeof STRIDE>> = { giant: STRIDE, pike: MARCHING, stalk: STALKING, dash: DASHING, level: LEVELLING, lope: LOPING, picks: PICK_WALK, pickRun: PICK_RUN, ...STRIDES };
 const runs = (name: string) => /^(jog|dash|lope)$|Run$/.test(name);
 function clip(name: Take, most: number): Clip {
   const take = OWN[name] ?? TAKES[name.toUpperCase() as keyof typeof TAKES], { stride, speed } = take, data = read(take), down = new Float32Array(STEPS * 2), soft = runs(name) ? 1 : 2;
@@ -125,8 +126,8 @@ function mirror(c: Clip): Clip {
 // A shamble goes no further than this, or with the long steps of the dead the hips would sink to the knees at every one.
 const shamble = clip('shamble', 1.1), limp = clip('limp', 1.6);
 const FOLK = Object.keys(STRIDES) as Folk[], MOST: Partial<Record<Folk, number>> = { 'shield.Shield_Walk': 1.9, 'ladder.Pair_Carry_Front': 1.6, 'ladder.Pair_Carry_Rear': 1.6 };
-const NAMES = ['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble', , 'limp', , 'giant', 'pike', 'stalk', 'level', 'dash', 'lope', ...FOLK] as (Take | undefined)[];
-const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp), clip('giant', 1.5), clip('pike', 1.2), clip('stalk', 1.2), clip('level', 1.35), clip('dash', 1), clip('lope', 1), ...FOLK.map(n => clip(n, runs(n) ? 1.06 : MOST[n] ?? 1.35))];
+const NAMES = ['walk', 'jog', 'march', 'heavy', 'hurt', 'shamble', , 'limp', , 'giant', 'pike', 'stalk', 'level', 'dash', 'lope', ...FOLK, 'picks', 'pickRun'] as (Take | undefined)[];
+const CLIPS = [clip('walk', 1.1), clip('jog', 1.03), clip('march', 1.35), clip('heavy', 1.45), clip('hurt', 1.35), shamble, mirror(shamble), limp, mirror(limp), clip('giant', 1.5), clip('pike', 1.2), clip('stalk', 1.2), clip('level', 1.35), clip('dash', 1), clip('lope', 1), ...FOLK.map(n => clip(n, runs(n) ? 1.06 : MOST[n] ?? 1.35)), clip('picks', 1.3), clip('pickRun', 1.15)];
 const HURT = 4, SHAMBLE = 5, LIMP = 7;
 type Shares = Partial<Record<Take, number>>;
 /** How a kind of person moves: at a walk, at a jog, where one turns into the other, and what the trunk and arms keep of another walk. */
@@ -139,6 +140,7 @@ const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, 
 const pike = manner({ pike: 1 }, { jog: 1 }, 2.75); // his own march, with the pike across his body: he hurries in long steps and does not trot under four metres of ash
 const sly = manner({ stalk: 1 }, { dash: 1 }, 1.66); // her own walk and run
 const bolts = manner({ level: 1 }, { lope: 1 }, 1.66); // his own, with the crossbow level before him
+const digs = manner({ picks: 1 }, { pickRun: 1 }, 1.66); // his own, low and with the pick in his right hand
 const giant = manner({ giant: 1 }, { giant: 1 }, 9); // his own walk, and he never runs
 const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
 /** Those with strides of their own out of the animated sets: how they walk, how they run and where one turns into the other, and how they go when slow. */
@@ -151,7 +153,7 @@ const manners: Record<string, Manner | undefined> = {
   'ladder:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Front', 1.05), 'ladder+:carry': own1('ladder.Shoulder_Carry', 'ladder.Carry_Run', 2.05, 'ladder.Pair_Carry_Rear', 1.05), mason: own1('mason.Walk', 'mason.Run', 1.75), crew, villager: house('villager.Walk_Brisk'),
   goodwife: house('villager.Walk_Brisk'), 'goodwife+': house('villager.Strut'), man: house('farmer.Walk_Axe'), 'man+': house('farmer.Strut'), 'goodwife:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3), 'man:duck': own1('villager.Duck_Walk', 'villager.Run', 2.3),
   'goodwife:carry': lugs('villager.Carry_Sheaf'), 'goodwife:water': lugs('villager.Carry_Bucket'), 'man:carry': lugs('farmer.Carry_Sack'), 'man:water': lugs('villager.Carry_Bucket'),
-  guard: soldier, footman: manner({ 'footman.Walk': .55, walk: .15, march: .3 }, { 'footman.Run': .25, jog: .75 }, 1.66), captain: own1('captain.March', 'captain.Run', 1.66), knight: own1('knight.Walk', 'knight.Run', 1.6), crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: own1('axeman.Walk', 'axeman.Run', 1.72), 'axeman:strike': own1('axeman.Advance', 'axeman.Run', 1.72), archer: own1('archer.Walk', 'archer.Run', 1.75), bowman: own1('bowman.Walk', 'bowman.Run', 1.75, 'bowman.Stalk', .8), torch: own1('torch.Chase', 'torch.Run', 2, 'torch.Walk', .95), orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: burdened, siegeGiant: giant, powderGoblin: own1('goblin.Sneak', 'goblin.Torch_Run', 1.6), necromancer: burdened, troll: own1('troll.Walk', 'troll.Run', 1.9), zombie: dead };
+  guard: soldier, footman: manner({ 'footman.Walk': .55, walk: .15, march: .3 }, { 'footman.Run': .25, jog: .75 }, 1.66), captain: own1('captain.March', 'captain.Run', 1.66), knight: own1('knight.Walk', 'knight.Run', 1.6), crossbow: bolts, shield: own1('shield.Walk', 'shield.Run', 1.72), axeman: own1('axeman.Walk', 'axeman.Run', 1.72), 'axeman:strike': own1('axeman.Advance', 'axeman.Run', 1.72), archer: own1('archer.Walk', 'archer.Run', 1.75), bowman: own1('bowman.Walk', 'bowman.Run', 1.75, 'bowman.Stalk', .8), torch: own1('torch.Chase', 'torch.Run', 2, 'torch.Walk', .95), orc, orcbow: orc, pikeman: pike, stealthGrappler: sly, sapper: digs, siegeGiant: giant, powderGoblin: own1('goblin.Sneak', 'goblin.Torch_Run', 1.6), necromancer: burdened, troll: own1('troll.Walk', 'troll.Run', 1.9), zombie: dead };
 
 const found = new Map<string, Manner | undefined>();
 /** The nearest thing on the list: their own way at this act, anybody's of their kind, or just how their kind walks. */

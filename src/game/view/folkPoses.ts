@@ -246,4 +246,4 @@ export function folk(type: string, code: number, p: number, gait: number, amp: n
 /** Those whose blows are all their own already. */
 export const OWN_BLOWS = new Set(['orc', 'axeman']);
 /** Those who take things in their hands that can be turned every way. */
-export const HANDY = new Set(['orc', 'captain', 'crew', 'mason', 'villager', 'powderGoblin', 'axeman', 'troll', 'footman', 'knight', 'archer', 'bowman', 'torch']);
+export const HANDY = new Set(['orc', 'captain', 'crew', 'mason', 'villager', 'powderGoblin', 'axeman', 'troll', 'footman', 'knight', 'archer', 'bowman', 'torch', 'sapper']);

@@ -70,6 +70,7 @@ import { club, clubPose, inHands, takesClub } from './clubwork.ts';
 import { holdsAt } from './ropework.ts';
 import { StaffFall } from './staffFall.ts';
 import { LIMPS, PALES, Rises, stirred, TURNED, WAKES } from './rises.ts';
+import { PickFall } from './sapperMoves.ts';
 import { GiantFall } from './giantFall.ts';
 import { brawlAt, woundIn } from './brawl.ts';
 import { flung, headingOf } from './duel.ts';
@@ -301,7 +302,7 @@ export class Painter {
   /** A hit nobody saw coming rocks whoever faces Q back on his heels for a moment. */
   private flinches(b: BodyMeta, duel: ReturnType<Painter['onGuard']>, code: number, flop: number, tick: number) {
     const hurts = code === ANIM.sweep || duel?.incoming?.result === 'hit' || duel?.hurt ? undefined : this.idx?.hurts.get(b.id);
-    if (hurts) for (const t of hurts) { const u = (tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : b.type === 'necromancer' ? -.08 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    if (hurts) for (const t of hurts) { const u = (tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : b.type === 'necromancer' ? -.08 : b.type === 'sapper' ? 0 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
   }
   /** Puts whoever stands at V, facing Q, down on a deck that has gone from under him. Whether it did. */
   private lain(foot: Footing | undefined, flop: number, tall: number, w: Walk) {
@@ -315,13 +316,13 @@ export class Painter {
   private lame = new LamePose(); private readonly fall = new GiantFall(); private readonly stood = new THREE.Vector3();
   private pulled = new Map<number, [number, number]>();
   /** See giantFall.ts. `at` and `turn` are his soles as the battle has them, and then as he is drawn. */
-  private readonly slides = new StaffFall();
+  private readonly slides = new StaffFall(); private readonly picks = new PickFall();
   /** Whether nothing crushes, throws or parts them as they die. */
   private whole(r: Recording, id: string) { const f = this.people.gore ? fateAt(r, id, this.s.tick) : undefined; return !f?.flat && !f?.flung && !f?.half && !f?.maul; }
   private giantFalls(r: Recording, b: BodyMeta, w: Walk, onset: number, tick: number, at: THREE.Vector3, turn: THREE.Quaternion, tall: number, floor: number) {
     const a = this.fallStart, on = grounded(r, b.id), after = on === undefined ? -1 : tick - on; at.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(this.upright(turn)));
     this.stood.set(0, -tall / 2, 0).applyQuaternion(q2.set(a[3], a[4], a[5], a[6])); this.stood.x += a[0]; this.stood.z += a[2];
-    const yaw = Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])); if (b.type === 'necromancer') { this.slides.at((tick - onset) / HZ, at, turn, this.stood, yaw, tall / 1.74, floor); leaveStance(w, ANIM.down, tick - onset, at, turn); return this.slides; }
+    const yaw = Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])); if (b.type !== 'siegeGiant') { const falls = b.type === 'sapper' ? this.picks : this.slides; falls.at((tick - onset) / HZ, at, turn, this.stood, yaw, tall / 1.74, floor); leaveStance(w, ANIM.down, tick - onset, at, turn); return falls; }
     const fall = this.fall.at((tick - onset) / HZ, at, turn, this.stood, yaw, tall / 1.74, floor, after);
     leaveStance(w, ANIM.down, tick - onset, at, turn); return fall;
   }
@@ -1085,7 +1086,7 @@ export class Painter {
     if (!this.people.gore && b.died < Infinity && code === 9 && left < 100 && !(s.rec && risen(s.rec, b, a))) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
-    let floor = sole(a, b.dims); const low = onset !== undefined && b.slot >= 0 && (b.type === 'troll' ? kneels(s.rec!, b.id, onset) : (b.type === 'siegeGiant' || b.type === 'necromancer' && floor < .6) && this.whole(s.rec!, b.id));
+    let floor = sole(a, b.dims); const low = onset !== undefined && b.slot >= 0 && (b.type === 'troll' ? kneels(s.rec!, b.id, onset) : (b.type === 'siegeGiant' || (b.type === 'necromancer' || b.type === 'sapper') && floor < .6) && this.whole(s.rec!, b.id));
     this.people.waits = false; this.people.spill = this.people.air = this.people.over = this.people.slump = 0; this.people.lay = false;
     this.people.logs = s.rec && b.kind === 'unit' && !b.animal ? logsAt(s.rec, s.tick, frameAt(s.rec, s.tick)) : undefined;
     if (down && s.rec && onset !== undefined && b.slot >= 0) {

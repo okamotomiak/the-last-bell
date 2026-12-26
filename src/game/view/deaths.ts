@@ -298,6 +298,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (beast) continue; // its fall is an event of its own
     const knee = e.tick + STRIKES; if (type === 'siegeGiant' && knee > a && knee <= b && !f?.flat && !f?.flung) out.push({ e, name: 'thud', vol: .9, rate: .6 });
     if (type === 'siegeGiant' && !f?.flat && !f?.flung) for (const [, lands] of REELS) { const at = e.tick + Math.round(lands * HZ); if (at > a && at <= b) out.push({ e, name: 'golem-step', vol: .8, rate: .9 }); }
+    if (type === 'sapper' && !f?.flat && !f?.flung && !f?.half && !f?.maul) for (const [s, name, vol] of PICKMAN) { const at = e.tick + Math.round(s * HZ); if (at > a && at <= b) out.push({ e, name, vol, rate: 1 }); }
     if (type === 'necromancer' && !f?.flat && !f?.flung && !f?.half && !f?.maul) { for (const [s, name, vol, rate] of BELLMAN) { const at = e.tick + Math.round(s * HZ); if (at > a && at <= b) out.push({ e, name, vol, rate }); } continue; }
     const bare = bear && f?.off === 'head', at = f?.flat ? undefined : fallOf(r, who!, e.tick) ? e.tick + DOWN : lands(r, e.id, gore); if (at === undefined) continue;
     if (type === 'wyvern') { const down = wyvernDown(e.tick, at); if (down > a && down <= b) out.push({ e, name: 'beastfall', vol: 1.1, rate: 1 }); if (down + 10 > a && down + 10 <= b) out.push({ e, name: 'wingdrag', vol: .5, rate: 1 }); /* the upper wing slides down over it */ if (down + 20 > a && down + 20 <= b) out.push({ e, name: 'thud', vol: .22, rate: 1.15 }); /* the end of the tail comes down last */ continue; }
@@ -310,6 +311,8 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
 }
 /** His knees, the length of him, his staff, and the cracked bell on the ground. */
 const BELLMAN: readonly (readonly [number, SoundName, number, number])[] = [[KNEELS, 'thud', .35, 1.15], [LIES, 'fall', .5, 1], [CLANKS, 'stick', .6, .7], [CLANKS, 'knell', .5, 1.12]];
+/** The sapper's knees, and his pick on the ground, see sapperMoves.ts. The length of him is heard as anybody's is. */
+const PICKMAN: readonly (readonly [number, SoundName, number])[] = [[.42, 'thud', .3], [.53, 'stick', .5]];
 /** How the beasts among the reinforcements cry out, where a person would: which sound, how loud, how high. */
 const BEASTS: Record<string, readonly [SoundName, number, number] | undefined> = { wyvern: ['screech', 1, .72], griffin: ['eagle', .9, .7], giantEagle: ['eagle', .75, .9], harpy: ['screech', .6, 1.2], batSwarm: ['screech', .12, 2], warhorse: ['roar', .7, .85], bayHorse: ['roar', .6, .95] };
 /** When its chest strikes the ground, see WyvernRig.fall: it stands a while before it goes over. */

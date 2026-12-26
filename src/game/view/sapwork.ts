@@ -5,8 +5,8 @@ import { frameAt, pose, POSE, type Recording } from '../recording.ts';
 const A = new Float32Array(POSE), B = new Float32Array(POSE);
 /** How far ahead of him the point is to end up, as if he were 1.74 m tall, and how far from the face of the wood he is drawn. */
 const OPEN = 1, STAND = .98, WINDOW = 12; let point = OPEN, high = .9; export const pointAt = () => point;
-/** How high over his soles the point goes in, as if he were 1.74 m tall: the notch is drawn .96 m up the post, and he leans into it. */
-const NOTCH = .67; export const biteAt = () => high;
+/** How high over his soles the point goes in, as if he were 1.74 m tall: the notch is drawn .96 m up the post. */
+const NOTCH = .94; export const biteAt = () => high;
 const out = { near: 1.5, x: 0, z: 0, s: 0, c: 1, K: 1 }, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, ease = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const logs: BodyMeta[] = [];
 /** The logs he could be at in these last moments: a castle has hundreds, and he is asked about many ticks. */
