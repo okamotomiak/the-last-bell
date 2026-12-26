@@ -254,6 +254,12 @@ export interface Ledger extends Village {
   broke: number; again: Price;
 }
 export const START: Record<Level, Stock> = { easy: { wood: 210, stone: 50, food: 80 }, normal: { wood: 170, stone: 35, food: 60 }, hard: { wood: 140, stone: 25, food: 45 } };
+/** What a village starts with on this ground, never more than its one stockpile holds, and on Hard not less than usual unless Normal has less still. */
+export const startingStock = (level: Level, map?: LongMap): Stock => {
+  const k = longGround(map).goods ?? 1, share = (n: number) => k === 1 ? n : Math.min(BASE.pile, Math.round((n * k) / 5) * 5);
+  const of = (g: Good) => level === 'hard' ? Math.min(share(START.normal[g]), Math.max(START.hard[g], share(START.hard[g]))) : share(START[level][g]);
+  return { wood: of('wood'), stone: of('stone'), food: of('food') };
+};
 export const FIRST = 95;
 /** Seconds before the raid that a siege tried again starts with. */
 export const BREATH = 20;
@@ -265,7 +271,7 @@ export function newVillage(level: Level, seed: number, army: Army = 'classic', m
   const ground = readLongMap(map);
   const man = (n: number, x: number, z: number): Unit => ({ id: `villager-${n}`, kind: 'villager', x, y: 0, z, yaw: 0 }), at = (kind: BuildingKind, x: number, z: number, yaw: number): Piece => ({ id: `${kind}-1`, kind, x, y: SPEC[kind].size[1] / 2, z, yaw });
   return {
-    village: { v: 1, army, ...(ground && { map: ground }), ...(merciless && army !== 'zombies' && { merciless: true as const }), level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, piles: true, sites: { 'pile-1': { done: 1, want: 0 }, 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1, pile: 1 } },
+    village: { v: 1, army, ...(ground && { map: ground }), ...(merciless && army !== 'zombies' && { merciless: true as const }), level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: startingStock(level, ground), known: [], study: null, grow: BASE.every, piles: true, sites: { 'pile-1': { done: 1, want: 0 }, 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1, pile: 1 } },
     blueprint: { version: 2, scenario: 'long', scenarioVersion: 1, seed, pieces: [at('house', -5, -8, 0), at('lumber', 5, -8, 0), at('pile', -2.7, -4.4, 0)], fastenings: [], units: [man(1, -1, -3), man(2, 2.4, -4.4), man(3, 1.4, -3.2), man(4, 3.2, -5.4), { id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -4.2, yaw: 0 }], rubble: [] },
   };
 }

@@ -56,9 +56,14 @@ const RAIDER = /^(dornak|footman|axeman|shield|ladder|ladderman|bowman|captain|c
 /** Sieges begun before prices rose were paid at rate 1, and still open. */
 const pay = (d: Difficulty, wave: number, down: number, wrecked: number, rate = 1.4) => Math.round(rate * (58 + 5 * wave + down * 2 + wrecked * 10) * { easy: 1.45, normal: 1, hard: 0.72 }[d]);
 const purse = { easy: 360, normal: 280, hard: 210 };
+/** What a siege starts with. Easy and Hard keep their share of what the ground brings on Normal, but Hard has nothing to spare: with less, the first wave takes the bell. */
+export const startingCredits = (d: Difficulty, map?: SurvivalMap) => {
+  const n = Math.round(purse[d] * (groundOf(map).purse ?? purse.normal) / purse.normal / 5) * 5;
+  return d === 'hard' ? Math.max(purse.hard, n) : n;
+};
 export function newSurvival(difficulty: Difficulty, seed: number, army: Army = 'classic', merciless = false, map?: SurvivalMap): SurvivalState {
   const blueprint: Blueprint = { version: 2, scenario: 'survival', scenarioVersion: 1, seed, pieces: [], fastenings: [], units: [], rubble: [] };
-  return { version: 1, army, ...(readMap(map) && { map: readMap(map) }), ...(merciless && army !== 'zombies' && { merciless: true as const }), seed, difficulty, blueprint, rounds:{}, ammoSpent:0, wave: 1, credits: purse[difficulty], stones: 60, score: 0, best: 0,
+  return { version: 1, army, ...(readMap(map) && { map: readMap(map) }), ...(merciless && army !== 'zombies' && { merciless: true as const }), seed, difficulty, blueprint, rounds:{}, ammoSpent:0, wave: 1, credits: startingCredits(difficulty, map), stones: 60, score: 0, best: 0,
     over: false, won: false, history: [], carried: [], loose: [] };
 }
 
