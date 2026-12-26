@@ -4,6 +4,7 @@ import { animal, buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCos
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
 import { add, dot, mul, pieceQ, rot, sub } from './math.ts';
+import { spikeCost, spikeError } from './spikes.ts';
 
 export type Kind =
   | 'post' | 'beam' | 'brace' | 'plank' | 'merlon' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge' | 'steps' | 'stairs'
@@ -44,6 +45,8 @@ export interface Piece {
   round?: true;
   /** Raised sides on a deck, in metres above its top: its -x end, +x end, -z side and +z side, 0 where there is none. */
   rim?: [number, number, number, number];
+  /** Iron spikes, a bit for each face: -x, +x, -y, +y, -z and +z in its own frame. */
+  spikes?: number;
   cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
@@ -100,7 +103,7 @@ export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Ri
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: FieldKind; x: number; y: number; z: number; yaw: number; hp?: number; /** wind left in a saved Long Siege, missing when fresh */ wind?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
-export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
+export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; spikes?: number; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
  * transforms. These are runtime data, never part of a reusable trap plan. */
 export interface RigMotion {
@@ -343,11 +346,11 @@ export function volumeShare(p: Sizing) {
 /** What a cut part costs beside a standard one. Weight and stone follow the whole volume, but the
  * price of anything over the standard size climbs a quarter slower, so big parts are worth cutting. */
 export const priceShare = (p: Sizing) => { const s = riseShare(p); return p.cut && s > 1 ? 1 + .75 * (s - 1) : s; };
-export const pieceCost = (p: Sizing & Pick<Piece,'gear'>) => animal(p.gear?.kind) ? hardwareCost(p.gear) : hardwareCost(p.gear)+Math.max(1, Math.ceil(SPEC[p.kind].cost * priceShare(p) - 1e-9));
+export const pieceCost = (p: Sizing & Pick<Piece,'gear' | 'spikes'>) => animal(p.gear?.kind) ? hardwareCost(p.gear) : hardwareCost(p.gear)+spikeCost(p)+Math.max(1, Math.ceil(SPEC[p.kind].cost * priceShare(p) - 1e-9));
 export const canRound = (p: Pick<Piece, 'kind' | 'cargo' | 'sling'>) => (p.kind === 'stone' || p.kind === 'block') && !p.cargo && !p.sling;
 /** The same stone dressed to a ball, no heavier than the squared one, or squared again. */
 export function roundStone(p: Piece, round = true): Piece {
-  const { round: _, cut: __, ...rest } = p, [x, y, z] = sizeOf(p), foot = p.y - (p.round ? y / 2 : aabbHalf(obb(p))[1]);
+  const { round: _, cut: __, spikes: ___, ...rest } = p, [x, y, z] = sizeOf(p), foot = p.y - (p.round ? y / 2 : aabbHalf(obb(p))[1]);
   const d = +(Math.floor(Math.cbrt(x * y * z * 6 / Math.PI) * 20 + 1e-6) / 20).toFixed(2);
   const next: Piece = round ? { ...rest, cut: [d, d, d], round: true } : { ...rest, cut: [...SPEC[p.kind].size] };
   return { ...next, y: +(foot + aabbHalf(obb(next))[1]).toFixed(6) };
@@ -770,12 +773,13 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!s.allowed.includes(required)) fail(`${SPEC[required].name}s are not available in this challenge`);
     if (!num(p.x, p.y, p.z, p.yaw, p.pitch ?? 0, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
-    const badCut = cutError(p) || gearIssue(p) || rimError(p);
+    const badCut = cutError(p) || gearIssue(p) || rimError(p) || spikeError(p);
     if (badCut) fail(badCut);
     if (p.cut) q.cut = [...p.cut];
     if (p.sawn) q.sawn = true;
     if (p.round) q.round = true;
     if (p.rim) q.rim = [...p.rim];
+    if (p.spikes) q.spikes = p.spikes;
     if(p.gear) q.gear=structuredClone(p.gear);
     if(typeof p.assembly==='string' && /^rig-\d{1,10}$/.test(p.assembly)){
       q.assembly=p.assembly;

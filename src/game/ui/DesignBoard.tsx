@@ -61,6 +61,7 @@ import {
   drawingSpace,
   fitView,
   gap,
+  hull,
   onSegment,
   viewpoint,
   type Space,
@@ -74,11 +75,12 @@ import type { Snip } from '../designerTest.ts';
 import { Icon } from './icons.tsx';
 
 import { boltAngle, triggers, cordEnd, cordStart } from '../../sim/fittings.ts';
-import { signal } from '../workshopEdits.ts';
+import { signal, spikeFace } from '../workshopEdits.ts';
+import { canSpike, faceNames } from '../../sim/spikes.ts';
 // Join tags stand clear of the join, so its hardware stays in view.
 const tag = (p: XY): XY => ({ x: p.x + 26, y: p.y - 26 });
 export type Tool =
-  'signal' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'erase' | 'pan' | 'entry';
+  'signal' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'spikes' | 'erase' | 'pan' | 'entry';
 export type Brush = StockBrush;
 export type Pending = { knot?: Knot; stake?: V3; brace?: Knot };
 export type BenchCommand = (key: string, fine: boolean) => boolean;
@@ -305,6 +307,7 @@ export function DesignBoard(props: DesignBoardProps) {
   const focus = lines.find((l) => l.f.id === selected);
   const timber = bp.pieces.find((p) => p.id === selected);
   const cordTarget = !film && tool==='signal' && cursor ? frame.signalHit(cursor,bp.pieces,!!timber) : undefined;
+  const spikeOn = !film && tool === 'spikes' && cursor ? hit(cursor, bp.pieces) : undefined;
   const control = !!film;
   const stockTool = parts.some((k) => k === tool);
   const jointsAt = useMemo(() => joints(bp).map((j) => ({ ...j, at: screen(j.p) })), [frame, bp]);
@@ -695,6 +698,16 @@ export function DesignBoard(props: DesignBoardProps) {
       activate('select');
       return;
     }
+    if (tool === 'spikes') {
+      const p = hit(pt, bp.pieces);
+      if (pulled) return;
+      if (!p) return warn('Pick a side of a part.');
+      if (!canSpike(p)) return warn(p.round ? 'Square the stone first. Spikes need a flat side.' : 'Spikes fit posts, logs, beams, braces, decks, panels and stones.');
+      const face = frame.faceAt(pt, p), on = !((p.spikes ?? 0) & (1 << face));
+      if (edit(spikeFace(bp, [p.id], face, on).bp))
+        props.message(`Spikes ${on ? 'on' : 'off'} the ${faceNames(p)[face].toLowerCase()} of ${pieceLabel(p.id, p)}.${on ? ' Tap again to take them off.' : ''}`);
+      return;
+    }
     if (tool === 'erase') {
       const id = g.part?.id ?? g.line?.id;
       if (g.wire && g.line) {
@@ -927,6 +940,9 @@ export function DesignBoard(props: DesignBoardProps) {
                 );
               }),
             )}
+          {spikeOn && cursor && canSpike(spikeOn) && (
+            <polygon className="spike-face" points={hull(frame.facePlan(spikeOn, frame.faceAt(cursor, spikeOn)))} />
+          )}
           {!film && tool === 'signal' && timber && cursor && (
             <polyline className="bench-stencil" points={dots([screen(centre(timber)), cordTarget ? screen(centre(cordTarget)) : cursor])} />
           )}

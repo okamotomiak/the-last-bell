@@ -42,6 +42,8 @@ export interface BodyMeta {
   round?: true;
   /** raised sides on a deck, see Piece.rim */
   rim?: [number, number, number, number];
+  /** iron spikes, a bit for each face in the body's own frame, see spikes.ts */
+  spikes?: number;
   /** Stable identity for the inspector when a villager changes roles. */
   nameId?: string;
   slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;

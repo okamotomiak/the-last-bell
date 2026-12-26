@@ -36,6 +36,8 @@ import { Shots } from './shots.ts';
 import type { Mood, Wind, Wound } from './wounds.ts';
 import { Realm } from './realm.ts';
 import { forget, march, remember } from './defenders.ts';
+import { bodySpikes, halfSpikes } from './spikes.ts';
+import { jab } from './spikeHits.ts';
 import { HOLD, type Ledger } from './village.ts';
 
 export * from './tune.ts';
@@ -75,7 +77,7 @@ export interface Link { hinge?: true; pivot?: true; retainer?: Retainer; cable?:
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   animal?: BodyMeta['animal'];
-  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; round?: true; rim?: BodyMeta['rim'];
+  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; round?: true; rim?: BodyMeta['rim']; spikes?: number;
   cut?: [boolean, boolean]; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
@@ -97,6 +99,8 @@ export class Simulation {
   tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; fortress?: Fortress; result: Result | null = null; ended = false;
   R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; watch?: Body; private watchHook?: Link | null; bellLost: string | null = null;
   machines:Mechanisms;
+  /** Something here has spikes on it. */
+  private spiked = false;
   units: Units; engines: Engines; traps: Traps; rigging: Rigging; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
   /** Standing orders, changed only through command(). */
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false };
@@ -138,7 +142,7 @@ export class Simulation {
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (!p.inactive && !animal(p.gear?.kind) && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) {
-      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, rim:r.rim, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:undefined });
+      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, rim:r.rim, spikes:r.spikes, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:undefined });
       b.shifted=true; b.origin=r.recovered??r.fragmentOf; b.salvaged=!!r.recovered;
     }
     for (const p of bp.pieces) if (!p.inactive && p.sling) suspend(this, p);
@@ -277,7 +281,7 @@ export class Simulation {
   /** Part of a workshop trap: hung, carried, rigged or roped into an assembly. */
   rigged(b: Body) { const p = this.bp.pieces.find(q => q.id === b.id); return !!(p && (p.sling || p.cargo || p.assembly)) || [...this.cables].some(c => c.a.body === b || c.b.body === b); }
   private place(p: Piece) {
-    const S = SPEC[p.kind], q = pieceQ(p), at: V3 = [p.x, p.y, p.z], o: MakeOptions = { type: p.kind, wear: p.wear };
+    const S = SPEC[p.kind], q = pieceQ(p), at: V3 = [p.x, p.y, p.z], o: MakeOptions = { type: p.kind, wear: p.wear, spikes: bodySpikes(p) };
     if(p.gear){
       const kind=p.gear.kind,d=sizeOf(p),mass=weightOfGear(p);
       const sensor=triggers(kind),fluid=liquid(kind);
@@ -403,6 +407,7 @@ export class Simulation {
     frame: boolean,
     opt: MakeOptions,
   ) {
+    if (opt.spikes) this.spiked = true;
     const b: Body = {
       slot: this.bodies.length,
       id,
@@ -418,7 +423,7 @@ export class Simulation {
       cord: opt.cord,
       type: opt.type,
       side: opt.side,
-      animal:opt.animal, nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round, rim:opt.rim,
+      animal:opt.animal, nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round, rim:opt.rim, spikes:opt.spikes,
       mass: opt.mass,
       rb,
       col,
@@ -460,7 +465,7 @@ export class Simulation {
       cord: b.cord,
       type: b.type,
       side: b.side,
-      animal:b.animal, nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round, rim:b.rim,
+      animal:b.animal, nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round, rim:b.rim, spikes:b.spikes,
       mass: b.mass,
     };
   }
@@ -851,7 +856,7 @@ export class Simulation {
         }
       }
     }
-    this.traps.after(); this.rigging.after();if(this.machines.active)this.machines.after(); this.engines.after(); this.units.after(); this.realm?.after();
+    this.traps.after(); if (this.spiked) jab(this); this.rigging.after();if(this.machines.active)this.machines.after(); this.engines.after(); this.units.after(); this.realm?.after();
     if (this.tick % SAMPLE === 0) this.watchShifts();
     this.judge();
     if (this.tick % SAMPLE === 0 || this.forceFrame) { this.frame(); this.forceFrame = false; }
@@ -1108,7 +1113,7 @@ export class Simulation {
     this.remove(b);
     const half = (lo: number, hi: number, tag: string, cutEnds: [boolean, boolean]): [Body, number] => {
       const mid = (lo + hi) / 2, off: V3 = ax === 1 ? [0, mid, 0] : [mid, 0, 0], o = rot(q, off), dims = [...b.dims] as V3; dims[ax] = hi - lo;
-      const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, type: b.type, round: b.round, rim: b.rim && ax === 0 ? [cutEnds[0] ? 0 : b.rim[0], cutEnds[1] ? 0 : b.rim[1], b.rim[2], b.rim[3]] : undefined, wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
+      const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, type: b.type, round: b.round, rim: b.rim && ax === 0 ? [cutEnds[0] ? 0 : b.rim[0], cutEnds[1] ? 0 : b.rim[1], b.rim[2], b.rim[3]] : undefined, spikes: halfSpikes(b.spikes, ax, cutEnds), wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
       if (b.timberSection !== undefined) n.timberSection = b.timberSection;
       n.rb.setLinvel({ x: lv[0] + wv[1] * o[2] - wv[2] * o[1], y: lv[1] + wv[2] * o[0] - wv[0] * o[2], z: lv[2] + wv[0] * o[1] - wv[1] * o[0] }, true); n.rb.setAngvel(v(wv), true); return [n, mid];
     };
@@ -1309,7 +1314,7 @@ export class Simulation {
       else if (isPiece(b) && p[1] > -0.3) {
         const owner=b.origin??b.parent??b.id;
         const managed=orig.get(owner)?.assembly||this.realm?.ownsTrapPart(owner);
-        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), ...(b.round && {round:true as const}), ...(b.rim && {rim:b.rim}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
+        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), ...(b.round && {round:true as const}), ...(b.rim && {rim:b.rim}), ...(b.spikes && {spikes:b.spikes}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
       }
     }
     const reserved=new Set<string>();

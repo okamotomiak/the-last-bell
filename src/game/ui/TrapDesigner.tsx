@@ -33,7 +33,7 @@ import './trapDesigner.css';
 
 import { cartBrake, cordId, pruneCords } from '../../sim/fittings.ts';
 const views: Viewpoint[] = ['Front', 'Side', 'Top', 'Angle'];
-const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire', 'signal'];
+const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire', 'signal', 'spikes'];
 const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 2.4, roll: 45, foot: true };
 const spawn: V3 = [0, 0, 4.5];
 type Panel = 'here' | 'files' | 'name' | 'lessons' | 'discard' | 'delete';
@@ -350,6 +350,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       postHeight: k === 'post' ? sizeOf(p)[1] : brush.postHeight,
       cuts: { ...brush.cuts, [k]: sizeOf(p) },
       round: !!p.round,
+      spikes: { ...brush.spikes, [k]: p.spikes },
       manual: k === 'brace',
       lift: 0,
       yaw: p.yaw,
@@ -602,6 +603,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     link: 'Pick the second rope. Both will let out slack on the same crossing.',
     pulley: rope ? 'Add a wheel before the last knot. Mount it on a load to move with it.' : 'Choose the rope to run through the wheel.',
     joint: 'Tap a square to cycle joints. + Unattached · I Iron Bracket · S Swivel Joint · H Hinge · R Rope Binding · M Mortar',
+    spikes: 'Pick the side of a part that should have spikes. Pick it again to take them off.',
     erase: 'Pick a part, rope or wire to remove. Undo restores it.',
     entry: 'Place the raider on the grid. He walks toward the bell beyond the far edge.',
     pan: 'Drag the grid to pan. Pick Move when you’re ready to edit.',
