@@ -7,7 +7,7 @@ import { SCENARIOS } from './yards.ts';
 import { GARRISON, KINDS, type EngineSpec, type Scenario, type Unit } from '../src/sim/model.ts';
 import { Simulation, timeOf } from '../src/sim/sim.ts';
 import { ENGINE, HZ } from '../src/sim/tune.ts';
-import { GALLERY } from '../src/sim/bastion-plan.ts';
+import { APART, BACK, GALLERY, LADDER, SILL } from '../src/sim/bastion-plan.ts';
 import { aboard } from '../src/sim/dornak.ts';
 import { creatures, engineCost, horde, newcomers, TROOP_COST } from '../src/sim/armies.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
@@ -29,6 +29,16 @@ test('a siege giant pushes it to the wall while the archers shoot, then they cli
   const dock = r.events.find(e => e.type === 'docked'), shot = r.events.find(e => e.type === 'hurt' && /arrow/.test(e.inferred ?? '') && !/orcbow|siegeGiant/.test(e.id));
   assert.ok(dock, show(r.events)); assert.equal(up, GARRISON); assert.ok(pushed > 20); assert.ok(off < .8, `the giant keeps his place, ${off.toFixed(2)} m off`);
   assert.ok(shot && shot.tick < dock!.tick + 20 * HZ, 'the archers hit somebody'); assert.deepEqual([...over], ['orcbow'], 'the giant is too big for the way through it');
+});
+test('they climb it by the ladder at its back, one after another and facing it', () => {
+  let near = 9, off = 0, high = 0, seen = 0; run(wall(7, []), { ...yard, engines: [it()], groups: [{ type: 'orc', count: 4, t: 1 }] }, {}, s => {
+    const e = tower(s), up = s.units.list.filter(u => u.climb?.link.id === 'bastion-1' && u.climb.d < 2.4); if (!e || e.b.gone) return; const p = s.pos(e.b), floor = p[1] - e.b.dims[1] / 2;
+    const all = s.units.list.filter(u => u.climb?.link.id === 'bastion-1').map(u => u.climb!.d).sort((a, b) => a - b); for (let i = 1; i < all.length; i++) near = Math.min(near, all[i] - all[i - 1]);
+    for (const u of up) { const f = [Math.sin(e.course!.yaw), Math.cos(e.course!.yaw)], y = s.units.feet(u) - floor, z = (u.x - p[0]) * f[0] + (u.z - p[2]) * f[1]; if (y < .4 || y > SILL - .1) continue; seen++; high = Math.max(high, y); off = Math.max(off, Math.abs(z - BACK), 1 - Math.sin(u.yaw) * f[0] - Math.cos(u.yaw) * f[1]); }
+  });
+  assert.ok(seen > 100 && high > 2.2, `${seen} ticks on the ladder, up to ${high.toFixed(2)} m`); assert.ok(off < .1, `beside it or turned away by ${off.toFixed(2)}`); assert.ok(near > APART - .1, `${near.toFixed(2)} m apart`);
+  // the hole is at the end of the real rungs, and the last step is as high as the others
+  assert.ok(Math.abs(SILL / LADDER.step - Math.round(SILL / LADDER.step)) < 1e-6);
 });
 test('it is bigger, heavier and tougher than the wooden one, and slower', () => {
   const [w, h, d] = ENGINE.bastion.dims, o = ENGINE.tower.dims; assert.ok(w > o[0] && h > o[1] && d > o[2] && ENGINE.bastion.mass > 3 * ENGINE.tower.mass);

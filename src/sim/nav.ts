@@ -29,7 +29,7 @@ export interface Solid {
 export const WAIT = 2.2 / CELL;
 /** And what it costs to get over a stone. */
 const OVER = 0.7 * WAIT;
-export interface NavLink { /** A ladder laid across water. */ crossing?: boolean; id: string; a: number; b: number; cost: number; /** raiders on their way to it who have not started up yet */ queue?: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number; /** the largest size of body that fits through */ most?: number }
+export interface NavLink { /** A ladder laid across water. */ crossing?: boolean; id: string; a: number; b: number; cost: number; /** raiders on their way to it who have not started up yet */ queue?: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number; /** the largest size of body that fits through */ most?: number; /** metres that one is ahead before the next one starts */ apart?: number; /** the way they face all along it */ yaw?: number }
 export interface PathOptions {
   /** Extra seconds-like cost to go through a blocker by name, or Infinity. Lets axemen plan a breach. */
   through?: (blocker: string) => number;

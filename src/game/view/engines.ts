@@ -5,7 +5,10 @@ export { WheelTrack } from './axles.ts';
 import { LONG, PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { SiegeBatch, type Playhead, type SiegeKind } from './siege.ts';
 import { fitKit } from './field-kit.ts';
-import { bastionKit, bastionPitch, bastionRampAt, bastionRoof, FORT, through } from './bastion.ts';
+import { bastionKit, bastionPitch, bastionRampAt, bastionRoof, FORT, LADDERS, through } from './bastion.ts';
+import { BACK, LINTEL, SILL } from '../../sim/bastion-plan.ts';
+import type { RailPose } from '../../sim/railCrossing.ts';
+import type { Ascent } from './ladder-grips.ts';
 import { CART, limbKit, quarrelKit, volleyKit, volleyState, type Bow } from './volley.ts';
 // Siege engines: a still frame plus moving parts posed from how far the arm is wound (0 at rest, 1 fully drawn).
 import * as THREE from 'three';
@@ -13,7 +16,7 @@ import type { EngineType, Kind } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
 import { alive, frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
-import { Kit, COL, cordGeo } from './shapes.ts';
+import { Kit, COL, cordGeo, LADDER_RUNGS } from './shapes.ts';
 import { fxCloth } from './material.ts';
 
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI;
@@ -482,33 +485,48 @@ export function landingAt(idx: Index, id: string, floor: number, tick: number, t
   }
 }
 
+const BENT: RailPose = { track: undefined as never, bay: 0, across: 0, along: 0, vault: false, duck: true, weight: 1, height: 1, phase: 0, spacing: .8, transverse: 0 };
 export class TowerCrossing {
   private grip = new THREE.Matrix4();
   private anchor = new THREE.Vector3();
+  private hold = new THREE.Matrix4();
+  private lean = new THREE.Matrix4();
   rail?: THREE.Matrix4;
+  /** The ladder of the stone tower, for the hands and boots of whoever is on it. */
+  readonly ascent: Ascent = { frame: new THREE.Matrix4(), length: 1, distance: 0, grip: 0 };
+  /** He is bent double under the edge of the way in. */
+  low?: RailPose;
   private a = new Float32Array(POSE);
   private local = new THREE.Vector3();
   private rotation = new THREE.Quaternion();
 
+  /** Whether somebody is at the back of the tower in `a` or on the ladder inside. */
+  private behind(feet: THREE.Vector3) {
+    const { a, local } = this; local.set(feet.x - a[0], 0, feet.z - a[2]).applyQuaternion(this.rotation.fromArray(a, 3).invert());
+    return Math.abs(local.x) < 1.05 && local.z > BACK - .5 && local.z < 0;
+  }
   // Return true only when the climber has reached walking height.
   step(r: Recording, idx: Index, feet: THREE.Vector3, tick: number) {
-    this.rail = undefined;
+    this.rail = this.ascent.poles = this.low = undefined;
     const { a, local, rotation } = this;
     for (const cart of idx.carts) {
       if ((cart.type !== 'tower' && cart.type !== 'bastion') || !alive(cart, tick) || !pose(r, cart.slot, tick, frameAt(r, tick), a)) continue;
-      if (a[8] % 2 < .99 || a[10] & 1) continue;
-      const floor = a[1] - cart.dims[1] / 2;
-      const landing = landingAt(idx, cart.id, floor, tick, cart.type);
+      const floor = a[1] - cart.dims[1] / 2, inside = cart.type === 'bastion' && this.behind(feet); // its archers climb down before the ramp is, too
+      if (!inside && (a[8] % 2 < .99 || a[10] & 1)) continue;
+      const landing = landingAt(idx, cart.id, floor, tick, cart.type) ?? (inside ? FORT.hinge[0] : undefined);
       if (landing === undefined) continue;
       local.set(feet.x - a[0], feet.y - floor, feet.z - a[2]).applyQuaternion(rotation.fromArray(a, 3).invert());
       if (cart.type === 'bastion') {
-        if (Math.abs(local.x) > 1.05 || local.z < -2.05 || local.z > rampAt(landing, cart.type).tip) continue;
-        const y = local.y, { walks, rung } = through(local, landing);
-        feet.y += local.y - y;
-        if (rung !== undefined) {
-          rotation.invert();
-          this.anchor.set(-local.x, 0, rung - local.z).applyQuaternion(rotation).add(feet); this.anchor.y = feet.y + 1.51;
-          this.rail = this.grip.makeRotationFromQuaternion(rotation).setPosition(this.anchor);
+        if (Math.abs(local.x) > 1.05 || local.z < BACK - .5 || local.z > rampAt(landing, cart.type).tip) continue;
+        this.anchor.copy(local); const { walks, on, low } = through(local, landing);
+        rotation.invert(); feet.add(this.anchor.subVectors(local, this.anchor).applyQuaternion(rotation));
+        if (low) this.low = Object.assign(BENT, { weight: low, height: LINTEL - SILL });
+        if (on) {
+          const l = LADDERS[on], up = this.ascent, long = up.length = l.step * LADDER_RUNGS, cos = Math.cos(l.tilt), along = (y: number) => (y - l.low) / cos;
+          up.poles = l.poles; up.distance = along(local.y); up.grip = clamp(along(local.y + 1.32), .05, long - .05);
+          this.grip.makeRotationFromQuaternion(rotation).multiply(this.lean.makeRotationX(l.tilt));
+          const at = (m: THREE.Matrix4, y: number) => m.copy(this.grip).setPosition(this.anchor.set(-local.x, y - local.y, l.z(y) - local.z).applyQuaternion(rotation).add(feet));
+          at(up.frame, l.low + long / 2 * cos); this.rail = at(this.hold, l.low + up.grip * cos);
         }
         return walks;
       }

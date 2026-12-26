@@ -5,7 +5,7 @@ import { HZ, SETTLE } from './tune.ts';
 import { CELL, type NavLink } from './nav.ts';
 import { isPiece, isRigid, isWooden, type Body } from './sim.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
-import { GALLERY, RISE, SILL } from './bastion-plan.ts';
+import { APART, BACK, GALLERY, INNER, RISE, SILL } from './bastion-plan.ts';
 import { beside, type Gap } from './widening.ts';
 
 /** Where it is going. `to` is the spot on the wall face, `land` where people come down behind it. */
@@ -189,11 +189,11 @@ export class Roll {
     const S = this.S, n = S.nav, p = S.pos(e.b), q = S.rotation(e.b), [, h, d] = e.b.dims, f: V3 = [Math.sin(c.yaw), 0, Math.cos(c.yaw)], floor = p[1] - h / 2, top = c.top + 0.04, spot = (x: number, y: number, z: number): V3 => { const a = add(p, rot(q, [x, 0, z])); return [a[0], y, a[2]]; };
     let a = -1; for (const [x, z] of [[0, 0.5], [0.4, 0.5], [-0.4, 0.5], [0, 0.8], [0.7, 0.8], [-0.7, 0.8], [0, 1.2]]) { const s = spot(x, 0, -d / 2 - z), k = n.cell(s[0], s[2]); if (k >= 0 && !n.blocked[1][k]) { a = k; break; } }
     const L = c.land!, b = n.cell(L[0], L[2]); if (a < 0 || b < 0 || n.blocked[1][b]) return false;
-    const via: V3[] = [[n.x(a), n.height[a], n.z(a)], ...(e.type === 'bastion' // up the rungs, in where the grate was, up the ladder and out through the gallery
-        ? [spot(0, floor + 0.2, -d / 2 - 0.2), spot(0, floor + SILL, -d / 2 - 0.2), spot(0, floor + SILL, -0.35), spot(0, floor + GALLERY, -0.35), spot(0, floor + GALLERY, d / 2)]
+    const via: V3[] = [[n.x(a), n.height[a], n.z(a)], ...(e.type === 'bastion' // up the ladder at the back, in where the grate was, up the next ladder and out through the gallery
+        ? [spot(0, floor + 0.05, BACK), spot(0, floor + SILL, BACK), spot(0, floor + SILL, INNER), spot(0, floor + GALLERY, INNER), spot(0, floor + GALLERY, d / 2)]
         : [spot(0, floor + 0.3, -d / 2 + 0.3), spot(0, top, -d / 2 + 0.7), spot(0, top, d / 2)]), [c.to[0] + f[0] * 0.2, top, c.to[2] + f[2] * 0.2], [L[0], top, L[2]], [L[0], L[1], L[2]]].filter((x, i, A) => !i || dist(x as V3, A[i - 1] as V3) > 0.06) as V3[];
     let run = 0; for (let i = 1; i < via.length; i++) run += dist(via[i], via[i - 1]);
-    const link: NavLink = { id: e.id, a, b, cost: (run / CELL) * 1.3, via, rate: 1.4, ...(e.type === 'bastion' && { most: 1 }) }; this.unlink(e); n.links.push(link); S.navChangedAt = S.tick; return true;
+    const link: NavLink = { id: e.id, a, b, cost: (run / CELL) * 1.3, via, rate: 1.4, ...(e.type === 'bastion' && { most: 1, apart: APART, yaw: c.yaw }) }; this.unlink(e); n.links.push(link); S.navChangedAt = S.tick; return true;
   }
   unlink(e: Engine) { const n = this.S.nav, k = n.links.findIndex(l => l.id === e.id); if (k >= 0) { n.links.splice(k, 1); this.S.navChangedAt = this.S.tick; } }
   /** Keeps the way over honest as the wall and the rubble change. */
