@@ -44,7 +44,7 @@ export function atWork(right: boolean, out: Vector3) { if (now) out.copy(right ?
 /** How firmly a hand is on it: 1 for whoever is not at an engine. */
 export const gripped = (right: boolean) => now ? now.on[right ? 0 : 1] : 1;
 
-const E = new Float32Array(POSE), Q = new Quaternion(), M = new Matrix4(), BACK = new Matrix4(), T = v(), U = v(), S = v(), UP = new Vector3(0, 1, 0);
+const E = new Float32Array(POSE), Q = new Quaternion(), M = new Matrix4(), BACK = new Matrix4(), T = v(), U = v(), S = v(), UP = new Vector3(0, 1, 0), X = new Vector3(1, 0, 0);
 const { right: R, left: L } = mine;
 const both = (x: number, y: number, z: number) => { R.set(x, y, z); L.set(x, y, z); };
 const stand = (x: number, z: number, yaw: number) => { mine.at.set(x, 0, z); mine.yaw = yaw; };
@@ -101,7 +101,7 @@ function catapult(k: number, w: number, left: number, age: number) {
   else heaves(s, spun('catapult', w / W.wound), W);
   watches(gone, s * -.35, k);
 }
-function trebuchet(k: number, w: number, left: number, age: number, tick: number, sw: ReturnType<typeof swingAt>) {
+function trebuchet(k: number, w: number, left: number, age: number, tick: number, sw: ReturnType<typeof swingAt>, knock = 32) {
   const W = WINDLASS.trebuchet, gone = seg(age, 14, 34) * (1 - seg(age, 96, 130));
   if (k < 2) {
     const s = k ? -1 : 1, clear = seg(w, .93, .97) + (age < 130 ? 1 : 0); stand(s * 1.44, -.58, PI);
@@ -109,7 +109,7 @@ function trebuchet(k: number, w: number, left: number, age: number, tick: number
     watches(gone, s * -.3, k + 1); return;
   }
   const tip = U.set(0, PIVOT + LONG * cos(sw.arm), LONG * sin(sw.arm)), hook = w > .93 || age < 60 || left < 60;
-  if (hook) { stand(.85, -2.35, toward(.85, -2.35, 0, -1.36)); trips(T.set(.1, .66, -1.42).clone(), tug(left, age, 32), S.copy(mine.at).clone()); }
+  if (hook) { stand(.85, -2.35, toward(.85, -2.35, 0, -1.36)); trips(T.set(.1, .66, -1.42).clone(), tug(left, age, knock), S.copy(mine.at).clone()); }
   else if (w < .56) {
     // the arm is hauled down by a rope from its tip, with a loose end on the ground behind his heels
     stand(.42, -2.42, toward(.42, -2.42, tip.x, min(tip.z, -2.7))); const f = mine.yaw, low = T.set(.42 + sin(f) * .36, .72, -2.42 + cos(f) * .36).clone(), top = min(1.78, tip.y - .12), rope = v().copy(tip).lerp(T.set(0, PIVOT, 0), .06);
@@ -204,7 +204,7 @@ export function workOf(r: Recording, idx: Index, b: BodyMeta, a: ArrayLike<numbe
     const w = E[8] % 2, [left, age] = push ? [Infinity, Infinity] : shots(r, idx, e, tick);
     S.set(0, 0, 1).applyQuaternion(Q); const heading = atan2(S.x, S.z), turn = push ? 0 : idx.turn(e.id, tick, E[0], E[2], heading); M.multiply(BACK.makeRotationY(turn));
     mine.type = type; mine.seat = k; mine.on = [1, 1]; mine.lean = mine.drop = NaN; mine.apart = .5; mine.twist = mine.nod = mine.turn = mine.heave = mine.shade = 0; mine.walks = false; mine.n = 0; cord = false;
-    if (type === 'catapult') catapult(k, w, left, age); else if (type === 'trebuchet') trebuchet(k, w, left, age, tick, swingAt(r, idx, e.id, tick, w)); else if (type === 'ballista') ballista(w, left, age, tick); else if (type === 'mangonel') mangonel(p, w, left, age, tick); else if (type === 'volley') volley(w, age, leverAt({ idx, body: e, tick }), tick);
+    if (type === 'catapult') catapult(k, w, left, age); else if (type === 'trebuchet') { const n = idx.aims.get(e.id)?.find(n => n.cast && Math.abs(n.fireAt - tick - left) < 1); trebuchet(k, w, left, age, tick, swingAt(r, idx, e.id, tick, w), n ? n.fireAt - n.tick - 4 : 32); } else if (type === 'ballista') { ballista(w, left, age, tick); const up = idx.tilt(e.id, tick); if (up) for (const h of [R, L]) { h.y -= .83; h.applyAxisAngle(X, -up); h.y += .83; } } else if (type === 'mangonel') mangonel(p, w, left, age, tick); else if (type === 'volley') volley(w, age, leverAt({ idx, body: e, tick }), tick);
     else if (type === 'ram') { const blows = idx.ramBlows.get(e.id) ?? [], i = since(blows, floor(tick) + 1) - 1, last = blows[i]?.tick ?? -Infinity; ram(k, w, tick - last, .28, tick, seed); } else tower(k, tick);
     for (const x of [R, L, mine.at]) x.applyMatrix4(M); for (let i = 0; i < mine.n; i++) { const q = mine.props[i]; q.a.applyMatrix4(M); if (q.kind === 'bolt') q.b.transformDirection(M); else q.b.applyMatrix4(M); } mine.yaw += heading + turn;
     // nobody is drawn further from where the battle has him than a step

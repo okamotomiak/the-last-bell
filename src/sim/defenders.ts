@@ -209,8 +209,11 @@ function guard(us: Units, u: Person, due: boolean) {
     if (sally) {
       const want = S.engines.find(S.orders.target), e = want?.alive && want.side === 'raid' ? want : S.engines.list.filter(e => e.alive && e.side === 'raid').sort((a, b) => gap({ x: S.pos(a.b)[0], z: S.pos(a.b)[2] }, u) - gap({ x: S.pos(b.b)[0], z: S.pos(b.b)[2] }, u))[0];
       if (e) {
-        const p = S.pos(e.b), g = side(us, u, e.b), same = us.war.ground(g[0], g[2]) === us.war.at(u); if (!same) { if (!post(us, u, `No way out to ${label(e.id)}`)) us.note(u, 'guard', `No way out to ${label(e.id)}`); return; }
+        const p = S.pos(e.b), Y = S.s.yard, off = S.nav.cell(p[0], p[2]) < 0; if (S.engines.outside(u) && u.mem.piece === e.id) return;
+        // the yard ends before some engines do: out through the camp first, and on from its edge
+        const g: V3 = off ? [Math.max(Y.x0 + 1, Math.min(Y.x1 - 1, p[0])), 0, Y.z1 - 0.6] : side(us, u, e.b), same = us.war.ground(g[0], g[2]) === us.war.at(u); if (!same) { if (!post(us, u, `No way out to ${label(e.id)}`)) us.note(u, 'guard', `No way out to ${label(e.id)}`); return; }
         us.quit(u); const fresh = u.mem.job !== 'raid' || u.mem.piece !== e.id; u.mem.piece = e.id; if (fresh) { u.mem.job = 'raid'; S.emit('sally', u.id, `${label(u.id)} ran out to wreck ${label(e.id)}`, [u.x, 0, u.z], { other: e.id }); us.note(u, 'sally', `Running out to wreck ${label(e.id)}`); }
+        if (off) { if (Math.hypot(g[0] - u.x, g[2] - u.z) < 1.6 || S.nav.cell(u.x, u.z) < 0) S.engines.sortie(u, e); else if (fresh || !u.goal) walk(us, u, g[0], g[2], 0.8, 'Sallying out', 0.5); return; }
         const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.1 && (fresh || !u.goal || gap(u.goal, { x: p[0], z: p[2] }) > 3.5)) { const c = us.war.beside(u, e.b, side(us, u, e.b), c => us.war.comp[c] === us.war.at(u)); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Sallying out', 0.5); else walk(us, u, q[0], q[2], 0.8, 'Sallying out', 0.5); } return;
       }
     }

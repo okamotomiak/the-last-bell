@@ -21,7 +21,7 @@ export function bowFan(type: string, raid: boolean, at: V3, feet: number, rain: 
   return { x: at[0], z: at[2], lo: 0, hi, yaw: 0, half: Math.PI, raid, miss: [miss(hi / 2), miss(hi)] };
 }
 export function engineFan(type: string, raid: boolean, x: number, z: number, yaw: number): Fan | null {
-  const k = kitOf(type, raid ? 'raid' : 'home'); if (!k) return null; const miss = (d: number) => type === 'volley' ? (FAN.near + FAN.far * d) / 1 : shotSpread(k, d, 0) / (k.speed ? MAN * 2 : k.r);
+  const k = kitOf(type, raid ? 'raid' : 'home'); if (!k) return null; const miss = (d: number) => type === 'volley' ? (FAN.near + FAN.far * d) / 1 : shotSpread(k, d, 0) / (k.flat ? MAN * 2 : k.r);
   return { x, z, lo: k.min, hi: k.max, yaw, half: Math.min(180, k.arc) * rad, raid, miss: [miss(k.max / 2), miss(k.max)] };
 }
 /** Of what is selected in the yard. */

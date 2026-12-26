@@ -6,7 +6,7 @@ import { captureTraps, assessTraps, selectRigs, resetPieces, resetTotal, type Pa
 import { canLift, cordIssue,pruneCords } from './fittings.ts';
 import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
 import { add as plus, axisQ, dist, qmul, rot, v } from './math.ts';
-import { rebuildBatches } from './survival.ts';
+import { rebuildBatches, throwsFire } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
 import { call, saved, type Call } from './saddle.ts';
 import { lockedCastle, raidBodies, bodiesWith, GARRISON, rolls, cleanRig, knotAt } from './model.ts';
@@ -676,6 +676,7 @@ export class Realm {
     const occupied = live.map(e => S.pos(e.b)[0]);
     let room = S.units.raidRoom();
     const lanes = Array.from({length: ENGINE_LIMIT}, (_,i) => (i - (ENGINE_LIMIT - 1) / 2) * 3.15);
+    let back = 0;
     w.engines.forEach((type, i) => {
       if (occupied.length >= ENGINE_LIMIT || room < bodiesWith(type)) return;
       const desired = (i - (w.engines.length - 1) / 2) * Math.min(5.5, 22 / Math.max(1, w.engines.length - 1));
@@ -686,9 +687,10 @@ export class Realm {
       room -= bodiesWith(type);
       // Rolling engines start with the troops. Leave artillery room to
       // reach the old defenses even when the new field is empty.
-      const z = type === 'trebuchet' ? S.s.entry.z1 + 5
+      const z = type === 'trebuchet' ? S.s.entry.z1 + 19 // beyond every bow on the wall
         : rolls(type) ? S.s.entry.z1 - 2 : S.s.build.z1 + 5.2;
-      S.engines.bring(type, x, z, true);
+      const own = S.bodies.filter(b => !b.gone && isPiece(b) && !b.parent && b.side !== 'raid'), hot = type === 'trebuchet' && throwsFire(s.wave + back++, own.length ? own.filter(isWooden).length / own.length : 0, S.weather.rain);
+      S.engines.bring(type, x, z, true, undefined, undefined, hot || undefined);
     });
     if(!s.raidPattern){
       const start=captureTraps(S.survey());

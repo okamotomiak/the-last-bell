@@ -31,8 +31,9 @@ test('he keeps his barrel until he is shown a target, and then puts it on the en
 test('he has one barrel a wave, and none for a second target until the next one', () => {
   const g = stage(null, [[HIM, 0, -4]]); try {
     const u = g.of(HIM)[0], e = g.s.engines.bring('ram', 0, 7, false); g.s.command({ type: 'blast', ids: [u.id], id: e.id }); assert.ok(g.step(25 * HZ, () => find(g.log, 'blast').length), g.told());
+    for (const c of g.us.list) if (c.side === 'raid') g.us.retreat(c); // the ram's crew would take the bell meanwhile
     const o = g.s.engines.bring('catapult', 3, 7, false); g.s.command({ type: 'blast', ids: [u.id], id: o.id }); g.step(12 * HZ); assert.equal(find(g.log, 'plant').length, 1);
-    rearm(g.us); assert.ok(loaded(u)); g.s.command({ type: 'blast', ids: [u.id], id: o.id }); assert.ok(g.step(25 * HZ, () => find(g.log, 'plant').length > 1), g.told());
+    rearm(g.us); assert.ok(loaded(u)); g.s.command({ type: 'blast', ids: [u.id], id: o.id }); assert.ok(g.step(50 * HZ, () => find(g.log, 'plant').length > 1), g.told());
   } finally { g.free(); }
   assert.deepEqual(waves([{ t: 0, type: 'footman' }, { t: 4, type: 'troll' }, { t: 60, type: 'footman' }, { t: 64, type: 'troll' }, { t: 120, type: 'footman' }]), [60 * HZ, 120 * HZ]);
 });

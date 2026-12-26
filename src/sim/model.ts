@@ -142,7 +142,7 @@ export interface EngineSpec {
   t?: number; crew?: number; /** archers left in the gallery of a stone siege tower */ garrison?: number;
   /** scripted shots for repeatable puzzles. t is the landing time */
   shots?: { t: number; target: V3; mass: number; flight: number }[];
-  aim?: 'wall' | 'high' | 'engine' | 'gate' | 'bell' | 'unit'; mass?: number; hp?: number;
+  aim?: 'wall' | 'high' | 'engine' | 'gate' | 'bell' | 'unit'; mass?: number; hp?: number; /** a trebuchet that throws burning wood and tar */ hot?: true;
 }
 export interface Weather { rain: number; wind: [number, number]; sky: 'dawn' | 'day' | 'dusk' | 'night' | 'storm' }
 export interface Scenario {

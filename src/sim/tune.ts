@@ -52,6 +52,8 @@ export interface BodyMeta {
   rim?: [number, number, number, number];
   /** a roof covered with slates */
   slate?: true;
+  /** a trebuchet that throws burning debris */
+  hot?: true;
   /** iron spikes, a bit for each face in the body's own frame, see spikes.ts */
   spikes?: number;
   /** Stable identity for the inspector when a villager changes roles. */
@@ -90,7 +92,7 @@ export type AgentState =
 /** What one person is doing and why. route is flat x,y,z. */
 export interface AgentNote { site?: string; tick: number; id: string; state: AgentState; reason: string; route: number[] | null }
 /** A loaded or aimed engine: where the next shot should land. Shown to the player and avoided by raiders. */
-export interface AimNote { tick: number; id: string; fireAt: number; from: V3; target: V3; flight: number; side: Side }
+export interface AimNote { tick: number; id: string; fireAt: number; from: V3; target: V3; flight: number; side: Side; /** a trebuchet's arm from now on, see Cast in trebuchet.ts */ cast?: number[] }
 export interface Shot { id: number; by: string; side: Side; born: number; end: number; from: V3; vel: V3; acc: V3; fire: boolean; hit: string | null; /** something other than an arrow */ what?: 'hook' | 'knife' }
 // Optional replay cues only. No new combat events in the player's log.
 export interface Exchange {

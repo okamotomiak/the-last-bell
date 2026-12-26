@@ -247,9 +247,9 @@ export const LATE: Record<string, Scenario> = {
 LATE.traps.starter = plan(LATE.traps, [...row('pit', 2, -3.4, 1.3, 2), ...row('pit', 2, -3.4, 1.3, 0.7)], null, [['archer', 0.8, 1], ['archer', 2.9, 1]]);
 LATE.sally.starter = plan(LATE.sally, [...row('stone', 11, -3.1, 0.62, -2.6, 90), ...row('stone', 11, -3.1, 0.62, -2.6, 90)], 'rope', [['archer', -1, -4], ['archer', 1, -4]]);
 LATE.moat.starter = plan(LATE.moat, [['bridge', 0, 1.3], ...row('post', 7, 2.1, 0.5, -0.5)], 'rope', [['archer', 2.4, -1.6], ['archer', 3.4, -1.6], ['archer', 4.4, -1.6]]);
-LATE.duel.starter = plan(LATE.duel, [['post', -1.05, 0], ['post', 1.05, 0], ['beam', 0, 0], ['plank', 0, 0], ['mangonel', 0, 0], ...row('stone', 4, 2.9, 0.55, 0.6, 90), ...row('stone', 4, 2.9, 0.55, 0.6, 90)], 'rope', [['mason', 1, 0], ['archer', -2, 0]]);
+LATE.duel.starter = plan(LATE.duel, [['post', 2.45, -0.3], ['post', 4.55, -0.3], ['beam', 3.5, -0.3], ['plank', 3.5, -0.3], ['mangonel', 3.5, -0.3], ...row('stone', 4, 2.9, 0.55, 0.95, 90), ...row('stone', 4, 2.9, 0.55, 0.95, 90)], 'rope', [['mason', 4.4, -0.3], ['archer', -2, 0]]);
 LATE.fire.starter = plan(LATE.fire, [...row('post', 11, -2.4, 0.48, -2.2), ...row('oil', 3, -1.8, 1.8, -1.1)], 'rope', [['archer', -2.97, -0.6], ['archer', -2.97, -1.4]]);
 LATE.last.starter = plan(LATE.last, [...row('post', 6, -3.65, 0.52, -2.2), ...row('post', 6, 1.05, 0.52, -2.2)], 'rope', [['archer', 0, -1.8], ['archer', 0, -2.6], ['archer', -2, -3.3], ['archer', 2, -3.3], ['guard', -1.6, -4.2], ['guard', 1.6, -4.2]]);
-LATE.last.starter.seed += 3; // a throw where the logs hold the road, and the stones bring the bell down all the same
+LATE.last.starter.seed += 6; // a throw where the logs hold the road, and the stones bring the bell down all the same
 // each of these has an answer that was tuned to the man, so nobody tires here
 for (const s of Object.values(LATE)) s.tiring = 0;

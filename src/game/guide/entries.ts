@@ -340,8 +340,8 @@ house('healer', [['Reaches', '14 m']], {
 // ---- your engines ----
 const worked = 'Put a guard or a mason close beside it, within 2.5 metres. Archers will not work it.';
 piece('engines', 'ballista', [['Range', reach(HOME_BALLISTA)], ['Shoots every', sec(HOME_BALLISTA.cad)], ['Turns', `${HOME_BALLISTA.arc}° each way`], ['Bolt', kg(HOME_BALLISTA.mass)]], {
-  what: 'A giant crossbow on a stand. It sends a heavy bolt in a flat, fast line.',
-  how: ['The bolt flies almost straight, so it hits what it can see and nothing behind a wall. It punches into engines and goes hard on anyone in the way.', 'It needs a person at the winch. If that person is hurt or called away, it stops.'],
+  what: 'A giant crossbow on a stand. It sends a heavy bolt in a flat, fast line that goes through everyone in the way.',
+  how: ['The bolt flies almost straight, and the stock tips only 15° up or down. The crew has to see the target, so behind a wall it is no use until it stands higher than the wall.', 'It needs a person at the winch. If that person is hurt or called away, it stops.'],
   steps: ['Pick Ballista and set it on the ground, on stone or on a deck with a clear view. Select it to see its reach drawn on the ground.', 'Turn it [with {turn}|] to face the raiders’ engines.', worked, 'In the siege, use Focus [({order1})|] and [click|tap] the engine you want gone.'],
   good: ['Catapults and their crews', 'A ram or tower on its way in'],
   bad: ['A wall in front of it', 'Anything outside its fan', 'An archer’s arrow at its crew'], also: ['mangonel', 'catapult', 'guard'],
@@ -349,7 +349,7 @@ piece('engines', 'ballista', [['Range', reach(HOME_BALLISTA)], ['Shoots every', 
 });
 piece('engines', 'mangonel', [['Range', reach(KIT.mangonel!)], ['Throws every', sec(KIT.mangonel!.cad)], ['Turns', `${KIT.mangonel!.arc}° each way`], ['Stone', kg(KIT.mangonel!.mass)]], {
   what: 'A throwing arm that lobs a stone high over your own wall.',
-  how: ['The stone goes up and over, so the mangonel can work from safety behind a wall. The first shots land wide, then it finds the range.', 'Each throw kicks backward. On the ground that is harmless. On a light deck it shakes the joints loose.'],
+  how: ['The arm always throws at about 45°, and the crew pulls harder to throw further. It can work from behind a low wall, but a tall one close in front of it stops the stone.', 'Somebody on your side has to see the target, such as an archer up high. The first stones land wide. The crew watches them come down and corrects.', 'Each throw kicks backward. On the ground that is harmless. On a light deck it shakes the joints loose.'],
   steps: ['Pick Mangonel and set it behind your wall. Select it to see the fan it can reach, and the ring close by that it cannot.', 'Turn it [with {turn}|] toward the engines.', worked, 'Use Focus [({order1})|] to choose its target.'],
   good: ['Engines that stand still', 'Groups waiting outside the wall'],
   bad: ['Anyone who gets close. It cannot shoot near its own feet', 'A weak deck under it', 'Someone walking alone. The stone comes down behind them', 'Raiders see a stone coming and step aside'], also: ['ballista', 'catapult', 'iron'],
@@ -949,10 +949,10 @@ siege('catapult', 'catapult', thrown('catapult'), {
 });
 siege('trebuchet', 'trebuchet', thrown('trebuchet'), {
   what: 'The biggest thrower of all. A falling weight swings a long arm and a stone heavier than four men.',
-  how: ['It is slow, and it does not have to be fast. One stone cracks mortar and breaks blocks that a catapult only scratches.', 'It can reach the whole yard from the far edge, so hiding does not help. Stopping it does.'],
-  steps: ['It stands far away from your archers.', 'The crew hauls the weight up. This takes a while.', 'The stone comes in from high up, and everyone near it feels it land.'],
+  how: ['It stands far behind the camp, where no archer on a wall can reach it. Send people out to wreck it, or hold on until the raid is over.', 'It is not accurate. Each stone weighs a little more or less, and that alone moves the landing by metres. Where one does land, mortar cracks and blocks break.', 'Some throw burning wood and tar instead of a stone. It comes apart in the air and sets light to timber. They leave it at home when it rains.'],
+  steps: ['It stands out of reach of your archers.', 'The crew hauls the weight up. This takes a while.', 'The stone comes in from high up, and everyone near it feels it land.'],
   good: ['People standing near the place it aims at', 'Tall mortared walls that tip as one'],
-  bad: ['Guards on a sally while it reloads', 'Fire arrows', 'A second wall behind the first', 'Archers on the highest deck you can build', 'A demolitionist’s barrel, if he can get within 14 metres'], also: ['block', 'guard', 'mortar'],
+  bad: ['Guards on a sally while it reloads', 'Patience: it misses more than it hits', 'A second wall behind the first', 'Stone and slate where burning loads come down', 'A demolitionist’s barrel, if he can get within 14 metres'], also: ['block', 'guard', 'mortar'],
   know: { text: 'At Stirling in 1304, Edward I had a giant trebuchet built and named it the War Wolf. The castle wanted to surrender, and he made them wait until he had tried it out.', source: 'Historic Environment Scotland', url: 'https://blog.historicenvironment.scot/2024/04/the-war-wolf-at-stirling-castle/' },
 });
 siege('ballista', 'bolt', thrown('ballista'), {

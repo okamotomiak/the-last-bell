@@ -383,6 +383,7 @@ export class EngineArt {
   /** base sits on the ground with +z forward. Returns false for kinds that are not engines. */
   draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack, ramStop = .28, loaded?: boolean, landing?: number, head?: Playhead): boolean {
     const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn);
+    if (type === 'ballista' && head) { const up = head.idx.tilt(head.body.id, head.tick); if (up) joint(base, joint(base, base, 0, .83, 0, -up), 0, -.83, 0); }
     const pack=this.packs[type as SiegeKind],fitted=pack?.ready();
     if (lost & 4) {
       if (fitted) base.multiply(suspension(type === 'bastion' ? type : type === 'tower', head?.r, head?.body.slot, head?.tick));

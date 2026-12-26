@@ -7,10 +7,11 @@ import { ZUP, add, axisQ, dist, qmul, rot, sub, v, yawQ } from './math.ts';
 import { ENGINE, HZ, SEATS, SETTLE, tickOf, timeOf } from './tune.ts';
 import { able, type Person } from './units.ts';
 import type { Blow, Body, Simulation } from './sim.ts';
-import { Throw, type Pick } from './engine-throw.ts';
+import { Throw, type Pick, type Swinging } from './engine-throw.ts';
 import { pelted, vast } from './golem.ts';
 import { carry, garrison, spill, strength } from './bastion.ts';
 import { NEARER, SHOVE } from './bastion-plan.ts';
+import { nearest } from './raiders.ts';
 import { Roll, type Course } from './engine-roll.ts';
 
 /** Ground a loaded engine is about to hit. `eta` is the landing tick. People keep `r` clear of `to`, and of the line for flat shots. */
@@ -35,6 +36,9 @@ export interface Engine {
   mark: { p: V3; wear: number; shots: number } | null;
   /** A volley on its way out: how many crossbows have shot, and the heading they were laid on. */
   burst: { n: number; to: V3; next: number } | null;
+  /** How much further than it looks the crew winds, and how far round it lays: what the shots so far have taught it. */
+  trim: { far: number; side: number };
+  swinging: Swinging | null;
   /** Recoil still to be passed on, spread over a few ticks. */
   kick: { n: number; j: V3 } | null;
   course: Course | null;
@@ -57,7 +61,7 @@ const HIT = 470, SHOT = 1.5; // N s that count as one hit; a stone or bolt strik
 export const ROCKS = { n: 8, mass: 28, reach: 2.2, drop: 1.2, gap: 72 };
 
 export class Engines {
-  sim: Simulation; list: Engine[] = []; throwing: Throw; rolling: Roll; private byBody = new Map<Body, Engine>(); private roofs = new Map<Engine, number>(); private strays: { u: Person; at: [number, number]; side: number }[] = [];
+  sim: Simulation; list: Engine[] = []; throwing: Throw; rolling: Roll; private byBody = new Map<Body, Engine>(); private roofs = new Map<Engine, number>(); private strays: { u: Person; at: [number, number]; side: number; /** on the way out to wreck this one */ to?: Engine }[] = [];
   constructor(sim: Simulation) {
     this.sim = sim; this.throwing = new Throw(this); this.rolling = new Roll(this);
     for (const b of sim.bodies) if (b.kind === 'engine') this.enlist(b, b.type as EngineType, 'home', null);
@@ -67,8 +71,8 @@ export class Engines {
   mount(b: Body) { this.enlist(b, b.type as EngineType, 'home', null); }
   private brought = 0;
   /** Another one for the raiders. They haul it in from the road, or it stands there already. */
-  bring(type: EngineSpec['type'], x: number, z: number, haul: boolean, crew = HANDS[type], garrison?: number): Engine {
-    const S = this.sim, e = this.raise({ id: `${type}-${100 + ++this.brought}`, type, x, z: haul ? z + 15 : z, yaw: 180, t: timeOf(S.tick), aim: type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : type === 'trebuchet' ? 'high' : 'wall', crew, garrison });
+  bring(type: EngineSpec['type'], x: number, z: number, haul: boolean, crew = HANDS[type], garrison?: number, hot?: true): Engine {
+    const S = this.sim, e = this.raise({ id: `${type}-${100 + ++this.brought}`, type, x, z: haul ? z + 15 : z, yaw: 180, t: timeOf(S.tick), aim: type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : type === 'trebuchet' ? 'high' : 'wall', crew, garrison, hot });
     if (haul) e.haul = z; return e;
   }
   private roll(e: Engine) { const S = this.sim, rb = e.b.rb, p = rb.translation(), q = rb.linvel(), z = p.z - 1.5 / HZ; if (z <= e.haul!) { e.haul = undefined; return; } rb.setTranslation({ x: p.x, y: p.y, z }, true); rb.setLinvel({ x: 0, y: Math.min(0, q.y), z: 0 }, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true); e.work = Math.min(e.work, 0.3); e.b.home = S.pos(e.b); }
@@ -77,7 +81,7 @@ export class Engines {
     // a home ballista may already carry the same name
     let id = s.id, n = +(s.id.split('-')[1] ?? 1); while (S.body(id)) id = `${s.type}-${++n}`;
     const y = groundUnder(boxObb({ c: [s.x, 0, s.z], h: [d[0] / 2, 1, d[2] / 2] }), S.s.terrain) + d[1] / 2;
-    const wheels = rolls(s.type), b = S.make(id, null, 'engine', d, [s.x, y, s.z], yawQ(yaw), false, { mass: E.mass, type: s.type, side: 'raid', friction: wheels ? 0.02 : undefined }), e = this.enlist(b, s.type, 'raid', s);
+    const wheels = rolls(s.type), b = S.make(id, null, 'engine', d, [s.x, y, s.z], yawQ(yaw), false, { mass: E.mass, type: s.type, side: 'raid', friction: wheels ? 0.02 : undefined, ...(s.hot && { hot: true as const }) }), e = this.enlist(b, s.type, 'raid', s);
     if (wheels) b.col.setFrictionCombineRule(S.R.CoefficientCombineRule.Min);
     if (S.study) S.study.entered[s.type] = (S.study.entered[s.type] ?? 0) + 1;
     if (s.type === 'ram') { // a roof wide enough to shelter the hands beside it
@@ -94,7 +98,7 @@ export class Engines {
     const [, h, d] = ENGINE[type].dims, maxHp = TOUGH[type] * (spec?.hp ?? 1), i = this.list.length;
     const spots: V3[] = side === 'home' ? [[0, -h / 2, -d / 2 - 0.45]] : type === 'bastion' ? [[SHOVE[0], -h / 2, SHOVE[1]]] : SEATS(type, side);
     const e: Engine = { id: b.id, b, type, side, hp: maxHp * (1 - b.wear), maxHp, alive: true, need: HANDS[type], crew: [], i, spec, spots, due: !spec || spec.shots?.length ? 0 : tickOf(spec.t ?? 0), came: !spec, rate: 0, idle: -1,
-      work: spec ? 0.25 + this.sim.rand(i * 31 + 5, 1) * 0.3 : type === 'volley' ? 0.9 /* wound and loaded before the battle */ : 0.5, pick: null, next: 0, shots: 0, near: null, ranged: 0, held: 0, avoid: null, told: -9999, last: null, baffled: 0, mark: null, burst: null, kick: null, course: null, used: 0, tipped: -999, tilt: 0, drop: 0, hits: [0, 0, 0] };
+      work: spec ? 0.25 + this.sim.rand(i * 31 + 5, 1) * 0.3 : type === 'volley' ? 0.9 /* wound and loaded before the battle */ : 0.5, pick: null, next: 0, shots: 0, near: null, ranged: 0, held: 0, avoid: null, told: -9999, last: null, baffled: 0, mark: null, burst: null, trim: { far: 1, side: 0 }, swinging: null, kick: null, course: null, used: 0, tipped: -999, tilt: 0, drop: 0, hits: [0, 0, 0] };
     b.lost ??= 0;
     b.hp = e.hp / maxHp; this.list.push(e); this.byBody.set(b, e); return e;
   }
@@ -157,12 +161,15 @@ export class Engines {
   }
   /** Lets the crew go. Raiders among them join the attack. */
   /** Crews let go outside the yard have no ground there to plan a route on. They are led straight to its edge, seat by seat, and stepped aside when something is in the way. */
+  /** Somebody of the castle goes on from the edge of the yard, straight to an engine that stands beyond it. */
+  sortie(u: Person, e: Engine) { if (!this.strays.some(s => s.u === u)) this.strays.push({ u, at: [u.x, u.z], side: 0, to: e }); }
+  outside(u: Person) { return this.strays.some(s => s.u === u); }
   private lead() {
     const S = this.sim, Y = S.nav.yard, near = (x: number, a: number, b: number) => Math.max(a + 0.4, Math.min(b - 0.4, x));
     this.strays = this.strays.filter(s => {
-      const u = s.u; if (u.engine) return false; if (u.b.gone || u.state === 'down') { u.seat = null; return false; } if (!able(u)) { u.seat = null; return true; } const [x, y, z] = S.units.at(u); if (S.nav.cell(x, z) >= 0) { u.seat = null; u.plannedAt = -1; u.next = S.tick + 1; return false; }
+      const u = s.u; if (u.engine) return false; if (u.b.gone || u.state === 'down') { u.seat = null; return false; } if (!able(u)) { u.seat = null; return true; } const [x, y, z] = S.units.at(u); if (s.to && (!s.to.alive || u.mem.job !== 'raid' || !S.orders.sally)) s.to = undefined; if (!s.to && S.nav.cell(x, z) >= 0) { u.seat = null; u.plannedAt = -1; u.next = S.tick + 1; return false; }
       if (S.tick % 60 === 0) { s.side = Math.hypot(x - s.at[0], z - s.at[1]) < 0.3 ? (s.side > 0 ? -1 : 1) : 0; s.at = [x, z]; }
-      const dx = near(x, Y.x0, Y.x1) - x, dz = near(z, Y.z0, Y.z1) - z, d = Math.hypot(dx, dz) || 1, ax = dx / d, az = dz / d; u.seat = [x + ax * 0.6 + az * s.side * 0.9, y, z + az * 0.6 - ax * s.side * 0.9]; return true;
+      const to = s.to && nearest(S, s.to.b, [x, y, z]); if (to && Math.hypot(to[0] - x, to[2] - z) < 1.05) { u.seat = null; return true; } const dx = (to ? to[0] : near(x, Y.x0, Y.x1)) - x, dz = (to ? to[2] : near(z, Y.z0, Y.z1)) - z, d = Math.hypot(dx, dz) || 1, ax = dx / d, az = dz / d; u.seat = [x + ax * 0.6 + az * s.side * 0.9, y, z + az * 0.6 - ax * s.side * 0.9]; return true;
     });
   }
   /** A docked engine on fire, its crew gone and nobody at the flames yet. */

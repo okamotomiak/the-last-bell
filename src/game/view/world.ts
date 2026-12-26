@@ -74,7 +74,7 @@ export function groundHeight(s: Scenario, x: number, z: number) {
   h *= tall;
   if (!place) return h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0);
   // open country lies almost flat round the yard and rolls up into hills further out
-  const wide = Math.max(side, back, front - 14, 0), swell = sm(0.5, 9, wide) * vn(x * 0.09, z * 0.09, 7) * 0.9 + sm(16, 80, wide) * place.roll * (0.35 + 1.3 * vn(x * 0.035, z * 0.035, 8));
+  const wide = Math.max(side, back, front - 26, 0), swell = sm(0.5, 9, wide) * vn(x * 0.09, z * 0.09, 7) * 0.9 + sm(16, 80, wide) * place.roll * (0.35 + 1.3 * vn(x * 0.035, z * 0.035, 8));
   const river = place.river && (x < y.x0 || x > y.x1) ? sm(0.4, 7, Math.max(place.river[0] - z, z - place.river[1], 0) - (place.ford ? WINDS : 0)) : 1;
   return river * (h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0) * Math.min(1, cliffs + behind) + swell);
 }

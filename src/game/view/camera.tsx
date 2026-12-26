@@ -97,7 +97,8 @@ export function CameraRig({ s }: { s: Scenario }) {
         o.target.add(P); camera.position.add(P);
         if (done && !follow) player.focus = null;
       }
-      const y = s.yard, t = o.target, tx = clamp(t.x, y.x0, y.x1), ty = clamp(t.y, 0, 6), tz = clamp(t.z, y.z0, y.z1 + 3); camera.position.x += tx - t.x; camera.position.y += ty - t.y; camera.position.z += tz - t.z; t.set(tx, ty, tz); o.maxDistance = home.current * 1.7; o.update();
+      const y = s.yard, t = o.target, tx = clamp(t.x, y.x0, y.x1), ty = clamp(t.y, 0, 6), tz = clamp(t.z, y.z0, y.z1 + 22); // out to the trebuchets
+      camera.position.x += tx - t.x; camera.position.y += ty - t.y; camera.position.z += tz - t.z; t.set(tx, ty, tz); o.maxDistance = home.current * 1.7; o.update();
       let low = landHeight(s, camera.position.x, camera.position.z) + 0.5; for (const b of g.rec && s.fixed && g.phase !== 'build' ? terrainAt(g.rec, player.cursor) : s.terrain) if (Math.abs(camera.position.x - b.c[0]) < b.h[0] + 0.5 && Math.abs(camera.position.z - b.c[2]) < b.h[2] + 0.5) low = Math.max(low, b.c[1] + b.h[1] + 0.5); if (camera.position.y < low) { camera.position.y = low; camera.lookAt(t); }
     }
     if (live.shake > 0) { live.shake = Math.max(0, live.shake - dt); if (g.shake && g.playing && !calm()) { const k = live.shake * live.shake * 1.6, a = trembling.current += dt; off.current.set(Math.sin(a * 61) * k, Math.sin(a * 73 + 1) * k, Math.sin(a * 57 + 2) * k); camera.position.add(off.current); } }

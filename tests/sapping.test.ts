@@ -72,7 +72,7 @@ for (const [name, pitch] of [['a row of posts', .775], ['a tight palisade', .42]
 test('chips from a stone beside the hole cut him while he digs, not once he is under', () => {
   for (const under of [false, true]) { const g = dig(wall()); try {
     assert.ok(under ? g.deep() : g.step(3000, () => g.hole()?.work > 60), g.told()); const E = g.s.engines, find = E.find.bind(E); E.find = (id => id === 'mangonel-9' ? { id, type: 'mangonel' } : find(id)) as typeof E.find;
-    const b = g.s.boulder([g.u.x + .8, .3, g.u.z], [0, 0, 0], 140, 'home'), hp = g.u.hp; (E.throwing as unknown as { shatter(f: object): void }).shatter({ by: 'mangonel-9', b }); assert.equal(g.u.hp < hp, !under, `${under ? 'under' : 'digging'}: ${hp} to ${g.u.hp}`); assert.equal(g.u.state === 'fallen', !under);
+    const b = g.s.boulder([g.u.x + .8, .3, g.u.z], [0, 0, 0], 140, 'home'), hp = g.u.hp; (E.throwing as unknown as { shatter(f: object): void }).shatter({ by: 'mangonel-9', b, vel: [0, -16, 0] }); assert.equal(g.u.hp < hp, !under, `${under ? 'under' : 'digging'}: ${hp} to ${g.u.hp}`); assert.equal(g.u.state === 'fallen', !under);
   } finally { g.free(); } }
 });
 test('two who come out of one hole do not stand in each other', () => {

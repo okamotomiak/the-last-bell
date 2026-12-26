@@ -82,7 +82,7 @@ const waves: Wave[] = [
   { people: { footman: 8, axeman: 9, shield: 10, captain: 1, ladder: 6 }, engines: ['catapult', 'ram', 'ballista'],
     weather: { sky: 'night', rain: 0.9, wind: [-3, 2] }, warning: 'Sappers go for the foot of your walls. Night rain makes stone slippery and cuts bow range.' },
   { people: { footman: 8, axeman: 7, ladder: 5, bowman: 5, shield: 8, captain: 2 }, engines: ['catapult', 'ballista', 'catapult'], warning: 'Heavy stones will fly all day.' },
-  { people: { footman: 8, axeman: 9, shield: 10, captain: 2, ladder: 6 }, engines: ['catapult', 'trebuchet', 'catapult'], warning: 'The first trebuchet arrives. It throws heavy stones from behind the camp.' },
+  { people: { footman: 8, axeman: 9, shield: 10, captain: 2, ladder: 6 }, engines: ['catapult', 'trebuchet', 'catapult'], warning: 'The first trebuchet arrives. It throws heavy stones from far behind the camp, out of reach of your bows. Sally out, or hold on.' },
   { people: { shield: 10, bowman: 8, footman: 5, axeman: 8, captain: 2 }, engines: ['ram', 'volley', 'catapult'], warning: 'Grapplers climb where nobody is looking, and a volley cart knocks people off their feet ten bolts at a time.' },
   { people: { footman: 8, axeman: 7, ladder: 5, bowman: 5, shield: 8, captain: 2 }, engines: ['catapult', 'trebuchet', 'catapult'],
     weather: { sky: 'dusk', rain: 0, wind: [7, -4] }, warning: 'Heavy stones will fly all evening, and dry winds carry fire across timber.' },
@@ -153,19 +153,23 @@ function endless(seed: number, wave: number): Wave {
 // the footmen, except for trebuchets which fire from behind the camp.
 const buildFront = 17;
 const camp = buildFront + 9;
-export function deployment(types: Engine[], s: SurvivalState): EngineSpec[] {
+/** How far off a trebuchet stands: out of reach of every bow on a wall, so it takes a sally, or patience. */
+const FAR = 22;
+/** Every other trebuchet throws burning debris, and each of them does at a castle that is mostly wood. Not in the rain. */
+export const throwsFire = (i: number, wood: number, rain: number) => rain < 0.3 && (i % 2 === 1 || wood > 0.6);
+export function deployment(types: Engine[], s: SurvivalState, rain = 0): EngineSpec[] {
   const back = types.filter(k => k === 'trebuchet').length, front = types.length - back;
   const ids = new Set(s.blueprint.pieces.map(p => p.id));
-  let a = 0, b = 0;
+  let a = 0, b = 0; const P = s.blueprint.pieces, wood = P.length ? P.filter(p => !isStone(p.kind)).length / P.length : 0;
   return types.map((type, i) => {
     const far = type === 'trebuchet', rolling = rolls(type);
     const x = (front === 6 && !far ? 3.6 : 3.7) * (far ? b++ - (back - 1) / 2 : a++ - (front - 1) / 2);
     let n = 1;
     while (ids.has(type + '-' + n)) n++;
-    const id = type + '-' + n; ids.add(id);
-    return { type, id, x, z: far ? camp + 6 : buildFront + (rolling ? 3 : 4.2), t: i * 1.5,
+    const id = type + '-' + n; ids.add(id); const hot = far && throwsFire(b - 1 + s.wave, wood, s.army === 'zombies' ? 1 : rain);
+    return { type, id, x, z: far ? camp + FAR : buildFront + (rolling ? 3 : 4.2), t: i * 1.5,
       crew: crewFor(type, false), hp: machineHP[type],
-      aim: type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : far ? 'high' : 'wall' };
+      aim: type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : far ? 'high' : 'wall', ...(hot && { hot }) };
   });
 }
 
@@ -192,7 +196,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
   const army = s.army ?? 'classic';
   const raid = army === 'classic' ? classic(s, w) : null;
   const beasts = army === 'classic' ? null : fielded(army, s.wave, s.difficulty, false, s.intel, s.seed, s.scouted, s.merciless);
-  const horde = beasts?.people, engines = deployment((raid ?? beasts!).engines, s);
+  const horde = beasts?.people, engines = deployment((raid ?? beasts!).engines, s, w.weather?.rain);
   // Give the slower trolls a head start. Stagger the ranks so they
   // converge at the defence instead of arriving as separate waves.
   const groups: Group[] = horde ? Object.entries(horde)
@@ -238,7 +242,7 @@ export function preview(s: SurvivalState) {
   const { groups, engines, brief } = survivalScenario(s), counts = new Map<string, number>();
   for (const g of groups) counts.set(g.type!, (counts.get(g.type!)??0) + g.count);
   for (const e of engines!) {
-    counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
+    const type = e.hot ? 'fire trebuchet' : e.type; counts.set(type, (counts.get(type) ?? 0) + 1);
     const hands = e.type === 'bastion' ? 'siegeGiant' : 'crew member'; counts.set(hands, (counts.get(hands) ?? 0) + e.crew!);
     if (e.type === 'bastion') counts.set('orc archer', (counts.get('orc archer') ?? 0) + GARRISON);
   }
