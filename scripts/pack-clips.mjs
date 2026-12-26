@@ -2,6 +2,7 @@
 // node scripts/pack-clips.mjs warhorse <warhorse-animated.glb> <mounted-knight-animated.glb>
 // node scripts/pack-clips.mjs bayHorse <raider-horse-animated.glb> <mounted-knight-animated.glb>
 // node scripts/pack-clips.mjs wyvern <wyvern-animated.glb>
+// node scripts/pack-clips.mjs harpy art/harpy/harpy-animated.glb   her fight with the eagle counts on the order of her first 16 joints
 // node scripts/pack-clips.mjs warg <warg-animated.glb>   drawn with the people (actors.ts, wargRig.ts), so its mesh is kept in the small frame the coats are painted in
 // Writes public/actors/<name>.glb from a rigged, animated animal: one lighter skinned mesh in metres, facing +z, with its joints
 // and its clips in the mesh's extras. A clip holds, frame by frame, how far every joint has turned from the bind pose (four 16-bit
@@ -20,9 +21,11 @@ const turned = a => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 
   warhorse: { SCALE: 1.05, TURN: turned(0), once: ['Horse_Falls'], hub: 'body', long: [], slide: ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'], CLIPS: { Idle: 30, Walk: 24, Trot: 20, Canter: 20, Gallop: 20, Horse_Falls: 34 } },
   bayHorse: { SCALE: 1, TURN: turned(0), once: ['Horse_Falls'], hub: 'body', long: [], slide: ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'], CLIPS: { Idle: 30, Walk: 24, Trot: 20, Canter: 20, Gallop: 20, Horse_Falls: 34 } },
   wyvern: { SCALE: 4.8, TURN: turned(-Math.PI / 2), once: ['Land', 'TakeOff', 'Threat', 'Strike'], hub: 'hips', long: [], TRIS: 14000, CLIPS: { Flap: 24, Glide: 16, Hover: 24, Dive: 8, Strike: 18, Land: 40, Stand: 32, Threat: 40, TakeOff: 32 } },
+  harpy: { SCALE: 1, TURN: turned(0), once: ['Dive', 'Grab', 'Rake', 'Robbed', 'Death_Land'], hub: 'pelvis', long: [], TRIS: 13000, order: ['pelvis', 'chest', 'neck1', 'head', 'thighL', 'shinL', 'padL', 'thighR', 'shinR', 'padR', 'wingAL', 'wingBL', 'wingCL', 'wingAR', 'wingBR', 'wingCR', 'wingDL', 'wingDR', 'toe1L', 'toe3L', 'toe1R', 'toe3R', 'skirt'],
+    CLIPS: { Flap: 26, Hover: 26, Glide: 30, Dive: 19, Grab: 25, Carry: 34, Rake: 22, Robbed: 31, Death_Fall: 30, Death_Land: 37 } },
   /* across: how far the sculpt stands off its middle, metres. shrink: metres in one unit of the mesh. */
   warg: { SCALE: .8, TURN: turned(0), once: ['Leap_Bite'], hub: 'body', long: [], slide: ['scapula_L', 'scapula_R', 'hips'], TRIS: 22000, across: -.085, shrink: 2.09, CLIPS: { Stand: 24, Howl: 36, Bark: 26, Stalk: 32, Walk: 28, Trot: 48, Gallop: 40, Leap_Bite: 46 } } };
-const DETAIL = process.argv.at(-1) === '--detail', NAME = process.argv[2], { SCALE, TURN, CLIPS, once, hub, long, slide = [], TRIS = 12000, across = 0, shrink = 1 } = KIND[NAME], PX = DETAIL ? 2048 : 1024, MOST = DETAIL ? 90000 : TRIS;
+const DETAIL = process.argv.at(-1) === '--detail', NAME = process.argv[2], { SCALE, TURN, CLIPS, once, hub, long, order: wanted, slide = [], TRIS = 12000, across = 0, shrink = 1 } = KIND[NAME], PX = DETAIL ? 2048 : 1024, MOST = DETAIL ? 90000 : TRIS;
 await MeshoptSimplifier.ready;
 function open(file) { const buf = readFileSync(file), n0 = buf.readUInt32LE(12), j = JSON.parse(buf.toString('utf8', 20, 20 + n0)), bin = buf.subarray(28 + n0);
 const kept = new Map(), get = i => { if (!kept.has(i)) kept.set(i, fetch(i)); return kept.get(i); }, fetch = i => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], K = { 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }[a.componentType], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[a.type], from = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), step = v.byteStride ?? n * K.BYTES_PER_ELEMENT, out = new K(a.count * n);
@@ -32,7 +35,7 @@ const files = process.argv.slice(3, DETAIL ? -1 : undefined).map(open), { j, bin
 
 // ---- the skeleton, parents first ----
 const skin = j.skins[0];
-const depth = i => up.has(i) ? 1 + depth(up.get(i)) : 0, order = skin.joints.map((n, i) => [n, i]).sort((a, b) => depth(a[0]) - depth(b[0])), slot = new Map(order.map(([n], k) => [n, k])), old = new Map(order.map(([, i], k) => [i, k]));
+const depth = i => up.has(i) ? 1 + depth(up.get(i)) : 0, place = ([n]) => wanted ? wanted.indexOf(j.nodes[n].name) : depth(n), order = skin.joints.map((n, i) => [n, i]).sort((a, b) => place(a) - place(b)), slot = new Map(order.map(([n], k) => [n, k])), old = new Map(order.map(([, i], k) => [i, k]));
 const joints = order.map(([n]) => j.nodes[n].name), parents = order.map(([n]) => { let p = up.get(n); while (p !== undefined && !slot.has(p)) p = up.get(p); return p === undefined ? -1 : slot.get(p); });
 const ibm = get(skin.inverseBindMatrices), bind = order.map(([, i]) => new T.Matrix4().fromArray(ibm, i * 16).invert()), pos = m => new T.Vector3().setFromMatrixPosition(m), rot = m => { const q = new T.Quaternion(); m.decompose(new T.Vector3(), q, new T.Vector3()); return q; };
 const rest = bind.map(m => pos(m).applyQuaternion(TURN).multiplyScalar(SCALE)), B = bind.map(rot);

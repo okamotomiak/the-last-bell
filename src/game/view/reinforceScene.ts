@@ -13,6 +13,22 @@ const clamp = (x: number) => Math.max(0, Math.min(.999, x));
 /** Down to the ground on his back or face from time t on. */
 const fall = (at: number, lean = -1.5, drop = .6): Anim => (t, a) => { const s = Math.max(0, t - at), u = Math.min(1, s * s * 2.6 + s * .8); if (s > 0) { tip(a, [1, 0, 0], lean * u); a[1] -= drop * u; a[8] = ANIM.down; a[9] = 0; } };
 
+/** What a harpy does to people, a second in, at the pace of a battle: harpy-rake tears at somebody in passing, -grab seizes him and flies off with him, -carry has him already, and in -robbed an eagle takes him from her. */
+function harpyScene(g: Show, act: string) {
+  const { r, hh } = bodyShape('harpy'), y = r + hh, robbed = act === 'robbed', taken = act === 'grab' ? 33 : act === 'carry' ? -300 : NaN, up = (n: number) => Math.min(1.5, Math.max(0, n - taken - 40) * .025), on = (n: number) => Math.max(0, n - taken - 40) * .06;
+  const her: Anim = (t, a) => {
+    const n = (t - 1) * HZ; // in ticks, as the battle counts
+    if (act === 'rake') { a[1] += n < -15 ? 2.3 - (n + 15) * .034 : n < 0 ? 2.3 - .036 * (n + 15) : 1.76 + Math.min(1.9, n * .022); a[2] += n < 0 ? n * .085 : n * .055; a[8] = n < -45 ? ANIM.wall + .8 : n < -15 ? ANIM.roof + .5 : n < 0 ? ANIM.strike + .55 : ANIM.wall + .8; return; }
+    if (robbed) { a[1] += 3; a[2] += n * .05; a[8] = n < 0 ? ANIM.crank + .8 : ANIM.wall + .5; return; }
+    if (n < taken) { const u = Math.max(0, n / 33); a[1] += 2.05 - .43 * u + Math.max(0, -n) * .012; a[2] += n < 0 ? n * .09 - 2.2 : -2.2 * (1 - u) ** 1.5; a[8] = n < 0 ? ANIM.wall + .8 : ANIM.roof + .83 * u; return; }
+    a[1] += 1.62 + up(n); a[2] += on(n); a[8] = ANIM.crank + .8;
+  };
+  g.body('unit', 'harpy', 'raid', [r, hh, r], [0, y, 0], 0, her);
+  if (robbed) { const e = bodyShape('giantEagle'); g.body('unit', 'giantEagle', 'home', [e.r, e.hh, e.r], [0, e.r + e.hh, 0], 0, (t, a) => { const n = (t - 1) * HZ; a[1] += Math.max(3.4, 3.4 - n * .03); a[2] += n * .05; a[8] = n < 0 ? ANIM.roof + .62 : ANIM.crank + .9; }); }
+  g.man('archer', 'home', 0, 0, 180, (t, a) => { const n = (t - 1) * HZ; if (robbed) { a[1] += n < 0 ? 1.45 : 1.85; a[2] += n * .05; a[8] = ANIM.cower + .9; } else if (n >= taken) { a[1] += .1 + up(n); a[2] += on(n); a[8] = ANIM.cower + .9; } });
+  return g;
+}
+
 export function reinforceScene(g: Show, only: string) {
   if (only === 'pikes' || only === 'pikemarch') {
     const spots = [[-.45, 0], [.45, 0], [-.45, -.95], [.45, -.95]];
@@ -24,6 +40,7 @@ export function reinforceScene(g: Show, only: string) {
     if (only === 'pikes') { const id = g.body('unit', 'warg', 'raid', [.25, .32, .25], [0, .57, 14], 180, (t, a) => { const s = Math.max(0, t - 4), run = Math.min(s * 5.2, 9.2); a[2] -= run; const j = Math.max(0, Math.min(1, (run - 7.2) / 2)); a[1] += Math.sin(j * Math.PI) * .7; if (run >= 9.2) fall(4 + 9.2 / 5.2, .001)(t, a); }); g.wound(4 + 9.2 / 5.2, id, 'body', 'cut', { last: true }); g.at(4 + 9.2 / 5.2, 'down', id, [0, .5, 4.8]); }
   }
   // Creatures: <kind>-go crosses the picture, <kind>-stay stands or hovers, <kind>-die is struck down. Horses walk first and then run.
+  if (/^harpy-(grab|carry|rake|robbed)$/.test(only)) return harpyScene(g, only.slice(6));
   const [who, act] = only.split('-'), type = ({ griffin: 'griffin', eagle: 'giantEagle', bat: 'batSwarm', harpy: 'harpy', wyvern: 'wyvern', warhorse: 'warhorse', horse: 'bayHorse' } as const)[who];
   if (type) {
     const { r, hh } = bodyShape(type), y = r + hh, sky = !['griffin', 'wyvern', 'warhorse', 'bayHorse'].includes(type), legs = type === 'warhorse' || type === 'bayHorse', fly = type === 'giantEagle' ? 8 : 5.5;

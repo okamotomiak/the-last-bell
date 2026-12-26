@@ -103,11 +103,11 @@ export function apart(r: Recording, slot: number, type: string, tick: number, s:
   if (had) at.y += rise; return had;
 }
 const from = new T.Vector3();
-/** She was hit as she lost them: she is thrown off ahead of it and to the side, wings and legs every way, turns right over and drops before her wings bite again. */
+/** She was hit as she lost them: she is thrown off ahead of it and to the side, wings and legs every way, and drops before her wings bite again. That she turns right over is in her clip (harpyRig.ts). */
 function robbed(r: Recording, slot: number, tick: number, s: State, at: T.Vector3) {
   const when = Math.max(0, tick - s.lost * 60 - 2), fi = frameAt(r, when); if (!pose(r, slot, when, fi, it)) return; const x = it[0], y = it[1], z = it[2];
   for (const b of r.bodies) if (b?.type === 'giantEagle' && pose(r, b.slot, when, fi, it) && Math.hypot(it[0] - x, it[2] - z, (it[1] - y) * .6) < 1.9) {
-    const yaw = 2 * Math.atan2(it[4], it[6]), t = s.lost, out = seg(t, .04, .32) * (1 - seg(t, 1.4, 3)), limp = seg(t, 0, .08) * (1 - seg(t, .7, 1.25)); at.x += (1.9 * Math.sin(yaw) - 1.4 * Math.cos(yaw)) * out; at.z += (1.9 * Math.cos(yaw) + 1.4 * Math.sin(yaw)) * out; at.y -= 1.05 * seg(t, .03, .2) * Math.sin(Math.PI * Math.min(1, t / 1.7)); if (t < 1.2) s.bank += 2 * Math.PI * seg(t, -.15, 1.2); s.reel = limp; s.flap *= 1 - .75 * limp; s.dive *= seg(t, 1.1, 2.6); return;
+    const yaw = 2 * Math.atan2(it[4], it[6]), t = s.lost, out = seg(t, .04, .32) * (1 - seg(t, 1.4, 3)), limp = seg(t, 0, .12) * (1 - seg(t, .84, 1.1)); at.x += (1.9 * Math.sin(yaw) - 1.4 * Math.cos(yaw)) * out; at.z += (1.9 * Math.cos(yaw) + 1.4 * Math.sin(yaw)) * out; at.y -= 1.05 * seg(t, .03, .2) * Math.sin(Math.PI * Math.min(1, t / 1.7)); s.reel = limp; s.flap *= 1 - .75 * limp; s.dive *= seg(t, 1.1, 2.6); return;
   }
 }
 
