@@ -360,6 +360,8 @@ export class Index {
   winds = new Map<string, Wind[]>();
   /** Every pole a giant took up or dropped, by giant and by log. */
   clubs = new Map<string, SimEvent[]>();
+  /** Every time a giant went for a demolitionist's barrel, by giant. */
+  boots = new Map<string, SimEvent[]>();
   /** Every time a vanguard hooked on to a back, by him and by whose back it was. */
   rides = new Map<string, Ride[]>();
   /** Where giants went at a wall, by giant. */
@@ -467,6 +469,7 @@ export class Index {
       if (e.type === 'chop' && e.id.startsWith('siegeGiant')) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
       if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
       if (e.hole) this.mines.push(e);
+      if (e.type === 'boot' && e.inferred) { const l = this.boots.get(e.id); if (l) l.push(e); else this.boots.set(e.id, [e]); }
       if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash', 1); }
       if (e.type === 'slam' && e.power === 1 && e.id.startsWith('golem')) this.dirty(e.tick, e.pos, 'dent', .95);
       if (e.type === 'drop' && !e.other) this.unhooked.set(e.id, [...(this.unhooked.get(e.id) ?? []), e.tick]);

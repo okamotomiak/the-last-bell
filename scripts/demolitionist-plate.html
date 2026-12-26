@@ -1,0 +1,40 @@
+<!doctype html><!-- Draws public/condition/demolitionist.webp. Offline only, needs no server:
+  chrome --headless --allow-file-access-from-files --default-background-color=00000000 --window-size=2520,360 --virtual-time-budget=20000 --screenshot=plate.png scripts/demolitionist-plate.html
+  then: cwebp -q 91 plate.png -o public/condition/demolitionist.webp
+  The first cell is the model, then one white mask for each part, in the order of PARTS. Add #bust for a close view of the head (window 640 by 640). -->
+<style>body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const bust = location.hash === '#bust', N = bust ? 640 : 360, cells = bust ? 1 : 7;
+const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('../public/actors/demolitionist.glb');
+const mesh = scene.children[0], names = mesh.userData.joints;
+// He stands as he does with the barrel in his arms: the first picture of his clip Haul, see view/demolitionRig.ts.
+{ const { parents, rest, clips } = mesh.userData, turns = new Int16Array(Uint8Array.from(atob(clips.Haul.turn), c => c.charCodeAt(0)).buffer), at = [], q = [], R = i => new T.Vector3().fromArray(rest, i * 3), I = n => names.indexOf(n);
+  names.forEach((n, i) => { q[i] = new T.Quaternion().fromArray(turns, i * 4).normalize(); at[i] = parents[i] < 0 ? R(i) : R(i).sub(R(parents[i])).applyQuaternion(q[parents[i]]).add(at[parents[i]]); });
+  const fist = s => new T.Vector3(.007 * s, -.093, .025).applyQuaternion(q[I(s > 0 ? 'handL' : 'handR')]).add(at[I(s > 0 ? 'handL' : 'handR')]), way = s => new T.Vector3(.196116 * s, 0, .980581).applyQuaternion(q[I(s > 0 ? 'handL' : 'handR')]);
+  const a = fist(1), b = fist(-1), x = a.clone().sub(b).normalize(), z = way(1).add(way(-1)); z.addScaledVector(x, -z.dot(x)).normalize(); const y = z.clone().cross(x), k = I('barrel'); at[k] = a.add(b).multiplyScalar(.5); q[k].setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z));
+  const g = mesh.geometry.toNonIndexed(), { position: P, normal: N, skinIndex: J, skinWeight: W } = g.attributes, n = P.count, p = new Float32Array(n * 3), m = new Float32Array(n * 3), v = new T.Vector3(), u = new T.Vector3(), o = new T.Vector3(), e = new T.Vector3(), out = I('axeR');
+  for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i); u.fromBufferAttribute(N, i); o.set(0, 0, 0); const f = new T.Vector3(); let w0 = 0; for (let c = 0; c < 4; c++) { const w = W.getComponent(i, c), j = J.getComponent(i, c); if (!w) continue; if (j === out) w0 += w; o.addScaledVector(e.copy(v).sub(R(j)).applyQuaternion(q[j]).add(at[j]), w); f.addScaledVector(e.copy(u).applyQuaternion(q[j]), w); } if (w0 > .5) o.set(0, .8, 0); o.toArray(p, i * 3); f.normalize().toArray(m, i * 3); }
+  g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(m, 3)); mesh.geometry = g; g.computeBoundingBox(); }
+const r = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(N * cells, N); r.setScissorTest(true); document.body.append(r.domElement);
+const light = new T.DirectionalLight(0xffe0bd, 3.2); light.position.set(3, 5, 5); const rim = new T.DirectionalLight(0xffcd83, 2); rim.position.set(-4, 3, -2);
+const world = new T.Scene(); world.add(scene, light, rim, new T.HemisphereLight(0xfff4dc, 0xcda27e, 1.8));
+world.updateMatrixWorld(true); const box = new T.Box3().setFromObject(scene, true), mid = box.getCenter(new T.Vector3()), size = box.getSize(new T.Vector3());
+const h = bust ? .62 : Math.max(size.x, size.y) / 2 * 1.04, at = bust ? new T.Vector3(0, box.max.y - .58, 0) : mid;
+const c = new T.OrthographicCamera(-h, h, h, -h, .01, 50); c.position.copy(at).add(bust ? new T.Vector3(3, .6, 8) : new T.Vector3(0, .3, 10)); c.lookAt(at);
+const cell = i => { r.setViewport(i * N, 0, N, N); r.setScissor(i * N, 0, N, N); r.render(world, c); };
+cell(0);
+if (!bust) {
+  const slot = n => /^(neck|head|beard|tail)/.test(n) ? 1 : /^(clav|upper|fore|hand|pad)L/.test(n) ? 3 : /^(clav|upper|fore|hand|pad)R/.test(n) ? 4 : /^(thigh|shin|foot|toe)L/.test(n) ? 5 : /^(thigh|shin|foot|toe)R/.test(n) ? 6 : 2;
+  const pick = { value: 0 }, m = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
+  m.onBeforeCompile = s => { s.uniforms.pick = pick; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float pick;\nvoid main() {').replace(/}\s*$/, 'gl_FragColor = abs(vColor.r * 8. - pick) < .5 ? vec4(1.) : vec4(0.);\n}'); };
+  const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone(), n = g.attributes.position.count, col = new Float32Array(n * 3), J = g.attributes.skinIndex, W = g.attributes.skinWeight;
+  for (let i = 0; i < n; i += 3) { const w = new Map(); for (let v = i; v < i + 3; v++) for (let k = 0; k < 4; k++) { const q = slot(names[J.getComponent(v, k)]); w.set(q, (w.get(q) ?? 0) + W.getComponent(v, k)); } col.fill([...w].sort((x, y) => y[1] - x[1])[0][0] / 8, i * 3, i * 3 + 9); }
+  g.setAttribute('color', new T.BufferAttribute(col, 3)); mesh.geometry = g; mesh.material = m;
+  for (let i = 1; i <= 6; i++) { pick.value = i; cell(i); }
+}
+document.title = 'done';
+</script>

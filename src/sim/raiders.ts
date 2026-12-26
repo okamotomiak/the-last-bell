@@ -25,6 +25,7 @@ import { zombearBrain } from './zombear.ts';
 import { awaken, clear, golemBrain, lies, SKIRT } from './golem.ts';
 import { dornakBrain, ride } from './dornak.ts';
 import { ridden } from './neck.ts';
+import { tossing } from './fuse.ts';
 import { gallery, takesOver } from './bastion.ts';
 import { HOT } from './fire.ts';
 import { GOODS } from './village.ts';
@@ -325,7 +326,7 @@ export function nearest(S: Simulation, b: Body, p: V3): V3 {
 export function raiderInit(us: Units, u: Person) { if (u.type === 'ladder') us.ladders.issue(u); else if (u.type === 'golem') awaken(us, u); }
 
 export function raiderBrain(us: Units, u: Person) {
-  if (mounted(us, u) || airborne(us, u) || ridden(us, u)) return;
+  if (mounted(us, u) || airborne(us, u) || ridden(us, u) || tossing(us, u)) return;
   if (u.type === 'golem') return golemBrain(us, u); if (u.type === 'dornak') return dornakBrain(us, u); if (u.mem.ride === 'air') { irregular(us, u); return; } if (u.mem.ride) { const e = us.sim.engines.find(u.mem.ride as string); return e ? gallery(us, u, e) : ride(us, u); }
   if (u.type === 'zombear') return zombearBrain(us, u);
   const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;

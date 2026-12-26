@@ -17,7 +17,7 @@ import { play } from '../sound.ts';
 import { open4work, order, player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import { useStress } from '../ui/Ropes.tsx';
-import { canMove, choose, hallOf, march, soldiers, squadOf, toggleOne } from '../squad.ts';
+import { blowUp, canMove, choose, hallOf, kegs, march, soldiers, squadOf, toggleOne } from '../squad.ts';
 import { riderOf } from './unhorsed.ts';
 import { hitBody, pickBody, pickBuild, rayBox, rayFrom } from './pick.ts';
 import { dragged } from '../bands.ts';
@@ -109,6 +109,7 @@ export function Pointer({ s }: { s: Scenario }) {
       const g = G(), r = g.rec; if (!r) return; const ray = rayFrom(e, el, camera), h = hitBody(ray, r, player.cursor); if (g.aiming) return g.set({ sel: foe(e, r) || (h?.id ?? null) }); if (!canMove(g)) return g.set({ sel: h?.id ?? null });
       const under = h ? r.bodies.find(b => b?.id === h.id) : undefined, up = under && under.type === 'griffin' ? riderOf(r, under.slot)?.id : h?.id, on = up && soldiers(r).find(b => b.id === up)?.id, /* whoever presses the griffin means its rider */ id = on ?? (e.pointerType === 'touch' && h?.kind !== 'building' ? foe(e, r, 'home', 24) : null), now = performance.now(), mine = id && soldiers(r).find(b => b.id === id);
       if (mine) { const twice = again1.id === id && now - again1.at < 400, f = el.getBoundingClientRect(); again1 = { id, at: now }; if (twice) choose([id, ...inside({ x: f.left, y: f.top }, { x: f.right, y: f.bottom }).filter(b => b.type === mine.type && b.id !== id).map(b => b.id)]); else if (e.shiftKey) toggleOne(id); else choose([id]); return; }
+      if (!e.shiftKey && kegs(g).length) { const to = h && under?.side === 'raid' && ['unit', 'engine'].includes(h.kind) ? h.id : foe(e, r, 'raid', e.pointerType === 'touch' ? 40 : 22); if (to && blowUp(to)) { play('knock', 0.25); return; } }
       if (e.shiftKey) return; if ((squadOf(g).length || hallOf(g)) && (!h || !['unit', 'engine', 'building', 'bell'].includes(h.kind))) { const on = h && hitBody(ray, r, player.cursor, 'through'), /* sent under a roof, not onto it */ a = on ? null : pickBuild(ray, { ...g.bp, pieces: [], units: [], rubble: [] }, s), p = on?.p ?? (a && ([a.x, a.y, a.z] as [number, number, number])); if (p) { march(p); play('knock', 0.25); return; } }
       g.set({ sel: h?.id ?? null });
     };

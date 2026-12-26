@@ -115,6 +115,17 @@ Small and heavy, with two axes, two winders of steel cable and a boiler. `mem.st
 His model is `public/actors/vanguard.glb`, packed by `scripts/pack-clips.mjs`.
 `tests/vanguard.lab.ts` measures him against the same money in others.
 
+### Dwarven demolitionist (`demolition.ts`, `fuse.ts`)
+The vanguard's cables with a barrel of powder in place of the axes, one barrel a wave (`mem.spent`, filled again by `rearm`).
+- He waits for a `blast` command with the ones to go and the target (`mem.prey`). `PICKS` can be turned to let him choose, `WORTH` is his order of choice then.
+- `mem.step` runs `sling`, `over`, `leave`, `alight`: two swings with the drop between them. For somebody on the move he aims 2 s ahead (`LEAD`), since the fuse takes 3 s.
+- The barrel in the air or on the ground is a kinematic body of type `barrel` with nothing to collide with. `chargesBefore` moves it: it falls, lies on the ground or rides on the deck of an engine (`DECK`), is held or flies. `explode` hurts people, engines and walls of both sides (`POWDER.own`).
+- Troll, siege giant and golem have one chance to see it (`NOTICE`): often from the front, less when busy, seldom behind their backs. Then they step up to it (`STANCE`) and send it toward the castle (`TOSS`, `castleward`): a kick, a throw from over the head, a fist. A siege giant with a post in its fists kicks.
+- Arrows only wound him. A burn sets the barrel off in his arms (`scorched`).
+- The recording has `cable` (twice), `plant` when the barrel leaves him, `boot` when a giant starts on it (`inferred` says how) and again when it is hit, and `blast`. Whether he still has it follows from his poses: `ANIM.carry` means that he does (`loadAt`).
+- `view/demolitionRig.ts` is the vanguard's rig with a second set of clips for his arms full, `view/kegs.ts` draws the loose barrel out of his own model, `view/toss.ts` has the giants' moves.
+`tests/demolition.lab.ts` tries the barrel on anything: `tests/demolition.lab.ts troll 8 tell`.
+
 ### Who comes when (`ARRIVES` in `armies.ts`)
 Raiders are met one step at a time. Footmen come alone first; after that a wave brings at most one new kind of fighter and one new engine or beast beside it. One table holds the first wave of everybody for Survival and the Long Siege, and nothing else decides it: standard waves, the endless mix, specialists and commanders all read it.
 

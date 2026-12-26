@@ -24,6 +24,7 @@ import { permanent } from './masonry.ts';
 import { trackFor, type Track } from './railCrossing.ts';
 import { Nav, type Solid } from './nav.ts';
 import { lineRating, lineStress } from './cablePhysics.ts';
+import { blast } from './demolition.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
 import { LEAST, vast as colossal } from './golem.ts';
 import { call } from './saddle.ts';
@@ -281,6 +282,7 @@ export class Simulation {
     else if (cmd.type === 'rig') this.rigging.configure(cmd.id, cmd.rig);
     else if (cmd.type === 'releaseLogs') this.traps.order(cmd.id, cmd.cancel);
     else if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
+    else if (cmd.type === 'blast') { const said = blast(this.units, cmd.ids, cmd.id); if (said) say(said); this.forceFrame = true; }
     else if (cmd.type === 'move') { march(this.units, this.s.village || this.s.march || this.s.id === 'survival' || this.s.id === 'sandbox' ? cmd.ids : cmd.ids.filter(i => i.startsWith('griffinKnight')), cmd.x, cmd.y, cmd.z, !!cmd.form?.again, cmd.form); this.forceFrame = true; }
     else if (cmd.type === 'stance') { o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }

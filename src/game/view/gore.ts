@@ -100,7 +100,7 @@ type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
 /** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone. */
 const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by && by.kind !== 'unit' && !why.startsWith('Cut by');
 const SHIELDED = new Set(['footman', 'shield', 'guard']);
-export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard', 'pikeman', 'griffinKnight', 'reliefCavalry', 'sapper', 'vanguard']);
+export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard', 'pikeman', 'griffinKnight', 'reliefCavalry', 'sapper', 'vanguard', 'demolitionist']);
 /** Blades and clubs come round from the right of whoever swings them. What they take off goes on with them: this much further round than the blow itself went.
     A club sends the whole body off along the blow, so what it tears loose has that way to go as well, or it would be left hanging beside the troll. */
 const ROUNDHOUSE = .95, CLUBBED = .6, /** a head goes nearly square across the blow, and at once */ HEADLONG = 1.25;

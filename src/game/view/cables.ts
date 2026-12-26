@@ -14,7 +14,8 @@ const was = new Float32Array(POSE), now = new Float32Array(POSE), q = new T.Quat
 const seg = (x: number, l: number, h: number) => { const u = Math.min(1, Math.max(0, (x - l) / (h - l))); return u * u * (3 - 2 * u); };
 
 /** How much of the way to the hooks the cables reach: out as he fires, back in once the axes have landed or he stands somewhere. */
-export function reach(code: number, p: number): number {
+export function reach(code: number, p: number, leaves = false): number {
+  if (leaves && (code === REEL.flip || code === REEL.smash && p > HIT)) return seg(code === REEL.flip ? p : 0, .45, .72); // a demolitionist fires them again as he turns away from his barrel
   if (code === REEL.aim) return seg(p, FIRES, .92); if (code === REEL.fly || code === REEL.latch || code === REEL.cling) return 1;
   const after = code === REEL.smash ? (p - HIT) * REELS.smash : code === REEL.flip ? 10 + p * REELS.flip : code === REEL.alight ? p * REELS.alight : Infinity; return 1 - seg(after, 1, 16);
 }
@@ -38,9 +39,9 @@ export class Cables {
   begin() { this.n = this.ends = 0; this.links.count = this.barbs.count = 0; }
   /** `from`: where the cable on each side leaves him. `held`: where the hooks are if he is on somebody's back. */
   draw(r: Recording, b0: BodyMeta, tick: number, code: number, p: number, from: readonly [T.Vector3, T.Vector3], held?: readonly [T.Vector3, T.Vector3]) {
-    const out = reach(code, p); if (out < .02 || this.ends + 2 > MOST * 2) return; if (held) { this.left.copy(held[0]); this.right.copy(held[1]); } else if (!hooks(r, b0.id, tick, this.left, this.right)) return;
+    const out = reach(code, p, b0.type === 'demolitionist'); if (out < .02 || this.ends + 2 > MOST * 2) return; if (held) { this.left.copy(held[0]); this.right.copy(held[1]); } else if (!hooks(r, b0.id, tick, this.left, this.right)) return;
     if (!this.links.parent) this.group.add(this.links, this.barbs);
-    const taut = code === REEL.aim ? seg(p, .9, 1) : code === REEL.fly || code === REEL.smash && p < HIT ? 1 : 0;
+    const taut = code === REEL.aim ? seg(p, .9, 1) : code === REEL.fly || code === REEL.smash && p < HIT ? 1 : b0.type === 'demolitionist' && code === REEL.flip ? seg(p, .7, .85) : 0;
     from.forEach((s, side) => {
       const to = side ? this.right : this.left, long = s.distanceTo(to) * out, slack = (1 - taut) * .035 * long + .004 * long; a.copy(s);
       // what is not yet out, or already back, hangs slack and shivers

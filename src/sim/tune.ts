@@ -59,14 +59,14 @@ export interface BodyMeta {
   slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;
   frame: boolean; cut: [boolean, boolean];
   /** raider or defender type, engine type, trap kind, or the piece kind for pieces */
-  type?: RaiderType | UnitKind | EngineType | Kind | 'ladder' | /** a bundle of brushwood for a moat */ 'fascine';
+  type?: RaiderType | UnitKind | EngineType | Kind | 'ladder' | /** a bundle of brushwood for a moat */ 'fascine' | /** a demolitionist's powder, once it has left his arms */ 'barrel';
   side?: Side; ring?: true; cord?: number; size?: number; mass?: number;
 }
 export type EvType =
   | 'rank' | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | /** a giant takes up a pole or drops it */ 'grab' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
-  | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | /** a vanguard's steam cables go into something, `other` if it is somebody */ 'cable' | 'noway' | /** a vanguard hooks on to the back of `other`, and how he comes off it again */ 'latch' | 'unlatch' | 'order' | 'dodge' | /** a Dornak in pain or in anger, and one that lets its riders down */ 'bellow' | 'kneel' | /** a keg of powder */ 'blast' | /** a sapper's hole */ 'mine' | /** a golem's blow, slam or fall. power is how far it shakes the ground */ 'slam';
+  | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | /** a vanguard's steam cables go into something, `other` if it is somebody */ 'cable' | 'noway' | /** a vanguard hooks on to the back of `other`, and how he comes off it again */ 'latch' | 'unlatch' | /** a demolitionist lets go of his barrel, the fuse burning, on or beside `other` */ 'plant' | /** a giant has seen that barrel and is about to send it back: `inferred` says how */ 'boot' | 'order' | 'dodge' | /** a Dornak in pain or in anger, and one that lets its riders down */ 'bellow' | 'kneel' | /** a keg or a barrel of powder */ 'blast' | /** a sapper's hole */ 'mine' | /** a golem's blow, slam or fall. power is how far it shakes the ground */ 'slam';
 export interface SimEvent {
   /** What a giant does with the log in `other`. */
   club?: 'takes' | 'drops';
@@ -129,6 +129,7 @@ export type Command =
   | { type: 'releaseLogs'; id: string; cancel?: boolean }
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
   | /** own soldiers to a new post, in the Long Siege, Survival and the Sandbox. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number; /** in this formation, with the middle of its front there */ form?: import('./formations.ts').Form }
+  | /** dwarven demolitionists blow somebody or an engine up, or keep the barrel */ { type: 'blast'; ids: string[]; id: string | null }
   | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
   | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' } | {type:'fundTrap'; id:string}

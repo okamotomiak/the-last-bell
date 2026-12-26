@@ -196,6 +196,8 @@ export class Engines {
     const why = by === 'fire' ? 'Burnt through' : `${how} by ${label(by)}`; if (this.harm(e, amount, by, why)) return true;
     this.weaken(e, PARTS[e.type].length < 3 ? 0 : by === 'fire' ? 1 : 2, PARTS[e.type].length < 3 || (by === 'fire' && !docks(e.type)) ? 0 : amount, by, why, this.sim.pos(e.b)); return false; // fire takes a tower's hides, axes the wheels
   }
+  /** A barrel of powder went up beside it, or on top. */
+  blown(e: Engine, amount: number, by: string, how: string, at: V3) { if (!this.harm(e, amount, by, how)) this.weaken(e, this.partAt(e, at), amount, by, how, at); }
   /** Which part a point in the world belongs to, or -1. */
   partAt(e: Engine, at: V3): number {
     const b = e.b, q = this.sim.rotation(b), [, y, z] = rot([-q[0], -q[1], -q[2], q[3]], sub(at, this.sim.pos(b))), [, h, d] = b.dims; if (e.type === 'rocks') return -1;

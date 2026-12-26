@@ -12,10 +12,12 @@ import { isMount, isRaiderKind } from './roster.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { dornakBrain, ride } from './dornak.ts';
 import { ridden } from './neck.ts';
+import { tossing } from './fuse.ts';
 import { airborne } from './air.ts';
 import { mounted, mountOf } from './saddle.ts';
 import { irregular, sawRope, unseen } from './irregulars.ts';
 import { sendUp } from './vanguard.ts';
+import { loaded } from './demolition.ts';
 import { pikeBrain } from './pikes.ts';
 import { Formations, SHAPES, type Form } from './formations.ts';
 import { loosed, reload, SPAN } from './spanning.ts';
@@ -42,7 +44,7 @@ export function defendersBefore(us: Units) {
 }
 
 export function defenderBrain(us: Units, u: Person) {
-  if (mounted(us, u) || airborne(us, u) || ridden(us, u)) return;
+  if (mounted(us, u) || airborne(us, u) || ridden(us, u) || tossing(us, u)) return;
   if (u.mem.ride === 'air') { irregular(us, u); return; }
   if (u.mem.ride) return ride(us, u);
   if (u.type === 'dornak') return dornakBrain(us, u);
@@ -71,7 +73,14 @@ export function defenderBrain(us: Units, u: Person) {
   if (isBow(u.type)) archer(us, u, due);
   else if (u.type === 'mason') mason(us, u, due);
   else if (u.type === 'pikeman') pikeBrain(us, u);
+  else if (loaded(u)) bearer(us, u, due);
   else guard(us, u, due);
+}
+/** With both arms round a barrel nobody can fight: he waits at his post, and gets away from whoever comes close. */
+function bearer(us: Units, u: Person, due: boolean) {
+  if (!due) return; const near = us.perched(u) ? null : close(us, u, 3.4), B = us.sim.s.bell; u.face = null;
+  if (near) { us.quit(u); job(us, u, 'flee', 'return', `Keeping the barrel away from ${us.name(near)}`); return walk(us, u, B[0] + (u.x > B[0] ? 1.2 : -1.2), B[2] - .8, .4, 'Getting clear'); }
+  post(us, u, 'Holding the barrel until there is a target');
 }
 /** Up on a deck there are no routes. When it burns they feel their way along it to boards that do not, or else jump down on the bell's side. */
 function ledge(us: Units, u: Person, due: boolean): boolean {
@@ -98,9 +107,10 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
   const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
   if (fly.length) { who = who.filter(u => !fly.includes(u)); if (!who.length) return; }
   if (at < 0) return no('Nobody can stand there');
-  // where no stairs lead a vanguard goes by cable
-  const up = who.filter(u => u.type === 'vanguard' && W.at(u) !== W.comp[at]); for (const [i, u] of up.entries()) sendUp(u, x + Math.ceil(i / 2) * .9 * (i % 2 ? 1 : -1), y, z);
-  if (up.length) { S.emit('moved', 'bell', `Order: ${up.length === 1 ? label(up[0].id) : `${up.length} vanguards`} to go by cable`, here); who = who.filter(u => !up.includes(u)); if (!who.length) return; }
+  // where no stairs lead a dwarf goes by cable
+  for (const u of who) if (u.type === 'demolitionist') u.mem.prey = null;
+  const up = who.filter(u => (u.type === 'vanguard' || u.type === 'demolitionist') && W.at(u) !== W.comp[at]); for (const [i, u] of up.entries()) sendUp(u, x + Math.ceil(i / 2) * .9 * (i % 2 ? 1 : -1), y, z);
+  if (up.length) { S.emit('moved', 'bell', `Order: ${up.length === 1 ? label(up[0].id) : `${up.length} dwarves`} to go by cable`, here); who = who.filter(u => !up.includes(u)); if (!who.length) return; }
   const go = who.filter(u => W.at(u) === W.comp[at]), taken = us.home.filter(u => !ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down').map(u => u.home); if (!go.length) return no(n.height[at] > us.feet(who[0]) + 0.6 ? 'No way up. Build stairs' : us.high(who[0]) ? 'No way down. Build stairs' : 'No way there');
   if (form && SHAPES.includes(form.shape) && Number.isFinite(form.yaw)) {
     const got = us.ranks.form(go, [x, n.height[at], z], form); if (!got.length) return no('No room there');

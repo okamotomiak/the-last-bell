@@ -679,6 +679,13 @@ unit('vanguard', [['Cable reach', '14 m'], ['Boiler', 'Fills in 6 s'], ['Hunts',
   good: ['Golems, one limb after another, or the whole head', 'The necks of trolls and siege giants', 'Posts that no stairs lead to'], bad: ['Crowds of small raiders, while the boiler fills', 'Bowmen, when he stands on the ground', 'Roofs and trees between him and the giant'], also: ['golem', 'troll', 'siegeGiant', 'knight'],
   know: { text: 'Steam has moved things for a long time. Hero of Alexandria described a hollow ball that spun round on two jets of steam almost 2,000 years ago. It did no work at all.', source: 'Wikipedia, Aeolipile', url: 'https://en.wikipedia.org/wiki/Aeolipile' },
 });
+unit('demolitionist', [['Cable reach', '14 m'], ['Fuse', '3 s'], ['Blast', '3.8 m wide each way'], ['Barrels', 'One each wave']], {
+  what: 'The vanguard’s cousin. He has left his axes at home and brought a barrel of black powder.',
+  how: ['Select him during a battle and press a raider, a giant or a siege engine. He fires his two cables, swings over it, drops the barrel at its feet or on its deck and swings away again. Three seconds later the barrel goes up.', 'He waits until you pick a target. If he is close to something worth a barrel he does not decide for you.', 'Beside it hardly anything small survives. A catapult, a ram or a siege tower is wrecked, a stone siege tower is badly cracked, a troll goes down or nearly so, and a golem may lose a leg. The blast does not care whose side anybody is on. Your own people and your own walls are hurt as well.', 'A troll, a siege giant or a golem that sees the barrel in time goes up to it. The troll kicks it, the golem knocks it away with its fist, and the siege giant picks it up and throws it, all of them toward your castle. That happens about half the time when the barrel lies before its eyes, and seldom when it lies behind its back.', 'An arrow only wounds him. Fire is another matter: while he carries the barrel, any burn sets it off where he stands.', 'Without his barrel he fights with a hand axe, and not very well. He gets a new barrel when the next wave comes.'],
+  steps: ['In Survival, hold wave 12. In The Long Siege, research Steam cable gear and then Black powder.', 'Place him where he has a free way through the air to the road the raiders take.', 'Send him while the target is still well away from your walls, so that a barrel that is thrown back falls short.', 'Go for a giant from behind, or while it is busy with somebody else.'],
+  good: ['Rams, catapults and siege towers', 'A crowd that has bunched up', 'Trolls and siege giants that look the other way'], bad: ['Fire arrows and torches', 'Giants that see the barrel in time', 'Your own people standing too close'], also: ['vanguard', 'siegeGiant', 'powderGoblin', 'ram'],
+  know: { text: 'A petard was a small bomb of black powder that was fixed to a gate to blow it in. The saying “hoist with his own petard” is about the engineer who was too slow to get away from it.', source: 'Wikipedia, Petard', url: 'https://en.wikipedia.org/wiki/Petard' },
+});
 unit('villager', [], {
   what: 'The people you are doing this for. They farm, saw, cut stone, think and heal.',
   how: ['A villager without work walks to the first building with a free place. Every soldier you hire was a villager a moment before.', 'When raiders get inside, villagers run and hide. Nothing comes in until it is quiet again.'],
@@ -733,7 +740,7 @@ raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
   how: ['Trolls join Fantasy in wave six.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.', 'A troll who falls onto a rank of pikes knocks it open.'],
   steps: ['Watch the shoulders turn as the club comes up.', 'Each blow takes a big bite out of the post.', 'The troll steps through when the timber gives way.'],
   good: ['Timber walls without a second line', 'Defenders bunched together'],
-  bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot', 'Let out a pack of four war dogs', 'A dwarven vanguard, who can take an arm or a leg off'], also: ['orc', 'snare', 'archer', 'dog'],
+  bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot', 'Let out a pack of four war dogs', 'A dwarven vanguard, who can take an arm or a leg off', 'A demolitionist’s barrel, dropped behind its back so that it does not kick it away'], also: ['orc', 'snare', 'archer', 'dog'],
   know: { text: 'In Norwegian tales the first sunlight can turn a troll to stone. The trolls in this yard walk in broad daylight.', source: 'Visit Norway, Mythical Norway', url: 'https://www.visitnorway.com/typically-norwegian/mythical-norway/' },
 });
 raider('golem', [['Army', 'Fantasy'], ['Height', 'Three times a footman']], {
@@ -863,7 +870,7 @@ raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying a
   how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'If a fallen post or beam lies nearer, it picks that up instead and keeps it as a club. The club breaks a wall about twice as fast as its fists do. When two or more of your people stand close, one sweep of it sends them all flying.', 'With nothing to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.', 'When it goes down it can come down on your people. A wall of pikes is open there until they are back on their feet.'],
   steps: ['It walks to a fallen stone.', 'It lifts in stages: knees, lap, chest, and up.', 'The stone flies like one from a catapult.'],
   good: ['A field full of broken wall', 'Tall walls with no braces'],
-  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones', 'A pack of four war dogs, about half the time', 'A dwarven vanguard on his cables'], also: ['catapult', 'brace', 'troll', 'dog'],
+  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones', 'A pack of four war dogs, about half the time', 'A dwarven vanguard on his cables', 'A demolitionist’s barrel, if it does not see it in time to throw it back'], also: ['catapult', 'brace', 'troll', 'dog'],
   know: { text: 'The basalt columns of the Giant’s Causeway in Northern Ireland fit together so neatly that people said a giant, Finn McCool, had built them.', source: 'Wikipedia, Giant', url: 'https://en.wikipedia.org/wiki/Giant' },
 });
 raider('necromancer', [['Army', 'Fantasy'], ['Raises', 'Each of the fallen once']], {
@@ -937,7 +944,7 @@ siege('catapult', 'catapult', thrown('catapult'), {
   how: ['Each throw at the same spot improves the crew’s aim. Stones can still stray, especially from far away. If nothing gives way, the crew looks for something weaker.', 'The ring shows where the crew is aiming and how soon the stone will arrive.'],
   steps: ['The crew walks up and starts to wind.', 'It aims at what stands between the raiders and the bell.', 'It throws, corrects, and throws again.'],
   good: ['Tall posts with nothing behind them', 'The same spot being hit twice'],
-  bad: ['Archers at the crew', 'Your ballista or mangonel', 'A sally by two guards', 'Braces and great stones where it aims'], also: ['crew', 'ballista', 'brace'],
+  bad: ['Archers at the crew', 'Your ballista or mangonel', 'A sally by two guards', 'Braces and great stones where it aims', 'A demolitionist’s barrel'], also: ['crew', 'ballista', 'brace'],
   know: { text: 'The Greek writer Diodorus says the catapult was invented in Syracuse around 399 BC. The ruler Dionysius had gathered the best craftsmen he could find, with high pay, prizes and dinners at his own table.', source: 'Diodorus Siculus, book 14, University of Chicago', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Diodorus_Siculus/14D*.html' },
 });
 siege('trebuchet', 'trebuchet', thrown('trebuchet'), {
@@ -945,7 +952,7 @@ siege('trebuchet', 'trebuchet', thrown('trebuchet'), {
   how: ['It is slow, and it does not have to be fast. One stone cracks mortar and breaks blocks that a catapult only scratches.', 'It can reach the whole yard from the far edge, so hiding does not help. Stopping it does.'],
   steps: ['It stands far away from your archers.', 'The crew hauls the weight up. This takes a while.', 'The stone comes in from high up, and everyone near it feels it land.'],
   good: ['People standing near the place it aims at', 'Tall mortared walls that tip as one'],
-  bad: ['Guards on a sally while it reloads', 'Fire arrows', 'A second wall behind the first', 'Archers on the highest deck you can build'], also: ['block', 'guard', 'mortar'],
+  bad: ['Guards on a sally while it reloads', 'Fire arrows', 'A second wall behind the first', 'Archers on the highest deck you can build', 'A demolitionist’s barrel, if he can get within 14 metres'], also: ['block', 'guard', 'mortar'],
   know: { text: 'At Stirling in 1304, Edward I had a giant trebuchet built and named it the War Wolf. The castle wanted to surrender, and he made them wait until he had tried it out.', source: 'Historic Environment Scotland', url: 'https://blog.historicenvironment.scot/2024/04/the-war-wolf-at-stirling-castle/' },
 });
 siege('ballista', 'bolt', thrown('ballista'), {
@@ -969,7 +976,7 @@ siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)} a second`], ['Swings every'
   how: ['It rolls up to a gate if you have one, or else to a wooden wall, and beats on it. The roof keeps arrows off the people who push.', 'A gate breaks after about seven swings, a post after about three.', 'Stones break what they hit. Its roof shelters the crew, so once that is off your archers can reach them. Without its beam it cannot batter at all.'],
   steps: ['Four people push it toward your gate.', 'It stops against the wood and starts to swing.', 'Everyone else waits close by for the door to break.', 'Once there is a way in, they back off and go on to the next gate or the wall beside it, for as long as others are still fighting.'],
   good: ['A gate with a clear road in front', 'A wooden wall without braces'],
-  bad: ['Stone. A ram only goes for wood', 'A ballista or a mangonel while it rolls', 'A sally, or fire arrows', 'A moat'], also: ['gate', 'brace', 'ballista'],
+  bad: ['Stone. A ram only goes for wood', 'A ballista or a mangonel while it rolls', 'A sally, or fire arrows', 'A moat', 'A demolitionist’s barrel on its roof'], also: ['gate', 'brace', 'ballista'],
   know: { text: 'On an Assyrian carving of the siege of Lachish in 701 BC, defenders throw torches at a battering ram. One of the crew leans out with a long ladle and pours water on it to keep it from burning.', source: 'British Museum, the Lachish reliefs', url: 'https://www.britishmuseum.org/collection/object/W_1856-0909-14_1' },
 });
 siege('tower', 'tower', [['Speed', `${m(MOVE.tower.speed)} a second`], ['Wall height', '2 to 4.6 m']], {
@@ -977,7 +984,7 @@ siege('tower', 'tower', [['Speed', `${m(MOVE.tower.speed)} a second`], ['Wall he
   how: ['It rolls up, drops the ramp on your wall, and raiders walk across as if on a street. A ladder can be pushed off. A tower cannot.', 'It is slow and heavy, and it is all wood. Still, only about one fire arrow in ten takes hold. The fire starts where it hit and spreads slowly, and the crew keep pushing while one of them beats it out.', 'Stones break what they hit. Knock the top off and the ramp goes with it, so it can no longer reach your wall. Hit it low and it loses two wheels and half its speed.'],
   steps: ['Four people push it toward a wall of the right height.', 'It stops close and lowers the ramp.', 'Raiders climb inside and come over the top one after another.'],
   good: ['A long stone wall with nobody on it', 'A flat road right up to the wall'],
-  bad: ['A moat, or a ditch of rubble', 'Archers at the ones who push, so nobody is left to beat out a fire', 'Fire arrows from many archers at once', 'Guards at the place where the ramp lands', 'A wall higher than it can reach'], also: ['ladder', 'guard', 'archer'],
+  bad: ['A moat, or a ditch of rubble', 'Archers at the ones who push, so nobody is left to beat out a fire', 'Fire arrows from many archers at once', 'Guards at the place where the ramp lands', 'A wall higher than it can reach', 'A demolitionist’s barrel on its top deck'], also: ['ladder', 'guard', 'archer'],
   know: { text: 'Demetrius brought a siege tower more than 30 metres high against Rhodes in 305 BC, and failed. The people of Rhodes sold what he left behind and used the money for a giant statue, the Colossus.', source: 'National Geographic', url: 'https://www.nationalgeographic.com/history/history-magazine/article/colossus-of-rhodes-ancient-greece-statue' },
 });
 siege('bastion', 'bastion', [['Speed', `${m(MOVE.bastion.speed)} a second`], ['Wall height', `${RISE[0]} to ${m(RISE[1])}`], ['Fire arrows', 'About 1 in 100 takes hold']], {
