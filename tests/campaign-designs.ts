@@ -35,7 +35,7 @@ function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archer
   if (s.name === 'The Eyrie') { // two on the nest rock, two on the low one, and an engine for the wyvern to come down on, with its crew
     for (const [kind, x, y] of [['crossbow', 4.4, -2.4], ['archer', 5.2, -1.1], ['archer', -4, -1.6], ['archer', -5, -1.6]] as const) units.push([kind, x, y]);
   }
-  const apart = s.name === 'The Eyrie' ? 1.5 : 0.6; // a wyvern drops on three who stand close together
+  const apart = s.name === 'The Eyrie' ? 1.5 : 0.6; // a wyvern goes through three who stand close together
   if (ringed) units.push(['guard', s.bell[0] - apart, s.bell[2] + 1.3], ['guard', s.bell[0] + apart, s.bell[2] + 1.3]); // and two at the bell itself
   return seated(plan(s, pieces, 'rope', units), s);
 }
@@ -59,7 +59,7 @@ export const RAMPART: Record<string, [z: number, archers: number, braced?: boole
 
 /** What the known defense does while the battle runs: a call for help at the right second. */
 export const ORDERS: Record<string, [second: number, command: Command][]> = {
-  'The Eyrie': [[30, { type: 'summon', who: 'eagle' }]],
+  'The Eyrie': [[26, { type: 'summon', who: 'eagle' }]],
   'Harl’s Ford': [[20, { type: 'summon', who: 'horn' }]],
   'The Last Bell': [[33, { type: 'summon', who: 'eagle' }], [40, { type: 'summon', who: 'horn' }]],
 };

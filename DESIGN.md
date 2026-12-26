@@ -86,8 +86,8 @@ A raider with no way in must do something sensible, never idle at the foot of a 
 
 ### Wyverns and people (`air.ts`, `slam.ts`)
 Engines come first. With none it can get at, a wyvern looks at who holds a pike and where it points (`pointed` in pikes.ts).
-- Three or more close together: it flies over them and drops straight down (`SMASH`). Whoever is lighter is thrown flat, stunned for 1.5 s, and has to set the pike again. The same blow as a griffin's (`SLAM`) with less reach, harm and force, and 14 s of rest instead of 10. The people round an engine it wants are left out, so a crowd still protects it.
-- Fewer: it lands beside or behind them, never where two pikes point. After 10 s of finding no such place it drops on them all the same.
+- Three or more in a row: it flies round, comes down to 0.4 m over about 11 m and goes through them at 9 m/s (`SKIM`, `skim`), like the relief knights (`bowl` in slam.ts throws people for both). Up to eight go down, the first three take 1 harm, and all have to set their pikes again. Then it climbs away and needs 12 s before the next run. `through` weighs sixteen ways in: the most people in a row, no points before the first of them, and not at the faces of pikemen, so it takes a formation along its ranks or from behind. `room` leaves out ways where a cliff or a wall is too close to get down behind. If two set pikes cover the way before it is on them, it pulls up; while they are still swinging them round it comes on. The people round an engine it wants are left out, so a crowd still protects it.
+- Fewer, no room, or still resting: it lands beside or behind them, never where two pikes point. After 10 s of finding no such place it goes through even one, and after 20 s through pikes too, and pays for it.
 - On the ground, once two set pikes cover it, it gets in a bite or so and is off again.
 
 ### Who leads them (`commander.ts`)

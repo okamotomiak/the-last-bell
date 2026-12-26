@@ -30,7 +30,7 @@ export const RAIDERS: Record<Fighter, Who> = {
   siegeGiant: { name: 'Siege giant', many: 'siege giants', line: 'Picks up loose stone and throws it at the next wall. A fallen post becomes its club, and with nothing at hand it uses its fists. Clear the rubble.' },
   necromancer: { name: 'Necromancer', many: 'necromancers', line: 'Rings a cracked bell to raise the fallen of both sides, each once. Any hit breaks the ringing off.' },
   harpy: { name: 'Harpy', many: 'harpies', line: 'Hunts archers first and carries off whoever stands alone. Keep them in pairs.' },
-  wyvern: { name: 'Wyvern', many: 'wyverns', line: 'Lands beside a ballista or mangonel, scatters its crew and tears it apart. With no engine to go for, it drops on people who stand close together, from above, where no pike points.' },
+  wyvern: { name: 'Wyvern', many: 'wyverns', line: 'Lands beside a ballista or mangonel, scatters its crew and tears it apart. With no engine to go for, it glides in low and knocks people down in rows, from the side or from behind, where no pike points.' },
   archer: { name: 'Archer', many: 'archers', line: 'Finds a clear shot at your defenders and advances when the way is clear.' },
   guard: { name: 'Guard', many: 'guards', line: 'Advances behind a raised shield and fights for the bell.' },
   mason: { name: 'Mason', many: 'masons', line: 'Attacks the supports that block the way to the bell.' },

@@ -3,9 +3,9 @@ import test from 'node:test';
 import { D, stones } from './people.lab.ts';
 import { stage, type Man } from './reinforce.lab.ts';
 import type { Put } from './designs.ts';
-import { BATS_STAY, FLOCK, SMASH, dazed, lonely } from '../src/sim/air.ts';
+import { BATS_STAY, FLOCK, SKIM, dazed, lonely } from '../src/sim/air.ts';
 import { braced, pointed } from '../src/sim/pikes.ts';
-import { SLAM } from '../src/sim/saddle.ts';
+import { FORTS } from '../src/sim/challenges/castles.ts';
 import type { Blueprint } from '../src/sim/model.ts';
 import { HZ } from '../src/sim/tune.ts';
 
@@ -106,17 +106,25 @@ test('a raider in a big band takes less fright than one with a single friend', (
 } finally { g.free(); } });
 
 /** A wall of pikes in the open, so many side by side and so many deep, set and looking the way the raiders come from. */
-const pikes = (wide: number, deep: number) => {
-  const g = stage(null, Array.from({ length: wide * deep }, (_, i): Man => ['pikeman', (i % wide - (wide - 1) / 2) * .85, -4 - Math.floor(i / wide) * .95])); assert.equal(g.us.ranks.form(g.us.home, [0, 0, -4], { shape: 'wall', yaw: 0, wide }).length, wide * deep); g.step(400); return g;
+const pikes = (wide: number, deep: number, z = -4, o: Parameters<typeof stage>[2] = {}) => {
+  const g = stage(null, Array.from({ length: wide * deep }, (_, i): Man => ['pikeman', (i % wide - (wide - 1) / 2) * .85, z - Math.floor(i / wide) * .95]), o); assert.equal(g.us.ranks.form(g.us.home, [0, 0, z], { shape: 'wall', yaw: 0, wide }).length, wide * deep); g.step(400); return g;
 };
-test('a wyvern never lands on the points of a wall of pikes: it comes down on the men from above and knocks them flat', () => {
-  const g = pikes(5, 3); try {
-    assert.ok(g.us.home.filter(o => braced(g.us, o)).length > 12, g.told()); const u = g.us.recruit('wyvern', 0, 13); let low = 9; assert.ok(g.step(900, () => { if (u.z > -2.4 && u.z < 1.5) low = Math.min(low, g.us.feet(u)); return !u.mem.ride && u.mem.idle; }), g.told());
-    const flat = g.us.home.filter(o => o.state === 'fallen'); assert.ok(flat.length >= 5 && flat.length < 15, `${flat.length} are down`); assert.ok(flat.every(o => !braced(g.us, o))); assert.ok(low > 1.6, `it came in through the points, ${low.toFixed(1)} m up`); assert.ok(u.hp > 10, `${u.hp}`);
-    assert.ok(g.us.home.every(o => o.hp > 0), 'it crushes nobody dead'); assert.ok(g.step(1500, () => g.us.home.filter(o => braced(g.us, o)).length >= 11), `the wall closes again\n${g.told()}`);
+test('a wyvern glides in low at the flank or the back of a wall of pikes and goes through it like a horse', () => {
+  const g = pikes(5, 3, 8, { ...FORTS.frost, duration: 400, groups: [] }); try {
+    assert.ok(g.us.home.filter(o => braced(g.us, o)).length > 12, g.told()); const u = g.us.recruit('wyvern', 0, 24); assert.ok(g.step(900, () => u.mem.run === 2 && u.mem.met), g.told());
+    const went = Math.atan2(u.vx, u.vz); assert.ok(Math.cos(went) > -.5, `not at their faces: ${went.toFixed(2)}`); assert.ok(g.us.feet(u) < 1, `${g.us.feet(u)} m up`); assert.ok(Math.hypot(u.vx, u.vz) > 6); const from = [u.x, u.z];
+    assert.ok(g.step(200, () => u.mem.run !== 2), g.told()); const flat = g.us.home.filter(o => g.log.some(e => e.type === 'fall' && e.id === o.id)); assert.ok(flat.length >= 5 && flat.length <= SKIM.most, `${flat.length} went down`);
+    assert.ok(Math.hypot(u.x - from[0], u.z - from[1]) > 7 && g.us.feet(u) > 2, 'on through them and up again'); assert.equal(u.hp, u.maxHp); assert.ok(g.us.home.every(o => o.hp > 0), 'it kills nobody with that');
+    assert.ok(g.us.home.filter(o => o.hp < o.maxHp).length <= SKIM.hurts + 2, 'most are only knocked over');
+  } finally { g.free(); }
+});
+test('a wyvern turns away when set pikes come round to it before it is on them', () => {
+  const g = pikes(5, 3, 8, { ...FORTS.frost, duration: 400, groups: [] }); try {
+    const u = g.us.recruit('wyvern', 0, 24); assert.ok(g.step(900, () => u.mem.run === 2 && g.us.feet(u) < 3), g.told()); const yaw = Math.atan2(u.x - Number(u.mem.tx), u.z - Number(u.mem.tz));
+    let away = false; g.step(150, () => { if (!u.mem.met) for (const o of g.us.home) { o.yaw = yaw; o.mem.aim = o.mem.lane = o.mem.form = yaw; o.mem.set = g.s.tick - 60; } away ||= u.mem.run === 3; return away; }); assert.ok(away, g.told()); assert.ok(!u.mem.met, 'before it touched anybody'); assert.ok(u.hp > u.maxHp - 3, `${u.hp}`);
   } finally { g.free(); }
 });
 test('two pikemen are taken from the side or from behind', () => {
-  const g = pikes(2, 1); try { const u = g.us.recruit('wyvern', 0, 13); assert.ok(g.step(1200, () => !u.mem.ride && u.mem.idle), g.told()); assert.ok(u.hp === u.maxHp, g.told()); assert.ok(pointed(g.us, 'raid', u.x, u.z, 0) < 2, g.told()); assert.equal(g.us.home.filter(o => o.state === 'fallen').length, 0, 'no knot to come down on'); } finally { g.free(); }
+  const g = pikes(2, 1); try { const u = g.us.recruit('wyvern', 0, 13); assert.ok(g.step(1200, () => !u.mem.ride && u.mem.idle), g.told()); assert.ok(u.hp === u.maxHp, g.told()); assert.ok(pointed(g.us, 'raid', u.x, u.z, 0) < 2, g.told()); assert.equal(g.us.home.filter(o => o.state === 'fallen').length, 0, 'too few to go through'); } finally { g.free(); }
 });
-test('the landing of a wyvern is weaker than that of a griffin', () => { for (const k of ['r', 'under', 'harm', 'stun', 'speed', 'more'] as const) assert.ok(SMASH[k] < SLAM[k], k); assert.ok(SMASH.rest > SLAM.rest); });
+test('a wyvern going through people does less than the lance of a relief knight, and rests before it does it again', () => { assert.ok(SKIM.harm < 3 && SKIM.throws < 1); assert.ok(SKIM.rest >= 10 * HZ); });
