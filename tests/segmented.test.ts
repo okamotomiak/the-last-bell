@@ -63,7 +63,7 @@ test('footfall phase is invariant under low frame rate, seeks, returning to live
   }
 });
 const R = await loadPhysics();
-for (const [name, count] of Object.entries({ catapult: 60, trebuchet: 60, ram: 44, tower: 80 })) {
+for (const [name, count] of Object.entries({ catapult: 60, trebuchet: 60, ram: 44, tower: 80, bastion: 376 })) {
   const kind = name as SiegeKind;
   const mesh = await asset('siege/' + name),
     g = mesh.geometry;
@@ -72,7 +72,7 @@ for (const [name, count] of Object.entries({ catapult: 60, trebuchet: 60, ram: 4
     assert.equal(mesh.userData.count, count);
     assert.ok(groups.length <= 32);
     assert.equal(new Set(groups.map((s) => s.label)).size, groups.length);
-    assert.ok(g.index!.count / 3 <= 32000);
+    assert.ok(g.index!.count / 3 <= (kind === 'bastion' ? 35000 : 32000));
     assert.ok(groups.every((s) => s.hull.length >= 12 && s.hull.every(Number.isFinite)));
     const rig = new Map(groups.map((s) => [s.label, new Matrix4()]));
     const wheels = groups.filter((s) => s.label.startsWith('wheel'));

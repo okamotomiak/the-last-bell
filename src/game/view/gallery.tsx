@@ -44,10 +44,10 @@ function volleys(o: Partial<Scenario>) {
   const foe = g.engine('volley', 'raid', -7.4, 2, 0, work); for (const t of [1, 7, 13]) g.at(t, 'impact', foe, [-7.4, 1.6, 2], FAN.bows); g.engine('volley', 'raid', -11, 2, 0, (_, a) => { a[8] = 1; a[9] = 1 + LOST / QS; }); g.man('crew', 'home', .5, .2, 0); return g;
 }
 function engines(o: Partial<Scenario>) {
-  const g = new Show(o), R = 180; g.engine('catapult', 'raid', -7.4, 2.5, 0, cyc(5)); g.engine('trebuchet', 'raid', -3.2, 2, 0, cyc(6, 0.2)); g.engine('ballista', 'raid', 0.6, 3, 0, cyc(4, 0.4)); g.engine('ram', 'raid', 3.6, 2.2, 0, cyc(2.4, 0.2)); g.engine('tower', 'raid', 7.2, 2, 0, (t, a) => { a[8] = Math.min(1, Math.max(0, (t - 1) / 1.5)); });
+  const g = new Show(o), R = 180; g.engine('catapult', 'raid', -7.4, 2.5, 0, cyc(5)); g.engine('trebuchet', 'raid', -3.2, 2, 0, cyc(6, 0.2)); g.engine('ballista', 'raid', 0.6, 3, 0, cyc(4, 0.4)); g.engine('ram', 'raid', 3.6, 2.2, 0, cyc(2.4, 0.2)); g.engine('tower', 'raid', 7.2, 2, 0, (t, a) => { a[8] = Math.min(1, Math.max(0, (t - 1) / 1.5)); }); g.engine('bastion', 'raid', 12.6, 2, 0, (t, a) => { a[8] = Math.min(1, Math.max(0, (t - 1) / 1.5)); });
   g.engine('ballista', 'home', -6.5, 7.6, 0, cyc(4)); g.engine('mangonel', 'home', -3.8, 7.6, 0, cyc(5, 0.5)); g.engine('rocks', 'home', -1.5, 7.6, 0); g.engine('rocks', 'home', 0, 7.6, 0, (_, a) => { a[8] = 0.7; }); g.engine('catapult', 'raid', 3, 7.6, R, (t, a) => { cyc(5)(t, a); a[8] = 2 + a[8] * 0.99; }); for (const [i, x] of [-8.6, -6.2, -5, -1.2].entries()) g.man('crew', 'raid', x, 3.4, i % 2 ? -90 : 90, act(11, 1.2, i * 0.3));
   // what is left when parts have broken off
-  const bits = (n: number): Anim => (_, a) => { a[9] = 1 + (n * LOST) / QS; }; ([['tower', 1], ['tower', 6], ['ram', 1], ['ram', 6], ['catapult', 1]] as const).forEach(([t, n], i) => g.engine(t, 'raid', -8 + i * 3.6, -3.5, 0, bits(n))); return g;
+  const bits = (n: number): Anim => (_, a) => { a[9] = 1 + (n * LOST) / QS; }; ([['tower', 1], ['tower', 6], ['ram', 1], ['ram', 6], ['catapult', 1], ['bastion', 1], ['bastion', 6]] as const).forEach(([t, n], i) => g.engine(t, 'raid', -8 + i * 3.6, -3.5, 0, bits(n))); return g;
 }
 /** A dog or a bear by itself, for filming: &only=dogwalk|dogtrot|dogrun|doggaits|dogidle|dogbite|doghurt|dogdeath and the same for the bear, with bearcharge and bearswipe. */
 function wild(o: Partial<Scenario>, only: string) {

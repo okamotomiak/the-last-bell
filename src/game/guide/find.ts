@@ -39,7 +39,7 @@ export const PAGES: Entry[] = SHELVES.flatMap(s => s.sets.flatMap(x => x.pages))
 /** Other words people may type. */
 const ALSO: Record<string, string> = {
   plank: 'floor platform walkway', stone: 'wall', timberWall: 'fence palisade', gate: 'door', bridge: 'moat', stairs: 'ladder up', caltrops: 'spikes', pit: 'hole trench', oil: 'burn flame', crossbow: 'crossbowman', guard: 'soldier swordsman',
-  archer: 'bow bowman', shield: 'shield wall testudo', troll: 'ogre giant', siegeGiant: 'ogre giant', dornak: 'elephant mammoth beast', wyvern: 'dragon', warg: 'wolf', bolt: 'enemy ballista', raidVolley: 'enemy crossbow cart multi shot bolts', tower: 'belfry', ladderman: 'ladder bearer',
+  archer: 'bow bowman', shield: 'shield wall testudo', troll: 'ogre giant', siegeGiant: 'ogre giant', dornak: 'elephant mammoth beast', wyvern: 'dragon', warg: 'wolf', bolt: 'enemy ballista', raidVolley: 'enemy crossbow cart multi shot bolts', tower: 'belfry', bastion: 'belfry giant orc archers fantasy', ladderman: 'ladder bearer',
   volley: 'crossbow cart multi shot organ rack bolts engine', dog: 'hound kennel pet animal', bear: 'animal pen', trip: 'trigger mechanism', plate: 'pressure trigger weight mechanism', lever: 'trigger handle switch mechanism', contact: 'trigger mechanism delay chain reaction', signal: 'link connect wire', bow: 'automatic arrow trap mechanism', slide: 'sliding door portcullis winch mechanism', cart: 'wagon track rail mechanism', pitch: 'barrel burn flame mechanism', water: 'barrel fire douse mechanism', alarm: 'warning mechanism', wire: 'red wire let out', chain: 'iron line heavy', pulley: 'wheel counterweight hoist', hinge: 'pivot joint drawbridge swing', ring: 'rope join knot fork split tie branch', spikes: 'points iron nails sharp studded', formations: 'group squad band pike wall line wedge square move', promotions: 'level up rank xp experience veteran training', healer: 'heal wounded', mason: 'repair builder', stealthGrappler: 'ninja hook', zombear: 'undead bear', batSwarm: 'bats',
 };
 const plain = (t: string) => t.toLowerCase().replace(/\[([^\]|]*)\|[^\]]*\]/g, '$1').replace(/\(?\{\w+\}\)?/g, '').replace(/[’']/g, '').replace(/\s+/g, ' ');
@@ -74,7 +74,7 @@ const CHART: Record<string, Row> = {
   sapper: ['archer mason mangonel'], stealthGrappler: ['guard'], powderGoblin: ['archer mason', 'guard pikeman'],
   troll: ['archer dog snare', 'guard'], siegeGiant: ['dog ballista mangonel oil'], golem: ['ballista mangonel logroll stone', 'archer guard'], dornak: ['archer ballista mangonel oil', 'guard'], warg: ['guard dog'], zombear: ['archer guard'],
   batSwarm: ['guard', 'archer'], harpy: ['archer'], wyvern: ['guard pikeman ballista'],
-  catapult: ['archer guard ballista mangonel stone'], trebuchet: ['archer guard'], bolt: ['archer ballista stone'], raidVolley: ['mangonel guard stone'], ram: ['archer guard ballista mangonel stone'], tower: ['archer guard'], ladder: ['archer guard rocks stone'],
+  catapult: ['archer guard ballista mangonel stone'], trebuchet: ['archer guard'], bolt: ['archer ballista stone'], raidVolley: ['mangonel guard stone'], ram: ['archer guard ballista mangonel stone'], tower: ['archer guard'], bastion: ['dog ballista mangonel stone'], ladder: ['archer guard rocks stone'],
 };
 export type Mark = 'stops' | 'wasted';
 export const mark = (raider: string, answer: string): Mark | null => { const [yes, no] = CHART[raider] ?? ['']; return yes.split(' ').includes(answer) ? 'stops' : no?.split(' ').includes(answer) ? 'wasted' : null; };

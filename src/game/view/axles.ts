@@ -1,3 +1,4 @@
+import { FORT } from './bastion.ts';
 import { Matrix4, MathUtils } from 'three';
 import { clamp, wrap } from '../../sim/math.ts';
 import { frameAt, pose, POSE, type Recording } from '../recording.ts';
@@ -41,7 +42,7 @@ export class WheelTrack {
 // of a second, leaving the rear wheels planted. Derive the onset from
 // the recorded mask so that repairs and saved, already-damaged carts work.
 const rest = new Matrix4();
-export function suspension(tower: boolean, r?: Recording, slot = -1, tick = 0) {
+export function suspension(tower: boolean | 'bastion', r?: Recording, slot = -1, tick = 0) {
   let age = 20;
   if (r) {
     for (let i = frameAt(r, tick); i >= 0; i--) {
@@ -50,8 +51,8 @@ export function suspension(tower: boolean, r?: Recording, slot = -1, tick = 0) {
       age = tick - t;
     }
   }
-  const y = tower ? .4 : .36, z = tower ? -.792 : -1.2;
-  const angle = (tower ? .164 : .108) * MathUtils.smoothstep(age, 0, 18);
+  const big = tower === 'bastion', y = big ? FORT.wheel[1] : tower ? .4 : .36, z = big ? -FORT.wheel[2] : tower ? -.792 : -1.2;
+  const angle = (big ? FORT.sinks : tower ? .164 : .108) * MathUtils.smoothstep(age, 0, 18);
   const sin = Math.sin(angle), d = 1 - Math.cos(angle);
   return rest.makeRotationX(angle).setPosition(0, y*d + z*sin, z*d - y*sin);
 }

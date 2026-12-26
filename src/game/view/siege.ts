@@ -11,9 +11,10 @@ import { frameAt, pose, POSE, type Recording, type Index } from '../recording.ts
 import { HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { hash } from '../../sim/math.ts';
+import { bastionFalls, bastionParts } from './bastion.ts';
 import { CART } from './volley.ts';
 
-export type SiegeKind = 'catapult' | 'trebuchet' | 'tower' | 'ram' | 'volley';
+export type SiegeKind = 'catapult' | 'trebuchet' | 'tower' | 'ram' | 'bastion' | 'volley';
 type Motion = { distance: number; yaw: number };
 type Rig = Map<string, T.Matrix4>;
 export type Playhead = { r: Recording; idx: Index; tick: number; body: BodyMeta };
@@ -58,6 +59,7 @@ export function articulate(
   landing?: number,
   sw: Swing | undefined = type === 'trebuchet' ? swing(w) : undefined,
 ) {
+  if (type === 'bastion') return bastionParts(rig, root, w, travel, stop, landing);
   for (const [name, m] of rig) {
     if (type === 'volley') {
       const { wheel, axle } = CART;
@@ -177,7 +179,10 @@ export class SiegeBatch extends Batch {
         );
       }
       g.setAttribute('aS', flags);
-      g.setAttribute('aCol', new T.BufferAttribute(new Float32Array(3 * n).fill(1.29), 3));
+      // A model may bring how much of the sky each point sees.
+      const sky = g.attributes._sky, tone = new Float32Array(3 * n).fill(1.29);
+      if (sky) for (let i = 0; i < 3 * n; i++) tone[i] *= sky.getX(Math.floor(i / 3));
+      g.setAttribute('aCol', new T.BufferAttribute(tone, 3));
       g.setAttribute('aOff', new T.BufferAttribute(new Float32Array(3 * n), 3));
       g.addGroup(0, g.index.count, 0);
       this.surface.map = map;
@@ -233,9 +238,9 @@ export class SiegeBatch extends Batch {
     const initial = new Map(this.segments.map((s) => [s.label, M()]));
     // A break can be the first frame rendered after a seek. Recover the
     // wheel angle and support pose at the event, never the last screen frame.
-    if (previous & 4) base.multiply(suspension(this.type === 'tower', r, b.slot, t));
+    if (previous & 4) base.multiply(suspension(this.type === 'bastion' ? 'bastion' : this.type === 'tower', r, b.slot, t));
     const roll = this.type === 'trebuchet' ? undefined : new WheelTrack().at(r, b.slot, t);
-    articulate(this.type, initial, base, track[8] % 2, roll, this.type === 'volley' ? 0 : b.dims[2] / 2 + 0.35 - 2.18, landing,
+    articulate(this.type, initial, base, track[8] % 2, roll, this.type === 'bastion' ? t / HZ : this.type === 'volley' ? 0 : b.dims[2] / 2 + 0.35 - 2.18, landing,
       this.type === 'trebuchet' ? swingAt(r, head.idx, b.id, t, track[8] % 2) : undefined);
     const falling: Fragment[] = [];
     for (const [i, part] of this.segments.entries()) {
@@ -246,7 +251,7 @@ export class SiegeBatch extends Batch {
         : part.label.startsWith('stone')
           ? 12
           : Math.floor(hash(i + 11, t) * (gone ? 14 : 8)) + (gone ? 1 : 3);
-      falling.push({ part, initial: initial.get(part.label)!, delay });
+      falling.push({ part, initial: initial.get(part.label)!, delay, ...(gone && this.type === 'bastion' && bastionFalls(part.label, base, hash(i, t))) });
     }
     if (gone) for (const f of active) f.motion.resume(t - f.tick, falling);
     const motion = new Breakaway(

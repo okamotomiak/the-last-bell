@@ -417,6 +417,6 @@ export function jarred(us: Units, u: Person) {
 }
 /** Returns true while their own trade has them busy. */
 export function irregular(us: Units, u: Person): boolean {
-  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { const own = quarry(us, u); shows(u); return own; } case 'necromancer': return toll(us, u); default: return false; }
+  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const own = quarry(us, u); shows(u); return own; } case 'necromancer': return toll(us, u); default: return false; }
 }
 

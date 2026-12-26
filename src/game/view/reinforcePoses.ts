@@ -3,7 +3,7 @@
 import { ANIM } from '../../sim/tune.ts';
 import { J, HY, TP, TR, TY, HP, RH, RK, LH, LK, HW, RX, RY, RE, RZ, LX, LY, LE, LZ, OX, OZ, OW, GE, GX, GY, GZ, GP, GW, GO, GR, GL, GS, GB, SX, SZ, WL, ST, PR, PL, RA, LA, sway } from './people.ts';
 import { hung, type Beset } from './wings.ts';
-import { IDLE } from './giant-data.ts';
+import { IDLE, SHOVE, STRAIN } from './giant-data.ts';
 import { club, clubs, shoulders as bearsClub } from './clubwork.ts';
 import { REST } from './grappler-data.ts';
 import { crawls, flings } from './grapplePoses.ts';
@@ -170,6 +170,9 @@ function hangs(gait: number, by: number) {
 function giant(code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   if (clubs(code, p)) return;
   if (code === ANIM.cower) { shelters(clamp(p * 2, 0, 1), time + seed * 9); if (club.on) bearsClub(0, 0, time); return; }
+  if (code === ANIM.push) { // bent low behind the stone siege tower, a hand on its corner post and one on the grate: he heaves at it, and once it rolls his legs drive it on
+    J[HY] = 0; giantAct(STRAIN, (time / 3.2 + seed) % 1); const u = gait / (2 * Math.PI); return giantAct(SHOVE, u - Math.floor(u), seg(amp, .04, .3));
+  }
   const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike; if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
   J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) { hangs(gait + .5, seg(amp, 0, .4)); if (club.on) bearsClub(gait, amp, time); return; }
   if (blow) return giantSwats(p);

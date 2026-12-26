@@ -1,7 +1,7 @@
 // What raiders decide to do. See "Raider thinking" in DESIGN.md.
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
 import { strike, raiderStrike } from './melee.ts';
-import { isBlade, isBow, label, surfaceAt, type V3 } from './model.ts';
+import { isBlade, isBow, label, rolls, surfaceAt, type V3 } from './model.ts';
 import { hash, rot, v } from './math.ts';
 import { railPose } from './railCrossing.ts';
 import { shelter, shows } from './cover.ts';
@@ -23,6 +23,7 @@ import { loosed, reload, SPAN } from './spanning.ts';
 import { zombearBrain } from './zombear.ts';
 import { awaken, golemBrain } from './golem.ts';
 import { dornakBrain, ride } from './dornak.ts';
+import { gallery, takesOver } from './bastion.ts';
 import { HOT } from './fire.ts';
 import { GOODS } from './village.ts';
 import { Clearing } from './clearing.ts';
@@ -161,7 +162,7 @@ export class War {
     }
     for (const u of this.us.list) if (u.seat && !u.mem.nook && u.side === 'raid' && !this.us.testudos.has(u)) n.splash(hot, u.x, u.z, 0.45, 3); // walk round people at work
     // nobody lingers in front of their own rolling engines
-    for (const e of S.engines.list) if (e.alive && e.side === 'raid' && (e.type === 'ram' || e.type === 'tower')) { const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), d = ENGINE[e.type].dims; n.streak(hot, p[0], p[2], p[0] + f[0] * (d[2] / 2 + 2.5), p[2] + f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); if (e.course?.phase === 'back') n.streak(hot, p[0], p[2], p[0] - f[0] * (d[2] / 2 + 2.5), p[2] - f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); }
+    for (const e of S.engines.list) if (e.alive && e.side === 'raid' && rolls(e.type)) { const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), d = ENGINE[e.type].dims; n.streak(hot, p[0], p[2], p[0] + f[0] * (d[2] / 2 + 2.5), p[2] + f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); if (e.course?.phase === 'back') n.streak(hot, p[0], p[2], p[0] - f[0] * (d[2] / 2 + 2.5), p[2] - f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); }
     const lut = [0, 0.25, 0.45, 0.6, 0.7]; for (let c = 0; c < n.n; c++) D[c] = hot[c] + (this.eyes.length ? lut[Math.min(4, this.seen(c))] : 0);
   }
   /** Captains settle nerves around them. Everyone calms down slowly by themselves. */
@@ -194,7 +195,7 @@ export class War {
   }
   /** Where an engine will open the wall: the ground its stones fall on, or the wall a ram or tower rolls towards. */
   private front(e: Engine): V3 | null {
-    const S = this.sim, n = S.nav; const to = e.type === 'ram' || e.type === 'tower' ? null : this.lanes.get(e.id)?.l.to; if (to) return to; if (!e.crew.length && !this.us.list.some(u => able(u) && (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') && u.state !== 'retreat')) return null;
+    const S = this.sim, n = S.nav; const to = rolls(e.type) ? null : this.lanes.get(e.id)?.l.to; if (to) return to; if (!e.crew.length && !this.us.list.some(u => able(u) && (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') && u.state !== 'retreat')) return null;
     const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]); for (let d = ENGINE[e.type].dims[2] / 2; d < 22; d += 0.25) { const c = n.cell(p[0] + f[0] * d, p[2] + f[2] * d); if (c < 0) break; if (this.wall[c] < 0.5) return [p[0] + f[0] * (d - 0.6), 0, p[2] + f[2] * (d - 0.6)]; } return p;
   }
 
@@ -277,7 +278,7 @@ export class War {
   /** Runs while someone belongs to an engine. */
   crew(u: Person): boolean {
     const S = this.sim, e = S.engines.find(u.engine); if (!e || !e.alive || e.b.fire > HOT || (!e.need && e.b.fire < 0.02) || S.engines.throwing.spent(e)) return false; // nobody works in a blaze, or without a stone left to throw
-    const push = e.type === 'ram' || e.type === 'tower', p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]);
+    const push = rolls(e.type), p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]);
     if (u.seat && S.engines.beater(e) === u.id) { u.face = p; u.pose = ANIM.repair; u.poseT = (S.tick % 50) / 50; this.job(u, 'crew', 'crew', `Beating out the flames on ${label(e.id)}`); }
     else if (u.seat) { u.face = push ? [u.x + f[0] * 3, 0, u.z + f[2] * 3] : p; u.pose = push ? ANIM.push : ANIM.crank; u.poseT = (S.tick % 80) / 80; if (!e.rate && e.idle > 60) this.job(u, 'crew', 'wait', `Too few hands for ${label(e.id)}`); else this.job(u, 'crew', push ? 'push' : 'crew', push ? `Pushing ${label(e.id)}` : `Working ${label(e.id)}`); } else { u.face = null; this.job(u, 'crew', 'crew', `Heading for ${label(e.id)}`); }
     return true;
@@ -321,12 +322,12 @@ export function raiderInit(us: Units, u: Person) { if (u.type === 'ladder') us.l
 
 export function raiderBrain(us: Units, u: Person) {
   if (mounted(us, u) || airborne(us, u)) return;
-  if (u.type === 'golem') return golemBrain(us, u); if (u.type === 'dornak') return dornakBrain(us, u); if (u.mem.ride === 'air') { irregular(us, u); return; } if (u.mem.ride) return ride(us, u);
+  if (u.type === 'golem') return golemBrain(us, u); if (u.type === 'dornak') return dornakBrain(us, u); if (u.mem.ride === 'air') { irregular(us, u); return; } if (u.mem.ride) { const e = us.sim.engines.find(u.mem.ride as string); return e ? gallery(us, u, e) : ride(us, u); }
   if (u.type === 'zombear') return zombearBrain(us, u);
   const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;
   if (u.state === 'retreat') { if (u.mem.load) S.realm?.dropped(u); if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
   if (u.type === 'pikeman' && us.foe(u, 7, o => o.state !== 'retreat' && !us.perched(o) && (Math.hypot(o.x - u.x, o.z - u.z) < 1.3 || covers(us, u, o, 2.5)))) { us.go(u, { x: u.x, z: u.z, r: .5, why: 'Holding the pike' }); u.mem.job = 'pike'; us.root(u); return pikeBrain(us, u); }
-  if (irregular(us, u)) return; if (u.mem.job === 'own') u.mem.job = '';
+  if (takesOver(us, u)) return; if (irregular(us, u)) return; if (u.mem.job === 'own') u.mem.job = '';
   if (u.sweep) return sweep(us, u); if (us.testudos.hold(u)) return;
   if ((S.tick + u.i) % 6 === 0 || u.mem.job === undefined) think(us, W, u); act(us, W, u);
 }
@@ -501,7 +502,7 @@ function screen(us: Units, W: War, u: Person): boolean {
 const draw = (o: Person) => (isBow(o.type) ? 6 : o.type === 'villager' ? -6 : 0);
 /** The one a bowman shoots at. He looks round afresh twice a second. */
 export function sight(us: Units, u: Person): Person | undefined {
-  const S = us.sim; let f = u.mem.mark ? us.find(u.mem.mark as string) : undefined; const sp = shows(u), eye: V3 = [sp[0], u.y + .62, sp[2]], can = (o: Person) => (o.type !== 'captain' || u.type === 'crossbow') && o.side !== u.side && !o.b.gone && !o.mem.hidden && !unseen(o, u) && o.state !== 'down' && Math.hypot(o.x - u.x, o.z - u.z) < 20 && (S.shots.sees(eye, [shows(o)[0], o.y + 0.25, shows(o)[2]]) || (!!o.mem.nook && S.shots.sees(eye, [shows(o)[0], o.y + 0.6, shows(o)[2]])));
+  const S = us.sim; let f = u.mem.mark ? us.find(u.mem.mark as string) : undefined; const sp = shows(u), eye: V3 = [sp[0], u.y + .62, sp[2]], own = u.mem.ride ? [u.mem.ride as string] : undefined /* nobody's own tower is in their way */, can = (o: Person) => (o.type !== 'captain' || u.type === 'crossbow') && o.side !== u.side && !o.b.gone && !o.mem.hidden && !unseen(o, u) && o.state !== 'down' && Math.hypot(o.x - u.x, o.z - u.z) < 20 && (S.shots.sees(eye, [shows(o)[0], o.y + 0.25, shows(o)[2]], own) || (!!o.mem.nook && S.shots.sees(eye, [shows(o)[0], o.y + 0.6, shows(o)[2]], own)));
   const target = u.side==='home' && S.orders.target ? us.find(S.orders.target) : undefined;
   if (target && can(target)) return target;
   if ((S.tick + u.i) % 30 < 6 || !f || (u.side==='home' && !can(f))) { f = us.list.filter(o => o.side !== u.side && !o.b.gone && !o.mem.hidden && o.state !== 'down').sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - draw(a) - Math.hypot(b.x - u.x, b.z - u.z) + draw(b)).find(can); u.mem.mark = f?.id ?? null; }

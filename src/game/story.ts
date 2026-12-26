@@ -2,7 +2,7 @@
 import { BUILDS, isBuild } from '../sim/fortifications.ts';
 import { fellShort, goalOf, goalText, taskText } from '../sim/goals.ts';
 import { canSally } from '../sim/roster.ts';
-import { isBow, raidBodies, DORNAK_RIDERS, HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
+import { isBow, raidBodies, rolls, DORNAK_RIDERS, HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
 import type { Rival } from '../sim/survival.ts';
@@ -59,6 +59,7 @@ export const ENEMIES: Record<string, Who> = {
   volley: { name: 'Volley cart', many: 'volley carts', line: 'Ten crossbows behind spiked boards. One volley knocks your people down and keeps the rest from shooting back.' },
   ram: { name: 'Ram', many: 'rams', line: 'Rolls up to a gate or a wooden wall and beats on it.' },
   tower: { name: 'Siege tower', many: 'siege towers', line: 'Rolls to your wall and drops a ramp on top.' },
+  bastion: { name: 'Stone siege tower', many: 'stone siege towers', line: 'A siege giant pushes it to your wall while six orc archers shoot from inside. Its stone hardly burns.' },
 };
 /** One line about any piece, person or engine. */
 export function about(id: string): { name: string; line: string } | null {
@@ -82,8 +83,8 @@ export function raidCount(s: Scenario) {
 export function coming(s: Scenario): Coming[] {
   const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) + (g.type === 'dornak' ? ', ' + DORNAK_RIDERS * g.count + ' riders' : '') }));
   for (const e of s.engines ?? []) {
-    const w = ENEMIES[e.type], hands = e.crew ?? HANDS[e.type], crew = hands ? `, crew of ${hands}` : '';
-    if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: e.type === 'ram' || e.type === 'tower' ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
+    const w = ENEMIES[e.type], hands = e.crew ?? HANDS[e.type], crew = e.type === 'bastion' ? ', pushed by a siege giant' : hands ? `, crew of ${hands}` : '';
+    if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: rolls(e.type) ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
     if (hands) out.push({ t: 0, icon: e.type, text: w.name + crew });
     for (const k of e.shots) out.push({ t: k.t, icon: e.type, text: `${w.name} stone, ${k.mass} kg` });
   }
@@ -156,7 +157,7 @@ export function foesToWatch(r: Recording, tick: number): string[] {
   for (const b of r.bodies) {
     if (b?.side !== 'raid' || (b.kind !== 'unit' && b.kind !== 'engine') || b.type === 'crew' || !alive(b, tick) || isDown(r, b.id, tick)) continue;
     const p = placeAt(r, b.slot, fi); if (!p) continue; const d = Math.min(Math.hypot(p[0]-bx,p[2]-bz),r.scenario.watchBell?Math.hypot(p[0]-r.scenario.watchBell[0],p[2]-r.scenario.watchBell[2]):Infinity), state = noteAt(r, b.id, tick)?.state; if (state === 'retreat') continue;
-    list.push({ id: b.id, d, rank: b.id === cap ? 0 : b.kind === 'unit' && d < r.scenario.ring + 1.2 ? 1 : state === 'climb' ? 2 : b.type === 'tower' || b.type === 'ram' ? 3 : b.kind === 'engine' ? 4 : 5 });
+    list.push({ id: b.id, d, rank: b.id === cap ? 0 : b.kind === 'unit' && d < r.scenario.ring + 1.2 ? 1 : state === 'climb' ? 2 : rolls(b.type) ? 3 : b.kind === 'engine' ? 4 : 5 });
   }
   list.sort((a, b) => a.rank - b.rank || a.d - b.d); const real = list.filter(x => x.rank < 5); return (real.length ? real : list.slice(0, 1)).map(x => x.id);
 }

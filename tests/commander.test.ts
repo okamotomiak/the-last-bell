@@ -67,7 +67,7 @@ test('one commander in a while puts nearly all the money on two kinds that suit 
   let met = 0;
   for (const army of ['classic', 'fantasy'] as const) for (let seed = 1; seed < 60; seed++) for (const n of [11, 13, 17, 24]) if (led(seed, army, n)) for (const c of [timber, stone, field, archers, traps]) {
     const { people, engines } = come(seed, army, n, c), paid = Object.entries(people).reduce((s, [k, x]) => s + x * TROOP_COST[k as 'footman'], 0) + engines.reduce((s, k) => s + engineCost(k, false), 0), duo = duoIn(army, people); met++;
-    assert.ok(duo, `${army} wave ${n}: ${JSON.stringify(people)}`); assert.ok(paid <= waveBudget(n, 'normal', false)); assert.ok(!people.dornak && !people.golem && (people.footman || people.wyvern)); if (army === 'classic') assert.ok(people.captain);
+    assert.ok(duo, `${army} wave ${n}: ${JSON.stringify(people)}`); assert.ok(paid <= waveBudget(n, 'normal', false)); assert.ok(!people.dornak && !people.golem && (people.footman || people.wyvern || engines.includes('bastion')), 'the rest goes on whoever comes for the first time, or on footmen'); if (army === 'classic') assert.ok(people.captain);
     const other = duoIn(army, come(seed, army, n, c, { sent: { kinds: [duo.a, duo.b], harm: POOR / 2 } }).people), same = duoIn(army, come(seed, army, n, c, { sent: { kinds: [duo.a, duo.b], harm: POOR * 2 } }).people);
     assert.notEqual(other, duo, 'a clear loss brings the other two'); assert.equal(same, duo, 'what worked comes again');
   }

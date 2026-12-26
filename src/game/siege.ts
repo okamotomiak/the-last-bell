@@ -10,7 +10,7 @@ import { clamp } from '../sim/math.ts';
 import { MACHINE_COST } from '../sim/armies.ts';
 import { FORTS } from '../sim/challenges/castles.ts';
 import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
-import { cost, lockedCastle, UNIT_SPEC, raidBodies, type Fighter } from '../sim/model.ts';
+import { cost, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
@@ -19,7 +19,7 @@ import { SCENARIOS, banked } from '../sim/scenarios.ts';
 // the occupied groups only, so a lone knight arrives at the opening bell.
 const original: Fighter[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'golem', 'dornak', 'zombear'];
 export const TROOPS = [...original, ...FIGHTERS.filter(t => !original.includes(t))];
-export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower', 'volley'] as const;
+export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower', 'bastion', 'volley'] as const;
 export const SHAPES = ['open', 'mouth', 'stair', 'custom'] as const;
 export const SKIES = ['dawn', 'day', 'dusk', 'night', 'storm'] as const;
 export type Troop = (typeof TROOPS)[number];
@@ -40,7 +40,7 @@ export interface Siege {
   bell: boolean; duration: number; weather: Weather; stones: Stones | null;
 }
 export const LIMIT = { people: SANDBOX_TEAM_LIMIT, engines: 5, pieces: 400 };
-export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4, volley: 2 };
+export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4, bastion: 1, volley: 2 };
 export const SIEGE0: Siege = {
   people: Object.fromEntries(TROOPS.map(t => [t, t === 'footman' ? 8 : 0])) as Siege['people'], waves: 1, gap: 12,
   engines: [{ type: 'catapult', at: 0 }], shape: 'open', rocks: [], moat: false, large: false, bell: false, duration: 60,
@@ -48,7 +48,9 @@ export const SIEGE0: Siege = {
 };
 /** A Dornak brings its three riders. */
 export const heads = (t: Troop) => raidBodies(t);
-export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + (x.people[t] ?? 0) * heads(t), 0) + x.engines.reduce((n, e) => n + CREW[e.type], 0);
+/** Everybody who comes with one of them. */
+const bodies = (t: Enemy) => (t === 'bastion' ? bodiesWith(t) : CREW[t]);
+export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + (x.people[t] ?? 0) * heads(t), 0) + x.engines.reduce((n, e) => n + bodies(e.type), 0);
 
 // Waves split one roster. The three riders are in the Dornak's price already.
 // Raiders and engines are at Sandbox prices, so equal totals on the two sides are about equal in strength.
@@ -56,7 +58,7 @@ export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + (x.people[t] 
 export function attackCost(s: Scenario) {
   const troops = s.groups.reduce((n, g) => n + g.count * UNIT_SPEC[g.type ?? 'footman'].cost, 0);
   const engines = (s.engines ?? []).reduce((n, e) =>
-    n + sandboxPrice(MACHINE_COST[e.type]) + (e.crew ?? CREW[e.type]) * UNIT_SPEC.crew.cost, 0);
+    n + sandboxPrice(MACHINE_COST[e.type]) + (e.type === 'bastion' ? UNIT_SPEC.siegeGiant.cost + GARRISON * UNIT_SPEC.orcbow.cost : (e.crew ?? CREW[e.type]) * UNIT_SPEC.crew.cost), 0);
   return { troops, engines, total: troops + engines };
 }
 
@@ -68,7 +70,7 @@ export function defenseCost(bp: Blueprint) {
 
 const stair: Box[] = [0, 1, 2].map(i => ({ c: [0, 0.15 * (i + 1), -4.25 - i * 0.9], h: [2.7, 0.15 * (i + 1), 4.45] }));
 /** Rams and towers, throwers beside them, trebuchets behind. */
-const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, catapult: 1, ballista: 1, volley: 1, trebuchet: 2 };
+const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, bastion: 0, catapult: 1, ballista: 1, volley: 1, trebuchet: 2 };
 const largeYard = { x0: -14, x1: 14, z0: -11, z1: 18 };
 const BIG = {
   yard: largeYard,
@@ -143,7 +145,7 @@ export function readSiege(raw: unknown): Siege {
   }
   let room = LIMIT.people; const people = { ...SIEGE0.people }, w = x.weather;
   const engines = (Array.isArray(x.engines) ? x.engines : x.engines === undefined ? SIEGE0.engines : []).filter(e => e && ENEMY.includes(e.type)).slice(0, LIMIT.engines).map(e => ({ type: e.type, at: one(e.at, [-1, 0, 1] as const, 0) }));
-  for (const e of engines) room -= CREW[e.type]; for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, Math.floor(Math.max(0, room) / heads(t)), x.people ? 0 : SIEGE0.people[t])); room -= people[t] * heads(t); }
+  for (const e of engines) room -= bodies(e.type); for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, Math.floor(Math.max(0, room) / heads(t)), x.people ? 0 : SIEGE0.people[t])); room -= people[t] * heads(t); }
   const waves = Math.round(num(x.waves, 1, 3, 1));
   return {
     ...(x.location && x.location !== 'yard' && LOCATIONS.includes(x.location) ? { location: x.location } : {}),

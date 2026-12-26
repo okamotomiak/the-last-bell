@@ -21,7 +21,7 @@ export type Helper = 'reliefCavalry' | 'giantEagle' | 'warhorse' | 'bayHorse' | 
 /** Sandbox allegiance belongs to the instance, not the species or profession. */
 export type Fighter = RaiderType | Exclude<UnitKind, 'villager'>;
 export type FieldKind = Fighter | 'villager';
-export type EngineType = 'catapult' | 'trebuchet' | 'ballista' | 'mangonel' | 'volley' | 'ram' | 'tower' | 'rocks';
+export type EngineType = 'catapult' | 'trebuchet' | 'ballista' | 'mangonel' | 'volley' | 'ram' | 'tower' | 'bastion' | 'rocks';
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
 
@@ -124,11 +124,18 @@ export interface Group<T extends Fighter = RaiderType> { t: number; count: numbe
 export const DORNAK_RIDERS = 3;
 export const raidBodies = (type?: FieldKind) => type === 'dornak' ? 1 + DORNAK_RIDERS : type === 'batSwarm' ? 5 : type === 'mountedArcher' || type === 'griffinKnight' || type === 'reliefCavalry' ? 2 : 1;
 /** Default raider crews, shared by the simulation, briefing and headcount. */
-export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, volley: 1, rocks: 0, ram: 4, tower: 4 };
+export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, volley: 1, rocks: 0, ram: 4, tower: 4, bastion: 1 };
+/** Archers in the gallery of the stone siege tower. */
+export const GARRISON = 6;
+/** Everybody who comes with an engine. */
+export const bodiesWith = (t: EngineType) => HANDS[t] + (t === 'bastion' ? GARRISON : 0);
+/** Engines that are pushed up to the wall, and those of them that drop a ramp on it. */
+export const rolls = (t?: string) => t === 'ram' || docks(t);
+export const docks = (t?: string) => t === 'tower' || t === 'bastion';
 export interface EngineSpec {
   id: string; type: Exclude<EngineType, 'rocks' | 'mangonel'>; x: number; z: number; yaw?: number;
   /** second at which crew arrive or a ram or tower starts to roll */
-  t?: number; crew?: number;
+  t?: number; crew?: number; /** archers left in the gallery of a stone siege tower */ garrison?: number;
   /** scripted shots for repeatable puzzles. t is the landing time */
   shots?: { t: number; target: V3; mass: number; flight: number }[];
   aim?: 'wall' | 'high' | 'engine' | 'gate' | 'bell' | 'unit'; mass?: number; hp?: number;
@@ -266,7 +273,7 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + fasteningCost(f,b.pieces), 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { volley: 'Volley cart', stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', griffinKnight: 'Griffin knight', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+const SPOKEN: Record<string, string> = { volley: 'Volley cart', stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', bastion: 'Stone siege tower', griffinKnight: 'Griffin knight', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function pieceLabel(id: string, piece?: Piece) {

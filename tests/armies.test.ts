@@ -7,7 +7,7 @@ import { plan } from '../src/sim/layout.ts';
 import { FOLK } from '../src/sim/units.ts';
 import { SPEC, HANDS, type RaiderType } from '../src/sim/model.ts';
 import { sweep } from '../src/sim/fantasy.ts';
-import { arrives, scoreKey, waveBudget, MACHINE_COST, TROOP_COST, ARMIES } from '../src/sim/armies.ts';
+import { arrives, scoreKey, waveBudget, MACHINE_COST, engineCost, TROOP_COST, ARMIES } from '../src/sim/armies.ts';
 import { ANIM, HZ } from '../src/sim/tune.ts';
 
 test('both campaigns keep classic saves and separate scores by army', () => {
@@ -636,7 +636,7 @@ test('all armies spend the same allowance on actual troops, machines and their c
           assert.ok(Number.isInteger(count) && count > 0);
           spent += count * TROOP_COST[type as RaiderType];
         }
-        for (const e of engines) spent += MACHINE_COST[e.type] + e.crew! * TROOP_COST.crew;
+        for (const e of engines) spent += e.type === 'bastion' ? engineCost(e.type, long) : MACHINE_COST[e.type] + e.crew! * TROOP_COST.crew; // a siege giant and archers come with the stone tower
         const cheapest = army === 'zombies' ? TROOP_COST.zombie : TROOP_COST.footman;
         assert.ok(spent <= budget && budget - spent < cheapest, JSON.stringify({army,n,level,long,spent,budget}));
         if (army === 'fantasy' && n >= 60 && n % 10 === 0) {

@@ -268,7 +268,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'chop': return type === 'ram' ? ['ram', .78] : ['chop', .5];
     case 'breach': return ['collapse', 0.5];
     case 'ladder-up': case 'ladder-down': return ['knock', 0.7];
-    case 'docked': return ['ram', 0.7];
+    case 'docked': return type === 'bastion' ? ['ram', 1, .7] : ['ram', 0.7];
     case 'fired': case 'impact': return e.device==='bolt'?['ballista',.6,1.3]:type === 'boulder' || !type ? ['whoosh', 0.5] : type === 'trebuchet' ? ['trebuchet', 0.9] : type === 'ballista' || type === 'volley' ? ['ballista', 0.7] : type === 'ram' ? ['ram', 0.8] : type === 'rocks' ? ['place', 0.5] : ['catapult', 0.8];
     case 'part': return type === 'golem' ? ['golem-slam', 1, 1.45] : ['collapse', 0.5, 1.4];
     case 'wrecked': return ['collapse', 0.8, 1.15];

@@ -19,7 +19,7 @@ cuts.forEach((row, y) => row.forEach((name, x) => {
   positions.set(name, `${100 * x / (row.length - 1)}% ${100 * y / (cuts.length - 1)}%`);
 }));
 
-for (const [key, source] of [['pikeman', 'guard'], ['sapper', 'hammer'], ['stealthGrappler', 'footman'], ['mountedArcher', 'bowman'], ['powderGoblin', 'fire'], ['siegeGiant', 'rock'], ['necromancer', 'bell'], ['volley', 'ballista'], ['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['orcbow', 'bowman'], ['zombie', 'people'], ['troll', 'hammer'], ['golem', 'stone']]) {
+for (const [key, source] of [['pikeman', 'guard'], ['sapper', 'hammer'], ['stealthGrappler', 'footman'], ['mountedArcher', 'bowman'], ['powderGoblin', 'fire'], ['siegeGiant', 'rock'], ['bastion', 'tower'], ['necromancer', 'bell'], ['volley', 'ballista'], ['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['orcbow', 'bowman'], ['zombie', 'people'], ['troll', 'hammer'], ['golem', 'stone']]) {
   positions.set(key, positions.get(source) ?? positions.get('footman')!);
 }
 

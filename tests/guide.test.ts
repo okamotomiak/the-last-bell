@@ -111,5 +111,5 @@ test('numbers written by hand still match the simulation', () => {
     assert.ok(entry.facts.some(([, value]) => value === trapCapacity(kind) + ' raiders'));
   }
   has('traps', 'u.hold = 8 * HZ'); has('traps', 'u.slow = 0.4'); has('traps', '1.2 * HZ'); has('traps', 'k = (1.6 -');
-  has('sim', "m.kind === 'gate' ? 2.2 : 2.8"); has('raiders', 'd < 7 || d > 17'); has('engine-roll', 'top < 2 || top > 4.6'); has('defenders', '[u.x, u.y, u.z], 2.5)');
+  has('sim', "m.kind === 'gate' ? 2.2 : 2.8"); has('raiders', 'd < 7 || d > 17'); has('engine-roll', 'tower: [2, 4.6]'); has('defenders', '[u.x, u.y, u.z], 2.5)');
 });

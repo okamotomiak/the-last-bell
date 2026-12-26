@@ -53,7 +53,7 @@ const WORTH: Partial<Record<Asset, (t: Traits) => number>> = {
   orc: t => .4 + .5 * t.wood + 1.7 * t.stone + .9 * t.open, warg: t => .4 + 1.4 * t.open + .8 * t.traps, troll: t => .6 + 1.2 * t.wood + .9 * t.blades + .4 * t.stone,
   batSwarm: t => .2 + 1.1 * t.crowd + .3 * t.bows, sapper: t => .2 + 1 * t.wood + 1.5 * t.stone + .3 * t.high, stealthGrappler: t => .3 + .5 * t.walls + 1.1 * t.high, mountedArcher: t => .3 + 1.4 * t.blades + .4 * t.wood,
   powderGoblin: t => .5 + 2 * t.wood + .8 * t.stone + .7 * t.gate, harpy: t => .6 + .9 * t.bows + .6 * t.open, necromancer: t => .3 + .8 * t.blades, siegeGiant: t => .2 + .9 * t.stone + .5 * t.blades, wyvern: t => .4 + 2.2 * t.engines + .4 * t.open,
-  ram: t => .2 + 1.7 * t.gate, tower: t => .1 + 1.7 * t.high, trebuchet: t => .8 + 1 * t.walls, catapult: t => .4 + .5 * t.walls + 1 * t.blades, ballista: t => 1.2 + .6 * t.walls + .6 * t.bows, volley: t => .3 + .9 * t.open + .3 * t.bows + .3 * t.crowd,
+  ram: t => .2 + 1.7 * t.gate, tower: t => .1 + 1.7 * t.high, bastion: t => .3 + 1.2 * t.high + .5 * t.stone, trebuchet: t => .8 + 1 * t.walls, catapult: t => .4 + .5 * t.walls + 1 * t.blades, ballista: t => 1.2 + .6 * t.walls + .6 * t.bows, volley: t => .3 + .9 * t.open + .3 * t.bows + .3 * t.crowd,
 };
 /** Who answers what stopped the last raid. */
 const COUNTER = {
@@ -65,7 +65,7 @@ export const counter = (threat: Intel['threat'], army: Army): RaiderType => army
 export type Style = 'engineer' | 'rider' | 'butcher' | 'pair' | 'wary' | 'trickster';
 const ORDER: Style[] = ['engineer', 'rider', 'butcher'];
 export const STYLE: Record<Style, { /** of what engines usually get */ engines: number; likes: Weights }> = {
-  engineer: { engines: 1.35, likes: { sapper: 1.7, powderGoblin: 1.6, siegeGiant: 1.6, shield: 1.3, trebuchet: 1.2, tower: 1.2 } },
+  engineer: { engines: 1.35, likes: { sapper: 1.7, powderGoblin: 1.6, siegeGiant: 1.6, shield: 1.3, trebuchet: 1.2, tower: 1.2, bastion: 1.3 } },
   rider: { engines: .55, likes: { mountedArcher: 1.9, stealthGrappler: 1.7, batSwarm: 1.5, warg: 1.9, harpy: 1.6, wyvern: 1.4, ladder: 1.4, bowman: 1.3 } },
   butcher: { engines: .8, likes: { footman: 1.7, axeman: 1.7, orc: 1.7, torch: 1.3, necromancer: 1.5, ram: 1.6 } },
   pair: { engines: .8, likes: {} },

@@ -5,13 +5,16 @@ import { HZ, SETTLE } from './tune.ts';
 import { CELL, type NavLink } from './nav.ts';
 import { isPiece, isRigid, isWooden, type Body } from './sim.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
+import { GALLERY, RISE, SILL } from './bastion-plan.ts';
 import { beside, type Gap } from './widening.ts';
 
 /** Where it is going. `to` is the spot on the wall face, `land` where people come down behind it. */
 export interface Course { phase: 'idle' | 'turn' | 'go' | 'stuck' | 'work' | 'back' | 'done'; who: string; to: V3; yaw: number; top: number; land: V3 | null; since: number; told: string; left: number; lost: number; /** The hole a ram has made. It goes on to what stands beside it. */ gap?: Gap; /** Where it backs to, to come at the next piece square on. */ slip?: V3; /** the piece it has backed away for */ squared?: string }
 interface Hit { handle?: number; d: number; b: Body | null; name: string }
 /** half widths and heights checked ahead, stopping gap, metres a second */
-export const MOVE = { ram: { hw: 1.35, hi: 2, gap: 0.35, speed: 0.8, push: 1.3 }, tower: { hw: 1.15, hi: 5, gap: 0.6, speed: 0.6, push: 1.1 } };
+export const MOVE = { ram: { hw: 1.35, hi: 2, gap: 0.35, speed: 0.8, push: 1.3 }, tower: { hw: 1.15, hi: 5, gap: 0.6, speed: 0.6, push: 1.1 }, /** as wide and as slow as stone makes it */ bastion: { hw: 1.65, hi: 5, gap: 0.6, speed: 0.45, push: 1.1 } };
+/** The walls a ramp reaches. */
+const RISES = { tower: [2, 4.6], bastion: RISE } as const;
 export const TURN = 0.35, SWING = 2, RAMP = 2.5, REACH = 1.1;
 const still = (): Course => ({ phase: 'idle', who: '', to: [0, 0, 0], yaw: 0, top: 0, land: null, since: 0, told: '', left: 0, lost: 0 });
 
@@ -19,7 +22,7 @@ export class Roll {
   E: Engines;
   constructor(E: Engines) { this.E = E; }
   private get S() { return this.E.sim; }
-  private M(e: Engine) { return MOVE[e.type as 'ram' | 'tower']; }
+  private M(e: Engine) { return MOVE[e.type as keyof typeof MOVE]; }
   private yaw(e: Engine) { const f = rot(this.S.rotation(e.b), [0, 0, 1]); return Math.atan2(f[0], f[2]); }
   private nose(e: Engine, yaw: number): V3 { const p = this.S.pos(e.b), d = e.b.dims; return [p[0] + Math.sin(yaw) * d[2] / 2, p[1] - d[1] / 2, p[2] + Math.cos(yaw) * d[2] / 2]; }
 
@@ -78,13 +81,13 @@ export class Roll {
   // ---- choosing ----
   private plan(e: Engine, c: Course, again = false) {
     if (c.gap && !this.S.units.war.widening.backed()) { this.leave(e, c); return; }
-    const S = this.S, p = S.pos(e.b), ram = e.type === 'ram', out: { b: Body; p: V3; s: number }[] = [], M = this.M(e);
+    const S = this.S, p = S.pos(e.b), ram = e.type === 'ram', [low, high] = RISES[e.type as 'tower'] ?? [0, 0], out: { b: Body; p: V3; s: number }[] = [], M = this.M(e);
     const all = this.E.throwing.standing();
     for (const b of all) {
       const q = S.pos(b), D = Math.hypot(q[0] - p[0], q[2] - p[2]), turn = Math.abs(wrap(Math.atan2(q[0] - p[0], q[2] - p[2]) - this.yaw(e))); let s = D + turn * 4; if (c.gap) { const far = beside(c.gap, q); if (far === Infinity || b.shifted || this.S.units.ladders.on(q)) continue; /* right beside the hole it would stand in front of it, so that comes last */ s = far + (far < 1.5 ? 5 : 0) + 2 * Math.abs((q[0] - p[0]) * c.gap.fz - (q[2] - p[2]) * c.gap.fx); }
       const up = Math.abs(rot(S.rotation(b), [0, 1, 0])[1]), tall = b.kind === 'log' ? b.dims[1] / 2 * up + b.dims[0] : b.dims[1] / 2;
       if (ram) { if (q[1] - tall > 1.2 || q[1] + tall < 0.8) continue; s += b.kind === 'gate' ? -100 : isWooden(b) ? -b.wear * 4 : 12 - b.wear * 8; }
-      else { const top = q[1] + tall; if (top < 2 || top > 4.6 || isRigid(b)) continue; }
+      else { const top = q[1] + tall; if (top < low || top > high || isRigid(b)) continue; }
       out.push({ b, p: q, s });
     }
     out.sort((a, b) => a.s - b.s); let spare: Course | null = null, litter: Course | null = null;
@@ -100,7 +103,7 @@ export class Roll {
       if (back) { Object.assign(c, still(), { phase: 'turn', who: t.b.id, to: t.p, yaw: Math.atan2(p[0] - back[0], p[2] - back[2]), since: S.tick, told: c.told, slip: back, squared: t.b.id }); this.said(e, c); return; }
       const to: V3 = [n[0] + Math.sin(yaw) * h.d, n[1], n[2] + Math.cos(yaw) * h.d], k: Course = { ...still(), phase: 'turn', who: t.b.id, to, yaw, since: S.tick, told: c.told, left: h.d - M.gap };
       if (ram) { Object.assign(c, k); this.said(e, c); return; }
-      const over = this.over(to, yaw); if (!over) continue; k.top = over.top; k.land = over.land; if (over.open) { Object.assign(c, k); this.said(e, c); return; } spare ??= k;
+      const over = this.over(e, to, yaw); if (!over) continue; k.top = over.top; k.land = over.land; if (over.open) { Object.assign(c, k); this.said(e, c); return; } spare ??= k;
     }
     // A gate is still the first choice. A crew with a clear run to the
     // curtain wall can batter it, or dock a siege tower on its walk.
@@ -112,7 +115,7 @@ export class Roll {
       const fallen = !!c.gap && !!h?.b?.parent?.startsWith('masonry-');
       if (!h || (h.name !== t.target && !fallen && !(ram && h.name.startsWith('masonry-') && Math.abs(t.p[0]-p[0])<0.75))) continue;
       const to: V3 = [n[0] + Math.sin(yaw) * h.d, n[1], n[2] + Math.cos(yaw) * h.d];
-      const over = ram ? null : this.over(to, yaw);
+      const over = ram ? null : this.over(e, to, yaw);
       if (!ram && !over) continue;
       Object.assign(c, still(), { phase: 'turn', who: fallen ? t.target : h.name, to, yaw, since: S.tick, left: h.d - M.gap, top: over?.top ?? 0, land: over?.land ?? null });
       this.said(e, c); return;
@@ -130,9 +133,9 @@ export class Roll {
   }
   private said(e: Engine, c: Course) { c.lost = 0; this.S.emit('reroute', e.id, `${label(e.id)} is making for ${label(c.who)}`, this.S.pos(e.b), { other: c.who }); }
   /** Height of the wall at a face, and the first place behind it where someone can come down. */
-  private over(to: V3, yaw: number): { top: number; land: V3; open: boolean } | null {
+  private over(e: Engine, to: V3, yaw: number): { top: number; land: V3; open: boolean } | null {
     const S = this.S, f = [Math.sin(yaw), Math.cos(yaw)], n = S.nav, B = S.s.bell, down = (x: number, z: number) => { const h = S.w.castRay(new S.R.Ray({ x, y: 7, z }, { x: 0, y: -1, z: 0 }), 10, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.kind === 'unit' || b.kind === 'trap' || b.side === 'raid')); }); return h ? 7 - h.timeOfImpact : -9; };
-    const top = Math.max(down(to[0] + f[0] * 0.12, to[2] + f[1] * 0.12), down(to[0] + f[0] * 0.25, to[2] + f[1] * 0.25), down(to[0] + f[0] * 0.4, to[2] + f[1] * 0.4)); if (top < 2 || top > 4.6) return null;
+    const top = Math.max(down(to[0] + f[0] * 0.12, to[2] + f[1] * 0.12), down(to[0] + f[0] * 0.25, to[2] + f[1] * 0.25), down(to[0] + f[0] * 0.4, to[2] + f[1] * 0.4)); const [low, high] = RISES[e.type as 'tower']; if (top < low || top > high) return null;
     let spare: { top: number; land: V3; open: boolean } | null = null, level = 99;
     for (let a = 0.4; a < 4.5; a += 0.2) {
       const x = to[0] + f[0] * a, z = to[2] + f[1] * a, c = n.cell(x, z); if (c < 0) break; const y = down(x, z); if (y > top + 1) break;
@@ -176,7 +179,7 @@ export class Roll {
   // ---- the tower ----
   private lower(e: Engine, c: Course) {
     const S = this.S; e.b.aux = Math.min(1, e.b.aux + e.rate / (RAMP * HZ)); if (e.b.aux < 1) return;
-    const o = this.over(c.to, c.yaw); if (!o) { e.b.aux = 0; this.go(e, c, 'idle'); return; } c.top = o.top; c.land = o.land; this.go(e, c, 'done'); e.need = 0;
+    const o = this.over(e, c.to, c.yaw); if (!o) { e.b.aux = 0; this.go(e, c, 'idle'); return; } c.top = o.top; c.land = o.land; this.go(e, c, 'done'); e.need = 0;
     e.b.col.setCollisionGroups(0xfffffffe); // climbers pass inside it
     this.E.dismiss(e); this.linkUp(e, c);
     S.emit('docked', e.id, `${label(e.id)} lowered its ramp onto the wall`, [c.to[0], c.top, c.to[2]], { other: c.who });
@@ -186,9 +189,11 @@ export class Roll {
     const S = this.S, n = S.nav, p = S.pos(e.b), q = S.rotation(e.b), [, h, d] = e.b.dims, f: V3 = [Math.sin(c.yaw), 0, Math.cos(c.yaw)], floor = p[1] - h / 2, top = c.top + 0.04, spot = (x: number, y: number, z: number): V3 => { const a = add(p, rot(q, [x, 0, z])); return [a[0], y, a[2]]; };
     let a = -1; for (const [x, z] of [[0, 0.5], [0.4, 0.5], [-0.4, 0.5], [0, 0.8], [0.7, 0.8], [-0.7, 0.8], [0, 1.2]]) { const s = spot(x, 0, -d / 2 - z), k = n.cell(s[0], s[2]); if (k >= 0 && !n.blocked[1][k]) { a = k; break; } }
     const L = c.land!, b = n.cell(L[0], L[2]); if (a < 0 || b < 0 || n.blocked[1][b]) return false;
-    const via: V3[] = [[n.x(a), n.height[a], n.z(a)], spot(0, floor + 0.3, -d / 2 + 0.3), spot(0, top, -d / 2 + 0.7), spot(0, top, d / 2), [c.to[0] + f[0] * 0.2, top, c.to[2] + f[2] * 0.2], [L[0], top, L[2]], [L[0], L[1], L[2]]].filter((x, i, A) => !i || dist(x as V3, A[i - 1] as V3) > 0.06) as V3[];
+    const via: V3[] = [[n.x(a), n.height[a], n.z(a)], ...(e.type === 'bastion' // up the rungs, in where the grate was, up the ladder and out through the gallery
+        ? [spot(0, floor + 0.2, -d / 2 - 0.2), spot(0, floor + SILL, -d / 2 - 0.2), spot(0, floor + SILL, -0.35), spot(0, floor + GALLERY, -0.35), spot(0, floor + GALLERY, d / 2)]
+        : [spot(0, floor + 0.3, -d / 2 + 0.3), spot(0, top, -d / 2 + 0.7), spot(0, top, d / 2)]), [c.to[0] + f[0] * 0.2, top, c.to[2] + f[2] * 0.2], [L[0], top, L[2]], [L[0], L[1], L[2]]].filter((x, i, A) => !i || dist(x as V3, A[i - 1] as V3) > 0.06) as V3[];
     let run = 0; for (let i = 1; i < via.length; i++) run += dist(via[i], via[i - 1]);
-    const link: NavLink = { id: e.id, a, b, cost: (run / CELL) * 1.3, via, rate: 1.4 }; this.unlink(e); n.links.push(link); S.navChangedAt = S.tick; return true;
+    const link: NavLink = { id: e.id, a, b, cost: (run / CELL) * 1.3, via, rate: 1.4, ...(e.type === 'bastion' && { most: 1 }) }; this.unlink(e); n.links.push(link); S.navChangedAt = S.tick; return true;
   }
   unlink(e: Engine) { const n = this.S.nav, k = n.links.findIndex(l => l.id === e.id); if (k >= 0) { n.links.splice(k, 1); this.S.navChangedAt = this.S.tick; } }
   /** Keeps the way over honest as the wall and the rubble change. */
@@ -196,7 +201,7 @@ export class Roll {
     const c = e.course, S = this.S; if (c?.phase !== 'done' || !c.land || S.tick % 30 !== e.i % 30) return;
     // a tower that gave up has its ramp up, and one shoved off the wall no longer reaches it
     const tip = this.nose(e, this.yaw(e)); if (e.b.aux < 1 || Math.hypot(tip[0] - c.to[0], tip[2] - c.to[2]) > this.M(e).gap + 0.6) { this.unlink(e); return; }
-    const have = S.nav.links.find(l => l.id === e.id), o = this.over(c.to, c.yaw), n = S.nav;
+    const have = S.nav.links.find(l => l.id === e.id), o = this.over(e, c.to, c.yaw), n = S.nav;
     if (!o || Math.abs(o.top - c.top) > 0.5) { this.unlink(e); return; } c.top = o.top; const b = n.cell(o.land[0], o.land[2]); if (have && have.b === b && !n.blocked[1][have.a]) return; c.land = o.land; if (!this.linkUp(e, c)) this.unlink(e);
   }
   /** People keep out of the path of anything rolling. */
