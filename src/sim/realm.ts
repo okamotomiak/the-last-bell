@@ -63,7 +63,7 @@ export class Realm {
     if(this.s.raidPattern)this.raidIds=new Set(this.s.raidPattern.pieces.map(p=>p.id));
     for (const p of this.places.values()) this.resize(p.b);
     for (const r of this.s.raid) { const u = S.units.recruit(r.type, r.x, r.z, undefined, r.crew); u.hp = Math.max(1, Math.min(u.maxHp, r.hp)); if (r.cap) { u.cap = r.cap; u.pose = ANIM.capture; } }
-    for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew, m.garrison); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); e.b.hp = e.hp / e.maxHp; S.engines.missing(e, m.lost ?? 0); } this.s.raid = []; this.s.machines = [];
+    for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew, m.garrison, m.hot === true || undefined); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); e.b.hp = e.hp / e.maxHp; S.engines.missing(e, m.lost ?? 0); } this.s.raid = []; this.s.machines = [];
     if (this.s.scouting) { S.study = this.s.scouting; delete this.s.scouting; }
     for (const u of S.units.home) if (u.type !== 'villager' && this.knows('armour')) { const hp = u.hp; this.pad(u); u.hp = hp; } // what was saved already counts the coat
   }
@@ -894,6 +894,6 @@ export class Realm {
     s.blocked = Object.fromEntries([...this.jams].map(([gate, j]) => [gate, { open: S.gateOpen(gate), clearing: j.clearing }])); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && saved(u) && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined, ...(u.type === 'dornak' && { crew: aboard(S.units, u).length }) }));
     if (this.queue.length) s.waiting = structuredClone(this.queue);
     if (s.raidPattern) s.raidPattern.released = [...S.openedCatches];
-    s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), hp: e.hp, lost: e.b.lost, ...(e.type === 'bastion' && { garrison: e.came ? aboard(S.units, e).length : GARRISON }), crew: e.came ? e.crew.length : e.need }; }); return s;
+    s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), hp: e.hp, lost: e.b.lost, ...(e.spec?.hot && { hot: true as const }), ...(e.type === 'bastion' && { garrison: e.came ? aboard(S.units, e).length : GARRISON }), crew: e.came ? e.crew.length : e.need }; }); return s;
   }
 }

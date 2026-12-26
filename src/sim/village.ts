@@ -236,7 +236,7 @@ export interface Village {
   /** goods are carried to a stockpile. Missing in sieges from before there was one */ piles?: true;
   /** begun again at the wave that was lost, so it never counts as a best */ practice?: true;
   /** who was in the yard when it was saved */
-  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number; lost?: number; garrison?: number }[];
+  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number; lost?: number; garrison?: number; hot?: true }[];
   /** highest number used so far for each kind, so names never repeat */
   used: Record<string, number>;
 }

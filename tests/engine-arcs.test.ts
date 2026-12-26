@@ -10,6 +10,8 @@ import { TIP } from '../src/sim/engine-throw.ts';
 import { bowReach } from '../src/sim/ranges.ts';
 import { cast } from '../src/sim/trebuchet.ts';
 import { newSurvival, survivalScenario, deployment } from '../src/sim/survival.ts';
+import { longScenario, newVillage, readLong } from '../src/sim/village.ts';
+import { HZ } from '../src/sim/tune.ts';
 import { casting, swingAt } from '../src/game/view/trebuchet.ts';
 import { indexOf, newRecording } from '../src/game/recording.ts';
 
@@ -69,4 +71,12 @@ test('burning debris sets wood alight, and rain keeps it from being sent', () =>
   let lit = 0; for (const seed of [1, 2, 3]) { const r = run({ ...D('sandbox', Array.from({ length: 6 }, (_, i) => row('post', 12, -3.3, 0.6, 6 + i * 1.2)).flat()), seed }, { ...far, seed, duration: 60, engines: [treb({ hot: true })] }); lit += of(r.events, 'ignite').filter(e => /^post/.test(e.id)).length; }
   assert.ok(lit > 0, 'nothing caught');
   const s = newSurvival('normal', 5); assert.equal(deployment(['trebuchet', 'trebuchet'], s, 0).filter(e => e.hot).length, 1); assert.equal(deployment(['trebuchet', 'trebuchet'], s, 0.8).filter(e => e.hot).length, 0);
+});
+
+test('a trebuchet hauled in to the Long Siege stays on the ground, and a save keeps it and its burning load', () => {
+  const { village, blueprint } = newVillage('hard', 17, 'classic'), s = new Simulation(RAPIER, blueprint, longScenario(village)); try {
+    const e = s.engines.bring('trebuchet', 11, s.s.entry.z1 + 19, true, undefined, undefined, true); for (let i = 0; i < 15 * HZ; i++) { s.step(); assert.ok(s.pos(e.b)[1] > 0, `sank at ${s.pos(e.b)}`); }
+    assert.ok(Math.abs(s.pos(e.b)[2] - s.s.entry.z1 - 19) < 1); const kept = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint }))).village.machines; assert.equal(kept.length, 1); assert.equal(kept[0].hot, true);
+    const again = new Simulation(RAPIER, blueprint, longScenario({ ...village, machines: kept })); try { again.step(); assert.equal(again.engines.list.find(o => o.type === 'trebuchet')?.spec?.hot, true); } finally { again.free(); }
+  } finally { s.free(); }
 });
