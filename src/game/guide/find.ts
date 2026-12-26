@@ -1,6 +1,7 @@
 // Finding a page in the field guide: the order of the pages, the smaller sets and filters for raiders, the search, and the chart
 // of what beats what. Pure, so tests/guide.test.ts can check that the chart says what the pages say.
 import { armyName } from '../../sim/armies.ts';
+import { COMMANDER, TOPICS, type Topic } from './commander.ts';
 import { ENTRIES, GROUPS, entryOf, type Entry, type Group } from './entries.ts';
 
 /** The raiders in smaller sets, in reading order. The test fails when one is left out. */
@@ -42,8 +43,9 @@ const ALSO: Record<string, string> = {
   volley: 'crossbow cart multi shot organ rack bolts engine', dog: 'hound kennel pet animal', bear: 'animal pen', trip: 'trigger mechanism', plate: 'pressure trigger weight mechanism', lever: 'trigger handle switch mechanism', contact: 'trigger mechanism delay chain reaction', signal: 'link connect wire', bow: 'automatic arrow trap mechanism', slide: 'sliding door portcullis winch mechanism', cart: 'wagon track rail mechanism', pitch: 'barrel burn flame mechanism', water: 'barrel fire douse mechanism', alarm: 'warning mechanism', wire: 'red wire let out', chain: 'iron line heavy', pulley: 'wheel counterweight hoist', hinge: 'pivot joint drawbridge swing', ring: 'rope join knot fork split tie branch', spikes: 'points iron nails sharp studded', formations: 'group squad band pike wall line wedge square move', promotions: 'level up rank xp experience veteran training', healer: 'heal wounded', mason: 'repair builder', stealthGrappler: 'ninja hook', zombear: 'undead bear', batSwarm: 'bats',
 };
 const plain = (t: string) => t.toLowerCase().replace(/\[([^\]|]*)\|[^\]]*\]/g, '$1').replace(/\(?\{\w+\}\)?/g, '').replace(/[’']/g, '').replace(/\s+/g, ' ');
-const INDEX = PAGES.map(e => ({ e, name: plain(e.name), also: plain(`${ALSO[e.id] ?? ''} ${GROUPS[e.group as Group].name}`), lines: [e.what, ...e.how, ...e.good, ...e.bad, ...e.steps].map(t => [t, plain(t)] as const) }));
-export interface Hit { page: Entry; /** the line it was found in, when the name does not say why it is here */ line?: string }
+const INDEX: { e: Entry | Topic; name: string; also: string; lines: (readonly [string, string])[] }[] = [...PAGES.map(e => ({ e, name: plain(e.name), also: plain(`${ALSO[e.id] ?? ''} ${GROUPS[e.group as Group].name}`), lines: [e.what, ...e.how, ...e.good, ...e.bad, ...e.steps].map(t => [t, plain(t)] as const) })),
+  ...TOPICS.map(e => ({ e, name: plain(e.name), also: plain(`${COMMANDER} captain ai scouts strategy plan`), lines: [[e.line, plain(e.line)] as const] }))];
+export interface Hit { page: Entry | Topic; /** the line it was found in, when the name does not say why it is here */ line?: string }
 /** Pages that hold every word typed: names first, then other words for them, then what the pages say. */
 export function search(typed: string): Hit[] {
   const q = plain(typed).trim(), all = q.split(' ').filter(Boolean); if (!all.length) return [];

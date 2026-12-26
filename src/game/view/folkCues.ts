@@ -5,7 +5,7 @@ import { ANIM, QP, QS, STRIDE } from '../../sim/tune.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { act, forget, type Cue } from './folkPoses.ts';
 
-const KINDS = new Set(['orc', 'captain', 'shield', 'ladder', 'crew', 'mason', 'villager', 'powderGoblin', 'torch']);
+const KINDS = new Set(['orc', 'captain', 'shield', 'ladder', 'crew', 'mason', 'villager', 'powderGoblin', 'torch', 'sapper', 'necromancer']);
 const at = new Float32Array(POSE), other = new Float32Array(POSE);
 const set = (cue: Cue, ticks: number, whole = 0) => { act.cue = cue; act.at = ticks; act.u = whole ? Math.min(1, ticks / whole) : 0; };
 /** In ticks. Those the battle itself waits for are the same there, see raiders.ts and realm.ts. */
@@ -45,7 +45,7 @@ export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
     // Whoever is in his way, just ahead or beside him, is shouldered aside.
     if (doing === ANIM.move) for (const x of idx.raiders) { if (x === b || !alive(x, tick) || !pose(r, x.slot, tick, fi, other)) continue; const d = Math.hypot(other[0] - at[0], other[2] - at[2]); if (d < 1.1 && 1.1 - d > act.u * .5) { act.cue = 'shove'; act.u = Math.min(1, (1.1 - d) / .5); } }
   } else if (type === 'torch') { if (doing === ANIM.strike && note?.state === 'breach') set('light', act.since); }
-  else if (type === 'shield') { const h = idx.hurts.get(b.id)?.findLast(t => t <= tick); if (h !== undefined) act.hit = tick - h; }
+  else if (type === 'shield' || type === 'sapper' || type === 'necromancer') { act.now = tick; const h = idx.hurts.get(b.id)?.findLast(t => t <= tick); if (h !== undefined) act.hit = tick - h; }
   else if (type === 'ladder') {
     if (note?.state !== 'ladder' || !note.reason.startsWith('Raising')) return;
     const mate = idx.raiders.find(x => x !== b && x.type === 'ladder' && alive(x, tick) && idx.note(x.id, tick)?.reason === note.reason);
