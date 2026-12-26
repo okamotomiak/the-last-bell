@@ -48,6 +48,8 @@ import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
 import { bodyShape, FOLK, hulk, isMount, isRaiderKind } from './roster.ts';
 export { FOLK };
+/** Someone who has not found room to stand up for this long crawls to a place that has it, at most so far away. */
+const CRAWLS = 5 * HZ, CRAWL = 2;
 /** People whose middle is far above everyone else's: compare feet, not centres. */
 const tall = (u: { type: string }) => u.type === 'troll' || u.type === 'siegeGiant' || vast(u);
 /** Collision groups: solid to everything, or to everything but other people. */
@@ -63,7 +65,7 @@ export interface Person {
   /** over a rail, or over a stone, which ends `end` higher than it began */
   vault?: {start: number; duration: number; floor:number; rise:number; dx:number; dz:number; end?:number};
   /** What a golem has committed to. */
-  act?: { kind: Act; start: number; yaw: number; hit: boolean };
+  act?: { kind: Act; start: number; yaw: number; hit: boolean; /** how high above its feet the blow goes, for something over its head */ high?: number };
   /** The same for a Dornak. */
   deed?: { kind: Deed; start: number; yaw: number; hit: boolean };
   next: number; decide: number; pace: number; face: V3 | null; yaw: number; pose: number; poseT: number;
@@ -78,7 +80,7 @@ export interface Person {
   wounds: Scar[]; limp: number; grip: number; mood: number;
   /** Fright by what caused it, and the largest of them. Only told, never used in a decision. */
   fears: Partial<Record<Fear, number>>; dread?: Fear;
-  from: { p: V3; q: Q4 } | null; climb: { link: NavLink; d: number; /** where they stepped on */ x: number; z: number } | null; home: V3; hold: number;
+  from: { p: V3; q: Q4; /** where he drags himself to first */ to?: V3 } | null; climb: { link: NavLink; d: number; /** where they stepped on */ x: number; z: number } | null; home: V3; hold: number;
   /** Centre and speed at the start of this half tick, so nobody has to ask the physics engine again. */
   x: number; y: number; z: number; vx: number; vz: number;
   /** Name of the ladder or ramp their route leads over, if any. */
@@ -120,6 +122,8 @@ export class Units {
   find(id: string) { return this.list.find(u => u.id === id); }
   at(u: Person): V3 { return this.sim.pos(u.b); }
   feet(u: Person) { return u.b.rb.translation().y - u.hh - u.r; }
+  /** The lowest point of someone, standing or lying. */
+  sole(u: Person) { const q = u.b.rb.rotation(); return u.b.rb.translation().y - u.r - u.hh * Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)); }
   /** Standing well above the ground level of the walk grid, such as on a deck with a passage under it. */
   high(u: Person) { const p = this.at(u); return this.feet(u) > this.sim.floor(p[0], p[2]) + 0.6; }
   /** Up there with no stairs, so no route leads anywhere. */
@@ -595,7 +599,7 @@ export class Units {
     if(u.vault) return this.vaultRail(u);
     if (u.state === 'recovering') {
       const k = Math.min(1, (S.tick - u.since) / 42), f = u.from!, s = k * k * (3 - 2 * k), q1 = yawQ(u.yaw); let d = 0; for (let i = 0; i < 4; i++) d += f.q[i] * q1[i];
-      const q = f.q.map((x, i) => x * (1 - s) + (d < 0 ? -q1[i] : q1[i]) * s) as Q4, m = Math.hypot(...q); rb.setRotation(qo(q.map(x => x / m) as Q4), true); const g = u.type === 'zombear' && swims(this, u) ? SWIM.feet : S.floor(p.x, p.z, f.p[1] - 0.3);
+      const q = f.q.map((x, i) => x * (1 - s) + (d < 0 ? -q1[i] : q1[i]) * s) as Q4, m = Math.hypot(...q); rb.setRotation(qo(q.map(x => x / m) as Q4), true); const g = u.type === 'zombear' && swims(this, u) ? SWIM.feet : f.to ? f.to[1] : S.floor(p.x, p.z, f.p[1] - 0.3); if (f.to) { p.x = f.p[0] + (f.to[0] - f.p[0]) * s; p.z = f.p[2] + (f.to[2] - f.p[2]) * s; }
       rb.setTranslation({ x: p.x, y: f.p[1] * (1 - s) + (g + u.hh + u.r + 0.02) * s, z: p.z }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
       if (k >= 1) { rb.lockRotations(true, true); u.b.col.setFriction(0); u.b.col.setCollisionGroups(SOLID); if (u.side === 'home' && this.list.some(o => o !== u && o.side === 'home' && !o.b.gone && able(o) && Math.abs(o.y - p.y) < 1 && Math.hypot(o.x - p.x, o.z - p.z) < u.r + o.r)) { u.mem.thin = S.tick + 42; u.b.col.setCollisionGroups(THIN); } u.next = S.tick; u.plannedAt = -1; u.ok = false; u.pose = 0; S.emit('recover', u.id, `${label(u.id)} got back up`, arr(p));
         if (u.resolve?.routed) this.retreat(u);
@@ -1063,18 +1067,41 @@ export class Units {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (u.type === 'zombear' && u.mem.wet) { if (S.tick - u.since > 40) { u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Finding its legs in the water'); } return; }
     if (S.tick < Number(u.mem.stunned ?? 0)) return this.note(u, 'fallen', 'Stunned');
     if (S.tick - u.since <= 80 || (S.tick + u.i) % 12 || Math.hypot(lv.x, lv.y, lv.z) >= 0.5) return;
-    const c = S.nav.node(p[0], p[2], p[1] - 0.3), g = c < 0 ? 0 : S.nav.height[c]; if ((c >= 0 && S.nav.blocked[u.size][c] && !S.nav.aloft(c)) || Math.abs(p[1] - g) > 1.2) return; const y = g + u.hh + u.r + 0.04; // beyond the grid is plain ground
+    const c = S.nav.node(p[0], p[2], p[1] - 0.3), g = c < 0 ? 0 : S.nav.height[c]; // beyond the grid is plain ground
+    let to: V3 | undefined;
+    const wedged = (c >= 0 && S.nav.blocked[u.size][c] && !S.nav.aloft(c)) || Math.abs(p[1] - g) > 1.2;
+    if (wedged || !this.roomToRise(u, p[0], g, p[2])) {
+      // against a wall, across fallen timber or under it there may never be room: after a while he crawls clear first. People in the way he waits for
+      if (S.tick - u.since <= CRAWLS || (!wedged && this.roomToRise(u, p[0], g, p[2], true)) || !(to = this.crawlTo(u, p))) return;
+    }
+    if (u.mem.flung) { rb.setLinearDamping(0); rb.setAngularDamping(.1); u.mem.flung = 0; }
+    u.from = { p, q: qa(rb.rotation()), to }; u.since = S.tick; this.note(u, 'recovering', to ? 'Crawling clear, standing up' : 'Clear ground, standing up');
+  }
+  /** Whether nothing is in the way of someone standing up on ground so high, or nothing but other people. */
+  private roomToRise(u: Person, x: number, ground: number, z: number, crowd = false) {
+    const S = this.sim;
     // Comrades in a formation do not budge, so whoever lies right beside one gets up between them after a while and squeezes out.
     const squeezes = u.side === 'home' && S.tick - u.since > 4 * HZ;
-    if (S.w.intersectionWithShape({ x: p[0], y, z: p[2] }, { x: 0, y: 0, z: 0, w: 1 }, new S.R.Capsule(u.hh, u.r * 0.9), undefined, undefined, u.b.col, undefined,
+    return !S.w.intersectionWithShape({ x, y: ground + u.hh + u.r + 0.04, z }, { x: 0, y: 0, z: 0, w: 1 }, new S.R.Capsule(u.hh, u.r * 0.9), undefined, undefined, u.b.col, undefined,
       // Two prone zombies can overlap on landing. Let the first one rise
       // through its prone neighbour, but reserve the space as soon as it does.
-      u.type !== 'zombie' ? squeezes ? col => { const b = S.bodyOf(col), o = b && this.byBody.get(b); return !(o && o.side === 'home' && able(o)); } : undefined : col => {
+      crowd ? col => S.bodyOf(col)?.kind !== 'unit' : u.type !== 'zombie' ? squeezes ? col => { const b = S.bodyOf(col), o = b && this.byBody.get(b); return !(o && o.side === 'home' && able(o)); } : undefined : col => {
         const b = S.bodyOf(col), other = b && this.byBody.get(b);
         return other?.type !== 'zombie' || (other.state !== 'fallen' && other.state !== 'down');
-      })) return;
-    if (u.mem.flung) { rb.setLinearDamping(0); rb.setAngularDamping(.1); u.mem.flung = 0; }
-    u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Clear ground, standing up');
+      });
+  }
+  /** The nearest place somebody who has fallen can drag himself to and stand up. Never one with a wall in between. */
+  private crawlTo(u: Person, p: V3): V3 | undefined {
+    const S = this.sim, n = S.nav, near: [number, number][] = [];
+    for (let dx = -CRAWL; dx <= CRAWL; dx += CELL) for (let dz = -CRAWL; dz <= CRAWL; dz += CELL) {
+      const d = Math.hypot(dx, dz), c = d > CRAWL ? -1 : n.node(p[0] + dx, p[2] + dz, p[1] - .3); if (c >= 0 && !n.blocked[u.size][c] && n.height[c] < p[1] - u.r + STEP && p[1] - n.height[c] < u.hh + u.r + .3) near.push([d, c]);
+    }
+    for (const [, c] of near.sort((a, b) => a[0] - b[0])) {
+      const x = n.x(c), z = n.z(c), g = n.height[c]; if (!this.roomToRise(u, x, g, z)) continue;
+      const o: V3 = [p[0], Math.max(p[1], g + .3), p[2]], L = Math.hypot(x - o[0], z - o[2]);
+      if (L > .05 && S.w.castRay(new S.R.Ray(v(o), v([(x - o[0]) / L, 0, (z - o[2]) / L])), L, false, undefined, undefined, u.b.col, undefined, col => { const b = S.bodyOf(col); return b?.kind !== 'unit' && !b?.shifted; })) continue;
+      return [x, g, z];
+    }
   }
   knock(i: number) { const u = this.raiders[i]; if (u) this.topple(u, 'Pushed by a test', null); }
 
@@ -1091,7 +1118,8 @@ export class Units {
     const S = this.sim, B = this.objective(u); if (u.state === 'retreat') return; const p = this.at(u), inRing = Math.hypot(p[0] - B[0], p[2] - B[2]) <= S.s.ring && Math.abs(this.feet(u) - B[1]) < 1; let reach = inRing, guarded = false;
     if (inRing && !S.bellLost) {
       const o: V3 = [p[0], p[1] + 0.35, p[2]], d = sub(S.pos(B === S.s.watchBell && S.watch ? S.watch : S.bell), o), L = len(d);
-      if (S.w.castRay(new S.R.Ray(v(o), v([d[0] / L, d[1] / L, d[2] / L])), L, true, undefined, undefined, undefined, undefined, c => { const t = S.bodyOf(c); return !(t && (t.kind === 'unit' || t.kind === 'trap' || t.frame)); })) reach = false;
+      // timber that has fallen against the frame is no wall, he reaches past it
+      if (S.w.castRay(new S.R.Ray(v(o), v([d[0] / L, d[1] / L, d[2] / L])), L, true, undefined, undefined, undefined, undefined, c => { const t = S.bodyOf(c); return !(t && (t.kind === 'unit' || t.kind === 'trap' || t.frame || t.shifted)); })) reach = false;
       // a guard in the ring contests it: in older yards nobody can hold the bell within arm's reach of one; where defenders need posts, the hold only goes at a third of the speed
       if (reach && this.list.some(g => g.side === 'home' && isBlade(g.type) && able(g) && dist(this.at(g), p) < 1.5)) { if (S.s.posts) guarded = true; else reach = false; }
     }

@@ -10,7 +10,11 @@ export const CELL = 0.25,
 const NONE = -99;
 import { RADII } from './roster.ts';
 export { RADII };
-const GIANT = 3.55, COLOSSUS = 4.8; // what a troll and a golem need overhead
+const GIANT = 3.55; export const COLOSSUS = 4.8; // what a troll and a golem need overhead
+/** Deeper than this nobody walks: water. */
+const DEEP = -.3;
+/** Two stones set side by side leave a seam of a couple of centimetres. A line of cells in it would read as open ground at the foot of the wall, so it is closed where both are this near. */
+const SEAM = .015;
 /** c centre, ax three unit axes, h half extents */
 export interface Solid {
   c: V3;
@@ -71,6 +75,7 @@ export class Nav {
   /** 1 where the top is stone or rubble that people get over by hand. */ low: Uint8Array;
   links: NavLink[] = [];
   /** 1 on ground a wary raid refuses to walk onto, open or not. Defenders and giants take no notice. */ shun: Uint8Array | null = null;
+  /** For each size, 1 where the rock along the sides and the back of the yard leaves no room to stand. Men and bears squeeze by. And 1 on every cell with a moat or a river in it or beside it. */ private bank: Uint8Array[]; private shore: Uint8Array;
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
   private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean }[][]; private fixedSolids: Solid[] = [];
   constructor(yard: Rect, moats: Rect[] = [], depth = 1.5) {
@@ -81,12 +86,14 @@ export class Nav {
     this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f2(); this.top = i2(-1); this.low = new Uint8Array(n * 2); this.queue = i2();
     this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * 2).fill(1, n));
     this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
-    this.spans = Array.from({ length: n }, () => []);
+    this.spans = Array.from({ length: n }, () => []); this.shore = new Uint8Array(n);
+    this.bank = RADII.map((r, k) => Uint8Array.from({ length: n }, (_, c) => +(k > 1 && Math.min(this.x(c) - yard.x0, yard.x1 - this.x(c), this.z(c) - yard.z0) < r - .02)));
     this.wet(moats, depth);
   }
   /** Where the water is. Everything else is level ground. Takes effect with the next rebuild. */
   wet(moats: readonly Rect[], depth: number) {
     for (let c = 0; c < this.n; c++) this.base[c] = moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1) ? -depth : 0;
+    for (let c = 0; c < this.n; c++) this.shore[c] = +this.beside(c, this.base);
   }
   cell(x: number, z: number) {
     const i = Math.floor((x - this.yard.x0) / CELL),
@@ -161,7 +168,7 @@ export class Nav {
         this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail, low: s.low }));
       });
     };
-    fill(0);
+    fill(0); this.closeSeams(all, ids);
     for (let c = 0; c < this.n; c++) {
       let h = this.base[c], who = -1, low = 0;
       const sp = this.spans[c];
@@ -183,7 +190,7 @@ export class Nav {
       for (let c = 0; c < this.n; c++) {
         const h = this.height[c];
         // deep water stops everyone until something fills it or spans it
-        let b = h < -0.3 ? 1 : 0,
+        let b = h < DEEP || this.bank[k][c] || (k > 1 && h < STEP && this.brink(c)) ? 1 : 0,
           who = -1;
         if (this.top[c] >= 0 && this.stuff[this.top[c]] >= ENGINE) { b = 1; who = this.top[c]; } // nobody walks about on an engine or a building
         for (const s of this.spans[c]) {
@@ -205,12 +212,28 @@ export class Nav {
         }
         if (k === 1) this.owner[c] = b ? who : -1;
         if (!this.tall) continue;
-        const a = c + this.n, y = this.height[a]; let shut = y === NONE || this.stuff[this.top[a]] >= ENGINE ? 1 : 0;
+        const a = c + this.n, y = this.height[a]; let shut = y === NONE || this.bank[k][c] || this.stuff[this.top[a]] >= ENGINE ? 1 : 0;
         if (!shut) for (const s of this.spans[c]) if ((s.rail !== 'runner' || k >= 2) && s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + (s.low && k < 2 ? SCALE : STEP) || s.mv)) { shut = 1; (k === 3 ? this.wide : this.lastBlocker)[a] = s.id; break; }
         if (shut !== bl[a]) { changed = true; bl[a] = shut; }
       }
     }
     return changed;
+  }
+  /** Fills the seams between stones, for the walking height alone. */
+  private closeSeams(all: Solid[], ids: number[]) {
+    const beside = new Map<number, Nav['spans'][number]>();
+    all.forEach((s, i) => {
+      if (!s.low) return;
+      this.raster(s, SEAM, (c, lo, hi) => { if (!this.spans[c].some(o => o.id === ids[i])) beside.set(c, [...(beside.get(c) ?? []), { lo, hi, id: ids[i], mv: s.moving, low: true }]); });
+    });
+    for (const [c, near] of beside) for (const s of near) if (near.some(o => o !== s && Math.min(o.hi, s.hi) - Math.max(o.lo, s.lo) > .1)) this.spans[c].push(s);
+  }
+  /** Whether open water lies right beside a cell. Someone as wide as a troll would have a foot over the edge there. */
+  brink(c: number) { return this.shore[c % this.n] > 0 && this.beside(c % this.n, this.height); }
+  private beside(c: number, ground: Float32Array) {
+    const i = c % this.w;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = c + dj * this.w + di; if (i + di >= 0 && i + di < this.w && q >= 0 && q < this.n && ground[q] < DEEP) return true; }
+    return false;
   }
   /** Whether someone of size k gets from one height to the other: a step, or over a stone. */
   mounts(a: number, b: number, k: number) { const d = this.height[a] - this.height[b]; return d <= STEP && d >= -STEP || k < 2 && d <= SCALE && d >= -SCALE && !!this.low[d > 0 ? a : b]; }
@@ -229,7 +252,7 @@ export class Nav {
     if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
     if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
     const blocker = size === 3 ? this.wide : this.lastBlocker;
-    const toll = (c: number) => (through && this.blocked[size][c] ? (wade && this.height[c] < -0.3 ? wade(c) : this.height[c] < -0.3 || blocker[c] < 0 ? Infinity : through(this.names[blocker[c]])) : 0);
+    const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < DEEP ? wade?.(c) ?? Infinity : blocker[c] >= 0 ? through(this.names[blocker[c]]) : Infinity) : 0);
     // the top of a wall counts as the wall: going "through" it costs what its own piece costs
     const rise = (a: number, m: number) => (this.height[m] > this.height[a] && !this.mounts(a, m, size) && this.top[m] >= 0 ? through!(this.names[this.top[m]]) : 0);
     const hop = links && this.links.length ? new Map<number, NavLink[]>() : null;

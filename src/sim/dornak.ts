@@ -5,6 +5,7 @@ import { label, type V3 } from './model.ts';
 import type { Harm, Part } from './wounds.ts';
 import type { Body } from './sim.ts';
 import type { Person, Units } from './units.ts';
+import { CELL } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
 import { add, arr, clamp, hash, len, mul, qo, rot, sub, v, wrap, yawQ } from './math.ts';
 import { breakable, knock, partAt, smash, standing } from './golem.ts';
@@ -88,6 +89,8 @@ export function descent(u: number, x: number, side: number, high: number): [numb
   const near = ease(u / .16), over = ease((u - .16) / .3), low = ease((u - .46) / .34), fall = clamp((u - .8) / .15, 0, 1) ** 2, hang = Math.min(HANG, high);
   return [x + (side * .54 - x) * near + side * (.38 * over + .4 * low + .2 * fall), high + (hang - high) * low - hang * fall, ease((u - .1) / .4)];
 }
+/** How far out from its middle that ends. */
+const OUT = 1.52;
 /** How high his feet still are when his arms are straight and he lets go. */
 const HANG = .4;
 /** Stands its riders where the platform now is. They have no weight of their own up there, so nothing can shake or slide them. */
@@ -96,8 +99,8 @@ function carry(us: Units, u: Person) {
   for (const o of aboard(us, u)) {
     const [x, z] = POSTS[Number(o.mem.post)], off = o.mem.off ? (t - Number(o.mem.off)) / DOWN : 0; let q: V3 = [x, DECK - sunk, z];
     if (off) {
-      const side = Number(o.mem.side), g = S.floor(p[0], p[2], feet) - feet, [out, up, round] = descent(off, x, side, q[1] - g);
-      q = [out, g + up, z]; o.yaw = wrap(u.yaw - side * Math.PI / 2 * round);
+      const side = Number(o.mem.side), lx = Number(o.mem.landX), g = Number(o.mem.landY), lz = Number(o.mem.landZ), [out, up, round] = descent(off, x, side, q[1] - g), k = ease((off - .46) / .49);
+      q = [out + (lx - side * OUT) * k, g + up, z + (lz - z) * k]; o.yaw = wrap(u.yaw - side * Math.PI / 2 * round);
     }
     const w = add([p[0], feet, p[2]], rot(turn, q)), y = w[1] + o.hh + o.r + .02;
     o.b.rb.setTranslation({ x: w[0], y, z: w[2] }, true); o.b.rb.setLinvel(u.b.rb.linvel(), true); o.b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true); o.b.rb.setRotation(qo(yawQ(o.yaw)), true);
@@ -290,7 +293,7 @@ export function dornakBrain(us: Units, u: Person) {
       if (o && t - Math.max(last, Number(m.sent ?? 0)) >= NEXT) {
         const [x, z] = POSTS[Number(o.mem.post)], side = room(us, u, x >= 0 ? 1 : -1, z);
         // not onto the head of the one before him
-        if (!crew.some(c => c.mem.off && c.mem.side === side && POSTS[Number(c.mem.post)][1] === z)) { o.mem.off = m.sent = t; o.mem.side = side; us.note(o, 'seek', 'Climbing down'); }
+        if (!crew.some(c => c.mem.off && c.mem.side === side && POSTS[Number(c.mem.post)][1] === z)) { o.mem.off = m.sent = t; o.mem.side = side; [o.mem.landX, o.mem.landY, o.mem.landZ] = landing(us, u, side, z); us.note(o, 'seek', 'Climbing down'); }
       }
       if (crew.length) return; begin(us, u, 'rise'); return us.note(u, 'wait', 'Everyone is down, getting up');
     }
@@ -353,6 +356,18 @@ function leave(us: Units, u: Person) {
 function room(us: Units, u: Person, side: number, z: number) {
   const n = us.sim.nav, free = (s: number) => { const p = rot(yawQ(u.yaw), [s * 1.55, 0, z]), c = n.cell(u.x + p[0], u.z + p[2]); return c >= 0 && !n.blocked[0][c] && Math.abs(n.height[c] - us.feet(u)) < .5; };
   return free(side) || !free(-side) ? side : -side;
+}
+
+/** Where the one who climbs down there comes to stand, as seen from the beast: at its side, or a step from there if that is over water or against a wall. */
+function landing(us: Units, u: Person, side: number, z: number): V3 {
+  const n = us.sim.nav, feet = us.feet(u), w = rot(yawQ(u.yaw), [side * OUT, 0, z]), c = n.node(u.x + w[0], u.z + w[2], feet); if (c < 0) return [side * OUT, -feet, z];
+  if (!n.blocked[0][c]) return [side * OUT, n.height[c] - feet, z];
+  // clear of its flank, and rather a step from the edge of the water than on it
+  let best = -1, far = 9; for (let dx = -1.5; dx <= 1.5; dx += CELL) for (let dz = -1.5; dz <= 1.5; dz += CELL) {
+    const a = n.node(u.x + w[0] + dx, u.z + w[2] + dz, feet), d = Math.hypot(dx, dz) + (n.brink(a) ? .6 : 0); if (a >= 0 && d < far && !n.blocked[0][a] && Math.hypot(n.x(a) - u.x, n.z(a) - u.z) > u.r + .3 && Math.abs(n.height[a] - feet) < .8) { best = a; far = d; }
+  }
+  if (best < 0) return [side * OUT, Math.max(n.height[c], n.base[c]) - feet, z];
+  const q = rot(yawQ(-u.yaw), [n.x(best) - u.x, 0, n.z(best) - u.z]); return [q[0], n.height[best] - feet, q[2]];
 }
 
 /** Runs while it lies dying: the forelegs give way, the riders jump or are thrown, and then it goes over on its side. */

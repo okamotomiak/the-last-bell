@@ -5,6 +5,7 @@ import { label, type V3 } from './model.ts';
 import { LIMBS, PARTS, armsLeft, isLimb, legsLeft, lost, type Harm, type Limb, type Part } from './wounds.ts';
 import type { Body } from './sim.ts';
 import type { Person, Units } from './units.ts';
+import { COLOSSUS } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
 import { add, along, arr, axisQ, clamp, dist, dot, len, mul, qmul, qo, rot, sub, v, yawQ } from './math.ts';
 import { isPiece, isRigid } from './sim.ts';
@@ -208,7 +209,7 @@ const GRAB: Swing = { reach: 2.7, far: 3.3, force: 8, harm: 2, high: 1, at: .7 }
 const swing = (u: Person, kind: Act): Swing => kind === 'grab' ? GRAB : kind === 'barge' ? BARGE : armsLeft(u.wounds) < 2 ? ONE : BOTH;
 /** One arm across the front. Everyone and everything in the arc takes it. */
 function strike(us: Units, u: Person) {
-  const S = us.sim, { yaw, kind } = u.act!, w = swing(u, kind), soft = w.force / BOTH.force, x = Math.sin(yaw), z = Math.cos(yaw), feet = us.feet(u), eye: V3 = [u.x, feet + Math.min(2.9, w.high), u.z];
+  const S = us.sim, { yaw, kind, high } = u.act!, w = swing(u, kind), soft = w.force / BOTH.force, x = Math.sin(yaw), z = Math.cos(yaw), feet = us.feet(u), eye: V3 = [u.x, feet + Math.min(2.9, w.high), u.z];
   let got: Person | undefined;
   for (const o of [...us.list]) {
     if (o.side === u.side || !standing(o)) continue;
@@ -218,7 +219,7 @@ function strike(us: Units, u: Person) {
     knock(us, u, o, dx / d, dz / d, 3 + 4.5 * soft, 2 + 2.6 * soft, w.harm, 'Struck down by a golem');
   }
   if (got) hold(us, u, got);
-  const P: V3 = [u.x + x * .6 * w.reach, feet + w.at, u.z + z * .6 * w.reach];
+  const P: V3 = [u.x + x * .6 * w.reach, feet + (high ?? w.at), u.z + z * .6 * w.reach];
   for (const b of S.bodies.filter(u.side === 'home' ? hostileEngine : breakable)) {
     // the fist comes through at every height from knee to chest
     const at = nearest(S, b, P), d = Math.hypot(at[0] - P[0], Math.max(0, Math.abs(at[1] - P[1]) - Math.min(.9, w.at)), at[2] - P[2]); if (d > 1.5) continue;
@@ -276,11 +277,12 @@ export function golemBrain(us: Units, u: Person) {
     if (e) { const p = S.pos(e); begin(us, u, blow, aim(p[0], p[2])); return us.note(u, 'fight', 'Smashing ' + label(e.id)); }
     return guardApproach(us, u, 1.65);
   }
-  const touch = (b: Body, r: number) => { const q = nearest(S, b, [u.x, feet + w.at, u.z]); return q[1] - feet < w.high + .1 && Math.hypot(q[0] - u.x, q[2] - u.z) < r ? q : null; };
+  // whatever hangs low enough to shut its way it can also reach, beams over its head as well
+  const touch = (b: Body, r: number) => { const q = nearest(S, b, [u.x, feet + w.at, u.z]); return q[1] - feet < COLOSSUS && Math.hypot(q[0] - u.x, q[2] - u.z) < r ? q : null; };
   const hit = (b: Body, q: V3) => {
     const many = S.bodies.filter(o => breakable(o) && isPiece(o) && dist(S.pos(o), q) < 3).length;
     if (ready && many >= 5) return slam(aim(q[0], q[2]), `Bringing its fists down by ${label(b.id)}`);
-    begin(us, u, blow, aim(q[0], q[2])); us.note(u, 'breach', `${blow === 'barge' ? 'Shouldering' : blow === 'grab' ? 'Clawing at' : 'Smashing'} ${label(b.id)}`);
+    begin(us, u, blow, aim(q[0], q[2])); if (q[1] - feet > w.high - .5) u.act!.high = q[1] - feet; us.note(u, 'breach', `${blow === 'barge' ? 'Shouldering' : blow === 'grab' ? 'Clawing at' : 'Smashing'} ${label(b.id)}`);
   };
   for (const b of S.bodies) if ((b.kind === 'engine' || b.kind === 'building') && breakable(b)) { const q = touch(b, 2.6); if (q) return hit(b, q); }
   if (us.war.reach(u)) {
