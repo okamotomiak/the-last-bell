@@ -32,7 +32,7 @@ import { onStone, sprayed } from './stoneStain.ts';
 import { joint, span } from './engines.ts';
 import type { Duel } from './duels.ts';
 import { carriage, carry } from './carriage.ts';
-import { behind, clear, combat, hunger, LOW } from './combat.ts';
+import { behind, clear, combat, hunger, mauled, LOW } from './combat.ts';
 import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
 import { GUARDS, SHIELDS, guardGear, paintShield } from './variety.ts';
 import { fx, fxCloth } from './material.ts';
@@ -1330,7 +1330,7 @@ function inHand(type: string, scale: number, shoulder: number, left: number, sli
 
 /** Whoever turns on somebody else looks there first, the chest goes after the head and the hips come last, low over both knees. to: how far the head is ahead, -1 to 1. */
 function fight(type: string, code: number, p: number, d: Duel, scale: number, seed: number, tick: number, amp: number, to: number) {
-  blows(type, code, p, d, scale, seed, tick, amp); if (!to || d.bite) return;
+  blows(type, code, p, d, scale, seed, tick, amp); if (d.mobbed) mauled(d, seed, tick, FIGHTS.has(type)); if (!to || d.bite) return;
   const low = Math.abs(to) * (1 - amp); J[HW] = clamp(J[HW] + .6 * to, -1.1, 1.1); J[TY] += .16 * to; J[TR] -= .1 * to; J[HY] -= .05 * low;
 }
 // Whoever came to fight is posed in combat.ts. Anyone else only puts their weight behind what they do.

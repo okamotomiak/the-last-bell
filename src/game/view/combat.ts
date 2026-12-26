@@ -5,7 +5,7 @@ import type { Duel } from './duels.ts';
 import { BLOWS as OLD, STEPS } from './blows-data.ts';
 import { BLOWS as NEW } from './folk-data.ts';
 import { moment, rowsOf, type Pose } from './folkPoses.ts';
-import { above, bites, claws, gropes, knocked, reels, sways } from './zombiePoses.ts';
+import { above, bites, claws, gropes, knocked, reels, swarms, sways } from './zombiePoses.ts';
 import { J, HY, TP, TR, TY, HP, RX, RZ, RE, RY, LX, LZ, LE, LY, RH, RK, LH, LK, WR, WL, HW, GX, GY, GZ, GP, GW, GO, GR, GL, GS, GE, RA, LA, BX, BY, BZ, BP, BW, BO, OX, OZ, OW, ST, HAFT } from './people.ts';
 
 const BLOWS = { ...OLD, ...NEW };
@@ -535,6 +535,26 @@ function takes(s: boolean, far: number, high: number, aside: number, t: number) 
   const yaw = J[TY] + F[OW], from = F[OX] + (s ? -.22 : .22) * Math.cos(yaw) - SHOULDER * Math.sin(J[TR]) + SHOULDER * Math.sin(J[TP]) * Math.sin(yaw);
   J[s ? RZ : LZ] = mix(J[s ? RZ : LZ], clamp(1.2 * (Math.atan2(aside - from, z + .06) - yaw), -.9, .9), t);
 }
+/** The man several of the dead have hold of. He is hauled to and fro between them with bent knees, his arms are drawn out to whoever hangs on them, and his head goes back and tosses.
+    The less life there is in him, the further his knees give.
+    armed: he still fights, so his arms and feet are his own. */
+export function mauled(d: Duel, seed: number, tick: number, armed: boolean) {
+  const by = d.mobbed ?? 0, P = d.pulls; if (!P || by <= 0) return;
+  const t = tick / 60, toss = Math.sin(t * 7.3 + seed * 40) + .6 * Math.sin(t * 11.9 + seed * 71), writhe = Math.sin(t * 4.1 + seed * 13), k = armed ? .55 : 1, x = clamp(P[4], -1.2, 1.2), z = clamp(P[5], -1.2, 1.2);
+  J[TP] += by * k * (.2 * z - .1 * P[6] - .04); J[TR] -= by * k * (.4 * x + .13 * writhe); J[TY] += by * k * .26 * writhe; J[HP] -= by * k * (.46 + .13 * toss); J[HW] += by * k * .42 * toss; J[HP] += by * k * .12 * writhe; J[OX] += by * k * .1 * x; J[OZ] += by * k * .08 * z;
+  if (armed) return;
+  for (const s of [true, false]) {
+    const i = s ? 2 : 0, w = by * Math.min(1, 1.7 * Math.hypot(P[i], P[i + 1])), X = s ? RX : LX, Z = s ? RZ : LZ, E = s ? RE : LE, Y = s ? RY : LY, side = s ? -1 : 1;
+    // nobody has this arm: he fends off with it
+    const free = by * (1 - w) * (.5 + .5 * Math.max(P[7], .4)); J[X] = mix(J[X], -1.15 - .3 * writhe * side, free); J[Z] = mix(J[Z], side * .25, free); J[E] = mix(J[E], -1.25 + .45 * toss * .5, free);
+    if (w <= .01) continue;
+    // drawn out straight while it hangs back on him, and let sink with a bent elbow while it bites
+    const strain = clamp((Math.hypot(P[i], P[i + 1]) - .45) / .5, 0, 1), way = Math.atan2(P[i], P[i + 1]) - side * .3 /* past its shoulder, not through its chest */ - J[TY], drop = .52 - .4 * strain + .12 * writhe * side, flat = Math.sqrt(1 - drop * drop);
+    J[Z] = mix(J[Z], Math.asin(clamp(Math.sin(way) * flat, -.98, .98)) - J[TR], w); J[X] = mix(J[X], -Math.atan2(Math.cos(way) * flat, drop) - J[TP], w); J[E] = mix(J[E], -.3 - .7 * (1 - strain), w); J[Y] *= 1 - w;
+  }
+  // first the one knee gives and then the other, and they drag him up again
+  const low = by * (.34 + .5 * (d.weak ?? 0)); for (const s of [true, false]) { const bend = low * (1 + .75 * writhe * (s ? 1 : -1)) + .18 * by * Math.max(0, toss); J[s ? RK : LK] += bend; J[s ? RH : LH] -= bend * .55; J[s ? RA : LA] = -J[s ? RH : LH] - J[s ? RK : LK]; }
+}
 /** One of the dead. It wants its teeth in him: with somebody in reach both arms are out for him, the hands close on his shoulders and pull, and the mouth goes for the
     side of his neck. One blow in five is a claw. p: how far a lunge has got, or below 0 for none. */
 export function hunger(p: number, seed: number, tick: number, amp: number, stride: number, d?: Duel, k = 1) {
@@ -554,7 +574,7 @@ export function hunger(p: number, seed: number, tick: number, amp: number, strid
   // The teeth go ahead of the hand, or it has hold of him and tears, to the one side and the other.
   J[TP] += .3 * over; J[TR] += .22 * way * over + .13 * worry; J[TY] += (teeth ? .24 : .17) * worry; J[HW] += worry * (teeth ? .3 : .2);
   if (!d) return trails();
-  const give = d.reaction, side = SIDE[d.theirs % 3], half = d.gap * .5 / k;
+  const give = d.reaction, side = SIDE[d.theirs % 3], half = (d.gap - (d.mob ? d.mob.by * d.back : 0) /* held by several he cannot step back */) * .5 / k;
   // Between bites the back works too: one shoulder and then the other is pushed at whatever is in the way, and the head rolls after it.
   const heave = Math.sin(t * 2.4 + seed * 31) * still * (p < 0 ? 1 : 1 - seg(p, 0, .2)); J[TY] += .26 * heave; J[TR] += .1 * heave; J[TP] += .09 * Math.sin(t * 3.1 + seed * 19) * still; J[HW] -= .2 * heave; J[HP] += .1 * Math.sin(t * 1.9 + seed * 47) * still;
   F[HY] = .03 + .03 * Math.abs(sway) + .05 * back + .13 * fall + .05 * over;
@@ -575,6 +595,19 @@ export function hunger(p: number, seed: number, tick: number, amp: number, strid
   if (reach && !board) for (const s of [true, false]) { // one hand goes first and high, for the shoulder, and is the last to let go; the other has him by the arm
     const first = s === right, reach = seg(p, first ? .12 : .2, first ? .32 : .42) * (1 - seg(p, first ? .92 : .84, first ? 1 : .96));
     takes(s, 2 * half - .03 + .1 * after + .09 * hug, (first ? 1.42 : 1.2) - .08 * hug, s ? -.2 : .2, reach); J[s ? WR : WL] = mix(J[s ? WR : WL], -.45 + 1.45 * seg(p, .32, .44), reach); } // the fingers spread, and close on him
+  // Several on one man: this one does its own part of it, and does not let go between two bites.
+  const mob = d.mob, many = mob && !missed ? mob.by * (1 - (board ? mob.front : 0)) : 0; let steps = teeth ? .3 + .3 * hug : .3, foot = near, hugs = hug, brace = 0;
+  if (mob && many) {
+    swarms(p, mob, seed, t, many); const { front, beside, behind, row } = mob, on = p < 0 ? 0 : seg(p, .32, .55) * (1 - seg(p, .82, 1)), hold = 1 - row, tug = p < 0 ? .3 * Math.sin(t * 2.2 + seed * 60) : seg(p, .04, .3) * (1 - seg(p, .36, .52)), lean = .66 * Math.sin(J[TP]);
+    J[TY] += many * hold * .2 * worry; J[HW] += many * hold * .25 * worry;
+    const keeps = clamp(front * (2 * half - .5) + beside * (2 * half - .92) + behind * (2 * half - .66) + row * (2 * half - .95), -.1, .5), mouth = front * .06 + beside * .46 + behind * .16 + row * .5;
+    const oz = clamp(2 * half - mouth - lean - (1 - on) * (.16 * front + .2 * beside + .1 * behind + .1 * row) - .12 * tug * hold, keeps - .34, Math.min(keeps + .36, 2 * half - .3 * front - .56 * beside - .52 * behind - .6 * row));
+    F[OZ] = mix(F[OZ], oz, many); F[OX] = mix(F[OX], (mob.left ? 1 : -1) * (.1 * front - .1 * beside) + .06 * drift * row, many); F[OW] *= 1 - many; F[HY] = mix(F[HY], .03 * front + (.09 + .05 * on) * beside - .04 * behind + .05 * behind * on * seg(p, .6, .8) + .03 * row, many);
+    foot = mix(near, keeps, many); steps *= 1 - many; hugs = mix(hug, 0, many); brace = .1 * beside * many;
+    if (hold > .01) for (const s of [true, false]) { const first = s !== mob.left; // front: a shoulder and an arm. beside: the wrist and the elbow. behind: over both his shoulders
+      takes(s, 2 * half + (.05 * front - ((first ? .6 : .36) - .24 * on) * beside + .1 * behind) / hold, ((first ? 1.34 : 1.14) * front + (first ? 1.14 : 1.22) * beside + 1.36 * behind) / hold, ((s ? -1 : 1) * (.2 * front + .03 * beside + .16 * behind) + (mob.left ? 1 : -1) * (first ? .19 : .13) * beside) / hold, many * hold);
+      J[s ? WR : WL] = mix(J[s ? WR : WL], .7, many * hold); }
+  }
   let gives = 0; // how far a boot is dragged back by a blow
   if (d.incoming && !d.bite) {
     // Struck, the dead are thrown round like a sack, and come on again.
@@ -582,13 +615,13 @@ export function hunger(p: number, seed: number, tick: number, amp: number, strid
     if (d.incoming.result !== 'windup') knocked((tick - d.incoming.tick) / 60, hit, side), gives = hit * reels((tick - d.incoming.tick) / 60); F[OZ] -= .15 * give * hit; F[HY] += .05 * give + .07 * gives;
   }
   // Only a blow that gets through goes past it, and only while it lands.
-  if (SHIELDED.has(d.foe)) { const through = d.swing && (d.lands?.result === 'hit' || missed) ? seg(p, .36, .5) * (1 - seg(p, .7, .86)) : 0; for (const s of [true, false]) stops(s, Math.min(half - .08, 2 * half - .45), close * (1 - through)); }
+  if (SHIELDED.has(d.foe)) { const through = d.swing && (d.lands?.result === 'hit' || missed) ? seg(p, .36, .5) * (1 - seg(p, .7, .86)) : 0; for (const s of [true, false]) stops(s, Math.min(half - .08, 2 * half - .45), close * (1 - through) * (1 - (mob ? many * (1 - mob.front) : 0))); }
   trails(); J[OX] = F[OX] * close; J[OZ] = F[OZ] * close; J[OW] = F[OW] * close;
   const lame = (seed * 13 % 1) < .5 ? .07 : -.07, step = p < 0 ? 0 : seg(p, .16, .28) * (1 - (teeth ? seg(p, .8, 1) : seg(p, .7, .88))), push = .15 + .45 * fall;
   // It falls into a long step and pulls the other foot up after it.
   // Between bites it treads on the spot and shoves, first off one foot, then off the other.
-  const tread = .05 * way * Math.sin(t * 2.4 + seed * 31) * still * (1 - step), ahead = .13 + (board ? .2 : teeth ? .3 + .3 * hug : .3) * step + lame + near * (1 - step) - F[OZ] + tread, behind = -.15 + near + (.3 - near) * hug - (SHIELDED.has(d.foe) ? .2 : 0) + lame - F[OZ] - tread; // a shield takes some pushing: the foot behind is set well back
-  const drag = hug ? Math.max(behind, -Math.sqrt(Math.max(.01, .54 - (ANKLE - F[HY]) ** 2)) - .05) : behind; // the foot behind is hauled along on its toes, the one ahead is picked up
+  const tread = .05 * way * Math.sin(t * 2.4 + seed * 31) * still * (1 - step), ahead = .13 + (board && !many ? .2 : steps) * step + lame + brace + (many ? foot : near * (1 - step)) - F[OZ] + tread, behind = -.15 + brace + foot + (.3 - foot) * hugs - (SHIELDED.has(d.foe) ? .2 : 0) + lame - F[OZ] - tread; // a shield takes some pushing: the foot behind is set well back
+  const drag = hug || many ? Math.max(behind, -Math.sqrt(Math.max(.01, .54 - (ANKLE - F[HY]) ** 2)) - .05) : behind; // the foot behind is hauled along on its toes, the one ahead is picked up
   const up = p < 0 ? 0 : .07 * Math.sin(PI * clamp((p - .16) / .14, 0, 1)) + .06 * Math.sin(PI * (teeth ? clamp((p - .8) / .2, 0, 1) : clamp((p - .7) / .18, 0, 1)));
   leg(true, (right ? drag : ahead) - (right ? .13 : 0) * gives, F[HY] + (right ? 0 : up), right ? push : 0); leg(false, (right ? ahead : drag) - (right ? 0 : .13) * gives, F[HY] + (right ? up : 0), right ? 0 : push);
   stand(still);

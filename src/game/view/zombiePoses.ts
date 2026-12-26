@@ -1,6 +1,6 @@
 // How one of the dead stands, reaches, bites, claws, is struck and drops, played from the animated zombie (zombie-data.ts). How it walks and runs is in
 // gait.ts. Everything follows from who it is, the tick and what the battle has recorded, so a jump in the replay shows the same.
-import { BITES, CLAWS, DROPS, GRABS, KNOCKED, SITS, SWAYS } from './zombie-data.ts';
+import { BITES, CLAWS, CLINGS, DROPS, GRABS, HAULS, KNOCKED, MAULS, PRESSES, SITS, SWAYS } from './zombie-data.ts';
 import { HP, HW, J, LA, LH, LK, OX, OZ, RA, RH, RK, TP, TY } from './people.ts';
 
 type Rows = readonly (readonly number[])[];
@@ -53,6 +53,15 @@ export function bites(p: number, right: boolean, own: number, shallow: number) {
   const by = seg(p, 0, .12) * (1 - seg(p, .92, 1)), m = moment(A, BITES, p, !right), in_ = seg(p, .44, .56) * (1 - seg(p, .8, .88)), way = right ? 1 : -1;
   m[0] -= shallow * seg(p, .3, .5) * (1 - seg(p, .8, .95)); m[3] += (.3 * own - .15) * in_; m[2] += way * (.16 * own - .06) * in_; m[1] += way * (.24 * (own * 7 % 1) - .12) * in_;
   for (let c = 0; c < HIPS; c++) J[SLOTS[c]] = mix(J[SLOTS[c]], m[c], by); flat();
+}
+const S = new Float32Array(SLOTS.length);
+/** One of several that have hold of the same man, see swarm() in duels.ts: at his neck, hauling at an arm, hanging on behind him, or reaching over the others. p: how far its bite has got, or below 0. */
+export function swarms(p: number, m: { front: number; beside: number; behind: number; row: number; left: boolean }, seed: number, seconds: number, by: number) {
+  S.fill(0); const u = p >= 0 ? p : .03 + .05 * Math.sin(seconds * (2 + seed) + seed * 40), own = seed * 607 % 1;
+  for (const [rows, w, at, mirror] of [[MAULS, m.front, u, m.left], [HAULS, m.beside, u, m.left], [CLINGS, m.behind, u, other(seed)], [PRESSES, m.row, (seconds * (.8 + .5 * own) / 2.4 + seed * 31.7) % 1, other(seed)]] as const)
+    if (w > .001) { moment(B, rows, ((at % 1) + 1) % 1, mirror); for (let c = 0; c < HIPS; c++) S[c] += w * B[c]; }
+  S[0] += .16 * own - .08; S[2] += .2 * (seed * 311 % 1) - .1;
+  for (let c = 0; c < HIPS; c++) J[SLOTS[c]] = mix(J[SLOTS[c]], S[c], by); flat();
 }
 /** Struck, it is knocked round like a sack on a string, and its eyes stay where they were. s: seconds since. from: 1 when the blow came from its right. */
 export function knocked(s: number, by: number, from: number) {
