@@ -1,6 +1,7 @@
 // One patched standard material draws almost everything. Geometry says what a surface is made of, instances say how worn, burnt, selected or faded it is.
 import * as THREE from 'three';
 import { BEND } from './shooting.ts';
+import { cut, CUT_COLOR, CUT_HEAD, CUT_LEAN, CUT_NORMAL, CUT_VERT_HEAD } from './cutStone.ts';
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
@@ -68,11 +69,20 @@ varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varyi
 const VERT = /* glsl */ `
 #include <begin_vertex>
 vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-transformed += aOff / iSc;
-vLocal = position * iSc + aOff;${RISE}${HEM}${BEND}
+#ifdef LB_CUT
+  vec3 off = aS.y == 2. ? rounded(aOff, iSc) : aOff;
+#else
+  vec3 off = aOff;
+#endif
+transformed += off / iSc;
+vLocal = position * iSc + off;${RISE}${HEM}${BEND}
 ${WIND}
 vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS; vA = iA; vB = iB; vLN = normal;
-vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
+#ifdef LB_CUT
+  vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (objectNormal / (iSc * iSc)));
+#else
+  vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
+#endif
 vWY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;`;
 const FRAG_HEAD = /* glsl */ `
 uniform highp sampler3D uN; uniform float uTime, uWet, uLamp, uIce;
@@ -270,7 +280,6 @@ roughnessFactor *= 1.0-uWet*.39;
 // Textured meshes use the same shader effects as procedural pieces. Keep the
 // PBR maps and apply damage, wetness and placement feedback over the albedo.
 export function modelMaterial(m: THREE.MeshStandardMaterial) {
-  const masonry = m.name === 'Weathered limestone';
   m.defines = { ...m.defines, LB_MODEL: 1 };
   const shot = m.name === 'boulder' || m.name === 'throw-stone';
   if (shot) {
@@ -279,26 +288,38 @@ export function modelMaterial(m: THREE.MeshStandardMaterial) {
     m.roughness = .98;
     m.metalness = 0;
   }
-  m.customProgramCacheKey = () => shot ? 'lb-shot' : masonry ? 'lb-stonewatch-stone' : 'lb-stonewatch';
+  m.customProgramCacheKey = () => shot ? 'lb-shot' : 'lb-stonewatch';
   // The game uses lower sky fill than the asset viewer, especially in rain.
   // Lift the albedo before the wear and selection passes, never the whole scene.
   if (m.name === 'Smoked oak' || m.name === 'Heartwood') m.color.multiplyScalar(3.15);
   if (m.name === 'Blackened iron' || m.name === 'Burnished steel') m.color.multiplyScalar(1.85);
   if (m.name === 'Cast bronze') m.color.multiplyScalar(1.35);
-  if (masonry) m.normalScale.multiplyScalar(0.75);
   for (const tex of [m.map, m.normalMap, m.roughnessMap]) if (tex) tex.anisotropy = 4;
   return patch(m, true);
+}
+/** Cut stone of any size, see cutStone.ts. The colour goes over the maps. */
+export function cutMaterial(name: string, color: THREE.Color) {
+  const m = new THREE.MeshStandardMaterial({ name, color, metalness: 0 });
+  m.defines = { ...m.defines, LB_MODEL: 1, LB_CUT: 1 };
+  m.customProgramCacheKey = () => 'lb-cut';
+  patch(m, true);
+  const surface = m.onBeforeCompile;
+  m.onBeforeCompile = (s, gl) => {
+    surface.call(m, s, gl);
+    Object.assign(s.uniforms, cut);
+    s.vertexShader = s.vertexShader.replace('#include <common>', CUT_VERT_HEAD + '#include <common>').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + CUT_NORMAL);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', CUT_HEAD + '#include <common>')
+      .replace('#include <map_fragment>', CUT_COLOR)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cutRough;')
+      .replace('#include <normal_fragment_maps>', CUT_LEAN);
+  };
+  return m;
 }
 function patch(m: THREE.MeshStandardMaterial, textured = false) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, field);
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <begin_vertex>', VERT);
-    if (textured && m.name === 'Weathered limestone') {
-      // Offset the tile consistently, even after a stone comes loose.
-      s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-        vec2 offsetUV = vec2(iA.z, iA.z * 7.37);
-        vMapUv += offsetUV; vNormalMapUv += offsetUV; vRoughnessMapUv += offsetUV;`);
-    }
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', (textured ? '' : FIELD_HEAD) + FRAG_HEAD)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (textured ? '' : FIELD_NORMAL))

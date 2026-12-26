@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CastleView } from '../src/game/view/castle.ts';
 import { Painter, stillThings, type PaintState } from '../src/game/view/painter.ts';
+import { BLOCK } from '../src/game/view/cutStone.ts';
 import { prepareModels } from '../src/game/view/stonewatch.ts';
 import { CASTLES } from '../src/sim/challenges/castles.ts';
 
@@ -45,12 +46,25 @@ test('Stonewatch pack fits the original gate, unit stone and tower transforms', 
   assert.ok(gate.x > 2.2 && gate.x < 2.4 && Math.abs(gate.y - 2.2) < .01 && gate.z <= .24);
   for (const model of [models.Ashlar, models.Wedge]) {
     assert.ok(model.geometry.index!.count / 3 <= 120);
-    assert.ok(model.materials[0].map && model.materials[0].normalMap && model.materials[0].roughnessMap);
     assert.equal(model.materials[0].name, 'Weathered limestone');
   }
   const v = models.Wedge.geometry.attributes.position;
   const halfWidth = (sign: number) => Math.max(...Array.from({ length: v.count }, (_, i) => sign * v.getZ(i) > .39 ? Math.abs(v.getX(i)) : 0));
   assert.ok(halfWidth(1) > .46 && halfWidth(-1) < .34);
+});
+
+test('a cut stone keeps the size of its edges, and stays inside its box, however it is scaled', () => {
+  const { position, aOff, normal, aS } = models.Ashlar.geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    assert.equal(aS.getY(i), BLOCK);
+    for (let k = 0; k < 3; k++) {
+      assert.equal(Math.abs(position.getComponent(i, k)), .5); // all that scales is the box itself
+      assert.ok(aOff.getComponent(i, k) * position.getComponent(i, k) <= 0 && Math.abs(aOff.getComponent(i, k)) < .05);
+    }
+    assert.ok(Math.abs(new Vector3().fromBufferAttribute(normal as import('three').BufferAttribute, i).length() - 1) < 1e-6);
+  }
+  const index = models.Ashlar.geometry.index!, at = (i: number) => new Vector3().fromBufferAttribute(position as import('three').BufferAttribute, index.getX(i)).add(new Vector3().fromBufferAttribute(aOff as import('three').BufferAttribute, index.getX(i)));
+  for (let i = 0; i < index.count; i += 3) { const a = at(i), b = at(i + 1), c = at(i + 2), n = b.clone().sub(a).cross(c.clone().sub(a)); assert.ok(n.dot(a.add(b).add(c)) > 0, 'faces outwards'); }
 });
 
 test('late mesh installation preserves every stamped stone and independent instance buffers', () => {
