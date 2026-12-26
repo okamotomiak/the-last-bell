@@ -17,7 +17,7 @@ The 13 units are in the game: pikeman, griffin knight, relief cavalry, giant eag
 
 ## Without recorded clips of their own
 
-Griffin knight, sapper, bat swarm, powder goblin, necromancer and harpy still move on poses written by hand. The grappler's hook throw, her crawl and the way she gets up on to the top of a wall are written by hand too.
+Sapper, bat swarm, powder goblin, necromancer and harpy still move on poses written by hand. The grappler's hook throw, her crawl and the way she gets up on to the top of a wall are written by hand too. The griffin and its knight have clips of their own (art/griffin); the thrusts of the spear were keyed by hand to the timing of the battle.
 
 ## Clips that came with the models and are not used
 

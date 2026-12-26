@@ -82,11 +82,16 @@ export function reinforceScene(g: Show, only: string) {
   const rider = ({ elf: 'griffinKnight', relief: 'reliefCavalry', archer: 'mountedArcher' } as const)[who] as Rider | undefined;
   if (rider && act === 'foot') { const R = bodyShape(rider); g.body('unit', rider, 'home', [R.r, R.hh, R.r], [0, R.r + R.hh, 0], 0, (t, a) => { a[8] = ANIM.strike + clamp(Math.max(0, t) / 1.2 % 1); }); }
   else if (rider) {
-    const mount = MOUNTS[rider], R = bodyShape(rider), H = bodyShape(mount), sits = SEAT[mount as keyof typeof SEAT] + R.r + R.hh, fly = rider === 'griffinKnight' && act === 'go';
-    const way: Anim = (t, a) => { const s = Math.max(0, t); if (act === 'die' && t > 1) return; if (act === 'charge') a[2] += s * 6 - 14; else if (act !== 'strike' && act !== 'die') { a[2] += s * (fly ? 5 : 3.4) - 12; if (fly) a[1] += 2.6 * Math.min(1, Math.max(0, (s - 1) / 1.2)) * (1 - Math.max(0, Math.min(1, (s - 4) / 1.4))); } };
-    const man = g.body('unit', rider, 'home', [R.r, R.hh, R.r], [0, sits, 0], 0, (t, a) => { way(t, a); const u = Math.max(0, t); a[8] = act === 'shoot' ? ANIM.shoot + clamp(u / 2.9 % 1) : act === 'strike' ? ANIM.strike + clamp(u / 1.2 % 1) : act === 'charge' && u < 2.4 ? ANIM.wall + clamp(u / 1.6) : ANIM.leap; if (act === 'shoot') { a[4] = Math.sin(.55); a[6] = Math.cos(.55); }
+    const mount = MOUNTS[rider], R = bodyShape(rider), H = bodyShape(mount), sits = SEAT[mount as keyof typeof SEAT] + R.r + R.hh, fly = rider === 'griffinKnight' && act === 'go', /* elf-spear and elf-stab: his spear at somebody who stands and at somebody who lies there; elf-hit: he is struck */ armed = rider === 'griffinKnight' && (act === 'spear' || act === 'stab'), every = armed ? (act === 'stab' ? 66 : 60) / HZ : 1.2;
+    const way: Anim = (t, a) => { const s = Math.max(0, t); if (act === 'die' && t > 1) return; if (act === 'charge') a[2] += s * 6 - 14; else if (act !== 'strike' && act !== 'die' && !armed && act !== 'hit') { a[2] += s * (fly ? 5 : 3.4) - 12; if (fly) a[1] += 2.6 * Math.min(1, Math.max(0, (s - 1) / 1.2)) * (1 - Math.max(0, Math.min(1, (s - 4) / 1.4))); } };
+    const man = g.body('unit', rider, 'home', [R.r, R.hh, R.r], [0, sits, 0], 0, (t, a) => { way(t, a); const u = Math.max(0, t); a[8] = act === 'shoot' ? ANIM.shoot + clamp(u / 2.9 % 1) : act === 'strike' || armed && t >= 1 ? ANIM.strike + clamp((act === 'strike' ? u : t - 1) / every % 1) : act === 'charge' && u < 2.4 ? ANIM.wall + clamp(u / 1.6) : ANIM.leap; if (act === 'shoot') { a[4] = Math.sin(.55); a[6] = Math.cos(.55); }
       if (act === 'die' && t > 1) { const s = t - 1, y = Math.max(R.r + .02, sits + 1.3 * s - 4.9 * s * s); /* as a battle lets go of him */ a[0] += Math.min(.7, s) * 2.3 + .25 * clamp(s - .7); a[1] = y; const q = Math.min(1, s * 2); tip(a, [0, 0, 1], -1.57 * q); a[8] = ANIM.down; a[9] = 0; } });
     g.body('unit', mount, 'home', [H.r, H.hh, H.r], [0, H.r + H.hh, 0], 0, (t, a) => { way(t, a); const s = Math.max(0, t); a[8] = fly && s > .8 && s < 5.4 ? (s > 4 ? ANIM.work + .7 : ANIM.wall + (s < 2.2 ? .85 : .42)) : 0; }); if (act === 'die') { g.wound(1, man, 'body', 'arrow', { last: true }); g.at(1, 'down', man, [0, sits, 0]); }
+    if (act === 'hit') for (const t of [1, 2.5]) { g.wound(t, man, 'body', 'cut'); g.at(t, 'hurt', man, [0, sits, .3]); }
+    if (armed) {
+      const low = act === 'stab', x = -1.45, z = 2.05, foe = g.man('axeman', 'raid', x, z, 215, low ? (_, a) => { tip(a, [1, 0, 0], -1.5); a[1] = .3; a[8] = ANIM.down; } : undefined), still = g.make().bodies.length - g.extra.length, slot = (id: string) => still + g.extra.findIndex(e => e.b.id === id);
+      for (let t = 1; t < 9; t += every) g.blows.push({ tick: tickOf(t), from: slot(man), to: slot(foe), bash: false, result: 'windup', pos: [x, 1, z] });
+    }
   }
   return g;
 }

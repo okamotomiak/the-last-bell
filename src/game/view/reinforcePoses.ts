@@ -11,7 +11,8 @@ import { hauls } from './ropework.ts';
 import { casts, springs, waits } from './knifework.ts';
 import { roundTo, type Aim } from './horseArcher.ts';
 import { levels, rocked, type Lance } from './lance.ts';
-import { wields, type Spear } from './griffinSpear.ts';
+import { rides } from './griffinKnight.ts';
+import type { Spear } from './griffinSpear.ts';
 import { crouched, gives, between, driven, jolted, keepsLow, lowered, shoulders, stabs } from './pikework.ts';
 import { biteAt, pointAt } from './sapwork.ts';
 import { AIM, FETCH, KICK, LADE, LAY, LEVELLED, LOPE, RAISE, READY, WIND } from './crossbow-data.ts';
@@ -232,7 +233,7 @@ function stirrups(up: number) {
   const a = .41, b = .42, z = .34, y = .63 + up, d = Math.min(Math.hypot(z, y), (a + b) * .995), k = Math.acos((d * d - a * a - b * b) / (2 * a * b)), to = Math.atan2(z, y) + Math.acos((a * a + d * d - b * b) / (2 * a * d)); J[RH] = J[LH] = -to; J[RK] = J[LK] = k;
 }
 /** Someone on the back of a horse or a griffin. turn: how far they look round from the way it goes. gait and run: its stride. rise: how far they stand up in the stirrups. heave, nose, rush: how much of the rise of its back the rider has let go by under them, how far it tips forward, and how it gathers speed or pulls up. */
-export interface Astride { turn: number; gait: number; run: number; rise: number; heave?: number; nose?: number; rush?: number; /** how fast it turns */ veer?: number; /** a relief knight's lance, if he came with one */ lance?: Lance; /** a griffin knight's spear */ spear?: Spear; /** where the arrow of a horse archer goes */ aim?: Aim }
+export interface Astride { turn: number; gait: number; run: number; rise: number; heave?: number; nose?: number; rush?: number; /** how fast it turns */ veer?: number; /** a relief knight's lance, if he came with one */ lance?: Lance; /** a griffin knight's spear, and how far his griffin is in the air, with its wing beats */ spear?: Spear; air?: number; beat?: number; /** where the arrow of a horse archer goes */ aim?: Aim }
 export function sit(type: string, code: number, p: number, a: Astride, time: number, seed: number) {
   const beat = a.gait * 2 * Math.PI, post = a.run * Math.sin(beat - .9), shoot = code === ANIM.shoot, strike = code === ANIM.strike && !a.spear, bow = type === 'mountedArcher', round = a.aim?.turn ?? roundTo(a.turn), on = shoot ? seg(p, .28, .47) * (1 - seg(p, .6, .82)) : 0, turn = bow ? shoot ? clamp(round, -1.35, 2.7) * on : clamp(a.turn, -.6, .6) : clamp(a.turn, -1.75, 1.75), was = J[ST];
   // to shoot a horse archer stands up in the stirrups, a hand's breadth off the saddle, and the knees swallow the horse
@@ -246,7 +247,7 @@ export function sit(type: string, code: number, p: number, a: Astride, time: num
   if (shoot) { const s = Math.sin(turn), c = Math.cos(turn), x = J[GX]; J[GX] = x * c + J[GZ] * s; J[GZ] = J[GZ] * c - x * s; J[GW] += turn;
     if (a.aim) { const high = clamp(a.aim.up, -.5 * seg(Math.abs(turn), .35, 1.15) /* its own neck is in the way */, .7) * on; J[GP] -= high; J[GY] += .3 * Math.sin(high); J[TP] -= .45 * high * c; J[TR] += .45 * high * s; J[HP] -= .4 * high; } }
   if (shoot || strike) return;
-  if (a.spear) { wields(a.spear, post, a.run, a.rise); arm(false, .62 + .14 * post, .95 - .1 * post, .06); return; }
+  if (a.spear) { J[HY] = rides(a.spear, a, time, seed); stirrups(J[HY] - (a.heave ?? 0)); return; }
   if (a.lance?.held) { const u = code === ANIM.wall ? clamp(p / .8, 0, 1) * FAST : 0, i = Math.min(Math.floor(u), FAST - 1), low = seg(u / FAST, 0, .85); J[TP] += .24 * low; grip(-.34 - .03 * low, 1.1 - .05 * low + .012 * post, .22 + .08 * low, -(1.42 - .2 * a.run) * mix(LOWER[i], LOWER[i + 1], u - i) - .06 * post * (1 - .6 * low), .02 - .12 * low, 0, 1, 0); levels(a.lance, low); arm(false, .72, .8, .05); return; }
   // the reins in the left hand, low over the withers
   arm(false, .62 + .14 * post, .95 - .1 * post, .06); if (bow) arm(true, .04 + .05 * post, .22, .3); else arm(true, .15 + .06 * post + .5 * a.rise, .75 + .2 * a.rise, .28 - .2 * a.rise); if (a.lance) rocked(a.lance);

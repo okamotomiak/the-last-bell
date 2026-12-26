@@ -1,4 +1,4 @@
-// How the mounts and flyers move: griffin, harpy and bat, which have no clips, and what the horses, the wyvern and the giant eagle are doing (clipRig.ts plays their own). Every bone is told which way to point,
+// How the mounts and flyers move: harpy and bat, which have no clips, and what the griffin, the horses, the wyvern and the giant eagle are doing (griffinRig.ts and clipRig.ts play their own). Every bone is told which way to point,
 // from where its body went in the recording, so a jump in the replay shows the same as playing up to there. scripts/pack-flyers.mjs fits the skeletons.
 import { horseStride, paces, wyvernStride } from './clipRig.ts';
 import * as T from 'three';
@@ -16,11 +16,13 @@ const { sin, cos, max, min, abs, PI, hypot } = Math, clamp = (x: number, a: numb
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 /** Wing beats a second, how much of level flight is beating rather than gliding, how far the body is raised in level flight, and how heavy it is on the wing. */
 const FLIGHT: Record<string, { beat: number; busy: number; rise: number; wide: number; lift: number }> = {
-  griffin: { beat: 1.5, busy: .5, rise: .06, wide: .72, lift: .12 }, wyvern: { beat: .8, busy: .5, rise: .1, wide: .74, lift: .14 }, giantEagle: { beat: 1.15, busy: .28, rise: .1, wide: .7, lift: .1 },
+  griffin: { beat: 1, busy: .5, rise: .06, wide: .72, lift: .12 }, wyvern: { beat: .8, busy: .5, rise: .1, wide: .74, lift: .14 }, giantEagle: { beat: 1.15, busy: .28, rise: .1, wide: .7, lift: .1 },
   harpy: { beat: 2.3, busy: .65, rise: .4, wide: .78, lift: .1 }, batSwarm: { beat: 5.4, busy: .8, rise: .55, wide: .78, lift: .1 } };
 const winged = (t: string) => t in FLIGHT, perched = (t: string) => t === 'griffin' || t === 'wyvern', horse = (t: string) => t === 'warhorse' || t === 'bayHorse';
 /** Metres to a full stride. */
-const strideOf = (t: string, v: number) => t === 'wyvern' ? wyvernStride(v) : t === 'griffin' ? 1.3 + .36 * v : horseStride(v, t === 'bayHorse');
+export const strideOf = (t: string, v: number) => t === 'wyvern' ? wyvernStride(v) : t === 'griffin' ? 1.08 + .38 * v : horseStride(v, t === 'bayHorse');
+/** Strides a second that a griffin takes to turn round where it stands. */
+export const treads = (v: number, turn: number) => min(1.6, abs(turn) * 1.1) * (1 - seg(abs(v), .3, 1.2));
 
 // ---- what the recording says, frame by frame ----
 /** gait: strides walked. beat: wing beats. air: off the ground. flap: how hard it beats. grab: claws out. laid: seconds on the ground since it died. up, foot: seconds since it last left the ground, and since it last came down. blow, swung: which blow a wyvern began, and how far along it is by its own clock: the recording names the next one as soon as this one has landed.
@@ -34,8 +36,8 @@ function step(k: Track, type: string, x: number, y: number, z: number, yaw: numb
   const s = k.now, dx = x - k.x, dy = y - k.y, dz = z - k.z, F = FLIGHT[type], dead = code === ANIM.down, to = (key: (typeof KEYS)[number], v: number, rate: number) => { s[key] += (v - s[key]) * (1 - Math.exp(-dt * rate)); };
   const along = (dx * sin(yaw) + dz * cos(yaw)) / dt, vy = dy / dt, by = Math.atan2(sin(yaw - k.yaw), cos(yaw - k.yaw)) / dt; k.x = x; k.y = y; k.z = z; k.yaw = yaw;
   if (abs(along) > 25 || abs(vy) > 25) return;
-  if (dead) { s.dead += dt; if (s.laid || abs(vy) < .9 && s.dead > .12) s.laid += dt; to('v', 0, 3); s.beat += dt * (F?.beat ?? 0) * .6 * max(0, 1 - s.dead); return; }
-  s.dead = s.laid = 0; const v0 = s.v; if (horse(type)) to('rush', clamp(along - s.v, -1, 1), 5); to('v', along, 8); to('turn', clamp(by, -4, 4), 6); to('climb', vy, 6); s.gait += dt * (horse(type) ? s.v < -.1 ? s.v / strideOf(type, -s.v) : paces(s.v, s.turn, type === 'bayHorse') : s.v / strideOf(type, abs(s.v)));
+  if (dead) { s.dead += dt; if (s.laid || abs(vy) < .9 && s.dead > (type === 'griffin' && s.air > .5 ? .3 : .12) /* it hangs a moment before it drops */) s.laid += dt; to('v', 0, 3); s.beat += dt * (F?.beat ?? 0) * .6 * max(0, 1 - s.dead); return; }
+  s.dead = s.laid = 0; const v0 = s.v; if (horse(type)) to('rush', clamp(along - s.v, -1, 1), 5); to('v', along, 8); to('turn', clamp(by, -4, 4), 6); to('climb', vy, 6); s.gait += dt * (horse(type) ? s.v < -.1 ? s.v / strideOf(type, -s.v) : paces(s.v, s.turn, type === 'bayHorse') : s.v / strideOf(type, abs(s.v)) + (type === 'griffin' ? treads(s.v, s.turn) : 0));
   if (!F) return;
   if (type === 'wyvern') { const hits = code === ANIM.strike || code === ANIM.sweep, on = dt * HZ / (s.blow === ANIM.sweep ? 96 : 80); if (s.blow && hits && p < (k.p ?? 0)) k.again = true; /* it strikes again before it is done: it hurries to the end of the one and catches up with the other */
     if (s.swung >= 1) { s.blow = s.swung = 0; k.again = false; } if (k.again) s.swung = min(1, s.swung + on * 1.5); else if (s.blow) s.swung = hits && p < .55 && p !== k.p ? min(p, s.swung + on * 1.8) : min(1, s.swung + on); else if (hits && p < .5) { s.blow = code; s.swung = p > .25 ? p : 0; } k.p = hits ? p : 0; to('wary', s.blow ? 1 : 0, s.blow ? 6 : 1.6); }
@@ -93,7 +95,7 @@ export class MountRig {
   /** Where the ground is, in its own height. */
   floor = 0;
   readonly at: T.Vector3[]; readonly q: T.Quaternion[]; readonly scale: number[]; readonly id: Record<string, number> = {};
-  private rest: T.Vector3[]; private len: number[]; private home: T.Quaternion[]; private d: T.Vector3[]; private u: T.Vector3[]; private b: Bones; readonly type: Creature;
+  protected rest: T.Vector3[]; private len: number[]; private home: T.Quaternion[]; private d: T.Vector3[]; private u: T.Vector3[]; private b: Bones; readonly type: Creature;
   readonly root = new T.Vector3(); readonly lie = new T.Quaternion();
   constructor(b: Bones, type: Creature) {
     this.b = b; this.type = type; const n = b.joints.length, v = (a: number[], i: number) => new T.Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]); b.joints.forEach((j, i) => { this.id[j] = i; });
