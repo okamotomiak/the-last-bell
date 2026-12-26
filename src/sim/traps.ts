@@ -48,6 +48,7 @@ export class Traps {
       const b = sim.make(p.id, null, 'trap', d, [p.x, p.y, p.z], q, false, { type: p.kind, side: 'home', mode: 'kinematic', shape, cord });
       // Nobody trips over sand, and nobody walks round it.
       if (p.kind === 'sand') { b.wear = trapDepletion(p) / 2; this.sand.lay(b, rot(q, [0, 0, 1])); return; }
+      if (p.kind === 'moat') { b.wear = trapDepletion(p) / 2; sim.moats.lay(b); return; }
       if (sim.s.id === 'survival') b.aux = trapDepletion(p);
       if (p.kind === 'logroll' && !p.mounted) this.lines++;
       this.traps.set(p.id, { b, q, front: rot(q, [0, 0, 1]), ground: p.y - d[1] / 2, seen: b.aux > 0, until: 0, crossed: new Set() });
@@ -78,7 +79,7 @@ export class Traps {
     }
   }
   lift(id: string) {
-    this.sand.lift(id);
+    this.sand.lift(id); this.sim.moats.lift(id);
     const t = this.traps.get(id);
     if (!t) return;
     this.clear(t);
@@ -400,7 +401,8 @@ export class Traps {
 
   /** Preserve a half-filled pit and charge even if oil is still burning at victory. */
   repairWear(id: string) {
-    if (this.sand.wear(id) !== undefined) return this.sand.wear(id)!;
+    const worn = this.sand.wear(id) ?? this.sim.moats.wear(id);
+    if (worn !== undefined) return worn;
     const t = this.traps.get(id);
     if (!t) return 0;
     if (t.b.type === 'oil' && t.until) return 0.5;
@@ -410,7 +412,7 @@ export class Traps {
 
   /** A trap still set at the end of a wave is kept. */
   survives(id: string) {
-    if (this.sand.wear(id) !== undefined) return true;
+    if ((this.sand.wear(id) ?? this.sim.moats.wear(id)) !== undefined) return true;
     const t = this.traps.get(id);
     return !!t && (t.b.type === 'caltrops' ? t.b.aux < 0.5 : !t.b.aux && !t.until);
   }

@@ -700,7 +700,8 @@ export class Units {
       u.yaw += clamp(turn, -.085, .085);
       sp *= Math.max(0, Math.cos(turn));
     }
-    let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (vast(u) ? 4 * u.mass : mountish ? 9 * u.mass : u.type === 'zombear' ? 3500 : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
+    let gx = wx * sp + ax, gz = wz * sp + az; if (S.moats.any && feet < 0.6 && u.mem.job !== 'wade') [gx, gz] = S.moats.shy(p.x, p.z, gx, gz);
+    let ix = (gx - lv.x) * u.mass * 0.35, iz = (gz - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (vast(u) ? 4 * u.mass : mountish ? 9 * u.mass : u.type === 'zombear' ? 3500 : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
     const facingPrey = (u.b.animal === 'bear' || u.type === 'zombear') && (u.state === 'fight' || S.tick < Number(u.mem.rest));
@@ -981,7 +982,7 @@ export class Units {
   /** How hard a fright hits. A captain close by halves it. */
   private calm(u: Person) { const t = this.sim.tick; return (t - ((u.mem.led as number) ?? -999) < 60 ? 0.5 : 1) * (t - ((u.mem.big as number) ?? -999) < 60 ? 0.6 : 1)
     * (1 - 0.05 * Math.min(4, Math.max(0, ((u.mem.crowd as number) ?? 0) - 4))); } /* numbers give courage: from the fifth friend within 5 m, up to 20% less */
-  drown(b: Body) { const u = this.byBody.get(b); if (!u || u.state === 'down' || u.type === 'zombear') return; this.sim.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u)); const by = u.mem.flung ? u.mem.swept as string | undefined : undefined; this.hurt(u, 99, by ?? 'water', by ? `Swept into the water by ${label(by)}` : 'Fell into the moat'); }
+  drown(b: Body) { const u = this.byBody.get(b); if (!u || u.state === 'down' || u.type === 'zombear') return; this.sim.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u)); const by = u.mem.flung ? u.mem.swept as string | undefined : undefined; this.hurt(u, 99, by ?? 'water', by ? `Swept into the water by ${label(by)}` : 'Fell into the moat'); this.sim.moats.drowned(u); }
   /** Adds to someone's fright and keeps count of what caused it. What has worn off since counts for less. */
   fright(u: Person, amount: number, why: Fear) {
     if (u.mem.hidden && u.side === 'raid') return; // down in a hole he sees and hears nothing of it

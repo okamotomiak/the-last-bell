@@ -11,7 +11,7 @@ import { RISE } from '../../sim/bastion-plan.ts';
 import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
-import { isStairs, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
+import { isStairs, MOAT, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { LASTS, NEAR, REST } from '../../sim/wind.ts';
@@ -225,7 +225,7 @@ piece('gates', 'gate', [['Opens in', '2.2 s']], {
 piece('gates', 'bridge', [['Moves in', '2.8 s']], {
   what: 'A deck across a moat that you can lift. It starts raised.',
   how: ['Lowered, it is the easy way over, and raiders will take it. Raised, it leaves them at the water’s edge.', 'Lift it while they are on it and they go in. Nobody in this yard can swim in armour, only the zombie bear can swim at all. In the demo a footman finds that out.'],
-  steps: ['You need a yard with a moat.', 'Pick Drawbridge and point at your own bank. The hinge goes on your side, the free end over the water. Turn it [with {turn}|] if it faces the wrong way.', 'During the siege use Open gates [({order5})|] to lower it, and again to raise it.'],
+  steps: ['You need water: a yard with a moat, or a Moat you dug yourself, one row wide.', 'Pick Drawbridge and point at your own bank. The hinge goes on your side, the free end over the water. Turn it [with {turn}|] if it faces the wrong way.', 'During the siege use Open gates [({order5})|] to lower it, and again to raise it.'],
   good: ['Sallies across the moat', 'Luring raiders to one spot, then lifting it', 'Keeping rams and towers away from the wall'],
   bad: ['Ladder carriers, who lay a ladder over a narrow moat', 'Axemen and fire, once they reach it'], also: ['gate', 'ladder', 'guard'],
   know: { text: 'At Caerlaverock Castle in Scotland the oak from the moat bridges survived because it stayed wet. Its tree rings told historians when the castle was built, around 1270, and dated an older castle nearby.', source: 'Dendrochronicle', url: 'https://dendrochronicle.co.uk/castle-wood-at-caerlaverock/' },
@@ -378,6 +378,15 @@ piece('traps', 'pit', [['Wound', 'Out of the fight'], ['Holds', '2 raiders']], {
   bad: ['Open ground, where they walk round it', 'A crowd. Only two fit'],
   uses: { label: 'Holds 2', note: 'It swallows two raiders. In Survival, pay 4 credits per occupied space to clear it.', own: unlit, safe: true }, also: ['caltrops', 'snare', 'captain'],
   know: { text: 'Beside the Roman fort at Rough Castle in Scotland you can still see rows of pits dug as traps. Each hid a sharpened stake under brushwood. Soldiers called them lilies, for their shape.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/antonine-wall-rough-castle/history-and-stories/' },
+});
+piece('traps', 'moat', [['Depth', m(MOAT.depth)], ['Takes', `${trapCapacity('moat')} bundles to fill`]], {
+  what: 'A square of deep water, two metres across. Sections side by side join up into one moat.',
+  how: ['Nobody can wade it or swim it in armour, and nobody digs a tunnel under it. Rams and towers stop at the bank.', `Raiders without a ladder fetch bundles of brushwood from the back of the field and throw them in. ${trapCapacity('moat')} bundles fill one section, and that section is a crossing from then on.`, 'While they fill it, shield bearers stand in front of them, and rams and towers wait for a way wide enough. Zombies fetch nothing. They walk in, and their bodies fill it.', 'All of them have to cross where it is filled, in a narrow line. That is the place to aim at.'],
+  steps: ['Pick Moat and point at level ground inside the build area. Drag to dig a row, or a wider block.', 'Dig right up to the rock or the edge on both sides. They walk round any gap.', 'Put archers where they can see the bank.', 'To get your own people over, lay a Drawbridge across it.'],
+  good: ['Rams and siege towers', 'Sappers', 'Holding a crowd in front of your archers', 'Two rows, too wide for a ladder'],
+  bad: ['Ladder carriers, who lay a ladder over a single row', 'Brushwood, when nobody shoots at those who bring it', 'Anything that flies', 'Zombie bears, which swim'],
+  uses: { label: `Takes ${trapCapacity('moat')} bundles`, note: 'What was thrown in stays there. Between waves in Survival, and at any time in The Long Siege, you can dig it out for up to half the price.', own: 'Your own people drown in it too, if they fall in.', safe: false }, also: ['bridge', 'ladderman', 'archer'],
+  know: { text: 'At the siege of Jerusalem in 1099 heralds offered a silver penny to anyone who threw three large stones into the ditch, so that a siege tower could be rolled up to the wall.', source: 'HistoryNet, First Crusade: Siege of Jerusalem', url: 'https://www.historynet.com/first-crusade-siege-of-jerusalem.htm' },
 });
 piece('traps', 'snare', [['Wound', 'None'], ['Holds for', '8 s']], {
   what: 'A loop of rope on the ground that closes round one ankle.',

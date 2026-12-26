@@ -40,7 +40,7 @@ export const houseRoom = (site: Site, lofts: boolean) =>
   BASE.house + (site.expanded ? HOUSE_UPGRADE.places : 0) + (lofts ? 1 : 0);
 export const PRICE: Record<Kind | UnitKind, Price> = {
   post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), merlon: wood(3), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18), steps: wood(5), stairs: wood(9),
-  ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, volley: { wood: 44, stone: 20 }, rocks: { stone: 16 }, caltrops: { stone: 10 }, pit: wood(12), snare: wood(6), oil: { wood: 6, food: 16 }, logroll: wood(40), sand: { stone: 2 },
+  ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, volley: { wood: 44, stone: 20 }, rocks: { stone: 16 }, caltrops: { stone: 10 }, pit: wood(12), snare: wood(6), oil: { wood: 6, food: 16 }, logroll: wood(40), sand: { stone: 2 }, moat: { wood: 8, food: 4 },
   house: wood(22), lumber: wood(16), quarry: wood(22), farm: wood(16), store: { wood: 30, stone: 10 }, pile: wood(10), study: wood(26), barracks: wood(20), healer: { wood: 24, stone: 14 },
   archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, pikeman: { food: 20, wood: 14 }, griffinKnight: { food: 70, stone: 24 }, villager: {},
 };
@@ -56,6 +56,7 @@ export const IDEAS: Idea[] = [
   { id: 'great', name: 'Great stones', branch: 'Walls', needs: ['mortar'], price: { stone: 90, food: 30 }, secs: 50, gives: ['block'], line: 'Blocks of more than a tonne, for walls that meet trebuchets.' },
   { id: 'spikes', name: 'Spikes and snares', branch: 'Traps', needs: [], price: { wood: 15, stone: 15 }, secs: 20, gives: ['caltrops', 'snare'], line: 'Cheap ways to slow a rush or hold one raider fast.' },
   { id: 'pits', name: 'Covered pits', branch: 'Traps', needs: ['spikes'], price: wood(45), secs: 30, gives: ['pit'], line: 'Swallow whoever steps on them.' },
+  { id: 'moats', name: 'Moats', branch: 'Traps', needs: ['pits'], price: { wood: 40, food: 30 }, secs: 35, gives: ['moat'], line: 'Deep water in front of the wall. Raiders must bridge it or fill it.' },
   { id: 'oil', name: 'Oil and fire', branch: 'Traps', needs: ['pits'], price: { wood: 30, food: 50 }, secs: 40, gives: ['oil'], line: 'Oil for the ground, and fire arrows to light it.' },
   { id: 'logs', name: 'Log rolls', branch: 'Traps', needs: ['pits'], price: wood(90), secs: 45, gives: ['logroll'], line: 'Roll logs, or hang a swinging load between trees or posts.' },
   { id: 'rocks', name: 'Rock piles', branch: 'Engines', needs: [], price: { stone: 30 }, secs: 20, gives: ['rocks'], line: 'Guards tip rocks on whoever stands below.' },

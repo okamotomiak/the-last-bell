@@ -378,7 +378,7 @@ export class Realm {
     if(original?.cut) return b.wear > .02 ? times(materialPrice(original),b.wear*.6) : {};
     return PRICE[k] && b.wear > 0.02 ? times(PRICE[k], b.wear * 0.6 * (k === 'post' ? postShare(b.dims[1]) : 1)) : {}; }
   private mend(id: string | null) {
-    const S = this.sim, list = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind !== 'unit' && b.kind !== 'ladder' && (b.kind !== 'trap' || b.type === 'sand') && !b.parent && !isWreck(b.id) && !this.s.repairs![b.id] && b.wear > 0.02 && b.fire < 0.05 && (!id || b.id === id)).sort((a, b) => b.wear - a.wear); let n = 0;
+    const S = this.sim, list = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind !== 'unit' && b.kind !== 'ladder' && (b.kind !== 'trap' || b.type === 'sand' || b.type === 'moat') && !b.parent && !isWreck(b.id) && !this.s.repairs![b.id] && b.wear > 0.02 && b.fire < 0.05 && (!id || b.id === id)).sort((a, b) => b.wear - a.wear); let n = 0;
     for (const b of list) { const p = this.costToMend(b); if (short(this.s.stock, p)) { if (!n) this.no(`Not enough ${short(this.s.stock, p)}`); break; } this.pay(p); this.s.repairs![b.id] = b.wear; n++; }
     if (n) { this.dispatch(); S.emit('repair', id ?? 'bell', `${n} repair${n > 1 ? 's' : ''} ordered`, S.pos(list[0])); }
   }
@@ -793,6 +793,7 @@ export class Realm {
       b.wear = Math.max(0, was - amount); paid[b.id] -= amount;
       if (b.kind === 'building') this.stage(b, was);
       if (b.type === 'sand') S.traps.sand.level(b);
+      if (b.type === 'moat') S.moats.level(b);
       const e = S.engines.find(b.id); if (e) { b.hp = 1 - b.wear; e.hp = b.hp * e.maxHp; }
       if (b.wear > 0 && paid[b.id] > 1e-6) return true;
       if (e && b.wear < 0.02) S.engines.mended(b);

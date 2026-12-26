@@ -218,6 +218,8 @@ const THRUSTS = new Set<string | undefined>(['guard', 'zombie']);
 const HANGING = [-.06, 0, -.07, .996, -.48, -.06, 0, .07, .996, -.48], /** and of one who has just got up inside the wall */ STOOD = [.08, .36, -.13, .92, -.61, -.08, -.36, .13, .92, -.61], /** his left with a shield on it */ SHIELDED = [-.01, -.1, .26, .96, -1.65];
 /** Who has something from public/reinforce-kit.glb about them, and whose flame is their own. */
 const CARRIERS = new Set(['sapper', 'stealthGrappler', 'necromancer']), OWN_GLOW = new Set(['sapper', 'powderGoblin']);
+/** Bundles drawn in a section that is filled up, in layers of five. */
+const HEAP = 25, TILT = new THREE.Euler();
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), NEAR = new THREE.Vector3(), FACED = new THREE.Quaternion(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 // A short impulse with a smaller rebound. Always evaluate from replay time.
@@ -266,7 +268,7 @@ export class Painter {
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), bent: new Batch(G.scrapGeo('#3d3935'), { cap: 16 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
-    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), sand: new Batch(G.sandGeo(), { cap: 8 }), sandBags: new Batch(G.sandBagsGeo(), { cap: 8 }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
+    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), sand: new Batch(G.sandGeo(), { cap: 8 }), fascine: new Batch(G.fascineGeo(), { cap: 64 }), causeway: new Batch(G.causewayGeo(), { cap: 16, cast: false }), tread: new Batch(G.treadGeo(), { cap: 16, cast: false }), moatPlan: new Batch(G.moatPlanGeo(), { cap: 16, cast: false }), sandBags: new Batch(G.sandBagsGeo(), { cap: 8 }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
   private bits = new Bits(this.b);
@@ -731,6 +733,7 @@ export class Painter {
       case 'bolt':
         if (s.rec && this.idx && b.parent && this.inLimb(b, s.rec, s.tick)) break; // drawn with the arm it stuck in
         if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);
+        if (b.type === 'fascine') { B.fascine.put(M.compose(P, Q, S.set(d[0], d[1], d[0]))); break; }
         B.bolt.put(M.compose(P, Q, S.set(Math.max(0.035, d[0]), d[1], Math.max(0.035, d[0])))); break;
       case 'bell': {
         const east = b.id==='east-bell';
@@ -959,6 +962,18 @@ export class Painter {
     const p = this.map.get(b.id), h = SPEC.bridge.size[2] / 2; if (p) { Q.setFromAxisAngle(UP, (p.yaw * Math.PI) / 180); V.set(0, 0, -h).applyQuaternion(Q); V.x += p.x; V.y += p.y; V.z += p.z; } else { V.set(0, 0, -h).applyMatrix4(M); Q.copy(IDQ); }
     const keep = pen.wear; pen.wear = 0; this.b.bridgeFrame.put(M2.compose(V, Q, S.set(1, 1, 1))); for (const x of [-1, 1]) { P.set(x * 1.12, 0.16, 1.38).applyMatrix4(M); V.set(x * 1.22, 2.6, -0.02).applyMatrix4(M2); this.chain(P, V, x * .1 * sway); } pen.wear = keep;
   }
+  /** The water itself belongs to the ground, see World.dig. This is what the raiders have thrown into it. */
+  private moat(at: THREE.Matrix4, filled: number) {
+    const B = this.b; if (pen.ghost || pen.sel) B.moatPlan.put(at); if (filled <= 0) return;
+    if (filled >= 1) B.causeway.put(at);
+    if (this.s.rec && !this.idx?.slot.has('fascine-1') && this.s.rec.events.some(e => e.type === 'splash')) return; // the dead filled it, and they are drawn already
+    for (let i = 0, n = Math.round(Math.min(1, filled) * HEAP); i < n; i++) {
+      const layer = Math.floor(i / 5), across = layer % 2 === 0, off = ((i % 5) - 2) * 0.38 + (hash(i, 3) - 0.5) * 0.1, y = -1.28 + layer * 0.27, slip = (hash(i, 5) - 0.5) * 0.14, long = 1.62 + hash(i, 6) * 0.22;
+      q2.setFromEuler(TILT.set((hash(i, 7) - 0.5) * 0.1 + Math.PI / 2, 0, (across ? Math.PI / 2 : 0) + (hash(i, 8) - 0.5) * 0.16)); V.set(across ? slip : off, y, across ? off : slip);
+      B.fascine.put(M3.multiplyMatrices(at, M2.compose(V, q2, S.set(0.19, long, 0.19))));
+    }
+    if (filled >= 1) B.tread.put(at);
+  }
   private trap(b: BodyMeta, aux: number, lit: number, seed: number, pull: number) {
     const B = this.b, d = b.dims, up = b.type === 'caltrops' ? aux >= 1 : aux % 2 > 0.5; V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); pen.wear = 0;
     const trigger = this.idx?.impact(b.id, this.s.tick);
@@ -985,6 +1000,7 @@ export class Painter {
       } else if (this.fitted.has('noose')) { B.snarePost.put(M); B.noose.put(M); }
       else B.snare.put(M);
     }
+    else if (b.type === 'moat') this.moat(M, aux);
     else if (b.type === 'sand') { B.sandBags.put(M); B.sand.put(M2.copy(M).scale(S.set(1, 1 - 0.65 * Math.min(1, aux), 1))); }
     else if (b.type === 'oil') { pen.tint(up && !lit ? BURNT : OIL); (b.id.startsWith('slick-') ? B.spill : B.oil).put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.36, (seed + i * 0.13) % 1); } }
     else {

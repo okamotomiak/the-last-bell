@@ -29,11 +29,12 @@ import { HOT } from './fire.ts';
 import { GOODS } from './village.ts';
 import { Clearing } from './clearing.ts';
 import { Widening } from './widening.ts';
+import { Filling } from './filling.ts';
 
 /** A walking cell is worth about this many seconds. Turns times into path costs and back. */
 export const PACE = CELL / 2.2;
 const WALL_GAP = 3.3, TILE = 1, RANGE = 25, /** square metres a raider wants between two walls */ EACH = 0.8, KEEP = 2.5, SHY = 3.5;
-export type PlanKind = 'open' | 'chop' | 'clear' | 'ladder' | 'engine' | 'none';
+export type PlanKind = 'open' | 'chop' | 'clear' | 'fill' | 'ladder' | 'engine' | 'none';
 /** The breach everyone works towards. x, z is the raiders' side of it. */
 export interface Plan { kind: PlanKind; x: number; z: number; id: string | null; eta: number; why: string }
 interface Stone { id: string; /** where it lands, and where it first comes down to head height */ x: number; z: number; x0: number; z0: number; eta: number; dx: number; dz: number; /** rolling, or thrown by the raiders themselves, whose crew calls out */ roll: boolean; own: boolean }
@@ -53,15 +54,15 @@ export class War {
   sight: Uint32Array; eyes: Person[] = []; stones: Stone[] = []; /** Flames, looked up a few times a second. */ private flames: { p: V3; r: number; heat: number }[] = []; /** Where stones came down lately. More may follow. */ private hits = new Map<string, { x: number; z: number; at: number }>();
   private tile: Int32Array; private tw: number; private td: number; private cursor = 0; private lanes = new Map<string, Seen>(); private seenNav = -1; private seenLinks = ''; private planAt = -999; private places = new Map<number, { at: number; list: Place[] }>();
   /** Cells in each piece of connected ground, and the raiders on it this tick. */ private size: number[] = []; private held = new Map<number, number>(); private tick = -1;
-  home = 1; private said = -9999; private saidKind = ''; private probed = 0; private crowd = 0; private hot: Float32Array; clearing: Clearing; widening: Widening;
+  home = 1; private said = -9999; private saidKind = ''; private probed = 0; private crowd = 0; private hot: Float32Array; clearing: Clearing; widening: Widening; filling: Filling;
   /** Places this raid refuses to go back to. */ graves: { x: number; z: number }[] = []; private refused = -1; private barred = false;
   constructor(sim: Simulation, us: Units) {
-    const n = sim.nav; this.sim = sim; this.us = us; if (sim.s.refused?.length) { this.graves = sim.s.refused; this.refused = 0; } this.clearing = new Clearing(us, this); this.widening = new Widening(us, this); this.open = [0, 1, 2, 3].map(() => new Uint8Array(n.n * 2)); this.comp = new Int32Array(n.n * 2); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
+    const n = sim.nav; this.sim = sim; this.us = us; if (sim.s.refused?.length) { this.graves = sim.s.refused; this.refused = 0; } this.clearing = new Clearing(us, this); this.widening = new Widening(us, this); this.filling = new Filling(us, this); this.open = [0, 1, 2, 3].map(() => new Uint8Array(n.n * 2)); this.comp = new Int32Array(n.n * 2); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
     this.tw = Math.ceil((n.w * CELL) / TILE); this.td = Math.ceil((n.d * CELL) / TILE); this.sight = new Uint32Array(this.tw * this.td); this.tile = new Int32Array(n.n);
     for (let c = 0; c < n.n; c++) this.tile[c] = Math.floor((((c / n.w) | 0) * CELL) / TILE) * this.tw + Math.floor(((c % n.w) * CELL) / TILE);
   }
   before() {
-    const S = this.sim, t = S.tick, links = S.nav.links.map(l => l.id).join(); this.clearing.before(); this.widening.before(); if (S.s.feint && t === tickOf(S.s.feint.t)) this.feint(S.s.feint.side);
+    const S = this.sim, t = S.tick, links = S.nav.links.map(l => l.id).join(); this.clearing.before(); this.widening.before(); this.filling.before(); if (S.s.feint && t === tickOf(S.s.feint.t)) this.feint(S.s.feint.side);
     if (S.navChangedAt !== this.seenNav || links !== this.seenLinks) { const fresh = this.seenNav < 0; this.seenNav = S.navChangedAt; this.seenLinks = links; this.survey(); if (!fresh) this.planAt = Math.min(this.planAt, t - (this.captain() ? 160 : 130)); }
     if (t % 6 === 0) for (const l of S.nav.links) l.queue = this.us.list.filter(u => u.side === 'raid' && able(u) && !u.climb && (u.mem.turn === l.id || ((u.mem.job === 'go' || u.mem.job === 'step') && u.via === l.id))).length;
     if (t % 4 === 0) this.watchStones(); this.look(40); if (t % 15 === 1) this.fear(); if (t % 20 === 7) this.steady();
@@ -156,7 +157,7 @@ export class War {
     for (const k of S.traps.known()) n.splash(hot, k.x, k.z, k.r, k.cost);
     for (const b of S.bodies) {
       if (b.gone || b.frame || b.held) continue;
-      if (b.type === 'sand') continue; // soft ground is no danger to anyone
+      if (b.type === 'sand' || b.type === 'moat') continue; // soft ground is no danger to anyone
       if (b.kind === 'trap') { const p = b.rb.translation(); n.splash(H, p.x, p.z, Math.max(b.dims[0], b.dims[2]) / 2 + 0.3, 12); continue; }
       if (!b.shifted || !isPiece(b) || b.rb.isSleeping() || this.clearing.has(b)) continue; const p = b.rb.translation(); if (p.y < 0.7) continue;
       const up = rot(S.rotation(b), [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2], q = b.rb.linvel(); if (tilt > 0.985 && Math.hypot(q.x, q.y, q.z) < 0.5) continue;
@@ -189,7 +190,7 @@ export class War {
     if (out.some(u => u.type === 'mason' || u.type === 'axeman' || u.type === 'orc' || hulk(u.type))) {
       const r = n.path(who.x, who.z, B[0], B[2], 1.05, out.every(u => hulk(u.type)) ? 2 : 1, 7, { shun: true, through: this.toll(out.find(u => hulk(u.type)) ?? null) }); if (r.ok && r.breach.length) { const i = r.cells.findIndex(c => n.blocked[out.every(u => hulk(u.type)) ? 2 : 1][c]), c = r.cells[Math.max(0, i - 1)]; ways.push({ kind: 'chop', x: n.x(c), z: n.z(c), id: r.breach[0], eta: r.cost * PACE, why: label(r.breach[0]) }); }
     }
-    const l = this.us.ladders.outlook(), rubble = this.clearing.outlook(who); if (l) ways.push(l); if (rubble) ways.push(rubble);
+    const l = this.us.ladders.outlook(), rubble = this.clearing.outlook(who), moat = this.filling.outlook(who); if (moat) ways.push(moat); if (l) ways.push(l); if (rubble) ways.push(rubble);
     for (const e of S.engines.list) { if (!e.alive || e.side !== 'raid' || S.engines.throwing.spent(e)) continue; const p = this.front(e); if (p) ways.push({ kind: 'engine', x: p[0], z: p[2], id: e.id, eta: (e.type === 'ram' ? 18 : 28) + (e.crew.length ? 0 : 20), why: label(e.id) }); }
     if (ways.length) { const same = ways.find(w => w.kind === was.kind && w.id === was.id); if (same) same.eta *= 0.75; this.plan = ways.reduce((a, b) => (b.eta < a.eta ? b : a)); }
     else { const r = n.path(who.x, who.z, B[0], B[2], 1.05, 1, 7, { fear: 0, shun: true }), c = r.cells[r.cells.length - 1] ?? n.cell(who.x, who.z); this.plan = { kind: 'none', x: n.x(c), z: n.z(c), id: null, eta: 99, why: '' }; }
@@ -231,10 +232,10 @@ export class War {
     if (!best) { if (bad) { const c = this.refuge(u); if (c >= 0) this.us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.3, why: 'Keeping clear' }, { fear: 1 }); this.job(u, 'muster', 'muster', why || 'Keeping clear of danger'); } return; }
     if (!bad) { const here = list.find(q => q.c === c0) ?? null; if (here && score(here) < bs + 1.6) return; }
     const reason = why || this.because(best, p); u.mem.plan = why ? '' : key; this.us.go(u, { x: best.x, z: best.z, r: 0.25, why: reason }, {}); this.job(u, 'muster', 'muster', reason);
-    if (t - this.said > 600 && this.plan.kind === p.kind && this.saidKind !== p.kind && t > SETTLE) { this.said = t; this.saidKind = p.kind; S.emit('muster', u.id, p.kind === 'none' ? 'Raiders find no way in and keep their distance' : `Raiders gather near ${p.why || 'the wall'}`, [best.x, 0, best.z], { other: p.id ?? undefined, inferred: p.kind === 'chop' ? 'Axes are opening a way' : p.kind === 'clear' ? 'They are clearing the rubble' : p.kind === 'ladder' ? 'A ladder is on its way' : p.kind === 'engine' ? 'Their engines are opening a way' : 'Nothing they have can open this wall' }); }
+    if (t - this.said > 600 && this.plan.kind === p.kind && this.saidKind !== p.kind && t > SETTLE) { this.said = t; this.saidKind = p.kind; S.emit('muster', u.id, p.kind === 'none' ? 'Raiders find no way in and keep their distance' : `Raiders gather near ${p.why || 'the wall'}`, [best.x, 0, best.z], { other: p.id ?? undefined, inferred: p.kind === 'chop' ? 'Axes are opening a way' : p.kind === 'clear' ? 'They are clearing the rubble' : p.kind === 'fill' ? 'They are filling the moat' : p.kind === 'ladder' ? 'A ladder is on its way' : p.kind === 'engine' ? 'Their engines are opening a way' : 'Nothing they have can open this wall' }); }
   }
   private because(q: Place, p: Plan) {
-    const S = this.sim, head = p.kind === 'chop' ? `Waiting for the axes to open ${p.why}` : p.kind === 'clear' ? `Waiting for ${p.why} to be cleared away` : p.kind === 'ladder' ? `Waiting for ${p.why} to go up` : p.kind === 'engine' ? `Waiting for ${p.why} to open the wall` : 'No way in yet, keeping back';
+    const S = this.sim, head = p.kind === 'chop' ? `Waiting for the axes to open ${p.why}` : p.kind === 'clear' ? `Waiting for ${p.why} to be cleared away` : p.kind === 'fill' ? `Waiting for ${p.why} to be filled up` : p.kind === 'ladder' ? `Waiting for ${p.why} to go up` : p.kind === 'engine' ? `Waiting for ${p.why} to open the wall` : 'No way in yet, keeping back';
     const lane = [...this.lanes.values()].find(m => m.l.side === 'raid' && Math.hypot(m.l.to[0] - q.x, m.l.to[2] - q.z) < 8); let cover = '';
     if (this.eyes.length && !q.seen) { const e = this.eyes.reduce((a, b) => (Math.hypot(a.x - q.x, a.z - q.z) < Math.hypot(b.x - q.x, b.z - q.z) ? a : b)), o: V3 = [q.x, 1.2, q.z], f = this.us.eye(e), d: V3 = [f[0] - o[0], f[1] - o[1], f[2] - o[2]], L = Math.hypot(...d), h = S.w.castRay(new S.R.Ray(v(o), v([d[0] / L, d[1] / L, d[2] / L])), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !b || (b.kind !== 'unit' && b.kind !== 'ladder' && b.kind !== 'trap'); }); if (h) { const b = S.bodyOf(h.collider); cover = `, behind ${b ? label(b.id) : 'the rocks'}`; } }
     return head + (cover || (lane ? `, out of ${label(lane.l.id)}'s line` : ''));
@@ -339,12 +340,13 @@ function think(us: Units, W: War, u: Person) {
   if (melee(us, W, u)) return; if (u.mem.job === 'fight') { u.mem.job = ''; u.face = null; }
   if (u.mem.load) return flee(us, W, u); if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
   if ((S.tick + u.i) % 30 === 0 && (u.type === 'footman' || u.type === 'crew')) { const e = S.engines.ablaze([u.x, u.y, u.z], 8); if (e) return W.join(u, e); }
-  const open = W.reach(u); if (W.widening.wedged(u)) return; if (W.clearing.busy(u)) return; if (us.ladders.think(u, open)) return;
+  const open = W.reach(u); if (W.widening.wedged(u)) return; if (W.clearing.busy(u) || W.filling.busy(u)) return; if (us.ladders.think(u, open)) return;
   if (S.s.posts && undermine(us, W, u)) return;
   if (u.type === 'zombie') {
     if (us.horde?.gather(u)) return;
     if (us.horde?.batter(u)) return;
     if (open) return advance(us, W, u);
+    if (W.filling.wadeIn(u)) return;
     W.muster(u, 'Pressing against the walls');
     return;
   }
@@ -361,6 +363,7 @@ function think(us: Units, W: War, u: Person) {
   if (open) return advance(us, W, u);
   if ((u.type === 'mason' || u.type === 'axeman' || u.type === 'sapper' || u.type === 'orc' || u.type === 'troll' || u.type === 'siegeGiant' || u.type === 'torch') && chop(us, W, u)) return;
   if (stepIn(us, W, u)) return;
+  if (W.filling.think(u)) return;
   if (u.type === 'shield' && screen(us, W, u)) return;
   if (u.type === 'shield' && W.clearing.think(u)) return;
   if (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') { if ((S.tick + u.i) % 30 === 0 || u.mem.job === '') { const e = S.engines.vacancy('raid', [u.x, u.y, u.z], 14); if (e && e.b.fire < 0.5) return W.join(u, e); } }
@@ -493,7 +496,7 @@ function chop(us: Units, W: War, u: Person): boolean {
 function screen(us: Units, W: War, u: Person): boolean {
   const S = us.sim, n = S.nav; if (!W.eyes.length) return false; const comp = W.at(u); let best: Person | null = null, bs = 1e9;
   // not one already walking in through a gap: the bearer would stand in it
-  for (const o of us.list) { if (o === u || o.side !== 'raid' || !able(o) || o.type === 'shield' || o.state === 'retreat' || o.mem.job === 'go') continue; const c = n.cell(o.x, o.z); if (c < 0 || W.comp[c] !== comp || !W.seen(c)) continue; if (us.list.some(k => k !== u && k.type === 'shield' && k.mem.ward === o.id && k.mem.job === 'screen')) continue; const s = Math.hypot(o.x - u.x, o.z - u.z) - (o.mem.job === 'chop' ? 6 : o.mem.job === 'ladder' || o.engine ? 5 : o.type === 'bowman' || o.type === 'captain' ? 3 : 0) - (u.mem.ward === o.id ? 2 : 0); if (s < bs) { bs = s; best = o; } }
+  for (const o of us.list) { if (o === u || o.side !== 'raid' || !able(o) || o.type === 'shield' || o.state === 'retreat' || o.mem.job === 'go') continue; const c = n.cell(o.x, o.z); if (c < 0 || W.comp[c] !== comp || !W.seen(c)) continue; if (us.list.some(k => k !== u && k.type === 'shield' && k.mem.ward === o.id && k.mem.job === 'screen')) continue; const s = Math.hypot(o.x - u.x, o.z - u.z) - (o.mem.job === 'chop' || o.mem.job === 'fill' ? 6 : o.mem.job === 'ladder' || o.engine ? 5 : o.type === 'bowman' || o.type === 'captain' ? 3 : 0) - (u.mem.ward === o.id ? 2 : 0); if (s < bs) { bs = s; best = o; } }
   if (!best || bs > 12) return false; const o = best, c = n.cell(o.x, o.z), k = W.eyes.findIndex((_, i) => W.tileSeenBy(c, i)), e = W.eyes[Math.max(0, k)], d = Math.hypot(e.x - o.x, e.z - o.z) || 1, ok = (x: number, z: number) => { const q = n.cell(x, z); return q >= 0 && !n.blocked[u.size][q] && W.risk(x, z) <= 1; };
   // ahead of where they are going, else as close in front as the ground allows; not tucked in at a post being chopped, which is the gap
   const spot = (o.mem.job === 'chop' ? [[0, 0.95], [0, 0.6]] : [[1.5, 0.95], [0, 0.95], [0, 0.6], [0, 0.35]]).map(([t, r]) => [o.x + o.vx * t + ((e.x - o.x) / d) * r, o.z + o.vz * t + ((e.z - o.z) / d) * r]).find(([x, z]) => ok(x, z)); if (!spot) return false; const [x, z] = spot;
@@ -592,6 +595,7 @@ function act(us: Units, W: War, u: Person) {
       if (S.damage(b, force * bare / chopTime(b, 0) * S.T.chopRate, u.id, big ? 'Smashed' : 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
     }); // low on a standing post, high on a hanging one
   } else if (j === 'clear') W.clearing.act(u);
+  else if (j === 'fill') W.filling.act(u);
   else if (j === 'pull') {
     const b = S.body(u.mem.piece as string); if (!b || b.gone) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.2) return;
     us.root(u); u.face = q; us.note(u, 'breach', `Pulling at ${label(b.id)}`);

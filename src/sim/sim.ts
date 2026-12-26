@@ -17,7 +17,7 @@ import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, dugOf, waterOf, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rect, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v, len } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
@@ -33,6 +33,7 @@ import {Mechanisms} from './mechanisms.ts';
 import {weightOfGear,triggers,movingGear,liquid,ring} from './fittings.ts';
 import { Rigging } from './rigging.ts';
 import { Traps } from './traps.ts';
+import { Moats } from './moat.ts';
 import { Fire } from './fire.ts';
 import { Shots } from './shots.ts';
 import type { Mood, Wind, Wound } from './wounds.ts';
@@ -107,7 +108,7 @@ export class Simulation {
   machines:Mechanisms;
   /** Something here has spikes on it. */
   private spiked = false;
-  units: Units; engines: Engines; traps: Traps; rigging: Rigging; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
+  units: Units; engines: Engines; traps: Traps; rigging: Rigging; moats: Moats; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
   /** Standing orders, changed only through command(). */
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false };
   private script: { tick: number; cmd: Command }[]; private movers: Mover[] = [];
@@ -120,22 +121,15 @@ export class Simulation {
   constructor(R: typeof RAPIER, bp: Blueprint, s: Scenario, opt: SimOptions = {}) {
     if (s.supply) this.supply = structuredClone(s.supply);
     if (s.id === 'long' || s.id === 'survival') this.study = observe();
-    this.R = R; this.s = s.village ? { ...s, groups: [], engines: [] } : s; this.bp = s.village ? structuredClone(bp) : bp; this.T = { ...TUNE, ...(s.village ? { capture: HOLD } : {}), ...opt.tune }; this.weather = s.village ? structuredClone(s.weather ?? CALM) : s.weather ?? CALM; this.script = opt.script ?? [];
+    const dug = dugOf(bp.pieces); if (dug.length || s.village) s = { ...s, moats: waterOf(s, bp.pieces) }; if (!s.moats?.length) s = { ...s, moats: undefined };
+    this.R = R; this.moats = new Moats(this); this.s = s.village ? { ...s, groups: [], engines: [] } : s; this.bp = s.village ? structuredClone(bp) : bp; this.T = { ...TUNE, ...(s.village ? { capture: HOLD } : {}), ...opt.tune }; this.weather = s.village ? structuredClone(s.weather ?? CALM) : s.weather ?? CALM; this.script = opt.script ?? [];
     this.machines=new Mechanisms(this);
     this.w = new R.World({ x: 0, y: -this.T.gravity, z: 0 }); this.w.timestep = 1 / HZ; this.eq = new R.EventQueue(true);
     this.ground = this.w.createRigidBody(R.RigidBodyDesc.fixed());
     const rock = this.w.createRigidBody(R.RigidBodyDesc.fixed()), fr = this.grip(0.8);
     const fixed = (c: V3, h: V3, body: RB) => this.w.createCollider(R.ColliderDesc.cuboid(...h).setTranslation(...c).setFriction(fr), body);
     const y = s.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2, hx = (y.x1 - y.x0) / 2, hz = (y.z1 - y.z0) / 2, moats = s.moats ?? [];
-    if (!moats.length) fixed([cx, -0.5, cz + 10], [hx + 12, 0.5, hz + 22], this.ground);
-    else {
-      // ground with holes: cut the slab at every moat edge and leave out the cells inside one
-      const xs = [...new Set([y.x0 - 12, y.x1 + 12, ...moats.flatMap(m => [m.x0, m.x1])])].sort((a, b) => a - b), zs = [...new Set([y.z0 - 12, y.z1 + 32, ...moats.flatMap(m => [m.z0, m.z1])])].sort((a, b) => a - b);
-      for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) {
-        const mx = (xs[i] + xs[i - 1]) / 2, mz = (zs[j] + zs[j - 1]) / 2, w = (xs[i] - xs[i - 1]) / 2, d = (zs[j] - zs[j - 1]) / 2;
-        const hole = moats.some(m => inRect(m, mx, mz)); fixed([mx, hole ? -MOAT.depth - 0.5 : -1, mz], [w, hole ? 0.5 : 1, d], this.ground);
-      }
-    }
+    this.moats.ground(this.cut(moats));
     // Where walls may run into the bank the rock starts behind them. units.ts keeps people inside the yard there.
     const left = Math.min(y.x0, s.build.x0), right = Math.max(y.x1, s.build.x1);
     for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 1]], [[right + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
@@ -190,8 +184,24 @@ export class Simulation {
       this.resumeMotion(this.bp.rigMotion);
       delete this.bp.rigMotion;
     }
-    this.rebuildNav(); if (s.village) { this.realm = new Realm(this, s.village); this.realm.wake(); } this.frame();
+    if (dug.length) this.moats.flow(); this.rebuildNav(); if (s.village) { this.realm = new Realm(this, s.village); this.realm.wake(); } this.frame();
   }
+  /** The ground, and holes in it where there is water. */
+  private cut(moats: readonly Rect[]) {
+    const y = this.s.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2, hx = (y.x1 - y.x0) / 2, hz = (y.z1 - y.z0) / 2, slab = (c: V3, h: V3) => this.earth(this.R.ColliderDesc.cuboid(...h).setTranslation(...c).setFriction(this.grip(0.8)));
+    if (!moats.length) return [slab([cx, -0.5, cz + 10], [hx + 12, 0.5, hz + 22])];
+    // cut the slab at every moat edge and leave out the cells inside one
+    const out: RAPIER.Collider[] = [], lines = (a: number[]) => [...new Set(a)].sort((p, q) => p - q), xs = lines([y.x0 - 12, y.x1 + 12, ...moats.flatMap(m => [m.x0, m.x1])]), zs = lines([y.z0 - 12, y.z1 + 32, ...moats.flatMap(m => [m.z0, m.z1])]), dug = moats.some(m => 'id' in m);
+    const hole = (i: number, j: number) => moats.some(m => inRect(m, (xs[i] + xs[i - 1]) / 2, (zs[j] + zs[j - 1]) / 2));
+    const put = (i0: number, i1: number, j: number, wet: boolean) => out.push(slab([(xs[i1] + xs[i0 - 1]) / 2, wet ? -MOAT.depth - 0.5 : -1, (zs[j] + zs[j - 1]) / 2], [(xs[i1] - xs[i0 - 1]) / 2, wet ? 0.5 : 1, (zs[j] - zs[j - 1]) / 2]));
+    if (!dug) for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) put(i, i, j, hole(i, j));
+    else for (let j = 1; j < zs.length; j++) for (let i = 1; i < xs.length;) { const from = i, wet = hole(i, j); while (i < xs.length && hole(i, j) === wet) i++; put(from, i - 1, j, wet); } // many small sections: one long piece wherever nothing changes
+    return out;
+  }
+  /** Adds to the ground itself. */
+  earth(c: RAPIER.ColliderDesc) { return this.w.createCollider(c, this.ground); }
+  /** Digs or fills in the ground after the moats have changed. */
+  dig() { this.moats.recut(m => this.cut(m)); }
   private blank(): Out { return { bodies: [] as BodyMeta[], frames: [] as Frame[], events: [] as SimEvent[], notes: [] as AgentNote[], aims: [] as AimNote[], shots: [] as Shot[], wounds: [] as Wound[], moods: [] as Mood[], winds: [] as Wind[], commands: [] as { tick: number; cmd: Command }[], built: [] }; }
 
   // ---- shared services for the other modules ----
@@ -515,7 +525,7 @@ export class Simulation {
 
   // ---- building while it runs ----
   /** Puts a piece up in the middle of everything. Only call between physics steps. */
-  raise(p: Piece) { this.bp.pieces = this.bp.pieces.filter(q => q.id !== p.id); this.bp.pieces.push(p); if (animal(p.gear?.kind)) this.units.release(p); else if (isTrap(p.kind)) this.traps.lay(p); else { const b = this.place(p); if (p.sling) suspend(this,p); if (b.kind === 'engine') this.engines.mount(b); } this.forceFrame = true; }
+  raise(p: Piece) { this.bp.pieces = this.bp.pieces.filter(q => q.id !== p.id); this.bp.pieces.push(p); if (animal(p.gear?.kind)) this.units.release(p); else if (isTrap(p.kind)) { this.traps.lay(p); if (p.kind === 'moat') this.moats.opened(); } else { const b = this.place(p); if (p.sling) suspend(this,p); if (b.kind === 'engine') this.engines.mount(b); } this.forceFrame = true; }
   tie(f: Fastening) {
     if (f.cable && this.links.some(l => l.id === f.id)) return;
     const l = this.connect(f);
@@ -862,7 +872,7 @@ export class Simulation {
     const s = this.s;
     for (const c of this.script) if (c.tick === this.tick) this.command(c.cmd);
     s.impacts.forEach((im, i) => { if (tickOf(im.t - im.flight) === this.tick) this.launch(im, i); });
-    this.realm?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moveGates(); if(this.machines.active)this.machines.before(); this.float();
+    this.realm?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moats.before(); this.moveGates(); if(this.machines.active)this.machines.before(); this.float();
     if(this.fibres.length)this.fibres=this.fibres.filter(f=>bridgeSplit(this,f));
     if (this.cables.size) {
       for(const l of this.links)if(l.cable)flexAnchor(l);
@@ -1373,7 +1383,7 @@ export class Simulation {
         }
         pieces.push({...o,motion,wear:b.wear||undefined});ok.add(b.id);
       }
-      else if (o && (this.s.id === 'survival' || o.kind === 'sand') && trapCapacity(o.kind)) {
+      else if (o && (this.s.id === 'survival' || o.kind === 'sand' || o.kind === 'moat') && trapCapacity(o.kind)) {
         pieces.push({ ...o, wear: this.traps.repairWear(o.id) || undefined });
         ok.add(o.id);
       }
