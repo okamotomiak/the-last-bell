@@ -627,6 +627,11 @@ export function torches(kit, list, tint = '#ff9a3c') {
 }
 export const at = (x, y, z, s = 1, yaw = 0, tilt = 0, sy = s) =>
   new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(tilt, yaw, tilt * 0.6)), new T.Vector3(s, sy, s));
+/** Squeezes the outer fifth of `limit` and all that lies past it into that fifth. */
+const within = (v, limit) => {
+  const over = Math.abs(v) - 0.8 * limit;
+  return over > 0 ? Math.sign(v) * (0.8 * limit + 0.2 * limit * (1 - Math.exp(-over / (0.2 * limit)))) : v;
+};
 /** The scanned crag has a bumpy top, which would grow with its height. Press it nearly flat, once. */
 function flatten(scene) {
   if (scene.userData.flat) return;
@@ -642,6 +647,9 @@ function flatten(scene) {
       v.fromBufferAttribute(p, i).applyMatrix4(c.matrixWorld);
       if (v.y > 0.09) v.y = 0.142 + (v.y - 0.09) * 0.15;
       else if (v.y > 0.06) v.y = lerp(v.y, 0.142, (v.y - 0.06) / 0.03);
+      // crag() draws it 1.22 times as wide as its perch. Pull the spread of the foot back in, or walls built against it vanish into it.
+      v.x = within(v.x, 0.47 / 1.22);
+      v.z = within(v.z, 0.5 / 1.22);
       v.applyMatrix4(back).toArray(q, i * 3);
     }
     c.geometry.setAttribute('position', new T.BufferAttribute(q, 3));

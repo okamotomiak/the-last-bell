@@ -47,6 +47,12 @@ test('shelf interior matches the playable height on every campaign terrain box',
   shelf.material.dispose();
 });
 
+test('a campaign shelf is never drawn wider than the box it stands for', () => {
+  const geo = reliefMesh('slab', false, true), { position: p } = geo.attributes;
+  for (let i = 0; i < p.count; i++) assert.ok(Math.max(Math.abs(p.getX(i)), Math.abs(p.getZ(i))) < 0.5001);
+  geo.dispose();
+});
+
 test('occlusion rotates with a prop, stays local and cannot darken twice on rebuild', () => {
   const field = new GroundContacts(16, 128);
   field.stamp(0, 0, 4, 1, Math.PI / 2);
