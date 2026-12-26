@@ -351,7 +351,7 @@ const unlit = 'Only raiders set it off. Your own people can cross it.';
 piece('traps', 'caltrops', [['Wound', '1 hit, once per raider'], ['Slows to', '40% speed'], ['Wears out after', '5 raiders']], {
   what: 'A scatter of iron spikes. However one falls, a point sticks up.',
   how: ['The first patch a raider steps on hurts his foot and leaves him limping. Every patch slows him to less than half speed while he is on it, but no other patch wounds him again.', 'They seldom kill, however many you lay. They hold people still in front of your archers.'],
-  steps: [lay('Caltrops'), 'Look where the raiders will walk and cover the whole way. They go round if there is room.', 'Put archers where they can see the spot.'],
+  steps: [lay('Caltrops'), 'Look where the raiders will walk and cover the whole way. They go round if there is room.', 'Put archers where they can see the spot.', 'To put spikes on a log, a wall or a deck instead, open the Trap designer, choose Spikes and pick a side of the part. Anyone thrown onto them, or hit with them, is hurt far worse.'],
   good: ['Slowing a rush', 'The ground in front of a gate', 'Making archers count twice'],
   bad: ['Room to walk round, once they have seen it', 'Rams and towers roll straight over'],
   uses: { label: 'Holds 5', note: 'Five raiders use up the spikes. In Survival, unused spikes carry over. Repair replaces missing spikes for up to 5 credits.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],

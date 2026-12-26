@@ -42,6 +42,7 @@ import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
 import { ANIM, QQ, SAMPLE } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
+import { bodySpikes, spikeSpots } from '../../sim/spikes.ts';
 import { sole } from './contact.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
 import { capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, tieKey, type Index, type Recording } from '../recording.ts';
@@ -120,7 +121,7 @@ export function pieceThing(p: Piece, tone = 0): Thing {
   if(p.gear)return {meta:{...meta(p.id,'board',dims,p.kind),fitting:p},pose:at([p.x,p.y,p.z],q),wear:p.wear,tone};
   if (p.cargo) return { meta: { ...meta(p.id, 'stone', dims, p.kind), cargo: p.cargo }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
   if (p.sling?.deadfall === 'grate') return { meta: { ...meta(p.id, 'board', dims, p.kind), grate: true }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
-  return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined, round: p.round, rim: p.rim }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : trapDepletion(p)), wear: p.wear, tone };
+  return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined, round: p.round, rim: p.rim, spikes: bodySpikes(p) }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : trapDepletion(p)), wear: p.wear, tone };
 }
 const tilt = new THREE.Quaternion();
 export const unitThing = (u: Unit, tone = 0): Thing => { const {r,hh} = bodyShape(u.kind); const t = { meta: meta(u.id, 'unit', [r,hh,r], u.kind), pose: at([u.x, u.y + r + hh + .02, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
@@ -128,7 +129,7 @@ export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
   const b = s.bell, log = (id: string, d: V3, p: V3, q: readonly number[]) => ({ meta: meta(id, 'log', d, undefined, 'home', true), pose: at(p, q) });
   return [
     ...bp.pieces.filter(p=>!p.inactive).map(p => pieceThing(p)), ...(bp.units ?? []).map(u => unitThing(u)),
-    ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), wreckPart:r.wreckPart, round:r.round, cut: r.cut }, pose: at(r.p, r.q), wear: r.wear })),
+    ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), wreckPart:r.wreckPart, round:r.round, spikes:r.spikes, cut: r.cut }, pose: at(r.p, r.q), wear: r.wear })),
     ...(s.secret ? [] : s.engines ?? []).map(e => { const d = ENGINE[e.type].dims, a = e.yaw !== undefined ? (e.yaw * Math.PI) / 180 : Math.atan2(b[0] - e.x, b[2] - e.z); return { meta: meta(e.id, 'engine', d, e.type, 'raid'), pose: at([e.x, d[1] / 2, e.z], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]) }; }),
     ...[b, ...(s.watchBell ? [s.watchBell] : [])].flatMap((b, i) => {
       const prefix = i ? 'east-' : '';
@@ -253,7 +254,7 @@ export class Painter {
     brace: new Batch(new THREE.BufferGeometry()), roller: new Batch(new THREE.BufferGeometry()),
     ashlar: new Batch(new THREE.BufferGeometry()), great: new Batch(new THREE.BufferGeometry()),
     west: new Batch(new THREE.BufferGeometry()), east: new Batch(new THREE.BufferGeometry()), lintel: new Batch(new THREE.BufferGeometry()),
-    log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
+    log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), spike: new Batch(G.spikeGeo(), { cap: 64 }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
     merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), lump: new Batch(G.boulderGeo(), { cap: 24 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
@@ -614,6 +615,8 @@ export class Painter {
       return;
     }
     if (this.people.gore && s.rec?.wounds && (b.kind === 'log' || b.kind === 'board' || b.kind === 'boulder')) { const { r, g, b: blue } = pen; this.people.smears(b.id, s.rec, s.tick, P, Q, d, b.kind === 'boulder'); pen.r = r; pen.g = g; pen.b = blue; }
+    if (b.spikes) for (const { at, out } of spikeSpots(b, b.spikes))
+      B.spike.put(M2.compose(V.set(...at).applyQuaternion(Q).add(P), q2.setFromUnitVectors(UP, U.set(...out)).premultiply(Q), S.setScalar(1)));
     switch (b.kind) {
       case 'log': {
         if (this.people.gore && s.rec) P.y += bumped(s.rec, b.id, s.tick);

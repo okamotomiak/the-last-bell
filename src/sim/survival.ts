@@ -1,3 +1,4 @@
+import { spikeCost } from './spikes.ts';
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
 import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RaidBudget, crewFor, creatures, guests, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
 import { ALONE } from './dornak.ts';
@@ -396,7 +397,7 @@ function quote(s: SurvivalState, after: Blueprint) {
   let credits = s.credits + cost(s.blueprint) - cost(after), stones = s.stones + countStone(s.blueprint) - countStone(after);
   for (const p of s.blueprint.pieces) {
     if (keep.has(p.id) || (!old.has(p.id) && !p.wear)) continue;
-    credits -= p.cut ? pieceCost(p) / 2 : SPEC[p.kind].cost * (p.tree || p.sling || p.postHeight ? riseShare(p) : 1) / 2;
+    credits -= p.cut ? pieceCost(p) / 2 : SPEC[p.kind].cost * (p.tree || p.sling || p.postHeight ? riseShare(p) : 1) / 2 + spikeCost(p) / 2;
     stones -= stoneUnits(p);
   }
   // a hurt defender is worth what is left of them, so leaving and coming back fresh is not a free cure
@@ -521,7 +522,7 @@ function readRubble(list: Rubble[]): Rubble[] {
         !Array.isArray(r.q) || r.q.length !== 4 || !r.q.every(Number.isFinite) || Math.abs(Math.hypot(...r.q) - 1) > 0.001 ||
         !Array.isArray(r.cut) || r.cut.length !== 2 || !r.cut.every(x => typeof x === 'boolean') || !finite(r.wear, 1))
       throw new Error('Invalid rubble shape or position.');
-    return { ...(r.kind==='board' && (r.wreckPart==='bow' || r.wreckPart==='stave') && {wreckPart:r.wreckPart}), ...(r.custom === true && {custom:true as const}), ...(r.round === true && r.kind === 'stone' && {round:true as const}), id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], wear: r.wear };
+    return { ...(r.kind==='board' && (r.wreckPart==='bow' || r.wreckPart==='stave') && {wreckPart:r.wreckPart}), ...(r.custom === true && {custom:true as const}), ...(r.round === true && r.kind === 'stone' && {round:true as const}), ...(r.spikes && Number.isInteger(r.spikes) && r.spikes > 0 && r.spikes < 64 && {spikes:r.spikes}), id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], wear: r.wear };
   });
 }
 

@@ -1,3 +1,4 @@
+import { spikeCost } from './spikes.ts';
 import { isRaiderKind } from './roster.ts';
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost,contents } from './fittings.ts';
@@ -84,7 +85,7 @@ export type BuildingSupplies = { known: readonly string[]; stock: Stock };
 type Parts = { pieces: Piece[]; fastenings: Fastening[] };
 export function buildLock({pieces, fastenings}: Parts, known: readonly string[]) {
   for (const p of pieces) {
-    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : null);
+    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : p.spikes ? lockOf('caltrops', known) : null);
     if (lock) return lock;
   }
   for (const f of fastenings) {
@@ -108,6 +109,7 @@ export function materialPrice(p: Piece) {
   if (animal(p.gear?.kind)) return { food: hardwareCost(p.gear) } as Price;
   const result=times(PRICE[p.kind],priceShare(p));
   if (p.cut) for (const good of GOODS) if(result[good]) result[good]=Math.max(1,Math.ceil(result[good]!-1e-9));
+  if (p.spikes) return add(result,{stone:Math.ceil(spikeCost(p)/2)});
   return p.gear?add(add(result,{wood:hardwareCost(p.gear)}),contents(p.gear.kind)):result;
 }
 export function tiePrice(f: Fastening,pieces: Piece[]): Price {

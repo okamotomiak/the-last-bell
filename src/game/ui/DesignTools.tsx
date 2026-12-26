@@ -43,7 +43,8 @@ import {
   cordId,
 } from '../../sim/fittings.ts';
 import { RAIL_RATE, railCost, editRails, firstRun, railPoint, railProfile, startHeight, spans, trackIssue } from '../../sim/rail.ts';
-import { configureGear } from '../workshopEdits.ts';
+import { configureGear, spikeFace } from '../workshopEdits.ts';
+import { canSpike, faceNames, spikeCost } from '../../sim/spikes.ts';
 const mass = (p: Piece) => (p.gear ? weightOfGear(p) : Math.round(weight(p.kind) * riseShare(p)));
 export const labels: Record<Tool, string> = {
   ...(Object.fromEntries(Object.entries(fittings).map(([k, v]) => [k, v.label])) as Record<Fitting, string>),
@@ -67,6 +68,7 @@ export const labels: Record<Tool, string> = {
   erase: 'Remove',
   pan: 'Pan',
   joint: 'Join',
+  spikes: 'Spikes',
   entry: 'Raider',
 };
 const photos: Partial<Record<Tool, string>> = {
@@ -79,6 +81,7 @@ const photos: Partial<Record<Tool, string>> = {
   wire: 'tripwire',
   pulley: 'pulley',
   rope: 'rope',
+  spikes: 'caltrops',
 };
 export function ToolChoice({ tool, t, choose, mark }: { tool: Tool; t: Tool; choose: () => void; mark?: boolean }) {
   const image = photos[t];
@@ -174,6 +177,19 @@ const StoneShape = ({ round, set }: { round: boolean; set: (round: boolean) => v
   </div>
 );
 const EDGES = ['Left end', 'Right end', 'Back side', 'Front side'];
+/** Six buttons, one for each side, named by where that side faces now. */
+function SpikeSides({ p, set }: { p: Piece; set: (face: number, on: boolean) => void }) {
+  const price = spikeCost(p), names = faceNames(p);
+  return (
+    <div className="spike-sides" role="group" aria-label="Spikes">
+      <small>{price ? `Spikes · ${price} ${price === 1 ? 'credit' : 'credits'}` : 'Spikes. Pick a side.'}</small>
+      {names.map((name, i) => {
+        const on = !!((p.spikes ?? 0) & (1 << i));
+        return <button key={i} type="button" className="btn" aria-pressed={on} onClick={() => set(i, !on)}>{name}</button>;
+      })}
+    </div>
+  );
+}
 /** Four tappable edges drawn as the deck looks from above, turned with it. */
 function DeckSides({ p, set }: { p: Piece; set: (rim: number[]) => void }) {
   const rim = p.rim ?? [0, 0, 0, 0], h = Math.max(...rim) || .15;
@@ -573,6 +589,7 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
       )}
       {p.gear && <GearSettings p={p} update={(g) => set({ ...brush, settings: { ...brush.settings, [stock]: g } })} />}
       <Dimensions p={p} fit={fit} change={(i, n) => set(changeCut(brush, i, n))} />
+      {canSpike(p) && !fit && <SpikeSides p={p} set={(face, on) => { const had = p.spikes ?? 0; set({ ...brush, spikes: { ...brush.spikes, [stock]: on ? had | (1 << face) : had & ~(1 << face) } }); }} />}
       {canRound(p) && <StoneShape round={!!brush.round} set={(round) => set({ ...brush, round, cuts: { ...brush.cuts, stone: undefined, block: undefined } })} />}
       {!fit && ['post', 'brace'].includes(stock) && (
         <label className="bench-check">
@@ -850,6 +867,7 @@ export function Selection({
           )}
           {!isJoin(p) && <Dimensions p={p} change={(i, n) => apply(resizeParts(bp, ids, i, n), p.id)} />}
           {p.kind === 'plank' && !p.gear && <DeckSides p={p} set={(rim) => apply(raiseSides(bp, ids, rim), p.id)} />}
+          {canSpike(p) && <SpikeSides p={p} set={(face, on) => apply(spikeFace(bp, ids, face, on), p.id)} />}
           {canRound(p) && !p.gear && <StoneShape round={!!p.round} set={(round) => apply(dressStones(bp, ids, round), p.id)} />}
           {(['x', 'y', 'z'] as const).map((key, i) =>
             key === 'y' && p.tree ? null : (
