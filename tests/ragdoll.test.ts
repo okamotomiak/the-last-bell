@@ -219,6 +219,14 @@ test('his chest rolls down after his shoulder, comes up once by as much as can b
 test('his back straightens as he goes over: he falls long and not as a ball', () => {
   for (const [name, f] of REAL) { const all = falls(f, 24); for (let t = 15; t <= 24; t++) assert.ok(bend(f, all[t]) < .12, `${name}: his back is bent by ${bend(f, all[t])} at ${t}`); }
 });
+// Straight in the back is not enough: sat down on his heels, his thighs up against his belly, he is a ball that unrolls, and nothing of him strikes.
+test('he goes over long, from his knees to his neck: he never sits down first and never folds up over his legs', () => {
+  const AHEAD = real([0, 774, 0, 81, 1195, 50, 114, 1340, 84, 385, 1256, -5, 580, 1043, 122, 697, 957, -138, -181, 1329, 143, -340, 1101, 293, -363, 1063, -2, 103, 772, -68, 279, 344, 57, 510, 115, 270, -99, 798, 69, -412, 491, -125, -512, 115, -108], [-3, -4, -1, -2, -3, -9, 0, -3, -14, -6, -6, -27, -10, -3, -16, -74, 26, -43, 3, 5, -3, 2, 10, 4, 15, 57, 1, -4, -4, -3, -2, -3, 0, 0, 0, 0, -1, -4, 2, -4, 1, -1, 0, 0, 0], [0.59, 0, -0.13], 1.1697);
+  for (const [name, f] of [...REAL, ['a battle, one leg straight out ahead of him', AHEAD] as const]) {
+    const way = faller(f); way.to(40); const n = at('neck') * 3, sat = way.all.findIndex((p, t) => t > way.knees && p[1] < .23 * f.scale), p = way.all[sat], slant = Math.asin((p[n + 1] - p[1]) / far(p, n, p, 0)) * 180 / Math.PI; assert.ok(slant < 30, `${name}: his hips are down at ${sat} and his trunk is still ${slant} up`);
+    for (let t = 18; t <= 30; t++) for (const s of ['R', 'L']) { const q = way.all[t], h = at(`hip${s}` as 'hipR') * 3, k = at(`knee${s}` as 'kneeR') * 3, long = far(q, n, q, k) / (far(q, n, q, 0) + far(q, h, q, k)); assert.ok(long > .7, `${name}: knee ${s} is drawn up to him at ${t}: ${long}`); }
+  }
+});
 /** An axe as it is in a dead hand: level but for a little, the edge down. */
 const axe = (o: Partial<Drop> & { high?: number; up?: number; yaw?: number; scale?: number } = {}): Drop => {
   const { high = 1.05, up = .1, yaw = .4, scale = 1.05 } = o, m = (y: number) => new Matrix4().compose(new Vector3(0, y, 0), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -up)), new Vector3(scale, scale, scale)).elements; return { from: m(high), before: m(high + .01), ground: () => 0, slips: [Math.cos(yaw), -Math.sin(yaw)], ...o };
@@ -277,8 +285,8 @@ test('he never comes down on his axe: as thick as both are drawn there is room b
 test('he lands in layers: knees, hips, shoulder, chest and far hand each on a tick of their own, and no shin kicks up a second time', () => {
   for (const [name, f] of REAL) {
     const way = faller(f); way.to(80); const y = (t: number, j: 'neck') => way.all[t][at(j) * 3 + 1], hit = way.hit!.tick, first = (from: number, ok: (t: number) => boolean) => { let t = from; while (t < 80 && !ok(t)) t++; return t; };
-    const hips = first(way.knees + 1, t => y(t, 'pelvis' as 'neck') < .2 * f.scale && y(t + 1, 'pelvis' as 'neck') > y(t, 'pelvis' as 'neck') - .006), chest = first(hit, t => y(t + 1, 'neck') > y(t, 'neck')), hand = first(hit, t => y(t, 'handL' as 'neck') < .08), all = [way.knees, hips, hit, chest, hand];
-    all.forEach((t, i) => assert.ok(!i || t > all[i - 1], `${name}: knees, hips, shoulder, chest, hand at ${all}`)); assert.ok(hips <= hit - 3, `${name}: his hips strike at ${hips} and his shoulder at ${hit}`);
+    const hips = /* the ground stops them */ first(way.knees + 4, t => y(t, 'pelvis' as 'neck') - y(t + 1, 'pelvis' as 'neck') < .78 * (y(t - 1, 'pelvis' as 'neck') - y(t, 'pelvis' as 'neck'))), chest = first(hit, t => y(t + 1, 'neck') > y(t, 'neck')), hand = first(hit, t => y(t, 'handL' as 'neck') < .08), all = [way.knees, hips, hit, chest, hand];
+    all.forEach((t, i) => assert.ok(!i || t > all[i - 1], `${name}: knees, hips, shoulder, chest, hand at ${all}`));
     for (let t = hit + 10; t < 80; t++) for (const j of ['ankleR', 'ankleL']) assert.ok(y(t, j as 'neck') < (/one knee/.test(name) ? .25 /* one leg starts folded under him */ : .17), `${name}: ${j} is ${y(t, j as 'neck')} up again at ${t}`);
   }
 });
