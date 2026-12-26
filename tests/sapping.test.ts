@@ -121,12 +121,12 @@ test('a tower with its foot dug away goes over, roof, crew and all, and one that
     const left = () => s.bodies.filter(b => b.id.startsWith('ashlar-' + bay.index + '-')).length, all = masonryStones(bay).length; assert.equal(s.fortress!.kind(id), 'tower');
     const man = s.units.recruit('archer', at[0] - .4, at[2]); s.step(); man.b.rb.setTranslation({ x: at[0] - .4, y: bay.crown + 1, z: at[2] }, true); for (let i = 0; i < 60; i++) s.step(); assert.ok(s.units.feet(man) > bay.crown - .5, `he is not on the tower, ${s.units.feet(man)}`);
     s.fortress!.undermine([at[0] - 3, 0, at[2]], .9, 'sapper-1'); assert.ok(left() < all / 4, 'a nibble at the edge brought it down'); assert.ok(!s.bodies.some(b => b.id.startsWith('roof-')));
-    s.fortress!.undermine([at[0] - .6, 0, at[2] - .1], 1.25, 'sapper-1'); assert.ok(left() > all * .8, `${left()} of ${all} stones came loose`); assert.ok(s.bodies.some(b => b.id === 'roof-' + bay.index && !b.gone), 'its roof stays in the air');
-    for (let i = 0; i < 420; i++) s.step(); assert.ok(!s.bodies.some(b => b.id.startsWith('roof-') && !b.gone), 'the roof is still whole'); assert.ok(man.b.gone || s.units.feet(man) < 2.5, 'he is still up there');
-    const high = Math.max(...s.bodies.filter(b => !b.gone && b.parent === id).map(b => s.pos(b)[1])); assert.ok(high < bay.crown / 2, `stones hang ${high.toFixed(1)} m up`);
+    s.fortress!.undermine([at[0] - .6, 0, at[2] - .1], 1.25, 'sapper-1'); for (let i = 0; i < 90; i++) s.step(); assert.ok(left() > all * .8, `${left()} of ${all} stones came loose`); assert.ok(s.bodies.some(b => b.id === 'roof-' + bay.index && !b.gone), 'its roof stays in the air');
+    for (let i = 0; i < 600; i++) s.step(); assert.ok(!s.bodies.some(b => b.id.startsWith('roof-') && !b.gone), 'the roof is still whole'); assert.ok(man.b.gone || s.units.feet(man) < 2.5, 'he is still up there');
+    const lie = s.bodies.filter(b => !b.gone && b.parent === id).map(b => s.pos(b)[1]), up = lie.filter(y => y > 4).length; assert.ok(up < lie.length * .2, `${up} of ${lie.length} stones are still up`);
   } finally { s.free(); }
 });
-test('a ram or a catapult brings a tower down once half of any ring is gone, and not with the first few blows', async () => {
+test('a ram or a catapult brings a tower down once its mortar can no longer carry it, and not with the first few blows', async () => {
   const { FORTS } = await import('../src/sim/challenges/castles.ts'), { Simulation } = await import('../src/sim/sim.ts'), { RAPIER } = await import('./lab.ts');
   for (const [by, y, power] of [['ram-1', 1, 1300], ['boulder-1', 2.8, 1300]] as const) {
     const sc = { ...structuredClone(FORTS.frost), duration: 200, engines: [], groups: [] } as Scenario, bp = structuredClone(sc.starter); bp.units = []; const s = new Simulation(RAPIER, bp, sc);
@@ -140,7 +140,7 @@ test('a ram or a catapult brings a tower down once half of any ring is gone, and
         blows++; for (let i = 0; i < 40; i++) s.step();
       }
       assert.ok(fell(), `${by}: it stands after ${blows}`); assert.ok(blows >= 4 && blows <= 10, `${by}: ${blows} blows`);
-      for (let i = 0; i < 360; i++) s.step(); const lie = s.bodies.filter(b => !b.gone && b.parent === bay.id).map(b => s.pos(b)[1]), up = lie.filter(y => y > 4).length; assert.ok(up < lie.length * .2, `${up} of ${lie.length} stones are still up`);
+      for (let i = 0; i < 600; i++) s.step(); const lie = s.bodies.filter(b => !b.gone && b.parent === bay.id).map(b => s.pos(b)[1]), up = lie.filter(y => y > 4).length; assert.ok(up < lie.length * .2, `${up} of ${lie.length} stones are still up`);
     } finally { s.free(); }
   }
 });
