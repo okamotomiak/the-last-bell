@@ -9,6 +9,7 @@ import { yard as painted } from './packs.ts';
 import { hooks, reach } from '../src/game/view/cables.ts';
 import { frameAt, pose, POSE } from '../src/game/recording.ts';
 import { CABLE, HIT, REEL, REELS } from '../src/sim/vanguard.ts';
+import { G, hookOf, WINCH } from '../src/sim/flight.ts';
 import { NECK, ROUND } from '../src/sim/neck.ts';
 import { struggle } from '../src/game/view/riding.ts';
 import { headingOf } from '../src/game/view/duel.ts';
@@ -33,6 +34,21 @@ test('he swings into a golem on his cables and cracks an arm, then lands clear o
     assert.ok(u.y > 2, `he strikes from ${u.y.toFixed(1)} m`); assert.ok(g.step(5 * HZ, () => u.mem.step === 'alight'), g.told()); assert.ok(flat(u, o) > o.r + 1.2, `he lands ${flat(u, o).toFixed(1)} m from it`); assert.ok(g.us.feet(u) < .3);
   } finally { g.free(); }
 }));
+for (const what of ['troll', 'golem', 'wall'] as const) test(`against a ${what} nothing moves him through the air but his legs, his weight and a taut cable`, () => {
+  const run = () => { const g = stage(what === 'wall' ? WALL(2) : null, [['vanguard' as UnitKind, 0, -4]], { march: true }); try {
+    const u = g.of('vanguard')[0]; if (what === 'wall') g.s.command({ type: 'move', ids: [u.id], x: 0, y: 2, z: 2 }); else g.us.recruit(what, 0, 8); u.hp = u.maxHp = 900;
+    let was = u.b.rb.linvel(), hook = hookOf(u), low = true, before = '', pulls = 0, falls = 0; const holds = new Set(['edge', 'scale', 'cling']); // there his hands have hold of something
+    g.step(20 * HZ, () => {
+      const v = u.b.rb.linvel(), step = String(u.mem.step), up = g.us.feet(u) - g.s.floor(u.x, u.z, g.us.feet(u) + .3) > .06, a = [(v.x - was.x) * HZ, (v.y - was.y) * HZ + G, (v.z - was.z) * HZ], size = Math.hypot(...a), struck = step === 'fly' && g.s.tick - Number(u.mem.from) >= Number(u.mem.take) - 1;
+      if (up && !low && step === before && u.state !== 'fallen' && !holds.has(step) && !struck && !(size > 40 && Math.hypot(v.x, v.y, v.z) < Math.hypot(was.x, was.y, was.z)) /* he ran into something, which only ever slows him */) {
+        if (!hook) { falls++; assert.ok(size < .4, `${size.toFixed(1)} m/s² from nowhere in ${step}`); }
+        else { const h = [hook[0] - u.x, hook[1] - u.y, hook[2] - u.z], L = Math.hypot(...h), along = (a[0] * h[0] + a[1] * h[1] + a[2] * h[2]) / L; pulls++; assert.ok(along > -6 && along < WINCH.most + 16 /* what holds the hooks moves too */, `the cable gives ${along.toFixed(1)} m/s² in ${step}`); const aside = Math.sqrt(Math.max(0, size ** 2 - along ** 2)); assert.ok(aside < 8 || step === 'wall' /* which pushes back */, `${aside.toFixed(1)} m/s² sideways in ${step} after ${g.s.tick - Number(u.mem.from)} of ${u.mem.take}, ${flat(u, g.us.raiders[0] ?? u).toFixed(2)} m from it`); }
+      }
+      low = !up; was = v; hook = hookOf(u); before = step; return false;
+    });
+    assert.ok(pulls > 15 && (falls > 20 || what === 'wall'), `${pulls} ticks on the cable, ${falls} in the air`);
+  } finally { g.free(); } }; if (what === 'wall') run(); else stiff(run);
+});
 test('with an empty boiler he stays out of its reach, and jumps again when it is full', () => stiff(() => {
   const g = stage(null, [['vanguard' as UnitKind, 0, -4]]); try {
     const u = g.of('vanguard')[0]; const o = g.us.recruit('troll', 0, 8); u.hp = u.maxHp = o.hp = o.maxHp = 90; let near = 9;
@@ -61,7 +77,7 @@ test('sent to the top of a wall without stairs he goes up by cable, and says so 
   } finally { far.free(); }
 });
 for (const type of ['troll', 'siegeGiant', 'golem'] as const) test(`he hooks on behind the neck of a ${type}, which cannot walk or strike, and hacks its head off`, () => {
-  const g = stage(null, [['vanguard' as UnitKind, 0, -4]]); try {
+  const g = stage(null, [['vanguard' as UnitKind, .5, -4]]); try {
     const u = g.of('vanguard')[0], o = g.us.recruit(type, 0, 8), n = NECK[type]!; u.hp = u.maxHp = 900; o.mem.neck = 1; /* a neck he has begun on he always goes back to */
     assert.ok(g.step(60 * HZ, () => own(g.log, 'latch').length), g.told()); g.step(30); assert.equal(own(g.log, 'latch')[0].other, o.id);
     const at = [o.x, o.z]; assert.ok(g.us.feet(u) + u.hh + u.r > n.up - .6, `he hangs at ${u.y.toFixed(1)} m`); const back = Math.cos(Math.atan2(u.x - o.x, u.z - o.z) - o.yaw); assert.ok(back < -.9, `he is not behind it: ${back.toFixed(2)}`);
@@ -92,7 +108,7 @@ test('both cables are drawn from the shot to the blow, and lead to whom they wen
   const r = battle({ ...D('timber', []), units: [{ id: 'vanguard-1', kind: 'vanguard' as UnitKind, x: 0, y: 0, z: -4, yaw: 0 }] } as Blueprint, yard([], { duration: 60, units: ['guard'], groups: [{ type: 'troll', count: 1, t: 0 }] }), 20 * HZ), shot = own(r.events, 'cable')[0], d = await drawn(r, 'vanguard-1'), left = new Vector3(), right = new Vector3();
   assert.ok(shot, 'he never fired'); const foe = r.bodies.find(b => b.id === shot.other)!, a = new Float32Array(POSE), t = shot.tick + 30; d.draw(t); assert.ok(hooks(r, 'vanguard-1', t, left, right)); pose(r, foe.slot, t, frameAt(r, t), a);
   for (const h of [left, right]) assert.ok(Math.hypot(h.x - a[0], h.z - a[2]) < 1.2, `the hook is ${Math.hypot(h.x - a[0], h.z - a[2]).toFixed(1)} m from the troll`);
-  const feet = (tick: number) => { let low = 99; d.draw(tick); d.skin(v => { low = Math.min(low, v.y); }, 5); return low; }; assert.ok(Math.abs(feet(60)) < .06, `he stands at ${feet(60).toFixed(2)} m`); assert.ok(feet(shot.tick + 60) > .5, 'he is not drawn in the air');
+  const feet = (tick: number) => { let low = 99; d.draw(tick); d.skin(v => { low = Math.min(low, v.y); }, 5); return low; }; assert.ok(Math.abs(feet(60)) < .06, `he stands at ${feet(60).toFixed(2)} m`); const hit = own(r.events, 'slam').concat(own(r.events, 'latch'))[0]; assert.ok(hit && feet(hit.tick - 8) > .5, 'he is not drawn in the air');
 });
 
 for (const type of ['troll', 'siegeGiant'] as const) test(`on the back of a ${type} he is drawn behind its neck, and neither of them jumps`, async () => {

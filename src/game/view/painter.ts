@@ -78,7 +78,7 @@ import { LIMPS, PALES, Rises, stirred, TURNED, WAKES } from './rises.ts';
 import { PickFall } from './sapperMoves.ts';
 import { GiantFall } from './giantFall.ts';
 import { brawlAt, woundIn } from './brawl.ts';
-import { GOES, rideOf, shaking, struggleAt, type Backs } from './riding.ts';
+import { GOES, guardLeft, rideOf, shaking, struggleAt, type Backs } from './riding.ts';
 import { swatAt, tossAt } from './toss.ts';
 import { flung, headingOf } from './duel.ts';
 import { kneels, tornOff, WHOLE } from './creatureLimbs.ts';
@@ -327,6 +327,7 @@ export class Painter {
     // Knocked off their feet, they are back on guard as they get up.
     // The guard goes with the first lean: held until he is half way over, it would let him snap down in a few ticks.
     const tips = 1 - this.upright(Q); if (tips > .02) { const up = 1 - THREE.MathUtils.smoothstep(tips, .02, .5); d.ready *= up; d.turn *= up; d.weight *= up; d.guard *= up; if (flop > .05) d.swing = d.bite = undefined; }
+    const left = this.idx ? guardLeft(this.idx, r.bodies[slot].id, tick) : 1; if (left < 1) { if (left <= 0) return; d.ready *= left; d.turn *= left; d.weight *= left; d.guard *= left; d.back *= left; d.aside *= left; }
     if (d.foe === 'batSwarm' && swats(r.bodies[slot])) return; // he does not spin after them, and one that darts in and out of reach does not have him jump on guard and off it again
     const by = r.bodies[slot].type === 'pikeman' ? leaves(r, slot, tick) : 1; if (by < 1) { NEAR.copy(V); FACED.copy(Q); } faceOpponent(d, Q, V); if (by < 1) { V.lerp(NEAR, 1 - by); Q.slerp(FACED, 1 - by); } d.enters = by; if (this.idx) driven(r, this.idx, d, slot, tick, V);
     const hit = d.lands, comes = d.comes, cut = (e?: typeof hit) => this.people.gore && e ? cleft(fateAt(r, r.bodies[e.to].id, Math.max(tick, e.tick)), e.tick) : undefined;
