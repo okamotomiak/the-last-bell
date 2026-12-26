@@ -315,7 +315,8 @@ test('Survival saves a whole horde of kills without changing wave pay or accepti
   let s = newSurvival('hard',29,'zombies');
   while (s.wave < 40) s = clear(s);
   const sc = survivalScenario(s), total = count(sc);
-  assert.equal(total, 5 + Math.floor((waveBudget(40,'hard',false) - 5*TROOP_COST.zombear)/TROOP_COST.zombie));
+  const most = 5 + Math.floor((waveBudget(40,'hard',false) - 5*TROOP_COST.zombear)/TROOP_COST.zombie);
+  assert.equal(total, 5 + Math.floor((waveBudget(40,'hard',false) - 5*TROOP_COST.zombear)/TROOP_COST.zombie*7/10));
   const events = sc.groups.flatMap(g => Array.from({length:g.count}, (_,i) => ({type:'down', id:g.type+'-'+(i+1), tick:200} as SimEvent)));
   const next = parseSurvival(clear(s,events));
   assert.equal(next.history[39].down,total);
@@ -325,7 +326,9 @@ test('Survival saves a whole horde of kills without changing wave pay or accepti
   older.history[39].down = 427;
   assert.equal(parseSurvival(older).history[39].down,427);
   assert.equal(next.credits,clear(s).credits);
-  next.history[39].down++;
+  // Saves from before fewer of the dead came may hold as many as the points once bought, and no more.
+  next.history[39].down = most; parseSurvival(next);
+  next.history[39].down = most + 1;
   assert.throws(()=>parseSurvival(next));
 });
 

@@ -156,7 +156,8 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Leve
   if (army === 'zombies') {
     // Reserve the cost first but keep the walking dead at the front.
     const bears = Math.min(bearsIn(n), Math.max(0, Math.floor((raid.left - 5 * TROOP_COST.zombie) / TROOP_COST.zombear)));
-    raid.recruit('zombie', Math.floor((raid.left - bears * TROOP_COST.zombear) / TROOP_COST.zombie));
+    // The mound takes them over any wall, so from the second wave on fewer come than the points would buy.
+    raid.recruit('zombie', Math.max(5, Math.floor((raid.left - bears * TROOP_COST.zombear) / TROOP_COST.zombie * (n > 1 ? 7 : 10) / 10)));
     raid.recruit('zombear', bears);
     return raid.people;
   }

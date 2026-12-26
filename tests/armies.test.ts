@@ -140,8 +140,10 @@ test('removing a live support collapses the pile and drops the climber', () => {
   const s = wall();
   try {
     for (let i = 0; i < 700 && !s.units.raiders.some(u => u.climb && s.units.feet(u) > .7); i++) s.step();
-    const climber = s.units.raiders.find(u => u.climb)!;
-    const support = s.units.raiders.find(u => !u.climb && u.state === 'climb')!;
+    const climber = s.units.raiders.find(u => u.climb && s.units.feet(u) > .7)!;
+    // the one at the foot that carries this climber: one off to the side is no loss to them
+    const off = (u: typeof climber) => Math.hypot(u.x - climber.x, u.z - climber.z);
+    const support = s.units.raiders.filter(u => !u.climb && u.state === 'climb' && s.units.feet(u) < .4).sort((a, b) => off(a) - off(b))[0];
     assert.ok(climber && support);
     s.units.hurt(support, 99, 'guard-1', 'Hit at the base');
     s.step();
@@ -272,14 +274,14 @@ test('Survival splits the wave across separate piles and only drops climbers on 
   try {
     for (let i = 0; i < 780; i++) {
       s.step();
-      const climbing = s.units.raiders.filter(u => u.climb);
+      const climbing = s.units.raiders.filter(u => u.climb && s.units.feet(u) > .4);
       const first = climbing[0];
       if (!first) continue;
       const x = first.climb!.link.via[0][0];
       const other = climbing.find(u => Math.abs(u.climb!.link.via[0][0] - x) >= 3.5);
       if (!other) continue;
       const link = other.climb!.link;
-      const base = s.units.raiders.find(u => u.state === 'climb' && !u.climb && Math.abs(u.x - x) < .3);
+      const base = s.units.raiders.find(u => u.state === 'climb' && !u.climb && Math.abs(u.x - x) < .3 && s.units.feet(u) < .3 && u.z < 2.4);
       assert.ok(base);
       s.units.hurt(base, 99, 'guard-1', 'Hit at the base');
       s.step();
@@ -291,6 +293,22 @@ test('Survival splits the wave across separate piles and only drops climbers on 
       return;
     }
     assert.fail('two different climbs never overlapped');
+  } finally { s.free(); }
+});
+
+test('a big horde makes a wide mound with several ways up, and it stays when one of its sides is hit', () => {
+  const bp = D('timber', stones(8), 'mortar'), s = new Simulation(RAPIER, bp, yard([], { duration: 90, terrain: [-1, 1].map(k => ({ c: [k * 7, 5, -2.4] as [number, number, number], h: [3.6, 5, 1] as [number, number, number] })) }));
+  type P = { base: typeof s.units.raiders; levels: { lane: number; layer: number }[] };
+  const pile = () => (s.units as unknown as { horde?: { piles: P[] } }).horde?.piles[0];
+  try {
+    for (let i = 0; i < 44; i++) s.units.recruit('zombie', (i % 11 - 5) * .55, 3 + Math.floor(i / 11) * .6);
+    let most = 0; for (let i = 0; i < 30 * HZ && !(most > 2 && pile()?.levels.some((q, k) => q.lane && !q.layer && pile()!.base[k])); i++) { s.step(); most = Math.max(most, s.units.raiders.filter(u => u.climb).length); }
+    assert.ok(most > 2, `only ${most} at once`);
+    const p = pile()!, side = p.levels.findIndex((q, k) => q.lane && !q.layer && p.base[k]), before = p.base.length; assert.ok(side >= 0 && before > 10);
+    s.units.hurt(p.base[side], 99, 'guard-1', 'Hit at the side'); s.step();
+    assert.ok(pile() === p && p.base.length < before && p.base.length >= 10, `${before} -> ${p.base.length}`);
+    const over = new Set<string>(); for (let i = 0; i < 25 * HZ; i++) { s.step(); for (const u of s.units.raiders) if (u.z < -3.2) over.add(u.id); }
+    assert.ok(over.size > 5, `only ${over.size} got over a wall of four metres`);
   } finally { s.free(); }
 });
 
@@ -307,21 +325,21 @@ test('Long Siege keeps a small wave together and spreads a large one along the p
     const s = new Simulation(RAPIER, blueprint, longScenario(village));
     try {
       let simultaneous = 0;
-      const climbed = new Map<string, number>(), crossed = new Set<number>();
+      const climbed = new Map<string, string>(), crossed = new Set<string>();
       for (let i = 0; i < 860; i++) {
         s.step();
-        const active = new Set<number>();
+        const active = new Set<string>();
         for (const u of s.units.raiders) {
           if (u.type === 'zombear') continue; // it climbs on its own
           if (u.climb) {
-            const x = u.climb.link.via[0][0];
-            climbed.set(u.id, x);
-            active.add(x);
+            const pile = u.climb.link.id; // one pile has several ways up
+            climbed.set(u.id, pile);
+            active.add(pile);
           } else if (climbed.has(u.id) && u.z < 5.5) crossed.add(climbed.get(u.id)!);
         }
         simultaneous = Math.max(simultaneous, active.size);
       }
-      assert.equal(simultaneous, wave === 1 ? 1 : 4); // the shared budget still buys four climbs alongside the bear
+      assert.equal(simultaneous, wave === 1 ? 1 : 3); // enough for three climbs alongside the bear
       assert.equal(crossed.size, simultaneous);
       assert.equal(s.nav.links.length, 0);
     } finally { s.free(); }
@@ -407,7 +425,7 @@ test('Survival zombies enter from outside and turn onto a compact pile to clear 
   const s = cliffPocket(-9.8, 2, true);
   try {
     const entered = new Set<string>(), turned = new Set<string>();
-    for (let i = 0; i < HZ * 24; i++) {
+    for (let i = 0; i < HZ * 30; i++) {
       s.step();
       for (const u of s.units.raiders) {
         if (u.climb) {
@@ -451,15 +469,15 @@ for (const spacing of [1, 1.5]) test(`cornered survivors batter out of a ${spaci
   } finally { s.free(); }
 });
 
-test('Hard zombie waves spend the whole budget on numbers, with the fifth-wave surge intact', () => {
+test('Hard zombie waves bring seven in ten of what the budget would buy, with the fifth-wave surge intact', () => {
   for (const [n, equivalent] of [[20,174],[21,127],[22,134],[40,384],[50,490]]) {
     const p = waveOf(29,n,'hard','zombies').people;
     assert.equal(p.zombear,5);
-    assert.equal(p.zombie,Math.floor((waveBudget(n,'hard',true)-5*TROOP_COST.zombear)/TROOP_COST.zombie));
+    assert.equal(p.zombie,Math.floor((waveBudget(n,'hard',true)-5*TROOP_COST.zombear)/TROOP_COST.zombie*7/10));
     assert.equal(Math.floor(waveBudget(n,'hard',true)/TROOP_COST.zombie),equivalent);
   }
   const h = survivalScenario({...newSurvival('hard',29,'zombies'),wave:40}).groups;
-  assert.equal(h.find(g => g.type==='zombie')!.count, Math.floor((waveBudget(40,'hard',false)-5*TROOP_COST.zombear)/TROOP_COST.zombie));
+  assert.equal(h.find(g => g.type==='zombie')!.count, Math.floor((waveBudget(40,'hard',false)-5*TROOP_COST.zombear)/TROOP_COST.zombie*7/10));
 });
 
 test('Long Siege keeps 150 active and the waiting horde separate through a mid-raid save', () => {
@@ -638,7 +656,9 @@ test('all armies spend the same allowance on actual troops, machines and their c
         }
         for (const e of engines) spent += MACHINE_COST[e.type] + e.crew! * TROOP_COST.crew;
         const cheapest = army === 'zombies' ? TROOP_COST.zombie : TROOP_COST.footman;
-        assert.ok(spent <= budget && budget - spent < cheapest, JSON.stringify({army,n,level,long,spent,budget}));
+        // the dead get over any wall, so from the second wave on they come at seven tenths of their number
+        const kept = army === 'zombies' && n > 1 ? .3 * (budget - people.reduce((sum, [type, count]) => sum + (type === 'zombear' ? count * TROOP_COST.zombear : 0), 0)) : 0;
+        assert.ok(spent <= budget && budget - spent < cheapest + kept, JSON.stringify({army,n,level,long,spent,budget}));
         if (army === 'fantasy' && n >= 60 && n % 10 === 0) {
           const roster = Object.fromEntries(people);
           assert.equal(roster.golem, 20);

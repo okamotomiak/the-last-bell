@@ -215,7 +215,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
   const refused = shunned({ army, seed: s.seed, chief: chief(army, s.intel, s.rival), intel: s.intel });
   return { ...(show && { feint: { t: FEINT.wait, side: show } }), ...(refused.length && { refused: refused.map(({ x, z }) => ({ x, z })) }), ...(s.calls && { calls: { ...s.calls } }), supply:{credits:s.credits,rounds:cleanRounds(s.rounds),spent:0}, id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: s.wave === LAST_WAVE && army !== 'zombies' ? army === 'classic' ? w.warning : 'A golem, a siege giant and a wyvern come at once, with everyone you have met before them. Hold this one and the siege is won.' : raid?.people.dornak
       ? (raid.people.dornak === 1 ? 'A Dornak carries three bowmen.' : 'Two Dornaks carry three bowmen each.') + ' Aim siege engines at the mount or bring down its riders to send it home.'
-      : army === 'zombies' ? horde?.zombear ? 'Zombie bears climb walls, swim moats slowly and hunt the nearest person. Protect your archers.' : 'The dead climb over each other. Break the crowd at the foot of your wall.' :
+      : army === 'zombies' ? horde?.zombear ? 'Zombie bears climb walls, swim moats slowly and hunt the nearest person. Protect your archers.' : 'The dead heap up against your wall and climb over each other. Break the heap at its foot.' :
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : horde?.orc ? 'Orcs take more blows than footmen. Meet them from behind a wall.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
     units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
@@ -544,10 +544,10 @@ export function parseSurvival(raw: unknown): SurvivalState {
     throw new Error('Invalid credits, stone supply or score.');
   if (!Array.isArray(s.history) || s.history.length !== s.wave - 1 + Number(s.over)) throw new Error('Incomplete wave history.');
   const history = Array.from(s.history, (h, i) => {
-    // Before bears, every horde point went to walkers. Keep those records valid.
+    // Before bears, every horde point went to walkers, and before the mound there were more of them. Keep those records valid.
     if (h?.bearsDown !== undefined) {
       const ranks = creatures('zombies', i+1, s.difficulty, false);
-      if (s.army !== 'zombies' || !whole(h.bearsDown, ranks.zombear ?? 0) || !whole(h.down - h.bearsDown, ranks.zombie))
+      if (s.army !== 'zombies' || !whole(h.bearsDown, ranks.zombear ?? 0) || !whole(h.down - h.bearsDown, Math.floor((waveBudget(i + 1, s.difficulty, false) - (ranks.zombear ?? 0) * TROOP_COST.zombear) / TROOP_COST.zombie)))
         throw new Error('Invalid horde result for wave ' + (i+1) + '.');
     }
     const maxDown = s.army === 'zombies' ? Math.max(Math.floor(waveBudget(i + 1, s.difficulty, false) / TROOP_COST.zombie),

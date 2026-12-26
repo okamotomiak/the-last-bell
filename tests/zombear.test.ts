@@ -140,7 +140,7 @@ test('it joins the zombies from the fourth wave and the zombies pay for it', () 
     const p = creatures('zombies', n, level, village), funds = waveBudget(n,level,village);
     const bears = n < 4 ? 0 : Math.min(5, 1 + Math.floor((n-4) / 3));
     assert.equal(p.zombear ?? 0, bears);
-    assert.equal(p.zombie, Math.floor((funds - bears*TROOP_COST.zombear) / TROOP_COST.zombie));
+    assert.equal(p.zombie, Math.max(5, Math.floor((funds - bears*TROOP_COST.zombear) / TROOP_COST.zombie * (n > 1 ? 7 : 10) / 10)));
     assert.ok(p.zombie! >= 5);
     assert.equal(creatures('fantasy', n, level, village).zombear, undefined);
   }

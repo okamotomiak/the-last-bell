@@ -1,7 +1,7 @@
 // How one of the dead stands, reaches, bites, claws, is struck and drops, played from the animated zombie (zombie-data.ts). How it walks and runs is
 // recorded, in gait.ts and carriage.ts. Everything follows from who it is, the tick and what the battle has recorded, so a jump in the replay shows the same.
 import { BITES, CLAWS, CLINGS, DROPS, GRABS, HAULS, KNOCKED, MAULS, PRESSES, SITS, SWAYS } from './zombie-data.ts';
-import { HP, HW, J, LA, LH, LK, OX, OZ, RA, RH, RK, TP, TY } from './people.ts';
+import { HP, HW, J, LA, LE, LH, LK, LX, LZ, OX, OZ, RA, RE, RH, RK, RX, RZ, TP, TR, TY } from './people.ts';
 
 type Rows = readonly (readonly number[])[];
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -18,6 +18,22 @@ function moment(out: Float32Array, rows: Rows, u: number, mirror: boolean) {
   return out;
 }
 const A = new Float32Array(SLOTS.length), B = new Float32Array(SLOTS.length);
+/** In the mound at the foot of a wall, packed in under the others and never still. kind, 0 to 1, says how it lies there: braced with its back
+    bent under the next one, clawing up the slope with both hands, or half buried with one arm out. */
+export function heaped(kind: number, seed: number, time: number) {
+  const a = Math.sin(time * (2.6 + 2 * seed) + seed * 40), b = Math.sin(time * (1.7 + 1.4 * seed) + seed * 90), set = (...m: number[]) => { for (let i = 0; i < m.length; i += 2) J[m[i]] = m[i + 1]; };
+  if (kind < .34) set(TP, .86 + .08 * a, HP, -.4 + .15 * b, RX, -.4 + .35 * a, LX, .1 - .4 * b, RE, -.7, LE, -.5, RH, -1.15 + .08 * b, LH, -.75 - .1 * b, RK, 1.9, LK, 1.7);
+  else if (kind < .7) set(TP, .22 + .1 * a, HP, -.62 + .14 * b, RX, -2.45 - .5 * a, LX, -2.2 + .6 * a, RE, -.5 + .4 * a, LE, -.55 - .4 * a, RH, -1.35 + .3 * a, LH, -.35 - .3 * a, RK, 1.75, LK, .75 + .3 * a);
+  else set(TP, .55 + .08 * b, HP, .1 + .35 * b, RX, -1.1 + .6 * b, LX, -2.75 + .3 * a, RE, -.9 + .3 * a, LE, -.25 - .3 * b, RH, -.45 + .4 * a, LH, -1.5 + .2 * b, RK, .8 - .4 * a, LK, 1.9);
+  J[TR] = .16 * b; J[TY] = .22 * a; J[HW] = .5 * b; J[RZ] = -.25 - .2 * a; J[LZ] = .25 + .2 * b;
+}
+/** Up over the backs of the others on hands and feet, hauling itself on by whatever it gets hold of. p goes round once for two reaches. */
+export function scales(p: number, seed: number) {
+  const a = Math.sin(p * Math.PI * 2), step = Math.sin((p - .12) * Math.PI * 2), wild = .8 + .5 * (seed * 173 % 1);
+  J[TP] = .3 + .1 * a * a; J[TR] = .17 * a * wild; J[TY] = -.26 * a * wild; J[HP] = -.62 + .12 * step; J[HW] = .2 * a;
+  J[RX] = -2.05 - .8 * a * wild; J[LX] = -2.05 + .8 * a * wild; J[RE] = -.62 + .52 * a; J[LE] = -.62 - .52 * a; J[RZ] = -.2 + .14 * a; J[LZ] = .2 + .14 * a;
+  J[RH] = -1.02 + .8 * step; J[LH] = -1.02 - .8 * step; J[RK] = 1.3 - .82 * step; J[LK] = 1.3 + .82 * step;
+}
 /** Which of its legs is the bad one, and with it which shoulder hangs. The same as in tread() of gait.ts. */
 export const other = (seed: number) => seed * 997 % 1 > .5;
 

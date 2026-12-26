@@ -64,6 +64,8 @@ const FALLING = [.2, .36, .42], WIDE = [.27, .24, .38], FLUNG = [.45, .34, .3], 
 /** Ticks from the edge to letting go, at least. How far he hurries ahead of the battle over the edge, how far he gets out of the way of the next one once he is down, and in how many ticks the battle catches up with that. */
 const OVER = 66, ROLLS = 80, AHEAD = .24, ASIDE = .55, CATCH = 45, /** no fall from a ladder takes longer */ FALL = 90;
 
+/** Clawing their way up the dead have their knees drawn up. So much lower they are, or the boots would tread on air. */
+const TUCKED = .32;
 /** How high the hands are lifted on the way from one place to the next. */
 const STEP = [0, 0];
 const row = new Float32Array(COLS), CRAWL = new Float32Array(COLS), HANDS = [new THREE.Vector3(), new THREE.Vector3()];
@@ -193,7 +195,10 @@ export class OverWall {
   /** Moves V and Q, where he is drawn, and tells what his body does; nothing while a ladder or a walk will do. a: as recorded. */
   at(r: Recording, idx: Index, b: BodyMeta, a: Float32Array, tick: number, V: THREE.Vector3, Q: THREE.Quaternion, seed: number, K: number, down = false): OverPose | undefined {
     this.slack = this.sunk = 0; this.cue = undefined; if (this.of !== r) { this.of = r; this.ways.clear(); this.stage.clear(); }
-    const trips = idx.climbs.get(b.id), e = trips?.[since(trips, Math.floor(tick) + 1) - 1]; if (!e || e.crossing || e.claws || b.type === 'zombear' || b.type === 'warg') return;
+    const trips = idx.climbs.get(b.id), soon = b.type === 'zombie' && !down ? trips?.[since(trips, Math.floor(tick))] : undefined, last = frameAt(r, tick);
+    // Out of the heap: he lies as he lay until the climb begins, and does not swing round between two frames.
+    if (soon && tick > r.frames[last].tick && r.frames[last + 1]?.tick >= soon.tick && codeOf(r, last, b.slot) === ANIM.cower && pose(r, b.slot, r.frames[last].tick, last, buf)) return void this.turned(b, V, Q, q.set(buf[3], buf[4], buf[5], buf[6]), 1);
+    const e = trips?.[since(trips, Math.floor(tick) + 1) - 1]; if (!e || e.crossing || e.claws || b.type === 'zombear' || b.type === 'warg') return;
     if (tick - e.tick > 1500) return;
     let w = this.ways.get(e); if (w === null) return;
     const climbing = Math.floor(a[8] + 1e-3) === ANIM.climb;
@@ -201,7 +206,7 @@ export class OverWall {
       if (!climbing) return;
       if (!e.other?.startsWith('ladder') && !idx.carts.some(c => c.id === e.other)) {
         // The dead come off the heap and on to the top when they stop climbing. That is seen just before.
-        const t = this.crests(r, b, tick); if (t === undefined) return b.type === 'zombie' ? this.claw(tick - e.tick, tick, seed, r, b, Q) : undefined;
+        const t = this.crests(r, b, tick); if (t === undefined) { if (b.type !== 'zombie') return; V.y -= TUCKED * K * seg(tick - e.tick, 0, 12); return this.claw(tick - e.tick, tick, seed, r, b, V, Q); }
         w = this.find(r, idx, b, e, t, seed, K); if (w) w.off = t;
       } else { if (tick < e.tick + 9) return; w = this.find(r, idx, b, e, e.tick + 9, seed, K); }
       this.ways.set(e, w); if (!w) return;
@@ -376,11 +381,15 @@ export class OverWall {
     Q.setFromEuler(A.set(pitch, w.yaw + yaw, roll)); D.set(0, -HIP * K, 0).applyQuaternion(Q); V.x += D.x; V.z += D.z; V.y = w.top + hy + D.y;
   }
 
+  /** Turns him so far towards another way of lying, about the middle of his body: on the heap that is at a slant. */
+  private turned(b: BodyMeta, V: THREE.Vector3, Q: THREE.Quaternion, to: THREE.Quaternion, k: number) {
+    const half = b.dims[0] + b.dims[1]; V.add(D.set(0, half, 0).applyQuaternion(Q)); Q.slerp(to, k); V.sub(D.set(0, half, 0).applyQuaternion(Q));
+  }
   /** Up over the others' backs, bent forward, a hand and then the other dragging at whatever is in front. */
-  private claw(age: number, tick: number, seed: number, r?: Recording, b?: BodyMeta, Q?: THREE.Quaternion): OverPose {
-    const o = this.out, m = o.row, beat = tick * .13 + seed * 6; o.into = seg(age, 0, 12); o.legR = o.legL = o.handR = o.handL = 1; o.point = 0; o.landed = false;
+  private claw(age: number, tick: number, seed: number, r?: Recording, b?: BodyMeta, V?: THREE.Vector3, Q?: THREE.Quaternion): OverPose {
+    const o = this.out, m = o.row, beat = tick * .13 + seed * 6; o.into = seg(age, 1, 13); o.legR = o.legL = o.handR = o.handL = 1; o.point = 0; o.landed = false;
     // The battle has him face the heap from one tick to the next.
-    if (r && b && Q && age < 14 && pose(r, b.slot, tick - age - 1, frameAt(r, tick - age - 1), buf)) Q.copy(q.set(buf[3], buf[4], buf[5], buf[6]).slerp(Q, ease((age + 1) / 15)));
+    if (r && b && V && Q && age < 14) { const t = tick - age - 1, i = frameAt(r, t); if (pose(r, b.slot, codeOf(r, i, b.slot) === ANIM.cower ? r.frames[i].tick : t, i, buf)) this.turned(b, V, Q, q.set(buf[3], buf[4], buf[5], buf[6]), 1 - ease((age + 1) / 15)); }
     m[BEND] = .72 + .08 * Math.sin(beat * 2); m[HEAD] = -.75;
     for (const right of [true, false]) {
       const u = Math.sin(beat + (right ? 0 : PI)), up = Math.max(0, Math.cos(beat + (right ? 0 : PI)));
@@ -390,7 +399,7 @@ export class OverWall {
   }
   /** The dead haul themselves on to the edge on their bellies and go over it head first. The battle lets them fall by themselves. */
   private tumble(w: Way, r: Recording, b: BodyMeta, tick: number, V: THREE.Vector3, Q: THREE.Quaternion, seed: number, K: number, foot: number): OverPose | undefined {
-    const o = this.claw(tick - w.e.tick, tick, seed), t = tick - w.off!; if (t < -16) return o;
+    const o = this.claw(tick - w.e.tick, tick, seed), t = tick - w.off!; V.y -= TUCKED * K * seg(tick - w.e.tick, 0, 12) * (1 - seg(t, -8, 2)); if (t < -16) return o;
     const ground = w.top - w.drop; if (w.on === undefined && t > 20) w.on = foot < ground + .06 ? this.passed(r, b, tick, ground + .06) : this.stopped(r, b, tick, w.off! + 20, w.top - .5);
     const landed = w.on !== undefined && tick >= w.on, since = landed ? tick - w.on! : -1; if (since > 22) return;
     const s = Math.sin(w.yaw), c = Math.cos(w.yaw), z = (V.x - w.x) * s + (V.z - w.z) * c, side = seed * 91 % 1 < .5 ? 1 : -1, m = o.row;
@@ -410,7 +419,7 @@ export class OverWall {
     if (into < 1) { for (let i = BEND; i <= LD; i++) m[i] = mix(CRAWL[i], m[i], into); o.right.lerpVectors(HANDS[0], o.right, into); o.left.lerpVectors(HANDS[1], o.left, into); }
     const heading = 2 * Math.atan2(Q.y, Q.w) - w.yaw, hy = V.y - w.top - hang * K + tall;
     // The battle may already be tipping him over. Only what this adds comes on top.
-    q.copy(Q); this.stand(w, V, Q, heading + .5 * side * over, .25 * side * over, pitch, hy, K); if (since >= 0) Q.slerp(q, seg(since, 4, 18));
+    q.copy(Q); this.was.copy(V); this.stand(w, V, Q, heading + .5 * side * over, .25 * side * over, pitch, hy, K); if (into < 1) { V.lerp(this.was, 1 - into); Q.slerp(q, 1 - into); } if (since >= 0) Q.slerp(q, seg(since, 4, 18));
     this.note(b.slot, tick, since >= 0 ? 3 : t > 0 ? 1 : 0); return o;
   }
 

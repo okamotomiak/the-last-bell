@@ -638,11 +638,11 @@ unit('villager', [], {
 
 // ---- raiders ----
 raider('zombie', [['Army', 'Zombie horde'], ['Morale', 'Never retreats']], {
-  what: 'Watch the ones that crouch. They give the next rank a step up.',
-  how: ['Choose Zombie horde in Survival or The Long Siege. Every wave comes on foot, without ladders or engines.', 'Zombies can climb an intact wall as long as the ones underneath hold steady.'],
-  steps: ['The first few bunch up at the wall.', 'They brace on bent knees and pile up in tiers.', 'The rest scramble over their backs and drop into the yard.'],
+  what: 'Watch where the crowd is thickest. That is where they heap up and climb.',
+  how: ['Choose Zombie horde in Survival or The Long Siege. Every wave comes on foot, without ladders or engines.', 'No wall is too high if there are enough of them. A higher wall takes a bigger heap and more time.', 'Some lose their grip on the way up and take others down with them.'],
+  steps: ['The first few throw themselves against the wall.', 'The rest pile on top, and the heap grows higher and wider.', 'Many climb at once, over backs and shoulders, and tumble into the yard.'],
   good: ['A crowd at the foot of the wall', 'An empty landing behind it'],
-  bad: ['Bring down one of the supports to drop the climbers', 'Leave a guard inside to catch the ones that get over'], also: ['rocks', 'archer', 'guard'],
+  bad: ['Hit the foot of the heap. Everyone above comes down with it', 'Build higher to win time', 'Leave a guard inside to catch the ones that get over'], also: ['rocks', 'archer', 'guard'],
   know: { text: 'The zombie has roots in Haitian folklore. Here in the bell yard the dead share a curious talent for climbing.', source: 'University of Arizona, Haitian Origins', url: 'https://experts.arizona.edu/en/publications/haitian-origins/' },
 });
 raider('zombear', [['Army', 'Zombie horde'], ['Climbs', 'Any wall'], ['Swims', 'Slowly'], ['Morale', 'Never retreats']], {
