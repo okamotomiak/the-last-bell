@@ -19,6 +19,7 @@ import { ARROW, judged } from './shots.ts';
 import { CAPTAIN_RADIUS, COMBAT, combatMood, nerveLeft, type Fear } from './morale.ts';
 import { tire, tires, weary } from './wind.ts';
 import { react, shaken, type Resolve } from './panic.ts';
+import { HALT } from './volley.ts';
 import { Horde } from './horde.ts';
 import { Testudos } from './testudo.ts';
 import { Formations } from './formations.ts';
@@ -779,8 +780,12 @@ export class Units {
   }
   arrow(b: Body, dir: V3, by: string, how: string, at?: V3) {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; // shields are tested before this, in the flight (shots.ts)
-    const man = this.find(by)?.type === 'crossbow', bolt = man||this.sim.shots.bolted(by), hits = man && u.type !== 'golem' ? 3 : 2; // the small crossbow in a trap hits softer, and bark blunts either (golem.ts soak)
-    if (u.type === 'dornak' && at) return pricked(this, u, at, bolt ? hits : 1, by, bolt ? 'Hit by a crossbow bolt' : how, bolt ? 'bolt' : 'arrow', dir); if (bolt) return this.hurt(u, hits, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir); // straight through a shield
+    const man = this.find(by)?.type === 'crossbow', bolt = man||this.sim.shots.bolted(by), cart = bolt && this.sim.engines.find(by)?.type === 'volley', hits = man && u.type !== 'golem' ? 3 : 2; // the small crossbow in a trap hits softer, and bark blunts either (golem.ts soak)
+    if (u.type === 'dornak' && at) return pricked(this, u, at, bolt ? hits : 1, by, bolt ? 'Hit by a crossbow bolt' : how, bolt ? 'bolt' : 'arrow', dir); if (bolt) { // straight through a shield
+      this.hurt(u, hits, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir);
+      if (u.hp > 0 && u.mass <= HALT.mass && !u.mem.ride && !u.b.animal && cart) { u.mem.stunned = this.sim.tick + HALT.floor; u.mem.set = undefined; this.topple(u, 'Knocked down by a volley', by); u.b.rb.applyImpulse({ x: dir[0] * 1.6 * u.mass, y: .4 * u.mass, z: dir[2] * 1.6 * u.mass }, true); }
+      return;
+    }
     this.hurt(u, 1, by, how, /knife/.test(how) ? 'cut' : 'arrow', undefined, dir);
   }
   // ---- fighting ----

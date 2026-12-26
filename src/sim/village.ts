@@ -61,7 +61,7 @@ export const IDEAS: Idea[] = [
   { id: 'rocks', name: 'Rock piles', branch: 'Engines', needs: [], price: { stone: 30 }, secs: 20, gives: ['rocks'], line: 'Guards tip rocks on whoever stands below.' },
   { id: 'ballista', name: 'Ballista', branch: 'Engines', needs: ['rocks'], price: { wood: 80, stone: 40 }, secs: 50, gives: ['ballista'], line: 'Flat bolts for engines and crowds.' },
   { id: 'mangonel', name: 'Mangonel', branch: 'Engines', needs: ['ballista'], price: { wood: 120, stone: 90 }, secs: 60, gives: ['mangonel'], line: 'Throws stones back at their engines.' },
-  { id: 'volley', name: 'Volley cart', branch: 'Engines', needs: ['ballista'], price: { wood: 140, stone: 60 }, secs: 60, gives: ['volley'], line: 'Ten crossbows on wheels that shoot together into a crowd.' },
+  { id: 'volley', name: 'Volley cart', branch: 'Engines', needs: ['ballista'], price: { wood: 140, stone: 60 }, secs: 60, gives: ['volley'], line: 'Ten crossbows on wheels. One volley stops a charge.' },
   { id: 'masons', name: 'Masons', branch: 'Soldiers', needs: [], price: { food: 35 }, secs: 25, gives: ['mason'], line: 'They retie joints, shore up walls and put out fires by themselves.' },
   { id: 'fletching', name: 'Better arrows', branch: 'Soldiers', needs: [], price: { wood: 50, food: 25 }, secs: 35, line: 'Archers shoot a quarter faster.' },
   { id: 'crossbows', name: 'Crossbows', branch: 'Soldiers', needs: ['fletching'], price: { wood: 80, stone: 40, food: 40 }, secs: 50, gives: ['crossbow'], line: 'Bolts that go through shields.' },
@@ -138,7 +138,7 @@ const POOL: Pick<RaiderType>[] = [
   { k: 'footman', from: from('footman'), w: 5, max: () => MIXED_WAVE_LIMIT }, { k: 'axeman', from: from('axeman'), w: 2.5, max: n => 1 + n / 3 + Math.max(0, n - 20) * .65 }, { k: 'shield', from: from('shield'), w: 2, max: n => n / 2.5 + Math.max(0, n - 20) * .8 }, { k: 'torch', from: from('torch'), w: 1.6, max: n => 1 + n / 5 },
   { k: 'bowman', from: from('bowman'), w: 2, max: n => n / 2.5 }, { k: 'ladder', from: from('ladder'), w: 1.6, max: n => n / 3 }, { k: 'captain', from: from('captain'), w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 },
 ];
-const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: from('catapult'), w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: from('ram'), w: 2, max: () => 1 }, { k: 'ballista', from: from('ballista'), w: 2, max: n => n / 9 }, { k: 'trebuchet', from: from('trebuchet'), w: 2, max: n => n / 12 }, { k: 'tower', from: from('tower'), w: 2, max: n => n / 12 }];
+const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: from('catapult'), w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: from('ram'), w: 2, max: () => 1 }, { k: 'ballista', from: from('ballista'), w: 2, max: n => n / 9 }, { k: 'volley', from: from('volley'), w: 1.5, max: n => n / 12 }, { k: 'trebuchet', from: from('trebuchet'), w: 2, max: n => n / 12 }, { k: 'tower', from: from('tower'), w: 2, max: n => n / 12 }];
 /** Every fifth wave is a large one. */
 export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic', intel?: Intel, castle?: Castle, merciless = false): Wave {
   let i = 0;

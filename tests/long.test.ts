@@ -173,5 +173,5 @@ test('Long Siege brings the raid and its machines in beyond the expanded trap fi
       }
     } finally { s.free(); }
   }
-  assert.deepEqual(seen, new Set(['ram','tower','ballista','catapult','trebuchet']));
+  assert.deepEqual(seen, new Set(['ram','tower','ballista','volley','catapult','trebuchet']));
 });

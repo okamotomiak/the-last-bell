@@ -114,8 +114,8 @@ Raiders are met one step at a time. Footmen come alone first; after that a wave 
 | 8 | sappers | captain | harpies | golem |
 | 9 | Dornak | Dornak | golem | harpies |
 | 10 | trebuchet | sappers, ram | necromancer | necromancer |
-| 11 | grapplers | grapplers, ballista | | |
-| 12 | mounted archers | mounted archers | siege giant | siege giant |
+| 11 | grapplers, volley cart | grapplers, ballista | | |
+| 12 | mounted archers | mounted archers, volley cart | siege giant | siege giant |
 | 13 | bats | trebuchet | | |
 | 14 | siege tower | siege tower | wyvern | wyvern |
 
@@ -136,10 +136,11 @@ Scouts look at the castle when a raid ends; the commander scores everything they
 | catapult | 90-190 kg stone, high arc | 8 s |
 | trebuchet | 260-420 kg stone, very high arc, long range | 16 s |
 | ballista | 18 kg bolt at 38 m/s, flat. Splits one log or knocks one block | 6 s |
+| volley | Ten light bolts at people, flat, in 0.6 s. Knocks down and pins | 15 s |
 | ram | Pushed by 4 crew to a gate or wall, swings every 2 s, then widens the gap | |
 | tower | Siege tower, 4 crew, rolls to a wall, drops a ramp at the top | |
 Scripted shots (`engine.shots`) keep puzzle challenges repeatable. Without shots an engine aims for itself with `aim`, seeded scatter that tightens as it ranges in, and wind correction. Engines stop when their crew is gone (nearby raiders may take over), when wrecked by impact, fire or a sally, or when their footing fails. A wrecked engine falls apart into logs.
-The volley cart is the castle's alone. One person works it. It starts wound and loaded, lets ten light bolts go one after another in 0.6 s (`src/sim/volley.ts`), then takes 13 s to wind. It looks only for people, the thicker the group the better, 3 to 24 m away and 25 degrees to each side. The bolts are those of a crossbow trap: soft, but straight through a shield. `tests/volley.lab.ts` fights it against archers and crossbowmen of the same price.
+The volley cart fights on both sides, and is there for one thing: to stop a rush at a broken gate. One person works it, two in Survival's raids. It starts wound and loaded, lets ten light bolts go one after another in 0.6 s (`src/sim/volley.ts`), then takes 15 s to wind, which is the time to go for it. It shoots only at people, the thicker the group the better, 3 to 24 m away. The castle's turns 25 degrees to each side and holds its bolts until a crowd is within 16 m (`HOLD`); the raiders' turns all the way and shoots as soon as it sees people. The bolts are those of a crossbow trap: soft, but straight through a shield and on into one person behind. Whoever is struck goes down for 4 s unless they weigh more than 160 kg, and everybody else around ducks (`HALT`, `Panic.duck`). `tests/breach.lab.ts` fights it at a gap against a mangonel, crossbowmen, archers and guards, `tests/volley.lab.ts` in the open.
 
 ## Fire and weather
 Burning wood gains wear (about 28 s from lit to failing), lights wood within 0.55 m, is put out by masons, rain and water. Rain: stone friction 0.8 → 0.5, fire spreads and lasts much less, bowstrings lose range. Wind: pushes arrows strongly, stones a little, and biases fire spread.

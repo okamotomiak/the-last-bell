@@ -4,6 +4,7 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
+import { FAN } from '../../sim/volley.ts';
 import { HZ, LOST, QS, tickOf, } from './types.ts';
 import { SPEC, UNIT_KINDS, surfaceAt, BUILDINGS, type Kind, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { ballistic, hash } from '../../sim/math.ts';
@@ -38,9 +39,9 @@ function pieces(o: Partial<Scenario>) {
 }
 /** The volley cart at work, for filming: winding, loading, a volley and slewing, a slack one and one with its bows broken off. */
 function volleys(o: Partial<Scenario>) {
-  const g = new Show(o), work: Anim = (t, a) => { const u = ((t - 1) % 6 + 6) % 6; a[8] = u < 1.2 ? 0 : Math.min(1, (u - 1.2) / 4.2); }, id = g.engine('volley', 'home', 0, 2, 0, work); for (const t of [1, 7, 13]) g.at(t, 'fired', id, [0, 1.6, 2]);
+  const g = new Show(o), work: Anim = (t, a) => { const u = ((t - 1) % 6 + 6) % 6; a[8] = u < 1.2 ? 0 : Math.min(1, (u - 1.2) / 4.2); }, id = g.engine('volley', 'home', 0, 2, 0, work); for (const t of [1, 7, 13]) g.at(t, 'fired', id, [0, 1.6, 2], FAN.bows);
   g.engine('volley', 'home', -3.4, 2, 25, (_, a) => { a[8] = 1; }); g.engine('volley', 'home', 3.4, 2, 0, (_, a) => { a[8] = 0; }); g.engine('volley', 'home', 6.8, 2, 0, (_, a) => { a[8] = 1; a[9] = 1 + LOST / QS; });
-  g.engine('ballista', 'home', -6.4, 2, 0, cyc(4)); g.man('crew', 'home', .5, .2, 0); return g;
+  const foe = g.engine('volley', 'raid', -7.4, 2, 0, work); for (const t of [1, 7, 13]) g.at(t, 'impact', foe, [-7.4, 1.6, 2], FAN.bows); g.engine('volley', 'raid', -11, 2, 0, (_, a) => { a[8] = 1; a[9] = 1 + LOST / QS; }); g.man('crew', 'home', .5, .2, 0); return g;
 }
 function engines(o: Partial<Scenario>) {
   const g = new Show(o), R = 180; g.engine('catapult', 'raid', -7.4, 2.5, 0, cyc(5)); g.engine('trebuchet', 'raid', -3.2, 2, 0, cyc(6, 0.2)); g.engine('ballista', 'raid', 0.6, 3, 0, cyc(4, 0.4)); g.engine('ram', 'raid', 3.6, 2.2, 0, cyc(2.4, 0.2)); g.engine('tower', 'raid', 7.2, 2, 0, (t, a) => { a[8] = Math.min(1, Math.max(0, (t - 1) / 1.5)); });

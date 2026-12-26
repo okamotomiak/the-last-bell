@@ -2,7 +2,7 @@
 import numpy as np
 from math import pi, sin, cos, atan2, hypot
 rng = np.random.default_rng(7)
-WOOD, IRON, ROPE, PALE = 0, 1, 2, 3
+WOOD, IRON, ROPE, PALE, HIDE, CLOTH = 0, 1, 2, 3, 4, 5
 OAK, DARK, RED, END = (.365,.262,.168), (.25,.175,.105), (.262,.144,.080), (.46,.32,.18)
 def unit(v): v = np.asarray(v, float); return v / (np.linalg.norm(v) or 1)
 class Geo:

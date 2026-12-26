@@ -6,7 +6,7 @@ import { PAGES } from './find.ts';
 
 export interface Faces { title: string; ids: string[]; /** the one who took the bell */ taker?: string }
 /** A raider or an engine as the game knows it, to the id of its page. */
-export const pageOf = (type: string, engine = false) => (engine && type === 'ballista' ? 'bolt' : !engine && type === 'ladder' ? 'ladderman' : type);
+export const pageOf = (type: string, engine = false) => (engine && type === 'ballista' ? 'bolt' : engine && type === 'volley' ? 'raidVolley' : !engine && type === 'ladder' ? 'ladderman' : type);
 const FOE = new Set(PAGES.filter(e => e.group === 'raiders' || e.group === 'siege').map(e => e.id));
 const tidy = (ids: string[]) => [...new Set(ids)].filter(id => FOE.has(id));
 
