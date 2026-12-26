@@ -8,7 +8,7 @@ import { SkyDuels } from './skyDuel.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
 import { raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, clamp, dist, hash, len, mul, qa, qo, sub, v, wrap, yawQ } from './math.ts';
-import { CELL, RADII, SCALE, STEP, WAIT, type NavLink, type PathOptions } from './nav.ts';
+import { HEADROOM, CELL, RADII, SCALE, STEP, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
 import { SHIELDS } from './shields.ts';
 import type { Blow, Body, Simulation } from './sim.ts';
@@ -530,7 +530,7 @@ export class Units {
   }
   /** Stands still for a moment. Never cuts a longer hold short, such as a snare. */
   root(u: Person, ticks = 2) { u.hold = Math.max(u.hold, ticks); }
-  arrived(u: Person, slack = 0.4) { const p = this.at(u); return !!u.goal && Math.hypot(p[0] - u.goal.x, p[2] - u.goal.z) < u.goal.r + slack; }
+  arrived(u: Person, slack = 0.4) { const p = this.at(u); return !!u.goal && Math.hypot(p[0] - u.goal.x, p[2] - u.goal.z) < u.goal.r + slack && (u.goal.y === undefined || !this.sim.nav.tall || Math.abs(this.feet(u) - u.goal.y) < HEADROOM); }
   private linkStep(u: Person, k: number): NavLink | null { const a = u.path[k], b = u.path[k + 1]; if (b === undefined) return null; const n = this.sim.nav; return Math.abs((a % n.w) - (b % n.w)) > 1 || Math.abs(Math.floor((a % n.n) / n.w) - Math.floor((b % n.n) / n.w)) > 1 ? (n.links.find(l => l.a === a && l.b === b) ?? null) : null; }
   private broken(u: Person, i: number) { const n = this.sim.nav; return n.blocked[u.size][u.path[i]] || (i > u.pi && !n.passable(u.path[i - 1], u.path[i], u.size) && !this.linkStep(u, i - 1)); }
   private cut(u: Person) { for (let i = u.pi; i < u.path.length; i++) if (this.broken(u, i)) return true; return !u.ok; }
@@ -634,7 +634,7 @@ export class Units {
     else if (u.path.length && here >= 0) {
       // rejoin the route at the closest point ahead, so cutting a corner or being shoved never sends anyone back
       let near = 1e9, stopAt = u.path.length - 1; for (let k = u.pi; k < Math.min(u.path.length - 1, u.pi + 24); k++) if (this.linkStep(u, k)) { stopAt = k; break; }
-      for (let k = u.pi, e = Math.min(stopAt, u.pi + 24); k <= e; k++) { const d = Math.hypot(n.x(u.path[k]) - p.x, n.z(u.path[k]) - p.z); if (d < near - 1e-6) { near = d; u.pi = k; } }
+      for (let k = u.pi, e = Math.min(stopAt, u.pi + 24); k <= e; k++) { if (k > u.pi && n.tall && Math.abs(n.height[u.path[k]] - feet) > (n.low[u.path[k]] ? SCALE : STEP) + .15) continue; /* further up the stairs, or on another floor */ const d = Math.hypot(n.x(u.path[k]) - p.x, n.z(u.path[k]) - p.z); if (d < near - 1e-6) { near = d; u.pi = k; } }
       const link = u.pi === stopAt ? this.linkStep(u, u.pi) : null;
       if (link) {
         if (near < 0.35 && !this.list.some(o => o.climb && o.climb.link.id === link.id && o.climb.d < (link.apart ?? 1.1))) {

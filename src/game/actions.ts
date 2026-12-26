@@ -27,7 +27,7 @@ const change = (by: { yaw?: number; roll?: number; lift?: number }) => {
   if (m.error) g.say(m.error); else g.edit(applyGhost(m, g.scenario()), by.lift ? `lift:${g.sel}` : undefined); return true;
 };
 /** The same step before and after a piece is put down. */
-export const turn = (d = 45) => { const g = G(); if (!change({ yaw: d })) g.set({ yaw: (g.yaw + d + 360) % 360 }); };
+export const turn = (d = 45) => { const g = G(); if (g.tool === 'platform') d = Math.sign(d) * 90; if (!change({ yaw: d })) g.set({ yaw: (g.yaw + d + 360) % 360 }); };
 /** True when there is something in hand or selected that can hang higher or lower. */
 export const liftable = () => { const g = G(), p = g.phase === 'build' && g.tool === 'select' ? g.bp.pieces.find(x => x.id === g.sel) : null, k = p?.kind ?? g.tool, all = p ? chosen(g) : []; return all.length > 1 ? !g.bp.pieces.some(q => all.includes(q.id) && (q.fixed || q.tree || q.sling || q.cargo || q.mounted)) : p ? !p.fixed && !p.tree && !attached(p.id,g.bp) && !isTrap(p.kind) : k === 'arch' || isBuild(k) || (isPieceTool(k) && !isTrap(k)); };
 export const raise = (d: number) => { const g = G(); if (liftable() && !change({ lift: d })) g.set({ lift: g.lift < 0 ? (d > 0 ? 0 : -1) : g.lift === 0 && d < 0 ? -1 : Math.max(0, +(g.lift + d).toFixed(2)) }); }; // lowering from the bottom goes under, -1 stands for that

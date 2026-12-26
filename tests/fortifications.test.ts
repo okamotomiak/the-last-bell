@@ -203,13 +203,14 @@ for (const tool of tools.filter(t => t !== 'hoarding')) {
   const origin = { x: 0, z: 0, yaw: 45, roll: 0 };
   test(tool + ' makes a stable, editable, round-trippable assembly and rejects partial builds', () => {
     const s = SCENARIOS.sandbox, bp = { ...s.starter, pieces: [], fastenings: [], units: [] };
-    const make = (x: number) => ghosts(brush, { ...origin, x }, origin, bp, s);
+    const make = (x: number) => ghosts(brush, { ...origin, x }, { ...origin, x }, bp, s);
     const list = make(0), after = place(list, s)(bp);
     assert.equal(after.pieces.length, BUILDS[tool].parts.length);
     assert.equal(new Set(after.pieces.map(p => p.id)).size, list.length);
     assert.deepEqual(parseBlueprint(JSON.parse(JSON.stringify(after)), SCENARIOS).pieces, after.pieces);
     assert.equal(cost(after), buildCost(tool) + after.fastenings.length);
-    assert.equal(place(make(s.build.x1), s)(bp), bp);
+    if (tool === 'platform') assert.equal(place(ghosts(brush, origin, origin, after, s), s)(after), after); // from the very edge it is moved in
+    else assert.equal(place(make(s.build.x1), s)(bp), bp);
     if (tool === 'watchtower') {
       const y = surfaceAt(0, 0, after.pieces, []); assert.ok(y > 2);
       assert.equal(unitError({ id: 'archer-1', kind: 'archer', x: 0, y, z: 0, yaw: 45 }, after.pieces, [], s), null);

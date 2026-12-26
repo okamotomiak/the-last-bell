@@ -1,5 +1,6 @@
 // Riders and what they ride: horse archers, relief knights and griffin knights. The mount is a body of its own that walks, flies and gets hurt by itself;
 // the rider is the one who thinks and gives it somewhere to go. Either can be lost without the other. Also the two calls for help, the horn and the eagle.
+import { LEVELS } from './nav.ts';
 import { isBow, label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { clamp, qo, wrap, yawQ } from './math.ts';
@@ -270,7 +271,7 @@ export function call(us: Units, who: Call, paid = false): boolean {
 /** Where on the far edge of the yard they can ride in and get at somebody, three abreast or else in single file. The reason if there is no such place. */
 function lane(us: Units): { x: number; abreast: 1 | 3 } | string {
   const S = us.sim, n = S.nav, Y = S.s.yard, e = S.s.entry, edge = Y.z1 - .7, raid = us.list.filter(o => o.side === 'raid' && able(o) && !o.mem.ride && !o.mem.hidden);
-  const to = raid.length ? raid.reduce((a, o) => a + o.x / raid.length, 0) : (e.x0 + e.x1) / 2, comp = new Int32Array(n.n * 2); n.regions(comp, 1, null);
+  const to = raid.length ? raid.reduce((a, o) => a + o.x / raid.length, 0) : (e.x0 + e.x1) / 2, comp = new Int32Array(n.n * LEVELS); n.regions(comp, 1, null);
   const grounds = new Set(raid.map(o => { const c = n.node(o.x, o.z, us.feet(o)); return c < 0 ? 0 : comp[c] || comp[n.nearestFree(c, 1)]; }).filter(Boolean)), beyond = raid.some(o => o.z > edge);
   // engines and wrecks stand beyond the edge too, where there is no grid to go by
   const parked = S.bodies.filter(b => !b.gone && b.kind === 'engine').map(b => ({ p: S.pos(b), r: Math.hypot(b.dims[0], b.dims[2]) / 2 })).filter(o => o.p[2] + o.r > edge);

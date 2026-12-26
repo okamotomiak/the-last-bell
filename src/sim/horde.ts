@@ -4,7 +4,7 @@
 // defenders nor distant zombies can use it as a ladder.
 import { label, rampart, type Q4, type V3 } from './model.ts';
 import type { NavLink } from './nav.ts';
-import { CELL } from './nav.ts';
+import { CELL, LEVELS } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
 import { dist, qo, yawQ } from './math.ts';
 import type { Person, Units } from './units.ts';
@@ -41,7 +41,7 @@ export class Horde {
   private regions: Int32Array;
   constructor(us: Units) {
     this.us = us;
-    this.regions = new Int32Array(us.sim.nav.n * 2);
+    this.regions = new Int32Array(us.sim.nav.n * LEVELS);
   }
 
   // Both yards admit the wave from the north (+z). Scan the actual walk

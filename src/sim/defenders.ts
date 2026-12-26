@@ -117,7 +117,7 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
     if (!quiet) S.emit('moved', 'bell', `Order: ${got.length === 1 ? label(got[0].id) : `${got.length} soldiers`} into formation${got.length < who.length ? `. ${who.length - got.length} cannot get there` : ''}`, [n.x(at), n.height[at], n.z(at)]); return;
   }
   us.ranks.leave(go);
-  const free: number[] = []; for (let dj = -16; dj <= 16; dj++) for (let di = -16; di <= 16; di++) { const i = (at % n.w) + di, j = (((at % n.n) / n.w) | 0) + dj; if (i < 0 || j < 0 || i >= n.w || j >= n.d) continue; const c = n.node(n.x(j * n.w + i), n.z(j * n.w + i), n.height[at]); if (W.comp[c] === W.comp[at] && Math.abs(n.height[c] - n.height[at]) < 0.6) free.push(c); }
+  const free: number[] = []; for (let dj = -16; dj <= 16; dj++) for (let di = -16; di <= 16; di++) { const i = (at % n.w) + di, j = (((at % n.n) / n.w) | 0) + dj; if (i < 0 || j < 0 || i >= n.w || j >= n.d) continue; const c = n.node(n.x(j * n.w + i), n.z(j * n.w + i), n.height[at]); if (W.comp[c] === W.comp[at] && Math.abs(n.height[c] - n.height[at]) < 0.6 && !(Math.abs(n.height[c] - n.height[at]) > 0.2 && n.names[n.top[c]]?.startsWith('stairs')) /* nobody waits on the stairs, in everybody's way */) free.push(c); }
   const far = (c: number) => Math.hypot(n.x(c) - x, n.z(c) - z); free.sort((a, b) => far(a) - far(b) || a - b);
   go.sort((a, b) => gap(a, { x, z }) - gap(b, { x, z }) || a.i - b.i); let sent = 0;
   for (const u of go) {
