@@ -1,5 +1,6 @@
 // Arrows. They fly on an analytic path (p = from + vel t + acc t²/2) so a replay needs only the launch.
 import type { V3 } from './model.ts';
+import { HOLD } from './volley.ts';
 import { add, len, mul, sub, v } from './math.ts';
 import { ANIM, HZ, type Shot } from './tune.ts';
 import { isWooden, type Simulation } from './sim.ts';
@@ -31,6 +32,8 @@ export class Shots {
   /** Each arrow is recorded twice: at launch with end = Infinity, and again when it lands. Same id, the later one wins. */
   /** People an arrow has already passed over, crouched behind a shield. */
   private over = new Map<Shot, Set<string>>();
+  /** How many people a bolt from a volley cart has gone through. */
+  private gone = new Map<Shot, number>();
   loose(by: string, side: 'raid' | 'home', from: V3, vel: V3, fire = false) { const s: Shot = { id: ++this.n, by, side, born: this.sim.tick, end: Infinity, from, vel, acc: this.acc(), fire, hit: null }; this.live.push(s); this.sim.shot({ ...s }); }
   /** A hook on its line, or a knife: thrown by hand, in the air for just so long. A hook always gets where it was meant to go. */
   toss(by: string, side: 'raid' | 'home', from: V3, to: V3, T: number, what: 'hook' | 'knife') {
@@ -67,10 +70,14 @@ export class Shots {
       if (sh) { s.end = S.tick; s.hit = sh.u.b.id; S.shot(s); this.alert(s.side, s.from, add(p0, mul(d, sh.t))); S.later(() => S.units.blocked(sh.u, s.by, d)); continue; }
       if (s.side === 'home') S.units.whizz(p1, 1, S.s.posts ? 0.02 : 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);
       if (!h && t < ARROW.life && p1[1] > -2) continue;
+      const on = h ? S.bodyOf(h.collider) : undefined;
+      if (on?.kind === 'unit' && S.engines.find(s.by)?.type === 'volley') { // it goes on through the first of them
+        const seen = this.over.get(s) ?? this.over.set(s, new Set()).get(s)!, n = this.gone.get(s) ?? 0; if (n < HOLD.through) { seen.add(on.id); this.gone.set(s, n + 1); const at = add(p0, mul(d, h!.timeOfImpact / L)); S.later(() => S.units.arrow(on, d, s.by, 'Hit by an arrow', at)); continue; }
+      }
       s.end = S.tick; const p = h ? add(p0, mul(d, h.timeOfImpact / L)) : p1, b = h ? S.bodyOf(h.collider) : undefined; s.hit = b?.id ?? null; S.shot(s); this.alert(s.side, s.from, p);
       if (b?.kind === 'unit') { const how = s.what ? 'Hit by a throwing knife' : s.fire ? 'Hit by a fire arrow' : 'Hit by an arrow'; S.later(() => S.units.arrow(b, d, s.by, how, p)); }
       else if (s.fire) S.fire.spark(p, b && isWooden(b) ? b : null, s.by);
     }
-    this.live = this.live.filter(s => s.end === Infinity || (this.over.delete(s), false));
+    this.live = this.live.filter(s => s.end === Infinity || (this.over.delete(s), this.gone.delete(s), false));
   }
 }

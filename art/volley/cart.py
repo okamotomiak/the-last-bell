@@ -1,7 +1,7 @@
 # The volley cart, from the picture: two wheels, two shafts, a rack with ten crossbows in two rows, a windlass and a release lever.
 from geo import *
 IR = (.12, .115, .115); IRD = (.075, .072, .075); STEEL = (.19, .19, .20)
-WHEEL = dict(x=.86, y=.56, z=.34); AXLE = (.885, -.86); PITCH = 14 * pi/180
+WHEEL = dict(x=.86, y=.56, z=.34); AXLE = (.885, -.86); PITCH = 0.  # level, because the bolts leave level
 ROWS = [1.335, 1.80]  # top of each beam
 XS = [-.84, -.42, 0, .42, .84]; LONGS = (0, 2, 4)
 KINDS = {'long': dict(nose=.50, prod=.47, nut=.164), 'short': dict(nose=.22, prod=.19, nut=-.116)}
@@ -110,6 +110,38 @@ def gear(hi):
     n = 20 if hi else 12; R = .083; V = []; o = [lathe([(-.013, .02), (-.013, R-.012), (.013, R-.012), (.013, .02)], n, IRD, IRON)]
     for i in range(n): a = 2*pi*i/n; d = np.array([0, cos(a), sin(a)]); o.append(beam(d*(R-.014), d*(R+.012), .024, .013, IR, IRON, up=(1, 0, 0), bev=.003, k=1, taper=.6))
     o.append(lathe([(-.05, .02), (-.05, .046), (.05, .046), (.05, .02)], 14 if hi else 8, IR, IRON)); return join(o)
+def sheet(f, nu, nv, col, thick=.012, kind=HIDE):
+    """a hide or a cloth: f(u, v) is a point, v runs down; closed, with a back of its own"""
+    A = np.array([[f(i/nu, j/nv) for i in range(nu+1)] for j in range(nv+1)], float); du, dv = np.gradient(A, axis=1), np.gradient(A, axis=0); n = np.cross(dv, du); n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
+    Q = np.concatenate([(A + n*thick/2).reshape(-1, 3), (A - n*thick/2).reshape(-1, 3)]); w, m = nu + 1, (nu+1)*(nv+1); F = []
+    for j in range(nv):
+        for i in range(nu): a = j*w + i; F += [[a, a+w, a+w+1, a+1], [m+a, m+a+1, m+a+w+1, m+a+w]]
+    rim = [i for i in range(w)] + [j*w + nu for j in range(1, nv+1)] + [nv*w + i for i in range(nu-1, -1, -1)] + [j*w for j in range(nv-1, 0, -1)]
+    F += [[a, b, b+m, a+m] for a, b in zip(rim, rim[1:] + rim[:1])]; return Geo(Q, F, Q, np.tile((0, 1., 0), (len(Q), 1)), kind, col)
+def mantlet(hi):
+    """what the raiders nail to the front: pointed boards, two hides over the top, a red rag and iron spikes"""
+    o = []; rnd = np.random.default_rng(5); k = 3 if hi else 2; Z = lambda y: 1.005 - .075*(y - .2); xs = np.linspace(-.93, .93, 10); BLACK = (.150, .115, .085)
+    for i, x in enumerate(xs):
+        top, low, lean = 1.17 + .10*rnd.random(), .20 + .05*rnd.random(), .012*(rnd.random() - .5); w = .188 + .012*rnd.random(); th = .040; a, b = np.array([x, low, Z(low) + lean]), np.array([x + .02*(rnd.random()-.5), top, Z(top) + lean])
+        d = b - a; pts = [a, a + d*.5, a + d*.86, b]; ws = [w, w*.99, w*.97, .05]; o.append(spine(pts, [rrect(q, th, .007, k)[:, ::1] for q in ws], tone(BLACK, .22), up=(0, 0, 1)))
+    for y in (.40, .98):
+        o.append(beam((-1.0, y, Z(y) - .052), (1.0, y, Z(y) - .052), .055, .095, DARK, k=k, seg=3 if hi else 1))
+        o += [stud((x, y + .012*(-1)**i, Z(y) + .022), (0, 0, 1), .013, hi) for i, x in enumerate(xs)]
+    for s in (-1, 1): # arms that hold it off the rails
+        o.append(beam((s*.60, .70, .74), (s*.60, .70, .93), .10, .10, DARK, k=k)); o.append(beam((s*.60, .74, .70), (s*.60, .955, .905), .055, .06, DARK, k=k))
+    for i, x in enumerate((-.80, -.40, 0, .40, .80)): # spikes
+        y = .36 + .05*(i % 2); p = np.array([x, y, Z(y) + .01]); o.append(rod(p, p + [.03*(x/.8), .075, .31], .020, 8 if hi else 5, (.15, .145, .15), r1=.002)); o.append(rod(p, p + [0, .004, .026], .036, 10 if hi else 6, IR))
+    nu, nv = (14, 22) if hi else (5, 8)
+    def pelt(x0, x1, back, down, seed, ragged):
+        r = np.random.default_rng(seed); ph = r.random(6)*6.3; L = back + down; top = 1.262
+        def f(u, v):
+            x = x0 + (x1-x0)*u; e = 1 - ragged*(.5 + .5*sin(u*9 + ph[0]))*(.6 + .4*sin(u*23 + ph[1])); q = v*L*e - back; edge = .028*sin(v*7 + ph[2])*(1 if u > .5 else -1)*abs(2*u-1); fold = .012*sin(u*11 + ph[3] + v*2)*min(1, max(0, q*4))
+            if q < -.035: return (x + edge, top + (q + .035), Z(1.2) - .055 - .02*0)
+            if q < .035: a = (q + .035)/.07*pi; return (x + edge, top + .030*sin(a), Z(1.2) - .012 - .043*cos(a))
+            y = top - (q - .035); return (x + edge, y, Z(y) + .034 + fold + .012)
+        return f
+    o.append(sheet(pelt(-.90, -.30, .16, .56, 1, .28), nu, nv, (.21, .135, .075))); o.append(sheet(pelt(.24, .92, .14, .46, 2, .30), nu, nv, (.13, .088, .058)))
+    o.append(sheet(pelt(-.21, .16, .12, .66, 3, .22), nu, nv, (.33, .032, .020), .006, CLOTH)); return join(o)
 def build(hi=True):
     """list of (name of the part that moves, geometry, places it stands). Places after the first reuse its texture."""
     P = []; I = [np.eye(4)]; k = 3 if hi else 2; sg = 5 if hi else 1
@@ -145,6 +177,7 @@ def build(hi=True):
     put(beam((-.70, .245, -1.018), (.70, .245, -1.018), .05, .075, OAK, k=k, seg=sg), 'legs')
     put(join([beam((-.75, .575, WHEEL['z']), (.75, .575, WHEEL['z']), .11, .10, DARK, k=k), rod((-.93, .56, WHEEL['z']), (.93, .56, WHEEL['z']), .030, 8 if hi else 6, IR)]), 'cross')
     for i, y in enumerate(ROWS): put(beam((-1.16, y-.075, .28), (1.16, y-.075, .28), .15, .15, OAK, k=k, seg=8 if hi else 2, bev=.013), 'beam%d' % i)
+    put(mantlet(hi), 'raid')
     # wheels
     W = WHEEL; put(wheel(hi), 'wheel', [T(W['x'], W['y'], W['z']), T(-W['x'], W['y'], W['z'], ry=pi)])
     # windlass, drawn about its own axle

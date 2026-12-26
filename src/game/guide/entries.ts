@@ -90,10 +90,10 @@ const raider = (k: RaiderType, more: Fact[], t: Text) => add('raiders', k === 'l
     ['Kill XP', k === 'dornak' ? `${bodyCost(k)} for the mount, ${bodyCost('bowman')} per rider` : String(bodyCost(k))],
     ...more,
   ], t);
-const siege = (k: EngineSpec['type'], id: string, more: Fact[], t: Text) => add('siege', id, k === 'ballista' ? 'Raider ballista' : ENEMIES[k].name, k, [
+const siege = (k: EngineSpec['type'], id: string, more: Fact[], t: Text) => add('siege', id, k === 'ballista' ? 'Raider ballista' : k === 'volley' ? 'Raider volley cart' : ENEMIES[k].name, k, [
   ['Weight', kg(ENGINE[k].mass)],
-  ['Crew', k === 'ballista' ? '2 in Survival, 1 in The Long Siege' : String(HANDS[k])],
-  ['With crew', k === 'ballista' ? `${engineCost(k,false)} points in Survival, ${engineCost(k,true)} in The Long Siege` : `${engineCost(k,false)} points`],
+  ['Crew', k === 'ballista' || k === 'volley' ? '2 in Survival, 1 in The Long Siege' : String(HANDS[k])],
+  ['With crew', k === 'ballista' || k === 'volley' ? `${engineCost(k,false)} points in Survival, ${engineCost(k,true)} in The Long Siege` : `${engineCost(k,false)} points`],
   ['Breaks after', `${Math.ceil(TOUGH[k])} hits of a 60 kg stone`], ...more,
 ], t);
 const reach = (k: { min: number; max: number }) => `${k.min} to ${m(k.max)}`;
@@ -340,9 +340,9 @@ piece('engines', 'mangonel', [['Range', reach(KIT.mangonel!)], ['Throws every', 
 });
 piece('engines', 'volley', [['Range', reach(KIT.volley!)], ['Shoots every', sec(KIT.volley!.cad)], ['Turns', `${KIT.volley!.arc}° each way`], ['Bolts', String(FAN.bows)]], {
   what: 'Ten crossbows on a cart, all let off with one lever.',
-  how: ['The bows go off one after another, in less than a second, and the bolts spread out over a group. A bolt goes straight through a shield.', 'Afterwards somebody has to wind all ten back with the windlass and lay in new bolts. That takes a long time. The cart starts the siege wound and loaded.', 'It only shoots at people and animals. Bolts do nothing to an engine or a wall.'],
+  how: ['The crew wait until a crowd is close. Then the bows go off one after another, in less than a second. A bolt goes straight through a shield, and through the first person into the next.', 'Whoever is hit is thrown down and stays down for four seconds. The others around them stop and duck. A charge at a broken gate ends right there.', 'Then somebody has to wind all ten back with the windlass and lay in new bolts. That takes a quarter of a minute. The cart starts the siege wound and loaded.', 'It only shoots at people and animals. Bolts do nothing to an engine or a wall.'],
   steps: ['Pick Volley cart and set it behind a gap or a gate, with open ground in front of it. Select it to see its reach.', 'Turn it [with {turn}|] to face the way they will come. It covers a narrow strip.', worked, 'Keep fighters close by for the time it takes to wind.'],
-  good: ['A crowd coming through a gap', 'Shield bearers'],
+  good: ['A charge at a broken gate or a gap', 'Shield bearers'],
   bad: ['A wall in front of it', 'One raider alone. Most of the bolts miss', 'Engines, and big beasts that need heavier blows', 'A second group that comes while it is being wound'], also: ['crossbow', 'ballista', 'shield'],
   know: { text: 'Around the year 950 the Chinese writer Tao Gu described war crossbows that were joined together. When one trigger was released, as many as twelve of them went off.', source: 'Wikipedia, History of crossbows', url: 'https://en.wikipedia.org/wiki/History_of_crossbows' },
 });
@@ -913,6 +913,14 @@ siege('ballista', 'bolt', thrown('ballista'), {
   good: ['Single posts that carry a lot', 'Your people on an open deck'],
   bad: ['One arrow at the one who works it', 'Great stones in the line of fire', 'Your own ballista, which can shoot back'], also: ['ballista', 'block', 'archer'],
   know: { text: 'The Roman engineer Vitruvius wrote that the two rope springs of a ballista had to be tuned by ear. If both gave the same note when struck, it would shoot straight.', source: 'Vitruvius, On Architecture, book 10', url: 'https://lexundria.com/vitr/10.12/mg' },
+});
+siege('volley', 'raidVolley', [['Range', reach(KIT.volley!)], ['Shoots every', sec(KIT.volley!.cad)], ['Bolts', String(FAN.bows)]], {
+  what: 'The raiders’ volley cart. They nail spiked boards and hides to the front, so arrows do not reach the wheels or the windlass.',
+  how: ['It shoots at people and nothing else, and picks the place where most of them stand together.', 'Whoever is hit goes down. Everybody close by keeps their head down for a few seconds, and that is when the others put up their ladders.', 'It comes in wave eleven of Survival and wave twelve of The Long Siege.'],
+  steps: ['They set it up in the open, facing your people.', 'All ten bows go off within a second.', 'Then one of the crew winds for a quarter of a minute. That is your chance.'],
+  good: ['Archers shoulder to shoulder', 'Your people in front of the wall'],
+  bad: ['People who stand apart', 'A wall or timber shields in front of you. A bolt does not go through them', 'A mangonel, which outranges nobody but breaks a cart that stands still', 'A sally while it is being wound'], also: ['volley', 'mangonel', 'merlon'],
+  know: { text: 'Around 1480 Leonardo da Vinci drew a large wheel that turned and shot four crossbows, one after another.', source: 'Getty Images, caption of the drawing', url: 'https://gettyimages.ca/detail/news-photo/large-wheel-which-is-resolved-and-fires-four-crossbows-in-news-photo/624168506' },
 });
 siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)} a second`], ['Swings every', sec(SWING)]], {
   what: 'A tree trunk with an iron head, slung under a roof on wheels.',

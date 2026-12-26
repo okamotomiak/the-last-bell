@@ -213,7 +213,7 @@ export function Picked({ children }: { children?: ReactNode }) {
       {why && <p className="dim">{namesIn(why, r)}</p>}
       {person && b.born <= c && <Shape key={b.id} r={r} b={b} />}
       {squad.length === 1 && <Squad kinds={[b!.type!]} />}
-      {!g && !b?.animal && b?.type && <About id={b.side === 'raid' || b.type==='ladder' ? ({ ladder: 'ladderman', ballista: 'bolt' }[b.type as string] ?? b.type) : b.type} />}{stats && b && <Tally r={r} d={person && phase === 'review' ? deeds(r, b.id, Infinity) : stats} review={phase === 'review'} folk={person} />}{children}
+      {!g && !b?.animal && b?.type && <About id={b.side === 'raid' || b.type==='ladder' ? ({ ladder: 'ladderman', ballista: 'bolt', volley: 'raidVolley' }[b.type as string] ?? b.type) : b.type} />}{stats && b && <Tally r={r} d={person && phase === 'review' ? deeds(r, b.id, Infinity) : stats} review={phase === 'review'} folk={person} />}{children}
       {phase === 'review' && <><ol className="events">{mine.filter(e => e.observed).slice(0, 40).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} onClick={() => { const keepSel = sel; jump(e); set({ sel: keepSel }); }}><span>{namesIn(e.observed, r)}</span><i className="num">{when(e.tick)}</i></button></li>)}</ol><div className="tools"><B n="eye" label="Look closer" k="focus" go={focusSelected} /><button type="button" className="btn" aria-pressed={isolate} onClick={() => set({ isolate: !isolate })}>Only what it touched</button></div></>}
     </aside>
   );

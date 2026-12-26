@@ -7,7 +7,7 @@ export const portrait = (type: string) => ((PORTRAITS as string[]).includes(type
 export const ICONS = ['rope', 'plans', 'swing', 'grate', 'chute', 'pulley', 'tree', 'swing-stone', 'swing-deck', 'post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'wedge', 'watchtower', 'brace', 'plank', 'steps', 'stairs', 'gate', 'bridge', 'merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'archer', 'guard', 'mason', 'pikeman', 'griffinKnight'];
 export const painted = (t: string) => (ICONS.includes(t) ? `/ui/icons/${t}.webp` : null);
 /** Pictures taken from the pages of the field guide, for what has no drawing above. scripts/guide-pictures.mjs takes them. */
-export const SHOTS = ['iron', 'mortar', 'farm', 'lumber', 'quarry', 'house', 'pile', 'barracks', 'store', 'study', 'healer', 'crossbow', 'knight', 'villager', 'warhorse', 'bayHorse', 'griffin', 'catapult', 'trebuchet', 'bolt', 'ram', 'tower', 'ladder', 'wounds', 'morale', 'tiring', 'formations', 'promotions', 'hinge', 'ring', 'spikes'];
+export const SHOTS = ['iron', 'mortar', 'farm', 'lumber', 'quarry', 'house', 'pile', 'barracks', 'store', 'study', 'healer', 'crossbow', 'knight', 'villager', 'warhorse', 'bayHorse', 'griffin', 'catapult', 'trebuchet', 'bolt', 'raidVolley', 'ram', 'tower', 'ladder', 'wounds', 'morale', 'tiring', 'formations', 'promotions', 'hinge', 'ring', 'spikes'];
 /** The picture of a page in the field guide. */
 /** Pages about the Trap designer show the picture of the button there. */
 const BUTTONS: Record<string, string> = { ...Object.fromEntries([...Object.keys(fittings), 'signal', 'chain'].map((k) => [k, 'shop-' + k])), wire: 'tripwire', pulley: 'pulley' };

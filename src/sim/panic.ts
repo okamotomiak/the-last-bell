@@ -47,6 +47,13 @@ export function shaken(u: Person, tick: number) {
   if (!r.reaction) r.reaction = { kind: 'shock', until: tick + Math.round(u.decide * .45) };
 }
 
+/** Heads down for that long, whatever their nerve: a volley has just come in. Not for the very big, for riders, or for whoever is already running, falling or on a ladder. */
+export function duck(us: Units, u: Person, ticks: number) {
+  if (!able(u) || u.mass > 160 || u.state === 'retreat' || u.state === 'climb' || u.climb || u.leap || u.mem.ride || u.engine || u.b.animal || flyer(u) || u.type === 'zombie' || us.duels.busy(u) || us.packs.busy(u)) return;
+  const until = us.sim.tick + ticks, r = u.resolve ??= { retry: 0 }; if (r.reaction?.kind === 'hesitate' && r.reaction.until > until) return;
+  us.letGo(u); u.path = []; u.plannedAt = -1; r.reaction = { kind: 'hesitate', until }; us.go(u, null); us.note(u, 'hesitate', 'Ducking from a volley');
+}
+
 // A fresh shock can break a recent recovery, but cannot keep restarting the pause.
 export function react(us: Units, u: Person): boolean {
   const r = u.resolve!, reaction = r.reaction!, t = us.sim.tick;

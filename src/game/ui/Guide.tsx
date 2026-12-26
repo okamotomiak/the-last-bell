@@ -38,7 +38,7 @@ export function Coach() {
 }
 /** One line about something new, once. */
 export function News() {
-  const { news, sid, lessons, set } = usePick('news', 'sid', 'lessons', 'set'), type = cardType(news), a = news ? about(type ? 'raid:' + type : news) : null, pic = type ? guidePicture(type === 'ballista' ? 'bolt' : type) : null, tip = type && news!.startsWith('edrun:') ? COUNTER[type] : null;
+  const { news, sid, lessons, set } = usePick('news', 'sid', 'lessons', 'set'), type = cardType(news), a = news ? about(type ? 'raid:' + type : news) : null, pic = type ? guidePicture(type === 'ballista' ? 'bolt' : type === 'volley' ? 'raidVolley' : type) : null, tip = type && news!.startsWith('edrun:') ? COUNTER[type] : null;
   useEffect(() => { if (!news || pic) return; const t = setTimeout(() => set({ news: null }), 7000); return () => clearTimeout(t); }, [news, set, pic]); // a raider's card stays until closed or replaced
   // a step of the campaign has the corner to itself, a raider's card has its own place
   return a ? <div key={news} className={'panel news rise' + (pic ? ' vellum raid-card' : '')} data-step={!pic && lessons && !!LESSONS[sid]} role="status">{pic ? <img className="portrait" src={pic} alt="" width={64} height={64} /> : <Icon n={type ?? news!} size={28} />}<p>{pic && <small>{type! in ENEMIES ? 'New engine' : 'New enemy'}</small>}<b>{a.name}. </b>{a.line}{tip && <em>{tip}</em>}</p><B n="close" label="Close" go={() => set({ news: null })} /></div> : null;

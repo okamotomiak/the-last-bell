@@ -56,6 +56,7 @@ export const ENEMIES: Record<string, Who> = {
   catapult: { name: 'Catapult', many: 'catapults', line: 'Lobs a heavy stone every eight seconds. Its crew has no cover.' },
   trebuchet: { name: 'Trebuchet', many: 'trebuchets', line: 'Slow, and strong enough to break any wall.' },
   ballista: { name: 'Ballista', many: 'ballistas', line: 'Flat, fast bolts that split a log or knock out a stone.' },
+  volley: { name: 'Volley cart', many: 'volley carts', line: 'Ten crossbows behind spiked boards. One volley knocks your people down and keeps the rest from shooting back.' },
   ram: { name: 'Ram', many: 'rams', line: 'Rolls up to a gate or a wooden wall and beats on it.' },
   tower: { name: 'Siege tower', many: 'siege towers', line: 'Rolls to your wall and drops a ramp on top.' },
 };
