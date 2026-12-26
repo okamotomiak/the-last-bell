@@ -223,6 +223,8 @@ export class EngineArt {
   private near(m:THREE.Matrix4) {
     return !this.view || this.view.distanceToSquared(this.bend.setFromMatrixPosition(m))<28*28;
   }
+  /** The engine being drawn throws burning debris: a ball of pitch lies in the pouch. */
+  private tarred = false;
   private sling(tip:THREE.Matrix4,base:THREE.Matrix4,sw:Swing,fall?:number){
     const {p,m,n}=this, loose=fall!==undefined, drop=loose?Math.min(1,fall/42):0, floor=loose?0:base.elements[13];
     joint(n,base,0,0,0);
@@ -235,7 +237,7 @@ export class EngineArt {
     spot(D,sw.pouch,sw.loaded?.42:.08);
     n.setPosition(D.x,D.y+.10,D.z);
     pen.tint(white);p.pouch.put(n);
-    if(sw.loaded){pen.tint(stone);p.rock.put(joint(m,n,0,-.1,0,0,0,0,.33));}
+    if(sw.loaded){const {scorch,fire}=pen;pen.tint(stone);if(this.tarred){pen.scorch=1;pen.fire=.8;}p.rock.put(joint(m,n,0,-.1,0,0,0,0,.33));pen.scorch=scorch;pen.fire=fire;}
     // One rope is fast to the tip. The other slips off it at the throw and whips round behind the pouch.
     const whole=2.66, slack=(a:THREE.Vector3,b:THREE.Vector3)=>Math.min(Math.max(0,Math.min(a.y,b.y)-floor-.04),Math.sqrt(Math.max(0,whole**2-a.distanceToSquared(b)))*(sw.loaded?.08:.3));
     this.curved(A,D,slack(A,D)); spot(B,sw.end,.05); this.curved(D,B,slack(D,B));
@@ -382,7 +384,7 @@ export class EngineArt {
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number) { pen.tint(rope); span(this.cord, a, b, r); }
   /** base sits on the ground with +z forward. Returns false for kinds that are not engines. */
   draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack, ramStop = .28, loaded?: boolean, landing?: number, head?: Playhead): boolean {
-    const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn);
+    this.tarred = !!head?.body.hot; const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn);
     if (type === 'ballista' && head) { const up = head.idx.tilt(head.body.id, head.tick); if (up) joint(base, joint(base, base, 0, .83, 0, -up), 0, -.83, 0); }
     const pack=this.packs[type as SiegeKind],fitted=pack?.ready();
     if (lost & 4) {
