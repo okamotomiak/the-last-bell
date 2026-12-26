@@ -32,7 +32,7 @@ export function haulOf(r: Recording, idx: Index, b: BodyMeta, a: Float32Array, t
   const role = note.reason.includes('too heavy') ? 'strain' : ROLES.find(([w]) => note.reason.startsWith(w))?.[1], o = role && piece(r, note.site); if (!role || !o || !alive(o, tick) || !pose(r, o.slot, tick, frameAt(r, tick), A)) return;
   const h = mine, p = a[8] - ANIM.push, d = o.dims, floor = sole(a, b.dims); h.role = role; h.on = 1; h.calls = 0; h.u = role === 'pick' ? clamp(p / .3, 0, 1) : role === 'put' ? clamp((p - .7) / .29, 0, 1) : p;
   if (role === 'strain') { const c = (tick - note.tick + seed * 9) % TRY / TRY; h.on = seg(c, 0, .07) * (1 - seg(c, .46, .53)); h.calls = seg(c, .56, .66) * (1 - seg(c, .9, 1)); h.u = c; }
-  C.set(A[0], A[1], A[2]); Q.set(A[3], A[4], A[5], A[6]).normalize(); BACK.copy(Q).invert(); if (o.kind === 'boulder') HALF.setScalar(d[0] * .8); else if (o.kind === 'log') HALF.set(d[0] * .9, d[1] / 2, d[0] * .9); else HALF.set(d[0] / 2, d[1] / 2, d[2] / 2);
+  C.set(A[0], A[1], A[2]); Q.set(A[3], A[4], A[5], A[6]).normalize(); BACK.copy(Q).invert(); if (o.kind === 'boulder') HALF.setScalar(d[0] * .8); else if (o.kind === 'log' || o.kind === 'bolt') HALF.set(d[0] * .9, d[1] / 2, d[0] * .9); else HALF.set(d[0] / 2, d[1] / 2, d[2] / 2);
   let rise = 0; for (let i = 0; i < 3; i++) rise += Math.abs(S.set(+(i === 0), +(i === 1), +(i === 2)).applyQuaternion(Q).y) * HALF.getComponent(i);
   const yaw = Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])); F.set(Math.sin(yaw), 0, Math.cos(yaw)); const lifts = role === 'pick' || role === 'carry' || role === 'put';
   // He takes a stone by its upper edge to drag it, sets his palms against it to push, and has them under what he carries.

@@ -153,6 +153,10 @@ Burning wood gains wear (about 28 s from lit to failing), lights wood within 0.5
 ## Moat
 Terrain holes with water 0.35 m below ground. Logs float, stones sink. People who fall in are out of it. Closed bridge = raised.
 
+The player digs moats too, in sections of 2 x 2 m (`moat` in `SPEC`, `sim/moat.ts`). A section is a piece like a trap, and water like the yard's own: `waterOf(scenario, pieces)` has both, `naturalWater` only the yard's, and `sim.s.moats` is kept up to date with what holds water now. Sections may reach under rock, so no gap is left. Eight bundles of brushwood fill one (`wear`), and then a lid goes over it that carries people and engines. Digging it out again costs up to half its price. In a recording `flow` tells `scenario.moats` what was water at the moment shown.
+
+How raiders get over (`sim/filling.ts`): a ladder if it is long enough, else brushwood from the back of the field. The path search counts each section as the bundles it still takes (`wade`), so they pick the shortest way through. Engines that stand at the bank ask for the sections in their lane (`clears`). Shield bearers cover those who carry. Zombies walk in and fill it themselves.
+
 ## Modes
 - **2 great castles** already built at full size: place only traps and soldiers.
 - **12 challenges**, each teaching one idea, each with a tested three star answer and a starter that loses.

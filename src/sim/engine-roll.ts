@@ -12,6 +12,8 @@ import { beside, type Gap } from './widening.ts';
 export interface Course { phase: 'idle' | 'turn' | 'go' | 'stuck' | 'work' | 'back' | 'done'; who: string; to: V3; yaw: number; top: number; land: V3 | null; since: number; told: string; left: number; lost: number; /** The hole a ram has made. It goes on to what stands beside it. */ gap?: Gap; /** Where it backs to, to come at the next piece square on. */ slip?: V3; /** the piece it has backed away for */ squared?: string }
 interface Hit { handle?: number; d: number; b: Body | null; name: string }
 /** half widths and heights checked ahead, stopping gap, metres a second */
+/** How much of its width an engine needs firm ground under, where a moat was filled up. A ram gets over one section if it comes straight at it. */
+const TRACK = 0.72;
 export const MOVE = { ram: { hw: 1.35, hi: 2, gap: 0.35, speed: 0.8, push: 1.3 }, tower: { hw: 1.15, hi: 5, gap: 0.6, speed: 0.6, push: 1.1 }, /** as wide and as slow as stone makes it */ bastion: { hw: 1.65, hi: 5, gap: 0.6, speed: 0.45, push: 1.1 } };
 /** The walls a ramp reaches. */
 const RISES = { tower: [2, 4.6], bastion: RISE } as const;
@@ -56,10 +58,10 @@ export class Roll {
     const h = S.w.castShape({ x: n[0] - f[0] * 0.1, y: n[1] + (lo + hi) / 2, z: n[2] - f[2] * 0.1 }, qo(yawQ(yaw)), v(f), new S.R.Cuboid(hw, (hi - lo) / 2, 0.04), 0, L + 0.1, true, undefined, undefined, undefined, e.b.rb, c => { const b = S.bodyOf(c); return !(b && (b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'bolt' || b.kind === 'trap' || (b.kind === 'boulder' && b.mass! < 100))); });
     if (h) { const b = S.bodyOf(h.collider) ?? null; best = { handle: h.collider.handle, d: Math.max(0, h.time_of_impact - 0.06), b, name: b ? label(b.id) : S.fortress?.section(h.collider.handle) ?? 'the rock' }; }
     if (!wheels) return best;
-    for (const b of S.bodies) if (b.kind === 'trap' && b.type !== 'sand' && !b.fitting && !b.gone && (b.aux < 1 || b.type === 'pit')) {
+    for (const b of S.bodies) if (b.kind === 'trap' && b.type !== 'sand' && b.type !== 'moat' && !b.fitting && !b.gone && (b.aux < 1 || b.type === 'pit')) {
       const p = sub(S.pos(b), n), a = p[0] * f[0] + p[2] * f[2] - b.dims[2] / 2, l = Math.abs(p[0] * f[2] - p[2] * f[0]); if (a > -0.3 && a < L && l < hw * 0.8 + b.dims[0] / 2 && (!best || a < best.d)) best = { d: Math.max(0, a), b, name: label(b.id) };
     }
-    const moats = S.s.moats; if (moats?.length) for (let a = 0; a < (best?.d ?? L); a += 0.2) if ([-hw * 0.8, 0, hw * 0.8].some(o => { const x = n[0] + f[0] * a + f[2] * o, z = n[2] + f[2] * a - f[0] * o; return moats.some(m => inRect(m, x, z)) && S.floor(x, z) < -0.2; })) { best = { d: a, b: null, name: 'the moat' }; break; }
+    const moats = S.s.moats; if (moats?.length) for (let a = 0, w = hw * (S.moats.any ? TRACK : 0.8); a < (best?.d ?? L); a += 0.2) if ([-w, 0, w].some(o => { const x = n[0] + f[0] * a + f[2] * o, z = n[2] + f[2] * a - f[0] * o; return moats.some(m => inRect(m, x, z)) && S.floor(x, z) < -0.2; })) { best = { d: a, b: null, name: 'the moat' }; break; }
     return best;
   }
   private look(e: Engine, yaw: number, L: number) { const M = this.M(e); return this.ahead(e, yaw, L, M.hw, 0.13, M.hi); }
@@ -74,7 +76,14 @@ export class Roll {
   }
   private stuck(e: Engine, c: Course) {
     const h = this.look(e, c.yaw, 1.2); if (!h || h.d > 0.9) { this.go(e, c, 'go'); return; }
+    if (h.name === 'the moat' && this.S.moats.any && this.S.units.war.filling.clears(this.moat(e, c.yaw))) { c.since = this.S.tick; return; } // others are filling it for them
     if (this.S.tick - c.since > 480) { this.plan(e, c, true); if (c.phase === 'idle') this.giveUp(e, c, `${label(e.id)} was left standing`, `${h.name} is still in the way and there is no other clear path`); }
+  }
+  /** The sections of moat it would have to roll over next, a little further than it can see. */
+  private moat(e: Engine, yaw: number) {
+    const n = this.nose(e, yaw), s = Math.sin(yaw), k = Math.cos(yaw), hw = this.M(e).hw * TRACK; let from = -1; const out = new Set<string>();
+    for (let a = 0; a < 9; a += 0.2) { let wet = false; for (const o of [-hw, 0, hw]) { const r = this.S.moats.at(n[0] + s * a + k * o, n[2] + k * a - s * o); if (r) { wet = true; out.add(r.id); } } if (wet) from = from < 0 ? a : from; else if (from >= 0 || a > 2) break; }
+    return this.S.moats.wet().filter(r => out.has(r.id));
   }
   giveUp(e: Engine, c: Course | null, what: string, why: string) { c ??= e.course = still(); c.phase = 'done'; e.need = 0; this.S.emit('blocked', e.id, what, this.S.pos(e.b), { inferred: why }); this.E.dismiss(e); }
 

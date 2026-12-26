@@ -6,7 +6,7 @@ import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wind, Wound } from '../sim/wounds.ts';
 import { tires } from '../sim/wind.ts';
 import { CRAWL, GOLEM_POSE, PLANT } from '../sim/golem.ts';
-import { MOAT, cost, inRect, isBlade, isStone, isWreck, label, rolls, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
+import { MOAT, SPEC, flooded, naturalWater, type Dug, type Rect, cost, inRect, isBlade, isStone, isWreck, label, rolls, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -104,7 +104,7 @@ export function ropeReleased(log: readonly SimEvent[] | undefined, from: number,
 export const newRecording = (id: number, blueprint: Blueprint, scenario: Scenario): Recording => ({
   id,
   blueprint,
-  scenario,
+  scenario: { ...flooded(scenario, blueprint?.pieces ?? []) }, // its own, because the water in it changes while it plays, see `flow`
   bodies: [],
   frames: [],
   events: [],
@@ -127,6 +127,21 @@ export function creditsAt(r: Pick<Recording, 'scenario' | 'events'>, tick: numbe
   return Math.max(0, Math.floor((r.scenario.supply?.credits ?? 0) - ammoSpentAt(r, tick)));
 }
 
+const beds = new WeakMap<BodyMeta[], { n: number; of: BodyMeta[] }>();
+/** The water at a moment: what came with the yard, and every section dug and not filled up by then. */
+export function waterAt(r: Recording, tick: number): Rect[] | undefined {
+  let k = beds.get(r.bodies); if (!k || k.n > r.bodies.length) beds.set(r.bodies, k = { n: 0, of: [] });
+  for (; k.n < r.bodies.length; k.n++) { const b = r.bodies[k.n]; if (!b) break; if (b.type === 'moat') k.of.push(b); }
+  if (!k.of.length || !r.frames.length) return r.scenario.moats;
+  const out: Rect[] = naturalWater(r.scenario), f = r.frames[frameAt(r, tick)], h = SPEC.moat.size[0] / 2, m = (v: number) => Math.round(v / QP * 100) / 100;
+  for (const b of k.of) { const o = b.slot * STRIDE; if (!alive(b, tick) || b.slot >= f.n || f.xf[o + 8] >= QS) continue; const x = m(f.xf[o]), z = m(f.xf[o + 2]), d: Dug = { x0: x - h, x1: x + h, z0: z - h, z1: z + h, id: b.id }; out.push(d); }
+  return out;
+}
+/** Everything that is drawn asks the scenario where the water is, so it is told whenever that changes. */
+export function flow(r: Recording, tick: number) {
+  const now = waterAt(r, tick), was = r.scenario.moats; if (now === was || now?.length === (was?.length ?? 0) && now!.every((m, i) => m.x0 === was![i].x0 && m.z0 === was![i].z0 && m.x1 === was![i].x1)) return;
+  r.scenario.moats = now?.length ? now : undefined;
+}
 export const headTick = (r: Recording) => (r.frames.length ? r.frames[r.frames.length - 1].tick : 0);
 
 export function frameAt(r: Recording, tick: number): number {
@@ -293,7 +308,7 @@ export class Index {
   soot(id: string, tick: number) { let s = 0; for (const x of this.sooty.get(id) ?? []) s = Math.max(s, this.scorch(x, tick)); return s; }
   /** Churned earth, ash and dents an ordinary siege leaves behind, kept in order of time. The Long Siege records its own. */
   private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud' | 'rut') {
-    if (this.r.scenario.village || y > 1.5 || y < 0 && this.r.scenario.moats?.some(m => inRect(m, x, z)) || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
+    if (this.r.scenario.village || y > 1.5 || y < 0 && this.water?.some(m => inRect(m, x, z)) || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
     let i = this.marks.length; while (i && this.marks[i - 1].tick > tick) i--;
     this.marks.splice(i, 0, { tick, type: 'scar', id: 'ground', observed, contacts: [], pos: [x, 0, z] });
   }
@@ -477,11 +492,14 @@ export class Index {
     return this;
   }
   /** Falling or flying things that stop between two frames. */
+  /** where the water is at the frame being looked at */
+  private water: Rect[] | undefined;
   private scan(i: number) {
     const r = this.r,
       [a, b, c] = [r.frames[i - 1], r.frames[i], r.frames[i + 1]],
       d1 = (b.tick - a.tick) / HZ,
       d2 = (c.tick - b.tick) / HZ;
+    this.water = waterAt(r, b.tick);
     if (d1 <= 0 || d2 <= 0) return;
     // the walk is drawn from the ground covered, so a foot lands every half stride of it
     for (const g of this.golems) {
@@ -508,7 +526,7 @@ export class Index {
       g.walked += d; if (Math.floor(g.walked / PACE) === half || was === 0 || Math.floor(b.xf[o + 8] / QS + 1e-3) % 5) continue;
       if (this.treads.findLast(t => t.slot === s && t.tick <= b.tick)?.tick! > b.tick - 30) continue; // it has only just set that foot down, coming out of a deed
       const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), side = half % 2 ? -1.05 : 1.05, x = b.xf[o] / QP + Math.sin(yaw) * .85 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * .85 - Math.sin(yaw) * side;
-      const wet = !!r.scenario.moats?.some(m => inRect(m, x, z)) || r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0;
+      const wet = !!this.water?.some(m => inRect(m, x, z)) || r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0;
       this.treads.push({ tick: b.tick, p: [x, wet ? MOAT.water : b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 1, slot: s, stone: false, water: wet });
       if (!wet) this.dirty(b.tick, [x, 0, z], 'rut');
     }
@@ -543,9 +561,9 @@ export class Index {
       // First fast crossing of the surface, even when water slows the
       // stone gradually. A submerged impact must not kick up dry dust.
       const waterline = (MOAT.water + (m.kind === 'boulder' ? m.dims[0] : 0)) * QP;
-      if ((r.scenario.moats?.length || r.scenario.land === 'sea') && b.xf[o + 1] <= waterline) {
+      if ((this.water?.length || r.scenario.land === 'sea') && b.xf[o + 1] <= waterline) {
         const x = b.xf[o] / QP, z = b.xf[o + 2] / QP;
-        if (r.scenario.moats?.some(rect => inRect(rect, x, z)) ||
+        if (this.water?.some(rect => inRect(rect, x, z)) ||
             (r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0)) {
           if (vy < -1 && a.xf[o + 1] > waterline) {
             this.thumps.push({ tick: b.tick, p: [x, MOAT.water, z], v: [vx, vy, vz],
@@ -564,7 +582,7 @@ export class Index {
   /** Someone already dead who rolls or slides into the moat. Whoever falls in alive has a splash of the battle's own. */
   private sunk(m: BodyMeta, s: number, a: Frame, b: Frame) {
     const down = this.down.get(m.id), o = s * STRIDE, low = ({ xf }: Frame) => xf[o + 1] / QP - m.dims[0] - m.dims[1] * Math.abs(1 - 2 * ((xf[o + 3] / QQ) ** 2 + (xf[o + 5] / QQ) ** 2)); if (down === undefined || down > a.tick - 6 || low(b) > MOAT.water || this.drowned.has(m.id)) return;
-    const x = b.xf[o] / QP, z = b.xf[o + 2] / QP; if (!this.r.scenario.moats?.some(rect => inRect(rect, x, z))) return; this.drowned.add(m.id);
+    const x = b.xf[o] / QP, z = b.xf[o + 2] / QP; if (!this.water?.some(rect => inRect(rect, x, z))) return; this.drowned.add(m.id);
     if (!this.r.events.some(e => e.type === 'splash' && e.id === m.id)) this.thumps.push({ tick: b.tick, p: [x, MOAT.water, z], v: [0, -1, 0], power: 1.1, slot: s, stone: false, water: true });
   }
   golemsAt(tick: number) { return this.golems.map(g => g.b).filter(b => tick >= b.born && tick < b.died + 2 * HZ); }

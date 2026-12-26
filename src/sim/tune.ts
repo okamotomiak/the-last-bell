@@ -57,7 +57,7 @@ export interface BodyMeta {
   slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;
   frame: boolean; cut: [boolean, boolean];
   /** raider or defender type, engine type, trap kind, or the piece kind for pieces */
-  type?: RaiderType | UnitKind | EngineType | Kind | 'ladder';
+  type?: RaiderType | UnitKind | EngineType | Kind | 'ladder' | /** a bundle of brushwood for a moat */ 'fascine';
   side?: Side; ring?: true; cord?: number; size?: number; mass?: number;
 }
 export type EvType =

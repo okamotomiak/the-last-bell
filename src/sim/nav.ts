@@ -36,6 +36,8 @@ export interface PathOptions {
   /** How much danger matters. 1 is normal, 0 ignores it. */
   fear?: number;
   links?: boolean;
+  /** Extra cost of a cell of deep water that somebody means to fill up, or Infinity. Only counts together with `through`. */
+  wade?: (c: number) => number;
   /** Height of the feet at the start and at the goal, where a place has two levels. */
   y0?: number; y1?: number;
   /** Keeps off the ground raiders refuse to cross. */
@@ -80,7 +82,11 @@ export class Nav {
     this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * 2).fill(1, n));
     this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
     this.spans = Array.from({ length: n }, () => []);
-    for (let c = 0; c < n; c++) if (moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1)) this.base[c] = -depth;
+    this.wet(moats, depth);
+  }
+  /** Where the water is. Everything else is level ground. Takes effect with the next rebuild. */
+  wet(moats: readonly Rect[], depth: number) {
+    for (let c = 0; c < this.n; c++) this.base[c] = moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1) ? -depth : 0;
   }
   cell(x: number, z: number) {
     const i = Math.floor((x - this.yard.x0) / CELL),
@@ -218,12 +224,12 @@ export class Nav {
   steps: Uint16Array[] | null = null; get great() { return this.n > 45000; }
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
   path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
-    const { through, fear = 1, links = true, map = this.danger, y0, y1, crush, own } = opt, no = opt.shun && size < 3 ? this.shun : null;
+    const { through, fear = 1, links = true, map = this.danger, y0, y1, crush, own, wade } = opt, no = opt.shun && size < 3 ? this.shun : null;
     let s = y0 === undefined ? this.cell(sx, sz) : this.node(sx, sz, y0);
     if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
     if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
     const blocker = size === 3 ? this.wide : this.lastBlocker;
-    const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < -0.3 || blocker[c] < 0 ? Infinity : through(this.names[blocker[c]])) : 0);
+    const toll = (c: number) => (through && this.blocked[size][c] ? (wade && this.height[c] < -0.3 ? wade(c) : this.height[c] < -0.3 || blocker[c] < 0 ? Infinity : through(this.names[blocker[c]])) : 0);
     // the top of a wall counts as the wall: going "through" it costs what its own piece costs
     const rise = (a: number, m: number) => (this.height[m] > this.height[a] && !this.mounts(a, m, size) && this.top[m] >= 0 ? through!(this.names[this.top[m]]) : 0);
     const hop = links && this.links.length ? new Map<number, NavLink[]>() : null;

@@ -8,7 +8,7 @@ import { spikeCost, spikeError } from './spikes.ts';
 
 export type Kind =
   | 'post' | 'beam' | 'brace' | 'plank' | 'merlon' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge' | 'steps' | 'stairs'
-  | 'ballista' | 'mangonel' | 'volley' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll' | 'sand'
+  | 'ballista' | 'mangonel' | 'volley' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll' | 'sand' | 'moat'
   | BuildingKind;
 /** Buildings of the Long Siege. Villagers work in them. */
 export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer' | 'pile' | 'barracks';
@@ -222,6 +222,7 @@ export const SPEC: Record<Kind, Spec> = {
   oil: { size: [1.8, 0.06, 1.8], cost: 14, name: 'Oil', pitch: 1.85, mat: 'trap', shape: 'trap', blurb: 'Slippery. A fire arrow sets it alight.' },
   logroll: { size: [2.4, 1.1, 1], cost: 36, name: 'Log roll', pitch: 2.45, mat: 'trap', shape: 'trap', blurb: 'Aim at a wall edge for a manual release by a guard or mason. On the ground, raiders trip the line.' },
   sand: { size: [1.9, 0.3, 1.5], cost: 4, name: 'Sand bed', pitch: 1.92, mat: 'trap', shape: 'trap', blurb: 'Lay it under a hanging weight. The stone sinks in and stops gently, so it can be used again.' },
+  moat: { size: [2, 0.06, 2], cost: 12, name: 'Moat', pitch: 2, mat: 'trap', shape: 'trap', blurb: 'Two metres of deep water. Drag to dig a row. Nobody wades it: raiders have to bridge it or fill it up.' },
   house: { size: [2.4, 2.4, 2.2], cost: 24, name: 'House', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Shelters villagers during raids. Each house can be upgraded once.' },
   lumber: { size: [2.4, 1.9, 2.2], cost: 20, name: 'Woodcutters', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers saw logs here. Brings in wood.' },
   quarry: { size: [2.4, 1.6, 2.4], cost: 26, name: 'Stone yard', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers cut blocks here. Brings in stone.' },
@@ -258,7 +259,7 @@ export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';
 // Survival ground traps use the ordinary repair ledger. Full depletion
 // reaches the half-price repair cap. Partial uses cost a share of that cap.
-export const trapCapacity = (kind: Kind) => kind === 'caltrops' ? 5 : kind === 'pit' ? 2 : kind === 'snare' || kind === 'oil' ? 1 : kind === 'sand' ? 6 : 0;
+export const trapCapacity = (kind: Kind) => kind === 'caltrops' ? 5 : kind === 'pit' ? 2 : kind === 'snare' || kind === 'oil' ? 1 : kind === 'sand' ? 6 : kind === 'moat' ? 8 : 0;
 export const trapDepletion = (p: Piece) => {
   const capacity = trapCapacity(p.kind);
   return capacity ? Math.round(Math.min(1, (p.wear ?? 0) * 2) * capacity) / capacity : 0;
@@ -267,6 +268,35 @@ export const trapDepletion = (p: Piece) => {
 export const isStone = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'stone';
 export const isWood = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'wood';
 export const MOAT = { depth: 1.5, water: -0.35 };
+/** Water the player had dug, and which section it is. */
+export interface Dug extends Rect { id: string }
+const dugRect = (p: Piece): Dug => { const h = SPEC.moat.size[0] / 2; return { x0: p.x - h, x1: p.x + h, z0: p.z - h, z1: p.z + h, id: p.id }; };
+/** The sections of moat among these pieces, filled up or not. */
+export const dugOf = (pieces: readonly Piece[]): Dug[] => pieces.filter(p => p.kind === 'moat' && !p.inactive).map(dugRect);
+/** The water that came with the yard. */
+export const naturalWater = (s: Pick<Scenario, 'moats'>): Rect[] => (s.moats ?? []).filter(m => !('id' in m));
+/** All the water in a yard once these pieces are in it. */
+export const waterOf = (s: Pick<Scenario, 'moats'>, pieces: readonly Piece[]): Rect[] => {
+  const dug = dugOf(pieces); return dug.length ? [...naturalWater(s), ...dug] : naturalWater(s);
+};
+/** The same yard with the moats of a blueprint in it. */
+export function flooded<S extends Pick<Scenario, 'moats'>>(s: S, pieces: readonly Piece[]): S {
+  const dug = dugOf(pieces); if (!dug.length && !s?.moats?.some(m => 'id' in m)) return s;
+  return { ...s, moats: [...naturalWater(s), ...dug] };
+}
+/** The water around a point, straight across it both ways, over every section that joins on. */
+export function acrossWater(moats: readonly Rect[], x: number, z: number): Rect | null {
+  if (!moats.some(m => inRect(m, x, z))) return null;
+  const out = { x0: x, x1: x, z0: z, z1: z };
+  for (let more = true; more;) {
+    more = false;
+    for (const m of moats) {
+      if (z >= m.z0 && z <= m.z1 && m.x0 <= out.x1 + 0.02 && m.x1 >= out.x0 - 0.02 && (m.x0 < out.x0 || m.x1 > out.x1)) { out.x0 = Math.min(out.x0, m.x0); out.x1 = Math.max(out.x1, m.x1); more = true; }
+      if (x >= m.x0 && x <= m.x1 && m.z0 <= out.z1 + 0.02 && m.z1 >= out.z0 - 0.02 && (m.z0 < out.z0 || m.z1 > out.z1)) { out.z0 = Math.min(out.z0, m.z0); out.z1 = Math.max(out.z1, m.z1); more = true; }
+    }
+  }
+  return out;
+}
 export const CALM: Weather = { rain: 0, wind: [0, 0], sky: 'day' };
 
 export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Unit[] }) =>
@@ -607,11 +637,22 @@ export function hooked(p: Piece, pieces: Piece[], terrain: Box[]) {
 }
 /** Nothing rests on top of a trunk, up in the crown. */
 const inTree = (o: OBB, s: Scenario) => s.terrain.some(t => t.as === 'tree' && overlaps(flat(o), flat(boxObb(t))));
+/** A moat runs up against rock and walls, and a little way under them, so that nobody slips by. What lies open has to be level. */
+function diggable(p: Piece, terrain: Box[]): boolean {
+  let open = 0; const h = SPEC.moat.size[0] / 2;
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+    const y = groundUnder({ c: [p.x + (i - 2.5) / 3 * h, 0, p.z + (j - 2.5) / 3 * h], h: [0.02, 1, 0.02], ax: WORLD }, terrain); if (y < 0.03) open++; else if (y < 1.2) return false;
+  }
+  return open > 2;
+}
+/** How much of a section of moat has to lie inside the build area, m. */
+const REACH = 0.35;
 /** Whether a piece reaches past the ground it may be built on. */
 export function zoneError(p: Piece, s: Scenario, h = aabbHalf(obb(p))): string | null {
-  const trap = isTrap(p.kind), zone = trap ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build;
+  const trap = isTrap(p.kind), zone = trap && p.kind !== 'moat' ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build;
+  if (p.kind === 'moat') h = [REACH - h[0], h[1], REACH - h[2]];
   return p.x - h[0] < zone.x0 - 0.01 || p.x + h[0] > zone.x1 + 0.01 || p.z - h[2] < zone.z0 - 0.01 || p.z + h[2] > zone.z1 + 0.01
-    ? trap ? 'Outside the yard' : 'Outside the build area' : null;
+    ? trap && p.kind !== 'moat' ? 'Outside the yard' : 'Outside the build area' : null;
 }
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
 export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' = 'place'): string | null {
@@ -634,13 +675,20 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   // but require a real foundation for every new placement and drag.
   if (mode === 'place' && p.kind === 'house' && base > groundUnder(o, s.terrain) + .03)
     return 'Houses need ground. Select a house to upgrade it.';
-  if (trap && !p.mounted && (base > groundUnder(o, s.terrain) + 0.03 || (base > 0.5 && !s.fixed))) return 'Traps go on open ground';
+  if (trap && !p.mounted && p.kind !== 'moat' && (base > groundUnder(o, s.terrain) + 0.03 || (base > 0.5 && !s.fixed))) return 'Traps go on open ground';
   if (isStairs(p.kind) && base > groundUnder(o, s.terrain) + 0.03) return 'Stairs stand on the ground';
-  for (const m of s.moats ?? []) if (overRect(m, o.c, h, 0.03) && !p.mounted && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';
+  if (p.kind === 'moat') {
+    if (p.yaw % 90 || tilted(p)) return 'A moat runs straight along the yard';
+    if (Math.abs(base) > 0.03 || !diggable(p, s.terrain)) return 'Dig a moat in level ground';
+    if (waterOf(s, pieces.filter(q => q.id !== p.id)).some(m => overRect(m, o.c, h, 0.03))) return 'There is water here already';
+    if ((s.engines ?? []).some(e => Math.abs(e.x - p.x) < 3 && Math.abs(e.z - p.z) < 3)) return 'Too close to their siege engines';
+  }
+  for (const m of waterOf(s, pieces)) if (p.kind !== 'moat' && overRect(m, o.c, h, 0.03) && !p.mounted && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';
   if (inTree(o, s)) return 'A tree is in the way';
-  for (const t of s.terrain) if (overlaps(o, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
+  if (p.kind !== 'moat') for (const t of s.terrain) if (overlaps(o, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) {
     if (q.id === p.id || ring(q.gear?.kind)) continue;
+    if (q.kind === 'moat' || (p.kind === 'moat' && ['beam', 'plank', 'bridge'].includes(q.kind))) continue; // the water has had its say, and timber may lie across it
     const b = obb(q), t = trap ? p : isTrap(q.kind) ? q : null;
     if (!p.cut && !q.cut && (Math.abs(b.c[0] - o.c[0]) > 4 || Math.abs(b.c[2] - o.c[2]) > 4)) continue;
     if (t && !t.mounted ? (t === p ? q.y - aabbHalf(b)[1] : base) < t.y + (t.kind === 'sand' ? SPEC.sand.size[1] / 2 - 0.01 : 1.8) && overlaps(flat(o), flat(b)) : overlaps(o, b)) return `Overlaps ${label(q.id)}`;
@@ -667,7 +715,7 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
   if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return s.id === 'survival' ? `Your walls shelter ${s.crew}. Build more castle to make room` : `Only ${s.crew} defenders here`;
   if (u.x < s.yard.x0 || u.x > s.yard.x1) return 'Outside the yard';
   if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5 && (!s.watchBell || Math.hypot(u.x-s.watchBell[0],u.z-s.watchBell[2])>s.ring+1.5)) return 'Outside the build area';
-  if ((s.moats ?? []).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';
+  if (waterOf(s, pieces).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';
   const {size, r, hh} = bodyShape(u.kind);
   const body: OBB = s.id==='sandbox' && (size>=2 || u.kind==='warg' || u.kind==='zombear')
     ? { c:[u.x,u.y+hh+r+.05,u.z], h:[r,hh+r-.05,r], ax:WORLD }
@@ -762,7 +810,7 @@ function hingeError(pieces: Piece[], f: Fastening, s: Scenario) {
   if (!part || part.kind !== 'plank' || part.gear) return null;
   if (part.pitch || Math.abs(part.roll ?? 0) > 90) return 'A ground hinge needs a level edge';
   const [x, y, z] = knotAt(part, deckFoot(part));
-  return s.moats?.some(m => inRect(m, x, z)) || Math.abs(surfaceAt(x,z,[],s.terrain) - y) >= TOUCH
+  return waterOf(s, pieces).some(m => inRect(m, x, z)) || Math.abs(surfaceAt(x,z,[],s.terrain) - y) >= TOUCH
     ? 'Place the hinge end on solid ground' : null;
 }
 export const lockedCastle = (s: Scenario) => !!s.fixed && s.id !== 'sandbox';
