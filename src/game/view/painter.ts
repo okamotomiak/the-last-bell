@@ -31,7 +31,7 @@ import { ail, ailing } from './gait.ts';
 import { cues, walksAs } from './folkCues.ts';
 import { act as doing, forget } from './folkPoses.ts';
 import { actorName, seedOf, villagerSeed } from './cast.ts';
-import { fitKit, loadGear } from './field-kit.ts';
+import { fitKit, loadGear, loadLances } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import { lookOf } from './variety.ts';
 import * as THREE from 'three';
@@ -1050,6 +1050,7 @@ export class Painter {
     if (b.side === 'home' && b.type !== 'dornak' && b.type !== 'golem' && !creature(b.type) && !pen.heat && !pen.ghost) pen.heat = HOME;
     if (b.type === 'dornak') return this.dornak(b, a, seed);
     if (CARRIERS.has(b.type ?? '') && !this.geared) { this.geared = true; loadGear().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain tools', e)); }
+    if ((b.type === 'reliefCavalry' || b.type === 'griffinKnight') && !this.lanced) { this.lanced = true; loadLances().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain lances', e)); }
     if ((b.type === 'warhorse' || b.type === 'reliefCavalry') && this.s.rec && this.s.tick - b.born < 26) pen.ghost = Math.max(pen.ghost, 1 - (this.s.tick - b.born) / 26); // they come out of the brush
     if (creature(b.type)) { this.mounts.draw(b, a, this.s.tick, seed, pen.ghost, pen.heat, !!pen.sel, this.s.rec, this.people.blood, this.people.gore); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
@@ -1236,7 +1237,7 @@ export class Painter {
       if (pose(r, b.slot, tick, frameAt(r, tick), this.cast)) { U.set(this.cast[0], this.cast[1] + .55, this.cast[2]); Z.copy(U).lerp(V, .5); Z.y -= .25; this.people.line(U, Z); this.people.line(Z, V); }
     }
   }
-  private cast = new Float32Array(POSE); private geared = false;
+  private cast = new Float32Array(POSE); private geared = false; private lanced = false;
   /** Taut slivers across the split peel apart from the outside in. The
    * face positions come from the replay, so pausing and rewinding work. */
   private tornFibres(b: BodyMeta,r: Recording,fi:number,tick:number) {
