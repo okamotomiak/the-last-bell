@@ -22,6 +22,7 @@ import { react, shaken, type Resolve } from './panic.ts';
 import { Horde } from './horde.ts';
 import { Testudos } from './testudo.ts';
 import { Formations } from './formations.ts';
+import { fells } from './felled.ts';
 import { Ladders } from './ladders.ts';
 import { bodyKind, gripOf, isLimb, limpOf, lost, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
 import { readCareer, bonus, gain, level, type Career } from './veterans.ts';
@@ -473,6 +474,7 @@ export class Units {
     for (const u of this.list) {
       if (u.b.gone) continue;
       if (u.type === 'zombear') landing(this, u);
+      if (u.state === 'down' || u.state === 'fallen') fells(this, u);
       if (u.state === 'down') { if (u.type === 'zombie') this.settle(u); else if (u.type === 'golem') { if (S.tick - u.since <= CRUMBLES) collapse(this, u); } else if (u.type === 'dornak') { if (S.tick - u.since <= LIES) perish(this, u); } else if (S.tick - u.since > 300 && !awaited(this, u)) S.later(() => S.remove(u.b)); this.show(u); continue; }
       if (u.state === 'fallen') {
         if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z, u.y - 0.3) + .06) {
@@ -591,7 +593,7 @@ export class Units {
       const k = Math.min(1, (S.tick - u.since) / 42), f = u.from!, s = k * k * (3 - 2 * k), q1 = yawQ(u.yaw); let d = 0; for (let i = 0; i < 4; i++) d += f.q[i] * q1[i];
       const q = f.q.map((x, i) => x * (1 - s) + (d < 0 ? -q1[i] : q1[i]) * s) as Q4, m = Math.hypot(...q); rb.setRotation(qo(q.map(x => x / m) as Q4), true); const g = u.type === 'zombear' && swims(this, u) ? SWIM.feet : S.floor(p.x, p.z, f.p[1] - 0.3);
       rb.setTranslation({ x: p.x, y: f.p[1] * (1 - s) + (g + u.hh + u.r + 0.02) * s, z: p.z }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      if (k >= 1) { rb.lockRotations(true, true); u.b.col.setFriction(0); u.b.col.setCollisionGroups(SOLID); u.next = S.tick; u.plannedAt = -1; u.ok = false; u.pose = 0; S.emit('recover', u.id, `${label(u.id)} got back up`, arr(p));
+      if (k >= 1) { rb.lockRotations(true, true); u.b.col.setFriction(0); u.b.col.setCollisionGroups(SOLID); if (u.side === 'home' && this.list.some(o => o !== u && o.side === 'home' && !o.b.gone && able(o) && Math.abs(o.y - p.y) < 1 && Math.hypot(o.x - p.x, o.z - p.z) < u.r + o.r)) { u.mem.thin = S.tick + 42; u.b.col.setCollisionGroups(THIN); } u.next = S.tick; u.plannedAt = -1; u.ok = false; u.pose = 0; S.emit('recover', u.id, `${label(u.id)} got back up`, arr(p));
         if (u.resolve?.routed) this.retreat(u);
         else { this.note(u, u.side === 'home' ? 'guard' : 'seek', 'Back on their feet'); this.waver(u); }
       }
@@ -1022,7 +1024,7 @@ export class Units {
       if (u.cap > 0) this.letGo(u); u.act = undefined; u.path = []; u.goal = u.face = null; u.b.rb.setLinearDamping(4); if (u.type === 'dornak') expire(this, u); return;
     }
     if (u.type === 'zombear' && !dead && ducked(this, u)) return;
-    const S = this.sim, rb = u.b.rb, p = arr(rb.translation());
+    const S = this.sim, rb = u.b.rb, p = arr(rb.translation()); u.mem.felled = 0;
     if (u.resolve) u.resolve.reaction = undefined;
     if (u.type === 'zombear') rb.setAngularDamping(3); // short and round, it would roll away and never get up
     if (u.climb && u.type === 'zombear') { const y = (u.climb.link as ClawLink).yaw; if (by && S.body(by) && !this.find(by)) { u.mem.badX = u.x; u.mem.badZ = u.z; } /* something loose hangs there: it tries another place first */ rb.setLinvel({ x: -Math.sin(y) * .9, y: 0, z: -Math.cos(y) * .9 }, true); } // clear of the wall
@@ -1049,10 +1051,12 @@ export class Units {
     if (S.tick < Number(u.mem.stunned ?? 0)) return this.note(u, 'fallen', 'Stunned');
     if (S.tick - u.since <= 80 || (S.tick + u.i) % 12 || Math.hypot(lv.x, lv.y, lv.z) >= 0.5) return;
     const c = S.nav.node(p[0], p[2], p[1] - 0.3), g = c < 0 ? 0 : S.nav.height[c]; if ((c >= 0 && S.nav.blocked[u.size][c] && !S.nav.aloft(c)) || Math.abs(p[1] - g) > 1.2) return; const y = g + u.hh + u.r + 0.04; // beyond the grid is plain ground
+    // Comrades in a formation do not budge, so whoever lies right beside one gets up between them after a while and squeezes out.
+    const squeezes = u.side === 'home' && S.tick - u.since > 4 * HZ;
     if (S.w.intersectionWithShape({ x: p[0], y, z: p[2] }, { x: 0, y: 0, z: 0, w: 1 }, new S.R.Capsule(u.hh, u.r * 0.9), undefined, undefined, u.b.col, undefined,
       // Two prone zombies can overlap on landing. Let the first one rise
       // through its prone neighbour, but reserve the space as soon as it does.
-      u.type !== 'zombie' ? undefined : col => {
+      u.type !== 'zombie' ? squeezes ? col => { const b = S.bodyOf(col), o = b && this.byBody.get(b); return !(o && o.side === 'home' && able(o)); } : undefined : col => {
         const b = S.bodyOf(col), other = b && this.byBody.get(b);
         return other?.type !== 'zombie' || (other.state !== 'fallen' && other.state !== 'down');
       })) return;

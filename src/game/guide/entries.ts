@@ -510,7 +510,7 @@ raider('orcbow', [['Army', 'Fantasy']], {
 });
 raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
   what: 'One sweep of the club can send several defenders flying. Knights take less damage and land closer.',
-  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.'],
+  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.', 'A troll who falls onto a rank of pikes knocks it open.'],
   steps: ['Watch the shoulders turn as the club comes up.', 'Each blow takes a big bite out of the post.', 'The troll steps through when the timber gives way.'],
   good: ['Timber walls without a second line', 'Defenders bunched together'],
   bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot', 'Let out a pack of four war dogs'], also: ['orc', 'snare', 'archer', 'dog'],
@@ -640,7 +640,7 @@ raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', '
 });
 raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying about'], ['Club', 'Any fallen post or beam']], {
   what: 'A mountain of a man who tidies up your rubble by throwing it at you.',
-  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'If a fallen post or beam lies nearer, it picks that up instead and keeps it as a club. The club breaks a wall about twice as fast as its fists do.', 'With nothing to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.'],
+  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'If a fallen post or beam lies nearer, it picks that up instead and keeps it as a club. The club breaks a wall about twice as fast as its fists do.', 'With nothing to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.', 'When it goes down it can come down on your people. A wall of pikes is open there until they are back on their feet.'],
   steps: ['It walks to a fallen stone.', 'It lifts in stages: knees, lap, chest, and up.', 'The stone flies like one from a catapult.'],
   good: ['A field full of broken wall', 'Tall walls with no braces'],
   bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones', 'A pack of four war dogs, about half the time'], also: ['catapult', 'brace', 'troll', 'dog'],
