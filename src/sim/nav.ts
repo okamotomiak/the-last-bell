@@ -50,7 +50,7 @@ export interface PathOptions {
 export interface Crush { cells: Set<number>; each: number }
 /** What a blocker is made of, read from its id. */
 export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4, ENGINE = 5, HOUSE = 6;
-const matter = (id: string) => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer|pile|barracks)-/.test(id) ? HOUSE : OTHER);
+const matter = (id: string) => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|volley|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer|pile|barracks)-/.test(id) ? HOUSE : OTHER);
 export interface PathResult { cells: number[]; ok: boolean; cost: number; /** blockers the path goes through, in order */ breach: string[] }
 
 export class Nav {

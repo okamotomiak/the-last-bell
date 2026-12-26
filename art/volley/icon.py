@@ -1,0 +1,5 @@
+# python3 icon.py file.glb out.png : the menu picture, seen from behind and to one side on nothing
+import sys; out = sys.argv[2]; s = open('shot.py').read().replace('film_transparent = False', "film_transparent = True; sc.render.image_settings.color_mode = 'RGBA'"); sys.argv = ['shot.py', sys.argv[1], sys.argv[2], '2.9,3.0,-3.6', '0,.98,-.3', '52', '512', '512', '32']; exec(s)
+from PIL import Image, ImageEnhance, ImageFilter # as warm and strong as the painted icons beside it, 128 pixels
+im = Image.open(out); im = im.crop(im.getbbox()); n = max(im.size); q = Image.new('RGBA', (n, n)); q.paste(im, ((n-im.width)//2, (n-im.height)//2)); o = Image.new('RGBA', (128, 128)); o.paste(q.resize((122, 122), 1), (3, 3)); a = o.getchannel('A')
+r, g, b = ImageEnhance.Brightness(o.convert('RGB')).enhance(.88).split(); c = Image.merge('RGB', (r.point(lambda v: min(255, int(v*1.24))), g.point(lambda v: int(v*.94)), b.point(lambda v: int(v*.74)))); c = ImageEnhance.Contrast(ImageEnhance.Color(c).enhance(1.05)).enhance(1.3).filter(ImageFilter.UnsharpMask(1, 80, 0)); c.putalpha(a); c.save(out)

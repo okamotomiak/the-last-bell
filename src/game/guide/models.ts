@@ -16,14 +16,14 @@ const YARD: Scenario = { ...SCENARIOS.sandbox, id: 'guide-model', name: 'Field g
 /** Seconds one recording lasts before it begins again. */
 const LONG = 120;
 /** Pages of engines whose name in the game is another one, and whose side they are on. */
-const ENGINES: Record<string, [EngineType, 'home' | 'raid']> = { ballista: ['ballista', 'home'], mangonel: ['mangonel', 'home'], rocks: ['rocks', 'home'], catapult: ['catapult', 'raid'], trebuchet: ['trebuchet', 'raid'], bolt: ['ballista', 'raid'], ram: ['ram', 'raid'], tower: ['tower', 'raid'] };
+const ENGINES: Record<string, [EngineType, 'home' | 'raid']> = { ballista: ['ballista', 'home'], mangonel: ['mangonel', 'home'], volley: ['volley', 'home'], rocks: ['rocks', 'home'], catapult: ['catapult', 'raid'], trebuchet: ['trebuchet', 'raid'], bolt: ['ballista', 'raid'], ram: ['ram', 'raid'], tower: ['tower', 'raid'] };
 /** Who is shown in the air, and how high their middle is lifted. */
 const ALOFT: Record<string, number> = { batSwarm: 1.1, harpy: .9, giantEagle: 1.6 };
 /** How high the model reaches above the ground, how wide it is with everything it carries, and for one in the air how high its lowest part hangs, in metres. */
 const SIZE: Record<string, [high: number, wide: number, low?: number]> = {
   pikeman: [4, 1.6], crossbow: [2.1, 1.8], griffinKnight: [2.7, 3.1], reliefCavalry: [3.9, 3], warhorse: [2.3, 2.9], bayHorse: [2.2, 2.7], griffin: [2.3, 3.1], giantEagle: [3.4, 3.2, 1.2],
   orc: [2.1, 1.6], axeman: [2.2, 1.5], captain: [2.9, 1.6], troll: [3.6, 2.6], golem: [5, 4], siegeGiant: [4.3, 3], dornak: [4.6, 5.6], warg: [1.4, 2.3], zombear: [1.5, 2.4], mountedArcher: [2.8, 2.8], batSwarm: [2.9, 2.2, .5], powderGoblin: [1.4, 1.1], harpy: [2.9, 2.6, .9], wyvern: [1.9, 5],
-  dog: [.9, 1.3], ballista: [2.3, 2.4], mangonel: [2, 2.8], rocks: [1.1, 1.5], catapult: [2.4, 3.2], trebuchet: [6.4, 5], bolt: [1.6, 2.2], ram: [2.6, 3.8], tower: [6.8, 4], ladder: [5.3, 1],
+  dog: [.9, 1.3], ballista: [2.3, 2.4], mangonel: [2, 2.8], volley: [2.8, 3.2], rocks: [1.1, 1.5], catapult: [2.4, 3.2], trebuchet: [6.4, 5], bolt: [1.6, 2.2], ram: [2.6, 3.8], tower: [6.8, 4], ladder: [5.3, 1],
 };
 const MAN: (typeof SIZE)[string] = [2, 1.3];
 

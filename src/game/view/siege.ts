@@ -11,8 +11,9 @@ import { frameAt, pose, POSE, type Recording, type Index } from '../recording.ts
 import { HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { hash } from '../../sim/math.ts';
+import { CART } from './volley.ts';
 
-export type SiegeKind = 'catapult' | 'trebuchet' | 'tower' | 'ram';
+export type SiegeKind = 'catapult' | 'trebuchet' | 'tower' | 'ram' | 'volley';
 type Motion = { distance: number; yaw: number };
 type Rig = Map<string, T.Matrix4>;
 export type Playhead = { r: Recording; idx: Index; tick: number; body: BodyMeta };
@@ -58,6 +59,14 @@ export function articulate(
   sw: Swing | undefined = type === 'trebuchet' ? swing(w) : undefined,
 ) {
   for (const [name, m] of rig) {
+    if (type === 'volley') {
+      const { wheel, axle } = CART;
+      if (name === 'wheelL' || name === 'wheelR') mount(m, root, name === 'wheelL' ? -wheel[0] : wheel[0], wheel[1], wheel[2], travel ? (travel.distance + (name === 'wheelL' ? 1 : -1) * wheel[0] * travel.yaw) / wheel[1] : 0);
+      else if (name === 'drum') mount(m, root, 0, axle[0], axle[1], -w * CART.turns);
+      else if (name === 'lever') mount(m, root, CART.lever[0], CART.lever[1], CART.lever[2], stop);
+      else m.copy(root);
+      continue;
+    }
     if (name.startsWith('wheel')) {
       const tower = type === 'tower',
         ram = type === 'ram';
@@ -209,7 +218,7 @@ export class SiegeBatch extends Batch {
       .applyQuaternion(rotation)
       .add(axis.fromArray(track));
     base.makeRotationFromQuaternion(rotation).setPosition(point);
-    if (this.type === 'catapult' || this.type === 'trebuchet') {
+    if (this.type === 'catapult' || this.type === 'trebuchet' || this.type === 'volley') {
       axis.set(0, 0, 1).applyQuaternion(rotation);
       base.multiply(local.makeRotationY(idx.turn(b.id, t, track[0], track[2], Math.atan2(axis.x, axis.z))));
     }
@@ -226,7 +235,7 @@ export class SiegeBatch extends Batch {
     // wheel angle and support pose at the event, never the last screen frame.
     if (previous & 4) base.multiply(suspension(this.type === 'tower', r, b.slot, t));
     const roll = this.type === 'trebuchet' ? undefined : new WheelTrack().at(r, b.slot, t);
-    articulate(this.type, initial, base, track[8] % 2, roll, b.dims[2] / 2 + 0.35 - 2.18, landing,
+    articulate(this.type, initial, base, track[8] % 2, roll, this.type === 'volley' ? 0 : b.dims[2] / 2 + 0.35 - 2.18, landing,
       this.type === 'trebuchet' ? swingAt(r, head.idx, b.id, t, track[8] % 2) : undefined);
     const falling: Fragment[] = [];
     for (const [i, part] of this.segments.entries()) {

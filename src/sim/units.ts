@@ -778,7 +778,7 @@ export class Units {
   }
   arrow(b: Body, dir: V3, by: string, how: string, at?: V3) {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; // shields are tested before this, in the flight (shots.ts)
-    const man = this.find(by)?.type === 'crossbow', bolt = man||this.sim.body(by)?.fitting?.gear?.kind==='bow', hits = man && u.type !== 'golem' ? 3 : 2; // the small crossbow in a trap hits softer, and bark blunts either (golem.ts soak)
+    const man = this.find(by)?.type === 'crossbow', bolt = man||this.sim.shots.bolted(by), hits = man && u.type !== 'golem' ? 3 : 2; // the small crossbow in a trap hits softer, and bark blunts either (golem.ts soak)
     if (u.type === 'dornak' && at) return pricked(this, u, at, bolt ? hits : 1, by, bolt ? 'Hit by a crossbow bolt' : how, bolt ? 'bolt' : 'arrow', dir); if (bolt) return this.hurt(u, hits, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir); // straight through a shield
     this.hurt(u, 1, by, how, /knife/.test(how) ? 'cut' : 'arrow', undefined, dir);
   }

@@ -9,7 +9,8 @@ import type { Part } from './wounds.ts';
 import { flank, heart, lies, vast } from './golem.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
 import { evade } from './saddle.ts';
-import { judged } from './shots.ts';
+import { ARROW, judged } from './shots.ts';
+import { FAN, bowAt, order } from './volley.ts';
 
 /** A chosen shot. The crew can still change its aim until release. */
 export interface Pick { who: string | null; to: V3; T: number; noted: V3 }
@@ -23,6 +24,7 @@ export const KIT: Partial<Record<EngineType, Kit>> = {
   trebuchet: { cad: 16, mass: 340, lead: 24, pitch: [60, 68, 52], speed: 0, min: 8, max: 60, arc: 180, wide: 1.4, up: 2.3, r: 2.2 },
   ballista: { cad: 6, mass: 18, lead: 100, pitch: [], speed: 38, min: 2, max: 40, arc: 180, wide: 0.4, up: 0.15, r: 0.7 },
   mangonel: { cad: 9, mass: 60, lead: 45, pitch: [50, 60, 42, 68], speed: 0, min: 9, max: 24, arc: 45, wide: 0.55, up: 1, r: 1.3 },
+  volley: { cad: 13, mass: 1, lead: 70, pitch: [], speed: ARROW.speed, min: 3, max: 24, arc: 25, wide: 0.5, up: 0.5, r: 1.6 },
 };
 export const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, lead: 25, speed: 34, max: 26, arc: 50, wide: 0.28 };
 /** Shots without effect before a crew tries something else. */
@@ -52,7 +54,7 @@ export class Throw {
 
   // ---- the working cycle ----
   work(e: Engine) {
-    const S = this.S, K = this.kit(e); if (this.E.lame(e)) { e.b.aux = 0; e.pick = null; return; } if (e.spec?.shots?.length) return this.scripted(e, K);
+    const S = this.S, K = this.kit(e); if (this.E.lame(e)) { e.b.aux = 0; e.pick = e.burst = null; return; } if (e.burst) return this.ripple(e, K); if (e.spec?.shots?.length) return this.scripted(e, K);
     if (S.tick < SETTLE || !e.rate) { e.b.aux = clamp((e.work - 0.1) / 0.85, 0, 1); return; }
     const total = K.cad * HZ, left = (1 - e.work) * total;
     if (left <= K.lead && !e.pick) {
@@ -197,6 +199,9 @@ export class Throw {
       const D = Math.hypot(p[0] - at[0], p[2] - at[2]); if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad) return;
       if (this.friends(p, K.speed ? 0.6 : 2.6) || own.some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 1.5)) return; out.push({ b, p, s });
     };
+    if (e.type === 'volley') { // light bolts do nothing to timber or stone, so only people are worth ten of them, the more the better
+      for (const k of this.knots(this.people('raid'))) { const o = U.of(k.b!); put(k.b!, k.b!.id === S.orders.target ? 100 : 10 + 1.6 * k.n - (o && vast(o) ? 12 : 0) - dist(k.p, at) * 0.08); } return out.sort((a, b) => b.s - a.s);
+    }
     const want = S.orders.target, W = { trebuchet: 50, catapult: 48, ballista: 46, tower: 31, ram: 30 } as Partial<Record<EngineType, number>>;
     for (const o of this.E.list) if (o.alive && o.side === 'raid') put(o.b, o.id === want ? 100 : (this.E.lame(o) ? -60 : 0) + W[o.type]! - (o.came && !o.crew.length ? 45 : 0) - dist(S.pos(o.b), at) * 0.05);
     // nothing but an engine can stop a golem, so the crews look for one first
@@ -214,6 +219,7 @@ export class Throw {
       const all = e.side === 'home' ? this.homeTargets(e, K) : [], again = e.side === 'home' ? all.find(t => k.who ? t.b === b : !t.b && dist(t.p, k.to) < .5) ?? all[0] : b ? { b, p: S.pos(b) } : null; if (!again) { e.next = S.tick + 20; return; }
       to = again.p; T = this.arc(e, K, to, again.b); if (!T) { e.next = S.tick + 20; return; } if (dist(to, k.noted) > 0.5) this.tell(e, { ...k, to, T }, S.tick); k = { ...k, who: again.b?.id ?? null };
     }
+    if (e.type === 'volley') { if (!spendShot(S, 'bolts', e.id)) { e.next = S.tick + 20; return; } e.burst = { n: 0, to, next: S.tick }; return this.ripple(e, K); }
     if (e.side === 'home' && !spendShot(S,K.speed?'heavy':'stones',e.id)) { e.next = S.tick + 20; return; }
     // Held or abandoned shots teach nothing. Range in on the final aim point
     // after the last check for a moving or replacement target.
@@ -228,6 +234,22 @@ export class Throw {
     const side = (a: number) => (r(a) + r(a + 1) - 1) * spread;
     const goal = add(to, [side(0), side(2) * 0.35, side(4)]), from = this.muzzle(e, goal), n = Math.max(1, Math.round(T * HZ)), w = this.wind(), know = Math.min(0.95, 0.55 + 0.13 * e.ranged);
     this.release(e, K, from, this.velocity(from, goal, n / HZ, mul(w, know)), e.spec?.mass && !K.speed ? e.spec.mass : K.mass, to, n / HZ, true, k.who); e.work = 0; e.b.aux = 0;
+  }
+  /** The lever runs along the triggers, so the ten crossbows go off one after another within half a second. */
+  private ripple(e: Engine, K: Kit) {
+    const S = this.S, B = e.burst!; if (S.tick < B.next) return; const p = S.pos(e.b), q = S.rotation(e.b), f = rot(q, [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), turn = wrap(Math.atan2(B.to[0] - p[0], B.to[2] - p[2]) - yaw);
+    if (!B.n) { e.shots++; S.emit('fired', e.id, `${label(e.id)} loosed a volley`, p, { power: FAN.bows }); e.kick = { n: 8, j: [-f[0] * 20, 0, -f[2] * 20] }; }
+    if (!B.n || spendShot(S, 'bolts', e.id)) {
+      const from = add(p, rot(q, bowAt(order[B.n], turn))), r = (k: number) => S.rand(e.i * 101 + 7, e.shots * 64 + B.n * 5 + k), at = this.laid(e, K, B.to, B.n, r), D = dist(from, at), wide = FAN.near + FAN.far * D, side = (a: number) => (r(a) + r(a + 1) - 1) * wide;
+      const w = this.wind(), T = D / K.speed, k = 0.5 * T * T * (ARROW.wind / WIND) * 0.6, goal: V3 = [at[0] + side(0) - w[0] * k, at[1] + side(1) * 0.45, at[2] + side(2) - w[2] * k], vel = S.shots.solve(from, goal, K.speed); if (vel) S.shots.loose(e.id, e.side, from, vel);
+    }
+    B.next = S.tick + FAN.gap; if (++B.n < FAN.bows) return; e.burst = null; e.pick = null; e.work = 0; e.b.aux = 0; e.next = S.tick + 30;
+  }
+  /** Each crossbow is laid by hand on somebody in the knot. With fewer people than bolts the rest go in a fan beside them. */
+  private laid(e: Engine, K: Kit, to: V3, n: number, r: (k: number) => number): V3 {
+    const S = this.S, U = S.units, T = dist(S.pos(e.b), to) / K.speed, near = this.people('raid').filter(u => { const p = U.at(u); return Math.hypot(p[0] - to[0], p[2] - to[2]) < FAN.wide && Math.abs(p[1] - to[1]) < 2.5; }).sort((a, b) => dist(U.at(a), to) - dist(U.at(b), to) || a.i - b.i);
+    const u = near[n % Math.max(near.length, 5)]; if (!u) { const s = ((n % 5) - 2) * 0.55, d = sub(to, S.pos(e.b)), L = Math.hypot(d[0], d[2]) || 1; return [to[0] + (d[2] / L) * s, to[1], to[2] - (d[0] / L) * s]; }
+    const h = U.at(u), p: V3 = lies(u) ? [h[0], heart(u), h[2]] : h, v = u.b.rb.linvel(), k = T * (vast(u) ? 1 : judged(r(3), r(4))); return [p[0] + v.x * k, p[1], p[2] + v.z * k];
   }
   private release(e: Engine, K: Kit, from: V3, vel: V3, mass: number, to: V3, T: number, lane: boolean, who: string | null = null) {
     const S = this.S, bolt = !!K.speed, home = e.side === 'home', L = len(vel);

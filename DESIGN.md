@@ -22,7 +22,7 @@ Frames are sampled every 3 ticks as quantised Int16 (`tune.ts`: STRIDE, QP, QQ, 
 Arrows are not bodies. They are `Shot`s with an analytic path: `p = from + vel t + acc t²/2` until `end`, then stuck for 4 s.
 
 ## Pieces (`SPEC` in model.ts)
-post, beam, brace (tilted log), plank (deck), stone, block (big stone), wedge (arch stone, placed 7 at a time by the Arch tool), gate, bridge (drawbridge), steps (short stairs, 0.8 to 1.6 m), stairs (2 to 2.8 m), ballista, mangonel, rocks (a pile to tip over walls), and traps: caltrops, pit, snare, oil, logroll.
+post, beam, brace (tilted log), plank (deck), stone, block (big stone), wedge (arch stone, placed 7 at a time by the Arch tool), gate, bridge (drawbridge), steps (short stairs, 0.8 to 1.6 m), stairs (2 to 2.8 m), ballista, mangonel, volley (ten crossbows on a cart), rocks (a pile to tip over walls), and traps: caltrops, pit, snare, oil, logroll.
 Fastenings: rope, iron (wood to wood, wood to ground), mortar (stone to stone, stone to ground; stiff, brittle).
 Stairs stand on the ground with the high end against a wall or deck. Both sides walk up them, so a flight outside the wall helps the raiders.
 Traps must be on open ground. Engines and rocks may sit on decks or stone.
@@ -139,6 +139,7 @@ Scouts look at the castle when a raid ends; the commander scores everything they
 | ram | Pushed by 4 crew to a gate or wall, swings every 2 s, then widens the gap | |
 | tower | Siege tower, 4 crew, rolls to a wall, drops a ramp at the top | |
 Scripted shots (`engine.shots`) keep puzzle challenges repeatable. Without shots an engine aims for itself with `aim`, seeded scatter that tightens as it ranges in, and wind correction. Engines stop when their crew is gone (nearby raiders may take over), when wrecked by impact, fire or a sally, or when their footing fails. A wrecked engine falls apart into logs.
+The volley cart is the castle's alone. One person works it. It starts wound and loaded, lets ten light bolts go one after another in 0.6 s (`src/sim/volley.ts`), then takes 13 s to wind. It looks only for people, the thicker the group the better, 3 to 24 m away and 25 degrees to each side. The bolts are those of a crossbow trap: soft, but straight through a shield. `tests/volley.lab.ts` fights it against archers and crossbowmen of the same price.
 
 ## Fire and weather
 Burning wood gains wear (about 28 s from lit to failing), lights wood within 0.55 m, is put out by masons, rain and water. Rain: stone friction 0.8 → 0.5, fire spreads and lasts much less, bowstrings lose range. Wind: pushes arrows strongly, stones a little, and biases fire spread.
