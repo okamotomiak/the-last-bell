@@ -23,6 +23,7 @@ import { halls, train } from '../squad.ts';
 import { calm } from '../view/live.ts';
 import { GROUPS } from '../siege.ts';
 import { FastenMore, choose, useFar, useInSight } from './Build.tsx';
+import { AgainButtons, AgainCards } from './Again.tsx';
 import { B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
 import { Picked } from './Review.tsx';
@@ -43,6 +44,7 @@ export function LongStatus() {
   return (
     <div className="status long">
       <Company />
+      {L.practice && <p className="warm" title="This siege does not count for your best">Practice</p>}
       <Menu n="store" className="stores" label="Stores and production" face={<>
         {GOODS.map(g => <span key={g} className="good-of" title={GOOD[g][1]}>
           <Icon n={GOOD[g][0]} size={18} /><b className={`num ${cap(g) ? 'warm' : ''}`}>{Math.floor(L.stock[g])}</b>
@@ -223,24 +225,26 @@ export function LongEnding() {
   return (
     <div className="ending"><div className="panel rise vellum" role="dialog" aria-label="The siege is over">
       <ResultBell won={false} /><h2>The bell is lost</h2><p>Your village held for {span(L.time)}{L.wave ? `, through ${named(Math.max(0, L.wave - 1), 'wave')}` : ''}.</p>
-      <dl><div><dt>Held for</dt><dd className="num">{span(L.time)}</dd></div><div><dt>Reached</dt><dd className="num">Wave {L.wave}</dd></div><div><dt>Raiders down</dt><dd className="num">{L.downed}</dd></div><div><dt>Most people</dt><dd className="num">{L.peak}</dd></div><div><dt>Ideas</dt><dd className="num">{L.known.length} of {IDEAS.length}</dd></div><div><dt>Best</dt><dd className="num">{best ? span(best.minutes * 60) : span(L.time)}</dd></div></dl>
-      <div className="row2"><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><button type="button" className="btn" onClick={build}>New siege</button></div>
+      {L.practice && <p className="dim">Practice. This siege does not count for your best.</p>}
+      <dl><div><dt>Held for</dt><dd className="num">{span(L.time)}</dd></div><div><dt>Reached</dt><dd className="num">Wave {L.wave}</dd></div><div><dt>Raiders down</dt><dd className="num">{L.downed}</dd></div><div><dt>Most people</dt><dd className="num">{L.peak}</dd></div><div><dt>Ideas</dt><dd className="num">{L.known.length} of {IDEAS.length}</dd></div><div><dt>Best</dt><dd className="num">{best ? span(best.minutes * 60) : L.practice ? '–' : span(L.time)}</dd></div></dl>
+      <div className="row2"><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><AgainButtons mode="long" seed={L.seed} /><button type="button" className="btn" onClick={build}>New siege</button></div>
     </div></div>
   );
 }
 const LEVELS: [Level, string, string][] = [['easy', 'Easy', 'Smaller waves, further apart'], ['normal', 'Normal', 'The siege as it was meant'], ['hard', 'Hard', 'Bigger waves and bare stores']];
 export function LongMenu() {
   const [army, setArmy] = useState<Army>('classic'), [mercy, setMercy] = useState(true), [map, setMap] = useState<LongMap>('pass'), ground = readLongMap(map), cruel = !mercy && army !== 'zombies';
-  const { long, longBests, beginLong, open } = usePick('long', 'longBests', 'beginLong', 'open'), [ask, setAsk] = useState<Level | null>(null), [old, setOld] = useState<Long | null>(long);
+  const { long, longBests, beginLong, open, early, brink } = usePick('long', 'longBests', 'beginLong', 'open', 'early', 'brink'), [ask, setAsk] = useState<Level | null>(null), [old, setOld] = useState<Long | null>(long), lost = old ? null : early.long ?? brink.long;
   useEffect(() => { if (long) setOld(long); else void import('../storage.ts').then(s => s.load<Long>('long')).then(l => setOld(l?.village ? l : null)); }, [long]);
   return (
     <Page title="The Long Siege" note="Waves never stop. Your farms, saw pits and stone yards pay for everything, so guard them as well as the bell.">
-      {old && <button type="button" className="go wide" onClick={() => void open('long')}>Continue {armyName[old.village.army ?? 'classic']} at wave {old.village.wave}<small>{longGround(old.village.map).name}, {old.village.merciless ? 'No mercy, ' : ''}{LEVELS.find(l => l[0] === old.village.level)?.[1]}, held for {span(old.village.time)}</small></button>}
+      {old && <button type="button" className="go wide" onClick={() => void open('long')}>Continue {armyName[old.village.army ?? 'classic']} at wave {old.village.wave}<small>{old.village.practice ? 'Practice, ' : ''}{longGround(old.village.map).name}, {old.village.merciless ? 'No mercy, ' : ''}{LEVELS.find(l => l[0] === old.village.level)?.[1]}, held for {span(old.village.time)}</small></button>}
+      {lost && <AgainCards mode="long" seed={lost.village.seed} place={longGround(lost.village.map).name} army={lost.village.army} merciless={lost.village.merciless} level={LEVELS.find(l => l[0] === lost.village.level)?.[1]} />}
       <MapPicker grounds={LONG_GROUNDS} folder="long/" map={map} choose={v => { setMap(v); setAsk(null); }} />
       <ArmyPicker army={army} choose={v => { setArmy(v); setAsk(null); }} />
       <NoMercy army={army} on={cruel} set={v => { setMercy(!v); setAsk(null); }} />
-      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old ? setAsk(d) : beginLong(d, army, cruel, map))}><Icon n={{ easy: 'farm', normal: 'house', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{text}</small><small>Starts with {priceText(START[d])}</small><span className="foot"><span>{longBests[scoreKey(d, army, cruel, ground)] ? `Best ${span(longBests[scoreKey(d, army, cruel, ground)]!.minutes * 60)}, wave ${longBests[scoreKey(d, army, cruel, ground)]!.wave}` : 'Not tried yet'}</span></span></button></li>)}</ul>
-      {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>A new siege replaces the one you held to wave {old?.village.wave}.</p><button type="button" className="btn danger" autoFocus onClick={() => beginLong(ask, army, cruel, map)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
+      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old || lost ? setAsk(d) : beginLong(d, army, cruel, map))}><Icon n={{ easy: 'farm', normal: 'house', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{text}</small><small>Starts with {priceText(START[d])}</small><span className="foot"><span>{longBests[scoreKey(d, army, cruel, ground)] ? `Best ${span(longBests[scoreKey(d, army, cruel, ground)]!.minutes * 60)}, wave ${longBests[scoreKey(d, army, cruel, ground)]!.wave}` : 'Not tried yet'}</span></span></button></li>)}</ul>
+      {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>{old ? `A new siege replaces the one you held to wave ${old.village.wave}.` : 'A new siege replaces the village you can retry with.'}</p><button type="button" className="btn danger" autoFocus onClick={() => beginLong(ask, army, cruel, map)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
       <ul className="how"><li><Icon n="villager" size={22} /><span><b>Villagers do the work.</b> Each building needs some, and whoever you send to the barracks leaves the fields as a soldier.</span></li><li><Icon n="food" size={22} /><span><b>Food brings people.</b> Spare food and a free bed in a house, and someone new moves in.</span></li><li><Icon n="research" size={22} /><span><b>A workshop finds ideas.</b> They unlock stone, traps, engines and better soldiers.</span></li><li><Icon n="pause" size={22} /><span><b>Pause whenever you like.</b> You can build and choose while time stands still. The siege saves itself.</span></li></ul>
     </Page>
   );

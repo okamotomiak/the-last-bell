@@ -624,6 +624,8 @@ export class Realm {
   // ---- waves ----
   /** Which wave it is, seconds until the next, and whether some of this one still wait at the edge. */
   raid() { return { n: this.s.wave, next: this.s.next, pending: !!this.pendingRaiders }; }
+  /** The next tick sends a raid. */
+  dawn() { return this.s.next <= 1 / HZ; }
   private assessRaid() {
     const S = this.sim, s = this.s;
     if (!S.study || !Object.keys(S.study.entered).length) return;

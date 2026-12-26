@@ -230,6 +230,7 @@ export interface Village {
   scars?: Scar[];
   /** when each kind of help can be sent for again, on the clock of `time` */ called?: Partial<Record<Call, number>>;
   /** goods are carried to a stockpile. Missing in sieges from before there was one */ piles?: true;
+  /** begun again at the wave that was lost, so it never counts as a best */ practice?: true;
   /** who was in the yard when it was saved */
   raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number; lost?: number }[];
   /** highest number used so far for each kind, so names never repeat */
@@ -254,6 +255,12 @@ export interface Ledger extends Village {
 }
 export const START: Record<Level, Stock> = { easy: { wood: 210, stone: 50, food: 80 }, normal: { wood: 170, stone: 35, food: 60 }, hard: { wood: 140, stone: 25, food: 45 } };
 export const FIRST = 95;
+/** Seconds before the raid that a siege tried again starts with. */
+export const BREATH = 20;
+/** A siege as it stood when a raid set out, with a moment to look around. The clock goes back as far, so trying again never adds to the time held. */
+export const rewound = <T extends { village: Village }>(l: T): T => ({ ...l, village: { ...l.village, next: BREATH, time: Math.max(0, l.village.time - BREATH) } });
+/** The same for a later wave, to practice it. Whoever was left of the raid before is gone, so that no siege starts again already lost. */
+export const practiced = <T extends { village: Village }>(l: T): T => { const { waiting: _, zombieReserve: __, ...v } = l.village; return rewound({ ...l, village: { ...v, raid: [], machines: [], practice: true as const } }); };
 export function newVillage(level: Level, seed: number, army: Army = 'classic', merciless = false, map?: LongMap): { village: Village; blueprint: Blueprint } {
   const ground = readLongMap(map);
   const man = (n: number, x: number, z: number): Unit => ({ id: `villager-${n}`, kind: 'villager', x, y: 0, z, yaw: 0 }), at = (kind: BuildingKind, x: number, z: number, yaw: number): Piece => ({ id: `${kind}-1`, kind, x, y: SPEC[kind].size[1] / 2, z, yaw });
@@ -338,5 +345,5 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   if (bodies > RAID_LIMIT) throw new Error('Too many active raiders.');
   const waiting = Array.isArray(v.waiting) ? v.waiting.filter(w => w && Object.hasOwn(RAID, w.type) && num(w.tough))
     .slice(0, Math.max(1200, MIXED_WAVE_LIMIT * v.wave)) : undefined;
-  return { village: { ...v, map, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, map, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), practice: v.practice === true ? true : undefined, scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
 }

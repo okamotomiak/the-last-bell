@@ -10,6 +10,7 @@ import { goalText, taskText } from '../../sim/goals.ts';
 import { CHALLENGES, SCENARIOS, TRIAL_YARDS } from '../../sim/scenarios.ts';
 import type { Difficulty, SurvivalState } from '../../sim/survival.ts';
 import { raidCount } from '../story.ts';
+import { AgainCards, useAgain } from './Again.tsx';
 import { load } from '../storage.ts';
 import { useGame } from '../store.ts';
 import { calm } from '../view/live.ts';
@@ -81,16 +82,17 @@ function Challenges() {
 const LEVELS: [Difficulty, string, string, string][] = [['easy', 'Easy', '360 credits to start', 'Fewer raiders and better pay'], ['normal', 'Normal', '280 credits to start', 'The siege as it was meant'], ['hard', 'Hard', '210 credits to start', 'More raiders and less to spend']];
 function SurvivalMenu() {
   const [army, setArmy] = useState<Army>('classic'), [map, setMap] = useState<SurvivalMap>('yard'), [mercy, setMercy] = useState(true), cruel = !mercy && army !== 'zombies';
-  const { bests, begin, open } = usePick('bests', 'begin', 'open'), [old, setOld] = useState<SurvivalState | null>(null), [ask, setAsk] = useState<Difficulty | null>(null);
-  useEffect(() => { void load<SurvivalState>('survival').then(s => setOld(s?.wave && !s.over ? s : null)); }, []);
+  const { bests, begin, open } = usePick('bests', 'begin', 'open'), [last, setLast] = useState<SurvivalState | null>(null), old = last?.over ? null : last, again = useAgain('survival', last?.seed, last?.over), lost = again.first || again.wave ? last : null, [ask, setAsk] = useState<Difficulty | null>(null);
+  useEffect(() => { void load<SurvivalState>('survival').then(s => setLast(s?.wave ? s : null)); }, []);
   return (
     <Page title="Survival" note="Your castle keeps its scars. Earn credits, mend what broke, and hold fifteen waves.">
-      {old && <button type="button" className="go wide" onClick={() => void open('survival')}>Continue {armyName[old.army ?? 'classic']} at wave {old.wave}<small>{groundOf(old.map).name}, {old.merciless ? 'No mercy, ' : ''}{LEVELS.find(l => l[0] === old.difficulty)?.[1]}, {Math.floor(old.credits)} credits</small></button>}
+      {old && <button type="button" className="go wide" onClick={() => void open('survival')}>Continue {armyName[old.army ?? 'classic']} at wave {old.wave}<small>{old.practice ? 'Practice, ' : ''}{groundOf(old.map).name}, {old.merciless ? 'No mercy, ' : ''}{LEVELS.find(l => l[0] === old.difficulty)?.[1]}, {Math.floor(old.credits)} credits</small></button>}
+      {lost && <AgainCards mode="survival" seed={lost.seed} place={groundOf(lost.map).name} army={lost.army} merciless={lost.merciless} level={LEVELS.find(l => l[0] === lost.difficulty)?.[1]} />}
       <MapPicker grounds={GROUNDS} map={map} choose={v => { setMap(v); setAsk(null); }} />
       <ArmyPicker army={army} choose={v => { setArmy(v); setAsk(null); }} />
       <NoMercy army={army} on={cruel} set={v => { setMercy(!v); setAsk(null); }} />
-      <ul className="cards three">{LEVELS.map(([d, name, purse, text]) => <li key={d}><button type="button" className="card" onClick={() => (old ? setAsk(d) : begin(d, army, cruel, map))}><Icon n={{ easy: 'post', normal: 'hold', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{purse}</small><small>{text}</small><span className="foot"><span>{bests[scoreKey(d, army, cruel, map)] ? `Best ${bests[scoreKey(d, army, cruel, map)]!.score}, ${bests[scoreKey(d, army, cruel, map)]!.wave} ${bests[scoreKey(d, army, cruel, map)]!.wave === 1 ? 'wave' : 'waves'} held` : 'No score yet'}</span></span></button></li>)}</ul>
-      {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>A new siege replaces the one waiting at wave {old?.wave}.</p><button type="button" className="btn danger" autoFocus onClick={() => begin(ask, army, cruel, map)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
+      <ul className="cards three">{LEVELS.map(([d, name, purse, text]) => <li key={d}><button type="button" className="card" onClick={() => (old || lost ? setAsk(d) : begin(d, army, cruel, map))}><Icon n={{ easy: 'post', normal: 'hold', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{purse}</small><small>{text}</small><span className="foot"><span>{bests[scoreKey(d, army, cruel, map)] ? `Best ${bests[scoreKey(d, army, cruel, map)]!.score}, ${bests[scoreKey(d, army, cruel, map)]!.wave} ${bests[scoreKey(d, army, cruel, map)]!.wave === 1 ? 'wave' : 'waves'} held` : 'No score yet'}</span></span></button></li>)}</ul>
+      {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>{old ? `A new siege replaces the one waiting at wave ${old.wave}.` : 'A new siege replaces the castle you can retry with.'}</p><button type="button" className="btn danger" autoFocus onClick={() => begin(ask, army, cruel, map)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
     </Page>
   );
 }
