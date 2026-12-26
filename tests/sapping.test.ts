@@ -94,3 +94,20 @@ test('an engine they cannot hit does not keep them from the hole', () => {
   const bp = deck(); bp.pieces.push({ id: 'mangonel-1', kind: 'mangonel', x: 0, y: .45, z: -8.5, yaw: 0 } as never); const g = dig(bp, [['guard', -.8, -10], ['guard', .8, -10]], 1, { terrain: [{ c: [0, 5, 10.2], h: [2.5, 5, .4] }], engines: [{ id: 'ballista-1', type: 'ballista', x: 0, z: 12 }] } as never);
   try { const e = g.s.engines.list.find(e => e.id === 'mangonel-1')!; assert.ok(g.step(5000, () => { e.next = g.s.tick + 60; return g.u.mem.hidden; }), g.told()); const from = g.log.length; g.step(1100, () => g.hole().done); assert.ok(g.log.slice(from).some(k => k.type === 'fired' && k.id === 'mangonel-1'), g.told()); } finally { g.free(); }
 });
+test('several of them dig at different stretches of a long wall, and leave its gate alone', () => {
+  const bp = D('timber', Array.from({ length: 22 }, (_, i) => -9.45 + i * .9).filter(x => Math.abs(x) > 1.6).flatMap(x => [0, 1, 2, 3].map(k => ['stone', x, 0, .25 + k * .5] as Put)), 'mortar') as Blueprint; bp.pieces.push({ id: 'gate-1', kind: 'gate', x: 0, y: 1.1, z: 0, yaw: 0 } as never);
+  const g = dig(bp, [], 3, { terrain: shoulders(9.9, 1.5, -3, 1.5) }); try {
+    g.men.forEach((u, i) => u.b.rb.setTranslation({ x: (i - 1) * .9, y: u.y, z: 9 }, true)); assert.ok(!g.us.war.reach(g.u)); g.step(1500); const L = g.us.saps.list; assert.ok(L.length >= 2, `${L.length} holes`);
+    for (const h of L) { assert.ok(/^stone/.test(h.what), `${h.id} goes for ${h.what}`); assert.ok(Math.abs(h.to[0]) > 1.8, `${h.id} is ${h.to[0].toFixed(1)} m from the gate`); for (const o of L) assert.ok(o === h || Math.hypot(o.to[0] - h.to[0], o.to[2] - h.to[2]) > 3, 'two at one place'); }
+  } finally { g.free(); }
+});
+test('at a castle of cut stone they go for the walls, each at another place, and a wall that is dug out lets them in', async () => {
+  const { FORTS } = await import('../src/sim/challenges/castles.ts'), { Simulation } = await import('../src/sim/sim.ts'), { RAPIER } = await import('./lab.ts');
+  const sc = { ...structuredClone(FORTS.frost), duration: 200 } as Scenario, bp = structuredClone(sc.starter); bp.units = []; const s = new Simulation(RAPIER, bp, sc);
+  try {
+    for (let i = 0; i < 60; i++) s.step(); const men = [0, 1, 2, 3].map(i => s.units.recruit('sapper', i * 2 - 3, 20)); for (const u of men) u.hp = u.maxHp = 90;
+    let way = false; for (let i = 0; i < 4500 && !way; i++) { s.step(); s.drain(); way = s.units.saps.list.length > 0 && s.units.saps.list.every(h => h.done) && men.some(u => s.units.war.reach(u)); }
+    const L = s.units.saps.list; assert.equal(L.length, 4); for (const h of L) { assert.match(s.fortress!.kind(h.what) ?? h.what, /^(wall|parapet)$/); for (const o of L) assert.ok(o === h || Math.hypot(o.to[0] - h.to[0], o.to[2] - h.to[2]) > 3, 'two at one place'); }
+    assert.ok(way, 'the walls went down and there is still no way in'); assert.ok(s.bodies.some(b => /^gate-/.test(b.id) && !b.gone), 'the gates went too');
+  } finally { s.free(); }
+});
