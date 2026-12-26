@@ -23,6 +23,17 @@ export function reinforceScene(g: Show, only: string) {
     }); });
     if (only === 'pikes') { const id = g.body('unit', 'warg', 'raid', [.25, .32, .25], [0, .57, 14], 180, (t, a) => { const s = Math.max(0, t - 4), run = Math.min(s * 5.2, 9.2); a[2] -= run; const j = Math.max(0, Math.min(1, (run - 7.2) / 2)); a[1] += Math.sin(j * Math.PI) * .7; if (run >= 9.2) fall(4 + 9.2 / 5.2, .001)(t, a); }); g.wound(4 + 9.2 / 5.2, id, 'body', 'cut', { last: true }); g.at(4 + 9.2 / 5.2, 'down', id, [0, .5, 4.8]); }
   }
+  // Five bats in an archer's face, and one of them shot: as sim/air.ts has them fly.
+  if (only === 'bat-swarm') {
+    const { r, hh } = bodyShape('batSwarm'); g.man('archer', 'home', 0, 0, 0, (_, a) => { a[8] = ANIM.shoot + .5; });
+    for (let n = 0; n < 5; n++) {
+      const id = g.body('unit', 'batSwarm', 'raid', [r, hh, r], [0, r + hh, 0], 0, (t, a) => {
+        const s = n || t < 3 ? t : 3, k = s * HZ, turn = k * (.034 + n * .004) * (n % 2 ? 1 : -1) + n * 1.26, bob = Math.sin(k * .07 + n * 2.1), beat = ((k + n * 31) % 96 + 96) % 96, near = beat < 40 ? Math.sin(beat / 40 * Math.PI) : 0, far = (1.7 + bob * .5) * (1 - .8 * near);
+        a[0] += Math.sin(turn) * far; a[2] += Math.cos(turn) * far; a[1] += 1.9 + bob * .5 * (1 - near) - .5 * near; a[8] = beat < 40 ? ANIM.roof + .6 : ANIM.wall + .6; if (s < t) { a[1] = Math.max(r, a[1] - 4.9 * (t - s) ** 2); a[8] = ANIM.down; a[9] = 0; }
+      }); if (!n) { g.wound(3, id, 'body', 'arrow', { last: true }); g.at(3, 'down', id, [0, 1.5, 0]); }
+    }
+    return g;
+  }
   // Creatures: <kind>-go crosses the picture, <kind>-stay stands or hovers, <kind>-die is struck down. Horses walk first and then run.
   const [who, act] = only.split('-'), type = ({ griffin: 'griffin', eagle: 'giantEagle', bat: 'batSwarm', harpy: 'harpy', wyvern: 'wyvern', warhorse: 'warhorse', horse: 'bayHorse' } as const)[who];
   if (type) {
