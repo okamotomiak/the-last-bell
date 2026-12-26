@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { joint } from '../src/game/view/engines.ts';
-import { GL, GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk } from '../src/game/view/people.ts';
+import { GL, GP, GR, GW, GX, GY, GZ, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, PeopleArt, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, newWalk, OR, OL, UR, UL } from '../src/game/view/people.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { TOUCHES, astraddle, thrower, underStone } from '../src/game/view/footPoses.ts';
 import { actSounds } from '../src/game/view/acts.ts';
@@ -40,7 +40,7 @@ test('the giant turns no faster than he can step', async () => {
   assert.ok(most < .04, `${most.toFixed(3)} in a tick`); assert.ok(Math.abs(end - 1.5) < .03, 'and gets there');
 });
 test('the necromancer throws the staff itself from side to side, off the ground, both hands on it, and sets it down again', () => {
-  const pole = () => new Vector3(0, 0, 1).transformDirection(joint(new Matrix4(), new Matrix4(), J[GX], J[GY], J[GZ], J[GP], J[GW])), tilt: number[] = []; for (let p = .24; p < .72; p += .01) { act('necromancer', ANIM.wall, p); const d = pole(), at = new Vector3(J[GX], J[GY], J[GZ]); tilt.push(d.x); assert.ok(at.y - d.y > .2, `its foot is ${(at.y - d.y).toFixed(2)} up at ${p.toFixed(2)}`); const off = hand(false).sub(at).cross(d).length(); assert.ok(off < .13, `the left hand is ${off.toFixed(2)} off it at ${p.toFixed(2)}`); assert.ok(J[GL] > .95, `the fingers of his left hand are open at ${p.toFixed(2)}`); assert.ok(hand(false).distanceTo(hand(true)) > .22, 'his hands are apart'); const crown = new Vector3(0, .72, .04).applyMatrix4(chest()), by = crown.sub(at).cross(d).length(); assert.ok(by > .17, `the staff passes ${by.toFixed(2)} from the middle of his head at ${p.toFixed(2)}`); }
+  const pole = () => new Vector3(0, 0, 1).transformDirection(joint(new Matrix4(), new Matrix4(), J[GX], J[GY], J[GZ], J[GP], J[GW])), tilt: number[] = []; for (let p = .24; p < .72; p += .01) { act('necromancer', ANIM.wall, p); const d = pole(), at = new Vector3(J[OX] + J[GX], J[GY], J[OZ] + J[GZ]); tilt.push(d.x); assert.ok(at.y - d.y > .2, `its foot is ${(at.y - d.y).toFixed(2)} up at ${p.toFixed(2)}`); const off = hand(false).sub(at).cross(d).length(); assert.ok(off < .13, `the left hand is ${off.toFixed(2)} off it at ${p.toFixed(2)}`); assert.ok(J[GL] > .95, `the fingers of his left hand are open at ${p.toFixed(2)}`); assert.ok(hand(false).distanceTo(hand(true)) > .22, 'his hands are apart'); const crown = new Vector3(0, .72, .04).applyMatrix4(chest()), by = crown.sub(at).cross(d).length(); assert.ok(by > .17, `the staff passes ${by.toFixed(2)} from the middle of his head at ${p.toFixed(2)}`); }
   assert.ok(Math.max(...tilt) > .3 && Math.min(...tilt) < -.5, `it leans from ${Math.min(...tilt).toFixed(2)} to ${Math.max(...tilt).toFixed(2)}`); act('necromancer', ANIM.wall, .999); assert.ok(Math.abs(J[GY] - pole().y) < .02, 'and stands on the ground at the end');
 });
 test('the torch comes to the end of the fuse, then the fuse on the keg burns down, and he leaves the ground with it', async () => {
@@ -174,7 +174,7 @@ test('the giant bends for a stone from where his arms are', async () => {
 test('the necromancer rings on flat feet, no two swings alike, and leans on the staff with both hands when he has done', () => {
   const far: number[] = []; let was = 0, top = 0, sole = 0; for (let p = .24; p < .72; p += .004) { act('necromancer', ANIM.wall, p); const y = J[TY]; if (y * was < 0) { far.push(top); top = 0; } top = Math.max(top, Math.abs(y)); was = y; sole = Math.max(sole, Math.abs(J[RH] + J[RK] + J[RA]), Math.abs(J[LH] + J[LK] + J[LA])); }
   assert.ok(sole < .02, `a sole is ${sole.toFixed(2)} off level`); assert.ok(Math.abs(far[1] - far[2]) > .06, `the swings: ${far.map(x => x.toFixed(2))}`);
-  act('necromancer', ANIM.wall, .85); const off = hand(false).distanceTo(new Vector3(J[GX], J[GY], J[GZ])); assert.ok(off < .3, `the left hand is ${off.toFixed(2)} from the right`); assert.ok(J[TP] > .25, 'bent over it');
+  act('necromancer', ANIM.wall, .85); const off = hand(false).distanceTo(new Vector3(J[OX] + J[GX], J[GY], J[OZ] + J[GZ])); assert.ok(off < .3, `the left hand is ${off.toFixed(2)} from the right`); assert.ok(J[TP] > .25, 'bent over it');
 });
 test('one of the dead takes its first steps without a spring in them, a leg after it', async () => {
   const { Rises, RISE, LIMPS } = await import('../src/game/view/rises.ts'), { own } = await import('../src/game/view/gait.ts'), { carriage } = await import('../src/game/view/carriage.ts'), lay = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], at = (t: number) => { carriage('zombie', .3, 2, 0, false); const r = new Rises(); r.at(t, lay, 0, 0); r.strides(); return { ...own }; };
@@ -215,7 +215,7 @@ test('the giant\'s ankle hangs loose as he swings the leg through: he does not c
 });
 test('the necromancer rings from the hips: they turn over first, the staff after them, each foot is lifted in its turn, and the bell tolls at the end of every swing', () => {
   const ends = (of: () => number) => { const v: number[] = []; for (let p = .26; p < .72; p += .001) { act('necromancer', ANIM.wall, p); v.push(of()); } return v.flatMap((x, i) => i && i < v.length - 1 && (x - v[i - 1]) * (v[i + 1] - x) < 0 ? [.26 + i * .001] : []); };
-  const hip = ends(() => J[OX]), staff = ends(() => J[GX]); assert.ok(hip.length >= 3 && staff.length >= 3);
+  const hip = ends(() => J[OX]), staff = ends(() => J[OX] + J[GX]); assert.ok(hip.length >= 3 && staff.length >= 3);
   for (const at of staff.slice(1)) assert.ok(hip.some(h => at - h > .015 && at - h < .05), `the staff turns at ${at.toFixed(3)}, the hips at ${hip.map(x => x.toFixed(3))}`);
   let right = 0, left = 0; for (let p = .26; p < .7; p += .005) { act('necromancer', ANIM.wall, p); const off = Math.cos(J[RH]) * .41 + Math.cos(J[RH] + J[RK]) * .333 - Math.cos(J[LH]) * .41 - Math.cos(J[LH] + J[LK]) * .333; right = Math.max(right, -off); left = Math.max(left, off); } assert.ok(right > .04 && left > .04, `${right.toFixed(3)} and ${left.toFixed(3)}`);
 });
@@ -233,8 +233,11 @@ test('the necromancer\'s boots lie on the ground as he goes over: they neither s
 test('over the edge the grappler brings knees and shins up outside the stone, and lets go of it only when she stands on it with both boots', () => {
   let worst = 0, when = '', slip = 0; for (const near of [.286, .35, .26]) for (let t = 0; t < 89; t++) {
     const edge = Math.max(0, .85 - t * .0182), up = Math.max(0, (t - 47) / 42), face = near - .61 * up; Object.assign(thrower, { rise: edge * .96, face }); act('stealthGrappler', ANIM.work, .9 + .09 * up); const feet: number[] = [];
-    for (const [side, hip, knee] of [['right', J[RH], J[RK]], ['left', J[LH], J[LK]]] as const) { let y = hips() - edge, z = J[OZ] - face; const thick = (r: number) => { const off = z > 0 ? y : y > 0 ? Math.hypot(y, z) : -z; if (r - off > worst) { worst = r - off; when = `${side} at ${t}, ${z.toFixed(2)} in, ${y.toFixed(2)} up`; } };
-      for (let i = 0; i < 10; i++) { y -= .041 * Math.cos(hip); z -= .041 * Math.sin(hip); thick(.06); } for (let i = 0; i < 10; i++) { y -= .0333 * Math.cos(hip + knee); z -= .0333 * Math.sin(hip + knee); if (i < 8) thick(.05); } feet.push(y - .067, z); }
+    for (const [side, x, hip, turn, out, knee] of [['right', -1, J[RH], J[UR], J[OR], J[RK]], ['left', 1, J[LH], J[UL], J[OL], J[LK]]] as const) {
+      const thigh = joint(new Matrix4(), new Matrix4(), J[OX] + x * .105, hips() + .01, J[OZ], hip, turn, x * .05 + out), shin = joint(new Matrix4(), thigh, 0, -.41, 0, knee), p = new Vector3();
+      const thick = (m: Matrix4, down: number, r: number) => { p.set(0, -down, 0).applyMatrix4(m); const y = p.y - edge, z = p.z - face, off = z > 0 ? y : y > 0 ? Math.hypot(y, z) : -z; if (r - off > worst) { worst = r - off; when = `${side} at ${t}, ${z.toFixed(2)} in, ${y.toFixed(2)} up`; } };
+      for (let i = 1; i <= 10; i++) thick(thigh, i * .041, .06); for (let i = 1; i <= 8; i++) thick(shin, i * .0333, .05); p.set(0, -.333, 0).applyMatrix4(shin); feet.push(p.y - edge - .067, p.z - face);
+    }
     if (t < 58) for (const right of [true, false]) { const h = hand(right); slip = Math.max(slip, Math.abs(h.y - edge - .07) - .04, -(h.z - face - .06)); }
     if (t > 60) for (const [y, z] of [feet.slice(0, 2), feet.slice(2)]) assert.ok(Math.abs(y - .04) < .02 && z > .07 && z < .35, `a boot ${z.toFixed(2)} in and ${y.toFixed(2)} up at ${t}`);
   } Object.assign(thrower, { rise: undefined, face: undefined }); assert.ok(worst < .03, `${worst.toFixed(2)} of a leg in the stone: ${when}`); assert.ok(slip < .03, `a palm is ${slip.toFixed(2)} off the stone`);

@@ -22,7 +22,7 @@ Object.assign(globalThis, {
   },
   Request: class extends Request { constructor(u: string | URL | Request, o?: RequestInit) { super(typeof u === 'string' && u[0] === '/' ? 'http://game' + u : u, o); } },
 });
-function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'shield' | 'orc', ticks = 420, z = .55) {
+function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'shield' | 'orc' | 'troll', ticks = 420, z = .55) {
   const bp = D('sandbox', []);
   bp.seed = 2;
   bp.units = [{ id: kind + '-1', kind, x: 0, y: 0, z: -.6, yaw: 0 }];
@@ -36,7 +36,7 @@ function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'shield' | 
 /** Paints a recording with the real models, whose boots are held to the ground. */
 async function stage(r: Recording) {
   const p = new Painter(), art = p.people, folk = new Map<string, { at: number[]; code: number; t: number }>(), draw = art.draw.bind(art);
-  for (const a of ['guard', 'knight', 'footman', 'shield', 'orc', 'zombie'] as const) await art['actors'][a]['load'](a);
+  for (const a of ['guard', 'knight', 'footman', 'shield', 'orc', 'zombie', 'troll'] as const) await art['actors'][a]['load'](a);
   art.draw = ((...a: Parameters<typeof draw>) => { draw(...a); if (!art.rehearsing) folk.set(a[0], { at: [...a[1].elements], code: a[2], t: a[3] }); }) as typeof draw;
   const at = (tick: number) => { folk.clear(); p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }); };
   /** How far along the way they face the front boot, the back boot and the hips are. */
@@ -90,4 +90,14 @@ test('a bowman riding a Dornak rides low, over his own boots and not out ahead o
   const slot = r.bodies.findLastIndex(b => b.type === 'bowman'); let sum = 0, low = 0, n = 0;
   for (let t = 200; t < 460; t += 2) { s.at(t); if (!s.folk.has('bowman')) continue; const w = s.p['walks'].get(slot)!, f = w.feet, e = s.folk.get('bowman')!.at; sum += (e[12] - (f[0].x + f[1].x) / 2) * e[8] + (e[14] - (f[0].z + f[1].z) / 2) * e[10]; low += w.stance.hips + w.pose[HY]; n++; }
   if (process.env.SHOW) console.log('hips ahead', (sum / n).toFixed(3), 'low', (low / n).toFixed(3)); assert.ok(n > 60); assert.ok(low / n < -.07, `his hips are only ${(-low / n).toFixed(3)} m down`); assert.ok(sum / n < 0, `his hips are ${(sum / n).toFixed(2)} m ahead of his boots`); s.p.dispose();
+});
+
+test('a troll sweeps from two boots that stand: neither leaves its spot from just before the club lands until it is well past', async () => {
+  const r = fight('guard', 'troll', 900), s = await stage(r), id = r.bodies.findIndex(b => b.type === 'troll'), blows = indexOf(r).exchanges.filter(e => e.result !== 'windup' && e.from === id).slice(0, 4); let most = 0, n = 0;
+  for (const e of blows) {
+    if (s.folk.get('troll')?.code === ANIM.down) break; for (let t = e.tick - 60; t < e.tick; t++) s.at(t); if (s.folk.get('troll')?.code !== ANIM.sweep) continue;
+    const at = () => s.p['walks'].get(id)!.feet.map(f => [f.x, f.z, f.step]), from = at(); n++;
+    for (let t = e.tick; t <= e.tick + 14; t++) { s.at(t); at().forEach((f, i) => { most = Math.max(most, Math.hypot(f[0] - from[i][0], f[1] - from[i][1])); assert.ok(!f[2] || t < e.tick + 3, `${i ? 'left' : 'right'} boot in the air ${t - e.tick} ticks after the blow`); }); }
+  }
+  assert.ok(n > 1, `${n} sweeps`); assert.ok(most < .12, `a boot goes ${most.toFixed(2)} m`);
 });

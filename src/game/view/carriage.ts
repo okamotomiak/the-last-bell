@@ -30,7 +30,8 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.drag = (.5 + .4 * b) * go; own.stiff = (.03 + (1 - b) * .07) * go; own.warp = (.24 + .16 * c) * go * (own.bad ? 1 : -1);
     own.drop = (.1 + .05 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = 1 * go;
     own.pitch += mix(.04, .52, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.09 + .16 * trait(seed, 7)) * go; own.rock = .1 * go;
-    own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.24 + .4 * trait(seed, 9)); own.limp = .3 + .18 * trait(seed, 12); own.nod = mix(-.3, .3, trait(seed, 10));
+    // Standing, it hangs its head of itself (zombiePoses.ts), so there is less to add.
+    own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.24 * go + .4 * trait(seed, 9)); own.limp = .3 + .18 * trait(seed, 12); own.nod = mix(mix(-.15, -.3, go), .3, trait(seed, 10));
   } else if (type === 'siegeGiant') {
     // All that weight goes over on to each foot in turn, the knee gives under it, and the head comes after.
     own.pitch += .1 * go; own.nod = .3 * own.pitch; own.dip += .07 * go; own.wide = .07 * go; own.wind = .42 * go; own.rock = .66 * go; own.limp = .14 * go; own.loose = .75 * seg(pace, .1, .4);
@@ -39,6 +40,9 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.pitch += .08 * go; own.nod = .7 * own.pitch; own.wide = .04 * go; own.rock = .2 * go; own.quick = .5 * run;
   } else if (type === 'stealthGrappler') {
     own.pitch += .1 * go + .16 * run; own.nod = .8 * own.pitch; own.wind = .2 * go + .25 * run; own.rock = .05 * go; own.push = .3 * run;
+  } else if (type === 'guard') {
+    // His clips have the shoulders already as both hands leave them, with a spear in one and a board on the other. Only the man differs.
+    own.pitch += (.01 + .04 * a) * go + .04 * b * run; own.nod = .7 * own.pitch; own.roll = (c - .5) * .05 * go; own.rock = .03 * b * go; own.swing = 0; own.loll = (trait(seed, 5) - .5) * .12 * go;
   } else if (TRAINED.has(type)) {
     // Four metres of ash are carried upright: whoever leans has the point in the ground.
     own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run - (type === 'pikeman' ? .17 * go : 0); own.dip -= (type === 'footman' ? .04 : .025) * run; if (type === 'footman') own.pitch -= .06 * run; /* his own run is bent and low enough */ own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;

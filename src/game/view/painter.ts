@@ -67,10 +67,12 @@ import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { poised, takesKnife } from './knifework.ts';
 import { gripOf, riseOf, ropeOver } from './rope.ts';
+import { threw } from './grapplePoses.ts';
 import { club, clubPose, inHands, takesClub } from './clubwork.ts';
 import { holdsAt } from './ropework.ts';
 import { StaffFall } from './staffFall.ts';
 import { LIMPS, PALES, Rises, stirred, TURNED, WAKES } from './rises.ts';
+import { PickFall } from './sapperMoves.ts';
 import { GiantFall } from './giantFall.ts';
 import { brawlAt, woundIn } from './brawl.ts';
 import { flung, headingOf } from './duel.ts';
@@ -228,7 +230,7 @@ function vibration(age: number, frequency = .31, decay = 14) {
 const LIE = 720;
 /** Ticks walked again after a seek. */
 const REHEARSAL = 240;
-const LATELY = new Float32Array(POSE);
+const LATELY = new Float32Array(POSE), HAND = new THREE.Vector3(), HOOK = new THREE.Vector3();
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); holes = new HoleArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group); private wargs: WargDuels;
@@ -302,7 +304,7 @@ export class Painter {
   /** A hit nobody saw coming rocks whoever faces Q back on his heels for a moment. */
   private flinches(b: BodyMeta, duel: ReturnType<Painter['onGuard']>, code: number, flop: number, tick: number) {
     const hurts = code === ANIM.sweep || duel?.incoming?.result === 'hit' || duel?.hurt ? undefined : this.idx?.hurts.get(b.id);
-    if (hurts) for (const t of hurts) { const u = (tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : b.type === 'necromancer' ? -.08 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    if (hurts) for (const t of hurts) { const u = (tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : b.type === 'necromancer' ? -.03 /* the rest is in his clip */ : b.type === 'sapper' ? 0 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
   }
   /** Puts whoever stands at V, facing Q, down on a deck that has gone from under him. Whether it did. */
   private lain(foot: Footing | undefined, flop: number, tall: number, w: Walk) {
@@ -316,13 +318,13 @@ export class Painter {
   private lame = new LamePose(); private readonly fall = new GiantFall(); private readonly stood = new THREE.Vector3();
   private pulled = new Map<number, [number, number]>();
   /** See giantFall.ts. `at` and `turn` are his soles as the battle has them, and then as he is drawn. */
-  private readonly slides = new StaffFall();
+  private readonly slides = new StaffFall(); private readonly picks = new PickFall();
   /** Whether nothing crushes, throws or parts them as they die. */
   private whole(r: Recording, id: string) { const f = this.people.gore ? fateAt(r, id, this.s.tick) : undefined; return !f?.flat && !f?.flung && !f?.half && !f?.maul; }
   private giantFalls(r: Recording, b: BodyMeta, w: Walk, onset: number, tick: number, at: THREE.Vector3, turn: THREE.Quaternion, tall: number, floor: number) {
     const a = this.fallStart, on = grounded(r, b.id), after = on === undefined ? -1 : tick - on; at.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(this.upright(turn)));
     this.stood.set(0, -tall / 2, 0).applyQuaternion(q2.set(a[3], a[4], a[5], a[6])); this.stood.x += a[0]; this.stood.z += a[2];
-    const yaw = Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])); if (b.type === 'necromancer') { this.slides.at((tick - onset) / HZ, at, turn, this.stood, yaw, tall / 1.74, floor); leaveStance(w, ANIM.down, tick - onset, at, turn); return this.slides; }
+    const yaw = Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])); if (b.type !== 'siegeGiant') { const falls = b.type === 'sapper' ? this.picks : this.slides; falls.at((tick - onset) / HZ, at, turn, this.stood, yaw, tall / 1.74, floor); leaveStance(w, ANIM.down, tick - onset, at, turn); return falls; }
     const fall = this.fall.at((tick - onset) / HZ, at, turn, this.stood, yaw, tall / 1.74, floor, after);
     leaveStance(w, ANIM.down, tick - onset, at, turn); return fall;
   }
@@ -1089,7 +1091,7 @@ export class Painter {
     if (!this.people.gore && b.died < Infinity && code === 9 && left < 100 && !(s.rec && risen(s.rec, b, a))) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
-    let floor = sole(a, b.dims); const low = onset !== undefined && b.slot >= 0 && (b.type === 'troll' ? kneels(s.rec!, b.id, onset) : (b.type === 'siegeGiant' || b.type === 'necromancer' && floor < .6) && this.whole(s.rec!, b.id));
+    let floor = sole(a, b.dims); const low = onset !== undefined && b.slot >= 0 && (b.type === 'troll' ? kneels(s.rec!, b.id, onset) : (b.type === 'siegeGiant' || (b.type === 'necromancer' || b.type === 'sapper') && floor < .6) && this.whole(s.rec!, b.id));
     this.people.waits = false; this.people.spill = this.people.air = this.people.over = this.people.slump = 0; this.people.lay = false;
     this.people.logs = s.rec && b.kind === 'unit' && !b.animal ? logsAt(s.rec, s.tick, frameAt(s.rec, s.tick)) : undefined;
     if (down && s.rec && onset !== undefined && b.slot >= 0) {
@@ -1202,7 +1204,7 @@ export class Painter {
     if (this.lain(foot, flop, tall, w)) at.compose(V, Q, S.set(1, 1, 1));
     takesClub(b.type === 'siegeGiant' && !down ? s.rec : null, this.idx, b, s.tick);
     if (b.type === 'sapper' && code === ANIM.strike) takesPost(s.rec, b, s.tick);
-    this.people.aloft = !!hung; if (hung) this.people.slack = dangling.free; /* or his boots would look for ground in the air, and hold on to it */ this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, spear: b.type === 'griffinKnight' ? spearOf(s.rec, b, s.tick, seat.at, code === ANIM.strike ? a[8] - code : 1) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush, veer: seat.veer };
+    this.people.aloft = !!hung; if (hung) this.people.slack = dangling.free; /* or his boots would look for ground in the air, and hold on to it */ this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, spear: b.type === 'griffinKnight' ? spearOf(s.rec, b, s.tick, seat.at, code === ANIM.strike ? a[8] - code : 1) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush, veer: seat.veer, air: seat.air, beat: seat.beat };
     if (b.type === 'stealthGrappler') this.people.knives = takesKnife(s.rec, this.idx, b.id, b.slot, s.tick, a); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);
     this.people.look = lookOf(b.nameId ?? rootId(b.id), b.type ?? 'footman', this.s.blueprint.seed);
     const bed = gets ? this.beds.get(b.id) : undefined, mine = bed && this.people.model(b.type!, seed), nth = mine?.n ?? 0;
@@ -1228,13 +1230,18 @@ export class Painter {
       if (s.what === 'knife') { if (tick > s.end + 240 || tick - s.born > 900 || stuck && s.hit && r.bodies[ix.slot.get(s.hit) ?? -1]?.kind === 'unit') continue; Q.setFromAxisAngle(U.set(0, 1, 0), yaw).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? .25 : t * 26)); this.people.hurled('dagger', M.compose(V, Q, S.setScalar(1))); continue; }
       const next = ix.tossed.some(i => { const o = ix.shots.get(i)!; return o !== s && o.what === 'hook' && o.by === s.by && o.born > s.born && o.born <= tick; }); if (next || ix.unhooked.get(s.by)?.some(d => d > s.born && d <= tick)) continue;
       const slot = ix.slot.get(s.by), b = slot === undefined ? undefined : r.bodies[slot]; if (!b || stuck && b.died < tick - 180) continue;
+      // the battle throws it from the middle of her: it is drawn from where it left her, and the rope from her hand
+      const flies = !stuck && pose(r, b.slot, tick, frameAt(r, tick), this.cast); if (flies) {
+        const c = this.cast, feet = c[1] - b.dims[0] - b.dims[1], by = Math.max(0, 1 - t / .45); threw(Math.floor(c[8] + 1e-3) === ANIM.roof ? c[8] % 1 : 1, HAND, HOOK); HAND.applyAxisAngle(U.set(0, 1, 0), yaw).add(U.set(c[0], feet, c[2]));
+        V.addScaledVector(HOOK.applyAxisAngle(U.set(0, 1, 0), yaw).add(U.set(c[0] - s.from[0], feet - s.from[1], c[2] - s.from[2])), by * by);
+      }
       // caught by a claw over the edge, the shank hanging down outside; in the air it turns over once
       Q.setFromAxisAngle(U.set(0, 1, 0), yaw + Math.PI).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? -Math.PI / 2 - .25 : t * 9)); this.people.hurled('hook', M.compose(stuck ? V.addScaledVector(U.set(Math.sin(yaw), 0, Math.cos(yaw)), -.09).setY(V.y - .14) : V, Q, S.setScalar(1)));
       if (stuck) { // over the edge, and while somebody hangs on it, taut through their hands
         const c = tick < b.died && pose(r, b.slot, tick, frameAt(r, tick), this.cast) ? this.cast : undefined, held = c && Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9, g = gripOf(r, s); let on = false;
         for (const [out, h, left] of ropeOver(V.y, g.deep, s.from[1] - 1.45, held ? c[1] : undefined, held ? holdsAt(riseOf(s, c[1]) / .96) : undefined, this.s.time)) { U.set(V.x + g.x * out - g.z * left, h, V.z + g.z * out + g.x * left); if (on) this.people.line(Z, U); Z.copy(U); on = true; } continue;
       }
-      if (pose(r, b.slot, tick, frameAt(r, tick), this.cast)) { U.set(this.cast[0], this.cast[1] + .55, this.cast[2]); Z.copy(U).lerp(V, .5); Z.y -= .25; this.people.line(U, Z); this.people.line(Z, V); }
+      if (flies) { Z.copy(HAND).lerp(V, .5); Z.y -= Math.min(.25, .12 * HAND.distanceTo(V)); this.people.line(HAND, Z); this.people.line(Z, V); }
     }
   }
   private cast = new Float32Array(POSE); private geared = false; private lanced = false;
