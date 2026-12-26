@@ -137,3 +137,13 @@ test('a club that burns is dropped, and two giants never want the same pole', ()
     const b = fallen(g, .6, 5.5), u = g.us.recruit('siegeGiant', 0, 8), o = g.us.recruit('siegeGiant', 1.6, 9); let twice = 0; assert.ok(g.step(900, () => { if (u.mem.club && u.mem.club === o.mem.club) twice++; return armedWith(u) || armedWith(o); }), g.told()); assert.equal(twice, 0); const who = armedWith(u) ? u : o; b.fire = .5; g.step(2); assert.ok(!armedWith(who) && !b.held);
   } finally { g.free(); }
 });
+test('with a club a siege giant sweeps through several people at once, and brings it down on one who stands alone', () => {
+  for (const many of [4, 1]) {
+    const g = stage(D('timber', [['post', 2.5, 7]], 'mortar') as Blueprint, Array.from({ length: many }, (_, i) => [i === 3 ? 'knight' : 'guard', (i - (many - 1) / 2) * 1.1, 1.5] as Man)); try {
+      fallen(g, .6, 6); const u = g.us.recruit('siegeGiant', 0, 8), blow = many > 1 ? CLUBS.sweep : CLUBS.smash; assert.ok(g.step(900, () => armedWith(u) && u.pose === blow), g.told());
+      const began = g.s.tick; assert.ok(g.step(104, () => g.us.home.some(o => o.state === 'fallen')), g.told()); assert.ok(Math.abs(g.s.tick - began - 57) < 4, `lands after ${g.s.tick - began} ticks`);
+      const down = g.us.home.filter(o => o.state === 'fallen'); assert.ok(many > 1 ? down.length >= 3 && down.every(o => o.mem.flung) : down.length === 1, `${down.length} of ${many}`);
+      let turned = 0; const pose = u.pose; g.step(44, () => { if (u.pose !== pose && armedWith(u) && u.mem.swung === g.s.tick) turned++; return false; }); assert.equal(turned, 0, 'sees it through');
+    } finally { g.free(); }
+  }
+});

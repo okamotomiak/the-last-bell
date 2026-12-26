@@ -9,7 +9,8 @@ import { isPiece, type Body, type Simulation } from './sim.ts';
 import { breakable } from './golem.ts';
 import { chopTime, nearest } from './raiders.ts';
 import { fallHurts } from './zombear.ts';
-import { armed, bears, CLUBS, grabs, letGo, pole, seek, shows } from './clubs.ts';
+import { mow } from './fantasy.ts';
+import { armed, bears, CLUBS, crowd, grabs, letGo, pole, seek, shows, SMASH, SWEEPS } from './clubs.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What the recording shows them doing. The codes are free ones that mean something else on other people. */
@@ -251,7 +252,7 @@ export function quarry(us: Units, u: Person): boolean {
     if (b && m.holds) { carry(us, u, b, 1, p); if (k >= Math.round(TAKES.hurl * HIT)) { const a = S.pos(b), to: V3 = [+m.tx!, +m.ty!, +m.tz!], d = Math.hypot(to[0] - a[0], to[2] - a[2]); unhand(us, u, ballistic(a, to, Math.max(.45, d / 12), S.T.gravity)); m.step = 'hurl'; S.emit('fired', u.id, `${label(u.id)} threw ${label(b.id)}`, a, { other: b.id }); } }
     if (k >= TAKES.hurl) { m.step = null; m.scour = t + 50; } return true;
   }
-  if (s === 'grab' && grabs(us, u)) return true; const near = armed(u) ? 2.6 : 2.1;
+  if (s === 'grab' && grabs(us, u)) return true; const near = armed(u) ? 2.6 : 2.1; if (u.mem.mows != null && u.mem.swung === t - 1 && armed(u)) return stamp(us, u);
   if (u.side === 'raid' ? u.mem.job === 'fight' : us.foe(u, near, o => o.state !== 'retreat')) return stamp(us, u);
   if (us.foe(u, near - .1, o => o.state !== 'retreat' && !o.mem.ride)) return stamp(us, u);
   if (u.side === 'home' && !us.list.some(o => o.side === 'raid' && able(o) && far(o, u) < 26)) return false;
@@ -268,9 +269,16 @@ export function quarry(us: Units, u: Person): boolean {
   }
   u.seat = null; return false;
 }
+/** With two or more of them in reach, the club comes round level and takes them all, as a troll's does. Which blow it is he decides as he begins it, and it is seen through, whoever comes or runs. */
+function sweeps(us: Units, u: Person): boolean {
+  const S = us.sim, t = S.tick, m = u.mem, on = m.swung === t - 1 && (t - Number(m.swing)) % Number(m.every) !== 0; if (!on) m.mows = armed(u) ? crowd(us, u) : null;
+  if (m.mows == null || !armed(u)) return false; const yaw = Number(m.mows); busy(u); us.root(u); u.face = [u.x + Math.sin(yaw), u.y, u.z + Math.cos(yaw)]; us.note(u, 'fight', 'Sweeping its club round');
+  const f = on ? null : us.foe(u, SWEEPS); us.swing(u, SMASH, CLUBS.smash, () => mow(us, u, yaw, SWEEPS, false, 'Flung back by a siege giant')); if (m.swung === t) u.pose = CLUBS.sweep;
+  if (f && m.swung === t) S.exchange({ tick: t, from: u.b.slot, to: f.b.slot, result: 'windup', bash: false, pos: us.at(f) }); return true;
+}
 /** Bare hands and feet, or the club, for whoever comes too near. */
 function stamp(us: Units, u: Person): boolean {
-  const club = armed(u), arm = club ? 2.6 : 2.1, f = us.foe(u, arm, o => o.state !== 'retreat' && !o.mem.ride); if (!f) return false; if (u.mem.stone) unhand(us, u); busy(u); us.root(u); u.face = us.at(f); us.note(u, 'fight', `${club ? 'Swinging its club' : 'Swatting'} at ${us.name(f)}`);
+  if (sweeps(us, u)) return true; const club = armed(u), arm = club ? 2.6 : 2.1, f = us.foe(u, arm, o => o.state !== 'retreat' && !o.mem.ride); if (!f) return false; if (u.mem.stone) unhand(us, u); busy(u); us.root(u); u.face = us.at(f); us.note(u, 'fight', `${club ? 'Swinging its club' : 'Swatting'} at ${us.name(f)}`);
   us.swing(u, 104, club ? CLUBS.smash : ANIM.strike, () => { for (const o of us.list) if (o.side !== u.side && able(o) && !o.mem.ride && far(o, u) < arm + .2 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < (club ? .6 : .8)) { us.hurt(o, 2, u.id, club ? 'Clubbed by a siege giant' : 'Swatted by a siege giant', 'blow', undefined, [o.x - u.x, 0, o.z - u.z], false, 500); if (o.hp > 0) { us.push(o, [o.x - u.x, 0, o.z - u.z], club ? 4.6 : 3.8, u.id); if (club) us.topple(o, 'Knocked flat by a club', u.id); } } }, f); return true;
 }
 /** The nearest standing wall between it and the bell that it can get the height for, or a knot of people. */
