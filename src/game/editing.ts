@@ -22,8 +22,8 @@ export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === '
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
-export interface Wall { /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
-export const WALL: Wall = { wide: 1, high: 1, stagger: true, posts: 4, braces: true, deck: false, steps: 0 };
+export interface Wall { /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
+export const WALL: Wall = { wide: 1, high: 1, posts: 4, braces: true, deck: false, steps: 0 };
 /** Steps for stairs: as chosen, or as many as reach a top this high, or a standard flight. */
 const stepsFor = (b: Brush, top?: number) => b.wall?.steps || (top === undefined ? 6 : Math.min(RISE.max, Math.max(RISE.min, Math.round(top / RISE.step))));
 export interface Brush { supplies?: BuildingSupplies; tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
@@ -54,7 +54,9 @@ export function snapped(kind: Kind, yaw: number, x: number, z: number, pieces: P
     if (p.id === skip || isTrap(p.kind) !== trap) continue; const q = ext(p.kind, p.yaw, p.roll), c = [p.x, p.z];
     for (const i of [0, 1]) {
       const j = 1 - i, away = Math.abs(c[j] - at[j]); if (Math.abs(c[i] - at[i]) > 4 || away > 6) continue; pull(i, c[i], away * 0.015); if (away > q[j] + h[j] + 0.1) continue;
-      for (const s of [-1, 1]) { pull(i, c[i] + s * (q[i] + h[i] + 0.01)); if (kind === 'post' && p.kind === 'post') pull(i, c[i] + s * SPEC.post.pitch); if (SPEC[kind].shape === 'stone' && p.kind === kind && h[i] > h[j]) pull(i, c[i] + s * (q[i] + 0.01), 0.02); /* half over the joint below */ }
+      for (const s of [-1, 1]) { pull(i, c[i] + s * (q[i] + h[i] + 0.01)); if (kind === 'post' && p.kind === 'post') pull(i, c[i] + s * SPEC.post.pitch); }
+      // Over a stone of its own kind it goes square on top, wherever on that stone the pointer is.
+      if (SPEC[kind].shape === 'stone' && p.kind === kind && h[i] > h[j] && Math.abs(q[i] - h[i]) < 0.01 && away < q[j] && Math.abs(c[i] - at[i]) < q[i] + 0.01) pull(i, c[i], -1);
     }
   }
   if (!trap) for (const t of sc.terrain) for (const i of [0, 1]) { const k = i * 2, m = (1 - i) * 2; if (Math.abs(t.c[m] - at[1 - i]) < t.h[m] + h[1 - i] - 0.05) for (const s of [-1, 1]) pull(i, t.c[k] + s * (t.h[k] + h[i] + 0.01)); }
@@ -265,15 +267,19 @@ function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Bluep
   return list.map(piece => ({ piece, error }));
 }
 
-/** Stones in courses: so many wide along the stone's length, so many high, each other course one shorter and set over the joints. A click centres it on the cursor; a drag sets the width. */
+/** Stones in courses: so many wide along the stone's length, so many high, every stone square on the one below. A click centres it on the cursor; a drag sets the width. */
 function stoneWall(kind: 'stone' | 'block', w: Wall, from: Spot, to: Spot, free: boolean | undefined, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
   const p = SPEC[kind].pitch, a = rad(from.yaw); let dx = to.x - from.x, dz = to.z - from.z; if (!free) { if (Math.abs(dz) < Math.abs(dx) * 0.2) dz = 0; else if (Math.abs(dx) < Math.abs(dz) * 0.2) dx = 0; }
-  const L = Math.hypot(dx, dz), drag = L > p * 0.6, u = drag ? [dx / L, dz / L] : [Math.cos(a), -Math.sin(a)], wide = drag ? Math.min(12, steps(sc, from, { ...to, x: from.x + dx, z: from.z + dz }, SPEC[kind].size[0] / 2, p, 0.35) + 1) : w.wide, start = drag ? 0 : -(wide - 1) / 2, yaw = drag ? deg(Math.atan2(-u[1], u[0])) : from.yaw;
+  const L = Math.hypot(dx, dz), drag = L > p * 0.6, u = drag ? [dx / L, dz / L] : [Math.cos(a), -Math.sin(a)], wide = drag ? Math.min(12, steps(sc, from, { ...to, x: from.x + dx, z: from.z + dz }, SPEC[kind].size[0] / 2, p, 0.35) + 1) : w.wide, yaw = drag ? deg(Math.atan2(-u[1], u[0])) : from.yaw;
+  let start = drag ? 0 : -(wide - 1) / 2;
+  // An even number centred on one stone would sit over the joints: it moves half a stone, to the side with more wall under it.
+  const over = (s: number) => bp.pieces.some(q => q.kind === kind && !q.round && Math.abs(Math.sin(rad(q.yaw - yaw))) < 0.02 && Math.hypot(q.x - from.x - u[0] * s * p, q.z - from.z - u[1] * s * p) < 0.05);
+  if (!drag && !free && wide % 2 === 0 && over(0)) { const carried = (first: number) => Array.from({ length: wide }, (_, i) => first + i).filter(over).length; start = carried(-wide / 2) > carried(1 - wide / 2) ? -wide / 2 : 1 - wide / 2; }
   const all = [...bp.pieces], out: Ghost[] = []; let n = +nextId(kind, all).split('-')[1];
-  for (let r = 0; r < w.high; r++) { const half = w.stagger && r % 2 && wide > 1; for (let i = 0; i < wide - (half ? 1 : 0); i++) {
-    const s = (start + i + (half ? 0.5 : 0)) * p, piece: Piece = { id: `${kind}-${n}`, kind, x: r3(from.x + u[0] * s), y: 0, z: r3(from.z + u[1] * s), yaw };
+  for (let r = 0; r < w.high; r++) for (let i = 0; i < wide; i++) {
+    const s = (start + i) * p, piece: Piece = { id: `${kind}-${n}`, kind, x: r3(from.x + u[0] * s), y: 0, z: r3(from.z + u[1] * s), yaw };
     piece.y = r3(restY(piece, all, sc.terrain) + (r ? 0 : lift)); const error = placementError(piece, all, sc, bp.rubble); out.push({ piece, error }); if (!error) { all.push(piece); n++; }
-  } }
+  }
   return out;
 }
 /** A whole arch or nothing. Both feet have to stand at one height. */
