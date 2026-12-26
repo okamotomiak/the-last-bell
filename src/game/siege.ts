@@ -204,5 +204,5 @@ export const GROUPS: { name: 'Structure' | 'Bracing' | 'Access' | 'Defenses'; ic
   { name: 'Structure', icon: 'stone', kinds: ['post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'wedge', 'watchtower'] },
   { name: 'Bracing', icon: 'brace', kinds: ['brace'] },
   { name: 'Access', icon: 'gate', kinds: ['plank', 'steps', 'stairs', 'gate', 'bridge'] },
-  { name: 'Defenses', icon: 'ballista', kinds: ['merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll'] },
+  { name: 'Defenses', icon: 'ballista', kinds: ['merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand'] },
 ];

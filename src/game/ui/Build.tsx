@@ -233,13 +233,13 @@ export function Inspector() {
       {touches > 0 && p && !p.fixed && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
       {p && SPEC[p.kind].shape === 'engine'
         ? <EngineCondition key={p.id} type={p.kind as EngineType} hp={1 - (p.wear ?? 0)} />
-        : capacity > 0 ? <p>{!left ? <strong className="bad">Spent. Rearm before the next wave.</strong> : p?.kind === 'oil' ? 'Ready to ignite' : left + ' of ' + capacity + ' uses left'}</p>
+        : capacity > 0 ? <p>{!left ? <strong className="bad">{p?.kind === 'sand' ? 'Most of the sand is gone. Top it up.' : 'Spent. Rearm before the next wave.'}</strong> : p?.kind === 'sand' ? left + ' of ' + capacity + ' landings left' : p?.kind === 'oil' ? 'Ready to ignite' : left + ' of ' + capacity + ' uses left'}</p>
         : p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
       {u && <PersonCondition key={u.id} id={u.id} type={u.kind} hp={(u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp}
         list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
       {u && !isRaiderKind(u.kind) && (u.career ? <Company initial={u.id}/> : <Rank held={u.held} kind={u.kind} />)}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
-      {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> {capacity ? 'Rearm' : 'Repair'} for {fix}</button>}
+      {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> {p?.kind === 'sand' ? 'Top up' : capacity ? 'Rearm' : 'Repair'} for {fix}</button>}
       {p?.fixed ? <p>Built into the castle. It can break in battle.</p> : stuck ? null : <><div className="pad" role="group" aria-label="Move 5 cm"><span>Move 5 cm</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Shift and arrow key" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>{!coarse() && <small className="dim">Arrow keys move it 25 cm, with Shift 5 cm.</small>}{p && !many && !isTrap(p.kind) && <p className="stands">{standing(p, bp.pieces, s)}</p>}</>}
       {!many && tools}
     </aside>

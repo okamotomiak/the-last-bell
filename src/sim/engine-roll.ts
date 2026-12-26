@@ -56,7 +56,7 @@ export class Roll {
     const h = S.w.castShape({ x: n[0] - f[0] * 0.1, y: n[1] + (lo + hi) / 2, z: n[2] - f[2] * 0.1 }, qo(yawQ(yaw)), v(f), new S.R.Cuboid(hw, (hi - lo) / 2, 0.04), 0, L + 0.1, true, undefined, undefined, undefined, e.b.rb, c => { const b = S.bodyOf(c); return !(b && (b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'bolt' || b.kind === 'trap' || (b.kind === 'boulder' && b.mass! < 100))); });
     if (h) { const b = S.bodyOf(h.collider) ?? null; best = { handle: h.collider.handle, d: Math.max(0, h.time_of_impact - 0.06), b, name: b ? label(b.id) : S.fortress?.section(h.collider.handle) ?? 'the rock' }; }
     if (!wheels) return best;
-    for (const b of S.bodies) if (b.kind === 'trap' && !b.fitting && !b.gone && (b.aux < 1 || b.type === 'pit')) {
+    for (const b of S.bodies) if (b.kind === 'trap' && b.type !== 'sand' && !b.fitting && !b.gone && (b.aux < 1 || b.type === 'pit')) {
       const p = sub(S.pos(b), n), a = p[0] * f[0] + p[2] * f[2] - b.dims[2] / 2, l = Math.abs(p[0] * f[2] - p[2] * f[0]); if (a > -0.3 && a < L && l < hw * 0.8 + b.dims[0] / 2 && (!best || a < best.d)) best = { d: Math.max(0, a), b, name: label(b.id) };
     }
     const moats = S.s.moats; if (moats?.length) for (let a = 0; a < (best?.d ?? L); a += 0.2) if ([-hw * 0.8, 0, hw * 0.8].some(o => { const x = n[0] + f[0] * a + f[2] * o, z = n[2] + f[2] * a - f[0] * o; return moats.some(m => inRect(m, x, z)) && S.floor(x, z) < -0.2; })) { best = { d: a, b: null, name: 'the moat' }; break; }

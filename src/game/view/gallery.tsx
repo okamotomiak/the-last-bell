@@ -145,7 +145,7 @@ function wounds(o: Partial<Scenario>) {
     ends.forEach(([p, h], c) => { const id = g.man(t, side, 3 + c * 1.7, z, 0, (time, a) => { const u = Math.min(1, Math.max(0, (time - 1) * 1.8)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; if (u > 0) { a[8] = 9; a[9] = 0; } }); g.wound(0.2, id, 'body', 'arrow'); g.wound(1, id, p, h, { last: true }); }); }); return g;
 }
 function traps(o: Partial<Scenario>) {
-  const g = new Show(o); (['caltrops', 'pit', 'snare', 'oil', 'logroll'] as Kind[]).filter(k => k in SPEC).forEach((k, i) => { g.put(k, -7 + i * 3.4, 3); g.put(k, -7 + i * 3.4, 7, 0, {}, (t, a) => { a[8] = k === 'oil' ? (t < 6 ? 2.95 : 1) : 1; }); }); return g;
+  const g = new Show(o); (['caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand'] as Kind[]).filter(k => k in SPEC).forEach((k, i) => { g.put(k, -7 + i * 2.8, 3); g.put(k, -7 + i * 2.8, 7, 0, {}, (t, a) => { a[8] = k === 'oil' ? (t < 6 ? 2.95 : 1) : k === 'sand' ? Math.min(1, t / 6) : 1; }); }); return g;
 }
 /** The buildings: finished with people at work, half built, worn and burning, or 25 of them for the frame rate test. */
 function village(o: Partial<Scenario>, state: string | null) {

@@ -10,7 +10,7 @@ import { RISE } from '../../sim/bastion-plan.ts';
 import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
-import { isStairs, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost } from '../../sim/model.ts';
+import { isStairs, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { LASTS, NEAR, REST } from '../../sim/wind.ts';
@@ -555,6 +555,15 @@ gear('ring', 'Joined ropes', 'rope', [['Joins', 'Ropes and chains'], ['Each stre
   bad: ['Leading the cord to a stretch below the join. Then only one end comes loose', 'One thin rope above two heavy loads', 'Tying it right at the end of the rope. Tie to the part instead'], also: ['rope', 'chain', 'signal', 'trip'],
   uses: { label: spent, note: `The first stretch lets go once. ${reset}`, own: 'The log hits anyone who stands there.', safe: false },
   know: { text: 'The Inca kept their tax lists and store counts on cords. Knotted strings hung from a main cord, and more strings were tied on to those, sometimes four deep.', source: 'Smarthistory, The Inka khipu', url: 'https://smarthistory.org/?p=62478' },
+});
+add('mechanisms', 'sand', SPEC.sand.name, 'sand', [['Cost', price(SPEC.sand.cost)], ['A new stone', price(SPEC.stone.cost)], ['Lasts', `${trapCapacity('sand')} landings`], ['Size', size('sand')], ...long('sand')], {
+  what: 'A low heap of sand to put under a hanging weight. The stone lands softly and stays whole, so you do not have to buy a new one.',
+  how: ['Hard ground stops a stone almost at once, and a stone that falls from half a metre or more cracks. Sand gives way. It stops the stone over a hand’s breadth instead, so the force is much smaller.', 'It has a limit. A stone that falls flat is safe from about six metres, and one that falls at an angle from about three. A log or a deck lands more softly too.', 'Raiders get no help from it. The stone hits them before it reaches the sand, and it hurts them as much as before. They wade through the bed and take no notice of it.', 'Each landing throws some sand out. A very hard one counts double. When most of it is gone, the bed is thin and stones may crack again.'],
+  steps: ['Choose Sand bed next to the stones, in the Trap designer or in the yard.', 'Put it on the ground right under the weight. Top view helps you to set it in the middle.', 'Test the trap and look at where the stone comes down. If it swings or bounces off a raider, put a second bed there.', 'After a raid pick the bed to see how many landings are left, and top it up. In The Long Siege the Repair button does it.'],
+  good: ['Stones that drop onto a path', 'Counterweights that come down hard', 'Traps that go off in every raid'],
+  bad: ['Putting it beside the place where the stone lands', 'A drop from a very high wall', 'Never topping it up', 'Expecting it to stop raiders'], also: ['stone', 'chain', 'wire', 'plate'],
+  uses: { label: `${trapCapacity('sand')} landings`, note: 'It stays where it is after the raid. Topping up costs less than a new bed, and less than a stone.', own: 'It hurts nobody.', safe: true },
+  know: { text: 'Physicists dropped a steel ball into a box of tiny glass beads and measured how it stopped. One part of the force depends on how fast the ball is going, the other on how deep it is. The sand in this game follows the same rule.', source: 'H. Katsuragi and D. J. Durian, Unified force law for granular impact cratering', url: 'https://arxiv.org/abs/cond-mat/0703072' },
 });
 add('mechanisms', 'spikes', 'Spikes', 'caltrops', [['Cost', '3 credits a square metre'], ['Fit on', 'Posts, logs, decks, walls and stones'], ['Hurt', 'More, the faster they hit']], {
   what: 'Iron points on any side of a part. They go with it wherever it falls or swings.',

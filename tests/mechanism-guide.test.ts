@@ -32,7 +32,7 @@ const struck = (events: SimEvent[]) => events.filter((e) => /^(footman|troll)/.t
 
 test('every mechanism and every line tool has a page with an example', () => {
   const pages = ENTRIES.filter((e) => e.group === 'mechanisms').map((e) => e.id).sort();
-  assert.deepEqual(pages, [...Object.keys(fittings), 'signal', 'wire', 'chain', 'pulley', 'hinge', 'spikes'].sort());
+  assert.deepEqual(pages, [...Object.keys(fittings), 'signal', 'wire', 'chain', 'pulley', 'hinge', 'spikes', 'sand'].sort());
   assert.deepEqual(Object.keys(EXAMPLES).sort(), pages);
   const names = Object.values(EXAMPLES).map((e) => e.plan.name);
   assert.equal(new Set(names).size, names.length);
@@ -44,7 +44,7 @@ for (const [id, { plan, hint }] of Object.entries(EXAMPLES)) {
     const bp = read(plan), lines = bp.fastenings;
     assert.equal(runError(bp, bench), null);
     const has = id in fittings ? bp.pieces.some((p) => p.gear?.kind === id)
-      : { signal: bp.pieces.some((p) => (p.gear?.cords?.length ?? 0) > 2), wire: lines.some((f) => f.rig?.wire), chain: lines.some((f) => f.cable?.material === 'chain'), pulley: lines.some((f) => f.cable?.via), hinge: lines.some((f) => f.hinge), spikes: bp.pieces.some((p) => p.spikes) }[id];
+      : { signal: bp.pieces.some((p) => (p.gear?.cords?.length ?? 0) > 2), wire: lines.some((f) => f.rig?.wire), chain: lines.some((f) => f.cable?.material === 'chain'), pulley: lines.some((f) => f.cable?.via), hinge: lines.some((f) => f.hinge), spikes: bp.pieces.some((p) => p.spikes), sand: bp.pieces.some((p) => p.kind === 'sand') }[id];
     assert.ok(has);
     assert.ok(!bp.pieces.some((p) => p.tree));
     const saved = designPlan(bp, 'My copy');
@@ -66,7 +66,7 @@ for (const [id, { plan, hint }] of Object.entries(EXAMPLES)) {
   });
 }
 
-for (const id of ['trip', 'plate', 'bow', 'contact', 'cart', 'slide', 'alarm', 'wire', 'chain', 'pulley', 'hinge', 'signal', 'ring', 'spikes'])
+for (const id of ['trip', 'plate', 'bow', 'contact', 'cart', 'slide', 'alarm', 'wire', 'chain', 'pulley', 'hinge', 'signal', 'ring', 'spikes', 'sand'])
   test(`${id}: hits whoever comes, wherever they start`, () => {
     const { plan, opponent } = EXAMPLES[id];
     for (const [x, z] of [[-0.4, 4.5], [0, 4.5], [0.4, 4.9]]) {
@@ -102,6 +102,16 @@ test('spikes: the same deck does more harm with the points under it', () => {
   for (const p of bare.pieces) delete p.spikes;
   const downed = (p: TrapPlan) => struck(trial(p, 'scout')).filter((e) => e.type === 'down').length;
   assert.deepEqual([downed(plan), downed(bare)], [1, 0], 'the page says so');
+});
+test('sand: the stone lands in the bed and stays whole, and on bare ground it breaks', () => {
+  const { plan } = EXAMPLES.sand, bare = { ...structuredClone(plan), pieces: plan.pieces.filter((p) => p.kind !== 'sand') };
+  const broke = (events: SimEvent[]) => events.some((e) => e.type === 'fracture' && /^stone/.test(e.id));
+  // with nobody under it, and with a raider in the way
+  for (const x of [-0.4, 0, 0.4]) {
+    const events = trial(plan, 'scout', x);
+    assert.ok(events.some((e) => e.device === 'sand') && !broke(events), `from ${x}`);
+  }
+  assert.ok([-0.4, 0, 0.4].some((x) => broke(trial(bare, 'scout', x))));
 });
 test('ring: one cord lets go of both ends of the log', () => {
   const { plan } = EXAMPLES.ring;

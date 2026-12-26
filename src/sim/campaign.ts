@@ -185,7 +185,7 @@ const fields = mission(
     budget: 360,
     duration: 42,
     convoy: 6,
-    allowed: [...stone, 'caltrops', 'oil', 'pit'],
+    allowed: [...stone, 'caltrops', 'oil', 'pit', 'sand'],
     terrain: [
       rock(-7.47, -2.15, 5.06, 7.8, 1.2),
       rock(7.47, -2.15, 5.06, 7.8, 1.2),
@@ -218,7 +218,7 @@ const keep = mission(
     budget: 520,
     duration: 55,
     convoy: 6,
-    allowed: [...stone, 'bridge', 'block', 'rocks', 'caltrops', 'pit', 'oil'],
+    allowed: [...stone, 'bridge', 'block', 'rocks', 'caltrops', 'pit', 'oil', 'sand'],
     stoneSupply: 30,
     units: ['archer', 'guard', 'mason'],
     terrain: [
@@ -265,7 +265,7 @@ const ford = mission(
     budget: 465,
     duration: 48,
     convoy: 7,
-    allowed: [...stone, 'block', 'caltrops', 'pit', 'oil', 'snare', 'ballista'],
+    allowed: [...stone, 'block', 'caltrops', 'pit', 'oil', 'snare', 'ballista', 'sand'],
     units: ['archer', 'guard', 'mason', 'crossbow'],
     terrain: [rock(-4.65, -3, 2.1, 2.52, 1.85), rock(4.65, -3, 2.1, 2.52, 1.85)],
     // The river can be waded in the middle and along the left bank.
@@ -329,7 +329,7 @@ const abbey = mission(
   [['stone', 2.7, -1.43], ['stone', 2.7, -1.43]],
   [['guard', 2.7, -1.43]],
 );
-const arsenal: Scenario['allowed'] = [...stone, 'block', 'caltrops', 'pit', 'snare', 'oil', 'ballista', 'rocks', 'logroll'];
+const arsenal: Scenario['allowed'] = [...stone, 'block', 'caltrops', 'pit', 'snare', 'oil', 'ballista', 'rocks', 'logroll', 'sand'];
 const garrison: Scenario['units'] = ['guard', 'archer', 'mason', 'crossbow', 'pikeman', 'knight', 'griffinKnight'];
 /** Rock on both sides of the road, this far from its middle. */
 const cliffs = (width: number, y: number) =>

@@ -48,7 +48,7 @@ export function validTrapPlan(plan: TrapPlan) {
       if (!plan.fastenings.some(f => f?.a === p.id && f.b === 'ground' && f.kind === 'rope')) return false;
     }
   }
-  if (plan.workshop && (plan.workshop !== true || plan.pieces.some(p=>p.sling || p.cargo || !['beam','post','plank','merlon','stone','block','brace','gate','logroll'].includes(p.kind)))) return false;
+  if (plan.workshop && (plan.workshop !== true || plan.pieces.some(p=>p.sling || p.cargo || !['beam','post','plank','merlon','stone','block','brace','gate','logroll','sand'].includes(p.kind)))) return false;
   if (!plan.workshop && !plan.pieces.some(p => p.gear||p.sling || isTrap(p.kind)) && !plan.fastenings.some(f => f?.rig || f?.cable)) return false;
   return plan.fastenings.every(f => {
     if (!f || !ids.has(f.a) || (f.b !== 'ground' && !ids.has(f.b)) || !Object.hasOwn(FASTEN_COST, f.kind)) return false;
