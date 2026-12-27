@@ -85,12 +85,12 @@ vec2 planar(vec3 p, vec3 n) {
 export const FIELD_COLOR = /* glsl */ `
   float layer = 4., scale = 2.4, strength = .48;
   grainUV = planar(P, vLN);
-  if (s == 1. || s == 13.) {
-    layer = s == 13. ? 10. : 0.;
+  if (s == 1. || s == 13. || s == 20.) {
+    layer = s == 1. ? 0. : 10.;
     vec3 q = vS.y < .5 ? P.yzx : vS.y < 1.5 ? P.zxy : P;
     vec3 axis = abs(vS.y < .5 ? vLN.yzx : vS.y < 1.5 ? vLN.zxy : vLN);
     grainUV = axis.z > .8 ? q.xy : vec2(axis.x > axis.y ? q.y : q.x,q.z);
-    scale = .88; strength = .95;
+    scale = s == 20. ? 3.2 : .88; strength = s == 20. ? 1.25 : .95;
   } else if (s == 2.) { layer = 1.; scale = .76; strength = .88; }
   else if (s == 3. || s == 5.) { layer = 2.; scale = 1.23; strength = .52; }
   else if (s == 4. || s == 14.) { layer = 3.; scale = 3.; strength = s == 4. ? .26 : 1.13; }

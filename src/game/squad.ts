@@ -40,7 +40,7 @@ export const march = (p: V3, drill?: Partial<Drill>, fight?: true, then?: true) 
 /** Those among the selected who still have their barrel of powder. */
 export const kegs = (g: Pick<Game, 'phase' | 'sid' | 'rec' | 'sel' | 'squad'>): string[] => { const r = g.rec; return r ? squadOf(g).filter(i => { const b = i.startsWith('demolitionist') && r.bodies.find(b => b?.id === i); return b && loadAt(r, b.slot, player.cursor).laden; }) : []; };
 /** Sends them to blow somebody or something up. */
-export const blowUp = (id: string, ids = kegs(G()), then?: true) => { const g = G(); if (!ids.length || !order({ type: 'blast', ids, id, ...(then && { then }) })) return false; answer('go', ids[0]); g.say(`${ids.length > 1 ? `${ids.length} barrels` : 'The barrel'} for ${label(id)}`); return true; };
+export const blowUp = (id: string, ids = kegs(G()), then?: true) => { const g = G(); if (!ids.length || !order({ type: 'blast', ids, id, ...(then && { then }) })) return false; answer('keg', ids[0]); g.say(`${ids.length > 1 ? `${ids.length} barrels` : 'The barrel'} for ${label(id)}`); return true; };
 /** Sends whoever is selected at one raider or engine. A barrel goes along only when nobody but demolitionists is selected, or when the target is worth one. */
 export function strikeAt(id: string, then?: true): boolean {
   const g = G(), r = g.rec, b = r?.bodies.find(x => x?.id === id), ids = squadOf(g); if (!r || !b || !ids.length) return false;
@@ -49,7 +49,7 @@ export function strikeAt(id: string, then?: true): boolean {
   const p = placeAt(r, b.slot, frameAt(r, player.cursor)); if (p) player.sent = { p, ok: null, text: '', at: performance.now(), foe: id }; if (went) answer(rest.length > 1 ? 'together' : 'go', rest[0]); return true;
 }
 /** Stop, or hold the spot whoever comes near. */
-export const stay = (hold = false) => { const ids = squadOf(G()); if (!ids.length) return G().say('Select soldiers first.'); if (order({ type: 'stay', ids, ...(hold && { hold: true as const }) })) { play('knock', .25, 0, hold ? .8 : .7); answer(ids.length > 1 ? 'together' : 'go', ids[0]); } };
+export const stay = (hold = false) => { const ids = squadOf(G()); if (!ids.length) return G().say('Select soldiers first.'); if (order({ type: 'stay', ids, ...(hold && { hold: true as const }) })) { play('knock', .25, 0, hold ? .8 : .7); answer('ready', ids[0]); } };
 /** Makes the next click an attack on the way there, or calls that off. */
 export const charge = () => { const g = G(); if (!g.charging && !squadOf(g).length) return g.say('Select soldiers first.'); g.set({ charging: !g.charging, aiming: false, placing: false, tool: 'select' }); };
 useGame.subscribe((s, p) => { if (s.charging && (s.sel !== p.sel || s.squad !== p.squad || s.aiming || s.tool !== 'select' || s.phase !== p.phase) && (s.aiming || s.tool !== 'select' || !squadOf(s).length)) s.set({ charging: false }); });
@@ -75,7 +75,7 @@ export const laterOf = (r: Recording, ids: string[], tick: number): Leg[][] => [
 /** Whom the selected soldiers are after. */
 export const preyOf = (r: Recording, ids: string[], tick: number): string[] => [...new Set(ids.flatMap(i => { const c = toldLast(r, i, tick); return c && (c.type === 'attack' || c.type === 'blast') && c.id && !isDown(r, c.id, tick) ? [c.id] : []; }))];
 /** Sends them to set the barrel down on a spot, whether anybody is there or not. */
-export const placeKeg = (p: V3, then?: true) => { const g = G(), ids = kegs(g); if (!ids.length || !order({ type: 'blast', ids, id: null, at: p, ...(then && { then }) })) return false; player.sent = { p, ok: null, text: '', at: performance.now() }; answer('go', ids[0]); return true; };
+export const placeKeg = (p: V3, then?: true) => { const g = G(), ids = kegs(g); if (!ids.length || !order({ type: 'blast', ids, id: null, at: p, ...(then && { then }) })) return false; player.sent = { p, ok: null, text: '', at: performance.now() }; answer('keg', ids[0]); return true; };
 /** Waits for a press on the spot, or stops waiting. */
 export const placing = () => { const g = G(); if (!g.placing && !kegs(g).length) return g.say('Select a demolitionist who still has his barrel first'); g.set({ placing: !g.placing, aiming: false, charging: false, tool: 'select' }); };
 useGame.subscribe((s, p) => { if (s.placing && (s.sel !== p.sel || s.squad !== p.squad || s.aiming || s.tool !== 'select') && (s.aiming || s.tool !== 'select' || !kegs(s).length)) s.set({ placing: false }); });

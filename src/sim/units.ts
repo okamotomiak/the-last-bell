@@ -650,7 +650,7 @@ export class Units {
       let look = u.pi; for (let k = u.pi + 1; k <= Math.min(stopAt, u.pi + 14); k += 2) { if ((u.mem.wet || n.clear(here, u.path[k], u.size)) && (u.type !== 'zombear' || wide(this, here, u.path[k]))) look = k; else break; }
       const c = u.path[look], dx = n.x(c) - p.x, dz = n.z(c) - p.z, d = Math.hypot(dx, dz), last = look === u.path.length - 1, toBell = !u.goal && u.side === 'raid' && u.state !== 'retreat';
       const stop = last && (u.ok ? (toBell && db < (u.size === 3 ? 1.65 : 1.15)) || d < 0.2 : d < (toBell ? 2.6 : 0.3)); if (!stop && d > 0.02) { wx = dx / d; wz = dz / d; }
-      const nc = u.path[Math.min(u.pi + 1, stopAt)]; const up = Math.max(n.height[u.path[u.pi]], n.height[nc]) - feet; hop = up > 0.06 && up < SCALE + 0.25 && !!(wx || wz);
+      const nc = u.path[Math.min(u.pi + (vast(u) ? 2 : 1), stopAt)]; /* a golem's belly meets the next tread before its feet do */ const up = Math.max(n.height[u.path[u.pi]], n.height[nc]) - feet; hop = up > 0.06 && up < SCALE + 0.25 && !!(wx || wz);
     }
     else if (here < 0) { // outside the yard there are no routes: straight back to their engine, or in by the open side the raiders come from
       const Y = n.yard, e = u.engine ? S.engines.find(u.engine) : undefined, k = e ? e.crew.indexOf(u.id) : -1, mid = clamp(p.x, Y.x0 + 0.8, Y.x1 - 0.8), q = e && k >= 0 ? S.engines.seat(e, k) : p.z > Y.z1 + 0.5 || Math.abs(mid - p.x) < 0.8 ? [mid, 0, clamp(p.z, Y.z0 + 0.6, Y.z1 - 0.6)] : [p.x, 0, Y.z1 + 1.5], d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d > 0.1) { wx = (q[0] - p.x) / d; wz = (q[2] - p.z) / d; }
@@ -709,7 +709,7 @@ export class Units {
       u.yaw += clamp(turn, -.085, .085);
       sp *= Math.max(0, Math.cos(turn));
     }
-    let gx = wx * sp + ax, gz = wz * sp + az; if (S.moats.any && feet < 0.6 && u.mem.job !== 'wade') [gx, gz] = S.moats.shy(p.x, p.z, gx, gz);
+    let gx = wx * sp + ax, gz = wz * sp + az; if ((S.moats.any || u.side === 'home' && S.s.moats /* a river takes the castle's own too */) && feet < 0.6 && u.mem.job !== 'wade') [gx, gz] = S.moats.shy(p.x, p.z, gx, gz);
     let ix = (gx - lv.x) * u.mass * 0.35, iz = (gz - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (vast(u) ? 4 * u.mass : mountish ? 9 * u.mass : u.type === 'zombear' ? 3500 : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall

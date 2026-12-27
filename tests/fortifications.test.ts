@@ -137,7 +137,7 @@ for (const s of Object.values(CASTLES)) {
     const sim = empty(s);
     try {
       // Fire across the opening, below the arch, into the flank of one tower.
-      sim.boulder([narrows ? 7.4 : 0, 3.57, 0.65], [narrows ? -24 : 24, 0, 0], 340, 'raid');
+      sim.boulder([narrows ? 7.4 : 0, 4.22, 0.65], [narrows ? -24 : 24, 0, 0], 340, 'raid');
       const events = advance(sim, 45);
       const tower = events.find((e) => e.observed.startsWith('Tower lost'))!;
       const arch = events.find((e) => e.observed === 'Gate arch collapsed')!;

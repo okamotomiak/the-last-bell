@@ -4,6 +4,7 @@
 import { label, type Dug, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { clamp, qo, v, yawQ, qmul, axisQ } from './math.ts';
+import { hulk } from './roster.ts';
 import { CELL } from './nav.ts';
 import { lob } from './moat.ts';
 import type { Body } from './sim.ts';
@@ -13,7 +14,10 @@ import { able, type Person, type Units } from './units.ts';
 /** Length and radius of a bundle, m, and what it weighs, kg. */
 export const FASCINE = { long: 1.3, r: 0.2, kg: 16 };
 /** Those who do it. Archers and captains do not, nor whoever carries a shield: he covers the others. */
-const FILLERS = new Set<Person['type']>(['footman', 'axeman', 'ladder', 'crew', 'mason', 'orc', 'torch', 'pikeman', 'troll']);
+const FILLERS = new Set<Person['type']>(['footman', 'axeman', 'ladder', 'crew', 'mason', 'orc', 'torch', 'pikeman']);
+/** Measured in ordinary bundles. A dropped load keeps its original size. */
+const capacity = (u: Person) => u.type === 'siegeGiant' ? 4 : u.type === 'troll' ? 2 : 1;
+const loadOf = (b: Body) => (b.mass ?? FASCINE.kg) / FASCINE.kg;
 /** At most this many at once, or they get in each other's way. */
 const CREW = 10;
 /** How much a bundle slows a man down. */
@@ -34,7 +38,7 @@ export class Filling {
   /** Sections an engine is waiting at, and until when that counts. */ private lanes = new Map<string, number>();
   constructor(us: Units, W: War) { this.us = us; this.W = W; }
   private get S() { return this.us.sim; }
-  private willing(u: Person) { return u.side === 'raid' && able(u) && u.state !== 'retreat' && !u.mem.ride && !u.engine && FILLERS.has(u.type); }
+  private willing(u: Person) { return u.side === 'raid' && able(u) && u.state !== 'retreat' && !u.mem.ride && !u.engine && (FILLERS.has(u.type) || hulk(u.type)); }
 
   /** What lies between this ground and the bell, if it begins with a moat. Walls count, but they are for later. */
   private way(u: { x: number; z: number }, comp: number): Way | null {
@@ -62,9 +66,12 @@ export class Filling {
   private crew(but?: Person) { return this.us.list.filter(o => o !== but && o.mem.job === 'fill' && able(o)); }
   /** What this would open, for the band to gather at. */
   outlook(who: Person): Plan | null {
-    const S = this.S; if (!S.moats.any) return null; const hands = this.us.list.filter(u => this.willing(u)).length, comp = this.W.at(who), w = this.way(who, comp); if (!w || !hands && !this.crew().length) return null;
+    const S = this.S; if (!S.moats.any) return null;
+    const comp = this.W.at(who), w = this.way(who, comp); if (!w) return null;
+    const perTrip = this.us.list.filter(u => this.willing(u)).slice(0, CREW).reduce((sum, u) => sum + capacity(u), 0);
+    if (!perTrip && !this.crew().length) return null;
     const r = this.next(comp, w) ?? w.line[0], left = w.line.reduce((a, k) => a + S.moats.room(k.id), 0), b = this.banks(r, comp)[0]; if (b === undefined) return null;
-    return { kind: 'fill', x: S.nav.x(b), z: S.nav.z(b), id: r.id, eta: 4 + Math.ceil(left / Math.min(CREW, Math.max(1, hands))) * TRIP, why: label(r.id) };
+    return { kind: 'fill', x: S.nav.x(b), z: S.nav.z(b), id: r.id, eta: 4 + Math.ceil(left / Math.max(1, perTrip)) * TRIP, why: label(r.id) };
   }
   /** An engine stands before a moat. True while somebody is there to fill what lies ahead of it. */
   clears(ahead: Dug[]) {
@@ -74,24 +81,76 @@ export class Filling {
 
   // ---- one man's part ----
   busy(u: Person) { return u.mem.job === 'fill' && !!u.mem.throwing; }
-  think(u: Person): boolean {
-    const S = this.S, n = S.nav, W = this.W, t = S.tick; if (!S.moats.any || !this.willing(u)) return false; if (W.plan.kind === 'chop' || W.plan.kind === 'clear') return false;
-    const comp = W.at(u), mine = this.held(u); if (u.mem.job === 'fill' && t < Number(u.mem.weigh ?? 0) && S.moats.room(u.mem.moat as string) > 0) return true; u.mem.weigh = t + 45 + (u.seed % 20);
-    const r = this.next(comp, this.way(u, comp)), on = this.crew(u); if (!r || on.length >= CREW || !mine && on.filter(o => o.mem.moat === r.id && this.held(o)).length >= S.moats.room(r.id)) { if (u.mem.job === 'fill') { this.quit(u); u.mem.job = ''; } return false; }
+  /** With a route already open, only the back of a queue works on the wet flank.
+   * Finish the trip even if the queue moves on while fetching the bundle. */
+  private widen(u: Person, comp: number) {
+    const S = this.S, W = this.W, n = S.nav;
+    if (u.mem.job === 'fill' && u.mem.widenMoat && S.moats.room(u.mem.moat as string)) return S.moats.rect(u.mem.moat as string);
+    if (u.mem.job !== 'go' || u.via || u.climb) return;
+    const g = W.widening.crowded(); if (!g) return;
+    const dx = u.x - g.x, dz = u.z - g.z;
+    if (dx * g.fx + dz * g.fz > -1 || Math.hypot(dx, dz) > 10) return;
+    // One side at a time. Prefer a partly filled section and stand on the approach bank.
+    let best: Dug | undefined;
+    for (const r of S.moats.wet()) {
+      const x = (r.x0 + r.x1) / 2 - g.x, z = (r.z0 + r.z1) / 2 - g.z;
+      const across = Math.abs(x * g.fz - z * g.fx);
+      if (across < 1 || across > 2.6 || Math.abs(x * g.fx + z * g.fz) > 1.15) continue;
+      if (!S.moats.room(r.id) || best && S.moats.room(best.id) <= S.moats.room(r.id)) continue;
+      if (this.banks(r, comp).some(c => (n.x(c) - g.x) * g.fx + (n.z(c) - g.z) * g.fz < -0.5)) best = r;
+    }
+    return best;
+  }
+  think(u: Person, open = false): boolean {
+    const S = this.S, n = S.nav, W = this.W, t = S.tick; if (!S.moats.any || !this.willing(u)) return false; if (!open && (W.plan.kind === 'chop' || W.plan.kind === 'clear')) return false;
+    if (open && !W.widening.gap && !u.mem.widenMoat) return false;
+    const comp = W.at(u), mine = this.held(u);
+    if (u.mem.job === 'fill' && !!u.mem.widenMoat === open && t < Number(u.mem.weigh ?? 0) && S.moats.room(u.mem.moat as string) > 0) return true;
+    u.mem.weigh = t + 45 + (u.seed % 20);
+    const r = open ? this.widen(u, comp) : this.next(comp, this.way(u, comp));
+    if (!r) {
+      if (u.mem.job === 'fill') { this.quit(u); u.mem.job = ''; }
+      return false;
+    }
+    const on = this.crew(u);
+    // Keep the front moving. A volunteer walking back for brushwood already
+    // accounts for a load, even before picking it up.
+    const reserved = on.reduce((sum, o) => {
+      if (o.mem.moat !== r.id) return sum;
+      const k = this.held(o);
+      if (k) return sum + loadOf(k.b);
+      return sum + (open && o.mem.widenMoat && !u.mem.widenMoat ? capacity(o) : 0);
+    }, 0);
+    if (on.length >= CREW || !mine && reserved >= S.moats.room(r.id)) {
+      if (u.mem.job === 'fill') { this.quit(u); u.mem.job = ''; }
+      return false;
+    }
     const goal = u.mem.job === 'fill' && u.mem.moat === r.id && u.mem.spot !== null ? Number(u.mem.spot) : -1; let spot = goal;
     if (spot < 0 || n.blocked[1][spot] || W.comp[spot] !== comp) {
-      spot = -1; let bs = 1e9; for (const c of this.banks(r, comp)) { const x = n.x(c), z = n.z(c), s = Math.hypot(x - u.x, z - u.z) + (on.some(o => o.mem.spot === c || Math.hypot(n.x(Number(o.mem.spot)) - x, n.z(Number(o.mem.spot)) - z) < 0.55) ? 6 : 0) + W.risk(x, z) * 2; if (s < bs) { bs = s; spot = c; } }
+      spot = -1; let bs = 1e9;
+      const g = open && W.widening.gap;
+      for (const c of this.banks(r, comp)) {
+        const x = n.x(c), z = n.z(c);
+        if (g && (x - g.x) * g.fx + (z - g.z) * g.fz > -0.5) continue;
+        const taken = on.some(o => o.mem.spot === c || Math.hypot(n.x(Number(o.mem.spot)) - x, n.z(Number(o.mem.spot)) - z) < 0.55);
+        const s = Math.hypot(x - u.x, z - u.z) + (taken ? 6 : 0) + W.risk(x, z) * 2;
+        if (s < bs) { bs = s; spot = c; }
+      }
     }
-    if (spot < 0) return false; u.mem.job = 'fill'; u.mem.moat = r.id; u.mem.spot = spot; u.face = null;
+    if (spot < 0) return false;
+    u.mem.widenMoat = +open; u.mem.job = 'fill'; u.mem.moat = r.id; u.mem.spot = spot; u.face = null;
     if (!mine && u.mem.pick === undefined) this.look(u, comp);
-    if (t - this.told > 1200) { this.told = t; S.emit('muster', u.id, 'Raiders are filling the moat', [u.x, 0, u.z], { other: r.id, inferred: `They throw bundles of brushwood into ${label(r.id)}` }); }
+    if (t - this.told > 1200 || open && !on.some(o => o.mem.widenMoat)) {
+      this.told = t;
+      S.emit('muster', u.id, open ? 'Raiders are widening the moat crossing' : 'Raiders are filling the moat', [u.x, 0, u.z], { other: r.id, inferred: `They throw bundles of brushwood into ${label(r.id)}` });
+    }
     return true;
   }
   private held(u: Person) { const k = this.bundles.get(u.mem.bundle as string); return k && !k.b.gone && k.by === u ? k : undefined; }
   /** Where the next bundle comes from: one that lies about, or the back of the field. */
   private look(u: Person, comp: number) {
     const S = this.S, n = S.nav, e = S.s.entry, spot = Number(u.mem.spot); u.mem.pick = null;
-    let best = -1, bs = 12; for (const [id, k] of this.bundles) if (!k.by && !k.b.gone && !this.us.list.some(o => o !== u && o.mem.pick === id)) { const p = S.pos(k.b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d < bs && this.W.ground(p[0], p[2]) === comp) { bs = d; u.mem.pick = id; } }
+    let best = -1, bs = 12; for (const [id, k] of this.bundles) if (!k.by && !k.b.gone && loadOf(k.b) <= capacity(u) && !this.us.list.some(o => o !== u && o.mem.pick === id)) { const p = S.pos(k.b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d < bs && this.W.ground(p[0], p[2]) === comp) { bs = d; u.mem.pick = id; } }
     if (u.mem.pick) return; bs = 1e9; const sx = n.x(spot), sz = n.z(spot);
     // the nearest ground at the edge that they can walk to, or if there is none, a good way back from the water
     for (const back of [true, false]) {
@@ -113,23 +172,28 @@ export class Filling {
     if (up < GATHER) { this.us.root(u); u.pose = ANIM.push; u.poseT = (up / GATHER) * 0.3; u.face = S.pos(b); this.us.note(u, 'breach', `Picking up ${name}`); return; }
     const x = n.x(Number(u.mem.spot)), z = n.z(Number(u.mem.spot)), r = S.moats.rect(u.mem.moat as string);
     if (!u.mem.throwing) {
-      u.pose = ANIM.push; u.poseT = 0.5; u.mem.laden = LADEN; u.face = null; this.us.note(u, 'breach', `Carrying ${name} to the moat`); this.us.go(u, { x, z, r: 0.15, why: 'To the moat' }, {});
+      u.pose = ANIM.push; u.poseT = 0.5; u.mem.laden = hulk(u.type) ? 1 : LADEN; u.face = null; this.us.note(u, 'breach', `Carrying ${name} to the moat`); this.us.go(u, { x, z, r: 0.15, why: 'To the moat' }, {});
       if (Math.hypot(x - u.x, z - u.z) > 0.35 || !r) return; u.mem.throwing = t;
     }
     const w = (t - Number(u.mem.throwing)) / THROW, to: V3 = r ? [clamp(u.x, r.x0 + 0.5, r.x1 - 0.5) * 0.5 + (r.x0 + r.x1) / 4, -0.35, clamp(u.z, r.z0 + 0.5, r.z1 - 0.5) * 0.5 + (r.z0 + r.z1) / 4] : [u.x, 0, u.z];
     this.us.root(u); u.face = to; u.pose = ANIM.throw; u.poseT = clamp(w, 0, 0.99); this.us.note(u, 'breach', `Throwing ${name} into the moat`);
     if (w < LETS_GO) return;
     this.bundles.delete(b.id); b.held = undefined; b.col.setCollisionGroups(WORLD); b.rb.setGravityScale(1, true); b.rb.setLinvel(lob(S.pos(b), to, 0.55, S.T.gravity), true); b.rb.setAngvel({ x: 1.5 * Math.cos(u.yaw), y: 0.4, z: -1.5 * Math.sin(u.yaw) }, true);
-    if (r) S.moats.caught(b, r.id, u.id); this.free(u); u.mem.weigh = 0; u.hold = 0; this.us.root(u, 14);
+    if (r) S.moats.caught(b, r.id, u.id, loadOf(b)); this.free(u); u.mem.weigh = 0; u.hold = 0; this.us.root(u, 14);
   }
   private take(u: Person, lies?: Body) {
-    const S = this.S, id = lies?.id ?? `fascine-${++this.n}`, x = u.x + Math.sin(u.yaw) * 0.5, z = u.z + Math.cos(u.yaw) * 0.5;
-    if (!lies) S.later(() => { if (!able(u) || u.mem.bundle !== id) return; const b = S.make(id, null, 'bolt', [FASCINE.r, FASCINE.long, FASCINE.r], [x, Math.max(0, S.floor(x, z)) + FASCINE.r, z], qmul(yawQ(u.yaw), axisQ([0, 0, 1], Math.PI / 2)), false, { type: 'fascine', side: 'raid', mass: FASCINE.kg }); this.hold(u, b); });
+    const load = capacity(u), scale = Math.cbrt(load), radius = FASCINE.r * scale;
+    const S = this.S, id = lies?.id ?? `fascine-${++this.n}`, x = u.x + Math.sin(u.yaw) * 0.5 * scale, z = u.z + Math.cos(u.yaw) * 0.5 * scale;
+    if (!lies) S.later(() => {
+      if (!able(u) || u.mem.bundle !== id) return;
+      const b = S.make(id, null, 'bolt', [radius, FASCINE.long * scale, radius], [x, Math.max(0, S.floor(x, z)) + radius, z], qmul(yawQ(u.yaw), axisQ([0, 0, 1], Math.PI / 2)), false, { type: 'fascine', side: 'raid', mass: FASCINE.kg * load });
+      this.hold(u, b);
+    });
     else this.hold(u, lies);
     u.mem.bundle = id; u.mem.pick = undefined; this.us.root(u, 4);
   }
   private hold(u: Person, b: Body) { b.held = true; b.col.setCollisionGroups(NOTHING); b.rb.setGravityScale(0, true); this.bundles.set(b.id, { b, by: u, since: this.S.tick }); }
-  private free(u: Person) { u.mem.bundle = null; u.mem.pick = undefined; u.mem.throwing = 0; u.mem.hauls = u.mem.laden = 0; u.mem.spot = null; }
+  private free(u: Person) { u.mem.widenMoat = 0; u.mem.bundle = null; u.mem.pick = undefined; u.mem.throwing = 0; u.mem.hauls = u.mem.laden = 0; u.mem.spot = null; }
   /** Lets go of what he has and does something else. */
   private quit(u: Person) { const k = this.held(u); if (k) this.drop(k); this.free(u); }
   private drop(k: { b: Body; by: Person | null; since: number }) { k.by = null; k.since = this.S.tick; k.b.held = undefined; k.b.col.setCollisionGroups(WORLD); k.b.rb.setGravityScale(1, true); }
@@ -141,7 +205,8 @@ export class Filling {
       const { b, by: u } = k; if (b.gone) { this.bundles.delete(id); continue; }
       if (!u) { if (t - k.since > LIES) { this.bundles.delete(id); S.later(() => S.remove(b)); } continue; }
       if (!able(u) || u.mem.bundle !== id) { this.drop(k); if (u.mem.bundle === id) this.free(u); continue; }
-      const up = (t - k.since) / GATHER, rise = clamp((up - GRIPS) / (1 - GRIPS), 0, 1), e = rise * rise * (3 - 2 * rise), out = FASCINE.r + 0.27 + 0.03 * (1 - e), w = u.mem.throwing ? clamp((t - Number(u.mem.throwing)) / THROW / LETS_GO, 0, 1) : 0, y = this.us.feet(u) + FASCINE.r + e * 0.86 + w * 0.35;
+      const reach = hulk(u.type) ? (u.hh + u.r) / 0.9 : 1;
+      const up = (t - k.since) / GATHER, rise = clamp((up - GRIPS) / (1 - GRIPS), 0, 1), e = rise * rise * (3 - 2 * rise), out = b.dims[0] + 0.27 * reach + 0.03 * (1 - e), w = u.mem.throwing ? clamp((t - Number(u.mem.throwing)) / THROW / LETS_GO, 0, 1) : 0, y = this.us.feet(u) + b.dims[0] + reach * (e * 0.86 + w * 0.35);
       if (rise <= 0) { b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); continue; } // still tying it up
       const p = S.pos(b), to: V3 = [u.x + Math.sin(u.yaw) * out, y, u.z + Math.cos(u.yaw) * out], m = Math.min(1, 0.15 + e); b.rb.setTranslation(v([p[0] + (to[0] - p[0]) * m, p[1] + (to[1] - p[1]) * m, p[2] + (to[2] - p[2]) * m]), true);
       b.rb.setRotation(qo(qmul(yawQ(u.yaw), axisQ([0, 0, 1], Math.PI / 2))), true); b.rb.setLinvel({ x: u.vx, y: 0, z: u.vz }, true); b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true);

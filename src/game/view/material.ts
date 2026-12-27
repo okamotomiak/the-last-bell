@@ -7,7 +7,7 @@ import { wood, WOOD_COLOR, WOOD_HEAD, WOOD_LEAN, WOOD_NORMAL, WOOD_VERT_HEAD } f
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
-export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19 } as const;
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19, brush: 20 } as const;
 export type Surf = keyof typeof S;
 
 function noiseTexture() {
@@ -136,7 +136,14 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   bool ice = uIce > .5 && (s == 2. || s == 7. || s == 19.);
   if (ice) {${ICE}
   } else
-  if (s == 1. || s == 13.) {
+  if (s == 20.) { // Long strips of cambium showing through the bark of small branches.
+    float fibre = texture(uN, P * vec3(2.7, .23, 2.7) + seed).r;
+    c *= .63 + .6 * fibre;
+    c = mix(c, vec3(.51, .29, .12), .65 * smoothstep(.67, .8, fibre));
+    float wet = 1. - smoothstep(-.38, -.17, vWY + .05 * n);
+    c *= 1. - .32 * wet;
+    fRough = .93 - .46 * wet;
+  } else if (s == 1. || s == 13.) {
     vec3 Q = vS.y < 0.5 ? P.yzx : vS.y < 1.5 ? P.zxy : P.xyz, N = vS.y < 0.5 ? vLN.yzx : vS.y < 1.5 ? vLN.zxy : vLN.xyz;
     float g = texture(uN, vec3(Q.xy * 0.8, Q.z * 0.045) + seed).r, h = texture(uN, vec3(Q.xy * 0.3, Q.z * 0.03) + seed * 1.7).r;
     float end = smoothstep(0.75, 0.95, abs(N.z)), ring = 0.5 + 0.5 * sin(length(Q.xy + (h - 0.5) * 0.03) * 190.0);
