@@ -7,6 +7,7 @@ import { toYard } from '../keys.ts';
 import { starterPlans } from '../starterPlans.ts';
 import { useGame } from '../store.ts';
 import { loadTrapPlans, planIssue, type TrapPlan } from '../trapPlans.ts';
+import { BuildIcon } from './icons.tsx';
 import { Dialog, useScenario } from './bits.tsx';
 import { exitRopes } from './RopeWorkshop.tsx';
 import { armPlan } from './TrapPlans.tsx';
@@ -44,7 +45,7 @@ export function PlanShelf({ close }: { close: () => void }) {
     const issue = hint && sealed ? 'Opens after your first win here' : planIssue(plan, sc, supplies);
     return (
       <li key={plan.name}>
-        {icon && <img src={'/ui/icons/' + icon + '.webp'} alt="" width={42} height={42} draggable={false} />}
+        {icon && <BuildIcon n={icon} size={42} />}
         <div>
           <b>{plan.name}</b>
           {hint && <small className="dim">{hint}</small>}
@@ -66,7 +67,7 @@ export function PlanShelf({ close }: { close: () => void }) {
           <p className="dim">You have no saved plans yet. Save a design in the Trap designer and it shows up here.</p>
           <button type="button" className="btn" onClick={() => openDesigner()}>Open Trap designer</button>
         </>}
-        <ul>{mine ? saved.map((p) => row(p)) : starters.map((s) => row(s.plan, s.hint, s.icon))}</ul>
+        <ul>{mine ? saved.map((p) => row(p)) : starters.map((s) => row(s.plan, s.hint, s.woodcut ?? s.icon))}</ul>
       </>}
     </Dialog>
   );

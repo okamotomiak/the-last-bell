@@ -1,4 +1,5 @@
 // Acceptance tests from section 8 of the plan. Run: npm test
+import { solid } from '../src/sim/shards.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RAPIER, run } from './lab.ts';
@@ -66,8 +67,8 @@ test('stone fracture: a hard hit cracks one block into fragments that fill the o
   const f = r.events.find((e) => e.type === 'fracture');
   assert.ok(f);
   const kids = r.sim.bodies.filter((b) => b.parent === f.id);
-  assert.equal(kids.length, 2);
-  assert.ok(Math.abs(kids[0].dims[0] + kids[1].dims[0] - 0.9) < 1e-6);
+  assert.ok(kids.length >= 2 && kids.length <= 6);
+  assert.ok(Math.abs(kids.reduce((sum, b) => sum + solid(b.shard!)!.volume, 0) - 0.9 * 0.5 * 0.5) < 1e-6);
 });
 test('stability: reference structures stand for 60 seconds', () => {
   for (const bp of [
