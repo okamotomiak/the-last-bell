@@ -76,6 +76,10 @@
   .orders .aim, .orders .gates { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); max-width: 62vw; z-index: 5; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: center; }
   .stage:has(> .inspect) :is(.cmds, .told) { visibility: hidden; }
   .news { left: 0; right: 0; margin-inline: auto; top: 6px; bottom: auto; max-width: min(330px, 46vw); padding: 4px 12px; } .news .portrait { width: 44px !important; height: 44px !important; }
+  .coach { left: 0; right: 0; margin-inline: auto; top: 4px; bottom: auto; width: max-content; max-width: min(540px, calc(100vw - 16px)); z-index: 4; padding: 3px 12px; font-size: .84rem; line-height: 1.18; display: flex; flex-flow: row nowrap; align-items: center; gap: 10px; > div:nth-child(2) { flex: 1 1 auto; min-width: 0; } h3 { font-size: 1rem; margin: 0; } > b { flex: none; } .acts { display: grid; gap: 0; flex: none; .btn { min-height: 34px; padding-block: 0; justify-content: center; } } }
+  .stage:has(> .coach) > .tab { top: 88px; bottom: auto; } &:has(.thumbs) .stage:has(> .coach) > .tab { display: none; }
+  .coach ~ .above .tip:not(.blocked) { display: none; } .coach ~ .above .tip.blocked { top: auto; bottom: calc(var(--edge-b) + 4px); left: 50%; max-width: 30vw; }
+  &:has(.options, .stage > .inspect) .coach { display: none; }
   /* the long siege builds while it fights: orders stand above the row with the shelf */
   .dock.long:not([data-drawer='true']) :is([data-tool='fasten'], [data-tool='erase'])[aria-pressed='false'] { display: none; }
   .dock.long .fixed-tools .tile { width: 58px; min-width: 0; padding-inline: 2px; font-size: .74rem; } .dock.long .transport { border: 0; padding: 0; align-self: end; .btn.num { display: grid !important; } }
