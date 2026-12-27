@@ -37,7 +37,7 @@ export interface Fate {
   cues: Cue[];
 }
 /** One drop of blood in ticks and metres: when it leaves and from where, how fast, how large, and where it comes down. */
-export interface Drop { at: number; p: [number, number, number]; v: [number, number, number]; size: number; lands: number; on: [number, number, number] }
+export interface Drop { at: number; p: [number, number, number]; v: [number, number, number]; size: number; /** how much darker and thinner than fresh blood it is, up to 1 */ dark?: number; lands: number; on: [number, number, number] }
 /** Metres a second every second that drops fall by. */
 export const DROPS_FALL = 9.81;
 export interface Toss { x: number; y: number; z: number; /** heading */ a: number; /** 0 to 1 through the air */ u: number; /** seconds in the air */ T: number; wet: boolean; key: number; /** how much further a head has yet to roll before it lies still, in radians */ rolls: number }
