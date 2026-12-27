@@ -45,7 +45,7 @@ export function plan(a: V3, to: V3, hook: V3 | null, o: { legs?: number; fast?: 
     for (const pull of o.fine ? FINE.pulls : PULLS) { if (pull && !hook) break; for (const share of o.fine ? FINE.share : pull ? SHARE : [0]) {
       const on = Math.round(n * share), from = o.brake ? n - on : 0, h = hook ?? c; v[0] = (c[0] - a[0]) / T; v[1] = (c[1] - a[1]) / T + G * T / 2; v[2] = (c[2] - a[2]) / T; let miss = 9;
       for (let i = 0; i < 14 && miss > .03; i++) { run(a, v, h, pull, on, -from, n - from, go); miss = Math.hypot(c[0] - s[0], c[1] - s[1], c[2] - s[2]); if (miss > .03) for (let j = 0; j < 3; j++) v[j] += (c[j] - s[j]) / T; }
-      const out = Math.hypot(v[0] - had[0], v[2] - had[2]), fast = Math.hypot(w[0], w[1], w[2]); if (miss > .03 || out > LEGS.out * legs || v[1] > LEGS.up * legs || v[1] < .4 || fast > (o.fast ?? FAST)) continue;
+      const out = Math.hypot(v[0] - had[0], v[2] - had[2]), fast = Math.hypot(w[0], w[1], w[2]); if (miss > .03 || out > LEGS.out * legs || v[1] > LEGS.up * legs || v[1] < .4 || fast > (o.fast ?? FAST) || o.brake && w[1] > -.6 /* the cable is to let him down, not to fling him up again */) continue;
       found.push({ v: [...v], pull, on, take: n, end: [...w], from, cost: fast * .5 + out * .3 + v[1] * .3 + pull * .06 + T });
     } }
   }
@@ -78,7 +78,7 @@ export function haul(us: Units, u: Person, k: number, aim?: V3, o: { keep?: bool
     const g = j.body1().linvel(), t = (n - k) / HZ, go: V3 = j.body1().isDynamic() ? [g.x, 0, g.z] : STILL, lead = o.moves ? t : 0; run(p, v, h, pull, on, k - from, n - from, go); const e = [aim[0] + go[0] * lead - s[0], aim[1] - s[1], aim[2] + go[2] * lead - s[2]], L = Math.hypot(e[0], e[1], e[2]), a = Math.min(TRIM, 2 * L / (t * t)) * u.mass / HZ; if (L > .02) rb.applyImpulse({ x: e[0] / L * a, y: e[1] / L * a, z: e[2] / L * a }, true);
   }
   const b = j.body1(), c = b.linvel(), gives = b.isDynamic() ? u.mass / b.mass() : 0, a = bite(pull, on, k - from, d) * (1 + gives), l = rb.linvel(), closing = ((l.x - c.x) * x + (l.y - c.y) * y + (l.z - c.z) * z) / d + (a - G * y / d) / HZ;
-  raw.jointSetLimits(j.handle, 0, 0, Math.max(d, .05)); raw.jointConfigureMotorVelocity(j.handle, 0, -closing, 1e5);
+  raw.jointSetLimits(j.handle, 0, 0, Math.max(d, .05) + (closing < 0 ? .05 - 2 * closing / HZ : 0)); /* still running out while it slows his fall: a rope that ends here would stop him dead */ raw.jointConfigureMotorVelocity(j.handle, 0, -closing, 1e5);
 }
 /** The cable runs out freely. A motor of no strength at all would be a rigid one to the engine, so it gets a trace. */
 const slack = (raw: Motors, h: number) => { raw.jointSetLimits(h, 0, 0, 99); raw.jointConfigureMotorVelocity(h, 0, 0, 1e-6); };
@@ -90,13 +90,26 @@ export function wind(us: Units, u: Person, fast: number) {
 /** How fast he is going over the ground. */
 export const speed = (u: Person) => Math.hypot(u.vx, u.vz);
 
+/** Whether his whole body gets through along a way, and not only the middle of it: his boots, his shoulders, and nobody standing where he comes by. */
+export const roomy = (us: Units, u: Person) => (way: V3[]) => way.every((p, k) => {
+  if (!k) return true; const o = way[k - 1], S = us.sim, L = Math.hypot(p[0] - o[0], p[2] - o[2]) || 1, w = u.r + .06, x = (p[2] - o[2]) / L * w, z = (o[0] - p[0]) / L * w, low = middle(u) - .12, by = (dx: number, dy: number, dz: number) => S.shots.sees([o[0] + dx, o[1] + dy, o[2] + dz], [p[0] + dx, p[1] + dy, p[2] + dz]);
+  return by(0, 0, 0) && by(x, 0, z) && by(-x, 0, -z) && (k === way.length - 1 || by(0, -low, 0) && by(x, -low, z) && by(-x, -low, -z)) && !us.list.some(f => f !== u && !f.b.gone && f.state !== 'down' && Math.abs(f.x - p[0]) < 2 && Math.hypot(f.x - p[0], f.z - p[2]) < f.r + u.r + .15 && Math.abs(f.y - p[1]) < f.hh + f.r + middle(u));
+});
+
+/** Something solid beyond x, z for the hooks: a wall within reach, or else the ground. */
+export function grip(us: Units, a: V3, x: number, z: number, reach: number): V3 | null {
+  const S = us.sim, L = Math.hypot(x - a[0], z - a[2]) || 1, X = (x - a[0]) / L, Z = (z - a[2]) / L, at = (d: number): V3 => [a[0] + X * d, a[1] + d * .12, a[2] + Z * d]; let near = L + 1.5, far = reach; if (!S.shots.sees(a, at(near))) return null;
+  if (!S.shots.sees(a, at(far))) { for (let i = 0; i < 7; i++) { const d = (near + far) / 2; if (S.shots.sees(a, at(d))) near = d; else far = d; } return at(far); }
+  const g = L + 3.5, p = at(g); return [p[0], S.floor(p[0], p[2], a[1]) + .02, p[2]];
+}
+
 // ---- coming down on the run ----
 /** A leap that ends in a skid at x, z: where his boots touch, and how he gets there. */
-export function skids(us: Units, u: Person, a: V3, to: readonly [number, number], hook: V3, legs: number): { f: Flight; c: V3 } | null {
+export function skids(us: Units, u: Person, a: V3, to: readonly [number, number], hook: V3, legs: number, room?: (way: V3[]) => boolean, take?: readonly [number, number]): { f: Flight; c: V3 } | null {
   const S = us.sim, d = Math.hypot(to[0] - a[0], to[1] - a[2]) || 1, X = (to[0] - a[0]) / d, Z = (to[1] - a[2]) / d, h = footing(us, u, to[0], to[1], a[1] + .6, .15, 0); if (h === null) return null; let out: { f: Flight; c: V3 } | null = null;
   for (const part of [.25, .4, .55]) { let slide = d * part; for (let i = 0; i < 4; i++) {
     const x = to[0] - X * slide, z = to[1] - Z * slide, y = footing(us, u, x, z, a[1] + .6, .15, 0); if (y === null || Math.abs(y - h) > .3) break; const c: V3 = [x, y + middle(u), z];
-    const f = plan(a, c, hook, { legs, fast: 9, free: way => way.every((p, k) => !k || S.shots.sees(way[k - 1], p) && (k === way.length - 1 || p[1] > S.floor(p[0], p[2], p[1]) + middle(u) - .08)) }); if (!f) break;
+    const f = plan(a, c, hook, { legs, fast: 9, take, free: way => way.every((p, k) => !k || S.shots.sees(way[k - 1], p) && (k === way.length - 1 || p[1] > S.floor(p[0], p[2], p[1]) + middle(u) - .08)) && (!room || room(way)) }); if (!f) break;
     out = { f, c }; const slid = Math.hypot(f.end[0], f.end[2]) ** 2 / (2 * SKID); if (Math.abs(slid - slide) < .25) break; slide = Math.min(slid, d * .6);
   } if (out) return out; }
   return null;

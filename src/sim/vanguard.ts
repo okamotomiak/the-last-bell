@@ -8,8 +8,9 @@ import { clamp, qo, rot, wrap, yawQ } from './math.ts';
 import { footing } from './air.ts';
 import { LIMBS, lost, type Limb } from './wounds.ts';
 import { heart, lies, vast } from './golem.ts';
-import { G, hookOf, haul, kick, launch, loose, plan, skid, skids, speed, tied, wind, type Flight } from './flight.ts';
+import { G, hookOf, haul, kick, launch, loose, plan, roomy, skid, skids, speed, tied, wind, type Flight } from './flight.ts';
 import { land, unseen } from './irregulars.ts';
+import { travel, travels } from './travel.ts';
 import { bare, chop, GOES, grabbed, latch, nape, NECK, ROUND, striking, throws, unlatch } from './neck.ts';
 import { able, type Person, type Units } from './units.ts';
 
@@ -29,7 +30,7 @@ export const SWAT = { front: .35, else: .12, harm: 2 } as const;
 /** How far he keeps from the big ones while the boiler fills. */
 const CLEAR = 5.2, WAIT = 10;
 /** The last leap at it starts from no farther than this from where he strikes, and he may hit it this fast. Then the ticks he takes to get over an edge, how fast he goes round its body to the neck and up a wall, in metres a second, and what his legs give him as he kicks himself off. */
-const LAST = 4.2, HITS = 13, OVER = 34, BOOTS = 14, ROUNDS = 3.2, UP = 3.6, KICK = { up: 2.3, out: 4.2 };
+const BRINK = .55, LAST = 4.2, HITS = 13, OVER = 34, BOOTS = 14, ROUNDS = 3.2, UP = 3.6, KICK = { up: 2.3, out: 4.2 };
 
 const HUGE: ReadonlySet<string> = new Set(['troll', 'siegeGiant', 'golem', 'dornak', 'zombear', 'wyvern']);
 export const isHuge = (o: { type?: string }) => !!o.type && HUGE.has(o.type);
@@ -110,6 +111,8 @@ function smash(us: Units, u: Person, o: Person) {
   else { const limb = S.rand(S.tick, u.i + 223); us.hurt(o, WRECK.harm, u.id, how, 'blow', limb < WRECK.limb ? LIMBS[Math.floor(limb / WRECK.limb * 4)] : undefined, dir, false, WRECK.force); if (o.hp > 0) us.push(o, dir, 2.4, u.id); }
 }
 
+/** Clear of the edge he leaves with his heels as well, or he would come down on it again. */
+const over = (us: Units, u: Person) => (way: V3[]) => way.every((p, k) => { if (!k || k === way.length - 1) return true; const o = way[k - 1], L = Math.hypot(p[0] - o[0], p[2] - o[2]) || 1, back = u.r + .05; return [0, back].every(r => { const h = us.sim.floor(p[0] - (p[0] - o[0]) / L * r, p[2] - (p[2] - o[2]) / L * r, p[1]); return p[1] - middle(u) > h - .02; }); }) && roomy(us, u)(way);
 /** Up to somewhere the stairs do not go, over to it, or back down. False when no cable gets him there. The hooks go into the edge up there, or into the edge he leaves. */
 export function hop(us: Units, u: Person, to: V3): boolean {
   const S = us.sim, a = us.at(u), m = u.mem, h = footing(us, u, to[0], to[2], to[1] + 1.2, .2, .7), d = Math.hypot(to[0] - a[0], to[2] - a[2]); if (h === null || Math.abs(h - to[1]) > .5 || d > CABLE.hop || d < .5) return false;
@@ -118,11 +121,10 @@ export function hop(us: Units, u: Person, to: V3): boolean {
     let k = d; while (k > .2 && Math.abs(S.floor(...at(k - .1), h + .5) - h) < .35) k -= .1; const [ex, ez] = at(k), [x, z] = at(k - u.r - .12), foot = S.floor(x, z, h - .4) + middle(u); if (k < u.r || !S.shots.sees([x, foot, z], [x, h + .3, z]) || !S.shots.sees([x, h + middle(u), z], [ex + X * .5, h + middle(u), ez + Z * .5])) return false;
     if (d > 2.5 && !S.shots.sees(a, [x, Math.max(foot, a[1]), z])) return false; hook = [ex, h + .05, ez]; m.up = 1; [m.ex, m.ey, m.ez] = hook; [m.fx, m.fz] = [x, z]; { const on = clamp(d - k, .15, .5); [m.ox, m.oy, m.oz] = [ex + X * on, h + middle(u), ez + Z * on]; }
   } else {
-    const c: V3 = [to[0], h + middle(u), to[2]], flat: V3 = [to[0], h + .1, to[2]], can = plan(a, c, flat, { free: open(us) }); if (can) { hook = flat; [m.gx, m.gy, m.gz] = c; }
+    const c: V3 = [to[0], h + middle(u), to[2]], flat: V3 = [to[0], h + .1, to[2]], can = plan(a, c, flat, { free: rise < -.6 ? over(us, u) : roomy(us, u) }); if (can) { hook = flat; [m.gx, m.gy, m.gz] = c; }
     else if (rise < -.6) { // over the edge he stands on
-      let k = 0; while (k < d && Math.abs(S.floor(...at(k + .1), feet + .3) - feet) < .35) k += .1; const [ex, ez] = at(k);
-      for (const out of [1.3, 1.8, 2.4, 3]) { const [x, z] = at(k + out), y = footing(us, u, x, z, feet + .3, .2, .5); if (y === null || y > feet - .6) continue; const c: V3 = [x, y + middle(u), z], hold: V3 = [ex, feet + .02, ez]; if (!plan(a, c, hold, { fast: 7, brake: true, free: open(us) })) continue; hook = hold; [m.gx, m.gy, m.gz] = c; m.up = -1; break; }
-      if (!hook && k > 1) { us.go(u, { x: ex - X * .4, z: ez - Z * .4, r: .3, why: 'Going to the edge' }, {}); return false; }
+      let k = 0; while (k < d && Math.abs(S.floor(...at(k + .1), feet + .3) - feet) < .35) k += .1; const [ex, ez] = at(k); const walks = k > BRINK, e: V3 = walks ? [ex - X * BRINK * .75, a[1], ez - Z * BRINK * .75] : a; if (walks && !roomy(us, u)([a, e])) return false; // he may have to walk to it first
+      for (const out of [1.3, 1.8, 2.4, 3]) { const [x, z] = at(k + out), y = footing(us, u, x, z, feet + .3, .2, .5); if (y === null || y > feet - .6) continue; const c: V3 = [x, y + middle(u), z], hold: V3 = [ex, feet + .02, ez]; if (!plan(e, c, hold, { fast: 7, brake: true, free: over(us, u) })) continue; if (walks) { m.bx = e[0]; m.bz = e[2]; m.most = 2 + k; [m.wx, m.wy, m.wz] = to; begin(us, u, 'brink'); m.job = 'own'; us.go(u, null); us.note(u, 'return', 'Going to the edge'); return true; } hook = hold; [m.gx, m.gy, m.gz] = c; m.up = -1; break; }
     }
   }
   if (!hook) return false; [m.hx, m.hy, m.hz] = hook; aim(us, u, hook, rise > .9 ? 'Hooking the cables up there' : 'Hooking the cables'); return true;
@@ -137,12 +139,12 @@ function stranded(us: Units, u: Person): V3 | null {
   return us.war.at(u) === us.war.ground(u.home[0], u.home[2], u.home[1]) ? null : u.home;
 }
 /** Sent to a place with no way up: he goes there by cable as soon as there is steam. */
-export function sendUp(u: Person, x: number, y: number, z: number) { u.mem.hopx = x; u.mem.hopy = y; u.mem.hopz = z; u.mem.tries = 0; u.home = [x, y, z]; u.mem.moved = u.mem.sent = 1; }
+export function sendUp(u: Person, x: number, y: number, z: number) { u.mem.hopx = x; u.mem.hopy = y; u.mem.hopz = z; u.mem.tries = 0; u.mem.nx = null; u.home = [x, y, z]; u.mem.moved = u.mem.sent = 1; }
 
 /** Returns true while the cables have him busy. */
 export function vanguard(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem;
-  if (m.step && Number(m.seen) < t - 1) { begin(us, u, null); m.steam = Math.max(Number(m.steam ?? 0), t + 2 * HZ); } m.seen = t; // knocked down or carried off in the middle of it
+  if (m.step && Number(m.seen) < t - 1) { if (m.step === 'brink') u.seat = null; if (m.ride === 'air') land(us, u); begin(us, u, null); m.steam = Math.max(Number(m.steam ?? 0), t + 2 * HZ); } m.seen = t; // knocked down or carried off in the middle of it
   const k = t - Number(m.from ?? t), o = m.at ? us.find(m.at as string) : undefined, there = !!o && able(o) && !o.mem.ride;
   if (m.step === 'aim') {
     m.job = 'own'; us.root(u); if (o && m.latch && !bare(us, u, o)) m.latch = null; const at: V3 = o ? hold(us, u, o) : [+m.hx!, +m.hy!, +m.hz!]; u.face = at; u.pose = REEL.aim; u.poseT = Math.min(.99, k / REELS.aim);
@@ -156,6 +158,12 @@ export function vanguard(us: Units, u: Person): boolean {
     m.job = 'own'; haul(us, u, 1e6, undefined, { keep: true }); u.pose = REEL.slide; u.poseT = Math.min(.5, k / REELS.alight); if (o && !there) { slides(us, u); return true; } if (o) face(u, o.x, o.z, .12); else face(u, +m.ex!, +m.ez!, .12); turned(u); const goes = skid(us, u); if (k >= 6 && (k % 3 === 0 || !goes) && off(us, u, o, null)) return true; if (k < (goes ? 70 : 40)) return true; slides(us, u); return true;
   }
   if (m.step === 'stand') { m.job = 'own'; us.root(u); u.pose = REEL.slide; u.poseT = Math.min(.99, .5 + k / REELS.alight); if (k < REELS.alight / 2) return true; m.job = ''; begin(us, u, null); }
+  if (m.step === 'brink') { // on foot to the edge he means to go down from, for up here there may be no routes
+    const x = +m.bx! - u.x, z = +m.bz! - u.z, d = Math.hypot(x, z), l = Math.min(1, 1 / (d || 1)); m.job = 'own'; u.pose = 0; u.face = null; if (d > .1 && k < Number(m.most) * HZ) { u.seat = [u.x + x * l, 0, u.z + z * l]; return true; }
+    if (speed(u) > .25 && k < (Number(m.most) + 1) * HZ) { u.seat = null; us.root(u); return true; } // to a stand first
+    u.seat = null; m.job = ''; begin(us, u, null); if (d < .3 && hop(us, u, [+m.wx!, +m.wy!, +m.wz!]) && (m.step !== 'brink' || (m.more = Number(m.more ?? 0) + 1) < 3)) { if (m.step !== 'brink') m.more = 0; return true; } m.more = 0; if (m.step) begin(us, u, null); m.job = ''; m.shy = t + 20 * HZ; /* then he takes the stairs */ m.steam = t + 2 * HZ; return false;
+  }
+  if (m.step === 'hitch' || m.step === 'glide' || m.step === 'scud') return travel(us, u, k);
   if (m.step === 'wall') { // up the face of it, hand over hand on a taut cable
     m.job = 'own'; wind(us, u, UP); face(u, +m.ex!, +m.ez!, .2); turned(u); u.pose = REEL.fly; u.poseT = Math.min(.99, .5 + k % 72 / 150); us.note(u, 'fight', 'Winching himself up'); const left = +m.ey! - u.y; if (Math.hypot(u.x - +m.ex!, u.z - +m.ez!) < u.r + .5 && left < .3) { [m.ax, m.ay, m.az] = us.at(u); loose(us, u); begin(us, u, 'edge'); return true; }
     if (k < 5 * HZ && tied(u)) return true; loose(us, u); begin(us, u, null); m.high = us.feet(u); m.drop = t; land(us, u); m.steam = t + 2 * HZ; return true;
@@ -215,7 +223,7 @@ function off(us: Units, u: Person, o: Person | undefined, at: V3 | null): boolea
     const d = Math.hypot(+m.fx! - a[0], +m.fz! - a[2]); if (d < 1.7) return go({ v: [u.vx, 1.6, u.vz], pull: 1, on: 0, take: 9, end: [0, 0, 0] }, 'wall'); if (!at && speed(u) > .4) return false; const X = (+m.fx! - a[0]) / d, Z = (+m.fz! - a[2]) / d;
     for (const short of [.8, 1.4, 2.5, 5]) { const way = d - short; if (way < .5 || way > 9.5) continue; const f = skids(us, u, a, [a[0] + X * way, a[2] + Z * way], hook, 1); if (f) { m.gx = a[0] + X * way; m.gz = a[2] + Z * way; return go(f.f, 'bound'); } } return false;
   }
-  const c: V3 = [+m.gx!, +m.gy!, +m.gz!], f = plan(a, c, hook, { fast: Number(m.up) < 0 ? 7 : 9, brake: Number(m.up) < 0, free }); return f ? go(f, 'fly') : false;
+  const c: V3 = [+m.gx!, +m.gy!, +m.gz!], f = plan(a, c, hook, { fast: Number(m.up) < 0 ? 7 : 9, brake: Number(m.up) < 0, free: Number(m.up) < 0 ? over(us, u) : free }); return f ? go(f, 'fly') : false;
 }
 /** He has come to a stop, and there is no leap from here. */
 function slides(us: Units, u: Person) { const m = u.mem; loose(us, u); land(us, u); m.latch = null; m.at = null; m.job = 'own'; begin(us, u, 'stand'); m.steam = us.sim.tick + 2 * HZ; }
@@ -226,13 +234,18 @@ function touchdown(us: Units, u: Person) {
 /** On his feet: the next jump, or out of the way until there is steam for it. */
 function idle(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem, ready = t >= Number(m.steam ?? 0), hunts = u.type === 'vanguard' /* a demolitionist has the same cables, but no axes to jump at anybody with */; if (us.sim.tick < Number(m.stunned ?? 0) || u.cap > 0 || u.engine) return false;
+  if (m.nx != null) { // on his way to where the cables reach
+    if (m.hopx == null || Math.hypot(u.x - +m.nx, u.z - +m.nz!) < 1 || t > Number(m.nears) || (t - Number(m.nfrom)) > 30 && !u.goal) { m.nx = null; m.job = ''; us.go(u, null); }
+    else if (!us.foe(u, 1.6)) { m.job = 'own'; us.note(u, 'return', 'Getting within reach of the cables'); if ((t + u.i) % 6 === 0) { if (!u.goal) us.go(u, { x: +m.nx, z: +m.nz!, r: .4, why: 'Getting within reach' }, {}); if (ready) travels(us, u); } return true; }
+  }
   if ((t + u.i) % 6 === 0 || m.job === 'clear') {
     if (ready) {
       const to = stranded(us, u), f = m.hopx != null || !hunts ? null : prey(us, u);
       // one after the other, not both into the same place at once
       if (f && us.list.some(o => o !== u && o.type === 'vanguard' && o.mem.at === f.id && (o.mem.step === 'aim' || o.mem.step === 'fly' && t - Number(o.mem.from) < 20))) return false;
       if (f) { m.at = f.id; m.latch = goes(us, u, f) ? 1 : null; aim(us, u, weakness(us, f), `Taking aim at ${us.name(f)}`); return true; }
-      if (to) { if (hop(us, u, to)) return true; m.steam = t + HZ; if (m.hopx != null && (m.tries = Number(m.tries ?? 0) + 1) > 4) { m.hopx = null; u.home = [u.x, us.feet(u), u.z]; S.emit('noway', u.id, 'The cables do not reach there', to); } }
+      if (to) { if (hop(us, u, to)) return true; if (m.hopx != null && nearer(us, u, to)) return true; m.steam = t + HZ; if (m.hopx != null && (m.tries = Number(m.tries ?? 0) + 1) > 4) { m.hopx = null; u.home = [u.x, us.feet(u), u.z]; S.emit('noway', u.id, 'The cables do not reach there', to); } }
+      else if (travels(us, u)) return true;
     }
     if (!(ready && hunts) && !us.perched(u) && u.side === 'home') {
       const big = us.list.filter(o => o.side !== u.side && isHuge(o) && able(o) && !o.mem.ride && o.state !== 'retreat' && far(o, u) < WAIT && Math.abs(us.feet(o) - us.feet(u)) < 2).sort((a, b) => far(a, u) - far(b, u))[0];
@@ -245,6 +258,12 @@ function idle(us: Units, u: Person): boolean {
     }
   }
   return m.job === 'clear' && !(ready && hunts);
+}
+/** Too far off for the cables: to a place on this side of it from where they reach, if he can walk there. */
+function nearer(us: Units, u: Person, to: V3): boolean {
+  const n = us.sim.nav, m = u.mem, mine = us.war.at(u), way = Math.atan2(u.x - to[0], u.z - to[2]), d = Math.hypot(u.x - to[0], u.z - to[2]); if (d < CABLE.hop - 5) return false; let best = Infinity;
+  for (let k = -4; k <= 4; k++) for (const r of [6, 8, 10]) { const a = way + k * Math.PI / 8, x = to[0] + Math.sin(a) * r, z = to[2] + Math.cos(a) * r, c = n.node(x, z, us.feet(u)); if (c < 0 || n.blocked[u.size][c] || us.war.comp[c] !== mine) continue; const s = Math.hypot(x - u.x, z - u.z) + Math.abs(k); if (s < best) { best = s; m.nx = x; m.nz = z; } }
+  if (best === Infinity) return false; m.nears = us.sim.tick + 40 * HZ; m.nfrom = us.sim.tick; m.job = 'own'; us.go(u, { x: +m.nx!, z: +m.nz!, r: .4, why: 'Getting within reach' }, {}); return true;
 }
 function away(us: Units, u: Person, o: Person): [number, number] | null {
   const n = us.sim.nav, mine = us.war.at(u); let best = Infinity, out: [number, number] | null = null;
