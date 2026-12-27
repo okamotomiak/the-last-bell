@@ -82,7 +82,7 @@ export function tensionAt(idx: Index, id: string, tick: number): Held | undefine
   const r = rideOf(idx, id, tick), down = idx.down.get(id) ?? Infinity, ride = r ? weight(r, tick, down) : 0;
   const n = r && ride ? (Math.min(tick, r.to, down) - r.from) % ROUND.all : 0;
   const t = struggleWith(tick, lines, ride, pulse(n, ROUND.heave - 8, ROUND.heave, ROUND.heave + 12));
-  return t.face || t.armL || t.armR ? { ...t, ride } : undefined;
+  return t.shows ? { ...t, ride } : undefined;
 }
 /** Hips through chest, shared by the rig and the point an axe strikes. */
 function trunk(row: Float32Array, n: number, m: number, hit: number, yaw: number, held?: Held) {
@@ -114,7 +114,7 @@ export function struggleAt(idx: Index, b: BodyMeta, tick: number, tall: number, 
   const r = rideOf(idx, b.id, tick), held = tensionAt(idx, b.id, tick);
   if (!r && !held) return;
   const down = idx.down.get(b.id) ?? Infinity, riding = r ? weight(r, tick, down) : 0;
-  const w = held ? Math.max(riding, held.face, held.armL, held.armR) : riding;
+  const w = held ? Math.max(riding, held.shows) : riding;
   if (w <= 0) return;
   const n = r && riding ? Math.min(tick, r.to, down) - r.from : 0;
   const turn = (NECK[b.type!]?.turn ?? 1) / (held ? 1 + 2 * (held.face + held.armL + held.armR) : 1);

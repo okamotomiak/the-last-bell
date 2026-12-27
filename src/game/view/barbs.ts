@@ -86,6 +86,22 @@ export function embedded(hide: Hide, shot: SimEvent, outward: T.Vector3): Bites 
   return [pair[0], pair[1]];
 }
 
+const fists = new WeakMap<T.BufferGeometry, { joint: number; at: T.Vector3 }>();
+/** The middle of its right fist as it is drawn. */
+export function fist({ actor, instance }: Hide, out: T.Vector3) {
+  const mesh = actor.mesh.geometry; let f = fists.get(mesh);
+  if (!f) {
+    // The arms hang down in bind space: the lowest thing out there belongs to the hand.
+    const { position, _bones, _blend } = mesh.attributes, most = (i: number) => { let k = 0; for (let j = 1; j < 4; j++) if (_blend.getComponent(i, j) > _blend.getComponent(i, k)) k = j; return _bones.getComponent(i, k); };
+    let low = -1; for (let i = 0; i < position.count; i++) if (position.getX(i) < -.27 && (low < 0 || position.getY(i) < position.getY(low))) low = i;
+    if (low < 0) return;
+    f = { joint: most(low), at: new T.Vector3() }; let n = 0;
+    for (let i = 0; i < position.count; i++) if (most(i) === f.joint) { f.at.add(point.fromBufferAttribute(position, i)); n++; }
+    f.at.divideScalar(n); fists.set(mesh, f);
+  }
+  actor.joint(f.joint, matrix, instance); return out.copy(f.at).applyMatrix4(matrix);
+}
+
 /** A dark crease at the entry, a broken wet edge and two narrow runs
  * down the skin. X and Z are scaled with the spread, Y is in metres. */
 export function puncture() {

@@ -1,6 +1,6 @@
 // A small group picks one attacker. His partners plant their feet and
 // tension their own cables. Breaking one line only loses that line's help.
-import { breakFree, kickHolder, type Breakaway } from './breakaway.ts';
+import { breakFree, haulHolder, type Breakaway } from './breakaway.ts';
 import { letGo } from './clubs.ts';
 import { called } from './duty.ts';
 import { approach, WINCH } from './flight.ts';
@@ -156,7 +156,7 @@ function finish(us: Units, g: Team) {
 }
 
 /** The giant tears loose from every cable that holds it. The hold ends once,
- * and some of those who held on are thrown clear. */
+ * and some of those who held on are pulled off their feet, towards it. */
 export function escape(us: Units, o: Person, phase: 'circling' | 'heaved') {
   const g = targets.get(o), S = us.sim;
   if (!g) return false;
@@ -166,11 +166,12 @@ export function escape(us: Units, o: Person, phase: 'circling' | 'heaved') {
   for (const { hand: { h }, breakaway } of loose) {
     freeHand(us, h, { by: o, breakaway }); g.hands.splice(g.hands.indexOf(h), 1);
   }
+  const at = loose.map(({ snare }) => { const [x, , z] = point(us, o, snare); return { x, z }; }); // before the hold ends, which lets its head come up
   finish(us, g);
-  for (const { hand: { h: { u } }, side, breakaway } of loose) if (breakaway === 'flung') {
-    us.topple(u, 'Thrown off the cables by ' + us.name(o), o.id);
+  for (const [i, { hand: { h: { u } }, side, breakaway }] of loose.entries()) if (breakaway === 'flung') {
+    us.topple(u, 'Hauled off his feet by ' + us.name(o), o.id);
     u.b.rb.setAngularDamping(3); u.mem.flung = 1; u.mem.swept = o.id;
-    kickHolder(u.b.rb, o, side);
+    haulHolder(u.b.rb, at[i], o, side);
   }
   return true;
 }

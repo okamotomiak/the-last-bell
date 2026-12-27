@@ -4,13 +4,15 @@ import * as T from 'three';
 import { HIT, REEL, REELS } from '../../sim/vanguard.ts';
 import { hulk } from '../../sim/roster.ts';
 import { SUNK, tornOff } from './creatureLimbs.ts';
-import { embedded, puncture, type Bites, type Hide } from './barbs.ts';
-import { SNAP, snapPoint } from './giantStrain.ts';
+import { embedded, fist, puncture, type Bites, type Hide } from './barbs.ts';
+import { HAULS, SNAP, snapPoint } from './giantStrain.ts';
+import { tensionAt } from './riding.ts';
 import { tripLine } from './tripLine.ts';
 import type { Drawn } from './bigFoes.ts';
 import { alive, frameAt, indexOf, pose, POSE, since, type Recording } from '../recording.ts';
 import { HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 
+const grip = new T.Vector3();
 const LINKS = 10, MOST = 24, STEEL = 0x9a9ea3, THICK = .011;
 /** The cables leave the winders this far along his aim. */
 export const FIRES = HIT;
@@ -125,6 +127,13 @@ export class Cables {
     this.n = this.ends = 0; this.hides.clear(); this.contacts.clear();
     for (const m of this.meshes) m.count = 0;
   }
+  /** Where its fist has hold of a cable to its face, `grab` of the way from the straight line, or nothing. */
+  private gripped(r: Recording, shot: SimEvent | undefined, tick: number, from: T.Vector3, to: T.Vector3, side: number): T.Vector3 | undefined {
+    const hide = shot?.snare === 'face' && this.hides.get(shot.other!), grab = hide ? tensionAt(indexOf(r), shot.other!, tick)?.grab ?? 0 : 0;
+    if (!hide || !grab || !fist(hide, grip)) return;
+    grip.y += .03 * (side ? -1 : 1); d.subVectors(from, to); const u = Math.min(.6, Math.max(.05, tip.subVectors(grip, to).dot(d) / d.lengthSq()));
+    return tip.copy(to).addScaledVector(d, u).lerp(grip, grab * grab);
+  }
   private link(start: T.Vector3, end: T.Vector3, thickness: number) {
     d.subVectors(end, start);
     const length = d.length();
@@ -167,6 +176,8 @@ export class Cables {
           for (let j = 1; j < path.length; j++) this.link(path[j - 1], path[j], thickness);
         } else to.addScaledVector(normal, .052 * sunk);
       }
+      // It takes the cable in its fist to haul on it: from there to its face it is a second stretch.
+      const by = out === 1 && this.gripped(r, line?.shot, tick, s, to, side); if (by) { this.link(by, to, thickness); to.copy(by); }
       const long = s.distanceTo(to) * out, slack = (1 - taut) * .035 * long + .004 * long; a.copy(s);
       // what is not yet out, or already back, hangs slack and shivers
       for (let i = 1; i <= LINKS; i++) {
@@ -185,15 +196,18 @@ export class Cables {
   /** A cable the giant tore loose whips back into the winder. It starts where it was in the skin. */
   private snap(r: Recording, b0: BodyMeta, tick: number, from: readonly [T.Vector3, T.Vector3]) {
     const line = indexOf(r).tethers.get(b0.id)?.findLast(l => l.shot.id === b0.id && l.end <= tick);
-    if (!line?.breakaway || tick - line.end >= SNAP || this.ends + 2 > MOST * 2) return;
+    // one that hauls him off his feet stays tight until he is on his way
+    const age = line?.breakaway ? Math.max(0, tick - line.end - (line.breakaway === 'flung' ? HAULS : 0)) : SNAP;
+    if (!line || age >= SNAP || this.ends + 2 > MOST * 2) return;
     const { shot, end } = line, hide = this.hides.get(shot.other!);
     const hits = hide && embedded(hide, shot, outwards(shot, tip));
     if (hits) { this.left.copy(hits[0].at); this.right.copy(hits[1].at); }
     else if (!hooks(r, b0.id, end - .01, this.left, this.right)) return;
     if (!this.links.parent) this.group.add(...this.meshes);
     from.forEach((hand, side) => {
-      tip.copy(side ? this.right : this.left); a.copy(hand);
-      for (let i = 1; i <= LINKS; i++) { snapPoint(b, hand, tip, tick - end, i / LINKS, side ? -1 : 1); this.link(a, b, 1.55); if (i < LINKS) a.copy(b); }
+      const hook = side ? this.right : this.left, by = age ? undefined : this.gripped(r, shot, tick, hand, hook, side); if (by) this.link(by, hook, 1.55);
+      tip.copy(by ?? hook); a.copy(hand);
+      for (let i = 1; i <= LINKS; i++) { snapPoint(b, hand, tip, age, i / LINKS, side ? -1 : 1); this.link(a, b, 1.55); if (i < LINKS) a.copy(b); }
       d.subVectors(b, a); if (d.lengthSq() < 1e-6) return;
       this.barbs.setMatrixAt(this.barbs.count++, M.compose(b, q.setFromUnitVectors(up, d.normalize()), S.set(1, 1, 1))); this.ends++;
     });

@@ -1,6 +1,6 @@
 // A siege giant that fights the winches. Every three seconds of tension it wrenches
 // at the cables, and a heave that throws the dwarf off its neck tears them all loose.
-// Whoever held a line then either lets go in time or is thrown off his feet.
+// Whoever held a line then either lets go in time or is pulled off his feet, along the cable.
 import type { Snare } from './tune.ts';
 
 export type Held = 'face' | 'armL' | 'armR';
@@ -47,32 +47,24 @@ export function breakFree<H extends Holder>(giant: { type?: string; down?: boole
   }));
 }
 
-/** Outward, upward and a little to one side, for a body of this mass. */
-export function flingImpulse(dx: number, dz: number, side: number, mass: number) {
-  const r = Math.hypot(dx, dz);
-  const x = r > 1e-6 ? dx / r : side;
-  const z = r > 1e-6 ? dz / r : 0;
-  return {
-    x: mass * (5.6 * x - side * 2.8 * z),
-    y: mass * 3.45,
-    z: mass * (5.6 * z + side * 2.8 * x)
-  };
+interface Spot { x: number; z: number }
+/** How wide of the giant's middle he goes past it, so that it does not catch him with its own body. */
+const CLEAR = 1.7;
+/** A cable can only pull: towards the hook, and up, as hard as it takes to come down beside the giant.
+ * One that runs straight at its middle goes past the front of it, or when he stood before it past the side given. */
+export function haulImpulse(from: Spot, hook: Spot, giant: Spot & { yaw: number }, side: number, mass: number) {
+  const cx = giant.x - from.x, cz = giant.z - from.z, far = Math.hypot(cx, cz) || 1, x = cx / far, z = cz / far;
+  const hx = hook.x - from.x, hz = hook.z - from.z, wide = Math.atan2(x * hz - z * hx, x * hx + z * hz);
+  const front = x * Math.cos(giant.yaw) - z * Math.sin(giant.yaw), way = Math.abs(front) > .3 ? Math.sign(front) : side;
+  const a = way * Math.max(way * wide, Math.asin(Math.min(1, CLEAR / far))), c = Math.cos(a), s = Math.sin(a);
+  const fast = Math.min(8, Math.max(4.5, .95 * far));
+  return { x: mass * fast * (x * c - z * s), y: mass * 4.4, z: mass * fast * (z * c + x * s) };
 }
 
 interface Pushed { worldCom(): Vec; mass(): number; applyImpulseAtPoint(v: Vec, p: Vec, wake: boolean): void }
 interface Vec { x: number; y: number; z: number }
-/** One kick above his middle, so that he tumbles as he goes. */
-export function kickHolder(rb: Pushed, giantCenter: { x: number; z: number }, side: number) {
+/** One pull above his middle, so that he goes head first and tumbles. */
+export function haulHolder(rb: Pushed, hook: Spot, giant: Spot & { yaw: number }, side: number) {
   const p = rb.worldCom();
-  const impulse = flingImpulse(
-    p.x - giantCenter.x,
-    p.z - giantCenter.z,
-    side,
-    rb.mass()
-  );
-  rb.applyImpulseAtPoint(
-    impulse,
-    {x:p.x, y:p.y + .14, z:p.z},
-    true
-  );
+  rb.applyImpulseAtPoint(haulImpulse(p, hook, giant, side, rb.mass()), { x: p.x, y: p.y + .14, z: p.z }, true);
 }
