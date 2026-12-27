@@ -136,13 +136,15 @@ export const bodiesWith = (t: EngineType) => HANDS[t] + (t === 'bastion' ? GARRI
 /** Engines that are pushed up to the wall, and those of them that drop a ramp on it. */
 export const rolls = (t?: string) => t === 'ram' || docks(t);
 export const docks = (t?: string) => t === 'tower' || t === 'bastion';
+/** What a crew goes for unless it was told otherwise. */
+export const habit = (type: EngineType): NonNullable<EngineSpec['aim']> => type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : type === 'trebuchet' ? 'cover' : type === 'catapult' ? 'folk' : 'wall';
 export interface EngineSpec {
   id: string; type: Exclude<EngineType, 'rocks' | 'mangonel'>; x: number; z: number; yaw?: number;
   /** second at which crew arrive or a ram or tower starts to roll */
   t?: number; crew?: number; /** archers left in the gallery of a stone siege tower */ garrison?: number;
   /** scripted shots for repeatable puzzles. t is the landing time */
   shots?: { t: number; target: V3; mass: number; flight: number }[];
-  aim?: 'wall' | 'high' | 'engine' | 'gate' | 'bell' | 'unit'; mass?: number; hp?: number; /** a trebuchet that throws burning wood and tar */ hot?: true;
+  aim?: 'wall' | 'high' | 'engine' | 'gate' | 'bell' | 'unit' | /** a trebuchet's way: cover first, then one stretch of wall */ 'cover' | /** a catapult's: people and what they hide behind */ 'folk'; mass?: number; hp?: number; /** a trebuchet that throws burning wood and tar */ hot?: true;
 }
 export interface Weather { rain: number; wind: [number, number]; sky: 'dawn' | 'day' | 'dusk' | 'night' | 'storm' }
 export interface Scenario {
