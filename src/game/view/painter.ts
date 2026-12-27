@@ -8,6 +8,7 @@ import { hung as dangling } from './wings.ts';
 import { leaves, pikeOf, takesPike } from './pikework.ts';
 import { makesRoom, standsBack, takesPost } from './sapwork.ts';
 import { HoleArt, standsIn } from './holes.ts';
+import { hollows } from './pitfall.ts';
 import { lays } from './aslide.ts';
 import { drawnAt, fits, follows, laidAt, type Hands, takesWork, workOf } from './crewWork.ts';
 import { haulBar, haulOf, takesHaul } from './hauling.ts';
@@ -298,7 +299,7 @@ export class Painter {
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), bent: new Batch(G.scrapGeo('#3d3935'), { cap: 16 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
-    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), sand: new Batch(G.sandGeo(), { cap: 8 }), fascine: new Batch(G.fascineGeo(), { cap: 64 }), causeway: new Batch(G.causewayGeo(), { cap: 16, cast: false }), fascineEdge: new Batch(G.fascineEdgeGeo(), { cap: 16, cast: false }), tread: new Batch(G.treadGeo(), { cap: 16, cast: false }), moatPlan: new Batch(G.moatPlanGeo(), { cap: 16, cast: false }), sandBags: new Batch(G.sandBagsGeo(), { cap: 8 }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
+    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), pitRim: new Batch(G.pitRimGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), sand: new Batch(G.sandGeo(), { cap: 8 }), fascine: new Batch(G.fascineGeo(), { cap: 64 }), causeway: new Batch(G.causewayGeo(), { cap: 16, cast: false }), fascineEdge: new Batch(G.fascineEdgeGeo(), { cap: 16, cast: false }), tread: new Batch(G.treadGeo(), { cap: 16, cast: false }), moatPlan: new Batch(G.moatPlanGeo(), { cap: 16, cast: false }), sandBags: new Batch(G.sandBagsGeo(), { cap: 8 }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
   private bits = new Bits(this.b);
@@ -526,7 +527,7 @@ export class Painter {
       if (b?.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined && (alive(b,s.tick) || trackLeft(s.rec,b,s.tick)))
         this.cartTracks.push(trackFor(b.fitting,b.dims,indexOf(s.rec).mechanismAt(b,s.tick)?.mechanism?.brokenRails));
     }
-    this.holes.draw(s.rec ?? null, s.tick);
+    this.holes.draw(s.rec ?? null, s.tick); hollows.begin();
     this.unveil(s); this.s = s; this.over.clear(); this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin(); this.shards.fine = !this.reduced; this.shards.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.layMats(s.blueprint.pieces); this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
@@ -1110,7 +1111,9 @@ export class Painter {
     else if (b.type === 'pit') {
       const first = this.idx?.impacts.get(b.id)?.[0];
       const open = aux > 0 || trigger;
-      if (open) B.pitHole.put(M);
+      // a plan that is only held over the yard digs nothing yet
+      if (!pen.ghost && hollows.add(V.x, V.y, V.z, Math.atan2(M.elements[8], M.elements[10]))) B.pitHole.put(M);
+      if (open) B.pitRim.put(M);
       if (trigger && trigger === first && age < 16) {
         const fall = THREE.MathUtils.smoothstep(age, 0, 16);
         joint(M2, M, 0, -.15 * fall, -.55, 1.36 * fall);

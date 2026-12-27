@@ -197,8 +197,9 @@ export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range:
           gone[i] = now;
           changed = true;
           mesh.getMatrixAt(i, m);
+          // deep enough that not even an open pit shows it
           m.elements[5] = now ? 0 : t.height;
-          m.elements[13] = t.y - (now ? 0.3 : 0.006);
+          m.elements[13] = t.y - (now ? 3 : 0.006);
           mesh.setMatrixAt(i, m);
         });
         if (changed) mesh.instanceMatrix.needsUpdate = true;

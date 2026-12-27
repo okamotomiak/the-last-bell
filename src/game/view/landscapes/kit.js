@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { woodland } from '../../campaign/woodland.ts';
 import { Batch, pen } from '../batch.ts';
+import { pitted } from '../pitfall.ts';
 
 const { sin, cos, abs, min, max, PI, hypot, floor } = Math;
 export const clamp = (v, a = 0, b = 1) => min(b, max(a, v));
@@ -188,6 +189,7 @@ export function ground(kit, { height, paint, grass = '#7f8f4c', grass2 = '#a39a5
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.96, .38, vWet) - .14*white;');
   };
   m.customProgramCacheKey = () => 'ground';
+  pitted(m);
   const mesh = new T.Mesh(g, m);
   mesh.receiveShadow = true;
   return mesh;
