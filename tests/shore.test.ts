@@ -79,9 +79,14 @@ test('the Ford is one river with stones to cross on, and a moat can still be dug
   }
   // the yard on both banks is level, also beside the wider arms outside
   for (let x = s.yard.x0 + 0.1; x < s.yard.x1; x += 0.4) for (const z of [7.5, 8.8, 12.2, 13.5]) assert.equal(sample(f, x, z, 1), 0);
-  w.dig([at(-4, 3)]);
+  w.dig([at(-4, 3), at(-6, 7), at(-4, 7)]);
   const g = (w as unknown as { shore: { field: Parameters<typeof sample>[0] } }).shore.field;
   assert.ok(sample(g, -3, 4, 1) < level - 0.5); assert.ok(sample(g, -3, 4, 0) > 0.8);
+  // Two neighbouring cuts open into the same river. The isolated cut still has a bank.
+  for (const [x, z] of [[-4, 8], [-5, 9], [-4, 9], [-3, 9]]) {
+    assert.ok(sample(g, x, z, 1) < level, `dry seam at ${x}, ${z}`);
+  }
+  assert.equal(sample(g, -3, 6, 1), 0);
   w.dig([]); w.dispose();
 });
 

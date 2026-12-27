@@ -43,6 +43,30 @@ const blows = (r: Recording) => indexOf(r).exchanges.filter(e => e.result !== 'w
 const on = (s: ReturnType<typeof stage>, who: string, bone: number, y: number) => new Vector3(0, y, 0).applyMatrix4(new Matrix4().fromArray(s.folk.get(who)!.bones, bone * 16));
 const thing = (s: ReturnType<typeof stage>, item: 'spear' | 'longsword' | 'heater' | 'tower') => { const m = new Matrix4(); s.p.people['b'][item].mesh.getMatrixAt(0, m); return m; };
 
+test('a parried knight or orc lifts the knee, kicks from a planted boot and draws back as the other falls', () => {
+  for (const [who, foe, seed] of [['knight', 'orc', 2], ['orc', 'knight', 3]] as const) {
+    const r = fight('knight', 'orc', 320, .55, false, seed), s = stage(r);
+    try {
+      const own = blows(r).filter(e => r.bodies[e.from].type === who);
+      const hit = own.find(e => e.kick && e.result === 'hit');
+      assert.ok(hit, who);
+      assert.equal(own[own.indexOf(hit) - 1].result, 'parry');
+      assert.ok(r.events.some(e => e.type === 'fall' && e.tick === hit.tick && e.id === r.bodies[hit.to].id));
+      const foot = (leg: 5 | 9) => on(s, who, leg, -.333).applyMatrix4(s.folk.get(who)!.feet.clone().invert());
+      for (let t = hit.tick - 36; t <= hit.tick + 34; t++) {
+        s.at(t);
+        if (t === hit.tick - 10) assert.ok(foot(5).y > .4 && foot(5).z < .6, who + ' folds the knee');
+        if (t === hit.tick) {
+          const heel = foot(5), target = on(s, foe, 0, 0).applyMatrix4(s.folk.get(who)!.feet.clone().invert());
+          assert.ok(heel.y > .7 && heel.z > .85 && heel.distanceTo(target) < .45, who + ' reaches the waist');
+          assert.ok(foot(9).y < .25, who + ' keeps the other boot low');
+        }
+      }
+      assert.ok(foot(5).y < .3 && foot(5).z < .35, who + ' returns to guard');
+    } finally { s.p.dispose(); }
+  }
+});
+
 test('between blows a weapon stays up and pointed at the enemy, and nothing held jumps', () => {
   const r = fight('guard', 'footman'), s = stage(r), all = blows(r);
   assert.ok(all.length > 3);

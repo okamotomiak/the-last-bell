@@ -132,6 +132,23 @@
 .above .adjust, .above .hand { pointer-events:none; }
 .above .adjust > :not(.hand), .above .hand > * { pointer-events:auto; }
 
+/* Keep placement buttons still when the pointer leaves the yard. The support
+   label and the changing quote must not resize or rewrap the controls. */
+.above .hand:has(> .stand) { position:relative; padding-top:calc(1.35rem + 16px); }
+.above .hand > .stand {
+  position:absolute; top:0; right:0; white-space:nowrap; line-height:1.5;
+  pointer-events:none;
+}
+.above .hand > .stand:empty { visibility:hidden; }
+.stage .above:has(> .adjust > .hand) {
+  display:grid; grid-template-columns:min(32%, 440px) minmax(0, 1fr);
+}
+.above > .adjust:has(> .hand) { grid-column:2; width:100%; }
+@media (max-width:740px) {
+  .stage .above:has(> .adjust > .hand) { grid-template-columns:1fr; gap:.3rem; }
+  .above > .adjust:has(> .hand) { grid-column:1; }
+}
+
 /* Top bar icon buttons share the small tile frame; the budget meter is a brass-rimmed gauge; the build bar ends on a hard edge. */
 .top :is(.btn.ico, .btn.help, .history .btn), .menu > summary.btn { background: none; border: 0; border-radius: 0; box-shadow: none; border-image: var(--art-tile); color: var(--color-chalk); min-width: 40px; }
 .top :is(.btn.ico, .btn.help, .history .btn):not(:disabled):hover, .menu > summary.btn:hover { background: none; border-image: var(--art-tile-hv); }

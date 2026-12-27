@@ -2258,6 +2258,10 @@ export class PeopleArt {
         }
         const planted = (able || rooted(type, code))
           && !loose && !job && !rail && !crossing && !ascent && !fate && !lift && !this.slack;
+        // The kicking boot carries no weight. Pinning both soles here pulls
+        // the raised knee down and sinks the hips halfway into a crouch.
+        const kicking = duel?.swing?.kick && SOLE[0] > SOLE[1] + .02;
+        if (kicking) { DOWN[0] = 0; DOWN[1] = 1; R.step = 0; }
         const firm = DOWN[0] + DOWN[1]; let low = loose ? 0 : Math.min(SOLE[0], SOLE[1]);
         if (low > 0) low *= 1 - jogShare(w.shares) * weight;
         if (firm && planted) low = mix(low, (SOLE[0] * DOWN[0] + SOLE[1] * DOWN[1]) / firm, Math.min(1, firm));
@@ -2273,7 +2277,7 @@ export class PeopleArt {
           if (planted) {
             const f = w.feet[i];
             // While one boot is carried to a new spot the other bears the weight, whatever the stride wants of it.
-            if (w.feet[1 - i].step && !f.step && !f.air) DOWN[i] = Math.max(DOWN[i], .51);
+            if (!kicking && w.feet[1 - i].step && !f.step && !f.air) DOWN[i] = Math.max(DOWN[i], .51);
             hold(leg, f, w.feet[1 - i], K, (low - SOLE[i]) * K, DOWN[i], DOWN[1 - i], weight, ticks, w.vx, w.vz, jumped);
             if (DOWN[i] > .5 && !f.step) { if (f.air > 5 && ticks < 8 && !jumped) this.noise('step', hauling ? 'bar' : type, f.x, feet.elements[13], f.z, speed); f.air = 0; }
             else f.air += ticks;

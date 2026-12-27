@@ -113,7 +113,7 @@ export class VanguardRig extends Clips {
     const entry = linked ? 1 : seg(p, 0, .2);
     const stretch = w * entry * (1 - seg(p, .71, .97));
     if (stretch <= 0) return;
-    const fraction = spinPhase(p, linked), round = Math.sin(fraction * Math.PI);
+    const fraction = spinPhase(arc.burst ? p * 1.25 : p, linked), round = Math.sin(fraction * Math.PI);
     const tuck = move === 'tuck' ? round : 0, cork = move === 'roll' ? round : 0;
     const fold = tuck * (this.carrying ? .64 : 1);
     const lead = side * Math.sin(p * Math.PI);
@@ -140,7 +140,7 @@ export class VanguardRig extends Clips {
     const inclination = clamp(Math.atan2(s.climb, max(2, Math.abs(s.v))), -.65, .75);
     const pitch = (1.15 - .87 * tuck) * stretch + (move === 'tuck' ? fraction * TAU : 0);
     // A short last line starts while he is still stretching out of the roll.
-    const tilt = side * (.16 + (move === 'bank' ? .46 * seg(p, 0, .21) : 0));
+    const tilt = side * ((arc.burst ? .42 : .16) + (move === 'bank' ? .46 * seg(p, 0, .21) : 0));
     const roll = (move === 'roll' ? -side * fraction * TAU : 0) - (tilt + clamp(s.turn * .13, -.4, .4)) * stretch;
     bank.setFromAxisAngle(X, -.68 * inclination * stretch)
       .multiply(turn.setFromAxisAngle(Z, roll)).multiply(turn.setFromAxisAngle(X, pitch));

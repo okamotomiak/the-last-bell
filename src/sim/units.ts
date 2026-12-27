@@ -11,6 +11,7 @@ import { add, arr, axisQ, clamp, dist, hash, len, mul, qa, qmul, qo, sub, v, wra
 import { HEADROOM, CELL, RADII, SCALE, STEP, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
 import { SHIELDS } from './shields.ts';
+import { frontKick } from './melee.ts';
 import type { Blow, Body, Simulation } from './sim.ts';
 import type { Q4 } from './model.ts';
 import { War, prey, raiderBrain, raiderInit } from './raiders.ts';
@@ -609,6 +610,7 @@ export class Units {
       rb.setTranslation({ x: p.x, y: f.p[1] * (1 - s) + (g + u.hh + u.r + 0.02) * s, z: p.z }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
       if (k >= 1) { rb.lockRotations(true, true); u.b.col.setFriction(0); u.b.col.setCollisionGroups(SOLID); if (u.side === 'home' && this.list.some(o => o !== u && o.side === 'home' && !o.b.gone && able(o) && Math.abs(o.y - p.y) < 1 && Math.hypot(o.x - p.x, o.z - p.z) < u.r + o.r)) { u.mem.thin = S.tick + 42; u.b.col.setCollisionGroups(THIN); } u.next = S.tick; u.plannedAt = -1; u.ok = false; u.pose = 0; S.emit('recover', u.id, `${label(u.id)} got back up`, arr(p));
         if (u.wadingBack) u.wadingBack.start = S.tick;
+        u.mem.kickSafe = S.tick + 2 * HZ; // time to find their feet before anyone can kick them down again
         if (u.resolve?.routed) this.retreat(u);
         else { this.note(u, u.side === 'home' ? 'guard' : 'seek', 'Back on their feet'); this.waver(u); }
       }
@@ -851,6 +853,7 @@ export class Units {
     if (k === 0) {
       if (this.hesitates(u, effect.hesitate)) return;
       u.mem.swing = t;
+      if (u.mem.bootTarget) u.mem.bootTarget = null;
     } else if (was !== every) {
       // Preserve the side of contact when a wound or morale changes the pace.
       // A faster recovery must not wrap straight into the next wind-up.
@@ -861,7 +864,11 @@ export class Units {
     u.mem.swung = t; u.mem.every = every;
     u.pose = pose; u.poseT = k / every;
     const contact = k === Math.round(every * .55);
-    if (!foe || (!contact && k !== 0)) { if (contact) hit(); return; }
+    if (!contact && k !== 0) return;
+
+    const canKick = pose === ANIM.strike && !bear && (u.type === 'knight' || u.type === 'orc');
+    if (canKick && frontKick(this, u, foe, contact)) return;
+    if (!foe) { if (contact) hit(); return; }
 
     // Use the existing combat roll, including misses and the fourth shove.
     // Record the actual opponent even in a crowd or after a change of target.
@@ -873,6 +880,10 @@ export class Units {
     if (contact) hit();
     const result = !contact ? 'windup' : hp > foe.hp ? 'hit' : !facing ? 'evade' :
       block ? 'block' : parry ? 'parry' : 'evade';
+    if (canKick && contact) {
+      u.mem.turnedBy = result === 'block' || result === 'parry' ? foe.id : null;
+      u.mem.turnedAt = t;
+    }
     this.sim.exchange({ tick: t, from: u.b.slot, to: foe.b.slot, bash, result,...(bear?{bear}:{}),...(bear && contact && this.bears.held(foe) && hp>foe.hp?{start:t}:{}),
       pos: [(u.x + foe.x) / 2, (u.y + foe.y) / 2 + (bash ? .24 : .4), (u.z + foe.z) / 2] });
   }
@@ -1147,11 +1158,11 @@ export class Units {
     rb.applyImpulse({ x: v[0] / side * add * u.mass, y: 0.35 * add * u.mass, z: v[2] / side * add * u.mass }, true); u.mem.flung = 1;
   }
   /** Shoves someone back: guards at a gap, raiders at a guard. */
-  push(u: Person, dir: V3, speed: number, by: string) { if (!able(u)) return;
+  push(u: Person, dir: V3, speed: number, by: string, action: 'Shoved' | 'Kicked' = 'Shoved') { if (!able(u)) return;
     // A guard's shove carries the same momentum into a heavier opponent.
     if (tall(u) || u.type === 'zombear') speed *= 112 / u.mass;
     if (this.duels.busy(u) || this.packs.busy(u) || this.skies.busy(u)) return; // two bears locked together do not feel a shove
-    const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `Shoved by ${label(by)}`, by); }
+    const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `${action} by ${label(by)}`, by); }
   private tryRise(u: Person) {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (u.type === 'zombear' && u.mem.wet) { if (S.tick - u.since > 40) { u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Finding its legs in the water'); } return; }
     if (S.tick < Number(u.mem.stunned ?? 0)) return this.note(u, 'fallen', 'Stunned');

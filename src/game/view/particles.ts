@@ -24,6 +24,7 @@ import { waterline } from '../coast.ts';
 import { MOAT, inRect, isBuilding } from '../../sim/model.ts';
 import { spinPhase } from './vanguardRig.ts';
 import { BITE_AFTER, hooks } from './cables.ts';
+import type { Punctures } from './barbs.ts';
 import { axeBite, rideOf } from './riding.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { FUSE } from '../../sim/fuse.ts';
@@ -614,7 +615,7 @@ export class Particles {
     }
   }
   /** A pair of small spurts back along the lines. The hooks track their target until contact, the drops fall freely afterwards. */
-  private punctures(r: Recording, tick: number) {
+  private punctures(r: Recording, tick: number, contacts?: Punctures) {
     const ix = indexOf(r), shots = ix.barbs, fired = tick - BITE_AFTER;
     for (let i = since(shots, fired - 1.5 * HZ); i < shots.length && shots[i].tick + BITE_AFTER <= tick; i++) {
       const shot = shots[i], hit = shot.tick + BITE_AFTER, target = r.bodies[ix.slot.get(shot.other!) ?? -1], dwarf = r.bodies[ix.slot.get(shot.id) ?? -1];
@@ -622,6 +623,13 @@ export class Particles {
         || (ix.down.get(target.id) ?? Infinity) <= hit || (ix.down.get(dwarf.id) ?? Infinity) <= hit) continue;
       if (!hooks(r, shot.id, hit, this.v, this.d, shot) || !pose(r, dwarf.slot, hit, frameAt(r, hit), this.buf)) continue;
       const s = (tick - hit) / HZ;
+      // Start exactly on the painted holes. The older, airborne drops
+      // separate from the moving actor and follow the recorded trajectory.
+      const bites = contacts?.get(shot);
+      if (bites && s < .35) {
+        const w = 1 - s / .35;
+        this.v.lerp(bites[0].at, w); this.d.lerp(bites[1].at, w);
+      }
       for (const [j, hook] of [this.v, this.d].entries()) {
         const p = hook.toArray(), key = shot.tick * 31 + dwarf.slot + 97 * j;
         BV.fromArray(this.buf).sub(hook).normalize().multiplyScalar(1.65);
@@ -632,8 +640,8 @@ export class Particles {
     }
   }
   /** Blood on the ground first, then what is still in the air. Drips follow whoever is hurt, a pool grows under whoever falls. */
-  private blood(r: Recording, tick: number) {
-    this.punctures(r, tick); this.spurts(r, tick); this.losses(r, tick);
+  private blood(r: Recording, tick: number, contacts?: Punctures) {
+    this.punctures(r, tick, contacts); this.spurts(r, tick); this.losses(r, tick);
     const ix = indexOf(r), fi = frameAt(r, tick);
     const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number, large = false) => {
       radius *= .78 + .32 * seed;
@@ -832,14 +840,14 @@ export class Particles {
       }
     }
   }
-  play(r: Recording, tick: number, ghost = 0) {
+  play(r: Recording, tick: number, ghost = 0, contacts?: Punctures) {
     this.level = waterline(r.scenario);
     crumbles(r, tick, (p, s, k, what) => what === 'smoke' ? this.dust(p, s, k, 3, cSMOKE, .3, .42, .42, 1.5, 1.7) : this.dust(p, s, k, 2, cDUST, .32, .22, .4, .25, .8));
     if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 20 * by, cEARTH, 2.1 * by, .032, vx, 1, vz); this.dust(p, s, k + 3, 7 * by, cDUST, .6, .55, .62 * by, .55, .9); });
     this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'vanguard' || b?.type === 'demolitionist') this.steams(r, b, tick); else if (b?.type === 'barrel') this.lit(b, r, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
-    if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);
+    if (this.gore) this.blood(r, tick, contacts); i = since(ix.loud, tick - 160);
     for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; if (e.type === 'split' || e.type === 'fracture') blowWay(r, ix, e, this.way); this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); if (e.type === 'splash' && e.power === SWIM.leave && e.id.startsWith('zombear')) this.runoff(r, e.id, e.tick, tick); }
     // about to give way: grit runs out of the joint before it goes
     if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {

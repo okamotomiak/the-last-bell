@@ -11,8 +11,9 @@ import { footing } from './air.ts';
 import { LIMBS, lost, type Limb } from './wounds.ts';
 import { heart, lies, vast } from './golem.ts';
 import { G, approach, highGrip, hookOf, haul, kick, launch, loose, plan, roomy, skid, skids, speed, tied, wind, type Flight } from './flight.ts';
-import { land, unseen } from './irregulars.ts';
+import { land, under, unseen } from './irregulars.ts';
 import { travel, travels } from './travel.ts';
+import { afterLaunch, lostPerch, refuge, retreatReserve, watch } from './watch.ts';
 import { bare, chop, GOES, grabbed, latch, nape, NECK, ROUND, striking, throws, unlatch } from './neck.ts';
 import { brawl, clearOf, climbs, GRIP, HOOK, leaves, manned, OVER as RAIL, seize, sideOf, spot } from './boarding.ts';
 import { able, type Person, type Units } from './units.ts';
@@ -35,8 +36,8 @@ const BRINK = .55, LAST = 4.2, HITS = 13, OVER = 34, BOOTS = 14, ROUNDS = 3.2, U
 
 const HUGE: ReadonlySet<string> = new Set(['troll', 'siegeGiant', 'golem', 'dornak', 'zombear', 'wyvern']);
 export const isHuge = (o: { type?: string }) => !!o.type && HUGE.has(o.type);
-const strikeDistance = (us: Units, u: Person, o: Person) =>
-  Math.hypot(o.x - u.x, us.feet(o) + (o.hh + o.r) * 1.96 - u.y, o.z - u.z);
+export const strikeDistance = (us: Units, u: Person, o: Person, from?: V3) =>
+  Math.hypot(o.x - (from?.[0] ?? u.x), us.feet(o) + (o.hh + o.r) * 1.96 - (from?.[1] ?? u.y), o.z - (from?.[2] ?? u.z));
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 export const middle = (u: Person) => u.hh + u.r + .02;
 const turned = (u: Person) => u.b.rb.setRotation(qo(yawQ(u.yaw)), true);
@@ -86,9 +87,9 @@ function prey(us: Units, u: Person): Person | null {
 const falls = (from: V3, to: V3) => { const h = from[1] - to[1], up = KICK.up; return (up + Math.sqrt(Math.max(0, up * up + 2 * G * h))) / G; };
 /** Somewhere to come down after it: clear of its reach, away from the others and rather behind it. */
 function clearing(us: Units, u: Person, from: V3, o: Person | undefined): V3 | null {
-  let best = Infinity, out: V3 | null = null; const back = u.side === 'home' ? u.home : [Number(u.mem.ax), 0, Number(u.mem.az)];
+  let best = Infinity, out: V3 | null = null; const perch = refuge(u), back = u.side === 'home' ? perch ?? u.home : [Number(u.mem.ax), 0, Number(u.mem.az)];
   for (const r of [3.4, 4.4, 2.6]) for (let k = 0; k < 12; k++) {
-    const a = k * Math.PI / 6 + u.seed % 7, x = from[0] + Math.sin(a) * r, z = from[2] + Math.cos(a) * r; let s = Math.abs(r - 3.4) * .6 + Math.hypot(x - back[0], z - back[2]) * .16;
+    const a = k * Math.PI / 6 + u.seed % 7, x = from[0] + Math.sin(a) * r, z = from[2] + Math.cos(a) * r; let s = Math.abs(r - 3.4) * .6 + Math.hypot(x - back[0], z - back[2]) * (perch ? .55 : .16);
     if (o) { const d = Math.hypot(x - o.x, z - o.z); if (d < o.r + 1.5) continue; s += Math.max(0, 4 - d) * 1.5 + (1 + Math.cos(wrap(Math.atan2(x - o.x, z - o.z) - o.yaw))) * 1.1; }
     for (const f of us.list) if (f.side !== u.side && f !== o && able(f) && !f.mem.ride) s += Math.max(0, 3.2 - Math.hypot(f.x - x, f.z - z)) * (isHuge(f) ? 2 : 1);
     if (s >= best) continue; const h = footing(us, u, x, z, from[1] + 1, .45); if (h === null || from[1] - h > 7) continue; const p: V3 = [x, h + middle(u), z]; if (Math.hypot(x - from[0], z - from[2]) > falls(from, p) * KICK.out || !us.sim.shots.sees(from, p)) continue; best = s; out = p;
@@ -118,6 +119,17 @@ function smash(us: Units, u: Person, o: Person) {
 
 /** Clear of the edge he leaves with his heels as well, or he would come down on it again. */
 const over = (us: Units, u: Person) => (way: V3[]) => way.every((p, k) => { if (!k || k === way.length - 1) return true; const o = way[k - 1], L = Math.hypot(p[0] - o[0], p[2] - o[2]) || 1, back = u.r + .05; return [0, back].every(r => { const h = us.sim.floor(p[0] - (p[0] - o[0]) / L * r, p[2] - (p[2] - o[2]) / L * r, p[1]); return p[1] - middle(u) > h - .02; }); }) && roomy(us, u)(way);
+/** There is no wall to plant his feet against under an open deck. Catch
+ * it within arm's reach and slow enough to turn the corner. A low, fast
+ * approach could carry him straight through the underside of the boards. */
+function catchRim(us: Units, u: Person, a: V3, hook: V3, x: number, z: number) {
+  const free = roomy(us, u);
+  for (const below of [.15, .48]) {
+    const f = plan(a, [x, hook[1] - below, z], hook, { fast: 6, take: [26, 92], fine: true, free });
+    if (f && f.end[1] > -1) return f;
+  }
+  return null;
+}
 /** Up to somewhere the stairs do not go, over to it, or back down. False when no cable gets him there. The hooks go into the edge up there, or into the edge he leaves. */
 export function hop(us: Units, u: Person, to: V3): boolean {
   const S = us.sim, a = us.at(u), m = u.mem, h = footing(us, u, to[0], to[2], to[1] + 1.2, .2, .7), d = Math.hypot(to[0] - a[0], to[2] - a[2]); if (h === null || Math.abs(h - to[1]) > .5 || d < .5) return false;
@@ -126,12 +138,24 @@ export function hop(us: Units, u: Person, to: V3): boolean {
   // its foot. The rest of the journey will be planned once he lands.
   if (rise >= -.6 && (d > CABLE.hop || !canPull(us, u, Math.hypot(d, rise)))) return false;
   if (rise > .9) { // the edge on this side of it, the wall below that, and a clear way to its foot
+    m.rim = null;
     let k = d; while (k > .2 && Math.abs(S.floor(...at(k - .1), h + .5) - h) < .35) k -= .1; const deck = k, solid = (q: number) => { const [x, z] = at(q); return !S.shots.sees([x, h + .3, z], [x, h - .45, z]); }; while (k > .2 && solid(k - .05)) k -= .05; /* beams and boards stick out past where one can stand, and he must not come up under them */ const [ex, ez] = at(k), [x, z] = at(k - u.r - .12), foot = S.floor(x, z, h - .4) + middle(u); if (k < u.r || !S.shots.sees([x, foot, z], [x, h + .3, z]) || !S.shots.sees([x, h + middle(u), z], [ex + X * .5, h + middle(u), ez + Z * .5])) return false;
     if (d > 2.5 && !S.shots.sees(a, [x, Math.max(foot, a[1]), z])) return false; m.up = 1; [m.ex, m.ey, m.ez] = hook = [ex, h + .05, ez];
-    // nothing below the edge to set his boots against: he starts from right under it and goes straight up along the cable that hangs over it, or he would swing in below the boards
-    if ([.35, .6].some(part => { const y = foot + (h - foot) * part; return S.shots.sees([x, y, z], [ex + X * .3, y, ez + Z * .3]); })) {
-      const off = Math.hypot(x - a[0], z - a[2]); if (off > .3) { const e: V3 = [x, a[1], z]; if (Math.abs(foot - a[1]) > .3 || !roomy(us, u)([a, e])) return false; m.bx = x; m.bz = z; m.most = 2 + off; [m.wx, m.wy, m.wz] = to; begin(us, u, 'brink'); m.job = 'own'; us.go(u, null); us.note(u, 'return', 'Going to the foot of it'); return true; }
-      hook = [ex - X * (u.r + .08), h + .05, ez - Z * (u.r + .08)];
+    // An open deck has no wall to catch him below the lip. On retreat,
+    // try catching the rim in flight before walking through the melee.
+    // Looking squarely at a supporting post can make the open space
+    // underneath a timber deck look like a continuous wall.
+    const planks = refuge(u) && under(us, to[0], h + .4, to[2], .6)?.b?.kind === 'board';
+    if (planks || [.35, .6].some(part => { const y = foot + (h - foot) * part; return S.shots.sees([x, y, z], [ex + X * .3, y, ez + Z * .3]); })) {
+      const off = Math.hypot(x - a[0], z - a[2]);
+      if (off <= .3) hook = [ex - X * (u.r + .08), h + .05, ez - Z * (u.r + .08)];
+      else if (refuge(u) && off >= 1.7 && off <= 3.1 && S.shots.sees(a, hook) && catchRim(us, u, a, hook, x, z)) m.rim = 1;
+      else {
+        const short = refuge(u) && off > 3.1 ? 2 : 0;
+        const e: V3 = [x - X * short, a[1], z - Z * short]; if (Math.abs(foot - a[1]) > .3 || !roomy(us, u)([a, e])) return false;
+        m.bx = e[0]; m.bz = e[2]; m.most = 2 + off; [m.wx, m.wy, m.wz] = to;
+        begin(us, u, 'brink'); m.job = 'own'; us.go(u, null); us.note(u, 'return', 'Going to the foot of it'); return true;
+      }
     } [m.fx, m.fz] = [x, z]; { const on = deck - k + clamp(d - deck, .15, .5); [m.ox, m.oy, m.oz] = [ex + X * on, h + middle(u), ez + Z * on]; }
   } else {
     const c: V3 = [to[0], h + middle(u), to[2]], flat: V3 = [to[0], h + .1, to[2]];
@@ -178,6 +202,15 @@ export function vanguard(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem;
   if (m.step && Number(m.seen) < t - 1) { if (m.step === 'brink') u.seat = null; if (m.ride === 'air') land(us, u); begin(us, u, null); m.retryCable = t + HZ / 2; } m.seen = t; // knocked down or carried off in the middle of it
   const k = t - Number(m.from ?? t), o = m.at ? us.find(m.at as string) : undefined, there = !!o && able(o) && !o.mem.ride;
+  if (!m.at && (m.step === 'brink' || m.up === 1 && (m.step === 'aim' || m.step === 'bound' || m.step === 'slide' || m.step === 'wall' || m.step === 'edge'))
+      && (k % 6 === 0 || k === REELS.aim) && lostPerch(us, u)) {
+    if (m.step === 'brink' || m.step === 'aim') m.cancelAim = 1;
+    else {
+      loose(us, u); S.emit('unhook', u.id, '', us.at(u)); land(us, u);
+      m.high = us.feet(u); m.drop = t; begin(us, u, null); m.retryCable = t + HZ / 2;
+      return true;
+    }
+  }
   if (m.cancelAim) {
     m.cancelAim = null;
     if (m.step === 'aim' || m.step === 'brink') {
@@ -190,13 +223,14 @@ export function vanguard(us: Units, u: Person): boolean {
     // Its drawn shoulders stoop below the physical hold. Check both while it moves.
     const hit: V3 = o && m.latch !== 'deck' ? [at[0], at[1] - (o.hh + o.r) * .24, at[2]] : at;
     const metres = o ? strikeDistance(us, u, o) : Number(m.trip);
-    if (!canPull(us, u, metres) || (m.at && (!o || !there || far(o, u) > CABLE.reach + 2 || !approach(us, u, o, hit) || !S.shots.sees(us.at(u), at)))) {
+    if (!canPull(us, u, metres, o ? retreatReserve(us, u, o) : 0) || (m.at && (!o || !there || far(o, u) > CABLE.reach + 2 || !approach(us, u, o, hit) || !S.shots.sees(us.at(u), at)))) {
       if (k > Math.round(REELS.aim * HIT)) S.emit('unhook', u.id, '', us.at(u));
       m.at = m.latch = null; m.job = ''; u.face = null; begin(us, u, null); m.retryCable = t + HZ / 2; return false;
     }
     if (k === Math.round(REELS.aim * HIT)) S.emit('cable', u.id, `${label(u.id)} fired his steam cables`, hit, o ? { other: o.id } : {});
     if (k < REELS.aim) return true;
     if (off(us, u, o, at)) {
+      if (o) afterLaunch(u);
       const action = o ? 'attack' : Number(m.up) > 0 ? 'climb' : Number(m.gy) < u.y - .6 ? 'drop' : 'travel';
       const dive = action === 'drop' && u.y - Number(m.gy) > 3;
       spendSteam(us, u, metres, action, dive ? {
@@ -313,10 +347,25 @@ function off(us: Units, u: Person, o: Person | undefined, at: V3 | null): boolea
   const m = u.mem, a = us.at(u), free = open(us, u.id, ...(o ? [o.id] : [])), go = (f: Flight, step: string) => { if (at || !tied(u)) launch(us, u, f, at ?? (o ? hold(us, u, o) : [+m.hx!, +m.hy!, +m.hz!]), o?.b); else kick(us, u, f); m.job = 'own'; begin(us, u, step); return true; }, run: V3 = at ? [0, 0, 0] : [u.vx, 0, u.vz], hook = at ?? hookOf(u) ?? (o ? hold(us, u, o) : [+m.hx!, +m.hy!, +m.hz!] as V3);
   if (o) {
     if (m.latch === 'deck') return up(us, u, o, a, at, hook, run, free, go);
-    const c = m.latch ? grip(us, u, o) : contact(us, u, o, a), d = Math.hypot(c[0] - a[0], c[2] - a[2]); if (d < LAST + .4) { const f = plan(a, c, hook, { fast: HITS, run, take: [26, 66], fine: true, goes: [o.vx, 0, o.vz], free }); if (f) { [m.ax, m.ay, m.az] = a; [m.gx, m.gy, m.gz] = c; return go(f, 'fly'); } } if (!at && speed(u) > .4) return false;
+    const c = m.latch ? grip(us, u, o) : contact(us, u, o, a), d = Math.hypot(c[0] - a[0], c[2] - a[2]);
+    // From above he can dive straight onto a shoulder. A ground-level
+    // approach would try to skid to a stop in midair beyond his own deck.
+    const dive = at && a[1] > c[1] + .6;
+    if (d < (dive ? CABLE.reach : LAST + .4)) {
+      const f = plan(a, c, hook, { fast: HITS, run, take: [26, dive ? 92 : 66], fine: true, goes: [o.vx, 0, o.vz],
+        free: dive ? way => free(way) && way.every((p, i) => !i || p[1] - middle(u) > us.sim.floor(p[0], p[2], p[1]) - .08) : free });
+      if (f) { [m.ax, m.ay, m.az] = a; [m.gx, m.gy, m.gz] = c; return go(f, 'fly'); }
+    }
+    if (!at && speed(u) > .4) return false;
     const fx = c[0] + o.vx * 1.2 - a[0], fz = c[2] + o.vz * 1.2 - a[2], D = Math.hypot(fx, fz) || 1, X = fx / D, Z = fz / D; /* where it will be by the time he has stopped */ for (const short of [2.8, 2.2, 3.4, 5.5]) { const way = D - short; if (way < (at ? .6 : 2) || way > 9.5) continue; const f = skids(us, u, a, [a[0] + X * way, a[2] + Z * way], hook, 1); if (f) { m.gx = a[0] + X * way; m.gz = a[2] + Z * way; return go(f.f, 'bound'); } } return false;
   }
   if (Number(m.up) > 0) {
+    if (at && m.rim) {
+      const f = catchRim(us, u, a, hook, +m.fx!, +m.fz!);
+      if (!f) return false;
+      m.gx = m.fx; m.gz = m.fz;
+      return go(f, 'bound');
+    }
     const d = Math.hypot(+m.fx! - a[0], +m.fz! - a[2]); if (d < 1.7) return go({ v: [u.vx, 1.6, u.vz], pull: 1, on: 0, take: 9, end: [0, 0, 0] }, 'wall'); if (!at && speed(u) > .4) return false; const X = (+m.fx! - a[0]) / d, Z = (+m.fz! - a[2]) / d;
     // Catch as high on the face as the line will allow. When the top is
     // out of reach, aim partway up it before considering a skid at its foot.
@@ -359,18 +408,20 @@ function idle(us: Units, u: Person): boolean {
     else if (!us.foe(u, 1.6)) { m.job = 'own'; us.note(u, 'return', 'Getting within reach of the cables'); if ((t + u.i) % 6 === 0) { if (!u.goal) us.go(u, { x: +m.nx, z: +m.nz!, r: .4, why: 'Getting within reach' }, {}); if (ready) travels(us, u); } return true; }
   }
   if ((t + u.i) % 6 === 0 || m.job === 'clear') {
+    const to = ready ? stranded(us, u) : null;
+    const f = ready && hunts && m.hopx == null && (!m.march || m.fight) ? prey(us, u) : null;
+    if (watch(us, u, f, ready)) return true;
     if (ready) {
-      const to = stranded(us, u), f = m.hopx != null || !hunts ? null : prey(us, u);
       // one after the other, not both into the same place at once
       if (f && us.list.some(o => o !== u && o.type === 'vanguard' && o.mem.at === f.id && (o.mem.step === 'aim' || o.mem.step === 'fly' && t - Number(o.mem.from) < 20))) return false;
-      if (f) { m.at = f.id; m.side = f.type === 'dornak' ? sideOf(us, u, f) : null; m.latch = f.hp > WRECK.harm && manned(us, u, f) ? 'deck' : goes(us, u, f) ? 1 : null; aim(us, u, weakness(us, f), `Taking aim at ${us.name(f)}`); return true; }
+      if (f && canPull(us, u, strikeDistance(us, u, f), retreatReserve(us, u, f))) { m.at = f.id; m.side = f.type === 'dornak' ? sideOf(us, u, f) : null; m.latch = f.hp > WRECK.harm && manned(us, u, f) ? 'deck' : goes(us, u, f) ? 1 : null; aim(us, u, weakness(us, f), `Taking aim at ${us.name(f)}`); return true; }
       if (to) {
         const d = Math.hypot(u.x - to[0], u.z - to[2]);
         if (us.feet(u) - to[1] <= .6 && d <= CABLE.hop && !canPull(us, u, Math.hypot(d, us.feet(u) - to[1]))) {
           us.note(u, 'return', 'Building steam for the climb'); return true;
         }
         if (hop(us, u, to)) return true; if (m.hopx != null && nearer(us, u, to)) return true; m.retryCable = t + HZ; if (m.hopx != null && (m.tries = Number(m.tries ?? 0) + 1) > 4) { m.hopx = null; u.home = [u.x, us.feet(u), u.z]; S.emit('noway', u.id, 'The cables do not reach there', to); } }
-      else if (travels(us, u)) return true;
+      else if (!refuge(u) && travels(us, u)) return true;
     }
     const leaving = us.list.some(o => passing(o) && far(o, u) < PASSES); // on its way home it walks over whoever is in the way
     const short = hunts && !canPull(us, u, WAIT + 1);
