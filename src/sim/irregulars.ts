@@ -14,7 +14,7 @@ import { armed, bears, CLUBS, crowd, grabs, letGo, pole, seek, shows, SMASH, SWE
 import { able, type Person, type Units } from './units.ts';
 import { vanguard } from './vanguard.ts';
 import { demolition, demolitionBefore } from './demolition.ts';
-import { chargesBefore } from './fuse.ts';
+import { chargesBefore, crack } from './fuse.ts';
 import { CELL, HEADROOM, STEP } from './nav.ts';
 
 /** What the recording shows them doing. The codes are free ones that mean something else on other people. */
@@ -23,7 +23,7 @@ export const DOES = { crawl: ANIM.wall, cast: ANIM.roof, rope: ANIM.work, knife:
 export const TAKES = { cast: 84, knife: 66, alight: 48, fuse: 60, lift: 130, hurl: 76, ring: 170, cut: 50 } as const;
 /** The goblin throws itself at them for the last half second of its fuse. */
 export const LEAPS = 30;
-const HIT = .55, KNIVES = 3, BLAST = 2.7, /** how far a keg reaches what is built, its push on a square metre of face right beside it, and the wear it leaves */ BREACH = 3, PUSH = 17000, /** the fastest it throws anything, m/s */ FLING = 13, KEG = { stone: .42, wood: .85, gate: 1.7 }, SPOT = 1.05, CLIMB = 1.05;
+const HIT = .55, KNIVES = 3, BLAST = 2.7, /** how far a keg reaches what is built, its push on a square metre of face right beside it, and the wear it leaves */ BREACH = 3, PUSH = 17000, /** the fastest it throws anything, m/s */ FLING = 13, KEG = { stone: .42, wood: .85, gate: 1.7 }, /** what it brings to a ready-made castle's own masonry, where a dwarf's barrel brings 2000 */ MASONRY = 800, SPOT = 1.05, CLIMB = 1.05;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 const step = (us: Units, u: Person, s: string) => { u.mem.step = s; u.mem.from = us.sim.tick; };
@@ -266,7 +266,7 @@ export function rush(us: Units, u: Person): boolean {
     if (k < TAKES.fuse) return true;
     m.blown = 1; m.step = null; const p: V3 = [u.x, us.feet(u) + .6, u.z]; S.emit('blast', u.id, `${label(u.id)} blew up`, p, { power: 1 });
     for (const o of [...us.list]) { if (o === u || o.b.gone || o.state === 'down' || o.mem.hidden) continue; const d = Math.hypot(o.x - p[0], (o.y - p[1]) * .7, o.z - p[2]); if (d > BLAST || !S.shots.sees(p, [o.x, o.y, o.z])) continue; const n = 1 - d / BLAST; if (o.type !== 'powderGoblin' || o.side !== u.side) us.hurt(o, n > .45 ? 2 : 1, u.id, 'Caught in the blast', 'blow', undefined, [o.x - p[0], 0, o.z - p[2]]); if (o.hp > 0) { us.push(o, [o.x - p[0], 0, o.z - p[2]], 2 + 2.6 * n, u.id); if (n > .3) us.topple(o, 'Blown off their feet', u.id); } }
-    burst(S, p, u.id);
+    burst(S, p, u.id); crack(S, p, u.id, MASONRY, BREACH);
     us.hurt(u, 99, u.id, 'Blown up by its own keg', 'burn'); return true;
   }
   const reach = u.side === 'home' ? 9 : 40, crowd = (o: Person) => us.list.filter(k => k.side !== u.side && able(k) && !k.mem.ride && far(k, o) < 2).length;
