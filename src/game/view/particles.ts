@@ -316,6 +316,12 @@ export class Particles {
         break;
       }
       case 'split':
+        if (e.how === 'fire') { // it burnt through and dropped: smoke, sparks and flakes of charcoal
+          this.dust(p, s, k, 8, cSMOKE, .6, .5, .4, 1.1, 1.8); this.sparks(p, s, k, this.reduced ? 5 : 20, cGLOW, 2.2, 1.1, 3); this.chips(p, s, k, (treatment(4) ? 8 : 4) * w, cSMOKE, 1.6, .045); break;
+        }
+        if (e.how === 'axe') { // clean chips, hardly any dust
+          this.dust(p, s, k, 5, cDUST, .4, .35, .3, .3, .9); this.chips(p, s, k, (treatment(4) ? 16 : 7) * w, cWOOD, 2.2, .06, way.x * .9, -.4, way.z * .9); break;
+        }
         this.dust(p, s, k, 12, cDUST, .8, .5, .42, .4, 1.1); this.dust([p[0] + way.x * gust, p[1], p[2] + way.z * gust], s, k + 3, 7, cDUST, .7, .6, .3, .4, 1.3);
         this.chips(p, s, k, (treatment(4) ? 12 : 6) * w, cWOOD, 2.6, .05, way.x * 1.8, -.4, way.z * 1.8);
         break;

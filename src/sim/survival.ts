@@ -16,6 +16,7 @@ import { fresh, readCareer, readHeld } from './veterans.ts';
 import type { Survey } from './sim.ts';
 import type { Call } from './saddle.ts';
 import { timeOf, type SimEvent } from './tune.ts';
+import { readEnds } from './tears.ts';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface SurvivalState {
@@ -541,7 +542,7 @@ function readRubble(list: Rubble[]): Rubble[] {
         !Array.isArray(r.q) || r.q.length !== 4 || !r.q.every(Number.isFinite) || Math.abs(Math.hypot(...r.q) - 1) > 0.001 ||
         !Array.isArray(r.cut) || r.cut.length !== 2 || !r.cut.every(x => typeof x === 'boolean') || !finite(r.wear, 1))
       throw new Error('Invalid rubble shape or position.');
-    return { ...(r.kind==='board' && (r.wreckPart==='bow' || r.wreckPart==='stave' || r.wreckPart==='wheel' || r.wreckPart==='deck' || bitOf(r.wreckPart)) && {wreckPart:r.wreckPart}), ...(r.custom === true && {custom:true as const}), ...(r.round === true && r.kind === 'stone' && {round:true as const}), ...(r.spikes && Number.isInteger(r.spikes) && r.spikes > 0 && r.spikes < 64 && {spikes:r.spikes}), id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], wear: r.wear };
+    return { ...(r.kind==='board' && (r.wreckPart==='bow' || r.wreckPart==='stave' || r.wreckPart==='wheel' || r.wreckPart==='deck' || bitOf(r.wreckPart)) && {wreckPart:r.wreckPart}), ...(r.custom === true && {custom:true as const}), ...(r.round === true && r.kind === 'stone' && {round:true as const}), ...(r.spikes && Number.isInteger(r.spikes) && r.spikes > 0 && r.spikes < 64 && {spikes:r.spikes}), id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], ...(readEnds(r.ends) && {ends:readEnds(r.ends)}), wear: r.wear };
   });
 }
 
