@@ -249,7 +249,18 @@ export function vanguard(us: Units, u: Person): boolean {
   }
   if (m.step === 'fly') {
     const n = Number(m.take), left = n - k, late = m.latch ? REELS.latch : Math.round(REELS.smash * HIT); m.job = 'own';
-    if (!o) { haul(us, u, k); face(u, ...(Number(m.up) < 0 ? [2 * u.x - +m.hx!, 2 * u.z - +m.hz!] as const : [+m.gx!, +m.gz!] as const), .14); turned(u); u.pose = REEL.fly; u.poseT = Math.min(.99, k / n); if (k > 8 && u.y <= S.floor(u.x, u.z, us.feet(u) + .3) + middle(u) + .03 || k > n + 2 * HZ) touchdown(us, u); return true; }
+    if (!o) {
+      haul(us, u, k);
+      if (Number(m.up) < 0) face(u, 2 * u.x - +m.hx!, 2 * u.z - +m.hz!, .14);
+      else face(u, +m.gx!, +m.gz!, .14);
+      turned(u); u.pose = REEL.fly;
+      // Cable braking can put him on the road before the planned flight ends.
+      // Unfold over the last two metres of a dive so his boots land first.
+      const landing = Number(m.up) < 0 && u.b.rb.linvel().y < 0 ? .99 - Math.max(0, u.y - +m.gy! - .22) * .13 : 0;
+      u.poseT = Math.min(.99, Math.max(k / n, landing));
+      if (k > 8 && u.y <= S.floor(u.x, u.z, us.feet(u) + .3) + middle(u) + .03 || k > n + 2 * HZ) touchdown(us, u);
+      return true;
+    }
     if (k < n) {
       const c = there ? m.latch === 'deck' ? rail(us, u, o) : m.latch ? grip(us, u, o) : contact(us, u, o, [+m.ax!, 0, +m.az!]) : undefined; haul(us, u, k, c, { moves: true }); const w = there ? m.latch ? [o.x, 0, o.z] : weakness(us, o) : [+m.gx!, 0, +m.gz!]; if (c) [m.gx, m.gy, m.gz] = c; face(u, w[0], w[2], .16); turned(u);
       if (left > late) { u.pose = REEL.fly; u.poseT = Math.min(.99, k / Math.max(1, n - late)); us.note(u, 'fight', `Leaping at ${us.name(o)}`); } else { u.pose = m.latch ? REEL.fly : REEL.smash; u.poseT = m.latch ? Math.min(.99, .5 + k / n * .4) : clamp((late - left) / REELS.smash, 0, .99); } return true;
@@ -336,6 +347,8 @@ function up(us: Units, u: Person, o: Person, a: V3, at: V3 | null, hook: V3, run
 function slides(us: Units, u: Person) { const m = u.mem; loose(us, u); land(us, u); m.latch = null; m.at = null; m.job = 'own'; begin(us, u, 'stand'); m.retryCable = us.sim.tick + HZ / 2; }
 function touchdown(us: Units, u: Person) {
   const m = u.mem; loose(us, u); if (m.step !== 'flip') land(us, u); m.job = 'own'; begin(us, u, 'alight'); u.pose = REEL.alight; u.poseT = 0;
+  // An old hold on the wall is behind him now. Keep facing down the road.
+  if (m.at == null) u.face = null;
   if (m.hopx != null && Math.abs(us.feet(u) - Number(m.hopy)) < .6 && Math.hypot(u.x - Number(m.hopx), u.z - Number(m.hopz)) < 1.5) { m.hopx = null; us.sim.emit('moved', u.id, `${label(u.id)} swung up to a new post`, us.at(u)); }
 }
 /** On his feet: the next jump, or out of the way until there is steam for it. */

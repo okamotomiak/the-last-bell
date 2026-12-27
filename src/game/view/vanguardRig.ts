@@ -88,7 +88,9 @@ export class VanguardRig extends Clips {
    * finishes in time to catch the next line without having to break the pose. */
   private aerobatics(s: State, arc: Swing, w: number) {
     const { side, linked, ticks, move } = arc;
-    const p = this.does.age / ticks, entry = linked ? 1 : seg(p, 0, .2);
+    const flight = this.does.age / ticks;
+    const p = this.does.pull?.action === 'drop' ? max(flight, this.does.now.p) : flight;
+    const entry = linked ? 1 : seg(p, 0, .2);
     const stretch = w * entry * (1 - seg(p, .71, .97));
     if (stretch <= 0) return;
     const fraction = spinPhase(p, linked), round = Math.sin(fraction * Math.PI);

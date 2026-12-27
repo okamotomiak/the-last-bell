@@ -184,3 +184,31 @@ test('the shipped rig flips feet over head, then rolls around its direction of f
   }
   assert.deepEqual(pose(upside), flipped);
 });
+
+test('a long rappel opens into a feet-first landing without swivelling back towards the discarded hook', async () => {
+  const bp = D('timber', []), id = 'vanguard-1';
+  bp.units = [{ id, kind: 'vanguard', x: 0, y: 6, z: 0, yaw: 0 }];
+  const r = battle(bp, yard([], {
+    march: true, yard: { x0: -12, x1: 12, z0: -10, z1: 36 },
+    terrain: [{ c: [0, 3, -1], h: [2, 3, 2] }],
+  }), 340, {}, sim => {
+    if (sim.tick === 100) sim.command({ type: 'move', ids: [id], x: 0, y: 0, z: 25 });
+  });
+  const start = r.events.find(e => e.steam?.action === 'drop');
+  assert.ok(start);
+  const d = await drawn(r, id);
+  let previous: Vector3 | undefined, landed = 0;
+  for (let tick = start.tick + 20; tick < 330; tick++) {
+    d.draw(tick);
+    const hips = d.joint('pelvis'), head = d.joint('head').sub(hips).normalize();
+    if (previous) assert.ok(head.angleTo(previous) < .35, 'the torso snaps at ' + tick);
+    previous = head;
+    if (hips.y < .84) {
+      assert.ok(head.y > .48, 'he dives into the ground');
+      landed++;
+    }
+    if (landed && d.joint('upperL').sub(d.joint('upperR')).x < 0) assert.fail('he turned back towards the wall');
+    if (landed >= 22) break;
+  }
+  assert.equal(landed, 22);
+});
