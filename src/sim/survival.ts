@@ -6,7 +6,7 @@ import { ENGINE_LIMIT, LAST_WAVE, MIXED_WAVE_LIMIT, RaidBudget, crewFor, arrives
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
 import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
-  type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather, GARRISON, rolls } from './model.ts';
+  habit, type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather, GARRISON, rolls } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
 import { blame, readIntel, learn, type Intel } from './scouting.ts';
@@ -171,7 +171,7 @@ export function deployment(types: Engine[], s: SurvivalState, rain = 0): EngineS
     const id = type + '-' + n; ids.add(id); const hot = far && throwsFire(b - 1 + s.wave, wood, s.army === 'zombies' ? 1 : rain);
     return { type, id, x, z: far ? camp + FAR : buildFront + (rolling ? 3 : 4.2), t: i * 1.5,
       crew: crewFor(type, false), hp: machineHP[type],
-      aim: type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : far ? 'high' : 'wall', ...(hot && { hot }) };
+      aim: habit(type), ...(hot && { hot }) };
   });
 }
 

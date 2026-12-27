@@ -2,7 +2,7 @@ import { spendShot } from './ammunition.ts';
 // Siege engines on both sides: their bodies, hands, harm and wreckage.
 // Aiming and throwing live in engine-throw.ts, rams and towers in engine-roll.ts.
 import { HOT } from './fire.ts';
-import { HANDS, boxObb, docks, rolls, groundUnder, isBow, label, type EngineSpec, type EngineType, type Q4, type V3 } from './model.ts';
+import { HANDS, habit, boxObb, docks, rolls, groundUnder, isBow, label, type EngineSpec, type EngineType, type Q4, type V3 } from './model.ts';
 import { ZUP, add, axisQ, dist, qmul, rot, sub, v, yawQ } from './math.ts';
 import { ENGINE, HZ, SEATS, SETTLE, tickOf, timeOf } from './tune.ts';
 import { able, type Person } from './units.ts';
@@ -72,7 +72,7 @@ export class Engines {
   private brought = 0;
   /** Another one for the raiders. They haul it in from the road, or it stands there already. */
   bring(type: EngineSpec['type'], x: number, z: number, haul: boolean, crew = HANDS[type], garrison?: number, hot?: true): Engine {
-    const S = this.sim, e = this.raise({ id: `${type}-${100 + ++this.brought}`, type, x, z: haul ? Math.max(z, Math.min(z + 15, S.s.yard.z1 + 28)) : z /* the ground ends at 32 */, yaw: 180, t: timeOf(S.tick), aim: type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : type === 'trebuchet' ? 'high' : 'wall', crew, garrison, hot });
+    const S = this.sim, e = this.raise({ id: `${type}-${100 + ++this.brought}`, type, x, z: haul ? Math.max(z, Math.min(z + 15, S.s.yard.z1 + 28)) : z /* the ground ends at 32 */, yaw: 180, t: timeOf(S.tick), aim: habit(type), crew, garrison, hot });
     if (haul) e.haul = z; return e;
   }
   private roll(e: Engine) { const S = this.sim, rb = e.b.rb, p = rb.translation(), q = rb.linvel(), z = p.z - 1.5 / HZ; if (z <= e.haul!) { e.haul = undefined; return; } rb.setTranslation({ x: p.x, y: p.y, z }, true); rb.setLinvel({ x: 0, y: Math.min(0, q.y), z: 0 }, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true); e.work = Math.min(e.work, 0.3); e.b.home = S.pos(e.b); }

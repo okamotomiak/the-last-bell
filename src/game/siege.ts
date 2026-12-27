@@ -10,7 +10,7 @@ import { clamp } from '../sim/math.ts';
 import { MACHINE_COST } from '../sim/armies.ts';
 import { FORTS } from '../sim/challenges/castles.ts';
 import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
-import { cost, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, type Fighter } from '../sim/model.ts';
+import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
@@ -90,7 +90,7 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
   const engines = x.engines.map((e, i): EngineSpec => {
     const row = ROW[e.type], at = [e.at, 0, -1, 1].find(k => !used.has(`${row}|${k}`)) ?? e.at; used.add(`${row}|${at}`);
     let n = 1; while (ids.has(`${e.type}-${n}`)) n++; ids.add(`${e.type}-${n}`);
-    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row], t: i * 1.5, crew: CREW[e.type], aim: e.type === 'ram' ? 'gate' : e.type === 'ballista' || e.type === 'volley' ? 'unit' : e.type === 'trebuchet' ? 'high' : 'wall' };
+    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row], t: i * 1.5, crew: CREW[e.type], aim: habit(e.type) };
   });
   const active = TROOPS.filter(t => x.people[t] > 0);
   const order = active.some(t => !original.includes(t)) ? active : original;

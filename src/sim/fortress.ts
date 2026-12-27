@@ -289,6 +289,10 @@ export class Fortress {
     return true;
   }
 
+  /** Battlements that still stand, on the side the raiders come from. */
+  merlons(): V3[] {
+    return this.sections.flatMap((b) => (b.boxes[0].c[2] > -4 ? (b.stones?.blocks.filter((o) => o.role === 'merlon' && !o.loose).map((o) => o.c) ?? []) : []));
+  }
   targets(from: V3, deep: boolean) {
     return this.sections
       .filter(
