@@ -6,6 +6,7 @@ import { ghosts, nudged, spotFor } from '../src/game/editing.ts';
 import { SPEC, cost, placementError, trapCapacity, unitError, waterOf, type Blueprint, type Group, type Piece, type RaiderType, type Scenario } from '../src/sim/model.ts';
 import { applyResult, newSurvival, parseSurvival, repair, repairCost, survivalScenario } from '../src/sim/survival.ts';
 import { BASE, PRICE, longScenario, newVillage } from '../src/sim/village.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { newRecording, waterAt } from '../src/game/recording.ts';
 
 const FULL = trapCapacity('moat'), build = { x0: -3.4, x1: 3.4, z0: -4.3, z1: 5 };
@@ -33,6 +34,11 @@ test('it needs level ground in the build area, runs up to the rock, and keeps ot
   assert.match(ok(section(2, 1, 0), [section(1, 0, 0)])!, /water here/); assert.match(ok({ id: 'post-1', kind: 'post', x: 0, y: 1.2, z: 0, yaw: 0 }, [section(1, 0, 0)])!, /moat/);
   assert.match(ok(section(1, 0, 0), [{ id: 'post-1', kind: 'post', x: 0, y: 1.2, z: 0, yaw: 0 }])!, /Overlaps/); assert.equal(ok({ id: 'bridge-1', kind: 'bridge', x: 0, y: 0.1, z: 0, yaw: 0 }, [section(1, 0, 0)]), null);
   assert.match(unitError({ id: 'mason-1', kind: 'mason', x: 0, y: 0, z: 0, yaw: 0 }, [section(1, 0, 0)], [], s)!, /moat/);
+});
+test('it ends at the cliff, and a plan that was saved with more keeps it', () => {
+  const s = SCENARIOS.sandbox, y = s.yard, z = s.build.z0 + 4, mid = (s.build.x0 + s.build.x1) / 2, xs = Array.from({ length: 15 }, (_, i) => mid + (i - 7) * 2), fits = xs.filter(x => !placementError(section(1, x, z), [], s));
+  assert.ok(fits[0] - 1 <= y.x0 + 0.35 && fits.at(-1)! + 1 >= y.x1 - 0.35, 'no gap at the sides'); assert.ok(xs.length > fits.length);
+  const far = section(1, y.x1 + 1.5, z); assert.match(placementError(far, [], s)!, /foot of the cliff/); assert.equal(placementError(far, [], s, [], 'load'), null);
 });
 test('those who carry no brushwood stay on the far side, and nobody walks in', () => {
   const r = run(design(across()), field(come(['bowman', 3], ['shield', 2]), { duration: 25 })); assert.equal(r.result!.won, true); assert.equal(wet(r), 0); assert.equal(filled(r), 0);
