@@ -94,6 +94,28 @@ test('a ram waits at the bank until there is a way for it', () => {
   const r = run(design(across([1]), stones(3)), s, {}, sim => { const e = sim.body('ram-1'); if (e && !e.gone) { const z = sim.pos(e)[2]; near = Math.min(near, z); if (!open && sim.moats.wet().length < 5) open = z; } });
   assert.ok(filled(r) >= 1); assert.ok(open > 2.5, `stood at ${open}`); assert.ok(near < 1.5, `got to ${near}`); assert.ok(!r.sim.body('ram-1')!.gone);
 });
+/** A Dornak at a moat so many rows wide, watched every tick. */
+const wades = (rows: number, o: Partial<Scenario>, each: (sim: Simulation, beast: Simulation['units']['list'][number]) => void) => {
+  const s = field(come(['dornak', 1]), o), sim = new Simulation(RAPIER, design(across([-1, -3, 1].slice(0, rows))), s), log: string[] = [];
+  try { while (!sim.ended && sim.tick < s.duration * 60) { sim.step(); for (const e of sim.drain().events) if (e.type === 'splash') log.push(e.id); const u = sim.units.list.find(u => u.type === 'dornak'); if (u && !u.b.gone) each(sim, u); } } finally { sim.free(); }
+  return log;
+};
+const riding = (sim: Simulation, id: string) => sim.units.list.filter(u => u.mem.ride === id);
+for (const rows of [1, 3]) test(`a Dornak wades across ${rows} row${rows > 1 ? 's' : ''} with its riders dry and lets them down beyond`, () => {
+  let deep = 0, dry = Infinity, tipped = 0, knelt: number | undefined, wet = false;
+  const log = wades(rows, { duration: 60 }, (sim, u) => {
+    const feet = sim.units.feet(u); deep = Math.min(deep, feet); tipped = Math.max(tipped, Math.abs(Number(u.mem.tilt ?? 0)));
+    if (knelt === undefined && u.mem.wade) for (const r of riding(sim, u.id)) dry = Math.min(dry, sim.units.feet(r));
+    if (u.deed?.kind === 'kneel' && knelt === undefined) { knelt = u.z; wet = feet < -0.15; assert.equal(riding(sim, u.id).length, 3); }
+  });
+  assert.ok(deep < -0.4 && deep > -1.7, `${deep}`); assert.ok(dry > 0.5, `${dry}`); assert.ok(tipped > 0.1);
+  assert.ok(knelt !== undefined && knelt < (rows > 1 ? -3 : -1) && !wet, `knelt at ${knelt}`); assert.ok(log.length && log.every(id => id.startsWith('dornak')), log.join());
+});
+test('a Dornak killed in the water stays on the bottom, and nobody rides on', () => {
+  let at = 0, last = Infinity, aboard = 3;
+  wades(3, { duration: 50 }, (sim, u) => { if (!at && sim.units.feet(u) < -1.2) { at = sim.tick; sim.units.hurt(u, 9999, 'x', 'test', 'blow'); } if (at && sim.tick > at + 240) { last = sim.units.feet(u); aboard = riding(sim, u.id).length; } });
+  assert.ok(at); assert.ok(last === Infinity || last > -3 && last < 0, `${last}`); assert.ok(aboard === 0 || last === Infinity);
+});
 test('zombies walk in until the rest can walk over them', () => {
   const r = run(design(across()), field(come(['zombie', 16]))); assert.ok(wet(r) >= 6, `${wet(r)} went in`); assert.ok(wet(r) < 16); assert.equal(r.result!.won, false);
   const many = run(design(across([-1, -3])), field(come(['zombie', 60]))); assert.ok(filled(many) >= 1);

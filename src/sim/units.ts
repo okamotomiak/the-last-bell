@@ -7,7 +7,7 @@ import { BearDuels } from './bearDuel.ts';
 import { SkyDuels } from './skyDuel.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
 import { raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
-import { add, arr, clamp, dist, hash, len, mul, qa, qo, sub, v, wrap, yawQ } from './math.ts';
+import { add, arr, axisQ, clamp, dist, hash, len, mul, qa, qmul, qo, sub, v, wrap, yawQ } from './math.ts';
 import { HEADROOM, CELL, RADII, SCALE, STEP, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
 import { SHIELDS } from './shields.ts';
@@ -650,7 +650,7 @@ export class Units {
       let look = u.pi; for (let k = u.pi + 1; k <= Math.min(stopAt, u.pi + 14); k += 2) { if ((u.mem.wet || n.clear(here, u.path[k], u.size)) && (u.type !== 'zombear' || wide(this, here, u.path[k]))) look = k; else break; }
       const c = u.path[look], dx = n.x(c) - p.x, dz = n.z(c) - p.z, d = Math.hypot(dx, dz), last = look === u.path.length - 1, toBell = !u.goal && u.side === 'raid' && u.state !== 'retreat';
       const stop = last && (u.ok ? (toBell && db < (u.size === 3 ? 1.65 : 1.15)) || d < 0.2 : d < (toBell ? 2.6 : 0.3)); if (!stop && d > 0.02) { wx = dx / d; wz = dz / d; }
-      const nc = u.path[Math.min(u.pi + (vast(u) ? 2 : 1), stopAt)]; /* a golem's belly meets the next tread before its feet do */ const up = Math.max(n.height[u.path[u.pi]], n.height[nc]) - feet; hop = up > 0.06 && up < SCALE + 0.25 && !!(wx || wz);
+      const nc = u.path[Math.min(u.pi + (vast(u) ? 2 : 1), stopAt)]; /* a golem's belly meets the next tread before its feet do */ const up = Math.max(n.height[u.path[u.pi]], n.height[nc]) - feet; hop = up > 0.06 && up < SCALE + 0.25 && !!(wx || wz) && !u.mem.wade;
     }
     else if (here < 0) { // outside the yard there are no routes: straight back to their engine, or in by the open side the raiders come from
       const Y = n.yard, e = u.engine ? S.engines.find(u.engine) : undefined, k = e ? e.crew.indexOf(u.id) : -1, mid = clamp(p.x, Y.x0 + 0.8, Y.x1 - 0.8), q = e && k >= 0 ? S.engines.seat(e, k) : p.z > Y.z1 + 0.5 || Math.abs(mid - p.x) < 0.8 ? [mid, 0, clamp(p.z, Y.z0 + 0.6, Y.z1 - 0.6)] : [p.x, 0, Y.z1 + 1.5], d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d > 0.1) { wx = (q[0] - p.x) / d; wz = (q[2] - p.z) / d; }
@@ -700,7 +700,7 @@ export class Units {
       if (S.tick < Number(u.mem.unsteady ?? 0)) sp *= 0.8;
       u.mem.squeeze = crowd;
     }
-    const mountish = isMount(u.type); if (u.type === 'dornak') sp *= steer(u, wx, wz); else if (mountish && (wx || wz)) { sp *= rein(u, wx, wz); wx = Math.sin(u.yaw); wz = Math.cos(u.yaw); ax *= .4; az *= .4; } // only ever the way it faces
+    const mountish = isMount(u.type); if (u.type === 'dornak') sp *= steer(u, wx, wz) * (u.mem.wade ? .65 : 1); else if (mountish && (wx || wz)) { sp *= rein(u, wx, wz); wx = Math.sin(u.yaw); wz = Math.cos(u.yaw); ax *= .4; az *= .4; } // only ever the way it faces
     // Plant the paws and pivot before accelerating away from a defeated foe.
     // Walking backwards at full speed twists the hind legs through the turn.
     const fleeing = u.b.animal && u.state==='retreat' && (wx || wz);
@@ -709,13 +709,13 @@ export class Units {
       u.yaw += clamp(turn, -.085, .085);
       sp *= Math.max(0, Math.cos(turn));
     }
-    let gx = wx * sp + ax, gz = wz * sp + az; if ((S.moats.any || u.side === 'home' && S.s.moats /* a river takes the castle's own too */) && feet < 0.6 && u.mem.job !== 'wade') [gx, gz] = S.moats.shy(p.x, p.z, gx, gz);
+    let gx = wx * sp + ax, gz = wz * sp + az; if ((S.moats.any || u.side === 'home' && S.s.moats /* a river takes the castle's own too */) && feet < 0.6 && u.mem.job !== 'wade' && u.type !== 'dornak') [gx, gz] = S.moats.shy(p.x, p.z, gx, gz);
     let ix = (gx - lv.x) * u.mass * 0.35, iz = (gz - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (vast(u) ? 4 * u.mass : mountish ? 9 * u.mass : u.type === 'zombear' ? 3500 : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
     const facingPrey = (u.b.animal === 'bear' || u.type === 'zombear') && (u.state === 'fight' || S.tick < Number(u.mem.rest));
     const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || u.mem.hauls || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak' && !mountish) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
-    rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); tire(this, u, hs);
+    rb.setRotation(qo(u.type === 'dornak' && u.mem.tilt ? qmul(yawQ(u.yaw), axisQ([1, 0, 0], Number(u.mem.tilt))) : yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); tire(this, u, hs);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
     if (!vast(u) && S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < (u.limp < .5 ? .2 : 0.7)) { u.mem.thin = S.tick + (S.realm ? 42 : 180); u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }

@@ -252,6 +252,9 @@ export class Dornaks {
     }
     const { mesh, stamp } = item, o = this.pose(mesh as unknown as Body, b, a, floor, tick, seed, r, idx, ws), { rig } = o; mesh.visible = true;
     let burst = o.dead >= FALLS / HZ; rig.write(mesh, o.breath); planks(mesh, rig, burst, o.dead - FALLS / HZ); mesh.position.set(o.x, floor, o.z); mesh.quaternion.setFromAxisAngle(up, o.yaw); mesh.scale.setScalar(1);
+    // on the bank of a moat it stands tipped about its shoulders
+    const tilt = 2 * Math.atan2(Math.hypot(a[3], a[5]), Math.hypot(a[4], a[6])) * Math.sign(a[3] * a[6] - a[4] * a[5]) * (1 - s(o.dead, 0, 1.5));
+    if (Math.abs(tilt) > .002) { const back = BEHIND * (1 - Math.cos(tilt)); mesh.quaternion.multiply(turnQ.setFromAxisAngle(O.set(1, 0, 0), tilt)); mesh.position.x += Math.sin(o.yaw) * back; mesh.position.z += Math.cos(o.yaw) * back; mesh.position.y += BEHIND * Math.sin(tilt); }
     if (o.dead > 0) { // it lies on whatever sticks out furthest
       const under = (all: number[]) => { let y = Infinity; for (const i of all) y = Math.min(y, mesh.getVertexPosition(i, point).y); return y; };
       let low = under(this.props); low += Math.min(0, under(this.legs) - low) * (1 - slack(o.dead));
