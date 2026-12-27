@@ -25,7 +25,7 @@ export interface SteamUse {
   remaining: number;
   cost: number;
   metres: number;
-  action: 'travel' | 'climb' | 'drop' | 'attack' | 'plant' | 'escape';
+  action: 'travel' | 'climb' | 'drop' | 'attack' | 'plant' | 'escape' | 'brace' | 'circle';
 }
 
 function pressure(remaining: number, elapsed: number) {

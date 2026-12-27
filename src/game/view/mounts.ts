@@ -86,7 +86,7 @@ export class Mounts {
     if (r) for (const { mesh, b, tick, code, p, from, ghost } of this.riders) {
       const deck = decks && borne(indexOf(r), b.id, tick); if (deck) { decks(deck.on, mesh.position, mesh.quaternion, deck.w); mesh.updateMatrix(); }
       const on = mountsOn(indexOf(r), b.id, tick, backs, mesh.position, mesh.quaternion); if (on) mesh.updateMatrix(); if (ghost) continue; for (const v of from) v.applyMatrix4(mesh.matrix);
-      this.cables.draw(r, b, tick, code, p, from, on && code === REEL.cling ? [HOOKS[0].clone().applyMatrix4(mesh.matrix), HOOKS[1].clone().applyMatrix4(mesh.matrix)] : undefined);
+      this.cables.draw(r, b, tick, code, p, from, on && code === REEL.cling ? [HOOKS[0].clone().applyMatrix4(mesh.matrix), HOOKS[1].clone().applyMatrix4(mesh.matrix)] : undefined, this.drawn);
     }
     this.riders.length = 0;
   }

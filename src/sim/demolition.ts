@@ -33,7 +33,7 @@ const CLEAR = () => POWDER.reach + 2;
 /** Metres from which the cables can bring him in beside a target, and how much of a leap he has left in him with the barrel in his arms and without it. */
 export const LEAP = { reach: 9.5, laden: .85, light: 1 } as const;
 /** How far before his boots he sets it down, how much room he leaves beside an engine, and the ticks after which he turns round to go: he lets go of it at HIT of the move. */
-const AHEAD = .47, BESIDE = .26, TURNS = Math.round(REELS.smash * .8);
+const AHEAD = .47, BESIDE = .26;
 /** He walks up to this many metres from a target when he has no clear leap from where he is. */
 const NEARS = 5.5;
 /** Ticks from the turn until he leaps: the hooks are away at HIT of an aim. */
@@ -141,7 +141,7 @@ export function demolition(us: Units, u: Person): boolean {
   if (step === 'set') {
     const drops = Math.round(REELS.smash * HIT); u.pose = REEL.smash; u.poseT = Math.min(.99, k / REELS.smash); us.note(u, 'fight', f ? `Setting the barrel down by ${nameOf(us, f)}` : 'Setting the barrel down');
     us.root(u); if (f && k < drops) { const p = place(us, f, us.at(u)); face(u, p[0], p[2], .12); u.face = p; }
-    if (k === drops) drop(us, u, f); if (k >= TURNS) bolt(us, u); return true;
+    if (k === drops) drop(us, u, f); if (k >= Math.round(REELS.smash * .8)) bolt(us, u); return true;
   }
   if (step === 'turn') {
     us.root(u); const to: V3 = [+m.kx!, +m.ky!, +m.kz!]; u.face = to; face(u, to[0], to[2], .16); u.b.rb.setRotation(qo(yawQ(u.yaw)), true); u.pose = REEL.aim; u.poseT = Math.min(.99, .2 + .8 * k / HOOKS); us.note(u, 'fight', 'Hooking the cables up to get away');
@@ -241,7 +241,7 @@ export function scorched(u: Person) { if (FIRE_LIGHTS && loaded(u)) u.mem.boom =
 /** Ticks at which another wave of a battle in the Sandbox sets out. */
 export const waves = (groups: readonly { t: number; type?: string }[]) => { const seen = new Set<string | undefined>(), out: number[] = []; for (const g of [...groups].sort((a, b) => a.t - b.t)) { if (seen.has(g.type)) { seen.clear(); out.push(Math.round(g.t * HZ)); } seen.add(g.type); } return out; }; // the same kind coming again means another wave
 /** Every tick: the barrel in burning arms goes up, and the Sandbox hands out new ones with each wave. */
-const HANGS = new Set(['over', 'leave', 'fly', 'bound', 'slide', 'wall', 'glide']);
+const HANGS = new Set(['over', 'leave', 'fly', 'bound', 'slide', 'wall', 'glide', 'circle']);
 export function demolitionBefore(us: Units) {
   const S = us.sim; for (const u of us.home) if (tied(u) && (!HANGS.has(u.mem.step as string) || !able(u))) loose(us, u); // nor does anybody who has been knocked over keep hanging on it
   if (S.s.id === 'sandbox' && us.home.some(demolishes) && waves(S.s.groups).includes(S.tick)) rearm(us);

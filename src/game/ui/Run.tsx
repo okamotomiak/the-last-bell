@@ -25,7 +25,7 @@ import { live } from '../view/live.ts';
 import { Icon, ResultBell, UnitIcon } from './icons.tsx';
 
 export const EV: Partial<Record<EvType, string>> = {
-  split: 'broken', fracture: 'broken', release: 'fasten', burnt: 'fire', ignite: 'fire', doused: 'oil', shift: 'lower', 'bell-detached': 'bell', 'bell-fell': 'bell', impact: 'stone', fall: 'lower', recover: 'raise', reroute: 'turn', blocked: 'close', breach: 'gate', mine: 'hammer', chop: 'axeman', docked: 'tower', 'ladder-up': 'ladder', 'ladder-down': 'ladder', climb: 'ladder',
+  split: 'broken', fracture: 'broken', release: 'fasten', burnt: 'fire', ignite: 'fire', doused: 'oil', shift: 'lower', 'bell-detached': 'bell', 'bell-fell': 'bell', impact: 'stone', fall: 'lower', recover: 'raise', reroute: 'turn', blocked: 'close', breach: 'gate', mine: 'hammer', chop: 'axeman', trip: 'fasten', docked: 'tower', 'ladder-up': 'ladder', 'ladder-down': 'ladder', climb: 'ladder',
   'capture-start': 'bell', 'capture-lost': 'hold', captured: 'bell', retreat: 'fall', win: 'check', lose: 'close', down: 'people', rank: 'star', hurt: 'people', repair: 'repair', trap: 'caltrops', order: 'captain', wave: 'captain', built: 'hammer', raised: 'hammer', learnt: 'research', born: 'villager', refused: 'close', salvage: 'erase', hide: 'house', sally: 'sally', gate: 'gate', fired: 'catapult', wrecked: 'broken', muster: 'people', manned: 'crew', drop: 'rocks', splash: 'oil', dodge: 'turn',
 };
 export const eventIcon = (e: import('../../sim/tune.ts').SimEvent) => {

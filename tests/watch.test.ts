@@ -50,6 +50,29 @@ test('without orders he swings behind a moving giant, attacks, winches back to t
   } finally { g.free(); }
 });
 
+test('a partner holds its face while the other swings round the field pole, then fires from behind', () => {
+  const g = stage(field(), [['vanguard', 4, -1], ['vanguard', 0, -3]], ground);
+  try {
+    const [lead, front] = g.us.home, o = g.us.recruit('siegeGiant', 0, 2);
+    o.yaw = Math.PI;
+    const facing = () => Math.cos(Math.atan2(lead.x - o.x, lead.z - o.z) - o.yaw);
+    assert.ok(facing() > .5);
+    assert.ok(g.step(6 * HZ, () => g.log.some(e => e.id === lead.id && e.other === o.id && e.type === 'cable')), g.told());
+    const [pole, face, back] = g.log.filter(e => e.type === 'cable');
+    assert.equal(pole.id, lead.id);
+    assert.ok(!pole.other && Math.hypot(pole.pos[0] - 5, pole.pos[1] - 4.8, pole.pos[2] - 4) < .3);
+    assert.equal(face.id, front.id);
+    assert.equal(face.snare, 'face');
+    assert.equal(back.id, lead.id);
+    assert.ok(facing() < -.54);
+    assert.ok(g.step(5 * HZ, () => o.mem.rider === lead.id), g.told());
+    const [swing, strike] = g.log.filter(e => e.id === lead.id && e.steam);
+    assert.equal(swing.steam!.action, 'travel');
+    assert.equal(strike.steam!.action, 'attack');
+    assert.ok(strike.steam!.remaining >= retreatReserve(g.us, lead, o));
+  } finally { g.free(); }
+});
+
 test('when the giant moves during the swing he keeps a clear rear position long enough to afford the trip', () => {
   const bp = field(6.25, -1.2);
   bp.seed = 23;

@@ -7,6 +7,7 @@ import { letGo } from './clubs.ts';
 import { begin, HANGS, lies, vast } from './golem.ts';
 import { lost } from './wounds.ts';
 import { able, type Person, type Units } from './units.ts';
+import { bowed, failure, grips, restrained } from './takedown.ts';
 
 /** Ticks of one round: it paws at him while he hacks, then it heaves. In each round both axes come down once, at `chops`, and `heave` is when it lets go of him or not. */
 export const ROUND = { all: 110, chops: [20, 54], rears: 70, heave: 92 } as const;
@@ -23,13 +24,13 @@ export function turned(n: number, seed: number) {
   return sum;
 }
 /** Where he hangs on it. */
-export function nape(us: Units, o: Person): V3 { const n = NECK[o.type]!; return add([o.x, us.feet(o) + n.up, o.z], rot(yawQ(o.yaw), [0, 0, -n.back])); }
+export function nape(us: Units, o: Person): V3 { const n = NECK[o.type]!; return add([o.x, us.feet(o) + n.up - bowed(o, us.sim.tick) * .45, o.z], rot(yawQ(o.yaw), [0, 0, -n.back])); }
 /** Whether he can get at its neck at all: it stands, and nobody else is up there. */
-export const bare = (us: Units, u: Person, o: Person) => !!NECK[o.type] && able(o) && !lies(o) && !us.packs.busy(o) && !us.list.some(x => x !== u && x.type === 'vanguard' && x.mem.at === o.id && (x.mem.latch || x.mem.step === 'cling'));
+export const bare = (us: Units, u: Person, o: Person) => !!NECK[o.type] && able(o) && !lies(o) && !us.packs.busy(o) && !us.list.some(x => x !== u && x.type === 'vanguard' && able(x) && x.mem.at === o.id && (x.mem.latch || x.mem.step === 'cling'));
 
 /** He has it by the neck. */
 export function latch(us: Units, u: Person, o: Person) {
-  const S = us.sim; o.mem.climber = null; o.mem.rider = u.id; o.mem.rode = S.tick; o.mem.set = o.yaw; if (o.engine) us.quit(o); if (o.cap > 0) us.letGo(o); us.duels.quit(us, o); if (o.type === 'siegeGiant') { letGo(us, o); o.mem.stone = o.mem.step = null; }
+  const S = us.sim; o.mem.climber = null; o.mem.rider = u.id; o.mem.rode = S.tick; o.mem.set = o.yaw; o.mem.neckTurn = null; if (o.engine) us.quit(o); if (o.cap > 0) us.letGo(o); us.duels.quit(us, o); if (o.type === 'siegeGiant') { letGo(us, o); o.mem.stone = o.mem.step = null; }
   if (vast(o)) begin(us, o, 'stagger'); else { o.path = []; o.goal = null; }
   S.emit('latch', u.id, `${label(u.id)} hooked on to the back of ${us.name(o)}`, us.at(u), { other: o.id });
 }
@@ -49,9 +50,15 @@ function climbed(us: Units, o: Person): boolean {
 }
 /** Everything it can do with him up there: turn on the spot and try to get at him. True while that keeps it busy. */
 export function ridden(us: Units, o: Person): boolean {
-  if (o.mem.climber && !o.mem.rider) return climbed(us, o); if (!o.mem.rider) return false; const u = us.find(o.mem.rider as string); if (!u || !able(u) || u.mem.step !== 'cling' || u.mem.at !== o.id) { rid(us, o); return false; }
+  if (o.mem.climber && !o.mem.rider) return climbed(us, o); if (!o.mem.rider) return restrained(us, o); const u = us.find(o.mem.rider as string); if (!u || !able(u) || u.mem.step !== 'cling' || u.mem.at !== o.id) { rid(us, o); return false; }
   const n = us.sim.tick - Number(o.mem.rode); us.root(o); o.goal = o.face = null; o.path = []; o.sweep = undefined; us.note(o, 'hesitate', `Trying to get ${us.name(u)} off its back`);
-  o.yaw = wrap(Number(o.mem.set) + turned(n, o.b.slot) * NECK[o.type]!.turn); if (o.act && us.sim.tick - o.act.start < 80) return false; o.act = undefined; o.pose = o.poseT = 0; return true;
+  const turn = NECK[o.type]!.turn / (1 + 2 * grips(o, u));
+  // Keep the angle already travelled when a line breaks mid-heave.
+  const previous = Number(o.mem.neckTurn ?? turn);
+  if (previous !== turn) o.mem.set = Number(o.mem.set) + (previous - turn) * turned(Math.max(0, n - 1), o.b.slot);
+  o.mem.neckTurn = turn;
+  o.yaw = wrap(Number(o.mem.set) + turned(n, o.b.slot) * turn);
+  if (o.act && us.sim.tick - o.act.start < 80) return false; o.act = undefined; o.pose = o.poseT = 0; return true;
 }
 /** One axe goes into the neck. True when the head is off. */
 export function chop(us: Units, u: Person, o: Person): boolean {
@@ -68,4 +75,4 @@ function behead(us: Units, u: Person, o: Person, f: V3) {
   b.rb.setLinvel({ x: w[0], y: 1.6, z: w[2] }, true); b.rb.setAngvel({ x: w[2] * 1.3, y: 0, z: -w[0] * 1.3 }, true); b.rb.setAngularDamping(.9); S.emit('part', o.id, `${us.name(o)} lost its head`, at, { other: u.id, inferred: 'An axe went through its neck' });
 }
 /** Whether a heave throws him. One that has lost an arm has a harder time of it. */
-export const throws = (us: Units, u: Person, o: Person) => us.sim.rand(us.sim.tick, u.i + 227) < NECK[o.type]!.off * (lost(o.wounds, 'armL') || lost(o.wounds, 'armR') ? .5 : 1);
+export const throws = (us: Units, u: Person, o: Person) => us.sim.rand(us.sim.tick, u.i + 227) < failure(NECK[o.type]!.off * (lost(o.wounds, 'armL') || lost(o.wounds, 'armR') ? .5 : 1), grips(o, u));

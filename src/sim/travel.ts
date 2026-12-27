@@ -14,6 +14,7 @@ import { leaveWatch } from './watch.ts';
 import { CELL } from './nav.ts';
 import { able, type Goal, type Person, type Units } from './units.ts';
 import type { PathOptions } from './nav.ts';
+import { leaveTeam } from './takedown.ts';
 
 /** First leg of a journey and the space to leave around raiders, in metres. */
 export const TRIP = { most: 9, least: 4, foes: 3.5 } as const;
@@ -46,8 +47,10 @@ const bound = new WeakMap<Person, Journey>();
  * a safe fallback, never the old walking order or an unfinished cast. */
 export function reroute(u: Person, to?: V3) {
   if (u.type !== 'vanguard' && u.type !== 'demolitionist') return;
+  leaveTeam(u);
   leaveWatch(u);
   const m = u.mem, arc = bound.get(u)?.arc;
+  if (m.step === 'flank') { m.at = m.latch = m.step = null; u.seat = null; m.job = ''; }
   if (to && arc && m.step === 'glide') bound.set(u, { road: to, arc, turnAt: 0 });
   else bound.delete(u);
   m.nx = m.hopx = null;

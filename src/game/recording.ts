@@ -234,6 +234,8 @@ export interface Thump { water?: boolean; tick: number; p: V3; v: V3; power: num
 export const flops = (r: Recording, t: Thump) => { const b = r.bodies[t.slot]; return !t.water && b?.kind === 'board' && b.dims[0] * b.dims[2] > 2 && t.p[1] < 1.2; };
 /** A vanguard on a back: who, whose, from when to when, and how he came off it. */
 export interface Ride { by: string; on: string; from: number; to: number; how?: 'thrown' | 'done' | 'clear' }
+/** One object shared by both ends. A cut during the shot never becomes taut. */
+export interface Tether { shot: SimEvent; tight: number; end: number }
 /** Lookups over a growing recording. Each call only reads what arrived since the last one. */
 export class Index {
   /** id → slot, and slot → slots of the parts it broke into, low end first. */
@@ -273,6 +275,10 @@ export class Index {
   ties = new Map<string, SimEvent[]>();
   /** One entry per successful winch launch. */
   pulls = new Map<string, SimEvent[]>();
+  tethers = new Map<string, Tether[]>();
+  tether(id: string, tick: number) {
+    return this.tethers.get(id)?.findLast(t => t.shot.id === id && t.shot.tick <= tick && tick < t.end);
+  }
   /** Shots at moving targets, including those cut short before the hooks arrive. */
   barbs: SimEvent[] = [];
   devices = new Map<string,SimEvent[]>();
@@ -484,6 +490,21 @@ export class Index {
       if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
       if (e.steam) { const l = this.pulls.get(e.id); if (l) l.push(e); else this.pulls.set(e.id, [e]); }
       if (e.type === 'cable' && e.other) this.barbs.push(e);
+      if (e.type === 'cable' || e.type === 'unhook' || e.type === 'down') {
+        for (const line of this.tethers.get(e.id) ?? []) {
+          if (line.end === Infinity && (line.shot.id === e.id || e.type === 'down')) line.end = e.tick;
+        }
+        if (e.type === 'cable' && e.snare && e.other) {
+          const line: Tether = { shot: e, tight: Infinity, end: Infinity };
+          for (const id of [e.id, e.other]) {
+            const list = this.tethers.get(id);
+            if (list) list.push(line); else this.tethers.set(id, [line]);
+          }
+        }
+      } else if (e.steam?.action === 'brace' || e.steam?.action === 'circle') {
+        const line = this.tether(e.id, e.tick);
+        if (line && line.tight === Infinity) line.tight = e.tick;
+      }
       if (e.hole) this.mines.push(e);
       if (e.type === 'boot' && e.inferred) { const l = this.boots.get(e.id); if (l) l.push(e); else this.boots.set(e.id, [e]); }
       if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash', 1); }

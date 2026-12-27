@@ -21,8 +21,8 @@ export const spinPhase = (p: number, linked: boolean) => seg(p, linked ? .015 : 
 /** One thing he does: its code, how far along it is, seconds since it began, and which swing of the axes it is. */
 export type Move = { code: number; p: number; since: number; turn: number; /** the tick it began */ began: number };
 /** What he does, what he did just before, how much of the new shows, and seconds since he was hurt and since he brought down something huge. */
-export type Does = { now: Move; was: Move; mix: number; /** and what he was at before that, and how much of `was` had come through by now if he had stayed at it */ old: Move; held: number; hurt: number; proud: number; pull?: SteamUse; age: number };
-const move = (): Move => ({ code: 0, p: 0, since: 9, turn: 0, began: -1 }), none = (): Does => ({ now: move(), was: move(), mix: 1, old: move(), held: 1, hurt: 9, proud: 9, pull: undefined, age: 0 });
+export type Does = { now: Move; was: Move; mix: number; /** and what he was at before that, and how much of `was` had come through by now if he had stayed at it */ old: Move; held: number; hurt: number; proud: number; pull?: SteamUse; age: number; braced?: number };
+const move = (): Move => ({ code: 0, p: 0, since: 9, turn: 0, began: -1 }), none = (): Does => ({ now: move(), was: move(), mix: 1, old: move(), held: 1, hurt: 9, proud: 9, pull: undefined, age: 0, braced: undefined });
 /** Seconds one move takes to become the next. */
 const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06, [REEL.slide]: .06, [REEL.latch]: .16, [REEL.cling]: .03, [REEL.rail]: .1, [REEL.brace]: .14 };
 const BIG = /^(troll|siegeGiant|golem|dornak)/;
@@ -38,6 +38,8 @@ export function doing(r: Recording, slot: number, tick: number, out: Does): Does
   if (k > 0 && r.frames[k - 1].tick >= born) { const j = first(k - 1); tell(out.was, k - 1, j, tick); out.mix = seg(out.now.since, 0, FADE[out.now.code] ?? .16); out.held = 1; if (out.mix < 1 && j > 0 && r.frames[j - 1].tick >= born) { tell(out.old, j - 1, first(j - 1), tick); out.held = seg(out.was.since, 0, FADE[out.was.code] ?? .16); } } else out.mix = out.held = 1;
   const e = b && indexOf(r).pulls.get(b.id)?.findLast(e => e.tick <= tick);
   out.pull = e?.steam; out.age = e ? tick - e.tick : 0;
+  const line = b && indexOf(r).tether(b.id, tick);
+  out.braced = line && line.shot.snare !== 'loop' && tick >= line.tight ? tick - line.tight : undefined;
   out.hurt = out.proud = 9; if (b) for (let i = since(r.events, Math.floor(tick) + 1); i-- > 0 && r.events[i].tick > tick - 3 * HZ;) { const e = r.events[i], s = (tick - e.tick) / HZ;
     if (e.type === 'hurt' && e.id === b.id) out.hurt = min(out.hurt, s); else if (e.type === 'down' && e.other === b.id && BIG.test(e.id)) out.proud = min(out.proud, s); }
   return out;
@@ -75,7 +77,7 @@ export class VanguardRig extends Clips {
   /** One move at weight w. Walking, standing and falling are left to the last. */
   protected act(m: Move, w: number): boolean {
     const s = m.since; switch (m.code) {
-      case REEL.aim: if (s > .8) return false; /* that is somebody at the winch of an engine */ this.add('Aim', m.p, w); return true;
+      case REEL.aim: if (s > .8 && this.does.braced == null) return false; /* that is somebody at the winch of an engine */ this.add('Aim', m.p, w); return true;
       case REEL.fly: {
         const launch = 1 - seg(s, .12, .34);
         this.add('Launch', s / .34, w * launch);
@@ -167,6 +169,39 @@ export class VanguardRig extends Clips {
     this.swing('neck', X, (edge ? .16 : -.46) * weight);
   }
 
+  /** Boots staggered, weight behind the reels. He rocks back with
+   * each pull and brings his elbows in to wind the line short. */
+  private holdLine(age: number, w: number) {
+    const f = w * seg(age, 0, 14), haul = .5 + .5 * Math.sin(age * .18);
+    this.swing('spine', X, (-.23 - .10 * haul) * f);
+    this.swing('chest', Y, .09 * f);
+    this.swing('neck', X, .37 * f);
+    this.swing('beard1', X, .22 * f);
+    for (const k of [1, -1]) {
+      const j = k === 1 ? 'L' : 'R';
+      this.point('thigh' + j, 'shin' + j, .34 * k, -1, .34 + k * .36, f);
+      this.point('shin' + j, 'foot' + j, .09 * k, -1, -.35 + .17 * k, f);
+      this.point('upper' + j, 'fore' + j, .6 * k, -.68, -.25 - .28 * haul, f);
+      this.point('fore' + j, 'hand' + j, -.25 * k, .28 + .25 * haul, .92, f);
+    }
+  }
+
+  /** Keep the inside shoulder low through the ankle run. Lift the
+   * leading leg on each real hop, with the outside axe balancing him. */
+  private bankAround(s: State, w: number) {
+    const lean = clamp(s.turn * .38, -.81, .81), lift = clamp(s.climb * .15, -.3, .3);
+    this.swing('spine', Z, -lean * w);
+    this.swing('chest', X, .45 * w);
+    this.swing('neck', X, -.37 * w);
+    this.swing('neck', Y, lean * .7 * w);
+    for (const k of [1, -1]) {
+      const j = k === 1 ? 'L' : 'R', inside = k * lean > 0;
+      this.point('thigh' + j, 'shin' + j, k * .3, -.8 + lift, inside ? .8 : -.35, w);
+      this.point('shin' + j, 'foot' + j, -.1 * k, -.76, -.78 - lift, w);
+      this.point('upper' + j, 'fore' + j, k, inside ? -.7 : -.22, inside ? .38 : -.65, w);
+    }
+  }
+
   pose(s: State, _code: number, _p: number, time: number, seed: number, _middle: number) {
     this.clear(); const { does } = this, down = this.sinks(s.dead), lies = down > 0 ? min(1, down * 3) : 0; let rest = 1 - lies;
     if (lies) this.add(this.clips[this.fall.way] ? this.fall.way : 'Death', down, lies);
@@ -178,7 +213,11 @@ export class VanguardRig extends Clips {
     for (const q of this.q) q.normalize(); for (let i = 0; i < 3; i++) this.move[i] /= this.total || 1;
     // Bank into the turn around his belt, then bring his boots under him on descent.
     // Use the recorded velocity, so a vertical climb or a stationary hang stays upright.
-    if (!this.borne && does.now.code === REEL.fly) {
+    if (does.braced != null && does.now.code === REEL.aim) {
+      this.holdLine(does.braced, comes);
+    } else if (!this.borne && does.now.code === REEL.fly && does.pull?.action === 'circle') {
+      this.bankAround(s, comes);
+    } else if (!this.borne && does.now.code === REEL.fly) {
       const arc = does.pull?.swing;
       if (arc && does.age <= arc.ticks) this.aerobatics(s, arc, comes);
       else {

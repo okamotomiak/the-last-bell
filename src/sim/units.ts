@@ -49,6 +49,8 @@ import { awaited, irregularsBefore, jarred, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
 import { bodyShape, FOLK, hulk, isMount, isRaiderKind } from './roster.ts';
+import { checkTeams, grips } from './takedown.ts';
+import { onBack } from './rear.ts';
 export { FOLK };
 /** Someone who has not found room to stand up for this long crawls to a place that has it, at most so far away. */
 const CRAWLS = 5 * HZ, CRAWL = 2;
@@ -483,6 +485,7 @@ export class Units {
     u.x = p.x; u.y = p.y; u.z = p.z; u.vx = q.x; u.vz = q.z; } }
   after() {
     const S = this.sim; this.feel();this.bears.check(this);this.packs.meet(this,p=>this.bears.busy(p)||this.skies.busy(p),this.duels);this.packs.step(this);this.duels.meet(this,p=>this.bears.busy(p)||this.packs.takes(p,this.sim.tick));this.duels.step(this);this.skies.meet(this);this.skies.step(this);
+    checkTeams(this);
     for (const u of this.list) {
       if (u.b.gone) continue;
       if (u.type === 'zombear') landing(this, u);
@@ -727,7 +730,11 @@ export class Units {
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
     const facingPrey = (u.b.animal === 'bear' || u.type === 'zombear') && (u.state === 'fight' || S.tick < Number(u.mem.rest));
-    const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || u.mem.hauls || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak' && !mountish) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
+    const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || u.mem.hauls || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null;
+    if (look && !fleeing && u.type !== 'dornak' && !mountish && !(tall(u) && u.hold && grips(u))) {
+      const turn = wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : .15);
+      u.yaw += tall(u) && onBack(u) ? clamp(turn, -.006, .006) : turn;
+    }
     rb.setRotation(qo(u.type === 'dornak' && u.mem.tilt ? qmul(yawQ(u.yaw), axisQ([1, 0, 0], Number(u.mem.tilt))) : yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); tire(this, u, hs);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first

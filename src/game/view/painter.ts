@@ -1214,7 +1214,7 @@ export class Painter {
     }
     this.whose = b;
     const yaw = 2 * Math.atan2(a[4], a[6]), floor = a[1] - b.dims[0] - b.dims[1], hp = fell === undefined ? a[9] : 0;
-    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, pace, next, off, past: off.length ? this.past : undefined, prey: r && off.length ? this.prey : undefined, shakes: ride && shaking(this.idx!, b, s.tick) || (this.idx ? swatAt(this.idx, b.id, s.tick) : undefined) }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
+    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, pace, next, off, past: off.length ? this.past : undefined, prey: r && off.length ? this.prey : undefined, shakes: this.idx ? shaking(this.idx, b, s.tick) ?? swatAt(this.idx, b.id, s.tick) : undefined }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
     if (power === undefined) return false;
     if (ride) this.golems.back(b.id, this.backs); if (fell === undefined) this.golems.legs(b.id, this.drawn);
     if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7 - 1.5 * lying(off, fell), a[2] + Math.cos(yaw) * 1.5, power, 0, seed);

@@ -1,4 +1,4 @@
-// Pick a triangle once, in the unposed giant's upper torso. Follow its three
+// Pick a triangle once, on the unposed giant. Follow its three
 // vertices with the same joint weights as the actor shader. No raycast through
 // a moving crowd, and a seek to the middle of a pull finds the same puncture.
 import * as T from 'three';
@@ -9,18 +9,31 @@ export interface Hide { actor: ActorBatch; instance: number; gore: boolean }
 export interface Bite { at: T.Vector3; normal: T.Vector3 }
 export type Bites = readonly [Bite, Bite];
 export type Punctures = ReadonlyMap<SimEvent, Bites>;
-interface Pin { corners: number[]; weights: T.Vector3 }
+interface Pin { corners: number[]; weights: T.Vector3; reverse: boolean }
 const pins = new WeakMap<SimEvent, { mesh: T.BufferGeometry; pair: (Pin | null)[] }>();
 const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), hit = new T.Vector3();
 const ray = new T.Ray(), matrix = new T.Matrix4(), point = new T.Vector3(), bone = new T.Vector3();
 
 /** Both actor meshes are one unit tall in bind space. A side shot can
  * catch the upper arm. Never pin to the far side of a hollow mesh. */
-function pierce(mesh: T.BufferGeometry, outward: T.Vector3, side: number): Pin | null {
+function pierce(mesh: T.BufferGeometry, outward: T.Vector3, side: number, shot: SimEvent): Pin | null {
   const faces = mesh.index!, { position } = mesh.attributes;
-  const y = .724 + side * .021;
-  ray.direction.copy(outward).negate();
-  ray.origin.set(-outward.z * .065 * side, y, outward.x * .065 * side).addScaledVector(outward, .42);
+  // Catch the cheekbones or both sides of the wrist. A troll hangs
+  // his wrists lower than a giant, even at the same scale.
+  const troll = shot.other?.startsWith('troll');
+  const arm = shot.snare === 'armL' ? 1 : shot.snare === 'armR' ? -1 : 0;
+  const cheek = shot.snare === 'face';
+  const inside = arm === side;
+  const y = arm ? (troll ? .355 : .45) + (inside ? .015 : 0) : cheek ? (troll ? .909 : .929) : .724 + side * .021;
+  const spread = cheek ? (troll ? .042 : .034) : .065;
+  if (arm) {
+    ray.direction.set(0, 0, -1);
+    const x = inside ? .294 : (troll ? .324 : .35);
+    ray.origin.set(arm * x, y, .42);
+  } else {
+    ray.direction.copy(outward).negate();
+    ray.origin.set(-outward.z * spread * side, y, outward.x * spread * side).addScaledVector(outward, .42);
+  }
   let nearest = Infinity, pin: Pin | null = null;
   for (let i = 0; i < faces.count; i += 3) {
     const x = faces.getX(i), j = faces.getX(i + 1), k = faces.getX(i + 2);
@@ -31,7 +44,12 @@ function pierce(mesh: T.BufferGeometry, outward: T.Vector3, side: number): Pin |
     const d = hit.distanceToSquared(ray.origin);
     if (d >= nearest) continue;
     const weights = T.Triangle.getBarycoord(hit, a, b, c, new T.Vector3());
-    if (weights) { nearest = d; pin = { corners: [x, j, k], weights }; }
+    if (weights) {
+      nearest = d;
+      // Determine the outer side once, before the forearm can twist
+      // past the body. A torso-facing normal can flip mid-pull.
+      pin = { corners: [x, j, k], weights, reverse: T.Triangle.getNormal(a, b, c, bone).dot(ray.direction) > 0 };
+    }
   }
   return pin;
 }
@@ -51,7 +69,7 @@ export function embedded(hide: Hide, shot: SimEvent, outward: T.Vector3): Bites 
   const mesh = hide.actor.mesh.geometry;
   let record = pins.get(shot);
   if (record?.mesh !== mesh) {
-    record = { mesh, pair: [pierce(mesh, outward, 1), pierce(mesh, outward, -1)] };
+    record = { mesh, pair: [pierce(mesh, outward, 1, shot), pierce(mesh, outward, -1, shot)] };
     pins.set(shot, record);
   }
   const pair: Bite[] = [];
@@ -62,7 +80,7 @@ export function embedded(hide: Hide, shot: SimEvent, outward: T.Vector3): Bites 
     const at = a.clone().multiplyScalar(weights.x).addScaledVector(b, weights.y).addScaledVector(c, weights.z);
     const normal = T.Triangle.getNormal(a, b, c, new T.Vector3());
     if (normal.lengthSq() < .5) return;
-    if (normal.dot(bone.copy(outward).transformDirection(hide.actor.joint(0, matrix, hide.instance))) < 0) normal.negate();
+    if (pin.reverse) normal.negate();
     pair.push({ at, normal });
   }
   return [pair[0], pair[1]];

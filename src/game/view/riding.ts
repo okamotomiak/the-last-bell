@@ -72,17 +72,63 @@ export function arm(row: Float32Array, right: boolean, chest: T.Quaternion, p: A
 }
 /** How far apart it stands, how high its hips and its ankles are, and how much it turns to follow with each foot. */
 const WIDE = .20, HIPS = .80, ANKLE = .11, STEPS = [[10, 26], [36, 52], [72, 84], [84, 96]] as const;
+interface Tension { face: number; armL: number; armR: number; strain: number }
+
+/** Ease each restraint in and out separately. Only the first withdrawal
+ * starts the pull. Topping up the winch does not reset the pose. */
+export function tensionAt(idx: Index, id: string, tick: number) {
+  const lines = idx.tethers.get(id);
+  if (!lines) return;
+  const hold: Tension = { face: 0, armL: 0, armR: 0, strain: 0 };
+  for (const { shot, tight, end } of lines) {
+    const k = shot.snare;
+    if (shot.other !== id || tick <= tight || tick >= end + 16 || k !== 'face' && k !== 'armL' && k !== 'armR') continue;
+    const age = tick - tight;
+    const f = smooth(Math.min(tick, end) - tight, 0, 22) * (1 - smooth(tick - end, 0, 16));
+    hold[k] = Math.max(hold[k], f);
+    hold.strain += f * (.65 * Math.sin(age * .18) + .35 * Math.sin(age * .4));
+  }
+  return hold.face || hold.armL || hold.armR ? hold : undefined;
+}
+
+/** Bend at the knees and through the spine. An arm whose cable goes
+ * slack goes back to reaching for the dwarf on the next key pose. */
+function resist(p: Float32Array, m: number, t: Tension) {
+  const { face, armL, armR, strain } = t;
+  const s = Math.max(armL, armR), heave = smooth(p[4], .4, .98);
+  p[1] -= (.14 * face + .055 * s) * (1 - heave) + .013 * strain;
+  p[2] += .07 * face;
+  p[3] *= 1 - .68 * Math.max(s, face);
+  p[4] += face * (.85 + .28 * heave - .78 * p[4]) + .037 * strain;
+  p[5] += m * .085 * (armR - armL);
+  p[6] *= 1 - .8 * face;
+  p[7] += face * (.17 - .7 * p[7]);
+  for (const near of [true, false]) {
+    const side = near ? 1 : -1, w = side * m > 0 ? armL : armR;
+    if (!w) continue;
+    const i = near ? 9 : 12;
+    // Wrist out and down, elbow trailing. Keep a little bend to let
+    // the shoulder buck against the winch on each blow.
+    p[i] += (side * (.675 - .05 * heave) - p[i]) * w;
+    p[i + 1] += (-.19 - .034 * strain - p[i + 1]) * w;
+    p[i + 2] += (.015 + .06 * heave - p[i + 2]) * w;
+    p[i + 6] += (.45 * side - p[i + 6]) * w;
+    p[i + 7] += (-.19 - p[i + 7]) * w;
+    p[i + 8] += (-1 - p[i + 8]) * w;
+  }
+}
 /** Hips through chest, shared by the rig and the point an axe strikes. */
-function trunk(row: Float32Array, n: number, m: number, hit: number, yaw: number) {
+function trunk(row: Float32Array, n: number, m: number, hit: number, yaw: number, held?: Tension) {
   const p = now; between(n % ROUND.all, p);
+  if (held) resist(p, m, held);
   row[0] = p[0] * m; row[1] = HIPS + p[1] - .025 * hit; row[2] = p[2]; A.set(row[0], 0, row[2]).applyAxisAngle(UPWARD, yaw); row[0] = A.x; row[2] = A.z;
   const bend = (part: string, share: number) => { P.setFromEuler(E.set(p[4] * share + .10 * hit * share, yaw + p[3] * m * share, p[5] * m * share, 'YXZ')).toArray(row, AT[part as 'chest']); return P; };
   bend('pelvis', .3); bend('spine1', .5); bend('spine2', .8); return bend('chest', 1);
 }
 /** Its whole body after n ticks with him on its back, on the spot and facing `yaw`. */
-export function struggle(row: Float32Array, n: number, seed: number, yaw: number, turn: number) {
+export function struggle(row: Float32Array, n: number, seed: number, yaw: number, turn: number, held?: Tension) {
   const k = n % ROUND.all, m = lead(n, seed), hit = smart(n), p = now, jerk = Math.sin(n * 1.9 + seed) * hit;
-  CHEST.set(0, 0, 0); const chest = trunk(row, n, m, hit, yaw).clone();
+  CHEST.set(0, 0, 0); const chest = trunk(row, n, m, hit, yaw, held).clone();
   E.set(p[7] * .5 + .15 * hit, p[6] * m * .5, p[8] * m * .5 + .1 * jerk, 'YXZ'); R.copy(chest).multiply(Q.setFromEuler(E)).toArray(row, AT.neck); E.set(p[7] + .32 * hit, p[6] * m, p[8] * m + .2 * jerk, 'YXZ'); R.copy(chest).multiply(Q.setFromEuler(E)).toArray(row, AT.head);
   arm(row, m < 0, chest, p, 9, 15, m); arm(row, m > 0, chest, p, 12, 18, m);
   // Its feet follow as it comes round: one is always down, and stays where it is until its turn comes.
@@ -98,8 +144,15 @@ export function weight(r: Ride, tick: number, down: number) { const end = Math.m
 const brawl: Brawl = { feet: new T.Matrix4(), row: new Float32Array(HULK), w: 0, lies: false, turn: 0 };
 /** What somebody on two legs does with him on their back, or nothing. */
 export function struggleAt(idx: Index, b: BodyMeta, tick: number, tall: number, at: T.Vector3, yaw: number): Brawl | undefined {
-  const r = rideOf(idx, b.id, tick); if (!r) return; const down = idx.down.get(b.id) ?? Infinity, w = weight(r, tick, down); if (w <= 0) return;
-  struggle(brawl.row, Math.min(tick, r.to, down) - r.from, b.slot, yaw, NECK[b.type!]?.turn ?? 1); brawl.feet.makeScale(tall, tall, tall).setPosition(at.x, at.y, at.z); brawl.w = w; return brawl;
+  const r = rideOf(idx, b.id, tick), held = tensionAt(idx, b.id, tick);
+  if (!r && !held) return;
+  const down = idx.down.get(b.id) ?? Infinity, riding = r ? weight(r, tick, down) : 0;
+  const w = held ? Math.max(riding, held.face, held.armL, held.armR) : riding;
+  if (w <= 0) return;
+  const n = r && riding ? Math.min(tick, r.to, down) - r.from : 0;
+  const turn = (NECK[b.type!]?.turn ?? 1) / (held ? 1 + 2 * (held.face + held.armL + held.armR) : 1);
+  struggle(brawl.row, n, b.slot, yaw, turn, held);
+  brawl.feet.makeScale(tall, tall, tall).setPosition(at.x, at.y, at.z); brawl.w = w; return brawl;
 }
 
 // ---- the golem ----
@@ -107,6 +160,20 @@ export function struggleAt(idx: Index, b: BodyMeta, tick: number, tall: number, 
 export interface Shakes { w: number; ribs: T.Euler; hips: number; head: T.Euler; /** left and right */ fists: [T.Vector3, T.Vector3]; reach: [number, number] }
 const shakes: Shakes = { w: 0, ribs: new T.Euler(0, 0, 0, 'YXZ'), hips: 0, head: new T.Euler(0, 0, 0, 'YXZ'), fists: [new T.Vector3(), new T.Vector3()], reach: [0, 0] };
 export function shaking(idx: Index, b: BodyMeta, tick: number): Shakes | undefined {
+  const line = idx.tethers.get(b.id)?.findLast(t => t.shot.other === b.id && t.tight <= tick && t.end + 14 > tick);
+  if (line) {
+    const age = tick - line.tight, around = line.shot.snare === 'loop', lean = around ? .17 : .08;
+    const sway = Math.sin(age * .067), step = Math.sin(age * .129);
+    shakes.w = smooth(age, 0, 20) * (1 - smooth(tick - line.end, 0, 14));
+    shakes.ribs.set(lean + .1 * step, .18 * sway, -.16 * sway);
+    shakes.hips = -.09 - .06 * step;
+    shakes.head.set(.24 - .08 * step, .42 * sway, .08 * sway);
+    for (const [i, s] of [1, -1].entries()) {
+      shakes.fists[i].set(s * (1.55 - .15 * step), -.42 + s * .68 * sway, .77 + s * .34 * step);
+      shakes.reach[i] = .85;
+    }
+    return shakes;
+  }
   const r = rideOf(idx, b.id, tick); if (!r) return; const down = idx.down.get(b.id) ?? Infinity, w = weight(r, tick, down); if (w <= 0) return;
   const n = Math.min(tick, r.to, down) - r.from, m = lead(n, b.slot), hit = smart(n), p = now; between(n % ROUND.all, p); shakes.w = w;
   shakes.ribs.set((p[4] - .3) * .55 + .06 * hit, p[3] * m * .8, p[5] * m); shakes.hips = p[1] * .8; shakes.head.set(p[7] * .8 + .22 * hit, p[6] * m * .7, p[8] * m);
@@ -119,17 +186,26 @@ export function shaking(idx: Index, b: BodyMeta, tick: number): Shakes | undefin
 export type Backs = Map<string, { neck: T.Vector3; turn: T.Quaternion }>;
 /** Where the neck of each is from his soles, as he hangs there: up and ahead of him. His axes go in at 1.06 and .6 (BITE in the clips), his boots stand against the hide at .3. */
 const HANGS: Record<string, readonly [number, number]> = { troll: [1.06, .93], siegeGiant: [1.06, .92], golem: [1.06, .60] };
+/** With the shoulders pinned he can plant his boots higher on the
+ * harness. Move the axe contact with him as the cables take the strain. */
+function footing(type: string, held?: Tension) {
+  const [up, ahead] = HANGS[type] ?? HANGS.troll;
+  const high = held ? Math.max(held.face, held.armL, held.armR) : 0;
+  return A.set(0, .19 * high - up, -ahead - .12 * high);
+}
 const spine = new Float32Array(AT.neck);
 /** Rebuild the neck at the instant of the cut, even when a replay jumps past it. The two axes strike opposite sides. */
-export function axeBite(b: BodyMeta, pose: Float32Array, n: number, at: T.Vector3, way: T.Vector3) {
-  const chest = trunk(spine, n, lead(n, b.slot), smart(n), headingOf(pose, 3));
+export function axeBite(b: BodyMeta, pose: Float32Array, n: number, at: T.Vector3, way: T.Vector3, held?: Tension) {
+  const chest = trunk(spine, n, lead(n, b.slot), smart(n), headingOf(pose, 3), held);
   // The four vertebrae of Gait.act, in model space.
   at.fromArray(spine);
   for (const [i, h] of [[AT.pelvis, .1], [AT.spine1, .14], [AT.spine2, .13], [AT.chest, .13]])
     at.add(A.set(0, h, 0).applyQuaternion(Q.fromArray(spine, i)));
   at.multiplyScalar(2 * (b.dims[0] + b.dims[1]) / 1.74).add(A.set(pose[0], sole(pose, b.dims), pose[2]));
   const side = n % ROUND.all === ROUND.chops[0] ? -1 : 1;
-  at.add(A.set(side * .14, 0, .6 - HANGS[b.type!][1]).applyQuaternion(chest));
+  footing(b.type!, held);
+  A.x += side * .14; A.y += 1.06; A.z += .60;
+  at.add(A.applyQuaternion(chest));
   way.set(side * .86, .2, -.48).applyQuaternion(chest);
 }
 /** Ticks in which he comes from where the battle has him to where he is drawn, and goes back. */
@@ -137,7 +213,8 @@ const TAKES = 9;
 /** Puts him on the back as it is drawn. False when he is on none. */
 export function mounts(idx: Index, id: string, tick: number, backs: Backs, at: T.Vector3, turn: T.Quaternion): boolean {
   const r = rideOf(idx, id, tick), back = r && backs.get(r.on); if (!r || !back) return false; const w = smooth(tick, r.from - .01, r.from + TAKES) * (1 - smooth(tick, r.to, r.to + TAKES)); if (w <= 0) return false;
-  const [up, ahead] = HANGS[r.on.split('-')[0]] ?? HANGS.troll; at.lerp(A.set(0, -up, -ahead).applyQuaternion(back.turn).add(back.neck), w); turn.slerp(back.turn, w); return true;
+  const feet = footing(r.on.split('-')[0], tensionAt(idx, r.on, tick));
+  at.lerp(feet.applyQuaternion(back.turn).add(back.neck), w); turn.slerp(back.turn, w); return true;
 }
 /** The Dornak he is on the back of, and how much he goes where its platform goes as that is drawn. */
 export function borne(idx: Index, id: string, tick: number): { on: string; w: number } | undefined {

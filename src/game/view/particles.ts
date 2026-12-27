@@ -25,7 +25,7 @@ import { MOAT, inRect, isBuilding } from '../../sim/model.ts';
 import { spinPhase } from './vanguardRig.ts';
 import { BITE_AFTER, hooks } from './cables.ts';
 import type { Punctures } from './barbs.ts';
-import { axeBite, rideOf } from './riding.ts';
+import { axeBite, rideOf, tensionAt } from './riding.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { FUSE } from '../../sim/fuse.ts';
 import { FUSE_TIP, LAID } from './kegs.ts';
@@ -707,7 +707,7 @@ export class Particles {
         if (ride && ride.by === w.by && ride.to >= w.tick) {
           // The ordinary head burst would be inside his chest. Follow the alternating axe strokes instead.
           if (age < 1.5 * HZ) {
-            axeBite(b, this.buf, w.tick - ride.from, this.v, this.d);
+            axeBite(b, this.buf, w.tick - ride.from, this.v, this.d, tensionAt(ix, b.id, w.tick));
             const p = this.v.toArray(), s = age / HZ, force = w.last ? 3.6 : 2.7;
             this.chips(p, s, k, w.last ? 40 : 23, cBLOOD, 2.6, .04, force * this.d.x, .8 + force * this.d.y, force * this.d.z, .008);
             this.dust(p, s + .03, k + 1, 5, cMIST, .35, .28, .66, .1, .32);

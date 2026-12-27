@@ -133,7 +133,7 @@ export function lostPerch(us: Units, u: Person) {
 
 /** Prefer a swing to the back quarter. Check where the flight actually
  * stops, rather than assuming that he can land precisely on the mark. */
-function flank(us: Units, u: Person, o: Person, reserve: number) {
+export function flank(us: Units, u: Person, o: Person, reserve: number, assisted = false) {
   const a = us.at(u), X = Math.sin(o.yaw), Z = Math.cos(o.yaw);
   const facing = (x: number, z: number) => (X * x + Z * z) / (Math.hypot(x, z) || 1);
   const before = facing(u.x - o.x, u.z - o.z);
@@ -150,21 +150,34 @@ function flank(us: Units, u: Person, o: Person, reserve: number) {
   let tries = 0;
   // A shorter arc between the deep and wide approaches often clears
   // the same pole and keeps enough steam for the retreat.
-  for (const [angle, reach] of [[.62, 6], [1.04, 5.3], [1.37, 6], [-.62, 6], [-1.04, 5.3], [-1.37, 6]]) {
-    const to: V3 = [o.x - Math.sin(o.yaw + angle * side) * reach, y, o.z - Math.cos(o.yaw + angle * side) * reach];
+  const marks = [[.62, 6], [1.04, 5.3], [1.37, 6], [-.62, 6], [-1.04, 5.3], [-1.37, 6]].map(([angle, reach]): V3 =>
+    [o.x - Math.sin(o.yaw + angle * side) * reach, y, o.z - Math.cos(o.yaw + angle * side) * reach]);
+  // A partner can hold it still while he runs the last part. If the
+  // nearest pole is short of the far shoulder, swing out to the side.
+  const sideRun = assisted && before > .45, long = marks.length;
+  if (sideRun) {
+    const d = Math.hypot(o.x - u.x, o.z - u.z), x = (o.x - u.x) / d, z = (o.z - u.z) / d;
+    for (const s of [side, -side]) {
+      const along = Math.min(10, d - 1);
+      marks.push([a[0] + along * x + 4.4 * z * s, y, a[2] + along * z - 4.4 * x * s]);
+    }
+  }
+  for (const [i, to] of marks.entries()) {
+    if (i === long) tries = 0;
     const d = flat(u, to);
     if (d < 6 || d > 16 || exposed(us, u, to)) continue;
     const rim = highRims(us, a, to[0], to[2], CABLE.reach, true, undefined, false, rise)
       .find(({ p }) => us.sim.shots.sees(a, p));
     if (!rim) continue;
-    if (++tries > 3) break;
+    if (++tries > 3) continue;
     const arc = swing(us, u, a, to, rim.p, LEAP.light);
     if (!arc) continue;
     const [x, , z] = arc.stop, dx = x - o.x, dz = z - o.z, after = facing(dx, dz);
     const stop: V3 = [x, y + middle(u), z];
     // Allow for him turning while the dwarf touches down. A landing
     // directly abreast of the shoulders can turn into a frontal attack.
-    if (after > Math.min(-.2, before - .32)) continue;
+    const wideOfIt = sideRun && after <= before - .24 && Math.abs(Z * dx - X * dz) >= 3.2 && Math.hypot(dx, dz) < 8;
+    if (after > Math.min(-.2, before - .32) && !wideOfIt) continue;
     // A post beside the landing may be between them by the time he can
     // fire. Leave room on that bearing too. Aim checks his actual shot.
     const lead = arc.f.take / HZ + .6;
@@ -193,9 +206,9 @@ function cross(us: Units, u: Person, p: V3) {
   return false;
 }
 
-/** Called on the normal defender decision tick. True when positioning or
- * waiting takes precedence over an immediate shot or a walk home. */
-export function watch(us: Units, u: Person, target: Person | null, ready: boolean): boolean {
+/** A helper recruited before his own decision tick must keep enough
+ * steam to return to the boards too. */
+function survey(us: Units, u: Person, target: Person | null) {
   const m = u.mem, t = us.sim.tick;
   if (u.side !== 'home' || m.held || m.attack || m.march || m.hopx != null || m.form != null || m.prey || called(us, u)) {
     leaveWatch(u); return false;
@@ -216,6 +229,20 @@ export function watch(us: Units, u: Person, target: Person | null, ready: boolea
   }
   const p = w.perch, home = p && distance(p, at) < 1.5 && Math.abs(p[1] - at[1]) < .45;
   if (home) w.returning = false;
+  return { at, w, p, home };
+}
+
+export function availableForTeam(us: Units, u: Person, target: Person) {
+  const site = survey(us, u, target);
+  return !site || !site.p || !site.w.returning;
+}
+
+/** Called on the normal defender decision tick. True when positioning or
+ * waiting takes precedence over an immediate shot or a walk home. */
+export function watch(us: Units, u: Person, target: Person | null, ready: boolean): boolean {
+  const site = survey(us, u, target);
+  if (!site) return false;
+  const { at, w, p, home } = site, m = u.mem, t = us.sim.tick;
   const reserve = target ? returnCost(us, target, p) : 0;
   const shot = target ? strikeDistance(us, u, target) : 0;
   const attack = target && ready && canPull(us, u, shot, reserve);

@@ -17,6 +17,8 @@ import { afterLaunch, lostPerch, refuge, retreatReserve, watch } from './watch.t
 import { bare, chop, GOES, grabbed, latch, nape, NECK, ROUND, striking, throws, unlatch } from './neck.ts';
 import { brawl, clearOf, climbs, GRIP, HOOK, leaves, manned, OVER as RAIL, seize, sideOf, spot } from './boarding.ts';
 import { able, type Person, type Units } from './units.ts';
+import { claimed, failure, grips, help, recruitTeam } from './takedown.ts';
+import { behind, catchBack, roundBack } from './rear.ts';
 
 /** What the recording shows him doing. The codes are free ones that mean something else on other people. */
 export const REEL = { aim: ANIM.crank, fly: ANIM.leap, smash: ANIM.sweep, flip: ANIM.vault, alight: ANIM.work, /** the same, still on the cables */ slide: ANIM.wall, /** coming down behind a neck and hooking on */ latch: ANIM.roof, /** one round up there, see ROUND in neck.ts */ cling: ANIM.pull, /** over the rail of a Dornak's platform, see boarding.ts */ rail: ANIM.shield, /** and holding on up there while it rears */ brace: ANIM.cower } as const;
@@ -66,17 +68,20 @@ function contact(us: Units, u: Person, o: Person, side: V3): V3 {
 function hold(us: Units, u: Person, o: Person): V3 { if (u.mem.latch === 'deck') return spot(us, o, HOOK, Number(u.mem.side)); const L = far(o, u) || 1, k = o.r * .6 / L; return [o.x + (u.x - o.x) * k, us.feet(o) + (o.hh + o.r) * 2 * .98, o.z + (u.z - o.z) * k]; }
 /** Where he goes for the rail of its platform, on the side he comes from, and where he skids to first when that is too far: clear of its flank. */
 const rail = (us: Units, u: Person, o: Person): V3 => spot(us, o, GRIP, Number(u.mem.side)), beside = (us: Units, u: Person, o: Person): V3 => spot(us, o, [GRIP[0] + 2.4, 0, GRIP[2]], Number(u.mem.side));
-/** Where he gets hold of it on the way to its neck: there at once if he comes from behind, or on this side of its shoulders. */
+/** Pull up the back, to just below the hooks. He is already on this
+ * side of the shoulders before the cables leave the reels. */
 function grip(us: Units, u: Person, o: Person): V3 { // below the hooks, or there would be nothing to pull him up
-  const n = NECK[o.type]!, p = nape(us, o), y = Math.min(p[1], hold(us, u, o)[1] - 1.1), a = Math.atan2(u.x - o.x, u.z - o.z); if (Math.cos(wrap(a - o.yaw)) < -.5) return [p[0], y, p[2]]; const k = n.back + .25; return [o.x + Math.sin(a) * k, y, o.z + Math.cos(a) * k];
+  const p = nape(us, o);
+  p[1] = Math.min(p[1], hold(us, u, o)[1] - 1.1);
+  return p;
 }
 const open = (us: Units, ...but: string[]) => (way: V3[]) => way.every((p, k) => !k || us.sim.shots.sees(way[k - 1], p, but));
 /** Somebody his cables can take him to at once. */
-function prey(us: Units, u: Person): Person | null {
+export function prey(us: Units, u: Person, reach: number = CABLE.reach): Person | null {
   const S = us.sim, home = u.side === 'home', back = home && S.orders.stance === 'back' && !u.mem.sent, B = back ? us.objective(u) : u.home, own = home ? u.mem.attack : null, aimed = home ? told(us, u) : null, first = aimed && us.find(us.find(aimed)?.mem.ride as string)?.id || aimed; /* or whoever carries them */ let best = Infinity, out: Person | null = null;
   for (const o of us.list) {
-    if (o.side === u.side || !isHuge(o) || !able(o) || o.b.animal || o.mem.hidden || o.mem.ride || o.state === 'retreat' || unseen(o, u)) continue;
-    const d = far(o, u); if (d > CABLE.reach || d < CABLE.near + o.r - .4) continue;
+    if (o.side === u.side || !isHuge(o) || !able(o) || claimed(o) || o.b.animal || o.mem.hidden || o.mem.ride || o.state === 'retreat' || unseen(o, u)) continue;
+    const d = far(o, u); if (d > reach || d < CABLE.near + o.r - .4 || o.act?.kind === 'crash') continue;
     if (own && o.id !== own || home && u.mem.held) continue; if (home && !own && Math.hypot(o.x - B[0], o.z - B[2]) > (back ? CABLE.back : CABLE.post)) continue;
     // several of them take the same one, for it is limbs that count
     const s = d - (vast(o) ? 3 : 0) - (o.hp < o.maxHp ? 3 : 0) - (first === o.id ? 40 : 0); if (s >= best || !canPull(us, u, strikeDistance(us, u, o)) || !S.shots.sees(us.eye(u), weakness(us, o)) || !approach(us, u, o, weakness(us, o))) continue; best = s; out = o;
@@ -106,7 +111,7 @@ export function thrown(us: Units, u: Person, o: Person, how: string, fast = 3.6,
 /** Whether it swats him before he gets there. */
 export function swatted(us: Units, u: Person, o: Person) {
   const facing = Math.cos(wrap(Math.atan2(u.x - o.x, u.z - o.z) - o.yaw)) > .3 && o.mem.job !== 'stagger' && o.mem.job !== 'torn' && o.mem.job !== 'crash';
-  return us.sim.rand(us.sim.tick, u.i + 211) < (facing ? SWAT.front : SWAT.else);
+  return us.sim.rand(us.sim.tick, u.i + 211) < failure(facing ? SWAT.front : SWAT.else, grips(o, u));
 }
 /** Both axes at once, with all the weight he has gathered. */
 function smash(us: Units, u: Person, o: Person) {
@@ -176,9 +181,9 @@ export function hop(us: Units, u: Person, to: V3): boolean {
     if (m.hopx == null) return false;
     us.note(u, 'return', 'Building steam for the descent'); return true;
   }
-  [m.hx, m.hy, m.hz] = hook; aim(us, u, hook, rise > .9 ? 'Hooking the cables up there' : 'Hooking the cables'); return true;
+  [m.hx, m.hy, m.hz] = hook; takeAim(us, u, hook, rise > .9 ? 'Hooking the cables up there' : 'Hooking the cables'); return true;
 }
-function aim(us: Units, u: Person, at: V3, why: string) {
+export function takeAim(us: Units, u: Person, at: V3, why: string) {
   if (u.engine) us.quit(u); us.go(u, null); begin(us, u, 'aim'); u.mem.job = 'own'; u.face = at; us.note(u, 'fight', why);
 }
 /** Whoever has no order and stands apart from his post, on ground that is not joined to it, swings home. */
@@ -200,8 +205,27 @@ export function sendUp(u: Person, x: number, y: number, z: number) { u.mem.hopx 
 /** Returns true while the cables have him busy. */
 export function vanguard(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem;
-  if (m.step && Number(m.seen) < t - 1) { if (m.step === 'brink') u.seat = null; if (m.ride === 'air') land(us, u); begin(us, u, null); m.retryCable = t + HZ / 2; } m.seen = t; // knocked down or carried off in the middle of it
+  if (m.step && Number(m.seen) < t - 1) {
+    if (m.step === 'brink' || m.step === 'flank') u.seat = null;
+    if (m.ride === 'air') land(us, u);
+    m.at = m.latch = m.on = null;
+    begin(us, u, null); m.retryCable = t + HZ / 2;
+  }
+  m.seen = t; // knocked down or carried off in the middle of it
   const k = t - Number(m.from ?? t), o = m.at ? us.find(m.at as string) : undefined, there = !!o && able(o) && !o.mem.ride;
+  if (help(us, u)) return true;
+  if (m.step === 'flank') {
+    u.seat = null;
+    if (there && !claimed(o) && !unseen(o, u) && bare(us, u, o) && o.state !== 'retreat' &&
+        k < 9 * HZ && far(u, o) < CABLE.reach + 2 && canPull(us, u, strikeDistance(us, u, o), retreatReserve(us, u, o))) {
+      if (behind(u, o, .65) && far(u, o) <= CABLE.reach && approach(us, u, o, weakness(us, o))) {
+        takeAim(us, u, weakness(us, o), 'Taking aim at the back of ' + us.name(o)); return true;
+      }
+      if (roundBack(us, u, o)) return true;
+    }
+    m.at = m.latch = null; m.job = ''; begin(us, u, null); m.retryCable = t + HZ / 2;
+    return false;
+  }
   if (!m.at && (m.step === 'brink' || m.up === 1 && (m.step === 'aim' || m.step === 'bound' || m.step === 'slide' || m.step === 'wall' || m.step === 'edge'))
       && (k % 6 === 0 || k === REELS.aim) && lostPerch(us, u)) {
     if (m.step === 'brink' || m.step === 'aim') m.cancelAim = 1;
@@ -223,7 +247,8 @@ export function vanguard(us: Units, u: Person): boolean {
     // Its drawn shoulders stoop below the physical hold. Check both while it moves.
     const hit: V3 = o && m.latch !== 'deck' ? [at[0], at[1] - (o.hh + o.r) * .24, at[2]] : at;
     const metres = o ? strikeDistance(us, u, o) : Number(m.trip);
-    if (!canPull(us, u, metres, o ? retreatReserve(us, u, o) : 0) || (m.at && (!o || !there || far(o, u) > CABLE.reach + 2 || !approach(us, u, o, hit) || !S.shots.sees(us.at(u), at)))) {
+    if (!canPull(us, u, metres, o ? retreatReserve(us, u, o) : 0) || (m.at && (!o || !there || m.latch === 1 && !behind(u, o) ||
+        far(o, u) > CABLE.reach + 2 || !approach(us, u, o, hit) || !S.shots.sees(us.at(u), at)))) {
       if (k > Math.round(REELS.aim * HIT)) S.emit('unhook', u.id, '', us.at(u));
       m.at = m.latch = null; m.job = ''; u.face = null; begin(us, u, null); m.retryCable = t + HZ / 2; return false;
     }
@@ -231,6 +256,7 @@ export function vanguard(us: Units, u: Person): boolean {
     if (k < REELS.aim) return true;
     if (off(us, u, o, at)) {
       if (o) afterLaunch(u);
+      if (o && m.latch === 1) catchBack(u, o);
       const action = o ? 'attack' : Number(m.up) > 0 ? 'climb' : Number(m.gy) < u.y - .6 ? 'drop' : 'travel';
       const dive = action === 'drop' && u.y - Number(m.gy) > 3;
       spendSteam(us, u, metres, action, dive ? {
@@ -244,7 +270,7 @@ export function vanguard(us: Units, u: Person): boolean {
   }
   if (o && (m.step === 'bound' || m.step === 'slide' || m.step === 'fly' && k <= Number(m.take))) {
     const hook = hookOf(u);
-    if (hook && !S.shots.sees(us.at(u), hook)) {
+    if ((hook && !S.shots.sees(us.at(u), hook)) || (m.latch === 1 && !behind(u, o, .2))) {
       S.emit('unhook', u.id, '', us.at(u));
       if (m.step === 'slide') { slides(us, u); return true; }
       loose(us, u); m.at = m.latch = null; m.up = 0; m.step = 'fly'; // coast down under gravity
@@ -296,13 +322,13 @@ export function vanguard(us: Units, u: Person): boolean {
       return true;
     }
     if (k < n) {
-      const c = there ? m.latch === 'deck' ? rail(us, u, o) : m.latch ? grip(us, u, o) : contact(us, u, o, [+m.ax!, 0, +m.az!]) : undefined; haul(us, u, k, c, { moves: true }); const w = there ? m.latch ? [o.x, 0, o.z] : weakness(us, o) : [+m.gx!, 0, +m.gz!]; if (c) [m.gx, m.gy, m.gz] = c; face(u, w[0], w[2], .16); turned(u);
+      const c = there ? m.latch === 'deck' ? rail(us, u, o) : m.latch ? grip(us, u, o) : contact(us, u, o, [+m.ax!, 0, +m.az!]) : undefined; haul(us, u, k, c, { moves: true, keep: m.latch === 1 }); const w = there ? m.latch ? [o.x, 0, o.z] : weakness(us, o) : [+m.gx!, 0, +m.gz!]; if (c) [m.gx, m.gy, m.gz] = c; face(u, w[0], w[2], .16); turned(u);
       if (left > late) { u.pose = REEL.fly; u.poseT = Math.min(.99, k / Math.max(1, n - late)); us.note(u, 'fight', `Leaping at ${us.name(o)}`); } else { u.pose = m.latch ? REEL.fly : REEL.smash; u.poseT = m.latch ? Math.min(.99, .5 + k / n * .4) : clamp((late - left) / REELS.smash, 0, .99); } return true;
     }
     if (k === n) { // he is there, or he has missed it
       loose(us, u); if (!there || Math.hypot(u.x - +m.gx!, u.y - +m.gy!, u.z - +m.gz!) > 1.3) { m.latch = null; m.at = null; m.up = 0; m.take = 0; return true; }
       if (m.latch === 'deck') { if (swatted(us, u, o)) { thrown(us, u, o, 'Swatted out of the air'); return true; } m.latch = null; seize(us, u, o); begin(us, u, 'rail'); return true; }
-      if (m.latch) { if (!bare(us, u, o)) { m.latch = null; clear(us, u, o); return true; } if (swatted(us, u, o)) { thrown(us, u, o, 'Swatted out of the air'); return true; } grabbed(us, u, o); begin(us, u, 'scale'); return true; }
+      if (m.latch) { if (!bare(us, u, o) || !behind(u, o)) { m.latch = null; clear(us, u, o); return true; } if (swatted(us, u, o)) { thrown(us, u, o, 'Swatted out of the air'); return true; } grabbed(us, u, o); begin(us, u, 'scale'); return true; }
       smash(us, u, o); if (m.step !== 'fly') return true; m.rx = u.x - o.x; m.ry = u.y - o.y; m.rz = u.z - o.z;
     }
     if (there && k < n + 10) { hang(u, [o.x + +m.rx!, o.y + +m.ry!, o.z + +m.rz!]); u.pose = REEL.smash; u.poseT = Math.min(.99, (late + k - n) / REELS.smash); return true; } // his axes hold him
@@ -316,10 +342,14 @@ export function vanguard(us: Units, u: Person): boolean {
     m.job = 'own'; if (!there) { leaves(us, u, o, 'clear'); clear(us, u, undefined); return true; } const how = brawl(us, u, o); if (how === 'holds') { u.pose = REEL.brace; u.poseT = .5; }
     if (how === 'thrown') thrown(us, u, o, 'Shaken off', 4.2); else if (how === 'done' && k > 20) { leaves(us, u, o, 'done'); clear(us, u, o); } return true;
   }
-  if (m.step === 'scale') { // hand over hand round its shoulders on short cables, to the back of its neck
-    m.job = 'own'; if (!there || !bare(us, u, o)) { m.latch = null; clear(us, u, there ? o : undefined); return true; } const c = NECK[o.type]!, r = Math.hypot(u.x - o.x, u.z - o.z) || 1, a = Math.atan2(u.x - o.x, u.z - o.z), rest = wrap(o.yaw + Math.PI - a), go = clamp(rest, -ROUNDS / HZ / c.back, ROUNDS / HZ / c.back), k2 = r + clamp(c.back - r, -.05, .05), y = nape(us, o)[1]; m.near = Math.abs(rest) < .06 ? Number(m.near ?? 0) + 1 : 0;
-    hang(u, [o.x + Math.sin(a + go) * k2, u.y + clamp(y - u.y, -.05, .05), o.z + Math.cos(a + go) * k2]); face(u, o.x, o.z, .2); const left = Math.abs(rest) * c.back / ROUNDS * HZ; if (left < REELS.latch && m.on == null && !striking(us, o) /* it carries its last blow through first */) m.on = t; const p = m.on == null ? 0 : (t - Number(m.on)) / REELS.latch; u.pose = m.on == null ? REEL.fly : REEL.latch; u.poseT = m.on == null ? .5 + k % 60 / 125 : Math.min(.99, p); us.note(u, 'fight', `Climbing round to the neck of ${us.name(o)}`);
-    if (p >= 1 && Math.abs(rest) < .12 || k > 4 * HZ) { m.on = null; latch(us, u, o); begin(us, u, 'cling'); } return true;
+  if (m.step === 'scale') { // pull the last few inches up the back
+    m.job = 'own';
+    if (!there || !bare(us, u, o) || !behind(u, o, .45) || k > 2 * HZ) {
+      m.on = m.latch = null; clear(us, u, there ? o : undefined); return true;
+    }
+    const c = NECK[o.type]!, r = Math.hypot(u.x - o.x, u.z - o.z) || 1, a = Math.atan2(u.x - o.x, u.z - o.z), rest = wrap(o.yaw + Math.PI - a), go = clamp(rest, -ROUNDS / HZ / c.back, ROUNDS / HZ / c.back), k2 = r + clamp(c.back - r, -.05, .05), y = nape(us, o)[1]; m.near = Math.abs(rest) < .06 ? Number(m.near ?? 0) + 1 : 0;
+    hang(u, [o.x + Math.sin(a + go) * k2, u.y + clamp(y - u.y, -.05, .05), o.z + Math.cos(a + go) * k2]); face(u, o.x, o.z, .2); const left = Math.abs(rest) * c.back / ROUNDS * HZ; if (left < REELS.latch && m.on == null && !striking(us, o) /* it carries its last blow through first */) m.on = t; const p = m.on == null ? 0 : (t - Number(m.on)) / REELS.latch; u.pose = m.on == null ? REEL.fly : REEL.latch; u.poseT = m.on == null ? .5 + k % 60 / 125 : Math.min(.99, p); us.note(u, 'fight', `Climbing up the back of ${us.name(o)}`);
+    if (p >= 1 && Math.abs(rest) < .12) { m.on = null; latch(us, u, o); begin(us, u, 'cling'); } return true;
   }
   if (m.step === 'cling') {
     m.job = 'own'; const r = k % ROUND.all; u.pose = REEL.cling; u.poseT = r / ROUND.all; if (!there || lies(o)) { unlatch(us, u, o, 'clear'); clear(us, u, there ? o : undefined); return true; }
@@ -410,11 +440,21 @@ function idle(us: Units, u: Person): boolean {
   if ((t + u.i) % 6 === 0 || m.job === 'clear') {
     const to = ready ? stranded(us, u) : null;
     const f = ready && hunts && m.hopx == null && (!m.march || m.fight) ? prey(us, u) : null;
+    if (f && recruitTeam(us, u, f)) return help(us, u);
     if (watch(us, u, f, ready)) return true;
     if (ready) {
       // one after the other, not both into the same place at once
       if (f && us.list.some(o => o !== u && o.type === 'vanguard' && o.mem.at === f.id && (o.mem.step === 'aim' || o.mem.step === 'fly' && t - Number(o.mem.from) < 20))) return false;
-      if (f && canPull(us, u, strikeDistance(us, u, f), retreatReserve(us, u, f))) { m.at = f.id; m.side = f.type === 'dornak' ? sideOf(us, u, f) : null; m.latch = f.hp > WRECK.harm && manned(us, u, f) ? 'deck' : goes(us, u, f) ? 1 : null; aim(us, u, weakness(us, f), `Taking aim at ${us.name(f)}`); return true; }
+      if (f && canPull(us, u, strikeDistance(us, u, f), retreatReserve(us, u, f))) {
+        m.at = f.id; m.side = f.type === 'dornak' ? sideOf(us, u, f) : null;
+        m.latch = f.hp > WRECK.harm && manned(us, u, f) ? 'deck' : goes(us, u, f) ? 1 : null;
+        if (m.latch === 1 && !behind(u, f, .65)) {
+          if (roundBack(us, u, f)) { begin(us, u, 'flank'); return true; }
+          // Without a way round, strike a limb without trying to mount.
+          m.latch = null;
+        }
+        takeAim(us, u, weakness(us, f), 'Taking aim at ' + us.name(f)); return true;
+      }
       if (to) {
         const d = Math.hypot(u.x - to[0], u.z - to[2]);
         if (us.feet(u) - to[1] <= .6 && d <= CABLE.hop && !canPull(us, u, Math.hypot(d, us.feet(u) - to[1]))) {
