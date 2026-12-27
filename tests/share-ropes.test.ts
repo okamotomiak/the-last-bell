@@ -4,7 +4,9 @@ import test from 'node:test';
 import { D, stones } from './people.lab.ts';
 import { stage } from './reinforce.lab.ts';
 import { FORTS } from '../src/sim/challenges/castles.ts';
+import { SIEGE0, siegeScenario } from '../src/game/siege.ts';
 import type { Blueprint } from '../src/sim/model.ts';
+import type { Put } from './designs.ts';
 import type { Person } from '../src/sim/units.ts';
 
 type Stage = ReturnType<typeof stage>;
@@ -50,4 +52,10 @@ test('in a recording she hangs by the hook whose rope she took', async () => {
   const { hookOf } = await import('../src/game/view/rope.ts'), shot = (id: number, by: string, born: number) => [id, { id, by, what: 'hook', born, end: born + 40 }] as const;
   const ix = { tossed: [1, 2], shots: new Map([shot(1, 'a', 0), shot(2, 'b', 500)]), borrowed: new Map([['b', [{ tick: 100, line: 'a' }]]]) } as never;
   assert.equal(hookOf(ix, 'b', 90), undefined); assert.equal(hookOf(ix, 'b', 200)?.by, 'a'); assert.equal(hookOf(ix, 'b', 600)?.by, 'b'); assert.equal(hookOf(ix, 'a', 200)?.by, 'a');
+});
+test('across a whole yard of stone the wall behind her does not hide the one ahead', () => {
+  const o = siegeScenario({ ...SIEGE0, people: { ...SIEGE0.people, footman: 0 }, engines: [], duration: 120 }), at = (z: number) => Array.from({ length: 4 }, () => Array.from({ length: 46 }, (_, i) => ['stone', -11.7 + i * .52, z, 90] as Put)).flat();
+  const bp = D('timber', [...at(2.4), ...at(-2.2)], 'mortar') as Blueprint; bp.pieces.forEach((p, i) => { if (i >= 184) p.y = bp.pieces[i - 184].y; }); const g = stage(bp, [], o); try {
+    const all = crowd(g, 3, -3, 6); assert.ok(g.step(2400, () => all.every(u => u.z < -2.8)), g.told()); assert.equal(hooks(g), 2); assert.equal(g.us.lines.size, 2);
+  } finally { g.free(); }
 });

@@ -198,7 +198,7 @@ function choke(us: Units, u: Person): V3 | null {
 
 /** Somewhere to throw the hook: an edge high up with nobody close by, and the ground under it. */
 function hold(us: Units, u: Person, flank: V3 | null, inner = false): { hook: V3; foot: V3 } | null {
-  const S = us.sim, n = S.nav, comp = us.war.at(u), marks: V3[] = [];
+  const S = us.sim, n = S.nav, comp = us.war.at(u), marks: V3[] = [], d = inner ? toBell(us, u.x, u.z) : Infinity, onward = (p: V3) => toBell(us, p[0], p[2]) < d; // never back to a wall she has left behind
   if (flank) {
     // Sample both shoulders of the approach, including permanent court edges.
     for (const rim of S.fortress?.grappleTops(flank[0], flank[2]) ?? []) {
@@ -213,19 +213,18 @@ function hold(us: Units, u: Person, flank: V3 | null, inner = false): { hook: V3
     for (const o of us.list) if (o.side !== u.side && able(o) && upThere(us, o) && far(o, u) < 24) marks.push([o.x, us.feet(o), o.z]);
     marks.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)); marks.length = Math.min(marks.length, 6);
     // the top of any wall in the way will do too, the nearest first
-    const tops: V3[] = []; if (!us.war.reach(u)) for (const b of S.bodies) if (!b.gone && !b.frame && !b.shifted && b.side !== 'raid' && !isRoof(b) && (b.kind === 'board' || b.kind === 'stone')) { const p = S.pos(b), y = p[1] + Math.min(...b.dims) / 2; if (y > 1.3 && y < 6.5 && Math.hypot(p[0] - u.x, p[2] - u.z) < 20 && Math.abs((under(us, p[0], y + .5, p[2], .6)?.y ?? 99) - y) < .06) tops.push([p[0], y, p[2]]); }
+    const tops: V3[] = []; if (!us.war.reach(u)) for (const b of S.bodies) if (!b.gone && !b.frame && !b.shifted && b.side !== 'raid' && !isRoof(b) && (b.kind === 'board' || b.kind === 'stone')) { const p = S.pos(b), y = p[1] + Math.min(...b.dims) / 2; if (y > 1.3 && y < 6.5 && Math.hypot(p[0] - u.x, p[2] - u.z) < 20 && Math.abs((under(us, p[0], y + .5, p[2], .6)?.y ?? 99) - y) < .06 && onward(p)) tops.push([p[0], y, p[2]]); }
     marks.push(...tops.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)).slice(0, 10));
     // farther along the same wall as well: right beside a sentry is no place to come up
     for (const m of [...marks]) for (let k = 0; k < 8; k++) for (const d of [1.5, 2.6]) { const x = m[0] + Math.sin(k * Math.PI / 4) * d, z = m[2] + Math.cos(k * Math.PI / 4) * d, h = under(us, x, m[1] + .6, z, 1.1); if (h && Math.abs(h.y - m[1]) < .3) marks.push([x, h.y, z]); }
     // Check the fort itself even when there are no sentries to aim at.
     if (S.fortress && !us.war.reach(u)) {
-      const rims = S.fortress.grappleTops(u.x, u.z);
+      const rims = S.fortress.grappleTops(u.x, u.z).filter(onward);
       marks.push(...rims.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)).slice(0, 24));
     }
   }
   const all: { hook: V3; foot: V3; s: number }[] = [];
-  if (inner) { const d = toBell(us, u.x, u.z), rest = marks.filter(p => toBell(us, p[0], p[2]) < d); marks.length = 0; marks.push(...rest); } // never back to a wall she has left behind
-  for (const m of marks) for (let k = 0; k < 16; k++) {
+  for (const m of marks) if (onward(m)) for (let k = 0; k < 16; k++) {
     const dx = Math.sin(k * Math.PI / 8), dz = Math.cos(k * Math.PI / 8); let edge = -1;
     for (let d = .15; d < 4; d += .15) { const h = under(us, m[0] + dx * d, m[1] + .6, m[2] + dz * d, 1.1); if (!h || Math.abs(h.y - m[1]) > .45) { edge = h && h.y > m[1] + .45 ? -1 : d - .15; break; } }
     if (edge < 0) continue; const hook: V3 = [m[0] + dx * edge, m[1], m[2] + dz * edge], foot: V3 = [0, 0, 0]; let c = -1;
