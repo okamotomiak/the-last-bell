@@ -3,7 +3,7 @@ import test from 'node:test';
 import { D, posts, stones } from './people.lab.ts';
 import { stage as open, type Man } from './reinforce.lab.ts';
 import { burden, burst, LEAPS, TAKES } from '../src/sim/irregulars.ts';
-import { armed as armedWith, CLUBS } from '../src/sim/clubs.ts';
+import { armed as armedWith, clubImpact, CLUBS, SMASH } from '../src/sim/clubs.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import type { Blueprint } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
@@ -146,4 +146,62 @@ test('with a club a siege giant sweeps through several people at once, and bring
       let turned = 0; const pose = u.pose; g.step(44, () => { if (u.pose !== pose && armedWith(u) && u.mem.swung === g.s.tick) turned++; return false; }); assert.equal(turned, 0, 'sees it through');
     } finally { g.free(); }
   }
+});
+
+test('a worn club breaks on stone at contact and the loose pieces keep the swing', () => {
+  const g = stage(D('timber', [...stones(3), ['post', 2.5, 7]] as Put[], 'mortar') as Blueprint);
+  try {
+    const b = fallen(g, .6, 4.5), u = g.us.recruit('siegeGiant', 0, 6.5);
+    b.wear = .8;
+    assert.ok(g.step(1500, () => u.pose === CLUBS.breach && u.poseT > .4), g.told());
+    assert.ok(armedWith(u) && b.held && !b.gone);
+    assert.ok(g.step(30, () => b.gone), g.told());
+    const split = g.log.find(e => e.type === 'split' && e.id === b.id);
+    assert.ok(split && split.other === u.id && split.how === 'bend' && split.power! > 0);
+    assert.equal(split.tick, g.log.find(e => e.club === 'drops' && e.other === b.id)?.tick);
+    assert.ok(!armedWith(u) && !b.held);
+    const halves = g.s.bodies.filter(o => o.parent === b.id);
+    assert.equal(halves.length, 2);
+    assert.ok(halves.every(o => !o.held && o.col.collisionGroups() !== 0 && o.rb.gravityScale() === 1));
+    assert.ok(halves.some(o => Math.abs(o.rb.angvel().y) > .1));
+    assert.ok(g.s.bodies.some(o => o.kind === 'stone' && o.wear > 0), 'the blow still lands');
+    assert.ok(g.step(250, () => u.pose === CLUBS.pound || u.mem.club && u.mem.club !== b.id), g.told());
+  } finally { g.free(); }
+});
+
+test('a giant can break a damaged club in a sweep or an overhead blow, but sound wood takes the hit', () => {
+  for (const [many, wear] of [[4, .85], [1, .85], [1, 0]]) {
+    const g = stage(D('timber', [['post', 2.5, 7]], 'mortar') as Blueprint,
+      Array.from({ length: many }, (_, i) => ['guard', (i - (many - 1) / 2) * 1.1, 1.5] as Man));
+    try {
+      const b = fallen(g, .6, 6), u = g.us.recruit('siegeGiant', 0, 8);
+      b.wear = wear;
+      assert.ok(g.step(900, () => armedWith(u) && u.pose === (many > 1 ? CLUBS.sweep : CLUBS.smash)), g.told());
+      assert.ok(g.step(104, () => g.us.home.some(o => o.state === 'fallen')), g.told());
+      assert.equal(b.gone, wear > 0, `against ${many} guards with ${wear} wear`);
+      assert.equal(armedWith(u), wear === 0);
+    } finally { g.free(); }
+  }
+});
+
+test('club fracture depends on the actual section, resistance of the target, swing speed and wood strength', () => {
+  const g = stage();
+  try {
+    const u = g.us.recruit('siegeGiant', 0, 8);
+    let next = 0;
+    const strike = (radius: number, mass: number, every = SMASH, strength = 1) => {
+      const b = g.s.make('beam-' + ++next, null, 'log', [radius, 2.5, radius], [0, 3, 7], [0, 0, 0, 1], false, { type: 'beam' });
+      b.held = true;
+      Object.assign(u.mem, { club: b.id, armed: g.s.tick, groups: b.col.collisionGroups(), every });
+      g.s.T.woodStrength = strength;
+      clubImpact(g.us, u, 'wall', mass, [0, 1.15, 6]);
+      return b;
+    };
+    assert.ok(strike(.11, 500).gone, 'a thin beam snaps on a heavy wall');
+    const post = strike(.2, 500);
+    assert.ok(!post.gone && post.wear > 0, 'a sound post takes a mark');
+    assert.ok(!strike(.11, 12).gone, 'a loose light piece gives way');
+    assert.ok(!strike(.11, 500, SMASH * 2).gone, 'a slower blow');
+    assert.ok(!strike(.11, 500, SMASH, 2).gone, 'stronger wood');
+  } finally { g.free(); }
 });
