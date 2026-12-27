@@ -1,7 +1,7 @@
 // The dwarven vanguard: his cables, his blow, his empty boiler, and that what is drawn keeps time with what happens.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Vector3, type Object3D, type SkinnedMesh } from 'three';
+import { type Matrix4, Vector3, type Object3D, type SkinnedMesh } from 'three';
 import { stage, D } from './reinforce.lab.ts';
 import { yard } from './people.lab.ts';
 import { battle, drawn, model } from './wings.lab.ts';
@@ -11,6 +11,9 @@ import { frameAt, pose, POSE } from '../src/game/recording.ts';
 import { CABLE, HIT, REEL, REELS } from '../src/sim/vanguard.ts';
 import { G, hookOf, WINCH } from '../src/sim/flight.ts';
 import { NECK, ROUND } from '../src/sim/neck.ts';
+import { BLOW, crew, GRIP, KNIFE, REARS } from '../src/sim/boarding.ts';
+import { onDeck } from '../src/sim/dornak.ts';
+import { beast } from './beasts.ts';
 import { struggle } from '../src/game/view/riding.ts';
 import { headingOf } from '../src/game/view/duel.ts';
 import { HZ, type SimEvent } from '../src/sim/tune.ts';
@@ -34,10 +37,10 @@ test('he swings into a golem on his cables and cracks an arm, then lands clear o
     assert.ok(u.y > 2, `he strikes from ${u.y.toFixed(1)} m`); assert.ok(g.step(5 * HZ, () => u.mem.step === 'alight'), g.told()); assert.ok(flat(u, o) > o.r + 1.2, `he lands ${flat(u, o).toFixed(1)} m from it`); assert.ok(g.us.feet(u) < .3);
   } finally { g.free(); }
 }));
-for (const what of ['troll', 'golem', 'wall'] as const) test(`against a ${what} nothing moves him through the air but his legs, his weight and a taut cable`, () => {
+for (const what of ['troll', 'golem', 'dornak', 'wall'] as const) test(`against a ${what} nothing moves him through the air but his legs, his weight and a taut cable`, () => {
   const run = () => { const g = stage(what === 'wall' ? WALL(2) : null, [['vanguard' as UnitKind, 0, -4]], { march: true }); try {
     const u = g.of('vanguard')[0]; if (what === 'wall') g.s.command({ type: 'move', ids: [u.id], x: 0, y: 2, z: 2 }); else g.us.recruit(what, 0, 8); u.hp = u.maxHp = 900;
-    let was = u.b.rb.linvel(), hook = hookOf(u), low = true, before = '', pulls = 0, falls = 0; const holds = new Set(['edge', 'scale', 'cling']); // there his hands have hold of something
+    let was = u.b.rb.linvel(), hook = hookOf(u), low = true, before = '', pulls = 0, falls = 0; const holds = new Set(['edge', 'scale', 'cling', 'rail', 'deck']); // there his hands have hold of something
     g.step(20 * HZ, () => {
       const v = u.b.rb.linvel(), step = String(u.mem.step), up = g.us.feet(u) - g.s.floor(u.x, u.z, g.us.feet(u) + .3) > .06, a = [(v.x - was.x) * HZ, (v.y - was.y) * HZ + G, (v.z - was.z) * HZ], size = Math.hypot(...a), struck = step === 'fly' && g.s.tick - Number(u.mem.from) >= Number(u.mem.take) - 1;
       if (up && !low && step === before && u.state !== 'fallen' && !holds.has(step) && !struck && !(size > 40 && Math.hypot(v.x, v.y, v.z) < Math.hypot(was.x, was.y, was.z)) /* he ran into something, which only ever slows him */) {
@@ -95,13 +98,38 @@ test('a troll that has thrown him off goes back to what it was about', () => {
     } finally { Object.assign(off, { off: was, blows }); }
   } finally { g.free(); }
 });
+/** Runs that with other odds up there than the game has. */
+function odds(o: { hits?: number; off?: number; kicks?: number; knives?: number; shakes?: number }, run: () => void) { const all = [[BLOW, { hits: o.hits, off: o.off }], [KNIFE, { kicks: o.kicks, hits: o.knives }], [REARS, { off: o.shakes }]] as [Record<string, number>, Record<string, number | undefined>][], was = all.map(([t]) => ({ ...t })); for (const [t, n] of all) for (const k in n) if (n[k] !== undefined) t[k] = n[k]!; try { run(); } finally { all.forEach(([t], i) => Object.assign(t, was[i])); } }
+test('he goes up the flank of a Dornak by cable, over the rail, and clears its back of bowmen', () => odds({ hits: 1, off: 1, kicks: 0, knives: 0, shakes: 0 }, () => {
+  const g = stage(null, [['vanguard' as UnitKind, .5, -4]]); try {
+    const u = g.of('vanguard')[0], o = g.us.recruit('dornak', 0, 9); u.hp = u.maxHp = 900; const men = crew(g.us, o); assert.equal(men.length, 3);
+    assert.ok(g.step(60 * HZ, () => own(g.log, 'latch').length), g.told()); assert.equal(own(g.log, 'latch')[0].other, o.id); assert.ok(u.y > GRIP[1] - .5, `he takes hold at ${u.y.toFixed(1)} m`); let was = [u.x, u.y, u.z], worst = 0;
+    assert.ok(g.step(5 * HZ, () => { worst = Math.max(worst, Math.hypot(u.x - was[0], u.y - was[1], u.z - was[2])); was = [u.x, u.y, u.z]; return own(g.log, 'board').length; }), g.told()); assert.ok(worst < .14, `he moves ${worst.toFixed(2)} m in a tick on the rail`);
+    assert.ok(g.step(30 * HZ, () => { if (u.mem.step === 'deck') { const floor = onDeck(g.us, o, [0, 0, 0], true)[1]; assert.ok(Math.abs(g.us.feet(u) - floor) < .1, `his feet are ${(g.us.feet(u) - floor).toFixed(2)} m off the boards`); assert.ok(flat(u, o) < 1.3, `he is ${flat(u, o).toFixed(1)} m from its middle`); } return own(g.log, 'unlatch').length; }), g.told());
+    assert.equal(own(g.log, 'unlatch')[0].inferred, 'done'); assert.equal(crew(g.us, o).length, 0); assert.ok(men.every(m => g.log.some(e => e.id === m.id && (e.type === 'fall' || e.type === 'down') && /vanguard|Dornak/i.test(e.inferred ?? ''))), g.told());
+    assert.ok(g.step(6 * HZ, () => !u.mem.step), g.told()); assert.ok(g.us.feet(u) < .4 && u.hp > 0, 'he did not come down on his feet'); assert.ok(men.every(m => g.us.feet(m) < .8), 'a bowman hangs in the air');
+    g.step(12 * HZ); assert.ok(!g.log.some(e => e.id === u.id && e.inferred === 'Trampled by the Dornak'), 'it walks over him on its way home');
+  } finally { g.free(); }
+}));
+test('a Dornak rears to shake him off, and lets him go when it does', () => odds({ hits: 0, kicks: 0, knives: 0, shakes: 1 }, () => {
+  const g = stage(null, [['vanguard' as UnitKind, .5, -4]]); try {
+    const u = g.of('vanguard')[0], o = g.us.recruit('dornak', 0, 9); u.hp = u.maxHp = 900;
+    assert.ok(g.step(60 * HZ, () => own(g.log, 'board').length), g.told()); const hp = u.hp; assert.ok(g.step(12 * HZ, () => own(g.log, 'unlatch').length), g.told()); assert.equal(own(g.log, 'unlatch')[0].inferred, 'thrown'); assert.ok(g.log.some(e => e.type === 'bellow' && e.id === o.id));
+    assert.equal(crew(g.us, o).length, 3, 'its own bowmen fell off with him'); g.step(3 * HZ); assert.ok(u.hp < hp && g.us.feet(u) < .4 && !o.mem.boarder, g.told());
+  } finally { g.free(); }
+}));
+test('bowmen up there go for him with their knives', () => odds({ hits: 0, kicks: 0, knives: 1, shakes: 0 }, () => {
+  const g = stage(null, [['vanguard' as UnitKind, .5, -4]]); try {
+    const u = g.of('vanguard')[0]; g.us.recruit('dornak', 0, 9); u.hp = u.maxHp = 900; assert.ok(g.step(60 * HZ, () => own(g.log, 'board').length), g.told()); const hp = u.hp; g.step(4 * HZ); assert.ok(u.hp <= hp - 2, `he lost ${hp - u.hp} in four seconds`);
+  } finally { g.free(); }
+}));
 test('a giant struggles facing the way the battle has it, and nothing of it jumps', () => {
   const a = new Float32Array(100), b = new Float32Array(100), wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
   for (const yaw of [0, 2, -2]) for (const seed of [1, 2]) for (let n = 0; n < 3 * ROUND.all; n++) { struggle(a, n, seed, yaw, 1); assert.ok(Math.abs(wrap(headingOf(a, 9) - yaw)) < .2, `the hips face ${headingOf(a, 9)}, not ${yaw}`); struggle(b, n + 1, seed, yaw, 1); for (let i = 0; i < 9; i++) assert.ok(Math.abs(a[i] - b[i]) < .09, `value ${i} goes ${Math.abs(a[i] - b[i]).toFixed(3)} at ${n}`); }
 });
 test('his clips are as long as the moves they are drawn for', async () => {
   const { clips } = (await model('vanguard')).userData as unknown as { clips: Record<string, { seconds: number }> };
-  for (const [move, clip] of [['aim', 'Aim'], ['smash', 'Smash'], ['flip', 'Flip'], ['alight', 'Land'], ['latch', 'Latch'], ['cling', 'Hack']] as const) assert.ok(Math.abs(clips[clip].seconds * HZ - REELS[move]) <= 2, `${clip} takes ${clips[clip].seconds} s`);
+  for (const [move, clip] of [['aim', 'Aim'], ['smash', 'Smash'], ['flip', 'Flip'], ['alight', 'Land'], ['latch', 'Latch'], ['cling', 'Hack'], ['rail', 'Board']] as const) assert.ok(Math.abs(clips[clip].seconds * HZ - REELS[move]) <= 2, `${clip} takes ${clips[clip].seconds} s`);
 });
 test('both cables are drawn from the shot to the blow, and lead to whom they went into', async () => {
   assert.equal(reach(REEL.aim, .2), 0); assert.equal(reach(REEL.fly, .5), 1); assert.equal(reach(REEL.smash, HIT), 1); assert.equal(reach(REEL.flip, .5), 0); assert.equal(reach(0, 0), 0);
@@ -122,4 +150,14 @@ for (const type of ['troll', 'siegeGiant'] as const) test(`on the back of a ${ty
     assert.ok(back < -.15, `at ${t - on.tick} he is drawn ${back.toFixed(2)} m ahead of its chest`); assert.ok(far < 1.9, `at ${t - on.tick} he is ${far.toFixed(2)} m from its chest`);
   }
   console.log(`# ${type}: ${what} changes its pace by ${(worst * 100).toFixed(0)} cm`); assert.ok(worst < .3, `${what} jumps by ${worst.toFixed(2)} m`);
+});
+test('on the back of a Dornak he is drawn on its boards, wherever it takes them, and does not jump', async () => {
+  const r = battle({ ...D('timber', []), units: [{ id: 'vanguard-1', kind: 'vanguard' as UnitKind, x: 0, y: 0, z: -4, yaw: 0 }] } as Blueprint, yard([], { duration: 60, units: ['guard'], groups: [{ type: 'dornak', count: 1, t: 0 }] }), 40 * HZ, {}, sim => { for (const u of sim.units.list) if (u.type === 'vanguard' && sim.tick < 9) u.hp = u.maxHp = 900; });
+  const on = own(r.events, 'latch')[0], up = own(r.events, 'board')[0]; assert.ok(on && up, 'he never got on'); const off = own(r.events, 'unlatch')[0]?.tick ?? 40 * HZ - 30, base = await model('vanguard'), mesh = await beast('dornak'), body = (base as unknown as SkinnedMesh).geometry; let him: Object3D[] = [], view!: { boards: { at: Matrix4; floor: number }[] };
+  const at = await painted(r, true, 'warg', p => { p['mounts'].install('vanguard', base); him = p['mounts']['group'].children; p['dornaks'].install(mesh as never); view = p['dornaks'] as never; }); let was: Vector3 | undefined, had: Vector3 | undefined, worst = 0, when = 0;
+  for (let t = on.tick - 20; t < Math.min(off + 30, r.frames.at(-1)!.tick); t++) {
+    at(t); const me = him.find(m => m.visible && (m as SkinnedMesh).geometry === body)!; assert.ok(me, `he is not drawn at ${t}`); const v = me.position.clone(), step = was && v.clone().sub(was); if (step && had && step.distanceTo(had) > worst) { worst = step.distanceTo(had); when = t - on.tick; } was = v; had = step;
+    if (t < up.tick + 6 || t >= off - 2) continue; const B = view.boards[0], q = v.clone().applyMatrix4(B.at.clone().invert()); assert.ok(Math.abs(q.x) < .7 && q.z > -1.3 && q.z < .5 && Math.abs(q.y - 2.48) < .1, `at ${t - on.tick} he is drawn at ${q.toArray().map(x => x.toFixed(2))} on it`);
+  }
+  console.log(`# on the Dornak: changes its pace by ${(worst * 100).toFixed(0)} cm at ${when}`); assert.ok(worst < .3, `he jumps by ${worst.toFixed(2)} m at ${when}`);
 });

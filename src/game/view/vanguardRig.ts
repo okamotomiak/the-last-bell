@@ -15,7 +15,7 @@ export type Move = { code: number; p: number; since: number; turn: number };
 export type Does = { now: Move; was: Move; mix: number; hurt: number; proud: number };
 const move = (): Move => ({ code: 0, p: 0, since: 9, turn: 0 }), none = (): Does => ({ now: move(), was: move(), mix: 1, hurt: 9, proud: 9 });
 /** Seconds one move takes to become the next. */
-const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06, [REEL.slide]: .06, [REEL.latch]: .16, [REEL.cling]: .03 };
+const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06, [REEL.slide]: .06, [REEL.latch]: .16, [REEL.cling]: .03, [REEL.rail]: .1, [REEL.brace]: .14 };
 const BIG = /^(troll|siegeGiant|golem|dornak)/;
 
 /** Reads it off the last seconds of the recording. */
@@ -41,7 +41,7 @@ export function faced(r: Recording, slot: number, tick: number, yaw: number): nu
 export const dwarfStride = (v: number) => 1.02 + .3 * seg(v, .8, 1.8) + .45 * seg(v, 1.8, 2.9);
 
 export class VanguardRig extends Clips {
-  readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0;
+  readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** he is on a beast that carries him along, so that its pace is not his */ borne = false;
   sees(r: Recording | null | undefined, slot: number, tick: number) { if (r) doing(r, slot, tick, this.does); else Object.assign(this.does, none()); }
   /** One move at weight w. Walking, standing and falling are left to the last. */
   protected act(m: Move, w: number): boolean {
@@ -50,6 +50,8 @@ export class VanguardRig extends Clips {
       case REEL.fly: { const up = 1 - seg(s, .22, .5); this.add('Launch', s / .4, w * up); this.add('Swing', s / 1.2, w * (1 - up)); return true; }
       case REEL.latch: this.add('Latch', m.p, w); return true;
       case REEL.cling: this.add('Hack', m.p, w); return true;
+      case REEL.rail: this.add('Board', m.p, w); return true;
+      case REEL.brace: this.add('Brace', s / 1.5, w); return true;
       case REEL.smash: this.add('Smash', m.p, w); return true;
       case REEL.flip: this.add('Flip', m.p, w); return true;
       case REEL.alight: case REEL.slide: this.add('Land', m.p, w); return true;
@@ -63,7 +65,7 @@ export class VanguardRig extends Clips {
     this.clear(); const { does } = this, down = s.dead > 0 ? max(seg(this.tips, .1, 1.3), min(1, s.dead / 1.5)) : seg(this.tips, .1, 1.35), lies = down > 0 ? min(1, down * 3) : 0; let rest = 1 - lies;
     if (lies) this.add('Death', down, lies);
     const comes = rest * does.mix, goesOn = rest - comes; if (this.act(does.now, comes)) rest -= comes; if (goesOn > 0 && this.act(does.was, goesOn)) rest -= goesOn;
-    const speed = Math.abs(s.v), falls = rest * seg(-s.climb, 2.6, 5); rest -= falls; this.add('Fall', time / 1.2 + seed, falls);
+    const speed = this.borne ? 0 : Math.abs(s.v), falls = this.borne ? 0 : rest * seg(-s.climb, 2.6, 5); rest -= falls; this.add('Fall', time / 1.2 + seed, falls);
     const hit = rest * seg(does.hurt, 0, .05) * (1 - seg(does.hurt, .4, .6)) * (1 - seg(speed, 1, 2)); rest -= hit; this.add('Hit', does.hurt / .6, hit);
     const proud = rest * seg(does.proud, 1.3, 1.5) * (1 - seg(does.proud, 2.6, 2.9)) * (1 - seg(speed, .3, .8)); rest -= proud; this.add('Cheer', (does.proud - 1.3) / 1.4, proud);
     const goes = seg(speed, .12, .6), runs = seg(speed, 1.7, 2.7); this.add('Idle', time / 3.6 + seed, rest * (1 - goes)); this.add('Walk', s.gait, rest * goes * (1 - runs)); this.add('Run', s.gait, rest * goes * runs);

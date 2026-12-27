@@ -32,7 +32,7 @@ import { isRig } from './commander.ts';
 import { aimed, DUCKS, leave, posed, tidy } from './cover.ts';
 import { spendShot } from './ammunition.ts';
 import { railPose } from './railCrossing.ts';
-import { SWIM, claw, ducked, footing, landing, regrip, room, stung, swims, wide, type ClawLink, letOut } from './zombear.ts';
+import { fallHurts, SWIM, claw, ducked, footing, landing, regrip, room, stung, swims, wide, type ClawLink, letOut } from './zombear.ts';
 import { battered, clear, collapse, crawls, CRUMBLES, haul, lies, ROOM, maim, partAt, rattle, SPARED, soak, stagger, touch, vast, wrench, type Act } from './golem.ts';
 import { thrown } from './bastion.ts';
 import { caught, torn } from './limbs.ts';
@@ -487,6 +487,7 @@ export class Units {
         if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z, u.y - 0.3) + .06) {
           u.b.rb.setLinearDamping(3); u.b.rb.setAngularDamping(3);
         }
+        if (u.mem.falls && this.feet(u) < S.floor(u.x, u.z, u.y - .3) + .25) { const h = Number(u.mem.falls) - this.feet(u); u.mem.falls = null; this.hurt(u, fallHurts(h), 'ground', 'Fell from the back of a Dornak', 'blow', undefined, [0, -1, 0]); this.show(u); continue; }
         if (u.type === 'zombear' && !this.bears.held(u)) letOut(this, u);
         if(!this.bears.held(u))this.tryRise(u); this.show(u); continue; }
       if (u.state === 'recovering' || u.state === 'climb' || u.leap || u.vault) { this.show(u); continue; }
