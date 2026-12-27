@@ -12,7 +12,7 @@ import { startingCredits, type Difficulty, type SurvivalState } from '../../sim/
 import { raidCount } from '../story.ts';
 import { AgainCards, useAgain } from './Again.tsx';
 import { load } from '../storage.ts';
-import { useGame } from '../store.ts';
+import { coarse, useGame } from '../store.ts';
 import { calm } from '../view/live.ts';
 import { B, usePick } from './bits.tsx';
 import { Icon, Stars } from './icons.tsx';
@@ -36,7 +36,7 @@ function Challenges() {
   const [preview, show] = useState(CHALLENGES.includes(sid) ? sid : CHALLENGES[0]);
   const yard = SCENARIOS[preview], best = progress[preview], { crew, total } = raidCount(yard);
   return (
-    <Page title="Challenges" note={`${got} of ${CHALLENGES.length * 3} stars. Select a yard, then enter. Double-click to play immediately.`}>
+    <Page title="Challenges" note={`${got} of ${CHALLENGES.length * 3} stars. Select a yard, then enter.${coarse() ? '' : ' Double-click to play immediately.'}`}>
       <div className="atlas">
         <ol className="yards">{CHALLENGES.map((id, i) => {
           const s = SCENARIOS[id], p = progress[id], old = p && p.v !== s.version;

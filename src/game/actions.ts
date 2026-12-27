@@ -8,7 +8,7 @@ import { SCENARIOS } from '../sim/scenarios.ts';
 import { attached, applyGhost, isPieceTool, isPlacing, removePiece, type Tool } from './editing.ts';
 import { chosen, group, grouped, isPerson, pickedToo, removeAll, similar, turnedAll, ungroup } from './groups.ts';
 import { alive, frameAt, headTick, placeAt } from './recording.ts';
-import { FIXED, camOf, modeOf, open4work, order, player, useGame, type Cam } from './store.ts';
+import { FIXED, camOf, coarse, modeOf, open4work, order, player, useGame, type Cam } from './store.ts';
 import { highlights } from './view/director.ts';
 import { live } from './view/live.ts';
 import { starOf } from './view/operator.ts';
@@ -43,7 +43,7 @@ export const pickMore = (id: string) => {
 };
 /** Makes one group of what is selected, or takes that group apart. */
 export const regroup = () => {
-  const g = G(), all = g.phase === 'build' && g.tool === 'select' ? chosen(g) : []; if (all.some(i => isPerson(i, g.bp))) return g.say('Only pieces can be grouped here. Selected people already move together.'); if (all.length < 2) return g.say('Select two or more pieces first. Hold Shift and click to add one.');
+  const g = G(), all = g.phase === 'build' && g.tool === 'select' ? chosen(g) : []; if (all.some(i => isPerson(i, g.bp))) return g.say('Only pieces can be grouped here. Selected people already move together.'); if (all.length < 2) return g.say(coarse() ? 'Select two or more pieces first. Hold, then drag a box around them.' : 'Select two or more pieces first. Hold Shift and click to add one.');
   if (grouped(all, g.bp)) { g.edit(ungroup(all)); g.set({ squad: [] }); } else g.edit(group(all));
 };
 // Letting go of the selection lets go of all of it.

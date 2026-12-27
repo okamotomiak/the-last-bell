@@ -85,4 +85,26 @@
   &[data-mode='long']:has(.dock[data-drawer='true']) .transport { display: none; }
   .dock.long[data-drawer='true'] .fixed-tools :is([data-tool='fasten'], [data-tool='erase']) { display: flex !important; height: 46px; }
   .catching, .paused { top: 6px; bottom: auto; }
+
+  /* ---- menus and the road: small signs answer over a finger's width ---- */
+  .tower .sign::after { content: ''; position: absolute; inset: -9px -3px; }
+  .atlas .go { min-height: 48px; }
+  .edrun { .road-top .btn, .road-tools .btn { min-height: 44px; min-width: 44px; } .road-options select { min-height: 44px; } .road-go .go { min-height: 48px; } .road-link { min-height: 44px; } .film-controls button, .film-bar button { min-height: 44px; min-width: 44px; } }
+  .road-pins button::after { content: ''; position: absolute; inset: -3px -5px; }
+}
+
+/* ---- the trap designer: the drawing takes the screen and the parts fold away ---- */
+.trap-designer[data-phone='true'] { --tap: 44px; --pad: 6px; grid-template-columns: minmax(0, 1fr) 246px;
+  &[data-shut='true'] { grid-template-columns: minmax(0, 1fr); .bench-rack { display: none; } }
+  .bench-head { padding: 2px var(--pad); } .bench-head h1 { font-size: 1.05em; }
+  .bench-top { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; padding-block: 2px; gap: 8px; > * { flex: none; } .btn { min-width: 44px; padding-inline: 8px; } .bench-nudge { order: 0; flex-basis: auto; label { display: none; } input { width: 2.8em; min-height: 40px; } } }
+  .bench-status { min-height: 30px; padding-block: 0; gap: 8px; font-size: .92em; .bench-auto { min-height: 40px; margin-block: -5px; } .btn { margin-block: -4px; } }
+  .bench-foot { padding-block: 1px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; .btn { min-width: 44px; min-height: 44px; padding-inline: 9px; } .bench-spacer { min-width: 4px; } }
+  .bench-foot[data-test] { .test-time { flex: 1 1 120px; min-width: 100px; order: 0; } .bench-clock { order: 0; } }
+  .bench-fold[aria-expanded='true'] { color: var(--color-ochre); }
+  .bench-tabs { display: none; }
+  .bench-zoom { [aria-label='Zoom out'], [aria-label='Zoom in'] { display: none; } .btn { min-width: 44px; } }
+  .designer-stress .btn { min-height: 44px; }
+  .bench-rack .stock-choice { min-height: 56px; }
+  .bench-auto input { width: 24px; height: 24px; }
 }

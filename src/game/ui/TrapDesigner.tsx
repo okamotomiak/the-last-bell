@@ -9,7 +9,7 @@ import type { Grip } from './partHandles.ts';
 import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
 import { buildLock, constructionIssue, priceOf, priceText, tieLock } from '../../sim/village.ts';
-import { modeOf, useGame } from '../store.ts';
+import { coarse, modeOf, useGame } from '../store.ts';
 import { purse } from '../preview.ts';
 import { Cost } from './Long.tsx';
 import { ropeReleased, ropeVersions, indexOf, firstFailure } from '../recording.ts';
@@ -26,6 +26,7 @@ import { deleteTrapPlan, planIssue, validTrapPlan, loadTrapPlans, saveTrapPlan, 
 
 import { armPlan } from './TrapPlans.tsx';
 import { exitRopes } from './RopeWorkshop.tsx';
+import { usePhone } from './bits.tsx';
 import { BuildIcon, CategorySymbol, Icon, UnitIcon } from './icons.tsx';
 import { DesignBoard, type Brush, type Tool, type Pending, type BenchCommand } from './DesignBoard.tsx';
 import { labels, NumberStep, Selection, StockControls, ToolChoice } from './DesignTools.tsx';
@@ -94,6 +95,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const step = list[progress];
   const [personal, showPersonal] = useState(false);
   const [details, inspect] = useState(false);
+  /** On a phone the parts fold away, so the drawing gets the width of the screen. */
+  const tight = usePhone(), [shut, fold] = useState(false);
   const rack = useRef<HTMLElement>(null);
   const [deleting, askDelete] = useState('');
   const after = useRef<() => void>(() => {});
@@ -223,6 +226,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const coach = lesson && lessonCue(lesson, bp, { view: view.view, plane, tool, snap, selected, brush, film, scout, withScout });
   const palette = coach?.focus && [...parts, ...tools].some((t) => t === coach.focus);
   const adjust = ['postHeight', 'foot', 'turn', 'link'].includes(coach?.focus ?? '');
+  const cue = coach?.focus; useEffect(() => { if (palette || adjust) fold(false); }, [cue, palette, adjust]);
   const tabName = stock ? (tool === 'post' ? 'Post height' : 'Settings') : rope ? lineName(rope.id) : part ? 'Adjust' : 'Inspect';
   useEffect(() => {
     if (rack.current) rack.current.scrollTop = 0;
@@ -320,7 +324,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     if (change.reason) warn(change.reason);
   }
   function copyParts() {
-    if (!ids.length) return warn('Select a part first. Shift-click to add more.');
+    if (!ids.length) return warn(coarse() ? 'Select a part first.' : 'Select a part first. Shift-click to add more.');
     storeParts({ source: bp, ids });
     message('Copied ' + countLabel(ids.length, 'part') + '. Press Ctrl+V or ⌘V to paste.');
   }
@@ -642,14 +646,14 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const frameHint = assist ? 'Aim at the top or side. Gold marks show where parts will join.' : undefined;
   const tips: Partial<Record<Tool, string>> = {
     post: assist && !brush.cuts?.post && (view.view === 'Front' || view.view === 'Side')
-      ? 'Click below a raised deck to fit a post, or above to stack it.' : frameHint,
+      ? (coarse() ? 'Tap' : 'Click') + ' below a raised deck to fit a post, or above to stack it.' : frameHint,
     plank: frameHint, sawn: frameHint, merlon: frameHint,
     select: rope
       ? 'Drag a gold knot to reattach it. Move red stakes in Top view.'
       : part
         ? ids.length > 1
-          ? ids.length + ' selected. Drag to move. Copy with Ctrl+C or ⌘C. Paste with Ctrl+V or ⌘V.'
-          : 'G to move, R to rotate, S to resize. Shift-click to add parts. Shift-double-click for similar parts.'
+          ? coarse() ? ids.length + ' selected. Drag to move.' : ids.length + ' selected. Drag to move. Copy with Ctrl+C or ⌘C. Paste with Ctrl+V or ⌘V.'
+          : coarse() ? 'Drag the arrows to move it. The buttons above switch to turning and resizing.' : 'G to move, R to rotate, S to resize. Shift-click to add parts. Shift-double-click for similar parts.'
         : 'Pick a part to move it, or a rope to change its knots and slack.',
     brace: brush.manual
       ? undefined
@@ -702,12 +706,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     : (tips[tool] ??
       (view.view === 'Top' || view.view === 'Angle'
         ? 'Set the part on the ground or stack it on another piece.'
-        : 'Click to place. Change depth to build in front or behind.'));
+        : (coarse() ? 'Tap' : 'Click') + ' to place. Change depth to build in front or behind.'));
   const close = () => {
     if (busy) return;
     show(undefined);
   };
-  const toolButton = (t: Tool) => <ToolChoice key={t} t={t} mark={coach?.focus === t} tool={tool} choose={() => activate(t)} />;
+  const toolButton = (t: Tool) => <ToolChoice key={t} t={t} mark={coach?.focus === t} tool={tool} choose={() => { activate(t); if (t !== 'select') fold(true); }} />;
   return (
     <main
       className="trap-designer"
@@ -715,6 +719,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       aria-modal="true"
       data-lesson={lesson}
       data-guide={coach?.focus}
+      data-phone={tight}
+      data-shut={(tight && shut && !step) || undefined}
       aria-label="Trap designer"
     >
       <header className="bench-head">
@@ -1006,6 +1012,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 Clear
               </button>
               <span className="bench-spacer" />
+              {tight && !step && ([[false, 'Parts'], [true, tabName]] as const).map(([k, text]) => (
+                <button key={text} className="btn bench-fold" aria-expanded={!shut && details === k} data-focus={(shut || details !== k) && (k ? adjust : palette) || undefined}
+                  onClick={() => { fold(!shut && details === k); inspect(k); }}>
+                  {text}
+                </button>
+              ))}
               <select
                 className="opponent"
                 aria-label="Test enemy"

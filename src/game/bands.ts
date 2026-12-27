@@ -10,7 +10,7 @@ import { frameAt, placeAt, type Recording } from './recording.ts';
 import { play } from './sound.ts';
 import { choose, canMove, MANY, soldiers, squadOf } from './squad.ts';
 import { load, save } from './storage.ts';
-import { modeOf, order, player, useGame } from './store.ts';
+import { coarse, modeOf, order, player, useGame } from './store.ts';
 import { answer } from './voice.ts';
 
 /** Where a formation was last sent. at is the middle of its front. */
@@ -45,7 +45,7 @@ const put = (list: Band[]) => { useBands.setState({ list }); const { key } = use
 /** Makes one group of everyone selected, or takes that group apart. */
 export function regroupSoldiers() {
   const ids = squadOf(G()), list = bands(), now = bandOf(ids, list); if (now) { put(list.filter(b => b !== now)); useBands.setState({ loose: now.drill ? { ids, drill: now.drill } : null }); return play('knock', .25, 0, .7); }
-  if (ids.length < 2) return G().say('Select two or more soldiers first. Hold Shift and click to add one.');
+  if (ids.length < 2) return G().say(coarse() ? 'Select two or more soldiers first. Tap their cards, or hold and drag a box around them.' : 'Select two or more soldiers first. Hold Shift and click to add one.');
   const was = drillOf(ids), next = joined(list, ids); if (!next) return G().say(`There are ${MOST_BANDS} groups already. Take one apart first.`);
   if (was) { const b = next.find(b => same(b.ids, ids)); if (b) b.drill = was; } put(next); play('knock', .3);
 }

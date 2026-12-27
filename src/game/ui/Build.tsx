@@ -84,9 +84,9 @@ export function useFar(rail: RefObject<HTMLDivElement | null>, shown: unknown) {
   </div>;
 }
 const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
-  post: ['Click to set one post. Drag to set a row.', 'Drag to aim, then press Place.'], beam: ['Point at a post to set a beam on top. Drag across posts for a row.', 'Aim at a post to set a beam on top.'], stone: ['Click for one block. Drag a rectangle for a course.', 'Drag to aim, then press Place.'],
+  post: ['Click to set one post. Drag to set a row.', 'Tap where it goes. The dashed grip draws a row.'], beam: ['Point at a post to set a beam on top. Drag across posts for a row.', 'Aim at a post to set a beam on top.'], stone: ['Click for one block. Drag a rectangle for a course.', 'Tap where it goes. The dashed grip draws a course.'],
   brace: ['Point at the side of a wall or post. The brace leans in from there.', 'Aim at the side of a wall. The brace leans in from there.'], arch: ['Point at the middle of the opening. Both feet need the same height.', 'Aim at the middle of the opening. Both feet need the same height.'],
-  platform: ['Press at one corner and drag to the opposite one. Drag on top of a platform to build the next floor. Turn it to move the stairs.', 'Drag from corner to corner, then press Place. Drag on top of a platform to build the next floor.'],
+  platform: ['Press at one corner and drag to the opposite one. Drag on top of a platform to build the next floor. Turn it to move the stairs.', 'Tap where it goes. The dashed grip makes it larger. Tap on top of a platform to build the next floor.'],
   roof: ['Click to set a roof on its own posts. Point at a post or a beam to lay it on what stands there. Drag for a row.', 'Aim at the ground for a roof on its own posts, or at a post to lay it on top.'], hoarding: ['Point at the top of a wall. It hangs out over the front. Turn it to change the side. Drag for a row.', 'Aim at the top of a wall. It hangs out over the front.'],
   fasten: ['Click a joint. Each click steps through rope, iron or mortar, and none.', 'Tap a joint. Each tap steps through rope, iron or mortar, and none.'], erase: ['Click anything to take it away for a full refund.', 'Tap anything to take it away for a full refund.'],
 };

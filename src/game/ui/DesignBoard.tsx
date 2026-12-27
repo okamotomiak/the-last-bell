@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
 import { priceOf, priceText } from '../../sim/village.ts';
+import { Pair, type XY as Touch } from '../view/touch.ts';
 import { freeToJoin, joinFrame, snapFrame, type Binding } from '../autoJoin.ts';
 import { add, sub,rot } from '../../sim/math.ts';
 import {
@@ -565,7 +566,26 @@ export function DesignBoard(props: DesignBoardProps) {
     }
     return result;
   }
+  // a second finger lets go of whatever the first one held and moves the view
+  const fingers = useRef(new Map<number, Touch>()), two = useRef<{ pair: Pair; camera: ViewState } | undefined>(undefined);
+  const lift = (e: PE<HTMLDivElement>) => { fingers.current.delete(e.pointerId); const was = !!two.current; if (!fingers.current.size) two.current = undefined; return was; };
+  const spot = (e: PE<HTMLDivElement>): Touch => { const p = local(e); return [p.x, p.y]; };
+  function pinch(e: PE<HTMLDivElement>) {
+    if (e.pointerType !== 'touch' || !fingers.current.has(e.pointerId)) return !!two.current;
+    fingers.current.set(e.pointerId, spot(e)); const t = two.current, [a, b] = [...fingers.current.values()]; if (!t) return false; if (!b) return true;
+    const m = t.pair.move(a, b), c = t.camera, mid = { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }, angled = c.view === 'Angle';
+    const near: ViewState = { ...c, zoom: Math.max(Math.min(0.15, 3 / (top + 1)), Math.min(12, c.zoom / m.k)), yaw: c.yaw + (angled ? m.turn : 0), pitch: angled ? Math.min(1.45, Math.max(0.14, c.pitch + m.tilt * 0.008)) : c.pitch };
+    // what was between the fingers stays between them
+    const was = drawingSpace(dim.w, dim.h, c).world({ x: mid.x - m.x, y: mid.y - m.y - (angled ? 0 : m.tilt) });
+    t.camera = { ...near, focus: add(near.focus, sub(was, drawingSpace(dim.w, dim.h, near).world(mid))) }; camera(t.camera); return true;
+  }
   function down(e: PE<HTMLDivElement>) {
+    if (e.pointerType === 'touch') {
+      if (e.isPrimary) { fingers.current.clear(); two.current = undefined; }
+      if (fingers.current.size < 2) fingers.current.set(e.pointerId, spot(e));
+      if (fingers.current.size === 2 && !two.current) { e.currentTarget.setPointerCapture(e.pointerId); clear(); pointAt(undefined); const [a, b] = [...fingers.current.values()]; two.current = { pair: new Pair(a, b), camera: view }; }
+      if (two.current) return;
+    }
     if (!e.isPrimary || held.current) return;
     if (op) {
       if (e.button === 2) setOp(undefined);
@@ -620,6 +640,7 @@ export function DesignBoard(props: DesignBoardProps) {
     setMoved(false);
   }
   function move(e: PE<HTMLDivElement>) {
+    if (pinch(e)) return;
     if (!e.isPrimary) return;
     const pt = local(e),
       g = held.current;
@@ -661,6 +682,7 @@ export function DesignBoard(props: DesignBoardProps) {
     if (axis !== 1 || view.view !== 'Top') changeView('Top');
   }
   function up(e: PE<HTMLDivElement>) {
+    if (lift(e)) return;
     const g = held.current;
     if (!g || e.pointerId !== g.pointerId) return;
     const pt = local(e),
@@ -713,7 +735,7 @@ export function DesignBoard(props: DesignBoardProps) {
       }
       const f = lineAt(pt);
       const to = p?.gear ? { to: p.id } : f ? { to: f.line.id, line: true as const } : undefined;
-      if (!to) return warn('Click a mechanism or the middle of a rope.');
+      if (!to) return warn('Choose a mechanism or the middle of a rope.');
       if (edit(signal(bp, timber, to), timber.id)) activate('select', timber.id);
       return;
     }
@@ -902,8 +924,8 @@ export function DesignBoard(props: DesignBoardProps) {
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
-        onPointerCancel={clear}
-        onLostPointerCapture={clear}
+        onPointerCancel={e => { lift(e); clear(); }}
+        onLostPointerCapture={e => { if (!two.current) clear(); }}
         onPointerLeave={() => {
           if (!held.current && !op) pointAt(undefined);
         }}
