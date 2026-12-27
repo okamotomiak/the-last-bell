@@ -10,12 +10,13 @@ import { hacking, hacks } from './sapperMoves.ts';
 import { cranks, ducks, PICK_HAFT, sit, special, type Astride } from './reinforcePoses.ts';
 import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
+import { HULKS, type Drawn } from './bigFoes.ts';
 import { shortens, stands as rests, swordOut, STUB, type Part } from './lance.ts';
 import { blows as clubbing, clenched, club, onClub } from './clubwork.ts';
 import { act, alike, burden, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { bell as knells, cane, leans } from './necromancer.ts';
-import { CAUGHT, WICK, astraddle, heaves, thrower, thrownDown, underStone } from './footPoses.ts';
+import { CAUGHT, WICK, astraddle, heaves, small, thrower, thrownDown, underStone } from './footPoses.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, footholds, stepOf, strideOf, tread, type Foot, type Noise } from './gait.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
@@ -1643,7 +1644,7 @@ export class PeopleArt {
     if (!all.some(p => Math.abs(t - p[3]) < 12 && Math.hypot(p[0] - x, p[2] - z) < .3)) all.push([x, y, z, t]);
   }
   noise(what: Noise['what'], type: string, x: number, y: number, z: number, speed: number) { if (what === 'step' && type === 'siegeGiant') this.treads(x, y, z); if (this.rehearsing || this.noises.length > 63) return; this.noises.push({ what, type, x, y, z, speed }); if (type === 'necromancer' && what === 'step' && cane.u < .3) this.noises.push({ what, type: 'staff', x, y, z, speed }); }
-  readonly dogJaws = new Map<string,THREE.Matrix4>();
+  readonly dogJaws = new Map<string,THREE.Matrix4>(); /** legs of giants and heads of wargs, for the dwarfs who strike at them */ drawn?: Drawn;
   /** The teeth of each warg, by its name. Wargs are drawn before anyone they hold. */
   private jaws = new Map<string, THREE.Matrix4 & { ghost?: number }>();
   /** The muzzle of the bear that has the next person drawn on the ground. */ nose?: THREE.Vector3;
@@ -2001,7 +2002,7 @@ export class PeopleArt {
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string, cutting = false, rail?: RailPose, fate?: Fate, grip?: ReturnType<typeof import('./bearPose.ts').struggle>) {
-    const brawl = this.brawl; if (type === 'siegeGiant' || brawl) duel = undefined; // he does not fence: his blows are his own
+    const brawl = this.brawl; if (type === 'siegeGiant') { small.by = duel?.swing ? duel.short ?? 0 : 0; small.gap = duel?.gap ?? 1.5; } if (type === 'siegeGiant' || brawl) duel = undefined; // he does not fence: his blows are his own
     if (type === 'zombie' && tick) time = tick / 60; // by the clock of the battle, so that a jump shows it as it was
     this.tick = tick; const m = fate?.maul, apart = !!fate && tick >= fate.tick;
     if (m?.dog && fate) { const pull = 0.24 * ease((tick - m.from) / TUG), side = apart ? 0 : 0.11 * worry(fate, tick); feet = TUGGED.makeTranslation(Math.sin(m.toward) * pull + Math.cos(m.toward) * side, 0, Math.cos(m.toward) * pull - Math.sin(m.toward) * side).multiply(feet); }
@@ -2021,8 +2022,8 @@ export class PeopleArt {
     if (type === 'warg') {
       const h = this.gore ? this.hunt : undefined; let bite: Bite | undefined;
       if (h?.fate) { feet = this.bites(h, h.fate, feet, tick); bite = this.bite; if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; } }
-      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type, undefined, this.look), bite, duel?.swing ? clamp(1.5 - duel.gap, 0, .75) : 0, this.spill, w.phase, this.waits);
-      if (owner) this.muzzled(owner);
+      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type, undefined, this.look), bite, duel?.swing ? clamp(1.5 - Math.max(duel.gap, 1.37 * (duel.short ?? 0) /* a dwarf and it stand that far apart, see standOff() */), 0, .75) : 0, this.spill, w.phase, this.waits);
+      if (owner) this.muzzled(owner); const beast = this.actors.warg.beast; if (owner && this.drawn && beast) this.drawn.set(owner, ['head', 'neck1', 'chest', 'hips'].map(j => beast.at[beast.id[j]].clone().applyMatrix4(feet)));
       if (fate?.flat) this.chunks(fate, 5, 0.5);
       w.fresh = false; if (tick) w.seen = tick;
       return;
@@ -2418,6 +2419,7 @@ export class PeopleArt {
       if (m?.part !== leg /* the teeth are in the shin */) this.marks(leg, 0, M1, -0.1, -0.34, 0.088); if (shin) { this.sever(M2, !!actor, leg); if (!actor && fate) this.severed(M2, fate!, 0.5 * K, K); } else if (fate && tick >= fate.broken[leg]!) this.snapped(M2, M1, tick - fate.broken[leg]!, fate.tick + s, fate.broken[leg] === fate.landed ? s : 0);
       if ((down || flop > .01) && floor !== undefined && this.logs?.n && !halved && !shin) { pushOut(M1, M2, solved && !grip ? LEG[r ? 0 : 1] : undefined, this.logs, w.clear, r ? 0 : 1, K, Math.min(ticks, dt * 60), jumped, fate?.slow === 6 ? seg(tick - fate.tick, 2, 7) : 0 /* not from when it presses them: that is only known once it has */); if (actor) actor.bone(r ? 4 : 8, M1); }
       if (fate?.stones && !shin) offWall(M1, M2, solved && !grip ? LEG[r ? 0 : 1] : undefined, fate.stones, K);
+      if (owner && this.drawn && !down && !this.rehearsing && HULKS.has(type)) { let at = this.drawn.get(owner); if (!at) this.drawn.set(owner, at = Array.from({ length: 6 }, () => new THREE.Vector3())); const n = r ? 0 : 3; at[n].setFromMatrixPosition(M1); at[n + 1].setFromMatrixPosition(M2); at[n + 2].set(0, -.4, 0).applyMatrix4(M2); }
       if (!r) { LEFT.copy(M1); CALF.set(0, -.2, 0).applyMatrix4(M2); }
       if (fate && !shin && tick >= fate.broken[leg]!) this.shard(M1, -.39, fate.tick + s, s, fate); // where a log has pushed the leg to by now
       if (halved && actor) { HALF[r ? 1 : 3].copy(M2); actor.shin(r, joint(M3, PV, s * 0.1, -0.02, 0).scale(SV.setScalar(1e-3)), 0); }

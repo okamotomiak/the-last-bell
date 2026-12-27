@@ -61,6 +61,7 @@ import { BuildingArt } from './buildings.ts';
 import { RUNS_ON } from './combat.ts';
 import { Duels, faceOpponent } from './duels.ts';
 import { DWARF } from './dwarfBlows.ts';
+import type { Drawn } from './bigFoes.ts';
 import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
 import { loadSkins, type Skins } from './roofSkins.ts';
@@ -479,7 +480,7 @@ export class Painter {
   }
   paint(s: PaintState, column?: import('./column.ts').Column) {
     this.torn(s, column); this.shown = s.tick;
-    this.wildlife.begin(); this.wargs.begin(); this.people.dogJaws.clear();
+    this.wildlife.begin(); this.wargs.begin(); this.people.dogJaws.clear(); this.drawn.clear(); this.people.drawn = this.wildlife.drawn = this.mounts.drawn = this.drawn;
     this.golems.begin(); this.dornaks.begin(); this.mounts.begin(); this.overWall.begin(); this.nGlows = 0;
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'dornak')) this.dornaks.request();
@@ -524,7 +525,7 @@ export class Painter {
       for (const b of r.bodies) if (b?.type === 'dornak' && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf))
         this.body(b,this.buf,0,undefined,0);
       // And whatever has somebody in the saddle.
-      for (const b of r.bodies) if (creature(b?.type) && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf)) this.body(b,this.buf,0,undefined,0);
+      for (const b of r.bodies) if (creature(b?.type) && !DWARF.has(b!.type!) && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf)) this.body(b,this.buf,0,undefined,0);
       if (this.idx!.tossed.length) this.tossed(); pen.reset(); splinters(r, s.tick, (what, m) => this.people.hurled(what, m));
       // Ladders last: they ride on the shoulders of whoever has them.
       for (const last of [false, true]) for (const b of r.bodies) if (b && (b.kind === 'ladder') === last && !b.animal && b.type !== 'warg' && b.type !== 'dornak' && !creature(b.type) && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
@@ -532,6 +533,8 @@ export class Painter {
         if (b.parent && s.tick - b.born < 13 && b.id === b.parent + 'a' && (b.kind === 'log' || b.kind === 'board') && (b.ends?.[1]?.how ?? 'bend') === 'bend')
           this.tornFibres(b, r, fi, s.tick);
       }
+      // The dwarfs after everybody they strike at.
+      for (const b of r.bodies) if (DWARF.has(b?.type ?? '') && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) this.body(b, this.buf, 0, undefined, 0);
       for (const b of r.bodies) if (b?.fitting?.gear?.kind === 'cart' && trackLeft(r, b, s.tick)) { const f = b.fitting; drawGear(this.b, b, P.set(f.x, f.y, f.z), Q.identity(), s, this.idx, this.flame, true); }
       // With blood on the dead are left lying a while after the battle is done with them, then go into the ground.
       // One who has been called up goes pale within a moment, and gets up from where he lay.
@@ -1129,7 +1132,7 @@ export class Painter {
     const s = this.s, r = s.rec, b = this.whose, t = Math.max(b.born, s.tick - ago), q = this.prior; if (!r || b.slot < 0 || !pose(r, b.slot, t, frameAt(r, t), q)) return false;
     out[0] = q[0]; out[1] = q[1] - b.dims[0] - b.dims[1]; out[2] = q[2]; out[3] = 2 * Math.atan2(q[4], q[6]); out[4] = q[8]; return true;
   };
-  private preys = new Map<string, number>(); /** the backs somebody hangs on, as they were drawn */ private backs: Backs = new Map();
+  private preys = new Map<string, number>(); /** the backs somebody hangs on, as they were drawn */ private backs: Backs = new Map(); /** and what the dwarfs strike at */ private drawn: Drawn = new Map();
   /** The middle of whoever the golem being drawn grabs at: the nearest one in front of it as its fist sets out. */
   private prey = (ago: number, u: number, out: THREE.Vector3) => {
     const r = this.s.rec!, b = this.whose, t = this.s.tick - ago, q = this.prior, from = Math.round(t + (.4 - u) * ACT.grab), key = `${b.id} ${Math.round(from / 8)}`; let slot = this.preys.get(key);
@@ -1157,7 +1160,7 @@ export class Painter {
     const yaw = 2 * Math.atan2(a[4], a[6]), floor = a[1] - b.dims[0] - b.dims[1], hp = fell === undefined ? a[9] : 0;
     const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, pace, next, off, past: off.length ? this.past : undefined, prey: r && off.length ? this.prey : undefined, shakes: ride && shaking(this.idx!, b, s.tick) || (this.idx ? swatAt(this.idx, b.id, s.tick) : undefined) }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
     if (power === undefined) return false;
-    if (ride) this.golems.back(b.id, this.backs);
+    if (ride) this.golems.back(b.id, this.backs); if (fell === undefined) this.golems.legs(b.id, this.drawn);
     if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7 - 1.5 * lying(off, fell), a[2] + Math.cos(yaw) * 1.5, power, 0, seed);
     return true;
   }

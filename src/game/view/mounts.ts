@@ -16,6 +16,7 @@ import { HarpyRig } from './harpyRig.ts';
 import { afoot, faced, tilt, VanguardRig } from './vanguardRig.ts';
 import { Duels, type Duel } from './duels.ts';
 import { DemolitionRig } from './demolitionRig.ts';
+import { BEASTS, gaze, skin, strange, type Drawn } from './bigFoes.ts';
 import { Kegs } from './kegs.ts';
 import { Cables } from './cables.ts';
 import { HOOKS, mounts as mountsOn, type Backs } from './riding.ts';
@@ -73,7 +74,7 @@ export class Mounts {
   /** Lets go of everything drawn from the model of a pack, but not of the model itself. */
   private clear(p: Pack) { p.still?.skeleton.dispose(); p.still?.material.dispose(); p.still = undefined; for (const { mesh } of p.pool) { this.group.remove(mesh); mesh.skeleton.dispose(); mesh.material.dispose(); } p.pool.length = p.used = 0; }
   install(k: Creature, base: Body) { const p = this.packs.get(k) ?? { pool: [], used: 0 } as Pack; p.base = base; p.rig = k === 'griffin' && base.userData.clips ? new GriffinRig(base.userData as unknown as Bones & Clipped) : base.userData.clips ? new (k === 'vanguard' ? VanguardRig : k === 'demolitionist' ? DemolitionRig : k === 'harpy' ? HarpyRig : 'Walk' in base.userData.clips ? HorseRig : 'Threat' in base.userData.clips ? WyvernRig : 'Swoop' in base.userData.clips ? BatRig : ClipRig)(base.userData as unknown as Clipped) : new MountRig(base.userData as unknown as Bones, k); const { joints, parents, rest } = base.userData; if (p.rig instanceof WyvernRig) { p.rig.flesh = flesh(base.geometry, joints, parents, joints.map((_, i) => new T.Vector3().fromArray(rest, i * 3))); gapes(base); } else if (p.rig instanceof ClipRig || p.rig instanceof BatRig) p.rig.flesh = flesh(base.geometry, joints, parents, joints.map((_, i) => new T.Vector3().fromArray(rest, i * 3))); this.packs.set(k, p); if (FIGHTS.has(k) && this.packs.has('giantEagle') && (this.packs.has('wyvern') || this.packs.has('harpy'))) { const seen = () => this.redraw?.(); loadSky().then(seen); if (this.packs.has('wyvern')) loadPair().then(seen); } }
-  private kegs: Kegs;
+  private kegs: Kegs; /** what a dwarf strikes at, as it was drawn before him */ drawn: Drawn = new Map();
   private riders: { mesh: AnimalModel; b: BodyMeta; tick: number; code: number; p: number; from: [T.Vector3, T.Vector3]; ghost: number }[] = [];
   /** Once everybody is drawn: the vanguards on the backs of others go where those backs are, and then the cables follow. */
   settle(r: Recording | null | undefined, backs: Backs) {
@@ -86,14 +87,16 @@ export class Mounts {
   /** Where a dwarf stands and which way he turns, with whom he fights, how high his blow cuts something off if it does, and how far he is over. */
   private stout(rig: VanguardRig, r: Recording | undefined, b: BodyMeta, a: Float32Array, tick: number, duel: Duel | undefined, gore: boolean, mesh: AnimalModel, yaw0: number, yaw: number) {
     rig.sees(r, b.slot, tick); rig.tips = r ? tilt(a) : 0; const lain = Math.min(1, rig.tips * 5), foot = a[1] - b.dims[0] - b.dims[1]; if (r && lain) { yaw = yaw0 + wrap(faced(r, b.slot, tick, yaw0) - yaw0) * ease(rig.tips * 3); mesh.position.y = foot * (1 - lain) + sole(a, b.dims) * lain; }
-    rig.duel = duel; rig.fights = duel && r ? afoot(r, b.slot, tick) * (1 - lain) : 0; if (!r) { rig.ends = undefined; return yaw; }
-    const ix = indexOf(r); rig.ends = began => { for (let i = since(ix.exchanges, began + 1); i < ix.exchanges.length && ix.exchanges[i].tick < began + 90; i++) { const e = ix.exchanges[i]; if (e.from !== b.slot || e.result === 'chop') continue; if (e.result === 'windup') { if (e.tick > began + 4) break; continue; } return { ends: e.result, cleave: gore && e.result === 'hit' ? cleft(fateAt(r, r.bodies[e.to].id, Math.max(tick, e.tick)), e.tick) : undefined }; } return {}; };
+    rig.duel = duel; rig.fights = duel && r ? afoot(r, b.slot, tick) * (1 - lain) : 0; Object.assign(rig.big, { by: 0, up: 0, opens: 0 }); if (!r) { rig.ends = undefined; return yaw; }
+    const ix = indexOf(r); let stands = yaw; const where = (foe: number | undefined, began: number, hands: string, which: number) => { const at = foe === undefined ? undefined : skin(new T.Vector3(), r, b.slot, foe, this.drawn, began, tick, which, hands === 'L' ? -1 : 1, hands === 'RL', mesh.position); return at?.sub(mesh.position).applyAxisAngle(up, -stands); };
+    rig.ends = (began, hands, which) => { let meant: number | undefined; for (let i = since(ix.exchanges, began + 1); i < ix.exchanges.length && ix.exchanges[i].tick < began + 90; i++) { const e = ix.exchanges[i]; if (e.from !== b.slot || e.result === 'chop') continue; if (e.result === 'windup') { if (e.tick > began + 4) break; meant = e.to; continue; } return { ends: e.result, aim: where(e.to, began, hands, which), cleave: gore && e.result === 'hit' ? cleft(fateAt(r, r.bodies[e.to].id, Math.max(tick, e.tick)), e.tick) : undefined }; } return { aim: where(meant, began, hands, which) }; };
     // Where he stands and faces for the fight is the mean of the last sixth of a second, so that he turns from one to the next and does not snap round.
-    let sin = 0, cos = 0, x = 0, z = 0, n = 0; for (let t = tick; t > tick - 12; t -= 2) {
+    let sin = 0, cos = 0, x = 0, z = 0, n = 0, eyes = 0; for (let t = tick; t > tick - 12; t -= 2) {
       if (t < b.born || !pose(r, b.slot, t, frameAt(r, t), late)) break; n++; const own = Math.atan2(2 * (late[3] * late[5] + late[4] * late[6]), 1 - 2 * (late[3] ** 2 + late[4] ** 2)); this.once.prepare(r, ix, t, frameAt(r, t), b.slot); const d = this.once.get(b.slot), w = d ? afoot(r, b.slot, t) * (1 - Math.min(1, tilt(late) * 5)) : 0;
-      if (!d || !w) continue; const by = wrap(d.facing - own) * d.turn * w, s = Math.sin(d.facing), c = Math.cos(d.facing); sin += Math.sin(own + by - yaw0); cos += Math.cos(own + by - yaw0); x += (c * d.aside - s * d.back) * w; z -= (s * d.aside + c * d.back) * w;
+      if (!d || !w) continue; if (strange(d.foe)) { const from = d.incoming && r.bodies[d.incoming.from]; rig.big.by++; eyes += gaze(d.foe, d.gap); if (from && BEASTS.has(from.animal ?? from.type ?? '')) rig.big.opens += d.guard; } const by = wrap(d.facing - own) * d.turn * w, s = Math.sin(d.facing), c = Math.cos(d.facing); sin += Math.sin(own + by - yaw0); cos += Math.cos(own + by - yaw0); x += (c * d.aside - s * d.back) * w; z -= (s * d.aside + c * d.back) * w;
     }
-    if (!n || !sin && !cos) return yaw; mesh.position.x += x / n; mesh.position.z += z / n; return yaw + wrap(yaw0 + Math.atan2(sin, cos) - yaw) * Math.min(1, Math.hypot(sin, cos) / n) * (1 - lain);
+    if (rig.big.by) { rig.big.up = eyes / rig.big.by; rig.big.by /= n; rig.big.opens /= n; }
+    if (!n || !sin && !cos) return yaw; mesh.position.x += x / n; mesh.position.z += z / n; return stands = yaw + wrap(yaw0 + Math.atan2(sin, cos) - yaw) * Math.min(1, Math.hypot(sin, cos) / n) * (1 - lain);
   }
   private once = new Duels();
   /** True once it is drawn. Until the model is there the painter puts something plain in its place. */

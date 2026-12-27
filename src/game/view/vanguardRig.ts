@@ -7,7 +7,7 @@ import { frameAt, indexOf, since, type Recording } from '../recording.ts';
 import { Clips, type Name } from './clips.ts';
 import type { State } from './mountRig.ts';
 import type { Duel } from './duels.ts';
-import { fights, type Blow } from './dwarfBlows.ts';
+import { fights, type Big, type Blow } from './dwarfBlows.ts';
 
 const { min, max, acos, floor } = Math, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), v = new T.Vector3();
@@ -51,7 +51,7 @@ export function afoot(r: Recording, slot: number, tick: number) {
 }
 
 export class VanguardRig extends Clips {
-  readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** whom he fights on foot, and how much of a fight it is */ duel?: Duel; fights = 0; /** how a blow of his ends that began at a tick */ ends?: (began: number) => Pick<Blow, 'ends' | 'cleave'>; /** he has one axe */ protected single = false;
+  readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** whom he fights on foot, and how much of a fight it is */ duel?: Duel; fights = 0; /** how much of that one is a beast or a giant */ readonly big: Big = { by: 0, up: 0, opens: 0 }; /** how a blow of his ends that began at a tick, and where */ ends?: (began: number, hands: Blow['hands'], which: number) => Pick<Blow, 'ends' | 'cleave' | 'aim'>; /** he has one axe */ protected single = false;
   sees(r: Recording | null | undefined, slot: number, tick: number) { if (r) doing(r, slot, tick, this.does); else Object.assign(this.does, none()); }
   /** One move at weight w. Walking, standing and falling are left to the last. */
   protected act(m: Move, w: number): boolean {
@@ -81,11 +81,11 @@ export class VanguardRig extends Clips {
     // He looks where he turns, and round him while he stands.
     const calm = rest * (1 - goes); this.swing('neck', Y, clamp(s.turn * .1, -.35, .35) * (1 - lies) + calm * .22 * Math.sin(time * .7 + seed * 9) * Math.sin(time * .31 + seed * 4)); this.swing('head', X, calm * .05 * Math.sin(time * 1.1 + seed * 7));
     for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(this.rest[i]).add(v.fromArray(this.move)); else this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); }
-    if (this.duel && this.fights > 0) fights(this, this.duel, this.fights * (1 - lies), this.blows(does), 1 - seg(speed, .3, 1), this.single, time, seed);
+    if (this.duel && this.fights > 0) fights(this, this.duel, this.fights * (1 - lies), this.blows(does), 1 - seg(speed, .3, 1), this.single, time, seed, this.big);
   }
   /** The blows he is in the middle of: the one he strikes, and what is left of the one before. */
   private blows(does: Does): Blow[] {
-    const out: Blow[] = []; for (const [m, w] of [[does.now, does.mix], [does.was, (1 - does.mix) * does.held], [does.old, (1 - does.mix) * (1 - does.held)]] as const) if (m.code === ANIM.strike && w > .002) { const cut = CUTS[m.turn]; out.push({ p: m.p, w, hands: this.single ? 'R' : cut === 'Cut_R' ? 'R' : cut === 'Cut_L' ? 'L' : 'RL', back: this.single && cut !== 'Cut_R', which: m.turn, ...this.ends?.(m.began) }); }
+    const out: Blow[] = []; for (const [m, w] of [[does.now, does.mix], [does.was, (1 - does.mix) * does.held], [does.old, (1 - does.mix) * (1 - does.held)]] as const) if (m.code === ANIM.strike && w > .002) { const cut = CUTS[m.turn], hands = this.single ? 'R' : cut === 'Cut_R' ? 'R' : cut === 'Cut_L' ? 'L' : 'RL', back = this.single && cut !== 'Cut_R'; out.push({ p: m.p, w, hands, back, which: m.turn, ...this.ends?.(m.began, hands, m.turn) }); }
     return out;
   }
   /** Where a cable leaves the winder on his left (0) or right hip, in his own space. */

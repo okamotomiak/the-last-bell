@@ -44,9 +44,11 @@ const LEAD = 75;
 const FIGHTERS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie', ...DWARF]);
 const BOARDS = new Set(['footman', 'shield', 'guard']), ONGUARD = new Set<number>([ANIM.move, ANIM.strike, ANIM.shield, ANIM.sweep]), WALL = new Float32Array(18), FOES = new Float32Array(24);
 /** Someone about to be looked at: slot, home or not, where, and how much an enemy still minds them. */
-interface Near { slot: number; home: boolean; type: string; x: number; y: number; z: number; code: number; live: number; yaw: number; t: number; hp: number }
+interface Near { slot: number; home: boolean; type: string; x: number; y: number; z: number; code: number; live: number; yaw: number; t: number; hp: number; sole: number }
 /** A dog is told apart from the other animals: a man has to stoop to hit one. */
 const foeOf = (b: { type?: string; animal?: string }) => b.animal === 'dog' ? 'dog' : String(b.type);
+/** A dwarf reaches no higher than his belt on a giant, but he stands on the same ground: with him it is enough if the soles are level, or the middles. */
+const soles = (b: { dims: readonly number[] }, a: Float32Array) => a[1] - b.dims[0] - b.dims[1];
 const kindOf = (e: Exchange) => ((e.tick * 7 + e.from * 5) >>> 0);
 function look(d: Duel, yaw: number, w: number, gap: number, height: number, focus: number, short: number) {
   w += 1e-6; d.sin += Math.sin(yaw) * w; d.cos += Math.cos(yaw) * w; d.gap += gap * w; d.height += height * w; d.short! += short * w; d.sum += w;
@@ -111,7 +113,7 @@ export class Duels {
       d.last = this.home.get(slot); d.since = d.last && tick - d.last.tick;
       d.turn = Math.max(d.weight, d.turn) * (1 - (d.mobbed ?? 0) * (1 - d.own)); // held from all sides he cannot spin round to each one that bites
       // Room to swing in: both give way by the same amount, so what they share stays half way between them.
-      d.back = Math.min(.17, Math.max(d.away ?? 0, (1.24 - .16 * (DWARF.has(String(r.bodies[slot].type)) ? 1 : d.short!) /* his arms are short */ - d.gap) * .5)) * d.turn;
+      d.back = Math.min(.17, Math.max(d.away ?? 0, (1.24 - .16 * (DWARF.has(String(r.bodies[slot].type)) ? 1 : d.short!) /* his arms are short */ + (d.foe === 'warg' && DWARF.has(String(r.bodies[slot].type)) ? .3 : 0) /* and its head is half a metre ahead of it */ - d.gap) * .5)) * d.turn;
       d.gap += 2 * d.back;
     }
   }
@@ -133,7 +135,7 @@ export class Duels {
     if (giant && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
     const dx = b[0] - a[0], dz = b[2] - a[2], far = Math.hypot(dx, dz), gap = felt ? Math.min(far, 1.85) : far;
     const bear = src.type === 'zombear'; // it reaches as far as it is long
-    if (gap < .15 || gap > (giant ? 3 : bear ? 2.4 : 1.85) || !felt && Math.abs(b[1] - a[1]) > 1.1) return;
+    if (gap < .15 || gap > (giant ? 3 : bear ? 2.4 : 1.85) || !felt && Math.min(Math.abs(b[1] - a[1]), DWARF.has(foeOf(src)) || DWARF.has(foeOf(dst)) ? Math.abs(soles(dst, b) - soles(src, a)) : 9) > 1.1) return;
     const yaw = Math.atan2(dx, dz);
     const bite = src.animal === 'dog' && (ready || e.result === 'hit') && (ix.down.get(src.id) ?? Infinity) > tick
       ? dogPose(e, tick, p, gap) : undefined;
@@ -177,8 +179,8 @@ export class Duels {
       if (!m || m.kind !== 'unit' || !m.side || !alive(m, tick) || !pose(r, m.slot, tick, fi, a)) continue;
       const code = Math.floor(a[8] + 1e-3);
       if (code === ANIM.hide || code === ANIM.climb) continue;
-      const p = all[n] ??= { slot: 0, home: false, type: '', x: 0, y: 0, z: 0, code: 0, live: 0, yaw: 0, t: 0, hp: 1 }; n++;
-      p.slot = m.slot; p.home = m.side === 'home'; p.type = foeOf(m); p.x = a[0]; p.y = a[1]; p.z = a[2]; p.code = code; p.t = a[8] - code; p.hp = a[9]; p.yaw = Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]));
+      const p = all[n] ??= { slot: 0, home: false, type: '', x: 0, y: 0, z: 0, code: 0, live: 0, yaw: 0, t: 0, hp: 1, sole: 0 }; n++;
+      p.slot = m.slot; p.home = m.side === 'home'; p.type = foeOf(m); p.x = a[0]; p.y = a[1]; p.z = a[2]; p.code = code; p.t = a[8] - code; p.hp = a[9]; p.sole = soles(m, a); p.yaw = Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]));
       // They do not turn their back the moment the other one falls.
       p.live = code === ANIM.down ? 1 - smooth(tick - (ix.down.get(m.id) ?? tick), 14, 50) : 1;
     }
@@ -196,7 +198,7 @@ export class Duels {
       for (let j = 0; j < n; j++) {
         const q = all[j]; if (q === p || !q.live) continue;
         const dx = q.x - p.x, dz = q.z - p.z, gap = Math.hypot(dx, dz);
-        if (gap > 4.2 || gap < .01 || Math.abs(q.y - p.y) > 1.1) continue;
+        if (gap > 4.2 || gap < .01 || Math.min(Math.abs(q.y - p.y), DWARF.has(p.type) ? Math.abs(q.sole - p.sole) : 9) > 1.1) continue;
         if (q.home === p.home) {
           // Shoulder to shoulder, not one in the other.
           if (q.code !== ANIM.down && gap < .62) { const w = (.62 - gap) / gap * .4; ax -= dx * w; az -= dz * w; }

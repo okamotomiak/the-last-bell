@@ -10,6 +10,7 @@ import { HZ } from '../../sim/tune.ts';
 import type { Limb } from '../../sim/wounds.ts';
 import { readMoves, type Moves } from './golemMoves.ts';
 import type { Backs, Shakes } from './riding.ts';
+import type { Drawn } from './bigFoes.ts';
 import { Hands, HAND, type Handed } from './golemHands.ts';
 import { Bent, Severed, act, jointOf, legless, part, stump, type Loss, type Past, type Piece, type Prey } from './golemLimbs.ts';
 
@@ -227,6 +228,8 @@ export class Golems {
   }
   /** Where its neck is as it was drawn last. */
   back(id: string, backs: Backs) { const g = this.by.get(id); if (g) { const b = { neck: new T.Vector3(), turn: new T.Quaternion() }; g.bent.back(b.neck, b.turn); backs.set(id, b); } }
+  /** Its legs as they were drawn last, for the dwarfs who strike at them. */
+  legs(id: string, drawn: Drawn) { const g = this.by.get(id); if (g) drawn.set(id, g.bent.legs()); }
   /** A limb that came off. False while the model is on its way. */
   limb(l: Piece, from: string, at: T.Vector3, q: T.Quaternion, seconds: number, ghost: number, mark: number) {
     if (!this.kit) { this.request(); return false; }
