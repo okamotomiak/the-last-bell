@@ -278,7 +278,7 @@ export const trapDepletion = (p: Piece) => {
 /** People and whole arches are tools too, so these take any name. */
 export const isStone = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'stone';
 export const isWood = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'wood';
-export const MOAT = { depth: 1.5, water: -0.35, /** With his feet as deep as this even a giant is lost. */ sunk: -0.9 };
+export const MOAT = { depth: 1.5, water: -0.35, /** Depth at which a large creature has fallen into the water. */ sunk: -0.9 };
 /** Water the player had dug, and which section it is. */
 export interface Dug extends Rect { id: string }
 const dugRect = (p: Piece): Dug => { const h = SPEC.moat.size[0] / 2; return { x0: p.x - h, x1: p.x + h, z0: p.z - h, z1: p.z + h, id: p.id }; };

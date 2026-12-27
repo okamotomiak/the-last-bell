@@ -6,7 +6,7 @@ import { PackFights } from './packFight.ts';
 import { BearDuels } from './bearDuel.ts';
 import { SkyDuels } from './skyDuel.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
-import { raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
+import { MOAT, raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, axisQ, clamp, dist, hash, len, mul, qa, qmul, qo, sub, v, wrap, yawQ } from './math.ts';
 import { HEADROOM, CELL, RADII, SCALE, STEP, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
@@ -58,6 +58,7 @@ const SOLID = 0x0001ffff, THIN = 0x0002fffe,
   /** settled zombie bodies: falling bodies land on them, walkers and the pile itself pass through */
   DEAD = 0x0008fffe, PILE = 0x0002fff4 /* nor one another: they lie tangled */, KEEP = 48;
 export interface Goal { x: number; z: number; /** height to stand at, where a place has two levels */ y?: number; /** stop this close */ r: number; why: string }
+interface Bank { x: number; z: number; nx: number; nz: number; shift: number; start: number }
 export interface Person {
   i: number; b: Body; id: string; side: 'raid' | 'home'; type: RaiderType | UnitKind; hp: number; maxHp: number;
   size: number; r: number; hh: number; mass: number; seed: number; state: AgentState; reason: string; since: number;
@@ -95,6 +96,9 @@ export interface Person {
   mem: Record<string, number | string | null | undefined>;
   /** The wall a zombie bear is running to. */
   route?: ClawLink;
+  /** Last firm footing before a plunge, and the way back while in the water. */
+  bank?: number;
+  wadingBack?: Bank;
   /** What has struck a golem, when it last touched, and the most it brought. */
   blows?: Map<string, { t: number; force: number; harm: number }>;
 }
@@ -490,7 +494,7 @@ export class Units {
         if (u.mem.falls && this.feet(u) < S.floor(u.x, u.z, u.y - .3) + .25) { const h = Number(u.mem.falls) - this.feet(u); u.mem.falls = null; this.hurt(u, fallHurts(h), 'ground', 'Fell from the back of a Dornak', 'blow', undefined, [0, -1, 0]); this.show(u); continue; }
         if (u.type === 'zombear' && !this.bears.held(u)) letOut(this, u);
         if(!this.bears.held(u))this.tryRise(u); this.show(u); continue; }
-      if (u.state === 'recovering' || u.state === 'climb' || u.leap || u.vault) { this.show(u); continue; }
+      if (u.state === 'recovering' || u.state === 'climb' || u.leap || u.vault || u.wadingBack) { this.show(u); continue; }
       if (!u.b.animal && u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
       if (this.duels.busy(u) || this.packs.busy(u) || this.skies.busy(u)) { this.show(u); continue; }
       if (u.b.animal) { this.hunt(u); this.show(u); continue; }
@@ -604,10 +608,17 @@ export class Units {
       const q = f.q.map((x, i) => x * (1 - s) + (d < 0 ? -q1[i] : q1[i]) * s) as Q4, m = Math.hypot(...q); rb.setRotation(qo(q.map(x => x / m) as Q4), true); const g = u.type === 'zombear' && swims(this, u) ? SWIM.feet : f.to ? f.to[1] : S.floor(p.x, p.z, f.p[1] - 0.3); if (f.to) { p.x = f.p[0] + (f.to[0] - f.p[0]) * s; p.z = f.p[2] + (f.to[2] - f.p[2]) * s; }
       rb.setTranslation({ x: p.x, y: f.p[1] * (1 - s) + (g + u.hh + u.r + 0.02) * s, z: p.z }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
       if (k >= 1) { rb.lockRotations(true, true); u.b.col.setFriction(0); u.b.col.setCollisionGroups(SOLID); if (u.side === 'home' && this.list.some(o => o !== u && o.side === 'home' && !o.b.gone && able(o) && Math.abs(o.y - p.y) < 1 && Math.hypot(o.x - p.x, o.z - p.z) < u.r + o.r)) { u.mem.thin = S.tick + 42; u.b.col.setCollisionGroups(THIN); } u.next = S.tick; u.plannedAt = -1; u.ok = false; u.pose = 0; S.emit('recover', u.id, `${label(u.id)} got back up`, arr(p));
+        if (u.wadingBack) u.wadingBack.start = S.tick;
         if (u.resolve?.routed) this.retreat(u);
         else { this.note(u, u.side === 'home' ? 'guard' : 'seek', 'Back on their feet'); this.waver(u); }
       }
       return;
+    }
+    if (u.wadingBack && this.backToBank(u, u.wadingBack)) return;
+    if (S.s.moats?.length && (hulk(u.type) || u.type === 'golem') && Math.abs(p.y - u.hh - u.r) < .15) {
+      // Keep the entry side even if a bridge drops or a blow carries him past the middle.
+      const c = S.nav.cell(p.x, p.z);
+      if (c >= 0 && !S.nav.base[c] && !S.nav.brink(c)) u.bank = c;
     }
     if (u.type === 'zombie' && u.side === 'raid' && this.horde?.brace(u)) {
       u.b.col.setCollisionGroups(PILE);
@@ -992,7 +1003,82 @@ export class Units {
   /** How hard a fright hits. A captain close by halves it. */
   private calm(u: Person) { const t = this.sim.tick; return (t - ((u.mem.led as number) ?? -999) < 60 ? 0.5 : 1) * (t - ((u.mem.big as number) ?? -999) < 60 ? 0.6 : 1)
     * (1 - 0.05 * Math.min(4, Math.max(0, ((u.mem.crowd as number) ?? 0) - 4))); } /* numbers give courage: from the fifth friend within 5 m, up to 20% less */
-  drown(b: Body) { const u = this.byBody.get(b); if (!u || u.state === 'down' || u.type === 'zombear') return; this.sim.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u)); const by = u.mem.flung ? u.mem.swept as string | undefined : undefined; this.hurt(u, 99, by ?? 'water', by ? `Swept into the water by ${label(by)}` : 'Fell into the moat'); this.sim.moats.drowned(u); }
+  drown(b: Body) {
+    const u = this.byBody.get(b); if (!u || u.state === 'down' || u.type === 'zombear' || u.wadingBack) return;
+    const S = this.sim;
+    S.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u));
+    if (hulk(u.type) || u.type === 'golem') {
+      u.wadingBack = this.entryBank(u);
+      if (u.cap) this.letGo(u);
+      u.sweep = u.act = undefined; u.climb = null; u.mem.job = ''; u.air = u.hold = u.pose = 0; u.face = u.seat = null;
+      this.go(u, null); u.path = []; u.ok = false;
+      return;
+    }
+    const by = u.mem.flung ? u.mem.swept as string | undefined : undefined;
+    this.hurt(u, 99, by ?? 'water', by ? `Swept into the water by ${label(by)}` : 'Fell into the moat'); S.moats.drowned(u);
+  }
+  /** Trace back to the lip on the side he came from. Use the bed, since a
+   * bridge or a floating log can temporarily hide the water from walkers. */
+  private entryBank(u: Person): Bank {
+    const n = this.sim.nav, from = u.bank;
+    const dx = (from === undefined ? u.b.home[0] : n.x(from)) - u.x;
+    const dz = (from === undefined ? u.b.home[2] : n.z(from)) - u.z;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (CELL / 2)));
+    let last = n.cell(u.x, u.z);
+    for (let i = 1; i <= steps; i++) {
+      const c = n.cell(u.x + dx * i / steps, u.z + dz * i / steps);
+      if (c < 0) break;
+      if (n.base[c] < 0) { last = c; continue; }
+      // A diagonal step can cross two grid lines. Only the line between
+      // water and land tells us which way to climb.
+      const nx = last >= 0 && n.base[n.cell(n.x(last), n.z(c))] < 0 ? Math.sign(n.x(c) - n.x(last)) : 0;
+      const nz = nx || last < 0 ? 0 : Math.sign(n.z(c) - n.z(last));
+      if (nx || nz) return { x: n.x(c), z: n.z(c), nx, nz, shift: 0, start: this.sim.tick };
+    }
+    // A new hole can open underfoot before he has taken a single step.
+    const nz = u.side === 'raid' ? 1 : -1;
+    return { x: u.x, z: u.z, nx: 0, nz, shift: 0, start: this.sim.tick };
+  }
+  /** A crowd or a fallen beam at the lip: find a gap along this same bank. */
+  private exitGap(u: Person, bank: Bank) {
+    const { x, z, nx, nz } = bank, n = this.sim.nav;
+    for (let i = 0; i <= 20; i++) {
+      const shift = i ? Math.ceil(i / 2) * .5 * (i % 2 ? u.lean : -u.lean) : 0;
+      const a = x + nz * shift, b = z - nx * shift;
+      // Leave room for his shoulders beside the flared edge of a filled section
+      // and for another creature already in the water at this opening.
+      const pad = u.r + .1, px = a - nx * (u.r + .4), pz = b - nz * (u.r + .4);
+      if (![0, pad, -pad].every(s => n.base[n.cell(px + nz * s, pz - nx * s)] < 0)) continue;
+      const tx = a + nx * (u.r + .2), tz = b + nz * (u.r + .2), c = n.cell(tx, tz);
+      if (c < 0 || n.blocked[u.size][c] || n.base[c] < 0 || !this.roomToRise(u, tx, 0, tz) || !this.roomToRise(u, px, 0, pz)) continue;
+      return shift;
+    }
+    return bank.shift;
+  }
+  /** A tall creature can stand on the bed. Walk back under physics, lifting its
+   * feet for the last step up the bank. Water stays closed to route planning. */
+  private backToBank(u: Person, bank: Bank) {
+    const S = this.sim, n = S.nav, c = n.cell(u.x, u.z), feet = this.feet(u), rb = u.b.rb;
+    if (feet > -.05 && (c < 0 || !n.base[c] && !n.brink(c))) {
+      u.wadingBack = undefined; u.next = S.tick; u.plannedAt = -1;
+      this.note(u, u.resolve?.routed ? 'retreat' : u.side === 'home' ? 'guard' : 'seek', 'Climbed out of the moat');
+      return false;
+    }
+    const age = S.tick - bank.start, { nx, nz } = bank;
+    if (age % HZ === 1) bank.shift = this.exitGap(u, bank);
+    const dx = bank.x - u.x, dz = bank.z - u.z;
+    const side = dx * nz - dz * nx + bank.shift, distance = dx * nx + dz * nz;
+    // Line up with the opening before climbing, so he can walk past a blocked lip.
+    const aligned = Math.abs(side) < .25, up = aligned && distance < u.r + .9;
+    const forward = aligned ? Math.max(.4, distance + u.r) : Math.max(0, distance - u.r - .4);
+    const scale = Math.min(1.6, age / 15) / Math.hypot(forward, side);
+    const x = (nx * forward + nz * side) * scale, z = (nz * forward - nx * side) * scale;
+    u.yaw += wrap(Math.atan2(x, z) - u.yaw) * .12;
+    rb.setRotation(qo(yawQ(u.yaw)), true);
+    rb.setLinvel({ x, y: clamp(((up ? .08 : .04 - MOAT.depth) - feet) * 6, -1.5, 2.3) + S.T.gravity / HZ, z }, true);
+    this.note(u, u.resolve?.routed ? 'retreat' : 'seek', up ? 'Climbing out of the moat' : 'Wading back to the bank');
+    return true;
+  }
   /** Adds to someone's fright and keeps count of what caused it. What has worn off since counts for less. */
   fright(u: Person, amount: number, why: Fear) {
     if (u.mem.hidden && u.side === 'raid') return; // down in a hole he sees and hears nothing of it
@@ -1069,6 +1155,12 @@ export class Units {
   private tryRise(u: Person) {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (u.type === 'zombear' && u.mem.wet) { if (S.tick - u.since > 40) { u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Finding its legs in the water'); } return; }
     if (S.tick < Number(u.mem.stunned ?? 0)) return this.note(u, 'fallen', 'Stunned');
+    if (u.wadingBack) {
+      if (S.tick - u.since < 24) return;
+      if (u.mem.flung) { rb.setLinearDamping(0); rb.setAngularDamping(.1); u.mem.flung = 0; }
+      u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick;
+      return this.note(u, 'recovering', 'Finding its feet in the moat');
+    }
     if (S.tick - u.since <= 80 || (S.tick + u.i) % 12 || Math.hypot(lv.x, lv.y, lv.z) >= 0.5) return;
     const c = S.nav.node(p[0], p[2], p[1] - 0.3), g = c < 0 ? 0 : S.nav.height[c]; // beyond the grid is plain ground
     let to: V3 | undefined;

@@ -38,12 +38,16 @@ test('the seam between two stones is no way through', () => {
   }
 });
 
-test('whoever is big goes under for good once his feet are deep in the water, not when he stands at its edge', () => {
+test('tall raiders only start wading back when submerged and can all leave by the same bank', () => {
   const s = stage(D('timber', []), { moats: [{ x0: -3, x1: 3, z0: 2, z1: 6 }] });
   try {
     for (const type of ['troll', 'siegeGiant', 'golem'] as const) {
       const u = s.units.recruit(type, 0, 9); steps(s, 30); assert.ok(u.hp > 0, `${type} is well on land`);
-      u.b.rb.setTranslation({ x: 0, y: u.hh + u.r - 1.4, z: 4 }, true); until(s, () => u.state === 'down', 120);
+      assert.ok(!u.wadingBack);
+      u.b.rb.setTranslation({ x: 0, y: u.hh + u.r - 1.4, z: 4 }, true);
+      until(s, () => u.wadingBack, 5);
+      until(s, () => !u.wadingBack && u.z > 6.25 && s.units.feet(u) > -.05, 300);
+      assert.equal(u.hp, u.maxHp);
     }
   } finally { s.free(); }
 });
