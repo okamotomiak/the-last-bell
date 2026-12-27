@@ -1,3 +1,4 @@
+import { rough, solid as shapeOf } from './shards.ts';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Box, V3 } from './model.ts';
 import type { Solid } from './nav.ts';
@@ -151,13 +152,13 @@ export class Fortress {
     this.nav();
   }
   /** What a blow or a pit has done to a section of single stones: told, taken off the map, and passed on to what rested on it. */
-  private lost(b: Section, { state, released }: { state: MasonryState; released: { col: RAPIER.Collider; c: V3; dims: V3 }[] }, p: V3, j: number, by: string, falls?: Box) {
+  private lost(b: Section, { state, released, crushed }: { state: MasonryState; /** the size of a stone the blow went right into */ crushed?: V3; released: { col: RAPIER.Collider; c: V3; dims: V3 }[] }, p: V3, j: number, by: string, falls?: Box) {
     const S = this.S;
     b.wear = state.wear;
     b.height = state.height;
     const count = released.length;
     const line = falls ? (b.kind === 'tower' ? ' toppled' : ' came down') : !count ? ' mortar cracked' : count === 1 ? ' lost a stone' : ' lost ' + count + ' stones';
-    S.emit(count ? 'fracture' : 'strain', b.id, name[b.kind] + line, p, { power: j, other: by, masonry: falls ? { ...state, fallen: falls } : state });
+    S.emit(count ? 'fracture' : 'strain', b.id, name[b.kind] + line, p, { power: j, other: by, masonry: falls ? { ...state, fallen: falls } : state, ...(crushed && { crumbs: crushed }) });
     if (!count) return;
     for (const o of released) this.byHandle.delete(o.col.handle);
     b.solids = b.stones!.solids();
@@ -217,7 +218,7 @@ export class Fortress {
           Math.min(0.28 + rand(3) * 0.14, ((old - height) / rows) * 0.74),
           Math.min(0.46 + rand(4) * 0.22, d),
         ];
-        const block = S.make('rubble-' + id, b.id, 'stone', dims, at, [0, 0, 0, 1], false, { wear: 0.45 });
+        const shard = rough(dims, id), block = S.make('rubble-' + id, b.id, 'stone', shapeOf(shard)!.dims, at, [0, 0, 0, 1], false, { wear: 0.45, shard });
         block.shifted = true;
         const push = Math.min(2.8, j / 1600) / (1 + Math.abs(at[1] - p[1]));
         block.rb.setLinvel(v([(rand(5) - 0.5) * 2, -rand(6), (rand(7) - 0.5) * 3 + Math.sign(z - p[2]) * push]), true);

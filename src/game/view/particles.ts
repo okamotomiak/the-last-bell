@@ -336,6 +336,7 @@ export class Particles {
           }
         }
         this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.dust([p[0] + way.x * gust, p[1], p[2] + way.z * gust], s, k + 3, 7, cSTONE, .8, .8, .36, .4, 1.3); this.chips(p, s, k, 15 * w, cSTONE, 2.7, .068, way.x * 1.8, -.5, way.z * 1.8); this.sparks(p, s, k, 8, cMORTAR, 3); break;
+      case 'chip': this.dust(p, s, k, 4, cSTONE, .4, .3, .4, .3, .8); this.chips(p, s, k, this.reduced ? 3 : 8, cSTONE, 2.4, .03, way.x, -.2, way.z); break;
       case 'release':
         if (this.kind) {
           if (!this.reduced && s < .2) this.put(HALO, p[0], p[1], p[2], .3 + 2.4 * s, cGLOW[0], .75 * (1 - s / .2) ** 2, .9);

@@ -197,7 +197,7 @@ test('same siege, same story, with a reason and a pose for everything', () => {
 });
 test('forty people and four hundred pieces: thinking costs under 1.5 ms a tick', () => {
   const b = D('sandbox', [...[0, 1, 2, 3, 4].flatMap(() => [-2.4, -3.2].flatMap(z => row('stone', 36, -9.4, 0.53, z, 90))), ...row('post', 24, -9, 0.78, 0)]); for (const x of [-6, -3, 0, 3, 6]) man(b, 'archer', x, -4.6); for (const x of [-4, 4]) man(b, 'guard', x, -4.2); man(b, 'mason', 0, -5);
-  const s = new Simulation(RAPIER, b, yard([G('footman', 14), G('axeman', 6), G('shield', 4), G('bowman', 4), G('captain'), G('ladder', 3)], { terrain: [], duration: 60 })), U = s.units; let ms = 0, n = 0; for (const k of ['before', 'after'] as const) { const f = U[k].bind(U); U[k] = () => { const t = performance.now(); f(); if (s.tick > 120) ms += performance.now() - t; }; } while (timeOf(s.tick) < 20) { s.step(); if (s.tick > 120) n++; }
+  const s = new Simulation(RAPIER, b, yard([G('footman', 14), G('axeman', 6), G('shield', 4), G('bowman', 4), G('captain'), G('ladder', 3)], { terrain: [], duration: 60 })), U = s.units; let ms = 0, n = 0; for (const k of ['before', 'after'] as const) { const f = U[k].bind(U); U[k] = () => { const t = performance.now(); f(); if (s.tick > 120) ms += performance.now() - t; }; } while (timeOf(s.tick) < 20 && !s.ended) { s.step(); if (s.tick > 120) n++; }
   said.push(`${U.list.length} people, ${b.pieces.length} pieces: people cost ${(ms / n).toFixed(2)} ms a tick`); assert.ok(b.pieces.length >= 380 && U.list.length >= 40); assert.ok(ms / n < 1.5, `${ms / n}`); s.free();
 });
 test('a bad leg slows the walk, a bad arm slows the blow, and every wound is told once', () => {

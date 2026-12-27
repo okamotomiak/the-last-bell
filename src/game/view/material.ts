@@ -344,6 +344,25 @@ export function cutMaterial(name: string, color: THREE.Color) {
   };
   return m;
 }
+/** Cut stone in many shapes that share one mesh: each corner says whose it is, and `shards` says where that one lies. See shardArt.ts. */
+export function shardMaterials(shards: { value: THREE.Texture }) {
+  const HEAD = /* glsl */ `attribute float aId; uniform highp sampler2D shards; mat4 instanceMatrix; vec4 iA, iB; vec3 iCol = vec3(1.);
+vec4 shardAt(int k) { return texelFetch(shards, ivec2(k, int(aId + .5)), 0); }
+`, READ = 'void main() {\n  instanceMatrix = mat4(shardAt(0), shardAt(1), shardAt(2), shardAt(3)); iA = shardAt(4); iB = shardAt(5);\n', PLACE = '\ntransformed = (instanceMatrix * vec4(transformed, 1.)).xyz;\n';
+  const own = (s: string) => HEAD + s.replace('attribute vec3 aOff;', 'const vec3 aOff = vec3(0.);').replace('attribute vec3 iCol;', '').replace('attribute vec4 iA;', '').replace('attribute vec4 iB;', '').replace('void main() {', READ);
+  const surface = cutMaterial('Broken stone', new THREE.Color(1, 1, 1)), cut = surface.onBeforeCompile;
+  surface.customProgramCacheKey = () => 'lb-shards';
+  surface.onBeforeCompile = (s, gl) => {
+    cut.call(surface, s, gl); s.uniforms.shards = shards;
+    s.vertexShader = 'attribute vec3 aHalf;\n' + own(s.vertexShader)
+      .replace('vHalf = block ? cutSize * .5 : vec3(0.);', 'vHalf = aHalf; vec3 ownNormal = objectNormal; objectNormal = mat3(instanceMatrix) * objectNormal;')
+      .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nobjectNormal = ownNormal;')
+      .replace('#include <project_vertex>', PLACE + '#include <project_vertex>');
+  };
+  const shadow = new THREE.MeshDepthMaterial(); shadow.customProgramCacheKey = () => 'lb-shards-depth';
+  shadow.onBeforeCompile = (s, gl) => { depth.onBeforeCompile(s, gl); s.uniforms.shards = shards; s.vertexShader = own(s.vertexShader).replace('#include <project_vertex>', PLACE + '#include <project_vertex>'); };
+  return { surface, shadow };
+}
 /** Whatever the player builds from wood, see timberSkin.ts. */
 export function woodMaterial(name: string) {
   const m = new THREE.MeshStandardMaterial({ name, metalness: 0 });
