@@ -1,7 +1,7 @@
 'use client';
 import { animal, weightOfGear, triggers, type Gear } from '../../sim/fittings.ts';
 import { dropTitle, dropHint } from '../deadfalls.ts';
-import { TrapPicker, TrapTile, SaveTrap, DesignerTile } from './TrapPlans.tsx';
+import { TrapPicker, PlansButton, SaveTrap, DesignerTile } from './TrapPlans.tsx';
 import { openRopes, exitRopes, useDrawing } from './RopeWorkshop.tsx';
 import { Ropes } from './Ropes.tsx';
 import { Company } from './Promotions.tsx';
@@ -39,7 +39,7 @@ import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
 import { B, Kbd, Meter, Rank, Seg, usePick, useScenario } from './bits.tsx';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
-import { CategorySymbol, Icon, Star, UnitIcon } from './icons.tsx';
+import { BuildIcon, CategorySymbol, Icon, Star } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
 import { Between } from './Survival.tsx';
 
@@ -96,18 +96,14 @@ function Tile({ t, left, wave }: { t: Tool; left: number; wave?:number }) {
   const on = useGame(g => g.tool === t), a = about(t)!;
   const wall = useGame(g=>g.wall), fasten = useGame(g=>g.fastenWith);
   const credits = useMemo(() => listPrice(t, wall, fasten), [wall,fasten,t]);
-  const face = unitPortrait(t), art = face ?? painted(t);
-  const [pic, setPic] = useState<string | null>(art);
-  useEffect(() => setPic(art ?? thumb(t)), [art, t]);
   const lock = wave && waveLock(t, wave);
-  const picture = pic ? <img src={pic} alt="" width={40} height={40} draggable={false} /> : <Icon n={t} size={26} />;
-  const tile = face ? 'tile unit-tile' : 'tile';
+  const tile = isUnitTool(t) ? 'tile unit-tile' : 'tile';
   if (lock) return <button type="button" className={tile + ' wave-lock'} data-tool={t} aria-disabled="true"
       title={lock} aria-label={lock} onClick={()=>useGame.getState().say(lock)}>
-      {face ? picture : <Icon n={t} size={26} />}<span>{a.name}</span><i>{face ? 'After wave ' : 'After '}{unlockAfter(t)}</i></button>;
+      <BuildIcon n={t} /><span>{a.name}</span><i>After wave {unlockAfter(t)}</i></button>;
   const price = isUnitTool(t) ? `${a.name}, ${credits} credits. ${a.line}` : `${a.name}, ${credits} credits on flat ground, ties included. ${a.line}`;
   return <button type="button" className={tile} data-tool={t} aria-pressed={on} title={price} aria-label={price} data-dear={credits > left} onClick={e => choose(e, on ? 'select' : t)}>
-    {picture}<span>{a.name}</span><i className="num">{face && <Icon n="coin" size={14} />}{credits}</i><Kbd k={t} />
+    <BuildIcon n={t} /><span>{a.name}</span><i className="num"><Icon n="coin" size={14} />{credits}</i><Kbd k={t} />
   </button>;
 }
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
@@ -133,13 +129,18 @@ export function Dock() {
       <div className="fixed-tools" role="toolbar" aria-label="Tools">
         {recent.length > 0 && <div className="recent" role="group" aria-label="Recently used"><span>Recent</span>
           {recent.map(t => <button type="button" key={t} aria-label={'Use ' + about(t)!.name} title={about(t)!.name}
-            onClick={e => choose(e, t)}><UnitIcon n={t} size={22} /></button>)}
+            onClick={e => choose(e, t)}><BuildIcon n={t} size={24} /></button>)}
         </div>}
-        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" data-tool={t} aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}{!lockedCastle(s) && <DesignerTile />}</div>
-      {groups.length > 1 && <nav className="medals" aria-label="Jump to">{groups.map(g => <button type="button" key={g.name} className="medal" title={g.name} aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
-        onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><CategorySymbol name={g.name} /></button>)}</nav>}
+        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" data-tool={t} aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><BuildIcon n={t} size={34} /><span>{name}</span><Kbd k={t} /></button>)}{!lockedCastle(s) && <DesignerTile />}</div>
+      {(groups.length > 1 || showPlans) && <nav className="medals" aria-label="Jump to">
+        {groups.length > 1 && groups.map(g => <button type="button" key={g.name} className="medal" title={g.name}
+          aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
+          onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}>
+          <CategorySymbol name={g.name} />
+        </button>)}
+        {showPlans && <PlansButton />}
+      </nav>}
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
-        {showPlans && <TrapTile/>}
         {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} wave={live?sv?.wave:undefined} />)}</div></div>)}
       </div>
       {more}

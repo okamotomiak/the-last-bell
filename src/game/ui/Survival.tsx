@@ -9,7 +9,7 @@ import { RAIDERS } from '../story.ts';
 import { useGame } from '../store.ts';
 import { AgainButtons } from './Again.tsx';
 import { usePick, useScenario } from './bits.tsx';
-import { Icon, ResultBell, UnitIcon } from './icons.tsx';
+import { BuildIcon, Icon, ResultBell, UnitIcon } from './icons.tsx';
 import {TrapResets} from './TrapResets.tsx';
 import { Coming } from './Build.tsx';
 
@@ -28,12 +28,12 @@ export function Between() {
     <>
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
       {sv.practice && <p className="warm">Practice. This siege does not count for your best.</p>}
-      {gained && <p className="warm"><UnitIcon n={gained[0]} size={22}/> Now available · {unlockName(gained[0])}</p>}
+      {gained && <p className="warm"><BuildIcon n={gained[0]} size={22}/> Now available · {unlockName(gained[0])}</p>}
       <details className="wave-path">
         <summary>{nextTool?'After wave '+nextTool[1]+' · '+unlockName(nextTool[0]):'All equipment unlocked'}</summary>
         <p>Hold a wave to unlock new options. Pay the usual price when you build.</p>
         {survivalUnlocks.map(([kind,n])=><div key={kind}>
-          <UnitIcon n={kind} size={22}/><span>{unlockName(kind)}</span>
+          <BuildIcon n={kind} size={22}/><span>{unlockName(kind)}</span>
           <b className={n<sv.wave?'good':'dim'}>{n<sv.wave?'Ready':'After wave '+n}</b>
         </div>)}
       </details>

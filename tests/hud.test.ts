@@ -39,7 +39,19 @@ test('all Sandbox fighters and reinforcements use their own toolbar woodcut', as
 test('every jump button and Long Siege tab has a category symbol', async () => {
   const { GROUPS } = await import('../src/game/siege.ts');
   const { existsSync } = await import('node:fs');
-  for (const name of ['Village', ...GROUPS.map(g => g.name), 'Units']) {
+  for (const name of ['Village', ...GROUPS.map(g => g.name), 'Units', 'Plans']) {
     assert.ok(existsSync(new URL(`../public/ui/categories/${name}.webp`, import.meta.url)), name);
   }
+});
+
+test('the build bar has woodcuts for every piece, building and tool', async () => {
+  const { GROUPS } = await import('../src/game/siege.ts');
+  const { BUILDINGS } = await import('../src/sim/model.ts');
+  const { buildPicture } = await import('../src/game/portraits.ts');
+  const { existsSync } = await import('node:fs');
+  const tools = ['select', 'fasten', 'erase', 'designer', 'research', 'repair', 'rebuild'];
+  for (const kind of [...GROUPS.flatMap(g => g.kinds), ...BUILDINGS, ...tools]) {
+    assert.ok(existsSync(new URL('../public' + buildPicture(kind), import.meta.url)), kind);
+  }
+  assert.equal(buildPicture('archer'), '/ui/units/archer.webp');
 });

@@ -34,6 +34,8 @@
 }
 .category-symbol { display: block; pointer-events: none; border-radius: 50%; }
 .medal .category-symbol { width: 100%; height: 100%; mix-blend-mode: multiply; }
+.plans-medal { flex: none; align-self: center; }
+.medals:has(> .plans-medal:only-child) { width: auto; }
 .medal:hover { background: #fff9e4; border-color: #ffd87e; }
 .medal[aria-current=true] {
   background: #ffc65b; border-color: #44280e;
@@ -41,7 +43,11 @@
 }
 .medal:focus-visible { outline: 2px solid #fff9ed; outline-offset: 2px; }
 .tab-of .category-symbol { width: 23px; height: 23px; padding: 2px; background: #ffedc7; flex: none; }
-@media (max-height: 560px), (max-width: 740px) { .medals { display: none; } }
+/* Keep Plans available even where the jump shortcuts collapse. */
+@media (max-height: 560px), (max-width: 740px) {
+  .medals { width: auto; }
+  .medals:not(:has(.plans-medal)), .medals .medal:not(.plans-medal) { display: none; }
+}
 /* The selected piece as a parchment card. */
 .inspect.vellum header .pic { width: 44px; height: 44px; object-fit: contain; flex: none; background: #cdbb95; border: 1px solid var(--brass); }
 .inspect.vellum .figures { font-size: 0.9rem; color: var(--ink-soft); }
@@ -239,7 +245,8 @@
 }
 .dock.long .fixed-tools { grid-area: 2 / 1; }
 .dock.long :is(.fixed-tools, .transport) { overflow-x: auto; scrollbar-width: thin; min-width: 0; align-items: center; }
-.dock.long .rail { grid-area: 2 / 2; }
+.dock.long .plans-medal { grid-area: 2 / 2; justify-self: start; }
+.dock.long .rail { grid-area: 2 / 2; margin-left: 48px; }
 .dock.long .more { grid-area: 2 / 3; }
 @media (min-width: 700px) and (max-width: 1320px) and (min-height: 560px) {
   .dock.long .fixed-tools { display: grid; grid-template: repeat(2, auto) / repeat(3, minmax(0, 1fr)); }
@@ -253,14 +260,14 @@
   .dock.long { grid-template-columns: auto minmax(0,1fr) auto; }
   .dock.long .tabs { display: none; }
   .dock.long .fixed-tools { grid-area: 1 / 2 / 2 / -1; }
-  .dock.long .rail { grid-area: 2 / 1 / 3 / 3; }
+  .dock.long :is(.rail, .plans-medal) { grid-area: 2 / 1 / 3 / 3; }
   .dock.long .fixed-tools .tile { height: 46px; font-size: .86rem; width: auto; min-width: 56px; padding: 2px 6px; }
   .dock.long .fixed-tools .tile :is(.icon,img) { width: 18px; height: 18px; }
 }
 @media (max-width: 640px) {
   .dock.long .transport { grid-area: 1 / 1 / 2 / -1; }
   .dock.long .fixed-tools { grid-area: 2 / 1 / 3 / -1; }
-  .dock.long .rail { grid-row: 3; }
+  .dock.long :is(.rail, .plans-medal) { grid-row: 3; }
   .dock.long .more { grid-row: 3; }
 }
 
@@ -297,10 +304,10 @@ html[data-calm='true'] .coach.ticked { animation: none; }
   .news.raid-card { max-width: min(400px, 48vw); }
 }
 
-/* Unit shelf. Keep the face, two lines of type and the price on separate tracks.
+/* Build shelf. Keep the woodcut, two lines of type and the price on separate tracks.
    Divide the available width into whole cards, including the 3px gaps. */
-.dock .rail { container-type: inline-size; padding-right: 0; overflow-y: hidden; }
-.dock .rail .unit-tile {
+.dock .rail { container-type: inline-size; padding-right: 0; gap: 3px; mask: none; overflow-y: hidden; }
+.dock .rail .tile {
   --minimum: 6.45rem;
   --face: 2.55rem;
   --rows: 2rem;
@@ -318,44 +325,53 @@ html[data-calm='true'] .coach.ticked { animation: none; }
   white-space: normal;
   color: #fff3db;
 }
-.dock .rail .unit-tile > img {
+.dock .rail .tile > .build-icon {
   width: var(--face); height: var(--face); border-radius: 50%;
   background: #ffedc7; border: 1px solid #f6cc82;
   box-shadow: 0 0 0 1px #241b11, 0 2px 3px #140d08;
 }
-.rail .unit-tile > span { text-align: center; line-height: .98; text-wrap: balance; }
-.dock .rail .unit-tile > i {
+.rail .tile > span { text-align: center; line-height: .98; text-wrap: balance; }
+.dock .rail .tile > i {
   position: static; display: flex; align-items: center; justify-content: center;
   gap: 4px; width: 100%; height: 100%; font-size: .92rem;
   line-height: 1; font-variant-numeric: tabular-nums lining-nums;
 }
-.dock .rail .unit-tile > i .icon { width: .8rem; height: .8rem; }
-.rail .unit-tile:is(.wave-lock, .shut) > img { filter: grayscale(.85); }
-.dock .rail .unit-tile:is(.wave-lock, .shut) > i {
+.dock .rail .tile > i .icon { width: .8rem; height: .8rem; }
+.rail .tile:is(.wave-lock, .shut) > img { filter: grayscale(.85); }
+.dock .rail .tile:is(.wave-lock, .shut) > i {
   color: #fff0ce; background: #343c40; box-shadow: inset 0 0 0 1px #9a8054;
 }
-.dock .rail .unit-tile[aria-pressed=true] > img { box-shadow: 0 0 0 2px #ffcb55; }
-.dock .rail .unit-tile[aria-pressed=true] > i { background: #ffc155; filter: none; }
-.rail .unit-tile .queued { position: absolute; right: 7px; top: 5px; color: #ffda89; }
-.dock.long .rail .unit-tile { --minimum: 8.5rem; }
-.dock.long .rail .unit-tile > i { max-width: none; padding-inline: 2px; }
-.dock.long .rail .unit-tile .cost { gap: 4px; font-size: .92rem; }
-.unit-icon { flex: none; object-fit: contain; border-radius: 50%; border: 1px solid #dfbb78; }
+.dock .rail .tile[aria-pressed=true] > img { box-shadow: 0 0 0 2px #ffcb55; }
+.dock .rail .tile[aria-pressed=true] > i { background: #ffc155; filter: none; }
+.rail .tile .queued { position: absolute; right: 7px; top: 5px; color: #ffda89; }
+.dock.long .rail .tile { --minimum: 8.5rem; }
+.dock.long .rail .tile.shut > i { font-size: .84rem; gap: 3px; }
+.dock.long .rail .tile.shut > i .build-icon { width: .85rem; height: .85rem; }
+.dock.long .rail .tile > i { max-width: none; padding-inline: 2px; }
+.dock.long .rail .tile .cost { gap: 4px; font-size: .92rem; }
+.dock.long .rail .tile .cost .num { color: var(--ink); text-shadow: none; }
+.dock.long .rail .tile .cost .bad .num { color: #9c2a1c; }
+.build-icon, .unit-icon { flex: none; object-fit: contain; border-radius: 50%; border: 1px solid #dfbb78; }
+.fixed-tools .tile .build-icon { width: 34px; height: 34px; }
+.fixed-tools .tile[aria-pressed=true] .build-icon { box-shadow: 0 0 0 2px #ffcb55; }
 .recent img { margin: auto; }
 .dock .rail-pages { display: grid; gap: 2px; height: auto; flex: none; }
 .dock .rail-pages .btn { padding: 0; width: 40px; height: 40px; min-height: 0; min-width: 0; }
 @media (max-width: 740px), (max-height: 560px) {
-  .dock .rail .unit-tile { --minimum: 5.9rem; --face: 32px; --rows: 1.8rem; font-size: .88rem; }
+  .dock .rail .tile { --minimum: 5.9rem; --face: 32px; --rows: 1.8rem; font-size: .88rem; }
+  .dock:has(.start) .fixed-tools .tile .build-icon { width: 23px; height: 23px; }
   .dock .rail-pages .btn { height: 36px; width: 34px; }
 }
 
 .dock:has(.start) .fixed-tools { align-items: center; }
 @media (max-width: 520px) {
+  .dock:has(.start) .medals { grid-area: 2 / 1; justify-self: start; }
+  .dock:has(.start) .medals:has(.plans-medal) + .rail { margin-left: 46px; }
   .dock:has(.start) .fixed-tools .tile.designer-tile { padding: 2px; min-width: 58px; white-space: normal; }
   .dock:has(.start) .fixed-tools .tile.designer-tile img { display: none; }
 }
-.dock.long .rail .unit-tile.shut > span { color: #f5ebd7; }
-.dock .rail .unit-tile.wave-lock > i { font-size: .82rem; }
+.dock.long .rail .tile.shut > span { color: #f5ebd7; }
+.dock .rail .tile.wave-lock > i { font-size: .82rem; }
 @media (min-width: 521px) and (max-width: 1149px) and (min-height: 560px), (min-width: 521px) and (max-width: 710px) {
   .dock:has(.start) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 3px 6px; }
   .dock:has(.start) .fixed-tools { grid-area: 1 / 1; border: 0; padding: 0; }
@@ -366,4 +382,12 @@ html[data-calm='true'] .coach.ticked { animation: none; }
   .dock:has(.start) .start { grid-area: 1 / 3 / 2 / -1; min-height: 50px; }
   .dock:has(.start) .rail { grid-area: 2 / 1 / 3 / 4; }
   .dock:has(.start) .more { grid-area: 2 / 4; }
+}
+
+@media (min-width: 741px) and (max-width: 850px) and (min-height: 561px) {
+  .dock:has(.start) .medals { gap: 4px; }
+  .dock:has(.start) .fixed-tools .tile { font-size: .87rem; }
+}
+@media (max-width: 850px), (max-height: 560px) {
+  .fixed-tools .tile:has(kbd) .build-icon { margin-left: 12px; }
 }
