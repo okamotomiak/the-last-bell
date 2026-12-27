@@ -45,7 +45,7 @@ export interface BodyMeta {
   animal?: import('./fittings.ts').Animal;
   fitting?:Piece;
   /** one of the bits a mount, a cask, a gate or a drawbridge broke into */
-  wreckPart?:'bow'|'stave'|'wheel'|'deck'|import('./wreckage.ts').BitName;
+  wreckPart?:'bow'|'stave'|'wheel'|'deck'|import('./wreckage.ts').BitName|import('./ruins.ts').RuinName;
   /** a dressed ball, or a piece broken off one */
   round?: true;
   /** raised sides on a deck, see Piece.rim */

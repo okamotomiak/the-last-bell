@@ -1,4 +1,5 @@
 // One patched standard material draws almost everything. Geometry says what a surface is made of, instances say how worn, burnt, selected or faded it is.
+import { SAG } from '../../sim/ruinCells.ts';
 import * as THREE from 'three';
 import { BEND } from './shooting.ts';
 import { cut, CUT_COLOR, CUT_HEAD, CUT_LEAN, CUT_NORMAL, CUT_VERT_HEAD } from './cutStone.ts';
@@ -33,6 +34,8 @@ if (aS.w <= -32.) {
   float edge = sin(position.x * 5. + iA.z * 13.) * cos(position.z * 4.2 - position.x * 2.);
   float rough = iA.x >= .55 ? .13 : .018;
   vBuild = p >= .995 ? 1. : max(.035, p) - h + edge * rough;
+  // The middle of a worn roof gives in before it goes, see sag() in ruinCells.ts.
+  transformed.y -= clamp((iA.x - ${SAG.from.toFixed(2)}) / ${(SAG.to - SAG.from).toFixed(2)}, 0., 1.) * ${SAG.deep.toFixed(2)} * smoothstep(1.25, 2.35, position.y) * exp(-1.1 * dot(position.xz, position.xz));
 } else if (aS.w < 0.0) {
   float q = -aS.w, loss = floor(q * 0.5), from = q - loss * 2.0, p = iB.z < -100.0 ? iB.z + 200.0 : 1.0;
   transformed.y += 0.3 * (1.0 - smoothstep(0.0, 0.02, p - from));

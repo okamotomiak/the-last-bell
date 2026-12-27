@@ -1,4 +1,5 @@
 import { bitMiddle, bitOf, bitSize, bitsOf, UPRIGHT, type BitKind } from './wreckage.ts';
+import { ruinMass, ruinOf } from './ruins.ts';
 import { hulk } from './roster.ts';
 import { observe, credit, type Observations } from './scouting.ts';
 import type { Machine } from './commander.ts';
@@ -151,7 +152,7 @@ export class Simulation {
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (!p.inactive && !animal(p.gear?.kind) && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) {
-      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, rim:r.rim, spikes:r.spikes, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:undefined });
+      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, rim:r.rim, spikes:r.spikes, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:ruinOf(r.wreckPart)?ruinMass(r.dims):undefined });
       b.shifted=true; b.origin=r.recovered??r.fragmentOf; b.salvaged=!!r.recovered;
     }
     for (const p of bp.pieces) if (!p.inactive && p.sling) suspend(this, p);
@@ -1159,7 +1160,7 @@ export class Simulation {
     } if (b.wear < 1) return false;
     const why = `${how} by ${label(by)}`.replace('Burnt by Fire', 'Burnt through');
     const pick = b.kind === 'log' && this.units.find(by)?.type === 'sapper';
-    if (isPiece(b)) { if (!this.split(b, at ?? this.pos(b), by, 0, why, pick, pick ? KICK : 0)) this.crumble(b, why, by); } else if (isRigid(b)) this.shatter(b, why, by); else if (b.kind === 'building') this.realm?.fall(b, why, by);
+    if (isPiece(b)) { if (!this.split(b, at ?? this.pos(b), by, 0, why, pick, pick ? KICK : 0)) this.crumble(b, why, by); } else if (isRigid(b)) this.shatter(b, why, by); else if (b.kind === 'building') this.realm?.fall(b, why, by, was);
     return true;
   }
   /** Too small to split any further: it falls to pieces. */
@@ -1262,6 +1263,7 @@ export class Simulation {
     if (this.fortress?.shatter(b)) return true;
     if (b.fitting?.gear?.kind==='bow' || liquid(b.fitting?.gear?.kind)) return this.wreck(b,by,why,power);
     if (isRoof(b)) { this.cave(b, by, power, why); return true; }
+    if (ruinOf(b.wreckPart)) return this.realm?.burst(b, by, power, why) ?? false;
     if (b.wreckPart === 'wheel' || bitOf(b.wreckPart)) return false; // broken small enough already
     const ax = b.kind === 'stone' && b.dims[1] >= 2 && b.dims[1] > 2 * b.dims[0] ? 1 : grain(b.kind), /* a tall pillar breaks across */ L = b.dims[ax], p = this.pos(b), q = this.rotation(b), local = rot(qinv(q), sub(at, p))[ax], wood = b.kind === 'log' || b.kind === 'board';
     const zones = b.kind === 'wedge' ? [] : wood ? (L > 1.9 ? [0.12, 0.4, 0.6, 0.88] : L > 0.9 ? [0.5] : []) : L > 0.8 ? [0.3, 0.5, 0.7] : L > 0.5 ? [0.5] : [];
