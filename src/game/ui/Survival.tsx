@@ -9,7 +9,7 @@ import { RAIDERS } from '../story.ts';
 import { useGame } from '../store.ts';
 import { AgainButtons } from './Again.tsx';
 import { usePick, useScenario } from './bits.tsx';
-import { Icon, ResultBell } from './icons.tsx';
+import { Icon, ResultBell, UnitIcon } from './icons.tsx';
 import {TrapResets} from './TrapResets.tsx';
 import { Coming } from './Build.tsx';
 
@@ -28,12 +28,12 @@ export function Between() {
     <>
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
       {sv.practice && <p className="warm">Practice. This siege does not count for your best.</p>}
-      {gained && <p className="warm"><Icon n={gained[0]} size={22}/> Now available · {unlockName(gained[0])}</p>}
+      {gained && <p className="warm"><UnitIcon n={gained[0]} size={22}/> Now available · {unlockName(gained[0])}</p>}
       <details className="wave-path">
         <summary>{nextTool?'After wave '+nextTool[1]+' · '+unlockName(nextTool[0]):'All equipment unlocked'}</summary>
         <p>Hold a wave to unlock new options. Pay the usual price when you build.</p>
         {survivalUnlocks.map(([kind,n])=><div key={kind}>
-          <Icon n={kind} size={22}/><span>{unlockName(kind)}</span>
+          <UnitIcon n={kind} size={22}/><span>{unlockName(kind)}</span>
           <b className={n<sv.wave?'good':'dim'}>{n<sv.wave?'Ready':'After wave '+n}</b>
         </div>)}
       </details>
@@ -56,7 +56,7 @@ export function Between() {
       {next.joining && <p className="warm">{next.joining}.</p>}
       <p className="warning"><Icon n="warn" size={18} /> {next.warning}</p>
       <div className="chores">{(Object.keys(CALLS) as Call[]).filter(k => sv.wave >= CALLS[k].from || sv.calls?.[k]).map(k => { const had = !!sv.calls?.[k], { name, price } = CALLS[k];
-        return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><Icon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>
+        return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><UnitIcon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>
       <Coming s={s} />
       <p className="dim">Score {Math.round(sv.score)}. {sv.won ? `The siege is won.${sv.practice ? '' : ' Every wave from here counts for your best.'}` : sv.wave === LAST_WAVE ? 'This is the last wave.' : `${LAST_WAVE - sv.wave + 1} waves to go.`}</p>
     </>

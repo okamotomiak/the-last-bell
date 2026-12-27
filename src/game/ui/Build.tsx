@@ -39,7 +39,7 @@ import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
 import { B, Kbd, Meter, Rank, Seg, usePick, useScenario } from './bits.tsx';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
-import { Icon, Star } from './icons.tsx';
+import { CategorySymbol, Icon, Star, UnitIcon } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
 import { Between } from './Survival.tsx';
 
@@ -133,11 +133,11 @@ export function Dock() {
       <div className="fixed-tools" role="toolbar" aria-label="Tools">
         {recent.length > 0 && <div className="recent" role="group" aria-label="Recently used"><span>Recent</span>
           {recent.map(t => <button type="button" key={t} aria-label={'Use ' + about(t)!.name} title={about(t)!.name}
-            onClick={e => choose(e, t)}>{unitPortrait(t) ? <img src={unitPortrait(t)!} width={24} height={24} alt="" /> : <Icon n={t} size={20} />}</button>)}
+            onClick={e => choose(e, t)}><UnitIcon n={t} size={22} /></button>)}
         </div>}
         {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" data-tool={t} aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}{!lockedCastle(s) && <DesignerTile />}</div>
       {groups.length > 1 && <nav className="medals" aria-label="Jump to">{groups.map(g => <button type="button" key={g.name} className="medal" title={g.name} aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
-        onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><img src={`/ui/medals/${g.name}${g.kinds.includes(tool) ? '_on' : ''}.webp`} alt="" width={36} height={36} draggable={false} /><img className="hover" src={`/ui/medals/${g.name}_hover.webp`} alt="" width={36} height={36} draggable={false} /></button>)}</nav>}
+        onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><CategorySymbol name={g.name} /></button>)}</nav>}
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
         {showPlans && <TrapTile/>}
         {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} wave={live?sv?.wave:undefined} />)}</div></div>)}

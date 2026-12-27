@@ -26,7 +26,7 @@ import { GROUPS } from '../siege.ts';
 import { FastenMore, choose, useFar, useInSight } from './Build.tsx';
 import { AgainButtons, AgainCards } from './Again.tsx';
 import { B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
-import { Icon, ResultBell } from './icons.tsx';
+import { CategorySymbol, Icon, ResultBell, UnitIcon } from './icons.tsx';
 import { Picked } from './Review.tsx';
 import { Transport } from './Run.tsx';
 import { Page } from './Title.tsx';
@@ -127,7 +127,7 @@ export function LongDock() {
         <button type="button" className="tile ideas" aria-pressed={ideas} data-call={next} title="Ideas" onClick={() => set({ ideas: !ideas })}><Icon n="research" size={24} /><span>Ideas</span><Kbd k="ideas" />{L.study ? <Meter v={1 - L.study.left / IDEAS.find(i => i.id === L.study!.id)!.secs} tone="good" label="Being worked out" /> : next ? <i className="warm">choose</i> : null}</button>
       </div>
       <div className="shelves">
-        <div className="tabs" role="toolbar" aria-label="Kinds of things to build">{CATS.map(k => <button type="button" key={k.name} className="tab-of" aria-pressed={cat === k.name} data-call={!!wanted && k.kinds.includes(wanted)} onClick={() => { setCat(k.name); rail.current?.querySelector(`[aria-label="${k.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}><Icon n={k.icon} size={16} />{k.name}</button>)}</div>
+        <div className="tabs" role="toolbar" aria-label="Kinds of things to build">{CATS.map(k => <button type="button" key={k.name} className="tab-of" aria-pressed={cat === k.name} data-call={!!wanted && k.kinds.includes(wanted)} onClick={() => { setCat(k.name); rail.current?.querySelector(`[aria-label="${k.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}><CategorySymbol name={k.name} />{k.name}</button>)}</div>
         <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}>{all && <h3>{k.name}</h3>}<div>{k.kinds.map(t => t === 'gate' || t === 'logroll' ? (all && t === 'logroll' ? null : <TrapTile key={t}/>) : <Tile key={t} t={t} L={L} call={t === wanted} />)}</div></div>)}</div>
         {more}
       </div>
@@ -157,8 +157,8 @@ export function Ideas() {
 /** Ordering soldiers: who comes next, who waits, and where they go. */
 function Hall({ id, L }: { id: string; L: Ledger }) {
   const site = L.sites[id], q = site.queue ?? [], state = L.arms[id], left = Math.ceil(site.left ?? ARMS[q[0]] ?? 0); return <>
-    <div className="hire">{ARMY.filter(k => !lockOf(k, L.known)).map(k => { const name = about(k)!.name, lack = short(L.stock, PRICE[k]); return <button type="button" key={k} className="btn" disabled={q.length >= LINE} data-dear={!!lack} title={`${name}, ${priceText(PRICE[k])}, ${ARMS[k]} s`} aria-label={`Order: ${name.toLowerCase()}, ${priceText(PRICE[k])}`} onClick={() => train(k)}><Icon n={k} size={20} /><span>{name}</span><Cost p={PRICE[k]} have={L.stock} size={12} /></button>; })}</div>
-    {q.length > 0 && <><small>{site.done < 1 ? 'They start when it is ready' : state === 'inside' ? `${about(q[0])!.name} ready in ${left} s` : state ? 'A villager is on the way' : L.villagers ? 'Waiting to start' : 'Waiting for a villager'}</small>{state === 'inside' && <Meter v={1 - (site.left ?? 0) / ARMS[q[0]]!} tone="good" label="Putting on gear" />}<div className="line-up">{q.map((k, i) => <button type="button" key={i} className="btn" title={`Call off: ${about(k)!.name.toLowerCase()}. You get everything back.`} aria-label={`Call off: ${about(k)!.name.toLowerCase()}`} onClick={() => order({ type: 'untrain', id, at: i })}><Icon n={k} size={18} /><Icon n="close" size={10} /></button>)}</div></>}
+    <div className="hire">{ARMY.filter(k => !lockOf(k, L.known)).map(k => { const name = about(k)!.name, lack = short(L.stock, PRICE[k]); return <button type="button" key={k} className="btn" disabled={q.length >= LINE} data-dear={!!lack} title={`${name}, ${priceText(PRICE[k])}, ${ARMS[k]} s`} aria-label={`Order: ${name.toLowerCase()}, ${priceText(PRICE[k])}`} onClick={() => train(k)}><UnitIcon n={k} size={20} /><span>{name}</span><Cost p={PRICE[k]} have={L.stock} size={12} /></button>; })}</div>
+    {q.length > 0 && <><small>{site.done < 1 ? 'They start when it is ready' : state === 'inside' ? `${about(q[0])!.name} ready in ${left} s` : state ? 'A villager is on the way' : L.villagers ? 'Waiting to start' : 'Waiting for a villager'}</small>{state === 'inside' && <Meter v={1 - (site.left ?? 0) / ARMS[q[0]]!} tone="good" label="Putting on gear" />}<div className="line-up">{q.map((k, i) => <button type="button" key={i} className="btn" title={`Call off: ${about(k)!.name.toLowerCase()}. You get everything back.`} aria-label={`Call off: ${about(k)!.name.toLowerCase()}`} onClick={() => order({ type: 'untrain', id, at: i })}><UnitIcon n={k} size={18} /><Icon n="close" size={10} /></button>)}</div></>}
     <small>{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the ground or a wall to move the flag, where new soldiers gather.</small>
   </>;
 }

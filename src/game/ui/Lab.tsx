@@ -2,7 +2,6 @@
 import { useState } from 'react';
 import { bodiesWith, defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
 import { COMPANIES } from '../../sim/roster.ts';
-import { unitPortrait } from '../portraits.ts';
 import { pickTool } from '../actions.ts';
 import { isUnitTool } from '../editing.ts';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
@@ -10,7 +9,7 @@ import { LOCATIONS, locationName, CREW, ENEMY, LIMIT, SIEGE0, MAX_SECONDS, TROOP
 import { keep, useGame, type Slot } from '../store.ts';
 import { ENEMIES, RAIDERS, dialWords, runSummary, sameDials } from '../story.ts';
 import { B, Check, Count, Seg, Slide, usePick } from './bits.tsx';
-import { Icon } from './icons.tsx';
+import { Icon, UnitIcon } from './icons.tsx';
 
 const setDials = (dials: Record<string, number>) => { useGame.setState({ dials }); keep('dials', dials); };
 const Slots = () => { const { slot, lab, set } = usePick('slot', 'lab', 'set'); return <Seg<Slot> label="Next run is kept as" value={slot} of={(['a', 'b'] as const).map(k => [k, `Run ${k.toUpperCase()}${lab[k] ? ' ✓' : ''}`] as const)} go={k => set({ slot: k })} />; };
@@ -65,8 +64,8 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
           })}
         </div>
         {COMPANIES[company].kinds.map(t=>{
-          const pic=unitPortrait(t), a=RAIDERS[t], spec=UNIT_SPEC[t];
-          const badge=pic ? <img src={pic} alt="" width="26" height="26" /> : <Icon n={t} size={22} />;
+          const a=RAIDERS[t], spec=UNIT_SPEC[t];
+          const badge=<UnitIcon n={t} size={26} />;
           return defending ? <button type="button" className="btn place-defender" key={t} aria-label={'Place '+spec.name}
             title={spec.blurb} aria-pressed={tool===t} onClick={()=>pickTool(tool===t?'select':t)}>
             {badge}<span>{spec.name}</span><b className="num">{count(t)||'+'}</b>

@@ -23,15 +23,23 @@ test('every painted icon, medal and frame is in public/ui', async () => {
   for (const f of files) assert.ok(existsSync(new URL(`../public/ui/${f}`, import.meta.url)), f);
 });
 
-test('all Sandbox fighters have a distinct portrait in the unit shelf', async () => {
+test('all Sandbox fighters and reinforcements use their own toolbar woodcut', async () => {
   const { FIGHTERS } = await import('../src/sim/roster.ts');
   const { unitPortrait } = await import('../src/game/portraits.ts');
   const { existsSync } = await import('node:fs');
-  const faces = FIGHTERS.map(unitPortrait);
-  assert.equal(new Set(faces).size, FIGHTERS.length);
-  for (const kind of FIGHTERS) {
+  const units = [...FIGHTERS, 'reliefCavalry', 'giantEagle'];
+  for (const kind of units) {
     const file = unitPortrait(kind);
-    assert.ok(file && existsSync(new URL('../public' + file, import.meta.url)), kind);
+    assert.equal(file, `/ui/units/${kind}.webp`);
+    assert.ok(existsSync(new URL('../public' + file, import.meta.url)), kind);
   }
   assert.equal(unitPortrait('post'), null);
+});
+
+test('every jump button and Long Siege tab has a category symbol', async () => {
+  const { GROUPS } = await import('../src/game/siege.ts');
+  const { existsSync } = await import('node:fs');
+  for (const name of ['Village', ...GROUPS.map(g => g.name), 'Units']) {
+    assert.ok(existsSync(new URL(`../public/ui/categories/${name}.webp`, import.meta.url)), name);
+  }
 });

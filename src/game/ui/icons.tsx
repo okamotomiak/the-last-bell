@@ -1,3 +1,4 @@
+import { unitPortrait } from '../portraits.ts';
 import type { CSSProperties } from 'react';
 
 // Rows in the shared woodcut sheet. Percentage offsets measure the distance
@@ -56,6 +57,13 @@ DRAWN.griffinKnight = DRAWN.harpy = DRAWN.giantEagle; DRAWN.wyvern = DRAWN.batSw
 export const Icon = ({ n, size = 24, className }: { n: IconName; size?: number; className?: string }) => DRAWN[n] ? <svg className={`drawn ${className ?? ''}`} aria-hidden viewBox="0 0 24 24" width={size} height={size} fill="currentColor"><path d={DRAWN[n]} /></svg> : (
   <span className={`icon ${className ?? ''}`} aria-hidden style={cut(n, size)} />
 );
+// Mixed toolbars keep the usual glyphs for actions and use woodcuts for troops.
+export function UnitIcon({ n, size }: { n: string; size: number }) {
+  const face = unitPortrait(n);
+  return face ? <img className="unit-icon" src={face} alt="" width={size} height={size} draggable={false} /> : <Icon n={n} size={size} />;
+}
+export const CategorySymbol = ({ name }: { name: string }) =>
+  <img className="category-symbol" src={`/ui/categories/${name}.webp`} alt="" width={36} height={36} draggable={false} />;
 export const Star = ({ on, size = 18 }: { on: boolean; size?: number }) => (
   <span aria-hidden className={on ? 'star on' : 'star'} style={cut('star', size)} />
 );

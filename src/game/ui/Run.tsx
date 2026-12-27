@@ -21,7 +21,7 @@ import { RAIDERS, clock, coming, isDown, isFoe, marksOf, nextWave, raidRanks, ru
 import { B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
 import { live } from '../view/live.ts';
-import { Icon, ResultBell } from './icons.tsx';
+import { Icon, ResultBell, UnitIcon } from './icons.tsx';
 
 export const EV: Partial<Record<EvType, string>> = {
   split: 'broken', fracture: 'broken', release: 'fasten', burnt: 'fire', ignite: 'fire', doused: 'oil', shift: 'lower', 'bell-detached': 'bell', 'bell-fell': 'bell', impact: 'stone', fall: 'lower', recover: 'raise', reroute: 'turn', blocked: 'close', breach: 'gate', mine: 'hammer', chop: 'axeman', docked: 'tower', 'ladder-up': 'ladder', 'ladder-down': 'ladder', climb: 'ladder',
@@ -68,12 +68,12 @@ export function SquadControls({ kinds }: { kinds: string[] }) {
       <button type="button" className="btn" onClick={() => chooseAll()}>Everyone</button>
       <button type="button" className="btn" onClick={() => useGame.getState().set({ sel: null, squad: [] })}>Deselect</button>
       <div>{kinds.map(k => <button type="button" key={k} className="btn" onClick={() => chooseAll(k)}>All {MANY[k as UnitKind] ?? RAIDERS[k as Fighter]?.many ?? k}</button>)}</div>
-      {treatment(2) && <i aria-hidden><Icon n={kinds.length === 1 ? kinds[0] : 'people'} size={34} /></i>}
+      {treatment(2) && <i aria-hidden><UnitIcon n={kinds.length === 1 ? kinds[0] : 'people'} size={34} /></i>}
     </div>);
 }
 const Cmd = ({ i, n, text, on, title, reason, state }: { i: number; n: string; text: string; on?: boolean; title: string; reason?: string; state?: string }) =>
   <button type="button" className="cmd" aria-pressed={on} data-order={i} disabled={!!reason} title={reason || title} onClick={() => command(i)}>
-    <Icon n={n} size={23} /><span>{text}</span><Kbd k={`order${i}`} />
+    <UnitIcon n={n} size={23} /><span>{text}</span><Kbd k={`order${i}`} />
     {(reason || state) && <small>{reason || state}</small>}
   </button>;
 /** Orders under the right thumb. Only the ones that can do something. */
