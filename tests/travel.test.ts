@@ -7,6 +7,7 @@ import { hooks } from '../src/game/view/cables.ts';
 import { battle, drawn } from './wings.lab.ts';
 import { yard } from './people.lab.ts';
 import { TRIP } from '../src/sim/travel.ts';
+import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { G, hookOf, WINCH } from '../src/sim/flight.ts';
 import { HZ, type SimEvent } from '../src/sim/tune.ts';
 import type { Blueprint, UnitKind } from '../src/sim/model.ts';
@@ -91,6 +92,19 @@ for (const kind of BOTH) {
     } finally { g.free(); }
   });
 }
+
+test('both flanks in the Old Yard give a travelling dwarf a high tree hook', () => {
+  const { terrain, yard, build, entry } = survivalScenario(newSurvival('normal', 1));
+  for (const side of [-1, 1]) {
+    const x = side * 8.5, g = stage(null, [['vanguard', x, 10]], { march: true, terrain, yard, build, entry });
+    try {
+      arrives(g, x, 0, 24);
+      const p = g.log.find(e => e.type === 'cable')?.pos;
+      assert.ok(p && p[1] > 3 && p[2] > build.z1 && p[2] < entry.z0, String(p));
+      assert.ok(terrain.some(t => t.as === 'tree' && Math.abs(t.c[0] - p[0]) <= .26 && Math.abs(t.c[2] - p[2]) <= .26));
+    } finally { g.free(); }
+  }
+});
 
 test('a lone timber post is a usable high anchor', () => {
   const g = stage(D('timber', [['post', 1.2, 4]]), [['vanguard', 0, -6]], { march: true });
