@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ANIM, type Exchange } from '../../sim/tune.ts';
 import { clings, dogPose, type DogPose } from './dogPose.ts';
+import { DWARF } from './dwarfBlows.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 export interface Duel { /** below 1 while a pikeman still comes out of the wall of points, see leaves() */ enters?: number;
@@ -20,7 +21,7 @@ export interface Duel { /** below 1 while a pikeman still comes out of the wall 
   /** how much of the last hit he still feels, whatever comes at him next, from which side it was, and how hard */ hurt?: number; from?: number; hard?: number; /** ticks since */ felt?: number;
   facing: number;
   /** between the two as drawn, a little more than as recorded */ gap: number;
-  height: number;
+  height: number; /** how much of a dwarf the other one is, 0 to 1: aim, guard and eyes go lower */ short?: number;
   weight: number;
   focus: number;
   /** how far they stand on guard because an enemy is near, and how far they turn to that enemy */ ready: number; turn: number;
@@ -40,15 +41,15 @@ const smooth = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp;
 /** How far ahead the end of a wind-up is looked for: the longest one there is, in ticks. */
 const LEAD = 75;
 /** Those who came to fight at arm's length. The rest only fight back when they are hit. */
-const FIGHTERS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie']);
+const FIGHTERS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie', ...DWARF]);
 const BOARDS = new Set(['footman', 'shield', 'guard']), ONGUARD = new Set<number>([ANIM.move, ANIM.strike, ANIM.shield, ANIM.sweep]), WALL = new Float32Array(18), FOES = new Float32Array(24);
 /** Someone about to be looked at: slot, home or not, where, and how much an enemy still minds them. */
 interface Near { slot: number; home: boolean; type: string; x: number; y: number; z: number; code: number; live: number; yaw: number; t: number; hp: number }
 /** A dog is told apart from the other animals: a man has to stoop to hit one. */
 const foeOf = (b: { type?: string; animal?: string }) => b.animal === 'dog' ? 'dog' : String(b.type);
 const kindOf = (e: Exchange) => ((e.tick * 7 + e.from * 5) >>> 0);
-function look(d: Duel, yaw: number, w: number, gap: number, height: number, focus: number) {
-  w += 1e-6; d.sin += Math.sin(yaw) * w; d.cos += Math.cos(yaw) * w; d.gap += gap * w; d.height += height * w; d.sum += w;
+function look(d: Duel, yaw: number, w: number, gap: number, height: number, focus: number, short: number) {
+  w += 1e-6; d.sin += Math.sin(yaw) * w; d.cos += Math.cos(yaw) * w; d.gap += gap * w; d.height += height * w; d.short! += short * w; d.sum += w;
   d.focus = Math.max(d.focus, focus);
 }
 export class Duels {
@@ -70,7 +71,7 @@ export class Duels {
       d = { guard: 0, reaction: 0, facing: 0, gap: 0, height: 0, weight: 0, focus: 0, ready: 0, turn: 0, back: 0, aside: 0, blow: 0, theirs: 0, foe: '', own: 0, sin: 0, cos: 0, sum: 0, walls: new Float32Array(18) };
       this.pool.set(slot, d);
     }
-    d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
+    d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = d.short = 0;
     d.incoming = d.swing = d.lands = d.comes = d.after = d.hurt = undefined; d.floored = false;
     d.bite = undefined; d.paw = false; d.walls!.fill(9); d.twist = d.flank = 0; d.mob = undefined; d.mobbed = 0;
     this.active.set(slot, d);
@@ -104,13 +105,13 @@ export class Duels {
       // Now and then the one who is hit is not the one it was meant for at first. The whole swing goes to the one it hits.
       this.meet(r, ix, tick, fi, e, this.next.get(e.from)?.to ?? e.to, pass, only);
     }
-    for (const d of this.active.values()) { d.facing = Math.atan2(d.sin, d.cos); d.gap /= d.sum || 1; d.height /= d.sum || 1; }
+    for (const d of this.active.values()) { d.facing = Math.atan2(d.sin, d.cos); d.gap /= d.sum || 1; d.height /= d.sum || 1; d.short! /= d.sum || 1; }
     this.stand(r, ix, tick, fi, only);
     for (const [slot, d] of this.active) {
       d.last = this.home.get(slot); d.since = d.last && tick - d.last.tick;
       d.turn = Math.max(d.weight, d.turn) * (1 - (d.mobbed ?? 0) * (1 - d.own)); // held from all sides he cannot spin round to each one that bites
       // Room to swing in: both give way by the same amount, so what they share stays half way between them.
-      d.back = Math.min(.17, Math.max(d.away ?? 0, (1.24 - d.gap) * .5)) * d.turn;
+      d.back = Math.min(.17, Math.max(d.away ?? 0, (1.24 - .16 * (DWARF.has(String(r.bodies[slot].type)) ? 1 : d.short!) /* his arms are short */ - d.gap) * .5)) * d.turn;
       d.gap += 2 * d.back;
     }
   }
@@ -147,7 +148,7 @@ export class Duels {
       const left = ready && attacker.lands?.result === 'hit' ? attacker.lands.tick - tick : 9; if (left < 3 && pose(r, e.from, tick + left + 2, frameAt(r, tick + left + 2), past) && past[8] < 1.4) attacker.after = Math.max(p, .55 - left * .55 / clamp(tick + left - e.tick, 20, 40));
       const land = attacker.lands; attacker.floored = land?.result === 'hit' && pose(r, land.to, land.tick, frameAt(r, land.tick), past) && 1 - 2 * (past[3] * past[3] + past[5] * past[5]) < .6;
       const weight = ready ? .2 + smooth(p, 0, .3) * .8 : giant ? 1 - smooth(p, .85, 1) : 1 - smooth(age, 8, 26);
-      look(attacker, yaw, weight * weight, gap, (b[1] - a[1]) * .5, weight);
+      look(attacker, yaw, weight * weight, gap, (b[1] - a[1]) * .5, weight, +DWARF.has(foeOf(dst)));
       attacker.own = weight; attacker.foe = foeOf(dst);
       attacker.weight = Math.max(attacker.weight, giant ? 0 : ready ? smooth(age, 0, 7) : 1 - smooth(age, 12, 25));
       return;
@@ -165,7 +166,7 @@ export class Duels {
     if (!target.swing && strength > target.focus) target.foe = foeOf(src);
     // In the middle of a blow nobody spins round to one behind them.
     const spin = target.own ? 1 - target.own * (1 - smooth(-(Math.sin(yaw) * target.sin + Math.cos(yaw) * target.cos), -.2, .6)) : 1;
-    look(target, yaw + Math.PI, strength * strength * spin * (1 - target.own) ** 2, gap, (a[1] - b[1]) * .5, strength);
+    look(target, yaw + Math.PI, strength * strength * spin * (1 - target.own) ** 2, gap, (a[1] - b[1]) * .5, strength, +DWARF.has(foeOf(src)));
     target.weight = Math.max(target.weight, giant ? strength * .5 : strength);
   }
 
@@ -184,14 +185,14 @@ export class Duels {
     for (let i = 0; i < n; i++) {
       const p = all[i];
       if (only >= 0 && p.slot !== only || !FIGHTERS.has(p.type)) continue;
-      if (!ONGUARD.has(p.code)) continue;
+      if (!ONGUARD.has(p.code) && !DWARF.has(p.type) /* he lets go of it by degrees, see afoot() */) continue;
       const had = this.active.get(p.slot);
       // Hewing at a wall or a gate, they mind that.
       const mine = this.latest.get(p.slot);
       if (p.code === ANIM.strike && !had?.swing && !(mine && tick - mine.tick < 60) && !this.soon.has(p.slot)) continue;
       // A wind-up counts for the one it will land on, not for the one it was meant for, or they would turn as it lands.
       const aim = mine?.result === 'windup' ? this.next.get(p.slot)?.to ?? mine.to : mine?.to;
-      let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, best = 0, foe = '', ax = 0, az = 0, walls = 0, foes = 0;
+      let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, low = 0, best = 0, foe = '', ax = 0, az = 0, walls = 0, foes = 0;
       for (let j = 0; j < n; j++) {
         const q = all[j]; if (q === p || !q.live) continue;
         const dx = q.x - p.x, dz = q.z - p.z, gap = Math.hypot(dx, dz);
@@ -211,7 +212,7 @@ export class Duels {
         if (mine && aim === q.slot) w *= 1 + 14 * (mine.result === 'windup' ? smooth(tick - mine.tick, -1, 10) : 1 - smooth(tick - mine.tick, 25, 85));
         if (theirs?.to === p.slot) w *= 1 + 6 * (theirs.result === 'windup' ? smooth(tick - theirs.tick, -1, 14) : 1 - smooth(tick - theirs.tick, 15, 70));
         ready = Math.max(ready, near);
-        s += dx / gap * w; c += dz / gap * w; sum += w; far += gap * w; high += (q.y - p.y) * w;
+        s += dx / gap * w; c += dz / gap * w; sum += w; far += gap * w; high += (q.y - p.y) * w; if (DWARF.has(q.type)) low += w;
         if (w > best) { best = w; foe = q.type; }
         if (gap < 1.9 && foes < 6) { FOES[foes * 4] = dx / gap; FOES[foes * 4 + 1] = dz / gap; FOES[foes * 4 + 2] = w; FOES[foes++ * 4 + 3] = (1 - smooth(gap, 1.3, 1.9)) * q.live; }
       }
@@ -225,8 +226,8 @@ export class Duels {
       d.ready = Math.max(ready, d.weight);
       if (p.code !== ANIM.sweep) d.turn = ready * calm;
       const k = d.focus;
-      if (k) { d.facing = yaw + Math.atan2(Math.sin(d.facing - yaw), Math.cos(d.facing - yaw)) * k; d.gap += (far / sum - d.gap) * (1 - k); d.height += (high / sum * .5 - d.height) * (1 - k); }
-      else { d.facing = yaw; d.gap = far / sum; d.height = high / sum * .5; d.foe = foe; }
+      if (k) { d.facing = yaw + Math.atan2(Math.sin(d.facing - yaw), Math.cos(d.facing - yaw)) * k; d.gap += (far / sum - d.gap) * (1 - k); d.height += (high / sum * .5 - d.height) * (1 - k); d.short! += (low / sum - d.short!) * (1 - k); }
+      else { d.facing = yaw; d.gap = far / sum; d.height = high / sum * .5; d.short = low / sum; d.foe = foe; }
       // Anyone else within reach is not shown the back: the feet stay between the two, only the trunk goes round, and the shield minds that one.
       let ox = 0, oz = 0;
       for (let j = 0; j < foes; j++) { const m = FOES[j * 4 + 3] * (1 - FOES[j * 4 + 2] / best); ox += FOES[j * 4] * m; oz += FOES[j * 4 + 1] * m; }

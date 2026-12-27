@@ -7,7 +7,7 @@ import { indexOf, type Recording } from '../recording.ts';
 import type { AnimalModel, Body } from './beastRig.ts';
 import { bake, capMesh, Cuts, endOf, fly, raw, Shed, type Loose } from './beastLimbs.ts';
 import { dropped, floorUnder, maskOf, PARTS, type Loss } from './creatureLimbs.ts';
-import { STUMPS, tossed } from './gore.ts';
+import { STUMPS, tossed, type Fate } from './gore.ts';
 import { skyAt } from './skyDuel.ts';
 
 const at = new T.Vector3(), to = new T.Vector3(), size = new T.Vector3(), now = new T.Matrix4(), ease = (x: number) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
@@ -26,21 +26,33 @@ function thinnest({ long, hull }: Loose) {
   const a = new T.Vector3(Math.abs(long.y) > .9 ? 1 : 0, Math.abs(long.y) > .9 ? 0 : 1, 0).cross(long).normalize(), b = a.clone().cross(long), best = new T.Vector3(); let least = Infinity;
   for (let i = 0; i < 24; i++) { at.copy(a).multiplyScalar(Math.cos(i * Math.PI / 24)).addScaledVector(b, Math.sin(i * Math.PI / 24)); const d = hull.map(v => v.dot(at)), wide = Math.max(...d) - Math.min(...d); if (wide < least) { least = wide; best.copy(at); } } return best;
 }
+/** The fate of somebody who lost a part to the blow that killed them. */
+export type Gone = Fate & { off: Loss['off'] };
 export class Ripped {
+  private keys = new WeakMap<Body, WeakMap<Fate, object>>();
   private cuts = new Map<Body, Cuts>(); private shed = new Shed(); private kept = new WeakMap<Loose, Held>(); private parts: { skin: T.Mesh; end: T.Mesh }[] = []; private shown = 0; private group: T.Group;
   constructor(group: T.Group) { this.group = group; }
   begin() { for (let i = 0; i < this.shown; i++) this.parts[i].skin.visible = false; this.shown = 0; }
   /** The body without what it has lost. */
-  wear(base: Body, it: { mesh: AnimalModel; cap?: T.SkinnedMesh }, id: string, lost: readonly Loss[], tick: number) {
+  wear(base: Body, it: { mesh: AnimalModel; cap?: T.SkinnedMesh }, id: string, lost: readonly (Loss | Gone)[], tick: number) {
     if (it.cap) it.cap.visible = !!lost.length; if (!lost.length) { it.mesh.geometry = base.geometry; return; }
     let cuts = this.cuts.get(base); if (!cuts) this.cuts.set(base, cuts = new Cuts(base)); const cut = cuts.without(maskOf(lost)), cap = it.cap ??= capMesh(it.mesh); it.mesh.geometry = cut.body; cap.geometry = cut.cap; cap.material = raw.live; cap.visible = true;
-    for (const l of lost) { const p = endOf(it.mesh, cut.ends[PARTS.indexOf(l.off)]!, at); STUMPS.set(id + l.off, { x: p.x, y: p.y, z: p.z, tick }); }
+    for (const l of lost) { const p = endOf(it.mesh, cut.ends[PARTS.indexOf(l.off)]!, at); STUMPS.set('wound' in l ? id + l.off : id /* of the dead there is one */, { x: p.x, y: p.y, z: p.z, tick }); }
+  }
+  /** What a killing blow took off a dwarf: nobody has hold of it, it flies the way of the blow. */
+  flies(r: Recording, base: Body, slot: number, f: Gone, tick: number, cold: Cold) {
+    let keys = this.keys.get(base), key = keys?.get(f); if (!keys) this.keys.set(base, keys = new WeakMap()); if (!key) keys.set(f, key = {}); // the detailed model has a piece of its own
+    const q = this.shed.get(r, key, () => { const cuts = this.cuts.get(base)!, m = cold(slot, f.tick)!, part = PARTS.indexOf(f.off), end = endOf(m, cuts.piece(part).end, new T.Vector3()); (f as Gone & { start?: number[] }).start = [end.x, end.y, end.z]; return bake(cuts, part, m); });
+    const { skin, end } = this.piece(q, base); skin.geometry = q.skin; end.geometry = q.cap; fly(f, tick, q, skin.position, skin.quaternion);
+  }
+  private piece(q: Loose, base: Body) {
+    let p = this.parts[this.shown++]; if (!p) { const skin = new T.Mesh(q.skin, base.material), end = new T.Mesh(q.cap, raw.live); skin.castShadow = skin.receiveShadow = end.receiveShadow = true; skin.add(end); this.group.add(skin); this.parts.push(p = { skin, end }); }
+    p.skin.visible = true; p.skin.material = base.material; return p;
   }
   /** What came off, from the body to where it lies. */
   loose(r: Recording, base: Body, slot: number, l: Loss, tick: number, cold: Cold) {
     let q: Held | undefined; const own = this.shed.get(r, l, () => this.take(r, base, slot, l, cold)); q = this.kept.get(own)!; if (!q) return;
-    let p = this.parts[this.shown++]; if (!p) { const skin = new T.Mesh(own.skin, base.material), end = new T.Mesh(own.cap, raw.live); skin.castShadow = skin.receiveShadow = end.receiveShadow = true; skin.add(end); this.group.add(skin); this.parts.push(p = { skin, end }); }
-    const { position, quaternion } = p.skin; p.skin.visible = true; p.skin.material = base.material;
+    const p = this.piece(own, base), { position, quaternion } = p.skin;
     if (tick < q.go) { p.skin.geometry = q.skin; p.end.geometry = q.cap; this.carried(q, l, tick, cold, position, quaternion); return; }
     if (!q.let) {
       // It falls from there turned as it is then.

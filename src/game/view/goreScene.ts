@@ -8,11 +8,11 @@ import { tip, type Show } from './show.ts';
 import { HZ, tickOf, type BodyMeta } from './types.ts';
 import { topple } from './wallFall.ts';
 
-/** One way to die per spot, two rows of five from x = -6, a second and a half in. Needs &gore. &only=0..9 stages one alone. */
+/** One way to die per spot, two rows of five from x = -6, a second and a half in. Needs &gore. &only=0..9 stages one alone, and 10..14 a dwarf. */
 export function goreScene(g: Show, only: string | null) {
   const at = 1.5; for (let i = 0; i < 5; i++) g.put('block', 6, -1.6); const first = g.make().bodies.length; // a wall to be shot off
   const doom = (i: number, victim: BodyMeta['type'], by: 'rock' | 'log' | 'fall' | 'knight' | 'troll' | 'warg' | 'ballista', part: Wound['part'], how: Harm, want: (f: Fate, slot: number) => unknown) => {
-    if (only && +only !== i) return;
+    if (only ? +only !== i : i > 9) return;
     const x = -6 + (i % 5) * 3, z = i < 5 ? 0 : 6, when = { t: at }, high = by === 'fall' ? 3.5 : 0, slot = first + g.extra.length;
     const front = by === 'warg' ? 1.3 : by === 'troll' ? 1.75 : 1.08, T = by === 'warg' ? 49 / HZ : by === 'troll' ? 103 / HZ : 72 / HZ;
     const id = g.man(victim, 'raid', x, z, 0, (t, a) => {
@@ -47,5 +47,11 @@ export function goreScene(g: Show, only: string | null) {
   doom(7, 'axeman', 'troll', 'armR', 'blow', f => f.off && f.neck && Object.keys(f.broken).length > 1);
   doom(8, 'bowman', 'warg', 'legL', 'cut', f => f.off);
   doom(9, 'footman', 'ballista', 'body', 'bolt', f => f.half);
+  // the dwarves, one at a time: &only=10..14
+  doom(10, 'vanguard', 'knight', 'head', 'cut', f => f.off === 'head');
+  doom(11, 'demolitionist', 'knight', 'head', 'cut', f => f.off === 'head');
+  doom(12, 'vanguard', 'knight', 'armR', 'cut', f => f.off === 'armR');
+  doom(13, 'vanguard', 'troll', 'legL', 'blow', f => f.off === 'legL');
+  doom(14, 'vanguard', 'warg', 'legL', 'cut', f => f.off === 'legL');
   return g;
 }

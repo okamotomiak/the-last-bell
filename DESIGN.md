@@ -119,6 +119,13 @@ Small and heavy, with two axes, two winders of steel cable and a boiler. `mem.st
 His model is `public/actors/vanguard.glb`, packed by `scripts/pack-clips.mjs`.
 `tests/vanguard.lab.ts` measures him against the same money in others.
 
+### Dwarves in a fight on foot (`view/dwarfBlows.ts`)
+Their clips were made without anybody in front of them, and the people's blows for somebody as tall as themselves. Both are put right as they are drawn, the battle knows nothing of it.
+- `fights` works on the pose the clips give: he looks up at the other one, keeps his axes between them, steps in and strikes at the belly, the hip or the ribs, or at the shield or the blade that stops him. Every blow keeps its own end (`Blow.ends`), also while the next one begins.
+- `Duel.short` says how much of a dwarf the other one is, from 0 to 1. Men aim, stoop, look and guard lower by it (`combat.ts`), and zombies grab and bite lower.
+- A dwarf loses his head, a forearm or a shin to the blow that kills him (`stout` in `gore.ts`). His own model is cut (`beastLimbs.ts`), and the part flies off from the pose he was hit in (`flies` in `ripped.ts`). He is never halved, burst or pressed flat.
+- `?gallery&scene=gore&gore&only=10` to `14` stages that, `?gallery&scene=fighters&only=vanguard-hit-orc` a fight. `tests/dwarf-blows.lab.ts` measures how near each blow comes, `tests/dwarf-gore.test.ts` checks the rest.
+
 ### Steam cables (`flight.ts`)
 A dwarf on his cables is a body in the engine like any other, with gravity on. Only his legs, once, and a taut cable move him; `tests/demolition.test.ts` and `tests/vanguard.test.ts` check every tick of it.
 - The cable is a rope joint, as in the traps, between him and whatever the hooks sit in: the body of a giant or an engine, or the ground. Shortening the rope itself moves a body without giving it any speed, so the winch is the motor of that joint. It asks for the speed that `pull` would give him this tick, and it can only pull.

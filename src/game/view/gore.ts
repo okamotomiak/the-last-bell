@@ -30,7 +30,7 @@ export interface Fate {
   /** when it hit the ground after a long drop */ landed?: number; /** sent flying by a club */ flung?: true; /** by a log that hangs on its ropes and never comes down on them */ hung?: true; /** how many the same weight had killed before, so that no two in a row go down alike */ nth?: number; /** what came off goes on with the blade or the club */ swung?: number; /** a bolt that carries what it hits along */ driven?: true;
   /** x, floor, z and heading at that moment */ at?: [number, number, number, number]; /** and where a long drop ended */ fell?: [number, number, number, number];
   maul?: Maul; /** a deck over them is heard to creak */ groans?: true; /** the shield is still up against it, and has not been heard to fall */ board?: boolean; /** or it never was over them */ aside?: true;
-  /** how high a part of a beast on four legs was, and how much bigger than a person it came from */ up?: number; size?: number; /** and how far to the left of its middle and ahead of it that was */ from?: [number, number];
+  /** how high a part of a beast on four legs was, and how much bigger than a person it came from */ up?: number; size?: number; /** a dwarf's */ short?: true; /** and how far to the left of its middle and ahead of it that was */ from?: [number, number];
   /** water that what comes off may land in */ moats?: Recording['scenario']['moats']; /** rock and masonry it may fly against */ walls?: Recording['scenario']['terrain']; /** the blocks of the wall they fall off */ stones?: Stone[]; /** x, z, tick and size of the splash of everything that did */ wash?: [number, number, number, number][];
   /** what is heard once a deck has come all the way down, in ticks after that */ falls?: Cue[]; /** the same end as it is while they still hold the deck up: whole. And with all that comes off, from when it had them down */ whole?: Fate; late?: Fate;
   cues: Cue[];
@@ -87,7 +87,7 @@ export const parted = (f?: Fate) => !!f && !!(f.off || f.burst || f.half);
 export const closed = (f?: Fate) => f?.neck !== undefined && !parted(f) && !f.flat;
 
 /** How high the cut went that ended someone at this tick, if it took something off. */
-export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math.abs(f.tick - tick) > 2 || !parted(f) ? undefined : f.half ? 1 : f.off === 'head' || f.burst ? 1.44 : f.off?.startsWith('arm') ? 1.28 : 0.62;
+export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math.abs(f.tick - tick) > 2 || !parted(f) ? undefined : f.short ? f.off === 'head' ? 1.14 : f.off?.startsWith('arm') ? .84 : .45 : f.half ? 1 : f.off === 'head' || f.burst ? 1.44 : f.off?.startsWith('arm') ? 1.28 : 0.62;
 
 // quieter than the tear they lead up to
 const shaken = (t: number): Cue[] => [[t + 6, 'thrash', 0.55], ...[0, 1, 2, 3].map((j): Cue => [t + HOLD + 3 + j * 16, 'maul', 0.46 + 0.1 * j, 1.02 + 0.05 * j]),
@@ -104,6 +104,20 @@ export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', '
 /** Blades and clubs come round from the right of whoever swings them. What they take off goes on with them: this much further round than the blow itself went.
     A club sends the whole body off along the blow, so what it tears loose has that way to go as well, or it would be left hanging beside the troll. */
 const ROUNDHOUSE = .95, CLUBBED = .6, /** a head goes nearly square across the blow, and at once */ HEADLONG = 1.25;
+/** They come apart at the neck, the elbows and the knees, and stay whole otherwise: see ripped.ts. */
+const DWARVES = new Set(['vanguard', 'demolitionist']);
+/** Where such a part is on one that stands: to his left, up and ahead. */
+const STOUT = { head: [0, 1.25, .04], arm: [.42, .78, .04], leg: [.15, .2, 0] };
+/** What becomes of a dwarf. He has not much of a neck, but it is where a man's axe comes along anyway. */
+function stout(f: Fate, w: Pick<Wound, 'tick' | 'part' | 'how'>, by: Killer, why: string, limb: Limb | undefined, r: (i: number) => number) {
+  const t = w.tick, crushed = heavy(w.how, by, why), club = by?.type === 'troll' || by?.type === 'golem' || by?.type === 'dornak', beast = by?.type === 'warg' || by?.type === 'zombear' || !!by?.animal, bolt = w.how === 'bolt', ballista = bolt && by?.kind === 'engine' && by.type !== 'volley';
+  const blade = w.how === 'cut' && !beast && !/throwing knife/.test(why), off = (part: Part, odds: number) => { if (r(1) < odds) f.off = part; };
+  if (why.startsWith('Beheaded by')) f.off = 'head';
+  else if (blade || bolt) { if (w.part === 'head') off('head', .8); else if (limb) off(limb, .7); else if (w.part === 'body' && blade && CLEAVES.has(by?.type ?? '')) off('head', .45); else if (w.part === 'body' && ballista) off(r(5) < .5 ? 'armL' : 'armR', .6); }
+  else if (beast && w.how === 'cut') { if (limb) off(limb, .7); f.cues.push([t, 'maul', .7, .9]); }
+  else if (crushed || w.how === 'blow' && club) { if (w.part === 'head') off('head', .6); else if (limb && !(by?.kind === 'log' && limb.startsWith('arm'))) off(limb, .45); f.cues.push([t, 'slam', 1, .9]); if (!f.off || r(3) < .4) f.cues.push([t + 9, 'bone', .75]); }
+  if (!f.off && w.part === 'head' && w.how !== 'arrow' && w.how !== 'burn') f.neck = t;
+}
 const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain', 'reliefCavalry']);
 
 /** The same blow always ends the same way. `key` is any number that belongs to it. */
@@ -114,7 +128,8 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   const limb = w.part !== 'head' && w.part !== 'body' && w.part !== 'shield' ? w.part : undefined, beast = victim === 'bear' || victim === 'zombear' || warg && locked, giant = victim === 'siegeGiant', big = victim === 'troll' || giant || beast /* too thick to be halved, and only a heavy edge goes through a limb */, club = by?.type === 'troll' || by?.type === 'golem' || by?.type === 'dornak';
   const snap = (odds: number) => { for (const [i, l] of LIMBS.entries()) if (l !== f.off && (l === limb || r(20 + i) < odds)) f.broken[l] = f.flat && !(l === limb && by?.kind === 'log') || f.flung && l !== limb && l[0] === 'l' ? Infinity : t; }; // the leg a log rolls into goes at once, those of whoever is sent flying as he comes down on them
   const deck = by?.kind === 'board';
-  if (hung) {
+  if (DWARVES.has(victim ?? '')) stout(f, w, by, why, limb, r);
+  else if (hung) {
     // it takes them in the chest and knocks them off their feet. Everything it does to them it does there and then
     f.hung = f.flung = true;
     if (w.part === 'head' && r(1) < 0.5) { if (beast) f.off = 'head'; else f.burst = true; } else if (limb && r(1) < 0.3) f.off = limb;
@@ -233,7 +248,7 @@ interface Known { down: number; /** water breaks nothing */ wet: boolean; wound?
 const known = new WeakMap<Recording, Map<string, Known>>();
 /** How someone met their end, or nothing while they live and after an arrow or a burn. */
 export function fateAt(r: Recording, id: string, tick: number): Fate | undefined {
-  const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined || down > tick || r.bodies[slot].type === 'golem' || r.bodies[slot].type === 'dornak' || creature(r.bodies[slot].type) /* a mount or a flyer stays in one piece, see mountRig.ts */) return;
+  const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined || down > tick || r.bodies[slot].type === 'golem' || r.bodies[slot].type === 'dornak' || creature(r.bodies[slot].type) && !DWARVES.has(r.bodies[slot].type!) /* a mount or a flyer stays in one piece, see mountRig.ts */) return;
   const type = r.bodies[slot].animal === 'bear' ? 'bear' : r.bodies[slot].type, undead = type === 'zombear';
   let all = known.get(r); if (!all) known.set(r, all = new Map());
   const wound = ix.wounds.get(id)?.findLast(w => w.last); let k = all.get(id);
@@ -275,6 +290,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
   }
   if (!f.at && tick >= (m ? m.from : f.tick) && pose(r, slot, down, frameAt(r, down), P)) {
     const face = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])), low = P[1] - r.bodies[slot].dims[0] - r.bodies[slot].dims[1]; if (type === 'bear' || undead || type === 'troll') Object.assign(f, launched(type, f.off, r.bodies[slot].dims));
+    if (DWARVES.has(type ?? '') && f.off) { const [x, y, z] = f.off === 'head' ? STOUT.head : f.off.startsWith('arm') ? STOUT.arm : STOUT.leg; f.size = 1; f.up = y; f.from = [f.off.endsWith('R') ? -x : x, z]; f.short = true; }
     const t = m ? m.from : f.tick; if (pose(r, slot, t, frameAt(r, t), P)) f.at = [P[0], low, P[2], face];
     // what they held is heard where it is seen to hit the ground, and so is a head or a limb, softly
     if (r.scenario.moats?.length) f.moats = r.scenario.moats;

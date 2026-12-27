@@ -13,6 +13,12 @@ const { smoothstep: s } = T.MathUtils;
 /** The joints that go with each part, of a bear, an eagle (they end in _L and _R), a wyvern and a harpy. The arms of a flyer are its wings. */
 const side = (s: string) => [new RegExp(`^(fore|paw|toes|arm|f\\d[a-d]|thumb|wing[A-D])${s}$|^(humerus|forearm|tertial|hand|sec\\d|prim\\d(_tip)?)_${s}$`), new RegExp(`^(shin|hock|pad|foot|toe\\d)${s}$|^(shin|foot|toes|hallux)_${s}$`)], [LA, LL] = side('L'), [RA, RL] = side('R');
 const GOES: Record<string, RegExp> = { armL: LA, armR: RA, legL: LL, legR: RL, head: /^(head|jaw|ear[LR])$/ };
+/** A dwarf's joints hang from these, whatever they are called: his beard goes with his head, and what is in his hand with that. */
+const ROOTS: Record<string, string> = { armL: 'foreL', armR: 'foreR', legL: 'shinL', legR: 'shinR', head: 'head' };
+/** Whether a joint goes with a part. */
+function belongs({ joints, parents }: Body['userData'], part: string, j: number) {
+  if (!joints.includes('beard1')) return GOES[part].test(joints[j]); for (let i = j; i >= 0; i = parents[i]) if (joints[i] === ROOTS[part]) return true; return false;
+}
 const RIM = new T.Color('#2a0a08'), FLESH = new T.Color('#6d1613'), RAW = new T.Color('#8f2a22'), BONE = new T.Color('#d9cba6');
 export const raw = { live: new T.MeshStandardMaterial({ vertexColors: true, roughness: .55, side: T.DoubleSide, flatShading: true }), foul: new T.MeshStandardMaterial({ vertexColors: true, color: '#5d5148', roughness: .5, side: T.DoubleSide, flatShading: true }), /** with the gore turned off: closed, nothing raw to see */ plain: new T.MeshStandardMaterial({ color: '#2b211b', roughness: 1, side: T.DoubleSide, flatShading: true }) };
 
@@ -25,7 +31,7 @@ const V = () => new T.Vector3(), a = V(), b = V(), n = V();
 const owners = new WeakMap<T.BufferGeometry, { corner: Uint8Array; weld: Int32Array }>();
 function owned(base: Body) {
   let o = owners.get(base.geometry); if (o) return o;
-  const { position, skinIndex, skinWeight } = base.geometry.attributes, of = base.userData.joints.map(j => PARTS.findIndex(p => GOES[p].test(j)) + 1), corner = new Uint8Array(position.count), weld = new Int32Array(position.count), seen = new Map<string, number>();
+  const { position, skinIndex, skinWeight } = base.geometry.attributes, of = base.userData.joints.map((_, j) => PARTS.findIndex(p => belongs(base.userData, p, j)) + 1), corner = new Uint8Array(position.count), weld = new Int32Array(position.count), seen = new Map<string, number>();
   for (let i = 0; i < position.count; i++) {
     const sum = [0, 0, 0, 0, 0, 0]; for (let k = 0; k < 4; k++) sum[of[skinIndex.getComponent(i, k)]] += skinWeight.getComponent(i, k);
     corner[i] = sum.findIndex((v, j) => j > 0 && v > .5) + 1 ? sum.findIndex((v, j) => j > 0 && v > .5) : 0;
@@ -47,7 +53,7 @@ function capped(base: Body, part: number, loose: boolean, to: { p: number[]; c: 
   const g = base.geometry, { corner, weld } = owned(base), { position, skinIndex, skinWeight } = g.attributes, mine = new Set<string>(), edges: [number, number][] = [], key = (x: number, y: number) => { const p = weld[x], q = weld[y]; return p < q ? `${p},${q}` : `${q},${p}`; };
   const each = (own: boolean, f: (x: number, y: number) => void) => { for (let t = 0; t < triangles(g); t++) if ((goes(g, corner, t) === part) === own) for (let k = 0; k < 3; k++) f(g.index!.getX(t * 3 + k), g.index!.getX(t * 3 + (k + 1) % 3)); };
   each(true, (x, y) => mine.add(key(x, y))); const done = new Set<string>(); each(false, (x, y) => { const k = key(x, y); if (mine.has(k) && !done.has(k)) { done.add(k); edges.push([x, y]); } });
-  const { joints, rest } = base.userData, id = joints.findIndex(j => GOES[PARTS[part - 1]].test(j)), from = base.userData.parents[id], tip = part === 5 ? base.userData.muzzle : -1;
+  const { joints, rest } = base.userData, id = joints.findIndex((_, j) => belongs(base.userData, PARTS[part - 1], j)), from = base.userData.parents[id], tip = part === 5 ? base.userData.muzzle : -1;
   const at = V(), used = new Set(edges.flat()); for (const i of used) at.add(a.fromBufferAttribute(position as T.BufferAttribute, i)); at.divideScalar(used.size || 1);
   // Out of the wound, along the bone.
   n.fromArray(rest, id * 3); if (tip >= 0) n.fromBufferAttribute(position as T.BufferAttribute, tip); n.sub(b.fromArray(rest, from * 3)).normalize(); if (loose) n.negate();
