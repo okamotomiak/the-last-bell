@@ -298,7 +298,7 @@ export class Painter {
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), bent: new Batch(G.scrapGeo('#3d3935'), { cap: 16 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
-    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), sand: new Batch(G.sandGeo(), { cap: 8 }), fascine: new Batch(G.fascineGeo(), { cap: 64 }), causeway: new Batch(G.causewayGeo(), { cap: 16, cast: false }), tread: new Batch(G.treadGeo(), { cap: 16, cast: false }), moatPlan: new Batch(G.moatPlanGeo(), { cap: 16, cast: false }), sandBags: new Batch(G.sandBagsGeo(), { cap: 8 }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
+    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), sand: new Batch(G.sandGeo(), { cap: 8 }), fascine: new Batch(G.fascineGeo(), { cap: 64 }), causeway: new Batch(G.causewayGeo(), { cap: 16, cast: false }), fascineEdge: new Batch(G.fascineEdgeGeo(), { cap: 16, cast: false }), tread: new Batch(G.treadGeo(), { cap: 16, cast: false }), moatPlan: new Batch(G.moatPlanGeo(), { cap: 16, cast: false }), sandBags: new Batch(G.sandBagsGeo(), { cap: 8 }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
   private bits = new Bits(this.b);
@@ -425,6 +425,37 @@ export class Painter {
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
+  private readonly finished = new Set<string>();
+  private moatCell(x: number, z: number) { return Math.round(x * 100) + ',' + Math.round(z * 100); }
+  /** Use this frame's completed tiles so no stakes remain in a widened lane. */
+  private retainBrush() {
+    const { tread, fascineEdge } = this.b;
+    if (!tread.n) return;
+    pen.reset();
+    for (let i = 0; i < tread.n; i++) {
+      tread.mesh.getMatrixAt(i, M);
+      const e = M.elements;
+      pen.seed = tread.mesh.geometry.getAttribute('iA').getZ(i);
+      for (const side of [-1, 1]) {
+        const step = side * SPEC.moat.pitch;
+        if (!this.finished.has(this.moatCell(e[12] + step * e[0], e[14] + step * e[2]))) {
+          fascineEdge.put(joint(M2, M, 0, 0, 0, 0, side > 0 ? 0 : Math.PI));
+        }
+      }
+    }
+  }
+  private readonly acrossZ = new Set<string>();
+  /** Dug squares have no yaw. Use the original ditch, so widening and rewinding never turn an existing mat. */
+  private layMats(pieces: readonly Piece[]) {
+    this.acrossZ.clear();
+    const ditch = pieces.filter(p => p.kind === 'moat' && !p.inactive);
+    const step = SPEC.moat.pitch;
+    const tiles = new Set(ditch.map(p => this.moatCell(p.x, p.z)));
+    const has = (x: number, z: number) => Number(tiles.has(this.moatCell(x, z)));
+    for (const { x, z, id } of ditch) {
+      if (has(x, z - step) + has(x, z + step) > has(x - step, z) + has(x + step, z)) this.acrossZ.add(id);
+    }
+  }
   private crossing = new TowerCrossing(); readonly overWall = new OverWall();
   constructor() { this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
@@ -489,7 +520,7 @@ export class Painter {
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'dornak')) this.dornaks.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'zombear')) this.wildlife.preload('zombear');
-    this.timber.begin(); this.tears.begin();
+    this.timber.begin(); this.tears.begin(); this.finished.clear();
     this.cartTracks.length = 0;
     if (s.rec) for (const b of s.rec.bodies) {
       if (b?.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined && (alive(b,s.tick) || trackLeft(s.rec,b,s.tick)))
@@ -497,7 +528,7 @@ export class Painter {
     }
     this.holes.draw(s.rec ?? null, s.tick);
     this.unveil(s); this.s = s; this.over.clear(); this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin(); this.shards.fine = !this.reduced; this.shards.begin();
-    if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
+    if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.layMats(s.blueprint.pieces); this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
       this.crowns.clear();
       if(s.rec?.scenario.fixed) for(const b of bays(s.rec.scenario)) {
@@ -569,6 +600,7 @@ export class Painter {
       for (const t of s.still) if (!s.hide?.has(t.meta.id)) this.body(t.meta, t.pose, 0, t.wear, 0);
       for (const t of s.ties) for (const p of t.parts) if (!s.hide?.has(p.host)) this.tie(p, null, 0);
     }
+    this.retainBrush();
     if (s.flag) this.buildings.flag(s.flag);
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
     this.mounts.settle(s.rec, this.backs, (on, at, turn, w) => this.dornaks.bears(on, at, turn, w)); this.backs.clear();
@@ -1043,10 +1075,19 @@ export class Painter {
     const keep = pen.wear; pen.wear = 0; this.b.bridgeFrame.put(M2.compose(V, Q, S.set(1, 1, 1))); for (const x of [-1, 1]) { P.set(x * 1.12, 0.16, 1.38).applyMatrix4(M); V.set(x * 1.22, 2.6, -0.02).applyMatrix4(M2); this.chain(P, V, x * .1 * sway); } pen.wear = keep;
   }
   /** The water itself belongs to the ground, see World.dig. This is what the raiders have thrown into it. */
-  private moat(at: THREE.Matrix4, filled: number) {
+  private moat(at: THREE.Matrix4, filled: number, id: string) {
     const B = this.b; if (pen.ghost || pen.sel) B.moatPlan.put(at); if (filled <= 0) return;
-    if (filled >= 1) B.causeway.put(at);
-    if (this.s.rec && !this.idx?.slot.has('fascine-1') && this.s.rec.events.some(e => e.type === 'splash')) return; // the dead filled it, and they are drawn already
+    if (this.s.rec && !this.idx?.slot.has('fascine-1') && this.s.rec.events.some(e => e.type === 'splash')) {
+      if (filled >= 1) B.causeway.put(at);
+      return; // the dead filled it, and they are drawn already
+    }
+    if (filled >= 1) {
+      this.finished.add(this.moatCell(at.elements[12], at.elements[14]));
+      B.causeway.put(joint(M2, at, 0, -.073, 0));
+      const turn = (this.acrossZ.has(id) ? Math.PI / 2 : 0) + (pen.seed < .5 ? 0 : Math.PI);
+      B.tread.put(joint(M2, at, 0, 0, 0, 0, turn));
+      return; // The bank and the mat now hide every bundle underneath.
+    }
     // Leave out the layers buried under two complete courses of brushwood.
     const n = Math.round(Math.min(1, filled) * HEAP);
     for (let i = Math.max(0, Math.floor(n / 5) - 2) * 5; i < n; i++) {
@@ -1055,7 +1096,6 @@ export class Painter {
       V.set(across ? slip : off, y, across ? off : slip);
       B.fascine.put(M3.multiplyMatrices(at, M2.compose(V, q2, S.set(0.19, long, 0.19))));
     }
-    if (filled >= 1) B.tread.put(at);
   }
   private trap(b: BodyMeta, aux: number, lit: number, seed: number, pull: number) {
     const B = this.b, d = b.dims, up = b.type === 'caltrops' ? aux >= 1 : aux % 2 > 0.5; V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); pen.wear = 0;
@@ -1083,7 +1123,7 @@ export class Painter {
       } else if (this.fitted.has('noose')) { B.snarePost.put(M); B.noose.put(M); }
       else B.snare.put(M);
     }
-    else if (b.type === 'moat') this.moat(M, aux);
+    else if (b.type === 'moat') this.moat(M, aux, b.id);
     else if (b.type === 'sand') { B.sandBags.put(M); B.sand.put(M2.copy(M).scale(S.set(1, 1 - 0.65 * Math.min(1, aux), 1))); }
     else if (b.type === 'oil') { pen.tint(up && !lit ? BURNT : OIL); (b.id.startsWith('slick-') ? B.spill : B.oil).put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.36, (seed + i * 0.13) % 1); } }
     else {

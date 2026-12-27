@@ -38,7 +38,7 @@ import { cancelPending, nudgeSelected, placePending, turnPending } from '../view
 import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
 import { B, Kbd, Meter, Rank, Seg, usePick, useScenario } from './bits.tsx';
-import { EngineCondition, PersonCondition } from './Condition.tsx';
+import { EngineCondition, PersonCondition, SteamGauge } from './Condition.tsx';
 import { BuildIcon, CategorySymbol, Icon, Star } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
 import { Between } from './Survival.tsx';
@@ -291,6 +291,7 @@ export function Inspector() {
         ? <EngineCondition key={p.id} type={p.kind as EngineType} hp={1 - (p.wear ?? 0)} />
         : capacity > 0 ? <p>{!left ? <strong className="bad">{p?.kind === 'sand' ? 'Most of the sand is gone. Top it up.' : p?.kind === 'moat' ? 'Filled up. Raiders can walk across. Dig it out.' : 'Spent. Rearm before the next wave.'}</strong> : p?.kind === 'sand' ? left + ' of ' + capacity + ' landings left' : p?.kind === 'moat' ? (left < capacity ? 'Partly filled. It takes ' + left + ' more bundles to fill it.' : 'Clear water. It takes ' + capacity + ' bundles of brushwood to fill it.') : p?.kind === 'oil' ? 'Ready to ignite' : left + ' of ' + capacity + ' uses left'}</p>
         : p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
+      {(u?.kind === 'vanguard' || u?.kind === 'demolitionist') && <SteamGauge />}
       {u && <PersonCondition key={u.id} id={u.id} type={u.kind} hp={(u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp}
         list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
       {u && !isRaiderKind(u.kind) && (u.career ? <Company initial={u.id}/> : <Rank held={u.held} kind={u.kind} />)}

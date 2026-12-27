@@ -8,6 +8,7 @@ import { battle, drawn, model } from './wings.lab.ts';
 import { yard as painted } from './packs.ts';
 import { hooks, reach } from '../src/game/view/cables.ts';
 import { frameAt, pose, POSE } from '../src/game/recording.ts';
+import { steamLeft } from '../src/sim/steam.ts';
 import { CABLE, HIT, REEL, REELS } from '../src/sim/vanguard.ts';
 import { G, hookOf, WINCH } from '../src/sim/flight.ts';
 import { NECK, ROUND } from '../src/sim/neck.ts';
@@ -44,7 +45,12 @@ for (const what of ['troll', 'golem', 'dornak', 'wall'] as const) test(`against 
     g.step(20 * HZ, () => {
       const v = u.b.rb.linvel(), step = String(u.mem.step), up = g.us.feet(u) - g.s.floor(u.x, u.z, g.us.feet(u) + .3) > .06, a = [(v.x - was.x) * HZ, (v.y - was.y) * HZ + G, (v.z - was.z) * HZ], size = Math.hypot(...a), struck = step === 'fly' && g.s.tick - Number(u.mem.from) >= Number(u.mem.take) - 1;
       if (up && !low && step === before && u.state !== 'fallen' && !holds.has(step) && !struck && !(size > 40 && Math.hypot(v.x, v.y, v.z) < Math.hypot(was.x, was.y, was.z)) /* he ran into something, which only ever slows him */) {
-        if (!hook) { falls++; assert.ok(size < .4, `${size.toFixed(1)} m/s² from nowhere in ${step}`); }
+        // A second strike can arrive a few ticks early. Even a glancing
+        // collision with the target breaks free fall before the axe lands.
+        const body = g.us.raiders.find(o => o.id === u.mem.at);
+        if (!hook && body && step === 'fly' && (u.b.col.contactCollider(body.b.col, 0)?.distance ?? 1) <= 0) {
+          assert.ok(Math.hypot(v.x, v.y, v.z) <= Math.hypot(was.x, was.y, was.z) + G / HZ);
+        } else if (!hook) { falls++; assert.ok(size < .4, `${size.toFixed(1)} m/s² from nowhere in ${step}`); }
         else { const h = [hook[0] - u.x, hook[1] - u.y, hook[2] - u.z], L = Math.hypot(...h), along = (a[0] * h[0] + a[1] * h[1] + a[2] * h[2]) / L; pulls++; assert.ok(along > -6 && along < WINCH.most + 16 /* what holds the hooks moves too */, `the cable gives ${along.toFixed(1)} m/s² in ${step}`); const aside = Math.sqrt(Math.max(0, size ** 2 - along ** 2)); assert.ok(aside < 8 || step === 'wall' /* which pushes back */, `${aside.toFixed(1)} m/s² sideways in ${step} after ${g.s.tick - Number(u.mem.from)} of ${u.mem.take}, ${flat(u, g.us.raiders[0] ?? u).toFixed(2)} m from it`); }
       }
       low = !up; was = v; hook = hookOf(u); before = step; return false;
@@ -52,12 +58,25 @@ for (const what of ['troll', 'golem', 'dornak', 'wall'] as const) test(`against 
     assert.ok(pulls > 15 && (falls > 20 || what === 'wall'), `${pulls} ticks on the cable, ${falls} in the air`);
   } finally { g.free(); } }; if (what === 'wall') run(); else stiff(run);
 });
-test('with an empty boiler he stays out of its reach, and jumps again when it is full', () => stiff(() => {
+test('with steam left he can launch another attack as soon as his boots are under him', () => stiff(() => {
+  const g = stage(null, [['vanguard', 0, -4]], { march: true });
+  try {
+    const u = g.us.home[0]; g.us.recruit('troll', 0, 8);
+    assert.ok(g.step(12 * HZ, () => own(g.log, 'steam').length >= 2), g.told());
+    const [first, next] = own(g.log, 'steam');
+    assert.ok(first.steam && next.steam && first.steam.action === 'attack' && next.steam.action === 'attack');
+    assert.ok(next.tick - first.tick < 5 * HZ, 'a six second lockout would delay the follow-up');
+    assert.ok(next.steam.cost < first.steam.cost && next.steam.remaining > 0);
+  } finally { g.free(); }
+}));
+test('with an empty boiler he stays out of reach and jumps again on a partial refill', () => stiff(() => {
   const g = stage(null, [['vanguard' as UnitKind, 0, -4]]); try {
     const u = g.of('vanguard')[0]; const o = g.us.recruit('troll', 0, 8); u.hp = u.maxHp = o.hp = o.maxHp = 90; let near = 9;
     assert.ok(g.step(40 * HZ, () => own(g.log, 'slam').length && !u.mem.step), g.told()); const from = g.s.tick, done = own(g.log, 'cable').length;
-    g.step(HZ); assert.ok(g.step(20 * HZ, () => { if (!u.mem.step) near = Math.min(near, flat(u, o)); return own(g.log, 'cable').length > done; }), g.told());
-    assert.ok(g.s.tick - from > 2.5 * HZ, 'there was no wait'); assert.ok(near > 2, `the troll came within ${near.toFixed(1)} m`);
+    u.mem.steam = 0; u.mem.steamTick = from;
+    assert.ok(g.step(20 * HZ, () => { if (!u.mem.step) near = Math.min(near, flat(u, o)); return own(g.log, 'cable').length > done; }), g.told());
+    assert.ok(g.s.tick - from > 2.5 * HZ, 'there was no wait');
+    assert.ok(steamLeft(u, g.s.tick) < 100, 'no need to fill the whole boiler'); assert.ok(near > 2, `the troll came within ${near.toFixed(1)} m`);
   } finally { g.free(); }
 }));
 test('his cables do not go through a wall', () => {
@@ -160,4 +179,26 @@ test('on the back of a Dornak he is drawn on its boards, wherever it takes them,
     if (t < up.tick + 6 || t >= off - 2) continue; const B = view.boards[0], q = v.clone().applyMatrix4(B.at.clone().invert()); assert.ok(Math.abs(q.x) < .7 && q.z > -1.3 && q.z < .5 && Math.abs(q.y - 2.48) < .1, `at ${t - on.tick} he is drawn at ${q.toArray().map(x => x.toFixed(2))} on it`);
   }
   console.log(`# on the Dornak: changes its pace by ${(worst * 100).toFixed(0)} cm at ${when}`); assert.ok(worst < .3, `he jumps by ${worst.toFixed(2)} m at ${when}`);
+});
+
+test('seeing a giant above a low wall does not give the winches a path through it', () => {
+  const g = stage(WALL(0), [['vanguard', 0, -4]]);
+  try {
+    const u = g.us.home[0], o = g.us.recruit('siegeGiant', 0, 4);
+    assert.ok(g.s.shots.sees(g.us.eye(u), [o.x, g.us.feet(o) + 4, o.z]));
+    assert.equal(g.step(48, () => u.mem.step === 'aim'), false, g.told());
+    assert.equal(own(g.log, 'cable').length, 0);
+  } finally { g.free(); }
+});
+
+test('a giant disappearing behind the wall during aim cancels the shot', () => {
+  const g = stage(WALL(2), [['vanguard', 0, -6]]);
+  try {
+    const u = g.us.home[0], o = g.us.recruit('siegeGiant', 0, 0);
+    assert.ok(g.step(60, () => u.mem.step === 'aim'), g.told());
+    o.b.rb.setTranslation({ x: 0, y: o.y, z: 5 }, true);
+    g.step(40);
+    assert.equal(own(g.log, 'cable').length, 0, g.told());
+    assert.equal(hookOf(u), null);
+  } finally { g.free(); }
 });

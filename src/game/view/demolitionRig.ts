@@ -54,7 +54,7 @@ export class DemolitionRig extends VanguardRig {
     super.add(full, u, w * by); super.add(bare, u, w * (1 - by));
   }
   protected override act(m: Move, w: number) { this.uses = m === this.does.now ? this.load.laden : this.before; const done = super.act(m, w); this.uses = this.load.laden; return done; }
-  override pose(s: State, code: number, p: number, time: number, seed: number, middle: number) { this.uses = this.load.laden; super.pose(s, code, p, time, seed, middle); }
+  override pose(s: State, code: number, p: number, time: number, seed: number, middle: number) { this.uses = this.carrying = this.load.laden; super.pose(s, code, p, time, seed, middle); }
   /** Between his two fists, turned as they are. */
   private held() {
     const [l, r] = [this.id.handL, this.id.handR]; a.copy(GRIP[0]).applyQuaternion(this.q[l]).add(this.at[l]); b.copy(GRIP[1]).applyQuaternion(this.q[r]).add(this.at[r]);

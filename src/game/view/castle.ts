@@ -392,7 +392,9 @@ export class CastleView {
   /** Roofs that have left their towers go where the recording says, until they break up. */
   fall(r: Recording | null, tick: number) {
     const roofs = r?.frames.length ? r.bodies.filter((b) => b?.id.startsWith('roof-') && alive(b, tick)) : [];
-    for (const [id, part] of this.falling) part.mesh.visible = roofs.some((b) => b.id === id);
+    // Draw just this frame, even when paused or switching from plain caps to slate.
+    this.slate?.begin();
+    for (const part of this.falling.values()) part.mesh.visible = false;
     if (r && roofs.length) {
       const fi = frameAt(r, tick), at = new Float32Array(12), m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), d = new THREE.Vector3();
       for (const b of roofs) {
@@ -407,6 +409,7 @@ export class CastleView {
           this.falling.set(b.id, (part = Batch.still(k.done(), { cast: this.high })));
           this.group.add(part.mesh);
         }
+        part.mesh.visible = true;
         part.mesh.position.copy(p); part.mesh.quaternion.copy(q); part.mesh.updateMatrix(); part.mesh.updateMatrixWorld(true);
       }
     }

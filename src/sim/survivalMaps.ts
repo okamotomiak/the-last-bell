@@ -23,8 +23,10 @@ export const GROUNDS: Ground[] = [
       { c: [s * 12.4, 2.1, 1], h: [1.6, 2.1, 5] },
     ]),
     { c: [-4.7, 0.6, -3.5], h: [2.1, 0.6, 1.1] },
+    // Beyond the build line, clear of the central approach and the muster area.
+    tree(-7.5, 18.75), tree(7.5, 20),
   ] },
-  { id: 'ford', name: 'The Ford', purse: 220, note: 'A river with three crossings. Hold all three, or block one and thicken the others.', build: wide, terrain: () => [],
+  { id: 'ford', name: 'The Ford', purse: 220, note: 'A river with three crossings. Hold all three, or block one and thicken the others.', build: wide, terrain: () => [tree(-4.25, 18.1), tree(4.25, 18.1)],
     moats: () => [water(-14, -9.25, 9, 12), water(-6.75, -1.75, 9, 12), water(1.75, 6.75, 9, 12), water(9.25, 14, 9, 12)] },
   { id: 'switchback', name: 'The Switchback', note: 'Two long rocks make raiders weave across your front, in view the whole way.', build: wide,
     terrain: () => [rock(-14, -2, 9.5, 12), rock(3, 14, 3, 5.5)] },
