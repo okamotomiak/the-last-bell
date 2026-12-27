@@ -288,7 +288,7 @@ export class Index {
   /** original piece → spans of fire as [from, to] ticks */
   fires = new Map<string, [number, number][]>();
   shots = new Map<number, Shot>();
-  shotList: Shot[] = []; /** hooks and knives, see `shots` */ tossed: number[] = []; /** When whose keg went up. */ blown = new Map<string, number>(); /** When whose rope came away. */ unhooked = new Map<string, number[]>();
+  shotList: Shot[] = []; /** hooks and knives, see `shots` */ tossed: number[] = []; /** When whose keg went up. */ blown = new Map<string, number>(); /** When whose rope came away. */ unhooked = new Map<string, number[]>(); /** Who took hold of whose rope, in order. */ borrowed = new Map<string, { tick: number; line: string }[]>();
   thumps: Thump[] = [];
   /** where a golem's feet came down */
   treads: Thump[] = [];
@@ -510,6 +510,7 @@ export class Index {
       if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash', 1); }
       if (e.type === 'slam' && e.power === 1 && e.id.startsWith('golem')) this.dirty(e.tick, e.pos, 'dent', .95);
       if (e.type === 'drop' && !e.other) this.unhooked.set(e.id, [...(this.unhooked.get(e.id) ?? []), e.tick]);
+      if (e.type === 'climb' && e.line) this.borrowed.set(e.id, [...(this.borrowed.get(e.id) ?? []), { tick: e.tick, line: e.line }]);
       if (e.masonry) this.masonry.push(e);
       if (LOUD.has(e.type)) this.loud.push(e);
       this.fall(e);

@@ -1,0 +1,53 @@
+// Grapplers and a rope that already hangs there: they climb it one after another, and save their own hook for the next wall.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { D, stones } from './people.lab.ts';
+import { stage } from './reinforce.lab.ts';
+import { FORTS } from '../src/sim/challenges/castles.ts';
+import type { Blueprint } from '../src/sim/model.ts';
+import type { Person } from '../src/sim/units.ts';
+
+type Stage = ReturnType<typeof stage>;
+const hooks = (g: Stage) => new Set([...g.shots.values()].filter(k => k.what === 'hook').map(k => k.by)).size;
+const crowd = (g: Stage, n: number, x: number, z: number) => Array.from({ length: n }, (_, i) => g.us.recruit('stealthGrappler', x + (i % 2) * .9, z + (i >> 1) * 1.1));
+/** The least room between two who hang on the same rope. */
+const room = (all: Person[]) => { const up = all.filter(u => u.mem.step === 'rope' && u.mem.ride); let least = 9; for (const a of up) for (const b of up) if (a !== b && a.mem.line === b.mem.line && a.y < Number(a.mem.top) - .1 && b.y < Number(b.mem.top) - .1) least = Math.min(least, Math.abs(a.y - b.y)); return least; };
+
+test('four grapplers go up a castle wall on one hook, with room between them, and each gets over', () => {
+  const fort = FORTS.frost, g = stage(structuredClone(fort.starter), [], { ...fort, groups: [], impacts: [], engines: [] });
+  try {
+    const all = crowd(g, 4, 8, 6), over = new Set<string>(); let least = 9, together = 0;
+    g.step(3000, () => { least = Math.min(least, room(all)); together = Math.max(together, all.filter(u => u.mem.step === 'rope').length); for (const u of all) if (u.mem.step === 'top') over.add(u.id); return over.size === 4; });
+    assert.equal(over.size, 4, g.told()); assert.equal(hooks(g), 1, 'one hook'); assert.equal(all.filter(u => u.mem.hookSpent).length, 1);
+    assert.ok(least > 1.4, `${least.toFixed(2)} m between them`); assert.ok(together >= 2, 'they do not wait for the rope to be empty'); assert.ok(all.every(u => u.hp === u.maxHp), g.told());
+    assert.equal(g.log.filter(e => e.type === 'climb' && e.line).length, 3);
+  } finally { g.free(); }
+});
+test('a cut rope drops everybody on it', () => {
+  const g = stage(D('timber', stones(4), 'mortar') as Blueprint); try {
+    const all = crowd(g, 2, 0, 7), up = () => all.filter(u => u.mem.step === 'rope' && u.mem.ride); assert.ok(g.step(2400, () => up().length === 2), g.told()); assert.equal(hooks(g), 1);
+    up()[0].mem.sawn = 2; g.step(4); assert.ok(all.every(u => u.state === 'fallen' && !u.mem.ride), g.told()); assert.equal(g.log.filter(e => e.type === 'drop' && /cut/.test(e.observed)).length, 1);
+  } finally { g.free(); }
+});
+test('the rope stays when the one who threw it dies', () => {
+  const g = stage(D('timber', stones(4), 'mortar') as Blueprint); try {
+    const first = g.us.recruit('stealthGrappler', 0, 5); assert.ok(g.step(2400, () => first.mem.step === 'top'), g.told()); g.us.hurt(first, 99, 'test', 'Test', 'cut'); g.step(60);
+    const u = g.us.recruit('stealthGrappler', 0, 7); assert.ok(g.step(2400, () => u.mem.step === 'top'), g.told()); assert.equal(hooks(g), 1); assert.ok(!u.mem.hookSpent);
+  } finally { g.free(); }
+});
+test('with a second wall behind the first, the hook she saved goes up there', () => {
+  const g = stage(D('timber', [...stones(4, 1.8), ...stones(4)], 'mortar') as Blueprint, [], { terrain: [-1, 1].map(k => ({ c: [k * 6.7, 2.2, -3] as [number, number, number], h: [3.3, 2.2, 7] as [number, number, number] })) }); try {
+    const all = crowd(g, 2, 0, 7), second = () => [...g.us.lines.values()].some(l => l.hook[2] < 0);
+    assert.ok(g.step(6000, second), g.told()); assert.equal(hooks(g), 2); assert.ok(all.every(u => u.mem.hookSpent), 'one hook for each wall'); assert.ok(g.step(3600, () => all.some(u => g.us.war.reach(u) && u.z < -3)), g.told());
+  } finally { g.free(); }
+});
+test('five on one spot want a second rope', () => {
+  const fort = FORTS.frost, g = stage(structuredClone(fort.starter), [], { ...fort, groups: [], impacts: [], engines: [] }); try {
+    const all = crowd(g, 6, 8, 6); g.step(900); assert.equal(hooks(g), 2, g.told()); assert.ok(all.length === 6);
+  } finally { g.free(); }
+});
+test('in a recording she hangs by the hook whose rope she took', async () => {
+  const { hookOf } = await import('../src/game/view/rope.ts'), shot = (id: number, by: string, born: number) => [id, { id, by, what: 'hook', born, end: born + 40 }] as const;
+  const ix = { tossed: [1, 2], shots: new Map([shot(1, 'a', 0), shot(2, 'b', 500)]), borrowed: new Map([['b', [{ tick: 100, line: 'a' }]]]) } as never;
+  assert.equal(hookOf(ix, 'b', 90), undefined); assert.equal(hookOf(ix, 'b', 200)?.by, 'a'); assert.equal(hookOf(ix, 'b', 600)?.by, 'b'); assert.equal(hookOf(ix, 'a', 200)?.by, 'a');
+});

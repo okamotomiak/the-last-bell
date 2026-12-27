@@ -81,6 +81,8 @@ export interface SimEvent {
   /** A traveller firing again in the air has no separate aiming pose. */
   castTicks?: number;
   secondHook?: V3;
+  /** Whose hook this rope hangs from: somebody takes hold of it, or it comes away. */
+  line?: string;
   cloud?: import('./smoke.ts').Cloud;
   smokeBomb?: true;
   steam?: import('./steam.ts').SteamUse;

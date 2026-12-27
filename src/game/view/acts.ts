@@ -38,7 +38,7 @@ export function actSounds(r: Recording, a: number, b: number): Heard[] {
     const acts = m && ACTS[m.type ?? '']; if (!acts || m.born > b || m.died <= b || !pose(r, m.slot, b, fb, B)) continue;
     const code = Math.floor(B[8] + 1e-3), cues = acts[code];
     if (code === ANIM.work && m.type === 'stealthGrappler' && B[8] % 1 < .99 && m.born <= a && pose(r, m.slot, a, fa, A)) {
-      const hook = r.shots.filter(s => s.what === 'hook' && s.by === m.id && s.end !== null && s.end <= b).at(-1); if (hook) ropeSounds(riseOf(hook, A[1]) / .96, riseOf(hook, B[1]) / .96, (name, vol, rate) => out.push({ name, vol, rate, shake: 0, x: B[0], y: B[1], z: B[2] }));
+      const whose = r.events.findLast(e => e.type === 'climb' && e.id === m.id && e.tick <= b)?.line ?? m.id, hook = r.shots.filter(s => s.what === 'hook' && s.by === whose && s.end !== null && s.end <= b).at(-1); if (hook) ropeSounds(riseOf(hook, A[1]) / .96, riseOf(hook, B[1]) / .96, (name, vol, rate) => out.push({ name, vol, rate, shake: 0, x: B[0], y: B[1], z: B[2] }));
     } if (!cues) continue;
     // an act that was not on yet, or has begun over again, is heard from its beginning
     const p = B[8] - code, q = m.born <= a && pose(r, m.slot, a, fa, A) && Math.floor(A[8] + 1e-3) === code && A[8] - code <= p ? A[8] - code : -1;
