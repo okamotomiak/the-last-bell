@@ -14,7 +14,7 @@ const a = new Float32Array(POSE), b = new Float32Array(POSE), heading = (p: Floa
 export interface Felt { age: number; way: number; hard: number; part: string; stopped: boolean }
 /** Seconds until nothing is left of one. */
 const LASTS = .95;
-const HARD: Record<string, number> = { troll: 1.6, golem: 1.7, siegeGiant: 1.7, dornak: 1.7, zombear: 1.4, warg: 1.05, knight: 1.15, orc: 1.15, axeman: 1.05, captain: 1.05, reliefCavalry: 1.2, vanguard: 1.1, zombie: .45, dog: .5, stealthGrappler: .7 };
+const HARD: Record<string, number> = { troll: 2.1, golem: 2.2, siegeGiant: 2.2, dornak: 2.2, zombear: 1.4, warg: 1.05, knight: 1.15, orc: 1.15, axeman: 1.05, captain: 1.05, reliefCavalry: 1.2, vanguard: 1.1, zombie: .45, dog: .5, stealthGrappler: .7 };
 /** Every blow of the last second, the oldest first. A wound tells the way it went by itself, one that he stopped by where the other one stood. */
 export function feels(r: Recording, slot: number, tick: number): Felt[] {
   const out: Felt[] = [], ix = indexOf(r), id = r.bodies[slot]?.id, wounds = ix.wounds.get(id) ?? [], from = tick - LASTS * HZ, type = (s: number | undefined) => s === undefined ? undefined : r.bodies[s];
@@ -52,7 +52,7 @@ export function givesWay(l: Limbs, felt: readonly Felt[], yaw: number, all: numb
     const s = (f.stopped ? .3 : 1) * max(0, f.hard - .35) * all, out = seg(f.age, .03, .16) * (1 - seg(f.age, .5, .85)); stepX += sx * s * out; stepZ += sz * s * out; high += s * (sin(PI * min(1, max(0, (f.age - .03) / .13))) + .8 * sin(PI * min(1, max(0, (f.age - .5) / .35))));
   }
   const soft = (u: number, v: number, most: number): [number, number] => { const L = Math.hypot(u, v), k = L > 1e-6 ? most * Math.tanh(L / most) / L : 1; return [u * k, v * k]; };
-  [x, z] = soft(x, z, 1.8); [stepX, stepZ] = soft(stepX, stepZ, 1); [headX, headZ] = soft(headX, headZ, 2); [stopX, stopZ] = soft(stopX, stopZ, 1.4); low = Math.tanh(low / 1.6) * 1.6; turn = Math.tanh(turn);
+  [x, z] = soft(x, z, 2.3); [stepX, stepZ] = soft(stepX, stepZ, 1); [headX, headZ] = soft(headX, headZ, 2); [stopX, stopZ] = soft(stopX, stopZ, 1.4); low = Math.tanh(low / 1.6) * 1.6; turn = Math.tanh(turn);
   for (const [k, s] of ['L', 'R'].entries()) { feet[k].copy(at[id['foot' + s]]); soles[k].copy(q[id['foot' + s]]); }
   const tips = (j: string, u: number, v: number, by1: number) => { const L = Math.hypot(u, v); if (L > 1e-5) sway(l, id[j], by.setFromAxisAngle(axis.set(v / L, 0, -u / L), L * by1)); };
   at[0].x += .075 * x; at[0].z += .085 * z; at[0].y -= .055 * low;
@@ -82,6 +82,11 @@ export function fallFrom(w: Pick<Wound, 'part' | 'how' | 'yaw'> | undefined, by:
   else if (Math.abs(yaw) > PI / 2) { if (!hard && hash(key, 41) < (chop ? .2 : .4)) return PLAIN; /* one in a few only sinks down */ way = hard ? 'Down_Back_Hard' : 'Down_Back'; goes = PI; }
   else { if (!hard && !chop) return PLAIN; way = 'Down_Face_Hard'; goes = 0; }
   return { way, lasts: hard ? .85 : way === 'Down_Face_Hard' ? 1 : chop ? 1.15 : 1.35, turn: side || !leg ? wrap(yaw - goes) * .9 : 0, from: 0 };
+}
+/** Cut in half: the upper half goes off with the blade, `yaw` round from the way he faces, and his legs sink under it on their own, the other way. */
+export function halves(yaw: number): { top: Fall; legs: Fall } {
+  yaw = wrap(yaw); const side = Math.abs(yaw) > PI * .3 && Math.abs(yaw) < PI * .7, goes = side ? Math.sign(yaw) * PI / 2 : Math.abs(yaw) > PI / 2 ? PI : 0, way: Way = side ? yaw > 0 ? 'Down_L_Hard' : 'Down_R_Hard' : goes ? 'Down_Back_Hard' : 'Down_Face_Hard';
+  return { top: { way, lasts: .62, turn: wrap(yaw - goes), from: 0 }, legs: { way: goes === PI || side ? 'Death' : 'Down_Back', lasts: 1.05, turn: 0, from: 0 } };
 }
 /** A club can have the battle's upright body flat in a few ticks. He is heavier than that: it takes him a third of a second at least. */
 export const caught = (f: Fall, tick: number) => f.at === undefined ? 1 : seg((tick - f.at) / HZ, 0, .34);

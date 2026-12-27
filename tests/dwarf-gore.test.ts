@@ -35,9 +35,9 @@ test('his joints never jump in a fight on foot', async () => {
   for (let t = b.born + 3; t < end; t++) { const now = at(t).joints; now.forEach((p, i) => { const d = p.distanceTo(was[i]), k = /^(pelvis|spine|chest|neck|head)$/.test(joints[i]) ? 'body' : 'axe'; if (d > worst[k]) { worst[k] = d; where[k] = `${joints[i]} at ${t}`; } }); was = now; }
   assert.ok(worst.axe < .34 /* an axe in full swing goes at some fifteen metres a second */, `${where.axe}: ${worst.axe} m in a tick`); assert.ok(worst.body < .13, `${where.body}: ${worst.body} m in a tick`);
 });
-test('only the head, the forearms and the shins come off a dwarf, never half of him, and the blade that does it comes low', () => {
+test('only the head, the forearms and the shins come off a dwarf, only a stone presses him flat, and the blade that does it comes low', () => {
   const seen = new Set<string>(); for (const part of ['head', 'body', 'armL', 'legR'] as const) for (const [type, kind, how] of [['axeman', 'unit', 'cut'], ['troll', 'unit', 'blow'], ['warg', 'unit', 'cut'], [undefined, 'boulder', 'blow'], [undefined, 'log', 'blow'], ['ballista', 'engine', 'bolt']] as const) for (let k = 0; k < 40; k++) {
-    const f = fateOf({ tick: 100 + k, part, how, yaw: 0 }, { kind, type } as never, 'Struck', 'vanguard', k * 31); assert.ok(!f.half && !f.burst && !f.flat && !f.maul && !f.flung); if (f.off) seen.add(f.off); }
+    const f = fateOf({ tick: 100 + k, part, how, yaw: 0 }, { kind, type } as never, 'Struck', 'vanguard', k * 31); assert.ok(!f.half && !f.burst && !(f.flat && kind !== 'boulder') && !f.maul && !f.flung); if (f.off) seen.add(f.off); }
   assert.deepEqual([...seen].sort(), ['armL', 'armR', 'head', 'legR']); assert.equal(fateOf({ tick: 9, part: 'head', how: 'cut', yaw: 0 }, { kind: 'unit', type: 'vanguard' } as never, 'Beheaded by a vanguard', 'demolitionist', 3).off, 'head');
   assert.ok(cleft({ tick: 9, yaw: 0, flat: 0, broken: {}, cues: [], off: 'head', short: true }, 9)! < 1.2);
 });
