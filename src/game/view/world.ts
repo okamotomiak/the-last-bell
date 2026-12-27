@@ -117,11 +117,32 @@ function land(s: Scenario) {
   const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n); g.setAttribute('position', f(pos, 3)); g.setAttribute('aCol', f(col, 3)); g.setAttribute('aS', f(surf, 4)); g.setAttribute('aOff', f(pos.map(() => 0), 3)); g.computeVertexNormals();
   return { ground: g, edges: banksOf(s.moats ?? []), banks: moats.length ? k.done() : null, look: { tone: (p: V3) => toeShadow(p, tone(p)), mud: `#${mud.getHexString()}`, silt: s.land === 'ice' ? '#1d6f8c' : sea ? '#8a7f5c' : snow ? '#39403c' : place?.ford ? '#5f5842' : '#2f3320', stones: s.land === 'ice' ? ['#dfeaf2', '#b9d3e2', '#9cc3d8'] : snow ? ['#8d9196', '#767b81', '#a3a7ab'] : place?.ford ? ['#8b8778', '#77756c', '#9b9482', '#696861', '#8f7f69', '#a39d8c'] : ['#7d7a70', '#8d8676', '#6b6a63', '#978f7d'], reeds: !snow && !sea } satisfies Look };
 }
+/** Rings of green slabs round a middle stone, worn a little uneven. In the royal city they are white and black marble. */
+function paving(k: Kit, [x, y, z]: V3, radius: number, royal: boolean) {
+  const rings = Math.max(2, Math.round(radius / .55)), wide = radius / (rings + .15), gap = .012, edge = .018;
+  for (let ring = 0; ring <= rings; ring++) {
+    const r0 = ring ? (ring - .35) * wide : 0, r1 = Math.min(radius, (ring + .65) * wide), n = ring ? Math.round(2 * Math.PI * (r0 + r1) / 2 / .72) : 1;
+    if (r1 - r0 < .1) continue;
+    for (let i = 0; i < n; i++) {
+      const id = ring * 31 + i, top = .03 + .012 * hash(id, 3), turn = ring * .37, steps = ring ? 4 : 18, pts: number[][] = [];
+      const a0 = turn + i / n * 2 * Math.PI, a1 = turn + (i + 1) / n * 2 * Math.PI;
+      const at = (s: number, out: boolean, inset: number, h: number) => { const r = out ? r1 - gap - inset : ring ? r0 + gap + inset : 0, d = ring ? (gap + inset) / Math.max(r, .1) : 0, a = a0 + d + (a1 - a0 - 2 * d) * s / steps; return [x + Math.cos(a) * r, y + h, z + Math.sin(a) * r]; };
+      const quad = (p: number[], q: number[], r: number[], t: number[]) => pts.push(p, q, r, p, r, t);
+      for (let s = 0; s < steps; s++) {
+        quad(at(s, false, edge, top), at(s + 1, false, edge, top), at(s + 1, true, edge, top), at(s, true, edge, top));
+        quad(at(s, true, edge, top), at(s + 1, true, edge, top), at(s + 1, true, 0, -.04), at(s, true, 0, -.04));
+        if (ring) quad(at(s + 1, false, edge, top), at(s, false, edge, top), at(s, false, 0, -.04), at(s + 1, false, 0, -.04));
+      }
+      if (ring) for (const [s, flip] of [[0, false], [steps, true]] as const) { const f = [at(s, false, edge, top), at(s, true, edge, top), at(s, true, 0, -.04), at(s, false, 0, -.04)]; if (flip) f.reverse(); quad(f[0], f[1], f[2], f[3]); }
+      k.raw(pts, { s: 'stone', slab: !royal ? 'green' : ring % 2 ? 'black' : 'marble', c: royal ? '#d5d2cb' : '#ffffff' });
+    }
+  }
+}
 /** Tall boxes become crags, low ones cut stone steps. Both keep the true outline people bump into. */
 function rocks(boxes: Box[]) {
   const k = new Kit(); for (const [bi, t] of boxes.entries()) {
     const [cx, cy, cz] = t.c, [hx, hy, hz] = t.h, top = cy + hy;
-    if (hy < 1.1) { const n = Math.max(1, Math.round((hx * 2) / 1.25)), m = Math.max(1, Math.round((hz * 2) / 1.1)); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { if (j < m - 2 && boxes.some(o => o !== t && o.h[1] < 1.1 && o.c[1] + o.h[1] > top && Math.abs(o.c[2] - (cz - hz + ((j + 0.5) * hz * 2) / m)) < o.h[2] - 0.6)) continue; k.box((hx * 2) / n - 0.012, hy * 2, (hz * 2) / m - 0.012, { s: 'stone', c: ['#b0a892', '#a39b86', '#bab19a', '#aaa28f'][Math.floor(hash(i + bi * 9, j) * 4)], at: [cx - hx + ((i + 0.5) * hx * 2) / n, cy - 0.001 * ((i + j) % 2), cz - hz + ((j + 0.5) * hz * 2) / m] }, 0.03); } continue; }
+    if (hy < 1.1) { const n = Math.max(1, Math.round((hx * 2) / 1.25)), m = Math.max(1, Math.round((hz * 2) / 1.1)); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { if (j < m - 2 && boxes.some(o => o !== t && o.h[1] < 1.1 && o.c[1] + o.h[1] > top && Math.abs(o.c[2] - (cz - hz + ((j + 0.5) * hz * 2) / m)) < o.h[2] - 0.6)) continue; k.box((hx * 2) / n - 0.012, hy * 2, (hz * 2) / m - 0.012, { s: 'stone', slab: 'cream', c: ['#d3c8b2', '#cabfa9', '#d8ceba', '#cdc4b0'][Math.floor(hash(i + bi * 9, j) * 4)], at: [cx - hx + ((i + 0.5) * hx * 2) / n, cy - 0.001 * ((i + j) % 2), cz - hz + ((j + 0.5) * hz * 2) / m] }, 0.03); } continue; }
     const cell = 0.62, R = (a: number, b: number) => hash(Math.round(a * 40) + bi * 7, Math.round(b * 40)), P = (x: number, y: number, z: number): V3 => { // x y z in -1..1
       const wx = cx + x * hx, wy = cy + y * hy, wz = cz + z * hz, up = (y + 1) / 2, e = Math.max(Math.abs(x), Math.abs(z)), r = R(wx + wy * 3.1, wz - wy * 2.3), s = R(wz * 1.7 + wy, wx - wy); const lip = y > 0.99 ? (e > 0.98 ? -0.16 - r * 0.3 : -0.02 + (e < 0.8 ? r * 0.05 : -r * 0.1)) : 0, out = Math.abs(x) > 0.99 || Math.abs(z) > 0.99 ? 0.02 + (1 - up) * 0.16 + (r - 0.4) * 0.26 : 0, strata = Math.sin(wy * 5.5 + r) * 0.05;
       return [wx + (Math.abs(x) > 0.99 ? Math.sign(x) * (out + strata) : (s - 0.5) * 0.3), wy + lip + (Math.abs(y) < 0.99 ? (s - 0.5) * 0.3 : 0), wz + (Math.abs(z) > 0.99 ? Math.sign(z) * (out + strata) : (r - 0.5) * 0.3)]; };
@@ -230,7 +251,7 @@ export class World {
       return b;
     };
     for (const [key, at] of this.scenery) {
-      const b = add(Batch.still(new THREE.BufferGeometry(), { cast: key !== 'dais' }, at));
+      const b = add(Batch.still(new THREE.BufferGeometry(), {}, at));
       b.install(kit.get('land_' + key)!);
       if (key === 'crag') this.shelves.push(b);
     }
@@ -654,9 +675,8 @@ export class World {
   private scene(add: (b: Batch) => Batch) {
     const s = this.s, y = s.yard, b = s.bell, k = new Kit(), fixed = new Kit(), W = (y.x1 - y.x0) / 2, cx = (y.x0 + y.x1) / 2, home = C(COL.verd), raid = C(COL.ember), chalk = C(COL.chalk);
     for (const b of s.watchBell ? [s.bell,s.watchBell] : [s.bell]) {
-    this.place('dais', ...b, 0, s.ring+.14, 1, s.ring+.14);
     // a round dais so the bell has a floor of its own
-    for (const [r, n, h] of [[s.ring * 0.36, 6, 0.016], [s.ring * 0.74, 12, 0.012], [s.ring + 0.14, 18, 0.008]] as const) { const r0 = r === s.ring * 0.36 ? 0 : r === s.ring * 0.74 ? s.ring * 0.37 : s.ring * 0.75; for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + 0.02 / r, e = ((i + 1) / n) * 6.283 - 0.02 / r, q = (t: number, u: number) => [b[0] + Math.cos(t) * u, b[1] + h, b[2] + Math.sin(t) * u], m = (a + e) / 2, c = ['#cbbf9f', '#bcb092', '#d4c9aa', '#b5aa90'][(i * 3 + n) % 4]; k.raw(r0 ? [q(a, r0), q(m, r), q(a, r), q(a, r0), q(m, r0), q(m, r), q(m, r0), q(e, r), q(m, r), q(m, r0), q(e, r0), q(e, r)] : [q(a, 0.01), q(e, r), q(m, r), q(a, 0.01), q(m, r), q(a, r)], { s: 'stone', c }); } }
+    paving(fixed, b, s.ring + .14, s.id === 'edrun-tower');
     }
     const torch = (x: number, z: number, h: number, floor: number) => { this.place('brazier',x,floor,z,0,1,h+.17,1); k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).pole(0.11, 0.06, 0.2, 7, { s: 'iron', c: COL.iron, at: [x, floor + h + 0.06, z] }).ball(0.075, { s: 'lamp', c: '#ff9a3c', at: [x, floor + h + 0.17, z] }, 0); this.torches.push({ x, y: floor + h + 0.2, z, k: 0.4, r: 0.04, seed: hash(this.torches.length, 3) }); };
     const pole = (x: number, z: number, h: number, w: number, d: number, c: THREE.Color, floor = 0) => { fixed.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).ball(0.07, { s: 'bronze', c: COL.ochre, at: [x, floor + h + 0.04, z] }, 0); this.clothAt.push({ m: new THREE.Matrix4(), c, turn: c===raid, k: w, p: [x, floor + h - d / 2 - 0.08, z] }); };

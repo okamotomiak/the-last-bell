@@ -6,6 +6,7 @@ import { SPIKE } from '../../sim/spikes.ts';
 import { hash } from '../../sim/math.ts';
 import { ROOF, roofRise } from '../../sim/model.ts';
 import { S, type Surf } from './material.ts';
+import { OWN, SLAB } from './field.ts';
 
 export const COL = {
   bark: '#84603c', barkB: '#745236', cutWood: '#e2bd86', sawn: '#a97c49', sawnB: '#94693c', dark: '#4e3826', frame: '#5c4330',
@@ -14,20 +15,21 @@ export const COL = {
   pitch: '#2a3439', chalk: '#e9e2cf', ochre: '#d6943c', verd: '#4f9c82', verdD: '#2f6b5a', ember: '#b8402a', emberD: '#7c2a20', soot: '#2b2523', skin: '#d9a781', bronze: '#c98f3c',
 };
 type P3 = [number, number, number];
-export interface Put { c?: string; s?: Surf; /** grain runs along x, y or z */ ax?: 0 | 1 | 2; /** takes the instance colour */ tint?: boolean; at?: P3; r?: P3; k?: number | P3 }
+export interface Put { c?: string; s?: Surf; /** sort of stone, else common cut stone */ slab?: keyof typeof SLAB; /** grain runs along x, y or z */ ax?: 0 | 1 | 2; /** takes the instance colour */ tint?: boolean; at?: P3; r?: P3; k?: number | P3 }
 const v = new THREE.Vector3(), o3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), col = new THREE.Color();
 export class Kit {
   get vertices() { return this.pos.length / 3; }
   /** Put on every corner that brings no sway of its own. Buildings use it for their stages, see RISE in material.ts. */
   w = 0; private g: THREE.Matrix4 | null = null; private gq = new THREE.Quaternion(); private flip = false;
-  private pos: number[] = []; private col: number[] = []; private s: number[] = []; private off: number[] = [];
+  /** Stones carry a number of their own where wood has its grain, so that each is cut from another piece of the slab, see field.ts. */
+  private stones = 0; private pos: number[] = []; private col: number[] = []; private s: number[] = []; private off: number[] = [];
   /** Corners as [x, y, z, offX, offY, offZ, sway] in triples. */
   raw(pts: number[][], p: Put = {}) {
     const k = p.k ?? 1, sc: P3 = typeof k === 'number' ? [k, k, k] : k; qt.setFromEuler(eu.set(...(p.r ?? [0, 0, 0]))); m4.compose(v.set(...(p.at ?? [0, 0, 0])), qt, o3.set(...sc)); if (this.g) { m4.premultiply(this.g); qt.premultiply(this.gq); }
-    col.set(p.c ?? '#ffffff'); const surf = p.s === 'wood' && (p.c === COL.bark || p.c === COL.barkB) ? S.bark : S[p.s ?? 'plain'], ax = p.ax ?? 1;
+    col.set(p.c ?? '#ffffff'); const surf = p.s === 'wood' && (p.c === COL.bark || p.c === COL.barkB) ? S.bark : S[p.s ?? 'plain'], ax = surf === S.stone ? OWN * (p.slab ? SLAB[p.slab] : 1) + hash(++this.stones, 7) : p.ax ?? 1;
     for (const a of pts) {
       v.set(a[0], a[1], a[2]).applyMatrix4(m4); this.pos.push(v.x, v.y, v.z); v.set(a[3] ?? 0, a[4] ?? 0, a[5] ?? 0).applyQuaternion(qt); this.off.push(v.x, v.y, v.z);
-      this.col.push(col.r, col.g, col.b); this.s.push(surf, this.flip && ax !== 1 ? 2 - ax : ax, p.tint ? 1 : 0, a[6] ?? this.w);
+      this.col.push(col.r, col.g, col.b); this.s.push(surf, this.flip && ax !== 1 && ax < OWN ? 2 - ax : ax, p.tint ? 1 : 0, a[6] ?? this.w);
     }
     return this;
   }

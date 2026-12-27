@@ -1,4 +1,4 @@
-# Makes public/surfaces, the maps of wood and ground, from the owner's two sheets of four pictures each in art/surfaces.
+# Makes public/surfaces, the maps of wood and ground, from the owner's three sheets of four pictures each in art/surfaces.
 # The pictures do not join at their edges and have marks that would show every time they repeat. So the ground is sewn together
 # from many overlapping patches of its picture, cut along the line where neighbours differ least, and closed into a ring both ways.
 # From the root of the game, with numpy and Pillow: python3 scripts/make-surfaces.py
@@ -48,7 +48,7 @@ def seam(cost):
     return np.array(path[::-1])
 
 
-def sew(src, high, wide, patch, lap, bad=None, seed=1, tries=260, turn=False):
+def sew(src, high, wide, patch, lap, bad=None, seed=1, tries=260):
     """A map of high by wide from patches of src. `bad`: 1 where the picture must not be used."""
     rng = np.random.default_rng(seed)
     ph, pw = patch
@@ -59,7 +59,6 @@ def sew(src, high, wide, patch, lap, bad=None, seed=1, tries=260, turn=False):
     out = np.zeros((high, wide, 3), np.float32)
     done = np.zeros((high, wide), bool)
     use = np.zeros(src.shape[:2], np.float32)
-    # a few spots at a time are judged on every fourth pixel
     for r in range(rows):
         for c in range(cols):
             yy, xx = (np.arange(ph) + r * sh) % high, (np.arange(pw) + c * sw) % wide
@@ -122,8 +121,6 @@ def relief(a, strength, fine=1.2, broad=9, metres=(1, 1)):
     return np.stack([-dx / l * .5 + .5, -dy / l * .5 + .5, smooth(.35, 1.0, soft(lum, fine))], 2)
 
 
-Y, X = np.mgrid[:N, :N]
-
 
 def ring(parts, lap):
     """Pictures one below the other, each cut into the next along the best line, and the last into the first."""
@@ -172,6 +169,20 @@ def end():
     return np.asarray(im, np.float32) / 255
 
 
+def slab(i, j, lap=190):
+    """Polished or worn stone, closed into a ring both ways."""
+    a = ring([across([even(quarter('paving', i, j)[6:-6, 6:-6], (150, 150), .9)], lap)], lap)
+    return fit(a, N, N)
+
+
+def green():
+    """One big slab of the stone that the sixteen tiles are cut from, without their joints. The game lays its own slabs."""
+    a = quarter('paving', 1, 1)
+    y, x = (np.arange(N) + 1) % 256, (np.arange(N) - 2) % 256
+    joint = np.maximum.outer((y < 20) | (y > 234), (x < 20) | (x > 234))
+    return even(sew(a, N, N, (178, 178), (50, 50), joint, 3, 900), (90, 90), .5)
+
+
 def ground(i, j, patch, lap, seed, bad=None, share=.8):
     return even(sew(quarter('ground', i, j), N, N, (patch, patch), (lap, lap), bad, seed, 420), (70, 70), share)
 
@@ -189,14 +200,18 @@ if __name__ == '__main__':
     wood = [log(), boards(), grey(), end()]
     # half as fine along the grain as across it
     deep = [relief(wood[0], 3.2, metres=(1, .5)), relief(wood[1], 2.2, metres=(1, .5)), relief(wood[2], 3, metres=(1, .5)), relief(wood[3], 2.2)]
-    mark = (X > 900) & (Y > 880)  # a sign in the corner of the picture
+    mark = np.zeros((N, N), bool)
+    mark[881:, 901:] = True  # a sign in the corner of the picture
     soil = [ground(0, 0, 400, 130, 2), ground(1, 0, 400, 130, 4), ground(0, 1, 420, 140, 6), ground(1, 1, 380, 120, 8, mark)]
     rough = [relief(soil[0], 2.2), relief(soil[1], 2.6), relief(soil[2], 4.2), relief(soil[3], 3)]
-    for name, maps, q in (('wood', wood, 84), ('wood-relief', deep, 82), ('ground', [level(s) for s in soil], 82), ('ground-relief', rough, 80)):
+    paving = [slab(0, 0), slab(1, 0), slab(0, 1), green()]
+    flat = [relief(paving[0], .5), relief(paving[1], 2), relief(paving[2], .3), relief(paving[3], 1.8)]
+    for name, maps, q in (('wood', wood, 84), ('wood-relief', deep, 82), ('ground', [level(s) for s in soil], 82), ('ground-relief', rough, 80), ('paving', paving, 84), ('paving-relief', flat, 80)):
         im = picture(np.concatenate(maps))
         im.save(f'public/surfaces/{name}.webp', quality=q, method=6)
         print(name, im.size, os.path.getsize(f'public/surfaces/{name}.webp') // 1024, 'KB')
     # the campaign places mix the same soils in their own way, and their colours were chosen for these means
     for name, k, mean in (('grass', 0, (.254, .229, .174)), ('mud', 2, (.285, .227, .178)), ('gravel', 3, (.27, .245, .219))):
         picture(level(soil[k], np.array(mean))).save(f'public/campaign/places/{name}.webp', quality=80, method=6)
+    print('means of the paving', [linear(w).mean((0, 1)).round(3).tolist() for w in paving])
     print('means of the woods', [linear(w).mean((0, 1)).round(3).tolist() for w in wood])
