@@ -225,10 +225,17 @@ export function onward<T>(from: number, to: number, waiting: T[], sound: (waitin
   if (to === from) return; if (to > from && to - from < 30) sound(waiting); waiting.length = 0;
 }
 
+/** How big a thing sounds when it breaks: .2 for a stick, about 1 for a post or a building stone, up to 1.5 for a great one. Length counts for less than thickness. */
+export function heft(dims?: readonly number[]) {
+  if (!dims) return .8; const [thin, mid, long] = [...dims].sort((a, b) => a - b);
+  return Math.max(.2, Math.min(1.5, 1.55 * Math.sqrt(Math.sqrt(thin * mid) * Math.min(1.4, .5 + long / 4))));
+}
+/** The size of a body for `heft`. A log is recorded by its radius. */
+export const sizeHeard = (b: { kind: string; dims: readonly number[] }) => b.kind === 'log' ? [2 * b.dims[0], b.dims[1], 2 * b.dims[0]] : b.dims;
 /** What one recorded event sounds like. type is the recorded type of e.id (engine, piece or person). */
-export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, number, number?] | null {
+export function soundOf(e: SimEvent, type?: string, join?: string, /** size of what broke, m */ dims?: readonly number[]): [SoundName, number, number?] | null {
   switch (e.type) {
-    case 'split': return ['snap', 0.8];
+    case 'split': { const k = heft(dims); return ['snap', Math.min(1, .45 + .4 * k), 1.45 - .5 * k]; }
     case 'spawn': return type === 'golem' ? ['golem-wake', .95] : null;
     case 'blast': return ['bang', 1];
     case 'mine': switch (e.hole!.step) { case 'stroke': return ['dig', .55]; case 'fill': return ['dig', .4, .8]; case 'under': return ['scuff', .5, .8]; case 'lit': return ['ignite', .4, .8]; case 'fall': return ['collapse', 1, .8]; case 'crushed': return ['collapse', .8, 1.1]; case 'filled': return ['thud', .5, .7]; default: return null; }
@@ -241,7 +248,8 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'skid': return (e.power ?? 0) < .05 ? null : ['thud', .5, 1.1];
     case 'boot': return e.inferred ? ['grunt', .6, .55] : ['thud', .9, .9];
     case 'climb': return type === 'giantEagle' ? ['eagle', .8] : type === 'harpy' ? ['screech', .6, 1.15] : null;
-    case 'fracture': return ['crack', 0.8];
+    case 'fracture': { if (e.masonry) return ['crack', .8]; const k = heft(dims); return ['crack', Math.min(1, .5 + .4 * k), 1.35 - .45 * k]; }
+    case 'chip': return ['crack', .3, 1.7];
     case 'release':
       if (e.rupture?.material === 'rope') return ['parting', Math.min(1, 0.72 + e.rupture.ratio * 0.1), e.rupture.ratio >= 2.8 ? 1.1 : 0.94];
       if (e.rupture?.material === 'chain') return ['clash', 0.76, 1.28];

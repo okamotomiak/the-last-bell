@@ -1,3 +1,4 @@
+import { fills } from './shards.ts';
 import { ENGINE_LIMIT, joining } from './armies.ts';
 // The Long Siege while it runs: stores, villagers, buildings, ideas and the waves that never stop.
 // It also keeps a long run light, by carting rubble away and by starting a fresh recording now and then.
@@ -380,6 +381,7 @@ export class Realm {
     if (b.parent && isBuilding(b.parent.split('-')[0])) return b.kind === 'stone' ? 0.3 : 0.2;
     if (b.type === 'post') return postShare(b.dims[1]);
     const d = SPEC[b.type as Kind]?.size, ax = b.kind === 'log' ? 1 : 0;
+    if (d && b.shard) return Math.min(1, fills(b.shard) * b.dims[0] * b.dims[1] * b.dims[2] / (d[0] * d[1] * d[2]));
     return d ? Math.min(1, b.dims[ax] / Math.max(...d)) : 0.3;
   }
   private drop(b: Body) { const p = this.places.get(b.id); if (p) this.close(p); delete this.s.repairs![b.id]; this.jams.delete(b.id); this.sim.discard(b); }

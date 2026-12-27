@@ -32,6 +32,9 @@ import { ail, ailing } from './gait.ts';
 import { cues, walksAs } from './folkCues.ts';
 import { act as doing, forget } from './folkPoses.ts';
 import { actorName, seedOf, villagerSeed } from './cast.ts';
+import { castleColor, Crumbs, ROCK } from './crumbs.ts';
+import { ShardArt } from './shardArt.ts';
+import { outside, solid } from '../../sim/shards.ts';
 import { fitKit, loadGear, loadLances } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import { lookOf } from './variety.ts';
@@ -123,7 +126,7 @@ export interface PaintState {
 }
 const PLAIN = new THREE.Color('#ffffff');
 const OPEN_AIR = new Set(['bolt', 'boulder', 'bell', 'ladder']);
-const blockTint = new THREE.Color();
+const blockTint = new THREE.Color(), MIDDLE: V3 = [0, 0, 0];
 /** The bed of a wheel cart is older and darker than fresh planks. */
 const DECK = new THREE.Color('#74503b');
 /** Whoever lay where one of the risen came from, with `at` left as he lay then. */
@@ -149,7 +152,7 @@ export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
   const b = s.bell, log = (id: string, d: V3, p: V3, q: readonly number[]) => ({ meta: meta(id, 'log', d, undefined, 'home', true), pose: at(p, q) });
   return [
     ...bp.pieces.filter(p=>!p.inactive).map(p => pieceThing(p)), ...(bp.units ?? []).map(u => unitThing(u)),
-    ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), wreckPart:r.wreckPart, round:r.round, spikes:r.spikes, cut: r.cut, ends: r.ends }, pose: at(r.p, r.q), wear: r.wear })),
+    ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), wreckPart:r.wreckPart, round:r.round, spikes:r.spikes, shard:r.shard, cut: r.cut, ends: r.ends }, pose: at(r.p, r.q), wear: r.wear })),
     ...(s.secret ? [] : s.engines ?? []).map(e => { const d = ENGINE[e.type].dims, a = e.yaw !== undefined ? (e.yaw * Math.PI) / 180 : Math.atan2(b[0] - e.x, b[2] - e.z); return { meta: meta(e.id, 'engine', d, e.type, 'raid'), pose: at([e.x, d[1] / 2, e.z], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]) }; }),
     ...[b, ...(s.watchBell ? [s.watchBell] : [])].flatMap((b, i) => {
       const prefix = i ? 'east-' : '';
@@ -421,7 +424,7 @@ export class Painter {
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   private crossing = new TowerCrossing(); readonly overWall = new OverWall();
-  constructor() { this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  constructor() { this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'body', this.b);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
@@ -491,7 +494,7 @@ export class Painter {
         this.cartTracks.push(trackFor(b.fitting,b.dims,indexOf(s.rec).mechanismAt(b,s.tick)?.mechanism?.brokenRails));
     }
     this.holes.draw(s.rec ?? null, s.tick);
-    this.unveil(s); this.s = s; this.over.clear(); this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
+    this.unveil(s); this.s = s; this.over.clear(); this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin(); this.shards.fine = !this.reduced; this.shards.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
       this.crowns.clear();
@@ -555,8 +558,10 @@ export class Painter {
       broken.sort((a, b) => b.at - a.at);
       const full = this.reduced ? 6 : 24, splits = this.idx!.splits;
       for (let i = splits.length - 1, n = 0; i >= 0 && n < full; i--) if (splits[i].tick <= s.tick) { this.splinters(splits[i], r); n++; }
+      this.crumbs.draw(r, this.idx!.rubble, s.tick, this.reduced, e => blowWay(r, this.idx!, e, this.blown));
       broken.forEach(({ t, at }, i) => { if (i < full * 5) this.snapped(t, at, r, fi, i < full); });
     } else {
+      this.crumbs.draw(null, [], 0, false, () => this.blown);
       for (const t of s.still) if (!s.hide?.has(t.meta.id)) this.body(t.meta, t.pose, 0, t.wear, 0);
       for (const t of s.ties) for (const p of t.parts) if (!s.hide?.has(p.host)) this.tie(p, null, 0);
     }
@@ -565,7 +570,7 @@ export class Painter {
     this.mounts.settle(s.rec, this.backs, (on, at, turn, w) => this.dornaks.bears(on, at, turn, w)); this.backs.clear();
     this.timber.end(); this.tears.end();
     column?.draw(this.people);
-    for (const b of this.list) b.end(); this.wargs.end();
+    for (const b of this.list) b.end(); this.shards.end(); this.wargs.end();
   }
   // Thin courses peel off the core as it breaks. Only the large blocks
   // that can hit people or obstruct a path need live physics bodies.
@@ -776,6 +781,12 @@ export class Painter {
           const nx = Math.max(1, Math.round(d[0])), nz = Math.max(1, Math.round(d[2])); pen.tint(PLAIN, j);
           for (let x = 0; x < nx; x++) for (let z = 0; z < nz; z++) B.slates.put(M.compose(V.set(((x + 0.5) / nx - 0.5) * d[0], 0, ((z + 0.5) / nz - 0.5) * d[2]).applyQuaternion(Q).add(P), Q, S.set(d[0] / nx, d[1], d[2] / nz)));
           break;
+        }
+        const corner = this.idx && s.rec ? this.idx.chips.get(b.id)?.findLast(e => e.tick <= s.tick && e.tick >= b.born)?.shard : undefined, shard = corner ?? b.shard;
+        if (shard && !b.slate) { // what is left of a broken stone, or one that lost a corner
+          const { of } = shard, at = b.shard ? solid(b.shard)!.at : MIDDLE, fell = b.parent?.startsWith('masonry-');
+          pen.tint(fell ? castleColor(s.rec?.scenario.land, +(/^\D+(\d+)/.exec(b.id)?.[1] ?? 0), 1) : b.type !== 'stone' && of[1] > .6 ? ROCK.great : ROCK.small);
+          this.shards.put(shard, M.compose(P.sub(V.set(at[0], at[1], at[2]).applyQuaternion(Q)), Q, S.set(1, 1, 1))); break;
         }
         const great = b.type === 'stone' ? false : d[1] > .6; // a stone stood on end is still a stone
         pen.tint(great ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3)));
@@ -1454,17 +1465,24 @@ export class Painter {
     }
   }
   private strand=new THREE.Quaternion();
+  private readonly shards = new ShardArt(); private readonly crumbs = new Crumbs(); private readonly blown = new THREE.Vector3();
   private girth=new THREE.Vector3();
   private shift = 0; private ax: 0 | 1 = 1;
   /** Follows a fastening down to whichever part of a broken piece still carries it, and leaves that part's pose in M. */
   private host(t: TiePart, r: Recording, tick: number, fi: number): string | undefined {
-    let along = t.along, slot = this.idx!.slot.get(t.host); this.shift = 0; if (slot === undefined) return; let b = r.bodies[slot];
-    while (b.died <= tick) { const kids = this.idx!.kids.get(slot); if (!kids || kids.length < 2) return; const ax = this.ax = b.kind === 'log' ? 1 : 0, L = b.dims[ax], lo = r.bodies[kids[0]], cut = -L / 2 + lo.dims[ax], low = along < cut, n = low ? lo : r.bodies[kids[1]], mid = low ? (-L / 2 + cut) / 2 : (cut + L / 2) / 2; along -= mid; this.shift += mid; slot = n.slot; b = n; }
+    let along = t.along, slot = this.idx!.slot.get(t.host), off: V3 = [0, 0, 0]; this.shift = 0; if (slot === undefined) return; let b = r.bodies[slot];
+    while (b.died <= tick) { const kids = this.idx!.kids.get(slot); if (!kids || kids.length < 2) return;
+      if (r.bodies[kids[0]].shard) { // of a broken stone, the piece it lies on
+        const { elements: e } = t.local, from = b.shard ? solid(b.shard)!.at : MIDDLE, p: V3 = [e[12] + from[0] - off[0], e[13] + from[1] - off[1], e[14] + from[2] - off[2]];
+        const to = kids.map(k => r.bodies[k]).filter(o => o.shard).reduce((m, o) => outside(o.shard!, p) < outside(m.shard!, p) ? o : m), at = solid(to.shard!)!.at; off = [off[0] + at[0] - from[0], off[1] + at[1] - from[1], off[2] + at[2] - from[2]]; slot = to.slot; b = to; continue;
+      }
+      const ax = this.ax = b.kind === 'log' ? 1 : 0, L = b.dims[ax], lo = r.bodies[kids[0]], cut = -L / 2 + lo.dims[ax], low = along < cut, n = low ? lo : r.bodies[kids[1]], mid = low ? (-L / 2 + cut) / 2 : (cut + L / 2) / 2; along -= mid; this.shift += mid; slot = n.slot; b = n; }
     if (!pose(r, slot, tick, fi, this.buf)) return;
     const a = this.buf;
     P.fromArray(a);Q.fromArray(a,3);
     const offset=anchorShift(r,slot,tick,fi,t.local.elements.slice(12,15));
     if(offset)P.add(V.fromArray(offset).applyQuaternion(Q));
+    if(off[0]||off[1]||off[2])P.sub(V.fromArray(off).applyQuaternion(Q));
     M.compose(P,Q,S.set(1,1,1));
     return b.id;
   }
@@ -1604,5 +1622,5 @@ export class Painter {
   dispose() {
     this.holes.dispose();
     for (const mark of [this.b.allyMark,this.b.raidMark]) (mark.mesh.material as THREE.Material).dispose();
-    this.wildlife.dispose(); this.wargs.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); this.tears.dispose(); for (const b of this.list) b.dispose(); }
+    this.wildlife.dispose(); this.wargs.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); this.tears.dispose(); for (const b of this.list) b.dispose(); this.shards.dispose(); this.crumbs.dispose(); }
 }

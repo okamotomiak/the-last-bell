@@ -45,6 +45,7 @@ import type { Mood, Wind, Wound } from './wounds.ts';
 import { Realm } from './realm.ts';
 import { forget, march, remember } from './defenders.ts';
 import { bodySpikes, halfSpikes } from './spikes.ts';
+import { breakStone, knock, shardShape, shatters, SHOT, type Shard } from './shards.ts';
 import { jab } from './spikeHits.ts';
 import { HOLD, type Ledger } from './village.ts';
 
@@ -54,6 +55,8 @@ type Joint = RAPIER.ImpulseJoint;
 /** The hardest fresh blow a body took this tick. J impulse in N s, perp how much of it bends, by the id that struck. */
 export interface Blow { J: number; perp: number; at: V3; by: string; incoming?: V3 }
 export interface Body extends BodyMeta {
+  /** A stone less the corners it lost, how many those are and when the last one went. */
+  chipped?: Shard; chips?: number; chipAt?: number;
   timber?:Timber;
   slender?:number; buckling?:number; highest?:number;
   /** Cross-section relative to stock for cut timber only. The iron foot
@@ -85,7 +88,7 @@ export interface Link { hinge?: true; pivot?: true; retainer?: Retainer; cable?:
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   animal?: BodyMeta['animal'];
-  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; round?: true; rim?: BodyMeta['rim']; spikes?: number; slate?: true; hot?: true; /** Stairs: how far the steps end over what they stand on. A floor may sway and give, the stairs do not, and must not wedge it. */ off?: number;
+  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; shard?: BodyMeta['shard']; round?: true; rim?: BodyMeta['rim']; spikes?: number; slate?: true; hot?: true; /** Stairs: how far the steps end over what they stand on. A floor may sway and give, the stairs do not, and must not wedge it. */ off?: number;
   cut?: [boolean, boolean]; ends?: Ends; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
@@ -155,7 +158,7 @@ export class Simulation {
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (!p.inactive && !animal(p.gear?.kind) && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) {
-      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, ends: r.ends, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, rim:r.rim, spikes:r.spikes, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:ruinOf(r.wreckPart)?ruinMass(r.dims):undefined });
+      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, ends: r.ends, wear: r.wear, type: r.from, shard: r.shard, wreckPart:r.wreckPart, round:r.round, rim:r.rim, spikes:r.spikes, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:ruinOf(r.wreckPart)?ruinMass(r.dims):undefined });
       b.shifted=true; b.origin=r.recovered??r.fragmentOf; b.salvaged=!!r.recovered;
     }
     for (const p of bp.pieces) if (!p.inactive && p.sling) suspend(this, p);
@@ -417,7 +420,8 @@ export class Simulation {
     if (kind === 'boulder' || kind === 'bolt' || opt.round) d.setCcdEnabled(true);
     const steps = kind === 'stairs' ? treads(dims) : []; if (opt.off) for (const t of steps) { t.c[1] += opt.off / 2; t.h[1] -= opt.off / 2; }
     const rb = this.w.createRigidBody(d), wood = this.grip(this.T.woodFriction), stone = this.grip(this.T.stoneFriction); let c: RAPIER.ColliderDesc;
-    if (opt.shape) c = opt.shape;
+    const broken = opt.shard && kind === 'stone' && !opt.shape ? shardShape(R, opt.shard)?.setDensity(2100).setFriction(stone) : undefined;
+    if (opt.shape ?? broken) c = (opt.shape ?? broken)!;
     else if (kind === 'log') c = R.ColliderDesc.cylinder(dims[1] / 2, dims[0]).setDensity(600).setFriction(wood);
     // A loose wheel rolls: its axle runs along x.
     else if (opt.wreckPart === 'wheel') c = R.ColliderDesc.cylinder(dims[0] / 2, dims[1] / 2).setRotation(qo([0, 0, Math.SQRT1_2, Math.SQRT1_2])).setDensity(600).setFriction(wood);
@@ -496,7 +500,7 @@ export class Simulation {
       cord: opt.cord,
       type: opt.type,
       side: opt.side,
-      animal:opt.animal, nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round, rim:opt.rim, spikes:opt.spikes, slate:opt.slate, hot:opt.hot,
+      animal:opt.animal, nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round, rim:opt.rim, spikes:opt.spikes, slate:opt.slate, hot:opt.hot, shard:opt.shard,
       mass: opt.mass,
       rb,
       col,
@@ -539,7 +543,7 @@ export class Simulation {
       cord: b.cord,
       type: b.type,
       side: b.side,
-      animal:b.animal, nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round, rim:b.rim, spikes:b.spikes, slate:b.slate, hot:b.hot,
+      animal:b.animal, nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round, rim:b.rim, spikes:b.spikes, slate:b.slate, hot:b.hot, shard:b.shard,
       mass: b.mass,
     };
   }
@@ -1083,13 +1087,13 @@ export class Simulation {
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
       const section = b.timberSection ?? 1;
       // a ball has no long side to snap across, so it holds by its whole section
-      const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : (b.round && !b.parent ? T.splitBlock * (b.dims[0] / 0.6) ** 2 : b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, bed = b.kind === 'stone' ? (b.dims[0] * b.dims[2]) / 0.45 : 1, crushLim = (wood ? T.restLog * T.woodStrength * section : T.crushStone * T.stoneStrength * bed) * weak; // stone bears by its area, a plain one is 1
+      const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : this.stoneHolds(b) * (f?.by.startsWith('boulder') && shatters(this, b) ? SHOT : 1)) * (b.frame ? 1.25 : 1) * weak, bed = b.kind === 'stone' ? (b.dims[0] * b.dims[2]) / 0.45 : 1, crushLim = (wood ? T.restLog * T.woodStrength * section : T.crushStone * T.stoneStrength * bed) * weak; // stone bears by its area, a plain one is 1
       if (isRoof(b)) { this.batter(b, weak); continue; }
       const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
       if (this.tick < 20) continue;
       if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
       if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? (sand.blow(b) ? 'Went right through the sand and broke on the ground' : 'Fell and broke on the ground') : sand.wear(f.by) !== undefined ? 'Fell too hard even for the sand' : `Struck by ${label(f.by)}`));
-      else if (f && J > lim * 0.45 && f.by !== 'ground' && sand.wear(f.by) === undefined) b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12); // a hard knock that holds still leaves a mark
+      else if (f && J > lim * 0.45 && f.by !== 'ground' && sand.wear(f.by) === undefined) { b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12); if (!wood) knock(this, b, f.at, f.by, J / lim); } // a hard knock that holds still leaves a mark
       else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; const why = hung ? 'Broke under the weight hanging from it' : `Crushed under sustained load (${label(by)} in contact)`; if (this.split(b, at, by, F, why)) return; if (b.parent) b.sustain = -3 * HZ; /* a piece too small to break holds on, and is asked again later, not every tick */ else this.crumble(b, why, by); }); }
     }
   }
@@ -1181,7 +1185,7 @@ export class Simulation {
     return true;
   }
   /** Too small to split any further: it falls to pieces. */
-  crumble(b: Body, why: string, by: string) { this.emit(b.kind === 'log' || b.kind === 'board' ? 'split' : 'fracture', b.id, `${label(b.id)} fell to pieces`, this.pos(b), { other: by, inferred: why }); this.remove(b); }
+  crumble(b: Body, why: string, by: string) { this.emit(b.kind === 'log' || b.kind === 'board' ? 'split' : 'fracture', b.id, `${label(b.id)} fell to pieces`, this.pos(b), { other: by, inferred: why, ...((b.kind === 'stone' || b.kind === 'wedge') && { crumbs: b.dims }) }); this.remove(b); }
   /** Which way a blow drives what it breaks, and how fast: away from whoever struck it. Fire only lets it fall. */
   private drive(p: V3, by: string, why: string): V3 {
     const u = this.units.find(by), o = u ? undefined : this.body(by), from = u ? [u.x, 0, u.z] : o && !o.gone ? this.pos(o) : null; if (!from || /^Burn/.test(why)) return [0, 0, 0];
@@ -1274,6 +1278,17 @@ export class Simulation {
     this.units.scare(p, 3, .5, 'breaking');
     return true;
   }
+  /** The blow that breaks a stone, before it was worn. */
+  private stoneHolds(b: Body) { const T = this.T; return (b.round && !b.parent ? T.splitBlock * (b.dims[0] / 0.6) ** 2 : b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength; }
+  name(b: Body) { return label(b.id); }
+  /** Takes a stone out that is about to be replaced by its pieces, and returns the joints that go over to them. */
+  takeApart(b: Body, mine: Link[], by: string, power: number): Link[] {
+    this.loseSupport(b);
+    if (this.hanging.has(b.id)) { const latch = this.links.find(l => l.b === b && l.retainer); if (latch) this.release(latch, by, power, 'The suspended load broke apart'); }
+    const held = mine.filter(l => this.links.includes(l)); for (const l of held) this.links.splice(this.links.indexOf(l), 1), this.detach(l);
+    this.remove(b); return held;
+  }
+  putBack(links: Link[]) { for (const l of links) { this.attach(l); this.links.push(l); } }
   /** Retire the body, spawn two matching halves, carry motion across and move surviving joints to the correct half. */
   split(b: Body, at: V3, by: string, power: number, why: string, buckle = false, kick = 0): boolean {
     if (b.gone) return false;
@@ -1281,6 +1296,7 @@ export class Simulation {
     if (b.fitting?.gear?.kind==='bow' || liquid(b.fitting?.gear?.kind)) return this.wreck(b,by,why,power);
     if (isRoof(b)) { this.cave(b, by, power, why); return true; }
     if (ruinOf(b.wreckPart)) return this.realm?.burst(b, by, power, why) ?? false;
+    if (shatters(this, b)) return breakStone(this, b, at, by, /^(Crushed|Broke under)/.test(why) ? 1 : /^Blown/.test(why) ? 4 : power / this.stoneHolds(b), power, why);
     if (b.wreckPart === 'wheel' || bitOf(b.wreckPart)) return false; // broken small enough already
     const ax = b.kind === 'stone' && b.dims[1] >= 2 && b.dims[1] > 2 * b.dims[0] ? 1 : grain(b.kind), /* a tall pillar breaks across */ L = b.dims[ax], p = this.pos(b), q = this.rotation(b), spot = rot(qinv(q), sub(at, p)), local = spot[ax], wood = b.kind === 'log' || b.kind === 'board';
     const zones = b.kind === 'wedge' ? [] : wood ? [] : L > 0.8 ? [0.3, 0.5, 0.7] : L > 0.5 ? [0.5] : [];
@@ -1523,7 +1539,7 @@ export class Simulation {
       else if (isPiece(b) && p[1] > -0.3) {
         const owner=b.origin??b.parent??b.id;
         const managed=orig.get(owner)?.assembly||this.realm?.ownsTrapPart(owner);
-        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), ...(b.round && {round:true as const}), ...(b.rim && {rim:b.rim}), ...(b.spikes && {spikes:b.spikes}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, ...(b.ends && {ends:b.ends}), wear: +b.wear.toFixed(2) });
+        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), ...(b.round && {round:true as const}), ...(b.shard && {shard:b.shard}), ...(b.rim && {rim:b.rim}), ...(b.spikes && {spikes:b.spikes}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, ...(b.ends && {ends:b.ends}), wear: +b.wear.toFixed(2) });
       }
     }
     const reserved=new Set<string>();

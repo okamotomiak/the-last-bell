@@ -1,3 +1,4 @@
+import { fills, readShard } from './shards.ts';
 import { bitOf } from './wreckage.ts';
 import { spikeCost } from './spikes.ts';
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
@@ -510,8 +511,9 @@ export function salvageValue(r: Rubble) {
   if (r.custom) {
     const [x,y,z] = r.dims;
     const physical: V3 = r.kind!=='log' ? [x,y,z] : r.from==='post' ? [2*x,y,2*x] : [y,2*x,2*x];
-    return SPEC[r.from].cost * .5 * priceShare({kind:r.from,cut:physical,...(r.kind==='board' && r.from==='beam' && {sawn:true as const}), ...(r.round && {round:true as const})});
+    return SPEC[r.from].cost * .5 * fills(r.shard) * priceShare({kind:r.from,cut:physical,...(r.kind==='board' && r.from==='beam' && {sawn:true as const}), ...(r.round && {round:true as const})});
   }
+  if (r.shard) { const [w, h, d] = SPEC[r.from].size; return SPEC[r.from].cost * .5 * Math.min(1, fills(r.shard) * r.dims[0] * r.dims[1] * r.dims[2] / (w * h * d)); }
   const spec = SPEC[r.from], length = spec.size[r.from === 'post' ? 1 : 0];
   const left = r.dims[r.kind === 'log' ? 1 : 0];
   return spec.cost * 0.5 * (r.from === 'post' ? postShare(left) : Math.min(1, left / length));
@@ -542,7 +544,8 @@ function readRubble(list: Rubble[]): Rubble[] {
         !Array.isArray(r.q) || r.q.length !== 4 || !r.q.every(Number.isFinite) || Math.abs(Math.hypot(...r.q) - 1) > 0.001 ||
         !Array.isArray(r.cut) || r.cut.length !== 2 || !r.cut.every(x => typeof x === 'boolean') || !finite(r.wear, 1))
       throw new Error('Invalid rubble shape or position.');
-    return { ...(r.kind==='board' && (r.wreckPart==='bow' || r.wreckPart==='stave' || r.wreckPart==='wheel' || r.wreckPart==='deck' || bitOf(r.wreckPart)) && {wreckPart:r.wreckPart}), ...(r.custom === true && {custom:true as const}), ...(r.round === true && r.kind === 'stone' && {round:true as const}), ...(r.spikes && Number.isInteger(r.spikes) && r.spikes > 0 && r.spikes < 64 && {spikes:r.spikes}), id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], ...(readEnds(r.ends) && {ends:readEnds(r.ends)}), wear: r.wear };
+    const shard = r.kind === 'stone' ? readShard(r.shard, r.dims) : undefined;
+    return { ...(r.kind==='board' && (r.wreckPart==='bow' || r.wreckPart==='stave' || r.wreckPart==='wheel' || r.wreckPart==='deck' || bitOf(r.wreckPart)) && {wreckPart:r.wreckPart}), ...(r.custom === true && {custom:true as const}), ...(shard && {shard}), ...(r.round === true && r.kind === 'stone' && {round:true as const}), ...(r.spikes && Number.isInteger(r.spikes) && r.spikes > 0 && r.spikes < 64 && {spikes:r.spikes}), id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], ...(readEnds(r.ends) && {ends:readEnds(r.ends)}), wear: r.wear };
   });
 }
 
