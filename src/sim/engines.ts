@@ -65,7 +65,7 @@ export class Engines {
   constructor(sim: Simulation) {
     this.sim = sim; this.throwing = new Throw(this); this.rolling = new Roll(this);
     for (const b of sim.bodies) if (b.kind === 'engine') this.enlist(b, b.type as EngineType, 'home', null);
-    for (const s of sim.s.engines ?? []) this.raise(s);
+    for (const s of sim.s.engines ?? []) { const e = this.raise(s.from === undefined ? s : { ...s, z: s.from }); if (s.from !== undefined) { e.haul = s.z; e.spec = s; } }
   }
   /** A home engine put up while the siege runs. */
   mount(b: Body) { this.enlist(b, b.type as EngineType, 'home', null); }

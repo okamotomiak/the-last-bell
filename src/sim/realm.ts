@@ -731,8 +731,8 @@ export class Realm {
       room -= bodiesWith(type);
       // Rolling engines start with the troops. Leave artillery room to
       // reach the old defenses even when the new field is empty.
-      const z = type === 'trebuchet' ? S.s.entry.z1 + 19 // beyond every bow on the wall
-        : rolls(type) ? S.s.entry.z1 - 2 : S.s.build.z1 + 5.2;
+      const z = type === 'trebuchet' ? S.s.entry.z1 + 8 // beyond every bow on the wall
+        : rolls(type) ? S.s.build.z1 + 10 : S.s.build.z1 + 5.2;
       const own = S.bodies.filter(b => !b.gone && isPiece(b) && !b.parent && b.side !== 'raid'), hot = type === 'trebuchet' && throwsFire(s.wave + back++, own.length ? own.filter(isWooden).length / own.length : 0, S.weather.rain);
       S.engines.bring(type, x, z, true, undefined, undefined, hot || undefined);
     });

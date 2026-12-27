@@ -10,6 +10,7 @@ import { plan, row } from '../src/sim/layout.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { CHALLENGES, SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
+import { XP, fresh } from '../src/sim/veterans.ts';
 import { RAPIER } from './lab.ts';
 
 function record(bp: Blueprint, s: Scenario, until = Infinity) {
@@ -63,6 +64,8 @@ test('a siege is always one the physics can handle', () => {
 });
 test('a siege nobody can get into is skipped, and one that is being fought is not', () => {
   const sc = { ...survivalScenario(newSurvival('normal', 1)), groups: [{ t: 0, count: 8, type: 'footman' as const }] }, bp = plan(sc, row('post', 48, -10.75, 0.457, 4.5), 'iron', [['archer', 7.9, 1]]);
+  // One kill short of a promotion, so that it does not hang on how many of them his arrows happen to bring down on this ground.
+  bp.units[0].career = { ...fresh(), xp: XP[1] - 1 };
   const r = record(bp, sc), end = r.result!.tick, from = r.events.find(e => e.type === 'muster')!.tick; let on = 0, soon = 0; for (let t = 0; t < end; t += 10) if (stalemate(r, t)) { on += 10; if (t < from + 4 * 60) soon++; }
   assert(r.result!.won && r.shots.length > 4); assert.equal(soon, 0, 'not before they have waited a while'); assert(on > (end - from) * 0.6, `${on} of ${end - from} ticks skipped`);
   // Neither the quiver topping up nor a promotion should look like the

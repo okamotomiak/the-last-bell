@@ -151,12 +151,14 @@ function endless(seed: number, wave: number): Wave {
   return { people, engines, weather: { sky, wind, rain }, warning };
 }
 
-// Keep the front open for workshop traps. Siege engines set up ahead of
-// the footmen, except for trebuchets which fire from behind the camp.
+// An open field lies between the castle and the raiders' camp. They haul their engines
+// across it to the edge of the building ground, except for trebuchets, which fire from behind the camp.
 const buildFront = 17;
-const camp = buildFront + 9;
-/** How far off a trebuchet stands: out of reach of every bow on a wall, so it takes a sally, or patience. */
-const FAR = 22;
+const camp = buildFront + 23;
+/** How far behind the camp a trebuchet stands: out of reach of every bow on a wall, so it takes a sally, or patience. */
+const FAR = 8;
+/** The walk from the camp to the bell takes this many times as long as when the camp stood by the building ground, so a siege lasts that much longer. */
+const WALK = 1.45;
 /** Every other trebuchet throws burning debris, and each of them does at a castle that is mostly wood. Not in the rain. */
 export const throwsFire = (i: number, wood: number, rain: number) => rain < 0.3 && (i % 2 === 1 || wood > 0.6);
 export function deployment(types: Engine[], s: SurvivalState, rain = 0): EngineSpec[] {
@@ -169,7 +171,7 @@ export function deployment(types: Engine[], s: SurvivalState, rain = 0): EngineS
     let n = 1;
     while (ids.has(type + '-' + n)) n++;
     const id = type + '-' + n; ids.add(id); const hot = far && throwsFire(b - 1 + s.wave, wood, s.army === 'zombies' ? 1 : rain);
-    return { type, id, x, z: far ? camp + FAR : buildFront + (rolling ? 3 : 4.2), t: i * 1.5,
+    return { type, id, x, z: far ? camp + FAR : buildFront + (rolling ? 3 : 4.2), t: i * 1.5, ...(!far && { from: camp - 7 }),
       crew: crewFor(type, false), hp: machineHP[type],
       aim: habit(type), ...(hot && { hot }) };
   });
@@ -234,7 +236,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : horde?.orc ? 'Orcs take more blows than footmen. Meet them from behind a wall.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
     units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
-    duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: ground.terrain(), ...(ground.id !== 'yard' && { ground: ground.id }), ...(ground.moats && { moats: ground.moats() }),
+    duration: Math.round(Math.min(150, 75 + (s.wave - 1) * 8) * WALK), objective: true, repel: true, rush: 5, terrain: ground.terrain(), ...(ground.id !== 'yard' && { ground: ground.id }), ...(ground.moats && { moats: ground.moats() }),
     yard: { x0: -14, x1: 14, z0: -11, z1: camp }, build: { ...ground.build, z0: -6, z1: buildFront },
     entry: { x0: -11, x1: 11, z0: camp - 3.5, z1: camp }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
     groups, impacts: [], engines, weather: structuredClone(w.weather ?? { sky: 'day', rain: 0, wind: [0, 0] }), starter: s.blueprint };

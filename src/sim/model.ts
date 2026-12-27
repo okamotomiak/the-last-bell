@@ -140,6 +140,8 @@ export const docks = (t?: string) => t === 'tower' || t === 'bastion';
 export const habit = (type: EngineType): NonNullable<EngineSpec['aim']> => type === 'ram' ? 'gate' : type === 'ballista' || type === 'volley' ? 'unit' : type === 'trebuchet' ? 'cover' : type === 'catapult' ? 'folk' : 'wall';
 export interface EngineSpec {
   id: string; type: Exclude<EngineType, 'rocks' | 'mangonel'>; x: number; z: number; yaw?: number;
+  /** where it sets out from, when the raiders haul it to its place from their camp */
+  from?: number;
   /** second at which crew arrive or a ram or tower starts to roll */
   t?: number; crew?: number; /** archers left in the gallery of a stone siege tower */ garrison?: number;
   /** scripted shots for repeatable puzzles. t is the landing time */

@@ -84,7 +84,7 @@ const wary = (seed: number, n: number): boolean => n > 1 && !pairs(seed, n) && h
 const tricks = (seed: number, n: number): boolean => n > 1 && !pairs(seed, n) && !wary(seed, n) && hash(seed ^ Math.imul(n, 677), 777) < .45 && !tricks(seed, n - 1);
 
 /** Seconds between the loud attack and the real one, and what the loud one may cost of all the men. */
-export const FEINT = { wait: 20, share: .35 };
+export const FEINT = { wait: 26, share: .35 };
 /** The side of the loud attack, or nothing for the other commanders. It goes where raids have gone before, because that is where people will be looking. */
 export const feints = (o: { army: Army; seed: number; chief: number; intel?: Intel }): 'left' | 'right' | undefined =>
   o.army !== 'zombies' && styleOf(o.seed, o.chief) === 'trickster' ? o.intel?.side ?? (hash(o.seed, 779) < .5 ? 'left' : 'right') : undefined;
