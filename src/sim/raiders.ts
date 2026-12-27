@@ -103,7 +103,7 @@ export class War {
   }
   /** Nobody can open another way, or it takes too long: better the old way than none. */
   private relent() {
-    const S = this.sim; if (this.refused < 0 || !S.nav.shun) return; const t = S.tick - this.refused, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.size < 3 && u.state !== 'retreat');
+    const S = this.sim; if (this.refused < 0 || !S.nav.shun) return; const walk = Math.max(0, S.s.entry.z0 - S.s.build.z1 - 5.5) / S.T.raiderSpeed, t = S.tick - this.refused - walk * HZ, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.size < 3 && u.state !== 'retreat');
     if (t < (this.plan.kind === 'none' ? 20 : 60) * HZ || !out.length || out.some(u => this.reach(u))) return;
     const u = this.captain() ?? out[0]; this.refuse([]); this.survey(); for (const o of out) o.plannedAt = -1;
     S.emit('muster', u.id, 'Raiders find no other way and take the one they feared', [u.x, 0, u.z], { inferred: 'Too many of them died there before' });

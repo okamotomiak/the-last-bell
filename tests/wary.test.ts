@@ -41,7 +41,7 @@ test('only a wary commander refuses it, never the first captain, and the scouts 
 });
 
 test('axemen cut a way in elsewhere and leave the spiked gap alone, though it is wide open', () => {
-  const groups = [{ type: 'axeman' as const, count: 5, t: 0 }, { type: 'footman' as const, count: 5, t: 1 }];
+  const groups = [{ type: 'axeman' as const, count: 8, t: 0 }, { type: 'footman' as const, count: 5, t: 1 }];
   const wary = raid(groups, 40); assert.equal(wary.through.size, 0); assert.ok(first(wary.events, 'chop') < Infinity);
   assert.ok(raid(groups, 30, []).through.size > 3, 'anybody else walks into it');
 });

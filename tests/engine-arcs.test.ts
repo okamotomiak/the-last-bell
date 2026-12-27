@@ -75,8 +75,9 @@ test('burning debris sets wood alight, and rain keeps it from being sent', () =>
 
 test('a trebuchet hauled in to the Long Siege stays on the ground, and a save keeps it and its burning load', () => {
   const { village, blueprint } = newVillage('hard', 17, 'classic'), s = new Simulation(RAPIER, blueprint, longScenario(village)); try {
-    const e = s.engines.bring('trebuchet', 11, s.s.entry.z1 + 19, true, undefined, undefined, true); for (let i = 0; i < 15 * HZ; i++) { s.step(); assert.ok(s.pos(e.b)[1] > 0, `sank at ${s.pos(e.b)}`); }
-    assert.ok(Math.abs(s.pos(e.b)[2] - s.s.entry.z1 - 19) < 1); const kept = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint }))).village.machines; assert.equal(kept.length, 1); assert.equal(kept[0].hot, true);
+    const far = () => readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint }))).village.machines.length;
+    const e = s.engines.bring('trebuchet', 11, s.s.entry.z1 + 8, true, undefined, undefined, true); assert.equal(far(), 1, 'a save keeps it while it is still far down the road'); for (let i = 0; i < 15 * HZ; i++) { s.step(); assert.ok(s.pos(e.b)[1] > 0, `sank at ${s.pos(e.b)}`); }
+    assert.ok(Math.abs(s.pos(e.b)[2] - s.s.entry.z1 - 8) < 1); const kept = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint }))).village.machines; assert.equal(kept.length, 1); assert.equal(kept[0].hot, true);
     const again = new Simulation(RAPIER, blueprint, longScenario({ ...village, machines: kept })); try { again.step(); assert.equal(again.engines.list.find(o => o.type === 'trebuchet')?.spec?.hot, true); } finally { again.free(); }
   } finally { s.free(); }
 });

@@ -15,7 +15,7 @@ const count = (s: Scenario) => s.groups.reduce((n, g) => n + g.count, 0);
 function checkWave(s: Scenario) {
   assert.equal(runError(s.starter, s), null);
   assert.deepEqual(parseBlueprint(s.starter, { survival: s }), s.starter);
-  assert.ok(s.objective && s.repel && s.budget === null && s.duration >= 75 && s.duration <= 150);
+  assert.ok(s.objective && s.repel && s.budget === null && s.duration >= 109 && s.duration <= 218);
   assert.ok(s.groups.length && s.groups.every(g => g.type && g.count > 0 && Number.isInteger(g.count) && g.t >= 0 && g.t < s.duration));
   const engines = s.engines!;
   assert.ok(engines.length <= 8 && new Set(engines.map(e => e.id)).size === engines.length);
