@@ -453,3 +453,9 @@ test('Long Siege cannot recharge an empty cask or sell spent hardware during a r
     s.free();
   }
 });
+test('Survival puts a broken smoke pot, brazier and powder barrel back between waves', () => {
+  const game = newSurvival('easy', 18);
+  const props = (['smokePot', 'brazier', 'powderKeg'] as const).map((k, i) => part(game.blueprint, k, (i - 1) * 2, 0, i + 1));
+  const result = win(game, { pieces: [], fastenings: [], units: [], rubble: [] });
+  assert.deepEqual(result.blueprint.pieces.filter((p) => !p.inactive).map((p) => p.id).sort(), props.map((p) => p.id).sort());
+});
