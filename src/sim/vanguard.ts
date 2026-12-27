@@ -120,9 +120,11 @@ function smash(us: Units, u: Person, o: Person) {
 const over = (us: Units, u: Person) => (way: V3[]) => way.every((p, k) => { if (!k || k === way.length - 1) return true; const o = way[k - 1], L = Math.hypot(p[0] - o[0], p[2] - o[2]) || 1, back = u.r + .05; return [0, back].every(r => { const h = us.sim.floor(p[0] - (p[0] - o[0]) / L * r, p[2] - (p[2] - o[2]) / L * r, p[1]); return p[1] - middle(u) > h - .02; }); }) && roomy(us, u)(way);
 /** Up to somewhere the stairs do not go, over to it, or back down. False when no cable gets him there. The hooks go into the edge up there, or into the edge he leaves. */
 export function hop(us: Units, u: Person, to: V3): boolean {
-  const S = us.sim, a = us.at(u), m = u.mem, h = footing(us, u, to[0], to[2], to[1] + 1.2, .2, .7), d = Math.hypot(to[0] - a[0], to[2] - a[2]); if (h === null || Math.abs(h - to[1]) > .5 || d > CABLE.hop || d < .5) return false;
+  const S = us.sim, a = us.at(u), m = u.mem, h = footing(us, u, to[0], to[2], to[1] + 1.2, .2, .7), d = Math.hypot(to[0] - a[0], to[2] - a[2]); if (h === null || Math.abs(h - to[1]) > .5 || d < .5) return false;
   const X = (to[0] - a[0]) / d, Z = (to[2] - a[2]) / d, feet = us.feet(u), rise = h - feet, at = (k: number): [number, number] => [a[0] + X * k, a[2] + Z * k]; let hook: V3 | null = null; m.at = null; m.up = 0;
-  if (!canPull(us, u, Math.hypot(d, rise))) return false;
+  // A far order below a parapet only needs cable as far as the ground at
+  // its foot. The rest of the journey will be planned once he lands.
+  if (rise >= -.6 && (d > CABLE.hop || !canPull(us, u, Math.hypot(d, rise)))) return false;
   if (rise > .9) { // the edge on this side of it, the wall below that, and a clear way to its foot
     let k = d; while (k > .2 && Math.abs(S.floor(...at(k - .1), h + .5) - h) < .35) k -= .1; const deck = k, solid = (q: number) => { const [x, z] = at(q); return !S.shots.sees([x, h + .3, z], [x, h - .45, z]); }; while (k > .2 && solid(k - .05)) k -= .05; /* beams and boards stick out past where one can stand, and he must not come up under them */ const [ex, ez] = at(k), [x, z] = at(k - u.r - .12), foot = S.floor(x, z, h - .4) + middle(u); if (k < u.r || !S.shots.sees([x, foot, z], [x, h + .3, z]) || !S.shots.sees([x, h + middle(u), z], [ex + X * .5, h + middle(u), ez + Z * .5])) return false;
     if (d > 2.5 && !S.shots.sees(a, [x, Math.max(foot, a[1]), z])) return false; m.up = 1; [m.ex, m.ey, m.ez] = hook = [ex, h + .05, ez];
@@ -136,7 +138,7 @@ export function hop(us: Units, u: Person, to: V3): boolean {
     const high = rise >= -.6 ? highGrip(us, a, to[0], to[2], CABLE.reach) : null;
     const free = rise < -.6 ? over(us, u) : roomy(us, u);
     if (high && plan(a, c, high, { fast: 9, free })) hook = high;
-    else if (plan(a, c, flat, { free })) hook = flat;
+    else if (d <= CABLE.hop && plan(a, c, flat, { free })) hook = flat;
     if (hook) [m.gx, m.gy, m.gz] = c;
     else if (rise < -.6) { // over the edge he stands on
       let k = 0; while (k < d && Math.abs(S.floor(...at(k + .1), feet + .3) - feet) < .35) k += .1; const [ex, ez] = at(k); const walks = k > BRINK, e: V3 = walks ? [ex - X * BRINK * .75, a[1], ez - Z * BRINK * .75] : a; if (walks && !roomy(us, u)([a, e])) return false; // he may have to walk to it first
@@ -146,6 +148,10 @@ export function hop(us: Units, u: Person, to: V3): boolean {
   if (!hook) return false;
   // A descent may end on the first safe patch below the wall, short of the order.
   m.trip = m.up === 1 ? Math.hypot(d, rise) : Math.hypot(+m.gx! - a[0], +m.gy! - a[1], +m.gz! - a[2]);
+  if (!canPull(us, u, Number(m.trip))) {
+    if (m.hopx == null) return false;
+    us.note(u, 'return', 'Building steam for the descent'); return true;
+  }
   [m.hx, m.hy, m.hz] = hook; aim(us, u, hook, rise > .9 ? 'Hooking the cables up there' : 'Hooking the cables'); return true;
 }
 function aim(us: Units, u: Person, at: V3, why: string) {
@@ -191,7 +197,11 @@ export function vanguard(us: Units, u: Person): boolean {
     if (k === Math.round(REELS.aim * HIT)) S.emit('cable', u.id, `${label(u.id)} fired his steam cables`, hit, o ? { other: o.id } : {});
     if (k < REELS.aim) return true;
     if (off(us, u, o, at)) {
-      spendSteam(us, u, metres, o ? 'attack' : Number(m.up) > 0 ? 'climb' : Number(m.gy) < u.y - .6 ? 'drop' : 'travel');
+      const action = o ? 'attack' : Number(m.up) > 0 ? 'climb' : Number(m.gy) < u.y - .6 ? 'drop' : 'travel';
+      const dive = action === 'drop' && u.y - Number(m.gy) > 3;
+      spendSteam(us, u, metres, action, dive ? {
+        move: 'bank', side: u.i % 2 ? 1 : -1, linked: false, ticks: Number(m.take), release: Number(m.reel) + Number(m.late),
+      } : undefined);
       return true;
     }
     S.emit('unhook', u.id, '', us.at(u));
@@ -212,7 +222,13 @@ export function vanguard(us: Units, u: Person): boolean {
     if (!o && Number(m.up) > 0 && k >= 8 && tied(u) && Math.hypot(u.x - +m.fx!, u.z - +m.fz!) < .55 && us.feet(u) > S.floor(u.x, u.z, us.feet(u) + .3) + .12) {
       begin(us, u, 'wall'); return true;
     }
-    haul(us, u, k, undefined, { keep: true }); m.job = 'own'; face(u, u.x + u.vx, u.z + u.vz, .16); turned(u); u.pose = REEL.fly; u.poseT = Math.min(.99, k / Number(m.take)); if (k < 8 || u.y > S.floor(u.x, u.z, us.feet(u) + .3) + middle(u) + .03 && k < Number(m.take) + HZ) return true; begin(us, u, 'slide'); S.emit('skid', u.id, `${label(u.id)} came down`, [u.x, us.feet(u), u.z], { power: .1 }); return true;
+    haul(us, u, k, undefined, { keep: true }); m.job = 'own';
+    // His first push can be away from the wall. Keep looking at the hold.
+    if (!o && Number(m.up) > 0) face(u, +m.ex!, +m.ez!, .16);
+    else face(u, u.x + u.vx, u.z + u.vz, .16);
+    turned(u); u.pose = REEL.fly; u.poseT = Math.min(.99, k / Number(m.take));
+    if (k < 8 || (u.b.rb.linvel().y > .15 || u.y > S.floor(u.x, u.z, us.feet(u) + .3) + middle(u) + .03) && k < Number(m.take) + HZ) return true;
+    begin(us, u, 'slide'); S.emit('skid', u.id, `${label(u.id)} came down`, [u.x, us.feet(u), u.z], { power: .1 }); return true;
   }
   if (m.step === 'slide') { // his boots tear up the ground until he can leap at it
     m.job = 'own'; haul(us, u, 1e6, undefined, { keep: true }); u.pose = REEL.slide; u.poseT = Math.min(.5, k / REELS.alight); if (o && !there) { slides(us, u); return true; } if (o) face(u, o.x, o.z, .12); else face(u, +m.ex!, +m.ez!, .12); turned(u); const goes = skid(us, u); if (k >= 6 && (k % 3 === 0 || !goes) && off(us, u, o, null)) return true; if (k < (goes ? 70 : 40)) return true; slides(us, u); return true;
@@ -291,13 +307,14 @@ function off(us: Units, u: Person, o: Person | undefined, at: V3 | null): boolea
   }
   if (Number(m.up) > 0) {
     const d = Math.hypot(+m.fx! - a[0], +m.fz! - a[2]); if (d < 1.7) return go({ v: [u.vx, 1.6, u.vz], pull: 1, on: 0, take: 9, end: [0, 0, 0] }, 'wall'); if (!at && speed(u) > .4) return false; const X = (+m.fx! - a[0]) / d, Z = (+m.fz! - a[2]) / d;
-    // Try the upper face first. A longer approach still needs a low pull and a skid.
-    if (at && d < 6.5) {
-      const room = roomy(us, u);
-      for (const below of [.48, 1.1]) {
+    // Catch as high on the face as the line will allow. When the top is
+    // out of reach, aim partway up it before considering a skid at its foot.
+    if (at && d < 9.5) {
+      const room = roomy(us, u), rise = +m.ey! - a[1];
+      for (const below of [.48, 1.1, rise * .38, rise * .65]) {
         const c: V3 = [+m.fx!, +m.ey! - below, +m.fz!];
         if (c[1] < a[1] + .3) break;
-        const f = plan(a, c, hook, { fast: 8.5, take: [26, 78], fine: true, free: room });
+        const f = plan(a, c, hook, { fast: 9, take: [26, 92], fine: true, free: room });
         if (f) { [m.gx, m.gz] = [c[0], c[2]]; return go(f, 'bound'); }
       }
     }
@@ -336,7 +353,7 @@ function idle(us: Units, u: Person): boolean {
       if (f) { m.at = f.id; m.side = f.type === 'dornak' ? sideOf(us, u, f) : null; m.latch = f.hp > WRECK.harm && manned(us, u, f) ? 'deck' : goes(us, u, f) ? 1 : null; aim(us, u, weakness(us, f), `Taking aim at ${us.name(f)}`); return true; }
       if (to) {
         const d = Math.hypot(u.x - to[0], u.z - to[2]);
-        if (d <= CABLE.hop && !canPull(us, u, Math.hypot(d, us.feet(u) - to[1]))) {
+        if (us.feet(u) - to[1] <= .6 && d <= CABLE.hop && !canPull(us, u, Math.hypot(d, us.feet(u) - to[1]))) {
           us.note(u, 'return', 'Building steam for the climb'); return true;
         }
         if (hop(us, u, to)) return true; if (m.hopx != null && nearer(us, u, to)) return true; m.retryCable = t + HZ; if (m.hopx != null && (m.tries = Number(m.tries ?? 0) + 1) > 4) { m.hopx = null; u.home = [u.x, us.feet(u), u.z]; S.emit('noway', u.id, 'The cables do not reach there', to); } }

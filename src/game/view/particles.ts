@@ -21,6 +21,7 @@ import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
 import { waterline } from '../coast.ts';
 import { MOAT, inRect, isBuilding } from '../../sim/model.ts';
+import { spinPhase } from './vanguardRig.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { FUSE } from '../../sim/fuse.ts';
 import { FUSE_TIP, LAID } from './kegs.ts';
@@ -407,11 +408,43 @@ export class Particles {
     for (let i = 0; i < n; i++) { const late = s - .012 * i; if (late < 0) continue; const w = yaw + (swat ? .9 - 1.9 * i / n : (hash(at, i) - .5) * 5), d = (swat ? 1.9 : .8) + .5 * hash(at, i + 20) + .9 * (1 - Math.exp(-3 * late)); this.dust([q[0] + Math.sin(w) * d, y, q[2] + Math.cos(w) * d], late, at + i, 1, cDUST, .5, .7, .55, .5, 1.1); }
     if (swat) this.chips([q[0] + Math.sin(yaw) * 2, y + .1, q[2] + Math.cos(yaw) * 2], s, at, this.reduced ? 3 : 14, cDUST, 3.5, .05);
   }
-  /** White steam from the engine on a vanguard's back: a burst as he fires, a trail as he swings, and what is left in the pipes as he lands. It stays where it came out. */
+  /** Reconstruct the wake from earlier poses. The two exhausts spiral with
+   * the gear, then thin out when he releases the line and coasts. */
   private steams(r: Recording, b: BodyMeta, tick: number) {
-    const q = this.buf, every = this.reduced ? 6 : 2; for (let at = Math.ceil(Math.max(b.born, tick - 66) / every) * every; at <= tick && at < b.died; at += every) {
-      if (!pose(r, b.slot, at, frameAt(r, at), q)) continue; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, blows = code === REEL.aim ? p > .5 ? 1 : 0 : code === REEL.fly ? 1 - .5 * p : code === REEL.flip ? p < .35 ? 1 : .25 : code === REEL.alight || code === REEL.slide ? p < .5 ? .5 : 0 : 0; if (code === REEL.aim && p > .99 || hash(at, b.slot) > blows) continue;
-      const f = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), side = at / every % 2 ? .16 : -.16; this.dust([q[0] - Math.sin(f) * .34 + Math.cos(f) * side, q[1] + .12, q[2] - Math.cos(f) * .34 - Math.sin(f) * side], (tick - at) / HZ, at * 3 + b.slot, 2, cSTEAM, .3, .3, .5, .5, 1.05);
+    const q = this.buf, every = this.reduced ? 4 : 1, pulls = indexOf(r).pulls.get(b.id);
+    let i = pulls ? since(pulls, Math.floor(tick) + 1) - 1 : -1;
+    let lastX = 0, lastY = 0, lastZ = 0, newer = false;
+    for (let at = Math.floor(tick / every) * every; at >= Math.max(b.born, tick - 48); at -= every) {
+      if (at >= b.died || !pose(r, b.slot, at, frameAt(r, at), q)) continue;
+      const dx = lastX - q[0], dy = lastY - q[1], dz = lastZ - q[2], len = newer ? Math.hypot(dx, dy, dz) : 0;
+      newer = true; lastX = q[0]; lastY = q[1]; lastZ = q[2];
+      const code = Math.floor(q[8] + 1e-3), p = q[8] - code, age = (tick - at) / HZ, key = at * 3 + b.slot;
+      const jet = code === REEL.fly || code === REEL.flip;
+      const puff = code === REEL.aim && p > .55 && p < .9 || (code === REEL.alight || code === REEL.slide) && p < .3;
+      if (!jet && !puff) continue;
+      const f = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4]));
+      const sin = Math.sin(f), cos = Math.cos(f);
+      if (puff) {
+        if (at % 4 === 0) this.dust([q[0] - sin * .27, q[1] + .1, q[2] - cos * .27], age, key, 2, cSTEAM, .26, .26, .43, .63, .7);
+        continue;
+      }
+      if (age > .52 || len < .008) continue;
+      while (pulls && i >= 0 && pulls[i].tick > at) i--;
+      const e = pulls?.[i], a = e?.steam?.swing, k = e ? at - e.tick : 0;
+      const arc = code === REEL.fly && a && k <= a.ticks ? a : undefined;
+      const roll = arc?.move === 'roll' ? -arc.side * 2 * Math.PI * spinPhase(k / arc.ticks, arc.linked) : 0;
+      const power = arc ? 1 - .83 * Math.min(1, Math.max(0, (k - arc.release) / 8)) : 1 - .75 * p;
+      const fade = (1 - age / .52) ** 2 * power;
+      const x = dx / len, y = dy / len, z = dz / len;
+      const drag = .28 + .58 * (1 - Math.exp(-age * 6)), width = .06 + age * .48;
+      for (let side = -1; side <= 1; side += 2) {
+        const h = hash(key, 3 + side), off = side * (.235 + age * .28), spread = off * Math.cos(roll);
+        const px = q[0] - x * drag + cos * spread + (h - .5) * age * .55;
+        const py = q[1] - y * drag + off * Math.sin(roll) + age * (.6 + h * .45);
+        const pz = q[2] - z * drag - sin * spread + (h - .5) * age * .55;
+        this.put(PUFF, px, Math.max(.06, py), pz, width * (.86 + .32 * h), cSTEAM[0],
+          fade * (.74 - .28 * age), 0, 0, h, x, y, z, .095 * every);
+      }
     }
   }
   /** The grappler comes down off the wall: a puff from under her boots as they strike. */

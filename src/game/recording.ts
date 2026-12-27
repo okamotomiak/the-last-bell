@@ -271,6 +271,8 @@ export class Index {
   /** The same key → where it parted */
   breaks = new Map<string, V3>();
   ties = new Map<string, SimEvent[]>();
+  /** One entry per successful winch launch. */
+  pulls = new Map<string, SimEvent[]>();
   devices = new Map<string,SimEvent[]>();
   mechanismAt(b:BodyMeta,tick:number){
     return this.devices.get(b.id)?.findLast(e=>e.tick>=b.born&&e.tick<=tick&&e.mechanism);
@@ -478,6 +480,7 @@ export class Index {
       if (e.type === 'chop' && r.bodies[this.slot.get(e.other ?? '') ?? -1]?.kind === 'log') { const l = this.hewn.get(e.id); if (l) l.push(e); else this.hewn.set(e.id, [e]); }
       if (e.type === 'chop' && e.id.startsWith('siegeGiant')) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
       if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
+      if (e.steam) { const l = this.pulls.get(e.id); if (l) l.push(e); else this.pulls.set(e.id, [e]); }
       if (e.hole) this.mines.push(e);
       if (e.type === 'boot' && e.inferred) { const l = this.boots.get(e.id); if (l) l.push(e); else this.boots.set(e.id, [e]); }
       if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash', 1); }

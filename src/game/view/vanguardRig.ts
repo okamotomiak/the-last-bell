@@ -2,6 +2,7 @@
 // so a jump in the replay shows the same as playing up to there. Both axes land when the battle says: at 55% of a blow, on the ground and in the air.
 import * as T from 'three';
 import { ANIM, HZ, QS, STRIDE } from '../../sim/tune.ts';
+import type { SteamUse, Swing } from '../../sim/steam.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { frameAt, indexOf, since, type Recording } from '../recording.ts';
 import { Clips, type Name } from './clips.ts';
@@ -9,12 +10,15 @@ import type { State } from './mountRig.ts';
 
 const { min, max, acos, floor } = Math, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), v = new T.Vector3();
-const bank = new T.Quaternion(), lean = new T.Euler();
+const Z = new T.Vector3(0, 0, 1), aim = new T.Vector3(), bank = new T.Quaternion(), turn = new T.Quaternion(), lean = new T.Euler();
+const TAU = 2 * Math.PI;
+/** Same phase on the shoulders and on the twin exhaust trails. */
+export const spinPhase = (p: number, linked: boolean) => seg(p, linked ? .015 : .085, .56);
 /** One thing he does: its code, how far along it is, seconds since it began, and which swing of the axes it is. */
 export type Move = { code: number; p: number; since: number; turn: number };
 /** What he does, what he did just before, how much of the new shows, and seconds since he was hurt and since he brought down something huge. */
-export type Does = { now: Move; was: Move; mix: number; hurt: number; proud: number };
-const move = (): Move => ({ code: 0, p: 0, since: 9, turn: 0 }), none = (): Does => ({ now: move(), was: move(), mix: 1, hurt: 9, proud: 9 });
+export type Does = { now: Move; was: Move; mix: number; hurt: number; proud: number; pull?: SteamUse; age: number };
+const move = (): Move => ({ code: 0, p: 0, since: 9, turn: 0 }), none = (): Does => ({ now: move(), was: move(), mix: 1, hurt: 9, proud: 9, pull: undefined, age: 0 });
 /** Seconds one move takes to become the next. */
 const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06, [REEL.slide]: .06, [REEL.latch]: .16, [REEL.cling]: .03, [REEL.rail]: .1, [REEL.brace]: .14 };
 const BIG = /^(troll|siegeGiant|golem|dornak)/;
@@ -28,7 +32,10 @@ export function doing(r: Recording, slot: number, tick: number, out: Does): Does
   const k = first(now); tell(out.now, now, k, tick);
   if (now + 1 < r.frames.length && code(now + 1) === out.now.code && at(now + 1) > at(now)) out.now.p += (at(now + 1) - at(now)) * (tick - r.frames[now].tick) / max(1, r.frames[now + 1].tick - r.frames[now].tick);
   if (k > 0 && r.frames[k - 1].tick >= born) { tell(out.was, k - 1, first(k - 1), tick); out.mix = seg(out.now.since, 0, FADE[out.now.code] ?? .16); } else out.mix = 1;
-  out.hurt = out.proud = 9; if (b) for (let i = since(r.events, tick); i-- > 0 && r.events[i].tick > tick - 3 * HZ;) { const e = r.events[i], s = (tick - e.tick) / HZ; if (e.type === 'hurt' && e.id === b.id) out.hurt = min(out.hurt, s); else if (e.type === 'down' && e.other === b.id && BIG.test(e.id)) out.proud = min(out.proud, s); }
+  const e = b && indexOf(r).pulls.get(b.id)?.findLast(e => e.tick <= tick);
+  out.pull = e?.steam; out.age = e ? tick - e.tick : 0;
+  out.hurt = out.proud = 9; if (b) for (let i = since(r.events, Math.floor(tick) + 1); i-- > 0 && r.events[i].tick > tick - 3 * HZ;) { const e = r.events[i], s = (tick - e.tick) / HZ;
+    if (e.type === 'hurt' && e.id === b.id) out.hurt = min(out.hurt, s); else if (e.type === 'down' && e.other === b.id && BIG.test(e.id)) out.proud = min(out.proud, s); }
   return out;
 }
 /** How far a body has tipped over, in radians. */
@@ -42,6 +49,7 @@ export function faced(r: Recording, slot: number, tick: number, yaw: number): nu
 export const dwarfStride = (v: number) => 1.02 + .3 * seg(v, .8, 1.8) + .45 * seg(v, 1.8, 2.9);
 
 export class VanguardRig extends Clips {
+  protected carrying = false;
   readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** he is on a beast that carries him along, so that its pace is not his */ borne = false;
   sees(r: Recording | null | undefined, slot: number, tick: number) { if (r) doing(r, slot, tick, this.does); else Object.assign(this.does, none()); }
   /** One move at weight w. Walking, standing and falling are left to the last. */
@@ -67,6 +75,76 @@ export class VanguardRig extends Clips {
       default: return false;
     }
   }
+  /** Redirect one bone and its descendants, keeping the length and twist of the clip. */
+  private point(from: string, to: string, x: number, y: number, z: number, w: number) {
+    if (w < .001) return;
+    const i = this.id[from];
+    v.subVectors(this.rest[this.id[to]], this.rest[i]).normalize().applyQuaternion(this.q[i]);
+    turn.setFromUnitVectors(v, aim.set(x, y, z).normalize());
+    this.sway(from, bank.identity().slerp(turn, w));
+  }
+
+  /** First fold round the belt, then open into a long glide. The rotation
+   * finishes in time to catch the next line without having to break the pose. */
+  private aerobatics(s: State, arc: Swing, w: number) {
+    const { side, linked, ticks, move } = arc;
+    const p = this.does.age / ticks, entry = linked ? 1 : seg(p, 0, .2);
+    const stretch = w * entry * (1 - seg(p, .71, .97));
+    if (stretch <= 0) return;
+    const fraction = spinPhase(p, linked), round = Math.sin(fraction * Math.PI);
+    const tuck = move === 'tuck' ? round : 0, cork = move === 'roll' ? round : 0;
+    const fold = tuck * (this.carrying ? .64 : 1);
+    const lead = side * Math.sin(p * Math.PI);
+    // One knee leads the pitch. The trailing foot catches up as he opens.
+    for (const k of [1, -1]) {
+      const j = k === 1 ? 'L' : 'R';
+      const lift = .16 + k * lead * .27 + .16 * cork;
+      this.point('thigh' + j, 'shin' + j, k * (.18 + fold * .23), -1 + fold * 1.55, lift + fold * .96, stretch);
+      this.point('shin' + j, 'foot' + j, k * .1, -1 + fold * .52, lift - .47 - fold * 1.1, stretch);
+      this.swing('foot' + j, X, (.34 - .6 * fold) * stretch);
+      if (this.carrying) continue;
+      const leading = k * side, spread = 1 - .72 * fold - .56 * cork;
+      this.point('upper' + j, 'fore' + j, k * spread, -.35 + leading * .25 - .3 * cork, -.14 + .52 * fold, stretch);
+      this.point('fore' + j, 'hand' + j, k * (.82 - .94 * fold - .54 * cork), -.35 + leading * .52 - .45 * fold, .27 + .4 * fold, stretch);
+      this.swing('hand' + j, Y, k * (.3 + .48 * cork) * stretch);
+    }
+    this.swing('spine', X, (.34 * fold - .1) * stretch);
+    this.swing('chest', Y, side * (.36 * cork - .12 * tuck) * stretch);
+    this.swing('neck', X, (-.48 + .85 * tuck) * stretch);
+    this.swing('beard1', X, (.58 - .76 * fold) * stretch);
+    this.swing('tail1', X, (.64 + .18 * Math.sin(p * 12)) * stretch);
+    // Roll about the flight path, pitch about the hips. Look down the road
+    // while pitched forward, then bring both boots under him for the skid.
+    const inclination = clamp(Math.atan2(s.climb, max(2, Math.abs(s.v))), -.65, .75);
+    const pitch = (1.15 - .87 * tuck) * stretch + (move === 'tuck' ? fraction * TAU : 0);
+    // A short last line starts while he is still stretching out of the roll.
+    const tilt = side * (.16 + (move === 'bank' ? .46 * seg(p, 0, .21) : 0));
+    const roll = (move === 'roll' ? -side * fraction * TAU : 0) - (tilt + clamp(s.turn * .13, -.4, .4)) * stretch;
+    bank.setFromAxisAngle(X, -.68 * inclination * stretch)
+      .multiply(turn.setFromAxisAngle(Z, roll)).multiply(turn.setFromAxisAngle(X, pitch));
+    for (const q of this.q) q.premultiply(bank);
+  }
+
+  /** Alternating high steps under a vertical line. He folds his legs under
+   * the lip for the mantle, keeping the barrel in both hands when laden. */
+  private climb(s: State, w: number) {
+    const edge = this.does.now.code === REEL.latch, wave = Math.sin(this.does.age * TAU / 32);
+    const weight = w * (edge ? 1 : seg(s.climb, .5, 2.6) * (1 - seg(Math.abs(s.v), 1.8, 4.4)));
+    if (weight < .001) return;
+    for (const k of [1, -1]) {
+      const j = k === 1 ? 'L' : 'R', push = edge ? .7 + .28 * k : .5 + .5 * k * wave;
+      this.point('thigh' + j, 'shin' + j, k * .38, -1 + 1.32 * push, .45 + .58 * push, weight);
+      this.point('shin' + j, 'foot' + j, k * .05, -1, .45 - .74 * push, weight);
+      if (this.carrying) continue;
+      const reach = edge ? .8 - this.does.now.p * 2 : .45 - .6 * k * wave;
+      this.point('upper' + j, 'fore' + j, .27 * k, reach, .8, weight);
+      this.point('fore' + j, 'hand' + j, -.23 * k, reach + .24, .82, weight);
+    }
+    this.swing('spine', X, (edge ? .25 : -.2) * weight);
+    this.swing('chest', Y, (edge ? 0 : wave * .22) * weight);
+    this.swing('neck', X, (edge ? .16 : -.46) * weight);
+  }
+
   pose(s: State, _code: number, _p: number, time: number, seed: number, _middle: number) {
     this.clear(); const { does } = this, down = s.dead > 0 ? max(seg(this.tips, .1, 1.3), min(1, s.dead / 1.5)) : seg(this.tips, .1, 1.35), lies = down > 0 ? min(1, down * 3) : 0; let rest = 1 - lies;
     if (lies) this.add('Death', down, lies);
@@ -78,11 +156,22 @@ export class VanguardRig extends Clips {
     for (const q of this.q) q.normalize(); for (let i = 0; i < 3; i++) this.move[i] /= this.total || 1;
     // Bank into the turn around his belt, then bring his boots under him on descent.
     // Use the recorded velocity, so a vertical climb or a stationary hang stays upright.
-    if (does.now.code === REEL.fly && !this.borne) {
-      const weight = comes * seg(speed, 2, 6) * (1 - seg(does.now.p, .73, 1));
-      const pitch = .17 - clamp(s.climb * .065, -.12, .24);
-      bank.setFromEuler(lean.set(pitch * weight, 0, -clamp(s.turn * .14, -.38, .38) * weight));
-      for (const q of this.q) q.premultiply(bank);
+    if (!this.borne && does.now.code === REEL.fly) {
+      const arc = does.pull?.swing;
+      if (arc && does.age <= arc.ticks) this.aerobatics(s, arc, comes);
+      else {
+        const climbing = does.pull?.action === 'climb';
+        if (climbing) this.climb(s, comes);
+        const weight = comes * seg(speed, 1.8, 5.5) * (1 - seg(does.now.p, .66, .99));
+        const pitch = (climbing ? .22 : .71) - clamp(s.climb * .1, -.26, .45);
+        this.swing('neck', X, -.36 * weight);
+        this.swing('thighR', X, .32 * weight);
+        this.swing('shinL', X, .27 * weight);
+        bank.setFromEuler(lean.set(pitch * weight, 0, -clamp(s.turn * .17, -.52, .52) * weight));
+        for (const q of this.q) q.premultiply(bank);
+      }
+    } else if (!this.borne && does.now.code === REEL.latch && does.pull?.action === 'climb') {
+      this.climb(s, comes);
     }
     // He looks where he turns, and round him while he stands.
     const calm = rest * (1 - goes); this.swing('neck', Y, clamp(s.turn * .1, -.35, .35) * (1 - lies) + calm * .22 * Math.sin(time * .7 + seed * 9) * Math.sin(time * .31 + seed * 4)); this.swing('head', X, calm * .05 * Math.sin(time * 1.1 + seed * 7));

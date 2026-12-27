@@ -44,6 +44,12 @@ export function actSounds(r: Recording, a: number, b: number): Heard[] {
     const p = B[8] - code, q = m.born <= a && pose(r, m.slot, a, fa, A) && Math.floor(A[8] + 1e-3) === code && A[8] - code <= p ? A[8] - code : -1;
     for (const [at, name, vol, rate, shake = 0] of cues) if (at > q && at <= p) out.push({ name, vol, rate, shake, x: B[0], y: B[1], z: B[2] });
   }
-  for (let i = since(r.events, a - 71); i < r.events.length && r.events[i].tick <= b; i++) { const e = r.events[i]; if (e.type === 'spawn' && /from the dead/.test(e.observed)) for (const [late, name, vol, rate] of WAKES) if (e.tick + late > a && e.tick + late <= b) out.push({ name, vol, rate, shake: 0, x: e.pos[0], y: e.pos[1], z: e.pos[2] }); }
+  for (let i = since(r.events, a - 71); i < r.events.length && r.events[i].tick <= b; i++) { const e = r.events[i];
+    if (e.tick > a && (e.castTicks || e.steam?.swing?.linked)) {
+      // Recasting on the glide has no separate aiming clip.
+      const [x, y, z] = e.pos;
+      out.push({ name: e.castTicks ? 'hookshot' : 'hookbite', vol: .68, rate: 1.12, shake: 0, x, y, z });
+    }
+    if (e.type === 'spawn' && /from the dead/.test(e.observed)) for (const [late, name, vol, rate] of WAKES) if (e.tick + late > a && e.tick + late <= b) out.push({ name, vol, rate, shake: 0, x: e.pos[0], y: e.pos[1], z: e.pos[2] }); }
   return out;
 }

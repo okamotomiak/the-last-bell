@@ -40,7 +40,9 @@ const PULLS = [0, 9, 14, 19, WINCH.most], TAKES = [26, 32, 39, 47, 56, 66, 78, 9
 /** The easiest leap from `a` that ends at `c`, with the hooks at `hook` or without any. `legs` is how much of his usual jump he has, and `free` has the last word on the way. */
 export function plan(a: V3, to: V3, hook: V3 | null, o: { legs?: number; fast?: number; /** least and most ticks */ take?: readonly [number, number]; /** how fast he is going already */ run?: V3; /** more ways to pull */ fine?: boolean; /** and how fast what he is after goes */ goes?: V3; /** the cable breaks his fall, and does not start him off */ brake?: boolean; free: (way: V3[]) => boolean }): Flight | null {
   const legs = o.legs ?? 1, had = o.run ?? [0, 0, 0], go = o.goes ?? STILL, found: (Flight & { cost: number })[] = [], v: V3 = [0, 0, 0];
-  for (const n of TAKES) {
+  // A rappel from the tallest towers needs time for gravity to carry him
+  // out over the lip and for the reel to slow him again before touchdown.
+  for (const n of o.brake ? [...TAKES, 104, 116, 132, 148] : TAKES) {
     if (o.take && (n < o.take[0] || n > o.take[1])) continue; const T = n / HZ, c: V3 = [to[0] + go[0] * T, to[1], to[2] + go[2] * T];
     for (const pull of o.fine ? FINE.pulls : PULLS) { if (pull && !hook) break; for (const share of o.fine ? FINE.share : pull ? SHARE : [0]) {
       const on = Math.round(n * share), from = o.brake ? n - on : 0, h = hook ?? c; v[0] = (c[0] - a[0]) / T; v[1] = (c[1] - a[1]) / T + G * T / 2; v[2] = (c[2] - a[2]) / T; let miss = 9;

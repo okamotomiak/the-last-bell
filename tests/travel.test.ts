@@ -149,3 +149,21 @@ for (const kind of BOTH) test(`a ${kind} swings straight into a nearby tower cli
     assert.equal(u.hp, u.maxHp);
   } finally { g.free(); }
 });
+
+test('he catches the side of a high keep without skipping along its foot, then rappels to a distant order', () => {
+  const g = stage(null, [['vanguard', 0, 0]], {
+    march: true, yard: { x0: -12, x1: 12, z0: -10, z1: 36 },
+    terrain: [{ c: [0, 4, 7.5], h: [2.5, 4, 2] }],
+  });
+  try {
+    const u = g.us.home[0];
+    arrives(g, 0, 8, 6.5);
+    assert.ok(!g.log.some(e => e.type === 'skid'));
+    assert.equal(g.log.filter(e => e.steam?.action === 'climb').length, 1);
+    arrives(g, 0, 0, 29);
+    const drop = g.log.find(e => e.steam?.action === 'drop');
+    assert.ok(drop?.steam && drop.steam.metres < 10, 'only the rappel is charged at the edge');
+    assert.ok(!g.log.some(e => e.type === 'noway' || e.type === 'fall'));
+    assert.equal(u.hp, u.maxHp);
+  } finally { g.free(); }
+});

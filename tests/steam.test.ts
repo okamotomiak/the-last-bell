@@ -2,6 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stage } from './reinforce.lab.ts';
+import { battle, drawn } from './wings.lab.ts';
+import { D, yard } from './people.lab.ts';
+import { hooks } from '../src/game/view/cables.ts';
+import { Vector3 } from 'three';
 import { BOILER, canPull, spendSteam, steamAt, steamCost, steamLeft } from '../src/sim/steam.ts';
 import { G, hookOf, WINCH } from '../src/sim/flight.ts';
 import { HZ } from '../src/sim/tune.ts';
@@ -139,4 +143,44 @@ test('Stop during an airborne cast keeps the paid landing and cancels the next p
     assert.equal(g.log.filter(e => e.type === 'unhook').length, 2);
     assert.ok(Math.abs(u.z - goal) < 1 && g.us.feet(u) < .05 && u.hp === u.maxHp, g.told());
   } finally { g.free(); }
+});
+
+test('the shipped rig flips feet over head, then rolls around its direction of flight, including on rewind', async () => {
+  const bp = D('timber', []), id = 'vanguard-1';
+  bp.units = [{ id, kind: 'vanguard', x: 0, y: 0, z: 0, yaw: 0 }];
+  const r = battle(bp, yard([], street), 350, {}, s => {
+    if (s.tick === 100) s.command({ type: 'move', ids: [id], x: 0, y: 0, z: 32 });
+  });
+  const [launch, catchLine, bank] = r.events.filter(e => e.steam);
+  assert.ok(launch.steam?.swing && catchLine.steam?.swing?.linked);
+  const d = await drawn(r, id), pose = (at: number) => {
+    d.draw(at);
+    const head = d.joint('head').sub(d.joint('pelvis')).normalize();
+    const shoulders = d.joint('upperL').sub(d.joint('upperR')).normalize();
+    return { head, shoulders, foot: d.joint('footL'), arm: d.joint('handL') };
+  };
+  const upside = launch.tick + launch.steam.swing.ticks * .3;
+  const flipped = pose(upside);
+  assert.ok(flipped.head.y < -.8 && flipped.foot.y > d.joint('head').y);
+  const spin = (p: number) => pose(catchLine.tick + catchLine.steam!.swing!.ticks * p);
+  const roll = Array.from({ length: 33 }, (_, i) => spin(.04 + .5 * i / 32));
+  let turn = 0;
+  for (let i = 1; i < roll.length; i++) {
+    const a = roll[i - 1].shoulders, b = roll[i].shoulders;
+    turn += Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
+  }
+  assert.ok(Math.abs(turn) > 1.8 * Math.PI, 'the shoulder line makes a full roll');
+  assert.ok(roll.every(s => s.head.z > .85), 'he stays pitched forward throughout the roll');
+  assert.ok(pose(bank.tick - .01).shoulders.angleTo(pose(bank.tick).shoulders) < .18, 'the bank eases in at the catch');
+  const cast = r.events.find(e => e.castTicks)!;
+  const left = new Vector3(), right = new Vector3();
+  assert.ok(hooks(r, id, cast.tick + 1, left, right));
+  const start = left.y;
+  assert.ok(hooks(r, id, cast.tick + cast.castTicks!, left, right) && left.y > start + 2);
+  for (let t = launch.tick; t <= 310; t += 3) {
+    d.draw(t); let low = Infinity;
+    d.skin(p => { low = Math.min(p.y, low); }, 9);
+    assert.ok(low > -.11, 'a boot or an axe clips the street at tick ' + t);
+  }
+  assert.deepEqual(pose(upside), flipped);
 });
