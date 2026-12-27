@@ -661,7 +661,7 @@ unit('crossbow', [['Reach', '24 m, farther from up high'], ['Reloads in', sec(RE
 });
 unit('knight', [], {
   what: 'Plate armour, a long sword and years of practice.',
-  how: ['A knight takes far more hits than a guard and strikes harder. One can hold a gap that would need three guards.', 'Like a guard they can sally out, push ladders off the wall and work an engine.'],
+  how: ['A knight takes far more hits than a guard and strikes harder. One can hold a gap that would need three guards.', 'When an enemy parries the sword at close range, the knight can follow with a kick that knocks them down.', 'Like a guard they can sally out, push ladders off the wall and work an engine.'],
   steps: ['In Survival, hold wave 5. In The Long Siege, research Padded coats and then Knights.', 'Stand them in the gap you could not close.', 'Keep a healer within reach, since a new knight is very dear.'],
   good: ['The last gap before the bell', 'Meeting axemen at the foot of the wall'], bad: ['Boulders, which do not care about armour', 'Being surrounded far from help'], also: ['guard', 'healer', 'captain'],
   know: { text: 'William Marshal made his name in tournaments, where a beaten knight had to buy himself free. As an old man he reckoned he had beaten about 500 knights. He went on to govern England for a boy king.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/Sir_William_Marshal/' },
@@ -721,7 +721,7 @@ raider('zombear', [['Army', 'Zombie horde'], ['Climbs', 'Any wall'], ['Swims', '
 });
 raider('orc', [['Army', 'Fantasy']], {
   what: 'A quick fighter with tusks and an axe. Human soldiers follow close behind.',
-  how: ['Orcs join the footmen in the second Fantasy wave. If they find a way in, they take it.', 'Close every path and they turn their axes on your timber.'],
+  how: ['Orcs join the footmen in the second Fantasy wave. If they find a way in, they take it.', 'An orc can kick a soldier off a wall. A shield braced toward the orc can stop the kick.', 'Close every path and they turn their axes on your timber.'],
   steps: ['Look for the crest on the helmet.', 'Watch the axe bite into the post.', 'Once a gap opens, the whole band can use it.'],
   good: ['A single row of posts', 'An isolated guard'],
   bad: ['Slow the front rank with caltrops', 'Cover the gap with archers'], also: ['footman', 'troll', 'caltrops'],

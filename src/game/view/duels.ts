@@ -129,10 +129,13 @@ export class Duels {
     const felt = !!pass && e.result === 'hit', gone = !!src && !alive(src, tick), from = gone ? e.tick : tick;
     if (!src || !dst || gone && !(felt && alive(src, e.tick)) || !alive(dst, tick)) return;
     if (!pose(r, e.from, from, gone ? frameAt(r, from) : fi, a) || !pose(r, to, tick, fi, b)) return;
-    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, ended = !pass && e.result === 'hit' && (a[8] < 1 || age < 3) && pose(r, e.from, e.tick + 2, frameAt(r, e.tick + 2), past) && past[8] < 1.4, p = ended ? .55 + age * .55 / clamp(e.tick - (this.began.get(e.from)?.tick ?? 0), 20, 40) : a[8] - (giant ? ANIM.sweep : ANIM.strike);
+    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep;
+    // A kick can end the fight several frames before the foot comes back down.
+    const ended = !pass && e.result === 'hit' && (e.kick || (a[8] < 1 || age < 3) && pose(r, e.from, e.tick + 2, frameAt(r, e.tick + 2), past) && past[8] < 1.4);
+    const p = ended ? .55 + age * .55 / clamp(e.tick - (this.began.get(e.from)?.tick ?? 0), 20, 40) : a[8] - (giant ? ANIM.sweep : ANIM.strike);
     if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) return;
-    // Whoever the club sent flying is out of it: it was swung at where they stood.
-    if (giant && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
+    // A club or a kick follows through where the other stood before being sent flying.
+    if ((giant || e.kick) && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
     const dx = b[0] - a[0], dz = b[2] - a[2], far = Math.hypot(dx, dz), gap = felt ? Math.min(far, 1.85) : far;
     const bear = src.type === 'zombear'; // it reaches as far as it is long
     if (gap < .15 || gap > (giant ? 3 : bear ? 2.4 : 1.85) || !felt && Math.min(Math.abs(b[1] - a[1]), DWARF.has(foeOf(src)) || DWARF.has(foeOf(dst)) ? Math.abs(soles(dst, b) - soles(src, a)) : 9) > 1.1) return;

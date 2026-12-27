@@ -116,6 +116,8 @@ export interface Exchange {
   /** One beat of such a fight: the row of the long one it comes in at, and how the ground of that lies. pos is where its origin is, `from` plays the first of the two. */ beat?: { at: number; yaw: number; /** `from` is the first (0) or the second (2) of two eagles against a wyvern, see skyDuel.ts */ pair?: 0 | 2; /** of a fight with a warg */ warg?: true; /** and it is a dog that fights it, no bear */ dog?: true; /** one of a pack of dogs round a beast, see packFight.ts: which place in it `from` has. `to` is the beast */ pack?: number; /** and that is a troll or a siege giant */ hulk?: 'troll' | 'giant' };
   tick: number; from: number; to: number;
   bash: boolean;
+  /** Boot strike, on both the wind-up and the contact. */
+  kick?: boolean;
   result: 'windup' | 'hit' | 'block' | 'parry' | 'evade' | 'chop' | 'grapple';
   pos: V3;
 }

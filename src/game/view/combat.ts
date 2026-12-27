@@ -438,12 +438,37 @@ function footwork(w: Arms, p: number, half: number, struck: number, tall: number
   leg(true, behind, low, .3 + .5 * push - (w === ARMS.guard ? .24 * seg(p, .6, .76) * (1 - seg(p, .88, 1)) : 0)); leg(false, ahead, low, -.3 * seg(p, .16, .28) * (1 - seg(p, .42, .54)));
 }
 
+/** Shift onto the forward boot, draw the other knee up, then drive the heel
+ * through the opponent's waist. A braced shield stops the extension early. */
+function kick(type: string, p: number, half: number, blocked: boolean) {
+  const orc = type === 'orc', weight = seg(p, .03, .29) * (1 - seg(p, .72, .98));
+  const lift = seg(p, .13, .36) * (1 - seg(p, .71, .92));
+  const drive = seg(p, orc ? .31 : .36, .53) * (1 - seg(p, blocked ? .54 : .59, blocked ? .67 : .76));
+  F[OX] = mix(F[OX], -.07, weight);
+  F[OZ] = mix(F[OZ], -.025 + drive * clamp(half * 2 - .94, .1, orc ? .29 : .24), weight);
+  F[OW] = mix(F[OW], -.16 + .38 * drive, weight);
+  F[TY] = mix(F[TY], .15 - .42 * drive, weight);
+  F[TP] = mix(F[TP], (orc ? .19 : .06) - .32 * drive, weight);
+  F[HP] = mix(F[HP], -F[TP] * .65, weight);
+  F[TR] += .1 * weight;
+  toward(weight, -.29, 1.2, .21 - .09 * drive, -1.04, -.42, .2);
+
+  const lh = F[LH], lk = F[LK], la = F[LA], rh = F[RH], rk = F[RK], ra = F[RA];
+  leg(false, .18 - F[OZ], .105 - .06 * drive, 0);
+  F[LH] = mix(lh, F[LH], weight); F[LK] = mix(lk, F[LK], weight); F[LA] = mix(la, F[LA], weight);
+  // The orc stands lower and needs a steeper extension to reach the belt.
+  leg(true, .21 + (blocked ? .31 : orc ? .49 : .52) * drive, .54 + (orc ? .4 : .26) * drive, -.12 - 1.16 * drive);
+  F[RH] = mix(rh, F[RH], lift); F[RK] = mix(rk, F[RK], lift); F[RA] = mix(ra, F[RA], lift);
+  return weight;
+}
+
 /** Puts someone with an enemy in reach on guard, with whatever blow is in the air. p: how far their own swing has got. walk: 0 standing, 1 walking. */
 export function combat(type: string, sweep: boolean, p: number, d: Duel, k: number, seed: number, tick: number, walk: number) {
   const w = ARMS[type], ready = d.ready; if (!w || !(ready > 0) && !sweep) return;
   const t = tick / 60 * (.92 + .16 * seed) + seed * 40, half = Math.max(.3, d.gap * .5 / k), swing = sweep || !!d.swing;
   stance(type, w, t, half, SHIELDED.has(d.foe), d.short ?? 0); if (type === 'guard' && d.foe === 'golem') F[GS] += .15; /* at arm's length: seized and thrown, it swings round with him and does not whip over */ F0.set(F); gives = catches = 0;
-  if (d.swing && !sweep) strike(type, w, p, d, half, k);
+  const kicking = !sweep && d.swing?.kick;
+  if (d.swing && !sweep && !kicking) strike(type, w, p, d, half, k);
   if (d.incoming && !d.bite) ward(type, w, d, half, k, swing ? seg(p, .3, .5) * (1 - seg(p, .57, .7)) : 0, tick);
   if (d.hurt && !d.bite && !d.paw) if (type === 'guard') guardHit(F, d.felt!, d.hard! * (1 - .6 * (d.mobbed ?? 0)) /* they have hold of him */ * (swing ? 1 - .75 * seg(p, .4, .55) * (1 - seg(p, .7, .9)) : 1), SIDE[d.from! % 3]); else flinch(w, d);
   // The blow after it may be a killing one too. Only while the first is still drawn itself is there nothing to add.
@@ -458,14 +483,15 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
   const calm = sweep ? 0 : (d.swing ? 1 - seg(p, 0, .15) * (1 - seg(p, .74, 1)) : 1) * (d.incoming && !d.bite ? 1 - d.guard : 1);
   if (type !== 'troll' && type !== 'guard') { const a = t * 3.4; F[GP] -= .06 * (.6 + Math.sin(a)) * calm; F[GW] += .12 * Math.cos(a) * calm; F[OX] += .035 * Math.sin(a / 2) * calm; }
   // Off a shield or a blade the point comes round over the top and back between the two, instead of lying where it was stopped.
-  if (d.swing && type === 'knight' && (d.lands?.result === 'block' || d.lands?.result === 'parry')) { const over = Math.sin(PI * seg(p, .6, 1)); F[GP] -= .13 * over; F[GW] -= .4 * over; F[GY] += .06 * over; F[OX] += .05 * over; }
+  if (d.swing && !kicking && type === 'knight' && (d.lands?.result === 'block' || d.lands?.result === 'parry')) { const over = Math.sin(PI * seg(p, .6, 1)); F[GP] -= .13 * over; F[GW] -= .4 * over; F[GY] += .06 * over; F[OX] += .05 * over; }
   if (d.twist || d.flank) {
     const a = d.twist ?? 0, c = Math.cos(a), n = Math.sin(a), b = type === 'guard' ? Math.max(a, d.flank ?? 0) : d.flank ?? 0, /* never across the own spear */ cb = Math.cos(b), nb = Math.sin(b), x = F[GX], bx = F[BX];
     F[GX] = x * c + F[GZ] * n; F[GZ] = F[GZ] * c - x * n; F[GW] += a; F[TY] += a;
     F[BX] = bx * cb + F[BZ] * nb; F[BZ] = F[BZ] * cb - bx * nb; F[BW] += b;
   }
   const own = type === 'guard' ? 1 - (d.swing?.bash ? seg(p, 0, .12) * (1 - seg(p, .84, 1)) : 0) : 0; // his boots go by his clips, but for a shove with the board
-  if (own < 1) footwork(w, d.swing && !sweep ? p : 0, half, d.incoming && !d.bite ? d.reaction * (d.comes?.result === 'hit' ? 1 : .7) : 0, Math.max(runs, d.swing && d.cleave ? upright(p) : 0), t, calm);
+  if (own < 1) footwork(w, d.swing && !sweep && !kicking ? p : 0, half, d.incoming && !d.bite ? d.reaction * (d.comes?.result === 'hit' ? 1 : .7) : 0, Math.max(runs, d.swing && d.cleave ? upright(p) : 0), t, calm);
+  if (kicking) walk *= 1 - kick(type, p, half, d.lands?.result === 'block');
   if (own) guardBoots(F, own);
   settle(sweep ? 1 : ready, (sweep ? 1 : ready) * (1 - walk * (d.paw ? 1 - d.guard : 1)), true); // shoved back he skids on bent legs, he does not walk
   if (sweep) clubSweep(p, d, k, 1 - walk);
