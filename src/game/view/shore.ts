@@ -86,7 +86,14 @@ export function shoreField(rects: Rect[], coast?: Coast, ford?: Ford, rise?: Ris
   const toCore = nearest(core, w, h);
   for (let j = 0, i = 0; j < h; j++) for (let k = 0; k < w; k++, i++) {
     const X = x + k * cell, Z = z + j * cell; let cut = inside[i], round = Math.min(cut, cut >= R ? cut : R - Math.sqrt(toCore[i]) * cell);
-    if (ford) { const [mid, half] = course(ford, X); let own = half - Math.abs(Z - mid); for (const r of dug) own = Math.max(own, Math.min(X - r.x0, r.x1 - X, Z - r.z0, r.z1 - Z)); cut = Math.min(cut, own); round = Math.min(round, own); }
+    // Inside the yard the wet grid already joins the straight river and all
+    // adjoining cuts. Only the wider arms outside need trimming to the bends.
+    if (ford && (X < ford.yard.x0 || X > ford.yard.x1)) {
+      const [mid, half] = course(ford, X);
+      let own = half - Math.abs(Z - mid);
+      for (const r of dug) own = Math.max(own, Math.min(X - r.x0, r.x1 - X, Z - r.z0, r.z1 - Z));
+      cut = Math.min(cut, own); round = Math.min(round, own);
+    }
     if (toHill) { const own = toOpen![i] ? -Math.sqrt(toOpen![i]) * cell : Math.sqrt(toHill[i]) * cell; cut = Math.min(cut, own); round = Math.min(round, own + 0.12); } // steeper against rock
     // a coast is water as far as the grid goes, so nothing there counts as out of reach
     data[i * 2] = Math.max(coast ? LAND + 0.1 : LAND, cut);
