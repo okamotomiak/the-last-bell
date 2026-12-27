@@ -2,7 +2,7 @@
 // his way, comes down on his boots and runs on. It is the same flight as everywhere else, see flight.ts, so it takes him only where legs, weight and a taut cable do.
 // Up and down walls he goes the short way as well, where the stairs would be a long way round. See "Getting about" in DESIGN.md.
 import { label, type V3 } from './model.ts';
-import { canPull, spendSteam, SPIN_END } from './steam.ts';
+import { BURST_COST, canPull, spendSteam, SPIN_END } from './steam.ts';
 import { HZ } from './tune.ts';
 import { qo, yawQ } from './math.ts';
 import { grip, haul, launch, loose, roomy, skid, skids, speed, supported, tied } from './flight.ts';
@@ -68,7 +68,7 @@ function cast(us: Units, u: Person, to: V3, hook: V3, journey: Journey) {
 
 function affordable(us: Units, u: Person, arc: Arc, tactic: Tactic) {
   const saved = tactic.reserve(arc.stop);
-  return saved !== null && canPull(us, u, arc.metres, saved);
+  return saved !== null && canPull(us, u, arc.metres, saved + (arc.swing.burst ? BURST_COST : 0));
 }
 
 export function swingTo(us: Units, u: Person, to: V3, arc: Arc, tactic: Tactic) {

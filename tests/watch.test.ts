@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stage, TOWER } from './reinforce.lab.ts';
 import { HZ } from '../src/sim/tune.ts';
-import { steamCost, steamLeft } from '../src/sim/steam.ts';
-import { hookOf } from '../src/sim/flight.ts';
+import { BURST_COST, steamCost, steamLeft } from '../src/sim/steam.ts';
+import { G, hookOf, WINCH } from '../src/sim/flight.ts';
 import { strikeDistance } from '../src/sim/vanguard.ts';
 import { retreatReserve } from '../src/sim/watch.ts';
 
@@ -189,6 +189,34 @@ test('a march while he lines up a flank takes precedence over the pole and the g
     g.s.command({ type: 'move', ids: [u.id], x: 7, y: 0, z: -5 });
     assert.ok(g.step(5 * HZ, () => Math.hypot(u.x - 7, u.z + 5) < .7), g.told());
     assert.ok(!g.log.some(e => e.type === 'cable' && e.other === o.id || e.steam?.action === 'attack'), g.told());
+  } finally { g.free(); }
+});
+
+test('taking over an automatic flank in midair can burst around a side tree to the new order', () => {
+  const g = stage(field(), [['vanguard', 4, -1]], {
+    ...ground, yard: { x0: -14, x1: 17, z0: -10, z1: 16 },
+    terrain: [{ c: [8, 3, 1], h: [.2, 3, .2], as: 'tree' }],
+  });
+  try {
+    const u = g.us.home[0];
+    g.us.recruit('siegeGiant', 0, 2).yaw = Math.PI;
+    assert.ok(g.step(4 * HZ, () => u.mem.step === 'glide' && g.us.feet(u) > 1.85), g.told());
+    g.s.command({ type: 'move', ids: [u.id], x: 14, y: 0, z: 7 });
+    let last = u.b.rb.linvel(), peak = 0;
+    assert.ok(g.step(4 * HZ, () => {
+      if (u.mem.step !== 'glide') return true;
+      const v = u.b.rb.linvel();
+      peak = Math.max(peak, Math.hypot((v.x - last.x) * HZ, (v.y - last.y) * HZ + G, (v.z - last.z) * HZ));
+      last = v;
+    }), g.told());
+    assert.ok(Math.abs(peak - WINCH.burst) < .1);
+    const pulls = g.log.filter(e => e.steam).map(e => e.steam!);
+    assert.equal(pulls.length, 2);
+    assert.ok(!pulls[0].swing?.burst && pulls[1].swing?.linked && pulls[1].swing.burst);
+    assert.equal(pulls[1].cost, steamCost(pulls[1].metres) + BURST_COST);
+    assert.equal(pulls[1].remaining, pulls[0].remaining - pulls[1].cost);
+    assert.ok(g.step(5 * HZ, () => Math.hypot(u.x - 14, u.z - 7) < .75), g.told());
+    assert.equal(u.hp, u.maxHp);
   } finally { g.free(); }
 });
 
