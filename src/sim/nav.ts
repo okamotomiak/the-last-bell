@@ -28,6 +28,8 @@ export interface Solid {
   rail?: 'runner' | 'foot';
   /** Stone, or something that lies about: see SCALE. */
   low?: boolean;
+  /** One tread of a flight of stone stairs. */
+  step?: boolean;
   /** A roof: nobody walks on it, only under it. */
   roof?: boolean; /** a board that lies flat, part of a floor */ laid?: boolean }
 
@@ -79,9 +81,9 @@ export class Nav {
   /** 1 where the top is stone or rubble that people get over by hand. */ low: Uint8Array;
   links: NavLink[] = [];
   /** 1 on ground a wary raid refuses to walk onto, open or not. Defenders and giants take no notice. */ shun: Uint8Array | null = null;
-  /** For each size, 1 where the rock along the sides and the back of the yard leaves no room to stand. Men and bears squeeze by. And 1 on every cell with a moat or a river in it or beside it. */ private bank: Uint8Array[]; private shore: Uint8Array;
+  /** For each size, 1 where the rock along the sides and the back of the yard leaves no room to stand. Men and bears squeeze by. And 1 on every cell with a moat or a river in it or beside it. */ private bank: Uint8Array[]; private shore: Uint8Array; /** 1 on the treads of stone stairs. */ private steep: Uint8Array;
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
-  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean; roof?: boolean }[][]; private fixedSolids: Solid[] = [];
+  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean; roof?: boolean; step?: boolean }[][]; private fixedSolids: Solid[] = [];
   constructor(yard: Rect, moats: Rect[] = [], depth = 1.5) {
     this.yard = yard;
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
@@ -90,7 +92,7 @@ export class Nav {
     this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f2(); this.top = i2(-1); this.low = new Uint8Array(n * LEVELS); this.queue = i2();
     this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * LEVELS).fill(1, n));
     this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
-    this.spans = Array.from({ length: n }, () => []); this.shore = new Uint8Array(n);
+    this.spans = Array.from({ length: n }, () => []); this.shore = new Uint8Array(n); this.steep = new Uint8Array(n);
     this.bank = RADII.map((r, k) => Uint8Array.from({ length: n }, (_, c) => +(k > 1 && Math.min(this.x(c) - yard.x0, yard.x1 - this.x(c), this.z(c) - yard.z0) < r - .02)));
     this.wet(moats, depth);
   }
@@ -184,19 +186,19 @@ export class Nav {
         // Keep the track out of the floor height. Infantry negotiate runners
         // in the movement controller. Posts and the actual cart stay solid.
         if (!r && s.rail) return;
-        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail, low: s.low, roof: s.roof }));
+        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail, low: s.low, roof: s.roof, step: s.step }));
       });
     };
     fill(0); this.closeSeams(all, ids); let floors = this.tall ? 2 : 1, changed = false;
     for (let c = 0; c < this.n; c++) {
-      let h = this.base[c], who = -1, low = 0;
+      let h = this.base[c], who = -1, low = 0, step = 0;
       const sp = this.spans[c];
       if (sp.length > 1) sp.sort((a, b) => a.lo - b.lo);
       for (const s of sp) {
         if (s.lo > h + HEADROOM) break;
-        if (s.hi > h) { h = s.hi; who = s.id; low = +!!s.low; }
+        if (s.hi > h) { h = s.hi; who = s.id; low = +!!s.low; step = +!!s.step; }
       }
-      this.height[c] = h; this.top[c] = who; this.low[c] = low;
+      this.steep[c] = step; this.height[c] = h; this.top[c] = who; this.low[c] = low;
       if (!this.tall) continue;
       for (let l = 1, under = h; l < LEVELS; l++) {
         let up = NONE, on = -1; low = 0; const a = c + l * this.n;
@@ -215,10 +217,20 @@ export class Nav {
         let b = h < DEEP || this.bank[k][c] || (k > 1 && h < STEP && this.brink(c)) ? 1 : 0,
           who = -1;
         if (this.top[c] >= 0 && this.stuff[this.top[c]] >= ENGINE) { b = 1; who = this.top[c]; } // nobody walks about on an engine or a building
+        const onStep = k === 3 && this.steep[c] > 0; let was = 0, low = 0;
         for (const s of this.spans[c]) {
           if ((s.rail === 'runner' && k < 2) || s.lo > h + room || s.hi < h + 0.05) continue;
+          // a golem is wider than a tread is deep: it always has the one after next against its shins, and that is no wall
+          if (k === 3 && (s.step || onStep) && s.hi <= h + 2 * STEP) continue;
           if (s.hi > h + (s.low && k < 2 && h <= this.base[c] + SCALE ? SCALE : STEP) || s.mv) {
             b = 1;
+            if (k === 3) {
+              // on top of a gate the arch is too low, but it is the gate that stands in a golem's way
+              const by = this.top[c] >= 0 && s.lo > Math.max(h + STEP, this.base[c] + room) ? this.top[c] : s.id, soft = +(this.stuff[by] === SOFT);
+              // stone before wood, and of either the lowest: a wall goes down at its foot, not at its battlements
+              if (who < 0 || soft < was || (soft === was && s.lo < low)) { who = by; was = soft; low = s.lo; }
+              continue;
+            }
             who = s.id;
             if (this.stuff[who] !== SOFT) break; // where wood and stone overlap, the stone is what matters
           }

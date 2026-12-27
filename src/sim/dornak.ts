@@ -237,6 +237,12 @@ function trample(us: Units, u: Person) {
   // those who march with it are the braver for it, as they are near a captain
   if (t % 30 === 0 && u.state !== 'retreat') for (const o of us.list) if (o !== u && o.side === u.side && !o.b.gone && Math.hypot(o.x - u.x, o.z - u.z) < 5) o.mem.led = t;
 }
+/** What it has to hit to be rid of a piece: the piece itself, or, where that is over its head, whatever stands nearest beneath. */
+function foot(S: Units['sim'], b: Body, feet: number, way: V3[]): Body {
+  const low = (o: Body, p: V3) => { const q = nearest(S, o, p); return q[1] - feet < 2.6 ? Math.hypot(q[0] - p[0], q[2] - p[2]) : Infinity; };
+  if (!way.length || way.some(p => low(b, p) < Infinity)) return b;
+  let best = b, far = 3; for (const o of S.bodies) if (breakable(o)) for (const p of way) { const d = low(o, p); if (d < far) { far = d; best = o; } } return best;
+}
 /** Goes for whatever keeps it from a place, along the way a wrecker would choose. False when there is nothing it could break. */
 function press(us: Units, u: Person, x: number, z: number, r: number, gentle = false): boolean {
   const S = us.sim, t = S.tick, n = S.nav, m = u.mem, feet = us.feet(u), from: V3 = [u.x, feet + 1.1, u.z];
@@ -253,7 +259,8 @@ function press(us: Units, u: Person, x: number, z: number, r: number, gentle = f
   const begun = (b: Body) => { if (m.lx === undefined) return false; const p = b.rb.translation(); return Math.hypot(p.x - Number(m.lx), p.z - Number(m.lz)) < 1.7; };
   const memo = new Map<string, number>(), through = (id: string) => { let k = memo.get(id); if (k === undefined) { const b = S.body(id); memo.set(id, k = !b || !breakable(b) || (gentle && !b.shifted) ? Infinity : b.kind === 'engine' ? 8 : (2 + chopTime(b) * (b.kind === 'stone' || b.kind === 'wedge' ? 2 : 1)) * (begun(b) ? .25 : 1)); } return k; };
   // timber still settling and arrows on their way are little to it
-  const opt = { through, fear: .2 }, w = n.path(u.x, u.z, x, z, r, u.size, u.seed, opt), b = w.ok && w.breach.length ? S.body(w.breach[0]) : undefined; if (!b) return false;
+  const opt = { through, fear: .2 }, w = n.path(u.x, u.z, x, z, r, u.size, u.seed, opt), first = w.ok && w.breach.length ? S.body(w.breach[0]) : undefined; if (!first) return false;
+  const b = foot(S, first, feet, w.cells.filter(c => n.blocked[u.size][c]).slice(0, 12).map(c => [n.x(c), feet + 1.1, n.z(c)] as V3));
   const near = reach(b) ?? (m.piece === b.id && u.goal && us.arrived(u, .1) ? reach(b, REACH + .5) : null); if (near) { go(b, near); return true; }
   // it needs its own length to strike, so it stops well short
   let i = w.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > feet + .6) - 1; while (i > 0) { const c = nearest(S, b, [n.x(w.cells[i]), feet + 1.1, n.z(w.cells[i])]); if (Math.hypot(c[0] - n.x(w.cells[i]), c[2] - n.z(w.cells[i])) > REACH - .45) break; i--; }
