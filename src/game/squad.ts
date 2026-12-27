@@ -38,6 +38,6 @@ export const march = (p: V3, drill?: Partial<Drill>) => { const ids = squadOf(G(
 /** Those among the selected who still have their barrel of powder. */
 export const kegs = (g: Pick<Game, 'phase' | 'sid' | 'rec' | 'sel' | 'squad'>): string[] => { const r = g.rec; return r ? squadOf(g).filter(i => { const b = i.startsWith('demolitionist') && r.bodies.find(b => b?.id === i); return b && loadAt(r, b.slot, player.cursor).laden; }) : []; };
 /** Sends them to blow somebody or something up. */
-export const blowUp = (id: string) => { const g = G(), ids = kegs(g); if (!ids.length || !order({ type: 'blast', ids, id })) return false; answer('go', ids[0]); g.say(`${ids.length > 1 ? `${ids.length} barrels` : 'The barrel'} for ${label(id)}`); return true; };
+export const blowUp = (id: string) => { const g = G(), ids = kegs(g); if (!ids.length || !order({ type: 'blast', ids, id })) return false; answer('keg', ids[0]); g.say(`${ids.length > 1 ? `${ids.length} barrels` : 'The barrel'} for ${label(id)}`); return true; };
 // a soldier answers when picked, the whole group once when several are
 useGame.subscribe((s, p) => { if (s.sel === p.sel || !s.sel) return; const ids = squadOf(s); if (ids.includes(s.sel)) answer(ids.length > 1 ? 'ready' : 'yes', s.sel); });

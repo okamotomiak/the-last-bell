@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { CAPTAIN, RAIDER, SOLDIER, clearSpeech, cueOf, cueOfOrder, yellOf } from '../src/game/voice.ts';
+import { CAPTAIN, DWARF, RAIDER, SOLDIER, clearSpeech, cueOf, cueOfOrder, shoutOf, yellOf } from '../src/game/voice.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
 import { useGame } from '../src/game/store.ts';
 
@@ -58,7 +58,16 @@ test('shield bearers name whom they shelter', () => {
   assert.equal(yellOf({ testudo: 'marches' }, 'captain'), 'captain'); assert.equal(yellOf({ testudo: 'marches' }), 'march');
 });
 
+test('a dwarf shouts about his own fight, and the owner of a barrel when it comes back', () => {
+  const at = (type: SimEvent['type'], id: string, more: Partial<SimEvent> = {}): SimEvent => ({ ...ev(type), id, ...more }), log = [at('plant', 'demolitionist-1', { tick: 1 }), at('plant', 'demolitionist-2', { tick: 9 })];
+  assert.deepEqual(shoutOf(at('cable', 'vanguard-1', { other: 'troll-1' }), []), { cue: 'leap', by: 'vanguard-1' });
+  assert.equal(shoutOf(at('cable', 'vanguard-1'), []), null, 'a hop to another post is nothing to shout about');
+  assert.equal(shoutOf(at('unlatch', 'vanguard-1', { inferred: 'done' }), []), null); assert.equal(shoutOf(at('unlatch', 'vanguard-1', { inferred: 'thrown' }), [])?.cue, 'thrown');
+  assert.deepEqual(shoutOf(at('down', 'troll-3', { other: 'vanguard-2' }), []), { cue: 'kill', by: 'vanguard-2' }); assert.equal(shoutOf(at('down', 'footman-3', { other: 'vanguard-2' }), []), null);
+  assert.deepEqual(shoutOf(at('boot', 'troll-1', { tick: 5, inferred: 'kick' }), log), { cue: 'back', by: 'demolitionist-1' }); assert.equal(shoutOf(at('boot', 'troll-1', { tick: 5 }), log), null, 'he saw it coming already');
+});
+
 test('every line has both takes on disk', () => {
-  for (const [who, set] of [['c', CAPTAIN], ['r', RAIDER], ['s1', SOLDIER], ['s2', SOLDIER], ['s3', SOLDIER]] as const)
+  for (const [who, set] of [['c', CAPTAIN], ['r', RAIDER], ['s1', SOLDIER], ['s2', SOLDIER], ['s3', SOLDIER], ['d1', DWARF.vanguard], ['d2', DWARF.demolitionist]] as const)
     for (const [cue, lines] of Object.entries(set)) (lines as readonly string[]).forEach((_, i) => { for (const t of [1, 2]) assert.ok(existsSync(`public/voice/${who}-${cue}-${i + 1}-${t}.mp3`), `${who}-${cue}-${i + 1}-${t}`); });
 });

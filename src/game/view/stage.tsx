@@ -19,8 +19,9 @@ import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
 import { flow, clubAt, placeAt, POSE, alive, capLeader, flops, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, windAt, type Recording } from '../recording.ts';
-import { onward, ambience, play, preload, soundOf, strainSound } from '../sound.ts';
-import { heard, yell } from '../voice.ts';
+import { onward, ambience, play, preload, soundOf, strainSound, throat } from '../sound.ts';
+import { heard, shout, shoutOf, yell } from '../voice.ts';
+import { loadAt } from './demolitionRig.ts';
 import { camOf, advance, open4work, player, turnOver, useGame } from '../store.ts';
 import { hallOf, squadOf } from '../squad.ts';
 import { drillOf, footing } from '../bands.ts';
@@ -192,11 +193,17 @@ function groaning(e: Recording['events'][number], near: number, pan: number) {
   else if (e.type === 'slam' && e.power! > .7) { play('collapse', .6 * near, pan, 1.3); play('golem-slam', .8 * near, pan, .8); }
   else if (e.type === 'slam' && e.power! > .5) play('slam', .8 * near, pan, .7);
 }
+/** What a dwarf shouts about it, if he is still on his feet. */
+function dwarfCry(r: Recording, e: SimEvent, near: number, pan: number) {
+  const said = shoutOf(e, r.events), ix = indexOf(r), slot = said ? ix.slot.get(said.by) : undefined; if (!said || slot === undefined || ix.down.get(said.by)! <= e.tick) return;
+  if (said.cue === 'leap' && said.by.startsWith('demolitionist') && !loadAt(r, slot, e.tick).laden) return; // he shouts about the barrel
+  shout(said.cue, said.by, near, pan);
+}
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   strainSound(r,a,b);
   const quiet = () => useGame.getState().gore ? hush(r, b) : 1;
   if (indexOf(r).falls.some(t => t - LEAD > a && t - LEAD <= b)) play('creak', .95);
-  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = dies(e, body) ? undefined : soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0] === 'fall' && body && woman(body) ? 'thud' /* a man grunts in the other */ : k[0], k[1] * near * (k[0] === 'charge' ? quiet() : 1), V.x * 0.7, k[2]); if (e.type === 'part' && body?.type === 'golem') { play('golem-break', near, V.x * .7); play('crack', .7 * near, V.x * .7, .5); live.shake = Math.max(live.shake, .4 * near); } if (body?.type === 'dornak') groaning(e, near, V.x * .7); if (e.type === 'slam' && body?.type === 'reliefCavalry') { play('collapse', .6 * near, V.x * .7, 1.45); play('thud', .9 * near, V.x * .7, .62); } if (b - a < HZ) { heard(e, body); if (e.testudo) yell(e, r.bodies[indexOf(r).slot.get(e.other ?? '') ?? -1]?.type, near, V.x * .7); } if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); if (e.type === 'slam') live.shake = Math.max(live.shake, 0.65 * (e.power ?? 0) * near); }
+  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = dies(e, body) ? undefined : soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0] === 'fall' && body && woman(body) ? 'thud' /* a man grunts in the other */ : k[0], k[1] * near * (k[0] === 'charge' ? quiet() : 1), V.x * 0.7, k[2]); if (e.type === 'part' && body?.type === 'golem') { play('golem-break', near, V.x * .7); play('crack', .7 * near, V.x * .7, .5); live.shake = Math.max(live.shake, .4 * near); } if (body?.type === 'dornak') groaning(e, near, V.x * .7); if (e.type === 'hurt' && throat(body?.type)) play(`${throat(body?.type)!}-hurt`, .6 * near, V.x * .7); if (e.type === 'slam' && body?.type === 'reliefCavalry') { play('collapse', .6 * near, V.x * .7, 1.45); play('thud', .9 * near, V.x * .7, .62); } if (b - a < HZ) { heard(e, body); if (e.testudo) yell(e, r.bodies[indexOf(r).slot.get(e.other ?? '') ?? -1]?.type, near, V.x * .7); dwarfCry(r, e, near, V.x * .7); } if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); if (e.type === 'slam') live.shake = Math.max(live.shake, 0.65 * (e.power ?? 0) * near); }
   for (const c of deathSounds(r, a, b, useGame.getState().gore)) { V.set(...c.e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.vol > 1) live.shake = Math.max(live.shake, 0.6 * near); }
   for (const c of actSounds(r, a, b)) { V.set(c.x, c.y, c.z); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 45); if (!near) continue; V.project(cam); play(c.name, c.vol * near, V.x * .7, c.rate); if (c.shake) live.shake = Math.max(live.shake, c.shake * near); }
   if (useGame.getState().gore) for (const c of goreCues(r, a, b)) { V.set(...c.e.pos); const near = Math.max(0.12, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.name === 'slam') live.shake = Math.max(live.shake, 0.5 * c.vol * near); /* a blade that goes through is felt a little */ else if (c.name === 'sever' && c.vol > 0.8) live.shake = Math.max(live.shake, 0.32 * near); }
@@ -225,10 +232,11 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
     // stone fists on a man; the one that lies on its front has him between both, and the air goes with them as it throws him down again
     if (e.bash && type === 'golem') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 50); V.project(cam); if (e.tick > a) { play('thud', .8 * near, V.x * .7, .62); play('boulder', .5 * near, V.x * .7, 1.3); if (ARMOURED.has(r.bodies[e.to]?.type!)) play('mail', .8 * near, V.x * .7, .75); } if (e.tick + 20 > a && e.tick + 20 <= b && r.wounds?.some(w => w.off && w.id === r.bodies[e.from].id && w.part.startsWith('leg') && w.tick <= e.tick)) play('swing', .9 * near, V.x * .7, .8); }
     // breath goes out with the blow
-    if (e.result === 'windup' && e.tick + 20 > a && e.tick + 20 <= b && (type === 'orc' || type === 'troll' || ARMOURED.has(type!) || type === 'axeman')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 26); V.project(cam); play(type === 'orc' || type === 'troll' ? 'grunt' : 'effort', (type === 'troll' ? .8 : .34 * quiet()) * near, V.x * .7, type === 'troll' ? .62 : 1); }
+    if (e.result === 'windup' && e.tick + 20 > a && e.tick + 20 <= b && (type === 'orc' || type === 'troll' || ARMOURED.has(type!) || type === 'axeman' || throat(type))) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 26); V.project(cam); play(throat(type) ? `${throat(type)!}-effort` : type === 'orc' || type === 'troll' ? 'grunt' : 'effort', (type === 'troll' ? .8 : .34 * quiet()) * near, V.x * .7, type === 'troll' ? .62 : 1); }
     // the blade is heard coming, and the club, loudest just before it lands
     if (e.result === 'windup' && useGame.getState().gore) { const by = r.bodies[e.from]?.type, at = e.tick + 24; if (at > a && at <= b && (by === 'knight' || by === 'orc' || by === 'axeman' || by === 'captain')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('whoosh', .5 * near, V.x * .7, 1.05); } }
     if (e.result === 'windup' && type === 'troll') { const at = clubAt(r, i); if (at > a && at <= b) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 42); V.project(cam); play('club', near, V.x * .7, .95); } }
+    if (e.tick > a && e.result === 'hit' && throat(type)) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('axebite', .6 * near, V.x * .7, 1.15); }
     if (e.tick <= a || e.result === 'windup' || (e.result === 'hit' && !e.bash)) continue;
     V.set(...e.pos);
     const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38);

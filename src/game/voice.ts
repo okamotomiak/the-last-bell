@@ -1,5 +1,6 @@
 // Spoken lines. A captain calls out what matters in a siege, soldiers answer when picked or sent.
 // Recordings live in public/voice as c-<cue>-<line>-<take>.mp3 and s<voice>-<cue>-<line>-<take>.mp3, two takes of each.
+// The two dwarves speak for themselves: d1-… is the vanguard, d2-… the demolitionist.
 import type { BodyMeta, Command, SimEvent } from '../sim/tune.ts';
 import { fellShort } from '../sim/goals.ts';
 import { speak } from './sound.ts';
@@ -51,6 +52,35 @@ export const SOLDIER = {
   ready: ['We are ready.'],
   together: ['We move together.'],
 } as const;
+/** Their answers, and what they shout in a fight. */
+export const DWARF = {
+  vanguard: {
+    yes: ['Aye?', 'Point me at something big.', 'The boiler is hot.', 'What needs chopping?'],
+    go: ['Aye, moving.', 'On my way.', 'Short legs, long cables.'],
+    no: ['No way through. Not even for me.', 'I cannot get there.'],
+    ready: ['Axes ready.'],
+    together: ['Together, then.'],
+    leap: ['Up we go!', 'Hold still, big one!', 'Steam up!'],
+    latch: ['Got him by the neck!', 'I am on his back!'],
+    thrown: ['He shook me off!', 'This one bucks!'],
+    kill: ['Timber!', 'Down he comes!', 'That is how you fell a big one!'],
+  },
+  demolitionist: {
+    yes: ['What is it?', 'Speak up. My ears still ring.', 'Keep that torch away from me.', 'I am listening. Mostly.'],
+    go: ['Going. Do not rush me.', 'On my way.', 'Mind your backs.'],
+    keg: ['One barrel, coming up.', 'That will make a hole.', 'I know just where to put it.'],
+    no: ['No way there.', 'Cannot be done from here.'],
+    ready: ['Ready when you are.'],
+    together: ['We go together.'],
+    leap: ['Coming through!', 'Mind the barrel!'],
+    fuse: ['Fuse is lit! Get clear!', 'Barrel down! Run!'],
+    back: ['He is sending it back!', 'Not at me! Not at me!'],
+    boom: ['Now that was a bang.', 'Lovely. Just lovely.'],
+  },
+} as const;
+type Shout = 'leap' | 'latch' | 'thrown' | 'kill' | 'fuse' | 'back' | 'boom';
+/** The lines of a dwarf, and the name his recordings go by. */
+const dwarf = (id: string | null | undefined) => id?.startsWith('vanguard-') ? { file: 'd1', name: 'Vanguard', lines: DWARF.vanguard as Partial<Record<string, readonly string[]>> } : id?.startsWith('demolitionist-') ? { file: 'd2', name: 'Demolitionist', lines: DWARF.demolitionist as Partial<Record<string, readonly string[]>> } : null;
 /** What shield bearers yell from the yard. Two voices, one per take, recorded as r-<cue>-<line>-<voice>.mp3. */
 export const RAIDER = {
   form: ['Testudo! Lock shields!', 'Turtle formation! Shields up!', 'Lock shields! Stay close!'],
@@ -64,7 +94,7 @@ export const RAIDER = {
 } as const;
 export type Yell = keyof typeof RAIDER;
 export type Cue = keyof typeof CAPTAIN;
-type Reply = keyof typeof SOLDIER;
+type Reply = keyof typeof SOLDIER | /** sent off with the barrel */ 'keg';
 const ORDERS: Cue[] = ['target', 'back', 'hold', 'sally', 'return', 'burn', 'open', 'shut'];
 /** Higher cuts in over lower. Orders are the player's own, so they always come through. */
 const RANK: Partial<Record<Cue, number>> = { win: 9, lose: 9, bell: 7, drop: 7, safe: 6, breach: 5, tower: 5, captain: 4, ram: 4, ladder: 4, climb: 4, fire: 4, strain: 4, jam: 4, wave: 4, big: 4, arrows: 3, rain: 1, stuck: 1, raised: 1, trained: 1, learnt: 1 };
@@ -109,6 +139,19 @@ export function yellOf(e: Pick<SimEvent, 'testudo'>, inside?: string): Yell | nu
   if (e.testudo === 'marches') return inside && Object.hasOwn(RAIDER, inside) ? inside as Yell : 'march';
   return e.testudo === 'forms' ? 'form' : e.testudo ? 'broken' : null;
 }
+/** Which dwarf shouts what about a recorded event. */
+export function shoutOf(e: SimEvent, events: readonly SimEvent[]): { cue: Shout; by: string } | null {
+  switch (e.type) {
+    case 'cable': return e.other ? { cue: 'leap', by: e.id } : null;
+    case 'latch': return { cue: 'latch', by: e.id };
+    case 'unlatch': return e.inferred === 'thrown' ? { cue: 'thrown', by: e.id } : null;
+    case 'down': return e.other?.startsWith('vanguard-') && /^(troll|siegeGiant|golem|dornak)/.test(e.id) ? { cue: 'kill', by: e.other } : null;
+    case 'plant': return { cue: 'fuse', by: e.id };
+    case 'boot': { const by = e.inferred && events.findLast(x => x.type === 'plant' && x.tick <= e.tick)?.id; return by ? { cue: 'back', by } : null; }
+    case 'blast': return { cue: 'boom', by: e.id };
+    default: return null;
+  }
+}
 /** What the captain shouts back when an order is given. */
 export function cueOfOrder(c: Command): Cue | null {
   switch (c.type) {
@@ -132,19 +175,23 @@ const show = (text: string, secs: number) => { clearTimeout(said); useGame.setSt
 
 // A clip can finish loading after a replay has already rewound. Invalidate
 // pending loads as well as stopping speech that is currently playing.
-let captainRequest = 0, soldierRequest = 0, raiderRequest = 0, quell: (() => void) | null = null;
+let captainRequest = 0, soldierRequest = 0, raiderRequest = 0, quell: (() => void) | null = null, dwarfRequest = 0, dwarfBusy = 0, dwarfRank = 0, gag: (() => void) | null = null, drawn: ReturnType<typeof setTimeout> | undefined;
+const shouted: Partial<Record<Shout, number>> = {};
+/** A stronger shout of a dwarf cuts in over a weaker one. */
+const URGENT: Record<Shout, number> = { leap: 1, latch: 2, thrown: 3, kill: 3, boom: 3, fuse: 4, back: 5 };
 export function clearSpeech() {
-  captainRequest++; soldierRequest++; raiderRequest++;
-  clearTimeout(said);
-  stop?.(); hush?.(); quell?.();
-  stop = hush = quell = null;
-  busy = busyRank = soldierBusy = 0;
+  captainRequest++; soldierRequest++; raiderRequest++; dwarfRequest++;
+  clearTimeout(said); clearTimeout(drawn);
+  stop?.(); hush?.(); quell?.(); gag?.();
+  stop = hush = quell = gag = null;
+  busy = busyRank = soldierBusy = dwarfBusy = 0;
   if (useGame.getState().said) useGame.setState({ said: null });
 }
 useGame.subscribe((g, before) => {
   if (g.rec !== before.rec || g.phase !== before.phase || g.screen !== before.screen) {
     clearSpeech();
     if (g.rec !== before.rec) for (const cue of Object.keys(last) as Cue[]) delete last[cue];
+    if (g.rec !== before.rec) for (const cue of Object.keys(shouted) as Shout[]) delete shouted[cue];
   }
 });
 
@@ -168,8 +215,8 @@ export function answer(a: Reply, id: string | null) {
   const v = level(), t = now(), first = a === 'yes' || a === 'ready'; if (!v || (first && t < soldierBusy) || t < busy - 1) return; if (!first) hush?.();
   let h = 0; for (const ch of id ?? '') h = (h * 31 + ch.charCodeAt(0)) | 0;
   const request = ++soldierRequest;
-  const who = (Math.abs(h) % 3) + 1, [i, k] = next(a, SOLDIER[a].length); soldierBusy = t + 1.5;
-  void speak(`s${who}-${a}-${i + 1}-${k + 1}`, v * 0.8).then(p => {
+  const own = dwarf(id), who = own?.file ?? `s${(Math.abs(h) % 3) + 1}`, cue = a === 'keg' && !own?.lines.keg ? 'go' : a, [i, k] = next(own ? `${who}-${cue}` : cue, (own?.lines[cue] ?? SOLDIER[cue as keyof typeof SOLDIER]).length); soldierBusy = t + 1.5;
+  void speak(`${who}-${cue}-${i + 1}-${k + 1}`, v * 0.8).then(p => {
     if (!p) return;
     if (request !== soldierRequest) return p.stop();
     hush = p.stop; soldierBusy = now() + p.secs + 0.6;
@@ -186,6 +233,19 @@ export function yell(e: SimEvent, inside: string | undefined, near: number, pan:
       quell?.(); quell = p.stop; if (now() >= busy) show(`Raiders: ${RAIDER[y][i]}`, p.secs);
     });
   }, Math.min(3, Math.max(0, busy - now())) * 1000);
+}
+/** A dwarf shouts from where he is. One of them at a time, and not the same thing over and over. That the barrel is coming back is said as soon as it has been said that it is lit. */
+export function shout(cue: Shout, id: string, near: number, pan: number) {
+  const v = level(), t = now(), own = dwarf(id), lines = own?.lines[cue], rank = URGENT[cue]; if (!own || !lines || !v || useGame.getState().phase !== 'run' || t - (shouted[cue] ?? -99) < (cue === 'leap' ? 9 : 5) || t < dwarfBusy && rank <= dwarfRank) return;
+  const [i, k] = next(`${own.file}-${cue}`, lines.length), late = cue === 'back' && dwarfRank === URGENT.fuse ? Math.max(0, dwarfBusy - .4 - t) : cue === 'boom' ? 1.3 : cue === 'kill' ? .7 : 0; // he waits to see it
+  const start = () => {
+    if (useGame.getState().phase !== 'run') return; const request = ++dwarfRequest;
+    void speak(`${own.file}-${cue}-${i + 1}-${k + 1}`, v * Math.max(.35, near) * (now() < busy ? .6 : 1), pan).then(p => {
+      if (!p) return; if (request !== dwarfRequest) return p.stop();
+      gag?.(); gag = p.stop; dwarfBusy = now() + p.secs + .5; if (now() >= busy || rank >= URGENT.fuse) show(`${own.name}: ${lines[i]}`, p.secs);
+    });
+  };
+  shouted[cue] = t; dwarfBusy = t + late + 2.2; dwarfRank = rank; clearTimeout(drawn); if (late) drawn = setTimeout(start, late * 1000); else start();
 }
 /** Called for every event as playback passes it during a siege, not in replays. */
 export function heard(e: SimEvent, b: Parameters<typeof cueOf>[1]) {
