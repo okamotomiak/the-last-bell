@@ -17,13 +17,14 @@ import {
 } from '../../sim/model.ts';
 import { canRound, canTilt, RIM, SPEC, spillAngle } from '../../sim/model.ts';
 import { brushPart, dressStones, raiseSides, groundHinged, leanPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
-import { blank, room, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
+import { blank, room, groupAt, half, join, joints, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
 import { weight } from '../guide/entries.ts';
 import { isJoin, knots, rehang, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
-import { Icon } from './icons.tsx';
+import { BuildIcon } from './icons.tsx';
+import { workshopWoodcut } from '../portraits.ts';
 import { toolHelp } from './designHints.ts';
 import { jointHelp, jointHint, jointOptions, jointValue } from './jointHelp.ts';
 import type { Brush, Tool } from './DesignBoard.tsx';
@@ -72,21 +73,7 @@ export const labels: Record<Tool, string> = {
   spikes: 'Spikes',
   entry: 'Raider',
 };
-const photos: Partial<Record<Tool, string>> = {
-  ...Object.fromEntries(parts.filter((k) => !Object.hasOwn(fittings, k)).map((k) => [k, k])),
-  ...Object.fromEntries([...Object.keys(fittings), 'signal', 'chain'].map((k) => [k, 'shop-' + k])),
-  merlon: 'trap-panel',
-  sawn: 'shop-sawn',
-  beam: 'shop-log',
-  plank: 'trap-deck',
-  wire: 'tripwire',
-  pulley: 'pulley',
-  rope: 'rope',
-  spikes: 'caltrops',
-};
 export function ToolChoice({ tool, t, choose, mark }: { tool: Tool; t: Tool; choose: () => void; mark?: boolean }) {
-  const image = photos[t];
-  const art: Partial<Record<Tool, string>> = { joint: 'hammer', link: 'fasten', pan: 'away', entry: 'footman' };
   return (
     <button
       type="button"
@@ -98,7 +85,7 @@ export function ToolChoice({ tool, t, choose, mark }: { tool: Tool; t: Tool; cho
       aria-pressed={tool === t}
       onClick={choose}
     >
-      {image ? <img src={'/ui/icons/' + image + '.webp'} alt="" draggable={false} /> : <Icon n={art[t] ?? t} size={27} />}
+      <BuildIcon n={workshopWoodcut(t)} size={40} />
       <span>{labels[t]}</span>
     </button>
   );
@@ -599,7 +586,7 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
       )}
       {!fit && (
         <button className="btn" onClick={() => set({ ...brush, yaw: (yaw + 90) % 360 })}>
-          <Icon n="turn" size={20} /> Turn · {yaw}°
+          <BuildIcon n="turn" size={22} /> Turn · {yaw}°
         </button>
       )}
       {!fit && canTilt(p) && (
@@ -827,7 +814,7 @@ export function Selection({
     return film ? (
       <small>Pick a rope to read its current length and tension.</small>
     ) : (
-      <small>Choose a part to place. Select it again with Move to change its position or inspect its joints.</small>
+      <small>Place a part, then use Move to reposition it or inspect its joints.</small>
     );
   const contacts = joints(bp).filter((j) => j.a === p.id || j.b === p.id);
   const update = (g?: Gear) => edit(configureGear(bp, p, g), p.id);
@@ -957,7 +944,7 @@ export function Selection({
           <div className="bench-row">
             {!p.tree && !isJoin(p) && (
               <button className="btn" onClick={() => copy(p)}>
-                Copy
+                Use as brush
               </button>
             )}
             <button className="btn" onClick={() => remove(p.id)}>

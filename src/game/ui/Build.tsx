@@ -1,7 +1,7 @@
 'use client';
 import { animal, weightOfGear, triggers, type Gear } from '../../sim/fittings.ts';
 import { dropTitle, dropHint } from '../deadfalls.ts';
-import { TrapPicker, TrapTile, SaveTrap, DesignerTile } from './TrapPlans.tsx';
+import { TrapPicker, PlansButton, SaveTrap, DesignerTile } from './TrapPlans.tsx';
 import { openRopes, exitRopes, useDrawing } from './RopeWorkshop.tsx';
 import { Ropes } from './Ropes.tsx';
 import { Company } from './Promotions.tsx';
@@ -26,7 +26,7 @@ import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, rer
 import { thumb } from '../view/thumbs.ts';
 import { weight } from '../guide/entries.ts';
 import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
-import { painted, portrait } from '../portraits.ts';
+import { painted, portrait, unitPortrait } from '../portraits.ts';
 import { toYard } from '../keys.ts';
 import { treatment } from '../trials.ts';
 import { GROUPS, attackCost, defenseCost } from '../siege.ts';
@@ -39,7 +39,7 @@ import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
 import { B, Kbd, Meter, Rank, Seg, usePick, useScenario } from './bits.tsx';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
-import { Icon, Star } from './icons.tsx';
+import { BuildIcon, CategorySymbol, Icon, Star } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
 import { Between } from './Survival.tsx';
 
@@ -48,12 +48,38 @@ export const allowed = (t: Tool, s: Scenario) => (isBuild(t) ? BUILDS[t].parts.e
 const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'Units', kinds: [...UNIT_KINDS,...survivalOnlyUnits,...FIGHTERS.filter(isRaiderKind)] }];
 /** Keeps the chosen tile in sight when a key chose it. */
 export const useInSight = (rail: RefObject<HTMLDivElement | null>, tool: Tool) => useEffect(() => { rail.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [rail, tool]);
-/** One button for a row that runs past its end: on to the next pieces, then back to the first. `shown` changes with what is in the row. */
+// Page to the first cut-off tile, even when the preceding group uses different widths.
 export function useFar(rail: RefObject<HTMLDivElement | null>, shown: unknown) {
-  const [far, setFar] = useState<'next' | 'back' | null>(null);
-  useEffect(() => { const r = rail.current; if (!r) return; const look = () => setFar(r.scrollWidth <= r.clientWidth + 2 ? null : r.scrollLeft + r.clientWidth < r.scrollWidth - 30 ? 'next' : 'back'), o = new ResizeObserver(look); o.observe(r); look(); r.addEventListener('scroll', look, { passive: true }); return () => { o.disconnect(); r.removeEventListener('scroll', look); }; }, [rail, shown]);
-  const more = () => { const r = rail.current!; r.scrollTo({ left: far === 'next' ? r.scrollLeft + r.clientWidth * 0.8 : 0, behavior: calm() ? 'auto' : 'smooth' }); };
-  return far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />;
+  const [edges, setEdges] = useState({ back: false, next: false });
+  useEffect(() => {
+    const r = rail.current;
+    if (!r) return;
+    const look = () => {
+      const back = r.scrollLeft > 1, next = r.scrollLeft + r.clientWidth < r.scrollWidth - 1;
+      setEdges(old => old.back === back && old.next === next ? old : { back, next });
+    };
+    const observer = new ResizeObserver(look);
+    observer.observe(r);
+    for (const group of r.children) observer.observe(group);
+    look();
+    r.addEventListener('scroll', look, { passive: true });
+    return () => { observer.disconnect(); r.removeEventListener('scroll', look); };
+  }, [rail, shown]);
+  function page(forward: boolean) {
+    const r = rail.current!;
+    const { left, right } = r.getBoundingClientRect();
+    const tiles = Array.from(r.querySelectorAll('.tile'));
+    const edge = (forward ? tiles : tiles.reverse()).find(tile => {
+      const rect = tile.getBoundingClientRect();
+      return forward ? rect.right > right + 1 : rect.left < left - 1;
+    });
+    if (edge) edge.scrollIntoView({ inline: forward ? 'start' : 'end', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+    else r.scrollLeft = forward ? r.scrollWidth : 0;
+  }
+  return (edges.next || edges.back) && <div className="more rail-pages">
+    <B n="back" label="Previous pieces" go={() => page(false)} disabled={!edges.back} />
+    <B n="next" label="More pieces" go={() => page(true)} disabled={!edges.next} />
+  </div>;
 }
 const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
   post: ['Click to set one post. Drag to set a row.', 'Drag to aim, then press Place.'], beam: ['Point at a post to set a beam on top. Drag across posts for a row.', 'Aim at a post to set a beam on top.'], stone: ['Click for one block. Drag a rectangle for a course.', 'Drag to aim, then press Place.'],
@@ -70,16 +96,14 @@ function Tile({ t, left, wave }: { t: Tool; left: number; wave?:number }) {
   const on = useGame(g => g.tool === t), a = about(t)!;
   const wall = useGame(g=>g.wall), fasten = useGame(g=>g.fastenWith);
   const credits = useMemo(() => listPrice(t, wall, fasten), [wall,fasten,t]);
-  const [pic, setPic] = useState<string | null>(painted(t) ?? portrait(t));
-  useEffect(() => setPic(painted(t) ?? portrait(t) ?? thumb(t)), [t]);
-  const lock = wave && waveLock(t,wave);
-  if (lock) return <button type="button" className="tile wave-lock" data-tool={t} aria-disabled="true"
+  const lock = wave && waveLock(t, wave);
+  const tile = isUnitTool(t) ? 'tile unit-tile' : 'tile';
+  if (lock) return <button type="button" className={tile + ' wave-lock'} data-tool={t} aria-disabled="true"
       title={lock} aria-label={lock} onClick={()=>useGame.getState().say(lock)}>
-      <Icon n={t} size={26}/><span>{a.name}</span><i>After {unlockAfter(t)}</i></button>;
-  const price = isUnitTool(t) && isRaiderKind(t) ? `${a.name}. ${a.line}` : `${a.name}, ${credits} credits on flat ground, ties included. ${a.line}`;
-  return <button type="button" className="tile" data-tool={t} aria-pressed={on} title={price} aria-label={price} data-dear={credits > left} onClick={e => choose(e, on ? 'select' : t)}>
-    {pic ? <img src={pic} alt="" width={40} height={40} draggable={false} /> : <Icon n={t} size={26} />}
-    <span>{a.name}</span><i className="num">{credits}</i><Kbd k={t} />
+      <BuildIcon n={t} /><span>{a.name}</span><i>After wave {unlockAfter(t)}</i></button>;
+  const price = isUnitTool(t) ? `${a.name}, ${credits} credits. ${a.line}` : `${a.name}, ${credits} credits on flat ground, ties included. ${a.line}`;
+  return <button type="button" className={tile} data-tool={t} aria-pressed={on} title={price} aria-label={price} data-dear={credits > left} onClick={e => choose(e, on ? 'select' : t)}>
+    <BuildIcon n={t} /><span>{a.name}</span><i className="num"><Icon n="coin" size={14} />{credits}</i><Kbd k={t} />
   </button>;
 }
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
@@ -105,13 +129,18 @@ export function Dock() {
       <div className="fixed-tools" role="toolbar" aria-label="Tools">
         {recent.length > 0 && <div className="recent" role="group" aria-label="Recently used"><span>Recent</span>
           {recent.map(t => <button type="button" key={t} aria-label={'Use ' + about(t)!.name} title={about(t)!.name}
-            onClick={e => choose(e, t)}><Icon n={t} size={20} /></button>)}
+            onClick={e => choose(e, t)}><BuildIcon n={t} size={24} /></button>)}
         </div>}
-        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" data-tool={t} aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}{!lockedCastle(s) && <DesignerTile />}</div>
-      {groups.length > 1 && <nav className="medals" aria-label="Jump to">{groups.map(g => <button type="button" key={g.name} className="medal" title={g.name} aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
-        onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><img src={`/ui/medals/${g.name}${g.kinds.includes(tool) ? '_on' : ''}.webp`} alt="" width={36} height={36} draggable={false} /><img className="hover" src={`/ui/medals/${g.name}_hover.webp`} alt="" width={36} height={36} draggable={false} /></button>)}</nav>}
+        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" data-tool={t} aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><BuildIcon n={t} size={34} /><span>{name}</span><Kbd k={t} /></button>)}{!lockedCastle(s) && <DesignerTile />}</div>
+      {(groups.length > 1 || showPlans) && <nav className="medals" aria-label="Jump to">
+        {groups.length > 1 && groups.map(g => <button type="button" key={g.name} className="medal" title={g.name}
+          aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
+          onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}>
+          <CategorySymbol name={g.name} />
+        </button>)}
+        {showPlans && <PlansButton />}
+      </nav>}
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
-        {showPlans && <TrapTile/>}
         {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} wave={live?sv?.wave:undefined} />)}</div></div>)}
       </div>
       {more}
@@ -232,7 +261,7 @@ export function Inspector() {
   const connections = fitting && (triggers(fitting.kind)
     ? (fitting.cords ?? []).map(c => c.line ? 'Release line' : pieceLabel(c.to, bp.pieces.find(q => q.id === c.to)))
     : bp.pieces.filter(q => q.gear?.cords?.some(c => c.to === sel && !c.line)).map(q => pieceLabel(q.id, q)));
-  const pic = fitting ? '/ui/icons/shop-' + fitting.kind + '.webp' : p?.kind === 'beam' && p.cut ? '/ui/icons/shop-' + (p.sawn ? 'sawn' : 'log') + '.webp' : p ? painted(p.tree ? 'tree' : p.sling ? p.sling.deadfall ?? swingIcon(p.kind) : p.kind) ?? thumb(p.kind) : painted(kind) ?? portrait(kind);
+  const pic = fitting ? '/ui/icons/shop-' + fitting.kind + '.webp' : p?.kind === 'beam' && p.cut ? '/ui/icons/shop-' + (p.sawn ? 'sawn' : 'log') + '.webp' : p ? painted(p.tree ? 'tree' : p.sling ? p.sling.deadfall ?? swingIcon(p.kind) : p.kind) ?? thumb(p.kind) : unitPortrait(kind) ?? painted(kind);
   const linked = p && attached(p.id,bp), all = p ? chosen({ sel, squad, bp }) : [], many = all.length > 1, stuck = linked && !many;
   const ties = wood && !p?.sling ? joints.filter(f => !f.cable && f.kind !== 'mortar') : [], dry = p && isStone(p.kind) ? !joints.some(f=>!f.cable) : false, touches = p && isStone(p.kind) ? contacts(bp.pieces, s.terrain).filter(c => (c.a === p.id || c.b === p.id) && isStone(bp.pieces.find(q => q.id === (c.a === p.id ? c.b : c.a))?.kind)).length : 0;
   const tieAll = (k: 'rope' | 'iron') => { const ids = new Set(ties.map(f => f.id)); edit(b => ({ ...b, fastenings: b.fastenings.map(f => (ids.has(f.id) ? { ...f, kind: k, ...(k !== 'rope' && f.rig && {rig: undefined}) } : f)) })); };

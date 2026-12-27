@@ -129,10 +129,10 @@ export function starterPlans() {
     { icon: 'chute', plan: suspended('chute'), hint: 'One end tips down to spill the stones.' },
     { icon: 'grate', plan: suspended('drop'), hint: 'One tripwire lowers both ends of the loaded deck at once.' },
     { icon: 'plank', plan: logRamp(), hint: 'Stand it beside the path, with the tripwire where raiders come from.' },
-    { icon: 'gate', plan: gate(true), hint: 'A chain over two pulleys lowers a stone as the panel rises. Leave room behind it.' },
-    { icon: 'shop-dog', plan: pen('dog','War dog pen'), hint: 'A raider trips the gate. The dog bites either side or flees if nobody is in reach.' },
-    { icon: 'shop-dog', plan: pen('dog','War dog kennel',[0,-.75,.75]), hint: 'One tripwire frees three dogs. They hunt as a pack, beasts first, and spare your people.' },
-    { icon: 'shop-bear', plan: pen('bear','Bear pen'), hint: 'Face the gate toward the enemy. The bear attacks either side or runs away without a target.' },
+    { icon: 'gate', woodcut: 'counterGate', plan: gate(true), hint: 'A chain over two pulleys lowers a stone as the panel rises. Leave room behind it.' },
+    { icon: 'shop-dog', woodcut: 'dog', plan: pen('dog','War dog pen'), hint: 'A raider trips the gate. The dog bites either side or flees if nobody is in reach.' },
+    { icon: 'shop-dog', woodcut: 'kennel', plan: pen('dog','War dog kennel',[0,-.75,.75]), hint: 'One tripwire frees three dogs. They hunt as a pack, beasts first, and spare your people.' },
+    { icon: 'shop-bear', woodcut: 'bear', plan: pen('bear','Bear pen'), hint: 'Face the gate toward the enemy. The bear attacks either side or runs away without a target.' },
     { icon: 'bridge', plan: counterweightBridge(), hint: 'Place the hinge at the bank. A guard or mason can lower it once and raise it once.' },
   ];
 }

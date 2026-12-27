@@ -72,7 +72,7 @@ import {
 import { grab as grabHandle, handles, press, work as working, type Grip, type Handle, type Op } from './partHandles.ts';
 import type { Coach } from '../trapLessons.ts';
 import type { Snip } from '../designerTest.ts';
-import { Icon } from './icons.tsx';
+import { BuildIcon } from './icons.tsx';
 
 import { boltAngle, triggers, cordEnd, cordStart } from '../../sim/fittings.ts';
 import { signal, spikeFace } from '../workshopEdits.ts';
@@ -463,6 +463,7 @@ export function DesignBoard(props: DesignBoardProps) {
     if (result) props.apply(result.change, props.ids[0]);
   }
   props.modal.current = (e, fresh) => {
+    if (held.current && (e.ctrlKey || e.metaKey) && ['c','v'].includes(e.key.toLowerCase())) return true;
     if (film || (!op && (!fresh || held.current))) return false;
     const next = press(op, e);
     if (!next) return false;
@@ -1214,7 +1215,7 @@ export function DesignBoard(props: DesignBoardProps) {
           aria-pressed={tool === 'pan'}
           onClick={() => activate(tool === 'pan' ? 'select' : 'pan')}
         >
-          <Icon n="away" size={17} /> Pan
+          <BuildIcon n="pan" size={22} /> Pan
         </button>
       </div>
     </div>

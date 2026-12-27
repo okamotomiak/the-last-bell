@@ -1,8 +1,20 @@
 // Woodcut portraits of the raiders, for the wave list and the card that introduces each new one.
 import { fittings } from '../sim/fittings.ts';
+import { FIGHTERS } from '../sim/roster.ts';
 import type { RaiderType } from '../sim/model.ts';
 export const PORTRAITS: RaiderType[] = ['warg', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'dornak', 'zombear', 'footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern', 'reliefCavalry', 'giantEagle'];
 export const portrait = (type: string) => ((PORTRAITS as string[]).includes(type) ? `/ui/raiders/${type}.webp` : null);
+// Close crops stay legible in the dock. The field guide keeps its full figures.
+const toolbarUnits = new Set<string>([...FIGHTERS, 'reliefCavalry', 'giantEagle']);
+export const unitPortrait = (type: string) => toolbarUnits.has(type) ? `/ui/units/${type}.webp` : null;
+// The build dock and recent tools share one woodcut per placeable kind.
+export const buildPicture = (kind: string) => unitPortrait(kind) ?? `/ui/build/${kind}.webp`;
+// Designer names predate the split between a round log and a sawn beam.
+// Keep the saved tool keys intact and translate at the artwork boundary.
+const workshopArt: Record<string, string> = {
+  beam: 'log', sawn: 'beam', merlon: 'panel', link: 'fasten', ring: 'fasten', entry: 'footman',
+};
+export const workshopWoodcut = (tool: string) => workshopArt[tool] ?? tool;
 // Painted build icons, one per piece and defender; anything missing falls back to the rendered thumbnail.
 export const ICONS = ['moat', 'rope', 'plans', 'swing', 'grate', 'chute', 'pulley', 'tree', 'swing-stone', 'swing-deck', 'post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'roof', 'hoarding', 'platform', 'wedge', 'watchtower', 'brace', 'plank', 'steps', 'stairs', 'gate', 'bridge', 'merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand', 'archer', 'guard', 'mason', 'pikeman', 'griffinKnight'];
 export const painted = (t: string) => (ICONS.includes(t) ? `/ui/icons/${t}.webp` : null);

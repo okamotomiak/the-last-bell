@@ -22,3 +22,60 @@ test('every painted icon, medal and frame is in public/ui', async () => {
   const files = [...names.map(t => `icons/${t}.webp`), ...['Structure', 'Bracing', 'Access', 'Defenses', 'Units'].flatMap(g => ['', '_on', '_hover'].map(t => `medals/${g}${t}.webp`)), 'dock.webp', 'paper.webp', 'sign.webp', 'sign_red.webp', ...['tile', 'plaque', 'button'].flatMap(n => ['', '_on', '_hover'].map(t => `${n}${t}.webp`))];
   for (const f of files) assert.ok(existsSync(new URL(`../public/ui/${f}`, import.meta.url)), f);
 });
+
+test('all Sandbox fighters and reinforcements use their own toolbar woodcut', async () => {
+  const { FIGHTERS } = await import('../src/sim/roster.ts');
+  const { unitPortrait } = await import('../src/game/portraits.ts');
+  const { existsSync } = await import('node:fs');
+  const units = [...FIGHTERS, 'reliefCavalry', 'giantEagle'];
+  for (const kind of units) {
+    const file = unitPortrait(kind);
+    assert.equal(file, `/ui/units/${kind}.webp`);
+    assert.ok(existsSync(new URL('../public' + file, import.meta.url)), kind);
+  }
+  assert.equal(unitPortrait('post'), null);
+});
+
+test('every jump button and Long Siege tab has a category symbol', async () => {
+  const { GROUPS } = await import('../src/game/siege.ts');
+  const { existsSync } = await import('node:fs');
+  for (const name of ['Village', ...GROUPS.map(g => g.name), 'Units', 'Plans']) {
+    assert.ok(existsSync(new URL(`../public/ui/categories/${name}.webp`, import.meta.url)), name);
+  }
+});
+
+test('the build bar has woodcuts for every piece, building and tool', async () => {
+  const { GROUPS } = await import('../src/game/siege.ts');
+  const { BUILDINGS } = await import('../src/sim/model.ts');
+  const { buildPicture } = await import('../src/game/portraits.ts');
+  const { existsSync } = await import('node:fs');
+  const tools = ['select', 'fasten', 'erase', 'designer', 'research', 'repair', 'rebuild'];
+  for (const kind of [...GROUPS.flatMap(g => g.kinds), ...BUILDINGS, ...tools]) {
+    assert.ok(existsSync(new URL('../public' + buildPicture(kind), import.meta.url)), kind);
+  }
+  assert.equal(buildPicture('archer'), '/ui/units/archer.webp');
+});
+
+test('the designer has distinct woodcuts for its stock and tools, including round and sawn timber', async () => {
+  const { parts } = await import('../src/game/designer.ts');
+  const { buildPicture, workshopWoodcut } = await import('../src/game/portraits.ts');
+  const { existsSync } = await import('node:fs');
+  const tools = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire', 'signal', 'spikes', 'snap', 'pan', 'grip-move', 'turn', 'grip-size'];
+  const paths = [...parts, ...tools].map(t => buildPicture(workshopWoodcut(t)));
+  assert.equal(new Set(paths).size, paths.length);
+  for (const path of paths) assert.ok(existsSync(new URL('../public' + path, import.meta.url)), path);
+  assert.equal(workshopWoodcut('beam'), 'log');
+  assert.equal(workshopWoodcut('sawn'), 'beam');
+});
+
+test('all starter plans and lessons have artwork, including the different gate and dog plans', async () => {
+  const { starterPlans } = await import('../src/game/starterPlans.ts');
+  const { LESSONS } = await import('../src/game/trapLessons.ts');
+  const { buildPicture } = await import('../src/game/portraits.ts');
+  const { existsSync } = await import('node:fs');
+  const starters = starterPlans().map(s => s.woodcut ?? s.icon);
+  assert.equal(new Set(starters).size, starters.length);
+  for (const id of [...starters, ...Object.values(LESSONS).map(([, icon]) => icon)]) {
+    assert.ok(existsSync(new URL('../public' + buildPicture(id), import.meta.url)), id);
+  }
+});
