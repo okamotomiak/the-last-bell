@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Line3, Matrix4, Vector3 } from 'three';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
-import { Painter } from '../src/game/view/painter.ts';
+import { Painter, stillThings } from '../src/game/view/painter.ts';
+import { hollows, PIT, PITS } from '../src/game/view/pitfall.ts';
+import { pitStakes } from '../src/game/view/shapes.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { QQ, STRIDE } from '../src/sim/tune.ts';
@@ -148,4 +150,31 @@ test('pit cover falls once, snare springs and both reset on replay rewind', () =
     assert.deepEqual(matrix(art.pitLid), cover);
     assert.equal(art.snareUp.n, 0);
   } finally { sim.free(); p.dispose(); }
+});
+
+test('a pit is a hole in the ground with stakes in it, under a lid one can see through', () => {
+  const bp = D('sandbox', [['pit', -2, 0, 30], ['snare', 2, 0]]), sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], repel: false };
+  const sim = new Simulation(RAPIER, bp, sc, {}), p = new Painter(), art = p['b'];
+  try {
+    for (let i = 0; i < 160; i++) { if (i === 92) sim.units.recruit('footman', -2, 0); sim.step(); }
+    const { bodies, events, frames } = sim.drain(), r = Object.assign(newRecording(3, bp, sc), { bodies, events, frames });
+    // covered: the ground is open already, and nothing grows there
+    draw(p, r, 90);
+    assert.deepEqual([art.pitHole.n, art.pitLid.n, art.pitRim.n, hollows.count], [1, 1, 0, 1]);
+    const bare = hollows.bare(); assert.equal(bare.length, 1); assert.ok(Math.abs(bare[0][0] + 2) < .02 && Math.abs(bare[0][2]) < .02);
+    draw(p, r, 91); assert.equal(hollows.bare(), bare, 'the grass is cut once, not every frame');
+    // sprung: the lid is gone, its snapped ends are left round the mouth
+    draw(p, r, 159); assert.deepEqual([art.pitHole.n, art.pitLid.n, art.pitRim.n, hollows.count], [1, 0, 1, 1]);
+    // a plan held over the yard digs nothing
+    const still = stillThings(bp, sc); p.paint({ time: 0, dt: 1, tick: 0, rec: null, still: [], ghosts: still.map(t => ({ ...t, tone: 1 })), blueprint: bp, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as Parameters<Painter['paint']>[0]);
+    assert.equal(art.pitLid.n, 1); assert.deepEqual([art.pitHole.n, hollows.count, hollows.bare().length], [0, 0, 0]);
+  } finally { sim.free(); p.dispose(); }
+  // the stakes stand on the floor, inside the walls, with their points just under the grass
+  const stakes = pitStakes(); assert.ok(stakes.length >= 12);
+  for (const { foot, tip } of stakes) { assert.equal(foot[1], -PIT.deep); assert.ok(tip[1] < -.05 && tip[1] > -.4); for (const q of [foot, tip]) assert.ok(Math.max(Math.abs(q[0]), Math.abs(q[2])) < PIT.floor + .02); }
+});
+
+test('only so many pits as the ground can be told about', () => {
+  hollows.begin(); for (let i = 0; i < PITS; i++) assert.ok(hollows.add(i, 0, 0, 0)); assert.equal(hollows.add(99, 0, 0, 0), false); assert.equal(hollows.count, PITS);
+  hollows.begin(); assert.equal(hollows.bare().length, 0);
 });

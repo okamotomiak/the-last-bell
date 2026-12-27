@@ -12,6 +12,7 @@ import { fx, fxCloth, uniforms } from './material.ts';
 import { field as soilField } from './field.ts';
 import { air, snowbound } from './particles.ts';
 import { Clods, earth, Patches } from './earth.ts';
+import { pitted } from './pitfall.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
 import { woodland } from '../campaign/woodland.ts';
 import { canopyMap, foliageMap, plantBeds, turfMap } from '../campaign/foliage.ts';
@@ -408,7 +409,7 @@ export class World {
   private scars?: THREE.InstancedMesh;
   private lastMark?: SimEvent;
   /** Craters and burnt ground, and the clods thrown out of them. The middle and the radius of each crater are kept for the grass. */
-  private craters?: Patches; private thrown?: Clods; private hollows: V3[] = []; private mouths: readonly V3[] = [];
+  private craters?: Patches; private thrown?: Clods; private hollows: V3[] = []; private mouths: readonly V3[] = []; private pits: readonly V3[] = [];
   private get maxScars() { return this.s.id === 'long' ? SCAR_LIMIT : !this.fullFoliage ? 90 : 280; }
   private palette = new THREE.Color();
   constructor(s: Scenario, high: boolean, quality: WaterQuality = high ? 'high' : 'low') {
@@ -469,7 +470,7 @@ export class World {
       bank.flatShading = false;
       this.shore.bind(soil); this.shore.bind(bank);
       this.junk.push(soil, bank, field.bind(soil), field.bind(bank), this.shore);
-      terrain.mesh.material = soil;
+      pitted(soil); terrain.mesh.material = soil;
       if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) { turfed(soil, turf); turfed(bank, turf); } });
       this.fixedWater = quays(s) ? [] : seen.moats ?? [];
       this.flood();
@@ -496,7 +497,7 @@ export class World {
       // soft, ragged edges, so overlapping marks run together
       const px = new Uint8Array(64 * 64 * 4); for (let i = 0; i < 4096; i++) { const u = (i % 64 + .5) / 32 - 1, v = (Math.floor(i / 64) + .5) / 32 - 1, d = Math.hypot(u, v) + (vn(u * 5 + 9, v * 5 + 9, 51) - .5) * .7; px[i * 4 + 1] = 255 * (1 - sm(.35, .92, d)) * (1 - sm(.85, 1, Math.hypot(u, v))); }
       const soft = new THREE.DataTexture(px, 64, 64); soft.magFilter = soft.minFilter = THREE.LinearFilter; soft.needsUpdate = true; this.junk.push(soft);
-      const mat = new THREE.MeshStandardMaterial({ alphaMap: soft, transparent:true, opacity: s.id === 'long' ? 0.72 : 0.6, depthWrite:false, roughness: 1 - 0.6 * Math.min(1, w.rain * 1.2) });
+      const mat = new THREE.MeshStandardMaterial({ alphaMap: soft, transparent:true, opacity: s.id === 'long' ? 0.72 : 0.6, depthWrite:false, roughness: 1 - 0.6 * Math.min(1, w.rain * 1.2) }); pitted(mat);
       this.scars = new THREE.InstancedMesh(geo, mat, this.maxScars * 3);
       this.scars.frustumCulled = false; this.scars.count = 0; this.scars.receiveShadow = true; this.scars.raycast = () => {};
       const n = Math.min(this.maxScars, high ? 140 : 60); this.craters = new Patches(n); this.thrown = new Clods({ heaps: 1, clods: n * 9, crumbs: n * 16 }); earth.earthSnow.value = Number(!!s.snow || icy);
@@ -792,10 +793,10 @@ export class World {
     this.country?.groom(pieces);
     this.mow();
   }
-  /** Where sappers have dug: middle, radius, middle. */
-  bare(mouths: readonly V3[]) { if (mouths !== this.mouths) { this.mouths = mouths; this.mow(); } }
+  /** Where sappers have dug, and where the pits are: middle, radius, middle. */
+  bare(mouths: readonly V3[], pits: readonly V3[]) { if (mouths !== this.mouths || pits !== this.pits) { this.mouths = mouths; this.pits = pits; this.mow(); } }
   private mow() {
-    const pieces = this.occupied, bare = [...this.hollows, ...this.mouths];
+    const pieces = this.occupied, bare = [...this.hollows, ...this.mouths, ...this.pits];
     this.meadow?.clear(bare);
     this.detailedGrass?.begin();
     const g = this.grassB;

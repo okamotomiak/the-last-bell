@@ -7,6 +7,7 @@ import { hash } from '../../sim/math.ts';
 import { ROOF, roofRise } from '../../sim/model.ts';
 import { MAT_TIE, S, type Surf } from './material.ts';
 import { OWN, SLAB } from './field.ts';
+import { PIT } from './pitfall.ts';
 
 export const COL = {
   bark: '#84603c', barkB: '#745236', cutWood: '#e2bd86', sawn: '#a97c49', sawnB: '#94693c', dark: '#4e3826', frame: '#5c4330',
@@ -271,8 +272,44 @@ const spike = (k: Kit, x: number, z: number, i: number) => { for (let j = 0; j <
 /** One iron spike on its base plate, standing on y = 0 and pointing up. */
 export const spikeGeo = () => kit(k => { k.box(.085, .014, .085, { s: 'iron', c: COL.iron, at: [0, .004, 0] }, .004).pole(.002, .03, SPIKE.long, 6, { s: 'iron', c: COL.ironL, at: [0, SPIKE.long / 2, 0] }); });
 export const caltropsGeo = () => kit(k => { for (let i = 0; i < 24; i++) spike(k, (((i % 6) + 0.5) / 6 - 0.5) * 1.5 + (hash(i, 1) - 0.5) * 0.16, ((Math.floor(i / 6) + 0.5) / 4 - 0.5) * 1.1 + (hash(i, 2) - 0.5) * 0.16, i); });
-export const pitLidGeo = () => kit(k => { for (let i = 0; i < 9; i++) k.bar([(hash(i, 1) - 0.5) * 0.3 - 0.6, 0.03 + 0.02 * (i % 2), (i / 8 - 0.5) * 1.1], [0.6, 0.03, (i / 8 - 0.5) * 1.1 + (hash(i, 2) - 0.5) * 0.3], 0.018, { s: 'wood', c: COL.sawnB }, 4); for (let i = 0; i < 46; i++) { const x = (hash(i, 3) - 0.5) * 1.15, z = (hash(i, 4) - 0.5) * 1.15, a = hash(i, 5) * 6, r = 0.1 + hash(i, 6) * 0.07; k.geo(new THREE.CircleGeometry(r, 4).scale(1, 0.55, 1).rotateX(-PI / 2 + (hash(i, 7) - 0.5) * 0.5).rotateY(a), { c: ['#6d7a3c', '#8a7a3e', '#59662f', '#9a6f35'][i % 4], at: [x, 0.065 + hash(i, 8) * 0.03, z] }); } });
-export const pitHoleGeo = () => kit(k => { k.geo(new THREE.PlaneGeometry(1.12, 1.12).rotateX(-PI / 2), { c: '#0a0908', at: [0, 0.012, 0] }); for (let e = 0; e < 4; e++) { const a = (e * PI) / 2; for (let i = 0; i < 4; i++) k.box(0.3, 0.07 + hash(e, i) * 0.05, 0.1, { s: 'ground', c: '#6d5a3e', at: [Math.cos(a) * 0.6 + Math.sin(a) * (i - 1.5) * 0.3, 0.03, Math.sin(a) * 0.6 - Math.cos(a) * (i - 1.5) * 0.3], r: [0, a + PI / 2 + (hash(i, e + 5) - 0.5) * 0.3, 0] }); } for (let i = 0; i < 5; i++) k.geo(new THREE.ConeGeometry(0.04, 0.3, 5), { s: 'wood', c: COL.cutWood, at: [(hash(i, 1) - 0.5) * 0.7, 0.1, (hash(i, 2) - 0.5) * 0.7], r: [(hash(i, 3) - 0.5) * 0.5, 0, (hash(i, 4) - 0.5) * 0.5] }); for (let i = 0; i < 6; i++) k.bar([(i / 5 - 0.5) * 1.1, 0.06, -0.62], [(i / 5 - 0.5) * 1.1 + (hash(i, 9) - 0.5) * 0.3, 0.02, -0.3 + hash(i, 8) * 0.2], 0.018, { s: 'wood', c: COL.sawnB }, 4); });
+/** Crooked sticks laid crosswise with a thin litter of leaves. The stakes show through the gaps. */
+export const pitLidGeo = () => kit(k => {
+  const n = 6; for (let e = 0; e < 2; e++) for (let i = 0; i < n; i++) {
+    const s = e * 31 + i, off = (i / (n - 1) - .5) * 1.04, y = .02 + .03 * e, r = .013 + .007 * hash(s, 3), a = -.66 - .06 * hash(s, 4), b = .66 + .06 * hash(s, 5), w = (j: number) => off + (hash(s, j) - .5) * .13, p = (l: number, o: number, h: number): P3 => e ? [o, h, l] : [l, h, o], m = p((hash(s, 9) - .5) * .4, w(6), y + .008), of = { s: 'bark', c: i % 2 ? COL.bark : COL.barkB } as const;
+    k.bar(p(a, w(7), y), m, r, of, 5).bar(m, p(b, w(8), y), r * .85, of, 5);
+  }
+  for (let i = 0; i < 34; i++) { // most of it round the edge and in a few drifts
+    const far = hash(i, 3) < .6, t = hash(i, 4) * 1.2 - .6, u = (hash(i, 5) < .5 ? -1 : 1) * (.44 + .2 * hash(i, 6)), x = far ? (i % 2 ? t : u) : (hash(i, 7) - .5) * .8, z = far ? (i % 2 ? u : t) : (hash(i, 8) - .5) * .8, r = .05 + .045 * hash(i, 9);
+    k.geo(new THREE.CircleGeometry(r, 5).scale(1, .55, 1).rotateX(-PI / 2 + (hash(i, 10) - .5) * .7).rotateY(hash(i, 11) * 6.28), { c: ['#6d7a3c', '#8a7a3e', '#59662f', '#9a6f35'][i % 4], at: [x, .072 + .02 * hash(i, 12), z] });
+  }
+});
+/** Where the stakes of a pit stand: foot, tip and thickness. */
+export const pitStakes = () => Array.from({ length: 16 }, (_, i) => {
+  const x = ((i % 4) - 1.5) * .25 + (hash(i, 21) - .5) * .1, z = (Math.floor(i / 4) - 1.5) * .25 + (hash(i, 22) - .5) * .1;
+  return { foot: [x, -PIT.deep, z] as P3, tip: [x + (hash(i, 23) - .5) * .14, -.07 - .24 * hash(i, 24), z + (hash(i, 25) - .5) * .14] as P3, r: .038 + .012 * hash(i, 26) };
+});
+/** The hole itself: earth walls that darken on the way down, and sharpened stakes that stand up out of the dark. */
+export const pitHoleGeo = () => kit(k => {
+  const N = 7, rows = [-.004, -.1, -.3, -.6, -1, -PIT.deep], tone = ['#86694a', '#6d5236', '#523b25', '#372717', '#20160d'], top = PIT.mouth + .05;
+  // corners are shared by two walls, so nothing gapes there
+  const at = (e: number, i: number, j: number) => { const t = i / N * 2 - 1, d = -rows[j] / PIT.deep, half = top + (PIT.floor - top) * Math.max(0, d) + (i % N && j ? (hash(e * 9 + i, j + 60) - .5) * .05 : 0), a = e * PI / 2, u = t * (top + (PIT.floor - top) * Math.max(0, d)); return [Math.cos(a) * half + Math.sin(a) * u, rows[j], Math.cos(a) * u - Math.sin(a) * half]; };
+  for (let e = 0; e < 4; e++) for (let i = 0; i < N; i++) for (let j = 0; j < 5; j++) k.raw([at(e, i, j), at(e, i, j + 1), at(e, i + 1, j), at(e, i + 1, j), at(e, i, j + 1), at(e, i + 1, j + 1)], { c: '#' + new THREE.Color(tone[j]).multiplyScalar(.82 + .36 * hash(e * 9 + i, j + 80)).getHexString() });
+  k.geo(new THREE.PlaneGeometry(PIT.floor * 2.1, PIT.floor * 2.1).rotateX(-PI / 2), { c: '#160f09', at: [0, -PIT.deep + .01, 0] });
+  for (const { foot, tip, r } of pitStakes()) {
+    const on = (f: number): P3 => [0, 1, 2].map(i => foot[i] + (tip[i] - foot[i]) * f) as P3, neck = 1 - .34 / (tip[1] - foot[1]);
+    k.bar(foot, on(.45), r, { s: 'bark', c: '#2a1d12' }, 6).bar(on(.45), on(neck), r, { s: 'bark', c: '#6e5033' }, 6);
+    // hewn to a point, pale where the axe went
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(tip[0] - foot[0], tip[1] - foot[1], tip[2] - foot[2]).normalize()), u = new THREE.Euler().setFromQuaternion(q);
+    k.geo(new THREE.ConeGeometry(r * 1.04, .34, 5), { s: 'wood', c: '#f0cf9a', at: on((neck + 1) / 2), r: [u.x, u.y, u.z] });
+  }
+});
+/** What is left round the mouth when the lid has gone: thrown up earth and the snapped ends of the sticks. */
+export const pitRimGeo = () => kit(k => {
+  for (let e = 0; e < 4; e++) k.group(0, 0, 0, e, () => {
+    for (let i = 0; i < 9; i++) { const s = e * 17 + i, r = .035 + .04 * hash(s, 41); k.ball(r, { s: 'ground', c: ['#6d5538', '#7c6243', '#5b452c'][i % 3], at: [PIT.mouth + .05 + .09 * hash(s, 42), r * .25, (i / 8 - .5) * 1.24], k: [1.2, .7, 1.2] }, 0, .5, s + 1); }
+    for (let i = 0; i < 4; i++) { const s = e * 17 + i, z = (i / 3 - .5) * .9 + (hash(s, 43) - .5) * .1, l = .1 + .2 * hash(s, 44); k.bar([.74, .03, z], [.55 - l, .035 - l * (.15 + .8 * hash(s, 45)), z + (hash(s, 46) - .5) * .16], .014 + .005 * hash(s, 47), { s: 'bark', c: i % 2 ? COL.bark : COL.barkB }, 5); }
+  });
+});
 export const snareGeo = (sprung: boolean, loop = true) => kit(k => {
   const rope = { s: 'rope', c: COL.rope } as const, tip: P3 = sprung ? [-0.3, 2.1, -0.1] : [0.1, 0.95, -0.02]; k.pole(0.06, 0.09, 0.8, 6, { s: 'wood', c: COL.sawnB, at: [-0.5, 0.34, -0.3] }).bar([-0.5, 0.7, -0.3], tip, 0.035, { s: 'wood', c: COL.sawn });
   for (let j = 0; j < 3; j++) k.geo(new THREE.TorusGeometry(.07, .016, 4, 9), {

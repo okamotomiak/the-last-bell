@@ -6,10 +6,10 @@ import { openDesign } from '../src/game/designer.ts';
 import { DesignTest } from '../src/game/designerTest.ts';
 import { SIEGE0, siegeScenario } from '../src/game/siege.ts';
 import { brushPart, configureGear, dressStones, mirror, spikeFace } from '../src/game/workshopEdits.ts';
-import { drawingSpace, viewpoint } from '../src/game/ui/designerSpace.ts';
+import { drawingSpace, isUnder, lookFrom, tip, viewpoint } from '../src/game/ui/designerSpace.ts';
 import { fitGear } from '../src/sim/fittings.ts';
 import { rot } from '../src/sim/math.ts';
-import { knotAt, parseBlueprint, pieceCost, type Blueprint, type Piece, type V3 } from '../src/sim/model.ts';
+import { knotAt, parseBlueprint, pieceCost, sizeOf, type Blueprint, type Piece, type V3 } from '../src/sim/model.ts';
 import { FACES, bodySpikes, canSpike, faceNames, halfSpikes, spikeCost, spikeError, spikeSpots, stab } from '../src/sim/spikes.ts';
 
 const LEFT = 1, RIGHT = 2, BOTTOM = 4, TOP = 8, FRONT = 32;
@@ -70,6 +70,34 @@ test('The side picked in each view is the one under the pointer', () => {
   assert.equal(look('Top', log, [0, 0.1, 0]), 'Top');
   assert.equal(look('Angle', deck, [0.2, 0.07, 0]), 'Top');
   assert.deepEqual(faceNames({ ...deck, yaw: 180 }), ['Right', 'Left', 'Bottom', 'Top', 'Front', 'Back']);
+});
+
+test('From under the ground a tap finds the bottom of a part that lies on it', () => {
+  const under = lookFrom(viewpoint('Front'), true), space = drawingSpace(900, 700, under);
+  assert.ok(isUnder(under) && !isUnder(lookFrom(under, false)));
+  for (const p of [part('plank', { y: 0.07 }), part('beam', { y: 0.2, yaw: 90 }), part('stone', { y: 0.5 }), part('plank', { y: 0.07, yaw: 45 })]) {
+    const pt = space.screen(knotAt(p, [0, -sizeOf(p)[1] / 2, 0]));
+    assert.equal(space.hit(pt, [p]), p);
+    assert.equal(faceNames(p)[space.faceAt(pt, p)], 'Bottom');
+  }
+  // Of two parts one on the other the lower one is nearer from here.
+  const low = part('plank', { y: 0.07 }), high = { ...low, id: 'plank-2', y: 0.21 };
+  assert.equal(space.hit(space.screen([0, 0, 0]), [high, low]), low);
+});
+
+test('The view goes under the ground and back, and never looks along it', () => {
+  assert.ok(Math.abs(tip(0.48, 0.1) - 0.58) < 1e-9);
+  assert.equal(tip(0.48, -0.4), 0.14);
+  assert.equal(tip(0.48, -0.5), -0.14);
+  assert.equal(tip(0.48, -9), -1.45);
+  assert.equal(tip(-0.48, 0.5), 0.14);
+  // A pointer still says where on the ground it is, so parts can be dragged from below.
+  for (const pitch of [-1.45, -0.48, -0.14]) {
+    const s = drawingSpace(900, 700, { ...viewpoint('Angle'), pitch }), at = s.world(s.screen([1, 2, -3]), 2);
+    at.forEach((n, i) => assert.ok(Math.abs(n - [1, 2, -3][i]) < 1e-6));
+  }
+  const kept = { ...viewpoint('Angle', 3), yaw: 2, focus: [1, 0.2, 1] as V3 };
+  assert.deepEqual(lookFrom(kept, true), { ...kept, pitch: -kept.pitch });
 });
 
 test('A lying log has its points where its own frame says, and a half keeps none on the torn end', () => {
