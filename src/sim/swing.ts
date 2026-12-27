@@ -24,8 +24,14 @@ type Option = Arc & { cost: number };
 export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: number, incoming?: { velocity: V3; paidTo: V3; turning: boolean }, road?: V3): Option | null {
   const S = us.sim, nav = S.nav, L = Math.hypot(to[0] - a[0], to[2] - a[2]);
   const feet = to[1], level = feet + u.hh + u.r + .02, linked = !!incoming;
+  // Diving off a lookout, a post level with his belt is still well above
+  // the landing. The drop supplies height that his legs would otherwise add.
+  const drop = !linked && a[1] - level > 1 ? a[1] - level : 0;
+  // Off a taller deck, jump clear of the boards first. Reel in on the
+  // descent so the tension also checks his fall before his boots touch.
+  const from = drop > 3.6 ? Math.round(.75 * HZ) : 0;
   const turn = incoming?.turning;
-  if (L < (turn ? 4 : 6) || hook[1] - a[1] < (linked ? 1 : 1.65) || !canPull(us, u, turn ? 2.5 : 5)) return null;
+  if (L < (turn ? 4 : 6) || hook[1] - a[1] < (linked ? 1 : drop ? 0 : 1.65) || !canPull(us, u, turn ? 2.5 : 5)) return null;
   const X = (to[0] - a[0]) / L, Z = (to[2] - a[2]) / L;
   const x = hook[0] - a[0], z = hook[2] - a[2], across = x * Z - z * X;
   const lateral = across / Math.hypot(x, hook[1] - a[1], z);
@@ -48,16 +54,16 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
       const out = -lateral * pull * (on - 3) / HZ;
       for (const speed of linked ? [0] : [2.9, 2.2, 1.5, .8, .2]) {
         if (!linked && Math.hypot(speed, out) > LEGS.out * legs) continue;
-        const start: V3 = incoming?.velocity ?? [speed * X + out * Z, LEGS.up * legs, speed * Z - out * X];
+        const start: V3 = incoming?.velocity ?? [speed * X + out * Z, (drop && !from ? 1.7 : LEGS.up) * legs, speed * Z - out * X];
         const p: V3 = [...a], v: V3 = [...start];
         let peak = p[1], take = 0, low = p[1];
         for (; take < 108; take++) {
-          advanceFlight(p, v, hook, pull, on, take);
+          advanceFlight(p, v, hook, pull, on, take - from);
           peak = Math.max(peak, p[1]);
           if (linked && take < on) low = Math.min(low, p[1]);
           if (p[1] < level && v[1] < 0) { take++; break; }
         }
-        if (take >= 108 || take < (linked ? 36 : 52) || peak - level < .85 || (linked && low - level < .28)) continue;
+        if (take >= 108 || take <= from + on || take < (linked ? 36 : 52) || peak - level < .85 || (linked && low - level < .28)) continue;
         const pace = Math.hypot(v[0], v[2]);
         if (pace < 3.1 || pace > (burst ? 15 : 11) || v[1] < -8.9 || (linked && !turn && peak < low + .32)) continue;
         const brake = pace / (2 * SKID * (burst ? 1.45 : 1));
@@ -65,7 +71,7 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
         const dx = stop[0] - a[0], dz = stop[2] - a[2], along = dx * X + dz * Z, miss = Math.abs(dx * Z - dz * X);
         // The first withdrawal already covered the coast to its stopping
         // point. A new hook pays for the extension, not the same road twice.
-        const metres = incoming ? Math.hypot(stop[0] - incoming.paidTo[0], stop[2] - incoming.paidTo[2]) : Math.hypot(dx, dz);
+        const metres = incoming ? Math.hypot(stop[0] - incoming.paidTo[0], stop[2] - incoming.paidTo[2]) : Math.hypot(dx, dz, drop);
         let cost: number;
         if (turn) {
           // Momentum carries him outside a straight line. Prefer a landing
@@ -83,7 +89,7 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
         if (!canPull(us, u, metres, burst ? BURST_COST : 0)) continue;
         if (burst) cost -= .25 * pace + (linked ? 0 : along - L);
         const move = take < 46 || peak - level < .9 ? 'bank' : linked || Math.abs(across) > .9 ? 'roll' : 'tuck';
-        options.push({ cost, hook, f: { v: start, pull, on, take, end: v }, stop, metres, swing: { move, ticks: take, release: on, side, linked, burst } });
+        options.push({ cost, hook, f: { v: start, pull, on, from, take, end: v }, stop, metres, swing: { move, ticks: take, release: from + on, side, linked, burst } });
       }
     }
   }
@@ -119,7 +125,7 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
     // Leave room above as well as below the belt, especially under a lintel.
     if (!clear(path) || !path.every((p, i) => {
       const last = path[i - 1];
-      return !i || (i * 4 > arc.f.on || S.shots.sees(p, hook)) &&
+      return !i || (i * 4 > arc.swing.release || S.shots.sees(p, hook)) &&
         S.shots.sees([last[0], last[1] + .78, last[2]], [p[0], p[1] + .78, p[2]]);
     })) continue;
     return arc;

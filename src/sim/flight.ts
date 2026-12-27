@@ -123,7 +123,12 @@ function support(us: Units, c: Collider) {
   if (c.isSensor()) return false;
   const S = us.sim, b = S.bodyOf(c);
   if (!b) return c.parent()?.handle === S.anchorage.handle; // exclude invisible yard limits
-  if (b.gone || b.shifted || !['stone', 'log', 'board', 'gate', 'wedge', 'building'].includes(b.kind)) return false;
+  return ['stone', 'log', 'board', 'gate', 'wedge', 'building'].includes(b.kind) && steady(b);
+}
+
+/** No purchase on falling masonry or on a gate being raised. */
+export function steady(b: Body) {
+  if (b.gone || b.shifted) return false;
   const v = b.rb.linvel();
   return Math.hypot(v.x, v.y, v.z) <= .25;
 }
@@ -137,16 +142,16 @@ export function supported(us: Units, hook: V3) {
 
 /** Aim at the near upper rim of solid scenery, including narrow posts beside
  * the route. Project from above the dwarf so a lintel cannot hide its own rim. */
-export function highRims(us: Units, a: V3, x: number, z: number, reach: number, swing = false, last?: V3, turning = false) {
+export function highRims(us: Units, a: V3, x: number, z: number, reach: number, swing = false, last?: V3, turning = false, minRise = 1) {
   const S = us.sim, L = Math.hypot(x - a[0], z - a[2]) || 1, X = (x - a[0]) / L, Z = (z - a[2]) / L;
   const high = { x: a[0], y: a[1] + reach, z: a[2] }, choices: { p: V3; cost: number }[] = [];
-  S.w.collidersWithAabbIntersectingAabb({ x, y: a[1] + reach / 2, z }, { x: 6, y: reach / 2 - .8, z: 6 }, c => {
+  S.w.collidersWithAabbIntersectingAabb({ x, y: a[1] + reach / 2, z }, { x: 6, y: reach / 2 - Math.min(.8, minRise), z: 6 }, c => {
     if (!support(us, c)) return true;
     const q = c.projectPoint(high, true)?.point;
     if (!q || last && Math.hypot(q.x - last[0], q.y - last[1], q.z - last[2]) < 1) return true;
     const dx = q.x - a[0], dz = q.z - a[2], dy = q.y - a[1], along = dx * X + dz * Z, aside = Math.abs(dx * Z - dz * X);
     // A side cast sometimes needs a post behind his momentum to brake it.
-    if (dy < 1 || along < (last ? -.65 : L * (swing ? .4 : .7)) || aside > (turning ? 6 : 2.6) || Math.hypot(dx, dy, dz) > reach) return true;
+    if (dy < minRise || along < (last ? -.65 : L * (swing ? .4 : .7)) || aside > (turning ? 6 : 2.6) || Math.hypot(dx, dy, dz) > reach) return true;
     // A traveller wants lift. While coasting the best purchase is almost
     // overhead. From a standstill it still needs to pull him along the road.
     const cost = last

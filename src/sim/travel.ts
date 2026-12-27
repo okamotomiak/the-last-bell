@@ -10,6 +10,7 @@ import { CAST, nextHook, swing, type Arc } from './swing.ts';
 import { land, under } from './irregulars.ts';
 import { LEAP, loaded } from './demolition.ts';
 import { CABLE, face, hop, REEL, REELS } from './vanguard.ts';
+import { leaveWatch } from './watch.ts';
 import { CELL } from './nav.ts';
 import { able, type Goal, type Person, type Units } from './units.ts';
 import type { PathOptions } from './nav.ts';
@@ -22,6 +23,12 @@ const HOOKS = 24, RUNS = 2.2;
 const TAKES = [26, 66] as const;
 /** Stairs have to cost him this many metres more than the straight way before he goes up or down by cable. */
 const DETOUR = 4;
+interface Tactic {
+  why: string;
+  /** Cost of the next moves from the predicted stop, or null if the plan
+   * has fallen through while the cables were going out. */
+  reserve: (stop: V3) => number | null;
+}
 /** Where he was going before the cables took him. */
 interface Journey {
   goal?: Goal;
@@ -29,6 +36,8 @@ interface Journey {
   road: V3;
   arc?: Arc;
   next?: Arc;
+  /** A single tactical swing. Leave enough pressure for the next move. */
+  tactic?: Tactic;
   /** Earliest tick for another attempt to turn towards a new order. */
   turnAt?: number;
 }
@@ -37,6 +46,7 @@ const bound = new WeakMap<Person, Journey>();
  * a safe fallback, never the old walking order or an unfinished cast. */
 export function reroute(u: Person, to?: V3) {
   if (u.type !== 'vanguard' && u.type !== 'demolitionist') return;
+  leaveWatch(u);
   const m = u.mem, arc = bound.get(u)?.arc;
   if (to && arc && m.step === 'glide') bound.set(u, { road: to, arc, turnAt: 0 });
   else bound.delete(u);
@@ -44,6 +54,28 @@ export function reroute(u: Person, to?: V3) {
   if (m.step === 'aim' || m.step === 'brink') m.cancelAim = 1;
 }
 const begin = (us: Units, u: Person, step: string | null) => { u.mem.step = step; u.mem.from = us.sim.tick; };
+
+/** A march and an autonomous flank both go through the same cast, live
+ * support checks, winches and braking. The destination is at boot height. */
+function cast(us: Units, u: Person, to: V3, hook: V3, journey: Journey) {
+  const m = u.mem;
+  us.go(u, null); bound.set(u, journey);
+  [m.gx, m.gy, m.gz] = to; [m.kx, m.ky, m.kz] = hook;
+  begin(us, u, 'hitch'); m.seen = us.sim.tick; m.job = 'own';
+  u.pose = REEL.aim; u.poseT = .2;
+  return true;
+}
+
+function affordable(us: Units, u: Person, arc: Arc, tactic: Tactic) {
+  const saved = tactic.reserve(arc.stop);
+  return saved !== null && canPull(us, u, arc.metres, saved);
+}
+
+export function swingTo(us: Units, u: Person, to: V3, arc: Arc, tactic: Tactic) {
+  if (!affordable(us, u, arc, tactic)) return false;
+  us.note(u, 'return', tactic.why);
+  return cast(us, u, to, arc.hook, { road: to, arc, tactic });
+}
 
 /** On his way somewhere with steam in the boiler: whether the cables can take him a good part of it, and off he goes. */
 export function travels(us: Units, u: Person): boolean {
@@ -64,7 +96,7 @@ export function travels(us: Units, u: Person): boolean {
       const way = skids(us, u, a, [x, z], hook, legs, clear, TAKES); if (!way) continue;
       const down = n.node(way.c[0], way.c[2], feet); if (down < 0 || !n.clear(down, c, u.size) || n.homeDanger[down % n.n] > 0) continue;
     }
-    us.go(u, null); bound.set(u, { ...goal, road, arc }); [m.gx, m.gz] = [x, z]; [m.kx, m.ky, m.kz] = hook; begin(us, u, 'hitch'); m.seen = t; m.job = 'own'; u.pose = REEL.aim; u.poseT = .2; return true;
+    return cast(us, u, [x, feet, z], hook, { ...goal, road, arc });
   }
   return false;
 }
@@ -81,6 +113,7 @@ function lift(us: Units, u: Person, journey: Journey, arc: Arc) {
     if (Math.hypot(v.x - f.v[0], v.y - f.v[1], v.z - f.v[2]) > .3) return false;
     f.v = [v.x, v.y, v.z];
   }
+  if (journey.tactic && !affordable(us, u, arc, journey.tactic)) return false;
   if (!spendSteam(us, u, arc.metres, 'travel', arc.swing)) return false;
   journey.arc = arc; journey.turnAt = undefined; m.swinging = 1;
   m.gx = arc.stop[0]; m.gz = arc.stop[2];
@@ -88,7 +121,7 @@ function lift(us: Units, u: Person, journey: Journey, arc: Arc) {
   haul(us, u, 0, undefined, { swing: true });
   begin(us, u, 'glide');
   m.job = 'own'; u.pose = REEL.fly; u.poseT = 0;
-  us.note(u, 'return', arc.swing.linked ? 'Swinging to the next high anchor' : 'Swinging above the road');
+  us.note(u, 'return', journey.tactic?.why ?? (arc.swing.linked ? 'Swinging to the next high anchor' : 'Swinging above the road'));
   return true;
 }
 
@@ -105,7 +138,7 @@ function link(us: Units, u: Person, k: number) {
     }
     us.sim.emit('unhook', u.id, '', us.at(u));
   }
-  if (!journey || !arc || tied(u) || Math.abs(journey.road[1] - arc.stop[1]) > .25) return false;
+  if (!journey || !arc || journey.tactic || tied(u) || Math.abs(journey.road[1] - arc.stop[1]) > .25) return false;
   const take = arc.f.take;
   if (journey.turnAt !== undefined) {
     // Finish the rotation before the new line goes taut. A post that was
@@ -126,17 +159,21 @@ export function travel(us: Units, u: Person, k: number): boolean {
   const S = us.sim, m = u.mem; m.job = 'own';
   if (m.step === 'hitch') {
     const hook: V3 = [+m.kx!, +m.ky!, +m.kz!];
-    const high = hook[1] > u.y + .9, windup = high ? 17 : HOOKS, fire = Math.round(windup * .45);
-    if (!bound.has(u) || !S.shots.sees(us.at(u), hook) || (high && (k === fire || k === windup) && !supported(us, hook))) {
+    const journey = bound.get(u);
+    const high = hook[1] > u.y + .9 || !!journey?.tactic, windup = high ? 17 : HOOKS, fire = Math.round(windup * .45);
+    if (!journey || !S.shots.sees(us.at(u), hook) || (high && (k === fire || k === windup) && !supported(us, hook))) {
       if (k > fire) S.emit('unhook', u.id, '', us.at(u));
       u.face = null; on(us, u); return false;
     }
-    us.root(u); u.face = hook; face(u, hook[0], hook[2], .2); u.pose = REEL.aim; u.poseT = Math.min(.99, .2 + .8 * k / windup); us.note(u, 'return', 'Hooking the cables up ahead'); if (k === fire) S.emit('cable', u.id, '', hook); if (k < windup) return true;
+    us.root(u); u.face = hook; face(u, hook[0], hook[2], .2); u.pose = REEL.aim; u.poseT = Math.min(.99, .2 + .8 * k / windup);
+    us.note(u, 'return', journey.tactic?.why ?? 'Hooking the cables up ahead');
+    if (k === fire) S.emit('cable', u.id, '', hook); if (k < windup) return true;
     u.face = null;
-    const journey = bound.get(u)!;
     if (journey.arc) {
-      const arc = swing(us, u, us.at(u), [+m.gx!, us.feet(u), +m.gz!], hook, loaded(u) ? LEAP.laden : LEAP.light, undefined, journey.road);
+      const arc = swing(us, u, us.at(u), [+m.gx!, journey.tactic ? +m.gy! : us.feet(u), +m.gz!], hook, loaded(u) ? LEAP.laden : LEAP.light, undefined, journey.tactic ? undefined : journey.road);
       if (arc && lift(us, u, journey, arc)) return true;
+      // An uncontrolled skid into the fight is no substitute for the planned landing.
+      if (journey.tactic) { S.emit('unhook', u.id, '', us.at(u)); on(us, u); return false; }
       journey.arc = undefined;
     }
     const way = skids(us, u, us.at(u), [+m.gx!, +m.gz!], hook, loaded(u) ? LEAP.laden : LEAP.light, roomy(us, u), TAKES);
