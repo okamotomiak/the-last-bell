@@ -396,8 +396,11 @@ export class ActorBatch extends Batch {
     for (const [i, was] of bed.entries()) { const mine = own[i]; if (!was || !mine) continue; was.decompose(origin, turnA, size); mine.decompose(to, turnB, much); if (size.x > .5 * much.x) mine.compose(origin.lerp(to, k), turnA.slerp(turnB, k), size.lerp(much, k)); }
     for (const [i, m] of own.entries()) if (m && i !== 3 && i !== 7) this.bone(i, m, BIND(i)); this.elbow(true, own[3]!, 0, own[2]); this.elbow(false, own[7]!, 0, own[6]); this.n = all;
   }
-  /** The skinning matrix last written for a joint of the current instance. */
-  joint(index: number, out: T.Matrix4) { return out.fromArray(this.poses.value.image.data as Float32Array, this.row + index * 16); }
+  /** The skinning matrix of a joint. The cable pass runs after the last
+   * actor, so it also needs to be able to read earlier rows of the palette. */
+  joint(index: number, out: T.Matrix4, instance = this.n - 1) {
+    return out.fromArray(this.poses.value.image.data as Float32Array, (instance * this.joints + index) * 16);
+  }
   override end() {
     super.end();
     if (this.n) this.poses.value.needsUpdate = true;

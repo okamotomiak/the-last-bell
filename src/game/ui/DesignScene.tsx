@@ -264,7 +264,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
           lens: null,
         });
         fx.begin();
-        if (rec) fx.play(rec, tick);
+        if (rec) fx.play(rec, tick, 0, painter.mounts.cables.contacts);
         fx.end();
         if (heat && source !== bp) {
           if (colorLayer) {

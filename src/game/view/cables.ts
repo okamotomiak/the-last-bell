@@ -4,8 +4,9 @@ import * as T from 'three';
 import { HIT, REEL, REELS } from '../../sim/vanguard.ts';
 import { hulk } from '../../sim/roster.ts';
 import { SUNK, tornOff } from './creatureLimbs.ts';
-import { frameAt, indexOf, pose, POSE, since, type Recording } from '../recording.ts';
-import type { BodyMeta, SimEvent } from '../../sim/tune.ts';
+import { embedded, puncture, type Bites, type Hide } from './barbs.ts';
+import { alive, frameAt, indexOf, pose, POSE, since, type Recording } from '../recording.ts';
+import { HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 
 const LINKS = 10, MOST = 24, STEEL = 0x9a9ea3, THICK = .011;
 /** The cables leave the winders this far along his aim. */
@@ -25,7 +26,8 @@ export function reach(code: number, p: number, leaves = false): number {
   const after = code === REEL.smash ? (p - HIT) * REELS.smash : code === REEL.flip ? 10 + p * REELS.flip : code === REEL.alight ? p * REELS.alight : Infinity; return 1 - seg(after, 1, 16);
 }
 /** Where the hooks are at a tick: they stay in whatever they went into, as it moves. False when none were fired. */
-export function hooks(r: Recording, id: string, tick: number, left: T.Vector3, right: T.Vector3, shot?: SimEvent): boolean {
+export function hooks(r: Recording, id: string, tick: number, left: T.Vector3, right: T.Vector3, shot?: SimEvent,
+  onSkin?: (e: SimEvent, outward: T.Vector3) => Bites | undefined): boolean {
   let i = since(r.events, Math.floor(tick) + 1) - 1, retract = 0;
   for (; i >= 0; i--) {
     const event = r.events[i];
@@ -41,19 +43,27 @@ export function hooks(r: Recording, id: string, tick: number, left: T.Vector3, r
   if (i < 0 || shot && r.events[i] !== shot) return false;
   const e = r.events[i], slot = e.other ? indexOf(r).slot.get(e.other) : undefined, own = indexOf(r).slot.get(id); o.fromArray(e.pos);
   if (retract && e.other) return false; // a moving target just passed behind cover
-  let spread = e.other ? .3 : .065;
+  const spread = e.other ? .3 : .065;
   if (slot !== undefined && pose(r, slot, e.tick, frameAt(r, e.tick), was) && pose(r, slot, tick, frameAt(r, tick), now)) {
     o.sub(a.fromArray(was)).applyQuaternion(q.fromArray(was, 3).invert());
     const target = r.bodies[slot];
     if (hulk(target.type)) {
-      // The simulated purchase is high on the capsule. Seat the two barbs in
-      // the broad part of the painted shoulders, including a crawling troll.
-      spread = .24;
+      const outward = d.set(o.x, 0, o.z).normalize(), hits = onSkin?.(e, outward);
+      if (hits) { left.copy(hits[0].at); right.copy(hits[1].at); return true; }
+      // A recording also works before the painted model has loaded. Keep
+      // both offsets in the original body frame, even when the giant turns.
       const leg = tornOff(r, target.id, tick).find(l => l.off.startsWith('leg'));
       const low = leg ? seg(tick - leg.tick, 0, SUNK) : 0;
       const height = 2 * (target.dims[0] + target.dims[1]);
-      o.y = Math.min(o.y, height * .205) - low * height * .495;
+      o.copy(outward).multiplyScalar(.11 * height);
+      o.y = height * (.19 - low * .495);
       o.z += height * (.03 + .1 * low);
+      a.fromArray(now); q.fromArray(now, 3);
+      for (const h of [left, right]) {
+        const side = h === left ? 1 : -1;
+        h.set(-outward.z * .065, .021, outward.x * .065).multiplyScalar(side * height).add(o).applyQuaternion(q).add(a);
+      }
+      return true;
     }
     o.applyQuaternion(q.fromArray(now, 3)).add(a.fromArray(now));
   } else if (shot) return false;
@@ -70,33 +80,111 @@ export function hooks(r: Recording, id: string, tick: number, left: T.Vector3, r
   }
   return true;
 }
+/** A dark shank with a polished lip where it meets the cable. Local Y
+ * comes out of the skin. Most of the fitting is below the surface. */
+function ferrule() {
+  const profile = [[.02, -.07], [.023, -.005], [.041, .001], [.041, .014], [.033, .019], [.024, .023], [.024, .043], [.028, .046], [.028, .053], [.011, .058]];
+  const mesh = new T.LatheGeometry(profile.map(([x, y]) => new T.Vector2(x, y)), 10);
+  const colors: number[] = [];
+  for (let i = 0; i < mesh.attributes.position.count; i++) {
+    const j = i % profile.length;
+    new T.Color(j === 3 || j === 8 ? 0xc3b394 : j === 2 || j === 4 || j === 7 ? 0x796c56 : 0x403b37).toArray(colors, colors.length);
+  }
+  mesh.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  return mesh;
+}
+
 /** Every cable that is out, as short straight links, with a barbed hook at its end. */
 export class Cables {
   private links: T.InstancedMesh; private barbs: T.InstancedMesh; private n = 0; private ends = 0; private left = new T.Vector3(); private right = new T.Vector3(); private group: T.Group;
+  private sockets = new T.InstancedMesh(ferrule(), new T.MeshStandardMaterial({ vertexColors: true, metalness: .53, roughness: .36 }), MOST * 2);
+  private wounds = new T.InstancedMesh(puncture(), new T.MeshStandardMaterial({
+    vertexColors: true, roughness: .38, transparent: true, side: T.DoubleSide, depthWrite: false,
+  }), MOST * 2);
+  private meshes: T.InstancedMesh[];
+  readonly hides = new Map<string, Hide>();
+  readonly contacts = new Map<SimEvent, Bites>();
   constructor(group: T.Group) {
     this.group = group;
-    const steel = () => new T.MeshStandardMaterial({ color: STEEL, metalness: .55, roughness: .42 }), barb = new T.ConeGeometry(.045, .2, 5); barb.translate(0, -.04, 0);
+    const steel = () => new T.MeshStandardMaterial({ color: STEEL, metalness: .55, roughness: .42 }), barb = new T.ConeGeometry(.043, .2, 6); barb.translate(0, -.1, 0);
     this.links = new T.InstancedMesh(new T.CylinderGeometry(THICK, THICK, 1, 5, 1, true), steel(), MOST * 2 * LINKS); this.barbs = new T.InstancedMesh(barb, steel(), MOST * 2);
-    for (const m of [this.links, this.barbs]) { m.frustumCulled = false; m.castShadow = true; m.count = 0; }
+    this.meshes = [this.links, this.barbs, this.sockets, this.wounds];
+    for (const m of this.meshes) { m.frustumCulled = false; m.castShadow = m !== this.wounds; m.count = 0; }
   }
-  begin() { this.n = this.ends = 0; this.links.count = this.barbs.count = 0; }
+  begin() {
+    this.n = this.ends = 0; this.hides.clear(); this.contacts.clear();
+    for (const m of this.meshes) m.count = 0;
+  }
   /** `from`: where the cable on each side leaves him. `held`: where the hooks are if he is on somebody's back. */
   draw(r: Recording, b0: BodyMeta, tick: number, code: number, p: number, from: readonly [T.Vector3, T.Vector3], held?: readonly [T.Vector3, T.Vector3]) {
     const out = reach(code, p, b0.type === 'demolitionist'); if (out < .02 || this.ends + 2 > MOST * 2) return; const lit = tick - Math.ceil(p * REELS.alight) - 2;
     if (code === REEL.alight && pose(r, b0.slot, lit, frameAt(r, lit), was) && Math.floor(was[8] + 1e-3) === REEL.flip) return; // they were in long before he came down
-    if (held) { this.left.copy(held[0]); this.right.copy(held[1]); } else if (!hooks(r, b0.id, tick, this.left, this.right)) return;
-    if (!this.links.parent) this.group.add(this.links, this.barbs);
+    let hits: Bites | undefined, age = -Infinity;
+    if (held) { this.left.copy(held[0]); this.right.copy(held[1]); }
+    else if (!hooks(r, b0.id, tick, this.left, this.right, undefined, (shot, outward) => {
+      age = tick - (shot.tick + BITE_AFTER);
+      const hide = this.hides.get(shot.other!);
+      if (!hide) return;
+      hits = embedded(hide, shot, outward);
+      if (hits && age >= 0) this.contacts.set(shot, hits);
+      return hits;
+    })) return;
+    if (!this.links.parent) this.group.add(...this.meshes);
+    const sunk = held ? 1 : seg(out, .955, 1) * seg(age, 0, 2.5);
     const taut = code === REEL.aim ? seg(p, .9, 1) : code === REEL.fly || code === REEL.smash && p < HIT ? 1 : 0;
     from.forEach((s, side) => {
-      const to = side ? this.right : this.left, long = s.distanceTo(to) * out, slack = (1 - taut) * .035 * long + .004 * long; a.copy(s);
+      const to = side ? this.right : this.left, hit = hits?.[side];
+      if (hit && sunk) {
+        const { at, normal } = hit;
+        q.setFromUnitVectors(up, normal);
+        this.sockets.setMatrixAt(this.sockets.count++, M.compose(at, q, S.set(.86, sunk, .86)));
+        to.addScaledVector(normal, .052 * sunk);
+      }
+      const long = s.distanceTo(to) * out, slack = (1 - taut) * .035 * long + .004 * long; a.copy(s);
       // what is not yet out, or already back, hangs slack and shivers
       for (let i = 1; i <= LINKS; i++) {
         const u = i / LINKS, bow = 4 * u * (1 - u); b.copy(s).lerp(to, u * out); b.y -= bow * slack; const wave = bow * (1 - taut) * .05 * Math.sin(u * 14 - tick * .9 + side * 2); d.copy(to).sub(s).normalize(); b.x += d.z * wave; b.z -= d.x * wave;
         d.copy(b).sub(a); const L = d.length(); if (L > 1e-4) this.links.setMatrixAt(this.n++, M.compose(o.copy(a).addScaledVector(d, .5), q.setFromUnitVectors(up, d.divideScalar(L)), S.set(1, L * 1.02, 1))); a.copy(b);
       }
-      this.barbs.setMatrixAt(this.ends++, M.compose(a, q.setFromUnitVectors(up, d), S.set(1, 1, 1)));
+      // The bright head slides in point first. Only the socket and cable
+      // remain outside while it is under tension.
+      if (sunk < 1) this.barbs.setMatrixAt(this.barbs.count++, M.compose(a.addScaledVector(d, .25 * sunk),
+        q.setFromUnitVectors(up, d), S.set(1, 1, 1)));
+      this.ends++;
     });
-    for (const [m, n] of [[this.links, this.n], [this.barbs, this.ends]] as const) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    this.links.count = this.n;
+    for (const m of this.meshes) if (m.count) m.instanceMatrix.needsUpdate = true;
   }
-  dispose() { for (const m of [this.links, this.barbs]) { m.geometry.dispose(); (m.material as T.Material).dispose(); m.dispose(); } }
+  /** The marks stay with the skin when the hooks pull free. Reconstruct
+   * them from the original shot, even on a seek past the release. */
+  stains(r: Recording, tick: number) {
+    if (!this.hides.size) return;
+    const ix = indexOf(r), fired = tick - BITE_AFTER;
+    for (let i = since(ix.barbs, fired + 1) - 1; i >= 0 && this.wounds.count < MOST * 2; i--) {
+      const shot = ix.barbs[i], age = fired - shot.tick;
+      if (age > 4 * HZ) break;
+      const hide = this.hides.get(shot.other!);
+      if (!hide?.gore || age < 0) continue;
+      let bites = this.contacts.get(shot);
+      if (!bites) {
+        const hit = shot.tick + BITE_AFTER, dwarf = r.bodies[ix.slot.get(shot.id) ?? -1];
+        if (!dwarf || !alive(dwarf, hit) || (ix.down.get(dwarf.id) ?? Infinity) <= hit) continue;
+        hooks(r, shot.id, hit, this.left, this.right, shot, (e, outward) => bites = embedded(hide, e, outward));
+      }
+      if (!bites) continue;
+      if (!this.wounds.parent) this.group.add(this.wounds);
+      const size = (.037 + .029 * seg(age, 0, 9)) * (1 - seg(age, 3 * HZ, 4 * HZ));
+      bites.forEach(({ at, normal }, side) => {
+        // Point the runs down the slope of the triangle.
+        a.crossVectors(up, normal).normalize();
+        if (a.lengthSq() < .5) a.set(1, 0, 0);
+        b.crossVectors(a, normal);
+        q.setFromRotationMatrix(M.makeBasis(a, normal, b));
+        const length = .7 + (side ? .56 : .89) * seg(age, 3, 42);
+        this.wounds.setMatrixAt(this.wounds.count++, M.compose(at, q, S.set(size, 1, size * length)));
+      });
+    }
+    if (this.wounds.count) this.wounds.instanceMatrix.needsUpdate = true;
+  }
+  dispose() { for (const m of this.meshes) { m.geometry.dispose(); (m.material as T.Material).dispose(); m.dispose(); } }
 }
