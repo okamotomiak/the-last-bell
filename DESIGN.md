@@ -122,9 +122,11 @@ His model is `public/actors/vanguard.glb`, packed by `scripts/pack-clips.mjs`.
 ### Dwarves in a fight on foot (`view/dwarfBlows.ts`)
 Their clips were made without anybody in front of them, and the people's blows for somebody as tall as themselves. Both are put right as they are drawn, the battle knows nothing of it.
 - `fights` works on the pose the clips give: he looks up at the other one, keeps his axes between them, steps in and strikes at the belly, the hip or the ribs, or at the shield or the blade that stops him. Every blow keeps its own end (`Blow.ends`), also while the next one begins.
+- With two enemies in reach `Duel.facing` lies between them, and people turn their trunk back by `Duel.twist`. A dwarf turns his whole body to the one he fights (`stout` in `mounts.ts`), or his axe goes by between the two. His facing and the gap are the mean of the last 12 ticks, so he does not snap over when the fight moves on to another one. The ways he faced are added up from tick to tick, since a mean of directions flips over at half a turn.
+- A demolitionist has one axe (`single`). His left hand is a fist before that shoulder while he strikes, and before his beard between blows; his axe waits higher than one of a pair.
 - `Duel.short` says how much of a dwarf the other one is, from 0 to 1. Men aim, stoop, look and guard lower by it (`combat.ts`), and zombies grab and bite lower.
 - A dwarf loses his head, a forearm or a shin to the blow that kills him (`stout` in `gore.ts`). His own model is cut (`beastLimbs.ts`), and the part flies off from the pose he was hit in (`flies` in `ripped.ts`). He is never halved, burst or pressed flat.
-- `?gallery&scene=gore&gore&only=10` to `14` stages that, `?gallery&scene=fighters&only=vanguard-hit-orc` a fight. `tests/dwarf-blows.lab.ts` measures how near each blow comes, `tests/dwarf-gore.test.ts` checks the rest.
+- `?gallery&scene=gore&gore&only=10` to `14` stages that, `?gallery&scene=fighters&only=vanguard-hit-orc` a fight, `only=demolitionist-open-orc-two` one with a second orc beside the first. `tests/dwarf-blows.lab.ts` measures how near each blow comes to the body, the shield or the blade; with 0 seeds it measures the staged fights. It takes a demolitionist's barrel away, since he does not strike while he has it. `tests/demolition-blows.test.ts` checks his blows, his fist and his joints, `tests/dwarf-gore.test.ts` the rest.
 
 ### Steam cables (`flight.ts`)
 A dwarf on his cables is a body in the engine like any other, with gravity on. Only his legs, once, and a taut cable move him; `tests/demolition.test.ts` and `tests/vanguard.test.ts` check every tick of it.
@@ -141,7 +143,7 @@ The vanguard's cables with a barrel of powder in place of the axes, one barrel a
 - Troll, siege giant and golem have one chance to see it (`NOTICE`): often from the front, less when busy, seldom behind their backs. Then they step up to it (`STANCE`) and send it toward the castle (`TOSS`, `castleward`): a kick, a throw from over the head, a fist. A siege giant with a post in its fists kicks.
 - Arrows only wound him. A burn sets the barrel off in his arms (`scorched`).
 - The recording has `cable` (twice), `plant` when the barrel leaves him, `boot` when a giant starts on it (`inferred` says how) and again when it is hit, and `blast`. Whether he still has it follows from his poses: `ANIM.carry` means that he does (`loadAt`).
-- `view/demolitionRig.ts` is the vanguard's rig with a second set of clips for his arms full, `view/kegs.ts` draws the loose barrel out of his own model, `view/toss.ts` has the giants' moves.
+- `view/demolitionRig.ts` is the vanguard's rig with a second set of clips for his arms full. Given a new barrel in the middle of a fight, his arms open first, and it is seen only once they are round it (`takesAt`). `view/kegs.ts` draws the loose barrel out of his own model, `view/toss.ts` has the giants' moves.
 `tests/demolition.lab.ts` tries the barrel on anything: `tests/demolition.lab.ts troll 8 tell`.
 
 ### Who comes when (`ARRIVES` in `armies.ts`)
