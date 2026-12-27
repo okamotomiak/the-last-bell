@@ -938,8 +938,11 @@ export class Units {
   /** The way something came, seen from the body it hit. */
   private way(u: Person, d: V3) { return { yaw: wrap(Math.atan2(d[0], d[2]) - u.yaw), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) }; }
   /** An arrow stuck in their shield: no harm, a little fright. */
-  blocked(u: Person, by: string, dir: V3) { if (u.b.gone) return; this.fright(u, 0.05, 'arrows'); this.caught(u, by, dir); }
-  private caught(u: Person, by: string, dir: V3) { this.sim.wound({ tick: this.sim.tick, id: u.id, part: 'shield', how: 'arrow', by, ...this.way(u, dir) }); }
+  blocked(u: Person, by: string, dir: V3, how: 'arrow' | 'cut' = 'arrow') {
+    if (u.b.gone) return;
+    this.fright(u, 0.05, 'arrows');
+    this.sim.wound({ tick: this.sim.tick, id: u.id, part: 'shield', how, by, ...this.way(u, dir) });
+  }
   /** dir is the way the blow travels. Without it, it comes from whoever dealt it. 99 takes anyone down at once and leaves no wound. */
   earn(u: Person, xp: number) {
     const c = u.career, S = this.sim;

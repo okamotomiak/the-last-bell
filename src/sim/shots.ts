@@ -68,7 +68,7 @@ export class Shots {
       const low = h && S.bodyOf(h.collider)?.kind === 'unit' ? S.units.of(S.bodyOf(h.collider)!) : undefined;
       if (low && (low.mem.low && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + CROUCH || SHIELDS[low.type] && (low.pose === ANIM.shield || low.pose === ANIM.cower || low.type === 'crossbow' && low.pose === WINDS) && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + (low.type === 'crossbow' ? 1.4 /* on his knee */ : 1.6) * (low.hh + low.r))) { (this.over.get(s) ?? this.over.set(s, new Set()).get(s)!).add(low.b.id); continue; } // over a crouched head
       const sh = this.shield(s, p0, d, L, h ? h.timeOfImpact / L : 1);
-      if (sh) { s.end = S.tick; s.hit = sh.u.b.id; S.shot(s); this.alert(s.side, s.from, add(p0, mul(d, sh.t))); S.later(() => S.units.blocked(sh.u, s.by, d)); continue; }
+      if (sh) { s.end = S.tick; s.hit = sh.u.b.id; S.shot(s); this.alert(s.side, s.from, add(p0, mul(d, sh.t))); S.later(() => S.units.blocked(sh.u, s.by, d, s.what === 'knife' ? 'cut' : 'arrow')); continue; }
       if (s.side === 'home') S.units.whizz(p1, 1, S.s.posts ? 0.02 : 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);
       if (!h && t < ARROW.life && p1[1] > -2) continue;
       const on = h ? S.bodyOf(h.collider) : undefined;

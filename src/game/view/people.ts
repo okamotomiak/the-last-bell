@@ -26,7 +26,7 @@ import { hulk } from '../../sim/roster.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { locked, LOCKED, type Lock } from '../../sim/shields.ts';
 import { clamp, hash } from '../../sim/math.ts';
-import type { Wound } from '../../sim/wounds.ts';
+import { caughtKnife, type Wound } from '../../sim/wounds.ts';
 import { wargShapes, drawWarg, maw, type Bite } from './warg.ts';
 import { BloodHistory, StainLayer, receivesBlood } from './blood.ts';
 import { ActorBatch } from './actors.ts';
@@ -167,7 +167,23 @@ const shapes = {
   hook: () => kit(k => { k.pole(.014, .018, .26, 5, { c: COL.iron, s: 'iron', at: [0, 0, .13], r: [PI / 2, 0, 0] }); for (const y of [1, -1]) k.box(.025, .12, .03, { c: COL.iron, s: 'iron', at: [0, y * .06, .22], r: [y * .6, 0, 0] }, .004); }),
   staff: () => kit(k => k.pole(.02, .026, 1.8, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, -.1], r: [PI / 2, 0, 0] })),
   toll: () => kit(k => k.pole(.035, .075, .15, 8, { c: COL.ochre, s: 'bronze', at: [0, 0, -.1], r: [PI / 2, 0, 0] })),
-  dagger: () => kit(k => k.box(.022, .008, .15, { c: '#a9b6bd', s: 'iron', at: [0, 0, .1] }, .003).pole(.01, .012, .09, 5, { c: COL.dark, at: [0, 0, -.02], r: [PI / 2, 0, 0] })),
+  dagger: () => kit(k => {
+    // Local +Z points down the blade. A diamond section gives both edges a highlight.
+    const section = (z: number, w: number, h: number) => [[w, 0, z], [0, h, z], [-w, 0, z], [0, -h, z]];
+    const heel = section(.05, .019, .007), belly = section(.152, .023, .006), tip = [0, 0, .25];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      k.raw([heel[i], heel[j], belly[j], heel[i], belly[j], tip],
+        { s: 'iron', c: i % 2 ? '#afbfcc' : '#eff6f9' });
+    }
+    k.box(.081, .025, .016, { c: '#ba894c', s: 'bronze', at: [0, 0, .044] }, .005);
+    const ring = (z: number, r: number, h: number, c: string) =>
+      k.pole(r, r, h, 8, { c, at: [0, 0, z], r: [PI / 2, 0, 0] });
+    ring(-.018, .015, .112, '#48261c');
+    for (let i = 0; i < 6; i++) ring(.022 - .017 * i, .016, .009, '#865039');
+    ring(.033, .018, .009, '#d7a35d');
+    ring(-.079, .02, .016, '#bd8b51');
+  }),
   keg: () => kit(k => { k.pole(.15, .15, .36, 10, { c: '#8a6238', s: 'wood', ax: 1 }).pole(.17, .17, .16, 10, { c: '#7a5530', s: 'wood', ax: 1 }); for (const y of [-.13, .13]) k.pole(.166, .166, .035, 10, { c: COL.iron, s: 'iron', at: [0, y, 0] }); k.pole(.008, .008, .12, 4, { c: COL.rope, s: 'rope', at: [.03, .23, 0], r: [0, 0, -.3] }); for (const x of [-.1, .1]) k.box(.03, .4, .02, { c: COL.dark, at: [x, .02, .155] }, .004); }),
   /** The lance and what it breaks into, only until public/lance.glb is there: see scripts/pack-lance.mjs. In lengths, so that it can bend. */
   lance: () => kit(k => Array.from({ length: 6 }, (_, i) => k.pole(.034 - .016 * (i + 1) / 6, .034 - .016 * i / 6, .5, 7, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, -.3 + .5 * i], r: [PI / 2, 0, 0] })).at(-1)!.geo(new THREE.ConeGeometry(.11, .09, 12), { c: COL.ironL, s: 'iron', at: [0, 0, .14], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(.034, .22, 4).scale(1, 1, .6), { c: '#a9b6bd', s: 'iron', at: [0, 0, 2.55], r: [PI / 2, 0, 0] })),
@@ -1136,7 +1152,7 @@ function ail(type: string, code: number, p: number, ws: readonly Wound[], tick: 
   for (const w of ws) {
     if (w.tick > tick) continue;
     if (w.part === 'legR' || w.part === 'legL') { first = Math.min(first, w.tick); legs++; }
-    if (w.part === 'shield' && w.how === 'arrow') {
+    if (w.part === 'shield') {
       const shock = bowShock(tick - w.tick);
       J[TP] -= .24 * shock; J[TR] += .14 * shock; J[HP] += .2 * shock;
       J[RK] += .34 * shock; J[RH] -= .16 * shock;
@@ -1636,8 +1652,20 @@ export class PeopleArt {
     at.set(SPOT[0], SPOT[1], SPOT[2]); if (pose(r, a, tick, fi, SPOT)) { at.sub(O.set(SPOT[0], SPOT[1], SPOT[2])); if (tick > w.tick) at.y = Math.min(at.y, -.15); /* it lies on them */ at.applyQuaternion(QW.set(SPOT[3], SPOT[4], SPOT[5], SPOT[6]).invert()); } return at;
   }
   private spots = new WeakMap<Wound, THREE.Vector3>();
-  /** Arrows standing in a shield. */
-  private caught(m: THREE.Matrix4, w0: number, h0: number) { pen.r = pen.g = pen.b = 1; for (const w of this.ws) { if (w.part !== 'shield' || w.tick > this.tick) continue; const k = w.tick * 13 + Math.round(w.yaw * 50), x = hash(k, 3) - 0.5, y = hash(k, 5) - 0.5; DV.set(-x * 0.5, Math.sin(w.pitch) + y * 0.3, -1).normalize(); QW.setFromUnitVectors(YUP, DV); PW.set(x * w0, y * h0, 0.02); this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); } }
+  /** Keep the impact in shield space so the handle follows recoil and turns. */
+  private caught(m: THREE.Matrix4, w0: number, h0: number) {
+    pen.r = pen.g = pen.b = 1;
+    for (const w of this.ws) {
+      if (w.part !== 'shield' || w.tick > this.tick) continue;
+      const k = w.tick * 13 + Math.round(w.yaw * 50), x = hash(k, 3) - .5, y = hash(k, 5) - .5;
+      const knife = caughtKnife(w);
+      DV.set(-x * .5, Math.sin(w.pitch) + y * .3, -1).normalize();
+      QW.setFromUnitVectors(knife ? ZUP : YUP, DV);
+      PW.set(x * w0, y * h0, .02);
+      if (knife) PW.addScaledVector(DV, -.195); // bury the last 55 mm of steel
+      this.b[knife ? 'dagger' : 'arrow'].put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(knife ? 1 : .85))));
+    }
+  }
   /** How far a body that has lain long enough has gone into the ground, and all that came off it. */ sink = 0;
   /** What was heard since the last picture. Whoever plays them empties it. */
   readonly noises: Noise[] = [];

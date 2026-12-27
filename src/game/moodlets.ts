@@ -2,7 +2,7 @@ import { isBow } from '../sim/model.ts';
 import { CAPTAIN_RADIUS, closeToFire, combatMood, type Fear } from '../sim/morale.ts';
 import { HZ, QQ, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
 import { windOf } from '../sim/wind.ts';
-import { partName, type Wound } from '../sim/wounds.ts';
+import { caughtKnife, partName, type Wound } from '../sim/wounds.ts';
 import { alive, fearAt, fireLevel, frameAt, indexOf, moodAt, noteAt, placeAt, windAt, type Recording } from './recording.ts';
 import { injuriesAt } from './condition.ts';
 import { humanName } from './names.ts';
@@ -145,9 +145,8 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   const hurt = name && aches(wounds, who, b.type);
   if (hurt) list.push(hurt);
   if (nerve > .5 && state !== 'retreat' && !fire && !hurt && state !== 'hide' && state !== 'fallen' && state !== 'recovering') {
-    if (wounds.some(w => w.part === 'shield' && tick - w.tick < 4 * HZ)) {
-      list.push(thought('relieved', who + ' owes that shield a pint. It caught an arrow.'));
-    }
+    const block = wounds.findLast(w => w.part === 'shield' && tick - w.tick < 4 * HZ);
+    if (block) list.push(thought('relieved', who + ' owes that shield a pint. It caught ' + (caughtKnife(block) ? 'a knife.' : 'an arrow.')));
   }
   if (!list.length && r.moods) {
     if (note?.reason === 'Waiting for work') list.push(thought('calm', who + ' is perfecting the art of looking busy.'));
