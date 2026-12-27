@@ -31,6 +31,8 @@ for (const [name, S] of Object.entries(SCENES)) { const mine = Object.entries(S.
   await p.addStyleTag({ content: style + 'body *{visibility:hidden} canvas{visibility:visible!important}' }); await p.waitForTimeout(3500);
   await p.evaluate(() => { for (let e = document.querySelector('canvas').parentElement; e && e !== document.body; e = e.parentElement) Object.assign(e.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', transform: 'none', margin: '0', padding: '0' }); dispatchEvent(new Event('resize')); });
   await p.waitForFunction(() => window.lb.camera); await p.evaluate(() => lb.camera.clearViewOffset()); await p.waitForTimeout(800);
+  // a batch that was on its way when the recording was cut still landed on it, so it is cut again now that no more are asked for
+  if (!S.url) await p.evaluate(end => { const g = lb.useGame.getState(), on = l => l.filter(x => x.tick <= end); g.set({ rec: { ...g.rec, frames: on(g.rec.frames), events: on(g.rec.events) } }); }, S.tick + 201);
   if (!S.url) { const head = await p.evaluate(() => lb.useGame.getState().rec.frames.at(-1).tick); if (head !== S.tick + 201) throw new Error(`${name}: the recording ends at ${head}, not ${S.tick + 201}`); }
   const w = await p.evaluate(who => lb.useGame.getState().rec.wounds.find(w => w.id === who && w.last), S.victim); if (w?.tick !== S.tick || w.by !== S.knight || w.part !== 'armL' || w.how !== 'cut') throw new Error(`${name}: the battle went another way: ${JSON.stringify(w)}`);
   // the film alone moves the battle's clock, the camera and the wall clock (slow frames make the game lower its own sky and detail, even half way through a shot)
