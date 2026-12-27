@@ -76,7 +76,7 @@ import { flung, headingOf } from './duel.ts';
 import { kneels, tornOff, WHOLE } from './creatureLimbs.ts';
 import { missing } from './beastLame.ts';
 import { OverWall } from './overWall.ts';
-import { slumps, WRING, cleft, fateAt } from './gore.ts';
+import { slumps, WRING, cleft, fateAt, lyingAt } from './gore.ts';
 import { faces, swats } from './swarmed.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
 import { wargStride } from './wargRig.ts';
@@ -487,7 +487,7 @@ export class Painter {
       for (const b of r.bodies) if (creature(b?.type) && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf)) this.body(b,this.buf,0,undefined,0);
       if (this.idx!.tossed.length) this.tossed(); pen.reset(); splinters(r, s.tick, (what, m) => this.people.hurled(what, m));
       // Ladders last: they ride on the shoulders of whoever has them.
-      for (const last of [false, true]) for (const b of r.bodies) if (b && (b.kind === 'ladder') === last && !b.animal && b.type !== 'warg' && b.type !== 'dornak' && !creature(b.type) && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
+      for (const last of [false, true]) for (const b of r.bodies) if (b && (b.kind === 'ladder') === last && !b.animal && b.type !== 'warg' && b.type !== 'dornak' && !creature(b.type) && alive(b, s.tick) && this.lies(r, b.slot, s.tick, fi)) {
         this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
         if (b.parent && s.tick - b.born < 13 && b.id === b.parent + 'a' && (b.kind === 'log' || b.kind === 'board'))
           this.tornFibres(b, r, fi, s.tick);
@@ -495,7 +495,7 @@ export class Painter {
       // With blood on the dead are left lying a while after the battle is done with them, then go into the ground.
       // One who has been called up goes pale within a moment, and gets up from where he lay.
       for (const b of r.bodies) if (b && b.kind === 'unit' && b.type !== 'golem' && b.type !== 'dornak' && s.tick >= b.died && s.tick < b.died + (this.people.gore ? LIE : PALES)) {
-        const at = frameAt(r, b.died - 1); if (!pose(r, b.slot, r.frames[at].tick, at, this.buf) || Math.floor(this.buf[8] + 1e-3) !== ANIM.down) continue; const pales = risen(r, b, this.buf) ? (s.tick - b.died + 1) / PALES : 0; if (pales >= 1 || !pales && !this.people.gore) continue;
+        const at = frameAt(r, b.died - 1); if (!this.lies(r, b.slot, r.frames[at].tick, at) || Math.floor(this.buf[8] + 1e-3) !== ANIM.down) continue; const pales = risen(r, b, this.buf) ? (s.tick - b.died + 1) / PALES : 0; if (pales >= 1 || !pales && !this.people.gore) continue;
         this.people.sink = 0.5 * THREE.MathUtils.smoothstep(s.tick, b.died + LIE - 110, b.died + LIE); this.buf[1] -= this.people.sink; this.fades = pales; this.body(b, this.buf, 0, undefined, 0); this.people.sink = this.fades = 0;
       }
       for(const [id,events] of this.idx!.engineDamage){
@@ -969,6 +969,7 @@ export class Painter {
       return joint(this.handle, this.handle, 0, .55 - rack.dims[1] / 2 - this.cordDrop(rack.cord, false, a[7]), -RACK.cord);
     }
   }
+  /** How the battle has somebody, or where he stays lying. */ private lies(r: Recording, slot: number, tick: number, fi: number) { const at = lyingAt(r, slot, tick); return pose(r, slot, at, at === tick ? fi : frameAt(r, at), this.buf); }
   private readonly injuries: Wound[] = [];
   private prior = new Float32Array(POSE);
   private lost: Loss[] = []; private whose!: BodyMeta;

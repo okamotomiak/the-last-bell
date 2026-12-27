@@ -9,7 +9,7 @@ import { stirs as crumbles } from './holes.ts';
 import { SWIM } from '../../sim/zombear.ts';
 import { CHEST } from './dornakMotion.ts';
 import { Climbs } from './zombearMotion.ts';
-import { ARMED, BEATS, DROPS_FALL, LAIDS, STUMPS, fateAt, closed, KNOCKS, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
+import { ARMED, BEATS, DROPS_FALL, LAIDS, STUMPS, lyingAt, fateAt, closed, KNOCKS, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
 import { floorUnder, tornOff, type Loss } from './creatureLimbs.ts';
 import { jerked, maw, teeth } from './bites.ts';
 import { pulledDown, woundIn } from './brawl.ts';
@@ -111,8 +111,9 @@ void main() {
   } else { float n = texture2D(uTex, vUv * .47 + vT.w).r;
     float grain = texture2D(uTex, vUv * 2.6 - vT.w).r;
     float edge = r + .53 * (n - .5) + .24 * (grain - .5);
+    if (vT.x > 5.02) { edge = max(edge, r * .8); a = 1. - smoothstep(.74, .8, edge); c *= .7 + .5 * smoothstep(.62, .8, edge) + .3 * n; } else {
     a = (1. - smoothstep(.48, .99, edge)) * (.54 + .46 * grain);
-    c *= .64 + .51 * smoothstep(.18, .86, edge) + .24 * n; }
+    c *= .64 + .51 * smoothstep(.18, .86, edge) + .24 * n; } }
   a *= vC.a; if (a < 0.004) discard;
   c *= mix(uLight, vec3(1.0), glow); float f = smoothstep(fogNear, fogFar, vFog); c = mix(c, fogColor, f * (1.0 - glow)); a *= 1.0 - f * 0.4;
   float thin = vT.x < 0.5 ? a : 1.0; // tone dust and mist before thinning them, or their edges light up
@@ -128,7 +129,7 @@ function blob() {
 }
 /** Flames and smoke filmed from a fluid simulation: Unity Labs' free VFX image sequences (CC0), packed into one grey picture. */
 function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.flipY = false; t.format = THREE.RedFormat; t.unpackAlignment = 1; return t; }
-const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03, /** the light after a sword lies this far behind it, so that no head is ever under it: see far in VERT */ BEHIND = -8.5, /** and so does the thin line that stands for it from where the whole battle is seen */ LINE = -9.5, /** but hardly at all where it goes on down to the grass, or that hides it */ LOW = -11;
+const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, /** one with a clean, wet edge */ WET = 5.05, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03, /** the light after a sword lies this far behind it, so that no head is ever under it: see far in VERT */ BEHIND = -8.5, /** and so does the thin line that stands for it from where the whole battle is seen */ LINE = -9.5, /** but hardly at all where it goes on down to the grass, or that hides it */ LOW = -11;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 export const cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')];
 const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cEARTH = ['#4d3a26', '#66503a', '#3b2d1e', '#4a3b28'].map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
@@ -538,10 +539,10 @@ export class Particles {
   private blood(r: Recording, tick: number) {
     this.spurts(r, tick); this.fine = false; this.losses(r, tick);
     const ix = indexOf(r), fi = frameAt(r, tick);
-    const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number, large = false, whole = false) => {
+    const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number, large = false, whole: boolean | typeof WET = false) => {
       radius *= .78 + .32 * seed;
-      const kind = bloodMaps.tLarge.value && !whole ? (large ? LARGE : FINE) : POOL;
-      let size = kind === POOL ? radius : radius * 2.35;
+      const kind = whole === WET ? WET : bloodMaps.tLarge.value && !whole ? (large ? LARGE : FINE) : POOL;
+      let size = kind < FINE ? radius : radius * 2.35;
       let y = stainHeight(r, tick, fi, x, base, z, size);
       // Keep the core on narrow planks without projecting spray beyond their edges.
       if (y === null && size > radius) {
@@ -577,11 +578,11 @@ export class Particles {
         }
         if (gone) this.under(gone, tick, k, fade, mark);
       } else if (fateAt(r, w.id, tick)?.bleeds) { // drawn drop by drop: a mark where each of the larger ones came down, from then on, and a pool where the wound lies
-        const { drops, pools } = fateAt(r, w.id, tick)!.bleeds!(tick); for (const [i, [x, y, z, wide]] of pools.entries()) mark(x, y, z, wide, .92 * fade, hash(k, 3 + i), true, true); let few = 0;
+        const { drops, pools } = fateAt(r, w.id, tick)!.bleeds!(tick); for (const [i, [x, y, z, wide]] of pools.entries()) mark(x, y, z, .9 * wide /* it is full right up to its edge */, .92 * fade, hash(k, 3 + i), true, WET); let few = 0;
         for (const [i, d] of drops.entries()) { if (d.size < .017 || few >= 34) continue; few++; if (d.lands < tick) mark(d.on[0], d.on[1], d.on[2], (1.6 + 1.6 * hash(k, i)) * d.size, .85 * fade * Math.min(1, (tick - d.lands) / 2), hash(k, i + 9)); }
         continue;
       } else if (age > 14) {
-        const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
+        const at = lyingAt(r, slot, Math.min(tick, b.died - 1, w.tick + 280)), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
           const fate = fateAt(r, w.id, tick), hit = fate?.fell && tick >= fate.landed! ? fate.landed : undefined /* from a height it all comes out where and when he hits the ground */, base = hit === undefined ? fate?.seat ? floorUnder(r, tick, p[0], p[2], fate.at![1] + .35) /* crouching the battle may have him 20 cm in the ground */ : sole(p, b.dims) : fate!.fell![1], wood = !!fate?.falls && !fate.aside, u = wood ? Math.min(1, Math.max(0, squeezed(fate!, tick) * HZ) / 190) : Math.min(1, (hit === undefined ? fate?.flung ? Math.max(0, age - 70) /* nothing under him while he is in the air */ : age - 14 : fate?.flung ? tick - hit + 2 /* it spreads from where he strikes, it is not there already */ : tick - hit + 30) / (fate?.flung ? 75 : fate?.maul && fate.off ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : 1;
           if (!dry(fate, w) && !fate?.seat /* all of it comes out of his neck */) mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * Math.max(wood ? .2 * Math.min(1, (age - 14) / 90) : 0, 1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
@@ -674,7 +675,7 @@ export class Particles {
     for (let i = since(r.events, tick - 6 * HZ); i < r.events.length && r.events[i].tick <= tick; i++) {
       const e = r.events[i], f = e.type === 'down' ? fateAt(r, e.id, tick) : undefined, slot = ix.slot.get(e.id); if (!f || slot === undefined) continue;
       if (f.size && parted(f)) { this.gush(r, f, slot, e.id, tick); continue; }
-      if (f.bleeds) { this.fine = true; for (const [n, d] of f.bleeds(tick).drops.entries()) { const t = (tick - d.at) / HZ; if (t < 0 || tick > d.lands || this.reduced && n % 2) continue; const [x, y, z] = d.p, [vx, vy, vz] = d.v; const fresh = .5 * Math.max(0, 1 - t * 12); /* for a moment it is as bright as it gets, or nobody sees it from where the whole battle is seen */ this.put(SPARK, x + vx * t, y + vy * t - DROPS_FALL / 2 * t * t, z + vz * t, d.size * (1 + .7 * fresh), fresh ? RUNS.lerpColors(cSPRAY[n % 3], cFRESH, fresh) : cSPRAY[n % 3], Math.min(1, (d.lands - tick) / 1.5 + .3), 0, .6, 0, vx, vy - DROPS_FALL * t, vz, .006); } continue; } // see bleeds in headsman.ts
+      if (f.bleeds) { this.fine = true; for (const [n, d] of f.bleeds(tick).drops.entries()) { const t = (tick - d.at) / HZ; if (t < 0 || tick > d.lands || this.reduced && n % 2) continue; const [x, y, z] = d.p, [vx, vy, vz] = d.v; const fresh = .5 * Math.max(0, 1 - t * 12); /* for a moment it is as bright as it gets, or nobody sees it from where the whole battle is seen */ this.put(SPARK, x + vx * t, y + vy * t - DROPS_FALL / 2 * t * t, z + vz * t, d.size * (1 + .7 * fresh), fresh ? RUNS.lerpColors(cSPRAY[n % 3], cFRESH, fresh) : cSPRAY[n % 3], Math.min(1, (d.lands - tick) / 1.5 + .3), 0, .6 + 2 * fresh, 0, vx, vy - DROPS_FALL * t, vz, .006 + .02 * fresh /* and drawn out, so that they are one spurt there and drops only later */); } continue; } // see bleeds in headsman.ts
       // `side` and `up` are measured on the body itself, so a stump is found however it lies
       const at = (t: number, side: number, up: number, lift = 0) => { if (!pose(r, slot, t, frameAt(r, t), this.buf)) return null; const b = this.buf; BQ.set(b[3], b[4], b[5], b[6]); BV.set(side, up, 0).applyQuaternion(BQ); return [b[0] + BV.x, b[1] + BV.y + lift, b[2] + BV.z]; };
       const s = (tick - f.tick) / HZ, k = f.tick * 37 + slot, open = parted(f), m = f.maul, off = f.burst ? 'head' : f.off, side = off === 'armL' || off === 'legL' ? 1 : off === 'armR' || off === 'legR' ? -1 : 0, arm = off === 'armL' || off === 'armR';
