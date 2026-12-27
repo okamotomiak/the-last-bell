@@ -1513,6 +1513,10 @@ function layFlat(hand: THREE.Matrix4, feet: THREE.Matrix4, floor: number, landed
 function toRail(there: number, s: number) { T.copy(HELD).applyMatrix4(INV).sub(V1).multiplyScalar(there).add(V1); T.z += .22 * Math.sin(PI * there); T.x += s * .1 * Math.sin(PI * there); }
 /** Long things keep level as they fall, or they would stand on end halfway down. */
 const long = (L: (typeof look)[string]) => L.bow ? -PI / 2 : L.right === 'axe' ? PI / 2 : 0;
+/** Where a dog has pulled him to who hangs in its teeth. */
+function tugged(fate: Fate, m: NonNullable<Fate['maul']>, feet: THREE.Matrix4, tick: number, apart: boolean) {
+  const pull = 0.24 * ease((tick - m.from) / TUG), side = apart ? 0 : 0.11 * worry(fate, tick); return TUGGED.makeTranslation(Math.sin(m.toward) * pull + Math.cos(m.toward) * side, 0, Math.cos(m.toward) * pull - Math.sin(m.toward) * side).multiply(feet);
+}
 export class PeopleArt {
   readonly blood = new BloodHistory();
   private wheat = false;
@@ -2006,12 +2010,16 @@ export class PeopleArt {
     }
     return gait;
   }
+  /** How he sinks down with his last breath. Apart from draw(), which has to stay small. */
+  private dies(fate: Fate | undefined, root: THREE.Matrix4, type: RaiderType | UnitKind, prog: number, seed: number, tick: number, apart: boolean, floor: number | undefined, squash: number, skull: 'gone' | 'neck' | undefined) {
+    const m = fate?.maul, since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off || fate.falls) ? 'under' : skull, fate?.flat || m); lastBreath(root.elements, prog, seed, fate && (fate.falls || fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last);
+  }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string, cutting = false, rail?: RailPose, fate?: Fate, grip?: ReturnType<typeof import('./bearPose.ts').struggle>) {
     const brawl = this.brawl; if (type === 'siegeGiant') smaller(duel); if (type === 'siegeGiant' || brawl) duel = undefined; // he does not fence: his blows are his own
     if (type === 'zombie' && tick) time = tick / 60; // by the clock of the battle, so that a jump shows it as it was
     this.tick = tick; const m = fate?.maul, apart = !!fate && tick >= fate.tick;
-    if (m?.dog && fate) { const pull = 0.24 * ease((tick - m.from) / TUG), side = apart ? 0 : 0.11 * worry(fate, tick); feet = TUGGED.makeTranslation(Math.sin(m.toward) * pull + Math.cos(m.toward) * side, 0, Math.cos(m.toward) * pull - Math.sin(m.toward) * side).multiply(feet); }
+    if (m?.dog && fate) feet = tugged(fate, m, feet, tick, apart);
     // Seconds since the last picture of this person, by the clock of the battle where there is one, so that neither the
     // speed of the replay nor a pause changes what is drawn.
     const ticks = tick ? Math.abs(tick - w.seen) : dt * 60, secs = ticks / 60;
@@ -2043,7 +2051,7 @@ export class PeopleArt {
     const landed = down ? collapse(type, prog, root, seed) : lie(w, seg(flop, .3, 1), ticks, feet.elements), shoves = grip ? 1 - grip.fade : 1;
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
     if (down && this.mauled !== undefined) flies(this.mauled, seed);
-    else if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off || fate.falls) ? 'under' : skull, fate?.flat || m); lastBreath(root.elements, prog, seed, fate && (fate.falls || fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
+    else if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) this.dies(fate, root, type, prog, seed, tick, apart, floor, squash, skull);
     if (this.slump) sprawl(this.slump, seed * 997);
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m || this.mauled !== undefined, root.elements[9] / scale);
     if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies, this.roof, scale, !!L.shield);
