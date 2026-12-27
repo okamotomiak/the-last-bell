@@ -98,7 +98,7 @@ function Events({ r }: { r: Recording }) {
     const test = kind === 'castle' ? CASTLE : kind === 'raiders' ? RAID(r) : kind === 'all' ? () => true :
       (e: SimEvent) => e.id === sel || rootId(e.id) === root || e.other === sel;
     const end = r.result?.tick ?? Infinity;
-    return r.events.filter(e => e.type !== 'spawn' && !((e.type === 'mine' || e.type === 'skid') && !e.observed) && e.tick <= end + 2 && test(e));
+    return r.events.filter(e => e.type !== 'spawn' && !((e.type === 'mine' || e.type === 'skid' || e.type === 'cable') && !e.observed) && e.tick <= end + 2 && test(e));
   }, [r, kind, sel, root, traps]);
   useEffect(() => setMore(1), [list]);
   return (
