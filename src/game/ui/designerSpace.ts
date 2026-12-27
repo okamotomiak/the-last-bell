@@ -20,6 +20,19 @@ export function viewpoint(view: Viewpoint = 'Angle', zoom = 1): ViewState {
     pitch: view === 'Top' ? Math.PI / 2 : view === 'Angle' ? 0.48 : 0,
   };
 }
+/** Tip the Angle view by some radians. It goes on under the ground, and below zero looks up at the undersides.
+ * It skips the flat angles between, where a pointer no longer says where on the ground it is. */
+export function tip(pitch: number, by: number) {
+  const to = pitch + by;
+  return Math.min(1.45, Math.max(0.14, Math.abs(to))) * (to < 0 ? -1 : 1);
+}
+/** Is this the Angle view from below? */
+export const isUnder = (s: ViewState) => s.view === 'Angle' && s.pitch < 0;
+/** The Angle view from above or from below. Coming from Angle it keeps the place, the side and the zoom. */
+export function lookFrom(state: ViewState, below: boolean): ViewState {
+  const from = state.view === 'Angle' ? state : viewpoint('Angle');
+  return { ...from, pitch: Math.abs(from.pitch) * (below ? -1 : 1) };
+}
 export const gap = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y);
 export function onSegment(p: XY, a: XY, b: XY) {
   const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (gap(a, b) ** 2 || 1)));
