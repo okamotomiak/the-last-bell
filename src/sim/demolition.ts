@@ -6,7 +6,7 @@ import { HZ } from './tune.ts';
 import { clamp, qo, rot, wrap, yawQ } from './math.ts';
 import { heart, vast } from './golem.ts';
 import { charges, explode, HALF, letGo, LONG, POWDER } from './fuse.ts';
-import { grip, haul, launch, loose, skid, skids, speed, tied } from './flight.ts';
+import { approach, wide, grip, haul, hookOf, launch, loose, skid, skids, speed, tied } from './flight.ts';
 import { land, unseen } from './irregulars.ts';
 import { footing } from './air.ts';
 import { standing } from './defenders.ts';
@@ -100,13 +100,22 @@ export function demolition(us: Units, u: Person): boolean {
   if (Number(m.seen) < t - 1) { begin(us, u, null); m.steam = Math.max(Number(m.steam ?? 0), t + 2 * HZ); m.seen = t; m.job = ''; if (m.spent) runs(us, u); return false; } m.seen = t; // knocked down or carried off in the middle of it
   const k = t - Number(m.from), f = markOf(us, m.prey as string, u.side, u); m.job = 'own';
   if (step === 'sling') {
-    us.root(u); if (!f) { m.prey = null; begin(us, u, null); return false; } const here = us.at(u), rest = place(us, f, here), hook = hooked(us, f, rest); u.face = hook; u.pose = REEL.aim; u.poseT = Math.min(.99, k / REELS.aim);
+    us.root(u); if (!f) { m.prey = null; begin(us, u, null); return false; } const here = us.at(u), rest = place(us, f, here), hook = hooked(us, f, rest);
+    if (f.person && isHuge(f.person) && !approach(us, u, f.person, hook)) {
+      if (k > Math.round(REELS.aim * HIT)) S.emit('unhook', u.id, '', us.at(u));
+      u.face = null; begin(us, u, null); m.steam = t + HZ / 2; return false;
+    }
+    u.face = hook; u.pose = REEL.aim; u.poseT = Math.min(.99, k / REELS.aim);
     if (k === Math.round(REELS.aim * HIT)) S.emit('cable', u.id, `${label(u.id)} fired his steam cables`, hook, { other: f.id }); if (k < REELS.aim) return true;
     const to = stands(us, f, here), way = leap(us, u, f, here, hook); if (!way) { begin(us, u, null); m.steam = t + HZ; return false; }
     launch(us, u, way.f, hook, f.person?.b ?? f.engine?.b); [m.gx, m.gz] = to; m.gy = way.c[1]; m.cx = way.c[0] - to[0]; m.cz = way.c[2] - to[1]; m.job = 'own'; begin(us, u, 'over'); us.note(u, 'fight', `Pulled over to ${nameOf(us, f)}`); return true;
   }
   if (step === 'over' || step === 'leave') {
     const n = Number(m.take), goes = step === 'over'; if (goes && f && k < n) { const to = stands(us, f, us.at(u)); m.gx = +m.gx! + (to[0] - +m.gx!) * .15; m.gz = +m.gz! + (to[1] - +m.gz!) * .15; }
+    const hook = goes && f?.person && isHuge(f.person) && hookOf(u);
+    if (hook && !S.shots.sees(us.at(u), hook)) {
+      loose(us, u); S.emit('unhook', u.id, '', us.at(u));
+    }
     haul(us, u, k, goes ? [+m.gx! + +m.cx!, +m.gy!, +m.gz! + +m.cz!] : undefined); face(u, u.x + u.vx, u.z + u.vz, .14); u.b.rb.setRotation(qo(yawQ(u.yaw)), true); u.pose = REEL.fly; u.poseT = Math.min(.99, k / n); if (!goes) us.note(u, 'fight', 'Pulled clear of the barrel');
     const h = S.floor(u.x, u.z, us.feet(u) + .3) + middle(u); if (k < 8 || u.y > h + .03 && k < n + HZ || goes && k < n && h > +m.gy! + .5) /* that is only the edge he leaves */ return true; loose(us, u); // his boots are down
     if (goes) { if (f?.person && isHuge(f.person) && Math.hypot(f.x - u.x, f.z - u.z) < f.r + 2.5 && swatted(us, u, f.person)) { thrown(us, u, f.person, 'Swatted out of the air'); return true; } begin(us, u, 'brake'); u.pose = REEL.alight; u.poseT = 0; }
@@ -163,10 +172,9 @@ function seek(us: Units, u: Person): boolean {
 }
 /** How near to where he means to stand is near enough. */
 const NEAT = .16, /** height at which nothing may be in his way */ SHIN = .3, /** seconds without getting any nearer before he gives it up */ GIVES = 12, off = (u: Person, to: V3) => Math.hypot(u.x - to[0], u.z - to[2]);
-/** Whether there is room for him, and not only a crack to look through, all the way from a to b. */
-function wide(us: Units, u: Person, a: V3, b: V3) { const L = Math.hypot(b[0] - a[0], b[2] - a[2]); if (L < .05) return true; const x = -(b[2] - a[2]) / L * u.r * .8, z = (b[0] - a[0]) / L * u.r * .8; return [-1, 0, 1].every(k => us.sim.shots.sees([a[0] + x * k, a[1], a[2] + z * k], [b[0] + x * k, b[1], b[2] + z * k])); }
 /** The leap to where he sets it down, if there is a clear one. To a spot the player chose it has to end on that very floor, with nothing between his skid and the place. */
 function leap(us: Units, u: Person, f: Mark, here: V3, hook: V3) {
+  if (f.person && isHuge(f.person) && !approach(us, u, f.person, hook)) return null;
   const way = skids(us, u, here, stands(us, f, here), hook, LEAP.laden); if (!way || !f.spot) return way; const [x, y, z] = f.spot.stand, low = middle(u) - SHIN;
   return Math.abs(way.c[1] - middle(u) - y) < .3 && wide(us, u, [way.c[0], way.c[1] - low, way.c[2]], [x, y + SHIN, z]) ? way : null;
 }

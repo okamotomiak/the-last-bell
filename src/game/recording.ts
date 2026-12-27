@@ -129,12 +129,12 @@ export function creditsAt(r: Pick<Recording, 'scenario' | 'events'>, tick: numbe
 
 const beds = new WeakMap<BodyMeta[], { n: number; of: BodyMeta[] }>();
 /** The water at a moment: what came with the yard, and every section dug and not filled up by then. */
-export function waterAt(r: Recording, tick: number): Rect[] | undefined {
+export function waterAt(r: Recording, tick: number, underBridges = false): Rect[] | undefined {
   let k = beds.get(r.bodies); if (!k || k.n > r.bodies.length) beds.set(r.bodies, k = { n: 0, of: [] });
   for (; k.n < r.bodies.length; k.n++) { const b = r.bodies[k.n]; if (!b) break; if (b.type === 'moat') k.of.push(b); }
   if (!k.of.length || !r.frames.length) return r.scenario.moats;
   const out: Rect[] = naturalWater(r.scenario), f = r.frames[frameAt(r, tick)], h = SPEC.moat.size[0] / 2, m = (v: number) => Math.round(v / QP * 100) / 100;
-  for (const b of k.of) { const o = b.slot * STRIDE; if (!alive(b, tick) || b.slot >= f.n || f.xf[o + 8] >= QS) continue; const x = m(f.xf[o]), z = m(f.xf[o + 2]), d: Dug = { x0: x - h, x1: x + h, z0: z - h, z1: z + h, id: b.id }; out.push(d); }
+  for (const b of k.of) { const o = b.slot * STRIDE; if (!alive(b, tick) || b.slot >= f.n || (!underBridges && f.xf[o + 8] >= QS)) continue; const x = m(f.xf[o]), z = m(f.xf[o + 2]), d: Dug = { x0: x - h, x1: x + h, z0: z - h, z1: z + h, id: b.id }; out.push(d); }
   return out;
 }
 /** Everything that is drawn asks the scenario where the water is, so it is told whenever that changes. */

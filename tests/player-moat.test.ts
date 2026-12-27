@@ -138,5 +138,7 @@ test('The Long Siege: water is there as soon as it is dug, and gone when it is g
 test('a recording knows where the water was at any moment', () => {
   const s = field(come(['footman', 6])), bp = design(across()), rec = newRecording(1, bp, s), sim = new Simulation(RAPIER, bp, s); let at = 0;
   while (!sim.ended) { sim.step(); const d = sim.drain(); for (const b of d.bodies) rec.bodies[b.slot] = b; rec.frames.push(...d.frames); at ||= d.events.find(e => e.type === 'breach')?.tick ?? 0; }
-  assert.ok(at); assert.equal(waterAt(rec, at - 60)!.length, 5); assert.equal(waterAt(rec, at + 60)!.length, 4); assert.equal(s.moats, undefined, 'the yard itself is left alone'); sim.free();
+  assert.ok(at); assert.equal(waterAt(rec, at - 60)!.length, 5); assert.equal(waterAt(rec, at + 60)!.length, 4);
+  assert.equal(waterAt(rec, at + 60, true)!.length, 5, 'the channel continues under the completed bridge');
+  assert.equal(s.moats, undefined, 'the yard itself is left alone'); sim.free();
 });

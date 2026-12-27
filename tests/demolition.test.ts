@@ -149,3 +149,16 @@ test('up on an open wooden deck he gets there by cable without knocking his head
     assert.ok(g.step(5 * HZ, () => find(g.log, 'blast').length)); g.step(2 * HZ); assert.ok(u.hp > 0, g.told());
   } finally { g.free(); }
 });
+
+test('a demolitionist cancels a sling when the giant passes behind a wall', () => {
+  const g = stage(null, [[HIM, 0, -5]], { terrain: [{ c: [0, 1, 3], h: [4, 1, .25] }] });
+  try {
+    const u = g.us.home[0], o = g.us.recruit('siegeGiant', 0, 1);
+    g.s.command({ type: 'blast', ids: [u.id], id: o.id });
+    assert.ok(g.step(90, () => u.mem.step === 'sling'), g.told());
+    o.b.rb.setTranslation({ x: 0, y: o.y, z: 6 }, true);
+    g.step(40);
+    assert.equal(find(g.log, 'cable').length, 0, g.told());
+    assert.ok(loaded(u));
+  } finally { g.free(); }
+});

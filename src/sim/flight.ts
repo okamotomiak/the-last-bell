@@ -3,7 +3,7 @@
 // where none does, he cannot get there, and has to walk nearer first. See "Steam cables" in DESIGN.md.
 import type { V3 } from './model.ts';
 import { HZ } from './tune.ts';
-import type { ImpulseJoint } from '@dimforge/rapier3d-compat';
+import type { Collider, ImpulseJoint } from '@dimforge/rapier3d-compat';
 import { footing } from './air.ts';
 import { clamp, qinv, rot } from './math.ts';
 import type { Body } from './sim.ts';
@@ -96,11 +96,65 @@ export const roomy = (us: Units, u: Person) => (way: V3[]) => way.every((p, k) =
   return by(0, 0, 0) && by(x, 0, z) && by(-x, 0, -z) && (k === way.length - 1 || by(0, -low, 0) && by(x, -low, z) && by(-x, -low, -z)) && !us.list.some(f => f !== u && !f.b.gone && f.state !== 'down' && Math.abs(f.x - p[0]) < 2 && Math.hypot(f.x - p[0], f.z - p[2]) < f.r + u.r + .15 && Math.abs(f.y - p[1]) < f.hh + f.r + middle(u));
 });
 
-/** Something solid beyond x, z for the hooks: a wall within reach, or else the ground. */
+/** Whether there is room for him, and not only a crack to look through, all the way from a to b. */
+export function wide(us: Units, u: Person, a: V3, b: V3) { const L = Math.hypot(b[0] - a[0], b[2] - a[2]); if (L < .05) return true; const x = -(b[2] - a[2]) / L * u.r * .8, z = (b[0] - a[0]) / L * u.r * .8; return [-1, 0, 1].every(k => us.sim.shots.sees([a[0] + x * k, a[1], a[2] + z * k], [b[0] + x * k, b[1], b[2] + z * k])); }
+/** A visible head above a parapet is no use if the dwarf cannot get to its side. */
+export function approach(us: Units, u: Person, o: Person, hook: V3) {
+  const a = us.at(u);
+  const belt = us.feet(o) + middle(u);
+  // A dwarf on a rampart may clear his own ledge and descend onto the shoulders.
+  return wide(us, u, a, [o.x, Math.max(belt, Math.min(a[1], hook[1])), o.z]) && us.sim.shots.sees(a, hook);
+}
+
+function support(us: Units, c: Collider) {
+  if (c.isSensor()) return false;
+  const S = us.sim, b = S.bodyOf(c);
+  if (!b) return c.parent()?.handle === S.anchorage.handle; // exclude invisible yard limits
+  if (b.gone || b.shifted || !['stone', 'log', 'board', 'gate', 'wedge', 'building'].includes(b.kind)) return false;
+  const v = b.rb.linvel();
+  return Math.hypot(v.x, v.y, v.z) <= .25;
+}
+
+/** The gate may have opened or the post come down since he chose it. */
+export function supported(us: Units, hook: V3) {
+  const S = us.sim;
+  return !!S.w.intersectionWithShape(v3(hook), { x: 0, y: 0, z: 0, w: 1 }, new S.R.Ball(.075),
+    undefined, undefined, undefined, undefined, c => support(us, c));
+}
+
+/** Aim at the near upper rim of solid scenery, including narrow posts beside
+ * the route. Project from above the dwarf so a lintel cannot hide its own rim. */
+export function highGrip(us: Units, a: V3, x: number, z: number, reach: number): V3 | null {
+  const S = us.sim, L = Math.hypot(x - a[0], z - a[2]) || 1, X = (x - a[0]) / L, Z = (z - a[2]) / L;
+  const high = { x: a[0], y: a[1] + reach, z: a[2] }, choices: { p: V3; cost: number }[] = [];
+  S.w.collidersWithAabbIntersectingAabb({ x, y: a[1] + reach / 2, z }, { x: 6, y: reach / 2 - .8, z: 6 }, c => {
+    if (!support(us, c)) return true;
+    const q = c.projectPoint(high, true)?.point;
+    if (!q) return true;
+    const dx = q.x - a[0], dz = q.z - a[2], dy = q.y - a[1], along = dx * X + dz * Z, aside = Math.abs(dx * Z - dz * X);
+    if (dy < 1 || along < L * .7 || aside > 2.6 || Math.hypot(dx, dy, dz) > reach) return true;
+    choices.push({ p: [q.x, q.y, q.z], cost: aside + .32 * Math.abs(along - L - 1) + .6 * Math.abs(dy - 3) });
+    return true;
+  });
+  choices.sort((l, r) => l.cost - r.cost);
+  for (const { p } of choices) if (S.shots.sees(a, p)) return p;
+
+  return null;
+}
+
+/** In an empty field he can still pull himself along the ground beyond the skid. */
 export function grip(us: Units, a: V3, x: number, z: number, reach: number): V3 | null {
-  const S = us.sim, L = Math.hypot(x - a[0], z - a[2]) || 1, X = (x - a[0]) / L, Z = (z - a[2]) / L, at = (d: number): V3 => [a[0] + X * d, a[1] + d * .12, a[2] + Z * d]; let near = L + 1.5, far = reach; if (!S.shots.sees(a, at(near))) return null;
-  if (!S.shots.sees(a, at(far))) { for (let i = 0; i < 7; i++) { const d = (near + far) / 2; if (S.shots.sees(a, at(d))) near = d; else far = d; } return at(far); }
-  const g = L + 3.5, p = at(g); return [p[0], S.floor(p[0], p[2], a[1]) + .02, p[2]];
+  const high = highGrip(us, a, x, z, reach);
+  if (high) return high;
+  const S = us.sim, L = Math.hypot(x - a[0], z - a[2]) || 1, X = (x - a[0]) / L, Z = (z - a[2]) / L;
+  const yard = S.s.yard;
+  const limit = (from: number, dir: number, min: number, max: number) =>
+    dir === 0 ? Infinity : ((dir > 0 ? max - .15 : min + .15) - from) / dir;
+  const d = Math.min(reach - .1, L + 3.5, limit(a[0], X, yard.x0, yard.x1), limit(a[2], Z, yard.z0, yard.z1));
+  if (d < L) return null;
+  const px = a[0] + X * d, pz = a[2] + Z * d;
+  const p: V3 = [px, S.floor(px, pz, a[1]) + .02, pz];
+  return p[1] >= -.3 && S.nav.cell(px, pz) >= 0 && Math.hypot(d, p[1] - a[1]) <= reach && S.shots.sees(a, p) ? p : null;
 }
 
 // ---- coming down on the run ----

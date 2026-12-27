@@ -1,7 +1,9 @@
 // The dwarves on their way somewhere: by cable where that is quicker, by the same physics as in a fight, and on foot where it would not do.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Vector3 } from 'three';
 import { stage, D } from './reinforce.lab.ts';
+import { hooks } from '../src/game/view/cables.ts';
 import { battle, drawn } from './wings.lab.ts';
 import { yard } from './people.lab.ts';
 import { TRIP } from '../src/sim/travel.ts';
@@ -67,4 +69,83 @@ test('a new order while he is on the cables goes before the old one, and so does
       if (stop) assert.ok(Math.hypot(u.x - x, u.z - z) < TRIP.most + 1 && Math.hypot(u.x - 3, u.z - 10) > 4 && Math.hypot(u.x + 3, u.z + 6) > 2, `stopped at ${u.x.toFixed(1)}, ${u.z.toFixed(1)}`); else assert.ok(Math.hypot(u.x + 6, u.z - 2) < 1, g.told());
     } finally { g.free(); }
   }
+});
+
+for (const kind of BOTH) {
+  test(`a ${kind} travels by the upper rim of a gateway when the road below is clear`, () => {
+    const g = stage(null, [[kind, 0, -6]], { march: true, terrain: [{ c: [0, 3.3, 3], h: [2, .3, .35] }] });
+    try {
+      arrives(g, 0, 0, 9);
+      const p = g.log.find(e => e.type === 'cable')?.pos;
+      assert.ok(p && p[1] > 3.4 && Math.abs(p[2] - 2.65) < .05, String(p));
+    } finally { g.free(); }
+  });
+  test(`a ${kind} uses a tree off the line of travel before resorting to the ground`, () => {
+    const g = stage(null, [[kind, 0, -6]], { march: true, terrain: [{ as: 'tree', c: [1.4, 1.6, 4], h: [.25, 1.6, .25] }] });
+    try {
+      arrives(g, 0, 0, 9);
+      const p = g.log.find(e => e.type === 'cable')?.pos;
+      const release = g.log.find(e => e.type === 'unhook'), landing = g.log.find(e => e.type === 'skid');
+      assert.ok(release && landing && release.tick < landing.tick, 'coasts between release and landing');
+      assert.ok(p && p[1] > 3 && Math.abs(p[0] - 1.4) <= .26 && Math.abs(p[2] - 4) <= .26, String(p));
+    } finally { g.free(); }
+  });
+}
+
+test('a lone timber post is a usable high anchor', () => {
+  const g = stage(D('timber', [['post', 1.2, 4]]), [['vanguard', 0, -6]], { march: true });
+  try {
+    arrives(g, 0, 0, 9);
+    const p = g.log.find(e => e.type === 'cable')?.pos;
+    assert.ok(p && p[1] > 2.2 && Math.hypot(p[0] - 1.2, p[2] - 4) < .25, String(p));
+  } finally { g.free(); }
+});
+
+test('a post that falls during windup no longer supports a shot', () => {
+  const bp = D('timber', [['post', 1.2, 4]], null);
+  const g = stage(bp, [['vanguard', 0, -6]], { march: true });
+  try {
+    const u = g.us.home[0], post = g.s.body(bp.pieces[0].id)!;
+    send(g, 0, 0, 9);
+    assert.ok(g.step(100, () => u.mem.step === 'hitch' && Number(u.mem.ky) > 2));
+    post.rb.setTranslation({ x: 6, y: 1.2, z: 4 }, true);
+    g.step(22);
+    assert.equal(shots(g.log), 0);
+    assert.equal(hookOf(u), null);
+    assert.ok(u.goal, 'resumes the original order on foot');
+  } finally { g.free(); }
+});
+
+test('the recorded travel cables retract in flight and rewind to the same anchor', () => {
+  const id = 'vanguard-1';
+  const bp = D('timber', []);
+  bp.units = [{ id, kind: 'vanguard', x: 0, y: 0, z: -6, yaw: 0 }];
+  const s = yard([], { march: true, terrain: [{ as: 'tree', c: [1.4, 1.6, 4], h: [.25, 1.6, .25] }] });
+  const r = battle(bp, s, 4 * HZ, {}, sim => {
+    if (sim.tick === 30) sim.command({ type: 'move', ids: [id], x: 0, y: 0, z: 9 });
+  });
+  const fired = r.events.find(e => e.type === 'cable'), released = r.events.find(e => e.type === 'unhook');
+  assert.ok(fired && released);
+  const left = new Vector3(), right = new Vector3(), at = (tick: number) => hooks(r, id, tick, left, right);
+  assert.equal(at(fired.tick - 1), false);
+  assert.ok(at(fired.tick + 3));
+  const anchor = left.clone();
+  assert.ok(anchor.y > 3 && left.distanceTo(right) < .2);
+  assert.ok(at(released.tick + 3) && left.distanceTo(anchor) > .3);
+  assert.equal(at(released.tick + 7), false);
+  assert.ok(at(fired.tick + 3) && left.equals(anchor));
+});
+
+for (const kind of BOTH) test(`a ${kind} swings straight into a nearby tower climb`, () => {
+  const g = stage(null, [[kind, 0, -4]], { march: true, terrain: [{ c: [0, 2.5, 1], h: [2, 2.5, 1] }] });
+  try {
+    const u = g.us.home[0];
+    send(g, 0, 5, 1);
+    assert.ok(g.step(8 * HZ, () => u.mem.step === 'wall'), g.told());
+    assert.ok(g.us.feet(u) > 1 && hookOf(u), 'meets the wall above ground with the cable still attached');
+    assert.ok(g.step(5 * HZ, () => !u.mem.step && g.us.feet(u) > 4.85), g.told());
+    assert.equal(shots(g.log), 1);
+    assert.ok(!g.log.some(e => e.type === 'skid'));
+    assert.equal(u.hp, u.maxHp);
+  } finally { g.free(); }
 });

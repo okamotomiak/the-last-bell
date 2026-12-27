@@ -96,6 +96,7 @@ export const FIELD_COLOR = /* glsl */ `
   else if (s == 4. || s == 14.) { layer = 3.; scale = 3.; strength = s == 4. ? .26 : 1.13; }
   else if (s == 19.) { layer = 9.; scale = 1.9; strength = .5; }
   else if (s == 7.) { layer = 5.; scale = .205; strength = .88; }
+  else if (s == 21.) { layer = 6.; scale = .85; strength = .94; grainUV = P.xz; }
   else if (s == 10.) { layer = 6.; scale = .24; strength = .9; grainUV = P.xz; }
   else if (s == 11.) {
     layer = 8.; strength = .95; scale = .85;
@@ -129,7 +130,13 @@ export const FIELD_COLOR = /* glsl */ `
     c *= .78+.31*fold;
   }
   bump = vec2(0.);
-  if (s == 10. && soilReady && uSoil > .5) {
+  if (s == 21. && soilReady && uSoil > .5) {
+    vec2 q = P.xz * .69 + seed;
+    vec3 pigment, relief;
+    soil(2., q, dFdx(q), dFdy(q), .5, pigment, relief);
+    c *= .32 + pigment * 3.6;
+    lean = vec3(relief.x, 0., relief.y);
+  } else if (s == 10. && soilReady && uSoil > .5) {
     vec2 q = P.xz / 2.3, qx = dFdx(q), qy = dFdy(q);
     float which = smoothstep(.42, .58, texture(uN, vec3(P.xz * .017, .55)).r + .12 * (texture(uN, vec3(P.xz * .11, .2)).r - .5));
     float road = smoothstep(-.03, .09, vCol.r - vCol.g + (n - .5) * .07);
