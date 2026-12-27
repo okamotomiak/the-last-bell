@@ -388,8 +388,8 @@ export class ActorBatch extends Batch {
     scratch.multiplyMatrices(pose, this.binds[bind])
       .toArray(this.poses.value.image.data as Float32Array, this.row + slot * 16);
   }
-  /** Puts the left arm of the nth of those drawn somewhere else: upper arm, forearm, hand and fingers. `alone`: that is all there is of that one. */
-  arm(n: number, [upper, fore, hand, fingers]: T.Matrix4[], alone: boolean) { const all = this.n; this.n = n + 1; if (alone) this.shut(upper); this.bone(6, upper); this.elbow(false, fore, 0, upper); this.bone(11, hand); this.bone(13, fingers); this.n = all; }
+  /** Puts the left arm of the nth of those drawn somewhere else, or the right one: upper arm, forearm, hand and fingers. `alone`: that is all there is of that one. */
+  arm(n: number, [upper, fore, hand, fingers]: T.Matrix4[], alone: boolean, right = false) { const all = this.n; this.n = n + 1; if (alone) this.shut(upper); this.bone(right ? 2 : 6, upper); this.elbow(right, fore, 0, upper); this.bone(right ? 10 : 11, hand); this.bone(right ? 12 : 13, fingers); this.n = all; }
   /** How the bones of the nth of those drawn lie, for another model to start from. */
   lies(n: number): (T.Matrix4 | undefined)[] { return Array.from({ length: 16 }, (_, i) => this.binds[BIND(i)] && new T.Matrix4().fromArray(this.poses.value.image.data as Float32Array, (n * this.joints + i) * 16).multiply(scratch.copy(this.binds[BIND(i)]).invert())); }
   /** Takes the nth of those drawn only `k` of the way from where the bones of another lay to its own pose. A limb the other had lost comes with it at once. */
