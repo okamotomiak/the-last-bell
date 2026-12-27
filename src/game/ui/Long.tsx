@@ -19,6 +19,7 @@ import { piecesOf, storeyAlone, floorOf, type Tool, type Wall } from '../editing
 import { alive, capLeader, hpAt, indexOf, since, type Recording } from '../recording.ts';
 import { order, player, small, useGame, type Long } from '../store.ts';
 import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
+import { unitPortrait } from '../portraits.ts';
 import { halls, train } from '../squad.ts';
 import { calm } from '../view/live.ts';
 import { GROUPS } from '../siege.ts';
@@ -89,13 +90,16 @@ function Tile({ t, L, call }: { t: Tool; L: Ledger; /** the first steps ask for 
   const on = useGame(g => g.tool === t), a = about(t)!;
   const lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known);
   const p = t === 'platform' ? priceOfTool(t, { ...wall, storey: floorOf(wall, L) }) : t === 'post' ? times(PRICE.post, riseShare({kind:t,postHeight})) : priceOfTool(t, wall);
-  if (lock) return <button type="button" className="tile shut" data-call={call} title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}><Icon n={t} size={24} /><span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
+  const face = t === 'barracks' ? '/ui/guide/barracks.webp' : unitPortrait(t);
+  const picture = face ? <img src={face} alt="" width={40} height={40} draggable={false} /> : <Icon n={t} size={24} />;
+  const tile = face ? 'tile unit-tile' : 'tile';
+  if (lock) return <button type="button" className={tile + ' shut'} data-call={call} title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}>{picture}<span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
   if (ARMY.includes(t as UnitKind)) { // ordered at a barracks, not set down in the yard
-    const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className="tile shut" data-call={call} title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}><Icon n={t} size={24} /><span>{a.name}</span><i>Barracks first</i></button>;
-    return <button type="button" className="tile" data-call={call} title={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${a.line}`} aria-label={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${n} ordered.`} data-dear={!!short(L.stock, p)} onClick={() => train(t as UnitKind)}><Icon n={t} size={24} /><span>{a.name}{n > 0 && <b className="num warm"> {n}</b>}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
+    const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className={tile + ' shut'} data-call={call} title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}>{picture}<span>{a.name}</span><i>Barracks first</i></button>;
+    return <button type="button" className={tile} data-call={call} title={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${a.line}`} aria-label={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${n} ordered.`} data-dear={!!short(L.stock, p)} onClick={() => train(t as UnitKind)}>{picture}<span>{a.name}</span>{n > 0 && <b className="num queued">{n}</b>}<i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
   }
   const label=a.name+', '+priceText(p)+'. '+a.line;
-  return <button type="button" className="tile" data-call={call} aria-pressed={on} title={label} aria-label={label} data-dear={!!short(L.stock, p)} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={24} /><span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
+  return <button type="button" className={tile} data-call={call} aria-pressed={on} title={label} aria-label={label} data-dear={!!short(L.stock, p)} onClick={e => choose(e, on ? 'select' : t)}>{picture}<span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
 }
 /** What it costs to mend everything that is worn, read off the recording. */
 function mending(r: Recording, L: Ledger, only?: string): Price {

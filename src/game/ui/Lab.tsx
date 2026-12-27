@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { bodiesWith, defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
 import { COMPANIES } from '../../sim/roster.ts';
-import { painted, portrait } from '../portraits.ts';
+import { unitPortrait } from '../portraits.ts';
 import { pickTool } from '../actions.ts';
 import { isUnitTool } from '../editing.ts';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
@@ -65,7 +65,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
           })}
         </div>
         {COMPANIES[company].kinds.map(t=>{
-          const pic=portrait(t) ?? painted(t), a=RAIDERS[t], spec=UNIT_SPEC[t];
+          const pic=unitPortrait(t), a=RAIDERS[t], spec=UNIT_SPEC[t];
           const badge=pic ? <img src={pic} alt="" width="26" height="26" /> : <Icon n={t} size={22} />;
           return defending ? <button type="button" className="btn place-defender" key={t} aria-label={'Place '+spec.name}
             title={spec.blurb} aria-pressed={tool===t} onClick={()=>pickTool(tool===t?'select':t)}>

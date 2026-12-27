@@ -22,3 +22,16 @@ test('every painted icon, medal and frame is in public/ui', async () => {
   const files = [...names.map(t => `icons/${t}.webp`), ...['Structure', 'Bracing', 'Access', 'Defenses', 'Units'].flatMap(g => ['', '_on', '_hover'].map(t => `medals/${g}${t}.webp`)), 'dock.webp', 'paper.webp', 'sign.webp', 'sign_red.webp', ...['tile', 'plaque', 'button'].flatMap(n => ['', '_on', '_hover'].map(t => `${n}${t}.webp`))];
   for (const f of files) assert.ok(existsSync(new URL(`../public/ui/${f}`, import.meta.url)), f);
 });
+
+test('all Sandbox fighters have a distinct portrait in the unit shelf', async () => {
+  const { FIGHTERS } = await import('../src/sim/roster.ts');
+  const { unitPortrait } = await import('../src/game/portraits.ts');
+  const { existsSync } = await import('node:fs');
+  const faces = FIGHTERS.map(unitPortrait);
+  assert.equal(new Set(faces).size, FIGHTERS.length);
+  for (const kind of FIGHTERS) {
+    const file = unitPortrait(kind);
+    assert.ok(file && existsSync(new URL('../public' + file, import.meta.url)), kind);
+  }
+  assert.equal(unitPortrait('post'), null);
+});

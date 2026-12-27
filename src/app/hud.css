@@ -211,14 +211,39 @@
   .dock.long .rail .tile i, .dock.long .rail .tile i .num { color: var(--ink); }
   .dock.long .rail .tile i .bad .num { color: #9c2a1c; }
 }
-@media (min-width: 700px) and (max-width: 1700px) and (min-height: 560px) {
-  .dock.long { display: grid; grid-template: auto auto / auto auto minmax(0, 1fr) auto; align-items: end; row-gap: 4px; }
-  .dock.long .shelves { display: contents; }
-  .dock.long .transport { grid-area: 1 / 1 / 3 / 2; }
-  .dock.long .tabs { grid-area: 1 / 2 / 2 / -1; justify-self: end; max-width: 100%; }
-  .dock.long .fixed-tools { grid-area: 2 / 2; }
-  .dock.long .rail { grid-area: 2 / 3; }
-  .dock.long .more { grid-area: 2 / 4; }
+/* Put playback above tools so the unit shelf never competes with both for width. */
+.dock.long {
+  display: grid; grid-template: auto auto / minmax(0, min(44vw, 36rem)) minmax(0, 1fr) auto;
+  align-items: center; gap: 4px 8px;
+}
+.dock.long .shelves { display: contents; }
+.dock.long .transport { grid-area: 1 / 1; }
+.dock.long .tabs { grid-area: 1 / 2 / 2 / -1; justify-self: end; max-width: 100%; }
+.dock.long .fixed-tools { grid-area: 2 / 1; }
+.dock.long :is(.fixed-tools, .transport) { overflow-x: auto; scrollbar-width: thin; min-width: 0; align-items: center; }
+.dock.long .rail { grid-area: 2 / 2; }
+.dock.long .more { grid-area: 2 / 3; }
+@media (min-width: 700px) and (max-width: 1320px) and (min-height: 560px) {
+  .dock.long .fixed-tools { display: grid; grid-template: repeat(2, auto) / repeat(3, minmax(0, 1fr)); }
+  .dock.long .fixed-tools .tile { min-width: 0; width: 100%; height: 52px; padding: 4px; white-space: normal; gap: 0; font-size: .9rem; }
+  .dock.long .fixed-tools .tile :is(.icon, img) { width: 21px; height: 21px; }
+  .dock.long .fixed-tools .tile:has(i) > :is(.icon,img) { display: none; }
+  .dock.long .fixed-tools .tile.designer-tile { white-space: normal; height: auto; min-height: 52px; }
+  .dock.long .fixed-tools .tile.designer-tile img { max-height: 16px; }
+}
+@media (max-width: 699px), (max-height: 559px) {
+  .dock.long { grid-template-columns: auto minmax(0,1fr) auto; }
+  .dock.long .tabs { display: none; }
+  .dock.long .fixed-tools { grid-area: 1 / 2 / 2 / -1; }
+  .dock.long .rail { grid-area: 2 / 1 / 3 / 3; }
+  .dock.long .fixed-tools .tile { height: 46px; font-size: .86rem; width: auto; min-width: 56px; padding: 2px 6px; }
+  .dock.long .fixed-tools .tile :is(.icon,img) { width: 18px; height: 18px; }
+}
+@media (max-width: 640px) {
+  .dock.long .transport { grid-area: 1 / 1 / 2 / -1; }
+  .dock.long .fixed-tools { grid-area: 2 / 1 / 3 / -1; }
+  .dock.long .rail { grid-row: 3; }
+  .dock.long .more { grid-row: 3; }
 }
 
 /* Replay: the time has a line of its own above the events, and beside an open review the bar gets the whole width. */
@@ -252,4 +277,74 @@ html[data-calm='true'] .coach.ticked { animation: none; }
   .stage .coach[data-lesson] { padding: 12px 14px; max-height: calc(100% - var(--gap) * 2); overflow-y: auto; }
   .coach[data-lesson] > .num { line-height: 1; }
   .news.raid-card { max-width: min(400px, 48vw); }
+}
+
+/* Unit shelf. Keep the face, two lines of type and the price on separate tracks.
+   Divide the available width into whole cards, including the 3px gaps. */
+.dock .rail { container-type: inline-size; padding-right: 0; overflow-y: hidden; }
+.dock .rail .unit-tile {
+  --minimum: 6.45rem;
+  --face: 2.55rem;
+  --rows: 2rem;
+  --price: 1rem;
+  --pitch: calc(var(--minimum) + 3px);
+  width: var(--minimum);
+  --columns: max(1, round(down, (100cqw + 3px) / var(--pitch), 1));
+  width: max(var(--minimum), calc((100cqw + 3px) / var(--columns) - 3px));
+  height: calc(var(--face) + var(--rows) + var(--price) + 12px);
+  padding: 5px;
+  display: grid;
+  grid-template: var(--face) var(--rows) var(--price) / minmax(0, 1fr);
+  gap: 1px;
+  justify-items: center;
+  white-space: normal;
+  color: #fff3db;
+}
+.dock .rail .unit-tile > img {
+  width: var(--face); height: var(--face); border-radius: 50%;
+  background: #ffedc7; border: 1px solid #f6cc82;
+  box-shadow: 0 0 0 1px #241b11, 0 2px 3px #140d08;
+}
+.rail .unit-tile > span { text-align: center; line-height: .98; text-wrap: balance; }
+.dock .rail .unit-tile > i {
+  position: static; display: flex; align-items: center; justify-content: center;
+  gap: 4px; width: 100%; height: 100%; font-size: .92rem;
+  line-height: 1; font-variant-numeric: tabular-nums lining-nums;
+}
+.dock .rail .unit-tile > i .icon { width: .8rem; height: .8rem; }
+.rail .unit-tile:is(.wave-lock, .shut) > img { filter: grayscale(.85); }
+.dock .rail .unit-tile:is(.wave-lock, .shut) > i {
+  color: #fff0ce; background: #343c40; box-shadow: inset 0 0 0 1px #9a8054;
+}
+.dock .rail .unit-tile[aria-pressed=true] > img { box-shadow: 0 0 0 2px #ffcb55; }
+.dock .rail .unit-tile[aria-pressed=true] > i { background: #ffc155; filter: none; }
+.rail .unit-tile .queued { position: absolute; right: 7px; top: 5px; color: #ffda89; }
+.dock.long .rail .unit-tile { --minimum: 8.5rem; }
+.dock.long .rail .unit-tile > i { max-width: none; padding-inline: 2px; }
+.dock.long .rail .unit-tile .cost { gap: 4px; font-size: .92rem; }
+.sandbox-roster img[src^="/ui/defenders/"], .recent img { border-radius: 50%; border: 1px solid #dfbb78; }
+.recent img { margin: auto; }
+.dock .rail-pages { display: grid; gap: 2px; height: auto; flex: none; }
+.dock .rail-pages .btn { padding: 0; width: 40px; height: 40px; min-height: 0; min-width: 0; }
+@media (max-width: 740px), (max-height: 560px) {
+  .dock .rail .unit-tile { --minimum: 5.9rem; --face: 32px; --rows: 1.8rem; font-size: .88rem; }
+  .dock .rail-pages .btn { height: 36px; width: 34px; }
+}
+
+.dock:has(.start) .fixed-tools { align-items: center; }
+@media (max-width: 520px) {
+  .dock:has(.start) .fixed-tools .tile.designer-tile { padding: 2px; min-width: 58px; white-space: normal; }
+  .dock:has(.start) .fixed-tools .tile.designer-tile img { display: none; }
+}
+.dock.long .rail .unit-tile.shut > span { color: #f5ebd7; }
+.dock .rail .unit-tile.wave-lock > i { font-size: .82rem; }
+@media (min-width: 521px) and (max-width: 1149px) and (min-height: 560px), (min-width: 521px) and (max-width: 710px) {
+  .dock:has(.start) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 3px 6px; }
+  .dock:has(.start) .fixed-tools { grid-area: 1 / 1; border: 0; padding: 0; }
+  .dock:has(.start) .fixed-tools .tile { min-width: max-content; width: auto; height: 50px; flex: 1; padding: 3px 5px; gap: 0; }
+  .dock:has(.start) .fixed-tools .tile :is(.icon,img) { width: 22px; height: 22px; }
+  .dock:has(.start) .medals { grid-area: 1 / 2; grid-template-columns: repeat(5,34px); }
+  .dock:has(.start) .start { grid-area: 1 / 3 / 2 / -1; min-height: 50px; }
+  .dock:has(.start) .rail { grid-area: 2 / 1 / 3 / 4; }
+  .dock:has(.start) .more { grid-area: 2 / 4; }
 }

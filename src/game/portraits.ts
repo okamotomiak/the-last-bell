@@ -3,6 +3,9 @@ import { fittings } from '../sim/fittings.ts';
 import type { RaiderType } from '../sim/model.ts';
 export const PORTRAITS: RaiderType[] = ['warg', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'dornak', 'zombear', 'footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern', 'reliefCavalry', 'giantEagle'];
 export const portrait = (type: string) => ((PORTRAITS as string[]).includes(type) ? `/ui/raiders/${type}.webp` : null);
+// Close crops stay legible in the dock. The field guide keeps its full figures.
+const DEFENDERS = ['archer', 'guard', 'mason', 'pikeman', 'knight', 'griffinKnight', 'crossbow', 'vanguard', 'demolitionist'];
+export const unitPortrait = (type: string) => DEFENDERS.includes(type) ? `/ui/defenders/${type}.webp` : portrait(type);
 // Painted build icons, one per piece and defender; anything missing falls back to the rendered thumbnail.
 export const ICONS = ['moat', 'rope', 'plans', 'swing', 'grate', 'chute', 'pulley', 'tree', 'swing-stone', 'swing-deck', 'post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'roof', 'hoarding', 'platform', 'wedge', 'watchtower', 'brace', 'plank', 'steps', 'stairs', 'gate', 'bridge', 'merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand', 'archer', 'guard', 'mason', 'pikeman', 'griffinKnight'];
 export const painted = (t: string) => (ICONS.includes(t) ? `/ui/icons/${t}.webp` : null);
