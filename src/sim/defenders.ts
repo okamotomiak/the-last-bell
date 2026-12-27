@@ -108,7 +108,7 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
   if (fly.length) { who = who.filter(u => !fly.includes(u)); if (!who.length) return; }
   if (at < 0) return no('Nobody can stand there');
   // where no stairs lead a dwarf goes by cable
-  for (const u of who) if (u.type === 'demolitionist') u.mem.prey = null;
+  for (const u of who) if (u.type === 'demolitionist') u.mem.prey = u.mem.postx = null;
   const up = who.filter(u => (u.type === 'vanguard' || u.type === 'demolitionist') && W.at(u) !== W.comp[at]); for (const [i, u] of up.entries()) sendUp(u, x + Math.ceil(i / 2) * .9 * (i % 2 ? 1 : -1), y, z);
   if (up.length) { S.emit('moved', 'bell', `Order: ${up.length === 1 ? label(up[0].id) : `${up.length} dwarves`} to go by cable`, here); who = who.filter(u => !up.includes(u)); if (!who.length) return; }
   const go = who.filter(u => W.at(u) === W.comp[at]), taken = us.home.filter(u => !ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down').map(u => u.home); if (!go.length) return no(n.height[at] > us.feet(who[0]) + 0.6 ? 'No way up. Build stairs' : us.high(who[0]) ? 'No way down. Build stairs' : 'No way there');

@@ -31,7 +31,7 @@ import { MODE, Menus, Sway, toMenu } from './ui/Title.tsx';
 import type { Tool } from './editing.ts';
 import { meaning, nameOf, onControl, shown, typing, type Where } from './keys.ts';
 import { chooseBand, nextShape, regroupSoldiers, wheelAbout } from './bands.ts';
-import { canMove } from './squad.ts';
+import { canMove, placing } from './squad.ts';
 import { cancelPending, nudgeKey, underMouse } from './view/editor.tsx';
 import { Floors } from './ui/Floors.tsx';
 import { nextFloor } from './floors.ts';
@@ -73,7 +73,7 @@ function take(t: Tool | null) {
 }
 /** Closes one thing, the top one. It never leaves a siege or a replay. */
 function escape() {
-  const g = useGame.getState(); if (g.ground) return g.groundDone(); if (g.leaving) return g.stay(); if (g.ending) return g.set({ ending: null }); if (g.ideas) return g.set({ ideas: false }); if (g.aiming) return g.set({ aiming: false });
+  const g = useGame.getState(); if (g.ground) return g.groundDone(); if (g.leaving) return g.stay(); if (g.ending) return g.set({ ending: null }); if (g.ideas) return g.set({ ideas: false }); if (g.aiming) return g.set({ aiming: false }); if (g.placing) return g.set({ placing: false });
   if (camOf(g) !== 'free') return shoot('free'); if (cancelPending()) return; if (g.tool !== 'select' || g.sel) return g.set({ tool: 'select', sel: null, isolate: false }); if (g.phase === 'run' && g.playing) g.set({ playing: false });
 }
 const order = (n: number) => { const g = useGame.getState(); if (g.tool === 'select') command(n); else g.say('Put away what is in your hand first, then give orders.'); };
@@ -84,7 +84,7 @@ const DO: Record<string, (e: KeyboardEvent) => void> = {
     const g = useGame.getState(); if (g.tool !== 'select' || !g.sel || onControl(e.target as HTMLElement)) return;
     if (g.phase === 'run' && isBuilding(g.sel.split('-')[0]) && sure !== g.sel) { sure = g.sel; return g.say(`Press ${shown(nameOf(e))} again to take ${label(g.sel)} down.`); } sure = null; remove(); // there is no undo for an old building
   },
-  group: regroup, band: regroupSoldiers, shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
+  keg: placing, group: regroup, band: regroupSoldiers, shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
   frameback: () => step(-1), framenext: () => step(1), eventback: () => leap(-1), eventnext: () => leap(1), again: () => document.querySelector<HTMLElement>('[data-again]')?.click(), // only while that button is there
 };
 for (let n = 1; n <= 5; n++) DO[`order${n}`] = () => order(n);

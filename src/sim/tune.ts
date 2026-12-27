@@ -135,7 +135,7 @@ export type Command =
   | { type: 'releaseLogs'; id: string; cancel?: boolean }
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
   | /** own soldiers to a new post, in the Long Siege, Survival and the Sandbox. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number; /** in this formation, with the middle of its front there */ form?: import('./formations.ts').Form }
-  | /** dwarven demolitionists blow somebody or an engine up, or keep the barrel */ { type: 'blast'; ids: string[]; id: string | null }
+  | /** dwarven demolitionists blow somebody or an engine up, or keep the barrel */ { type: 'blast'; ids: string[]; id: string | null; /** instead of `id`: on this spot, whoever is there or not */ at?: import('./model.ts').V3 }
   | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
   | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' } | {type:'fundTrap'; id:string}
