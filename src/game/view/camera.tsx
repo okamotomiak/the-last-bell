@@ -18,7 +18,7 @@ import { landHeight } from './world.ts';
 
 // lets ?debug aim the camera from a script
 if (typeof window !== 'undefined' && 'lb' in window) Object.assign(window.lb as object, { live });
-const P = new THREE.Vector3(), D = new THREE.Vector3(), R = new THREE.Vector3(), F = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), FOV = 40;
+const P = new THREE.Vector3(), D = new THREE.Vector3(), R = new THREE.Vector3(), F = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), S = new THREE.Spherical(), FOV = 40;
 /** Pulls back along a direction until the castle, the bell and the way in all fit, whatever the shape of the window. */
 export function frame(s: Scenario, aspect: number, side: boolean, cam = new THREE.PerspectiveCamera(FOV, aspect, 0.1, 900)) {
   if (s.view && !side) { const L = s.view.look, k = Math.max(1, 1.5 / aspect), e = s.view.eye.map((v, i) => L[i] + (v - L[i]) * k) as V3; return { look: L, eye: e, d: Math.hypot(e[0] - L[0], e[1] - L[1], e[2] - L[2]) }; }
@@ -70,10 +70,13 @@ export function CameraRig({ s }: { s: Scenario }) {
   useFrame((now, raw) => {
     const o = ctl.current, aspect = now.size.width / Math.max(1, now.size.height), dt = Math.min(raw, 0.1), g = useGame.getState(); if (!o) return; live.orbit = o; camera.position.sub(off.current); off.current.set(0, 0, 0); const f = film.current, led = !f && operator.step(s, camera as THREE.PerspectiveCamera, o, raw, aspect); if (led) left.current = performance.now(); else if (!f) lens(camera as THREE.PerspectiveCamera, camera instanceof THREE.PerspectiveCamera ? FOV + (camera.fov - FOV) * Math.exp(-dt * 7) : FOV);
     if (f) { shotAt(f.c, player.cursor, calm(), out); camera.position.set(...out.eye); camera.position.y = Math.max(camera.position.y, landHeight(s, camera.position.x, camera.position.z) + 0.5); camera.lookAt(...out.look); if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - out.fov) > 0.01) { camera.fov = out.fov; camera.updateProjectionMatrix(); } live.film = speedAt(player.cursor, f.c.peak); if (player.cursor >= f.c.toTick - 0.5) { live.reelDone?.(); g.set({ cinema: false, playing: false, speed: 1 }); } }
-    else if (!led) {
+    if (f || led) { live.pinch.x = live.pinch.y = live.pinch.turn = live.pinch.tilt = 0; live.pinch.k = 1; }
+    if (!f && !led) {
       o.enabled = !live.busy; if (live.keys.size) { let x = 0, z = 0; for (const k of live.keys.values()) { x += k[0]; z += k[1]; } camera.getWorldDirection(F); F.y = 0; F.normalize(); R.crossVectors(F, UP); const v = dt * Math.max(4, camera.position.distanceTo(o.target) * 0.8); P.set(0, 0, 0).addScaledVector(R, x * v).addScaledVector(F, z * v); o.target.add(P); camera.position.add(P); player.focus = null; }
-      const z2 = live.pinch; if (z2.x || z2.y || z2.k !== 1) { // two fingers: the ground stays under them
-        P.copy(camera.position).sub(o.target); const d = P.length(), n = clamp(d * z2.k, o.minDistance, home.current * 1.7), px = (2 * d * Math.tan((FOV * Math.PI) / 360)) / size.height; camera.getWorldDirection(F); const steep = Math.max(0.35, -F.y); F.y = 0; F.normalize(); R.crossVectors(F, UP); camera.position.copy(o.target).addScaledVector(P, n / d); P.set(0, 0, 0).addScaledVector(R, -z2.x * px).addScaledVector(F, (z2.y * px) / steep); camera.position.add(P); o.target.add(P); z2.x = z2.y = 0; z2.k = 1; player.focus = null;
+      const z2 = live.pinch; if (z2.x || z2.y || z2.k !== 1 || z2.turn || z2.tilt) { // fingers: the ground stays under them
+        P.copy(camera.position).sub(o.target); const d = P.length(), n = clamp(d * z2.k, o.minDistance, home.current * 1.7), px = (2 * d * Math.tan((FOV * Math.PI) / 360)) / size.height; camera.getWorldDirection(F); const steep = Math.max(0.35, -F.y); F.y = 0; F.normalize(); R.crossVectors(F, UP); camera.position.copy(o.target).addScaledVector(P, n / d); P.set(0, 0, 0).addScaledVector(R, -z2.x * px).addScaledVector(F, (z2.y * px) / steep); camera.position.add(P); o.target.add(P);
+        if (z2.turn || z2.tilt) { S.setFromVector3(P.copy(camera.position).sub(o.target)); S.theta += z2.turn; S.phi = clamp(S.phi - z2.tilt * 2.2 / size.height, .06, Math.PI / 2 - .03); camera.position.copy(o.target).add(P.setFromSpherical(S)); camera.lookAt(o.target); }
+        if (z2.x || z2.y) player.focus = null; z2.x = z2.y = z2.turn = z2.tilt = 0; z2.k = 1;
       }
       // A deliberate focus follows the soldier. Replay events stay at
       // the point of impact even if the selected soldier has moved on.

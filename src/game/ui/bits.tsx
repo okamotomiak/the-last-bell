@@ -1,16 +1,21 @@
 'use client';
 import { canMove } from '../squad.ts';
-import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGame } from '../store.ts';
 import { KEYS, hint } from '../keys.ts';
-import { modeOf } from '../store.ts';
+import { coarse, modeOf, small } from '../store.ts';
 import type { UnitKind } from '../../sim/model.ts';
 import { rankName, rankOf, skillOf } from '../../sim/veterans.ts';
 import { Icon } from './icons.tsx';
 
 /** What the waves have taught a defender. Nothing for somebody new. */
 export const Rank = ({ held, kind }: { held?: number; kind: UnitKind }) => rankOf(held) ? <p className="rank"><Icon n="star" size={18} /><span><b>{rankName(held)}.</b> {skillOf(kind)}.</span></p> : null;
+
+/** A small screen that is touched. It has its own arrangement of everything, see docs/mobile-controls.md. */
+export const phone = () => coarse() && small();
+const resized = (f: () => void) => { window.addEventListener('resize', f); const m = matchMedia('(pointer: coarse)'); m.addEventListener('change', f); return () => { window.removeEventListener('resize', f); m.removeEventListener('change', f); }; };
+export const usePhone = () => useSyncExternalStore(resized, phone, () => false);
 
 type All = ReturnType<typeof useGame.getState>;
 /** Only the named parts of the store, so a panel redraws when one of them changes and not before. */

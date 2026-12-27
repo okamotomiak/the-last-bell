@@ -22,9 +22,10 @@ import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
 import { halls, train } from '../squad.ts';
 import { calm } from '../view/live.ts';
 import { GROUPS } from '../siege.ts';
-import { FastenMore, choose, useFar, useInSight } from './Build.tsx';
+import { Shelf, FastenMore, choose, useFar, useInSight } from './Build.tsx';
 import { AgainButtons, AgainCards } from './Again.tsx';
-import { B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
+import { useHud } from './hud.ts';
+import { usePhone, B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { BuildIcon, CategorySymbol, Icon, ResultBell, UnitIcon } from './icons.tsx';
 import { Picked } from './Review.tsx';
 import { Transport } from './Run.tsx';
@@ -104,6 +105,7 @@ function mending(r: Recording, L: Ledger, only?: string): Price {
   let p: Price = {}; for (const b of r.bodies) { if (!b || L.repairs?.[b.id] || isWreck(b.id) || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap' && b.type !== 'sand') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) { const cut=r.blueprint.pieces.find(part=>part.id===b.id && part.cut); p = add(p, cut ? priceOf({pieces:[cut]}) : PRICE[b.type], wear * 0.6 * (!cut && b.type === 'post' ? postShare(b.dims[1]) : 1)); } } return p;
 }
 export function LongDock() {
+  const tight = usePhone(), drawer = useHud(h => h.drawer);
   const drawing = useDrawing();
   useTick(); const { tool, ledger: L, rec: r, ideas, set } = usePick('tool', 'ledger', 'rec', 'ideas', 'set'), [cat, setCat] = useState<Cat>('Village'), rail = useRef<HTMLDivElement>(null); useEffect(() => { const k = CATS.find(x => x.kinds.includes(tool)); if (k) setCat(k.name); }, [tool]); useInSight(rail, tool);
   const { bp, seen } = usePick('bp', 'seen'), wanted = L && !seen.includes('long-steps') ? nextStep(L, bp)?.[2] : undefined, more = useFar(rail, `${cat} ${!!L} ${L?.known.length}`);
@@ -114,15 +116,16 @@ export function LongDock() {
   const jam = L.jams?.find(j => !j.clearing) ?? L.jams?.[0];
   const fix = mending(r, L), worn = !!GOODS.find(g => (fix[g] ?? 0) >= 0.5), next = IDEAS.some(i => openTo(i, L.known)) && !L.study && Object.entries(L.sites).some(([id, s]) => id.startsWith('study') && s.done >= 1), all = small();
   return (
-    <section className="dock long" aria-label="Build">
+    <section className="dock long" aria-label="Build" data-drawer={drawer}>
       <Transport />
       <div className="fixed-tools" role="toolbar" aria-label="Tools">
-        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><BuildIcon n={t} size={34} /><span>{name}</span></button>)}
+        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t && !drawing} title={name} data-tool={t} onClick={() => {exitRopes();pickTool(tight && tool === t ? 'select' : t)}}><BuildIcon n={t} size={34} /><span>{tight && tool === t && t !== 'select' ? 'Done' : name}</span></button>)}
         <DesignerTile />
         {jam && <button type="button" className="tile" data-call="true" title={`${jam.gate} is blocked. Send a villager to move the debris.`} disabled={jam.clearing} onClick={() => order({ type: 'clear', id: jam.gate })}><BuildIcon n="gate" size={32} /><span>{jam.clearing ? 'Clearing' : 'Clear gate'}</span><i>{jam.gate}</i></button>}
         <button type="button" className="tile" disabled={!worn} title={worn ? `Mend everything that is worn, ${priceText(fix)}` : 'Nothing is worn'} onClick={() => order({ type: 'mend', id: null })}><BuildIcon n="repair" size={34} /><span>Repair{Object.keys(L.repairs ?? {}).length ? ` (${Object.keys(L.repairs!).length})` : ''}</span>{worn && <i><Cost p={fix} have={L.stock} size={12} /></i>}</button>
         {L.broke > 0 && <button type="button" className="tile" data-call="true" title={`Clear the rubble, mend what is worn and put back ${L.broke} broken piece${L.broke > 1 ? 's' : ''}, as far as the stores go`} onClick={() => order({ type: 'rebuild' })}><BuildIcon n="rebuild" size={34} /><span>Rebuild ({L.broke})</span><i><Cost p={L.again} have={L.stock} size={12} /></i></button>}
         <button type="button" className="tile ideas" aria-pressed={ideas} data-call={next} title="Ideas" onClick={() => set({ ideas: !ideas })}><BuildIcon n="research" size={34} /><span>Ideas</span><Kbd k="ideas" />{L.study ? <Meter v={1 - L.study.left / IDEAS.find(i => i.id === L.study!.id)!.secs} tone="good" label="Being worked out" /> : next ? <i className="warm">choose</i> : null}</button>
+        {tight && <Shelf />}
       </div>
       <div className="shelves">
         <div className="tabs" role="toolbar" aria-label="Kinds of things to build">{CATS.map(k => <button type="button" key={k.name} className="tab-of" aria-pressed={cat === k.name} data-call={!!wanted && k.kinds.includes(wanted)} onClick={() => { setCat(k.name); rail.current?.querySelector(`[aria-label="${k.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}><CategorySymbol name={k.name} />{k.name}</button>)}</div>

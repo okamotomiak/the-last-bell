@@ -25,8 +25,14 @@ export const live = {
   joint: null as string | null,
   /** a ghost left standing by a lifted finger, waiting for Place or Cancel */
   pending: false,
-  /** two finger movement since the last frame: pixels, and a zoom factor */
-  pinch: { x: 0, y: 0, k: 1 },
+  /** what fingers did to the camera since the last frame: pixels, a zoom factor, a turn in radians and a tilt in pixels */
+  pinch: { x: 0, y: 0, k: 1, turn: 0, tilt: 0 },
+  /** the last press anywhere came from a finger */
+  touch: false,
+  /** how much of the lower edge of the stage is under buttons, in pixels */
+  shelf: 0,
+  /** a finger is picking people out of a battle, which slows down meanwhile */
+  ponder: false,
   /** true while a pointer drag belongs to the editor */
   busy: false,
   /** the orbit controls, switched off the moment the editor takes a press */

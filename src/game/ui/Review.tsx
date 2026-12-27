@@ -28,7 +28,8 @@ import { about, clock, firsts, isDown, raidersAt, starsOf, trapEvents, whyFell, 
 import { focusSelected, onScreen } from '../view/camera.tsx';
 import { level, grade } from '../../sim/veterans.ts';
 import { Stamina, windOfBand } from './Bands.tsx';
-import { B, Kbd, Rank, Seg, usePick, useTick } from './bits.tsx';
+import { flip, useHud } from './hud.ts';
+import { usePhone, B, Kbd, Rank, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
 import { attributedInjuries, engineAt, hitSource, injuriesAt, sourceName } from '../condition.ts';
 import { steamAt } from '../../sim/steam.ts';
@@ -158,12 +159,14 @@ function BridgeOrder({r, deck, tick}: {r: Recording; deck: string; tick: number}
 
 /** The story of one piece or person, up to where the replay stands. */
 export function Picked({ children }: { children?: ReactNode }) {
+  const tight = usePhone(), card = useHud(h => h.card);
   useTick(); const { sel, rec: r, set, phase, isolate, panel } = usePick('sel', 'rec', 'set', 'phase', 'isolate', 'panel');
   const [expanded, expand] = useState<string | null>(null);
   useEffect(() => expand(null), [r, phase, sel]);
   // on a small screen the card goes where it does not cover who was tapped
   const away = useMemo(() => { const m = small() && r?.bodies.find(x => x?.id === sel), p = m && placeAt(r!, m.slot, frameAt(r!, player.cursor)), at = p && onScreen(p); return !!at && (innerWidth > innerHeight ? at[0] < 0.5 : at[1] > 0.45); }, [sel, r]);
   if (!sel || !r) return null; const squad = phase === 'run' ? squadOf(useGame.getState()) : [];
+  if (tight && squad.length && !(card && squad.length === 1)) return null; // the panel under the thumb says it all, see ui/Touch.tsx
   if (squad.length > 1) { const n = new Map<string, number>(); for (const i of squad) { const k = i.split('-')[0]; n.set(k, (n.get(k) ?? 0) + 1); } return (
     <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected soldiers"><header><Icon n="people" /><b>{squad.length} soldiers</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header><p>{[...n].map(([k, v]) => `${v} ${v === 1 ? k : MANY[k as UnitKind] ?? k}`).join(', ')}</p><Stamina v={windOfBand(r, squad, player.cursor)} /><Squad kinds={[...n.keys()]} many /></aside>); }
   if (phase === 'review' && panel && expanded !== sel && !isolate) {
@@ -192,7 +195,7 @@ export function Picked({ children }: { children?: ReactNode }) {
   else { const broke = past.find(e => rootId(e.id) === root && ((isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked')), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `${broke ? 'Likely cause: ' : ''}${e.inferred}`; }
   return (
     <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected">
-      <header>{b?.animal ? <img src={'/ui/icons/shop-'+b.animal+'.webp'} width={36} height={36} alt="" /> : g ? <img src={'/ui/icons/shop-' + g.kind + '.webp'} width={28} height={28} alt="" /> : <Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} />}<b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,fitting??r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}{person && <B n="film" label="Follow this one" k="follow" go={() => shoot('follow')} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
+      <header>{b?.animal ? <img src={'/ui/icons/shop-'+b.animal+'.webp'} width={36} height={36} alt="" /> : g ? <img src={'/ui/icons/shop-' + g.kind + '.webp'} width={28} height={28} alt="" /> : <Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} />}<b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,fitting??r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}{person && <B n="film" label="Follow this one" k="follow" go={() => shoot('follow')} />}<B n="close" label="Close" go={() => { if (tight && card) return flip('card'); const back = phase === 'run' ? useGame.getState().squad.find(i => i !== sel && r.bodies.some(x => x?.id === i && alive(x, c))) : undefined; set({ sel: tight ? back ?? null : null, isolate: false }); }} /></header>
       {person && b.side && r.scenario.id==='sandbox' && <strong>{b.side==='home'?'Defender':'Attacker'}</strong>}
       {person && stats && b.born <= c && <div className="combat-count">
         <span className="dim">{name ? label(sel) : 'Battle record'}</span>

@@ -18,8 +18,9 @@ import { CameraButtons } from './Camera.tsx';
 import { alive, creditsAt, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
 import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
 import { RAIDERS, clock, coming, isDown, isFoe, marksOf, nextWave, raidRanks, runsOf, threatAt } from '../story.ts';
-import { B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
+import { usePhone, B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
+import { Cards, Squad } from './Touch.tsx';
 import { live } from '../view/live.ts';
 import { Icon, ResultBell, UnitIcon } from './icons.tsx';
 
@@ -82,6 +83,7 @@ const Cmd = ({ i, n, text, on, title, reason, state }: { i: number; n: string; t
   </button>;
 /** Orders under the right thumb. Only the ones that can do something. */
 export function Orders() {
+  const tight = usePhone();
   useTick(); const { rec: r, orders: o, aiming, placing, sel } = usePick('rec', 'orders', 'aiming', 'placing', 'sel'), bp = useGame(g => g.bp), known = useGame(g => g.ledger?.known), can = useMemo(() => (r ? canOrder() : null), [r, bp, known]); // eslint-disable-line
   if (!r || !can || r.result) return null; const c = player.cursor;
   const squad = squadOf(useGame.getState());
@@ -94,18 +96,18 @@ export function Orders() {
       {aiming && <div className="panel aim" role="status"><p>Tap a raider or an engine</p>{marks.map(b => <button type="button" key={b.id} className="btn" onClick={() => order({ type: 'target', id: b.id })}>{rosterLabel(b)}</button>)}</div>}
       {r.scenario.roadOrders && <RoadOrders r={r}/>}
       {can.gates.length > 1 && <div className="gates">{can.gates.map(id => <button type="button" key={id} className="btn" aria-pressed={o.open.includes(id)} onClick={() => order({ type: 'gate', id, open: !o.open.includes(id) })}>{pieceLabel(id,bp.pieces.find(p=>p.id===id))} {o.open.includes(id) ? 'open' : 'shut'}</button>)}</div>}
-      {canMove(useGame.getState()) && <BandBar r={r} tick={c} />}
-      {powder.length > 0 && <div className="panel aim" role="status"><p>{placing ? 'Click the spot for the barrel' : 'Pick a target for the barrel'}</p><button type="button" className="btn" aria-pressed={placing} title={placing ? 'Keep the barrel' : 'He sets it down where you click, with nobody there as well'} onClick={placeNext}>{placing ? 'Cancel' : 'Place barrel'}<Kbd k="keg" /></button>{!placing && worth.map(b => <button type="button" key={b.id} className="btn" onClick={() => strikeAt(b.id)}>{rosterLabel(b)}</button>)}</div>}
-      {squad.length > 0 && !treatment(2) && <SquadControls kinds={[...new Set(squad.map(id => id.split('-')[0]))]} />}
-      {squad.length > 1 && <FormBar />}
-      <div className="cmds" aria-label="Whole army">
+      {canMove(useGame.getState()) && (tight ? <Cards r={r} tick={c} /> : <BandBar r={r} tick={c} />)}
+      {powder.length > 0 && <div className="panel aim" role="status"><p>{placing ? `${coarse() ? 'Tap' : 'Click'} the spot for the barrel` : 'Pick a target for the barrel'}</p><button type="button" className="btn" aria-pressed={placing} title={placing ? 'Keep the barrel' : 'He sets it down where you click, with nobody there as well'} onClick={placeNext}>{placing ? 'Cancel' : 'Place barrel'}<Kbd k="keg" /></button>{!placing && worth.map(b => <button type="button" key={b.id} className="btn" onClick={() => strikeAt(b.id)}>{rosterLabel(b)}</button>)}</div>}
+      {tight && squad.length > 0 && <Squad />}{!tight && squad.length > 0 && !treatment(2) && <SquadControls kinds={[...new Set(squad.map(id => id.split('-')[0]))]} />}
+      {!tight && squad.length > 1 && <FormBar />}
+      {(!tight || !squad.length) && <div className="cmds" aria-label="Whole army">
         {can.target && <Cmd i={1} n="target" text={aiming ? 'Cancel' : o.target && !gone ? `On ${targetName(o.target)}` : mine ? `Focus ${targetName(mine)}` : 'Focus'} on={aiming || (!!o.target && !gone)} title="Everyone who can shoots at one target" />}
         {can.stance && <Cmd i={2} reason={limits[2]} state={o.stance === 'hold' ? 'Holding' : 'Falling back'} n={o.stance === 'hold' ? 'fall' : 'hold'} text={o.stance === 'hold' ? 'Fall back' : 'Hold'} on={o.stance === 'back'} title={o.stance === 'hold' ? 'Bring everyone in around the bell' : 'Send everyone back to their posts'} />}
         {can.sally && <Cmd i={3} reason={limits[3]} n={o.sally ? 'hold' : 'sally'} text={o.sally ? 'Return' : 'Sally out'} on={o.sally} title={o.sally ? 'Call melee troops back' : 'Send melee troops out to fight attackers and wreck engines'} />}
         {can.fire && <Cmd i={4} reason={limits[4]} n="fire" text={o.fire ? 'Fire on' : 'Fire arrows'} on={o.fire} title="Archers light their arrows" />}
         {can.gates.length > 0 && <Cmd i={5} n="gate" text={all ? 'Shut gates' : 'Open gates'} on={can.gates.some(id=>o.open.includes(id))} title={all ? 'Shut every gate and raise every bridge' : 'Open every gate and lower every bridge'} />}
         {helpers().map(h => <Cmd key={h.who} i={h.i} n={h.who === 'horn' ? 'reliefCavalry' : 'giantEagle'} text={h.who === 'horn' ? 'Blow the horn' : 'Call the eagles'} reason={h.reason} state={h.state} title={RAIDERS[h.who === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} />)}
-      </div>
+      </div>}
     </div>
   );
 }

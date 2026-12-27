@@ -1,0 +1,80 @@
+/* Small screens that are touched. The yard fills the screen and the controls stand in the corners under the thumbs. See docs/mobile-controls.md.
+   Everything for phones hangs on data-phone, which a mouse never sets, so nothing here can reach the desktop. */
+.stage canvas { -webkit-touch-callout: none; }
+.grips { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.grips i { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: var(--color-ochre); background: rgb(24 31 35 / .72); border: 2px solid var(--color-ochre); box-shadow: 0 1px 6px rgb(0 0 0 / .5); }
+.grips .far { border-style: dashed; }
+.swing { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 4px 0; }
+.swing .btn { min-width: 44px; min-height: 44px; justify-content: center; font-size: 1.3rem; }
+
+.shell[data-phone='true'] {
+  --edge-l: calc(8px + var(--l)); --edge-r: calc(8px + var(--r)); --edge-b: calc(8px + var(--b)); --big: 48px;
+  &[data-screen='play']:is([data-phase='build'], [data-phase='run']) { grid-template-rows: auto minmax(0, 1fr) 0; }
+  .top .btn.ico { min-width: 44px; min-height: 44px; }
+  .top .menu .drop { max-height: calc(100dvh - 54px - var(--b)); overscroll-behavior: contain; }
+
+  /* ---- building: the dock comes apart into two corners ---- */
+  &:is([data-phase='build'], [data-phase='run']) .dock:not(.ground) { position: absolute; inset: auto 0 0 0; z-index: 5; display: flex; align-items: end; justify-content: space-between; gap: 8px; padding: 0 var(--edge-r) var(--edge-b) var(--edge-l); background: none; border: 0; box-shadow: none; pointer-events: none; min-height: 0; height: auto;
+    &::before, &::after { display: none; }
+    > * { pointer-events: auto; }
+    .medals, .rail, .rail-pages, .shelves, .recent, .fixed-tools [data-tool='select'], .designer-tile { display: none; }
+    .start { order: -1; min-width: 132px; max-width: 190px; min-height: 52px; margin: 0; }
+    .fixed-tools { display: flex; gap: 6px; padding: 0; margin: 0 0 0 auto; border: 0; background: none; height: auto; }
+    .fixed-tools .tile { width: 62px; height: 56px; min-height: 0; }
+    .shelf { width: 72px !important; border-color: var(--color-ochre); }
+  }
+  /* opened: a shelf across the lower edge, tabs above the pieces */
+  .dock[data-drawer='true']:not(.ground) { display: grid !important; grid-template: auto auto / minmax(0, 1fr) auto; gap: 4px 6px !important; background: rgb(from var(--color-pitch) r g b / .97) !important; border-top: 2px solid rgb(0 0 0 / .5) !important; padding-top: 6px !important; pointer-events: auto !important;
+    .start { display: none; }
+    .medals { display: flex !important; grid-area: 1 / 1; flex-flow: row nowrap; gap: 4px; padding: 0; margin: 0; border: 0; overflow-x: auto; scrollbar-width: none; width: auto; height: auto; align-items: center; }
+    .medals .medal { display: grid !important; flex: none; width: 46px; height: 46px; }
+    .fixed-tools { grid-area: 1 / 2; }
+    .fixed-tools .tile:not(.shelf, .designer-tile) { display: none; }
+    .fixed-tools .shelf { width: 56px !important; height: 46px; } .shelf span { font-size: .72rem; }
+    .fixed-tools .designer-tile { display: flex !important; height: 46px; width: 104px; }
+    .rail { display: flex !important; grid-area: 2 / 1 / 3 / -1; overflow-x: auto; overscroll-behavior: contain; min-width: 0; height: auto; }
+    .rail { align-items: flex-start; padding-bottom: 2px; } .rail .tile { width: 82px; height: 88px; } .rail h3 { display: none; }
+    .shelves { display: grid !important; grid-template: auto auto / minmax(0, 1fr) auto; grid-area: 1 / 1 / 3 / -1; gap: 4px; min-width: 0; padding-right: 0; }
+    .shelves .tabs { grid-area: 1 / 1; margin-right: 176px; overflow-x: auto; scrollbar-width: none; } .shelves .tab-of { min-height: 44px; flex: none; }
+    .shelves .rail { grid-area: 2 / 1 / 3 / -1; }
+    .rail-pages { display: none !important; }
+  }
+  &:has(.dock[data-drawer='true']) :is(.above, .grips, .coach, .yard, .inspect, .news) { display: none; }
+  /* a piece in hand, or one that is selected, takes the lower edge */
+  &:has(.thumbs, .stage > .inspect:not(.picked)) .dock:not([data-drawer='true'], .ground) .start,
+  &:has(.thumbs, .stage > .inspect:not(.picked)) .dock:not([data-drawer='true'], .ground) .fixed-tools { display: none; }
+
+  .thumbs { position: absolute; inset: auto var(--edge-r) var(--edge-b) var(--edge-l); display: flex; justify-content: space-between; align-items: end; pointer-events: none; > * { pointer-events: auto; } .btn.ico { width: var(--big); height: var(--big); min-width: 0; padding: 0; justify-content: center; } }
+  .thumbs .walk { display: grid; grid-template: repeat(3, 44px) / repeat(3, 44px); .btn.ico { width: 44px; height: 44px; } .at-away { grid-area: 1 / 2; } .at-back { grid-area: 2 / 1; } .at-next { grid-area: 2 / 3; } .at-closer { grid-area: 3 / 2; } }
+  .thumbs .cluster { display: grid; grid-template-columns: repeat(4, var(--big)); gap: 6px; .place { grid-column: span 2; min-height: 52px; min-width: 0; padding: 0 8px; } .place:disabled { opacity: .5; } }
+  .thumbs .cluster:has([aria-label='Tilt']) { grid-template-columns: repeat(5, var(--big)); .place { grid-column: span 3; } }
+  .above { position: static; display: contents; }
+  .above .tip { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); max-width: min(420px, 56vw); margin: 0; font-size: .92rem; padding: 4px 12px; z-index: 3; line-height: 1.25; height: auto; }
+  .above .tip .about { display: none; }
+  .above:has(.options) .tip { left: var(--edge-l); transform: none; max-width: min(300px, 38vw); }
+  .above .adjust { position: static; display: contents; }
+  .options { position: absolute; right: var(--edge-r); top: 6px; bottom: calc(var(--edge-b) + 116px); width: min(330px, 46vw); z-index: 4; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; padding: 10px; .seg { display: flex; width: 100%; } .seg .btn { flex: 1; min-height: 44px; padding-inline: 4px; } .wall-size { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; background: none; } }
+
+  /* ---- what is selected: a sheet on the side, whole height ---- */
+  .stage > .inspect { position: absolute; top: 6px; bottom: var(--edge-b); left: auto; right: var(--edge-r); width: 252px; max-height: none; overflow-y: auto; overscroll-behavior: contain; z-index: 6; }
+  .stage > .inspect > header { position: sticky; top: -6px; z-index: 1; }
+  .stage > .inspect:not(.picked) { > header { order: -2; } > .tools { order: -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; .copy-piece > span:not(.icon) { display: none; } } }
+  .inspect .btn { min-height: 44px; min-width: 44px; }
+
+  /* ---- a siege ---- */
+  &[data-phase='run'] .dock.play { display: block; .line { display: none; } }
+  &[data-phase='run'] .transport { width: max-content; display: flex; gap: 6px; align-items: center; .btn { min-width: var(--big); height: var(--big); } .cams { display: none; } }
+  .above.run { display: contents; }
+  .orders { position: static; display: contents; }
+  .troop-cards { position: absolute; left: calc(var(--edge-l) + 172px); right: calc(var(--edge-r) + 188px); bottom: var(--edge-b); display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; justify-content: safe center; pointer-events: none; z-index: 5; }
+  .troop { pointer-events: auto; flex: none; width: 52px; height: 58px; padding: 2px; display: grid; place-items: center; grid-auto-flow: row; gap: 0; position: relative; line-height: 1; .num { font-size: .95rem; } .meter { position: absolute; inset: auto 4px 2px; height: 3px; } .unit-icon { border-radius: 4px; } }
+  .troop[data-some='true'] { border-color: var(--color-ochre); }
+  .cmds, .told { position: absolute; right: var(--edge-r); bottom: var(--edge-b); z-index: 5; display: grid; grid-template-columns: repeat(2, 84px); gap: 6px; justify-content: end; }
+  .cmds .cmd, .told .cmd { width: auto; height: 52px; min-height: 0; padding: 2px; font-size: .8rem; line-height: 1.05; > small { display: none; } .unit-icon { width: 20px; height: 20px; } }
+  .told { padding: 6px; header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-left: 6px; } header .btn { width: 44px; height: 40px; } }
+  .form-sheet { position: absolute; right: calc(var(--edge-r) + 196px); bottom: calc(var(--edge-b) + 66px); z-index: 5; max-width: calc(100vw - 230px); padding: 8px; .forms { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; } .forms .btn { min-height: 44px; min-width: 44px; } }
+  .orders .aim, .orders .gates { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); max-width: 62vw; z-index: 5; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: center; }
+  .stage:has(> .inspect) :is(.cmds, .told) { visibility: hidden; }
+  .news { left: 0; right: 0; margin-inline: auto; top: 6px; bottom: auto; max-width: min(330px, 46vw); padding: 4px 12px; } .news .portrait { width: 44px !important; height: 44px !important; }
+  .catching, .paused { top: 6px; bottom: auto; }
+}

@@ -37,7 +37,9 @@ import { about, coming, raidCount, weatherWords } from '../story.ts';
 import { cancelPending, nudgeSelected, placePending, turnPending } from '../view/editor.tsx';
 import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
-import { B, Kbd, Meter, Rank, Seg, usePick, useScenario } from './bits.tsx';
+import { Hand } from './Touch.tsx';
+import { flip, useHud } from './hud.ts';
+import { usePhone, B, Kbd, Meter, Rank, Seg, usePick, useScenario } from './bits.tsx';
 import { EngineCondition, PersonCondition, SteamGauge } from './Condition.tsx';
 import { BuildIcon, CategorySymbol, Icon, Star } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
@@ -108,7 +110,10 @@ function Tile({ t, left, wave }: { t: Tool; left: number; wave?:number }) {
 }
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
 export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.detail && isPlacing(t)) toYard(); };
+/** Phone: everything there is to build, folded away until it is asked for. */
+export function Shelf() { const drawer = useHud(h => h.drawer); return <button type="button" className="tile shelf" aria-expanded={drawer} onClick={() => flip('drawer')}>{drawer ? <Icon n="close" size={26} /> : <BuildIcon n="platform" size={34} />}<span>{drawer ? 'Close' : 'Build'}</span></button>; }
 export function Dock() {
+  const tight = usePhone(), drawer = useHud(h => h.drawer);
   const drawing = useDrawing();
   const { tool, bp, sv, sid, start } = usePick('tool', 'bp', 'sv', 'sid', 'start'), s = useScenario(), err = runError(bp, s), live = modeOf(sid) === 'survival', left = live ? (sv?.credits ?? 0) : s.budget === null ? Infinity : s.budget - cost(bp), rail = useRef<HTMLDivElement>(null), more = useFar(rail, s);
   const [recent, remember] = useState<Tool[]>([]);
@@ -125,13 +130,13 @@ export function Dock() {
   })).filter(g => g.kinds.length);
   useInSight(rail, tool);
   return (
-    <section className="dock" aria-label="Pieces">
+    <section className="dock" aria-label="Pieces" data-drawer={drawer}>
       <div className="fixed-tools" role="toolbar" aria-label="Tools">
         {recent.length > 0 && <div className="recent" role="group" aria-label="Recently used"><span>Recent</span>
           {recent.map(t => <button type="button" key={t} aria-label={'Use ' + about(t)!.name} title={about(t)!.name}
             onClick={e => choose(e, t)}><BuildIcon n={t} size={24} /></button>)}
         </div>}
-        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" data-tool={t} aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><BuildIcon n={t} size={34} /><span>{name}</span><Kbd k={t} /></button>)}{!lockedCastle(s) && <DesignerTile />}</div>
+        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" data-tool={t} aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(tight && tool === t ? 'select' : t)}}><BuildIcon n={t} size={34} /><span>{tight && tool === t && t !== 'select' ? 'Done' : name}</span><Kbd k={t} /></button>)}{!lockedCastle(s) && <DesignerTile />}{tight && <Shelf />}</div>
       {(groups.length > 1 || showPlans) && <nav className="medals" aria-label="Jump to">
         {groups.length > 1 && groups.map(g => <button type="button" key={g.name} className="medal" title={g.name}
           aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
@@ -181,10 +186,10 @@ const Count = ({ label, n, min, max, go }: { label: string; n: number; min: numb
 export const FastenMore = () => <div className="adjust fasten-more"><span>Click where two pieces meet to tie them.</span>
   <button type="button" className="btn ico" onClick={() => openRopes()}><img src="/ui/icons/rope.webp" alt="" width={22} height={22} draggable={false} /><span>Draw ropes, pulleys and tripwires</span></button></div>;
 export function Adjust() {
+  const tight = usePhone(), options = useHud(h => h.options);
   const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall, phase, playing } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall', 'phase', 'playing'), s = useScenario(), drawing = useDrawing(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }), floor = floorOf(wall, ledger), shape = (w: Partial<Storey>) => size({ storey: { ...(wall.storey ?? STOREY), ...w } }), span = spanFor(tool, wall); if (tool === 'fasten') return drawing || lockedCastle(s) || (phase === 'run' && playing) ? null : <FastenMore />;
     if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron') && !(tool === 'platform' && floor.stone), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
-  return (
-    <div className="adjust">
+  const settings = <>
       {tool === 'logroll' && <TrapPicker/>}
       {tool === 'post' && !lockedCastle(s) &&
         <Seg label="Post height" value={wall.postHeight ?? SPEC.post.size[1]}
@@ -205,8 +210,13 @@ export function Adjust() {
         {tool === 'roof' && <Seg label="Posts" value={!!wall.bare} of={[[false, 'With posts'], [true, 'Roof only']]} go={bare => size({ bare })} />}</>}
       {tool === 'stairs' && <div className="wall-size"><Seg label="Height" value={wall.steps > 0} of={[[false, 'Fit the wall'], [true, 'Set steps']]} go={set => size({ steps: set ? 6 : 0 })} />{wall.steps > 0 && <Count label={`Steps, ${(wall.steps * 0.4).toFixed(1)} m`} n={wall.steps} min={2} max={10} go={steps => size({ steps })} />}</div>}
       {stone && !wall.round && <Seg label="Set new stone" value={fastenWith === 'mortar' ? 'mortar' : 'rope'} of={[['rope', 'Dry'], ['mortar', 'Mortar']]} go={v => set({ fastenWith: v })} />}
+    </>, level = <>{!isUnitTool(tool) && k && !isTrap(k) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} on={lift > 0} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{(k === 'brace' || k === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}</>;
+  if (tight) return <div className="adjust">{options && <div className="panel options">{settings}<Seg label="Snapping" value={snap} of={[[true, 'Snap into line'], [false, 'Set freely']]} go={v => pref({ snap: v })} /></div>}<Hand>{level}</Hand></div>;
+  return (
+    <div className="adjust">
+      {settings}
       <div className="hand">{stand && k && !isTrap(k) && <output className="panel stand">{stand.replace(' · +0.00 m', '').replace(/^Raised [^·]+ · /,'')}</output>}<div className="cluster">
-        {k && <B n="snap" label={snap ? 'Snapping is on' : 'Snapping is off'} text={snap ? 'Snap on' : 'Snap off'} k="snap" on={snap} go={() => pref({ snap: !snap })} />}{!isUnitTool(tool) && k && !isTrap(k) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} on={lift > 0} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{(k === 'brace' || k === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}
+        {k && <B n="snap" label={snap ? 'Snapping is on' : 'Snapping is off'} text={snap ? 'Snap on' : 'Snap off'} k="snap" on={snap} go={() => pref({ snap: !snap })} />}{level}
         {pending ? <><B n="close" label="Cancel" text="Cancel" go={cancelPending} /><B n="turn" label="Turn" text="Turn" go={() => turnPending()} /><button type="button" className="go place" onClick={placePending}>Place</button></> : <B n="turn" label="Turn" text="Turn" k="turn" go={() => turn()} />}
       </div></div>
     </div>
