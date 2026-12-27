@@ -14,6 +14,7 @@ import { SPEC, dugOf, naturalWater, trapDepletion, type Rect, aabbHalf, sizeOf, 
 import { timeOf, type SimEvent } from '../../sim/tune.ts';
 import { hulk } from '../../sim/roster.ts';
 import { windOf } from '../../sim/wind.ts';
+import { POWDER } from '../../sim/fuse.ts';
 import { ballistic, hash } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
@@ -343,6 +344,7 @@ function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | 
   for (const x of s.impacts) { const at = tickOf(x.t), left = at - tick; if (left > 0 && left < 180) land(x.target[0], x.target[1], x.target[2], left, 180, false, 'Boulder lands in'); }
   const tg = targetAt(r, tick), ts = tg ? ix.slot.get(tg) : undefined; if (ts !== undefined && alive(r.bodies[ts], tick) && pose(r, ts, tick, fi, buf)) { const d = r.bodies[ts].dims, huge = r.bodies[ts].type === 'dornak', y = huge ? buf[1] - .97 : buf[1] - d[1] / 2 + 0.06, q = huge ? 2.2 : Math.max(d[0], d[2]) * 0.75; m.ring(buf[0], y, buf[2], q, 0.08, TONE.verd, 0.5, 8, tick * 0.012); for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.2832; m.bar(buf[0] + Math.cos(a) * (q + 0.1), y, buf[2] + Math.sin(a) * (q + 0.1), buf[0] + Math.cos(a) * (q + 0.5), y, buf[2] + Math.sin(a) * (q + 0.5), 0.08, TONE.verd); } tag(buf[0], buf[1] + (huge ? HEADS : d[1] / 2 + 0.9), buf[2], `Focus: ${humanName(r.bodies[ts]) ?? label(tg!)}`, 'good'); }
   const at = player.sent, age = at ? (performance.now() - at.at) / 1000 : 9; if (at && age < (at.ok === false ? 3 : 1.6)) { const [x, y, z] = at.p, c = at.ok === false ? TONE.ember : at.ok ? TONE.verd : TONE.chalk; if (at.ok === false) { m.cross(x, y + 0.08, z, 0.35, 0.09, c); tag(x, y + 1.2, z, at.text, 'danger'); } else { m.ring(x, y + 0.08, z, 0.75 - Math.min(0.4, age * 0.5), 0.07, c, 0, 24); m.ring(x, y + 0.08, z, 0.12, 0.06, c, 0, 10); } }
+  if (live.keg && useGame.getState().placing) { const [x, y, z] = live.keg; m.ring(x, y + .08, z, .24, .07, TONE.ember, 0, 14); m.ring(x, y + .08, z, POWDER.reach, .06, TONE.ember, .4, 28, tick * .01); }
   const band = squadOf(useGame.getState()), plan = live.drill, form = plan ?? drillOf(band);
   // the arrow shows which way the front looks, and while it is dragged out everyone's place is shown as well
   if (form) { const [x, y, z] = form.at, s = Math.sin(form.yaw), c = Math.cos(form.yaw), k = plan ? 1.5 : 1.1; m.chevron(x + s * k, y + .08, z + c * k, s, c, plan ? .42 : .28, .08, plan ? TONE.chalk : TONE.verd); if (plan) for (const [px, pz, yaw] of footing(band.length, plan)) { m.ring(px, y + .07, pz, .3, .05, TONE.chalk, 0, 14); m.chevron(px + Math.sin(yaw) * .5, y + .07, pz + Math.cos(yaw) * .5, Math.sin(yaw), Math.cos(yaw), .13, .04, TONE.chalk); } }

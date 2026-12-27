@@ -118,8 +118,13 @@ export function hop(us: Units, u: Person, to: V3): boolean {
   const S = us.sim, a = us.at(u), m = u.mem, h = footing(us, u, to[0], to[2], to[1] + 1.2, .2, .7), d = Math.hypot(to[0] - a[0], to[2] - a[2]); if (h === null || Math.abs(h - to[1]) > .5 || d > CABLE.hop || d < .5) return false;
   const X = (to[0] - a[0]) / d, Z = (to[2] - a[2]) / d, feet = us.feet(u), rise = h - feet, at = (k: number): [number, number] => [a[0] + X * k, a[2] + Z * k]; let hook: V3 | null = null; m.at = null; m.up = 0;
   if (rise > .9) { // the edge on this side of it, the wall below that, and a clear way to its foot
-    let k = d; while (k > .2 && Math.abs(S.floor(...at(k - .1), h + .5) - h) < .35) k -= .1; const [ex, ez] = at(k), [x, z] = at(k - u.r - .12), foot = S.floor(x, z, h - .4) + middle(u); if (k < u.r || !S.shots.sees([x, foot, z], [x, h + .3, z]) || !S.shots.sees([x, h + middle(u), z], [ex + X * .5, h + middle(u), ez + Z * .5])) return false;
-    if (d > 2.5 && !S.shots.sees(a, [x, Math.max(foot, a[1]), z])) return false; hook = [ex, h + .05, ez]; m.up = 1; [m.ex, m.ey, m.ez] = hook; [m.fx, m.fz] = [x, z]; { const on = clamp(d - k, .15, .5); [m.ox, m.oy, m.oz] = [ex + X * on, h + middle(u), ez + Z * on]; }
+    let k = d; while (k > .2 && Math.abs(S.floor(...at(k - .1), h + .5) - h) < .35) k -= .1; const deck = k, solid = (q: number) => { const [x, z] = at(q); return !S.shots.sees([x, h + .3, z], [x, h - .45, z]); }; while (k > .2 && solid(k - .05)) k -= .05; /* beams and boards stick out past where one can stand, and he must not come up under them */ const [ex, ez] = at(k), [x, z] = at(k - u.r - .12), foot = S.floor(x, z, h - .4) + middle(u); if (k < u.r || !S.shots.sees([x, foot, z], [x, h + .3, z]) || !S.shots.sees([x, h + middle(u), z], [ex + X * .5, h + middle(u), ez + Z * .5])) return false;
+    if (d > 2.5 && !S.shots.sees(a, [x, Math.max(foot, a[1]), z])) return false; m.up = 1; [m.ex, m.ey, m.ez] = hook = [ex, h + .05, ez];
+    // nothing below the edge to set his boots against: he starts from right under it and goes straight up along the cable that hangs over it, or he would swing in below the boards
+    if ([.35, .6].some(part => { const y = foot + (h - foot) * part; return S.shots.sees([x, y, z], [ex + X * .3, y, ez + Z * .3]); })) {
+      const off = Math.hypot(x - a[0], z - a[2]); if (off > .3) { const e: V3 = [x, a[1], z]; if (Math.abs(foot - a[1]) > .3 || !roomy(us, u)([a, e])) return false; m.bx = x; m.bz = z; m.most = 2 + off; [m.wx, m.wy, m.wz] = to; begin(us, u, 'brink'); m.job = 'own'; us.go(u, null); us.note(u, 'return', 'Going to the foot of it'); return true; }
+      hook = [ex - X * (u.r + .08), h + .05, ez - Z * (u.r + .08)];
+    } [m.fx, m.fz] = [x, z]; { const on = deck - k + clamp(d - deck, .15, .5); [m.ox, m.oy, m.oz] = [ex + X * on, h + middle(u), ez + Z * on]; }
   } else {
     const c: V3 = [to[0], h + middle(u), to[2]], flat: V3 = [to[0], h + .1, to[2]], can = plan(a, c, flat, { free: rise < -.6 ? over(us, u) : roomy(us, u) }); if (can) { hook = flat; [m.gx, m.gy, m.gz] = c; }
     else if (rise < -.6) { // over the edge he stands on

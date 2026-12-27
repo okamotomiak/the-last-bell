@@ -19,6 +19,8 @@ export const live = {
   slide: null as Moved | null,
   /** where a formation would stand while a line is dragged out for it */
   drill: null as Drill | null,
+  /** where the barrel would go, under the mouse */
+  keg: null as V3 | null,
   /** joint under the cursor with the fastening tool, as a pair key */
   joint: null as string | null,
   /** a ghost left standing by a lifted finger, waiting for Place or Cancel */

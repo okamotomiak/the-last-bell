@@ -17,7 +17,7 @@ import { play } from '../sound.ts';
 import { open4work, order, player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import { useStress } from '../ui/Ropes.tsx';
-import { blowUp, canMove, choose, hallOf, kegs, march, soldiers, squadOf, toggleOne } from '../squad.ts';
+import { blowUp, canMove, choose, hallOf, kegs, march, placeKeg, soldiers, squadOf, toggleOne } from '../squad.ts';
 import { riderOf } from './unhorsed.ts';
 import * as pick from './pick.ts';
 import { rayBox, rayFrom } from './pick.ts';
@@ -116,9 +116,11 @@ export function Pointer({ s }: { s: Scenario }) {
     // ---- giving orders to soldiers while a siege runs ----
     let again1 = { id: '', at: 0 }, box: HTMLElement | null = null;
     const inside = (a: { x: number; y: number }, b: { x: number; y: number }) => { const r = G().rec!, fi = frameAt(r, player.cursor), [x0, x1, y0, y1] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)]; return soldiers(r).filter(u => { const p = placeAt(r, u.slot, fi); if (!p) return false; const [x, y] = project(...p); return x >= x0 && x <= x1 && y >= y0 && y <= y1 && P.z < 1; }); };
+    /** The barrel is for whichever raider or engine is pressed, or else for that very spot. */
+    const putKeg = (e: PointerEvent, r: Recording, h: ReturnType<typeof hitBody>) => { const foes = h && ['unit', 'engine'].includes(h.kind) && r.bodies.find(b => b?.id === h.id)?.side === 'raid', at = foes ? null : footOf(e); if (foes ? blowUp(h.id) : at && placeKeg(at)) play('knock', 0.25); G().set({ placing: false }); };
     /** A press on a soldier selects, the next one on the ground or on a wall sends. Anything else is looked at. */
     const pick = (e: PointerEvent) => {
-      const g = G(), r = g.rec; if (!r) return; const ray = rayFrom(e, el, camera), h = hitBody(ray, r, player.cursor); if (g.aiming) return g.set({ sel: foe(e, r) || (h?.id ?? null) }); if (!canMove(g)) return g.set({ sel: h?.id ?? null });
+      const g = G(), r = g.rec; if (!r) return; const ray = rayFrom(e, el, camera), h = hitBody(ray, r, player.cursor); if (g.aiming) return g.set({ sel: foe(e, r) || (h?.id ?? null) }); if (g.placing) return putKeg(e, r, h); if (!canMove(g)) return g.set({ sel: h?.id ?? null });
       const under = h ? r.bodies.find(b => b?.id === h.id) : undefined, up = under && under.type === 'griffin' ? riderOf(r, under.slot)?.id : h?.id, on = up && soldiers(r).find(b => b.id === up)?.id, /* whoever presses the griffin means its rider */ id = on ?? (e.pointerType === 'touch' && h?.kind !== 'building' ? foe(e, r, 'home', 24) : null), now = performance.now(), mine = id && soldiers(r).find(b => b.id === id);
       if (mine) { const twice = again1.id === id && now - again1.at < 400, f = el.getBoundingClientRect(); again1 = { id, at: now }; if (twice) choose([id, ...inside({ x: f.left, y: f.top }, { x: f.right, y: f.bottom }).filter(b => b.type === mine.type && b.id !== id).map(b => b.id)]); else if (e.shiftKey) toggleOne(id); else choose([id]); return; }
       if (!e.shiftKey && kegs(g).length) { const to = h && under?.side === 'raid' && ['unit', 'engine'].includes(h.kind) ? h.id : foe(e, r, 'raid', e.pointerType === 'touch' ? 40 : 22); if (to && blowUp(to)) { play('knock', 0.25); return; } }
@@ -251,9 +253,9 @@ export function Pointer({ s }: { s: Scenario }) {
       if (!e.shiftKey || !liftable()) return; e.preventDefault(); e.stopImmediatePropagation(); const now = performance.now(), d = e.deltaY || e.deltaX; if (!d) return; if (now - rollAt > 250) rolled = Math.sign(d) * 60; else rolled += d; if (Math.abs(rolled) < 60 || (now - rollAt < 70)) return; rollAt = now; raise(rolled < 0 ? 0.25 : -0.25); rolled = 0;
     };
     el.addEventListener('wheel', wheel, { capture: true, passive: false });
-    const first = (e: PointerEvent) => { if (!groundDown(e, el, camera) && !frontDown(e)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null && live.eyes === null; }; // runs before the controls see the press
+    const first = (e: PointerEvent) => { if (G().placing && e.button === 2) { G().set({ placing: false }); return; } if (!groundDown(e, el, camera) && !frontDown(e)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null && live.eyes === null; }; // runs before the controls see the press
     const moved = (e: PointerEvent) => {
-      if (!groundMove(e, el, camera) && !frontMove(e)) onMove(e);
+      live.keg = G().placing && e.pointerType !== 'touch' ? footOf(e) : null; if (!groundMove(e, el, camera) && !frontMove(e)) onMove(e);
       // Keep a slightly shaky click from nudging the camera before placement.
       if (down.current?.plan && !down.current.moved) e.stopPropagation();
     }, lifted = (e: PointerEvent) => { if (!groundUp(e, el) && !frontUp(e)) onUp(e); };
