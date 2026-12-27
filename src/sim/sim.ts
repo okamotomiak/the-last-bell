@@ -38,7 +38,7 @@ import {Mechanisms} from './mechanisms.ts';
 import {weightOfGear,triggers,movingGear,liquid,ring} from './fittings.ts';
 import { Rigging } from './rigging.ts';
 import { Traps } from './traps.ts';
-import { Moats } from './moat.ts';
+import { BANK, Moats } from './moat.ts';
 import { Fire } from './fire.ts';
 import { Shots } from './shots.ts';
 import type { Mood, Wind, Wound } from './wounds.ts';
@@ -202,12 +202,12 @@ export class Simulation {
   }
   /** The ground, and holes in it where there is water. */
   private cut(moats: readonly Rect[]) {
-    const y = this.s.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2, hx = (y.x1 - y.x0) / 2, hz = (y.z1 - y.z0) / 2, slab = (c: V3, h: V3) => this.earth(this.R.ColliderDesc.cuboid(...h).setTranslation(...c).setFriction(this.grip(0.8)));
+    const y = this.s.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2, hx = (y.x1 - y.x0) / 2, hz = (y.z1 - y.z0) / 2, slab = (c: V3, h: V3, wet = false) => this.earth(this.R.ColliderDesc.cuboid(...h).setTranslation(...c).setFriction(this.grip(0.8)).setCollisionGroups(moats.length && !wet ? BANK : 0xffffffff));
     if (!moats.length) return [slab([cx, -0.5, cz + 10], [hx + 12, 0.5, hz + 22])];
     // cut the slab at every moat edge and leave out the cells inside one
     const out: RAPIER.Collider[] = [], lines = (a: number[]) => [...new Set(a)].sort((p, q) => p - q), xs = lines([y.x0 - 12, y.x1 + 12, ...moats.flatMap(m => [m.x0, m.x1])]), zs = lines([y.z0 - 12, y.z1 + 32, ...moats.flatMap(m => [m.z0, m.z1])]), dug = moats.some(m => 'id' in m);
     const hole = (i: number, j: number) => moats.some(m => inRect(m, (xs[i] + xs[i - 1]) / 2, (zs[j] + zs[j - 1]) / 2));
-    const put = (i0: number, i1: number, j: number, wet: boolean) => out.push(slab([(xs[i1] + xs[i0 - 1]) / 2, wet ? -MOAT.depth - 0.5 : -1, (zs[j] + zs[j - 1]) / 2], [(xs[i1] - xs[i0 - 1]) / 2, wet ? 0.5 : 1, (zs[j] - zs[j - 1]) / 2]));
+    const put = (i0: number, i1: number, j: number, wet: boolean) => out.push(slab([(xs[i1] + xs[i0 - 1]) / 2, wet ? -MOAT.depth - 0.5 : -1, (zs[j] + zs[j - 1]) / 2], [(xs[i1] - xs[i0 - 1]) / 2, wet ? 0.5 : 1, (zs[j] - zs[j - 1]) / 2], wet));
     if (!dug) for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) put(i, i, j, hole(i, j));
     else for (let j = 1; j < zs.length; j++) for (let i = 1; i < xs.length;) { const from = i, wet = hole(i, j); while (i < xs.length && hole(i, j) === wet) i++; put(from, i - 1, j, wet); } // many small sections: one long piece wherever nothing changes
     return out;
@@ -1413,6 +1413,7 @@ export class Simulation {
     const moats = this.s.moats; if (!moats?.length) return;
     for (const b of this.bodies) {
       if (b.gone || isRigid(b) || b.kind === 'trap') continue; const p = b.rb.translation(), u = b.kind === 'unit' ? this.units.of(b) : undefined;
+      if (b.type === 'dornak') continue; // it wades
       // somebody big stands on the bottom with his head and shoulders out, so for him it is his feet that count
       if ((u && u.size > 1 ? this.units.sole(u) > MOAT.sunk : p.y > MOAT.water) || !moats.some(m => inRect(m, p.x, p.z))) continue;
       const lv = b.rb.linvel(), m = b.rb.mass(), wood = isWooden(b), deep = Math.min(1, (MOAT.water - p.y) / 0.25); if (b.fire) b.fire = 0; if (b.type === 'zombear' && u!.hp > 0) continue; // it swims

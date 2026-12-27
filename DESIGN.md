@@ -224,6 +224,8 @@ The player digs moats too, in sections of 2 x 2 m (`moat` in `SPEC`, `sim/moat.t
 
 How raiders get over (`sim/filling.ts`): a ladder if it is long enough, else brushwood from the back of the field. The path search counts each section as the bundles it still takes (`wade`), so they pick the shortest way through. Engines that stand at the bank ask for the sections in their lane (`clears`). Shield bearers cover those who carry. A troll carries twice as much brushwood as a footman and a siege giant four times as much. A dropped bundle keeps its weight. If raiders queue at a narrow crossing, those behind the crush fill a neighbouring section while the front ranks advance. Zombies walk in and fill it themselves.
 
+A Dornak needs none of that (`wade` in `sim/dornak.ts`). With no dry way to the bell or to a wall it can ram, it wades straight across at about two thirds of its pace, tipping with the banks (`mem.tilt`), and comes out well past the far one. The water reaches its shoulders and leaves the platform dry. It does not kneel in the water. If it dies there, its riders fall in.
+
 ## Modes
 - **2 great castles** already built at full size: place only traps and soldiers.
 - **12 challenges**, each teaching one idea, each with a tested three star answer and a starter that loses.

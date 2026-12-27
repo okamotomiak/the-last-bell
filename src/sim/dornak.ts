@@ -1,7 +1,7 @@
 // The Dornak: a slow, scaled grazer that carries three bowmen on its back, breaks the way open with its brow and tusks, and lets them down inside.
 // It is no fighter by nature. With nobody left on its back it calms and walks home. What it is doing travels in the ordinary pose channel.
 import { guardApproach } from './duty.ts';
-import { label, type V3 } from './model.ts';
+import { MOAT, label, type V3 } from './model.ts';
 import type { Harm, Part } from './wounds.ts';
 import type { Body } from './sim.ts';
 import type { Person, Units } from './units.ts';
@@ -98,6 +98,21 @@ const HANG = .4;
 const sinks = (u: Person, t: number) => u.state === 'down' ? .9 * ease((t - u.since) / BUCKLES) : KNEELS * bent(u, t);
 /** A place on it, so far to its left, up from the ground and forward. `board` measures from the floor of the platform instead. */
 export function onDeck(us: Units, u: Person, at: V3, board = false): V3 { const p = us.at(u); return add([p[0], us.feet(u) + (board ? DECK - sinks(u, us.sim.tick) : 0), p[2]], rot(yawQ(u.yaw), at)); }
+/** What it meets while it wades: all but the edge of the bank (BANK in moat.ts). */
+const WADER = 0x0040ffff, DRY = 0x0001ffff, /** from its forelegs to its hind legs */ SPAN = 2.4;
+/** Runs every tick. Deep water comes up to its shoulders and leaves the platform dry. It goes down one bank and up the other forelegs first, tipped (`mem.tilt`) as far as the hind legs stand higher or lower. */
+function wade(us: Units, u: Person) {
+  const S = us.sim, m = u.mem, n = S.nav; if (!S.s.moats?.length && !m.wade) return;
+  const s = Math.sin(u.yaw), c = Math.cos(u.yaw), feet = us.feet(u), l = u.b.rb.linvel();
+  /** How deep it stands at a pair of legs so far forward. */
+  const legs = (at: number) => { let deep = 0; for (let k = -2; k <= 2; k++) { const f = at + k * .4, a = n.cell(u.x + s * f, u.z + c * f); if (a >= 0) deep -= Math.min(0, n.height[a]); } return MOAT.depth * ease(deep / 5 / MOAT.depth); };
+  const fore = legs(.3), hind = legs(.3 - SPAN), tilt = Number(m.tilt ?? 0);
+  if (!fore && !hind && feet > -.04 && Math.abs(tilt) < .02) { if (m.wade) { m.wade = m.tilt = 0; u.b.col.setCollisionGroups(DRY); } return; }
+  if (!m.wade) { m.wade = 1; u.b.col.setCollisionGroups(WADER); m.splash = 0; }
+  if (S.tick >= Number(m.splash) && feet < MOAT.water && Math.hypot(u.vx, u.vz) > .2) { S.emit('splash', u.id, `${label(u.id)} is wading ${m.splash ? 'on' : 'across'}`, us.at(u), { power: m.splash ? .5 : 1 }); m.splash = S.tick + 50; }
+  m.tilt = tilt + (clamp(Math.atan2(fore - hind, SPAN), -.5, .5) - tilt) * .1;
+  u.b.rb.setLinvel({ x: l.x, y: clamp((.02 - fore - feet) * 5, -2, 2) + S.T.gravity / HZ, z: l.z }, true);
+}
 /** Stands its riders where the platform now is. They have no weight of their own up there, so nothing can shake or slide them. */
 function carry(us: Units, u: Person) {
   const S = us.sim, t = S.tick, p = us.at(u), feet = us.feet(u), turn = yawQ(u.yaw), sunk = sinks(u, t);
@@ -259,11 +274,22 @@ function press(us: Units, u: Person, x: number, z: number, r: number, gentle = f
   const begun = (b: Body) => { if (m.lx === undefined) return false; const p = b.rb.translation(); return Math.hypot(p.x - Number(m.lx), p.z - Number(m.lz)) < 1.7; };
   const memo = new Map<string, number>(), through = (id: string) => { let k = memo.get(id); if (k === undefined) { const b = S.body(id); memo.set(id, k = !b || !breakable(b) || (gentle && !b.shifted) ? Infinity : b.kind === 'engine' ? 8 : (2 + chopTime(b) * (b.kind === 'stone' || b.kind === 'wedge' ? 2 : 1)) * (begun(b) ? .25 : 1)); } return k; };
   // timber still settling and arrows on their way are little to it
-  const opt = { through, fear: .2 }, w = n.path(u.x, u.z, x, z, r, u.size, u.seed, opt), first = w.ok && w.breach.length ? S.body(w.breach[0]) : undefined; if (!first) return false;
-  const b = foot(S, first, feet, w.cells.filter(c => n.blocked[u.size][c]).slice(0, 12).map(c => [n.x(c), feet + 1.1, n.z(c)] as V3));
+  // water it wades, whatever drifts in it, but not where something stands in the water
+  const afloat = (c: number) => { const o = n.wide[c] < 0 ? null : S.body(n.names[n.wide[c]]); return o === null || !!o && !o.frame && (o.shifted || o.type === 'fascine'); };
+  const wet = (c: number) => n.height[c] < -.3, shut = (c: number) => !!n.blocked[u.size][c] && (wet(c) ? !afloat(c) : n.wide[c] >= 0);
+  const opt = { through, fear: .2, wade: (c: number) => 1 + (afloat(c) ? 0 : through(n.names[n.wide[c]])) }, w = n.path(u.x, u.z, x, z, r, u.size, u.seed, opt); if (!w.ok) return false;
+  const holds = (c: number) => (shut(c) ? n.names[n.wide[c]] : !n.blocked[u.size][c] && n.top[c] >= 0 && n.height[c] > n.base[c] + 1 ? n.names[n.top[c]] : undefined);
+  const id = w.cells.map(holds).find(i => i !== undefined), first = id === undefined ? undefined : S.body(id), last = w.cells.findLastIndex(wet);
+  if (!first) {
+    if (last < 0) return false;
+    const c = w.cells[Math.min(last + 8, w.cells.length - 1)]; // well clear of the bank
+    m.job = 'ford'; m.piece = null; m.look = 0;
+    us.go(u, { x: n.x(c), z: n.z(c), r: .3, why: 'Wading through the water' }, opt); us.note(u, 'seek', m.wade ? 'Wading through the water' : 'Making for the water'); return true;
+  }
+  const b = foot(S, first, feet, w.cells.filter(shut).slice(0, 12).map(c => [n.x(c), feet + 1.1, n.z(c)] as V3));
   const near = reach(b) ?? (m.piece === b.id && u.goal && us.arrived(u, .1) ? reach(b, REACH + .5) : null); if (near) { go(b, near); return true; }
   // it needs its own length to strike, so it stops well short
-  let i = w.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > feet + .6) - 1; while (i > 0) { const c = nearest(S, b, [n.x(w.cells[i]), feet + 1.1, n.z(w.cells[i])]); if (Math.hypot(c[0] - n.x(w.cells[i]), c[2] - n.z(w.cells[i])) > REACH - .45) break; i--; }
+  let i = w.cells.findIndex(c => shut(c) || n.height[c] > Math.max(feet, 0) + .6) - 1; while (i > 0) { const c = nearest(S, b, [n.x(w.cells[i]), feet + 1.1, n.z(w.cells[i])]); if (Math.hypot(c[0] - n.x(w.cells[i]), c[2] - n.z(w.cells[i])) > REACH - .45) break; i--; }
   const c = w.cells[Math.max(0, i)]; m.job = 'breach'; m.piece = b.id; us.go(u, { x: n.x(c), z: n.z(c), r: .2, why: `Going for ${label(b.id)}` }, opt);
   if (Math.hypot(n.x(c) - u.x, n.z(c) - u.z) < 2.2) u.face = nearest(S, b, from); // a step or two to the side, its eyes on the wall
   us.note(u, 'breach', `Making for ${label(b.id)}`); return true;
@@ -296,7 +322,7 @@ function inside(us: Units, u: Person, far: number): boolean {
 
 export function dornakBrain(us: Units, u: Person) {
   const S = us.sim, t = S.tick, m = u.mem, d = u.deed, out = u.state === 'retreat';
-  carry(us, u); trample(us, u);
+  wade(us, u); carry(us, u); trample(us, u);
   if (d) {
     const p = (t - d.start) / DEED[d.kind]; us.root(u); u.next = t + 12; u.pose = DORNAK_POSE[d.kind]; u.poseT = Math.min(.99, p);
     if (STRIKES.has(d.kind) && !d.hit && p >= LANDS) { d.hit = true; if (d.kind === 'tail') swipe(us, u); else if (d.kind === 'stomp') stomp(us, u); else land(us, u, d.kind as 'ram' | 'toss'); }
@@ -326,16 +352,16 @@ export function dornakBrain(us: Units, u: Person) {
   }
   if (!aboard(us, u).length) return calm(us, u, ALONE);
   if (gore(us, u)) return;
-  const B = us.objective(u), far = Math.hypot(u.x - B[0], u.z - B[2]);
+  const B = us.objective(u), far = Math.hypot(u.x - B[0], u.z - B[2]), firm = !m.wade || (far < 2.7 && us.feet(u) > -.1); // nobody gets down into the water
   if (us.war.reach(u)) {
     if (m.job !== 'go') { m.job = 'go'; u.face = null; us.go(u, null); u.state = 'wait'; u.reason = ''; }
-    if (inside(us, u, far)) return unload(us, u, 'Kneeling to let them down');
+    if (firm && inside(us, u, far)) return unload(us, u, 'Kneeling to let them down');
     m.lost = null;
   } else if (press(us, u, B[0], B[2], 1.6)) m.lost = null;
   else { m.lost ??= t; us.war.muster(u, 'Looking for a way through'); }
   // nothing it can break, or wedged fast: they get down where they are
   if (Math.hypot(u.x - Number(m.sx ?? 99), u.z - Number(m.sz ?? 99)) > 1 || m.quiet === t) { m.sx = u.x; m.sz = u.z; m.sat = t; }
-  if ((m.lost && t - Number(m.lost) > 9 * HZ) || t - Number(m.sat) > 18 * HZ) unload(us, u, 'No way on, letting them down here');
+  if (firm && ((m.lost && t - Number(m.lost) > 9 * HZ) || t - Number(m.sat) > 18 * HZ)) unload(us, u, 'No way on, letting them down here');
 }
 /** A crowd about its forefeet it stamps on, somebody at its face or the one who just hurt it gets the tusks, and whoever comes up behind it the tail. Each of them only once in a while. */
 function gore(us: Units, u: Person): boolean {
@@ -363,7 +389,8 @@ function leave(us: Units, u: Person) {
   if (u.plannedAt >= 0 && !u.ok) {
     const e = S.s.entry, was = u.state; if (m.shut === undefined || Math.hypot(u.x - Number(m.wx), u.z - Number(m.wz)) > 1.5) { m.wx = u.x; m.wz = u.z; m.shut = t; }
     if (press(us, u, (e.x0 + e.x1) / 2, e.z1 - .8, .8, t - Number(m.shut) < 30 * HZ)) u.state = was; else us.note(u, 'retreat', 'Waiting for a way out');
-  } else { if (m.job === 'breach') { m.job = ''; u.goal = u.face = null; u.plannedAt = -1; } if (/^(Waiting|Making|Ramming|Pushing) /.test(u.reason)) u.reason = ''; }
+  } else if (m.job === 'ford' && u.goal && !us.arrived(u, .3)) us.note(u, 'retreat', m.wade ? 'Wading through the water' : 'Making for the water');
+  else { if (m.job === 'breach' || m.job === 'ford') { m.job = ''; u.goal = u.face = null; u.plannedAt = -1; } if (/^(Waiting|Making|Ramming|Pushing|Wading) /.test(u.reason)) u.reason = ''; }
   if (!u.reason) us.note(u, 'retreat', 'Walking home');
 }
 /** The side its rider can get down on: his own if the ground there is free, or else the other. */
@@ -387,7 +414,7 @@ function landing(us: Units, u: Person, side: number, z: number): V3 {
 /** Runs while it lies dying: the forelegs give way, the riders jump or are thrown, and then it goes over on its side. */
 export function perish(us: Units, u: Person) {
   const S = us.sim, t = S.tick - u.since, side = u.poseT > .5 ? 1 : -1, c = Math.cos(u.yaw), s = Math.sin(u.yaw);
-  carry(us, u);
+  wade(us, u); carry(us, u);
   for (const o of aboard(us, u)) if (t >= 16 + Number(o.mem.post) * 13) us.topple(o, 'Thrown as the Dornak fell', u.id);
   if (t === FALLS) {
     for (const o of [...us.list]) {
