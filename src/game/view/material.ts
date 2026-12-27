@@ -241,7 +241,11 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   if (vA.y > .001) {
     float ash = texture(uN, P * vec3(2.8,.46,2.8) + seed).r;
     float ch = smoothstep(.0, .92, vA.y * 1.38 - (1. - n) * .52 + (ash - .5) * .47);
-    c = mix(c, vec3(.014,.011,.01) * (.42 + 1.45 * ash), ch * .95);
+    vec3 coal = vec3(.014,.011,.01) * (.42 + 1.45 * ash);
+    #ifdef LB_WOOD
+      if (woodCoal.x >= 0.) coal = woodCoal * vec3(.92, 1., 1.1) * (.1 + .52 * ash);
+    #endif
+    c = mix(c, coal, ch * .95);
     fRough = mix(fRough, .98, ch);
   }
   if (vB.y > 0.01) { float e = texture(uN, P * 0.3 + vec3(0.0, -uTime * 0.03, 0.0) + seed).r; fGlow += vec3(1.0, 0.2, 0.03) * vB.y * (0.16 + 3.2 * pow(max(0.0, e - 0.35) * 1.5, 3.0)) * (0.8 + 0.2 * sin(uTime * 9.0 + P.y * 4.0 + seed * 50.0)); }

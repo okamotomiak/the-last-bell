@@ -368,6 +368,8 @@ export class Index {
   grabs = new Map<string, number[]>();
   /** Where giants went at a wall, by giant. */
   pounds = new Map<string, SimEvent[]>();
+  /** When each man set to a log, and how high up it he cuts. */
+  hewn = new Map<string, SimEvent[]>();
   /** What it last did to that log, or he to any log, by this tick. */
   clubbed(id: string, tick: number) { return this.clubs.get(id)?.findLast(e => e.tick <= tick); }
   private nw = 0;
@@ -469,6 +471,7 @@ export class Index {
         else this.dropsByGuard.set(e.id, [e]);
       }
       if (e.type === 'scar') this.marks.push(e);
+      if (e.type === 'chop' && r.bodies[this.slot.get(e.other ?? '') ?? -1]?.kind === 'log') { const l = this.hewn.get(e.id); if (l) l.push(e); else this.hewn.set(e.id, [e]); }
       if (e.type === 'chop' && e.id.startsWith('siegeGiant')) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
       if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
       if (e.hole) this.mines.push(e);
