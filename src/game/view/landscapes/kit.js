@@ -168,12 +168,12 @@ export function ground(kit, { height, paint, grass = '#7f8f4c', grass2 = '#a39a5
       vec3 up = normalize(vUp); vec2 q = vAt.xz;
       float big = ns(q*.11)*.6+ns(q*.37)*.4, small = ns(q*2.7)*.5+ns(q*7.1)*.5;
       float blades = texture2D(tTurf, q*.31).r*.6 + texture2D(tTurf, q.yx*.13+.3).r*.4;
-      vec3 g = texture2D(tGrass, q*.23).rgb * 1.5;
+      vec3 g = texture2D(tGrass, q*.41).rgb * 1.5;
       g = g * mix(cGrass, cGrass2, smoothstep(.35,.75,big)) * (.62 + 1.5*blades);
       vec3 rk = tri(tRock, vAt, up, .17); rk = mix(rk, tri(tRock, vAt+7., up, .047), .38); rk = mix(rk, rk * (.45 + 1.25*tri(tRock, vAt*1.0+3., up, .63).g), .75) * cRock * 1.6;
       rk *= .74 + .5*ns(vec2(vAt.y*2.6 + big*2., big*3.));
-      vec3 md = texture2D(tMud, q*.27).rgb * cMud * 1.5; md *= .8 + .35*small;
-      vec3 gr = texture2D(tGravel, q*.42).rgb * vec3(1.05,1.,.92) * 1.15;
+      vec3 md = texture2D(tMud, q*.36).rgb * cMud * 1.5; md *= .8 + .35*small;
+      vec3 gr = texture2D(tGravel, q*.45).rgb * vec3(1.05,1.,.92) * 1.15;
       float edge = (small-.5)*.55 + (blades-.3)*.5;
       float kr = clamp(max(vMix.y, smoothstep(.8,.62,up.y + (small-.5)*.12)),0.,1.);
       vec3 c = mix(g, md, smoothstep(.32,.68, vMix.x - edge*.7));

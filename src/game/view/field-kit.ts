@@ -3,31 +3,12 @@
 import * as T from 'three';
 import { Closeup, DETAILED_KIT } from './closeup.ts';
 import { loader } from './gltf.ts';
-import { cutMaterial, modelMaterial, S } from './material.ts';
+import { cutMaterial, modelMaterial, S, woodMaterial } from './material.ts';
 import { blockGeo, loadCut } from './cutStone.ts';
+import { loadWood, TIMBER } from './timberSkin.ts';
 import type { Retinue } from './retinue.ts';
 import type { Batch } from './batch.ts';
 import { LIMESTONE, stoneModel, type Model } from './stonewatch.ts';
-
-// A few pegs and ribs reach the edge of these two models while the boards sit
-// well inside, so whatever rested on them looked afloat. Bring the boards out
-// to the faces the physics uses: the axis, and where each face was modelled.
-const boards: Record<string, [axis: 1 | 2, low: number, high: number]> = {
-  body_deck: [1, -0.472, 0.017],
-  body_merlon: [2, -0.064, 0.44],
-};
-function fillOut(name: string, geo: T.BufferGeometry) {
-  if (!boards[name]) return;
-  const [axis, low, high] = boards[name], { position, normal } = geo.attributes, n = new T.Vector3();
-  for (let i = 0; i < position.count; i++) {
-    const at = position.getComponent(i, axis), edge = Math.min(high, Math.max(low, at));
-    const slope = at === edge ? 1 / (high - low) : 0.12;
-    position.setComponent(i, axis, (edge - low) / (high - low) - 0.5 + (at - edge) * 0.12);
-    n.fromBufferAttribute(normal, i);
-    n.setComponent(axis, n.getComponent(axis) / slope).normalize();
-    normal.setXYZ(i, n.x, n.y, n.z);
-  }
-}
 
 // Cut stone keeps nothing of these models but the shape of the two that are no plain blocks.
 const CUT: Record<string, { color: T.Color; tint?: number; block?: true }> = {
@@ -38,7 +19,7 @@ const CUT: Record<string, { color: T.Color; tint?: number; block?: true }> = {
   body_crenel: { ...LIMESTONE, block: true }, body_ringStone: { ...LIMESTONE },
 };
 export function prepareKit(scene: T.Object3D): Retinue {
-  const kit: Retinue = new Map();
+  const kit: Retinue = new Map(); let wooden = false;
   const patched = new Set<T.MeshStandardMaterial>();
   for (const mesh of scene.children) {
     if (!(mesh instanceof T.Mesh) || !(mesh.material instanceof T.MeshStandardMaterial))
@@ -53,11 +34,11 @@ export function prepareKit(scene: T.Object3D): Retinue {
       mat.map.dispose(); mat.dispose();
       continue;
     }
+    if (TIMBER[mesh.name]) { wooden = true; mat.map.dispose(); mat.dispose(); continue; }
     if (!patched.has(mat)) {
       modelMaterial(mat);
       patched.add(mat);
     }
-    fillOut(mesh.name, geo);
     const n = geo.attributes.position.count;
     const flags = new T.BufferAttribute(new Float32Array(n * 4), 4);
     const kind = ['boulder', 'throw-stone'].includes(mat.name)
@@ -108,6 +89,7 @@ export function prepareKit(scene: T.Object3D): Retinue {
     geo.addGroup(0, geo.index.count, 0);
     kit.set(mesh.name, { geometry: geo, materials: [mat] });
   }
+  if (wooden) { const skin = woodMaterial('timber'); for (const [name, shape] of Object.entries(TIMBER)) kit.set(name, { geometry: shape(), materials: [skin] }); }
   return kit;
 }
 
@@ -132,9 +114,8 @@ export const loadGear = () => gear ??= loader.loadAsync('/reinforce-kit.glb').th
 export const loadLances = () => lances ??= loader.loadAsync('/lance.glb').then(gltf => prepareKit(gltf.scene)).catch(error => { lances = undefined; throw error; }); let lances: Promise<Retinue> | undefined;
 let pending: Promise<Retinue> | undefined;
 export function loadKit() {
-  return (pending ??= loader
-    .loadAsync('/field-kit.glb')
-    .then(async (gltf) => { await loadCut(); return prepareKit(gltf.scene); })
+  return (pending ??= Promise.all([loader.loadAsync('/field-kit.glb'), loadCut(), loadWood()])
+    .then(([gltf]) => prepareKit(gltf.scene))
     .catch((error) => {
       pending = undefined;
       throw error;

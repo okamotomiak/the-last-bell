@@ -9,7 +9,7 @@ import { S, type Surf } from './material.ts';
 
 export const COL = {
   bark: '#84603c', barkB: '#745236', cutWood: '#e2bd86', sawn: '#a97c49', sawnB: '#94693c', dark: '#4e3826', frame: '#5c4330',
-  stone: '#bdb7a6', block: '#a9a597', wedge: '#c4b795', rock: '#7a7a74', boulder: '#6b6963', golem: '#4a4b48', mortar: '#d9d2bf',
+  stone: '#bdb7a6', block: '#a9a597', wedge: '#c4b795', rock: '#7a7a74', boulder: '#6b6963', golem: '#4a4b48', mortar: '#b9b09a',
   iron: '#3c444b', ironL: '#69737b', rope: '#cdb583', hide: '#7d5a3a', hideB: '#93704b',
   pitch: '#2a3439', chalk: '#e9e2cf', ochre: '#d6943c', verd: '#4f9c82', verdD: '#2f6b5a', ember: '#b8402a', emberD: '#7c2a20', soot: '#2b2523', skin: '#d9a781', bronze: '#c98f3c',
 };
@@ -223,7 +223,12 @@ export const swivelGeo = () => kit(k => {
   for (const y of [-1.14, 1.14]) k.pole(.44, .44, .22, 6, { s: 'iron', c: '#66717a', at: [0, y, 0] });
 });
 export const loopGeo = (iron: boolean) => kit(k => { if (iron) k.box(0, 1, 1, { s: 'iron', c: COL.iron }, -0.018, true); else for (const x of [-0.04, 0, 0.04]) { const b = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position'), pts: number[][] = []; for (let i = 0; i < b.count; i++) pts.push([0, b.getY(i), b.getZ(i), x + b.getX(i) * 0.034, Math.sign(b.getY(i)) * 0.02, Math.sign(b.getZ(i)) * 0.02]); k.raw(pts, { s: 'rope', c: x ? COL.rope : '#bfa573' }); } });
-export const mortarGeo = () => kit(k => k.box(1, 1, 1, { s: 'stone', c: COL.mortar }, 0.002, true));
+/** A bed of lime between two stones, kept back a little from their faces. */
+export const mortarGeo = () => {
+  const g = kit(k => k.box(1, 1, 1, { s: 'lime', c: COL.mortar }, 0.008, true)), at = g.getAttribute('position'), off = g.getAttribute('aOff');
+  for (let i = 0; i < at.count; i++) for (let k = 0; k < 3; k++) off.setComponent(i, k, off.getComponent(i, k) - 0.006 * Math.sign(at.getComponent(i, k)));
+  return g;
+};
 export const linkGeo = () => kit(k => {
   k.geo(new THREE.TorusGeometry(.025, .0075, 5, 12).scale(1, 2.02, 1), { s: 'iron', c: COL.ironL });
 });

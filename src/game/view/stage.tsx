@@ -34,7 +34,7 @@ import { Marks, TONE } from './marks.ts';
 import { RangeArt, fansBuilt, fansInHand, fansLive } from './ranges.ts';
 import { loadKit } from './field-kit.ts';
 import { loadRetinue } from './retinue.ts';
-import { loadField } from './field.ts';
+import { loadField, loadSoil } from './field.ts';
 import { loadStonewatch } from './stonewatch.ts';
 import { uniforms } from './material.ts';
 import { Painter, makeTies, pieceThing, stillThings, unitThing, type PaintState, type Thing } from './painter.ts';
@@ -83,6 +83,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
       painter.people.install(models);
       painter.engines.install(models);
     }).catch(error => console.warn('Using built-in figures and equipment', error));
+    void loadSoil();
     loadField().catch(error => console.warn('Using built-in surface colours', error));
     const castle = loadStonewatch().then(models => {
       if (!current) return;
