@@ -158,7 +158,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     const ft = r ? player.cursor / HZ : t;
     // The stream stays under the brushwork. Filling a tile mustn't grow an earth bank through its sides.
     world.dig?.(r ? (waterAt(r, player.cursor, true) ?? NOWATER).filter(m => 'id' in m) : still.dug);
-    fx.begin(); if (r) { fx.play(r, player.cursor, only ? 0.84 : 0, painter.mounts.cables.contacts); fx.trodden(painter.people.trod, player.cursor); } if (world.sky.lamp > 0.5 || world.torches.length) fx.fires(world.torches, world.torches.length, t, w.x, w.z); fx.prints(painter.dornaks.prints, painter.dornaks.nPrints); fx.prints(painter.overWall.prints, painter.overWall.nPrints); fx.hearths(painter.puffs, painter.nPuffs, ft, w.x, w.z); fx.fires(painter.flames, painter.nFlames, ft, w.x, w.z); fx.end();
+    fx.begin(); fx.eye.copy(camera.position); fx.sun.set(...world.sky.sun).normalize(); if (r) { fx.play(r, player.cursor, only ? 0.84 : 0, painter.mounts.cables.contacts); fx.trodden(painter.people.trod, player.cursor); } if (world.sky.lamp > 0.5 || world.torches.length) fx.fires(world.torches, world.torches.length, t, w.x, w.z); fx.prints(painter.dornaks.prints, painter.dornaks.nPrints); fx.prints(painter.overWall.prints, painter.overWall.nPrints); fx.hearths(painter.puffs, painter.nPuffs, ft, w.x, w.z); fx.fires(painter.flames, painter.nFlames, ft, w.x, w.z); fx.end();
     world.country?.battle(r?.events ?? NONE, r ? player.cursor : 0);
     if (!world.country) world.water?.update(ft, fx);
     world.update(t, camera.position as THREE.Vector3, yaw, painter.flames, painter.nFlames, calm(), painter.glows, painter.nGlows); ambience({ fire: Math.min(1, painter.nFlames / 24), rain, wind: Math.min(1, w.length() * 0.8) });

@@ -41,6 +41,7 @@ import { lookOf } from './variety.ts';
 import * as THREE from 'three';
 import { sizeOf, shapeOfPart, RACK, SPEC, trapDepletion, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, rimBoxes, tilted, treads, type Blueprint, type Box, type BuildingKind, type OBB, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, QS, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
+import { loadVessels } from './vessels.ts';
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
@@ -478,6 +479,7 @@ export class Painter {
       redraw?.();
     }).catch(error => console.warn('Using built-in wheel cart', error));
     loadSkins().then(({ skins, rag }) => { if (!active()) return; for (const k of Object.keys(skins) as (keyof Skins['skins'])[]) this.b[k].install(skins[k]); this.b.rag.install(rag); this.skins = true; redraw?.(); }).catch(e => console.warn('Drawing plain roofs', e));
+    loadVessels().then(({ smokePot, brazier }) => { if (!active()) return; this.b.smokePot.install(smokePot); this.b.brazier.install(brazier); redraw?.(); }).catch(error => console.warn('Using plain pots', error));
     loadWorkshop((name,model)=>{
       if (!active()) return;
       const batch=name==='Bow'?this.b.bowHead:name==='Wheel'?this.b.wheel:this.b.cask;

@@ -25,6 +25,8 @@ import { lineRating } from '../../sim/cablePhysics.ts';
 import { XP, grade } from '../../sim/veterans.ts';
 import { RELOAD } from '../../sim/spanning.ts';
 import { FOLK } from '../../sim/units.ts';
+import { FUSE } from '../../sim/fuse.ts';
+import { LIFE } from '../../sim/smoke.ts';
 import { CALLS } from '../../sim/survival.ts';
 import { HELP, HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
 import { TROOP_COST, bodyCost, engineCost } from '../../sim/armies.ts';
@@ -534,6 +536,33 @@ gear('water', 'Water cask', 'pit', [['Puts out', 'Fire within about 3 m']], {
   bad: ['Tipping it before anything burns. The water is gone', 'Too close to the wall, so it leans there and does not spill', 'Too far away. A fire five metres off burns on'], also: ['pitch', 'lever', 'torch', 'post'],
   uses: { label: spent, note: `It spills once. ${reset}`, own: 'Water hurts nobody.', safe: true },
   know: { text: 'The holes above a castle gate were used more often for pouring water on fires than for pouring anything on people. Boiling oil was hardly ever used, because it cost too much.', source: 'English Heritage, 10 Things You Might Not Know About Sieges', url: 'https://www.english-heritage.org.uk/visit/inspire-me/10-things-sieges/' },
+});
+gear('smokePot', 'Smoke pot', 'pit', [['Smoke lasts', `About ${LIFE} seconds`], ['Hides', 'About 3 m all round, 2.5 m high']], {
+  what: 'A clay pot that breaks and lets out a cloud of smoke. Nobody can aim through it, on either side.',
+  how: ['It needs no cord. It breaks when it falls about a metre, or when something heavy lands on it.', 'The cloud spreads, drifts with the wind and thins out. While it hangs there, archers and siege crews hold their fire at people behind it.', 'Raider engines still shoot at your walls. They know where those are. From high up you can look over the smoke.', 'In the example the trip line drops a stone on the pot beside the path.'],
+  steps: ['Under Mechanisms choose Smoke pot and set it beside the path.', 'Hang a Stone above it on a Rope, about two metres up.', 'Add a Trip line and a Cord from it to the rope. For your own moment use a Lever instead.', 'Test it and watch where the wind takes the smoke.'],
+  good: ['Bringing your people across open ground under fire', 'Shielding a tower from a ballista for a few seconds', 'Fighting hand to hand where their archers cannot help'],
+  bad: ['Smoke in front of your own archers. They stop shooting too', 'Breaking it too early. It is gone in a few seconds', 'A drop of less than a metre, so the pot stays whole'], also: ['archer', 'ballista', 'lever', 'stone'],
+  uses: { label: spent, note: `A pot breaks once. ${reset}`, own: 'Smoke hurts nobody, but it hides targets from your people too.', safe: true },
+  know: { text: 'When the Romans dug tunnels under the walls of Ambracia in 189 BC, the defenders filled the tunnels with poisonous smoke. It is the first time anyone is known to have used gas against Roman siege tunnels.', source: 'Wikipedia, Ambracia', url: 'https://en.wikipedia.org/wiki/Ambracia' },
+});
+gear('brazier', 'Brazier', 'torch', [['Lights', 'What it touches when it tips or lands hard'], ['Put out by', 'A water cask close by']], {
+  what: 'An iron basket of hot coals. Upright it is harmless. Tip it or drop it and it sets fire to what it lands on.',
+  how: ['It needs no cord of its own. Hang it on a rope and let the rope go, or put it where something will knock it over.', 'It lights oil on the ground, timber and powder barrels. On bare ground nothing catches.', 'Water that spills within about two metres cools the coals for good.', 'In the example one trip line tips an oil cask and lets go of the brazier. The oil is quicker, so the coals fall into it.'],
+  steps: ['Under Mechanisms choose Brazier and hang it from a beam on a Rope, above head height.', 'Place an Oil cask so that it spills below it.', 'Add a Trip line with one Cord to the cask and one to the rope.', 'Test with a squad. If the coals land on somebody or on the cask, hang the brazier further to the side.'],
+  good: ['Lighting oil without a crossbow', 'Setting off a powder barrel', 'Fire without anyone near it, at the pull of a lever'],
+  bad: ['Standing it where your own people or parts may knock it over', 'Hanging it from timber right above the oil if you want to keep the timber', 'A water cask that spills beside it first'], also: ['pitch', 'powderKeg', 'water', 'rope'],
+  uses: { label: spent, note: `The coals fall once. ${reset}`, own: 'The fire burns your people and your timber as well.', safe: false },
+  know: { text: 'The word curfew comes from the Old French for cover fire. William the Conqueror had a bell rung at eight in the evening, and at its sound every light and fire had to be covered.', source: 'Wikipedia, Curfew', url: 'https://en.wikipedia.org/wiki/Curfew' },
+});
+gear('powderKeg', 'Powder barrel', 'oil', [['Fuse', `${FUSE} seconds after it catches fire`], ['Lit by', 'A fire bolt or any flame']], {
+  what: 'A small barrel of black powder. Set it alight and it blows up three seconds later.',
+  how: ['It needs no cord. Any fire that reaches it lights the fuse: a burning bolt, a brazier or burning oil.', 'The blast is the same as that of the demolition dwarf. It throws people down, breaks walls and is worst right beside the barrel. Four metres away you are safe.', 'Water that spills beside it in time puts the fuse out.', 'In the example the line is about four metres in front of the barrel, so the raiders reach it just as it goes off.'],
+  steps: ['Under Mechanisms choose Powder barrel and put it beside the path.', 'Place a Crossbow about four and a half metres to one side, pointing at it. Turn on Fire bolt and Aim low.', 'Put a Trip line well out in front and run a Cord from it to the bow.', 'Test with a squad. If it goes off behind them, move the line further out.'],
+  good: ['A crowd in a narrow place', 'Raiders packed together at a gate', 'Knocking out a siege engine that comes close'],
+  bad: ['Standing it against your own wall or tower', 'A trip line right beside it. They are past before the fuse burns down', 'Your own people within four metres'], also: ['bow', 'brazier', 'water', 'demolitionist'],
+  uses: { label: spent, note: `It blows up once. ${reset}`, own: 'The blast hits your people and your walls as well.', safe: false },
+  know: { text: 'On the evening of 4 November 1605 Guy Fawkes was found guarding 36 barrels of gunpowder under the House of Lords in London. It was enough to leave nothing of the building but rubble.', source: 'Wikipedia, Gunpowder Plot', url: 'https://en.wikipedia.org/wiki/Gunpowder_Plot' },
 });
 gear('alarm', 'Alarm bell', 'bell', [['Does', 'Rings and raises a red flag']], {
   what: 'A bell with a red flag. It hurts nobody. It tells you that something has reached a place you cannot watch.',

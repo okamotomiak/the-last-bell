@@ -241,6 +241,7 @@ export function drawGear(
   else if (kind === 'smokePot') B.smokePot.put(D);
   else if (kind === 'powderKeg') B.cask.put(D.scale(scale.set(.42,.4,.42)));
   else if (kind === 'brazier') {
+    if (used) pen.scorch = 1; // the coals are out
     B.brazier.put(D);
     if (!used && !original.inactive) {
       const heat = V.set(0,.428,0).applyMatrix4(D);

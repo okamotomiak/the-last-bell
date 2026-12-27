@@ -157,7 +157,7 @@ export class Throw {
       if (!this.known(e, K, t.p, t.b)) { hidden = true; continue; } const way = this.arc(e, K, t.p, t.b); if (!way) { blocked = true; continue; }
       return { who: t.b?.id ?? null, to: t.p, way, noted: t.p };
     }
-    if ((blocked || hidden) && e.side === 'home' && this.S.tick - e.told > 1200) { e.told = this.S.tick; this.S.emit('blocked', e.id, `${label(e.id)} has no clear shot`, from0, { inferred: blocked ? 'Something stands in the way of every target in reach' : K.flat ? 'The crew cannot see a target from there. It has to stand higher, or have an open line' : 'Nobody on your side can see a target for it. An archer up high would do' }); }
+    if ((blocked || hidden) && e.side === 'home' && this.S.tick - e.told > 1200) { e.told = this.S.tick; this.S.emit('blocked', e.id, `${label(e.id)} has no clear shot`, from0, { inferred: blocked ? 'Something stands in the way of every target in reach' : K.flat ? 'The crew cannot see a target from there. It has to stand higher, or have an open line. Smoke hides targets too' : 'Nobody on your side can see a target for it. An archer up high would do' }); }
     return null;
   }
   /** Did the last shot do anything to what it was meant for? After a few that did not, leave it and whatever is like it alone. */
@@ -170,11 +170,12 @@ export class Throw {
     for (const o of this.standing()) if (o !== b && o.type === b.type && o.kind === b.kind && (all || dist(this.S.pos(o), p) < 2.2)) this.duds.set(o.id, Math.max(this.duds.get(o.id) ?? 0, all ? FUTILE : FUTILE - 1));
     this.S.emit('reroute', e.id, `${label(e.id)} gives up on ${label(b.id)}`, this.S.pos(e.b), { other: b.id, inferred: 'Shot after shot and it has not moved. The crew looks for something weaker' });
   }
-  /** A bow is laid by eye, so its own crew must see the mark. A stone may go over a wall, if anybody on their side sees where to. Raiders can see a wall well enough, and a trebuchet lobs into the castle whatever stands in it. */
+  /** A bow is laid by eye, so its own crew must see the mark. A stone may go over a wall, if anybody on their side sees where to. Raiders can see a wall well enough, and a trebuchet lobs into the castle whatever stands in it. Smoke hides people from all of them, and a wall from nobody who knows where it is. */
   private known(e: Engine, K: Kit, p: V3, aim: Body | null) {
-    const S = this.S, U = S.units, skip = aim ? [e.id, aim.id] : [e.id]; if (e.type === 'volley' || (e.side === 'raid' && (K.flat || e.type === 'trebuchet' || !aim || isPiece(aim) || aim.frame || aim.kind === 'gate'))) return true;
-    if (K.flat) return S.shots.sees(add(S.pos(e.b), [0, e.b.dims[1] / 2 + K.up, 0]), p, skip); const mark: V3 = [p[0], p[1] + 0.3, p[2]];
-    return U.list.some(u => u.side === e.side && able(u) && u.state !== 'retreat' && S.shots.sees(U.eye(u), mark, skip));
+    const S = this.S, U = S.units, skip = aim ? [e.id, aim.id] : [e.id], from = add(S.pos(e.b), [0, e.b.dims[1] / 2 + K.up, 0]);
+    if (K.flat && (!aim || aim.kind === 'unit') && S.shots.shrouded(from, p)) return false; if (e.type === 'volley' || (e.side === 'raid' && (K.flat || e.type === 'trebuchet' || !aim || isPiece(aim) || aim.frame || aim.kind === 'gate'))) return true;
+    if (K.flat) return S.shots.visible(from, p, skip); const mark: V3 = [p[0], p[1] + 0.3, p[2]];
+    return U.list.some(u => u.side === e.side && able(u) && u.state !== 'retreat' && S.shots.visible(U.eye(u), mark, skip));
   }
   /** The way there, if it is clear. Raiders shoot at walls anyway, so only rock and their own engines stop them. */
   private arc(e: Engine, K: Kit, to: V3, aim: Body | null): Way | null {

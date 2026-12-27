@@ -263,7 +263,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
           hide: null,
           lens: null,
         });
-        fx.begin();
+        fx.begin(); fx.eye.copy(camera.position);
         if (rec) fx.play(rec, tick, 0, painter.mounts.cables.contacts);
         fx.end();
         if (heat && source !== bp) {
