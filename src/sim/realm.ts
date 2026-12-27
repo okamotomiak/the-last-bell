@@ -5,7 +5,7 @@ import { rearm } from './demolition.ts';
 import { captureTraps, assessTraps, selectRigs, resetPieces, resetTotal, type Pattern, type ResetBill } from './trapRestoration.ts';
 import { canLift, cordIssue,pruneCords } from './fittings.ts';
 import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
-import { add as plus, axisQ, dist, qmul, rot, v } from './math.ts';
+import { add as plus, axisQ, dist, mul, qinv, qmul, rot, sub, v } from './math.ts';
 import { rebuildBatches, throwsFire } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
 import { call, saved, type Call } from './saddle.ts';
@@ -14,6 +14,8 @@ import { cableFor } from './cablePhysics.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, type Person } from './units.ts';
 import { aboard } from './dornak.ts';
+import { CELLS, type CutKind } from './ruinCells.ts';
+import { LOOSE, RUIN_SHARE, RUINS, ruinMass, ruinOf, type RuinName } from './ruins.ts';
 import { march, standing } from './defenders.ts';
 import { bodyKind, limpOf, gripOf } from './wounds.ts';
 import { learn, observe } from './scouting.ts';
@@ -22,6 +24,10 @@ import { promote } from './veterans.ts';
 import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, HELP, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
+/** Its own parts fall into and out of a broken building, which is a solid block to everything else. */
+const HOUSE = 0x0200ffff, INSIDE = 0xfffffdff;
+/** What the first and the second stage take from a building that has neither roof nor walls. */
+const LOST: Partial<Record<BuildingKind, [string, string]>> = { quarry: ['the arm of its crane', 'its crane'], farm: ['its fence', 'half its beds'], pile: ['its rack', 'half its floor'], barracks: ['its battlements', 'its upper floor'] };
 const REFUND = 0.5, GRACE = 10 * HZ, ALARM = 4 * HZ;
 /** Most raiders on their feet at once. The rest of a wave waits its turn. */
 
@@ -62,6 +68,7 @@ export class Realm {
     for(const key of this.s.raidPattern?.released??[])S.openedCatches.add(key);
     if(this.s.raidPattern)this.raidIds=new Set(this.s.raidPattern.pieces.map(p=>p.id));
     for (const p of this.places.values()) this.resize(p.b);
+    for (const b of S.bodies) if (ruinOf(b.wreckPart) || b.shifted && [...this.places.values()].some(p => p.b.wear >= 0.55 && this.within(p.b, S.pos(b)) && S.pos(b)[1] < S.pos(p.b)[1] - p.b.dims[1] * (stageOf(p.b.wear) === 1 ? -0.14 : 0.18))) b.col.setCollisionGroups(INSIDE);
     for (const r of this.s.raid) { const u = S.units.recruit(r.type, r.x, r.z, undefined, r.crew); u.hp = Math.max(1, Math.min(u.maxHp, r.hp)); if (r.cap) { u.cap = r.cap; u.pose = ANIM.capture; } }
     for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew, m.garrison, m.hot === true || undefined); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); e.b.hp = e.hp / e.maxHp; S.engines.missing(e, m.lost ?? 0); } this.s.raid = []; this.s.machines = [];
     if (this.s.scouting) { S.study = this.s.scouting; delete this.s.scouting; }
@@ -369,6 +376,8 @@ export class Realm {
   }
   /** How much of a whole piece a broken part is. */
   private share(b: Body) {
+    if (ruinOf(b.wreckPart)) return RUIN_SHARE;
+    if (b.parent && isBuilding(b.parent.split('-')[0])) return b.kind === 'stone' ? 0.3 : 0.2;
     if (b.type === 'post') return postShare(b.dims[1]);
     const d = SPEC[b.type as Kind]?.size, ax = b.kind === 'log' ? 1 : 0;
     return d ? Math.min(1, b.dims[ax] / Math.max(...d)) : 0.3;
@@ -418,17 +427,50 @@ export class Realm {
     const S = this.sim, stage = stageOf(b.wear);
     if (stage === stageOf(was)) return;
     this.resize(b); this.dirty = true;
-    if (stage < stageOf(was)) return;
-    const pos = S.pos(b), q = S.rotation(b);
-    S.emit('ruin', b.id, `${label(b.id)} lost ${stage === 1 ? 'its upper section' : 'a wall'}. Repairs needed`, pos);
+    // mended: what still lay inside went back into the walls
+    if (stage < stageOf(was)) { for (const o of S.bodies) if (!o.gone && (o.parent === b.id || ruinOf(o.wreckPart)) && this.within(b, S.pos(o))) S.later(() => S.discard(o)); return; }
+    const pos = S.pos(b);
+    S.emit('ruin', b.id, `${label(b.id)} lost ${LOST[b.type as BuildingKind]?.[stage - 1] ?? (stage === 1 ? 'its roof' : 'its walls')}. Repairs needed`, pos);
     for (const u of S.units.home) if (u.mem.hidden === b.id) this.comeOut(u);
-    for (const sign of [-1, 1]) {
-      const offset = rot(q, [sign * b.dims[0] * 0.42, b.dims[1] * (stage === 1 ? 0.42 : 0.12), 0]);
-      const piece = S.make(`wreck-${b.id}-${S.tick}-${sign}`, b.id, 'board', [0.54, 0.12, 1.55], plus(pos, offset), q, false, { type: 'plank', cut: [true, true] });
-      piece.shifted = true; piece.rb.setLinvel(v(rot(q, [sign * 1.4, 0.25, 0])), true);
-      piece.rb.setAngvel(v([0.6, sign * 0.3, sign * 1.6]), true);
-    }
+    this.crash(b, stageOf(was), stage);
     if (b.fire) this.mark(pos, 'ash');
+  }
+  /** Whether a place lies between the walls of a building. */
+  private within(b: Body, at: V3) { const o = rot(qinv(this.sim.rotation(b)), sub(at, this.sim.pos(b))); return Math.abs(o[0]) < b.dims[0] / 2 && Math.abs(o[2]) < b.dims[2] / 2; }
+  private bits = 0;
+  /** Three letters after the name of the building. The halves of a bit add one more. */
+  private bitId(b: Body) { let n = this.bits++, t = ''; for (let i = 0; i < 3; i++) { t = 'abcdefghijklmnopqrstuvwxyz'[n % 26] + t; n = Math.floor(n / 26); } return b.id + t; }
+  /** Walls that are still up for a moment after the roof has gone from under a single blow. */
+  private folds: { b: Body; at: number; go: () => void }[] = [];
+  /** Brings down what belongs to the stages after `from`, up to and with `to`: first the roof slides and drops in, then the walls fold over their feet. */
+  private crash(b: Body, from: number, to: number) {
+    const S = this.sim, q = S.rotation(b), base = plus(S.pos(b), rot(q, [0, -b.dims[1] / 2, 0])), fire = b.fire * 0.6, kind = b.type as BuildingKind; b.col.setCollisionGroups(HOUSE);
+    const loose = (k: Body, wait: number, go: () => void) => { k.shifted = true; if (k.kind !== 'stone' && (to === 3 || k.wreckPart)) k.fire = fire; if (wait) this.folds.push({ b: k, at: S.tick + wait, go }); else go(); };
+    const wait = (stage: number) => to === 3 && from < stage - 1 ? (stage - 1 - from) * 20 : 0;
+    if (kind in CELLS) CELLS[kind as CutKind].forEach((c, i) => {
+      if (c.stage <= from || c.stage > to) return; const box = RUINS[kind as CutKind][i], n = this.bits, r = (j: number) => S.rand(S.tick + n, j) - 0.5;
+      const k = S.make(this.bitId(b), b.id, 'board', box.size, plus(base, rot(q, box.at)), qmul(q, box.turn), false, { type: 'plank', wear: 0.4, mass: ruinMass(box.size), wreckPart: `${kind}-${i}` as RuinName });
+      const out = mul(rot(q, c.away), c.fold === 'in' ? -1 : 1), spin: V3 = [r(1) * 0.7, r(2) * 0.5, r(3) * 0.7];
+      k.col.setCollisionGroups(INSIDE);
+      loose(k, c.fold === 'drop' ? 0 : wait(c.stage), () => {
+        const w = c.fold === 'in' || c.fold === 'out' ? (c.stage === 3 ? 2.5 : 1.9) + r(4) * 0.5 : 0, half = box.size[2] / 2;
+        const go: V3 = w ? mul(out, w * half) : c.fold === 'slide' ? [out[0] * 2.3, -0.4, out[2] * 2.3] : c.fold === 'stack' ? mul(out, 0.9) : [-out[0] * 0.5, -0.3, -out[2] * 0.5];
+        k.rb.setLinvel(v(go), true); k.rb.setAngvel(v(plus(spin, [out[2] * w, 0, -out[0] * w])), true);
+      });
+    }); else for (const l of LOOSE[kind as keyof typeof LOOSE]) {
+      if (l.stage <= from || l.stage > to) continue; const n = this.bits, r = (j: number) => S.rand(S.tick + n, j) - 0.5, turn = l.lies === 'x' ? axisQ([0, 0, 1], Math.PI / 2) : l.lies === 'z' ? axisQ([1, 0, 0], Math.PI / 2) : axisQ([0, 1, 0], l.kind === 'stone' ? r(0) : 0);
+      const k = S.make(this.bitId(b), b.id, l.kind, l.size, plus(base, rot(q, l.at)), qmul(q, turn), false, { type: l.type, wear: 0.4, cut: l.kind === 'stone' ? [false, false] : [true, true] }), out = rot(q, [l.at[0], 0, l.at[2]]);
+      // half of what breaks off the middle of a stone hall stays lying on the courses below
+      const far = kind === 'barracks' ? 1.1 : 0.7, rests = kind === 'barracks' && l.stage === 2 && n % 2; if (!rests) k.col.setCollisionGroups(INSIDE);
+      loose(k, 0, () => { k.rb.setLinvel(v(rests ? [0, 0, 0] : [out[0] * (far + r(1) * 0.5), 0.2, out[2] * (far + r(2) * 0.5)]), true); k.rb.setAngvel(v([r(3) * 2, r(4) * 1.4, r(5) * 2]), true); });
+    }
+  }
+  /** A part of a building that is hit again comes apart into its boards. */
+  burst(b: Body, by: string, power: number, why: string) {
+    const S = this.sim, p = S.pos(b), q = S.rotation(b), [x, , z] = b.dims, lv = b.rb.linvel(), n = Math.min(3, Math.max(1, Math.round(z / 0.45))), L = Math.min(1.5, Math.max(0.5, x * 0.85));
+    S.emit('split', b.id, `A piece of ${label(b.parent ?? b.id)} fell to boards`, p, { other: by, contacts: S.touching(b), power, inferred: why }); S.remove(b);
+    for (let i = 0; i < n; i++) { const r = (j: number) => S.rand(S.tick + b.slot, i * 5 + j) - 0.5, k = S.make(b.id + 'abc'[i], b.id, 'board', [L * (1 + r(0) * 0.4), 0.07, 0.17], plus(p, rot(q, [r(1) * 0.2, 0, (i + 0.5 - n / 2) * (z / n)])), qmul(q, axisQ([0, 1, 0], r(2) * 0.5)), false, { type: 'plank', cut: [true, true], wear: 0.5 }); k.shifted = true; k.fire = b.fire; k.rb.setLinvel({ x: lv.x + r(3), y: lv.y + 0.4, z: lv.z + r(4) }, true); }
+    return true;
   }
   mark(at: V3, kind: Scar['kind']) {
     const [x,,z] = at, marks = this.s.scars!;
@@ -455,9 +497,8 @@ export class Realm {
   private found(p: Piece, done: number) { const b = this.sim.body(p.id)!; this.s.sites[p.id] ??= { done, want: SITE[p.kind as BuildingKind].hands }; b.aux = done; if (p.kind === 'house') b.busy = this.s.sites[p.id].expanded ? 1 : 0; this.places.set(p.id, { b, kind: p.kind as BuildingKind, staff: [], was: b.wear }); }
   private close(p: Place) { for (const k of this.s.sites[p.b.id].queue ?? []) this.refund(PRICE[k]); if (p.recruit) p.recruit.mem.arms = null; for (const u of p.staff) { u.mem.site = null; u.mem.job = ''; } for (const u of this.sim.units.list) if (u.mem.hidden === p.b.id) this.comeOut(u); this.places.delete(p.b.id); delete this.s.sites[p.b.id]; this.dirty = true; }
   /** A building gives way: what it held is lost and what is left falls into the yard. */
-  fall(b: Body, why: string, by: string) {
-    const S = this.sim, p = this.places.get(b.id); if (b.gone) return; const at = S.pos(b), q = S.rotation(b), [w, h, d] = b.dims, fire = b.fire; S.emit('wrecked', b.id, `${label(b.id)} was ${by === 'fire' ? 'burnt down' : 'pulled down'}`, at, { other: by, inferred: why }); if (p) { this.spoil(p, 1); const folk = S.units.list.filter(u => u.mem.hidden === b.id); this.close(p); for (const u of folk) S.units.hurt(u, 1, b.id, `Caught inside ${label(b.id)}`, fire ? 'burn' : 'blow'); } S.discard(b);
-    const tall = h > 1, n = tall ? 4 : 2; for (let i = 0; i < n + 2; i++) { const log = i < n, sx = i % 2 ? 1 : -1, sz = i % 4 < 2 ? 1 : -1, k = S.make(b.id + 'abcdefg'[i], b.id, log ? 'log' : 'board', log ? [0.11, Math.min(1.9, Math.max(0.9, h * 0.8)), 0.11] : [Math.min(1.8, w * 0.7), 0.1, 0.5], plus(at, rot(q, log ? [sx * (w / 2 - 0.2), tall ? 0 : 0.2, sz * (d / 2 - 0.2)] : [0, h * (0.15 + 0.2 * (i - n)), (i - n - 0.5) * 0.5])), log && !tall ? qmul(q, axisQ([1, 0, 0], Math.PI / 2)) : q, false, { cut: [true, true], type: log ? 'post' : 'plank', wear: 0.5 }); k.shifted = true; k.fire = fire * 0.6; k.rb.setLinvel({ x: (S.rand(S.tick, i) - 0.5) * 1.6, y: 0.3, z: (S.rand(S.tick, i + 9) - 0.5) * 1.6 }, true); k.rb.setAngvel({ x: (S.rand(S.tick, i + 20) - 0.5) * 2, y: 0, z: (S.rand(S.tick, i + 30) - 0.5) * 2 }, true); }
+  fall(b: Body, why: string, by: string, was = b.wear) {
+    const S = this.sim, p = this.places.get(b.id); if (b.gone) return; const at = S.pos(b), fire = b.fire; S.emit('wrecked', b.id, `${label(b.id)} was ${by === 'fire' ? 'burnt down' : 'pulled down'}`, at, { other: by, inferred: why }); if (p) { this.spoil(p, 1); const folk = S.units.list.filter(u => u.mem.hidden === b.id); this.close(p); for (const u of folk) S.units.hurt(u, 1, b.id, `Caught inside ${label(b.id)}`, fire ? 'burn' : 'blow'); } this.crash(b, stageOf(was), 3); S.discard(b);
     if (p && holds(p.kind)) for (const g of GOODS) this.s.stock[g] = Math.min(this.s.stock[g], this.cap); this.assign();
   }
   /** Puts every villager who can work somewhere, first built first served. */
@@ -496,6 +537,7 @@ export class Realm {
   after() {
     const S = this.sim, t = S.tick, s = this.s; if (S.result) return;
     if(s.raidPattern&&t%6===0&&!this.fighting())this.finishRaid();
+    if (this.folds.length) this.folds = this.folds.filter(f => { if (!f.b.gone && t >= f.at) f.go(); return !f.b.gone && t < f.at; });
     if (t % 15 === 3) this.watch();
     if (t % 30 === 4) {
       if (!this.fighting()) this.assessRaid();

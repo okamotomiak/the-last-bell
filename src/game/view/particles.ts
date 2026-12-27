@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
 import { waterline } from '../coast.ts';
-import { MOAT, inRect } from '../../sim/model.ts';
+import { MOAT, inRect, isBuilding } from '../../sim/model.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { FUSE } from '../../sim/fuse.ts';
 import { FUSE_TIP, LAID } from './kegs.ts';
@@ -307,7 +307,14 @@ export class Particles {
         if (e.id.startsWith('powderGoblin')) break; /* what burns is the fuse on its back, see spits */
         if (e.id.startsWith('necromancer')) { this.dust([p[0], .08, p[2]], s, k, 10, cDUST, 1.6, .4, .3, .15, 1.2); break; }
         this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
-      case 'ruin': this.dust(p, s, k, 18, cDUST, 1.9, 0.86, 0.6); this.chips(p, s, k, 18, cWOOD, 3.6, 0.08); break;
+      case 'ruin': case 'wrecked': {
+        if (!isBuilding(e.id.split('-')[0])) { this.dust(p, s, k, 22, cDUST, 2.2, 1.2, .5, .9, 2.4); this.chips(p, s, k, 40, cWOOD, 5, .09); break; }
+        // dust where it breaks, then a wider, slower cloud along the ground as the roof and the walls land
+        const all = e.type === 'wrecked', low = [p[0], .25, p[2]], land = s - (all ? .75 : .45);
+        this.dust(p, s, k, 18, cDUST, 1.9, .9, .55, .5, 1.9); this.chips(p, s, k, all ? 40 : 18, cWOOD, all ? 5 : 3.6, .085);
+        if (land > 0) { this.dust(low, land, k + 31, all ? 26 : 16, cDUST, all ? 3.2 : 2.6, 1.25, .5, .35, 2.3); this.chips(low, land, k + 57, all ? 16 : 9, cWOOD, 2.4, .06); }
+        break;
+      }
       case 'split':
         this.dust(p, s, k, 12, cDUST, .8, .5, .42, .4, 1.1); this.dust([p[0] + way.x * gust, p[1], p[2] + way.z * gust], s, k + 3, 7, cDUST, .7, .6, .3, .4, 1.3);
         this.chips(p, s, k, (treatment(4) ? 12 : 6) * w, cWOOD, 2.6, .05, way.x * 1.8, -.4, way.z * 1.8);
@@ -356,7 +363,6 @@ export class Particles {
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
       case 'doused': this.dust(p, s, k, 12, cSTEAM, 0.6, 0.6, 0.45, 2.2, 1.9); break;
       case 'part': if (e.id.startsWith('golem')) break; this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
-      case 'wrecked': this.dust(p, s, k, 22, cDUST, 2.2, 1.2, 0.5, 0.9, 2.4); this.chips(p, s, k, 40, cWOOD, 5, 0.09); break;
       case 'trap': if (e.device === 'sand') { const low = [p[0], .2, p[2]]; this.dust(low, s, k, 14, cSAND, 1.5, .5, .4, .5, 1.3); this.chips(low, s, k, 34, cSAND, 3, .035, 0, 1.6); break; } this.dust(p, s, k, 9, cDUST, 0.9, 0.5, 0.4); break;
       case 'down': if (e.id.startsWith('wyvern')) { if (p[1] < 1.6 && (s -= 52 / 60) > 0) this.heap(p, s, k); break; } if (e.id.startsWith('dornak')) { if ((s -= CHEST) > 0) { const low = [p[0], Math.max(.1, p[1] - .95), p[2]]; this.dust(low, s, k, 18, cDUST, 2.6, .95, .6, .6, 1.6); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); } } else if (p[1] > 0 && !e.id.startsWith('zombear') /* it is still on its feet, and gets its own dust as it lands */) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
       case 'ignite': this.sparks(p, s, k, 14, cGLOW, 2.4, 0.8, 1); break;

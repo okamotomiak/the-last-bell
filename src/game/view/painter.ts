@@ -96,6 +96,7 @@ import * as G from './shapes.ts';
 import { hardware,drawGear,trackLeft } from './gearArt.ts';
 import { Bits } from './bits.ts';
 import { BITS, bitMiddle, bitOf, type BitKind } from '../../sim/wreckage.ts';
+import { ruinOf } from '../../sim/ruins.ts';
 import { burstBand, burstRope, crumble, facing, kick, thrown, type Seat } from './joinBreak.ts';
 
 /** How see-through a roof goes, 1 being gone. */
@@ -654,13 +655,18 @@ export class Painter {
       if (lit) this.blaze(b.id, lit, d, seed);
       return;
     }
+    const ruin = ruinOf(b.wreckPart);
+    if (ruin) {
+      if (lit) this.blaze(b.id, lit, d, seed);
+      if (this.buildings.ruins.has(ruin.kind)) { this.buildings.ruins.bit(ruin.kind, ruin.i, M.compose(P, Q, S.set(1, 1, 1))); return; }
+    }
     if (b.wreckPart === 'wheel') {
       const own = Array.isArray(B.cartWheel.mesh.material), kind = !own ? B.wheel : d[1] < .27 ? B.cartCaster : B.cartWheel;
       kind.put(M.compose(P, Q, S.setScalar(d[1] / 2 / (!own ? .28 : d[1] < .27 ? .1087 : .16505))));
       if (lit) this.blaze(b.id, lit, d, seed);
       return;
     }
-    if (b.wreckPart && b.wreckPart !== 'deck') {
+    if (b.wreckPart && b.wreckPart !== 'deck' && !ruin) {
       (b.wreckPart==='bow'?B.bowHead:B.stave).put(M.compose(P,Q,S.setScalar(1)));
       if(lit)this.blaze(b.id,lit,d,seed);
       return;
