@@ -1438,3 +1438,30 @@ polygon.bench-stencil {
 .spike-sides .btn { min-width: 0; padding-inline: 4px; font-size: .82rem; }
 .spike-face { fill: #f6c1672e; stroke: #ffdc8d; stroke-width: 1.5; }
 @media (prefers-reduced-motion: reduce) { .deck-plan { transition: none; } }
+
+/* Pulley systems under Lessons. The drawing comes from the plan of the lesson. */
+.bench-sheet h3 { margin: 18px 0 4px; color: #f8c776; }
+.tackle-art { flex: none; width: 46px; height: 84px; }
+.tackle-art:not([data-small]) { width: 100%; height: auto; max-height: 330px; }
+.tackle-art rect { stroke: #20170d; stroke-width: 1.5; }
+.tackle-art [data-mat='wood'] { fill: #8a6238; }
+.tackle-art [data-mat='stone'] { fill: #9a9b94; }
+.tackle-art .soil { stroke: #6f6a4d; stroke-width: 3; }
+.tackle-art polyline { fill: none; stroke: #f2d79c; stroke-width: 2.6; stroke-linejoin: round; }
+.tackle-art:not([data-small]) polyline { stroke: #7a3f12; stroke-width: 3; }
+.tackle-art polyline[data-second] { stroke: #7fd0e8; }
+.tackle-art:not([data-small]) polyline[data-second] { stroke: #1f6b86; }
+.tackle-art .wheel { fill: #d59a3f; stroke: #20170d; stroke-width: 1.5; }
+.tackle-art .knot { fill: #f2d79c; stroke: #20170d; stroke-width: 1; }
+.tackle-art text { font: bold 10.5px sans-serif; text-anchor: middle; fill: #20170d; }
+.tackle-list { grid-template-columns: 1fr 1fr; }
+.tackle-list em { font-style: normal; font-weight: bold; display: block; }
+.tackle-page { display: grid; grid-template-columns: minmax(150px, 2fr) 3fr; gap: 10px 20px; align-items: start; }
+.tackle-page p { margin: 0 0 .6em; }
+.tackle-page > .btn, .tackle-page > .tackle-task { grid-column: 1 / -1; margin: 0; }
+.tackle-ratio { display: block; font-size: 1.6em; color: #f8c776; }
+.tackle-read { margin: 0; }
+.tackle-read b { display: block; }
+@media (max-width: 560px) {
+  .tackle-list { grid-template-columns: 1fr; }
+}

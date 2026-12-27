@@ -21,6 +21,7 @@ import { blank, room, groupAt, half, join, joints, round, type JointChoice } fro
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
+import { purchaseOf } from '../tackles.ts';
 import { weight } from '../guide/entries.ts';
 import { isJoin, knots, rehang, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
 import { BuildIcon } from './icons.tsx';
@@ -685,6 +686,7 @@ export function Selection({
     const change = (next: Fastening) => edit(setLine(bp, room, next), f.id);
     const connected = groupAt(bp, f);
     const path = linePath(f, bp.pieces);
+    const pull = purchaseOf(bp, f);
     const ceiling = MAX_SLACK - (f.rig?.payout ?? 0);
     return (
       <div className="bench-stack bench-rope">
@@ -694,6 +696,7 @@ export function Selection({
             .join(' → ')}
         </b>
         <small>Holds {(rating / 1000).toFixed(1)} kN before strain</small>
+        {pull && <p className="tackle-read"><b>{pull.name} · {pull.ratio} to 1</b> {pull.ratio === 1 ? 'One rope lifts ' : pull.ratio + ' ropes lift '}{label(pull.load)}.</p>}
         {c.via && <small>All spans share one length. Drag a numbered wheel to move it.</small>}
         {film ? (
           load !== undefined ? (

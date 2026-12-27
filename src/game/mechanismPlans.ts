@@ -5,6 +5,7 @@ import { fitGear, trestles, withGear, type Fitting, type Gear } from '../sim/fit
 import { knotAt, nextId, sizeOf, type Fastening, type Piece, type V3 } from '../sim/model.ts';
 import type { Opponent } from './designerTest.ts';
 import { starterPlans } from './starterPlans.ts';
+import { tacklePlan } from './tackles.ts';
 import type { TrapPlan } from './trapPlans.ts';
 
 class Build {
@@ -181,6 +182,7 @@ const make: Record<string, () => Example> = {
     b.trigger('trip', 0, 0.8, [rope]);
     return { plan: b.plan('Stone on a side rope'), hint: 'The rope runs over two wheels, so the stone hangs over the path and its catch sits off to the side.', opponent: 'scout' };
   },
+  tackle: () => ({ plan: tacklePlan('luff'), hint: 'The raider lets go of the small stone. Three ropes share the great stone, so the small one lifts it, though it weighs two and a half times as much.', opponent: 'scout' }),
   ring: () => {
     const b = new Build(), log = b.hang(0), hold = b.post(0, -4.2, 3), left: V3 = [-1.15, log.y, log.z];
     // The rope runs from the post to the left end. Close to the post, a second rope is tied to it and runs to the right end.

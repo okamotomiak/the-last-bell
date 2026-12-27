@@ -145,6 +145,7 @@ const make: Record<string, Make> = {
   wire: { ...tried('wire'), end: 8, eye: [5.2, 3.4, 5.4], at: [0, 1.4, 0], key: { type: 'down', id: /^footman/ } },
   chain: { ...tried('chain'), end: 8, eye: [4.6, 3, 5.6], at: [0, 1.9, 0], near: [[2.6, 3.2, 3.4], [0, 3.3, 0]], key: { type: 'down', id: /^footman/ } },
   pulley: { ...tried('pulley'), end: 8, eye: [5.6, 3.2, 6], at: [0.8, 2, 0], near: [[4.8, 3, 5.4], [1.1, 2.4, 0]], key: { type: 'down', id: /^footman/ } },
+  tackle: { ...tried('tackle'), end: 9, eye: [2.6, 3.4, 8.6], at: [-0.8, 2.4, 0], near: [[-0.4, 2.8, 7], [-1.1, 2.6, 0]], key: { type: 'release', words: /./ } },
   hinge: { ...tried('hinge'), end: 8, eye: [4.6, 2.8, 5], at: [-0.6, 1.1, 0], key: { type: 'fall', id: /^footman/ } },
   ring: { ...tried('ring'), end: 8, eye: [5.4, 3.6, 4.6], at: [0, 1.4, -1.6], near: [[1, 4.6, -5.7], [0, 2.25, -2.9]], key: { type: 'down', id: /^footman/ } },
   sand: { ...tried('sand'), end: 8, eye: [4.4, 2.8, 5.2], at: [0, 1.2, 0], near: [[2.2, 1.3, 2.8], [0, 0.4, 0]], key: { type: 'trap', id: /^sand/, words: /landed in/ } },

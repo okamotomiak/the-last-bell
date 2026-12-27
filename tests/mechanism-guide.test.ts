@@ -8,6 +8,7 @@ import { bench, blank, designPlan, openDesign } from '../src/game/designer.ts';
 import { DesignTest, type Opponent } from '../src/game/designerTest.ts';
 import { ENTRIES } from '../src/game/guide/entries.ts';
 import { EXAMPLES } from '../src/game/mechanismPlans.ts';
+import { purchaseOf } from '../src/game/tackles.ts';
 import { previewTrap, validTrapPlan, type TrapPlan } from '../src/game/trapPlans.ts';
 import { cost, runError, type Blueprint } from '../src/sim/model.ts';
 import { fittings } from '../src/sim/fittings.ts';
@@ -32,7 +33,7 @@ const struck = (events: SimEvent[]) => events.filter((e) => /^(footman|troll)/.t
 
 test('every mechanism and every line tool has a page with an example', () => {
   const pages = ENTRIES.filter((e) => e.group === 'mechanisms').map((e) => e.id).sort();
-  assert.deepEqual(pages, [...Object.keys(fittings), 'signal', 'wire', 'chain', 'pulley', 'hinge', 'spikes', 'sand'].sort());
+  assert.deepEqual(pages, [...Object.keys(fittings), 'signal', 'wire', 'chain', 'pulley', 'tackle', 'hinge', 'spikes', 'sand'].sort());
   assert.deepEqual(Object.keys(EXAMPLES).sort(), pages);
   const names = Object.values(EXAMPLES).map((e) => e.plan.name);
   assert.equal(new Set(names).size, names.length);
@@ -44,7 +45,7 @@ for (const [id, { plan, hint }] of Object.entries(EXAMPLES)) {
     const bp = read(plan), lines = bp.fastenings;
     assert.equal(runError(bp, bench), null);
     const has = id in fittings ? bp.pieces.some((p) => p.gear?.kind === id)
-      : { signal: bp.pieces.some((p) => (p.gear?.cords?.length ?? 0) > 2), wire: lines.some((f) => f.rig?.wire), chain: lines.some((f) => f.cable?.material === 'chain'), pulley: lines.some((f) => f.cable?.via), hinge: lines.some((f) => f.hinge), spikes: bp.pieces.some((p) => p.spikes), sand: bp.pieces.some((p) => p.kind === 'sand') }[id];
+      : { signal: bp.pieces.some((p) => (p.gear?.cords?.length ?? 0) > 2), wire: lines.some((f) => f.rig?.wire), chain: lines.some((f) => f.cable?.material === 'chain'), pulley: lines.some((f) => f.cable?.via), tackle: lines.some((f) => purchaseOf(bp, f)?.name === 'Luff tackle'), hinge: lines.some((f) => f.hinge), spikes: bp.pieces.some((p) => p.spikes), sand: bp.pieces.some((p) => p.kind === 'sand') }[id];
     assert.ok(has);
     assert.ok(!bp.pieces.some((p) => p.tree));
     const saved = designPlan(bp, 'My copy');

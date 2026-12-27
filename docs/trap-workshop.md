@@ -19,6 +19,15 @@ The field guide has a **Trap designer** group with a page for each trigger, devi
 - A new kind in `fittings` needs a page in `entries.ts`, an example and a demo. `tests/mechanism-guide.test.ts` fails until it has them, and runs every example from several starting places.
 - Raiders walk round anything that hangs below head height, so hold a swinging load higher than that.
 
+## Pulley systems
+
+**Lessons → Pulley systems** teaches six rigs: single whip, gun tackle, luff tackle, twofold purchase, gyn tackle and a tackle on a tackle. The frame and stones stand ready. The player adds the ropes and wheels with numbered steps, or alone with a coach that says what is still missing.
+
+- `src/game/tackles.ts` holds the rigs. The drawing, the steps, the coach and the guide page **Block and tackle** all come from the same plan. To add a rig, add a line to `TACKLES`.
+- `purchaseOf` reads any rope the player draws and names it in the inspector. It counts the ropes that pull up on the load, and refuses ropes that pull sideways.
+- Success is measured from the recording. `tests/tackles.test.ts` checks that every rig really lifts at its stated ratio, and that the same stone fails on a single whip.
+- Leave room between the counterweight and the load, or they jam. The counterweight must run from a wheel on the beam.
+
 ## What persists
 
 A named design, a deployed assembly, its active raid state and a replay have different lifetimes. Preserve that separation when adding tools.
