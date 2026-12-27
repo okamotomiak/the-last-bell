@@ -98,7 +98,7 @@ function Events({ r }: { r: Recording }) {
     const test = kind === 'castle' ? CASTLE : kind === 'raiders' ? RAID(r) : kind === 'all' ? () => true :
       (e: SimEvent) => e.id === sel || rootId(e.id) === root || e.other === sel;
     const end = r.result?.tick ?? Infinity;
-    return r.events.filter(e => e.type !== 'spawn' && !((e.type === 'mine' || e.type === 'skid') && !e.observed) && e.tick <= end + 2 && test(e));
+    return r.events.filter(e => e.type !== 'spawn' && !((e.type === 'mine' || e.type === 'skid' || e.type === 'cable') && !e.observed) && e.tick <= end + 2 && test(e));
   }, [r, kind, sel, root, traps]);
   useEffect(() => setMore(1), [list]);
   return (
@@ -212,7 +212,7 @@ export function Picked({ children }: { children?: ReactNode }) {
         </button>}
       {why && <p className="dim">{namesIn(why, r)}</p>}
       {person && b.born <= c && <Shape key={b.id} r={r} b={b} />}
-      {squad.length === 1 && b!.type === 'demolitionist' && !isDown(r, sel, c) && <p className="dim">{kegs(useGame.getState()).length ? 'He has his barrel. Click a raider or a siege engine, and he swings over and drops it there. It hurts your own people and walls as well.' : 'His barrel is used up. He gets a new one with the next wave.'}</p>}
+      {squad.length === 1 && b!.type === 'demolitionist' && !isDown(r, sel, c) && <p className="dim">{kegs(useGame.getState()).length ? `He has his barrel. ${coarse() ? 'Tap' : 'Right click'} a raider or a siege engine, and he swings over and sets it down there. With Place barrel you pick any spot, such as the foot of a wall. It hurts your own people and walls as well.` : 'His barrel is used up. He gets a new one with the next wave.'}</p>}
       {squad.length === 1 && <Squad kinds={[b!.type!]} />}
       {!g && !b?.animal && b?.type && <About id={b.side === 'raid' || b.type==='ladder' ? ({ ladder: 'ladderman', ballista: 'bolt', volley: 'raidVolley' }[b.type as string] ?? b.type) : b.type} />}{stats && b && <Tally r={r} d={person && phase === 'review' ? deeds(r, b.id, Infinity) : stats} review={phase === 'review'} folk={person} />}{children}
       {phase === 'review' && <><ol className="events">{mine.filter(e => e.observed).slice(0, 40).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} onClick={() => { const keepSel = sel; jump(e); set({ sel: keepSel }); }}><span>{namesIn(e.observed, r)}</span><i className="num">{when(e.tick)}</i></button></li>)}</ol><div className="tools"><B n="eye" label="Look closer" k="focus" go={focusSelected} /><button type="button" className="btn" aria-pressed={isolate} onClick={() => set({ isolate: !isolate })}>Only what it touched</button></div></>}
@@ -221,7 +221,7 @@ export function Picked({ children }: { children?: ReactNode }) {
 }
 /** What soldiers can be told, and quick ways to take more of them along. */
 function Squad({ kinds, many }: { kinds: string[]; many?: boolean }) {
-  return <><p className="dim">{coarse() ? 'Tap' : 'Click'} ground or a wall to move.{!coarse() && ' Shift adds more.'}{!coarse() && many && ' Right drag lays out their front.'}</p>
+  return <><p className="dim">{coarse() ? 'Tap ground or a wall to move, or a raider to attack.' : 'Right click ground or a wall to move, or a raider to attack.'}{!coarse() && ' Drag a box to select more.'}{!coarse() && many && ' Right drag lays out their front.'}</p>
     {treatment(2) && <SquadControls kinds={kinds} />}</>;
 }
 /** "3 × Shield bearer, 1 × Axeman", or the names when there are only one or two. */

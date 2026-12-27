@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { stage, D } from './reinforce.lab.ts';
+import { stage, D, TOWER } from './reinforce.lab.ts';
 import { yard } from './people.lab.ts';
 import { battle, drawn, model } from './wings.lab.ts';
 import { hooks } from '../src/game/view/cables.ts';
@@ -56,6 +56,19 @@ test('two barrels at its foot bring down a tower of cut stone, one does not', as
     put(); assert.ok(!fell(), 'one is enough'); put(); assert.ok(fell(), 'it stands after two');
   } finally { s.free(); }
 });
+test('a powder goblin that blows up at the foot of a tower cracks it, and brings down less of it than his barrel', async () => {
+  const { FORTS } = await import('../src/sim/challenges/castles.ts'), { Simulation } = await import('../src/sim/sim.ts'), { RAPIER } = await import('./lab.ts');
+  const after = (keg: boolean) => {
+    const sc = { ...structuredClone(FORTS.frost), duration: 200, engines: [], groups: [] } as Scenario, bp = structuredClone(sc.starter); bp.units = []; const s = new Simulation(RAPIER, bp, sc), told: SimEvent[] = [];
+    try {
+      for (let i = 0; i < 20; i++) s.step(); const F = s.fortress!, id = F.footing(4.2, .4)!, run = (n: number) => { for (let i = 0; i < n; i++) { s.step(); told.push(...s.drain().events); } };
+      if (keg) { const u = s.units.recruit('powderGoblin', 4.2, 2.6); u.yaw = Math.PI; u.mem.step = 'fuse'; u.mem.from = s.tick; run(150); assert.equal(find(told, 'blast').length, 1); } else { explode(s.units, [4.2, .17, 2.4], 'demolitionist-1', 'home'); run(90); }
+      const hurt = told.filter(e => e.id === id && e.masonry); assert.ok(hurt.length, 'the tower took no harm'); assert.ok(!hurt.some(e => /toppled/.test(e.observed)), 'one is enough');
+      const last = hurt.at(-1)!.masonry as { loose: number[]; cracked: [number, number][] }; return last.loose.length + last.cracked.reduce((n, [, w]) => n + w, 0);
+    } finally { s.free(); }
+  };
+  const keg = after(true), barrel = after(false); assert.ok(keg > 0 && keg < barrel * .8, `the keg ${keg.toFixed(1)}, the barrel ${barrel.toFixed(1)}`);
+});
 test('he has one barrel a wave, and none for a second target until the next one', () => {
   const g = stage(null, [[HIM, 0, -4]]); try {
     const u = g.of(HIM)[0], e = g.s.engines.bring('ram', 0, 7, false); g.s.command({ type: 'blast', ids: [u.id], id: e.id }); assert.ok(g.step(25 * HZ, () => find(g.log, 'blast').length), g.told());
@@ -107,4 +120,32 @@ test('he is drawn with the barrel until he lets go of it, on cables both ways, a
   assert.ok(loadAt(r, slot, 60).laden && loadAt(r, slot, plant.tick - 3).laden); assert.ok(!loadAt(r, slot, plant.tick + 3).laden); assert.deepEqual(loadAt(r, slot, plant.tick + 5 * HZ), { laden: false, drawn: true });
   for (const s of shots.slice(0, 2)) assert.ok(hooks(r, 'demolitionist-1', s.tick + 20, left, right), `no cables after ${s.tick}`); assert.ok(shots[1].tick - shots[0].tick < CABLE.reach * HZ);
   const d = await drawn(r, 'demolitionist-1'), feet = (tick: number) => { let low = 99; d.draw(tick); d.skin(v => { low = Math.min(low, v.y); }, 5); return low; }; assert.ok(Math.abs(feet(60)) < .08, `he stands at ${feet(60).toFixed(2)} m`); for (const k of [-10, 0, 20]) assert.ok(Math.abs(feet(plant.tick + k)) < .1, `his boots are at ${feet(plant.tick + k).toFixed(2)} m as he sets it down`);
+});
+
+const wall = () => D('timber', [...[0, .5, 1, 1.5].flatMap(y => [-2.7, -1.8, -.9, 0, .9, 1.8, 2.7].map(x => ['stone', x, 4, 0, y]))] as never, 'iron') as Blueprint;
+for (const [what, from, at] of [['on open ground with nobody there', -4, [1.5, 0, 6]], ['a few steps away', -4, [1, 0, -2.4]], ['a long way off', -8, [-3, 0, 10]]] as const) test(`he sets the barrel down on a spot ${what}, and is gone before it blows up`, () => {
+  const g = stage(null, [[HIM, 0, from]]); try {
+    const u = g.of(HIM)[0]; g.s.command({ type: 'blast', ids: [u.id], id: null, at: [...at] }); assert.ok(g.step(30 * HZ, () => find(g.log, 'plant').length), g.told());
+    const p = find(g.log, 'plant')[0].pos; assert.ok(Math.hypot(p[0] - at[0], p[2] - at[2]) < .35, `it lies at ${p.map(n => n.toFixed(2))}`); assert.ok(Math.abs(g.us.feet(u)) < .05 && speed(u) < .3);
+    assert.ok(g.step(5 * HZ, () => find(g.log, 'blast').length)); const b = find(g.log, 'blast')[0].pos; assert.ok(Math.hypot(u.x - b[0], u.z - b[2]) > POWDER.reach, g.told()); g.step(10 * HZ); assert.equal(u.hp, u.maxHp); assert.ok(Math.hypot(u.x, u.z - from) < 1, `back at his post: ${g.told()}`);
+  } finally { g.free(); }
+});
+for (const [side, z] of [['far', 4.3], ['near', 3.7]] as const) test(`a press on the ${side} face of a wall means its foot on that side`, () => {
+  const g = stage(wall(), [[HIM, 0, -4]]); try {
+    const u = g.of(HIM)[0]; g.s.command({ type: 'blast', ids: [u.id], id: null, at: [0, 1.2, z] }); assert.ok(g.step(40 * HZ, () => find(g.log, 'plant').length), g.told()); const p = find(g.log, 'plant')[0].pos;
+    assert.ok(p[1] < .25, `it lies ${p[1].toFixed(2)} m up`); assert.ok((p[2] - 4) * (z - 4) > 0 && Math.abs(p[2] - 4) < .9 && Math.abs(p[0]) < 1, `it lies at ${p.map(n => n.toFixed(2))}`); assert.ok(Math.abs(u.z - p[2]) > .1 && (u.z - 4) * (z - 4) > 0, 'he reached through the wall');
+  } finally { g.free(); }
+});
+test('two of them set theirs side by side, the order can be called off, and a spot outside the yard is refused', () => {
+  const g = stage(null, [[HIM, -1, -4], [HIM, 1, -4]]); try {
+    const us = g.of(HIM), ids = us.map(u => u.id); g.s.command({ type: 'blast', ids, id: null, at: [0, 0, 5] }); assert.ok(g.step(20 * HZ, () => find(g.log, 'blast').length > 1), g.told()); const [a, b] = find(g.log, 'plant').map(e => e.pos); assert.ok(Math.hypot(a[0] - b[0], a[2] - b[2]) > .35); g.step(HZ); assert.ok(us.every(u => u.hp === u.maxHp), g.told());
+    rearm(g.us); g.step(4 * HZ); const n = find(g.log, 'plant').length; g.s.command({ type: 'blast', ids, id: null, at: [0, 0, 9] }); g.step(10); g.s.command({ type: 'blast', ids, id: null }); g.step(12 * HZ); assert.equal(find(g.log, 'plant').length, n, 'called off and yet set down');
+    g.s.command({ type: 'blast', ids, id: null, at: [400, 0, 400] }); g.step(2); assert.ok(find(g.log, 'noway').length); assert.ok(us.every(u => loaded(u)));
+  } finally { g.free(); }
+});
+test('up on an open wooden deck he gets there by cable without knocking his head on it, sets the barrel down and leaves', () => {
+  const g = stage(TOWER(), [[HIM, 0, -4]]); try {
+    const u = g.of(HIM)[0]; g.s.command({ type: 'blast', ids: [u.id], id: null, at: [0, 2.84, 3] }); assert.ok(g.step(40 * HZ, () => find(g.log, 'plant').length), g.told()); assert.equal(u.hp, u.maxHp); const p = find(g.log, 'plant')[0].pos; assert.ok(p[1] > 2.8 && Math.hypot(p[0], p[2] - 3) < .5, `it lies at ${p.map(n => n.toFixed(2))}`);
+    assert.ok(g.step(5 * HZ, () => find(g.log, 'blast').length)); g.step(2 * HZ); assert.ok(u.hp > 0, g.told());
+  } finally { g.free(); }
 });

@@ -1,7 +1,7 @@
 'use client';
 // The list of keys, with the ones for what is happening now on top, and the way to change them.
 import { useState, type KeyboardEvent } from 'react';
-import { FIXED, KEYS, clash, hint, keysOf, nameOf, shown, type Key, type Page, type Where } from '../keys.ts';
+import { FIXED, KEYS, clash, hint, keysOf, nameOf, pressed, shown, type Key, type Page, type Where } from '../keys.ts';
 import { modeOf, useGame } from '../store.ts';
 import { Check, usePick } from './bits.tsx';
 
@@ -21,7 +21,7 @@ export function Shortcuts() {
   const page = (p: Page, w?: Where) => <dl className="keys">
     {KEYS.filter(k => k.page === p && (edit || !w || k.in.includes(w))).map(k => <div key={k.id}>
       <dt>{edit ? <><button type="button" className="btn" data-key={k.id} aria-label={`Change the key for: ${k.name}. Now ${hint(k.id, own) ?? 'none'}`} aria-pressed={wait === k.id} onKeyDown={e => press(e, k)} onKeyUp={e => { if (wait === k.id) e.preventDefault(); }} onBlur={() => { if (wait === k.id) { setWait(null); setBad(''); } }} onClick={e => { e.currentTarget.focus(); setWait(k.id); setBad(''); }}>{wait === k.id ? 'Press a key' : (hint(k.id, own) ?? 'None')}</button>{own[k.id] !== '' && <button type="button" className="btn" aria-label={`No key for: ${k.name}`} onClick={() => set(k.id, '')}>×</button>}{own[k.id] !== undefined && <button type="button" className="btn" onClick={() => set(k.id, null)}>Back</button>}</>
-        : keysOf(k, own).filter(n => single || n.length > 1).map(n => <kbd key={n}>{shown(n)}</kbd>)}{!edit && !keysOf(k, own).some(n => single || n.length > 1) && <span className="dim">None</span>}</dt>
+        : keysOf(k, own).filter(n => single || n.length > 1).map(n => <kbd key={n}>{pressed(k, n)}</kbd>)}{!edit && !keysOf(k, own).some(n => single || n.length > 1) && <span className="dim">None</span>}</dt>
       <dd>{k.name}{wait === k.id && bad && <span className="bad" role="alert">{bad}</span>}</dd></div>)}
     {!edit && FIXED.filter(f => f[0] === p).map(([, k, name]) => <div key={k + name}><dt><kbd>{k}</kbd></dt><dd>{name}</dd></div>)}
   </dl>;

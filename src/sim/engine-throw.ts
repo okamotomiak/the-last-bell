@@ -1,3 +1,4 @@
+import { toldCrew } from './chase.ts';
 import { spendShot } from './ammunition.ts';
 // Engines that throw: choosing a target, ranging in, loosing, and what stones and bolts do on arrival.
 import { inRect, isBow, label, type EngineType, type Q4, type V3 } from './model.ts';
@@ -232,7 +233,7 @@ export class Throw {
       const D = Math.hypot(p[0] - at[0], p[2] - at[2]); if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad) return;
       if (this.friends(p, K.flat ? 0.6 : 2.6) || own.some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 1.5)) return; out.push({ b, p, s });
     };
-    const want = S.orders.target, W = { trebuchet: 50, catapult: 48, ballista: 46, tower: 31, ram: 30 } as Partial<Record<EngineType, number>>;
+    const want = toldCrew(U, e), W = { trebuchet: 50, catapult: 48, ballista: 46, tower: 31, ram: 30 } as Partial<Record<EngineType, number>>;
     for (const o of this.E.list) if (o.alive && o.side === 'raid') put(o.b, o.id === want ? 100 : (this.E.lame(o) ? -60 : 0) + W[o.type]! - (o.came && !o.crew.length ? 45 : 0) - dist(S.pos(o.b), at) * 0.05);
     // nothing but an engine can stop a golem, so the crews look for one first
     for (const k of this.knots(this.people('raid'))) { const o = U.of(k.b!), golem = !!o && vast(o); put(k.b!, k.b!.id === want ? 100 : 10 + k.n + (golem ? 12 : o?.type === 'zombear' ? 6 : 0) - dist(k.p, at) * 0.05, !K.flat && !golem); }
@@ -242,12 +243,12 @@ export class Throw {
   }
   /** Light bolts do nothing to timber or stone, so only people are worth ten of them, the more the better. Both sides lay the cart the same way. */
   private crowds(e: Engine, K: Kit): { b: Body | null; p: V3 }[] {
-    const S = this.S, U = S.units, at = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), home = e.side === 'home', foes = this.people(home ? 'raid' : 'home').filter(u => !u.mem.hidden && u.pose !== ANIM.hide), out: { b: Body | null; p: V3; s: number }[] = [];
+    const S = this.S, U = S.units, at = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), home = e.side === 'home', want = home ? toldCrew(U, e) : null, foes = this.people(home ? 'raid' : 'home').filter(u => !u.mem.hidden && u.pose !== ANIM.hide), out: { b: Body | null; p: V3; s: number }[] = [];
     for (const k of this.knots(foes)) {
       const u = U.of(k.b!)!, lv = u.b.rb.linvel(), T = dist(k.p, at) / K.speed + (e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0), lead = vast(u) ? T : T * judged(S.rand(e.i * 101 + 7, e.shots * 8 + 6), S.rand(e.i * 101 + 7, e.shots * 8 + 7), false);
       const p: V3 = [k.p[0] + lv.x * lead, lies(u) ? heart(u) : k.p[1], k.p[2] + lv.z * lead], D = Math.hypot(p[0] - at[0], p[2] - at[2]);
-      if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad || (home && this.friends(p, .6)) || (home && u.id !== S.orders.target && D > (k.n >= HOLD.many ? HOLD.near : HOLD.last))) continue;
-      out.push({ b: u.b, p, s: home && u.id === S.orders.target ? 100 : 10 + 1.6 * k.n - (vast(u) ? 12 : 0) - (u.type === 'villager' ? 4 : 0) - D * .08 });
+      if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad || (home && this.friends(p, .6)) || (home && u.id !== want && D > (k.n >= HOLD.many ? HOLD.near : HOLD.last))) continue;
+      out.push({ b: u.b, p, s: home && u.id === want ? 100 : 10 + 1.6 * k.n - (vast(u) ? 12 : 0) - (u.type === 'villager' ? 4 : 0) - D * .08 });
     }
     return out.sort((a, b) => b.s - a.s);
   }

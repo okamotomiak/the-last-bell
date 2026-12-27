@@ -58,6 +58,15 @@ export function CameraRig({ s }: { s: Scenario }) {
     const g = useGame.getState(), o = ctl.current; if (!cinema || !g.rec?.frames.length || !o) return; const c = findCollapse(g.rec); film.current = { c, eye: camera.position.clone(), look: o.target.clone() }; o.enabled = false; player.cursor = c.fromTick; player.jumped++; player.focus = null; g.set({ playing: true });
     return () => { const f = film.current; film.current = null; live.film = null; o.enabled = true; if (f) { camera.position.copy(f.eye); o.target.copy(f.look); if (camera instanceof THREE.PerspectiveCamera) { camera.fov = FOV; camera.updateProjectionMatrix(); } o.update(); } };
   }, [cinema, camera]);
+  const edge = useGame(g => g.edge);
+  useEffect(() => { // the mouse at the edge of the window moves the view, like a held key
+    if (!edge) return; const rim = 10, off = () => { live.keys.delete('edge'); };
+    const at = (e: PointerEvent) => {
+      const g = useGame.getState(), x = e.clientX < rim ? -1 : e.clientX >= innerWidth - rim ? 1 : 0, z = e.clientY < rim ? 1 : e.clientY >= innerHeight - rim ? -1 : 0;
+      if (e.pointerType !== 'mouse' || (!x && !z) || g.screen !== 'play' || g.cam !== 'free' || (e.buttons && !live.busy) || document.querySelector('dialog[open],[role=dialog]')) off(); else live.keys.set('edge', [x, z]);
+    };
+    window.addEventListener('pointermove', at); document.documentElement.addEventListener('mouseleave', off); return () => { off(); window.removeEventListener('pointermove', at); document.documentElement.removeEventListener('mouseleave', off); };
+  }, [edge]);
   useFrame((now, raw) => {
     const o = ctl.current, aspect = now.size.width / Math.max(1, now.size.height), dt = Math.min(raw, 0.1), g = useGame.getState(); if (!o) return; live.orbit = o; camera.position.sub(off.current); off.current.set(0, 0, 0); const f = film.current, led = !f && operator.step(s, camera as THREE.PerspectiveCamera, o, raw, aspect); if (led) left.current = performance.now(); else if (!f) lens(camera as THREE.PerspectiveCamera, camera instanceof THREE.PerspectiveCamera ? FOV + (camera.fov - FOV) * Math.exp(-dt * 7) : FOV);
     if (f) { shotAt(f.c, player.cursor, calm(), out); camera.position.set(...out.eye); camera.position.y = Math.max(camera.position.y, landHeight(s, camera.position.x, camera.position.z) + 0.5); camera.lookAt(...out.look); if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - out.fov) > 0.01) { camera.fov = out.fov; camera.updateProjectionMatrix(); } live.film = speedAt(player.cursor, f.c.peak); if (player.cursor >= f.c.toTick - 0.5) { live.reelDone?.(); g.set({ cinema: false, playing: false, speed: 1 }); } }
@@ -107,7 +116,7 @@ export function CameraRig({ s }: { s: Scenario }) {
   useFrame((_, raw) => { if (ctl.current && camera instanceof THREE.PerspectiveCamera) operator.through(camera, ctl.current, raw); }, -.5);
   return <OrbitControls ref={ctl} makeDefault maxPolarAngle={Math.PI / 2 - 0.03} minDistance={2.5} enableDamping={false}
     rotateSpeed={Math.min(.72, size.height / 1320)} onStart={() => { player.focus = null; }}
-    zoomSpeed={0.8} mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} touches={{ ONE: THREE.TOUCH.ROTATE }} />;
+    zoomSpeed={0.8} mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN }} touches={{ ONE: THREE.TOUCH.ROTATE }} />;
 }
 /** Glides the camera to whatever is selected. */
 export function focusSelected() {

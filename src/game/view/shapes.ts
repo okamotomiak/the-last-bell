@@ -280,16 +280,53 @@ export const snareGeo = (sprung: boolean, loop = true) => kit(k => {
   });
   if (sprung) k.geo(new THREE.TorusGeometry(0.2, 0.03, 5, 10), { ...rope, at: [-0.2, 1.05, -0.04], r: [0.3, 0.4, 0] }).bar(tip, [-0.2, 1.25, -0.05], 0.02, rope, 4); else { if (loop) k.geo(new THREE.TorusGeometry(0.42, 0.032, 5, 16), { ...rope, at: [0.1, 0.04, 0.08], r: [PI / 2, 0, 0] }); k.bar(tip, [0.1, 0.05, -0.34], 0.02, rope, 4); for (let i = 0; i < 4; i++) k.bar([0.1 + Math.cos(i * 1.57 + 0.6) * 0.48, 0, 0.08 + Math.sin(i * 1.57 + 0.6) * 0.48], [0.1 + Math.cos(i * 1.57 + 0.6) * 0.5, 0.16, 0.08 + Math.sin(i * 1.57 + 0.6) * 0.5], 0.026, { s: 'wood', c: COL.cutWood }); }
 });
-/** A bundle of brushwood tied in three places. Unit radius and height, like a log. */
+/** The same bundle is carried, thrown and stacked. The painter stretches Y much
+ * more than X/Z, so cut each branch across Y to keep its ends round. */
 export const fascineGeo = () => kit(k => {
-  const n = 19;
-  for (let i = 0; i < n; i++) {
-    const ring = i ? (i < 7 ? 0.42 : 0.8) : 0, a = i < 7 ? (i * PI) / 3 : ((i - 7) * PI) / 6 + 0.2, at = (y: number, w: number): P3 => [Math.cos(a) * ring * w + (hash(i, 1) - 0.5) * 0.12, y, Math.sin(a) * ring * w + (hash(i, 2) - 0.5) * 0.12];
-    const thick = 0.15 + hash(i, 3) * 0.1, lo = -0.42 - hash(i, 4) * 0.12, hi = 0.42 + hash(i, 5) * 0.14, c = ['#7a5f3f', '#8a6c48', '#66503a', '#94784f'][i % 4], put = { s: 'bark', c } as const;
-    k.bar(at(lo, 1.16), at(-0.02, 0.94), thick, put, 5).bar(at(-0.02, 0.94), at(hi, 1.2), thick * 0.92, put, 5);
-    if (i > 6 && i % 2) k.bar(at(hi * 0.7, 1.05), at(hi + 0.09, 1.7), thick * 0.4, put, 4); // a twig that would not lie down
+  const bark = ['#644332', '#8c6843', '#554131', '#986c43', '#725640', '#504032'];
+  const stick = (path: P3[], radii: number[], seed: number, sides: number) => {
+    const rings = path.map(([x, y, z], i) => Array.from({ length: sides }, (_, j): P3 => {
+      const a = seed + 2 * PI * j / sides, r = radii[i] * (0.91 + 0.16 * hash(seed, j));
+      return [x + r * Math.cos(a), y, z + r * Math.sin(a)];
+    }));
+    const skin: P3[] = [], cuts: P3[] = [], end = rings.length - 1;
+    for (let j = 0; j < sides; j++) {
+      const h = (j + 1) % sides;
+      for (let i = 1; i <= end; i++) {
+        const a = rings[i - 1], b = rings[i];
+        skin.push(a[j], b[j], b[h], a[j], b[h], a[h]);
+      }
+      cuts.push(path[0], rings[0][j], rings[0][h], path[end], rings[end][h], rings[end][j]);
+    }
+    k.raw(skin, { s: 'brush', c: bark[seed % bark.length] });
+    k.raw(cuts, { s: 'wood', c: seed % 3 ? '#c79762' : '#e0b37c' });
+  };
+  // A dark core, a ring of crooked rods and a skirt of finer split ends.
+  for (let i = 0; i < 24; i++) {
+    const outer = i >= 8, ring = i === 0 ? 0 : outer ? .8 : .42;
+    const a = outer ? (i - 8) * PI / 8 : i * 2 * PI / 7;
+    const at = (y: number, radius: number, twist = 0): P3 => [radius * Math.cos(a + twist), y, radius * Math.sin(a + twist)];
+    const r = outer ? .13 + hash(i, 1) * .075 : .22;
+    const low = -.37 - hash(i, 2) * .19, high = .36 + hash(i, 3) * .21;
+    const start = at(low, ring * (.95 + .34 * hash(i, 4)), .24 * hash(i, 9) - .16);
+    const tip = at(high, ring * (1 + .32 * hash(i, 5)), .32 * hash(i, 10) - .14);
+    const taper = .44 + .54 * hash(i, 11);
+    stick([start, at(-.27, ring), at(.28, ring, .05), tip], [r * (i % 2 ? taper : 1), r, r * .93, r * (i % 2 ? .94 : taper)], i, 5);
+    if (!outer) continue;
+    const side = i % 2 ? 1 : -1, y = side * (.49 + .12 * hash(i, 7));
+    const fork = at(side * .42, 1.01, -.07), bend = .6 * hash(i, 12) - .3;
+    stick([at(side * .3, ring), fork, at(y, 1.07 + hash(i, 8) * .38, bend)], [.084, .053, .029], i + 3, 4);
+    if (i % 3) stick([fork, at(side * .51, 1.36, bend - .37)], [.052, .015], i + 4, 3);
   }
-  for (const y of [-0.3, 0.02, 0.32]) k.geo(new THREE.CylinderGeometry(1.03, 1.03, 0.035, 12, 1, true), { s: 'rope', c: COL.rope, at: [0, y, 0] });
+  // Two turns of hemp per tie, with the hitch staggered around the bundle.
+  for (const [i, y] of [-.28, 0, .28].entries()) {
+    const a = i * 2.4;
+    for (const side of [-1, 1]) {
+      const loop = new THREE.TorusGeometry(.974, .062, 5, 16).rotateX(PI / 2).scale(1, .15, 1);
+      k.geo(loop, { s: 'rope', c: side < 0 ? '#a47a4d' : '#d3b47a', at: [0, y + side * .009, 0], r: [.009, a, .006] });
+    }
+    k.ball(.118, { s: 'rope', c: '#b89059', at: [Math.cos(a), y, Math.sin(a)], k: [1, .19, 1] }, 0);
+  }
 });
 /** What a filled section of moat looks like on top: trodden earth, and the brushwood that shows through it. */
 export const causewayGeo = () => kit(k => {

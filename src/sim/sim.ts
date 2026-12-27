@@ -1,3 +1,5 @@
+import { attack, stay } from './chase.ts';
+import { Lines, type Leg } from './line.ts';
 import { bitMiddle, bitOf, bitSize, bitsOf, UPRIGHT, type BitKind } from './wreckage.ts';
 import { ruinMass, ruinOf } from './ruins.ts';
 import { hulk } from './roster.ts';
@@ -146,9 +148,9 @@ export class Simulation {
     for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 1]], [[right + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
     this.nav = new Nav(y, moats, MOAT.depth);
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-    const crag = (c: V3, h: V3) => ({ c, h, ax: I, id: 'rock', moving: false, fixed: true });
+    const crag = (c: V3, h: V3, as?: string) => ({ c, h, ax: I, id: 'rock', moving: false, fixed: true, step: as === 'step' });
     const banks = left < y.x0 ? [crag([y.x0 - 0.5, 3, cz], [0.5, 4, hz]), crag([y.x1 + 0.5, 3, cz], [0.5, 4, hz])] : []; // nobody plans a way through a gap thinner than they are
-    this.nav.setFixed(s.terrain.filter(t => !s.fixed || permanent(t)).map(t => { fixed(t.c, t.h, this.ground); return crag(t.c, t.h); }).concat(banks));
+    this.nav.setFixed(s.terrain.filter(t => !s.fixed || permanent(t)).map(t => { fixed(t.c, t.h, this.ground); return crag(t.c, t.h, t.as); }).concat(banks));
 
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (!p.inactive && !animal(p.gear?.kind) && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
@@ -259,6 +261,15 @@ export class Simulation {
   /** Height to stand at for a point, following the walk grid. */
   floor(x: number, z: number, y?: number) { const c = y === undefined ? this.nav.cell(x, z) : this.nav.node(x, z, y); return c < 0 ? 0 : Math.max(this.nav.height[c], this.nav.base[c]); }
   private roadUsed = new Set<string>();
+  /** Orders one after another. */
+  private lines = new Lines(this);
+  /** Those of them who take orders in this battle. Griffin knights do in every one. */
+  private takes(ids: string[]) { return this.s.village || this.s.march || this.s.id === 'survival' || this.s.id === 'sandbox' ? ids : ids.filter(i => i.startsWith('griffinKnight')); }
+  /** Soldiers begin with an order now. */
+  private send(c: Leg) {
+    if (c.type === 'move') return march(this.units, c.ids, c.x, c.y, c.z, !!c.form?.again, c.form, c.fight);
+    const said = c.type === 'blast' ? blast(this.units, c.ids, c.id, c.at) : attack(this.units, c.ids, c.id); if (said) this.emit('order', 'bell', said, this.pos(this.bell));
+  }
   command(cmd: Command) {
     if (cmd.type === 'road') {
       if (!this.s.convoy || !this.s.roadOrders || this.result || this.roadUsed.has(cmd.action)) return;
@@ -286,9 +297,11 @@ export class Simulation {
     else if (cmd.type === 'rig') this.rigging.configure(cmd.id, cmd.rig);
     else if (cmd.type === 'releaseLogs') this.traps.order(cmd.id, cmd.cancel);
     else if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
-    else if (cmd.type === 'blast') { const said = blast(this.units, cmd.ids, cmd.id); if (said) say(said); this.forceFrame = true; }
-    else if (cmd.type === 'move') { march(this.units, this.s.village || this.s.march || this.s.id === 'survival' || this.s.id === 'sandbox' ? cmd.ids : cmd.ids.filter(i => i.startsWith('griffinKnight')), cmd.x, cmd.y, cmd.z, !!cmd.form?.again, cmd.form); this.forceFrame = true; }
-    else if (cmd.type === 'stance') { o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
+    else if (cmd.type === 'blast' || cmd.type === 'attack' || cmd.type === 'move') {
+      const { then, ...plain } = cmd.type === 'blast' ? cmd : { ...cmd, ids: this.takes(cmd.ids) }; if (!then || !this.lines.add(plain.ids, { ...plain, then } as Leg)) { this.lines.off(plain.ids, plain as Leg); this.send(plain as Leg); } this.forceFrame = true;
+    }
+    else if (cmd.type === 'stay') { const ids = this.takes(cmd.ids), said = stay(this.units, ids, !!cmd.hold); this.lines.off(ids); if (said) say(said); this.forceFrame = true; }
+    else if (cmd.type === 'stance') { this.lines.off(); o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0, u.mem.attack = null; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
     else if (cmd.type === 'fire') { o.fire = cmd.on; say(cmd.on ? 'Order: use fire arrows' : 'Order: plain arrows'); }
     else if (cmd.type !== 'gate') { this.realm?.command(cmd); this.forceFrame = true; }
@@ -930,6 +943,7 @@ export class Simulation {
     if (this.ended) return;
     const s = this.s;
     for (const c of this.script) if (c.tick === this.tick) this.command(c.cmd);
+    this.lines.step(leg => { this.send(leg); this.forceFrame = true; });
     s.impacts.forEach((im, i) => { if (tickOf(im.t - im.flight) === this.tick) this.launch(im, i); });
     this.realm?.before(); this.fortress?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moats.before(); this.moveGates(); if(this.machines.active)this.machines.before(); this.float();
     if(this.fibres.length)this.fibres=this.fibres.filter(f=>bridgeSplit(this,f));

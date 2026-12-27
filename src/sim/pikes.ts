@@ -7,6 +7,7 @@ import { ANIM } from './tune.ts';
 import { jar, spent } from './wind.ts';
 import { clamp, wrap } from './math.ts';
 import { flinch } from './dornak.ts';
+import { chased, wayTo } from './chase.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** Length of the pike, how far the point is ahead of the man who holds it, and how near a foe has to be to have passed it. */
@@ -62,9 +63,10 @@ export function pikeBrain(us: Units, u: Person) {
   if (near) { u.mem.set = undefined; us.go(u, null); us.root(u); us.note(u, 'fight', `Too close for the pike: fighting off ${us.name(near)}`); u.mem.aim = Math.atan2(near.x - u.x, near.z - u.z); return strike(us, u, near); }
   const still = Math.hypot(u.vx, u.vz) < .35, firm = u.mem.firm === 1 && !called(us, u);
   // in a wall of pikes everyone keeps to the front: one who turned aside would open it
-  const mark = us.foe(u, 7, o => { if (o.state === 'retreat') return false; const to = Math.atan2(o.x - u.x, o.z - u.z); return firm ? Math.abs(wrap(to - Number(u.mem.form))) < 1 : Math.abs(wrap(to - u.yaw)) < 1.9; });
-  if (home && !mark) { if (due) { if (S.orders.sally && !called(us, u)) guardApproach(us, u, POINT - .4); else if (post(us, u, 'Holding the lane')) u.mem.set = undefined; } }
-  else if (home && u.goal && !u.mem.march && !called(us, u)) us.go(u, null);
+  const own = home ? chased(us, u)?.person : undefined, on = own && wayTo(us, u, { id: own.id, x: own.x, y: us.feet(own), z: own.z, person: own }) ? own : undefined;
+  const mark = on ? Math.hypot(on.x - u.x, on.z - u.z) < POINT ? on : null : us.foe(u, 7, o => { if (o.state === 'retreat') return false; const to = Math.atan2(o.x - u.x, o.z - u.z); return firm ? Math.abs(wrap(to - Number(u.mem.form))) < 1 : Math.abs(wrap(to - u.yaw)) < 1.9; });
+  if (home && !mark) { if (due) { if (on || S.orders.sally && !u.mem.held && !called(us, u)) guardApproach(us, u, POINT - .4); else if (post(us, u, 'Holding the lane')) u.mem.set = undefined; } }
+  else if (home && u.goal && (!u.mem.march || u.mem.fight) && !called(us, u)) us.go(u, null);
   // somebody who was standing has to be let go before he can walk
   if (u.goal && (home || !still)) { u.mem.set = undefined; u.face = null; u.mem.aim = u.yaw; return; }
   if (!still) { u.mem.set = undefined; return; }

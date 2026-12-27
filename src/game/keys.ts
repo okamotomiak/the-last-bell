@@ -2,7 +2,7 @@
 // The handlers, the labels on buttons and the list of shortcuts all read this, so they cannot disagree.
 
 /** Where somebody is playing. In the Long Siege building and giving orders happen together. */
-export type Where = 'build' | 'siege' | 'long' | 'replay';
+export type Where = 'build' | 'siege' | 'long' | 'replay' | /** soldiers are selected. Looked up before the others */ 'squad';
 export type Page = 'Moving about' | 'Build' | 'Trap designer' | 'Siege' | 'Replay' | 'Field guide';
 export interface Key { id: string; page: Page; name: string; keys: string[]; in: Where[] }
 /** The player's own choices. An empty string turns a key off. */
@@ -19,6 +19,7 @@ export const KEYS: Key[] = [
   ...of('Build', [...HAND, 'siege'], [['away', 'Q', 'Put the piece away, let go of the selection']]),
   ...of('Siege', LIVE, [['order1', '1', 'Order: focus on one target'], ['order2', '2', 'Order: fall back or hold'], ['order3', '3', 'Order: sally out or return'], ['order4', '4', 'Order: fire arrows'], ['order5', '5', 'Order: open or shut the gates'], ['order6', 'U', 'Blow the relief horn'], ['order7', 'O', 'Call the eagles'],
     ['band', 'M', 'Group the selected soldiers, or take the group apart'], ['shape', 'K', 'Next formation, with Shift turn it']]),
+  ...of('Siege', ['squad'], [['charge', 'T', 'Attack-move: then click where to. They fight whoever they meet on the way'], ['stop', 'G', 'Stop the selected soldiers where they are'], ['stay', 'V', 'Hold position: they never leave the spot to chase'], ['keg', 'E', 'Place the demolitionist’s barrel, then click the spot']]),
   ...of('Siege', ['long'], [['ideas', 'I', 'Ideas']]),
   ...of('Siege', RUN, [['threat', 'X', 'Look at the next threat'], ['slower', '-', 'Slower'], ['faster', '=', 'Faster'],
     ['movie', 'P', 'Movie camera, the game films the battle'], ['follow', 'Y', 'Follow one soldier, again for first person'], ['hop', ';', 'Next soldier, or whoever killed the one you follow']]),
@@ -31,7 +32,7 @@ export const FIXED: [page: Page, keys: string, name: string][] = [
   ['Moving about', 'Tab', 'Next button, with Shift the one before'], ['Moving about', 'Arrows', 'Move the camera, when nothing is in hand or selected'], ['Moving about', 'Esc', 'Close the top thing: a menu, then what is in hand, then the selection'], ['Moving about', '?', 'This list'],
   ['Build', 'Arrows', 'Move the piece in hand 50 cm or the selected one 25 cm, with Shift less'], ['Build', 'Enter', 'Put the piece down'], ['Build', 'Shift and scroll', 'Raise and lower the piece'], ['Build', 'Shift and click', 'Select more pieces or people, or drag a box around them. A box takes the people first'], ['Build', 'Shift and double click', 'Select everything similar, like all the stones or all the archers'], ['Build', 'Ctrl or Cmd Z', 'Undo, with Shift redo'], ['Build', 'Ctrl Y', 'Redo'],
   ['Trap designer', 'Ctrl or Cmd A', 'Select every part, to move or turn the whole design'], ['Trap designer', 'G', 'Move the selected part, as in Blender'], ['Trap designer', 'R', 'Rotate it, or turn the part in hand by 90°'], ['Trap designer', 'S', 'Resize it'], ['Trap designer', 'X, Y or Z', 'Keep to that axis, twice for the part’s own axis'], ['Trap designer', 'Shift and X, Y or Z', 'Keep to the other two axes'], ['Trap designer', 'Numbers', 'Exact metres, degrees, or times as big'], ['Trap designer', 'Enter or click', 'Keep the change'], ['Trap designer', 'Esc or right click', 'Put the part back'], ['Trap designer', 'Ctrl and Shift', 'While dragging, Ctrl switches snapping and Shift takes finer steps'],
-  ['Siege', 'Space', 'Pause and play'], ['Siege', 'Click, then the ground', 'Send a soldier there, in the Long Siege, Survival and the Sandbox'], ['Siege', 'Shift and drag', 'Select several soldiers, Shift and click adds one'], ['Siege', 'Double click', 'Select everyone of that kind in view'], ['Siege', 'Shift and 1 to 9', 'Select that group, twice to look at it'], ['Siege', 'Right click', 'Send the selected soldiers, in their formation'], ['Siege', 'Right click and drag', 'Lay out their front: where it stands, how wide and which way it looks'], ['Siege', 'Barracks, then the ground', 'Move its flag, where new soldiers gather'],
+  ['Siege', 'Space', 'Pause and play'], ['Siege', 'Click', 'Select a soldier, or look at anything else. On empty ground it lets the selection go'], ['Siege', 'Drag', 'Select everyone in the box. With Shift they are added'], ['Siege', 'Shift and click', 'Add one soldier, or take them out'], ['Siege', 'Double click', 'Select everyone of that kind in view'], ['Siege', 'Right click', 'Send the selected soldiers there, in their formation. On a raider or an engine they attack it. In the Long Siege, Survival and the Sandbox'], ['Siege', 'Shift and right click', 'Give one more order for when they are done with the last. They go from one to the next'], ['Siege', 'Ctrl and 1 to 9', 'Give the selected soldiers that number'], ['Siege', '1 to 9', 'Select that group, twice to look at it'], ['Siege', 'Middle drag, or Alt and drag', 'Turn the view'], ['Siege', 'Right drag, nobody selected', 'Move the view'], ['Siege', 'Right drag, several selected', 'Lay out their front: where it stands, how wide and which way it looks'], ['Siege', 'Click the map', 'Look there. A right click sends the selected soldiers'], ['Siege', 'Place barrel, then a spot', 'The demolitionist sets his barrel down there. Right click or Esc calls it off'], ['Siege', 'Barracks, then right click', 'Move its flag, where new soldiers gather'],
   ['Replay', 'Space', 'Pause and play'], ['Replay', 'Left and Right', 'One frame, or one second on the time bar'], ['Replay', 'Page Up and Down', 'Ten seconds, on the time bar'], ['Replay', 'Home and End', 'Start and end, on the time bar'],
   ['Field guide', 'Left and Right', 'Page before and after'], ['Field guide', '/', 'Search the pages'], ['Field guide', 'Backspace', 'Back to the page you read before'], ['Field guide', 'H', 'Reset the view'], ['Field guide', 'Esc', 'Close the guide'],
 ];
@@ -49,7 +50,9 @@ export const meaning = (e: Press, where: Where, own: Own, single = true) => { co
 const SHOWN: Record<string, string> = { PageUp: 'Page Up', PageDown: 'Page Down', Delete: 'Del' };
 export const shown = (n: string) => SHOWN[n] ?? n;
 /** How a key is written on a button. Anything that is not in the list is shown as it is. */
-export const hint = (id: string | undefined, own: Own, single = true) => { const k = KEYS.find(x => x.id === id); if (!k) return id; const n = keysOf(k, own).find(x => single || x.length > 1); return n && shown(n); };
+export const hint = (id: string | undefined, own: Own, single = true) => { const k = KEYS.find(x => x.id === id); if (!k) return id; const n = keysOf(k, own).find(x => single || x.length > 1); return n && pressed(k, n); };
+/** Numbers alone pick groups of soldiers, so the army orders on them go with Shift. */
+export const pressed = (k: Key, n: string) => (/^[1-9]$/.test(n) && k.id.startsWith('order') ? `Shift ${n}` : shown(n));
 /** Why a key cannot be given to this action, or nothing when it can. */
 export function clash(id: string, n: string, own: Own): string | null {
   if (KEPT.has(n)) return `${shown(n)} always does the same thing. Pick another key.`;

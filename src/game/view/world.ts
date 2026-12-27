@@ -117,6 +117,25 @@ function land(s: Scenario) {
   const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n); g.setAttribute('position', f(pos, 3)); g.setAttribute('aCol', f(col, 3)); g.setAttribute('aS', f(surf, 4)); g.setAttribute('aOff', f(pos.map(() => 0), 3)); g.computeVertexNormals();
   return { ground: g, edges: banksOf(s.moats ?? []), banks: moats.length ? k.done() : null, look: { tone: (p: V3) => toeShadow(p, tone(p)), mud: `#${mud.getHexString()}`, silt: s.land === 'ice' ? '#1d6f8c' : sea ? '#8a7f5c' : snow ? '#39403c' : place?.ford ? '#5f5842' : '#2f3320', stones: s.land === 'ice' ? ['#dfeaf2', '#b9d3e2', '#9cc3d8'] : snow ? ['#8d9196', '#767b81', '#a3a7ab'] : place?.ford ? ['#8b8778', '#77756c', '#9b9482', '#696861', '#8f7f69', '#a39d8c'] : ['#7d7a70', '#8d8676', '#6b6a63', '#978f7d'], reeds: !snow && !sea } satisfies Look };
 }
+/** Height of the ground as it is drawn. Between its corners it can lie well off `groundHeight`. */
+export function drawnHeight(ground: THREE.BufferGeometry) {
+  const p = ground.attributes.position.array, cells = new Map<string, number[]>();
+  for (let t = 0; t < p.length; t += 9) {
+    if (Math.max(p[t + 1], p[t + 4], p[t + 7]) < 1e-3) continue; // level, like everything that is not in here
+    const x0 = Math.floor(Math.min(p[t], p[t + 3], p[t + 6])), x1 = Math.floor(Math.max(p[t], p[t + 3], p[t + 6])), z0 = Math.floor(Math.min(p[t + 2], p[t + 5], p[t + 8])), z1 = Math.floor(Math.max(p[t + 2], p[t + 5], p[t + 8]));
+    if (x1 - x0 > 6 || z1 - z0 > 6) continue; // far out in the country, where nobody digs
+    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const k = i + ',' + j, had = cells.get(k); if (had) had.push(t); else cells.set(k, [t]); }
+  }
+  return (x: number, z: number) => {
+    let top = 0;
+    for (const t of cells.get(Math.floor(x) + ',' + Math.floor(z)) ?? []) {
+      const ax = p[t], az = p[t + 2], bx = p[t + 3] - ax, bz = p[t + 5] - az, cx = p[t + 6] - ax, cz = p[t + 8] - az, d = bx * cz - cx * bz; if (!d) continue;
+      const u = ((x - ax) * cz - cx * (z - az)) / d, v = (bx * (z - az) - (x - ax) * bz) / d;
+      if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) top = Math.max(top, p[t + 1] + u * (p[t + 4] - p[t + 1]) + v * (p[t + 7] - p[t + 1]));
+    }
+    return top;
+  };
+}
 /** Rings of green slabs round a middle stone, worn a little uneven. In the royal city they are white and black marble. */
 function paving(k: Kit, [x, y, z]: V3, radius: number, royal: boolean) {
   const rings = Math.max(2, Math.round(radius / .55)), wide = radius / (rings + .15), gap = .012, edge = .018;
@@ -195,6 +214,7 @@ export class World {
   private look!: Look;
   private fixedWater: Rect[] = [];
   private dug: Rect[] = [];
+  private rise: (x: number, z: number) => number = () => 0;
   private fords: Rect[] = [];
   private bankParts: Batch[] = [];
   private bankSoil!: THREE.MeshStandardMaterial;
@@ -440,7 +460,7 @@ export class World {
       const soil = fx.clone();
       soil.onBeforeCompile = fx.onBeforeCompile;
       soil.customProgramCacheKey = fx.customProgramCacheKey;
-      this.look = l.look; this.shore = new Shore(l.look.mud, l.look.silt, s.land === 'sea' ? { area: { x0: y.x0 - 9, x1: y.x1 + 9, z0: y.z0 - 9, z1: y.z1 + 12 }, height: (x, z) => groundHeight(s, x, z) } : undefined, place?.ford ? { level: waterline(s), yard: y, river: place.river!, crossings: crossings(s) } : undefined);
+      this.rise = drawnHeight(l.ground); this.look = l.look; this.shore = new Shore(l.look.mud, l.look.silt, s.land === 'sea' ? { area: { x0: y.x0 - 9, x1: y.x1 + 9, z0: y.z0 - 9, z1: y.z1 + 12 }, height: (x, z) => groundHeight(s, x, z) } : undefined, place?.ford ? { level: waterline(s), yard: y, river: place.river!, crossings: crossings(s) } : undefined);
       this.fords = this.shore.ford?.crossings ?? [];
       // the banks carry on the ground's own colours and grass, but round off smoothly
       const bank = this.bankSoil = fx.clone();
@@ -513,10 +533,10 @@ export class World {
   private flood() {
     for (const b of this.bankParts) { this.common.remove(b.mesh); b.dispose(); }
     this.bankParts = [];
-    const all = [...this.fixedWater, ...this.dug]; this.shore.set(all);
+    const all = [...this.fixedWater, ...this.dug]; const rise = this.dug.length ? (x: number, z: number) => this.fixedWater.some((r) => inRect(r, x, z)) ? 0 : this.rise(x, z) : undefined; this.shore.set(all, rise);
     const f = this.shore.field; if (!f || !all.length) return;
     const put = (b: Batch) => { this.common.add(b.mesh); this.bankParts.push(b); };
-    put(Batch.still(bankMesh(all, f, this.look), { mat: this.bankSoil, cast: false }));
+    put(Batch.still(bankMesh(all, f, this.look, rise), { mat: this.bankSoil, cast: false }));
     const stones = dressing(all, f, this.look, this.shore.ford); if (stones) put(Batch.still(stones, { mat: fxCloth, cast: this.fullFoliage }));
   }
   /** A tiny copy of the sky that metal can mirror. */

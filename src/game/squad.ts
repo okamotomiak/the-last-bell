@@ -3,10 +3,12 @@ import type { UnitKind, V3 } from '../sim/model.ts';
 import type { Ledger } from '../sim/village.ts';
 import { play } from './sound.ts';
 import { answer } from './voice.ts';
-import { alive, type Recording } from './recording.ts';
+import { alive, frameAt, placeAt, type Recording } from './recording.ts';
 import { modeOf, order, player, useGame } from './store.ts';
 import { isDown } from './story.ts';
 import { label } from '../sim/model.ts';
+import type { Leg } from '../sim/line.ts';
+import { WORTH } from '../sim/demolition.ts';
 import { loadAt } from './view/demolitionRig.ts';
 import { marchInForm, type Drill } from './bands.ts';
 
@@ -33,11 +35,49 @@ export const hallOf = (g: Pick<Game, 'sel' | 'ledger' | 'phase'>) => (g.phase ==
 export const halls = (L: Ledger) => Object.keys(L.sites).filter(i => i.startsWith('barracks-')).sort((a, b) => Number(L.sites[b].done >= 1) - Number(L.sites[a].done >= 1) || (L.sites[a].queue?.length ?? 0) - (L.sites[b].queue?.length ?? 0));
 /** Orders a soldier at the selected barracks, or at the one with the shortest line. */
 export const train = (kind: UnitKind) => { const g = G(), id = hallOf(g) ?? (g.ledger && halls(g.ledger)[0]); if (!id) return g.say('Build a barracks first'); if (order({ type: 'train', id, kind })) play('knock', 0.3); };
-/** Sends whoever is selected, or moves the flag of the selected barracks. Soldiers in formation go in formation. */
-export const march = (p: V3, drill?: Partial<Drill>) => { const ids = squadOf(G()), hall = hallOf(G()), [x, y, z] = p; if (ids.length ? marchInForm(ids, p, drill) || order({ type: 'move', ids, x, y, z }) : hall && order({ type: 'flag', id: hall, x, y, z })) { player.sent = { p, ok: null, text: '', at: performance.now() }; if (ids.length) answer(ids.length > 1 ? 'together' : 'go', ids[0]); } };
+/** Sends whoever is selected, or moves the flag of the selected barracks. Soldiers in formation go in formation. With `then` they first finish what they were told before. */
+export const march = (p: V3, drill?: Partial<Drill>, fight?: true, then?: true) => { const ids = squadOf(G()), hall = hallOf(G()), [x, y, z] = p; if (ids.length ? marchInForm(ids, p, drill, fight, then) || order({ type: 'move', ids, x, y, z, ...(fight && { fight }), ...(then && { then }) }) : hall && order({ type: 'flag', id: hall, x, y, z })) { player.sent = { p, ok: null, text: '', at: performance.now() }; if (ids.length) answer(ids.length > 1 ? 'together' : 'go', ids[0]); } };
 /** Those among the selected who still have their barrel of powder. */
 export const kegs = (g: Pick<Game, 'phase' | 'sid' | 'rec' | 'sel' | 'squad'>): string[] => { const r = g.rec; return r ? squadOf(g).filter(i => { const b = i.startsWith('demolitionist') && r.bodies.find(b => b?.id === i); return b && loadAt(r, b.slot, player.cursor).laden; }) : []; };
 /** Sends them to blow somebody or something up. */
-export const blowUp = (id: string) => { const g = G(), ids = kegs(g); if (!ids.length || !order({ type: 'blast', ids, id })) return false; answer('go', ids[0]); g.say(`${ids.length > 1 ? `${ids.length} barrels` : 'The barrel'} for ${label(id)}`); return true; };
+export const blowUp = (id: string, ids = kegs(G()), then?: true) => { const g = G(); if (!ids.length || !order({ type: 'blast', ids, id, ...(then && { then }) })) return false; answer('keg', ids[0]); g.say(`${ids.length > 1 ? `${ids.length} barrels` : 'The barrel'} for ${label(id)}`); return true; };
+/** Sends whoever is selected at one raider or engine. A barrel goes along only when nobody but demolitionists is selected, or when the target is worth one. */
+export function strikeAt(id: string, then?: true): boolean {
+  const g = G(), r = g.rec, b = r?.bodies.find(x => x?.id === id), ids = squadOf(g); if (!r || !b || !ids.length) return false;
+  const laden = kegs(g), powder = laden.length === ids.length || b.kind === 'engine' || !!WORTH[b.type ?? ''] ? laden : [], rest = ids.filter(i => !laden.includes(i));
+  const blown = powder.length > 0 && blowUp(id, powder, then), went = rest.length > 0 && order({ type: 'attack', ids: rest, id, ...(then && { then }) }); if (!blown && !went) return false;
+  const p = placeAt(r, b.slot, frameAt(r, player.cursor)); if (p) player.sent = { p, ok: null, text: '', at: performance.now(), foe: id }; if (went) answer(rest.length > 1 ? 'together' : 'go', rest[0]); return true;
+}
+/** Stop, or hold the spot whoever comes near. */
+export const stay = (hold = false) => { const ids = squadOf(G()); if (!ids.length) return G().say('Select soldiers first.'); if (order({ type: 'stay', ids, ...(hold && { hold: true as const }) })) { play('knock', .25, 0, hold ? .8 : .7); answer('ready', ids[0]); } };
+/** Makes the next click an attack on the way there, or calls that off. */
+export const charge = () => { const g = G(); if (!g.charging && !squadOf(g).length) return g.say('Select soldiers first.'); g.set({ charging: !g.charging, aiming: false, placing: false, tool: 'select' }); };
+useGame.subscribe((s, p) => { if (s.charging && (s.sel !== p.sel || s.squad !== p.squad || s.aiming || s.tool !== 'select' || s.phase !== p.phase) && (s.aiming || s.tool !== 'select' || !squadOf(s).length)) s.set({ charging: false }); });
+type Queue = { tick: number; ids: string[]; legs: Leg[] };
+const queues = new WeakMap<Recording, { seen: number; list: Queue[] }>();
+/** The orders one soldier has before them at that moment, the present one first. Only for those who were given orders with Shift. */
+function queueOf(r: Recording, id: string, tick: number): Queue | undefined {
+  let q = queues.get(r); if (!q || q.seen > r.events.length) queues.set(r, q = { seen: 0, list: [] });
+  for (; q.seen < r.events.length; q.seen++) { const e = r.events[q.seen]; if (e.queue) q.list.push({ tick: e.tick, ...e.queue }); }
+  return q.list.findLast(x => x.tick <= tick && x.ids.includes(id));
+}
+/** The last thing a soldier was told, up to that moment. Orders for later do not count until they are taken up. */
+export function toldLast(r: Recording, id: string, tick: number) {
+  const q = queueOf(r, id, tick);
+  for (let i = r.commands.length - 1; i >= 0; i--) {
+    const { cmd, tick: t } = r.commands[i]; if (t > tick) continue; if (q?.legs.length && q.tick >= t) return q.legs[0]; if (cmd.type === 'stance') return null;
+    if ((cmd.type === 'move' || cmd.type === 'attack' || cmd.type === 'stay' || cmd.type === 'blast') && cmd.ids.includes(id) && (!('then' in cmd) || !q || q.tick < t)) return cmd;
+  }
+  return null;
+}
+/** What the selected soldiers will do after what they are at, each line of orders once. */
+export const laterOf = (r: Recording, ids: string[], tick: number): Leg[][] => [...new Set(ids.map(i => queueOf(r, i, tick)))].flatMap(q => (q && q.legs.length > 1 ? [q.legs] : []));
+/** Whom the selected soldiers are after. */
+export const preyOf = (r: Recording, ids: string[], tick: number): string[] => [...new Set(ids.flatMap(i => { const c = toldLast(r, i, tick); return c && (c.type === 'attack' || c.type === 'blast') && c.id && !isDown(r, c.id, tick) ? [c.id] : []; }))];
+/** Sends them to set the barrel down on a spot, whether anybody is there or not. */
+export const placeKeg = (p: V3, then?: true) => { const g = G(), ids = kegs(g); if (!ids.length || !order({ type: 'blast', ids, id: null, at: p, ...(then && { then }) })) return false; player.sent = { p, ok: null, text: '', at: performance.now() }; answer('keg', ids[0]); return true; };
+/** Waits for a press on the spot, or stops waiting. */
+export const placing = () => { const g = G(); if (!g.placing && !kegs(g).length) return g.say('Select a demolitionist who still has his barrel first'); g.set({ placing: !g.placing, aiming: false, charging: false, tool: 'select' }); };
+useGame.subscribe((s, p) => { if (s.placing && (s.sel !== p.sel || s.squad !== p.squad || s.aiming || s.tool !== 'select') && (s.aiming || s.tool !== 'select' || !kegs(s).length)) s.set({ placing: false }); });
 // a soldier answers when picked, the whole group once when several are
 useGame.subscribe((s, p) => { if (s.sel === p.sel || !s.sel) return; const ids = squadOf(s); if (ids.includes(s.sel)) answer(ids.length > 1 ? 'ready' : 'yes', s.sel); });

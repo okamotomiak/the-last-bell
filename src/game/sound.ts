@@ -15,6 +15,7 @@ const TAKES = {
   shove: 2, boulder: 2, thrash: 2, cry: 2, rumble: 2, claw: 2, gasp: 2, swing: 2, rake: 4, beast: 2, bound: 4, pound: 6, club: 4, skid: 4, land: 4, drag: 4, rend: 4, bawl: 4, bellow: 4, haul: 4, flex: 3, plod: 3, strain: 4, tear: 4, 'troll-step': 4, shriek: 4,
   hoof: 2, wingbeat: 2, bats: 2, whinny: 2, screech: 2, eagle: 2, fuse: 2, knell: 2, heft: 2, topple: 2,
   sting: 3, jaws: 2, planks: 2, stir: 2, wrench: 1, scrape: 2, startle: 2, bang: 1,
+  hookshot: 2, hookbite: 2, winch: 2, vent: 2, axebite: 3, axestone: 2, dwarfstep: 3, keg: 2, 'dwarf-effort': 4, 'dwarf-hurt': 2, 'dwarf-fall': 2, 'miner-effort': 4, 'miner-hurt': 2, 'miner-fall': 2,
   bodyfall: 2, bowdrop: 1, snort: 2, beastfall: 1, wingdrag: 1, flint: 1, earthstir: 1, ruffle: 1, beastbreath: 1,
 } as const;
 export type SoundName = keyof typeof TAKES;
@@ -24,9 +25,11 @@ const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] }
 /** Only heard, and only fetched, with blood on. */
 const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'snarl', 'maul', 'slam', 'rip', 'thrash', 'rend', 'bawl', 'bellow', 'strain', 'tear', 'shriek']);
 /** Shortest gap between two plays of the same sound, seconds. */
-const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, sting: 7, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, growl: 1.2, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.12, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, rake: 0.05, beast: 0.3, bound: 0.1, pound: 0.1, club: 0.25, skid: 0.4, land: 0.08, drag: 0.15, haul: 0.35, flex: 0.3, plod: 0.05, 'troll-step': 0.08, strain: 1, tear: 0.1, bawl: 0.8, shriek: 0.8, bellow: 0.8, swing: 0.5, boulder: 0.2, shove: 0.2 };
+const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, sting: 7, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, growl: 1.2, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.12, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, rake: 0.05, beast: 0.3, bound: 0.1, pound: 0.1, club: 0.25, skid: 0.4, land: 0.08, drag: 0.15, haul: 0.35, flex: 0.3, plod: 0.05, 'troll-step': 0.08, strain: 1, tear: 0.1, bawl: 0.8, shriek: 0.8, bellow: 0.8, swing: 0.5, boulder: 0.2, shove: 0.2, winch: 0.6, dwarfstep: 0.05, 'dwarf-effort': 0.3, 'miner-effort': 0.3, 'dwarf-hurt': 0.4, 'miner-hurt': 0.4 };
 /** The first to give way when much is going on. */
-const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort', 'flex', 'plod', 'hoof']);
+const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort', 'flex', 'plod', 'hoof', 'dwarfstep']);
+/** Whose throat a dwarf's grunts come from: vanguards and demolitionists each have a voice of their own. */
+export const throat = (type?: string) => type === 'vanguard' ? 'dwarf' : type === 'demolitionist' ? 'miner' : null;
 
 let ctx: AudioContext | null = null, out: AudioNode | null = null, voices = 0;
 const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastVol: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};
@@ -231,10 +234,10 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'mine': switch (e.hole!.step) { case 'stroke': return ['dig', .55]; case 'fill': return ['dig', .4, .8]; case 'under': return ['scuff', .5, .8]; case 'lit': return ['ignite', .4, .8]; case 'fall': return ['collapse', 1, .8]; case 'crushed': return ['collapse', .8, 1.1]; case 'filled': return ['thud', .5, .7]; default: return null; }
     case 'bellow': return ['roar', 1, .5];
     case 'kneel': return ['creak', .5, .7];
-    case 'slam': if (type === 'reliefCavalry') return e.lance === 'whole' ? ['thud', .9, 1.1] : e.lance === 'gone' ? ['thud', .7, 1.3] : ['snap', .9, .75]; if (type === 'wyvern') return ['topple', .75, 1.25];
+    case 'slam': if (type === 'vanguard') return e.other?.startsWith('golem') ? ['axestone', 1, .85] : ['axebite', 1, .85]; if (type === 'reliefCavalry') return e.lance === 'whole' ? ['thud', .9, 1.1] : e.lance === 'gone' ? ['thud', .7, 1.3] : ['snap', .9, .75]; if (type === 'wyvern') return ['topple', .75, 1.25];
       if (type === 'dornak') return (e.power ?? 1) < .5 ? ['whoosh', .9, .5] : e.power! < .7 ? ['ram', 1, .7] : ['thud', 1.1, .5];
       return (e.power ?? 1) < .5 ? ['golem-step', .9, .85] : ['golem-slam', 1, e.power === 1 ? 1 : .8];
-    case 'cable': return ['stick', .7, .8];
+    case 'cable': return null; // heard as part of the move, see acts.ts
     case 'skid': return (e.power ?? 0) < .05 ? null : ['thud', .5, 1.1];
     case 'boot': return e.inferred ? ['grunt', .6, .55] : ['thud', .9, .9];
     case 'climb': return type === 'giantEagle' ? ['eagle', .8] : type === 'harpy' ? ['screech', .6, 1.15] : null;
@@ -253,6 +256,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'bell-fell': case 'captured': case 'lose': return ['toll', 0.9];
     case 'win': return ['bell', 0.9];
     case 'fall': case 'down': if (type === 'warhorse' || type === 'bayHorse') return ['whinny', .6, .85];
+      if (throat(type)) return [`${throat(type)!}-hurt`, .6];
       return ['fall', e.type === 'down' ? 0.6 : 0.35];
     case 'hurt': return type === 'golem' && /fractured|split|cracked/.test(e.observed) ? ['crack', 1, .95] : /^(necromancer|powderGoblin|stealthGrappler)$/.test(type ?? '') ? ['thud', .3, 1.5] /* cloth, no mail */ : ['clash', 0.4];
     case 'retreat': return null;
@@ -268,7 +272,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'recovered': return ['knock', 0.4, 1.4];
     case 'salvage': return ['knock', 0.35, 0.8];
     case 'order': return ['horn', 0.4, 1.3];
-    case 'chop': if (type === 'vanguard') return e.other?.startsWith('golem') ? ['crack', .55, 1.25] : ['thud', .7, 1.35];
+    case 'chop': if (type === 'vanguard') return e.other?.startsWith('golem') ? ['axestone', .8] : ['axebite', .85];
       return type === 'ram' ? ['ram', .78] : ['chop', .5];
     case 'breach': return ['collapse', 0.5];
     case 'ladder-up': case 'ladder-down': return ['knock', 0.7];

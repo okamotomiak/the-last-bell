@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import * as THREE from 'three';
 import { treatment } from '../trials.ts';
 import { WORTH } from '../../sim/demolition.ts';
-import { blowUp, canMove, chooseAll, kegs, MANY, squadOf } from '../squad.ts';
+import { canMove, charge, chooseAll, kegs, MANY, placing as placeNext, squadOf, stay, strikeAt, toldLast } from '../squad.ts';
 import { BandBar, FormBar } from './Bands.tsx';
 import { label, pieceLabel, type Fighter, type UnitKind } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
@@ -57,6 +57,7 @@ export function Status() {
   );
 }
 export function SquadControls({ kinds }: { kinds: string[] }) {
+  const charging = useGame(g => g.charging), g = useGame.getState(), ids = squadOf(g), held = ids.length > 0 && !!g.rec && ids.every(i => { const c = toldLast(g.rec!, i, player.cursor); return c?.type === 'stay' && !!c.hold; });
   // The same destination list can be used with Tab, by touch, or by mouse.
   const send = () => {
     const menu = document.querySelector<HTMLDetailsElement>('.top details:has(.choose)');
@@ -64,6 +65,9 @@ export function SquadControls({ kinds }: { kinds: string[] }) {
   };
   return (
     <div role="group" aria-label="Selected squad" className={treatment(2) ? 'squad-wheel' : 'squad-strip'}>
+      <button type="button" className="btn" aria-pressed={charging} title="Then pick a place. They fight whoever they meet on the way" onClick={charge}><Icon n="sally" size={18} /> {charging ? 'Now pick a place' : 'Attack-move'}<Kbd k="charge" /></button>
+      <button type="button" className="btn" title="Stop where they are" onClick={() => stay()}><Icon n="pause" size={18} /> Stop<Kbd k="stop" /></button>
+      <button type="button" className="btn" aria-pressed={held} title="Stay on the spot and fight only who comes within reach" onClick={() => stay(true)}><Icon n="hold" size={18} /> Hold position<Kbd k="stay" /></button>
       <button type="button" className="btn" onClick={send}><Icon n="target" size={18} /> Move to…</button>
       <button type="button" className="btn" onClick={() => chooseAll()}>Everyone</button>
       <button type="button" className="btn" onClick={() => useGame.getState().set({ sel: null, squad: [] })}>Deselect</button>
@@ -78,7 +82,7 @@ const Cmd = ({ i, n, text, on, title, reason, state }: { i: number; n: string; t
   </button>;
 /** Orders under the right thumb. Only the ones that can do something. */
 export function Orders() {
-  useTick(); const { rec: r, orders: o, aiming, sel } = usePick('rec', 'orders', 'aiming', 'sel'), bp = useGame(g => g.bp), known = useGame(g => g.ledger?.known), can = useMemo(() => (r ? canOrder() : null), [r, bp, known]); // eslint-disable-line
+  useTick(); const { rec: r, orders: o, aiming, placing, sel } = usePick('rec', 'orders', 'aiming', 'placing', 'sel'), bp = useGame(g => g.bp), known = useGame(g => g.ledger?.known), can = useMemo(() => (r ? canOrder() : null), [r, bp, known]); // eslint-disable-line
   if (!r || !can || r.result) return null; const c = player.cursor;
   const squad = squadOf(useGame.getState());
   const limits = orderLimits();
@@ -91,7 +95,7 @@ export function Orders() {
       {r.scenario.roadOrders && <RoadOrders r={r}/>}
       {can.gates.length > 1 && <div className="gates">{can.gates.map(id => <button type="button" key={id} className="btn" aria-pressed={o.open.includes(id)} onClick={() => order({ type: 'gate', id, open: !o.open.includes(id) })}>{pieceLabel(id,bp.pieces.find(p=>p.id===id))} {o.open.includes(id) ? 'open' : 'shut'}</button>)}</div>}
       {canMove(useGame.getState()) && <BandBar r={r} tick={c} />}
-      {powder.length > 0 && <div className="panel aim" role="status"><p>Pick a raider or an engine for the barrel</p>{worth.map(b => <button type="button" key={b.id} className="btn" onClick={() => blowUp(b.id)}>{rosterLabel(b)}</button>)}</div>}
+      {powder.length > 0 && <div className="panel aim" role="status"><p>{placing ? 'Click the spot for the barrel' : 'Pick a target for the barrel'}</p><button type="button" className="btn" aria-pressed={placing} title={placing ? 'Keep the barrel' : 'He sets it down where you click, with nobody there as well'} onClick={placeNext}>{placing ? 'Cancel' : 'Place barrel'}<Kbd k="keg" /></button>{!placing && worth.map(b => <button type="button" key={b.id} className="btn" onClick={() => strikeAt(b.id)}>{rosterLabel(b)}</button>)}</div>}
       {squad.length > 0 && !treatment(2) && <SquadControls kinds={[...new Set(squad.map(id => id.split('-')[0]))]} />}
       {squad.length > 1 && <FormBar />}
       <div className="cmds" aria-label="Whole army">

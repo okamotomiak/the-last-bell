@@ -29,7 +29,7 @@ export function Stamina({ v }: { v: number | null }) {
 export function BandBar({ r, tick }: { r: Recording; tick: number }) {
   const list = useLiving(r, tick), sel = useGame(g => g.sel), squad = useGame(g => g.squad); if (!list.length) return null; const now = sel && bandOf(squadOf({ phase: 'run', sid: useGame.getState().sid, rec: r, sel, squad }), list);
   return <div className="bands" role="group" aria-label="Groups">{list.map(b => { const kinds = [...new Set(b.ids.map(i => i.split('-')[0]))], name = bandName(b.ids, r), wind = windOfBand(r, b.ids, tick); return (
-    <button type="button" key={b.n} className="btn" aria-pressed={now === b} title={`Group ${b.n}: ${b.ids.length} ${name}${b.drill ? `, ${shapeName(b.drill.shape, kinds).toLowerCase()}` : ''} (Shift ${b.n}). Press twice to look at them`} aria-label={`Group ${b.n}, ${b.ids.length} ${name}`} onClick={() => chooseBand(b.n)}>
+    <button type="button" key={b.n} className="btn" aria-pressed={now === b} title={`Group ${b.n}: ${b.ids.length} ${name}${b.drill ? `, ${shapeName(b.drill.shape, kinds).toLowerCase()}` : ''} (${b.n}). Press twice to look at them`} aria-label={`Group ${b.n}, ${b.ids.length} ${name}`} onClick={() => chooseBand(b.n)}>
       <b className="num">{b.n}</b><Icon n={kinds.length === 1 ? kinds[0] : 'people'} size={20} /><span className="num">{b.ids.length}</span>{wind !== null && <Meter v={wind} tone={WIND_WORD[windOf(wind)][1]} label={`Stamina of group ${b.n}`} />}</button>); })}</div>;
 }
 /** Group, the formations, and turning or widening the one they are in. */

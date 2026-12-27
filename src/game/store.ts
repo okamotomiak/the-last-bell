@@ -34,7 +34,7 @@ export type { Tool };
 export const modeOf = (sid: string): Mode => (sid === 'survival' || sid === 'long' || sid === 'sandbox' || sid === 'simulator' ? sid : 'challenge');
 export const FIXED = 'The castle is already built. Place traps and soldiers.';
 /** Playback position. Mutated every frame, so it lives outside React state. */
-export const player = { cursor: 0, focus: null as V3 | { id: string; slot: number } | null, jumped: 0, /** where soldiers were last sent, and what came of it */ sent: null as { p: V3; ok: boolean | null; text: string; at: number } | null };
+export const player = { cursor: 0, focus: null as V3 | { id: string; slot: number } | null, jumped: 0, /** where soldiers were last sent, and what came of it */ sent: null as { p: V3; ok: boolean | null; text: string; at: number; /** to attack this one */ foe?: string } | null };
 export const perf = { simMs: 0, simTicks: 0, worst: 0 };
 
 /** What undo brings back. */
@@ -46,7 +46,7 @@ export interface Line { n: number; won: boolean; reason: string; stars: number; 
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, open: [] as string[] };
-const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single', 'lessons'] as const;
+const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single', 'lessons', 'minimap', 'edge'] as const;
 
 interface State {
   screen: Screen;
@@ -117,6 +117,9 @@ interface State {
   orders: typeof ORDERS0;
   /** the next tap on a raider or an engine becomes the focus target */
   aiming: boolean;
+  /** the next click sends the selected soldiers, and they fight whoever they meet on the way */
+  charging: boolean;
+  /** the next press says where the demolitionist sets his barrel down */ placing: boolean;
   shake: boolean;
   sound: boolean;
   music: number;
@@ -134,6 +137,8 @@ interface State {
   big: boolean;
   /** keys the player changed, and whether keys that print one character work at all */
   own: Own;
+  /** the map of the yard in a battle, and moving the view with the mouse at the edge of the window */
+  minimap: boolean; edge: boolean;
   single: boolean;
   reducedFX: boolean;
   /** blood on wounds and on the ground, limbs that come off */
@@ -335,7 +340,7 @@ export const useGame = create<State>((set, get) => {
     checkpoint: changes=>{const journey={...get().journey,...(changes.page!==undefined?{line:0}:{}),...changes};set({journey});keep(JOURNEY_KEY,journey)},
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [], adding: false,
     rec: null, best: null, runs: [], last: null, log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, early: { survival: null, long: null }, brink: { survival: null, long: null }, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, rush: null, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
-    orders: ORDERS0, aiming: false, up: null, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false, cam: 'free', star: null, reel: null,
+    orders: ORDERS0, aiming: false, charging: false, placing: false, up: null, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, minimap: true, edge: false, stand: '', guide: '', isolate: false, cinema: false, cam: 'free', star: null, reel: null,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, lessons: true, taught: [], did: [], played: false, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, filmed: 0, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
@@ -418,7 +423,7 @@ export const useGame = create<State>((set, get) => {
       // the second run gets the orders of the first, so only the dials differ
       const options = sim ? { tune: dialsToOptions(s.dials).tune, script: other && other.rec.blueprint.pieces.length === s.bp.pieces.length ? other.rec.commands : undefined } : undefined;
       send({ t: 'start', run: runId, blueprint: rec.blueprint, scenario: sc, options }); if (modeOf(s.sid) === 'survival') keep('survival:run', s.sv!.wave);
-      row = ''; set({ phase: 'run', arrival:false, skipping: false, rush: null, patient: false, rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, hint: null, news: null, locked: false });
+      row = ''; set({ phase: 'run', arrival:false, skipping: false, rush: null, patient: false, rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, charging: false, placing: false, hint: null, news: null, locked: false });
     },
     /** Back to the yard, or all the way to the title. A survival wave is never left by a slip of the finger. */
     stay: () => { const s = get(); if (s.leaving) set({ leaving: null, playing: s.resume }); },
@@ -426,15 +431,15 @@ export const useGame = create<State>((set, get) => {
     build: () => {
       player.focus = null;
       if (modeOf(get().sid) === 'long') { // saved on the way out, and there is no yard to go back to
-        if (get().phase === 'run' && !get().rec?.result) send({ t: 'save' }); send({ t: 'stop' }); runId++; incoming = null; const l = get().long; return set({ phase: 'build', screen: l ? 'title' : 'long', rec: null, ledger: null, ideas: false, cinema: false, isolate: false, aiming: false, hint: null, ending: null, playing: true, sel: null, tool: 'select' });
+        if (get().phase === 'run' && !get().rec?.result) send({ t: 'save' }); send({ t: 'stop' }); runId++; incoming = null; const l = get().long; return set({ phase: 'build', screen: l ? 'title' : 'long', rec: null, ledger: null, ideas: false, cinema: false, isolate: false, aiming: false, placing: false, hint: null, ending: null, playing: true, sel: null, tool: 'select' });
       }
       runId++; send({ t: 'stop' }); const s = get(), id = s.sel ? rootId(s.sel) : null, live = modeOf(s.sid) === 'survival', left = live && s.phase === 'run' && !s.rec?.ended;
       if (live && s.sv?.over) return set({ screen: 'survival', phase: 'build', rec: null, cinema: false, isolate: false, sel: null, ending: null });
-      set({ phase: 'build', locked: left, leaving: null, rec: null, last: s.rec?.result ? s.rec : s.last, cinema: false, isolate: false, aiming: false, hint: null, ending: null, playing: true, panel: !small() || live, sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some(p => p.id === id) ? id : null });
+      set({ phase: 'build', locked: left, leaving: null, rec: null, last: s.rec?.result ? s.rec : s.last, cinema: false, isolate: false, aiming: false, placing: false, hint: null, ending: null, playing: true, panel: !small() || live, sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some(p => p.id === id) ? id : null });
     },
     review: () => {
       const s = get(), r = s.rec; if (!r) return; const f = modeOf(s.sid) === 'long' ? whyFell(r)[0] : firstFailure(r), t0 = r.frames[0]?.tick ?? 0; player.cursor = Math.max(t0, f ? f.tick - HZ / 2 : SETTLE); player.jumped++; player.focus = f?.pos ?? null;
-      set({ phase: 'review', playing: false, speed: 1, sel: f?.id ?? null, aiming: false, hint: null, news: null, panel: true });
+      set({ phase: 'review', playing: false, speed: 1, sel: f?.id ?? null, aiming: false, placing: false, hint: null, news: null, panel: true });
     },
     watch: r => { set({ rec: r }); get().review(); },
     say: m => { clearTimeout(toastT); set({ toast: m }); toastT = setTimeout(() => set({ toast: null }), 4200); },
@@ -625,10 +630,10 @@ function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey
   }
   useGame.setState(p);
 }
-// taps on a raider while an order is waiting for its target
+// taps on a raider while an order is waiting for its target. Everything goes slowly until then
 let pace = 1;
 useGame.subscribe((s, p) => {
-  if (s.aiming !== p.aiming) { if (s.aiming) { pace = s.speed; s.set({ speed: Math.min(0.25, pace) }); } else if (s.phase === 'run' && s.speed === 0.25) s.set({ speed: pace }); return; }
+  const waits = s.aiming || s.placing; if (waits !== (p.aiming || p.placing)) { if (waits) { pace = s.speed; s.set({ speed: Math.min(0.25, pace) }); } else if (s.phase === 'run' && s.speed === 0.25) s.set({ speed: pace }); return; }
   if (s.aiming && s.sel !== p.sel && s.sel && s.rec) { if (isFoe(s.rec, s.sel)) order({ type: 'target', id: s.sel }); else s.say('Pick a raider or one of their engines'); }
 });
 /** Stones used so far. */

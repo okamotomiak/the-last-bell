@@ -51,6 +51,7 @@ import { bared, liftOff, offWall, pushOut, rideOver, shunned, slideOff, stepOver
 import { KEEP, STUMPS, TUG, WRING, closed, fateAt, parted, partHeight, type Fate, tossed } from './gore.ts';
 import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
+import { stoops } from './lowcut.ts';
 import { flies, hews, spareSpear, stumbles } from './mauled.ts';
 import type { Roof } from './crush.ts';
 import { atWork, gripped, works } from './crewWork.ts';
@@ -2100,6 +2101,7 @@ export class PeopleArt {
       J[RK] += lean[2]*3; J[LK] += lean[2]*3;
       J[RH] -= lean[2]*1.35; J[LH] -= lean[2]*1.35; // the hips give with the knees, or the boots trail behind
     }
+    if (act.low && type !== 'sapper' && code === ANIM.strike && !down && !duel && flop < .1) stoops(prog, act.low);
     if (grip && grip.fade) {
       // One hand shoves at the bear while the other keeps the weapon down beside him, and the legs kick in turn.
       const {age,pull,snap,jolt,fade}=grip, beat=Math.sin(age*.23), turn=Math.sin(age*.16);

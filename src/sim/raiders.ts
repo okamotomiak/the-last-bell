@@ -1,8 +1,9 @@
 // What raiders decide to do. See "Raider thinking" in DESIGN.md.
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
+import { told } from './chase.ts';
 import { strike, raiderStrike } from './melee.ts';
 import { isBlade, isBow, label, rolls, surfaceAt, type V3 } from './model.ts';
-import { hash, rot, v } from './math.ts';
+import { arr, hash, rot, v } from './math.ts';
 import { railPose } from './railCrossing.ts';
 import { shelter, shows } from './cover.ts';
 import { CELL, LEVELS, type NavLink } from './nav.ts';
@@ -13,7 +14,7 @@ import type { Engine, Lane } from './engines.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { fist } from './limbs.ts';
 import { SIGHT, aimError } from './ranges.ts';
-import { armed, CLUBS, POUND, reach, SMASH } from './clubs.ts';
+import { armed, clubImpact, CLUBS, POUND, reach, SMASH } from './clubs.ts';
 import { hulk } from './roster.ts';
 import { airborne } from './air.ts';
 import { large } from './morale.ts';
@@ -360,6 +361,7 @@ function think(us: Units, W: War, u: Person) {
   if (S.realm && raze(us, W, u, open)) return;
   if (u.type === 'sapper' && sap(us, u)) return;
   if (isBow(u.type) && shootFrom(us, W, u, open)) return;
+  if (open && W.filling.think(u, true)) return;
   if (W.widening.think(u, open)) return;
   if (open && u.type === 'ladder' && us.ladders.claim(u)) return; // pushed off, or dropped by those before them: up with it again
   if (open) return advance(us, W, u);
@@ -510,7 +512,7 @@ const draw = (o: Person) => (isBow(o.type) ? 6 : o.type === 'villager' ? -6 : 0)
 /** The one a bowman shoots at. He looks round afresh twice a second. */
 export function sight(us: Units, u: Person): Person | undefined {
   const S = us.sim; let f = u.mem.mark ? us.find(u.mem.mark as string) : undefined; const sp = shows(u), eye: V3 = [sp[0], u.y + .62, sp[2]], own = u.mem.ride ? [u.mem.ride as string] : undefined /* nobody's own tower is in their way */, can = (o: Person) => (o.type !== 'captain' || u.type === 'crossbow') && o.side !== u.side && !o.b.gone && !o.mem.hidden && !unseen(o, u) && o.state !== 'down' && Math.hypot(o.x - u.x, o.z - u.z) < SIGHT && (S.shots.sees(eye, [shows(o)[0], o.y + 0.25, shows(o)[2]], own) || (!!o.mem.nook && S.shots.sees(eye, [shows(o)[0], o.y + 0.6, shows(o)[2]], own)));
-  const target = u.side==='home' && S.orders.target ? us.find(S.orders.target) : undefined;
+  const first = u.side==='home' ? told(us, u) : null, target = first ? us.find(first) : undefined;
   if (target && can(target)) return target;
   if ((S.tick + u.i) % 30 < 6 || !f || (u.side==='home' && !can(f))) { f = us.list.filter(o => o.side !== u.side && !o.b.gone && !o.mem.hidden && o.state !== 'down').sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - draw(a) - Math.hypot(b.x - u.x, b.z - u.z) + draw(b)).find(can); u.mem.mark = f?.id ?? null; }
   return f;
@@ -580,7 +582,7 @@ function act(us: Units, W: War, u: Person) {
       if (!S.shots.sees(here, q, [b.id])) return;
       if (u.mem.on !== b.id) {
         u.mem.on = b.id;
-        S.emit('chop', u.id, `${label(u.id)} is battering ${label(b.id)}`, q, { other: b.id });
+        S.emit('chop', u.id, `${label(u.id)} is battering ${label(b.id)}`, b.kind === 'log' ? nearest(S, b, [u.x, us.feet(u) + .3, u.z]) : q, { other: b.id });
       }
       S.exchange({ tick: t, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos: q });
       const force = b.kind === 'stone' ? .12 : .5;
@@ -589,16 +591,18 @@ function act(us: Units, W: War, u: Person) {
     });
   } else if (j === 'chop') {
     const b = S.body(u.mem.piece as string); if (!b || !u.goal) return; const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > (reach(u)?.hits ?? 1.2) || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.45) return;
-    us.root(u); if (u.mem.on !== b.id) { u.mem.on = b.id; S.emit('chop', u.id, `${label(u.id)} is ${u.type !== 'siegeGiant' ? 'chopping' : armed(u) ? 'clubbing' : 'pounding on'} ${label(b.id)}`, q, { other: b.id }); } us.note(u, 'breach', `${u.type !== 'siegeGiant' ? 'Chopping' : armed(u) ? 'Clubbing' : 'Pounding'} ${label(b.id)}`);
-    if (u.type === 'torch') { us.swing(u, 80, ANIM.strike, () => light(us, u, b)); return; }
     const giant = u.type === 'siegeGiant', club = armed(u), big = hulk(u.type);
+    /** Low on a standing post, high on a hanging one. */
+    const spot = () => { const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0; return nearest(S, b, [u.x, giant && !club && base < .2 ? .5 : big ? 1.15 : base > 0.2 ? 2.1 : 0.3, u.z]); };
+    us.root(u); if (u.mem.on !== b.id) { u.mem.on = b.id; S.emit('chop', u.id, `${label(u.id)} is ${u.type !== 'siegeGiant' ? 'chopping' : armed(u) ? 'clubbing' : 'pounding on'} ${label(b.id)}`, b.kind === 'log' && u.type !== 'torch' && !giant ? spot() : q, { other: b.id }); } us.note(u, 'breach', `${u.type !== 'siegeGiant' ? 'Chopping' : armed(u) ? 'Clubbing' : 'Pounding'} ${label(b.id)}`);
+    if (u.type === 'torch') { us.swing(u, 80, ANIM.strike, () => light(us, u, b)); return; }
     us.swing(u, giant ? club ? SMASH : POUND : big ? 92 : 54, giant ? club ? CLUBS.breach : CLUBS.pound : ANIM.strike, () => {
-      const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0, y = base > 0.2 ? 2.1 : 0.3;
-      const pos = nearest(S, b, [u.x, giant && !club && base < .2 ? .5 : big ? 1.15 : y, u.z]);
+      const pos = spot();
       S.exchange({ tick: t, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos });
+      if (club) clubImpact(us, u, 'wall', b.rb.isFixed() ? Infinity : b.rb.mass(), pos, arr(b.rb.velocityAtPoint(v(pos))));
       const force = !big ? .9 : b.kind === 'stone' || b.kind === 'wedge' ? 1.65 : 3.8, bare = fist(u) || (giant && !club) ? .5 : 1;
       if (S.damage(b, force * bare / chopTime(b, 0) * S.T.chopRate, u.id, big ? 'Smashed' : 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
-    }); // low on a standing post, high on a hanging one
+    });
   } else if (j === 'clear') W.clearing.act(u);
   else if (j === 'fill') W.filling.act(u);
   else if (j === 'pull') {

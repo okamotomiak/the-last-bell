@@ -1,4 +1,5 @@
 'use client';
+import { Minimap } from './ui/Minimap.tsx';
 import { useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { toRoad } from './campaign/navigation.ts';
@@ -30,8 +31,8 @@ import { Ending, Leaving } from './ui/Survival.tsx';
 import { MODE, Menus, Sway, toMenu } from './ui/Title.tsx';
 import type { Tool } from './editing.ts';
 import { meaning, nameOf, onControl, shown, typing, type Where } from './keys.ts';
-import { chooseBand, nextShape, regroupSoldiers, wheelAbout } from './bands.ts';
-import { canMove } from './squad.ts';
+import { chooseBand, nextShape, numberBand, regroupSoldiers, wheelAbout } from './bands.ts';
+import { canMove, charge, placing, squadOf, stay } from './squad.ts';
 import { cancelPending, nudgeKey, underMouse } from './view/editor.tsx';
 import { Floors } from './ui/Floors.tsx';
 import { nextFloor } from './floors.ts';
@@ -73,7 +74,7 @@ function take(t: Tool | null) {
 }
 /** Closes one thing, the top one. It never leaves a siege or a replay. */
 function escape() {
-  const g = useGame.getState(); if (g.ground) return g.groundDone(); if (g.leaving) return g.stay(); if (g.ending) return g.set({ ending: null }); if (g.ideas) return g.set({ ideas: false }); if (g.aiming) return g.set({ aiming: false });
+  const g = useGame.getState(); if (g.ground) return g.groundDone(); if (g.leaving) return g.stay(); if (g.ending) return g.set({ ending: null }); if (g.ideas) return g.set({ ideas: false }); if (g.aiming || g.charging || g.placing) return g.set({ aiming: false, charging: false, placing: false });
   if (camOf(g) !== 'free') return shoot('free'); if (cancelPending()) return; if (g.tool !== 'select' || g.sel) return g.set({ tool: 'select', sel: null, isolate: false }); if (g.phase === 'run' && g.playing) g.set({ playing: false });
 }
 const order = (n: number) => { const g = useGame.getState(); if (g.tool === 'select') command(n); else g.say('Put away what is in your hand first, then give orders.'); };
@@ -84,7 +85,7 @@ const DO: Record<string, (e: KeyboardEvent) => void> = {
     const g = useGame.getState(); if (g.tool !== 'select' || !g.sel || onControl(e.target as HTMLElement)) return;
     if (g.phase === 'run' && isBuilding(g.sel.split('-')[0]) && sure !== g.sel) { sure = g.sel; return g.say(`Press ${shown(nameOf(e))} again to take ${label(g.sel)} down.`); } sure = null; remove(); // there is no undo for an old building
   },
-  group: regroup, band: regroupSoldiers, shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
+  keg: placing, group: regroup, band: regroupSoldiers, charge, stop: () => stay(), stay: () => stay(true), shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
   frameback: () => step(-1), framenext: () => step(1), eventback: () => leap(-1), eventnext: () => leap(1), again: () => document.querySelector<HTMLElement>('[data-again]')?.click(), // only while that button is there
 };
 for (let n = 1; n <= 5; n++) DO[`order${n}`] = () => order(n);
@@ -98,6 +99,8 @@ function keys(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || k === 'tab' || (k !== 'escape' && onControl(el))) return;
   if (k === '?' && !mod && !alt && g.single && !g.leaving && (!g.dialog || g.dialog === 'keys') && !typing(el)) { e.preventDefault(); return g.set({ dialog: g.dialog ? null : 'keys', ...(g.phase === 'run' ? { playing: false } : {}) }); }
   if (g.screen !== 'play' || g.dialog || typing(el) || alt) return;
+  const digit = g.phase === 'run' && g.single && canMove(g) ? +(/^Digit([1-9])$/.exec(e.code)?.[1] ?? 0) : 0;
+  if (digit && e.ctrlKey && !e.metaKey && !g.leaving && !g.ending) { e.preventDefault(); if (!e.repeat) numberBand(digit); return; }
   if (mod) { if (g.ground || g.leaving || g.ending || !open4work(g) || !(k === 'z' || (k === 'y' && e.ctrlKey))) return; e.preventDefault(); if (k === 'y' || e.shiftKey) g.redo(); else g.undo(); return; }
   if (k === 'escape') { if (!e.repeat) escape(); return; } if (g.leaving || g.ending || el.closest('.menu[open]')) return;
   if (e.code === 'Space') { // on a button it presses that button. In the yard it pauses a siege, and never starts one
@@ -105,8 +108,9 @@ function keys(e: KeyboardEvent) {
   }
   if (g.ground) { if (groundKey(e, meaning(e, here(g), g.own, g.single))) e.preventDefault(); return; }
   if (nudgeKey(e)) return; if (g.phase === 'review' && (k === 'arrowleft' || k === 'arrowright') && !el.matches('input')) return step(k === 'arrowleft' ? -1 : 1);
-  if (e.shiftKey && g.phase === 'run' && g.single && /^Digit[1-9]$/.test(e.code) && canMove(g)) { e.preventDefault(); if (!e.repeat) { if (g.tool !== 'select') g.set({ tool: 'select' }); chooseBand(+e.code.slice(5)); } return; }
-  const id = meaning(e, here(g), g.own, g.single); if (id !== 'remove') sure = null; if (!id || !DO[id] || (e.repeat && !HELD.has(id))) return; if (e.key.startsWith('Page')) e.preventDefault(); DO[id](e);
+  // numbers alone are groups. With Shift they do what the list of keys says
+  if (digit && !e.shiftKey) { e.preventDefault(); if (!e.repeat) { if (g.tool !== 'select') g.set({ tool: 'select' }); chooseBand(digit); } return; }
+  const id = (g.phase === 'run' && g.tool === 'select' && squadOf(g).length ? meaning(e, 'squad', g.own, g.single) : undefined) ?? meaning(e, here(g), g.own, g.single); if (id !== 'remove') sure = null; if (!id || !DO[id] || (e.repeat && !HELD.has(id))) return; if (e.key.startsWith('Page')) e.preventDefault(); DO[id](e);
 }
 /** A button pressed with the mouse gives the keyboard back, so the next Space pauses the siege and does not press it again. */
 const letGo = (e: MouseEvent) => { const el = document.activeElement; if (e.detail > 0 && el instanceof HTMLElement && el.matches('button, summary') && !el.closest('dialog')) el.blur(); };
@@ -121,7 +125,7 @@ export default function Game() {
   return (
     <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-cam={cam} data-filming={filming} data-mode={modeOf(sid)}>
       {play && <Top />}
-      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /><Floors /></>}</div>}
+      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /><Floors /><Minimap /></>}</div>}
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
       {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}{entering !== null && <div className="entering" role="status"><div className="vellum"><b>{entering}</b><span>Preparing the yard</span></div></div>}<Toast /><Bench />

@@ -11,6 +11,7 @@ import { add, arr, clamp, hash, len, mul, qo, rot, sub, v, wrap, yawQ } from './
 import { breakable, knock, partAt, smash, standing } from './golem.ts';
 import { chopTime, nearest, sight } from './raiders.ts';
 import { aimError } from './ranges.ts';
+import { boarder, bucks, defends, leaves, wantsOff } from './boarding.ts';
 
 export type Deed = 'ram' | /** a sweep of the tusks at whoever stands in its face */ 'toss' | /** the tail, at whoever comes up behind it */ 'tail' | /** up on its hind legs and down with both forefeet, on a crowd */ 'stomp' | /** hurt */ 'bellow' | /** its last rider is gone */ 'settle' | 'kneel' | 'rise';
 /** Length of each deed in ticks. The drawn movement stretches to fit. */
@@ -93,9 +94,13 @@ export function descent(u: number, x: number, side: number, high: number): [numb
 const OUT = 1.52;
 /** How high his feet still are when his arms are straight and he lets go. */
 const HANG = .4;
+/** How far the platform has gone down with it, kneeling or dying. */
+const sinks = (u: Person, t: number) => u.state === 'down' ? .9 * ease((t - u.since) / BUCKLES) : KNEELS * bent(u, t);
+/** A place on it, so far to its left, up from the ground and forward. `board` measures from the floor of the platform instead. */
+export function onDeck(us: Units, u: Person, at: V3, board = false): V3 { const p = us.at(u); return add([p[0], us.feet(u) + (board ? DECK - sinks(u, us.sim.tick) : 0), p[2]], rot(yawQ(u.yaw), at)); }
 /** Stands its riders where the platform now is. They have no weight of their own up there, so nothing can shake or slide them. */
 function carry(us: Units, u: Person) {
-  const S = us.sim, t = S.tick, p = us.at(u), feet = us.feet(u), turn = yawQ(u.yaw), sunk = u.state === 'down' ? .9 * ease((t - u.since) / BUCKLES) : KNEELS * bent(u, t);
+  const S = us.sim, t = S.tick, p = us.at(u), feet = us.feet(u), turn = yawQ(u.yaw), sunk = sinks(u, t);
   for (const o of aboard(us, u)) {
     const [x, z] = POSTS[Number(o.mem.post)], off = o.mem.off ? (t - Number(o.mem.off)) / DOWN : 0; let q: V3 = [x, DECK - sunk, z];
     if (off) {
@@ -114,8 +119,8 @@ function alight(o: Person) {
 }
 /** Something has knocked them off, dead or alive: out over the nearer rail, clear of its flank. */
 export function unseat(us: Units, o: Person) {
-  const u = us.find(o.mem.ride as string); alight(o); if (!u) return;
-  const side = Math.sign((o.x - u.x) * Math.cos(u.yaw) - (o.z - u.z) * Math.sin(u.yaw)) || (o.seed % 2 ? 1 : -1), k = 2.6;
+  const u = us.find((o.mem.board ?? o.mem.ride) as string), away = Number(o.mem.away ?? 0); alight(o); o.mem.away = null; if (o.mem.board) leaves(us, o, u, 'thrown'); if (!u) return; if (away) o.mem.falls = us.feet(o); // struck off by a boarder, who does not let them down gently
+  const side = away || Math.sign((o.x - u.x) * Math.cos(u.yaw) - (o.z - u.z) * Math.sin(u.yaw)) || (o.seed % 2 ? 1 : -1), k = 2.6;
   // head over heels outward, but not rolling half across the yard
   o.b.rb.setAngularDamping(1.6); o.b.rb.setAngvel({ x: -Math.sin(u.yaw) * side * 3.6, y: 0, z: -Math.cos(u.yaw) * side * 3.6 }, true);
   o.b.rb.setLinvel({ x: Math.cos(u.yaw) * side * k + u.vx, y: 1.6, z: -Math.sin(u.yaw) * side * k + u.vz }, true);
@@ -126,7 +131,8 @@ export function ride(us: Units, o: Person) {
   if (!u || u.b.gone) { if (o.state === 'retreat') S.later(() => S.remove(o.b)); else alight(o); return; }
   if (o.mem.off) { o.pose = ANIM.climb; o.poseT = Math.min(.99, (t - Number(o.mem.off)) / DOWN); return; }
   const a = u.deed, p = a ? (t - a.start) / DEED[a.kind] : 0;
-  if (u.state === 'down' || (a && (a.kind === 'ram' ? p > .3 && p < .85 : a.kind === 'toss' ? p > .3 && p < .8 : a.kind === 'bellow' && p < .6))) { o.pose = ANIM.cower; o.poseT = .5; return us.note(o, 'shoot', 'Holding on'); }
+  if (u.state === 'down' || (a && (a.kind === 'ram' ? p > .3 && p < .85 : a.kind === 'toss' ? p > .3 && p < .8 : a.kind === 'bellow' && p < .6)) || boarder(us, u) && bucks(us, u) >= 0) { o.pose = ANIM.cower; o.poseT = .5; return us.note(o, 'shoot', 'Holding on'); }
+  if (defends(us, o, u)) return;
   const f = o.state === 'retreat' ? undefined : sight(us, o), aim = f ? Math.atan2(f.x - o.x, f.z - o.z) : u.yaw;
   o.yaw += wrap(aim - o.yaw) * .12;
   if (!f) { if (o.state !== 'retreat') us.note(o, 'seek', 'Riding on the Dornak'); return; }
@@ -231,6 +237,12 @@ function trample(us: Units, u: Person) {
   // those who march with it are the braver for it, as they are near a captain
   if (t % 30 === 0 && u.state !== 'retreat') for (const o of us.list) if (o !== u && o.side === u.side && !o.b.gone && Math.hypot(o.x - u.x, o.z - u.z) < 5) o.mem.led = t;
 }
+/** What it has to hit to be rid of a piece: the piece itself, or, where that is over its head, whatever stands nearest beneath. */
+function foot(S: Units['sim'], b: Body, feet: number, way: V3[]): Body {
+  const low = (o: Body, p: V3) => { const q = nearest(S, o, p); return q[1] - feet < 2.6 ? Math.hypot(q[0] - p[0], q[2] - p[2]) : Infinity; };
+  if (!way.length || way.some(p => low(b, p) < Infinity)) return b;
+  let best = b, far = 3; for (const o of S.bodies) if (breakable(o)) for (const p of way) { const d = low(o, p); if (d < far) { far = d; best = o; } } return best;
+}
 /** Goes for whatever keeps it from a place, along the way a wrecker would choose. False when there is nothing it could break. */
 function press(us: Units, u: Person, x: number, z: number, r: number, gentle = false): boolean {
   const S = us.sim, t = S.tick, n = S.nav, m = u.mem, feet = us.feet(u), from: V3 = [u.x, feet + 1.1, u.z];
@@ -247,7 +259,8 @@ function press(us: Units, u: Person, x: number, z: number, r: number, gentle = f
   const begun = (b: Body) => { if (m.lx === undefined) return false; const p = b.rb.translation(); return Math.hypot(p.x - Number(m.lx), p.z - Number(m.lz)) < 1.7; };
   const memo = new Map<string, number>(), through = (id: string) => { let k = memo.get(id); if (k === undefined) { const b = S.body(id); memo.set(id, k = !b || !breakable(b) || (gentle && !b.shifted) ? Infinity : b.kind === 'engine' ? 8 : (2 + chopTime(b) * (b.kind === 'stone' || b.kind === 'wedge' ? 2 : 1)) * (begun(b) ? .25 : 1)); } return k; };
   // timber still settling and arrows on their way are little to it
-  const opt = { through, fear: .2 }, w = n.path(u.x, u.z, x, z, r, u.size, u.seed, opt), b = w.ok && w.breach.length ? S.body(w.breach[0]) : undefined; if (!b) return false;
+  const opt = { through, fear: .2 }, w = n.path(u.x, u.z, x, z, r, u.size, u.seed, opt), first = w.ok && w.breach.length ? S.body(w.breach[0]) : undefined; if (!first) return false;
+  const b = foot(S, first, feet, w.cells.filter(c => n.blocked[u.size][c]).slice(0, 12).map(c => [n.x(c), feet + 1.1, n.z(c)] as V3));
   const near = reach(b) ?? (m.piece === b.id && u.goal && us.arrived(u, .1) ? reach(b, REACH + .5) : null); if (near) { go(b, near); return true; }
   // it needs its own length to strike, so it stops well short
   let i = w.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > feet + .6) - 1; while (i > 0) { const c = nearest(S, b, [n.x(w.cells[i]), feet + 1.1, n.z(w.cells[i])]); if (Math.hypot(c[0] - n.x(w.cells[i]), c[2] - n.z(w.cells[i])) > REACH - .45) break; i--; }
@@ -304,6 +317,7 @@ export function dornakBrain(us: Units, u: Person) {
     // over the pain it goes on with what it was doing. Someone who hesitates finds no way
     else if (u.state === 'hesitate') { if (m.job === 'breach') us.note(u, 'breach', `Making for ${label(m.piece as string)}`); else us.note(u, 'wait', 'Carrying bowmen to the bell'); }
   }
+  const on = wantsOff(us, u); if (on) { begin(us, u, 'stomp'); us.sim.emit('bellow', u.id, `${label(u.id)} reared up to shake off ${label(on.id)}`, us.at(u), { other: on.id }); if (!out) us.note(u, 'fight', `Rearing up to shake off ${us.name(on)}`); return; }
   if (out) return leave(us, u);
   u.pose = 0; u.poseT = 0; if ((t + u.i) % 6) return;
   if (u.side === 'home') {

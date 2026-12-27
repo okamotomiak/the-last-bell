@@ -6,7 +6,7 @@ import { ACT } from '../../sim/golem.ts';
 import { Mounts } from './mounts.ts';
 import { hung as dangling } from './wings.ts';
 import { leaves, pikeOf, takesPike } from './pikework.ts';
-import { standsBack, takesPost } from './sapwork.ts';
+import { makesRoom, standsBack, takesPost } from './sapwork.ts';
 import { HoleArt, standsIn } from './holes.ts';
 import { lays } from './aslide.ts';
 import { drawnAt, fits, follows, laidAt, type Hands, takesWork, workOf } from './crewWork.ts';
@@ -45,6 +45,7 @@ import { ANIM, QQ, SAMPLE } from '../../sim/tune.ts';
 import { ZUP, hash, qmul, rot } from '../../sim/math.ts';
 import { bodySpikes, spikeSpots } from '../../sim/spikes.ts';
 import { sole } from './contact.ts';
+import { HEWS, hewsAt, stoopOf } from './lowcut.ts';
 import { TearArt } from './tearArt.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
 import { blowWay, capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, tieKey, type Index, type Recording } from '../recording.ts';
@@ -565,7 +566,7 @@ export class Painter {
     }
     if (s.flag) this.buildings.flag(s.flag);
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
-    this.mounts.settle(s.rec, this.backs); this.backs.clear();
+    this.mounts.settle(s.rec, this.backs, (on, at, turn, w) => this.dornaks.bears(on, at, turn, w)); this.backs.clear();
     this.timber.end(); this.tears.end();
     column?.draw(this.people);
     for (const b of this.list) b.end(); this.wargs.end();
@@ -1035,9 +1036,12 @@ export class Painter {
     const B = this.b; if (pen.ghost || pen.sel) B.moatPlan.put(at); if (filled <= 0) return;
     if (filled >= 1) B.causeway.put(at);
     if (this.s.rec && !this.idx?.slot.has('fascine-1') && this.s.rec.events.some(e => e.type === 'splash')) return; // the dead filled it, and they are drawn already
-    for (let i = 0, n = Math.round(Math.min(1, filled) * HEAP); i < n; i++) {
+    // Leave out the layers buried under two complete courses of brushwood.
+    const n = Math.round(Math.min(1, filled) * HEAP);
+    for (let i = Math.max(0, Math.floor(n / 5) - 2) * 5; i < n; i++) {
       const layer = Math.floor(i / 5), across = layer % 2 === 0, off = ((i % 5) - 2) * 0.38 + (hash(i, 3) - 0.5) * 0.1, y = -1.28 + layer * 0.27, slip = (hash(i, 5) - 0.5) * 0.14, long = 1.62 + hash(i, 6) * 0.22;
-      q2.setFromEuler(TILT.set((hash(i, 7) - 0.5) * 0.1 + Math.PI / 2, 0, (across ? Math.PI / 2 : 0) + (hash(i, 8) - 0.5) * 0.16)); V.set(across ? slip : off, y, across ? off : slip);
+      q2.setFromEuler(TILT.set(Math.PI / 2 + (hash(i, 7) - .5) * .13, hash(i, 9) * Math.PI * 2, (across ? Math.PI / 2 : 0) + (hash(i, 8) - .5) * .24, 'XZY'));
+      V.set(across ? slip : off, y, across ? off : slip);
       B.fascine.put(M3.multiplyMatrices(at, M2.compose(V, q2, S.set(0.19, long, 0.19))));
     }
     if (filled >= 1) B.tread.put(at);
@@ -1357,6 +1361,7 @@ export class Painter {
       const over = bowled(own, s.tick); if (over) { V.x -= Math.sin(a) * Math.sin(over) * .5; V.z -= Math.cos(a) * Math.sin(over) * .5; V.y += tall / 2 * (1 - Math.cos(over)); Q.premultiply(q2.setFromAxisAngle(U.set(Math.cos(a), 0, -Math.sin(a)), over)); }
       if (slumps(own)) { floor = Math.min(floor, own.at[1]); flungLow(own, s.tick, V, Q, tall / 2, a); } const spin = slumps(own) ? 0 : spun(own, s.tick); if (spin) Q.multiply(q2.setFromAxisAngle(U.set(0, 1, 0), spin)); }
     else if (b.type === 'sapper' && s.rec && b.slot >= 0) { const p = standsBack(s.rec, b, s.tick, down ? elapsed * HZ : 0); V.x += p.x; V.z += p.z; const in_ = standsIn(s.rec, a[0], a[1], a[2], s.tick, down ? .3 : b.dims[0] + b.dims[1]); V.y -= in_; if (down) floor -= in_; }
+    else if (HEWS[b.type!] && s.rec && b.slot >= 0) { const p = makesRoom(s.rec, b, s.tick, down ? elapsed * HZ : 0, HEWS[b.type!]!, t => hewsAt(s.rec!, this.idx, b, t)); V.x += p.x; V.z += p.z; }
     if (down && !low && hulk(b.type) && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
     this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;
@@ -1372,6 +1377,7 @@ export class Painter {
     if (this.lain(foot, flop, tall, w)) at.compose(V, Q, S.set(1, 1, 1));
     takesClub(b.type === 'siegeGiant' && !down ? s.rec : null, this.idx, b, s.tick);
     if (b.type === 'sapper' && code === ANIM.strike) takesPost(s.rec, b, s.tick);
+    doing.low = code === ANIM.strike && !down && !hulk(b.type) && b.slot >= 0 ? stoopOf(this.idx, b, s.tick, a[1] - tall / 2, tall / 1.74) : 0;
     this.people.aloft = !!hung; if (hung) this.people.slack = dangling.free; /* or his boots would look for ground in the air, and hold on to it */ this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, spear: b.type === 'griffinKnight' ? spearOf(s.rec, b, s.tick, seat.at, code === ANIM.strike ? a[8] - code : 1) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush, veer: seat.veer, air: seat.air, beat: seat.beat };
     if (b.type === 'stealthGrappler') this.people.knives = takesKnife(s.rec, this.idx, b.id, b.slot, s.tick, a); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);
     this.people.look = lookOf(b.nameId ?? rootId(b.id), b.type ?? 'footman', this.s.blueprint.seed);

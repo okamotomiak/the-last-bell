@@ -49,6 +49,7 @@ export class DemolitionRig extends VanguardRig {
     const down = r && indexOf(r).down.get(r.bodies[slot].id); this.fell = down !== undefined && down !== null && down <= tick ? (tick - down) / HZ : 0; if (r && (indexOf(r).blown.get(r.bodies[slot].id) ?? Infinity) <= tick) this.load.laden = false;
   }
   protected override add(name: Name, u: number, w: number) {
+    if (name === 'Latch') return super.add(this.uses ? 'Haul_Launch' : 'Launch' /* over the edge of a wall */, u, w);
     const { by } = this.takes, full = this.uses ? LADEN[name] : undefined, bare = OWN[name] ?? name; if (!full || OWN[name]) return super.add(bare, u, w);
     super.add(full, u, w * by); super.add(bare, u, w * (1 - by));
   }

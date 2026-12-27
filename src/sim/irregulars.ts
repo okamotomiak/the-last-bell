@@ -10,11 +10,11 @@ import { breakable } from './golem.ts';
 import { chopTime, nearest } from './raiders.ts';
 import { fallHurts } from './zombear.ts';
 import { mow } from './fantasy.ts';
-import { armed, bears, CLUBS, crowd, grabs, letGo, pole, seek, shows, SMASH, SWEEPS } from './clubs.ts';
+import { armed, bears, clubImpact, CLUBS, crowd, grabs, letGo, pole, seek, shows, SMASH, SWEEPS } from './clubs.ts';
 import { able, type Person, type Units } from './units.ts';
 import { vanguard } from './vanguard.ts';
 import { demolition, demolitionBefore } from './demolition.ts';
-import { chargesBefore } from './fuse.ts';
+import { chargesBefore, crack } from './fuse.ts';
 import { CELL, HEADROOM, STEP } from './nav.ts';
 
 /** What the recording shows them doing. The codes are free ones that mean something else on other people. */
@@ -23,7 +23,7 @@ export const DOES = { crawl: ANIM.wall, cast: ANIM.roof, rope: ANIM.work, knife:
 export const TAKES = { cast: 84, knife: 66, alight: 48, fuse: 60, lift: 130, hurl: 76, ring: 170, cut: 50 } as const;
 /** The goblin throws itself at them for the last half second of its fuse. */
 export const LEAPS = 30;
-const HIT = .55, KNIVES = 3, BLAST = 2.7, /** how far a keg reaches what is built, its push on a square metre of face right beside it, and the wear it leaves */ BREACH = 3, PUSH = 17000, /** the fastest it throws anything, m/s */ FLING = 13, KEG = { stone: .42, wood: .85, gate: 1.7 }, SPOT = 1.05, CLIMB = 1.05;
+const HIT = .55, KNIVES = 3, BLAST = 2.7, /** how far a keg reaches what is built, its push on a square metre of face right beside it, and the wear it leaves */ BREACH = 3, PUSH = 17000, /** the fastest it throws anything, m/s */ FLING = 13, KEG = { stone: .42, wood: .85, gate: 1.7 }, /** what it brings to a ready-made castle's own masonry, where a dwarf's barrel brings 2000 */ MASONRY = 800, SPOT = 1.05, CLIMB = 1.05;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 const step = (us: Units, u: Person, s: string) => { u.mem.step = s; u.mem.from = us.sim.tick; };
@@ -266,7 +266,7 @@ export function rush(us: Units, u: Person): boolean {
     if (k < TAKES.fuse) return true;
     m.blown = 1; m.step = null; const p: V3 = [u.x, us.feet(u) + .6, u.z]; S.emit('blast', u.id, `${label(u.id)} blew up`, p, { power: 1 });
     for (const o of [...us.list]) { if (o === u || o.b.gone || o.state === 'down' || o.mem.hidden) continue; const d = Math.hypot(o.x - p[0], (o.y - p[1]) * .7, o.z - p[2]); if (d > BLAST || !S.shots.sees(p, [o.x, o.y, o.z])) continue; const n = 1 - d / BLAST; if (o.type !== 'powderGoblin' || o.side !== u.side) us.hurt(o, n > .45 ? 2 : 1, u.id, 'Caught in the blast', 'blow', undefined, [o.x - p[0], 0, o.z - p[2]]); if (o.hp > 0) { us.push(o, [o.x - p[0], 0, o.z - p[2]], 2 + 2.6 * n, u.id); if (n > .3) us.topple(o, 'Blown off their feet', u.id); } }
-    burst(S, p, u.id);
+    burst(S, p, u.id); crack(S, p, u.id, MASONRY, BREACH);
     us.hurt(u, 99, u.id, 'Blown up by its own keg', 'burn'); return true;
   }
   const reach = u.side === 'home' ? 9 : 40, crowd = (o: Person) => us.list.filter(k => k.side !== u.side && able(k) && !k.mem.ride && far(k, o) < 2).length;
@@ -357,13 +357,28 @@ export function quarry(us: Units, u: Person): boolean {
 function sweeps(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem, on = m.swung === t - 1 && (t - Number(m.swing)) % Number(m.every) !== 0; if (!on) m.mows = armed(u) ? crowd(us, u) : null;
   if (m.mows == null || !armed(u)) return false; const yaw = Number(m.mows); busy(u); us.root(u); u.face = [u.x + Math.sin(yaw), u.y, u.z + Math.cos(yaw)]; us.note(u, 'fight', 'Sweeping its club round');
-  const f = on ? null : us.foe(u, SWEEPS); us.swing(u, SMASH, CLUBS.smash, () => mow(us, u, yaw, SWEEPS, false, 'Flung back by a siege giant')); if (m.swung === t) u.pose = CLUBS.sweep;
+  const f = on ? null : us.foe(u, SWEEPS);
+  us.swing(u, SMASH, CLUBS.smash, () => {
+    const mass = mow(us, u, yaw, SWEEPS, false, 'Flung back by a siege giant');
+    if (mass) clubImpact(us, u, 'sweep', mass, [u.x + Math.sin(yaw) * SWEEPS, us.feet(u) + 1.4, u.z + Math.cos(yaw) * SWEEPS]);
+  });
+  if (m.swung === t) u.pose = CLUBS.sweep;
   if (f && m.swung === t) S.exchange({ tick: t, from: u.b.slot, to: f.b.slot, result: 'windup', bash: false, pos: us.at(f) }); return true;
 }
 /** Bare hands and feet, or the club, for whoever comes too near. */
 function stamp(us: Units, u: Person): boolean {
   if (sweeps(us, u)) return true; const club = armed(u), arm = club ? 2.6 : 2.1, f = us.foe(u, arm, o => o.state !== 'retreat' && !o.mem.ride); if (!f) return false; if (u.mem.stone) unhand(us, u); busy(u); us.root(u); u.face = us.at(f); us.note(u, 'fight', `${club ? 'Swinging its club' : 'Swatting'} at ${us.name(f)}`);
-  us.swing(u, 104, club ? CLUBS.smash : ANIM.strike, () => { for (const o of us.list) if (o.side !== u.side && able(o) && !o.mem.ride && far(o, u) < arm + .2 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < (club ? .6 : .8)) { us.hurt(o, 2, u.id, club ? 'Clubbed by a siege giant' : 'Swatted by a siege giant', 'blow', undefined, [o.x - u.x, 0, o.z - u.z], false, 500); if (o.hp > 0) { us.push(o, [o.x - u.x, 0, o.z - u.z], club ? 4.6 : 3.8, u.id); if (club) us.topple(o, 'Knocked flat by a club', u.id); } } }, f); return true;
+  us.swing(u, SMASH, club ? CLUBS.smash : ANIM.strike, () => {
+    let mass = 0;
+    for (const o of us.list) {
+      if (o.side === u.side || !able(o) || o.mem.ride || far(o, u) >= arm + .2 || Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) >= (club ? .6 : .8)) continue;
+      mass += o.mass;
+      us.hurt(o, 2, u.id, club ? 'Clubbed by a siege giant' : 'Swatted by a siege giant', 'blow', undefined, [o.x - u.x, 0, o.z - u.z], false, 500);
+      if (o.hp > 0) { us.push(o, [o.x - u.x, 0, o.z - u.z], club ? 4.6 : 3.8, u.id); if (club) us.topple(o, 'Knocked flat by a club', u.id); }
+    }
+    if (club && mass) clubImpact(us, u, 'smash', mass, us.at(f));
+  }, f);
+  return true;
 }
 /** The nearest standing wall between it and the bell that it can get the height for, or a knot of people. */
 function target(us: Units, u: Person): V3 | null {

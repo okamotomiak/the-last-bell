@@ -19,7 +19,7 @@ export type Move = { code: number; p: number; since: number; turn: number; /** t
 export type Does = { now: Move; was: Move; mix: number; /** and what he was at before that, and how much of `was` had come through by now if he had stayed at it */ old: Move; held: number; hurt: number; proud: number };
 const move = (): Move => ({ code: 0, p: 0, since: 9, turn: 0, began: -1 }), none = (): Does => ({ now: move(), was: move(), mix: 1, old: move(), held: 1, hurt: 9, proud: 9 });
 /** Seconds one move takes to become the next. */
-const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06, [REEL.slide]: .06, [REEL.latch]: .16, [REEL.cling]: .03 };
+const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06, [REEL.slide]: .06, [REEL.latch]: .16, [REEL.cling]: .03, [REEL.rail]: .1, [REEL.brace]: .14 };
 const BIG = /^(troll|siegeGiant|golem|dornak)/;
 
 /** Reads it off the last seconds of the recording. */
@@ -55,7 +55,7 @@ export function afoot(r: Recording, slot: number, tick: number) {
 }
 
 export class VanguardRig extends Clips {
-  readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** whom he fights on foot, and how much of a fight it is */ duel?: Duel; fights = 0; /** how much of that one is a beast or a giant */ readonly big: Big = { by: 0, up: 0, opens: 0 }; /** how a blow of his ends that began at a tick, and where */ ends?: (began: number, hands: Blow['hands'], which: number) => Pick<Blow, 'ends' | 'cleave' | 'aim'>; /** he has one axe */ protected single = false; /** the way he is drawn */ face = 0; /** how he goes down, if he does */ fall: Fall = { way: 'Death', lasts: 1.5, turn: 0, from: 0 }; /** how much of a knock has had time to throw him */ caught = 1; /** the blows he still feels, and how firmly he is on his own feet */ protected felt: Felt[] = []; protected firm = 0;
+  readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** he is on a beast that carries him along, so that its pace is not his */ borne = false; /** whom he fights on foot, and how much of a fight it is */ duel?: Duel; fights = 0; /** how much of that one is a beast or a giant */ readonly big: Big = { by: 0, up: 0, opens: 0 }; /** how a blow of his ends that began at a tick, and where */ ends?: (began: number, hands: Blow['hands'], which: number) => Pick<Blow, 'ends' | 'cleave' | 'aim'>; /** he has one axe */ protected single = false; /** the way he is drawn */ face = 0; /** how he goes down, if he does */ fall: Fall = { way: 'Death', lasts: 1.5, turn: 0, from: 0 }; /** how much of a knock has had time to throw him */ caught = 1; /** the blows he still feels, and how firmly he is on his own feet */ protected felt: Felt[] = []; protected firm = 0;
   /** The falls his own clips do not have, made on his own sculpt. */
   learns(g: T.BufferGeometry) { Object.assign(this.clips, falls(Object.keys(this.id), this.parents, this.rest, g)); }
   sees(r: Recording | null | undefined, slot: number, tick: number) { if (r) doing(r, slot, tick, this.does); else Object.assign(this.does, none()); this.felt = r ? feels(r, slot, tick) : []; this.firm = r && this.felt.length ? planted(r, slot, tick) : 0; }
@@ -70,6 +70,8 @@ export class VanguardRig extends Clips {
       case REEL.fly: { const up = 1 - seg(s, .22, .5); this.add('Launch', s / .4, w * up); this.add('Swing', s / 1.2, w * (1 - up)); return true; }
       case REEL.latch: this.add('Latch', m.p, w); return true;
       case REEL.cling: this.add('Hack', m.p, w); return true;
+      case REEL.rail: this.add('Board', m.p, w); return true;
+      case REEL.brace: this.add('Brace', s / 1.5, w); return true;
       case REEL.smash: this.add('Smash', m.p, w); return true;
       case REEL.flip: this.add('Flip', m.p, w); return true;
       case REEL.alight: case REEL.slide: this.add('Land', m.p, w); return true;
@@ -83,7 +85,7 @@ export class VanguardRig extends Clips {
     this.clear(); const { does } = this, down = this.sinks(s.dead), lies = down > 0 ? min(1, down * 3) : 0; let rest = 1 - lies;
     if (lies) this.add(this.clips[this.fall.way] ? this.fall.way : 'Death', down, lies);
     const comes = rest * does.mix, goesOn = (rest - comes) * does.held, lasts = rest - comes - goesOn; if (this.act(does.now, comes)) rest -= comes; if (goesOn > 0 && this.act(does.was, goesOn)) rest -= goesOn; if (lasts > 0 && this.act(does.old, lasts)) rest -= lasts;
-    const speed = Math.abs(s.v), falls = rest * seg(-s.climb, 2.6, 5); rest -= falls; this.add('Fall', time / 1.2 + seed, falls);
+    const speed = this.borne ? 0 : Math.abs(s.v), falls = this.borne ? 0 : rest * seg(-s.climb, 2.6, 5); rest -= falls; this.add('Fall', time / 1.2 + seed, falls);
     const slow = 1 - seg(speed, 1, 2); let hit = 0; for (const f of this.felt) { const w = (rest - hit) * reeled(f, this.face) * slow * this.firm; this.add('Hit', f.age / .6, w); hit += w; } rest -= hit;
     const proud = rest * seg(does.proud, 1.3, 1.5) * (1 - seg(does.proud, 2.6, 2.9)) * (1 - seg(speed, .3, .8)); rest -= proud; this.add('Cheer', (does.proud - 1.3) / 1.4, proud);
     const goes = seg(speed, .12, .6), runs = seg(speed, 1.7, 2.7); this.add('Idle', time / 3.6 + seed, rest * (1 - goes)); this.add('Walk', s.gait, rest * goes * (1 - runs)); this.add('Run', s.gait, rest * goes * runs);

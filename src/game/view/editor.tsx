@@ -17,7 +17,8 @@ import { play } from '../sound.ts';
 import { open4work, order, player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import { useStress } from '../ui/Ropes.tsx';
-import { blowUp, canMove, choose, hallOf, kegs, march, soldiers, squadOf, toggleOne } from '../squad.ts';
+import { blowUp, canMove, choose, hallOf, march, placeKeg, soldiers, squadOf, strikeAt, toggleOne } from '../squad.ts';
+import { POINTER, type Sign } from './cursors.ts';
 import { riderOf } from './unhorsed.ts';
 import * as pick from './pick.ts';
 import { rayBox, rayFrom } from './pick.ts';
@@ -116,28 +117,44 @@ export function Pointer({ s }: { s: Scenario }) {
     // ---- giving orders to soldiers while a siege runs ----
     let again1 = { id: '', at: 0 }, box: HTMLElement | null = null;
     const inside = (a: { x: number; y: number }, b: { x: number; y: number }) => { const r = G().rec!, fi = frameAt(r, player.cursor), [x0, x1, y0, y1] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)]; return soldiers(r).filter(u => { const p = placeAt(r, u.slot, fi); if (!p) return false; const [x, y] = project(...p); return x >= x0 && x <= x1 && y >= y0 && y <= y1 && P.z < 1; }); };
-    /** A press on a soldier selects, the next one on the ground or on a wall sends. Anything else is looked at. */
+    /** The raider or engine a press is on, or right beside. */
+    const enemy = (e: PointerEvent, r: Recording) => { const h = hitBody(rayFrom(e, el, camera), r, player.cursor); if (h && ['unit', 'engine'].includes(h.kind)) { const b = r.bodies.find(b => b?.id === h.id); return b?.side === 'raid' ? h.id : null; } return foe(e, r, 'raid', e.pointerType === 'touch' ? 40 : 14); };
+    /** Order the selected soldiers to what a press is on: at a raider or an engine, or else to the ground, wall or deck there. With Shift once they are done with what they are at. */
+    const send = (e: PointerEvent, at?: V3 | null, fight?: true) => { const g = G(), id = squadOf(g).length ? enemy(e, g.rec!) : null, then = e.shiftKey || undefined; if (id ? strikeAt(id, then) : (at ??= footOf(e)) && (march(at, undefined, fight, then), true)) play('knock', .25); };
+    /** The barrel is for whichever raider or engine is pressed, or else for that very spot. */
+    const putKeg = (e: PointerEvent, r: Recording, h: ReturnType<typeof hitBody>) => { const foes = h && ['unit', 'engine'].includes(h.kind) && r.bodies.find(b => b?.id === h.id)?.side === 'raid', at = foes ? null : footOf(e), then = e.shiftKey || undefined; if (foes ? blowUp(h.id, undefined, then) : at && placeKeg(at, then)) play('knock', 0.25); G().set({ placing: false }); };
+    /** A press on a soldier selects them and anything else is looked at. Only a finger or a pen, which have no other button, also gives orders with it. */
     const pick = (e: PointerEvent) => {
-      const g = G(), r = g.rec; if (!r) return; const ray = rayFrom(e, el, camera), h = hitBody(ray, r, player.cursor); if (g.aiming) return g.set({ sel: foe(e, r) || (h?.id ?? null) }); if (!canMove(g)) return g.set({ sel: h?.id ?? null });
+      const g = G(), r = g.rec; if (!r) return; const ray = rayFrom(e, el, camera), h = hitBody(ray, r, player.cursor); if (g.aiming) return g.set({ sel: foe(e, r) || (h?.id ?? null) }); if (g.placing) return putKeg(e, r, h); if (g.charging) { send(e, null, true); if (!e.shiftKey) g.set({ charging: false }); return; } if (!canMove(g)) return g.set({ sel: h?.id ?? null });
       const under = h ? r.bodies.find(b => b?.id === h.id) : undefined, up = under && under.type === 'griffin' ? riderOf(r, under.slot)?.id : h?.id, on = up && soldiers(r).find(b => b.id === up)?.id, /* whoever presses the griffin means its rider */ id = on ?? (e.pointerType === 'touch' && h?.kind !== 'building' ? foe(e, r, 'home', 24) : null), now = performance.now(), mine = id && soldiers(r).find(b => b.id === id);
       if (mine) { const twice = again1.id === id && now - again1.at < 400, f = el.getBoundingClientRect(); again1 = { id, at: now }; if (twice) choose([id, ...inside({ x: f.left, y: f.top }, { x: f.right, y: f.bottom }).filter(b => b.type === mine.type && b.id !== id).map(b => b.id)]); else if (e.shiftKey) toggleOne(id); else choose([id]); return; }
-      if (!e.shiftKey && kegs(g).length) { const to = h && under?.side === 'raid' && ['unit', 'engine'].includes(h.kind) ? h.id : foe(e, r, 'raid', e.pointerType === 'touch' ? 40 : 22); if (to && blowUp(to)) { play('knock', 0.25); return; } }
-      if (e.shiftKey) return; if ((squadOf(g).length || hallOf(g)) && (!h || !['unit', 'engine', 'building', 'bell'].includes(h.kind))) { const on = h && hitBody(ray, r, player.cursor, 'through'), /* sent under a roof, not onto it */ a = on ? null : pickBuild(ray, { ...g.bp, pieces: [], units: [], rubble: [] }, s), p = on?.p ?? (a && ([a.x, a.y, a.z] as [number, number, number])); if (p) { march(p); play('knock', 0.25); return; } }
+      if (e.shiftKey) return; if (e.pointerType !== 'mouse' && (squadOf(g).length || hallOf(g)) && (!h || !['unit', 'engine', 'building', 'bell'].includes(h.kind) || (under?.side === 'raid' && squadOf(g).length))) return send(e);
       g.set({ sel: h?.id ?? null });
     };
     const frameTo = (d: Down | null, e?: PointerEvent) => { if (!d || !e) { box?.remove(); box = null; return; } if (!box) { box = document.createElement('div'); box.className = 'marquee'; document.body.append(box); } Object.assign(box.style, { left: `${Math.min(d.x, e.clientX)}px`, top: `${Math.min(d.y, e.clientY)}px`, width: `${Math.abs(d.x - e.clientX)}px`, height: `${Math.abs(d.y - e.clientY)}px` }); };
 
-    // ---- the other mouse button, with several soldiers selected: a press sends them, a drag lays out their front ----
-    let front: { x: number; y: number; at: V3; id: number } | null = null;
+    // ---- the right mouse button, with soldiers selected: a click sends them, and with several a drag lays out their front. Otherwise a drag moves the camera ----
+    let front: { x: number; y: number; /** only when a drag is theirs */ at: V3 | null; id: number; moved: boolean; off?: true } | null = null;
+    const RIGHT = (e: PointerEvent) => e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform)); // on a Mac that is a right click
     /** The ground, wall or deck under the mouse. */
     const footOf = (e: { clientX: number; clientY: number }): V3 | null => { const g = G(), ray = rayFrom(e, el, camera), h = g.rec && hitBody(ray, g.rec, player.cursor, 'through'); if (h && !['unit', 'engine', 'building', 'bell'].includes(h.kind)) return h.p; const a = pickBuild(ray, { ...g.bp, pieces: [], units: [], rubble: [] }, s); return a && [a.x, a.y, a.z]; };
-    const frontDown = (e: PointerEvent) => { const g = G(); if (e.pointerType === 'touch' || e.button !== 2 || g.phase !== 'run' || building() || !canMove(g) || squadOf(g).length < 2) return false; const at = footOf(e); if (!at) return false; front = { x: e.clientX, y: e.clientY, at, id: e.pointerId }; live.busy = true; el.setPointerCapture(e.pointerId); return true; };
+    const frontDown = (e: PointerEvent) => { const g = G(); if (e.pointerType === 'touch' || !RIGHT(e) || g.phase !== 'run' || building()) return false; const now = { x: e.clientX, y: e.clientY, at: null, id: e.pointerId, moved: false }; if (g.aiming || g.charging) { g.set({ aiming: false, charging: false }); front = { ...now, off: true }; return true; }
+      const n = canMove(g) ? squadOf(g).length : 0; if (!n && !(canMove(g) && hallOf(g))) return false; const at = n > 1 ? footOf(e) : null; front = { ...now, at }; if (at) { live.busy = true; el.setPointerCapture(e.pointerId); } return true; };
     const frontMove = (e: PointerEvent) => {
-      if (!front || e.pointerId !== front.id) return false; if (!live.drill && Math.hypot(e.clientX - front.x, e.clientY - front.y) < 14) return true; const ids = squadOf(G()), to = rayFrom(e, el, camera).intersectPlane(F.set(P.set(0, 1, 0), -front.at[1]), new THREE.Vector3());
+      if (!front || e.pointerId !== front.id) return false; if (Math.hypot(e.clientX - front.x, e.clientY - front.y) > 6) front.moved = true; if (!front.at) return true; if (!live.drill && Math.hypot(e.clientX - front.x, e.clientY - front.y) < 14) return true; const ids = squadOf(G()), to = rayFrom(e, el, camera).intersectPlane(F.set(P.set(0, 1, 0), -front.at[1]), new THREE.Vector3());
       if (to && ids.length > 1 && Math.hypot(to.x - front.at[0], to.z - front.at[2]) > .4) live.drill = dragged(ids, front.at, [to.x, front.at[1], to.z]); return true;
     };
-    const frontUp = (e: PointerEvent) => { if (!front || e.pointerId !== front.id) return false; const d = live.drill, at = front.at; frontOff(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); if (squadOf(G()).length) { if (d) march(d.at, d); else march(at); play('knock', 0.25); } return true; };
-    const frontOff = () => { if (!front) return; front = null; live.drill = null; live.busy = false; };
+    const frontUp = (e: PointerEvent) => { if (!front || e.pointerId !== front.id) return false; const d = live.drill, { at, moved, off } = front; frontOff(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); if (off) return true; if (d && squadOf(G()).length) { march(d.at, d, undefined, e.shiftKey || undefined); play('knock', 0.25); } else if (at || !moved) send(e, at); return true; };
+    const frontOff = () => { if (!front) return; if (front.at) live.busy = false; front = null; live.drill = null; };
+    // ---- the pointer shows what a click would do ----
+    let sign: Sign = '', seen = 0, over1: PointerEvent | null = null;
+    const signFor = (e: PointerEvent): Sign => {
+      const g = G(), r = g.rec; if (g.phase !== 'run' || !r || building() || live.eyes) return ''; if (g.aiming || g.placing) return 'aim'; if (g.charging) return 'charge'; if (!canMove(g)) return '';
+      const h = hitBody(rayFrom(e, el, camera), r, player.cursor), b = h && r.bodies.find(b => b?.id === h.id); if (b && b.side !== 'raid' && soldiers(r).some(u => u.id === b.id)) return 'pick'; const n = squadOf(g).length;
+      if (n && enemy(e, r)) return 'attack'; return (n || hallOf(g)) && (!b || !['building', 'bell'].includes(b.kind)) && footOf(e) ? 'go' : '';
+    };
+    const point = (now = false) => { const t = performance.now(); if (!over1 || over1.pointerType !== 'mouse' || G().phase !== 'run' || (!now && t - seen < 90)) return; seen = t; const to = signFor(over1); if (to !== sign) { sign = to; el.style.cursor = POINTER[to] || (G().tool !== 'select' ? 'crosshair' : ''); } };
+    const unpoint = useGame.subscribe((g, p) => { if (g.phase !== p.phase || g.tool !== p.tool) sign = ''; else if (g.sel !== p.sel || g.squad !== p.squad || g.charging !== p.charging || g.aiming !== p.aiming || g.placing !== p.placing) point(true); });
     const noMenu = (e: Event) => { if (G().phase === 'run') e.preventDefault(); };
 
     // ---- fingers: one aims, orbits or taps, two always move the camera ----
@@ -198,7 +215,7 @@ export function Pointer({ s }: { s: Scenario }) {
 
     // ---- mouse and pen ----
     const onDown = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') { touchDown(e); return; } if (e.button !== 0 || !e.isPrimary) return; if (!heldPlan()) wait(false); const g = G(), r = rayFrom(e, el, camera); down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }; if (g.cinema || g.cam === 'movie') { g.set({ cinema: false, cam: g.cam === 'movie' ? 'free' : g.cam, reel: null }); down.current.moved = true; return; } if (!building()) { if (e.shiftKey && canMove(g)) { live.busy = true; el.setPointerCapture(e.pointerId); } return; }
+      if (e.pointerType === 'touch') { touchDown(e); return; } if (e.button !== 0 || !e.isPrimary) return; if (!heldPlan()) wait(false); const g = G(), r = rayFrom(e, el, camera); down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }; if (g.cinema || g.cam === 'movie') { g.set({ cinema: false, cam: g.cam === 'movie' ? 'free' : g.cam, reel: null }); down.current.moved = true; return; } if (!building()) { /* with the mouse a drag is a box, and Alt or the middle button turns the view */ if (canMove(g) && !live.eyes && !g.aiming && !g.charging && !g.placing && (e.shiftKey || (e.pointerType === 'mouse' && !e.altKey && g.cam === 'free'))) { live.busy = true; el.setPointerCapture(e.pointerId); } return; }
       down.current.plan = heldPlan();
       if (down.current.plan) { el.setPointerCapture(e.pointerId); return; }
       const h = isPlacing(g.tool) ? aimed(r) : pickBuild(r, g.bp, s, undefined, 'under'); aim.current = h; over.current = true; live.trigger = triggerAt(e);
@@ -214,14 +231,14 @@ export function Pointer({ s }: { s: Scenario }) {
     const pendingPlan = () => live.pending && !!heldPlan();
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== 'touch' && !down.current && (pendingPlan() || (e.buttons && heldPlan()))) return;
-      if (e.pointerType === 'touch') { touchMove(e); return; } const g = G(), d = down.current; over.current = true; mouse = e; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) d.moved = true; if (!building()) { if (d?.moved && live.busy) frameTo(d, e); return; }
+      if (e.pointerType === 'touch') { touchMove(e); return; } const g = G(), d = down.current; over.current = true; mouse = e; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) d.moved = true; if (!building()) { over1 = e; if (d?.moved && live.busy) frameTo(d, e); else if (!d) point(); return; }
       if (isPlacing(g.tool)) { if (d && !from.current) return; aim.current = aimed(rayFrom(e, el, camera)); refresh(); return; } if (g.tool === 'fasten') { const c = joint(e); live.joint = c ? pairKey(c.a, c.b) : null; el.style.cursor = c ? 'pointer' : ''; return; }
       if (!d) { live.trigger = triggerAt(e); el.style.cursor = live.trigger ? 'grab' : ''; } else if (d.trigger) { if (d.moved) { el.style.cursor = 'grabbing'; slide(e, d); } return; }
       if (d?.id && d.moved) { const [x, y] = d.grab ?? [0, 0]; drag({ clientX: e.clientX + x, clientY: e.clientY + y }, d.id); } else if (d?.moved && live.busy && g.tool === 'select') frameTo(d, e);
     };
     const onUp = (e: PointerEvent) => {
       if (e.pointerType === 'touch') { touchUp(e); return; } const g = G(), d = down.current, f = from.current; down.current = null; from.current = null; live.busy = false; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); if (e.button !== 0 || !d) return;
-      if (!building()) { if (box) { frameTo(null); if (g.rec) choose([...new Set([...squadOf(g), ...inside(d, { x: e.clientX, y: e.clientY }).map(b => b.id)])]); } else if (!d.moved) pick(e); return; }
+      if (!building()) { if (box) { frameTo(null); if (g.rec) choose([...new Set([...(e.shiftKey ? squadOf(g) : []), ...inside(d, { x: e.clientX, y: e.clientY }).map(b => b.id)])]); } else if (!d.moved) pick(e); return; }
       if (d.trigger) el.style.cursor = live.trigger ? 'grab' : '';
       if (live.hide) { drop(); return; }
       if (d.trigger) { release(); return; }
@@ -251,14 +268,14 @@ export function Pointer({ s }: { s: Scenario }) {
       if (!e.shiftKey || !liftable()) return; e.preventDefault(); e.stopImmediatePropagation(); const now = performance.now(), d = e.deltaY || e.deltaX; if (!d) return; if (now - rollAt > 250) rolled = Math.sign(d) * 60; else rolled += d; if (Math.abs(rolled) < 60 || (now - rollAt < 70)) return; rollAt = now; raise(rolled < 0 ? 0.25 : -0.25); rolled = 0;
     };
     el.addEventListener('wheel', wheel, { capture: true, passive: false });
-    const first = (e: PointerEvent) => { if (!groundDown(e, el, camera) && !frontDown(e)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null && live.eyes === null; }; // runs before the controls see the press
+    const first = (e: PointerEvent) => { if (G().placing && e.button === 2) { G().set({ placing: false }); return; } if (!groundDown(e, el, camera) && !frontDown(e)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null && live.eyes === null; }; // runs before the controls see the press
     const moved = (e: PointerEvent) => {
-      if (!groundMove(e, el, camera) && !frontMove(e)) onMove(e);
+      live.keg = G().placing && e.pointerType !== 'touch' ? footOf(e) : null; if (!groundMove(e, el, camera) && !frontMove(e)) onMove(e);
       // Keep a slightly shaky click from nudging the camera before placement.
       if (down.current?.plan && !down.current.moved) e.stopPropagation();
     }, lifted = (e: PointerEvent) => { if (!groundUp(e, el) && !frontUp(e)) onUp(e); };
     el.addEventListener('pointerdown', first, true); el.addEventListener('pointermove', moved); el.addEventListener('pointerup', lifted); el.addEventListener('pointercancel', stop); el.addEventListener('pointerleave', leave); el.addEventListener('contextmenu', noMenu);
-    return () => { el.removeEventListener('wheel', wheel, true); el.removeEventListener('pointerdown', first, true); el.removeEventListener('pointermove', moved); el.removeEventListener('pointerup', lifted); el.removeEventListener('pointercancel', stop); el.removeEventListener('pointerleave', leave); el.removeEventListener('contextmenu', noMenu); frontOff(); act = null; aim.current = null; live.ghosts = []; live.hide = null; live.busy = false; live.joint = null; wait(false); };
+    return () => { el.removeEventListener('wheel', wheel, true); el.removeEventListener('pointerdown', first, true); el.removeEventListener('pointermove', moved); el.removeEventListener('pointerup', lifted); el.removeEventListener('pointercancel', stop); el.removeEventListener('pointerleave', leave); el.removeEventListener('contextmenu', noMenu); frontOff(); unpoint(); act = null; aim.current = null; live.ghosts = []; live.hide = null; live.busy = false; live.joint = null; wait(false); };
   }, [camera, gl, s]);
   useEffect(() => { gl.domElement.style.cursor = phase !== 'review' && tool !== 'select' && tool !== 'fasten' ? 'crosshair' : ''; live.joint = null; again.current(); }, [tool, yaw, roll, lift, snap, fastening, wall, bp, phase, gl]);
   return null;
