@@ -6,8 +6,9 @@ import { HZ } from './tune.ts';
 import { clamp, qo, rot, wrap, yawQ } from './math.ts';
 import { heart, vast } from './golem.ts';
 import { charges, explode, HALF, letGo, POWDER } from './fuse.ts';
-import { haul, launch, loose, skid, skids, speed, tied } from './flight.ts';
+import { grip, haul, launch, loose, skid, skids, speed, tied } from './flight.ts';
 import { land, unseen } from './irregulars.ts';
+import { travels } from './travel.ts';
 import { nearest } from './raiders.ts';
 import { BOILER, CABLE, face, HIT, isHuge, middle, REEL, REELS, swatted, thrown, vanguard } from './vanguard.ts';
 import type { Engine } from './engines.ts';
@@ -122,6 +123,7 @@ function seek(us: Units, u: Person): boolean {
   if ((t + u.i) % 6 === 0 && t >= Number(m.steam ?? 0) && d < LEAP.reach + f.r) { const rest = place(us, f, here); if (d > CABLE.near + f.r && skids(us, u, here, beside(rest, here), hooked(us, f, rest), LEAP.laden)) { if (u.engine) us.quit(u); us.go(u, null); begin(us, u, 'sling'); m.seen = t; u.face = rest; us.note(u, 'fight', `Taking aim at ${who}`); return true; } }
   if (us.perched(u) || us.high(u)) { us.go(u, null); us.root(u); u.face = [f.x, u.y, f.z]; us.note(u, 'guard', d < LEAP.reach ? `Looking for a clear way to ${who}` : `Waiting for ${who} to come within ${Math.floor(LEAP.reach)} metres`); return true; }
   u.face = null; const near = d < CABLE.near + f.r + 1 ? -4 : d - f.r - NEARS; if (Math.abs(near) > .5 && ((t + u.i) % 30 === 0 || !u.goal)) { const L = Math.max(d, .1); us.go(u, { x: u.x + (f.x - u.x) / L * near, z: u.z + (f.z - u.z) / L * near, r: .6, why: 'Getting within reach' }, {}); }
+  if (d > LEAP.reach + f.r + 4 && (t + u.i) % 6 === 0 && t >= Number(m.steam ?? 0) && travels(us, u)) return true; // from nearer by he saves the steam for the target
   us.note(u, 'fight', `Getting within reach of ${who}`); return true;
 }
 /** Sets the barrel down before him, its fuse alight. */
@@ -136,26 +138,19 @@ function bolt(us: Units, u: Person) {
   for (const r of [8.5, 7.5, 6.5]) for (let k = 0; k < 16; k++) {
     const a = home + k * Math.PI / 8, x = c[0] + Math.sin(a) * r, z = c[2] + Math.cos(a) * r; if (Math.hypot(x - from[0], z - from[2]) > r) continue; let s = (1 - Math.cos(a - home)) * 3 + (8.5 - r) * .8 + Math.abs(wrap(Math.atan2(x - from[0], z - from[2]) - u.yaw - Math.PI)) * .4;
     for (const f of us.list) if (f.side !== u.side && able(f) && !f.mem.ride) s += Math.max(0, 4 - Math.hypot(f.x - x, f.z - z)) * (isHuge(f) ? 4 : 2); if (s >= best) continue;
-    const h = grip(us, from, x, z); if (!h || !skids(us, u, from, [x, z], h, LEAP.light)) continue; best = s; to = [x, z]; hook = h;
+    const h = grip(us, from, x, z, CABLE.reach); if (!h || !skids(us, u, from, [x, z], h, LEAP.light)) continue; best = s; to = [x, z]; hook = h;
   }
   if (!to || !hook) { begin(us, u, null); m.steam = S.tick + BOILER.full * HZ; m.job = ''; runs(us, u); return; }
   [m.gx, m.gz] = to; [m.kx, m.ky, m.kz] = hook; begin(us, u, 'turn'); u.pose = REEL.aim; u.poseT = .2;
 }
-/** Something solid beyond x, z for the hooks: a wall within reach, or else the ground. */
-function grip(us: Units, a: V3, x: number, z: number): V3 | null {
-  const S = us.sim, L = Math.hypot(x - a[0], z - a[2]) || 1, X = (x - a[0]) / L, Z = (z - a[2]) / L, at = (d: number): V3 => [a[0] + X * d, a[1] + d * .12, a[2] + Z * d]; let near = L + 1.5, far: number = CABLE.reach; if (!S.shots.sees(a, at(near))) return null;
-  if (!S.shots.sees(a, at(far))) { for (let i = 0; i < 7; i++) { const d = (near + far) / 2; if (S.shots.sees(a, at(d))) near = d; else far = d; } return at(far); }
-  const g = L + 3.5, p = at(g); return [p[0], S.floor(p[0], p[2], a[1]) + .02, p[2]];
-}
-
 /** Fire has got to him. */
 export function scorched(u: Person) { if (FIRE_LIGHTS && loaded(u)) u.mem.boom = 1; }
 /** Ticks at which another wave of a battle in the Sandbox sets out. */
 export const waves = (groups: readonly { t: number; type?: string }[]) => { const seen = new Set<string | undefined>(), out: number[] = []; for (const g of [...groups].sort((a, b) => a.t - b.t)) { if (seen.has(g.type)) { seen.clear(); out.push(Math.round(g.t * HZ)); } seen.add(g.type); } return out; }; // the same kind coming again means another wave
 /** Every tick: the barrel in burning arms goes up, and the Sandbox hands out new ones with each wave. */
-const HANGS = new Set(['over', 'leave', 'fly', 'bound', 'slide', 'wall']);
+const HANGS = new Set(['over', 'leave', 'fly', 'bound', 'slide', 'wall', 'glide']);
 export function demolitionBefore(us: Units) {
-  const S = us.sim; for (const u of us.home) if (tied(u) && !HANGS.has(u.mem.step as string)) loose(us, u);
+  const S = us.sim; for (const u of us.home) if (tied(u) && (!HANGS.has(u.mem.step as string) || !able(u))) loose(us, u); // nor does anybody who has been knocked over keep hanging on it
   if (S.s.id === 'sandbox' && us.home.some(demolishes) && waves(S.s.groups).includes(S.tick)) rearm(us);
   for (const u of us.home) if (u.mem.boom && loaded(u) && !u.b.gone) { u.mem.spent = 1; u.mem.boom = 0; const p: V3 = [u.x, u.y, u.z]; if (u.mem.ride === 'air') land(us, u); explode(us, p, u.id, u.side); us.hurt(u, 99, u.id, 'Blown up with the barrel in his arms', 'burn'); }
 }

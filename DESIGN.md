@@ -126,6 +126,17 @@ A dwarf on his cables is a body in the engine like any other, with gravity on. O
 - He can keep a cable that is slack and use it for the next pull (`kick`), hang back on it as he falls (`from`), or have it winch him up a wall at an even speed (`wind`).
 - While the cable is taut he can correct for a target that moves, by at most `TRIM`. Then he lets go, falls, and his boots skid to a stop (`SKID`).
 
+### Getting about (`travel.ts`)
+Dwarves use the cables to get from place to place as well, under orders and on their own. `travels` looks at whoever has a goal and a route: with steam, at least 4 m to go and no raider close by, it takes the farthest spot of the route within 9 m that a flight from `skids` ends at, with a wall ahead or the ground beyond it for the hooks (`grip`).
+- `mem.step` runs `hitch` (cables out), `glide`, `scud` (a skid that turns into a run). Then he goes on to the goal he had. A second later there is steam for the next pull, so a troll that turns up does not find him with an empty boiler for long.
+- `roomy` sends his boots and shoulders along the way beforehand and keeps him off everybody else. He never lands on fire, caltrops or raiders.
+- To another level he goes by `hop` where the stairs cost him over 4 m more than the straight way. To go down from a deep wall he walks to its edge first (`brink`), and `over` sees to it that his heels clear it.
+- Sent to a place out of the cables' reach that no stairs lead to, he first gets himself within it (`nearer`).
+- Only one leap is planned at a time (`mem.trial`), because planning takes a few milliseconds.
+- A demolitionist on his way to a target only travels while it is more than 4 m out of his reach.
+- Whoever is knocked over lets go of his cable.
+`tests/travel.test.ts` checks all of it, every tick in the air included.
+
 ### Dwarven demolitionist (`demolition.ts`, `fuse.ts`)
 The vanguard's cables with a barrel of powder in place of the axes, one barrel a wave (`mem.spent`, filled again by `rearm`).
 - He waits for a `blast` command with the ones to go and the target (`mem.prey`). `PICKS` can be turned to let him choose, `WORTH` is his order of choice then.

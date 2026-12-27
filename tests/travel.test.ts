@@ -1,0 +1,61 @@
+// The dwarves on their way somewhere: by cable where that is quicker, by the same physics as in a fight, and on foot where it would not do.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { stage, D } from './reinforce.lab.ts';
+import { battle, drawn } from './wings.lab.ts';
+import { yard } from './people.lab.ts';
+import { TRIP } from '../src/sim/travel.ts';
+import { G, hookOf, WINCH } from '../src/sim/flight.ts';
+import { HZ, type SimEvent } from '../src/sim/tune.ts';
+import type { Blueprint, UnitKind } from '../src/sim/model.ts';
+import type { Put } from './designs.ts';
+
+const BOTH = ['vanguard', 'demolitionist'] as UnitKind[], shots = (log: SimEvent[]) => log.filter(e => e.type === 'cable').length;
+const wall = (z: number, deep: number, high = 4, wide = 2) => D('timber', Array.from({ length: high }, (_, k) => Array.from({ length: deep }, (_, j) => Array.from({ length: wide * 2 + 1 }, (_, i) => ['stone', (i - wide) * 1.1, z + j * .55, k] as Put)).flat()).flat()) as Blueprint;
+type Stage = ReturnType<typeof stage>;
+const send = (g: Stage, x: number, y: number, z: number) => g.s.command({ type: 'move', ids: g.us.home.map(u => u.id), x, y, z });
+/** Ticks until the first of them stands there. */
+function arrives(g: Stage, x: number, y: number, z: number, most = 25) { const u = g.us.home[0], from = g.s.tick; send(g, x, y, z); assert.ok(g.step(most * HZ, () => !u.mem.step && Math.hypot(u.x - x, u.z - z) < .9 && Math.abs(g.us.feet(u) - y) < .3), g.told()); return g.s.tick - from; }
+function onFoot<T>(run: () => T): T { const t = TRIP as { most: number }, was = t.most; t.most = 0; try { return run(); } finally { t.most = was; } }
+
+for (const kind of BOTH) {
+  test(`a ${kind} sent across the yard travels by cable, unhurt and much sooner than on foot`, () => {
+    const time = () => { const g = stage(null, [[kind, -3, -6]], { march: true }); try { const u = g.us.home[0], n = arrives(g, 3, 0, 10); assert.equal(u.hp, u.maxHp); return [n, shots(g.log)]; } finally { g.free(); } };
+    const [walks, none] = onFoot(time), [rides, some] = time(); assert.equal(none, 0); assert.ok(some >= 2, `${some} pulls`); assert.ok(rides < walks * .75, `${rides} ticks by cable, ${walks} on foot`);
+  });
+  test(`nothing moves a travelling ${kind} through the air but his legs, his weight and a taut cable`, () => {
+    const g = stage(wall(2, 1), [[kind, 0, -5]], { march: true }); try {
+      const u = g.us.home[0]; let was = u.b.rb.linvel(), hook = hookOf(u), low = true, pulls = 0, falls = 0; send(g, 0, 0, 8);
+      g.step(12 * HZ, () => {
+        const v = u.b.rb.linvel(), up = g.us.feet(u) - g.s.floor(u.x, u.z, g.us.feet(u) + .3) > .06, a = [(v.x - was.x) * HZ, (v.y - was.y) * HZ + G, (v.z - was.z) * HZ], size = Math.hypot(...a);
+        if (up && !low) {
+          assert.equal(u.mem.step, 'glide'); if (!hook) { falls++; assert.ok(size < .4, `${size.toFixed(1)} m/s² from nowhere`); }
+          else { const h = [hook[0] - u.x, hook[1] - u.y, hook[2] - u.z], L = Math.hypot(...h), along = (a[0] * h[0] + a[1] * h[1] + a[2] * h[2]) / L; pulls++; assert.ok(along > -4 && along < WINCH.most + 4, `the cable gives ${along.toFixed(1)} m/s²`); assert.ok(Math.sqrt(Math.max(0, size ** 2 - along ** 2)) < 5, 'something pushes him sideways'); }
+        }
+        low = !up; was = v; hook = hookOf(u); return false;
+      });
+      assert.ok(pulls > 8 && falls > 8, `${pulls} ticks on the cable, ${falls} in the air`); assert.ok(Math.hypot(u.x, u.z - 8) < 1, g.told());
+    } finally { g.free(); }
+  });
+  test(`a ${kind} goes up a wall, walks to its edge and rappels down the other side`, () => {
+    const g = stage(wall(2, 2), [[kind, 0, -4]], { march: true }); try { const u = g.us.home[0]; arrives(g, 0, 2, 2); g.step(4 * HZ); arrives(g, 0, 0, 8); assert.equal(u.hp, u.maxHp); assert.equal(shots(g.log.filter(e => e.observed)), 2); } finally { g.free(); }
+  });
+}
+test('sent to a wall too far off for his cables, he first travels to where they reach', () => {
+  const g = stage(wall(9, 2), [['vanguard' as UnitKind, 0, -9]], { march: true }); try { arrives(g, 0, 2, 9); assert.ok(shots(g.log) >= 2 && !g.log.some(e => e.type === 'noway'), g.told()); } finally { g.free(); }
+});
+test('a short way he walks', () => { const g = stage(null, [['vanguard' as UnitKind, 0, -4]], { march: true }); try { arrives(g, 0, 0, -1); assert.equal(shots(g.log), 0); } finally { g.free(); } });
+test('several of them do not fly into each other', () => {
+  const g = stage(null, [-3, -1.5, 0, 1.5, 3].map(x => ['vanguard', x, -6] as [UnitKind, number, number]), { march: true }); try {
+    send(g, 0, 0, 9); g.step(12 * HZ); assert.ok(shots(g.log) >= 5); for (const u of g.us.home) assert.ok(u.hp === u.maxHp && u.z > 6 && !g.log.some(e => e.type === 'hurt' || e.type === 'fall'), g.told());
+  } finally { g.free(); }
+});
+test('he does not come down among raiders', () => {
+  const g = stage(null, [['vanguard' as UnitKind, 0, -8]], { march: true }); try {
+    const u = g.us.home[0]; g.us.recruit('footman', 0, 0); send(g, 0, 0, 9); g.step(10 * HZ, () => { if (u.mem.step === 'scud') for (const o of g.us.raiders) if (o.hp > 0) assert.ok(Math.hypot(o.x - u.x, o.z - u.z) > 1.2, 'he lands on a raider'); return false; });
+  } finally { g.free(); }
+});
+test('both of them can be drawn all the way up, over and across', async () => {
+  for (const kind of BOTH) { const id = `${kind}-1`, r = battle({ ...wall(2, 2), units: [{ id, kind, x: 0, y: 0, z: -4, yaw: 0 }] } as Blueprint, yard([], { duration: 60, units: ['guard'], groups: [], march: true } as never), 16 * HZ, {}, sim => { if (sim.tick === 30) sim.command({ type: 'move', ids: [id], x: 0, y: 2, z: 2 }); if (sim.tick === 8 * HZ) sim.command({ type: 'move', ids: [id], x: 0, y: 0, z: 9 }); });
+    assert.ok(shots(r.events) >= 2, `${shots(r.events)} pulls`); const d = await drawn(r, id); for (let t = 10; t < r.frames.at(-1)!.tick; t += 5) { d.draw(t); let low = 99; d.skin(v => { low = Math.min(low, v.y); }, 9); assert.ok(low > -.25, `${kind} is drawn ${low.toFixed(2)} m under the ground at ${t}`); } }
+});

@@ -41,7 +41,7 @@ export class DemolitionRig extends VanguardRig {
     super.sees(r, slot, tick); this.load = r ? loadAt(r, slot, tick) : { laden: true, drawn: false }; this.before = r && this.does.mix < 1 ? loadAt(r, slot, tick - this.does.now.since * HZ - 1).laden : this.load.laden;
     const down = r && indexOf(r).down.get(r.bodies[slot].id); this.fell = down !== undefined && down !== null && down <= tick ? (tick - down) / HZ : 0; if (r && (indexOf(r).blown.get(r.bodies[slot].id) ?? Infinity) <= tick) this.load.laden = false;
   }
-  protected override add(name: Name, u: number, w: number) { super.add(OWN[name] ?? (this.uses ? LADEN[name] : undefined) ?? name, u, w); }
+  protected override add(name: Name, u: number, w: number) { super.add(name === 'Latch' ? this.uses ? 'Haul_Launch' : 'Launch' /* over the edge of a wall */ : OWN[name] ?? (this.uses ? LADEN[name] : undefined) ?? name, u, w); }
   protected override act(m: Move, w: number) { this.uses = m === this.does.now ? this.load.laden : this.before; const done = super.act(m, w); this.uses = this.load.laden; return done; }
   override pose(s: State, code: number, p: number, time: number, seed: number, middle: number) { this.uses = this.load.laden; super.pose(s, code, p, time, seed, middle); }
   /** Between his two fists, turned as they are. */
