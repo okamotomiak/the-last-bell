@@ -396,8 +396,8 @@ piece('traps', 'caltrops', [['Wound', '1 hit, once per raider'], ['Slows to', '4
   know: { text: 'Archaeologists at Jamestown in Virginia have dug up seven iron caltrops from the early 1600s. Settlers had carried the old trap across the Atlantic.', source: 'Historic Jamestowne', url: 'https://historicjamestowne.org/collections/artifacts/caltrops/' },
 });
 piece('traps', 'pit', [['Wound', 'Out of the fight'], ['Holds', '2 raiders']], {
-  what: 'A deep hole under a lid of sticks. It looks like ground until somebody steps on it.',
-  how: ['The first raider drops in and is gone for good. So is the second. After that the hole is full and the rest walk across.', 'Once it has caught somebody the others know where it is. If there is another way, they take it.'],
+  what: 'A deep hole full of sharpened stakes, under a lid of sticks. Raiders notice it only when one of them steps on it.',
+  how: ['The first raider drops onto the stakes and is gone for good. So is the second. After that the hole is full and the rest walk across.', 'Once it has caught somebody the others know where it is. If there is another way, they take it.'],
   steps: [lay('Covered pit'), 'Use it where the way is narrow, between rocks or in front of a gap.', 'Set two in a row, one behind the other, to catch the ones who feel safe.'],
   good: ['The strongest raiders. Health does not matter', 'A narrow path', 'The first two through a broken gate'],
   bad: ['Open ground, where they walk round it', 'A crowd. Only two fit'],
