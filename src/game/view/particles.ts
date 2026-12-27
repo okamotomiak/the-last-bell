@@ -116,7 +116,7 @@ void main() {
     vec2 uv = clamp(vec2(fract(vT.w * 8.) < .5 ? vUv.x : -vUv.x, vUv.y) * .5 + .5 + stir * .11, .01, .99);
     float cell = floor(vT.w * 3.999), thick = texture2D(uSmoke, (uv + vec2(mod(cell, 2.), floor(cell * .5))) * .5).r, gone = vT.x - 9.;
     a = smoothstep(gone * .7, gone * .7 + .3, thick) * (1. - smoothstep(.8, 1., r));
-    c *= mix(1., .5 + .95 * thick, smoothstep(.18, .5, thick)); // no dark line around the edge
+    c *= mix(1., .3 + 1.25 * thick, smoothstep(.18, .5, thick)); // no dark line around the edge
   }
   else if (vT.x > 7.5) { a = max(0.0, 1.0 - r); a *= a; }
   else if (vT.x > 6.5) {
@@ -156,7 +156,7 @@ function billows() { const t = new THREE.TextureLoader().load('/fx/smoke.webp');
 const PUFF = 0, FLAME = 1, DROP = 1.8, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, BILLOW = 9, GROUND = 0.03;
 const EARTH = ['#4d3a26', '#66503a', '#3b2d1e', '#4a3b28'], WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 export const cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')];
-const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSAND = [lin('#d8bd84'), lin('#c4a76e'), lin('#e3cd9b')], cEARTH = EARTH.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cSHADE = lin('#625c56'), cCROWN = lin('#ebe6dd'), cHUE = lin('#fff'), cCLAY = [lin('#b4552f'), lin('#8f4023'), lin('#cb7248')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
+const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSAND = [lin('#d8bd84'), lin('#c4a76e'), lin('#e3cd9b')], cEARTH = EARTH.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cSHADE = lin('#787f8b'), cCROWN = lin('#fffdf8').multiplyScalar(1.5), cHUE = lin('#fff'), cBURST = lin('#ffb85c').multiplyScalar(5), cCLAY = [lin('#b4552f'), lin('#8f4023'), lin('#cb7248')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
 const SHARDS = ['#d3e9f3', '#a9d2e6', '#7fb9d6'], POWDER = ['#e4edf2', '#d3e0e8', '#f0f5f8'], SLUSH = ['#9fb6c4', '#c3d3dc', '#879fae', '#b3c6d1'];
 /** In the ice land walls burst into shards, feet kick up snow and spades turn slush. Everything else keeps its colours. */
@@ -207,7 +207,7 @@ export class Particles {
   readonly ripples = new Float32Array(16);
   rippleCount = 0;
   /** Where it is seen from: thick smoke is drawn from the back to the front. */
-  readonly eye = new THREE.Vector3();
+  readonly eye = new THREE.Vector3(); /** the way to the sun */ readonly sun = new THREE.Vector3(-11, 16, 8).normalize();
   begin() { this.rippleCount = this.fragments = this.n = this.sn = 0; this.arrows.begin(); }
   end() { this.mesh.count = this.n; this.soft.count = this.sn; this.mesh.visible = this.n + this.sn > 0; for (const [n, set] of [[this.n, this.a], [this.sn, this.sa]] as const) if (n) for (const a of set) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.arrows.end(); }
 
@@ -238,16 +238,34 @@ export class Particles {
   }
   /** Smoke somebody can hide in: billows that fill the very shape the sim says nobody sees through, light on top and dark below. */
   private cloud(p: readonly number[], s: number, key: number, c: Cloud) {
-    const f = plume(c, s), n = this.reduced ? 22 : 58, puffs: number[][] = []; if (!f.density) return;
+    const f = plume(c, s), n = this.reduced ? 24 : 56, puffs: number[][] = [], S = this.sun; if (!f.density) return;
+    const wane = 1 - f.density, roll = 2.7 * (1 - Math.exp(-s * .55)) + .16 * s, shown = Math.min(1, s * 12);
     for (let i = 0; i < n; i++) {
-      const h = hash(key, i + 117), up = (i * .7549 + h * .2) % 1, a = i * 2.4 + s * (.05 + .09 * h), r = Math.sqrt((i + .5) / n) * f.radius * .86 * Math.sqrt(1 - .55 * up * up);
-      const x = f.dx + r * Math.cos(a), z = f.dz + r * Math.sin(a), room = boundary(c, x, z) - Math.hypot(x, z); if (room <= 0) continue;
-      const size = Math.min(room, (.31 + .19 * h) * f.height * (this.reduced ? 1.25 : 1) * (1 + .12 * s / LIFE)), y = Math.max(size * .5, (.16 + .66 * up) * f.height + .09 * Math.sin(i + s * 1.3));
-      puffs.push([x, y, z, size, h, a, y / f.height, (p[0] + x - this.eye.x) ** 2 + (p[1] + y - this.eye.y) ** 2 + (p[2] + z - this.eye.z) ** 2]);
+      // One great ring that turns over: up through the middle, out on top, down the outside. Nothing starts over, so nothing pops.
+      const h = hash(key, i + 117), a = i * 2.4 + s * .05, q = Math.sqrt((i * .7549 + h * .1) % 1), at = i * 1.9 - roll * (1.15 - .4 * q), lobe = 1 + .13 * Math.sin(a * 3 + key) + .07 * Math.sin(a * 5 - key);
+      const low = i % 4 === 0, r = f.radius * (low ? .25 + .52 * q : .45 + .4 * q * Math.cos(at)) * lobe * (1 + .16 * wane), x = f.dx + r * Math.cos(a), z = f.dz + r * Math.sin(a), room = boundary(c, x, z) - Math.hypot(x, z); if (room <= 0) continue;
+      const size = Math.min(room, (low ? .36 : .27 + .33 * h * h) * f.height * (this.reduced ? 1.2 : 1) * (1 + .22 * wane)), y = low ? size * (.45 + .2 * h) : Math.max(size * .42, (.45 + .37 * q * Math.sin(at)) * f.height * lobe + wane * wane * (.35 + .9 * h));
+      const lit = .5 + .72 * (S.x * r * Math.cos(a) / f.radius + S.y * (y / f.height - .5) * 1.7 + S.z * r * Math.sin(a) / f.radius);
+      puffs.push([x, y, z, size, h, i, lit, (p[0] + x - this.eye.x) ** 2 + (p[1] + y - this.eye.y) ** 2 + (p[2] + z - this.eye.z) ** 2]);
     }
     puffs.sort((a, b) => b[7] - a[7]);
-    for (const [x, y, z, size, h, a, high] of puffs)
-      this.put(BILLOW + Math.min(.95, (1 - f.density) * (.75 + .4 * h)), p[0] + x, p[1] + y, p[2] + z, size, cHUE.lerpColors(cSHADE, cCROWN, Math.min(1, .12 + high)), Math.min(1, s * 9) * (.35 + .55 * f.density), 0, (h - .5) * .9 + .12 * Math.sin(a + s * .5) + (h - .5) * s * .08, h);
+    if (s < 1.7 && !this.reduced) this.streamers(p, s, key, c);
+    if (!this.reduced) for (let i = 0; i < 12; i++) { // thin haze round its foot
+      const h = hash(key, i + 401), a = i * 2.4, r = f.radius * (.62 + .3 * h), x = f.dx + r * Math.cos(a), z = f.dz + r * Math.sin(a), room = boundary(c, x, z) - Math.hypot(x, z);
+      if (room > 0) this.put(PUFF, p[0] + x, p[1] + .3, p[2] + z, Math.min(room, .75 + .5 * h), cSHADE, .42 * shown * Math.sqrt(f.density), 0, a + s * .1, h);
+    }
+    for (const [x, y, z, size, h, i, lit] of puffs)
+      this.put(BILLOW + Math.min(.95, wane * (.7 + .45 * h)), p[0] + x, p[1] + y, p[2] + z, size, cHUE.lerpColors(cSHADE, cCROWN, Math.max(0, Math.min(1, lit))).lerp(cBURST, this.reduced ? 0 : .8 * Math.max(0, 1 - s / .28)), shown * (.4 + .52 * f.density), 0, (h - .5) * .9 + (i % 2 ? .16 : -.16) * roll, h);
+  }
+  /** The first moment: threads of smoke shot out like the spokes of a fan, that stop dead in the air, hang and grow soft. */
+  private streamers(p: readonly number[], s: number, key: number, c: Cloud) {
+    if (s < .16) { this.put(HALO, p[0], p[1] + .15, p[2], .5 + 5 * s, cGLOW[0], .8 * (1 - s / .16), .9); this.sparks(p, s, key, 14, cGLOW, 4.5, .2); }
+    for (let i = 0; i < 110; i++) {
+      const h = hash(key, i + 503), a = i * 2.4 + h, rise = .3 + 1.15 * hash(key, i + 607), out = Math.cos(rise), dx = out * Math.cos(a), dz = out * Math.sin(a), room = boundary(c, dx, dz);
+      const reach = Math.min(room / Math.max(.05, out), 1.3 + 2.7 * h * hash(key, i + 709) ** .5) * (1 - Math.exp(-s * 13)), fade = 1 - s / (.8 + .9 * h); if (fade <= 0) continue;
+      const near = reach * .1, mid = (near + reach) / 2, up = Math.sin(rise), fall = .35 * s * s;
+      this.put(PUFF, p[0] + dx * mid, p[1] + up * mid - fall, p[2] + dz * mid, (.02 + .02 * h + .13 * s) * (1 + s), cCROWN, .9 * fade / (1 + 2.2 * s), 0, 0, h, dx, up, dz, (reach - near) / 2);
+    }
   }
   sparks(p: readonly number[], s: number, key: number, n: number, cols: Cols, v: number, life = 0.6, g = 6) {
     for (let i = 0; i < n; i++) { const L = life * (0.5 + hash(key, i * 4)), u = s / L; if (u > 1) continue; const a = hash(key, i * 4 + 1) * 6.283, k = v * (0.4 + hash(key, i * 4 + 2)), vy = v * (0.2 + hash(key, i * 4 + 3)), vx = Math.cos(a) * k * 0.7, vz = Math.sin(a) * k * 0.7; this.put(SPARK, p[0] + vx * s, Math.max(GROUND, p[1] + vy * s - (g / 2) * s * s), p[2] + vz * s, 0.028, cols[i % cols.length], 1 - u, 1, 0, 0, vx, vy - g * s, vz, 0.025); }
