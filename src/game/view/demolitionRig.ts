@@ -28,6 +28,13 @@ export function loadAt(r: Recording, slot: number, tick: number): Load {
   }
   return { laden: true, drawn: false };
 }
+/** Ticks in which he goes from fighting to holding a new barrel, as long as afoot() takes to end a fight. */
+const TAKES = 15;
+/** How far his arms are round a barrel he was given in the middle of something, 0 to 1, and whether he had his axe out before. He has long had it: 1. */
+export function takesAt(r: Recording, slot: number, tick: number): { by: number; drawn: boolean } {
+  let from = tick; for (let i = frameAt(r, tick); i >= 0 && r.frames[i].tick > tick - TAKES - 3; i--) { const l = loadAt(r, slot, r.frames[i].tick); if (!l.laden) return { by: seg((tick - from) / TAKES, 0, 1), drawn: l.drawn }; from = r.frames[i].tick; }
+  return { by: 1, drawn: false };
+}
 /** His hands hold the bows at its ends: the middle of a grip as seen from its wrist, and which way the grip points. */
 const GRIP = [new T.Vector3(.007, -.093, .025), new T.Vector3(-.007, -.093, .025)] as const, WAY = [new T.Vector3(.196116, 0, .980581), new T.Vector3(-.196116, 0, .980581)] as const;
 const a = new T.Vector3(), b = new T.Vector3(), x = new T.Vector3(), y = new T.Vector3(), z = new T.Vector3(), M = new T.Matrix4(), one = new T.Vector3(1, 1, 1), none = new T.Vector3(1e-4, 1e-4, 1e-4), lies = new T.Quaternion(), roll = new T.Quaternion();
@@ -35,13 +42,16 @@ const a = new T.Vector3(), b = new T.Vector3(), x = new T.Vector3(), y = new T.V
 const THICK = .172;
 
 export class DemolitionRig extends VanguardRig {
-  private load: Load = { laden: true, drawn: false }; private before = true; private uses = true; /** seconds since he went down */ private fell = 0; readonly at0 = new T.Vector3(); readonly turn0 = new T.Quaternion();
+  private load: Load = { laden: true, drawn: false }; private before = true; private uses = true; /** his arms round a new barrel, see takesAt() */ private takes = { by: 1, drawn: false }; /** seconds since he went down */ private fell = 0; readonly at0 = new T.Vector3(); readonly turn0 = new T.Quaternion();
   protected override single = true; protected override get free() { return !this.load.laden; } constructor(b: Clipped) { super(b); }
   override sees(r: Recording | null | undefined, slot: number, tick: number) {
-    super.sees(r, slot, tick); this.load = r ? loadAt(r, slot, tick) : { laden: true, drawn: false }; this.before = r && this.does.mix < 1 ? loadAt(r, slot, tick - this.does.now.since * HZ - 1).laden : this.load.laden;
+    super.sees(r, slot, tick); this.load = r ? loadAt(r, slot, tick) : { laden: true, drawn: false }; this.takes = r && this.load.laden ? takesAt(r, slot, tick) : { by: 1, drawn: false }; this.before = r && this.does.mix < 1 ? loadAt(r, slot, tick - this.does.now.since * HZ - 1).laden : this.load.laden;
     const down = r && indexOf(r).down.get(r.bodies[slot].id); this.fell = down !== undefined && down !== null && down <= tick ? (tick - down) / HZ : 0; if (r && (indexOf(r).blown.get(r.bodies[slot].id) ?? Infinity) <= tick) this.load.laden = false;
   }
-  protected override add(name: Name, u: number, w: number) { super.add(OWN[name] ?? (this.uses ? LADEN[name] : undefined) ?? name, u, w); }
+  protected override add(name: Name, u: number, w: number) {
+    const { by } = this.takes, full = this.uses ? LADEN[name] : undefined, bare = OWN[name] ?? name; if (!full || OWN[name]) return super.add(bare, u, w);
+    super.add(full, u, w * by); super.add(bare, u, w * (1 - by));
+  }
   protected override act(m: Move, w: number) { this.uses = m === this.does.now ? this.load.laden : this.before; const done = super.act(m, w); this.uses = this.load.laden; return done; }
   override pose(s: State, code: number, p: number, time: number, seed: number, middle: number) { this.uses = this.load.laden; super.pose(s, code, p, time, seed, middle); }
   /** Between his two fists, turned as they are. */
@@ -50,7 +60,7 @@ export class DemolitionRig extends VanguardRig {
     x.subVectors(a, b).normalize(); z.copy(WAY[0]).applyQuaternion(this.q[l]).add(y.copy(WAY[1]).applyQuaternion(this.q[r])); z.addScaledVector(x, -z.dot(x)).normalize(); y.crossVectors(z, x); this.at0.addVectors(a, b).multiplyScalar(.5); this.turn0.setFromRotationMatrix(M.makeBasis(x, y, z));
   }
   override write(bones: T.Bone[]) {
-    super.write(bones); const { laden, drawn } = this.load, hide = (j: string) => { const i = this.id[j]; bones[i].matrixWorld.compose(this.at[i], this.q[i], none); }; hide(drawn ? 'axeL' : 'axeR'); if (!laden) return hide('barrel');
+    super.write(bones); const { by } = this.takes, laden = this.load.laden && by > .97 /* his hands are there */, drawn = this.load.drawn || this.takes.drawn && by < .5, hide = (j: string) => { const i = this.id[j]; bones[i].matrixWorld.compose(this.at[i], this.q[i], none); }; hide(drawn ? 'axeL' : 'axeR'); if (!laden) return hide('barrel');
     this.held(); if (this.fell) { // it drops before him as he goes down, and rolls away a little
       const t = this.fell, w = seg(t, 0, .12), down = Math.max(THICK, .62 - 4.9 * t * t), out = .45 + .5 * (1 - Math.exp(-2.2 * t)); this.at0.lerp(a.set(.05, down, out), w); this.turn0.slerp(lies.setFromAxisAngle(b.set(0, 1, 0), .35).multiply(roll.setFromAxisAngle(x.set(1, 0, 0), (out - .45) / THICK)), w);
     }

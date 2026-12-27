@@ -1,5 +1,5 @@
 // One kind of fighter by itself, for filming: ?gallery&scene=fighters&only=<kind>-<what>. Made up by hand, like the rest of the gallery.
-// what: stand, walk, run, work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog.
+// what: stand, walk, run, work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
 import type { Anim, Show } from './show.ts';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM, HZ, tickOf, type Exchange } from '../../sim/tune.ts';
@@ -21,7 +21,7 @@ export function fighterScene(g: Show, only: string) {
   only.split(',').forEach((one, n) => fighter(g, one, only.includes(',') ? (n % 3 - 1) * APART : 0, Math.floor(n / 3) * APART)); return g;
 }
 function fighter(g: Show, only: string, x0: number, z0: number) {
-  const [who, what = 'stand', other] = only.split('-'), type = who as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman';
+  const [who, what = 'stand', other, two] = only.split('-'), type = who as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman';
   const put = (x: number, yaw: number, f?: Anim) => g.body('unit', type, side, [r, hh, r], [x0 + x, y, z0], yaw, f);
   if (who === 'zombie' && zombieScene(g, what)) return;
   if (what === 'stand') put(0, 0);
@@ -32,6 +32,7 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
     const swings: Anim = (t, a) => { const u = (t - first) * HZ / every; if (u > 0 && u < blows) a[8] = (club ? ANIM.sweep : ANIM.strike) + Math.min(.98, u % 1); };
     put(0, 0, taken ? undefined : swings); const theirs = side === 'home' ? 'raid' : 'home', does = taken ? swings : undefined;
     if (big) { const dog = other === 'dog', shape = bodyShape(foe), [w, h] = dog ? [.25, .25] : [shape.r, shape.hh]; g.body('unit', dog ? 'warg' : foe, theirs, [w, h, w], [x0, w + h, z0 + gap], 180, does, dog ? { animal: 'dog' } : {}); } else g.man(foe, theirs, x0, z0 + gap, 180, does);
+    if (two && !big) g.man(foe, theirs, x0 + .95, z0 + .65, -125);
     const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by + +taken, to: still + by + +!taken, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
     for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' || what === 'hit' ? 'hit' : (taken ? DWARF : /axeman|orc|captain/).test(taken ? who : foe) ? taken ? 'evade' : 'parry' : 'block'); }
   }
