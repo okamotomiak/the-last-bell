@@ -13,6 +13,8 @@
 .shell[data-phone='true'] {
   --edge-l: calc(8px + var(--l)); --edge-r: calc(8px + var(--r)); --edge-b: calc(8px + var(--b)); --big: 48px;
   &[data-screen='play']:is([data-phase='build'], [data-phase='run']) { grid-template-rows: auto minmax(0, 1fr) 0; }
+  &[data-screen='play']:has(.dock.ground) { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .dock.ground { display: flex; flex-flow: row nowrap; align-items: center; gap: 6px; min-height: 0; padding: 4px var(--edge-r) calc(4px + var(--b)) var(--edge-l); overflow-x: auto; scrollbar-width: none; > * { flex: none; } > p { display: none; } .count { gap: 3px; } .btn { min-width: 44px; min-height: 44px; padding-inline: 8px; } .start { position: sticky; right: 0; order: 9; min-width: 84px; min-height: 48px; margin-left: auto; } }
   .top .btn.ico { min-width: 44px; min-height: 44px; }
   .top .menu .drop { max-height: calc(100dvh - 54px - var(--b)); overscroll-behavior: contain; }
 

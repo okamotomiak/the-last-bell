@@ -25,14 +25,16 @@ import * as pick from './pick.ts';
 import { rayBox, rayFrom } from './pick.ts';
 import { below, cutAt, floorsOf, onto, shields } from '../floors.ts';
 import { dragged } from '../bands.ts';
-import { bindGround, groundDown, groundMove, groundUp } from './ground-input.ts';
+import { bindGround, groundDown, groundMove, groundUp, rockHeld } from './ground-input.ts';
 
 // Only what is shown can be pointed at.
 const cut = () => { const g = useGame.getState(); return cutAt(g.bp, g.up); };
 const pickBuild: typeof pick.pickBuild = (r, bp, ...more) => { const all = below(bp, cut()); return pick.pickBuild(r, useGame.getState().tool === 'platform' ? { ...all, pieces: all.pieces.filter(p => !shields(p)) } : all, ...more); };
 const hitBody = (r: THREE.Ray, rec: Recording, tick: number, roofs?: pick.Roofs) => pick.hitBody(r, rec, tick, roofs, cut()), pickBody = (r: THREE.Ray, rec: Recording, tick: number, roofs?: pick.Roofs) => pick.pickBody(r, rec, tick, roofs, cut());
 
-const P = new THREE.Vector3(), F = new THREE.Plane(), LIFT = 70;
+const P = new THREE.Vector3(), F = new THREE.Plane();
+/** The fingers that are down. Moving a rock makes a new yard and new listeners under a finger, so they are kept here. */
+const fingers = new Map<number, { x: number; y: number }>();
 let act: { floor(x: number, y: number, height: number): THREE.Vector3 | null; /** a step as seen on screen: right, then away from the viewer */ move(right: number, ahead: number): void; place(): void; turn(by: number): void; /** true when something was dropped */ cancel(): boolean; nudge(dx: number, dz: number): void; /** what the mouse is on */ under(): string | null; grips(): { move: XY; stretch: XY | null } | null } | null = null;
 const STEP: Record<string, [number, number]> = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 /** Small steps for the selected piece, as seen on screen. */
@@ -163,14 +165,14 @@ export function Pointer({ s }: { s: Scenario }) {
     const noMenu = (e: Event) => { if (G().phase === 'run') e.preventDefault(); };
 
     // ---- fingers: one taps, drags what it holds or slides the ground, and two always move the camera. See docs/mobile-controls.md ----
-    const fingers = new Map<number, { x: number; y: number }>(); let many = false, pair: Pair | null = null, before: { aim: Aim | null; start: Aim | null; pending: boolean } = { aim: null, start: null, pending: false };
+    let many = false, pair: Pair | null = null, before: { aim: Aim | null; start: Aim | null; pending: boolean } = { aim: null, start: null, pending: false };
     /** Where a row or a floor begins that a finger draws out. It stays until Place, so the far end can be moved again. */
     let start: Aim | null = null, held: ReturnType<typeof setTimeout> | undefined;
     const both = () => { const [a, b] = [...fingers.values()]; return [[a.x, a.y], [b.x, b.y]] as const; }, letGo = () => clearTimeout(held), point2 = (a: Aim) => project(a.x, a.y, a.z) as [number, number];
+    /** The first finger of a new touch: whatever an earlier one left behind is over. */
+    const lone = () => { letGo(); fingers.clear(); many = live.busy = live.ponder = false; pair = null; down.current = null; };
     /** Takes back whatever the finger was doing. */
     const undo = () => { letGo(); frameTo(null); down.current = null; start = before.start; from.current = null; live.hide = null; live.slide = live.trigger = null; live.ponder = false; aim.current = before.aim; live.pending = before.pending; show([]); refresh(); };
-    /** The point a dragging finger aims at climbs above it, so what it holds stays in sight. */
-    const above = (e: { clientX: number; clientY: number }, d: Down) => ({ clientX: e.clientX, clientY: e.clientY - LIFT * Math.min(1, Math.max(0, Math.hypot(e.clientX - d.x, e.clientY - d.y) - 8) / 30) });
     // A blueprint is one placement, never a drag-to-build row. Let the camera
     // own the press until release distinguishes a click from an orbit.
     const heldPlan = () => G().tool === 'logroll' ? G().wall.plan : undefined;
@@ -202,7 +204,7 @@ export function Pointer({ s }: { s: Scenario }) {
     /** Everything in the castle inside a box on the screen is added to the selection. */
     const boxed = (a: { x: number; y: number }, b: { x: number; y: number }) => { const g = G(), within = (px: number, py: number, pz: number) => { const [x, y] = project(px, py, pz); return P.z < 1 && x >= Math.min(a.x, b.x) && x <= Math.max(a.x, b.x) && y >= Math.min(a.y, b.y) && y <= Math.max(a.y, b.y); }; pickToo(...(g.bp.units ?? []).filter(u => within(u.x, u.y + .9, u.z)).map(u => u.id), ...g.bp.pieces.filter(p => !p.fixed && within(p.x, p.y, p.z)).map(p => p.id)); };
     const touchDown = (e: PointerEvent) => {
-      const g = G(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); over.current = false; if (g.cinema) g.set({ cinema: false }); if (g.cam === 'movie') { g.set({ cam: 'free', reel: null }); }
+      const g = G(); if (e.isPrimary) lone(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); over.current = false; if (g.cinema) g.set({ cinema: false }); if (g.cam === 'movie') { g.set({ cam: 'free', reel: null }); }
       if (fingers.size > 1) { if (!many) undo(); many = live.busy = true; pair = new Pair(...both()); return; } before = { aim: aim.current, start, pending: live.pending }; const d: Down = (down.current = { x: e.clientX, y: e.clientY, id: null, moved: false, way: 'slide' }); letGo();
       // the ground slides along with the finger, unless the camera follows somebody
       if (!live.eyes && G().cam === 'free' && g.screen === 'play') live.busy = true; held = setTimeout(() => rest(e, d), HOLD); if (!building()) return;
@@ -218,13 +220,13 @@ export function Pointer({ s }: { s: Scenario }) {
       if (d.way === 'slide') { if (live.busy) { live.pinch.x += dx; live.pinch.y += dy; } return; }
       if (d.way === 'box') { frameTo(d, e); return; } if (d.way === 'look' || !building()) return;
       if (d.way === 'move' || d.way === 'stretch') { if (isPlacing(G().tool)) aimTo(e.clientX + x, e.clientY + y, d.way === 'move'); return; }
-      const a = above(e, d); if (d.trigger) slide(a, d); else if (d.id) drag({ clientX: a.clientX + x, clientY: a.clientY + y }, d.id);
+      if (d.trigger) slide(e, d); else if (d.id) drag({ clientX: e.clientX + x, clientY: e.clientY + y }, d.id);
     };
     const touchUp = (e: PointerEvent) => {
       if (!fingers.delete(e.pointerId)) return; if (many) { pair = fingers.size === 2 ? new Pair(...both()) : null; if (!fingers.size) many = live.busy = false; return; } const g = G(), d = down.current; letGo(); down.current = null; live.busy = false; if (!d) return; const end = { x: e.clientX, y: e.clientY };
       if (d.way === 'box' && d.moved) { frameTo(null); live.ponder = false; if (building()) boxed(d, end); else if (g.rec) choose(inside(d, end).map(b => b.id)); return; }
       if (d.way === 'box' || d.way === 'look') { live.ponder = false; if (!building() && g.rec) { const r = g.rec, id = foe(e, r, 'raid', 34) ?? hitBody(rayFrom(e, el, camera), r, player.cursor)?.id; if (id) g.set({ sel: id }); } return; }
-      if (g.ground) return; if (!building()) { if (!d.moved) pick(e); return; }
+      if (g.ground) return; if (!building()) { if (d.moved) return; /* a tap puts away whoever was looked at, and the squad is still in hand */ if (g.phase === 'run' && g.sel && g.squad.length && !g.squad.includes(g.sel)) g.set({ sel: g.squad[0] }); else pick(e); return; }
       if (isPlacing(g.tool)) { if (d.way === 'slide' && !d.moved) { start = null; const h = aimed(rayFrom(e, el, camera)); if (h) { aim.current = h; live.pending = true; refresh(); } } wait(live.pending && live.ghosts.length > 0); return; }
       if (live.hide) { drop(); return; } if (d.trigger) { release(); live.trigger = null; return; } if (d.moved) return;
       if (g.tool === 'fasten') { tie(e); return; } if (g.tool === 'erase') { const id = under(e); if (id) erase(id); return; } const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (g.tool !== 'select') return; if (g.adding) { if (h?.id) pickMore(h.id); } else if (d.way !== 'carry' || h?.id !== g.sel) g.set({ sel: h?.id ?? null, squad: [] });
@@ -292,7 +294,7 @@ export function Pointer({ s }: { s: Scenario }) {
         refresh();
       }
     };
-    const stop = (e: PointerEvent) => { frontOff(); frameTo(null); if (e.pointerType === 'touch') { if (rock) { rock = false; groundUp(e, el); } fingers.delete(e.pointerId); if (!many) undo(); pair = fingers.size === 2 ? new Pair(...both()) : null; if (!fingers.size) many = live.busy = false; return; } down.current = null; from.current = null; live.busy = false; live.hide = live.slide = live.trigger = null; show([]); }, leave = (e: PointerEvent) => { if (e.pointerType === 'touch') return; over.current = false; live.joint = null; if (!down.current) live.trigger = null; if (!from.current && !live.hide && !pendingPlan()) show([]); };
+    const stop = (e: PointerEvent) => { frontOff(); frameTo(null); if (e.pointerType === 'touch') { if (rockHeld()) groundUp(e, el); fingers.delete(e.pointerId); if (!many) undo(); pair = fingers.size === 2 ? new Pair(...both()) : null; if (!fingers.size) many = live.busy = false; return; } down.current = null; from.current = null; live.busy = false; live.hide = live.slide = live.trigger = null; show([]); }, leave = (e: PointerEvent) => { if (e.pointerType === 'touch') return; over.current = false; live.joint = null; if (!down.current) live.trigger = null; if (!from.current && !live.hide && !pendingPlan()) show([]); };
     // Shift and scroll moves the piece up and down instead of the camera. Some systems turn that into sideways scrolling, so both count.
     let rolled = 0, rollAt = 0; const wheel = (e: WheelEvent) => {
       if (!e.shiftKey || !liftable()) return; e.preventDefault(); e.stopImmediatePropagation(); const now = performance.now(), d = e.deltaY || e.deltaX; if (!d) return; if (now - rollAt > 250) rolled = Math.sign(d) * 60; else rolled += d; if (Math.abs(rolled) < 60 || (now - rollAt < 70)) return; rollAt = now; raise(rolled < 0 ? 0.25 : -0.25); rolled = 0;
@@ -300,9 +302,10 @@ export function Pointer({ s }: { s: Scenario }) {
     el.addEventListener('wheel', wheel, { capture: true, passive: false });
     const felt = (e: PointerEvent) => { live.touch = e.pointerType === 'touch'; }; window.addEventListener('pointerdown', felt, true);
     /** While the ground is shaped a finger moves the rock it lands on, and anything else moves the camera. */
-    let rock = false; const onRock = (e: PointerEvent, what: 'down' | 'move' | 'up') => {
-      if (e.pointerType !== 'touch' || (!G().ground && !rock)) return false; if (what === 'down') { if (!fingers.size) { groundDown(e, el, camera); rock = live.busy; if (rock) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); else touchDown(e); } else { if (rock) { rock = false; groundUp(e, el); } touchDown(e); } }
-      else if (!rock) (what === 'move' ? touchMove : touchUp)(e); else if (what === 'move') groundMove(e, el, camera); else { fingers.delete(e.pointerId); rock = false; groundUp(e, el); } return true;
+    const onRock = (e: PointerEvent, what: 'down' | 'move' | 'up') => {
+      if (e.pointerType !== 'touch' || (!G().ground && !rockHeld())) return false;
+      if (what === 'down') { if (rockHeld()) groundUp(e, el); if (e.isPrimary) { lone(); groundDown(e, el, camera); if (rockHeld()) { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); return true; } } touchDown(e); }
+      else if (!rockHeld()) (what === 'move' ? touchMove : touchUp)(e); else if (what === 'move') { if (e.isPrimary) groundMove(e, el, camera); } else { fingers.delete(e.pointerId); groundUp(e, el); } return true;
     };
     const first = (e: PointerEvent) => { if (G().placing && e.button === 2) { G().set({ placing: false }); return; } if (!onRock(e, 'down') && !groundDown(e, el, camera) && !frontDown(e)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null && live.eyes === null; }; // runs before the controls see the press
     const moved = (e: PointerEvent) => {
