@@ -2,7 +2,7 @@
 // so a jump in the replay shows the same as playing up to there. Both axes land when the battle says: at 55% of a blow, on the ground and in the air.
 import * as T from 'three';
 import { ANIM, HZ, QS, STRIDE } from '../../sim/tune.ts';
-import type { SteamUse, Swing } from '../../sim/steam.ts';
+import { SPIN_END, type SteamUse, type Swing } from '../../sim/steam.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { frameAt, indexOf, since, type Recording } from '../recording.ts';
 import { Clips, type Name } from './clips.ts';
@@ -17,7 +17,7 @@ const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), v = new T.Vector3(
 const Z = new T.Vector3(0, 0, 1), aim = new T.Vector3(), bank = new T.Quaternion(), turn = new T.Quaternion(), lean = new T.Euler();
 const TAU = 2 * Math.PI;
 /** Same phase on the shoulders and on the twin exhaust trails. */
-export const spinPhase = (p: number, linked: boolean) => seg(p, linked ? .015 : .085, .56);
+export const spinPhase = (p: number, linked: boolean) => seg(p, linked ? .015 : .085, SPIN_END);
 /** One thing he does: its code, how far along it is, seconds since it began, and which swing of the axes it is. */
 export type Move = { code: number; p: number; since: number; turn: number; /** the tick it began */ began: number };
 /** What he does, what he did just before, how much of the new shows, and seconds since he was hurt and since he brought down something huge. */

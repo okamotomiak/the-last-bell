@@ -145,6 +145,89 @@ test('Stop during an airborne cast keeps the paid landing and cancels the next p
   } finally { g.free(); }
 });
 
+const corner = {
+  ...street,
+  terrain: [...street.terrain, ...[-3, 3].map(x => ({
+    c: [x, 3.5, 4] as [number, number, number], h: [.2, 3.5, .2] as [number, number, number], as: 'tree' as const,
+  }))],
+};
+for (const [kind, side] of [['vanguard', 1], ['demolitionist', -1]] as const)
+  test(`a midair move turns a ${kind} on a side post without another kick`, () => {
+    const g = stage(null, [[kind, 0, 0]], corner);
+    try {
+      const u = g.us.home[0], ids = [u.id], x = side * 10;
+      g.s.command({ type: 'move', ids, x: 0, y: 0, z: 32 });
+      assert.ok(g.step(3 * HZ, () => u.mem.step === 'glide' && g.us.feet(u) > 2));
+      g.s.command({ type: 'move', ids, x, y: 0, z: 8 });
+      let was = u.b.rb.linvel(), turned = false;
+      assert.ok(g.step(4 * HZ, () => {
+        if (u.mem.step === 'scud') return true;
+        const v = u.b.rb.linvel(), hook = hookOf(u);
+        const ax = (v.x - was.x) * HZ, ay = (v.y - was.y) * HZ + G, az = (v.z - was.z) * HZ;
+        const force = Math.hypot(ax, ay, az);
+        assert.ok(force < WINCH.most + .1, `unexpected midair acceleration ${force}`);
+        if (hook) {
+          const dx = hook[0] - u.x, dy = hook[1] - u.y, dz = hook[2] - u.z;
+          assert.ok((ax * dx + ay * dy + az * dz) / Math.hypot(dx, dy, dz) > force - .2);
+        } else assert.ok(force < .1);
+        if (g.us.feet(u) > 1 && v.x * side > 1.5 * Math.abs(v.z)) turned = true;
+        was = v;
+      }), g.told());
+      assert.ok(turned && u.x * side > 5, g.told());
+      const pulls = g.log.filter(e => e.steam).map(e => e.steam!);
+      assert.equal(pulls.length, 2);
+      assert.equal(pulls[1].swing?.side, side);
+      assert.ok(pulls[1].swing?.linked);
+      assert.equal(pulls[1].cost, steamCost(pulls[1].metres));
+      assert.equal(pulls[1].remaining, pulls[0].remaining - pulls[1].cost);
+      assert.ok(g.step(8 * HZ, () => !u.mem.step && Math.hypot(u.x - x, u.z - 8) < 1), g.told());
+    } finally { g.free(); }
+  });
+
+test('a move during a cast replaces the unfinished line without paying for it', () => {
+  const g = stage(null, [['vanguard', 0, 0]], corner);
+  try {
+    const u = g.us.home[0], ids = [u.id];
+    g.s.command({ type: 'move', ids, x: 0, y: 0, z: 32 });
+    assert.ok(g.step(3 * HZ, () => u.mem.casting != null));
+    g.s.command({ type: 'move', ids, x: -10, y: 0, z: 8 });
+    assert.ok(g.step(4 * HZ, () => u.mem.step === 'scud'));
+    const casts = g.log.filter(e => e.castTicks);
+    assert.equal(casts.length, 2);
+    assert.ok(Math.abs(casts[0].pos[0]) < .25 && casts[1].pos[0] < -2);
+    assert.equal(g.log.filter(e => e.steam).length, 2);
+    assert.ok(u.x < -6 && Math.abs(u.z - 8) < 1, g.told());
+  } finally { g.free(); }
+});
+
+for (const why of ['empty boiler', 'missing post', 'broken post', 'late order'])
+  test(`${why} leaves the paid landing intact before the dwarf follows the new order`, () => {
+    const lastGate = { ...corner, terrain: [street.terrain[0], ...corner.terrain.slice(-2)] };
+    const g = stage(null, [['vanguard', 0, 0]], why === 'missing post' ? street : why === 'late order' ? lastGate : corner);
+    try {
+      const u = g.us.home[0], ids = [u.id];
+      g.s.command({ type: 'move', ids, x: 0, y: 0, z: 32 });
+      assert.ok(g.step(3 * HZ, () => u.mem.step === 'glide' && g.us.feet(u) > 2));
+      if (why === 'late order') {
+        assert.ok(g.step(2 * HZ, () => u.b.rb.linvel().y < -7.5));
+        assert.equal(u.mem.step, 'glide');
+      }
+      if (why === 'empty boiler') { u.mem.steam = 0; u.mem.steamTick = g.s.tick; }
+      g.s.command({ type: 'move', ids, x: 10, y: 0, z: 8 });
+      if (why === 'broken post') {
+        assert.ok(g.step(2 * HZ, () => u.mem.casting != null));
+        const [x, y, z] = g.log.find(e => e.castTicks)!.pos;
+        const post = g.s.w.intersectionWithShape({ x, y, z }, { x: 0, y: 0, z: 0, w: 1 }, new g.s.R.Ball(.075));
+        assert.ok(post);
+        g.s.w.removeCollider(post, true);
+      }
+      assert.ok(g.step(3 * HZ, () => u.mem.step === 'scud'), g.told());
+      assert.equal(g.log.filter(e => e.steam).length, 1);
+      assert.ok(Math.abs(u.x) < .5 && u.z > 6 && u.z < 9, g.told());
+      assert.ok(g.step(10 * HZ, () => !u.mem.step && Math.hypot(u.x - 10, u.z - 8) < 1), g.told());
+    } finally { g.free(); }
+  });
+
 test('the shipped rig flips feet over head, then rolls around its direction of flight, including on rewind', async () => {
   const bp = D('timber', []), id = 'vanguard-1';
   bp.units = [{ id, kind: 'vanguard', x: 0, y: 0, z: 0, yaw: 0 }];

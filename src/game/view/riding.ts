@@ -4,7 +4,8 @@ import * as T from 'three';
 import { NECK, ROUND, turned } from '../../sim/neck.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import type { Brawl } from './brawl.ts';
-import { HULK } from './duel.ts';
+import { headingOf, HULK } from './duel.ts';
+import { sole } from './contact.ts';
 import type { Index, Ride } from '../recording.ts';
 
 const { clamp, smoothstep: smooth } = T.MathUtils;
@@ -71,12 +72,17 @@ export function arm(row: Float32Array, right: boolean, chest: T.Quaternion, p: A
 }
 /** How far apart it stands, how high its hips and its ankles are, and how much it turns to follow with each foot. */
 const WIDE = .20, HIPS = .80, ANKLE = .11, STEPS = [[10, 26], [36, 52], [72, 84], [84, 96]] as const;
-/** Its whole body after n ticks with him on its back, on the spot and facing `yaw`. */
-export function struggle(row: Float32Array, n: number, seed: number, yaw: number, turn: number) {
-  const k = n % ROUND.all, m = lead(n, seed), hit = smart(n), p = now; between(k, p); const jerk = Math.sin(n * 1.9 + seed) * hit;
+/** Hips through chest, shared by the rig and the point an axe strikes. */
+function trunk(row: Float32Array, n: number, m: number, hit: number, yaw: number) {
+  const p = now; between(n % ROUND.all, p);
   row[0] = p[0] * m; row[1] = HIPS + p[1] - .025 * hit; row[2] = p[2]; A.set(row[0], 0, row[2]).applyAxisAngle(UPWARD, yaw); row[0] = A.x; row[2] = A.z;
   const bend = (part: string, share: number) => { P.setFromEuler(E.set(p[4] * share + .10 * hit * share, yaw + p[3] * m * share, p[5] * m * share, 'YXZ')).toArray(row, AT[part as 'chest']); return P; };
-  bend('pelvis', .3); bend('spine1', .5); bend('spine2', .8); CHEST.set(0, 0, 0); const chest = bend('chest', 1).clone();
+  bend('pelvis', .3); bend('spine1', .5); bend('spine2', .8); return bend('chest', 1);
+}
+/** Its whole body after n ticks with him on its back, on the spot and facing `yaw`. */
+export function struggle(row: Float32Array, n: number, seed: number, yaw: number, turn: number) {
+  const k = n % ROUND.all, m = lead(n, seed), hit = smart(n), p = now, jerk = Math.sin(n * 1.9 + seed) * hit;
+  CHEST.set(0, 0, 0); const chest = trunk(row, n, m, hit, yaw).clone();
   E.set(p[7] * .5 + .15 * hit, p[6] * m * .5, p[8] * m * .5 + .1 * jerk, 'YXZ'); R.copy(chest).multiply(Q.setFromEuler(E)).toArray(row, AT.neck); E.set(p[7] + .32 * hit, p[6] * m, p[8] * m + .2 * jerk, 'YXZ'); R.copy(chest).multiply(Q.setFromEuler(E)).toArray(row, AT.head);
   arm(row, m < 0, chest, p, 9, 15, m); arm(row, m > 0, chest, p, 12, 18, m);
   // Its feet follow as it comes round: one is always down, and stays where it is until its turn comes.
@@ -113,6 +119,19 @@ export function shaking(idx: Index, b: BodyMeta, tick: number): Shakes | undefin
 export type Backs = Map<string, { neck: T.Vector3; turn: T.Quaternion }>;
 /** Where the neck of each is from his soles, as he hangs there: up and ahead of him. His axes go in at 1.06 and .6 (BITE in the clips), his boots stand against the hide at .3. */
 const HANGS: Record<string, readonly [number, number]> = { troll: [1.06, .93], siegeGiant: [1.06, .92], golem: [1.06, .60] };
+const spine = new Float32Array(AT.neck);
+/** Rebuild the neck at the instant of the cut, even when a replay jumps past it. The two axes strike opposite sides. */
+export function axeBite(b: BodyMeta, pose: Float32Array, n: number, at: T.Vector3, way: T.Vector3) {
+  const chest = trunk(spine, n, lead(n, b.slot), smart(n), headingOf(pose, 3));
+  // The four vertebrae of Gait.act, in model space.
+  at.fromArray(spine);
+  for (const [i, h] of [[AT.pelvis, .1], [AT.spine1, .14], [AT.spine2, .13], [AT.chest, .13]])
+    at.add(A.set(0, h, 0).applyQuaternion(Q.fromArray(spine, i)));
+  at.multiplyScalar(2 * (b.dims[0] + b.dims[1]) / 1.74).add(A.set(pose[0], sole(pose, b.dims), pose[2]));
+  const side = n % ROUND.all === ROUND.chops[0] ? -1 : 1;
+  at.add(A.set(side * .14, 0, .6 - HANGS[b.type!][1]).applyQuaternion(chest));
+  way.set(side * .86, .2, -.48).applyQuaternion(chest);
+}
 /** Ticks in which he comes from where the battle has him to where he is drawn, and goes back. */
 const TAKES = 9;
 /** Puts him on the back as it is drawn. False when he is on none. */

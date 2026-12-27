@@ -3,7 +3,7 @@
 // on the way down whether he can link another swing without touching ground.
 import type { V3 } from './model.ts';
 import type { Person, Units } from './units.ts';
-import { advanceFlight, G, highGrip, LEGS, roomy, SKID, track, WINCH, type Flight } from './flight.ts';
+import { advanceFlight, G, highRims, LEGS, roomy, SKID, track, WINCH, type Flight } from './flight.ts';
 import { canPull, type Swing } from './steam.ts';
 import { HZ } from './tune.ts';
 import { footing } from './air.ts';
@@ -21,13 +21,15 @@ type Option = Arc & { cost: number };
 
 /** Try throws of the legs from the ground. In the air there is no second
  * jump. The only choices left are how hard to pull and when to let go. */
-export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: number, incoming?: { velocity: V3; paidTo: V3 }): Arc | null {
+export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: number, incoming?: { velocity: V3; paidTo: V3; turning: boolean }): Option | null {
   const S = us.sim, nav = S.nav, L = Math.hypot(to[0] - a[0], to[2] - a[2]);
   const feet = to[1], level = feet + u.hh + u.r + .02, linked = !!incoming;
-  if (L < 6 || hook[1] - a[1] < (linked ? 1 : 1.65) || !canPull(us, u, 5)) return null;
+  const turn = incoming?.turning;
+  if (L < (turn ? 4 : 6) || hook[1] - a[1] < (linked ? 1 : 1.65) || !canPull(us, u, turn ? 2.5 : 5)) return null;
   const X = (to[0] - a[0]) / L, Z = (to[2] - a[2]) / L;
   const x = hook[0] - a[0], z = hook[2] - a[2], across = x * Z - z * X;
-  const lateral = across / Math.hypot(x, hook[1] - a[1], z), side = across < 0 ? -1 : 1;
+  const lateral = across / Math.hypot(x, hook[1] - a[1], z);
+  const side = (turn ? x * incoming.velocity[2] - z * incoming.velocity[0] : across) < 0 ? -1 : 1;
   const options: Option[] = [];
   for (const on of linked ? [16, 19, 22, 25, 28, 31, 34] : [14, 17, 20, 23, 26, 29]) {
     for (const pull of [WINCH.most, 22, 18, 14]) {
@@ -46,17 +48,29 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
         }
         if (take >= 108 || take < (linked ? 36 : 52) || peak - level < .85 || (linked && low - level < .28)) continue;
         const pace = Math.hypot(v[0], v[2]);
-        if (pace < 3.1 || pace > 11 || v[1] < -8.9 || (linked && peak < low + .32)) continue;
+        if (pace < 3.1 || pace > 11 || v[1] < -8.9 || (linked && !turn && peak < low + .32)) continue;
         const brake = pace / (2 * SKID);
         const stop: V3 = [p[0] + v[0] * brake, feet, p[2] + v[2] * brake];
         const dx = stop[0] - a[0], dz = stop[2] - a[2], along = dx * X + dz * Z, miss = Math.abs(dx * Z - dz * X);
         // The first withdrawal already covered the coast to its stopping
         // point. A new hook pays for the extension, not the same road twice.
         const metres = incoming ? Math.hypot(stop[0] - incoming.paidTo[0], stop[2] - incoming.paidTo[2]) : Math.hypot(dx, dz);
-        if (incoming && (stop[0] - incoming.paidTo[0]) * X + (stop[2] - incoming.paidTo[2]) * Z < 2.5) continue;
-        if (along < 5.5 || along > L + .15 || miss > Math.min(2.7, .7 + (L - along) * .42) || !canPull(us, u, metres)) continue;
+        let cost: number;
+        if (turn) {
+          // Momentum carries him outside a straight line. Prefer a landing
+          // closer to the new order, already travelling in that direction.
+          const left = Math.hypot(to[0] - stop[0], to[2] - stop[2]);
+          const before = Math.hypot(to[0] - incoming.paidTo[0], to[2] - incoming.paidTo[2]);
+          const heading = (v[0] * X + v[2] * Z) / pace;
+          if (before - left < 2.5 || heading < .65 || along < 1.5 || along > L + .5 || miss > 4.5 || take <= on) continue;
+          cost = left + .45 * miss + 3 * (1 - heading) + .05 * metres;
+        } else {
+          if (incoming && (stop[0] - incoming.paidTo[0]) * X + (stop[2] - incoming.paidTo[2]) * Z < 2.5) continue;
+          if (along < 5.5 || along > L + .15 || miss > Math.min(2.7, .7 + (L - along) * .42)) continue;
+          cost = Math.abs((linked ? Math.min(13, L) : L) - along) + miss * 1.7 - Math.min(3.4, peak - level) * 1.7 + take / 160;
+        }
+        if (!canPull(us, u, metres)) continue;
         const move = take < 46 || peak - level < .9 ? 'bank' : linked || Math.abs(across) > .9 ? 'roll' : 'tuck';
-        const cost = Math.abs((linked ? Math.min(13, L) : L) - along) + miss * 1.7 - Math.min(3.4, peak - level) * 1.7 + take / 160;
         options.push({ cost, hook, f: { v: start, pull, on, take, end: v }, stop, metres, swing: { move, ticks: take, release: on, side, linked } });
       }
     }
@@ -84,15 +98,23 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
 }
 
 /** Predict only the five free-fall ticks while the hooks fly out. */
-export function nextHook(us: Units, u: Person, to: V3, last: Arc, reach: number) {
+export function nextHook(us: Units, u: Person, to: V3, last: Arc, reach: number, turning = false): Arc | null {
   const p = us.at(u), v = u.b.rb.linvel(), d = Math.hypot(to[0] - p[0], to[2] - p[2]);
-  if (d < 7 || !canPull(us, u, 5.5)) return null;
+  if (d < (turning ? 4 : 7) || !canPull(us, u, turning ? 2.5 : 5.5)) return null;
   const a: V3 = [...p], incoming: V3 = [v.x, v.y, v.z];
   for (let i = 0; i < CAST; i++) {
     incoming[1] -= G / HZ;
     for (let j = 0; j < 3; j++) a[j] += incoming[j] / HZ;
   }
-  const hook = highGrip(us, a, a[0] + (to[0] - p[0]) * 2.5 / d, a[2] + (to[2] - p[2]) * 2.5 / d, reach, true, last.hook);
-  if (!hook || !us.sim.shots.sees(p, hook)) return null;
-  return swing(us, u, a, to, hook, 0, { velocity: incoming, paidTo: last.stop });
+  const rims = highRims(us, a, a[0] + (to[0] - p[0]) * 2.5 / d, a[2] + (to[2] - p[2]) * 2.5 / d, reach, true, last.hook, turning);
+  let best: Option | null = null, tries = 0;
+  for (const { p: hook } of rims) {
+    if (!us.sim.shots.sees(a, hook)) continue;
+    if (us.sim.shots.sees(p, hook)) {
+      const arc = swing(us, u, a, to, hook, 0, { velocity: incoming, paidTo: last.stop, turning });
+      if (arc && (!best || arc.cost < best.cost)) best = arc;
+    }
+    if (!turning || ++tries === 5) break;
+  }
+  return best;
 }

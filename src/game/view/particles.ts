@@ -23,6 +23,8 @@ import { treatment } from '../trials.ts';
 import { waterline } from '../coast.ts';
 import { MOAT, inRect, isBuilding } from '../../sim/model.ts';
 import { spinPhase } from './vanguardRig.ts';
+import { BITE_AFTER, hooks } from './cables.ts';
+import { axeBite, rideOf } from './riding.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { FUSE } from '../../sim/fuse.ts';
 import { FUSE_TIP, LAID } from './kegs.ts';
@@ -89,6 +91,11 @@ void main() {
     c = mix(vec3(.82, .087, .009), c, heat);
     c = mix(c, vec3(1., .65, .19), (1. - smoothstep(.02, .54, d)) * (1. - smoothstep(.24, .76, t)));
     glow *= .71;
+  } else if (vT.x < 1.9) {
+    // A drop is round at the leading edge and tapers along its velocity.
+    float edge = length(vec2(vUv.x * (1.22 - .36 * vUv.y), vUv.y));
+    a = 1. - smoothstep(.70, 1., edge);
+    c *= .34 + .23 * smoothstep(-.6, .7, vUv.y);
   } else if (vT.x < 2.5) {
     // Taper the ends of flying splinters instead of scattering square confetti.
     float edge = abs(vUv.y + vUv.x * .09) * (1.85 + vT.w) + abs(vUv.x) * .58;
@@ -134,7 +141,7 @@ function blob() {
 }
 /** Flames and smoke filmed from a fluid simulation: Unity Labs' free VFX image sequences (CC0), packed into one grey picture. */
 function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.flipY = false; t.format = THREE.RedFormat; t.unpackAlignment = 1; return t; }
-const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
+const PUFF = 0, FLAME = 1, DROP = 1.8, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
 const EARTH = ['#4d3a26', '#66503a', '#3b2d1e', '#4a3b28'], WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 export const cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')];
 const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSAND = [lin('#d8bd84'), lin('#c4a76e'), lin('#e3cd9b')], cEARTH = EARTH.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
@@ -190,7 +197,7 @@ export class Particles {
   end() { this.mesh.count = this.n; this.soft.count = this.sn; this.mesh.visible = this.n + this.sn > 0; for (const [n, set] of [[this.n, this.a], [this.sn, this.sa]] as const) if (n) for (const a of set) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.arrows.end(); }
 
   // ---- bursts: s is seconds since the burst ----
-  chips(p: readonly number[], s: number, key: number, n: number, cols: Cols, v: number, size: number, dx = 0, dy = 0, dz = 0) {
+  chips(p: readonly number[], s: number, key: number, n: number, cols: Cols, v: number, size: number, dx = 0, dy = 0, dz = 0, streak = 0) {
     if (s < 0) return;
     if (cols === cBLOOD) { n *= 1.7; size *= 0.58; s += 0.03; } // drops, not petals, and out through the skin by the first picture
     const g = cols === cBLOOD ? 13 : cols === cFOUL ? 7 : 4.9; // and heavy ones
@@ -200,6 +207,11 @@ export class Particles {
       const wet = t < s && cols === cBLOOD ? 1 - (s - t) * 4 : 1; if (wet <= 0) continue; // a drop is part of the stain a quarter of a second after it falls
       if (this.fragments >= (this.reduced ? 12 : this.gore ? 340 : 96)) return;
       this.fragments++;
+      if (streak) {
+        const drop = .28 + hash(key, i * 5 + 4);
+        this.put(DROP, p[0] + vx * t, y, p[2] + vz * t, size * drop, cols[i % cols.length], Math.min(wet, (life - s) * 4), 0, 0, 0, vx, vy - 2 * g * t, vz, t < s ? 0 : streak * drop / (1 + 3 * t));
+        continue;
+      }
       this.put(CHIP, p[0] + vx * t, y, p[2] + vz * t, size * (0.5 + hash(key, i * 5 + 4)), cols[i % cols.length], Math.min(wet, (life - s) * 4), 0, i + (t < s ? 0 : s * 9 * (i % 2 ? 1 : -1)), i % 3);
     }
   }
@@ -360,7 +372,6 @@ export class Particles {
       case 'blast': this.blast(p, s, k); if ((e.power ?? 1) > 1.2) { const wide = .9; for (let i = 0; i < 3; i++) { const a = i * 2.1 + k; this.blast([p[0] + Math.cos(a) * wide, p[1] + .25 * i, p[2] + Math.sin(a) * wide], s - .03 * (i + 1), k + 31 * (i + 1)); } } break; // a whole barrel of it
       case 'skid': this.dust(p, s, k, (e.power ?? 0) < .05 ? 4 : this.reduced ? 5 : 14, cDUST, .9, .3, .5, .35, 1); break;
       case 'boot': if (!e.inferred) { this.dust(p, s, k, 9, cDUST, .8, .4, .5, .3, 1); this.chips(p, s, k, this.reduced ? 1 : 4, cWOOD, 2.2, .03); } break;
-      case 'cable': this.dust(p, s, k, 6, cSTONE, .5, .4, .4, .2, .8); this.chips(p, s, k, this.reduced ? 2 : 9, cSTONE, 2.4, .04); this.sparks(p, s, k, this.reduced ? 2 : 7, cGLOW, 2.6, .35); break;
       case 'mine': { const step = e.hole!.step, low = [p[0], p[1] + .1, p[2]];
         if (step === 'stroke') { this.chips(low, s, k, 9, cEARTH, 2.2, .045, 0, 1.6); this.dust(low, s, k, 3, cDUST, .5, .3, .35, .3, .7); }
         else if (step === 'fill') { this.chips([p[0], p[1] + .7, p[2]], s, k, 10, cEARTH, 1.1, .05, 0, -.4); this.dust(low, s, k, 3, cDUST, .5, .3, .3, .3, .8); }
@@ -602,9 +613,27 @@ export class Particles {
       for (let j = 0; j < (this.reduced ? 0 : 2 * this.density); j++) { const L = 1.7, c = time / L + j * 0.5 + f.seed * 3, id = Math.floor(c), u = c - id, h = hash(id * 7 + j, Math.floor(f.seed * 997)); if (h > 0.2 + k * 0.6) continue; this.put(SPARK, f.x + Math.sin(u * 9 + h * 20) * 0.16 + wx * u * 2.4, f.y + 0.2 + u * 2.6, f.z + Math.cos(u * 7 + h * 30) * 0.16 + wz * u * 2.4, 0.026, cGLOW[j % 2], (1 - u) * 1, 1, 0, 0, wx * 2, 2, wz * 2, 0.02); }
     }
   }
+  /** A pair of small spurts back along the lines. The hooks track their target until contact, the drops fall freely afterwards. */
+  private punctures(r: Recording, tick: number) {
+    const ix = indexOf(r), shots = ix.barbs, fired = tick - BITE_AFTER;
+    for (let i = since(shots, fired - 1.5 * HZ); i < shots.length && shots[i].tick + BITE_AFTER <= tick; i++) {
+      const shot = shots[i], hit = shot.tick + BITE_AFTER, target = r.bodies[ix.slot.get(shot.other!) ?? -1], dwarf = r.bodies[ix.slot.get(shot.id) ?? -1];
+      if (!target || !hulk(target.type) || !dwarf || !alive(target, hit) || !alive(dwarf, hit)
+        || (ix.down.get(target.id) ?? Infinity) <= hit || (ix.down.get(dwarf.id) ?? Infinity) <= hit) continue;
+      if (!hooks(r, shot.id, hit, this.v, this.d, shot) || !pose(r, dwarf.slot, hit, frameAt(r, hit), this.buf)) continue;
+      const s = (tick - hit) / HZ;
+      for (const [j, hook] of [this.v, this.d].entries()) {
+        const p = hook.toArray(), key = shot.tick * 31 + dwarf.slot + 97 * j;
+        BV.fromArray(this.buf).sub(hook).normalize().multiplyScalar(1.65);
+        BV.addScaledVector(hook, .9).addScaledVector(j ? this.v : this.d, -.9);
+        this.chips(p, s, key, 9, cBLOOD, 1.65, .034, BV.x, .55 + BV.y, BV.z, .006);
+        this.dust(p, s + .03, key + 1, 3, cMIST, .16, .16, .65, 0, .23);
+      }
+    }
+  }
   /** Blood on the ground first, then what is still in the air. Drips follow whoever is hurt, a pool grows under whoever falls. */
   private blood(r: Recording, tick: number) {
-    this.spurts(r, tick); this.losses(r, tick);
+    this.punctures(r, tick); this.spurts(r, tick); this.losses(r, tick);
     const ix = indexOf(r), fi = frameAt(r, tick);
     const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number, large = false) => {
       radius *= .78 + .32 * seed;
@@ -666,6 +695,17 @@ export class Particles {
         }
       }
       if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
+        const ride = w.how === 'cut' && w.part === 'head' && hulk(b.type) && rideOf(ix, b.id, w.tick);
+        if (ride && ride.by === w.by && ride.to >= w.tick) {
+          // The ordinary head burst would be inside his chest. Follow the alternating axe strokes instead.
+          if (age < 1.5 * HZ) {
+            axeBite(b, this.buf, w.tick - ride.from, this.v, this.d);
+            const p = this.v.toArray(), s = age / HZ, force = w.last ? 3.6 : 2.7;
+            this.chips(p, s, k, w.last ? 40 : 23, cBLOOD, 2.6, .04, force * this.d.x, .8 + force * this.d.y, force * this.d.z, .008);
+            this.dust(p, s + .03, k + 1, 5, cMIST, .35, .28, .66, .1, .32);
+          }
+          continue;
+        }
         const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off; let y = under ? sole(q, b.dims) + 0.12 : DWARF.has(b.type ?? '') ? q[1] - b.dims[0] - b.dims[1] + (w.part === 'head' ? 1.2 : w.part === 'body' ? .9 : w.part[0] === 'a' ? .84 : .4) : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45); const v = w.how === 'arrow' ? 1 : 1.7;
         const near = hulk(b.type) ? woundIn(ix, slot, opens, w.part, (b.dims[0] + b.dims[1]) * 2 / 1.74) : undefined; if (near) { [q[0], y, q[2]] = near; }
         // it runs off whoever is up there and rains down

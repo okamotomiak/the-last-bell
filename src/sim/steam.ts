@@ -6,6 +6,8 @@ import type { Person, Units } from './units.ts';
 export const BOILER = { capacity: 100, ignition: 6, perMetre: 3, pause: 1.5, perSecond: 8 } as const;
 export const steamCost = (metres: number) => BOILER.ignition + Math.round(Math.max(0, metres) * BOILER.perMetre);
 
+/** Fraction of a swing by which a dwarf has completed his flip or roll. */
+export const SPIN_END = .56;
 export interface Swing {
   move: 'tuck' | 'roll' | 'bank';
   side: 1 | -1;

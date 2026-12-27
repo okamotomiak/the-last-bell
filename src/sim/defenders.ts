@@ -109,16 +109,21 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
   const S = us.sim, n = S.nav, W = us.war, at = standing(us, x, y, z);
   let who = us.home.filter(u => ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down' && !u.b.gone), here: V3 = [x, y, z], no = (m: string) => S.emit('noway', 'bell', m, here); if (!who.length) return;
   // a griffin needs no stairs: it goes wherever there is room to land
-  const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of who) { reroute(u); u.mem.attack = null; u.mem.held = 0; u.mem.fight = fight ? 1 : 0; } for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
+  const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of who) { u.mem.attack = null; u.mem.held = 0; u.mem.fight = fight ? 1 : 0; } for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
   if (fly.length) { who = who.filter(u => !fly.includes(u)); if (!who.length) return; }
   if (at < 0) return no('Nobody can stand there');
   // where no stairs lead a dwarf goes by cable
   for (const u of who) if (u.type === 'demolitionist') u.mem.prey = u.mem.postx = null;
-  const up = who.filter(u => (u.type === 'vanguard' || u.type === 'demolitionist') && W.at(u) !== W.comp[at]); for (const [i, u] of up.entries()) sendUp(u, x + Math.ceil(i / 2) * .9 * (i % 2 ? 1 : -1), y, z);
+  const up = who.filter(u => (u.type === 'vanguard' || u.type === 'demolitionist') && W.at(u) !== W.comp[at]);
+  for (const [i, u] of up.entries()) {
+    const to: V3 = [x + Math.ceil(i / 2) * .9 * (i % 2 ? 1 : -1), y, z];
+    reroute(u, to); sendUp(u, ...to);
+  }
   if (up.length) { S.emit('moved', 'bell', `Order: ${up.length === 1 ? label(up[0].id) : `${up.length} dwarves`} to go by cable`, here); who = who.filter(u => !up.includes(u)); if (!who.length) return; }
   const go = who.filter(u => W.at(u) === W.comp[at]), taken = us.home.filter(u => !ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down').map(u => u.home); if (!go.length) return no(n.height[at] > us.feet(who[0]) + 0.6 ? 'No way up. Build stairs' : us.high(who[0]) ? 'No way down. Build stairs' : 'No way there');
   if (form && SHAPES.includes(form.shape) && Number.isFinite(form.yaw)) {
     const got = us.ranks.form(go, [x, n.height[at], z], form); if (!got.length) return no('No room there');
+    for (const u of got) reroute(u, u.home);
     if (!quiet) S.emit('moved', 'bell', `Order: ${got.length === 1 ? label(got[0].id) : `${got.length} soldiers`} into formation${got.length < who.length ? `. ${who.length - got.length} cannot get there` : ''}`, [n.x(at), n.height[at], n.z(at)]); return;
   }
   us.ranks.leave(go);
@@ -127,7 +132,7 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
   go.sort((a, b) => gap(a, { x, z }) - gap(b, { x, z }) || a.i - b.i); let sent = 0;
   for (const u of go) {
     const c = free.find(c => taken.every(h => Math.abs(h[1] - n.height[c]) > 1 || Math.hypot(h[0] - n.x(c), h[2] - n.z(c)) >= 1)); if (c === undefined) break;
-    u.home = [+n.x(c).toFixed(3), +n.height[c].toFixed(3), +n.z(c).toFixed(3)]; taken.push(u.home); us.quit(u); u.mem.moved = u.mem.sent = u.mem.march = 1; u.mem.work = u.mem.mark = null; if (u.mem.job !== 'dodge') u.mem.job = ''; sent++;
+    u.home = [+n.x(c).toFixed(3), +n.height[c].toFixed(3), +n.z(c).toFixed(3)]; reroute(u, u.home); taken.push(u.home); us.quit(u); u.mem.moved = u.mem.sent = u.mem.march = 1; u.mem.work = u.mem.mark = null; if (u.mem.job !== 'dodge') u.mem.job = ''; sent++;
   }
   if (!sent) return no('No room there'); if (!quiet) S.emit('moved', 'bell', `Order: ${sent === 1 ? label(go[0].id) : `${sent} soldiers`} to a new post${sent < who.length ? `. ${who.length - sent} cannot get there` : ''}`, [n.x(at), n.height[at], n.z(at)]);
 }

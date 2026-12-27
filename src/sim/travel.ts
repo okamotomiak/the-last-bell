@@ -2,7 +2,7 @@
 // his way, comes down on his boots and runs on. It is the same flight as everywhere else, see flight.ts, so it takes him only where legs, weight and a taut cable do.
 // Up and down walls he goes the short way as well, where the stairs would be a long way round. See "Getting about" in DESIGN.md.
 import { label, type V3 } from './model.ts';
-import { canPull, spendSteam } from './steam.ts';
+import { canPull, spendSteam, SPIN_END } from './steam.ts';
 import { HZ } from './tune.ts';
 import { qo, yawQ } from './math.ts';
 import { grip, haul, launch, loose, roomy, skid, skids, speed, supported, tied } from './flight.ts';
@@ -24,18 +24,22 @@ const TAKES = [26, 66] as const;
 const DETOUR = 4;
 /** Where he was going before the cables took him. */
 interface Journey {
-  goal: Goal;
-  opt: PathOptions;
+  goal?: Goal;
+  opt?: PathOptions;
   road: V3;
   arc?: Arc;
   next?: Arc;
+  /** Earliest tick for another attempt to turn towards a new order. */
+  turnAt?: number;
 }
 const bound = new WeakMap<Person, Journey>();
-/** A new order: he does not run on to the old place when he comes down. */
-export function reroute(u: Person) {
+/** Only an accepted move gets a new destination. Keep the airborne arc as
+ * a safe fallback, never the old walking order or an unfinished cast. */
+export function reroute(u: Person, to?: V3) {
   if (u.type !== 'vanguard' && u.type !== 'demolitionist') return;
-  bound.delete(u);
-  const m = u.mem;
+  const m = u.mem, arc = bound.get(u)?.arc;
+  if (to && arc && m.step === 'glide') bound.set(u, { road: to, arc, turnAt: 0 });
+  else bound.delete(u);
   m.nx = m.hopx = null;
   if (m.step === 'aim' || m.step === 'brink') m.cancelAim = 1;
 }
@@ -68,7 +72,7 @@ export function travels(us: Units, u: Person): boolean {
 function on(us: Units, u: Person) {
   const b = bound.get(u);
   bound.delete(u); u.mem.job = ''; begin(us, u, null);
-  if (b) us.go(u, b.goal, b.opt);
+  if (b?.goal) us.go(u, b.goal, b.opt);
 }
 function lift(us: Units, u: Person, journey: Journey, arc: Arc) {
   const m = u.mem, f = arc.f, v = u.b.rb.linvel();
@@ -78,7 +82,7 @@ function lift(us: Units, u: Person, journey: Journey, arc: Arc) {
     f.v = [v.x, v.y, v.z];
   }
   if (!spendSteam(us, u, arc.metres, 'travel', arc.swing)) return false;
-  journey.arc = arc; m.swinging = 1;
+  journey.arc = arc; journey.turnAt = undefined; m.swinging = 1;
   m.gx = arc.stop[0]; m.gz = arc.stop[2];
   launch(us, u, f, arc.hook);
   haul(us, u, 0, undefined, { swing: true });
@@ -93,7 +97,7 @@ function lift(us: Units, u: Person, journey: Journey, arc: Arc) {
 function link(us: Units, u: Person, k: number) {
   const m = u.mem, journey = bound.get(u), arc = journey?.arc;
   if (m.casting != null) {
-    if (journey && us.sim.tick < Number(m.casting) + CAST) return false;
+    if (journey?.next && us.sim.tick < Number(m.casting) + CAST) return false;
     m.casting = null;
     if (journey?.next) {
       const next = journey.next; journey.next = undefined;
@@ -101,9 +105,15 @@ function link(us: Units, u: Person, k: number) {
     }
     us.sim.emit('unhook', u.id, '', us.at(u));
   }
-  if (!journey || !arc || tied(u) || Math.abs(journey.road[1] - arc.stop[1]) > .25 ||
-      (k !== Math.round(arc.f.take * .52) && k !== Math.round(arc.f.take * .61) && k !== Math.round(arc.f.take * .69))) return false;
-  const next = nextHook(us, u, journey.road, arc, CABLE.reach);
+  if (!journey || !arc || tied(u) || Math.abs(journey.road[1] - arc.stop[1]) > .25) return false;
+  const take = arc.f.take;
+  if (journey.turnAt !== undefined) {
+    // Finish the rotation before the new line goes taut. A post that was
+    // too far ahead to turn him may work a few ticks farther down the arc.
+    if (k + CAST < take * SPIN_END || k + CAST >= take || us.sim.tick < journey.turnAt) return false;
+    journey.turnAt = us.sim.tick + CAST;
+  } else if (k !== Math.round(take * .52) && k !== Math.round(take * .61) && k !== Math.round(take * .69)) return false;
+  const next = nextHook(us, u, journey.road, arc, CABLE.reach, journey.turnAt !== undefined);
   if (next) {
     journey.next = next; m.casting = us.sim.tick;
     us.sim.emit('cable', u.id, '', next.hook, { castTicks: CAST });

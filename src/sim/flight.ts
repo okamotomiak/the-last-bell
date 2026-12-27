@@ -137,7 +137,7 @@ export function supported(us: Units, hook: V3) {
 
 /** Aim at the near upper rim of solid scenery, including narrow posts beside
  * the route. Project from above the dwarf so a lintel cannot hide its own rim. */
-export function highGrip(us: Units, a: V3, x: number, z: number, reach: number, swing = false, last?: V3): V3 | null {
+export function highRims(us: Units, a: V3, x: number, z: number, reach: number, swing = false, last?: V3, turning = false) {
   const S = us.sim, L = Math.hypot(x - a[0], z - a[2]) || 1, X = (x - a[0]) / L, Z = (z - a[2]) / L;
   const high = { x: a[0], y: a[1] + reach, z: a[2] }, choices: { p: V3; cost: number }[] = [];
   S.w.collidersWithAabbIntersectingAabb({ x, y: a[1] + reach / 2, z }, { x: 6, y: reach / 2 - .8, z: 6 }, c => {
@@ -145,7 +145,8 @@ export function highGrip(us: Units, a: V3, x: number, z: number, reach: number, 
     const q = c.projectPoint(high, true)?.point;
     if (!q || last && Math.hypot(q.x - last[0], q.y - last[1], q.z - last[2]) < 1) return true;
     const dx = q.x - a[0], dz = q.z - a[2], dy = q.y - a[1], along = dx * X + dz * Z, aside = Math.abs(dx * Z - dz * X);
-    if (dy < 1 || along < (last ? -.65 : L * (swing ? .4 : .7)) || aside > 2.6 || Math.hypot(dx, dy, dz) > reach) return true;
+    // A side cast sometimes needs a post behind his momentum to brake it.
+    if (dy < 1 || along < (last ? -.65 : L * (swing ? .4 : .7)) || aside > (turning ? 6 : 2.6) || Math.hypot(dx, dy, dz) > reach) return true;
     // A traveller wants lift. While coasting the best purchase is almost
     // overhead. From a standstill it still needs to pull him along the road.
     const cost = last
@@ -155,10 +156,11 @@ export function highGrip(us: Units, a: V3, x: number, z: number, reach: number, 
     choices.push({ p: [q.x, q.y, q.z], cost });
     return true;
   });
-  choices.sort((l, r) => l.cost - r.cost);
-  for (const { p } of choices) if (S.shots.sees(a, p)) return p;
+  return choices.sort((l, r) => l.cost - r.cost);
+}
 
-  return null;
+export function highGrip(us: Units, a: V3, x: number, z: number, reach: number, swing = false, last?: V3): V3 | null {
+  return highRims(us, a, x, z, reach, swing, last).find(({ p }) => us.sim.shots.sees(a, p))?.p ?? null;
 }
 
 /** In an empty field he can still pull himself along the ground beyond the skid. */
