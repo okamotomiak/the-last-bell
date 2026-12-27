@@ -73,7 +73,8 @@ export function giantLoads(p: number, hurling: boolean, sway: number, holds: num
   const [fwd, bend] = hurling ? rowAt(AFTER, p) : [.3, .45]; arm(true, fwd, bend, .25); arm(false, fwd + .06, bend + .05, hurling ? .12 - .5 * seg(p, .6, .72) * (1 - seg(p, .9, 1)) /* in before him, clear of the wall at his side */ : .25);
 }
 /** A dwarf that the giant strikes at: how much of one it is, and how far off he stands. The hand would sweep past behind his back, with the forearm through his head: it is held back to where it takes him across the chest. */
-export const small = { by: 0, gap: 1.5 };
+const small = { by: 0, gap: 1.5 };
+export function smaller(d?: { swing?: unknown; short?: number; gap: number }) { small.by = d?.swing ? d.short ?? 0 : 0; small.gap = d?.gap ?? 1.5; }
 /** One arm, like a man who sweeps a table clear. His weight goes back over the right foot and comes through with the hand. */
 export function giantSwats(p: number) {
   const low = small.by * seg(p, .2, .42) * (1 - seg(p, .64, .8)), z0 = clamp((small.gap - .34) / 2.36 - .74, -.38, .06);
