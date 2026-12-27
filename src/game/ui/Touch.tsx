@@ -10,9 +10,11 @@ import { player, useGame } from '../store.ts';
 import type { Fighter, UnitKind } from '../../sim/model.ts';
 import { cancelPending, gripsNow, nudgePending, placePending, turnPending } from '../view/editor.tsx';
 import { live } from '../view/live.ts';
+import { steamAt } from '../../sim/steam.ts';
 import { windOf } from '../../sim/wind.ts';
 import { FormBar, windOfBand } from './Bands.tsx';
 import { B, Meter, usePick, useTick } from './bits.tsx';
+import { SteamGauge } from './Condition.tsx';
 import { flip, useHud } from './hud.ts';
 import { BuildIcon, Icon, UnitIcon } from './icons.tsx';
 
@@ -64,6 +66,8 @@ export function Squad() {
     {forms && ids.length > 1 && <div className="panel form-sheet"><FormBar /></div>}
     <div className="panel told" role="group" aria-label="Selected squad">
       <header><b><span className="num">{ids.length}</span> {kinds.length > 1 ? 'soldiers' : ids.length > 1 ? one : kinds[0]}</b><B n="close" label="Let them go" go={() => g.set({ sel: null, squad: [] })} /></header>
+      {ids.length === 1 && g.rec && (kinds[0] === 'vanguard' || kinds[0] === 'demolitionist') &&
+        <SteamGauge value={steamAt(g.rec.events, ids[0], player.cursor)} />}
       <button type="button" className="cmd" aria-pressed={charging} onClick={charge}><Icon n="sally" size={22} /><span>{charging ? 'Pick a place' : 'Attack-move'}</span></button>
       <button type="button" className="cmd" aria-pressed={held} onClick={() => stay(true)}><Icon n="hold" size={22} /><span>Hold</span></button>
       <button type="button" className="cmd" onClick={() => stay()}><Icon n="pause" size={22} /><span>Stop</span></button>
