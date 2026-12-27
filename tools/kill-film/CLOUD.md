@@ -1,6 +1,6 @@
 # Can a cloud machine film the game?
 
-**Verdict: yes, but slow.** The pictures show the same battle as the Mac's and differ only in fine grain. A full shot takes about an hour. One fault in `film.mjs` makes the last third of a shot zoom differently on each machine (see below). It should be fixed before late pictures are compared.
+**Verdict: yes, but slow.** The pictures show the same battle as the Mac's and differ only in fine grain. A full shot takes about an hour. One fault in `film.mjs` made the last third of a shot zoom differently on each machine. It is fixed (see below).
 
 Machine: 4 processor cores (2.3 GHz), 16 GB, Linux, no graphics card. Game code: the same as commit 40dcc176; `src` and `tests` had not moved past it.
 
@@ -8,7 +8,7 @@ Machine: 4 processor cores (2.3 GHz), 16 GB, Linux, no graphics card. Game code:
 
 - `setup.sh` was not run whole. `npm ci` (11 s) and `playwright@1.61.1` (9 s) went through, and Pillow was there. The `playwright install --with-deps chromium` step was skipped, because this machine comes with its own Chromium (159) and asks not to install another. So whether that download works here is **not tested**.
 - `lib.mjs`: `CHROMIUM=/path/to/browser` now chooses a browser. Without it nothing changes.
-- `film.mjs`: longer waits only (10 and 30 minutes). Cameras, ticks and battles are untouched.
+- `film.mjs`: longer waits (10 and 30 minutes), and since the test the fix for the zoom. Cameras, ticks and battles are untouched.
 - `pair.py` is new and makes the side-by-side sheets.
 
 ```bash
@@ -44,17 +44,18 @@ No picture is equal byte for byte, as expected.
 - **Grass and sharpness:** same plants in the same places. The cloud is slightly softer (6 to 9 % less fine contrast), seen as less sparkle in the grass.
 - **Colour:** the cloud is brighter by less than 1 level.
 
-## The fault: a zoom that depends on the machine
+## The fault, now fixed: a zoom that depended on the machine
 
-The camera is meant to be fixed, but late in a shot the picture slowly zooms in, on the Mac too. At tick 104 the reference is enlarged 1.050 times and the cloud 1.037 times.
+The camera is meant to be fixed, but late in a shot the picture slowly zooms in, on the Mac too. In the two test films the reference is enlarged 1.050 times at tick 104 and the cloud 1.037 times. The numbers and sheets above are from before the fix.
 
 `film.mjs` turns on `cinema`, and the game's own highlight film then sets the lens angle (`src/game/view/camera.tsx`). The film holds the camera's place and direction, but not that angle. In these battles the zoom starts 144 ticks before the end of the recording, and the recording stops whenever `film.mjs` notices that tick +200 has passed. Worked out from the game's formula, the cloud's zoom fits a stop at +210 in all seven pictures measured, the reference's at +201 in the one that shows it.
 
-It can also differ between two films from one machine if they stop at different ticks. Two ways to fix it, neither done here:
+It could also differ between two films from one machine if they stopped at different ticks.
 
-1. Cut the recording at tick +201 before filming. This should give the reference's zoom, so old films stay comparable.
-2. Hold the lens angle too. This is what "fixed camera" means, but late pictures then no longer match older films.
+`film.mjs` now cuts the recording at tick +201 before it films, and stops with an error if it does not end there. The slow zoom stays, but it is the reference's on every machine, so old films stay comparable. Checked on four single pictures of `a-open-front`, not on a whole film: the lens at tick 104 is 44.04 degrees, which is 1.050 times, and the picture there differs from the reference by 8.1 levels instead of 16.8 (all three colours, whole picture; at tick 48 it is 5.4). Zooming in further does not bring it closer.
+
+Films made on a slow machine before this fix still have their own zoom after about tick 56.
 
 ## Use
 
-Good for full films overnight or while other work goes on, and for measuring. Too slow for quick looks. Compare cloud films only with cloud films, and until the zoom is fixed only up to about tick 56.
+Good for full films overnight or while other work goes on, and for measuring. Too slow for quick looks. Compare cloud films only with cloud films.

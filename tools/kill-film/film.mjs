@@ -25,11 +25,13 @@ for (const [name, S] of Object.entries(SCENES)) { const mine = Object.entries(S.
     await p.waitForFunction(() => window.lb?.useGame?.getState().loaded, null, { timeout: 600000 });
     await p.evaluate(async ([id, bp, scenario]) => { const g = lb.useGame.getState(); g.set({ gore: true, coach: -1, seen: scenario.groups.map(g => 'raid:' + g.type) }); await g.open(id); lb.useGame.getState().set({ bp, scenario: () => scenario }); await new Promise(r => setTimeout(r, 2500)); lb.useGame.getState().start(); }, [id, bp, scenario]);
     await p.waitForFunction(t => { const r = lb.useGame.getState().rec; return r?.ended || r?.frames.at(-1)?.tick > t; }, S.tick + 200, { timeout: 1800000 });
-    await p.evaluate(() => lb.useGame.getState().set({ playing: false, phase: 'review', cinema: true, sel: null })); }
+    // the game's own highlight film zooms towards the end of the recording, so every machine has to end it at the same tick, however late it noticed. 201 is where the Mac's films ended.
+    await p.evaluate(end => { const g = lb.useGame.getState(), on = l => l.filter(x => x.tick <= end); g.set({ rec: { ...g.rec, frames: on(g.rec.frames), events: on(g.rec.events) }, playing: false, phase: 'review', cinema: true, sel: null }); }, S.tick + 201); }
   else await p.waitForFunction(() => window.lb?.useGame?.getState().rec && window.lb.camera, null, { timeout: 600000 });
   await p.addStyleTag({ content: style + 'body *{visibility:hidden} canvas{visibility:visible!important}' }); await p.waitForTimeout(3500);
   await p.evaluate(() => { for (let e = document.querySelector('canvas').parentElement; e && e !== document.body; e = e.parentElement) Object.assign(e.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', transform: 'none', margin: '0', padding: '0' }); dispatchEvent(new Event('resize')); });
   await p.waitForFunction(() => window.lb.camera); await p.evaluate(() => lb.camera.clearViewOffset()); await p.waitForTimeout(800);
+  if (!S.url) { const head = await p.evaluate(() => lb.useGame.getState().rec.frames.at(-1).tick); if (head !== S.tick + 201) throw new Error(`${name}: the recording ends at ${head}, not ${S.tick + 201}`); }
   const w = await p.evaluate(who => lb.useGame.getState().rec.wounds.find(w => w.id === who && w.last), S.victim); if (w?.tick !== S.tick || w.by !== S.knight || w.part !== 'armL' || w.how !== 'cut') throw new Error(`${name}: the battle went another way: ${JSON.stringify(w)}`);
   // the film alone moves the battle's clock, the camera and the wall clock (slow frames make the game lower its own sky and detail, even half way through a shot)
   await p.evaluate(() => { let t = lb.player.cursor; Object.defineProperty(lb.player, 'cursor', { get: () => t, set: () => {}, configurable: true }); window.__seek = v => { t = v; }; window.__now = 1e6; performance.now = () => window.__now; window.__film = true; window.__hold(lb.camera); });
