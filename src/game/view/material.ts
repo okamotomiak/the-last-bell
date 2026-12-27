@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { BEND } from './shooting.ts';
 import { cut, CUT_COLOR, CUT_HEAD, CUT_LEAN, CUT_NORMAL, CUT_VERT_HEAD } from './cutStone.ts';
+import { wood, WOOD_COLOR, WOOD_HEAD, WOOD_LEAN, WOOD_NORMAL, WOOD_VERT_HEAD } from './timberSkin.ts';
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
-export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18 } as const;
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19 } as const;
 export type Surf = keyof typeof S;
 
 function noiseTexture() {
@@ -78,7 +79,7 @@ transformed += off / iSc;
 vLocal = position * iSc + off;${RISE}${HEM}${BEND}
 ${WIND}
 vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS; vA = iA; vB = iB; vLN = normal;
-#ifdef LB_CUT
+#if defined(LB_CUT) || defined(LB_WOOD)
   vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (objectNormal / (iSc * iSc)));
 #else
   vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
@@ -129,15 +130,19 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   #endif
   vec3 P = vLocal; float s = floor(vS.x + .5), seed = vA.z, wear = vA.x; fRough = 0.92; fMetal = 0.0; fGlow = vec3(0.0);
   float n = texture(uN, P * 0.11 + seed).r;
-  bool ice = uIce > .5 && (s == 2. || s == 7.);
+  bool ice = uIce > .5 && (s == 2. || s == 7. || s == 19.);
   if (ice) {${ICE}
   } else
   if (s == 1. || s == 13.) {
     vec3 Q = vS.y < 0.5 ? P.yzx : vS.y < 1.5 ? P.zxy : P.xyz, N = vS.y < 0.5 ? vLN.yzx : vS.y < 1.5 ? vLN.zxy : vLN.xyz;
     float g = texture(uN, vec3(Q.xy * 0.8, Q.z * 0.045) + seed).r, h = texture(uN, vec3(Q.xy * 0.3, Q.z * 0.03) + seed * 1.7).r;
     float end = smoothstep(0.75, 0.95, abs(N.z)), ring = 0.5 + 0.5 * sin(length(Q.xy + (h - 0.5) * 0.03) * 190.0);
-    c = mix(c * (0.62 + 0.5 * g + 0.34 * h), c * (0.9 + 0.22 * ring), end);
-    float k = texture(uN, vec3(Q.xy * 0.45, Q.z * 0.07) + seed + 0.3).r;
+    #ifdef LB_WOOD
+      float k = texture(uN, vec3(Q.xy * 0.62, Q.z * 0.035) + seed + 0.3).r;
+    #else
+      c = mix(c * (0.62 + 0.5 * g + 0.34 * h), c * (0.9 + 0.22 * ring), end);
+      float k = texture(uN, vec3(Q.xy * 0.45, Q.z * 0.07) + seed + 0.3).r;
+    #endif
     c *= 1.0 - 0.8 * smoothstep(0.1, 0.55, wear) * (1.0 - smoothstep(0.0, 0.02 + 0.06 * wear, abs(k - 0.5)));
     if (vB.z > -90.0) {
       float face = smoothstep(0.15, 0.6, vWN.z + (h - 0.5) * 0.3), w = (0.05 + 0.17 * wear) * face, d = abs(Q.z - vB.z + (g - 0.5) * 0.05);
@@ -173,6 +178,14 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   else if (s == 11.) { // straw laid down the slope: vS.y says which way the ridge runs
     float a = vS.y < 0.5 ? P.x : P.z, g = texture(uN, vec3(a * 1.5, P.y * 0.07, seed)).r, h = texture(uN, vec3(a * 0.42, P.y * 0.05, seed + 0.4)).r, b = texture(uN, P * 0.09 + seed).r;
     c *= 0.5 + 0.6 * g + 0.34 * h; c = mix(c, c * vec3(0.78, 0.92, 0.6), 0.75 * smoothstep(0.52, 0.72, b)); c *= 1.0 - 0.75 * smoothstep(0.1, 0.8, wear) * smoothstep(0.5, 0.36, n); fRough = 1.0;
+  }
+  else if (s == 19.) { // lime and sharp sand, struck off with a trowel and weathered: pits, grit and grey patches
+    float a = texture(uN, P * .42 + seed).r, b = texture(uN, P * 2.3 + seed).r, d = texture(uN, P * 6.1).r;
+    c *= .62 + .3 * n + .34 * a + .22 * b; c = mix(c, vec3(.2, .185, .15), .5 * smoothstep(.55, .8, a)); c = mix(c, c * (d > .5 ? 1.3 : .7), .55 * smoothstep(.12, .3, abs(d - .5)));
+    c *= 1. - .6 * smoothstep(.72, .82, b); fRough = 1.;
+  }
+  else if (s == 10. && soilReady && uSoil > .5) {
+    float a = texture(uN, vec3(P.xz * 0.02, 0.1)).r, b = texture(uN, vec3(P.xz * 0.09, 0.4)).r; c *= .78 + .28 * a + .24 * b;
   }
   else if (s == 10.) {
     float a = texture(uN, vec3(P.xz * 0.02, 0.1)).r, b = texture(uN, vec3(P.xz * 0.09, 0.4)).r, d = texture(uN, vec3(P.xz * 0.6, 0.7)).r, e = texture(uN, vec3(P.xz * 0.28, 0.23)).r;
@@ -316,12 +329,31 @@ export function cutMaterial(name: string, color: THREE.Color) {
   };
   return m;
 }
+/** Whatever the player builds from wood, see timberSkin.ts. */
+export function woodMaterial(name: string) {
+  const m = new THREE.MeshStandardMaterial({ name, metalness: 0 });
+  m.defines = { ...m.defines, LB_MODEL: 1, LB_WOOD: 1 };
+  m.customProgramCacheKey = () => 'lb-wood';
+  patch(m, true);
+  const surface = m.onBeforeCompile;
+  m.onBeforeCompile = (s, gl) => {
+    surface.call(m, s, gl);
+    Object.assign(s.uniforms, wood);
+    s.vertexShader = s.vertexShader.replace('#include <common>', WOOD_VERT_HEAD + '#include <common>').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + WOOD_NORMAL);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', WOOD_HEAD + '#include <common>')
+      .replace('#include <map_fragment>', WOOD_COLOR)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = woodRough;')
+      .replace('#include <normal_fragment_maps>', WOOD_LEAN);
+  };
+  return m;
+}
 function patch(m: THREE.MeshStandardMaterial, textured = false) {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms, field);
+    Object.assign(s.uniforms, uniforms, field, textured ? null : cut);
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <begin_vertex>', VERT);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', (textured ? '' : FIELD_HEAD) + FRAG_HEAD)
+      .replace('#include <common>', (textured ? 'const bool soilReady = false; const float uSoil = 0.;\n' : FIELD_HEAD) + FRAG_HEAD)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (textured ? '' : FIELD_NORMAL))
       .replace('#include <color_fragment>', FRAG)
       .replace('#include <roughnessmap_fragment>', textured ? '#include <roughnessmap_fragment>' : 'float roughnessFactor = fRough;')

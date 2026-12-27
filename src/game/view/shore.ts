@@ -254,6 +254,7 @@ const SHORE_GROUND = /* glsl */ `
     const vec3 luma = vec3(.3, .59, .11);
     // keeps the grain the ground already has
     float grain = clamp(dot(diffuseColor.rgb, luma) / max(.02, dot(vCol, luma)), .3, 1.6);
+    if (soilReady && uSoil > .5) { vec3 mud = vec3(0.), relief; soil(2., at.xz / 2.7, dFdx(at.xz) / 2.7, dFdy(at.xz) / 2.7, smoothstep(.4, .6, broad), mud, relief); grain = mix(grain, 4.67 * dot(mud, luma), worn); lean = mix(lean, vec3(relief.x, 0., relief.y), worn); }
     vec3 soil = shoreMud * (.45 + .4 * fine + .75 * grain);
     diffuseColor.rgb = mix(diffuseColor.rgb, soil, worn * .93);
     diffuseColor.rgb *= mix(1., .4, damp);

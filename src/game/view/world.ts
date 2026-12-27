@@ -9,6 +9,7 @@ import { banksOf, sheets, waterSurface, type WaterQuality } from './water.ts';
 import { Shore, bankMesh, dressing, fordStones, type Look } from './shore.ts';
 import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
+import { field as soilField } from './field.ts';
 import { air, snowbound } from './particles.ts';
 import { Clods, earth, Patches } from './earth.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
@@ -378,7 +379,7 @@ export class World {
     }
     this.s = s; const w = (this.w = s.weather ?? { rain: 0, wind: [1.5, 0.5], sky: 'day' }), place = placeOf(s), K = (this.sky = { ...SKY[w.sky], ...place?.light, ...landscapeAir(s) }), icy = s.land === 'ice', y = s.yard, g = this.group, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2; this.fog = new THREE.Fog(C(K.low).lerp(C(K.mid), 0.45), s.view ? K.near * 2 : K.near, s.view ? K.far * 1.8 : K.far);
     if (icy) { K.peak = `#${C(K.peak).lerp(C(K.snow), 0.5).getHexString()}`; K.under = `#${C(K.under).lerp(C(K.fill), 0.55).getHexString()}`; }
-    uniforms.uIce.value = Number(icy); snowbound(icy); iceOf = this;
+    soilField.uSoil.value = Number(!icy && !s.snow && s.land !== 'sea'); uniforms.uIce.value = Number(icy); snowbound(icy); iceOf = this;
     const dm = new THREE.ShaderMaterial({ vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }', fragmentShader: DOME_F, side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: C(K.top) }, mid: { value: C(K.mid) }, low: { value: C(K.low) }, disc: { value: C(K.disc) }, sun: { value: new THREE.Vector3(...K.sun).multiply(new THREE.Vector3(1, 0.62, -1)) }, stars: { value: w.sky === 'night' ? 0.9 : w.sky === 'dusk' ? 0.25 : 0 }, cloud: { value: w.sky === 'storm' ? 1 : Math.min(0.9, w.rain) }, uTime: uniforms.uTime } });
     // The picture of clouds is left out where a flat, smoky sky of the place's own is wanted; the renderer keeps the plain dome for 'night'.
     if (place?.overcast) this.w = { ...w, sky: 'night' };
