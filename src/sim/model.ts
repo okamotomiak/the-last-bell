@@ -699,6 +699,8 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
   const outside = zoneError(p, s, h), e = s.entry;
   if (outside) return outside;
+  // Plans saved before this rule keep the sections they have. They only lie unseen under the hill.
+  if (p.kind === 'moat' && mode === 'place' && (p.x + h[0] < s.yard.x0 + REACH - 0.01 || p.x - h[0] > s.yard.x1 - REACH + 0.01 || p.z + h[2] < s.yard.z0 + REACH - 0.01)) return 'Solid rock. The moat can end at the foot of the cliff';
   // A rope join hangs in its lines, so nothing but the ground is in its way.
   if (ring(p.gear?.kind)) return p.y - h[1] < -0.02 ? 'Below the ground' : s.terrain.some(t => t.as !== 'tree' && overlaps(o, boxObb(t))) ? 'The rope join is inside a wall or rock' : null;
   if (p.tree && (p.kind !== 'post' || p.sling || tilted(p) || Math.abs(p.y - 2.4 - groundUnder(o, s.terrain)) > .04)) return 'Tree anchors need bare ground';

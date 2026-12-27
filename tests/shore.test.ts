@@ -84,3 +84,16 @@ test('the Ford is one river with stones to cross on, and a moat can still be dug
   assert.ok(sample(g, -3, 4, 1) < level - 0.5); assert.ok(sample(g, -3, 4, 0) > 0.8);
   w.dig([]); w.dispose();
 });
+
+test('a moat dug into the cliff ends at its foot, and the hill over it stays whole', () => {
+  const s = SCENARIOS.sandbox, y = s.yard, row = Array.from({ length: 12 }, (_, i) => ({ id: `moat-${i}`, ...at(y.x0 - 2 + i * 2, 3) }));
+  const world = new World(s, false, 'low') as unknown as { dig(r: Rect[]): void; dispose(): void; rise(x: number, z: number): number; shore: { field: Parameters<typeof sample>[0] } };
+  world.dig(row); const f = world.shore.field; let under = 0;
+  for (let x = y.x0 - 2; x <= y.x1 + 2; x += 0.11) for (let z = 3.05; z < 5; z += 0.13) {
+    const up = world.rise(x, z), cut = sample(f, x, z, 0);
+    if (up > 0.5) { under++; assert.ok(cut <= 0.05, `the ground at ${x.toFixed(2)}, ${z.toFixed(2)} is ${up.toFixed(2)} m up and left out`); assert.ok(sample(f, x, z, 1) > 0); }
+  }
+  assert.ok(under > 100);
+  for (const x of [y.x0 + 1, 0, y.x1 - 1]) assert.ok(sample(f, x, 4, 1) < MOAT.water - 0.2, `no water at ${x}`);
+  world.dispose();
+});
