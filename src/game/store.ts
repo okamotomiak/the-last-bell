@@ -18,6 +18,7 @@ import { WALL, seat, type Tool, type Wall } from './editing.ts';
 import { addBuilt, ammoSpentAt, better, firstFailure, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
 import { LIMIT, RETIRED, SIEGE0, locationName, type Location, fit, readDesign, readSiege, shapeRocks, siegeScenario, type Siege } from './siege.ts';
 import { forget, forgetAll, load, save, storage } from './storage.ts';
+import { linked, unpack } from './share.ts';
 import { spares } from './editing.ts';
 import { readOwn, type Own } from './keys.ts';
 import type { Clip } from './view/director.ts';
@@ -335,6 +336,8 @@ export const useGame = create<State>((set, get) => {
   let row = '';
   const remember = (p: Partial<State>, tag = '') => { const more = tag && tag === row && get().past.length; row = tag; set({ ...p, past: more ? get().past : [...get().past.slice(-99), snap()], future: [] }); store(); };
   const restore = (to: Snap, p: Partial<State>) => { row = ''; const gone = to.siege !== get().siege; set({ ...to, ...p, sel: null }); store(); if (gone) keep(`siege:${get().sid}`, to.siege); };
+  // A second mount can start while the first is still opening a shared yard.
+  let starting: Promise<void> | undefined;
   return {
     journey:firstJourney(), arrival:false,
     checkpoint: changes=>{const journey={...get().journey,...(changes.page!==undefined?{line:0}:{}),...changes};set({journey});keep(JOURNEY_KEY,journey)},
@@ -348,7 +351,7 @@ export const useGame = create<State>((set, get) => {
       const s = get(), m = modeOf(s.sid); if (chapter(s.sid)) return campaignYard(s.sid,s.journey); if (m === 'challenge') return SCENARIOS[s.sid]; if (m === 'survival') return s.sv ? steady(survivalScenario(s.sv)) : SCENARIOS.timber; if (m === 'long') return s.rec?.scenario ?? (s.long ? longScenario(s.long.village) : LONG);
       const x = m === 'simulator' ? { ...s.siege, weather: labWeather(s.dials, s.siege) } : s.siege; return steady(siegeScenario(x, s.bp.pieces.filter(p => p.kind === 'ballista').map(p => p.id)));
     },
-    boot: async () => {
+    boot: () => starting ??= (async () => {
       const [sid, prefs, taught, seen, bests, done, bell, longBests, campaign, survival, long, survivalWave, longWave] = await Promise.all([load<string>('sid'), load<object>('prefs'), load<string[]>('taught'), load<string[]>('seen'), load<State['bests']>('bests'), load<State['progress']>('progress'), load<Blueprint>('bp:bell'), load<State['longBests']>('longBests'),load(JOURNEY_KEY), load<SurvivalState>(EARLY.survival), load<Long>(EARLY.long), load<SurvivalState>(BRINK.survival), load<Long>(BRINK.long)]);
       const progress: State['progress'] = done && typeof done === 'object' ? done : {};
       if (!done) { for (const id of CHALLENGES) { const r = await load<Recording>(`best:${id}`); if (r?.result?.won) progress[id] = { stars: r.result.stars, cost: cost(r.blueprint), v: r.scenario?.version ?? 1 }; } if (Object.keys(progress).length) keep('progress', progress); }
@@ -356,8 +359,19 @@ export const useGame = create<State>((set, get) => {
         const d = readDesign(bell, SIEGE0), old = (await load<Draft[]>('drafts:sandbox')) ?? []; await save('drafts:sandbox', [...old, { name: RETIRED.bell, at: Date.now(), bp: d.bp }]); await forget('bp:bell');
       } catch { /* not readable, leave it alone */ }
       const journey=readJourney(campaign); set({ journey, early: { survival: survival?.blueprint ? survival : null, long: long?.village ? long : null }, brink: { survival: survivalWave?.blueprint ? survivalWave : null, long: longWave?.village ? longWave : null }, ...pick(prefs), seen: Array.isArray(seen) ? seen : [], bests: bests ?? {}, longBests: longBests ?? {}, progress, taught: Array.isArray(taught) ? taught : [], played: !!sid });
-      const sure = sid && (!chapter(sid)||reached(journey,chapter(sid))) && (modeOf(sid) !== 'challenge' || Object.hasOwn(SCENARIOS, sid)) ? sid : 'timber'; await get().open(sure, has('bench')); set({ storageOk: storage.usable, loaded: true }); if (!storage.usable) get().say('This browser is not saving your castles. Export from the menu to keep one.');
-    },
+      const sure = sid && (!chapter(sid)||reached(journey,chapter(sid))) && (modeOf(sid) !== 'challenge' || Object.hasOwn(SCENARIOS, sid)) ? sid : 'timber';
+      await get().open(sure, has('bench'));
+      // Resolve a shared castle before mounting the 3D scene. Otherwise a fresh
+      // visit first loads the whole title scene, then tears it down for the yard.
+      const code = typeof location !== 'undefined' && linked();
+      if (code) {
+        try {
+          history.replaceState(null, '', location.pathname + location.search);
+          await get().importJson(await unpack(code), true);
+        } catch { get().say('That link does not hold a castle. It may have been cut short.'); }
+      }
+      set({ storageOk: storage.usable, loaded: true }); if (!storage.usable) get().say('This browser is not saving your castles. Export from the menu to keep one.');
+    })().finally(() => { starting = undefined; }),
     edit: (f, tag) => {
       const s = get(), bp = f(s.bp); if (bp === s.bp) return; const m = modeOf(s.sid);
       if (m === 'long') return raiseIt(s, bp);

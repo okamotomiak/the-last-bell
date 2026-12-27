@@ -16,7 +16,7 @@ import { nextStar } from './view/soldier.ts';
 import { call, clearSpeech, cueOfOrder } from './voice.ts';
 import { ARMS, HELP, priceText, short } from '../sim/village.ts';
 import { train } from './squad.ts';
-import { linkTo, linked, unpack } from './share.ts';
+import { linkTo } from './share.ts';
 import { shootFilm, type Shoot } from './studio.ts';
 import { findCollapse } from './view/cinema.ts';
 import { foesToWatch, isDown, isFoe, marksOf, nextWave, ordersFor } from './story.ts';
@@ -170,12 +170,6 @@ export const exportJson = () => download(new Blob([JSON.stringify(design(), null
 export async function copyLink() {
   try { const url = await linkTo(JSON.stringify(design())); if (navigator.clipboard) { await navigator.clipboard.writeText(url); G().say('Link copied. Whoever opens it gets a copy of this castle.'); } else await navigator.share({ url }); }
   catch (e) { if ((e as Error).name !== 'AbortError') G().say('The link could not be copied. Export saves the castle as a file.'); }
-}
-/** Opens the castle in the address, if there is one. */
-export async function openLink() {
-  const code = linked(); if (!code) return; history.replaceState(null, '', location.pathname + location.search);
-  let text: string; try { text = await unpack(code); } catch { return G().say('That link does not hold a castle. It may have been cut short.'); }
-  await G().importJson(text, true);
 }
 /** Plays the film of the biggest collapse and saves it as a video when it ends. */
 export function saveFilm() {

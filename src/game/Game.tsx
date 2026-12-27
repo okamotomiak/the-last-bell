@@ -7,7 +7,7 @@ import { waveLock } from '../sim/unlocks.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { isBuilding, label } from '../sim/model.ts';
 import { linked } from './share.ts';
-import { clearYard, command, copy, copyLink, duplicate, exportJson, faster, followOn, hop, importFile, lastUsed, leap, look, nextThreat, openLink, pickTool, raise, remove, reset, regroup, shoot, rush, step, tilt, toggle, turn } from './actions.ts';
+import { clearYard, command, copy, copyLink, duplicate, exportJson, faster, followOn, hop, importFile, lastUsed, leap, look, nextThreat, pickTool, raise, remove, reset, regroup, shoot, rush, step, tilt, toggle, turn } from './actions.ts';
 import { Bench } from './Bench.tsx';
 import { mountMusic } from './music.ts';
 import { SuspensionView } from './view/SuspensionView.tsx';
@@ -116,7 +116,7 @@ function keys(e: KeyboardEvent) {
 const letGo = (e: MouseEvent) => { const el = document.activeElement; if (e.detail > 0 && el instanceof HTMLElement && el.matches('button, summary') && !el.closest('dialog')) el.blur(); };
 export default function Game() {
   const { entering, phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('entering', 'phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', cam = useCam(), filming = useGame(g => g.filming), scenario = useScenario(), play = screen === 'play';
-  useEffect(() => { void boot().then(openLink); window.addEventListener('hashchange', () => linked() && location.reload()); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
+  useEffect(() => { void boot(); window.addEventListener('hashchange', () => linked() && location.reload()); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
   const design=useDesign(g=>g.request);
