@@ -29,8 +29,6 @@ export const live = {
   pinch: { x: 0, y: 0, k: 1, turn: 0, tilt: 0 },
   /** the last press anywhere came from a finger */
   touch: false,
-  /** how much of the lower edge of the stage is under buttons, in pixels */
-  shelf: 0,
   /** a finger is picking people out of a battle, which slows down meanwhile */
   ponder: false,
   /** true while a pointer drag belongs to the editor */

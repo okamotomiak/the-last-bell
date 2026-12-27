@@ -32,7 +32,7 @@ export function Coach() {
   if (!on || (arrival && phase === 'build') || ended) return null;
   if (ticked) return <div className="panel coach ticked" role="status"><b><Icon n="check" size={30} /></b><div><h3>{ticked}</h3></div></div>;
   if (!at) return null; const { lesson: x, n, of } = at;
-  return <div key={x.id} className="panel coach rise" data-lesson={x.id} role="status">{x.point && <style>{`:is(${x.point}):not(:disabled) { outline: 3px solid #ffcf6e; outline-offset: -2px; box-shadow: 0 0 16px 3px #ffb84a99; }`}</style>}
+  return <div key={x.id} className="panel coach rise" data-lesson={x.id} role="status">{x.point && <style>{`:is(${x.point}):not(:disabled) { outline: 3px solid #ffcf6e; outline-offset: -2px; box-shadow: 0 0 16px 3px #ffb84a99; } .shell[data-phone='true'] .dock:not([data-drawer='true']):has(:is(.rail, .medals, .shelves, .designer-tile):is(${x.point}, :has(${x.point}))) .shelf { outline: 3px solid #ffcf6e; outline-offset: -2px; }`}</style>}
     <b className="num">{n}<small>of {of}</small></b><div><h3>{x.title}</h3><p>{(coarse() && x.touch) || x.text}</p></div>
     <div className="acts"><button type="button" className="btn" onClick={() => learn([lessonKey(sid, x.id)])}>Skip</button><button type="button" className="btn quiet" onClick={skipLessons}>Skip all</button></div></div>;
 }

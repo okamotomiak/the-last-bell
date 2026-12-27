@@ -34,9 +34,9 @@
     .fixed-tools .designer-tile { display: flex !important; height: 46px; width: 104px; }
     .rail { display: flex !important; grid-area: 2 / 1 / 3 / -1; overflow-x: auto; overscroll-behavior: contain; min-width: 0; height: auto; }
     .rail { align-items: flex-start; padding-bottom: 2px; } .rail .tile { width: 82px; height: 88px; } .rail h3 { display: none; }
-    .shelves { display: grid !important; grid-template: auto auto / minmax(0, 1fr) auto; grid-area: 1 / 1 / 3 / -1; gap: 4px; min-width: 0; padding-right: 0; }
-    .shelves .tabs { grid-area: 1 / 1; margin-right: 176px; overflow-x: auto; scrollbar-width: none; } .shelves .tab-of { min-height: 44px; flex: none; }
-    .shelves .rail { grid-area: 2 / 1 / 3 / -1; }
+    .shelves { display: grid !important; grid-template: 48px auto / auto minmax(0, 1fr); grid-area: 1 / 1 / 3 / -1; gap: 4px 6px; min-width: 0; padding: 0; align-items: center; }
+    .shelves .tabs { display: flex !important; flex-wrap: nowrap; justify-content: flex-start; grid-area: 1 / 2; margin-right: 308px; overflow-x: auto; scrollbar-width: none; } .shelves .tab-of { min-height: 44px; flex: none; } .shelves > .plans-medal { grid-area: 1 / 1; width: 46px; height: 46px; margin: 0; }
+    .shelves .rail { grid-area: 2 / 1 / 3 / -1; } &.long .fixed-tools { z-index: 1; align-self: start; }
     .rail-pages { display: none !important; }
   }
   &:has(.dock[data-drawer='true']) :is(.above, .grips, .coach, .yard, .inspect, .news) { display: none; }
@@ -76,5 +76,13 @@
   .orders .aim, .orders .gates { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); max-width: 62vw; z-index: 5; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: center; }
   .stage:has(> .inspect) :is(.cmds, .told) { visibility: hidden; }
   .news { left: 0; right: 0; margin-inline: auto; top: 6px; bottom: auto; max-width: min(330px, 46vw); padding: 4px 12px; } .news .portrait { width: 44px !important; height: 44px !important; }
+  /* the long siege builds while it fights: orders stand above the row with the shelf */
+  .dock.long:not([data-drawer='true']) :is([data-tool='fasten'], [data-tool='erase'])[aria-pressed='false'] { display: none; }
+  .dock.long .fixed-tools .tile { width: 58px; min-width: 0; padding-inline: 2px; font-size: .74rem; } .dock.long .transport { border: 0; padding: 0; align-self: end; .btn.num { display: grid !important; } }
+  &[data-mode='long'] { .troop-cards { right: calc(var(--edge-r) + 262px); } .cmds { bottom: calc(var(--edge-b) + 64px); grid-template-columns: repeat(3, 74px); .cmd { height: 48px; } } &:has(.told) .dock.long .fixed-tools { display: none; } &:has(.told) .troop-cards { right: calc(var(--edge-r) + 188px); } }
+  &:has(.thumbs) .dock.long .transport { margin-left: 142px; }
+  &:has(.stage > .inspect) .dock:not([data-drawer='true'], .ground) .fixed-tools { display: none; }
+  &[data-mode='long']:has(.dock[data-drawer='true']) .transport { display: none; }
+  .dock.long[data-drawer='true'] .fixed-tools :is([data-tool='fasten'], [data-tool='erase']) { display: flex !important; height: 46px; }
   .catching, .paused { top: 6px; bottom: auto; }
 }
