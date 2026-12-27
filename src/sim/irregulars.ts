@@ -10,7 +10,7 @@ import { breakable } from './golem.ts';
 import { chopTime, nearest } from './raiders.ts';
 import { fallHurts } from './zombear.ts';
 import { mow } from './fantasy.ts';
-import { armed, bears, CLUBS, crowd, grabs, letGo, pole, seek, shows, SMASH, SWEEPS } from './clubs.ts';
+import { armed, bears, clubImpact, CLUBS, crowd, grabs, letGo, pole, seek, shows, SMASH, SWEEPS } from './clubs.ts';
 import { able, type Person, type Units } from './units.ts';
 import { vanguard } from './vanguard.ts';
 import { demolition, demolitionBefore } from './demolition.ts';
@@ -357,13 +357,28 @@ export function quarry(us: Units, u: Person): boolean {
 function sweeps(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem, on = m.swung === t - 1 && (t - Number(m.swing)) % Number(m.every) !== 0; if (!on) m.mows = armed(u) ? crowd(us, u) : null;
   if (m.mows == null || !armed(u)) return false; const yaw = Number(m.mows); busy(u); us.root(u); u.face = [u.x + Math.sin(yaw), u.y, u.z + Math.cos(yaw)]; us.note(u, 'fight', 'Sweeping its club round');
-  const f = on ? null : us.foe(u, SWEEPS); us.swing(u, SMASH, CLUBS.smash, () => mow(us, u, yaw, SWEEPS, false, 'Flung back by a siege giant')); if (m.swung === t) u.pose = CLUBS.sweep;
+  const f = on ? null : us.foe(u, SWEEPS);
+  us.swing(u, SMASH, CLUBS.smash, () => {
+    const mass = mow(us, u, yaw, SWEEPS, false, 'Flung back by a siege giant');
+    if (mass) clubImpact(us, u, 'sweep', mass, [u.x + Math.sin(yaw) * SWEEPS, us.feet(u) + 1.4, u.z + Math.cos(yaw) * SWEEPS]);
+  });
+  if (m.swung === t) u.pose = CLUBS.sweep;
   if (f && m.swung === t) S.exchange({ tick: t, from: u.b.slot, to: f.b.slot, result: 'windup', bash: false, pos: us.at(f) }); return true;
 }
 /** Bare hands and feet, or the club, for whoever comes too near. */
 function stamp(us: Units, u: Person): boolean {
   if (sweeps(us, u)) return true; const club = armed(u), arm = club ? 2.6 : 2.1, f = us.foe(u, arm, o => o.state !== 'retreat' && !o.mem.ride); if (!f) return false; if (u.mem.stone) unhand(us, u); busy(u); us.root(u); u.face = us.at(f); us.note(u, 'fight', `${club ? 'Swinging its club' : 'Swatting'} at ${us.name(f)}`);
-  us.swing(u, 104, club ? CLUBS.smash : ANIM.strike, () => { for (const o of us.list) if (o.side !== u.side && able(o) && !o.mem.ride && far(o, u) < arm + .2 && Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < (club ? .6 : .8)) { us.hurt(o, 2, u.id, club ? 'Clubbed by a siege giant' : 'Swatted by a siege giant', 'blow', undefined, [o.x - u.x, 0, o.z - u.z], false, 500); if (o.hp > 0) { us.push(o, [o.x - u.x, 0, o.z - u.z], club ? 4.6 : 3.8, u.id); if (club) us.topple(o, 'Knocked flat by a club', u.id); } } }, f); return true;
+  us.swing(u, SMASH, club ? CLUBS.smash : ANIM.strike, () => {
+    let mass = 0;
+    for (const o of us.list) {
+      if (o.side === u.side || !able(o) || o.mem.ride || far(o, u) >= arm + .2 || Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) >= (club ? .6 : .8)) continue;
+      mass += o.mass;
+      us.hurt(o, 2, u.id, club ? 'Clubbed by a siege giant' : 'Swatted by a siege giant', 'blow', undefined, [o.x - u.x, 0, o.z - u.z], false, 500);
+      if (o.hp > 0) { us.push(o, [o.x - u.x, 0, o.z - u.z], club ? 4.6 : 3.8, u.id); if (club) us.topple(o, 'Knocked flat by a club', u.id); }
+    }
+    if (club && mass) clubImpact(us, u, 'smash', mass, us.at(f));
+  }, f);
+  return true;
 }
 /** The nearest standing wall between it and the bell that it can get the height for, or a knot of people. */
 function target(us: Units, u: Person): V3 | null {

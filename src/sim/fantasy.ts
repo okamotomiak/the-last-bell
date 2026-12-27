@@ -46,11 +46,13 @@ export const clear = (us: Units, u: Person, o: Person) => us.sim.shots.sees([u.x
 /** Everybody it meets goes flying, the troll's victims and the siege giant's alike. */
 export function mow(us: Units, u: Person, yaw: number, far: number, bare: boolean, why: string) {
   const S = us.sim, k = bare ? .7 : 1;
+  let struck = 0;
   for (const o of us.list) {
     if (!mown(us, u, o, yaw, far)) continue;
     const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz);
     const pos: V3 = [o.x, o.y + .22, o.z];
     if (!clear(us, u, o)) continue;
+    struck += o.mass;
     const knight = o.type === 'knight', guard = o.type === 'guard';
     const speed = knight ? 3.6 : guard ? 4.9 : 6.3;
     const lift = knight ? 3.35 : guard ? 4.18 : 4.85;
@@ -63,6 +65,7 @@ export function mow(us: Units, u: Person, yaw: number, far: number, bare: boolea
     }
     S.exchange({ tick: S.tick, from: u.b.slot, to: o.b.slot, bash: true, result: 'hit', pos });
   }
+  return struck;
 }
 
 // Look straight ahead toward the bell for a low wall, or spring at a

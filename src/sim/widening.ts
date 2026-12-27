@@ -58,6 +58,11 @@ export class Widening {
       this.gap = g; this.last = t;
     } else if (this.gap && t - this.last > LINGER && !this.us.list.some(u => u.mem.wide && u.mem.job === 'chop')) { this.gap = null; this.seen = -1; }
   }
+  /** A queue that has lasted long enough to send help to the sides. */
+  crowded() {
+    const t = this.us.sim.tick;
+    return this.gap && t - this.last <= LINGER && t - this.seen >= PATIENCE && this.worth(this.gap) ? this.gap : null;
+  }
   /** What the crowd in front of somebody at the gap costs them, so that a ladder beside it is worth the climb. Nothing while no ladder stands. */
   crush(u: Person): Crush | null {
     const g = this.gap; if (!g?.cells || !this.us.sim.nav.links.some(l => !l.crossing)) return null;
@@ -129,7 +134,7 @@ export class Widening {
       const at = S.nav.path(u.x, u.z, S.s.bell[0], S.s.bell[2], 1.05, u.size, u.seed, { fear: 0, shun: true }), made = at.ok ? this.measure(at.cells.slice(0, 40), u.x, u.z) : null;
       if (made && this.us.list.filter(o => o !== u && o.side === 'raid' && !o.engine && able(o) && Math.hypot(o.x - made.x, o.z - made.z) < 14 && (o.x - made.x) * made.fx + (o.z - made.z) * made.fz < 0).length >= QUEUE) { this.gap = g = made; this.last = t; this.seen = t - PATIENCE; }
     }
-    if (!g || !BREAKERS.has(u.type) || t - this.last > LINGER || t - this.seen < PATIENCE || t < ((m.look2 as number) ?? 0) || !this.worth(g)) return false;
+    if (!g || !BREAKERS.has(u.type) || t < ((m.look2 as number) ?? 0) || !this.crowded()) return false;
     m.look2 = t + 40 + (u.seed % 20);
     if ((u.x - g.x) * g.fx + (u.z - g.z) * g.fz > -0.3 || Math.hypot(u.x - g.x, u.z - g.z) > 11) return false;
     const at = this.us.list.filter(o => o !== u && o.mem.wide && o.mem.job === 'chop' && able(o)); if (at.length >= AXES) return false;
