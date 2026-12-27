@@ -63,6 +63,7 @@ test('a dwarf shouts about his own fight, and the owner of a barrel when it come
   assert.deepEqual(shoutOf(at('cable', 'vanguard-1', { other: 'troll-1' }), []), { cue: 'leap', by: 'vanguard-1' });
   assert.equal(shoutOf(at('cable', 'vanguard-1'), []), null, 'a hop to another post is nothing to shout about');
   assert.equal(shoutOf(at('unlatch', 'vanguard-1', { inferred: 'done' }), []), null); assert.equal(shoutOf(at('unlatch', 'vanguard-1', { inferred: 'thrown' }), [])?.cue, 'thrown');
+  assert.equal(DWARF.vanguard.latch[shoutOf(at('latch', 'vanguard-1', { other: 'dornak-1' }), [])!.line!], 'I am on his back!', 'nobody has a Dornak by the neck');
   assert.deepEqual(shoutOf(at('down', 'troll-3', { other: 'vanguard-2' }), []), { cue: 'kill', by: 'vanguard-2' }); assert.equal(shoutOf(at('down', 'footman-3', { other: 'vanguard-2' }), []), null);
   assert.deepEqual(shoutOf(at('boot', 'troll-1', { tick: 5, inferred: 'kick' }), log), { cue: 'back', by: 'demolitionist-1' }); assert.equal(shoutOf(at('boot', 'troll-1', { tick: 5 }), log), null, 'he saw it coming already');
 });

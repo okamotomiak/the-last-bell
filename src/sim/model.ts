@@ -250,7 +250,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
   pikeman: { cost: 16, name: 'Pikeman', hp: 4, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
   griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies at raiders, lands on top of them and knocks them flat, then goes round with a spear as long as a pike and finishes those who are down. Select it in battle to send it anywhere.' },
-  vanguard: { cost: 40, name: 'Dwarven vanguard', hp: 6, blurb: 'Hunts trolls, giants and golems. Fires two steam cables into them, leaps up them on the winches and lands on them with both axes, which takes limbs off, or climbs round to their backs and hacks at the neck until the head is off. Then the boiler needs six seconds to fill. Cables take the vanguard up walls too.' },
+  vanguard: { cost: 40, name: 'Dwarven vanguard', hp: 6, blurb: 'Hunts trolls, giants and golems. Fires two steam cables into them, leaps up them on the winches and lands on them with both axes, which takes limbs off, or climbs round to their backs and hacks at the neck until the head is off. Boards a Dornak and fights the bowmen on its back. Then the boiler needs six seconds to fill. Cables take the vanguard up walls too.' },
   demolitionist: { cost: 45, name: 'Dwarven demolitionist', hp: 6, blurb: 'Carries one barrel of powder for each wave. Select him in battle and press a siege engine or a raider: his steam cables pull him in beside it, he sets the barrel down with the fuse burning, and the cables drag him clear before it blows up. The blast hurts your own people and walls as well. Afterwards he only has a hand axe.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Works in the nearest building with a free place, and hides when raiders get in.' },
 };
@@ -699,6 +699,8 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
   const outside = zoneError(p, s, h), e = s.entry;
   if (outside) return outside;
+  // Plans saved before this rule keep the sections they have. They only lie unseen under the hill.
+  if (p.kind === 'moat' && mode === 'place' && (p.x + h[0] < s.yard.x0 + REACH - 0.01 || p.x - h[0] > s.yard.x1 - REACH + 0.01 || p.z + h[2] < s.yard.z0 + REACH - 0.01)) return 'Solid rock. The moat can end at the foot of the cliff';
   // A rope join hangs in its lines, so nothing but the ground is in its way.
   if (ring(p.gear?.kind)) return p.y - h[1] < -0.02 ? 'Below the ground' : s.terrain.some(t => t.as !== 'tree' && overlaps(o, boxObb(t))) ? 'The rope join is inside a wall or rock' : null;
   if (p.tree && (p.kind !== 'post' || p.sling || tilted(p) || Math.abs(p.y - 2.4 - groundUnder(o, s.terrain)) > .04)) return 'Tree anchors need bare ground';

@@ -53,7 +53,11 @@ function bed(f: Ford, x: number, z: number) {
   }
   return h;
 }
-export function shoreField(rects: Rect[], coast?: Coast, ford?: Ford): Field {
+/** The drawn ground under holes that were dug, where it rises towards a cliff. */
+export type Rise = (x: number, z: number) => number;
+/** Where the ground is higher than this, a hole ends, however far it was dug. */
+const HILL = 0.45;
+export function shoreField(rects: Rect[], coast?: Coast, ford?: Ford, rise?: Rise): Field {
   const all = coast ? [...rects, coast.area] : rects;
   const x = Math.floor(Math.min(...all.map((r) => r.x0)) - ROOM), z = Math.floor(Math.min(...all.map((r) => r.z0)) - ROOM);
   const wide = Math.max(...all.map((r) => r.x1)) + ROOM - x, deep = Math.max(...all.map((r) => r.z1)) + ROOM - z;
@@ -66,6 +70,12 @@ export function shoreField(rects: Rect[], coast?: Coast, ford?: Ford): Field {
   }
   for (let i = 0; i < n; i++) dry[i] = 1 - wet[i];
   const toLand = nearest(dry, w, h), toWater = nearest(wet, w, h), data = new Float32Array(n * 2), inside = new Float32Array(n);
+  let toHill: Float64Array | undefined, toOpen: Float64Array | undefined;
+  if (rise) {
+    const up = new Uint8Array(n); let any = false;
+    for (let i = 0; i < n; i++) if (wet[i] && rise(x + (i % w) * cell, z + Math.floor(i / w) * cell) > HILL) up[i] = +(any = true);
+    if (any) { toHill = nearest(up, w, h); toOpen = nearest(wet.map((m, i) => +(m && !up[i])), w, h); }
+  }
   // everything but the river and its two arms
   const dug = ford ? rects.filter((r) => r.z0 > ford.river[0] || r.z1 < ford.river[1]) : [];
   // the edge itself runs through the outermost wet cells
@@ -77,10 +87,12 @@ export function shoreField(rects: Rect[], coast?: Coast, ford?: Ford): Field {
   for (let j = 0, i = 0; j < h; j++) for (let k = 0; k < w; k++, i++) {
     const X = x + k * cell, Z = z + j * cell; let cut = inside[i], round = Math.min(cut, cut >= R ? cut : R - Math.sqrt(toCore[i]) * cell);
     if (ford) { const [mid, half] = course(ford, X); let own = half - Math.abs(Z - mid); for (const r of dug) own = Math.max(own, Math.min(X - r.x0, r.x1 - X, Z - r.z0, r.z1 - Z)); cut = Math.min(cut, own); round = Math.min(round, own); }
+    if (toHill) { const own = toOpen![i] ? -Math.sqrt(toOpen![i]) * cell : Math.sqrt(toHill[i]) * cell; cut = Math.min(cut, own); round = Math.min(round, own + 0.12); } // steeper against rock
     // a coast is water as far as the grid goes, so nothing there counts as out of reach
     data[i * 2] = Math.max(coast ? LAND + 0.1 : LAND, cut);
-    if (cut <= 0) { if (coast) data[i * 2 + 1] = coast.height(X, Z); continue; }
+    if (cut <= 0) { data[i * 2 + 1] = coast ? coast.height(X, Z) : rise ? rise(X, Z) : 0; continue; }
     data[i * 2 + 1] = bank(round, cut, X, Z);
+    if (rise) data[i * 2 + 1] += rise(X, Z) * (1 - ease(0, 0.4, cut));
     if (ford) data[i * 2 + 1] = Math.max(data[i * 2 + 1], Math.min(0, bed(ford, X, Z)));
   }
   return { x, z, w, h, cell, data };
@@ -111,7 +123,7 @@ export interface Look {
 }
 
 /** The ground inside the holes. */
-export function bankMesh(rects: Rect[], f: Field, look: Look) {
+export function bankMesh(rects: Rect[], f: Field, look: Look, rise?: Rise) {
   const lines = (a: 'x0' | 'z0', b: 'x1' | 'z1') => {
     const hard = [...new Set(rects.flatMap((r) => [r[a], r[b]]))], lo = Math.min(...hard), hi = Math.max(...hard), step = 0.2, o = [...hard];
     for (let v = Math.ceil(lo / step) * step; v < hi; v += step) if (hard.every((e) => Math.abs(e - v) > 0.06)) o.push(v);
@@ -121,7 +133,8 @@ export function bankMesh(rects: Rect[], f: Field, look: Look) {
   const over = (x: number, z: number) => rects.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1), e0 = 1e-3;
   // level with the ground wherever dry land touches, and one surface across sections that meet
   const open = (x: number, z: number) => over(x - e0, z - e0) && over(x + e0, z - e0) && over(x - e0, z + e0) && over(x + e0, z + e0);
-  const edge = (x: number, z: number) => open(x, z) ? sample(f, x, z, 1) : 0;
+  // on a slope the two surfaces overlap at an angle, so there the bank stays a little under the ground until the ground ends, and deeper further in
+  const edge = (x: number, z: number) => { const up = rise?.(x, z) ?? 0, d = up ? sample(f, x, z, 0) : 0; return (open(x, z) ? sample(f, x, z, 1) : up) - (up ? ease(0, 0.1, up) * (0.035 * (1 - ease(0.05, 0.2, d)) + 0.2 * ease(0, 0.4, -d)) : 0); };
   const corner = (i: number, j: number) => {
     const id = i * Z.length + j; let k = index.get(id); if (k !== undefined) return k;
     const x = X[i], z = Z[j], y = edge(x, z), e = open(x, z) ? 0.1 : 0, dx = e && (edge(x + e, z) - edge(x - e, z)) / (2 * e), dz = e && (edge(x, z + e) - edge(x, z - e)) / (2 * e), // lit like the ground where it joins it
@@ -200,10 +213,10 @@ export class Shore {
   readonly ford?: Ford;
   readonly level: number;
   constructor(mud: string, silt: string, coast?: Coast, ford?: Ford) { this.coast = coast; this.ford = ford; this.level = this.uniforms.shoreLevel.value = ford?.level ?? MOAT.water; ford?.crossings.slice(0, 4).forEach((c, i) => this.uniforms.shoreFords.value[i].set(c.x0, c.x1, c.z0, c.z1)); this.uniforms.shoreMud.value.set(mud); this.uniforms.shoreSilt.value.set(silt); this.blank.needsUpdate = true; this.set([]); }
-  set(rects: Rect[]) {
+  set(rects: Rect[], rise?: Rise) {
     const u = this.uniforms, old = u.shoreMap.value;
     if (rects.length || this.coast) {
-      const f = this.field = shoreField(rects, this.coast, this.ford), tex = new T.DataTexture(Uint16Array.from(f.data, T.DataUtils.toHalfFloat), f.w, f.h, T.RGFormat, T.HalfFloatType);
+      const f = this.field = shoreField(rects, this.coast, this.ford, rise), tex = new T.DataTexture(Uint16Array.from(f.data, T.DataUtils.toHalfFloat), f.w, f.h, T.RGFormat, T.HalfFloatType);
       tex.minFilter = tex.magFilter = T.LinearFilter; tex.needsUpdate = true; u.shoreMap.value = tex;
       // grid points are texel middles
       u.shoreAt.value.set(f.x - f.cell / 2, f.z - f.cell / 2, 1 / (f.w * f.cell), 1 / (f.h * f.cell));
@@ -241,7 +254,7 @@ const SHORE_GROUND = /* glsl */ `
   float inside = shoreline(shoreXZ).x;
   // aS.y tells the open ground from the banks
   if (vS.y > .5 && inside > .05) discard; // the turf hangs over the lip a little, so no gap can open between the two
-  if (vS.y < .5 && inside < -.1) discard; // dry land beside a winding river belongs to the ground
+  if (vS.y < .5 && inside < -.1 && vWY < .02) discard; // dry land beside a winding river belongs to the ground. Under a hill the bank goes on, so that nobody looks out below it
   if (inside > ${LAND + 0.5}) {
     vec3 at = vec3(shoreXZ.x, 0., shoreXZ.y);
     float broad = texture(uN, at.xzy * .045 + .3).r, fine = texture(uN, at.xzy * .31 + .6).r, grit = texture(uN, at.xzy * 1.3).r;

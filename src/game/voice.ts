@@ -140,10 +140,10 @@ export function yellOf(e: Pick<SimEvent, 'testudo'>, inside?: string): Yell | nu
   return e.testudo === 'forms' ? 'form' : e.testudo ? 'broken' : null;
 }
 /** Which dwarf shouts what about a recorded event. */
-export function shoutOf(e: SimEvent, events: readonly SimEvent[]): { cue: Shout; by: string } | null {
+export function shoutOf(e: SimEvent, events: readonly SimEvent[]): { cue: Shout; by: string; /** the only line that is true of it */ line?: number } | null {
   switch (e.type) {
     case 'cable': return e.other ? { cue: 'leap', by: e.id } : null;
-    case 'latch': return { cue: 'latch', by: e.id };
+    case 'latch': return e.other?.startsWith('dornak') ? { cue: 'latch', by: e.id, line: 1 /* he is on the platform, not at the neck */ } : { cue: 'latch', by: e.id };
     case 'unlatch': return e.inferred === 'thrown' ? { cue: 'thrown', by: e.id } : null;
     case 'down': return e.other?.startsWith('vanguard-') && /^(troll|siegeGiant|golem|dornak)/.test(e.id) ? { cue: 'kill', by: e.other } : null;
     case 'plant': return { cue: 'fuse', by: e.id };
@@ -235,9 +235,9 @@ export function yell(e: SimEvent, inside: string | undefined, near: number, pan:
   }, Math.min(3, Math.max(0, busy - now())) * 1000);
 }
 /** A dwarf shouts from where he is. One of them at a time, and not the same thing over and over. That the barrel is coming back is said as soon as it has been said that it is lit. */
-export function shout(cue: Shout, id: string, near: number, pan: number) {
+export function shout(cue: Shout, id: string, near: number, pan: number, line?: number) {
   const v = level(), t = now(), own = dwarf(id), lines = own?.lines[cue], rank = URGENT[cue]; if (!own || !lines || !v || useGame.getState().phase !== 'run' || t - (shouted[cue] ?? -99) < (cue === 'leap' ? 9 : 5) || t < dwarfBusy && rank <= dwarfRank) return;
-  const [i, k] = next(`${own.file}-${cue}`, lines.length), late = cue === 'back' && dwarfRank === URGENT.fuse ? Math.max(0, dwarfBusy - .4 - t) : cue === 'boom' ? 1.3 : cue === 'kill' ? .7 : 0; // he waits to see it
+  const [n, k] = next(`${own.file}-${cue}`, lines.length), i = line ?? n, late = cue === 'back' && dwarfRank === URGENT.fuse ? Math.max(0, dwarfBusy - .4 - t) : cue === 'boom' ? 1.3 : cue === 'kill' ? .7 : 0; // he waits to see it
   const start = () => {
     if (useGame.getState().phase !== 'run') return; const request = ++dwarfRequest;
     void speak(`${own.file}-${cue}-${i + 1}-${k + 1}`, v * Math.max(.35, near) * (now() < busy ? .6 : 1), pan).then(p => {

@@ -17,7 +17,7 @@ import { faced, tilt, VanguardRig } from './vanguardRig.ts';
 import { DemolitionRig } from './demolitionRig.ts';
 import { Kegs } from './kegs.ts';
 import { Cables } from './cables.ts';
-import { HOOKS, mounts as mountsOn, type Backs } from './riding.ts';
+import { borne, HOOKS, mounts as mountsOn, type Backs } from './riding.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { GriffinRig } from './griffinRig.ts';
 import { seedOf } from './cast.ts';
@@ -74,8 +74,9 @@ export class Mounts {
   private kegs: Kegs;
   private riders: { mesh: AnimalModel; b: BodyMeta; tick: number; code: number; p: number; from: [T.Vector3, T.Vector3]; ghost: number }[] = [];
   /** Once everybody is drawn: the vanguards on the backs of others go where those backs are, and then the cables follow. */
-  settle(r: Recording | null | undefined, backs: Backs) {
+  settle(r: Recording | null | undefined, backs: Backs, /** and those on the platform of a Dornak where that goes */ decks?: (on: string, at: T.Vector3, turn: T.Quaternion, w: number) => void) {
     if (r) for (const { mesh, b, tick, code, p, from, ghost } of this.riders) {
+      const deck = decks && borne(indexOf(r), b.id, tick); if (deck) { decks(deck.on, mesh.position, mesh.quaternion, deck.w); mesh.updateMatrix(); }
       const on = mountsOn(indexOf(r), b.id, tick, backs, mesh.position, mesh.quaternion); if (on) mesh.updateMatrix(); if (ghost) continue; for (const v of from) v.applyMatrix4(mesh.matrix);
       this.cables.draw(r, b, tick, code, p, from, on && code === REEL.cling ? [HOOKS[0].clone().applyMatrix4(mesh.matrix), HOOKS[1].clone().applyMatrix4(mesh.matrix)] : undefined);
     }
@@ -90,7 +91,7 @@ export class Mounts {
     // A body that tips over keeps its lowest point; the horses are let down as they fall.
     const foot = a[1] - tall, y = code !== ANIM.down ? foot : rig instanceof WyvernRig ? sole(a, b.dims) : foot * (1 - lies) + sole(a, b.dims) * lies;
     if (rig instanceof WyvernRig) rig.floor = live && (code === ANIM.down || s.air > .01 && (s.flare > .05 || s.up < 2)) ? floorUnder(r, tick, a[0], a[2], y + .3) - y : s.air > .5 ? -9 : 0;
-    mesh.position.set(a[0], y, a[2]); if (rig instanceof VanguardRig) { rig.sees(live ? r : undefined, b.slot, tick); rig.tips = live ? tilt(a) : 0; const lain = Math.min(1, rig.tips * 5); if (lain) { yaw = yaw0 + wrap(faced(r!, b.slot, tick, yaw0) - yaw0) * ease(rig.tips * 3); mesh.position.y = foot * (1 - lain) + sole(a, b.dims) * lain; } }
+    mesh.position.set(a[0], y, a[2]); if (rig instanceof VanguardRig) { rig.sees(live ? r : undefined, b.slot, tick); rig.borne = live && (borne(indexOf(r), b.id, tick)?.w ?? 0) > .5; rig.tips = live ? tilt(a) : 0; const lain = Math.min(1, rig.tips * 5); if (lain) { yaw = yaw0 + wrap(faced(r!, b.slot, tick, yaw0) - yaw0) * ease(rig.tips * 3); mesh.position.y = foot * (1 - lain) + sole(a, b.dims) * lain; } }
     if (rig instanceof WyvernRig) yaw += live && code !== ANIM.down && s.air < 1 ? stance(rig, r, b.slot, tick, does, along, yaw, 1 - s.air, mesh.position) : 0;
     if (rig instanceof WyvernRig) { rig.when = live && code !== ANIM.down ? by => { const o = stateAt(r, b.slot, k, tick + by, seed, then); return { s: o, code: o.blow, p: o.blow ? o.swung : 0 }; } : undefined; rig.steps = undefined; if (live && code !== ANIM.down) this.talons.hold(rig, r, b, tick, seed, mesh.position, yaw, this.noises); rig.hill = live && code !== ANIM.down && y < 5 ? hills(r, tick, mesh.position, yaw) : undefined; }
     if (k === 'griffin' && rig instanceof MountRig) { /* it sinks on its legs before it springs */ rig.ready = live && code !== ANIM.down && (s.air < .02 || s.up < .01) ? Math.min(1, stateAt(r, b.slot, k, tick + 16, seed, then).up * 60 / 16.2 * (then.air > .02 ? 1 : 0)) : 0; if (live && code !== ANIM.down) mesh.position.y -= lags(s); const near = live && code !== ANIM.down && (s.air > .01 || s.foot < 1), on = near ? floorUnder(r, tick, a[0], a[2], y + .3) : 0; if (near && s.foot < 1 && s.air < .99) mesh.position.y -= Math.max(0, y - on) * (1 - s.air) ** 1.7; rig.floor = near ? Math.min(0, on - mesh.position.y) : 0; }

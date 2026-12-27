@@ -562,7 +562,7 @@ export class Painter {
     }
     if (s.flag) this.buildings.flag(s.flag);
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
-    this.mounts.settle(s.rec, this.backs); this.backs.clear();
+    this.mounts.settle(s.rec, this.backs, (on, at, turn, w) => this.dornaks.bears(on, at, turn, w)); this.backs.clear();
     this.timber.end(); this.tears.end();
     column?.draw(this.people);
     for (const b of this.list) b.end(); this.wargs.end();

@@ -198,7 +198,7 @@ function groaning(e: Recording['events'][number], near: number, pan: number) {
 function dwarfCry(r: Recording, e: SimEvent, near: number, pan: number) {
   const said = shoutOf(e, r.events), ix = indexOf(r), slot = said ? ix.slot.get(said.by) : undefined; if (!said || slot === undefined || ix.down.get(said.by)! <= e.tick) return;
   if (said.cue === 'leap' && said.by.startsWith('demolitionist') && !loadAt(r, slot, e.tick).laden) return; // he shouts about the barrel
-  shout(said.cue, said.by, near, pan);
+  shout(said.cue, said.by, near, pan, said.line);
 }
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   strainSound(r,a,b);
