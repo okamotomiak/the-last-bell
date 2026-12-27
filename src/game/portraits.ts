@@ -8,8 +8,8 @@ export const portrait = (type: string) => ((PORTRAITS as string[]).includes(type
 const toolbarUnits = new Set<string>([...FIGHTERS, 'reliefCavalry', 'giantEagle']);
 export const unitPortrait = (type: string) => toolbarUnits.has(type) ? `/ui/units/${type}.webp` : null;
 // The build dock and recent tools share one woodcut per placeable kind.
-const vesselIcon = (kind: string) => ['powderKeg','brazier','smokePot'].includes(kind) ? '/ui/build/' + kind + '.svg' : null;
-export const fittingPicture = (kind: string) => vesselIcon(kind) ?? '/ui/icons/shop-' + kind + '.webp';
+const vesselIcon = (kind: string) => ['powderKeg','brazier','smokePot'].includes(kind) ? '/ui/icons/shop-' + kind + '.webp' : null;
+export const fittingPicture = (kind: string) => '/ui/icons/shop-' + kind + '.webp';
 export const buildPicture = (kind: string) => vesselIcon(kind) ?? unitPortrait(kind) ?? `/ui/build/${kind}.webp`;
 // Designer names predate the split between a round log and a sawn beam.
 // Keep the saved tool keys intact and translate at the artwork boundary.

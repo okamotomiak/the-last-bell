@@ -29,7 +29,7 @@ import { axeBite, rideOf, tensionAt } from './riding.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { FUSE } from '../../sim/fuse.ts';
 import { FUSE_TIP, LAID } from './kegs.ts';
-import { LIFE, plume, boundary } from '../../sim/smoke.ts';
+import { LIFE, plume, boundary, type Cloud } from '../../sim/smoke.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { hash } from '../../sim/math.ts';
 import { blowWay, POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
@@ -70,12 +70,12 @@ void main() {
     vec3 a = (viewMatrix * vec4(iV.xyz, 0.0)).xyz; float L = max(length(a.xy), 0.001); vec2 d = a.xy / L;
     c.xy += (d * q.y * (iP.w + iV.w * L) + vec2(d.y, -d.x) * q.x * iP.w);
   } else { float s = sin(iT.y), k = cos(iT.y); c.xy += mat2(k, s, -s, k) * q * iP.w; }
-  if (iT.x > 5.5) c.xyz *= 1.0 - min(0.5, (iT.x > 7.5 ? 0.7 : 0.15) * iP.w / max(0.1, length(c.xyz))); // a little nearer, so walls and ground do not slice it
+  if (iT.x > 5.5) c.xyz *= 1.0 - min(0.5, (iT.x > 8.5 ? 0.45 : iT.x > 7.5 ? 0.7 : 0.15) * iP.w / max(0.1, length(c.xyz))); // a little nearer, so walls and ground do not slice it
   vFog = -c.z; gl_Position = projectionMatrix * c;
 }`;
 const FRAG = /* glsl */ `
 ${groundShader}
-uniform sampler2D uTex, uFire; uniform vec3 uLight; uniform vec3 fogColor; uniform float fogNear, fogFar;
+uniform sampler2D uTex, uFire, uSmoke; uniform vec3 uLight; uniform vec3 fogColor; uniform float fogNear, fogFar;
 varying vec2 vUv; varying vec4 vC; varying vec4 vT; varying float vFog;
 // one cell of a looping sheet, blended into the next. at: corner, cell: size of a cell in the picture, n: columns and frames
 float cell(vec2 at, vec2 cell, vec2 n, float f, vec2 uv) { return texture2D(uFire, at + (vec2(mod(f, n.x), floor(f / n.x)) + uv) * cell).r; }
@@ -110,6 +110,14 @@ void main() {
     float crest = abs(r - .89 + (eddy - .5) * .072);
     a = (1. - smoothstep(.008, .055, crest)) * (.18 + .82 * eddy);
   }
+  else if (vT.x > 8.5) {
+    // One of four painted billows. The part after 9 eats it away from its thin edges, so that it goes in wisps.
+    vec2 stir = vec2(texture2D(uTex, vUv * .21 + vec2(vT.y, vT.w)).r, texture2D(uTex, vUv * .21 + vec2(vT.w, .5 - vT.y)).r) - .5;
+    vec2 uv = clamp(vec2(fract(vT.w * 8.) < .5 ? vUv.x : -vUv.x, vUv.y) * .5 + .5 + stir * .11, .01, .99);
+    float cell = floor(vT.w * 3.999), thick = texture2D(uSmoke, (uv + vec2(mod(cell, 2.), floor(cell * .5))) * .5).r, gone = vT.x - 9.;
+    a = smoothstep(gone * .7, gone * .7 + .3, thick) * (1. - smoothstep(.8, 1., r));
+    c *= mix(1., .5 + .95 * thick, smoothstep(.18, .5, thick)); // no dark line around the edge
+  }
   else if (vT.x > 7.5) { a = max(0.0, 1.0 - r); a *= a; }
   else if (vT.x > 6.5) {
     vec2 uv = clamp(vec2(vUv.x, -vUv.y) * 0.5 + 0.5, 0.01, 0.99); vec2 n = vec2(8.0, 64.0), k = vec2(1.0 / 32.0, 1.0 / 16.0);
@@ -130,7 +138,7 @@ void main() {
     c *= .64 + .51 * smoothstep(.18, .86, edge) + .24 * n; }
   a *= vC.a; if (a < 0.004) discard;
   c *= mix(uLight, vec3(1.0), glow); float f = smoothstep(fogNear, fogFar, vFog); c = mix(c, fogColor, f * (1.0 - glow)); a *= 1.0 - f * 0.4;
-  float thin = vT.x < 0.5 ? a : 1.0; // tone dust and mist before thinning them, or their edges light up
+  float thin = vT.x < 0.5 || vT.x > 8.5 ? a : 1.0; // tone dust and mist before thinning them, or their edges light up
   gl_FragColor = vec4(c * a / thin, a * (1.0 - glow * 0.85));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -143,10 +151,12 @@ function blob() {
 }
 /** Flames and smoke filmed from a fluid simulation: Unity Labs' free VFX image sequences (CC0), packed into one grey picture. */
 function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.flipY = false; t.format = THREE.RedFormat; t.unpackAlignment = 1; return t; }
-const PUFF = 0, FLAME = 1, DROP = 1.8, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
+/** Four billows of thick smoke, see public/fx/CREDITS.md. */
+function billows() { const t = new THREE.TextureLoader().load('/fx/smoke.webp'); t.format = THREE.RedFormat; t.unpackAlignment = 1; return t; }
+const PUFF = 0, FLAME = 1, DROP = 1.8, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, BILLOW = 9, GROUND = 0.03;
 const EARTH = ['#4d3a26', '#66503a', '#3b2d1e', '#4a3b28'], WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 export const cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')];
-const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSAND = [lin('#d8bd84'), lin('#c4a76e'), lin('#e3cd9b')], cEARTH = EARTH.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
+const cPOWDER = [lin('#b9b2a4'), lin('#98907f'), lin('#cfc8b8')], cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSAND = [lin('#d8bd84'), lin('#c4a76e'), lin('#e3cd9b')], cEARTH = EARTH.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cSHADE = lin('#625c56'), cCROWN = lin('#ebe6dd'), cHUE = lin('#fff'), cCLAY = [lin('#b4552f'), lin('#8f4023'), lin('#cb7248')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
 const SHARDS = ['#d3e9f3', '#a9d2e6', '#7fb9d6'], POWDER = ['#e4edf2', '#d3e0e8', '#f0f5f8'], SLUSH = ['#9fb6c4', '#c3d3dc', '#879fae', '#b3c6d1'];
 /** In the ice land walls burst into shards, feet kick up snow and spades turn slush. Everything else keeps its colours. */
@@ -183,18 +193,21 @@ export class Particles {
   constructor() {
     const g = new THREE.PlaneGeometry(1, 1), sg = g.clone(), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
     this.a = [mk(), mk(), mk(), mk()]; this.sa = [mk(), mk(), mk(), mk()]; ['iP', 'iV', 'iC', 'iT'].forEach((k, i) => { g.setAttribute(k, this.a[i]); sg.setAttribute(k, this.sa[i]); });
-    const look: THREE.ShaderMaterialParameters = { vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...bloodMaps, uTex: { value: blob() }, uFire: { value: sheet() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor /* over 1 tells the last pass where fire is */ }, mat = new THREE.ShaderMaterial(look), smat = new THREE.ShaderMaterial({ ...look, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }); smat.uniforms = mat.uniforms;
+    const look: THREE.ShaderMaterialParameters = { vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...bloodMaps, uTex: { value: blob() }, uFire: { value: sheet() }, uSmoke: { value: billows() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor /* over 1 tells the last pass where fire is */ }, mat = new THREE.ShaderMaterial(look), smat = new THREE.ShaderMaterial({ ...look, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }); smat.uniforms = mat.uniforms;
     this.mesh = new THREE.InstancedMesh(g, mat, this.cap); this.mesh.frustumCulled = false; this.mesh.raycast = () => {}; this.mesh.renderOrder = 5; this.mesh.count = 0;
     this.soft = new THREE.InstancedMesh(sg, smat, this.cap); this.soft.frustumCulled = false; this.soft.raycast = () => {}; this.soft.renderOrder = 5; this.soft.count = 0; this.mesh.add(this.soft);
+    this.soft.onBeforeRender = gl => { smat.blendSrcAlpha = gl.getRenderTarget()?.depthTexture ? THREE.ZeroFactor : THREE.OneFactor; }; // tells the last pass how much it hides, but never makes a hole in the page
   }
   put(type: number, x: number, y: number, z: number, size: number, c: THREE.Color, alpha: number, glow = 0, rot = 0, seed = 0, vx = 0, vy = 0, vz = 0, stretch = 0) {
-    const soft = type === PUFF && !glow; if ((soft ? this.sn : this.n) >= this.cap || alpha <= 0.004 || size <= 0) return; const o = (soft ? this.sn++ : this.n++) * 4, [P, V, C, T] = soft ? this.sa : this.a;
+    const soft = (type === PUFF || type >= BILLOW) && !glow; if ((soft ? this.sn : this.n) >= this.cap || alpha <= 0.004 || size <= 0) return; const o = (soft ? this.sn++ : this.n++) * 4, [P, V, C, T] = soft ? this.sa : this.a;
     P.array[o] = x; P.array[o + 1] = y; P.array[o + 2] = z; P.array[o + 3] = size; V.array[o] = vx; V.array[o + 1] = vy; V.array[o + 2] = vz; V.array[o + 3] = stretch; C.array[o] = c.r; C.array[o + 1] = c.g; C.array[o + 2] = c.b; C.array[o + 3] = alpha; T.array[o] = type; T.array[o + 1] = rot; T.array[o + 2] = glow; T.array[o + 3] = seed;
   }
   // Share four recent impacts with the water normal pass. Rebuilt by play()
   // on every seek, including when moving backwards or stepping a single frame.
   readonly ripples = new Float32Array(16);
   rippleCount = 0;
+  /** Where it is seen from: thick smoke is drawn from the back to the front. */
+  readonly eye = new THREE.Vector3();
   begin() { this.rippleCount = this.fragments = this.n = this.sn = 0; this.arrows.begin(); }
   end() { this.mesh.count = this.n; this.soft.count = this.sn; this.mesh.visible = this.n + this.sn > 0; for (const [n, set] of [[this.n, this.a], [this.sn, this.sa]] as const) if (n) for (const a of set) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.arrows.end(); }
 
@@ -222,6 +235,19 @@ export class Particles {
       const L = life * (0.6 + hash(key, i * 4) * 0.7), u = s / L; if (u > 1) continue; const a = hash(key, i * 4 + 1) * 6.283, k = spread * (0.35 + hash(key, i * 4 + 2) * 0.8) * (1 - (1 - u) ** 3), h = hash(key, i * 4 + 3);
       this.put(PUFF, p[0] + Math.cos(a) * k, Math.max(0.08, p[1] + rise * u * (0.3 + h) + 0.1), p[2] + Math.sin(a) * k, size * (0.45 + u * 1.2) * (0.7 + h * 0.6), cols[i % cols.length], alpha * Math.min(1, s * 14) * (1 - u) ** 1.6, 0, a + u * (h - 0.5), h);
     }
+  }
+  /** Smoke somebody can hide in: billows that fill the very shape the sim says nobody sees through, light on top and dark below. */
+  private cloud(p: readonly number[], s: number, key: number, c: Cloud) {
+    const f = plume(c, s), n = this.reduced ? 22 : 58, puffs: number[][] = []; if (!f.density) return;
+    for (let i = 0; i < n; i++) {
+      const h = hash(key, i + 117), up = (i * .7549 + h * .2) % 1, a = i * 2.4 + s * (.05 + .09 * h), r = Math.sqrt((i + .5) / n) * f.radius * .86 * Math.sqrt(1 - .55 * up * up);
+      const x = f.dx + r * Math.cos(a), z = f.dz + r * Math.sin(a), room = boundary(c, x, z) - Math.hypot(x, z); if (room <= 0) continue;
+      const size = Math.min(room, (.31 + .19 * h) * f.height * (this.reduced ? 1.25 : 1) * (1 + .12 * s / LIFE)), y = Math.max(size * .5, (.16 + .66 * up) * f.height + .09 * Math.sin(i + s * 1.3));
+      puffs.push([x, y, z, size, h, a, y / f.height, (p[0] + x - this.eye.x) ** 2 + (p[1] + y - this.eye.y) ** 2 + (p[2] + z - this.eye.z) ** 2]);
+    }
+    puffs.sort((a, b) => b[7] - a[7]);
+    for (const [x, y, z, size, h, a, high] of puffs)
+      this.put(BILLOW + Math.min(.95, (1 - f.density) * (.75 + .4 * h)), p[0] + x, p[1] + y, p[2] + z, size, cHUE.lerpColors(cSHADE, cCROWN, Math.min(1, .12 + high)), Math.min(1, s * 9) * (.35 + .55 * f.density), 0, (h - .5) * .9 + .12 * Math.sin(a + s * .5) + (h - .5) * s * .08, h);
   }
   sparks(p: readonly number[], s: number, key: number, n: number, cols: Cols, v: number, life = 0.6, g = 6) {
     for (let i = 0; i < n; i++) { const L = life * (0.5 + hash(key, i * 4)), u = s / L; if (u > 1) continue; const a = hash(key, i * 4 + 1) * 6.283, k = v * (0.4 + hash(key, i * 4 + 2)), vy = v * (0.2 + hash(key, i * 4 + 3)), vx = Math.cos(a) * k * 0.7, vz = Math.sin(a) * k * 0.7; this.put(SPARK, p[0] + vx * s, Math.max(GROUND, p[1] + vy * s - (g / 2) * s * s), p[2] + vz * s, 0.028, cols[i % cols.length], 1 - u, 1, 0, 0, vx, vy - g * s, vz, 0.025); }
@@ -321,20 +347,7 @@ export class Particles {
         this.dust(p, s, k, 9, cDUST, 0.32, 0.38, 0.55, 0.34); this.chips(p, s, k, 6, cROPE, 1.3, 0.024); break;
       case 'smoulder':
         if (e.cloud) {
-          const f = plume(e.cloud, s);
-          if (!f.density) break;
-          const count = this.reduced ? 20 : 54;
-          for (let i = 0; i < count; i++) {
-            const a = i * 2.4 + s * (.09 + .1 * hash(k, i)), h = hash(k, i + 117);
-            const r = Math.sqrt(hash(k, i + 57)) * f.radius * .9;
-            const x = f.dx + r * Math.cos(a), z = f.dz + r * Math.sin(a);
-            const room = boundary(e.cloud, x, z) - Math.hypot(x, z);
-            if (room <= 0) continue;
-            const size = Math.min(room, (.48 + .52 * h) * Math.min(1.45, .3 + s * 2.4));
-            this.put(PUFF, p[0] + x, p[1] + (.12 + h * .55) * f.height + .1 * Math.sin(i + s * 2),
-              p[2] + z, size, i % 3 ? cSMOKE[i % cSMOKE.length] : cPOWDER[i % cPOWDER.length],
-              f.density * (this.reduced ? .85 : .57), 0, a + s * .27, h);
-          }
+          this.cloud(p, s, k, e.cloud);
           break;
         }
         if (e.smokeBomb) {
@@ -373,7 +386,8 @@ export class Particles {
             if (age > 0) this.dust([c[0], y, c[2]], age, k + 77 * j, 15, cDUST, span, 2.6, 0.64, 1.3, 1.8);
           }
         }
-        this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.dust([p[0] + way.x * gust, p[1], p[2] + way.z * gust], s, k + 3, 7, cSTONE, .8, .8, .36, .4, 1.3); this.chips(p, s, k, 15 * w, cSTONE, 2.7, .068, way.x * 1.8, -.5, way.z * 1.8); this.sparks(p, s, k, 8, cMORTAR, 3); break;
+        const made = e.observed.startsWith('Smoke pot') ? cCLAY : cSTONE;
+        this.dust(p, s, k, 12, made, 1.2, 0.75, 0.5); this.dust([p[0] + way.x * gust, p[1], p[2] + way.z * gust], s, k + 3, 7, made, .8, .8, .36, .4, 1.3); this.chips(p, s, k, 15 * w, made, 2.7, .068, way.x * 1.8, -.5, way.z * 1.8); this.sparks(p, s, k, 8, cMORTAR, 3); break;
       case 'chip': this.dust(p, s, k, 4, cSTONE, .4, .3, .4, .3, .8); this.chips(p, s, k, this.reduced ? 3 : 8, cSTONE, 2.4, .03, way.x, -.2, way.z); break;
       case 'release':
         if (this.kind) {
@@ -928,5 +942,5 @@ export class Particles {
       if (s.fire && tick < end + 60) for (let j = 0; j < 9; j++) { const tj = t - j * 0.009, k = stuck ? 1 - (tick - end) / 60 : 1; if (tj < 0) break; const fx = s.from[0] + s.vel[0] * tj + (s.acc[0] * tj * tj) / 2, fy = start + s.vel[1] * tj + (s.acc[1] * tj * tj) / 2, fz = s.from[2] + s.vel[2] * tj + (s.acc[2] * tj * tj) / 2; this.put(FLAME, fx, fy + j * 0.015, fz, 0.095 * (1 - j / 11) * (0.8 + 0.4 * hash(tick | 0, j)), cFIRE[j % 2], 0.9 * k * (1 - j / 9), 1, 0, hash(tick | 0, j + 9), stuck ? 0 : -this.d.x, stuck ? 1 : -this.d.y, stuck ? 0 : -this.d.z, 0.12); }
     }
   }
-  dispose() { this.soft.geometry.dispose(); (this.soft.material as THREE.Material).dispose(); this.soft.dispose(); this.mesh.geometry.dispose(); const m = this.mesh.material as THREE.ShaderMaterial; m.uniforms.uTex.value.dispose(); m.uniforms.uFire.value.dispose(); m.dispose(); this.mesh.dispose(); this.arrows.dispose(); }
+  dispose() { this.soft.geometry.dispose(); (this.soft.material as THREE.Material).dispose(); this.soft.dispose(); this.mesh.geometry.dispose(); const m = this.mesh.material as THREE.ShaderMaterial; m.uniforms.uTex.value.dispose(); m.uniforms.uFire.value.dispose(); m.uniforms.uSmoke.value.dispose(); m.dispose(); this.mesh.dispose(); this.arrows.dispose(); }
 }

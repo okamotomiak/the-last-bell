@@ -9,3 +9,7 @@ Made by `scripts/make-surfaces.py` from the owner's four sheets in `art/surfaces
 - `*-relief.webp`: normals in red and green (green up), and in blue how open a spot lies
 
 The same script makes `grass`, `mud` and `gravel` in `public/campaign/places`.
+
+## Pots and braziers
+
+`public/workshop/clay.webp`, `iron.webp` and `coals.webp` repeat both ways, and `public/ui/icons/shop-smokePot.webp`, `shop-brazier.webp` and `shop-powderKeg.webp` are their buttons. Painted for this game with an image generator. The models themselves are made in `src/game/view/vessels.ts`.

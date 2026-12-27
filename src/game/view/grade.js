@@ -71,10 +71,11 @@ float contact(vec2 uv){
   }
   return sum/max(all,.001);
 }
-vec3 graded(vec3 c,vec2 uv){
+// clear: how much smoke and dust let through, see soft in particles.ts. The ground behind them casts no shade on them.
+vec3 graded(vec3 c,vec2 uv,float clear){
   float dark=1.-contact(uv);
   // Light that a thing gives off itself is never shaded.
-  dark*=shadeAmount*(1.-smoothstep(.9,1.8,max(c.r,max(c.g,c.b))));
+  dark*=min(1.,clear)*shadeAmount*(1.-smoothstep(.9,1.8,max(c.r,max(c.g,c.b))));
   return c*(vec3(1.)-dark*vec3(.82,.8,.74));
 }
 /* A lens: whatever is far from the subject goes soft. Nothing sharp may bleed into the softness behind it. */
