@@ -120,5 +120,9 @@ export function mounts(idx: Index, id: string, tick: number, backs: Backs, at: T
   const r = rideOf(idx, id, tick), back = r && backs.get(r.on); if (!r || !back) return false; const w = smooth(tick, r.from - .01, r.from + TAKES) * (1 - smooth(tick, r.to, r.to + TAKES)); if (w <= 0) return false;
   const [up, ahead] = HANGS[r.on.split('-')[0]] ?? HANGS.troll; at.lerp(A.set(0, -up, -ahead).applyQuaternion(back.turn).add(back.neck), w); turn.slerp(back.turn, w); return true;
 }
+/** The Dornak he is on the back of, and how much he goes where its platform goes as that is drawn. */
+export function borne(idx: Index, id: string, tick: number): { on: string; w: number } | undefined {
+  const r = rideOf(idx, id, tick); if (!r || !r.on.startsWith('dornak')) return; const w = smooth(tick, r.from - .01, r.from + TAKES) * (1 - smooth(tick, r.to, r.to + 2 * TAKES)); return w > 0 ? { on: r.on, w } : undefined;
+}
 /** Where the hooks are while he is up there: round both sides of the neck. */
 export const HOOKS = [new T.Vector3(.42, 1.12, .52), new T.Vector3(-.42, 1.12, .52)] as const;

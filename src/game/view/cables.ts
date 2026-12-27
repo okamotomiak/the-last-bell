@@ -18,6 +18,7 @@ export function reach(code: number, p: number, leaves = false): number {
   if (leaves && code === REEL.smash) return 0; // a demolitionist stands on his own feet by then, and fires them again to get away
   if (code === REEL.aim) return seg(p, FIRES, .92); if (code === REEL.fly || code === REEL.latch || code === REEL.cling) return 1;
   if (code === REEL.slide) return 1 - seg(p, .52, .9); // he hangs on to them for the next pull
+  if (code === REEL.rail) return 1 - seg(p, 0, .24); // his axes hold him by then
   const after = code === REEL.smash ? (p - HIT) * REELS.smash : code === REEL.flip ? 10 + p * REELS.flip : code === REEL.alight ? p * REELS.alight : Infinity; return 1 - seg(after, 1, 16);
 }
 /** Where the hooks are at a tick: they stay in whatever they went into, as it moves. False when none were fired. */

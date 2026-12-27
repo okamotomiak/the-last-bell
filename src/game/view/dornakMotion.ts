@@ -302,6 +302,14 @@ export class Dornaks {
     }
     this.rides.delete(id); return 0;
   }
+  /** Takes somebody at a place on the platform of this one, or at the rail of it, to where that is drawn, and tips him with it. */
+  bears(on: string, at: T.Vector3, turn: T.Quaternion, w: number) {
+    for (let i = 0; i < this.n; i++) {
+      const B = this.boards[i]; if (B.id !== on || B.dead > .3) continue; const dx = at.x - B.x, dz = at.z - B.z, sin = Math.sin(B.yaw), cos = Math.cos(B.yaw);
+      point.set(dx * cos - dz * sin, at.y - B.floor + B.sunk, dx * sin + dz * cos).applyMatrix4(B.at); at.lerp(point, w);
+      turnQ.setFromRotationMatrix(M2.extractRotation(B.at)).multiply(tiltQ.setFromAxisAngle(up, -B.yaw)); tiltQ.copy(turnQ).multiply(turn); turn.slerp(tiltQ, w); return;
+    }
+  }
   /** Whether someone was up on a living one at this place when he was killed. */
   private lost = new Float32Array(NUMBERS);
   fell(r: Recording, at: Float32Array, onset: number) {
