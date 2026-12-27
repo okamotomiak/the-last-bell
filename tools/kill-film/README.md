@@ -7,9 +7,10 @@ A knight kills one man in one shared moment, painted over the recorded battle. T
 | Scene | State | Blind judges, of 100 |
 |---|---|---|
 | Knight beheads an axeman | done, ten rounds | 78.7 (original 49) |
-| Knight takes a footman's shield arm | round 2 | 74 (round 1 67, original 47) |
+| Knight takes a footman's shield arm | done, three rounds and a repair | 76.3 (round 3 74.3, original 49.7) |
+| Knight takes a shield bearer's raised sword arm | round 1 being built on the Mac, not here yet | |
 
-Scores compare only within one judging. Round 3 of the footman is the last one planned; its commit follows on this branch.
+Scores compare only within one judging. The footman stopped there because round 3 and the repair each gained 2 points, under the limit of 3. What the judges still dislike is in `measure/repair-judges.json`.
 
 Code: `src/game/view/headsman.ts` runs both scenes, `shieldman.ts` the footman up to the cut, `shorn.ts` the loose arm, `posing.ts` shared poses, `ragdoll.ts` the fall.
 
@@ -17,7 +18,7 @@ Code: `src/game/view/headsman.ts` runs both scenes, `shieldman.ts` the footman u
 
 The cloud builds, measures and tests. The Mac with the graphics card films: ten shots take it minutes, and a cloud machine about an hour a shot (`CLOUD.md`).
 
-1. In the cloud: change the game on `cloud/knight-footman`, measure, run `npx tsc --noEmit` and `npm test`, commit and push. Then ask the owner to have version fN filmed.
+1. In the cloud: change the game on this branch, measure, run `npx tsc --noEmit` and `npm test`, commit and push. Then ask the owner to have version fN filmed.
 2. On the Mac: `tools/kill-film/mac.sh fN`. It films the newest pushed commit and sends the ten sheets to the branch `films/fN`.
 3. In the cloud: `git fetch origin films/fN && git restore --source=FETCH_HEAD -- tools/kill-film/fN`, look at the sheets, fix, and repeat.
 4. On the Mac: blind judges compare the single pictures, which stay there. Their words come back into `measure/`.
