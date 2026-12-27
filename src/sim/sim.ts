@@ -26,6 +26,7 @@ import { trackFor, type Track } from './railCrossing.ts';
 import { Nav, type Solid } from './nav.ts';
 import { lineRating, lineStress } from './cablePhysics.ts';
 import { blast } from './demolition.ts';
+import { cutAt, howOf, sideOf, type Ends, type Tear } from './tears.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
 import { LEAST, vast as colossal } from './golem.ts';
 import { call } from './saddle.ts';
@@ -83,7 +84,7 @@ interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; 
 export interface MakeOptions {
   animal?: BodyMeta['animal'];
   nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; round?: true; rim?: BodyMeta['rim']; spikes?: number; slate?: true; hot?: true; /** Stairs: how far the steps end over what they stand on. A floor may sway and give, the stairs do not, and must not wedge it. */ off?: number;
-  cut?: [boolean, boolean]; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
+  cut?: [boolean, boolean]; ends?: Ends; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
 }
@@ -152,7 +153,7 @@ export class Simulation {
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (!p.inactive && !animal(p.gear?.kind) && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) {
-      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, rim:r.rim, spikes:r.spikes, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:ruinOf(r.wreckPart)?ruinMass(r.dims):undefined });
+      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, ends: r.ends, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, rim:r.rim, spikes:r.spikes, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:ruinOf(r.wreckPart)?ruinMass(r.dims):undefined });
       b.shifted=true; b.origin=r.recovered??r.fragmentOf; b.salvaged=!!r.recovered;
     }
     for (const p of bp.pieces) if (!p.inactive && p.sling) suspend(this, p);
@@ -476,6 +477,7 @@ export class Simulation {
       died: Infinity,
       frame,
       cut: opt.cut ?? [false, false],
+      ends: opt.ends,
       size: opt.size,
       ring: opt.ring,
       cord: opt.cord,
@@ -518,6 +520,7 @@ export class Simulation {
       died: b.died,
       frame: b.frame,
       cut: b.cut,
+      ends: b.ends,
       size: b.size,
       ring: b.ring,
       cord: b.cord,
@@ -1265,10 +1268,13 @@ export class Simulation {
     if (isRoof(b)) { this.cave(b, by, power, why); return true; }
     if (ruinOf(b.wreckPart)) return this.realm?.burst(b, by, power, why) ?? false;
     if (b.wreckPart === 'wheel' || bitOf(b.wreckPart)) return false; // broken small enough already
-    const ax = b.kind === 'stone' && b.dims[1] >= 2 && b.dims[1] > 2 * b.dims[0] ? 1 : grain(b.kind), /* a tall pillar breaks across */ L = b.dims[ax], p = this.pos(b), q = this.rotation(b), local = rot(qinv(q), sub(at, p))[ax], wood = b.kind === 'log' || b.kind === 'board';
-    const zones = b.kind === 'wedge' ? [] : wood ? (L > 1.9 ? [0.12, 0.4, 0.6, 0.88] : L > 0.9 ? [0.5] : []) : L > 0.8 ? [0.3, 0.5, 0.7] : L > 0.5 ? [0.5] : [];
-    if (!zones.length) return false;
-    let cut = zones[0] * L - L / 2; for (const z of zones) { const c = z * L - L / 2; if (Math.abs(c - local) < Math.abs(cut - local)) cut = c; }
+    const ax = b.kind === 'stone' && b.dims[1] >= 2 && b.dims[1] > 2 * b.dims[0] ? 1 : grain(b.kind), /* a tall pillar breaks across */ L = b.dims[ax], p = this.pos(b), q = this.rotation(b), spot = rot(qinv(q), sub(at, p)), local = spot[ax], wood = b.kind === 'log' || b.kind === 'board';
+    const zones = b.kind === 'wedge' ? [] : wood ? [] : L > 0.8 ? [0.3, 0.5, 0.7] : L > 0.5 ? [0.5] : [];
+    // Timber parts where it was hit, and the ends show what hit it.
+    const how = wood ? howOf(why, by, buckle && !kick, ax === 1 && Math.abs(rot(q, [0, 1, 0])[1]) > 0.7) : undefined;
+    const part = how && cutAt(L, local, how, this.rand(this.tick, b.slot + 11));
+    if (part == null && !zones.length) return false;
+    let cut = part ?? zones[0] * L - L / 2; for (const z of zones) { const c = z * L - L / 2; if (Math.abs(c - local) < Math.abs(cut - local)) cut = c; }
     // Keep stock challenge debris on its established trajectories. Custom
     // timbers and cable-loaded members also transmit the tear to Rapier.
     const yielding=wood && !b.frame && !b.parent && (b.timberSection!==undefined ||
@@ -1287,13 +1293,14 @@ export class Simulation {
     const lv = arr(b.rb.linvel()), wv = arr(b.rb.angvel()), near = this.touching(b), mine = this.links.filter(l => l.a === b || l.b === b);
     for (const l of mine) this.links.splice(this.links.indexOf(l), 1), this.detach(l);
     this.remove(b);
-    const half = (lo: number, hi: number, tag: string, cutEnds: [boolean, boolean]): [Body, number] => {
+    const tear: Tear | null = how ? { how, side: sideOf(spot, ax) ?? (b.timber && Math.hypot(...b.timber.bend) > .01 ? sideOf(mul(b.timber.bend, -10), ax) : undefined) ?? +(this.rand(b.slot, 41) * 6.28).toFixed(2) } : null;
+    const half = (lo: number, hi: number, tag: string, cutEnds: [boolean, boolean], ends?: Ends): [Body, number] => {
       const mid = (lo + hi) / 2, off: V3 = ax === 1 ? [0, mid, 0] : [mid, 0, 0], o = rot(q, off), dims = [...b.dims] as V3; dims[ax] = hi - lo;
-      const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, type: b.type, round: b.round, slate: b.slate, rim: b.rim && ax === 0 ? [cutEnds[0] ? 0 : b.rim[0], cutEnds[1] ? 0 : b.rim[1], b.rim[2], b.rim[3]] : undefined, spikes: halfSpikes(b.spikes, ax, cutEnds), wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
+      const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, ends, type: b.type, round: b.round, slate: b.slate, rim: b.rim && ax === 0 ? [cutEnds[0] ? 0 : b.rim[0], cutEnds[1] ? 0 : b.rim[1], b.rim[2], b.rim[3]] : undefined, spikes: halfSpikes(b.spikes, ax, cutEnds), wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
       if (b.timberSection !== undefined) n.timberSection = b.timberSection;
       n.rb.setLinvel({ x: lv[0] + wv[1] * o[2] - wv[2] * o[1], y: lv[1] + wv[2] * o[0] - wv[0] * o[2], z: lv[2] + wv[0] * o[1] - wv[1] * o[0] }, true); n.rb.setAngvel(v(wv), true); return [n, mid];
     };
-    const [lo, ml] = half(-L / 2, cut-crushed, 'a', [b.cut[0], true]), [hi, mh] = half(cut+crushed, L / 2, 'b', [true, b.cut[1]]);
+    const [lo, ml] = half(-L / 2, cut-crushed, 'a', [b.cut[0], true], tear ? [b.ends?.[0] ?? null, tear] : undefined), [hi, mh] = half(cut+crushed, L / 2, 'b', [true, b.cut[1]], tear ? [tear, b.ends?.[1] ?? null] : undefined);
     if(yielding&&b.timber) {
       const lift=rot(q,mul(b.timber.bend,bowAt(cut/L)));
       // Rotate each new chord about its supported end to meet the bent
@@ -1344,7 +1351,7 @@ export class Simulation {
     }
     if (b.frame) this.damaged = true;
     const chip = !wood && Math.min(lo.dims[0], hi.dims[0]) / L < 0.35;
-    this.emit(wood ? 'split' : 'fracture', b.id, `${label(b.id)} ${wood ? 'split' : chip ? 'chipped' : 'cracked in two'}`, add(p, rot(q, ax === 1 ? [0, cut, 0] : [cut, 0, 0])), { other: by, contacts: near, power, inferred: why });
+    this.emit(wood ? 'split' : 'fracture', b.id, `${label(b.id)} ${wood ? 'split' : chip ? 'chipped' : 'cracked in two'}`, add(p, rot(q, ax === 1 ? [0, cut, 0] : [cut, 0, 0])), { other: by, contacts: near, power, inferred: why, ...(how && { how }) });
     this.units.scare(p, 3, 0.5, 'breaking'); return true;
   }
   private watchShifts() {
@@ -1502,7 +1509,7 @@ export class Simulation {
       else if (isPiece(b) && p[1] > -0.3) {
         const owner=b.origin??b.parent??b.id;
         const managed=orig.get(owner)?.assembly||this.realm?.ownsTrapPart(owner);
-        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), ...(b.round && {round:true as const}), ...(b.rim && {rim:b.rim}), ...(b.spikes && {spikes:b.spikes}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
+        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), ...(b.round && {round:true as const}), ...(b.rim && {rim:b.rim}), ...(b.spikes && {spikes:b.spikes}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, ...(b.ends && {ends:b.ends}), wear: +b.wear.toFixed(2) });
       }
     }
     const reserved=new Set<string>();

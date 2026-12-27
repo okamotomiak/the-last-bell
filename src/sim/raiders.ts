@@ -529,8 +529,11 @@ function shootFrom(us: Units, W: War, u: Person, open: boolean): boolean {
 
 /** Puts a shoulder to a log so that it falls away from them. */
 function heave(b: Body, u: Person, speed: number) { const p = b.rb.translation(), d = Math.hypot(p.x - u.x, p.z - u.z) || 1, m = b.rb.mass() * speed; b.rb.applyImpulseAtPoint({ x: ((p.x - u.x) / d) * m, y: 0, z: ((p.z - u.z) / d) * m }, { x: p.x, y: p.y + b.dims[1] * 0.3, z: p.z }, true); }
-/** After a cut, the longer half is the one in the way. */
-function topple(S: Simulation, b: Body, u: Person) { const a = S.body(b.id + 'a'), c = S.body(b.id + 'b'); if (a && c && b.kind === 'log') heave(a.dims[1] > c.dims[1] ? a : c, u, 2.2); }
+/** Sends what was cut loose the way of the blow: the upper half of a standing timber, or the longer one of what lies. */
+function topple(S: Simulation, b: Body, u: Person) {
+  const a = S.body(b.id + 'a'), c = S.body(b.id + 'b'); if (!a || !c || b.kind !== 'log') return;
+  const up = S.pos(c)[1] - S.pos(a)[1], stands = Math.abs(up) > 0.35 * b.dims[1]; heave(!stands ? a.dims[1] > c.dims[1] ? a : c : up > 0 ? c : a, u, 2.2);
+}
 
 function act(us: Units, W: War, u: Person) {
   const S = us.sim, t = S.tick, j = u.mem.job;

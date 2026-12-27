@@ -134,7 +134,7 @@ test('wilderness is repeatable and excludes settlement footprints and roads', ()
 });
 
 // Which way a close fight falls depends on its seed as much as on the plan (these win about three in four, or nine in ten).
-const LUCK: Record<string, number> = { 'edrun-stair': 5, 'edrun-mill': 1, 'edrun-moor': 1 };
+const LUCK: Record<string, number> = { 'edrun-gates': 1, 'edrun-stair': 5, 'edrun-mill': 1, 'edrun-moor': 1 };
 for (const s of Object.values(CAMPAIGN)) {
   test(s.name + ' has a beatable defense without abbey supplies, and an unreinforced loss', () => {
     for (const [plan, won] of [

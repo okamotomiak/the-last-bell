@@ -42,7 +42,7 @@ export const DESIGNS: Record<string, { best: Design; other: Design; wrong: (Desi
     ],
   },
   high: {
-    best: { p: [...palisade(-1), ...deck(-1)], u: at('archer', -1, -1.8, -0.9, 0, 0.9, 1.8) },
+    best: { p: [...palisade(-1), ...deck(-1)], u: at('archer', -1, -1.7, -0.9, 0, 0.9, 1.7) },
     other: { p: [...palisade(-1), ...palisade(-1.9), ...deck(-1.9)], u: at('archer', -1.9, -1.8, -0.6, 0.6, 1.8) },
     wrong: [
       { why: 'five archers on the ground only see shields', p: palisade(-1), u: at('archer', -2.5, -2, -1, 0, 1, 2) },

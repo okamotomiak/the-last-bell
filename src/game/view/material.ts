@@ -148,8 +148,9 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     #endif
     c *= 1.0 - 0.8 * smoothstep(0.1, 0.55, wear) * (1.0 - smoothstep(0.0, 0.02 + 0.06 * wear, abs(k - 0.5)));
     if (vB.z > -90.0) {
-      float face = smoothstep(0.15, 0.6, vWN.z + (h - 0.5) * 0.3), w = (0.05 + 0.17 * wear) * face, d = abs(Q.z - vB.z + (g - 0.5) * 0.05);
-      float bite = face * step(d, w); c = mix(c, vec3(0.74, 0.46, 0.2) * (0.45 + 0.75 * d / max(w, 0.01)), bite);
+      float face = smoothstep(0.15, 0.6, vWN.z + (h - 0.5) * 0.3), w = (0.03 + 0.11 * wear) * face, deep = Q.z - vB.z + (g - 0.5) * 0.045, d = abs(deep);
+      // hewn like a V: the lower side of the cut lies in the light and the upper one in the shade
+      float bite = face * step(d, w); c = mix(c, vec3(0.66, 0.43, 0.2) * (deep < 0.0 ? 0.55 + 0.5 * d / max(w, 0.01) : 0.16 + 0.22 * d / max(w, 0.01)) * (0.75 + 0.5 * h), bite);
     }
     fRough = 0.9;
   } else if (s > 1.5 && s < 2.5) {
