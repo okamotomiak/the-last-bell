@@ -10,6 +10,8 @@ import type { Person } from './units.ts';
 const CRUST = 0.3, LIP = 0.012;
 /** Ticks from the moment a bundle leaves somebody's hands until it has gone under and counts. */
 export const SINKS = 55;
+/** Everything meets the ground beside water but a beast that wades: that goes down the bank and up again (WADER in dornak.ts). */
+export const BANK = 0xffffffbf;
 /** How near the edge people will go, m. */
 const BRINK = 0.35;
 interface Bed { b: Body; r: Dug; cap: RAPIER.Collider | null }
@@ -62,7 +64,7 @@ export class Moats {
   private cover(bed: Bed) {
     // a hand's breadth higher than the ground would be too much, but a finger's keeps wheels and runners off the bare edge of the ground beyond, where they would catch
     const { r } = bed, S = this.sim, at = (y: number, out: number) => [r.x0 - out, r.x1 + out].flatMap(x => [r.z0 - out, r.z1 + out].flatMap(z => [x, y, z]));
-    const D = S.R.ColliderDesc.convexHull(new Float32Array([...at(LIP, 0), ...at(-0.03, 0.35), ...at(-CRUST, 0)]))!.setFriction(S.grip(0.8));
+    const D = S.R.ColliderDesc.convexHull(new Float32Array([...at(LIP, 0), ...at(-0.03, 0.35), ...at(-CRUST, 0)]))!.setFriction(S.grip(0.8)).setCollisionGroups(BANK);
     bed.cap = S.earth(D);
   }
   private uncover(bed: Bed) { if (bed.cap) this.sim.w.removeCollider(bed.cap, true); bed.cap = null; }

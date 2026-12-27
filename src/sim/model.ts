@@ -229,7 +229,7 @@ export const SPEC: Record<Kind, Spec> = {
   oil: { size: [1.8, 0.06, 1.8], cost: 14, name: 'Oil', pitch: 1.85, mat: 'trap', shape: 'trap', blurb: 'Slippery. A fire arrow sets it alight.' },
   logroll: { size: [2.4, 1.1, 1], cost: 36, name: 'Log roll', pitch: 2.45, mat: 'trap', shape: 'trap', blurb: 'Aim at a wall edge for a manual release by a guard or mason. On the ground, raiders trip the line.' },
   sand: { size: [1.9, 0.3, 1.5], cost: 4, name: 'Sand bed', pitch: 1.92, mat: 'trap', shape: 'trap', blurb: 'Lay it under a hanging weight. The stone sinks in and stops gently, so it can be used again.' },
-  moat: { size: [2, 0.06, 2], cost: 12, name: 'Moat', pitch: 2, mat: 'trap', shape: 'trap', blurb: 'Two metres of deep water. Drag to dig a row. Nobody wades it: raiders have to bridge it or fill it up.' },
+  moat: { size: [2, 0.06, 2], cost: 12, name: 'Moat', pitch: 2, mat: 'trap', shape: 'trap', blurb: 'Two metres of deep water. Drag to dig a row. Raiders have to bridge it or fill it up. Only a Dornak wades it.' },
   house: { size: [2.4, 2.4, 2.2], cost: 24, name: 'House', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Shelters villagers during raids. Each house can be upgraded once.' },
   lumber: { size: [2.4, 1.9, 2.2], cost: 20, name: 'Woodcutters', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers saw logs here. Brings in wood.' },
   quarry: { size: [2.4, 1.6, 2.4], cost: 26, name: 'Stone yard', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers cut blocks here. Brings in stone.' },
