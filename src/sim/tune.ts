@@ -46,6 +46,8 @@ export interface BodyMeta {
   fitting?:Piece;
   /** one of the bits a mount, a cask, a gate or a drawbridge broke into */
   wreckPart?:'bow'|'stave'|'wheel'|'deck'|import('./wreckage.ts').BitName|import('./ruins.ts').RuinName;
+  /** what is left of a stone that broke, see shards.ts */
+  shard?: import('./shards.ts').Shard;
   /** a dressed ball, or a piece broken off one */
   round?: true;
   /** raised sides on a deck, see Piece.rim */
@@ -67,7 +69,7 @@ export interface BodyMeta {
   side?: Side; ring?: true; cord?: number; size?: number; mass?: number;
 }
 export type EvType =
-  | 'rank' | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
+  | 'rank' | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | /** a stone lost a corner and holds */ 'chip' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | /** a giant takes up a pole or drops it */ 'grab' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
   | 'trap' | 'hurt' | /** a vanguard is over the rail and among the bowmen on the back of `other` */ 'board' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | /** what soldiers will do one after another has changed, see line.ts */ 'queue' | /** a vanguard's steam cables go into something, `other` if it is somebody */ 'cable' | /** the winches release before landing */ 'unhook' | /** he comes down and skids to a stop */ 'skid' | 'noway' | /** a vanguard hooks on to the back of `other`, and how he comes off it again */ 'latch' | 'unlatch' | /** a demolitionist lets go of his barrel, the fuse burning, on or beside `other` */ 'plant' | /** a giant has seen that barrel and is about to send it back: `inferred` says how */ 'boot' | 'order' | 'dodge' | /** a Dornak in pain or in anger, and one that lets its riders down */ 'bellow' | 'kneel' | /** a keg or a barrel of powder */ 'blast' | /** a sapper's hole */ 'mine' | /** a golem's blow, slam or fall. power is how far it shakes the ground */ 'slam';
@@ -83,6 +85,10 @@ export interface SimEvent {
   promotion?: { xp: number; title?: string };
   /** A sapper's hole: where its mouth is, which foot of a wall it goes to, and what has just become of it. */
   hole?: { id: string; step: 'dig' | 'stroke' | 'fill' | 'under' | 'lit' | 'fall' | 'filled' | 'crushed' | 'left' | /** there already when this recording began */ 'kept'; at: V3; to: V3; /** how much of it there is after this stroke or spadeful, 0 to 1 */ dug?: number; was?: { from: number; open: number; lit: number; end?: number; how?: string; over?: V3; since?: number } };
+  /** What a stone looks like without the corner it just lost. */
+  shard?: import('./shards.ts').Shard;
+  /** A stone that went to pieces too small to count: how big it was. They stay where it was as a low heap, which is only drawn. */
+  crumbs?: V3;
   /** What broke a timber: hewn, torn, burnt or crushed, see tears.ts. */
   how?: import('./tears.ts').How;
   /** A deliberate cut or lever order remains visible in the timeline but is not a failure. */

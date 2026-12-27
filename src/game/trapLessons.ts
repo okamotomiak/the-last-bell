@@ -9,7 +9,7 @@ export const LESSONS = {
   chute: ['Tipping deck', 'chute', 'Let out one rope so loose stones slide off a deck.'],
   grate: ['Drop grate', 'grate', 'Link two ropes to one tripwire to drop the whole deck.'],
   swing: ['Swinging log', 'swing', 'Set parts at different depths. Release just the rear rope.'],
-  pulley: ['Pulley lift', 'pulley', 'Use a falling stone to pull a log up through two pulleys.'],
+  pulley: ['Pulley lift', 'lift', 'Use a falling stone to pull a log up through two pulleys.'],
 } as const;
 export type Lesson = keyof typeof LESSONS;
 export type Coach = {

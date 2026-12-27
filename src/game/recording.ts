@@ -293,6 +293,8 @@ export class Index {
   private rolled = new Map<number, V3>();
   /** when each timber broke, unless a flying stone did it */
   snaps = new Map<string, number>();
+  /** every stone that broke or lost a corner, oldest first, and the corners by the stone */
+  rubble: SimEvent[] = []; chips = new Map<string, SimEvent[]>();
   /** every timber that broke, oldest first */
   splits: SimEvent[] = [];
   /** first tick of every big fall: much of the castle giving way within a third of a second */
@@ -422,6 +424,8 @@ export class Index {
         if (events) events.push(e); else this.ties.set(e.tie, [e]);
       }
       if (e.type === 'split') this.splits.push(e);
+      if (e.type === 'chip' || e.crumbs || e.type === 'fracture' && !e.masonry) this.rubble.push(e);
+      if (e.type === 'chip') this.chips.set(e.id, [...(this.chips.get(e.id) ?? []), e]);
       if (e.type === 'latch' && e.other) { const ride: Ride = { by: e.id, on: e.other, from: e.tick, to: Infinity }; for (const id of [e.id, e.other]) { const l = this.rides.get(id); if (l) l.push(ride); else this.rides.set(id, [ride]); } }
       else if (e.type === 'grab' && e.other) { const l = this.grabs.get(e.other); if (l) l.push(e.tick); else this.grabs.set(e.other, [e.tick]); }
       else if (e.type === 'unlatch') { const ride = this.rides.get(e.id)?.at(-1); if (ride && ride.to === Infinity) { ride.to = e.tick; ride.how = e.inferred as Ride['how']; } }
@@ -637,7 +641,7 @@ export class Index {
     return null;
   }
 }
-const LOUD = new Set<EvType>(['strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired', 'slam', 'bellow', 'blast', 'mine']);
+const LOUD = new Set<EvType>(['chip', 'strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired', 'slam', 'bellow', 'blast', 'mine']);
 /** Half a golem's stride in metres, see STRIDE_M in view/golem.ts. */
 const PACE = 2.24 * 1.65 / 2;
 const indexes = new WeakMap<Recording, Index>();
