@@ -22,19 +22,37 @@ const TRIM = 5, FAST = 9;
 /** How quickly his boots stop him once he is down, in metres a second less each second. */
 export const SKID = 9;
 
-export interface Flight { /** how he leaves the ground */ v: V3; pull: number; /** ticks the winches turn */ on: number; /** ticks in the air */ take: number; /** what he does when he gets there */ end: V3; /** the tick on which the winches start: at once, or late, to break a fall */ from?: number }
+export interface Flight { second?: V3; /** how he leaves the ground */ v: V3; pull: number; /** ticks the winches turn */ on: number; /** ticks in the air */ take: number; /** what he does when he gets there */ end: V3; /** the tick on which the winches start: at once, or late, to break a fall */ from?: number }
 const s: V3 = [0, 0, 0], w: V3 = [0, 0, 0], at: V3 = [0, 0, 0], STILL: V3 = [0, 0, 0];
 /** What the winches give on tick `k`: they bite, hold, and let off. */
 const bite = (pull: number, on: number, k: number, d: number) => k < 0 ? 0 : pull * Math.min(1, (k + 1) / (pull > WINCH.most ? WINCH.burstRamp : WINCH.ramp), (on - k) / 3, d / .8);
+/** Both winches stay under tension until release. Sum their independent
+ * impulses before integrating gravity, in the planner and in Rapier. */
+function pairedStep(p: V3, left: V3, right: V3, pull: number, k: number): V3 {
+  const dv: V3 = [0, 0, 0];
+  const amount = pull * Math.min(1, (k + 1) / WINCH.burstRamp) / HZ;
+  for (const h of [left, right]) {
+    const x = h[0] - p[0], y = h[1] - p[1], z = h[2] - p[2];
+    const scale = amount / Math.max(.8, Math.hypot(x, y, z));
+    dv[0] += x * scale; dv[1] += y * scale; dv[2] += z * scale;
+  }
+  return dv;
+}
+
 /** One tick of it, on `p` and `v`. */
-export function advanceFlight(p: V3, v: V3, hook: V3, pull: number, on: number, k: number) {
+export function advanceFlight(p: V3, v: V3, hook: V3, pull: number, on: number, k: number, second?: V3) {
+  if (second && k < on) {
+    const dv = pairedStep(p, hook, second, pull, k);
+    for (let i = 0; i < 3; i++) { v[i] += dv[i] - (i === 1 ? G / HZ : 0); p[i] += v[i] / HZ; }
+    return;
+  }
   const x = hook[0] - p[0], y = hook[1] - p[1], z = hook[2] - p[2], d = Math.hypot(x, y, z), a = k < on && d > .05 ? bite(pull, on, k, d) / d : 0;
   v[0] += x * a / HZ; v[1] += (y * a - G) / HZ; v[2] += z * a / HZ; for (let i = 0; i < 3; i++) p[i] += v[i] / HZ;
 }
 /** Where all of it ends, from tick `k` on. */
 function run(p: V3, v: V3, hook: V3, pull: number, on: number, from: number, to: number, goes: V3 = STILL) { for (let i = 0; i < 3; i++) { s[i] = p[i]; w[i] = v[i]; } for (let k = from; k < to; k++) { for (let i = 0; i < 3; i++) at[i] = hook[i] + goes[i] * (k - from) / HZ; advanceFlight(s, w, at, pull, on, k); } }
 /** His way there in the air, every so many ticks. */
-export function track(a: V3, f: Flight, hook: V3, every = 4): V3[] { const b = f.from ?? 0, p: V3 = [...a], v: V3 = [...f.v], out: V3[] = [[...a]]; for (let k = 0; k < f.take; k++) { advanceFlight(p, v, hook, f.pull, f.on, k - b); if ((k + 1) % every === 0 || k === f.take - 1) out.push([...p]); } return out; }
+export function track(a: V3, f: Flight, hook: V3, every = 4): V3[] { const b = f.from ?? 0, p: V3 = [...a], v: V3 = [...f.v], out: V3[] = [[...a]]; for (let k = 0; k < f.take; k++) { advanceFlight(p, v, hook, f.pull, f.on, k - b, f.second); if ((k + 1) % every === 0 || k === f.take - 1) out.push([...p]); } return out; }
 
 const PULLS = [0, 9, 14, 19, WINCH.most], TAKES = [26, 32, 39, 47, 56, 66, 78, 92], SHARE = [.35, .6, .9], FINE = { pulls: [6, 10, 14, 18, 22, WINCH.most], share: [.2, .35, .5, .65, .8, .95] };
 /** The easiest leap from `a` that ends at `c`, with the hooks at `hook` or without any. `legs` is how much of his usual jump he has, and `free` has the last word on the way. */
@@ -58,15 +76,24 @@ export function plan(a: V3, to: V3, hook: V3 | null, o: { legs?: number; fast?: 
 const ALOFT = 0x0001ffff;
 /** The cable of everybody who hangs on one: a rope joint between his belt and whatever the hooks sit in, whose motor is the winch. */
 const lines = new WeakMap<Person, ImpulseJoint>();
+const pairs = new WeakMap<Person, { joint: ImpulseJoint; left: V3; right: V3 }>();
 interface Motors { jointSetLimits(h: number, axis: number, min: number, max: number): void; jointConfigureMotorVelocity(h: number, axis: number, speed: number, factor: number): void; jointSetMotorMaxForce(h: number, axis: number, force: number): void }
 /** Lets the cable go. */
-export function loose(us: Units, u: Person) { const j = lines.get(u); if (j?.isValid()) us.sim.w.removeImpulseJoint(j, true); lines.delete(u); }
+export function loose(us: Units, u: Person) {
+  for (const j of [lines.get(u), pairs.get(u)?.joint]) if (j?.isValid()) us.sim.w.removeImpulseJoint(j, true);
+  lines.delete(u); pairs.delete(u);
+}
 export const tied = (u: Person) => lines.get(u)?.isValid() ?? false;
 /** Off he goes: his legs give him the speed, and from here on the engine moves him. `holder` is what the hooks sit in, or nothing for the ground and the walls. */
 export function launch(us: Units, u: Person, f: Flight, hook: V3 | null, holder?: Body) {
   const S = us.sim, m = u.mem, rb = u.b.rb; loose(us, u); m.ride = 'air'; u.climb = null; u.goal = null; u.path = []; m.pull = f.pull; m.reel = f.on; m.take = f.take; m.late = f.from ?? 0; rb.setGravityScale(1, true); u.b.col.setCollisionGroups(ALOFT); rb.setLinvel(v3(f.v), true);
   if (!hook || !f.pull) return; const at: V3 = [hook[0] - u.x, hook[1] - u.y, hook[2] - u.z], own = holder && !holder.gone ? holder : undefined, p = own && S.pos(own), local = p ? rot(qinv(S.rotation(own!)), [hook[0] - p[0], hook[1] - p[1], hook[2] - p[2]]) : hook;
   lines.set(u, S.w.createImpulseJoint(S.R.JointData.rope(Math.hypot(...at), v3(local), v3([0, 0, 0])), own?.rb ?? S.anchorage, rb, true));
+  if (f.second) {
+    const h = f.second, length = Math.hypot(h[0] - u.x, h[1] - u.y, h[2] - u.z);
+    const joint = S.w.createImpulseJoint(S.R.JointData.rope(length, v3(h), v3([0, 0, 0])), S.anchorage, rb, true);
+    pairs.set(u, { joint, left: hook, right: h });
+  }
 }
 /** Where the hooks are by now. */
 export function hookOf(u: Person): V3 | null { const j = lines.get(u); if (!j?.isValid()) return null; const b = j.body1(), p = b.translation(), q = b.rotation(), a = j.anchor1(), w = rot([q.x, q.y, q.z, q.w], [a.x, a.y, a.z]); return [p.x + w[0], p.y + w[1], p.z + w[2]]; }
@@ -76,6 +103,21 @@ export function kick(us: Units, u: Person, f: Flight) { const m = u.mem; m.pull 
 export function haul(us: Units, u: Person, k: number, aim?: V3, o: { keep?: boolean; moves?: boolean; swing?: boolean } = {}) {
   const j = lines.get(u), h = hookOf(u), rb = u.b.rb, m = u.mem, pull = Number(m.pull), on = Number(m.reel), n = Number(m.take), from = Number(m.late ?? 0); if (!j || !h) return; const raw = (j as unknown as { rawSet: Motors }).rawSet; if (k >= from + on && !o.keep) { loose(us, u); return; } if (k < from || k >= from + on) { slack(raw, j.handle); return; }
   const at = rb.translation(), lv = rb.linvel(), p: V3 = [at.x, at.y, at.z], v: V3 = [lv.x, lv.y, lv.z], x = h[0] - p[0], y = h[1] - p[1], z = h[2] - p[2], d = Math.hypot(x, y, z) || 1;
+  const pair = pairs.get(u);
+  if (pair) {
+    // Even Stop can clear the journey while the flight is still live.
+    if (!pair.joint.isValid() || [pair.left, pair.right].some(point =>
+      !supported(us, point) || !us.sim.shots.sees(p, point))) { loose(us, u); return; }
+    const dv = pairedStep(p, pair.left, pair.right, pull, k);
+    rb.applyImpulse(v3(dv.map(x => x * rb.mass()) as V3), true);
+    const next = rb.linvel();
+    for (const line of [j, pair.joint]) {
+      const anchor = line.anchor1(), dx = anchor.x - p[0], dy = anchor.y - p[1], dz = anchor.z - p[2];
+      const length = Math.hypot(dx - next.x / HZ, dy - (next.y - G / HZ) / HZ, dz - next.z / HZ);
+      raw.jointSetLimits(line.handle, 0, 0, Math.max(Math.hypot(dx, dy, dz), length) + .01);
+    }
+    return;
+  }
   if (o.swing) {
     // At speed across a fixed hook, a velocity motor would also counter the
     // change of cable angle and catapult him upward. Limit the tension instead

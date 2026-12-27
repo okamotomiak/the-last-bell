@@ -22,7 +22,7 @@ type Option = Arc & { cost: number };
 /** Try throws of the legs from the ground. In the air there is no second
  * jump. The only choices left are how hard to pull and when to let go. */
 export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: number, incoming?: { velocity: V3; paidTo: V3; turning: boolean }, road?: V3): Option | null {
-  const S = us.sim, nav = S.nav, L = Math.hypot(to[0] - a[0], to[2] - a[2]);
+  const L = Math.hypot(to[0] - a[0], to[2] - a[2]);
   const feet = to[1], level = feet + u.hh + u.r + .02, linked = !!incoming;
   // Diving off a lookout, a post level with his belt is still well above
   // the landing. The drop supplies height that his legs would otherwise add.
@@ -94,11 +94,17 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
     }
   }
 
+  return clearArc(us, u, a, feet, options);
+}
+
+function clearArc(us: Units, u: Person, a: V3, feet: number, options: Option[]) {
+  const S = us.sim, nav = S.nav, level = feet + u.hh + u.r + .02;
   const clear = roomy(us, u);
   // Blocked long landings must not crowd out all ordinary candidates.
   let bursts = 0, ordinary = 0;
   for (const arc of options.sort((a, b) => a.cost - b.cost)) {
     if (arc.swing.burst ? ++bursts > 6 : ++ordinary > 6) continue;
+    const { hook } = arc, second = arc.f.second;
     const path = track(a, arc.f, hook), touch = path[path.length - 1], stop = arc.stop;
     const from = nav.node(touch[0], touch[2], feet), end = nav.node(stop[0], stop[2], feet);
     if (from < 0 || end < 0 || !nav.clear(from, end, u.size) || nav.homeDanger[from % nav.n] || nav.homeDanger[end % nav.n]) continue;
@@ -125,7 +131,7 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
     // Leave room above as well as below the belt, especially under a lintel.
     if (!clear(path) || !path.every((p, i) => {
       const last = path[i - 1];
-      return !i || (i * 4 > arc.swing.release || S.shots.sees(p, hook)) &&
+      return !i || (i * 4 > arc.swing.release || S.shots.sees(p, hook) && (!second || S.shots.sees(p, second))) &&
         S.shots.sees([last[0], last[1] + .78, last[2]], [p[0], p[1] + .78, p[2]]);
     })) continue;
     return arc;
@@ -153,4 +159,53 @@ export function nextHook(us: Units, u: Person, to: V3, last: Arc, reach: number,
     if (!turning || ++tries === 5) break;
   }
   return best;
+}
+
+/** Look for a wide fork near the end of both cables. A second pass at
+ * takeoff checks the exact same pair, even if the order or scenery changed. */
+export function slingshot(us: Units, u: Person, a: V3, road: V3, legs: number, reach: number, fixed?: Arc): Arc | null {
+  const dx = road[0] - a[0], dz = road[2] - a[2], distance = Math.hypot(dx, dz);
+  if (distance < 24 || Math.abs(road[1] - us.feet(u)) > .25 || !canPull(us, u, 17, BURST_COST)) return null;
+  const X = dx / distance, Z = dz / distance;
+  const along = (p: V3) => (p[0] - a[0]) * X + (p[2] - a[2]) * Z;
+  const across = (p: V3) => (p[0] - a[0]) * Z - (p[2] - a[2]) * X;
+  const length = (h: V3) => Math.hypot(h[0] - a[0], h[1] - a[1], h[2] - a[2]);
+  const rims = fixed?.f.second ? [fixed.hook, fixed.f.second] :
+    highRims(us, a, a[0] + X * 10, a[2] + Z * 10, reach, true, undefined, true, 2.5).map(r => r.p);
+  const visible = rims.filter(h => Math.abs(across(h)) >= 2 && along(h) >= 7 && length(h) <= reach &&
+    us.sim.shots.sees(a, h)).sort((l, r) => length(r) - length(l));
+  const left = visible.filter(h => across(h) > 0).slice(0, 4);
+  const right = visible.filter(h => across(h) < 0).slice(0, 4);
+  const options: Option[] = [];
+  for (const hook of left) for (const second of right) {
+    if (Math.abs(along(hook) - along(second)) > 2 || Math.abs(hook[1] - second[1]) > 2) continue;
+    const gate = (along(hook) + along(second)) / 2;
+    // Counter a slightly asymmetric pair with the initial stride. Airborne
+    // motion comes exclusively from the two winches and gravity.
+    const offset = -(across(hook) + across(second)) * .8;
+    if (Math.abs(offset) > 2) continue;
+    const start: V3 = [2 * legs * X + offset * Z, LEGS.up * legs, 2 * legs * Z - offset * X];
+    for (let pull = 6; pull <= 17 * legs; pull += .5) {
+      const p: V3 = [...a], v: V3 = [...start];
+      let take = 0, on = 0;
+      // Cut both lines at the anchor plane, before they start pulling back.
+      while (take < 160) {
+        if (!on && along(p) >= gate) on = take;
+        advanceFlight(p, v, hook, pull, on || 160, take++, second);
+        if (v[1] < 0 && p[1] <= a[1]) break;
+      }
+      if (!on || take >= 160 || v[1] < -8.9 || along(p) - gate < 7) continue;
+      const pace = Math.hypot(v[0], v[2]), brake = pace / (2 * SKID * 1.45);
+      const stop: V3 = [p[0] + v[0] * brake, road[1], p[2] + v[2] * brake];
+      // Only charge for airborne travel. The long unpowered skid still
+      // needs clear ground all the way to the stopping point.
+      const metres = Math.hypot(p[0] - a[0], p[2] - a[2]);
+      if (metres < 17 || pace > 18 || along(stop) > distance || Math.abs(across(stop)) > 2 ||
+          !canPull(us, u, metres, BURST_COST)) continue;
+      const cost = distance - along(stop) + 2 * Math.abs(across(stop)) + 2 * reach - length(hook) - length(second);
+      options.push({ hook, cost, metres, stop, f: { second, v: start, pull, on, take, end: v },
+        swing: { move: 'roll', side: offset < 0 ? -1 : 1, ticks: take, release: on, linked: false, burst: true, paired: true } });
+    }
+  }
+  return clearArc(us, u, a, road[1], options);
 }

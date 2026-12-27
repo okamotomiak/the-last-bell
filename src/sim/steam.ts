@@ -17,6 +17,7 @@ export interface Swing {
   release: number;
   linked: boolean;
   burst?: boolean;
+  paired?: boolean;
 }
 
 export interface SteamUse {

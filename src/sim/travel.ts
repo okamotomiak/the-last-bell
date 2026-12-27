@@ -6,7 +6,7 @@ import { BURST_COST, canPull, spendSteam, SPIN_END } from './steam.ts';
 import { HZ } from './tune.ts';
 import { qo, yawQ } from './math.ts';
 import { grip, haul, launch, loose, roomy, skid, skids, speed, supported, tied } from './flight.ts';
-import { CAST, nextHook, swing, type Arc } from './swing.ts';
+import { CAST, nextHook, slingshot, swing, type Arc } from './swing.ts';
 import { land, under } from './irregulars.ts';
 import { LEAP, loaded } from './demolition.ts';
 import { CABLE, face, hop, REEL, REELS } from './vanguard.ts';
@@ -87,6 +87,10 @@ export function travels(us: Units, u: Person): boolean {
     const x = n.x(end), z = n.z(end); if (way > Math.hypot(x - a[0], z - a[2]) + DETOUR && !near(x, z, TRIP.foes) && hop(us, u, [x, high, z])) { m.seen = t; return true; }
   }
   const clear = roomy(us, u), road: V3 = [n.x(end), high, n.z(end)]; let last = Number(m.trial ?? 99), tries = 0; m.trial = null;
+  if (!near(a[0], a[2], TRIP.foes)) {
+    const pair = slingshot(us, u, a, road, legs, CABLE.reach);
+    if (pair) return cast(us, u, road, pair.hook, { ...goal, road, arc: pair });
+  }
   for (let i = path.length - 1; i > u.pi; i--) {
     const c = path[i], x = n.x(c), z = n.z(c), d = Math.hypot(x - a[0], z - a[2]); if (d > TRIP.most || d < TRIP.least || d > last - .9 || Math.abs(n.height[c] - feet) > .3) continue; last = d;
     if (!canPull(us, u, d) || n.homeDanger[c % n.n] > 0 || near(x, z, TRIP.foes) || !clear([[a[0], a[1] + .5, a[2]], [x, a[1] + .5, z]])) continue; const hook = grip(us, a, x, z, CABLE.reach, true); if (!hook) continue;
@@ -139,6 +143,7 @@ function link(us: Units, u: Person, k: number) {
     us.sim.emit('unhook', u.id, '', us.at(u));
   }
   if (!journey || !arc || journey.tactic || tied(u) || Math.abs(journey.road[1] - arc.stop[1]) > .25) return false;
+  if (arc.f.second && journey.turnAt === undefined) return false;
   const take = arc.f.take;
   if (journey.turnAt !== undefined) {
     // Finish the rotation before the new line goes taut. A post that was
@@ -160,20 +165,24 @@ export function travel(us: Units, u: Person, k: number): boolean {
   if (m.step === 'hitch') {
     const hook: V3 = [+m.kx!, +m.ky!, +m.kz!];
     const journey = bound.get(u);
+    const second = journey?.arc?.f.second;
     const high = hook[1] > u.y + .9 || !!journey?.tactic, windup = high ? 17 : HOOKS, fire = Math.round(windup * .45);
-    if (!journey || !S.shots.sees(us.at(u), hook) || (high && (k === fire || k === windup) && !supported(us, hook))) {
+    if (!journey || (second ? [hook, second] : [hook]).some(h =>
+      !S.shots.sees(us.at(u), h) || high && (k === fire || k === windup) && !supported(us, h))) {
       if (k > fire) S.emit('unhook', u.id, '', us.at(u));
       u.face = null; on(us, u); return false;
     }
-    us.root(u); u.face = hook; face(u, hook[0], hook[2], .2); u.pose = REEL.aim; u.poseT = Math.min(.99, .2 + .8 * k / windup);
+    const aim: V3 = second ? [(hook[0] + second[0]) / 2, (hook[1] + second[1]) / 2, (hook[2] + second[2]) / 2] : hook;
+    us.root(u); u.face = aim; face(u, aim[0], aim[2], .2); u.pose = REEL.aim; u.poseT = Math.min(.99, .2 + .8 * k / windup);
     us.note(u, 'return', journey.tactic?.why ?? 'Hooking the cables up ahead');
-    if (k === fire) S.emit('cable', u.id, '', hook); if (k < windup) return true;
+    if (k === fire) S.emit('cable', u.id, '', hook, second ? { secondHook: second } : {}); if (k < windup) return true;
     u.face = null;
     if (journey.arc) {
-      const arc = swing(us, u, us.at(u), [+m.gx!, journey.tactic ? +m.gy! : us.feet(u), +m.gz!], hook, loaded(u) ? LEAP.laden : LEAP.light, undefined, journey.tactic ? undefined : journey.road);
+      const arc = second ? slingshot(us, u, us.at(u), journey.road, loaded(u) ? LEAP.laden : LEAP.light, CABLE.reach, journey.arc)
+        : swing(us, u, us.at(u), [+m.gx!, journey.tactic ? +m.gy! : us.feet(u), +m.gz!], hook, loaded(u) ? LEAP.laden : LEAP.light, undefined, journey.tactic ? undefined : journey.road);
       if (arc && lift(us, u, journey, arc)) return true;
       // An uncontrolled skid into the fight is no substitute for the planned landing.
-      if (journey.tactic) { S.emit('unhook', u.id, '', us.at(u)); on(us, u); return false; }
+      if (second || journey.tactic) { S.emit('unhook', u.id, '', us.at(u)); on(us, u); return false; }
       journey.arc = undefined;
     }
     const way = skids(us, u, us.at(u), [+m.gx!, +m.gz!], hook, loaded(u) ? LEAP.laden : LEAP.light, roomy(us, u), TAKES);
@@ -183,13 +192,16 @@ export function travel(us: Units, u: Person, k: number): boolean {
   if (m.step === 'glide') {
     if (link(us, u, k)) return true;
     const n = Number(m.take), held = tied(u), arc = bound.get(u)?.arc;
-    if (held && arc && (!S.shots.sees(us.at(u), arc.hook) || k % 3 === 0 && !supported(us, arc.hook))) {
+    if (held && arc && !arc.f.second && (!S.shots.sees(us.at(u), arc.hook) || k % 3 === 0 && !supported(us, arc.hook))) {
       loose(us, u);
       // The lost support invalidates the predicted handoff.
       bound.get(u)!.arc = undefined;
     }
     haul(us, u, k, undefined, { swing: !!m.swinging });
-    if (held && !tied(u)) S.emit('unhook', u.id, '', us.at(u));
+    if (held && !tied(u)) {
+      if (arc?.f.second && k < arc.f.on) bound.get(u)!.arc = undefined;
+      S.emit('unhook', u.id, '', us.at(u));
+    }
     face(u, u.x + u.vx, u.z + u.vz, .14); u.b.rb.setRotation(qo(yawQ(u.yaw)), true); u.pose = REEL.fly; u.poseT = Math.min(.99, k / n);
     // The nearest navigation layer can be the lintel above a high swing.
     // Only start the skid when his boots actually meet a surface below him.
