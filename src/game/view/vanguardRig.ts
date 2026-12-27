@@ -8,6 +8,8 @@ import { Clips, type Name } from './clips.ts';
 import type { State } from './mountRig.ts';
 import type { Duel } from './duels.ts';
 import { fights, type Blow } from './dwarfBlows.ts';
+import { falls } from './dwarfFalls.ts';
+import { feels, givesWay, planted, reeled, shaken, type Fall, type Felt } from './dwarfHurt.ts';
 
 const { min, max, acos, floor } = Math, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), v = new T.Vector3();
@@ -34,6 +36,8 @@ export function doing(r: Recording, slot: number, tick: number, out: Does): Does
 }
 /** How far a body has tipped over, in radians. */
 export const tilt = (a: ArrayLike<number>) => acos(clamp(1 - 2 * (a[3] ** 2 + a[5] ** 2), -1, 1));
+/** How much of a fall that is, for one who lives. */
+export const over = (tips: number) => seg(tips, .1, 1.35);
 /** The way he faced before he went down. */
 export function faced(r: Recording, slot: number, tick: number, yaw: number): number {
   for (let i = frameAt(r, tick), n = 0; i >= 0 && n < 600 && slot < r.frames[i].n; i--, n++) { const o = slot * STRIDE, x = r.frames[i].xf, L = Math.hypot(x[o + 3], x[o + 4], x[o + 5], x[o + 6]) || 1, q = [3, 4, 5, 6].map(k => x[o + k] / L); if (1 - 2 * (q[0] ** 2 + q[2] ** 2) > .995) return Math.atan2(2 * (q[0] * q[2] + q[1] * q[3]), 1 - 2 * (q[0] ** 2 + q[1] ** 2)); }
@@ -51,8 +55,14 @@ export function afoot(r: Recording, slot: number, tick: number) {
 }
 
 export class VanguardRig extends Clips {
-  readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** whom he fights on foot, and how much of a fight it is */ duel?: Duel; fights = 0; /** how a blow of his ends that began at a tick */ ends?: (began: number) => Pick<Blow, 'ends' | 'cleave'>; /** he has one axe */ protected single = false;
-  sees(r: Recording | null | undefined, slot: number, tick: number) { if (r) doing(r, slot, tick, this.does); else Object.assign(this.does, none()); }
+  readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** whom he fights on foot, and how much of a fight it is */ duel?: Duel; fights = 0; /** how a blow of his ends that began at a tick */ ends?: (began: number) => Pick<Blow, 'ends' | 'cleave'>; /** he has one axe */ protected single = false; /** the way he is drawn */ face = 0; /** how he goes down, if he does */ fall: Fall = { way: 'Death', lasts: 1.5, turn: 0, from: 0 }; /** how much of a knock has had time to throw him */ caught = 1; /** the blows he still feels, and how firmly he is on his own feet */ protected felt: Felt[] = []; protected firm = 0;
+  /** The falls his own clips do not have, made on his own sculpt. */
+  learns(g: T.BufferGeometry) { Object.assign(this.clips, falls(Object.keys(this.id), this.parents, this.rest, g)); }
+  sees(r: Recording | null | undefined, slot: number, tick: number) { if (r) doing(r, slot, tick, this.does); else Object.assign(this.does, none()); this.felt = r ? feels(r, slot, tick) : []; this.firm = r && this.felt.length ? planted(r, slot, tick) : 0; }
+  /** Whether his arms are free to go where a blow sends them. */
+  protected get free() { return true; }
+  /** How far he is down, `dead` seconds after his last blow or 0 while he lives. */
+  sinks(dead: number) { return dead > 0 ? this.fall.from + (1 - this.fall.from) * min(1, dead / this.fall.lasts) : over(this.tips) * this.caught; }
   /** One move at weight w. Walking, standing and falling are left to the last. */
   protected act(m: Move, w: number): boolean {
     const s = m.since; switch (m.code) {
@@ -70,18 +80,20 @@ export class VanguardRig extends Clips {
     }
   }
   pose(s: State, _code: number, _p: number, time: number, seed: number, _middle: number) {
-    this.clear(); const { does } = this, down = s.dead > 0 ? max(seg(this.tips, .1, 1.3), min(1, s.dead / 1.5)) : seg(this.tips, .1, 1.35), lies = down > 0 ? min(1, down * 3) : 0; let rest = 1 - lies;
-    if (lies) this.add('Death', down, lies);
+    this.clear(); const { does } = this, down = this.sinks(s.dead), lies = down > 0 ? min(1, down * 3) : 0; let rest = 1 - lies;
+    if (lies) this.add(this.clips[this.fall.way] ? this.fall.way : 'Death', down, lies);
     const comes = rest * does.mix, goesOn = (rest - comes) * does.held, lasts = rest - comes - goesOn; if (this.act(does.now, comes)) rest -= comes; if (goesOn > 0 && this.act(does.was, goesOn)) rest -= goesOn; if (lasts > 0 && this.act(does.old, lasts)) rest -= lasts;
     const speed = Math.abs(s.v), falls = rest * seg(-s.climb, 2.6, 5); rest -= falls; this.add('Fall', time / 1.2 + seed, falls);
-    const hit = rest * seg(does.hurt, 0, .05) * (1 - seg(does.hurt, .4, .6)) * (1 - seg(speed, 1, 2)); rest -= hit; this.add('Hit', does.hurt / .6, hit);
+    const slow = 1 - seg(speed, 1, 2); let hit = 0; for (const f of this.felt) { const w = (rest - hit) * reeled(f, this.face) * slow * this.firm; this.add('Hit', f.age / .6, w); hit += w; } rest -= hit;
     const proud = rest * seg(does.proud, 1.3, 1.5) * (1 - seg(does.proud, 2.6, 2.9)) * (1 - seg(speed, .3, .8)); rest -= proud; this.add('Cheer', (does.proud - 1.3) / 1.4, proud);
     const goes = seg(speed, .12, .6), runs = seg(speed, 1.7, 2.7); this.add('Idle', time / 3.6 + seed, rest * (1 - goes)); this.add('Walk', s.gait, rest * goes * (1 - runs)); this.add('Run', s.gait, rest * goes * runs);
     for (const q of this.q) q.normalize(); for (let i = 0; i < 3; i++) this.move[i] /= this.total || 1;
     // He looks where he turns, and round him while he stands.
     const calm = rest * (1 - goes); this.swing('neck', Y, clamp(s.turn * .1, -.35, .35) * (1 - lies) + calm * .22 * Math.sin(time * .7 + seed * 9) * Math.sin(time * .31 + seed * 4)); this.swing('head', X, calm * .05 * Math.sin(time * 1.1 + seed * 7));
     for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(this.rest[i]).add(v.fromArray(this.move)); else this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); }
-    if (this.duel && this.fights > 0) fights(this, this.duel, this.fights * (1 - lies), this.blows(does), 1 - seg(speed, .3, 1), this.single, time, seed);
+    if (this.duel && this.fights > 0) fights(this, this.duel, this.fights * (1 - lies), this.blows(does), 1 - seg(speed, .3, 1), this.single, time, seed, shaken(this.felt));
+    // Then what he has just been dealt, over all of it. While he strikes himself he gives way less.
+    givesWay(this, this.felt, this.face, this.firm * (1 - lies) * (1 - .4 * (does.now.code === ANIM.strike ? does.mix : does.was.code === ANIM.strike ? 1 - does.mix : 0)), hit, this.free);
   }
   /** The blows he is in the middle of: the one he strikes, and what is left of the one before. */
   private blows(does: Does): Blow[] {

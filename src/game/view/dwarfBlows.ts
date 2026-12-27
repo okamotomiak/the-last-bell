@@ -19,11 +19,11 @@ const TALL: Record<string, [number, number]> = { dog: [.6, .42], warg: [.95, .7]
 const ALONG = new T.Vector3(-.1, 0, .995), KEEN = new T.Vector3(-.5, -.86, -.05), BIT = new T.Vector3(-.07, -.13, .18);
 
 /** Turns a joint and all that hangs on it. */
-function sway(l: Limbs, from: number, w: T.Quaternion) { const on: boolean[] = []; for (let i = from; i < l.q.length; i++) if (i === from || on[l.parents[i]]) { on[i] = true; l.q[i].premultiply(w); } }
+export function sway(l: Limbs, from: number, w: T.Quaternion) { const on: boolean[] = []; for (let i = from; i < l.q.length; i++) if (i === from || on[l.parents[i]]) { on[i] = true; l.q[i].premultiply(w); } }
 /** Puts every joint where its parent has it. */
 export function place(l: Limbs) { for (let i = 0; i < l.at.length; i++) { const p = l.parents[i]; if (p >= 0) l.at[i].copy(l.rest[i]).sub(l.rest[p]).applyQuaternion(l.q[p]).add(l.at[p]); } }
 /** Bends an arm or a leg so that its end comes to `to`, or as near as it is long. The elbow stays on the side it was on. turn: which way the hand or the boot is held then. */
-function bends(l: Limbs, upper: number, mid: number, end: number, to: T.Vector3, turn: T.Quaternion, w: number) {
+export function bends(l: Limbs, upper: number, mid: number, end: number, to: T.Vector3, turn: T.Quaternion, w: number) {
   if (w < .002) return; const { at, rest, q } = l, A = rest[mid].distanceTo(rest[upper]), B = rest[end].distanceTo(rest[mid]), S = at[upper]; hand.copy(q[end]).slerp(turn, w);
   goal.copy(at[end]).lerp(to, w); a.subVectors(goal, S); const D = clamp(a.length(), abs(A - B) + .04, (A + B) * .997); a.normalize(); const along = (A * A - B * B + D * D) / (2 * D), out = sqrt(max(0, A * A - along * along));
   pole.subVectors(at[mid], S); pole.addScaledVector(a, -pole.dot(a)); if (pole.lengthSq() < 1e-6) pole.set(0, -1, 0).addScaledVector(a, a.y); pole.normalize();
@@ -49,14 +49,14 @@ function mark(d: Duel, o: Blow, out: T.Vector3) {
   if (stopped) return out.set(0, .98 + level * .5, half + .02);
   return out.set(0, (o.cleave ? clamp(o.cleave, .45, 1.5) : middle + (d.foe === 'dog' ? 0 : [0, -.18, .12][o.which % 3])) + (o.cleave ? 0 : level), d.gap - (r === 'evade' ? .42 : .15));
 }
-/** Changes the pose his clips have him in. all: how much of a fight on foot it is at all. stands: 1 while he does not go anywhere. One axe: a demolitionist's left hand is a fist. */
-export function fights(l: Limbs, d: Duel, all: number, blows: readonly Blow[], stands: number, single: boolean, time: number, seed: number) {
+/** Changes the pose his clips have him in. all: how much of a fight on foot it is at all. stands: 1 while he does not go anywhere. One axe: a demolitionist's left hand is a fist. loose: how far a blow has just made him let go of his guard. */
+export function fights(l: Limbs, d: Duel, all: number, blows: readonly Blow[], stands: number, single: boolean, time: number, seed: number, loose = 0) {
   if (all < .002) return; const { q, at, id } = l, near = all * d.ready; place(l);
   // How far he is into the part of a blow in which the axes are at the other one, and how much of any blow there is.
   let lands = 0, busy = 0, steps = 0;
   const at55 = (o: Blow) => seg(o.p, .36, .53) * (1 - (stops(d, o) ? seg(o.p, .66, .92) : seg(o.p, .62, .86)));
   for (const o of blows) { const w = o.w * all; lands += at55(o) * w; busy += (seg(o.p, 0, .16) * (1 - seg(o.p, .84, 1))) * w; }
-  const waits = max(0, near - busy), comes = d.incoming && !d.bite ? d.comes?.result === 'hit' ? .3 * d.guard : d.guard : 0, dodges = d.incoming && d.comes?.result === 'evade' ? d.reaction * all : 0;
+  const waits = max(0, near - busy) * (1 - loose), comes = d.incoming && !d.bite ? d.comes?.result === 'hit' ? .3 * d.guard : d.guard : 0, dodges = d.incoming && d.comes?.result === 'evade' ? d.reaction * all : 0;
   // Boots where they are, before the body moves over them.
   for (const [k, s] of ['R', 'L'].entries()) { feet[k].copy(at[id['foot' + s]]); soles[k].copy(q[id['foot' + s]]); }
   // Trunk: upright enough to reach, instead of bent to the ground. Out of the way of a blow it goes back and down.
