@@ -106,14 +106,14 @@ export function explode(us: Units, at: V3, by: string, side: 'raid' | 'home', id
     const n = near(d), dir: V3 = [o.x - p[0], .4, o.z - p[2]]; if (o.type === 'golem') us.batter(o, much(POWDER.harm, n), by, how, 'blow', [p[0] + (o.x - p[0]) * .5, Math.max(p[1], foot + .6), p[2] + (o.z - p[2]) * .5], dir, POWDER.force * n, `barrel-${by}`); else us.hurt(o, much(POWDER.harm, n), by, how, 'blow', undefined, dir, false, 900 * n);
     if (o.hp > 0) { us.push(o, [dir[0], 0, dir[2]], 2.5 + 3 * n, by); if (n > .25 && !isHuge(o)) us.topple(o, 'Blown off their feet', by); }
   }
-  burst(S, p, by, POWDER.walls, POWDER.own ? undefined : side); if (POWDER.own || side === 'raid') crack(S, p, by);
+  burst(S, p, by, POWDER.walls, POWDER.own ? undefined : side); if (POWDER.own || side === 'raid') crack(S, p, by, POWDER.stone, POWDER.reach);
 }
-/** The castle's own masonry, round about: it wears the stones it reaches, and enough of them gone from the foot of a tower brings the tower down. */
-function crack(S: Simulation, p: V3, by: string) {
+/** The castle's own masonry, round about: a blast wears the stones it reaches, `power` right beside it and less farther off, and enough of them gone from the foot of a tower brings the tower down. */
+export function crack(S: Simulation, p: V3, by: string, power: number, reach: number) {
   if (!S.fortress) return; const hits: { handle: number; at: V3; d: number }[] = [];
   for (let k = 0; k < 16; k++) for (const up of [-.1, .35]) {
-    const a = k * Math.PI / 8, L = Math.hypot(1, up), d = { x: Math.sin(a) / L, y: up / L, z: Math.cos(a) / L }, h = S.w.castRay(new S.R.Ray({ x: p[0], y: p[1], z: p[2] }, d), POWDER.reach, true, undefined, undefined, undefined, undefined, c => S.bodyOf(c)?.kind !== 'unit'); if (!h) continue;
+    const a = k * Math.PI / 8, L = Math.hypot(1, up), d = { x: Math.sin(a) / L, y: up / L, z: Math.cos(a) / L }, h = S.w.castRay(new S.R.Ray({ x: p[0], y: p[1], z: p[2] }, d), reach, true, undefined, undefined, undefined, undefined, c => S.bodyOf(c)?.kind !== 'unit'); if (!h) continue;
     const at: V3 = [p[0] + d.x * h.timeOfImpact, p[1] + d.y * h.timeOfImpact, p[2] + d.z * h.timeOfImpact]; if (!hits.some(o => dist(o.at, at) < 1.1)) hits.push({ handle: h.collider.handle, at, d: h.timeOfImpact });
   }
-  for (const h of hits.sort((a, b) => a.d - b.d).slice(0, 5)) S.fortress.blow(h.handle, h.at, POWDER.stone * (1 - .6 * h.d / POWDER.reach), by);
+  for (const h of hits.sort((a, b) => a.d - b.d).slice(0, 5)) S.fortress.blow(h.handle, h.at, power * (1 - .6 * h.d / reach), by);
 }

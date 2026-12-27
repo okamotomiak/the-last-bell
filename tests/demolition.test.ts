@@ -56,6 +56,19 @@ test('two barrels at its foot bring down a tower of cut stone, one does not', as
     put(); assert.ok(!fell(), 'one is enough'); put(); assert.ok(fell(), 'it stands after two');
   } finally { s.free(); }
 });
+test('a powder goblin that blows up at the foot of a tower cracks it, and brings down less of it than his barrel', async () => {
+  const { FORTS } = await import('../src/sim/challenges/castles.ts'), { Simulation } = await import('../src/sim/sim.ts'), { RAPIER } = await import('./lab.ts');
+  const after = (keg: boolean) => {
+    const sc = { ...structuredClone(FORTS.frost), duration: 200, engines: [], groups: [] } as Scenario, bp = structuredClone(sc.starter); bp.units = []; const s = new Simulation(RAPIER, bp, sc), told: SimEvent[] = [];
+    try {
+      for (let i = 0; i < 20; i++) s.step(); const F = s.fortress!, id = F.footing(4.2, .4)!, run = (n: number) => { for (let i = 0; i < n; i++) { s.step(); told.push(...s.drain().events); } };
+      if (keg) { const u = s.units.recruit('powderGoblin', 4.2, 2.6); u.yaw = Math.PI; u.mem.step = 'fuse'; u.mem.from = s.tick; run(150); assert.equal(find(told, 'blast').length, 1); } else { explode(s.units, [4.2, .17, 2.4], 'demolitionist-1', 'home'); run(90); }
+      const hurt = told.filter(e => e.id === id && e.masonry); assert.ok(hurt.length, 'the tower took no harm'); assert.ok(!hurt.some(e => /toppled/.test(e.observed)), 'one is enough');
+      const last = hurt.at(-1)!.masonry as { loose: number[]; cracked: [number, number][] }; return last.loose.length + last.cracked.reduce((n, [, w]) => n + w, 0);
+    } finally { s.free(); }
+  };
+  const keg = after(true), barrel = after(false); assert.ok(keg > 0 && keg < barrel * .8, `the keg ${keg.toFixed(1)}, the barrel ${barrel.toFixed(1)}`);
+});
 test('he has one barrel a wave, and none for a second target until the next one', () => {
   const g = stage(null, [[HIM, 0, -4]]); try {
     const u = g.of(HIM)[0], e = g.s.engines.bring('ram', 0, 7, false); g.s.command({ type: 'blast', ids: [u.id], id: e.id }); assert.ok(g.step(25 * HZ, () => find(g.log, 'blast').length), g.told());
