@@ -204,3 +204,35 @@
   box-shadow: inset 0 0 0 1px #906122;
 }
 .combat-count .num { font-variant-numeric: lining-nums tabular-nums; }
+
+.steam-gauge {
+  display: flex;
+  align-items: center;
+  gap: .36rem;
+  font-size: .95rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.steam-gauge svg { color: #275659; flex-shrink: 0; }
+.steam-gauge .num { white-space: nowrap; }
+.steam-track {
+  position: relative;
+  flex: 1;
+  height: .8rem;
+  background: #31271f;
+  border: 1px solid #4a321a;
+  border-radius: 3px;
+  box-shadow: 0 1px 0 #fff5c78c, inset 0 0 0 1px #cba569;
+  padding: 2px;
+}
+.steam-track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#95f1e7, #3bafa9 38%, #156b73 92%);
+}
+.steam-track::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), #3526109c calc(25% - 1px) 25%);
+}

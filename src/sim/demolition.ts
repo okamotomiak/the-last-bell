@@ -12,7 +12,8 @@ import { footing } from './air.ts';
 import { standing } from './defenders.ts';
 import { travels } from './travel.ts';
 import { nearest } from './raiders.ts';
-import { BOILER, CABLE, face, HIT, isHuge, middle, REEL, REELS, sendUp, swatted, thrown, vanguard } from './vanguard.ts';
+import { canPull, spendSteam, steamCost } from './steam.ts';
+import { CABLE, face, HIT, isHuge, middle, REEL, REELS, sendUp, swatted, thrown, vanguard } from './vanguard.ts';
 import type { Engine } from './engines.ts';
 import { able, type Person, type Units } from './units.ts';
 
@@ -36,6 +37,8 @@ const AHEAD = .47, BESIDE = .26, TURNS = Math.round(REELS.smash * .8);
 const NEARS = 5.5;
 /** Ticks from the turn until he leaps: the hooks are away at HIT of an aim. */
 const HOOKS = 26;
+/** Keep enough steam for the longest escape before committing a powder charge. */
+const ESCAPE = 8.5, RESERVE = steamCost(ESCAPE);
 
 const demolishes = (u: { type: string }) => u.type === 'demolitionist';
 export const loaded = (u: Person) => demolishes(u) && !u.mem.spent;
@@ -97,17 +100,20 @@ function choice(us: Units, u: Person): string | null {
 export function demolition(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem; if (loaded(u)) m.laden = AFTER.laden; else if (m.laden === AFTER.laden) m.laden = 0; const step = m.step as string | null | undefined;
   if (!['sling', 'over', 'brake', 'set', 'turn', 'leave', 'down'].includes(step ?? '')) return seek(us, u) || ducks(us, u) || vanguard(us, u);
-  if (Number(m.seen) < t - 1) { begin(us, u, null); m.steam = Math.max(Number(m.steam ?? 0), t + 2 * HZ); m.seen = t; m.job = ''; if (m.spent) runs(us, u); return false; } m.seen = t; // knocked down or carried off in the middle of it
+  if (Number(m.seen) < t - 1) { begin(us, u, null); m.retryCable = t + HZ / 2; m.seen = t; m.job = ''; if (m.spent) runs(us, u); return false; } m.seen = t; // knocked down or carried off in the middle of it
   const k = t - Number(m.from), f = markOf(us, m.prey as string, u.side, u); m.job = 'own';
   if (step === 'sling') {
     us.root(u); if (!f) { m.prey = null; begin(us, u, null); return false; } const here = us.at(u), rest = place(us, f, here), hook = hooked(us, f, rest);
     if (f.person && isHuge(f.person) && !approach(us, u, f.person, hook)) {
       if (k > Math.round(REELS.aim * HIT)) S.emit('unhook', u.id, '', us.at(u));
-      u.face = null; begin(us, u, null); m.steam = t + HZ / 2; return false;
+      u.face = null; begin(us, u, null); m.retryCable = t + HZ / 2; return false;
     }
     u.face = hook; u.pose = REEL.aim; u.poseT = Math.min(.99, k / REELS.aim);
     if (k === Math.round(REELS.aim * HIT)) S.emit('cable', u.id, `${label(u.id)} fired his steam cables`, hook, { other: f.id }); if (k < REELS.aim) return true;
-    const to = stands(us, f, here), way = leap(us, u, f, here, hook); if (!way) { begin(us, u, null); m.steam = t + HZ; return false; }
+    const to = stands(us, f, here), way = leap(us, u, f, here, hook);
+    if (!way || !spendSteam(us, u, Math.hypot(to[0] - u.x, to[1] - u.z), 'plant')) {
+      S.emit('unhook', u.id, '', here); begin(us, u, null); m.retryCable = t + HZ / 2; return false;
+    }
     launch(us, u, way.f, hook, f.person?.b ?? f.engine?.b); [m.gx, m.gz] = to; m.gy = way.c[1]; m.cx = way.c[0] - to[0]; m.cz = way.c[2] - to[1]; m.job = 'own'; begin(us, u, 'over'); us.note(u, 'fight', `Pulled over to ${nameOf(us, f)}`); return true;
   }
   if (step === 'over' || step === 'leave') {
@@ -133,11 +139,14 @@ export function demolition(us: Units, u: Person): boolean {
   if (step === 'turn') {
     us.root(u); const to: V3 = [+m.kx!, +m.ky!, +m.kz!]; u.face = to; face(u, to[0], to[2], .16); u.b.rb.setRotation(qo(yawQ(u.yaw)), true); u.pose = REEL.aim; u.poseT = Math.min(.99, .2 + .8 * k / HOOKS); us.note(u, 'fight', 'Hooking the cables up to get away');
     if (k === Math.round(HOOKS * .45)) S.emit('cable', u.id, `${label(u.id)} fired his cables to get away`, to); if (k < HOOKS) return true;
-    const way = skids(us, u, us.at(u), [+m.gx!, +m.gz!], to, LEAP.light); if (!way) { begin(us, u, null); m.steam = t + BOILER.full * HZ; m.job = ''; runs(us, u); return false; }
+    const way = skids(us, u, us.at(u), [+m.gx!, +m.gz!], to, LEAP.light);
+    if (!way || !spendSteam(us, u, Math.hypot(+m.gx! - u.x, +m.gz! - u.z), 'escape')) {
+      S.emit('unhook', u.id, '', us.at(u)); begin(us, u, null); m.job = ''; runs(us, u); return false;
+    }
     launch(us, u, way.f, to); m.job = 'own'; begin(us, u, 'leave'); return true;
   }
   u.pose = REEL.alight; u.poseT = Math.min(.99, k / REELS.alight); us.note(u, 'fight', 'Clear of the barrel'); if (m.ride && !skid(us, u)) { land(us, u); m.job = 'own'; } if (!m.ride) us.root(u); if (k < REELS.alight) return true;
-  if (m.ride) land(us, u); begin(us, u, null); m.at = null; m.job = ''; m.steam = t + BOILER.full * HZ; runs(us, u); return true;
+  if (m.ride) land(us, u); begin(us, u, null); m.at = null; m.job = ''; runs(us, u); return true;
 }
 /** His barrel still burns: he does not walk back to it before it has gone up. */
 function ducks(us: Units, u: Person): boolean {
@@ -163,11 +172,11 @@ function seek(us: Units, u: Person): boolean {
   if (m.nigh != null && m.prey !== SPOT) { m.nigh = null; u.seat = null; }
   if (!m.prey) return false; const f = markOf(us, m.prey as string, u.side, u); if (!f || !f.spot && S.orders.stance === 'back' && !m.sent) { m.prey = null; m.job = ''; us.go(u, null); us.note(u, 'guard', 'The target is gone'); return false; }
   m.job = 'own'; const d = Math.hypot(f.x - u.x, f.z - u.z), here = us.at(u), who = nameOf(us, f);
-  if ((t + u.i) % 6 === 0 && t >= Number(m.steam ?? 0) && d < LEAP.reach + f.r && !(f.spot && lit(us, u, f.spot.rest))) { const rest = place(us, f, here); if (d > CABLE.near + f.r && leap(us, u, f, here, hooked(us, f, rest))) { if (u.engine) us.quit(u); us.go(u, null); begin(us, u, 'sling'); m.hopx = null; m.seen = t; u.face = rest; us.note(u, 'fight', `Taking aim at ${who}`); return true; } }
+  if ((t + u.i) % 6 === 0 && t >= Number(m.retryCable ?? 0) && d < LEAP.reach + f.r && !(f.spot && lit(us, u, f.spot.rest))) { const rest = place(us, f, here); if (d > CABLE.near + f.r && leap(us, u, f, here, hooked(us, f, rest))) { if (u.engine) us.quit(u); us.go(u, null); begin(us, u, 'sling'); m.hopx = null; m.seen = t; u.face = rest; us.note(u, 'fight', `Taking aim at ${who}`); return true; } }
   if (f.spot) return walks(us, u, f.spot);
   if (us.perched(u) || us.high(u)) { us.go(u, null); us.root(u); u.face = [f.x, u.y, f.z]; us.note(u, 'guard', d < LEAP.reach ? `Looking for a clear way to ${who}` : `Waiting for ${who} to come within ${Math.floor(LEAP.reach)} metres`); return true; }
   u.face = null; const near = d < CABLE.near + f.r + 1 ? -4 : d - f.r - NEARS; if (Math.abs(near) > .5 && ((t + u.i) % 30 === 0 || !u.goal)) { const L = Math.max(d, .1); us.go(u, { x: u.x + (f.x - u.x) / L * near, z: u.z + (f.z - u.z) / L * near, r: .6, why: 'Getting within reach' }, {}); }
-  if (d > LEAP.reach + f.r + 4 && (t + u.i) % 6 === 0 && t >= Number(m.steam ?? 0) && travels(us, u)) return true; // from nearer by he saves the steam for the target
+  if (d > LEAP.reach + f.r + 4 && (t + u.i) % 6 === 0 && t >= Number(m.retryCable ?? 0) && travels(us, u)) return true; // from nearer by he saves the steam for the target
   us.note(u, 'fight', `Getting within reach of ${who}`); return true;
 }
 /** How near to where he means to stand is near enough. */
@@ -175,7 +184,9 @@ const NEAT = .16, /** height at which nothing may be in his way */ SHIN = .3, /*
 /** The leap to where he sets it down, if there is a clear one. To a spot the player chose it has to end on that very floor, with nothing between his skid and the place. */
 function leap(us: Units, u: Person, f: Mark, here: V3, hook: V3) {
   if (f.person && isHuge(f.person) && !approach(us, u, f.person, hook)) return null;
-  const way = skids(us, u, here, stands(us, f, here), hook, LEAP.laden); if (!way || !f.spot) return way; const [x, y, z] = f.spot.stand, low = middle(u) - SHIN;
+  const to = stands(us, f, here);
+  if (!canPull(us, u, Math.hypot(to[0] - u.x, to[1] - u.z), RESERVE)) return null;
+  const way = skids(us, u, here, to, hook, LEAP.laden); if (!way || !f.spot) return way; const [x, y, z] = f.spot.stand, low = middle(u) - SHIN;
   return Math.abs(way.c[1] - middle(u) - y) < .3 && wide(us, u, [way.c[0], way.c[1] - low, way.c[2]], [x, y + SHIN, z]) ? way : null;
 }
 /** Somebody else's barrel burns there: not now. */
@@ -185,7 +196,12 @@ function walks(us: Units, u: Person, s: NonNullable<Mark['spot']>): boolean {
   const S = us.sim, t = S.tick, m = u.mem, W = us.war, d = off(u, s.stand), level = Math.abs(us.feet(u) - s.stand[1]) < .5;
   if (lit(us, u, s.rest) && d < CLEAR() + 2) { us.go(u, null); us.root(u); m.gap = null; us.note(u, 'fight', 'Waiting for the other barrel to go up'); return true; }
   const a: V3 = [u.x, s.stand[1] + SHIN, u.z], b: V3 = [s.stand[0], a[1], s.stand[2]]; if (level && d < 1.2 && (d < .5 ? S.shots.sees(a, b) : wide(us, u, a, b))) { // the last step, straight to it
-    if (d < NEAT || t - Number(m.nigh ?? t) > 2 * HZ) { u.seat = null; m.nigh = null; us.go(u, null); us.root(u); u.face = s.rest; face(u, s.rest[0], s.rest[2], .12); if (Math.abs(wrap(Math.atan2(s.rest[0] - u.x, s.rest[2] - u.z) - u.yaw)) < .3 || d >= NEAT) { m.seen = t; begin(us, u, 'set'); u.pose = REEL.smash; u.poseT = 0; } return true; }
+    const ready = d < NEAT || t - Number(m.nigh ?? t) > 2 * HZ;
+    if (ready && !canPull(us, u, ESCAPE)) {
+      u.seat = null; m.nigh = null; us.go(u, null); us.root(u);
+      us.note(u, 'fight', 'Saving steam to get clear of the barrel'); return true;
+    }
+    if (ready) { u.seat = null; m.nigh = null; us.go(u, null); us.root(u); u.face = s.rest; face(u, s.rest[0], s.rest[2], .12); if (Math.abs(wrap(Math.atan2(s.rest[0] - u.x, s.rest[2] - u.z) - u.yaw)) < .3 || d >= NEAT) { m.seen = t; begin(us, u, 'set'); u.pose = REEL.smash; u.poseT = 0; } return true; }
     m.nigh ??= t; us.go(u, null); const k = Math.min(1, .8 / d); u.hold = 0; u.seat = [u.x + (s.stand[0] - u.x) * k, 0, u.z + (s.stand[2] - u.z) * k]; us.note(u, 'fight', 'Carrying the barrel to its place'); return true;
   }
   u.seat = null; m.nigh = null; u.face = null; if (m.gap == null || d < +m.gap - .3 || m.hopx != null) { m.gap = d; m.since = t; }
@@ -205,12 +221,12 @@ function drop(us: Units, u: Person, f: Mark | null) {
 function bolt(us: Units, u: Person) {
   const S = us.sim, m = u.mem, from = us.at(u), c = charges(us).findLast(k => k.by === u.id)?.at ?? from; let best = Infinity, to: [number, number] | null = null, hook: V3 | null = null;
   const home = Math.atan2(u.home[0] - c[0], u.home[2] - c[2]); if (m.ride) { land(us, u); m.job = 'own'; }
-  for (const r of [8.5, 7.5, 6.5]) for (let k = 0; k < 16; k++) {
-    const a = home + k * Math.PI / 8, x = c[0] + Math.sin(a) * r, z = c[2] + Math.cos(a) * r; if (Math.hypot(x - from[0], z - from[2]) > r) continue; let s = (1 - Math.cos(a - home)) * 3 + (8.5 - r) * .8 + Math.abs(wrap(Math.atan2(x - from[0], z - from[2]) - u.yaw - Math.PI)) * .4;
+  for (const r of [ESCAPE, 7.5, 6.5]) for (let k = 0; k < 16; k++) {
+    const a = home + k * Math.PI / 8, x = c[0] + Math.sin(a) * r, z = c[2] + Math.cos(a) * r; if (Math.hypot(x - from[0], z - from[2]) > r) continue; let s = (1 - Math.cos(a - home)) * 3 + (ESCAPE - r) * .8 + Math.abs(wrap(Math.atan2(x - from[0], z - from[2]) - u.yaw - Math.PI)) * .4;
     for (const f of us.list) if (f.side !== u.side && able(f) && !f.mem.ride) s += Math.max(0, 4 - Math.hypot(f.x - x, f.z - z)) * (isHuge(f) ? 4 : 2); if (s >= best) continue;
     const h = grip(us, from, x, z, CABLE.reach); if (!h || !skids(us, u, from, [x, z], h, LEAP.light)) continue; best = s; to = [x, z]; hook = h;
   }
-  if (!to || !hook) { begin(us, u, null); m.steam = S.tick + BOILER.full * HZ; m.job = ''; runs(us, u); return; }
+  if (!to || !hook) { begin(us, u, null); m.job = ''; runs(us, u); return; }
   [m.gx, m.gz] = to; [m.kx, m.ky, m.kz] = hook; begin(us, u, 'turn'); u.pose = REEL.aim; u.poseT = .2;
 }
 /** Fire has got to him. */
