@@ -134,6 +134,7 @@ export class Bent {
     if (this.glow) this.glow.emissiveIntensity = power * (.75 + .25 * Math.sin(o.seconds * 5.3) + 3 * flare * (.6 + .4 * Math.sin(o.seconds * 41) * Math.sin(o.seconds * 23)));
   }
   /** Its neck, and how its back is turned from how it was built. */
+  legs() { return (['RHip', 'RKnee', 'RSole', 'LHip', 'LKnee', 'LSole'] as const).map(j => this.b[j].getWorldPosition(new T.Vector3())); }
   back(neck: T.Vector3, turn: T.Quaternion) { this.b.Ribcage.getWorldQuaternion(turn).multiply(this.ribs); neck.copy(NAPE).multiplyScalar(S).applyQuaternion(turn).add(V.setFromMatrixPosition(this.b.Ribcage.matrixWorld)); }
   /** With a dwarf on its back: it stoops and rears over feet that stay where they are, and its fists go back over its shoulders for him. */
   private shake(k: Shakes, gone: (l: Limb) => boolean, on: number) {

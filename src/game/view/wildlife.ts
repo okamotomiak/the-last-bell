@@ -8,6 +8,7 @@ import type { BodyMeta } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { frameAt,pose,POSE,type Recording,type Index } from '../recording.ts';
 import { sole } from './contact.ts';
+import type { Drawn } from './bigFoes.ts';
 import { bit,PARTS,tornOff } from './creatureLimbs.ts';
 import { bake,capMesh,Cuts,endOf,fly,raw,Shed,type Loose } from './beastLimbs.ts';
 import { flung,loadFight,loadHerd } from './duel.ts';
@@ -64,7 +65,7 @@ export class Wildlife {
   private packs=new Map<Beast,Pack>();
   readonly motion=new AnimalMotion();
   /** Where the muzzle of every bear was last drawn, by its slot: whoever lies under it shoves at that. */
-  readonly noses=new Map<number,T.Vector3>();
+  readonly noses=new Map<number,T.Vector3>(); /** heads of dogs, for the dwarfs who strike at them */ drawn?:Drawn;
   redraw?:()=>void;
   private group:T.Group;
   private shed=new Shed();
@@ -126,6 +127,7 @@ export class Wildlife {
       mesh.getVertexPosition(mesh.userData.muzzle,at);
       mesh.updateMatrix(); at.applyMatrix4(mesh.matrix);
     }
+    if(k==='dog' && b.animal && this.drawn){ const {joints}=pack.base.userData; mesh.updateMatrix(); this.drawn.set(b.id,['head','neck1','chest','pelvis'].map(j=>new T.Vector3().setFromMatrixPosition(mesh.skeleton.bones[joints.indexOf(j)].matrixWorld).applyMatrix4(mesh.matrix))); }
     if(gore && (b.animal || k==='zombear') && !ghost){
       blood.select(b.id,seed);
       stamp.copy(blood.stamp);

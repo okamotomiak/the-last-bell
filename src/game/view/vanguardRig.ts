@@ -7,7 +7,7 @@ import { frameAt, indexOf, since, type Recording } from '../recording.ts';
 import { Clips, type Name } from './clips.ts';
 import type { State } from './mountRig.ts';
 import type { Duel } from './duels.ts';
-import { fights, type Blow } from './dwarfBlows.ts';
+import { fights, type Big, type Blow } from './dwarfBlows.ts';
 import { falls } from './dwarfFalls.ts';
 import { feels, givesWay, planted, reeled, shaken, type Fall, type Felt } from './dwarfHurt.ts';
 
@@ -55,7 +55,7 @@ export function afoot(r: Recording, slot: number, tick: number) {
 }
 
 export class VanguardRig extends Clips {
-  readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** whom he fights on foot, and how much of a fight it is */ duel?: Duel; fights = 0; /** how a blow of his ends that began at a tick */ ends?: (began: number) => Pick<Blow, 'ends' | 'cleave'>; /** he has one axe */ protected single = false; /** the way he is drawn */ face = 0; /** how he goes down, if he does */ fall: Fall = { way: 'Death', lasts: 1.5, turn: 0, from: 0 }; /** how much of a knock has had time to throw him */ caught = 1; /** the blows he still feels, and how firmly he is on his own feet */ protected felt: Felt[] = []; protected firm = 0;
+  readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** whom he fights on foot, and how much of a fight it is */ duel?: Duel; fights = 0; /** how much of that one is a beast or a giant */ readonly big: Big = { by: 0, up: 0, opens: 0 }; /** how a blow of his ends that began at a tick, and where */ ends?: (began: number, hands: Blow['hands'], which: number) => Pick<Blow, 'ends' | 'cleave' | 'aim'>; /** he has one axe */ protected single = false; /** the way he is drawn */ face = 0; /** how he goes down, if he does */ fall: Fall = { way: 'Death', lasts: 1.5, turn: 0, from: 0 }; /** how much of a knock has had time to throw him */ caught = 1; /** the blows he still feels, and how firmly he is on his own feet */ protected felt: Felt[] = []; protected firm = 0;
   /** The falls his own clips do not have, made on his own sculpt. */
   learns(g: T.BufferGeometry) { Object.assign(this.clips, falls(Object.keys(this.id), this.parents, this.rest, g)); }
   sees(r: Recording | null | undefined, slot: number, tick: number) { if (r) doing(r, slot, tick, this.does); else Object.assign(this.does, none()); this.felt = r ? feels(r, slot, tick) : []; this.firm = r && this.felt.length ? planted(r, slot, tick) : 0; }
@@ -91,13 +91,13 @@ export class VanguardRig extends Clips {
     // He looks where he turns, and round him while he stands.
     const calm = rest * (1 - goes); this.swing('neck', Y, clamp(s.turn * .1, -.35, .35) * (1 - lies) + calm * .22 * Math.sin(time * .7 + seed * 9) * Math.sin(time * .31 + seed * 4)); this.swing('head', X, calm * .05 * Math.sin(time * 1.1 + seed * 7));
     for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(this.rest[i]).add(v.fromArray(this.move)); else this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); }
-    if (this.duel && this.fights > 0) fights(this, this.duel, this.fights * (1 - lies), this.blows(does), 1 - seg(speed, .3, 1), this.single, time, seed, shaken(this.felt));
+    if (this.duel && this.fights > 0) fights(this, this.duel, this.fights * (1 - lies), this.blows(does), 1 - seg(speed, .3, 1), this.single, time, seed, this.big, shaken(this.felt));
     // Then what he has just been dealt, over all of it. While he strikes himself he gives way less.
     givesWay(this, this.felt, this.face, this.firm * (1 - lies) * (1 - .4 * (does.now.code === ANIM.strike ? does.mix : does.was.code === ANIM.strike ? 1 - does.mix : 0)), hit, this.free);
   }
   /** The blows he is in the middle of: the one he strikes, and what is left of the one before. */
   private blows(does: Does): Blow[] {
-    const out: Blow[] = []; for (const [m, w] of [[does.now, does.mix], [does.was, (1 - does.mix) * does.held], [does.old, (1 - does.mix) * (1 - does.held)]] as const) if (m.code === ANIM.strike && w > .002) { const cut = CUTS[m.turn]; out.push({ p: m.p, w, hands: this.single ? 'R' : cut === 'Cut_R' ? 'R' : cut === 'Cut_L' ? 'L' : 'RL', back: this.single && cut !== 'Cut_R', which: m.turn, ...this.ends?.(m.began) }); }
+    const out: Blow[] = []; for (const [m, w] of [[does.now, does.mix], [does.was, (1 - does.mix) * does.held], [does.old, (1 - does.mix) * (1 - does.held)]] as const) if (m.code === ANIM.strike && w > .002) { const cut = CUTS[m.turn], hands = this.single ? 'R' : cut === 'Cut_R' ? 'R' : cut === 'Cut_L' ? 'L' : 'RL', back = this.single && cut !== 'Cut_R'; out.push({ p: m.p, w, hands, back, which: m.turn, ...this.ends?.(m.began, hands, m.turn) }); }
     return out;
   }
   /** Where a cable leaves the winder on his left (0) or right hip, in his own space. */

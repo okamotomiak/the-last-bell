@@ -6,7 +6,8 @@ import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
-import { Climbs, flail, lacks, LATE, limp, linger, paddle, picks, THUD, rot, savage, SLAM, twin, stand, thrown, type Room } from './zombearMotion.ts';
+import { DWARF } from './dwarfBlows.ts';
+import { Climbs, flail, lacks, LATE, limp, linger, paddle, picks, THUD, rot, savage, SLAM, stoops, twin, stand, thrown, type Room } from './zombearMotion.ts';
 import { inRect } from '../../sim/model.ts';
 import { sole } from './contact.ts';
 import { BEAR_HEAVES, BEAR_LANDS } from './deaths.ts';
@@ -142,7 +143,7 @@ export class AnimalMotion {
     const travel = live ? this.track(k, rig, b.slot, seed, r).at(r.frames, b.slot, frameAt(r, tick), tick) : this.track(k, rig, -1, seed).still(a[0], a[2], yaw(a));
     let foe = -1, face = travel.yaw, gap = dog ? .92 : 1.45, gap0 = gap, gapB = gap, pull = 0, shake = 0, held = 0;
     let phase = code === ANIM.strike && !dead ? a[8] - code : 0, side = undead && dead ? this.over(r!, b, down!, seed) : seed < .5 ? 1 : -1;
-    let stamp = -Infinity, action: Exchange | undefined, pounce: DogPose | undefined, spacing = 0, fresh = true, skin = .3, result: Exchange['result'] | undefined, circle = 0, leaving = false, since0 = 0, wound = 0, /** how far the last bite was over as this one began */ over = 99;
+    let stamp = -Infinity, action: Exchange | undefined, pounce: DogPose | undefined, spacing = 0, fresh = true, skin = .3, short = false, result: Exchange['result'] | undefined, circle = 0, leaving = false, since0 = 0, wound = 0, /** how far the last bite was over as this one began */ over = 99;
     // Which blow this is hangs on when it was begun.
     let pick = 0;
     if (undead && live) { const l = idx.exchanges; let n = 0, begun = -90; for (let i = 0, end = since(l, tick + .001); i < end; i++) if (l[i].from === b.slot && !lands(l[i]) && !paired(l[i])) { n++; begun = l[i].tick; } if (begun > tick - 90) pick = pickable(gone, picks(n - 1)); }
@@ -158,7 +159,7 @@ export class AnimalMotion {
         const to = aim(exchanges, i), elapsed = tick - e.tick, target = r.bodies[to];
         if (!target) break;
         foe = to; if (e.bear) action = e;
-        if (undead) { skin = target.type === 'guard' || target.type === 'knight' ? .46 : .3; for (let j = i; j >= 0 && exchanges[j].tick > tick - 100; j--) if (exchanges[j].from === b.slot && lands(exchanges[j]) && (e.result === 'windup' || exchanges[j] !== e)) { fresh = false; break; } }
+        if (undead) { skin = target.type === 'guard' || target.type === 'knight' ? .46 : .3; short = DWARF.has(target.type ?? ''); for (let j = i; j >= 0 && exchanges[j].tick > tick - 100; j--) if (exchanges[j].from === b.slot && lands(exchanges[j]) && (e.result === 'windup' || exchanges[j] !== e)) { fresh = false; break; } }
         if (e.result !== 'windup') {
           // Keep the follow-through after the AI acquires its next target.
           stamp = e.tick;
@@ -335,7 +336,7 @@ export class AnimalMotion {
         this.maul(rig, action, grip, phase, tick, active, side);
         if (!(gone & 3) && pose(r!, action.to, tick, frameAt(r!, tick), other)) this.land(rig, action, phase, tick, active, side, mx, mz, face);
       }
-      else if (undead) { savage(p, rig, phase, active * low, pick); if (mauls) for (let i = 2; i < 4; i++) p.paw[i][1] *= 1 - s(phase, .46, .54) * (1 - s(phase, SLAM, .9)); } // both hind paws carry the blow
+      else if (undead) { savage(p, rig, phase, active * low, pick); if (short) stoops(p, phase, active * low); if (mauls) for (let i = 2; i < 4; i++) p.paw[i][1] *= 1 - s(phase, .46, .54) * (1 - s(phase, SLAM, .9)); } // both hind paws carry the blow
       else if (low < 1 || (gone & 3) === 3) savage(p, rig, phase, active * low, .85); // nothing left but its teeth
       else this.swipe(rig, phase, active, striker(gone, last?.part === 'armL' ? -1 : last?.part === 'armR' ? 1 : side));
       const loose = Math.max(flop, s(travel.speed, 5.5, 10));
