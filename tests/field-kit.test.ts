@@ -55,7 +55,9 @@ test('every imported piece has a render batch and late loading preserves pose an
     assert.equal(beam.geometry.getAttribute('iB'), state);
     assert.deepEqual(beam.instanceMatrix.array, pose);
     for (const world of maps) world.installKit(kit);
-    assert.equal(new Set([...kit.values()].map((m) => m.materials[0].name)).size, 103);
+    assert.equal(new Set([...kit.values()].map((m) => m.materials[0].name)).size, 101);
+    // a pit is shaped by the game itself, so that it can be a hole with stakes in it
+    assert.ok(!kit.has('body_pitLid') && !kit.has('body_pitHole'));
     // These maps are built stone by stone and place none of these; the campaign still uses some.
     const built = new Set(['land_dais', 'land_crag', 'land_coast', 'castle_step', 'castle_arch']);
     for (const [name, model] of kit) {
