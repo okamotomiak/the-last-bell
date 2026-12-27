@@ -91,13 +91,15 @@ export function halves(yaw: number): { top: Fall; legs: Fall } {
 /** A club can have the battle's upright body flat in a few ticks. He is heavier than that: it takes him a third of a second at least. */
 export const caught = (f: Fall, tick: number) => f.at === undefined ? 1 : seg((tick - f.at) / HZ, 0, .34);
 const kept = new WeakMap<Recording, Map<string, Fall>>();
+/** How the battle tells of one whom a giant pulled off his feet, see takedown.ts. */
+const HAULED = 'Hauled off his feet';
 /** The fall he is in or was in last, alive or dead. Whoever dies on the ground stays as he lies. */
 export function fallAt(r: Recording, slot: number, tick: number, tilt: (a: Float32Array) => number, over: (tips: number) => number, faces: (tick: number) => number): Fall {
   const ix = indexOf(r), id = r.bodies[slot].id; let at = -1, last: Fall = PLAIN;
   for (let i = since(r.events, tick + 1); i-- > 0;) { const e = r.events[i]; if (e.id === id && (e.type === 'fall' || e.type === 'down')) { const k = `${id} ${e.tick}`; let all = kept.get(r); if (!all) kept.set(r, all = new Map()); const had = all.get(k); if (had) { last = had; at = e.tick; break; }
     const tips = pose(r, slot, e.tick - 1, frameAt(r, e.tick - 1), a) ? tilt(a) : 0, lies = tips > .12, w = ix.wounds.get(id)?.findLast(w => !w.old && w.tick <= e.tick && w.tick > e.tick - 4), s = ix.slot.get(w?.by ?? e.other ?? ''), from = s === undefined ? undefined : r.bodies[s]; const at0 = pose(r, slot, e.tick, frameAt(r, e.tick), a) ? heading(a) : 0, yaw = faces(e.tick - 1); let way = w && at0 + w.yaw;
     // Thrown down without a mark: away from whatever did it.
-    if (!w && from && pose(r, s!, e.tick, frameAt(r, e.tick), b) && Math.hypot(a[0] - b[0], a[2] - b[2]) > .1) way = Math.atan2(a[0] - b[0], a[2] - b[2]);
+    if (!w && from && pose(r, s!, e.tick, frameAt(r, e.tick), b) && Math.hypot(a[0] - b[0], a[2] - b[2]) > .1) way = Math.atan2(a[0] - b[0], a[2] - b[2]) + (e.inferred?.startsWith(HAULED) ? PI : 0); // or towards it, on the end of a cable
     last = lies && e.tick > 1 ? fallAt(r, slot, e.tick - 1, tilt, over, faces) : { ...fallFrom(way === undefined ? undefined : { part: w?.part ?? 'body', how: w?.how ?? 'blow', yaw: way - yaw }, from, e.inferred ?? '', e.tick * 31 + slot), yaw, at: e.tick }; last = { ...last, from: e.type === 'down' && lies ? over(tips) * caught(last, e.tick) : 0 }; all.set(k, last); at = e.tick; break; } }
   return at < 0 ? PLAIN : last;
 }

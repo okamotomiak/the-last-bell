@@ -17,7 +17,7 @@ import { afterLaunch, lostPerch, refuge, retreatReserve, watch } from './watch.t
 import { bare, chop, GOES, grabbed, latch, nape, NECK, ROUND, striking, throws, unlatch } from './neck.ts';
 import { brawl, clearOf, climbs, GRIP, HOOK, leaves, manned, OVER as RAIL, seize, sideOf, spot } from './boarding.ts';
 import { able, type Person, type Units } from './units.ts';
-import { claimed, failure, grips, help, recruitTeam } from './takedown.ts';
+import { claimed, escape, failure, grips, help, recruitTeam } from './takedown.ts';
 import { behind, catchBack, roundBack } from './rear.ts';
 
 /** What the recording shows him doing. The codes are free ones that mean something else on other people. */
@@ -354,7 +354,7 @@ export function vanguard(us: Units, u: Person): boolean {
   if (m.step === 'cling') {
     m.job = 'own'; const r = k % ROUND.all; u.pose = REEL.cling; u.poseT = r / ROUND.all; if (!there || lies(o)) { unlatch(us, u, o, 'clear'); clear(us, u, there ? o : undefined); return true; }
     const p = nape(us, o); hang(u, [u.x + (p[0] - u.x) * .4, u.y + (p[1] - u.y) * .4, u.z + (p[2] - u.z) * .4]); u.yaw = wrap(u.yaw + clamp(wrap(o.yaw - u.yaw), -.2, .2)); u.b.rb.setRotation(qo(yawQ(u.yaw)), true); us.note(u, 'fight', `Hacking at the neck of ${us.name(o)}`);
-    if (r === ROUND.heave && throws(us, u, o)) { thrown(us, u, o, 'Thrown off', 5.4); return true; }
+    if (r === ROUND.heave && throws(us, u, o)) { thrown(us, u, o, 'Thrown off', 5.4); escape(us, o, 'heaved'); return true; }
     if ((ROUND.chops as readonly number[]).includes(r) && chop(us, u, o)) { unlatch(us, u, o, 'done'); clear(us, u, undefined); } return true;
   }
   if (m.step === 'flip') { // nothing holds him now: a kick, and down he comes

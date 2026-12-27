@@ -10,6 +10,9 @@ import type { State } from './mountRig.ts';
 import type { Duel } from './duels.ts';
 import { fights, type Big, type Blow } from './dwarfBlows.ts';
 import { falls } from './dwarfFalls.ts';
+import { brace } from './giantStrain.ts';
+import { tensionAt } from './riding.ts';
+import { pinned } from '../../sim/breakaway.ts';
 import { feels, givesWay, planted, reeled, shaken, type Fall, type Felt } from './dwarfHurt.ts';
 
 const { min, max, acos, floor } = Math, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -21,7 +24,7 @@ export const spinPhase = (p: number, linked: boolean) => seg(p, linked ? .015 : 
 /** One thing he does: its code, how far along it is, seconds since it began, and which swing of the axes it is. */
 export type Move = { code: number; p: number; since: number; turn: number; /** the tick it began */ began: number };
 /** What he does, what he did just before, how much of the new shows, and seconds since he was hurt and since he brought down something huge. */
-export type Does = { now: Move; was: Move; mix: number; /** and what he was at before that, and how much of `was` had come through by now if he had stayed at it */ old: Move; held: number; hurt: number; proud: number; pull?: SteamUse; age: number; braced?: number };
+export type Does = { now: Move; was: Move; mix: number; /** and what he was at before that, and how much of `was` had come through by now if he had stayed at it */ old: Move; held: number; hurt: number; proud: number; pull?: SteamUse; age: number; braced?: number; /** how hard the giant hauls at his cable, or nothing for an ankle */ hauled?: number };
 const move = (): Move => ({ code: 0, p: 0, since: 9, turn: 0, began: -1 }), none = (): Does => ({ now: move(), was: move(), mix: 1, old: move(), held: 1, hurt: 9, proud: 9, pull: undefined, age: 0, braced: undefined });
 /** Seconds one move takes to become the next. */
 const FADE: Partial<Record<number, number>> = { [REEL.smash]: .14, [REEL.flip]: .1, [REEL.alight]: .06, [REEL.slide]: .06, [REEL.latch]: .16, [REEL.cling]: .03, [REEL.rail]: .1, [REEL.brace]: .14 };
@@ -40,6 +43,8 @@ export function doing(r: Recording, slot: number, tick: number, out: Does): Does
   out.pull = e?.steam; out.age = e ? tick - e.tick : 0;
   const line = b && indexOf(r).tether(b.id, tick);
   out.braced = line && line.shot.snare !== 'loop' && tick >= line.tight ? tick - line.tight : undefined;
+  const held = out.braced != null && pinned(line!.shot.snare) ? tensionAt(indexOf(r), line!.shot.other!, tick) : undefined;
+  out.hauled = held && brace(held, line!.shot.snare);
   out.hurt = out.proud = 9; if (b) for (let i = since(r.events, Math.floor(tick) + 1); i-- > 0 && r.events[i].tick > tick - 3 * HZ;) { const e = r.events[i], s = (tick - e.tick) / HZ;
     if (e.type === 'hurt' && e.id === b.id) out.hurt = min(out.hurt, s); else if (e.type === 'down' && e.other === b.id && BIG.test(e.id)) out.proud = min(out.proud, s); }
   return out;
@@ -170,9 +175,10 @@ export class VanguardRig extends Clips {
   }
 
   /** Boots staggered, weight behind the reels. He rocks back with
-   * each pull and brings his elbows in to wind the line short. */
-  private holdLine(age: number, w: number) {
-    const f = w * seg(age, 0, 14), haul = .5 + .5 * Math.sin(age * .18);
+   * each pull and brings his elbows in to wind the line short. Against a
+   * giant he answers what it does with that arm. */
+  private holdLine(age: number, w: number, hauled?: number) {
+    const f = w * seg(age, 0, 14), haul = hauled == null ? .5 + .5 * Math.sin(age * .18) : clamp(.35 + hauled, 0, 1.3);
     this.swing('spine', X, (-.23 - .10 * haul) * f);
     this.swing('chest', Y, .09 * f);
     this.swing('neck', X, .37 * f);
@@ -214,7 +220,7 @@ export class VanguardRig extends Clips {
     // Bank into the turn around his belt, then bring his boots under him on descent.
     // Use the recorded velocity, so a vertical climb or a stationary hang stays upright.
     if (does.braced != null && does.now.code === REEL.aim) {
-      this.holdLine(does.braced, comes);
+      this.holdLine(does.braced, comes, does.hauled);
     } else if (!this.borne && does.now.code === REEL.fly && does.pull?.action === 'circle') {
       this.bankAround(s, comes);
     } else if (!this.borne && does.now.code === REEL.fly) {

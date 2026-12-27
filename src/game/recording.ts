@@ -235,7 +235,7 @@ export const flops = (r: Recording, t: Thump) => { const b = r.bodies[t.slot]; r
 /** A vanguard on a back: who, whose, from when to when, and how he came off it. */
 export interface Ride { by: string; on: string; from: number; to: number; how?: 'thrown' | 'done' | 'clear' }
 /** One object shared by both ends. A cut during the shot never becomes taut. */
-export interface Tether { shot: SimEvent; tight: number; end: number }
+export interface Tether { shot: SimEvent; tight: number; end: number; /** the giant tore it loose, see sim/breakaway.ts */ breakaway?: SimEvent['breakaway'] }
 /** Lookups over a growing recording. Each call only reads what arrived since the last one. */
 export class Index {
   /** id → slot, and slot → slots of the parts it broke into, low end first. */
@@ -492,7 +492,7 @@ export class Index {
       if (e.type === 'cable' && e.other) this.barbs.push(e);
       if (e.type === 'cable' || e.type === 'unhook' || e.type === 'down') {
         for (const line of this.tethers.get(e.id) ?? []) {
-          if (line.end === Infinity && (line.shot.id === e.id || e.type === 'down')) line.end = e.tick;
+          if (line.end === Infinity && (line.shot.id === e.id || e.type === 'down')) { line.end = e.tick; if (e.breakaway) line.breakaway = e.breakaway; }
         }
         if (e.type === 'cable' && e.snare && e.other) {
           const line: Tether = { shot: e, tight: Infinity, end: Infinity };
