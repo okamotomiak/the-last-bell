@@ -109,35 +109,70 @@ export function wayIn(us: Units, u: Person, start: number, outer: number): { a: 
 }
 /** Construction pieces use their body ID. A castle hook holds one specific
  * stone, never the entire bay or the bare terrain underneath it. */
-function anchor(us: Units, hook: V3) {
+function anchor(us: Units, hook: V3, court = false) {
   const hit = under(us, hook[0], hook[1] + .3, hook[2], .8);
   if (!hit) return null;
   if (hit.b) return hit.b.id;
   if (Math.abs(hit.y - hook[1]) > .15) return null;
+  if (court && us.sim.courtHandles.has(hit.handle)) return hit.handle;
   return us.sim.fortress?.grappleStone(hit.handle) ? hit.handle : null;
 }
 
 function ropeHolds(us: Units, u: Person) {
   const m = u.mem, S = us.sim;
-  if (typeof m.on === 'number') return !!S.fortress?.grappleStone(m.on);
+  if (typeof m.on === 'number') return S.courtHandles.has(m.on) || !!S.fortress?.grappleStone(m.on);
   const b = m.on && S.body(m.on);
   return !!b && !b.gone && Math.abs(nearest(S, b, [+m.hx!, +m.hy!, +m.hz!])[1] - +m.hy!) < .4;
 }
 
+/** Look ahead along the actual route. A defended rise or a queue at a
+ * narrow opening is worth spending the hook on, a crowd in a field isn't. */
+function choke(us: Units, u: Person): V3 | null {
+  const n = us.sim.nav, feet = us.feet(u);
+  const nearby = us.list.filter(o => o !== u && able(o) && !o.mem.ride && far(o, u) < 15);
+  if (nearby.length < 2) return null;
+  for (let i = u.pi; i < Math.min(u.path.length, u.pi + 52); i += 3) {
+    const c = u.path[i], x = n.x(c), z = n.z(c), y = n.height[c];
+    const crowd = nearby.filter(o => Math.abs(us.feet(o) - y) < 1.4 && Math.hypot(o.x - x, o.z - z) < 2.2);
+    if (crowd.length < 2 || (crowd.length < 3 && crowd.every(o => o.side === u.side))) continue;
+    const end = u.path[Math.min(i + 18, u.path.length - 1)];
+    const dx = n.x(end) - x, dz = n.z(end) - z, d = Math.hypot(dx, dz);
+    if (!d) continue;
+    const narrow = [-1, 1].every(k => {
+      const a = n.node(x + k * dz * 2.6 / d, z - k * dx * 2.6 / d, y);
+      return a < 0 || n.blocked[u.size][a] || Math.abs(n.height[a] - y) > STEP;
+    });
+    if (narrow || Math.max(y, n.height[end]) - feet > 1.1) return [x, y, z];
+  }
+  return null;
+}
+
 /** Somewhere to throw the hook: an edge high up with nobody close by, and the ground under it. */
-function hold(us: Units, u: Person): { hook: V3; foot: V3 } | null {
+function hold(us: Units, u: Person, flank: V3 | null): { hook: V3; foot: V3 } | null {
   const S = us.sim, n = S.nav, comp = us.war.at(u), marks: V3[] = [];
-  for (const o of us.list) if (o.side !== u.side && able(o) && upThere(us, o) && far(o, u) < 24) marks.push([o.x, us.feet(o), o.z]);
-  marks.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)); marks.length = Math.min(marks.length, 6);
-  // the top of any wall in the way will do too, the nearest first
-  const tops: V3[] = []; if (!us.war.reach(u)) for (const b of S.bodies) if (!b.gone && !b.frame && !b.shifted && b.side !== 'raid' && !isRoof(b) && (b.kind === 'board' || b.kind === 'stone')) { const p = S.pos(b), y = p[1] + Math.min(...b.dims) / 2; if (y > 1.3 && y < 6.5 && Math.hypot(p[0] - u.x, p[2] - u.z) < 20 && Math.abs((under(us, p[0], y + .5, p[2], .6)?.y ?? 99) - y) < .06) tops.push([p[0], y, p[2]]); }
-  marks.push(...tops.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)).slice(0, 10));
-  // farther along the same wall as well: right beside a sentry is no place to come up
-  for (const m of [...marks]) for (let k = 0; k < 8; k++) for (const d of [1.5, 2.6]) { const x = m[0] + Math.sin(k * Math.PI / 4) * d, z = m[2] + Math.cos(k * Math.PI / 4) * d, h = under(us, x, m[1] + .6, z, 1.1); if (h && Math.abs(h.y - m[1]) < .3) marks.push([x, h.y, z]); }
-  // Check the fort itself even when there are no sentries to aim at.
-  if (S.fortress && !us.war.reach(u)) {
-    const rims = S.fortress.grappleTops(u.x, u.z);
-    marks.push(...rims.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)).slice(0, 24));
+  if (flank) {
+    // Sample both shoulders of the approach, including permanent court edges.
+    for (const rim of S.fortress?.grappleTops(flank[0], flank[2]) ?? []) {
+      if (Math.hypot(rim[0] - flank[0], rim[2] - flank[2]) < 6.5) marks.push(rim);
+    }
+    for (let i = 0; i < 16; i++) for (const r of [3.5, 5.5]) {
+      const x = flank[0] + r * Math.sin(i * Math.PI / 8), z = flank[2] + r * Math.cos(i * Math.PI / 8);
+      const h = under(us, x, us.feet(u) + 7.2, z, 6.1);
+      if (h && anchor(us, [x, h.y, z], true) !== null) marks.push([x, h.y, z]);
+    }
+  } else {
+    for (const o of us.list) if (o.side !== u.side && able(o) && upThere(us, o) && far(o, u) < 24) marks.push([o.x, us.feet(o), o.z]);
+    marks.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)); marks.length = Math.min(marks.length, 6);
+    // the top of any wall in the way will do too, the nearest first
+    const tops: V3[] = []; if (!us.war.reach(u)) for (const b of S.bodies) if (!b.gone && !b.frame && !b.shifted && b.side !== 'raid' && !isRoof(b) && (b.kind === 'board' || b.kind === 'stone')) { const p = S.pos(b), y = p[1] + Math.min(...b.dims) / 2; if (y > 1.3 && y < 6.5 && Math.hypot(p[0] - u.x, p[2] - u.z) < 20 && Math.abs((under(us, p[0], y + .5, p[2], .6)?.y ?? 99) - y) < .06) tops.push([p[0], y, p[2]]); }
+    marks.push(...tops.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)).slice(0, 10));
+    // farther along the same wall as well: right beside a sentry is no place to come up
+    for (const m of [...marks]) for (let k = 0; k < 8; k++) for (const d of [1.5, 2.6]) { const x = m[0] + Math.sin(k * Math.PI / 4) * d, z = m[2] + Math.cos(k * Math.PI / 4) * d, h = under(us, x, m[1] + .6, z, 1.1); if (h && Math.abs(h.y - m[1]) < .3) marks.push([x, h.y, z]); }
+    // Check the fort itself even when there are no sentries to aim at.
+    if (S.fortress && !us.war.reach(u)) {
+      const rims = S.fortress.grappleTops(u.x, u.z);
+      marks.push(...rims.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)).slice(0, 24));
+    }
   }
   const all: { hook: V3; foot: V3; s: number }[] = [];
   for (const m of marks) for (let k = 0; k < 16; k++) {
@@ -147,7 +182,20 @@ function hold(us: Units, u: Person): { hook: V3; foot: V3 } | null {
     for (let d = .4; d < 1.3; d += .1) { foot[0] = hook[0] + dx * d; foot[2] = hook[2] + dz * d; c = n.cell(foot[0], foot[2]); if (c >= 0 && !n.blocked[u.size][c] && us.war.comp[c] === comp) break; }
     if (c < 0 || n.blocked[u.size][c] || us.war.comp[c] !== comp || m[1] - n.height[c] < 1.2 || m[1] - n.height[c] > 7) continue;
     if (us.list.some(o => o.side !== u.side && able(o) && Math.hypot(o.x - hook[0], o.y - o.hh - o.r - hook[1], o.z - hook[2]) < SPOT + .2)) continue;
-    const s = Math.hypot(foot[0] - u.x, foot[2] - u.z) + edge * .6; if (anchor(us, hook) !== null && S.shots.sees([foot[0], n.height[c] + 1.2, foot[2]], [foot[0], m[1] + .2, foot[2]])) { foot[1] = n.height[c]; all.push({ hook, foot, s }); }
+    if (flank) {
+      const landing = n.node(hook[0] - dx * 1.1, hook[2] - dz * 1.1, m[1]);
+      if (landing < 0 || !us.war.open[u.size][landing] || Math.abs(n.height[landing] - m[1]) > 1.55) continue;
+      const side = Math.hypot(hook[0] - flank[0], hook[2] - flank[2]);
+      if (side < 2.6 || side > 6.5 || Math.abs(n.height[c] - us.feet(u)) > .65) continue;
+      const vx = foot[0] - u.x, vz = foot[2] - u.z;
+      const along = clamp(((flank[0] - u.x) * vx + (flank[2] - u.z) * vz) / (vx * vx + vz * vz + .001), 0, 1);
+      if (Math.hypot(u.x + along * vx - flank[0], u.z + along * vz - flank[2]) < 1.7) continue;
+      if (us.list.some(o => o !== u && able(o) && (Math.hypot(o.x - hook[0], o.z - hook[2]) < 1.8 ||
+        (o.mem.step === 'sneak' || o.mem.step === 'cast' || o.mem.step === 'rope') && Math.hypot(Number(o.mem.hx) - hook[0], Number(o.mem.hz) - hook[2]) < 1.4))) continue;
+    }
+    if (anchor(us, hook, !!flank) === null || !S.shots.sees([foot[0], n.height[c] + 1.2, foot[2]], [foot[0], m[1] + .2, foot[2]])) continue;
+    foot[1] = n.height[c];
+    all.push({ hook, foot, s: Math.hypot(foot[0] - u.x, foot[2] - u.z) + edge * .6 });
   }
   // rather a longer walk to a wall with a way down on the other side than one she would only have to climb back down again
   all.sort((a, b) => a.s - b.s); const first = all[0]; if (!first || us.war.reach(u)) return first ?? null; const tried: V3[] = [];
@@ -198,8 +246,8 @@ export function grapple(us: Units, u: Person): boolean {
   const near = us.list.some(o => o.side !== u.side && able(o) && far(o, u) < SPOT && Math.abs(o.y - u.y) < 1.4);
   if (s === 'cast') {
     busy(u); us.root(u); const k = deed(us, u, DOES.cast, TAKES.cast), hook: V3 = [+m.hx!, +m.hy!, +m.hz!]; u.face = hook; if (k === 1) shown(us, u);
-    if (k === Math.round(TAKES.cast * HIT)) { fly(us, u, 'hook', hook); S.emit('climb', u.id, `${label(u.id)} threw a hook up to the wall`, us.at(u)); }
-    if (k >= TAKES.cast + 12) { m.on = anchor(us, hook); m.sawn = 0; if (m.on === null) { m.step = null; m.retry = t + 200; return true; } u.yaw = Math.atan2(hook[0] - u.x, hook[2] - u.z); lift(u); m.job = 'own'; step(us, u, 'rope'); m.top = hook[1] + u.hh + u.r + .03; }
+    if (k === Math.round(TAKES.cast * HIT)) { m.hookSpent = 1; fly(us, u, 'hook', hook); S.emit('climb', u.id, `${label(u.id)} threw a hook up to the wall`, us.at(u)); }
+    if (k >= TAKES.cast + 12) { m.on = anchor(us, hook, !!m.flanking); m.sawn = 0; if (m.on === null) { m.step = null; m.retry = t + 200; return true; } u.yaw = Math.atan2(hook[0] - u.x, hook[2] - u.z); lift(u); m.job = 'own'; step(us, u, 'rope'); m.top = hook[1] + u.hh + u.r + .03; }
     us.note(u, 'ladder', 'Throwing a hook'); return true;
   }
   if (s === 'rope') {
@@ -232,9 +280,18 @@ export function grapple(us: Units, u: Person): boolean {
   // on the way there: upright while nobody is about, then on elbows and knees
   if (near || m.job === 'fight') { shown(us, u); return false; }
   const seen = t - Number(m.seen ?? -999) < 150, danger = us.list.some(o => o.side !== u.side && able(o) && far(o, u) < 15);
-  if (s !== 'sneak') { if (t < Number(m.retry ?? 0)) { m.sly = 0; return false; } m.retry = t + 90; const h = hold(us, u); if (!h) return false; m.deep = undefined; m.inside = 0; m.look = 0; [m.hx, m.hy, m.hz] = h.hook; [m.fx, , m.fz] = h.foot; step(us, u, 'sneak'); }
+  if (s !== 'sneak') {
+    if (m.hookSpent || t < Number(m.retry ?? 0)) { m.sly = 0; return false; }
+    const open = us.war.reach(u);
+    if (open && !u.path.length && u.plannedAt < 0) return false;
+    m.retry = t + 90;
+    const flank = open ? choke(us, u) : null;
+    const h = hold(us, u, flank);
+    if (!h) return false;
+    m.flanking = +!!flank; m.deep = undefined; m.inside = 0; m.look = 0; [m.hx, m.hy, m.hz] = h.hook; [m.fx, , m.fz] = h.foot; step(us, u, 'sneak');
+  }
   busy(u); m.sly = +(danger && !seen); us.go(u, { x: +m.fx!, z: +m.fz!, r: .2, why: 'Creeping to the wall' }, {}); u.face = null;
-  us.note(u, 'seek', m.sly ? 'Creeping up unseen' : 'Making for the wall'); if (m.sly) { u.pose = DOES.crawl; u.slow = Math.min(u.slow, .55); }
+  us.note(u, 'seek', m.flanking ? 'Flanking the crowd by rope' : m.sly ? 'Creeping up unseen' : 'Making for the wall'); if (m.sly) { u.pose = DOES.crawl; u.slow = Math.min(u.slow, .55); }
   if (Math.hypot(u.x - +m.fx!, u.z - +m.fz!) < .4) { us.go(u, null); if (us.list.some(o => o.side !== u.side && able(o) && Math.hypot(o.x - +m.hx!, o.z - +m.hz!) < SPOT)) { us.root(u); u.pose = m.sly ? DOES.crawl : 0; us.note(u, 'wait', 'Waiting for the sentry to pass'); if (t - Number(m.from) > 1500) m.step = null; return true; } step(us, u, 'cast'); }
   else if (t - Number(m.from) > 2400 || (u.plannedAt > 0 && !u.ok && t - Number(m.from) > 200)) { m.step = null; m.retry = t + 300; m.sly = 0; return false; }
   return true;
