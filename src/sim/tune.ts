@@ -78,6 +78,8 @@ export type EvType =
 export type Snare = 'face' | 'armL' | 'armR' | 'legL' | 'legR' | 'loop';
 export interface SimEvent {
   snare?: Snare;
+  /** An 'unhook' because the giant broke free: whether it threw the dwarf as well. */
+  breakaway?: import('./breakaway.ts').Breakaway;
   /** A traveller firing again in the air has no separate aiming pose. */
   castTicks?: number;
   secondHook?: V3;

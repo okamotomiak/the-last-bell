@@ -5,6 +5,7 @@ import { HIT, REEL, REELS } from '../../sim/vanguard.ts';
 import { hulk } from '../../sim/roster.ts';
 import { SUNK, tornOff } from './creatureLimbs.ts';
 import { embedded, puncture, type Bites, type Hide } from './barbs.ts';
+import { SNAP, snapPoint } from './giantStrain.ts';
 import { tripLine } from './tripLine.ts';
 import type { Drawn } from './bigFoes.ts';
 import { alive, frameAt, indexOf, pose, POSE, since, type Recording } from '../recording.ts';
@@ -16,7 +17,7 @@ export const FIRES = HIT;
 const BITES = .92;
 /** The shot is recorded on a whole tick. The barbs sink in at full extension. */
 export const BITE_AFTER = BITES * REELS.aim - Math.round(FIRES * REELS.aim);
-const was = new Float32Array(POSE), now = new Float32Array(POSE), q = new T.Quaternion(), o = new T.Vector3(), up = new T.Vector3(0, 1, 0), a = new T.Vector3(), b = new T.Vector3(), d = new T.Vector3(), M = new T.Matrix4(), S = new T.Vector3();
+const was = new Float32Array(POSE), now = new Float32Array(POSE), q = new T.Quaternion(), o = new T.Vector3(), up = new T.Vector3(0, 1, 0), a = new T.Vector3(), b = new T.Vector3(), d = new T.Vector3(), tip = new T.Vector3(), M = new T.Matrix4(), S = new T.Vector3();
 const seg = (x: number, l: number, h: number) => { const u = Math.min(1, Math.max(0, (x - l) / (h - l))); return u * u * (3 - 2 * u); };
 
 /** How much of the way to the hooks the cables reach: out as he fires, back in once the axes have landed or he stands somewhere. */
@@ -27,6 +28,8 @@ export function reach(code: number, p: number, leaves = false): number {
   if (code === REEL.rail) return 1 - seg(p, 0, .24); // his axes hold him by then
   const after = code === REEL.smash ? (p - HIT) * REELS.smash : code === REEL.flip ? 10 + p * REELS.flip : code === REEL.alight ? p * REELS.alight : Infinity; return 1 - seg(after, 1, 16);
 }
+/** Which way out of its skin a cable on its face or an arm leads. */
+const outwards = (e: SimEvent, out: T.Vector3) => e.snare === 'face' ? out.set(0, 0, 1) : out.set(e.snare === 'armL' ? 1 : -1, 0, 0);
 /** Where the hooks are at a tick: they stay in whatever they went into, as it moves. False when none were fired. */
 export function hooks(r: Recording, id: string, tick: number, left: T.Vector3, right: T.Vector3, shot?: SimEvent,
   onSkin?: (e: SimEvent, outward: T.Vector3) => Bites | undefined): boolean {
@@ -52,7 +55,7 @@ export function hooks(r: Recording, id: string, tick: number, left: T.Vector3, r
     const target = r.bodies[slot];
     if (hulk(target.type)) {
       const cheek = e.snare === 'face', arm = e.snare === 'armL' || e.snare === 'armR';
-      const outward = cheek ? d.set(0, 0, 1) : arm ? d.set(e.snare === 'armL' ? 1 : -1, 0, 0) : d.set(o.x, 0, o.z).normalize();
+      const outward = cheek || arm ? outwards(e, d) : d.set(o.x, 0, o.z).normalize();
       const hits = onSkin?.(e, outward);
       if (hits) { left.copy(hits[0].at); right.copy(hits[1].at); return true; }
       // A recording also works before the painted model has loaded. Keep
@@ -131,6 +134,7 @@ export class Cables {
   }
   /** `from`: where the cable on each side leaves him. `held`: where the hooks are if he is on somebody's back. */
   draw(r: Recording, b0: BodyMeta, tick: number, code: number, p: number, from: readonly [T.Vector3, T.Vector3], held?: readonly [T.Vector3, T.Vector3], drawn?: Drawn) {
+    this.snap(r, b0, tick, from);
     const out = reach(code, p, b0.type === 'demolitionist'); if (out < .02 || this.ends + 2 > MOST * 2) return; const lit = tick - Math.ceil(p * REELS.alight) - 2;
     if (code === REEL.alight && pose(r, b0.slot, lit, frameAt(r, lit), was) && Math.floor(was[8] + 1e-3) === REEL.flip) return; // they were in long before he came down
     let hits: Bites | undefined, age = -Infinity;
@@ -177,6 +181,24 @@ export class Cables {
     });
     this.links.count = this.n;
     for (const m of this.meshes) if (m.count) m.instanceMatrix.needsUpdate = true;
+  }
+  /** A cable the giant tore loose whips back into the winder. It starts where it was in the skin. */
+  private snap(r: Recording, b0: BodyMeta, tick: number, from: readonly [T.Vector3, T.Vector3]) {
+    const line = indexOf(r).tethers.get(b0.id)?.findLast(l => l.shot.id === b0.id && l.end <= tick);
+    if (!line?.breakaway || tick - line.end >= SNAP || this.ends + 2 > MOST * 2) return;
+    const { shot, end } = line, hide = this.hides.get(shot.other!);
+    const hits = hide && embedded(hide, shot, outwards(shot, tip));
+    if (hits) { this.left.copy(hits[0].at); this.right.copy(hits[1].at); }
+    else if (!hooks(r, b0.id, end - .01, this.left, this.right)) return;
+    if (!this.links.parent) this.group.add(...this.meshes);
+    from.forEach((hand, side) => {
+      tip.copy(side ? this.right : this.left); a.copy(hand);
+      for (let i = 1; i <= LINKS; i++) { snapPoint(b, hand, tip, tick - end, i / LINKS, side ? -1 : 1); this.link(a, b, 1.55); if (i < LINKS) a.copy(b); }
+      d.subVectors(b, a); if (d.lengthSq() < 1e-6) return;
+      this.barbs.setMatrixAt(this.barbs.count++, M.compose(b, q.setFromUnitVectors(up, d.normalize()), S.set(1, 1, 1))); this.ends++;
+    });
+    this.links.count = this.n;
+    for (const m of [this.links, this.barbs]) m.instanceMatrix.needsUpdate = true;
   }
   /** The marks stay with the skin when the hooks pull free. Reconstruct
    * them from the original shot, even on a seek past the release. */

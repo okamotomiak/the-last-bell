@@ -6,6 +6,7 @@ import type { BodyMeta } from '../../sim/tune.ts';
 import type { Brawl } from './brawl.ts';
 import { headingOf, HULK } from './duel.ts';
 import { sole } from './contact.ts';
+import { pulse, resist, struggle as struggleWith, type Tension } from './giantStrain.ts';
 import type { Index, Ride } from '../recording.ts';
 
 const { clamp, smoothstep: smooth } = T.MathUtils;
@@ -72,61 +73,27 @@ export function arm(row: Float32Array, right: boolean, chest: T.Quaternion, p: A
 }
 /** How far apart it stands, how high its hips and its ankles are, and how much it turns to follow with each foot. */
 const WIDE = .20, HIPS = .80, ANKLE = .11, STEPS = [[10, 26], [36, 52], [72, 84], [84, 96]] as const;
-interface Tension { face: number; armL: number; armR: number; strain: number }
-
-/** Ease each restraint in and out separately. Only the first withdrawal
- * starts the pull. Topping up the winch does not reset the pose. */
-export function tensionAt(idx: Index, id: string, tick: number) {
-  const lines = idx.tethers.get(id);
-  if (!lines) return;
-  const hold: Tension = { face: 0, armL: 0, armR: 0, strain: 0 };
-  for (const { shot, tight, end } of lines) {
-    const k = shot.snare;
-    if (shot.other !== id || tick <= tight || tick >= end + 16 || k !== 'face' && k !== 'armL' && k !== 'armR') continue;
-    const age = tick - tight;
-    const f = smooth(Math.min(tick, end) - tight, 0, 22) * (1 - smooth(tick - end, 0, 16));
-    hold[k] = Math.max(hold[k], f);
-    hold.strain += f * (.65 * Math.sin(age * .18) + .35 * Math.sin(age * .4));
-  }
-  return hold.face || hold.armL || hold.armR ? hold : undefined;
-}
-
-/** Bend at the knees and through the spine. An arm whose cable goes
- * slack goes back to reaching for the dwarf on the next key pose. */
-function resist(p: Float32Array, m: number, t: Tension) {
-  const { face, armL, armR, strain } = t;
-  const s = Math.max(armL, armR), heave = smooth(p[4], .4, .98);
-  p[1] -= (.14 * face + .055 * s) * (1 - heave) + .013 * strain;
-  p[2] += .07 * face;
-  p[3] *= 1 - .68 * Math.max(s, face);
-  p[4] += face * (.85 + .28 * heave - .78 * p[4]) + .037 * strain;
-  p[5] += m * .085 * (armR - armL);
-  p[6] *= 1 - .8 * face;
-  p[7] += face * (.17 - .7 * p[7]);
-  for (const near of [true, false]) {
-    const side = near ? 1 : -1, w = side * m > 0 ? armL : armR;
-    if (!w) continue;
-    const i = near ? 9 : 12;
-    // Wrist out and down, elbow trailing. Keep a little bend to let
-    // the shoulder buck against the winch on each blow.
-    p[i] += (side * (.675 - .05 * heave) - p[i]) * w;
-    p[i + 1] += (-.19 - .034 * strain - p[i + 1]) * w;
-    p[i + 2] += (.015 + .06 * heave - p[i + 2]) * w;
-    p[i + 6] += (.45 * side - p[i + 6]) * w;
-    p[i + 7] += (-.19 - p[i + 7]) * w;
-    p[i + 8] += (-1 - p[i + 8]) * w;
-  }
+/** `ride`: how much of somebody on its neck shows as well. */
+export interface Held extends Tension { ride: number }
+/** Every cable on it at once, with the heave of a dwarf on its neck when there is one. */
+export function tensionAt(idx: Index, id: string, tick: number): Held | undefined {
+  const lines = idx.tethers.get(id)?.filter(l => l.shot.other === id);
+  if (!lines?.length) return;
+  const r = rideOf(idx, id, tick), down = idx.down.get(id) ?? Infinity, ride = r ? weight(r, tick, down) : 0;
+  const n = r && ride ? (Math.min(tick, r.to, down) - r.from) % ROUND.all : 0;
+  const t = struggleWith(tick, lines, ride, pulse(n, ROUND.heave - 8, ROUND.heave, ROUND.heave + 12));
+  return t.face || t.armL || t.armR ? { ...t, ride } : undefined;
 }
 /** Hips through chest, shared by the rig and the point an axe strikes. */
-function trunk(row: Float32Array, n: number, m: number, hit: number, yaw: number, held?: Tension) {
+function trunk(row: Float32Array, n: number, m: number, hit: number, yaw: number, held?: Held) {
   const p = now; between(n % ROUND.all, p);
-  if (held) resist(p, m, held);
+  if (held) resist(p, m, held, held.ride);
   row[0] = p[0] * m; row[1] = HIPS + p[1] - .025 * hit; row[2] = p[2]; A.set(row[0], 0, row[2]).applyAxisAngle(UPWARD, yaw); row[0] = A.x; row[2] = A.z;
   const bend = (part: string, share: number) => { P.setFromEuler(E.set(p[4] * share + .10 * hit * share, yaw + p[3] * m * share, p[5] * m * share, 'YXZ')).toArray(row, AT[part as 'chest']); return P; };
   bend('pelvis', .3); bend('spine1', .5); bend('spine2', .8); return bend('chest', 1);
 }
 /** Its whole body after n ticks with him on its back, on the spot and facing `yaw`. */
-export function struggle(row: Float32Array, n: number, seed: number, yaw: number, turn: number, held?: Tension) {
+export function struggle(row: Float32Array, n: number, seed: number, yaw: number, turn: number, held?: Held) {
   const k = n % ROUND.all, m = lead(n, seed), hit = smart(n), p = now, jerk = Math.sin(n * 1.9 + seed) * hit;
   CHEST.set(0, 0, 0); const chest = trunk(row, n, m, hit, yaw, held).clone();
   E.set(p[7] * .5 + .15 * hit, p[6] * m * .5, p[8] * m * .5 + .1 * jerk, 'YXZ'); R.copy(chest).multiply(Q.setFromEuler(E)).toArray(row, AT.neck); E.set(p[7] + .32 * hit, p[6] * m, p[8] * m + .2 * jerk, 'YXZ'); R.copy(chest).multiply(Q.setFromEuler(E)).toArray(row, AT.head);
@@ -188,14 +155,14 @@ export type Backs = Map<string, { neck: T.Vector3; turn: T.Quaternion }>;
 const HANGS: Record<string, readonly [number, number]> = { troll: [1.06, .93], siegeGiant: [1.06, .92], golem: [1.06, .60] };
 /** With the shoulders pinned he can plant his boots higher on the
  * harness. Move the axe contact with him as the cables take the strain. */
-function footing(type: string, held?: Tension) {
+function footing(type: string, held?: Held) {
   const [up, ahead] = HANGS[type] ?? HANGS.troll;
   const high = held ? Math.max(held.face, held.armL, held.armR) : 0;
   return A.set(0, .19 * high - up, -ahead - .12 * high);
 }
 const spine = new Float32Array(AT.neck);
 /** Rebuild the neck at the instant of the cut, even when a replay jumps past it. The two axes strike opposite sides. */
-export function axeBite(b: BodyMeta, pose: Float32Array, n: number, at: T.Vector3, way: T.Vector3, held?: Tension) {
+export function axeBite(b: BodyMeta, pose: Float32Array, n: number, at: T.Vector3, way: T.Vector3, held?: Held) {
   const chest = trunk(spine, n, lead(n, b.slot), smart(n), headingOf(pose, 3), held);
   // The four vertebrae of Gait.act, in model space.
   at.fromArray(spine);

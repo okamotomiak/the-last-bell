@@ -1,5 +1,6 @@
 // A small group picks one attacker. His partners plant their feet and
 // tension their own cables. Breaking one line only loses that line's help.
+import { breakFree, kickHolder, type Breakaway } from './breakaway.ts';
 import { letGo } from './clubs.ts';
 import { called } from './duty.ts';
 import { approach, WINCH } from './flight.ts';
@@ -136,9 +137,9 @@ export function recruitTeam(us: Units, u: Person, o: Person) {
   return true;
 }
 
-function freeHand(us: Units, h: Hand) {
+function freeHand(us: Units, h: Hand, torn?: { by: Person; breakaway: Breakaway }) {
   const { u } = h;
-  if (h.aim != null && us.sim.tick - h.aim > fireAt()) us.sim.emit('unhook', u.id, '', [u.x, u.y, u.z]);
+  if (h.aim != null && us.sim.tick - h.aim > fireAt()) us.sim.emit('unhook', u.id, torn ? `${us.name(torn.by)} tore loose from the cables of ${label(u.id)}` : '', [u.x, u.y, u.z], torn && { other: torn.by.id, breakaway: torn.breakaway });
   u.face = u.seat = null;
   if (able(u) && u.mem.job === 'own') { u.mem.job = ''; u.mem.retryCable = us.sim.tick + HZ / 2; }
   members.delete(u);
@@ -152,6 +153,26 @@ function finish(us: Units, g: Team) {
   targets.delete(o); members.delete(lead); active.get(us)?.delete(g);
   o.mem.breakFree = us.sim.tick + 3 * HZ;
   if (able(o) && !o.mem.rider && !o.mem.climber && !o.act) { o.next = us.sim.tick; o.plannedAt = -1; }
+}
+
+/** The giant tears loose from every cable that holds it. The hold ends once,
+ * and some of those who held on are thrown clear. */
+export function escape(us: Units, o: Person, phase: 'circling' | 'heaved') {
+  const g = targets.get(o), S = us.sim;
+  if (!g) return false;
+  const hands = g.hands.map(h => ({ h, i: h.u.i, grip: h.grip, taut: h.taut, able: able(h.u) && members.get(h.u) === g }));
+  const loose = breakFree({ type: o.type, down: !able(o), hp: o.hp, i: o.i }, hands, S.tick, (a, b) => S.rand(a, b), phase);
+  if (!loose.length) return false;
+  for (const { hand: { h }, breakaway } of loose) {
+    freeHand(us, h, { by: o, breakaway }); g.hands.splice(g.hands.indexOf(h), 1);
+  }
+  finish(us, g);
+  for (const { hand: { h: { u } }, side, breakaway } of loose) if (breakaway === 'flung') {
+    us.topple(u, 'Thrown off the cables by ' + us.name(o), o.id);
+    u.b.rb.setAngularDamping(3); u.mem.flung = 1; u.mem.swept = o.id;
+    kickHolder(u.b.rb, o, side);
+  }
+  return true;
 }
 
 function line(us: Units, o: Person, h: Hand) {
@@ -187,7 +208,9 @@ export function checkTeams(us: Units) {
         freeHand(us, h); g.hands.splice(g.hands.indexOf(h), 1);
       }
     }
-    if (!g.hands.length) finish(us, g);
+    if (!g.hands.length) { finish(us, g); continue; }
+    // Until somebody goes for the neck it can wrench at the cables. A blow it has begun comes first.
+    if (!g.attacking && !striking(us, o)) escape(us, o, 'circling');
   }
 }
 

@@ -85,7 +85,7 @@ test('three vanguards pin opposite arms, then only the remaining line helps afte
 });
 
 test('helpers starting shoulder to shoulder move to different sides before shooting', () => {
-  const g = field([['vanguard', -1, -4], ['vanguard', 1, -4], ['vanguard', 0, -4]]);
+  const g = field([['vanguard', -1, -4], ['vanguard', 1, -4], ['vanguard', 0, -4]], 'siegeGiant', 3); // one in which the giant does not tear loose first
   try {
     const fired = new Map<string, number>();
     g.step(8 * HZ, () => {
@@ -101,7 +101,7 @@ test('helpers starting shoulder to shoulder move to different sides before shoot
 });
 
 for (const count of [2, 3]) test(count + ' starting in front have to get a real rear angle before the attacker can fire', () => {
-  const g = field([['vanguard', -2, -3], ['vanguard', 2, -3], ['vanguard', 0, -3]].slice(0, count) as Man[]);
+  const g = field([['vanguard', -2, -3], ['vanguard', 2, -3], ['vanguard', 0, -3]].slice(0, count) as Man[], 'siegeGiant', 2); // one in which the giant does not tear loose first
   try {
     const { o, dwarves } = g;
     const facing = (x: number, z: number) => Math.cos(Math.atan2(x - o.x, z - o.z) - o.yaw);
