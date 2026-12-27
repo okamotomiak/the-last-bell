@@ -35,4 +35,4 @@ export async function shot(p, name, { ticks, cam, cap, sub = '' }) {
 }
 /** Full speed up to the hit, slow through it, then full speed again. */
 export const ramp = (hit, before = 36, slowTo = 45, after = 110, slow = 0.8) => { const out = []; let t = hit - before; while (t < hit + after) { out.push(t); t += t > hit - 5 && t < hit + slowTo ? slow : 2; } return out; };
-export const launch = () => chromium.launch({ headless: true, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) /* a cloud machine has no graphics card: the processor draws */, '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+export const launch = () => chromium.launch({ headless: true, ...(process.env.CHROMIUM && { executablePath: process.env.CHROMIUM }) /* a browser the machine already has */, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) /* a cloud machine has no graphics card: the processor draws */, '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });

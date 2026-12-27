@@ -19,14 +19,14 @@ const SCENES = {
 const view = (S, [, turn, d, high, look]) => { const x = (S.from[0] + S.at[0]) / 2, z = (S.from[1] + S.at[1]) / 2; if (turn === undefined) return [x + GAME[0], .6 + GAME[1], z + GAME[2], x, .6, z]; const a = Math.atan2(S.at[0] - S.from[0], S.at[1] - S.from[1]) + turn; return [x + Math.sin(a) * d, high, z + Math.cos(a) * d, x, look, z]; };
 const b = await launch(), errs = [];
 for (const [name, S] of Object.entries(SCENES)) { const mine = Object.entries(S.shots).filter(([n]) => !only || only.some(o => n.startsWith(o))); if (!mine.length) continue;
-  const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); p.on('pageerror', e => errs.push(`${name}: ${e.message.slice(0, 200)}`)); await p.addInitScript(init);
+  const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); p.on('pageerror', e => errs.push(`${name}: ${e.message.slice(0, 200)}`)); p.setDefaultTimeout(600000) /* without a graphics card a page or one picture can take minutes */; await p.addInitScript(init);
   await p.goto(`http://localhost:${PORT}${S.url ?? '/?debug'}`);
   if (!S.url) { const { id, bp, scenario } = JSON.parse(fs.readFileSync(new URL(`./battles/${name}.json`, import.meta.url)));
-    await p.waitForFunction(() => window.lb?.useGame?.getState().loaded, null, { timeout: 120000 });
+    await p.waitForFunction(() => window.lb?.useGame?.getState().loaded, null, { timeout: 600000 });
     await p.evaluate(async ([id, bp, scenario]) => { const g = lb.useGame.getState(); g.set({ gore: true, coach: -1, seen: scenario.groups.map(g => 'raid:' + g.type) }); await g.open(id); lb.useGame.getState().set({ bp, scenario: () => scenario }); await new Promise(r => setTimeout(r, 2500)); lb.useGame.getState().start(); }, [id, bp, scenario]);
-    await p.waitForFunction(t => { const r = lb.useGame.getState().rec; return r?.ended || r?.frames.at(-1)?.tick > t; }, S.tick + 200, { timeout: 90000 });
+    await p.waitForFunction(t => { const r = lb.useGame.getState().rec; return r?.ended || r?.frames.at(-1)?.tick > t; }, S.tick + 200, { timeout: 1800000 });
     await p.evaluate(() => lb.useGame.getState().set({ playing: false, phase: 'review', cinema: true, sel: null })); }
-  else await p.waitForFunction(() => window.lb?.useGame?.getState().rec && window.lb.camera, null, { timeout: 120000 });
+  else await p.waitForFunction(() => window.lb?.useGame?.getState().rec && window.lb.camera, null, { timeout: 600000 });
   await p.addStyleTag({ content: style + 'body *{visibility:hidden} canvas{visibility:visible!important}' }); await p.waitForTimeout(3500);
   await p.evaluate(() => { for (let e = document.querySelector('canvas').parentElement; e && e !== document.body; e = e.parentElement) Object.assign(e.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', transform: 'none', margin: '0', padding: '0' }); dispatchEvent(new Event('resize')); });
   await p.waitForFunction(() => window.lb.camera); await p.evaluate(() => lb.camera.clearViewOffset()); await p.waitForTimeout(800);
