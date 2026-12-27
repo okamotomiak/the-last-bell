@@ -22,6 +22,8 @@ const TAKES = [26, 66] as const;
 const DETOUR = 4;
 /** Where he was going before the cables took him. */
 const bound = new WeakMap<Person, { goal: Goal; opt: PathOptions }>();
+/** A new order: he does not run on to the old place when he comes down. */
+export const reroute = (u: Person) => { bound.delete(u); u.mem.nx = null; };
 const begin = (us: Units, u: Person, step: string | null) => { u.mem.step = step; u.mem.from = us.sim.tick; };
 
 /** On his way somewhere with steam in the boiler: whether the cables can take him a good part of it, and off he goes. */

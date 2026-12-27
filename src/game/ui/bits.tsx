@@ -1,4 +1,5 @@
 'use client';
+import { canMove } from '../squad.ts';
 import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGame } from '../store.ts';
@@ -19,10 +20,10 @@ export const useTick = () => { const [, f] = useReducer((n: number) => n + 1, 0)
 export const useScenario = () => { usePick('sid', 'siege', 'dials', 'sv', 'bp'); return useGame.getState().scenario(); };
 
 /** The key for an action as the player has it now. Text that is no action comes back as it is. */
-export const useKey = (k?: string) => { const { own, single } = usePick('own', 'single'); return hint(k, own, single); };
+export const useKey = (k?: string) => { const { own, single } = usePick('own', 'single'); const n = hint(k, own, single)?.replace(/^Shift (?=\d$)/, ''), /* where numbers pick groups the orders on them go with Shift */ groups = useGame(g => /^[1-9]$/.test(n ?? '') && canMove(g)); return groups ? `⇧${n}` : n; };
 /** The key on a button, only where that key works: the numbers build in the yard and give orders in a siege. */
 export function Kbd({ k }: { k: string }) {
-  const h = useKey(k), at = useGame(g => (g.phase === 'build' ? 'build' : g.phase === 'review' ? 'replay' : modeOf(g.sid) === 'long' ? 'long' : 'siege')); return h && KEYS.some(x => x.id === k && x.in.includes(at)) ? <kbd aria-hidden>{h}</kbd> : null;
+  const h = useKey(k), at = useGame(g => (g.phase === 'build' ? 'build' : g.phase === 'review' ? 'replay' : modeOf(g.sid) === 'long' ? 'long' : 'siege')); return h && KEYS.some(x => x.id === k && (x.in.includes(at) || x.in.includes('squad'))) ? <kbd aria-hidden>{h}</kbd> : null;
 }
 /** Icon button with a name for screen readers and a tooltip. `text` shows the name as well. */
 export function B({ n, label, text, on, k, go, className = '', disabled }: { n: string; label: string; text?: ReactNode; on?: boolean; k?: string; go: () => void; className?: string; disabled?: boolean }) {

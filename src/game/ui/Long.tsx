@@ -155,7 +155,7 @@ function Hall({ id, L }: { id: string; L: Ledger }) {
   const site = L.sites[id], q = site.queue ?? [], state = L.arms[id], left = Math.ceil(site.left ?? ARMS[q[0]] ?? 0); return <>
     <div className="hire">{ARMY.filter(k => !lockOf(k, L.known)).map(k => { const name = about(k)!.name, lack = short(L.stock, PRICE[k]); return <button type="button" key={k} className="btn" disabled={q.length >= LINE} data-dear={!!lack} title={`${name}, ${priceText(PRICE[k])}, ${ARMS[k]} s`} aria-label={`Order: ${name.toLowerCase()}, ${priceText(PRICE[k])}`} onClick={() => train(k)}><Icon n={k} size={20} /><span>{name}</span><Cost p={PRICE[k]} have={L.stock} size={12} /></button>; })}</div>
     {q.length > 0 && <><small>{site.done < 1 ? 'They start when it is ready' : state === 'inside' ? `${about(q[0])!.name} ready in ${left} s` : state ? 'A villager is on the way' : L.villagers ? 'Waiting to start' : 'Waiting for a villager'}</small>{state === 'inside' && <Meter v={1 - (site.left ?? 0) / ARMS[q[0]]!} tone="good" label="Putting on gear" />}<div className="line-up">{q.map((k, i) => <button type="button" key={i} className="btn" title={`Call off: ${about(k)!.name.toLowerCase()}. You get everything back.`} aria-label={`Call off: ${about(k)!.name.toLowerCase()}`} onClick={() => order({ type: 'untrain', id, at: i })}><Icon n={k} size={18} /><Icon n="close" size={10} /></button>)}</div></>}
-    <small>{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the ground or a wall to move the flag, where new soldiers gather.</small>
+    <small>{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Right click'} the ground or a wall to move the flag, where new soldiers gather.</small>
   </>;
 }
 /** Workers, repairs and taking down, for whatever is selected. */

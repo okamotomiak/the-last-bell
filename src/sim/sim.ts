@@ -1,3 +1,5 @@
+import { attack, stay } from './chase.ts';
+import { Lines, type Leg } from './line.ts';
 import { bitMiddle, bitOf, bitSize, bitsOf, UPRIGHT, type BitKind } from './wreckage.ts';
 import { ruinMass, ruinOf } from './ruins.ts';
 import { hulk } from './roster.ts';
@@ -259,6 +261,15 @@ export class Simulation {
   /** Height to stand at for a point, following the walk grid. */
   floor(x: number, z: number, y?: number) { const c = y === undefined ? this.nav.cell(x, z) : this.nav.node(x, z, y); return c < 0 ? 0 : Math.max(this.nav.height[c], this.nav.base[c]); }
   private roadUsed = new Set<string>();
+  /** Orders one after another. */
+  private lines = new Lines(this);
+  /** Those of them who take orders in this battle. Griffin knights do in every one. */
+  private takes(ids: string[]) { return this.s.village || this.s.march || this.s.id === 'survival' || this.s.id === 'sandbox' ? ids : ids.filter(i => i.startsWith('griffinKnight')); }
+  /** Soldiers begin with an order now. */
+  private send(c: Leg) {
+    if (c.type === 'move') return march(this.units, c.ids, c.x, c.y, c.z, !!c.form?.again, c.form, c.fight);
+    const said = c.type === 'blast' ? blast(this.units, c.ids, c.id, c.at) : attack(this.units, c.ids, c.id); if (said) this.emit('order', 'bell', said, this.pos(this.bell));
+  }
   command(cmd: Command) {
     if (cmd.type === 'road') {
       if (!this.s.convoy || !this.s.roadOrders || this.result || this.roadUsed.has(cmd.action)) return;
@@ -286,9 +297,11 @@ export class Simulation {
     else if (cmd.type === 'rig') this.rigging.configure(cmd.id, cmd.rig);
     else if (cmd.type === 'releaseLogs') this.traps.order(cmd.id, cmd.cancel);
     else if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
-    else if (cmd.type === 'blast') { const said = blast(this.units, cmd.ids, cmd.id, cmd.at); if (said) say(said); this.forceFrame = true; }
-    else if (cmd.type === 'move') { march(this.units, this.s.village || this.s.march || this.s.id === 'survival' || this.s.id === 'sandbox' ? cmd.ids : cmd.ids.filter(i => i.startsWith('griffinKnight')), cmd.x, cmd.y, cmd.z, !!cmd.form?.again, cmd.form); this.forceFrame = true; }
-    else if (cmd.type === 'stance') { o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
+    else if (cmd.type === 'blast' || cmd.type === 'attack' || cmd.type === 'move') {
+      const { then, ...plain } = cmd.type === 'blast' ? cmd : { ...cmd, ids: this.takes(cmd.ids) }; if (!then || !this.lines.add(plain.ids, { ...plain, then } as Leg)) { this.lines.off(plain.ids, plain as Leg); this.send(plain as Leg); } this.forceFrame = true;
+    }
+    else if (cmd.type === 'stay') { const ids = this.takes(cmd.ids), said = stay(this.units, ids, !!cmd.hold); this.lines.off(ids); if (said) say(said); this.forceFrame = true; }
+    else if (cmd.type === 'stance') { this.lines.off(); o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0, u.mem.attack = null; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
     else if (cmd.type === 'fire') { o.fire = cmd.on; say(cmd.on ? 'Order: use fire arrows' : 'Order: plain arrows'); }
     else if (cmd.type !== 'gate') { this.realm?.command(cmd); this.forceFrame = true; }
@@ -930,6 +943,7 @@ export class Simulation {
     if (this.ended) return;
     const s = this.s;
     for (const c of this.script) if (c.tick === this.tick) this.command(c.cmd);
+    this.lines.step(leg => { this.send(leg); this.forceFrame = true; });
     s.impacts.forEach((im, i) => { if (tickOf(im.t - im.flight) === this.tick) this.launch(im, i); });
     this.realm?.before(); this.fortress?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moats.before(); this.moveGates(); if(this.machines.active)this.machines.before(); this.float();
     if(this.fibres.length)this.fibres=this.fibres.filter(f=>bridgeSplit(this,f));

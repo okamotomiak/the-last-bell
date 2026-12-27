@@ -7,6 +7,7 @@ import { isPiece, isWooden, type Body, type Link, type Simulation } from './sim.
 import type { FastenKind } from './model.ts';
 import { able, type Person, type Units } from './units.ts';
 import { called, job, post, walk, guardApproach } from './duty.ts';
+import { chased, told, wayTo } from './chase.ts';
 import { strike, raiderStrike } from './melee.ts';
 import { isMount, isRaiderKind } from './roster.ts';
 import { pounce, sweep } from './fantasy.ts';
@@ -16,6 +17,7 @@ import { tossing } from './fuse.ts';
 import { airborne } from './air.ts';
 import { mounted, mountOf } from './saddle.ts';
 import { irregular, sawRope, unseen } from './irregulars.ts';
+import { reroute } from './travel.ts';
 import { sendUp } from './vanguard.ts';
 import { loaded } from './demolition.ts';
 import { pikeBrain } from './pikes.ts';
@@ -44,6 +46,7 @@ export function defendersBefore(us: Units) {
 }
 
 export function defenderBrain(us: Units, u: Person) {
+  const own = chased(us, u);
   if (mounted(us, u) || airborne(us, u) || ridden(us, u) || tossing(us, u)) return;
   if (u.mem.ride === 'air') { irregular(us, u); return; }
   if (u.mem.ride) return ride(us, u);
@@ -57,6 +60,8 @@ export function defenderBrain(us: Units, u: Person) {
   if (irregular(us, u)) return; if (u.mem.job === 'own') u.mem.job = '';
   if (!isBow(u.type) && sawRope(us, u)) return;
   if (due) { if (!us.high(u) && !(u.mem.job === 'mend' && works.get(u)?.kind === 'douse') && us.war.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'guard'; u.reason = ''; } } if (u.state === 'dodge') return;
+  // whoever fights an engine by hand goes at it as a guard does
+  if (own?.engine && !u.engine && (u.type === 'troll' || u.type === 'warg' || u.type === 'pikeman')) { u.mem.set = undefined; return guard(us, u, due); }
   if (u.type === 'troll' || u.type === 'warg') {
     const troll = u.type === 'troll';
     const f = us.foe(u, troll ? 2.14 : 1.35, o => S.shots.sees(us.at(u), us.at(o)));
@@ -100,11 +105,11 @@ const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.h
 /** Where somebody sent to a point would stand, or -1. */
 export function standing(us: Units, x: number, y: number, z: number) { const n = us.sim.nav; if (!n.tall) { n.tall = true; us.sim.refresh(); } let at = n.node(x, z, y); if (at >= 0 && n.blocked[1][at]) at = n.nearestFree(at, 1); return at < 0 || n.blocked[1][at] || Math.abs(n.height[at] - y) > 1 ? -1 : at; }
 /** Sends soldiers to new posts around a point. They spread out over ground that is joined to it. */
-export function march(us: Units, ids: string[], x: number, y: number, z: number, quiet = false, form?: Form) {
+export function march(us: Units, ids: string[], x: number, y: number, z: number, quiet = false, form?: Form, fight = false) {
   const S = us.sim, n = S.nav, W = us.war, at = standing(us, x, y, z);
   let who = us.home.filter(u => ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down' && !u.b.gone), here: V3 = [x, y, z], no = (m: string) => S.emit('noway', 'bell', m, here); if (!who.length) return;
   // a griffin needs no stairs: it goes wherever there is room to land
-  const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
+  const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of who) { reroute(u); u.mem.attack = null; u.mem.held = 0; u.mem.fight = fight ? 1 : 0; } for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
   if (fly.length) { who = who.filter(u => !fly.includes(u)); if (!who.length) return; }
   if (at < 0) return no('Nobody can stand there');
   // where no stairs lead a dwarf goes by cable
@@ -134,10 +139,20 @@ const close = (us: Units, u: Person, r: number) => { const n = us.sim.nav, c = u
 /** At their post or a step from it with no orders to go elsewhere: free to look for cover there. */
 const free = (us: Units, u: Person) => !called(us, u) && !u.mem.march && Math.hypot(u.x - u.home[0], u.z - u.home[2]) < 1.2;
 // ---- archers ----
+/** Metres from a target at which an archer stops walking up to it, seen or not. */
+const NEARER = 6;
+/** Metres at which somebody told to fight on the way turns aside for a raider. */
+const MEETS = 6;
 function archer(us: Units, u: Person, due: boolean) {
   const S = us.sim, t = S.tick, near = facing(us, u, 1.35); if (near) { u.mem.mark = null; job(us, u, 'fight', 'fight', `Fighting off ${us.name(near)}`); return strike(us, u, near); }
-  if (u.mem.march || (called(us, u) && !us.perched(u))) { if (due && post(us, u, 'On watch')) { u.mem.mark = null; return; } if (u.mem.job === 'post' && u.state === 'return') return; }
+  const meets = !!u.mem.march && !!u.mem.fight; if (meets && due && (t + u.i * 7) % 30 < 6) mark(us, u);
+  if ((u.mem.march && !(meets && u.mem.mark)) || (called(us, u) && !us.perched(u))) { if (due && post(us, u, 'On watch')) { u.mem.mark = null; return; } if (u.mem.job === 'post' && u.state === 'return') return; }
   if (due && (t + u.i * 7) % 30 < 6) mark(us, u);
+  const own = chased(us, u);
+  if (own && u.mem.mark !== own.id && !us.high(u)) { // not in their sights: nearer, until it is
+    const way = wayTo(us, u, own);
+    if (way && Math.hypot(way[0] - u.x, way[2] - u.z) > NEARER) { u.mem.mark = null; if (due) { us.quit(u); u.face = null; walk(us, u, way[0], way[2], NEARER - .5, 'Getting within bowshot', .6, way[1]); job(us, u, 'near', 'return', `Getting within bowshot of ${own.person ? us.name(own.person) : label(own.id)}`); } return; }
+  }
   if (u.type === 'crossbow' && typeof u.mem.wound === 'number' && free(us, u)) {
     const o = us.find(u.mem.mark as string), kicks = t - Number(u.mem.loosed) < SPAN.aim * (SPAN.kick - .55) * HZ;
     if (shelter(us, u, u.home, o?.id ?? '', o ? [o.x, heart(o) + 0.15, o.z] : null, true) && !kicks && !behind(u)) return job(us, u, 'shoot', 'shoot', 'Getting behind cover');
@@ -151,7 +166,7 @@ function archer(us: Units, u: Person, due: boolean) {
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);
 function mark(us: Units, u: Person) {
-  const S = us.sim, eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = bowReach(u.type, u.y - 0.9, S.weather.rain, u.career), list: { id: string; s: number; p: V3; why: string }[] = [];
+  const S = us.sim, want = told(us, u), eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = bowReach(u.type, u.y - 0.9, S.weather.rain, u.career), list: { id: string; s: number; p: V3; why: string }[] = [];
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
     if ((o.type === 'captain' && u.type !== 'crossbow') || unseen(o, u)) continue;
@@ -159,10 +174,10 @@ function mark(us: Units, u: Person) {
     if (o.state === 'climb') { s -= 14; why = 'climbing'; } else if (o.mem.job === 'chop' && o.hold) { s -= 10; why = 'at the timber'; } else if (o.mem.job === 'ladder') { s -= 8; why = 'carrying a ladder'; } else if (o.engine) { s -= 5; why = 'working an engine'; } else if (o.type === 'captain') { s -= 7; why = 'giving the orders'; }
     if (o.mem.step === 'rope') { s -= 14; why = 'on a rope'; } else if (o.type === 'powderGoblin') { s -= 9; why = 'carrying powder'; } else if (o.mem.step === 'ring') { s -= 14; why = 'calling up the dead'; }
     if (o.type === 'zombear') { s -= 9; why ||= 'a zombie bear'; }
-    if (o.state === 'capture') { s -= 20; why = 'at the bell'; } if (o.state === 'retreat') s += 25; if (o.state === 'fallen') s += 6; if (o.type === 'shield') s += 5; if (u.mem.mark === o.id) s -= 2; if (S.orders.target === o.id || (o.engine && S.orders.target === o.engine)) { s -= 40; why = 'as ordered'; }
+    if (o.state === 'capture') { s -= 20; why = 'at the bell'; } if (o.state === 'retreat') s += 25; if (o.state === 'fallen') s += 6; if (o.type === 'shield') s += 5; if (u.mem.mark === o.id) s -= 2; if (want === o.id || (o.engine && want === o.engine)) { s -= u.mem.attack ? 200 : 40; why = 'as ordered'; }
     list.push({ id: o.id, s, p: [o.x, heart(o) + 0.25, o.z], why });
   }
-  for (const e of S.engines.list) if (e.alive && e.side === 'raid') { const p = S.pos(e.b), d = dist(p, eye), told = S.orders.target === e.id; if (d < range && (S.orders.fire || safe(us, p))) list.push({ id: e.id, s: told && S.orders.fire ? -60 : told ? d - 30 : d + (S.engines.lame(e) ? 60 : 16), p: add(p, [0, 0.3, 0]), why: told ? 'as ordered' : '' }); }
+  for (const e of S.engines.list) if (e.alive && e.side === 'raid') { const p = S.pos(e.b), d = dist(p, eye), told = want === e.id; if (d < range && (S.orders.fire || safe(us, p))) list.push({ id: e.id, s: told && u.mem.attack ? -200 : told && S.orders.fire ? -60 : told ? d - 30 : d + (S.engines.lame(e) ? 60 : 16), p: add(p, [0, 0.3, 0]), why: told ? 'as ordered' : '' }); }
   // fire arrows at oil once a raider is in it or a step away
   if (S.orders.fire) for (const b of S.bodies) if (b.type === 'oil' && !b.gone && !b.aux && !b.fire) { const p = S.pos(b), d = dist(p, eye); if (d < range && us.list.filter(o => o.side === 'raid' && !o.b.gone && o.state !== 'down' && Math.hypot(o.x - p[0], o.z - p[2]) < b.dims[0] / 2 + 1).length) list.push({ id: b.id, s: d - 60, p: add(p, [0, 0.1, 0]), why: 'to light it under them' }); }
   list.sort((a, b) => a.s - b.s); const f = list.find(k => S.shots.sees(eye, k.p, [k.id])); u.mem.mark = f?.id ?? null; u.mem.why = f?.why ?? '';
@@ -173,7 +188,7 @@ function mark(us: Units, u: Person) {
 const tends = (us: Units, u: Person) => us.sim.machines.near(u.home) || us.sim.rigging.near(u.home) || us.sim.traps.near(u.home);
 function guard(us: Units, u: Person, due: boolean) {
   const S = us.sim, t = S.tick, back = called(us, u), perched = us.perched(u);
-  if (due) decide(); else if (u.mem.nook && u.mem.job === 'post' && free(us, u) && !tends(us, u)) shelter(us, u, u.home, '', null);
+  if (due) decide(); else if (u.mem.nook && u.mem.job === 'post' && !u.mem.held && free(us, u) && !tends(us, u)) shelter(us, u, u.home, '', null);
   const j = u.mem.job;
   if (j === 'fight') {
     const f = us.find(u.mem.foe as string);
@@ -190,24 +205,25 @@ function guard(us: Units, u: Person, due: boolean) {
   function reach(h: V3) { return Math.hypot(h[0] - u.x, h[2] - u.z) < 1.7 && h[1] - (u.y - 0.87) < 2.5 && h[1] - (u.y - 0.87) > -0.6; }
   function decide() {
     if (back) us.quit(u);
-    const sally = S.orders.sally && !back && !perched, crew = !!u.engine && !sally; // a crew keeps to its engine and fights only who comes to it
+    const own = u.engine ? null : chased(us, u), sally = (S.orders.sally || !!own) && !back && !perched && !u.mem.held, crew = !!u.engine && !sally; // a crew keeps to its engine and fights only who comes to it
     // somebody in arm's length comes first, climbers coming over the top included
     let f = facing(us, u, 1.3, o => o.state !== 'retreat') ?? us.list.find(o => o.climb && o.side === 'raid' && gap(o, u) < 1.3 && Math.abs(o.y - u.y) < 1.6) ?? null;
+    if (u.mem.march && u.mem.fight && !f && !perched) f = close(us, u, MEETS);
     if (u.mem.march && !f) { u.face = null; if (post(us, u, 'Holding this spot')) return; }
-    for (const l of us.ladders.list) { // a ladder within a few steps
+    if (!own && !u.mem.held) for (const l of us.ladders.list) { // a ladder within a few steps
       const h = us.ladders.head(l), up = h ?? (l.state === 'raising' && !l.spot!.flat ? l.spot!.via[1] : null); if (!up || (f && !reach(up))) continue; if (h && reach(h)) { job(us, u, 'shove', 'fight', `Pushing ${label(l.id)} off the wall`); u.mem.piece = l.id; return; }
       const s = l.spot!, g = s.via[s.via.length - 1], d = Math.hypot(g[0] - u.x, g[2] - u.z); if (!perched && !back && !crew && d < 5.5 && up[1] < 2.4 && us.war.at(u) === us.war.ground(g[0], g[2])) { us.quit(u); job(us, u, 'run', 'fight', `Running to ${label(l.id)}`); const c = under(us, u, up); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Getting to the ladder', 0.3); else { if (d < 1.3) us.note(u, 'fight', `Waiting where ${label(l.id)} comes down`); walk(us, u, g[0], g[2], 1, 'Getting to the ladder', 0.3); } return; }
     }
-    if (!f && !perched && !crew) { const p = back ? { x: us.objective(u)[0], z: us.objective(u)[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, 5); if (o && (gap(o, p as Person) < (back ? 3.2 : Formations.firm(u) ? 1.8 : 5.5) || (sally && gap(o, u) < 2.5))) f = o; }
-    const mark = sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && !mark.mem.hidden && able(mark) && mark.state !== 'retreat' && !us.perched(mark) && us.war.at(mark) === us.war.at(u)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${us.name(f)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
+    if (!f && !perched && !crew && !own && !u.mem.held) { const p = back ? { x: us.objective(u)[0], z: us.objective(u)[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, 5); if (o && (gap(o, p as Person) < (back ? 3.2 : Formations.firm(u) ? 1.8 : 5.5) || (sally && gap(o, u) < 2.5))) f = o; }
+    const mark = own ? own.person : sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && !mark.mem.hidden && (own || able(mark)) && mark.state !== 'retreat' && !us.perched(mark) && us.war.at(mark) === us.war.at(u)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${us.name(f)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
     if (!f && u.type === 'reliefCavalry') f = us.list.filter(o => o.side === 'raid' && able(o) && o.state !== 'retreat' && !o.mem.hidden && !isMount(o.type) && !us.perched(o) && us.war.at(o) === us.war.at(u)).sort((a, b) => gap(a, u) - gap(b, u))[0] ?? null; // thrown from the saddle, they go after them on foot
     if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${us.name(f)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (lies(f) ? clear(f, u.x, u.z).d > ROOM + .1 : gap(f, u) > 1.1) { us.quit(u); walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); } else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
     u.face = null;
     const pile = S.engines.list.find(e => e.type === 'rocks' && e.side === 'home' && e.alive && e.used < ROCKS.n && dist(S.pos(e.b), [u.x, u.y - 0.6, u.z]) < 1.6);
     // somebody on the move may be within reach by the time the rock is up
     if (pile && !(u.mem.dry && t < (u.mem.dry as number))) { const p = S.pos(pile.b), o = us.list.find(o => o.side === 'raid' && !o.b.gone && !o.mem.hidden && o.state !== 'down' && o.state !== 'retreat' && p[1] - o.y > 1 && Math.hypot(o.x - p[0], o.z - p[2]) < (Math.hypot(o.vx, o.vz) > 0.5 ? 2.8 : ROCKS.reach)); if (o) { job(us, u, 'tip', 'fight', `Tipping rocks on ${label(o.id)}`); u.mem.piece = pile.id; u.mem.foe = o.id; return; } }
-    if (sally) {
-      const want = S.engines.find(S.orders.target), e = want?.alive && want.side === 'raid' ? want : S.engines.list.filter(e => e.alive && e.side === 'raid').sort((a, b) => gap({ x: S.pos(a.b)[0], z: S.pos(a.b)[2] }, u) - gap({ x: S.pos(b.b)[0], z: S.pos(b.b)[2] }, u))[0];
+    if (sally && !own?.person) {
+      const want = own?.engine ?? S.engines.find(S.orders.target), e = want?.alive && want.side === 'raid' ? want : S.engines.list.filter(e => e.alive && e.side === 'raid').sort((a, b) => gap({ x: S.pos(a.b)[0], z: S.pos(a.b)[2] }, u) - gap({ x: S.pos(b.b)[0], z: S.pos(b.b)[2] }, u))[0];
       if (e) {
         const p = S.pos(e.b), Y = S.s.yard, off = S.nav.cell(p[0], p[2]) < 0; if (S.engines.outside(u) && u.mem.piece === e.id) return;
         // the yard ends before some engines do: out through the camp first, and on from its edge
@@ -218,7 +234,7 @@ function guard(us: Units, u: Person, due: boolean) {
       }
     }
     if (!back && u.type !== 'zombie' && u.mem.form == null && man(us, u)) return;
-    if (!u.engine && u.mem.form == null && free(us, u) && !tends(us, u) && shelter(us, u, u.home, '', null)) { if (u.goal) us.go(u, null); return job(us, u, 'post', 'guard', 'Keeping behind cover'); }
+    if (!u.engine && u.mem.form == null && !u.mem.held && free(us, u) && !tends(us, u) && shelter(us, u, u.home, '', null)) { if (u.goal) us.go(u, null); return job(us, u, 'post', 'guard', 'Keeping behind cover'); }
     post(us, u, 'Holding this spot');
   }
 }
