@@ -27,14 +27,14 @@ const s: V3 = [0, 0, 0], w: V3 = [0, 0, 0], at: V3 = [0, 0, 0], STILL: V3 = [0, 
 /** What the winches give on tick `k`: they bite, hold, and let off. */
 const bite = (pull: number, on: number, k: number, d: number) => k < 0 ? 0 : pull * Math.min(1, (k + 1) / WINCH.ramp, (on - k) / 3, d / .8);
 /** One tick of it, on `p` and `v`. */
-function tick(p: V3, v: V3, hook: V3, pull: number, on: number, k: number) {
+export function advanceFlight(p: V3, v: V3, hook: V3, pull: number, on: number, k: number) {
   const x = hook[0] - p[0], y = hook[1] - p[1], z = hook[2] - p[2], d = Math.hypot(x, y, z), a = k < on && d > .05 ? bite(pull, on, k, d) / d : 0;
   v[0] += x * a / HZ; v[1] += (y * a - G) / HZ; v[2] += z * a / HZ; for (let i = 0; i < 3; i++) p[i] += v[i] / HZ;
 }
 /** Where all of it ends, from tick `k` on. */
-function run(p: V3, v: V3, hook: V3, pull: number, on: number, from: number, to: number, goes: V3 = STILL) { for (let i = 0; i < 3; i++) { s[i] = p[i]; w[i] = v[i]; } for (let k = from; k < to; k++) { for (let i = 0; i < 3; i++) at[i] = hook[i] + goes[i] * (k - from) / HZ; tick(s, w, at, pull, on, k); } }
+function run(p: V3, v: V3, hook: V3, pull: number, on: number, from: number, to: number, goes: V3 = STILL) { for (let i = 0; i < 3; i++) { s[i] = p[i]; w[i] = v[i]; } for (let k = from; k < to; k++) { for (let i = 0; i < 3; i++) at[i] = hook[i] + goes[i] * (k - from) / HZ; advanceFlight(s, w, at, pull, on, k); } }
 /** His way there in the air, every so many ticks. */
-export function track(a: V3, f: Flight, hook: V3, every = 4): V3[] { const b = f.from ?? 0, p: V3 = [...a], v: V3 = [...f.v], out: V3[] = [[...a]]; for (let k = 0; k < f.take; k++) { tick(p, v, hook, f.pull, f.on, k - b); if ((k + 1) % every === 0 || k === f.take - 1) out.push([...p]); } return out; }
+export function track(a: V3, f: Flight, hook: V3, every = 4): V3[] { const b = f.from ?? 0, p: V3 = [...a], v: V3 = [...f.v], out: V3[] = [[...a]]; for (let k = 0; k < f.take; k++) { advanceFlight(p, v, hook, f.pull, f.on, k - b); if ((k + 1) % every === 0 || k === f.take - 1) out.push([...p]); } return out; }
 
 const PULLS = [0, 9, 14, 19, WINCH.most], TAKES = [26, 32, 39, 47, 56, 66, 78, 92], SHARE = [.35, .6, .9], FINE = { pulls: [6, 10, 14, 18, 22, WINCH.most], share: [.2, .35, .5, .65, .8, .95] };
 /** The easiest leap from `a` that ends at `c`, with the hooks at `hook` or without any. `legs` is how much of his usual jump he has, and `free` has the last word on the way. */
@@ -71,9 +71,20 @@ export function hookOf(u: Person): V3 | null { const j = lines.get(u); if (!j?.i
 /** He goes on with the same cable from where he is: another kick, another pull. */
 export function kick(us: Units, u: Person, f: Flight) { const m = u.mem; m.pull = f.pull; m.reel = f.on; m.take = f.take; m.late = f.from ?? 0; u.b.rb.setLinvel(v3(f.v), true); }
 /** One tick on the cable, before the engine takes its step. `aim` is where he still hopes to end, which may have moved. When the winches have done their work he lets go, unless he is to `keep` the cable for the next pull. Something he goes for `moves` along with whatever the hooks sit in. */
-export function haul(us: Units, u: Person, k: number, aim?: V3, o: { keep?: boolean; moves?: boolean } = {}) {
+export function haul(us: Units, u: Person, k: number, aim?: V3, o: { keep?: boolean; moves?: boolean; swing?: boolean } = {}) {
   const j = lines.get(u), h = hookOf(u), rb = u.b.rb, m = u.mem, pull = Number(m.pull), on = Number(m.reel), n = Number(m.take), from = Number(m.late ?? 0); if (!j || !h) return; const raw = (j as unknown as { rawSet: Motors }).rawSet; if (k >= from + on && !o.keep) { loose(us, u); return; } if (k < from || k >= from + on) { slack(raw, j.handle); return; }
   const at = rb.translation(), lv = rb.linvel(), p: V3 = [at.x, at.y, at.z], v: V3 = [lv.x, lv.y, lv.z], x = h[0] - p[0], y = h[1] - p[1], z = h[2] - p[2], d = Math.hypot(x, y, z) || 1;
+  if (o.swing) {
+    // At speed across a fixed hook, a velocity motor would also counter the
+    // change of cable angle and catapult him upward. Limit the tension instead
+    // and pay out the length he needs to swing through the next physics step.
+    const impulse = rb.mass() * bite(pull, on, k - from, d) / (HZ * d);
+    rb.applyImpulse({ x: x * impulse, y: y * impulse, z: z * impulse }, true);
+    const next = rb.linvel();
+    const l = Math.hypot(x - next.x / HZ, y - (next.y - G / HZ) / HZ, z - next.z / HZ);
+    raw.jointSetLimits(j.handle, 0, 0, Math.max(d, l) + .01);
+    return;
+  }
   if (aim && k < n - 1) { // with one cable reeled in more than the other
     const g = j.body1().linvel(), t = (n - k) / HZ, go: V3 = j.body1().isDynamic() ? [g.x, 0, g.z] : STILL, lead = o.moves ? t : 0; run(p, v, h, pull, on, k - from, n - from, go); const e = [aim[0] + go[0] * lead - s[0], aim[1] - s[1], aim[2] + go[2] * lead - s[2]], L = Math.hypot(e[0], e[1], e[2]), a = Math.min(TRIM, 2 * L / (t * t)) * u.mass / HZ; if (L > .02) rb.applyImpulse({ x: e[0] / L * a, y: e[1] / L * a, z: e[2] / L * a }, true);
   }
@@ -124,16 +135,22 @@ export function supported(us: Units, hook: V3) {
 
 /** Aim at the near upper rim of solid scenery, including narrow posts beside
  * the route. Project from above the dwarf so a lintel cannot hide its own rim. */
-export function highGrip(us: Units, a: V3, x: number, z: number, reach: number): V3 | null {
+export function highGrip(us: Units, a: V3, x: number, z: number, reach: number, swing = false, last?: V3): V3 | null {
   const S = us.sim, L = Math.hypot(x - a[0], z - a[2]) || 1, X = (x - a[0]) / L, Z = (z - a[2]) / L;
   const high = { x: a[0], y: a[1] + reach, z: a[2] }, choices: { p: V3; cost: number }[] = [];
   S.w.collidersWithAabbIntersectingAabb({ x, y: a[1] + reach / 2, z }, { x: 6, y: reach / 2 - .8, z: 6 }, c => {
     if (!support(us, c)) return true;
     const q = c.projectPoint(high, true)?.point;
-    if (!q) return true;
+    if (!q || last && Math.hypot(q.x - last[0], q.y - last[1], q.z - last[2]) < 1) return true;
     const dx = q.x - a[0], dz = q.z - a[2], dy = q.y - a[1], along = dx * X + dz * Z, aside = Math.abs(dx * Z - dz * X);
-    if (dy < 1 || along < L * .7 || aside > 2.6 || Math.hypot(dx, dy, dz) > reach) return true;
-    choices.push({ p: [q.x, q.y, q.z], cost: aside + .32 * Math.abs(along - L - 1) + .6 * Math.abs(dy - 3) });
+    if (dy < 1 || along < (last ? -.65 : L * (swing ? .4 : .7)) || aside > 2.6 || Math.hypot(dx, dy, dz) > reach) return true;
+    // A traveller wants lift. While coasting the best purchase is almost
+    // overhead. From a standstill it still needs to pull him along the road.
+    const cost = last
+      ? aside * 1.5 + .65 * Math.abs(along - 1.6) + .45 * Math.abs(dy - 4)
+      : swing ? aside * .65 + .35 * Math.abs(along - L * .68) + .45 * Math.abs(dy - 4.6)
+        : aside + .32 * Math.abs(along - L - 1) + .6 * Math.abs(dy - 3);
+    choices.push({ p: [q.x, q.y, q.z], cost });
     return true;
   });
   choices.sort((l, r) => l.cost - r.cost);
@@ -143,8 +160,8 @@ export function highGrip(us: Units, a: V3, x: number, z: number, reach: number):
 }
 
 /** In an empty field he can still pull himself along the ground beyond the skid. */
-export function grip(us: Units, a: V3, x: number, z: number, reach: number): V3 | null {
-  const high = highGrip(us, a, x, z, reach);
+export function grip(us: Units, a: V3, x: number, z: number, reach: number, swing = false): V3 | null {
+  const high = highGrip(us, a, x, z, reach, swing);
   if (high) return high;
   const S = us.sim, L = Math.hypot(x - a[0], z - a[2]) || 1, X = (x - a[0]) / L, Z = (z - a[2]) / L;
   const yard = S.s.yard;

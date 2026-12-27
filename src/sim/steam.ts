@@ -6,7 +6,17 @@ import type { Person, Units } from './units.ts';
 export const BOILER = { capacity: 100, ignition: 6, perMetre: 3, pause: 1.5, perSecond: 8 } as const;
 export const steamCost = (metres: number) => BOILER.ignition + Math.round(Math.max(0, metres) * BOILER.perMetre);
 
+export interface Swing {
+  move: 'tuck' | 'roll' | 'bank';
+  side: 1 | -1;
+  /** Flight and powered part of the flight, in ticks. */
+  ticks: number;
+  release: number;
+  linked: boolean;
+}
+
 export interface SteamUse {
+  swing?: Swing;
   remaining: number;
   cost: number;
   metres: number;
@@ -34,11 +44,11 @@ export function canPull(us: Units, u: Person, metres: number, reserve = 0) {
 
 /** Call once at launch, after all clearance and flight checks. The same line
  * can carry him from a low approach to a climb without paying ignition twice. */
-export function spendSteam(us: Units, u: Person, metres: number, action: SteamUse['action']) {
+export function spendSteam(us: Units, u: Person, metres: number, action: SteamUse['action'], swing?: Swing) {
   const t = us.sim.tick, cost = steamCost(metres), remaining = steamLeft(u, t) - cost;
   if (!(remaining >= 0)) return false;
   u.mem.steam = remaining;
   u.mem.steamTick = t;
-  us.sim.emit('steam', u.id, '', us.at(u), { steam: { remaining, cost, metres, action } });
+  us.sim.emit('steam', u.id, '', us.at(u), { steam: { remaining, cost, metres, action, swing } });
   return true;
 }
