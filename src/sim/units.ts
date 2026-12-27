@@ -650,7 +650,7 @@ export class Units {
       let look = u.pi; for (let k = u.pi + 1; k <= Math.min(stopAt, u.pi + 14); k += 2) { if ((u.mem.wet || n.clear(here, u.path[k], u.size)) && (u.type !== 'zombear' || wide(this, here, u.path[k]))) look = k; else break; }
       const c = u.path[look], dx = n.x(c) - p.x, dz = n.z(c) - p.z, d = Math.hypot(dx, dz), last = look === u.path.length - 1, toBell = !u.goal && u.side === 'raid' && u.state !== 'retreat';
       const stop = last && (u.ok ? (toBell && db < (u.size === 3 ? 1.65 : 1.15)) || d < 0.2 : d < (toBell ? 2.6 : 0.3)); if (!stop && d > 0.02) { wx = dx / d; wz = dz / d; }
-      const nc = u.path[Math.min(u.pi + 1, stopAt)]; const up = Math.max(n.height[u.path[u.pi]], n.height[nc]) - feet; hop = up > 0.06 && up < SCALE + 0.25 && !!(wx || wz);
+      const nc = u.path[Math.min(u.pi + (vast(u) ? 2 : 1), stopAt)]; /* a golem's belly meets the next tread before its feet do */ const up = Math.max(n.height[u.path[u.pi]], n.height[nc]) - feet; hop = up > 0.06 && up < SCALE + 0.25 && !!(wx || wz);
     }
     else if (here < 0) { // outside the yard there are no routes: straight back to their engine, or in by the open side the raiders come from
       const Y = n.yard, e = u.engine ? S.engines.find(u.engine) : undefined, k = e ? e.crew.indexOf(u.id) : -1, mid = clamp(p.x, Y.x0 + 0.8, Y.x1 - 0.8), q = e && k >= 0 ? S.engines.seat(e, k) : p.z > Y.z1 + 0.5 || Math.abs(mid - p.x) < 0.8 ? [mid, 0, clamp(p.z, Y.z0 + 0.6, Y.z1 - 0.6)] : [p.x, 0, Y.z1 + 1.5], d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d > 0.1) { wx = (q[0] - p.x) / d; wz = (q[2] - p.z) / d; }
