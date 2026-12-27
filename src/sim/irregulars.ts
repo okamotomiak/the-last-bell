@@ -15,6 +15,7 @@ import { able, type Person, type Units } from './units.ts';
 import { vanguard } from './vanguard.ts';
 import { demolition, demolitionBefore } from './demolition.ts';
 import { chargesBefore, crack } from './fuse.ts';
+import { releaseSmoke } from './smoke.ts';
 import { KNIVES } from './grapplerGear.ts';
 import { CELL, HEADROOM, STEP } from './nav.ts';
 
@@ -208,7 +209,7 @@ function hold(us: Units, u: Person, flank: V3 | null): { hook: V3; foot: V3 } | 
   return first;
 }
 /** On her belly nobody sees her from farther off than an arm's length. */
-export const unseen = (o: Person, from: { x: number; z: number }) => !!o.mem.inSmoke || (o.mem.sly === 1 && far(o, from) > SPOT);
+export const unseen = (o: Person, from: { x: number; z: number }) => o.mem.sly === 1 && far(o, from) > SPOT;
 const shown = (us: Units, u: Person) => { u.mem.sly = 0; u.mem.seen = us.sim.tick; };
 const fly = (us: Units, u: Person, what: 'hook', to: V3) => us.sim.shots.toss(u.id, u.side, us.eye(u), to, .7, what);
 /** How far from the wall she hangs, and how much of the climb is left when her hands are on the edge and she pushes herself up on it. */
@@ -332,7 +333,7 @@ function evade(us: Units, u: Person, threat: Person | null) {
   if (threat && !m.smokeEnd && far(u, threat) < 1.8) {
     m.smokeEnd = t + 2 * HZ; m.inSmoke = 1;
     [m.smokeX, m.smokeY, m.smokeZ] = [u.x, u.y, u.z];
-    S.emit('smoulder', u.id, `${label(u.id)} dropped a smoke bomb`, [u.x, us.feet(u) + .45, u.z], { smokeBomb: true });
+    releaseSmoke(S, u.id, [u.x, us.feet(u) + .45, u.z], true);
   }
   busy(u); u.face = null; us.note(u, 'seek', m.inSmoke ? 'Slipping away in smoke' : 'Making room to throw');
   return true;
@@ -345,14 +346,14 @@ function knives(us: Units, u: Person, ground = false): boolean {
   if (ground && !left && !m.throwing) { m.sly = 0; return false; }
   if (us.foe(u, 1.35, o => o.state !== 'retreat')) { m.throwing = null; m.sly = 0; if (home) return false; const f = us.foe(u, 1.35, o => o.state !== 'retreat')!; busy(u); us.root(u); u.face = us.at(f); us.note(u, 'fight', `Fighting ${us.name(f)}`); us.swing(u, 58, ANIM.strike, () => { if (far(u, f) < 1.4 && f.state !== 'down' && S.rand(t, u.i + 60) < .42) us.hurt(f, 1, u.id, `Struck by ${us.name(u)}`, 'cut'); }, f); return true; }
   if (m.throwing) {
-    const f = us.find(m.throwing as string); if (!f || !able(f)) { m.throwing = null; return true; } busy(u); us.root(u); u.face = us.at(f); const k = deed(us, u, DOES.knife, TAKES.knife); us.note(u, 'shoot', `Throwing a knife at ${us.name(f)}`); if (k === 1) shown(us, u);
+    const f = us.find(m.throwing as string); if (!f || !able(f) || S.shots.shrouded(us.eye(u), us.at(f))) { m.throwing = null; return true; } busy(u); us.root(u); u.face = us.at(f); const k = deed(us, u, DOES.knife, TAKES.knife); us.note(u, 'shoot', `Throwing a knife at ${us.name(f)}`); if (k === 1) shown(us, u);
     if (k === Math.round(TAKES.knife * HIT)) { m.thrown = Number(m.thrown ?? 0) + 1; const from = us.eye(u), go = us.pace(f, S.rand(t + u.i, 11), S.rand(t + u.i, 12)), to: V3 = [f.x + go[0] * .3, f.y + .25, f.z + go[2] * .3], miss = (n: number) => (S.rand(t + u.i, n) - .5) * .07 * far(u, f); S.shots.toss(u.id, u.side, from, [to[0] + miss(3), to[1] + miss(5), to[2] + miss(7)], Math.max(.2, Math.hypot(to[0] - from[0], to[2] - from[2]) / 15), 'knife'); }
     if (k >= TAKES.knife) { m.throwing = null; m.ready = t + 70; } return true;
   }
   m.sly = +(!ground && t - Number(m.seen ?? -999) > 90 && !us.foe(u, 1.2));
   const loaded = t >= Number(m.ready ?? 0);
   if (left > 0) {
-    const alone = (o: Person) => us.list.filter(k => k !== o && k.side === o.side && able(k) && far(k, o) < 2.5).length, f = us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && o.state !== 'retreat' && o.type !== 'captain' && far(o, u) < (ground ? 6 : 9) && far(o, u) > 1.2 && !unseen(o, u) && S.shots.sees(us.eye(u), [o.x, o.y + .25, o.z])).sort((a, b) => alone(a) - alone(b) || far(a, u) - far(b, u))[0];
+    const alone = (o: Person) => us.list.filter(k => k !== o && k.side === o.side && able(k) && far(k, o) < 2.5).length, f = us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && o.state !== 'retreat' && o.type !== 'captain' && far(o, u) < (ground ? 6 : 9) && far(o, u) > 1.2 && !unseen(o, u) && S.shots.visible(us.eye(u), [o.x, o.y + .25, o.z])).sort((a, b) => alone(a) - alone(b) || far(a, u) - far(b, u))[0];
     if (f && loaded) { m.throwing = f.id; m.from = t; busy(u); return true; }
     if (f) { busy(u); us.root(u); u.face = us.at(f); u.pose = m.sly ? DOES.crawl : 0; us.note(u, 'shoot', 'Drawing the next knife'); return true; } // every knife before she leaves the wall
   }

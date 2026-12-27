@@ -8,7 +8,9 @@ export const portrait = (type: string) => ((PORTRAITS as string[]).includes(type
 const toolbarUnits = new Set<string>([...FIGHTERS, 'reliefCavalry', 'giantEagle']);
 export const unitPortrait = (type: string) => toolbarUnits.has(type) ? `/ui/units/${type}.webp` : null;
 // The build dock and recent tools share one woodcut per placeable kind.
-export const buildPicture = (kind: string) => unitPortrait(kind) ?? `/ui/build/${kind}.webp`;
+const vesselIcon = (kind: string) => ['powderKeg','brazier','smokePot'].includes(kind) ? '/ui/build/' + kind + '.svg' : null;
+export const fittingPicture = (kind: string) => vesselIcon(kind) ?? '/ui/icons/shop-' + kind + '.webp';
+export const buildPicture = (kind: string) => vesselIcon(kind) ?? unitPortrait(kind) ?? `/ui/build/${kind}.webp`;
 // Designer names predate the split between a round log and a sawn beam.
 // Keep the saved tool keys intact and translate at the artwork boundary.
 const workshopArt: Record<string, string> = {
@@ -23,4 +25,4 @@ export const SHOTS = ['iron', 'mortar', 'farm', 'lumber', 'quarry', 'house', 'pi
 /** The picture of a page in the field guide. */
 /** Pages about the Trap designer show the picture of the button there. */
 const BUTTONS: Record<string, string> = { ...Object.fromEntries([...Object.keys(fittings), 'signal', 'chain'].map((k) => [k, 'shop-' + k])), wire: 'tripwire', pulley: 'pulley' };
-export const guidePicture = (id: string) => (SHOTS.includes(id) ? `/ui/guide/${id}.webp` : BUTTONS[id] ? `/ui/icons/${BUTTONS[id]}.webp` : id === 'ladderman' ? portrait('ladder') : painted(id) ?? portrait(id));
+export const guidePicture = (id: string) => vesselIcon(id) ?? (SHOTS.includes(id) ? `/ui/guide/${id}.webp` : BUTTONS[id] ? `/ui/icons/${BUTTONS[id]}.webp` : id === 'ladderman' ? portrait('ladder') : painted(id) ?? portrait(id));

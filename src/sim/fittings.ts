@@ -11,6 +11,9 @@ export const fittings = {
   trip: { label: 'Trip line', kind: 'plank', size: [2.5, 0.07, 0.12], extra: 2 },
   contact: { label: 'Contact', kind: 'plank', size: [0.44, 0.32, 0.28], extra: 2 },
   alarm: { label: 'Alarm', kind: 'merlon', size: [0.68, 1.48, 0.48], extra: 4 },
+  smokePot: { label: 'Smoke pot', kind: 'plank', size: [.46, .56, .46], extra: 5 },
+  brazier: { label: 'Brazier', kind: 'plank', size: [.68, .86, .68], extra: 7 },
+  powderKeg: { label: 'Powder barrel', kind: 'plank', size: [.344, .4, .344], extra: 14 },
   water: { label: 'Water cask', kind: 'plank', size: [0.82, 1, 0.82], extra: 3 },
   pitch: { label: 'Oil cask', kind: 'plank', size: [0.82, 1, 0.82], extra: 6 },
   dog: { label: 'War dog', kind: 'plank', size: [.52, 1, 1.35], extra: 13 },
@@ -60,6 +63,8 @@ export const boltAngle = (g: Gear) => (g.lowAim ? Math.PI / 18 : 0);
 export const triggers = (k?: Fitting) => k === 'plate' || k === 'lever' || k === 'trip' || k === 'contact';
 export const movingGear = (k?: Fitting) => k === 'slide' || k === 'cart';
 export const liquid = (k?: Fitting) => k === 'water' || k === 'pitch';
+export const vessel = (k?: Fitting) => k === 'smokePot' || k === 'brazier' || k === 'powderKeg';
+export const looseGear = (k?: Fitting) => liquid(k) || vessel(k);
 // The hardware, not its underlying board, decides which yard may use it.
 export const buildKind = (p: Piece) => p.gear?.kind === 'slide' && p.gear.follow ? 'gate' : p.kind;
 export const canLift = (p?: Piece) => p?.kind === 'gate' || p?.kind === 'bridge' || p?.gear?.kind === 'slide';
@@ -83,6 +88,9 @@ export const weightOfGear = (p: Piece) => {
   const g = p.gear!,
     d = p.cut!;
   if (animal(g.kind)) return g.kind === 'dog' ? 42 : 245;
+  if (g.kind === 'smokePot') return 8;
+  if (g.kind === 'brazier') return 46;
+  if (g.kind === 'powderKeg') return 38;
   if (liquid(g.kind)) return 24 + (p.motion?.used ? 0 : g.kind === 'water' ? 155 : 124);
   if (movingGear(g.kind)) return Math.round(210 * d[0] * d[1] * d[2] + (g.armor ? 230 : 0));
   return { alarm: 44, bow: 53, plate: 18, lever: 11, contact: 4, trip: 2, ring: 3 }[g.kind as 'alarm'] ?? 24;
@@ -141,6 +149,7 @@ export function gearIssue(p: Piece) {
     p.roll
   )
     return 'Invalid workshop fitting';
+  if (vessel(g.kind) && p.cut.some((v,i) => v !== fittings[g.kind].size[i])) return 'Use the original vessel dimensions';
   if (ring(g.kind) && (p.cut.some((v,i)=>v!==fittings.ring.size[i]) || p.motion || Object.keys(g).some(k=>k!=='kind')))
     return 'A rope join cannot be cut or fitted with hardware';
   if (animal(g.kind) && (p.cut.some((v,i)=>v!==fittings[g.kind].size[i]) || p.motion || Object.keys(g).some(k=>k!=='kind')))
@@ -189,7 +198,7 @@ export function gearIssue(p: Piece) {
     if (a?.barrel !== undefined) {
       const pose = a.barrel;
       if (
-        !liquid(g.kind) ||
+        !looseGear(g.kind) ||
         !pose ||
         !valid(pose.pos, 3) ||
         !valid(pose.rotation, 4) ||
@@ -226,7 +235,7 @@ export function cordIssue(pieces: Piece[], ties: Fastening[]) {
     if (bad) return bad;
     for (const c of p.gear?.cords ?? []) {
       const other = pieces.find((q) => q.id === c.to)?.gear;
-      if (c.line ? !ties.some((f) => f.id === c.to && f.cable) : !other || animal(other.kind) || triggers(other.kind))
+      if (c.line ? !ties.some((f) => f.id === c.to && f.cable) : !other || vessel(other.kind) || animal(other.kind) || triggers(other.kind))
         return 'Reconnect the loose trigger cord';
     }
   }

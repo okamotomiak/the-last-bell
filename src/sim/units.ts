@@ -904,7 +904,7 @@ export class Units {
       const d = Math.hypot(o.x - u.x, o.z - u.z);
       if (d >= bd) continue;
       const dy = tall(u) || tall(o) ? (o.y - o.hh - o.r) - (u.y - u.hh - u.r) : o.y - u.y;
-      if (Math.abs(dy) <= 1.1 && !unseen(o, u) && (!pick || pick(o))) { bd = d; best = o; }
+      if (Math.abs(dy) <= 1.1 && !unseen(o, u) && (!this.sim.shots.clouds.length || !this.sim.shots.shrouded(this.eye(u), this.eye(o))) && (!pick || pick(o))) { bd = d; best = o; }
     }
     return best;
   }
@@ -913,6 +913,7 @@ export class Units {
   /** Draws a bow on a point and lets go. When that is a person on the move, `f` says who, and the archer allows for the pace they seem to go at.
    * spread is the aiming error in radians. Returns false when out of range. */
   loose(u: Person, to: V3, f: Person | null, spread: number, fire = false): boolean {
+    if (this.sim.shots.shrouded(this.eye(u), to)) return false;
     if (f) to = aimed(this, u, f, to);
     const S = this.sim, from = this.eye(u), w = S.weather.wind; let vel0: V3 | null = null, t = dist(from, to) / ARROW.speed; const vel: V3 = f ? this.pace(f, S.rand(S.tick * 31 + u.i, 11), S.rand(S.tick * 31 + u.i, 12)) : [0, 0, 0], g = (k: number) => (S.rand(S.tick * 31 + u.i, k) + S.rand(S.tick * 31 + u.i, k + 1) + S.rand(S.tick * 31 + u.i, k + 2) - 1.5) * 2;
     for (let i = 0; i < 3; i++) { const k = 0.35 * ARROW.wind * t * t, q: V3 = [to[0] + vel[0] * t - w[0] * k, to[1], to[2] + vel[2] * t - w[1] * k]; vel0 = S.shots.solve(from, q); if (!vel0) return false; t = Math.hypot(q[0] - from[0], q[2] - from[2]) / Math.max(1, Math.hypot(vel0[0], vel0[2])); }

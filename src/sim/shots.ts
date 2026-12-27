@@ -1,4 +1,5 @@
 // Arrows. They fly on an analytic path (p = from + vel t + acc t²/2) so a replay needs only the launch.
+import { LIFE, obscured, type Cloud } from './smoke.ts';
 import type { V3 } from './model.ts';
 import { HOLD } from './volley.ts';
 import { add, len, mul, sub, v } from './math.ts';
@@ -19,6 +20,11 @@ export const at = (s: Shot, t: number): V3 => [s.from[0] + s.vel[0] * t + (s.acc
 
 export class Shots {
   private live: Shot[] = []; private n = 0; private sim: Simulation;
+  clouds: Cloud[] = [];
+  shrouded(a: V3, b: V3) { return obscured(this.clouds, this.sim.tick, a, b); }
+  visible(a: V3, b: V3, ignore: string[] = []) {
+    return !this.shrouded(a, b) && this.sees(a, b, ignore);
+  }
   constructor(sim: Simulation) { this.sim = sim; }
   private acc(): V3 { const w = this.sim.weather.wind; return [w[0] * ARROW.wind, -this.sim.T.gravity, w[1] * ARROW.wind]; }
   /** Launch velocity to hit `to` at arrow speed, or null when it is out of range. `lob` takes the high arc. */
@@ -60,6 +66,8 @@ export class Shots {
   /** A new recording needs the arrows that are still in the air. */
   again() { for (const s of this.live) this.sim.shot({ ...s }); }
   step() {
+    if (this.clouds.length && this.sim.tick - this.clouds[0].start >= LIFE * HZ)
+      this.clouds = this.clouds.filter(c => this.sim.tick - c.start < LIFE * HZ);
     const S = this.sim;
     for (const s of this.live) {
       const own = S.units.find(s.by)?.mem.ride; // the tower they shoot from

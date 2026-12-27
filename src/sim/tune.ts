@@ -81,6 +81,7 @@ export interface SimEvent {
   /** A traveller firing again in the air has no separate aiming pose. */
   castTicks?: number;
   secondHook?: V3;
+  cloud?: import('./smoke.ts').Cloud;
   smokeBomb?: true;
   steam?: import('./steam.ts').SteamUse;
   /** Who, and their orders from the present one on. */

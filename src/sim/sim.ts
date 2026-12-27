@@ -35,7 +35,7 @@ import { call } from './saddle.ts';
 import { Units } from './units.ts';
 import { Engines } from './engines.ts';
 import {Mechanisms} from './mechanisms.ts';
-import {weightOfGear,triggers,movingGear,liquid,ring} from './fittings.ts';
+import {weightOfGear,triggers,movingGear,liquid,looseGear,vessel,ring} from './fittings.ts';
 import { Rigging } from './rigging.ts';
 import { Traps } from './traps.ts';
 import { BANK, Moats } from './moat.ts';
@@ -104,7 +104,7 @@ const ROOF_HOLDS = { hides: 400, slate: 800 };
 const PEG = { k: 110000, c: 4000, max: 8000 };
 /** Wooden things that stand where they were put until they break. */
 export const isRigid = (b: Body) => b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'stairs';
-export const isWooden = (b: Body) => b.kind === 'log' || b.kind === 'board' || isRigid(b) || b.kind === 'ladder' || b.kind === 'building' || (b.kind === 'engine' && b.type !== 'rocks');
+export const isWooden = (b: Body) => b.kind === 'log' || (b.kind === 'board' && b.fitting?.gear?.kind !== 'smokePot' && b.fitting?.gear?.kind !== 'brazier') || isRigid(b) || b.kind === 'ladder' || b.kind === 'building' || (b.kind === 'engine' && b.type !== 'rocks');
 /** A small cut part can fall further in one step than a deck is thick, so look ahead for it. Not for a big one: it would strike softer. */
 const lookAhead = (b: Body) => { if (Math.max(...b.dims) <= 0.5) b.rb.setSoftCcdPrediction(0.4); };
 /** The local axis a body breaks across. */
@@ -330,7 +330,7 @@ export class Simulation {
     const S = SPEC[p.kind], q = pieceQ(p), at: V3 = [p.x, p.y, p.z], o: MakeOptions = { type: p.kind, wear: p.wear, spikes: bodySpikes(p) };
     if(p.gear){
       const kind=p.gear.kind,d=sizeOf(p),mass=weightOfGear(p);
-      const sensor=triggers(kind)||ring(kind),fluid=liquid(kind);
+      const sensor=triggers(kind)||ring(kind),fluid=looseGear(kind);
       const shape=fluid?this.R.ColliderDesc.cylinder(d[1]/2,d[0]/2).setFriction(.76):this.R.ColliderDesc.cuboid(d[0]/2,d[1]/2,d[2]/2).setSensor(sensor);
       // Wheels are guided by the rail joint. Leave a little clearance at
       // ground level so deck grip doesn't also act as a brake on the wheels.
@@ -418,7 +418,7 @@ export class Simulation {
   }
   make(id: string, parent: string | null, kind: BodyKind, dims: V3, p: V3, q: Q4, frame: boolean, opt: MakeOptions = {}): Body {
     const R = this.R, d = (opt.mode === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic()).setTranslation(...p).setRotation(qo(q)).setAngularDamping(kind === 'log' || kind === 'board' ? 0.35 : opt.round ? 0.7 : 0.1).setLinearDamping(0.02); if (opt.slate && kind === 'stone') d.setAdditionalSolverIterations(8); // storeys of stone on thin slabs: without it their joints wring themselves loose
-    if (kind === 'boulder' || kind === 'bolt' || opt.round) d.setCcdEnabled(true);
+    if (kind === 'boulder' || kind === 'bolt' || opt.round || looseGear(opt.fitting?.gear?.kind)) d.setCcdEnabled(true);
     const steps = kind === 'stairs' ? treads(dims) : []; if (opt.off) for (const t of steps) { t.c[1] += opt.off / 2; t.h[1] -= opt.off / 2; }
     const rb = this.w.createRigidBody(d), wood = this.grip(this.T.woodFriction), stone = this.grip(this.T.stoneFriction); let c: RAPIER.ColliderDesc;
     const broken = opt.shard && kind === 'stone' && !opt.shape ? shardShape(R, opt.shard)?.setDensity(2100).setFriction(stone) : undefined;
@@ -1294,6 +1294,10 @@ export class Simulation {
   split(b: Body, at: V3, by: string, power: number, why: string, buckle = false, kick = 0): boolean {
     if (b.gone) return false;
     if (this.fortress?.shatter(b)) return true;
+    if (vessel(b.fitting?.gear?.kind)) {
+      this.machines.breakVessel(b, by);
+      return true;
+    }
     if (b.fitting?.gear?.kind==='bow' || liquid(b.fitting?.gear?.kind)) return this.wreck(b,by,why,power);
     if (isRoof(b)) { this.cave(b, by, power, why); return true; }
     if (ruinOf(b.wreckPart)) return this.realm?.burst(b, by, power, why) ?? false;
@@ -1528,7 +1532,7 @@ export class Simulation {
       }
       if(o?.gear){
         const motion=mode==='pattern'?undefined:this.machines.state(b.id);
-        if (resume && motion && liquid(o.gear.kind)) {
+        if (resume && motion && looseGear(o.gear.kind)) {
           motion.barrel={pos:p,rotation:q,velocity:arr(b.rb.linvel()),spin:arr(b.rb.angvel())};
         }
         pieces.push({...o,motion,wear:b.wear||undefined});ok.add(b.id);

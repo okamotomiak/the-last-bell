@@ -25,6 +25,25 @@ function batch(draw: (k: Kit) => void, cloth = false) {
   return new Batch(k.done(), { cap: 8, ...(cloth && { mat: fxCloth }) });
 }
 export const hardware = () => ({
+  smokePot: batch(k => {
+    const clay = { s: 'hide', c: '#ba5b36' } as const;
+    k.pole(.23,.145,.28,16,{...clay,at:[0,-.14,0]});
+    k.pole(.115,.23,.17,16,{...clay,at:[0,.085,0]});
+    k.pole(.108,.108,.09,16,{...clay,at:[0,.205,0]});
+    k.pole(.132,.132,.035,16,{...brass,at:[0,.23,0]});
+    k.pole(.085,.095,.04,12,{...timber,at:[0,.26,0]});
+    for(const y of [-.06,-.025]) k.pole(.234+y*.3,.229+y*.3,.016,16,{...iron,at:[0,y,0]});
+  }),
+  brazier: batch(k => {
+    for(let i=0;i<4;i++) {
+      const a = i*H;
+      k.pole(.026,.041,.63,8,{...iron,at:[.217*Math.cos(a),-.115,.217*Math.sin(a)]});
+    }
+    k.pole(.33,.19,.24,16,{...iron,at:[0,.265,0]});
+    k.pole(.34,.34,.044,16,{...brass,at:[0,.37,0]});
+    k.pole(.30,.30,.024,16,{...iron,at:[0,.392,0]});
+    for(let i=0;i<9;i++) k.box(.112,.045,.082,{...timber,c:C.bark,at:[.205*Math.cos(i*.7),.403,.205*Math.sin(i*.7)],r:[0,-i*.7,0]});
+  }),
   panel: batch((k) => {
     for (let i = 0; i < 8; i++) {
       const x = (i - 3.5) / 8;
@@ -219,6 +238,15 @@ export function drawGear(
   }
   if (original.inactive) pen.ghost = Math.max(0.55, pen.ghost);
   if (kind === 'ring') B.ring.put(D);
+  else if (kind === 'smokePot') B.smokePot.put(D);
+  else if (kind === 'powderKeg') B.cask.put(D.scale(scale.set(.42,.4,.42)));
+  else if (kind === 'brazier') {
+    B.brazier.put(D);
+    if (!used && !original.inactive) {
+      const heat = V.set(0,.428,0).applyMatrix4(D);
+      flame(heat.x,heat.y,heat.z,.78,.19,pen.seed);
+    }
+  }
   else if (kind === 'slide' || kind === 'cart') {
     const cart = kind === 'cart',
       gap = cart ? Math.min(0.29, h * 0.23) : 0;

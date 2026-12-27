@@ -385,11 +385,11 @@ export class Traps {
   }
 
   /** Sets light to oil at p. Returns true when there was some. */
-  torch(p: V3, by: string): boolean {
+  torch(p: V3, by: string, only?: string): boolean {
     const S = this.sim;
     for (const t of this.traps.values()) {
       const b = t.b;
-      if (b.type !== 'oil' || b.aux || Math.abs(p[1] - t.ground) > 0.35 || !this.inside(t, p)) continue;
+      if ((only && b.id !== only) || b.type !== 'oil' || b.aux || Math.abs(p[1] - t.ground) > 0.35 || !this.inside(t, p)) continue;
       if (b.fire) return true;
       b.fire = 1; t.seen = true; t.until = S.tick + Math.round(14 * HZ * (1 - 0.65 * S.weather.rain));
       S.emit('trap', b.id, `${label(by)} set ${label(b.id)} alight`, b.home, { other: by });

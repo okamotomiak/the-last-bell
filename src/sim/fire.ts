@@ -138,6 +138,7 @@ export class Fire {
   /** A fire arrow landed at p, on body b if it hit wood. */
   spark(p: V3, b: Body | null, by: string) {
     const S = this.sim;
+    if (b && (b.fitting?.gear?.kind === 'pitch' || b.fitting?.gear?.kind === 'powderKeg')) this.ignite(b, by, p);
     if (S.traps.torch(p, by) || !b) return;
     const dry = 1 - 0.85 * S.weather.rain, engine = b.kind === 'engine';
     if (engine && b.fire) b.fire = Math.min(1, b.fire + FEED * dry);

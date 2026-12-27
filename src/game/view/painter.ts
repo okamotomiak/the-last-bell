@@ -718,7 +718,8 @@ export class Painter {
       return;
     }
     if(b.fitting){
-      drawGear(B,b,P,Q,s,this.idx,this.flame);
+      if (b.fitting.gear?.kind !== 'powderKeg' || !this.mounts.barrel(P,Q))
+        drawGear(B,b,P,Q,s,this.idx,this.flame);
       if(lit)this.blaze(b.id,lit,d,seed);
       return;
     }

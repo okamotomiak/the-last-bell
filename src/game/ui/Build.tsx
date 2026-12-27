@@ -26,7 +26,7 @@ import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, rer
 import { thumb } from '../view/thumbs.ts';
 import { weight } from '../guide/entries.ts';
 import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
-import { painted, portrait, unitPortrait } from '../portraits.ts';
+import { fittingPicture, painted, portrait, unitPortrait } from '../portraits.ts';
 import { toYard } from '../keys.ts';
 import { treatment } from '../trials.ts';
 import { GROUPS, attackCost, defenseCost } from '../siege.ts';
@@ -233,7 +233,10 @@ function hardwareHint(g: Gear) {
     case 'cart': return g.sections ? 'Open cart · ' + (g.sections.length+1) + ' sections · stop at ' + g.stop + ' m.' : g.drop !== undefined ? 'Open cart · ' + g.drop + ' m drop · stop at ' + g.stop + ' m.' : (g.armor ? 'Armored cover.' : 'Wheeled cover.') + ' Follows its rails for up to ' + g.stop + ' m.';
     case 'alarm': return 'Rings and raises a red flag when the cord pulls.';
     case 'bow': return g.fireBolt ? 'One fire bolt. Can light wood or spilled oil on impact.' : 'Fires one bolt when the cord pulls. Reloads free between raids.';
-    case 'pitch': return 'Tips or breaks to spill oil. A flame can light the slick.';
+    case 'smokePot': return 'Break it with a hard landing or a falling weight. Smoke blocks sight for both sides.';
+    case 'brazier': return 'A standing bowl holds the coals. Tip or drop it onto wood or oil to start a fire.';
+    case 'powderKeg': return 'Light the barrel to start a three-second fuse. Water can put it out.';
+    case 'pitch': return 'Tip to spill oil. A burning cask leaves a trail as it rolls.';
     case 'water': return 'Tips or breaks to put out nearby fires.';
     case 'dog': return 'Once loose, it attacks the nearest person it can see and reach on either side. Two or more loose dogs close together form a pack: they go for beasts first and spare your people.';
     case 'bear': return 'Once loose, it attacks the nearest person it can see and reach on either side. With nobody nearby, it runs away.';
@@ -271,7 +274,7 @@ export function Inspector() {
   const connections = fitting && (triggers(fitting.kind)
     ? (fitting.cords ?? []).map(c => c.line ? 'Release line' : pieceLabel(c.to, bp.pieces.find(q => q.id === c.to)))
     : bp.pieces.filter(q => q.gear?.cords?.some(c => c.to === sel && !c.line)).map(q => pieceLabel(q.id, q)));
-  const pic = fitting ? '/ui/icons/shop-' + fitting.kind + '.webp' : p?.kind === 'beam' && p.cut ? '/ui/icons/shop-' + (p.sawn ? 'sawn' : 'log') + '.webp' : p ? painted(p.tree ? 'tree' : p.sling ? p.sling.deadfall ?? swingIcon(p.kind) : p.kind) ?? thumb(p.kind) : unitPortrait(kind) ?? painted(kind);
+  const pic = fitting ? fittingPicture(fitting.kind) : p?.kind === 'beam' && p.cut ? '/ui/icons/shop-' + (p.sawn ? 'sawn' : 'log') + '.webp' : p ? painted(p.tree ? 'tree' : p.sling ? p.sling.deadfall ?? swingIcon(p.kind) : p.kind) ?? thumb(p.kind) : unitPortrait(kind) ?? painted(kind);
   const linked = p && attached(p.id,bp), all = p ? chosen({ sel, squad, bp }) : [], many = all.length > 1, stuck = linked && !many;
   const ties = wood && !p?.sling ? joints.filter(f => !f.cable && f.kind !== 'mortar') : [], dry = p && isStone(p.kind) ? !joints.some(f=>!f.cable) : false, touches = p && isStone(p.kind) ? contacts(bp.pieces, s.terrain).filter(c => (c.a === p.id || c.b === p.id) && isStone(bp.pieces.find(q => q.id === (c.a === p.id ? c.b : c.a))?.kind)).length : 0;
   const tieAll = (k: 'rope' | 'iron') => { const ids = new Set(ties.map(f => f.id)); edit(b => ({ ...b, fastenings: b.fastenings.map(f => (ids.has(f.id) ? { ...f, kind: k, ...(k !== 'rope' && f.rig && {rig: undefined}) } : f)) })); };

@@ -29,6 +29,7 @@ import { axeBite, rideOf, tensionAt } from './riding.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { FUSE } from '../../sim/fuse.ts';
 import { FUSE_TIP, LAID } from './kegs.ts';
+import { LIFE, plume, boundary } from '../../sim/smoke.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { hash } from '../../sim/math.ts';
 import { blowWay, POSE, alive, flops, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
@@ -319,6 +320,23 @@ export class Particles {
         if (e.masonry) { this.dust(p, s, k, 11, cSTONE, 0.85, 0.8); this.chips(p, s, k, 15, cSTONE, 2.8, 0.07); break; }
         this.dust(p, s, k, 9, cDUST, 0.32, 0.38, 0.55, 0.34); this.chips(p, s, k, 6, cROPE, 1.3, 0.024); break;
       case 'smoulder':
+        if (e.cloud) {
+          const f = plume(e.cloud, s);
+          if (!f.density) break;
+          const count = this.reduced ? 20 : 54;
+          for (let i = 0; i < count; i++) {
+            const a = i * 2.4 + s * (.09 + .1 * hash(k, i)), h = hash(k, i + 117);
+            const r = Math.sqrt(hash(k, i + 57)) * f.radius * .9;
+            const x = f.dx + r * Math.cos(a), z = f.dz + r * Math.sin(a);
+            const room = boundary(e.cloud, x, z) - Math.hypot(x, z);
+            if (room <= 0) continue;
+            const size = Math.min(room, (.48 + .52 * h) * Math.min(1.45, .3 + s * 2.4));
+            this.put(PUFF, p[0] + x, p[1] + (.12 + h * .55) * f.height + .1 * Math.sin(i + s * 2),
+              p[2] + z, size, i % 3 ? cSMOKE[i % cSMOKE.length] : cPOWDER[i % cPOWDER.length],
+              f.density * (this.reduced ? .85 : .57), 0, a + s * .27, h);
+          }
+          break;
+        }
         if (e.smokeBomb) {
           this.dust(p, s, k, 24, cSMOKE, 1.55, 1.05, .82, .85, 2.1);
           this.dust(p, s, k + 17, 14, cPOWDER, 2, .78, .6, .45, 1.7);
@@ -852,8 +870,8 @@ export class Particles {
     this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'vanguard' || b?.type === 'demolitionist') this.steams(r, b, tick); else if (b?.type === 'barrel') this.lit(b, r, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
-    if (this.gore) this.blood(r, tick, contacts); i = since(ix.loud, tick - 160);
-    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; if (e.type === 'split' || e.type === 'fracture') blowWay(r, ix, e, this.way); this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); if (e.type === 'splash' && e.power === SWIM.leave && e.id.startsWith('zombear')) this.runoff(r, e.id, e.tick, tick); }
+    if (this.gore) this.blood(r, tick, contacts); i = since(ix.loud, tick - LIFE * HZ);
+    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; if (!e.cloud && tick - e.tick > 160) continue; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; if (e.type === 'split' || e.type === 'fracture') blowWay(r, ix, e, this.way); this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); if (e.type === 'splash' && e.power === SWIM.leave && e.id.startsWith('zombear')) this.runoff(r, e.id, e.tick, tick); }
     // about to give way: grit runs out of the joint before it goes
     if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {
       const e = ix.loud[i], s = (tick + LEAD - e.tick) / HZ;

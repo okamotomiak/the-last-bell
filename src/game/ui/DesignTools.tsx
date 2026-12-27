@@ -445,7 +445,10 @@ function GearSettings({ p, update, braked }: { p: Piece; update: (gear: Gear) =>
     bear: 'Heavy swipe · 9 health. Pen it behind a gate. It attacks either side or flees if nobody is in reach.',
     alarm: 'Connect a trigger to ring the bell and raise its flag.',
     water: 'Tip or break to douse fires. A cord adds a tipping stand. Leave room in front.',
-    pitch: 'Tip or break to spill oil. A cord adds a tipping stand. Leave room in front.',
+    smokePot: 'Break it with a hard landing or a falling weight. Smoke blocks sight for both sides.',
+    brazier: 'A standing bowl holds the coals. Tip or drop it onto wood or oil to start a fire.',
+    powderKeg: 'Light the barrel to start a three-second fuse. Water can put it out.',
+    pitch: 'Tip to spill oil. A burning cask leaves a trail as it rolls.',
     bow: 'One shot per raid. A fire bolt can ignite wood or spilled oil where it lands.',
     cart: g.drop === undefined ? 'Moving cover. Iron armor trades speed for protection.'
       : (braked ? 'Brake on. The trigger cord releases the cart.'

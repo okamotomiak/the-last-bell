@@ -1,6 +1,6 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
 import { bodyShape, reserves } from './roster.ts';
-import { animal, buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, ring, type Gear, type GearState } from './fittings.ts';
+import { animal, buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, looseGear, ring, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
 import { add, dot, mul, pieceQ, rot, sub } from './math.ts';
@@ -579,7 +579,7 @@ export function railFrame(panel: Piece, pieces: Piece[]): Piece[] {
 }
 
 export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] | null {
-  if (!p.gear || p.inactive || p.gear.kind === 'contact' || ring(p.gear.kind) || liquid(p.gear.kind)) return null;
+  if (!p.gear || p.inactive || p.gear.kind === 'contact' || ring(p.gear.kind) || looseGear(p.gear.kind)) return null;
   const shape = obb(p), base = shape.c[1] - aabbHalf(shape)[1];
   if (p.gear.drop || p.gear.endHeight || (p.gear.sections && trestles(p).length)) {
     if (base < (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0) - .025) return [];
