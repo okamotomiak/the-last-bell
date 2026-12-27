@@ -11,7 +11,7 @@ export const BEAT = -11, LEANS = 2, MEET = BEAT + LEANS;
 /** Which tick of the poses below shows at a tick: they come to the one at MEET sooner, and stay in it until then. */
 export const acts = (t: number) => t < BEAT ? lerp(FROM, MEET, (t - FROM) / (BEAT - FROM)) : t < MEET ? MEET : t;
 /** How much of the shock is in both of them: they sink into their knees and their shoulders are driven in, and it lets go as the axe does, of the axeman a little later. */
-export const shock = (t: number, more = 0, beat = BEAT) => smoothstep(t, beat - .5, beat + 1) * (1 - smoothstep(t, beat + LEANS, beat + LEANS + 3 + more));
+export const shock = (t: number, more = 0, beat = BEAT, /** how much sooner it is all there */ soon = 0) => smoothstep(t, beat - .5 - soon, beat + 1 - soon) * (1 - smoothstep(t, beat + LEANS, beat + LEANS + 3 + more));
 /** How far below the hand of a longsword the other one holds it, half the width of its blade, and from where to where that cuts. */
 export const OTHER = -.14, EDGE = .042, CUTS = [.2, 1.02];
 export const THIGH = .41, SHIN = .333, UA = .27, FA = .255, /** ankle over the ground on a flat sole, and the ball of the foot from there */ ANKLE = .098, BALL = [-.085, .125], /** how far from the boots of the other one he puts his rear foot down after the cut */ ROOM = .5;
