@@ -113,7 +113,7 @@ export class VanguardRig extends Clips {
     const entry = linked ? 1 : seg(p, 0, .2);
     const stretch = w * entry * (1 - seg(p, .71, .97));
     if (stretch <= 0) return;
-    const fraction = spinPhase(arc.burst ? p * 1.25 : p, linked), round = Math.sin(fraction * Math.PI);
+    const fraction = arc.paired ? seg(p, arc.release / ticks, .9) : spinPhase(arc.burst ? p * 1.25 : p, linked), round = Math.sin(fraction * Math.PI);
     const tuck = move === 'tuck' ? round : 0, cork = move === 'roll' ? round : 0;
     const fold = tuck * (this.carrying ? .64 : 1);
     const lead = side * Math.sin(p * Math.PI);

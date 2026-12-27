@@ -73,6 +73,7 @@ export function hooks(r: Recording, id: string, tick: number, left: T.Vector3, r
   d.set(o.x - was[0], 0, o.z - was[2]).normalize().multiplyScalar(spread);
   left.set(o.x + d.z, o.y + (e.other ? .1 : lip ? -.035 : 0), o.z - d.x);
   right.set(o.x - d.z, o.y - (e.other ? .08 : lip ? .075 : 0), o.z + d.x);
+  if (e.secondHook) { left.fromArray(e.pos); right.fromArray(e.secondHook); }
   if (e.castTicks) retract = Math.max(retract, 1 - seg(tick - e.tick, 0, e.castTicks));
   if (retract && pose(r, own, tick, frameAt(r, tick), now)) {
     left.lerp(a.fromArray(now), retract);

@@ -77,6 +77,7 @@
   .cmds, .told { position: absolute; right: var(--edge-r); bottom: var(--edge-b); z-index: 5; display: grid; grid-template-columns: repeat(2, 84px); gap: 6px; justify-content: end; }
   .cmds .cmd, .told .cmd { width: auto; height: 52px; min-height: 0; padding: 2px; font-size: .8rem; line-height: 1.05; > small { display: none; } .unit-icon { width: 20px; height: 20px; } }
   .told { padding: 6px; header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-left: 6px; } header .btn { width: 44px; height: 44px; } }
+  .told .steam-gauge { grid-column: 1 / -1; gap: 4px; padding-inline: 3px; font-size: .86rem; svg { display: none; } }
   .form-sheet { position: absolute; right: calc(var(--edge-r) + 196px); bottom: calc(var(--edge-b) + 66px); z-index: 5; max-width: calc(100vw - 230px); padding: 8px; .forms { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; } .forms .btn { min-height: 44px; min-width: 44px; } }
   .orders .aim, .orders .gates { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); max-width: 62vw; z-index: 5; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: center; }
   .stage:has(> .inspect) :is(.cmds, .told) { visibility: hidden; }

@@ -77,6 +77,7 @@ export type EvType =
 export interface SimEvent {
   /** A traveller firing again in the air has no separate aiming pose. */
   castTicks?: number;
+  secondHook?: V3;
   steam?: import('./steam.ts').SteamUse;
   /** Who, and their orders from the present one on. */
   queue?: { ids: string[]; legs: import('./line.ts').Leg[] };
