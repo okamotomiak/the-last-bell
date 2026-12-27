@@ -2,7 +2,7 @@
 // Each is a short list of steps kept in mem, so a moment later anyone can see what stage they were at. A brain here returns true while
 // it has them busy, and false to let the ordinary raider or guard carry on. See "Reinforcements" in DESIGN.md.
 import type { V3 } from './model.ts';
-import { label, SPEC } from './model.ts';
+import { isBow, label, SPEC } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { ballistic, clamp, qinv, qo, rot, v, wrap, yawQ } from './math.ts';
 import { isPiece, isRoof, type Body, type Simulation } from './sim.ts';
@@ -132,18 +132,21 @@ const lineOf = (us: Units, u: Person) => us.lines.get(u.mem.line as string);
 /** Everybody else hanging on the same rope. */
 const climbers = (us: Units, u: Person) => us.list.filter(o => o !== u && !o.b.gone && o.mem.ride && o.mem.step === 'rope' && o.mem.line === u.mem.line);
 /** How many share one rope at a time, how near it must hang, how much room they leave each other on it, and how long one hangs below a crowded edge. */
-const SHARE = 4, BESIDE = 8, ROOM = 1.6, HANG = 240;
+const SHARE = 3, BESIDE = 8, ROOM = 1.6, HANG = 240, /** no two ropes hang closer together than this */ APART = 2.4;
+/** Those on their way to a rope, throwing one or climbing it. */
+const roping = (us: Units, u: Person) => us.list.filter(o => o !== u && o.type === 'stealthGrappler' && o.side === u.side && able(o) && (o.mem.step === 'sneak' || o.mem.step === 'cast' || o.mem.step === 'rope'));
+const within = (o: Person, h: V3, r: number) => Math.hypot(+o.mem.hx! - h[0], +o.mem.hz! - h[2]) < r;
 const toBell = (us: Units, x: number, z: number) => Math.hypot(x - us.sim.s.bell[0], z - us.sim.s.bell[2]);
 /** A rope that already hangs close by. Climbing it saves the hook for the next wall. */
-function hanging(us: Units, u: Person): Line | null {
-  const n = us.sim.nav, m = u.mem; let best: Line | null = null, least = m.hookSpent ? 20 : BESIDE;
+function hanging(us: Units, u: Person, full = false): Line | null {
+  const n = us.sim.nav, m = u.mem, mates = roping(us, u); let best: Line | null = null, least = full ? 60 : m.hookSpent ? 40 : BESIDE;
   for (const l of us.lines.values()) {
     if (l.gone || us.find(l.by)?.side === 'home' || Math.abs(l.foot[1] - us.feet(u)) > .65) continue;
     if (m.past && toBell(us, l.hook[0], l.hook[2]) > toBell(us, u.x, u.z)) continue;
-    const c = n.node(l.foot[0], l.foot[2], l.foot[1]), d = Math.hypot(l.foot[0] - u.x, l.foot[2] - u.z);
+    const c = n.node(l.foot[0], l.foot[2], l.foot[1]), users = mates.filter(o => within(o, l.hook, APART)).length, d = Math.hypot(l.foot[0] - u.x, l.foot[2] - u.z) + (full || m.hookSpent ? users * 4 : 0);
     if (d >= least || c < 0 || us.war.comp[c] !== us.war.at(u)) continue;
     if (us.list.some(o => o.side !== u.side && able(o) && Math.hypot(o.x - l.hook[0], us.feet(o) - l.hook[1], o.z - l.hook[2]) < SPOT + .2)) continue;
-    if (!m.hookSpent && us.list.filter(o => o !== u && able(o) && o.mem.line === l.by && (o.mem.step === 'sneak' || o.mem.step === 'rope')).length >= SHARE) continue;
+    if (!full && !m.hookSpent && users >= SHARE) continue;
     best = l; least = d;
   }
   return best;
@@ -155,6 +158,15 @@ function take(u: Person, l: Line) {
 function board(us: Units, u: Person, l: Line) {
   const m = u.mem; us.go(u, null); m.on = l.on; m.sawn = 0; m.dir = 0; m.hung = 0; m.aside = 0; m.back = 0;
   u.yaw = Math.atan2(l.hook[0] - u.x, l.hook[2] - u.z); lift(u); m.job = 'own'; step(us, u, 'rope'); m.top = l.hook[1] + u.hh + u.r + .03;
+}
+/** Smoke against the archers: on the ground around those who wait, or up on the wall just before she climbs in over it. One cloud does for everybody there. */
+function cover(us: Units, u: Person) {
+  const S = us.sim, t = S.tick, m = u.mem, up = m.step === 'rope'; if (m.smokeEnd || m.dir === -1 || (t + u.i) % 10) return;
+  const left = +m.top! - u.y; if (up && (left > 2.6 || left < .4)) return;
+  const at: V3 = up ? [+m.hx!, +m.hy! + .1, +m.hz!] : [u.x, us.feet(u) + .45, u.z];
+  if (S.shots.clouds.some(c => t - c.start < 5 * HZ && Math.hypot(c.origin[0] - at[0], c.origin[1] - at[1], c.origin[2] - at[2]) < 3)) return;
+  if (!us.list.some(o => o.side !== u.side && able(o) && isBow(o.type) && far(o, u) < 20 && S.shots.visible(us.eye(o), us.eye(u)))) return;
+  m.smokeEnd = t + 2 * HZ; m.inSmoke = 1; [m.smokeX, m.smokeY, m.smokeZ] = [u.x, u.y, u.z]; releaseSmoke(S, u.id, at, true);
 }
 /** Up on the wall she makes room for whoever comes up the same rope. */
 function aside(us: Units, u: Person): boolean {
@@ -223,7 +235,7 @@ function hold(us: Units, u: Person, flank: V3 | null, inner = false): { hook: V3
       marks.push(...rims.sort((a, b) => Math.hypot(a[0] - u.x, a[2] - u.z) - Math.hypot(b[0] - u.x, b[2] - u.z)).slice(0, 24));
     }
   }
-  const all: { hook: V3; foot: V3; s: number }[] = [];
+  const all: { hook: V3; foot: V3; s: number }[] = [], mates = flank ? [] : roping(us, u);
   for (const m of marks) if (onward(m)) for (let k = 0; k < 16; k++) {
     const dx = Math.sin(k * Math.PI / 8), dz = Math.cos(k * Math.PI / 8); let edge = -1;
     for (let d = .15; d < 4; d += .15) { const h = under(us, m[0] + dx * d, m[1] + .6, m[2] + dz * d, 1.1); if (!h || Math.abs(h.y - m[1]) > .45) { edge = h && h.y > m[1] + .45 ? -1 : d - .15; break; } }
@@ -242,6 +254,7 @@ function hold(us: Units, u: Person, flank: V3 | null, inner = false): { hook: V3
       if (us.list.some(o => o !== u && able(o) && (Math.hypot(o.x - hook[0], o.z - hook[2]) < 1.8 ||
         (o.mem.step === 'sneak' || o.mem.step === 'cast' || o.mem.step === 'rope') && Math.hypot(Number(o.mem.hx) - hook[0], Number(o.mem.hz) - hook[2]) < 1.4))) continue;
     }
+    if (mates.length && mates.filter(o => within(o, hook, APART)).length >= SHARE) continue; // enough of them there: farther along the wall
     if (anchor(us, hook, !!flank) === null || !S.shots.sees([foot[0], n.height[c] + 1.2, foot[2]], [foot[0], m[1] + .2, foot[2]])) continue;
     foot[1] = n.height[c];
     all.push({ hook, foot, s: Math.hypot(foot[0] - u.x, foot[2] - u.z) + edge * .6 });
@@ -295,12 +308,14 @@ export function grapple(us: Units, u: Person): boolean {
   if (away && s !== 'rope') { if (s === 'edge' || s === 'inside') { m.step = null; m.retry = t + 9e5; } m.sly = 0; return false; }
   const near = us.list.some(o => o.side !== u.side && able(o) && far(o, u) < SPOT && Math.abs(o.y - u.y) < 1.4);
   if (s === 'cast') {
+    cover(us, u);
     busy(u); us.root(u); const k = deed(us, u, DOES.cast, TAKES.cast), hook: V3 = [+m.hx!, +m.hy!, +m.hz!]; u.face = hook; if (k === 1) shown(us, u);
     if (k === Math.round(TAKES.cast * HIT)) { m.hookSpent = 1; fly(us, u, 'hook', hook); S.emit('climb', u.id, `${label(u.id)} threw a hook up to the wall`, us.at(u)); }
     if (k >= TAKES.cast + 12) { const on = anchor(us, hook, !!m.flanking); if (on === null) { m.step = null; m.retry = t + 200; return true; } const l: Line = { by: u.id, on, hook, foot: [+m.fx!, +m.fy!, +m.fz!], flanking: Number(m.flanking) }; us.lines.set(u.id, l); m.line = u.id; board(us, u, l); }
     us.note(u, 'ladder', 'Throwing a hook'); return true;
   }
   if (s === 'rope') {
+    cover(us, u);
     const hook: V3 = [+m.hx!, +m.hy!, +m.hz!], down = m.dir === -1, ground = +m.fy! + u.hh + u.r + .03, v0 = CLIMB * u.limp / HZ, out = Math.atan2(hook[0] - +m.fx!, hook[2] - +m.fz!); u.yaw = out;
     if (down && u.y - ground < FLIP && u.y - ground > 1.1) { // room behind her to come down in?
       for (const d of [1.35, 1]) { const x = hook[0] - Math.sin(out) * d, z = hook[2] - Math.cos(out) * d, c = S.nav.cell(x, z); if (c < 0 || S.nav.blocked[u.size][c] || Math.abs(S.nav.height[c] - (ground - u.hh - u.r)) > .3 || !S.shots.sees([x, ground, z], [x, u.y + .6, z])) continue; [m.ax, m.ay, m.az] = [u.x, u.y, u.z]; m.bx = x; m.bz = z; m.fall = u.y - ground; step(us, u, 'flip'); return true; }
@@ -341,15 +356,17 @@ export function grapple(us: Units, u: Person): boolean {
     if (open && !u.path.length && u.plannedAt < 0) return false;
     m.retry = t + 90;
     const flank = open ? choke(us, u) : null;
-    const l = hanging(us, u), needs = !open || !!flank, h = m.hookSpent || l && needs ? null : hold(us, u, flank, !!m.past);
+    const l = hanging(us, u), needs = !open || !!flank, h = m.hookSpent || l && needs ? null : hold(us, u, flank, !!m.past), busyOne = l || h || !needs ? null : hanging(us, u, true);
     if (l && (needs || h)) take(u, l);
-    else if (h) aim(u, h, !!flank);
+    else if (h) aim(us, u, h, !!flank);
+    else if (busyOne) take(u, busyOne); // no room anywhere else: she waits her turn
     else return knives(us, u, true);
     m.inside = 0; m.look = 0; step(us, u, 'sneak');
   }
   if (!m.line && (!((t + u.i) % 20) || Math.hypot(u.x - +m.fx!, u.z - +m.fz!) < .4)) { const l = hanging(us, u); if (l) take(u, l); }
   const line = m.line ? lineOf(us, u) : undefined; if (m.line && (!line || line.gone)) { m.step = null; m.line = null; m.retry = t + 30; return false; }
   busy(u); m.sly = +(danger && !seen); const gap = Math.hypot(u.x - +m.fx!, u.z - +m.fz!), ahead = line ? us.list.filter(o => o !== u && able(o) && o.mem.step === 'sneak' && o.mem.line === m.line && Math.hypot(o.x - +m.fx!, o.z - +m.fz!) < gap).length : 0;
+  if (gap < 3) cover(us, u);
   if (ahead && gap < 1 + ahead * .7) { us.go(u, null); us.root(u); u.face = line!.hook; u.pose = m.sly ? DOES.crawl : 0; us.note(u, 'wait', 'Waiting for a turn on the rope'); if (t - Number(m.from) > 2400) { m.step = null; m.line = null; m.retry = t + 300; } return true; }
   us.go(u, { x: +m.fx!, y: +m.fy!, z: +m.fz!, r: ahead ? .8 + ahead * .7 : .2, why: 'Creeping to the wall' }, {}); u.face = null;
   us.note(u, 'seek', line ? `Going to ${line.by === u.id ? 'the' : label(line.by) + "'s"} rope` : m.flanking ? 'Flanking the crowd by rope' : m.sly ? 'Creeping up unseen' : 'Making for the wall'); if (m.sly) { u.pose = DOES.crawl; u.slow = Math.min(u.slow, .55); }
@@ -358,16 +375,19 @@ export function grapple(us: Units, u: Person): boolean {
       if (climbers(us, u).some(o => o.mem.dir === -1 || o.y - u.y < ROOM)) { us.root(u); u.face = line.hook; us.note(u, 'wait', 'Waiting for a turn on the rope'); return true; }
       board(us, u, line); S.emit('climb', u.id, `${label(u.id)} is climbing ${line.by === u.id ? 'back up the' : label(line.by) + "'s"} rope`, us.at(u), { line: line.by }); return true;
     }
-    if (us.list.some(o => o !== u && able(o) && o.side === u.side && o.mem.step === 'cast' && Math.hypot(+o.mem.hx! - +m.hx!, +o.mem.hz! - +m.hz!) < BESIDE)) { us.root(u); us.note(u, 'wait', 'Waiting for the rope'); return true; }
+    if (us.list.some(o => o !== u && able(o) && o.side === u.side && o.mem.step === 'cast' && within(o, [+m.hx!, 0, +m.hz!], APART))) { us.root(u); us.note(u, 'wait', 'Waiting for the rope'); return true; }
     step(us, u, 'cast'); }
   else if (t - Number(m.from) > 2400 || (u.plannedAt > 0 && !u.ok && t - Number(m.from) > 200)) { m.step = null; m.line = null; m.retry = t + 300; m.sly = 0; return false; }
   return true;
 }
-function aim(u: Person, h: { hook: V3; foot: V3 }, flank: boolean) { const m = u.mem; m.line = null; m.flanking = +flank; m.deep = undefined; [m.hx, m.hy, m.hz] = h.hook; [m.fx, m.fy, m.fz] = h.foot; }
+function aim(us: Units, u: Person, h: { hook: V3; foot: V3 }, flank: boolean) {
+  const m = u.mem, o = flank ? undefined : roping(us, u).find(o => within(o, h.hook, APART) && Math.abs(+o.mem.fy! - h.foot[1]) < .3); // the same spot as whoever is on the way there, so that one rope will do
+  if (o) h = { hook: [+o.mem.hx!, +o.mem.hy!, +o.mem.hz!], foot: [+o.mem.fx!, +o.mem.fy!, +o.mem.fz!] };
+  m.line = null; m.flanking = +flank; m.deep = undefined; [m.hx, m.hy, m.hz] = h.hook; [m.fx, m.fy, m.fz] = h.foot; }
 /** Past the first wall and stuck there: a rope that hangs on the next one, or the hook she has saved for it. */
 function nextWall(us: Units, u: Person): boolean {
   const m = u.mem, was = m.past; m.past = 1; const l = hanging(us, u), h = l || m.hookSpent ? null : hold(us, u, null, true);
-  if (l) take(u, l); else if (h) aim(u, h, false); else { m.past = was; return false; }
+  if (l) take(u, l); else if (h) aim(us, u, h, false); else { m.past = was; return false; }
   m.inside = 0; m.look = 0; u.seat = null; step(us, u, 'sneak'); return true;
 }
 /** Break contact only along a clear stretch of the same floor. A narrow

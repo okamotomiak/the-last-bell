@@ -15,14 +15,14 @@ const crowd = (g: Stage, n: number, x: number, z: number) => Array.from({ length
 /** The least room between two who hang on the same rope. */
 const room = (all: Person[]) => { const up = all.filter(u => u.mem.step === 'rope' && u.mem.ride); let least = 9; for (const a of up) for (const b of up) if (a !== b && a.mem.line === b.mem.line && a.y < Number(a.mem.top) - .1 && b.y < Number(b.mem.top) - .1) least = Math.min(least, Math.abs(a.y - b.y)); return least; };
 
-test('four grapplers go up a castle wall on one hook, with room between them, and each gets over', () => {
+test('three grapplers go up a castle wall on one hook, with room between them, and each gets over', () => {
   const fort = FORTS.frost, g = stage(structuredClone(fort.starter), [], { ...fort, groups: [], impacts: [], engines: [] });
   try {
-    const all = crowd(g, 4, 8, 6), over = new Set<string>(); let least = 9, together = 0;
-    g.step(3000, () => { least = Math.min(least, room(all)); together = Math.max(together, all.filter(u => u.mem.step === 'rope').length); for (const u of all) if (u.mem.step === 'top') over.add(u.id); return over.size === 4; });
-    assert.equal(over.size, 4, g.told()); assert.equal(hooks(g), 1, 'one hook'); assert.equal(all.filter(u => u.mem.hookSpent).length, 1);
+    const all = crowd(g, 3, 8, 6), over = new Set<string>(); let least = 9, together = 0;
+    g.step(3000, () => { least = Math.min(least, room(all)); together = Math.max(together, all.filter(u => u.mem.step === 'rope').length); for (const u of all) if (u.mem.step === 'top') over.add(u.id); return over.size === 3; });
+    assert.equal(over.size, 3, g.told()); assert.equal(hooks(g), 1, 'one hook'); assert.equal(all.filter(u => u.mem.hookSpent).length, 1);
     assert.ok(least > 1.4, `${least.toFixed(2)} m between them`); assert.ok(together >= 2, 'they do not wait for the rope to be empty'); assert.ok(all.every(u => u.hp === u.maxHp), g.told());
-    assert.equal(g.log.filter(e => e.type === 'climb' && e.line).length, 3);
+    assert.equal(g.log.filter(e => e.type === 'climb' && e.line).length, 2);
   } finally { g.free(); }
 });
 test('a cut rope drops everybody on it', () => {
@@ -43,9 +43,10 @@ test('with a second wall behind the first, the hook she saved goes up there', ()
     assert.ok(g.step(6000, second), g.told()); assert.equal(hooks(g), 2); assert.ok(all.every(u => u.mem.hookSpent), 'one hook for each wall'); assert.ok(g.step(3600, () => all.some(u => g.us.war.reach(u) && u.z < -3)), g.told());
   } finally { g.free(); }
 });
-test('five on one spot want a second rope', () => {
+test('more than three spread out along the wall', () => {
   const fort = FORTS.frost, g = stage(structuredClone(fort.starter), [], { ...fort, groups: [], impacts: [], engines: [] }); try {
-    const all = crowd(g, 6, 8, 6); g.step(900); assert.equal(hooks(g), 2, g.told()); assert.ok(all.length === 6);
+    const all = crowd(g, 6, 8, 6); g.step(1200, () => { for (const l of g.us.lines.values()) assert.ok(all.filter(u => u.mem.line === l.by && (u.mem.step === 'sneak' || u.mem.step === 'rope')).length <= 3); return false; });
+    const at = [...g.us.lines.values()].map(l => l.hook); assert.ok(at.length >= 2, g.told()); for (const a of at) for (const b of at) if (a !== b) assert.ok(Math.hypot(a[0] - b[0], a[2] - b[2]) > 1.6, g.told());
   } finally { g.free(); }
 });
 test('in a recording she hangs by the hook whose rope she took', async () => {
@@ -58,4 +59,9 @@ test('across a whole yard of stone the wall behind her does not hide the one ahe
   const bp = D('timber', [...at(2.4), ...at(-2.2)], 'mortar') as Blueprint; bp.pieces.forEach((p, i) => { if (i >= 184) p.y = bp.pieces[i - 184].y; }); const g = stage(bp, [], o); try {
     const all = crowd(g, 3, -3, 6); assert.ok(g.step(2400, () => all.every(u => u.z < -2.8)), g.told()); assert.equal(hooks(g), 2); assert.equal(g.us.lines.size, 2);
   } finally { g.free(); }
+});
+test('with a bowman on the wall they climb in under smoke, and with only a guard there they keep it', () => {
+  const smoke = (kind: 'archer' | 'guard') => { const fort = FORTS.frost, g = stage(structuredClone(fort.starter), [[kind, 10, -1.4, 4.2]], { ...fort, groups: [], impacts: [], engines: [] });
+    try { const all = crowd(g, 3, 8, 6); g.step(1500, () => all.some(u => u.mem.step === 'top')); return g.log.filter(e => e.smokeBomb).length; } finally { g.free(); } };
+  assert.equal(smoke('archer'), 1); assert.equal(smoke('guard'), 0);
 });
