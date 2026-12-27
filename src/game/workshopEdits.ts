@@ -18,7 +18,7 @@ import {
   placementError,
   sizeOf,
   tilted,
-  wireError,
+  wireError, wirePoints,
   type Blueprint,
   type Fastening,
   type Piece,
@@ -30,8 +30,9 @@ import { add, anglesOf, axisQ, dot, len, mul, qinv, qmul, rot, sub } from '../si
 import { hingeSeat } from '../sim/hinge.ts';
 import { startHeight, firstRun } from '../sim/rail.ts';
 import { canSpike } from '../sim/spikes.ts';
-import { room, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
-import { knots, lengthOf, wireShift, type Knot } from './ropeEditor.ts';
+import { bench, room, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
+import { buildArea, outsideError, yardFit, type Yard } from './designYard.ts';
+import { knots, lengthOf, tidyJoins, wireShift, type Knot } from './ropeEditor.ts';
 
 type Axis = 0 | 1 | 2;
 const axes = [0, 1, 2] as const;
@@ -630,10 +631,12 @@ export type Reflection = { copy: Piece[]; links: Fastening[]; outside: number; i
 const mirrorRim = (r: Piece['rim']) => r && { rim: [r[1], r[0], r[2], r[3]] as Piece['rim'] };
 // The left and right faces trade places too.
 const mirrorSpikes = (s?: number) => s && { spikes: (s & ~3) | ((s & 1) << 1) | ((s >> 1) & 1) };
-export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection {
-  const src = bp.pieces.filter((p) => ids.includes(p.id)),
+// Both Mirror and Paste must give every copied endpoint a new identity. Keep
+// anchors and complete connections only, including intermediate pulleys.
+function cloneParts(source: Blueprint, ids: string[], destination: Blueprint, plane?: number) {
+  const src = source.pieces.filter((p) => ids.includes(p.id)),
     map = new Map<string, string>(),
-    used = new Set(bp.pieces.map((p) => p.id));
+    used = new Set(destination.pieces.map((p) => p.id));
   const copy = src.map((p) => {
     let n = 1;
     const label = p.kind;
@@ -641,13 +644,15 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
     const id = label + '-' + n;
     map.set(p.id, id);
     used.add(id);
+    if (plane === undefined) return { ...structuredClone(p), id };
     return { ...p, id, x: round(2 * plane - p.x), yaw: -p.yaw, ...(p.roll && { roll: -p.roll }), ...mirrorRim(p.rim), ...mirrorSpikes(p.spikes) };
   });
   const links: Fastening[] = [];
   const joints = new Map<string, string>();
   let outside = 0;
-  const taken = new Set(bp.fastenings.map((f) => f.id));
-  for (const f of bp.fastenings) {
+  const taken = new Set(destination.fastenings.map((f) => f.id));
+  const prefix = plane === undefined ? 'paste-' : 'mirror-';
+  for (const f of source.fastenings) {
     const members = fasteningMembers(f);
     if (!members.some((id) => map.has(id))) continue;
     if (!members.every((id) => map.has(id))) {
@@ -656,21 +661,23 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
     }
     const t = structuredClone(f);
     let n = 1;
-    while (taken.has('mirror-' + n)) n++;
-    t.id = 'mirror-' + n;
+    while (taken.has(prefix + n)) n++;
+    t.id = prefix + n;
     taken.add(t.id);
     joints.set(f.id, t.id);
     t.a = map.get(f.a)!;
     t.b = map.get(f.b) ?? ground;
     if (t.cable) {
-      t.cable.a[0] *= -1;
-      t.cable.b[0] *= -1;
+      if (plane !== undefined) {
+        t.cable.a[0] *= -1;
+        t.cable.b[0] *= -1;
+      }
       for (const wheel of wheels(t.cable)) {
         wheel.id = map.get(wheel.id)!;
-        wheel.point[0] *= -1;
+        if (plane !== undefined) wheel.point[0] *= -1;
       }
     }
-    if (t.rig) {
+    if (t.rig && plane !== undefined) {
       t.rig.dx *= -1;
       if (t.rig.wire) {
         t.rig.wire[0] *= -1;
@@ -682,11 +689,18 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
   for (const p of copy)
     if (p.gear) {
       const old = p.gear;
-      p.gear = remapGear(old, map, joints, ([x, y, z]) => [-x, y, z], true);
+      p.gear = plane === undefined
+        ? remapGear(old, map, joints, (via) => via)
+        : remapGear(old, map, joints, ([x, y, z]) => [-x, y, z], true);
       outside += (old.cords?.length ?? 0) - (p.gear.cords?.length ?? 0);
     }
-  for (const p of bp.pieces)
+  for (const p of source.pieces)
     if (!map.has(p.id)) for (const c of p.gear?.cords ?? []) if ((c.line ? joints : map).has(c.to)) outside++;
+  return { copy, links, outside };
+}
+
+export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection {
+  const { copy, links, outside } = cloneParts(bp, ids, bp, plane);
   const all = [...bp.pieces, ...copy];
   const issue =
     all.length > workLimit
@@ -704,6 +718,66 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
           )
           .find(Boolean);
   return { copy, links, outside, issue: issue ?? undefined };
+}
+
+// Like the undo stack, the clipboard holds a snapshot of an immutable draft.
+// Resolve IDs at paste time so repeated pastes never share parts or triggers.
+export type PartClipboard = { source: Blueprint; ids: string[] };
+export function pasteParts(bp: Blueprint, clip: PartClipboard, side = false, yard?: Yard) {
+  const { copy, links, outside } = cloneParts(clip.source, clip.ids, bp);
+  const group = tidyJoins({ ...bp, pieces: copy, fastenings: links });
+  if (!group.pieces.length) return 'Select the parts at both ends of the rope too.';
+  if (group.pieces.length + bp.pieces.length > workLimit) return 'The bench holds ' + workLimit + ' pieces.';
+  const ties = group.fastenings;
+  const area = buildArea(yard);
+  // Prefer a visible gap on the horizontal axis in the current view. Search
+  // both ways, then try the other axis. Keep height and local offsets intact.
+  function offsets(axis: 0 | 2) {
+    const limits = group.pieces.flatMap((p) => {
+      const c = centre(p)[axis], r = half(p)[axis];
+      return [c - r, c + r];
+    });
+    for (const f of ties) {
+      if (!f.rig?.wire) continue;
+      const anchor = group.pieces.find((p) => p.id === f.a)!;
+      limits.push(...wirePoints(anchor, room, f.rig).map((pt) => pt[axis]));
+    }
+    const lo = Math.min(...limits), hi = Math.max(...limits);
+    const min = (axis ? area.z0 : area.x0) - lo, max = (axis ? area.z1 : area.x1) - hi;
+    const step = Math.ceil((hi - lo + .25) * 4) / 4;
+    const values = new Set<number>();
+    for (let d = step; d <= Math.max(max, -min); d += step) {
+      if (d <= max) values.add(d);
+      if (-d >= min) values.add(-d);
+    }
+    // A different-sized obstruction or the yard boundary can leave room
+    // between regular repeats. Try just beyond the edges of existing parts.
+    for (const p of bp.pieces) {
+      const c = centre(p)[axis], r = half(p)[axis];
+      for (const d of [c + r - lo, c - r - hi])
+        if (d >= min && d <= max && Math.abs(d) >= hi - lo - .001) values.add(round(d));
+    }
+    return [...values].map((d): V3 => axis ? [0, 0, d] : [d, 0, 0]);
+  }
+  const moves = [...offsets(side ? 2 : 0), ...offsets(side ? 0 : 2)];
+  // The original spot may be vacant after deletion or opening another plan.
+  moves.push([0, 0, 0]);
+  // Use the same geometry checks as a yard test, independent of the player's
+  // budget. An already blocked draft can still be edited to make it fit.
+  const scene = yard && { ...yard.sc, allowed: bench.allowed, budget: null, stoneSupply: Infinity };
+  const conflict = (draft: Blueprint) => yard && scene && yardFit(draft, yard.bp, scene, yard.centre).error;
+  const checkYard = yard && (!bp.pieces.length || !conflict(bp));
+  for (const delta of moves) {
+    const pieces = group.pieces.map((p) => shifted(p, delta));
+    if (outsideError(bp, { ...bp, pieces, fastenings: ties }, yard)) continue;
+    const all = [...bp.pieces, ...pieces];
+    if (pieces.some((p) => placementError(p, all, room))) continue;
+    if (ties.some((f) => f.rig && wireError(pieces.find((p) => p.id === f.a)!, room, f.rig))) continue;
+    const next = { ...bp, pieces: all, fastenings: [...bp.fastenings, ...ties] };
+    if (checkYard && conflict(next)) continue;
+    return { bp: next, ids: pieces.map((p) => p.id), outside, delta };
+  }
+  return 'No room to paste here. Move parts to clear space on the grid.';
 }
 
 export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint | string {

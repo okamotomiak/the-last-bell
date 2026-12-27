@@ -55,3 +55,27 @@ test('the build bar has woodcuts for every piece, building and tool', async () =
   }
   assert.equal(buildPicture('archer'), '/ui/units/archer.webp');
 });
+
+test('the designer has distinct woodcuts for its stock and tools, including round and sawn timber', async () => {
+  const { parts } = await import('../src/game/designer.ts');
+  const { buildPicture, workshopWoodcut } = await import('../src/game/portraits.ts');
+  const { existsSync } = await import('node:fs');
+  const tools = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire', 'signal', 'spikes', 'snap', 'pan', 'grip-move', 'turn', 'grip-size'];
+  const paths = [...parts, ...tools].map(t => buildPicture(workshopWoodcut(t)));
+  assert.equal(new Set(paths).size, paths.length);
+  for (const path of paths) assert.ok(existsSync(new URL('../public' + path, import.meta.url)), path);
+  assert.equal(workshopWoodcut('beam'), 'log');
+  assert.equal(workshopWoodcut('sawn'), 'beam');
+});
+
+test('all starter plans and lessons have artwork, including the different gate and dog plans', async () => {
+  const { starterPlans } = await import('../src/game/starterPlans.ts');
+  const { LESSONS } = await import('../src/game/trapLessons.ts');
+  const { buildPicture } = await import('../src/game/portraits.ts');
+  const { existsSync } = await import('node:fs');
+  const starters = starterPlans().map(s => s.woodcut ?? s.icon);
+  assert.equal(new Set(starters).size, starters.length);
+  for (const id of [...starters, ...Object.values(LESSONS).map(([, icon]) => icon)]) {
+    assert.ok(existsSync(new URL('../public' + buildPicture(id), import.meta.url)), id);
+  }
+});
