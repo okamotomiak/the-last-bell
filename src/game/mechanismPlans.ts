@@ -84,6 +84,12 @@ class Build {
     const a = (tilt * Math.PI) / 180;
     return this.add('plank', x + (long / 2) * Math.cos(a), +((long / 2) * Math.sin(a) + 0.07 * Math.cos(a)).toFixed(6), z, { roll: tilt, cut: [long, 0.14, 1.9] });
   }
+  /** Two posts and a beam with something hung from it on one rope. Returns the rope. */
+  gallows(load: Piece, half = 1.7): Fastening {
+    const posts = [-half, half].map((s) => this.post(load.x + s, load.z, 3.8)), beam = this.add('beam', load.x, 4, load.z, { sawn: true, cut: [2 * half + 0.4, 0.4, 0.4] });
+    for (const p of posts) this.join(p, beam);
+    return this.line(beam, load, [0, -0.2, 0], [0, +(sizeOf(load)[1] / 2).toFixed(6), 0]);
+  }
   /** Two oil casks, and a burning bolt from the side to light what they spill. */
   fire(): void {
     const casks = [-1, 1].map((s) => this.gear('pitch', s * 1.5, -0.2, {}, { yaw: -90 * s })), bow = this.gear('bow', -5.3, 0.6, { fireBolt: true, lowAim: true }, { yaw: 90 });
@@ -127,6 +133,24 @@ const make: Record<string, () => Example> = {
     const b = new Build();
     b.fire();
     return { plan: b.plan('Oil and flame'), hint: 'The first line spills the oil. The second sends a burning bolt into it.', opponent: 'squad' };
+  },
+  smokePot: () => {
+    const b = new Build(), rope = b.gallows(b.add('stone', 2.6, 2.6, 0), 0.8);
+    b.gear('smokePot', 2.6, 0);
+    b.trigger('trip', 0, 1.6, [rope]);
+    return { plan: b.plan('Smoke screen'), hint: 'The line drops a stone on the pot. The smoke hides the path from archers on both sides.', opponent: 'squad' };
+  },
+  brazier: () => {
+    const b = new Build(), cask = b.gear('pitch', 0.8, -1);
+    // Off to the side, where no raider's head is in the way of the coals.
+    b.trigger('trip', 0, 1.4, [cask, b.gallows(b.gear('brazier', 1.4, 0.45, {}, { y: 2.9 }), 2.6)]);
+    return { plan: b.plan('Falling fire'), hint: 'One line tips the oil and drops the brazier. The coals land in it a moment later.', opponent: 'squad' };
+  },
+  powderKeg: () => {
+    const b = new Build(), bow = b.gear('bow', -3.4, -0.5, { fireBolt: true, lowAim: true }, { yaw: 90 });
+    b.gear('powderKeg', 1.1, -0.5);
+    b.trigger('trip', 0, 3.6, [bow]);
+    return { plan: b.plan('Powder ambush'), hint: 'The burning bolt lights the barrel. Three seconds later it blows up beside whoever has come that far.', opponent: 'squad' };
   },
   alarm: () => {
     const b = new Build(), bell = b.gear('alarm', 3, 1.5), bows = [b.gear('bow', 0, -6), b.gear('bow', -3.4, 1.9, {}, { yaw: 90 })];

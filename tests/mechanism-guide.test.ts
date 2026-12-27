@@ -124,6 +124,16 @@ test('pitch: the oil is on the ground before the flame, and it burns people', ()
   assert.ok(at(/spilled oil/) < at(/alight/) && at(/alight/) < Infinity);
   assert.ok(events.some((e) => /burnt/.test(e.observed)));
 });
+test('smoke pot, brazier and powder barrel: the stone breaks the pot, the coals land after the oil, and the blast catches the squad', () => {
+  for (const x of [-0.4, 0, 0.4]) {
+    assert.equal(trial(EXAMPLES.smokePot.plan, 'squad', x).filter((e) => e.cloud).length, 1);
+    const oil = trial(EXAMPLES.brazier.plan, 'squad', x), at = (w: RegExp) => oil.find((e) => w.test(e.observed))?.tick ?? Infinity;
+    assert.ok(at(/spilled oil/) < at(/alight/) && at(/alight/) < Infinity);
+    const boom = trial(EXAMPLES.powderKeg.plan, 'squad', x), blast = boom.filter((e) => e.type === 'blast');
+    assert.equal(blast.length, 1);
+    assert.ok(boom.filter((e) => e.type === 'down' && e.tick >= blast[0].tick).length >= 4);
+  }
+});
 test('water: the lever saves the fence, and without it the whole fence burns', () => {
   const caught = (pull?: number) => trial(EXAMPLES.water.plan, 'squad', 0, { pull, ticks: 1080 }).filter((e) => e.type === 'ignite' && /^post/.test(e.id)).length;
   assert.equal(caught(), 6);
