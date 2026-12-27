@@ -96,6 +96,14 @@ const REACH = 1.3;
 export const STUMPS = new Map<string, { x: number; y: number; z: number; tick: number }>();
 /** Who falls otherwise than the battle has them, by slot: puts the body into a pose as it is drawn, middle and turn, so that its neck is where the neck is seen. */
 export const LAIDS = new WeakMap<Recording, Map<number, (tick: number, out: Float32Array) => void>>();
+/** Who lay by a footman as a knight took his arm off (headsman.ts), by slot, and since when: the battle lets whoever is pushed roll on over the grass for good, and there he is seen to stop. */
+export const LYING = new WeakMap<Recording, Map<number, number>>();
+const WAS = new Float32Array(POSE);
+/** The tick whose pose somebody has. He who is to stay comes to rest over a dozen ticks, unless what he lies on goes from under him. */
+export function lyingAt(r: Recording, slot: number, tick: number) {
+  const from = LYING.get(r)?.get(slot), t = tick - (from ?? Infinity); if (!(t > 0)) return tick; const at = from! + (t < 12 ? t - t * t / 24 : 6);
+  pose(r, slot, at, frameAt(r, at), WAS); const y = WAS[1]; return pose(r, slot, tick, frameAt(r, tick), WAS) && Math.abs(WAS[1] - y) > .5 ? tick : at;
+}
 /** What headsman.ts adds to be heard and seen where it happens: one weapon knocks another aside before a death, his knees and then his chest strike the ground after it. */
 export interface Knock { tick: number; pos: [number, number, number]; /** where the two weapons cross at each tick for as long as they lean on each other, or the edge of the blade four times a tick, two places on it at a time */ grinds?: [number, number, number][]; name: 'clash' | 'knees' | 'hips' | 'thud' | 'chest' | 'hand' | 'iron' | 'limb' | 'shield' | 'swing'; vol: number; rate: number }
 export const KNOCKS = new WeakMap<Recording, Knock[]>();

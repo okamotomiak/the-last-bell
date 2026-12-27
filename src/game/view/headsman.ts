@@ -5,7 +5,7 @@ import { MOAT } from '../../sim/model.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { frameAt, indexOf, pose, POSE, since, terrainAt, type Index, type Recording } from '../recording.ts';
 import { floorUnder } from './creatureLimbs.ts';
-import { BEATS, fateAt, knocks, LAIDS, masonry, tossed, type Fate } from './gore.ts';
+import { BEATS, fateAt, knocks, LAIDS, lyingAt, LYING, masonry, tossed, type Fate } from './gore.ts';
 import { HAFT } from './people.ts';
 import { acts, arm, armOf, axes, BALL, BEAT, bones, boot, CUTS, curve, EDGE, FA, FROM, ground, handOf, HOLD, jointsOf, LAST, LEANS, MEET, mixed, mixes, of, off, OTHER, pointing, Qs, ROOM, ROW, shock, SHIN, soft, stand, step, trunk, turned, turnOf, UA, upright, written, ANKLE, type Blow, type Boot, type Death, type Loose, type Man, type Pair, type Posed, type Walk } from './posing.ts';
 import { dropper, faller, HIPS_FIRST, SITS, WHIPS, JOINTS, SLAPS, type Dropping, type Falling } from './ragdoll.ts';
@@ -242,7 +242,7 @@ function shies(p: Posed, k: number, loose: boolean, death: Death): Posed {
   v.setFromMatrixPosition(p.weapon).applyMatrix4(inv).add(out).applyMatrix4(feet); p.weapon.setPosition(v); return p;
 }
 /** The head of one whom the blow drags down: it comes after his shoulders, strikes WHIPS ticks after them, knocks once and rolls to its side as the last of him gives way. */
-const nods = (q: T.Quaternion, t: number, k: number) => { const y = V().set(0, 1, 0).applyQuaternion(q), axis = V().crossVectors(y, UP), up = NODS(t)[0]; if (axis.lengthSq() > 1e-3) q.premultiply(Q().setFromAxisAngle(axis.normalize(), up * k)); q.premultiply(Q().setFromAxisAngle(y, .22 * smoothstep(t, 13, 21) * k)); }, NODS = curve([[-30, 0], [-14, 0], [-5, .22], [0, .42], [WHIPS, -.04], [WHIPS + 3, .2], [WHIPS + 6, 0], [WHIPS + 8, .02], [WHIPS + 10, 0], [60, 0]]);
+const nods = (q: T.Quaternion, t: number, k: number) => { const y = V().set(0, 1, 0).applyQuaternion(q), axis = V().crossVectors(y, UP), up = NODS(t)[0]; if (axis.lengthSq() > 1e-3) q.premultiply(Q().setFromAxisAngle(axis.normalize(), up * k)); q.premultiply(Q().setFromAxisAngle(y, .22 * smoothstep(t, 13, 21) * k)); }, NODS = curve([[-30, 0], [-14, 0], [-5, .22], [0, .42], [WHIPS, -.3], [WHIPS + 3, -.12], [WHIPS + 7, -.26], [WHIPS + 10, -.26], [60, -.26]]);
 /** The body as it goes down, one tick after the other from 1: the joints of the fall put back into rows. `floor`: how high the ground is, seen from his own. */
 function* lying(start: Posed, way: Falling, floor: (x: number, z: number) => number): Generator<Float32Array, never> {
   const inv = M().copy(start.feet).invert(), base = turnOf(start.feet), back = base.clone().invert(), q0 = (j: keyof typeof Qs) => Q().fromArray(start.row, Qs[j]);
@@ -313,8 +313,10 @@ function prepared(r: Recording, idx: Index, id: string, peek: Peek): Kill | null
   const way = (n: number) => waysOf([k, v][n], (death.beat ? [-16, -15, -14, -13, -12, -10, -9, -8, -7] /* it is all over so soon, and what comes later is as quick either way */ : [-16, -13, -10, -7, -4, -1]).map(t => [(n ? death.pose : knightPose)(t, pair), ...joins(t, !!n, !!n && death.held[1] === undefined, beat)])), kill: Kill = { f, at: T0, slots: [by, slot], pair, feet: death.pose(0, pair).feet, stood: [k, v], ways: [way(0), way(1)], first: death.held[1] === undefined ? turnOf(v.weapon).multiply(turnOf(death.pose(FROM, pair).weapon).invert()) : undefined }; all.set(f, kill); severs(r, kill);
   // Where the two weapons meet is taken from both as they are drawn then: on their way into it neither is quite where this has him.
   pair.walk = walks(r, by, T0, pair);
+  // Whoever lies there stays there.
+  if (death.blow.down) { let still = LYING.get(r); if (!still) LYING.set(r, still = new Map()); for (const o of r.bodies) if (o?.kind === 'unit' && !o.animal && (idx.down.get(o.id) ?? Infinity) < from - 24 && o.died > from && pose(r, o.slot, from, frameAt(r, from), pos) && 1 - 2 * (pos[3] ** 2 + pos[5] ** 2) < .75 && Math.hypot(pos[0] - b.x, pos[2] - b.z) < 2.6) still.set(o.slot, Math.min(from, still.get(o.slot) ?? from)); }
   // Where one lies already on the side the blow goes out to, he stops it over him.
-  if (death.blow.down) for (const o of r.bodies) { if (!o || o.slot === slot || (idx.down.get(o.id) ?? Infinity) > T0 || !pose(r, o.slot, T0, frameAt(r, T0), pos)) continue; const at = V().set(pos[0], pos[1], pos[2]).applyMatrix4(ground(pair.knight, Math.atan2(b.x - a.x, b.z - a.z)).invert()); if (Math.abs(at.y) < .8 && Math.hypot(at.x, at.z) < 2 && at.z > -.7 && at.x < .8) pair.over = .42; }
+  if (death.blow.down) for (const o of r.bodies) { if (!o || o.slot === slot || (idx.down.get(o.id) ?? Infinity) > T0) continue; const t = lyingAt(r, o.slot, T0); if (!pose(r, o.slot, t, frameAt(r, t), pos)) continue; const at = V().set(pos[0], pos[1], pos[2]).applyMatrix4(ground(pair.knight, Math.atan2(b.x - a.x, b.z - a.z)).invert()); if (Math.abs(at.y) < .8 && Math.hypot(at.x, at.z) < 2 && at.z > -.7 && at.x < .8) pair.over = .42; }
   kill.meets = () => { kill.meets = death.held[1] === undefined ? undefined /* the hand that has his weapon does not change with it */ : () => { kill.meets = undefined; kill.ways[1] = way(1); };
     const then = (t: number, n: number) => joined(kill.stood[n], (n ? death.pose : knightPose)(t, pair), true, n ? death.held : HELD, !!n, into(t, n ? pair.victim.low : 0, death), ...joins(t, !!n, !!n && death.held[1] === undefined, beat), stepped(t, { death, stood: kill.stood }, n), kill.ways[n], false, n ? kill.first : undefined).p, hangs: Posed[] = [], at = death.meets(pair, t => [then(t, 0).weapon, hangs[t - beat] ??= then(t, 1)], turnOf(kill.feet).invert().multiply(turnOf(v.weapon)));
     if (at.length) knocks(r, { tick: T0 + beat, pos: at[0].toArray(), grinds: at.map(p => p.toArray()), name: 'clash', vol: .6, rate: death.shield ? .9 /* on wood */ : 1.3 }); };
@@ -334,7 +336,7 @@ function bleeds(r: Recording, kill: Kill) {
   const { f, at, pair, feet } = kill, { knight: a, victim: b } = pair, to = Math.atan2(b.x - a.x, b.z - a.z), body = () => kill.body ??= falling(r, kill), high = b.y, floor = (x: number, z: number, y: number) => floorUnder(r, at, x, z, Math.min(y, high + .35)), raw = JOINTS.indexOf('shoulderL') * 3;
   const his = (t: number) => { const b = body(); b.to(t); const j = jointsOf({ feet, row: b.rows[Math.min(t, b.rows.length - 1)] }), p = V().fromArray(j, raw), hangs = V().fromArray(j, raw + 3).sub(p).normalize(); return { p: p.clone().addScaledVector(hangs, .06) /* what is left of it hangs as the arm did */, out: p.sub(V().fromArray(j, 6)).setY(0).normalize().multiplyScalar(.85).add(V().set(0, .1, 0)) /* and it spurts out to that side */ }; };
   const its = (t: number) => { const b = body(); b.to(t); const [upper] = b.loose!.limb[Math.min(t, b.loose!.limb.length - 1)]; return { p: V().setFromMatrixPosition(upper), out: V().set(0, 1, 0).transformDirection(upper) }; };
-  const key = at * 31 + kill.slots[1], shoulder = bleeder(key, at, his, floor, PULSES, V().set(Math.sin(to) * .7 - Math.cos(to) * .6, -.8, Math.cos(to) * .7 + Math.sin(to) * .6)), arm = bleeder(key + 7, at, its, floor, [[1, .12], [12, .08]]);
+  const key = at * 31 + kill.slots[1], shoulder = bleeder(key, at, his, floor, PULSES, V().set(Math.sin(to) * .35 - Math.cos(to) * 1, -.45, Math.cos(to) * .35 + Math.sin(to) * 1)), arm = bleeder(key + 7, at, its, floor, [[1, .12], [12, .08]]);
   f.cues = f.cues.filter(c => c[1] !== 'sever' || c[0] <= at + BEATS[2][0]); // heard as long as it pumps
   f.bleeds = tick => { const t = tick - at, spreads = (a: number, b: number) => 1 - (1 - clamp((t - a) / b, 0, 1)) ** 3, pools: [number, number, number, number][] = [], lie = (from: number, wide: number, long: number, of: typeof his) => { if (t <= from) return; const { p } = of(LIES); pools.push([p.x, floor(p.x, p.z, p.y + .3), p.z, wide * spreads(from, long)]); }; lie(20, .85, 32, his); lie(26, .2, 50, its); return { drops: [...shoulder(tick), ...arm(tick)], pools }; };
 }
@@ -349,7 +351,7 @@ function beheads({ f, at, pair }: Kill) {
 }
 /** Who else stands or lies within reach of him at the tick of the cut, as lines from their feet to their heads and how thick they are: all of that is there already for whoever watches live. One who fell in such a scene of his own lies where that puts him. */
 function others(r: Recording, at: number, [me, him]: Kill['slots'], { x, y, z }: Man): number[][] {
-  const { down } = indexOf(r); return r.bodies.flatMap(o => { if (!o?.type || o.slot === me || o.slot === him || !pose(r, o.slot, at, frameAt(r, at), pos)) return []; const fell = down.get(o.id) ?? Infinity, lies = fell < at; if (lies) LAIDS.get(r)?.get(o.slot)?.(fell + LIES, pos);
+  const { down } = indexOf(r); return r.bodies.flatMap(o => { if (!o?.type || o.slot === me || o.slot === him) return []; const t = lyingAt(r, o.slot, at); if (!pose(r, o.slot, t, frameAt(r, t), pos)) return []; const fell = down.get(o.id) ?? Infinity, lies = fell < at; if (lies) LAIDS.get(r)?.get(o.slot)?.(fell + LIES, pos);
     if (Math.hypot(pos[0] - x, pos[2] - z) > 2.6 || Math.abs(pos[1] - y) > 2) return []; const up = V().set(0, 1, 0).applyQuaternion(Q().fromArray(pos, 3)); return [[pos[0] - .8 * up.x, pos[1] - .8 * up.y, pos[2] - .8 * up.z, pos[0] + .6 * up.x, pos[1] + .6 * up.y, pos[2] + .6 * up.z, lies ? .16 : .25]]; });
 }
 /** Gets the fall ready. It always comes out the same, however many ticks of it are worked out at once. */

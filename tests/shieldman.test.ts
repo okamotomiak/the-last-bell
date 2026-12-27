@@ -7,6 +7,7 @@ import { FOOTMAN } from '../src/game/view/shieldman.ts';
 import { jointsOf } from '../src/game/view/posing.ts';
 import { knightPose, pairUp } from '../src/game/view/headsman.ts';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { fateAt } from '../src/game/view/gore.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { staged, studio } from './gore.lab.ts';
 import { RAPIER } from './lab.ts';
@@ -44,7 +45,7 @@ test('a footman: the sword stops on the rim of his shield, takes the arm where i
   for (const t of [-12, -11]) { const [k, f] = of(t), far = Math.min(...Array.from({ length: 48 }, (_, i) => off(k, at(f.s!, .3 * Math.cos(i * Math.PI / 24), .3 * Math.sin(i * Math.PI / 24), .01)))); assert.ok(far < .03, `the sword is ${(far * 100).toFixed(1)} cm from the rim at ${t}`); }
   assert.ok(at(of(-12)[0].w, 0, 0, .6).distanceTo(at(of(-11)[0].w, 0, 0, .6)) < .01, 'and it stops there, dead');
   const [k, v] = of(0); assert.ok(!of(-1)[1].loose && v.loose, 'the arm is off at the cut and not before'); assert.ok(off(k, at(v.loose![6])) < .03, 'where the edge is'); assert.ok(at(v.loose![6]).distanceTo(at(of(-1)[1].b[6])) < .06, 'and where it was drawn');
-  const fist = (t: number) => { const m = of(t)[1]; return at((m.loose ?? m.b)[11]).distanceTo(at(m.s!, 0, 0, -.115)); }; for (let t = -13; t <= 8; t++) assert.ok(fist(t) < .06, `the shield is ${(fist(t) * 100).toFixed(1)} cm out of his fist at ${t}`); assert.ok(fist(60) > .06, 'it lets go');
+  const fist = (t: number) => { const m = of(t)[1]; return at((m.loose ?? m.b)[11]).distanceTo(at(m.s!, 0, 0, -.115)); }; for (let t = -13; t <= 160; t++) assert.ok(fist(t) < .06, `the shield is ${(fist(t) * 100).toFixed(1)} cm out of his fist at ${t}`);
   for (let t = 1; t <= 160; t++) { const [a, b] = [of(t - 1)[1], of(t)[1]]; for (const [what, p, q] of [['arm', a.loose![7], b.loose![7]], ['shield', a.s!, b.s!], ['sword', a.w, b.w]] as const) { const far = at(p).distanceTo(at(q)); assert.ok(far < .32, `the ${what} jumps ${(far * 100).toFixed(0)} cm at ${t}`); assert.ok(t < 120 || far < 1e-4, `the ${what} does not lie still at ${t}`); } }
   for (const t of [-9, -3, 0, 4]) { const again = (await look({ ...r }, ids, [d + t])).get(d + t)!; again.forEach((m, i) => [...m.b, ...m.loose ?? [], m.w, ...m.s ? [m.s] : []].forEach((x, j) => { const o = of(t)[i], was = [...o.b, ...o.loose ?? [], o.w, ...o.s ? [o.s] : []][j]; x.elements.forEach((e, n) => assert.ok(Math.abs(e - was.elements[n]) < 1e-6, `it is another picture for whoever jumps to ${t}`)); })); }
 });
@@ -98,4 +99,16 @@ for (const [how, seed, ids, d, at0] of [['his sword has far to go', 11397, 'foot
   for (let t = -15; t <= 40; t++) { const [k, f] = of(t), [k0, f0] = of(t - 1); for (const m of [...k.b, k.w, ...f.b, f.w, ...f.loose ?? [], f.s!]) assert.ok(m.elements.every(Number.isFinite), `there is no such number at ${t}`); const hand = turned(k0.b[11], k.b[11]), sword = turned(f0.w, f.w); assert.ok(hand < 75, `his left hand turns ${hand.toFixed(0)} degrees at ${t}`); assert.ok(t > 0 || sword < 60, `his sword rolls ${sword.toFixed(0)} degrees at ${t}`); }
   for (let t = 4; t <= 40; t++) { const [k, f] = of(t), to = f.s!.clone().invert(), a = at(k.w, 0, 0, .05).applyMatrix4(to), b = at(k.w, 0, 0, 1.02).applyMatrix4(to); if (a.z * b.z < 0) { const p = V().lerpVectors(a, b, a.z / (a.z - b.z)); assert.ok(Math.hypot(p.x, p.y) > .29, `the sword goes through the shield at ${t}`); } }
   const live: Recording = { ...r }; for (const t of [-12, -9, -4, 0, 2, 4]) { const known = d + t + 18; Object.assign(live, { frames: r.frames.filter(f => f.tick <= known), events: r.events.filter(e => e.tick <= known), wounds: r.wounds!.filter(w => w.tick <= known) }); const now = (await look({ ...live }, [by, id], [d + t])).get(d + t)!; if (t > -10) now.forEach((m, i) => [...m.b, m.w].forEach((x, j) => { const was = [...of(t)[i].b, of(t)[i].w][j]; x.elements.forEach((e, n) => assert.ok(Math.abs(e - was.elements[n]) < 1e-6, `it is another picture live at ${t}, ${i ? 'him' : 'the knight'}, bone ${j}`)); })); }
+});
+
+for (const [seed, id, mixed] of [[10387, 'footman-6', true], [11397, 'footman-3', false], [12306, 'footman-7', true]] as const) test(`${id} of battle ${seed} is wrenched round by it, sways on his knees, goes for the wound with his good hand and lies as he lands`, async () => {
+  const r = duel(seed, 800, mixed ? [{ t: 0, count: 6, type: 'footman' }, { t: 3, count: 4, type: 'axeman' }, { t: 6, count: 4, type: 'footman' }] : [{ t: 0, count: 12, type: 'footman' }]), d = indexOf(r).down.get(id)!, film = await look(r, [id], Array.from({ length: 71 }, (_, t) => d + t)), floor = fateAt(r, id, d + 60)!.at![1];
+  const J = (i: number, t: number) => at(film.get(d + t)![0].b[i]), up = (i: number, t: number) => J(i, t).y - floor, front = (t: number) => V(0, 0, 1).transformDirection(film.get(d + t)![0].b[0]), cm = (m: number) => `${(m * 100).toFixed(1)} cm`, when = (i: number, high: number) => { let t = 1; while (t < 60 && up(i, t) > high) t++; return t; };
+  // The shock: that shoulder goes down with the blade, his sword hand comes down at once and is at the wound while he sinks.
+  assert.ok(up(6, 0) - up(6, 3) > .1, `the blow leaves that shoulder where it is, ${cm(up(6, 0) - up(6, 3))} lower by 3`); assert.ok(up(10, 0) - up(10, 10) > .6, `his good hand stays up, ${cm(up(10, 0) - up(10, 10))} lower by 10`); const near = Math.min(...[7, 8, 9, 10, 11, 12].map(t => J(10, t).distanceTo(J(6, t)))); assert.ok(near < .3, `it never comes nearer the wound than ${cm(near)}`);
+  // One knee and then the other, both well before the rest of him; then hips, that shoulder and his head, and his chest is still sinking and turning all that time.
+  const knees = [when(5, .16), when(9, .16)], [hips, stump, head] = [when(18, .22), when(6, .22), when(1, .24)]; assert.ok(Math.max(...knees) <= 14, `his knees are down at ${knees}`); assert.ok(hips >= Math.max(...knees) + 5 && hips <= stump && stump <= head && head - hips <= 6, `hips, shoulder and head strike at ${[hips, stump, head]}`);
+  for (let t = 5; t < hips; t++) assert.ok(up(0, t - 1) - up(0, t) > .008 && front(t).angleTo(front(t - 1)) > .008, `he hangs there at ${t}`);
+  // His chest is turned to the ground before it strikes, and nothing turns him over after that.
+  for (let t = stump; t <= 70; t++) { const turn = front(t).angleTo(front(70)) * 180 / Math.PI; assert.ok(turn < 15, `he rolls ${turn.toFixed(0)} degrees on the ground, at ${t}`); } for (let t = 45; t <= 70; t++) for (const i of [0, 1, 5, 9, 10, 18]) assert.ok(J(i, t).distanceTo(J(i, t - 1)) < .006, `he still moves at ${t}`);
 });
