@@ -201,7 +201,7 @@ The stone siege tower (`src/sim/bastion.ts`, measures in `bastion-plan.ts`) is p
 Burning wood gains wear (about 28 s from lit to failing), lights wood within 0.55 m, is put out by masons, rain and water. Rain: stone friction 0.8 → 0.5, fire spreads and lasts much less, bowstrings lose range. Wind: pushes arrows strongly, stones a little, and biases fire spread.
 
 ## Moat
-Terrain holes with water 0.35 m below ground. Logs float, stones sink. People who fall in are out of it. Closed bridge = raised.
+Terrain holes with water 0.35 m below ground. Logs float, stones sink. People who fall in are out of it. The castle's own people keep their feet on the bank wherever they are posted (`shy` in `sim/moat.ts`); raiders do so only at water the player dug. Closed bridge = raised.
 
 The player digs moats too, in sections of 2 x 2 m (`moat` in `SPEC`, `sim/moat.ts`). A section is a piece like a trap, and water like the yard's own: `waterOf(scenario, pieces)` has both, `naturalWater` only the yard's, and `sim.s.moats` is kept up to date with what holds water now. Sections may reach under rock, so no gap is left. Eight bundles of brushwood fill one (`wear`), and then a lid goes over it that carries people and engines. Digging it out again costs up to half its price. In a recording `flow` tells `scenario.moats` what was water at the moment shown.
 
