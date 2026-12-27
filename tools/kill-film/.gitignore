@@ -1,0 +1,10 @@
+# films and measurements are made again, not kept; reference/ is the one exception
+/*/
+!/battles/
+!/measure/
+!/reference/
+/measure/*-*.json
+/measure/foot-*.json
+!/measure/round2-judges.json
+/measure/*/
+node_modules
