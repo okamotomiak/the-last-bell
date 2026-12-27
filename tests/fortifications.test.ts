@@ -168,7 +168,7 @@ for (const s of Object.values(CASTLES)) {
 test('a ram can breach masonry when there is no wooden gate to attack', () => {
   const s = CASTLES.narrows;
   const r = run({ ...s.starter, pieces: [], fastenings: [], units: [] }, {
-    ...s, groups: [], objective: false, engines: [{ id: 'ram-1', type: 'ram', t: 0, x: -8.025, z: 8, yaw: 180 }],
+    ...s, groups: [], objective: false, engines: [{ id: 'ram-1', type: 'ram', t: 0, x: -6, z: 8, yaw: 180 }],
   }, {}, undefined, 56);
   try {
     const crack = r.events.find(e => e.type === 'strain' && e.masonry);
