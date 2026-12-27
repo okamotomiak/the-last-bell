@@ -580,7 +580,7 @@ function act(us: Units, W: War, u: Person) {
       if (!S.shots.sees(here, q, [b.id])) return;
       if (u.mem.on !== b.id) {
         u.mem.on = b.id;
-        S.emit('chop', u.id, `${label(u.id)} is battering ${label(b.id)}`, q, { other: b.id });
+        S.emit('chop', u.id, `${label(u.id)} is battering ${label(b.id)}`, b.kind === 'log' ? nearest(S, b, [u.x, us.feet(u) + .3, u.z]) : q, { other: b.id });
       }
       S.exchange({ tick: t, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos: q });
       const force = b.kind === 'stone' ? .12 : .5;
@@ -589,16 +589,17 @@ function act(us: Units, W: War, u: Person) {
     });
   } else if (j === 'chop') {
     const b = S.body(u.mem.piece as string); if (!b || !u.goal) return; const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > (reach(u)?.hits ?? 1.2) || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.45) return;
-    us.root(u); if (u.mem.on !== b.id) { u.mem.on = b.id; S.emit('chop', u.id, `${label(u.id)} is ${u.type !== 'siegeGiant' ? 'chopping' : armed(u) ? 'clubbing' : 'pounding on'} ${label(b.id)}`, q, { other: b.id }); } us.note(u, 'breach', `${u.type !== 'siegeGiant' ? 'Chopping' : armed(u) ? 'Clubbing' : 'Pounding'} ${label(b.id)}`);
-    if (u.type === 'torch') { us.swing(u, 80, ANIM.strike, () => light(us, u, b)); return; }
     const giant = u.type === 'siegeGiant', club = armed(u), big = hulk(u.type);
+    /** Low on a standing post, high on a hanging one. */
+    const spot = () => { const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0; return nearest(S, b, [u.x, giant && !club && base < .2 ? .5 : big ? 1.15 : base > 0.2 ? 2.1 : 0.3, u.z]); };
+    us.root(u); if (u.mem.on !== b.id) { u.mem.on = b.id; S.emit('chop', u.id, `${label(u.id)} is ${u.type !== 'siegeGiant' ? 'chopping' : armed(u) ? 'clubbing' : 'pounding on'} ${label(b.id)}`, b.kind === 'log' && u.type !== 'torch' && !giant ? spot() : q, { other: b.id }); } us.note(u, 'breach', `${u.type !== 'siegeGiant' ? 'Chopping' : armed(u) ? 'Clubbing' : 'Pounding'} ${label(b.id)}`);
+    if (u.type === 'torch') { us.swing(u, 80, ANIM.strike, () => light(us, u, b)); return; }
     us.swing(u, giant ? club ? SMASH : POUND : big ? 92 : 54, giant ? club ? CLUBS.breach : CLUBS.pound : ANIM.strike, () => {
-      const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0, y = base > 0.2 ? 2.1 : 0.3;
-      const pos = nearest(S, b, [u.x, giant && !club && base < .2 ? .5 : big ? 1.15 : y, u.z]);
+      const pos = spot();
       S.exchange({ tick: t, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos });
       const force = !big ? .9 : b.kind === 'stone' || b.kind === 'wedge' ? 1.65 : 3.8, bare = fist(u) || (giant && !club) ? .5 : 1;
       if (S.damage(b, force * bare / chopTime(b, 0) * S.T.chopRate, u.id, big ? 'Smashed' : 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
-    }); // low on a standing post, high on a hanging one
+    });
   } else if (j === 'clear') W.clearing.act(u);
   else if (j === 'fill') W.filling.act(u);
   else if (j === 'pull') {

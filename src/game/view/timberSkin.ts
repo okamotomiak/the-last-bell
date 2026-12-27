@@ -1,15 +1,16 @@
 // The surface of everything the player builds from wood, laid on in metres like cut stone (cutStone.ts): grain, knots and nails keep their size on a peg and on a five metre post.
 // public/surfaces/wood.webp holds four pictures from the owner's sheet: a rough-hewn log, six sawn boards side by side, weathered timber and the end of a log. scripts/make-surfaces.py makes them.
+// charred.webp holds the same four burnt, line for line, so fire turns one into the other where it stands: see vA.y in material.ts.
 import * as THREE from 'three';
 import { hash } from '../../sim/math.ts';
 import { sheet } from './field.ts';
 
-export const wood = { woodColor: { value: null as THREE.DataArrayTexture | null }, woodRelief: { value: null as THREE.DataArrayTexture | null }, woodReady: { value: false } };
+export const wood = { woodColor: { value: null as THREE.DataArrayTexture | null }, woodRelief: { value: null as THREE.DataArrayTexture | null }, woodCharred: { value: null as THREE.DataArrayTexture | null }, woodReady: { value: false } };
 let pending: Promise<void> | undefined;
 /** Never fails: without its maps wood is drawn in one plain colour. */
 export function loadWood(): Promise<void> {
   if (typeof document === 'undefined') return Promise.resolve();
-  return pending ??= Promise.all([sheet('/surfaces/wood.webp', 4, 1024, true), sheet('/surfaces/wood-relief.webp', 4, 1024)]).then(([color, relief]) => { wood.woodColor.value = color; wood.woodRelief.value = relief; wood.woodReady.value = true; })
+  return pending ??= Promise.all([sheet('/surfaces/wood.webp', 4, 1024, true), sheet('/surfaces/wood-relief.webp', 4, 1024), sheet('/surfaces/charred.webp', 4, 512, true)]).then(([color, relief, charred]) => { wood.woodCharred.value = charred; wood.woodColor.value = color; wood.woodRelief.value = relief; wood.woodReady.value = true; })
     .catch(error => { pending = undefined; console.warn('Using plain wood', error); });
 }
 
@@ -127,12 +128,12 @@ else if (aWood.x == 1.) {
 else if (aWood.x == 3.) vRel = aOff + (aS.y == 1. ? vec3(0., position.y * woodSize.y, 0.) : vec3(position.x * woodSize.x, 0., 0.));
 `;
 export const WOOD_HEAD = /* glsl */ `
-uniform highp sampler2DArray woodColor, woodRelief; uniform bool woodReady;
-varying vec3 vAx, vAy, vRel, vWood; varying float vThick; vec3 woodLean; float woodRough;
+uniform highp sampler2DArray woodColor, woodRelief, woodCharred; uniform bool woodReady;
+varying vec3 vAx, vAy, vRel, vWood; varying float vThick; vec3 woodLean, woodCoal; float woodRough;
 `;
 // The pictures are 2 m long, the log 1.7 m. Across, a log takes a whole number of them, so that they close behind it.
 export const WOOD_COLOR = /* glsl */ `
-woodLean = vec3(0.); woodRough = .9;
+woodLean = vec3(0.); woodRough = .9; woodCoal = vec3(-1.);
 if (vS.x > .5 && vS.x < 1.5) {
   int grain = int(vWood.y + .5), kind = int(vWood.x + .5);
   vec3 n = normalize(vLN), an = abs(n), color = vec3(.27, .17, .1);
@@ -172,6 +173,12 @@ if (vS.x > .5 && vS.x < 1.5) {
     color = textureGrad(woodColor, at, gx, gy).rgb; vec3 r = textureGrad(woodRelief, at, gx, gy).rgb; r.xy = r.xy * 2. - 1.;
     if (end) { vec3 e = vec3(1.); e[grain] = 0.; woodLean = vec3(r.x, r.y, r.x) * e * .4; } else woodLean = across * r.x - along * r.y;
     woodRough = .98 - .2 * r.z;
+    if (vA.y > .001) {
+      // charcoal is black in its cracks and grey where ash clings to the ridges; what bark the picture has left goes black too
+      vec3 k = textureGrad(woodCharred, at, gx, gy).rgb; float v = dot(k, vec3(.3, .59, .11));
+      woodCoal = mix(k, vec3(v) * vec3(1.04, 1., .96), .65) * mix(.12, 1.15, smoothstep(.006, .05, v)) * mix(.35, 1., r.z);
+      woodLean *= 1. + .7 * smoothstep(.3, .9, vA.y);
+    }
   }
   if (end && kind == 0) { float rim = length(vRel - along * vRel[grain]) / vThick; color *= 1.12 - .45 * smoothstep(.86, 1., rim); }
   if (end && kind == 2) color = mix(color, vec3(dot(color, vec3(.3, .59, .11))) * vec3(1.05, 1., .93), .75);

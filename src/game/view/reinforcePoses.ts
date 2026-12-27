@@ -17,6 +17,7 @@ import { rides } from './griffinKnight.ts';
 import type { Spear } from './griffinSpear.ts';
 import { crouched, gives, between, driven, jolted, keepsLow, lowered, shoulders, stabs } from './pikework.ts';
 import { biteAt, pointAt } from './sapwork.ts';
+import { act } from './folkPoses.ts';
 import { sapperMoves } from './sapperMoves.ts';
 import { AIM, FETCH, KICK, LADE, LAY, LEVELLED, LOPE, RAISE, READY, WIND } from './crossbow-data.ts';
 import { atCranks, cranked, laying, WINDING, wound } from './shooting.ts';
@@ -117,8 +118,11 @@ function hews(p: number) {
   PICK_HAFT[1] = .16 + .3 * up - .19 * in1 * (1 - back) + .1 * tug; const drive = hips * (1 - seg(p, .8, .94));
   J[TP] = .14 - .2 * up + .3 * stuck - .34 * tug - .07 * rock; J[TY] = -.95 * up + .5 * stuck - .25 * tug + .05 * spring; J[TR] = .2 * up - .2 * stuck + .08 * rock; J[HP] = .06 * up - .1 * stuck + .1 * tug; J[HW] = .75 * up - .35 * stuck;
   J[RH] = .3 + .12 * drive; J[RK] = .35 + .3 * up + .3 * drive; J[LH] = -.6 - .22 * drive; J[LK] = .55 + .4 * drive;
+  // The post is cut low, so he goes down into it over a bent lead knee, and half way up again for the next blow.
+  const low = act.low / .66, down = low * (.5 + .5 * stuck);
+  J[LH] -= .4 * down; J[LK] += .6 * down; J[RH] -= .12 * down; J[RK] += .4 * down; J[TP] += .5 * down; J[HP] -= .1 * down;
   const lean = .19 * drive - .17 * up - .16 * tug - .035 * rock, turn = 1.6 * up + .35 * (1 - stuck) * (1 - up) + .13 * spring + .07 * rock + .2 * tug, far = pointAt();
-  arcs(turn); const w = Math.max(stuck, 0); J[GX] = mix(-.02 - .2 * up, .05, w); J[GY] = mix(1.02 + .22 * up, biteAt() - .14, w) + .05 * tug - .05 * rock; J[GZ] = mix(.32 - .22 * up, far - .925, w) - .1 * tug + .045 * rock; J[GR] = J[GL] = 1;
+  arcs(turn); const w = Math.max(stuck, 0); J[GX] = mix(-.02 - .2 * up, .05, w); J[GY] = mix(1.02 + .22 * up, biteAt() - .14 - .15 * low, w) + .05 * tug - .05 * rock; J[GZ] = mix(.32 - .22 * up, far - .925 - .12 * low, w) - .1 * tug + .045 * rock; J[GP] += .6 * low * w; J[GR] = J[GL] = 1;
   J[LA] = -J[LH] - J[LK]; J[RA] = -mix(.6, 1, up) * (J[RH] + J[RK]); // the lead boot flat; the rear heel goes down as he loads it, and he drives off the ball of that foot
   sway(lean);
 }

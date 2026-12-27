@@ -114,7 +114,7 @@ export class TearArt {
     return Math.min(REACH[t.how] * r * (!log && t.how === 'axe' ? 0.6 : 1), L * (b.cut[0] && b.cut[1] ? 0.36 : 0.45));
   }
   /** How dark the fire that ate through one of its ends has left the rest of a timber. */
-  soot(b: BodyMeta) { return b.ends?.some((t, k) => t?.how === 'fire' && b.cut[k]) ? 0.72 : 0; }
+  soot(b: BodyMeta) { return b.ends?.some((t, k) => t?.how === 'fire' && b.cut[k]) ? 0.82 : 0; }
   /** Puts the cap on end k, in the colour the pen has for the outside of the timber. `p` and `q` are where the whole body is. */
   put(b: BodyMeta, k: number, t: Tear, p: T.Vector3, q: T.Quaternion, reach: number, seconds: number) {
     const log = b.kind === 'log', ax = log ? 1 : 0, L = b.dims[ax], key = `${t.how}${log && !b.frame ? 'round' : 'flat'}${k ? 'a' : 'b'}`;

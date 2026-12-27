@@ -1,4 +1,4 @@
-# Makes public/surfaces, the maps of wood and ground, from the owner's three sheets of four pictures each in art/surfaces.
+# Makes public/surfaces, the maps of wood and ground, from the owner's four sheets of four pictures each in art/surfaces.
 # The pictures do not join at their edges and have marks that would show every time they repeat. So the ground is sewn together
 # from many overlapping patches of its picture, cut along the line where neighbours differ least, and closed into a ring both ways.
 # From the root of the game, with numpy and Pillow: python3 scripts/make-surfaces.py
@@ -12,6 +12,12 @@ N = 1024
 def quarter(sheet, i, j):
     a = np.asarray(Image.open(f'art/surfaces/{sheet}.webp').convert('RGB'), np.float32) / 255
     return a[j * N:(j + 1) * N, i * N:(i + 1) * N]
+
+
+def twice(i, j):
+    """A picture of wood, and in three more channels the same wood burnt. The second sheet shows it line for line, at half the size."""
+    im = Image.open('art/surfaces/charred.webp').convert('RGB').resize((2 * N, 2 * N), Image.LANCZOS)
+    return np.concatenate([quarter('wood', i, j), (np.asarray(im, np.float32) / 255)[j * N:(j + 1) * N, i * N:(i + 1) * N]], 2)
 
 
 def linear(c):
@@ -98,6 +104,8 @@ def sew(src, high, wide, patch, lap, bad=None, seed=1, tries=260):
 
 def even(a, size, share):
     """Takes away the broad patches of light and dark that the eye would find again in every repeat."""
+    if a.shape[2] > 3:
+        return np.concatenate([even(a[..., :3], size, share), even(a[..., 3:], size, share)], 2)
     lum = a.mean(2)
     broad = soft(lum, *size)
     return a * ((1 - share) + share * broad.mean() / broad)[..., None]
@@ -108,6 +116,8 @@ def picture(a):
 
 
 def fit(a, h, w):
+    if a.shape[2] > 3:
+        return np.concatenate([fit(a[..., :3], h, w), fit(a[..., 3:], h, w)], 2)
     return np.asarray(picture(a).resize((w, h), Image.LANCZOS), np.float32) / 255
 
 
@@ -129,7 +139,7 @@ def ring(parts, lap):
     for k, p in enumerate(parts):
         n = parts[(k + 1) % len(parts)]
         foot, head = p[-lap:], n[:lap]
-        cut = seam(((foot - head) ** 2).sum(2).T + 1e-4)
+        cut = seam(((foot - head)[..., :3] ** 2).sum(2).T + 1e-4)
         t = smooth(-3, 3, np.arange(lap)[:, None] - cut[None])[..., None]
         out += [p[lap:-lap], foot * (1 - t) + head * t]
     return np.concatenate(out)
@@ -141,19 +151,19 @@ def across(parts, lap):
 
 # Wood keeps whole lengths of its picture: a cut across the grain shows, one along it does not.
 def log():
-    a = across([quarter('wood', 0, 0)[:, 105:925]], 110)
+    a = across([twice(0, 0)[:, 105:925]], 110)
     m = ring([a, np.roll(a[:, ::-1], 90, 1)], 170)
     return fit(even(m, (260, 200), .5), N, N)
 
 
 def grey():
-    a = across([quarter('wood', 0, 1)], 200)
+    a = across([twice(0, 1)], 200)
     m = np.concatenate([a, a[::-1]])  # mirrored, so the grain runs on
     return fit(even(m, (300, 200), .7), N, N)
 
 
 def boards():
-    a, out = quarter('wood', 1, 0), []
+    a, out = twice(1, 0), []
     edge = [0, 169, 341, 512, 684, 857, N]
     for k in range(6):
         b = a[125:905, edge[k] + 8:edge[k + 1] - 8]  # without the gaps and the nails
@@ -163,10 +173,9 @@ def boards():
 
 
 def end():
-    a = quarter('wood', 1, 1)
+    a = twice(1, 1)
     cx, cy, r = 516, 513, 478
-    im = picture(a).crop((cx - r, cy - r, cx + r, cy + r)).resize((N, N), Image.LANCZOS)
-    return np.asarray(im, np.float32) / 255
+    return fit(a[cy - r:cy + r, cx - r:cx + r], N, N)
 
 
 def slab(i, j, lap=190):
@@ -197,7 +206,8 @@ def level(a, mean=.214):
 
 if __name__ == '__main__':
     os.makedirs('public/surfaces', exist_ok=True)
-    wood = [log(), boards(), grey(), end()]
+    both = [log(), boards(), grey(), end()]
+    wood, burnt = [w[..., :3] for w in both], [fit(w[..., 3:], N // 2, N // 2) for w in both]
     # half as fine along the grain as across it
     deep = [relief(wood[0], 3.2, metres=(1, .5)), relief(wood[1], 2.2, metres=(1, .5)), relief(wood[2], 3, metres=(1, .5)), relief(wood[3], 2.2)]
     mark = np.zeros((N, N), bool)
@@ -206,7 +216,7 @@ if __name__ == '__main__':
     rough = [relief(soil[0], 2.2), relief(soil[1], 2.6), relief(soil[2], 4.2), relief(soil[3], 3)]
     paving = [slab(0, 0), slab(1, 0), slab(0, 1), green()]
     flat = [relief(paving[0], .5), relief(paving[1], 2), relief(paving[2], .3), relief(paving[3], 1.8)]
-    for name, maps, q in (('wood', wood, 84), ('wood-relief', deep, 82), ('ground', [level(s) for s in soil], 82), ('ground-relief', rough, 80), ('paving', paving, 84), ('paving-relief', flat, 80)):
+    for name, maps, q in (('wood', wood, 84), ('charred', burnt, 84), ('wood-relief', deep, 82), ('ground', [level(s) for s in soil], 82), ('ground-relief', rough, 80), ('paving', paving, 84), ('paving-relief', flat, 80)):
         im = picture(np.concatenate(maps))
         im.save(f'public/surfaces/{name}.webp', quality=q, method=6)
         print(name, im.size, os.path.getsize(f'public/surfaces/{name}.webp') // 1024, 'KB')
