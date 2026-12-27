@@ -38,6 +38,8 @@ Only conventions were taken from these games. "Inferred" marks our own conclusio
 | Hold | | Look at who is there |
 | Two fingers | Slide, zoom, turn, tilt | The same |
 
+While somebody is being looked at, a tap puts that card away and the squad is still selected. The next tap is an order again. While the ground is shaped, a finger that lands on a rock moves it, and any other drag slides the view.
+
 A second finger stops what the first one was doing. The View menu has buttons for turning, tilting and zooming, so no gesture is the only way.
 
 The trap designer uses the same two-finger gestures. Its parts fold away once one is chosen, and **Parts** brings them back.
