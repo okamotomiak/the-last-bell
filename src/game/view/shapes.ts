@@ -5,7 +5,7 @@ import { taper } from '../../sim/ashlar.ts';
 import { SPIKE } from '../../sim/spikes.ts';
 import { hash } from '../../sim/math.ts';
 import { ROOF, roofRise } from '../../sim/model.ts';
-import { S, type Surf } from './material.ts';
+import { MAT_TIE, S, type Surf } from './material.ts';
 import { OWN, SLAB } from './field.ts';
 
 export const COL = {
@@ -280,27 +280,32 @@ export const snareGeo = (sprung: boolean, loop = true) => kit(k => {
   });
   if (sprung) k.geo(new THREE.TorusGeometry(0.2, 0.03, 5, 10), { ...rope, at: [-0.2, 1.05, -0.04], r: [0.3, 0.4, 0] }).bar(tip, [-0.2, 1.25, -0.05], 0.02, rope, 4); else { if (loop) k.geo(new THREE.TorusGeometry(0.42, 0.032, 5, 16), { ...rope, at: [0.1, 0.04, 0.08], r: [PI / 2, 0, 0] }); k.bar(tip, [0.1, 0.05, -0.34], 0.02, rope, 4); for (let i = 0; i < 4; i++) k.bar([0.1 + Math.cos(i * 1.57 + 0.6) * 0.48, 0, 0.08 + Math.sin(i * 1.57 + 0.6) * 0.48], [0.1 + Math.cos(i * 1.57 + 0.6) * 0.5, 0.16, 0.08 + Math.sin(i * 1.57 + 0.6) * 0.5], 0.026, { s: 'wood', c: COL.cutWood }); }
 });
+/** Rings stay normal to the long axis, even when a bent rod is stretched in the painter. */
+function rod(k: Kit, path: P3[], radii: number[], seed: number, sides: number, ax: 0 | 1, c: string) {
+  const rings = path.map(([x, y, z], i) => Array.from({ length: sides }, (_, j): P3 => {
+    const a = seed + 2 * PI * j / sides, r = radii[i] * (0.91 + 0.16 * hash(seed, j));
+    const u = r * Math.cos(a), v = r * Math.sin(a);
+    return ax === 1 ? [x + u, y, z + v] : [x, y + v, z + u];
+  }));
+  const skin: P3[] = [], cuts: P3[] = [], end = rings.length - 1;
+  for (let j = 0; j < sides; j++) {
+    const h = (j + 1) % sides;
+    for (let i = 1; i <= end; i++) {
+      const a = rings[i - 1], b = rings[i];
+      skin.push(a[j], b[j], b[h], a[j], b[h], a[h]);
+    }
+    cuts.push(path[0], rings[0][j], rings[0][h], path[end], rings[end][h], rings[end][j]);
+  }
+  k.raw(skin, { s: 'brush', c, ax });
+  k.raw(cuts, { s: 'wood', ax, c: seed % 3 ? '#c79762' : '#e0b37c' });
+}
+
 /** The same bundle is carried, thrown and stacked. The painter stretches Y much
  * more than X/Z, so cut each branch across Y to keep its ends round. */
 export const fascineGeo = () => kit(k => {
   const bark = ['#644332', '#8c6843', '#554131', '#986c43', '#725640', '#504032'];
-  const stick = (path: P3[], radii: number[], seed: number, sides: number) => {
-    const rings = path.map(([x, y, z], i) => Array.from({ length: sides }, (_, j): P3 => {
-      const a = seed + 2 * PI * j / sides, r = radii[i] * (0.91 + 0.16 * hash(seed, j));
-      return [x + r * Math.cos(a), y, z + r * Math.sin(a)];
-    }));
-    const skin: P3[] = [], cuts: P3[] = [], end = rings.length - 1;
-    for (let j = 0; j < sides; j++) {
-      const h = (j + 1) % sides;
-      for (let i = 1; i <= end; i++) {
-        const a = rings[i - 1], b = rings[i];
-        skin.push(a[j], b[j], b[h], a[j], b[h], a[h]);
-      }
-      cuts.push(path[0], rings[0][j], rings[0][h], path[end], rings[end][h], rings[end][j]);
-    }
-    k.raw(skin, { s: 'brush', c: bark[seed % bark.length] });
-    k.raw(cuts, { s: 'wood', c: seed % 3 ? '#c79762' : '#e0b37c' });
-  };
+  const stick = (path: P3[], radii: number[], seed: number, sides: number) =>
+    rod(k, path, radii, seed, sides, 1, bark[seed % bark.length]);
   // A dark core, a ring of crooked rods and a skirt of finer split ends.
   for (let i = 0; i < 24; i++) {
     const outer = i >= 8, ring = i === 0 ? 0 : outer ? .8 : .42;
@@ -328,13 +333,97 @@ export const fascineGeo = () => kit(k => {
     k.ball(.118, { s: 'rope', c: '#b89059', at: [Math.cos(a), y, Math.sin(a)], k: [1, .19, 1] }, 0);
   }
 });
-/** What a filled section of moat looks like on top: trodden earth, and the brushwood that shows through it. */
+/** Packed earth under the mat, also used when bodies alone filled the trench. */
 export const causewayGeo = () => kit(k => {
   const n = 9, h = (i: number, j: number) => i === 0 || j === 0 || i === n || j === n ? -0.03 : 0.03 + (hash(i, j) - 0.5) * 0.03, at = (i: number, j: number) => [(i / n - 0.5) * 2.04, h(i, j), (j / n - 0.5) * 2.04];
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) k.raw([at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i + 1, j)], { s: 'ground', c: ['#6f5a3b', '#745e3e', '#6a5638', '#786240'][Math.floor(hash(i, j + 7) * 4)] });
 });
+/** Cross logs over two runners. The trodden earth thins out into the gaps,
+ * leaving the cut ends and both runs of lashing exposed. Local Z crosses the water. */
 export const treadGeo = () => kit(k => {
-  for (let i = 0; i < 46; i++) { const x = (hash(i, 11) - 0.5) * 1.72, z = (hash(i, 12) - 0.5) * 1.72, a = (hash(i, 13) - 0.5) * 0.6 + (i % 4 ? 0 : 1.4), l = 0.25 + hash(i, 14) * 0.4; k.bar([x - Math.cos(a) * l, 0.036, z - Math.sin(a) * l], [x + Math.cos(a) * l, 0.04 + hash(i, 15) * 0.02, z + Math.sin(a) * l], 0.026 + hash(i, 16) * 0.014, { s: 'bark', c: ['#8a6c48', '#6f573a', '#5c4830'][i % 3] }, 6); }
+  const bark = ['#a2917c', '#7c6956', '#b9a58d', '#8d7b70', '#786557', '#ae9175'];
+  const logs = 15, step = 2 / logs;
+  for (let i = 0; i < logs; i++) {
+    const z = (i + .5) * step - 1, r = .061 + .014 * hash(i, 31);
+    const xs = [-.96 - .105 * hash(i, 32), -MAT_TIE, -.24, .26, MAT_TIE, .96 + .105 * hash(i, 33)];
+    const path = xs.map((x, j): P3 => [x, .006 + hash(i, j + 9) * .016 - .012 * x * x, z + .021 * (hash(i, 60 + j) - .5)]);
+    const radii = xs.map(x => r * (1 + (i % 2 ? x : -x) * .1));
+    rod(k, path, radii, i, 10, 0, bark[Math.floor(hash(i, 7) * bark.length)]);
+  }
+  for (const x of [-MAT_TIE, MAT_TIE]) {
+    k.bar([x, -.093, -1], [x, -.093, 1], .068, { s: 'bark', ax: 2, c: '#534033' }, 9);
+    for (const side of [-1, 1]) {
+      const points = [];
+      for (let j = 0; j <= logs * 2; j++) {
+        const z = j * step / 2 - 1, end = j === 0 || j === logs * 2;
+        points.push(new THREE.Vector3(x + .014 * Math.sin(z * 8) + side * .011 * Math.cos(j),
+          end ? -.032 : (j % 2 ? .081 : .047) + .009 * side * Math.sin(j), z));
+      }
+      k.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 60, .012, 5), { s: 'rope', c: side < 0 ? '#b59870' : '#cdb186' });
+    }
+  }
+  // Break up the outline of the dirt on each side. The crown is worn into two shallow ruts.
+  const rows: P3[][] = [];
+  for (let j = 0; j <= 2 * logs; j++) {
+    const z = j / logs - 1, edge = j === 0 || j === logs * 2;
+    const row: P3[] = [];
+    for (let i = -6; i <= 6; i++) {
+      const a = Math.abs(i), x = i * .101 + (hash(i, j) - .5) * (a === 6 ? .17 : .06);
+      const y = .099 + (hash(i, j + 55) - .5) * .021 - (a === 3 ? .015 : 0) - (j % 2 ? 0 : .009);
+      row.push([x, edge || a === 6 ? .012 : a === 5 ? y - .024 : y, z + (edge ? 0 : .04 * (hash(j, i) - .5))]);
+    }
+    rows.push(row);
+    if (!j) continue;
+    const prev = rows[j - 1];
+    for (let i = 0; i < row.length - 1; i++) {
+      k.raw([prev[i], row[i], row[i + 1], prev[i], row[i + 1], prev[i + 1]],
+        { s: 'mud', c: ['#957f67', '#907a61', '#99826b'][Math.floor(hash(i, j) * 3)] });
+    }
+  }
+  for (let i = 0; i < 68; i++) {
+    const side = i % 2 ? -1 : 1, x = side * (.28 + .31 * hash(i, 41)), z = (hash(i, 42) - .5) * 1.76;
+    const y = Math.abs(x) > .47 ? .08 : .098;
+    if (i % 3 === 0) {
+      k.ball(.012 + hash(i, 46) * .017, { s: 'mud', at: [x, y - .008, z], c: '#796450', k: [1, .65, 1.3] }, 0);
+      continue;
+    }
+    const dx = .11 * (hash(i, 43) - .6) * side, dz = .04 + .103 * hash(i, 44);
+    const twig: Put = { s: 'bark', ax: 2, c: i % 4 ? '#a58a65' : '#66523e' };
+    k.bar([x - dx, y - .009, z - dz], [x, y + .006, z], .009, twig, 4);
+    k.bar([x, y + .006, z], [x + dx + .039, y - .008, z + dz], .007, twig, 4);
+    if (i % 5 === 0) k.bar([x, y + .006, z], [x - .08, y, z + .056], .005, twig, 4);
+  }
+});
+
+/** One exposed flank, facing +X. The bundles sit out over the sloping bank.
+ * Two courses of split brush, with hoops of hemp and three retaining stakes. */
+export const fascineEdgeGeo = () => kit(k => {
+  for (let layer = 0; layer < 2; layer++) {
+    const y = -.161 - layer * .236, x = .892 + layer * .026;
+    k.bar([x, y, -.94], [x, y, .94], .112, { s: 'bark', ax: 2, c: '#372820' }, 10);
+    for (let i = 0; i < 16; i++) {
+      const a = i * .24 - 1.84, seed = layer * 16 + i;
+      const r = .012 + hash(seed, 1) * .011, c = ['#5b4436', '#85694f', '#70523c', '#997956'][i % 4];
+      let p: P3 = [x + Math.cos(a) * .128, y + Math.sin(a) * .128, -.83 - hash(seed, 2) * .2];
+      for (let j = 1; j <= 4; j++) {
+        const t = a + (hash(seed, j + 5) - .5) * .36;
+        const q: P3 = [x + Math.cos(t) * .121, y + Math.sin(t) * .121, j === 4 ? .85 + hash(seed, 3) * .17 : (j - 2) * .48];
+        k.bar(p, q, r, { s: 'bark', ax: 2, c }, 5);
+        p = q;
+      }
+    }
+    for (const z of [-.67, -.27, .25, .68]) for (const side of [-1, 1]) {
+      k.geo(new THREE.TorusGeometry(.14, .012, 4, 14), { at: [x, y, z + side * .012], r: [.1, .07, 0], s: 'rope', c: '#af905d' });
+    }
+  }
+  for (const z of [-.87, .025, .87]) {
+    const top = z > 0 ? .196 : .163, x = 1.042;
+    rod(k, [[x + .052, -.65, z], [x, -.06, z], [x - .012, top, z + .014]], [.062, .05, .046], z * 41, 8, 1, '#806249');
+    for (const [i, y] of [-.28, -.066, -.04, -.014].entries()) {
+      k.geo(new THREE.TorusGeometry(.055, .014, 5, 10), { at: [x + (i ? 0 : .018), y, z], s: 'rope', c: '#c4a272', r: [PI / 2 + .16 * Math.cos(i), 0, .09] });
+    }
+    k.bar([x, -.032, z], [.755, .065, z + .073], .013, { s: 'rope', c: '#b89967' });
+  }
 });
 /** Where a section would be dug, and the edge of one that is picked. */
 export const moatPlanGeo = () => kit(k => { k.box(1.9, 0.03, 1.9, { s: 'plain', c: '#4d8296', at: [0, 0.03, 0] }, 0); for (const s of [-1, 1]) { k.box(2, 0.07, 0.07, { s: 'ground', c: '#8b7350', at: [0, 0.04, s * 0.965] }, 0.01); k.box(0.07, 0.07, 1.86, { s: 'ground', c: '#8b7350', at: [s * 0.965, 0.04, 0] }, 0.01); } });

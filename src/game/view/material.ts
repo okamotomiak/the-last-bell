@@ -7,8 +7,10 @@ import { wood, WOOD_COLOR, WOOD_HEAD, WOOD_LEAN, WOOD_NORMAL, WOOD_VERT_HEAD } f
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
-export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19, brush: 20 } as const;
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19, brush: 20, mud: 21 } as const;
 export type Surf = keyof typeof S;
+/** Centres of the hemp lashings and their contact shadows, in metres. */
+export const MAT_TIE = .73;
 
 function noiseTexture() {
   const n = 32, d = new Uint8Array(n * n * n);
@@ -137,9 +139,17 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   if (ice) {${ICE}
   } else
   if (s == 20.) { // Long strips of cambium showing through the bark of small branches.
-    float fibre = texture(uN, P * vec3(2.7, .23, 2.7) + seed).r;
+    vec3 along = vS.y < .5 ? P.yxz : P;
+    float fibre = texture(uN, along * vec3(2.7, .23, 2.7) + seed).r;
     c *= .63 + .6 * fibre;
     c = mix(c, vec3(.51, .29, .12), .65 * smoothstep(.67, .8, fibre));
+    if (vS.y < .5) { // Shade the packed sides of the rods and the wood under each lashing.
+      float tie = abs(abs(P.x) - ${MAT_TIE});
+      float fleck = texture(uN, P * vec3(1.1, 4., 4.) + seed).r;
+      c *= .55 + .88 * fleck;
+      c = mix(c, vec3(.48, .36, .25), .55 * smoothstep(.68, .83, fleck));
+      c *= (.4 + .6 * smoothstep(.0, .067, P.y)) * (.53 + .47 * smoothstep(.02, .072, tie));
+    }
     float wet = 1. - smoothstep(-.38, -.17, vWY + .05 * n);
     c *= 1. - .32 * wet;
     fRough = .93 - .46 * wet;
@@ -194,6 +204,11 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     float a = texture(uN, P * .42 + seed).r, b = texture(uN, P * 2.3 + seed).r, d = texture(uN, P * 6.1).r;
     c *= .62 + .3 * n + .34 * a + .22 * b; c = mix(c, vec3(.2, .185, .15), .5 * smoothstep(.55, .8, a)); c = mix(c, c * (d > .5 ? 1.3 : .7), .55 * smoothstep(.12, .3, abs(d - .5)));
     c *= 1. - .6 * smoothstep(.72, .82, b); fRough = 1.;
+  }
+  else if (s == 21.) { // The damp, trampled dirt between the logs.
+    float grit = texture(uN, P * 3.5 + seed).r;
+    c *= (.54 + .92 * grit) * (.6 + .4 * smoothstep(.02, .1, P.y));
+    fRough = .92 - .32 * uWet;
   }
   else if (s == 10. && soilReady && uSoil > .5) {
     float a = texture(uN, vec3(P.xz * 0.02, 0.1)).r, b = texture(uN, vec3(P.xz * 0.09, 0.4)).r; c *= .78 + .28 * a + .24 * b;

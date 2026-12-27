@@ -10,7 +10,7 @@ import { humanName } from '../names.ts';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { SPEC, dugOf, naturalWater, trapDepletion, type Rect, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, rolls as onWheels, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
+import { SPEC, dugOf, naturalWater, type Rect, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, rolls as onWheels, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { timeOf, type SimEvent } from '../../sim/tune.ts';
 import { hulk } from '../../sim/roster.ts';
 import { windOf } from '../../sim/wind.ts';
@@ -19,7 +19,7 @@ import { ballistic, hash } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
-import { flow, clubAt, placeAt, POSE, alive, capLeader, flops, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, windAt, type Recording } from '../recording.ts';
+import { flow, waterAt, clubAt, placeAt, POSE, alive, capLeader, flops, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, windAt, type Recording } from '../recording.ts';
 import { onward, ambience, play, preload, soundOf, strainSound } from '../sound.ts';
 import { heard, yell } from '../voice.ts';
 import { camOf, advance, open4work, player, turnOver, useGame } from '../store.ts';
@@ -72,7 +72,7 @@ function landings(r: Recording, tick: number) {
   for (let i = since(loud, tick - 0.45 * HZ); i < loud.length && loud[i].tick <= tick; i++) if (loud[i].type === 'shatter' && loud[i].id.startsWith('boulder')) out.push({ p: loud[i].pos, age: (tick - loud[i].tick) / HZ, power: 2.4 });
   return out.slice(-3);
 }
-export interface Still { bp: Blueprint; /** moats, as far as they hold water */ dug: Rect[]; things: Thing[]; spots: ContactSpot[]; ties: PaintState['ties'] }
+export interface Still { bp: Blueprint; /** ditches including the ones under bridges */ dug: Rect[]; things: Thing[]; spots: ContactSpot[]; ties: PaintState['ties'] }
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
   const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
   const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), ranges = useMemo(() => new RangeArt(s), [s]), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, quality]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
@@ -121,7 +121,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);
   // Retain the complete build while the worker prepares its first frame.
   const waiting = building || !rec?.frames.length;
-  const still = useMemo<Still>(() => ({ bp, dug: dugOf(bp.pieces).filter(d => trapDepletion(bp.pieces.find(p => p.id === d.id)!) < 1), things: waiting ? stillThings(bp, s) : [], spots: look ? contacts(bp.pieces, s.terrain) : [], ties: waiting ? makeTies(bp, s.terrain) : [] }), [bp, s, waiting, look]), runTies = useMemo(() => (rec ? makeTies(rec.blueprint, rec.scenario.terrain) : []), [rec, rev]), threat = useMemo(() => lanes(s), [s]);
+  const still = useMemo<Still>(() => ({ bp, dug: dugOf(bp.pieces), things: waiting ? stillThings(bp, s) : [], spots: look ? contacts(bp.pieces, s.terrain) : [], ties: waiting ? makeTies(bp, s.terrain) : [] }), [bp, s, waiting, look]), runTies = useMemo(() => (rec ? makeTies(rec.blueprint, rec.scenario.terrain) : []), [rec, rev]), threat = useMemo(() => lanes(s), [s]);
   const only = useMemo(() => (isolate && sel && rec && phase === 'review' ? touched(rec, sel) : null), [isolate, sel, rec, phase]);
   useEffect(() => painter.setStill(still.things), [painter, still]);
   useEffect(() => world.groom((rec ? rec.blueprint : bp).pieces), [world, rec, bp, rev]);
@@ -153,7 +153,8 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     painter.reduced = painter.people.reduced = fx.reduced = g.reducedFX;
     painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? waitingParts.length?(ghostThings.current.list.length?[...waitingParts,...ghostThings.current.list]:waitingParts):ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = live.clean || g.sel === g.star && camOf(g) === 'follow' ? null : g.sel; st.eyes = painter.people.eyes = live.eyes; st.target = r && !live.clean && live.film === null ? targetAt(r, player.cursor) : null; st.bare = camOf(g) === 'movie' || g.cinema; const cut = live.clean || live.film !== null || st.bare ? Infinity : cutAt(g.bp, g.up); st.cut = cut === Infinity ? undefined : cut; st.overlay = g.overlay && !!r && !live.clean; st.only = only; st.wind = yaw; st.lens = live.film === null && camOf(g) !== 'movie' ? null : camera.position; st.hide = live.hide; st.picked = picked; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null || live.clean ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position; painter.paint(st, world.column);
     const ft = r ? player.cursor / HZ : t;
-    world.dig?.(r ? (r.scenario.moats ?? NOWATER).filter(m => 'id' in m) : still.dug);
+    // The stream stays under the brushwork. Filling a tile mustn't grow an earth bank through its sides.
+    world.dig?.(r ? (waterAt(r, player.cursor, true) ?? NOWATER).filter(m => 'id' in m) : still.dug);
     fx.begin(); if (r) { fx.play(r, player.cursor, only ? 0.84 : 0); fx.trodden(painter.people.trod, player.cursor); } if (world.sky.lamp > 0.5 || world.torches.length) fx.fires(world.torches, world.torches.length, t, w.x, w.z); fx.prints(painter.dornaks.prints, painter.dornaks.nPrints); fx.prints(painter.overWall.prints, painter.overWall.nPrints); fx.hearths(painter.puffs, painter.nPuffs, ft, w.x, w.z); fx.fires(painter.flames, painter.nFlames, ft, w.x, w.z); fx.end();
     world.country?.battle(r?.events ?? NONE, r ? player.cursor : 0);
     if (!world.country) world.water?.update(ft, fx);
