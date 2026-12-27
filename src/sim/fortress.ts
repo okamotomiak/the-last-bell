@@ -289,6 +289,27 @@ export class Fortress {
     return true;
   }
 
+  /** Castle blocks have their own colliders, outside the construction body list.
+   * A released stone loses its entry in byHandle, even if the rest of the bay stands. */
+  grappleStone(handle: number) {
+    const b = this.byHandle.get(handle);
+    return !!b && (b.kind === 'wall' || b.kind === 'parapet' ||
+      ((b.kind === 'tower' || b.kind === 'keep') && !b.boxes[0].roof));
+  }
+
+  grappleTops(x: number, z: number): V3[] {
+    const tops: V3[] = [];
+    for (const b of this.sections) {
+      if (b.height <= b.base) continue;
+      for (const block of b.stones?.blocks ?? []) {
+        const [cx, cy, cz] = block.c, y = cy + block.dims[1] / 2;
+        if (block.loose || y < b.height - .05 || Math.hypot(cx - x, cz - z) >= 20 || !this.grappleStone(block.col.handle)) continue;
+        tops.push([cx, y, cz]);
+      }
+    }
+    return tops;
+  }
+
   /** Battlements that still stand, on the side the raiders come from. */
   merlons(): V3[] {
     return this.sections.flatMap((b) => (b.boxes[0].c[2] > -4 ? (b.stones?.blocks.filter((o) => o.role === 'merlon' && !o.loose).map((o) => o.c) ?? []) : []));
