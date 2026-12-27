@@ -38,8 +38,8 @@ export function planted(r: Recording, slot: number, tick: number) {
   return seg(sum / LONG, 0, 1);
 }
 const axis = new T.Vector3(), by = new T.Quaternion(), Y = new T.Vector3(0, 1, 0), feet = [new T.Vector3(), new T.Vector3()], soles = [new T.Quaternion(), new T.Quaternion()];
-/** Lays the blows he feels over whatever he is doing. yaw: the way he is drawn. clip: how much of a blow from the front his own clip shows already. arms: they are free, he has no barrel in them. */
-export function givesWay(l: Limbs, felt: readonly Felt[], yaw: number, all: number, clip: number, arms: boolean) {
+/** Lays the blows he feels over whatever he is doing. yaw: the way he is drawn. clip: how much of a blow from the front his own clip shows already. arms: how free they are, 0 with a barrel in them. */
+export function givesWay(l: Limbs, felt: readonly Felt[], yaw: number, all: number, clip: number, arms: number) {
   if (all < .002 || !felt.length) return; const { q, at, id } = l; let x = 0, z = 0, low = 0, stepX = 0, stepZ = 0, high = 0, headX = 0, headZ = 0, turn = 0, stopX = 0, stopZ = 0; const knock = { armL: [0, 0], armR: [0, 0] } as Record<string, number[]>, knee = { legL: 0, legR: 0 } as Record<string, number>;
   for (const f of felt) {
     const way = f.way - yaw, sx = sin(way), sz = cos(way), g = given(f) * f.hard * all, k = g * (1 - .55 * clip * reeled(f, yaw)), lean = f.stopped ? .45 : 1;
@@ -52,14 +52,14 @@ export function givesWay(l: Limbs, felt: readonly Felt[], yaw: number, all: numb
     const s = (f.stopped ? .3 : 1) * max(0, f.hard - .35) * all, out = seg(f.age, .03, .16) * (1 - seg(f.age, .5, .85)); stepX += sx * s * out; stepZ += sz * s * out; high += s * (sin(PI * min(1, max(0, (f.age - .03) / .13))) + .8 * sin(PI * min(1, max(0, (f.age - .5) / .35))));
   }
   const soft = (u: number, v: number, most: number): [number, number] => { const L = Math.hypot(u, v), k = L > 1e-6 ? most * Math.tanh(L / most) / L : 1; return [u * k, v * k]; };
-  [x, z] = soft(x, z, 2.3); [stepX, stepZ] = soft(stepX, stepZ, 1); [headX, headZ] = soft(headX, headZ, 2); [stopX, stopZ] = soft(stopX, stopZ, 1.4); low = Math.tanh(low / 1.6) * 1.6; turn = Math.tanh(turn); if (!arms) { x *= .8; z *= .8; turn *= .7; } // the barrel before him steadies him
+  [x, z] = soft(x, z, 2.3); [stepX, stepZ] = soft(stepX, stepZ, 1); [headX, headZ] = soft(headX, headZ, 2); [stopX, stopZ] = soft(stopX, stopZ, 1.4); low = Math.tanh(low / 1.6) * 1.6; turn = Math.tanh(turn); x *= .8 + .2 * arms; z *= .8 + .2 * arms; turn *= .7 + .3 * arms; // the barrel before him steadies him
   for (const [k, s] of ['L', 'R'].entries()) { feet[k].copy(at[id['foot' + s]]); soles[k].copy(q[id['foot' + s]]); }
   const tips = (j: string, u: number, v: number, by1: number) => { const L = Math.hypot(u, v); if (L > 1e-5) sway(l, id[j], by.setFromAxisAngle(axis.set(v / L, 0, -u / L), L * by1)); };
   at[0].x += .075 * x; at[0].z += .085 * z; at[0].y -= .055 * low;
   tips('spine', x, z, .2); tips('chest', x, z, .1); sway(l, id.spine, by.setFromAxisAngle(Y, .22 * turn)); tips('neck', headX, headZ, .1); tips('head', headX, headZ, .12);
   // What hangs on him is late.
   tips('tail1', headX - 1.6 * x, headZ - 1.6 * z, .2); tips('beard1', headX - x, headZ - z, .1);
-  if (arms) { for (const s of ['L', 'R']) { const [u, v] = knock['arm' + s]; tips('upper' + s, u + .25 * x, v + .25 * z, .5); tips('fore' + s, u, v, .3); if (stopX || stopZ) { tips('upper' + s, stopX, stopZ, .2); tips('fore' + s, stopX, stopZ, .22); } } }
+  if (arms) { for (const s of ['L', 'R']) { const [u, v] = knock['arm' + s]; tips('upper' + s, u + .25 * x, v + .25 * z, .5 * arms); tips('fore' + s, u, v, .3 * arms); if (stopX || stopZ) { tips('upper' + s, stopX, stopZ, .2 * arms); tips('fore' + s, stopX, stopZ, .22 * arms); } } }
   place(l);
   // The boots stay where they are, but for the step.
   const side = seg(stepX / .3, -1, 1), back = Math.abs(stepZ) > 0 ? 1 : 0; for (const [k, s] of ['L', 'R'].entries()) {

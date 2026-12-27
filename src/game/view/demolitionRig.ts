@@ -43,7 +43,7 @@ const THICK = .172;
 
 export class DemolitionRig extends VanguardRig {
   private load: Load = { laden: true, drawn: false }; private before = true; private uses = true; /** his arms round a new barrel, see takesAt() */ private takes = { by: 1, drawn: false }; /** seconds since he went down */ private fell = 0; readonly at0 = new T.Vector3(); readonly turn0 = new T.Quaternion();
-  protected override single = true; protected override get free() { return !this.load.laden; } constructor(b: Clipped) { super(b); }
+  protected override single = true; protected override get free() { return this.load.laden ? 1 - this.takes.by : 1; } constructor(b: Clipped) { super(b); }
   override sees(r: Recording | null | undefined, slot: number, tick: number) {
     super.sees(r, slot, tick); this.load = r ? loadAt(r, slot, tick) : { laden: true, drawn: false }; this.takes = r && this.load.laden ? takesAt(r, slot, tick) : { by: 1, drawn: false }; this.before = r && this.does.mix < 1 ? loadAt(r, slot, tick - this.does.now.since * HZ - 1).laden : this.load.laden;
     const down = r && indexOf(r).down.get(r.bodies[slot].id); this.fell = down !== undefined && down !== null && down <= tick ? (tick - down) / HZ : 0; if (r && (indexOf(r).blown.get(r.bodies[slot].id) ?? Infinity) <= tick) this.load.laden = false;

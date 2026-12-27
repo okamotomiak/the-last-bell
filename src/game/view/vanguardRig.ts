@@ -59,8 +59,8 @@ export class VanguardRig extends Clips {
   /** The falls his own clips do not have, made on his own sculpt. */
   learns(g: T.BufferGeometry) { Object.assign(this.clips, falls(Object.keys(this.id), this.parents, this.rest, g)); }
   sees(r: Recording | null | undefined, slot: number, tick: number) { if (r) doing(r, slot, tick, this.does); else Object.assign(this.does, none()); this.felt = r ? feels(r, slot, tick) : []; this.firm = r && this.felt.length ? planted(r, slot, tick) : 0; }
-  /** Whether his arms are free to go where a blow sends them. */
-  protected get free() { return true; }
+  /** How far his arms are free to go where a blow sends them, 0 to 1. */
+  protected get free() { return 1; }
   /** How far he is down, `dead` seconds after his last blow or 0 while he lives. */
   sinks(dead: number) { return dead > 0 ? this.fall.from + (1 - this.fall.from) * min(1, dead / this.fall.lasts) : over(this.tips) * this.caught; }
   /** One move at weight w. Walking, standing and falling are left to the last. */
