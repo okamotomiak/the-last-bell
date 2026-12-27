@@ -93,9 +93,10 @@ export class VanguardRig extends Clips {
     // He looks where he turns, and round him while he stands.
     const calm = rest * (1 - goes); this.swing('neck', Y, clamp(s.turn * .1, -.35, .35) * (1 - lies) + calm * .22 * Math.sin(time * .7 + seed * 9) * Math.sin(time * .31 + seed * 4)); this.swing('head', X, calm * .05 * Math.sin(time * 1.1 + seed * 7));
     for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(this.rest[i]).add(v.fromArray(this.move)); else this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); }
-    if (this.duel && this.fights > 0) fights(this, this.duel, this.fights * (1 - lies), this.blows(does), 1 - seg(speed, .3, 1), this.single, time, seed, this.big, shaken(this.felt));
-    // Then what he has just been dealt, over all of it. While he strikes himself he gives way less.
-    givesWay(this, this.felt, this.face, this.firm * (1 - lies) * (1 - .4 * (does.now.code === ANIM.strike ? does.mix : does.was.code === ANIM.strike ? 1 - does.mix : 0)), hit, this.free);
+    const blows = this.blows(does); if (this.duel && this.fights > 0) fights(this, this.duel, this.fights * (1 - lies), blows, 1 - seg(speed, .3, 1), this.single, time, seed, this.big, shaken(this.felt));
+    // Then what he has just been dealt, over all of it. While he strikes himself he gives way less, and least as his own axe bites, or it would be knocked off whom he hits.
+    const bites = blows.reduce((s, o) => max(s, o.w * seg(o.p, .3, .5) * (1 - seg(o.p, .6, .85))), 0), strikes = does.now.code === ANIM.strike ? does.mix : does.was.code === ANIM.strike ? 1 - does.mix : 0;
+    givesWay(this, this.felt, this.face, this.firm * (1 - lies) * (1 - max(.4 * strikes, .8 * bites)), hit, this.free);
   }
   /** The blows he is in the middle of: the one he strikes, and what is left of the one before. */
   private blows(does: Does): Blow[] {

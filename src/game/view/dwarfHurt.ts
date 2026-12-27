@@ -52,7 +52,7 @@ export function givesWay(l: Limbs, felt: readonly Felt[], yaw: number, all: numb
     const s = (f.stopped ? .3 : 1) * max(0, f.hard - .35) * all, out = seg(f.age, .03, .16) * (1 - seg(f.age, .5, .85)); stepX += sx * s * out; stepZ += sz * s * out; high += s * (sin(PI * min(1, max(0, (f.age - .03) / .13))) + .8 * sin(PI * min(1, max(0, (f.age - .5) / .35))));
   }
   const soft = (u: number, v: number, most: number): [number, number] => { const L = Math.hypot(u, v), k = L > 1e-6 ? most * Math.tanh(L / most) / L : 1; return [u * k, v * k]; };
-  [x, z] = soft(x, z, 2.3); [stepX, stepZ] = soft(stepX, stepZ, 1); [headX, headZ] = soft(headX, headZ, 2); [stopX, stopZ] = soft(stopX, stopZ, 1.4); low = Math.tanh(low / 1.6) * 1.6; turn = Math.tanh(turn);
+  [x, z] = soft(x, z, 2.3); [stepX, stepZ] = soft(stepX, stepZ, 1); [headX, headZ] = soft(headX, headZ, 2); [stopX, stopZ] = soft(stopX, stopZ, 1.4); low = Math.tanh(low / 1.6) * 1.6; turn = Math.tanh(turn); if (!arms) { x *= .8; z *= .8; turn *= .7; } // the barrel before him steadies him
   for (const [k, s] of ['L', 'R'].entries()) { feet[k].copy(at[id['foot' + s]]); soles[k].copy(q[id['foot' + s]]); }
   const tips = (j: string, u: number, v: number, by1: number) => { const L = Math.hypot(u, v); if (L > 1e-5) sway(l, id[j], by.setFromAxisAngle(axis.set(v / L, 0, -u / L), L * by1)); };
   at[0].x += .075 * x; at[0].z += .085 * z; at[0].y -= .055 * low;
