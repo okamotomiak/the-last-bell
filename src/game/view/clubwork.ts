@@ -1,7 +1,7 @@
 // The siege giant with a pole for a club, and his bare fists on a wall. The battle only says that he has it, see clubs.ts there: where it is in
 // his hands is worked out here, and the log is drawn there instead of where the battle has it.
 import * as THREE from 'three';
-import { CLUBS } from '../../sim/clubs.ts';
+import { clubButt, CLUBS } from '../../sim/clubs.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import { HIP, legAt, rowAt, SOLE, stance } from './footPoses.ts';
@@ -28,7 +28,7 @@ export function takesClub(r: Recording | null | undefined, idx: Index | null | u
 export const inHands = (r: Recording, idx: Index, id: string, tick: number) => { const e = idx.clubs.size ? idx.clubbed(id, tick) : undefined; return e?.club === 'takes' && idx.liveSlot(e.id, tick) !== undefined; };
 
 /** How much of it is behind his right hand: he takes it by the middle and lets it slide until he has it by the end, or a long one by where he can still swing it. */
-const AHEAD = 2.2 / K, butt = () => clamp(1 - AHEAD / club.len, .15, .5), held = () => mix(.5, butt(), seg(club.since, 4, 34));
+const butt = () => clubButt(club.len * K), held = () => mix(.5, butt(), seg(club.since, 4, 34));
 const A = new Float32Array(POSE), B = new Float32Array(POSE), P = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), S = new THREE.Vector3(), ALONG = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 /** The log as it lies in his hands, for the painter to draw like any other: from the ground into them in a third of a second. */
 export function clubPose(r: Recording, idx: Index, shaft: THREE.Matrix4, scale: number, tick: number) {

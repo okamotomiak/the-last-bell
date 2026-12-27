@@ -1032,9 +1032,12 @@ export class Painter {
     const B = this.b; if (pen.ghost || pen.sel) B.moatPlan.put(at); if (filled <= 0) return;
     if (filled >= 1) B.causeway.put(at);
     if (this.s.rec && !this.idx?.slot.has('fascine-1') && this.s.rec.events.some(e => e.type === 'splash')) return; // the dead filled it, and they are drawn already
-    for (let i = 0, n = Math.round(Math.min(1, filled) * HEAP); i < n; i++) {
+    // Leave out the layers buried under two complete courses of brushwood.
+    const n = Math.round(Math.min(1, filled) * HEAP);
+    for (let i = Math.max(0, Math.floor(n / 5) - 2) * 5; i < n; i++) {
       const layer = Math.floor(i / 5), across = layer % 2 === 0, off = ((i % 5) - 2) * 0.38 + (hash(i, 3) - 0.5) * 0.1, y = -1.28 + layer * 0.27, slip = (hash(i, 5) - 0.5) * 0.14, long = 1.62 + hash(i, 6) * 0.22;
-      q2.setFromEuler(TILT.set((hash(i, 7) - 0.5) * 0.1 + Math.PI / 2, 0, (across ? Math.PI / 2 : 0) + (hash(i, 8) - 0.5) * 0.16)); V.set(across ? slip : off, y, across ? off : slip);
+      q2.setFromEuler(TILT.set(Math.PI / 2 + (hash(i, 7) - .5) * .13, hash(i, 9) * Math.PI * 2, (across ? Math.PI / 2 : 0) + (hash(i, 8) - .5) * .24, 'XZY'));
+      V.set(across ? slip : off, y, across ? off : slip);
       B.fascine.put(M3.multiplyMatrices(at, M2.compose(V, q2, S.set(0.19, long, 0.19))));
     }
     if (filled >= 1) B.tread.put(at);

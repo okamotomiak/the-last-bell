@@ -16,7 +16,7 @@ interface Bed { b: Body; r: Dug; cap: RAPIER.Collider | null }
 
 export class Moats {
   private sim: Simulation; private beds = new Map<string, Bed>(); private slabs: RAPIER.Collider[] = [];
-  private thrown: { b: Body; to: string; at: number; by: string }[] = [];
+  private thrown: { b: Body; to: string; at: number; by: string; load: number }[] = [];
   constructor(sim: Simulation) { this.sim = sim; }
   get any() { return this.beds.size > 0; }
   /** Bundles it takes to fill one section. */
@@ -42,7 +42,11 @@ export class Moats {
   rect(id: string): Dug | undefined { return this.beds.get(id)?.r; }
   at(x: number, z: number): Dug | undefined { return this.wet().find(r => inRect(r, x, z)); }
   /** Bundles it can still take, with those on their way through the air counted in. */
-  room(id: string) { const b = this.bed(id); return b ? Math.max(0, Math.round((1 - b.aux) * this.holds) - this.thrown.filter(t => t.to === id).length) : 0; }
+  room(id: string) {
+    const b = this.bed(id); if (!b) return 0;
+    const incoming = this.thrown.reduce((sum, t) => sum + (t.to === id ? t.load : 0), 0);
+    return Math.max(0, Math.round((1 - b.aux) * this.holds) - incoming);
+  }
   /** Nobody lets the crowd walk them over the edge: the speed they want, less whatever would take them in. */
   shy(x: number, z: number, vx: number, vz: number): [number, number] {
     const n = this.sim.nav, deep = (dx: number, dz: number) => { const c = n.cell(x + dx, z + dz); return c >= 0 && n.height[c] < -0.3; };
@@ -77,12 +81,12 @@ export class Moats {
     this.cover(bed); this.flow(); S.refresh(); S.emit('breach', id, `${label(id)} has been filled up`, at, { other: by, inferred: 'Raiders and their engines can cross here' });
   }
   /** A bundle on its way through the air. */
-  caught(b: Body, to: string, by: string) { this.thrown.push({ b, to, at: this.sim.tick, by }); }
+  caught(b: Body, to: string, by: string, load = 1) { this.thrown.push({ b, to, at: this.sim.tick, by, load }); }
   /** The dead who walk in are as good as brushwood. */
   drowned(u: Person) { if (u.type !== 'zombie') return; const r = this.at(u.x, u.z); if (r) this.sim.later(() => this.fill(r.id, 1, u.id)); }
   before() {
     if (!this.thrown.length) return; const S = this.sim;
-    for (const t of this.thrown) if (S.tick - t.at >= SINKS || t.b.gone) S.later(() => { S.remove(t.b); this.fill(t.to, 1, t.by); });
+    for (const t of this.thrown) if (S.tick - t.at >= SINKS || t.b.gone) S.later(() => { S.remove(t.b); this.fill(t.to, t.load, t.by); });
     this.thrown = this.thrown.filter(t => S.tick - t.at < SINKS && !t.b.gone);
   }
 }

@@ -2,7 +2,7 @@
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
 import { strike, raiderStrike } from './melee.ts';
 import { isBlade, isBow, label, rolls, surfaceAt, type V3 } from './model.ts';
-import { hash, rot, v } from './math.ts';
+import { arr, hash, rot, v } from './math.ts';
 import { railPose } from './railCrossing.ts';
 import { shelter, shows } from './cover.ts';
 import { CELL, LEVELS, type NavLink } from './nav.ts';
@@ -13,7 +13,7 @@ import type { Engine, Lane } from './engines.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { fist } from './limbs.ts';
 import { SIGHT, aimError } from './ranges.ts';
-import { armed, CLUBS, POUND, reach, SMASH } from './clubs.ts';
+import { armed, clubImpact, CLUBS, POUND, reach, SMASH } from './clubs.ts';
 import { hulk } from './roster.ts';
 import { airborne } from './air.ts';
 import { large } from './morale.ts';
@@ -360,6 +360,7 @@ function think(us: Units, W: War, u: Person) {
   if (S.realm && raze(us, W, u, open)) return;
   if (u.type === 'sapper' && sap(us, u)) return;
   if (isBow(u.type) && shootFrom(us, W, u, open)) return;
+  if (open && W.filling.think(u, true)) return;
   if (W.widening.think(u, open)) return;
   if (open && u.type === 'ladder' && us.ladders.claim(u)) return; // pushed off, or dropped by those before them: up with it again
   if (open) return advance(us, W, u);
@@ -597,6 +598,7 @@ function act(us: Units, W: War, u: Person) {
     us.swing(u, giant ? club ? SMASH : POUND : big ? 92 : 54, giant ? club ? CLUBS.breach : CLUBS.pound : ANIM.strike, () => {
       const pos = spot();
       S.exchange({ tick: t, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos });
+      if (club) clubImpact(us, u, 'wall', b.rb.isFixed() ? Infinity : b.rb.mass(), pos, arr(b.rb.velocityAtPoint(v(pos))));
       const force = !big ? .9 : b.kind === 'stone' || b.kind === 'wedge' ? 1.65 : 3.8, bare = fist(u) || (giant && !club) ? .5 : 1;
       if (S.damage(b, force * bare / chopTime(b, 0) * S.T.chopRate, u.id, big ? 'Smashed' : 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
     });

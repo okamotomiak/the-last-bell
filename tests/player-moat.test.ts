@@ -42,8 +42,42 @@ test('footmen fill one section with bundles and come over it', () => {
   assert.ok(r.result!.tick > dry.result!.tick + 8 * 60, `held up for ${(r.result!.tick - dry.result!.tick) / 60} s`);
   const left = r.sim.survey(); assert.equal(left.pieces.filter(p => p.kind === 'moat').length, 5); assert.equal(left.pieces.filter(p => p.kind === 'moat' && p.wear === 0.5).length, 1); assert.ok(!left.rubble.some(x => /fascine/.test(x.id)));
 });
+test('a troll brings twice the brushwood and a siege giant four times as much, with the load counted in flight', () => {
+  const crossing = (type: RaiderType, load: number) => {
+    let first = 0, trips = 0, previous = FULL / 2;
+    const row = across(); row[2].wear = 0.25;
+    const r = run(design(row), field(come([type, 1])), {}, sim => {
+      const room = sim.moats.room('moat-3');
+      if (room === previous) return;
+      assert.equal(previous - room, load);
+      assert.equal(sim.moats.bed('moat-3')!.aux, 1 - previous / FULL, 'the load has left the hands but has not sunk yet');
+      first ||= sim.tick; trips++; previous = room;
+    }, 42);
+    const breach = r.events.find(e => e.type === 'breach' && e.id === 'moat-3');
+    assert.ok(breach && breach.tick > first, type);
+    assert.equal(trips, FULL / 2 / load); assert.equal(filled(r), 1);
+    r.sim.free(); return breach.tick;
+  };
+  const foot = crossing('footman', 1), troll = crossing('troll', 2), giant = crossing('siegeGiant', 4);
+  assert.ok(giant < troll && troll < foot, [giant, troll, foot].join(', '));
+});
+test('a queue widens the crossing from its own bank while the front ranks go through', () => {
+  const row = across(); row[2].wear = 0.5;
+  let helpers = 0, through = false;
+  const r = run(design(row), field(come(['footman', 60])), { tune: { capture: 999 } }, sim => {
+    const crew = sim.units.raiders.filter(u => u.mem.job === 'fill');
+    if (!crew.length || helpers) return;
+    helpers = crew.length;
+    assert.ok(crew.every(u => u.z > 0));
+    through = sim.units.raiders.some(u => u.z < -2);
+  }, 28);
+  assert.ok(helpers && through);
+  assert.equal(filled(r), 1);
+  assert.ok(r.events.some(e => e.type === 'breach' && /^moat-[24]$/.test(e.id)));
+  r.sim.free();
+});
 test('what is filled stays a way across in the next siege', () => {
-  const s = field(come(['footman', 4])), r = run(design(across([-1], 0.5)), s); assert.equal(filled(r), 0); assert.equal(r.result!.won, false); assert.ok(r.result!.tick < run(design(across()), s).result!.tick);
+  const s = field(come(['footman', 4])), r = run(design(across([-1], 0.5)), s); assert.equal(filled(r), 0); assert.ok(!r.events.some(e => e.observed.includes('widening'))); assert.equal(r.result!.won, false); assert.ok(r.result!.tick < run(design(across()), s).result!.tick);
 });
 test('a ladder reaches over one row but not over two', () => {
   const s = field(come(['ladder', 2]), { duration: 40 }), one = run(design(across()), s), two = run(design(across([-1, -3])), s), over = (r: typeof one) => r.events.some(e => e.type === 'climb' && e.crossing);
