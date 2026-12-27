@@ -4,7 +4,7 @@
 import type { V3 } from './model.ts';
 import type { Person, Units } from './units.ts';
 import { advanceFlight, G, highRims, LEGS, roomy, SKID, track, WINCH, type Flight } from './flight.ts';
-import { canPull, type Swing } from './steam.ts';
+import { BURST_COST, canPull, type Swing } from './steam.ts';
 import { HZ } from './tune.ts';
 import { footing } from './air.ts';
 
@@ -21,7 +21,7 @@ type Option = Arc & { cost: number };
 
 /** Try throws of the legs from the ground. In the air there is no second
  * jump. The only choices left are how hard to pull and when to let go. */
-export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: number, incoming?: { velocity: V3; paidTo: V3; turning: boolean }): Option | null {
+export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: number, incoming?: { velocity: V3; paidTo: V3; turning: boolean }, road?: V3): Option | null {
   const S = us.sim, nav = S.nav, L = Math.hypot(to[0] - a[0], to[2] - a[2]);
   const feet = to[1], level = feet + u.hh + u.r + .02, linked = !!incoming;
   const turn = incoming?.turning;
@@ -31,8 +31,19 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
   const lateral = across / Math.hypot(x, hook[1] - a[1], z);
   const side = (turn ? x * incoming.velocity[2] - z * incoming.velocity[0] : across) < 0 ? -1 : 1;
   const options: Option[] = [];
-  for (const on of linked ? [16, 19, 22, 25, 28, 31, 34] : [14, 17, 20, 23, 26, 29]) {
-    for (const pull of [WINCH.most, 22, 18, 14]) {
+  // A short steam pulse bends the flight around a high anchor.
+  // Keep ordinary pulls available if the landing or boiler rules it out.
+  // On a straight road, look past the first waypoint for braking space.
+  // The extended arc still has to pass all swept clearance and footing checks.
+  const ahead = road ? (road[0] - a[0]) * X + (road[2] - a[2]) * Z : 0;
+  const straight = road && Math.abs(road[1] - feet) < .2 && Math.abs((road[0] - a[0]) * Z - (road[2] - a[2]) * X) < .8;
+  const runway = straight && ahead >= 14 && x * X + z * Z >= 5.5 ? Math.min(19, ahead) : L;
+  const boost = (turn || (linked && Math.abs(across) > .9) || runway > L) && canPull(us, u, 2.5, BURST_COST);
+  const limit = u.type === 'demolitionist' && !u.mem.spent ? WINCH.ladenBurst : WINCH.burst;
+  for (const pull of boost ? [limit, WINCH.most, 22, 18, 14] : [WINCH.most, 22, 18, 14]) {
+    const burst = pull > WINCH.most;
+    const range = burst ? runway : L;
+    for (const on of burst ? [8, 10, 12, 14, 16, 18, 20] : linked ? [16, 19, 22, 25, 28, 31, 34] : [14, 17, 20, 23, 26, 29]) {
       // Push slightly away from an off-centre tree, then let it swing him back.
       const out = -lateral * pull * (on - 3) / HZ;
       for (const speed of linked ? [0] : [2.9, 2.2, 1.5, .8, .2]) {
@@ -48,8 +59,8 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
         }
         if (take >= 108 || take < (linked ? 36 : 52) || peak - level < .85 || (linked && low - level < .28)) continue;
         const pace = Math.hypot(v[0], v[2]);
-        if (pace < 3.1 || pace > 11 || v[1] < -8.9 || (linked && !turn && peak < low + .32)) continue;
-        const brake = pace / (2 * SKID);
+        if (pace < 3.1 || pace > (burst ? 15 : 11) || v[1] < -8.9 || (linked && !turn && peak < low + .32)) continue;
+        const brake = pace / (2 * SKID * (burst ? 1.45 : 1));
         const stop: V3 = [p[0] + v[0] * brake, feet, p[2] + v[2] * brake];
         const dx = stop[0] - a[0], dz = stop[2] - a[2], along = dx * X + dz * Z, miss = Math.abs(dx * Z - dz * X);
         // The first withdrawal already covered the coast to its stopping
@@ -66,18 +77,22 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
           cost = left + .45 * miss + 3 * (1 - heading) + .05 * metres;
         } else {
           if (incoming && (stop[0] - incoming.paidTo[0]) * X + (stop[2] - incoming.paidTo[2]) * Z < 2.5) continue;
-          if (along < 5.5 || along > L + .15 || miss > Math.min(2.7, .7 + (L - along) * .42)) continue;
-          cost = Math.abs((linked ? Math.min(13, L) : L) - along) + miss * 1.7 - Math.min(3.4, peak - level) * 1.7 + take / 160;
+          if (along < (burst && !linked ? 11 : 5.5) || along > range + .15 || miss > Math.min(2.7, .7 + (range - along) * .42)) continue;
+          cost = Math.abs((linked ? Math.min(13, L) : range) - along) + miss * 1.7 - Math.min(3.4, peak - level) * 1.7 + take / 160;
         }
-        if (!canPull(us, u, metres)) continue;
+        if (!canPull(us, u, metres, burst ? BURST_COST : 0)) continue;
+        if (burst) cost -= .25 * pace + (linked ? 0 : along - L);
         const move = take < 46 || peak - level < .9 ? 'bank' : linked || Math.abs(across) > .9 ? 'roll' : 'tuck';
-        options.push({ cost, hook, f: { v: start, pull, on, take, end: v }, stop, metres, swing: { move, ticks: take, release: on, side, linked } });
+        options.push({ cost, hook, f: { v: start, pull, on, take, end: v }, stop, metres, swing: { move, ticks: take, release: on, side, linked, burst } });
       }
     }
   }
 
   const clear = roomy(us, u);
-  for (const arc of options.sort((a, b) => a.cost - b.cost).slice(0, 6)) {
+  // Blocked long landings must not crowd out all ordinary candidates.
+  let bursts = 0, ordinary = 0;
+  for (const arc of options.sort((a, b) => a.cost - b.cost)) {
+    if (arc.swing.burst ? ++bursts > 6 : ++ordinary > 6) continue;
     const path = track(a, arc.f, hook), touch = path[path.length - 1], stop = arc.stop;
     const from = nav.node(touch[0], touch[2], feet), end = nav.node(stop[0], stop[2], feet);
     if (from < 0 || end < 0 || !nav.clear(from, end, u.size) || nav.homeDanger[from % nav.n] || nav.homeDanger[end % nav.n]) continue;
@@ -85,6 +100,21 @@ export function swing(us: Units, u: Person, a: V3, to: V3, hook: V3, legs: numbe
       const h = footing(us, u, p[0], p[2], level + .3, .24, .3);
       return h !== null && Math.abs(h - feet) < .16;
     })) continue;
+    if (arc.swing.burst) {
+      // Faster skids can cross several cells. Check the entire braking lane.
+      const steps = Math.ceil(Math.hypot(stop[0] - touch[0], stop[2] - touch[2]) / .5);
+      let safe = true;
+      for (let i = 1; i < steps; i++) {
+        const x = touch[0] + (stop[0] - touch[0]) * i / steps, z = touch[2] + (stop[2] - touch[2]) * i / steps;
+        const node = nav.node(x, z, feet);
+        if (node < 0 || nav.homeDanger[node % nav.n] || Math.abs(nav.height[node] - feet) > .16 ||
+            us.list.some(o => o.side !== u.side && o.state !== 'down' && !o.b.gone && Math.hypot(x - o.x, z - o.z) < 3.5 + o.r)) {
+          safe = false;
+          break;
+        }
+      }
+      if (!safe) continue;
+    }
     if (us.list.some(o => o.side !== u.side && o.state !== 'down' && !o.b.gone && [touch, stop].some(p => Math.hypot(p[0] - o.x, p[2] - o.z) < 3.5 + o.r))) continue;
     // Leave room above as well as below the belt, especially under a lintel.
     if (!clear(path) || !path.every((p, i) => {

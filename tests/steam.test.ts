@@ -6,7 +6,7 @@ import { battle, drawn } from './wings.lab.ts';
 import { D, yard } from './people.lab.ts';
 import { hooks } from '../src/game/view/cables.ts';
 import { Vector3 } from 'three';
-import { BOILER, canPull, spendSteam, steamAt, steamCost, steamLeft } from '../src/sim/steam.ts';
+import { BOILER, BURST_COST, canPull, spendSteam, steamAt, steamCost, steamLeft } from '../src/sim/steam.ts';
 import { G, hookOf, WINCH } from '../src/sim/flight.ts';
 import { HZ } from '../src/sim/tune.ts';
 import { POWDER } from '../src/sim/fuse.ts';
@@ -295,3 +295,50 @@ test('a long rappel opens into a feet-first landing without swivelling back towa
   }
   assert.equal(landed, 22);
 });
+
+for (const kind of ['vanguard', 'demolitionist'] as const)
+  test(kind + ' slingshots around a side post, pays once and brakes on the road', () => {
+    const g = stage(null, [[kind, 0, 0]], {
+      ...street, terrain: [...street.terrain, { c: [6, 3, 4], h: [.2, 3, .2], as: 'tree' }],
+    });
+    try {
+      const u = g.us.home[0], ids = [u.id];
+      g.s.command({ type: 'move', ids, x: 0, y: 0, z: 32 });
+      assert.ok(g.step(3 * HZ, () => u.mem.step === 'glide' && g.us.feet(u) > 2));
+      g.s.command({ type: 'move', ids, x: 10, y: 0, z: 8 });
+      let last = u.b.rb.linvel(), peak = 0;
+      assert.ok(g.step(4 * HZ, () => {
+        if (u.mem.step === 'scud') return true;
+        const v = u.b.rb.linvel();
+        peak = Math.max(peak, Math.hypot((v.x - last.x) * HZ, (v.y - last.y) * HZ + G, (v.z - last.z) * HZ));
+        last = v;
+        return false;
+      }), g.told());
+      const [first, next] = g.log.filter(e => e.steam).map(e => e.steam!);
+      assert.ok(next.swing?.linked && next.swing.burst);
+      assert.ok(Math.abs(peak - (kind === 'vanguard' ? WINCH.burst : WINCH.ladenBurst)) < .1, String(peak));
+      assert.equal(next.cost, steamCost(next.metres) + BURST_COST);
+      assert.equal(next.remaining, first.remaining - next.cost);
+      assert.ok(g.step(6 * HZ, () => !u.mem.step && Math.hypot(u.x - 10, u.z - 8) < 1), g.told());
+      assert.equal(u.hp, u.maxHp);
+    } finally { g.free(); }
+  });
+
+for (const kind of ['vanguard', 'demolitionist'] as const)
+  test(kind + ' releases a high side hook into a long coast with room to brake', () => {
+    const g = stage(null, [[kind, 0, 0]], {
+      ...street, terrain: [{ c: [1.5, 2.5, 6], h: [.2, 2.5, .2], as: 'tree' }],
+    });
+    try {
+      const u = g.us.home[0];
+      g.s.command({ type: 'move', ids: [u.id], x: 0, y: 0, z: 32 });
+      assert.ok(g.step(3 * HZ, () => u.mem.step === 'glide' && !hookOf(u) && g.us.feet(u) > 1));
+      const use = g.log.find(e => e.steam)!.steam!;
+      assert.ok(use.swing?.burst && !use.swing.linked && use.metres > 14);
+      assert.ok(u.vz > 8);
+      const stop = Number(u.mem.gz);
+      g.s.command({ type: 'stay', ids: [u.id] });
+      g.step(4 * HZ);
+      assert.ok(Math.abs(stop - u.z) < 1 && g.us.feet(u) < .1 && u.hp === u.maxHp, g.told());
+    } finally { g.free(); }
+  });

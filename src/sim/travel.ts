@@ -59,7 +59,7 @@ export function travels(us: Units, u: Person): boolean {
     const c = path[i], x = n.x(c), z = n.z(c), d = Math.hypot(x - a[0], z - a[2]); if (d > TRIP.most || d < TRIP.least || d > last - .9 || Math.abs(n.height[c] - feet) > .3) continue; last = d;
     if (!canPull(us, u, d) || n.homeDanger[c % n.n] > 0 || near(x, z, TRIP.foes) || !clear([[a[0], a[1] + .5, a[2]], [x, a[1] + .5, z]])) continue; const hook = grip(us, a, x, z, CABLE.reach, true); if (!hook) continue;
     if (++tries > 1) { m.trial = d + .9; m.looks = t + 6; return false; } // planning a leap takes a while: one at a time
-    const arc = swing(us, u, a, [x, feet, z], hook, legs) ?? undefined;
+    const arc = swing(us, u, a, [x, feet, z], hook, legs, undefined, road) ?? undefined;
     if (!arc) {
       const way = skids(us, u, a, [x, z], hook, legs, clear, TAKES); if (!way) continue;
       const down = n.node(way.c[0], way.c[2], feet); if (down < 0 || !n.clear(down, c, u.size) || n.homeDanger[down % n.n] > 0) continue;
@@ -135,7 +135,7 @@ export function travel(us: Units, u: Person, k: number): boolean {
     u.face = null;
     const journey = bound.get(u)!;
     if (journey.arc) {
-      const arc = swing(us, u, us.at(u), [+m.gx!, us.feet(u), +m.gz!], hook, loaded(u) ? LEAP.laden : LEAP.light);
+      const arc = swing(us, u, us.at(u), [+m.gx!, us.feet(u), +m.gz!], hook, loaded(u) ? LEAP.laden : LEAP.light, undefined, journey.road);
       if (arc && lift(us, u, journey, arc)) return true;
       journey.arc = undefined;
     }

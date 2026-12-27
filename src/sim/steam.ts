@@ -6,6 +6,7 @@ import type { Person, Units } from './units.ts';
 export const BOILER = { capacity: 100, ignition: 6, perMetre: 3, pause: 1.5, perSecond: 8 } as const;
 export const steamCost = (metres: number) => BOILER.ignition + Math.round(Math.max(0, metres) * BOILER.perMetre);
 
+export const BURST_COST = 6;
 /** Fraction of a swing by which a dwarf has completed his flip or roll. */
 export const SPIN_END = .56;
 export interface Swing {
@@ -15,6 +16,7 @@ export interface Swing {
   ticks: number;
   release: number;
   linked: boolean;
+  burst?: boolean;
 }
 
 export interface SteamUse {
@@ -47,7 +49,7 @@ export function canPull(us: Units, u: Person, metres: number, reserve = 0) {
 /** Call once at launch, after all clearance and flight checks. The same line
  * can carry him from a low approach to a climb without paying ignition twice. */
 export function spendSteam(us: Units, u: Person, metres: number, action: SteamUse['action'], swing?: Swing) {
-  const t = us.sim.tick, cost = steamCost(metres), remaining = steamLeft(u, t) - cost;
+  const t = us.sim.tick, cost = steamCost(metres) + (swing?.burst ? BURST_COST : 0), remaining = steamLeft(u, t) - cost;
   if (!(remaining >= 0)) return false;
   u.mem.steam = remaining;
   u.mem.steamTick = t;

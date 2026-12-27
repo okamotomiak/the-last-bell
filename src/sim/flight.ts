@@ -15,8 +15,8 @@ const v3 = (p: V3) => ({ x: p[0], y: p[1], z: p[2] });
 export const G = 9.81;
 /** Metres a second his legs give him, up and along, from a standing leap. */
 export const LEGS = { up: 3.3, out: 3.4 } as const;
-/** The hardest the winches pull, in metres a second faster each second: a little over two and a half times his own weight. They need `ramp` ticks to bite. */
-export const WINCH = { most: 26, ramp: 5 } as const;
+/** Cable acceleration in m/s² and engagement in ticks. Only travel swings can overdrive. */
+export const WINCH = { most: 26, ramp: 5, burst: 50, ladenBurst: 40, burstRamp: 2 } as const;
 /** What he can do about a target that moves while he is in the air, by reeling in one cable more than the other, and how fast he may still be going when he gets there. */
 const TRIM = 5, FAST = 9;
 /** How quickly his boots stop him once he is down, in metres a second less each second. */
@@ -25,7 +25,7 @@ export const SKID = 9;
 export interface Flight { /** how he leaves the ground */ v: V3; pull: number; /** ticks the winches turn */ on: number; /** ticks in the air */ take: number; /** what he does when he gets there */ end: V3; /** the tick on which the winches start: at once, or late, to break a fall */ from?: number }
 const s: V3 = [0, 0, 0], w: V3 = [0, 0, 0], at: V3 = [0, 0, 0], STILL: V3 = [0, 0, 0];
 /** What the winches give on tick `k`: they bite, hold, and let off. */
-const bite = (pull: number, on: number, k: number, d: number) => k < 0 ? 0 : pull * Math.min(1, (k + 1) / WINCH.ramp, (on - k) / 3, d / .8);
+const bite = (pull: number, on: number, k: number, d: number) => k < 0 ? 0 : pull * Math.min(1, (k + 1) / (pull > WINCH.most ? WINCH.burstRamp : WINCH.ramp), (on - k) / 3, d / .8);
 /** One tick of it, on `p` and `v`. */
 export function advanceFlight(p: V3, v: V3, hook: V3, pull: number, on: number, k: number) {
   const x = hook[0] - p[0], y = hook[1] - p[1], z = hook[2] - p[2], d = Math.hypot(x, y, z), a = k < on && d > .05 ? bite(pull, on, k, d) / d : 0;
