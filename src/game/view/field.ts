@@ -3,11 +3,9 @@
 import * as THREE from 'three';
 
 /** A picture with square tiles one below the other, as one texture with a layer for each. Small screens get large tiles at half the size. */
-export async function sheet(src: string, layers: number, full = 512, colour = false) {
-  const image = new Image();
-  image.src = src;
-  await image.decode();
-  if (image.naturalWidth !== full || image.naturalHeight !== layers * full)
+export async function sheet(src: string | string[], layers: number, full = 512, colour = false) {
+  const images = await Promise.all([src].flat().map(async src => { const image = new Image(); image.src = src; await image.decode(); return image; })), each = layers / images.length;
+  if (images.some(image => image.naturalWidth !== full || image.naturalHeight !== each * full))
     throw new Error('Unexpected field sheet dimensions');
   const side = full > 512 && matchMedia('(pointer: coarse)').matches ? full / 2 : full;
   const canvas = document.createElement('canvas');
@@ -16,7 +14,7 @@ export async function sheet(src: string, layers: number, full = 512, colour = fa
   const stride = side * side * 4;
   const pixels = new Uint8Array(stride * layers);
   for (let i = 0; i < layers; i++) {
-    ctx.drawImage(image, 0, i * full, full, full, 0, 0, side, side);
+    ctx.drawImage(images[Math.floor(i / each)], 0, (i % each) * full, full, full, 0, 0, side, side);
     pixels.set(ctx.getImageData(0, 0, side, side).data, i * stride);
   }
   const map = new THREE.DataArrayTexture(pixels, side, side, layers);
@@ -33,7 +31,7 @@ export const field = {
   fieldColor: { value: null as THREE.DataArrayTexture | null },
   fieldDetail: { value: null as THREE.DataArrayTexture | null },
   fieldReady: { value: false },
-  /** Four squares of soil, see scripts/make-surfaces.py: short grass, trodden earth, mud and gravel. All have the same mean, as the ground brings its own colour. */
+  /** Four squares of soil, see scripts/make-surfaces.py: short grass, trodden earth, mud and gravel. All have the same mean, as the ground brings its own colour. Then the four sorts of stone in SLAB. */
   soilColor: { value: null as THREE.DataArrayTexture | null },
   soilRelief: { value: null as THREE.DataArrayTexture | null },
   soilReady: { value: false },
@@ -54,9 +52,14 @@ export function loadField() {
 
 let soil: Promise<void> | undefined;
 /** Never fails: without its maps the ground is drawn from the field sheet. */
-export const loadSoil = () => soil ??= Promise.all([sheet('/surfaces/ground.webp', 4, 1024, true), sheet('/surfaces/ground-relief.webp', 4, 1024)]).then(([color, relief]) => {
+export const loadSoil = () => soil ??= Promise.all([sheet(['/surfaces/ground.webp', '/surfaces/paving.webp'], 8, 1024, true), sheet(['/surfaces/ground-relief.webp', '/surfaces/paving-relief.webp'], 8, 1024)]).then(([color, relief]) => {
   field.soilColor.value = color; field.soilRelief.value = relief; field.soilReady.value = true;
 }).catch(error => { soil = undefined; console.warn('Using plain ground', error); });
+
+/** In the y channel of aS: from here on a stone's own number, 0 to 1 above this. */
+export const OWN = 10;
+/** Sorts of stone with a picture of their own, as so many times OWN. In the order of public/surfaces/paving.webp. */
+export const SLAB = { marble: 2, cream: 3, black: 4, green: 5 } as const;
 
 export const FIELD_HEAD = /* glsl */ `
 uniform highp sampler2DArray fieldColor, fieldDetail;
@@ -167,6 +170,35 @@ export const FIELD_COLOR = /* glsl */ `
     const vec3 usual = vec3(.389, .338, .282); // the mean of the map, as the cliff brings its own colour
     c *= pigment / usual * mix(vec3(1.), fine / usual, .5) * (.72 + .32 * open);
     fRough = .97 - .12 * open;
+  } else if (s == 2. && vS.y >= ${2 * OWN}. && soilReady && uIce < .5 && (floor(vS.y / ${OWN}.) != ${SLAB.cream}. || abs(normalize(vLN).y) > .8)) {
+    // slabs of marble and other fine stone, each from another part of the picture, some of them turned
+    float sort = floor(vS.y / ${OWN}.), own = fract(vS.y) + seed; vec3 nn = abs(normalize(vLN)), h = fract(own * vec3(17.31, 41.77, 93.13));
+    vec2 q = planar(P, vLN) / 2.2; if (h.x > .5) q = vec2(q.y, -q.x);
+    vec2 qx = dFdx(planar(P, vLN)) / 2.2, qy = dFdy(planar(P, vLN)) / 2.2; if (h.x > .5) { qx = vec2(qx.y, -qx.x); qy = vec2(qy.y, -qy.x); }
+    grainUV = q + h.yz;
+    vec3 pigment = textureGrad(soilColor, vec3(grainUV, sort + 2.), qx, qy).rgb, relief = textureGrad(soilRelief, vec3(grainUV, sort + 2.), qx, qy).rgb;
+    if (sort == ${SLAB.cream}.) pigment = vec3(.70, .67, .60) * pow(pigment / vec3(.70, .67, .60), vec3(2.3)); // years of feet have dirtied the cracks
+    c *= pigment * (.86 + .28 * fract(own * 57.19)); bump = (relief.rg * 2. - 1.) * .9;
+    fRough = (sort == ${SLAB.marble}. || sort == ${SLAB.black}. ? .42 : .82) + .16 * n;
+  } else if (s == 2. && cutReady && uIce < .5) {
+    // built stone: the maps of cut stone in metres, each block from another piece of the slab. Steps are cream where people tread and hewn at the sides
+    if (vS.y >= ${2 * OWN}.) c *= .56;
+    vec3 nn = normalize(vLN), k = pow(abs(nn), vec3(8.)); k /= k.x + k.y + k.z;
+    float own = vS.y >= ${OWN}. ? fract(vS.y) + seed + .001 : 0.;
+    vec3 h = own > 0. ? fract(own * vec3(17.31, 41.77, 93.13) + sign(nn) * vec3(.21, .37, .13)) : vec3(0.);
+    vec2 per = vec2(h.x > .5 ? -.4 : .4, .5);
+    vec3 dx = dFdx(P), dy = dFdy(P), pigment = vec3(0.); vec4 most = vec4(0.);
+    for (int i = 0; i < 3; i++) {
+      if (k[i] < .03) continue;
+      vec2 q = i == 0 ? P.zy : i == 1 ? P.xz : P.xy, qx = i == 0 ? dx.zy : i == 1 ? dx.xz : dx.xy, qy = i == 0 ? dy.zy : i == 1 ? dy.xz : dy.xy;
+      vec2 at = q * per + (i == 0 ? h.yz : i == 1 ? h.zx : h.xy);
+      pigment += k[i] * textureGrad(cutColor, at, qx * per, qy * per).rgb;
+      if (k[i] > most.w) { most = vec4(textureGrad(cutRelief, at, qx * per, qy * per).rgb, k[i]); grainUV = at; }
+    }
+    const vec3 mean = vec3(.389, .338, .282); float trodden = smoothstep(.6, .9, nn.y);
+    c *= mix(pigment / mean, vec3(1.), .35 * trodden) * (own > 0. ? .84 + .32 * fract(own * 57.19) : 1.);
+    bump = (most.rg * 2. - 1.) * (.88 - .4 * trodden); // worn flat by feet
+    fRough = .97 - .16 * most.b;
   } else if (fieldReady && s != 8. && s != 9.) {
     vec3 uv = vec3(grainUV,layer);
     vec3 pigment = texture(fieldColor,uv).rgb;
