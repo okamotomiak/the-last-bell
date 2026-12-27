@@ -1,5 +1,6 @@
 // Riders and what they ride: horse archers, relief knights and griffin knights. The mount is a body of its own that walks, flies and gets hurt by itself;
 // the rider is the one who thinks and gives it somewhere to go. Either can be lost without the other. Also the two calls for help, the horn and the eagle.
+import { chased } from './chase.ts';
 import { LEVELS } from './nav.ts';
 import { isBow, label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
@@ -209,6 +210,8 @@ function swoop(us: Units, u: Person, g: Person, all: Person[]): boolean {
 }
 /** The ground they will be on when it gets there, or right beside that. */
 function over(us: Units, g: Person, o: Person): V3 | null { const k = Math.min(2.5, far(o, g) / 6 + (g.mem.ride ? .1 : .7)), y = us.feet(o); for (const lead of [k, 0]) for (const [a, b] of [[0, 0], [0, 1.1], [1.1, 0], [-1.1, 0], [0, -1.1]]) { const x = o.x + o.vx * lead + a, z = o.z + o.vz * lead + b, h = us.sim.nav.cell(x, z) < 0 ? null : footing(us, g, x, z, y + 1); if (h !== null && Math.abs(h - y) < 1) return [x, h, z]; } return null; }
+/** Somewhere to land a few steps from one too big to land on. */
+function near(us: Units, g: Person, o: Person): V3 | null { const y = us.feet(o), a0 = Math.atan2(g.x - o.x, g.z - o.z); for (const r of [3.6, 5]) for (let k = 0; k < 12; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 6, x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r, h = us.sim.nav.cell(x, z) < 0 ? null : footing(us, g, x, z, y + 1); if (h !== null && Math.abs(h - y) < 1) return [x, h, z]; } return null; }
 /** It stands with them on its right hand, where the spear is clear of its own neck, and comes round to that. */
 const flanks = (us: Units, g: Person, f: Person) => { halt(us, g); const by = wrap(Math.atan2(f.x - g.x, f.z - g.z) + .6 - g.yaw); if (Math.abs(by) > .12) g.yaw = wrap(g.yaw + clamp(by, -.03, .03)); };
 /** Down among them, then round those who lie there with the spear, and up again when it has its breath back. What it cannot throw down it leaves alone, unless told `heavy`.
@@ -223,6 +226,7 @@ function prowl(us: Units, u: Person, g: Person, near: (o: Person) => boolean, he
 }
 function griffin(us: Units, u: Person, g: Person) {
   const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; w.sated ??= t; u.pose = SEATED.ride;
+  if (w.order) w.passing = 0;
   if (w.order) { // sent somewhere, from the ground or in the middle of a flight: the nearest place to it with room to land that no other rider is making for
     w.order = 0; const x = +w.ox!, z = +w.oz!; let at: V3 | undefined;
     for (const r of [0, .8, 1.6, 2.4]) for (let k = 0; k < (r ? 12 : 1) && !at; k++) { const px = x + Math.sin(k * Math.PI / 6) * r, pz = z + Math.cos(k * Math.PI / 6) * r, y = footing(us, g, px, pz, +w.oy! + 1); if (y !== null && Math.abs(y - +w.oy!) < 1 && S.nav.cell(px, pz) >= 0 && !us.list.some(o => o !== u && o.type === u.type && able(o) && o.mem.fx != null && Math.hypot(+o.mem.fx - px, +o.mem.fz! - pz) < 2)) at = [px, y, pz]; }
@@ -232,7 +236,7 @@ function griffin(us: Units, u: Person, g: Person) {
     const prey = w.hunts ? us.find(w.hunts as string) : undefined; if (prey && able(prey) && (t + u.i) % 10 === 0 && far(g, prey) > 2.5) { const at = over(us, g, prey); if (at) [w.fx, w.fy, w.fz] = at; } // they do not wait for it
     u.yaw += wrap(g.yaw - u.yaw) * .2; if (w.hunts) us.note(u, 'fight', prey ? `Coming down on ${us.name(prey)}` : 'Coming down'); else us.note(u, 'return', w.back === 2 ? 'Flying back to the post' : w.back ? 'Turning back, no room to land' : w.ordered ? 'Flying to a new post' : 'Flying to the tower'); const at: V3 = [+w.fx, +w.fy!, +w.fz!]; if ((t + u.i) % 6 === 0) g.mem.stoop = far(g, { x: at[0], z: at[2] }) < 1.2 && beneath(us, g, at, SLAM.r).length ? 1 : 0; const r = down(us, g, at); if (r !== false) g.mem.stoop = 0; if (r) slam(us, u, g, at);
     if (r === null) { if (w.hunts && swoop(us, u, g, marks(us, u, reaches(us, u)))) return; if (w.back) { w.fx = +w.fx + 1; w.fy = S.floor(+w.fx, +w.fz!); } else { if (!w.hunts) S.emit('noway', u.id, `${label(u.id)} found no room to land`, at); w.back = w.hunts ? 2 : 1; w.hunts = null; const [x, y, z] = u.home; [w.fx, w.fy, w.fz] = [x, y, z]; } }
-    else if (r) { const hunts = !!w.hunts; if (!w.back && !hunts) { u.home = at; w.moved = 1; S.emit('moved', u.id, `${label(u.id)} landed ${w.ordered ? 'at a new post' : 'on the tower'}`, at); } w.fx = null; w.back = 0; w.hunts = null; w.retry = t + (hunts ? 1.5 : 6) * HZ; if (u.side === 'raid' && !hunts && !hunting(us, u)) dismount(us, u, g); }
+    else if (r) { const hunts = !!w.hunts; if (w.passing) w.passing = 0; else if (!w.back && !hunts) { u.home = at; w.moved = 1; S.emit('moved', u.id, `${label(u.id)} landed ${w.ordered ? 'at a new post' : 'on the tower'}`, at); } w.fx = null; w.back = 0; w.hunts = null; w.retry = t + (hunts ? 1.5 : 6) * HZ; if (u.side === 'raid' && !hunts && !hunting(us, u)) dismount(us, u, g); }
     return;
   }
   if (u.side === 'raid') {
@@ -240,16 +244,22 @@ function griffin(us: Units, u: Person, g: Person) {
     const B = us.objective(u); if (t - Number(w.born) > 60 && t >= Number(w.retry ?? 0)) { w.retry = t + 90; for (const r of [3.4, 4.6, 6]) for (let k = 0; k < 10; k++) { const x = B[0] + Math.sin(k * .628) * r, z = B[2] + Math.cos(k * .628) * r, y = footing(us, g, x, z, 3); if (y !== null && y < .5 && S.nav.cell(x, z) >= 0) { [w.fx, w.fy, w.fz] = [x, y, z]; return; } } } halt(us, g); spear(us, u, g, marks(us, u, () => true)); return;
   }
   const high = us.feet(g) > 1.2 && (!S.nav.tall || us.war.at(g) !== us.war.home), back = called(us, u);
+  const own = t > 100 ? chased(us, u)?.person : undefined;
+  if (own) { // told to go for one of them, wherever it is
+    if (prowl(us, u, g, o => o === own, true)) return;
+    if (t >= Number(w.retry ?? 0) && far(own, g) > 6) { w.retry = t + 30; const at = near(us, g, own); if (at) { [w.fx, w.fy, w.fz] = at; w.back = 0; w.hunts = null; w.passing = 1; return; } }
+    halt(us, g); us.note(u, 'fight', `Going after ${us.name(own)}`); return;
+  }
   if (high && w.ordered && !back) { halt(us, g); if (!spear(us, u, g, marks(us, u, () => true))) { u.yaw += wrap(g.yaw - u.yaw) * .12; us.note(u, 'guard', 'Holding the tower'); } return; } // told to hold it
   if (t > 100 && prowl(us, u, g, reaches(us, u))) return; u.yaw += wrap(g.yaw - u.yaw) * .12;
-  if (!high && !w.ordered && !back && t >= Number(w.tower ?? 0) && t > 100) { w.tower = t + 45; const at = lost(us, g); if (at) { [w.fx, w.fy, w.fz] = at; return; } }
+  if (!high && !w.ordered && !w.held && !back && t >= Number(w.tower ?? 0) && t > 100) { w.tower = t + 45; const at = lost(us, g); if (at) { [w.fx, w.fy, w.fz] = at; return; } }
   if (t > 100 && !high && prowl(us, u, g, reaches(us, u), true)) return;
   const B = us.objective(u), [hx, hy, hz] = back ? [B[0] + 1.5, us.feet(g), B[2] + 1.5] : u.home, d = Math.hypot(hx - g.x, hz - g.z);
   if (!back && t >= Number(w.retry ?? 0) && (d > 7 || Math.abs(hy - us.feet(g)) > 1)) { w.retry = t + 60; if (footing(us, g, hx, hz, hy + 1) !== null) { [w.fx, w.fy, w.fz] = u.home; w.back = 2; return; } }
   if (high) { halt(us, g); us.note(u, 'guard', 'Holding the tower'); } else if (d > .8) { send(us, g, hx, hz, .5, 'Back to the post'); us.note(u, 'return', 'Going back to their post'); } else { halt(us, g); us.note(u, 'guard', 'Looking for raiders'); }
 }
 /** Whom a castle's griffin goes for: anybody near its post, and only those at the bell once told to fall back. A raider's goes for everyone. */
-function reaches(us: Units, u: Person) { if (u.side === 'raid') return () => true; const back = called(us, u), [x, , z] = back ? us.objective(u) : u.home, r = back ? HUNT.called : us.sim.orders.sally ? 40 : u.mem.ordered ? HUNT.sent : HUNT.free; return (o: Person) => Math.hypot(o.x - x, o.z - z) < r; }
+function reaches(us: Units, u: Person) { if (u.side === 'raid') return () => true; if (u.mem.attack) return (o: Person) => o.id === u.mem.attack; const back = called(us, u), [x, , z] = back ? us.objective(u) : u.home, r = back ? HUNT.called : u.mem.held ? SPEAR.reach : us.sim.orders.sally ? 40 : u.mem.ordered ? HUNT.sent : HUNT.free; return (o: Person) => Math.hypot(o.x - x, o.z - z) < r; }
 
 /** True for a mount, and for anyone in a saddle. */
 export function mounted(us: Units, u: Person): boolean {

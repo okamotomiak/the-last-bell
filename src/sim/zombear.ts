@@ -40,9 +40,10 @@ function quarry(us: Units, u: Person, o: Person) {
   if (us.sim.s.id !== 'sandbox') return human(o);
   if (o.side === u.side || o.b.animal || o.b.gone || o.hp <= 0 || o.state === 'down' || o.mem.hidden || o.mem.ride) return false;
   if (u.side === 'raid' || (us.sim.orders.sally && !called(us, u))) return true;
-  if (near(us, u, o) <= CLAWS.reach) return true;
+  if (near(us, u, o) <= CLAWS.reach) return true; if (u.mem.attack) return o.id === u.mem.attack;
   const back = called(us, u), p = back ? us.objective(u) : u.home;
-  return !u.mem.march && Math.hypot(o.x - p[0], o.z - p[2]) <= (back ? 4 : 8);
+  if (u.mem.held) return false; if (u.mem.march) return !!u.mem.fight && flat(u, o) <= 8;
+  return Math.hypot(o.x - p[0], o.z - p[2]) <= (back ? 4 : 8);
 }
 const flat = (u: Person, o: { x: number; z: number }) => Math.hypot(o.x - u.x, o.z - u.z);
 const near = (us: Units, u: Person, o: Person) => Math.hypot(o.x - u.x, o.z - u.z, us.feet(o) - us.feet(u));

@@ -124,9 +124,9 @@ export const LESSONS: Record<string, Lesson[]> = {
   [ACT_THREE[0]]: [
     { id: 'pikes', phase: 'build', title: 'Hire a rank of pikes', text: 'There is hardly a wall here, so people are your wall. Take at least four pikemen, with archers on the two knolls.', point: tile('pikeman'), done: (l) => people(l, 'pikeman').length >= 4 && bows(l).length > 0 },
     { id: 'knights', phase: 'build', title: 'Meet the knights', text: 'A knight in plate holds the end of a line alone. A griffin knight flies where you send him and lands on top of them. Take one of either.', point: `${tile('knight')}, ${tile('griffinKnight')}`, done: (l) => people(l, 'knight', 'griffinKnight').length > 0 },
-    { id: 'select', phase: 'run', title: 'Select your pikemen', text: 'Double-click one to take all of his kind, or hold Shift and drag a box. You can pause while you do it.', touch: 'Double-tap one to take all of his kind. You can pause while you do it.', done: (l) => l.squad.length > 1 || moves(l).length > 0 },
+    { id: 'select', phase: 'run', title: 'Select your pikemen', text: 'Double-click one to take all of his kind, or drag a box around them. You can pause while you do it.', touch: 'Double-tap one to take all of his kind. You can pause while you do it.', done: (l) => l.squad.length > 1 || moves(l).length > 0 },
     { id: 'form', phase: 'run', title: 'Form a pike wall', text: 'With several selected, choose a shape from the row above the orders. The wall puts the pikes in front and holds its ground.', point: '.forms .form', done: (l) => moves(l).some((c) => c.cmd.type === 'move' && !!c.cmd.form) },
-    { id: 'line', phase: 'run', title: 'Move the whole line', text: 'Click the ground to send them there, or drag with the right button to lay out how wide they stand.', touch: 'Tap the ground to send them there. They keep their shape.', done: (l) => moves(l).length > 1 },
+    { id: 'line', phase: 'run', title: 'Move the whole line', text: 'Right click the ground to send them there, or drag with the right button to lay out how wide they stand.', touch: 'Tap the ground to send them there. They keep their shape.', done: (l) => moves(l).length > 1 },
     { id: 'horn', phase: 'run', title: 'Sound the horn', text: 'The King’s Riders come once and ride into the raiders from behind. Blow the horn when the most of them are busy with your line.', point: cmd(6), done: called('horn') },
   ],
   [ACT_THREE[1]]: [
@@ -136,7 +136,7 @@ export const LESSONS: Record<string, Lesson[]> = {
   ],
   [ACT_THREE[2]]: [
     { id: 'behind', phase: 'build', title: 'Build behind his wall', text: 'The palisade breaks halfway through. Put at least four pieces of your own wall between it and the bell.', point: tile('post'), done: (l) => pieces(l, (p) => wall(p) && p.z < 0.3) >= 4 },
-    { id: 'move', phase: 'run', title: 'Send people to the breach', text: 'You can move people here as well. Select a few and click the place where the palisade gives way.', touch: 'You can move people here as well. Select a few and tap the place where the palisade gives way.', done: (l) => moves(l).length > 0 },
+    { id: 'move', phase: 'run', title: 'Send people to the breach', text: 'You can move people here as well. Select a few and right click the place where the palisade gives way.', touch: 'You can move people here as well. Select a few and tap the place where the palisade gives way.', done: (l) => moves(l).length > 0 },
     { id: 'bell', phase: 'run', title: 'Silence the other bell', text: 'The necromancer raises the fallen, yours too. Focus on him. Any hit breaks the ringing off.', point: cmd(1), when: (l) => l.phase !== 'run' || armed(l), done: aimed('necromancer') },
   ],
   [ACT_THREE[3]]: [

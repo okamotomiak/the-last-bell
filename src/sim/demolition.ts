@@ -73,7 +73,7 @@ function plant(us: Units, who: Person[], at: V3): null {
   const S = us.sim, taken: V3[] = []; if (!at.every(Number.isFinite)) return null; standing(us, ...at); // from now on floors above floors count
   for (const u of who) {
     const m = u.mem; if (m.step && m.step !== 'sling') continue; const s = spotFor(us, u, at, taken); if (!s) break; taken.push(s.rest);
-    if (m.step) begin(us, u, null); if (u.goal) us.go(u, null); if (m.postx != null) m.hopx = null; m.prey = SPOT; m.asked = m.gap = null; [m.spx, m.spy, m.spz] = s.rest; [m.stx, m.sty, m.stz] = s.stand;
+    if (m.step) begin(us, u, null); if (u.goal) us.go(u, null); if (m.postx != null) m.hopx = null; m.prey = SPOT; m.attack = null; m.asked = m.gap = null; [m.spx, m.spy, m.spz] = s.rest; [m.stx, m.sty, m.stz] = s.stand;
   }
   if (taken.length) S.emit('moved', 'bell', `Order: ${taken.length === 1 ? 'the barrel' : `${taken.length} barrels`} to go there`, [taken[0][0], taken[0][1] - HALF, taken[0][2]]); else S.emit('noway', 'bell', 'No room for a barrel there', at); return null;
 }
@@ -82,7 +82,7 @@ function posted(u: Person) { const m = u.mem; if (m.postx == null) return; u.hom
 /** An order to blow something up, or null to call it off, or to set the barrel down `at` a spot. */
 export function blast(us: Units, ids: string[], id: string | null, at?: V3): string | null {
   const who = us.home.filter(u => ids.includes(u.id) && loaded(u) && able(u)); if (!who.length) return null; if (at) return plant(us, who, at); const m = markOf(us, id, 'home'); if (id && !m) return null;
-  for (const u of who) if (!u.mem.step || u.mem.step === 'sling') { posted(u); u.mem.prey = id; if (u.mem.step) begin(us, u, null); if (u.goal) us.go(u, null); }
+  for (const u of who) if (!u.mem.step || u.mem.step === 'sling') { posted(u); u.mem.prey = id; u.mem.attack = null; if (u.mem.step) begin(us, u, null); if (u.goal) us.go(u, null); }
   return id ? `Order: ${who.length === 1 ? label(who[0].id) : `${who.length} demolitionists`} to blow up ${m!.person ? us.name(m!.person) : label(id)}` : 'Order: keep the barrel';
 }
 /** What he would choose himself. */

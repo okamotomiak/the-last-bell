@@ -49,10 +49,16 @@ export function regroupSoldiers() {
   const was = drillOf(ids), next = joined(list, ids); if (!next) return G().say(`There are ${MOST_BANDS} groups already. Take one apart first.`);
   if (was) { const b = next.find(b => same(b.ids, ids)); if (b) b.drill = was; } put(next); play('knock', .3);
 }
+/** Gives whoever is selected this number, whoever had it before. */
+export function numberBand(n: number) {
+  const g = G(), ids = squadOf(g); if (!ids.length) return g.say('Select soldiers first, then press Ctrl and a number.');
+  const drill = drillOf(ids), rest = bands().filter(b => b.n !== n).map(b => ({ ...b, ids: b.ids.filter(i => !ids.includes(i)) })).filter(b => b.ids.length);
+  put([...rest, { n, ids, ...(drill && { drill }) }].sort((a, b) => a.n - b.n)); play('knock', .3); g.say(`Group ${n}: ${ids.length} ${ids.length === 1 ? 'soldier' : 'soldiers'}. Press ${n} to select them.`);
+}
 let again = { n: 0, at: 0 };
 /** Selects a group. The second time in a row the camera goes there. */
 export function chooseBand(n: number) {
-  const g = G(), b = bands().find(b => b.n === n), r = g.rec; if (!canMove(g) || !r) return; if (!b) return g.say(`There is no group ${n}. Select soldiers and press Group.`);
+  const g = G(), b = bands().find(b => b.n === n), r = g.rec; if (!canMove(g) || !r) return; if (!b) return g.say(`There is no group ${n}. Select soldiers and press Ctrl ${n}. Army orders are on Shift and a number.`);
   const now = performance.now(), twice = again.n === n && now - again.at < 500; again = { n, at: now }; choose(b.ids);
   if (twice) { const f = frameAt(r, player.cursor), at = b.ids.flatMap(i => { const s = r.bodies.find(x => x?.id === i), p = s && placeAt(r, s.slot, f); return p ? [p] : []; }); if (at.length) look([0, 1, 2].map(k => at.reduce((s, p) => s + p[k], 0) / at.length) as V3); }
 }
@@ -65,12 +71,12 @@ function note(ids: string[], drill?: Drill) {
   const list = bands(), mine = bandOf(ids, list); put(list.map(b => (b === mine ? { ...b, drill } : b.ids.every(i => ids.includes(i)) ? { ...b, drill: undefined } : b))); useBands.setState({ loose: mine || !drill ? null : { ids, drill } });
 }
 /** Sends the selected soldiers in their formation. Without one they go as they are, and nothing is sent here. */
-export function marchInForm(ids: string[], at: V3, change?: Partial<Drill>): boolean {
+export function marchInForm(ids: string[], at: V3, change?: Partial<Drill>, fight?: true, then?: true): boolean {
   const was = drillOf(ids); if (ids.length < 2 || (!was && !change?.shape)) { note(ids); return false; }
   const d: Drill = { shape: 'wall', yaw: 0, ...was, ...change, at }; if (!widens(d.shape)) delete d.wide;
-  if (!give(ids, d)) return false; note(ids, d); return true;
+  if (!give(ids, d, undefined, fight, then)) return false; note(ids, d); return true;
 }
-const give = (ids: string[], d: Drill, back?: true) => { const form: Form = { shape: d.shape, yaw: d.yaw, ...(d.wide ? { wide: d.wide } : {}), ...(back ? { again: true } : {}) }; return order({ type: 'move', ids, x: d.at[0], y: d.at[1], z: d.at[2], form }); };
+const give = (ids: string[], d: Drill, back?: true, fight?: true, then?: true) => { const form: Form = { shape: d.shape, yaw: d.yaw, ...(d.wide ? { wide: d.wide } : {}), ...(back ? { again: true } : {}) }; return order({ type: 'move', ids, x: d.at[0], y: d.at[1], z: d.at[2], form, ...(fight && { fight }), ...(then && { then }) }); };
 /** Which way soldiers here should look at first: to the nearest raider, or else to where raiders come from. */
 export function outlook(at: V3): number {
   const g = G(), r = g.rec!, f = frameAt(r, player.cursor), e = r.scenario.entry; let to = [(e.x0 + e.x1) / 2, e.z0], best = 30;

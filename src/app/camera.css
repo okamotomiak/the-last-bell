@@ -22,3 +22,9 @@
 /* which floors of the castle are shown */
 .stage > .floors { right: var(--gap); top: 50%; transform: translateY(-50%); z-index: 4; display: grid; gap: 3px; padding: 5px; text-align: center; }
 .floors small { color: var(--color-dim); font-size: 0.8rem; } .floors .btn { min-width: 0; padding: .3rem .5rem; justify-content: center; } .floors .btn[aria-pressed=true] { color:#ffda90; box-shadow: inset 0 0 0 1px #eda852; }
+
+/* the map of the yard in a battle. What is selected ends above it */
+.stage > .chart { left: var(--gap); bottom: var(--gap); right: auto; top: auto; z-index: 4; padding: 5px; line-height: 0; }
+.stage > .chart canvas { display: block; cursor: crosshair; touch-action: none; }
+.stage:has(> .chart) > .picked { max-height: calc(100% - 206px - 3 * var(--gap)); overflow-y: auto; }
+@media (max-width: 1099px), (max-height: 699px), (pointer: coarse) { .stage > .chart { display: none; } .stage:has(> .chart) > .picked { max-height: none; } }

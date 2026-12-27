@@ -2,6 +2,7 @@
 // than he is, swings round it and comes down on it with his whole weight. That takes limbs off, as a boulder would. Then the boiler is empty and
 // he has to live on his own two feet until it is full again, so he keeps out of the way of the big ones and fights the small ones like a guard.
 // The same cables take him up to places without stairs. See "Dwarven vanguard" in DESIGN.md.
+import { told } from './chase.ts';
 import { label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { clamp, qo, rot, wrap, yawQ } from './math.ts';
@@ -70,13 +71,13 @@ function grip(us: Units, u: Person, o: Person): V3 { // below the hooks, or ther
 const open = (us: Units, ...but: string[]) => (way: V3[]) => way.every((p, k) => !k || us.sim.shots.sees(way[k - 1], p, but));
 /** Somebody his cables can take him to at once. */
 function prey(us: Units, u: Person): Person | null {
-  const S = us.sim, home = u.side === 'home', back = home && S.orders.stance === 'back' && !u.mem.sent, B = back ? us.objective(u) : u.home, aimed = home && S.orders.target ? us.find(S.orders.target) : undefined, told = aimed && us.find(aimed.mem.ride as string)?.id || S.orders.target; /* or whoever carries them */ let best = Infinity, out: Person | null = null;
+  const S = us.sim, home = u.side === 'home', back = home && S.orders.stance === 'back' && !u.mem.sent, B = back ? us.objective(u) : u.home, own = home ? u.mem.attack : null, aimed = home ? told(us, u) : null, first = aimed && us.find(us.find(aimed)?.mem.ride as string)?.id || aimed; /* or whoever carries them */ let best = Infinity, out: Person | null = null;
   for (const o of us.list) {
     if (o.side === u.side || !isHuge(o) || !able(o) || o.b.animal || o.mem.hidden || o.mem.ride || o.state === 'retreat' || unseen(o, u)) continue;
     const d = far(o, u); if (d > CABLE.reach || d < CABLE.near + o.r - .4) continue;
-    if (home && Math.hypot(o.x - B[0], o.z - B[2]) > (back ? CABLE.back : CABLE.post)) continue;
+    if (own && o.id !== own || home && u.mem.held) continue; if (home && !own && Math.hypot(o.x - B[0], o.z - B[2]) > (back ? CABLE.back : CABLE.post)) continue;
     // several of them take the same one, for it is limbs that count
-    const s = d - (vast(o) ? 3 : 0) - (o.hp < o.maxHp ? 3 : 0) - (home && told === o.id ? 40 : 0); if (s >= best || !S.shots.sees(us.eye(u), weakness(us, o))) continue; best = s; out = o;
+    const s = d - (vast(o) ? 3 : 0) - (o.hp < o.maxHp ? 3 : 0) - (first === o.id ? 40 : 0); if (s >= best || !S.shots.sees(us.eye(u), weakness(us, o))) continue; best = s; out = o;
   }
   return out;
 }

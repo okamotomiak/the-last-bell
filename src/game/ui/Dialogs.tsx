@@ -3,7 +3,7 @@ import { preload } from '../sound.ts';
 import { openDesigner } from '../designMode.ts';
 import { useState } from 'react';
 import { canRead, openGuide } from '../guide/open.tsx';
-import { useGame } from '../store.ts';
+import { useGame, coarse } from '../store.ts';
 import { B, Check, Dialog, Seg, Slide, usePick } from './bits.tsx';
 import { Icon } from './icons.tsx';
 import { choices, defaults, switchTrial, trialCode } from '../trials.ts';
@@ -21,7 +21,7 @@ function Trials() {
 }
 
 function Settings({ close }: { close: () => void }) {
-  const { sound, music, voice, shake, quality, calm, big, gore, reducedFX, lessons, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'reducedFX', 'lessons', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
+  const { sound, music, voice, shake, quality, calm, big, gore, reducedFX, lessons, minimap, edge, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'reducedFX', 'lessons', 'minimap', 'edge', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
   return (
     <Dialog title="Settings" close={close}>
       <Check on={sound} go={v => pref({ sound: v })}>Sound</Check>
@@ -30,6 +30,8 @@ function Settings({ close }: { close: () => void }) {
       <Check on={shake} go={v => pref({ shake: v })}>Camera shake</Check>
       <Check on={calm} go={v => pref({ calm: v })}>Reduced motion<small>Also follows your device setting</small></Check><Check on={big} go={v => pref({ big: v })}>Larger text</Check>
       <Check on={reducedFX} go={v => pref({ reducedFX: v })}>Reduced effects<small>Less smoke and debris. Burning pieces stay marked.</small></Check>
+      {!coarse() && <><Check on={minimap} go={v => pref({ minimap: v })}>Map in battle<small>Click it to look there, right click to send soldiers. Needs a large window</small></Check>
+      <Check on={edge} go={v => pref({ edge: v })}>Move the view at the edges<small>Hold the mouse at the edge of the window. Works best in full screen</small></Check></>}
       <Check on={lessons} go={v => pref({ lessons: v })}>Campaign lessons<small>Short steps for what is new at each stop</small></Check>
       {process.env.NODE_ENV === 'development' && <Trials />}
       <Check on={gore} go={v => { pref({ gore: v }); if (v) preload(); }}>Blood and gore<small>Bleeding, crushed bodies, broken bones and severed limbs, with the sounds to match</small></Check>
@@ -64,7 +66,7 @@ function Help({ close }: { close: () => void }) {
       <p>New here? The <b>Campaign</b> teaches everything one step at a time, starting with your first wall.</p>
       <p><b>Build</b> a castle around the bell. <b>Start the siege</b> and give orders while it runs. Then see <b>why it fell</b>, change one thing, and try again.</p>
       <p>A raider who stands at the bell for a few seconds takes it. Weight, rope, iron and mortar hold your walls up, and nothing else does.</p>
-      {touch ? <ul className="dim list"><li>Tap a piece below, then drag on the yard. Lift your finger and press Place.</li><li>Pieces line up with each other by themselves. The magnet turns that off.</li><li>Tap something to select it. Drag it, or use the Move buttons for small steps.</li><li>One finger on empty ground turns the view. Two fingers move and zoom.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row. Pieces line up with each other by themselves, and G turns that off.</li><li>Select a piece and use the arrow keys to move it, with Shift for small steps. Shift and scroll, or Page Up and Page Down, raise and lower it.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li></ul>}
+      {touch ? <ul className="dim list"><li>Tap a piece below, then drag on the yard. Lift your finger and press Place.</li><li>Pieces line up with each other by themselves. The magnet turns that off.</li><li>Tap something to select it. Drag it, or use the Move buttons for small steps.</li><li>One finger on empty ground turns the view. Two fingers move and zoom.</li><li>Where you can send soldiers, tap one and then the ground to send them, or a raider to attack.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row. Pieces line up with each other by themselves, and G turns that off.</li><li>Select a piece and use the arrow keys to move it, with Shift for small steps. Shift and scroll, or Page Up and Page Down, raise and lower it.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li><li>Where you can send soldiers, drag a box or click to select them. Right click sends them, and on a raider they attack. The middle button, or Alt and drag, turns the view.</li></ul>}
       <p>{touch ? 'Tap' : 'Click'} someone during a siege to see their wounds and moodlets. A bad leg slows them down, and a bad arm slows their blows. Scared fighters hesitate and miss more often. A captain can inspire nearby raiders to attack faster and aim better. In Survival your people keep their wounds until you pay to heal them.</p>
       <p>In <b>the Long Siege</b> you run a village while the waves keep coming. Villagers work your farms, woodcutters and stone yards, food and houses bring more people, a barracks turns them into soldiers, and a workshop finds ideas that unlock new pieces, traps and soldiers. Raiders burn and wreck what they reach. Pause to think, and leave whenever you like: it saves itself.</p>
       {canRead() && <button type="button" className="btn" onClick={() => openGuide()}><Icon n="eye" size={18} /> Field guide: every piece, trap and raider</button>}

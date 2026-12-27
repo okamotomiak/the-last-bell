@@ -59,3 +59,12 @@ test('both of them can be drawn all the way up, over and across', async () => {
   for (const kind of BOTH) { const id = `${kind}-1`, r = battle({ ...wall(2, 2), units: [{ id, kind, x: 0, y: 0, z: -4, yaw: 0 }] } as Blueprint, yard([], { duration: 60, units: ['guard'], groups: [], march: true } as never), 16 * HZ, {}, sim => { if (sim.tick === 30) sim.command({ type: 'move', ids: [id], x: 0, y: 2, z: 2 }); if (sim.tick === 8 * HZ) sim.command({ type: 'move', ids: [id], x: 0, y: 0, z: 9 }); });
     assert.ok(shots(r.events) >= 2, `${shots(r.events)} pulls`); const d = await drawn(r, id); for (let t = 10; t < r.frames.at(-1)!.tick; t += 5) { d.draw(t); let low = 99; d.skin(v => { low = Math.min(low, v.y); }, 9); assert.ok(low > -.25, `${kind} is drawn ${low.toFixed(2)} m under the ground at ${t}`); } }
 });
+test('a new order while he is on the cables goes before the old one, and so does Stop', () => {
+  for (const kind of BOTH) for (const stop of [false, true]) {
+    const g = stage(null, [[kind, -3, -6]], { march: true }); try {
+      const u = g.us.home[0]; send(g, 3, 0, 10); g.step(10 * HZ, () => u.mem.step === 'glide'); assert.equal(u.mem.step, 'glide', g.told()); const [x, z] = [u.x, u.z];
+      if (stop) g.s.command({ type: 'stay', ids: [u.id] }); else send(g, -6, 0, 2); g.step(9 * HZ);
+      if (stop) assert.ok(Math.hypot(u.x - x, u.z - z) < TRIP.most + 1 && Math.hypot(u.x - 3, u.z - 10) > 4 && Math.hypot(u.x + 3, u.z + 6) > 2, `stopped at ${u.x.toFixed(1)}, ${u.z.toFixed(1)}`); else assert.ok(Math.hypot(u.x + 6, u.z - 2) < 1, g.told());
+    } finally { g.free(); }
+  }
+});
