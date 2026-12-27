@@ -65,3 +65,10 @@ test('with a bowman on the wall they climb in under smoke, and with only a guard
     try { const all = crowd(g, 3, 8, 6); g.step(1500, () => all.some(u => u.mem.step === 'top')); return g.log.filter(e => e.smokeBomb).length; } finally { g.free(); } };
   assert.equal(smoke('archer'), 1); assert.equal(smoke('guard'), 0);
 });
+test('with their hooks spent they go round pikes that hold a stair, by the stairs at the sides', () => {
+  const fort = FORTS.frost, g = stage(structuredClone(fort.starter), [-1.6, -.55, .55, 1.6].map(x => ['pikeman', x, -19, 2.2]), { ...fort, groups: [], impacts: [], engines: [] }); try {
+    const all = crowd(g, 4, -.5, -6), up = new Map<string, number>(); for (const u of all) { u.mem.hookSpent = 1; u.mem.thrown = 3; u.mem.past = 1; }
+    g.step(1500, () => { for (const u of all) if (!u.b.gone && !up.has(u.id) && g.us.feet(u) > 1.6) up.set(u.id, u.x); return up.size === 4; });
+    assert.equal(up.size, 4, g.told()); assert.ok([...up.values()].every(x => Math.abs(x) > 6), [...up.values()].join());
+  } finally { g.free(); }
+});
